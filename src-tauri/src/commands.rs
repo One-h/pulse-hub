@@ -3,10 +3,10 @@ use crate::state::{
     remove_widget_from_disk, write_widget_to_disk, AcpConnectArgs, AcpStatusDto, ActiveAcpSession,
     AppContext, DesktopStateDto, RuntimeInfo, WidgetBundleDto,
 };
-use core_bus::{ActionExecutionResult, EventBus};
+use core_bus::{normalize_engine_id, ActionExecutionResult, AgentTaskState, EventBus};
 use core_protocol::{
-    compute_auto_layout, detect_available_agents, AcpAgentConfig, AcpClient, AutoLayoutStrategy,
-    DetectedAcpAgent,
+    compute_auto_layout, detect_available_agents, AcpAgentConfig, AcpClient, AcpEvent,
+    AutoLayoutStrategy, DetectedAcpAgent,
 };
 use serde_json::{json, Value};
 use std::path::PathBuf;
@@ -244,19 +244,9 @@ pub fn save_widget_config(
     widget_id: String,
     config: Value,
 ) -> Result<WidgetConfigRecord, String> {
-    if !config.is_object() {
-        return Err("widget config must be a JSON object".into());
-    }
-    let now = EventBus::now_ms();
     ctx.bus
-        .store()
-        .save_widget_config(&widget_id, &config, now)
-        .map_err(|e| e.to_string())?;
-    Ok(WidgetConfigRecord {
-        widget_id,
-        config,
-        updated_at: now,
-    })
+        .update_widget_config(&widget_id, config)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -382,12 +372,18 @@ pub fn set_window_hidden(app: AppHandle, hidden: bool) {
 pub fn set_secret(ctx: State<'_, AppContext>, key: String, value: String) -> Result<(), String> {
     ctx.secrets
         .set_secret(&key, &value)
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    let _ = ctx.bus.refresh_secret_dependent_sources();
+    Ok(())
 }
 
 #[tauri::command]
 pub fn delete_secret(ctx: State<'_, AppContext>, key: String) -> Result<bool, String> {
-    ctx.secrets.delete_secret(&key).map_err(|e| e.to_string())
+    let deleted = ctx.secrets.delete_secret(&key).map_err(|e| e.to_string())?;
+    if deleted {
+        let _ = ctx.bus.refresh_secret_dependent_sources();
+    }
+    Ok(deleted)
 }
 
 #[tauri::command]
@@ -518,6 +514,32 @@ pub async fn acp_status(ctx: State<'_, AppContext>) -> Result<AcpStatusDto, Stri
     })
 }
 
+fn infer_acp_engine(command: &str, args: &[String]) -> Option<&'static str> {
+    let base = std::path::Path::new(command)
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or(command);
+    if let Some(engine) = normalize_engine_id(base) {
+        return Some(engine);
+    }
+    for arg in args {
+        let lower = arg.to_ascii_lowercase();
+        if lower.contains("claude") {
+            return Some("claude");
+        }
+        if lower.contains("codex") {
+            return Some("codex");
+        }
+        if lower.contains("opencode") {
+            return Some("opencode");
+        }
+        if lower.contains("agy") || lower.contains("antigravity") {
+            return Some("agy");
+        }
+    }
+    None
+}
+
 #[tauri::command]
 pub async fn acp_connect(
     app: tauri::AppHandle,
@@ -528,7 +550,9 @@ pub async fn acp_connect(
     if let Some(prev) = guard.take() {
         let _ = prev.client.shutdown().await;
     }
+    ctx.bus.clear_in_app_acp_sessions();
 
+    let acp_engine = infer_acp_engine(&args.command, &args.args);
     let cwd = args.cwd.unwrap_or_else(|| {
         std::env::current_dir()
             .unwrap_or_else(|_| PathBuf::from("."))
@@ -544,8 +568,42 @@ pub async fn acp_connect(
     let mut client = AcpClient::spawn(&config).await.map_err(|e| e.to_string())?;
     let mut evt_rx = client.subscribe();
     let app_clone = app.clone();
+    let acp_bus = ctx.bus.clone();
+    let acp_sid = std::sync::Arc::new(std::sync::OnceLock::<String>::new());
+    let acp_sid_rx = acp_sid.clone();
     tokio::spawn(async move {
         while let Ok(evt) = evt_rx.recv().await {
+            if let (Some(engine), Some(sid)) = (acp_engine, acp_sid_rx.get()) {
+                match &evt {
+                    AcpEvent::TextChunk { .. }
+                    | AcpEvent::ThoughtChunk { .. }
+                    | AcpEvent::ToolCall { .. } => {
+                        acp_bus.update_in_app_acp_session(
+                            engine,
+                            sid,
+                            AgentTaskState::Running,
+                            Some("ACP Drawer"),
+                        );
+                    }
+                    AcpEvent::TurnFinished { .. } => {
+                        acp_bus.update_in_app_acp_session(
+                            engine,
+                            sid,
+                            AgentTaskState::Waiting,
+                            Some("ACP Drawer · Reply"),
+                        );
+                    }
+                    AcpEvent::Error { .. } => {
+                        acp_bus.update_in_app_acp_session(
+                            engine,
+                            sid,
+                            AgentTaskState::Idle,
+                            Some("ACP Drawer"),
+                        );
+                    }
+                    AcpEvent::PermissionApproved { .. } => {}
+                }
+            }
             let _ = app_clone.emit("acp-event", evt);
         }
     });
@@ -555,10 +613,21 @@ pub async fn acp_connect(
         .start_session(&cwd, &ctx.runtime.mcp_url, &ctx.runtime.token)
         .await
         .map_err(|e| e.to_string())?;
+    let _ = acp_sid.set(session_id.clone());
+
+    if let Some(engine) = acp_engine {
+        ctx.bus.update_in_app_acp_session(
+            engine,
+            &session_id,
+            AgentTaskState::Idle,
+            Some("ACP Drawer"),
+        );
+    }
 
     *guard = Some(ActiveAcpSession {
         client,
         command: args.command.clone(),
+        engine: acp_engine,
         session_id: session_id.clone(),
         last_active: Instant::now(),
     });
@@ -578,6 +647,14 @@ pub async fn acp_prompt(ctx: State<'_, AppContext>, text: String) -> Result<Valu
         .as_mut()
         .ok_or_else(|| "ACP agent is not connected".to_string())?;
     sess.last_active = Instant::now();
+    if let Some(engine) = sess.engine {
+        ctx.bus.update_in_app_acp_session(
+            engine,
+            &sess.session_id,
+            AgentTaskState::Running,
+            Some("ACP Drawer"),
+        );
+    }
     sess.client.prompt(&text).await.map_err(|e| e.to_string())
 }
 
@@ -587,6 +664,7 @@ pub async fn acp_disconnect(ctx: State<'_, AppContext>) -> Result<(), String> {
     if let Some(prev) = guard.take() {
         let _ = prev.client.shutdown().await;
     }
+    ctx.bus.clear_in_app_acp_sessions();
     Ok(())
 }
 

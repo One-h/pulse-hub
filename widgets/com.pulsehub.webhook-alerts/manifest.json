@@ -26,9 +26,9 @@
     "type": "object",
     "properties": {
       "maxItems": { "type": "number", "default": 4 },
-      "overrideBg": { "type": "string" },
-      "overrideAccent": { "type": "string" },
-      "overrideBorder": { "type": "string" }
+      "overrideBg": { "type": "string", "format": "color" },
+      "overrideAccent": { "type": "string", "format": "color" },
+      "overrideBorder": { "type": "string", "format": "color" }
     }
   },
   "actions": [],

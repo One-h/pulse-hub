@@ -18,10 +18,12 @@ import {
   loadPreviewBundles,
   loadPreviewCanvases,
   loadPreviewLayoutsByCanvas,
+  loadPreviewSecretKeys,
   savePreviewCanvases,
   savePreviewConfig,
   savePreviewLayout,
   savePreviewLayoutsByCanvas,
+  savePreviewSecretKeyName,
   savePreviewState,
 } from './canvas-runtime/browserPreview';
 import {
@@ -34,7 +36,10 @@ import {
   removeWidgetFromCanvasLayoutMap,
   upsertCanvasLayoutMap,
 } from './canvas-runtime/canvasSync';
-import { resolveWidgetConfig } from './canvas-runtime/configSchema';
+import {
+  evaluateWidgetConfigReadiness,
+  resolveWidgetConfig,
+} from './canvas-runtime/configSchema';
 import {
   buildPreviewTriggerAndHistory,
   collectDiscoveredTopics,
@@ -52,6 +57,10 @@ import {
 } from './canvas-runtime/notificationRules';
 import { verifyWidgetInSandbox } from './canvas-runtime/SandboxVerifier';
 import { runLogicInSandbox } from './canvas-runtime/WorkerHost';
+import {
+  loadPulseTopologyEnabled,
+  savePulseTopologyEnabled,
+} from './canvas-runtime/pulseTopology';
 import { AcpDrawer } from './components/AcpDrawer';
 import {
   ActionConfirmModal,
@@ -62,6 +71,7 @@ import { EdgeDrawerResizeHandle } from './components/EdgeDrawerResizeHandle';
 import { FramelessTitleBar } from './components/FramelessTitleBar';
 import {
   HybridCanvas,
+  type PulseFeedItem,
   type PulseSignal,
   type WidgetAlertHighlight,
 } from './components/HybridCanvas';
@@ -120,6 +130,8 @@ interface ToastState {
   message: string;
   tone: 'info' | 'success' | 'error';
 }
+
+const EMPTY_WIDGET_CONFIG: Record<string, unknown> = {};
 
 interface EdgeDrawerResizeDto {
   edge: EdgeDirection;
@@ -216,13 +228,28 @@ export const App: React.FC<AppProps> = ({
   const [bundles, setBundles] = useState<WidgetBundleDto[]>([]);
   const [states, setStates] = useState<Record<string, Record<string, unknown>>>({});
   const [configs, setConfigs] = useState<Record<string, Record<string, unknown>>>({});
+  const [secretKeys, setSecretKeys] = useState<string[]>(() =>
+    isTauriRuntime() ? [] : loadPreviewSecretKeys(),
+  );
+  const secretKeySet = useMemo(() => new Set(secretKeys), [secretKeys]);
+  const secretKeySetRef = useRef<Set<string>>(secretKeySet);
+  secretKeySetRef.current = secretKeySet;
   const [documentHidden, setDocumentHidden] = useState(() =>
     typeof document !== 'undefined' ? document.hidden : false,
   );
   const [nativeWindowHidden, setNativeWindowHidden] = useState(false);
   const windowHidden = documentHidden || nativeWindowHidden;
+  const windowHiddenRef = useRef(windowHidden);
+  windowHiddenRef.current = windowHidden;
   const [lowPower, setLowPower] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
+  const [pulseTopologyEnabled, setPulseTopologyEnabled] = useState<boolean>(() =>
+    loadPulseTopologyEnabled(),
+  );
+  const pulseTopologyEnabledRef = useRef(pulseTopologyEnabled);
+  pulseTopologyEnabledRef.current = pulseTopologyEnabled;
+  const [pulseFeed, setPulseFeed] = useState<PulseFeedItem[]>([]);
+  const pulseSeqRef = useRef(0);
   const [pulseSignal, setPulseSignal] = useState<PulseSignal | null>(null);
 
   const [agents, setAgents] = useState<DetectedAcpAgent[]>([]);
@@ -379,8 +406,32 @@ export const App: React.FC<AppProps> = ({
   useEffect(() => {
     if (windowHidden) {
       globalCanvasWorkerPool.freezeAll();
+      setPulseFeed([]);
     }
   }, [windowHidden]);
+
+  const emitPulseEvents = useCallback((events: readonly BusEvent[]) => {
+    if (!pulseTopologyEnabledRef.current || windowHiddenRef.current || events.length === 0) {
+      return;
+    }
+    const items: PulseFeedItem[] = events.map((event) => {
+      pulseSeqRef.current += 1;
+      return { seq: pulseSeqRef.current, event };
+    });
+    setPulseFeed((prev) => {
+      const combined = [...prev, ...items];
+      return combined.length > 32 ? combined.slice(-32) : combined;
+    });
+  }, []);
+
+  const handleSetPulseTopologyEnabled = useCallback((enabled: boolean) => {
+    pulseTopologyEnabledRef.current = enabled;
+    setPulseTopologyEnabled(enabled);
+    savePulseTopologyEnabled(enabled);
+    if (!enabled) {
+      setPulseFeed([]);
+    }
+  }, []);
 
   useEffect(() => {
     globalHtmlSandboxPool.setMaxActive(desktopSettings.maxActiveHtmlSandboxes);
@@ -606,6 +657,8 @@ export const App: React.FC<AppProps> = ({
       targetBundles: WidgetBundleDto[],
       persistInTauri: boolean,
     ) => {
+      emitPulseEvents(events);
+
       await Promise.all(
         targetBundles.map(async (b) => {
           const id = b.package.manifest.id;
@@ -618,12 +671,6 @@ export const App: React.FC<AppProps> = ({
           for (const event of events) {
             if (!b.package.manifest.topics.includes(event.topic)) continue;
             lastEventsRef.current[id] = event;
-
-            setPulseSignal({
-              id: Date.now() + Math.random(),
-              widgetId: id,
-              color: THEMES[loadSavedThemeId()].colors.accent,
-            });
 
             if (!logicCode) continue;
 
@@ -642,7 +689,41 @@ export const App: React.FC<AppProps> = ({
         }),
       );
     },
-    [persistWidgetState],
+    [emitPulseEvents, persistWidgetState],
+  );
+
+  const refreshSecretKeys = useCallback(async () => {
+    if (!isTauriRuntime()) {
+      const keys = loadPreviewSecretKeys();
+      setSecretKeys(keys);
+      return keys;
+    }
+    try {
+      const list = await invoke<string[]>('list_secret_keys');
+      setSecretKeys(list);
+      return list;
+    } catch {
+      return [];
+    }
+  }, []);
+
+  const handleCreateSecret = useCallback(
+    async (key: string, plaintext: string) => {
+      const cleanKey = key.trim();
+      if (!cleanKey || !plaintext.trim()) {
+        throw new Error('密钥名与密钥内容不能为空');
+      }
+      if (!isTauriRuntime()) {
+        const next = savePreviewSecretKeyName(cleanKey);
+        setSecretKeys(next);
+        showToast(`已记录加密密钥名 {{secret:${cleanKey}}}（预览模式）`, 'success');
+        return;
+      }
+      await invoke('set_secret', { key: cleanKey, value: plaintext });
+      await refreshSecretKeys();
+      showToast(`已加密写入 {{secret:${cleanKey}}}`, 'success');
+    },
+    [refreshSecretKeys, showToast],
   );
 
   const loadCanvases = useCallback(async () => {
@@ -956,6 +1037,7 @@ export const App: React.FC<AppProps> = ({
 
         const info = await invoke<RuntimeInfo>('get_runtime_info');
         setRuntime(info);
+        await refreshSecretKeys();
         await loadCanvases();
         const desktopDto = await refreshDesktopState();
         await loadWidgets(desktopDto?.settings.activeCanvasId ?? 'default');
@@ -1012,16 +1094,12 @@ export const App: React.FC<AppProps> = ({
             return;
           }
 
+          emitPulseEvents([event]);
+
           for (const b of bundlesRef.current) {
             const id = b.package.manifest.id;
             if (!b.package.manifest.topics.includes(event.topic)) continue;
             lastEventsRef.current[id] = event;
-
-            setPulseSignal({
-              id: Date.now() + Math.random(),
-              widgetId: id,
-              color: THEMES[loadSavedThemeId()].colors.accent,
-            });
 
             const logicCode = b.package.logicJs;
             if (!logicCode) continue;
@@ -1060,11 +1138,13 @@ export const App: React.FC<AppProps> = ({
     applyDesktopSettings,
     applyNotificationTrigger,
     commitDesktopSettingsState,
+    emitPulseEvents,
     loadCanvases,
     loadWidgets,
     persistWidgetState,
     refreshDesktopState,
     refreshNotificationData,
+    refreshSecretKeys,
     showToast,
   ]);
 
@@ -1503,8 +1583,15 @@ export const App: React.FC<AppProps> = ({
         const nextBundle: WidgetBundleDto = { package: pkg, state: null, layout };
         applyBundles((prev) => [...prev.filter((b) => b.package.manifest.id !== id), nextBundle]);
         applyLayoutsByCanvas((prev) => upsertCanvasLayoutMap(prev, layout));
-        const samples = buildSampleEventsForWidget(id);
-        await dispatchEventsToWidgets(samples, [nextBundle], false);
+        const readiness = evaluateWidgetConfigReadiness(
+          pkg.manifest.configSchema,
+          configsRef.current[id] ?? null,
+          secretKeySetRef.current,
+        );
+        if (readiness.ready) {
+          const samples = buildSampleEventsForWidget(id);
+          await dispatchEventsToWidgets(samples, [nextBundle], false);
+        }
       }
       showToast(`已安装示例卡片「${pkg.manifest.name}」`);
     } catch (err) {
@@ -1556,10 +1643,17 @@ export const App: React.FC<AppProps> = ({
           }
           return next;
         });
-        const samples = addedBundles.flatMap((b) =>
+        const readyBundles = addedBundles.filter((b) =>
+          evaluateWidgetConfigReadiness(
+            b.package.manifest.configSchema,
+            configsRef.current[b.package.manifest.id] ?? null,
+            secretKeySetRef.current,
+          ).ready,
+        );
+        const samples = readyBundles.flatMap((b) =>
           buildSampleEventsForWidget(b.package.manifest.id),
         );
-        await dispatchEventsToWidgets(samples, addedBundles, false);
+        await dispatchEventsToWidgets(samples, readyBundles, false);
       }
       showToast(`已一键安装 ${pkgs.length} 张示例卡片`);
     } catch (err) {
@@ -1657,14 +1751,23 @@ export const App: React.FC<AppProps> = ({
       if (bundle?.package.logicJs) {
         const currentState = statesRef.current[widgetId] ?? bundle.state?.state ?? {};
         const prevEvent = lastEventsRef.current[widgetId];
+        const previewFallbackEvent = !isTauriRuntime()
+          ? buildSampleEventsForWidget(widgetId)[0]
+          : undefined;
         const eventToRun: BusEvent = prevEvent
           ? { ...prevEvent, ts: Date.now(), source: 'ui:config' }
-          : {
-              topic: bundle.package.manifest.topics[0] ?? 'hub.config.updated',
-              payload: currentState,
-              ts: Date.now(),
-              source: 'ui:config',
-            };
+          : previewFallbackEvent
+            ? { ...previewFallbackEvent, ts: Date.now(), source: 'ui:config' }
+            : {
+                topic: bundle.package.manifest.topics[0] ?? 'hub.config.updated',
+                payload: currentState,
+                ts: Date.now(),
+                source: 'ui:config',
+              };
+
+        if (previewFallbackEvent && !prevEvent) {
+          lastEventsRef.current[widgetId] = previewFallbackEvent;
+        }
 
         const nextState = await runLogicInSandbox(
           bundle.package.logicJs,
@@ -1672,6 +1775,7 @@ export const App: React.FC<AppProps> = ({
           currentState,
           nextConfig,
         );
+        statesRef.current = { ...statesRef.current, [widgetId]: nextState };
         setStates((prev) => ({ ...prev, [widgetId]: nextState }));
         persistWidgetState(widgetId, nextState);
       }
@@ -1712,6 +1816,34 @@ export const App: React.FC<AppProps> = ({
         status: result.status,
         response: result.response,
       });
+
+      if (!isTauriRuntime() && action.type === 'http_webhook') {
+        try {
+          const parsedUrl = new URL(action.url);
+          const pushMatch = /^\/api\/v1\/push\/([^/]+)$/.exec(parsedUrl.pathname);
+          if (
+            pushMatch &&
+            (parsedUrl.hostname === '127.0.0.1' || parsedUrl.hostname === 'localhost')
+          ) {
+            const topic = decodeURIComponent(pushMatch[1]);
+            await dispatchEventsToWidgets(
+              [
+                {
+                  topic,
+                  payload: action.body ?? result.response ?? {},
+                  ts: Date.now(),
+                  source: `widget:${widgetId}`,
+                },
+              ],
+              bundlesRef.current,
+              false,
+            );
+          }
+        } catch {
+          // Ignore malformed action URLs
+        }
+      }
+
       showToast(`操作「${result.label}」执行成功（HTTP ${result.status}）${summary}`, 'success');
     } catch (err) {
       const errMsg = err instanceof Error ? err.message : String(err);
@@ -1861,6 +1993,18 @@ export const App: React.FC<AppProps> = ({
             memoryTotalMb: 16384,
             latencyMs: Math.floor(8 + Math.random() * 22),
             rps: 400 + val * 6,
+          },
+          ts: now,
+          source: 'preview:push',
+        },
+        {
+          topic: 'agent.tasks.push',
+          payload: {
+            engine: val >= 60 ? 'opencode' : 'claude',
+            sessionId: 'preview-sim-1',
+            status: val >= 55 ? 'waiting' : 'running',
+            label: val >= 55 ? 'Approve simulated diff' : 'Running preview check',
+            updatedAt: now,
           },
           ts: now,
           source: 'preview:push',
@@ -2281,6 +2425,8 @@ export const App: React.FC<AppProps> = ({
         edgeAutoAdapt={activeEdgeAutoAdapt}
         bundles={bundles}
         states={states}
+        configs={configs}
+        secretKeySet={secretKeySet}
         tokens={activeTheme}
         viewport={viewport}
         toolMode={toolMode}
@@ -2290,6 +2436,8 @@ export const App: React.FC<AppProps> = ({
         lowPower={lowPower}
         pulseSignal={pulseSignal}
         highlightedWidgets={highlightedWidgets}
+        pulseEvents={pulseFeed}
+        pulseTopologyEnabled={pulseTopologyEnabled}
         runningActionKey={runningActionKey}
         lastActionOutcome={lastActionOutcome}
         onViewportChange={setViewport}
@@ -2314,9 +2462,13 @@ export const App: React.FC<AppProps> = ({
 
       <WidgetConfigModal
         bundle={configBundle}
-        currentConfig={configBundle ? configs[configBundle.package.manifest.id] ?? {} : {}}
+        currentConfig={
+          configBundle ? configs[configBundle.package.manifest.id] ?? EMPTY_WIDGET_CONFIG : EMPTY_WIDGET_CONFIG
+        }
+        secretKeys={secretKeys}
         saving={savingConfig}
         notificationRules={notificationRules}
+        onCreateSecret={handleCreateSecret}
         onSave={handleSaveWidgetConfig}
         onOpenNotificationsForWidget={handleOpenNotificationsForWidget}
         onEnableNotificationPreset={handleEnableNotificationPreset}
@@ -2363,10 +2515,14 @@ export const App: React.FC<AppProps> = ({
         edgeAutoAdapt={activeEdgeAutoAdapt}
         bundles={bundles}
         galleryBusyId={galleryBusyId}
+        pulseTopologyEnabled={pulseTopologyEnabled}
         onViewportChange={setViewport}
         onChangeToolMode={setToolMode}
         onResetViewport={() => setViewport({ offsetX: 0, offsetY: 0, scale: 1 })}
         onAutoLayout={(s) => void handleAutoLayout(s)}
+        onTogglePulseTopology={() =>
+          handleSetPulseTopologyEnabled(!pulseTopologyEnabledRef.current)
+        }
         onSelectCanvas={(id) => void handleSwitchCanvas(id)}
         onCreateCanvas={(name) => void handleCreateCanvas(name)}
         onRenameCanvas={(id, name) => void handleRenameCanvas(id, name)}
@@ -2424,6 +2580,7 @@ export const App: React.FC<AppProps> = ({
         onClearNotificationHistory={handleClearNotificationHistory}
         onRefreshNotificationData={refreshNotificationData}
         onFocusHighlightedWidget={handleFocusHighlightedWidget}
+        pulseTopologyEnabled={pulseTopologyEnabled}
         onSelectTab={(nextTab) => {
           setSettingsTab(nextTab);
           if (nextTab === 'notifications') {
@@ -2431,6 +2588,7 @@ export const App: React.FC<AppProps> = ({
           }
         }}
         onSelectTheme={setThemeId}
+        onTogglePulseTopology={handleSetPulseTopologyEnabled}
         onUpdateDesktopSettings={handleUpdateDesktopSettings}
         onSummonEdge={(edge) => void handleSummonEdge(edge)}
         onSwitchCanvas={(id) => void handleSwitchCanvas(id)}
@@ -2447,6 +2605,7 @@ export const App: React.FC<AppProps> = ({
         onInstallAllBuiltinWidgets={handleInstallAllBuiltinWidgets}
         onRemoveBuiltinWidget={handleRemoveBuiltinWidget}
         onWidgetInstalled={() => void loadWidgets()}
+        onSecretsChanged={() => void refreshSecretKeys()}
         onSimulatePush={() => void simulatePush()}
         onNotify={(msg) => showToast(msg)}
         onClose={() => setSettingsOpen(false)}

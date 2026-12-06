@@ -1,0 +1,67 @@
+{
+  "schemaVersion": "1.0",
+  "id": "com.pulsehub.github-repo",
+  "name": "GitHub Repo Monitor",
+  "version": "0.1.0",
+  "author": "pulse-hub",
+  "renderer": "schema",
+  "defaultSize": { "w": 340, "h": 220 },
+  "topics": ["dev.github"],
+  "sources": [
+    {
+      "id": "github-repo-api",
+      "type": "http_poll",
+      "url": "https://api.github.com/repos/{{config:repoSlug}}?scope={{config:trackScope}}",
+      "method": "GET",
+      "intervalSec": "{{config:pollIntervalSec}}",
+      "topic": "dev.github",
+      "headers": {
+        "Accept": "application/vnd.github+json",
+        "Authorization": "Bearer {{config:apiToken}}",
+        "User-Agent": "PulseHub/1.0"
+      }
+    }
+  ],
+  "permissions": {
+    "network": ["api.github.com"],
+    "commands": []
+  },
+  "configSchema": {
+    "type": "object",
+    "required": ["repoSlug", "apiToken"],
+    "properties": {
+      "repoSlug": {
+        "type": "string",
+        "title": "GitHub 仓库 (owner/repo)",
+        "description": "通过 {{config:repoSlug}} 注入请求路径（域名严格锁定 api.github.com）",
+        "placeholder": "One-h/pulse-hub"
+      },
+      "apiToken": {
+        "type": "string",
+        "format": "secret",
+        "title": "GitHub API Token",
+        "description": "关联本地 AES-256-GCM 加密密钥库，仅由 Rust 代理注入 Header"
+      },
+      "trackScope": {
+        "type": "string",
+        "title": "监控视图模式",
+        "description": "切换仓库概览、Issue 负载或发布状态重点指标",
+        "enum": ["overview", "issues", "releases"],
+        "default": "overview"
+      },
+      "pollIntervalSec": {
+        "type": "integer",
+        "title": "刷新周期 (秒)",
+        "description": "通过 {{config:pollIntervalSec}} 动态控制 Pull 调度周期（60–3600 秒）",
+        "default": 120,
+        "minimum": 60,
+        "maximum": 3600
+      },
+      "overrideBg": { "type": "string", "format": "color", "title": "背景色覆盖" },
+      "overrideAccent": { "type": "string", "format": "color", "title": "强调色覆盖" },
+      "overrideBorder": { "type": "string", "format": "color", "title": "边框色覆盖" },
+      "overrideText": { "type": "string", "format": "color", "title": "文字色覆盖" }
+    }
+  },
+  "actions": []
+}

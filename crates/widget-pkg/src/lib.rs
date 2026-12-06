@@ -1,3 +1,14 @@
+pub mod config;
+
+pub use config::{
+    collect_source_config_keys, contains_control_chars, is_color_config_field, is_safe_css_color,
+    is_secret_config_field, is_valid_config_key, is_valid_secret_key, missing_required_config_keys,
+    parse_template_tokens, resolve_command_args, resolve_effective_config,
+    resolve_source_interval_sec, resolve_source_url, validate_config_schema_definition,
+    validate_config_values, validate_single_config_template, validate_source_interval_spec,
+    validate_url_template_against_permissions, IntervalSpec, TemplateToken,
+};
+
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -54,6 +65,13 @@ pub const DEFAULT_ACTION_BAR_HEIGHT: f64 = 40.0;
 /// Outer `.widget-frame` border total per axis (`1px` left + `1px` right / `1px` top + `1px` bottom).
 pub const CARD_FRAME_BORDER_PX: f64 = 2.0;
 
+/// Supported local AI agent engines for declarative `agent_monitor` sources.
+pub const SUPPORTED_AGENT_MONITOR_ENGINES: &[&str] = &["claude", "codex", "agy", "opencode"];
+/// Default stale TTL (seconds) for pushed agent task updates (`agent.tasks.push`).
+pub const DEFAULT_AGENT_STALE_TTL_SEC: u64 = 300;
+/// Minimum allowed polling interval (milliseconds) for `agent_monitor` sources.
+pub const MIN_AGENT_MONITOR_INTERVAL_MS: u64 = 500;
+
 #[derive(Debug, Error)]
 pub enum WidgetPkgError {
     #[error("invalid manifest: {0}")]
@@ -102,18 +120,46 @@ pub struct DataSourceSpec {
     pub url: String,
     #[serde(default = "default_get")]
     pub method: String,
-    pub interval_sec: u64,
+    #[serde(default)]
+    pub interval_sec: IntervalSpec,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interval_ms: Option<u64>,
     pub topic: String,
     #[serde(default)]
     pub headers: HashMap<String, String>,
     #[serde(default)]
     pub metrics: Vec<String>,
     #[serde(default)]
+    pub engines: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stale_ttl_sec: Option<u64>,
+    #[serde(default)]
     pub command: Option<String>,
     #[serde(default)]
     pub args: Vec<String>,
     #[serde(default)]
     pub priority: Option<String>,
+}
+
+impl Default for DataSourceSpec {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            source_type: String::new(),
+            url: String::new(),
+            method: default_get(),
+            interval_sec: IntervalSpec::Seconds(0),
+            interval_ms: None,
+            topic: String::new(),
+            headers: HashMap::new(),
+            metrics: Vec::new(),
+            engines: Vec::new(),
+            stale_ttl_sec: None,
+            command: None,
+            args: Vec::new(),
+            priority: None,
+        }
+    }
 }
 
 fn default_get() -> String {
@@ -830,6 +876,11 @@ pub fn validate_local_command(
     cmd: &str,
     permissions: &WidgetPermissions,
 ) -> Result<(), WidgetPkgError> {
+    if cmd.contains("{{") || cmd.contains("}}") {
+        return Err(WidgetPkgError::CommandPermissionDenied(format!(
+            "command '{cmd}' cannot contain template placeholders"
+        )));
+    }
     if cmd
         .chars()
         .any(|c| c.is_whitespace() || ";|&$`><".contains(c))
@@ -920,9 +971,9 @@ impl WidgetManifest {
         }
 
         for entry in &self.permissions.network {
-            if entry.contains('*') {
+            if entry.contains('*') || entry.contains("{{") || entry.contains("}}") {
                 return Err(WidgetPkgError::NetworkPermissionDenied(format!(
-                    "wildcard host '{entry}' is forbidden in permissions.network"
+                    "wildcard or templated host '{entry}' is forbidden in permissions.network"
                 )));
             }
             let host_part = entry.split(':').next().unwrap_or(entry);
@@ -932,9 +983,13 @@ impl WidgetManifest {
         }
 
         for entry in &self.permissions.commands {
-            if entry.contains('*') || entry.trim().is_empty() {
+            if entry.contains('*')
+                || entry.contains("{{")
+                || entry.contains("}}")
+                || entry.trim().is_empty()
+            {
                 return Err(WidgetPkgError::CommandPermissionDenied(format!(
-                    "invalid or wildcard command '{entry}' in permissions.commands"
+                    "invalid, wildcard, or templated command '{entry}' in permissions.commands"
                 )));
             }
             if is_forbidden_shell(entry) {
@@ -942,18 +997,41 @@ impl WidgetManifest {
             }
         }
 
+        validate_config_schema_definition(&self.config_schema)?;
+
         for src in &self.sources {
-            if src.interval_sec == 0 {
+            if src.topic.trim().is_empty() {
                 return Err(WidgetPkgError::InvalidManifest(format!(
-                    "source '{}' intervalSec must be >= 1",
+                    "source '{}' topic cannot be empty",
                     src.id
                 )));
             }
             match src.source_type.as_str() {
                 "http_poll" => {
-                    validate_url_against_permissions(&src.url, &self.permissions)?;
+                    validate_source_interval_spec(&self.config_schema, &src.id, &src.interval_sec)?;
+                    validate_url_template_against_permissions(&src.url, &self.permissions)?;
+                    for tok in parse_template_tokens(&src.url)? {
+                        if let TemplateToken::Config(key) = tok {
+                            if is_secret_config_field(&self.config_schema, &key) {
+                                return Err(WidgetPkgError::NetworkPermissionDenied(format!(
+                                    "source '{}' URL cannot reference secret field '{key}'; inject secrets in headers instead",
+                                    src.id
+                                )));
+                            }
+                        }
+                    }
+                    for (hdr_key, hdr_val) in &src.headers {
+                        if contains_control_chars(hdr_key) || contains_control_chars(hdr_val) {
+                            return Err(WidgetPkgError::InvalidManifest(format!(
+                                "source '{}' header '{hdr_key}' contains forbidden control characters",
+                                src.id
+                            )));
+                        }
+                        let _ = parse_template_tokens(hdr_val)?;
+                    }
                 }
                 "system_metrics" => {
+                    validate_source_interval_spec(&self.config_schema, &src.id, &src.interval_sec)?;
                     const ALLOWED_METRICS: &[&str] = &["cpu", "memory"];
                     if src.metrics.is_empty() {
                         return Err(WidgetPkgError::InvalidManifest(format!(
@@ -971,6 +1049,7 @@ impl WidgetManifest {
                     }
                 }
                 "local_command" => {
+                    validate_source_interval_spec(&self.config_schema, &src.id, &src.interval_sec)?;
                     let cmd = src
                         .command
                         .as_deref()
@@ -983,30 +1062,102 @@ impl WidgetManifest {
                             ))
                         })?;
                     validate_local_command(cmd, &self.permissions)?;
+                    for arg in &src.args {
+                        if contains_control_chars(arg) {
+                            return Err(WidgetPkgError::CommandPermissionDenied(format!(
+                                "local_command source '{}' arg contains control characters",
+                                src.id
+                            )));
+                        }
+                        for tok in parse_template_tokens(arg)? {
+                            match tok {
+                                TemplateToken::Config(key) => {
+                                    if is_secret_config_field(&self.config_schema, &key) {
+                                        return Err(WidgetPkgError::CommandPermissionDenied(
+                                            format!(
+                                                "local_command source '{}' args cannot reference secret field '{key}'",
+                                                src.id
+                                            ),
+                                        ));
+                                    }
+                                }
+                                TemplateToken::Secret(_) | TemplateToken::SecretFromConfig(_) => {
+                                    return Err(WidgetPkgError::CommandPermissionDenied(
+                                        format!(
+                                            "local_command source '{}' args cannot reference {{{{secret:...}}}}",
+                                            src.id
+                                        ),
+                                    ));
+                                }
+                                TemplateToken::Literal(_) => {}
+                            }
+                        }
+                    }
+                }
+                "agent_monitor" => {
+                    if let Some(ms) = src.interval_ms {
+                        if ms < MIN_AGENT_MONITOR_INTERVAL_MS {
+                            return Err(WidgetPkgError::InvalidManifest(format!(
+                                "agent_monitor source '{}' intervalMs must be >= {MIN_AGENT_MONITOR_INTERVAL_MS}",
+                                src.id
+                            )));
+                        }
+                        if matches!(src.interval_sec, IntervalSpec::Template(_)) {
+                            validate_source_interval_spec(
+                                &self.config_schema,
+                                &src.id,
+                                &src.interval_sec,
+                            )?;
+                        }
+                    } else if matches!(src.interval_sec, IntervalSpec::Seconds(0)) {
+                        return Err(WidgetPkgError::InvalidManifest(format!(
+                            "agent_monitor source '{}' must specify intervalSec >= 1 or intervalMs >= {MIN_AGENT_MONITOR_INTERVAL_MS}",
+                            src.id
+                        )));
+                    } else {
+                        validate_source_interval_spec(
+                            &self.config_schema,
+                            &src.id,
+                            &src.interval_sec,
+                        )?;
+                    }
+                    if let Some(ttl) = src.stale_ttl_sec {
+                        if ttl == 0 {
+                            return Err(WidgetPkgError::InvalidManifest(format!(
+                                "agent_monitor source '{}' staleTtlSec must be >= 1",
+                                src.id
+                            )));
+                        }
+                    }
+                    let mut seen_engines = std::collections::HashSet::new();
+                    for engine in &src.engines {
+                        if !SUPPORTED_AGENT_MONITOR_ENGINES.contains(&engine.as_str()) {
+                            return Err(WidgetPkgError::InvalidManifest(format!(
+                                "unsupported agent_monitor engine '{}' in source '{}'",
+                                engine, src.id
+                            )));
+                        }
+                        if !seen_engines.insert(engine.as_str()) {
+                            return Err(WidgetPkgError::InvalidManifest(format!(
+                                "duplicate agent_monitor engine '{}' in source '{}'",
+                                engine, src.id
+                            )));
+                        }
+                    }
+                    if src.command.as_deref().is_some_and(|c| !c.trim().is_empty())
+                        || !src.url.trim().is_empty()
+                    {
+                        return Err(WidgetPkgError::InvalidManifest(format!(
+                            "agent_monitor source '{}' is read-only and must not specify 'url' or 'command'",
+                            src.id
+                        )));
+                    }
                 }
                 other => {
                     return Err(WidgetPkgError::InvalidManifest(format!(
                         "unsupported source type '{other}'"
                     )));
                 }
-            }
-        }
-
-        match &self.config_schema {
-            Value::Null => {}
-            Value::Object(map) => {
-                if let Some(props) = map.get("properties") {
-                    if !props.is_object() {
-                        return Err(WidgetPkgError::InvalidManifest(
-                            "configSchema.properties must be an object".into(),
-                        ));
-                    }
-                }
-            }
-            _ => {
-                return Err(WidgetPkgError::InvalidManifest(
-                    "configSchema must be an object or null".into(),
-                ));
             }
         }
 
@@ -1025,7 +1176,16 @@ impl WidgetManifest {
             }
             match action.action_type.as_str() {
                 "http_webhook" => {
-                    validate_url_against_permissions(&action.url, &self.permissions)?;
+                    validate_url_template_against_permissions(&action.url, &self.permissions)?;
+                    for (hdr_key, hdr_val) in &action.headers {
+                        if contains_control_chars(hdr_key) || contains_control_chars(hdr_val) {
+                            return Err(WidgetPkgError::InvalidManifest(format!(
+                                "action '{}' header '{hdr_key}' contains forbidden control characters",
+                                action.id
+                            )));
+                        }
+                        let _ = parse_template_tokens(hdr_val)?;
+                    }
                     let method = action.method.trim().to_ascii_uppercase();
                     if !matches!(method.as_str(), "GET" | "POST" | "PUT" | "PATCH" | "DELETE") {
                         return Err(WidgetPkgError::InvalidManifest(format!(
@@ -1247,13 +1407,9 @@ mod tests {
                 source_type: "http_poll".into(),
                 url: "http://127.0.0.1:11434/api/ps".into(),
                 method: "GET".into(),
-                interval_sec: 10,
+                interval_sec: IntervalSpec::Seconds(10),
                 topic: "system.pulse".into(),
-                headers: HashMap::new(),
-                metrics: vec![],
-                command: None,
-                args: vec![],
-                priority: None,
+                ..DataSourceSpec::default()
             }],
             permissions: WidgetPermissions {
                 network: vec!["127.0.0.1:11434".into()],
@@ -1273,13 +1429,9 @@ mod tests {
             source_type: "http_poll".into(),
             url: "http://192.168.1.50:8123/api/states".into(),
             method: "GET".into(),
-            interval_sec: 15,
+            interval_sec: IntervalSpec::Seconds(15),
             topic: "home.states".into(),
-            headers: HashMap::new(),
-            metrics: vec![],
-            command: None,
-            args: vec![],
-            priority: None,
+            ..DataSourceSpec::default()
         });
         m.permissions.network.push("192.168.1.50:8123".into());
         assert!(m.validate().is_ok());
@@ -1345,15 +1497,12 @@ mod tests {
         m.sources.push(DataSourceSpec {
             id: "git-ver".into(),
             source_type: "local_command".into(),
-            url: String::new(),
             method: "GET".into(),
-            interval_sec: 10,
+            interval_sec: IntervalSpec::Seconds(10),
             topic: "dev.git".into(),
-            headers: HashMap::new(),
-            metrics: vec![],
             command: Some("git".into()),
             args: vec!["--version".into()],
-            priority: None,
+            ..DataSourceSpec::default()
         });
         // Undeclared -> denied
         assert!(matches!(
@@ -1590,6 +1739,7 @@ mod tests {
         assert!(source_types.contains("system_metrics"));
         assert!(source_types.contains("local_command"));
         assert!(source_types.contains("http_poll"));
+        assert!(source_types.contains("agent_monitor"));
     }
 
     #[test]
@@ -1671,6 +1821,156 @@ mod tests {
             .expect("export viewJs html-sandbox");
         let js_restored = WidgetPackage::import_zip_bytes(&js_zip).expect("import viewJs html");
         assert_eq!(via_view_js, js_restored);
+    }
+
+    #[test]
+    fn validates_config_templates_in_sources_and_blocks_url_authority_or_secret_abuse() {
+        let mut m = sample_manifest();
+        m.permissions = WidgetPermissions {
+            network: vec!["api.github.com".into()],
+            commands: vec!["git".into()],
+        };
+        m.config_schema = json!({
+            "type": "object",
+            "required": ["repo", "apiToken"],
+            "properties": {
+                "repo": { "type": "string" },
+                "apiToken": { "type": "string", "format": "secret" },
+                "pollSec": { "type": "integer", "default": 30, "minimum": 5, "maximum": 300 },
+                "mode": { "type": "string", "enum": ["fast", "full"], "default": "fast" },
+                "overrideBg": { "type": "string", "format": "color" }
+            }
+        });
+        m.sources = vec![
+            DataSourceSpec {
+                id: "gh".into(),
+                source_type: "http_poll".into(),
+                url: "https://api.github.com/repos/{{config:repo}}?mode={{config:mode}}".into(),
+                method: "GET".into(),
+                interval_sec: IntervalSpec::Template("{{config:pollSec}}".into()),
+                topic: "dev.github".into(),
+                headers: HashMap::from([
+                    ("Authorization".into(), "Bearer {{config:apiToken}}".into()),
+                    ("X-Mode".into(), "{{config:mode}}".into()),
+                ]),
+                ..DataSourceSpec::default()
+            },
+            DataSourceSpec {
+                id: "git-local".into(),
+                source_type: "local_command".into(),
+                url: String::new(),
+                method: "GET".into(),
+                interval_sec: IntervalSpec::Seconds(15),
+                topic: "dev.git".into(),
+                command: Some("git".into()),
+                args: vec!["-C".into(), "{{config:repo}}".into(), "status".into()],
+                ..DataSourceSpec::default()
+            },
+        ];
+        assert!(m.validate().is_ok());
+
+        // Reject host/port/userinfo templating in URL
+        for bad_url in [
+            "https://{{config:host}}/repos/a/b",
+            "https://api.github.com:{{config:port}}/repos/a/b",
+            "https://{{config:user}}@api.github.com/repos/a/b",
+            "https://api.github.com{{config:suffix}}",
+            "https://api.github.com/repos/{{config:apiToken}}",
+            "https://api.github.com/repos?tok={{secret:raw_tok}}",
+        ] {
+            let mut bad = m.clone();
+            bad.sources[0].url = bad_url.into();
+            assert!(
+                bad.validate().is_err(),
+                "expected URL '{bad_url}' to be rejected"
+            );
+        }
+
+        // Reject secret config fields or {{secret:...}} in local_command.args or intervalSec
+        let mut secret_in_arg = m.clone();
+        secret_in_arg.sources[1].args = vec!["{{config:apiToken}}".into()];
+        assert!(matches!(
+            secret_in_arg.validate(),
+            Err(WidgetPkgError::CommandPermissionDenied(_))
+        ));
+
+        let mut secret_in_interval = m.clone();
+        secret_in_interval.sources[0].interval_sec =
+            IntervalSpec::Template("{{config:apiToken}}".into());
+        assert!(secret_in_interval.validate().is_err());
+
+        let mut templated_cmd = m.clone();
+        templated_cmd.sources[1].command = Some("{{config:cmd}}".into());
+        templated_cmd
+            .permissions
+            .commands
+            .push("{{config:cmd}}".into());
+        assert!(matches!(
+            templated_cmd.validate(),
+            Err(WidgetPkgError::CommandPermissionDenied(_))
+        ));
+
+        // Runtime URL resolution must preserve declared host & block control chars
+        let effective = resolve_effective_config(
+            &m.config_schema,
+            Some(&json!({ "repo": "One-h/pulse-hub", "apiToken": "gh_pat" })),
+        );
+        let resolved_url = resolve_source_url(
+            &m.sources[0].url,
+            &m.permissions,
+            &m.config_schema,
+            &effective,
+        )
+        .expect("valid templated URL");
+        assert_eq!(
+            resolved_url,
+            "https://api.github.com/repos/One-h/pulse-hub?mode=fast"
+        );
+
+        let crlf_effective = resolve_effective_config(
+            &m.config_schema,
+            Some(&json!({ "repo": "a/b\r\nHost: evil.com", "apiToken": "gh_pat" })),
+        );
+        assert!(resolve_source_url(
+            &m.sources[0].url,
+            &m.permissions,
+            &m.config_schema,
+            &crlf_effective,
+        )
+        .is_err());
+
+        // Validate config schema bounds, required, enum, and safe CSS colors
+        assert!(validate_config_values(&m.config_schema, &json!({ "repo": "a/b" })).is_err());
+        assert!(validate_config_values(
+            &m.config_schema,
+            &json!({ "repo": "a/b", "apiToken": "gh_pat", "pollSec": 1 })
+        )
+        .is_err());
+        assert!(validate_config_values(
+            &m.config_schema,
+            &json!({ "repo": "a/b", "apiToken": "gh_pat", "mode": "invalid" })
+        )
+        .is_err());
+        assert!(validate_config_values(
+            &m.config_schema,
+            &json!({
+                "repo": "a/b",
+                "apiToken": "gh_pat",
+                "overrideBg": "url(https://evil.com/x.png)"
+            })
+        )
+        .is_err());
+        assert!(validate_config_values(
+            &m.config_schema,
+            &json!({
+                "repo": "a/b",
+                "apiToken": "gh_pat",
+                "pollSec": 60,
+                "mode": "full",
+                "overrideBg": "#0f172a"
+            })
+        )
+        .is_ok());
     }
 
     #[test]
@@ -1828,5 +2128,90 @@ mod tests {
             }),
         };
         assert!(bad_settings.normalized().is_err());
+    }
+
+    #[test]
+    fn validates_agent_monitor_source_rules_and_rejects_unsafe_fields() {
+        let mut m = sample_manifest();
+        m.permissions.network.clear();
+        m.sources = vec![DataSourceSpec {
+            id: "agent-radar".into(),
+            source_type: "agent_monitor".into(),
+            interval_ms: Some(3000),
+            topic: "agent.tasks.status".into(),
+            engines: vec![
+                "claude".into(),
+                "codex".into(),
+                "agy".into(),
+                "opencode".into(),
+            ],
+            stale_ttl_sec: Some(300),
+            priority: Some("high".into()),
+            ..DataSourceSpec::default()
+        }];
+        assert!(m.validate().is_ok());
+
+        // Also valid with intervalSec only and empty engines (defaults to all 4 at runtime)
+        let mut fallback_interval = m.clone();
+        fallback_interval.sources[0].interval_ms = None;
+        fallback_interval.sources[0].interval_sec = IntervalSpec::Seconds(5);
+        fallback_interval.sources[0].engines.clear();
+        assert!(fallback_interval.validate().is_ok());
+
+        // Rejects unknown engine
+        let mut unknown_engine = m.clone();
+        unknown_engine.sources[0].engines.push("bash".into());
+        assert!(matches!(
+            unknown_engine.validate(),
+            Err(WidgetPkgError::InvalidManifest(_))
+        ));
+
+        // Rejects duplicate engine
+        let mut dup_engine = m.clone();
+        dup_engine.sources[0].engines.push("claude".into());
+        assert!(matches!(
+            dup_engine.validate(),
+            Err(WidgetPkgError::InvalidManifest(_))
+        ));
+
+        // Rejects overly aggressive polling interval (< 500ms)
+        let mut fast_poll = m.clone();
+        fast_poll.sources[0].interval_ms = Some(100);
+        assert!(matches!(
+            fast_poll.validate(),
+            Err(WidgetPkgError::InvalidManifest(_))
+        ));
+
+        // Rejects missing interval when both intervalMs is None and intervalSec is 0
+        let mut zero_interval = m.clone();
+        zero_interval.sources[0].interval_ms = None;
+        zero_interval.sources[0].interval_sec = IntervalSpec::Seconds(0);
+        assert!(matches!(
+            zero_interval.validate(),
+            Err(WidgetPkgError::InvalidManifest(_))
+        ));
+
+        // Rejects zero staleTtlSec
+        let mut zero_ttl = m.clone();
+        zero_ttl.sources[0].stale_ttl_sec = Some(0);
+        assert!(matches!(
+            zero_ttl.validate(),
+            Err(WidgetPkgError::InvalidManifest(_))
+        ));
+
+        // Rejects command or url smuggling on agent_monitor
+        let mut with_cmd = m.clone();
+        with_cmd.sources[0].command = Some("ps".into());
+        assert!(matches!(
+            with_cmd.validate(),
+            Err(WidgetPkgError::InvalidManifest(_))
+        ));
+
+        let mut with_url = m;
+        with_url.sources[0].url = "http://127.0.0.1:4820".into();
+        assert!(matches!(
+            with_url.validate(),
+            Err(WidgetPkgError::InvalidManifest(_))
+        ));
     }
 }

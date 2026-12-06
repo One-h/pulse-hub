@@ -1,9 +1,13 @@
+use crate::agent_monitor::{
+    collect_agent_snapshot, collect_process_snapshot, AgentMonitorRegistry, AgentMonitorSnapshot,
+    AgentTaskState, ProbeRoots, AGENT_PUSH_TOPIC,
+};
 use crate::error::BusError;
 use crate::notifications::{topic_matches, NotificationRuleEngine};
 use crate::proxy::NetworkProxy;
 use crate::store::StateStore;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use std::collections::{HashMap, VecDeque};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -14,11 +18,15 @@ use tokio::process::Command;
 use tokio::runtime::Handle;
 use tokio::sync::{broadcast, oneshot, Mutex as AsyncMutex, Notify};
 use tokio::task::JoinHandle;
-use tracing::{debug, warn};
+use tracing::{debug, info, warn};
 use uuid::Uuid;
+pub use widget_pkg::TopicSummary;
 use widget_pkg::{
-    validate_local_command, BusEvent, SandboxVerifyRequest, TopicSummary, WidgetPackage,
-    WidgetVerifyResult,
+    is_secret_config_field, missing_required_config_keys, parse_template_tokens,
+    resolve_command_args, resolve_effective_config, resolve_source_interval_sec,
+    resolve_source_url, validate_config_values, validate_local_command, BusEvent, DataSourceSpec,
+    SandboxVerifyRequest, TemplateToken, WidgetConfigRecord, WidgetPackage, WidgetVerifyResult,
+    MIN_AGENT_MONITOR_INTERVAL_MS,
 };
 
 const MAX_SAMPLES_PER_TOPIC: usize = 20;
@@ -176,6 +184,9 @@ pub struct EventBus {
     runtime_handle: Arc<RwLock<Option<Handle>>>,
     verify_broker: Arc<SandboxVerifyBroker>,
     notifications: NotificationRuleEngine,
+    agent_registry: Arc<RwLock<AgentMonitorRegistry>>,
+    agent_notify: Arc<Notify>,
+    probe_roots_override: Arc<RwLock<Option<ProbeRoots>>>,
 }
 
 impl EventBus {
@@ -208,6 +219,9 @@ impl EventBus {
             runtime_handle: Arc::new(RwLock::new(handle)),
             verify_broker: Arc::new(SandboxVerifyBroker::new()),
             notifications,
+            agent_registry: Arc::new(RwLock::new(AgentMonitorRegistry::default())),
+            agent_notify: Arc::new(Notify::new()),
+            probe_roots_override: Arc::new(RwLock::new(None)),
         }
     }
 
@@ -245,6 +259,55 @@ impl EventBus {
 
     pub fn verify_broker(&self) -> &Arc<SandboxVerifyBroker> {
         &self.verify_broker
+    }
+
+    pub fn set_agent_probe_roots_for_test(&self, roots: Option<ProbeRoots>) {
+        if let Ok(mut guard) = self.probe_roots_override.write() {
+            *guard = roots;
+        }
+    }
+
+    pub fn update_in_app_acp_session(
+        &self,
+        engine_hint: &str,
+        session_id: &str,
+        status: AgentTaskState,
+        label: Option<&str>,
+    ) {
+        if let Ok(mut guard) = self.agent_registry.write() {
+            guard.update_in_app_acp(engine_hint, session_id, status, label, Self::now_ms());
+        }
+        self.agent_notify.notify_waiters();
+    }
+
+    pub fn clear_in_app_acp_sessions(&self) {
+        if let Ok(mut guard) = self.agent_registry.write() {
+            guard.clear_in_app_acp();
+        }
+        self.agent_notify.notify_waiters();
+    }
+
+    pub fn collect_agent_monitor_snapshot(
+        &self,
+        engines: &[String],
+        stale_ttl_sec: Option<u64>,
+    ) -> AgentMonitorSnapshot {
+        let custom_roots = self
+            .probe_roots_override
+            .read()
+            .ok()
+            .and_then(|g| g.clone());
+        let (roots, procs) = match custom_roots {
+            Some(r) => (r, Default::default()),
+            None => (ProbeRoots::detect_from_system(), collect_process_snapshot()),
+        };
+        let now_ms = Self::now_ms();
+        if let Ok(mut reg) = self.agent_registry.write() {
+            collect_agent_snapshot(&mut reg, engines, stale_ttl_sec, &roots, &procs, now_ms)
+        } else {
+            let mut empty = AgentMonitorRegistry::default();
+            collect_agent_snapshot(&mut empty, engines, stale_ttl_sec, &roots, &procs, now_ms)
+        }
     }
 
     pub async fn verify_in_frontend(
@@ -316,6 +379,14 @@ impl EventBus {
             source: source.into(),
         };
 
+        if event.topic == AGENT_PUSH_TOPIC {
+            if let Ok(mut reg) = self.agent_registry.write() {
+                if reg.ingest_push_value(&event.payload, event.ts) {
+                    self.agent_notify.notify_waiters();
+                }
+            }
+        }
+
         if let Ok(mut guard) = self.samples.write() {
             let queue = guard.entry(event.topic.clone()).or_default();
             if queue.len() >= MAX_SAMPLES_PER_TOPIC {
@@ -366,6 +437,92 @@ impl EventBus {
         queue.iter().rev().take(limit).cloned().collect()
     }
 
+    fn load_effective_config(&self, pkg: &WidgetPackage) -> Result<Map<String, Value>, BusError> {
+        let saved = self.store.get_widget_config(&pkg.manifest.id)?;
+        Ok(resolve_effective_config(
+            &pkg.manifest.config_schema,
+            saved.as_ref().map(|r| &r.config),
+        ))
+    }
+
+    fn has_missing_required_config(
+        &self,
+        pkg: &WidgetPackage,
+        effective: &Map<String, Value>,
+    ) -> Result<Vec<String>, BusError> {
+        let mut missing = missing_required_config_keys(&pkg.manifest.config_schema, effective);
+        if let Some(req) = pkg
+            .manifest
+            .config_schema
+            .get("required")
+            .and_then(Value::as_array)
+        {
+            for item in req {
+                let Some(key) = item.as_str() else {
+                    continue;
+                };
+                if missing.iter().any(|m| m == key) {
+                    continue;
+                }
+                if is_secret_config_field(&pkg.manifest.config_schema, key) {
+                    let Some(secret_name) = effective
+                        .get(key)
+                        .and_then(Value::as_str)
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                    else {
+                        missing.push(key.to_string());
+                        continue;
+                    };
+                    if self.proxy.secrets().get_secret(secret_name)?.is_none() {
+                        missing.push(key.to_string());
+                    }
+                }
+            }
+        }
+        Ok(missing)
+    }
+
+    /// Persist and validate widget configuration, then immediately hot-restart the widget's
+    /// scheduled data sources so `{{config:<key>}}` updates take effect right away.
+    pub fn update_widget_config(
+        &self,
+        widget_id: &str,
+        config: Value,
+    ) -> Result<WidgetConfigRecord, BusError> {
+        let pkg = self
+            .store
+            .get_widget(widget_id)?
+            .ok_or_else(|| BusError::WidgetNotFound(widget_id.to_string()))?;
+
+        let normalized = validate_config_values(&pkg.manifest.config_schema, &config)?;
+        let effective = resolve_effective_config(
+            &pkg.manifest.config_schema,
+            Some(&Value::Object(normalized.clone())),
+        );
+
+        for (key, val) in &effective {
+            if is_secret_config_field(&pkg.manifest.config_schema, key) {
+                if let Some(secret_name) = val.as_str().map(str::trim).filter(|s| !s.is_empty()) {
+                    if self.proxy.secrets().get_secret(secret_name)?.is_none() {
+                        return Err(BusError::SecretNotFound(secret_name.to_string()));
+                    }
+                }
+            }
+        }
+
+        let config_val = Value::Object(normalized);
+        let now = Self::now_ms();
+        self.store.save_widget_config(widget_id, &config_val, now)?;
+        self.schedule_widget_sources(&pkg)?;
+
+        Ok(WidgetConfigRecord {
+            widget_id: widget_id.to_string(),
+            config: config_val,
+            updated_at: now,
+        })
+    }
+
     /// Register or refresh all declarative `http_poll`, `system_metrics`, and `local_command` sources for a widget.
     pub fn schedule_widget_sources(&self, pkg: &WidgetPackage) -> Result<(), BusError> {
         pkg.validate()?;
@@ -373,6 +530,36 @@ impl EventBus {
             let _ = self.resolve_runtime_handle()?;
         }
         self.stop_widget_sources(&pkg.manifest.id);
+
+        let effective_config = self.load_effective_config(pkg)?;
+        let missing_required = self.has_missing_required_config(pkg, &effective_config)?;
+        if !missing_required.is_empty() {
+            info!(
+                widget_id = %pkg.manifest.id,
+                missing = ?missing_required,
+                "widget has unconfigured required fields; data sources paused until setup completes"
+            );
+            return Ok(());
+        }
+
+        let resolve_interval_secs = |src: &DataSourceSpec| -> Option<u64> {
+            match resolve_source_interval_sec(
+                &src.interval_sec,
+                &pkg.manifest.config_schema,
+                &effective_config,
+            ) {
+                Ok(secs) => Some(secs.max(1)),
+                Err(err) => {
+                    warn!(
+                        widget_id = %pkg.manifest.id,
+                        source_id = %src.id,
+                        error = %err,
+                        "skipping source because intervalSec template could not be resolved"
+                    );
+                    None
+                }
+            }
+        };
 
         let mut handles = Vec::new();
         for src in &pkg.manifest.sources {
@@ -382,18 +569,122 @@ impl EventBus {
 
             match src.source_type.as_str() {
                 "http_poll" => {
+                    let Some(interval_secs) = resolve_interval_secs(src) else {
+                        continue;
+                    };
                     let permissions = pkg.manifest.permissions.clone();
+                    let config_schema = pkg.manifest.config_schema.clone();
+                    let config_snapshot = effective_config.clone();
+
+                    if let Err(err) = resolve_source_url(
+                        &source.url,
+                        &permissions,
+                        &config_schema,
+                        &config_snapshot,
+                    ) {
+                        warn!(
+                            widget_id = %widget_id,
+                            source_id = %source.id,
+                            error = %err,
+                            "skipping http_poll source due to unresolved or disallowed URL config"
+                        );
+                        continue;
+                    }
+
+                    let mut header_config_ready = true;
+                    for hdr_val in source.headers.values() {
+                        match parse_template_tokens(hdr_val) {
+                            Ok(tokens) => {
+                                for tok in tokens {
+                                    match tok {
+                                        TemplateToken::Config(k) => {
+                                            if !config_snapshot.contains_key(&k) {
+                                                warn!(
+                                                    widget_id = %widget_id,
+                                                    source_id = %source.id,
+                                                    config_key = %k,
+                                                    "skipping http_poll source due to missing header config key"
+                                                );
+                                                header_config_ready = false;
+                                                break;
+                                            }
+                                            if is_secret_config_field(&config_schema, &k) {
+                                                let secret_name = config_snapshot
+                                                    .get(&k)
+                                                    .and_then(Value::as_str)
+                                                    .map(str::trim)
+                                                    .unwrap_or_default();
+                                                if secret_name.is_empty()
+                                                    || self
+                                                        .proxy
+                                                        .secrets()
+                                                        .get_secret(secret_name)?
+                                                        .is_none()
+                                                {
+                                                    warn!(
+                                                        widget_id = %widget_id,
+                                                        source_id = %source.id,
+                                                        config_key = %k,
+                                                        "skipping http_poll source because bound secret is not present"
+                                                    );
+                                                    header_config_ready = false;
+                                                    break;
+                                                }
+                                            }
+                                        }
+                                        TemplateToken::SecretFromConfig(k) => {
+                                            let secret_name = config_snapshot
+                                                .get(&k)
+                                                .and_then(Value::as_str)
+                                                .map(str::trim)
+                                                .unwrap_or_default();
+                                            if secret_name.is_empty()
+                                                || self
+                                                    .proxy
+                                                    .secrets()
+                                                    .get_secret(secret_name)?
+                                                    .is_none()
+                                            {
+                                                warn!(
+                                                    widget_id = %widget_id,
+                                                    source_id = %source.id,
+                                                    config_key = %k,
+                                                    "skipping http_poll source because nested secret config is missing"
+                                                );
+                                                header_config_ready = false;
+                                                break;
+                                            }
+                                        }
+                                        _ => {}
+                                    }
+                                }
+                            }
+                            Err(err) => {
+                                warn!(widget_id = %widget_id, source_id = %source.id, error = %err, "invalid header template");
+                                header_config_ready = false;
+                            }
+                        }
+                        if !header_config_ready {
+                            break;
+                        }
+                    }
+                    if !header_config_ready {
+                        continue;
+                    }
+
                     let handle = self.spawn_source(async move {
-                        let base_interval = Duration::from_secs(source.interval_sec.max(1));
+                        let base_interval = Duration::from_secs(interval_secs);
                         loop {
                             match bus
                                 .proxy
-                                .fetch_json(
+                                .fetch_json_with_config(
                                     &source.url,
                                     &source.method,
                                     &source.headers,
                                     None,
                                     &permissions,
+                                    &config_schema,
+                                    &config_snapshot,
                                 )
                                 .await
                             {
@@ -417,8 +708,11 @@ impl EventBus {
                     handles.push(handle);
                 }
                 "system_metrics" => {
+                    let Some(interval_secs) = resolve_interval_secs(src) else {
+                        continue;
+                    };
                     let handle = self.spawn_source(async move {
-                        let base_interval = Duration::from_secs(source.interval_sec.max(1));
+                        let base_interval = Duration::from_secs(interval_secs);
                         let mut sys = System::new();
                         let want_cpu = source.metrics.iter().any(|m| m == "cpu");
                         let want_mem = source.metrics.iter().any(|m| m == "memory");
@@ -463,12 +757,31 @@ impl EventBus {
                     handles.push(handle);
                 }
                 "local_command" => {
+                    let Some(interval_secs) = resolve_interval_secs(src) else {
+                        continue;
+                    };
                     let permissions = pkg.manifest.permissions.clone();
                     let Some(cmd_name) = source.command.clone() else {
                         continue;
                     };
+                    let resolved_args = match resolve_command_args(
+                        &source.args,
+                        &pkg.manifest.config_schema,
+                        &effective_config,
+                    ) {
+                        Ok(args) => args,
+                        Err(err) => {
+                            warn!(
+                                widget_id = %widget_id,
+                                source_id = %source.id,
+                                error = %err,
+                                "skipping local_command source due to unresolved or disallowed args config"
+                            );
+                            continue;
+                        }
+                    };
                     let handle = self.spawn_source(async move {
-                        let base_interval = Duration::from_secs(source.interval_sec.max(1));
+                        let base_interval = Duration::from_secs(interval_secs);
                         loop {
                             if let Err(err) = validate_local_command(&cmd_name, &permissions) {
                                 warn!(widget_id = %widget_id, source_id = %source.id, error = %err, "blocked local_command");
@@ -476,7 +789,7 @@ impl EventBus {
                             }
 
                             let mut cmd = Command::new(&cmd_name);
-                            cmd.args(&source.args)
+                            cmd.args(&resolved_args)
                                 .stdin(Stdio::null())
                                 .stdout(Stdio::piped())
                                 .stderr(Stdio::piped())
@@ -488,13 +801,14 @@ impl EventBus {
                                         .trim_end()
                                         .to_string();
                                     let code = output.status.code().unwrap_or(-1);
-                                    let payload = serde_json::from_str::<Value>(&stdout).unwrap_or_else(|_| {
-                                        json!({
-                                            "stdout": stdout,
-                                            "exitCode": code,
-                                            "status": if output.status.success() { "ok" } else { "error" }
-                                        })
-                                    });
+                                    let payload = serde_json::from_str::<Value>(&stdout)
+                                        .unwrap_or_else(|_| {
+                                            json!({
+                                                "stdout": stdout,
+                                                "exitCode": code,
+                                                "status": if output.status.success() { "ok" } else { "error" }
+                                            })
+                                        });
                                     bus.publish(
                                         source.topic.clone(),
                                         payload,
@@ -515,12 +829,87 @@ impl EventBus {
                     })?;
                     handles.push(handle);
                 }
+                "agent_monitor" => {
+                    let base_ms = if let Some(ms) = src.interval_ms {
+                        ms
+                    } else {
+                        let Some(secs) = resolve_interval_secs(src) else {
+                            continue;
+                        };
+                        secs.saturating_mul(1000)
+                    }
+                    .max(MIN_AGENT_MONITOR_INTERVAL_MS);
+                    let handle = self.spawn_source(async move {
+                        let base_interval = Duration::from_millis(base_ms);
+                        loop {
+                            let collector_bus = bus.clone();
+                            let engines = source.engines.clone();
+                            let stale_ttl_sec = source.stale_ttl_sec;
+                            match tokio::task::spawn_blocking(move || {
+                                collector_bus.collect_agent_monitor_snapshot(&engines, stale_ttl_sec)
+                            })
+                            .await
+                            {
+                                Ok(snapshot) => {
+                                    if let Ok(payload) = serde_json::to_value(&snapshot) {
+                                        bus.publish(
+                                            source.topic.clone(),
+                                            payload,
+                                            format!("agent_monitor:{}:{}", widget_id, source.id),
+                                        );
+                                    }
+                                }
+                                Err(err) => {
+                                    warn!(
+                                        widget_id = %widget_id,
+                                        source_id = %source.id,
+                                        error = %err,
+                                        "agent_monitor collector task panicked"
+                                    );
+                                }
+                            }
+
+                            tokio::select! {
+                                _ = bus.sleep_for_poll(base_interval, source.priority.as_deref()) => {},
+                                _ = bus.agent_notify.notified() => {},
+                            }
+                        }
+                    })?;
+                    handles.push(handle);
+                }
                 _ => {}
             }
         }
 
         if let Ok(mut guard) = self.poll_handles.write() {
             guard.insert(pkg.manifest.id.clone(), handles);
+        }
+        Ok(())
+    }
+
+    /// Re-evaluate and restart sources for any installed widget whose manifest or config schema
+    /// references encrypted secrets (e.g. after creating or deleting a secret in the vault).
+    pub fn refresh_secret_dependent_sources(&self) -> Result<(), BusError> {
+        let widgets = self.store.list_widgets()?;
+        for pkg in widgets {
+            let uses_secret_field = pkg
+                .manifest
+                .config_schema
+                .get("properties")
+                .and_then(Value::as_object)
+                .is_some_and(|props| {
+                    props
+                        .keys()
+                        .any(|k| is_secret_config_field(&pkg.manifest.config_schema, k))
+                });
+            let uses_secret_header = pkg
+                .manifest
+                .sources
+                .iter()
+                .any(|s| s.headers.values().any(|v| v.contains("{{secret:")));
+            if uses_secret_field || uses_secret_header {
+                self.schedule_widget_sources(&pkg)?;
+            }
         }
         Ok(())
     }
@@ -567,6 +956,8 @@ impl EventBus {
             return Err(BusError::UnsupportedActionType(action.action_type));
         }
 
+        let effective_config = self.load_effective_config(&pkg)?;
+
         debug!(
             widget_id = %widget_id,
             action_id = %action.id,
@@ -576,12 +967,14 @@ impl EventBus {
 
         let (status, response) = self
             .proxy
-            .fetch_json_with_status(
+            .fetch_json_with_status_and_config(
                 &action.url,
                 &action.method,
                 &action.headers,
                 action.body.clone(),
                 &pkg.manifest.permissions,
+                &pkg.manifest.config_schema,
+                &effective_config,
             )
             .await?;
 

@@ -45,6 +45,19 @@ const HandIcon: React.FC = () => (
   </svg>
 );
 
+const PulseTopologyIcon: React.FC = () => (
+  <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <circle cx="3.2" cy="4.2" r="1.7" fill="currentColor" />
+    <circle cx="12.8" cy="11.8" r="1.7" fill="currentColor" />
+    <path
+      d="M4.8 4.4C8.4 4.4 7.6 11.6 11.2 11.6"
+      stroke="currentColor"
+      strokeWidth="1.4"
+      strokeLinecap="round"
+    />
+  </svg>
+);
+
 interface BottomDockProps {
   viewport: ViewportState;
   effectiveMode: CanvasInteractionMode;
@@ -55,10 +68,12 @@ interface BottomDockProps {
   edgeAutoAdapt?: boolean;
   bundles: WidgetBundleDto[];
   galleryBusyId: string | null;
+  pulseTopologyEnabled?: boolean;
   onViewportChange: React.Dispatch<React.SetStateAction<ViewportState>>;
   onChangeToolMode: (mode: CanvasInteractionMode) => void;
   onResetViewport: () => void;
   onAutoLayout: (strategy: AutoLayoutStrategy) => void;
+  onTogglePulseTopology?: () => void;
   onSelectCanvas: (canvasId: string) => void;
   onCreateCanvas: (name: string) => void;
   onRenameCanvas: (canvasId: string, name: string) => void;
@@ -79,10 +94,12 @@ export const BottomDock: React.FC<BottomDockProps> = ({
   edgeAutoAdapt = false,
   bundles,
   galleryBusyId,
+  pulseTopologyEnabled = true,
   onViewportChange,
   onChangeToolMode,
   onResetViewport,
   onAutoLayout,
+  onTogglePulseTopology,
   onSelectCanvas,
   onCreateCanvas,
   onRenameCanvas,
@@ -262,6 +279,29 @@ export const BottomDock: React.FC<BottomDockProps> = ({
             ▾
           </span>
         </button>
+        {onTogglePulseTopology && (
+          <>
+            <span className="zoom-sep" />
+            <button
+              type="button"
+              data-pulse-topology-toggle="true"
+              aria-pressed={pulseTopologyEnabled}
+              className={`zoom-btn mode-btn ${pulseTopologyEnabled ? 'active' : ''}`}
+              title={
+                pulseTopologyEnabled
+                  ? 'Event Bus 实时脉冲连线：已开启（点击隐藏）'
+                  : 'Event Bus 实时脉冲连线：已关闭（点击开启）'
+              }
+              onClick={(e) => {
+                e.currentTarget.blur();
+                onTogglePulseTopology();
+              }}
+            >
+              <PulseTopologyIcon />
+              <span className="pulse-toggle-label">脉动</span>
+            </button>
+          </>
+        )}
         {selectedCount > 0 && (
           <>
             <span className="zoom-sep" />

@@ -373,8 +373,10 @@ describe('L1: Notification Rule Engine Helpers, Presets & UI State Sync', () => 
       React.createElement(WidgetConfigModal, {
         bundle: bundles[0],
         currentConfig: {},
+        secretKeys: [],
         saving: false,
         notificationRules: rules,
+        onCreateSecret: vi.fn(),
         onSave: vi.fn(),
         onOpenNotificationsForWidget: vi.fn(),
         onEnableNotificationPreset: vi.fn(),
