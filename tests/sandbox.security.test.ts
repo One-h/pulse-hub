@@ -576,11 +576,11 @@ function runCanvasViewInNodeWorker(
 }
 
 describe('L2/L3: Built-in Example Widgets, Design Tokens & Idle 0 FPS', () => {
-  it('covers canvas-worker, svg, schema renderers and system_metrics, local_command, http_poll/Push sources', () => {
-    expect(BUILTIN_WIDGET_CATALOG.length).toBeGreaterThanOrEqual(6);
+  it('covers canvas-worker, svg, schema, html-sandbox renderers and system_metrics, local_command, http_poll/Push sources', () => {
+    expect(BUILTIN_WIDGET_CATALOG.length).toBeGreaterThanOrEqual(7);
 
     const renderers = new Set(BUILTIN_WIDGET_CATALOG.map((w) => w.package.manifest.renderer));
-    expect(renderers).toEqual(new Set(['canvas-worker', 'svg', 'schema']));
+    expect(renderers).toEqual(new Set(['canvas-worker', 'svg', 'schema', 'html-sandbox']));
 
     const sourceTypes = new Set(
       BUILTIN_WIDGET_CATALOG.flatMap((w) => w.package.manifest.sources.map((s) => s.type)),
@@ -648,6 +648,11 @@ describe('L2/L3: Built-in Example Widgets, Design Tokens & Idle 0 FPS', () => {
         expect(state.overrideBg).toBe('#101418');
         expect(state.overrideAccent).toBe('#22d3ee');
       }
+      if (entry.id === 'com.pulsehub.sprint-planner') {
+        expect(state.pulseStatus).toBe('focus');
+        expect(state.overrideBg).toBe('#101418');
+        expect(state.overrideAccent).toBe('#22d3ee');
+      }
     }
   });
 
@@ -666,7 +671,7 @@ describe('L2/L3: Built-in Example Widgets, Design Tokens & Idle 0 FPS', () => {
         tokens: THEMES.paper,
       };
       const themedRes = await runCanvasViewInNodeWorker(
-        entry.package.viewJs,
+        entry.package.viewJs ?? '',
         { value: 42, history: [20, 35, 42], progress: 0.4, remainingSec: 900, totalSec: 1500 },
         themedMeta,
       );
@@ -676,7 +681,7 @@ describe('L2/L3: Built-in Example Widgets, Design Tokens & Idle 0 FPS', () => {
       expect(themedRes.value?.fills).toContain(THEMES.paper.colors.surface);
 
       const overrideRes = await runCanvasViewInNodeWorker(
-        entry.package.viewJs,
+        entry.package.viewJs ?? '',
         {
           value: 42,
           history: [20, 35, 42],

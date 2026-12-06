@@ -183,39 +183,47 @@ export const THEMES: Record<ThemeId, DesignTokens> = {
 
 export const THEME_LIST: DesignTokens[] = Object.values(THEMES);
 
+export function getThemeCssVariables(tokens: DesignTokens): Record<string, string> {
+  return {
+    '--ph-canvas-bg': tokens.colors.canvasBg,
+    '--ph-canvas-grid': tokens.colors.canvasGrid,
+    '--ph-surface': tokens.colors.surface,
+    '--ph-surface-elevated': tokens.colors.surfaceElevated,
+    '--ph-border': tokens.colors.border,
+    '--ph-border-strong': tokens.colors.borderStrong,
+    '--ph-text-primary': tokens.colors.textPrimary,
+    '--ph-text-secondary': tokens.colors.textSecondary,
+    '--ph-text-muted': tokens.colors.textMuted,
+    '--ph-accent': tokens.colors.accent,
+    '--ph-accent-soft': tokens.colors.accentSoft,
+    '--ph-success': tokens.colors.success,
+    '--ph-warning': tokens.colors.warning,
+    '--ph-danger': tokens.colors.danger,
+    '--ph-font-sans': tokens.typography.fontSans,
+    '--ph-font-mono': tokens.typography.fontMono,
+    '--ph-text-xs': `${tokens.typography.sizeXs}px`,
+    '--ph-text-sm': `${tokens.typography.sizeSm}px`,
+    '--ph-text-md': `${tokens.typography.sizeMd}px`,
+    '--ph-text-lg': `${tokens.typography.sizeLg}px`,
+    '--ph-text-xl': `${tokens.typography.sizeXl}px`,
+    '--ph-space-xs': `${tokens.spacing.xs}px`,
+    '--ph-space-sm': `${tokens.spacing.sm}px`,
+    '--ph-space-md': `${tokens.spacing.md}px`,
+    '--ph-space-lg': `${tokens.spacing.lg}px`,
+    '--ph-radius-sm': `${tokens.radii.sm}px`,
+    '--ph-radius-md': `${tokens.radii.md}px`,
+    '--ph-radius-lg': `${tokens.radii.lg}px`,
+    '--ph-shadow-card': tokens.shadow.card,
+    '--ph-shadow-floating': tokens.shadow.floating,
+  };
+}
+
 export function applyThemeTokensToDom(tokens: DesignTokens): void {
   const root = document.documentElement;
   root.dataset.theme = tokens.id;
-  root.style.setProperty('--ph-canvas-bg', tokens.colors.canvasBg);
-  root.style.setProperty('--ph-canvas-grid', tokens.colors.canvasGrid);
-  root.style.setProperty('--ph-surface', tokens.colors.surface);
-  root.style.setProperty('--ph-surface-elevated', tokens.colors.surfaceElevated);
-  root.style.setProperty('--ph-border', tokens.colors.border);
-  root.style.setProperty('--ph-border-strong', tokens.colors.borderStrong);
-  root.style.setProperty('--ph-text-primary', tokens.colors.textPrimary);
-  root.style.setProperty('--ph-text-secondary', tokens.colors.textSecondary);
-  root.style.setProperty('--ph-text-muted', tokens.colors.textMuted);
-  root.style.setProperty('--ph-accent', tokens.colors.accent);
-  root.style.setProperty('--ph-accent-soft', tokens.colors.accentSoft);
-  root.style.setProperty('--ph-success', tokens.colors.success);
-  root.style.setProperty('--ph-warning', tokens.colors.warning);
-  root.style.setProperty('--ph-danger', tokens.colors.danger);
-  root.style.setProperty('--ph-font-sans', tokens.typography.fontSans);
-  root.style.setProperty('--ph-font-mono', tokens.typography.fontMono);
-  root.style.setProperty('--ph-text-xs', `${tokens.typography.sizeXs}px`);
-  root.style.setProperty('--ph-text-sm', `${tokens.typography.sizeSm}px`);
-  root.style.setProperty('--ph-text-md', `${tokens.typography.sizeMd}px`);
-  root.style.setProperty('--ph-text-lg', `${tokens.typography.sizeLg}px`);
-  root.style.setProperty('--ph-text-xl', `${tokens.typography.sizeXl}px`);
-  root.style.setProperty('--ph-space-xs', `${tokens.spacing.xs}px`);
-  root.style.setProperty('--ph-space-sm', `${tokens.spacing.sm}px`);
-  root.style.setProperty('--ph-space-md', `${tokens.spacing.md}px`);
-  root.style.setProperty('--ph-space-lg', `${tokens.spacing.lg}px`);
-  root.style.setProperty('--ph-radius-sm', `${tokens.radii.sm}px`);
-  root.style.setProperty('--ph-radius-md', `${tokens.radii.md}px`);
-  root.style.setProperty('--ph-radius-lg', `${tokens.radii.lg}px`);
-  root.style.setProperty('--ph-shadow-card', tokens.shadow.card);
-  root.style.setProperty('--ph-shadow-floating', tokens.shadow.floating);
+  for (const [key, value] of Object.entries(getThemeCssVariables(tokens))) {
+    root.style.setProperty(key, value);
+  }
 }
 
 const STORAGE_KEY = 'pulse-hub:theme-id';

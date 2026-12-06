@@ -93,8 +93,19 @@ pub fn write_widget_to_disk(
     std::fs::write(dir.join("manifest.json"), manifest_str).map_err(|e| e.to_string())?;
     if let Some(logic) = &pkg.logic_js {
         std::fs::write(dir.join("logic.js"), logic).map_err(|e| e.to_string())?;
+    } else if dir.join("logic.js").exists() {
+        let _ = std::fs::remove_file(dir.join("logic.js"));
     }
-    std::fs::write(dir.join("view.js"), &pkg.view_js).map_err(|e| e.to_string())?;
+    if let Some(html) = &pkg.view_html {
+        std::fs::write(dir.join("view.html"), html).map_err(|e| e.to_string())?;
+    } else if dir.join("view.html").exists() {
+        let _ = std::fs::remove_file(dir.join("view.html"));
+    }
+    if !pkg.view_js.is_empty() {
+        std::fs::write(dir.join("view.js"), &pkg.view_js).map_err(|e| e.to_string())?;
+    } else if dir.join("view.js").exists() {
+        let _ = std::fs::remove_file(dir.join("view.js"));
+    }
     Ok(())
 }
 
