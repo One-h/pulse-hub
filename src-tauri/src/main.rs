@@ -7,7 +7,9 @@ mod state;
 
 use state::AppContext;
 use std::sync::atomic::Ordering;
-use tauri::{Emitter, Manager, RunEvent, WindowEvent};
+#[cfg(target_os = "macos")]
+use tauri::RunEvent;
+use tauri::{Emitter, Manager, WindowEvent};
 
 fn main() {
     tracing_subscriber::fmt()

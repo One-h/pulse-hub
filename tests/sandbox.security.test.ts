@@ -13,6 +13,14 @@ import {
   toCssTransform,
   zoomViewportAt,
 } from '../src/canvas-runtime/Viewport';
+import { sanitizeSvgMarkup } from '../src/components/SvgCard';
+import { THEMES } from '../src/theme/tokens';
+import {
+  BUILTIN_WIDGET_CATALOG,
+  computeNextWidgetLayout,
+  extractConfigDefaults,
+} from '../src/widgets/builtinCatalog';
+import { buildSampleEventsForWidget } from '../src/widgets/previewRuntime';
 
 function runIsolatedWorker(code: string, timeoutMs: number): Promise<{ ok: boolean; value?: unknown; error?: string }> {
   return new Promise((resolve) => {
@@ -190,5 +198,232 @@ describe('L2: Sandbox Security & Preemption Regression', () => {
   it('blocks Object.prototype pollution in sandboxed logic worker', async () => {
     const res = await runIsolatedWorker('Object.prototype.polluted = true; return true;', 200);
     expect(res.ok).toBe(false);
+  });
+});
+
+function runLogicInNodeWorker(
+  code: string,
+  event: unknown,
+  state: Record<string, unknown>,
+  config: Record<string, unknown>,
+): Promise<{ ok: boolean; nextState?: Record<string, unknown>; error?: string }> {
+  const transformed = code.replace(/export\s+function\s+onEvent/g, 'function onEvent');
+  const script = `
+    ${transformed}
+    if (typeof onEvent !== 'function') throw new Error('missing onEvent');
+    return onEvent(${JSON.stringify(event)}, ${JSON.stringify(state)}, ${JSON.stringify(config)});
+  `;
+  return runIsolatedWorker(script, 200).then((res) => ({
+    ok: res.ok,
+    nextState: res.value as Record<string, unknown> | undefined,
+    error: res.error,
+  }));
+}
+
+function runCanvasViewInNodeWorker(
+  code: string,
+  state: Record<string, unknown>,
+  meta: Record<string, unknown>,
+): Promise<{ ok: boolean; value?: { settled: boolean; frames: number; fills: string[]; strokes: string[] }; error?: string }> {
+  const transformed = code
+    .replace(/export\s+function\s+setup/g, 'function setup')
+    .replace(/export\s+function\s+render/g, 'function render');
+  const script = `
+    const fills = [];
+    const strokes = [];
+    const ctx = {
+      fillStyle: '',
+      strokeStyle: '',
+      lineWidth: 1,
+      lineJoin: 'miter',
+      lineCap: 'butt',
+      globalAlpha: 1,
+      font: '',
+      textAlign: 'left',
+      textBaseline: 'alphabetic',
+      clearRect() {},
+      fillRect() { fills.push(String(this.fillStyle)); },
+      beginPath() {},
+      closePath() {},
+      moveTo() {},
+      lineTo() {},
+      arc() {},
+      quadraticCurveTo() {},
+      fill() { fills.push(String(this.fillStyle)); },
+      stroke() { strokes.push(String(this.strokeStyle)); },
+      fillText() { fills.push(String(this.fillStyle)); },
+    };
+    const state = ${JSON.stringify(state)};
+    const meta = ${JSON.stringify(meta)};
+    ${transformed}
+    if (typeof setup === 'function') setup(ctx, state, meta);
+    let frames = 0;
+    let needsNext = true;
+    while (needsNext && frames < 120) {
+      needsNext = Boolean(render(ctx, state, 16.6, meta));
+      frames += 1;
+    }
+    return { settled: !needsNext, frames, fills, strokes };
+  `;
+  return runIsolatedWorker(script, 300) as Promise<{
+    ok: boolean;
+    value?: { settled: boolean; frames: number; fills: string[]; strokes: string[] };
+    error?: string;
+  }>;
+}
+
+describe('L2/L3: Built-in Example Widgets, Design Tokens & Idle 0 FPS', () => {
+  it('covers canvas-worker, svg, schema renderers and system_metrics, local_command, http_poll/Push sources', () => {
+    expect(BUILTIN_WIDGET_CATALOG.length).toBeGreaterThanOrEqual(6);
+
+    const renderers = new Set(BUILTIN_WIDGET_CATALOG.map((w) => w.package.manifest.renderer));
+    expect(renderers).toEqual(new Set(['canvas-worker', 'svg', 'schema']));
+
+    const sourceTypes = new Set(
+      BUILTIN_WIDGET_CATALOG.flatMap((w) => w.package.manifest.sources.map((s) => s.type)),
+    );
+    expect(sourceTypes.has('system_metrics')).toBe(true);
+    expect(sourceTypes.has('local_command')).toBe(true);
+    expect(sourceTypes.has('http_poll')).toBe(true);
+
+    for (const entry of BUILTIN_WIDGET_CATALOG) {
+      for (const host of entry.package.manifest.permissions.network) {
+        expect(host).not.toContain('*');
+        expect(host).not.toContain('169.254.169.254');
+      }
+      for (const cmd of entry.package.manifest.permissions.commands ?? []) {
+        expect(['sh', 'bash', 'zsh', 'powershell', 'cmd']).not.toContain(cmd.toLowerCase());
+      }
+    }
+  });
+
+  it('executes every built-in widget logic.js safely in sandbox and honors token overrides', async () => {
+    for (const entry of BUILTIN_WIDGET_CATALOG) {
+      const logicJs = entry.package.logicJs;
+      expect(logicJs).toBeTruthy();
+      const events = buildSampleEventsForWidget(entry.id, 1765000000000);
+      expect(events.length).toBeGreaterThan(0);
+
+      let state: Record<string, unknown> = {};
+      const config = {
+        ...extractConfigDefaults(entry.package.manifest.configSchema),
+        overrideBg: '#101418',
+        overrideAccent: '#22d3ee',
+      };
+
+      for (const ev of events) {
+        const res = await runLogicInNodeWorker(logicJs ?? '', ev, state, config);
+        expect(res.ok, `${entry.id} failed: ${res.error}`).toBe(true);
+        expect(res.nextState).toBeTruthy();
+        state = res.nextState ?? state;
+      }
+
+      if (entry.id === 'com.pulsehub.memory-gauge') {
+        expect(typeof state.svg).toBe('string');
+        expect(String(state.svg)).toContain('#101418');
+        expect(String(state.svg)).toContain('#22d3ee');
+        expect(String(state.svg)).toContain('--ph-font-mono');
+        const followUp = await runLogicInNodeWorker(
+          logicJs ?? '',
+          { topic: 'system.metrics', payload: { service: 'Pulse Core', latencyMs: 8 }, ts: 1765000001000 },
+          state,
+          config,
+        );
+        expect(followUp.ok).toBe(true);
+        expect(followUp.nextState?.memoryPercent).toBe(68.8);
+      }
+      if (entry.id === 'com.pulsehub.git-status') {
+        expect(state.badge).toBe('3 dirty');
+        expect(state.overrideAccent).toBe('#22d3ee');
+      }
+      if (entry.id === 'com.pulsehub.webhook-alerts') {
+        expect(Array.isArray(state.items)).toBe(true);
+        expect((state.items as unknown[]).length).toBe(2);
+      }
+      if (entry.id === 'com.pulsehub.focus-clock') {
+        expect(state.mode).toBe('focus');
+        expect(state.overrideBg).toBe('#101418');
+        expect(state.overrideAccent).toBe('#22d3ee');
+      }
+    }
+  });
+
+  it('verifies canvas-worker widgets consume meta.tokens, support overrides, and settle to 0 FPS', async () => {
+    const canvasWidgets = BUILTIN_WIDGET_CATALOG.filter(
+      (entry) => entry.package.manifest.renderer === 'canvas-worker',
+    );
+    expect(canvasWidgets.length).toBeGreaterThanOrEqual(2);
+
+    for (const entry of canvasWidgets) {
+      const themedMeta = {
+        width: entry.package.manifest.defaultSize.w,
+        height: entry.package.manifest.defaultSize.h,
+        dpr: 1,
+        theme: 'paper',
+        tokens: THEMES.paper,
+      };
+      const themedRes = await runCanvasViewInNodeWorker(
+        entry.package.viewJs,
+        { value: 42, history: [20, 35, 42], progress: 0.4, remainingSec: 900, totalSec: 1500 },
+        themedMeta,
+      );
+      expect(themedRes.ok, `${entry.id} canvas error: ${themedRes.error}`).toBe(true);
+      expect(themedRes.value?.settled).toBe(true);
+      expect(themedRes.value?.frames).toBeLessThan(60);
+      expect(themedRes.value?.fills).toContain(THEMES.paper.colors.surface);
+
+      const overrideRes = await runCanvasViewInNodeWorker(
+        entry.package.viewJs,
+        {
+          value: 42,
+          history: [20, 35, 42],
+          progress: 0.4,
+          overrideBg: '#090d16',
+          overrideAccent: '#f97316',
+        },
+        themedMeta,
+      );
+      expect(overrideRes.ok).toBe(true);
+      expect(overrideRes.value?.settled).toBe(true);
+      expect(overrideRes.value?.fills).toContain('#090d16');
+      expect(overrideRes.value?.strokes).toContain('#f97316');
+    }
+  });
+
+  it('sanitizes dangerous SVG markup while preserving Design Token variables', () => {
+    const dirty =
+      '<svg onload="alert(1)"><script>fetch("http://evil")</script><circle cx="10" cy="10" r="5" fill="var(--ph-accent)" /><a xlink:href="javascript:alert(2)">x</a></svg>';
+    const clean = sanitizeSvgMarkup(dirty);
+    expect(clean).not.toContain('<script');
+    expect(clean).not.toContain('onload');
+    expect(clean).not.toContain('javascript:');
+    expect(clean).toContain('var(--ph-accent)');
+  });
+
+  it('computes non-overlapping 20px-aligned Bento positions when installing all built-in widgets', () => {
+    const installed: Array<{
+      package: (typeof BUILTIN_WIDGET_CATALOG)[number]['package'];
+      state: null;
+      layout: ReturnType<typeof computeNextWidgetLayout>;
+    }> = [];
+
+    for (const entry of BUILTIN_WIDGET_CATALOG) {
+      const layout = computeNextWidgetLayout(
+        installed,
+        entry.id,
+        entry.package.manifest.defaultSize,
+      );
+      expect(layout.x % 20).toBe(0);
+      expect(layout.y % 20).toBe(0);
+      for (const existing of installed) {
+        const overlaps =
+          layout.x < existing.layout.x + existing.layout.w &&
+          layout.x + layout.w > existing.layout.x &&
+          layout.y < existing.layout.y + existing.layout.h + 32 &&
+          layout.y + layout.h + 32 > existing.layout.y;
+        expect(overlaps).toBe(false);
+      }
+      installed.push({ package: entry.package, state: null, layout });
+    }
   });
 });

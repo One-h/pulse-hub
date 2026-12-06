@@ -868,4 +868,63 @@ mod tests {
         assert_eq!(legacy.canvas_id, DEFAULT_CANVAS_ID);
         assert!(legacy.visible);
     }
+
+    #[test]
+    fn validates_and_roundtrips_all_bundled_widgets() {
+        let widgets_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../widgets");
+        let entries: Vec<_> = std::fs::read_dir(&widgets_dir)
+            .expect("read widgets dir")
+            .filter_map(Result::ok)
+            .filter(|e| e.path().is_dir())
+            .collect();
+
+        assert!(
+            entries.len() >= 6,
+            "expected at least 6 built-in example widgets, found {}",
+            entries.len()
+        );
+
+        let mut renderers = std::collections::HashSet::new();
+        let mut source_types = std::collections::HashSet::new();
+
+        for entry in entries {
+            let dir = entry.path();
+            let manifest_raw = std::fs::read_to_string(dir.join("manifest.json"))
+                .expect("read widget manifest.json");
+            let manifest: WidgetManifest =
+                serde_json::from_str(&manifest_raw).expect("parse widget manifest.json");
+            let logic_path = dir.join("logic.js");
+            let logic_js = if logic_path.exists() {
+                Some(std::fs::read_to_string(logic_path).expect("read logic.js"))
+            } else {
+                None
+            };
+            let view_js =
+                std::fs::read_to_string(dir.join("view.js")).expect("read widget view.js");
+
+            let pkg = WidgetPackage {
+                manifest,
+                logic_js,
+                view_js,
+            };
+            pkg.validate()
+                .unwrap_or_else(|e| panic!("widget {} failed validation: {e}", pkg.manifest.id));
+
+            let zip_bytes = pkg.export_zip_bytes().expect("export .pulsewidget");
+            let restored = WidgetPackage::import_zip_bytes(&zip_bytes).expect("reimport zip");
+            assert_eq!(pkg, restored);
+
+            renderers.insert(format!("{:?}", pkg.manifest.renderer));
+            for src in &pkg.manifest.sources {
+                source_types.insert(src.source_type.clone());
+            }
+        }
+
+        assert!(renderers.contains("CanvasWorker"));
+        assert!(renderers.contains("Svg"));
+        assert!(renderers.contains("Schema"));
+        assert!(source_types.contains("system_metrics"));
+        assert!(source_types.contains("local_command"));
+        assert!(source_types.contains("http_poll"));
+    }
 }

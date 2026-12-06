@@ -1,0 +1,24 @@
+{
+  "schemaVersion": "1.0",
+  "id": "com.pulsehub.focus-clock",
+  "name": "Focus Timer & Clock",
+  "version": "0.1.0",
+  "author": "pulse-hub",
+  "renderer": "canvas-worker",
+  "defaultSize": { "w": 320, "h": 200 },
+  "topics": ["focus.timer", "system.pulse"],
+  "sources": [],
+  "permissions": {
+    "network": [],
+    "commands": []
+  },
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "focusMinutes": { "type": "number", "default": 25 },
+      "overrideAccent": { "type": "string" },
+      "overrideBg": { "type": "string" }
+    }
+  },
+  "actions": []
+}

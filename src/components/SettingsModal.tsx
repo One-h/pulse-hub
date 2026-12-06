@@ -14,10 +14,13 @@ import {
 } from '../theme/desktopConfig';
 import { THEME_LIST, type DesignTokens, type ThemeId } from '../theme/tokens';
 
-type SettingsTab = 'appearance' | 'desktop' | 'agent' | 'extensions' | 'debug';
+import { WidgetGallery } from './WidgetGallery';
+
+export type SettingsTab = 'appearance' | 'desktop' | 'examples' | 'agent' | 'extensions' | 'debug';
 
 interface SettingsModalProps {
   open: boolean;
+  tab: SettingsTab;
   runtime: RuntimeInfo | null;
   activeTheme: DesignTokens;
   desktopSettings: DesktopSettings;
@@ -26,6 +29,9 @@ interface SettingsModalProps {
   canvases: CanvasInfo[];
   agents: DetectedAcpAgent[];
   agentPref: AgentPreference;
+  installedWidgetIds: Set<string>;
+  galleryBusyId: string | null;
+  onSelectTab: (tab: SettingsTab) => void;
   onSelectTheme: (id: ThemeId) => void;
   onUpdateDesktopSettings: (next: DesktopSettings) => Promise<boolean>;
   onSwitchCanvas: (canvasId: string) => void;
@@ -34,6 +40,9 @@ interface SettingsModalProps {
   onToggleWindowVisibility: () => void;
   onChangeAgentPref: (pref: AgentPreference) => void;
   onDisconnectAgent: () => void;
+  onInstallBuiltinWidget: (pkg: WidgetPackage) => Promise<void>;
+  onInstallAllBuiltinWidgets: (pkgs: WidgetPackage[]) => Promise<void>;
+  onRemoveBuiltinWidget: (widgetId: string) => Promise<void>;
   onWidgetInstalled: () => void;
   onSimulatePush: () => void;
   onNotify: (msg: string) => void;
@@ -42,6 +51,7 @@ interface SettingsModalProps {
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   open,
+  tab,
   runtime,
   activeTheme,
   desktopSettings,
@@ -50,6 +60,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   canvases,
   agents,
   agentPref,
+  installedWidgetIds,
+  galleryBusyId,
+  onSelectTab,
   onSelectTheme,
   onUpdateDesktopSettings,
   onSwitchCanvas,
@@ -58,12 +71,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onToggleWindowVisibility,
   onChangeAgentPref,
   onDisconnectAgent,
+  onInstallBuiltinWidget,
+  onInstallAllBuiltinWidgets,
+  onRemoveBuiltinWidget,
   onWidgetInstalled,
   onSimulatePush,
   onNotify,
   onClose,
 }) => {
-  const [tab, setTab] = useState<SettingsTab>('appearance');
   const [hotkeyDraft, setHotkeyDraft] = useState(desktopSettings.globalHotkey);
   const [recordingHotkey, setRecordingHotkey] = useState(false);
   const [savingDesktop, setSavingDesktop] = useState(false);
@@ -207,7 +222,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         <div className="drawer-header">
           <div>
             <strong>设置</strong>
-            <div className="modal-subtitle">主题与窗口 · 托盘与快捷键 · Agent · 插件与密钥</div>
+            <div className="modal-subtitle">主题与窗口 · 托盘与快捷键 · 示例卡片库 · Agent · 插件与密钥</div>
           </div>
           <button type="button" className="icon-btn" onClick={onClose}>
             ✕
@@ -219,6 +234,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             [
               ['appearance', '外观与窗口'],
               ['desktop', '托盘与快捷键'],
+              ['examples', '示例卡片'],
               ['agent', 'Agent (ACP)'],
               ['extensions', '插件与密钥'],
               ['debug', '本地服务'],
@@ -228,7 +244,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               key={id}
               type="button"
               className={`settings-tab-btn ${tab === id ? 'active' : ''}`}
-              onClick={() => setTab(id)}
+              onClick={() => onSelectTab(id)}
             >
               {label}
             </button>
@@ -537,6 +553,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
           )}
 
+          {tab === 'examples' && (
+            <WidgetGallery
+              installedIds={installedWidgetIds}
+              busyId={galleryBusyId}
+              onInstallWidget={onInstallBuiltinWidget}
+              onInstallAll={onInstallAllBuiltinWidgets}
+              onRemoveWidget={onRemoveBuiltinWidget}
+            />
+          )}
+
           {tab === 'agent' && (
             <div className="settings-stack">
               <p className="modal-hint">
@@ -725,7 +751,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 )}
               </div>
               <div className="btn-row">
-                <button type="button" className="primary-btn" onClick={onSimulatePush} disabled={!runtime}>
+                <button type="button" className="primary-btn" onClick={onSimulatePush}>
                   发送测试 Push 数据
                 </button>
                 <button type="button" className="ghost-btn" onClick={() => void copyPushUrl()} disabled={!runtime}>
