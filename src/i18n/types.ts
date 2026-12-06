@@ -834,6 +834,10 @@ export interface LocaleDictionary {
     acpCancelFailed: string;
     acpPermissionFailed: string;
     acpDeleteFailed: string;
+    acpSessionArchived: (title: string) => string;
+    acpSessionRestored: (title: string) => string;
+    acpSessionModelUnsupported: string;
+    acpBrowsePreviewUnsupported: string;
     cardAiCompleted: (label: string) => string;
     cardAiFailed: (label: string) => string;
     cardAiCancelled: (label: string) => string;
@@ -878,6 +882,30 @@ export interface LocaleDictionary {
     exitFocusBtn: string;
     closeCardAria: string;
     closeCardTitle: string;
+    headerDoubleClickTitle: string;
+    modelLabel: string;
+    modelSelectAria: string;
+    modelFixedTitle: string;
+    permissionModeAria: string;
+    permissionModes: Record<
+      'ask' | 'auto_session' | 'read_only',
+      { label: string; shortLabel: string; title: string }
+    >;
+    browseCwdBtn: string;
+    browseCwdTitle: string;
+    recentCwdsToggleBtn: string;
+    recentCwdsToggleAria: string;
+    recentCwdsEmpty: string;
+    recentCwdRemoveAria: (dir: string) => string;
+    recentCwdRemoveTitle: string;
+    archivedSectionTitle: string;
+    archivedEmpty: string;
+    archivedMessagesCount: (count: number) => string;
+    restoreSessionBtn: string;
+    restoreSessionTitle: string;
+    deletePermanentBtn: string;
+    confirmDeleteBtn: string;
+    cancelDeleteBtn: string;
     resizeTitle: string;
     permissionDecisions: Record<'allow_once' | 'allow_session' | 'reject', string>;
     toolStepStatuses: {

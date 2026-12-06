@@ -10,8 +10,8 @@ use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Instant;
 use tokio::sync::{oneshot, Mutex as AsyncMutex};
 use widget_pkg::{
-    AcpPermissionDecision, BusEvent, CanvasLayoutItem, DesktopSettings, EdgeDirection,
-    WidgetConfigRecord, WidgetPackage, WidgetStateRecord,
+    AcpPermissionDecision, AcpPermissionMode, AcpTimelineItem, BusEvent, CanvasLayoutItem,
+    DesktopSettings, EdgeDirection, WidgetConfigRecord, WidgetPackage, WidgetStateRecord,
 };
 
 #[derive(Clone, Serialize)]
@@ -128,6 +128,8 @@ pub struct AcpCreateSessionArgs {
     #[serde(default)]
     pub args: Vec<String>,
     pub cwd: String,
+    pub model_id: Option<String>,
+    pub permission_mode: Option<AcpPermissionMode>,
     pub x: Option<f64>,
     pub y: Option<f64>,
     pub w: Option<u32>,
@@ -165,6 +167,55 @@ pub struct AcpRespondPermissionArgs {
     pub session_id: String,
     pub request_id: String,
     pub decision: AcpPermissionDecision,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpSetSessionModelArgs {
+    pub session_id: String,
+    pub model_id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpSetPermissionModeArgs {
+    pub session_id: String,
+    pub permission_mode: AcpPermissionMode,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpSyncSessionTimelineArgs {
+    pub session_id: String,
+    pub timeline: Vec<AcpTimelineItem>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpArchiveSessionArgs {
+    pub session_id: String,
+    #[serde(default)]
+    pub timeline: Option<Vec<AcpTimelineItem>>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpRestoreSessionArgs {
+    pub session_id: String,
+    pub fallback_canvas_id: Option<String>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpPickDirectoryArgs {
+    pub default_path: Option<String>,
+    pub title: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpRecentCwdArgs {
+    pub cwd: String,
 }
 
 #[derive(Clone, Serialize, Default)]

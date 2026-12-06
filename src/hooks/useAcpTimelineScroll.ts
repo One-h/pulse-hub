@@ -261,7 +261,12 @@ export function useAcpTimelineScroll({
     if (isStickyBottomRef.current) {
       const maxScrollTop = Math.max(0, el.scrollHeight - el.clientHeight);
       if (programmaticScrollRef.current === 'smooth') {
-        if (typeof el.scrollTo === 'function') {
+        if (isNearTimelineBottom(el) && Math.abs(el.scrollTop - maxScrollTop) > 1) {
+          programmaticScrollRef.current = 'instant';
+          el.scrollTop = el.scrollHeight;
+          lastScrollTopRef.current = el.scrollTop;
+          clearInstantScrollFlagNextFrame();
+        } else if (typeof el.scrollTo === 'function') {
           el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
         } else {
           el.scrollTop = el.scrollHeight;

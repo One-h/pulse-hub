@@ -1050,6 +1050,9 @@ pub fn setup_desktop(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>>
     if let Err(err) = handle.plugin(tauri_plugin_notification::init()) {
         warn!(error = %err, "notification plugin unavailable on this platform session");
     }
+    if let Err(err) = handle.plugin(tauri_plugin_dialog::init()) {
+        warn!(error = %err, "dialog plugin unavailable on this platform session");
+    }
 
     let mut notif_rx = ctx.bus.notifications().subscribe_triggers();
     let notif_app = handle.clone();

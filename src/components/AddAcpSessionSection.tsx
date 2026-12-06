@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ACP_ENGINE_IDS,
+  extractCwdName,
   getAcpEngineMeta,
   normalizeAcpEngineId,
 } from '../canvas-runtime/acpSessionTimeline';
@@ -12,16 +13,22 @@ import '../styles/acp-session-card.css';
 export interface AddAcpSessionSectionProps {
   agents: readonly DetectedAcpAgent[];
   defaultCwd: string;
+  recentCwds?: readonly string[];
   creating?: boolean;
   onCreateSessionCard: (input: CreateAcpSessionCardInput) => Promise<unknown>;
+  onPickDirectory?: (defaultPath?: string) => Promise<string | null>;
+  onRemoveRecentCwd?: (cwd: string) => void | Promise<void>;
   onCreated?: () => void;
 }
 
 export const AddAcpSessionSection: React.FC<AddAcpSessionSectionProps> = ({
   agents,
   defaultCwd,
+  recentCwds = [],
   creating = false,
   onCreateSessionCard,
+  onPickDirectory,
+  onRemoveRecentCwd,
   onCreated,
 }) => {
   const { resolvedLocale, t } = useI18n();
@@ -30,12 +37,41 @@ export const AddAcpSessionSection: React.FC<AddAcpSessionSectionProps> = ({
   const [cwd, setCwd] = useState<string>(defaultCwd || '~/workspace/pulse-hub');
   const [cwdDirty, setCwdDirty] = useState(false);
   const [title, setTitle] = useState<string>('');
+  const [recentOpen, setRecentOpen] = useState(false);
+  const [pickingDir, setPickingDir] = useState(false);
+  const cwdWrapRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (defaultCwd && !cwdDirty) {
       setCwd(defaultCwd);
     }
   }, [cwdDirty, defaultCwd]);
+
+  useEffect(() => {
+    if (!recentOpen) return;
+    const handleOutside = (e: PointerEvent) => {
+      if (cwdWrapRef.current && !cwdWrapRef.current.contains(e.target as Node)) {
+        setRecentOpen(false);
+      }
+    };
+    window.addEventListener('pointerdown', handleOutside, true);
+    return () => window.removeEventListener('pointerdown', handleOutside, true);
+  }, [recentOpen]);
+
+  const handleBrowse = async () => {
+    if (!onPickDirectory || pickingDir) return;
+    setPickingDir(true);
+    try {
+      const picked = await onPickDirectory(cwd);
+      if (picked) {
+        setCwd(picked);
+        setCwdDirty(true);
+        setRecentOpen(false);
+      }
+    } finally {
+      setPickingDir(false);
+    }
+  };
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -80,19 +116,99 @@ export const AddAcpSessionSection: React.FC<AddAcpSessionSectionProps> = ({
         })}
       </div>
 
+      <div className="add-card-acp-cwd-block" ref={cwdWrapRef}>
+        <div className="add-card-acp-cwd-row">
+          <input
+            type="text"
+            data-testid="acp-cwd-input"
+            className="add-card-acp-input"
+            value={cwd}
+            onChange={(e) => {
+              setCwdDirty(true);
+              setCwd(e.target.value);
+            }}
+            placeholder={s.cwdPlaceholder}
+            aria-label={s.cwdAria}
+          />
+          {onPickDirectory && (
+            <button
+              type="button"
+              className="mini-btn add-card-acp-dir-btn"
+              data-testid="acp-browse-cwd-btn"
+              title={s.browseCwdTitle}
+              disabled={pickingDir}
+              onClick={() => void handleBrowse()}
+            >
+              {s.browseCwdBtn}
+            </button>
+          )}
+          <button
+            type="button"
+            className={`mini-btn add-card-acp-recent-btn ${recentOpen ? 'is-open' : ''}`}
+            data-testid="acp-recent-cwds-toggle"
+            aria-expanded={recentOpen}
+            aria-label={s.recentCwdsToggleAria}
+            onClick={() => setRecentOpen((v) => !v)}
+          >
+            {s.recentCwdsToggleBtn}
+            {recentCwds.length > 0 && (
+              <span className="add-card-acp-recent-count">{recentCwds.length}</span>
+            )}
+          </button>
+        </div>
+
+        {recentOpen && (
+          <div
+            className="acp-recent-cwds-menu"
+            role="listbox"
+            data-testid="acp-recent-cwds-menu"
+          >
+            {recentCwds.length === 0 ? (
+              <div className="acp-recent-cwds-empty" data-testid="acp-recent-cwds-empty">
+                {s.recentCwdsEmpty}
+              </div>
+            ) : (
+              recentCwds.map((dir) => (
+                <div key={dir} className="acp-recent-cwd-row" data-testid="acp-recent-cwd-row">
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={dir === cwd}
+                    className="acp-recent-cwd-pick"
+                    data-testid="acp-recent-cwd-item"
+                    title={dir}
+                    onClick={() => {
+                      setCwd(dir);
+                      setCwdDirty(true);
+                      setRecentOpen(false);
+                    }}
+                  >
+                    <span className="acp-recent-cwd-name">{extractCwdName(dir)}</span>
+                    <span className="acp-recent-cwd-path">{dir}</span>
+                  </button>
+                  {onRemoveRecentCwd && (
+                    <button
+                      type="button"
+                      className="acp-recent-cwd-remove"
+                      data-testid="acp-recent-cwd-remove"
+                      aria-label={s.recentCwdRemoveAria(dir)}
+                      title={s.recentCwdRemoveTitle}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void onRemoveRecentCwd(dir);
+                      }}
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+        )}
+      </div>
+
       <div className="add-card-acp-fields">
-        <input
-          type="text"
-          data-testid="acp-cwd-input"
-          className="add-card-acp-input"
-          value={cwd}
-          onChange={(e) => {
-            setCwdDirty(true);
-            setCwd(e.target.value);
-          }}
-          placeholder={s.cwdPlaceholder}
-          aria-label={s.cwdAria}
-        />
         <input
           type="text"
           className="add-card-acp-input"
