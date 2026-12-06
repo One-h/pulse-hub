@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { isLayoutVisibleOnCanvas } from '../canvas-runtime/canvasSync';
 import type { CanvasInfo, WidgetBundleDto } from '../generated/protocol';
 
 interface CanvasSwitcherProps {
@@ -57,7 +58,9 @@ export const CanvasSwitcher: React.FC<CanvasSwitcherProps> = ({
     setRenameValue('');
   };
 
-  const availableCount = bundles.filter((b) => !b.layout || !b.layout.visible).length;
+  const availableCount = bundles.filter(
+    (b) => !isLayoutVisibleOnCanvas(b.layout, activeCanvasId),
+  ).length;
 
   return (
     <div className="canvas-switcher-wrap" onPointerDown={(e) => e.stopPropagation()}>
@@ -80,7 +83,7 @@ export const CanvasSwitcher: React.FC<CanvasSwitcherProps> = ({
             <div className="canvas-popover-list">
               {bundles.map((b) => {
                 const id = b.package.manifest.id;
-                const onCanvas = Boolean(b.layout && b.layout.visible);
+                const onCanvas = isLayoutVisibleOnCanvas(b.layout, activeCanvasId);
                 return (
                   <div key={id} className="canvas-popover-row">
                     <div className="canvas-popover-meta">
