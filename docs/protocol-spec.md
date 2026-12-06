@@ -63,8 +63,10 @@ my-widget/
 ```
 
 **强制校验规则**：
-- `permissions.network` 必须精确覆盖 `sources` 与 `actions` 中出现的所有主机（含端口，禁止 `*` 通配符）。
-- 内网地址（`localhost`、`127.0.0.0/8`、`::1`、RFC1918 网段）只要在 `permissions.network` 声明即放行；云元数据地址（`169.254.169.254`）默认拒绝。
+- `sources` 支持三种声明式类型：
+  1. `http_poll`：定时拉取外部或内网 HTTP API，目标主机必须在 `permissions.network` 精确声明（禁止 `*` 通配符；内网段声明即放行，云元数据 `169.254.169.254` 默认拦截）。
+  2. `system_metrics`：底座原生跨平台采集（`metrics: ["cpu", "memory"]`），无需网络权限、零额外进程。
+  3. `local_command`：静态声明固定 `command` + `args` 数组（不经 `sh -c`，禁止 `sh`/`bash`/`zsh`/`powershell` 等原始 Shell 解释器，单次执行 5 秒超时），必须在 `permissions.commands` 显式声明并在导入安装时高亮提示用户批准。
 - `{{secret:<key>}}` 仅由 Rust 代理层从本地 AES-256-GCM 加密的 SQLite 密钥表解密替换注入，永不暴露给前端。
 
 ### 1.2 `logic.js` 契约（前端 Logic Worker）

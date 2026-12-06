@@ -21,6 +21,10 @@ pub enum WidgetPkgError {
     InvalidManifest(String),
     #[error("network permission violation: {0}")]
     NetworkPermissionDenied(String),
+    #[error("command permission violation: {0}")]
+    CommandPermissionDenied(String),
+    #[error("raw shell commands are forbidden in local_command: {0}")]
+    ShellCommandForbidden(String),
     #[error("blocked cloud metadata host: {0}")]
     BlockedCloudMetadata(String),
     #[error("package exceeds maximum allowed size of {MAX_PACKAGE_BYTES} bytes (got {0})")]
@@ -65,6 +69,10 @@ pub struct DataSourceSpec {
     #[serde(default)]
     pub metrics: Vec<String>,
     #[serde(default)]
+    pub command: Option<String>,
+    #[serde(default)]
+    pub args: Vec<String>,
+    #[serde(default)]
     pub priority: Option<String>,
 }
 
@@ -99,6 +107,8 @@ fn default_true() -> bool {
 pub struct WidgetPermissions {
     #[serde(default)]
     pub network: Vec<String>,
+    #[serde(default)]
+    pub commands: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
@@ -225,6 +235,52 @@ pub fn validate_url_against_permissions(
     Ok(())
 }
 
+/// Returns true if `cmd` is a raw shell interpreter (forbidden to prevent `sh -c` injection).
+pub fn is_forbidden_shell(cmd: &str) -> bool {
+    let base = std::path::Path::new(cmd)
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or(cmd)
+        .to_ascii_lowercase();
+    matches!(
+        base.as_str(),
+        "sh" | "bash"
+            | "zsh"
+            | "fish"
+            | "dash"
+            | "cmd"
+            | "cmd.exe"
+            | "powershell"
+            | "powershell.exe"
+            | "pwsh"
+            | "pwsh.exe"
+    )
+}
+
+/// Validate a static `local_command` against forbidden shells, shell metacharacters, and whitelist.
+pub fn validate_local_command(
+    cmd: &str,
+    permissions: &WidgetPermissions,
+) -> Result<(), WidgetPkgError> {
+    if cmd
+        .chars()
+        .any(|c| c.is_whitespace() || ";|&$`><".contains(c))
+    {
+        return Err(WidgetPkgError::CommandPermissionDenied(format!(
+            "command '{cmd}' contains forbidden whitespace or shell metacharacters"
+        )));
+    }
+    if is_forbidden_shell(cmd) {
+        return Err(WidgetPkgError::ShellCommandForbidden(cmd.to_string()));
+    }
+    if !permissions.commands.iter().any(|allowed| allowed == cmd) {
+        return Err(WidgetPkgError::CommandPermissionDenied(format!(
+            "command '{cmd}' is not declared in permissions.commands"
+        )));
+    }
+    Ok(())
+}
+
 /// Static scan for forbidden APIs in sandboxed `logic.js` / `view.js`.
 pub fn scan_sandbox_code(file: &str, code: &str) -> Result<(), WidgetPkgError> {
     const FORBIDDEN_PATTERNS: &[(&str, &str)] = &[
@@ -307,6 +363,17 @@ impl WidgetManifest {
             }
         }
 
+        for entry in &self.permissions.commands {
+            if entry.contains('*') || entry.trim().is_empty() {
+                return Err(WidgetPkgError::CommandPermissionDenied(format!(
+                    "invalid or wildcard command '{entry}' in permissions.commands"
+                )));
+            }
+            if is_forbidden_shell(entry) {
+                return Err(WidgetPkgError::ShellCommandForbidden(entry.clone()));
+            }
+        }
+
         for src in &self.sources {
             if src.interval_sec == 0 {
                 return Err(WidgetPkgError::InvalidManifest(format!(
@@ -334,6 +401,20 @@ impl WidgetManifest {
                             )));
                         }
                     }
+                }
+                "local_command" => {
+                    let cmd = src
+                        .command
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .ok_or_else(|| {
+                            WidgetPkgError::InvalidManifest(format!(
+                                "local_command source '{}' must specify 'command'",
+                                src.id
+                            ))
+                        })?;
+                    validate_local_command(cmd, &self.permissions)?;
                 }
                 other => {
                     return Err(WidgetPkgError::InvalidManifest(format!(
@@ -483,10 +564,13 @@ mod tests {
                 topic: "system.pulse".into(),
                 headers: HashMap::new(),
                 metrics: vec![],
+                command: None,
+                args: vec![],
                 priority: None,
             }],
             permissions: WidgetPermissions {
                 network: vec!["127.0.0.1:11434".into()],
+                commands: vec![],
             },
             config_schema: json!({}),
             actions: vec![],
@@ -505,6 +589,8 @@ mod tests {
             topic: "home.states".into(),
             headers: HashMap::new(),
             metrics: vec![],
+            command: None,
+            args: vec![],
             priority: None,
         });
         m.permissions.network.push("192.168.1.50:8123".into());
@@ -561,5 +647,40 @@ mod tests {
         let bytes = pkg.export_zip_bytes().expect("zip export");
         let restored = WidgetPackage::import_zip_bytes(&bytes).expect("zip import");
         assert_eq!(pkg, restored);
+    }
+
+    #[test]
+    fn validates_local_command_whitelist_and_blocks_raw_shells() {
+        let mut m = sample_manifest();
+        m.sources.push(DataSourceSpec {
+            id: "git-ver".into(),
+            source_type: "local_command".into(),
+            url: String::new(),
+            method: "GET".into(),
+            interval_sec: 10,
+            topic: "dev.git".into(),
+            headers: HashMap::new(),
+            metrics: vec![],
+            command: Some("git".into()),
+            args: vec!["--version".into()],
+            priority: None,
+        });
+        // Undeclared -> denied
+        assert!(matches!(
+            m.validate(),
+            Err(WidgetPkgError::CommandPermissionDenied(_))
+        ));
+
+        // Declared -> allowed
+        m.permissions.commands.push("git".into());
+        assert!(m.validate().is_ok());
+
+        // Raw shell -> always forbidden even if declared
+        m.sources.last_mut().expect("src").command = Some("sh".into());
+        m.permissions.commands.push("sh".into());
+        assert!(matches!(
+            m.validate(),
+            Err(WidgetPkgError::ShellCommandForbidden(_))
+        ));
     }
 }

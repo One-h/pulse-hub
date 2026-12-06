@@ -16,6 +16,8 @@ export interface DataSourceSpec {
   topic: string;
   headers: Record<string, string>;
   metrics?: string[];
+  command?: string | null;
+  args?: string[];
   priority?: string | null;
 }
 
@@ -30,6 +32,7 @@ export interface ActionSpec {
 
 export interface WidgetPermissions {
   network: string[];
+  commands?: string[];
 }
 
 export interface WidgetManifest {

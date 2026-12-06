@@ -347,6 +347,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         ? previewPkg.manifest.permissions.network.join(', ')
                         : '无网络权限'}
                     </div>
+                    {previewPkg.manifest.permissions.commands &&
+                      previewPkg.manifest.permissions.commands.length > 0 && (
+                        <div style={{ color: 'var(--ph-warning)' }}>
+                          <strong>⚠️ 本地命令权限：</strong>
+                          {previewPkg.manifest.sources
+                            .filter((s) => s.type === 'local_command' && s.command)
+                            .map((s) => `${s.command} ${(s.args ?? []).join(' ')}`.trim())
+                            .join(' | ') || previewPkg.manifest.permissions.commands.join(', ')}
+                        </div>
+                      )}
                     <div className="btn-row">
                       <button
                         type="button"

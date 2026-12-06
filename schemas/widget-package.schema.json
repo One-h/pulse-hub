@@ -62,6 +62,20 @@
         "type"
       ],
       "properties": {
+        "args": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "command": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "headers": {
           "default": {},
           "type": "object",
@@ -151,6 +165,7 @@
         },
         "permissions": {
           "default": {
+            "commands": [],
             "network": []
           },
           "allOf": [
@@ -187,6 +202,13 @@
     "WidgetPermissions": {
       "type": "object",
       "properties": {
+        "commands": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "network": {
           "default": [],
           "type": "array",

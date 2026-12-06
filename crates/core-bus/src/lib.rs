@@ -115,10 +115,13 @@ mod tests {
                     topic: "system.gpu".into(),
                     headers,
                     metrics: vec![],
+                    command: None,
+                    args: vec![],
                     priority: Some("high".into()),
                 }],
                 permissions: WidgetPermissions {
                     network: vec![mock_addr.to_string()],
+                    commands: vec![],
                 },
                 config_schema: json!({}),
                 actions: vec![],
@@ -199,6 +202,8 @@ mod tests {
                     topic: "system.cpu".into(),
                     headers: HashMap::new(),
                     metrics: vec!["cpu".into(), "memory".into()],
+                    command: None,
+                    args: vec![],
                     priority: Some("high".into()),
                 }],
                 permissions: WidgetPermissions::default(),
@@ -218,6 +223,62 @@ mod tests {
         assert_eq!(evt.topic, "system.cpu");
         assert!(evt.payload["cpuPercent"].is_number());
         assert!(evt.payload["memoryTotalMb"].as_u64().unwrap_or(0) > 0);
+        bus.stop_widget_sources(&pkg.manifest.id);
+    }
+
+    #[tokio::test]
+    async fn local_command_source_executes_whitelisted_binary_without_shell() {
+        let store = StateStore::open_in_memory().expect("store");
+        let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
+        let bus = EventBus::new(store, proxy);
+        let mut rx = bus.subscribe();
+
+        let pkg = WidgetPackage {
+            manifest: WidgetManifest {
+                schema_version: "1.0".into(),
+                id: "com.pulsehub.cmd-test".into(),
+                name: "Cmd Test".into(),
+                version: "0.1.0".into(),
+                author: "test".into(),
+                renderer: RendererKind::Schema,
+                default_size: WidgetSize { w: 280, h: 160 },
+                topics: vec!["dev.git".into()],
+                sources: vec![DataSourceSpec {
+                    id: "git-ver".into(),
+                    source_type: "local_command".into(),
+                    url: String::new(),
+                    method: "GET".into(),
+                    interval_sec: 1,
+                    topic: "dev.git".into(),
+                    headers: HashMap::new(),
+                    metrics: vec![],
+                    command: Some("git".into()),
+                    args: vec!["--version".into()],
+                    priority: Some("high".into()),
+                }],
+                permissions: WidgetPermissions {
+                    network: vec![],
+                    commands: vec!["git".into()],
+                },
+                config_schema: json!({}),
+                actions: vec![],
+            },
+            logic_js: None,
+            view_js: "export function render() { return false; }".into(),
+        };
+
+        bus.schedule_widget_sources(&pkg)
+            .expect("schedule local_command");
+        let evt = timeout(Duration::from_secs(3), rx.recv())
+            .await
+            .expect("cmd event timeout")
+            .expect("cmd event recv");
+        assert_eq!(evt.topic, "dev.git");
+        assert!(evt.payload["stdout"]
+            .as_str()
+            .unwrap_or_default()
+            .to_ascii_lowercase()
+            .contains("git version"));
         bus.stop_widget_sources(&pkg.manifest.id);
     }
 }

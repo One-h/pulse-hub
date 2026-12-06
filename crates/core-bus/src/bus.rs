@@ -4,14 +4,16 @@ use crate::store::StateStore;
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::{HashMap, VecDeque};
+use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use sysinfo::System;
+use tokio::process::Command;
 use tokio::sync::broadcast;
 use tokio::task::JoinHandle;
 use tracing::{debug, warn};
-use widget_pkg::{BusEvent, WidgetPackage};
+use widget_pkg::{validate_local_command, BusEvent, WidgetPackage};
 
 const MAX_SAMPLES_PER_TOPIC: usize = 20;
 
@@ -221,6 +223,63 @@ impl EventBus {
                                 Value::Object(map),
                                 format!("system:{}:{}", widget_id, source.id),
                             );
+
+                            tokio::time::sleep(base_interval).await;
+                        }
+                    });
+                    handles.push(handle);
+                }
+                "local_command" => {
+                    let permissions = pkg.manifest.permissions.clone();
+                    let Some(cmd_name) = source.command.clone() else {
+                        continue;
+                    };
+                    let handle = tokio::spawn(async move {
+                        let base_interval = Duration::from_secs(source.interval_sec.max(1));
+                        loop {
+                            let is_high = source.priority.as_deref() == Some("high");
+                            if bus.is_window_hidden() && !is_high {
+                                tokio::time::sleep(base_interval * 4).await;
+                                continue;
+                            }
+
+                            if let Err(err) = validate_local_command(&cmd_name, &permissions) {
+                                warn!(widget_id = %widget_id, source_id = %source.id, error = %err, "blocked local_command");
+                                break;
+                            }
+
+                            let mut cmd = Command::new(&cmd_name);
+                            cmd.args(&source.args)
+                                .stdin(Stdio::null())
+                                .stdout(Stdio::piped())
+                                .stderr(Stdio::piped())
+                                .kill_on_drop(true);
+
+                            match tokio::time::timeout(Duration::from_secs(5), cmd.output()).await {
+                                Ok(Ok(output)) => {
+                                    let stdout =
+                                        String::from_utf8_lossy(&output.stdout).trim().to_string();
+                                    let code = output.status.code().unwrap_or(-1);
+                                    let payload = serde_json::from_str::<Value>(&stdout).unwrap_or_else(|_| {
+                                        json!({
+                                            "stdout": stdout,
+                                            "exitCode": code,
+                                            "status": if output.status.success() { "ok" } else { "error" }
+                                        })
+                                    });
+                                    bus.publish(
+                                        source.topic.clone(),
+                                        payload,
+                                        format!("cmd:{}:{}", widget_id, source.id),
+                                    );
+                                }
+                                Ok(Err(err)) => {
+                                    warn!(widget_id = %widget_id, source_id = %source.id, error = %err, "local_command failed");
+                                }
+                                Err(_) => {
+                                    warn!(widget_id = %widget_id, source_id = %source.id, "local_command timed out after 5s");
+                                }
+                            }
 
                             tokio::time::sleep(base_interval).await;
                         }
