@@ -37,7 +37,9 @@ function collectChecklistChecked(blocks, map) {
   }
 }
 
-export function onEvent(event, state, config) {
+export function onEvent(event, state, config, meta = {}) {
+  const isZh = meta?.locale === 'zh-CN';
+  const isPassiveRefresh = event?.source === 'ui:config' || event?.source === 'ui:locale';
   const p = event && event.payload && typeof event.payload === 'object' ? event.payload : {};
   const cfg = config && typeof config === 'object' ? config : {};
   const cluster =
@@ -56,7 +58,7 @@ export function onEvent(event, state, config) {
   const rps = typeof p.rps === 'number' ? p.rps : Math.round(420 + cpu * 6);
 
   const prevHistory = Array.isArray(state?.history) ? state.history : [22.1, 24.8, 28.0, 26.4, 29.7, 33.2];
-  const nextHistory = event.source === 'ui:config'
+  const nextHistory = isPassiveRefresh
     ? prevHistory
     : prevHistory.concat([cpu]).slice(-12);
 
@@ -65,7 +67,7 @@ export function onEvent(event, state, config) {
 
   const isWarn = cpu >= 75 || memPct >= 85;
   const badgeTone = isWarn ? 'warning' : 'success';
-  const badge = isWarn ? 'elevated' : 'healthy';
+  const badge = isWarn ? (isZh ? '负载升高' : 'elevated') : isZh ? '运行正常' : 'healthy';
 
   const overrides = {
     overrideBg: p.overrideBg ?? cfg.overrideBg ?? state?.overrideBg ?? null,
@@ -80,7 +82,7 @@ export function onEvent(event, state, config) {
         { time: '18:10:05', level: 'ok', message: 'mcp.tools registered (12 tools)' },
         { time: '18:11:18', level: 'warn', message: 'pull scheduler jitter +4ms on local node' },
       ];
-  const nextLogs = event.source === 'ui:config'
+  const nextLogs = isPassiveRefresh
     ? prevLogs
     : prevLogs
         .concat([
@@ -93,13 +95,13 @@ export function onEvent(event, state, config) {
         .slice(-8);
 
   return {
-    title: 'Service Ops Cockpit',
-    subtitle: `${cluster} · Rich Block Schema`,
+    title: isZh ? '服务运维驾驶舱' : 'Service Ops Cockpit',
+    subtitle: `${cluster} · ${isZh ? '富积木 Schema' : 'Rich Block Schema'}`,
     badge,
     badgeTone,
     history: nextHistory,
     logs: nextLogs,
-    footer: `schema/blocks · updated ${formatClock(event.ts)}`,
+    footer: `${isZh ? 'Schema 积木 · 更新于 ' : 'schema/blocks · updated '}${formatClock(event.ts)}`,
     blocks: [
       {
         type: 'row',
@@ -109,7 +111,7 @@ export function onEvent(event, state, config) {
           {
             type: 'kpi',
             id: 'kpi-rps',
-            label: 'Throughput',
+            label: isZh ? '吞吐量' : 'Throughput',
             value: rps,
             unit: 'req/s',
             delta: '+12.4%',
@@ -118,17 +120,17 @@ export function onEvent(event, state, config) {
           {
             type: 'kpi',
             id: 'kpi-cpu',
-            label: 'CPU Load',
+            label: isZh ? 'CPU 负载' : 'CPU Load',
             value: cpu,
             unit: '%',
-            delta: isWarn ? '+high' : '-2.1%',
+            delta: isWarn ? (isZh ? '+偏高' : '+high') : '-2.1%',
             deltaTone: isWarn ? 'warning' : 'success',
             tone: isWarn ? 'warning' : 'success',
           },
           {
             type: 'kpi',
             id: 'kpi-lat',
-            label: 'P95 Latency',
+            label: isZh ? 'P95 延迟' : 'P95 Latency',
             value: latencyMs,
             unit: 'ms',
             delta: '-4ms',
@@ -139,7 +141,7 @@ export function onEvent(event, state, config) {
       {
         type: 'progress',
         id: 'mem-progress',
-        label: 'Memory Quota',
+        label: isZh ? '内存配额' : 'Memory Quota',
         value: memUsedMb,
         max: memTotalMb,
         detail: `${(memUsedMb / 1024).toFixed(1)} / ${(memTotalMb / 1024).toFixed(0)} GB`,
@@ -148,7 +150,7 @@ export function onEvent(event, state, config) {
       {
         type: 'sparkline',
         id: 'cpu-sparkline',
-        label: 'CPU Telemetry',
+        label: isZh ? 'CPU 时序' : 'CPU Telemetry',
         variant: 'area',
         values: nextHistory,
         valueLabel: `${cpu}%`,
@@ -162,7 +164,7 @@ export function onEvent(event, state, config) {
         tabs: [
           {
             id: 'overview',
-            label: '服务矩阵',
+            label: isZh ? '服务矩阵' : 'Services',
             badge: '4',
             blocks: [
               {
@@ -170,8 +172,8 @@ export function onEvent(event, state, config) {
                 columns: 2,
                 items: [
                   { label: 'core-bus', status: 'ok', detail: '4ms' },
-                  { label: 'mcp-server', status: 'ok', detail: '12 tools' },
-                  { label: 'sqlite-wal', status: 'ok', detail: 'sync' },
+                  { label: 'mcp-server', status: 'ok', detail: isZh ? '12 个工具' : '12 tools' },
+                  { label: 'sqlite-wal', status: 'ok', detail: isZh ? '同步正常' : 'sync' },
                   { label: 'worker-pool', status: isWarn ? 'warning' : 'ok', detail: '2/5' },
                 ],
               },
@@ -179,24 +181,28 @@ export function onEvent(event, state, config) {
                 type: 'table',
                 compact: true,
                 columns: [
-                  { key: 'service', label: 'Node', align: 'left' },
-                  { key: 'state', label: 'Status', align: 'center', width: '88px' },
+                  { key: 'service', label: isZh ? '节点' : 'Node', align: 'left' },
+                  { key: 'state', label: isZh ? '状态' : 'Status', align: 'center', width: '88px' },
                   { key: 'p95', label: 'P95', align: 'right', width: '64px' },
                 ],
                 rows: [
                   {
                     service: 'api-gateway-01',
-                    state: { text: 'healthy', tone: 'success', badge: true },
+                    state: { text: isZh ? '正常' : 'healthy', tone: 'success', badge: true },
                     p95: `${latencyMs}ms`,
                   },
                   {
                     service: 'pull-scheduler',
-                    state: { text: isWarn ? 'busy' : 'ready', tone: isWarn ? 'warning' : 'accent', badge: true },
+                    state: {
+                      text: isZh ? (isWarn ? '繁忙' : '就绪') : isWarn ? 'busy' : 'ready',
+                      tone: isWarn ? 'warning' : 'accent',
+                      badge: true,
+                    },
                     p95: '11ms',
                   },
                   {
                     service: 'acp-bridge',
-                    state: { text: 'idle 0MB', tone: 'muted', badge: true },
+                    state: { text: isZh ? '空闲 0MB' : 'idle 0MB', tone: 'muted', badge: true },
                     p95: '0ms',
                   },
                 ],
@@ -205,28 +211,28 @@ export function onEvent(event, state, config) {
           },
           {
             id: 'ops',
-            label: '日志 & 待办',
+            label: isZh ? '日志与待办' : 'Logs & Todo',
             blocks: [
               {
                 type: 'log',
-                label: 'Runtime Stream',
+                label: isZh ? '运行日志流' : 'Runtime Stream',
                 maxHeight: 78,
                 entries: nextLogs,
               },
               {
                 type: 'checklist',
                 id: 'release-checklist',
-                label: '发布前检查',
+                label: isZh ? '发布前检查' : 'Release Checklist',
                 items: [
                   {
                     id: 'chk-schema',
-                    label: 'Schema & 沙箱测试通过',
+                    label: isZh ? 'Schema 与沙箱测试通过' : 'Schema & sandbox checks passed',
                     checked: checkedMap['chk-schema'] ?? true,
                     meta: 'L1/L2',
                   },
                   {
                     id: 'chk-canary',
-                    label: '观察灰度节点 P95 延迟',
+                    label: isZh ? '观察灰度节点 P95 延迟' : 'Monitor canary P95 latency',
                     checked: checkedMap['chk-canary'] ?? false,
                     meta: '18ms',
                   },
@@ -236,18 +242,21 @@ export function onEvent(event, state, config) {
           },
           {
             id: 'notes',
-            label: '文档 & 预览',
+            label: isZh ? '文档与预览' : 'Docs & Preview',
             blocks: [
               {
                 type: 'markdown',
-                content:
-                  '### Runbook\n- 运行 `pnpm schema:check` 校验契约\n- **零轮询静止 0 FPS**，参考 [Pulse Hub Docs](https://github.com/One-h/pulse-hub)',
+                content: isZh
+                  ? '### 运维手册\n- 运行 `pnpm schema:check` 校验契约\n- **零轮询静止 0 FPS**，参考 [Pulse Hub Docs](https://github.com/One-h/pulse-hub)'
+                  : '### Runbook\n- Run `pnpm schema:check` to validate contracts\n- **Zero-polling 0 FPS idle**, see [Pulse Hub Docs](https://github.com/One-h/pulse-hub)',
               },
               {
                 type: 'image',
                 src: PREVIEW_BANNER_PNG,
                 alt: 'Embedded telemetry waveform snapshot',
-                caption: 'data:image/png 沙箱内嵌波形快照',
+                caption: isZh
+                  ? 'data:image/png 沙箱内嵌波形快照'
+                  : 'Embedded data:image/png waveform snapshot',
                 height: 36,
                 fit: 'cover',
               },

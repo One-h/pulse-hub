@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import type { WidgetPackage } from '../../generated/protocol';
+import { resolveWidgetName, useI18n } from '../../i18n';
 import type { SettingsTabContext } from './types';
 
 export const ExtensionsTab: React.FC<SettingsTabContext> = ({
@@ -10,6 +11,8 @@ export const ExtensionsTab: React.FC<SettingsTabContext> = ({
   onSecretsChanged,
   onNotify,
 }) => {
+  const { resolvedLocale, t } = useI18n();
+  const ext = t.extensionsTab;
   const [secretKeys, setSecretKeys] = useState<string[]>([]);
   const [keyName, setKeyName] = useState('');
   const [secretValue, setSecretValue] = useState('');
@@ -42,18 +45,18 @@ export const ExtensionsTab: React.FC<SettingsTabContext> = ({
       await invoke('set_secret', { key: k, value: v });
       setKeyName('');
       setSecretValue('');
-      onNotify(`已加密写入 {{secret:${k}}}`);
+      onNotify(ext.secretSavedToast(k));
       await loadSecrets();
       onSecretsChanged?.();
     } catch (err) {
-      onNotify(`保存密钥失败：${err instanceof Error ? err.message : String(err)}`);
+      onNotify(ext.secretSaveFailedToast(err instanceof Error ? err.message : String(err)));
     }
   };
 
   const handleDeleteSecret = async (k: string) => {
     if (!runtime) return;
     await invoke('delete_secret', { key: k });
-    onNotify(`已删除密钥 ${k}`);
+    onNotify(ext.secretDeletedToast(k));
     await loadSecrets();
     onSecretsChanged?.();
   };
@@ -85,7 +88,7 @@ export const ExtensionsTab: React.FC<SettingsTabContext> = ({
       setPendingBytes(null);
       setPreviewPkg(null);
       onWidgetInstalled();
-      onNotify('插件包已通过安全校验并安装上墙');
+      onNotify(ext.installedToast);
     } catch (err) {
       setImportError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -96,7 +99,7 @@ export const ExtensionsTab: React.FC<SettingsTabContext> = ({
   return (
     <div className="settings-stack">
       <div className="settings-section-box">
-        <div className="token-inspector-title">导入分享的卡片插件（.pulsewidget）</div>
+        <div className="token-inspector-title">{ext.importTitle}</div>
         <input
           type="file"
           accept=".pulsewidget,.zip"
@@ -107,21 +110,19 @@ export const ExtensionsTab: React.FC<SettingsTabContext> = ({
         {previewPkg && (
           <div className="import-preview">
             <div>
-              <strong>{previewPkg.manifest.name}</strong> ({previewPkg.manifest.id})
+              <strong>{resolveWidgetName(previewPkg.manifest, resolvedLocale)}</strong> ({previewPkg.manifest.id})
             </div>
+            <div>{ext.authorRendererLine(previewPkg.manifest.author, previewPkg.manifest.renderer)}</div>
             <div>
-              作者：{previewPkg.manifest.author} · 渲染器：{previewPkg.manifest.renderer}
-            </div>
-            <div>
-              网络白名单：
+              {ext.networkWhitelistLabel}
               {previewPkg.manifest.permissions.network.length > 0
                 ? previewPkg.manifest.permissions.network.join(', ')
-                : '无网络权限'}
+                : ext.noNetworkPermission}
             </div>
             {previewPkg.manifest.permissions.commands &&
               previewPkg.manifest.permissions.commands.length > 0 && (
                 <div style={{ color: 'var(--ph-warning)' }}>
-                  <strong>⚠️ 本地命令权限：</strong>
+                  <strong>{ext.commandPermissionWarning}</strong>
                   {previewPkg.manifest.sources
                     .filter((s) => s.type === 'local_command' && s.command)
                     .map((s) => `${s.command} ${(s.args ?? []).join(' ')}`.trim())
@@ -135,7 +136,7 @@ export const ExtensionsTab: React.FC<SettingsTabContext> = ({
                 disabled={busy}
                 onClick={() => void handleApproveInstall()}
               >
-                {busy ? '安装中…' : '批准权限并安装'}
+                {busy ? t.common.installing : ext.approveAndInstall}
               </button>
             </div>
           </div>
@@ -143,22 +144,24 @@ export const ExtensionsTab: React.FC<SettingsTabContext> = ({
       </div>
 
       <div className="settings-section-box">
-        <div className="token-inspector-title">本地加密密钥库（AES-256-GCM · SQLite）</div>
+        <div className="token-inspector-title">{ext.vaultTitle}</div>
         <p className="modal-hint">
-          仅由 Rust 代理层解析 <code>{'{{secret:key}}'}</code> 注入请求头，前端不可回读明文。
+          {ext.vaultDescPrefix}
+          <code>{'{{secret:key}}'}</code>
+          {ext.vaultDescSuffix}
         </p>
         <form className="secret-form" onSubmit={(e) => void handleSaveSecret(e)}>
           <input
             value={keyName}
             onChange={(e) => setKeyName(e.target.value)}
-            placeholder="密钥名，如 github_token"
+            placeholder={ext.keyNamePlaceholder}
             disabled={!runtime}
           />
           <input
             type="password"
             value={secretValue}
             onChange={(e) => setSecretValue(e.target.value)}
-            placeholder="密钥值"
+            placeholder={ext.keyValuePlaceholder}
             disabled={!runtime}
           />
           <button
@@ -166,12 +169,12 @@ export const ExtensionsTab: React.FC<SettingsTabContext> = ({
             className="primary-btn"
             disabled={!runtime || !keyName.trim() || !secretValue.trim()}
           >
-            保存
+            {t.common.save}
           </button>
         </form>
         <div className="secret-list">
           {secretKeys.length === 0 ? (
-            <div className="schema-empty">暂无已保存密钥</div>
+            <div className="schema-empty">{ext.emptySecrets}</div>
           ) : (
             secretKeys.map((k) => (
               <div key={k} className="secret-row">
@@ -181,7 +184,7 @@ export const ExtensionsTab: React.FC<SettingsTabContext> = ({
                   className="danger-btn"
                   onClick={() => void handleDeleteSecret(k)}
                 >
-                  删除
+                  {t.common.delete}
                 </button>
               </div>
             ))

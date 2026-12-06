@@ -8,6 +8,7 @@ import {
   performWindowControl,
   type WindowControlApi,
 } from '../src/components/FramelessTitleBar';
+import { I18nProvider } from '../src/i18n';
 
 describe('L1: Frameless Glass Hover Top Bar & Window Controls', () => {
   it('selects platform-appropriate control placement for macOS and Windows/Linux', () => {
@@ -24,17 +25,23 @@ describe('L1: Frameless Glass Hover Top Bar & Window Controls', () => {
       controlsSide: 'right',
     });
 
-    expect(getCloseActionLabel(true)).toBe('隐藏至托盘');
-    expect(getCloseActionLabel(false)).toBe('关闭窗口');
+    expect(getCloseActionLabel(true, 'zh-CN')).toBe('隐藏至托盘');
+    expect(getCloseActionLabel(false, 'zh-CN')).toBe('关闭窗口');
+    expect(getCloseActionLabel(true, 'en-US')).toBe('Hide to tray');
+    expect(getCloseActionLabel(false, 'en-US')).toBe('Close window');
   });
 
   it('renders macOS traffic-light controls on the left and deep drag regions', () => {
     const html = renderToStaticMarkup(
-      React.createElement(FramelessTitleBar, {
-        closeToTray: true,
-        platformHint: 'MacIntel',
-        onExitFrameless: () => {},
-      }),
+      React.createElement(
+        I18nProvider,
+        { locale: 'zh-CN' },
+        React.createElement(FramelessTitleBar, {
+          closeToTray: true,
+          platformHint: 'MacIntel',
+          onExitFrameless: () => {},
+        }),
+      ),
     );
 
     expect(html).toContain('class="frameless-top-sensor" data-tauri-drag-region="deep"');
@@ -54,15 +61,34 @@ describe('L1: Frameless Glass Hover Top Bar & Window Controls', () => {
 
   it('renders Windows window controls on the right and respects closeToTray=false label', () => {
     const html = renderToStaticMarkup(
-      React.createElement(FramelessTitleBar, {
-        closeToTray: false,
-        platformHint: 'Win32',
-        onExitFrameless: () => {},
-      }),
+      React.createElement(
+        I18nProvider,
+        { locale: 'zh-CN' },
+        React.createElement(FramelessTitleBar, {
+          closeToTray: false,
+          platformHint: 'Win32',
+          onExitFrameless: () => {},
+        }),
+      ),
     );
 
     expect(html).toContain('class="frameless-window-controls is-win" data-tauri-drag-region="false"');
     expect(html).toContain('aria-label="关闭窗口"');
+
+    const enHtml = renderToStaticMarkup(
+      React.createElement(
+        I18nProvider,
+        { locale: 'en-US' },
+        React.createElement(FramelessTitleBar, {
+          closeToTray: false,
+          platformHint: 'Win32',
+          onExitFrameless: () => {},
+        }),
+      ),
+    );
+    expect(enHtml).toContain('aria-label="Close window"');
+    expect(enHtml).toContain('Exit Frameless');
+    expect(enHtml).not.toMatch(/[\u4e00-\u9fff]/);
 
     const exitIdx = html.indexOf('frameless-exit-btn');
     const dragIdx = html.indexOf('frameless-bar-drag');
@@ -106,12 +132,16 @@ describe('L1: Frameless Glass Hover Top Bar & Window Controls', () => {
 
   it('suppresses drag regions and disables maximize control when edgeLocked is true', () => {
     const macLockedHtml = renderToStaticMarkup(
-      React.createElement(FramelessTitleBar, {
-        closeToTray: true,
-        edgeLocked: true,
-        platformHint: 'MacIntel',
-        onExitFrameless: () => {},
-      }),
+      React.createElement(
+        I18nProvider,
+        { locale: 'zh-CN' },
+        React.createElement(FramelessTitleBar, {
+          closeToTray: true,
+          edgeLocked: true,
+          platformHint: 'MacIntel',
+          onExitFrameless: () => {},
+        }),
+      ),
     );
 
     expect(macLockedHtml).toContain('class="frameless-top-sensor" data-tauri-drag-region="false"');
@@ -120,12 +150,16 @@ describe('L1: Frameless Glass Hover Top Bar & Window Controls', () => {
     expect(macLockedHtml).toContain('class="frameless-mac-btn is-maximize" disabled=""');
 
     const winLockedHtml = renderToStaticMarkup(
-      React.createElement(FramelessTitleBar, {
-        closeToTray: false,
-        edgeLocked: true,
-        platformHint: 'Win32',
-        onExitFrameless: () => {},
-      }),
+      React.createElement(
+        I18nProvider,
+        { locale: 'zh-CN' },
+        React.createElement(FramelessTitleBar, {
+          closeToTray: false,
+          edgeLocked: true,
+          platformHint: 'Win32',
+          onExitFrameless: () => {},
+        }),
+      ),
     );
     expect(winLockedHtml).not.toContain('data-tauri-drag-region="deep"');
     expect(winLockedHtml).toContain('disabled=""');

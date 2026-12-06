@@ -4,5 +4,19 @@
   "description": "Rich Block Schema 示范卡片，组合 KPI、进度条、趋势图、状态矩阵、表格、日志、Markdown、图片与可持久化待办清单。",
   "sourceSummary": "system_metrics + Push (ops.cockpit / ci.build)",
   "tokenNotes": "全量积木消费 --ph-* Tokens 与 --ph-card-* 卡片级覆盖，静止 0 FPS",
+  "i18n": {
+    "zh-CN": {
+      "title": "服务运维驾驶舱（Rich Blocks）",
+      "description": "Rich Block Schema 示范卡片，组合 KPI、进度条、趋势图、状态矩阵、表格、日志、Markdown、图片与可持久化待办清单。",
+      "sourceSummary": "系统指标 + 推送事件 (ops.cockpit / ci.build)",
+      "tokenNotes": "全量积木消费 --ph-* Tokens 与 --ph-card-* 卡片级覆盖，静止 0 FPS"
+    },
+    "en-US": {
+      "title": "Service Ops Cockpit (Rich Blocks)",
+      "description": "Comprehensive Rich Block Schema card combining KPIs, progress, sparklines, status grid, table, logs, Markdown, embedded image, and persisted checklist.",
+      "sourceSummary": "system_metrics + Push (ops.cockpit / ci.build)",
+      "tokenNotes": "Consumes --ph-* tokens and --ph-card-* per-card overrides with 0 FPS idle runtime"
+    }
+  },
   "starter": false
 }

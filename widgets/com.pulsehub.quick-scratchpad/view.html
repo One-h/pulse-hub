@@ -241,48 +241,85 @@
 
   <script>
     (() => {
-      const FALLBACK_NOTES = [
-        {
-          id: 'pin-notes',
-          tag: '速记',
+      const SEED_NOTES = {
+        'pin-notes': {
           pinned: true,
-          title: 'Release Checklist',
-          content: [
-            '### Release Notes · v0.1',
-            '- **Static 0 FPS** verified across themes',
-            '- Run `pnpm schema:check` before PR',
-            '> Zero external CDN links inside `html-sandbox`.',
-            '```bash',
-            'pnpm typecheck && pnpm test',
-            '```',
-            'Docs: [Pulse Hub](https://github.com/One-h/pulse-hub)',
-          ].join('\n'),
+          'zh-CN': {
+            tag: '速记',
+            title: '发布清单',
+            content: [
+              '### 发布备注 · v0.1',
+              '- **静止 0 FPS** 全主题验证通过',
+              '- 提 PR 前运行 `pnpm schema:check`',
+              '> `html-sandbox` 零外部 CDN 依赖。',
+              '```bash',
+              'pnpm typecheck && pnpm test',
+              '```',
+              '文档: [Pulse Hub](https://github.com/One-h/pulse-hub)',
+            ].join('\n'),
+          },
+          'en-US': {
+            tag: 'Notes',
+            title: 'Release Checklist',
+            content: [
+              '### Release Notes · v0.1',
+              '- **Static 0 FPS** verified across themes',
+              '- Run `pnpm schema:check` before PR',
+              '> Zero external CDN links inside `html-sandbox`.',
+              '```bash',
+              'pnpm typecheck && pnpm test',
+              '```',
+              'Docs: [Pulse Hub](https://github.com/One-h/pulse-hub)',
+            ].join('\n'),
+          },
         },
-        {
-          id: 'ideas',
-          tag: '灵感',
+        ideas: {
           pinned: false,
-          title: 'Architecture Ideas',
-          content: [
-            '## Next Iteration',
-            '- Pair `canvas-worker` pointer scrubbing with Event Bus replay',
-            '- Share Markdown snippets to `notes.updated` topic',
-          ].join('\n'),
+          'zh-CN': {
+            tag: '灵感',
+            title: '架构构想',
+            content: [
+              '## 后续规划',
+              '- 将 `canvas-worker` 指针回溯与 Event Bus 回放联动',
+              '- 向 `notes.updated` 主题共享 Markdown 片段',
+            ].join('\n'),
+          },
+          'en-US': {
+            tag: 'Ideas',
+            title: 'Architecture Ideas',
+            content: [
+              '## Next Iteration',
+              '- Pair `canvas-worker` pointer scrubbing with Event Bus replay',
+              '- Share Markdown snippets to `notes.updated` topic',
+            ].join('\n'),
+          },
         },
-        {
-          id: 'cmds',
-          tag: '命令',
+        cmds: {
           pinned: false,
-          title: 'Local Commands',
-          content: [
-            '### Quick Snippets',
-            '```bash',
-            'cargo test --workspace -- --skip e2e_real_',
-            '```',
-            '- Use `⌘K` to summon ACP Agent',
-          ].join('\n'),
+          'zh-CN': {
+            tag: '命令',
+            title: '常用命令',
+            content: [
+              '### 常用脚本',
+              '```bash',
+              'cargo test --workspace -- --skip e2e_real_',
+              '```',
+              '- 使用快捷键 `⌘K` 唤起 ACP Agent',
+            ].join('\n'),
+          },
+          'en-US': {
+            tag: 'Cmds',
+            title: 'Local Commands',
+            content: [
+              '### Quick Snippets',
+              '```bash',
+              'cargo test --workspace -- --skip e2e_real_',
+              '```',
+              '- Use `⌘K` to summon ACP Agent',
+            ].join('\n'),
+          },
         },
-      ];
+      };
 
       const appRoot = document.getElementById('appRoot');
       const badgePill = document.getElementById('badgePill');
@@ -296,22 +333,73 @@
       const statusText = document.getElementById('statusText');
       const charCount = document.getElementById('charCount');
 
+      let locale =
+        window.pulseHub && typeof window.pulseHub.getLocale === 'function'
+          ? window.pulseHub.getLocale()
+          : document.documentElement.lang === 'en-US'
+            ? 'en-US'
+            : 'zh-CN';
       let state = {};
-      let statusNotice = 'sandbox · 0 FPS';
+      let statusNotice = null;
       let statusTone = '';
       let saveTimer = null;
 
+      function isZh() {
+        return locale === 'zh-CN';
+      }
+
+      function buildFallbackNotes(zh) {
+        const key = zh ? 'zh-CN' : 'en-US';
+        return ['pin-notes', 'ideas', 'cmds'].map((id) => ({
+          id,
+          tag: SEED_NOTES[id][key].tag,
+          pinned: SEED_NOTES[id].pinned,
+          title: SEED_NOTES[id][key].title,
+          content: SEED_NOTES[id][key].content,
+        }));
+      }
+
       function getNotes() {
+        const zh = isZh();
+        const targetKey = zh ? 'zh-CN' : 'en-US';
         if (Array.isArray(state.notes) && state.notes.length > 0) {
-          return state.notes.map((n, idx) => ({
-            id: String(n?.id || 'note-' + idx),
-            tag: String(n?.tag || '笔记'),
-            pinned: Boolean(n?.pinned),
-            title: String(n?.title || 'Note'),
-            content: String(n?.content || ''),
-          }));
+          return state.notes.map((n, idx) => {
+            const id = String(n?.id || 'note-' + idx);
+            const seed = SEED_NOTES[id];
+            const rawTag = String(n?.tag || (zh ? '笔记' : 'Note'));
+            const rawTitle = String(n?.title || (zh ? '便签' : 'Note'));
+            const rawContent = String(n?.content || '');
+            if (seed) {
+              const isSeedTag =
+                rawTag === seed['zh-CN'].tag ||
+                rawTag === seed['en-US'].tag ||
+                rawTag === '速记' ||
+                rawTag === '灵感' ||
+                rawTag === '命令';
+              const isSeedTitle =
+                rawTitle === seed['zh-CN'].title ||
+                rawTitle === seed['en-US'].title;
+              const isSeedContent =
+                rawContent === seed['zh-CN'].content ||
+                rawContent === seed['en-US'].content;
+              return {
+                id,
+                tag: isSeedTag ? seed[targetKey].tag : rawTag,
+                pinned: Boolean(n?.pinned),
+                title: isSeedTitle ? seed[targetKey].title : rawTitle,
+                content: isSeedContent ? seed[targetKey].content : rawContent,
+              };
+            }
+            return {
+              id,
+              tag: rawTag,
+              pinned: Boolean(n?.pinned),
+              title: rawTitle,
+              content: rawContent,
+            };
+          });
         }
-        return FALLBACK_NOTES.map((n) => ({ ...n }));
+        return buildFallbackNotes(zh);
       }
 
       function getActiveNote(notes) {
@@ -466,6 +554,8 @@
       }
 
       function render() {
+        const zh = isZh();
+        document.documentElement.lang = locale;
         if (typeof state.overrideBg === 'string' && state.overrideBg.trim()) {
           appRoot.style.setProperty('--card-bg', state.overrideBg.trim());
         } else {
@@ -477,14 +567,26 @@
           appRoot.style.removeProperty('--card-accent');
         }
 
-        badgePill.textContent = String(state.badgeLabel || 'SCRATCHPAD');
+        const defaultBadge = zh ? '速记便签' : 'SCRATCHPAD';
+        badgePill.textContent =
+          typeof state.badgeLabel === 'string' &&
+          state.badgeLabel.trim() &&
+          state.badgeLabel !== 'SCRATCHPAD' &&
+          state.badgeLabel !== '速记便签'
+            ? state.badgeLabel
+            : defaultBadge;
         const notes = getNotes();
         const active = getActiveNote(notes);
         state.activeNoteId = active.id;
         const viewMode = state.viewMode === 'write' ? 'write' : 'preview';
 
-        modeToggleBtn.textContent = viewMode === 'write' ? '预览' : '编辑';
+        modeToggleBtn.textContent =
+          viewMode === 'write' ? (zh ? '预览' : 'Preview') : zh ? '编辑' : 'Edit';
         modeToggleBtn.classList.toggle('btn-accent', viewMode === 'write');
+        copyBtn.textContent = zh ? '复制' : 'Copy';
+        saveBtn.textContent = zh ? '保存' : 'Save';
+        publishBtn.textContent = zh ? '发布' : 'Publish';
+        noteEditor.placeholder = zh ? '输入 Markdown 笔记…' : 'Write Markdown note…';
 
         tabRow.replaceChildren();
         const sorted = [...notes].sort((a, b) => Number(b.pinned) - Number(a.pinned));
@@ -499,7 +601,7 @@
           const pin = document.createElement('span');
           pin.className = 'pin-toggle';
           pin.textContent = n.pinned ? '★' : '☆';
-          pin.title = n.pinned ? '取消置顶' : '置顶标签';
+          pin.title = n.pinned ? (zh ? '取消置顶' : 'Unpin tag') : zh ? '置顶标签' : 'Pin tag';
           pin.addEventListener('click', (ev) => {
             ev.stopPropagation();
             const nextNotes = notes.map((item) =>
@@ -532,8 +634,8 @@
           renderMarkdownSafe(notePreview, active.content);
         }
 
-        charCount.textContent = active.content.length + ' chars';
-        statusText.textContent = statusNotice;
+        charCount.textContent = active.content.length + (zh ? ' 字符' : ' chars');
+        statusText.textContent = statusNotice || (zh ? '沙箱隔离 · 0 FPS' : 'sandbox · 0 FPS');
         statusText.className = 'status-text' + (statusTone ? ' ' + statusTone : '');
       }
 
@@ -544,11 +646,11 @@
           n.id === active.id ? { ...n, content: noteEditor.value } : n,
         );
         state = { ...state, notes: nextNotes };
-        charCount.textContent = noteEditor.value.length + ' chars';
+        charCount.textContent = noteEditor.value.length + (isZh() ? ' 字符' : ' chars');
         if (saveTimer) window.clearTimeout(saveTimer);
         saveTimer = window.setTimeout(() => {
           window.pulseHub?.updateState({ notes: nextNotes, activeNoteId: active.id });
-          statusNotice = '✓ 草稿已自动保存';
+          statusNotice = isZh() ? '✓ 草稿已自动保存' : '✓ Draft autosaved';
           statusTone = 'ok';
           statusText.textContent = statusNotice;
           statusText.className = 'status-text ok';
@@ -590,8 +692,12 @@
           }
         }
         statusNotice = copied
-          ? '✓ 已复制 ' + active.content.length + ' 字符'
-          : '⌘C 可手动复制当前片段';
+          ? isZh()
+            ? '✓ 已复制 ' + active.content.length + ' 字符'
+            : '✓ Copied ' + active.content.length + ' chars'
+          : isZh()
+            ? '⌘C 可手动复制当前片段'
+            : 'Press ⌘C to copy snippet';
         statusTone = copied ? 'ok' : 'warn';
         render();
       });
@@ -600,7 +706,7 @@
         const notes = getNotes();
         const active = getActiveNote(notes);
         persistState(notes, { activeNoteId: active.id });
-        statusNotice = '保存中…';
+        statusNotice = isZh() ? '保存中…' : 'Saving…';
         statusTone = '';
         render();
         window.pulseHub?.triggerAction('save_note', {
@@ -617,7 +723,7 @@
         const notes = getNotes();
         const active = getActiveNote(notes);
         persistState(notes, { activeNoteId: active.id });
-        statusNotice = '发布到 notes.updated…';
+        statusNotice = isZh() ? '发布到 notes.updated…' : 'Publishing to notes.updated…';
         statusTone = '';
         render();
         window.pulseHub?.triggerAction('publish_snippet', {
@@ -632,21 +738,37 @@
 
       if (window.pulseHub) {
         state = window.pulseHub.getState() || {};
+        if (typeof window.pulseHub.getLocale === 'function') {
+          locale = window.pulseHub.getLocale();
+        }
         window.pulseHub.onState((nextState) => {
           state = nextState || {};
           render();
         });
         window.pulseHub.onTokens(() => render());
+        if (typeof window.pulseHub.onLocale === 'function') {
+          window.pulseHub.onLocale((nextLocale) => {
+            if (nextLocale === 'zh-CN' || nextLocale === 'en-US') {
+              locale = nextLocale;
+              statusNotice = null;
+              render();
+            }
+          });
+        }
         window.pulseHub.onVisibility(() => render());
         window.pulseHub.onActionResult((res) => {
           if (res && res.ok) {
             statusNotice =
               res.actionId === 'publish_snippet'
-                ? '✓ 已发布到 notes.updated'
-                : '✓ 笔记已保存并同步总线';
+                ? isZh()
+                  ? '✓ 已发布到 notes.updated'
+                  : '✓ Published to notes.updated'
+                : isZh()
+                  ? '✓ 笔记已保存并同步总线'
+                  : '✓ Note saved & synced';
             statusTone = 'ok';
           } else {
-            statusNotice = '✕ ' + (res?.error || '操作取消');
+            statusNotice = '✕ ' + (res?.error || (isZh() ? '操作取消' : 'Cancelled'));
             statusTone = 'warn';
           }
           render();

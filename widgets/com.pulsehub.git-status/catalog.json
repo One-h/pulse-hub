@@ -4,5 +4,19 @@
   "description": "通过声明式 local_command 安全执行 git status（支持 {{config:repoPath}} 与动态刷新周期），实时呈现分支与改动文件。",
   "sourceSummary": "local_command (git)",
   "tokenNotes": "消费 --ph-* Tokens 与语义状态色（clean/dirty），支持折叠「外观覆盖」颜色选择",
+  "i18n": {
+    "zh-CN": {
+      "title": "Git 仓库状态监视卡",
+      "description": "通过声明式 local_command 安全执行 git status（支持 {{config:repoPath}} 与动态刷新周期），实时呈现分支与改动文件。",
+      "sourceSummary": "本地命令 local_command (git)",
+      "tokenNotes": "消费 --ph-* Tokens 与语义状态色（clean/dirty），支持折叠「外观覆盖」颜色选择"
+    },
+    "en-US": {
+      "title": "Git Repository Status",
+      "description": "Runs git status safely via declarative local_command (supporting {{config:repoPath}} and dynamic intervals) to show branch and modified files.",
+      "sourceSummary": "local_command (git)",
+      "tokenNotes": "Consumes --ph-* tokens and semantic clean/dirty tones with collapsible appearance overrides"
+    }
+  },
   "starter": false
 }

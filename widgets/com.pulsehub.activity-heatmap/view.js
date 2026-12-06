@@ -94,8 +94,17 @@ function resolveBuckets(state) {
   return out;
 }
 
-function getSeriesMeta(seriesId) {
-  return SERIES_META.find((s) => s.id === seriesId) || SERIES_META[0];
+function getSeriesList(isZh) {
+  return [
+    { id: 'cpu', label: 'CPU', shortLabel: 'C', unit: '%' },
+    { id: 'memory', label: isZh ? '内存' : 'MEM', shortLabel: 'M', unit: '%' },
+    { id: 'focus', label: isZh ? '专注' : 'FOCUS', shortLabel: 'F', unit: isZh ? '分' : 'pt' },
+  ];
+}
+
+function getSeriesMeta(seriesId, isZh) {
+  const list = getSeriesList(isZh);
+  return list.find((s) => s.id === seriesId) || list[0];
 }
 
 function getSeriesAccent(seriesId, state, c) {
@@ -293,6 +302,7 @@ export function onPointer(event, state, meta) {
 export function render(ctx, state, dt, meta) {
   syncDefaultSeries(state);
   const { width, height, tokens } = meta;
+  const isZh = meta?.locale === 'zh-CN';
   const c = tokens?.colors || {};
   const sp = tokens?.spacing || { sm: 8, md: 14 };
   const compact = width < 290 || height < 185;
@@ -313,7 +323,8 @@ export function render(ctx, state, dt, meta) {
   const showGrid = state?.showGrid !== false;
 
   const buckets = resolveBuckets(state);
-  const sMeta = getSeriesMeta(activeSeries);
+  const seriesList = getSeriesList(isZh);
+  const sMeta = getSeriesMeta(activeSeries, isZh);
 
   if (anim < 1) {
     anim = Math.min(1, anim + Math.max(1, dt) / 160);
@@ -325,20 +336,26 @@ export function render(ctx, state, dt, meta) {
 
   // 1. Header: title + interactive series legend pills
   const headerY = pad;
-  const titleText = String(state?.title || 'ACTIVITY HEATMAP');
+  const rawTitle = typeof state?.title === 'string' ? state.title.trim() : '';
+  const titleText =
+    !rawTitle || rawTitle === 'ACTIVITY HEATMAP'
+      ? isZh
+        ? '活动热力图'
+        : 'ACTIVITY HEATMAP'
+      : rawTitle;
   ctx.fillStyle = textMuted;
   ctx.font = '600 ' + (compact ? '10px ' : '11px ') + fontSans;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText(ultraNarrow ? 'HEATMAP' : titleText.slice(0, 20), pad, headerY + 9);
+  ctx.fillText(ultraNarrow ? (isZh ? '热力图' : 'HEATMAP') : titleText.slice(0, 20), pad, headerY + 9);
 
   const legendHits = [];
   let cursorX = width - pad;
   const pillH = 18;
   const pillGap = 4;
   ctx.font = '600 10px ' + fontMono;
-  for (let i = SERIES_META.length - 1; i >= 0; i--) {
-    const item = SERIES_META[i];
+  for (let i = seriesList.length - 1; i >= 0; i--) {
+    const item = seriesList[i];
     const lbl = ultraNarrow ? item.shortLabel : item.label;
     const tw = measureWidth(ctx, lbl, 6);
     const pw = Math.ceil(tw + (ultraNarrow ? 10 : 14));
@@ -376,13 +393,13 @@ export function render(ctx, state, dt, meta) {
   const timelineGap = compact ? 7 : 10;
   const plotTop = contentTop + heatH + timelineGap;
   const plotH = Math.max(24, footerTop - plotTop - (compact ? 4 : 6));
-  const plotLeft = pad + (compact ? 0 : 28);
+  const plotLeft = pad + (compact ? 0 : isZh ? 30 : 28);
   const plotW = Math.max(80, width - plotLeft - pad);
 
   cachedPlotBox = { x: plotLeft, y: plotTop, w: plotW, h: plotH };
 
   // Row labels on left when spacious
-  const days = ['Mon', 'Tue', 'Wed', 'Thu'];
+  const days = isZh ? ['周一', '周二', '周三', '周四'] : ['Mon', 'Tue', 'Wed', 'Thu'];
   const cols = 7;
   const rows = 4;
   const cellGap = compact ? 3 : 4;
@@ -453,7 +470,7 @@ export function render(ctx, state, dt, meta) {
     ctx.font = '500 9px ' + fontMono;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText('SCRUB', pad, plotTop + plotH / 2);
+    ctx.fillText(isZh ? '回溯' : 'SCRUB', pad, plotTop + plotH / 2);
   }
 
   const barStep = plotW / Math.max(1, buckets.length);
@@ -517,7 +534,7 @@ export function render(ctx, state, dt, meta) {
   if (hasRange) {
     const stats = computeStats(buckets, activeSeries, scrubStart, scrubEnd);
     leftFooter =
-      (width >= 360 ? 'RANGE ' : '') +
+      (width >= 360 ? (isZh ? '区间 ' : 'RANGE ') : '') +
       buckets[scrubStart].timeLabel +
       '-' +
       buckets[scrubEnd].timeLabel +
@@ -526,34 +543,37 @@ export function render(ctx, state, dt, meta) {
       ')';
     rightFooter =
       width < 320
-        ? 'avg ' + stats.avg.toFixed(0) + '% · pk ' + stats.peak.toFixed(0) + '%'
-        : 'avg ' +
+        ? (isZh ? '均值 ' : 'avg ') + stats.avg.toFixed(0) + '% · ' + (isZh ? '峰 ' : 'pk ') + stats.peak.toFixed(0) + '%'
+        : (isZh ? '均值 ' : 'avg ') +
           stats.avg.toFixed(1) +
           sMeta.unit +
-          ' · peak ' +
+          (isZh ? ' · 峰值 ' : ' · peak ') +
           stats.peak.toFixed(1) +
           sMeta.unit;
   } else if (activePinned >= 0) {
     const b = buckets[activePinned];
-    leftFooter = 'PIN ' + b.day + ' ' + b.timeLabel;
+    const dayLabel = days[Math.floor(activePinned / 7)] || b.day;
+    leftFooter = (isZh ? '固定 ' : 'PIN ') + dayLabel + ' ' + b.timeLabel;
     rightFooter =
       width < 340
         ? sMeta.label + ' ' + Number(b[activeSeries]).toFixed(0) + sMeta.unit
-        : 'CPU ' + b.cpu.toFixed(0) + '% · MEM ' + b.memory.toFixed(0) + '% · FOC ' + b.focus.toFixed(0);
+        : isZh
+          ? 'CPU ' + b.cpu.toFixed(0) + '% · 内存 ' + b.memory.toFixed(0) + '% · 专注 ' + b.focus.toFixed(0)
+          : 'CPU ' + b.cpu.toFixed(0) + '% · MEM ' + b.memory.toFixed(0) + '% · FOC ' + b.focus.toFixed(0);
   } else {
     const allStats = computeStats(buckets, activeSeries, 0, buckets.length - 1);
     leftFooter = ultraNarrow
       ? sMeta.label
       : width >= 350
-        ? sMeta.label + ' · Hover/Drag'
-        : sMeta.label + ' · Scrub';
+        ? sMeta.label + (isZh ? ' · 悬停/拖拽' : ' · Hover/Drag')
+        : sMeta.label + (isZh ? ' · 回溯' : ' · Scrub');
     rightFooter =
       width < 320
-        ? 'avg ' + allStats.avg.toFixed(0) + '% · pk ' + allStats.peak.toFixed(0) + '%'
-        : 'avg ' +
+        ? (isZh ? '均值 ' : 'avg ') + allStats.avg.toFixed(0) + '% · ' + (isZh ? '峰 ' : 'pk ') + allStats.peak.toFixed(0) + '%'
+        : (isZh ? '均值 ' : 'avg ') +
           allStats.avg.toFixed(1) +
           sMeta.unit +
-          ' · peak ' +
+          (isZh ? ' · 峰值 ' : ' · peak ') +
           allStats.peak.toFixed(0) +
           sMeta.unit;
   }
@@ -574,6 +594,7 @@ export function render(ctx, state, dt, meta) {
   const focusIdx = activeHover >= 0 ? activeHover : -1;
   if (focusIdx >= 0 && focusIdx < buckets.length) {
     const b = buckets[focusIdx];
+    const dayLabel = days[Math.floor(focusIdx / 7)] || b.day;
     const val = Number(b[activeSeries]) || 0;
     const tipText = hasRange
       ? (() => {
@@ -582,13 +603,13 @@ export function render(ctx, state, dt, meta) {
             buckets[scrubStart].timeLabel +
             '–' +
             buckets[scrubEnd].timeLabel +
-            ' · avg ' +
+            (isZh ? ' · 均值 ' : ' · avg ') +
             st.avg.toFixed(1) +
-            ' · peak ' +
+            (isZh ? ' · 峰值 ' : ' · peak ') +
             st.peak.toFixed(1)
           );
         })()
-      : b.day + ' ' + b.timeLabel + ' · ' + sMeta.label + ' ' + val.toFixed(1) + sMeta.unit;
+      : dayLabel + ' ' + b.timeLabel + ' · ' + sMeta.label + ' ' + val.toFixed(1) + sMeta.unit;
 
     ctx.font = '600 10px ' + fontMono;
     const tw = measureWidth(ctx, tipText, 6.1);

@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import type { RendererKind, WidgetPackage } from '../generated/protocol';
-import { BUILTIN_WIDGET_CATALOG, type BuiltinWidgetEntry } from '../widgets/builtinCatalog';
+import { useI18n } from '../i18n';
+import { getBuiltinWidgetCatalog, type BuiltinWidgetEntry } from '../widgets/builtinCatalog';
 
 interface WidgetGalleryProps {
   installedIds: Set<string>;
@@ -19,14 +20,21 @@ export const WidgetGallery: React.FC<WidgetGalleryProps> = ({
   onInstallAll,
   onRemoveWidget,
 }) => {
+  const { resolvedLocale, t } = useI18n();
+  const wg = t.widgetGallery;
   const [filter, setFilter] = useState<RendererFilter>('all');
+
+  const catalogEntries = useMemo(
+    () => getBuiltinWidgetCatalog(resolvedLocale),
+    [resolvedLocale],
+  );
 
   const missingPackages = useMemo(
     () =>
-      BUILTIN_WIDGET_CATALOG.filter((entry) => !installedIds.has(entry.id)).map(
-        (entry) => entry.package,
-      ),
-    [installedIds],
+      catalogEntries
+        .filter((entry) => !installedIds.has(entry.id))
+        .map((entry) => entry.package),
+    [catalogEntries, installedIds],
   );
 
   const rendererCounts = useMemo(() => {
@@ -36,36 +44,36 @@ export const WidgetGallery: React.FC<WidgetGalleryProps> = ({
       schema: 0,
       'html-sandbox': 0,
     };
-    for (const entry of BUILTIN_WIDGET_CATALOG) {
+    for (const entry of catalogEntries) {
       counts[entry.package.manifest.renderer] += 1;
     }
     return counts;
-  }, []);
+  }, [catalogEntries]);
 
   const visibleEntries = useMemo(() => {
-    if (filter === 'all') return BUILTIN_WIDGET_CATALOG;
-    return BUILTIN_WIDGET_CATALOG.filter((entry) => entry.package.manifest.renderer === filter);
-  }, [filter]);
+    if (filter === 'all') return catalogEntries;
+    return catalogEntries.filter((entry) => entry.package.manifest.renderer === filter);
+  }, [catalogEntries, filter]);
 
   const renderPermissionNotice = (entry: BuiltinWidgetEntry) => {
     const { network, commands = [] } = entry.package.manifest.permissions;
     if (commands.length > 0) {
       return (
         <div className="gallery-perm gallery-perm-warn">
-          <span>⚠️ 本地命令白名单：{commands.join(', ')}</span>
+          <span>{wg.cmdWhitelistPrefix(commands.join(', '))}</span>
         </div>
       );
     }
     if (network.length > 0) {
       return (
         <div className="gallery-perm gallery-perm-net">
-          <span>🌐 网络白名单：{network.join(', ')}</span>
+          <span>{wg.netWhitelistPrefix(network.join(', '))}</span>
         </div>
       );
     }
     return (
       <div className="gallery-perm gallery-perm-safe">
-        <span>🔒 零网络 / 零命令权限（纯本地沙箱）</span>
+        <span>{wg.zeroPerms}</span>
       </div>
     );
   };
@@ -76,7 +84,7 @@ export const WidgetGallery: React.FC<WidgetGalleryProps> = ({
         <div className="gallery-filter-row">
           {(
             [
-              ['all', `全部 (${BUILTIN_WIDGET_CATALOG.length})`],
+              ['all', wg.allCategory(catalogEntries.length)],
               ['canvas-worker', `canvas-worker (${rendererCounts['canvas-worker']})`],
               ['svg', `svg (${rendererCounts.svg})`],
               ['schema', `schema (${rendererCounts.schema})`],
@@ -96,15 +104,16 @@ export const WidgetGallery: React.FC<WidgetGalleryProps> = ({
 
         <button
           type="button"
+          data-testid="gallery-install-all-btn"
           className="primary-btn"
           disabled={missingPackages.length === 0 || busyId !== null}
           onClick={() => void onInstallAll(missingPackages)}
         >
           {missingPackages.length === 0
-            ? '全部示例已上墙'
+            ? wg.allInstalled
             : busyId === '__all__'
-              ? '正在安装…'
-              : `一键安装全部 (${missingPackages.length})`}
+              ? t.common.installing
+              : wg.installAll(missingPackages.length)}
         </button>
       </div>
 
@@ -120,6 +129,7 @@ export const WidgetGallery: React.FC<WidgetGalleryProps> = ({
           return (
             <div
               key={entry.id}
+              data-widget-gallery-card={entry.id}
               className={`gallery-card ${isInstalled ? 'gallery-card-installed' : ''}`}
             >
               <div className="gallery-card-top">
@@ -160,14 +170,14 @@ export const WidgetGallery: React.FC<WidgetGalleryProps> = ({
               <div className="gallery-card-footer">
                 {isInstalled ? (
                   <>
-                    <span className="gallery-installed-pill">✓ 已在画布上</span>
+                    <span className="gallery-installed-pill">{wg.onCanvasPill}</span>
                     <button
                       type="button"
                       className="ghost-btn gallery-action-btn"
                       disabled={isBusy}
                       onClick={() => void onRemoveWidget(entry.id)}
                     >
-                      移出画布
+                      {wg.removeFromCanvas}
                     </button>
                   </>
                 ) : (
@@ -178,10 +188,10 @@ export const WidgetGallery: React.FC<WidgetGalleryProps> = ({
                     onClick={() => void onInstallWidget(entry.package)}
                   >
                     {isBusy
-                      ? '安装中…'
+                      ? t.common.installing
                       : requiresApproval
-                        ? '批准权限并安装'
-                        : '一键安装'}
+                        ? wg.approveAndInstall
+                        : wg.quickInstall}
                   </button>
                 )}
               </div>

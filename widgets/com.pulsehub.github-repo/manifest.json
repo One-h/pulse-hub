@@ -63,5 +63,61 @@
       "overrideText": { "type": "string", "format": "color", "title": "文字色覆盖" }
     }
   },
-  "actions": []
+  "actions": [],
+  "i18n": {
+    "zh-CN": {
+      "name": "GitHub 仓库监控卡",
+      "description": "通过 http_poll 模板安全拉取 GitHub 仓库 Star、Issue 与发布指标，密钥仅由 Rust 代理注入。",
+      "configSchema": {
+        "repoSlug": {
+          "label": "GitHub 仓库 (owner/repo)",
+          "description": "通过 {{config:repoSlug}} 注入请求路径（域名严格锁定 api.github.com）",
+          "placeholder": "One-h/pulse-hub"
+        },
+        "apiToken": {
+          "label": "GitHub API Token",
+          "description": "关联本地 AES-256-GCM 加密密钥库，仅由 Rust 代理注入 Header"
+        },
+        "trackScope": {
+          "label": "监控视图模式",
+          "description": "切换仓库概览、Issue 负载或发布状态重点指标"
+        },
+        "pollIntervalSec": {
+          "label": "刷新周期 (秒)",
+          "description": "通过 {{config:pollIntervalSec}} 动态控制 Pull 调度周期（60–3600 秒）"
+        },
+        "overrideBg": { "label": "背景色覆盖" },
+        "overrideAccent": { "label": "强调色覆盖" },
+        "overrideBorder": { "label": "边框色覆盖" },
+        "overrideText": { "label": "文字色覆盖" }
+      }
+    },
+    "en-US": {
+      "name": "GitHub Repo Monitor",
+      "description": "Polls GitHub repository Stars, Issues, and release status via api.github.com using Rust-injected encrypted secrets.",
+      "configSchema": {
+        "repoSlug": {
+          "label": "GitHub Repository (owner/repo)",
+          "description": "Injected via {{config:repoSlug}} into the request URL (locked to api.github.com)",
+          "placeholder": "One-h/pulse-hub"
+        },
+        "apiToken": {
+          "label": "GitHub API Token",
+          "description": "Bound to the local AES-256-GCM secret vault and injected strictly by the Rust proxy"
+        },
+        "trackScope": {
+          "label": "Tracking Scope",
+          "description": "Focus the card on overview metrics, open issues, or releases"
+        },
+        "pollIntervalSec": {
+          "label": "Refresh Interval (sec)",
+          "description": "Controls http_poll scheduling cadence via {{config:pollIntervalSec}} (60–3600s)"
+        },
+        "overrideBg": { "label": "Background Color Override" },
+        "overrideAccent": { "label": "Accent Color Override" },
+        "overrideBorder": { "label": "Border Color Override" },
+        "overrideText": { "label": "Text Color Override" }
+      }
+    }
+  }
 }

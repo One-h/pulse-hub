@@ -13,7 +13,8 @@ function fmtGb(mb) {
   return (Math.max(0, mb) / 1024).toFixed(1) + ' GB';
 }
 
-export function onEvent(event, state, config) {
+export function onEvent(event, state, config, meta = {}) {
+  const isZh = meta?.locale === 'zh-CN';
   const p = event && event.payload && typeof event.payload === 'object' ? event.payload : {};
   const totalMb =
     typeof p.memoryTotalMb === 'number' && p.memoryTotalMb > 0
@@ -51,13 +52,13 @@ export function onEvent(event, state, config) {
   const dangerThreshold =
     typeof config?.dangerThreshold === 'number' ? config.dangerThreshold : 90;
 
-  let pressure = 'Nominal';
+  let pressure = isZh ? '负载正常' : 'Nominal';
   let statusToken = 'var(--ph-accent, #7c8cf8)';
   if (memPct >= dangerThreshold) {
-    pressure = 'Critical';
+    pressure = isZh ? '内存告警' : 'Critical';
     statusToken = 'var(--ph-danger, #fb7185)';
   } else if (memPct >= warnThreshold) {
-    pressure = 'Elevated';
+    pressure = isZh ? '偏高预警' : 'Elevated';
     statusToken = 'var(--ph-warning, #fbbf24)';
   } else if (memPct > 0 && memPct < 55) {
     statusToken = 'var(--ph-success, #34d399)';
@@ -93,15 +94,15 @@ export function onEvent(event, state, config) {
     'transform="rotate(-90 76 92)" style="transition: stroke-dashoffset 280ms ease, stroke 180ms ease;" />' +
     '<circle cx="76" cy="92" r="39" fill="none" stroke="' + border + '" stroke-dasharray="2 4" stroke-width="1" />' +
     '<text x="76" y="90" text-anchor="middle" dominant-baseline="central" fill="' + textPrimary + '" font-size="21" font-weight="700" style="font-family: var(--ph-font-mono)">' + memPct.toFixed(0) + '%</text>' +
-    '<text x="76" y="110" text-anchor="middle" fill="' + textMuted + '" font-size="9" font-weight="600" letter-spacing="0.08em" style="font-family: var(--ph-font-mono)">MEMORY</text>' +
+    '<text x="76" y="110" text-anchor="middle" fill="' + textMuted + '" font-size="9" font-weight="600" letter-spacing="0.08em" style="font-family: var(--ph-font-mono)">' + (isZh ? '内存占用' : 'MEMORY') + '</text>' +
     '<rect x="154" y="20" width="88" height="20" rx="10" fill="' + surfaceElevated + '" stroke="' + accent + '" stroke-opacity="0.55" stroke-width="1" />' +
     '<circle cx="166" cy="30" r="3.5" fill="' + accent + '" />' +
     '<text x="175" y="33.5" fill="' + accent + '" font-size="10" font-weight="600" style="font-family: var(--ph-font-mono)">' + pressure + '</text>' +
     '<text x="154" y="68" fill="' + textPrimary + '" font-size="19" font-weight="700" style="font-family: var(--ph-font-mono)">' + fmtGb(usedMb) + '</text>' +
-    '<text x="154" y="86" fill="' + textSecondary + '" font-size="11" style="font-family: var(--ph-font-mono)">of ' + fmtGb(totalMb) + ' total</text>' +
-    '<text x="154" y="106" fill="' + textMuted + '" font-size="11" style="font-family: var(--ph-font-mono)">Free: ' + fmtGb(freeMb) + '</text>' +
+    '<text x="154" y="86" fill="' + textSecondary + '" font-size="11" style="font-family: var(--ph-font-mono)">' + (isZh ? '总容量 ' + fmtGb(totalMb) : 'of ' + fmtGb(totalMb) + ' total') + '</text>' +
+    '<text x="154" y="106" fill="' + textMuted + '" font-size="11" style="font-family: var(--ph-font-mono)">' + (isZh ? '可用: ' : 'Free: ') + fmtGb(freeMb) + '</text>' +
     '<line x1="154" y1="120" x2="268" y2="120" stroke="' + border + '" stroke-width="1" />' +
-    '<text x="154" y="138" fill="' + textSecondary + '" font-size="10" style="font-family: var(--ph-font-mono)">CPU CO-LOAD</text>' +
+    '<text x="154" y="138" fill="' + textSecondary + '" font-size="10" style="font-family: var(--ph-font-mono)">' + (isZh ? 'CPU 协同负载' : 'CPU CO-LOAD') + '</text>' +
     '<text x="268" y="138" text-anchor="end" fill="' + textPrimary + '" font-size="10" font-weight="600" style="font-family: var(--ph-font-mono)">' + cpuPct.toFixed(1) + '%</text>' +
     '<rect x="154" y="146" width="114" height="7" rx="3.5" fill="' + surfaceElevated + '" stroke="' + border + '" stroke-width="1" />' +
     '<rect x="155" y="147" width="' + Math.max(4, cpuBarW) + '" height="5" rx="2.5" fill="var(--ph-accent, #7c8cf8)" style="transition: width 260ms ease;" />' +

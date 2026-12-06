@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { DesktopSettings, EdgeDirection, EdgeSummonSlot } from '../generated/protocol';
-import { SETTINGS_TAB_REGISTRY } from './settings/tabRegistry';
+import { useI18n } from '../i18n';
+import { getSettingsTabs } from './settings/tabRegistry';
 import type { SettingsModalProps, SettingsTabContext } from './settings/types';
 
 export type { SettingsModalProps, SettingsTab } from './settings/types';
@@ -16,6 +17,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = (props) => {
     onUpdateDesktopSettings,
     onClose,
   } = props;
+  const { resolvedLocale, t } = useI18n();
+  const sm = t.settingsModal;
   const [savingDesktop, setSavingDesktop] = useState(false);
   const bodyRef = useRef<HTMLDivElement | null>(null);
 
@@ -68,8 +71,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = (props) => {
     applyEdgeSlotPatch,
   };
 
+  const tabRegistry = getSettingsTabs(resolvedLocale);
   const activeDescriptor =
-    SETTINGS_TAB_REGISTRY.find((entry) => entry.id === tab) ?? SETTINGS_TAB_REGISTRY[0];
+    tabRegistry.find((entry) => entry.id === tab) ?? tabRegistry[0];
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -77,28 +81,33 @@ export const SettingsModal: React.FC<SettingsModalProps> = (props) => {
         className="modal-card modal-card-settings"
         role="dialog"
         aria-modal="true"
-        aria-label="设置"
+        aria-label={sm.dialogAria}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="drawer-header">
           <div>
-            <strong>设置</strong>
-            <div className="modal-subtitle">
-              主题与窗口 · 托盘与快捷键 · 通知规则 · 示例卡片库 · Agent · 插件与密钥
-            </div>
+            <strong>{sm.title}</strong>
+            <div className="modal-subtitle">{sm.subtitle}</div>
           </div>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭设置">
+          <button
+            type="button"
+            data-testid="settings-close-btn"
+            className="icon-btn"
+            onClick={onClose}
+            aria-label={sm.closeAria}
+          >
             ✕
           </button>
         </div>
 
-        <div className="settings-tabs" role="tablist" aria-label="设置分类">
-          {SETTINGS_TAB_REGISTRY.map((entry) => {
-            const badge = entry.getBadge?.(props) ?? null;
+        <div className="settings-tabs" role="tablist" aria-label={sm.tabsAria}>
+          {tabRegistry.map((entry) => {
+            const badge = entry.getBadge?.(props, resolvedLocale) ?? null;
             return (
               <button
                 key={entry.id}
                 type="button"
+                data-testid={`settings-tab-${entry.id}`}
                 role="tab"
                 aria-selected={tab === entry.id}
                 className={`settings-tab-btn ${tab === entry.id ? 'active' : ''}`}

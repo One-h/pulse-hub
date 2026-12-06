@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { RuntimeInfo } from '../generated/protocol';
+import { getDictionary, useI18n } from '../i18n';
 import {
   buildTargetedAgentPrompt,
   resolveActiveAgentSpec,
@@ -53,6 +54,8 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
   onOpenSettings,
   onClose,
 }) => {
+  const { t } = useI18n();
+  const acp = t.acpDrawer;
   const [connState, setConnState] = useState<'idle' | 'connecting' | 'ready' | 'error'>('idle');
   const [connectedAgentId, setConnectedAgentId] = useState<string | null>(null);
   const [promptText, setPromptText] = useState('');
@@ -96,7 +99,10 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
           ...prev,
           {
             role: 'system',
-            text: `无法连接 ${activeSpec.label}：${err instanceof Error ? err.message : String(err)}`,
+            text: acp.connectError(
+              activeSpec.label,
+              err instanceof Error ? err.message : String(err),
+            ),
           },
         ]);
         return false;
@@ -138,7 +144,10 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
           { role: 'system', text: `🔧 ${payload.title} (${payload.status})` },
         ]);
       } else if (payload.kind === 'error') {
-        setMessages((prev) => [...prev, { role: 'system', text: `错误：${payload.message}` }]);
+        setMessages((prev) => [
+          ...prev,
+          { role: 'system', text: getDictionary().acpDrawer.streamError(payload.message) },
+        ]);
       }
     }).then((fn) => {
       if (disposed) {
@@ -167,21 +176,13 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
 
   const suggestions = targetWidget
     ? targetWidget.renderer === 'canvas-worker'
-      ? [
-          '把波形改成柱状图',
-          '增加阈值告警呼吸光效',
-          '改成圆环仪表盘动效',
-        ]
+      ? acp.targetedSuggestions.canvas
       : targetWidget.renderer === 'svg'
-        ? ['添加渐变光环与平滑过渡动效', '增加状态趋势图标与峰值标注']
+        ? acp.targetedSuggestions.svg
         : targetWidget.renderer === 'html-sandbox'
-          ? ['增加快捷筛选标签并同步 --ph-* 主题变量', '添加自定义交互按钮并绑定 manifest action']
-          : ['补充峰值统计与告警状态徽章', '优化指标排版与可读性']
-    : [
-        '创建一个监控本地服务的动态脉冲卡片',
-        '把 Pulse Radar 卡片改成圆环仪表盘动效',
-        '查看当前画布上的所有卡片和主题数据',
-      ];
+          ? acp.targetedSuggestions.html
+          : acp.targetedSuggestions.schema
+    : acp.generalSuggestions;
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -195,10 +196,7 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
     setPromptText('');
 
     if (!runtime) {
-      setMessages((prev) => [
-        ...prev,
-        { role: 'system', text: '请在桌面端窗口内使用本地 ACP Agent 对话。' },
-      ]);
+      setMessages((prev) => [...prev, { role: 'system', text: acp.desktopOnlyNotice }]);
       return;
     }
 
@@ -211,7 +209,10 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
       setConnState('idle');
       setMessages((prev) => [
         ...prev,
-        { role: 'system', text: `调用失败：${err instanceof Error ? err.message : String(err)}` },
+        {
+          role: 'system',
+          text: acp.sendFailed(err instanceof Error ? err.message : String(err)),
+        },
       ]);
     } finally {
       setSending(false);
@@ -247,13 +248,13 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
           ) : (
             <strong>Agent</strong>
           )}
-          {connState === 'connecting' && <span className="acp-state-tag">连接中…</span>}
+          {connState === 'connecting' && <span className="acp-state-tag">{acp.connectingTag}</span>}
         </div>
         <div className="acp-header-right">
           <button
             type="button"
             className="icon-btn"
-            title="Agent 设置"
+            title={acp.agentSettingsTitle}
             onClick={onOpenSettings}
           >
             ⚙
@@ -267,7 +268,7 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
       {targetWidget && (
         <div className="acp-target-banner" data-testid="acp-target-banner">
           <div className="acp-target-meta">
-            <span className="acp-target-badge">定向修改</span>
+            <span className="acp-target-badge">{acp.targetedBadge}</span>
             <strong className="acp-target-name">{targetWidget.name}</strong>
             <span className="widget-kind-tag">{targetWidget.renderer}</span>
           </div>
@@ -276,8 +277,8 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
             <button
               type="button"
               className="icon-btn"
-              title="清除目标卡片上下文"
-              aria-label="清除目标卡片上下文"
+              title={acp.clearTargetTitle}
+              aria-label={acp.clearTargetAria}
               onClick={onClearTarget}
             >
               ×
@@ -291,13 +292,11 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
           <div className="acp-empty-state">
             <div className="acp-empty-title">
               {targetWidget
-                ? `正在修改「${targetWidget.name}」`
-                : '直接告诉 Agent 你想在画布上看到什么'}
+                ? acp.editingTargetHeading(targetWidget.name)
+                : acp.defaultHeading}
             </div>
             <div className="acp-empty-hint">
-              {targetWidget
-                ? '已自动附带该卡片 ID 与渲染器上下文，并在写入前经过沙箱试跑校验。例如：'
-                : '已自动接入本地 MCP 工具，无需手动连接。例如：'}
+              {targetWidget ? acp.editingTargetSubheading : acp.defaultSubheading}
             </div>
             <div className="acp-suggestions">
               {suggestions.map((s) => (
@@ -332,15 +331,15 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
           onChange={(e) => setPromptText(e.target.value)}
           placeholder={
             sending
-              ? 'Agent 处理中…'
+              ? acp.processingPlaceholder
               : targetWidget
-                ? `告诉 Agent 如何修改「${targetWidget.name}」…`
-                : '输入指令，回车直接执行…'
+                ? acp.targetPlaceholder(targetWidget.name)
+                : acp.defaultPlaceholder
           }
           disabled={sending}
         />
         <button type="submit" className="primary-btn" disabled={sending || !promptText.trim()}>
-          {sending ? '…' : '发送'}
+          {sending ? '…' : acp.sendBtn}
         </button>
       </form>
     </aside>

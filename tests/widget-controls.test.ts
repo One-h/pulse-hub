@@ -239,7 +239,7 @@ describe('L1: configSchema Form Generation, Validation & logic.js Config Propaga
       },
     };
 
-    const fields = parseConfigSchemaFields(schema);
+    const fields = parseConfigSchemaFields(schema, 'zh-CN');
     const { coreFields, appearanceFields } = partitionConfigFields(fields);
     expect(coreFields.map((f) => [f.key, f.kind, f.required])).toEqual([
       ['repoSlug', 'string', true],
@@ -253,6 +253,13 @@ describe('L1: configSchema Form Generation, Validation & logic.js Config Propaga
       ['overrideAccent', 'color', '强调色覆盖'],
       ['overrideBorder', 'color', '边框色覆盖'],
       ['overrideText', 'color', '文字色覆盖'],
+    ]);
+    const enAppearance = partitionConfigFields(parseConfigSchemaFields(schema, 'en-US')).appearanceFields;
+    expect(enAppearance.map((f) => f.title)).toEqual([
+      'Background Override',
+      'Accent Color Override',
+      'Border Color Override',
+      'Text Color Override',
     ]);
     expect(coreFields[0].description).toBe('owner/repo 格式');
     expect(normalizeHexForColorInput('#abc')).toBe('#aabbcc');

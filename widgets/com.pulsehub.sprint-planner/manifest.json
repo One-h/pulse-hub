@@ -46,5 +46,33 @@
       "method": "GET",
       "requiresConfirm": true
     }
-  ]
+  ],
+  "i18n": {
+    "zh-CN": {
+      "name": "Sprint 日程微应用",
+      "description": "运行于隔离 HTML 沙箱的交互微应用，支持交互日历、待办持久化与 postMessage Action 确认流。",
+      "configSchema": {
+        "sprintLabel": { "label": "冲刺徽章" },
+        "showDone": { "label": "显示已完成任务" },
+        "overrideBg": { "label": "背景色覆盖" },
+        "overrideAccent": { "label": "强调色覆盖" }
+      },
+      "actions": {
+        "sync-bus-health": "同步总线状态"
+      }
+    },
+    "en-US": {
+      "name": "Sprint Planner Micro-App",
+      "description": "Interactive HTML micro-app inside a sandboxed iframe supporting calendar selection, persisted tasks, and postMessage Action flows.",
+      "configSchema": {
+        "sprintLabel": { "label": "Sprint Badge" },
+        "showDone": { "label": "Show Completed Tasks" },
+        "overrideBg": { "label": "Background Color Override" },
+        "overrideAccent": { "label": "Accent Color Override" }
+      },
+      "actions": {
+        "sync-bus-health": "Sync Bus Health"
+      }
+    }
+  }
 }

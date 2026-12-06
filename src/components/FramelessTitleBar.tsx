@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { getDictionary, useI18n, type ResolvedLocale } from '../i18n';
 import { isMacPlatform } from '../theme/desktopConfig';
 
 export type WindowControlAction = 'minimize' | 'toggle-maximize' | 'close';
@@ -39,8 +40,12 @@ export function getFramelessBarLayout(platformHint?: string): FramelessBarLayout
   };
 }
 
-export function getCloseActionLabel(closeToTray: boolean): string {
-  return closeToTray ? '隐藏至托盘' : '关闭窗口';
+export function getCloseActionLabel(
+  closeToTray: boolean,
+  locale?: ResolvedLocale,
+): string {
+  const tb = getDictionary(locale).titleBar;
+  return closeToTray ? tb.hideToTray : tb.closeWindow;
 }
 
 export async function performWindowControl(
@@ -74,13 +79,14 @@ function renderTrafficIcons(
   isMaximized: boolean,
   closeLabel: string,
   edgeLocked: boolean,
+  tb: ReturnType<typeof getDictionary>['titleBar'],
   onAction: (a: WindowControlAction) => void,
 ) {
   const maxLabel = edgeLocked
-    ? '贴边抽屉模式下已禁用最大化'
+    ? tb.edgeMaximizeDisabled
     : isMaximized
-      ? '还原窗口'
-      : '最大化窗口';
+      ? tb.restoreWindow
+      : tb.maximize;
   return (
     <div className="frameless-window-controls is-mac" data-tauri-drag-region="false">
       <button
@@ -98,8 +104,8 @@ function renderTrafficIcons(
         type="button"
         className="frameless-mac-btn is-minimize"
         onClick={() => onAction('minimize')}
-        title="最小化"
-        aria-label="最小化"
+        title={tb.minimize}
+        aria-label={tb.minimize}
       >
         <svg viewBox="0 0 8 8" aria-hidden="true">
           <path d="M1.5 4 H6.5" />
@@ -131,21 +137,22 @@ function renderWinControls(
   isMaximized: boolean,
   closeLabel: string,
   edgeLocked: boolean,
+  tb: ReturnType<typeof getDictionary>['titleBar'],
   onAction: (a: WindowControlAction) => void,
 ) {
   const maxLabel = edgeLocked
-    ? '贴边抽屉模式下已禁用最大化'
+    ? tb.edgeMaximizeDisabled
     : isMaximized
-      ? '还原窗口'
-      : '最大化窗口';
+      ? tb.restoreWindow
+      : tb.maximize;
   return (
     <div className="frameless-window-controls is-win" data-tauri-drag-region="false">
       <button
         type="button"
         className="frameless-win-btn"
         onClick={() => onAction('minimize')}
-        title="最小化"
-        aria-label="最小化"
+        title={tb.minimize}
+        aria-label={tb.minimize}
       >
         <svg viewBox="0 0 12 12" aria-hidden="true">
           <path d="M2.5 6 H9.5" />
@@ -201,8 +208,10 @@ export const FramelessTitleBar: React.FC<FramelessTitleBarProps> = ({
   const focusedRef = useRef(false);
   const hideTimerRef = useRef<number | null>(null);
 
+  const { resolvedLocale, t } = useI18n();
+  const tb = t.titleBar;
   const layout = getFramelessBarLayout(platformHint);
-  const closeLabel = getCloseActionLabel(closeToTray);
+  const closeLabel = getCloseActionLabel(closeToTray, resolvedLocale);
   const dragRegion = edgeLocked ? 'false' : 'deep';
 
   const clearHideTimer = useCallback(() => {
@@ -318,7 +327,7 @@ export const FramelessTitleBar: React.FC<FramelessTitleBarProps> = ({
           if (action === 'toggle-maximize') {
             setIsMaximized((prev) => !prev);
           } else {
-            onFeedback?.('桌面端运行时可最小化或隐藏至系统托盘');
+            onFeedback?.(tb.desktopOnlyMinimizeToast);
           }
           return;
         }
@@ -327,7 +336,7 @@ export const FramelessTitleBar: React.FC<FramelessTitleBarProps> = ({
         }
       })
       .catch((err: unknown) => {
-        onFeedback?.(`窗口操作失败：${err instanceof Error ? err.message : String(err)}`);
+        onFeedback?.(tb.windowActionFailed(err instanceof Error ? err.message : String(err)));
       });
   };
 
@@ -337,9 +346,9 @@ export const FramelessTitleBar: React.FC<FramelessTitleBarProps> = ({
         type="button"
         className="frameless-exit-btn"
         onClick={onExitFrameless}
-        title="退出无边框半透明玻璃态并恢复系统标题栏"
+        title={tb.exitFramelessTitle}
       >
-        退出无边框
+        {tb.exitFramelessLabel}
       </button>
     </div>
   );
@@ -356,24 +365,20 @@ export const FramelessTitleBar: React.FC<FramelessTitleBarProps> = ({
       <div
         className={`frameless-top-bar ${layout.isMac ? 'is-mac' : 'is-win'} ${revealed ? 'is-revealed' : ''}`}
         role="toolbar"
-        aria-label="无边框窗口控制栏"
+        aria-label={tb.framelessToolbarAria}
         onMouseEnter={handlePointerEnter}
         onMouseLeave={handlePointerLeave}
         onFocusCapture={handleFocusCapture}
         onBlurCapture={handleBlurCapture}
       >
         {layout.controlsSide === 'left'
-          ? renderTrafficIcons(isMaximized, closeLabel, edgeLocked, handleControlAction)
+          ? renderTrafficIcons(isMaximized, closeLabel, edgeLocked, tb, handleControlAction)
           : exitButton}
 
         <div
           className={edgeLocked ? 'frameless-bar-drag is-edge-locked' : 'frameless-bar-drag'}
           data-tauri-drag-region={dragRegion}
-          title={
-            edgeLocked
-              ? '贴边抽屉模式已锁定窗口位置，点击顶部「恢复」退出'
-              : '按住拖动窗口，双击最大化/还原'
-          }
+          title={edgeLocked ? tb.edgeLockedHint : tb.dragHint}
         >
           <span className="frameless-drag-pill" />
           <span className="frameless-bar-title">Pulse Hub</span>
@@ -381,7 +386,7 @@ export const FramelessTitleBar: React.FC<FramelessTitleBarProps> = ({
 
         {layout.controlsSide === 'left'
           ? exitButton
-          : renderWinControls(isMaximized, closeLabel, edgeLocked, handleControlAction)}
+          : renderWinControls(isMaximized, closeLabel, edgeLocked, tb, handleControlAction)}
       </div>
     </div>
   );

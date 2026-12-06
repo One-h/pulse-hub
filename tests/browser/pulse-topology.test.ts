@@ -48,21 +48,17 @@ describe('L2: Real Browser Event Bus Pulse Topology Layer & Toggle Verification'
           expect(idleSnap.togglePressed).toBe('true');
           expect(idleSnap.nonZeroPixels).toBe(0);
 
-          // Trigger real live push via Settings -> Debug -> 发送测试 Push 数据, close Settings immediately, and inspect mid-flight canvas pixels
+          // Trigger real live push via Settings -> Debug, close Settings immediately, and inspect mid-flight canvas pixels
           const midFlightPixels = await page.evalJson<number>(`(async () => {
-            const settingsBtn = document.querySelector('button[title="设置 (⌘,)"]');
+            const settingsBtn = document.querySelector('[data-testid="hud-settings-trigger"]');
             settingsBtn.click();
             await new Promise((r) => setTimeout(r, 60));
-            const debugTab = Array.from(document.querySelectorAll('[role="tab"]')).find((el) =>
-              el.textContent?.includes('本地服务'),
-            );
+            const debugTab = document.querySelector('[data-testid="settings-tab-debug"]');
             debugTab.click();
             await new Promise((r) => setTimeout(r, 40));
-            const pushBtn = Array.from(document.querySelectorAll('button')).find((el) =>
-              el.textContent?.includes('发送测试 Push 数据'),
-            );
+            const pushBtn = document.querySelector('[data-testid="debug-simulate-push-btn"]');
             pushBtn.click();
-            document.querySelector('button[aria-label="关闭设置"]')?.click();
+            document.querySelector('[data-testid="settings-close-btn"]')?.click();
             const pulseCanvas = document.querySelector('canvas.global-pulse-canvas');
             const ctx = pulseCanvas.getContext('2d');
             const deadline = Date.now() + 600;
@@ -110,12 +106,12 @@ describe('L2: Real Browser Event Bus Pulse Topology Layer & Toggle Verification'
             const toggle = document.querySelector('[data-pulse-topology-toggle="true"]');
             toggle.click();
             await new Promise((r) => setTimeout(r, 40));
-            document.querySelector('button[title="设置 (⌘,)"]').click();
+            document.querySelector('[data-testid="hud-settings-trigger"]').click();
             await new Promise((r) => setTimeout(r, 40));
-            Array.from(document.querySelectorAll('[role="tab"]')).find((el) => el.textContent?.includes('本地服务')).click();
+            document.querySelector('[data-testid="settings-tab-debug"]').click();
             await new Promise((r) => setTimeout(r, 40));
-            Array.from(document.querySelectorAll('button')).find((el) => el.textContent?.includes('发送测试 Push 数据')).click();
-            document.querySelector('button[aria-label="关闭设置"]')?.click();
+            document.querySelector('[data-testid="debug-simulate-push-btn"]').click();
+            document.querySelector('[data-testid="settings-close-btn"]')?.click();
             await new Promise((r) => setTimeout(r, 180));
             const pulseCanvas = document.querySelector('canvas.global-pulse-canvas');
             const ctx = pulseCanvas.getContext('2d');

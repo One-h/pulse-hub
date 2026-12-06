@@ -68,6 +68,14 @@
       "default": true,
       "type": "boolean"
     },
+    "locale": {
+      "default": "system",
+      "allOf": [
+        {
+          "$ref": "#/definitions/LocalePreference"
+        }
+      ]
+    },
     "maxActiveHtmlSandboxes": {
       "default": 4,
       "type": "integer",
@@ -171,6 +179,14 @@
           "minimum": 0.0
         }
       }
+    },
+    "LocalePreference": {
+      "type": "string",
+      "enum": [
+        "system",
+        "zh-CN",
+        "en-US"
+      ]
     }
   }
 }

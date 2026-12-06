@@ -27,6 +27,7 @@ export interface CanvasViewMeta {
   theme: string;
   tokens: DesignTokens;
   pointer: CanvasPointerMeta | null;
+  locale: string;
 }
 
 export interface SanitizedPointerEffect {

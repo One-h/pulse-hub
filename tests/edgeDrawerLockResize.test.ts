@@ -12,6 +12,7 @@ import {
   getInwardResizeHandleSpec,
 } from '../src/components/EdgeDrawerResizeHandle';
 import type { EdgeDirection } from '../src/generated/protocol';
+import { I18nProvider } from '../src/i18n';
 import { EDGE_DIRECTIONS } from '../src/theme/desktopConfig';
 
 describe('L1: Edge Drawer Position Lock, Single Inward Resize Handle & Wheel Tooltip', () => {
@@ -100,41 +101,49 @@ describe('L1: Edge Drawer Position Lock, Single Inward Resize Handle & Wheel Too
   });
 
   it('renders clear wheel-scroll vs Cmd/Ctrl+Wheel zoom tooltip on adapted-mode badge in BottomDock', () => {
-    const renderDock = (activeEdge: EdgeDirection) =>
+    const renderDock = (activeEdge: EdgeDirection, locale: 'zh-CN' | 'en-US' = 'zh-CN') =>
       renderToStaticMarkup(
-        React.createElement(BottomDock, {
-          viewport: { offsetX: 0, offsetY: 0, scale: 1 },
-          effectiveMode: 'select',
-          selectedCount: 0,
-          canvases: [{ id: 'default', name: '默认画布', sortOrder: 0 }],
-          activeCanvasId: 'default',
-          activeEdge,
-          edgeAutoAdapt: true,
-          bundles: [],
-          galleryBusyId: null,
-          onViewportChange: vi.fn(),
-          onChangeToolMode: vi.fn(),
-          onResetViewport: vi.fn(),
-          onAutoLayout: vi.fn(),
-          onSelectCanvas: vi.fn(),
-          onCreateCanvas: vi.fn(),
-          onRenameCanvas: vi.fn(),
-          onDeleteCanvas: vi.fn(),
-          onAddWidgetToCanvas: vi.fn(),
-          onRemoveWidgetFromCanvas: vi.fn(),
-          onInstallBuiltinWidget: vi.fn().mockResolvedValue(undefined),
-          onInstallAllBuiltinWidgets: vi.fn().mockResolvedValue(undefined),
-        }),
+        React.createElement(
+          I18nProvider,
+          { locale },
+          React.createElement(BottomDock, {
+            viewport: { offsetX: 0, offsetY: 0, scale: 1 },
+            effectiveMode: 'select',
+            selectedCount: 0,
+            canvases: [{ id: 'default', name: '默认画布', sortOrder: 0 }],
+            activeCanvasId: 'default',
+            activeEdge,
+            edgeAutoAdapt: true,
+            bundles: [],
+            galleryBusyId: null,
+            onViewportChange: vi.fn(),
+            onChangeToolMode: vi.fn(),
+            onResetViewport: vi.fn(),
+            onAutoLayout: vi.fn(),
+            onSelectCanvas: vi.fn(),
+            onCreateCanvas: vi.fn(),
+            onRemoveWidgetFromCanvas: vi.fn(),
+            onRenameCanvas: vi.fn(),
+            onDeleteCanvas: vi.fn(),
+            onAddWidgetToCanvas: vi.fn(),
+            onInstallBuiltinWidget: vi.fn().mockResolvedValue(undefined),
+            onInstallAllBuiltinWidgets: vi.fn().mockResolvedValue(undefined),
+          }),
+        ),
       );
 
-    const leftDockHtml = renderDock('left');
+    const leftDockHtml = renderDock('left', 'zh-CN');
     expect(leftDockHtml).toContain('单列适配');
     expect(leftDockHtml).toContain('⌘/Ctrl + 滚轮');
     expect(leftDockHtml).toContain('上下滚动适配列表');
 
-    const topDockHtml = renderDock('top');
+    const topDockHtml = renderDock('top', 'zh-CN');
     expect(topDockHtml).toContain('横排适配');
     expect(topDockHtml).toContain('⌘/Ctrl + 滚轮');
     expect(topDockHtml).toContain('左右滚动适配列表');
+
+    const leftDockEnHtml = renderDock('left', 'en-US');
+    expect(leftDockEnHtml).toContain('Single-Col Fit');
+    expect(leftDockEnHtml).not.toMatch(/[\u4e00-\u9fff]/);
   });
 });

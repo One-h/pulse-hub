@@ -61,6 +61,45 @@ pub struct WidgetPermissions {
     pub commands: Vec<String>,
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct WidgetConfigFieldI18n {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub placeholder: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct WidgetNotificationPresetI18n {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct WidgetLocaleBundle {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub actions: HashMap<String, String>,
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub config_schema: HashMap<String, WidgetConfigFieldI18n>,
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub notification_presets: HashMap<String, WidgetNotificationPresetI18n>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct WidgetManifest {
@@ -83,6 +122,8 @@ pub struct WidgetManifest {
     pub actions: Vec<ActionSpec>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub notification_presets: Vec<crate::notifications::NotificationPreset>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub i18n: Option<HashMap<String, WidgetLocaleBundle>>,
 }
 
 /// Validate a target Event Bus topic for a `bus_publish` action, rejecting empty, malformed,
@@ -206,6 +247,61 @@ impl WidgetManifest {
             }
         }
 
+        if let Some(i18n_map) = &self.i18n {
+            for (locale_key, bundle) in i18n_map {
+                if locale_key.trim().is_empty() || contains_control_chars(locale_key) {
+                    return Err(WidgetPkgError::InvalidManifest(
+                        "i18n locale key cannot be empty or contain control characters".into(),
+                    ));
+                }
+                if let Some(name) = &bundle.name {
+                    if name.trim().is_empty() || contains_control_chars(name) {
+                        return Err(WidgetPkgError::InvalidManifest(format!(
+                            "i18n.{locale_key}.name cannot be empty or contain control characters"
+                        )));
+                    }
+                }
+                if let Some(desc) = &bundle.description {
+                    if contains_control_chars(desc) {
+                        return Err(WidgetPkgError::InvalidManifest(format!(
+                            "i18n.{locale_key}.description contains control characters"
+                        )));
+                    }
+                }
+                for (action_id, label) in &bundle.actions {
+                    if action_id.trim().is_empty()
+                        || label.trim().is_empty()
+                        || contains_control_chars(label)
+                    {
+                        return Err(WidgetPkgError::InvalidManifest(format!(
+                            "i18n.{locale_key}.actions.{action_id} cannot be empty or contain control characters"
+                        )));
+                    }
+                }
+                for (field_key, field_i18n) in &bundle.config_schema {
+                    if field_key.trim().is_empty() {
+                        return Err(WidgetPkgError::InvalidManifest(format!(
+                            "i18n.{locale_key}.configSchema contains an empty field key"
+                        )));
+                    }
+                    for val in [
+                        &field_i18n.label,
+                        &field_i18n.description,
+                        &field_i18n.placeholder,
+                    ]
+                    .into_iter()
+                    .flatten()
+                    {
+                        if contains_control_chars(val) {
+                            return Err(WidgetPkgError::InvalidManifest(format!(
+                                "i18n.{locale_key}.configSchema.{field_key} contains control characters"
+                            )));
+                        }
+                    }
+                }
+            }
+        }
+
         Ok(())
     }
 }
@@ -279,6 +375,7 @@ mod tests {
             config_schema: json!({}),
             actions: vec![],
             notification_presets: vec![],
+            i18n: None,
         }
     }
 
@@ -478,5 +575,53 @@ mod tests {
             }),
         };
         assert!(bad_settings.normalized().is_err());
+    }
+
+    #[test]
+    fn validates_optional_widget_manifest_i18n_and_keeps_legacy_compatible() {
+        let legacy = sample_manifest();
+        assert!(legacy.validate().is_ok());
+        let serialized_legacy = serde_json::to_value(&legacy).expect("serialize legacy");
+        assert!(serialized_legacy.get("i18n").is_none());
+
+        let with_i18n: WidgetManifest = serde_json::from_value(json!({
+            "schemaVersion": "1.0",
+            "id": "com.pulsehub.sample-i18n",
+            "name": "Sample",
+            "version": "0.1.0",
+            "author": "agent:test",
+            "renderer": "schema",
+            "defaultSize": { "w": 320, "h": 180 },
+            "i18n": {
+                "zh-CN": {
+                    "name": "示例组件",
+                    "actions": { "refresh": "刷新" },
+                    "configSchema": {
+                        "repo": { "label": "仓库", "description": "填写 owner/repo" }
+                    }
+                },
+                "en-US": {
+                    "name": "Sample Widget"
+                }
+            }
+        }))
+        .expect("deserialize manifest with i18n");
+        assert!(with_i18n.validate().is_ok());
+        assert_eq!(
+            with_i18n
+                .i18n
+                .as_ref()
+                .and_then(|m| m.get("zh-CN"))
+                .and_then(|b| b.name.as_deref()),
+            Some("示例组件")
+        );
+
+        let mut invalid = with_i18n.clone();
+        if let Some(map) = invalid.i18n.as_mut() {
+            if let Some(zh) = map.get_mut("zh-CN") {
+                zh.name = Some("   ".into());
+            }
+        }
+        assert!(invalid.validate().is_err());
     }
 }

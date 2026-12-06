@@ -33,5 +33,27 @@
       "overrideBorder": { "type": "string", "format": "color" }
     }
   },
-  "actions": []
+  "actions": [],
+  "i18n": {
+    "zh-CN": {
+      "name": "服务运维驾驶舱",
+      "description": "Rich Block Schema 示范卡片，组合 KPI、进度条、趋势图、状态矩阵、表格、日志、Markdown、图片与可持久化待办清单。",
+      "configSchema": {
+        "clusterName": { "label": "集群名称" },
+        "overrideBg": { "label": "背景色覆盖" },
+        "overrideAccent": { "label": "强调色覆盖" },
+        "overrideBorder": { "label": "边框色覆盖" }
+      }
+    },
+    "en-US": {
+      "name": "Service Ops Cockpit",
+      "description": "Rich Block Schema showcase combining KPIs, progress bars, sparklines, status matrix, table, log stream, Markdown, embedded image, and persisted checklist.",
+      "configSchema": {
+        "clusterName": { "label": "Cluster Name" },
+        "overrideBg": { "label": "Background Color Override" },
+        "overrideAccent": { "label": "Accent Color Override" },
+        "overrideBorder": { "label": "Border Color Override" }
+      }
+    }
+  }
 }

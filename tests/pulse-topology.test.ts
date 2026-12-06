@@ -3,6 +3,7 @@ import path from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { I18nProvider } from '../src/i18n';
 import {
   collectVisibleWidgetNodes,
   computeBoxEdgeAnchor,
@@ -433,38 +434,42 @@ describe('L1: Event Bus Topology Edge Derivation, Filtering & Burst Coalescing (
 
   it('exposes Settings & BottomDock toggles, renders pulse canvas behind cards, and honors prefers-reduced-motion in CSS', () => {
     const settingsHtml = renderToStaticMarkup(
-      React.createElement(SettingsModal, {
-        open: true,
-        tab: 'appearance',
-        runtime: null,
-        activeTheme: THEMES.obsidian,
-        desktopSettings: DEFAULT_DESKTOP_SETTINGS,
-        hotkeyRegistered: false,
-        hotkeyError: null,
-        canvases: [{ id: 'default', name: '默认画布', sortOrder: 0 }],
-        agents: [],
-        agentPref: { selectedId: '', customCommand: '', customArgs: '' },
-        installedWidgetIds: new Set<string>(),
-        galleryBusyId: null,
-        pulseTopologyEnabled: true,
-        onSelectTab: vi.fn(),
-        onSelectTheme: vi.fn(),
-        onTogglePulseTopology: vi.fn(),
-        onUpdateDesktopSettings: vi.fn().mockResolvedValue(true),
-        onSwitchCanvas: vi.fn(),
-        onCreateCanvas: vi.fn(),
-        onDeleteCanvas: vi.fn(),
-        onToggleWindowVisibility: vi.fn(),
-        onChangeAgentPref: vi.fn(),
-        onDisconnectAgent: vi.fn(),
-        onInstallBuiltinWidget: vi.fn().mockResolvedValue(undefined),
-        onInstallAllBuiltinWidgets: vi.fn().mockResolvedValue(undefined),
-        onRemoveBuiltinWidget: vi.fn().mockResolvedValue(undefined),
-        onWidgetInstalled: vi.fn(),
-        onSimulatePush: vi.fn(),
-        onNotify: vi.fn(),
-        onClose: vi.fn(),
-      }),
+      React.createElement(
+        I18nProvider,
+        { locale: 'zh-CN' },
+        React.createElement(SettingsModal, {
+          open: true,
+          tab: 'appearance',
+          runtime: null,
+          activeTheme: THEMES.obsidian,
+          desktopSettings: DEFAULT_DESKTOP_SETTINGS,
+          hotkeyRegistered: false,
+          hotkeyError: null,
+          canvases: [{ id: 'default', name: '默认画布', sortOrder: 0 }],
+          agents: [],
+          agentPref: { selectedId: '', customCommand: '', customArgs: '' },
+          installedWidgetIds: new Set<string>(),
+          galleryBusyId: null,
+          pulseTopologyEnabled: true,
+          onSelectTab: vi.fn(),
+          onSelectTheme: vi.fn(),
+          onTogglePulseTopology: vi.fn(),
+          onUpdateDesktopSettings: vi.fn().mockResolvedValue(true),
+          onSwitchCanvas: vi.fn(),
+          onCreateCanvas: vi.fn(),
+          onDeleteCanvas: vi.fn(),
+          onToggleWindowVisibility: vi.fn(),
+          onChangeAgentPref: vi.fn(),
+          onDisconnectAgent: vi.fn(),
+          onInstallBuiltinWidget: vi.fn().mockResolvedValue(undefined),
+          onInstallAllBuiltinWidgets: vi.fn().mockResolvedValue(undefined),
+          onRemoveBuiltinWidget: vi.fn().mockResolvedValue(undefined),
+          onWidgetInstalled: vi.fn(),
+          onSimulatePush: vi.fn(),
+          onNotify: vi.fn(),
+          onClose: vi.fn(),
+        }),
+      ),
     );
     expect(settingsHtml).toContain('Event Bus 脉冲连线');
     expect(settingsHtml).toContain('aria-label="Event Bus 脉冲连线"');

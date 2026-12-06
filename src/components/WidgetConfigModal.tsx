@@ -15,6 +15,12 @@ import type {
   NotificationRule,
   WidgetBundleDto,
 } from '../generated/protocol';
+import {
+  resolveWidgetConfigSchema,
+  resolveWidgetName,
+  resolveWidgetNotificationPreset,
+  useI18n,
+} from '../i18n';
 
 interface WidgetConfigModalProps {
   bundle: WidgetBundleDto | null;
@@ -41,8 +47,16 @@ export const WidgetConfigModal: React.FC<WidgetConfigModalProps> = ({
   onEnableNotificationPreset,
   onClose,
 }) => {
-  const schema = bundle?.package.manifest.configSchema;
-  const fields = useMemo(() => parseConfigSchemaFields(schema), [schema]);
+  const { resolvedLocale, t } = useI18n();
+  const wc = t.widgetConfig;
+  const schema = useMemo(
+    () => (bundle ? resolveWidgetConfigSchema(bundle.package.manifest, resolvedLocale) : undefined),
+    [bundle, resolvedLocale],
+  );
+  const fields = useMemo(
+    () => parseConfigSchemaFields(schema, resolvedLocale),
+    [schema, resolvedLocale],
+  );
   const { coreFields, appearanceFields } = useMemo(
     () => partitionConfigFields(fields),
     [fields],
@@ -73,6 +87,7 @@ export const WidgetConfigModal: React.FC<WidgetConfigModalProps> = ({
   if (!bundle) return null;
 
   const widgetId = bundle.package.manifest.id;
+  const widgetTitle = resolveWidgetName(bundle.package.manifest, resolvedLocale);
   const secretKeySet = new Set(secretKeys);
   const customizedAppearanceCount = appearanceFields.filter((f) => {
     const v = draft[f.key];
@@ -92,14 +107,14 @@ export const WidgetConfigModal: React.FC<WidgetConfigModalProps> = ({
     if (!cleanKey || !isValidSecretKeyName(cleanKey)) {
       setErrors((prev) => ({
         ...prev,
-        [fieldKey]: '请输入合法密钥名（不可含空格或花括号）',
+        [fieldKey]: wc.invalidSecretKey,
       }));
       return null;
     }
     if (!cleanVal.trim()) {
       setErrors((prev) => ({
         ...prev,
-        [fieldKey]: '请输入密钥明文后再写入',
+        [fieldKey]: wc.emptySecretValue,
       }));
       return null;
     }
@@ -123,7 +138,7 @@ export const WidgetConfigModal: React.FC<WidgetConfigModalProps> = ({
     } catch (err) {
       setErrors((prev) => ({
         ...prev,
-        [fieldKey]: `写入密钥失败：${err instanceof Error ? err.message : String(err)}`,
+        [fieldKey]: wc.writeSecretFailed(err instanceof Error ? err.message : String(err)),
       }));
       return null;
     } finally {
@@ -150,6 +165,7 @@ export const WidgetConfigModal: React.FC<WidgetConfigModalProps> = ({
 
     const res = validateAndNormalizeConfigValues(fields, nextDraft, {
       availableSecretKeys: nextSecretSet,
+      locale: resolvedLocale,
     });
     if (!res.ok) {
       setErrors(res.errors);
@@ -223,7 +239,7 @@ export const WidgetConfigModal: React.FC<WidgetConfigModalProps> = ({
                   secretExists ? 'ok' : secretMissing ? 'warn' : 'muted'
                 }`}
               >
-                {secretExists ? '🔒 已加密' : secretMissing ? '⚠ 密钥未录入' : '未绑定'}
+                {secretExists ? wc.secretExists : secretMissing ? wc.secretMissing : wc.secretUnbound}
               </span>
             )}
             <code className="config-field-key">{field.key}</code>
@@ -240,7 +256,7 @@ export const WidgetConfigModal: React.FC<WidgetConfigModalProps> = ({
             }
           >
             {(!field.required || strVal === '') && (
-              <option value="">请选择…</option>
+              <option value="">{t.common.pleaseSelect}</option>
             )}
             {field.options.map((opt) => (
               <option key={String(opt)} value={String(opt)}>
@@ -267,7 +283,7 @@ export const WidgetConfigModal: React.FC<WidgetConfigModalProps> = ({
             <input
               type="color"
               className="config-color-swatch"
-              aria-label={`${field.title} 颜色选择器`}
+              aria-label={wc.colorPickerAria(field.title)}
               value={normalizeHexForColorInput(val)}
               onChange={(e) =>
                 setDraft((prev) => ({ ...prev, [field.key]: e.target.value }))
@@ -277,7 +293,7 @@ export const WidgetConfigModal: React.FC<WidgetConfigModalProps> = ({
               id={`cfg-${field.key}`}
               className="config-input config-color-text"
               type="text"
-              placeholder={field.placeholder ?? '跟随主题默认（如 #1e293b）'}
+              placeholder={field.placeholder ?? wc.colorPlaceholderDefault}
               value={strVal}
               onChange={(e) =>
                 setDraft((prev) => ({ ...prev, [field.key]: e.target.value }))
@@ -291,7 +307,7 @@ export const WidgetConfigModal: React.FC<WidgetConfigModalProps> = ({
                   setDraft((prev) => ({ ...prev, [field.key]: '' }))
                 }
               >
-                清除
+                {t.common.clear}
               </button>
             )}
           </div>
@@ -306,14 +322,17 @@ export const WidgetConfigModal: React.FC<WidgetConfigModalProps> = ({
                   setDraft((prev) => ({ ...prev, [field.key]: e.target.value }))
                 }
               >
-                <option value="">请选择本地加密密钥…</option>
+                <option value="">{wc.selectSecretOption}</option>
                 {secretKeys.map((k) => (
                   <option key={k} value={k}>
                     {k}
                   </option>
                 ))}
                 {secretMissing && (
-                  <option value={strVal}>{strVal}（尚未写入密钥库）</option>
+                  <option value={strVal}>
+                    {strVal}
+                    {wc.missingVaultSecretSuffix}
+                  </option>
                 )}
               </select>
               <button
@@ -326,7 +345,7 @@ export const WidgetConfigModal: React.FC<WidgetConfigModalProps> = ({
                   }))
                 }
               >
-                {inlineSecretOpen ? '收起' : '+ 新建密钥'}
+                {inlineSecretOpen ? wc.collapseSecretForm : wc.newSecretBtn}
               </button>
             </div>
 
@@ -335,8 +354,8 @@ export const WidgetConfigModal: React.FC<WidgetConfigModalProps> = ({
                 <input
                   type="text"
                   className="config-input"
-                  aria-label={`${field.title} 新密钥名`}
-                  placeholder="新密钥名（如 github_pat）"
+                  aria-label={wc.newSecretKeyAria(field.title)}
+                  placeholder={wc.newSecretKeyPlaceholder}
                   value={inlineSecret.key}
                   onChange={(e) =>
                     setNewSecretDrafts((prev) => ({
@@ -350,8 +369,8 @@ export const WidgetConfigModal: React.FC<WidgetConfigModalProps> = ({
                     type="password"
                     autoComplete="new-password"
                     className="config-input"
-                    aria-label={`${field.title} 新密钥明文`}
-                    placeholder="输入明文（AES-256-GCM 加密，不可回读）"
+                    aria-label={wc.newSecretValAria(field.title)}
+                    placeholder={wc.newSecretValPlaceholder}
                     value={inlineSecret.value}
                     onChange={(e) =>
                       setNewSecretDrafts((prev) => ({
@@ -366,7 +385,7 @@ export const WidgetConfigModal: React.FC<WidgetConfigModalProps> = ({
                     disabled={secretBusyKey === field.key || saving}
                     onClick={() => void handleSaveInlineSecret(field.key)}
                   >
-                    {secretBusyKey === field.key ? '写入中…' : '加密写入'}
+                    {secretBusyKey === field.key ? wc.writingSecret : wc.encryptAndSaveSecret}
                   </button>
                 </div>
               </div>
@@ -399,17 +418,15 @@ export const WidgetConfigModal: React.FC<WidgetConfigModalProps> = ({
         className="modal-card widget-config-modal"
         role="dialog"
         aria-modal="true"
-        aria-label={`配置 ${bundle.package.manifest.name}`}
+        aria-label={wc.dialogAria(widgetTitle)}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="drawer-header">
           <div>
-            <strong>参数配置 · {bundle.package.manifest.name}</strong>
-            <div className="modal-subtitle">
-              基于 <code>manifest.configSchema</code> 生成，保存后持久化并热重启数据源立即生效
-            </div>
+            <strong>{wc.modalTitle(widgetTitle)}</strong>
+            <div className="modal-subtitle">{wc.modalSubtitle}</div>
           </div>
-          <button type="button" className="icon-btn" aria-label="关闭配置面板" onClick={onClose}>
+          <button type="button" className="icon-btn" aria-label={wc.closeAria} onClick={onClose}>
             ✕
           </button>
         </div>
@@ -427,10 +444,14 @@ export const WidgetConfigModal: React.FC<WidgetConfigModalProps> = ({
                   onClick={() => setAppearanceOpen((prev) => !prev)}
                 >
                   <span className="config-appearance-title">
-                    <span>外观覆盖</span>
-                    <span className="config-appearance-count">{appearanceFields.length} 项</span>
+                    <span>{wc.appearanceSection}</span>
+                    <span className="config-appearance-count">
+                      {wc.appearanceCount(appearanceFields.length)}
+                    </span>
                     {customizedAppearanceCount > 0 && (
-                      <span className="theme-active-pill">已自定义 {customizedAppearanceCount}</span>
+                      <span className="theme-active-pill">
+                        {wc.customizedCount(customizedAppearanceCount)}
+                      </span>
                     )}
                   </span>
                   <span className="config-appearance-chevron" aria-hidden="true">
@@ -448,40 +469,51 @@ export const WidgetConfigModal: React.FC<WidgetConfigModalProps> = ({
           </div>
 
           <div className="modal-hint">
-            普通参数通过 <code>{'{{config:<key>}}'}</code> 安全注入数据源与 <code>logic.js</code>；<code>format: &quot;secret&quot;</code> 仅在后端 AES-256-GCM 解密注入 Header，前端不可回读明文。
+            {wc.footerNotePrefix}
+            <code>{'{{config:<key>}}'}</code>
+            {wc.footerNoteMiddle}
+            <code>logic.js</code>
+            {wc.footerNoteSuffix}
           </div>
 
           {(onOpenNotificationsForWidget || (bundle.package.manifest.notificationPresets?.length ?? 0) > 0) && (
             <div className="widget-config-notif-box">
               <div className="setting-row-between">
                 <div>
-                  <div className="config-field-title">事件总线提醒规则</div>
+                  <div className="config-field-title">{wc.rulesSectionTitle}</div>
                   <div className="config-field-desc">
-                    订阅主题：
+                    {wc.subscribedTopicsPrefix}
                     {bundle.package.manifest.topics.length > 0
                       ? bundle.package.manifest.topics.join(', ')
-                      : '暂无声明主题'}
+                      : wc.noDeclaredTopics}
                   </div>
                 </div>
                 {onOpenNotificationsForWidget && (
                   <button
                     type="button"
+                    data-testid="widget-config-notif-btn"
                     className="ghost-btn"
                     onClick={() => onOpenNotificationsForWidget(bundle)}
                   >
-                    🔔 配置此卡提醒
+                    {wc.configureWidgetAlertsBtn}
                   </button>
                 )}
               </div>
 
               {(bundle.package.manifest.notificationPresets?.length ?? 0) > 0 && (
                 <div className="widget-config-preset-list">
-                  {bundle.package.manifest.notificationPresets!.map((preset) => {
+                  {bundle.package.manifest.notificationPresets!.map((rawPreset) => {
+                    const preset = resolveWidgetNotificationPreset(
+                      bundle.package.manifest,
+                      rawPreset,
+                      resolvedLocale,
+                    );
                     const enabled = isPresetInstalled(notificationRules, widgetId, preset);
                     return (
                       <div key={preset.id} className="widget-config-preset-row">
                         <span className="config-field-desc">
-                          推荐预设：<strong>{preset.name}</strong>
+                          {wc.recommendedPresetPrefix}
+                          <strong>{preset.name}</strong>
                         </span>
                         {onEnableNotificationPreset && (
                           <button
@@ -490,7 +522,9 @@ export const WidgetConfigModal: React.FC<WidgetConfigModalProps> = ({
                             disabled={enabled || saving}
                             onClick={() => void onEnableNotificationPreset(widgetId, preset)}
                           >
-                            {enabled ? '✓ 已启用' : '一键启用'}
+                            {enabled
+                              ? t.notificationsTab.enabledPill
+                              : t.notificationsTab.enablePresetBtn}
                           </button>
                         )}
                       </div>
@@ -503,14 +537,14 @@ export const WidgetConfigModal: React.FC<WidgetConfigModalProps> = ({
 
           <div className="modal-footer-actions">
             <button type="button" className="ghost-btn" onClick={handleResetDefaults} disabled={saving}>
-              恢复默认
+              {wc.restoreDefaultsBtn}
             </button>
             <div className="btn-row">
               <button type="button" className="ghost-btn" onClick={onClose} disabled={saving}>
-                取消
+                {t.common.cancel}
               </button>
               <button type="submit" className="primary-btn" disabled={saving}>
-                {saving ? '应用中…' : '保存并生效'}
+                {saving ? wc.applying : wc.saveAndApply}
               </button>
             </div>
           </div>

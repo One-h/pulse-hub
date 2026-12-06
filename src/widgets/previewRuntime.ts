@@ -1,5 +1,6 @@
 import { getVisibleBarActions } from '../canvas-runtime/cardGeometry';
-import type { BusEvent, WidgetBundleDto } from '../generated/protocol';
+import type { BusEvent, ResolvedLocale, WidgetBundleDto } from '../generated/protocol';
+import { getCurrentLocale } from '../i18n';
 import { BUILTIN_WIDGET_CATALOG, computeNextWidgetLayout } from './builtinCatalog';
 
 export function buildPreviewStarterBundles(canvasId = 'default'): WidgetBundleDto[] {
@@ -45,7 +46,12 @@ export function buildPreviewStarterBundles(canvasId = 'default'): WidgetBundleDt
   return bundles;
 }
 
-export function buildSampleEventsForWidget(widgetId: string, ts = Date.now()): BusEvent[] {
+export function buildSampleEventsForWidget(
+  widgetId: string,
+  ts = Date.now(),
+  locale: ResolvedLocale = getCurrentLocale(),
+): BusEvent[] {
+  const isZh = locale === 'zh-CN';
   switch (widgetId) {
     case 'com.pulsehub.pulse-radar':
       return [
@@ -154,9 +160,9 @@ export function buildSampleEventsForWidget(widgetId: string, ts = Date.now()): B
         {
           topic: 'ci.build',
           payload: {
-            title: 'CI Build Passed',
+            title: isZh ? 'CI 构建通过' : 'CI Build Passed',
             status: 'passed',
-            detail: 'rust + web green',
+            detail: isZh ? 'Rust + Web 全部通过' : 'rust + web green',
           },
           ts: ts - 2000,
           source: 'preview:push',
@@ -164,7 +170,7 @@ export function buildSampleEventsForWidget(widgetId: string, ts = Date.now()): B
         {
           topic: 'alerts.webhook',
           payload: {
-            title: 'Ollama Warmup',
+            title: isZh ? 'Ollama 预热完成' : 'Ollama Warmup',
             detail: '11434 · 42ms',
             severity: 'info',
           },
@@ -408,14 +414,14 @@ export function buildSampleEventsForWidget(widgetId: string, ts = Date.now()): B
                 engine: 'claude',
                 engineName: 'Claude Code',
                 sessionId: 'claude-auth-1',
-                label: 'Approve Bash test run',
+                label: isZh ? '批准 Bash 测试执行' : 'Approve Bash test run',
                 waitingSince: ts - 125_000,
               },
               {
                 engine: 'codex',
                 engineName: 'Codex',
                 sessionId: 'codex-pr56',
-                label: 'Review patch diff',
+                label: isZh ? '审查补丁差异' : 'Review patch diff',
                 waitingSince: ts - 42_000,
               },
             ],

@@ -18,7 +18,7 @@
       "badgeLabel": {
         "type": "string",
         "title": "便签徽章",
-        "default": "SCRATCHPAD"
+        "default": ""
       },
       "defaultMode": {
         "type": "string",
@@ -53,5 +53,41 @@
       "requiresConfirm": false,
       "body": { "action": "publish_snippet" }
     }
-  ]
+  ],
+  "i18n": {
+    "zh-CN": {
+      "name": "Markdown 速记便签",
+      "description": "运行于隔离 HTML 沙箱的单文件 Markdown 便签应用：支持编辑/预览切换、标签置顶、一键复制与 notes.updated 总线发布。",
+      "configSchema": {
+        "badgeLabel": {
+          "label": "便签徽章",
+          "placeholder": "速记便签"
+        },
+        "defaultMode": { "label": "默认视图模式" },
+        "overrideBg": { "label": "背景色覆盖" },
+        "overrideAccent": { "label": "强调色覆盖" }
+      },
+      "actions": {
+        "save_note": "保存笔记",
+        "publish_snippet": "发布片段到总线"
+      }
+    },
+    "en-US": {
+      "name": "Quick Scratchpad",
+      "description": "Sandboxed single-file Markdown scratchpad supporting live write/preview toggle, pinned tags, copy, and publishing snippets to notes.updated.",
+      "configSchema": {
+        "badgeLabel": {
+          "label": "Badge Label",
+          "placeholder": "SCRATCHPAD"
+        },
+        "defaultMode": { "label": "Default View Mode" },
+        "overrideBg": { "label": "Background Color Override" },
+        "overrideAccent": { "label": "Accent Color Override" }
+      },
+      "actions": {
+        "save_note": "Save Note",
+        "publish_snippet": "Publish Snippet to Bus"
+      }
+    }
+  }
 }

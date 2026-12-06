@@ -1,12 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { EdgeDirection } from '../../generated/protocol';
+import { resolveCanvasDisplayName, useI18n } from '../../i18n';
 import {
-  EDGE_DIRECTION_META,
   EDGE_DIRECTIONS,
   EDGE_SIZE_MAX_PERCENT,
   EDGE_SIZE_MIN_PERCENT,
   formatHotkeyDisplay,
-  HOTKEY_PRESETS,
+  getEdgeDirectionMeta,
+  getHotkeyPresets,
   keyboardEventToHotkey,
 } from '../../theme/desktopConfig';
 import type { SettingsTabContext } from './types';
@@ -29,6 +30,9 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
   onDeleteCanvas,
   onToggleWindowVisibility,
 }) => {
+  const { resolvedLocale, t } = useI18n();
+  const dt = t.desktopTab;
+  const hotkeyPresets = getHotkeyPresets(resolvedLocale);
   const [hotkeyDraft, setHotkeyDraft] = useState(desktopSettings.globalHotkey);
   const [recordingHotkey, setRecordingHotkey] = useState(false);
   const [edgeHotkeyDrafts, setEdgeHotkeyDrafts] = useState<Record<EdgeDirection, string>>(() => ({
@@ -81,7 +85,7 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
     <div className="settings-stack">
       <div className="settings-section-box">
         <div className="setting-row-between">
-          <div className="token-inspector-title">全局快捷键呼出 / 隐藏</div>
+          <div className="token-inspector-title">{dt.globalHotkeyTitle}</div>
           <span
             className={`hotkey-status-pill ${
               !desktopSettings.globalHotkeyEnabled
@@ -92,25 +96,24 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
             }`}
           >
             {!desktopSettings.globalHotkeyEnabled
-              ? '已停用'
+              ? dt.statusDisabled
               : runtime
                 ? hotkeyRegistered
-                  ? `已注册 · ${formatHotkeyDisplay(desktopSettings.globalHotkey)}`
-                  : '未注册 / 冲突'
-                : `预览 · ${formatHotkeyDisplay(desktopSettings.globalHotkey)}`}
+                  ? dt.statusRegistered(formatHotkeyDisplay(desktopSettings.globalHotkey))
+                  : dt.statusConflict
+                : dt.statusPreview(formatHotkeyDisplay(desktopSettings.globalHotkey))}
           </span>
         </div>
 
-        <p className="modal-hint">
-          在任意应用前后台或隐藏到系统托盘时，按下全局快捷键即可呼出或收起 Pulse Hub。
-        </p>
+        <p className="modal-hint">{dt.globalHotkeyDesc}</p>
 
         <label className="setting-toggle-row">
           <div className="setting-toggle-copy">
-            <div className="setting-toggle-title">启用全局快捷键</div>
+            <div className="setting-toggle-title">{dt.enableGlobalHotkeyTitle}</div>
             <div className="setting-toggle-desc">
-              当前配置：<code>{desktopSettings.globalHotkey}</code>（
-              {formatHotkeyDisplay(desktopSettings.globalHotkey)}）
+              {dt.currentConfigPrefix}
+              <code>{desktopSettings.globalHotkey}</code> (
+              {formatHotkeyDisplay(desktopSettings.globalHotkey)})
             </div>
           </div>
           <input
@@ -125,7 +128,7 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
         </label>
 
         <div className="preset-row">
-          {HOTKEY_PRESETS.map((preset) => (
+          {hotkeyPresets.map((preset) => (
             <button
               key={preset.id}
               type="button"
@@ -147,22 +150,22 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
 
         <div className="input-row">
           <input
-            value={recordingHotkey ? '请按下组合键（如 Alt+Space）…' : hotkeyDraft}
+            value={recordingHotkey ? dt.recordingPlaceholder : hotkeyDraft}
             onFocus={() => setRecordingHotkey(true)}
             onBlur={() => setRecordingHotkey(false)}
             onKeyDown={handleHotkeyKeyDown}
             onChange={(e) => {
               if (!recordingHotkey) setHotkeyDraft(e.target.value);
             }}
-            placeholder="如 CommandOrControl+Shift+P 或 Alt+Space"
-            aria-label="全局快捷键输入"
+            placeholder={dt.hotkeyPlaceholder}
+            aria-label={dt.hotkeyInputAria}
           />
           <button
             type="button"
             className="ghost-btn"
             onClick={() => setRecordingHotkey((prev) => !prev)}
           >
-            {recordingHotkey ? '取消录制' : '按键录制'}
+            {recordingHotkey ? dt.cancelRecord : dt.recordKey}
           </button>
           <button
             type="button"
@@ -175,7 +178,7 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
               })
             }
           >
-            应用
+            {t.common.apply}
           </button>
         </div>
 
@@ -184,25 +187,24 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
 
       <div className="settings-section-box" data-testid="edge-summon-section">
         <div className="setting-row-between">
-          <div className="token-inspector-title">四向贴边全局呼出（Directional Edge Summon）</div>
+          <div className="token-inspector-title">{dt.edgeSummonTitle}</div>
           {activeEdge && onSummonEdge && (
             <button
               type="button"
               className="ghost-btn"
               onClick={() => onSummonEdge(null)}
             >
-              恢复常规居中窗口
+              {dt.restoreCenterWindow}
             </button>
           )}
         </div>
 
-        <p className="modal-hint">
-          为当前鼠标所在显示器的左 / 右 / 上 / 下边缘独立配置快捷键、绑定画布与尺寸比例；单窗口复用无额外内存开销，默认关闭以避免与 IDE 快捷键冲突。
-        </p>
+        <p className="modal-hint">{dt.edgeSummonDesc}</p>
 
         <div className="edge-summon-grid">
           {EDGE_DIRECTIONS.map((dir) => {
-            const meta = EDGE_DIRECTION_META[dir];
+            const meta = getEdgeDirectionMeta(dir, resolvedLocale);
+            const dirText = t.edgeDirections[dir];
             const slot = desktopSettings.edgeSummon[dir];
             const draft = edgeHotkeyDrafts[dir] ?? slot.hotkey;
             const regStatus = edgeHotkeys?.[dir];
@@ -216,12 +218,12 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
                 ? 'warn'
                 : 'ok';
             const statusLabel = !slot.enabled
-              ? '已停用'
+              ? dt.statusDisabled
               : runtime
                 ? regStatus?.registered
-                  ? `已注册 · ${formatHotkeyDisplay(slot.hotkey)}`
-                  : '未注册 / 冲突'
-                : `预览 · ${formatHotkeyDisplay(slot.hotkey || meta.defaultHotkey)}`;
+                  ? dt.statusRegistered(formatHotkeyDisplay(slot.hotkey))
+                  : dt.statusConflict
+                : dt.statusPreview(formatHotkeyDisplay(slot.hotkey || meta.defaultHotkey));
 
             return (
               <div
@@ -239,7 +241,9 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
                     <div>
                       <div className="setting-toggle-title">
                         <span>{meta.label}</span>
-                        {isCurrentEdge && <span className="theme-active-pill">当前贴边</span>}
+                        {isCurrentEdge && (
+                          <span className="theme-active-pill">{dt.currentEdgePill}</span>
+                        )}
                       </div>
                       <div className="edge-slot-desc">{meta.description}</div>
                     </div>
@@ -252,15 +256,15 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
                         type="button"
                         className="ghost-btn edge-test-btn"
                         onClick={() => onSummonEdge(dir)}
-                        title={`立即测试${meta.label}呼出`}
+                        title={dirText.testTitle}
                       >
-                        试呼出
+                        {dt.testSummon}
                       </button>
                     )}
                     <input
                       type="checkbox"
                       className="setting-switch"
-                      aria-label={`启用${meta.label}`}
+                      aria-label={dirText.enableAria}
                       checked={slot.enabled}
                       onChange={(e) =>
                         void applyEdgeSlotPatch(dir, {
@@ -277,7 +281,7 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
                     ref={(el) => {
                       edgeInputRefs.current[dir] = el;
                     }}
-                    value={isRecording ? '请按下组合键（如 ⌘⌥←）…' : draft}
+                    value={isRecording ? dt.recordingEdgePlaceholder : draft}
                     onFocus={() => setRecordingEdge(dir)}
                     onBlur={() => setRecordingEdge((cur) => (cur === dir ? null : cur))}
                     onKeyDown={(e) => handleEdgeHotkeyKeyDown(dir, e)}
@@ -287,8 +291,8 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
                         setEdgeHotkeyDrafts((prev) => ({ ...prev, [dir]: val }));
                       }
                     }}
-                    placeholder={`如 ${meta.defaultHotkey}`}
-                    aria-label={`${meta.label}快捷键输入`}
+                    placeholder={`${dt.edgePlaceholderPrefix}${meta.defaultHotkey}`}
+                    aria-label={dirText.hotkeyInputAria}
                   />
                   <button
                     type="button"
@@ -302,7 +306,7 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
                       }
                     }}
                   >
-                    {isRecording ? '取消' : '录制'}
+                    {isRecording ? dt.cancelShort : dt.recordShort}
                   </button>
                   <button
                     type="button"
@@ -315,16 +319,16 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
                       })
                     }
                   >
-                    应用
+                    {t.common.apply}
                   </button>
                 </div>
 
                 <div className="edge-slot-controls">
                   <label className="edge-control-field">
-                    <span className="edge-control-label">绑定画布</span>
+                    <span className="edge-control-label">{dt.boundCanvasLabel}</span>
                     <select
                       className="edge-select"
-                      aria-label={`${meta.label}绑定画布`}
+                      aria-label={dirText.canvasAria}
                       value={
                         canvases.some((c) => c.id === slot.canvasId) ? slot.canvasId : 'default'
                       }
@@ -334,7 +338,7 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
                     >
                       {canvases.map((c) => (
                         <option key={c.id} value={c.id}>
-                          {c.name}
+                          {resolveCanvasDisplayName(c, resolvedLocale)}
                         </option>
                       ))}
                     </select>
@@ -342,7 +346,7 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
 
                   <label className="edge-control-field">
                     <span className="edge-control-label">
-                      {meta.axisLabel}：<code>{slot.sizePercent}%</code>
+                      {meta.axisLabel}: <code>{slot.sizePercent}%</code>
                     </span>
                     <input
                       type="range"
@@ -350,7 +354,7 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
                       min={EDGE_SIZE_MIN_PERCENT}
                       max={EDGE_SIZE_MAX_PERCENT}
                       step={1}
-                      aria-label={`${meta.label}${meta.axisLabel}`}
+                      aria-label={`${meta.label} ${meta.axisLabel}`}
                       value={slot.sizePercent}
                       onChange={(e) =>
                         void applyEdgeSlotPatch(dir, {
@@ -372,7 +376,7 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
                         })
                       }
                     />
-                    <span>失焦自动收起（置顶时不收起）</span>
+                    <span>{dt.autoHideOnBlur}</span>
                   </label>
 
                   <label className="edge-mini-check">
@@ -385,7 +389,7 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
                         })
                       }
                     />
-                    <span>贴边自动适配视口 / 单列排布</span>
+                    <span>{dt.autoAdaptLayout}</span>
                   </label>
                 </div>
 
@@ -398,20 +402,18 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
 
       <div className="settings-section-box">
         <div className="setting-row-between">
-          <div className="token-inspector-title">系统托盘与画布快速切换</div>
+          <div className="token-inspector-title">{dt.traySectionTitle}</div>
           <button
             type="button"
             className="ghost-btn"
             onClick={onToggleWindowVisibility}
             disabled={!runtime}
-            title="仅在桌面端有效：隐藏到系统托盘并冻结 Canvas Worker"
+            title={dt.hideToTrayTestTitle}
           >
-            隐藏到托盘测试
+            {dt.hideToTrayTestBtn}
           </button>
         </div>
-        <p className="modal-hint">
-          托盘左键点击快速切换主窗口显隐；右键菜单支持「显示/隐藏主窗口」、「快速切换画布」、「窗口置顶」、「无边框玻璃态」与「退出」。
-        </p>
+        <p className="modal-hint">{dt.traySectionDesc}</p>
 
         <div className="canvas-manage-list">
           {canvases.map((c) => {
@@ -423,9 +425,9 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
                   className="canvas-row-select"
                   onClick={() => onSwitchCanvas(c.id)}
                 >
-                  <span>{c.name}</span>
+                  <span>{resolveCanvasDisplayName(c, resolvedLocale)}</span>
                   <code className="canvas-row-id">{c.id}</code>
-                  {isActive && <span className="theme-active-pill">当前</span>}
+                  {isActive && <span className="theme-active-pill">{dt.currentCanvasPill}</span>}
                 </button>
                 {c.id !== 'default' && (
                   <button
@@ -433,7 +435,7 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
                     className="danger-btn"
                     onClick={() => onDeleteCanvas(c.id)}
                   >
-                    删除
+                    {t.common.delete}
                   </button>
                 )}
               </div>
@@ -454,11 +456,11 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
           <input
             value={newCanvasName}
             onChange={(e) => setNewCanvasName(e.target.value)}
-            placeholder="新建画布名称，如：值班监控"
-            aria-label="新建画布名称"
+            placeholder={dt.newCanvasPlaceholder}
+            aria-label={dt.newCanvasInputAria}
           />
           <button type="submit" className="primary-btn" disabled={!newCanvasName.trim()}>
-            新建画布
+            {dt.createCanvasBtn}
           </button>
         </form>
       </div>

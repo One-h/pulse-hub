@@ -14,6 +14,7 @@ import {
 } from '../canvas-runtime/PointerInteraction';
 import { mapClientPointToCardLocal } from '../canvas-runtime/Viewport';
 import { WORKER_HEARTBEAT_TIMEOUT_MS } from '../canvas-runtime/WorkerHost';
+import { useI18n, type ResolvedLocale } from '../i18n';
 import type { DesignTokens } from '../theme/tokens';
 
 const FREEZE_SNAPSHOT_GRACE_MS = 450;
@@ -25,6 +26,7 @@ interface CanvasCardProps {
   height: number;
   state: Record<string, unknown>;
   tokens: DesignTokens;
+  locale?: ResolvedLocale;
   windowHidden: boolean;
   lowPower: boolean;
   pointerEventsEnabled?: boolean;
@@ -39,12 +41,15 @@ export const CanvasCard: React.FC<CanvasCardProps> = ({
   height,
   state,
   tokens,
+  locale,
   windowHidden,
   lowPower,
   pointerEventsEnabled = true,
   onPointerAction,
   onRequestUnhide,
 }) => {
+  const { resolvedLocale, t } = useI18n();
+  const effectiveLocale = locale ?? resolvedLocale;
   const hostRef = useRef<HTMLDivElement | null>(null);
   const canvasElRef = useRef<HTMLCanvasElement | null>(null);
   const frozenCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -57,6 +62,8 @@ export const CanvasCard: React.FC<CanvasCardProps> = ({
   stateRef.current = state;
   const tokensRef = useRef<DesignTokens>(tokens);
   tokensRef.current = tokens;
+  const localeRef = useRef<ResolvedLocale>(effectiveLocale);
+  localeRef.current = effectiveLocale;
   const lowPowerRef = useRef<boolean>(lowPower);
   lowPowerRef.current = lowPower;
   const windowHiddenRef = useRef<boolean>(windowHidden);
@@ -474,6 +481,7 @@ export const CanvasCard: React.FC<CanvasCardProps> = ({
         dpr: window.devicePixelRatio || 1,
         state: stateRef.current,
         tokens: tokensRef.current,
+        locale: localeRef.current,
         hidden: false,
         lowPower: lowPowerRef.current,
       },
@@ -571,6 +579,10 @@ export const CanvasCard: React.FC<CanvasCardProps> = ({
   }, [tokens]);
 
   useEffect(() => {
+    workerRef.current?.postMessage({ type: 'locale', locale: effectiveLocale });
+  }, [effectiveLocale]);
+
+  useEffect(() => {
     if (lastInitStateRef.current === state) {
       return;
     }
@@ -621,7 +633,7 @@ export const CanvasCard: React.FC<CanvasCardProps> = ({
           />
           {!frozenBitmap && !snapshotPending && (
             <div className="canvas-frozen-placeholder">
-              <span>{windowHidden ? '窗口已隐藏 · 恢复后自动绘制' : '已休眠 · 点击立即重绘'}</span>
+              <span>{windowHidden ? t.cards.canvasHiddenHint : t.cards.canvasFrozenHint}</span>
             </div>
           )}
         </div>

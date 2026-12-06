@@ -23,6 +23,7 @@ import {
 } from '../src/canvas-runtime/Viewport';
 import { sanitizeSvgMarkup } from '../src/components/SvgCard';
 import { WidgetGallery } from '../src/components/WidgetGallery';
+import { I18nProvider } from '../src/i18n';
 import type { SandboxVerifyRequest } from '../src/generated/protocol';
 import { buildTargetedAgentPrompt } from '../src/theme/agentConfig';
 import { THEMES } from '../src/theme/tokens';
@@ -617,13 +618,17 @@ describe('L2/L3: Built-in Example Widgets, Design Tokens & Idle 0 FPS', () => {
     }
 
     const galleryHtml = renderToStaticMarkup(
-      React.createElement(WidgetGallery, {
-        installedIds: new Set(['com.pulsehub.pulse-radar', 'com.pulsehub.activity-heatmap']),
-        busyId: null,
-        onInstallWidget: vi.fn().mockResolvedValue(undefined),
-        onInstallAll: vi.fn().mockResolvedValue(undefined),
-        onRemoveWidget: vi.fn().mockResolvedValue(undefined),
-      }),
+      React.createElement(
+        I18nProvider,
+        { locale: 'zh-CN' },
+        React.createElement(WidgetGallery, {
+          installedIds: new Set(['com.pulsehub.pulse-radar', 'com.pulsehub.activity-heatmap']),
+          busyId: null,
+          onInstallWidget: vi.fn().mockResolvedValue(undefined),
+          onInstallAll: vi.fn().mockResolvedValue(undefined),
+          onRemoveWidget: vi.fn().mockResolvedValue(undefined),
+        }),
+      ),
     );
     expect(galleryHtml).toContain('com.pulsehub.activity-heatmap');
     expect(galleryHtml).toContain('com.pulsehub.quick-scratchpad');
@@ -632,6 +637,21 @@ describe('L2/L3: Built-in Example Widgets, Design Tokens & Idle 0 FPS', () => {
     expect(galleryHtml).toContain('gallery-highlight-pill');
     expect(galleryHtml).toContain('移出画布');
     expect(galleryHtml).toContain('一键安装');
+
+    const enGalleryHtml = renderToStaticMarkup(
+      React.createElement(
+        I18nProvider,
+        { locale: 'en-US' },
+        React.createElement(WidgetGallery, {
+          installedIds: new Set(['com.pulsehub.pulse-radar', 'com.pulsehub.activity-heatmap']),
+          busyId: null,
+          onInstallWidget: vi.fn().mockResolvedValue(undefined),
+          onInstallAll: vi.fn().mockResolvedValue(undefined),
+          onRemoveWidget: vi.fn().mockResolvedValue(undefined),
+        }),
+      ),
+    );
+    expect(enGalleryHtml).not.toMatch(/[\u4e00-\u9fff]/);
   });
 
   it('executes every built-in widget logic.js safely in sandbox and honors token overrides', async () => {

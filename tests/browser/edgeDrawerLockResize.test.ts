@@ -29,14 +29,14 @@ describe('L2: Real Browser Edge-Drawer Lock, Inward Resize & Restore Regression'
             handleCount: 0,
           });
 
-          // Open Settings -> Desktop (托盘与快捷键) tab -> summon Left edge preview
+          // Open Settings -> Desktop tab -> summon Left edge preview
           await page.evalJson(`(() => {
-            const btn = Array.from(document.querySelectorAll('button')).find(b => b.textContent?.includes('设置'));
+            const btn = document.querySelector('[data-testid="hud-settings-trigger"]');
             btn?.click();
           })()`);
           await sleep(250);
           await page.evalJson(`(() => {
-            const tab = Array.from(document.querySelectorAll('[role="tab"]')).find(t => t.textContent?.includes('托盘与快捷键'));
+            const tab = document.querySelector('[data-testid="settings-tab-desktop"]');
             tab?.click();
           })()`);
           await sleep(250);
@@ -76,7 +76,7 @@ describe('L2: Real Browser Edge-Drawer Lock, Inward Resize & Restore Regression'
           expect(leftState.handleCount).toBe(1);
           expect(leftState.inwardSide).toBe('right');
           expect(leftState.cursor).toBe('col-resize');
-          expect(leftState.badgeTitle).toContain('⌘/Ctrl + 滚轮');
+          expect(leftState.badgeTitle).toMatch(/⌘\/Ctrl \+ (滚轮|scroll)/);
           expect(leftState.handleRect.right).toBe(1280);
           expect(leftState.handleRect.top).toBe(0);
           expect(leftState.handleRect.bottom).toBe(800);

@@ -20,5 +20,43 @@
       "overrideBg": { "type": "string", "format": "color" }
     }
   },
-  "actions": []
+  "actions": [],
+  "i18n": {
+    "zh-CN": {
+      "name": "专注番茄钟与工作室时钟",
+      "description": "高精度表盘与专注进度圆环，仅在收到 focus.timer 状态更新时过渡动画并自动停表 0 FPS。",
+      "configSchema": {
+        "focusMinutes": {
+          "label": "默认专注时长 (分钟)",
+          "description": "未携带 totalSec 推送时使用的默认专注分钟数"
+        },
+        "overrideAccent": {
+          "label": "强调色覆盖",
+          "description": "覆盖圆环与脉冲光环强调色"
+        },
+        "overrideBg": {
+          "label": "背景色覆盖",
+          "description": "覆盖画布卡片底色"
+        }
+      }
+    },
+    "en-US": {
+      "name": "Focus Timer & Clock",
+      "description": "High-precision dial and focus progress ring that animates only on focus.timer updates and settles back to 0 FPS.",
+      "configSchema": {
+        "focusMinutes": {
+          "label": "Focus Minutes",
+          "description": "Default focus duration used when payloads omit totalSec"
+        },
+        "overrideAccent": {
+          "label": "Accent Color Override",
+          "description": "Override progress ring and halo accent color"
+        },
+        "overrideBg": {
+          "label": "Background Color Override",
+          "description": "Override canvas card background color"
+        }
+      }
+    }
+  }
 }

@@ -5,5 +5,21 @@
   "sourceSummary": "Bus Action (kanban.updated) + Push (ci.build)",
   "tokenNotes": "零网络权限沙箱，实时同步 --ph-* Tokens 与窗口隐藏降功耗暂停",
   "highlights": ["三列状态看板", "行内快添 & 优先级", "kanban.updated 总线同步"],
+  "i18n": {
+    "zh-CN": {
+      "title": "三列迷你看板微应用",
+      "description": "展示 html-sandbox 解锁的多列有状态微应用能力：待办 / 进行中 / 已完成三列看板、优先级标签、行内快速添加与状态流转，联动发布 kanban.updated 总线事件。",
+      "sourceSummary": "总线 Action (kanban.updated) + 推送 (ci.build)",
+      "tokenNotes": "零网络权限沙箱，实时同步 --ph-* Tokens 与窗口隐藏降功耗暂停",
+      "highlights": ["三列状态看板", "行内快添与优先级", "kanban.updated 总线同步"]
+    },
+    "en-US": {
+      "title": "Mini Kanban Board Micro-App",
+      "description": "Stateful 3-column HTML sandbox board featuring Todo / Doing / Done lanes, priority badges, inline task creation, stage movement, and kanban.updated bus sync.",
+      "sourceSummary": "Bus Action (kanban.updated) + Push (ci.build)",
+      "tokenNotes": "Zero-network sandbox with live --ph-* token sync and hidden-window pause",
+      "highlights": ["3-Column Board", "Inline Add & Priority", "kanban.updated Bus Sync"]
+    }
+  },
   "starter": false
 }

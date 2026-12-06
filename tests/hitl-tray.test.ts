@@ -14,6 +14,7 @@ import {
   validateAndNormalizeFormDraft,
 } from '../src/components/hitlHelpers';
 import type { HitlAskCard } from '../src/generated/protocol';
+import { I18nProvider } from '../src/i18n';
 import { buildSampleHitlSnapshot } from './helpers/hitlSampleSnapshot';
 
 describe('L1: HITL Helpers, Validation & Multi-Agent State Transitions', () => {
@@ -101,14 +102,18 @@ describe('L1/L2: HitlTray Rendering, SchemaCard Reuse & XSS Blocking', () => {
   it('renders multi-agent queue, choice/form controls, and Rich Blocks inside HitlTray', () => {
     const snap = buildSampleHitlSnapshot();
     const html = renderToStaticMarkup(
-      React.createElement(HitlTray, {
-        open: true,
-        snapshot: snap,
-        busyId: null,
-        onSubmitAsk: () => {},
-        onDismissPresent: () => {},
-        onClose: () => {},
-      }),
+      React.createElement(
+        I18nProvider,
+        { locale: 'zh-CN' },
+        React.createElement(HitlTray, {
+          open: true,
+          snapshot: snap,
+          busyId: null,
+          onSubmitAsk: () => {},
+          onDismissPresent: () => {},
+          onClose: () => {},
+        }),
+      ),
     );
 
     expect(html).toContain('交互收件箱');
@@ -161,20 +166,24 @@ describe('L1/L2: HitlTray Rendering, SchemaCard Reuse & XSS Blocking', () => {
     };
 
     const html = renderToStaticMarkup(
-      React.createElement(HitlTray, {
-        open: true,
-        snapshot: {
-          pendingAsks: [unsafeAsk, plainAsk],
-          ephemeralCards: [],
-          pendingAskCount: 2,
-          totalCount: 2,
-          hasAttention: false,
-        },
-        busyId: null,
-        onSubmitAsk: () => {},
-        onDismissPresent: () => {},
-        onClose: () => {},
-      }),
+      React.createElement(
+        I18nProvider,
+        { locale: 'zh-CN' },
+        React.createElement(HitlTray, {
+          open: true,
+          snapshot: {
+            pendingAsks: [unsafeAsk, plainAsk],
+            ephemeralCards: [],
+            pendingAskCount: 2,
+            totalCount: 2,
+            hasAttention: false,
+          },
+          busyId: null,
+          onSubmitAsk: () => {},
+          onDismissPresent: () => {},
+          onClose: () => {},
+        }),
+      ),
     );
 
     expect(html).not.toContain('Waiting for Push / Pull events…');
@@ -183,5 +192,29 @@ describe('L1/L2: HitlTray Rendering, SchemaCard Reuse & XSS Blocking', () => {
     expect(html).not.toContain('https://evil.example');
     expect(html).toContain('已拦截图片');
     expect(html).toContain('Simple confirmation without blocks');
+
+    const enHtml = renderToStaticMarkup(
+      React.createElement(
+        I18nProvider,
+        { locale: 'en-US' },
+        React.createElement(HitlTray, {
+          open: true,
+          snapshot: {
+            pendingAsks: [unsafeAsk, plainAsk],
+            ephemeralCards: [],
+            pendingAskCount: 2,
+            totalCount: 2,
+            hasAttention: false,
+          },
+          busyId: null,
+          onSubmitAsk: () => {},
+          onDismissPresent: () => {},
+          onClose: () => {},
+        }),
+      ),
+    );
+    expect(enHtml).toContain('HITL Inbox');
+    expect(enHtml).toContain('Image blocked');
+    expect(enHtml).not.toMatch(/[\u4e00-\u9fff]/);
   });
 });

@@ -43,6 +43,30 @@ export interface WidgetPermissions {
   commands?: string[];
 }
 
+export type LocalePreference = 'system' | 'zh-CN' | 'en-US';
+export type ResolvedLocale = 'zh-CN' | 'en-US';
+
+export interface WidgetConfigFieldI18n {
+  label?: string;
+  description?: string;
+  placeholder?: string;
+}
+
+export interface WidgetNotificationPresetI18n {
+  name?: string;
+  description?: string;
+  title?: string;
+  body?: string;
+}
+
+export interface WidgetLocaleBundle {
+  name?: string;
+  description?: string;
+  actions?: Record<string, string>;
+  configSchema?: Record<string, WidgetConfigFieldI18n>;
+  notificationPresets?: Record<string, WidgetNotificationPresetI18n>;
+}
+
 export interface WidgetManifest {
   schemaVersion: string;
   id: string;
@@ -57,6 +81,7 @@ export interface WidgetManifest {
   configSchema: Record<string, unknown>;
   actions: ActionSpec[];
   notificationPresets?: NotificationPreset[];
+  i18n?: Record<string, WidgetLocaleBundle>;
 }
 
 export interface WidgetPackage {
@@ -149,6 +174,7 @@ export interface DesktopSettings {
   activeCanvasId: string;
   edgeSummon: EdgeSummonConfig;
   maxActiveHtmlSandboxes: number;
+  locale: LocalePreference;
 }
 
 export interface WidgetStateRecord {

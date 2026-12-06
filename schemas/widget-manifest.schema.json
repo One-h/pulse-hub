@@ -28,6 +28,15 @@
     "defaultSize": {
       "$ref": "#/definitions/WidgetSize"
     },
+    "i18n": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": {
+        "$ref": "#/definitions/WidgetLocaleBundle"
+      }
+    },
     "id": {
       "type": "string"
     },
@@ -392,6 +401,93 @@
         "canvas-worker",
         "html-sandbox"
       ]
+    },
+    "WidgetConfigFieldI18n": {
+      "type": "object",
+      "properties": {
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "placeholder": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "WidgetLocaleBundle": {
+      "type": "object",
+      "properties": {
+        "actions": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "configSchema": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/definitions/WidgetConfigFieldI18n"
+          }
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "notificationPresets": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/definitions/WidgetNotificationPresetI18n"
+          }
+        }
+      }
+    },
+    "WidgetNotificationPresetI18n": {
+      "type": "object",
+      "properties": {
+        "body": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
     },
     "WidgetPermissions": {
       "type": "object",

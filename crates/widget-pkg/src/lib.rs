@@ -17,8 +17,9 @@ pub use config::{
     validate_url_template_against_permissions, IntervalSpec, TemplateToken,
 };
 pub use desktop::{
-    normalize_hotkey_spec, DesktopSettings, EdgeDirection, EdgeSummonConfig, EdgeSummonSlot,
-    DEFAULT_GLOBAL_HOTKEY, DEFAULT_HORIZONTAL_EDGE_SIZE_PERCENT, DEFAULT_MAX_ACTIVE_HTML_SANDBOXES,
+    detect_system_locale, normalize_hotkey_spec, parse_locale_hint, DesktopSettings, EdgeDirection,
+    EdgeSummonConfig, EdgeSummonSlot, LocalePreference, ResolvedLocale, DEFAULT_GLOBAL_HOTKEY,
+    DEFAULT_HORIZONTAL_EDGE_SIZE_PERCENT, DEFAULT_MAX_ACTIVE_HTML_SANDBOXES,
     DEFAULT_VERTICAL_EDGE_SIZE_PERCENT, EDGE_SIZE_PERCENT_MAX, EDGE_SIZE_PERCENT_MIN,
 };
 pub use error::WidgetPkgError;
@@ -31,7 +32,8 @@ pub use layout::{
     DEFAULT_CANVAS_ID,
 };
 pub use manifest::{
-    validate_bus_publish_topic, ActionSpec, RendererKind, WidgetManifest, WidgetPermissions,
+    validate_bus_publish_topic, ActionSpec, RendererKind, WidgetConfigFieldI18n,
+    WidgetLocaleBundle, WidgetManifest, WidgetNotificationPresetI18n, WidgetPermissions,
     WidgetSize,
 };
 pub use notifications::*;

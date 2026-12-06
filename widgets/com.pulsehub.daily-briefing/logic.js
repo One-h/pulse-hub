@@ -37,7 +37,75 @@ function collectChecklistChecked(blocks, map) {
   }
 }
 
-export function onEvent(event, state = {}, config = {}) {
+const FOCUS_MODE_MAP = {
+  'deep work': ['深度专注', 'Deep Work'],
+  '深度专注': ['深度专注', 'Deep Work'],
+  'short break': ['短休放松', 'Short Break'],
+  '短休放松': ['短休放松', 'Short Break'],
+  'rest & recharge': ['休息充能', 'Rest & Recharge'],
+  '休息充能': ['休息充能', 'Rest & Recharge'],
+};
+
+function localizeFocusMode(raw, isZh) {
+  if (typeof raw !== 'string' || !raw.trim()) {
+    return isZh ? '深度专注' : 'Deep Work';
+  }
+  const pair = FOCUS_MODE_MAP[raw.trim().toLowerCase()];
+  return pair ? (isZh ? pair[0] : pair[1]) : raw.trim();
+}
+
+const SEED_RAW_LOGS = [
+  { time: '09:30:00', level: 'info', kind: 'seed-standup' },
+  { time: '11:15:24', level: 'ok', kind: 'seed-pr' },
+  { time: '14:20:10', level: 'info', kind: 'seed-sub' },
+];
+
+function formatBriefingLogEntry(entry, isZh) {
+  if (!entry || typeof entry !== 'object') return { time: '', level: 'info', message: '' };
+  let message = typeof entry.message === 'string' ? entry.message : '';
+  switch (entry.kind) {
+    case 'seed-standup':
+      message = isZh ? '每日站会摘要已同步 (0 FPS)' : 'Daily standup summary synced (0 FPS)';
+      break;
+    case 'seed-pr':
+      message = isZh ? 'SchemaCard 契约检查全部通过' : 'PR checks & SchemaCard checks green';
+      break;
+    case 'seed-sub':
+      message = isZh
+        ? '已订阅 system.pulse 与 focus.timer'
+        : 'Subscribed to system.pulse & focus.timer';
+      break;
+    case 'cpu':
+      message = `system.pulse · CPU ${entry.cpu}%`;
+      break;
+    case 'focus':
+      message = `focus.timer · ${localizeFocusMode(entry.focusMode, isZh)} (${entry.focusMin}/${entry.focusTargetMin}${isZh ? ' 分钟' : 'm'})`;
+      break;
+    case 'notes': {
+      const noteTitle =
+        typeof entry.title === 'string' && entry.title.trim()
+          ? entry.title.trim()
+          : isZh
+            ? '随记已同步'
+            : 'Scratchpad synced';
+      message = `notes.updated · ${noteTitle}`;
+      break;
+    }
+    case 'kanban':
+      message = `kanban.updated · ${entry.action || 'board'} (${entry.openTasks} ${isZh ? '项待办' : 'active'})`;
+      break;
+    default:
+      break;
+  }
+  return {
+    time: entry.time,
+    level: entry.level,
+    message,
+  };
+}
+
+export function onEvent(event, state = {}, config = {}, meta = {}) {
+  const isZh = meta?.locale === 'zh-CN';
   const p = event?.payload && typeof event.payload === 'object' ? event.payload : {};
   const cfg = config && typeof config === 'object' ? config : {};
 
@@ -52,12 +120,14 @@ export function onEvent(event, state = {}, config = {}) {
 
   let cpu = typeof state?.cpu === 'number' ? state.cpu : 28.4;
   let focusMin = typeof state?.focusMin === 'number' ? state.focusMin : 86;
-  let focusMode = typeof state?.focusMode === 'string' ? state.focusMode : 'Deep Work';
+  let focusModeRaw = typeof state?.focusModeRaw === 'string' ? state.focusModeRaw : state?.focusMode || 'Deep Work';
   let openTasks = typeof state?.openTasks === 'number' ? state.openTasks : 4;
   let doneTasks = typeof state?.doneTasks === 'number' ? state.doneTasks : 5;
-  let latestSnippet =
-    typeof state?.latestSnippet === 'string'
-      ? state.latestSnippet
+  let hasCustomSnippet = Boolean(state?.hasCustomSnippet);
+  let latestSnippet = hasCustomSnippet && typeof state?.latestSnippet === 'string'
+    ? state.latestSnippet
+    : isZh
+      ? '在提交 PR 前运行 `pnpm schema:check` 并采集多主题视觉证据。'
       : 'Run `pnpm schema:check` and capture multi-theme UI evidence before PR.';
 
   const prevCadence = Array.isArray(state?.cadence)
@@ -65,56 +135,48 @@ export function onEvent(event, state = {}, config = {}) {
     : [48, 62, 54, 78, 84, 72, 86];
   let nextCadence = prevCadence;
 
-  const prevLogs = Array.isArray(state?.logs)
-    ? state.logs
-    : [
-        { time: '09:30:00', level: 'info', message: 'Daily standup summary synced (0 FPS)' },
-        { time: '11:15:24', level: 'ok', message: 'PR #52 & SchemaCard checks green' },
-        { time: '14:20:10', level: 'info', message: 'Subscribed to system.pulse & focus.timer' },
-      ];
-  let nextLogs = prevLogs;
+  let rawLogs = Array.isArray(state?.rawLogs) && state.rawLogs.length > 0 ? state.rawLogs : SEED_RAW_LOGS;
 
-  if (event?.source !== 'ui:config') {
+  if (event?.source !== 'ui:config' && event?.source !== 'ui:locale') {
     if (event?.topic === 'system.pulse') {
       const nextCpu = Number(p.cpuPercent ?? p.value);
       if (Number.isFinite(nextCpu)) {
         cpu = Number(nextCpu.toFixed(1));
       }
-      nextLogs = prevLogs
-        .concat([
-          {
-            time: formatClock(event.ts),
-            level: cpu >= 80 ? 'warn' : 'info',
-            message: `system.pulse · CPU ${cpu}%`,
-          },
-        ])
+      rawLogs = rawLogs
+        .concat([{ time: formatClock(event.ts), level: cpu >= 80 ? 'warn' : 'info', kind: 'cpu', cpu }])
         .slice(-8);
     } else if (event?.topic === 'focus.timer') {
       const remainingSec = typeof p.remainingSec === 'number' ? p.remainingSec : 1200;
       const totalSec = typeof p.totalSec === 'number' && p.totalSec > 0 ? p.totalSec : 1500;
       const elapsedMin = Math.max(5, Math.round((totalSec - remainingSec) / 60));
-      focusMode = typeof p.label === 'string' ? p.label : 'Deep Work';
+      focusModeRaw = typeof p.label === 'string' && p.label.trim() ? p.label.trim() : focusModeRaw;
       focusMin = Math.min(focusTargetMin, Math.max(focusMin, 68 + elapsedMin));
       nextCadence = prevCadence.slice(0, -1).concat([Math.min(100, Math.round((focusMin / focusTargetMin) * 100))]);
-      nextLogs = prevLogs
+      rawLogs = rawLogs
         .concat([
           {
             time: formatClock(event.ts),
             level: 'ok',
-            message: `focus.timer · ${focusMode} (${focusMin}/${focusTargetMin}m)`,
+            kind: 'focus',
+            focusMode: focusModeRaw,
+            focusMin,
+            focusTargetMin,
           },
         ])
         .slice(-8);
     } else if (event?.topic === 'notes.updated') {
       if (typeof p.snippet === 'string' && p.snippet.trim()) {
         latestSnippet = p.snippet.trim();
+        hasCustomSnippet = true;
       }
-      nextLogs = prevLogs
+      rawLogs = rawLogs
         .concat([
           {
             time: formatClock(event.ts),
             level: 'info',
-            message: `notes.updated · ${typeof p.title === 'string' ? p.title : 'Scratchpad synced'}`,
+            kind: 'notes',
+            title: typeof p.title === 'string' ? p.title : '',
           },
         ])
         .slice(-8);
@@ -124,17 +186,22 @@ export function onEvent(event, state = {}, config = {}) {
         openTasks = Number(counts.todo || 0) + Number(counts.doing || 0);
         doneTasks = Number(counts.done || 0);
       }
-      nextLogs = prevLogs
+      rawLogs = rawLogs
         .concat([
           {
             time: formatClock(event.ts),
             level: 'ok',
-            message: `kanban.updated · ${p.action || 'board'} (${openTasks} active)`,
+            kind: 'kanban',
+            action: typeof p.action === 'string' ? p.action : 'board',
+            openTasks,
           },
         ])
         .slice(-8);
     }
   }
+
+  const focusMode = localizeFocusMode(focusModeRaw, isZh);
+  const nextLogs = rawLogs.map((entry) => formatBriefingLogEntry(entry, isZh));
 
   const checkedMap = {};
   collectChecklistChecked(state?.blocks, checkedMap);
@@ -142,37 +209,37 @@ export function onEvent(event, state = {}, config = {}) {
   const checklistItems = [
     {
       id: 'db-pr-review',
-      label: 'Review open PRs & Schema checks',
+      label: isZh ? '评审待合并 PR 与 Schema 检查' : 'Review open PRs & Schema checks',
       checked: checkedMap['db-pr-review'] ?? true,
       meta: 'PR #55',
       tone: 'success',
     },
     {
       id: 'db-pointer-qa',
-      label: 'Verify canvas-worker pointer scrub',
+      label: isZh ? '验证 canvas-worker 指针交互与 0 FPS' : 'Verify canvas-worker pointer scrub',
       checked: checkedMap['db-pointer-qa'] ?? true,
       meta: '0 FPS',
       tone: 'accent',
     },
     {
       id: 'db-sandbox-qa',
-      label: 'Smoke test html-sandbox token sync',
+      label: isZh ? '冒烟测试 html-sandbox 令牌联动' : 'Smoke test html-sandbox token sync',
       checked: checkedMap['db-sandbox-qa'] ?? false,
-      meta: '4 themes',
+      meta: isZh ? '4 套主题' : '4 themes',
       tone: 'warning',
     },
     {
       id: 'db-evidence',
-      label: 'Upload pr-evidence Release assets',
+      label: isZh ? '上传 pr-evidence 发布附件' : 'Upload pr-evidence Release assets',
       checked: checkedMap['db-evidence'] ?? false,
-      meta: 'CI gate',
+      meta: isZh ? 'CI 门禁' : 'CI gate',
       tone: 'muted',
     },
   ];
   const checkedCount = checklistItems.filter((item) => item.checked).length;
 
   const highLoad = cpu >= 80;
-  const badge = highLoad ? 'high load' : 'on track';
+  const badge = highLoad ? (isZh ? '高负载' : 'high load') : isZh ? '进度正常' : 'on track';
   const badgeTone = highLoad ? 'warning' : 'success';
 
   const overrides = {
@@ -182,19 +249,24 @@ export function onEvent(event, state = {}, config = {}) {
   };
 
   return {
-    title: 'Daily Dev Briefing',
+    title: isZh ? '每日研发简报' : 'Daily Dev Briefing',
     subtitle: `${engineerName} · ${focusMode}`,
     badge,
     badgeTone,
     cpu,
     focusMin,
     focusMode,
+    focusModeRaw,
     openTasks,
     doneTasks,
     latestSnippet,
+    hasCustomSnippet,
     cadence: nextCadence,
     logs: nextLogs,
-    footer: `SchemaCard · 0 FPS · synced ${formatClock(event?.ts)}`,
+    rawLogs,
+    footer: isZh
+      ? `SchemaCard · 0 FPS · 同步于 ${formatClock(event?.ts)}`
+      : `SchemaCard · 0 FPS · synced ${formatClock(event?.ts)}`,
     blocks: [
       {
         type: 'row',
@@ -204,29 +276,29 @@ export function onEvent(event, state = {}, config = {}) {
           {
             type: 'kpi',
             id: 'kpi-focus',
-            label: 'Focus Time',
+            label: isZh ? '今日专注' : 'Focus Time',
             value: focusMin,
-            unit: 'm',
-            delta: '+18m',
+            unit: isZh ? '分钟' : 'm',
+            delta: isZh ? '+18 分钟' : '+18m',
             deltaTone: 'success',
             tone: 'accent',
           },
           {
             type: 'kpi',
             id: 'kpi-tasks',
-            label: 'Active Queue',
+            label: isZh ? '活跃任务' : 'Active Queue',
             value: openTasks,
-            unit: 'tasks',
-            delta: `${doneTasks} done`,
+            unit: isZh ? '项' : 'tasks',
+            delta: isZh ? `${doneTasks} 项已完成` : `${doneTasks} done`,
             deltaTone: 'success',
           },
           {
             type: 'kpi',
             id: 'kpi-cpu',
-            label: 'Host CPU',
+            label: isZh ? '主机 CPU' : 'Host CPU',
             value: cpu,
             unit: '%',
-            delta: highLoad ? 'spike' : 'nominal',
+            delta: highLoad ? (isZh ? '负载升高' : 'spike') : isZh ? '正常' : 'nominal',
             deltaTone: highLoad ? 'warning' : 'success',
             tone: highLoad ? 'warning' : 'success',
           },
@@ -241,7 +313,7 @@ export function onEvent(event, state = {}, config = {}) {
           {
             type: 'sparkline',
             id: 'briefing-cadence-spark',
-            label: '7-Slot Focus Cadence',
+            label: isZh ? '7 时段专注节奏' : '7-Slot Focus Cadence',
             variant: 'bar',
             values: nextCadence,
             valueLabel: `${nextCadence[nextCadence.length - 1]}%`,
@@ -251,10 +323,10 @@ export function onEvent(event, state = {}, config = {}) {
           {
             type: 'progress',
             id: 'briefing-focus-goal',
-            label: 'Daily Focus Goal',
+            label: isZh ? '每日专注目标' : 'Daily Focus Goal',
             value: focusMin,
             max: focusTargetMin,
-            detail: `${focusMin} / ${focusTargetMin}m`,
+            detail: `${focusMin} / ${focusTargetMin}${isZh ? ' 分钟' : 'm'}`,
             tone: focusMin >= focusTargetMin ? 'success' : 'accent',
           },
         ],
@@ -266,45 +338,61 @@ export function onEvent(event, state = {}, config = {}) {
         tabs: [
           {
             id: 'overview',
-            label: 'Overview',
+            label: isZh ? '总览' : 'Overview',
             badge: String(openTasks),
             blocks: [
               {
                 type: 'status_grid',
                 id: 'briefing-status-grid',
-                label: 'Workspace Engines',
+                label: isZh ? '工作区引擎' : 'Workspace Engines',
                 columns: 2,
                 items: [
-                  { label: 'canvas-worker', status: 'ok', detail: 'pointer + 0 FPS' },
-                  { label: 'html-sandbox', status: 'ok', detail: 'CSP strict' },
-                  { label: 'schema-card', status: 'ok', detail: '12 blocks' },
+                  {
+                    label: 'canvas-worker',
+                    status: 'ok',
+                    detail: isZh ? '指针交互 + 0 FPS' : 'pointer + 0 FPS',
+                  },
+                  {
+                    label: 'html-sandbox',
+                    status: 'ok',
+                    detail: isZh ? 'CSP 严格隔离' : 'CSP strict',
+                  },
+                  {
+                    label: 'schema-card',
+                    status: 'ok',
+                    detail: isZh ? '12 类积木' : '12 blocks',
+                  },
                   { label: 'core-bus', status: highLoad ? 'warning' : 'ok', detail: `${cpu}% CPU` },
                 ],
               },
               {
                 type: 'table',
                 id: 'briefing-pr-table',
-                label: 'Upcoming Tasks & PRs',
+                label: isZh ? '待办任务与 PR' : 'Upcoming Tasks & PRs',
                 compact: true,
                 columns: [
-                  { key: 'item', label: 'Item', align: 'left' },
-                  { key: 'stage', label: 'Stage', align: 'center', width: '82px' },
-                  { key: 'owner', label: 'Scope', align: 'right', width: '78px' },
+                  { key: 'item', label: isZh ? '事项' : 'Item', align: 'left' },
+                  { key: 'stage', label: isZh ? '阶段' : 'Stage', align: 'center', width: '82px' },
+                  { key: 'owner', label: isZh ? '范围' : 'Scope', align: 'right', width: '78px' },
                 ],
                 rows: [
                   {
-                    item: 'PR #55 · Showcase Widgets',
-                    stage: { text: 'in review', tone: 'accent', badge: true },
+                    item: isZh ? 'PR #55 · 组件展厅' : 'PR #55 · Showcase Widgets',
+                    stage: { text: isZh ? '评审中' : 'in review', tone: 'accent', badge: true },
                     owner: 'widgets/*',
                   },
                   {
-                    item: 'Pointer Scrubber Regression',
-                    stage: { text: 'passed', tone: 'success', badge: true },
+                    item: isZh ? '指针交互回归测试' : 'Pointer Scrubber Regression',
+                    stage: { text: isZh ? '已通过' : 'passed', tone: 'success', badge: true },
                     owner: 'L1 / L2',
                   },
                   {
-                    item: 'Kanban Event Bus Sync',
-                    stage: { text: `${openTasks} open`, tone: 'warning', badge: true },
+                    item: isZh ? '看板事件总线同步' : 'Kanban Event Bus Sync',
+                    stage: {
+                      text: isZh ? `${openTasks} 项开放` : `${openTasks} open`,
+                      tone: 'warning',
+                      badge: true,
+                    },
                     owner: 'bus',
                   },
                 ],
@@ -313,19 +401,19 @@ export function onEvent(event, state = {}, config = {}) {
           },
           {
             id: 'checklist',
-            label: 'Checklist',
+            label: isZh ? '检查清单' : 'Checklist',
             badge: `${checkedCount}/${checklistItems.length}`,
             blocks: [
               {
                 type: 'checklist',
                 id: 'briefing-checklist',
-                label: 'Today Ship Checklist',
+                label: isZh ? '今日发布检查清单' : 'Today Ship Checklist',
                 items: checklistItems,
               },
               {
                 type: 'log',
                 id: 'briefing-bus-log',
-                label: 'Event Bus Briefing Feed',
+                label: isZh ? '事件总线简报流' : 'Event Bus Briefing Feed',
                 maxHeight: 92,
                 entries: nextLogs,
               },
@@ -333,27 +421,37 @@ export function onEvent(event, state = {}, config = {}) {
           },
           {
             id: 'notes',
-            label: 'Notes',
+            label: isZh ? '随记' : 'Notes',
             blocks: [
               {
                 type: 'markdown',
                 id: 'briefing-markdown',
-                content: [
-                  '### Standup Notes',
-                  `- **Latest**: ${latestSnippet}`,
-                  '> All widgets stay strictly at `0 FPS` when idle and honor `--ph-*` tokens.',
-                  '```bash',
-                  'pnpm schema:check && pnpm test',
-                  '```',
-                  'Reference: [Pulse Hub Repo](https://github.com/One-h/pulse-hub)',
-                ].join('\n'),
+                content: isZh
+                  ? [
+                      '### 站会随记',
+                      `- **最新动态**: ${latestSnippet}`,
+                      '> 所有组件在静止时严格保持 `0 FPS`，并响应 `--ph-*` 令牌。',
+                      '```bash',
+                      'pnpm schema:check && pnpm test',
+                      '```',
+                      '参考仓库: [Pulse Hub](https://github.com/One-h/pulse-hub)',
+                    ].join('\n')
+                  : [
+                      '### Standup Notes',
+                      `- **Latest**: ${latestSnippet}`,
+                      '> All widgets stay strictly at `0 FPS` when idle and honor `--ph-*` tokens.',
+                      '```bash',
+                      'pnpm schema:check && pnpm test',
+                      '```',
+                      'Reference: [Pulse Hub Repo](https://github.com/One-h/pulse-hub)',
+                    ].join('\n'),
               },
               {
                 type: 'image',
                 id: 'briefing-waveform',
                 src: BRIEFING_BANNER_PNG,
                 alt: 'Daily telemetry pulse strip',
-                caption: 'Zero-network inline PNG snapshot',
+                caption: isZh ? '零网络内嵌 PNG 波形快照' : 'Zero-network inline PNG snapshot',
                 height: 34,
                 fit: 'cover',
               },

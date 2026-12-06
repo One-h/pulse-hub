@@ -80,7 +80,12 @@ describe('L2/L3: Real Browser CanvasWorker Freeze/Unfreeze & Snapshot E2E (Issue
               addBtn.click();
               const focusRowBtn = await waitFor(() => {
                 const rows = Array.from(document.querySelectorAll('.canvas-popover-row'));
-                const focusRow = rows.find((r) => r.textContent && r.textContent.includes('专注番茄钟与工作室时钟'));
+                const focusRow = rows.find(
+                  (r) =>
+                    r.textContent &&
+                    (r.textContent.includes('专注番茄钟与工作室时钟') ||
+                      r.textContent.includes('Focus Timer & Clock')),
+                );
                 return focusRow ? focusRow.querySelector('button') : null;
               });
               focusRowBtn.click();

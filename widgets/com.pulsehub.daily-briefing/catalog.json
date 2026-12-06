@@ -5,5 +5,21 @@
   "sourceSummary": "system_metrics + Bus (focus.timer / notes / kanban)",
   "tokenNotes": "全量积木消费 --ph-* Tokens 与 --ph-card-* 卡片级覆盖，纯声明式 0 FPS",
   "highlights": ["12 类 Rich Blocks", "3 视图分页切换", "可持久化 Checklist"],
+  "i18n": {
+    "zh-CN": {
+      "title": "每日研发简报（Rich Blocks）",
+      "description": "零自定义视图代码的高级 SchemaCard 示范：组合页签、KPI、趋势图、进度条、状态矩阵、表格、检查清单、日志流、Markdown 与安全内嵌图片。",
+      "sourceSummary": "系统指标 + 总线事件 (focus.timer / notes / kanban)",
+      "tokenNotes": "全量积木消费 --ph-* Tokens 与 --ph-card-* 卡片级覆盖，纯声明式 0 FPS",
+      "highlights": ["12 类 Rich Blocks", "3 视图分页切换", "可持久化清单"]
+    },
+    "en-US": {
+      "title": "Daily Dev Briefing (Rich Blocks)",
+      "description": "SchemaCard showcase combining tabs, KPIs, sparklines, progress bars, status grid, table, persisted checklist, log stream, Markdown, and embedded image.",
+      "sourceSummary": "system_metrics + Bus (focus.timer / notes / kanban)",
+      "tokenNotes": "Consumes --ph-* tokens and --ph-card-* per-card overrides cleanly at 0 FPS",
+      "highlights": ["12 Rich Blocks", "3 View Tabs", "Persisted Checklist"]
+    }
+  },
   "starter": false
 }

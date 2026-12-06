@@ -1,3 +1,5 @@
+import { getDictionary, type ResolvedLocale } from '../i18n';
+
 export type ConfigFieldKind =
   | 'number'
   | 'integer'
@@ -34,13 +36,13 @@ export interface ConfigReadinessResult {
   invalidRequiredFields: ConfigReadinessIssue[];
 }
 
-const APPEARANCE_OVERRIDE_TITLES: Record<string, string> = {
-  overrideBg: '背景色覆盖',
-  overrideAccent: '强调色覆盖',
-  overrideBorder: '边框色覆盖',
-  overrideText: '文字色覆盖',
-  overrideTrack: '轨道底色覆盖',
-};
+const APPEARANCE_OVERRIDE_KEY_SET = new Set([
+  'overrideBg',
+  'overrideAccent',
+  'overrideBorder',
+  'overrideText',
+  'overrideTrack',
+]);
 
 const HEX_COLOR_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
 const NAMED_COLOR_RE = /^[a-zA-Z]{3,24}$/;
@@ -128,7 +130,7 @@ export function isAppearanceOverrideKey(
   rawField?: Record<string, unknown>,
 ): boolean {
   return (
-    Object.prototype.hasOwnProperty.call(APPEARANCE_OVERRIDE_TITLES, key) ||
+    APPEARANCE_OVERRIDE_KEY_SET.has(key) ||
     /^override[A-Z]/.test(key) ||
     rawField?.['x-section'] === 'appearance'
   );
@@ -139,6 +141,7 @@ export function isAppearanceOverrideKey(
  */
 export function parseConfigSchemaFields(
   schema: Record<string, unknown> | null | undefined,
+  locale?: ResolvedLocale,
 ): ConfigFieldSpec[] {
   if (!isPlainRecord(schema)) return [];
   const rawProps = schema.properties;
@@ -190,10 +193,11 @@ export function parseConfigSchemaFields(
       kind = 'string';
     }
 
+    const overrideTitles = getDictionary(locale).configSchema.appearanceOverrideTitles;
     const title =
       typeof rawField.title === 'string' && rawField.title.trim().length > 0
         ? rawField.title.trim()
-        : APPEARANCE_OVERRIDE_TITLES[key] ?? key;
+        : overrideTitles[key] ?? key;
     const description =
       typeof rawField.description === 'string' && rawField.description.trim().length > 0
         ? rawField.description.trim()
@@ -297,10 +301,11 @@ export function resolveWidgetConfig(
 export function validateAndNormalizeConfigValues(
   fields: ConfigFieldSpec[],
   draft: Record<string, unknown>,
-  options?: { availableSecretKeys?: Set<string> },
+  options?: { availableSecretKeys?: Set<string>; locale?: ResolvedLocale },
 ):
   | { ok: true; config: Record<string, unknown> }
   | { ok: false; errors: Record<string, string> } {
+  const msgs = getDictionary(options?.locale).configSchema;
   const config: Record<string, unknown> = {};
   const errors: Record<string, string> = {};
 
@@ -320,7 +325,7 @@ export function validateAndNormalizeConfigValues(
 
       if (isBlank) {
         if (field.required) {
-          errors[field.key] = `${field.title} 不能为空`;
+          errors[field.key] = msgs.requiredEmpty(field.title);
         } else if (field.defaultValue !== undefined) {
           config[field.key] = field.defaultValue;
         }
@@ -335,20 +340,20 @@ export function validateAndNormalizeConfigValues(
             : NaN;
 
       if (!Number.isFinite(numeric)) {
-        errors[field.key] = `${field.title} 必须是有效数字`;
+        errors[field.key] = msgs.invalidNumber(field.title);
         continue;
       }
 
       if (field.kind === 'integer' && !Number.isInteger(numeric)) {
-        errors[field.key] = `${field.title} 必须是整数`;
+        errors[field.key] = msgs.invalidInteger(field.title);
         continue;
       }
       if (field.minimum !== undefined && numeric < field.minimum) {
-        errors[field.key] = `${field.title} 不能小于 ${field.minimum}`;
+        errors[field.key] = msgs.minValue(field.title, field.minimum);
         continue;
       }
       if (field.maximum !== undefined && numeric > field.maximum) {
-        errors[field.key] = `${field.title} 不能大于 ${field.maximum}`;
+        errors[field.key] = msgs.maxValue(field.title, field.maximum);
         continue;
       }
       config[field.key] = numeric;
@@ -358,13 +363,13 @@ export function validateAndNormalizeConfigValues(
     if (field.kind === 'select' && field.options) {
       if (raw === undefined || raw === null || raw === '') {
         if (field.required) {
-          errors[field.key] = `请选择 ${field.title}`;
+          errors[field.key] = msgs.selectRequired(field.title);
         }
         continue;
       }
       const matched = field.options.find((opt) => String(opt) === String(raw));
       if (matched === undefined) {
-        errors[field.key] = `${field.title} 选项无效`;
+        errors[field.key] = msgs.invalidOption(field.title);
         continue;
       }
       config[field.key] = matched;
@@ -375,7 +380,7 @@ export function validateAndNormalizeConfigValues(
       const text = typeof raw === 'string' ? raw.trim() : '';
       if (!text) {
         if (field.required) {
-          errors[field.key] = `${field.title} 不能为空`;
+          errors[field.key] = msgs.requiredEmpty(field.title);
           continue;
         }
         config[field.key] = '';
@@ -383,7 +388,7 @@ export function validateAndNormalizeConfigValues(
       }
       const safe = sanitizeCssColor(text);
       if (!safe) {
-        errors[field.key] = `${field.title} 颜色格式无效（支持 #RGB/#RRGGBB/rgb()/var(--ph-*)）`;
+        errors[field.key] = msgs.invalidCssColor(field.title);
         continue;
       }
       config[field.key] = safe;
@@ -394,18 +399,18 @@ export function validateAndNormalizeConfigValues(
       const keyName = typeof raw === 'string' ? raw.trim() : '';
       if (!keyName) {
         if (field.required) {
-          errors[field.key] = `请选择或写入 ${field.title} 密钥`;
+          errors[field.key] = msgs.secretRequired(field.title);
           continue;
         }
         config[field.key] = '';
         continue;
       }
       if (!isValidSecretKeyName(keyName)) {
-        errors[field.key] = `${field.title} 密钥名格式无效（不可含空格或花括号）`;
+        errors[field.key] = msgs.invalidSecretName(field.title);
         continue;
       }
       if (options?.availableSecretKeys && !options.availableSecretKeys.has(keyName)) {
-        errors[field.key] = `密钥 "${keyName}" 尚未写入本地加密密钥库`;
+        errors[field.key] = msgs.missingVaultSecret(keyName);
         continue;
       }
       config[field.key] = keyName;
@@ -414,7 +419,7 @@ export function validateAndNormalizeConfigValues(
 
     const text = typeof raw === 'string' ? raw : raw == null ? '' : String(raw);
     if (field.required && text.trim() === '') {
-      errors[field.key] = `${field.title} 不能为空`;
+      errors[field.key] = msgs.requiredEmpty(field.title);
       continue;
     }
     config[field.key] = text;
@@ -434,12 +439,13 @@ export function evaluateWidgetConfigReadiness(
   schema: Record<string, unknown> | null | undefined,
   savedConfig?: Record<string, unknown> | null,
   availableSecretKeys?: Set<string>,
+  locale?: ResolvedLocale,
 ): ConfigReadinessResult {
   if (!isPlainRecord(schema)) {
     return { ready: true, missingRequiredFields: [], invalidRequiredFields: [] };
   }
 
-  const fields = parseConfigSchemaFields(schema);
+  const fields = parseConfigSchemaFields(schema, locale);
   const fieldByKey = new Map(fields.map((f) => [f.key, f]));
   const requiredKeys = Array.isArray(schema.required)
     ? schema.required.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
@@ -449,6 +455,7 @@ export function evaluateWidgetConfigReadiness(
     return { ready: true, missingRequiredFields: [], invalidRequiredFields: [] };
   }
 
+  const msgs = getDictionary(locale).configSchema;
   const resolved = resolveWidgetConfig(schema, savedConfig);
   const missingRequiredFields: ConfigFieldSpec[] = [];
   const invalidRequiredFields: ConfigReadinessIssue[] = [];
@@ -479,9 +486,13 @@ export function evaluateWidgetConfigReadiness(
       continue;
     }
 
-    const check = validateAndNormalizeConfigValues([field], { [key]: val }, { availableSecretKeys });
+    const check = validateAndNormalizeConfigValues(
+      [field],
+      { [key]: val },
+      { availableSecretKeys, locale },
+    );
     if (!check.ok) {
-      const reason = check.errors[key] ?? `${field.title} 未完成配置`;
+      const reason = check.errors[key] ?? msgs.incompleteConfig(field.title);
       if (
         typeof val === 'string' &&
         val.trim() === ''

@@ -4,5 +4,19 @@
   "description": "结合 http_poll 本地网关健康探针与多主题 Push 事件流，汇总 CI 构建与告警时间线。",
   "sourceSummary": "http_poll + Push (alerts.webhook / ci.build)",
   "tokenNotes": "消费 --ph-* Tokens（danger / warning / success），支持 overrideBg / overrideAccent",
+  "i18n": {
+    "zh-CN": {
+      "title": "Webhook 与告警动态流",
+      "description": "结合 http_poll 本地网关健康探针与多主题推送流，汇总 CI 构建与告警时间线。",
+      "sourceSummary": "轮询探针 + 推送事件 (alerts.webhook / ci.build)",
+      "tokenNotes": "消费 --ph-* Tokens（danger / warning / success），支持背景色与强调色覆盖"
+    },
+    "en-US": {
+      "title": "Webhook & Alert Feed",
+      "description": "Combines local http_poll gateway health probes with multi-topic push streams for CI builds and alerts.",
+      "sourceSummary": "http_poll + Push (alerts.webhook / ci.build)",
+      "tokenNotes": "Consumes --ph-* semantic tokens (danger / warning / success) with overrideBg / overrideAccent"
+    }
+  },
   "starter": false
 }

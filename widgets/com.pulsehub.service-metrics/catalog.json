@@ -4,5 +4,19 @@
   "description": "高信息密度结构化指标卡，展示原生 CPU 核心数、内存占用与 Push 延迟快照。",
   "sourceSummary": "system_metrics (cpu, memory) + Push",
   "tokenNotes": "消费 CSS --ph-* Design Tokens，支持 overrideBg / overrideAccent / overrideBorder",
-  "starter": true
+  "starter": true,
+  "i18n": {
+    "zh-CN": {
+      "title": "系统与总线指标卡",
+      "description": "高信息密度结构化指标卡，展示原生 CPU 核心数、内存占用与 Push 延迟快照。",
+      "sourceSummary": "system_metrics (CPU, 内存) + 推送",
+      "tokenNotes": "消费 CSS --ph-* Design Tokens，支持 overrideBg / overrideAccent / overrideBorder"
+    },
+    "en-US": {
+      "title": "System & Bus Metrics",
+      "description": "High-density schema metrics card showing CPU core count, memory footprint, and Push latency snapshots.",
+      "sourceSummary": "system_metrics (cpu, memory) + Push",
+      "tokenNotes": "Consumes CSS --ph-* Design Tokens; supports overrideBg / overrideAccent / overrideBorder"
+    }
+  }
 }

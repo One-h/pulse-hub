@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { WidgetPermissions } from '../generated/protocol';
+import { useI18n } from '../i18n';
 import {
   formatLogEntriesForCopy,
   inferLogLevelFromMessage,
@@ -490,6 +491,7 @@ const TableBlockView: React.FC<{ block: TableBlock }> = ({ block }) => {
 };
 
 const LogBlockView: React.FC<{ block: LogBlock }> = ({ block }) => {
+  const { t } = useI18n();
   const entries = useMemo(() => (Array.isArray(block.entries) ? block.entries : []), [block.entries]);
   const listRef = useRef<HTMLDivElement | null>(null);
   const [copied, setCopied] = useState(false);
@@ -528,14 +530,14 @@ const LogBlockView: React.FC<{ block: LogBlock }> = ({ block }) => {
   return (
     <div className="schema-log-block">
       <div className="schema-log-toolbar">
-        <span className="schema-log-title">{block.label ?? 'Logs'}</span>
+        <span className="schema-log-title">{block.label ?? t.cards.logsLabel}</span>
         <button
           type="button"
           className="schema-log-copy-btn"
           onClick={() => void handleCopy()}
-          title="复制日志内容"
+          title={t.cards.copyLogTitle}
         >
-          {copied ? '✓ 已复制' : '复制'}
+          {copied ? t.cards.copiedBadge : t.common.copy}
         </button>
       </div>
       <div
@@ -544,7 +546,7 @@ const LogBlockView: React.FC<{ block: LogBlock }> = ({ block }) => {
         style={{ maxHeight }}
       >
         {entries.length === 0 ? (
-          <div className="schema-empty">No log lines</div>
+          <div className="schema-empty">{t.cards.noLogLines}</div>
         ) : (
           entries.map((entry, idx) => {
             const parsed: LogEntry =
@@ -580,6 +582,7 @@ const ImageBlockView: React.FC<{
   block: ImageBlock;
   permissions: WidgetPermissions;
 }> = ({ block, permissions }) => {
+  const { t } = useI18n();
   const check = useMemo(
     () => validateImageSource(block.src, permissions),
     [block.src, permissions],
@@ -590,7 +593,7 @@ const ImageBlockView: React.FC<{
   if (!check.ok) {
     return (
       <div className="schema-image-blocked" role="status">
-        <span className="schema-image-blocked-badge">已拦截图片</span>
+        <span className="schema-image-blocked-badge">{t.cards.blockedImageBadge}</span>
         <span className="schema-image-blocked-reason">{check.reason}</span>
       </div>
     );
@@ -889,6 +892,7 @@ export const SchemaCard: React.FC<SchemaCardProps> = ({
   hideDefaultBadge = false,
   onStateChange,
 }) => {
+  const { t } = useI18n();
   const [uncontrolledState, setUncontrolledState] = useState<Record<string, unknown>>(state);
 
   useEffect(() => {
@@ -974,7 +978,7 @@ export const SchemaCard: React.FC<SchemaCardProps> = ({
 
       <div className="schema-card-body">
         {!hasContent ? (
-          <div className="schema-empty">Waiting for Push / Pull events…</div>
+          <div className="schema-empty">{t.cards.waitingEvents}</div>
         ) : (
           <>
             {rawBlocks.length > 0 && (

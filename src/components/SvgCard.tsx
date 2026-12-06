@@ -1,4 +1,5 @@
 import React from 'react';
+import { useI18n } from '../i18n';
 
 interface SvgCardProps {
   title: string;
@@ -28,6 +29,7 @@ function escapeXml(text: string): string {
 }
 
 export const SvgCard: React.FC<SvgCardProps> = ({ title, state }) => {
+  const { t } = useI18n();
   const overrideBg =
     typeof state.overrideBg === 'string' && state.overrideBg.trim()
       ? state.overrideBg.trim()
@@ -41,7 +43,9 @@ export const SvgCard: React.FC<SvgCardProps> = ({ title, state }) => {
     '<text x="94" y="84" fill="var(--ph-text-primary, #f3f4f6)" font-size="14" font-weight="600" style="font-family: var(--ph-font-sans)">' +
     escapeXml(title) +
     '</text>' +
-    '<text x="94" y="106" fill="var(--ph-text-muted, #6b7280)" font-size="11" style="font-family: var(--ph-font-mono)">Waiting for telemetry…</text>' +
+    '<text x="94" y="106" fill="var(--ph-text-muted, #6b7280)" font-size="11" style="font-family: var(--ph-font-mono)">' +
+    escapeXml(t.cards.waitingTelemetry) +
+    '</text>' +
     '</svg>';
 
   const rawSvg = typeof state.svg === 'string' ? state.svg : fallbackSvg;

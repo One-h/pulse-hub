@@ -80,5 +80,83 @@
       }
     }
   },
-  "actions": []
+  "actions": [],
+  "i18n": {
+    "zh-CN": {
+      "name": "Git 仓库状态监视卡",
+      "description": "通过声明式 local_command 安全执行 git status（支持 {{config:repoPath}} 与动态刷新周期），实时呈现分支与改动文件。",
+      "configSchema": {
+        "repoPath": {
+          "label": "本地仓库路径",
+          "description": "待监视 Git 仓库目录路径（填 `.` 表示当前工作区）"
+        },
+        "pollIntervalSec": {
+          "label": "刷新周期 (秒)",
+          "description": "执行 git status 检查的轮询间隔秒数"
+        },
+        "maxFiles": {
+          "label": "最大展示文件数",
+          "description": "列表最多展示的未提交变更文件数量"
+        },
+        "statusFilter": {
+          "label": "变更过滤模式",
+          "description": "选择显示全部变更或仅显示已跟踪文件改动"
+        },
+        "overrideBg": {
+          "label": "背景色覆盖",
+          "description": "自定义卡片背景颜色（留空跟随主题）"
+        },
+        "overrideAccent": {
+          "label": "强调色覆盖",
+          "description": "自定义卡片强调色（留空跟随主题）"
+        },
+        "overrideBorder": {
+          "label": "边框色覆盖",
+          "description": "自定义边框颜色（留空跟随主题）"
+        },
+        "overrideText": {
+          "label": "文字色覆盖",
+          "description": "自定义主要文字颜色（留空跟随主题）"
+        }
+      }
+    },
+    "en-US": {
+      "name": "Git Repository Status",
+      "description": "Runs git status safely via declarative local_command (with {{config:repoPath}} and configurable polling interval) to surface branch and dirty files.",
+      "configSchema": {
+        "repoPath": {
+          "label": "Repository Path",
+          "description": "Local Git working tree directory path (`.` uses the current workspace)"
+        },
+        "pollIntervalSec": {
+          "label": "Refresh Interval (sec)",
+          "description": "Polling interval in seconds for git status checks"
+        },
+        "maxFiles": {
+          "label": "Max Visible Files",
+          "description": "Maximum number of dirty files listed on the card"
+        },
+        "statusFilter": {
+          "label": "Change Filter Mode",
+          "description": "Show all working tree changes or only tracked files"
+        },
+        "overrideBg": {
+          "label": "Background Color Override",
+          "description": "Override card background color (leave blank to follow theme)"
+        },
+        "overrideAccent": {
+          "label": "Accent Color Override",
+          "description": "Override card accent color (leave blank to follow theme)"
+        },
+        "overrideBorder": {
+          "label": "Border Color Override",
+          "description": "Override border color (leave blank to follow theme)"
+        },
+        "overrideText": {
+          "label": "Text Color Override",
+          "description": "Override primary text color (leave blank to follow theme)"
+        }
+      }
+    }
+  }
 }

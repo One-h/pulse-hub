@@ -6,6 +6,7 @@ import {
   parseSandboxInboundMessage,
 } from '../canvas-runtime/HtmlSandboxProtocol';
 import type { ActionExecutionOutcome, ActionSpec } from '../generated/protocol';
+import { useI18n, type ResolvedLocale } from '../i18n';
 import { getThemeCssVariables, type DesignTokens } from '../theme/tokens';
 
 interface HtmlSandboxCardProps {
@@ -16,6 +17,7 @@ interface HtmlSandboxCardProps {
   height: number;
   state: Record<string, unknown>;
   tokens: DesignTokens;
+  locale?: ResolvedLocale;
   actions: ActionSpec[];
   windowHidden: boolean;
   lowPower: boolean;
@@ -44,6 +46,7 @@ export const HtmlSandboxCard: React.FC<HtmlSandboxCardProps> = ({
   height,
   state,
   tokens,
+  locale,
   actions,
   windowHidden,
   lowPower,
@@ -51,11 +54,15 @@ export const HtmlSandboxCard: React.FC<HtmlSandboxCardProps> = ({
   onStateUpdate,
   onTriggerActionById,
 }) => {
+  const { resolvedLocale, t } = useI18n();
+  const effectiveLocale = locale ?? resolvedLocale;
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const stateRef = useRef(state);
   stateRef.current = state;
   const tokensRef = useRef(tokens);
   tokensRef.current = tokens;
+  const localeRef = useRef<ResolvedLocale>(effectiveLocale);
+  localeRef.current = effectiveLocale;
   const sizeRef = useRef({ width, height });
   sizeRef.current = { width, height };
   const hiddenRef = useRef(windowHidden);
@@ -94,6 +101,7 @@ export const HtmlSandboxCard: React.FC<HtmlSandboxCardProps> = ({
       cssVars: getThemeCssVariables(tokensRef.current),
       size: sizeRef.current,
       hidden: hiddenRef.current,
+      locale: localeRef.current,
     });
   };
 
@@ -199,6 +207,14 @@ export const HtmlSandboxCard: React.FC<HtmlSandboxCardProps> = ({
   useEffect(() => {
     if (frozen || !readyRef.current) return;
     postToSandbox({
+      type: 'ph:locale',
+      locale: effectiveLocale,
+    });
+  }, [effectiveLocale, frozen]);
+
+  useEffect(() => {
+    if (frozen || !readyRef.current) return;
+    postToSandbox({
       type: 'ph:visibility',
       hidden: windowHidden,
       visibility: windowHidden ? 'hidden' : 'visible',
@@ -257,6 +273,7 @@ export const HtmlSandboxCard: React.FC<HtmlSandboxCardProps> = ({
       size: sizeRef.current,
       hidden: hiddenRef.current,
       actions: actionsRef.current,
+      locale: localeRef.current,
     });
   }, [widgetId, html, frozen]);
 
@@ -280,7 +297,7 @@ export const HtmlSandboxCard: React.FC<HtmlSandboxCardProps> = ({
           onClick={() => setFrozen(false)}
         >
           <span className="html-sandbox-frozen-title">{title}</span>
-          <span className="html-sandbox-frozen-hint">HTML 沙箱已休眠（超出活跃上限）· 点击唤醒</span>
+          <span className="html-sandbox-frozen-hint">{t.cards.htmlFrozenHint}</span>
         </button>
       ) : (
         <iframe

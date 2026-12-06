@@ -1,4 +1,9 @@
 import type { BusEvent } from '../generated/protocol';
+import { getCurrentLocale } from '../i18n';
+
+export interface LogicExecutionMeta {
+  locale?: string;
+}
 
 export const LOGIC_TIMEOUT_MS = 50;
 export const WORKER_STARTUP_TIMEOUT_MS = 1000;
@@ -13,6 +18,7 @@ export function runLogicInSandbox(
   event: BusEvent,
   state: Record<string, unknown>,
   config: Record<string, unknown> = {},
+  meta?: LogicExecutionMeta,
 ): Promise<Record<string, unknown>> {
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL('../workers/logic-sandbox.worker.ts', import.meta.url), {
@@ -72,6 +78,9 @@ export function runLogicInSandbox(
       reject(new Error(err.message || 'logic worker crashed'));
     };
 
-    worker.postMessage({ requestId, code, event, state, config });
+    const resolvedMeta: LogicExecutionMeta = {
+      locale: meta?.locale ?? getCurrentLocale(),
+    };
+    worker.postMessage({ requestId, code, event, state, config, meta: resolvedMeta });
   });
 }

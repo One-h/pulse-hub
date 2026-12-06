@@ -1,4 +1,5 @@
-export function onEvent(event, state, config = {}) {
+export function onEvent(event, state, config = {}, meta = {}) {
+  const isZh = typeof meta?.locale === 'string' && meta.locale.toLowerCase().startsWith('zh');
   const history = Array.isArray(state.history) ? state.history.slice(-24) : [];
   const val =
     typeof event.payload?.cpuPercent === 'number'
@@ -8,7 +9,7 @@ export function onEvent(event, state, config = {}) {
         : typeof state.value === 'number'
           ? state.value
           : 0;
-  if (event.source !== 'ui:config' || history.length === 0) {
+  if ((event.source !== 'ui:config' && event.source !== 'ui:locale') || history.length === 0) {
     history.push(val);
   }
   const warnThreshold =
@@ -21,9 +22,10 @@ export function onEvent(event, state, config = {}) {
       ? config.label.trim()
       : null;
   const isAlert = val >= warnThreshold || event.payload?.status === 'error';
+  const defaultTitle = isZh ? '本机 CPU · 原生' : 'LOCAL CPU · NATIVE';
 
   return {
-    title: customLabel || (event.topic === 'system.pulse' ? 'LOCAL CPU · NATIVE' : event.topic),
+    title: customLabel || (event.topic === 'system.pulse' ? defaultTitle : event.topic),
     value: val,
     status: isAlert ? 'error' : 'ok',
     warnThreshold,

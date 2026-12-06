@@ -1,5 +1,6 @@
 import React from 'react';
 import type { ActionSpec, WidgetBundleDto } from '../generated/protocol';
+import { resolveWidgetActionLabel, resolveWidgetName, useI18n } from '../i18n';
 
 export interface PendingActionConfirm {
   bundle: WidgetBundleDto;
@@ -20,8 +21,12 @@ export const ActionConfirmModal: React.FC<ActionConfirmModalProps> = ({
   onConfirm,
   onCancel,
 }) => {
+  const { resolvedLocale, t } = useI18n();
   if (!pending) return null;
+  const ac = t.actionConfirm;
   const { bundle, action } = pending;
+  const widgetTitle = resolveWidgetName(bundle.package.manifest, resolvedLocale);
+  const actionLabel = resolveWidgetActionLabel(bundle.package.manifest, action, resolvedLocale);
   const isBusPublish = action.type === 'bus_publish';
 
   return (
@@ -30,20 +35,18 @@ export const ActionConfirmModal: React.FC<ActionConfirmModalProps> = ({
         className="modal-card action-confirm-modal"
         role="alertdialog"
         aria-modal="true"
-        aria-label={`确认执行 ${action.label}`}
+        aria-label={ac.dialogAria(actionLabel)}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="drawer-header">
           <div>
-            <strong>确认执行操作</strong>
-            <div className="modal-subtitle">
-              卡片 <strong>{bundle.package.manifest.name}</strong> 声明此操作需要人工确认
-            </div>
+            <strong>{ac.title}</strong>
+            <div className="modal-subtitle">{ac.subtitle(widgetTitle)}</div>
           </div>
           <button
             type="button"
             className="icon-btn"
-            aria-label="取消操作"
+            aria-label={ac.cancelAria}
             disabled={busy}
             onClick={onCancel}
           >
@@ -53,11 +56,13 @@ export const ActionConfirmModal: React.FC<ActionConfirmModalProps> = ({
 
         <div className="action-confirm-detail">
           <div className="action-confirm-row">
-            <span className="action-confirm-label">操作名称</span>
-            <strong>{action.label}</strong>
+            <span className="action-confirm-label">{ac.actionNameLabel}</span>
+            <strong>{actionLabel}</strong>
           </div>
           <div className="action-confirm-row">
-            <span className="action-confirm-label">{isBusPublish ? '动作类型' : '请求方法'}</span>
+            <span className="action-confirm-label">
+              {isBusPublish ? ac.busTypeLabel : ac.httpMethodLabel}
+            </span>
             <code className="action-method-badge">
               {isBusPublish ? 'EVENT BUS' : (action.method ?? 'POST').toUpperCase()}
             </code>
@@ -70,11 +75,17 @@ export const ActionConfirmModal: React.FC<ActionConfirmModalProps> = ({
         <div className="modal-hint">
           {isBusPublish ? (
             <>
-              确认后将向本地 Event Bus 主题 <code>{action.topic ?? ''}</code> 发布结构化事件，供画布订阅卡片与 Agent 消费。
+              {ac.busDescriptionPrefix}
+              <code>{action.topic ?? ''}</code>
+              {ac.busDescriptionSuffix}
             </>
           ) : (
             <>
-              请求将由 Rust 底座代理执行，严格校验 <code>permissions.network</code> 白名单并在后端安全注入 <code>{'{{secret:...}}'}</code> 请求头。
+              {ac.httpDescriptionPrefix}
+              <code>permissions.network</code>
+              {ac.httpDescriptionMiddle}
+              <code>{'{{secret:...}}'}</code>
+              {ac.httpDescriptionSuffix}
             </>
           )}
         </div>
@@ -83,7 +94,7 @@ export const ActionConfirmModal: React.FC<ActionConfirmModalProps> = ({
           <span />
           <div className="btn-row">
             <button type="button" className="ghost-btn" onClick={onCancel} disabled={busy}>
-              取消
+              {t.common.cancel}
             </button>
             <button
               type="button"
@@ -91,7 +102,7 @@ export const ActionConfirmModal: React.FC<ActionConfirmModalProps> = ({
               disabled={busy}
               onClick={() => void onConfirm(pending)}
             >
-              {busy ? '执行中…' : '确认执行'}
+              {busy ? t.common.executing : ac.confirmBtn}
             </button>
           </div>
         </div>

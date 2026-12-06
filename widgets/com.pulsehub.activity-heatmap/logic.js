@@ -47,7 +47,8 @@ function clampPct(v, fallback) {
   return Math.round(Math.min(100, Math.max(0, v)) * 10) / 10;
 }
 
-export function onEvent(event, state = {}, config = {}) {
+export function onEvent(event, state = {}, config = {}, meta = {}) {
+  const isZh = meta?.locale === 'zh-CN';
   const prevBuckets =
     Array.isArray(state?.buckets) && state.buckets.length === 28
       ? state.buckets.map((b, i) => ({
@@ -63,7 +64,7 @@ export function onEvent(event, state = {}, config = {}) {
   const payload =
     event?.payload && typeof event.payload === 'object' ? event.payload : {};
 
-  if (event?.source !== 'ui:config') {
+  if (event?.source !== 'ui:config' && event?.source !== 'ui:locale') {
     const last = prevBuckets[prevBuckets.length - 1];
     const nextCpu =
       typeof payload.cpuPercent === 'number'
@@ -96,10 +97,13 @@ export function onEvent(event, state = {}, config = {}) {
     };
   }
 
+  const rawTitle = typeof config.title === 'string' ? config.title.trim() : '';
   const title =
-    typeof config.title === 'string' && config.title.trim()
-      ? config.title.trim()
-      : 'ACTIVITY HEATMAP';
+    rawTitle && rawTitle !== 'ACTIVITY HEATMAP'
+      ? rawTitle
+      : isZh
+        ? '活动热力图'
+        : 'ACTIVITY HEATMAP';
   const defaultSeries =
     config.defaultSeries === 'memory' || config.defaultSeries === 'focus'
       ? config.defaultSeries

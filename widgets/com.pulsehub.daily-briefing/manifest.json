@@ -40,5 +40,29 @@
       "overrideBorder": { "type": "string", "title": "边框色覆盖" }
     }
   },
-  "actions": []
+  "actions": [],
+  "i18n": {
+    "zh-CN": {
+      "name": "每日研发简报",
+      "description": "零自定义视图代码的 Rich Block 示范卡片，组合多页签、KPI、趋势图、状态矩阵、待办清单与日志流。",
+      "configSchema": {
+        "engineerName": { "label": "开发者名称" },
+        "focusTargetMin": { "label": "每日专注目标 (分钟)" },
+        "overrideBg": { "label": "背景色覆盖" },
+        "overrideAccent": { "label": "强调色覆盖" },
+        "overrideBorder": { "label": "边框色覆盖" }
+      }
+    },
+    "en-US": {
+      "name": "Daily Dev Briefing",
+      "description": "Declarative Rich Block Schema showcase combining tabs, KPIs, sparklines, status matrix, checklist, and event logs with zero custom view code.",
+      "configSchema": {
+        "engineerName": { "label": "Developer Name" },
+        "focusTargetMin": { "label": "Daily Focus Goal (min)" },
+        "overrideBg": { "label": "Background Color Override" },
+        "overrideAccent": { "label": "Accent Color Override" },
+        "overrideBorder": { "label": "Border Color Override" }
+      }
+    }
+  }
 }

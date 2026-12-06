@@ -391,6 +391,7 @@ async fn e2e_widget_verify_captures_malicious_and_runtime_errors_then_passes_fix
             config_schema: json!({}),
             actions: vec![],
             notification_presets: vec![],
+            i18n: None,
         },
         logic_js: Some(
             "export function onEvent(e, s) { const h = Array.isArray(s.history) ? s.history.slice(-10) : []; h.push(e.payload?.value ?? 0); return { value: e.payload?.value ?? 0, history: h }; }".into(),
