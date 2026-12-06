@@ -320,9 +320,8 @@ export const App: React.FC<AppProps> = ({
         secretKeySet={canvas.secretKeySet}
         tokens={desktop.activeTheme}
         viewport={canvas.viewport}
-        toolMode={canvas.toolMode}
+        marqueeMode={canvas.marqueeMode}
         spaceHeld={canvas.spaceHeld}
-        effectiveMode={canvas.effectiveMode}
         windowHidden={desktop.windowHidden}
         lowPower={desktop.lowPower}
         pulseSignal={notifications.pulseSignal}
@@ -332,7 +331,7 @@ export const App: React.FC<AppProps> = ({
         runningActionKey={canvas.runningActionKey}
         lastActionOutcome={canvas.lastActionOutcome}
         onViewportChange={canvas.setViewport}
-        onChangeToolMode={canvas.setToolMode}
+        onChangeMarqueeMode={canvas.setMarqueeMode}
         onSpaceHeldChange={canvas.setSpaceHeld}
         onSelectionCountChange={canvas.setSelectedCount}
         onLayoutChange={canvas.handleLayoutChange}
@@ -403,7 +402,7 @@ export const App: React.FC<AppProps> = ({
 
       <BottomDock
         viewport={canvas.viewport}
-        effectiveMode={canvas.effectiveMode}
+        marqueeMode={canvas.marqueeMode}
         selectedCount={canvas.selectedCount}
         canvases={canvas.canvases}
         activeCanvasId={desktop.activeCanvasId}
@@ -413,7 +412,7 @@ export const App: React.FC<AppProps> = ({
         galleryBusyId={canvas.galleryBusyId}
         pulseTopologyEnabled={bus.pulseTopologyEnabled}
         onViewportChange={canvas.setViewport}
-        onChangeToolMode={canvas.setToolMode}
+        onToggleMarqueeMode={() => canvas.setMarqueeMode((prev) => !prev)}
         onResetViewport={() => canvas.setViewport({ offsetX: 0, offsetY: 0, scale: 1 })}
         onAutoLayout={(s) => void canvas.handleAutoLayout(s)}
         onTogglePulseTopology={() =>

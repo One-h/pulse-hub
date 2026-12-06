@@ -7,34 +7,51 @@
   background-color: var(--ph-canvas-bg);
   background-image: radial-gradient(var(--ph-canvas-grid) 1.25px, transparent 1.25px);
   background-size: 22px 22px;
-  cursor: default;
+  cursor: grab;
   touch-action: none;
 }
 
-.hybrid-canvas-root.mode-select {
-  cursor: default;
+.hybrid-canvas-root.mode-default {
+  cursor: grab;
 }
 
-.hybrid-canvas-root.mode-select.is-marquee {
+.hybrid-canvas-root.mode-marquee,
+.hybrid-canvas-root.is-marquee {
   cursor: crosshair;
 }
 
-.hybrid-canvas-root.mode-pan {
+.hybrid-canvas-root.is-marquee .hybrid-canvas-stage,
+.hybrid-canvas-root.is-marquee .hybrid-canvas-stage * {
+  cursor: crosshair !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+
+.hybrid-canvas-root.mode-space-pan,
+.hybrid-canvas-root.is-space-pan {
   cursor: grab;
   touch-action: none;
 }
 
 .hybrid-canvas-root.is-panning,
-.hybrid-canvas-root.mode-pan.is-panning {
+.hybrid-canvas-root.mode-space-pan.is-panning,
+.hybrid-canvas-root.is-space-pan.is-panning {
   cursor: grabbing;
+}
+
+.hybrid-canvas-root.is-panning .hybrid-canvas-stage,
+.hybrid-canvas-root.is-panning .hybrid-canvas-stage * {
+  cursor: grabbing !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
 }
 
 .hybrid-canvas-root.canvas-interacting {
   user-select: none;
 }
 
-.hybrid-canvas-root.mode-pan .hybrid-canvas-stage,
-.hybrid-canvas-root.mode-pan .hybrid-canvas-stage * {
+.hybrid-canvas-root.is-space-pan .hybrid-canvas-stage,
+.hybrid-canvas-root.is-space-pan .hybrid-canvas-stage * {
   cursor: inherit !important;
   user-select: none !important;
   -webkit-user-select: none !important;
