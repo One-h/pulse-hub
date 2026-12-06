@@ -3,7 +3,9 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::Value;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
-use widget_pkg::{CanvasLayoutItem, WidgetPackage, WidgetStateRecord};
+use widget_pkg::{
+    CanvasInfo, CanvasLayoutItem, WidgetPackage, WidgetStateRecord, DEFAULT_CANVAS_ID,
+};
 
 pub type EncryptedSecretRow = (Vec<u8>, Vec<u8>);
 
@@ -48,15 +50,13 @@ impl StateStore {
                 state_json TEXT NOT NULL,
                 updated_at INTEGER NOT NULL
             );
-            CREATE TABLE IF NOT EXISTS canvas_layout (
-                widget_id TEXT PRIMARY KEY,
-                x REAL NOT NULL,
-                y REAL NOT NULL,
-                w INTEGER NOT NULL,
-                h INTEGER NOT NULL,
-                visible INTEGER NOT NULL DEFAULT 1,
-                z_index INTEGER NOT NULL DEFAULT 0
+            CREATE TABLE IF NOT EXISTS canvases (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                sort_order INTEGER NOT NULL DEFAULT 0
             );
+            INSERT OR IGNORE INTO canvases (id, name, sort_order)
+            VALUES ('default', '默认画布', 0);
             CREATE TABLE IF NOT EXISTS encrypted_secrets (
                 key TEXT PRIMARY KEY,
                 nonce BLOB NOT NULL,
@@ -65,6 +65,61 @@ impl StateStore {
             );
             ",
         )?;
+
+        // Migration-safe creation/upgrade of canvas_layout with composite PRIMARY KEY (canvas_id, widget_id)
+        let mut has_table = false;
+        let mut has_canvas_id = false;
+        {
+            let mut stmt = conn.prepare("PRAGMA table_info(canvas_layout)")?;
+            let cols = stmt.query_map([], |r| r.get::<_, String>(1))?;
+            for col in cols {
+                has_table = true;
+                if col? == "canvas_id" {
+                    has_canvas_id = true;
+                }
+            }
+        }
+
+        if !has_table {
+            conn.execute_batch(
+                "
+                CREATE TABLE canvas_layout (
+                    canvas_id TEXT NOT NULL DEFAULT 'default',
+                    widget_id TEXT NOT NULL,
+                    x REAL NOT NULL,
+                    y REAL NOT NULL,
+                    w INTEGER NOT NULL,
+                    h INTEGER NOT NULL,
+                    visible INTEGER NOT NULL DEFAULT 1,
+                    z_index INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY (canvas_id, widget_id)
+                );
+                ",
+            )?;
+        } else if !has_canvas_id {
+            conn.execute_batch(
+                "
+                BEGIN TRANSACTION;
+                ALTER TABLE canvas_layout RENAME TO canvas_layout_legacy;
+                CREATE TABLE canvas_layout (
+                    canvas_id TEXT NOT NULL DEFAULT 'default',
+                    widget_id TEXT NOT NULL,
+                    x REAL NOT NULL,
+                    y REAL NOT NULL,
+                    w INTEGER NOT NULL,
+                    h INTEGER NOT NULL,
+                    visible INTEGER NOT NULL DEFAULT 1,
+                    z_index INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY (canvas_id, widget_id)
+                );
+                INSERT INTO canvas_layout (canvas_id, widget_id, x, y, w, h, visible, z_index)
+                SELECT 'default', widget_id, x, y, w, h, visible, z_index FROM canvas_layout_legacy;
+                DROP TABLE canvas_layout_legacy;
+                COMMIT;
+                ",
+            )?;
+        }
+
         Ok(())
     }
 
@@ -188,12 +243,94 @@ impl StateStore {
         }
     }
 
-    pub fn upsert_layout(&self, item: &CanvasLayoutItem) -> Result<(), BusError> {
+    pub fn list_canvases(&self) -> Result<Vec<CanvasInfo>, BusError> {
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let mut stmt = conn
+            .prepare("SELECT id, name, sort_order FROM canvases ORDER BY sort_order ASC, id ASC")?;
+        let rows = stmt.query_map([], |r| {
+            Ok(CanvasInfo {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                sort_order: r.get(2)?,
+            })
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row?);
+        }
+        Ok(out)
+    }
+
+    pub fn create_canvas(&self, id: &str, name: &str) -> Result<CanvasInfo, BusError> {
+        let clean_id = id.trim();
+        let clean_name = name.trim();
+        if clean_id.is_empty() {
+            return Err(BusError::InvalidCanvas("canvas id cannot be empty".into()));
+        }
+        if clean_name.is_empty() {
+            return Err(BusError::InvalidCanvas(
+                "canvas name cannot be empty".into(),
+            ));
+        }
+
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let next_order: i32 = conn.query_row(
+            "SELECT COALESCE(MAX(sort_order), 0) + 1 FROM canvases",
+            [],
+            |r| r.get(0),
+        )?;
+        conn.execute(
+            "INSERT INTO canvases (id, name, sort_order) VALUES (?1, ?2, ?3)",
+            params![clean_id, clean_name, next_order],
+        )?;
+        Ok(CanvasInfo {
+            id: clean_id.to_string(),
+            name: clean_name.to_string(),
+            sort_order: next_order,
+        })
+    }
+
+    pub fn rename_canvas(&self, id: &str, name: &str) -> Result<bool, BusError> {
+        let clean_name = name.trim();
+        if clean_name.is_empty() {
+            return Err(BusError::InvalidCanvas(
+                "canvas name cannot be empty".into(),
+            ));
+        }
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let affected = conn.execute(
+            "UPDATE canvases SET name = ?1 WHERE id = ?2",
+            params![clean_name, id],
+        )?;
+        Ok(affected > 0)
+    }
+
+    pub fn delete_canvas(&self, id: &str) -> Result<bool, BusError> {
+        if id == DEFAULT_CANVAS_ID {
+            return Err(BusError::InvalidCanvas(
+                "cannot delete default canvas".into(),
+            ));
+        }
         let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
         conn.execute(
-            "INSERT INTO canvas_layout (widget_id, x, y, w, h, visible, z_index)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
-             ON CONFLICT(widget_id) DO UPDATE SET
+            "DELETE FROM canvas_layout WHERE canvas_id = ?1",
+            params![id],
+        )?;
+        let affected = conn.execute("DELETE FROM canvases WHERE id = ?1", params![id])?;
+        Ok(affected > 0)
+    }
+
+    pub fn upsert_layout(&self, item: &CanvasLayoutItem) -> Result<(), BusError> {
+        let canvas_id = if item.canvas_id.trim().is_empty() {
+            DEFAULT_CANVAS_ID
+        } else {
+            item.canvas_id.as_str()
+        };
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        conn.execute(
+            "INSERT INTO canvas_layout (canvas_id, widget_id, x, y, w, h, visible, z_index)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+             ON CONFLICT(canvas_id, widget_id) DO UPDATE SET
                x = excluded.x,
                y = excluded.y,
                w = excluded.w,
@@ -201,6 +338,7 @@ impl StateStore {
                visible = excluded.visible,
                z_index = excluded.z_index",
             params![
+                canvas_id,
                 item.widget_id,
                 item.x,
                 item.y,
@@ -216,17 +354,20 @@ impl StateStore {
     pub fn list_layouts(&self) -> Result<Vec<CanvasLayoutItem>, BusError> {
         let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
         let mut stmt = conn.prepare(
-            "SELECT widget_id, x, y, w, h, visible, z_index FROM canvas_layout ORDER BY z_index ASC",
+            "SELECT canvas_id, widget_id, x, y, w, h, visible, z_index
+             FROM canvas_layout
+             ORDER BY canvas_id ASC, z_index ASC",
         )?;
         let rows = stmt.query_map([], |r| {
             Ok(CanvasLayoutItem {
-                widget_id: r.get(0)?,
-                x: r.get(1)?,
-                y: r.get(2)?,
-                w: r.get(3)?,
-                h: r.get(4)?,
-                visible: r.get::<_, i32>(5)? != 0,
-                z_index: r.get(6)?,
+                canvas_id: r.get(0)?,
+                widget_id: r.get(1)?,
+                x: r.get(2)?,
+                y: r.get(3)?,
+                w: r.get(4)?,
+                h: r.get(5)?,
+                visible: r.get::<_, i32>(6)? != 0,
+                z_index: r.get(7)?,
             })
         })?;
         let mut out = Vec::new();
@@ -234,6 +375,54 @@ impl StateStore {
             out.push(row?);
         }
         Ok(out)
+    }
+
+    pub fn list_layouts_for_canvas(
+        &self,
+        canvas_id: &str,
+    ) -> Result<Vec<CanvasLayoutItem>, BusError> {
+        let cid = if canvas_id.trim().is_empty() {
+            DEFAULT_CANVAS_ID
+        } else {
+            canvas_id
+        };
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let mut stmt = conn.prepare(
+            "SELECT canvas_id, widget_id, x, y, w, h, visible, z_index
+             FROM canvas_layout
+             WHERE canvas_id = ?1
+             ORDER BY z_index ASC",
+        )?;
+        let rows = stmt.query_map(params![cid], |r| {
+            Ok(CanvasLayoutItem {
+                canvas_id: r.get(0)?,
+                widget_id: r.get(1)?,
+                x: r.get(2)?,
+                y: r.get(3)?,
+                w: r.get(4)?,
+                h: r.get(5)?,
+                visible: r.get::<_, i32>(6)? != 0,
+                z_index: r.get(7)?,
+            })
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row?);
+        }
+        Ok(out)
+    }
+
+    pub fn remove_layout_from_canvas(
+        &self,
+        canvas_id: &str,
+        widget_id: &str,
+    ) -> Result<bool, BusError> {
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let affected = conn.execute(
+            "DELETE FROM canvas_layout WHERE canvas_id = ?1 AND widget_id = ?2",
+            params![canvas_id, widget_id],
+        )?;
+        Ok(affected > 0)
     }
 
     pub fn upsert_encrypted_secret(
@@ -284,5 +473,165 @@ impl StateStore {
             out.push(row?);
         }
         Ok(out)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    use widget_pkg::{RendererKind, WidgetManifest, WidgetPermissions, WidgetSize};
+
+    fn sample_widget(id: &str, name: &str) -> WidgetPackage {
+        WidgetPackage {
+            manifest: WidgetManifest {
+                schema_version: "1.0".into(),
+                id: id.into(),
+                name: name.into(),
+                version: "0.1.0".into(),
+                author: "test".into(),
+                renderer: RendererKind::Schema,
+                default_size: WidgetSize { w: 280, h: 160 },
+                topics: vec![],
+                sources: vec![],
+                permissions: WidgetPermissions::default(),
+                config_schema: json!({}),
+                actions: vec![],
+            },
+            logic_js: None,
+            view_js: "export function render() { return false; }".into(),
+        }
+    }
+
+    #[test]
+    fn multi_canvas_holds_independent_card_sets_and_delete_preserves_widgets() {
+        let store = StateStore::open_in_memory().expect("in-memory store");
+
+        // Default canvas is auto-seeded
+        let canvases = store.list_canvases().expect("list canvases");
+        assert_eq!(canvases.len(), 1);
+        assert_eq!(canvases[0].id, DEFAULT_CANVAS_ID);
+        assert_eq!(canvases[0].name, "默认画布");
+
+        // Create two custom canvases
+        let dev = store
+            .create_canvas("dev-ops", "开发监控")
+            .expect("create dev canvas");
+        let fin = store
+            .create_canvas("finance", "行情看板")
+            .expect("create finance canvas");
+        assert!(dev.sort_order > 0);
+        assert!(fin.sort_order > dev.sort_order);
+
+        // Rename custom canvas
+        assert!(store.rename_canvas("finance", "资产监控").expect("rename"));
+        let canvases = store.list_canvases().expect("list canvases");
+        assert_eq!(canvases.len(), 3);
+        assert_eq!(canvases[2].name, "资产监控");
+
+        // Install two widgets
+        let w1 = sample_widget("com.pulsehub.w1", "Widget 1");
+        let w2 = sample_widget("com.pulsehub.w2", "Widget 2");
+        store.upsert_widget(&w1, 1000).expect("upsert w1");
+        store.upsert_widget(&w2, 1001).expect("upsert w2");
+
+        // Place w1 + w2 on default, only w2 (at different coords) on dev-ops
+        store
+            .upsert_layout(&CanvasLayoutItem {
+                canvas_id: DEFAULT_CANVAS_ID.into(),
+                widget_id: "com.pulsehub.w1".into(),
+                x: 60.0,
+                y: 80.0,
+                w: 300,
+                h: 180,
+                visible: true,
+                z_index: 1,
+            })
+            .expect("layout default w1");
+        store
+            .upsert_layout(&CanvasLayoutItem {
+                canvas_id: DEFAULT_CANVAS_ID.into(),
+                widget_id: "com.pulsehub.w2".into(),
+                x: 400.0,
+                y: 80.0,
+                w: 300,
+                h: 180,
+                visible: true,
+                z_index: 2,
+            })
+            .expect("layout default w2");
+        store
+            .upsert_layout(&CanvasLayoutItem {
+                canvas_id: "dev-ops".into(),
+                widget_id: "com.pulsehub.w2".into(),
+                x: 120.0,
+                y: 140.0,
+                w: 360,
+                h: 220,
+                visible: true,
+                z_index: 1,
+            })
+            .expect("layout dev-ops w2");
+
+        let default_layouts = store
+            .list_layouts_for_canvas(DEFAULT_CANVAS_ID)
+            .expect("default layouts");
+        assert_eq!(default_layouts.len(), 2);
+
+        let dev_layouts = store
+            .list_layouts_for_canvas("dev-ops")
+            .expect("dev layouts");
+        assert_eq!(dev_layouts.len(), 1);
+        assert_eq!(dev_layouts[0].widget_id, "com.pulsehub.w2");
+        assert_eq!(dev_layouts[0].x, 120.0);
+
+        let fin_layouts = store
+            .list_layouts_for_canvas("finance")
+            .expect("finance layouts");
+        assert!(fin_layouts.is_empty());
+
+        // Removing w2 from default canvas does NOT affect dev-ops or widget package
+        assert!(store
+            .remove_layout_from_canvas(DEFAULT_CANVAS_ID, "com.pulsehub.w2")
+            .expect("remove from default"));
+        assert_eq!(
+            store
+                .list_layouts_for_canvas(DEFAULT_CANVAS_ID)
+                .expect("default after remove")
+                .len(),
+            1
+        );
+        assert_eq!(
+            store
+                .list_layouts_for_canvas("dev-ops")
+                .expect("dev still has w2")
+                .len(),
+            1
+        );
+        assert!(store
+            .get_widget("com.pulsehub.w2")
+            .expect("get w2")
+            .is_some());
+
+        // Deleting default canvas is forbidden
+        assert!(matches!(
+            store.delete_canvas(DEFAULT_CANVAS_ID),
+            Err(BusError::InvalidCanvas(_))
+        ));
+
+        // Deleting dev-ops cleans its layouts without deleting the widget packages
+        assert!(store.delete_canvas("dev-ops").expect("delete dev-ops"));
+        assert!(store
+            .list_layouts_for_canvas("dev-ops")
+            .expect("dev layouts cleared")
+            .is_empty());
+        assert_eq!(store.list_widgets().expect("widgets intact").len(), 2);
+        assert_eq!(
+            store
+                .list_layouts_for_canvas(DEFAULT_CANVAS_ID)
+                .expect("default intact")
+                .len(),
+            1
+        );
     }
 }
