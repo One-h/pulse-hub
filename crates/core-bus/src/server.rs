@@ -216,6 +216,7 @@ async fn handle_ws_socket(socket: WebSocket, bus: EventBus) {
     let mut verify_rx = bus.verify_broker().subscribe_requests();
     let mut context_rx = bus.context_broker().subscribe_requests();
     let mut notif_rx = bus.notifications().subscribe_triggers();
+    let mut routing_rx = bus.notifications().subscribe_routing_updates();
     let initial_hitl = bus.hitl().snapshot();
 
     let send_task = tokio::spawn(async move {
@@ -267,6 +268,14 @@ async fn handle_ws_socket(socket: WebSocket, bus: EventBus) {
                     Ok(trigger) => serde_json::to_string(&json!({
                         "type": "notification.fired",
                         "notification": trigger,
+                    })).ok(),
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                    Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                },
+                res = routing_rx.recv() => match res {
+                    Ok(entry) => serde_json::to_string(&json!({
+                        "type": "acp.routing.updated",
+                        "entry": entry,
                     })).ok(),
                     Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
                     Err(tokio::sync::broadcast::error::RecvError::Closed) => break,

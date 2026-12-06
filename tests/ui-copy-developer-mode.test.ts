@@ -498,6 +498,35 @@ describe('Issue #80: UI Copy Guidelines, Developer Mode Gating & Human Error Wra
     }
   });
 
+  it('gates internal routing identifiers in Notification Rules Settings behind Developer Mode', () => {
+    const baseProps = createSettingsProps({
+      tab: 'notifications',
+      notificationSettings: { notificationsMuted: false, autoRoutingPaused: true },
+    });
+    const defaultHtml = renderToStaticMarkup(
+      React.createElement(
+        I18nProvider,
+        { locale: 'zh-CN' },
+        React.createElement(SettingsModal, { ...baseProps, developerMode: false }),
+      ),
+    );
+    expect(defaultHtml).not.toContain('autoRoutingPaused');
+    expect(defaultHtml).not.toContain('routeToAcpSession');
+    expect(defaultHtml).not.toContain('dedupKeyTemplate');
+    for (const banned of BANNED_DEFAULT_JARGON) {
+      expect(defaultHtml).not.toContain(banned);
+    }
+
+    const devHtml = renderToStaticMarkup(
+      React.createElement(
+        I18nProvider,
+        { locale: 'zh-CN' },
+        React.createElement(SettingsModal, { ...baseProps, developerMode: true }),
+      ),
+    );
+    expect(devHtml).toContain('autoRoutingPaused');
+  });
+
   it('keeps ACP drawer and session timeline awareness free of raw jargon in default mode while exposing coordinates in developer mode', () => {
     const emptyRuntime = createInitialAcpRuntimeState('idle');
 

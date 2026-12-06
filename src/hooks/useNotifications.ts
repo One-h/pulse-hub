@@ -1,16 +1,20 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import {
+  buildPreviewAcpDispatchAndHistory,
   buildPreviewTriggerAndHistory,
+  clearPreviewDedupForRule,
   collectDiscoveredTopics,
   createEmptyPreviewRuleRuntime,
   DEFAULT_NOTIFICATION_SETTINGS,
   evaluatePreviewEventAgainstRules,
+  loadPreviewAcpRoutingHistory,
   loadPreviewNotificationHistory,
   loadPreviewNotificationRules,
   loadPreviewNotificationSettings,
   MAX_PREVIEW_NOTIFICATION_HISTORY,
   presetToNotificationRule,
+  savePreviewAcpRoutingHistory,
   savePreviewNotificationHistory,
   savePreviewNotificationRules,
   savePreviewNotificationSettings,
@@ -19,6 +23,8 @@ import type { PulseSignal, WidgetAlertHighlight } from '../components/HybridCanv
 import type { NotificationTopicFilter } from '../components/settings/NotificationsTab';
 import type { SettingsTab } from '../components/SettingsModal';
 import type {
+  AcpRouteDispatchEvent,
+  AcpRoutingHistoryEntry,
   BusEvent,
   EdgeDirection,
   NotificationHistoryEntry,
@@ -34,10 +40,20 @@ import { getDictionary, getCurrentLocale, resolveWidgetName } from '../i18n';
 import type { ShowToastFn } from './useToast';
 import { isTauriRuntime } from './useDesktopSettings';
 
+export interface PreviewAcpRouteDeliveryResult {
+  ok: boolean;
+  sessionLabel?: string;
+  error?: string;
+}
+
 export interface UseNotificationsParams {
   activeThemeRef: React.MutableRefObject<DesignTokens>;
   bundlesRef: React.MutableRefObject<WidgetBundleDto[]>;
   recentTopicEventsRef: React.MutableRefObject<Record<string, BusEvent>>;
+  emitPulseEventsRef?: React.MutableRefObject<(events: readonly BusEvent[]) => void>;
+  deliverPreviewAcpRouteRef?: React.MutableRefObject<
+    (dispatch: AcpRouteDispatchEvent) => Promise<PreviewAcpRouteDeliveryResult>
+  >;
   onSummonEdge: (edge: EdgeDirection | null) => Promise<void>;
   setConfigTargetId: React.Dispatch<React.SetStateAction<string | null>>;
   setSettingsTab: React.Dispatch<React.SetStateAction<SettingsTab>>;
@@ -46,13 +62,15 @@ export interface UseNotificationsParams {
 }
 
 /**
- * Manage Event Bus notification rules, global quiet settings, unread alert history,
- * card alert highlights, and preview-mode rule evaluation.
+ * Manage Event Bus notification rules, global quiet/routing-pause settings, unread alert history,
+ * ACP routing history, card alert highlights, and preview-mode rule evaluation.
  */
 export function useNotifications({
   activeThemeRef,
   bundlesRef,
   recentTopicEventsRef,
+  emitPulseEventsRef,
+  deliverPreviewAcpRouteRef,
   onSummonEdge,
   setConfigTargetId,
   setSettingsTab,
@@ -69,6 +87,9 @@ export function useNotifications({
   const [notificationHistory, setNotificationHistory] = useState<NotificationHistoryEntry[]>(() =>
     isTauriRuntime() ? [] : loadPreviewNotificationHistory(),
   );
+  const [acpRoutingHistory, setAcpRoutingHistory] = useState<AcpRoutingHistoryEntry[]>(() =>
+    isTauriRuntime() ? [] : loadPreviewAcpRoutingHistory(),
+  );
   const [busTopics, setBusTopics] = useState<TopicSummary[]>([]);
   const [notificationTopicFilter, setNotificationTopicFilter] =
     useState<NotificationTopicFilter | null>(null);
@@ -82,6 +103,8 @@ export function useNotifications({
   notificationSettingsRef.current = notificationSettings;
   const notificationHistoryRef = useRef<NotificationHistoryEntry[]>(notificationHistory);
   notificationHistoryRef.current = notificationHistory;
+  const acpRoutingHistoryRef = useRef<AcpRoutingHistoryEntry[]>(acpRoutingHistory);
+  acpRoutingHistoryRef.current = acpRoutingHistory;
   const seenNotificationIdsRef = useRef<Set<string>>(new Set());
   const previewRuleRuntimeRef = useRef(createEmptyPreviewRuleRuntime());
   const onSummonEdgeRef = useRef(onSummonEdge);
@@ -92,12 +115,15 @@ export function useNotifications({
       const rules = loadPreviewNotificationRules();
       const nSettings = loadPreviewNotificationSettings();
       const history = loadPreviewNotificationHistory();
+      const routingHistory = loadPreviewAcpRoutingHistory();
       notificationRulesRef.current = rules;
       notificationSettingsRef.current = nSettings;
       notificationHistoryRef.current = history;
+      acpRoutingHistoryRef.current = routingHistory;
       setNotificationRules(rules);
       setNotificationSettings(nSettings);
       setNotificationHistory(history);
+      setAcpRoutingHistory(routingHistory);
       const previewTopics: TopicSummary[] = Object.values(recentTopicEventsRef.current).map(
         (evt) => ({
           topic: evt.topic,
@@ -110,18 +136,23 @@ export function useNotifications({
     }
 
     try {
-      const [rules, nSettings, history, topics] = await Promise.all([
+      const [rules, nSettings, history, routingHistory, topics] = await Promise.all([
         invoke<NotificationRule[]>('list_notification_rules'),
         invoke<NotificationSettings>('get_notification_settings'),
         invoke<NotificationHistoryEntry[]>('list_notification_history', { limit: 100 }),
+        invoke<AcpRoutingHistoryEntry[]>('list_acp_routing_history', { limit: 100 }).catch(
+          () => [],
+        ),
         invoke<TopicSummary[]>('list_bus_topics'),
       ]);
       notificationRulesRef.current = rules;
       notificationSettingsRef.current = nSettings;
       notificationHistoryRef.current = history;
+      acpRoutingHistoryRef.current = routingHistory;
       setNotificationRules(rules);
       setNotificationSettings(nSettings);
       setNotificationHistory(history);
+      setAcpRoutingHistory(routingHistory);
       setBusTopics(topics);
 
       setHighlightedWidgets((prev) => {
@@ -149,6 +180,95 @@ export function useNotifications({
     notificationSettingsRef.current = next;
     setNotificationSettings(next);
   }, []);
+
+  const applyAcpRoutingHistoryUpdate = useCallback((entry: AcpRoutingHistoryEntry) => {
+    const prev = acpRoutingHistoryRef.current;
+    const exists = prev.some((item) => item.id === entry.id);
+    const next = exists
+      ? prev.map((item) => (item.id === entry.id ? entry : item))
+      : [entry, ...prev].slice(0, MAX_PREVIEW_NOTIFICATION_HISTORY);
+    acpRoutingHistoryRef.current = next;
+    setAcpRoutingHistory(next);
+    if (!isTauriRuntime()) {
+      savePreviewAcpRoutingHistory(next);
+    }
+  }, []);
+
+  const dispatchPreviewAcpRoutes = useCallback(
+    (
+      dispatches: readonly AcpRouteDispatchEvent[],
+      pendingEntries: readonly AcpRoutingHistoryEntry[],
+      skippedEntries: readonly AcpRoutingHistoryEntry[],
+    ) => {
+      if (
+        dispatches.length === 0 &&
+        pendingEntries.length === 0 &&
+        skippedEntries.length === 0
+      ) {
+        return;
+      }
+      const mergedInitial = [
+        ...pendingEntries.slice().reverse(),
+        ...skippedEntries.slice().reverse(),
+        ...acpRoutingHistoryRef.current,
+      ].slice(0, MAX_PREVIEW_NOTIFICATION_HISTORY);
+      acpRoutingHistoryRef.current = mergedInitial;
+      setAcpRoutingHistory(mergedInitial);
+      savePreviewAcpRoutingHistory(mergedInitial);
+
+      for (const dispatch of dispatches) {
+        const entry = pendingEntries.find((item) => item.id === dispatch.historyId);
+        if (!deliverPreviewAcpRouteRef?.current) {
+          if (entry) {
+            applyAcpRoutingHistoryUpdate({
+              ...entry,
+              status: 'failed',
+              errorMessage: getDictionary().notificationRules.routeFailedMissingTarget,
+            });
+          }
+          continue;
+        }
+        void deliverPreviewAcpRouteRef.current(dispatch).then((res) => {
+          if (res.ok) {
+            if (entry) {
+              applyAcpRoutingHistoryUpdate({
+                ...entry,
+                targetSessionLabel: res.sessionLabel ?? entry.targetSessionLabel ?? null,
+                status: 'delivered',
+                errorMessage: null,
+              });
+            }
+            emitPulseEventsRef?.current?.([
+              {
+                topic: 'hub.notification.routed',
+                payload: {
+                  historyId: dispatch.historyId,
+                  ruleId: dispatch.ruleId,
+                  ruleName: dispatch.ruleName,
+                  topic: dispatch.topic,
+                  sourceWidgetId: dispatch.sourceWidgetId ?? null,
+                  targetSessionId: dispatch.targetSessionId,
+                  targetSessionLabel: res.sessionLabel ?? null,
+                  isTest: dispatch.isTest,
+                  routedAt: dispatch.routedAt,
+                },
+                ts: dispatch.routedAt,
+                source: `rule:${dispatch.ruleId}`,
+              },
+            ]);
+          } else if (entry) {
+            applyAcpRoutingHistoryUpdate({
+              ...entry,
+              status: 'failed',
+              errorMessage:
+                res.error || getDictionary().notificationRules.routeFailedMissingTarget,
+            });
+          }
+        });
+      }
+    },
+    [applyAcpRoutingHistoryUpdate, deliverPreviewAcpRouteRef, emitPulseEventsRef],
+  );
 
   const applyNotificationTrigger = useCallback(
     (trigger: NotificationTriggerEvent, skipHistoryAppend = false) => {
@@ -225,6 +345,9 @@ export function useNotifications({
   const evaluatePreviewEvents = useCallback(
     (events: readonly BusEvent[]): number => {
       const previewTriggers: NotificationTriggerEvent[] = [];
+      const allDispatches: AcpRouteDispatchEvent[] = [];
+      const allPending: AcpRoutingHistoryEntry[] = [];
+      const allSkipped: AcpRoutingHistoryEntry[] = [];
       for (const evt of events) {
         const res = evaluatePreviewEventAgainstRules(
           evt,
@@ -233,6 +356,9 @@ export function useNotifications({
           previewRuleRuntimeRef.current,
         );
         previewTriggers.push(...res.triggers);
+        allDispatches.push(...res.acpDispatches);
+        allPending.push(...res.pendingRoutingEntries);
+        allSkipped.push(...res.skippedRoutingEntries);
       }
       for (const trigger of previewTriggers) {
         applyNotificationTrigger(trigger);
@@ -240,9 +366,10 @@ export function useNotifications({
           void onSummonEdgeRef.current(trigger.summonEdge);
         }
       }
-      return previewTriggers.length;
+      dispatchPreviewAcpRoutes(allDispatches, allPending, allSkipped);
+      return previewTriggers.length + allDispatches.length;
     },
-    [applyNotificationTrigger],
+    [applyNotificationTrigger, dispatchPreviewAcpRoutes],
   );
 
   const handleSaveNotificationRule = useCallback(
@@ -308,6 +435,7 @@ export function useNotifications({
         notificationRulesRef.current = next;
         setNotificationRules(next);
         savePreviewNotificationRules(next);
+        clearPreviewDedupForRule(id);
         showToast(getDictionary().toasts.notifDeletedRule);
         return;
       }
@@ -344,10 +472,31 @@ export function useNotifications({
           ts: Date.now(),
           source: 'preview:test-fire',
         };
-        const { trigger } = buildPreviewTriggerAndHistory(rule, sampleEvt, Date.now(), true);
-        applyNotificationTrigger(trigger);
-        if (trigger.summonEdge) {
-          void onSummonEdgeRef.current(trigger.summonEdge);
+        const acpAction = rule.actions.routeToAcpSession;
+        const hasAcpRoute = Boolean(acpAction?.enabled && acpAction.targetSessionId.trim());
+        const hasExplicitAlert =
+          Boolean(rule.actions.osNotification?.enabled) ||
+          Boolean(rule.actions.highlightWidgetId) ||
+          Boolean(rule.actions.summonEdge);
+        const now = Date.now();
+        if (hasExplicitAlert || !hasAcpRoute) {
+          const { trigger } = buildPreviewTriggerAndHistory(rule, sampleEvt, now, true);
+          applyNotificationTrigger(trigger);
+          if (trigger.summonEdge) {
+            void onSummonEdgeRef.current(trigger.summonEdge);
+          }
+        }
+        if (hasAcpRoute && acpAction) {
+          const { dispatch, history } = buildPreviewAcpDispatchAndHistory(
+            rule,
+            sampleEvt,
+            acpAction,
+            null,
+            now,
+            true,
+          );
+          dispatchPreviewAcpRoutes([dispatch], [history], []);
+          showToast(dict.toasts.notifTestTriggered(rule.name), 'success');
         }
         return;
       }
@@ -358,22 +507,36 @@ export function useNotifications({
           rule: target.rule ?? null,
         });
         applyNotificationTrigger(trigger);
+        await refreshNotificationData();
         showToast(getDictionary().toasts.notifTestTriggered(trigger.ruleName), 'success');
       } catch (err) {
         showToast(getDictionary().toasts.notifTestFailed, 'error', { details: err });
       }
     },
-    [applyNotificationTrigger, recentTopicEventsRef, showToast],
+    [
+      applyNotificationTrigger,
+      dispatchPreviewAcpRoutes,
+      recentTopicEventsRef,
+      refreshNotificationData,
+      showToast,
+    ],
   );
 
   const handleUpdateNotificationSettings = useCallback(
     async (next: NotificationSettings) => {
+      const prevPaused = Boolean(notificationSettingsRef.current.autoRoutingPaused);
+      const nextPaused = Boolean(next.autoRoutingPaused);
+      const pauseChanged = prevPaused !== nextPaused;
       if (!isTauriRuntime()) {
         notificationSettingsRef.current = next;
         setNotificationSettings(next);
         savePreviewNotificationSettings(next);
         const { toasts } = getDictionary();
-        showToast(next.notificationsMuted ? toasts.notifMutedOn : toasts.notifSettingsUpdated);
+        if (pauseChanged) {
+          showToast(nextPaused ? toasts.notifRoutingPaused : toasts.notifRoutingResumed);
+        } else {
+          showToast(next.notificationsMuted ? toasts.notifMutedOn : toasts.notifSettingsUpdated);
+        }
         return;
       }
 
@@ -384,13 +547,50 @@ export function useNotifications({
         notificationSettingsRef.current = saved;
         setNotificationSettings(saved);
         const { toasts } = getDictionary();
-        showToast(saved.notificationsMuted ? toasts.notifMutedOn : toasts.notifSettingsUpdated);
+        if (pauseChanged) {
+          showToast(
+            saved.autoRoutingPaused ? toasts.notifRoutingPaused : toasts.notifRoutingResumed,
+          );
+        } else {
+          showToast(saved.notificationsMuted ? toasts.notifMutedOn : toasts.notifSettingsUpdated);
+        }
       } catch (err) {
         showToast(getDictionary().toasts.notifSettingsFailed, 'error', { details: err });
       }
     },
     [showToast],
   );
+
+  const handleToggleAutoRoutingPaused = useCallback(
+    async (paused?: boolean) => {
+      const cur = notificationSettingsRef.current;
+      const nextPaused = paused !== undefined ? paused : !cur.autoRoutingPaused;
+      await handleUpdateNotificationSettings({
+        ...cur,
+        autoRoutingPaused: nextPaused,
+      });
+    },
+    [handleUpdateNotificationSettings],
+  );
+
+  const handleClearAcpRoutingHistory = useCallback(async () => {
+    if (!isTauriRuntime()) {
+      acpRoutingHistoryRef.current = [];
+      setAcpRoutingHistory([]);
+      savePreviewAcpRoutingHistory([]);
+      showToast(getDictionary().toasts.notifClearedRoutingHistory);
+      return;
+    }
+
+    try {
+      await invoke<number>('clear_acp_routing_history');
+      acpRoutingHistoryRef.current = [];
+      setAcpRoutingHistory([]);
+      showToast(getDictionary().toasts.notifClearedRoutingHistory);
+    } catch (err) {
+      showToast(getDictionary().toasts.notifClearHistoryFailed, 'error', { details: err });
+    }
+  }, [showToast]);
 
   const handleMarkNotificationHistoryRead = useCallback(
     async (id?: string) => {
@@ -522,6 +722,7 @@ export function useNotifications({
     notificationRules,
     notificationSettings,
     notificationHistory,
+    acpRoutingHistory,
     busTopics,
     notificationTopicFilter,
     unreadNotificationCount,
@@ -529,14 +730,17 @@ export function useNotifications({
     refreshNotificationData,
     applyNotificationSettings,
     applyNotificationTrigger,
+    applyAcpRoutingHistoryUpdate,
     evaluatePreviewEvents,
     handleSaveNotificationRule,
     handleToggleNotificationRule,
     handleDeleteNotificationRule,
     handleTestFireNotificationRule,
     handleUpdateNotificationSettings,
+    handleToggleAutoRoutingPaused,
     handleMarkNotificationHistoryRead,
     handleClearNotificationHistory,
+    handleClearAcpRoutingHistory,
     handleOpenNotificationsForWidget,
     handleEnableNotificationPreset,
     handleDismissWidgetHighlight,

@@ -28,11 +28,24 @@ fn main() {
             let handle = app.handle().clone();
             let ctx = app.state::<AppContext>();
             let mut acp_rx = ctx.acp_pool.subscribe();
+            let acp_handle = handle.clone();
             let _ = ctx.bus.spawn_source(async move {
                 loop {
                     match acp_rx.recv().await {
                         Ok(evt) => {
-                            let _ = handle.emit("acp-event", &evt);
+                            let _ = acp_handle.emit("acp-event", &evt);
+                        }
+                        Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                        Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                    }
+                }
+            });
+            let mut routing_rx = ctx.bus.notifications().subscribe_routing_updates();
+            let _ = ctx.bus.spawn_source(async move {
+                loop {
+                    match routing_rx.recv().await {
+                        Ok(entry) => {
+                            let _ = handle.emit("acp-routing-updated", &entry);
                         }
                         Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
                         Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
@@ -135,6 +148,8 @@ fn main() {
             commands::list_notification_history,
             commands::mark_notification_history_read,
             commands::clear_notification_history,
+            commands::list_acp_routing_history,
+            commands::clear_acp_routing_history,
             commands::list_hitl_cards,
             commands::submit_hitl_response,
             commands::dismiss_hitl_present_card,

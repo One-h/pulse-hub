@@ -1,0 +1,77 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "AcpRoutingHistoryEntry",
+  "type": "object",
+  "required": [
+    "id",
+    "routedAt",
+    "ruleId",
+    "ruleName",
+    "status",
+    "targetSessionId",
+    "topic"
+  ],
+  "properties": {
+    "dedupKey": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "errorMessage": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "id": {
+      "type": "string"
+    },
+    "renderedPromptPreview": {
+      "default": "",
+      "type": "string"
+    },
+    "routedAt": {
+      "type": "integer",
+      "format": "int64"
+    },
+    "ruleId": {
+      "type": "string"
+    },
+    "ruleName": {
+      "type": "string"
+    },
+    "sourceWidgetId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "status": {
+      "$ref": "#/definitions/AcpRouteStatus"
+    },
+    "targetSessionId": {
+      "type": "string"
+    },
+    "targetSessionLabel": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "topic": {
+      "type": "string"
+    }
+  },
+  "definitions": {
+    "AcpRouteStatus": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "delivered",
+        "dedup_skipped",
+        "failed"
+      ]
+    }
+  }
+}

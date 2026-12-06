@@ -2820,3 +2820,287 @@ rl.on('line', async (line) => {
     pool.shutdown_all().await;
     let _ = std::fs::remove_dir_all(&tmp_root);
 }
+
+#[tokio::test]
+async fn e2e_rule_event_routes_to_target_acp_session_with_dedup_pause_and_archived_guard() {
+    use core_bus::{
+        EventBus, MemorySecretResolver, NetworkProxy, StateStore, HUB_NOTIFICATION_ROUTED_TOPIC,
+    };
+    use core_protocol::{AcpEvent, AcpSessionPool, AcpSessionSpec};
+    use serde_json::json;
+    use std::sync::Arc;
+    use tokio::time::{timeout, Duration};
+    use widget_pkg::{
+        AcpPermissionMode, AcpRouteStatus, AcpSessionCardRecord, AcpSessionStatus,
+        ConditionMatchMode, ConditionOperator, NotificationActions, NotificationCondition,
+        NotificationRule, NotificationSettings, RouteToAcpSessionAction, DEFAULT_CANVAS_ID,
+    };
+
+    let tmp_root =
+        std::env::temp_dir().join(format!("pulse-hub-rule-acp-e2e-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp_root);
+    std::fs::create_dir_all(&tmp_root).expect("tmp root");
+
+    let mock_agent_js = r#"
+const readline = require('readline');
+const rl = readline.createInterface({ input: process.stdin });
+rl.on('line', (line) => {
+  if (!line.trim()) return;
+  const msg = JSON.parse(line);
+  if (msg.method === 'initialize') {
+    process.stdout.write(JSON.stringify({
+      jsonrpc: '2.0', id: msg.id,
+      result: { protocolVersion: 1, agentCapabilities: { loadSession: false } }
+    }) + '\n');
+  } else if (msg.method === 'session/new') {
+    process.stdout.write(JSON.stringify({
+      jsonrpc: '2.0', id: msg.id,
+      result: { sessionId: 'mock-acp-95' }
+    }) + '\n');
+  } else if (msg.method === 'session/prompt') {
+    const text = (msg.params?.prompt || []).map((b) => b.text || '').join('');
+    process.stdout.write(JSON.stringify({
+      jsonrpc: '2.0',
+      method: 'session/update',
+      params: {
+        sessionId: 'mock-acp-95',
+        update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Handled: ' + text } }
+      }
+    }) + '\n');
+    process.stdout.write(JSON.stringify({
+      jsonrpc: '2.0', id: msg.id, result: { stopReason: 'end_turn' }
+    }) + '\n');
+  }
+});
+"#;
+
+    let store = StateStore::open_in_memory().expect("store");
+    let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
+    let bus = EventBus::new(store.clone(), proxy);
+    let pool = Arc::new(AcpSessionPool::new(
+        bus.clone(),
+        "http://127.0.0.1:0/mcp".into(),
+        "tok".into(),
+    ));
+    bus.set_acp_route_deliverer(pool.clone());
+
+    let cwd_str = tmp_root.to_string_lossy().to_string();
+    let live_card = AcpSessionCardRecord {
+        session_id: "sess-route-live".into(),
+        canvas_id: DEFAULT_CANVAS_ID.into(),
+        title: "Ops Responder".into(),
+        engine: "claude".into(),
+        command: Some("node".into()),
+        args: vec!["-e".into(), mock_agent_js.into()],
+        cwd: cwd_str.clone(),
+        x: 120.0,
+        y: 120.0,
+        w: 440,
+        h: 360,
+        visible: true,
+        z_index: 1,
+        status: AcpSessionStatus::Idle,
+        last_error: None,
+        remote_session_id: None,
+        model: None,
+        parent_session_id: None,
+        model_id: None,
+        available_models: vec![],
+        model_switch_supported: true,
+        permission_mode: AcpPermissionMode::Ask,
+        timeline: vec![],
+        archived: false,
+        archived_at: None,
+        pinned: false,
+        created_at: 1000,
+        updated_at: 1000,
+    };
+    store
+        .upsert_acp_session(&live_card)
+        .expect("save live card");
+    pool.register_session(AcpSessionSpec {
+        session_id: live_card.session_id.clone(),
+        engine: live_card.engine.clone(),
+        title: live_card.title.clone(),
+        command: live_card.command.clone(),
+        args: live_card.args.clone(),
+        cwd: cwd_str.clone(),
+        interactive_permissions: true,
+        ..AcpSessionSpec::default()
+    })
+    .await;
+
+    let archived_card = AcpSessionCardRecord {
+        session_id: "sess-route-archived".into(),
+        title: "Archived Card".into(),
+        visible: false,
+        archived: true,
+        archived_at: Some(1500),
+        ..live_card.clone()
+    };
+    store
+        .upsert_acp_session(&archived_card)
+        .expect("save archived card");
+
+    let mut bus_rx = bus.subscribe();
+    let mut acp_rx = pool.subscribe();
+    let mut routing_rx = bus.notifications().subscribe_routing_updates();
+
+    bus.notifications()
+        .save_rule(&NotificationRule {
+            id: String::new(),
+            name: "Auto Triage".into(),
+            enabled: true,
+            topic: "ops.error".into(),
+            match_mode: ConditionMatchMode::All,
+            conditions: vec![NotificationCondition {
+                path: "level".into(),
+                op: ConditionOperator::Eq,
+                value: Some(json!("critical")),
+            }],
+            for_sec: 0,
+            cooldown_sec: 0,
+            dedup_key_template: Some("{{fingerprint}}".into()),
+            dedup_ttl_sec: 300,
+            actions: NotificationActions {
+                route_to_acp_session: Some(RouteToAcpSessionAction {
+                    enabled: true,
+                    target_session_id: "sess-route-live".into(),
+                    prompt_template: "Diagnose {{fingerprint}} in {{component}}".into(),
+                }),
+                ..Default::default()
+            },
+            source_widget_id: Some("com.example.sentry-like".into()),
+            created_at: 0,
+            updated_at: 0,
+        })
+        .expect("save live rule");
+
+    bus.publish(
+        "ops.error",
+        json!({ "level": "critical", "fingerprint": "FP-101", "component": "payments" }),
+        "widget:com.example.sentry-like",
+    );
+
+    let mut saw_user_prompt = false;
+    let mut saw_handled_chunk = false;
+    timeout(Duration::from_secs(5), async {
+        while !saw_user_prompt || !saw_handled_chunk {
+            if let Ok(ev) = acp_rx.recv().await {
+                if ev.session_id != "sess-route-live" {
+                    continue;
+                }
+                match ev.event {
+                    AcpEvent::UserPrompt {
+                        text, source_label, ..
+                    } if text == "Diagnose FP-101 in payments"
+                        && source_label.as_deref() == Some("Auto Triage") =>
+                    {
+                        saw_user_prompt = true;
+                    }
+                    AcpEvent::TextChunk { text }
+                        if text.contains("Handled: Diagnose FP-101 in payments") =>
+                    {
+                        saw_handled_chunk = true;
+                    }
+                    _ => {}
+                }
+            }
+        }
+    })
+    .await
+    .expect("live ACP turn timeout");
+
+    let routed_evt = timeout(Duration::from_secs(3), async {
+        loop {
+            if let Ok(evt) = bus_rx.recv().await {
+                if evt.topic == HUB_NOTIFICATION_ROUTED_TOPIC {
+                    return evt;
+                }
+            }
+        }
+    })
+    .await
+    .expect("routed bus event timeout");
+    assert_eq!(
+        routed_evt
+            .payload
+            .get("targetSessionId")
+            .and_then(|v| v.as_str()),
+        Some("sess-route-live")
+    );
+
+    bus.notifications()
+        .save_rule(&NotificationRule {
+            id: String::new(),
+            name: "Route To Archived".into(),
+            enabled: true,
+            topic: "ops.archived".into(),
+            match_mode: ConditionMatchMode::All,
+            conditions: Vec::new(),
+            for_sec: 0,
+            cooldown_sec: 0,
+            dedup_key_template: None,
+            dedup_ttl_sec: 0,
+            actions: NotificationActions {
+                route_to_acp_session: Some(RouteToAcpSessionAction {
+                    enabled: true,
+                    target_session_id: "sess-route-archived".into(),
+                    prompt_template: "Never arrives".into(),
+                }),
+                ..Default::default()
+            },
+            source_widget_id: None,
+            created_at: 0,
+            updated_at: 0,
+        })
+        .expect("save archived rule");
+
+    bus.publish("ops.archived", json!({}), "push:http");
+    let archived_fail = timeout(Duration::from_secs(3), async {
+        loop {
+            if let Ok(entry) = routing_rx.recv().await {
+                if entry.target_session_id == "sess-route-archived"
+                    && entry.status == AcpRouteStatus::Failed
+                {
+                    return entry;
+                }
+            }
+        }
+    })
+    .await
+    .expect("archived failure entry");
+    assert!(archived_fail
+        .error_message
+        .as_deref()
+        .unwrap_or_default()
+        .contains("archived"));
+
+    bus.notifications()
+        .update_settings(&NotificationSettings {
+            notifications_muted: false,
+            quiet_hours: None,
+            auto_routing_paused: true,
+        })
+        .expect("pause routing");
+    let before_count = bus
+        .notifications()
+        .list_acp_routing_history(50)
+        .expect("history before")
+        .len();
+    bus.publish(
+        "ops.error",
+        json!({ "level": "critical", "fingerprint": "FP-999", "component": "auth" }),
+        "push:http",
+    );
+    tokio::time::sleep(Duration::from_millis(120)).await;
+    let after_count = bus
+        .notifications()
+        .list_acp_routing_history(50)
+        .expect("history after")
+        .len();
+    assert_eq!(after_count, before_count);
+
+    pool.shutdown_all().await;
+    let _ = std::fs::remove_dir_all(&tmp_root);
+}

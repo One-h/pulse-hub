@@ -115,7 +115,12 @@ export interface UseAcpSessionsResult {
   creatingSession: boolean;
   loadSessions: () => Promise<void>;
   createSessionCard: (input: CreateAcpSessionCardInput) => Promise<AcpSessionCardRecord | null>;
-  sendPrompt: (sessionId: string, text: string) => Promise<void>;
+  sendPrompt: (sessionId: string, text: string, sourceLabel?: string) => Promise<void>;
+  sendRoutedPrompt: (
+    sessionId: string,
+    text: string,
+    sourceLabel?: string,
+  ) => Promise<{ ok: boolean; sessionLabel?: string; error?: string }>;
   cancelTurn: (sessionId: string) => Promise<void>;
   respondPermission: (
     sessionId: string,
@@ -804,7 +809,7 @@ export function useAcpSessions({
   );
 
   const sendPrompt = useCallback(
-    async (sessionId: string, text: string) => {
+    async (sessionId: string, text: string, sourceLabel?: string) => {
       const clean = text.trim();
       if (!clean) return;
       if (isTauriRuntime()) {
@@ -829,7 +834,7 @@ export function useAcpSessions({
       }
 
       suppressAutoQueueRef.current.delete(sessionId);
-      const nextState = appendUserPrompt(cur, clean);
+      const nextState = appendUserPrompt(cur, clean, Date.now(), sourceLabel);
       const nextMap = { ...runtimeRef.current, [sessionId]: nextState };
       runtimeRef.current = nextMap;
       setRuntimeById(nextMap);
@@ -849,6 +854,35 @@ export function useAcpSessions({
       await dispatchBackendPromptRef.current(sessionId, wirePrompt, clean, handleStreamEvent);
     },
     [handleStreamEvent, syncRecordState],
+  );
+
+  const sendRoutedPrompt = useCallback(
+    async (
+      sessionId: string,
+      text: string,
+      sourceLabel?: string,
+    ): Promise<{ ok: boolean; sessionLabel?: string; error?: string }> => {
+      const clean = text.trim();
+      const targetId = sessionId.trim();
+      if (!targetId || !clean) {
+        return {
+          ok: false,
+          error: getDictionary().notificationRules.routeFailedMissingTarget,
+        };
+      }
+      const record = sessionsRef.current.find((s) => s.sessionId === targetId);
+      if (!record || !record.visible) {
+        return {
+          ok: false,
+          error: getDictionary().notificationRules.routeFailedMissingTarget,
+        };
+      }
+      const sessionLabel =
+        record.title?.trim() || deriveDefaultAcpCardTitle(record.engine, record.cwd);
+      await sendPrompt(targetId, clean, sourceLabel);
+      return { ok: true, sessionLabel };
+    },
+    [sendPrompt],
   );
 
   const cancelTurn = useCallback(
@@ -1418,6 +1452,7 @@ export function useAcpSessions({
     loadSessions,
     createSessionCard,
     sendPrompt,
+    sendRoutedPrompt,
     cancelTurn,
     respondPermission,
     setSessionModel,

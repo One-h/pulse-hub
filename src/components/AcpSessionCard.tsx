@@ -37,6 +37,7 @@ export interface AcpSessionCardProps {
   activeCanvasName?: string;
   windowHidden?: boolean;
   isSelected: boolean;
+  arrivingColor?: string;
   dragPreview: DragPreviewState | null;
   resizingPreview: ResizingPreviewState | null;
   onShiftSelectPointerDown: (id: string, e: React.PointerEvent<HTMLDivElement>) => void;
@@ -70,6 +71,7 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = ({
   activeCanvasName,
   windowHidden = false,
   isSelected,
+  arrivingColor,
   dragPreview,
   resizingPreview,
   onShiftSelectPointerDown,
@@ -93,6 +95,7 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = ({
   const isPinned = Boolean(session.pinned);
   const displayW = isResizing && resizingPreview ? resizingPreview.w : session.w;
   const displayH = isResizing && resizingPreview ? resizingPreview.h : session.h;
+  const isPulseArriving = Boolean(arrivingColor);
   const clampedOrigin =
     isPinned && pinnedViewportBounds
       ? clampPinnedPosition(
@@ -129,23 +132,28 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = ({
         isDragged ? 'dragging' : '',
         isResizing ? 'widget-frame-resizing' : '',
         isSelected ? 'widget-frame-selected' : '',
+        isPulseArriving ? 'widget-frame-pulse-arrival' : '',
         windowHidden ? 'paused' : '',
       ]
         .filter(Boolean)
         .join(' ')}
       data-session-id={session.sessionId}
+      data-pulse-arrival={isPulseArriving ? 'true' : undefined}
       data-pinned={isPinned ? 'true' : 'false'}
       data-canvas-id={session.canvasId}
       data-active-canvas-id={activeCanvasId ?? session.canvasId}
       data-acp-status={effectiveStatus}
       data-acp-engine={engineMeta.id}
       onPointerDown={(e) => onShiftSelectPointerDown(session.sessionId, e)}
-      style={{
-        left: displayX,
-        top: displayY,
-        width: displayW,
-        zIndex: session.zIndex + (isSelected ? 10 : 0) + (isDragged || isResizing ? 20 : 0),
-      }}
+      style={
+        {
+          left: displayX,
+          top: displayY,
+          width: displayW,
+          zIndex: session.zIndex + (isSelected ? 10 : 0) + (isDragged || isResizing ? 20 : 0),
+          ...(arrivingColor ? { '--ph-pulse-color': arrivingColor } : {}),
+        } as React.CSSProperties
+      }
     >
       <div
         className="widget-drag-bar acp-card-header"

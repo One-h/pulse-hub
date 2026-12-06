@@ -259,6 +259,8 @@ export type AcpStreamEventPayload = {
       promptId?: string;
       text: string;
       source?: AcpDispatchSource | null;
+      sourceLabel?: string | null;
+      source_label?: string | null;
     }
   | { kind: 'queueUpdated'; queuedPrompts: AcpQueuedPromptItem[] }
   | { kind: 'textChunk'; text: string }
@@ -312,6 +314,7 @@ export type AcpTimelineItem =
       promptId?: string;
       text: string;
       source?: AcpDispatchSource | null;
+      sourceLabel?: string;
       ts: number;
     }
   | { id: string; kind: 'thought'; text: string; ts: number }
@@ -448,20 +451,32 @@ export function appendUserPrompt(
   prev: AcpSessionRuntimeState,
   text: string,
   ts = Date.now(),
-  options?: { promptId?: string; source?: AcpDispatchSource | null; keepStatus?: boolean },
+  optionsOrLabel?:
+    | string
+    | {
+        promptId?: string;
+        source?: AcpDispatchSource | null;
+        sourceLabel?: string | null;
+        keepStatus?: boolean;
+      },
 ): AcpSessionRuntimeState {
   const clean = text.trim();
   if (!clean) return prev;
+  const opts =
+    typeof optionsOrLabel === 'string'
+      ? { sourceLabel: optionsOrLabel }
+      : (optionsOrLabel ?? {});
   if (
-    options?.promptId &&
-    prev.items.some((item) => item.kind === 'user' && item.promptId === options.promptId)
+    opts.promptId &&
+    prev.items.some((item) => item.kind === 'user' && item.promptId === opts.promptId)
   ) {
     return prev;
   }
+  const cleanSourceLabel = opts.sourceLabel?.trim();
   const seq = prev.nextSeq;
   return {
     ...prev,
-    status: options?.keepStatus ? prev.status : 'running',
+    status: opts.keepStatus ? prev.status : 'running',
     lastError: null,
     nextSeq: seq + 1,
     items: [
@@ -469,9 +484,10 @@ export function appendUserPrompt(
       {
         id: `u-${seq}`,
         kind: 'user',
-        ...(options?.promptId ? { promptId: options.promptId } : {}),
+        ...(opts.promptId ? { promptId: opts.promptId } : {}),
         text: clean,
-        ...(options?.source ? { source: options.source } : {}),
+        ...(opts.source ? { source: opts.source } : {}),
+        ...(cleanSourceLabel ? { sourceLabel: cleanSourceLabel } : {}),
         ts,
       },
     ],
@@ -594,10 +610,11 @@ export function reduceAcpEvent(
 
   switch (ev.kind) {
     case 'userPrompt': {
+      const sourceLabel = (ev.sourceLabel ?? ev.source_label ?? '').trim() || undefined;
       return appendUserPrompt(prev, ev.text, ts, {
         promptId: ev.promptId,
         source: ev.source ?? null,
-        keepStatus: true,
+        sourceLabel,
       });
     }
 
@@ -831,14 +848,7 @@ export function reduceAcpEvent(
 }
 
 export type AcpDisplayBlock =
-  | {
-      id: string;
-      kind: 'user';
-      promptId?: string;
-      text: string;
-      source?: AcpDispatchSource | null;
-      ts: number;
-    }
+  | Extract<AcpTimelineItem, { kind: 'user' }>
   | { id: string; kind: 'assistant'; text: string; ts: number }
   | {
       id: string;

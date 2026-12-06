@@ -53,6 +53,10 @@ export interface LocaleDictionary {
     openSettingsTitle: string;
     settingsLabel: string;
     unreadRemindersTitle: (count: number) => string;
+    routingPauseLabel: string;
+    routingPausedLabel: string;
+    routingPauseTitle: string;
+    routingPausedTitle: string;
   };
   titleBar: {
     framelessToolbarAria: string;
@@ -349,6 +353,19 @@ export interface LocaleDictionary {
     cooldownSecLabel: string;
     cooldownSecLabelDev: string;
     cooldownSecAria: string;
+    routingPauseTitle: string;
+    routingPauseTitleDev: string;
+    routingPauseDesc: string;
+    routingPausePill: string;
+    routingPauseAria: string;
+    routingPausedStatus: string;
+    dedupKeyLabel: string;
+    dedupKeyLabelDev: string;
+    dedupKeyPlaceholder: string;
+    dedupKeyAria: string;
+    dedupTtlLabel: string;
+    dedupTtlLabelDev: string;
+    dedupTtlAria: string;
     osNotifyLabel: string;
     osTitleLabel: string;
     osTitleAria: string;
@@ -360,20 +377,45 @@ export interface LocaleDictionary {
     edgeSummonLabel: string;
     edgeSummonAria: string;
     noEdgeSummonOption: string;
+    acpRouteEnableLabel: string;
+    acpRouteEnableLabelDev: string;
+    acpTargetSessionLabel: string;
+    acpTargetSessionAria: string;
+    acpTargetSelectPlaceholder: string;
+    acpTargetNoSessionsOption: string;
+    acpTargetMissingOption: (id: string) => string;
+    acpPromptTemplateLabel: string;
+    acpPromptTemplateLabelDev: string;
+    acpPromptTemplateAria: string;
+    acpPromptTemplatePlaceholder: string;
     testDraftBtn: string;
     saveRuleBtn: string;
     emptyFilteredRules: (widgetName: string) => string;
     emptyAllRules: string;
     enableRuleAria: (name: string) => string;
     mutedTestWarnToast: string;
+    pausedTestWarnToast: string;
     testTriggerBtn: string;
     osNotifyChip: string;
     highlightChip: (widgetName: string) => string;
+    acpRouteChip: (targetLabel: string) => string;
+    dedupSuffix: (sec: number) => string;
     historyTitle: (count: number) => string;
     unreadCountPill: (count: number) => string;
     markAllReadBtn: string;
     clearHistoryBtn: string;
     emptyHistory: string;
+    routingHistoryTitle: (count: number) => string;
+    clearRoutingHistoryBtn: string;
+    emptyRoutingHistory: string;
+    routingStatusLabels: {
+      pending: string;
+      delivered: string;
+      dedup_skipped: string;
+      failed: string;
+    };
+    dedupKeyChip: (key: string) => string;
+    routeTargetMissingLabel: (id: string) => string;
     unreadDotAria: string;
     testBadge: string;
     rulePrefix: (name: string) => string;
@@ -387,6 +429,7 @@ export interface LocaleDictionary {
     validationTopicInvalid: string;
     validationPathRequired: string;
     validationNumberRequired: (path: string) => string;
+    validationAcpTargetRequired: string;
   };
   agentTab: {
     introBeforeCode: string;
@@ -571,6 +614,7 @@ export interface LocaleDictionary {
     defaultWebhookOsTitle: string;
     sampleHistoryTitle: string;
     sampleHistoryBody: string;
+    routeFailedMissingTarget: string;
   };
   actionConfirm: {
     dialogAria: (label: string) => string;
@@ -732,9 +776,12 @@ export interface LocaleDictionary {
     notifTestTriggered: (ruleName: string) => string;
     notifTestFailed: string;
     notifMutedOn: string;
+    notifRoutingPaused: string;
+    notifRoutingResumed: string;
     notifSettingsUpdated: string;
     notifSettingsFailed: string;
     notifClearedHistory: string;
+    notifClearedRoutingHistory: string;
     notifClearHistoryFailed: string;
     agentRecycled: string;
     alwaysOnTopEnabled: string;

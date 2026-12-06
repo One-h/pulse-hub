@@ -9,6 +9,12 @@ pub const DEFAULT_NOTIFICATION_COOLDOWN_SEC: u64 = 300;
 /// Maximum retained entries in the notification history ring table.
 pub const MAX_NOTIFICATION_HISTORY: usize = 100;
 
+/// Maximum retained entries in the ACP event routing history ring table.
+pub const MAX_ACP_ROUTING_HISTORY: usize = 100;
+
+/// Fallback prompt template used when an enabled `routeToAcpSession` omits a template.
+pub const DEFAULT_ACP_PROMPT_TEMPLATE: &str = "[{{topic}}] {{payload}}";
+
 fn default_true() -> bool {
     true
 }
@@ -58,6 +64,16 @@ pub struct OsNotificationAction {
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", default)]
+pub struct RouteToAcpSessionAction {
+    pub enabled: bool,
+    #[serde(default)]
+    pub target_session_id: String,
+    #[serde(default)]
+    pub prompt_template: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
 pub struct NotificationActions {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub os_notification: Option<OsNotificationAction>,
@@ -65,6 +81,8 @@ pub struct NotificationActions {
     pub highlight_widget_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub summon_edge: Option<EdgeDirection>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub route_to_acp_session: Option<RouteToAcpSessionAction>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
@@ -83,6 +101,10 @@ pub struct NotificationPreset {
     pub for_sec: u64,
     #[serde(default = "default_cooldown_sec")]
     pub cooldown_sec: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dedup_key_template: Option<String>,
+    #[serde(default)]
+    pub dedup_ttl_sec: u64,
     #[serde(default)]
     pub actions: NotificationActions,
 }
@@ -104,6 +126,10 @@ pub struct NotificationRule {
     pub for_sec: u64,
     #[serde(default = "default_cooldown_sec")]
     pub cooldown_sec: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dedup_key_template: Option<String>,
+    #[serde(default)]
+    pub dedup_ttl_sec: u64,
     #[serde(default)]
     pub actions: NotificationActions,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -138,6 +164,57 @@ pub struct NotificationSettings {
     pub notifications_muted: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub quiet_hours: Option<QuietHoursConfig>,
+    #[serde(default)]
+    pub auto_routing_paused: bool,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum AcpRouteStatus {
+    Pending,
+    Delivered,
+    DedupSkipped,
+    Failed,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpRoutingHistoryEntry {
+    pub id: String,
+    pub rule_id: String,
+    pub rule_name: String,
+    pub topic: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_widget_id: Option<String>,
+    pub target_session_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_session_label: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dedup_key: Option<String>,
+    #[serde(default)]
+    pub rendered_prompt_preview: String,
+    pub status: AcpRouteStatus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error_message: Option<String>,
+    pub routed_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpRouteDispatchEvent {
+    pub history_id: String,
+    pub rule_id: String,
+    pub rule_name: String,
+    pub topic: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_widget_id: Option<String>,
+    pub target_session_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dedup_key: Option<String>,
+    pub rendered_prompt: String,
+    #[serde(default)]
+    pub is_test: bool,
+    pub routed_at: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
@@ -268,7 +345,7 @@ fn normalize_conditions(
 fn normalize_actions(
     mut actions: NotificationActions,
     fallback_title: &str,
-) -> NotificationActions {
+) -> Result<NotificationActions, WidgetPkgError> {
     actions.highlight_widget_id = actions
         .highlight_widget_id
         .map(|s| s.trim().to_string())
@@ -282,7 +359,28 @@ fn normalize_actions(
         }
         actions.os_notification = Some(os);
     }
-    actions
+
+    if let Some(mut acp) = actions.route_to_acp_session {
+        acp.target_session_id = acp.target_session_id.trim().to_string();
+        acp.prompt_template = acp.prompt_template.trim().to_string();
+        if acp.enabled {
+            if acp.target_session_id.is_empty() {
+                return Err(WidgetPkgError::InvalidManifest(
+                    "routeToAcpSession targetSessionId cannot be empty when enabled".into(),
+                ));
+            }
+            if acp.prompt_template.is_empty() {
+                acp.prompt_template = DEFAULT_ACP_PROMPT_TEMPLATE.to_string();
+            }
+            actions.route_to_acp_session = Some(acp);
+        } else if acp.target_session_id.is_empty() && acp.prompt_template.is_empty() {
+            actions.route_to_acp_session = None;
+        } else {
+            actions.route_to_acp_session = Some(acp);
+        }
+    }
+
+    Ok(actions)
 }
 
 /// Parse `"HH:MM"` into minutes since midnight (`0..1440`).
@@ -328,7 +426,11 @@ impl NotificationPreset {
             .filter(|d| !d.is_empty());
         self.topic = normalize_topic_pattern(&self.topic)?;
         self.conditions = normalize_conditions(self.conditions)?;
-        self.actions = normalize_actions(self.actions, &self.name);
+        self.dedup_key_template = self
+            .dedup_key_template
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        self.actions = normalize_actions(self.actions, &self.name)?;
         Ok(self)
     }
 
@@ -349,7 +451,11 @@ impl NotificationRule {
         }
         self.topic = normalize_topic_pattern(&self.topic)?;
         self.conditions = normalize_conditions(self.conditions)?;
-        self.actions = normalize_actions(self.actions, &self.name);
+        self.dedup_key_template = self
+            .dedup_key_template
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        self.actions = normalize_actions(self.actions, &self.name)?;
         self.source_widget_id = self
             .source_widget_id
             .map(|s| s.trim().to_string())

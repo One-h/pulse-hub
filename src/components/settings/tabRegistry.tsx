@@ -1,5 +1,7 @@
 import { DEFAULT_NOTIFICATION_SETTINGS } from '../../canvas-runtime/notificationRules';
 import type {
+  AcpRoutingHistoryEntry,
+  AcpSessionCardRecord,
   NotificationHistoryEntry,
   NotificationRule,
   TopicSummary,
@@ -20,8 +22,10 @@ import { NotificationsSettingsTab } from './NotificationsTab';
 import type { SettingsTab, SettingsTabDescriptor } from './types';
 
 const EMPTY_BUNDLES: WidgetBundleDto[] = [];
+const EMPTY_ACP_SESSIONS: AcpSessionCardRecord[] = [];
 const EMPTY_RULES: NotificationRule[] = [];
 const EMPTY_HISTORY: NotificationHistoryEntry[] = [];
+const EMPTY_ROUTING_HISTORY: AcpRoutingHistoryEntry[] = [];
 const EMPTY_TOPICS: TopicSummary[] = [];
 
 /** Declarative settings tab registry mapping tab IDs to dedicated tab views. */
@@ -53,9 +57,11 @@ export const SETTINGS_TAB_REGISTRY: readonly SettingsTabDescriptor[] = [
     render: (ctx) => (
       <NotificationsSettingsTab
         bundles={ctx.bundles ?? EMPTY_BUNDLES}
+        acpSessions={ctx.acpSessions ?? EMPTY_ACP_SESSIONS}
         rules={ctx.notificationRules ?? EMPTY_RULES}
         settings={ctx.notificationSettings ?? DEFAULT_NOTIFICATION_SETTINGS}
         history={ctx.notificationHistory ?? EMPTY_HISTORY}
+        acpRoutingHistory={ctx.acpRoutingHistory ?? EMPTY_ROUTING_HISTORY}
         busTopics={ctx.busTopics ?? EMPTY_TOPICS}
         topicFilter={ctx.notificationTopicFilter ?? null}
         onClearTopicFilter={() => ctx.onClearNotificationTopicFilter?.()}
@@ -77,6 +83,9 @@ export const SETTINGS_TAB_REGISTRY: readonly SettingsTabDescriptor[] = [
         }}
         onClearHistory={async () => {
           await ctx.onClearNotificationHistory?.();
+        }}
+        onClearRoutingHistory={async () => {
+          await ctx.onClearAcpRoutingHistory?.();
         }}
         onRefreshData={async () => {
           await ctx.onRefreshNotificationData?.();

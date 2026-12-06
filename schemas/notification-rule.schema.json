@@ -33,6 +33,18 @@
       "type": "integer",
       "format": "int64"
     },
+    "dedupKeyTemplate": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "dedupTtlSec": {
+      "default": 0,
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
     "enabled": {
       "default": true,
       "type": "boolean"
@@ -122,6 +134,16 @@
             }
           ]
         },
+        "routeToAcpSession": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RouteToAcpSessionAction"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "summonEdge": {
           "anyOf": [
             {
@@ -165,6 +187,23 @@
           "type": "boolean"
         },
         "title": {
+          "type": "string"
+        }
+      }
+    },
+    "RouteToAcpSessionAction": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "default": false,
+          "type": "boolean"
+        },
+        "promptTemplate": {
+          "default": "",
+          "type": "string"
+        },
+        "targetSessionId": {
+          "default": "",
           "type": "string"
         }
       }

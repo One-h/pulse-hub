@@ -23,11 +23,12 @@ use tauri_plugin_dialog::DialogExt;
 use uuid::Uuid;
 use widget_pkg::{
     derive_default_acp_title, expand_tilde_path, render_ai_prompt_template, resolve_action_cwd,
-    AcpPermissionMode, AcpSessionCardRecord, AcpSessionStatus, AcpTimelineEntry, BusEvent,
-    CanvasInfo, CanvasLayoutItem, DesktopSettings, EdgeDirection, HitlAskResult, HitlAskSubmission,
-    HitlInboxSnapshot, NotificationHistoryEntry, NotificationRule, NotificationSettings,
-    NotificationTriggerEvent, TopicSummary, WidgetConfigRecord, WidgetPackage,
-    DEFAULT_ACP_CARD_HEIGHT, DEFAULT_ACP_CARD_WIDTH, DEFAULT_CANVAS_ID, MAX_NOTIFICATION_HISTORY,
+    AcpPermissionMode, AcpRoutingHistoryEntry, AcpSessionCardRecord, AcpSessionStatus,
+    AcpTimelineEntry, BusEvent, CanvasInfo, CanvasLayoutItem, DesktopSettings, EdgeDirection,
+    HitlAskResult, HitlAskSubmission, HitlInboxSnapshot, NotificationHistoryEntry,
+    NotificationRule, NotificationSettings, NotificationTriggerEvent, TopicSummary,
+    WidgetConfigRecord, WidgetPackage, DEFAULT_ACP_CARD_HEIGHT, DEFAULT_ACP_CARD_WIDTH,
+    DEFAULT_CANVAS_ID, MAX_ACP_ROUTING_HISTORY, MAX_NOTIFICATION_HISTORY,
 };
 
 #[tauri::command]
@@ -1486,13 +1487,13 @@ pub async fn start_widget_ai_action(
                         payload.kind = "error".into();
                         payload.message = Some(message);
                     }
-                    AcpEvent::TurnFinished { .. }
+                    AcpEvent::UserPrompt { .. }
+                    | AcpEvent::TurnFinished { .. }
                     | AcpEvent::PermissionRequest { .. }
                     | AcpEvent::PermissionResolved { .. }
                     | AcpEvent::SessionMetaUpdated { .. }
                     | AcpEvent::ModelUpdated { .. }
                     | AcpEvent::StatusChanged { .. }
-                    | AcpEvent::UserPrompt { .. }
                     | AcpEvent::QueueUpdated { .. } => continue,
                 }
                 let _ = app_for_stream.emit("widget-ai-event", payload);
@@ -1752,6 +1753,25 @@ pub fn clear_notification_history(ctx: State<'_, AppContext>) -> Result<usize, S
     ctx.bus
         .notifications()
         .clear_history()
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn list_acp_routing_history(
+    ctx: State<'_, AppContext>,
+    limit: Option<usize>,
+) -> Result<Vec<AcpRoutingHistoryEntry>, String> {
+    ctx.bus
+        .notifications()
+        .list_acp_routing_history(limit.unwrap_or(MAX_ACP_ROUTING_HISTORY))
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn clear_acp_routing_history(ctx: State<'_, AppContext>) -> Result<usize, String> {
+    ctx.bus
+        .notifications()
+        .clear_acp_routing_history()
         .map_err(|e| e.to_string())
 }
 

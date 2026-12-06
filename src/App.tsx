@@ -17,7 +17,13 @@ import { HudToast } from './components/HudToast';
 import { HybridCanvas } from './components/HybridCanvas';
 import { SettingsModal, type SettingsTab } from './components/SettingsModal';
 import { WidgetConfigModal } from './components/WidgetConfigModal';
-import type { ActionSpec, BusEvent, EdgeDirection, WidgetBundleDto } from './generated/protocol';
+import type {
+  AcpRouteDispatchEvent,
+  ActionSpec,
+  BusEvent,
+  EdgeDirection,
+  WidgetBundleDto,
+} from './generated/protocol';
 import { useAgentSession } from './hooks/useAgentSession';
 import { useAcpSessions } from './hooks/useAcpSessions';
 import { useBusEvents } from './hooks/useBusEvents';
@@ -26,7 +32,7 @@ import { useCardAiActions } from './hooks/useCardAiActions';
 import { isTauriRuntime, useDesktopSettings } from './hooks/useDesktopSettings';
 import { useEdgeSummon } from './hooks/useEdgeSummon';
 import { useHitlInbox } from './hooks/useHitlInbox';
-import { useNotifications } from './hooks/useNotifications';
+import { useNotifications, type PreviewAcpRouteDeliveryResult } from './hooks/useNotifications';
 import { getDictionary, I18nProvider, resolveCanvasDisplayName } from './i18n';
 import { useToast } from './hooks/useToast';
 import { getEdgeDirectionMeta } from './theme/desktopConfig';
@@ -72,6 +78,10 @@ export const App: React.FC<AppProps> = ({
   const onActiveCanvasChangeRef = useRef<((nextCanvasId: string) => void) | null>(null);
   const onWindowHiddenRef = useRef<(() => void) | null>(null);
   const lastEventsRef = useRef<Record<string, BusEvent>>({});
+  const emitPulseEventsRef = useRef<(events: readonly BusEvent[]) => void>(() => {});
+  const deliverPreviewAcpRouteRef = useRef<
+    (dispatch: AcpRouteDispatchEvent) => Promise<PreviewAcpRouteDeliveryResult>
+  >(async () => ({ ok: false, error: 'unavailable' }));
   const recentTopicEventsRef = useRef<Record<string, BusEvent>>({});
   const dispatchEventsRef = useRef<
     (events: BusEvent[], targetBundles: WidgetBundleDto[], persistInTauri: boolean) => Promise<void>
@@ -127,6 +137,8 @@ export const App: React.FC<AppProps> = ({
     activeThemeRef: desktop.activeThemeRef,
     bundlesRef: canvas.bundlesRef,
     recentTopicEventsRef,
+    emitPulseEventsRef,
+    deliverPreviewAcpRouteRef,
     onSummonEdge: edgeSummon.handleSummonEdge,
     setConfigTargetId: canvas.setConfigTargetId,
     setSettingsTab,
@@ -174,6 +186,12 @@ export const App: React.FC<AppProps> = ({
     agents: agent.agents,
     showToast,
   });
+  deliverPreviewAcpRouteRef.current = async (dispatch) =>
+    acpSessions.sendRoutedPrompt(
+      dispatch.targetSessionId,
+      dispatch.renderedPrompt,
+      dispatch.ruleName,
+    );
 
   const focusAcpSession = useMemo(
     () =>
@@ -216,6 +234,7 @@ export const App: React.FC<AppProps> = ({
     applyHitlSnapshot: hitl.applyHitlSnapshot,
     applyNotificationTrigger: notifications.applyNotificationTrigger,
     applyNotificationSettings: notifications.applyNotificationSettings,
+    applyAcpRoutingHistoryUpdate: notifications.applyAcpRoutingHistoryUpdate,
     refreshNotificationData: notifications.refreshNotificationData,
     evaluatePreviewNotificationEvents: notifications.evaluatePreviewEvents,
     setNativeWindowHidden: desktop.setNativeWindowHidden,
@@ -232,6 +251,7 @@ export const App: React.FC<AppProps> = ({
     showToast,
   });
   runtimeRef.current = bus.runtime;
+  emitPulseEventsRef.current = bus.emitPulseEvents;
 
   const handleSwitchCanvasRef = useRef(canvas.handleSwitchCanvas);
   handleSwitchCanvasRef.current = canvas.handleSwitchCanvas;
@@ -393,6 +413,30 @@ export const App: React.FC<AppProps> = ({
           </button>
         </nav>
       </header>
+
+      <div className="hud-top-status-strip">
+        <button
+          type="button"
+          data-testid="hud-pause-routing-btn"
+          className={`hud-status-pill hud-routing-pill ${
+            notifications.notificationSettings.autoRoutingPaused ? 'is-paused' : ''
+          }`}
+          aria-pressed={Boolean(notifications.notificationSettings.autoRoutingPaused)}
+          onClick={() => void notifications.handleToggleAutoRoutingPaused()}
+          title={
+            notifications.notificationSettings.autoRoutingPaused
+              ? dict.hud.routingPausedTitle
+              : dict.hud.routingPauseTitle
+          }
+        >
+          <span>{notifications.notificationSettings.autoRoutingPaused ? '⏸' : '⚡'}</span>
+          <span className="hud-routing-pill-label">
+            {notifications.notificationSettings.autoRoutingPaused
+              ? dict.hud.routingPausedLabel
+              : dict.hud.routingPauseLabel}
+          </span>
+        </button>
+      </div>
 
       <HudToast
         toast={toast}
@@ -642,9 +686,11 @@ export const App: React.FC<AppProps> = ({
         installedWidgetIds={canvas.installedWidgetIds}
         galleryBusyId={canvas.galleryBusyId}
         bundles={canvas.bundles}
+        acpSessions={acpSessions.sessions}
         notificationRules={notifications.notificationRules}
         notificationSettings={notifications.notificationSettings}
         notificationHistory={notifications.notificationHistory}
+        acpRoutingHistory={notifications.acpRoutingHistory}
         busTopics={notifications.busTopics}
         notificationTopicFilter={notifications.notificationTopicFilter}
         onClearNotificationTopicFilter={() => notifications.setNotificationTopicFilter(null)}
@@ -655,6 +701,7 @@ export const App: React.FC<AppProps> = ({
         onUpdateNotificationSettings={notifications.handleUpdateNotificationSettings}
         onMarkNotificationHistoryRead={notifications.handleMarkNotificationHistoryRead}
         onClearNotificationHistory={notifications.handleClearNotificationHistory}
+        onClearAcpRoutingHistory={notifications.handleClearAcpRoutingHistory}
         onRefreshNotificationData={notifications.refreshNotificationData}
         onFocusHighlightedWidget={notifications.handleFocusHighlightedWidget}
         pulseTopologyEnabled={bus.pulseTopologyEnabled}

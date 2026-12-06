@@ -11,6 +11,7 @@ import { verifyWidgetInSandbox } from '../canvas-runtime/SandboxVerifier';
 import { runLogicInSandbox, runToContextInSandbox } from '../canvas-runtime/WorkerHost';
 import type { PulseFeedItem } from '../components/HybridCanvas';
 import type {
+  AcpRoutingHistoryEntry,
   BusEvent,
   DesktopSettings,
   EdgeDirection,
@@ -56,6 +57,7 @@ export interface UseBusEventsParams {
   applyHitlSnapshot: (next: HitlInboxSnapshot) => void;
   applyNotificationTrigger: (trigger: NotificationTriggerEvent, skipHistoryAppend?: boolean) => void;
   applyNotificationSettings: (next: NotificationSettings) => void;
+  applyAcpRoutingHistoryUpdate?: (entry: AcpRoutingHistoryEntry) => void;
   refreshNotificationData: () => Promise<void>;
   evaluatePreviewNotificationEvents: (events: readonly BusEvent[]) => number;
   setNativeWindowHidden: React.Dispatch<React.SetStateAction<boolean>>;
@@ -97,6 +99,7 @@ export function useBusEvents({
   applyHitlSnapshot,
   applyNotificationTrigger,
   applyNotificationSettings,
+  applyAcpRoutingHistoryUpdate,
   refreshNotificationData,
   evaluatePreviewNotificationEvents,
   setNativeWindowHidden,
@@ -293,6 +296,9 @@ export function useBusEvents({
         await registerListener<NotificationSettings>('notification-settings-changed', (next) => {
           applyNotificationSettings(next);
         });
+        await registerListener<AcpRoutingHistoryEntry>('acp-routing-updated', (entry) => {
+          applyAcpRoutingHistoryUpdate?.(entry);
+        });
 
         const info = await invoke<RuntimeInfo>('get_runtime_info');
         setRuntime(info);
@@ -319,7 +325,8 @@ export function useBusEvents({
             | BusEvent
             | ({ type: 'widget.verify.request' } & SandboxVerifyRequest)
             | ({ type: 'widget.context.request' } & SandboxContextRequest)
-            | { type: 'notification.fired'; notification: NotificationTriggerEvent };
+            | { type: 'notification.fired'; notification: NotificationTriggerEvent }
+            | { type: 'acp.routing.updated'; entry: AcpRoutingHistoryEntry };
           if ('type' in parsed && parsed.type === 'widget.verify.request') {
             const verifyResult = await verifyWidgetInSandbox(
               parsed,
@@ -359,6 +366,10 @@ export function useBusEvents({
           }
           if ('type' in parsed && parsed.type === 'notification.fired') {
             applyNotificationTrigger(parsed.notification);
+            return;
+          }
+          if ('type' in parsed && parsed.type === 'acp.routing.updated') {
+            applyAcpRoutingHistoryUpdate?.(parsed.entry);
             return;
           }
 
@@ -440,6 +451,7 @@ export function useBusEvents({
     applyHitlSnapshot,
     applyNotificationSettings,
     applyNotificationTrigger,
+    applyAcpRoutingHistoryUpdate,
     bundlesRef,
     canvasSyncRef,
     commitDesktopSettingsState,
@@ -665,6 +677,7 @@ export function useBusEvents({
     pulseTopologyEnabled,
     pulseTopologyEnabledRef,
     pulseFeed,
+    emitPulseEvents,
     handleSetPulseTopologyEnabled,
     dispatchEventsToWidgets,
     simulatePush,

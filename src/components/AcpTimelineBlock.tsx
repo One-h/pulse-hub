@@ -25,9 +25,10 @@ function formatToolStepStatusLabel(status: string, labels: AcpSessionLabels): st
 export const AcpUserMessageBlock = React.memo<{
   text: string;
   source?: AcpDispatchSource | null;
+  dispatchLabel?: string | null;
   sourceLabel?: string | null;
-}>(function AcpUserMessageBlock({ text, source, sourceLabel }) {
-  if (sourceLabel) {
+}>(function AcpUserMessageBlock({ text, source, dispatchLabel, sourceLabel }) {
+  if (dispatchLabel) {
     return (
       <div className="acp-msg-user-wrap">
         <span
@@ -36,13 +37,29 @@ export const AcpUserMessageBlock = React.memo<{
           data-dispatch-source-session={source?.sessionId ?? undefined}
           title={source?.sessionId ?? source?.label ?? undefined}
         >
-          ↳ {sourceLabel}
+          ↳ {dispatchLabel}
         </span>
-        <div className="acp-msg-user">{text}</div>
+        <div className="acp-msg-user">
+          {sourceLabel && (
+            <span className="acp-msg-user-source" title={sourceLabel}>
+              ⚡ {sourceLabel}
+            </span>
+          )}
+          <span>{text}</span>
+        </div>
       </div>
     );
   }
-  return <div className="acp-msg-user">{text}</div>;
+  return (
+    <div className="acp-msg-user">
+      {sourceLabel && (
+        <span className="acp-msg-user-source" title={sourceLabel}>
+          ⚡ {sourceLabel}
+        </span>
+      )}
+      <span>{text}</span>
+    </div>
+  );
 });
 
 export const AcpAssistantMessageBlock = React.memo<{ text: string }>(
@@ -239,7 +256,8 @@ function renderInnerBlock({
         <AcpUserMessageBlock
           text={block.text}
           source={block.source}
-          sourceLabel={formatDispatchSourceLabel(block.source, locale)}
+          dispatchLabel={formatDispatchSourceLabel(block.source, locale)}
+          sourceLabel={block.sourceLabel}
         />
       );
     case 'assistant':

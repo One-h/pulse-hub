@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { I18nProvider } from '../src/i18n';
 import {
   coalesceCardArrivalPulses,
+  collectVisibleAcpNodes,
   collectVisibleWidgetNodes,
   computeBoxEdgeAnchor,
   computePulseBezierGeometry,
@@ -575,5 +576,122 @@ describe('L1: Event Bus Topology Edge Derivation, Filtering & Burst Coalescing (
     const [normalMotionCss] = css.split(/@media\s*\(prefers-reduced-motion:\s*reduce\)/);
     expect(normalMotionCss).not.toContain('widget-frame-pulse-arrival');
     expect(normalMotionCss).not.toContain('.widget-frame::after');
+  });
+
+  it('derives pulse edges for hub.notification.routed targeting visible ACP session cards cleanly', () => {
+    const visibleAcp = collectVisibleAcpNodes(
+      [
+        {
+          sessionId: 'sess-visible',
+          canvasId: 'default',
+          title: 'Active Agent',
+          engine: 'claude',
+          cwd: '/tmp/a',
+          x: 400,
+          y: 120,
+          w: 440,
+          h: 360,
+          visible: true,
+          zIndex: 1,
+          status: 'idle',
+          createdAt: 1,
+          updatedAt: 1,
+        },
+        {
+          sessionId: 'sess-hidden',
+          canvasId: 'default',
+          title: 'Archived Agent',
+          engine: 'claude',
+          cwd: '/tmp/b',
+          x: 600,
+          y: 120,
+          w: 440,
+          h: 360,
+          visible: false,
+          zIndex: 2,
+          status: 'idle',
+          createdAt: 1,
+          updatedAt: 1,
+        },
+        {
+          sessionId: 'sess-other-canvas',
+          canvasId: 'work',
+          title: 'Work Agent',
+          engine: 'codex',
+          cwd: '/tmp/c',
+          x: 200,
+          y: 120,
+          w: 440,
+          h: 360,
+          visible: true,
+          zIndex: 3,
+          status: 'idle',
+          createdAt: 1,
+          updatedAt: 1,
+        },
+      ],
+      'default',
+    );
+    expect(visibleAcp.map((n) => n.widgetId)).toEqual(['sess-visible']);
+
+    const widgetNode = {
+      widgetId: 'com.example.radar',
+      topics: ['system.pulse'],
+      sourceTopics: [],
+      box: { x: 40, y: 80, width: 320, height: 220 },
+    };
+    const nodes = [widgetNode, ...visibleAcp];
+
+    // 1. Visible sourceWidgetId -> widget-to-widget edge toward target ACP card
+    const w2acp = derivePulseEdges(
+      {
+        topic: 'hub.notification.routed',
+        payload: {
+          sourceWidgetId: 'com.example.radar',
+          targetSessionId: 'sess-visible',
+        },
+        ts: 1000,
+        source: 'rule:r1',
+      },
+      nodes,
+    );
+    expect(w2acp).toHaveLength(1);
+    expect(w2acp[0].kind).toBe('widget-to-widget');
+    expect(w2acp[0].sourceWidgetId).toBe('com.example.radar');
+    expect(w2acp[0].targetWidgetId).toBe('sess-visible');
+
+    // 2. Missing/off-canvas sourceWidgetId -> hub-to-widget edge toward target ACP card
+    const hub2acp = derivePulseEdges(
+      {
+        topic: 'hub.notification.routed',
+        payload: {
+          sourceWidgetId: 'com.example.off-canvas',
+          targetSessionId: 'sess-visible',
+        },
+        ts: 1001,
+        source: 'rule:r1',
+      },
+      nodes,
+    );
+    expect(hub2acp).toHaveLength(1);
+    expect(hub2acp[0].kind).toBe('hub-to-widget');
+    expect(hub2acp[0].sourceWidgetId).toBeNull();
+    expect(hub2acp[0].targetWidgetId).toBe('sess-visible');
+
+    // 3. Hidden/other-canvas ACP card -> returns zero edges cleanly
+    expect(
+      derivePulseEdges(
+        {
+          topic: 'hub.notification.routed',
+          payload: { targetSessionId: 'sess-hidden' },
+          ts: 1002,
+          source: 'rule:r1',
+        },
+        nodes,
+      ),
+    ).toEqual([]);
+
+    // 4. Static hover guides ignore ACP nodes without topics
+    expect(deriveStaticHoverEdges('sess-visible', nodes)).toEqual([]);
   });
 });
