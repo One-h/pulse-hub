@@ -1,4 +1,4 @@
-use widget_pkg::{CanvasLayoutItem, WidgetPackage};
+use widget_pkg::{CanvasLayoutItem, WidgetPackage, DEFAULT_CANVAS_ID};
 
 pub const DEFAULT_ORIGIN_X: f64 = 60.0;
 pub const DEFAULT_ORIGIN_Y: f64 = 80.0;
@@ -84,7 +84,7 @@ fn layout_grid(widgets: &[WidgetPackage], cols: usize, gap: f64) -> Vec<CanvasLa
         let y: f64 = DEFAULT_ORIGIN_Y + row_heights[..r].iter().sum::<f64>() + (r as f64) * gap;
 
         out.push(CanvasLayoutItem {
-            canvas_id: "default".into(),
+            canvas_id: DEFAULT_CANVAS_ID.into(),
             widget_id: pkg.manifest.id.clone(),
             x: snap(x),
             y: snap(y),
@@ -116,7 +116,7 @@ fn layout_masonry(widgets: &[WidgetPackage], cols: usize, gap: f64) -> Vec<Canva
         let x = snap(DEFAULT_ORIGIN_X + (target_col as f64) * col_step);
         let y = snap(min_y);
         out.push(CanvasLayoutItem {
-            canvas_id: "default".into(),
+            canvas_id: DEFAULT_CANVAS_ID.into(),
             widget_id: pkg.manifest.id.clone(),
             x,
             y,
@@ -137,7 +137,7 @@ fn layout_focus(widgets: &[WidgetPackage], gap: f64) -> Vec<CanvasLayoutItem> {
     let primary_h = primary.manifest.default_size.h.max(280);
 
     out.push(CanvasLayoutItem {
-        canvas_id: "default".into(),
+        canvas_id: DEFAULT_CANVAS_ID.into(),
         widget_id: primary.manifest.id.clone(),
         x: DEFAULT_ORIGIN_X,
         y: DEFAULT_ORIGIN_Y,
@@ -152,7 +152,7 @@ fn layout_focus(widgets: &[WidgetPackage], gap: f64) -> Vec<CanvasLayoutItem> {
     for (idx, pkg) in widgets.iter().enumerate().skip(1) {
         let y = snap(cur_y);
         out.push(CanvasLayoutItem {
-            canvas_id: "default".into(),
+            canvas_id: DEFAULT_CANVAS_ID.into(),
             widget_id: pkg.manifest.id.clone(),
             x: side_x,
             y,

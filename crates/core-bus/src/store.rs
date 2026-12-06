@@ -4,9 +4,11 @@ use serde_json::Value;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use widget_pkg::{
-    CanvasInfo, CanvasLayoutItem, WidgetConfigRecord, WidgetPackage, WidgetStateRecord,
-    DEFAULT_CANVAS_ID,
+    CanvasInfo, CanvasLayoutItem, DesktopSettings, WidgetConfigRecord, WidgetPackage,
+    WidgetStateRecord, DEFAULT_CANVAS_ID,
 };
+
+const DESKTOP_SETTINGS_KEY: &str = "desktop_settings";
 
 pub type EncryptedSecretRow = (Vec<u8>, Vec<u8>);
 
@@ -63,6 +65,11 @@ impl StateStore {
             );
             INSERT OR IGNORE INTO canvases (id, name, sort_order)
             VALUES ('default', '默认画布', 0);
+            CREATE TABLE IF NOT EXISTS app_settings (
+                key TEXT PRIMARY KEY,
+                value_json TEXT NOT NULL,
+                updated_at INTEGER NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS encrypted_secrets (
                 key TEXT PRIMARY KEY,
                 nonce BLOB NOT NULL,
@@ -312,6 +319,22 @@ impl StateStore {
         Ok(out)
     }
 
+    pub fn get_canvas(&self, id: &str) -> Result<Option<CanvasInfo>, BusError> {
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        conn.query_row(
+            "SELECT id, name, sort_order FROM canvases WHERE id = ?1",
+            params![id],
+            |r| {
+                Ok(CanvasInfo {
+                    id: r.get(0)?,
+                    name: r.get(1)?,
+                    sort_order: r.get(2)?,
+                })
+            },
+        )
+        .optional()
+        .map_err(Into::into)
+    }
     pub fn create_canvas(&self, id: &str, name: &str) -> Result<CanvasInfo, BusError> {
         let clean_id = id.trim();
         let clean_name = name.trim();
@@ -476,6 +499,48 @@ impl StateStore {
         Ok(affected > 0)
     }
 
+    pub fn load_desktop_settings(&self) -> Result<DesktopSettings, BusError> {
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let raw: Option<String> = conn
+            .query_row(
+                "SELECT value_json FROM app_settings WHERE key = ?1",
+                params![DESKTOP_SETTINGS_KEY],
+                |r| r.get(0),
+            )
+            .optional()?;
+        match raw {
+            Some(json_str) => {
+                let parsed: DesktopSettings = serde_json::from_str(&json_str)?;
+                Ok(parsed.normalized().unwrap_or_default())
+            }
+            None => Ok(DesktopSettings::default()),
+        }
+    }
+
+    pub fn save_desktop_settings(
+        &self,
+        settings: &DesktopSettings,
+        now_ms: i64,
+    ) -> Result<DesktopSettings, BusError> {
+        let normalized = settings.clone().normalized()?;
+        if self.get_canvas(&normalized.active_canvas_id)?.is_none() {
+            return Err(BusError::InvalidCanvas(format!(
+                "canvas '{}' does not exist",
+                normalized.active_canvas_id
+            )));
+        }
+        let value_json = serde_json::to_string(&normalized)?;
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        conn.execute(
+            "INSERT INTO app_settings (key, value_json, updated_at)
+             VALUES (?1, ?2, ?3)
+             ON CONFLICT(key) DO UPDATE SET
+               value_json = excluded.value_json,
+               updated_at = excluded.updated_at",
+            params![DESKTOP_SETTINGS_KEY, value_json, now_ms],
+        )?;
+        Ok(normalized)
+    }
     pub fn upsert_encrypted_secret(
         &self,
         key: &str,
@@ -552,6 +617,94 @@ mod tests {
             logic_js: None,
             view_js: "export function render() { return false; }".into(),
         }
+    }
+
+    #[test]
+    fn migrates_legacy_canvas_layout_without_canvas_id_to_default_canvas() {
+        let dir =
+            std::env::temp_dir().join(format!("pulse-hub-legacy-migration-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let db_path = dir.join("legacy.sqlite");
+        let _ = std::fs::remove_file(&db_path);
+
+        {
+            let legacy_conn = Connection::open(&db_path).expect("open legacy db");
+            legacy_conn
+                .execute_batch(
+                    "
+                    CREATE TABLE canvas_layout (
+                        widget_id TEXT PRIMARY KEY,
+                        x REAL NOT NULL,
+                        y REAL NOT NULL,
+                        w INTEGER NOT NULL,
+                        h INTEGER NOT NULL,
+                        visible INTEGER NOT NULL DEFAULT 1,
+                        z_index INTEGER NOT NULL DEFAULT 0
+                    );
+                    INSERT INTO canvas_layout (widget_id, x, y, w, h, visible, z_index)
+                    VALUES ('com.pulsehub.pulse-radar', 42.0, 84.0, 340, 200, 1, 2);
+                    ",
+                )
+                .expect("seed legacy schema");
+        }
+
+        let store = StateStore::open_file(&db_path).expect("open migrated store");
+        let layouts = store
+            .list_layouts_for_canvas(DEFAULT_CANVAS_ID)
+            .expect("list migrated layouts");
+        assert_eq!(layouts.len(), 1);
+        assert_eq!(layouts[0].canvas_id, DEFAULT_CANVAS_ID);
+        assert_eq!(layouts[0].widget_id, "com.pulsehub.pulse-radar");
+        assert_eq!(layouts[0].x, 42.0);
+        assert_eq!(layouts[0].y, 84.0);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn persists_desktop_settings_and_active_canvas_across_reopen() {
+        let dir =
+            std::env::temp_dir().join(format!("pulse-hub-settings-reopen-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let db_path = dir.join("settings.sqlite");
+        let _ = std::fs::remove_file(&db_path);
+
+        {
+            let store = StateStore::open_file(&db_path).expect("open store");
+            store
+                .create_canvas("focus", "专注雷达")
+                .expect("create focus canvas");
+            let saved = store
+                .save_desktop_settings(
+                    &DesktopSettings {
+                        always_on_top: true,
+                        frameless_glass: true,
+                        global_hotkey_enabled: true,
+                        global_hotkey: "alt+space".into(),
+                        close_to_tray: true,
+                        active_canvas_id: "focus".into(),
+                    },
+                    9999,
+                )
+                .expect("save settings");
+            assert!(saved.always_on_top);
+            assert!(saved.frameless_glass);
+            assert_eq!(saved.global_hotkey, "Alt+Space");
+            assert_eq!(saved.active_canvas_id, "focus");
+        }
+
+        let reopened = StateStore::open_file(&db_path).expect("reopen store");
+        let loaded = reopened
+            .load_desktop_settings()
+            .expect("reload persisted settings");
+        assert!(loaded.always_on_top);
+        assert!(loaded.frameless_glass);
+        assert!(loaded.global_hotkey_enabled);
+        assert_eq!(loaded.global_hotkey, "Alt+Space");
+        assert!(loaded.close_to_tray);
+        assert_eq!(loaded.active_canvas_id, "focus");
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

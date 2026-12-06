@@ -45,6 +45,7 @@ let mcpAuth = '';
 const rl = readline.createInterface({ input: process.stdin });
 rl.on('line', async (line) => {
   const msg = JSON.parse(line);
+  try {
   if (msg.method === 'initialize') {
     process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: 1 } }) + '\n');
   } else if (msg.method === 'session/new') {
@@ -105,6 +106,13 @@ rl.on('line', async (line) => {
     });
     // 4. Finish prompt turn
     process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { stopReason: 'end_turn' } }) + '\n');
+  }
+  } catch (err) {
+    process.stdout.write(JSON.stringify({
+      jsonrpc: '2.0',
+      id: msg.id,
+      error: { code: -32000, message: err && err.stack ? err.stack : String(err) }
+    }) + '\n');
   }
 });
 "#;
@@ -181,6 +189,7 @@ function execInWorker(kind, code, payload, timeoutMs) {
       }
       Object.freeze(Object.prototype);
       Object.freeze(Array.prototype);
+      parentPort.postMessage({ type: 'started' });
 
       function formatErr(phase, err) {
         const msg = err && err.message ? err.message : String(err);
@@ -241,23 +250,45 @@ function execInWorker(kind, code, payload, timeoutMs) {
     `;
     const worker = new Worker(workerCode, { eval: true, workerData: { kind, code, payload } });
     let settled = false;
-    const timer = setTimeout(() => {
+    let execTimer = null;
+    const clearTimers = () => {
+      clearTimeout(startupTimer);
+      if (execTimer !== null) {
+        clearTimeout(execTimer);
+        execTimer = null;
+      }
+    };
+    const startupTimer = setTimeout(() => {
       if (settled) return;
       settled = true;
+      clearTimers();
       void worker.terminate();
-      resolve({ ok: false, durationMs: timeoutMs, error: '[' + kind + '.js] execution exceeded ' + timeoutMs + 'ms timeout' });
-    }, timeoutMs);
+      resolve({ ok: false, durationMs: 2000, error: '[' + kind + '.js] worker failed to start within 2000ms' });
+    }, 2000);
     worker.on('message', (msg) => {
       if (settled) return;
+      if (msg && msg.type === 'started') {
+        clearTimeout(startupTimer);
+        if (execTimer === null) {
+          execTimer = setTimeout(() => {
+            if (settled) return;
+            settled = true;
+            clearTimers();
+            void worker.terminate();
+            resolve({ ok: false, durationMs: timeoutMs, error: '[' + kind + '.js] execution exceeded ' + timeoutMs + 'ms timeout' });
+          }, timeoutMs);
+        }
+        return;
+      }
       settled = true;
-      clearTimeout(timer);
+      clearTimers();
       void worker.terminate();
       resolve(msg);
     });
     worker.on('error', (err) => {
       if (settled) return;
       settled = true;
-      clearTimeout(timer);
+      clearTimers();
       void worker.terminate();
       resolve({ ok: false, durationMs: 0, error: '[' + kind + '.js] ' + (err.stack || err.message) });
     });
@@ -390,12 +421,16 @@ async fn e2e_widget_verify_captures_malicious_and_runtime_errors_then_passes_fix
     let (mut ws_stream, _) = connect_async(format!("ws://{addr}/api/v1/ws?token={token}"))
         .await
         .expect("connect ws bridge");
-    for _ in 0..20 {
+    for _ in 0..100 {
         if bus.verify_broker().connected_client_count() > 0 {
             break;
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
+    assert!(
+        bus.verify_broker().connected_client_count() > 0,
+        "WS verify bridge failed to register client"
+    );
 
     let ws_task = tokio::spawn(async move {
         while let Some(Ok(msg)) = ws_stream.next().await {
@@ -442,6 +477,7 @@ async function callMcp(id, name, args) {
 
 rl.on('line', async (line) => {
   const msg = JSON.parse(line);
+  try {
   if (msg.method === 'initialize') {
     process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: 1 } }) + '\n');
   } else if (msg.method === 'session/new') {
@@ -537,6 +573,13 @@ rl.on('line', async (line) => {
       params: { sessionId: 'sess-verify-e2e', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Verified frameDurationMs=' + okRes.frameDurationMs.toFixed(2) + 'ms' } } }
     }) + '\n');
     process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { stopReason: 'end_turn' } }) + '\n');
+  }
+  } catch (err) {
+    process.stdout.write(JSON.stringify({
+      jsonrpc: '2.0',
+      id: msg.id,
+      error: { code: -32000, message: err && err.stack ? err.stack : String(err) }
+    }) + '\n');
   }
 });
 "#;

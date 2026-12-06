@@ -2,10 +2,13 @@ use core_bus::{EncryptedSqliteSecretResolver, EventBus};
 use core_protocol::AcpClient;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Instant;
 use tokio::sync::Mutex as AsyncMutex;
-use widget_pkg::{CanvasLayoutItem, WidgetConfigRecord, WidgetPackage, WidgetStateRecord};
+use widget_pkg::{
+    CanvasLayoutItem, DesktopSettings, WidgetConfigRecord, WidgetPackage, WidgetStateRecord,
+};
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -50,6 +53,23 @@ pub struct AcpConnectArgs {
     pub cwd: Option<String>,
 }
 
+#[derive(Clone, Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct HotkeyRuntimeStatus {
+    pub registered: bool,
+    pub shortcut: String,
+    pub error: Option<String>,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopStateDto {
+    pub settings: DesktopSettings,
+    pub hotkey_registered: bool,
+    pub hotkey_error: Option<String>,
+    pub window_hidden: bool,
+}
+
 pub struct AppContext {
     pub bus: EventBus,
     pub secrets: Arc<EncryptedSqliteSecretResolver>,
@@ -57,6 +77,8 @@ pub struct AppContext {
     pub runtime: RuntimeInfo,
     pub widgets_dir: PathBuf,
     pub export_dir: PathBuf,
+    pub quitting: Arc<AtomicBool>,
+    pub hotkey_status: Arc<StdMutex<HotkeyRuntimeStatus>>,
 }
 
 /// Mirror a validated WidgetPackage onto disk at `<AppData>/widgets/<id>/` so plugins are

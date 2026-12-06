@@ -15,12 +15,15 @@ pub const MAX_PACKAGE_BYTES: usize = 2 * 1024 * 1024;
 /// Cloud metadata IP explicitly blocked by security guardrails.
 pub const CLOUD_METADATA_HOST: &str = "169.254.169.254";
 
-/// Identifier of the built-in default canvas.
+/// Default canvas workspace identifier.
 pub const DEFAULT_CANVAS_ID: &str = "default";
 
 pub fn default_canvas_id() -> String {
     DEFAULT_CANVAS_ID.to_string()
 }
+
+/// Default cross-platform global hotkey for showing/hiding Pulse Hub.
+pub const DEFAULT_GLOBAL_HOTKEY: &str = "CommandOrControl+Shift+P";
 
 #[derive(Debug, Error)]
 pub enum WidgetPkgError {
@@ -113,6 +116,10 @@ fn default_true() -> bool {
     true
 }
 
+fn default_global_hotkey() -> String {
+    DEFAULT_GLOBAL_HOTKEY.to_string()
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct WidgetPermissions {
@@ -184,6 +191,136 @@ pub struct CanvasLayoutItem {
     pub visible: bool,
     #[serde(default)]
     pub z_index: i32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DesktopSettings {
+    pub always_on_top: bool,
+    pub frameless_glass: bool,
+    pub global_hotkey_enabled: bool,
+    #[serde(default = "default_global_hotkey")]
+    pub global_hotkey: String,
+    #[serde(default = "default_true")]
+    pub close_to_tray: bool,
+    #[serde(default = "default_canvas_id")]
+    pub active_canvas_id: String,
+}
+
+impl Default for DesktopSettings {
+    fn default() -> Self {
+        Self {
+            always_on_top: false,
+            frameless_glass: false,
+            global_hotkey_enabled: true,
+            global_hotkey: default_global_hotkey(),
+            close_to_tray: true,
+            active_canvas_id: default_canvas_id(),
+        }
+    }
+}
+
+/// Normalize and validate a cross-platform global hotkey string (e.g. `CommandOrControl+Shift+P`, `Alt+Space`).
+pub fn normalize_hotkey_spec(raw: &str) -> Result<String, WidgetPkgError> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err(WidgetPkgError::InvalidManifest(
+            "globalHotkey cannot be empty".into(),
+        ));
+    }
+
+    let mut modifiers = Vec::new();
+    let mut key: Option<String> = None;
+
+    for part in trimmed.split('+') {
+        let token = part.trim();
+        if token.is_empty() {
+            return Err(WidgetPkgError::InvalidManifest(format!(
+                "invalid empty token in shortcut '{raw}'"
+            )));
+        }
+        let lower = token.to_ascii_lowercase();
+        let canonical_mod = match lower.as_str() {
+            "cmdorctrl" | "commandorcontrol" | "cmdorcontrol" | "commandorctrl" => {
+                Some("CommandOrControl")
+            }
+            "cmd" | "command" | "super" | "meta" | "win" => Some("Super"),
+            "ctrl" | "control" => Some("Control"),
+            "alt" | "option" | "opt" => Some("Alt"),
+            "shift" => Some("Shift"),
+            _ => None,
+        };
+
+        if let Some(m) = canonical_mod {
+            if !modifiers.contains(&m) {
+                modifiers.push(m);
+            }
+        } else {
+            if key.is_some() {
+                return Err(WidgetPkgError::InvalidManifest(format!(
+                    "shortcut '{raw}' must specify exactly one non-modifier key"
+                )));
+            }
+            let normalized_key = match lower.as_str() {
+                "space" | " " => "Space".to_string(),
+                "esc" | "escape" => "Escape".to_string(),
+                "enter" | "return" => "Enter".to_string(),
+                "tab" => "Tab".to_string(),
+                "backspace" => "Backspace".to_string(),
+                "up" | "arrowup" => "ArrowUp".to_string(),
+                "down" | "arrowdown" => "ArrowDown".to_string(),
+                "left" | "arrowleft" => "ArrowLeft".to_string(),
+                "right" | "arrowright" => "ArrowRight".to_string(),
+                _ if token.len() == 1 && token.chars().all(|c| c.is_ascii_alphanumeric()) => {
+                    token.to_ascii_uppercase()
+                }
+                _ if lower.starts_with('f')
+                    && lower[1..]
+                        .parse::<u8>()
+                        .is_ok_and(|n| (1..=24).contains(&n)) =>
+                {
+                    token.to_ascii_uppercase()
+                }
+                _ => token.to_string(),
+            };
+            key = Some(normalized_key);
+        }
+    }
+
+    let main_key = key.ok_or_else(|| {
+        WidgetPkgError::InvalidManifest(format!("shortcut '{raw}' is missing a main key"))
+    })?;
+
+    let is_fn_key = main_key.starts_with('F')
+        && main_key[1..]
+            .parse::<u8>()
+            .is_ok_and(|n| (1..=24).contains(&n));
+    if modifiers.is_empty() && !is_fn_key {
+        return Err(WidgetPkgError::InvalidManifest(format!(
+            "global shortcut '{raw}' must include at least one modifier key (e.g. Alt+Space or CommandOrControl+Shift+P)"
+        )));
+    }
+
+    let mut parts: Vec<String> = modifiers.into_iter().map(ToString::to_string).collect();
+    parts.push(main_key);
+    Ok(parts.join("+"))
+}
+
+impl DesktopSettings {
+    pub fn normalized(mut self) -> Result<Self, WidgetPkgError> {
+        if self.active_canvas_id.trim().is_empty() {
+            self.active_canvas_id = default_canvas_id();
+        } else {
+            self.active_canvas_id = self.active_canvas_id.trim().to_string();
+        }
+
+        if self.global_hotkey_enabled || !self.global_hotkey.trim().is_empty() {
+            self.global_hotkey = normalize_hotkey_spec(&self.global_hotkey)?;
+        } else {
+            self.global_hotkey = default_global_hotkey();
+        }
+        Ok(self)
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
@@ -815,6 +952,37 @@ mod tests {
             m.validate(),
             Err(WidgetPkgError::ShellCommandForbidden(_))
         ));
+    }
+
+    #[test]
+    fn normalizes_and_validates_cross_platform_global_hotkeys() {
+        assert_eq!(
+            normalize_hotkey_spec("cmdorctrl + shift + p").expect("norm"),
+            "CommandOrControl+Shift+P"
+        );
+        assert_eq!(
+            normalize_hotkey_spec("Option+space").expect("norm alt+space"),
+            "Alt+Space"
+        );
+        assert!(normalize_hotkey_spec("P").is_err());
+        assert!(normalize_hotkey_spec("Alt+").is_err());
+        assert!(normalize_hotkey_spec("").is_err());
+        assert!(normalize_hotkey_spec("CommandOrControl+Shift").is_err());
+        assert_eq!(normalize_hotkey_spec("F12").expect("fn key"), "F12");
+    }
+
+    #[test]
+    fn canvas_layout_item_defaults_canvas_id_for_legacy_payloads() {
+        let legacy: CanvasLayoutItem = serde_json::from_value(json!({
+            "widgetId": "com.pulsehub.radar",
+            "x": 10.0,
+            "y": 20.0,
+            "w": 300,
+            "h": 180
+        }))
+        .expect("deserialize legacy layout");
+        assert_eq!(legacy.canvas_id, DEFAULT_CANVAS_ID);
+        assert!(legacy.visible);
     }
 
     #[test]

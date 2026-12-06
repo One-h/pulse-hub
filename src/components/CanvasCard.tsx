@@ -44,7 +44,7 @@ export const CanvasCard: React.FC<CanvasCardProps> = ({
 
   // Draw frozen ImageBitmap onto static canvas when worker is evicted/hidden (0 FPS, 0 Worker memory)
   useEffect(() => {
-    if (!frozen || !frozenBitmap || !frozenCanvasRef.current) return;
+    if ((!frozen && !windowHidden) || !frozenBitmap || !frozenCanvasRef.current) return;
     const c = frozenCanvasRef.current;
     const dpr = window.devicePixelRatio || 1;
     c.width = Math.round(width * dpr);
@@ -54,15 +54,15 @@ export const CanvasCard: React.FC<CanvasCardProps> = ({
       ctx2d.clearRect(0, 0, c.width, c.height);
       ctx2d.drawImage(frozenBitmap, 0, 0, c.width, c.height);
     }
-  }, [frozen, frozenBitmap, width, height]);
+  }, [frozen, windowHidden, frozenBitmap, width, height]);
 
   // Freeze worker when window is hidden
   useEffect(() => {
     if (windowHidden) {
       if (workerRef.current) {
-        workerRef.current.postMessage({ type: 'snapshot' });
         globalCanvasWorkerPool.freeze(widgetId);
       }
+      setFrozen(true);
       setFps(0);
     } else if (frozen) {
       setFrozen(false);
@@ -107,12 +107,31 @@ export const CanvasCard: React.FC<CanvasCardProps> = ({
     let pingSeq = 0;
     let pendingPong = false;
     let heartbeatTimeout: number | null = null;
+    let freezeRequested = false;
+    let snapshotSettled = false;
+    let terminatePending = false;
+    let terminateGraceTimer: number | null = null;
+    let workerTerminated = false;
 
     const cleanupTimers = () => {
       window.clearInterval(heartbeatInterval);
       if (heartbeatTimeout !== null) {
         window.clearTimeout(heartbeatTimeout);
         heartbeatTimeout = null;
+      }
+    };
+
+    const forceTerminateWorker = () => {
+      if (workerTerminated) return;
+      workerTerminated = true;
+      if (terminateGraceTimer !== null) {
+        window.clearTimeout(terminateGraceTimer);
+        terminateGraceTimer = null;
+      }
+      cleanupTimers();
+      worker.terminate();
+      if (workerRef.current === worker) {
+        workerRef.current = null;
       }
     };
 
@@ -133,7 +152,9 @@ export const CanvasCard: React.FC<CanvasCardProps> = ({
       widgetId,
       {
         requestFreeze: () => {
+          freezeRequested = true;
           try {
+            worker.postMessage({ type: 'visibility', hidden: true });
             worker.postMessage({ type: 'snapshot' });
           } catch {
             // Worker may already be terminating
@@ -141,9 +162,12 @@ export const CanvasCard: React.FC<CanvasCardProps> = ({
         },
         terminate: () => {
           cleanupTimers();
-          worker.terminate();
-          if (workerRef.current === worker) {
-            workerRef.current = null;
+          if (freezeRequested && !snapshotSettled) {
+            terminatePending = true;
+            // Allow up to 45ms for zero-copy ImageBitmap snapshot before hard terminate
+            terminateGraceTimer = window.setTimeout(forceTerminateWorker, 45);
+          } else {
+            forceTerminateWorker();
           }
         },
       },
@@ -170,10 +194,14 @@ export const CanvasCard: React.FC<CanvasCardProps> = ({
         return;
       }
       if (ev.data.type === 'snapshot' && ev.data.bitmap) {
+        snapshotSettled = true;
         setFrozenBitmap((prev) => {
           prev?.close();
           return ev.data.bitmap ?? null;
         });
+        if (terminatePending) {
+          forceTerminateWorker();
+        }
         return;
       }
       if (ev.data.type === 'metrics' && typeof ev.data.fps === 'number') {
@@ -208,6 +236,9 @@ export const CanvasCard: React.FC<CanvasCardProps> = ({
     return () => {
       cleanupTimers();
       globalCanvasWorkerPool.release(widgetId);
+      if (!terminatePending) {
+        forceTerminateWorker();
+      }
       canvasElRef.current = null;
       host.replaceChildren();
     };
@@ -277,11 +308,17 @@ export const CanvasCard: React.FC<CanvasCardProps> = ({
     setFrozen(false);
   };
 
+  const isFrozen = frozen || windowHidden;
+
   return (
-    <div className="canvas-card-wrap" onClick={handleThaw}>
+    <div
+      className="canvas-card-wrap"
+      data-worker-frozen={isFrozen ? 'true' : 'false'}
+      onClick={handleThaw}
+    >
       {error ? (
         <div className="canvas-card-error">{error}</div>
-      ) : frozen ? (
+      ) : isFrozen ? (
         <canvas
           ref={frozenCanvasRef}
           style={{ width, height, display: 'block', borderRadius: 10 }}
@@ -289,7 +326,7 @@ export const CanvasCard: React.FC<CanvasCardProps> = ({
       ) : (
         <div ref={hostRef} style={{ width, height }} />
       )}
-      <span className="canvas-fps-pill">{frozen ? 'FROZEN · 0 FPS' : `${fps} FPS`}</span>
+      <span className="canvas-fps-pill">{isFrozen ? 'FROZEN · 0 FPS' : `${fps} FPS`}</span>
     </div>
   );
 };
