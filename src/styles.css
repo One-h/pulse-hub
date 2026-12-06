@@ -480,6 +480,7 @@ body,
   background: color-mix(in srgb, var(--ph-canvas-bg) 78%, transparent);
   border: 1px solid var(--ph-border);
   color: var(--ph-text-muted);
+  pointer-events: none;
 }
 
 .canvas-card-error {

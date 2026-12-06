@@ -400,6 +400,12 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
                     tokens={tokens}
                     windowHidden={windowHidden}
                     lowPower={lowPower}
+                    onPointerAction={(actionId) => {
+                      const action = actions.find((a) => a.id === actionId);
+                      if (action) {
+                        onTriggerAction(bundle, action);
+                      }
+                    }}
                   />
                 ) : bundle.package.manifest.renderer === 'svg' ? (
                   <SvgCard title={bundle.package.manifest.name} state={widgetState} />

@@ -1,6 +1,16 @@
 /// <reference lib="webworker" />
 
+import {
+  compileCanvasView,
+  type CompiledCanvasView,
+} from '../canvas-runtime/canvasViewCompiler';
 import { FrameBudgetController } from '../canvas-runtime/FrameBudgetController';
+import {
+  normalizePointerEvent,
+  sanitizePointerEffect,
+  type CanvasPointerMessage,
+  type CanvasViewMeta,
+} from '../canvas-runtime/PointerInteraction';
 import { computeCanvasBackingSize } from '../canvas-runtime/Viewport';
 import { THEMES, type DesignTokens } from '../theme/tokens';
 
@@ -66,6 +76,7 @@ type InboundMsg =
   | SnapshotMsg
   | TokensMsg
   | ResizeMsg
+  | CanvasPointerMessage
   | VerifyOnceMsg;
 
 const g = self as unknown as Record<string, unknown>;
@@ -95,27 +106,24 @@ Object.freeze(Array.prototype);
 let offscreenCanvas: OffscreenCanvas | null = null;
 let ctx: OffscreenCanvasRenderingContext2D | null = null;
 let currentState: Record<string, unknown> = {};
-let meta: {
-  width: number;
-  height: number;
-  dpr: number;
-  theme: string;
-  tokens: DesignTokens;
-} = {
+let meta: CanvasViewMeta = {
   width: 320,
   height: 180,
   dpr: 1,
   theme: 'obsidian',
   tokens: THEMES.obsidian,
+  pointer: null,
 };
-let renderFn:
-  | ((
-      c: OffscreenCanvasRenderingContext2D,
-      s: Record<string, unknown>,
-      dt: number,
-      m: typeof meta,
-    ) => boolean)
-  | null = null;
+let renderFn: CompiledCanvasView['render'] | null = null;
+let onPointerFn: CompiledCanvasView['onPointer'] | undefined;
+let lastPostedCursor = 'default';
+
+function snapshotMeta(): CanvasViewMeta {
+  return {
+    ...meta,
+    pointer: meta.pointer ? { ...meta.pointer } : null,
+  };
+}
 
 function resizeOffscreenCanvas(width: number, height: number, dpr: number): boolean {
   const next = computeCanvasBackingSize(width, height, dpr);
@@ -149,42 +157,6 @@ let rafHandle: number | null = null;
 let lastFrameTs = 0;
 let lowPowerMode = false;
 
-function compileView(code: string): {
-  setup?: (c: OffscreenCanvasRenderingContext2D, s: Record<string, unknown>, m: typeof meta) => void;
-  render: NonNullable<typeof renderFn>;
-} {
-  const transformed = code
-    .replace(/\bexport\s+default\s+function\s+(setup|render)\b/g, 'function $1')
-    .replace(/\bexport\s+function\s+(setup|render)\b/g, 'function $1')
-    .replace(/\bexport\s+(?:const|let|var)\s+(setup|render)\s*=/g, 'var $1 =');
-  const factory = new Function(
-    'fetch',
-    'XMLHttpRequest',
-    'WebSocket',
-    'EventSource',
-    'importScripts',
-    'self',
-    'globalThis',
-    `"use strict";\n${transformed}\nreturn { setup: typeof setup === 'function' ? setup : undefined, render: typeof render === 'function' ? render : null };`,
-  );
-  const compiled = factory(
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-  ) as {
-    setup?: (c: OffscreenCanvasRenderingContext2D, s: Record<string, unknown>, m: typeof meta) => void;
-    render: typeof renderFn;
-  };
-  if (!compiled.render) {
-    throw new Error('view.js must export function render(ctx, state, dt, meta)');
-  }
-  return { setup: compiled.setup, render: compiled.render };
-}
-
 function scheduleLoop(): void {
   if (rafHandle !== null || !budget.shouldScheduleNextFrame()) {
     return;
@@ -209,7 +181,7 @@ function tick(now: number): void {
   const t0 = performance.now();
   let needsNext = false;
   try {
-    needsNext = Boolean(renderFn(ctx, currentState, elapsed, meta));
+    needsNext = Boolean(renderFn(ctx, currentState, elapsed, snapshotMeta()));
   } catch (err) {
     self.postMessage({
       type: 'error',
@@ -260,15 +232,16 @@ self.onmessage = (ev: MessageEvent<InboundMsg>) => {
         throw new Error('OffscreenCanvas 2d context unavailable');
       }
       verifyCtx.scale(dpr, dpr);
-      const verifyMeta = {
+      const verifyMeta: CanvasViewMeta = {
         width: msg.width,
         height: msg.height,
         dpr,
         theme: msg.tokens?.id ?? 'obsidian',
         tokens: msg.tokens ?? THEMES.obsidian,
+        pointer: null,
       };
       const verifyState = msg.state ?? {};
-      const compiled = compileView(msg.code);
+      const compiled = compileCanvasView(msg.code);
       compiled.setup?.(verifyCtx, verifyState, verifyMeta);
 
       const t0 = performance.now();
@@ -300,15 +273,18 @@ self.onmessage = (ev: MessageEvent<InboundMsg>) => {
         ...meta,
         theme: msg.tokens?.id ?? 'obsidian',
         tokens: msg.tokens ?? THEMES.obsidian,
+        pointer: null,
       };
+      lastPostedCursor = 'default';
       ctx = msg.canvas.getContext('2d');
       if (!ctx) throw new Error('OffscreenCanvas 2d context unavailable');
       resizeOffscreenCanvas(msg.width, msg.height, msg.dpr);
       currentState = msg.state ?? {};
 
-      const compiled = compileView(msg.code);
+      const compiled = compileCanvasView(msg.code);
       renderFn = compiled.render;
-      compiled.setup?.(ctx, currentState, meta);
+      onPointerFn = compiled.onPointer;
+      compiled.setup?.(ctx, currentState, snapshotMeta());
       budget.wake();
       lastFrameTs = 0;
       scheduleLoop();
@@ -317,6 +293,63 @@ self.onmessage = (ev: MessageEvent<InboundMsg>) => {
         type: 'error',
         error: err instanceof Error ? err.message : String(err),
       });
+    }
+    return;
+  }
+
+  if (msg.type === 'pointer') {
+    const pointerEvent = normalizePointerEvent(msg);
+    if (!pointerEvent) return;
+
+    meta = {
+      ...meta,
+      pointer: {
+        x: pointerEvent.x,
+        y: pointerEvent.y,
+        inside: pointerEvent.kind !== 'leave',
+      },
+    };
+
+    let shouldRedraw = true;
+    if (onPointerFn) {
+      try {
+        const rawEffect = onPointerFn(pointerEvent, currentState, snapshotMeta());
+        const effect = sanitizePointerEffect(rawEffect, pointerEvent.kind);
+        shouldRedraw = effect.redraw;
+        const desiredCursor =
+          effect.cursor ?? (pointerEvent.kind === 'leave' ? 'default' : undefined);
+        const cursorToSend =
+          desiredCursor !== undefined && desiredCursor !== lastPostedCursor
+            ? desiredCursor
+            : undefined;
+        if (cursorToSend !== undefined) {
+          lastPostedCursor = cursorToSend;
+        }
+        if (cursorToSend !== undefined || effect.actionId !== undefined) {
+          self.postMessage({
+            type: 'pointer-effect',
+            cursor: cursorToSend,
+            actionId: effect.actionId,
+          });
+        }
+      } catch (err) {
+        self.postMessage({
+          type: 'error',
+          error: err instanceof Error ? err.message : String(err),
+        });
+        return;
+      }
+    } else if (pointerEvent.kind === 'leave' && lastPostedCursor !== 'default') {
+      lastPostedCursor = 'default';
+      self.postMessage({ type: 'pointer-effect', cursor: 'default' });
+    }
+
+    if (shouldRedraw && ctx && renderFn) {
+      if (!budget.shouldScheduleNextFrame()) {
+        lastFrameTs = 0;
+      }
+      budget.wake();
+      scheduleLoop();
     }
     return;
   }

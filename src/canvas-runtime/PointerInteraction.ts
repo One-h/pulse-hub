@@ -1,0 +1,213 @@
+import type { DesignTokens } from '../theme/tokens';
+
+export type CanvasPointerKind = 'move' | 'click' | 'leave';
+
+export interface CanvasPointerEvent {
+  kind: CanvasPointerKind;
+  x: number;
+  y: number;
+  button: number;
+}
+
+export interface CanvasPointerMessage extends CanvasPointerEvent {
+  type: 'pointer';
+}
+
+export interface CanvasPointerMeta {
+  x: number;
+  y: number;
+  inside: boolean;
+}
+
+export interface CanvasViewMeta {
+  width: number;
+  height: number;
+  dpr: number;
+  theme: string;
+  tokens: DesignTokens;
+  pointer: CanvasPointerMeta | null;
+}
+
+export interface SanitizedPointerEffect {
+  cursor?: string;
+  actionId?: string;
+  redraw: boolean;
+}
+
+export const POINTER_MOVE_THROTTLE_MS = 34; // <= 30Hz max pointermove postMessage rate
+
+const ALLOWED_CURSORS = new Set([
+  'auto',
+  'default',
+  'pointer',
+  'crosshair',
+  'grab',
+  'grabbing',
+  'move',
+  'text',
+  'not-allowed',
+  'help',
+  'wait',
+  'progress',
+  'col-resize',
+  'row-resize',
+  'ew-resize',
+  'ns-resize',
+  'nesw-resize',
+  'nwse-resize',
+  'zoom-in',
+  'zoom-out',
+  'none',
+]);
+
+/**
+ * Restrict worker-requested cursor styles to safe CSS keyword values so sandboxed scripts
+ * cannot trigger external network loads via CSS `url(...)`.
+ */
+export function sanitizePointerCursor(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const normalized = raw.trim().toLowerCase();
+  return ALLOWED_CURSORS.has(normalized) ? normalized : undefined;
+}
+
+/**
+ * Normalize and validate an inbound pointer event payload inside the canvas worker.
+ */
+export function normalizePointerEvent(raw: unknown): CanvasPointerEvent | null {
+  if (raw === null || typeof raw !== 'object') return null;
+  const rec = raw as Record<string, unknown>;
+  if (rec.kind !== 'move' && rec.kind !== 'click' && rec.kind !== 'leave') {
+    return null;
+  }
+  const x = typeof rec.x === 'number' && Number.isFinite(rec.x) ? rec.x : 0;
+  const y = typeof rec.y === 'number' && Number.isFinite(rec.y) ? rec.y : 0;
+  const button = typeof rec.button === 'number' && Number.isFinite(rec.button) ? rec.button : 0;
+  return { kind: rec.kind, x, y, button };
+}
+
+/**
+ * Validate declarative directives returned by `view.js` `onPointer(event, state, meta)`.
+ * Action triggers are permitted strictly on explicit `click` events, never on `move` or `leave`.
+ */
+export function sanitizePointerEffect(
+  raw: unknown,
+  kind: CanvasPointerKind,
+): SanitizedPointerEffect {
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { redraw: true };
+  }
+  const rec = raw as Record<string, unknown>;
+  const cursor = sanitizePointerCursor(rec.cursor);
+  const redraw = rec.redraw !== false;
+  let actionId: string | undefined;
+  if (kind === 'click' && typeof rec.actionId === 'string') {
+    const trimmed = rec.actionId.trim();
+    if (trimmed.length > 0) {
+      actionId = trimmed;
+    }
+  }
+  return { cursor, actionId, redraw };
+}
+
+export interface ThrottledPointerDispatcherOptions {
+  emit: (msg: CanvasPointerMessage) => void;
+  throttleMs?: number;
+  now?: () => number;
+  setTimer?: (fn: () => void, delayMs: number) => number;
+  clearTimer?: (handle: number) => void;
+}
+
+export interface ThrottledPointerDispatcher {
+  pushMove: (x: number, y: number, button?: number) => void;
+  sendClick: (x: number, y: number, button?: number) => void;
+  sendLeave: (x: number, y: number, button?: number) => void;
+  dispose: () => void;
+}
+
+/**
+ * Throttles `pointermove` messages to at most once per `throttleMs` (default 34ms / <= 30Hz)
+ * using leading + single trailing flush, while preserving 0 idle timer overhead when stationary.
+ */
+export function createThrottledPointerDispatcher(
+  options: ThrottledPointerDispatcherOptions,
+): ThrottledPointerDispatcher {
+  const throttleMs = Math.max(1, options.throttleMs ?? POINTER_MOVE_THROTTLE_MS);
+  const now = options.now ?? (() => performance.now());
+  const setTimer = options.setTimer ?? ((fn, delayMs) => window.setTimeout(fn, delayMs));
+  const clearTimer = options.clearTimer ?? ((handle) => window.clearTimeout(handle));
+
+  let disposed = false;
+  let lastMoveSentAt = -Infinity;
+  let pendingMove: { x: number; y: number; button: number } | null = null;
+  let timerHandle: number | null = null;
+  let inside = false;
+  let lastCoords: { x: number; y: number } | null = null;
+
+  const cancelPending = () => {
+    pendingMove = null;
+    if (timerHandle !== null) {
+      clearTimer(timerHandle);
+      timerHandle = null;
+    }
+  };
+
+  const emitMove = (x: number, y: number, button: number, timestamp: number) => {
+    lastMoveSentAt = timestamp;
+    inside = true;
+    lastCoords = { x, y };
+    options.emit({ type: 'pointer', kind: 'move', x, y, button });
+  };
+
+  return {
+    pushMove(x, y, button = 0) {
+      if (disposed) return;
+      if (inside && lastCoords && lastCoords.x === x && lastCoords.y === y) {
+        return;
+      }
+
+      const t = now();
+      const elapsed = t - lastMoveSentAt;
+      if (elapsed >= throttleMs) {
+        cancelPending();
+        emitMove(x, y, button, t);
+        return;
+      }
+
+      pendingMove = { x, y, button };
+      if (timerHandle === null) {
+        const delay = Math.max(0, throttleMs - elapsed);
+        timerHandle = setTimer(() => {
+          timerHandle = null;
+          if (disposed || !pendingMove) return;
+          const next = pendingMove;
+          pendingMove = null;
+          if (inside && lastCoords && lastCoords.x === next.x && lastCoords.y === next.y) {
+            return;
+          }
+          emitMove(next.x, next.y, next.button, now());
+        }, delay);
+      }
+    },
+
+    sendClick(x, y, button = 0) {
+      if (disposed) return;
+      cancelPending();
+      inside = true;
+      lastCoords = { x, y };
+      options.emit({ type: 'pointer', kind: 'click', x, y, button });
+    },
+
+    sendLeave(x, y, button = 0) {
+      if (disposed) return;
+      cancelPending();
+      inside = false;
+      lastCoords = null;
+      options.emit({ type: 'pointer', kind: 'leave', x, y, button });
+    },
+
+    dispose() {
+      disposed = true;
+      cancelPending();
+    },
+  };
+}
