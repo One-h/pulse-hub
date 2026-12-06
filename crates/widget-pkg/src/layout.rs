@@ -187,6 +187,7 @@ mod tests {
             permissions: WidgetPermissions::default(),
             config_schema: json!({}),
             actions: vec![],
+            notification_presets: vec![],
         }
     }
 

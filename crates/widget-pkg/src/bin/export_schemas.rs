@@ -4,8 +4,10 @@ use std::path::PathBuf;
 use widget_pkg::{
     BusEvent, CanvasGeometry, CanvasInfo, CanvasLayoutItem, CardChromeMetrics, DesktopSettings,
     HitlAskCard, HitlAskRequest, HitlAskResult, HitlAskSubmission, HitlInboxSnapshot,
-    HitlPresentCard, HitlPresentRequest, RenderedBox, RenderedLayoutEntry, SandboxVerifyRequest,
-    WidgetConfigRecord, WidgetManifest, WidgetPackage, WidgetStateRecord, WidgetVerifyResult,
+    HitlPresentCard, HitlPresentRequest, NotificationHistoryEntry, NotificationRule,
+    NotificationSettings, NotificationTriggerEvent, RenderedBox, RenderedLayoutEntry,
+    SandboxVerifyRequest, TopicSummary, WidgetConfigRecord, WidgetManifest, WidgetPackage,
+    WidgetStateRecord, WidgetVerifyResult,
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -72,6 +74,26 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (
             "widget-verify-result.schema.json",
             serde_json::to_string_pretty(&schema_for!(WidgetVerifyResult))?,
+        ),
+        (
+            "notification-rule.schema.json",
+            serde_json::to_string_pretty(&schema_for!(NotificationRule))?,
+        ),
+        (
+            "notification-settings.schema.json",
+            serde_json::to_string_pretty(&schema_for!(NotificationSettings))?,
+        ),
+        (
+            "notification-history-entry.schema.json",
+            serde_json::to_string_pretty(&schema_for!(NotificationHistoryEntry))?,
+        ),
+        (
+            "notification-trigger-event.schema.json",
+            serde_json::to_string_pretty(&schema_for!(NotificationTriggerEvent))?,
+        ),
+        (
+            "topic-summary.schema.json",
+            serde_json::to_string_pretty(&schema_for!(TopicSummary))?,
         ),
         (
             "hitl-ask-request.schema.json",

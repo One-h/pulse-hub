@@ -20,6 +20,15 @@ import { SchemaCard } from './SchemaCard';
 import { SvgCard } from './SvgCard';
 import { WidgetSetupCard } from './WidgetSetupCard';
 
+export interface WidgetAlertHighlight {
+  historyId: string;
+  ruleId: string;
+  ruleName: string;
+  title: string;
+  body: string;
+  firedAt: number;
+}
+
 interface WidgetCardFrameProps {
   bundle: WidgetBundleDto & { layout: CanvasLayoutItem };
   widgetState: Record<string, unknown>;
@@ -30,6 +39,7 @@ interface WidgetCardFrameProps {
   lowPower: boolean;
   cardPointerEventsEnabled: boolean;
   isSelected: boolean;
+  alertHighlight?: WidgetAlertHighlight;
   dragPreview: { ids: Set<string>; dx: number; dy: number } | null;
   resizingPreview: { id: string; w: number; h: number } | null;
   arrivingColor?: string;
@@ -42,6 +52,8 @@ interface WidgetCardFrameProps {
   onResizeStart: (layout: CanvasLayoutItem, e: React.PointerEvent<HTMLDivElement>) => void;
   onUpdateWidgetState?: (widgetId: string, nextState: Record<string, unknown>) => void;
   onOpenConfig: (bundle: WidgetBundleDto) => void;
+  onOpenWidgetNotifications?: (bundle: WidgetBundleDto) => void;
+  onDismissWidgetHighlight?: (widgetId: string) => void;
   onTriggerAction: (bundle: WidgetBundleDto, action: ActionSpec) => void;
   onTriggerActionById: (
     widgetId: string,
@@ -66,6 +78,7 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
   lowPower,
   cardPointerEventsEnabled,
   isSelected,
+  alertHighlight,
   dragPreview,
   resizingPreview,
   arrivingColor,
@@ -78,6 +91,8 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
   onResizeStart,
   onUpdateWidgetState,
   onOpenConfig,
+  onOpenWidgetNotifications,
+  onDismissWidgetHighlight,
   onTriggerAction,
   onTriggerActionById,
   onSandboxStateUpdate,
@@ -111,10 +126,12 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
       ref={(node) => registerFrameRef(id, node)}
       data-widget-id={id}
       data-selected={isSelected ? 'true' : 'false'}
+      data-alert-highlighted={alertHighlight ? 'true' : 'false'}
       data-pulse-arrival={isPulseArriving ? 'true' : undefined}
       className={[
         'widget-frame',
         isSelected ? 'widget-frame-selected' : '',
+        alertHighlight ? 'widget-frame-alert' : '',
         isDraggingThis ? 'dragging' : '',
         isResizingThis ? 'widget-frame-resizing' : '',
         isPulseArriving ? 'widget-frame-pulse-arrival' : '',
@@ -140,7 +157,28 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
           {bundle.package.manifest.name}
         </span>
         <div className="widget-bar-actions" onPointerDown={(e) => e.stopPropagation()}>
+          {alertHighlight && (
+            <button
+              type="button"
+              className="widget-alert-pill"
+              title={`${alertHighlight.title}：${alertHighlight.body}（点击消除提醒高亮）`}
+              onClick={() => onDismissWidgetHighlight?.(id)}
+            >
+              🔔 提醒 ×
+            </button>
+          )}
           <span className="widget-kind-tag">{bundle.package.manifest.renderer}</span>
+          {onOpenWidgetNotifications && bundle.package.manifest.topics.length > 0 && (
+            <button
+              type="button"
+              className="mini-btn"
+              title="配置此卡提醒"
+              aria-label={`配置 ${bundle.package.manifest.name} 提醒`}
+              onClick={() => onOpenWidgetNotifications(bundle)}
+            >
+              🔔
+            </button>
+          )}
           {hasConfig && (
             <button
               type="button"

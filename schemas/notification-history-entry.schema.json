@@ -1,0 +1,79 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "NotificationHistoryEntry",
+  "type": "object",
+  "required": [
+    "body",
+    "firedAt",
+    "id",
+    "read",
+    "ruleId",
+    "ruleName",
+    "title",
+    "topic"
+  ],
+  "properties": {
+    "body": {
+      "type": "string"
+    },
+    "firedAt": {
+      "type": "integer",
+      "format": "int64"
+    },
+    "highlightWidgetId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "id": {
+      "type": "string"
+    },
+    "isTest": {
+      "default": false,
+      "type": "boolean"
+    },
+    "payloadPreview": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "read": {
+      "type": "boolean"
+    },
+    "ruleId": {
+      "type": "string"
+    },
+    "ruleName": {
+      "type": "string"
+    },
+    "summonEdge": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/EdgeDirection"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "title": {
+      "type": "string"
+    },
+    "topic": {
+      "type": "string"
+    }
+  },
+  "definitions": {
+    "EdgeDirection": {
+      "type": "string",
+      "enum": [
+        "left",
+        "right",
+        "top",
+        "bottom"
+      ]
+    }
+  }
+}

@@ -83,7 +83,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = (props) => {
         <div className="drawer-header">
           <div>
             <strong>设置</strong>
-            <div className="modal-subtitle">主题与窗口 · 托盘与快捷键 · 示例卡片库 · Agent · 插件与密钥</div>
+            <div className="modal-subtitle">
+              主题与窗口 · 托盘与快捷键 · 通知规则 · 示例卡片库 · Agent · 插件与密钥
+            </div>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭设置">
             ✕
@@ -91,18 +93,26 @@ export const SettingsModal: React.FC<SettingsModalProps> = (props) => {
         </div>
 
         <div className="settings-tabs" role="tablist" aria-label="设置分类">
-          {SETTINGS_TAB_REGISTRY.map((entry) => (
-            <button
-              key={entry.id}
-              type="button"
-              role="tab"
-              aria-selected={tab === entry.id}
-              className={`settings-tab-btn ${tab === entry.id ? 'active' : ''}`}
-              onClick={() => onSelectTab(entry.id)}
-            >
-              {entry.label}
-            </button>
-          ))}
+          {SETTINGS_TAB_REGISTRY.map((entry) => {
+            const badge = entry.getBadge?.(props) ?? null;
+            return (
+              <button
+                key={entry.id}
+                type="button"
+                role="tab"
+                aria-selected={tab === entry.id}
+                className={`settings-tab-btn ${tab === entry.id ? 'active' : ''}`}
+                onClick={() => onSelectTab(entry.id)}
+              >
+                {entry.label}
+                {badge && (
+                  <span className="settings-tab-badge" aria-label={badge.ariaLabel}>
+                    {badge.count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
 
         <div ref={bodyRef} className="settings-body" role="tabpanel" aria-label={tab}>

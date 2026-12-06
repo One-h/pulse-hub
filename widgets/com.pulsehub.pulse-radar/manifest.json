@@ -42,5 +42,31 @@
       }
     }
   },
-  "actions": []
+  "actions": [],
+  "notificationPresets": [
+    {
+      "id": "cpu-sustained-high",
+      "name": "CPU 持续高负载告警",
+      "description": "当系统 CPU 连续 60 秒超过 90% 时发送系统通知并高亮 CPU 雷达卡",
+      "topic": "system.pulse",
+      "matchMode": "all",
+      "conditions": [
+        {
+          "path": "cpuPercent",
+          "op": "gt",
+          "value": 90
+        }
+      ],
+      "forSec": 60,
+      "cooldownSec": 300,
+      "actions": {
+        "osNotification": {
+          "enabled": true,
+          "title": "CPU 负载过高 ({{cpuPercent}}%)",
+          "body": "本机 CPU 占用率已持续高于 90%，当前 {{cpuPercent}}%"
+        },
+        "highlightWidgetId": "com.pulsehub.pulse-radar"
+      }
+    }
+  ]
 }

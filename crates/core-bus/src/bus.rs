@@ -4,6 +4,7 @@ use crate::agent_monitor::{
 };
 use crate::error::BusError;
 use crate::hitl::HitlCoordinator;
+use crate::notifications::{topic_matches, NotificationRuleEngine};
 use crate::proxy::NetworkProxy;
 use crate::store::StateStore;
 use serde::{Deserialize, Serialize};
@@ -20,6 +21,7 @@ use tokio::sync::{broadcast, oneshot, Mutex as AsyncMutex, Notify};
 use tokio::task::JoinHandle;
 use tracing::{debug, info, warn};
 use uuid::Uuid;
+pub use widget_pkg::TopicSummary;
 use widget_pkg::{
     is_secret_config_field, missing_required_config_keys, parse_template_tokens,
     resolve_command_args, resolve_effective_config, resolve_source_interval_sec,
@@ -54,14 +56,6 @@ pub struct ActionExecutionResult {
     pub status: u16,
     pub ok: bool,
     pub response: Value,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TopicSummary {
-    pub topic: String,
-    pub sample_count: usize,
-    pub last_ts: i64,
 }
 
 /// Bridges live `widget.verify` execution requests from Rust to connected frontend WebSocket
@@ -190,6 +184,7 @@ pub struct EventBus {
     poll_handles: Arc<RwLock<HashMap<String, Vec<JoinHandle<()>>>>>,
     runtime_handle: Arc<RwLock<Option<Handle>>>,
     verify_broker: Arc<SandboxVerifyBroker>,
+    notifications: NotificationRuleEngine,
     hitl: Arc<HitlCoordinator>,
     agent_registry: Arc<RwLock<AgentMonitorRegistry>>,
     agent_notify: Arc<Notify>,
@@ -211,6 +206,10 @@ impl EventBus {
         handle: Option<Handle>,
     ) -> Self {
         let (tx, _) = broadcast::channel(512);
+        let notifications = NotificationRuleEngine::new(store.clone());
+        if let Some(ref rt_handle) = handle {
+            notifications.ensure_timer_started(rt_handle);
+        }
         let hitl = Arc::new(HitlCoordinator::new(store.clone(), tx.clone()));
         Self {
             tx,
@@ -222,6 +221,7 @@ impl EventBus {
             poll_handles: Arc::new(RwLock::new(HashMap::new())),
             runtime_handle: Arc::new(RwLock::new(handle)),
             verify_broker: Arc::new(SandboxVerifyBroker::new()),
+            notifications,
             hitl,
             agent_registry: Arc::new(RwLock::new(AgentMonitorRegistry::default())),
             agent_notify: Arc::new(Notify::new()),
@@ -232,9 +232,14 @@ impl EventBus {
     /// Attach or update the Tokio runtime handle used when scheduling sources from non-Tokio threads
     /// (such as Tauri sync commands or main-thread callbacks).
     pub fn set_runtime_handle(&self, handle: Handle) {
+        self.notifications.ensure_timer_started(&handle);
         if let Ok(mut guard) = self.runtime_handle.write() {
             *guard = Some(handle);
         }
+    }
+
+    pub fn notifications(&self) -> &NotificationRuleEngine {
+        &self.notifications
     }
 
     fn resolve_runtime_handle(&self) -> Result<Handle, BusError> {
@@ -399,7 +404,19 @@ impl EventBus {
         }
 
         let _ = self.tx.send(event.clone());
+        self.notifications.evaluate_event(&event);
         event
+    }
+
+    pub fn latest_matching_topic_sample(&self, topic_pattern: &str) -> Option<BusEvent> {
+        let Ok(guard) = self.samples.read() else {
+            return None;
+        };
+        guard
+            .iter()
+            .filter(|(topic, _)| topic_matches(topic_pattern, topic))
+            .filter_map(|(_, q)| q.back().cloned())
+            .max_by_key(|evt| evt.ts)
     }
 
     pub fn list_topics(&self) -> Vec<TopicSummary> {

@@ -1,9 +1,9 @@
 @import './styles/tokens.css';
 @import './styles/base.css';
+@import './styles/hud.css';
 @import './styles/canvas.css';
 @import './styles/widget-frame.css';
 @import './styles/schema-card.css';
-@import './styles/hud.css';
 @import './styles/settings.css';
 @import './styles/agent-drawer.css';
 @import './styles/edge-drawer.css';

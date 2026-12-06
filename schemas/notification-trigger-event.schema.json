@@ -1,0 +1,104 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "NotificationTriggerEvent",
+  "type": "object",
+  "required": [
+    "body",
+    "firedAt",
+    "historyId",
+    "ruleId",
+    "ruleName",
+    "title",
+    "topic"
+  ],
+  "properties": {
+    "body": {
+      "type": "string"
+    },
+    "firedAt": {
+      "type": "integer",
+      "format": "int64"
+    },
+    "highlightWidgetId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "historyId": {
+      "type": "string"
+    },
+    "isTest": {
+      "default": false,
+      "type": "boolean"
+    },
+    "osNotification": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/OsNotificationAction"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "payloadPreview": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "ruleId": {
+      "type": "string"
+    },
+    "ruleName": {
+      "type": "string"
+    },
+    "summonEdge": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/EdgeDirection"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "title": {
+      "type": "string"
+    },
+    "topic": {
+      "type": "string"
+    }
+  },
+  "definitions": {
+    "EdgeDirection": {
+      "type": "string",
+      "enum": [
+        "left",
+        "right",
+        "top",
+        "bottom"
+      ]
+    },
+    "OsNotificationAction": {
+      "type": "object",
+      "required": [
+        "body",
+        "title"
+      ],
+      "properties": {
+        "body": {
+          "type": "string"
+        },
+        "enabled": {
+          "default": true,
+          "type": "boolean"
+        },
+        "title": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

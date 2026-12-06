@@ -4,14 +4,27 @@ import type {
   DesktopSettings,
   EdgeDirection,
   EdgeSummonSlot,
+  NotificationHistoryEntry,
+  NotificationRule,
+  NotificationSettings,
   RuntimeInfo,
+  TopicSummary,
+  WidgetBundleDto,
   WidgetPackage,
 } from '../../generated/protocol';
 import type { AgentPreference, DetectedAcpAgent } from '../../theme/agentConfig';
 import type { EdgeHotkeysStatus } from '../../theme/desktopConfig';
 import type { DesignTokens, ThemeId } from '../../theme/tokens';
+import type { NotificationTopicFilter } from './NotificationsTab';
 
-export type SettingsTab = 'appearance' | 'desktop' | 'examples' | 'agent' | 'extensions' | 'debug';
+export type SettingsTab =
+  | 'appearance'
+  | 'desktop'
+  | 'notifications'
+  | 'examples'
+  | 'agent'
+  | 'extensions'
+  | 'debug';
 
 export interface SettingsModalProps {
   open: boolean;
@@ -29,6 +42,22 @@ export interface SettingsModalProps {
   agentPref: AgentPreference;
   installedWidgetIds: Set<string>;
   galleryBusyId: string | null;
+  bundles?: WidgetBundleDto[];
+  notificationRules?: NotificationRule[];
+  notificationSettings?: NotificationSettings;
+  notificationHistory?: NotificationHistoryEntry[];
+  busTopics?: TopicSummary[];
+  notificationTopicFilter?: NotificationTopicFilter | null;
+  onClearNotificationTopicFilter?: () => void;
+  onSaveNotificationRule?: (rule: NotificationRule) => Promise<NotificationRule | null>;
+  onToggleNotificationRule?: (id: string, enabled: boolean) => Promise<void>;
+  onDeleteNotificationRule?: (id: string) => Promise<void>;
+  onTestFireNotificationRule?: (target: { id?: string; rule?: NotificationRule }) => Promise<void>;
+  onUpdateNotificationSettings?: (next: NotificationSettings) => Promise<void>;
+  onMarkNotificationHistoryRead?: (id?: string) => Promise<void>;
+  onClearNotificationHistory?: () => Promise<void>;
+  onRefreshNotificationData?: () => Promise<void>;
+  onFocusHighlightedWidget?: (widgetId: string) => void;
   pulseTopologyEnabled?: boolean;
   onSelectTab: (tab: SettingsTab) => void;
   onSelectTheme: (id: ThemeId) => void;
@@ -66,6 +95,7 @@ export interface SettingsTabContext extends SettingsModalProps {
 export interface SettingsTabDescriptor {
   id: SettingsTab;
   label: string;
+  getBadge?: (props: SettingsModalProps) => { count: number; ariaLabel: string } | null;
   render: (ctx: SettingsTabContext) => React.ReactNode;
 }
 

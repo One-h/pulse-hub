@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import '../styles/notifications.css';
 import {
   isValidSecretKeyName,
   normalizeHexForColorInput,
@@ -8,15 +9,23 @@ import {
   validateAndNormalizeConfigValues,
   type ConfigFieldSpec,
 } from '../canvas-runtime/configSchema';
-import type { WidgetBundleDto } from '../generated/protocol';
+import { isPresetInstalled } from '../canvas-runtime/notificationRules';
+import type {
+  NotificationPreset,
+  NotificationRule,
+  WidgetBundleDto,
+} from '../generated/protocol';
 
 interface WidgetConfigModalProps {
   bundle: WidgetBundleDto | null;
   currentConfig: Record<string, unknown>;
   secretKeys: string[];
   saving: boolean;
+  notificationRules?: NotificationRule[];
   onCreateSecret: (key: string, plaintext: string) => Promise<void>;
   onSave: (widgetId: string, nextConfig: Record<string, unknown>) => Promise<void> | void;
+  onOpenNotificationsForWidget?: (bundle: WidgetBundleDto) => void;
+  onEnableNotificationPreset?: (widgetId: string, preset: NotificationPreset) => Promise<void> | void;
   onClose: () => void;
 }
 
@@ -25,8 +34,11 @@ export const WidgetConfigModal: React.FC<WidgetConfigModalProps> = ({
   currentConfig,
   secretKeys,
   saving,
+  notificationRules = [],
   onCreateSecret,
   onSave,
+  onOpenNotificationsForWidget,
+  onEnableNotificationPreset,
   onClose,
 }) => {
   const schema = bundle?.package.manifest.configSchema;
@@ -438,6 +450,56 @@ export const WidgetConfigModal: React.FC<WidgetConfigModalProps> = ({
           <div className="modal-hint">
             普通参数通过 <code>{'{{config:<key>}}'}</code> 安全注入数据源与 <code>logic.js</code>；<code>format: &quot;secret&quot;</code> 仅在后端 AES-256-GCM 解密注入 Header，前端不可回读明文。
           </div>
+
+          {(onOpenNotificationsForWidget || (bundle.package.manifest.notificationPresets?.length ?? 0) > 0) && (
+            <div className="widget-config-notif-box">
+              <div className="setting-row-between">
+                <div>
+                  <div className="config-field-title">事件总线提醒规则</div>
+                  <div className="config-field-desc">
+                    订阅主题：
+                    {bundle.package.manifest.topics.length > 0
+                      ? bundle.package.manifest.topics.join(', ')
+                      : '暂无声明主题'}
+                  </div>
+                </div>
+                {onOpenNotificationsForWidget && (
+                  <button
+                    type="button"
+                    className="ghost-btn"
+                    onClick={() => onOpenNotificationsForWidget(bundle)}
+                  >
+                    🔔 配置此卡提醒
+                  </button>
+                )}
+              </div>
+
+              {(bundle.package.manifest.notificationPresets?.length ?? 0) > 0 && (
+                <div className="widget-config-preset-list">
+                  {bundle.package.manifest.notificationPresets!.map((preset) => {
+                    const enabled = isPresetInstalled(notificationRules, widgetId, preset);
+                    return (
+                      <div key={preset.id} className="widget-config-preset-row">
+                        <span className="config-field-desc">
+                          推荐预设：<strong>{preset.name}</strong>
+                        </span>
+                        {onEnableNotificationPreset && (
+                          <button
+                            type="button"
+                            className={enabled ? 'ghost-btn' : 'primary-btn'}
+                            disabled={enabled || saving}
+                            onClick={() => void onEnableNotificationPreset(widgetId, preset)}
+                          >
+                            {enabled ? '✓ 已启用' : '一键启用'}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
 
           <div className="modal-footer-actions">
             <button type="button" className="ghost-btn" onClick={handleResetDefaults} disabled={saving}>

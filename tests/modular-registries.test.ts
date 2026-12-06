@@ -23,7 +23,15 @@ describe('L1: Modular Auto-Discovery & Registry Contracts', () => {
   it('registers all settings tabs uniquely in SETTINGS_TAB_REGISTRY', () => {
     const ids = SETTINGS_TAB_REGISTRY.map((entry) => entry.id);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(ids).toEqual(['appearance', 'desktop', 'examples', 'agent', 'extensions', 'debug']);
+    expect(ids).toEqual([
+      'appearance',
+      'desktop',
+      'notifications',
+      'examples',
+      'agent',
+      'extensions',
+      'debug',
+    ]);
     for (const entry of SETTINGS_TAB_REGISTRY) {
       expect(entry.label.trim().length).toBeGreaterThan(0);
       expect(typeof entry.render).toBe('function');

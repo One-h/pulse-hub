@@ -160,7 +160,9 @@ body.ph-canvas-interacting * {
 .secret-form input,
 .settings-section-box input[type='text'],
 .settings-section-box input:not([type]),
-.settings-section-box input[type='password'] {
+.settings-section-box input[type='password'],
+.settings-section-box input[type='number'],
+.settings-section-box input[type='time'] {
   flex: 1;
   min-width: 0;
   padding: 7px 10px;

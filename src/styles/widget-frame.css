@@ -107,6 +107,10 @@
   .widget-frame::after {
     display: none;
   }
+
+  .widget-frame.widget-frame-alert {
+    animation: none;
+  }
 }
 
 .widget-frame-resizing {
@@ -875,4 +879,50 @@ body.ph-canvas-interacting iframe {
   text-overflow: ellipsis;
   white-space: nowrap;
   pointer-events: none;
+}
+
+/* Notification Rule Engine & Card Highlight (0 FPS after finite 2-cycle attention pulse) */
+@keyframes ph-alert-pulse {
+  0% {
+    box-shadow:
+      0 0 0 0 color-mix(in srgb, var(--ph-warning) 55%, transparent),
+      var(--ph-shadow-card);
+  }
+  50% {
+    box-shadow:
+      0 0 0 6px color-mix(in srgb, var(--ph-warning) 28%, transparent),
+      var(--ph-shadow-card);
+  }
+  100% {
+    box-shadow:
+      0 0 0 2px color-mix(in srgb, var(--ph-warning) 48%, transparent),
+      var(--ph-shadow-card);
+  }
+}
+
+.widget-frame.widget-frame-alert {
+  border-color: var(--ph-warning);
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--ph-warning) 48%, transparent),
+    var(--ph-shadow-card);
+  animation: ph-alert-pulse 900ms ease-out 2;
+}
+
+.widget-alert-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--ph-warning) 55%, transparent);
+  background: color-mix(in srgb, var(--ph-warning) 18%, var(--ph-surface));
+  color: var(--ph-warning);
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.widget-alert-pill:hover {
+  background: color-mix(in srgb, var(--ph-warning) 28%, var(--ph-surface));
 }

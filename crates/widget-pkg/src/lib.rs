@@ -4,6 +4,7 @@ pub mod error;
 pub mod hitl;
 pub mod layout;
 pub mod manifest;
+pub mod notifications;
 pub mod package;
 pub mod sources;
 
@@ -33,6 +34,7 @@ pub use manifest::{
     validate_bus_publish_topic, ActionSpec, RendererKind, WidgetManifest, WidgetPermissions,
     WidgetSize,
 };
+pub use notifications::*;
 pub use package::{
     scan_sandbox_code, BusEvent, SandboxVerifyRequest, WidgetConfigRecord, WidgetPackage,
     WidgetStateRecord, WidgetVerifyResult, MAX_PACKAGE_BYTES,

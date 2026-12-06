@@ -15,6 +15,8 @@ import type {
   DesktopSettings,
   EdgeDirection,
   HitlInboxSnapshot,
+  NotificationSettings,
+  NotificationTriggerEvent,
   RuntimeInfo,
   SandboxVerifyRequest,
   WidgetBundleDto,
@@ -46,6 +48,10 @@ export interface UseBusEventsParams {
   loadWidgets: (canvasId?: string) => Promise<void>;
   applyDetectedAgents: (detected: DetectedAcpAgent[]) => void;
   applyHitlSnapshot: (next: HitlInboxSnapshot) => void;
+  applyNotificationTrigger: (trigger: NotificationTriggerEvent, skipHistoryAppend?: boolean) => void;
+  applyNotificationSettings: (next: NotificationSettings) => void;
+  refreshNotificationData: () => Promise<void>;
+  evaluatePreviewNotificationEvents: (events: readonly BusEvent[]) => number;
   setNativeWindowHidden: React.Dispatch<React.SetStateAction<boolean>>;
   setDocumentHidden: React.Dispatch<React.SetStateAction<boolean>>;
   setLowPower: React.Dispatch<React.SetStateAction<boolean>>;
@@ -81,6 +87,10 @@ export function useBusEvents({
   loadWidgets,
   applyDetectedAgents,
   applyHitlSnapshot,
+  applyNotificationTrigger,
+  applyNotificationSettings,
+  refreshNotificationData,
+  evaluatePreviewNotificationEvents,
   setNativeWindowHidden,
   setDocumentHidden,
   setLowPower,
@@ -265,6 +275,12 @@ export function useBusEvents({
         await registerListener<boolean>('open-settings', () => {
           setSettingsOpen(true);
         });
+        await registerListener<NotificationTriggerEvent>('notification-fired', (trigger) => {
+          applyNotificationTrigger(trigger);
+        });
+        await registerListener<NotificationSettings>('notification-settings-changed', (next) => {
+          applyNotificationSettings(next);
+        });
 
         const info = await invoke<RuntimeInfo>('get_runtime_info');
         setRuntime(info);
@@ -272,6 +288,7 @@ export function useBusEvents({
         await loadCanvases();
         const desktopDto = await refreshDesktopState();
         await loadWidgets(desktopDto?.settings.activeCanvasId ?? 'default');
+        await refreshNotificationData();
         try {
           const initialHitl = await invoke<HitlInboxSnapshot>('list_hitl_cards');
           if (!disposed) {
@@ -288,7 +305,8 @@ export function useBusEvents({
         ws.onmessage = async (msg) => {
           const parsed = JSON.parse(String(msg.data)) as
             | BusEvent
-            | ({ type: 'widget.verify.request' } & SandboxVerifyRequest);
+            | ({ type: 'widget.verify.request' } & SandboxVerifyRequest)
+            | { type: 'notification.fired'; notification: NotificationTriggerEvent };
           if ('type' in parsed && parsed.type === 'widget.verify.request') {
             const verifyResult = await verifyWidgetInSandbox(parsed, activeThemeRef.current);
             if (ws && ws.readyState === WebSocket.OPEN) {
@@ -300,6 +318,10 @@ export function useBusEvents({
                 }),
               );
             }
+            return;
+          }
+          if ('type' in parsed && parsed.type === 'notification.fired') {
+            applyNotificationTrigger(parsed.notification);
             return;
           }
 
@@ -370,6 +392,8 @@ export function useBusEvents({
     applyDesktopSettings,
     applyDetectedAgents,
     applyHitlSnapshot,
+    applyNotificationSettings,
+    applyNotificationTrigger,
     bundlesRef,
     canvasSyncRef,
     commitDesktopSettingsState,
@@ -382,6 +406,7 @@ export function useBusEvents({
     persistWidgetState,
     recentTopicEventsRef,
     refreshDesktopState,
+    refreshNotificationData,
     refreshSecretKeys,
     setActiveEdge,
     setDocumentHidden,
@@ -466,8 +491,14 @@ export function useBusEvents({
           source: 'preview:push',
         },
       ];
+      for (const evt of events) {
+        recentTopicEventsRef.current[evt.topic] = evt;
+      }
       await dispatchEventsToWidgets(events, bundlesRef.current, false);
-      showToast('已发送测试 Push 事件（预览模式）');
+      const firedCount = evaluatePreviewNotificationEvents(events);
+      if (firedCount === 0) {
+        showToast('已发送测试 Push 事件（预览模式）');
+      }
       return;
     }
 
@@ -512,7 +543,14 @@ export function useBusEvents({
       }),
     ]);
     showToast('已发送测试 Push 事件');
-  }, [bundlesRef, dispatchEventsToWidgets, runtime, showToast]);
+  }, [
+    bundlesRef,
+    dispatchEventsToWidgets,
+    evaluatePreviewNotificationEvents,
+    recentTopicEventsRef,
+    runtime,
+    showToast,
+  ]);
 
   return {
     runtime,

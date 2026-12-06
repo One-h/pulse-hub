@@ -19,10 +19,11 @@ import {
   type PulseOverlayCanvasHandle,
   type PulseSignal,
 } from './PulseOverlayCanvas';
-import { WidgetCardFrame } from './WidgetCardFrame';
+import { WidgetCardFrame, type WidgetAlertHighlight } from './WidgetCardFrame';
 
 export { isCanvasPanTarget } from '../hooks/useCanvasGestures';
 export type { PulseFeedItem, PulseSignal } from './PulseOverlayCanvas';
+export type { WidgetAlertHighlight } from './WidgetCardFrame';
 
 const EMPTY_STATE: Record<string, unknown> = {};
 const EMPTY_PULSE_FEED: readonly PulseFeedItem[] = [];
@@ -45,6 +46,7 @@ interface HybridCanvasProps {
   windowHidden: boolean;
   lowPower: boolean;
   pulseSignal?: PulseSignal | null;
+  highlightedWidgets?: Record<string, WidgetAlertHighlight>;
   pulseEvents?: readonly PulseFeedItem[];
   pulseTopologyEnabled?: boolean;
   runningActionKey: string | null;
@@ -57,6 +59,8 @@ interface HybridCanvasProps {
   onBatchLayoutChange?: (items: CanvasLayoutItem[], options?: { persist?: boolean }) => void;
   onUpdateWidgetState?: (widgetId: string, nextState: Record<string, unknown>) => void;
   onOpenConfig: (bundle: WidgetBundleDto) => void;
+  onOpenWidgetNotifications?: (bundle: WidgetBundleDto) => void;
+  onDismissWidgetHighlight?: (widgetId: string) => void;
   onTriggerAction: (bundle: WidgetBundleDto, action: ActionSpec) => void;
   onTriggerActionById: (
     widgetId: string,
@@ -87,6 +91,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   windowHidden,
   lowPower,
   pulseSignal = null,
+  highlightedWidgets,
   pulseEvents = EMPTY_PULSE_FEED,
   pulseTopologyEnabled = true,
   runningActionKey,
@@ -99,6 +104,8 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   onBatchLayoutChange,
   onUpdateWidgetState,
   onOpenConfig,
+  onOpenWidgetNotifications,
+  onDismissWidgetHighlight,
   onTriggerAction,
   onTriggerActionById,
   onSandboxStateUpdate,
@@ -272,6 +279,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
               lowPower={lowPower}
               cardPointerEventsEnabled={cardPointerEventsEnabled}
               isSelected={gestures.selectedIds.has(id)}
+              alertHighlight={highlightedWidgets?.[id]}
               dragPreview={gestures.dragPreview}
               resizingPreview={gestures.resizingPreview}
               arrivingColor={pulseTopologyEnabled ? arrivingWidgets.get(id) : undefined}
@@ -284,6 +292,8 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
               onResizeStart={gestures.handleCardResizeStart}
               onUpdateWidgetState={onUpdateWidgetState}
               onOpenConfig={onOpenConfig}
+              onOpenWidgetNotifications={onOpenWidgetNotifications}
+              onDismissWidgetHighlight={onDismissWidgetHighlight}
               onTriggerAction={onTriggerAction}
               onTriggerActionById={onTriggerActionById}
               onSandboxStateUpdate={onSandboxStateUpdate}

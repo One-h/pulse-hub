@@ -56,6 +56,7 @@ export interface WidgetManifest {
   permissions: WidgetPermissions;
   configSchema: Record<string, unknown>;
   actions: ActionSpec[];
+  notificationPresets?: NotificationPreset[];
 }
 
 export interface WidgetPackage {
@@ -217,6 +218,63 @@ export interface WidgetBundleDto {
   config?: WidgetConfigRecord | null;
 }
 
+export type ConditionOperator =
+  | 'eq'
+  | 'neq'
+  | 'gt'
+  | 'gte'
+  | 'lt'
+  | 'lte'
+  | 'contains'
+  | 'exists';
+
+export type ConditionMatchMode = 'all' | 'any';
+
+export interface NotificationCondition {
+  path: string;
+  op: ConditionOperator;
+  value?: unknown;
+}
+
+export interface OsNotificationAction {
+  enabled: boolean;
+  title: string;
+  body: string;
+}
+
+export interface NotificationActions {
+  osNotification?: OsNotificationAction | null;
+  highlightWidgetId?: string | null;
+  summonEdge?: EdgeDirection | null;
+}
+
+export interface NotificationPreset {
+  id: string;
+  name: string;
+  description?: string | null;
+  topic: string;
+  matchMode: ConditionMatchMode;
+  conditions: NotificationCondition[];
+  forSec: number;
+  cooldownSec: number;
+  actions: NotificationActions;
+}
+
+export interface NotificationRule {
+  id: string;
+  name: string;
+  enabled: boolean;
+  topic: string;
+  matchMode: ConditionMatchMode;
+  conditions: NotificationCondition[];
+  forSec: number;
+  cooldownSec: number;
+  actions: NotificationActions;
+  sourceWidgetId?: string | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export type HitlUrgency = 'silent' | 'normal' | 'attention';
 export type HitlResponseKind = 'confirm' | 'choice' | 'form';
 export type HitlOptionTone = 'primary' | 'default' | 'danger';
@@ -304,6 +362,53 @@ export interface HitlPresentCard {
   body: Record<string, unknown>;
   createdAt: number;
   updatedAt: number;
+}
+
+export interface QuietHoursConfig {
+  enabled: boolean;
+  startHhmm: string;
+  endHhmm: string;
+}
+
+export interface NotificationSettings {
+  notificationsMuted: boolean;
+  quietHours?: QuietHoursConfig | null;
+}
+
+export interface NotificationHistoryEntry {
+  id: string;
+  ruleId: string;
+  ruleName: string;
+  topic: string;
+  title: string;
+  body: string;
+  highlightWidgetId?: string | null;
+  summonEdge?: EdgeDirection | null;
+  payloadPreview?: string | null;
+  read: boolean;
+  isTest: boolean;
+  firedAt: number;
+}
+
+export interface NotificationTriggerEvent {
+  historyId: string;
+  ruleId: string;
+  ruleName: string;
+  topic: string;
+  title: string;
+  body: string;
+  osNotification?: OsNotificationAction | null;
+  highlightWidgetId?: string | null;
+  summonEdge?: EdgeDirection | null;
+  payloadPreview?: string | null;
+  isTest: boolean;
+  firedAt: number;
+}
+
+export interface TopicSummary {
+  topic: string;
+  sampleCount: number;
+  lastTs: number;
 }
 
 export interface HitlAskSubmission {

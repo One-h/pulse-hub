@@ -400,6 +400,7 @@ mod tests {
             },
             config_schema: json!({}),
             actions: vec![],
+            notification_presets: vec![],
         }
     }
 

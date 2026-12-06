@@ -22,6 +22,7 @@ import { useCanvasState } from './hooks/useCanvasState';
 import { isTauriRuntime, useDesktopSettings } from './hooks/useDesktopSettings';
 import { useEdgeSummon } from './hooks/useEdgeSummon';
 import { useHitlInbox } from './hooks/useHitlInbox';
+import { useNotifications } from './hooks/useNotifications';
 import { EDGE_DIRECTION_META } from './theme/desktopConfig';
 
 interface ToastState {
@@ -106,6 +107,17 @@ export const App: React.FC<AppProps> = ({
 
   const hitl = useHitlInbox({ showToast });
 
+  const notifications = useNotifications({
+    activeThemeRef: desktop.activeThemeRef,
+    bundlesRef: canvas.bundlesRef,
+    recentTopicEventsRef,
+    onSummonEdge: edgeSummon.handleSummonEdge,
+    setConfigTargetId: canvas.setConfigTargetId,
+    setSettingsTab,
+    setSettingsOpen,
+    showToast,
+  });
+
   const runtimeRef = useRef<ReturnType<typeof useBusEvents>['runtime']>(null);
   const agent = useAgentSession({
     runtime: runtimeRef.current,
@@ -131,6 +143,10 @@ export const App: React.FC<AppProps> = ({
     loadWidgets: canvas.loadWidgets,
     applyDetectedAgents: agent.applyDetectedAgents,
     applyHitlSnapshot: hitl.applyHitlSnapshot,
+    applyNotificationTrigger: notifications.applyNotificationTrigger,
+    applyNotificationSettings: notifications.applyNotificationSettings,
+    refreshNotificationData: notifications.refreshNotificationData,
+    evaluatePreviewNotificationEvents: notifications.evaluatePreviewEvents,
     setNativeWindowHidden: desktop.setNativeWindowHidden,
     setDocumentHidden: desktop.setDocumentHidden,
     setLowPower: desktop.setLowPower,
@@ -190,6 +206,9 @@ export const App: React.FC<AppProps> = ({
   const openSettingsAt = (tab: SettingsTab) => {
     setSettingsTab(tab);
     setSettingsOpen(true);
+    if (tab === 'notifications') {
+      void notifications.refreshNotificationData();
+    }
   };
 
   return (
@@ -273,6 +292,14 @@ export const App: React.FC<AppProps> = ({
             title="设置 (⌘,)"
           >
             ⚙ 设置
+            {notifications.unreadNotificationCount > 0 && (
+              <span
+                className="dock-alert-badge"
+                title={`${notifications.unreadNotificationCount} 条未读提醒`}
+              >
+                {notifications.unreadNotificationCount}
+              </span>
+            )}
           </button>
         </nav>
       </header>
@@ -298,6 +325,8 @@ export const App: React.FC<AppProps> = ({
         effectiveMode={canvas.effectiveMode}
         windowHidden={desktop.windowHidden}
         lowPower={desktop.lowPower}
+        pulseSignal={notifications.pulseSignal}
+        highlightedWidgets={notifications.highlightedWidgets}
         pulseEvents={bus.pulseFeed}
         pulseTopologyEnabled={bus.pulseTopologyEnabled}
         runningActionKey={canvas.runningActionKey}
@@ -310,6 +339,8 @@ export const App: React.FC<AppProps> = ({
         onBatchLayoutChange={canvas.handleBatchLayoutChange}
         onUpdateWidgetState={canvas.handleUpdateWidgetState}
         onOpenConfig={(bundle) => canvas.setConfigTargetId(bundle.package.manifest.id)}
+        onOpenWidgetNotifications={notifications.handleOpenNotificationsForWidget}
+        onDismissWidgetHighlight={notifications.handleDismissWidgetHighlight}
         onTriggerAction={canvas.handleTriggerAction}
         onTriggerActionById={canvas.handleTriggerActionById}
         onSandboxStateUpdate={canvas.handleSandboxStateUpdate}
@@ -329,8 +360,11 @@ export const App: React.FC<AppProps> = ({
         }
         secretKeys={canvas.secretKeys}
         saving={canvas.savingConfig}
+        notificationRules={notifications.notificationRules}
         onCreateSecret={canvas.handleCreateSecret}
         onSave={canvas.handleSaveWidgetConfig}
+        onOpenNotificationsForWidget={notifications.handleOpenNotificationsForWidget}
+        onEnableNotificationPreset={notifications.handleEnableNotificationPreset}
         onClose={() => canvas.setConfigTargetId(null)}
       />
 
@@ -436,8 +470,29 @@ export const App: React.FC<AppProps> = ({
         agentPref={agent.agentPref}
         installedWidgetIds={canvas.installedWidgetIds}
         galleryBusyId={canvas.galleryBusyId}
+        bundles={canvas.bundles}
+        notificationRules={notifications.notificationRules}
+        notificationSettings={notifications.notificationSettings}
+        notificationHistory={notifications.notificationHistory}
+        busTopics={notifications.busTopics}
+        notificationTopicFilter={notifications.notificationTopicFilter}
+        onClearNotificationTopicFilter={() => notifications.setNotificationTopicFilter(null)}
+        onSaveNotificationRule={notifications.handleSaveNotificationRule}
+        onToggleNotificationRule={notifications.handleToggleNotificationRule}
+        onDeleteNotificationRule={notifications.handleDeleteNotificationRule}
+        onTestFireNotificationRule={notifications.handleTestFireNotificationRule}
+        onUpdateNotificationSettings={notifications.handleUpdateNotificationSettings}
+        onMarkNotificationHistoryRead={notifications.handleMarkNotificationHistoryRead}
+        onClearNotificationHistory={notifications.handleClearNotificationHistory}
+        onRefreshNotificationData={notifications.refreshNotificationData}
+        onFocusHighlightedWidget={notifications.handleFocusHighlightedWidget}
         pulseTopologyEnabled={bus.pulseTopologyEnabled}
-        onSelectTab={setSettingsTab}
+        onSelectTab={(nextTab) => {
+          setSettingsTab(nextTab);
+          if (nextTab === 'notifications') {
+            void notifications.refreshNotificationData();
+          }
+        }}
         onSelectTheme={desktop.setThemeId}
         onTogglePulseTopology={bus.handleSetPulseTopologyEnabled}
         onUpdateDesktopSettings={desktop.handleUpdateDesktopSettings}
