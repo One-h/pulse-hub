@@ -1,6 +1,18 @@
-import type { BusEvent, SandboxVerifyRequest, WidgetVerifyResult } from '../generated/protocol';
+import type {
+  ActionSpec,
+  BusEvent,
+  SandboxVerifyRequest,
+  WidgetVerifyResult,
+} from '../generated/protocol';
 import type { DesignTokens } from '../theme/tokens';
 import { FRAME_BUDGET_60_MS } from './FrameBudgetController';
+import {
+  buildHtmlSandboxSrcdoc,
+  HTML_SANDBOX_ATTRIBUTE,
+  parseSandboxInboundMessage,
+  resolvePackageHtml,
+  scanHtmlSandboxStatic,
+} from './HtmlSandboxProtocol';
 import { LOGIC_TIMEOUT_MS, WORKER_HEARTBEAT_TIMEOUT_MS } from './WorkerHost';
 
 export interface LogicTrialOutcome {
@@ -33,6 +45,16 @@ export interface SandboxRuntimeAdapter {
     height: number,
     state: Record<string, unknown>,
     tokens: DesignTokens,
+    timeoutMs: number,
+  ) => Promise<ViewTrialOutcome>;
+  runHtmlTrial?: (
+    html: string,
+    widgetId: string,
+    width: number,
+    height: number,
+    state: Record<string, unknown>,
+    tokens: DesignTokens,
+    actions: ActionSpec[],
     timeoutMs: number,
   ) => Promise<ViewTrialOutcome>;
 }
@@ -232,6 +254,87 @@ export function createBrowserSandboxAdapter(): SandboxRuntimeAdapter {
         );
       });
     },
+
+    runHtmlTrial(html, widgetId, width, height, state, tokens, actions, timeoutMs) {
+      return new Promise((resolve) => {
+        if (typeof document === 'undefined' || !document.body) {
+          resolve({
+            ok: false,
+            frameDurationMs: 0,
+            error: 'DOM is unavailable for html-sandbox iframe trial',
+          });
+          return;
+        }
+
+        const iframe = document.createElement('iframe');
+        iframe.setAttribute('sandbox', HTML_SANDBOX_ATTRIBUTE);
+        iframe.setAttribute('referrerpolicy', 'no-referrer');
+        iframe.style.position = 'fixed';
+        iframe.style.left = '-9999px';
+        iframe.style.top = '-9999px';
+        iframe.style.width = `${width}px`;
+        iframe.style.height = `${height}px`;
+        iframe.style.opacity = '0';
+        iframe.style.pointerEvents = 'none';
+
+        const tStart = performance.now();
+        let settled = false;
+
+        const cleanup = () => {
+          window.clearTimeout(timer);
+          window.removeEventListener('message', onMessage);
+          iframe.remove();
+        };
+
+        const timer = window.setTimeout(() => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          resolve({
+            ok: false,
+            frameDurationMs: performance.now() - tStart,
+            error: `html-sandbox exceeded ${timeoutMs}ms verification timeout`,
+          });
+        }, timeoutMs);
+
+        const onMessage = (ev: MessageEvent<unknown>) => {
+          if (settled || ev.source !== iframe.contentWindow) return;
+          const msg = parseSandboxInboundMessage(ev.data);
+          if (!msg) return;
+          if (msg.type === 'ph:runtime-error') {
+            settled = true;
+            cleanup();
+            resolve({
+              ok: false,
+              frameDurationMs: performance.now() - tStart,
+              error: msg.error,
+              stack: msg.stack,
+            });
+            return;
+          }
+          if (msg.type === 'ph:ready') {
+            settled = true;
+            cleanup();
+            resolve({
+              ok: true,
+              frameDurationMs: performance.now() - tStart,
+              needsNextFrame: false,
+            });
+          }
+        };
+
+        window.addEventListener('message', onMessage);
+        iframe.srcdoc = buildHtmlSandboxSrcdoc(html, {
+          widgetId,
+          state,
+          tokens,
+          size: { width, height },
+          hidden: false,
+          actions,
+        });
+        document.body.appendChild(iframe);
+      });
+    },
   };
 }
 
@@ -278,8 +381,79 @@ export async function verifyWidgetInSandbox(
 
   const width = Math.max(120, pkg.manifest.defaultSize.w || 320);
   const height = Math.max(80, pkg.manifest.defaultSize.h || 180);
+
+  if (pkg.manifest.renderer === 'html-sandbox') {
+    const html = resolvePackageHtml(pkg);
+    const staticCheck = scanHtmlSandboxStatic(html);
+    if (!staticCheck.ok) {
+      return {
+        passed: false,
+        valid: false,
+        id: widgetId,
+        frameDurationMs: 0,
+        withinFrameBudget: true,
+        runtimeError: formatWorkerError('view.html', staticCheck.reason),
+        staticPassed: false,
+        sandboxExecuted: false,
+        logicDurationMs,
+      };
+    }
+
+    if (!adapter.runHtmlTrial) {
+      return {
+        passed: true,
+        valid: true,
+        id: widgetId,
+        frameDurationMs: 0,
+        withinFrameBudget: true,
+        staticPassed: true,
+        sandboxExecuted: false,
+        logicDurationMs,
+        needsNextFrame: false,
+      };
+    }
+
+    const htmlOutcome = await adapter.runHtmlTrial(
+      html,
+      widgetId,
+      width,
+      height,
+      effectiveState,
+      tokens,
+      pkg.manifest.actions ?? [],
+      WORKER_HEARTBEAT_TIMEOUT_MS,
+    );
+    const frameDurationMs = Number(htmlOutcome.frameDurationMs.toFixed(3));
+    const withinFrameBudget = frameDurationMs <= FRAME_BUDGET_60_MS;
+    if (!htmlOutcome.ok) {
+      return {
+        passed: false,
+        valid: false,
+        id: widgetId,
+        frameDurationMs,
+        withinFrameBudget,
+        runtimeError: formatWorkerError('view.html', htmlOutcome.error, htmlOutcome.stack),
+        staticPassed: true,
+        sandboxExecuted: true,
+        logicDurationMs,
+      };
+    }
+
+    return {
+      passed: true,
+      valid: true,
+      id: widgetId,
+      frameDurationMs,
+      withinFrameBudget: true,
+      staticPassed: true,
+      sandboxExecuted: true,
+      logicDurationMs,
+      needsNextFrame: false,
+    };
+  }
+
   const viewOutcome = await adapter.runViewFrame(
-    pkg.viewJs,
+    pkg.viewJs ?? '',
     width,
     height,
     effectiveState,

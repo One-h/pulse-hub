@@ -395,6 +395,7 @@ async fn e2e_widget_verify_captures_malicious_and_runtime_errors_then_passes_fix
             "export function onEvent(e, s) { const h = Array.isArray(s.history) ? s.history.slice(-10) : []; h.push(e.payload?.value ?? 0); return { value: e.payload?.value ?? 0, history: h }; }".into(),
         ),
         view_js: "export function render(ctx, state) { ctx.clearRect(0, 0, 340, 200); return false; }".into(),
+        view_html: None,
     };
     bus.store()
         .upsert_widget(&initial_pkg, EventBus::now_ms())

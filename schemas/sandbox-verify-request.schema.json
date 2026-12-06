@@ -161,7 +161,8 @@
       "enum": [
         "schema",
         "svg",
-        "canvas-worker"
+        "canvas-worker",
+        "html-sandbox"
       ]
     },
     "WidgetManifest": {
@@ -237,8 +238,7 @@
     "WidgetPackage": {
       "type": "object",
       "required": [
-        "manifest",
-        "viewJs"
+        "manifest"
       ],
       "properties": {
         "logicJs": {
@@ -251,7 +251,14 @@
         "manifest": {
           "$ref": "#/definitions/WidgetManifest"
         },
+        "viewHtml": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "viewJs": {
+          "default": "",
           "type": "string"
         }
       }

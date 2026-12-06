@@ -131,6 +131,7 @@ mod tests {
             },
             logic_js: None,
             view_js: "export function render() { return false; }".into(),
+            view_html: None,
         };
 
         bus.schedule_widget_sources(&pkg).expect("schedule pull");
@@ -215,6 +216,7 @@ mod tests {
             },
             logic_js: None,
             view_js: "export function render() { return false; }".into(),
+            view_html: None,
         };
 
         bus.schedule_widget_sources(&pkg)
@@ -268,6 +270,7 @@ mod tests {
             },
             logic_js: None,
             view_js: "export function render() { return false; }".into(),
+            view_html: None,
         };
 
         bus.schedule_widget_sources(&pkg)
@@ -312,6 +315,7 @@ mod tests {
             },
             logic_js: Some("export function onEvent(e, s) { return { ...s, v: 1 }; }".into()),
             view_js: "export function render() { return false; }".into(),
+            view_html: None,
         };
 
         let sample_event = BusEvent {
@@ -451,6 +455,7 @@ mod tests {
                     global_hotkey: "option+space".into(),
                     close_to_tray: true,
                     active_canvas_id: "focus".into(),
+                    ..DesktopSettings::default()
                 },
                 12345,
             )
@@ -548,6 +553,7 @@ mod tests {
             },
             logic_js: None,
             view_js: "export function render() { return false; }".into(),
+            view_html: None,
         };
 
         bus.schedule_widget_sources(&pkg).expect("schedule");
@@ -590,6 +596,7 @@ mod tests {
             },
             logic_js: None,
             view_js: "export function render() { return false; }".into(),
+            view_html: None,
         };
         store.upsert_widget(&pkg, 1000).expect("upsert widget");
         assert!(store
@@ -683,6 +690,7 @@ mod tests {
             },
             logic_js: None,
             view_js: "export function render() { return false; }".into(),
+            view_html: None,
         };
         store.upsert_widget(&pkg, 1000).expect("upsert widget");
 
@@ -818,6 +826,7 @@ mod tests {
             },
             logic_js: None,
             view_js: "export function render() { return false; }".into(),
+            view_html: None,
         };
 
         let bus_for_thread = bus.clone();
@@ -899,6 +908,7 @@ mod tests {
                 },
                 logic_js: None,
                 view_js: "export function render() { return false; }".into(),
+                view_html: None,
             };
 
             let err = bus
