@@ -11,7 +11,7 @@ use state::AppContext;
 use std::sync::atomic::Ordering;
 #[cfg(target_os = "macos")]
 use tauri::RunEvent;
-use tauri::{Manager, WindowEvent};
+use tauri::{Emitter, Manager, WindowEvent};
 
 fn main() {
     tracing_subscriber::fmt()
@@ -24,7 +24,23 @@ fn main() {
 
     let app = tauri::Builder::default()
         .manage(ctx)
-        .setup(|app| desktop::setup_desktop(app))
+        .setup(|app| {
+            let handle = app.handle().clone();
+            let ctx = app.state::<AppContext>();
+            let mut acp_rx = ctx.acp_pool.subscribe();
+            let _ = ctx.bus.spawn_source(async move {
+                loop {
+                    match acp_rx.recv().await {
+                        Ok(evt) => {
+                            let _ = handle.emit("acp-event", &evt);
+                        }
+                        Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                        Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                    }
+                }
+            });
+            desktop::setup_desktop(app)
+        })
         .on_window_event(move |window, event| match event {
             WindowEvent::Focused(focused) => {
                 desktop::handle_window_focus_change(window.app_handle(), *focused);
@@ -78,6 +94,16 @@ fn main() {
             commands::import_widget_zip,
             commands::delete_widget,
             commands::acp_detect_agents,
+            commands::acp_default_cwd,
+            commands::acp_list_sessions,
+            commands::acp_create_session,
+            commands::acp_update_session_layout,
+            commands::acp_update_session_config,
+            commands::acp_prompt_session,
+            commands::acp_cancel_session,
+            commands::acp_respond_permission,
+            commands::acp_disconnect_session,
+            commands::acp_destroy_session,
             commands::acp_status,
             commands::acp_connect,
             commands::acp_prompt,

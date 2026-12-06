@@ -7,6 +7,7 @@ import {
   resolveCanvasFromShortcut,
 } from './canvas-runtime/canvasShortcuts';
 import { AcpDrawer } from './components/AcpDrawer';
+import { AcpFocusModal } from './components/AcpFocusModal';
 import { ActionConfirmModal } from './components/ActionConfirmModal';
 import { BottomDock } from './components/BottomDock';
 import { EdgeDrawerResizeHandle } from './components/EdgeDrawerResizeHandle';
@@ -18,6 +19,7 @@ import { SettingsModal, type SettingsTab } from './components/SettingsModal';
 import { WidgetConfigModal } from './components/WidgetConfigModal';
 import type { BusEvent, EdgeDirection, WidgetBundleDto } from './generated/protocol';
 import { useAgentSession } from './hooks/useAgentSession';
+import { useAcpSessions } from './hooks/useAcpSessions';
 import { useBusEvents } from './hooks/useBusEvents';
 import { useCanvasState } from './hooks/useCanvasState';
 import { isTauriRuntime, useDesktopSettings } from './hooks/useDesktopSettings';
@@ -126,6 +128,31 @@ export const App: React.FC<AppProps> = ({
     runtime: runtimeRef.current,
     showToast,
   });
+
+  const acpSessions = useAcpSessions({
+    activeCanvasId: desktop.activeCanvasId,
+    bundles: canvas.bundles,
+    agents: agent.agents,
+    showToast,
+  });
+
+  const focusAcpSession = useMemo(
+    () =>
+      acpSessions.focusSessionId
+        ? acpSessions.sessions.find((s) => s.sessionId === acpSessions.focusSessionId) ?? null
+        : null,
+    [acpSessions.focusSessionId, acpSessions.sessions],
+  );
+
+  useEffect(() => {
+    if (canvas.canvases.length === 0) return;
+    const validIds = new Set(canvas.canvases.map((c) => c.id));
+    for (const session of acpSessions.sessions) {
+      if (!validIds.has(session.canvasId)) {
+        acpSessions.removeSessionsForCanvas(session.canvasId);
+      }
+    }
+  }, [canvas.canvases, acpSessions.sessions, acpSessions.removeSessionsForCanvas]);
 
   const bus = useBusEvents({
     activeThemeRef: desktop.activeThemeRef,
@@ -321,6 +348,8 @@ export const App: React.FC<AppProps> = ({
         activeEdge={desktop.activeEdge}
         edgeAutoAdapt={edgeSummon.activeEdgeAutoAdapt}
         bundles={canvas.bundles}
+        acpSessions={acpSessions.sessions}
+        acpRuntimeById={acpSessions.runtimeById}
         states={canvas.states}
         configs={canvas.configs}
         secretKeySet={canvas.secretKeySet}
@@ -353,6 +382,21 @@ export const App: React.FC<AppProps> = ({
         onRemoveFromCanvas={(id) => void canvas.handleRemoveFromCanvas(id)}
         onExportWidget={(id) => void canvas.handleExportWidget(id)}
         onDeleteWidget={(id) => void canvas.handleDeleteWidget(id)}
+        onAcpLayoutChange={(item, opts) =>
+          acpSessions.updateSessionLayout(item, Boolean(opts?.persist))
+        }
+        onAcpBatchLayoutChange={(items, opts) =>
+          acpSessions.updateSessionLayoutsBatch(items, Boolean(opts?.persist))
+        }
+        onOpenAcpFocus={(sid) => acpSessions.setFocusSessionId(sid)}
+        onDeleteAcpSession={(sid) => void acpSessions.removeSessionCard(sid)}
+        onSendAcpPrompt={(sid, text) => void acpSessions.sendPrompt(sid, text)}
+        onCancelAcpTurn={(sid) => void acpSessions.cancelTurn(sid)}
+        onRespondAcpPermission={(sid, reqId, decision) =>
+          void acpSessions.respondPermission(sid, reqId, decision)
+        }
+        onRunAcpQueuedPrompt={(sid, idx) => void acpSessions.runQueuedPrompt(sid, idx)}
+        onRemoveAcpQueuedPrompt={acpSessions.removeQueuedPrompt}
         onRequestUnhide={desktop.markWindowVisibleFromFrontend}
       />
 
@@ -440,6 +484,27 @@ export const App: React.FC<AppProps> = ({
         onRemoveWidgetFromCanvas={(id) => void canvas.handleRemoveFromCanvas(id)}
         onInstallBuiltinWidget={canvas.handleInstallBuiltinWidget}
         onInstallAllBuiltinWidgets={canvas.handleInstallAllBuiltinWidgets}
+        agents={agent.agents}
+        defaultAcpCwd={acpSessions.defaultCwd}
+        creatingAcpSession={acpSessions.creatingSession}
+        onCreateAcpSessionCard={acpSessions.createSessionCard}
+      />
+
+      <AcpFocusModal
+        session={focusAcpSession}
+        runtime={
+          focusAcpSession
+            ? acpSessions.runtimeById[focusAcpSession.sessionId] ?? null
+            : null
+        }
+        onClose={() => acpSessions.setFocusSessionId(null)}
+        onSendPrompt={(sid, text) => void acpSessions.sendPrompt(sid, text)}
+        onCancelTurn={(sid) => void acpSessions.cancelTurn(sid)}
+        onRespondPermission={(sid, reqId, decision) =>
+          void acpSessions.respondPermission(sid, reqId, decision)
+        }
+        onRunQueuedPrompt={(sid, idx) => void acpSessions.runQueuedPrompt(sid, idx)}
+        onRemoveQueuedPrompt={acpSessions.removeQueuedPrompt}
       />
 
       <HitlTray

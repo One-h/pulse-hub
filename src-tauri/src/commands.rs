@@ -1,23 +1,24 @@
 use crate::desktop;
 use crate::state::{
-    remove_widget_from_disk, write_widget_to_disk, AcpConnectArgs, AcpStatusDto, ActiveAcpSession,
+    remove_widget_from_disk, write_widget_to_disk, AcpConnectArgs, AcpCreateSessionArgs,
+    AcpRespondPermissionArgs, AcpStatusDto, AcpUpdateSessionConfigArgs, AcpUpdateSessionLayoutArgs,
     AppContext, DesktopStateDto, RuntimeInfo, WidgetBundleDto,
 };
-use core_bus::{normalize_engine_id, ActionExecutionResult, AgentTaskState, EventBus};
+use core_bus::{normalize_engine_id, ActionExecutionResult, EventBus};
 use core_protocol::{
-    compute_auto_layout, detect_available_agents, AcpAgentConfig, AcpClient, AcpEvent,
-    AutoLayoutStrategy, DetectedAcpAgent,
+    compute_auto_layout, detect_available_agents, infer_acp_engine,
+    resolve_agent_command_for_engine, AcpSessionSpec, AutoLayoutStrategy, DetectedAcpAgent,
 };
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
-use std::time::Instant;
 use tauri::{AppHandle, Emitter, State};
 use uuid::Uuid;
 use widget_pkg::{
-    BusEvent, CanvasInfo, CanvasLayoutItem, DesktopSettings, EdgeDirection, HitlAskResult,
-    HitlAskSubmission, HitlInboxSnapshot, NotificationHistoryEntry, NotificationRule,
-    NotificationSettings, NotificationTriggerEvent, TopicSummary, WidgetConfigRecord,
-    WidgetPackage, DEFAULT_CANVAS_ID, MAX_NOTIFICATION_HISTORY,
+    derive_default_acp_title, AcpSessionCardRecord, AcpSessionStatus, BusEvent, CanvasInfo,
+    CanvasLayoutItem, DesktopSettings, EdgeDirection, HitlAskResult, HitlAskSubmission,
+    HitlInboxSnapshot, NotificationHistoryEntry, NotificationRule, NotificationSettings,
+    NotificationTriggerEvent, TopicSummary, WidgetConfigRecord, WidgetPackage,
+    DEFAULT_ACP_CARD_HEIGHT, DEFAULT_ACP_CARD_WIDTH, DEFAULT_CANVAS_ID, MAX_NOTIFICATION_HISTORY,
 };
 
 #[tauri::command]
@@ -117,17 +118,25 @@ pub fn rename_canvas(
 }
 
 #[tauri::command]
-pub fn delete_canvas(
+pub async fn delete_canvas(
     app: AppHandle,
     ctx: State<'_, AppContext>,
     id: String,
 ) -> Result<bool, String> {
+    let canvas_acp_sessions = ctx
+        .bus
+        .store()
+        .list_acp_sessions(Some(&id))
+        .unwrap_or_default();
     let deleted = ctx
         .bus
         .store()
         .delete_canvas(&id)
         .map_err(|e| e.to_string())?;
     if deleted {
+        for sess in canvas_acp_sessions {
+            let _ = ctx.acp_pool.destroy_session(&sess.session_id).await;
+        }
         let mut settings = desktop::load_or_default_settings(&ctx);
         let mut settings_dirty = false;
         if settings.active_canvas_id == id {
@@ -515,20 +524,307 @@ pub fn delete_widget(
     Ok(deleted)
 }
 
+const DRAWER_SESSION_ID: &str = "acp-drawer";
+
 #[tauri::command]
 pub fn acp_detect_agents() -> Vec<DetectedAcpAgent> {
     detect_available_agents()
 }
 
 #[tauri::command]
-pub async fn acp_status(ctx: State<'_, AppContext>) -> Result<AcpStatusDto, String> {
-    let guard = ctx.acp.lock().await;
-    Ok(match guard.as_ref() {
-        Some(sess) => AcpStatusDto {
-            connected: true,
-            command: Some(sess.command.clone()),
-            session_id: Some(sess.session_id.clone()),
-            mcp_url: ctx.runtime.mcp_url.clone(),
+pub fn acp_default_cwd() -> String {
+    default_acp_cwd()
+}
+
+#[tauri::command]
+pub async fn acp_list_sessions(
+    ctx: State<'_, AppContext>,
+    canvas_id: Option<String>,
+) -> Result<Vec<AcpSessionCardRecord>, String> {
+    let mut records = ctx
+        .bus
+        .store()
+        .list_acp_sessions(canvas_id.as_deref())
+        .map_err(|e| e.to_string())?;
+    for rec in &mut records {
+        if let Some(live) = ctx.acp_pool.session_status(&rec.session_id).await {
+            rec.status = live.status;
+            rec.last_error = live.last_error;
+        }
+    }
+    Ok(records)
+}
+
+#[tauri::command]
+pub async fn acp_create_session(
+    ctx: State<'_, AppContext>,
+    args: AcpCreateSessionArgs,
+) -> Result<AcpSessionCardRecord, String> {
+    let cwd = args.cwd.trim().to_string();
+    if cwd.is_empty() || !Path::new(&cwd).is_dir() {
+        return Err(format!("工作目录不存在或不可访问：{cwd}"));
+    }
+
+    let engine = normalize_engine_id(&args.engine)
+        .map(ToString::to_string)
+        .unwrap_or_else(|| args.engine.trim().to_string());
+    if engine.is_empty() {
+        return Err("请选择有效的 ACP 引擎".to_string());
+    }
+
+    let canvas_id = args
+        .canvas_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(DEFAULT_CANVAS_ID)
+        .to_string();
+
+    let session_id = args
+        .session_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string)
+        .unwrap_or_else(|| format!("acp-{}", &Uuid::new_v4().simple().to_string()[..8]));
+
+    let title = args
+        .title
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string)
+        .unwrap_or_else(|| derive_default_acp_title(&engine, &cwd));
+
+    let existing = ctx
+        .bus
+        .store()
+        .list_acp_sessions(Some(&canvas_id))
+        .unwrap_or_default();
+    let next_z = args
+        .z_index
+        .unwrap_or_else(|| existing.iter().map(|s| s.z_index).max().unwrap_or(0) + 1);
+    let now = EventBus::now_ms();
+    let record = AcpSessionCardRecord {
+        session_id: session_id.clone(),
+        canvas_id,
+        title: title.clone(),
+        engine: engine.clone(),
+        command: args.command.clone().filter(|s| !s.trim().is_empty()),
+        args: args.args.clone(),
+        cwd: cwd.clone(),
+        x: args.x.unwrap_or(60.0),
+        y: args.y.unwrap_or(80.0),
+        w: args.w.unwrap_or(DEFAULT_ACP_CARD_WIDTH).max(220),
+        h: args.h.unwrap_or(DEFAULT_ACP_CARD_HEIGHT).max(140),
+        visible: true,
+        z_index: next_z,
+        status: AcpSessionStatus::Idle,
+        last_error: None,
+        created_at: now,
+        updated_at: now,
+    };
+
+    record.validate().map_err(|e| e.to_string())?;
+    ctx.bus
+        .store()
+        .upsert_acp_session(&record)
+        .map_err(|e| e.to_string())?;
+
+    ctx.acp_pool
+        .register_session(AcpSessionSpec {
+            session_id,
+            engine,
+            title,
+            command: record.command.clone(),
+            args: record.args.clone(),
+            cwd,
+            interactive_permissions: true,
+        })
+        .await;
+
+    Ok(record)
+}
+
+#[tauri::command]
+pub fn acp_update_session_layout(
+    ctx: State<'_, AppContext>,
+    args: AcpUpdateSessionLayoutArgs,
+) -> Result<bool, String> {
+    if args.w == 0 || args.h == 0 {
+        return Err("ACP session card dimensions must be > 0".into());
+    }
+    ctx.bus
+        .store()
+        .update_acp_session_layout(
+            &CanvasLayoutItem {
+                canvas_id: args.canvas_id,
+                widget_id: args.session_id,
+                x: args.x,
+                y: args.y,
+                w: args.w,
+                h: args.h,
+                visible: args.visible.unwrap_or(true),
+                z_index: args.z_index.unwrap_or(1),
+            },
+            EventBus::now_ms(),
+        )
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn acp_update_session_config(
+    ctx: State<'_, AppContext>,
+    args: AcpUpdateSessionConfigArgs,
+) -> Result<AcpSessionCardRecord, String> {
+    let existing = ctx
+        .bus
+        .store()
+        .get_acp_session(&args.session_id)
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| format!("ACP session '{}' not found", args.session_id))?;
+
+    let next_engine = args
+        .engine
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|raw| normalize_engine_id(raw).unwrap_or(raw).to_string())
+        .unwrap_or_else(|| existing.engine.clone());
+    let next_cwd = args
+        .cwd
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string)
+        .unwrap_or_else(|| existing.cwd.clone());
+    if !Path::new(&next_cwd).is_dir() {
+        return Err(format!("工作目录不存在或不可访问：{next_cwd}"));
+    }
+    let next_title = args
+        .title
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string)
+        .unwrap_or_else(|| derive_default_acp_title(&next_engine, &next_cwd));
+
+    let env_changed = next_engine != existing.engine || next_cwd != existing.cwd;
+    if env_changed {
+        let _ = ctx.acp_pool.disconnect_session(&args.session_id).await;
+    }
+
+    let (next_cmd, next_args) = if next_engine == existing.engine {
+        (existing.command.clone(), existing.args.clone())
+    } else {
+        (None, Vec::new())
+    };
+
+    let mut updated = existing.clone();
+    updated.title = next_title.clone();
+    updated.engine = next_engine.clone();
+    updated.cwd = next_cwd.clone();
+    updated.command = next_cmd.clone();
+    updated.args = next_args.clone();
+    updated.updated_at = EventBus::now_ms();
+    if env_changed {
+        updated.status = AcpSessionStatus::Idle;
+        updated.last_error = None;
+    }
+
+    ctx.bus
+        .store()
+        .upsert_acp_session(&updated)
+        .map_err(|e| e.to_string())?;
+
+    ctx.acp_pool
+        .register_session(AcpSessionSpec {
+            session_id: args.session_id.clone(),
+            engine: next_engine,
+            title: next_title,
+            command: next_cmd,
+            args: next_args,
+            cwd: next_cwd,
+            interactive_permissions: true,
+        })
+        .await;
+
+    Ok(updated)
+}
+
+#[tauri::command]
+pub async fn acp_prompt_session(
+    ctx: State<'_, AppContext>,
+    session_id: String,
+    text: String,
+) -> Result<Value, String> {
+    ctx.acp_pool
+        .prompt_session(&session_id, &text)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn acp_cancel_session(
+    ctx: State<'_, AppContext>,
+    session_id: String,
+) -> Result<bool, String> {
+    ctx.acp_pool
+        .cancel_session(&session_id)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn acp_respond_permission(
+    ctx: State<'_, AppContext>,
+    args: AcpRespondPermissionArgs,
+) -> Result<(), String> {
+    ctx.acp_pool
+        .respond_permission(&args.session_id, &args.request_id, args.decision)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn acp_disconnect_session(
+    ctx: State<'_, AppContext>,
+    session_id: String,
+) -> Result<bool, String> {
+    ctx.acp_pool
+        .disconnect_session(&session_id)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn acp_destroy_session(
+    ctx: State<'_, AppContext>,
+    session_id: String,
+) -> Result<bool, String> {
+    let _ = ctx.acp_pool.destroy_session(&session_id).await;
+    ctx.bus
+        .store()
+        .delete_acp_session(&session_id)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn acp_status(
+    ctx: State<'_, AppContext>,
+    session_id: Option<String>,
+) -> Result<AcpStatusDto, String> {
+    let sid = session_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(DRAWER_SESSION_ID);
+    Ok(match ctx.acp_pool.session_status(sid).await {
+        Some(info) => AcpStatusDto {
+            connected: info.connected,
+            command: Some(info.engine),
+            session_id: Some(info.session_id),
+            mcp_url: info.mcp_url,
         },
         None => AcpStatusDto {
             connected: false,
@@ -537,32 +833,6 @@ pub async fn acp_status(ctx: State<'_, AppContext>) -> Result<AcpStatusDto, Stri
             mcp_url: ctx.runtime.mcp_url.clone(),
         },
     })
-}
-
-fn infer_acp_engine(command: &str, args: &[String]) -> Option<&'static str> {
-    let base = std::path::Path::new(command)
-        .file_name()
-        .and_then(|s| s.to_str())
-        .unwrap_or(command);
-    if let Some(engine) = normalize_engine_id(base) {
-        return Some(engine);
-    }
-    for arg in args {
-        let lower = arg.to_ascii_lowercase();
-        if lower.contains("claude") {
-            return Some("claude");
-        }
-        if lower.contains("codex") {
-            return Some("codex");
-        }
-        if lower.contains("opencode") {
-            return Some("opencode");
-        }
-        if lower.contains("agy") || lower.contains("antigravity") {
-            return Some("agy");
-        }
-    }
-    None
 }
 
 fn is_non_project_gui_cwd(dir: &Path, exe_dir: Option<&Path>) -> bool {
@@ -614,127 +884,79 @@ fn default_acp_cwd() -> String {
 
 #[tauri::command]
 pub async fn acp_connect(
-    app: tauri::AppHandle,
     ctx: State<'_, AppContext>,
     args: AcpConnectArgs,
 ) -> Result<AcpStatusDto, String> {
-    let mut guard = ctx.acp.lock().await;
-    if let Some(prev) = guard.take() {
-        let _ = prev.client.shutdown().await;
-    }
-    ctx.bus.clear_in_app_acp_sessions();
+    let sid = args
+        .session_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(DRAWER_SESSION_ID)
+        .to_string();
 
-    let acp_engine = infer_acp_engine(&args.command, &args.args);
+    let engine = infer_acp_engine(&args.command, &args.args)
+        .unwrap_or("custom")
+        .to_string();
     let cwd = args
         .cwd
         .filter(|s| !s.trim().is_empty())
         .unwrap_or_else(default_acp_cwd);
-    let config = AcpAgentConfig {
-        command: args.command.clone(),
-        args: args.args,
-        cwd: cwd.clone(),
-    };
+    let (cmd, resolved_args) =
+        resolve_agent_command_for_engine(&engine, Some(&args.command), Some(&args.args))
+            .map_err(|e| e.to_string())?;
 
-    let mut client = AcpClient::spawn(&config).await.map_err(|e| e.to_string())?;
-    let mut evt_rx = client.subscribe();
-    let app_clone = app.clone();
-    let acp_bus = ctx.bus.clone();
-    let acp_sid = std::sync::Arc::new(std::sync::OnceLock::<String>::new());
-    let acp_sid_rx = acp_sid.clone();
-    tokio::spawn(async move {
-        while let Ok(evt) = evt_rx.recv().await {
-            if let (Some(engine), Some(sid)) = (acp_engine, acp_sid_rx.get()) {
-                match &evt {
-                    AcpEvent::TextChunk { .. }
-                    | AcpEvent::ThoughtChunk { .. }
-                    | AcpEvent::ToolCall { .. } => {
-                        acp_bus.update_in_app_acp_session(
-                            engine,
-                            sid,
-                            AgentTaskState::Running,
-                            Some("ACP Drawer"),
-                        );
-                    }
-                    AcpEvent::TurnFinished { .. } => {
-                        acp_bus.update_in_app_acp_session(
-                            engine,
-                            sid,
-                            AgentTaskState::Waiting,
-                            Some("ACP Drawer · Reply"),
-                        );
-                    }
-                    AcpEvent::Error { .. } => {
-                        acp_bus.update_in_app_acp_session(
-                            engine,
-                            sid,
-                            AgentTaskState::Idle,
-                            Some("ACP Drawer"),
-                        );
-                    }
-                    AcpEvent::PermissionApproved { .. } => {}
-                }
-            }
-            let _ = app_clone.emit("acp-event", evt);
-        }
-    });
-
-    client.initialize().await.map_err(|e| e.to_string())?;
-    let session_id = client
-        .start_session(&cwd, &ctx.runtime.mcp_url, &ctx.runtime.token)
+    let _ = ctx.acp_pool.disconnect_session(&sid).await;
+    let info = ctx
+        .acp_pool
+        .connect_session(AcpSessionSpec {
+            session_id: sid.clone(),
+            engine,
+            title: "ACP Drawer".into(),
+            command: Some(cmd),
+            args: resolved_args,
+            cwd,
+            interactive_permissions: false,
+        })
         .await
         .map_err(|e| e.to_string())?;
-    let _ = acp_sid.set(session_id.clone());
-
-    if let Some(engine) = acp_engine {
-        ctx.bus.update_in_app_acp_session(
-            engine,
-            &session_id,
-            AgentTaskState::Idle,
-            Some("ACP Drawer"),
-        );
-    }
-
-    *guard = Some(ActiveAcpSession {
-        client,
-        command: args.command.clone(),
-        engine: acp_engine,
-        session_id: session_id.clone(),
-        last_active: Instant::now(),
-    });
 
     Ok(AcpStatusDto {
-        connected: true,
+        connected: info.connected,
         command: Some(args.command),
-        session_id: Some(session_id),
-        mcp_url: ctx.runtime.mcp_url.clone(),
+        session_id: Some(info.session_id),
+        mcp_url: info.mcp_url,
     })
 }
 
 #[tauri::command]
-pub async fn acp_prompt(ctx: State<'_, AppContext>, text: String) -> Result<Value, String> {
-    let mut guard = ctx.acp.lock().await;
-    let sess = guard
-        .as_mut()
-        .ok_or_else(|| "ACP agent is not connected".to_string())?;
-    sess.last_active = Instant::now();
-    if let Some(engine) = sess.engine {
-        ctx.bus.update_in_app_acp_session(
-            engine,
-            &sess.session_id,
-            AgentTaskState::Running,
-            Some("ACP Drawer"),
-        );
-    }
-    sess.client.prompt(&text).await.map_err(|e| e.to_string())
+pub async fn acp_prompt(
+    ctx: State<'_, AppContext>,
+    text: String,
+    session_id: Option<String>,
+) -> Result<Value, String> {
+    let sid = session_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(DRAWER_SESSION_ID);
+    ctx.acp_pool
+        .prompt_session(sid, &text)
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-pub async fn acp_disconnect(ctx: State<'_, AppContext>) -> Result<(), String> {
-    let mut guard = ctx.acp.lock().await;
-    if let Some(prev) = guard.take() {
-        let _ = prev.client.shutdown().await;
-    }
-    ctx.bus.clear_in_app_acp_sessions();
+pub async fn acp_disconnect(
+    ctx: State<'_, AppContext>,
+    session_id: Option<String>,
+) -> Result<(), String> {
+    let sid = session_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(DRAWER_SESSION_ID);
+    let _ = ctx.acp_pool.disconnect_session(sid).await;
     Ok(())
 }
 

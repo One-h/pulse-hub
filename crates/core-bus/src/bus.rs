@@ -1,6 +1,6 @@
 use crate::agent_monitor::{
-    collect_agent_snapshot, collect_process_snapshot, AgentMonitorRegistry, AgentMonitorSnapshot,
-    AgentTaskState, ProbeRoots, AGENT_PUSH_TOPIC,
+    collect_agent_snapshot, collect_process_snapshot, sanitize_label, AgentMonitorRegistry,
+    AgentMonitorSnapshot, AgentTaskState, ProbeRoots, ACP_SESSION_STATUS_TOPIC, AGENT_PUSH_TOPIC,
 };
 use crate::error::BusError;
 use crate::hitl::HitlCoordinator;
@@ -23,9 +23,10 @@ use tracing::{debug, info, warn};
 use uuid::Uuid;
 pub use widget_pkg::TopicSummary;
 use widget_pkg::{
-    is_secret_config_field, missing_required_config_keys, parse_template_tokens,
-    resolve_command_args, resolve_effective_config, resolve_source_interval_sec,
-    resolve_source_url, validate_bus_publish_topic, validate_config_values, validate_local_command,
+    derive_default_acp_title, extract_cwd_basename, is_secret_config_field,
+    missing_required_config_keys, parse_template_tokens, resolve_command_args,
+    resolve_effective_config, resolve_source_interval_sec, resolve_source_url,
+    validate_bus_publish_topic, validate_config_values, validate_local_command, AcpSessionStatus,
     BusEvent, DataSourceSpec, SandboxContextRequest, SandboxContextResult, SandboxVerifyRequest,
     TemplateToken, WidgetConfigRecord, WidgetPackage, WidgetVerifyResult,
     MIN_AGENT_MONITOR_INTERVAL_MS,
@@ -389,11 +390,60 @@ impl EventBus {
         self.agent_notify.notify_waiters();
     }
 
+    pub fn remove_in_app_acp_session(&self, engine_hint: &str, session_id: &str) {
+        if let Ok(mut guard) = self.agent_registry.write() {
+            guard.remove_in_app_acp(engine_hint, session_id);
+        }
+        self.agent_notify.notify_waiters();
+    }
+
     pub fn clear_in_app_acp_sessions(&self) {
         if let Ok(mut guard) = self.agent_registry.write() {
             guard.clear_in_app_acp();
         }
         self.agent_notify.notify_waiters();
+    }
+
+    pub fn publish_acp_session_status(
+        &self,
+        session_id: &str,
+        engine: &str,
+        cwd: &str,
+        title: &str,
+        status: AcpSessionStatus,
+        error_message: Option<&str>,
+    ) {
+        let task_state = match status {
+            AcpSessionStatus::Idle => AgentTaskState::Idle,
+            AcpSessionStatus::Running => AgentTaskState::Running,
+            AcpSessionStatus::Waiting => AgentTaskState::Waiting,
+            AcpSessionStatus::Done | AcpSessionStatus::Error => AgentTaskState::Done,
+        };
+        let fallback = derive_default_acp_title(engine, cwd);
+        let label = sanitize_label(Some(title), &fallback);
+        self.update_in_app_acp_session(engine, session_id, task_state, Some(&label));
+
+        let cwd_name = extract_cwd_basename(cwd);
+        let now_ms = Self::now_ms();
+        let mut payload = json!({
+            "sessionId": session_id,
+            "engine": engine,
+            "cwd": cwd,
+            "cwdName": cwd_name,
+            "title": label,
+            "status": status.as_str(),
+            "label": label,
+            "updatedAt": now_ms,
+        });
+        if let Some(err) = error_message.filter(|s| !s.trim().is_empty()) {
+            let safe_err = sanitize_label(Some(err), "ACP session error");
+            payload["error"] = json!(safe_err);
+        }
+        self.publish(
+            ACP_SESSION_STATUS_TOPIC,
+            payload,
+            format!("acp:{session_id}"),
+        );
     }
 
     pub fn collect_agent_monitor_snapshot(

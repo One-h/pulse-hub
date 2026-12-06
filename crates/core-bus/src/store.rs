@@ -6,10 +6,10 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use uuid::Uuid;
 use widget_pkg::{
-    CanvasInfo, CanvasLayoutItem, DesktopSettings, EdgeDirection, HitlAskCard, HitlAskResult,
-    HitlPresentCard, NotificationHistoryEntry, NotificationRule, NotificationSettings,
-    WidgetConfigRecord, WidgetPackage, WidgetStateRecord, DEFAULT_CANVAS_ID,
-    MAX_NOTIFICATION_HISTORY,
+    AcpSessionCardRecord, AcpSessionStatus, CanvasInfo, CanvasLayoutItem, DesktopSettings,
+    EdgeDirection, HitlAskCard, HitlAskResult, HitlPresentCard, NotificationHistoryEntry,
+    NotificationRule, NotificationSettings, WidgetConfigRecord, WidgetPackage, WidgetStateRecord,
+    DEFAULT_CANVAS_ID, MAX_NOTIFICATION_HISTORY,
 };
 
 const DESKTOP_SETTINGS_KEY: &str = "desktop_settings";
@@ -147,6 +147,27 @@ impl StateStore {
                 created_at INTEGER NOT NULL,
                 updated_at INTEGER NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS acp_sessions (
+                session_id TEXT PRIMARY KEY,
+                canvas_id TEXT NOT NULL DEFAULT 'default',
+                title TEXT NOT NULL,
+                engine TEXT NOT NULL,
+                command TEXT,
+                args_json TEXT NOT NULL DEFAULT '[]',
+                cwd TEXT NOT NULL,
+                x REAL NOT NULL,
+                y REAL NOT NULL,
+                w INTEGER NOT NULL,
+                h INTEGER NOT NULL,
+                visible INTEGER NOT NULL DEFAULT 1,
+                z_index INTEGER NOT NULL DEFAULT 0,
+                status TEXT NOT NULL DEFAULT 'idle',
+                last_error TEXT,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_acp_sessions_canvas
+                ON acp_sessions(canvas_id);
             ",
         )?;
 
@@ -541,6 +562,7 @@ impl StateStore {
             "DELETE FROM canvas_layout WHERE canvas_id = ?1",
             params![id],
         )?;
+        conn.execute("DELETE FROM acp_sessions WHERE canvas_id = ?1", params![id])?;
         let affected = conn.execute("DELETE FROM canvases WHERE id = ?1", params![id])?;
         Ok(affected > 0)
     }
@@ -646,6 +668,193 @@ impl StateStore {
         let affected = conn.execute(
             "DELETE FROM canvas_layout WHERE canvas_id = ?1 AND widget_id = ?2",
             params![canvas_id, widget_id],
+        )?;
+        Ok(affected > 0)
+    }
+
+    fn row_to_acp_session(r: &rusqlite::Row<'_>) -> rusqlite::Result<AcpSessionCardRecord> {
+        let args_raw: String = r.get(5)?;
+        let args = serde_json::from_str::<Vec<String>>(&args_raw).unwrap_or_default();
+        let status_raw: String = r.get(13)?;
+        let status = AcpSessionStatus::parse(&status_raw).unwrap_or_default();
+        Ok(AcpSessionCardRecord {
+            session_id: r.get(0)?,
+            canvas_id: r.get(1)?,
+            title: r.get(2)?,
+            engine: r.get(3)?,
+            command: r.get(4)?,
+            args,
+            cwd: r.get(6)?,
+            x: r.get(7)?,
+            y: r.get(8)?,
+            w: r.get(9)?,
+            h: r.get(10)?,
+            visible: r.get::<_, i32>(11)? != 0,
+            z_index: r.get(12)?,
+            status,
+            last_error: r.get(14)?,
+            created_at: r.get(15)?,
+            updated_at: r.get(16)?,
+        })
+    }
+
+    pub fn upsert_acp_session(&self, record: &AcpSessionCardRecord) -> Result<(), BusError> {
+        record.validate()?;
+        let canvas_id = if record.canvas_id.trim().is_empty() {
+            DEFAULT_CANVAS_ID
+        } else {
+            record.canvas_id.as_str()
+        };
+        let args_json = serde_json::to_string(&record.args)?;
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        conn.execute(
+            "INSERT INTO acp_sessions (
+                session_id, canvas_id, title, engine, command, args_json, cwd,
+                x, y, w, h, visible, z_index, status, last_error, created_at, updated_at
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)
+             ON CONFLICT(session_id) DO UPDATE SET
+               canvas_id = excluded.canvas_id,
+               title = excluded.title,
+               engine = excluded.engine,
+               command = excluded.command,
+               args_json = excluded.args_json,
+               cwd = excluded.cwd,
+               x = excluded.x,
+               y = excluded.y,
+               w = excluded.w,
+               h = excluded.h,
+               visible = excluded.visible,
+               z_index = excluded.z_index,
+               status = excluded.status,
+               last_error = excluded.last_error,
+               updated_at = excluded.updated_at",
+            params![
+                record.session_id,
+                canvas_id,
+                record.title,
+                record.engine,
+                record.command,
+                args_json,
+                record.cwd,
+                record.x,
+                record.y,
+                record.w,
+                record.h,
+                i32::from(record.visible),
+                record.z_index,
+                record.status.as_str(),
+                record.last_error,
+                record.created_at,
+                record.updated_at
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn get_acp_session(
+        &self,
+        session_id: &str,
+    ) -> Result<Option<AcpSessionCardRecord>, BusError> {
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        conn.query_row(
+            "SELECT session_id, canvas_id, title, engine, command, args_json, cwd,
+                    x, y, w, h, visible, z_index, status, last_error, created_at, updated_at
+             FROM acp_sessions WHERE session_id = ?1",
+            params![session_id],
+            Self::row_to_acp_session,
+        )
+        .optional()
+        .map_err(Into::into)
+    }
+
+    pub fn list_acp_sessions(
+        &self,
+        canvas_id: Option<&str>,
+    ) -> Result<Vec<AcpSessionCardRecord>, BusError> {
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let mut out = Vec::new();
+        match canvas_id.map(str::trim).filter(|s| !s.is_empty()) {
+            Some(cid) => {
+                let mut stmt = conn.prepare(
+                    "SELECT session_id, canvas_id, title, engine, command, args_json, cwd,
+                            x, y, w, h, visible, z_index, status, last_error, created_at, updated_at
+                     FROM acp_sessions
+                     WHERE canvas_id = ?1
+                     ORDER BY z_index ASC, created_at ASC",
+                )?;
+                let rows = stmt.query_map(params![cid], Self::row_to_acp_session)?;
+                for row in rows {
+                    out.push(row?);
+                }
+            }
+            None => {
+                let mut stmt = conn.prepare(
+                    "SELECT session_id, canvas_id, title, engine, command, args_json, cwd,
+                            x, y, w, h, visible, z_index, status, last_error, created_at, updated_at
+                     FROM acp_sessions
+                     ORDER BY canvas_id ASC, z_index ASC, created_at ASC",
+                )?;
+                let rows = stmt.query_map([], Self::row_to_acp_session)?;
+                for row in rows {
+                    out.push(row?);
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    pub fn update_acp_session_layout(
+        &self,
+        layout: &CanvasLayoutItem,
+        updated_at: i64,
+    ) -> Result<bool, BusError> {
+        let cid = if layout.canvas_id.trim().is_empty() {
+            DEFAULT_CANVAS_ID
+        } else {
+            layout.canvas_id.as_str()
+        };
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let affected = conn.execute(
+            "UPDATE acp_sessions
+             SET canvas_id = ?1, x = ?2, y = ?3, w = ?4, h = ?5, visible = ?6, z_index = ?7, updated_at = ?8
+             WHERE session_id = ?9",
+            params![
+                cid,
+                layout.x,
+                layout.y,
+                layout.w,
+                layout.h,
+                i32::from(layout.visible),
+                layout.z_index,
+                updated_at,
+                layout.widget_id
+            ],
+        )?;
+        Ok(affected > 0)
+    }
+
+    pub fn update_acp_session_status(
+        &self,
+        session_id: &str,
+        status: AcpSessionStatus,
+        last_error: Option<&str>,
+        updated_at: i64,
+    ) -> Result<bool, BusError> {
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let affected = conn.execute(
+            "UPDATE acp_sessions
+             SET status = ?1, last_error = ?2, updated_at = ?3
+             WHERE session_id = ?4",
+            params![status.as_str(), last_error, updated_at, session_id],
+        )?;
+        Ok(affected > 0)
+    }
+
+    pub fn delete_acp_session(&self, session_id: &str) -> Result<bool, BusError> {
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let affected = conn.execute(
+            "DELETE FROM acp_sessions WHERE session_id = ?1",
+            params![session_id],
         )?;
         Ok(affected > 0)
     }
@@ -1518,5 +1727,106 @@ mod tests {
         assert_eq!(loaded, html_pkg);
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn acp_session_cards_persist_per_canvas_and_clean_on_canvas_delete() {
+        let store = StateStore::open_in_memory().expect("store");
+        store.create_canvas("proj-b", "Project B").expect("canvas");
+
+        let card_a = AcpSessionCardRecord {
+            session_id: "acp-a".into(),
+            canvas_id: DEFAULT_CANVAS_ID.into(),
+            title: "Claude · pulse-hub".into(),
+            engine: "claude".into(),
+            command: None,
+            args: vec![],
+            cwd: "/tmp/pulse-hub".into(),
+            x: 60.0,
+            y: 80.0,
+            w: 360,
+            h: 280,
+            visible: true,
+            z_index: 1,
+            status: AcpSessionStatus::Idle,
+            last_error: None,
+            created_at: 1000,
+            updated_at: 1000,
+        };
+        let card_b = AcpSessionCardRecord {
+            session_id: "acp-b".into(),
+            canvas_id: "proj-b".into(),
+            title: "Codex · api".into(),
+            engine: "codex".into(),
+            command: Some("codex-acp".into()),
+            args: vec!["--flag".into()],
+            cwd: "/tmp/api".into(),
+            x: 120.0,
+            y: 140.0,
+            w: 380,
+            h: 300,
+            visible: true,
+            z_index: 2,
+            status: AcpSessionStatus::Waiting,
+            last_error: None,
+            created_at: 1100,
+            updated_at: 1100,
+        };
+
+        store.upsert_acp_session(&card_a).expect("upsert a");
+        store.upsert_acp_session(&card_b).expect("upsert b");
+
+        assert_eq!(
+            store
+                .list_acp_sessions(Some(DEFAULT_CANVAS_ID))
+                .expect("list default")
+                .len(),
+            1
+        );
+        assert_eq!(
+            store
+                .list_acp_sessions(Some("proj-b"))
+                .expect("list proj-b")
+                .len(),
+            1
+        );
+        assert_eq!(store.list_acp_sessions(None).expect("list all").len(), 2);
+
+        assert!(store
+            .update_acp_session_layout(
+                &CanvasLayoutItem {
+                    canvas_id: DEFAULT_CANVAS_ID.into(),
+                    widget_id: "acp-a".into(),
+                    x: 200.0,
+                    y: 220.0,
+                    w: 400,
+                    h: 320,
+                    visible: true,
+                    z_index: 5,
+                },
+                2000
+            )
+            .expect("update layout"));
+        let reloaded_a = store
+            .get_acp_session("acp-a")
+            .expect("get a")
+            .expect("exists");
+        assert_eq!(reloaded_a.x, 200.0);
+        assert_eq!(reloaded_a.w, 400);
+        assert_eq!(reloaded_a.z_index, 5);
+
+        assert!(store
+            .update_acp_session_status("acp-a", AcpSessionStatus::Error, Some("boom"), 2500)
+            .expect("update status"));
+        let err_a = store
+            .get_acp_session("acp-a")
+            .expect("get a")
+            .expect("exists");
+        assert_eq!(err_a.status, AcpSessionStatus::Error);
+        assert_eq!(err_a.last_error.as_deref(), Some("boom"));
+
+        assert!(store.delete_canvas("proj-b").expect("delete canvas"));
+        assert!(store.get_acp_session("acp-b").expect("get b").is_none());
+        assert!(store.get_acp_session("acp-a").expect("get a").is_some());
     }
 }

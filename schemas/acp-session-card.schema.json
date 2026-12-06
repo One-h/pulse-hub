@@ -1,0 +1,108 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "AcpSessionCardRecord",
+  "type": "object",
+  "required": [
+    "cwd",
+    "engine",
+    "h",
+    "sessionId",
+    "title",
+    "w",
+    "x",
+    "y"
+  ],
+  "properties": {
+    "args": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "canvasId": {
+      "default": "default",
+      "type": "string"
+    },
+    "command": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "createdAt": {
+      "default": 0,
+      "type": "integer",
+      "format": "int64"
+    },
+    "cwd": {
+      "type": "string"
+    },
+    "engine": {
+      "type": "string"
+    },
+    "h": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "lastError": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "sessionId": {
+      "type": "string"
+    },
+    "status": {
+      "default": "idle",
+      "allOf": [
+        {
+          "$ref": "#/definitions/AcpSessionStatus"
+        }
+      ]
+    },
+    "title": {
+      "type": "string"
+    },
+    "updatedAt": {
+      "default": 0,
+      "type": "integer",
+      "format": "int64"
+    },
+    "visible": {
+      "default": true,
+      "type": "boolean"
+    },
+    "w": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "x": {
+      "type": "number",
+      "format": "double"
+    },
+    "y": {
+      "type": "number",
+      "format": "double"
+    },
+    "zIndex": {
+      "default": 0,
+      "type": "integer",
+      "format": "int32"
+    }
+  },
+  "definitions": {
+    "AcpSessionStatus": {
+      "type": "string",
+      "enum": [
+        "idle",
+        "running",
+        "waiting",
+        "done",
+        "error"
+      ]
+    }
+  }
+}

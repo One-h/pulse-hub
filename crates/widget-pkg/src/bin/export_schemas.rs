@@ -2,12 +2,13 @@ use schemars::schema_for;
 use std::fs;
 use std::path::PathBuf;
 use widget_pkg::{
-    BusEvent, CanvasGeometry, CanvasInfo, CanvasLayoutItem, CardChromeMetrics, DesktopSettings,
-    HitlAskCard, HitlAskRequest, HitlAskResult, HitlAskSubmission, HitlInboxSnapshot,
-    HitlPresentCard, HitlPresentRequest, NotificationHistoryEntry, NotificationRule,
-    NotificationSettings, NotificationTriggerEvent, RenderedBox, RenderedLayoutEntry,
-    SandboxContextRequest, SandboxContextResult, SandboxVerifyRequest, TopicSummary,
-    WidgetConfigRecord, WidgetManifest, WidgetPackage, WidgetStateRecord, WidgetVerifyResult,
+    AcpPermissionDecision, AcpPermissionOption, AcpSessionCardRecord, AcpSessionStatus, BusEvent,
+    CanvasGeometry, CanvasInfo, CanvasLayoutItem, CardChromeMetrics, DesktopSettings, HitlAskCard,
+    HitlAskRequest, HitlAskResult, HitlAskSubmission, HitlInboxSnapshot, HitlPresentCard,
+    HitlPresentRequest, NotificationHistoryEntry, NotificationRule, NotificationSettings,
+    NotificationTriggerEvent, RenderedBox, RenderedLayoutEntry, SandboxContextRequest,
+    SandboxContextResult, SandboxVerifyRequest, TopicSummary, WidgetConfigRecord, WidgetManifest,
+    WidgetPackage, WidgetStateRecord, WidgetVerifyResult,
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -130,6 +131,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (
             "hitl-inbox-snapshot.schema.json",
             serde_json::to_string_pretty(&schema_for!(HitlInboxSnapshot))?,
+        ),
+        (
+            "acp-session-status.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpSessionStatus))?,
+        ),
+        (
+            "acp-permission-decision.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpPermissionDecision))?,
+        ),
+        (
+            "acp-permission-option.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpPermissionOption))?,
+        ),
+        (
+            "acp-session-card.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpSessionCardRecord))?,
         ),
     ];
 

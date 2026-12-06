@@ -1,0 +1,175 @@
+import React from 'react';
+import type { AcpPermissionDecision, AcpSessionCardRecord } from '../generated/protocol';
+import type { DragPreviewState, ResizingPreviewState } from '../hooks/useCanvasGestures';
+import {
+  deriveDefaultAcpCardTitle,
+  extractCwdName,
+  getAcpEngineMeta,
+  getAcpStatusMeta,
+  getPendingPermissions,
+  type AcpSessionRuntimeState,
+} from '../canvas-runtime/acpSessionTimeline';
+import { AcpTimelineView } from './AcpTimelineView';
+import '../styles/acp-session-card.css';
+
+export interface AcpSessionCardProps {
+  session: AcpSessionCardRecord;
+  runtime: AcpSessionRuntimeState;
+  windowHidden?: boolean;
+  isSelected: boolean;
+  dragPreview: DragPreviewState | null;
+  resizingPreview: ResizingPreviewState | null;
+  onShiftSelectPointerDown: (id: string, e: React.PointerEvent<HTMLDivElement>) => void;
+  onDragStart: (id: string, e: React.PointerEvent<HTMLDivElement>) => void;
+  onResizeStart: (session: AcpSessionCardRecord, e: React.PointerEvent<HTMLDivElement>) => void;
+  onOpenFocus: (sessionId: string) => void;
+  onDelete: (sessionId: string) => void | Promise<void>;
+  onSendPrompt: (sessionId: string, text: string) => void | Promise<void>;
+  onCancelTurn: (sessionId: string) => void | Promise<void>;
+  onRespondPermission: (
+    sessionId: string,
+    requestId: string,
+    decision: AcpPermissionDecision,
+  ) => void | Promise<void>;
+  onRunQueuedPrompt?: (sessionId: string, index: number) => void | Promise<void>;
+  onRemoveQueuedPrompt: (sessionId: string, index: number) => void;
+  cardRefCallback?: (id: string, el: HTMLDivElement | null) => void;
+}
+
+export const AcpSessionCard: React.FC<AcpSessionCardProps> = ({
+  session,
+  runtime,
+  windowHidden = false,
+  isSelected,
+  dragPreview,
+  resizingPreview,
+  onShiftSelectPointerDown,
+  onDragStart,
+  onResizeStart,
+  onOpenFocus,
+  onDelete,
+  onSendPrompt,
+  onCancelTurn,
+  onRespondPermission,
+  onRunQueuedPrompt,
+  onRemoveQueuedPrompt,
+  cardRefCallback,
+}) => {
+  const isDragged = Boolean(dragPreview?.ids.has(session.sessionId));
+  const isResizing = resizingPreview?.id === session.sessionId;
+  const displayW = isResizing && resizingPreview ? resizingPreview.w : session.w;
+  const displayH = isResizing && resizingPreview ? resizingPreview.h : session.h;
+  const displayX = isDragged && dragPreview ? session.x + dragPreview.dx : session.x;
+  const displayY = isDragged && dragPreview ? session.y + dragPreview.dy : session.y;
+
+  const effectiveStatus = runtime.status;
+  const hasPendingPermission = getPendingPermissions(runtime).length > 0;
+  const statusMeta = getAcpStatusMeta(effectiveStatus, hasPendingPermission);
+  const engineMeta = getAcpEngineMeta(session.engine);
+  const dirName = extractCwdName(session.cwd);
+  const defaultTitle = deriveDefaultAcpCardTitle(session.engine, session.cwd);
+  const customTitle = session.title && session.title !== defaultTitle ? session.title : null;
+
+  return (
+    <div
+      ref={(el) => cardRefCallback?.(session.sessionId, el)}
+      className={[
+        'widget-frame',
+        'acp-session-card',
+        `acp-status-${effectiveStatus}`,
+        isDragged ? 'dragging' : '',
+        isResizing ? 'widget-frame-resizing' : '',
+        isSelected ? 'widget-frame-selected' : '',
+        windowHidden ? 'paused' : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
+      data-session-id={session.sessionId}
+      data-acp-status={effectiveStatus}
+      data-acp-engine={engineMeta.id}
+      onPointerDown={(e) => onShiftSelectPointerDown(session.sessionId, e)}
+      style={{
+        left: displayX,
+        top: displayY,
+        width: displayW,
+        zIndex: session.zIndex + (isSelected ? 10 : 0) + (isDragged || isResizing ? 20 : 0),
+      }}
+    >
+      <div
+        className="widget-drag-bar acp-card-header"
+        onPointerDown={(e) => onDragStart(session.sessionId, e)}
+      >
+        <div className="acp-header-meta">
+          <span
+            className={`acp-status-dot status-${effectiveStatus}`}
+            aria-label={statusMeta.label}
+          />
+          <span className={`acp-engine-badge engine-${engineMeta.toneClass}`}>
+            {engineMeta.shortLabel}
+          </span>
+          <span className="acp-cwd-pill" title={session.cwd}>
+            {dirName}
+          </span>
+          {customTitle && (
+            <span className="acp-custom-title" title={customTitle}>
+              · {customTitle}
+            </span>
+          )}
+        </div>
+
+        <div className="widget-bar-actions" onPointerDown={(e) => e.stopPropagation()}>
+          <span className={`acp-status-pill status-${effectiveStatus}`}>
+            {effectiveStatus === 'done' ? `✓ ${statusMeta.label}` : statusMeta.label}
+          </span>
+          <button
+            type="button"
+            className="acp-focus-btn"
+            aria-label="展开专注阅读"
+            title="展开专注阅读"
+            onClick={() => onOpenFocus(session.sessionId)}
+          >
+            ⤢ 专注
+          </button>
+          <button
+            type="button"
+            className="mini-btn mini-btn-danger"
+            aria-label="关闭会话卡片"
+            title="销毁并移除此会话卡片"
+            onClick={() => void onDelete(session.sessionId)}
+          >
+            ✕
+          </button>
+        </div>
+      </div>
+
+      <div
+        className="widget-content"
+        style={{ width: displayW, height: Math.max(140, displayH), display: 'flex' }}
+      >
+        <AcpTimelineView
+          sessionId={session.sessionId}
+          engine={session.engine}
+          cwd={session.cwd}
+          runtime={runtime}
+          mode="card"
+          onSendPrompt={onSendPrompt}
+          onCancelTurn={onCancelTurn}
+          onRespondPermission={onRespondPermission}
+          onRunQueuedPrompt={onRunQueuedPrompt}
+          onRemoveQueuedPrompt={onRemoveQueuedPrompt}
+        />
+
+        <div
+          className="widget-resize-handle"
+          title="拖拽调整大小"
+          onPointerDown={(e) => onResizeStart(session, e)}
+        />
+        {isResizing && (
+          <div className="widget-resize-pill">
+            {displayW} × {displayH}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

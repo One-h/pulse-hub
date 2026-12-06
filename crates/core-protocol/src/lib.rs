@@ -3,8 +3,10 @@ pub mod layout;
 pub mod mcp;
 
 pub use acp::{
-    detect_available_agents, resolve_command_path, AcpAgentConfig, AcpClient, AcpError, AcpEvent,
-    DetectedAcpAgent,
+    detect_available_agents, infer_acp_engine, infer_turn_finished_status,
+    resolve_agent_command_for_engine, resolve_command_path, AcpAgentConfig, AcpClient,
+    AcpClientOptions, AcpError, AcpEvent, AcpSessionEvent, AcpSessionPool, AcpSessionSpec,
+    AcpSessionStatusInfo, DetectedAcpAgent,
 };
 pub use layout::{
     compute_auto_layout, compute_card_chrome, compute_rendered_box, compute_rendered_layout_entry,
