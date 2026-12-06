@@ -27,6 +27,7 @@ pub struct WidgetBundleDto {
     pub state: Option<WidgetStateRecord>,
     pub layout: Option<CanvasLayoutItem>,
     pub config: Option<WidgetConfigRecord>,
+    pub allow_ai_read: bool,
 }
 
 #[derive(Serialize)]

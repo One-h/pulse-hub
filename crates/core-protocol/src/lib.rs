@@ -13,20 +13,24 @@ pub use layout::{
     AutoLayoutStrategy, CanvasGeometry, CardChromeMetrics, RenderedBox, RenderedLayoutEntry,
 };
 pub use mcp::{
-    build_mcp_router, JsonRpcRequest, JsonRpcResponse, McpError, McpServer, SandboxVerifier,
+    build_mcp_router, ContextEvaluator, JsonRpcRequest, JsonRpcResponse, McpError, McpServer,
+    SandboxVerifier,
 };
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use async_trait::async_trait;
-    use core_bus::{EventBus, MemorySecretResolver, NetworkProxy, StateStore};
-    use serde_json::json;
+    use core_bus::{
+        EncryptedSqliteSecretResolver, EventBus, MemorySecretResolver, NetworkProxy, StateStore,
+    };
+    use serde_json::{json, Value};
     use std::sync::{Arc, Mutex};
+    use std::time::Duration;
     use widget_pkg::{
-        ActionSpec, HitlAskStatus, HitlAskSubmission, HitlPresentStatus, RendererKind,
-        SandboxVerifyRequest, WidgetManifest, WidgetPackage, WidgetPermissions, WidgetSize,
-        WidgetVerifyResult,
+        ActionSpec, CanvasLayoutItem, DesktopSettings, HitlAskStatus, HitlAskSubmission,
+        HitlPresentStatus, RendererKind, SandboxContextResult, SandboxVerifyRequest,
+        WidgetManifest, WidgetPackage, WidgetPermissions, WidgetSize, WidgetVerifyResult,
     };
 
     struct StubVerifier {
@@ -88,6 +92,7 @@ mod tests {
                 config_schema: json!({}),
                 actions: vec![],
                 notification_presets: vec![],
+                allow_ai_read: true,
             },
             logic_js: Some(
                 "export function onEvent(e, s) { return { ...s, last: e.payload }; }".into(),
@@ -207,6 +212,7 @@ mod tests {
                 config_schema: json!({}),
                 actions: vec![],
                 notification_presets: vec![],
+                allow_ai_read: true,
             },
             logic_js: Some("export function onEvent() { return eval('1+1'); }".into()),
             view_js: "export function render() { return false; }".into(),
@@ -246,6 +252,7 @@ mod tests {
                 config_schema: json!({}),
                 actions: vec![],
                 notification_presets: vec![],
+                allow_ai_read: true,
             },
             logic_js: Some(
                 "export function onEvent(e, s) { return { ...s, build: e.payload.build }; }".into(),
@@ -399,6 +406,7 @@ mod tests {
                     config_schema: json!({}),
                     actions: vec![],
                     notification_presets: vec![],
+                    allow_ai_read: true,
                 },
                 logic_js: None,
                 view_js: "export function render() { return false; }".into(),
@@ -474,6 +482,7 @@ mod tests {
                 config_schema: json!({}),
                 actions: vec![],
                 notification_presets: vec![],
+                allow_ai_read: true,
             },
             logic_js: None,
             view_js: "export function render() { return false; }".into(),
@@ -508,6 +517,7 @@ mod tests {
                     topic: None,
                 }],
                 notification_presets: vec![],
+                allow_ai_read: true,
             },
             logic_js: None,
             view_js: "export function render() { return false; }".into(),
@@ -734,6 +744,7 @@ mod tests {
                 config_schema: json!({}),
                 actions: vec![],
                 notification_presets: vec![],
+                allow_ai_read: true,
             },
             logic_js: None,
             view_js: String::new(),
@@ -1074,5 +1085,515 @@ mod tests {
             .expect("db")
             .expect("row");
         assert_eq!(status, "cancelled");
+    }
+
+    type ContextStubHandler =
+        Arc<dyn Fn(&str, &Value, &Value) -> SandboxContextResult + Send + Sync>;
+
+    struct StubContextEvaluator {
+        calls: Mutex<Vec<(String, Value, Value)>>,
+        handler: ContextStubHandler,
+    }
+
+    #[async_trait]
+    impl ContextEvaluator for StubContextEvaluator {
+        async fn evaluate_context(
+            &self,
+            _bus: &EventBus,
+            widget_id: &str,
+            _logic_js: &str,
+            state: Value,
+            config: Value,
+            _timeout: Duration,
+        ) -> SandboxContextResult {
+            self.calls.lock().expect("lock").push((
+                widget_id.to_string(),
+                state.clone(),
+                config.clone(),
+            ));
+            (self.handler)(widget_id, &state, &config)
+        }
+    }
+
+    fn make_context_test_widget(
+        id: &str,
+        name: &str,
+        renderer: RendererKind,
+        topics: Vec<&str>,
+        config_schema: Value,
+        logic_js: Option<&str>,
+        allow_ai_read: bool,
+    ) -> WidgetPackage {
+        WidgetPackage {
+            manifest: WidgetManifest {
+                schema_version: "1.0".into(),
+                id: id.into(),
+                name: name.into(),
+                version: "0.1.0".into(),
+                author: "test".into(),
+                renderer,
+                default_size: WidgetSize { w: 320, h: 180 },
+                topics: topics.into_iter().map(ToString::to_string).collect(),
+                sources: vec![],
+                permissions: WidgetPermissions::default(),
+                config_schema,
+                actions: vec![],
+                notification_presets: vec![],
+                allow_ai_read,
+            },
+            logic_js: logic_js.map(ToString::to_string),
+            view_js: "export default function render() { return {}; }".into(),
+            view_html: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn mcp_canvas_context_summary_defaults_to_active_canvas_respects_sharing_and_avoids_truncation(
+    ) {
+        let store = StateStore::open_in_memory().expect("store");
+        let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
+        let bus = EventBus::new(store, proxy);
+
+        // Create secondary canvas and mark it active in desktop settings.
+        bus.store()
+            .create_canvas("work-canvas", "Work Canvas")
+            .expect("create work canvas");
+        bus.store()
+            .save_desktop_settings(
+                &DesktopSettings {
+                    active_canvas_id: "work-canvas".into(),
+                    ..DesktopSettings::default()
+                },
+                EventBus::now_ms(),
+            )
+            .expect("save settings");
+
+        // 1. Legacy card without toContext and state > 4KB (must NOT truncate).
+        let big_note = "A".repeat(9_000);
+        let legacy_pkg = make_context_test_widget(
+            "com.test.legacy-note",
+            "Legacy Large Note",
+            RendererKind::HtmlSandbox,
+            vec!["notes.updated"],
+            json!({}),
+            Some("export function onEvent(e, s) { return s; }"),
+            true,
+        );
+        bus.store()
+            .upsert_widget(&legacy_pkg, 1_000)
+            .expect("upsert legacy");
+        bus.store()
+            .save_widget_state("com.test.legacy-note", &json!({ "body": big_note }), 2_000)
+            .expect("save large state");
+        bus.store()
+            .upsert_layout(&CanvasLayoutItem {
+                canvas_id: "work-canvas".into(),
+                widget_id: "com.test.legacy-note".into(),
+                x: 40.0,
+                y: 80.0,
+                w: 320,
+                h: 180,
+                visible: true,
+                z_index: 1,
+            })
+            .expect("layout legacy");
+
+        // 2. Card with custom toContext hook on work-canvas.
+        let custom_pkg = make_context_test_widget(
+            "com.test.custom-board",
+            "Custom Board",
+            RendererKind::HtmlSandbox,
+            vec!["board.updated"],
+            json!({}),
+            Some("export function onEvent(e, s) { return s; } export function toContext(s) { return { openCount: s.open }; }"),
+            true,
+        );
+        bus.store()
+            .upsert_widget(&custom_pkg, 1_100)
+            .expect("upsert custom");
+        bus.store()
+            .save_widget_state(
+                "com.test.custom-board",
+                &json!({ "open": 4, "rawHtml": "<div/>" }),
+                2_500,
+            )
+            .expect("save custom state");
+        bus.store()
+            .upsert_layout(&CanvasLayoutItem {
+                canvas_id: "work-canvas".into(),
+                widget_id: "com.test.custom-board".into(),
+                x: 400.0,
+                y: 80.0,
+                w: 320,
+                h: 180,
+                visible: true,
+                z_index: 2,
+            })
+            .expect("layout custom");
+
+        // 3. Private card on work-canvas disabled via lightweight sharing switch.
+        let private_pkg = make_context_test_widget(
+            "com.test.private-notes",
+            "Private Notes",
+            RendererKind::Schema,
+            vec!["private.notes"],
+            json!({}),
+            Some("export function onEvent(e, s) { return s; }"),
+            true,
+        );
+        bus.store()
+            .upsert_widget(&private_pkg, 1_200)
+            .expect("upsert private");
+        bus.store()
+            .save_widget_state(
+                "com.test.private-notes",
+                &json!({ "diary": "top-secret-personal-diary" }),
+                2_600,
+            )
+            .expect("save private state");
+        bus.store()
+            .upsert_layout(&CanvasLayoutItem {
+                canvas_id: "work-canvas".into(),
+                widget_id: "com.test.private-notes".into(),
+                x: 80.0,
+                y: 300.0,
+                w: 320,
+                h: 180,
+                visible: true,
+                z_index: 3,
+            })
+            .expect("layout private");
+        bus.set_widget_ai_readable("com.test.private-notes", false)
+            .expect("disable sharing");
+
+        // 4. Hidden card on work-canvas (visible: false) & card on default canvas.
+        let hidden_pkg = make_context_test_widget(
+            "com.test.hidden-card",
+            "Hidden Card",
+            RendererKind::Schema,
+            vec![],
+            json!({}),
+            None,
+            true,
+        );
+        bus.store()
+            .upsert_widget(&hidden_pkg, 1_300)
+            .expect("upsert hidden");
+        bus.store()
+            .upsert_layout(&CanvasLayoutItem {
+                canvas_id: "work-canvas".into(),
+                widget_id: "com.test.hidden-card".into(),
+                x: 80.0,
+                y: 500.0,
+                w: 320,
+                h: 180,
+                visible: false,
+                z_index: 4,
+            })
+            .expect("layout hidden");
+
+        let default_pkg = make_context_test_widget(
+            "com.test.default-only",
+            "Default Only",
+            RendererKind::Schema,
+            vec![],
+            json!({}),
+            None,
+            true,
+        );
+        bus.store()
+            .upsert_widget(&default_pkg, 1_400)
+            .expect("upsert default");
+        bus.store()
+            .save_widget_state("com.test.default-only", &json!({ "ok": true }), 1_500)
+            .expect("save default state");
+        bus.store()
+            .upsert_layout(&CanvasLayoutItem {
+                canvas_id: "default".into(),
+                widget_id: "com.test.default-only".into(),
+                x: 40.0,
+                y: 80.0,
+                w: 320,
+                h: 180,
+                visible: true,
+                z_index: 1,
+            })
+            .expect("layout default");
+
+        let stub_eval = Arc::new(StubContextEvaluator {
+            calls: Mutex::new(Vec::new()),
+            handler: Arc::new(|_id, state, _cfg| SandboxContextResult {
+                ok: true,
+                has_to_context: true,
+                context: Some(json!({ "openCount": state["open"] })),
+                error: None,
+                duration_ms: 0.3,
+            }),
+        });
+        let mcp = McpServer::with_context_evaluator(
+            bus,
+            std::env::temp_dir().join("pulse-hub-test-exports"),
+            "mcp-tok".into(),
+            stub_eval,
+        );
+
+        // Verify tool registration in tools/list.
+        let list_resp = mcp
+            .handle_rpc(JsonRpcRequest {
+                jsonrpc: "2.0".into(),
+                id: Some(json!(1)),
+                method: "tools/list".into(),
+                params: json!({}),
+            })
+            .await;
+        let tools = list_resp.result.expect("tools/list")["tools"]
+            .as_array()
+            .cloned()
+            .expect("array");
+        assert!(tools.iter().any(|t| t["name"] == "canvas.context"));
+
+        // Active canvas summary (omitting canvasId & widgetId).
+        let summary_resp = mcp
+            .handle_rpc(JsonRpcRequest {
+                jsonrpc: "2.0".into(),
+                id: Some(json!(2)),
+                method: "tools/call".into(),
+                params: json!({ "name": "canvas.context", "arguments": {} }),
+            })
+            .await;
+        assert!(summary_resp.error.is_none());
+        let summary = &summary_resp.result.expect("summary")["structuredContent"];
+        assert_eq!(summary["mode"], "summary");
+        assert_eq!(summary["canvasId"], "work-canvas");
+        assert_eq!(summary["canvasName"], "Work Canvas");
+        assert_eq!(summary["count"], 2);
+
+        let items = summary["widgets"].as_array().expect("widgets array");
+        assert_eq!(items.len(), 2);
+        let ids: Vec<&str> = items
+            .iter()
+            .filter_map(|w| w["widgetId"].as_str())
+            .collect();
+        assert!(ids.contains(&"com.test.legacy-note"));
+        assert!(ids.contains(&"com.test.custom-board"));
+        assert!(!ids.contains(&"com.test.private-notes"));
+        assert!(!ids.contains(&"com.test.hidden-card"));
+        assert!(!ids.contains(&"com.test.default-only"));
+
+        let legacy_item = items
+            .iter()
+            .find(|w| w["widgetId"] == "com.test.legacy-note")
+            .expect("legacy item");
+        assert_eq!(legacy_item["hasCustomContext"], false);
+        assert_eq!(legacy_item["updatedAt"], 2_000);
+        assert_eq!(
+            legacy_item["context"]["body"].as_str().map(str::len),
+            Some(9_000),
+            "must NOT apply 4KB truncation when toContext is omitted",
+        );
+
+        let custom_item = items
+            .iter()
+            .find(|w| w["widgetId"] == "com.test.custom-board")
+            .expect("custom item");
+        assert_eq!(custom_item["hasCustomContext"], true);
+        assert_eq!(custom_item["updatedAt"], 2_500);
+        assert_eq!(custom_item["context"], json!({ "openCount": 4 }));
+
+        // Explicit canvasId="default" returns default canvas cards only.
+        let default_resp = mcp
+            .handle_rpc(JsonRpcRequest {
+                jsonrpc: "2.0".into(),
+                id: Some(json!(3)),
+                method: "tools/call".into(),
+                params: json!({
+                    "name": "canvas.context",
+                    "arguments": { "canvasId": "default" }
+                }),
+            })
+            .await;
+        let default_sc = &default_resp.result.expect("default summary")["structuredContent"];
+        assert_eq!(default_sc["canvasId"], "default");
+        assert_eq!(default_sc["count"], 1);
+        assert_eq!(
+            default_sc["widgets"][0]["widgetId"],
+            "com.test.default-only"
+        );
+
+        // Detail query on AI-disabled widget must fail and leak zero data.
+        let blocked_detail = mcp
+            .handle_rpc(JsonRpcRequest {
+                jsonrpc: "2.0".into(),
+                id: Some(json!(4)),
+                method: "tools/call".into(),
+                params: json!({
+                    "name": "canvas.context",
+                    "arguments": { "widgetId": "com.test.private-notes" }
+                }),
+            })
+            .await;
+        assert!(blocked_detail.error.is_some());
+        let err_json = serde_json::to_string(&blocked_detail.error).expect("serialize");
+        assert!(!err_json.contains("top-secret-personal-diary"));
+    }
+
+    #[tokio::test]
+    async fn mcp_canvas_context_detail_and_strict_privacy_redaction() {
+        let store = StateStore::open_in_memory().expect("store");
+        let secret_resolver =
+            Arc::new(EncryptedSqliteSecretResolver::new(store.clone(), [5u8; 32]));
+        secret_resolver
+            .set_secret("gh_prod_key", "super-secret-gh-token-plaintext-9988")
+            .expect("save encrypted secret");
+        let proxy = NetworkProxy::new(secret_resolver).expect("proxy");
+        let bus = EventBus::new(store, proxy);
+
+        let schema = json!({
+            "type": "object",
+            "properties": {
+                "repo": { "type": "string", "default": "One-h/pulse-hub" },
+                "apiToken": { "type": "string", "format": "secret", "default": "{{secret:gh_prod_key}}" }
+            }
+        });
+        let pkg = make_context_test_widget(
+            "com.test.repo-card",
+            "Repo Card",
+            RendererKind::Schema,
+            vec!["repo.updates", "build.*"],
+            schema,
+            Some("export function onEvent(e, s) { return s; } export function toContext(s, cfg) { return { repo: cfg.repo, summary: s.summary, leaked: s.rawAuth }; }"),
+            true,
+        );
+        bus.store().upsert_widget(&pkg, 1_000).expect("upsert");
+        bus.store()
+            .upsert_layout(&CanvasLayoutItem {
+                canvas_id: "default".into(),
+                widget_id: "com.test.repo-card".into(),
+                x: 40.0,
+                y: 80.0,
+                w: 360,
+                h: 220,
+                visible: true,
+                z_index: 1,
+            })
+            .expect("layout");
+        bus.store()
+            .save_widget_config(
+                "com.test.repo-card",
+                &json!({
+                    "repo": "One-h/pulse-hub",
+                    "apiToken": "{{secret:gh_prod_key}}"
+                }),
+                1_200,
+            )
+            .expect("save config");
+        bus.store()
+            .save_widget_state(
+                "com.test.repo-card",
+                &json!({
+                    "summary": "PR checks green; key=super-secret-gh-token-plaintext-9988; task-12345678",
+                    "accessToken": "ghp_1234567890abcdefghij",
+                    "rawAuth": "Bearer my-bearer-credential-001122",
+                    "apiToken": "should-never-escape"
+                }),
+                3_000,
+            )
+            .expect("save state");
+
+        // Publish bus events matching both exact and wildcard topics plus an unrelated topic.
+        bus.publish(
+            "repo.updates",
+            json!({ "msg": "commit 1", "header": "Bearer abcdef1234567890" }),
+            "pull:http",
+        );
+        tokio::time::sleep(Duration::from_millis(5)).await;
+        bus.publish("unrelated.other", json!({ "msg": "ignore" }), "pull:http");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+        bus.publish(
+            "build.ci",
+            json!({
+                "status": "passing",
+                "secretEcho": "super-secret-gh-token-plaintext-9988"
+            }),
+            "push:http",
+        );
+
+        let stub_eval = Arc::new(StubContextEvaluator {
+            calls: Mutex::new(Vec::new()),
+            handler: Arc::new(|_id, state, cfg| SandboxContextResult {
+                ok: true,
+                has_to_context: true,
+                context: Some(json!({
+                    "repo": cfg.get("repo").cloned().unwrap_or(Value::Null),
+                    "sawApiField": cfg.get("apiToken").is_some(),
+                    "summary": state["summary"],
+                    "leaked": state["rawAuth"],
+                })),
+                error: None,
+                duration_ms: 0.4,
+            }),
+        });
+        let captured_eval = Arc::clone(&stub_eval);
+        let mcp = McpServer::with_context_evaluator(
+            bus,
+            std::env::temp_dir().join("pulse-hub-test-exports"),
+            "mcp-tok".into(),
+            stub_eval,
+        );
+
+        let detail_resp = mcp
+            .handle_rpc(JsonRpcRequest {
+                jsonrpc: "2.0".into(),
+                id: Some(json!(10)),
+                method: "tools/call".into(),
+                params: json!({
+                    "name": "canvas.context",
+                    "arguments": {
+                        "widgetId": "com.test.repo-card",
+                        "includeRecentEvents": true,
+                        "eventLimit": 2
+                    }
+                }),
+            })
+            .await;
+        assert!(detail_resp.error.is_none());
+        let detail = &detail_resp.result.expect("detail")["structuredContent"];
+        assert_eq!(detail["mode"], "detail");
+        assert_eq!(detail["widgetId"], "com.test.repo-card");
+        assert_eq!(detail["hasCustomContext"], true);
+        assert_eq!(detail["updatedAt"], 3_000);
+        assert_eq!(detail["topics"], json!(["repo.updates", "build.*"]));
+
+        // Non-secret config present; secret field strictly omitted before & after toContext.
+        assert_eq!(detail["config"], json!({ "repo": "One-h/pulse-hub" }));
+        assert_eq!(detail["context"]["sawApiField"], false);
+        assert_eq!(detail["context"]["repo"], "One-h/pulse-hub");
+        let calls = captured_eval.calls.lock().expect("lock");
+        assert_eq!(calls.len(), 1);
+        assert!(calls[0].2.get("apiToken").is_none());
+
+        // State and context have secret plaintexts, sensitive keys, and bearer tokens redacted,
+        // while keeping legitimate IDs like task-12345678 intact.
+        assert_eq!(detail["state"]["accessToken"], "[REDACTED]");
+        assert!(detail["state"].get("apiToken").is_none());
+        let summary_text = detail["state"]["summary"].as_str().expect("summary");
+        assert!(summary_text.contains("task-12345678"));
+        assert!(!summary_text.contains("super-secret-gh-token-plaintext-9988"));
+        assert!(!detail["context"]["leaked"]
+            .as_str()
+            .unwrap_or("")
+            .contains("my-bearer-credential-001122"));
+
+        // Recent events respect eventLimit=2, newest-first order, wildcard matching, and redaction.
+        let recent = detail["recentEvents"].as_array().expect("recentEvents");
+        assert_eq!(recent.len(), 2);
+        assert_eq!(recent[0]["topic"], "build.ci");
+        assert_eq!(recent[1]["topic"], "repo.updates");
+        let serialized_all = serde_json::to_string(detail).expect("json");
+        assert!(!serialized_all.contains("super-secret-gh-token-plaintext-9988"));
+        assert!(!serialized_all.contains("ghp_1234567890abcdefghij"));
+        assert!(!serialized_all.contains("my-bearer-credential-001122"));
+        assert!(!serialized_all.contains("abcdef1234567890"));
+        assert!(!serialized_all.contains("should-never-escape"));
     }
 }

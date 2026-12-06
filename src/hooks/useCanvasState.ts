@@ -5,6 +5,7 @@ import {
   buildPreviewSeedEvents,
   buildPreviewSeedInitialStates,
   executePreviewAction,
+  loadPreviewAiReadOverrides,
   loadPreviewBundles,
   loadPreviewLayoutsByCanvas,
   loadPreviewSecretKeys,
@@ -14,6 +15,7 @@ import {
   savePreviewLayoutsByCanvas,
   savePreviewSecretKeyName,
   savePreviewState,
+  savePreviewWidgetAiRead,
 } from '../canvas-runtime/browserPreview';
 import {
   type CanvasSyncCoordinator,
@@ -290,10 +292,18 @@ export function useCanvasState({
 
       if (!isTauriRuntime()) {
         const basePreview = loadPreviewBundles();
+        const aiReadOverrides = loadPreviewAiReadOverrides();
         const baseIds = new Set(basePreview.map((b) => b.package.manifest.id));
-        const extraInstalled = bundlesRef.current.filter(
-          (b) => !baseIds.has(b.package.manifest.id),
-        );
+        const extraInstalled = bundlesRef.current
+          .filter((b) => !baseIds.has(b.package.manifest.id))
+          .map((b) => {
+            const id = b.package.manifest.id;
+            const allowAiRead =
+              typeof aiReadOverrides[id] === 'boolean'
+                ? aiReadOverrides[id]
+                : (b.allowAiRead ?? b.package.manifest.allowAiRead ?? true);
+            return { ...b, allowAiRead };
+          });
         const previewList = projectBundlesForCanvas(
           [...basePreview, ...extraInstalled],
           demoLayoutsByCanvasRef.current,
@@ -938,6 +948,44 @@ export function useCanvasState({
     [applyBundles, lastEventsRef, persistWidgetState, showToast],
   );
 
+  const handleToggleWidgetAiRead = useCallback(
+    async (widgetId: string, allowAiRead: boolean) => {
+      try {
+        let resolved = allowAiRead;
+        if (isTauriRuntime()) {
+          resolved = await invoke<boolean>('set_widget_ai_readable', {
+            widgetId,
+            allowAiRead,
+          });
+        } else {
+          savePreviewWidgetAiRead(widgetId, allowAiRead);
+        }
+        applyBundles((prev) =>
+          prev.map((item) =>
+            item.package.manifest.id === widgetId
+              ? { ...item, allowAiRead: resolved }
+              : item,
+          ),
+        );
+        const name =
+          bundlesRef.current.find((b) => b.package.manifest.id === widgetId)?.package.manifest.name ??
+          widgetId;
+        showToast(
+          resolved
+            ? `已允许外部 AI 读取「${name}」`
+            : `已屏蔽外部 AI 读取「${name}」`,
+          'success',
+        );
+      } catch (err) {
+        showToast(
+          `更新 AI 共享开关失败：${err instanceof Error ? err.message : String(err)}`,
+          'error',
+        );
+      }
+    },
+    [applyBundles, showToast],
+  );
+
   const executeWidgetAction = useCallback(
     async (
       bundle: WidgetBundleDto,
@@ -1176,6 +1224,7 @@ export function useCanvasState({
     handleInstallAllBuiltinWidgets,
     handleAutoLayout,
     handleSaveWidgetConfig,
+    handleToggleWidgetAiRead,
     executeWidgetAction,
     handleTriggerAction,
     handleTriggerActionById,

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import '../styles/notifications.css';
+import { WidgetContextSharingBox } from './WidgetContextSharingBox';
 import {
   isValidSecretKeyName,
   normalizeHexForColorInput,
@@ -22,12 +23,14 @@ import { CollapsibleDetails, InfoTip } from './ui/InfoTip';
 interface WidgetConfigModalProps {
   bundle: WidgetBundleDto | null;
   currentConfig: Record<string, unknown>;
+  allowAiRead?: boolean;
   secretKeys: string[];
   saving: boolean;
   notificationRules?: NotificationRule[];
   developerMode?: boolean;
   onCreateSecret: (key: string, plaintext: string) => Promise<void>;
   onSave: (widgetId: string, nextConfig: Record<string, unknown>) => Promise<void> | void;
+  onToggleAiRead?: (widgetId: string, allowAiRead: boolean) => Promise<void> | void;
   onOpenNotificationsForWidget?: (bundle: WidgetBundleDto) => void;
   onEnableNotificationPreset?: (widgetId: string, preset: NotificationPreset) => Promise<void> | void;
   onClose: () => void;
@@ -36,12 +39,14 @@ interface WidgetConfigModalProps {
 export const WidgetConfigModal: React.FC<WidgetConfigModalProps> = ({
   bundle,
   currentConfig,
+  allowAiRead,
   secretKeys,
   saving,
   notificationRules = [],
   developerMode,
   onCreateSecret,
   onSave,
+  onToggleAiRead,
   onOpenNotificationsForWidget,
   onEnableNotificationPreset,
   onClose,
@@ -62,6 +67,15 @@ export const WidgetConfigModal: React.FC<WidgetConfigModalProps> = ({
     Record<string, { key: string; value: string }>
   >({});
   const [secretBusyKey, setSecretBusyKey] = useState<string | null>(null);
+  const [savingAiRead, setSavingAiRead] = useState(false);
+
+  const propAllowAiRead =
+    allowAiRead ?? bundle?.allowAiRead ?? bundle?.package.manifest.allowAiRead ?? true;
+  const [localAllowAiRead, setLocalAllowAiRead] = useState<boolean>(propAllowAiRead);
+
+  useEffect(() => {
+    setLocalAllowAiRead(propAllowAiRead);
+  }, [propAllowAiRead, bundle?.package.manifest.id]);
 
   useEffect(() => {
     if (!bundle) {
@@ -79,6 +93,16 @@ export const WidgetConfigModal: React.FC<WidgetConfigModalProps> = ({
   if (!bundle) return null;
 
   const widgetId = bundle.package.manifest.id;
+  const handleToggleAiSharing = async (nextValue: boolean) => {
+    setLocalAllowAiRead(nextValue);
+    if (!onToggleAiRead) return;
+    setSavingAiRead(true);
+    try {
+      await onToggleAiRead(widgetId, nextValue);
+    } finally {
+      setSavingAiRead(false);
+    }
+  };
   const secretKeySet = new Set(secretKeys);
   const customizedAppearanceCount = appearanceFields.filter((f) => {
     const v = draft[f.key];
@@ -414,8 +438,8 @@ export const WidgetConfigModal: React.FC<WidgetConfigModalProps> = ({
           <div>
             <strong>设置 · {bundle.package.manifest.name}</strong>
             <div className="modal-subtitle">
-              保存后立即生效
-              {isDevMode && (
+              {fields.length > 0 ? '保存后立即生效' : '管理 AI 共享与状态提醒'}
+              {isDevMode && fields.length > 0 && (
                 <>
                   （基于 <code>manifest.configSchema</code> 生成）
                 </>
@@ -428,42 +452,58 @@ export const WidgetConfigModal: React.FC<WidgetConfigModalProps> = ({
         </div>
 
         <form className="config-form" onSubmit={(e) => void handleSubmit(e)}>
-          <div className="config-field-list">
-            {coreFields.map(renderFieldCard)}
+          {fields.length === 0 ? (
+            <div className="config-empty-fields-note">
+              暂无额外参数设置，可在下方管理 AI 共享与提醒。
+            </div>
+          ) : (
+            <div className="config-field-list">
+              {coreFields.map(renderFieldCard)}
 
-            {appearanceFields.length > 0 && (
-              <div className="config-appearance-section">
-                <button
-                  type="button"
-                  className="config-appearance-toggle"
-                  aria-expanded={appearanceOpen}
-                  onClick={() => setAppearanceOpen((prev) => !prev)}
-                >
-                  <span className="config-appearance-title">
-                    <span>外观覆盖</span>
-                    <span className="config-appearance-count">{appearanceFields.length} 项</span>
-                    {customizedAppearanceCount > 0 && (
-                      <span className="theme-active-pill">已自定义 {customizedAppearanceCount}</span>
-                    )}
-                  </span>
-                  <span className="config-appearance-chevron" aria-hidden="true">
-                    {appearanceOpen ? '▾' : '▸'}
-                  </span>
-                </button>
+              {appearanceFields.length > 0 && (
+                <div className="config-appearance-section">
+                  <button
+                    type="button"
+                    className="config-appearance-toggle"
+                    aria-expanded={appearanceOpen}
+                    onClick={() => setAppearanceOpen((prev) => !prev)}
+                  >
+                    <span className="config-appearance-title">
+                      <span>外观覆盖</span>
+                      <span className="config-appearance-count">{appearanceFields.length} 项</span>
+                      {customizedAppearanceCount > 0 && (
+                        <span className="theme-active-pill">已自定义 {customizedAppearanceCount}</span>
+                      )}
+                    </span>
+                    <span className="config-appearance-chevron" aria-hidden="true">
+                      {appearanceOpen ? '▾' : '▸'}
+                    </span>
+                  </button>
 
-                {appearanceOpen && (
-                  <div className="config-appearance-body">
-                    {appearanceFields.map(renderFieldCard)}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
+                  {appearanceOpen && (
+                    <div className="config-appearance-body">
+                      {appearanceFields.map(renderFieldCard)}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
 
-          <div className="modal-hint" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-            <span>密钥类参数均在本地加密保存，不会明文读取。</span>
-            <InfoTip text="敏感凭证仅在发起授权请求时自动附加，修改后可随时覆盖。" />
-          </div>
+          {fields.length > 0 && (
+            <div className="modal-hint" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              <span>密钥类参数均在本地加密保存，不会明文读取。</span>
+              <InfoTip text="敏感凭证仅在发起授权请求时自动附加，修改后可随时覆盖。" />
+            </div>
+          )}
+
+          <WidgetContextSharingBox
+            widgetName={bundle.package.manifest.name}
+            allowAiRead={localAllowAiRead}
+            isDevMode={isDevMode}
+            busy={saving || savingAiRead}
+            onToggle={(next) => void handleToggleAiSharing(next)}
+          />
 
           {isDevMode && (
             <CollapsibleDetails summary="参数注入技术细节">
@@ -522,17 +562,28 @@ export const WidgetConfigModal: React.FC<WidgetConfigModalProps> = ({
           )}
 
           <div className="modal-footer-actions">
-            <button type="button" className="ghost-btn" onClick={handleResetDefaults} disabled={saving}>
-              恢复默认
-            </button>
-            <div className="btn-row">
-              <button type="button" className="ghost-btn" onClick={onClose} disabled={saving}>
-                取消
-              </button>
-              <button type="submit" className="primary-btn" disabled={saving}>
-                {saving ? '应用中…' : '保存并生效'}
-              </button>
-            </div>
+            {fields.length > 0 ? (
+              <>
+                <button type="button" className="ghost-btn" onClick={handleResetDefaults} disabled={saving}>
+                  恢复默认
+                </button>
+                <div className="btn-row">
+                  <button type="button" className="ghost-btn" onClick={onClose} disabled={saving}>
+                    取消
+                  </button>
+                  <button type="submit" className="primary-btn" disabled={saving}>
+                    {saving ? '应用中…' : '保存并生效'}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <span />
+                <button type="button" className="primary-btn" onClick={onClose} disabled={savingAiRead}>
+                  完成
+                </button>
+              </>
+            )}
           </div>
         </form>
       </div>

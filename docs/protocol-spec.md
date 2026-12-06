@@ -135,6 +135,19 @@ export function onEvent(event, state, config) {
     data: event.payload,
   };
 }
+
+/**
+ * 可选（无破坏扩展）：为外部 Agent 生成面向语义理解的精简/结构化上下文。
+ * 运行于无网络、无 DOM 的前端 Web Worker（单次限时 <= 50ms）；
+ * 传入的 config 已完全剔除 format: "secret" 敏感字段，state 也经过密钥/凭据脱敏。
+ * 未导出 toContext 时，MCP canvas.context 直接返回完整的脱敏后 state（不做 4KB 截断）。
+ * @param {object} state  - 脱敏后的卡片持久化状态
+ * @param {object} config - 已剔除 secret 字段的卡片配置
+ * @returns {unknown} 可序列化 JSON 上下文对象
+ */
+export function toContext(state, config) {
+  return state;
+}
 ```
 
 ### 1.3 `view.js` 契约（`canvas-worker` 模式）
@@ -318,6 +331,7 @@ export function render(ctx, state, dt, meta) {
 | `canvas.create` | Write | 创建新的自定义画布 |
 | `canvas.layout` | Write | 调整卡片坐标、内容区尺寸（`w`/`h`）与可见性，并返回更新后的外框 `renderedBoxes` |
 | `canvas.auto_layout` | Write | 按 `grid` / `masonry` / `focus` 自动排版卡片并返回 `items` 与外框 `renderedBoxes` |
+| `canvas.context` | Read | 读取目标画布（默认当前活跃画布）所有开启 AI 共享的卡片摘要，或按 `widgetId` 获取单卡完整脱敏详情、Topic 与最近 N 条总线事件 |
 | `ui.ask` | Interactive (HITL) | 在独立交互收件箱中向用户呈现阻塞式确认 / 单选 / 表单卡片（复用 Rich Block `SchemaCard`）并等待人工响应或超时 |
 | `ui.present` | Interactive (HITL) | 按 `cardId` 幂等创建或更新非阻塞临时状态/进度/摘要卡片，不污染持久画布布局 |
 
@@ -356,6 +370,23 @@ export function render(ctx, state, dt, meta) {
 3. **本地 Bus 同步与回调接口**（`127.0.0.1` + Bearer Token）：
    - WebSocket `/api/v1/ws` 实时广播 `hub.hitl.updated`（负载为 `HitlInboxSnapshot`）。
    - HTTP：`GET /api/v1/hitl/cards`、`POST /api/v1/hitl/ask/:requestId/respond`、`POST /api/v1/hitl/present/:cardId/dismiss`。
+
+### 3.3 画布上下文读取契约（`canvas.context`）
+
+外部 Agent 通过 `canvas.context` 以两段式（摘要浏览 + 按需取详）读取 Pulse Hub 当前桌面上下文：
+
+1. **画布摘要模式**（不传 `widgetId`）：
+   - 参数：`{ canvasId?: string }`；未指定 `canvasId` 时读取当前活跃画布（`DesktopSettings.activeCanvasId`，缺省为 `default`）。
+   - 返回：`{ mode: "summary", canvasId, canvasName, count, widgets: [{ id, widgetId, title, name, renderer, hasCustomContext, context, updatedAt }] }`。
+   - 若卡片在 `logic.js` 中导出了 `toContext(state, config)` 且前端沙箱在线，优先返回经过二次脱敏的 `toContext` 输出；老卡片未导出 `toContext` 或前端未连接时自动回退到完整的脱敏后 `state`（不做强制 4KB 截断）。
+
+2. **单卡按需详情模式**（传入 `widgetId`）：
+   - 参数：`{ canvasId?: string, widgetId: string, includeRecentEvents?: boolean, eventLimit?: number }`（`eventLimit` 默认 `5`，合法范围 `1..=20`）。
+   - 返回：`{ mode: "detail", canvasId, canvasName, id, widgetId, title, name, renderer, hasCustomContext, context, state, config, topics, updatedAt, recentEvents? }`；当 `includeRecentEvents: true` 时按时间倒序返回最多 `eventLimit` 条匹配该卡 `manifest.topics` 的脱敏总线事件样本。
+
+3. **隐私脱敏与共享开关铁律**：
+   - `config` 中所有声明 `format: "secret"` 的字段、敏感键名（`token`/`secret`/`password`/`apiKey`/`authorization` 等）以及真实密钥明文在进入 `toContext` 前及返回外部 Agent 前均被彻底移除或脱敏为 `[REDACTED]`；凭据模式（`Bearer ...`、`ghp_...`、`github_pat_...`、`xoxb-...`、Token 边界 `sk-...`、`AKIA...`、`AIza...`、PEM 私钥等）同步脱敏。
+   - 卡片支持轻量「允许外部 AI 读取」开关（SQLite `widget_context_permissions` + `manifest.allowAiRead`，默认开启兼容老卡片）；关闭时该卡绝不出现在摘要列表中，且按 `widgetId` 请求详情时直接拒绝并不返回任何数据。
 
 ---
 

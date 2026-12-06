@@ -22,6 +22,7 @@ const PREVIEW_LAYOUTS_BY_CANVAS_KEY = 'pulse-hub:preview:layouts-by-canvas';
 const PREVIEW_LAYOUTS_KEY = 'pulse-hub:preview:layouts';
 const PREVIEW_CONFIGS_KEY = 'pulse-hub:preview:configs';
 const PREVIEW_STATES_KEY = 'pulse-hub:preview:states';
+const PREVIEW_AI_READ_KEY = 'pulse-hub:preview:ai-read';
 const PREVIEW_SECRET_KEYS_KEY = 'pulse-hub:preview:secret-keys';
 const DEFAULT_PREVIEW_SECRET_KEYS = ['demo_github_token', 'ollama_local_key'];
 export const PREVIEW_HITL_KEY = 'pulse-hub:preview:hitl';
@@ -204,6 +205,7 @@ export function loadPreviewBundles(): WidgetBundleDto[] {
   const defaultLayouts = layoutsByCanvas.default ?? [];
   const configs = readJsonMap<Record<string, unknown>>(PREVIEW_CONFIGS_KEY);
   const states = readJsonMap<Record<string, unknown>>(PREVIEW_STATES_KEY);
+  const aiReadOverrides = loadPreviewAiReadOverrides();
 
   const rawList: Array<{ manifest: WidgetManifest; logicJs: string; viewJs: string }> = [
     {
@@ -224,6 +226,10 @@ export function loadPreviewBundles(): WidgetBundleDto[] {
     const savedState = states[id];
     const defaultCanvasMatch = defaultLayouts.find((l) => l.widgetId === id) ?? null;
     const layout = hasExplicitDefault ? defaultCanvasMatch : (STARTER_LAYOUTS[id] ?? null);
+    const allowAiRead =
+      typeof aiReadOverrides[id] === 'boolean'
+        ? aiReadOverrides[id]
+        : (entry.manifest.allowAiRead ?? true);
 
     return {
       package: {
@@ -232,6 +238,7 @@ export function loadPreviewBundles(): WidgetBundleDto[] {
         viewJs: entry.viewJs,
       },
       layout,
+      allowAiRead,
       config: savedCfg
         ? {
             widgetId: id,
@@ -248,6 +255,16 @@ export function loadPreviewBundles(): WidgetBundleDto[] {
         : null,
     };
   });
+}
+
+export function loadPreviewAiReadOverrides(): Record<string, boolean> {
+  return readJsonMap<boolean>(PREVIEW_AI_READ_KEY);
+}
+
+export function savePreviewWidgetAiRead(widgetId: string, allowAiRead: boolean): void {
+  const map = loadPreviewAiReadOverrides();
+  map[widgetId] = allowAiRead;
+  writeJsonMap(PREVIEW_AI_READ_KEY, map);
 }
 
 export function savePreviewLayout(item: CanvasLayoutItem): void {

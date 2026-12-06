@@ -61,6 +61,32 @@ pub struct SandboxVerifyRequest {
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
 #[serde(rename_all = "camelCase")]
+pub struct SandboxContextRequest {
+    pub request_id: String,
+    pub widget_id: String,
+    pub logic_js: String,
+    #[serde(default)]
+    pub state: Value,
+    #[serde(default)]
+    pub config: Value,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SandboxContextResult {
+    pub ok: bool,
+    #[serde(default)]
+    pub has_to_context: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    #[serde(default)]
+    pub duration_ms: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub struct WidgetVerifyResult {
     pub passed: bool,
     pub valid: bool,
@@ -337,6 +363,7 @@ mod tests {
             config_schema: json!({}),
             actions: vec![],
             notification_presets: vec![],
+            allow_ai_read: true,
         }
     }
 
