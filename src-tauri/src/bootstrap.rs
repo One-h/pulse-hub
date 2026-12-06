@@ -199,6 +199,7 @@ pub fn init_app_context() -> AppContext {
 
     let acp: Arc<AsyncMutex<Option<ActiveAcpSession>>> = Arc::new(AsyncMutex::new(None));
     let acp_reaper = acp.clone();
+    let acp_bus_reaper = bus.clone();
 
     std::thread::spawn(move || {
         rt.block_on(async move {
@@ -212,6 +213,7 @@ pub fn init_app_context() -> AppContext {
                             if let Some(old) = guard.take() {
                                 info!(command = %old.command, "reaping idle ACP agent subprocess");
                                 let _ = old.client.shutdown().await;
+                                acp_bus_reaper.clear_in_app_acp_sessions();
                             }
                         }
                     }

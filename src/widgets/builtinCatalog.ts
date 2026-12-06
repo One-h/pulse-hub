@@ -30,6 +30,10 @@ import sprintManifestRaw from '../../widgets/com.pulsehub.sprint-planner/manifes
 import sprintLogicJs from '../../widgets/com.pulsehub.sprint-planner/logic.js?raw';
 import sprintViewHtml from '../../widgets/com.pulsehub.sprint-planner/view.html?raw';
 
+import agentRadarManifestRaw from '../../widgets/com.pulsehub.agent-radar/manifest.json?raw';
+import agentRadarLogicJs from '../../widgets/com.pulsehub.agent-radar/logic.js?raw';
+import agentRadarViewJs from '../../widgets/com.pulsehub.agent-radar/view.js?raw';
+
 import {
   CANVAS_SAFE_ORIGIN_X,
   CANVAS_SAFE_ORIGIN_Y,
@@ -145,6 +149,15 @@ export const BUILTIN_WIDGET_CATALOG: BuiltinWidgetEntry[] = [
     tokenNotes: '自动实时同步全套 --ph-* CSS Variables（主题切换零重载），支持 overrideBg / overrideAccent',
     starter: false,
     package: buildPackage(sprintManifestRaw, sprintLogicJs, '', sprintViewHtml),
+  },
+  {
+    id: 'com.pulsehub.agent-radar',
+    title: '本地 AI Agent 任务雷达（Agent Monitor）',
+    description: '只读监控 Claude Code、Codex、AGY 与 OpenCode 的执行中（Running）与待回复（Waiting）任务数，支持 Push Hook 即时汇聚。',
+    sourceSummary: 'agent_monitor + Push (agent.tasks.status / agent.tasks.push)',
+    tokenNotes: 'Rich Block Schema 消费 --ph-* Tokens 与卡片级覆盖，零网络/零命令权限，静止 0 FPS',
+    starter: false,
+    package: buildPackage(agentRadarManifestRaw, agentRadarLogicJs, agentRadarViewJs),
   },
 ];
 

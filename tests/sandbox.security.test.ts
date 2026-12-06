@@ -588,6 +588,7 @@ describe('L2/L3: Built-in Example Widgets, Design Tokens & Idle 0 FPS', () => {
     expect(sourceTypes.has('system_metrics')).toBe(true);
     expect(sourceTypes.has('local_command')).toBe(true);
     expect(sourceTypes.has('http_poll')).toBe(true);
+    expect(sourceTypes.has('agent_monitor')).toBe(true);
 
     for (const entry of BUILTIN_WIDGET_CATALOG) {
       for (const host of entry.package.manifest.permissions.network) {
@@ -674,6 +675,13 @@ describe('L2/L3: Built-in Example Widgets, Design Tokens & Idle 0 FPS', () => {
       }
       if (entry.id === 'com.pulsehub.sprint-planner') {
         expect(state.pulseStatus).toBe('focus');
+        expect(state.overrideBg).toBe('#101418');
+        expect(state.overrideAccent).toBe('#22d3ee');
+      }
+      if (entry.id === 'com.pulsehub.agent-radar') {
+        expect(state.totalRunning).toBe(3);
+        expect(state.totalWaiting).toBe(2);
+        expect(Array.isArray(state.blocks)).toBe(true);
         expect(state.overrideBg).toBe('#101418');
         expect(state.overrideAccent).toBe('#22d3ee');
       }
