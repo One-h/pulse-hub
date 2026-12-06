@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Worker as NodeWorker } from 'node:worker_threads';
+import { computeAutoLayout } from '../src/canvas-runtime/AutoLayout';
 import {
   CanvasWorkerPool,
   MAX_ACTIVE_CANVAS_WORKERS,
@@ -131,6 +132,42 @@ describe('L1: Viewport & FrameBudgetController', () => {
     // freezeAll() empties the pool (e.g. window hidden to tray)
     pool.freezeAll();
     expect(pool.activeCount()).toBe(0);
+  });
+
+  it('computes non-overlapping auto-layouts for grid, masonry, and focus strategies', () => {
+    const bundles = [1, 2, 3, 4].map((i) => ({
+      package: {
+        manifest: {
+          schemaVersion: '1.0',
+          id: `com.pulsehub.demo-${i}`,
+          name: `Demo ${i}`,
+          version: '0.1.0',
+          author: 'test',
+          renderer: 'schema' as const,
+          defaultSize: { w: 300, h: 160 + i * 20 },
+          topics: [],
+          sources: [],
+          permissions: { network: [] },
+          configSchema: {},
+          actions: [],
+        },
+        viewJs: 'export function render() { return false; }',
+      },
+    }));
+
+    for (const strategy of ['grid', 'masonry', 'focus'] as const) {
+      const items = computeAutoLayout(bundles, strategy, 2);
+      expect(items).toHaveLength(4);
+      for (let a = 0; a < items.length; a++) {
+        for (let b = a + 1; b < items.length; b++) {
+          const la = items[a];
+          const lb = items[b];
+          const overlapX = la.x < lb.x + lb.w && lb.x < la.x + la.w;
+          const overlapY = la.y < lb.y + lb.h + 30 && lb.y < la.y + la.h + 30;
+          expect(overlapX && overlapY).toBe(false);
+        }
+      }
+    }
   });
 });
 

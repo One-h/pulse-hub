@@ -3,7 +3,10 @@ use crate::state::{
     AppContext, RuntimeInfo, WidgetBundleDto,
 };
 use core_bus::EventBus;
-use core_protocol::{detect_available_agents, AcpAgentConfig, AcpClient, DetectedAcpAgent};
+use core_protocol::{
+    compute_auto_layout, detect_available_agents, AcpAgentConfig, AcpClient, AutoLayoutStrategy,
+    DetectedAcpAgent,
+};
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::time::Instant;
@@ -57,6 +60,29 @@ pub fn save_layout(ctx: State<'_, AppContext>, item: CanvasLayoutItem) -> Result
         .store()
         .upsert_layout(&item)
         .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn auto_layout_canvas(
+    ctx: State<'_, AppContext>,
+    strategy: String,
+    columns: Option<usize>,
+) -> Result<Vec<CanvasLayoutItem>, String> {
+    let strat = AutoLayoutStrategy::parse(Some(&strategy));
+    let widgets = ctx.bus.store().list_widgets().map_err(|e| e.to_string())?;
+    let items = compute_auto_layout(&widgets, strat, columns, None);
+    for item in &items {
+        ctx.bus
+            .store()
+            .upsert_layout(item)
+            .map_err(|e| e.to_string())?;
+    }
+    ctx.bus.publish(
+        "hub.layout.updated",
+        json!({ "strategy": strat.as_str(), "items": items }),
+        "ui:auto_layout",
+    );
+    Ok(items)
 }
 
 #[tauri::command]
