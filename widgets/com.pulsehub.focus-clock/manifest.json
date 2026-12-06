@@ -16,8 +16,8 @@
     "type": "object",
     "properties": {
       "focusMinutes": { "type": "number", "default": 25 },
-      "overrideAccent": { "type": "string" },
-      "overrideBg": { "type": "string" }
+      "overrideAccent": { "type": "string", "format": "color" },
+      "overrideBg": { "type": "string", "format": "color" }
     }
   },
   "actions": []

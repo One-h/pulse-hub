@@ -51,23 +51,34 @@ function classifyChange(code) {
   return { tag: 'modified', level: 'warning' };
 }
 
+function resolveRepoLabel(repoPath) {
+  if (typeof repoPath !== 'string') return 'Git Working Tree';
+  const trimmed = repoPath.trim().replace(/[\\/]+$/, '');
+  if (!trimmed || trimmed === '.') return 'Git Working Tree';
+  const parts = trimmed.split(/[\\/]/).filter(Boolean);
+  return parts.length > 0 ? parts[parts.length - 1] : trimmed;
+}
+
 export function onEvent(event, state, config) {
   const p = event && event.payload && typeof event.payload === 'object' ? event.payload : {};
   const maxFiles = typeof config?.maxFiles === 'number' && config.maxFiles > 0 ? config.maxFiles : 3;
+  const repoPath = typeof config?.repoPath === 'string' && config.repoPath.trim() ? config.repoPath.trim() : '.';
+  const trackedOnly = config?.statusFilter === 'tracked-only';
   const overrides = {
     overrideBg: p.overrideBg ?? state?.overrideBg ?? config?.overrideBg ?? null,
     overrideAccent: p.overrideAccent ?? state?.overrideAccent ?? config?.overrideAccent ?? null,
     overrideBorder: p.overrideBorder ?? state?.overrideBorder ?? config?.overrideBorder ?? null,
+    overrideText: p.overrideText ?? state?.overrideText ?? config?.overrideText ?? null,
   };
 
   if (typeof p.exitCode === 'number' && p.exitCode !== 0) {
     return {
-      title: p.repo || 'Git Workspace',
-      subtitle: 'Command exited with code ' + p.exitCode,
+      title: p.repo || resolveRepoLabel(repoPath),
+      subtitle: 'Command exited with code ' + p.exitCode + ' · ' + repoPath,
       badge: 'no-repo',
       badgeTone: 'muted',
       metrics: [
-        { label: 'Command', value: 'git status --porcelain' },
+        { label: 'Command', value: 'git -C ' + repoPath + ' status' },
         { label: 'Status', value: 'Not inside a git working tree' },
       ],
       items: [],
@@ -99,6 +110,9 @@ export function onEvent(event, state, config) {
       const code = line.slice(0, 2);
       const filePath = line.slice(3).trim();
       const info = classifyChange(code);
+      if (trackedOnly && info.tag === 'untracked') {
+        continue;
+      }
       if (info.tag === 'untracked') untracked += 1;
       else if (info.tag === 'staged') staged += 1;
       else modified += 1;
@@ -114,6 +128,9 @@ export function onEvent(event, state, config) {
   } else if (Array.isArray(p.files)) {
     for (const f of p.files) {
       const tag = typeof f?.status === 'string' ? f.status : 'modified';
+      if (trackedOnly && tag === 'untracked') {
+        continue;
+      }
       if (tag === 'untracked') untracked += 1;
       else if (tag === 'staged') staged += 1;
       else modified += 1;
@@ -134,8 +151,10 @@ export function onEvent(event, state, config) {
   if (untracked > 0) parts.push(untracked + ' new');
 
   return {
-    title: typeof p.repo === 'string' ? p.repo : 'Git Working Tree',
-    subtitle: upstream ? upstream + ' · ↑' + ahead + ' ↓' + behind : 'local branch · ↑' + ahead + ' ↓' + behind,
+    title: typeof p.repo === 'string' ? p.repo : resolveRepoLabel(repoPath),
+    subtitle:
+      (upstream ? upstream + ' · ↑' + ahead + ' ↓' + behind : 'local branch · ↑' + ahead + ' ↓' + behind) +
+      (repoPath !== '.' ? ' · ' + repoPath : ''),
     badge: totalDirty === 0 ? 'clean' : totalDirty + ' dirty',
     badgeTone: totalDirty === 0 ? 'success' : 'warning',
     metrics: [
@@ -147,7 +166,7 @@ export function onEvent(event, state, config) {
       },
     ],
     items,
-    footer: 'local_command: git · ' + formatTime(event.ts),
+    footer: 'local_command: git (' + repoPath + ') · ' + formatTime(event.ts),
     ...overrides,
   };
 }

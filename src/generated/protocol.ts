@@ -7,12 +7,14 @@ export interface WidgetSize {
   h: number;
 }
 
+export type IntervalSpec = number | string;
+
 export interface DataSourceSpec {
   id: string;
   type: string;
   url?: string;
   method?: string;
-  intervalSec?: number;
+  intervalSec?: IntervalSpec;
   intervalMs?: number | null;
   topic: string;
   headers?: Record<string, string>;
