@@ -1,14 +1,16 @@
+use crate::desktop;
 use crate::state::{
     remove_widget_from_disk, write_widget_to_disk, AcpConnectArgs, AcpStatusDto, ActiveAcpSession,
-    AppContext, RuntimeInfo, WidgetBundleDto,
+    AppContext, DesktopStateDto, RuntimeInfo, WidgetBundleDto,
 };
 use core_bus::EventBus;
 use core_protocol::{detect_available_agents, AcpAgentConfig, AcpClient, DetectedAcpAgent};
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::time::Instant;
-use tauri::{Emitter, State};
-use widget_pkg::{CanvasLayoutItem, WidgetPackage};
+use tauri::{AppHandle, Emitter, State};
+use uuid::Uuid;
+use widget_pkg::{CanvasInfo, CanvasLayoutItem, DesktopSettings, WidgetPackage, DEFAULT_CANVAS_ID};
 
 #[tauri::command]
 pub fn get_runtime_info(ctx: State<'_, AppContext>) -> RuntimeInfo {
@@ -16,9 +18,144 @@ pub fn get_runtime_info(ctx: State<'_, AppContext>) -> RuntimeInfo {
 }
 
 #[tauri::command]
-pub fn list_widgets_with_state(ctx: State<'_, AppContext>) -> Result<Vec<WidgetBundleDto>, String> {
+pub fn get_desktop_state(ctx: State<'_, AppContext>) -> DesktopStateDto {
+    let settings = desktop::load_or_default_settings(&ctx);
+    let (hotkey_registered, hotkey_error) = ctx
+        .hotkey_status
+        .lock()
+        .map(|g| (g.registered, g.error.clone()))
+        .unwrap_or((false, None));
+    DesktopStateDto {
+        settings,
+        hotkey_registered,
+        hotkey_error,
+        window_hidden: ctx.bus.is_window_hidden(),
+    }
+}
+
+#[tauri::command]
+pub fn update_desktop_settings(
+    app: AppHandle,
+    settings: DesktopSettings,
+) -> Result<DesktopSettings, String> {
+    desktop::persist_and_apply_settings(&app, settings)
+}
+
+#[tauri::command]
+pub fn toggle_window_visibility(app: AppHandle) {
+    desktop::toggle_main_window(&app);
+}
+
+#[tauri::command]
+pub fn list_canvases(ctx: State<'_, AppContext>) -> Result<Vec<CanvasInfo>, String> {
+    ctx.bus.store().list_canvases().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn create_canvas(
+    app: AppHandle,
+    ctx: State<'_, AppContext>,
+    name: String,
+    id: Option<String>,
+) -> Result<CanvasInfo, String> {
+    let canvas_id = id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string)
+        .unwrap_or_else(|| format!("canvas-{}", &Uuid::new_v4().simple().to_string()[..8]));
+    let created = ctx
+        .bus
+        .store()
+        .create_canvas(&canvas_id, &name)
+        .map_err(|e| e.to_string())?;
+    desktop::refresh_tray_menu(&app);
+    let _ = app.emit("canvas-list-changed", &created);
+    ctx.bus.publish(
+        "hub.canvas.updated",
+        json!({ "canvas": created }),
+        "ui:canvas.create",
+    );
+    Ok(created)
+}
+
+#[tauri::command]
+pub fn rename_canvas(
+    app: AppHandle,
+    ctx: State<'_, AppContext>,
+    id: String,
+    name: String,
+) -> Result<bool, String> {
+    let updated = ctx
+        .bus
+        .store()
+        .rename_canvas(&id, &name)
+        .map_err(|e| e.to_string())?;
+    if updated {
+        desktop::refresh_tray_menu(&app);
+        let _ = app.emit("canvas-list-changed", &id);
+        ctx.bus.publish(
+            "hub.canvas.updated",
+            json!({ "canvasId": id, "name": name }),
+            "ui:canvas.rename",
+        );
+    }
+    Ok(updated)
+}
+
+#[tauri::command]
+pub fn delete_canvas(
+    app: AppHandle,
+    ctx: State<'_, AppContext>,
+    id: String,
+) -> Result<bool, String> {
+    let deleted = ctx
+        .bus
+        .store()
+        .delete_canvas(&id)
+        .map_err(|e| e.to_string())?;
+    if deleted {
+        let mut settings = desktop::load_or_default_settings(&ctx);
+        if settings.active_canvas_id == id {
+            settings.active_canvas_id = DEFAULT_CANVAS_ID.to_string();
+            let _ = ctx
+                .bus
+                .store()
+                .save_desktop_settings(&settings, EventBus::now_ms());
+            let _ = app.emit("desktop-settings-changed", &settings);
+        }
+        desktop::refresh_tray_menu(&app);
+        let _ = app.emit("canvas-list-changed", &id);
+        ctx.bus.publish(
+            "hub.canvas.updated",
+            json!({ "canvasId": id, "deleted": true }),
+            "ui:canvas.delete",
+        );
+    }
+    Ok(deleted)
+}
+
+#[tauri::command]
+pub fn switch_canvas(app: AppHandle, canvas_id: String) -> Result<DesktopSettings, String> {
+    desktop::switch_active_canvas(&app, &canvas_id)
+}
+
+#[tauri::command]
+pub fn list_widgets_with_state(
+    ctx: State<'_, AppContext>,
+    canvas_id: Option<String>,
+) -> Result<Vec<WidgetBundleDto>, String> {
+    let cid = canvas_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(DEFAULT_CANVAS_ID);
     let widgets = ctx.bus.store().list_widgets().map_err(|e| e.to_string())?;
-    let layouts = ctx.bus.store().list_layouts().map_err(|e| e.to_string())?;
+    let layouts = ctx
+        .bus
+        .store()
+        .list_layouts_for_canvas(cid)
+        .map_err(|e| e.to_string())?;
     let mut out = Vec::with_capacity(widgets.len());
     for pkg in widgets {
         let state = ctx
@@ -52,7 +189,10 @@ pub fn save_widget_state(
 }
 
 #[tauri::command]
-pub fn save_layout(ctx: State<'_, AppContext>, item: CanvasLayoutItem) -> Result<(), String> {
+pub fn save_layout(ctx: State<'_, AppContext>, mut item: CanvasLayoutItem) -> Result<(), String> {
+    if item.canvas_id.trim().is_empty() {
+        item.canvas_id = DEFAULT_CANVAS_ID.to_string();
+    }
     ctx.bus
         .store()
         .upsert_layout(&item)
@@ -95,8 +235,12 @@ pub fn export_widget_package(
 }
 
 #[tauri::command]
-pub fn set_window_hidden(ctx: State<'_, AppContext>, hidden: bool) {
+pub fn set_window_hidden(app: AppHandle, ctx: State<'_, AppContext>, hidden: bool) {
+    let changed = ctx.bus.is_window_hidden() != hidden;
     ctx.bus.set_window_hidden(hidden);
+    if changed {
+        desktop::refresh_tray_menu(&app);
+    }
 }
 
 #[tauri::command]

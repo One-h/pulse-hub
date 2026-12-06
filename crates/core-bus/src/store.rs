@@ -3,7 +3,12 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::Value;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
-use widget_pkg::{CanvasLayoutItem, WidgetPackage, WidgetStateRecord};
+use widget_pkg::{
+    CanvasInfo, CanvasLayoutItem, DesktopSettings, WidgetPackage, WidgetStateRecord,
+    DEFAULT_CANVAS_ID,
+};
+
+const DESKTOP_SETTINGS_KEY: &str = "desktop_settings";
 
 pub type EncryptedSecretRow = (Vec<u8>, Vec<u8>);
 
@@ -48,14 +53,17 @@ impl StateStore {
                 state_json TEXT NOT NULL,
                 updated_at INTEGER NOT NULL
             );
-            CREATE TABLE IF NOT EXISTS canvas_layout (
-                widget_id TEXT PRIMARY KEY,
-                x REAL NOT NULL,
-                y REAL NOT NULL,
-                w INTEGER NOT NULL,
-                h INTEGER NOT NULL,
-                visible INTEGER NOT NULL DEFAULT 1,
-                z_index INTEGER NOT NULL DEFAULT 0
+            CREATE TABLE IF NOT EXISTS canvases (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                sort_order INTEGER NOT NULL DEFAULT 0
+            );
+            INSERT OR IGNORE INTO canvases (id, name, sort_order)
+            VALUES ('default', '默认画布', 0);
+            CREATE TABLE IF NOT EXISTS app_settings (
+                key TEXT PRIMARY KEY,
+                value_json TEXT NOT NULL,
+                updated_at INTEGER NOT NULL
             );
             CREATE TABLE IF NOT EXISTS encrypted_secrets (
                 key TEXT PRIMARY KEY,
@@ -65,6 +73,60 @@ impl StateStore {
             );
             ",
         )?;
+
+        // Migration-safe creation/upgrade of canvas_layout with composite PRIMARY KEY (canvas_id, widget_id)
+        let mut has_table = false;
+        let mut has_canvas_id = false;
+        {
+            let mut stmt = conn.prepare("PRAGMA table_info(canvas_layout)")?;
+            let cols = stmt.query_map([], |r| r.get::<_, String>(1))?;
+            for col in cols {
+                has_table = true;
+                if col? == "canvas_id" {
+                    has_canvas_id = true;
+                }
+            }
+        }
+
+        if !has_table {
+            conn.execute_batch(
+                "
+                CREATE TABLE canvas_layout (
+                    canvas_id TEXT NOT NULL DEFAULT 'default',
+                    widget_id TEXT NOT NULL,
+                    x REAL NOT NULL,
+                    y REAL NOT NULL,
+                    w INTEGER NOT NULL,
+                    h INTEGER NOT NULL,
+                    visible INTEGER NOT NULL DEFAULT 1,
+                    z_index INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY (canvas_id, widget_id)
+                );
+                ",
+            )?;
+        } else if !has_canvas_id {
+            conn.execute_batch(
+                "
+                BEGIN TRANSACTION;
+                ALTER TABLE canvas_layout RENAME TO canvas_layout_legacy;
+                CREATE TABLE canvas_layout (
+                    canvas_id TEXT NOT NULL DEFAULT 'default',
+                    widget_id TEXT NOT NULL,
+                    x REAL NOT NULL,
+                    y REAL NOT NULL,
+                    w INTEGER NOT NULL,
+                    h INTEGER NOT NULL,
+                    visible INTEGER NOT NULL DEFAULT 1,
+                    z_index INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY (canvas_id, widget_id)
+                );
+                INSERT INTO canvas_layout (canvas_id, widget_id, x, y, w, h, visible, z_index)
+                SELECT 'default', widget_id, x, y, w, h, visible, z_index FROM canvas_layout_legacy;
+                DROP TABLE canvas_layout_legacy;
+                COMMIT;
+                ",
+            )?;
+        }
         Ok(())
     }
 
@@ -188,12 +250,111 @@ impl StateStore {
         }
     }
 
-    pub fn upsert_layout(&self, item: &CanvasLayoutItem) -> Result<(), BusError> {
+    pub fn list_canvases(&self) -> Result<Vec<CanvasInfo>, BusError> {
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let mut stmt = conn
+            .prepare("SELECT id, name, sort_order FROM canvases ORDER BY sort_order ASC, id ASC")?;
+        let rows = stmt.query_map([], |r| {
+            Ok(CanvasInfo {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                sort_order: r.get(2)?,
+            })
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row?);
+        }
+        Ok(out)
+    }
+
+    pub fn get_canvas(&self, id: &str) -> Result<Option<CanvasInfo>, BusError> {
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        conn.query_row(
+            "SELECT id, name, sort_order FROM canvases WHERE id = ?1",
+            params![id],
+            |r| {
+                Ok(CanvasInfo {
+                    id: r.get(0)?,
+                    name: r.get(1)?,
+                    sort_order: r.get(2)?,
+                })
+            },
+        )
+        .optional()
+        .map_err(Into::into)
+    }
+
+    pub fn create_canvas(&self, id: &str, name: &str) -> Result<CanvasInfo, BusError> {
+        let clean_id = id.trim();
+        let clean_name = name.trim();
+        if clean_id.is_empty() {
+            return Err(BusError::InvalidCanvas("canvas id cannot be empty".into()));
+        }
+        if clean_name.is_empty() {
+            return Err(BusError::InvalidCanvas(
+                "canvas name cannot be empty".into(),
+            ));
+        }
+
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let next_order: i32 = conn.query_row(
+            "SELECT COALESCE(MAX(sort_order), 0) + 1 FROM canvases",
+            [],
+            |r| r.get(0),
+        )?;
+        conn.execute(
+            "INSERT INTO canvases (id, name, sort_order) VALUES (?1, ?2, ?3)",
+            params![clean_id, clean_name, next_order],
+        )?;
+        Ok(CanvasInfo {
+            id: clean_id.to_string(),
+            name: clean_name.to_string(),
+            sort_order: next_order,
+        })
+    }
+
+    pub fn rename_canvas(&self, id: &str, name: &str) -> Result<bool, BusError> {
+        let clean_name = name.trim();
+        if clean_name.is_empty() {
+            return Err(BusError::InvalidCanvas(
+                "canvas name cannot be empty".into(),
+            ));
+        }
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let affected = conn.execute(
+            "UPDATE canvases SET name = ?1 WHERE id = ?2",
+            params![clean_name, id],
+        )?;
+        Ok(affected > 0)
+    }
+
+    pub fn delete_canvas(&self, id: &str) -> Result<bool, BusError> {
+        if id == DEFAULT_CANVAS_ID {
+            return Err(BusError::InvalidCanvas(
+                "cannot delete default canvas".into(),
+            ));
+        }
         let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
         conn.execute(
-            "INSERT INTO canvas_layout (widget_id, x, y, w, h, visible, z_index)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
-             ON CONFLICT(widget_id) DO UPDATE SET
+            "DELETE FROM canvas_layout WHERE canvas_id = ?1",
+            params![id],
+        )?;
+        let affected = conn.execute("DELETE FROM canvases WHERE id = ?1", params![id])?;
+        Ok(affected > 0)
+    }
+
+    pub fn upsert_layout(&self, item: &CanvasLayoutItem) -> Result<(), BusError> {
+        let canvas_id = if item.canvas_id.trim().is_empty() {
+            DEFAULT_CANVAS_ID
+        } else {
+            item.canvas_id.as_str()
+        };
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        conn.execute(
+            "INSERT INTO canvas_layout (canvas_id, widget_id, x, y, w, h, visible, z_index)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+             ON CONFLICT(canvas_id, widget_id) DO UPDATE SET
                x = excluded.x,
                y = excluded.y,
                w = excluded.w,
@@ -201,6 +362,7 @@ impl StateStore {
                visible = excluded.visible,
                z_index = excluded.z_index",
             params![
+                canvas_id,
                 item.widget_id,
                 item.x,
                 item.y,
@@ -216,17 +378,20 @@ impl StateStore {
     pub fn list_layouts(&self) -> Result<Vec<CanvasLayoutItem>, BusError> {
         let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
         let mut stmt = conn.prepare(
-            "SELECT widget_id, x, y, w, h, visible, z_index FROM canvas_layout ORDER BY z_index ASC",
+            "SELECT canvas_id, widget_id, x, y, w, h, visible, z_index
+             FROM canvas_layout
+             ORDER BY canvas_id ASC, z_index ASC",
         )?;
         let rows = stmt.query_map([], |r| {
             Ok(CanvasLayoutItem {
-                widget_id: r.get(0)?,
-                x: r.get(1)?,
-                y: r.get(2)?,
-                w: r.get(3)?,
-                h: r.get(4)?,
-                visible: r.get::<_, i32>(5)? != 0,
-                z_index: r.get(6)?,
+                canvas_id: r.get(0)?,
+                widget_id: r.get(1)?,
+                x: r.get(2)?,
+                y: r.get(3)?,
+                w: r.get(4)?,
+                h: r.get(5)?,
+                visible: r.get::<_, i32>(6)? != 0,
+                z_index: r.get(7)?,
             })
         })?;
         let mut out = Vec::new();
@@ -234,6 +399,97 @@ impl StateStore {
             out.push(row?);
         }
         Ok(out)
+    }
+
+    pub fn list_layouts_for_canvas(
+        &self,
+        canvas_id: &str,
+    ) -> Result<Vec<CanvasLayoutItem>, BusError> {
+        let cid = if canvas_id.trim().is_empty() {
+            DEFAULT_CANVAS_ID
+        } else {
+            canvas_id
+        };
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let mut stmt = conn.prepare(
+            "SELECT canvas_id, widget_id, x, y, w, h, visible, z_index
+             FROM canvas_layout
+             WHERE canvas_id = ?1
+             ORDER BY z_index ASC",
+        )?;
+        let rows = stmt.query_map(params![cid], |r| {
+            Ok(CanvasLayoutItem {
+                canvas_id: r.get(0)?,
+                widget_id: r.get(1)?,
+                x: r.get(2)?,
+                y: r.get(3)?,
+                w: r.get(4)?,
+                h: r.get(5)?,
+                visible: r.get::<_, i32>(6)? != 0,
+                z_index: r.get(7)?,
+            })
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row?);
+        }
+        Ok(out)
+    }
+
+    pub fn remove_layout_from_canvas(
+        &self,
+        canvas_id: &str,
+        widget_id: &str,
+    ) -> Result<bool, BusError> {
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let affected = conn.execute(
+            "DELETE FROM canvas_layout WHERE canvas_id = ?1 AND widget_id = ?2",
+            params![canvas_id, widget_id],
+        )?;
+        Ok(affected > 0)
+    }
+
+    pub fn load_desktop_settings(&self) -> Result<DesktopSettings, BusError> {
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let raw: Option<String> = conn
+            .query_row(
+                "SELECT value_json FROM app_settings WHERE key = ?1",
+                params![DESKTOP_SETTINGS_KEY],
+                |r| r.get(0),
+            )
+            .optional()?;
+        match raw {
+            Some(json_str) => {
+                let parsed: DesktopSettings = serde_json::from_str(&json_str)?;
+                Ok(parsed.normalized().unwrap_or_default())
+            }
+            None => Ok(DesktopSettings::default()),
+        }
+    }
+
+    pub fn save_desktop_settings(
+        &self,
+        settings: &DesktopSettings,
+        now_ms: i64,
+    ) -> Result<DesktopSettings, BusError> {
+        let normalized = settings.clone().normalized()?;
+        if self.get_canvas(&normalized.active_canvas_id)?.is_none() {
+            return Err(BusError::InvalidCanvas(format!(
+                "canvas '{}' does not exist",
+                normalized.active_canvas_id
+            )));
+        }
+        let value_json = serde_json::to_string(&normalized)?;
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        conn.execute(
+            "INSERT INTO app_settings (key, value_json, updated_at)
+             VALUES (?1, ?2, ?3)
+             ON CONFLICT(key) DO UPDATE SET
+               value_json = excluded.value_json,
+               updated_at = excluded.updated_at",
+            params![DESKTOP_SETTINGS_KEY, value_json, now_ms],
+        )?;
+        Ok(normalized)
     }
 
     pub fn upsert_encrypted_secret(
@@ -284,5 +540,98 @@ impl StateStore {
             out.push(row?);
         }
         Ok(out)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn migrates_legacy_canvas_layout_without_canvas_id_to_default_canvas() {
+        let dir =
+            std::env::temp_dir().join(format!("pulse-hub-legacy-migration-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let db_path = dir.join("legacy.sqlite");
+        let _ = std::fs::remove_file(&db_path);
+
+        {
+            let legacy_conn = Connection::open(&db_path).expect("open legacy db");
+            legacy_conn
+                .execute_batch(
+                    "
+                    CREATE TABLE canvas_layout (
+                        widget_id TEXT PRIMARY KEY,
+                        x REAL NOT NULL,
+                        y REAL NOT NULL,
+                        w INTEGER NOT NULL,
+                        h INTEGER NOT NULL,
+                        visible INTEGER NOT NULL DEFAULT 1,
+                        z_index INTEGER NOT NULL DEFAULT 0
+                    );
+                    INSERT INTO canvas_layout (widget_id, x, y, w, h, visible, z_index)
+                    VALUES ('com.pulsehub.pulse-radar', 42.0, 84.0, 340, 200, 1, 2);
+                    ",
+                )
+                .expect("seed legacy schema");
+        }
+
+        let store = StateStore::open_file(&db_path).expect("open migrated store");
+        let layouts = store
+            .list_layouts_for_canvas(DEFAULT_CANVAS_ID)
+            .expect("list migrated layouts");
+        assert_eq!(layouts.len(), 1);
+        assert_eq!(layouts[0].canvas_id, DEFAULT_CANVAS_ID);
+        assert_eq!(layouts[0].widget_id, "com.pulsehub.pulse-radar");
+        assert_eq!(layouts[0].x, 42.0);
+        assert_eq!(layouts[0].y, 84.0);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn persists_desktop_settings_and_active_canvas_across_reopen() {
+        let dir =
+            std::env::temp_dir().join(format!("pulse-hub-settings-reopen-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let db_path = dir.join("settings.sqlite");
+        let _ = std::fs::remove_file(&db_path);
+
+        {
+            let store = StateStore::open_file(&db_path).expect("open store");
+            store
+                .create_canvas("focus", "专注雷达")
+                .expect("create focus canvas");
+            let saved = store
+                .save_desktop_settings(
+                    &DesktopSettings {
+                        always_on_top: true,
+                        frameless_glass: true,
+                        global_hotkey_enabled: true,
+                        global_hotkey: "alt+space".into(),
+                        close_to_tray: true,
+                        active_canvas_id: "focus".into(),
+                    },
+                    9999,
+                )
+                .expect("save settings");
+            assert!(saved.always_on_top);
+            assert!(saved.frameless_glass);
+            assert_eq!(saved.global_hotkey, "Alt+Space");
+            assert_eq!(saved.active_canvas_id, "focus");
+        }
+
+        let reopened = StateStore::open_file(&db_path).expect("reopen store");
+        let loaded = reopened
+            .load_desktop_settings()
+            .expect("reload persisted settings");
+        assert!(loaded.always_on_top);
+        assert!(loaded.frameless_glass);
+        assert!(loaded.global_hotkey_enabled);
+        assert_eq!(loaded.global_hotkey, "Alt+Space");
+        assert!(loaded.close_to_tray);
+        assert_eq!(loaded.active_canvas_id, "focus");
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -63,7 +63,14 @@ export interface BusEvent {
   source: string;
 }
 
+export interface CanvasInfo {
+  id: string;
+  name: string;
+  sortOrder: number;
+}
+
 export interface CanvasLayoutItem {
+  canvasId?: string;
   widgetId: string;
   x: number;
   y: number;
@@ -71,6 +78,15 @@ export interface CanvasLayoutItem {
   h: number;
   visible: boolean;
   zIndex: number;
+}
+
+export interface DesktopSettings {
+  alwaysOnTop: boolean;
+  framelessGlass: boolean;
+  globalHotkeyEnabled: boolean;
+  globalHotkey: string;
+  closeToTray: boolean;
+  activeCanvasId: string;
 }
 
 export interface WidgetStateRecord {

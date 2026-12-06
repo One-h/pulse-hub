@@ -10,12 +10,27 @@ use std::sync::{Arc, RwLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use sysinfo::System;
 use tokio::process::Command;
-use tokio::sync::broadcast;
+use tokio::sync::{broadcast, Notify};
 use tokio::task::JoinHandle;
 use tracing::{debug, warn};
 use widget_pkg::{validate_local_command, BusEvent, WidgetPackage};
 
 const MAX_SAMPLES_PER_TOPIC: usize = 20;
+const HIDDEN_THROTTLE_MULTIPLIER: u32 = 4;
+
+/// Compute the effective poll interval: throttles non-high-priority sources 4x when hidden in tray.
+pub fn effective_poll_interval(
+    base_interval: Duration,
+    window_hidden: bool,
+    priority: Option<&str>,
+) -> Duration {
+    let is_high = priority == Some("high");
+    if window_hidden && !is_high {
+        base_interval * HIDDEN_THROTTLE_MULTIPLIER
+    } else {
+        base_interval
+    }
+}
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -32,6 +47,7 @@ pub struct EventBus {
     store: StateStore,
     proxy: NetworkProxy,
     is_hidden: Arc<AtomicBool>,
+    visibility_notify: Arc<Notify>,
     poll_handles: Arc<RwLock<HashMap<String, Vec<JoinHandle<()>>>>>,
 }
 
@@ -44,6 +60,7 @@ impl EventBus {
             store,
             proxy,
             is_hidden: Arc::new(AtomicBool::new(false)),
+            visibility_notify: Arc::new(Notify::new()),
             poll_handles: Arc::new(RwLock::new(HashMap::new())),
         }
     }
@@ -57,11 +74,27 @@ impl EventBus {
     }
 
     pub fn set_window_hidden(&self, hidden: bool) {
-        self.is_hidden.store(hidden, Ordering::Relaxed);
+        let prev = self.is_hidden.swap(hidden, Ordering::Relaxed);
+        if prev && !hidden {
+            // Immediately wake any throttled pull sources when restored from tray.
+            self.visibility_notify.notify_waiters();
+        }
     }
 
     pub fn is_window_hidden(&self) -> bool {
         self.is_hidden.load(Ordering::Relaxed)
+    }
+
+    async fn sleep_for_poll(&self, base_interval: Duration, priority: Option<&str>) {
+        let interval = effective_poll_interval(base_interval, self.is_window_hidden(), priority);
+        if self.is_window_hidden() && priority != Some("high") {
+            tokio::select! {
+                _ = tokio::time::sleep(interval) => {},
+                _ = self.visibility_notify.notified() => {},
+            }
+        } else {
+            tokio::time::sleep(interval).await;
+        }
     }
 
     pub fn subscribe(&self) -> broadcast::Receiver<BusEvent> {
@@ -143,12 +176,6 @@ impl EventBus {
                     let handle = tokio::spawn(async move {
                         let base_interval = Duration::from_secs(source.interval_sec.max(1));
                         loop {
-                            let is_high = source.priority.as_deref() == Some("high");
-                            if bus.is_window_hidden() && !is_high {
-                                tokio::time::sleep(base_interval * 4).await;
-                                continue;
-                            }
-
                             match bus
                                 .proxy
                                 .fetch_json(
@@ -173,7 +200,8 @@ impl EventBus {
                                 }
                             }
 
-                            tokio::time::sleep(base_interval).await;
+                            bus.sleep_for_poll(base_interval, source.priority.as_deref())
+                                .await;
                         }
                     });
                     handles.push(handle);
@@ -189,12 +217,6 @@ impl EventBus {
                             tokio::time::sleep(Duration::from_millis(200)).await;
                         }
                         loop {
-                            let is_high = source.priority.as_deref() == Some("high");
-                            if bus.is_window_hidden() && !is_high {
-                                tokio::time::sleep(base_interval * 4).await;
-                                continue;
-                            }
-
                             let mut map = serde_json::Map::new();
                             if want_cpu {
                                 sys.refresh_cpu_usage();
@@ -224,7 +246,8 @@ impl EventBus {
                                 format!("system:{}:{}", widget_id, source.id),
                             );
 
-                            tokio::time::sleep(base_interval).await;
+                            bus.sleep_for_poll(base_interval, source.priority.as_deref())
+                                .await;
                         }
                     });
                     handles.push(handle);
@@ -237,12 +260,6 @@ impl EventBus {
                     let handle = tokio::spawn(async move {
                         let base_interval = Duration::from_secs(source.interval_sec.max(1));
                         loop {
-                            let is_high = source.priority.as_deref() == Some("high");
-                            if bus.is_window_hidden() && !is_high {
-                                tokio::time::sleep(base_interval * 4).await;
-                                continue;
-                            }
-
                             if let Err(err) = validate_local_command(&cmd_name, &permissions) {
                                 warn!(widget_id = %widget_id, source_id = %source.id, error = %err, "blocked local_command");
                                 break;
@@ -281,7 +298,8 @@ impl EventBus {
                                 }
                             }
 
-                            tokio::time::sleep(base_interval).await;
+                            bus.sleep_for_poll(base_interval, source.priority.as_deref())
+                                .await;
                         }
                     });
                     handles.push(handle);

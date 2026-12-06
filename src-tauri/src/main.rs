@@ -2,10 +2,12 @@
 
 mod bootstrap;
 mod commands;
+mod desktop;
 mod state;
 
 use state::AppContext;
-use tauri::{Emitter, Manager, WindowEvent};
+use std::sync::atomic::Ordering;
+use tauri::{Emitter, Manager, RunEvent, WindowEvent};
 
 fn main() {
     tracing_subscriber::fmt()
@@ -16,12 +18,21 @@ fn main() {
 
     let ctx = bootstrap::init_app_context();
 
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .manage(ctx)
+        .setup(|app| desktop::setup_desktop(app))
         .on_window_event(move |window, event| match event {
             WindowEvent::Focused(focused) => {
                 // Unfocused != hidden: keep rendering on floating wall, only hint low-power FPS
                 let _ = window.emit("window-focus-changed", focused);
+            }
+            WindowEvent::CloseRequested { api, .. } => {
+                let state = window.state::<AppContext>();
+                let settings = desktop::load_or_default_settings(&state);
+                if settings.close_to_tray && !state.quitting.load(Ordering::SeqCst) {
+                    api.prevent_close();
+                    desktop::hide_main_window(window.app_handle());
+                }
             }
             WindowEvent::Destroyed => {
                 let state = window.state::<AppContext>();
@@ -31,6 +42,14 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_runtime_info,
+            commands::get_desktop_state,
+            commands::update_desktop_settings,
+            commands::toggle_window_visibility,
+            commands::list_canvases,
+            commands::create_canvas,
+            commands::rename_canvas,
+            commands::delete_canvas,
+            commands::switch_canvas,
             commands::list_widgets_with_state,
             commands::save_widget_state,
             commands::save_layout,
@@ -49,8 +68,19 @@ fn main() {
             commands::acp_prompt,
             commands::acp_disconnect
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Pulse Hub");
+        .build(tauri::generate_context!())
+        .expect("error while building Pulse Hub");
+
+    app.run(|_app_handle, _event| {
+        #[cfg(target_os = "macos")]
+        if let RunEvent::Reopen {
+            has_visible_windows: false,
+            ..
+        } = _event
+        {
+            desktop::show_main_window(_app_handle);
+        }
+    });
 }
 
 #[cfg(test)]

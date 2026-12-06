@@ -1,18 +1,37 @@
 import React, { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import type { RuntimeInfo, WidgetPackage } from '../generated/protocol';
+import type {
+  CanvasInfo,
+  DesktopSettings,
+  RuntimeInfo,
+  WidgetPackage,
+} from '../generated/protocol';
 import type { AgentPreference, DetectedAcpAgent } from '../theme/agentConfig';
+import {
+  formatHotkeyDisplay,
+  HOTKEY_PRESETS,
+  keyboardEventToHotkey,
+} from '../theme/desktopConfig';
 import { THEME_LIST, type DesignTokens, type ThemeId } from '../theme/tokens';
 
-type SettingsTab = 'appearance' | 'agent' | 'extensions' | 'debug';
+type SettingsTab = 'appearance' | 'desktop' | 'agent' | 'extensions' | 'debug';
 
 interface SettingsModalProps {
   open: boolean;
   runtime: RuntimeInfo | null;
   activeTheme: DesignTokens;
+  desktopSettings: DesktopSettings;
+  hotkeyRegistered: boolean;
+  hotkeyError: string | null;
+  canvases: CanvasInfo[];
   agents: DetectedAcpAgent[];
   agentPref: AgentPreference;
   onSelectTheme: (id: ThemeId) => void;
+  onUpdateDesktopSettings: (next: DesktopSettings) => Promise<boolean>;
+  onSwitchCanvas: (canvasId: string) => void;
+  onCreateCanvas: (name: string) => void;
+  onDeleteCanvas: (canvasId: string) => void;
+  onToggleWindowVisibility: () => void;
   onChangeAgentPref: (pref: AgentPreference) => void;
   onDisconnectAgent: () => void;
   onWidgetInstalled: () => void;
@@ -25,9 +44,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   open,
   runtime,
   activeTheme,
+  desktopSettings,
+  hotkeyRegistered,
+  hotkeyError,
+  canvases,
   agents,
   agentPref,
   onSelectTheme,
+  onUpdateDesktopSettings,
+  onSwitchCanvas,
+  onCreateCanvas,
+  onDeleteCanvas,
+  onToggleWindowVisibility,
   onChangeAgentPref,
   onDisconnectAgent,
   onWidgetInstalled,
@@ -36,6 +64,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onClose,
 }) => {
   const [tab, setTab] = useState<SettingsTab>('appearance');
+  const [hotkeyDraft, setHotkeyDraft] = useState(desktopSettings.globalHotkey);
+  const [recordingHotkey, setRecordingHotkey] = useState(false);
+  const [savingDesktop, setSavingDesktop] = useState(false);
+  const [newCanvasName, setNewCanvasName] = useState('');
+
+  useEffect(() => {
+    setHotkeyDraft(desktopSettings.globalHotkey);
+  }, [desktopSettings.globalHotkey]);
 
   // Secrets state
   const [secretKeys, setSecretKeys] = useState<string[]>([]);
@@ -146,13 +182,32 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     onNotify('已复制本地 Push 接口地址');
   };
 
+  const applyDesktopPatch = async (patch: Partial<DesktopSettings>) => {
+    setSavingDesktop(true);
+    try {
+      await onUpdateDesktopSettings({ ...desktopSettings, ...patch });
+    } finally {
+      setSavingDesktop(false);
+    }
+  };
+
+  const handleHotkeyKeyDown: React.KeyboardEventHandler<HTMLInputElement> = (e) => {
+    if (!recordingHotkey) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const combo = keyboardEventToHotkey(e);
+    if (!combo) return;
+    setHotkeyDraft(combo);
+    setRecordingHotkey(false);
+  };
+
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-card modal-card-settings" onClick={(e) => e.stopPropagation()}>
         <div className="drawer-header">
           <div>
             <strong>设置</strong>
-            <div className="modal-subtitle">主题 Token · 默认 Agent · 插件与密钥 · 本地服务</div>
+            <div className="modal-subtitle">主题与窗口 · 托盘与快捷键 · Agent · 插件与密钥</div>
           </div>
           <button type="button" className="icon-btn" onClick={onClose}>
             ✕
@@ -162,7 +217,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         <div className="settings-tabs">
           {(
             [
-              ['appearance', '外观主题'],
+              ['appearance', '外观与窗口'],
+              ['desktop', '托盘与快捷键'],
               ['agent', 'Agent (ACP)'],
               ['extensions', '插件与密钥'],
               ['debug', '本地服务'],
@@ -182,6 +238,64 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         <div className="settings-body">
           {tab === 'appearance' && (
             <>
+              <div className="settings-section-box">
+                <div className="token-inspector-title">悬浮窗形态与行为</div>
+
+                <label className="setting-toggle-row">
+                  <div className="setting-toggle-copy">
+                    <div className="setting-toggle-title">
+                      窗口置顶（Always-on-Top）
+                      {desktopSettings.alwaysOnTop && <span className="theme-active-pill">已置顶</span>}
+                    </div>
+                    <div className="setting-toggle-desc">
+                      保持 Pulse Hub 悬浮在其他应用窗口之上，重启自动恢复置顶状态。
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    className="setting-switch"
+                    checked={desktopSettings.alwaysOnTop}
+                    disabled={savingDesktop}
+                    onChange={(e) => void applyDesktopPatch({ alwaysOnTop: e.target.checked })}
+                  />
+                </label>
+
+                <label className="setting-toggle-row">
+                  <div className="setting-toggle-copy">
+                    <div className="setting-toggle-title">
+                      无边框半透明玻璃态（Frameless Glass）
+                      {desktopSettings.framelessGlass && <span className="theme-active-pill">已启用</span>}
+                    </div>
+                    <div className="setting-toggle-desc">
+                      隐藏系统标题栏并启用桌面磨砂半透明背景，可按住顶部 Dock 拖拽窗口位置。
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    className="setting-switch"
+                    checked={desktopSettings.framelessGlass}
+                    disabled={savingDesktop}
+                    onChange={(e) => void applyDesktopPatch({ framelessGlass: e.target.checked })}
+                  />
+                </label>
+
+                <label className="setting-toggle-row">
+                  <div className="setting-toggle-copy">
+                    <div className="setting-toggle-title">关闭主窗口最小化至系统托盘</div>
+                    <div className="setting-toggle-desc">
+                      隐藏至托盘时不退出本地服务，自动冻结 Canvas Worker（0 FPS）并降频非高优数据源。
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    className="setting-switch"
+                    checked={desktopSettings.closeToTray}
+                    disabled={savingDesktop}
+                    onChange={(e) => void applyDesktopPatch({ closeToTray: e.target.checked })}
+                  />
+                </label>
+              </div>
+
               <div className="theme-grid">
                 {THEME_LIST.map((theme) => {
                   const isSelected = theme.id === activeTheme.id;
@@ -246,6 +360,181 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               </div>
             </>
+          )}
+
+          {tab === 'desktop' && (
+            <div className="settings-stack">
+              <div className="settings-section-box">
+                <div className="setting-row-between">
+                  <div className="token-inspector-title">全局快捷键呼出 / 隐藏</div>
+                  <span
+                    className={`hotkey-status-pill ${
+                      !desktopSettings.globalHotkeyEnabled
+                        ? 'muted'
+                        : runtime && !hotkeyRegistered
+                          ? 'warn'
+                          : 'ok'
+                    }`}
+                  >
+                    {!desktopSettings.globalHotkeyEnabled
+                      ? '已停用'
+                      : runtime
+                        ? hotkeyRegistered
+                          ? `已注册 · ${formatHotkeyDisplay(desktopSettings.globalHotkey)}`
+                          : '未注册 / 冲突'
+                        : `预览 · ${formatHotkeyDisplay(desktopSettings.globalHotkey)}`}
+                  </span>
+                </div>
+
+                <p className="modal-hint">
+                  在任意应用前后台或隐藏到系统托盘时，按下全局快捷键即可呼出或收起 Pulse Hub。
+                </p>
+
+                <label className="setting-toggle-row">
+                  <div className="setting-toggle-copy">
+                    <div className="setting-toggle-title">启用全局快捷键</div>
+                    <div className="setting-toggle-desc">
+                      当前配置：<code>{desktopSettings.globalHotkey}</code>（{formatHotkeyDisplay(desktopSettings.globalHotkey)}）
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    className="setting-switch"
+                    checked={desktopSettings.globalHotkeyEnabled}
+                    disabled={savingDesktop}
+                    onChange={(e) =>
+                      void applyDesktopPatch({ globalHotkeyEnabled: e.target.checked })
+                    }
+                  />
+                </label>
+
+                <div className="preset-row">
+                  {HOTKEY_PRESETS.map((preset) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      className={`chip-btn ${
+                        hotkeyDraft === preset.value ? 'chip-btn-active' : ''
+                      }`}
+                      title={preset.description}
+                      onClick={() => {
+                        setHotkeyDraft(preset.value);
+                        setRecordingHotkey(false);
+                        void applyDesktopPatch({
+                          globalHotkeyEnabled: true,
+                          globalHotkey: preset.value,
+                        });
+                      }}
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="input-row">
+                  <input
+                    value={recordingHotkey ? '请按下组合键（如 Alt+Space）…' : hotkeyDraft}
+                    onFocus={() => setRecordingHotkey(true)}
+                    onBlur={() => setRecordingHotkey(false)}
+                    onKeyDown={handleHotkeyKeyDown}
+                    onChange={(e) => {
+                      if (!recordingHotkey) setHotkeyDraft(e.target.value);
+                    }}
+                    placeholder="如 CommandOrControl+Shift+P 或 Alt+Space"
+                    aria-label="全局快捷键输入"
+                  />
+                  <button
+                    type="button"
+                    className="ghost-btn"
+                    onClick={() => setRecordingHotkey((prev) => !prev)}
+                  >
+                    {recordingHotkey ? '取消录制' : '按键录制'}
+                  </button>
+                  <button
+                    type="button"
+                    className="primary-btn"
+                    disabled={savingDesktop || !hotkeyDraft.trim()}
+                    onClick={() =>
+                      void applyDesktopPatch({
+                        globalHotkeyEnabled: true,
+                        globalHotkey: hotkeyDraft.trim(),
+                      })
+                    }
+                  >
+                    应用
+                  </button>
+                </div>
+
+                {hotkeyError && <div className="canvas-card-error">{hotkeyError}</div>}
+              </div>
+
+              <div className="settings-section-box">
+                <div className="setting-row-between">
+                  <div className="token-inspector-title">系统托盘与画布快速切换</div>
+                  <button
+                    type="button"
+                    className="ghost-btn"
+                    onClick={onToggleWindowVisibility}
+                    disabled={!runtime}
+                    title="仅在桌面端有效：隐藏到系统托盘并冻结 Canvas Worker"
+                  >
+                    隐藏到托盘测试
+                  </button>
+                </div>
+                <p className="modal-hint">
+                  托盘左键点击快速切换主窗口显隐；右键菜单支持「显示/隐藏主窗口」、「快速切换画布」、「窗口置顶」、「无边框玻璃态」与「退出」。
+                </p>
+
+                <div className="canvas-manage-list">
+                  {canvases.map((c) => {
+                    const isActive = c.id === desktopSettings.activeCanvasId;
+                    return (
+                      <div key={c.id} className={`secret-row ${isActive ? 'canvas-row-active' : ''}`}>
+                        <button
+                          type="button"
+                          className="canvas-row-select"
+                          onClick={() => onSwitchCanvas(c.id)}
+                        >
+                          <span>{c.name}</span>
+                          <code className="canvas-row-id">{c.id}</code>
+                          {isActive && <span className="theme-active-pill">当前</span>}
+                        </button>
+                        {c.id !== 'default' && (
+                          <button
+                            type="button"
+                            className="danger-btn"
+                            onClick={() => onDeleteCanvas(c.id)}
+                          >
+                            删除
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <form
+                  className="secret-form"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const trimmed = newCanvasName.trim();
+                    if (!trimmed) return;
+                    onCreateCanvas(trimmed);
+                    setNewCanvasName('');
+                  }}
+                >
+                  <input
+                    value={newCanvasName}
+                    onChange={(e) => setNewCanvasName(e.target.value)}
+                    placeholder="新建画布名称，如：值班监控"
+                    aria-label="新建画布名称"
+                  />
+                  <button type="submit" className="primary-btn" disabled={!newCanvasName.trim()}>
+                    新建画布
+                  </button>
+                </form>
+              </div>
+            </div>
           )}
 
           {tab === 'agent' && (

@@ -4,7 +4,7 @@ pub mod proxy;
 pub mod server;
 pub mod store;
 
-pub use bus::{EventBus, TopicSummary};
+pub use bus::{effective_poll_interval, EventBus, TopicSummary};
 pub use error::BusError;
 pub use proxy::{
     EncryptedSqliteSecretResolver, MemorySecretResolver, NetworkProxy, SecretResolver,
@@ -22,7 +22,8 @@ mod tests {
     use std::sync::Arc;
     use tokio::time::{timeout, Duration};
     use widget_pkg::{
-        DataSourceSpec, RendererKind, WidgetManifest, WidgetPackage, WidgetPermissions, WidgetSize,
+        CanvasLayoutItem, DataSourceSpec, DesktopSettings, RendererKind, WidgetManifest,
+        WidgetPackage, WidgetPermissions, WidgetSize, DEFAULT_CANVAS_ID,
     };
 
     #[tokio::test]
@@ -279,6 +280,157 @@ mod tests {
             .unwrap_or_default()
             .to_ascii_lowercase()
             .contains("git version"));
+        bus.stop_widget_sources(&pkg.manifest.id);
+    }
+
+    #[test]
+    fn throttles_non_high_priority_sources_when_hidden_and_persists_desktop_settings() {
+        assert_eq!(
+            effective_poll_interval(Duration::from_secs(2), false, None),
+            Duration::from_secs(2)
+        );
+        assert_eq!(
+            effective_poll_interval(Duration::from_secs(2), true, None),
+            Duration::from_secs(8)
+        );
+        assert_eq!(
+            effective_poll_interval(Duration::from_secs(2), true, Some("high")),
+            Duration::from_secs(2)
+        );
+
+        let store = StateStore::open_in_memory().expect("store");
+        assert_eq!(
+            store.load_desktop_settings().expect("default settings"),
+            DesktopSettings::default()
+        );
+
+        let focus = store
+            .create_canvas("focus", "专注监控")
+            .expect("create canvas");
+        assert_eq!(focus.id, "focus");
+
+        let saved = store
+            .save_desktop_settings(
+                &DesktopSettings {
+                    always_on_top: true,
+                    frameless_glass: true,
+                    global_hotkey_enabled: true,
+                    global_hotkey: "option+space".into(),
+                    close_to_tray: true,
+                    active_canvas_id: "focus".into(),
+                },
+                12345,
+            )
+            .expect("save settings");
+        assert_eq!(saved.global_hotkey, "Alt+Space");
+        assert_eq!(
+            store.load_desktop_settings().expect("reload settings"),
+            saved
+        );
+
+        // Multi-canvas layout isolation check
+        store
+            .upsert_layout(&CanvasLayoutItem {
+                canvas_id: DEFAULT_CANVAS_ID.into(),
+                widget_id: "w1".into(),
+                x: 10.0,
+                y: 20.0,
+                w: 300,
+                h: 180,
+                visible: true,
+                z_index: 1,
+            })
+            .expect("layout default");
+        store
+            .upsert_layout(&CanvasLayoutItem {
+                canvas_id: "focus".into(),
+                widget_id: "w1".into(),
+                x: 100.0,
+                y: 120.0,
+                w: 320,
+                h: 200,
+                visible: true,
+                z_index: 1,
+            })
+            .expect("layout focus");
+        assert_eq!(
+            store
+                .list_layouts_for_canvas(DEFAULT_CANVAS_ID)
+                .expect("default layouts")[0]
+                .x,
+            10.0
+        );
+        assert_eq!(
+            store
+                .list_layouts_for_canvas("focus")
+                .expect("focus layouts")[0]
+                .x,
+            100.0
+        );
+    }
+
+    #[tokio::test]
+    async fn unhiding_window_immediately_wakes_throttled_pull_source() {
+        let (mock_listener, mock_addr) = bind_local_listener(0).await.expect("bind mock");
+        let mock_app = Router::new().route("/ping", get(|| async { Json(json!({ "ok": true })) }));
+        tokio::spawn(async move {
+            let _ = axum::serve(mock_listener, mock_app).await;
+        });
+
+        let store = StateStore::open_in_memory().expect("store");
+        let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
+        let bus = EventBus::new(store, proxy);
+        bus.set_window_hidden(true);
+        let mut rx = bus.subscribe();
+
+        let pkg = WidgetPackage {
+            manifest: WidgetManifest {
+                schema_version: "1.0".into(),
+                id: "com.pulsehub.wake-test".into(),
+                name: "Wake Test".into(),
+                version: "0.1.0".into(),
+                author: "test".into(),
+                renderer: RendererKind::Schema,
+                default_size: WidgetSize { w: 200, h: 120 },
+                topics: vec!["wake.ping".into()],
+                sources: vec![DataSourceSpec {
+                    id: "ping".into(),
+                    source_type: "http_poll".into(),
+                    url: format!("http://{mock_addr}/ping"),
+                    method: "GET".into(),
+                    interval_sec: 10,
+                    topic: "wake.ping".into(),
+                    headers: HashMap::new(),
+                    metrics: vec![],
+                    command: None,
+                    args: vec![],
+                    priority: None,
+                }],
+                permissions: WidgetPermissions {
+                    network: vec![mock_addr.to_string()],
+                    commands: vec![],
+                },
+                config_schema: json!({}),
+                actions: vec![],
+            },
+            logic_js: None,
+            view_js: "export function render() { return false; }".into(),
+        };
+
+        bus.schedule_widget_sources(&pkg).expect("schedule");
+        // Consume initial poll
+        let _first = timeout(Duration::from_secs(2), rx.recv())
+            .await
+            .expect("first timeout")
+            .expect("first recv");
+
+        // Now source is sleeping 40s (10s * 4). Unhiding must wake it immediately (< 2s)
+        bus.set_window_hidden(false);
+        let woken = timeout(Duration::from_secs(2), rx.recv())
+            .await
+            .expect("wake timeout")
+            .expect("wake recv");
+        assert_eq!(woken.topic, "wake.ping");
         bus.stop_widget_sources(&pkg.manifest.id);
     }
 }

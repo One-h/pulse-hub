@@ -1,13 +1,22 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import { globalCanvasWorkerPool } from './canvas-runtime/CanvasWorkerPool';
 import { runLogicInSandbox } from './canvas-runtime/WorkerHost';
 import { AcpDrawer } from './components/AcpDrawer';
 import { HybridCanvas, type PulseSignal } from './components/HybridCanvas';
 import { SettingsModal } from './components/SettingsModal';
+import {
+  DEMO_CANVASES,
+  DEMO_LAYOUTS_BY_CANVAS,
+  DEMO_STATES,
+  DEMO_WIDGETS,
+} from './demo/previewData';
 import type {
   BusEvent,
+  CanvasInfo,
   CanvasLayoutItem,
+  DesktopSettings,
   RuntimeInfo,
   WidgetBundleDto,
 } from './generated/protocol';
@@ -17,6 +26,13 @@ import {
   type AgentPreference,
   type DetectedAcpAgent,
 } from './theme/agentConfig';
+import {
+  applyFramelessGlassToDom,
+  DEFAULT_DESKTOP_SETTINGS,
+  loadPreviewDesktopSettings,
+  savePreviewDesktopSettings,
+  type DesktopStateDto,
+} from './theme/desktopConfig';
 import {
   applyThemeTokensToDom,
   loadSavedThemeId,
@@ -29,14 +45,59 @@ function isTauriRuntime(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 }
 
+function buildDemoBundles(
+  canvasId: string,
+  layoutsByCanvas: Record<string, CanvasLayoutItem[]>,
+): WidgetBundleDto[] {
+  const layouts = layoutsByCanvas[canvasId] ?? [];
+  return DEMO_WIDGETS.map((pkg) => {
+    const id = pkg.manifest.id;
+    const layout = layouts.find((l) => l.widgetId === id) ?? null;
+    const stateVal = DEMO_STATES[id];
+    return {
+      package: pkg,
+      state: stateVal ? { widgetId: id, state: stateVal, updatedAt: 0 } : null,
+      layout,
+    };
+  });
+}
+
 export const App: React.FC = () => {
   const [themeId, setThemeId] = useState<ThemeId>(() => loadSavedThemeId());
   const activeTheme = THEMES[themeId];
 
   const [runtime, setRuntime] = useState<RuntimeInfo | null>(null);
-  const [bundles, setBundles] = useState<WidgetBundleDto[]>([]);
-  const [states, setStates] = useState<Record<string, Record<string, unknown>>>({});
-  const [windowHidden, setWindowHidden] = useState(false);
+  const [desktopSettings, setDesktopSettings] = useState<DesktopSettings>(() =>
+    isTauriRuntime() ? DEFAULT_DESKTOP_SETTINGS : loadPreviewDesktopSettings(),
+  );
+  const desktopSettingsRef = useRef<DesktopSettings>(desktopSettings);
+  useEffect(() => {
+    desktopSettingsRef.current = desktopSettings;
+  }, [desktopSettings]);
+
+  const [hotkeyRegistered, setHotkeyRegistered] = useState(false);
+  const [hotkeyError, setHotkeyError] = useState<string | null>(null);
+
+  const [canvases, setCanvases] = useState<CanvasInfo[]>(() =>
+    isTauriRuntime() ? [{ id: 'default', name: '默认画布', sortOrder: 0 }] : DEMO_CANVASES,
+  );
+  const [demoLayoutsByCanvas, setDemoLayoutsByCanvas] = useState<
+    Record<string, CanvasLayoutItem[]>
+  >(() => DEMO_LAYOUTS_BY_CANVAS);
+
+  const [bundles, setBundles] = useState<WidgetBundleDto[]>(() =>
+    isTauriRuntime()
+      ? []
+      : buildDemoBundles(loadPreviewDesktopSettings().activeCanvasId, DEMO_LAYOUTS_BY_CANVAS),
+  );
+  const [states, setStates] = useState<Record<string, Record<string, unknown>>>(() =>
+    isTauriRuntime() ? {} : DEMO_STATES,
+  );
+  const [documentHidden, setDocumentHidden] = useState(() =>
+    typeof document !== 'undefined' ? document.hidden : false,
+  );
+  const [nativeWindowHidden, setNativeWindowHidden] = useState(false);
+  const windowHidden = documentHidden || nativeWindowHidden;
   const [lowPower, setLowPower] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [pulseSignal, setPulseSignal] = useState<PulseSignal | null>(null);
@@ -52,32 +113,84 @@ export const App: React.FC = () => {
     saveThemeId(themeId);
   }, [activeTheme, themeId]);
 
+  useEffect(() => {
+    applyFramelessGlassToDom(desktopSettings.framelessGlass);
+    if (!isTauriRuntime()) {
+      savePreviewDesktopSettings(desktopSettings);
+    }
+  }, [desktopSettings]);
+
+  useEffect(() => {
+    if (windowHidden) {
+      globalCanvasWorkerPool.freezeAll();
+    }
+  }, [windowHidden]);
+
   const handleUpdateAgentPref = (next: AgentPreference) => {
     setAgentPref(next);
     saveAgentPreference(next);
   };
 
-  const showToast = (msg: string) => {
+  const showToast = useCallback((msg: string) => {
     setToast(msg);
     window.setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 3200);
-  };
+  }, []);
 
-  const loadWidgets = async () => {
+  const refreshDesktopState = useCallback(async () => {
     if (!isTauriRuntime()) return;
     try {
-      const list = await invoke<WidgetBundleDto[]>('list_widgets_with_state');
-      setBundles(list);
-      const nextStates: Record<string, Record<string, unknown>> = {};
-      for (const b of list) {
-        if (b.state?.state) {
-          nextStates[b.package.manifest.id] = b.state.state;
-        }
-      }
-      setStates((prev) => ({ ...nextStates, ...prev }));
-    } catch (err) {
-      showToast(`加载卡片失败：${err instanceof Error ? err.message : String(err)}`);
+      const dto = await invoke<DesktopStateDto>('get_desktop_state');
+      setDesktopSettings(dto.settings);
+      setHotkeyRegistered(dto.hotkeyRegistered);
+      setHotkeyError(dto.hotkeyError ?? null);
+      setNativeWindowHidden(dto.windowHidden);
+      return dto;
+    } catch {
+      return undefined;
     }
-  };
+  }, []);
+
+  const loadCanvases = useCallback(async () => {
+    if (!isTauriRuntime()) return;
+    try {
+      const list = await invoke<CanvasInfo[]>('list_canvases');
+      setCanvases(list);
+    } catch (err) {
+      showToast(`加载画布失败：${err instanceof Error ? err.message : String(err)}`);
+    }
+  }, [showToast]);
+
+  const loadWidgets = useCallback(
+    async (canvasId?: string) => {
+      const targetCanvasId = canvasId ?? desktopSettingsRef.current.activeCanvasId;
+      if (!isTauriRuntime()) {
+        setBundles(buildDemoBundles(targetCanvasId, demoLayoutsByCanvas));
+        return;
+      }
+      try {
+        const list = await invoke<WidgetBundleDto[]>('list_widgets_with_state', {
+          canvasId: targetCanvasId,
+        });
+        setBundles(list);
+        const nextStates: Record<string, Record<string, unknown>> = {};
+        for (const b of list) {
+          if (b.state?.state) {
+            nextStates[b.package.manifest.id] = b.state.state;
+          }
+        }
+        setStates((prev) => ({ ...nextStates, ...prev }));
+      } catch (err) {
+        showToast(`加载卡片失败：${err instanceof Error ? err.message : String(err)}`);
+      }
+    },
+    [demoLayoutsByCanvas, showToast],
+  );
+
+  useEffect(() => {
+    if (!isTauriRuntime()) {
+      setBundles(buildDemoBundles(desktopSettings.activeCanvasId, demoLayoutsByCanvas));
+    }
+  }, [desktopSettings.activeCanvasId, demoLayoutsByCanvas]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -96,7 +209,7 @@ export const App: React.FC = () => {
   useEffect(() => {
     const onVisibilityChange = () => {
       const hidden = document.hidden;
-      setWindowHidden(hidden);
+      setDocumentHidden(hidden);
       if (isTauriRuntime()) {
         void invoke('set_window_hidden', { hidden }).catch(() => {});
       }
@@ -108,14 +221,28 @@ export const App: React.FC = () => {
   useEffect(() => {
     if (!isTauriRuntime()) return;
     let ws: WebSocket | null = null;
-    let unlistenFocus: (() => void) | null = null;
+    const unlisteners: Array<() => void> = [];
     let disposed = false;
+
+    const registerListener = async <T,>(
+      eventName: string,
+      handler: (payload: T) => void,
+    ) => {
+      const fn = await listen<T>(eventName, (ev) => handler(ev.payload));
+      if (disposed) {
+        fn();
+      } else {
+        unlisteners.push(fn);
+      }
+    };
 
     const bootstrap = async () => {
       try {
         const info = await invoke<RuntimeInfo>('get_runtime_info');
         setRuntime(info);
-        await loadWidgets();
+        await loadCanvases();
+        const desktopDto = await refreshDesktopState();
+        await loadWidgets(desktopDto?.settings.activeCanvasId ?? 'default');
 
         const detected = await invoke<DetectedAcpAgent[]>('acp_detect_agents');
         setAgents(detected);
@@ -129,6 +256,11 @@ export const App: React.FC = () => {
         ws = new WebSocket(info.wsUrl);
         ws.onmessage = async (msg) => {
           const event = JSON.parse(String(msg.data)) as BusEvent;
+          if (event.topic === 'hub.canvas.updated') {
+            await loadCanvases();
+            await loadWidgets();
+            return;
+          }
           if (
             event.topic === 'hub.widget.updated' ||
             event.topic === 'hub.widget.deleted' ||
@@ -169,14 +301,25 @@ export const App: React.FC = () => {
           });
         };
 
-        const unlisten = await listen<boolean>('window-focus-changed', (ev) => {
-          setLowPower(!ev.payload);
+        await registerListener<boolean>('window-focus-changed', (focused) => {
+          setLowPower(!focused);
         });
-        if (disposed) {
-          unlisten();
-        } else {
-          unlistenFocus = unlisten;
-        }
+        await registerListener<boolean>('window-visibility-changed', (hidden) => {
+          setNativeWindowHidden(Boolean(hidden));
+        });
+        await registerListener<DesktopSettings>('desktop-settings-changed', (next) => {
+          setDesktopSettings(next);
+          void refreshDesktopState();
+        });
+        await registerListener<string>('canvas-switched', (canvasId) => {
+          void loadWidgets(canvasId);
+        });
+        await registerListener<unknown>('canvas-list-changed', () => {
+          void loadCanvases();
+        });
+        await registerListener<boolean>('open-settings', () => {
+          setSettingsOpen(true);
+        });
       } catch (err) {
         showToast(`底座初始化失败：${err instanceof Error ? err.message : String(err)}`);
       }
@@ -186,22 +329,134 @@ export const App: React.FC = () => {
     return () => {
       disposed = true;
       ws?.close();
-      unlistenFocus?.();
+      for (const fn of unlisteners) {
+        fn();
+      }
     };
-  }, []);
+  }, [loadCanvases, loadWidgets, refreshDesktopState, showToast]);
 
-  const handleLayoutChange = (item: CanvasLayoutItem) => {
-    setBundles((prev) =>
-      prev.map((b) =>
-        b.package.manifest.id === item.widgetId ? { ...b, layout: item } : b,
-      ),
-    );
-    if (isTauriRuntime()) {
-      void invoke('save_layout', { item }).catch(() => {});
+  const handleUpdateDesktopSettings = async (next: DesktopSettings): Promise<boolean> => {
+    if (!isTauriRuntime()) {
+      setDesktopSettings(next);
+      setHotkeyError(null);
+      if (next.alwaysOnTop !== desktopSettings.alwaysOnTop) {
+        showToast(next.alwaysOnTop ? '已开启窗口置顶（Always-on-Top）' : '已取消窗口置顶');
+      } else if (next.framelessGlass !== desktopSettings.framelessGlass) {
+        showToast(next.framelessGlass ? '已开启无边框半透明玻璃态' : '已恢复常规窗口边框');
+      } else if (next.globalHotkey !== desktopSettings.globalHotkey) {
+        showToast(`已更新全局快捷键：${next.globalHotkey}`);
+      }
+      return true;
+    }
+
+    try {
+      const saved = await invoke<DesktopSettings>('update_desktop_settings', { settings: next });
+      setDesktopSettings(saved);
+      await refreshDesktopState();
+      return true;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setHotkeyError(msg);
+      showToast(msg);
+      return false;
     }
   };
 
+  const handleSwitchCanvas = async (canvasId: string) => {
+    if (!isTauriRuntime()) {
+      setDesktopSettings((prev) => ({ ...prev, activeCanvasId: canvasId }));
+      const targetName = canvases.find((c) => c.id === canvasId)?.name ?? canvasId;
+      showToast(`已切换至画布：${targetName}`);
+      return;
+    }
+
+    try {
+      const saved = await invoke<DesktopSettings>('switch_canvas', { canvasId });
+      setDesktopSettings(saved);
+      await loadWidgets(saved.activeCanvasId);
+      const targetName = canvases.find((c) => c.id === saved.activeCanvasId)?.name ?? saved.activeCanvasId;
+      showToast(`已切换至画布：${targetName}`);
+    } catch (err) {
+      showToast(`切换画布失败：${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
+
+  const handleCreateCanvas = async (name: string) => {
+    const clean = name.trim();
+    if (!clean) return;
+    if (!isTauriRuntime()) {
+      const id = `canvas-${Date.now().toString(36)}`;
+      const created: CanvasInfo = { id, name: clean, sortOrder: canvases.length };
+      setCanvases((prev) => [...prev, created]);
+      setDemoLayoutsByCanvas((prev) => ({ ...prev, [id]: [] }));
+      setDesktopSettings((prev) => ({ ...prev, activeCanvasId: id }));
+      showToast(`已新建画布：${clean}`);
+      return;
+    }
+
+    try {
+      const created = await invoke<CanvasInfo>('create_canvas', { name: clean });
+      await loadCanvases();
+      await handleSwitchCanvas(created.id);
+    } catch (err) {
+      showToast(`新建画布失败：${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
+
+  const handleDeleteCanvas = async (canvasId: string) => {
+    if (!isTauriRuntime()) {
+      if (canvasId === 'default') return;
+      setCanvases((prev) => prev.filter((c) => c.id !== canvasId));
+      if (desktopSettings.activeCanvasId === canvasId) {
+        setDesktopSettings((prev) => ({ ...prev, activeCanvasId: 'default' }));
+      }
+      showToast('已删除自定义画布');
+      return;
+    }
+
+    try {
+      await invoke('delete_canvas', { id: canvasId });
+      await loadCanvases();
+      const dto = await refreshDesktopState();
+      await loadWidgets(dto?.settings.activeCanvasId ?? 'default');
+      showToast('已删除自定义画布');
+    } catch (err) {
+      showToast(`删除画布失败：${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
+
+  const handleLayoutChange = (item: CanvasLayoutItem) => {
+    const normalizedItem: CanvasLayoutItem = {
+      ...item,
+      canvasId: item.canvasId ?? desktopSettings.activeCanvasId,
+    };
+    setBundles((prev) =>
+      prev.map((b) =>
+        b.package.manifest.id === normalizedItem.widgetId ? { ...b, layout: normalizedItem } : b,
+      ),
+    );
+    if (!isTauriRuntime()) {
+      const cid = normalizedItem.canvasId ?? 'default';
+      setDemoLayoutsByCanvas((prev) => {
+        const list = prev[cid] ?? [];
+        const exists = list.some((l) => l.widgetId === normalizedItem.widgetId);
+        return {
+          ...prev,
+          [cid]: exists
+            ? list.map((l) => (l.widgetId === normalizedItem.widgetId ? normalizedItem : l))
+            : [...list, normalizedItem],
+        };
+      });
+      return;
+    }
+    void invoke('save_layout', { item: normalizedItem }).catch(() => {});
+  };
+
   const handleExportWidget = async (widgetId: string) => {
+    if (!isTauriRuntime()) {
+      showToast(`预览模式：已模拟导出 ${widgetId}.pulsewidget`);
+      return;
+    }
     try {
       const exportedPath = await invoke<string>('export_widget_package', { widgetId });
       showToast(`已导出分享包：${exportedPath}`);
@@ -213,6 +468,11 @@ export const App: React.FC = () => {
   const handleDeleteWidget = async (widgetId: string) => {
     const ok = window.confirm(`确认删除卡片 "${widgetId}" 及其本地状态？`);
     if (!ok) return;
+    if (!isTauriRuntime()) {
+      setBundles((prev) => prev.filter((b) => b.package.manifest.id !== widgetId));
+      showToast(`已删除卡片 ${widgetId}`);
+      return;
+    }
     try {
       await invoke('delete_widget', { widgetId, confirmed: true });
       await loadWidgets();
@@ -255,9 +515,9 @@ export const App: React.FC = () => {
   };
 
   return (
-    <div className="app-shell">
-      <header className="hud-dock hud-dock-minimal">
-        <div className="hud-left">
+    <div className={`app-shell ${desktopSettings.framelessGlass ? 'glass-mode' : ''}`}>
+      <header className="hud-dock hud-dock-minimal" data-tauri-drag-region>
+        <div className="hud-left" data-tauri-drag-region>
           <span className="hud-brand-mark" />
           <span className="hud-brand">Pulse Hub</span>
         </div>
@@ -286,12 +546,16 @@ export const App: React.FC = () => {
 
       <HybridCanvas
         bundles={bundles}
+        canvases={canvases}
+        activeCanvasId={desktopSettings.activeCanvasId}
         states={states}
         tokens={activeTheme}
         windowHidden={windowHidden}
         lowPower={lowPower}
         pulseSignal={pulseSignal}
         onLayoutChange={handleLayoutChange}
+        onSwitchCanvas={(id) => void handleSwitchCanvas(id)}
+        onCreateCanvas={(name) => void handleCreateCanvas(name)}
         onExportWidget={(id) => void handleExportWidget(id)}
         onDeleteWidget={(id) => void handleDeleteWidget(id)}
       />
@@ -310,9 +574,22 @@ export const App: React.FC = () => {
         open={settingsOpen}
         runtime={runtime}
         activeTheme={activeTheme}
+        desktopSettings={desktopSettings}
+        hotkeyRegistered={hotkeyRegistered}
+        hotkeyError={hotkeyError}
+        canvases={canvases}
         agents={agents}
         agentPref={agentPref}
         onSelectTheme={setThemeId}
+        onUpdateDesktopSettings={handleUpdateDesktopSettings}
+        onSwitchCanvas={(id) => void handleSwitchCanvas(id)}
+        onCreateCanvas={(name) => void handleCreateCanvas(name)}
+        onDeleteCanvas={(id) => void handleDeleteCanvas(id)}
+        onToggleWindowVisibility={() => {
+          if (isTauriRuntime()) {
+            void invoke('toggle_window_visibility');
+          }
+        }}
         onChangeAgentPref={handleUpdateAgentPref}
         onDisconnectAgent={() => void handleDisconnectAgent()}
         onWidgetInstalled={() => void loadWidgets()}

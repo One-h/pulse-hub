@@ -1021,3 +1021,275 @@ body,
   align-items: flex-start;
   gap: 6px;
 }
+
+/* Frameless Frosted Glass Mode */
+html.glass-mode,
+body.glass-mode,
+html.glass-mode #root {
+  background: transparent;
+}
+
+.app-shell.glass-mode {
+  background: color-mix(in srgb, var(--ph-canvas-bg) 56%, transparent);
+  backdrop-filter: blur(26px) saturate(155%);
+  border-radius: 16px;
+  box-shadow: inset 0 0 0 1px var(--ph-border-strong);
+}
+
+.app-shell.glass-mode .hybrid-canvas-root {
+  background-color: transparent;
+}
+
+.app-shell.glass-mode .widget-frame {
+  background: color-mix(in srgb, var(--ph-surface) 78%, transparent);
+  backdrop-filter: blur(18px) saturate(140%);
+  border-color: var(--ph-border-strong);
+}
+
+.app-shell.glass-mode .widget-drag-bar {
+  background: color-mix(in srgb, var(--ph-surface-elevated) 72%, transparent);
+}
+
+.app-shell.glass-mode .schema-card {
+  background: color-mix(in srgb, var(--ph-surface) 64%, transparent);
+}
+
+/* Bottom-Left Canvas Switcher Pill & Popover */
+.canvas-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--ph-text-xs);
+  color: var(--ph-text-primary);
+  font-weight: 500;
+}
+
+.canvas-pill-btn.active {
+  background: var(--ph-accent-soft);
+  color: var(--ph-text-primary);
+}
+
+.canvas-pill-caret {
+  font-size: 9px;
+  opacity: 0.72;
+}
+
+.canvas-quick-popover {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 10px);
+  width: 260px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: var(--ph-radius-md);
+  background: color-mix(in srgb, var(--ph-surface) 95%, transparent);
+  border: 1px solid var(--ph-border-strong);
+  box-shadow: var(--ph-shadow-floating);
+  backdrop-filter: blur(18px);
+}
+
+.canvas-quick-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--ph-text-xs);
+  font-weight: 600;
+  color: var(--ph-text-primary);
+}
+
+.canvas-quick-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.canvas-quick-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: var(--ph-radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ph-text-secondary);
+  font-size: var(--ph-text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.canvas-quick-item:hover {
+  background: var(--ph-surface-elevated);
+  color: var(--ph-text-primary);
+}
+
+.canvas-quick-item.active {
+  background: var(--ph-accent-soft);
+  border-color: color-mix(in srgb, var(--ph-accent) 40%, transparent);
+  color: var(--ph-text-primary);
+}
+
+.canvas-quick-create {
+  display: flex;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--ph-border);
+}
+
+.canvas-quick-create input {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  border-radius: var(--ph-radius-sm);
+  border: 1px solid var(--ph-border-strong);
+  background: var(--ph-canvas-bg);
+  color: var(--ph-text-primary);
+  font-size: var(--ph-text-xs);
+}
+
+.canvas-quick-create input:focus {
+  outline: none;
+  border-color: var(--ph-accent);
+}
+
+/* Settings Window & Tray Controls */
+.setting-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 8px 10px;
+  border-radius: var(--ph-radius-sm);
+  background: var(--ph-surface);
+  border: 1px solid var(--ph-border);
+  cursor: pointer;
+}
+
+.setting-toggle-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.setting-toggle-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--ph-text-sm);
+  font-weight: 500;
+  color: var(--ph-text-primary);
+}
+
+.setting-toggle-desc {
+  font-size: var(--ph-text-xs);
+  color: var(--ph-text-secondary);
+  line-height: 1.45;
+}
+
+.setting-switch {
+  appearance: none;
+  -webkit-appearance: none;
+  flex-shrink: 0;
+  width: 36px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--ph-border-strong);
+  border: 1px solid var(--ph-border);
+  position: relative;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.setting-switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--ph-text-primary);
+  transition: transform 140ms ease;
+}
+
+.setting-switch:checked {
+  background: var(--ph-accent);
+  border-color: var(--ph-accent);
+}
+
+.setting-switch:checked::after {
+  transform: translateX(16px);
+}
+
+.setting-row-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.hotkey-status-pill {
+  font-family: var(--ph-font-mono);
+  font-size: var(--ph-text-xs);
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--ph-border);
+}
+
+.hotkey-status-pill.ok {
+  color: var(--ph-success);
+  background: color-mix(in srgb, var(--ph-success) 14%, transparent);
+  border-color: color-mix(in srgb, var(--ph-success) 35%, transparent);
+}
+
+.hotkey-status-pill.warn {
+  color: var(--ph-warning);
+  background: color-mix(in srgb, var(--ph-warning) 14%, transparent);
+  border-color: color-mix(in srgb, var(--ph-warning) 35%, transparent);
+}
+
+.hotkey-status-pill.muted {
+  color: var(--ph-text-muted);
+  background: var(--ph-surface);
+}
+
+.chip-btn-active {
+  border-color: var(--ph-accent);
+  background: var(--ph-accent-soft);
+  color: var(--ph-text-primary);
+}
+
+.canvas-manage-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 170px;
+  overflow-y: auto;
+}
+
+.canvas-row-active {
+  border-color: color-mix(in srgb, var(--ph-accent) 45%, transparent);
+}
+
+.canvas-row-select {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: none;
+  background: transparent;
+  color: var(--ph-text-primary);
+  font-size: var(--ph-text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.canvas-row-id {
+  font-family: var(--ph-font-mono);
+  font-size: var(--ph-text-xs);
+  color: var(--ph-text-muted);
+}
