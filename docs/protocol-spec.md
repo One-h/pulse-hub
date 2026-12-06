@@ -26,6 +26,7 @@ my-widget/
   "author": "agent:claude-code",
   "renderer": "canvas-worker",
   "defaultSize": { "w": 320, "h": 180 },
+  "defaultPinned": false,
   "topics": ["system.gpu", "alerts.gpu"],
   "sources": [
     {
@@ -369,7 +370,7 @@ export function render(ctx, state, dt, meta) {
 | :--- | :--- | :--- |
 | `topic.list` | Read | 列出当前存在的 Topic 及最近活跃时间 |
 | `topic.inspect` | Read | 获取指定 Topic 最近 N 条脱敏数据样本，供 Agent 理解数据结构 |
-| `widget.list` | Read | 列出已安装卡片、布局、`canvasGeometry` 画布间距常量与每张卡片外框 `renderedBoxes` |
+| `widget.list` | Read | 列出已安装卡片、布局（含可选 `pinned`）、`canvasGeometry` 画布间距常量与每张卡片外框 `renderedBoxes` |
 | `widget.read` | Read | 读取指定卡片的 `manifest.json`、`logic.js`、`view.js`/`view.html`、当前 `state` 与外框 `chrome` 高度元数据 |
 | `widget.write` | Write（新增权限需确认） | 创建或更新卡片包；自动触发 Schema 校验与静态扫描 |
 | `widget.verify` | Read / Sandbox | 将指定卡片放进前端沙箱喂样本数据试跑 1 帧，返回报错栈、单帧耗时及是否通过 |
@@ -377,8 +378,8 @@ export function render(ctx, state, dt, meta) {
 | `widget.delete` | High（需确认） | 删除指定卡片实例 |
 | `canvas.list` | Read | 列出所有画布及排序信息 |
 | `canvas.create` | Write | 创建新的自定义画布 |
-| `canvas.layout` | Write | 调整卡片坐标、内容区尺寸（`w`/`h`）与可见性，并返回更新后的外框 `renderedBoxes` |
-| `canvas.auto_layout` | Write | 按 `grid` / `masonry` / `focus` 自动排版卡片并返回 `items` 与外框 `renderedBoxes` |
+| `canvas.layout` | Write | 调整卡片坐标、内容区尺寸（`w`/`h`）、可见性与视口固定 `pinned`，并返回更新后的外框 `renderedBoxes` |
+| `canvas.auto_layout` | Write | 按 `grid` / `masonry` / `focus` 自动排版未固定卡片（自动跳过 `pinned: true` 悬浮卡）并返回 `items` 与外框 `renderedBoxes` |
 | `canvas.context` | Read | 读取目标画布（默认当前活跃画布）所有开启 AI 共享的卡片摘要，或按 `widgetId` 获取单卡完整脱敏详情、Topic 与最近 N 条总线事件 |
 | `acp.list` | Read | 跨画布列出 ACP 会话（自动识别 `activeCanvasId`，将当前画布会话始终置顶，其余按 `updatedAt` 倒序），返回高密度摘要元数据 |
 | `acp.read` | Read | 按 `sessionId` 读取指定 ACP 会话的基础元数据、待审批权限列表与统一结构化时间线（支持摘要模式与完整工具输入/输出展开），实现跨引擎可读 |
@@ -398,10 +399,10 @@ export function render(ctx, state, dt, meta) {
 
 `widget.list` 除兼容保留 `widgets` 与 `layouts` 外，新增返回：
 - `canvasGeometry`：`{ safeOriginX: 60, safeOriginY: 80, recommendedGap: 24, gridSnap: 20, headerHeight: 30, defaultActionBarHeight: 40, frameBorderPx: 2 }`（`safeOriginY: 80` 用于避让顶部悬浮 Dock）。
-- `renderedBoxes`：每条布局对应的 `{ canvasId, widgetId, visible, zIndex, renderedBox, chrome }`。
+- `renderedBoxes`：每条布局对应的 `{ canvasId, widgetId, visible, zIndex, pinned, renderedBox, chrome }`。
 
 `widget.read` 额外返回 `chrome: { headerHeight, actionBarHeight, borderPx }`（卡片不存在时为 `null`）。
-`canvas.layout` 接收 `{ canvasId?, items }` 并返回 `{ ok, count, renderedBoxes }`，便于 Agent 单次往返核对边距；**画布仍允许有意叠放/重叠卡片，不会拒绝或强行推开重叠坐标**。当 Agent 希望避免重叠时，下一张卡片应放置在 `y >= renderedBox.y + renderedBox.height + recommendedGap`（首行 `y >= safeOriginY`）。
+`canvas.layout` 接收 `{ canvasId?, items }`（其中每项支持可选 `pinned?: boolean`，缺省为 `false`；当 `pinned: true` 时，`x` / `y` 表示相对画布视口左上角的固定坐标且渲染缩放恒为 `1`，`canvas.auto_layout` 会自动跳过所有已固定卡片）并返回 `{ ok, count, renderedBoxes }`，便于 Agent 单次往返核对边距；**画布仍允许有意叠放/重叠卡片，不会拒绝或强行推开重叠坐标**。当 Agent 希望避免重叠时，下一张卡片应放置在 `y >= renderedBox.y + renderedBox.height + recommendedGap`（首行 `y >= safeOriginY`）。
 
 ### 3.2 Human-in-the-Loop 交互卡片契约（`ui.ask` & `ui.present`）
 

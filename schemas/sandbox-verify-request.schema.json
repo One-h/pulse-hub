@@ -519,6 +519,9 @@
         "configSchema": {
           "default": null
         },
+        "defaultPinned": {
+          "type": "boolean"
+        },
         "defaultSize": {
           "$ref": "#/definitions/WidgetSize"
         },

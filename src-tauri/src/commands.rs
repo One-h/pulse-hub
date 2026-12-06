@@ -9,7 +9,7 @@ use core_bus::{
     normalize_engine_id, ActionExecutionResult, AgentTaskState, AiActionBackfillOutcome, EventBus,
 };
 use core_protocol::{
-    compute_auto_layout, detect_available_agents, infer_acp_engine,
+    compute_auto_layout_for_layouts, detect_available_agents, infer_acp_engine,
     resolve_agent_command_for_engine, run_acp_prompt_once, AcpAgentConfig, AcpEvent, AcpRunOutcome,
     AcpSessionSpec, AutoLayoutStrategy, DetectedAcpAgent,
 };
@@ -330,14 +330,14 @@ pub fn auto_layout_canvas(
         .unwrap_or(DEFAULT_CANVAS_ID);
     let strat = AutoLayoutStrategy::parse(Some(&strategy));
     let all_widgets = ctx.bus.store().list_widgets().map_err(|e| e.to_string())?;
+    let existing_layouts = ctx
+        .bus
+        .store()
+        .list_layouts_for_canvas(cid)
+        .map_err(|e| e.to_string())?;
     let widgets = if cid == DEFAULT_CANVAS_ID {
         all_widgets
     } else {
-        let existing_layouts = ctx
-            .bus
-            .store()
-            .list_layouts_for_canvas(cid)
-            .map_err(|e| e.to_string())?;
         all_widgets
             .into_iter()
             .filter(|w| {
@@ -347,7 +347,8 @@ pub fn auto_layout_canvas(
             })
             .collect()
     };
-    let mut items = compute_auto_layout(&widgets, strat, columns, None);
+    let mut items =
+        compute_auto_layout_for_layouts(&widgets, &existing_layouts, strat, columns, None);
     for item in &mut items {
         item.canvas_id = cid.to_string();
         ctx.bus
@@ -487,12 +488,21 @@ pub async fn import_widget_zip(
         let _ = ctx.bus.store().upsert_layout(&CanvasLayoutItem {
             canvas_id: cid.to_string(),
             widget_id: pkg.manifest.id.clone(),
-            x: 60.0 + (idx % 3) as f64 * 360.0,
-            y: 80.0 + (idx / 3) as f64 * 240.0,
+            x: if pkg.manifest.default_pinned {
+                20.0
+            } else {
+                60.0 + (idx % 3) as f64 * 360.0
+            },
+            y: if pkg.manifest.default_pinned {
+                80.0
+            } else {
+                80.0 + (idx / 3) as f64 * 240.0
+            },
             w: pkg.manifest.default_size.w,
             h: pkg.manifest.default_size.h,
             visible: true,
             z_index: next_z,
+            pinned: pkg.manifest.default_pinned,
         });
     }
     ctx.bus
@@ -640,6 +650,7 @@ pub async fn acp_create_session(
         h: args.h.unwrap_or(DEFAULT_ACP_CARD_HEIGHT).max(140),
         visible: true,
         z_index: next_z,
+        pinned: args.pinned.unwrap_or(false),
         status: AcpSessionStatus::Idle,
         last_error: None,
         created_at: now,
@@ -679,6 +690,16 @@ pub fn acp_update_session_layout(
         return Err("ACP session card dimensions must be > 0".into());
     }
     let visible = args.visible.unwrap_or(true);
+    let pinned = match args.pinned {
+        Some(flag) => flag,
+        None => ctx
+            .bus
+            .store()
+            .get_acp_session(&args.session_id)
+            .ok()
+            .flatten()
+            .is_some_and(|s| s.pinned),
+    };
     let updated = ctx
         .bus
         .store()
@@ -692,6 +713,7 @@ pub fn acp_update_session_layout(
                 h: args.h,
                 visible,
                 z_index: args.z_index.unwrap_or(1),
+                pinned,
             },
             EventBus::now_ms(),
         )

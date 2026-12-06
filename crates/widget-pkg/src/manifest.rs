@@ -814,6 +814,8 @@ pub struct WidgetManifest {
     pub i18n: Option<HashMap<String, WidgetLocaleBundle>>,
     #[serde(default = "crate::default_true")]
     pub allow_ai_read: bool,
+    #[serde(default, skip_serializing_if = "crate::is_false")]
+    pub default_pinned: bool,
 }
 
 /// Validate a target Event Bus topic for a `bus_publish` action, rejecting empty, malformed,
@@ -1141,6 +1143,7 @@ mod tests {
             notification_presets: vec![],
             i18n: None,
             allow_ai_read: true,
+            default_pinned: false,
         }
     }
 

@@ -8,6 +8,11 @@ import type {
 import type { DesignTokens } from '../theme/tokens';
 import { computeRenderedBox } from './cardGeometry';
 import { isLayoutVisibleOnCanvas } from './canvasSync';
+import {
+  clampPinnedPosition,
+  type PinnedSafeInsets,
+  type ViewportDimensions,
+} from './pinnedLayout';
 import type { ViewportState } from './Viewport';
 import {
   computePulseFrameState,
@@ -39,6 +44,7 @@ export interface VisibleWidgetNode {
   topics: readonly string[];
   sourceTopics: readonly string[];
   box: RenderedBox;
+  pinned?: boolean;
 }
 
 export interface DerivedPulseEdge {
@@ -120,6 +126,7 @@ export function collectVisibleWidgetNodes(
   bundles: readonly WidgetBundleDto[],
   activeCanvasId: string,
   overridesByWidgetId?: ReadonlyMap<string, LayoutOverride>,
+  pinnedBounds?: { viewportSize: ViewportDimensions; insets?: Partial<PinnedSafeInsets> },
 ): VisibleWidgetNode[] {
   const nodes: VisibleWidgetNode[] = [];
   for (const bundle of bundles) {
@@ -127,6 +134,7 @@ export function collectVisibleWidgetNodes(
       continue;
     }
     const base = bundle.layout as CanvasLayoutItem;
+    const pinned = Boolean(base.pinned);
     const id = bundle.package.manifest.id;
     const override = overridesByWidgetId?.get(id);
     const effectiveLayout = override
@@ -138,11 +146,25 @@ export function collectVisibleWidgetNodes(
         }
       : base;
 
+    let box = computeRenderedBox(effectiveLayout, bundle.package);
+    if (pinned && pinnedBounds) {
+      const clamped = clampPinnedPosition(
+        box.x,
+        box.y,
+        box.width,
+        box.height,
+        pinnedBounds.viewportSize,
+        pinnedBounds.insets,
+      );
+      box = { ...box, x: clamped.x, y: clamped.y };
+    }
+
     nodes.push({
       widgetId: id,
       topics: bundle.package.manifest.topics ?? [],
       sourceTopics: (bundle.package.manifest.sources ?? []).map((src) => src.topic),
-      box: computeRenderedBox(effectiveLayout, bundle.package),
+      box,
+      pinned,
     });
   }
   return nodes;
@@ -156,27 +178,42 @@ export function collectVisibleAcpNodes(
   sessions: readonly AcpSessionCardRecord[],
   activeCanvasId: string,
   overridesBySessionId?: ReadonlyMap<string, LayoutOverride>,
+  pinnedBounds?: { viewportSize: ViewportDimensions; insets?: Partial<PinnedSafeInsets> },
 ): VisibleWidgetNode[] {
   const nodes: VisibleWidgetNode[] = [];
   for (const session of sessions) {
     if (!session.visible || (session.canvasId || 'default') !== activeCanvasId) {
       continue;
     }
+    const pinned = Boolean(session.pinned);
     const override = overridesBySessionId?.get(session.sessionId);
     const x = session.x + (override?.dx ?? 0);
     const y = session.y + (override?.dy ?? 0);
     const width = override?.w ?? session.w;
     const contentHeight = Math.max(140, override?.h ?? session.h);
+    let box: RenderedBox = {
+      x,
+      y,
+      width,
+      height: 32 + contentHeight,
+    };
+    if (pinned && pinnedBounds) {
+      const clamped = clampPinnedPosition(
+        box.x,
+        box.y,
+        box.width,
+        box.height,
+        pinnedBounds.viewportSize,
+        pinnedBounds.insets,
+      );
+      box = { ...box, x: clamped.x, y: clamped.y };
+    }
     nodes.push({
       widgetId: session.sessionId,
       topics: [],
       sourceTopics: [],
-      box: {
-        x,
-        y,
-        width,
-        height: 32 + contentHeight,
-      },
+      box,
+      pinned,
     });
   }
   return nodes;
@@ -648,11 +685,20 @@ export function renderPulseTopologyCanvas(params: RenderPulseCanvasParams): void
   }
 
   const screenBoxById = new Map<string, RenderedBox>();
+  const nodeById = new Map<string, VisibleWidgetNode>();
   for (const node of visibleNodes) {
+    nodeById.set(node.widgetId, node);
     screenBoxById.set(
       node.widgetId,
       screenBoxOverrides?.get(node.widgetId) ??
-        projectRenderedBoxToScreen(node.box, viewport, stageOrigin),
+        (node.pinned
+          ? {
+              x: stageOrigin.x + node.box.x,
+              y: stageOrigin.y + node.box.y,
+              width: node.box.width,
+              height: node.box.height,
+            }
+          : projectRenderedBoxToScreen(node.box, viewport, stageOrigin)),
     );
   }
 
@@ -695,7 +741,6 @@ export function renderPulseTopologyCanvas(params: RenderPulseCanvasParams): void
   }
 
   const safeScale = viewport.scale > 0 ? viewport.scale : 1;
-  const borderRadius = tokens.radii.md * safeScale;
   const winningArrivals = coalesceCardArrivalPulses(activePulses, nowMs);
 
   for (const pulse of activePulses) {
@@ -708,6 +753,8 @@ export function renderPulseTopologyCanvas(params: RenderPulseCanvasParams): void
     const sourceBox = pulse.sourceWidgetId ? screenBoxById.get(pulse.sourceWidgetId) ?? null : null;
     if (pulse.kind === 'widget-to-widget' && !sourceBox) continue;
 
+    const targetScale = nodeById.get(pulse.targetWidgetId)?.pinned ? 1 : safeScale;
+    const targetBorderRadius = tokens.radii.md * targetScale;
     const geom = computePulseBezierGeometry(pulse.kind, sourceBox, targetBox, hubOrigin);
     const arrivalWinner = winningArrivals.get(pulse.targetWidgetId);
     drawFiberOpticPulseBeam(ctx, {
@@ -719,8 +766,8 @@ export function renderPulseTopologyCanvas(params: RenderPulseCanvasParams): void
         width: targetBox.width,
         height: targetBox.height,
       },
-      scale: safeScale,
-      borderRadius,
+      scale: targetScale,
+      borderRadius: targetBorderRadius,
       accentColor: pulse.color,
       mode: tokens.mode,
       includePerimeterSpread: !frameState.isArriving || arrivalWinner?.pulse.id === pulse.id,

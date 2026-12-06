@@ -4,9 +4,20 @@ import {
   createInitialAcpRuntimeState,
   type AcpSessionRuntimeState,
 } from '../canvas-runtime/acpSessionTimeline';
+import {
+  getVisibleBarActions,
+  WIDGET_ACTION_BAR_HEIGHT,
+  WIDGET_FRAME_BORDER_PX,
+  WIDGET_HEADER_HEIGHT,
+} from '../canvas-runtime/cardGeometry';
 import { computeEdgeAdaptedLayout } from '../canvas-runtime/AutoLayout';
 import { deriveEffectiveInteractionMode } from '../canvas-runtime/canvasInteraction';
 import { isLayoutVisibleOnCanvas } from '../canvas-runtime/canvasSync';
+import {
+  PINNED_SAFE_INSETS,
+  toggleLayoutPinned,
+  type PinnedSafeInsets,
+} from '../canvas-runtime/pinnedLayout';
 import { toCssTransform, type ViewportState } from '../canvas-runtime/Viewport';
 import type {
   AcpPermissionDecision,
@@ -30,6 +41,7 @@ import {
   type PulseSignal,
 } from './PulseOverlayCanvas';
 import { WidgetCardFrame, type WidgetAlertHighlight } from './WidgetCardFrame';
+import '../styles/pinned-cards.css';
 
 export { isCanvasPanTarget } from '../hooks/useCanvasGestures';
 export type { PulseFeedItem, PulseSignal } from './PulseOverlayCanvas';
@@ -170,6 +182,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
       ? { width: window.innerWidth, height: window.innerHeight }
       : { width: 1280, height: 800 },
   );
+  const [safePinnedInsets, setSafePinnedInsets] = useState<PinnedSafeInsets>(PINNED_SAFE_INSETS);
   const [arrivingWidgets, setArrivingWidgets] = useState<ReadonlyMap<string, string>>(
     () => new Map(),
   );
@@ -189,6 +202,25 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const hudRect = document.querySelector('.hud-dock')?.getBoundingClientRect();
+    const bottomRect = document.querySelector('.bottom-dock')?.getBoundingClientRect();
+    const nextTop =
+      hudRect && hudRect.height > 0
+        ? Math.max(PINNED_SAFE_INSETS.top, Math.ceil(hudRect.bottom + 8))
+        : PINNED_SAFE_INSETS.top;
+    const nextBottom =
+      bottomRect && bottomRect.height > 0
+        ? Math.max(PINNED_SAFE_INSETS.bottom, Math.ceil(viewportSize.height - bottomRect.top + 8))
+        : PINNED_SAFE_INSETS.bottom;
+    setSafePinnedInsets((prev) =>
+      prev.top === nextTop && prev.bottom === nextBottom
+        ? prev
+        : { ...prev, top: nextTop, bottom: nextBottom },
+    );
+  }, [viewportSize.height, viewportSize.width, activeCanvasId]);
 
   useEffect(() => {
     onViewportChangeRef.current({ offsetX: 0, offsetY: 0, scale: 1 });
@@ -311,6 +343,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
     visibleIdSet,
     viewport,
     viewportSize,
+    pinnedSafeInsets: safePinnedInsets,
     marqueeMode,
     spaceHeld,
     windowHidden,
@@ -334,6 +367,123 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
     pulseOverlayRef.current?.setHoveredWidgetId(widgetId);
   }, []);
 
+  const resolveCardOuterSize = useCallback(
+    (cardId: string, w: number, h: number, hasActions: boolean) => {
+      const el = cardFrameRefs.current.get(cardId);
+      if (el && el.offsetWidth > 0 && el.offsetHeight > 0) {
+        return { w: el.offsetWidth, h: el.offsetHeight };
+      }
+      return {
+        w: w + WIDGET_FRAME_BORDER_PX,
+        h:
+          h +
+          WIDGET_HEADER_HEIGHT +
+          (hasActions ? WIDGET_ACTION_BAR_HEIGHT : 0) +
+          WIDGET_FRAME_BORDER_PX,
+      };
+    },
+    [],
+  );
+
+  const computeMaxPinnedZIndex = useCallback(() => {
+    const widgetMax = visibleBundles.reduce(
+      (max, b) => (b.layout.pinned ? Math.max(max, b.layout.zIndex) : max),
+      0,
+    );
+    return visibleAcpSessions.reduce(
+      (max, s) => (s.pinned ? Math.max(max, s.zIndex) : max),
+      widgetMax,
+    );
+  }, [visibleBundles, visibleAcpSessions]);
+
+  const handleTogglePinWidget = useCallback(
+    (widgetId: string) => {
+      const target = visibleBundles.find((b) => b.package.manifest.id === widgetId);
+      if (!target) return;
+      const targetPinned = !target.layout.pinned;
+      const hasActions = getVisibleBarActions(target.package.manifest).length > 0;
+      const outerSize = resolveCardOuterSize(
+        widgetId,
+        target.layout.w,
+        target.layout.h,
+        hasActions,
+      );
+      const converted = toggleLayoutPinned(
+        target.layout,
+        viewport,
+        targetPinned,
+        viewportSize,
+        outerSize,
+        safePinnedInsets,
+      );
+      const nextLayout: CanvasLayoutItem = targetPinned
+        ? { ...converted, zIndex: Math.max(converted.zIndex, computeMaxPinnedZIndex() + 1) }
+        : converted;
+      onLayoutChange(nextLayout, { persist: true });
+    },
+    [
+      computeMaxPinnedZIndex,
+      onLayoutChange,
+      resolveCardOuterSize,
+      safePinnedInsets,
+      viewport,
+      viewportSize,
+      visibleBundles,
+    ],
+  );
+
+  const handleTogglePinAcpSession = useCallback(
+    (sessionId: string) => {
+      const target = visibleAcpSessions.find((s) => s.sessionId === sessionId);
+      if (!target) return;
+      const targetPinned = !target.pinned;
+      const outerSize = resolveCardOuterSize(sessionId, target.w, target.h, false);
+      const converted = toggleLayoutPinned(
+        acpRecordToCanvasLayoutItem(target),
+        viewport,
+        targetPinned,
+        viewportSize,
+        outerSize,
+        safePinnedInsets,
+      );
+      const nextLayout: CanvasLayoutItem = targetPinned
+        ? { ...converted, zIndex: Math.max(converted.zIndex, computeMaxPinnedZIndex() + 1) }
+        : converted;
+      onAcpLayoutChange?.(nextLayout, { persist: true });
+    },
+    [
+      computeMaxPinnedZIndex,
+      onAcpLayoutChange,
+      resolveCardOuterSize,
+      safePinnedInsets,
+      viewport,
+      viewportSize,
+      visibleAcpSessions,
+    ],
+  );
+
+  const stageBundles = useMemo(
+    () => visibleBundles.filter((b) => !b.layout.pinned),
+    [visibleBundles],
+  );
+  const pinnedBundles = useMemo(
+    () => visibleBundles.filter((b) => Boolean(b.layout.pinned)),
+    [visibleBundles],
+  );
+  const stageAcpSessions = useMemo(
+    () => visibleAcpSessions.filter((s) => !s.pinned),
+    [visibleAcpSessions],
+  );
+  const pinnedAcpSessions = useMemo(
+    () => visibleAcpSessions.filter((s) => Boolean(s.pinned)),
+    [visibleAcpSessions],
+  );
+
+  const pinnedViewportBounds = useMemo(
+    () => ({ viewportSize, insets: safePinnedInsets }),
+    [viewportSize, safePinnedInsets],
+  );
+
   const rootClassNames = [
     'hybrid-canvas-root',
     effectiveMode === 'space-pan'
@@ -350,6 +500,88 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
 
   const { t } = useI18n();
   const cardPointerEventsEnabled = !spaceHeld && !gestures.isInteracting;
+
+  const renderWidgetCard = (bundle: WidgetBundleDto & { layout: CanvasLayoutItem }) => {
+    const id = bundle.package.manifest.id;
+    return (
+      <WidgetCardFrame
+        key={`${activeCanvasId}:${id}`}
+        bundle={bundle}
+        widgetState={states[id] ?? bundle.state?.state ?? EMPTY_STATE}
+        widgetConfig={configs[id] ?? bundle.config?.config ?? null}
+        secretKeySet={secretKeySet}
+        tokens={tokens}
+        windowHidden={windowHidden}
+        lowPower={lowPower}
+        cardPointerEventsEnabled={cardPointerEventsEnabled}
+        isSelected={gestures.selectedIds.has(id)}
+        alertHighlight={highlightedWidgets?.[id]}
+        dragPreview={gestures.dragPreview}
+        resizingPreview={gestures.resizingPreview}
+        arrivingColor={pulseTopologyEnabled ? arrivingWidgets.get(id) : undefined}
+        runningActionKey={runningActionKey}
+        lastActionOutcome={lastActionOutcome}
+        aiRun={aiRunsByWidget?.[id] ?? null}
+        lastAdoptedAiAction={lastAdoptedAiAction}
+        onCancelAiAction={onCancelAiAction}
+        onCopyAiResult={onCopyAiResult}
+        onAdoptAiResult={onAdoptAiResult}
+        onDismissAiResult={onDismissAiResult}
+        registerFrameRef={registerFrameRef}
+        onHoverWidget={handleHoverWidget}
+        onShiftSelectPointerDown={gestures.handleCardShiftSelectPointerDown}
+        onDragStart={gestures.handleCardDragStart}
+        onResizeStart={gestures.handleCardResizeStart}
+        onUpdateWidgetState={onUpdateWidgetState}
+        onOpenConfig={onOpenConfig}
+        onOpenWidgetNotifications={onOpenWidgetNotifications}
+        onDismissWidgetHighlight={onDismissWidgetHighlight}
+        onTriggerAction={onTriggerAction}
+        onTriggerActionById={onTriggerActionById}
+        onSandboxStateUpdate={onSandboxStateUpdate}
+        onRemixWidget={onRemixWidget}
+        onRemoveFromCanvas={onRemoveFromCanvas}
+        onExportWidget={onExportWidget}
+        onDeleteWidget={onDeleteWidget}
+        onTogglePin={handleTogglePinWidget}
+        pinnedViewportBounds={pinnedViewportBounds}
+        onRequestUnhide={onRequestUnhide}
+      />
+    );
+  };
+
+  const renderAcpCard = (session: AcpSessionCardRecord) => (
+    <AcpSessionCard
+      key={`${activeCanvasId}:acp:${session.sessionId}`}
+      session={session}
+      runtime={
+        acpRuntimeById[session.sessionId] ??
+        createInitialAcpRuntimeState(session.status, session.lastError ?? null)
+      }
+      activeCanvasId={activeCanvasId}
+      activeCanvasName={activeCanvasName}
+      windowHidden={windowHidden}
+      isSelected={gestures.selectedIds.has(session.sessionId)}
+      arrivingColor={pulseTopologyEnabled ? arrivingWidgets.get(session.sessionId) : undefined}
+      dragPreview={gestures.dragPreview}
+      resizingPreview={gestures.resizingPreview}
+      cardRefCallback={registerFrameRef}
+      onShiftSelectPointerDown={gestures.handleCardShiftSelectPointerDown}
+      onDragStart={gestures.handleCardDragStart}
+      onResizeStart={(rec, e) => gestures.handleCardResizeStart(acpRecordToCanvasLayoutItem(rec), e)}
+      onTogglePin={onAcpLayoutChange ? handleTogglePinAcpSession : undefined}
+      pinnedViewportBounds={pinnedViewportBounds}
+      onOpenFocus={(sid) => onOpenAcpFocus?.(sid)}
+      onDelete={(sid) => onDeleteAcpSession?.(sid)}
+      onSendPrompt={(sid, text) => onSendAcpPrompt?.(sid, text)}
+      onCancelTurn={(sid) => onCancelAcpTurn?.(sid)}
+      onRespondPermission={(sid, reqId, decision) =>
+        onRespondAcpPermission?.(sid, reqId, decision)
+      }
+      onRunQueuedPrompt={(sid, idx) => onRunAcpQueuedPrompt?.(sid, idx)}
+      onRemoveQueuedPrompt={(sid, idx) => onRemoveAcpQueuedPrompt?.(sid, idx)}
+    />
+  );
 
   return (
     <div
@@ -370,6 +602,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
         visibleAcpSessions={visibleAcpSessions}
         viewport={viewport}
         viewportSize={viewportSize}
+        pinnedSafeInsets={safePinnedInsets}
         tokens={tokens}
         windowHidden={windowHidden}
         pulseTopologyEnabled={pulseTopologyEnabled}
@@ -387,84 +620,17 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
         onPointerDownCapture={gestures.handleStagePointerDownCapture}
         onClickCapture={gestures.handleStageClickCapture}
       >
-        {visibleBundles.map((bundle) => {
-          const id = bundle.package.manifest.id;
-          return (
-            <WidgetCardFrame
-              key={`${activeCanvasId}:${id}`}
-              bundle={bundle}
-              widgetState={states[id] ?? bundle.state?.state ?? EMPTY_STATE}
-              widgetConfig={configs[id] ?? bundle.config?.config ?? null}
-              secretKeySet={secretKeySet}
-              tokens={tokens}
-              windowHidden={windowHidden}
-              lowPower={lowPower}
-              cardPointerEventsEnabled={cardPointerEventsEnabled}
-              isSelected={gestures.selectedIds.has(id)}
-              alertHighlight={highlightedWidgets?.[id]}
-              dragPreview={gestures.dragPreview}
-              resizingPreview={gestures.resizingPreview}
-              arrivingColor={pulseTopologyEnabled ? arrivingWidgets.get(id) : undefined}
-              runningActionKey={runningActionKey}
-              lastActionOutcome={lastActionOutcome}
-              aiRun={aiRunsByWidget?.[id] ?? null}
-              lastAdoptedAiAction={lastAdoptedAiAction}
-              onCancelAiAction={onCancelAiAction}
-              onCopyAiResult={onCopyAiResult}
-              onAdoptAiResult={onAdoptAiResult}
-              onDismissAiResult={onDismissAiResult}
-              registerFrameRef={registerFrameRef}
-              onHoverWidget={handleHoverWidget}
-              onShiftSelectPointerDown={gestures.handleCardShiftSelectPointerDown}
-              onDragStart={gestures.handleCardDragStart}
-              onResizeStart={gestures.handleCardResizeStart}
-              onUpdateWidgetState={onUpdateWidgetState}
-              onOpenConfig={onOpenConfig}
-              onOpenWidgetNotifications={onOpenWidgetNotifications}
-              onDismissWidgetHighlight={onDismissWidgetHighlight}
-              onTriggerAction={onTriggerAction}
-              onTriggerActionById={onTriggerActionById}
-              onSandboxStateUpdate={onSandboxStateUpdate}
-              onRemixWidget={onRemixWidget}
-              onRemoveFromCanvas={onRemoveFromCanvas}
-              onExportWidget={onExportWidget}
-              onDeleteWidget={onDeleteWidget}
-              onRequestUnhide={onRequestUnhide}
-            />
-          );
-        })}
-        {visibleAcpSessions.map((session) => (
-          <AcpSessionCard
-            key={`${activeCanvasId}:acp:${session.sessionId}`}
-            session={session}
-            runtime={
-              acpRuntimeById[session.sessionId] ??
-              createInitialAcpRuntimeState(session.status, session.lastError ?? null)
-            }
-            activeCanvasId={activeCanvasId}
-            activeCanvasName={activeCanvasName}
-            windowHidden={windowHidden}
-            isSelected={gestures.selectedIds.has(session.sessionId)}
-            arrivingColor={pulseTopologyEnabled ? arrivingWidgets.get(session.sessionId) : undefined}
-            dragPreview={gestures.dragPreview}
-            resizingPreview={gestures.resizingPreview}
-            cardRefCallback={registerFrameRef}
-            onShiftSelectPointerDown={gestures.handleCardShiftSelectPointerDown}
-            onDragStart={gestures.handleCardDragStart}
-            onResizeStart={(rec, e) =>
-              gestures.handleCardResizeStart(acpRecordToCanvasLayoutItem(rec), e)
-            }
-            onOpenFocus={(sid) => onOpenAcpFocus?.(sid)}
-            onDelete={(sid) => onDeleteAcpSession?.(sid)}
-            onSendPrompt={(sid, text) => onSendAcpPrompt?.(sid, text)}
-            onCancelTurn={(sid) => onCancelAcpTurn?.(sid)}
-            onRespondPermission={(sid, reqId, decision) =>
-              onRespondAcpPermission?.(sid, reqId, decision)
-            }
-            onRunQueuedPrompt={(sid, idx) => onRunAcpQueuedPrompt?.(sid, idx)}
-            onRemoveQueuedPrompt={(sid, idx) => onRemoveAcpQueuedPrompt?.(sid, idx)}
-          />
-        ))}
+        {stageBundles.map(renderWidgetCard)}
+        {stageAcpSessions.map(renderAcpCard)}
+      </div>
+
+      <div
+        className="pinned-cards-layer"
+        onPointerDownCapture={gestures.handleStagePointerDownCapture}
+        onClickCapture={gestures.handleStageClickCapture}
+      >
+        {pinnedBundles.map(renderWidgetCard)}
+        {pinnedAcpSessions.map(renderAcpCard)}
       </div>
 
       {gestures.marqueeBox && (

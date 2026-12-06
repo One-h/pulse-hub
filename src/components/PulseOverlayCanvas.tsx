@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import type { PinnedSafeInsets } from '../canvas-runtime/pinnedLayout';
 import {
   collectVisibleAcpNodes,
   collectVisibleWidgetNodes,
@@ -50,6 +51,7 @@ interface PulseOverlayCanvasProps {
   visibleAcpSessions?: AcpSessionCardRecord[];
   viewport: ViewportState;
   viewportSize: { width: number; height: number };
+  pinnedSafeInsets?: PinnedSafeInsets;
   tokens: DesignTokens;
   windowHidden: boolean;
   pulseTopologyEnabled: boolean;
@@ -100,6 +102,7 @@ export const PulseOverlayCanvas = React.forwardRef<
       visibleAcpSessions = [],
       viewport,
       viewportSize,
+      pinnedSafeInsets,
       tokens,
       windowHidden,
       pulseTopologyEnabled,
@@ -116,6 +119,10 @@ export const PulseOverlayCanvas = React.forwardRef<
 
     const viewportRef = useRef(viewport);
     viewportRef.current = viewport;
+    const viewportSizeRef = useRef(viewportSize);
+    viewportSizeRef.current = viewportSize;
+    const pinnedSafeInsetsRef = useRef(pinnedSafeInsets);
+    pinnedSafeInsetsRef.current = pinnedSafeInsets;
     const activeCanvasIdRef = useRef(activeCanvasId);
     activeCanvasIdRef.current = activeCanvasId;
     const bundlesRef = useRef(bundles);
@@ -181,16 +188,22 @@ export const PulseOverlayCanvas = React.forwardRef<
         const prev = overrides.get(rp.id) ?? {};
         overrides.set(rp.id, { ...prev, w: rp.w, h: rp.h });
       }
+      const pinnedCtx = {
+        viewportSize: viewportSizeRef.current,
+        insets: pinnedSafeInsetsRef.current,
+      };
       return [
         ...collectVisibleWidgetNodes(
           visibleBundlesRef.current,
           activeCanvasIdRef.current,
           overrides.size > 0 ? overrides : undefined,
+          pinnedCtx,
         ),
         ...collectVisibleAcpNodes(
           visibleAcpSessionsRef.current,
           activeCanvasIdRef.current,
           overrides.size > 0 ? overrides : undefined,
+          pinnedCtx,
         ),
       ];
     }, []);

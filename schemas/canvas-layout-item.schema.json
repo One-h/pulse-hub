@@ -19,6 +19,10 @@
       "format": "uint32",
       "minimum": 0.0
     },
+    "pinned": {
+      "default": false,
+      "type": "boolean"
+    },
     "visible": {
       "default": true,
       "type": "boolean"

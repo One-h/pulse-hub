@@ -81,6 +81,7 @@ fn bundled_starter_widgets() -> Vec<(WidgetPackage, CanvasLayoutItem)> {
                 h: 200,
                 visible: true,
                 z_index: 1,
+                pinned: false,
             },
         ),
         (
@@ -94,6 +95,7 @@ fn bundled_starter_widgets() -> Vec<(WidgetPackage, CanvasLayoutItem)> {
                 h: 180,
                 visible: true,
                 z_index: 2,
+                pinned: false,
             },
         ),
     ]
@@ -135,6 +137,7 @@ fn seed_or_schedule_widgets(bus: &EventBus, widgets_dir: &Path) {
                 h: 220,
                 visible: true,
                 z_index: 1,
+                pinned: false,
             });
         }
     }
