@@ -29,13 +29,18 @@ export interface DataSourceSpec {
 export interface ActionSpec {
   id: string;
   label: string;
-  type: string;
+  type?: string;
+  kind?: string | null;
   url?: string;
   method?: string;
   requiresConfirm?: boolean;
   headers?: Record<string, string>;
   body?: unknown;
   topic?: string | null;
+  promptTemplate?: string | null;
+  cwd?: string | null;
+  resultTopic?: string | null;
+  resultTarget?: string | null;
 }
 
 export interface WidgetPermissions {
@@ -149,6 +154,7 @@ export interface DesktopSettings {
   activeCanvasId: string;
   edgeSummon: EdgeSummonConfig;
   maxActiveHtmlSandboxes: number;
+  defaultCwd?: string | null;
 }
 
 export interface WidgetStateRecord {
@@ -425,4 +431,41 @@ export interface HitlInboxSnapshot {
   pendingAskCount: number;
   totalCount: number;
   hasAttention: boolean;
+}
+
+export type CardAiStreamEventKind =
+  | 'started'
+  | 'thoughtChunk'
+  | 'textChunk'
+  | 'toolCall'
+  | 'permissionApproved'
+  | 'completed'
+  | 'cancelled'
+  | 'error';
+
+export interface WidgetAiStreamEvent {
+  runId: string;
+  widgetId: string;
+  actionId: string;
+  label: string;
+  cwd: string;
+  kind: CardAiStreamEventKind;
+  text?: string;
+  title?: string;
+  status?: string;
+  structured?: unknown;
+  stopReason?: string;
+  resultTopic?: string | null;
+  resultTarget?: string | null;
+  backfilledState?: Record<string, unknown> | null;
+  publishedEvent?: BusEvent | null;
+  message?: string;
+}
+
+export interface StartWidgetAiActionResp {
+  runId: string;
+  widgetId: string;
+  actionId: string;
+  label: string;
+  cwd: string;
 }

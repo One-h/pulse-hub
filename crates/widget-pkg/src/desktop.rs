@@ -203,6 +203,8 @@ pub struct DesktopSettings {
     pub edge_summon: EdgeSummonConfig,
     #[serde(default = "default_max_active_html_sandboxes")]
     pub max_active_html_sandboxes: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_cwd: Option<String>,
 }
 
 impl Default for DesktopSettings {
@@ -216,6 +218,7 @@ impl Default for DesktopSettings {
             active_canvas_id: default_canvas_id(),
             edge_summon: EdgeSummonConfig::default(),
             max_active_html_sandboxes: default_max_active_html_sandboxes(),
+            default_cwd: None,
         }
     }
 }
@@ -344,6 +347,17 @@ impl DesktopSettings {
         }
 
         self.max_active_html_sandboxes = self.max_active_html_sandboxes.clamp(1, 12);
+        if let Some(raw_cwd) = self.default_cwd.take() {
+            let trimmed = raw_cwd.trim();
+            if crate::config::contains_control_chars(trimmed) {
+                return Err(WidgetPkgError::InvalidManifest(
+                    "defaultCwd contains forbidden control characters".into(),
+                ));
+            }
+            if !trimmed.is_empty() {
+                self.default_cwd = Some(trimmed.to_string());
+            }
+        }
         Ok(self)
     }
 }

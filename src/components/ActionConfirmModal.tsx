@@ -1,4 +1,5 @@
 import React from 'react';
+import { resolveActionKind } from '../canvas-runtime/aiActionRuntime';
 import type { ActionSpec, WidgetBundleDto } from '../generated/protocol';
 
 export interface PendingActionConfirm {
@@ -22,7 +23,9 @@ export const ActionConfirmModal: React.FC<ActionConfirmModalProps> = ({
 }) => {
   if (!pending) return null;
   const { bundle, action } = pending;
-  const isBusPublish = action.type === 'bus_publish';
+  const kind = resolveActionKind(action);
+  const isBusPublish = kind === 'bus_publish';
+  const isAiPrompt = kind === 'ai_prompt';
 
   return (
     <div className="modal-backdrop" onClick={busy ? undefined : onCancel}>
@@ -57,13 +60,25 @@ export const ActionConfirmModal: React.FC<ActionConfirmModalProps> = ({
             <strong>{action.label}</strong>
           </div>
           <div className="action-confirm-row">
-            <span className="action-confirm-label">{isBusPublish ? '动作类型' : '请求方法'}</span>
+            <span className="action-confirm-label">
+              {isBusPublish || isAiPrompt ? '动作类型' : '请求方法'}
+            </span>
             <code className="action-method-badge">
-              {isBusPublish ? 'EVENT BUS' : (action.method ?? 'POST').toUpperCase()}
+              {isBusPublish
+                ? 'EVENT BUS'
+                : isAiPrompt
+                  ? 'AI PROMPT (ACP)'
+                  : (action.method ?? 'POST').toUpperCase()}
             </code>
           </div>
           <div className="action-confirm-url">
-            <code>{isBusPublish ? `topic: ${action.topic ?? ''}` : action.url ?? ''}</code>
+            <code>
+              {isBusPublish
+                ? `topic: ${action.topic ?? ''}`
+                : isAiPrompt
+                  ? `cwd: ${action.cwd ?? '继承卡片/全局工作目录'}`
+                  : action.url ?? ''}
+            </code>
           </div>
         </div>
 
@@ -71,6 +86,10 @@ export const ActionConfirmModal: React.FC<ActionConfirmModalProps> = ({
           {isBusPublish ? (
             <>
               确认后将向本地 Event Bus 主题 <code>{action.topic ?? ''}</code> 发布结构化事件，供画布订阅卡片与 Agent 消费。
+            </>
+          ) : isAiPrompt ? (
+            <>
+              确认后将使用工作目录 <code>{action.cwd ?? '默认工作目录'}</code> 调用已配置的默认 ACP 引擎，并将结果回填至当前卡片。
             </>
           ) : (
             <>

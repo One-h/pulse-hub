@@ -6,7 +6,7 @@
   "author": "pulse-hub",
   "renderer": "schema",
   "defaultSize": { "w": 440, "h": 480 },
-  "topics": ["system.pulse", "focus.timer", "notes.updated", "kanban.updated"],
+  "topics": ["system.pulse", "focus.timer", "notes.updated", "kanban.updated", "briefing.standup"],
   "sources": [
     {
       "id": "briefing-host-pulse",
@@ -40,5 +40,15 @@
       "overrideBorder": { "type": "string", "title": "边框色覆盖" }
     }
   },
-  "actions": []
+  "actions": [
+    {
+      "id": "generate_standup",
+      "label": "生成今日站会播报",
+      "kind": "ai_prompt",
+      "promptTemplate": "请结合每日研发简报卡片的实时上下文与工作目录 {{cwd}}：\n{{toContext}}\n\n请用中文生成一份可直接用于站会的今日播报，包含：\n- **昨日 / 已完成**\n- **今日重点计划**\n- **当前关注指标与潜在风险**",
+      "resultTopic": "briefing.standup",
+      "resultTarget": "state.standupDraft",
+      "requiresConfirm": false
+    }
+  ]
 }

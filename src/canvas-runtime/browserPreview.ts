@@ -15,6 +15,7 @@ import type {
   WidgetManifest,
   WidgetPermissions,
 } from '../generated/protocol';
+import { actionRequiresConfirm, resolveActionKind } from './aiActionRuntime';
 import { upsertCanvasLayoutMap } from './canvasSync';
 
 const PREVIEW_CANVASES_KEY = 'pulse-hub:preview:canvases';
@@ -423,11 +424,12 @@ export async function executePreviewAction(
   if (!action) {
     throw new Error(`action '${actionId}' not found on widget '${bundle.package.manifest.id}'`);
   }
-  if (action.requiresConfirm !== false && !confirmed) {
+  if (actionRequiresConfirm(action) && !confirmed) {
     throw new Error(`confirmation required before executing action '${action.id}'`);
   }
 
-  if (action.type === 'bus_publish') {
+  const kind = resolveActionKind(action);
+  if (kind === 'bus_publish') {
     const topicCheck = validateBusPublishTopic(action.topic);
     if (!topicCheck.ok) {
       throw new Error(topicCheck.error);
@@ -461,8 +463,8 @@ export async function executePreviewAction(
     };
   }
 
-  if (action.type !== 'http_webhook') {
-    throw new Error(`unsupported action type '${action.type}'`);
+  if (kind !== 'http_webhook') {
+    throw new Error(`unsupported action type '${kind}'`);
   }
 
   const check = validateActionUrlPermissions(action.url ?? '', bundle.package.manifest.permissions);

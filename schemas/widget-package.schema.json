@@ -32,12 +32,17 @@
       "type": "object",
       "required": [
         "id",
-        "label",
-        "type"
+        "label"
       ],
       "properties": {
         "body": {
           "default": null
+        },
+        "cwd": {
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "headers": {
           "default": {},
@@ -49,6 +54,12 @@
         "id": {
           "type": "string"
         },
+        "kind": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "label": {
           "type": "string"
         },
@@ -56,9 +67,27 @@
           "default": "POST",
           "type": "string"
         },
+        "promptTemplate": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "requiresConfirm": {
           "default": true,
           "type": "boolean"
+        },
+        "resultTarget": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "resultTopic": {
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "topic": {
           "type": [

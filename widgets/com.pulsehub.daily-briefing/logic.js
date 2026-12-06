@@ -59,6 +59,11 @@ export function onEvent(event, state = {}, config = {}) {
     typeof state?.latestSnippet === 'string'
       ? state.latestSnippet
       : 'Run `pnpm schema:check` and capture multi-theme UI evidence before PR.';
+  let standupDraft = typeof state?.standupDraft === 'string' ? state.standupDraft : '';
+  let activateStandupTab = false;
+  if (event?.source === 'ui:ai_action' && standupDraft.trim()) {
+    activateStandupTab = true;
+  }
 
   const prevCadence = Array.isArray(state?.cadence)
     ? state.cadence
@@ -115,6 +120,26 @@ export function onEvent(event, state = {}, config = {}) {
             time: formatClock(event.ts),
             level: 'info',
             message: `notes.updated · ${typeof p.title === 'string' ? p.title : 'Scratchpad synced'}`,
+          },
+        ])
+        .slice(-8);
+    } else if (event?.topic === 'briefing.standup') {
+      const nextDraft =
+        typeof p.text === 'string' && p.text.trim()
+          ? p.text.trim()
+          : typeof p.result === 'string' && p.result.trim()
+            ? p.result.trim()
+            : '';
+      if (nextDraft) {
+        standupDraft = nextDraft;
+        activateStandupTab = true;
+      }
+      nextLogs = prevLogs
+        .concat([
+          {
+            time: formatClock(event.ts),
+            level: 'ok',
+            message: 'briefing.standup · AI 站会播报已生成',
           },
         ])
         .slice(-8);
@@ -192,6 +217,8 @@ export function onEvent(event, state = {}, config = {}) {
     openTasks,
     doneTasks,
     latestSnippet,
+    ...(standupDraft ? { standupDraft } : {}),
+    ...(state?.aiActionMeta ? { aiActionMeta: state.aiActionMeta } : {}),
     cadence: nextCadence,
     logs: nextLogs,
     footer: `SchemaCard · 0 FPS · synced ${formatClock(event?.ts)}`,
@@ -263,6 +290,7 @@ export function onEvent(event, state = {}, config = {}) {
         type: 'tabs',
         id: 'briefing-tabs',
         defaultTab: 'overview',
+        ...(activateStandupTab && standupDraft.trim() ? { activeTab: 'standup' } : {}),
         tabs: [
           {
             id: 'overview',
@@ -359,6 +387,22 @@ export function onEvent(event, state = {}, config = {}) {
               },
             ],
           },
+          ...(standupDraft.trim()
+            ? [
+                {
+                  id: 'standup',
+                  label: 'AI 站会',
+                  badge: 'AI',
+                  blocks: [
+                    {
+                      type: 'markdown',
+                      id: 'briefing-standup-md',
+                      content: standupDraft,
+                    },
+                  ],
+                },
+              ]
+            : []),
         ],
       },
     ],

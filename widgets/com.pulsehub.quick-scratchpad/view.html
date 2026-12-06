@@ -643,7 +643,9 @@
             statusNotice =
               res.actionId === 'publish_snippet'
                 ? '✓ 已发布到 notes.updated'
-                : '✓ 笔记已保存并同步总线';
+                : res.actionId === 'organize_todos'
+                  ? '✓ 待办清单已生成（可复制或采纳）'
+                  : '✓ 笔记已保存并同步总线';
             statusTone = 'ok';
           } else {
             statusNotice = '✕ ' + (res?.error || '操作取消');
@@ -651,6 +653,34 @@
           }
           render();
         });
+        if (typeof window.pulseHub.onActionAdopt === 'function') {
+          window.pulseHub.onActionAdopt((adopted) => {
+            const text = typeof adopted?.text === 'string' ? adopted.text.trim() : '';
+            if (!text) return;
+            const notes = getNotes();
+            const todoNote = {
+              id: 'ai-todos',
+              tag: '待办',
+              pinned: true,
+              title: 'AI Todo Checklist',
+              content: text,
+            };
+            const exists = notes.some((item) => item.id === 'ai-todos');
+            const nextNotes = exists
+              ? notes.map((item) => (item.id === 'ai-todos' ? todoNote : item))
+              : [todoNote, ...notes];
+            state.activeNoteId = 'ai-todos';
+            state.viewMode = 'preview';
+            persistState(nextNotes, {
+              activeNoteId: 'ai-todos',
+              viewMode: 'preview',
+              aiTodoDraft: text,
+            });
+            statusNotice = '✓ 已采纳 AI 待办清单';
+            statusTone = 'ok';
+            render();
+          });
+        }
       }
 
       render();

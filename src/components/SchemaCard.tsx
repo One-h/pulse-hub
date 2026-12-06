@@ -351,7 +351,7 @@ function renderMarkdownInline(nodes: MarkdownInlineNode[], keyPrefix: string): R
   });
 }
 
-const MarkdownBlockView: React.FC<{ block: MarkdownBlock }> = ({ block }) => {
+export const MarkdownBlockView: React.FC<{ block: MarkdownBlock }> = ({ block }) => {
   const nodes = useMemo(
     () => parseSafeMarkdown(typeof block.content === 'string' ? block.content : ''),
     [block.content],

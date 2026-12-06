@@ -238,6 +238,10 @@ export function loadPreviewDesktopSettings(): DesktopSettings {
             : DEFAULT_DESKTOP_SETTINGS.activeCanvasId,
         edgeSummon: sanitizeEdgeSummonConfig(parsed.edgeSummon),
         maxActiveHtmlSandboxes: normalizeMaxActiveHtmlSandboxes(parsed.maxActiveHtmlSandboxes),
+        defaultCwd:
+          typeof parsed.defaultCwd === 'string' && parsed.defaultCwd.trim()
+            ? parsed.defaultCwd.trim()
+            : null,
       };
     }
   } catch {

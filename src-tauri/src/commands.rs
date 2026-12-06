@@ -1,23 +1,27 @@
 use crate::desktop;
 use crate::state::{
     remove_widget_from_disk, write_widget_to_disk, AcpConnectArgs, AcpStatusDto, ActiveAcpSession,
-    AppContext, DesktopStateDto, RuntimeInfo, WidgetBundleDto,
+    AdoptWidgetAiActionArgs, AppContext, DesktopStateDto, RuntimeInfo, StartWidgetAiActionArgs,
+    StartWidgetAiActionResp, WidgetAiStreamEvent, WidgetBundleDto,
 };
-use core_bus::{normalize_engine_id, ActionExecutionResult, AgentTaskState, EventBus};
+use core_bus::{
+    normalize_engine_id, ActionExecutionResult, AgentTaskState, AiActionBackfillOutcome, EventBus,
+};
 use core_protocol::{
-    compute_auto_layout, detect_available_agents, AcpAgentConfig, AcpClient, AcpEvent,
-    AutoLayoutStrategy, DetectedAcpAgent,
+    compute_auto_layout, detect_available_agents, run_acp_prompt_once, AcpAgentConfig, AcpClient,
+    AcpEvent, AcpRunOutcome, AutoLayoutStrategy, DetectedAcpAgent,
 };
 use serde_json::{json, Value};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 use tauri::{AppHandle, Emitter, State};
 use uuid::Uuid;
 use widget_pkg::{
-    BusEvent, CanvasInfo, CanvasLayoutItem, DesktopSettings, EdgeDirection, HitlAskResult,
-    HitlAskSubmission, HitlInboxSnapshot, NotificationHistoryEntry, NotificationRule,
-    NotificationSettings, NotificationTriggerEvent, TopicSummary, WidgetConfigRecord,
-    WidgetPackage, DEFAULT_CANVAS_ID, MAX_NOTIFICATION_HISTORY,
+    expand_tilde_path, render_ai_prompt_template, resolve_action_cwd, BusEvent, CanvasInfo,
+    CanvasLayoutItem, DesktopSettings, EdgeDirection, HitlAskResult, HitlAskSubmission,
+    HitlInboxSnapshot, NotificationHistoryEntry, NotificationRule, NotificationSettings,
+    NotificationTriggerEvent, TopicSummary, WidgetConfigRecord, WidgetPackage, DEFAULT_CANVAS_ID,
+    MAX_NOTIFICATION_HISTORY,
 };
 
 #[tauri::command]
@@ -555,12 +559,26 @@ pub async fn acp_connect(
     ctx.bus.clear_in_app_acp_sessions();
 
     let acp_engine = infer_acp_engine(&args.command, &args.args);
-    let cwd = args.cwd.unwrap_or_else(|| {
-        std::env::current_dir()
-            .unwrap_or_else(|_| PathBuf::from("."))
-            .to_string_lossy()
-            .to_string()
-    });
+    let default_settings_cwd = desktop::load_or_default_settings(&ctx).default_cwd;
+    let cwd = args
+        .cwd
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(expand_tilde_path)
+        .or_else(|| {
+            default_settings_cwd
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(expand_tilde_path)
+        })
+        .unwrap_or_else(|| {
+            std::env::current_dir()
+                .unwrap_or_else(|_| PathBuf::from("."))
+                .to_string_lossy()
+                .to_string()
+        });
     let config = AcpAgentConfig {
         command: args.command.clone(),
         args: args.args,
@@ -668,6 +686,351 @@ pub async fn acp_disconnect(ctx: State<'_, AppContext>) -> Result<(), String> {
     }
     ctx.bus.clear_in_app_acp_sessions();
     Ok(())
+}
+
+fn resolve_fallback_working_dir() -> String {
+    if let Ok(cwd) = std::env::current_dir() {
+        if cwd != Path::new("/") && cwd.is_dir() {
+            return cwd.to_string_lossy().to_string();
+        }
+    }
+    std::env::var("HOME")
+        .or_else(|_| std::env::var("USERPROFILE"))
+        .unwrap_or_else(|_| ".".to_string())
+}
+
+#[tauri::command]
+pub async fn start_widget_ai_action(
+    app: AppHandle,
+    ctx: State<'_, AppContext>,
+    args: StartWidgetAiActionArgs,
+) -> Result<StartWidgetAiActionResp, String> {
+    let pkg = ctx
+        .bus
+        .store()
+        .get_widget(&args.widget_id)
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| format!("widget '{}' not found", args.widget_id))?;
+
+    let action = pkg
+        .manifest
+        .actions
+        .iter()
+        .find(|a| a.id == args.action_id)
+        .cloned()
+        .ok_or_else(|| {
+            format!(
+                "action '{}' not found on widget '{}'",
+                args.action_id, args.widget_id
+            )
+        })?;
+
+    if action.effective_kind() != "ai_prompt" {
+        return Err(format!(
+            "action '{}' has type '{}', expected 'ai_prompt'",
+            action.id,
+            action.effective_kind()
+        ));
+    }
+
+    if action.requires_confirm && !args.confirmed {
+        return Err(format!(
+            "confirmation required before executing action '{}'",
+            action.id
+        ));
+    }
+
+    let tpl = action
+        .prompt_template
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+        .ok_or_else(|| format!("ai_prompt action '{}' missing promptTemplate", action.id))?;
+
+    let effective_config = ctx
+        .bus
+        .load_effective_config(&pkg)
+        .map_err(|e| e.to_string())?;
+    let desktop_settings = desktop::load_or_default_settings(&ctx);
+    let fallback_cwd = resolve_fallback_working_dir();
+
+    let cwd = resolve_action_cwd(
+        &action,
+        &pkg.manifest.config_schema,
+        &effective_config,
+        desktop_settings.default_cwd.as_deref(),
+        &fallback_cwd,
+    )
+    .map_err(|e| e.to_string())?;
+
+    if !Path::new(&cwd).is_dir() {
+        return Err(format!("工作目录不存在：{cwd}"));
+    }
+
+    let state_val = match args.current_state {
+        Some(val) if val.is_object() => val,
+        _ => ctx
+            .bus
+            .store()
+            .get_widget_state(&args.widget_id)
+            .map_err(|e| e.to_string())?
+            .map(|rec| rec.state)
+            .unwrap_or_else(|| json!({})),
+    };
+
+    let rendered_prompt = render_ai_prompt_template(
+        tpl,
+        &pkg.manifest,
+        &state_val,
+        &pkg.manifest.config_schema,
+        &effective_config,
+        &cwd,
+        args.payload.as_ref(),
+    )
+    .map_err(|e| e.to_string())?;
+
+    let (agent_cmd, agent_args) = if let Some(cmd) = args
+        .agent_command
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        (cmd.to_string(), args.agent_args.clone())
+    } else if let Some(installed) = detect_available_agents().into_iter().find(|a| a.installed) {
+        (installed.command, installed.args)
+    } else {
+        return Err("未检测到可用的本地 ACP Agent，请在「设置 → Agent (ACP)」中配置命令".into());
+    };
+
+    let acp_engine = infer_acp_engine(&agent_cmd, &agent_args);
+    let run_id = format!("ai-{}", &Uuid::new_v4().simple().to_string()[..12]);
+    let (cancel_tx, cancel_rx) = tokio::sync::oneshot::channel::<()>();
+    ctx.ai_action_runs
+        .lock()
+        .await
+        .insert(run_id.clone(), cancel_tx);
+
+    let resp = StartWidgetAiActionResp {
+        run_id: run_id.clone(),
+        widget_id: args.widget_id.clone(),
+        action_id: action.id.clone(),
+        label: action.label.clone(),
+        cwd: cwd.clone(),
+    };
+
+    let bus = ctx.bus.clone();
+    let runs_map = ctx.ai_action_runs.clone();
+    let mcp_url = ctx.runtime.mcp_url.clone();
+    let mcp_token = ctx.runtime.token.clone();
+    let widget_id = args.widget_id;
+    let action_label = action.label.clone();
+    let action_id = action.id.clone();
+    let result_topic = action.result_topic.clone();
+    let result_target = action.result_target.clone();
+    let app_for_task = app.clone();
+
+    tokio::spawn(async move {
+        let emit_event = |evt: WidgetAiStreamEvent| {
+            let _ = app_for_task.emit("widget-ai-event", evt);
+        };
+        let make_base = |kind: &str| WidgetAiStreamEvent {
+            run_id: run_id.clone(),
+            widget_id: widget_id.clone(),
+            action_id: action_id.clone(),
+            label: action_label.clone(),
+            cwd: cwd.clone(),
+            kind: kind.to_string(),
+            text: None,
+            title: None,
+            status: None,
+            structured: None,
+            stop_reason: None,
+            result_topic: result_topic.clone(),
+            result_target: result_target.clone(),
+            backfilled_state: None,
+            published_event: None,
+            message: None,
+        };
+
+        emit_event(make_base("started"));
+
+        let session_key = format!("card-action:{run_id}");
+        if let Some(engine) = acp_engine {
+            bus.update_in_app_acp_session(
+                engine,
+                &session_key,
+                AgentTaskState::Running,
+                Some(&action_label),
+            );
+        }
+
+        let (acp_tx, mut acp_rx) = tokio::sync::mpsc::unbounded_channel::<AcpEvent>();
+        let app_for_stream = app_for_task.clone();
+        let stream_run_id = run_id.clone();
+        let stream_widget_id = widget_id.clone();
+        let stream_action_id = action_id.clone();
+        let stream_label = action_label.clone();
+        let stream_cwd = cwd.clone();
+        let forwarder = tokio::spawn(async move {
+            while let Some(evt) = acp_rx.recv().await {
+                let mut payload = WidgetAiStreamEvent {
+                    run_id: stream_run_id.clone(),
+                    widget_id: stream_widget_id.clone(),
+                    action_id: stream_action_id.clone(),
+                    label: stream_label.clone(),
+                    cwd: stream_cwd.clone(),
+                    kind: String::new(),
+                    text: None,
+                    title: None,
+                    status: None,
+                    structured: None,
+                    stop_reason: None,
+                    result_topic: None,
+                    result_target: None,
+                    backfilled_state: None,
+                    published_event: None,
+                    message: None,
+                };
+                match evt {
+                    AcpEvent::TextChunk { text } => {
+                        payload.kind = "textChunk".into();
+                        payload.text = Some(text);
+                    }
+                    AcpEvent::ThoughtChunk { text } => {
+                        payload.kind = "thoughtChunk".into();
+                        payload.text = Some(text);
+                    }
+                    AcpEvent::ToolCall { title, status } => {
+                        payload.kind = "toolCall".into();
+                        payload.title = Some(title);
+                        payload.status = Some(status);
+                    }
+                    AcpEvent::PermissionApproved { title } => {
+                        payload.kind = "permissionApproved".into();
+                        payload.title = Some(title);
+                    }
+                    AcpEvent::Error { message } => {
+                        payload.kind = "error".into();
+                        payload.message = Some(message);
+                    }
+                    AcpEvent::TurnFinished { .. } => continue,
+                }
+                let _ = app_for_stream.emit("widget-ai-event", payload);
+            }
+        });
+
+        let acp_cfg = AcpAgentConfig {
+            command: agent_cmd,
+            args: agent_args,
+            cwd: cwd.clone(),
+        };
+        let run_res = run_acp_prompt_once(
+            &acp_cfg,
+            &mcp_url,
+            &mcp_token,
+            &rendered_prompt,
+            cancel_rx,
+            acp_tx,
+        )
+        .await;
+
+        let _ = forwarder.await;
+        runs_map.lock().await.remove(&run_id);
+        if let Some(engine) = acp_engine {
+            bus.update_in_app_acp_session(engine, &session_key, AgentTaskState::Done, None);
+        }
+
+        match run_res {
+            Ok(AcpRunOutcome::Cancelled) => {
+                emit_event(make_base("cancelled"));
+            }
+            Ok(AcpRunOutcome::Completed(output)) => {
+                match bus.apply_widget_ai_action_result(
+                    &widget_id,
+                    &action,
+                    &cwd,
+                    &output.text,
+                    output.structured.as_ref(),
+                    Some(state_val),
+                    false,
+                    false,
+                ) {
+                    Ok(backfill) => {
+                        let mut done = make_base("completed");
+                        done.text = Some(output.text);
+                        done.structured = output.structured;
+                        done.stop_reason = Some(output.stop_reason);
+                        done.backfilled_state = backfill.backfilled_state;
+                        done.published_event = backfill.published_event;
+                        emit_event(done);
+                    }
+                    Err(err) => {
+                        let mut fail = make_base("error");
+                        fail.message = Some(err.to_string());
+                        emit_event(fail);
+                    }
+                }
+            }
+            Err(err) => {
+                let mut fail = make_base("error");
+                fail.message = Some(err.to_string());
+                emit_event(fail);
+            }
+        }
+    });
+
+    Ok(resp)
+}
+
+#[tauri::command]
+pub async fn cancel_widget_ai_action(
+    ctx: State<'_, AppContext>,
+    run_id: String,
+) -> Result<bool, String> {
+    let tx = ctx.ai_action_runs.lock().await.remove(&run_id);
+    if let Some(sender) = tx {
+        let _ = sender.send(());
+        return Ok(true);
+    }
+    Ok(false)
+}
+
+#[tauri::command]
+pub fn adopt_widget_ai_action(
+    ctx: State<'_, AppContext>,
+    args: AdoptWidgetAiActionArgs,
+) -> Result<AiActionBackfillOutcome, String> {
+    let pkg = ctx
+        .bus
+        .store()
+        .get_widget(&args.widget_id)
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| format!("widget '{}' not found", args.widget_id))?;
+
+    let action = pkg
+        .manifest
+        .actions
+        .iter()
+        .find(|a| a.id == args.action_id)
+        .cloned()
+        .ok_or_else(|| {
+            format!(
+                "action '{}' not found on widget '{}'",
+                args.action_id, args.widget_id
+            )
+        })?;
+
+    ctx.bus
+        .apply_widget_ai_action_result(
+            &args.widget_id,
+            &action,
+            &args.cwd,
+            &args.text,
+            args.structured.as_ref(),
+            args.current_state,
+            true,
+            true,
+        )
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]

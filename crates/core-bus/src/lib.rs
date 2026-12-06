@@ -12,7 +12,8 @@ pub use agent_monitor::{
     WaitingTaskItem, AGENT_PUSH_TOPIC, AGENT_STATUS_DEFAULT_TOPIC,
 };
 pub use bus::{
-    effective_poll_interval, ActionExecutionResult, EventBus, SandboxVerifyBroker, TopicSummary,
+    effective_poll_interval, ActionExecutionResult, AiActionBackfillOutcome, EventBus,
+    SandboxVerifyBroker, TopicSummary,
 };
 pub use error::BusError;
 pub use hitl::HitlCoordinator;
@@ -690,7 +691,7 @@ mod tests {
                         "Bearer {{secret:webhook_tok}}".into(),
                     )]),
                     body: Some(json!({ "force": true })),
-                    topic: None,
+                    ..ActionSpec::default()
                 }],
                 notification_presets: vec![],
             },
@@ -1866,6 +1867,7 @@ mod tests {
                         headers: HashMap::new(),
                         body: Some(json!({ "action": "move_task" })),
                         topic: Some("kanban.updated".into()),
+                        ..ActionSpec::default()
                     },
                     ActionSpec {
                         id: "confirm_publish".into(),
@@ -1877,6 +1879,7 @@ mod tests {
                         headers: HashMap::new(),
                         body: Some(json!({ "action": "confirm_publish" })),
                         topic: Some("kanban.updated".into()),
+                        ..ActionSpec::default()
                     },
                 ],
                 notification_presets: vec![],
@@ -2350,5 +2353,79 @@ mod tests {
         );
 
         bus.stop_widget_sources(&pkg.manifest.id);
+    }
+
+    #[test]
+    fn ai_action_backfill_persists_state_path_and_publishes_result_topic() {
+        let store = StateStore::open_in_memory().expect("store");
+        let secrets = Arc::new(MemorySecretResolver::default());
+        let proxy = NetworkProxy::new(secrets).expect("proxy");
+        let bus = EventBus::new(store.clone(), proxy);
+        let mut rx = bus.subscribe();
+
+        let action: ActionSpec = serde_json::from_value(json!({
+            "id": "summarize",
+            "label": "总结改动 / 起草 Commit",
+            "kind": "ai_prompt",
+            "promptTemplate": "Summarize {{cwd}}",
+            "resultTopic": "dev.git.summary",
+            "resultTarget": "state.aiSummary"
+        }))
+        .expect("parse ai_prompt action");
+
+        let pkg = WidgetPackage {
+            manifest: WidgetManifest {
+                schema_version: "1.0".into(),
+                id: "com.pulsehub.ai-backfill-test".into(),
+                name: "AI Backfill Test".into(),
+                version: "0.1.0".into(),
+                author: "test".into(),
+                renderer: RendererKind::Schema,
+                default_size: WidgetSize { w: 320, h: 200 },
+                topics: vec!["dev.git.summary".into()],
+                sources: vec![],
+                permissions: WidgetPermissions::default(),
+                config_schema: json!({}),
+                actions: vec![action.clone()],
+                notification_presets: vec![],
+            },
+            logic_js: None,
+            view_js: "export function render() { return false; }".into(),
+            view_html: None,
+        };
+        store.upsert_widget(&pkg, 1000).expect("upsert");
+
+        let outcome = bus
+            .apply_widget_ai_action_result(
+                &pkg.manifest.id,
+                &action,
+                "/tmp/demo-repo",
+                "feat(ui): add one-click AI actions",
+                None,
+                Some(json!({ "title": "demo-repo" })),
+                false,
+                false,
+            )
+            .expect("apply backfill");
+
+        let state = outcome.backfilled_state.expect("state persisted");
+        assert_eq!(state["title"], "demo-repo");
+        assert_eq!(state["aiSummary"], "feat(ui): add one-click AI actions");
+        assert_eq!(state["aiActionMeta"]["actionId"], "summarize");
+        assert_eq!(state["aiActionMeta"]["cwd"], "/tmp/demo-repo");
+
+        let saved = store
+            .get_widget_state(&pkg.manifest.id)
+            .expect("db")
+            .expect("saved state");
+        assert_eq!(
+            saved.state["aiSummary"],
+            "feat(ui): add one-click AI actions"
+        );
+
+        let evt = rx.try_recv().expect("resultTopic published");
+        assert_eq!(evt.topic, "dev.git.summary");
+        assert_eq!(evt.payload["cwd"], "/tmp/demo-repo");
+        assert_eq!(evt.payload["text"], "feat(ui): add one-click AI actions");
     }
 }

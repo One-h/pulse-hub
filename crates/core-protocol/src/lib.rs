@@ -3,7 +3,8 @@ pub mod layout;
 pub mod mcp;
 
 pub use acp::{
-    detect_available_agents, resolve_command_path, AcpAgentConfig, AcpClient, AcpError, AcpEvent,
+    detect_available_agents, extract_structured_json, resolve_command_path, run_acp_prompt_once,
+    AcpAgentConfig, AcpClient, AcpError, AcpEvent, AcpPromptRunOutput, AcpRunOutcome,
     DetectedAcpAgent,
 };
 pub use layout::{
@@ -502,8 +503,7 @@ mod tests {
                     method: "GET".into(),
                     requires_confirm: false,
                     headers: std::collections::HashMap::new(),
-                    body: None,
-                    topic: None,
+                    ..ActionSpec::default()
                 }],
                 notification_presets: vec![],
             },

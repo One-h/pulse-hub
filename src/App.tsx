@@ -15,10 +15,11 @@ import { HitlTray } from './components/HitlTray';
 import { HybridCanvas } from './components/HybridCanvas';
 import { SettingsModal, type SettingsTab } from './components/SettingsModal';
 import { WidgetConfigModal } from './components/WidgetConfigModal';
-import type { BusEvent, EdgeDirection, WidgetBundleDto } from './generated/protocol';
+import type { ActionSpec, BusEvent, EdgeDirection, WidgetBundleDto } from './generated/protocol';
 import { useAgentSession, type ToastTone } from './hooks/useAgentSession';
 import { useBusEvents } from './hooks/useBusEvents';
 import { useCanvasState } from './hooks/useCanvasState';
+import { useCardAiActions } from './hooks/useCardAiActions';
 import { isTauriRuntime, useDesktopSettings } from './hooks/useDesktopSettings';
 import { useEdgeSummon } from './hooks/useEdgeSummon';
 import { useHitlInbox } from './hooks/useHitlInbox';
@@ -69,6 +70,14 @@ export const App: React.FC<AppProps> = ({
   const dispatchEventsRef = useRef<
     (events: BusEvent[], targetBundles: WidgetBundleDto[], persistInTauri: boolean) => Promise<void>
   >(async () => {});
+  const onExecuteAiActionRef = useRef<
+    (
+      bundle: WidgetBundleDto,
+      action: ActionSpec,
+      confirmed: boolean,
+      payload?: Record<string, unknown>,
+    ) => Promise<void>
+  >(async () => {});
 
   const desktop = useDesktopSettings({
     initialCanvases,
@@ -90,6 +99,7 @@ export const App: React.FC<AppProps> = ({
     dispatchEventsRef,
     lastEventsRef,
     recentTopicEventsRef,
+    onExecuteAiActionRef,
     showToast,
   });
 
@@ -123,6 +133,24 @@ export const App: React.FC<AppProps> = ({
     runtime: runtimeRef.current,
     showToast,
   });
+
+  const cardAi = useCardAiActions({
+    bundlesRef: canvas.bundlesRef,
+    statesRef: canvas.statesRef,
+    configsRef: canvas.configsRef,
+    desktopSettingsRef: desktop.desktopSettingsRef,
+    agents: agent.agents,
+    agentPref: agent.agentPref,
+    setStates: canvas.setStates,
+    persistWidgetState: canvas.persistWidgetState,
+    dispatchEventsRef,
+    recentTopicEventsRef,
+    actionOutcomeSeqRef: canvas.actionOutcomeSeqRef,
+    setLastActionOutcome: canvas.setLastActionOutcome,
+    setPendingAction: canvas.setPendingAction,
+    showToast,
+  });
+  onExecuteAiActionRef.current = cardAi.startAiAction;
 
   const bus = useBusEvents({
     activeThemeRef: desktop.activeThemeRef,
@@ -331,6 +359,12 @@ export const App: React.FC<AppProps> = ({
         pulseTopologyEnabled={bus.pulseTopologyEnabled}
         runningActionKey={canvas.runningActionKey}
         lastActionOutcome={canvas.lastActionOutcome}
+        aiRunsByWidget={cardAi.runsByWidget}
+        lastAdoptedAiAction={cardAi.lastAdoptedAiAction}
+        onCancelAiAction={(id) => void cardAi.cancelAiAction(id)}
+        onCopyAiResult={(id) => void cardAi.copyAiResult(id)}
+        onAdoptAiResult={(id) => void cardAi.adoptAiResult(id)}
+        onDismissAiResult={cardAi.dismissAiResult}
         onViewportChange={canvas.setViewport}
         onChangeToolMode={canvas.setToolMode}
         onSpaceHeldChange={canvas.setSpaceHeld}

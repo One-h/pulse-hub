@@ -71,6 +71,30 @@ export function onEvent(event, state, config) {
     overrideText: p.overrideText ?? state?.overrideText ?? config?.overrideText ?? null,
   };
 
+  let aiSummary = typeof state?.aiSummary === 'string' ? state.aiSummary : '';
+  if (event?.topic === 'dev.git.summary') {
+    if (typeof p.text === 'string' && p.text.trim()) {
+      aiSummary = p.text;
+    } else if (typeof p.result === 'string' && p.result.trim()) {
+      aiSummary = p.result;
+    }
+  }
+  const aiMeta = state?.aiActionMeta ?? null;
+  const aiBlocks = aiSummary.trim()
+    ? [{ type: 'markdown', id: 'git-ai-summary', content: aiSummary }]
+    : undefined;
+
+  const hasGitPayload = typeof p.stdout === 'string' || Array.isArray(p.files) || typeof p.exitCode === 'number';
+  if (!hasGitPayload && state && typeof state === 'object' && Array.isArray(state.metrics)) {
+    return {
+      ...state,
+      ...overrides,
+      aiSummary,
+      ...(aiMeta ? { aiActionMeta: aiMeta } : {}),
+      ...(aiBlocks ? { blocks: aiBlocks } : {}),
+    };
+  }
+
   if (typeof p.exitCode === 'number' && p.exitCode !== 0) {
     return {
       title: p.repo || resolveRepoLabel(repoPath),
@@ -83,6 +107,9 @@ export function onEvent(event, state, config) {
       ],
       items: [],
       footer: 'local_command: git · ' + formatTime(event.ts),
+      ...(aiSummary ? { aiSummary } : {}),
+      ...(aiMeta ? { aiActionMeta: aiMeta } : {}),
+      ...(aiBlocks ? { blocks: aiBlocks } : {}),
       ...overrides,
     };
   }
@@ -167,6 +194,9 @@ export function onEvent(event, state, config) {
     ],
     items,
     footer: 'local_command: git (' + repoPath + ') · ' + formatTime(event.ts),
+    ...(aiSummary ? { aiSummary } : {}),
+    ...(aiMeta ? { aiActionMeta: aiMeta } : {}),
+    ...(aiBlocks ? { blocks: aiBlocks } : {}),
     ...overrides,
   };
 }

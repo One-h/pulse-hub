@@ -7,6 +7,7 @@ use core_bus::{
     NetworkProxy, StateStore,
 };
 use core_protocol::{build_mcp_router, McpServer};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex as StdMutex};
@@ -198,6 +199,7 @@ pub fn init_app_context() -> AppContext {
     info!(%base_url, %mcp_url, data_dir = %data_dir.display(), "Pulse Hub local Push + MCP server ready");
 
     let acp: Arc<AsyncMutex<Option<ActiveAcpSession>>> = Arc::new(AsyncMutex::new(None));
+    let ai_action_runs = Arc::new(AsyncMutex::new(HashMap::new()));
     let acp_reaper = acp.clone();
     let acp_bus_reaper = bus.clone();
 
@@ -260,6 +262,7 @@ pub fn init_app_context() -> AppContext {
         bus,
         secrets,
         acp,
+        ai_action_runs,
         runtime: RuntimeInfo {
             base_url,
             ws_url,
