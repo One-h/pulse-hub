@@ -22,6 +22,10 @@ import webhookManifestRaw from '../../widgets/com.pulsehub.webhook-alerts/manife
 import webhookLogicJs from '../../widgets/com.pulsehub.webhook-alerts/logic.js?raw';
 import webhookViewJs from '../../widgets/com.pulsehub.webhook-alerts/view.js?raw';
 
+import sprintManifestRaw from '../../widgets/com.pulsehub.sprint-planner/manifest.json?raw';
+import sprintLogicJs from '../../widgets/com.pulsehub.sprint-planner/logic.js?raw';
+import sprintViewHtml from '../../widgets/com.pulsehub.sprint-planner/view.html?raw';
+
 import { snapToGrid } from '../canvas-runtime/Viewport';
 import type {
   CanvasLayoutItem,
@@ -45,12 +49,14 @@ function buildPackage(
   manifestRaw: string,
   logicJs: string,
   viewJs: string,
+  viewHtml?: string,
 ): WidgetPackage {
   const manifest = JSON.parse(manifestRaw) as WidgetManifest;
   return {
     manifest,
     logicJs,
     viewJs,
+    ...(viewHtml !== undefined ? { viewHtml } : {}),
   };
 }
 
@@ -108,6 +114,15 @@ export const BUILTIN_WIDGET_CATALOG: BuiltinWidgetEntry[] = [
     tokenNotes: '消费 --ph-* Tokens（danger / warning / success），支持 overrideBg / overrideAccent',
     starter: false,
     package: buildPackage(webhookManifestRaw, webhookLogicJs, webhookViewJs),
+  },
+  {
+    id: 'com.pulsehub.sprint-planner',
+    title: 'Sprint 交互日程微应用',
+    description: '运行于零权限隔离 <iframe sandbox="allow-scripts"> 的单文件 HTML/CSS/JS 微应用，支持交互日历、待办持久化和 postMessage Action 触发。',
+    sourceSummary: 'Push (focus.timer / system.pulse) + Interactive HTML',
+    tokenNotes: '自动实时同步全套 --ph-* CSS Variables（主题切换零重载），支持 overrideBg / overrideAccent',
+    starter: false,
+    package: buildPackage(sprintManifestRaw, sprintLogicJs, '', sprintViewHtml),
   },
 ];
 

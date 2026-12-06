@@ -25,6 +25,9 @@ pub fn default_canvas_id() -> String {
 /// Default cross-platform global hotkey for showing/hiding Pulse Hub.
 pub const DEFAULT_GLOBAL_HOTKEY: &str = "CommandOrControl+Shift+P";
 
+/// Default maximum concurrent live `html-sandbox` iframe instances managed by the global pool.
+pub const DEFAULT_MAX_ACTIVE_HTML_SANDBOXES: u32 = 4;
+
 #[derive(Debug, Error)]
 pub enum WidgetPkgError {
     #[error("invalid manifest: {0}")]
@@ -53,6 +56,7 @@ pub enum RendererKind {
     Schema,
     Svg,
     CanvasWorker,
+    HtmlSandbox,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
@@ -120,6 +124,10 @@ fn default_global_hotkey() -> String {
     DEFAULT_GLOBAL_HOTKEY.to_string()
 }
 
+fn default_max_active_html_sandboxes() -> u32 {
+    DEFAULT_MAX_ACTIVE_HTML_SANDBOXES
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct WidgetPermissions {
@@ -157,7 +165,10 @@ pub struct WidgetPackage {
     pub manifest: WidgetManifest,
     #[serde(default)]
     pub logic_js: Option<String>,
+    #[serde(default)]
     pub view_js: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub view_html: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
@@ -205,6 +216,8 @@ pub struct DesktopSettings {
     pub close_to_tray: bool,
     #[serde(default = "default_canvas_id")]
     pub active_canvas_id: String,
+    #[serde(default = "default_max_active_html_sandboxes")]
+    pub max_active_html_sandboxes: u32,
 }
 
 impl Default for DesktopSettings {
@@ -216,6 +229,7 @@ impl Default for DesktopSettings {
             global_hotkey: default_global_hotkey(),
             close_to_tray: true,
             active_canvas_id: default_canvas_id(),
+            max_active_html_sandboxes: default_max_active_html_sandboxes(),
         }
     }
 }
@@ -319,6 +333,7 @@ impl DesktopSettings {
         } else {
             self.global_hotkey = default_global_hotkey();
         }
+        self.max_active_html_sandboxes = self.max_active_html_sandboxes.clamp(1, 12);
         Ok(self)
     }
 }
@@ -705,12 +720,25 @@ impl WidgetManifest {
 }
 
 impl WidgetPackage {
+    /// Resolve the active HTML document for `html-sandbox` widgets (`view.html` preferred,
+    /// falling back to `view_js` when supplied as an inline single-file HTML payload).
+    pub fn effective_view_html(&self) -> Option<&str> {
+        if let Some(html) = self.view_html.as_deref().filter(|s| !s.trim().is_empty()) {
+            return Some(html);
+        }
+        if self.manifest.renderer == RendererKind::HtmlSandbox && !self.view_js.trim().is_empty() {
+            return Some(self.view_js.as_str());
+        }
+        None
+    }
+
     pub fn validate(&self) -> Result<(), WidgetPkgError> {
         self.manifest.validate()?;
 
         let approx_size = serde_json::to_vec(&self.manifest)?.len()
             + self.logic_js.as_ref().map_or(0, String::len)
-            + self.view_js.len();
+            + self.view_js.len()
+            + self.view_html.as_ref().map_or(0, String::len);
         if approx_size > MAX_PACKAGE_BYTES {
             return Err(WidgetPkgError::PackageTooLarge(approx_size));
         }
@@ -718,7 +746,34 @@ impl WidgetPackage {
         if let Some(logic) = &self.logic_js {
             scan_sandbox_code("logic.js", logic)?;
         }
-        scan_sandbox_code("view.js", &self.view_js)?;
+
+        match self.manifest.renderer {
+            RendererKind::HtmlSandbox => {
+                let html = self.effective_view_html().ok_or_else(|| {
+                    WidgetPkgError::InvalidManifest(
+                        "html-sandbox widget requires non-empty view.html (viewHtml) or viewJs"
+                            .into(),
+                    )
+                })?;
+                scan_sandbox_code("view.html", html)?;
+                if self
+                    .view_html
+                    .as_deref()
+                    .is_some_and(|s| !s.trim().is_empty())
+                    && !self.view_js.trim().is_empty()
+                {
+                    scan_sandbox_code("view.js", &self.view_js)?;
+                }
+            }
+            RendererKind::Schema | RendererKind::Svg | RendererKind::CanvasWorker => {
+                if self.view_js.trim().is_empty() {
+                    return Err(WidgetPkgError::InvalidManifest(
+                        "widget requires non-empty view.js".into(),
+                    ));
+                }
+                scan_sandbox_code("view.js", &self.view_js)?;
+            }
+        }
         Ok(())
     }
 
@@ -744,10 +799,19 @@ impl WidgetPackage {
                     .map_err(|e| WidgetPkgError::Archive(e.to_string()))?;
             }
 
-            zip.start_file("view.js", options)
-                .map_err(|e| WidgetPkgError::Archive(e.to_string()))?;
-            zip.write_all(self.view_js.as_bytes())
-                .map_err(|e| WidgetPkgError::Archive(e.to_string()))?;
+            if let Some(html) = &self.view_html {
+                zip.start_file("view.html", options)
+                    .map_err(|e| WidgetPkgError::Archive(e.to_string()))?;
+                zip.write_all(html.as_bytes())
+                    .map_err(|e| WidgetPkgError::Archive(e.to_string()))?;
+            }
+
+            if !self.view_js.is_empty() {
+                zip.start_file("view.js", options)
+                    .map_err(|e| WidgetPkgError::Archive(e.to_string()))?;
+                zip.write_all(self.view_js.as_bytes())
+                    .map_err(|e| WidgetPkgError::Archive(e.to_string()))?;
+            }
 
             zip.finish()
                 .map_err(|e| WidgetPkgError::Archive(e.to_string()))?;
@@ -772,6 +836,7 @@ impl WidgetPackage {
         let mut manifest_str: Option<String> = None;
         let mut logic_js: Option<String> = None;
         let mut view_js: Option<String> = None;
+        let mut view_html: Option<String> = None;
         let mut total_uncompressed: usize = 0;
 
         for idx in 0..archive.len() {
@@ -790,6 +855,7 @@ impl WidgetPackage {
                 "manifest.json" => manifest_str = Some(content),
                 "logic.js" => logic_js = Some(content),
                 "view.js" => view_js = Some(content),
+                "view.html" => view_html = Some(content),
                 _ => {}
             }
         }
@@ -797,13 +863,25 @@ impl WidgetPackage {
         let manifest_raw = manifest_str
             .ok_or_else(|| WidgetPkgError::InvalidManifest("missing manifest.json".into()))?;
         let manifest: WidgetManifest = serde_json::from_str(&manifest_raw)?;
-        let view =
-            view_js.ok_or_else(|| WidgetPkgError::InvalidManifest("missing view.js".into()))?;
+        let view = match manifest.renderer {
+            RendererKind::HtmlSandbox => {
+                if view_html.is_none() && view_js.is_none() {
+                    return Err(WidgetPkgError::InvalidManifest(
+                        "missing view.html or view.js".into(),
+                    ));
+                }
+                view_js.unwrap_or_default()
+            }
+            RendererKind::Schema | RendererKind::Svg | RendererKind::CanvasWorker => {
+                view_js.ok_or_else(|| WidgetPkgError::InvalidManifest("missing view.js".into()))?
+            }
+        };
 
         let pkg = Self {
             manifest,
             logic_js,
             view_js: view,
+            view_html,
         };
         pkg.validate()?;
         Ok(pkg)
@@ -898,6 +976,7 @@ mod tests {
             manifest: sample_manifest(),
             logic_js: Some("export function onEvent() { return eval('1+1'); }".into()),
             view_js: "export function render() { return false; }".into(),
+            view_html: None,
         };
         assert!(matches!(
             pkg.validate(),
@@ -913,6 +992,7 @@ mod tests {
                 "export function onEvent(e, s) { return { ...s, v: e.payload }; }".into(),
             ),
             view_js: "export function render(ctx, s) { return false; }".into(),
+            view_html: None,
         };
         let bytes = pkg.export_zip_bytes().expect("zip export");
         let restored = WidgetPackage::import_zip_bytes(&bytes).expect("zip import");
@@ -1004,6 +1084,7 @@ mod tests {
             manifest: m.clone(),
             logic_js: None,
             view_js: "export function render() { return false; }".into(),
+            view_html: None,
         };
         let bytes = pkg.export_zip_bytes().expect("zip export with actions");
         let restored = WidgetPackage::import_zip_bytes(&bytes).expect("zip import with actions");
@@ -1075,13 +1156,24 @@ mod tests {
             } else {
                 None
             };
-            let view_js =
-                std::fs::read_to_string(dir.join("view.js")).expect("read widget view.js");
+            let view_js_path = dir.join("view.js");
+            let view_js = if view_js_path.exists() {
+                std::fs::read_to_string(view_js_path).expect("read widget view.js")
+            } else {
+                String::new()
+            };
+            let view_html_path = dir.join("view.html");
+            let view_html = if view_html_path.exists() {
+                Some(std::fs::read_to_string(view_html_path).expect("read widget view.html"))
+            } else {
+                None
+            };
 
             let pkg = WidgetPackage {
                 manifest,
                 logic_js,
                 view_js,
+                view_html,
             };
             pkg.validate()
                 .unwrap_or_else(|e| panic!("widget {} failed validation: {e}", pkg.manifest.id));
@@ -1099,8 +1191,90 @@ mod tests {
         assert!(renderers.contains("CanvasWorker"));
         assert!(renderers.contains("Svg"));
         assert!(renderers.contains("Schema"));
+        assert!(renderers.contains("HtmlSandbox"));
         assert!(source_types.contains("system_metrics"));
         assert!(source_types.contains("local_command"));
         assert!(source_types.contains("http_poll"));
+    }
+
+    #[test]
+    fn validates_roundtrips_and_enforces_guardrails_on_html_sandbox_packages() {
+        let mut m = sample_manifest();
+        m.id = "com.pulsehub.html-demo".into();
+        m.renderer = RendererKind::HtmlSandbox;
+        m.sources.clear();
+        m.permissions.network.clear();
+
+        // Missing both view.html and view.js -> rejected
+        let empty = WidgetPackage {
+            manifest: m.clone(),
+            logic_js: None,
+            view_js: String::new(),
+            view_html: None,
+        };
+        assert!(matches!(
+            empty.validate(),
+            Err(WidgetPkgError::InvalidManifest(_))
+        ));
+
+        // Forbidden API in view.html -> rejected by static scan
+        let unsafe_html = WidgetPackage {
+            manifest: m.clone(),
+            logic_js: None,
+            view_js: String::new(),
+            view_html: Some("<div>hi</div><script>window.__TAURI__.invoke('x')</script>".into()),
+        };
+        assert!(matches!(
+            unsafe_html.validate(),
+            Err(WidgetPkgError::UnsafeCode { .. })
+        ));
+
+        // Exceeding 2 MB limit -> rejected
+        let oversized = WidgetPackage {
+            manifest: m.clone(),
+            logic_js: None,
+            view_js: String::new(),
+            view_html: Some("a".repeat(MAX_PACKAGE_BYTES + 1)),
+        };
+        assert!(matches!(
+            oversized.validate(),
+            Err(WidgetPkgError::PackageTooLarge(_))
+        ));
+
+        // Valid view.html -> roundtrips via .pulsewidget ZIP
+        let valid_html = WidgetPackage {
+            manifest: m.clone(),
+            logic_js: Some("export function onEvent(e, s) { return { ...s, ts: e.ts }; }".into()),
+            view_js: String::new(),
+            view_html: Some(
+                "<!doctype html><html><body><button onclick=\"window.pulseHub.triggerAction('ping')\">Go</button></body></html>".into(),
+            ),
+        };
+        assert_eq!(
+            valid_html.effective_view_html(),
+            valid_html.view_html.as_deref()
+        );
+        let zip_bytes = valid_html
+            .export_zip_bytes()
+            .expect("export html-sandbox zip");
+        let restored = WidgetPackage::import_zip_bytes(&zip_bytes).expect("import html-sandbox");
+        assert_eq!(valid_html, restored);
+
+        // Fallback single-file HTML passed via viewJs without viewHtml also works
+        let via_view_js = WidgetPackage {
+            manifest: m,
+            logic_js: None,
+            view_js: "<div>Inline HTML via viewJs</div>".into(),
+            view_html: None,
+        };
+        assert_eq!(
+            via_view_js.effective_view_html(),
+            Some("<div>Inline HTML via viewJs</div>")
+        );
+        let js_zip = via_view_js
+            .export_zip_bytes()
+            .expect("export viewJs html-sandbox");
+        let js_restored = WidgetPackage::import_zip_bytes(&js_zip).expect("import viewJs html");
+        assert_eq!(via_view_js, js_restored);
     }
 }

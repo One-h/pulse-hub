@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { hasConfigSchemaFields } from '../canvas-runtime/configSchema';
+import { resolvePackageHtml } from '../canvas-runtime/HtmlSandboxProtocol';
 import {
   computeResizedSize,
   panViewport,
@@ -10,6 +11,7 @@ import {
 } from '../canvas-runtime/Viewport';
 import type { AutoLayoutStrategy } from '../canvas-runtime/AutoLayout';
 import type {
+  ActionExecutionOutcome,
   ActionSpec,
   CanvasInfo,
   CanvasLayoutItem,
@@ -18,6 +20,7 @@ import type {
 import type { TargetWidgetContext } from '../theme/agentConfig';
 import type { DesignTokens } from '../theme/tokens';
 import { CanvasCard } from './CanvasCard';
+import { HtmlSandboxCard } from './HtmlSandboxCard';
 import { SchemaCard } from './SchemaCard';
 import { SvgCard } from './SvgCard';
 
@@ -39,11 +42,14 @@ interface HybridCanvasProps {
   lowPower: boolean;
   pulseSignal: PulseSignal | null;
   runningActionKey: string | null;
+  lastActionOutcome: ActionExecutionOutcome | null;
   onLayoutChange: (item: CanvasLayoutItem, options?: { persist?: boolean }) => void;
   onSwitchCanvas: (canvasId: string) => void;
   onCreateCanvas: (name: string) => void;
   onOpenConfig: (bundle: WidgetBundleDto) => void;
   onTriggerAction: (bundle: WidgetBundleDto, action: ActionSpec) => void;
+  onTriggerActionById: (widgetId: string, actionId: string) => { ok: boolean; error?: string };
+  onSandboxStateUpdate: (widgetId: string, state: Record<string, unknown>, merge: boolean) => void;
   onAutoLayout: (strategy: AutoLayoutStrategy) => void;
   onRemixWidget: (target: TargetWidgetContext) => void;
   onRemoveFromCanvas: (widgetId: string) => void;
@@ -62,11 +68,14 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   lowPower,
   pulseSignal,
   runningActionKey,
+  lastActionOutcome,
   onLayoutChange,
   onSwitchCanvas,
   onCreateCanvas,
   onOpenConfig,
   onTriggerAction,
+  onTriggerActionById,
+  onSandboxStateUpdate,
   onAutoLayout,
   onRemixWidget,
   onRemoveFromCanvas,
@@ -268,9 +277,11 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
 
   const activeCanvasName =
     canvases.find((c) => c.id === activeCanvasId)?.name ?? '默认画布';
+  const isInteracting = Boolean(dragging || resizing || panning);
+
   return (
     <div
-      className="hybrid-canvas-root"
+      className={`hybrid-canvas-root ${isInteracting ? 'canvas-interacting' : ''}`}
       onWheel={handleWheel}
       onPointerDown={(e) => {
         if (e.target === e.currentTarget) {
@@ -384,13 +395,29 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
                 {bundle.package.manifest.renderer === 'canvas-worker' ? (
                   <CanvasCard
                     widgetId={id}
-                    code={bundle.package.viewJs}
+                    code={bundle.package.viewJs ?? ''}
                     width={layout.w}
                     height={layout.h}
                     state={widgetState}
                     tokens={tokens}
                     windowHidden={windowHidden}
                     lowPower={lowPower}
+                  />
+                ) : bundle.package.manifest.renderer === 'html-sandbox' ? (
+                  <HtmlSandboxCard
+                    widgetId={id}
+                    title={bundle.package.manifest.name}
+                    html={resolvePackageHtml(bundle.package)}
+                    width={layout.w}
+                    height={layout.h}
+                    state={widgetState}
+                    tokens={tokens}
+                    actions={actions}
+                    windowHidden={windowHidden}
+                    lowPower={lowPower}
+                    lastActionOutcome={lastActionOutcome}
+                    onStateUpdate={onSandboxStateUpdate}
+                    onTriggerActionById={onTriggerActionById}
                   />
                 ) : bundle.package.manifest.renderer === 'svg' ? (
                   <SvgCard title={bundle.package.manifest.name} state={widgetState} />

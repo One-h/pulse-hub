@@ -14,6 +14,14 @@ export interface HotkeyPreset {
   description: string;
 }
 
+export const DEFAULT_MAX_ACTIVE_HTML_SANDBOXES = 4;
+
+export function normalizeMaxActiveHtmlSandboxes(raw: unknown): number {
+  const num = typeof raw === 'number' ? raw : Number(raw);
+  if (!Number.isFinite(num)) return DEFAULT_MAX_ACTIVE_HTML_SANDBOXES;
+  return Math.min(12, Math.max(1, Math.round(num)));
+}
+
 export const DEFAULT_DESKTOP_SETTINGS: DesktopSettings = {
   alwaysOnTop: false,
   framelessGlass: false,
@@ -21,6 +29,7 @@ export const DEFAULT_DESKTOP_SETTINGS: DesktopSettings = {
   globalHotkey: 'CommandOrControl+Shift+P',
   closeToTray: true,
   activeCanvasId: 'default',
+  maxActiveHtmlSandboxes: DEFAULT_MAX_ACTIVE_HTML_SANDBOXES,
 };
 
 export const HOTKEY_PRESETS: HotkeyPreset[] = [
@@ -64,6 +73,7 @@ export function loadPreviewDesktopSettings(): DesktopSettings {
           typeof parsed.activeCanvasId === 'string' && parsed.activeCanvasId.trim()
             ? parsed.activeCanvasId
             : DEFAULT_DESKTOP_SETTINGS.activeCanvasId,
+        maxActiveHtmlSandboxes: normalizeMaxActiveHtmlSandboxes(parsed.maxActiveHtmlSandboxes),
       };
     }
   } catch {
