@@ -1,0 +1,190 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "WidgetManifest",
+  "type": "object",
+  "required": [
+    "author",
+    "defaultSize",
+    "id",
+    "name",
+    "renderer",
+    "schemaVersion",
+    "version"
+  ],
+  "properties": {
+    "actions": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/ActionSpec"
+      }
+    },
+    "author": {
+      "type": "string"
+    },
+    "configSchema": {
+      "default": null
+    },
+    "defaultSize": {
+      "$ref": "#/definitions/WidgetSize"
+    },
+    "id": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "permissions": {
+      "default": {
+        "network": []
+      },
+      "allOf": [
+        {
+          "$ref": "#/definitions/WidgetPermissions"
+        }
+      ]
+    },
+    "renderer": {
+      "$ref": "#/definitions/RendererKind"
+    },
+    "schemaVersion": {
+      "type": "string"
+    },
+    "sources": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/DataSourceSpec"
+      }
+    },
+    "topics": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "version": {
+      "type": "string"
+    }
+  },
+  "definitions": {
+    "ActionSpec": {
+      "type": "object",
+      "required": [
+        "id",
+        "label",
+        "type",
+        "url"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "method": {
+          "default": "POST",
+          "type": "string"
+        },
+        "requiresConfirm": {
+          "default": true,
+          "type": "boolean"
+        },
+        "type": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      }
+    },
+    "DataSourceSpec": {
+      "type": "object",
+      "required": [
+        "id",
+        "intervalSec",
+        "topic",
+        "type",
+        "url"
+      ],
+      "properties": {
+        "headers": {
+          "default": {},
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "id": {
+          "type": "string"
+        },
+        "intervalSec": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "method": {
+          "default": "GET",
+          "type": "string"
+        },
+        "priority": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "topic": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      }
+    },
+    "RendererKind": {
+      "type": "string",
+      "enum": [
+        "schema",
+        "svg",
+        "canvas-worker"
+      ]
+    },
+    "WidgetPermissions": {
+      "type": "object",
+      "properties": {
+        "network": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "WidgetSize": {
+      "type": "object",
+      "required": [
+        "h",
+        "w"
+      ],
+      "properties": {
+        "h": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "w": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        }
+      }
+    }
+  }
+}

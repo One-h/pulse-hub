@@ -1,0 +1,44 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "CanvasLayoutItem",
+  "type": "object",
+  "required": [
+    "h",
+    "w",
+    "widgetId",
+    "x",
+    "y"
+  ],
+  "properties": {
+    "h": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "visible": {
+      "default": true,
+      "type": "boolean"
+    },
+    "w": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "widgetId": {
+      "type": "string"
+    },
+    "x": {
+      "type": "number",
+      "format": "double"
+    },
+    "y": {
+      "type": "number",
+      "format": "double"
+    },
+    "zIndex": {
+      "default": 0,
+      "type": "integer",
+      "format": "int32"
+    }
+  }
+}

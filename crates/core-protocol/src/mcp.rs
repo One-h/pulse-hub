@@ -1,0 +1,278 @@
+use axum::extract::State;
+use axum::http::{HeaderMap, StatusCode};
+use axum::routing::post;
+use axum::{Json, Router};
+use core_bus::EventBus;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::path::PathBuf;
+use thiserror::Error;
+use widget_pkg::{CanvasLayoutItem, WidgetPackage};
+
+#[derive(Debug, Error)]
+pub enum McpError {
+    #[error("invalid params: {0}")]
+    InvalidParams(String),
+    #[error("confirmation required for high-risk tool: {0}")]
+    ConfirmationRequired(String),
+    #[error("bus error: {0}")]
+    Bus(#[from] core_bus::BusError),
+    #[error("widget error: {0}")]
+    Widget(#[from] widget_pkg::WidgetPkgError),
+    #[error("io error: {0}")]
+    Io(#[from] std::io::Error),
+}
+
+#[derive(Debug, Deserialize)]
+pub struct JsonRpcRequest {
+    pub jsonrpc: String,
+    pub id: Option<Value>,
+    pub method: String,
+    #[serde(default)]
+    pub params: Value,
+}
+
+#[derive(Debug, Serialize)]
+pub struct JsonRpcResponse {
+    pub jsonrpc: &'static str,
+    pub id: Value,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub result: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<JsonRpcError>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct JsonRpcError {
+    pub code: i32,
+    pub message: String,
+}
+
+#[derive(Clone)]
+pub struct McpServer {
+    bus: EventBus,
+    export_dir: PathBuf,
+    bearer_token: String,
+}
+
+impl McpServer {
+    pub fn new(bus: EventBus, export_dir: PathBuf, bearer_token: String) -> Self {
+        Self {
+            bus,
+            export_dir,
+            bearer_token,
+        }
+    }
+
+    pub fn tool_definitions() -> Value {
+        json!([
+            { "name": "topic.list", "description": "List active topics and recent timestamps", "inputSchema": { "type": "object", "properties": {} } },
+            { "name": "topic.inspect", "description": "Inspect recent sanitized event samples for a topic", "inputSchema": { "type": "object", "required": ["topic"], "properties": { "topic": { "type": "string" }, "limit": { "type": "integer", "default": 5 } } } },
+            { "name": "widget.list", "description": "List all installed widget packages", "inputSchema": { "type": "object", "properties": {} } },
+            { "name": "widget.read", "description": "Read a widget package and its current state", "inputSchema": { "type": "object", "required": ["id"], "properties": { "id": { "type": "string" } } } },
+            { "name": "widget.write", "description": "Create or update a Widget Package after strict validation", "inputSchema": { "type": "object", "required": ["package"], "properties": { "package": { "type": "object" } } } },
+            { "name": "widget.verify", "description": "Validate a Widget Package schema, permissions, and sandbox static rules", "inputSchema": { "type": "object", "required": ["package"], "properties": { "package": { "type": "object" } } } },
+            { "name": "widget.export", "description": "Export a widget to a shareable .pulsewidget ZIP file", "inputSchema": { "type": "object", "required": ["id"], "properties": { "id": { "type": "string" } } } },
+            { "name": "widget.delete", "description": "Delete a widget (requires confirmed=true)", "inputSchema": { "type": "object", "required": ["id", "confirmed"], "properties": { "id": { "type": "string" }, "confirmed": { "type": "boolean" } } } },
+            { "name": "canvas.layout", "description": "Update canvas widget coordinates, sizes, and visibility", "inputSchema": { "type": "object", "required": ["items"], "properties": { "items": { "type": "array" } } } }
+        ])
+    }
+
+    pub fn handle_rpc(&self, req: JsonRpcRequest) -> JsonRpcResponse {
+        let id = req.id.unwrap_or(Value::Null);
+        match req.method.as_str() {
+            "initialize" => JsonRpcResponse {
+                jsonrpc: "2.0",
+                id,
+                result: Some(json!({
+                    "protocolVersion": "2024-11-05",
+                    "serverInfo": { "name": "pulse-hub-mcp", "version": env!("CARGO_PKG_VERSION") },
+                    "capabilities": { "tools": {} }
+                })),
+                error: None,
+            },
+            "tools/list" => JsonRpcResponse {
+                jsonrpc: "2.0",
+                id,
+                result: Some(json!({ "tools": Self::tool_definitions() })),
+                error: None,
+            },
+            "tools/call" => {
+                let name = req
+                    .params
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default();
+                let args = req
+                    .params
+                    .get("arguments")
+                    .cloned()
+                    .unwrap_or_else(|| json!({}));
+
+                match self.dispatch_tool(name, args) {
+                    Ok(payload) => JsonRpcResponse {
+                        jsonrpc: "2.0",
+                        id,
+                        result: Some(json!({
+                            "content": [{ "type": "text", "text": serde_json::to_string(&payload).unwrap_or_default() }],
+                            "structuredContent": payload
+                        })),
+                        error: None,
+                    },
+                    Err(err) => JsonRpcResponse {
+                        jsonrpc: "2.0",
+                        id,
+                        result: None,
+                        error: Some(JsonRpcError {
+                            code: -32000,
+                            message: err.to_string(),
+                        }),
+                    },
+                }
+            }
+            other => JsonRpcResponse {
+                jsonrpc: "2.0",
+                id,
+                result: None,
+                error: Some(JsonRpcError {
+                    code: -32601,
+                    message: format!("unknown method '{other}'"),
+                }),
+            },
+        }
+    }
+
+    fn dispatch_tool(&self, name: &str, args: Value) -> Result<Value, McpError> {
+        match name {
+            "topic.list" => Ok(json!({ "topics": self.bus.list_topics() })),
+            "topic.inspect" => {
+                let topic = args
+                    .get("topic")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| McpError::InvalidParams("missing 'topic'".into()))?;
+                let limit = args.get("limit").and_then(Value::as_u64).unwrap_or(5) as usize;
+                Ok(json!({ "samples": self.bus.inspect_topic(topic, limit) }))
+            }
+            "widget.list" => {
+                let widgets = self.bus.store().list_widgets()?;
+                let layouts = self.bus.store().list_layouts()?;
+                Ok(json!({ "widgets": widgets, "layouts": layouts }))
+            }
+            "widget.read" => {
+                let id = args
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| McpError::InvalidParams("missing 'id'".into()))?;
+                let widget = self.bus.store().get_widget(id)?;
+                let state = self.bus.store().get_widget_state(id)?;
+                Ok(json!({ "widget": widget, "state": state }))
+            }
+            "widget.verify" => {
+                let pkg: WidgetPackage = serde_json::from_value(
+                    args.get("package")
+                        .cloned()
+                        .ok_or_else(|| McpError::InvalidParams("missing 'package'".into()))?,
+                )
+                .map_err(|e| McpError::InvalidParams(e.to_string()))?;
+                pkg.validate()?;
+                Ok(json!({ "valid": true, "id": pkg.manifest.id }))
+            }
+            "widget.write" => {
+                let pkg: WidgetPackage = serde_json::from_value(
+                    args.get("package")
+                        .cloned()
+                        .ok_or_else(|| McpError::InvalidParams("missing 'package'".into()))?,
+                )
+                .map_err(|e| McpError::InvalidParams(e.to_string()))?;
+                pkg.validate()?;
+                self.bus.store().upsert_widget(&pkg, EventBus::now_ms())?;
+                self.bus.schedule_widget_sources(&pkg)?;
+                self.bus.publish(
+                    "hub.widget.updated",
+                    json!({ "widgetId": pkg.manifest.id }),
+                    "mcp:widget.write",
+                );
+                Ok(json!({ "ok": true, "id": pkg.manifest.id }))
+            }
+            "widget.export" => {
+                let id = args
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| McpError::InvalidParams("missing 'id'".into()))?;
+                let pkg =
+                    self.bus.store().get_widget(id)?.ok_or_else(|| {
+                        McpError::InvalidParams(format!("widget '{id}' not found"))
+                    })?;
+                let bytes = pkg.export_zip_bytes()?;
+                std::fs::create_dir_all(&self.export_dir)?;
+                let out_path = self.export_dir.join(format!("{id}.pulsewidget"));
+                std::fs::write(&out_path, bytes)?;
+                Ok(json!({ "ok": true, "path": out_path.to_string_lossy() }))
+            }
+            "widget.delete" => {
+                let id = args
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| McpError::InvalidParams("missing 'id'".into()))?;
+                let confirmed = args
+                    .get("confirmed")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                if !confirmed {
+                    return Err(McpError::ConfirmationRequired(format!(
+                        "widget.delete('{id}') requires explicit user confirmation"
+                    )));
+                }
+                self.bus.stop_widget_sources(id);
+                let deleted = self.bus.store().delete_widget(id)?;
+                self.bus.publish(
+                    "hub.widget.deleted",
+                    json!({ "widgetId": id }),
+                    "mcp:widget.delete",
+                );
+                Ok(json!({ "ok": true, "deleted": deleted }))
+            }
+            "canvas.layout" => {
+                let items: Vec<CanvasLayoutItem> = serde_json::from_value(
+                    args.get("items")
+                        .cloned()
+                        .ok_or_else(|| McpError::InvalidParams("missing 'items'".into()))?,
+                )
+                .map_err(|e| McpError::InvalidParams(e.to_string()))?;
+                for item in &items {
+                    self.bus.store().upsert_layout(item)?;
+                }
+                self.bus.publish(
+                    "hub.layout.updated",
+                    json!({ "items": items }),
+                    "mcp:canvas.layout",
+                );
+                Ok(json!({ "ok": true, "count": items.len() }))
+            }
+            other => Err(McpError::InvalidParams(format!("unknown tool '{other}'"))),
+        }
+    }
+}
+
+async fn handle_mcp_http(
+    State(server): State<McpServer>,
+    headers: HeaderMap,
+    Json(req): Json<JsonRpcRequest>,
+) -> Result<Json<JsonRpcResponse>, StatusCode> {
+    let authed = headers
+        .get(axum::http::header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|raw| raw.strip_prefix("Bearer "))
+        .is_some_and(|tok| tok == server.bearer_token);
+
+    if !authed {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+    Ok(Json(server.handle_rpc(req)))
+}
+
+pub fn build_mcp_router(server: McpServer) -> Router {
+    Router::new()
+        .route("/mcp", post(handle_mcp_http))
+        .with_state(server)
+}

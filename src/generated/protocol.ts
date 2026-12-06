@@ -1,0 +1,89 @@
+// Synced with schemas/*.schema.json exported from crates/widget-pkg
+
+export type RendererKind = 'schema' | 'svg' | 'canvas-worker';
+
+export interface WidgetSize {
+  w: number;
+  h: number;
+}
+
+export interface DataSourceSpec {
+  id: string;
+  type: string;
+  url: string;
+  method: string;
+  intervalSec: number;
+  topic: string;
+  headers: Record<string, string>;
+  priority?: string | null;
+}
+
+export interface ActionSpec {
+  id: string;
+  label: string;
+  type: string;
+  url: string;
+  method: string;
+  requiresConfirm: boolean;
+}
+
+export interface WidgetPermissions {
+  network: string[];
+}
+
+export interface WidgetManifest {
+  schemaVersion: string;
+  id: string;
+  name: string;
+  version: string;
+  author: string;
+  renderer: RendererKind;
+  defaultSize: WidgetSize;
+  topics: string[];
+  sources: DataSourceSpec[];
+  permissions: WidgetPermissions;
+  configSchema: Record<string, unknown>;
+  actions: ActionSpec[];
+}
+
+export interface WidgetPackage {
+  manifest: WidgetManifest;
+  logicJs?: string | null;
+  viewJs: string;
+}
+
+export interface BusEvent {
+  topic: string;
+  payload: unknown;
+  ts: number;
+  source: string;
+}
+
+export interface CanvasLayoutItem {
+  widgetId: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  visible: boolean;
+  zIndex: number;
+}
+
+export interface WidgetStateRecord {
+  widgetId: string;
+  state: Record<string, unknown>;
+  updatedAt: number;
+}
+
+export interface RuntimeInfo {
+  baseUrl: string;
+  wsUrl: string;
+  mcpUrl: string;
+  token: string;
+}
+
+export interface WidgetBundleDto {
+  package: WidgetPackage;
+  state?: WidgetStateRecord | null;
+  layout?: CanvasLayoutItem | null;
+}

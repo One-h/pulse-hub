@@ -1,0 +1,137 @@
+pub mod bus;
+pub mod error;
+pub mod proxy;
+pub mod server;
+pub mod store;
+
+pub use bus::{EventBus, TopicSummary};
+pub use error::BusError;
+pub use proxy::{MemorySecretResolver, NetworkProxy, SecretResolver};
+pub use server::{bind_local_listener, build_bus_router, BusServerState};
+pub use store::StateStore;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::routing::get;
+    use axum::{Json, Router};
+    use serde_json::json;
+    use std::collections::HashMap;
+    use std::sync::Arc;
+    use tokio::time::{timeout, Duration};
+    use widget_pkg::{
+        DataSourceSpec, RendererKind, WidgetManifest, WidgetPackage, WidgetPermissions, WidgetSize,
+    };
+
+    #[tokio::test]
+    async fn push_endpoint_requires_bearer_and_broadcasts_event() {
+        let store = StateStore::open_in_memory().expect("in-memory sqlite");
+        let secrets = Arc::new(MemorySecretResolver::default());
+        let proxy = NetworkProxy::new(secrets).expect("proxy");
+        let bus = EventBus::new(store, proxy);
+        let mut rx = bus.subscribe();
+
+        let state = BusServerState {
+            bus: bus.clone(),
+            bearer_token: "test-token".into(),
+        };
+        let (listener, addr) = bind_local_listener(0).await.expect("bind loopback");
+        let app = build_bus_router(state);
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+
+        let client = reqwest::Client::new();
+        let unauth = client
+            .post(format!("http://{addr}/api/v1/push/ci.build"))
+            .json(&json!({"ok": true}))
+            .send()
+            .await
+            .expect("send unauth");
+        assert_eq!(unauth.status(), reqwest::StatusCode::UNAUTHORIZED);
+
+        let ok = client
+            .post(format!("http://{addr}/api/v1/push/ci.build"))
+            .bearer_auth("test-token")
+            .json(&json!({"ok": true, "branch": "main"}))
+            .send()
+            .await
+            .expect("send auth");
+        assert_eq!(ok.status(), reqwest::StatusCode::OK);
+
+        let evt = timeout(Duration::from_secs(2), rx.recv())
+            .await
+            .expect("event timeout")
+            .expect("event recv");
+        assert_eq!(evt.topic, "ci.build");
+        assert_eq!(evt.payload["branch"], "main");
+    }
+
+    #[tokio::test]
+    async fn pull_scheduler_injects_secret_and_publishes_to_bus() {
+        let (mock_listener, mock_addr) = bind_local_listener(0).await.expect("bind mock");
+        let mock_app = Router::new().route(
+            "/metrics",
+            get(|headers: axum::http::HeaderMap| async move {
+                let auth = headers
+                    .get("authorization")
+                    .and_then(|v| v.to_str().ok())
+                    .unwrap_or("");
+                Json(json!({ "gpu": 42, "authed": auth == "Bearer super-secret" }))
+            }),
+        );
+        tokio::spawn(async move {
+            let _ = axum::serve(mock_listener, mock_app).await;
+        });
+
+        let store = StateStore::open_in_memory().expect("store");
+        let secrets = Arc::new(MemorySecretResolver::default());
+        secrets.set("gpu_tok", "super-secret");
+        let proxy = NetworkProxy::new(secrets).expect("proxy");
+        let bus = EventBus::new(store, proxy);
+        let mut rx = bus.subscribe();
+
+        let mut headers = HashMap::new();
+        headers.insert("Authorization".into(), "Bearer {{secret:gpu_tok}}".into());
+
+        let pkg = WidgetPackage {
+            manifest: WidgetManifest {
+                schema_version: "1.0".into(),
+                id: "com.pulsehub.mock-pull".into(),
+                name: "Mock Pull".into(),
+                version: "0.1.0".into(),
+                author: "test".into(),
+                renderer: RendererKind::Schema,
+                default_size: WidgetSize { w: 200, h: 120 },
+                topics: vec!["system.gpu".into()],
+                sources: vec![DataSourceSpec {
+                    id: "gpu".into(),
+                    source_type: "http_poll".into(),
+                    url: format!("http://{mock_addr}/metrics"),
+                    method: "GET".into(),
+                    interval_sec: 1,
+                    topic: "system.gpu".into(),
+                    headers,
+                    priority: Some("high".into()),
+                }],
+                permissions: WidgetPermissions {
+                    network: vec![mock_addr.to_string()],
+                },
+                config_schema: json!({}),
+                actions: vec![],
+            },
+            logic_js: None,
+            view_js: "export function render() { return false; }".into(),
+        };
+
+        bus.schedule_widget_sources(&pkg).expect("schedule pull");
+        let evt = timeout(Duration::from_secs(3), rx.recv())
+            .await
+            .expect("pull event timeout")
+            .expect("pull event recv");
+        assert_eq!(evt.topic, "system.gpu");
+        assert_eq!(evt.payload["gpu"], 42);
+        assert_eq!(evt.payload["authed"], true);
+        bus.stop_widget_sources(&pkg.manifest.id);
+    }
+}

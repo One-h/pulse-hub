@@ -1,0 +1,47 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
+const root = process.cwd();
+const schemasDir = path.join(root, 'schemas');
+const requiredSchemas = [
+  'widget-manifest.schema.json',
+  'widget-package.schema.json',
+  'bus-event.schema.json',
+  'canvas-layout-item.schema.json',
+  'widget-state-record.schema.json',
+];
+
+for (const file of requiredSchemas) {
+  const full = path.join(schemasDir, file);
+  if (!fs.existsSync(full)) {
+    console.error(`Missing generated schema: ${file}. Run: cargo run -p widget-pkg --bin export_schemas -- schemas`);
+    process.exit(1);
+  }
+  const parsed = JSON.parse(fs.readFileSync(full, 'utf8'));
+  if (!parsed || typeof parsed !== 'object' || !parsed.title) {
+    console.error(`Invalid JSON schema in ${file}`);
+    process.exit(1);
+  }
+}
+
+const tsTypesPath = path.join(root, 'src', 'generated', 'protocol.ts');
+if (!fs.existsSync(tsTypesPath)) {
+  console.error('Missing src/generated/protocol.ts');
+  process.exit(1);
+}
+
+const tsContent = fs.readFileSync(tsTypesPath, 'utf8');
+for (const iface of [
+  'WidgetManifest',
+  'WidgetPackage',
+  'BusEvent',
+  'CanvasLayoutItem',
+  'WidgetStateRecord',
+]) {
+  if (!tsContent.includes(`export interface ${iface}`)) {
+    console.error(`src/generated/protocol.ts is missing interface ${iface}`);
+    process.exit(1);
+  }
+}
+
+console.log('Schema sync check passed (5 schemas + TypeScript protocol types verified).');

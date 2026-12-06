@@ -1,0 +1,540 @@
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::HashMap;
+use std::io::{Cursor, Read, Write};
+use std::net::IpAddr;
+use thiserror::Error;
+use url::Url;
+use zip::write::SimpleFileOptions;
+use zip::{CompressionMethod, ZipArchive, ZipWriter};
+
+/// Maximum allowed size of a serialized/imported Widget Package (2 MB per AGENTS.md).
+pub const MAX_PACKAGE_BYTES: usize = 2 * 1024 * 1024;
+
+/// Cloud metadata IP explicitly blocked by security guardrails.
+pub const CLOUD_METADATA_HOST: &str = "169.254.169.254";
+
+#[derive(Debug, Error)]
+pub enum WidgetPkgError {
+    #[error("invalid manifest: {0}")]
+    InvalidManifest(String),
+    #[error("network permission violation: {0}")]
+    NetworkPermissionDenied(String),
+    #[error("blocked cloud metadata host: {0}")]
+    BlockedCloudMetadata(String),
+    #[error("package exceeds maximum allowed size of {MAX_PACKAGE_BYTES} bytes (got {0})")]
+    PackageTooLarge(usize),
+    #[error("unsafe code detected in {file}: {reason}")]
+    UnsafeCode { file: String, reason: String },
+    #[error("archive error: {0}")]
+    Archive(String),
+    #[error("json error: {0}")]
+    Json(#[from] serde_json::Error),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum RendererKind {
+    Schema,
+    Svg,
+    CanvasWorker,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct WidgetSize {
+    pub w: u32,
+    pub h: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DataSourceSpec {
+    pub id: String,
+    #[serde(rename = "type")]
+    pub source_type: String,
+    pub url: String,
+    #[serde(default = "default_get")]
+    pub method: String,
+    pub interval_sec: u64,
+    pub topic: String,
+    #[serde(default)]
+    pub headers: HashMap<String, String>,
+    #[serde(default)]
+    pub priority: Option<String>,
+}
+
+fn default_get() -> String {
+    "GET".to_string()
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ActionSpec {
+    pub id: String,
+    pub label: String,
+    #[serde(rename = "type")]
+    pub action_type: String,
+    pub url: String,
+    #[serde(default = "default_post")]
+    pub method: String,
+    #[serde(default = "default_true")]
+    pub requires_confirm: bool,
+}
+
+fn default_post() -> String {
+    "POST".to_string()
+}
+
+fn default_true() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct WidgetPermissions {
+    #[serde(default)]
+    pub network: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct WidgetManifest {
+    pub schema_version: String,
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    pub author: String,
+    pub renderer: RendererKind,
+    pub default_size: WidgetSize,
+    #[serde(default)]
+    pub topics: Vec<String>,
+    #[serde(default)]
+    pub sources: Vec<DataSourceSpec>,
+    #[serde(default)]
+    pub permissions: WidgetPermissions,
+    #[serde(default)]
+    pub config_schema: Value,
+    #[serde(default)]
+    pub actions: Vec<ActionSpec>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct WidgetPackage {
+    pub manifest: WidgetManifest,
+    #[serde(default)]
+    pub logic_js: Option<String>,
+    pub view_js: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct BusEvent {
+    pub topic: String,
+    pub payload: Value,
+    pub ts: i64,
+    pub source: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CanvasLayoutItem {
+    pub widget_id: String,
+    pub x: f64,
+    pub y: f64,
+    pub w: u32,
+    pub h: u32,
+    #[serde(default = "default_true")]
+    pub visible: bool,
+    #[serde(default)]
+    pub z_index: i32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct WidgetStateRecord {
+    pub widget_id: String,
+    pub state: Value,
+    pub updated_at: i64,
+}
+
+/// Extract normalized `host` or `host:port` authority string from a URL.
+pub fn extract_host_authority(raw_url: &str) -> Result<String, WidgetPkgError> {
+    let parsed = Url::parse(raw_url)
+        .map_err(|e| WidgetPkgError::InvalidManifest(format!("invalid URL '{raw_url}': {e}")))?;
+
+    let scheme = parsed.scheme();
+    if scheme != "http" && scheme != "https" {
+        return Err(WidgetPkgError::InvalidManifest(format!(
+            "unsupported URL scheme '{scheme}' in '{raw_url}'"
+        )));
+    }
+
+    let host = parsed
+        .host_str()
+        .ok_or_else(|| WidgetPkgError::InvalidManifest(format!("missing host in '{raw_url}'")))?;
+
+    if is_cloud_metadata_host(host) {
+        return Err(WidgetPkgError::BlockedCloudMetadata(host.to_string()));
+    }
+
+    Ok(match parsed.port() {
+        Some(port) => format!("{host}:{port}"),
+        None => host.to_string(),
+    })
+}
+
+/// Returns true if the host is the cloud instance metadata IP (169.254.169.254).
+pub fn is_cloud_metadata_host(host: &str) -> bool {
+    let trimmed = host.trim().trim_matches(|c| c == '[' || c == ']');
+    if trimmed == CLOUD_METADATA_HOST {
+        return true;
+    }
+    if let Ok(ip) = trimmed.parse::<IpAddr>() {
+        return ip.to_string() == CLOUD_METADATA_HOST;
+    }
+    false
+}
+
+/// Validate a URL against a manifest's `permissions.network` whitelist.
+/// Internal/LAN hosts (`localhost`, `127.0.0.1`, RFC1918, `::1`) are allowed when explicitly declared.
+pub fn validate_url_against_permissions(
+    raw_url: &str,
+    permissions: &WidgetPermissions,
+) -> Result<(), WidgetPkgError> {
+    let authority = extract_host_authority(raw_url)?;
+    let parsed = Url::parse(raw_url)
+        .map_err(|e| WidgetPkgError::InvalidManifest(format!("invalid URL '{raw_url}': {e}")))?;
+    let host_only = parsed.host_str().unwrap_or_default();
+
+    let allowed = permissions
+        .network
+        .iter()
+        .any(|entry| entry == &authority || entry == host_only);
+
+    if !allowed {
+        return Err(WidgetPkgError::NetworkPermissionDenied(format!(
+            "host '{authority}' is not declared in permissions.network"
+        )));
+    }
+    Ok(())
+}
+
+/// Static scan for forbidden APIs in sandboxed `logic.js` / `view.js`.
+pub fn scan_sandbox_code(file: &str, code: &str) -> Result<(), WidgetPkgError> {
+    const FORBIDDEN_PATTERNS: &[(&str, &str)] = &[
+        (
+            "importScripts",
+            "importScripts is forbidden in widget sandbox",
+        ),
+        (
+            "XMLHttpRequest",
+            "XMLHttpRequest is forbidden in widget sandbox",
+        ),
+        ("WebSocket", "WebSocket is forbidden in widget sandbox"),
+        ("EventSource", "EventSource is forbidden in widget sandbox"),
+        (
+            "localStorage",
+            "localStorage is forbidden in widget sandbox",
+        ),
+        (
+            "sessionStorage",
+            "sessionStorage is forbidden in widget sandbox",
+        ),
+        ("indexedDB", "indexedDB is forbidden in widget sandbox"),
+        (
+            "__TAURI__",
+            "direct Tauri IPC access is forbidden in widget sandbox",
+        ),
+        ("eval(", "eval() is forbidden in widget sandbox"),
+    ];
+
+    for (needle, reason) in FORBIDDEN_PATTERNS {
+        if code.contains(needle) {
+            return Err(WidgetPkgError::UnsafeCode {
+                file: file.to_string(),
+                reason: (*reason).to_string(),
+            });
+        }
+    }
+    Ok(())
+}
+
+impl WidgetManifest {
+    pub fn validate(&self) -> Result<(), WidgetPkgError> {
+        if self.schema_version != "1.0" {
+            return Err(WidgetPkgError::InvalidManifest(format!(
+                "unsupported schemaVersion '{}'",
+                self.schema_version
+            )));
+        }
+        if self.id.trim().is_empty()
+            || !self
+                .id
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '_')
+        {
+            return Err(WidgetPkgError::InvalidManifest(format!(
+                "invalid widget id '{}'",
+                self.id
+            )));
+        }
+        if self.name.trim().is_empty() {
+            return Err(WidgetPkgError::InvalidManifest(
+                "name cannot be empty".into(),
+            ));
+        }
+        if self.default_size.w == 0 || self.default_size.h == 0 {
+            return Err(WidgetPkgError::InvalidManifest(
+                "defaultSize width and height must be > 0".into(),
+            ));
+        }
+
+        for entry in &self.permissions.network {
+            if entry.contains('*') {
+                return Err(WidgetPkgError::NetworkPermissionDenied(format!(
+                    "wildcard host '{entry}' is forbidden in permissions.network"
+                )));
+            }
+            let host_part = entry.split(':').next().unwrap_or(entry);
+            if is_cloud_metadata_host(host_part) {
+                return Err(WidgetPkgError::BlockedCloudMetadata(entry.clone()));
+            }
+        }
+
+        for src in &self.sources {
+            if src.source_type != "http_poll" {
+                return Err(WidgetPkgError::InvalidManifest(format!(
+                    "unsupported source type '{}'",
+                    src.source_type
+                )));
+            }
+            if src.interval_sec == 0 {
+                return Err(WidgetPkgError::InvalidManifest(format!(
+                    "source '{}' intervalSec must be >= 1",
+                    src.id
+                )));
+            }
+            validate_url_against_permissions(&src.url, &self.permissions)?;
+        }
+
+        for action in &self.actions {
+            if action.action_type == "http_webhook" {
+                validate_url_against_permissions(&action.url, &self.permissions)?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+impl WidgetPackage {
+    pub fn validate(&self) -> Result<(), WidgetPkgError> {
+        self.manifest.validate()?;
+
+        let approx_size = serde_json::to_vec(&self.manifest)?.len()
+            + self.logic_js.as_ref().map_or(0, String::len)
+            + self.view_js.len();
+        if approx_size > MAX_PACKAGE_BYTES {
+            return Err(WidgetPkgError::PackageTooLarge(approx_size));
+        }
+
+        if let Some(logic) = &self.logic_js {
+            scan_sandbox_code("logic.js", logic)?;
+        }
+        scan_sandbox_code("view.js", &self.view_js)?;
+        Ok(())
+    }
+
+    /// Export this widget package into a shareable `.pulsewidget` ZIP byte buffer.
+    pub fn export_zip_bytes(&self) -> Result<Vec<u8>, WidgetPkgError> {
+        self.validate()?;
+        let mut buf = Cursor::new(Vec::new());
+        {
+            let mut zip = ZipWriter::new(&mut buf);
+            let options =
+                SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+
+            let manifest_json = serde_json::to_string_pretty(&self.manifest)?;
+            zip.start_file("manifest.json", options)
+                .map_err(|e| WidgetPkgError::Archive(e.to_string()))?;
+            zip.write_all(manifest_json.as_bytes())
+                .map_err(|e| WidgetPkgError::Archive(e.to_string()))?;
+
+            if let Some(logic) = &self.logic_js {
+                zip.start_file("logic.js", options)
+                    .map_err(|e| WidgetPkgError::Archive(e.to_string()))?;
+                zip.write_all(logic.as_bytes())
+                    .map_err(|e| WidgetPkgError::Archive(e.to_string()))?;
+            }
+
+            zip.start_file("view.js", options)
+                .map_err(|e| WidgetPkgError::Archive(e.to_string()))?;
+            zip.write_all(self.view_js.as_bytes())
+                .map_err(|e| WidgetPkgError::Archive(e.to_string()))?;
+
+            zip.finish()
+                .map_err(|e| WidgetPkgError::Archive(e.to_string()))?;
+        }
+
+        let bytes = buf.into_inner();
+        if bytes.len() > MAX_PACKAGE_BYTES {
+            return Err(WidgetPkgError::PackageTooLarge(bytes.len()));
+        }
+        Ok(bytes)
+    }
+
+    /// Import and strictly validate a `.pulsewidget` ZIP byte buffer.
+    pub fn import_zip_bytes(bytes: &[u8]) -> Result<Self, WidgetPkgError> {
+        if bytes.len() > MAX_PACKAGE_BYTES {
+            return Err(WidgetPkgError::PackageTooLarge(bytes.len()));
+        }
+        let cursor = Cursor::new(bytes);
+        let mut archive =
+            ZipArchive::new(cursor).map_err(|e| WidgetPkgError::Archive(e.to_string()))?;
+
+        let mut manifest_str: Option<String> = None;
+        let mut logic_js: Option<String> = None;
+        let mut view_js: Option<String> = None;
+        let mut total_uncompressed: usize = 0;
+
+        for idx in 0..archive.len() {
+            let mut file = archive
+                .by_index(idx)
+                .map_err(|e| WidgetPkgError::Archive(e.to_string()))?;
+            let name = file.name().to_string();
+            let mut content = String::new();
+            file.read_to_string(&mut content)
+                .map_err(|e| WidgetPkgError::Archive(e.to_string()))?;
+            total_uncompressed = total_uncompressed.saturating_add(content.len());
+            if total_uncompressed > MAX_PACKAGE_BYTES {
+                return Err(WidgetPkgError::PackageTooLarge(total_uncompressed));
+            }
+            match name.as_str() {
+                "manifest.json" => manifest_str = Some(content),
+                "logic.js" => logic_js = Some(content),
+                "view.js" => view_js = Some(content),
+                _ => {}
+            }
+        }
+
+        let manifest_raw = manifest_str
+            .ok_or_else(|| WidgetPkgError::InvalidManifest("missing manifest.json".into()))?;
+        let manifest: WidgetManifest = serde_json::from_str(&manifest_raw)?;
+        let view =
+            view_js.ok_or_else(|| WidgetPkgError::InvalidManifest("missing view.js".into()))?;
+
+        let pkg = Self {
+            manifest,
+            logic_js,
+            view_js: view,
+        };
+        pkg.validate()?;
+        Ok(pkg)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn sample_manifest() -> WidgetManifest {
+        WidgetManifest {
+            schema_version: "1.0".into(),
+            id: "com.pulsehub.sample".into(),
+            name: "Sample".into(),
+            version: "0.1.0".into(),
+            author: "agent:test".into(),
+            renderer: RendererKind::CanvasWorker,
+            default_size: WidgetSize { w: 320, h: 180 },
+            topics: vec!["system.pulse".into()],
+            sources: vec![DataSourceSpec {
+                id: "local-ollama".into(),
+                source_type: "http_poll".into(),
+                url: "http://127.0.0.1:11434/api/ps".into(),
+                method: "GET".into(),
+                interval_sec: 10,
+                topic: "system.pulse".into(),
+                headers: HashMap::new(),
+                priority: None,
+            }],
+            permissions: WidgetPermissions {
+                network: vec!["127.0.0.1:11434".into()],
+            },
+            config_schema: json!({}),
+            actions: vec![],
+        }
+    }
+
+    #[test]
+    fn allows_declared_localhost_and_lan_hosts() {
+        let mut m = sample_manifest();
+        m.sources.push(DataSourceSpec {
+            id: "lan-ha".into(),
+            source_type: "http_poll".into(),
+            url: "http://192.168.1.50:8123/api/states".into(),
+            method: "GET".into(),
+            interval_sec: 15,
+            topic: "home.states".into(),
+            headers: HashMap::new(),
+            priority: None,
+        });
+        m.permissions.network.push("192.168.1.50:8123".into());
+        assert!(m.validate().is_ok());
+    }
+
+    #[test]
+    fn blocks_cloud_metadata_host() {
+        let mut m = sample_manifest();
+        m.sources[0].url = "http://169.254.169.254/latest/meta-data/".into();
+        m.permissions.network = vec!["169.254.169.254".into()];
+        let err = m.validate().unwrap_err();
+        assert!(matches!(err, WidgetPkgError::BlockedCloudMetadata(_)));
+    }
+
+    #[test]
+    fn rejects_wildcard_network_permissions() {
+        let mut m = sample_manifest();
+        m.permissions.network = vec!["*.example.com".into()];
+        let err = m.validate().unwrap_err();
+        assert!(matches!(err, WidgetPkgError::NetworkPermissionDenied(_)));
+    }
+
+    #[test]
+    fn rejects_undeclared_source_host() {
+        let mut m = sample_manifest();
+        m.permissions.network = vec!["api.github.com".into()];
+        let err = m.validate().unwrap_err();
+        assert!(matches!(err, WidgetPkgError::NetworkPermissionDenied(_)));
+    }
+
+    #[test]
+    fn detects_forbidden_sandbox_apis() {
+        let pkg = WidgetPackage {
+            manifest: sample_manifest(),
+            logic_js: Some("export function onEvent() { return eval('1+1'); }".into()),
+            view_js: "export function render() { return false; }".into(),
+        };
+        assert!(matches!(
+            pkg.validate(),
+            Err(WidgetPkgError::UnsafeCode { .. })
+        ));
+    }
+
+    #[test]
+    fn exports_and_reimports_pulsewidget_zip() {
+        let pkg = WidgetPackage {
+            manifest: sample_manifest(),
+            logic_js: Some(
+                "export function onEvent(e, s) { return { ...s, v: e.payload }; }".into(),
+            ),
+            view_js: "export function render(ctx, s) { return false; }".into(),
+        };
+        let bytes = pkg.export_zip_bytes().expect("zip export");
+        let restored = WidgetPackage::import_zip_bytes(&bytes).expect("zip import");
+        assert_eq!(pkg, restored);
+    }
+}

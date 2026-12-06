@@ -1,0 +1,177 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body,
+#root,
+.app-shell {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #020617;
+  color: #e2e8f0;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+.hud-bar {
+  position: fixed;
+  top: 12px;
+  left: 16px;
+  right: 16px;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.86);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  backdrop-filter: blur(10px);
+  font-size: 12px;
+}
+
+.hud-brand {
+  font-weight: 700;
+  color: #38bdf8;
+  letter-spacing: 0.03em;
+}
+
+.hud-meta {
+  display: flex;
+  gap: 16px;
+  color: #94a3b8;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.hud-actions button {
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  background: rgba(56, 189, 248, 0.14);
+  color: #e0f2fe;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.hybrid-canvas-root {
+  width: 100%;
+  height: 100%;
+  background-image: radial-gradient(rgba(148, 163, 184, 0.16) 1px, transparent 1px);
+  background-size: 20px 20px;
+  cursor: grab;
+}
+
+.hybrid-canvas-stage {
+  position: relative;
+  transform-origin: 0 0;
+  width: 100%;
+  height: 100%;
+}
+
+.widget-frame {
+  position: absolute;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.92);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  box-shadow: 0 12px 32px rgba(2, 6, 23, 0.65);
+  overflow: hidden;
+}
+
+.widget-drag-bar {
+  height: 28px;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: rgba(30, 41, 59, 0.85);
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+  font-size: 12px;
+  cursor: move;
+  user-select: none;
+}
+
+.widget-kind-tag {
+  font-size: 10px;
+  color: #38bdf8;
+  background: rgba(56, 189, 248, 0.12);
+  padding: 2px 6px;
+  border-radius: 999px;
+}
+
+.canvas-card-wrap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.canvas-fps-pill {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  font-size: 10px;
+  font-family: ui-monospace, monospace;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(2, 6, 23, 0.72);
+  color: #94a3b8;
+}
+
+.canvas-card-error {
+  padding: 12px;
+  color: #fda4af;
+  font-size: 12px;
+}
+
+.schema-card {
+  padding: 12px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.schema-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.schema-card-title {
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.schema-card-badge {
+  font-size: 11px;
+  color: #4ade80;
+  background: rgba(74, 222, 128, 0.12);
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.schema-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.schema-metric-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  padding: 4px 0;
+  border-bottom: 1px dashed rgba(148, 163, 184, 0.14);
+}
+
+.schema-metric-label {
+  color: #94a3b8;
+}
+
+.schema-empty {
+  color: #64748b;
+  font-size: 12px;
+}

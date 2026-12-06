@@ -1,0 +1,43 @@
+use schemars::schema_for;
+use std::fs;
+use std::path::PathBuf;
+use widget_pkg::{BusEvent, CanvasLayoutItem, WidgetManifest, WidgetPackage, WidgetStateRecord};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let out_dir = std::env::args()
+        .nth(1)
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("schemas"));
+
+    fs::create_dir_all(&out_dir)?;
+
+    let schemas = [
+        (
+            "widget-manifest.schema.json",
+            serde_json::to_string_pretty(&schema_for!(WidgetManifest))?,
+        ),
+        (
+            "widget-package.schema.json",
+            serde_json::to_string_pretty(&schema_for!(WidgetPackage))?,
+        ),
+        (
+            "bus-event.schema.json",
+            serde_json::to_string_pretty(&schema_for!(BusEvent))?,
+        ),
+        (
+            "canvas-layout-item.schema.json",
+            serde_json::to_string_pretty(&schema_for!(CanvasLayoutItem))?,
+        ),
+        (
+            "widget-state-record.schema.json",
+            serde_json::to_string_pretty(&schema_for!(WidgetStateRecord))?,
+        ),
+    ];
+
+    for (name, content) in schemas {
+        fs::write(out_dir.join(name), format!("{content}\n"))?;
+    }
+
+    println!("Exported {} schemas to {}", 5, out_dir.display());
+    Ok(())
+}
