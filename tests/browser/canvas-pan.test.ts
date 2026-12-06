@@ -231,12 +231,12 @@ describe('L2: Real Browser Unified Default Canvas Pan, Card Interaction, Marquee
           expect(afterContentDragT.x).toBeCloseTo(afterCardDragT.x, 1);
           expect(afterContentDragT.y).toBeCloseTo(afterCardDragT.y, 1);
 
-          // Install 每日研发简报 (interactive tabs, checklist, scrollable body) + 三列迷你看板微应用 (input typing in iframe)
+          // Install 每日工作简报 (interactive tabs, checklist, scrollable body) + 三列任务看板 (input typing in iframe)
           await page.evalJson(`document.querySelector('.canvas-add-card-btn')?.click()`);
           await sleep(120);
           const installedBriefing = await page.evalJson<boolean>(`(() => {
             const rows = Array.from(document.querySelectorAll('.canvas-popover-row'));
-            const briefingBtn = rows.find((el) => el.textContent?.includes('每日研发简报'))?.querySelector('button');
+            const briefingBtn = rows.find((el) => el.textContent?.includes('每日工作简报'))?.querySelector('button');
             if (!briefingBtn) return false;
             briefingBtn.click();
             return true;
@@ -249,7 +249,7 @@ describe('L2: Real Browser Unified Default Canvas Pan, Card Interaction, Marquee
 
           const installedKanban = await page.evalJson<boolean>(`(() => {
             const rows = Array.from(document.querySelectorAll('.canvas-popover-row'));
-            const kanbanBtn = rows.find((el) => el.textContent?.includes('三列迷你看板微应用'))?.querySelector('button');
+            const kanbanBtn = rows.find((el) => el.textContent?.includes('三列任务看板'))?.querySelector('button');
             if (!kanbanBtn) return false;
             kanbanBtn.click();
             return true;
