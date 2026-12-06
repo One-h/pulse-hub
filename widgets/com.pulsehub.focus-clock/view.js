@@ -225,7 +225,7 @@ export function render(ctx, state, dt, meta) {
 
   ctx.fillStyle = textMuted;
   ctx.font = '500 10px ' + fontMono;
-  ctx.fillText('TOPIC: focus.timer', rightX, pad + 148);
+  ctx.fillText('FOCUS TIMER', rightX, pad + 148);
 
   return anim < 1;
 }

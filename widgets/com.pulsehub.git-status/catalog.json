@@ -1,7 +1,8 @@
 {
   "order": 5,
-  "title": "Git 仓库状态监视卡",
-  "description": "通过声明式 local_command 安全执行 git status（支持 {{config:repoPath}} 与动态刷新周期），实时呈现分支与改动文件。",
+  "title": "Git 仓库状态",
+  "description": "快速查看本地项目当前分支与未提交改动。",
+  "permissionSummary": "仅只读查看本地 Git 状态",
   "sourceSummary": "local_command (git)",
   "tokenNotes": "消费 --ph-* Tokens 与语义状态色（clean/dirty），支持折叠「外观覆盖」颜色选择",
   "starter": false

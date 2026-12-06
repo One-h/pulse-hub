@@ -84,7 +84,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = (props) => {
           <div>
             <strong>设置</strong>
             <div className="modal-subtitle">
-              主题与窗口 · 托盘与快捷键 · 通知规则 · 示例卡片库 · Agent · 插件与密钥
+              外观、快捷键、通知、示例卡片与连接偏好
             </div>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭设置">

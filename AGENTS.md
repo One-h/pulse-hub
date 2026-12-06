@@ -73,6 +73,7 @@
   - TypeScript：`strict: true`，禁止新增 `any` 与无注释 `@ts-ignore`。
 - **日志脱敏**：统一使用 `tracing` 结构化日志，严禁输出 Secret、Authorization Header 或未脱敏的敏感 Payload。
 - **AI 产物零豁免**：Agent 通过 MCP 生成或修改的卡片代码必须通过与人工插件完全一致的 Schema 校验、静态扫描与沙箱试跑。
+- **UI 文案与信息分层铁律**：所有前端页面、内置卡片（`widgets/*`）、设置项与错误提示必须严格遵守 [docs/ui-copy-guidelines.md](./docs/ui-copy-guidelines.md)——默认关闭「开发者模式」下零内部黑话、零平铺说明书、零调试角标（`0 FPS` / 引擎名 / `com.pulsehub.*` / `--ph-*` 等），原始后端报错禁止直接暴露为 Toast 主文案，新增技术诊断信息须接入开发者模式门控与显隐单测。
 - **测试门禁与分层规范**：所有改动必须按 [CONTRIBUTING.md](./CONTRIBUTING.md) 补齐对应层级的 L1–L3 测试并通过 CI：
   - **Tier 1 快速单测（`pnpm test`，`tests/*.test.ts`）**：仅运行确定性单元测试与 Node Worker 沙箱测试，严禁直接拉起 Chrome 进程。
   - **Tier 2 真实浏览器冒烟（`pnpm test:browser`，`tests/browser/*.test.ts`）**：仅用于 `OffscreenCanvas` + Web Worker、`<iframe sandbox="allow-scripts">` 隔离、真实 CSS `pointer-events` / 画布拖拽等 jsdom 无法模拟的能力，串行复用单一共享无头 Chrome 实例。

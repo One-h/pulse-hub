@@ -68,9 +68,9 @@ export function onEvent(event, state = {}, config = {}) {
   const prevLogs = Array.isArray(state?.logs)
     ? state.logs
     : [
-        { time: '09:30:00', level: 'info', message: 'Daily standup summary synced (0 FPS)' },
-        { time: '11:15:24', level: 'ok', message: 'PR #52 & SchemaCard checks green' },
-        { time: '14:20:10', level: 'info', message: 'Subscribed to system.pulse & focus.timer' },
+        { time: '09:30:00', level: 'info', message: '早会待办与焦点状态已同步' },
+        { time: '11:15:24', level: 'ok', message: '工作区界面巡检与回归通过' },
+        { time: '14:20:10', level: 'info', message: '已接入系统负载与专注计时更新' },
       ];
   let nextLogs = prevLogs;
 
@@ -85,7 +85,7 @@ export function onEvent(event, state = {}, config = {}) {
           {
             time: formatClock(event.ts),
             level: cpu >= 80 ? 'warn' : 'info',
-            message: `system.pulse · CPU ${cpu}%`,
+            message: `CPU 负载更新 · ${cpu}%`,
           },
         ])
         .slice(-8);
@@ -101,7 +101,7 @@ export function onEvent(event, state = {}, config = {}) {
           {
             time: formatClock(event.ts),
             level: 'ok',
-            message: `focus.timer · ${focusMode} (${focusMin}/${focusTargetMin}m)`,
+            message: `专注计时 · ${focusMode} (${focusMin}/${focusTargetMin}m)`,
           },
         ])
         .slice(-8);
@@ -114,7 +114,7 @@ export function onEvent(event, state = {}, config = {}) {
           {
             time: formatClock(event.ts),
             level: 'info',
-            message: `notes.updated · ${typeof p.title === 'string' ? p.title : 'Scratchpad synced'}`,
+            message: `便签同步 · ${typeof p.title === 'string' ? p.title : '便签已更新'}`,
           },
         ])
         .slice(-8);
@@ -129,7 +129,7 @@ export function onEvent(event, state = {}, config = {}) {
           {
             time: formatClock(event.ts),
             level: 'ok',
-            message: `kanban.updated · ${p.action || 'board'} (${openTasks} active)`,
+            message: `看板同步 · ${p.action || '状态更新'} (${openTasks} 待办)`,
           },
         ])
         .slice(-8);
@@ -142,30 +142,30 @@ export function onEvent(event, state = {}, config = {}) {
   const checklistItems = [
     {
       id: 'db-pr-review',
-      label: 'Review open PRs & Schema checks',
+      label: '跟进待审核变更与基础检查',
       checked: checkedMap['db-pr-review'] ?? true,
-      meta: 'PR #55',
+      meta: '已完成',
       tone: 'success',
     },
     {
       id: 'db-pointer-qa',
-      label: 'Verify canvas-worker pointer scrub',
+      label: '确认图表悬停与拖拽筛选交互',
       checked: checkedMap['db-pointer-qa'] ?? true,
-      meta: '0 FPS',
+      meta: '已验证',
       tone: 'accent',
     },
     {
       id: 'db-sandbox-qa',
-      label: 'Smoke test html-sandbox token sync',
+      label: '检查四套主题切换后的显示对比度',
       checked: checkedMap['db-sandbox-qa'] ?? false,
-      meta: '4 themes',
+      meta: '待复查',
       tone: 'warning',
     },
     {
       id: 'db-evidence',
-      label: 'Upload pr-evidence Release assets',
+      label: '整理今日关键成果与截图记录',
       checked: checkedMap['db-evidence'] ?? false,
-      meta: 'CI gate',
+      meta: '进行中',
       tone: 'muted',
     },
   ];
@@ -194,7 +194,7 @@ export function onEvent(event, state = {}, config = {}) {
     latestSnippet,
     cadence: nextCadence,
     logs: nextLogs,
-    footer: `SchemaCard · 0 FPS · synced ${formatClock(event?.ts)}`,
+    footer: `已同步 · ${formatClock(event?.ts)}`,
     blocks: [
       {
         type: 'row',
@@ -275,10 +275,10 @@ export function onEvent(event, state = {}, config = {}) {
                 label: 'Workspace Engines',
                 columns: 2,
                 items: [
-                  { label: 'canvas-worker', status: 'ok', detail: 'pointer + 0 FPS' },
-                  { label: 'html-sandbox', status: 'ok', detail: 'CSP strict' },
-                  { label: 'schema-card', status: 'ok', detail: '12 blocks' },
-                  { label: 'core-bus', status: highLoad ? 'warning' : 'ok', detail: `${cpu}% CPU` },
+                  { label: '动态图表', status: 'ok', detail: '交互正常' },
+                  { label: '互动工具', status: 'ok', detail: '安全隔离' },
+                  { label: '数据面板', status: 'ok', detail: '运行稳定' },
+                  { label: '实时同步', status: highLoad ? 'warning' : 'ok', detail: `${cpu}% CPU` },
                 ],
               },
               {
@@ -300,12 +300,12 @@ export function onEvent(event, state = {}, config = {}) {
                   {
                     item: 'Pointer Scrubber Regression',
                     stage: { text: 'passed', tone: 'success', badge: true },
-                    owner: 'L1 / L2',
+                    owner: 'QA',
                   },
                   {
-                    item: 'Kanban Event Bus Sync',
+                    item: '看板联动同步',
                     stage: { text: `${openTasks} open`, tone: 'warning', badge: true },
-                    owner: 'bus',
+                    owner: '看板',
                   },
                 ],
               },
@@ -325,7 +325,7 @@ export function onEvent(event, state = {}, config = {}) {
               {
                 type: 'log',
                 id: 'briefing-bus-log',
-                label: 'Event Bus Briefing Feed',
+                label: '今日动态流水',
                 maxHeight: 92,
                 entries: nextLogs,
               },
@@ -339,11 +339,11 @@ export function onEvent(event, state = {}, config = {}) {
                 type: 'markdown',
                 id: 'briefing-markdown',
                 content: [
-                  '### Standup Notes',
-                  `- **Latest**: ${latestSnippet}`,
-                  '> All widgets stay strictly at `0 FPS` when idle and honor `--ph-*` tokens.',
-                  '```bash',
-                  'pnpm schema:check && pnpm test',
+                  '### 今日工作笔记',
+                  `- **最新便签**: ${latestSnippet}`,
+                  '> 画布支持多种主题无缝切换，并始终保持轻量低功耗。',
+                  '```text',
+                  '⌘K 打开 AI 助手 · ⌘, 打开设置面板',
                   '```',
                   'Reference: [Pulse Hub Repo](https://github.com/One-h/pulse-hub)',
                 ].join('\n'),

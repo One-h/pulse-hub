@@ -14,7 +14,9 @@ import {
 } from '../canvas-runtime/PointerInteraction';
 import { mapClientPointToCardLocal } from '../canvas-runtime/Viewport';
 import { WORKER_HEARTBEAT_TIMEOUT_MS } from '../canvas-runtime/WorkerHost';
+import { useDeveloperMode } from '../theme/developerMode';
 import type { DesignTokens } from '../theme/tokens';
+import { UI_COPY } from '../theme/uiCopy';
 
 const FREEZE_SNAPSHOT_GRACE_MS = 450;
 
@@ -28,6 +30,7 @@ interface CanvasCardProps {
   windowHidden: boolean;
   lowPower: boolean;
   pointerEventsEnabled?: boolean;
+  developerMode?: boolean;
   onPointerAction?: (actionId: string) => void;
   onRequestUnhide?: () => void;
 }
@@ -42,9 +45,11 @@ export const CanvasCard: React.FC<CanvasCardProps> = ({
   windowHidden,
   lowPower,
   pointerEventsEnabled = true,
+  developerMode,
   onPointerAction,
   onRequestUnhide,
 }) => {
+  const isDevMode = useDeveloperMode(developerMode);
   const hostRef = useRef<HTMLDivElement | null>(null);
   const canvasElRef = useRef<HTMLCanvasElement | null>(null);
   const frozenCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -610,8 +615,18 @@ export const CanvasCard: React.FC<CanvasCardProps> = ({
       onClick={handleThaw}
     >
       {error ? (
-        <div key="card-error" className="canvas-card-error">
-          {error}
+        <div
+          key="card-error"
+          className="canvas-card-error"
+          title={isDevMode ? error : undefined}
+        >
+          {isDevMode
+            ? error
+            : error.toLowerCase().includes('timeout')
+              ? UI_COPY.cards.canvasTimeoutError
+              : error.toLowerCase().includes('offscreen')
+                ? UI_COPY.cards.canvasUnsupportedError
+                : UI_COPY.cards.canvasRenderFallbackError}
         </div>
       ) : isFrozen ? (
         <div key="frozen-stage" className="canvas-frozen-stage" style={{ width, height }}>
@@ -621,14 +636,16 @@ export const CanvasCard: React.FC<CanvasCardProps> = ({
           />
           {!frozenBitmap && !snapshotPending && (
             <div className="canvas-frozen-placeholder">
-              <span>{windowHidden ? '窗口已隐藏 · 恢复后自动绘制' : '已休眠 · 点击立即重绘'}</span>
+              <span>{windowHidden ? '窗口已隐藏 · 恢复后自动显示' : '已休眠 · 点击立即刷新'}</span>
             </div>
           )}
         </div>
       ) : (
         <div key="live-host" ref={hostRef} style={{ width, height }} />
       )}
-      <span className="canvas-fps-pill">{isFrozen ? 'FROZEN · 0 FPS' : `${fps} FPS`}</span>
+      {isDevMode && (
+        <span className="canvas-fps-pill">{isFrozen ? 'FROZEN · 0 FPS' : `${fps} FPS`}</span>
+      )}
     </div>
   );
 };

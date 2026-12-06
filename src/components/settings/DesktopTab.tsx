@@ -9,6 +9,9 @@ import {
   HOTKEY_PRESETS,
   keyboardEventToHotkey,
 } from '../../theme/desktopConfig';
+import { useDeveloperMode } from '../../theme/developerMode';
+import { formatErrorFeedback } from '../../theme/errorFeedback';
+import { InfoTip } from '../ui/InfoTip';
 import type { SettingsTabContext } from './types';
 
 export const DesktopTab: React.FC<SettingsTabContext> = ({
@@ -19,6 +22,7 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
   edgeHotkeys = null,
   edgeErrors = {},
   activeEdge = null,
+  developerMode,
   canvases,
   savingDesktop,
   applyDesktopPatch,
@@ -29,6 +33,7 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
   onDeleteCanvas,
   onToggleWindowVisibility,
 }) => {
+  const isDevMode = useDeveloperMode(developerMode);
   const [hotkeyDraft, setHotkeyDraft] = useState(desktopSettings.globalHotkey);
   const [recordingHotkey, setRecordingHotkey] = useState(false);
   const [edgeHotkeyDrafts, setEdgeHotkeyDrafts] = useState<Record<EdgeDirection, string>>(() => ({
@@ -101,16 +106,19 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
           </span>
         </div>
 
-        <p className="modal-hint">
-          在任意应用前后台或隐藏到系统托盘时，按下全局快捷键即可呼出或收起 Pulse Hub。
-        </p>
+        <p className="modal-hint">随时随地用快捷键呼出或收起悬浮面板。</p>
 
         <label className="setting-toggle-row">
           <div className="setting-toggle-copy">
             <div className="setting-toggle-title">启用全局快捷键</div>
             <div className="setting-toggle-desc">
-              当前配置：<code>{desktopSettings.globalHotkey}</code>（
-              {formatHotkeyDisplay(desktopSettings.globalHotkey)}）
+              当前快捷键：{formatHotkeyDisplay(desktopSettings.globalHotkey)}
+              {isDevMode && (
+                <>
+                  {' '}
+                  (<code>{desktopSettings.globalHotkey}</code>)
+                </>
+              )}
             </div>
           </div>
           <input
@@ -154,7 +162,7 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
             onChange={(e) => {
               if (!recordingHotkey) setHotkeyDraft(e.target.value);
             }}
-            placeholder="如 CommandOrControl+Shift+P 或 Alt+Space"
+            placeholder="如 ⌘⇧P 或 Alt+Space"
             aria-label="全局快捷键输入"
           />
           <button
@@ -179,26 +187,31 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
           </button>
         </div>
 
-        {hotkeyError && <div className="canvas-card-error">{hotkeyError}</div>}
+        {hotkeyError && (
+          <div className="canvas-card-error" title={isDevMode ? hotkeyError : undefined}>
+            {isDevMode ? hotkeyError : formatErrorFeedback('快捷键设置失败', hotkeyError).summary}
+          </div>
+        )}
       </div>
 
       <div className="settings-section-box" data-testid="edge-summon-section">
         <div className="setting-row-between">
-          <div className="token-inspector-title">四向贴边全局呼出（Directional Edge Summon）</div>
+          <div className="token-inspector-title" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <span>四向贴边呼出</span>
+            <InfoTip text="单窗口复用运行无额外开销，默认关闭以避免与常用编辑器快捷键冲突。" />
+          </div>
           {activeEdge && onSummonEdge && (
             <button
               type="button"
               className="ghost-btn"
               onClick={() => onSummonEdge(null)}
             >
-              恢复常规居中窗口
+              恢复居中窗口
             </button>
           )}
         </div>
 
-        <p className="modal-hint">
-          为当前鼠标所在显示器的左 / 右 / 上 / 下边缘独立配置快捷键、绑定画布与尺寸比例；单窗口复用无额外内存开销，默认关闭以避免与 IDE 快捷键冲突。
-        </p>
+        <p className="modal-hint">从屏幕四边快捷键滑出指定画布。</p>
 
         <div className="edge-summon-grid">
           {EDGE_DIRECTIONS.map((dir) => {
@@ -287,7 +300,7 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
                         setEdgeHotkeyDrafts((prev) => ({ ...prev, [dir]: val }));
                       }
                     }}
-                    placeholder={`如 ${meta.defaultHotkey}`}
+                    placeholder={isDevMode ? `如 ${meta.defaultHotkey}` : `如 ${formatHotkeyDisplay(meta.defaultHotkey)}`}
                     aria-label={`${meta.label}快捷键输入`}
                   />
                   <button
@@ -389,7 +402,11 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
                   </label>
                 </div>
 
-                {slotError && <div className="canvas-card-error edge-slot-error">{slotError}</div>}
+                {slotError && (
+                  <div className="canvas-card-error edge-slot-error" title={isDevMode ? slotError : undefined}>
+                    {isDevMode ? slotError : formatErrorFeedback('贴边快捷键设置失败', slotError).summary}
+                  </div>
+                )}
               </div>
             );
           })}
@@ -398,20 +415,21 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
 
       <div className="settings-section-box">
         <div className="setting-row-between">
-          <div className="token-inspector-title">系统托盘与画布快速切换</div>
+          <div className="token-inspector-title" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <span>系统托盘与画布切换</span>
+            <InfoTip text="点击托盘图标可快速显隐主窗口，右键菜单支持切换画布、置顶与退出。" />
+          </div>
           <button
             type="button"
             className="ghost-btn"
             onClick={onToggleWindowVisibility}
             disabled={!runtime}
-            title="仅在桌面端有效：隐藏到系统托盘并冻结 Canvas Worker"
+            title="仅在桌面应用中有效：最小化到系统托盘"
           >
             隐藏到托盘测试
           </button>
         </div>
-        <p className="modal-hint">
-          托盘左键点击快速切换主窗口显隐；右键菜单支持「显示/隐藏主窗口」、「快速切换画布」、「窗口置顶」、「无边框玻璃态」与「退出」。
-        </p>
+        <p className="modal-hint">管理多个工作区画布或快速切换显示。</p>
 
         <div className="canvas-manage-list">
           {canvases.map((c) => {
@@ -424,7 +442,7 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
                   onClick={() => onSwitchCanvas(c.id)}
                 >
                   <span>{c.name}</span>
-                  <code className="canvas-row-id">{c.id}</code>
+                  {isDevMode && <code className="canvas-row-id">{c.id}</code>}
                   {isActive && <span className="theme-active-pill">当前</span>}
                 </button>
                 {c.id !== 'default' && (

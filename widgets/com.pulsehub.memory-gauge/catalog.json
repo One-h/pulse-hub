@@ -1,7 +1,8 @@
 {
   "order": 4,
-  "title": "SVG 环形内存仪表盘",
-  "description": "矢量双环内存容量与负载压力仪表盘，纯静态 SVG + CSS 变量过渡，静止 0 FPS 零开销。",
+  "title": "内存负载仪表",
+  "description": "双环可视化展示内存使用率与系统压力。",
+  "permissionSummary": "仅读取本机内存与 CPU 数据",
   "sourceSummary": "system_metrics (memory, cpu)",
   "tokenNotes": "直接绑定 --ph-* CSS Tokens（主题切换瞬时变色），支持 config / state 颜色覆盖",
   "starter": false

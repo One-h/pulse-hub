@@ -8,6 +8,8 @@ import type {
   WidgetBundleDto,
   WidgetPackage,
 } from '../generated/protocol';
+import { useDeveloperMode } from '../theme/developerMode';
+import { getRendererCategoryLabel } from '../theme/uiCopy';
 import { BUILTIN_WIDGET_CATALOG } from '../widgets/builtinCatalog';
 import { CanvasSwitcher } from './CanvasSwitcher';
 
@@ -110,6 +112,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
   onInstallBuiltinWidget,
   onInstallAllBuiltinWidgets,
 }) => {
+  const isDevMode = useDeveloperMode();
   const [openPopover, setOpenPopover] = useState<BottomPopover>(null);
   const [layoutStrategy, setLayoutStrategy] = useState<AutoLayoutStrategy>('grid');
   const dockRef = useRef<HTMLDivElement | null>(null);
@@ -277,8 +280,8 @@ export const BottomDock: React.FC<BottomDockProps> = ({
               className={`zoom-btn mode-btn ${pulseTopologyEnabled ? 'active' : ''}`}
               title={
                 pulseTopologyEnabled
-                  ? 'Event Bus 实时脉冲连线：已开启（点击隐藏）'
-                  : 'Event Bus 实时脉冲连线：已关闭（点击开启）'
+                  ? '实时脉冲连线：已开启（点击隐藏）'
+                  : '实时脉冲连线：已关闭（点击开启）'
               }
               onClick={(e) => {
                 e.currentTarget.blur();
@@ -371,7 +374,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                           <div className="canvas-popover-meta">
                             <span className="canvas-popover-name">{b.package.manifest.name}</span>
                             <span className="canvas-popover-kind">
-                              {b.package.manifest.renderer}
+                              {getRendererCategoryLabel(b.package.manifest.renderer, isDevMode)}
                             </span>
                           </div>
                           {onCanvas ? (
@@ -430,8 +433,13 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                       <div key={entry.id} className="canvas-popover-row">
                         <div className="canvas-popover-meta">
                           <span className="canvas-popover-name">{entry.title}</span>
-                          <span className="canvas-popover-kind" title={entry.sourceSummary}>
-                            {manifest.renderer} · {entry.sourceSummary}
+                          <span
+                            className="canvas-popover-kind"
+                            title={isDevMode ? entry.sourceSummary : entry.description}
+                          >
+                            {isDevMode
+                              ? `${manifest.renderer} · ${entry.sourceSummary}`
+                              : `${getRendererCategoryLabel(manifest.renderer, false)} · ${entry.description}`}
                           </span>
                         </div>
                         {!installed ? (
@@ -441,7 +449,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                             disabled={galleryBusyId !== null}
                             onClick={() => void onInstallBuiltinWidget(entry.package)}
                           >
-                            {isBusy ? '安装中…' : requiresApproval ? '批准安装' : '+ 安装'}
+                            {isBusy ? '添加中…' : requiresApproval ? '授权添加' : '+ 添加'}
                           </button>
                         ) : !onCanvas ? (
                           <button
