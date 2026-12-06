@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  canElementConsumeWheel,
   clientPointToCanvas,
   clientRectToCanvasRect,
   computeGroupDragLayouts,
+  deriveEffectiveInteractionMode,
   DRAG_THRESHOLD_PX,
   exceedsDragThreshold,
   findIntersectingWidgetIds,
@@ -11,6 +13,8 @@ import {
   normalizeRect,
   rectsIntersect,
   resolveCanvasShortcut,
+  resolveEmptySpacePointerGesture,
+  shouldInterceptCardPointerForPan,
   toggleWidgetSelection,
   type DragItemSnapshot,
   type WidgetBounds,
@@ -126,31 +130,25 @@ describe('L1: Canvas Drag Threshold, Marquee Geometry & Group Displacement (Issu
     expect(Object.is(snappedZero[0].y, 0)).toBe(true);
   });
 
-  it('routes V / H / Space / Escape shortcuts and suppresses them when typing in inputs or modals', () => {
+  it('routes Space / Escape shortcuts, drops V/H mode split, and suppresses shortcuts in inputs or modals', () => {
     const canvasRootTarget = { tagName: 'DIV', isContentEditable: false };
 
-    expect(resolveCanvasShortcut({ key: 'v', code: 'KeyV' }, canvasRootTarget)).toEqual({
-      type: 'mode',
-      mode: 'select',
-    });
-    expect(resolveCanvasShortcut({ key: 'H', code: 'KeyH' }, canvasRootTarget)).toEqual({
-      type: 'mode',
-      mode: 'pan',
-    });
+    // V / H mutually-exclusive Select/Pan mode shortcuts are removed
+    expect(resolveCanvasShortcut({ key: 'v', code: 'KeyV' }, canvasRootTarget)).toBeNull();
+    expect(resolveCanvasShortcut({ key: 'H', code: 'KeyH' }, canvasRootTarget)).toBeNull();
+
     expect(resolveCanvasShortcut({ key: ' ', code: 'Space' }, canvasRootTarget)).toEqual({
       type: 'space-pan',
     });
     expect(resolveCanvasShortcut({ key: 'Escape', code: 'Escape' }, canvasRootTarget)).toEqual({
-      type: 'clear-selection',
+      type: 'exit-marquee-and-clear',
     });
 
-    // Modifier chords, IME composition, and key repeats for V/H are ignored
-    expect(resolveCanvasShortcut({ key: 'v', code: 'KeyV', metaKey: true }, canvasRootTarget)).toBeNull();
-    expect(resolveCanvasShortcut({ key: 'h', code: 'KeyH', ctrlKey: true }, canvasRootTarget)).toBeNull();
+    // Modifier chords, IME composition, and key repeats are ignored except Space hold
+    expect(resolveCanvasShortcut({ key: ' ', code: 'Space', metaKey: true }, canvasRootTarget)).toBeNull();
+    expect(resolveCanvasShortcut({ key: 'Escape', code: 'Escape', ctrlKey: true }, canvasRootTarget)).toBeNull();
     expect(resolveCanvasShortcut({ key: ' ', code: 'Space', altKey: true }, canvasRootTarget)).toBeNull();
-    expect(resolveCanvasShortcut({ key: 'v', code: 'KeyV', isComposing: true }, canvasRootTarget)).toBeNull();
-    expect(resolveCanvasShortcut({ key: 'v', code: 'KeyV', repeat: true }, canvasRootTarget)).toBeNull();
-    // Space repeat still maintains temporary pan state
+    expect(resolveCanvasShortcut({ key: ' ', code: 'Space', isComposing: true }, canvasRootTarget)).toBeNull();
     expect(resolveCanvasShortcut({ key: ' ', code: 'Space', repeat: true }, canvasRootTarget)).toEqual({
       type: 'space-pan',
     });
@@ -171,10 +169,149 @@ describe('L1: Canvas Drag Threshold, Marquee Geometry & Group Displacement (Issu
     expect(isEditableEventTarget(editableDiv)).toBe(true);
     expect(isEditableEventTarget(canvasRootTarget)).toBe(false);
 
-    expect(resolveCanvasShortcut({ key: 'v', code: 'KeyV' }, inputTarget)).toBeNull();
-    expect(resolveCanvasShortcut({ key: 'h', code: 'KeyH' }, textareaTarget)).toBeNull();
+    expect(resolveCanvasShortcut({ key: 'Escape', code: 'Escape' }, inputTarget)).toBeNull();
+    expect(resolveCanvasShortcut({ key: 'Escape', code: 'Escape' }, textareaTarget)).toBeNull();
     expect(resolveCanvasShortcut({ key: ' ', code: 'Space' }, selectTarget)).toBeNull();
     expect(resolveCanvasShortcut({ key: ' ', code: 'Space' }, editableDiv)).toBeNull();
-    expect(resolveCanvasShortcut({ key: 'v', code: 'KeyV' }, modalTarget)).toBeNull();
+    expect(resolveCanvasShortcut({ key: ' ', code: 'Space' }, modalTarget)).toBeNull();
+  });
+
+  it('resolves unified default pan, Shift/toggle marquee, Space/middle card pan overrides, and inner card scroll', () => {
+    expect(deriveEffectiveInteractionMode(false, false)).toBe('default');
+    expect(deriveEffectiveInteractionMode(true, false)).toBe('marquee');
+    expect(deriveEffectiveInteractionMode(false, true)).toBe('space-pan');
+    expect(deriveEffectiveInteractionMode(true, true)).toBe('space-pan');
+
+    // Default mode: empty-space left drag pans directly and empty click clears selection
+    expect(
+      resolveEmptySpacePointerGesture({
+        button: 0,
+        shiftKey: false,
+        spaceHeld: false,
+        marqueeMode: false,
+      }),
+    ).toEqual({
+      kind: 'pan',
+      clearSelectionOnClick: true,
+      additiveMarquee: false,
+    });
+
+    // Default mode + Shift: starts additive marquee selection
+    expect(
+      resolveEmptySpacePointerGesture({
+        button: 0,
+        shiftKey: true,
+        spaceHeld: false,
+        marqueeMode: false,
+      }),
+    ).toEqual({
+      kind: 'marquee',
+      clearSelectionOnClick: false,
+      additiveMarquee: true,
+    });
+
+    // Optional marquee toggle: starts marquee selection without Shift
+    expect(
+      resolveEmptySpacePointerGesture({
+        button: 0,
+        shiftKey: false,
+        spaceHeld: false,
+        marqueeMode: true,
+      }),
+    ).toEqual({
+      kind: 'marquee',
+      clearSelectionOnClick: false,
+      additiveMarquee: false,
+    });
+
+    // Space override and middle-mouse button always pan without clearing selection on click
+    expect(
+      resolveEmptySpacePointerGesture({
+        button: 0,
+        shiftKey: true,
+        spaceHeld: true,
+        marqueeMode: true,
+      }),
+    ).toEqual({
+      kind: 'pan',
+      clearSelectionOnClick: false,
+      additiveMarquee: false,
+    });
+    expect(
+      resolveEmptySpacePointerGesture({
+        button: 1,
+        shiftKey: false,
+        spaceHeld: false,
+        marqueeMode: true,
+      }),
+    ).toEqual({
+      kind: 'pan',
+      clearSelectionOnClick: false,
+      additiveMarquee: false,
+    });
+    expect(
+      resolveEmptySpacePointerGesture({
+        button: 2,
+        shiftKey: false,
+        spaceHeld: false,
+        marqueeMode: false,
+      }),
+    ).toBeNull();
+
+    // Cards stay interactive on normal left-click, overridden only by Space+left or middle-mouse
+    expect(shouldInterceptCardPointerForPan({ button: 0, spaceHeld: false })).toBe(false);
+    expect(shouldInterceptCardPointerForPan({ button: 0, spaceHeld: true })).toBe(true);
+    expect(shouldInterceptCardPointerForPan({ button: 1, spaceHeld: false })).toBe(true);
+
+    // Wheel yields to scrollable card containers with overflow while zooming otherwise
+    expect(
+      canElementConsumeWheel(
+        {
+          overflowY: 'auto',
+          overflowX: 'hidden',
+          scrollHeight: 400,
+          clientHeight: 200,
+          scrollTop: 0,
+          scrollWidth: 300,
+          clientWidth: 300,
+          scrollLeft: 0,
+        },
+        0,
+        40,
+      ),
+    ).toBe(true);
+    expect(
+      canElementConsumeWheel(
+        {
+          overflowY: 'auto',
+          overflowX: 'hidden',
+          scrollHeight: 200,
+          clientHeight: 200,
+          scrollTop: 0,
+          scrollWidth: 300,
+          clientWidth: 300,
+          scrollLeft: 0,
+        },
+        0,
+        40,
+      ),
+    ).toBe(false);
+    expect(
+      canElementConsumeWheel(
+        {
+          overflowY: 'auto',
+          overflowX: 'hidden',
+          scrollHeight: 400,
+          clientHeight: 200,
+          scrollTop: 0,
+          scrollWidth: 300,
+          clientWidth: 300,
+          scrollLeft: 0,
+        },
+        0,
+        -40,
+        true,
+      ),
+    ).toBe(false);
   });
 });

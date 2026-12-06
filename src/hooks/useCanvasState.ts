@@ -1,7 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { computeAutoLayout, type AutoLayoutStrategy } from '../canvas-runtime/AutoLayout';
-import type { CanvasInteractionMode } from '../canvas-runtime/canvasInteraction';
 import {
   buildPreviewSeedEvents,
   buildPreviewSeedInitialStates,
@@ -111,10 +110,9 @@ export function useCanvasState({
     offsetY: 0,
     scale: 1,
   });
-  const [toolMode, setToolMode] = useState<CanvasInteractionMode>('select');
+  const [marqueeMode, setMarqueeMode] = useState(false);
   const [spaceHeld, setSpaceHeld] = useState(false);
   const [selectedCount, setSelectedCount] = useState(0);
-  const effectiveMode: CanvasInteractionMode = toolMode === 'pan' || spaceHeld ? 'pan' : 'select';
 
   const [bundles, setBundles] = useState<WidgetBundleDto[]>([]);
   const bundlesRef = useRef<WidgetBundleDto[]>([]);
@@ -1130,13 +1128,12 @@ export function useCanvasState({
     canvasesRef,
     viewport,
     setViewport,
-    toolMode,
-    setToolMode,
+    marqueeMode,
+    setMarqueeMode,
     spaceHeld,
     setSpaceHeld,
     selectedCount,
     setSelectedCount,
-    effectiveMode,
     bundles,
     bundlesRef,
     states,
