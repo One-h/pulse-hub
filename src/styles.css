@@ -493,6 +493,10 @@ body,
   border-radius: 999px;
 }
 
+.drawer-header .status-dot {
+  margin-left: 8px;
+}
+
 .status-dot.online {
   background: var(--ph-success);
 }
