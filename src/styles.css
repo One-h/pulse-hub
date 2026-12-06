@@ -233,6 +233,7 @@ body.ph-canvas-interacting * {
   background-image: radial-gradient(var(--ph-canvas-grid) 1.25px, transparent 1.25px);
   background-size: 22px 22px;
   cursor: default;
+  touch-action: none;
 }
 
 .hybrid-canvas-root.mode-select {
@@ -245,11 +246,16 @@ body.ph-canvas-interacting * {
 
 .hybrid-canvas-root.mode-pan {
   cursor: grab;
+  touch-action: none;
 }
 
 .hybrid-canvas-root.is-panning,
 .hybrid-canvas-root.mode-pan.is-panning {
   cursor: grabbing;
+}
+
+.hybrid-canvas-root.canvas-interacting {
+  user-select: none;
 }
 
 .hybrid-canvas-root.mode-pan .hybrid-canvas-stage,
@@ -283,11 +289,14 @@ body.ph-canvas-interacting * {
   transform-origin: 0 0;
   width: 100%;
   height: 100%;
+  pointer-events: none;
 }
 
 /* Widget Card Chrome */
 .widget-frame {
   position: absolute;
+  pointer-events: auto;
+  cursor: default;
   display: flex;
   flex-direction: column;
   border-radius: var(--ph-radius-md);
