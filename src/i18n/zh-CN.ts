@@ -690,6 +690,12 @@ export const zhCN: LocaleDictionary = {
     targetPlaceholder: (widgetName) => `告诉 AI 助手如何修改「${widgetName}」…`,
     defaultPlaceholder: '输入指令，回车直接执行…',
     sendBtn: '发送',
+    contextCanvasLabel: '当前画布',
+    contextSessionsCount: (count) => `${count} 个会话`,
+    contextSimpleTip: '发送指令时会自动携带当前所在画布上下文，帮助 AI 助手协同了解其他会话进展。',
+    contextDevTip:
+      '发送时会自动注入 activeCanvasId、sessionId 与 MCP acp.list / acp.read 提示，支持跨画布与跨引擎互相读取。',
+    crossSessionSuggestion: '汇总当前及跨画布所有 AI 会话的最新进展',
     targetedSuggestions: {
       canvas: ['把波形改成柱状图', '增加阈值告警呼吸光效', '改成圆环仪表盘动效'],
       svg: ['添加渐变光环与平滑过渡动效', '增加状态趋势图标与峰值标注'],
@@ -985,6 +991,10 @@ export const zhCN: LocaleDictionary = {
     submitReply: '回复',
     submitSend: '发送',
     emptyHint: '工作区已就绪，在下方输入指令即可并发执行。',
+    awarenessHint: '已同步当前画布坐标与跨会话感知能力，可直接协作引用。',
+    awarenessDevHint:
+      '已注入 activeCanvasId / canvasId / sessionId，可调用 MCP acp.list 与 acp.read 跨引擎读取。',
+    canvasBadge: (name) => `画布：${name}`,
     thoughtGroupPrefix: (preview) => `思考过程 · ${preview}`,
     thoughtLinesCount: (count) => `${count} 行`,
     toolStepsCount: (count) => `${count} 步`,

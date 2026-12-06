@@ -600,6 +600,11 @@ export interface LocaleDictionary {
     targetPlaceholder: (widgetName: string) => string;
     defaultPlaceholder: string;
     sendBtn: string;
+    contextCanvasLabel: string;
+    contextSessionsCount: (count: number) => string;
+    contextSimpleTip: string;
+    contextDevTip: string;
+    crossSessionSuggestion: string;
     targetedSuggestions: {
       canvas: string[];
       svg: string[];
@@ -863,6 +868,9 @@ export interface LocaleDictionary {
     submitReply: string;
     submitSend: string;
     emptyHint: string;
+    awarenessHint: string;
+    awarenessDevHint: string;
+    canvasBadge: (name: string) => string;
     thoughtGroupPrefix: (preview: string) => string;
     thoughtLinesCount: (count: number) => string;
     toolStepsCount: (count: number) => string;

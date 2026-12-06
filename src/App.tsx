@@ -27,7 +27,7 @@ import { isTauriRuntime, useDesktopSettings } from './hooks/useDesktopSettings';
 import { useEdgeSummon } from './hooks/useEdgeSummon';
 import { useHitlInbox } from './hooks/useHitlInbox';
 import { useNotifications } from './hooks/useNotifications';
-import { getDictionary, I18nProvider } from './i18n';
+import { getDictionary, I18nProvider, resolveCanvasDisplayName } from './i18n';
 import { useToast } from './hooks/useToast';
 import { getEdgeDirectionMeta } from './theme/desktopConfig';
 import {
@@ -158,8 +158,18 @@ export const App: React.FC<AppProps> = ({
   });
   onExecuteAiActionRef.current = cardAi.startAiAction;
 
+  const activeCanvasDisplayName = useMemo(() => {
+    const active = canvas.canvases.find((c) => c.id === desktop.activeCanvasId) ?? {
+      id: desktop.activeCanvasId,
+      name: desktop.activeCanvasId,
+      sortOrder: 0,
+    };
+    return resolveCanvasDisplayName(active, desktop.resolvedLocale);
+  }, [canvas.canvases, desktop.activeCanvasId, desktop.resolvedLocale]);
+
   const acpSessions = useAcpSessions({
     activeCanvasId: desktop.activeCanvasId,
+    activeCanvasName: activeCanvasDisplayName,
     bundles: canvas.bundles,
     agents: agent.agents,
     showToast,
@@ -392,6 +402,7 @@ export const App: React.FC<AppProps> = ({
 
       <HybridCanvas
         activeCanvasId={desktop.activeCanvasId}
+        activeCanvasName={activeCanvasDisplayName}
         activeEdge={desktop.activeEdge}
         edgeAutoAdapt={edgeSummon.activeEdgeAutoAdapt}
         bundles={canvas.bundles}
@@ -569,6 +580,8 @@ export const App: React.FC<AppProps> = ({
             ? acpSessions.runtimeById[focusAcpSession.sessionId] ?? null
             : null
         }
+        activeCanvasId={desktop.activeCanvasId}
+        activeCanvasName={activeCanvasDisplayName}
         onClose={() => acpSessions.setFocusSessionId(null)}
         onSendPrompt={(sid, text) => void acpSessions.sendPrompt(sid, text)}
         onCancelTurn={(sid) => void acpSessions.cancelTurn(sid)}
@@ -599,6 +612,9 @@ export const App: React.FC<AppProps> = ({
         agents={agent.agents}
         agentPref={agent.agentPref}
         targetWidget={agent.targetWidget}
+        activeCanvasId={desktop.activeCanvasId}
+        activeCanvasName={activeCanvasDisplayName}
+        acpSessions={acpSessions.sessions}
         onClearTarget={() => agent.setTargetWidget(null)}
         onChangeAgentPref={agent.handleUpdateAgentPref}
         onOpenSettings={() => openSettingsAt('agent')}

@@ -13,12 +13,15 @@ import {
 } from '../canvas-runtime/acpSessionTimeline';
 import { useI18n } from '../i18n';
 import { AcpSessionControls } from './AcpSessionControls';
+import { useDeveloperMode } from '../theme/developerMode';
 import { AcpTimelineView } from './AcpTimelineView';
 import '../styles/acp-session-card.css';
 
 export interface AcpFocusModalProps {
   session: AcpSessionCardRecord | null;
   runtime: AcpSessionRuntimeState | null;
+  activeCanvasId?: string;
+  activeCanvasName?: string;
   onClose: () => void;
   onSendPrompt: (sessionId: string, text: string) => void | Promise<void>;
   onCancelTurn: (sessionId: string) => void | Promise<void>;
@@ -36,6 +39,8 @@ export interface AcpFocusModalProps {
 export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
   session,
   runtime,
+  activeCanvasId,
+  activeCanvasName,
   onClose,
   onSendPrompt,
   onCancelTurn,
@@ -46,6 +51,7 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
   onRemoveQueuedPrompt,
 }) => {
   const { resolvedLocale, t } = useI18n();
+  const isDevMode = useDeveloperMode();
   const s = t.acpSession;
 
   useEffect(() => {
@@ -94,6 +100,11 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
             <span className="acp-focus-cwd-full" title={session.cwd}>
               {session.cwd}
             </span>
+            {isDevMode && (
+              <code className="acp-focus-coord-pill" data-testid="acp-focus-dev-coords">
+                canvasId: {session.canvasId} · sessionId: {session.sessionId}
+              </code>
+            )}
           </div>
 
           <div className="widget-bar-actions">
@@ -121,6 +132,9 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
 
         <AcpTimelineView
           sessionId={session.sessionId}
+          canvasId={session.canvasId}
+          activeCanvasId={activeCanvasId ?? session.canvasId}
+          activeCanvasName={activeCanvasName}
           engine={session.engine}
           cwd={session.cwd}
           runtime={runtime}

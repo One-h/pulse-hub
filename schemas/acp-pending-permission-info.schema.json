@@ -1,0 +1,63 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "AcpPendingPermissionInfo",
+  "type": "object",
+  "required": [
+    "requestId",
+    "title",
+    "ts"
+  ],
+  "properties": {
+    "options": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/AcpPermissionOption"
+      }
+    },
+    "rawInput": true,
+    "requestId": {
+      "type": "string"
+    },
+    "title": {
+      "type": "string"
+    },
+    "toolCallId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "toolKind": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "ts": {
+      "type": "integer",
+      "format": "int64"
+    }
+  },
+  "definitions": {
+    "AcpPermissionOption": {
+      "type": "object",
+      "required": [
+        "kind",
+        "name",
+        "optionId"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "optionId": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

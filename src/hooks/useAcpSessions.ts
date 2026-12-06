@@ -27,7 +27,7 @@ import {
   type AcpSessionRuntimeState,
   type AcpStreamEventPayload,
 } from '../canvas-runtime/acpSessionTimeline';
-import type { DetectedAcpAgent } from '../theme/agentConfig';
+import { buildAcpSessionCardPrompt, type DetectedAcpAgent } from '../theme/agentConfig';
 import { getDictionary, isZhLocale } from '../i18n';
 
 const PREVIEW_ACP_SESSIONS_KEY = 'pulse-hub:preview:acp-sessions';
@@ -94,6 +94,7 @@ export interface CreateAcpSessionCardInput {
 
 export interface UseAcpSessionsParams {
   activeCanvasId: string;
+  activeCanvasName?: string;
   bundles: readonly WidgetBundleDto[];
   agents: readonly DetectedAcpAgent[];
   showToast: (text: string, variant?: 'info' | 'success' | 'error') => void;
@@ -139,6 +140,7 @@ export interface UseAcpSessionsResult {
 
 export function useAcpSessions({
   activeCanvasId,
+  activeCanvasName,
   bundles,
   agents,
   showToast,
@@ -178,6 +180,8 @@ export function useAcpSessions({
   agentsRef.current = agents;
   const activeCanvasIdRef = useRef(activeCanvasId);
   activeCanvasIdRef.current = activeCanvasId;
+  const activeCanvasNameRef = useRef(activeCanvasName);
+  activeCanvasNameRef.current = activeCanvasName;
 
   const previewTimersRef = useRef<Map<string, number[]>>(new Map());
   const cancelledPreviewRef = useRef<Set<string>>(new Set());
@@ -214,10 +218,12 @@ export function useAcpSessions({
           | 'status'
           | 'lastError'
           | 'timeline'
+          | 'model'
           | 'modelId'
           | 'availableModels'
           | 'modelSwitchSupported'
           | 'permissionMode'
+          | 'archived'
           | 'remoteSessionId'
         >
       >,
@@ -407,7 +413,12 @@ export function useAcpSessions({
   );
 
   const dispatchBackendPromptRef = useRef<
-    (sessionId: string, text: string, pushEvent: (ev: AcpStreamEventPayload) => void) => Promise<void>
+    (
+      sessionId: string,
+      wireText: string,
+      displayText: string,
+      pushEvent: (ev: AcpStreamEventPayload) => void,
+    ) => Promise<void>
   >(async () => {});
 
   const handleStreamEvent = useCallback(
@@ -422,6 +433,7 @@ export function useAcpSessions({
         }
         if (payload.modelId !== undefined) {
           metaPatch.modelId = payload.modelId;
+          metaPatch.model = payload.modelId;
         }
         if (payload.availableModels && payload.availableModels.length > 0) {
           metaPatch.availableModels = payload.availableModels;
@@ -475,7 +487,14 @@ export function useAcpSessions({
       });
 
       if (queuedToRun) {
-        void dispatchBackendPromptRef.current(sid, queuedToRun, handleStreamEvent);
+        const rec = sessionsRef.current.find((s) => s.sessionId === sid);
+        const wirePrompt = buildAcpSessionCardPrompt(queuedToRun, {
+          activeCanvasId: activeCanvasIdRef.current,
+          canvasId: rec?.canvasId ?? activeCanvasIdRef.current,
+          activeCanvasName: activeCanvasNameRef.current,
+          sessionId: sid,
+        });
+        void dispatchBackendPromptRef.current(sid, wirePrompt, queuedToRun, handleStreamEvent);
       }
     },
     [syncRecordState],
@@ -483,16 +502,21 @@ export function useAcpSessions({
 
   dispatchBackendPromptRef.current = async (
     sessionId: string,
-    text: string,
+    wireText: string,
+    displayText: string,
     pushEvent: (ev: AcpStreamEventPayload) => void,
   ) => {
     if (!isTauriRuntime()) {
-      schedulePreviewTurn(sessionId, text, pushEvent);
+      schedulePreviewTurn(sessionId, displayText, pushEvent);
       return;
     }
 
     try {
-      await invoke<unknown>('acp_prompt_session', { sessionId, text });
+      await invoke<unknown>('acp_prompt_session', {
+        sessionId,
+        text: wireText,
+        displayText,
+      });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       pushEvent({
@@ -645,6 +669,7 @@ export function useAcpSessions({
         } else {
           const now = Date.now();
           const preset = getPreviewEngineModelPreset(effectiveEngine);
+          const initialModelId = input.modelId ?? preset.defaultModelId;
           created = {
             sessionId: `acp-${now.toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
             canvasId: targetCanvasId,
@@ -653,6 +678,9 @@ export function useAcpSessions({
             command: matchedAgent?.command ?? null,
             args: matchedAgent?.args ?? [],
             cwd,
+            remoteSessionId: null,
+            model: initialModelId,
+            archived: false,
             x: slot.x,
             y: slot.y,
             w: slot.w,
@@ -661,11 +689,10 @@ export function useAcpSessions({
             zIndex: slot.zIndex,
             status: 'idle',
             lastError: null,
-            modelId: input.modelId ?? preset.defaultModelId,
+            modelId: initialModelId,
             availableModels: preset.availableModels,
             modelSwitchSupported: preset.modelSwitchSupported,
             permissionMode: input.permissionMode ?? 'ask',
-            remoteSessionId: null,
             timeline: [],
             archivedAt: null,
             createdAt: now,
@@ -739,7 +766,14 @@ export function useAcpSessions({
         ...(isTauriRuntime() ? {} : { timeline: nextState.items }),
       });
 
-      await dispatchBackendPromptRef.current(sessionId, clean, handleStreamEvent);
+      const rec = sessionsRef.current.find((s) => s.sessionId === sessionId);
+      const wirePrompt = buildAcpSessionCardPrompt(clean, {
+        activeCanvasId: activeCanvasIdRef.current,
+        canvasId: rec?.canvasId ?? activeCanvasIdRef.current,
+        activeCanvasName: activeCanvasNameRef.current,
+        sessionId,
+      });
+      await dispatchBackendPromptRef.current(sessionId, wirePrompt, clean, handleStreamEvent);
     },
     [handleStreamEvent, syncRecordState],
   );
@@ -844,7 +878,7 @@ export function useAcpSessions({
       }
 
       if (!isTauriRuntime()) {
-        syncRecordState(sessionId, { modelId: cleanModel });
+        syncRecordState(sessionId, { modelId: cleanModel, model: cleanModel });
         return;
       }
 
@@ -852,8 +886,10 @@ export function useAcpSessions({
         const res = await invoke<AcpModelSetResult>('acp_set_session_model', {
           args: { sessionId, modelId: cleanModel },
         });
+        const nextModel = res.currentModelId ?? (res.supported ? cleanModel : currentRec?.modelId);
         syncRecordState(sessionId, {
-          modelId: res.currentModelId ?? (res.supported ? cleanModel : currentRec?.modelId),
+          modelId: nextModel,
+          model: nextModel,
           modelSwitchSupported: res.supported,
         });
         if (!res.supported) {
@@ -989,7 +1025,14 @@ export function useAcpSessions({
         lastError: null,
         ...(isTauriRuntime() ? {} : { timeline: nextState.items }),
       });
-      await dispatchBackendPromptRef.current(sessionId, targetText, handleStreamEvent);
+      const rec = sessionsRef.current.find((s) => s.sessionId === sessionId);
+      const wirePrompt = buildAcpSessionCardPrompt(targetText, {
+        activeCanvasId: activeCanvasIdRef.current,
+        canvasId: rec?.canvasId ?? activeCanvasIdRef.current,
+        activeCanvasName: activeCanvasNameRef.current,
+        sessionId,
+      });
+      await dispatchBackendPromptRef.current(sessionId, wirePrompt, targetText, handleStreamEvent);
     },
     [handleStreamEvent, syncRecordState],
   );
@@ -1063,6 +1106,7 @@ export function useAcpSessions({
             archivedRecord ?? {
               ...rec,
               visible: false,
+              archived: true,
               status: 'idle' as const,
               archivedAt,
               timeline,
@@ -1119,6 +1163,7 @@ export function useAcpSessions({
           ...target,
           canvasId: targetCanvasId,
           visible: true,
+          archived: false,
           archivedAt: null,
           status: 'idle',
           zIndex: Math.max(target.zIndex, maxZ + 1),

@@ -1,0 +1,140 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "AcpTimelineEntry",
+  "type": "object",
+  "required": [
+    "id",
+    "kind",
+    "seq",
+    "ts"
+  ],
+  "properties": {
+    "decision": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/AcpPermissionDecision"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "detail": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "errorSummary": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "id": {
+      "type": "string"
+    },
+    "kind": {
+      "$ref": "#/definitions/AcpTimelineMessageKind"
+    },
+    "locations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "options": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/AcpPermissionOption"
+      }
+    },
+    "rawInput": true,
+    "rawOutput": true,
+    "requestId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "seq": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "status": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "text": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "title": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "toolCallId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "toolKind": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "ts": {
+      "type": "integer",
+      "format": "int64"
+    }
+  },
+  "definitions": {
+    "AcpPermissionDecision": {
+      "type": "string",
+      "enum": [
+        "allow_once",
+        "allow_session",
+        "reject"
+      ]
+    },
+    "AcpPermissionOption": {
+      "type": "object",
+      "required": [
+        "kind",
+        "name",
+        "optionId"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "optionId": {
+          "type": "string"
+        }
+      }
+    },
+    "AcpTimelineMessageKind": {
+      "type": "string",
+      "enum": [
+        "user",
+        "assistant",
+        "thought",
+        "tool",
+        "permission",
+        "error"
+      ]
+    }
+  }
+}

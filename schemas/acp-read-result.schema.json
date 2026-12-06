@@ -1,0 +1,293 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "AcpReadResult",
+  "type": "object",
+  "required": [
+    "archived",
+    "canvasId",
+    "canvasName",
+    "createdAt",
+    "cwd",
+    "engine",
+    "includeToolCalls",
+    "isCurrentCanvas",
+    "messages",
+    "pendingPermissions",
+    "sessionId",
+    "status",
+    "title",
+    "totalMessages",
+    "truncated",
+    "updatedAt"
+  ],
+  "properties": {
+    "archived": {
+      "type": "boolean"
+    },
+    "canvasId": {
+      "type": "string"
+    },
+    "canvasName": {
+      "type": "string"
+    },
+    "createdAt": {
+      "type": "integer",
+      "format": "int64"
+    },
+    "cwd": {
+      "type": "string"
+    },
+    "engine": {
+      "type": "string"
+    },
+    "includeToolCalls": {
+      "type": "boolean"
+    },
+    "isCurrentCanvas": {
+      "type": "boolean"
+    },
+    "lastError": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "messages": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/AcpReadTimelineMessage"
+      }
+    },
+    "model": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "pendingPermissions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/AcpPendingPermissionInfo"
+      }
+    },
+    "remoteSessionId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "sessionId": {
+      "type": "string"
+    },
+    "status": {
+      "$ref": "#/definitions/AcpSessionStatus"
+    },
+    "title": {
+      "type": "string"
+    },
+    "totalMessages": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0.0
+    },
+    "truncated": {
+      "type": "boolean"
+    },
+    "updatedAt": {
+      "type": "integer",
+      "format": "int64"
+    }
+  },
+  "definitions": {
+    "AcpPendingPermissionInfo": {
+      "type": "object",
+      "required": [
+        "requestId",
+        "title",
+        "ts"
+      ],
+      "properties": {
+        "options": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/AcpPermissionOption"
+          }
+        },
+        "rawInput": true,
+        "requestId": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "toolCallId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "toolKind": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ts": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    },
+    "AcpPermissionDecision": {
+      "type": "string",
+      "enum": [
+        "allow_once",
+        "allow_session",
+        "reject"
+      ]
+    },
+    "AcpPermissionOption": {
+      "type": "object",
+      "required": [
+        "kind",
+        "name",
+        "optionId"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "optionId": {
+          "type": "string"
+        }
+      }
+    },
+    "AcpReadTimelineMessage": {
+      "type": "object",
+      "required": [
+        "id",
+        "kind",
+        "role",
+        "seq",
+        "ts"
+      ],
+      "properties": {
+        "decision": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/AcpPermissionDecision"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "detail": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "input": true,
+        "kind": {
+          "$ref": "#/definitions/AcpTimelineMessageKind"
+        },
+        "locations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/AcpPermissionOption"
+          }
+        },
+        "output": true,
+        "requestId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "role": {
+          "type": "string"
+        },
+        "seq": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "status": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "summary": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "text": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "toolCallId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "toolKind": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ts": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    },
+    "AcpSessionStatus": {
+      "type": "string",
+      "enum": [
+        "idle",
+        "running",
+        "waiting",
+        "done",
+        "error"
+      ]
+    },
+    "AcpTimelineMessageKind": {
+      "type": "string",
+      "enum": [
+        "user",
+        "assistant",
+        "thought",
+        "tool",
+        "permission",
+        "error"
+      ]
+    }
+  }
+}

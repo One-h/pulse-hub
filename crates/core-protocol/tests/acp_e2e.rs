@@ -13,8 +13,8 @@ use tokio::time::{timeout, Duration};
 use tokio_tungstenite::{connect_async, tungstenite::Message as WsMsg};
 use widget_pkg::{
     AcpPermissionDecision, AcpPermissionMode, AcpSessionCardRecord, AcpSessionStatus,
-    AcpTimelineItem, RendererKind, WidgetManifest, WidgetPackage, WidgetPermissions, WidgetSize,
-    WidgetVerifyResult,
+    AcpTimelineItem, DesktopSettings, RendererKind, WidgetManifest, WidgetPackage,
+    WidgetPermissions, WidgetSize, WidgetVerifyResult, DEFAULT_CANVAS_ID,
 };
 
 #[tokio::test]
@@ -1548,12 +1548,14 @@ async fn e2e_acp_pool_switches_models_gracefully_and_enforces_permission_modes()
             visible: true,
             status: AcpSessionStatus::Idle,
             last_error: None,
+            model: None,
             model_id: None,
             available_models: vec![],
             model_switch_supported: true,
             permission_mode: AcpPermissionMode::Ask,
             remote_session_id: None,
             timeline: vec![],
+            archived: false,
             archived_at: None,
             created_at: now,
             updated_at: now,
@@ -1577,12 +1579,14 @@ async fn e2e_acp_pool_switches_models_gracefully_and_enforces_permission_modes()
             visible: true,
             status: AcpSessionStatus::Idle,
             last_error: None,
+            model: Some("agy-default".into()),
             model_id: Some("agy-default".into()),
             available_models: vec![],
             model_switch_supported: true,
             permission_mode: AcpPermissionMode::Ask,
             remote_session_id: None,
             timeline: vec![],
+            archived: false,
             archived_at: None,
             created_at: now,
             updated_at: now,
@@ -1866,12 +1870,14 @@ rl.on('line', (line) => {
                 visible: true,
                 status: AcpSessionStatus::Idle,
                 last_error: None,
+                model: None,
                 model_id: None,
                 available_models: vec![],
                 model_switch_supported: true,
                 permission_mode: AcpPermissionMode::Ask,
                 remote_session_id: None,
                 timeline: vec![],
+                archived: false,
                 archived_at: None,
                 created_at: now,
                 updated_at: now,
@@ -2001,4 +2007,267 @@ rl.on('line', (line) => {
 
     pool.shutdown_all().await;
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn e2e_cross_canvas_acp_pool_populates_mcp_acp_list_and_acp_read() {
+    let store = StateStore::open_in_memory().expect("store");
+    store
+        .create_canvas("canvas-b", "Backend")
+        .expect("create canvas-b");
+    store
+        .save_desktop_settings(
+            &DesktopSettings {
+                active_canvas_id: "canvas-b".into(),
+                ..DesktopSettings::default()
+            },
+            1000,
+        )
+        .expect("settings");
+
+    let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
+    let bus = EventBus::new(store.clone(), proxy);
+
+    let token = "e2e-acp-mcp-tok".to_string();
+    let (listener, addr) = bind_local_listener(0).await.expect("bind");
+    let mcp = McpServer::new(
+        bus.clone(),
+        std::env::temp_dir().join("pulse-hub-e2e-acp-mcp-exports"),
+        token.clone(),
+    );
+    let app = build_mcp_router(mcp);
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+
+    let tmp_root = std::env::temp_dir().join(format!(
+        "pulse-hub-e2e-cross-canvas-acp-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&tmp_root);
+    let dir_a = tmp_root.join("alpha");
+    let dir_b = tmp_root.join("beta");
+    let dir_c = tmp_root.join("gamma");
+    std::fs::create_dir_all(&dir_a).expect("dir_a");
+    std::fs::create_dir_all(&dir_b).expect("dir_b");
+    std::fs::create_dir_all(&dir_c).expect("dir_c");
+
+    // Mock script shared across Claude / Codex / AGY workers; AGY calls real HTTP MCP acp.list & acp.read!
+    let mock_agent_js = r#"
+const readline = require('readline');
+const rl = readline.createInterface({ input: process.stdin });
+let mcpUrl = '';
+let mcpAuth = '';
+let sessionId = 'remote-default';
+
+async function callMcp(name, args) {
+  const res = await fetch(mcpUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Authorization': mcpAuth },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: Date.now() + Math.floor(Math.random() * 1000),
+      method: 'tools/call',
+      params: { name, arguments: args }
+    })
+  });
+  return res.json();
+}
+
+rl.on('line', async (line) => {
+  if (!line.trim()) return;
+  const msg = JSON.parse(line);
+  if (msg.method === 'initialize') {
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: 1 } }) + '\n');
+    return;
+  }
+  if (msg.method === 'session/new') {
+    const cwd = (msg.params && msg.params.cwd) || '';
+    const servers = (msg.params && msg.params.mcpServers) || [];
+    mcpUrl = servers[0]?.url || '';
+    mcpAuth = servers[0]?.headers?.[0]?.value || '';
+    const isAlpha = cwd.endsWith('alpha');
+    const isBeta = cwd.endsWith('beta');
+    sessionId = isAlpha ? 'remote-claude-alpha' : isBeta ? 'remote-codex-beta' : 'remote-agy-gamma';
+    const model = isAlpha ? 'claude-sonnet-4' : isBeta ? 'gpt-5-codex' : 'gemini-2.5-pro';
+    process.stdout.write(JSON.stringify({
+      jsonrpc: '2.0',
+      id: msg.id,
+      result: { sessionId, model }
+    }) + '\n');
+    return;
+  }
+  if (msg.method === 'session/prompt') {
+    const promptText = msg.params?.prompt?.[0]?.text || '';
+    if (promptText.includes('PEER_AWARE_AUDIT')) {
+      const listRpc = await callMcp('acp.list', { excludeSessionId: 'card-agy-c' });
+      const listData = listRpc.result.structuredContent;
+      const firstId = listData.sessions[0].sessionId;
+      const readCompactRpc = await callMcp('acp.read', { sessionId: firstId, includeToolCalls: false });
+      const readFullRpc = await callMcp('acp.read', { sessionId: firstId, includeToolCalls: true });
+      const summary = JSON.stringify({
+        activeCanvasId: listData.activeCanvasId,
+        orderedIds: listData.sessions.map(s => ({ id: s.sessionId, cur: s.isCurrentCanvas, model: s.model, prompt: s.lastUserPrompt })),
+        compactHasInput: readCompactRpc.result.structuredContent.messages.some(m => m.input !== undefined),
+        fullHasInput: readFullRpc.result.structuredContent.messages.some(m => m.input && m.input.file === 'src/auth.rs'),
+      });
+      process.stdout.write(JSON.stringify({
+        jsonrpc: '2.0',
+        method: 'session/update',
+        params: { sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: summary } } }
+      }) + '\n');
+      process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { stopReason: 'end_turn' } }) + '\n');
+      return;
+    }
+
+    process.stdout.write(JSON.stringify({
+      jsonrpc: '2.0',
+      method: 'session/update',
+      params: {
+        sessionId,
+        update: {
+          sessionUpdate: 'tool_call',
+          toolCallId: 'tc-inspect-1',
+          title: 'Read auth module',
+          kind: 'read',
+          status: 'running',
+          rawInput: { file: 'src/auth.rs' },
+          locations: [{ path: 'src/auth.rs' }]
+        }
+      }
+    }) + '\n');
+    process.stdout.write(JSON.stringify({
+      jsonrpc: '2.0',
+      method: 'session/update',
+      params: {
+        sessionId,
+        update: {
+          sessionUpdate: 'tool_call_update',
+          toolCallId: 'tc-inspect-1',
+          status: 'completed',
+          rawOutput: { lines: 42 }
+        }
+      }
+    }) + '\n');
+    process.stdout.write(JSON.stringify({
+      jsonrpc: '2.0',
+      method: 'session/update',
+      params: { sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Reviewed ' + sessionId } } }
+    }) + '\n');
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { stopReason: 'end_turn' } }) + '\n');
+  }
+});
+"#;
+
+    let cards = [
+        (
+            "card-claude-a",
+            "canvas-b",
+            "Claude · Backend",
+            "claude",
+            &dir_a,
+        ),
+        (
+            "card-codex-b",
+            DEFAULT_CANVAS_ID,
+            "Codex · Default",
+            "codex",
+            &dir_b,
+        ),
+        ("card-agy-c", "canvas-b", "AGY · Coordinator", "agy", &dir_c),
+    ];
+    for (sid, cid, title, engine, dir) in cards {
+        store
+            .upsert_acp_session(&AcpSessionCardRecord {
+                session_id: sid.into(),
+                canvas_id: cid.into(),
+                title: title.into(),
+                engine: engine.into(),
+                command: Some("node".into()),
+                args: vec!["-e".into(), mock_agent_js.into()],
+                cwd: dir.to_string_lossy().to_string(),
+                remote_session_id: None,
+                model: None,
+                model_id: None,
+                available_models: vec![],
+                model_switch_supported: true,
+                permission_mode: AcpPermissionMode::Ask,
+                timeline: vec![],
+                archived_at: None,
+                archived: false,
+                x: 0.0,
+                y: 0.0,
+                w: 400,
+                h: 320,
+                visible: true,
+                z_index: 1,
+                status: AcpSessionStatus::Idle,
+                last_error: None,
+                created_at: 1000,
+                updated_at: 1000,
+            })
+            .expect("upsert card");
+    }
+
+    let mcp_url = format!("http://{addr}/mcp");
+    let pool = Arc::new(AcpSessionPool::new(bus.clone(), mcp_url, token));
+    pool.hydrate_from_store().await;
+
+    // Prompt card-claude-a first (canvas-b), then wait a moment and prompt card-codex-b (default, newer updatedAt)
+    pool.prompt_session_with_display(
+        "card-claude-a",
+        "[Pulse Hub ACP Session]\nactiveCanvasId: canvas-b\nUser request:\nAudit auth.rs",
+        Some("Audit auth.rs"),
+    )
+    .await
+    .expect("prompt claude");
+    tokio::time::sleep(Duration::from_millis(25)).await;
+    pool.prompt_session("card-codex-b", "Inspect default canvas")
+        .await
+        .expect("prompt codex");
+
+    // Subscribe to pool events so we read the exact JSON reply streamed by card-agy-c
+    let mut rx = pool.subscribe();
+    let pool_clone = Arc::clone(&pool);
+    let agy_handle = tokio::spawn(async move {
+        pool_clone
+            .prompt_session("card-agy-c", "Run PEER_AWARE_AUDIT across engines")
+            .await
+    });
+
+    let mut agy_reply = String::new();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(6);
+    while tokio::time::Instant::now() < deadline {
+        match timeout(Duration::from_secs(2), rx.recv()).await {
+            Ok(Ok(ev)) if ev.session_id == "card-agy-c" => match ev.event {
+                AcpEvent::TextChunk { text } => agy_reply.push_str(&text),
+                AcpEvent::TurnFinished { .. } => break,
+                _ => {}
+            },
+            Ok(Ok(_)) => continue,
+            _ => break,
+        }
+    }
+    agy_handle
+        .await
+        .expect("join")
+        .expect("agy prompt succeeded");
+
+    let parsed: Value = serde_json::from_str(&agy_reply).expect("valid JSON summary from AGY");
+    assert_eq!(parsed["activeCanvasId"], "canvas-b");
+    let ordered = parsed["orderedIds"].as_array().expect("orderedIds");
+    assert_eq!(ordered.len(), 2);
+    // card-claude-a is on active canvas-b -> pinned BEFORE card-codex-b even though codex ran later!
+    assert_eq!(ordered[0]["id"], "card-claude-a");
+    assert_eq!(ordered[0]["cur"], true);
+    assert_eq!(ordered[0]["model"], "claude-sonnet-4");
+    assert_eq!(ordered[0]["prompt"], "Audit auth.rs");
+    assert_eq!(ordered[1]["id"], "card-codex-b");
+    assert_eq!(ordered[1]["cur"], false);
+    assert_eq!(ordered[1]["model"], "gpt-5-codex");
+    assert_eq!(parsed["compactHasInput"], false);
+    assert_eq!(parsed["fullHasInput"], true);
+
+    pool.shutdown_all().await;
+    let _ = std::fs::remove_dir_all(&tmp_root);
 }

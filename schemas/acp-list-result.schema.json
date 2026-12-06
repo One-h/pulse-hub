@@ -1,0 +1,120 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "AcpListResult",
+  "type": "object",
+  "required": [
+    "activeCanvasId",
+    "activeCanvasName",
+    "count",
+    "sessions"
+  ],
+  "properties": {
+    "activeCanvasId": {
+      "type": "string"
+    },
+    "activeCanvasName": {
+      "type": "string"
+    },
+    "count": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0.0
+    },
+    "sessions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/AcpMcpSessionSummary"
+      }
+    }
+  },
+  "definitions": {
+    "AcpMcpSessionSummary": {
+      "type": "object",
+      "required": [
+        "archived",
+        "canvasId",
+        "canvasName",
+        "cwd",
+        "engine",
+        "isCurrentCanvas",
+        "messageCount",
+        "sessionId",
+        "status",
+        "title",
+        "updatedAt"
+      ],
+      "properties": {
+        "archived": {
+          "type": "boolean"
+        },
+        "canvasId": {
+          "type": "string"
+        },
+        "canvasName": {
+          "type": "string"
+        },
+        "cwd": {
+          "type": "string"
+        },
+        "engine": {
+          "type": "string"
+        },
+        "isCurrentCanvas": {
+          "type": "boolean"
+        },
+        "lastAssistantSummary": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "lastUserPrompt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "messageCount": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0.0
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "remoteSessionId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/definitions/AcpSessionStatus"
+        },
+        "title": {
+          "type": "string"
+        },
+        "updatedAt": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    },
+    "AcpSessionStatus": {
+      "type": "string",
+      "enum": [
+        "idle",
+        "running",
+        "waiting",
+        "done",
+        "error"
+      ]
+    }
+  }
+}

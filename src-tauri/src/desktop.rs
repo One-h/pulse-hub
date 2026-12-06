@@ -821,6 +821,12 @@ pub fn switch_active_canvas(app: &AppHandle, canvas_id: &str) -> Result<DesktopS
         .save_desktop_settings(&settings, EventBus::now_ms())
         .map_err(|e| e.to_string())?;
 
+    if let Some(mut drawer_meta) = ctx.bus.acp_state().get_live_session("acp-drawer") {
+        drawer_meta.canvas_id = saved.active_canvas_id.clone();
+        drawer_meta.updated_at = drawer_meta.updated_at.max(EventBus::now_ms());
+        ctx.bus.acp_state().register_session(drawer_meta);
+    }
+
     refresh_tray_menu(app);
     let _ = app.emit("desktop-settings-changed", &saved);
     let _ = app.emit("canvas-switched", &saved.active_canvas_id);

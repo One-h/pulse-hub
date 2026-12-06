@@ -1,15 +1,22 @@
 import type {
+  AcpListResult,
+  AcpMcpSessionSummary,
   AcpModelOption,
+  AcpPendingPermissionInfo,
   AcpPermissionDecision,
   AcpPermissionMode,
   AcpPermissionOption,
+  AcpReadResult,
+  AcpReadTimelineMessage,
   AcpSessionCardRecord,
   AcpSessionStatus,
   AcpTimelineItem as ProtocolAcpTimelineItem,
+  CanvasInfo,
   CanvasLayoutItem,
   WidgetBundleDto,
 } from '../generated/protocol';
-import { getCurrentLocale, getDictionary, type ResolvedLocale } from '../i18n';
+import { getCurrentLocale, getDictionary, resolveCanvasDisplayName, type ResolvedLocale } from '../i18n';
+import { stripInjectedAcpPromptContext } from '../theme/agentConfig';
 import {
   CANVAS_SAFE_ORIGIN_X,
   CANVAS_SAFE_ORIGIN_Y,
@@ -188,7 +195,11 @@ export type AcpStreamEventPayload = {
       status: string;
       toolKind?: string;
       detail?: string;
+      rawInput?: unknown;
+      rawOutput?: unknown;
+      locations?: string[];
     }
+  | { kind: 'modelUpdated'; model: string }
   | {
       kind: 'permissionRequest';
       requestId: string;
@@ -219,7 +230,46 @@ export type AcpStreamEventPayload = {
   | { kind: 'error'; message: string }
 );
 
-export type AcpTimelineItem = ProtocolAcpTimelineItem;
+export type AcpTimelineItem =
+  | { id: string; kind: 'user'; text: string; ts: number }
+  | { id: string; kind: 'thought'; text: string; ts: number }
+  | {
+      id: string;
+      kind: 'tool';
+      toolCallId?: string | null;
+      title: string;
+      status: string;
+      toolKind?: string | null;
+      detail?: string | null;
+      rawInput?: unknown;
+      rawOutput?: unknown;
+      locations?: string[];
+      ts: number;
+    }
+  | { id: string; kind: 'assistant'; text: string; ts: number }
+  | {
+      id: string;
+      kind: 'permission';
+      requestId: string;
+      toolCallId?: string | null;
+      title: string;
+      toolKind?: string | null;
+      rawInput?: unknown;
+      rawInputSummary?: string | null;
+      options: AcpPermissionOption[];
+      resolution?: AcpPermissionDecision | null;
+      ts: number;
+    }
+  | {
+      id: string;
+      kind: 'error';
+      summary: string;
+      hint: string;
+      detail: string;
+      ts: number;
+    };
+
+export type { ProtocolAcpTimelineItem };
 
 export interface AcpSessionRuntimeState {
   status: AcpSessionStatus;
@@ -432,6 +482,10 @@ export function reduceAcpEvent(
           status: ev.status || existing.status,
           toolKind: ev.toolKind ?? existing.toolKind,
           detail: ev.detail ?? existing.detail,
+          rawInput: ev.rawInput ?? existing.rawInput,
+          rawOutput: ev.rawOutput ?? existing.rawOutput,
+          locations:
+            ev.locations && ev.locations.length > 0 ? ev.locations : existing.locations,
           ts,
         };
         return { ...prev, items };
@@ -450,11 +504,17 @@ export function reduceAcpEvent(
             status: ev.status,
             toolKind: ev.toolKind,
             detail: ev.detail,
+            rawInput: ev.rawInput,
+            rawOutput: ev.rawOutput,
+            locations: ev.locations,
             ts,
           },
         ],
       };
     }
+
+    case 'modelUpdated':
+      return prev;
 
     case 'permissionRequest': {
       const alreadyExists = prev.items.some(
@@ -473,8 +533,10 @@ export function reduceAcpEvent(
             id: `perm-${seq}`,
             kind: 'permission',
             requestId: ev.requestId,
+            toolCallId: ev.toolCallId,
             title: ev.title,
             toolKind: ev.toolKind,
+            rawInput: ev.rawInput,
             rawInputSummary: summarizeRawInput(ev.rawInput),
             options: ev.options,
             ts,
@@ -873,4 +935,287 @@ export function isDblClickInteractiveTarget(target: EventTarget | null): boolean
       'button, a, input, textarea, select, option, label, [role="button"], [role="radio"], [role="combobox"], [role="option"], [contenteditable="true"], .acp-model-readonly',
     ),
   );
+}
+
+export function summarizeAcpPreviewText(raw: string, maxChars: number): string | null {
+  const collapsed = raw.trim().replace(/\s+/g, ' ');
+  if (!collapsed) return null;
+  const chars = Array.from(collapsed);
+  if (chars.length <= maxChars) return collapsed;
+  return `${chars.slice(0, Math.max(1, maxChars - 1)).join('')}…`;
+}
+
+export interface SortAcpSessionsOptions {
+  canvasId?: string;
+  includeArchived?: boolean;
+  excludeSessionId?: string;
+}
+
+export function sortAcpSessionsByCanvasPriority(
+  sessions: readonly AcpSessionCardRecord[],
+  activeCanvasId: string,
+  options: SortAcpSessionsOptions = {},
+): AcpSessionCardRecord[] {
+  const filterCanvasId = options.canvasId?.trim() || null;
+  const includeArchived = Boolean(options.includeArchived);
+  const excludeSessionId = options.excludeSessionId?.trim() || null;
+
+  return sessions
+    .filter((s) => {
+      if (excludeSessionId && s.sessionId === excludeSessionId) return false;
+      if (!includeArchived && (s.archived || s.archivedAt != null)) return false;
+      if (filterCanvasId && s.canvasId !== filterCanvasId) return false;
+      return true;
+    })
+    .slice()
+    .sort((a, b) => {
+      const aCur = a.canvasId === activeCanvasId ? 1 : 0;
+      const bCur = b.canvasId === activeCanvasId ? 1 : 0;
+      if (bCur !== aCur) return bCur - aCur;
+      if (b.updatedAt !== a.updatedAt) return b.updatedAt - a.updatedAt;
+      return a.sessionId.localeCompare(b.sessionId);
+    });
+}
+
+export interface BuildAcpListSnapshotParams {
+  sessions: readonly AcpSessionCardRecord[];
+  runtimeById: Readonly<Record<string, AcpSessionRuntimeState>>;
+  canvases: readonly CanvasInfo[];
+  activeCanvasId: string;
+  canvasId?: string;
+  includeArchived?: boolean;
+  excludeSessionId?: string;
+  locale?: ResolvedLocale;
+}
+
+export function buildAcpListSnapshot(params: BuildAcpListSnapshotParams): AcpListResult {
+  const locale = params.locale ?? getCurrentLocale();
+  const canvasMap = new Map<string, CanvasInfo>();
+  for (const c of params.canvases) {
+    canvasMap.set(c.id, c);
+  }
+  const activeCanvasInfo = canvasMap.get(params.activeCanvasId);
+  const activeCanvasName = activeCanvasInfo
+    ? resolveCanvasDisplayName(activeCanvasInfo, locale)
+    : params.activeCanvasId;
+
+  const sorted = sortAcpSessionsByCanvasPriority(params.sessions, params.activeCanvasId, {
+    canvasId: params.canvasId,
+    includeArchived: params.includeArchived,
+    excludeSessionId: params.excludeSessionId,
+  });
+
+  const summaries: AcpMcpSessionSummary[] = sorted.map((rec) => {
+    const rt = params.runtimeById[rec.sessionId];
+    const items = rt?.items ?? [];
+    const lastUser = [...items].reverse().find((i) => i.kind === 'user');
+    const lastReply = [...items]
+      .reverse()
+      .find((i) => i.kind === 'assistant' || i.kind === 'error');
+    const lastItemTs = items.length > 0 ? items[items.length - 1].ts : 0;
+    const cInfo = canvasMap.get(rec.canvasId);
+    const canvasName = cInfo ? resolveCanvasDisplayName(cInfo, locale) : rec.canvasId;
+
+    return {
+      sessionId: rec.sessionId,
+      canvasId: rec.canvasId,
+      canvasName,
+      isCurrentCanvas: rec.canvasId === params.activeCanvasId,
+      title: rec.title,
+      engine: rec.engine,
+      model: rec.modelId ?? rec.model ?? null,
+      cwd: rec.cwd,
+      remoteSessionId: rec.remoteSessionId ?? null,
+      status: rt?.status ?? rec.status,
+      archived: Boolean(rec.archived || rec.archivedAt != null),
+      lastUserPrompt: lastUser
+        ? summarizeAcpPreviewText(stripInjectedAcpPromptContext(lastUser.text), 160)
+        : null,
+      lastAssistantSummary: lastReply
+        ? summarizeAcpPreviewText(
+            lastReply.kind === 'assistant' ? lastReply.text : lastReply.summary,
+            200,
+          )
+        : null,
+      messageCount: items.length,
+      updatedAt: Math.max(rec.updatedAt, lastItemTs),
+    };
+  });
+
+  summaries.sort((a, b) => {
+    if (a.isCurrentCanvas !== b.isCurrentCanvas) {
+      return b.isCurrentCanvas ? 1 : -1;
+    }
+    if (b.updatedAt !== a.updatedAt) {
+      return b.updatedAt - a.updatedAt;
+    }
+    return a.sessionId.localeCompare(b.sessionId);
+  });
+
+  return {
+    activeCanvasId: params.activeCanvasId,
+    activeCanvasName,
+    count: summaries.length,
+    sessions: summaries,
+  };
+}
+
+export interface BuildAcpReadSnapshotParams {
+  session: AcpSessionCardRecord;
+  runtime: AcpSessionRuntimeState | undefined;
+  canvases: readonly CanvasInfo[];
+  activeCanvasId: string;
+  limit?: number;
+  includeToolCalls?: boolean;
+  locale?: ResolvedLocale;
+}
+
+export function buildAcpReadSnapshot(params: BuildAcpReadSnapshotParams): AcpReadResult {
+  const { session, runtime } = params;
+  const locale = params.locale ?? getCurrentLocale();
+  const limit = Math.min(200, Math.max(1, Math.floor(params.limit ?? 30)));
+  const includeToolCalls = Boolean(params.includeToolCalls);
+  const canvasInfo = params.canvases.find((c) => c.id === session.canvasId);
+  const canvasName = canvasInfo
+    ? resolveCanvasDisplayName(canvasInfo, locale)
+    : session.canvasId;
+
+  const items = runtime?.items ?? [];
+  const totalMessages = items.length;
+  const truncated = totalMessages > limit;
+  const tail = items.slice(Math.max(0, totalMessages - limit));
+
+  const pendingPermissions: AcpPendingPermissionInfo[] = items
+    .filter(
+      (item): item is Extract<AcpTimelineItem, { kind: 'permission' }> =>
+        item.kind === 'permission' && !item.resolution,
+    )
+    .map((item) => ({
+      requestId: item.requestId,
+      toolCallId: item.toolCallId ?? null,
+      title: item.title,
+      toolKind: item.toolKind ?? null,
+      rawInput: item.rawInput,
+      options: item.options,
+      ts: item.ts,
+    }));
+
+  const startSeq = Math.max(1, totalMessages - tail.length + 1);
+  const messages: AcpReadTimelineMessage[] = tail.map((item, idx) => {
+    const seq = startSeq + idx;
+    switch (item.kind) {
+      case 'user':
+        return {
+          id: item.id,
+          seq,
+          kind: 'user',
+          role: 'user',
+          text: stripInjectedAcpPromptContext(item.text),
+          ts: item.ts,
+        };
+      case 'thought':
+        return {
+          id: item.id,
+          seq,
+          kind: 'thought',
+          role: 'thought',
+          text: item.text,
+          ts: item.ts,
+        };
+      case 'assistant':
+        return {
+          id: item.id,
+          seq,
+          kind: 'assistant',
+          role: 'assistant',
+          text: item.text,
+          ts: item.ts,
+        };
+      case 'tool': {
+        const prefix = item.toolKind?.trim() || 'tool';
+        const status = item.status?.trim() || 'running';
+        const oneLineDetail = item.detail ? summarizeAcpPreviewText(item.detail, 100) : null;
+        const summary = oneLineDetail
+          ? `[${prefix}] ${item.title} (${status}) — ${oneLineDetail}`
+          : `[${prefix}] ${item.title} (${status})`;
+        return {
+          id: item.id,
+          seq,
+          kind: 'tool',
+          role: 'tool',
+          toolCallId: item.toolCallId ?? null,
+          toolKind: item.toolKind ?? null,
+          title: item.title,
+          status,
+          summary,
+          ...(includeToolCalls
+            ? {
+                input: item.rawInput,
+                output: item.rawOutput,
+                detail: item.detail ?? null,
+                locations: item.locations ?? [],
+              }
+            : {}),
+          ts: item.ts,
+        };
+      }
+      case 'permission': {
+        const status = item.resolution ? 'resolved' : 'pending';
+        const summary = item.resolution
+          ? `[permission] ${item.title} (${item.resolution})`
+          : `[permission] ${item.title} (pending)`;
+        return {
+          id: item.id,
+          seq,
+          kind: 'permission',
+          role: 'permission',
+          requestId: item.requestId,
+          toolCallId: item.toolCallId ?? null,
+          toolKind: item.toolKind ?? null,
+          title: item.title,
+          status,
+          summary,
+          decision: item.resolution ?? null,
+          options: !item.resolution || includeToolCalls ? item.options : [],
+          ...(includeToolCalls ? { input: item.rawInput } : {}),
+          ts: item.ts,
+        };
+      }
+      case 'error':
+        return {
+          id: item.id,
+          seq,
+          kind: 'error',
+          role: 'error',
+          text: item.detail,
+          summary: summarizeAcpPreviewText(item.summary, 200),
+          status: 'error',
+          ...(includeToolCalls ? { detail: item.detail } : {}),
+          ts: item.ts,
+        };
+    }
+  });
+
+  const lastItemTs = items.length > 0 ? items[items.length - 1].ts : 0;
+  return {
+    sessionId: session.sessionId,
+    canvasId: session.canvasId,
+    canvasName,
+    isCurrentCanvas: session.canvasId === params.activeCanvasId,
+    title: session.title,
+    engine: session.engine,
+    model: session.modelId ?? session.model ?? null,
+    cwd: session.cwd,
+    remoteSessionId: session.remoteSessionId ?? null,
+    status: runtime?.status ?? session.status,
+    lastError: runtime?.lastError ?? session.lastError ?? null,
+    archived: Boolean(session.archived || session.archivedAt != null),
+    includeToolCalls,
+    totalMessages,
+    truncated,
+    pendingPermissions,
+    messages,
+    createdAt: session.createdAt,
+    updatedAt: Math.max(session.updatedAt, lastItemTs),
+  };
 }
