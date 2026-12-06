@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { computeAutoLayout, type AutoLayoutStrategy } from './canvas-runtime/AutoLayout';
+import type { CanvasInteractionMode } from './canvas-runtime/canvasInteraction';
 import {
   isEditableTarget,
   parseCanvasShortcut,
@@ -155,6 +156,10 @@ export const App: React.FC = () => {
     offsetY: 0,
     scale: 1,
   });
+  const [toolMode, setToolMode] = useState<CanvasInteractionMode>('select');
+  const [spaceHeld, setSpaceHeld] = useState(false);
+  const [selectedCount, setSelectedCount] = useState(0);
+  const effectiveMode: CanvasInteractionMode = toolMode === 'pan' || spaceHeld ? 'pan' : 'select';
 
   const [bundles, setBundles] = useState<WidgetBundleDto[]>([]);
   const [states, setStates] = useState<Record<string, Record<string, unknown>>>({});
@@ -1068,26 +1073,50 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleLayoutChange = (item: CanvasLayoutItem, options?: { persist?: boolean }) => {
-    const cid = item.canvasId || desktopSettingsRef.current.activeCanvasId;
-    const normalizedItem: CanvasLayoutItem = {
+  const handleBatchLayoutChange = (
+    items: CanvasLayoutItem[],
+    options?: { persist?: boolean },
+  ) => {
+    if (items.length === 0) return;
+    const currentCanvasId = desktopSettingsRef.current.activeCanvasId;
+    const normalizedItems = items.map((item) => ({
       ...item,
-      canvasId: cid,
-    };
-    if (cid === desktopSettingsRef.current.activeCanvasId) {
+      canvasId: item.canvasId || currentCanvasId,
+    }));
+    const activeItemsByWidget = new Map(
+      normalizedItems
+        .filter((item) => item.canvasId === currentCanvasId)
+        .map((item) => [item.widgetId, item]),
+    );
+    if (activeItemsByWidget.size > 0) {
       applyBundles((prev) =>
-        prev.map((b) =>
-          b.package.manifest.id === normalizedItem.widgetId ? { ...b, layout: normalizedItem } : b,
-        ),
+        prev.map((b) => {
+          const nextLayout = activeItemsByWidget.get(b.package.manifest.id);
+          return nextLayout ? { ...b, layout: nextLayout } : b;
+        }),
       );
     }
     if (options?.persist === false) return;
     if (!isTauriRuntime()) {
-      savePreviewLayout(normalizedItem);
-      applyLayoutsByCanvas((prev) => upsertCanvasLayoutMap(prev, normalizedItem));
+      for (const item of normalizedItems) {
+        savePreviewLayout(item);
+      }
+      applyLayoutsByCanvas((prev) => {
+        let next = prev;
+        for (const item of normalizedItems) {
+          next = upsertCanvasLayoutMap(next, item);
+        }
+        return next;
+      });
       return;
     }
-    void invoke('save_layout', { item: normalizedItem }).catch(() => {});
+    void Promise.all(
+      normalizedItems.map((item) => invoke('save_layout', { item }).catch(() => {})),
+    );
+  };
+
+  const handleLayoutChange = (item: CanvasLayoutItem, options?: { persist?: boolean }) => {
+    handleBatchLayoutChange([item], options);
   };
 
   const handleInstallBuiltinWidget = async (pkg: WidgetPackage) => {
@@ -1595,13 +1624,20 @@ export const App: React.FC = () => {
         states={states}
         tokens={activeTheme}
         viewport={viewport}
+        toolMode={toolMode}
+        spaceHeld={spaceHeld}
+        effectiveMode={effectiveMode}
         windowHidden={windowHidden}
         lowPower={lowPower}
         pulseSignal={pulseSignal}
         runningActionKey={runningActionKey}
         lastActionOutcome={lastActionOutcome}
         onViewportChange={setViewport}
+        onChangeToolMode={setToolMode}
+        onSpaceHeldChange={setSpaceHeld}
+        onSelectionCountChange={setSelectedCount}
         onLayoutChange={handleLayoutChange}
+        onBatchLayoutChange={handleBatchLayoutChange}
         onUpdateWidgetState={handleUpdateWidgetState}
         onOpenConfig={(bundle) => setConfigTargetId(bundle.package.manifest.id)}
         onTriggerAction={handleTriggerAction}
@@ -1645,6 +1681,8 @@ export const App: React.FC = () => {
 
       <BottomDock
         viewport={viewport}
+        effectiveMode={effectiveMode}
+        selectedCount={selectedCount}
         canvases={canvases}
         activeCanvasId={activeCanvasId}
         activeEdge={activeEdge}
@@ -1652,6 +1690,7 @@ export const App: React.FC = () => {
         bundles={bundles}
         galleryBusyId={galleryBusyId}
         onViewportChange={setViewport}
+        onChangeToolMode={setToolMode}
         onResetViewport={() => setViewport({ offsetX: 0, offsetY: 0, scale: 1 })}
         onAutoLayout={(s) => void handleAutoLayout(s)}
         onSelectCanvas={(id) => void handleSwitchCanvas(id)}

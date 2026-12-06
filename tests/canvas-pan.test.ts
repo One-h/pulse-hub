@@ -218,8 +218,10 @@ describe('L1: Canvas Stage Pointer Pass-Through & Pan Target Contract', () => {
     const css = fs.readFileSync(path.join(process.cwd(), 'src/styles.css'), 'utf8');
 
     const rootBlock = css.match(/\.hybrid-canvas-root\s*\{[^}]*\}/)?.[0] ?? '';
-    expect(rootBlock).toMatch(/cursor:\s*grab/);
     expect(rootBlock).toMatch(/touch-action:\s*none/);
+
+    const panModeBlock = css.match(/\.hybrid-canvas-root\.mode-pan\s*\{[^}]*\}/)?.[0] ?? '';
+    expect(panModeBlock).toMatch(/cursor:\s*grab/);
 
     const interactingBlock =
       css.match(/\.hybrid-canvas-root\.canvas-interacting\s*\{[^}]*\}/)?.[0] ?? '';
@@ -257,12 +259,17 @@ describe('L1: Canvas Stage Pointer Pass-Through & Pan Target Contract', () => {
         states: {},
         tokens: THEMES.obsidian,
         viewport: { offsetX: 48, offsetY: -24, scale: 0.75 },
+        toolMode: 'pan',
+        spaceHeld: false,
+        effectiveMode: 'pan',
         windowHidden: false,
         lowPower: false,
         pulseSignal: null,
         runningActionKey: null,
         lastActionOutcome: null,
         onViewportChange: vi.fn(),
+        onChangeToolMode: vi.fn(),
+        onSpaceHeldChange: vi.fn(),
         onLayoutChange: vi.fn(),
         onOpenConfig: vi.fn(),
         onTriggerAction: vi.fn(),
@@ -275,7 +282,8 @@ describe('L1: Canvas Stage Pointer Pass-Through & Pan Target Contract', () => {
       }),
     );
 
-    expect(html).toContain('class="hybrid-canvas-root"');
+    expect(html).toContain('hybrid-canvas-root');
+    expect(html).toContain('mode-pan');
     expect(html).toContain('class="hybrid-canvas-stage"');
     expect(html).toContain('translate3d(48px, -24px, 0) scale(0.75)');
     expect(html).toContain('data-widget-id="com.pulsehub.pan-sample"');
@@ -451,34 +459,36 @@ describe('L2: Real Browser Main Canvas Pan, Zoom+Pan & Card Interaction Regressi
           startY: number,
           dx: number,
           dy: number,
+          button: 'left' | 'middle' = 'left',
         ) => {
+          const buttonsMask = button === 'middle' ? 4 : 1;
           await cdp!.send('Input.dispatchMouseEvent', {
             type: 'mousePressed',
             x: startX,
             y: startY,
-            button: 'left',
-            buttons: 1,
+            button,
+            buttons: buttonsMask,
             clickCount: 1,
           });
           await cdp!.send('Input.dispatchMouseEvent', {
             type: 'mouseMoved',
             x: startX + dx / 2,
             y: startY + dy / 2,
-            button: 'left',
-            buttons: 1,
+            button,
+            buttons: buttonsMask,
           });
           await cdp!.send('Input.dispatchMouseEvent', {
             type: 'mouseMoved',
             x: startX + dx,
             y: startY + dy,
-            button: 'left',
-            buttons: 1,
+            button,
+            buttons: buttonsMask,
           });
           await cdp!.send('Input.dispatchMouseEvent', {
             type: 'mouseReleased',
             x: startX + dx,
             y: startY + dy,
-            button: 'left',
+            button,
             buttons: 0,
             clickCount: 1,
           });
@@ -490,22 +500,86 @@ describe('L2: Real Browser Main Canvas Pan, Zoom+Pan & Card Interaction Regressi
         expect(initial?.framePointerEvents).toBe('auto');
         expect(initial?.emptyPt).not.toBeNull();
 
-        // 1. Pan empty canvas space at 100% zoom
-        const emptyPt = initial!.emptyPt!;
+        // 1. Select mode (default V): card drag moves card without panning canvas, and content drag does not pan
         const initialT = parseTransform(initial!.stageTransform);
-        await dispatchDrag(emptyPt.x, emptyPt.y, 130, 75);
+        const dragPt = initial!.dragBarPt!;
+        const frameBeforeDrag = initial!.firstFrameStyle!;
+        await dispatchDrag(dragPt.x, dragPt.y, 40, 40);
+
+        const afterCardDrag = await getStageSnapshot();
+        const afterCardDragT = parseTransform(afterCardDrag!.stageTransform);
+        expect(afterCardDragT.x).toBeCloseTo(initialT.x, 1);
+        expect(afterCardDragT.y).toBeCloseTo(initialT.y, 1);
+        expect(afterCardDrag!.firstFrameStyle).not.toEqual(frameBeforeDrag);
+
+        const contentPt = afterCardDrag!.contentPt!;
+        await dispatchDrag(contentPt.x, contentPt.y, 60, 60);
+        const afterContentClick = await getStageSnapshot();
+        const afterContentClickT = parseTransform(afterContentClick!.stageTransform);
+        expect(afterContentClickT.x).toBeCloseTo(afterCardDragT.x, 1);
+        expect(afterContentClickT.y).toBeCloseTo(afterCardDragT.y, 1);
+
+        // 2. Select mode empty-space marquee does not pan canvas
+        const emptyPt = afterContentClick!.emptyPt!;
+        await dispatchDrag(emptyPt.x, emptyPt.y, 80, 60);
+        const afterMarquee = await getStageSnapshot();
+        const afterMarqueeT = parseTransform(afterMarquee!.stageTransform);
+        expect(afterMarqueeT.x).toBeCloseTo(afterContentClickT.x, 1);
+        expect(afterMarqueeT.y).toBeCloseTo(afterContentClickT.y, 1);
+
+        // 3. Middle-button pan in empty space works even in Select mode
+        await dispatchDrag(emptyPt.x, emptyPt.y, 60, 40, 'middle');
+        const afterMiddlePan = await getStageSnapshot();
+        const afterMiddlePanT = parseTransform(afterMiddlePan!.stageTransform);
+        expect(afterMiddlePanT.x).toBeCloseTo(afterMarqueeT.x + 60, 1);
+        expect(afterMiddlePanT.y).toBeCloseTo(afterMarqueeT.y + 40, 1);
+
+        // 4. Space temporary pan in empty space works in Select mode
+        await cdp.send('Input.dispatchKeyEvent', {
+          type: 'keyDown',
+          key: ' ',
+          code: 'Space',
+          windowsVirtualKeyCode: 32,
+          nativeVirtualKeyCode: 32,
+        });
+        await new Promise((r) => setTimeout(r, 40));
+        await dispatchDrag(afterMiddlePan!.emptyPt!.x, afterMiddlePan!.emptyPt!.y, 50, 30);
+        await cdp.send('Input.dispatchKeyEvent', {
+          type: 'keyUp',
+          key: ' ',
+          code: 'Space',
+          windowsVirtualKeyCode: 32,
+          nativeVirtualKeyCode: 32,
+        });
+        await new Promise((r) => setTimeout(r, 40));
+
+        const afterSpacePan = await getStageSnapshot();
+        const afterSpacePanT = parseTransform(afterSpacePan!.stageTransform);
+        expect(afterSpacePanT.x).toBeCloseTo(afterMiddlePanT.x + 50, 1);
+        expect(afterSpacePanT.y).toBeCloseTo(afterMiddlePanT.y + 30, 1);
+
+        // 5. Hand mode (H): pan empty canvas space at 100% zoom, then zoom & pan again
+        await cdp.send('Runtime.evaluate', {
+          returnByValue: true,
+          expression: `document.querySelector('[data-canvas-mode-btn="pan"]')?.click()`,
+        });
+        await new Promise((r) => setTimeout(r, 40));
+
+        const beforeHandPan = await getStageSnapshot();
+        const beforeHandPanT = parseTransform(beforeHandPan!.stageTransform);
+        await dispatchDrag(beforeHandPan!.emptyPt!.x, beforeHandPan!.emptyPt!.y, 130, 75);
 
         const afterPan = await getStageSnapshot();
         const afterPanT = parseTransform(afterPan!.stageTransform);
-        expect(afterPanT.x).toBeCloseTo(initialT.x + 130, 1);
-        expect(afterPanT.y).toBeCloseTo(initialT.y + 75, 1);
+        expect(afterPanT.x).toBeCloseTo(beforeHandPanT.x + 130, 1);
+        expect(afterPanT.y).toBeCloseTo(beforeHandPanT.y + 75, 1);
         expect(afterPanT.scale).toBeCloseTo(1, 3);
 
-        // 2. Zoom canvas with wheel, then pan empty canvas space again
+        // Zoom canvas with wheel, then pan empty canvas space again
         await cdp.send('Input.dispatchMouseEvent', {
           type: 'mouseWheel',
-          x: emptyPt.x,
-          y: emptyPt.y,
+          x: afterPan!.emptyPt!.x,
+          y: afterPan!.emptyPt!.y,
           deltaX: 0,
           deltaY: 120,
         });
@@ -522,25 +596,6 @@ describe('L2: Real Browser Main Canvas Pan, Zoom+Pan & Card Interaction Regressi
         expect(afterZoomPanT.scale).toBeCloseTo(afterZoomT.scale, 4);
         expect(afterZoomPanT.x).toBeCloseTo(afterZoomT.x - 90, 1);
         expect(afterZoomPanT.y).toBeCloseTo(afterZoomT.y + 50, 1);
-
-        // 3. Dragging card title bar moves the card without panning canvas
-        const dragPt = afterZoomPan!.dragBarPt!;
-        const frameBeforeDrag = afterZoomPan!.firstFrameStyle!;
-        await dispatchDrag(dragPt.x, dragPt.y, 40, 40);
-
-        const afterCardDrag = await getStageSnapshot();
-        const afterCardDragT = parseTransform(afterCardDrag!.stageTransform);
-        expect(afterCardDragT.x).toBeCloseTo(afterZoomPanT.x, 1);
-        expect(afterCardDragT.y).toBeCloseTo(afterZoomPanT.y, 1);
-        expect(afterCardDrag!.firstFrameStyle).not.toEqual(frameBeforeDrag);
-
-        // 4. Dragging/clicking inside card content does not pan canvas
-        const contentPt = afterCardDrag!.contentPt!;
-        await dispatchDrag(contentPt.x, contentPt.y, 60, 60);
-        const afterContentClick = await getStageSnapshot();
-        const afterContentClickT = parseTransform(afterContentClick!.stageTransform);
-        expect(afterContentClickT.x).toBeCloseTo(afterCardDragT.x, 1);
-        expect(afterContentClickT.y).toBeCloseTo(afterCardDragT.y, 1);
 
         expect(runtimeErrors).toEqual([]);
       } finally {

@@ -17,6 +17,7 @@ interface CanvasCardProps {
   tokens: DesignTokens;
   windowHidden: boolean;
   lowPower: boolean;
+  pointerEventsEnabled?: boolean;
   onPointerAction?: (actionId: string) => void;
 }
 
@@ -29,6 +30,7 @@ export const CanvasCard: React.FC<CanvasCardProps> = ({
   tokens,
   windowHidden,
   lowPower,
+  pointerEventsEnabled = true,
   onPointerAction,
 }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -45,6 +47,11 @@ export const CanvasCard: React.FC<CanvasCardProps> = ({
   tokensRef.current = tokens;
   const onPointerActionRef = useRef(onPointerAction);
   onPointerActionRef.current = onPointerAction;
+  const pointerEventsEnabledRef = useRef(pointerEventsEnabled);
+  pointerEventsEnabledRef.current = pointerEventsEnabled;
+  const pointerDispatcherRef = useRef<ReturnType<typeof createThrottledPointerDispatcher> | null>(
+    null,
+  );
 
   const [frozen, setFrozen] = useState(false);
   const [frozenBitmap, setFrozenBitmap] = useState<ImageBitmap | null>(null);
@@ -132,6 +139,7 @@ export const CanvasCard: React.FC<CanvasCardProps> = ({
         }
       },
     });
+    pointerDispatcherRef.current = pointerDispatcher;
 
     const cleanupTimers = () => {
       pointerDispatcher.dispose();
@@ -264,18 +272,18 @@ export const CanvasCard: React.FC<CanvasCardProps> = ({
       );
 
     const handlePointerMove = (e: PointerEvent) => {
-      if (workerTerminated) return;
+      if (workerTerminated || !pointerEventsEnabledRef.current) return;
       const { x, y } = toLocalCoords(e.clientX, e.clientY);
       pointerDispatcher.pushMove(x, y, e.button);
     };
 
     const handlePointerDown = () => {
-      if (workerTerminated) return;
+      if (workerTerminated || !pointerEventsEnabledRef.current) return;
       globalCanvasWorkerPool.touch(widgetId);
     };
 
     const handleClick = (e: MouseEvent) => {
-      if (workerTerminated) return;
+      if (workerTerminated || !pointerEventsEnabledRef.current) return;
       globalCanvasWorkerPool.touch(widgetId);
       const { x, y } = toLocalCoords(e.clientX, e.clientY);
       pointerDispatcher.sendClick(x, y, e.button);
@@ -284,6 +292,7 @@ export const CanvasCard: React.FC<CanvasCardProps> = ({
     const handlePointerLeave = (e: PointerEvent) => {
       if (workerTerminated) return;
       canvas.style.cursor = '';
+      if (!pointerEventsEnabledRef.current) return;
       const { x, y } = toLocalCoords(e.clientX, e.clientY);
       pointerDispatcher.sendLeave(x, y, e.button);
     };
@@ -312,6 +321,7 @@ export const CanvasCard: React.FC<CanvasCardProps> = ({
       canvas.removeEventListener('pointerdown', handlePointerDown);
       canvas.removeEventListener('click', handleClick);
       canvas.removeEventListener('pointerleave', handlePointerLeave);
+      pointerDispatcherRef.current = null;
       cleanupTimers();
       globalCanvasWorkerPool.release(widgetId);
       if (!terminatePending) {
@@ -363,6 +373,15 @@ export const CanvasCard: React.FC<CanvasCardProps> = ({
       media?.removeEventListener('change', onDprChange);
     };
   }, [frozen, windowHidden]);
+
+  useEffect(() => {
+    if (!pointerEventsEnabled) {
+      if (canvasElRef.current) {
+        canvasElRef.current.style.cursor = '';
+      }
+      pointerDispatcherRef.current?.sendLeave(0, 0, 0);
+    }
+  }, [pointerEventsEnabled]);
 
   useEffect(() => {
     workerRef.current?.postMessage({ type: 'visibility', hidden: windowHidden, lowPower });
