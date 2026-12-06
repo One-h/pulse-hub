@@ -19,13 +19,12 @@ import {
   type WidgetBounds,
 } from '../canvas-runtime/canvasInteraction';
 import { isLayoutVisibleOnCanvas } from '../canvas-runtime/canvasSync';
+import { computeEdgeAdaptedLayout, getVisibleBarActions } from '../canvas-runtime/AutoLayout';
 import {
   evaluateWidgetConfigReadiness,
   hasConfigSchemaFields,
 } from '../canvas-runtime/configSchema';
 import { resolvePackageHtml } from '../canvas-runtime/HtmlSandboxProtocol';
-import { computeCanvasBackingSize, computeResizedSize, panViewport, toCssTransform, type ViewportState, zoomViewportAt } from '../canvas-runtime/Viewport';
-import { computeEdgeAdaptedLayout } from '../canvas-runtime/AutoLayout';
 import {
   collectVisibleWidgetNodes,
   derivePulseEdges,
@@ -41,6 +40,14 @@ import {
   type LayoutOverride,
   type VisibleWidgetNode,
 } from '../canvas-runtime/pulseTopology';
+import {
+  computeCanvasBackingSize,
+  computeResizedSize,
+  panViewport,
+  toCssTransform,
+  type ViewportState,
+  zoomViewportAt,
+} from '../canvas-runtime/Viewport';
 import type {
   ActionExecutionOutcome,
   ActionSpec,
@@ -134,7 +141,11 @@ interface HybridCanvasProps {
   onOpenWidgetNotifications?: (bundle: WidgetBundleDto) => void;
   onDismissWidgetHighlight?: (widgetId: string) => void;
   onTriggerAction: (bundle: WidgetBundleDto, action: ActionSpec) => void;
-  onTriggerActionById: (widgetId: string, actionId: string) => { ok: boolean; error?: string };
+  onTriggerActionById: (
+    widgetId: string,
+    actionId: string,
+    payload?: Record<string, unknown>,
+  ) => { ok: boolean; error?: string };
   onSandboxStateUpdate: (widgetId: string, state: Record<string, unknown>, merge: boolean) => void;
   onRemixWidget: (target: TargetWidgetContext) => void;
   onRemoveFromCanvas: (widgetId: string) => void;
@@ -1327,6 +1338,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
             secretKeySet,
           );
           const actions = bundle.package.manifest.actions ?? [];
+          const barActions = getVisibleBarActions(bundle.package.manifest);
           const hasConfig = hasConfigSchemaFields(bundle.package.manifest.configSchema);
           const isSelected = selectedIds.has(id);
           const alertHighlight = highlightedWidgets?.[id];
@@ -1588,18 +1600,22 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
                 )}
               </div>
 
-              {readiness.ready && actions.length > 0 && (
+              {readiness.ready && barActions.length > 0 && (
                 <div className="widget-actions-bar" onPointerDown={(e) => e.stopPropagation()}>
-                  {actions.map((action) => {
+                  {barActions.map((action) => {
                     const actionKey = `${id}:${action.id}`;
                     const isPending = runningActionKey === actionKey;
+                    const targetDesc =
+                      action.type === 'bus_publish'
+                        ? `BUS ${action.topic ?? ''}`
+                        : `${(action.method ?? 'POST').toUpperCase()} ${action.url ?? ''}`;
                     return (
                       <button
                         key={action.id}
                         type="button"
                         className={`widget-action-btn ${action.requiresConfirm !== false ? 'widget-action-confirm' : ''}`}
                         disabled={isPending}
-                        title={`${(action.method ?? 'POST').toUpperCase()} ${action.url}${action.requiresConfirm !== false ? '（需确认）' : ''}`}
+                        title={`${targetDesc}${action.requiresConfirm !== false ? '（需确认）' : ''}`}
                         onClick={() => onTriggerAction(bundle, action)}
                       >
                         {isPending ? '执行中…' : action.label}

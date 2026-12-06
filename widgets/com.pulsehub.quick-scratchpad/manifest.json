@@ -1,0 +1,57 @@
+{
+  "schemaVersion": "1.0",
+  "id": "com.pulsehub.quick-scratchpad",
+  "name": "Quick Scratchpad",
+  "version": "0.1.0",
+  "author": "pulse-hub",
+  "renderer": "html-sandbox",
+  "defaultSize": { "w": 380, "h": 280 },
+  "topics": ["notes.updated", "focus.timer"],
+  "sources": [],
+  "permissions": {
+    "network": [],
+    "commands": []
+  },
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "badgeLabel": {
+        "type": "string",
+        "title": "便签徽章",
+        "default": "SCRATCHPAD"
+      },
+      "defaultMode": {
+        "type": "string",
+        "title": "默认视图模式",
+        "enum": ["write", "preview"],
+        "default": "preview"
+      },
+      "overrideBg": {
+        "type": "string",
+        "title": "背景色覆盖"
+      },
+      "overrideAccent": {
+        "type": "string",
+        "title": "强调色覆盖"
+      }
+    }
+  },
+  "actions": [
+    {
+      "id": "save_note",
+      "label": "保存笔记",
+      "type": "bus_publish",
+      "topic": "notes.updated",
+      "requiresConfirm": false,
+      "body": { "action": "save_note" }
+    },
+    {
+      "id": "publish_snippet",
+      "label": "发布片段到总线",
+      "type": "bus_publish",
+      "topic": "notes.updated",
+      "requiresConfirm": false,
+      "body": { "action": "publish_snippet" }
+    }
+  ]
+}

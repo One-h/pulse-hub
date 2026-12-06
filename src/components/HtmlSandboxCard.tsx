@@ -21,7 +21,11 @@ interface HtmlSandboxCardProps {
   lowPower: boolean;
   lastActionOutcome: ActionExecutionOutcome | null;
   onStateUpdate: (widgetId: string, state: Record<string, unknown>, merge: boolean) => void;
-  onTriggerActionById: (widgetId: string, actionId: string) => { ok: boolean; error?: string };
+  onTriggerActionById: (
+    widgetId: string,
+    actionId: string,
+    payload?: Record<string, unknown>,
+  ) => { ok: boolean; error?: string };
 }
 
 function safeJsonKey(value: unknown): string {
@@ -165,7 +169,7 @@ export const HtmlSandboxCard: React.FC<HtmlSandboxCardProps> = ({
           });
           return;
         }
-        const dispatchRes = onTriggerActionByIdRef.current(widgetId, msg.actionId);
+        const dispatchRes = onTriggerActionByIdRef.current(widgetId, msg.actionId, msg.payload);
         if (!dispatchRes.ok) {
           postToSandbox({
             type: 'ph:action-result',

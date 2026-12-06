@@ -59,7 +59,7 @@ export interface HtmlSandboxBootPayload {
 
 export type SandboxInboundMessage =
   | { type: 'ph:ready' }
-  | { type: 'ph:action'; actionId: string }
+  | { type: 'ph:action'; actionId: string; payload?: Record<string, unknown> }
   | { type: 'ph:state-update'; state: Record<string, unknown>; merge: boolean }
   | { type: 'ph:runtime-error'; error: string; stack?: string };
 
@@ -146,6 +146,13 @@ export function parseSandboxInboundMessage(data: unknown): SandboxInboundMessage
     case 'ph:action': {
       if (typeof rec.actionId !== 'string' || !rec.actionId.trim()) {
         return null;
+      }
+      if (rec.payload !== undefined) {
+        const sanitizedPayload = sanitizeSandboxStatePatch(rec.payload, 64 * 1024);
+        if (!sanitizedPayload) {
+          return null;
+        }
+        return { type: 'ph:action', actionId: rec.actionId.trim(), payload: sanitizedPayload };
       }
       return { type: 'ph:action', actionId: rec.actionId.trim() };
     }
@@ -495,8 +502,12 @@ function buildBridgeScript(boot: HtmlSandboxBootPayload): string {
       updateState: (patch) => {
         window.parent.postMessage({ type: 'ph:state-update', state: patch, merge: true }, '*');
       },
-      triggerAction: (actionId) => {
-        window.parent.postMessage({ type: 'ph:action', actionId: String(actionId || '') }, '*');
+      triggerAction: (actionId, payload) => {
+        const msg = { type: 'ph:action', actionId: String(actionId || '') };
+        if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
+          msg.payload = payload;
+        }
+        window.parent.postMessage(msg, '*');
       },
       onState: (fn) => subscribe('state', fn),
       onTokens: (fn) => subscribe('tokens', fn),

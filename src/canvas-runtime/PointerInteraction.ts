@@ -1,12 +1,13 @@
 import type { DesignTokens } from '../theme/tokens';
 
-export type CanvasPointerKind = 'move' | 'click' | 'leave';
+export type CanvasPointerKind = 'move' | 'down' | 'up' | 'click' | 'leave';
 
 export interface CanvasPointerEvent {
   kind: CanvasPointerKind;
   x: number;
   y: number;
   button: number;
+  buttons?: number;
 }
 
 export interface CanvasPointerMessage extends CanvasPointerEvent {
@@ -76,12 +77,21 @@ export function sanitizePointerCursor(raw: unknown): string | undefined {
 export function normalizePointerEvent(raw: unknown): CanvasPointerEvent | null {
   if (raw === null || typeof raw !== 'object') return null;
   const rec = raw as Record<string, unknown>;
-  if (rec.kind !== 'move' && rec.kind !== 'click' && rec.kind !== 'leave') {
+  if (
+    rec.kind !== 'move' &&
+    rec.kind !== 'down' &&
+    rec.kind !== 'up' &&
+    rec.kind !== 'click' &&
+    rec.kind !== 'leave'
+  ) {
     return null;
   }
   const x = typeof rec.x === 'number' && Number.isFinite(rec.x) ? rec.x : 0;
   const y = typeof rec.y === 'number' && Number.isFinite(rec.y) ? rec.y : 0;
   const button = typeof rec.button === 'number' && Number.isFinite(rec.button) ? rec.button : 0;
+  if (typeof rec.buttons === 'number' && Number.isFinite(rec.buttons)) {
+    return { kind: rec.kind, x, y, button, buttons: rec.buttons };
+  }
   return { kind: rec.kind, x, y, button };
 }
 
@@ -118,7 +128,9 @@ export interface ThrottledPointerDispatcherOptions {
 }
 
 export interface ThrottledPointerDispatcher {
-  pushMove: (x: number, y: number, button?: number) => void;
+  pushMove: (x: number, y: number, button?: number, buttons?: number) => void;
+  sendDown: (x: number, y: number, button?: number, buttons?: number) => void;
+  sendUp: (x: number, y: number, button?: number, buttons?: number) => void;
   sendClick: (x: number, y: number, button?: number) => void;
   sendLeave: (x: number, y: number, button?: number) => void;
   dispose: () => void;
@@ -138,10 +150,10 @@ export function createThrottledPointerDispatcher(
 
   let disposed = false;
   let lastMoveSentAt = -Infinity;
-  let pendingMove: { x: number; y: number; button: number } | null = null;
+  let pendingMove: { x: number; y: number; button: number; buttons?: number } | null = null;
   let timerHandle: number | null = null;
   let inside = false;
-  let lastCoords: { x: number; y: number } | null = null;
+  let lastCoords: { x: number; y: number; buttons?: number } | null = null;
 
   const cancelPending = () => {
     pendingMove = null;
@@ -151,17 +163,33 @@ export function createThrottledPointerDispatcher(
     }
   };
 
-  const emitMove = (x: number, y: number, button: number, timestamp: number) => {
+  const emitMove = (
+    x: number,
+    y: number,
+    button: number,
+    buttons: number | undefined,
+    timestamp: number,
+  ) => {
     lastMoveSentAt = timestamp;
     inside = true;
-    lastCoords = { x, y };
-    options.emit({ type: 'pointer', kind: 'move', x, y, button });
+    lastCoords = { x, y, buttons };
+    options.emit(
+      buttons !== undefined
+        ? { type: 'pointer', kind: 'move', x, y, button, buttons }
+        : { type: 'pointer', kind: 'move', x, y, button },
+    );
   };
 
   return {
-    pushMove(x, y, button = 0) {
+    pushMove(x, y, button = 0, buttons) {
       if (disposed) return;
-      if (inside && lastCoords && lastCoords.x === x && lastCoords.y === y) {
+      if (
+        inside &&
+        lastCoords &&
+        lastCoords.x === x &&
+        lastCoords.y === y &&
+        lastCoords.buttons === buttons
+      ) {
         return;
       }
 
@@ -169,11 +197,11 @@ export function createThrottledPointerDispatcher(
       const elapsed = t - lastMoveSentAt;
       if (elapsed >= throttleMs) {
         cancelPending();
-        emitMove(x, y, button, t);
+        emitMove(x, y, button, buttons, t);
         return;
       }
 
-      pendingMove = { x, y, button };
+      pendingMove = { x, y, button, buttons };
       if (timerHandle === null) {
         const delay = Math.max(0, throttleMs - elapsed);
         timerHandle = setTimer(() => {
@@ -181,12 +209,42 @@ export function createThrottledPointerDispatcher(
           if (disposed || !pendingMove) return;
           const next = pendingMove;
           pendingMove = null;
-          if (inside && lastCoords && lastCoords.x === next.x && lastCoords.y === next.y) {
+          if (
+            inside &&
+            lastCoords &&
+            lastCoords.x === next.x &&
+            lastCoords.y === next.y &&
+            lastCoords.buttons === next.buttons
+          ) {
             return;
           }
-          emitMove(next.x, next.y, next.button, now());
+          emitMove(next.x, next.y, next.button, next.buttons, now());
         }, delay);
       }
+    },
+
+    sendDown(x, y, button = 0, buttons) {
+      if (disposed) return;
+      cancelPending();
+      inside = true;
+      lastCoords = { x, y, buttons };
+      options.emit(
+        buttons !== undefined
+          ? { type: 'pointer', kind: 'down', x, y, button, buttons }
+          : { type: 'pointer', kind: 'down', x, y, button },
+      );
+    },
+
+    sendUp(x, y, button = 0, buttons) {
+      if (disposed) return;
+      cancelPending();
+      inside = true;
+      lastCoords = { x, y, buttons };
+      options.emit(
+        buttons !== undefined
+          ? { type: 'pointer', kind: 'up', x, y, button, buttons }
+          : { type: 'pointer', kind: 'up', x, y, button },
+      );
     },
 
     sendClick(x, y, button = 0) {

@@ -36,6 +36,7 @@ import {
   removeWidgetFromCanvasLayoutMap,
   upsertCanvasLayoutMap,
 } from './canvas-runtime/canvasSync';
+import { getVisibleBarActions } from './canvas-runtime/cardGeometry';
 import {
   evaluateWidgetConfigReadiness,
   resolveWidgetConfig,
@@ -1476,7 +1477,7 @@ export const App: React.FC<AppProps> = ({
       widgetId,
       bundle.package.manifest.defaultSize,
       cid,
-      bundle.package.manifest.actions.length > 0,
+      getVisibleBarActions(bundle.package.manifest).length > 0,
     );
     if (!isTauriRuntime()) {
       applyLayoutsByCanvas((prev) => upsertCanvasLayoutMap(prev, item));
@@ -1573,7 +1574,7 @@ export const App: React.FC<AppProps> = ({
         id,
         pkg.manifest.defaultSize,
         cid,
-        pkg.manifest.actions.length > 0,
+        getVisibleBarActions(pkg.manifest).length > 0,
       );
       if (isTauriRuntime()) {
         await invoke('install_widget_package', { package: pkg });
@@ -1615,12 +1616,12 @@ export const App: React.FC<AppProps> = ({
           isLayoutVisibleOnCanvas(b.layout, cid),
         );
         const layout = computeNextWidgetLayout(
-        placedOnCanvas,
-        id,
-        pkg.manifest.defaultSize,
-        cid,
-        pkg.manifest.actions.length > 0,
-      );
+          placedOnCanvas,
+          id,
+          pkg.manifest.defaultSize,
+          cid,
+          getVisibleBarActions(pkg.manifest).length > 0,
+        );
         if (isTauriRuntime()) {
           await invoke('install_widget_package', { package: pkg });
           await invoke('save_layout', { item: layout });
@@ -1789,89 +1790,112 @@ export const App: React.FC<AppProps> = ({
     }
   };
 
-  const executeWidgetAction = async (
-    bundle: WidgetBundleDto,
-    action: ActionSpec,
-    confirmed: boolean,
-  ) => {
-    const widgetId = bundle.package.manifest.id;
-    const actionKey = `${widgetId}:${action.id}`;
-    setRunningActionKey(actionKey);
-    try {
-      const result: ActionExecutionResult = isTauriRuntime()
-        ? await invoke<ActionExecutionResult>('execute_widget_action', {
-            widgetId,
-            actionId: action.id,
-            confirmed,
-          })
-        : await executePreviewAction(bundle, action.id, confirmed);
+  const executeWidgetAction = useCallback(
+    async (
+      bundle: WidgetBundleDto,
+      action: ActionSpec,
+      confirmed: boolean,
+      payload?: Record<string, unknown>,
+    ) => {
+      const widgetId = bundle.package.manifest.id;
+      const actionKey = `${widgetId}:${action.id}`;
+      setRunningActionKey(actionKey);
+      try {
+        const result: ActionExecutionResult = isTauriRuntime()
+          ? await invoke<ActionExecutionResult>('execute_widget_action', {
+              widgetId,
+              actionId: action.id,
+              confirmed,
+              payload: payload ?? null,
+            })
+          : await executePreviewAction(bundle, action.id, confirmed, payload);
 
-      const summary = formatActionResponseSummary(result.response);
-      actionOutcomeSeqRef.current += 1;
-      setLastActionOutcome({
-        seq: actionOutcomeSeqRef.current,
-        widgetId,
-        actionId: action.id,
-        ok: true,
-        status: result.status,
-        response: result.response,
-      });
-
-      if (!isTauriRuntime() && action.type === 'http_webhook') {
-        try {
-          const parsedUrl = new URL(action.url);
-          const pushMatch = /^\/api\/v1\/push\/([^/]+)$/.exec(parsedUrl.pathname);
-          if (
-            pushMatch &&
-            (parsedUrl.hostname === '127.0.0.1' || parsedUrl.hostname === 'localhost')
-          ) {
-            const topic = decodeURIComponent(pushMatch[1]);
-            await dispatchEventsToWidgets(
-              [
-                {
-                  topic,
-                  payload: action.body ?? result.response ?? {},
-                  ts: Date.now(),
-                  source: `widget:${widgetId}`,
-                },
-              ],
-              bundlesRef.current,
-              false,
-            );
+        if (!isTauriRuntime() && action.type === 'bus_publish' && result.response) {
+          const respRec = result.response as { event?: BusEvent };
+          if (respRec.event && typeof respRec.event.topic === 'string') {
+            recentTopicEventsRef.current[respRec.event.topic] = respRec.event;
+            void dispatchEventsToWidgets([respRec.event], bundlesRef.current, false);
           }
-        } catch {
-          // Ignore malformed action URLs
         }
+
+        if (!isTauriRuntime() && action.type === 'http_webhook' && action.url) {
+          try {
+            const parsedUrl = new URL(action.url);
+            const pushMatch = /^\/api\/v1\/push\/([^/]+)$/.exec(parsedUrl.pathname);
+            if (
+              pushMatch &&
+              (parsedUrl.hostname === '127.0.0.1' || parsedUrl.hostname === 'localhost')
+            ) {
+              const topic = decodeURIComponent(pushMatch[1]);
+              await dispatchEventsToWidgets(
+                [
+                  {
+                    topic,
+                    payload: action.body ?? result.response ?? {},
+                    ts: Date.now(),
+                    source: `widget:${widgetId}`,
+                  },
+                ],
+                bundlesRef.current,
+                false,
+              );
+            }
+          } catch {
+            // Ignore malformed action URLs
+          }
+        }
+
+        const summary = formatActionResponseSummary(result.response);
+        actionOutcomeSeqRef.current += 1;
+        setLastActionOutcome({
+          seq: actionOutcomeSeqRef.current,
+          widgetId,
+          actionId: action.id,
+          ok: true,
+          status: result.status,
+          response: result.response,
+        });
+        if (action.type === 'bus_publish') {
+          showToast(`已发布到总线 ${action.topic ?? ''}（${result.label}）`, 'success');
+        } else {
+          showToast(`操作「${result.label}」执行成功（HTTP ${result.status}）${summary}`, 'success');
+        }
+      } catch (err) {
+        const errMsg = err instanceof Error ? err.message : String(err);
+        actionOutcomeSeqRef.current += 1;
+        setLastActionOutcome({
+          seq: actionOutcomeSeqRef.current,
+          widgetId,
+          actionId: action.id,
+          ok: false,
+          error: errMsg,
+        });
+        showToast(`操作「${action.label}」失败：${errMsg}`, 'error');
+      } finally {
+        setRunningActionKey((cur) => (cur === actionKey ? null : cur));
+        setPendingAction(null);
       }
+    },
+    [dispatchEventsToWidgets, showToast],
+  );
 
-      showToast(`操作「${result.label}」执行成功（HTTP ${result.status}）${summary}`, 'success');
-    } catch (err) {
-      const errMsg = err instanceof Error ? err.message : String(err);
-      actionOutcomeSeqRef.current += 1;
-      setLastActionOutcome({
-        seq: actionOutcomeSeqRef.current,
-        widgetId,
-        actionId: action.id,
-        ok: false,
-        error: errMsg,
-      });
-      showToast(`操作「${action.label}」失败：${errMsg}`, 'error');
-    } finally {
-      setRunningActionKey((cur) => (cur === actionKey ? null : cur));
-      setPendingAction(null);
-    }
-  };
-
-  const handleTriggerAction = (bundle: WidgetBundleDto, action: ActionSpec) => {
-    if (action.requiresConfirm !== false) {
-      setPendingAction({ bundle, action });
-      return;
-    }
-    void executeWidgetAction(bundle, action, false);
-  };
+  const handleTriggerAction = useCallback(
+    (bundle: WidgetBundleDto, action: ActionSpec, payload?: Record<string, unknown>) => {
+      if (action.requiresConfirm !== false) {
+        setPendingAction({ bundle, action, payload });
+        return;
+      }
+      void executeWidgetAction(bundle, action, false, payload);
+    },
+    [executeWidgetAction],
+  );
 
   const handleTriggerActionById = useCallback(
-    (widgetId: string, actionId: string): { ok: boolean; error?: string } => {
+    (
+      widgetId: string,
+      actionId: string,
+      payload?: Record<string, unknown>,
+    ): { ok: boolean; error?: string } => {
       const bundle = bundlesRef.current.find((b) => b.package.manifest.id === widgetId);
       if (!bundle) {
         return { ok: false, error: `widget '${widgetId}' not found` };
@@ -1880,10 +1904,10 @@ export const App: React.FC<AppProps> = ({
       if (!action) {
         return { ok: false, error: `action '${actionId}' is not declared in manifest.actions` };
       }
-      handleTriggerAction(bundle, action);
+      handleTriggerAction(bundle, action, payload);
       return { ok: true };
     },
-    [],
+    [handleTriggerAction],
   );
 
   const handleSandboxStateUpdate = useCallback(
@@ -2481,7 +2505,9 @@ export const App: React.FC<AppProps> = ({
           pendingAction !== null &&
           runningActionKey === `${pendingAction.bundle.package.manifest.id}:${pendingAction.action.id}`
         }
-        onConfirm={(pending) => executeWidgetAction(pending.bundle, pending.action, true)}
+        onConfirm={(pending) =>
+          executeWidgetAction(pending.bundle, pending.action, true, pending.payload)
+        }
         onCancel={() => {
           if (pendingAction) {
             actionOutcomeSeqRef.current += 1;

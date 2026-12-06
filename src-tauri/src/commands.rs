@@ -255,9 +255,10 @@ pub async fn execute_widget_action(
     widget_id: String,
     action_id: String,
     confirmed: bool,
+    payload: Option<Value>,
 ) -> Result<ActionExecutionResult, String> {
     ctx.bus
-        .execute_widget_action(&widget_id, &action_id, confirmed)
+        .execute_widget_action_with_payload(&widget_id, &action_id, confirmed, payload)
         .await
         .map_err(|e| e.to_string())
 }

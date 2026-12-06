@@ -1,0 +1,57 @@
+{
+  "schemaVersion": "1.0",
+  "id": "com.pulsehub.mini-kanban",
+  "name": "Mini Kanban Board",
+  "version": "0.1.0",
+  "author": "pulse-hub",
+  "renderer": "html-sandbox",
+  "defaultSize": { "w": 460, "h": 300 },
+  "topics": ["kanban.updated", "ci.build"],
+  "sources": [],
+  "permissions": {
+    "network": [],
+    "commands": []
+  },
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "boardTitle": {
+        "type": "string",
+        "title": "看板标题",
+        "default": "SPRINT BOARD"
+      },
+      "defaultPriority": {
+        "type": "string",
+        "title": "新建任务默认优先级",
+        "enum": ["P0", "P1", "P2"],
+        "default": "P1"
+      },
+      "overrideBg": {
+        "type": "string",
+        "title": "背景色覆盖"
+      },
+      "overrideAccent": {
+        "type": "string",
+        "title": "强调色覆盖"
+      }
+    }
+  },
+  "actions": [
+    {
+      "id": "add_task",
+      "label": "新增看板任务",
+      "type": "bus_publish",
+      "topic": "kanban.updated",
+      "requiresConfirm": false,
+      "body": { "action": "add_task" }
+    },
+    {
+      "id": "move_task",
+      "label": "流转任务状态",
+      "type": "bus_publish",
+      "topic": "kanban.updated",
+      "requiresConfirm": false,
+      "body": { "action": "move_task" }
+    }
+  ]
+}

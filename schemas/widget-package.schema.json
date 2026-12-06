@@ -33,8 +33,7 @@
       "required": [
         "id",
         "label",
-        "type",
-        "url"
+        "type"
       ],
       "properties": {
         "body": {
@@ -61,10 +60,17 @@
           "default": true,
           "type": "boolean"
         },
+        "topic": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "type": {
           "type": "string"
         },
         "url": {
+          "default": "",
           "type": "string"
         }
       }

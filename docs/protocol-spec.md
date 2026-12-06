@@ -91,6 +91,9 @@ my-widget/
   2. `system_metrics`：底座原生跨平台采集（`metrics: ["cpu", "memory"]`），无需网络权限、零额外进程。
   3. `local_command`：静态声明固定 `command` + `args` 数组（不经 `sh -c`，禁止 `sh`/`bash`/`zsh`/`powershell` 等原始 Shell 解释器，单次执行 5 秒超时），必须在 `permissions.commands` 显式声明并在导入安装时高亮提示用户批准。
   4. `agent_monitor`：只读本地 AI Agent 状态采集器（`engines: ["claude", "codex", "agy", "opencode"]`、可选 `intervalMs` 与 `staleTtlSec`），零网络权限、零 Shell 命令、禁止回读对话正文/Prompt/密钥，并自动融合 `agent.tasks.push` Hook 状态与内置 ACP 会话状态。
+- `actions` 支持两种声明式类型：
+  1. `http_webhook`：通过 Rust 代理执行外发或内网 HTTP 请求，目标主机须声明在 `permissions.network`，支持 `requiresConfirm` 人工确认与 `{{secret:<key>}}` 注入。
+  2. `bus_publish`：无需网络权限，向本地 Event Bus 指定 `topic` 发布结构化事件（强制拦截空 topic 与 `hub.*` 系统保留前缀）。
 - `{{secret:<key>}}` 仅由 Rust 代理层从本地 AES-256-GCM 加密的 SQLite 密钥表解密替换注入，永不暴露给前端。
 
 #### 1.1.1 `configSchema` 引擎与 `{{config:<key>}}` 数据源模板规范
@@ -145,10 +148,10 @@ export function setup(ctx, state, meta) {
 }
 
 /**
- * 可选：响应节流后的卡片指针交互（move <= 30Hz / click / leave）。
+ * 可选：响应节流后的卡片指针交互（move <= 30Hz / down / up / click / leave）。
  * 坐标已归一化为卡片本地逻辑 CSS 像素（与 DPR 及画布缩放解耦）。
  *
- * @param {object} event - { kind: 'move' | 'click' | 'leave', x: number, y: number, button: number }
+ * @param {object} event - { kind: 'move' | 'down' | 'up' | 'click' | 'leave', x: number, y: number, button: number, buttons?: number }
  * @param {object} state - 来自 logic.js 的最新只读状态
  * @param {object} meta  - { width, height, dpr, theme, tokens, pointer }
  * @returns {object|void} 可选声明式指令：

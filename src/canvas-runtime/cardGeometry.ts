@@ -1,11 +1,28 @@
 import type {
+  ActionSpec,
   CanvasGeometry,
   CanvasLayoutItem,
   CardChromeMetrics,
   RenderedBox,
   RenderedLayoutEntry,
+  WidgetManifest,
   WidgetPackage,
 } from '../generated/protocol';
+
+/** Return actions rendered in the widget card footer bar (excludes silent html-sandbox bus_publish triggers). */
+export function getVisibleBarActions(
+  manifest: Pick<WidgetManifest, 'renderer' | 'actions'>,
+): ActionSpec[] {
+  const actions = manifest.actions ?? [];
+  return actions.filter(
+    (action) =>
+      !(
+        manifest.renderer === 'html-sandbox' &&
+        action.type === 'bus_publish' &&
+        action.requiresConfirm === false
+      ),
+  );
+}
 
 export const CANVAS_SAFE_ORIGIN_X = 60;
 export const CANVAS_SAFE_ORIGIN_Y = 80;
@@ -28,7 +45,7 @@ export const DEFAULT_CANVAS_GEOMETRY: CanvasGeometry = {
 export function computeCardChrome(
   widget?: Pick<WidgetPackage, 'manifest'> | null,
 ): CardChromeMetrics {
-  const hasActions = (widget?.manifest.actions?.length ?? 0) > 0;
+  const hasActions = widget ? getVisibleBarActions(widget.manifest).length > 0 : false;
   return {
     headerHeight: WIDGET_HEADER_HEIGHT,
     actionBarHeight: hasActions ? WIDGET_ACTION_BAR_HEIGHT : 0,

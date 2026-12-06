@@ -502,6 +502,7 @@ mod tests {
                     requires_confirm: false,
                     headers: std::collections::HashMap::new(),
                     body: None,
+                    topic: None,
                 }],
                 notification_presets: vec![],
             },

@@ -24,9 +24,9 @@ pub use widget_pkg::TopicSummary;
 use widget_pkg::{
     is_secret_config_field, missing_required_config_keys, parse_template_tokens,
     resolve_command_args, resolve_effective_config, resolve_source_interval_sec,
-    resolve_source_url, validate_config_values, validate_local_command, BusEvent, DataSourceSpec,
-    SandboxVerifyRequest, TemplateToken, WidgetConfigRecord, WidgetPackage, WidgetVerifyResult,
-    MIN_AGENT_MONITOR_INTERVAL_MS,
+    resolve_source_url, validate_bus_publish_topic, validate_config_values, validate_local_command,
+    BusEvent, DataSourceSpec, SandboxVerifyRequest, TemplateToken, WidgetConfigRecord,
+    WidgetPackage, WidgetVerifyResult, MIN_AGENT_MONITOR_INTERVAL_MS,
 };
 
 const MAX_SAMPLES_PER_TOPIC: usize = 20;
@@ -924,14 +924,26 @@ impl EventBus {
         }
     }
 
-    /// Execute a declared widget action (`http_webhook`) through the controlled NetworkProxy.
-    /// Enforces `requiresConfirm` on the Rust side, validates `permissions.network`, and resolves
-    /// `{{secret:...}}` headers without ever exposing secrets to the WebView.
+    /// Execute a declared widget action (`http_webhook` or `bus_publish`) through the controlled
+    /// runtime. Enforces `requiresConfirm` on the Rust side, validates `permissions.network` or
+    /// `bus_publish` topic rules, and resolves `{{secret:...}}` headers without exposing secrets.
     pub async fn execute_widget_action(
         &self,
         widget_id: &str,
         action_id: &str,
         confirmed: bool,
+    ) -> Result<ActionExecutionResult, BusError> {
+        self.execute_widget_action_with_payload(widget_id, action_id, confirmed, None)
+            .await
+    }
+
+    /// Execute a declared widget action with an optional structured payload object for `bus_publish`.
+    pub async fn execute_widget_action_with_payload(
+        &self,
+        widget_id: &str,
+        action_id: &str,
+        confirmed: bool,
+        payload_override: Option<Value>,
     ) -> Result<ActionExecutionResult, BusError> {
         let pkg = self
             .store
@@ -952,39 +964,81 @@ impl EventBus {
             return Err(BusError::ActionConfirmationRequired(action.id));
         }
 
-        if action.action_type != "http_webhook" {
-            return Err(BusError::UnsupportedActionType(action.action_type));
+        match action.action_type.as_str() {
+            "bus_publish" => {
+                let topic = validate_bus_publish_topic(action.topic.as_deref(), &action.id)?;
+                let mut merged = match action.body {
+                    Some(Value::Object(map)) => map,
+                    _ => serde_json::Map::new(),
+                };
+                if let Some(Value::Object(override_map)) = payload_override {
+                    for (k, v) in override_map {
+                        if k == "__proto__" || k == "constructor" || k == "prototype" {
+                            continue;
+                        }
+                        merged.insert(k, v);
+                    }
+                }
+                let payload_val = Value::Object(merged);
+                if serde_json::to_vec(&payload_val)?.len() > 64 * 1024 {
+                    return Err(BusError::WidgetPkg(
+                        widget_pkg::WidgetPkgError::InvalidManifest(format!(
+                            "bus_publish action '{}' payload exceeds 64 KB limit",
+                            action.id
+                        )),
+                    ));
+                }
+                let event = self.publish(
+                    topic,
+                    payload_val,
+                    format!("action:{widget_id}:{}", action.id),
+                );
+                Ok(ActionExecutionResult {
+                    widget_id: widget_id.to_string(),
+                    action_id: action.id,
+                    label: action.label,
+                    status: 200,
+                    ok: true,
+                    response: json!({
+                        "status": "published",
+                        "topic": topic,
+                        "event": event,
+                    }),
+                })
+            }
+            "http_webhook" => {
+                let effective_config = self.load_effective_config(&pkg)?;
+
+                debug!(
+                    widget_id = %widget_id,
+                    action_id = %action.id,
+                    method = %action.method,
+                    "executing declared widget http_webhook action"
+                );
+
+                let (status, response) = self
+                    .proxy
+                    .fetch_json_with_status_and_config(
+                        &action.url,
+                        &action.method,
+                        &action.headers,
+                        action.body.clone(),
+                        &pkg.manifest.permissions,
+                        &pkg.manifest.config_schema,
+                        &effective_config,
+                    )
+                    .await?;
+
+                Ok(ActionExecutionResult {
+                    widget_id: widget_id.to_string(),
+                    action_id: action.id,
+                    label: action.label,
+                    status,
+                    ok: true,
+                    response,
+                })
+            }
+            other => Err(BusError::UnsupportedActionType(other.to_string())),
         }
-
-        let effective_config = self.load_effective_config(&pkg)?;
-
-        debug!(
-            widget_id = %widget_id,
-            action_id = %action.id,
-            method = %action.method,
-            "executing declared widget http_webhook action"
-        );
-
-        let (status, response) = self
-            .proxy
-            .fetch_json_with_status_and_config(
-                &action.url,
-                &action.method,
-                &action.headers,
-                action.body.clone(),
-                &pkg.manifest.permissions,
-                &pkg.manifest.config_schema,
-                &effective_config,
-            )
-            .await?;
-
-        Ok(ActionExecutionResult {
-            widget_id: widget_id.to_string(),
-            action_id: action.id,
-            label: action.label,
-            status,
-            ok: true,
-            response,
-        })
     }
 }

@@ -4,6 +4,7 @@ import type { ActionSpec, WidgetBundleDto } from '../generated/protocol';
 export interface PendingActionConfirm {
   bundle: WidgetBundleDto;
   action: ActionSpec;
+  payload?: Record<string, unknown>;
 }
 
 interface ActionConfirmModalProps {
@@ -21,6 +22,7 @@ export const ActionConfirmModal: React.FC<ActionConfirmModalProps> = ({
 }) => {
   if (!pending) return null;
   const { bundle, action } = pending;
+  const isBusPublish = action.type === 'bus_publish';
 
   return (
     <div className="modal-backdrop" onClick={busy ? undefined : onCancel}>
@@ -55,16 +57,26 @@ export const ActionConfirmModal: React.FC<ActionConfirmModalProps> = ({
             <strong>{action.label}</strong>
           </div>
           <div className="action-confirm-row">
-            <span className="action-confirm-label">请求方法</span>
-            <code className="action-method-badge">{(action.method ?? 'POST').toUpperCase()}</code>
+            <span className="action-confirm-label">{isBusPublish ? '动作类型' : '请求方法'}</span>
+            <code className="action-method-badge">
+              {isBusPublish ? 'EVENT BUS' : (action.method ?? 'POST').toUpperCase()}
+            </code>
           </div>
           <div className="action-confirm-url">
-            <code>{action.url}</code>
+            <code>{isBusPublish ? `topic: ${action.topic ?? ''}` : action.url ?? ''}</code>
           </div>
         </div>
 
         <div className="modal-hint">
-          请求将由 Rust 底座代理执行，严格校验 <code>permissions.network</code> 白名单并在后端安全注入 <code>{'{{secret:...}}'}</code> 请求头。
+          {isBusPublish ? (
+            <>
+              确认后将向本地 Event Bus 主题 <code>{action.topic ?? ''}</code> 发布结构化事件，供画布订阅卡片与 Agent 消费。
+            </>
+          ) : (
+            <>
+              请求将由 Rust 底座代理执行，严格校验 <code>permissions.network</code> 白名单并在后端安全注入 <code>{'{{secret:...}}'}</code> 请求头。
+            </>
+          )}
         </div>
 
         <div className="modal-footer-actions">

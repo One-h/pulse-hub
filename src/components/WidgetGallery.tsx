@@ -29,6 +29,19 @@ export const WidgetGallery: React.FC<WidgetGalleryProps> = ({
     [installedIds],
   );
 
+  const rendererCounts = useMemo(() => {
+    const counts: Record<RendererKind, number> = {
+      'canvas-worker': 0,
+      svg: 0,
+      schema: 0,
+      'html-sandbox': 0,
+    };
+    for (const entry of BUILTIN_WIDGET_CATALOG) {
+      counts[entry.package.manifest.renderer] += 1;
+    }
+    return counts;
+  }, []);
+
   const visibleEntries = useMemo(() => {
     if (filter === 'all') return BUILTIN_WIDGET_CATALOG;
     return BUILTIN_WIDGET_CATALOG.filter((entry) => entry.package.manifest.renderer === filter);
@@ -64,10 +77,10 @@ export const WidgetGallery: React.FC<WidgetGalleryProps> = ({
           {(
             [
               ['all', `全部 (${BUILTIN_WIDGET_CATALOG.length})`],
-              ['canvas-worker', 'canvas-worker'],
-              ['svg', 'svg'],
-              ['schema', 'schema'],
-              ['html-sandbox', 'html-sandbox'],
+              ['canvas-worker', `canvas-worker (${rendererCounts['canvas-worker']})`],
+              ['svg', `svg (${rendererCounts.svg})`],
+              ['schema', `schema (${rendererCounts.schema})`],
+              ['html-sandbox', `html-sandbox (${rendererCounts['html-sandbox']})`],
             ] as const
           ).map(([key, label]) => (
             <button
@@ -114,10 +127,22 @@ export const WidgetGallery: React.FC<WidgetGalleryProps> = ({
                   <span className="gallery-card-name">{entry.title}</span>
                   <span className="gallery-card-id">{manifest.id}</span>
                 </div>
-                <span className="widget-kind-tag">{manifest.renderer}</span>
+                <span className={`widget-kind-tag widget-kind-${manifest.renderer}`}>
+                  {manifest.renderer}
+                </span>
               </div>
 
               <p className="gallery-card-desc">{entry.description}</p>
+
+              {entry.highlights && entry.highlights.length > 0 && (
+                <div className="gallery-highlights-row">
+                  {entry.highlights.map((item) => (
+                    <span key={item} className="gallery-highlight-pill">
+                      {item}
+                    </span>
+                  ))}
+                </div>
+              )}
 
               <div className="gallery-meta-row">
                 <span className="gallery-meta-chip">{entry.sourceSummary}</span>

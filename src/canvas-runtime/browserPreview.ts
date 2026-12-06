@@ -362,10 +362,30 @@ export function validateActionUrlPermissions(
   return { ok: true };
 }
 
+/**
+ * Frontend counterpart of `widget_pkg::validate_bus_publish_topic` for preview mode.
+ */
+export function validateBusPublishTopic(
+  rawTopic: unknown,
+): { ok: true; topic: string } | { ok: false; error: string } {
+  const topic = typeof rawTopic === 'string' ? rawTopic.trim() : '';
+  if (!topic) {
+    return { ok: false, error: "bus_publish action must specify a non-empty 'topic'" };
+  }
+  if (topic.startsWith('hub.')) {
+    return { ok: false, error: `bus_publish action cannot target reserved system topic '${topic}'` };
+  }
+  if (topic.length > 128 || !/^[a-zA-Z0-9._-]+$/.test(topic)) {
+    return { ok: false, error: `bus_publish action has invalid topic '${topic}'` };
+  }
+  return { ok: true, topic };
+}
+
 export async function executePreviewAction(
   bundle: WidgetBundleDto,
   actionId: string,
   confirmed: boolean,
+  payloadOverride?: Record<string, unknown>,
 ): Promise<ActionExecutionResult> {
   const action = bundle.package.manifest.actions.find((a) => a.id === actionId);
   if (!action) {
@@ -374,11 +394,46 @@ export async function executePreviewAction(
   if (action.requiresConfirm !== false && !confirmed) {
     throw new Error(`confirmation required before executing action '${action.id}'`);
   }
+
+  if (action.type === 'bus_publish') {
+    const topicCheck = validateBusPublishTopic(action.topic);
+    if (!topicCheck.ok) {
+      throw new Error(topicCheck.error);
+    }
+    const baseBody =
+      action.body && typeof action.body === 'object' && !Array.isArray(action.body)
+        ? (action.body as Record<string, unknown>)
+        : {};
+    const mergedPayload: Record<string, unknown> = {
+      ...baseBody,
+      ...(payloadOverride ?? {}),
+    };
+    const event: BusEvent = {
+      topic: topicCheck.topic,
+      payload: mergedPayload,
+      ts: Date.now(),
+      source: `action:${bundle.package.manifest.id}:${action.id}`,
+    };
+    return {
+      widgetId: bundle.package.manifest.id,
+      actionId: action.id,
+      label: action.label,
+      status: 200,
+      ok: true,
+      response: {
+        status: 'published',
+        topic: topicCheck.topic,
+        event,
+        mode: 'browser-preview-bus',
+      },
+    };
+  }
+
   if (action.type !== 'http_webhook') {
     throw new Error(`unsupported action type '${action.type}'`);
   }
 
-  const check = validateActionUrlPermissions(action.url, bundle.package.manifest.permissions);
+  const check = validateActionUrlPermissions(action.url ?? '', bundle.package.manifest.permissions);
   if (!check.ok) {
     throw new Error(check.error);
   }
