@@ -4,7 +4,10 @@ use crate::state::{
     AppContext, DesktopStateDto, RuntimeInfo, WidgetBundleDto,
 };
 use core_bus::EventBus;
-use core_protocol::{detect_available_agents, AcpAgentConfig, AcpClient, DetectedAcpAgent};
+use core_protocol::{
+    compute_auto_layout, detect_available_agents, AcpAgentConfig, AcpClient, AutoLayoutStrategy,
+    DetectedAcpAgent,
+};
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::time::Instant;
@@ -197,6 +200,53 @@ pub fn save_layout(ctx: State<'_, AppContext>, mut item: CanvasLayoutItem) -> Re
         .store()
         .upsert_layout(&item)
         .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn auto_layout_canvas(
+    ctx: State<'_, AppContext>,
+    strategy: String,
+    columns: Option<usize>,
+    canvas_id: Option<String>,
+) -> Result<Vec<CanvasLayoutItem>, String> {
+    let cid = canvas_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(DEFAULT_CANVAS_ID);
+    let strat = AutoLayoutStrategy::parse(Some(&strategy));
+    let all_widgets = ctx.bus.store().list_widgets().map_err(|e| e.to_string())?;
+    let widgets = if cid == DEFAULT_CANVAS_ID {
+        all_widgets
+    } else {
+        let existing_layouts = ctx
+            .bus
+            .store()
+            .list_layouts_for_canvas(cid)
+            .map_err(|e| e.to_string())?;
+        all_widgets
+            .into_iter()
+            .filter(|w| {
+                existing_layouts
+                    .iter()
+                    .any(|l| l.widget_id == w.manifest.id && l.visible)
+            })
+            .collect()
+    };
+    let mut items = compute_auto_layout(&widgets, strat, columns, None);
+    for item in &mut items {
+        item.canvas_id = cid.to_string();
+        ctx.bus
+            .store()
+            .upsert_layout(item)
+            .map_err(|e| e.to_string())?;
+    }
+    ctx.bus.publish(
+        "hub.layout.updated",
+        json!({ "canvasId": cid, "strategy": strat.as_str(), "items": items }),
+        "ui:auto_layout",
+    );
+    Ok(items)
 }
 
 #[tauri::command]
