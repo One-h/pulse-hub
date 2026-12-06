@@ -112,6 +112,28 @@ export interface ActionExecutionResult {
   response: unknown;
 }
 
+export interface SandboxVerifyRequest {
+  requestId: string;
+  package: WidgetPackage;
+  sampleEvent: BusEvent;
+  sampleState?: Record<string, unknown>;
+  sampleConfig?: Record<string, unknown>;
+}
+
+export interface WidgetVerifyResult {
+  passed: boolean;
+  valid: boolean;
+  id: string;
+  frameDurationMs: number;
+  withinFrameBudget: boolean;
+  runtimeError?: string;
+  warning?: string;
+  staticPassed?: boolean;
+  sandboxExecuted?: boolean;
+  logicDurationMs?: number;
+  needsNextFrame?: boolean;
+}
+
 export interface RuntimeInfo {
   baseUrl: string;
   wsUrl: string;

@@ -5,16 +5,19 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{HashMap, VecDeque};
 use std::process::Stdio;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, RwLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use sysinfo::System;
 use tokio::process::Command;
 use tokio::runtime::Handle;
-use tokio::sync::{broadcast, Notify};
+use tokio::sync::{broadcast, oneshot, Mutex as AsyncMutex, Notify};
 use tokio::task::JoinHandle;
 use tracing::{debug, warn};
-use widget_pkg::{validate_local_command, BusEvent, WidgetPackage};
+use uuid::Uuid;
+use widget_pkg::{
+    validate_local_command, BusEvent, SandboxVerifyRequest, WidgetPackage, WidgetVerifyResult,
+};
 
 const MAX_SAMPLES_PER_TOPIC: usize = 20;
 const HIDDEN_THROTTLE_MULTIPLIER: u32 = 4;
@@ -52,6 +55,121 @@ pub struct TopicSummary {
     pub last_ts: i64,
 }
 
+/// Bridges live `widget.verify` execution requests from Rust to connected frontend WebSocket
+/// clients and awaits their 1-frame Worker sandbox result.
+pub struct SandboxVerifyBroker {
+    req_tx: broadcast::Sender<SandboxVerifyRequest>,
+    pending: AsyncMutex<HashMap<String, oneshot::Sender<WidgetVerifyResult>>>,
+    connected_clients: AtomicUsize,
+}
+
+impl SandboxVerifyBroker {
+    pub fn new() -> Self {
+        let (req_tx, _) = broadcast::channel(64);
+        Self {
+            req_tx,
+            pending: AsyncMutex::new(HashMap::new()),
+            connected_clients: AtomicUsize::new(0),
+        }
+    }
+
+    pub fn subscribe_requests(&self) -> broadcast::Receiver<SandboxVerifyRequest> {
+        self.req_tx.subscribe()
+    }
+
+    pub fn increment_clients(&self) {
+        self.connected_clients.fetch_add(1, Ordering::SeqCst);
+    }
+
+    pub fn decrement_clients(&self) {
+        let mut current = self.connected_clients.load(Ordering::SeqCst);
+        while current > 0 {
+            match self.connected_clients.compare_exchange_weak(
+                current,
+                current - 1,
+                Ordering::SeqCst,
+                Ordering::SeqCst,
+            ) {
+                Ok(_) => break,
+                Err(next) => current = next,
+            }
+        }
+    }
+
+    pub fn connected_client_count(&self) -> usize {
+        self.connected_clients.load(Ordering::SeqCst)
+    }
+
+    pub async fn complete_request(&self, request_id: &str, result: WidgetVerifyResult) {
+        if let Some(tx) = self.pending.lock().await.remove(request_id) {
+            let _ = tx.send(result);
+        }
+    }
+
+    pub async fn verify_widget(
+        &self,
+        pkg: &WidgetPackage,
+        sample_event: BusEvent,
+        sample_state: Value,
+        sample_config: Value,
+        timeout_dur: Duration,
+    ) -> WidgetVerifyResult {
+        if self.connected_client_count() == 0 {
+            return WidgetVerifyResult::failure(
+                pkg.manifest.id.clone(),
+                true,
+                false,
+                0.0,
+                "frontend Worker sandbox is not connected over WebSocket",
+            );
+        }
+
+        let request_id = Uuid::new_v4().to_string();
+        let (tx, rx) = oneshot::channel();
+        self.pending.lock().await.insert(request_id.clone(), tx);
+
+        let req = SandboxVerifyRequest {
+            request_id: request_id.clone(),
+            package: pkg.clone(),
+            sample_event,
+            sample_state,
+            sample_config,
+        };
+        let _ = self.req_tx.send(req);
+
+        match tokio::time::timeout(timeout_dur, rx).await {
+            Ok(Ok(mut result)) => {
+                if result.id.is_empty() {
+                    result.id = pkg.manifest.id.clone();
+                }
+                result.static_passed = true;
+                result.valid = result.passed;
+                result.within_frame_budget = result.frame_duration_ms <= 8.0;
+                result
+            }
+            Ok(Err(_)) | Err(_) => {
+                self.pending.lock().await.remove(&request_id);
+                WidgetVerifyResult::failure(
+                    pkg.manifest.id.clone(),
+                    true,
+                    false,
+                    0.0,
+                    format!(
+                        "frontend Worker sandbox verification timed out after {}ms",
+                        timeout_dur.as_millis()
+                    ),
+                )
+            }
+        }
+    }
+}
+
+impl Default for SandboxVerifyBroker {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 #[derive(Clone)]
 pub struct EventBus {
     tx: broadcast::Sender<BusEvent>,
@@ -62,6 +180,7 @@ pub struct EventBus {
     visibility_notify: Arc<Notify>,
     poll_handles: Arc<RwLock<HashMap<String, Vec<JoinHandle<()>>>>>,
     runtime_handle: Arc<RwLock<Option<Handle>>>,
+    verify_broker: Arc<SandboxVerifyBroker>,
 }
 
 impl EventBus {
@@ -88,6 +207,7 @@ impl EventBus {
             visibility_notify: Arc::new(Notify::new()),
             poll_handles: Arc::new(RwLock::new(HashMap::new())),
             runtime_handle: Arc::new(RwLock::new(handle)),
+            verify_broker: Arc::new(SandboxVerifyBroker::new()),
         }
     }
 
@@ -116,6 +236,23 @@ impl EventBus {
     {
         let handle = self.resolve_runtime_handle()?;
         Ok(handle.spawn(future))
+    }
+
+    pub fn verify_broker(&self) -> &Arc<SandboxVerifyBroker> {
+        &self.verify_broker
+    }
+
+    pub async fn verify_in_frontend(
+        &self,
+        pkg: &WidgetPackage,
+        sample_event: BusEvent,
+        sample_state: Value,
+        sample_config: Value,
+        timeout_dur: Duration,
+    ) -> WidgetVerifyResult {
+        self.verify_broker
+            .verify_widget(pkg, sample_event, sample_state, sample_config, timeout_dur)
+            .await
     }
 
     pub fn store(&self) -> &StateStore {
