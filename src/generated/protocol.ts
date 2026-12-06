@@ -292,10 +292,17 @@ export interface OsNotificationAction {
   body: string;
 }
 
+export interface RouteToAcpSessionAction {
+  enabled: boolean;
+  targetSessionId: string;
+  promptTemplate: string;
+}
+
 export interface NotificationActions {
   osNotification?: OsNotificationAction | null;
   highlightWidgetId?: string | null;
   summonEdge?: EdgeDirection | null;
+  routeToAcpSession?: RouteToAcpSessionAction | null;
 }
 
 export interface NotificationPreset {
@@ -307,6 +314,8 @@ export interface NotificationPreset {
   conditions: NotificationCondition[];
   forSec: number;
   cooldownSec: number;
+  dedupKeyTemplate?: string | null;
+  dedupTtlSec?: number;
   actions: NotificationActions;
 }
 
@@ -319,6 +328,8 @@ export interface NotificationRule {
   conditions: NotificationCondition[];
   forSec: number;
   cooldownSec: number;
+  dedupKeyTemplate?: string | null;
+  dedupTtlSec?: number;
   actions: NotificationActions;
   sourceWidgetId?: string | null;
   createdAt: number;
@@ -423,6 +434,37 @@ export interface QuietHoursConfig {
 export interface NotificationSettings {
   notificationsMuted: boolean;
   quietHours?: QuietHoursConfig | null;
+  autoRoutingPaused?: boolean;
+}
+
+export type AcpRouteStatus = 'pending' | 'delivered' | 'dedup_skipped' | 'failed';
+
+export interface AcpRoutingHistoryEntry {
+  id: string;
+  ruleId: string;
+  ruleName: string;
+  topic: string;
+  sourceWidgetId?: string | null;
+  targetSessionId: string;
+  targetSessionLabel?: string | null;
+  dedupKey?: string | null;
+  renderedPromptPreview: string;
+  status: AcpRouteStatus;
+  errorMessage?: string | null;
+  routedAt: number;
+}
+
+export interface AcpRouteDispatchEvent {
+  historyId: string;
+  ruleId: string;
+  ruleName: string;
+  topic: string;
+  sourceWidgetId?: string | null;
+  targetSessionId: string;
+  dedupKey?: string | null;
+  renderedPrompt: string;
+  isTest: boolean;
+  routedAt: number;
 }
 
 export interface NotificationHistoryEntry {

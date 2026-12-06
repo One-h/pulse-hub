@@ -1,4 +1,5 @@
 import type {
+  AcpSessionCardRecord,
   BusEvent,
   CanvasLayoutItem,
   RenderedBox,
@@ -148,6 +149,40 @@ export function collectVisibleWidgetNodes(
 }
 
 /**
+ * Convert visible ACP session cards on the active canvas into `VisibleWidgetNode` targets
+ * so routed rule delivery events (`hub.notification.routed`) can animate pulse beams onto them.
+ */
+export function collectVisibleAcpNodes(
+  sessions: readonly AcpSessionCardRecord[],
+  activeCanvasId: string,
+  overridesBySessionId?: ReadonlyMap<string, LayoutOverride>,
+): VisibleWidgetNode[] {
+  const nodes: VisibleWidgetNode[] = [];
+  for (const session of sessions) {
+    if (!session.visible || (session.canvasId || 'default') !== activeCanvasId) {
+      continue;
+    }
+    const override = overridesBySessionId?.get(session.sessionId);
+    const x = session.x + (override?.dx ?? 0);
+    const y = session.y + (override?.dy ?? 0);
+    const width = override?.w ?? session.w;
+    const contentHeight = Math.max(140, override?.h ?? session.h);
+    nodes.push({
+      widgetId: session.sessionId,
+      topics: [],
+      sourceTopics: [],
+      box: {
+        x,
+        y,
+        width,
+        height: 32 + contentHeight,
+      },
+    });
+  }
+  return nodes;
+}
+
+/**
  * Extract an emitting widget ID from `BusEvent.source` when the event originates from a widget
  * (`widget:<id>`, `action:<id>`, or direct `<id>`). Hub/bus sources (`system:*`, `pull:*`, `cmd:*`,
  * `push:*`, `mcp:*`, `preview:*`) return `null` so they animate from the Hub origin.
@@ -196,7 +231,7 @@ export function derivePulseEdges(
   visibleNodes: readonly VisibleWidgetNode[],
   knownWidgetIds?: ReadonlySet<string>,
 ): DerivedPulseEdge[] {
-  if (!event.topic || event.topic.startsWith('hub.')) {
+  if (!event.topic) {
     return [];
   }
 
@@ -205,6 +240,48 @@ export function derivePulseEdges(
   for (const node of visibleNodes) {
     visibleById.set(node.widgetId, node);
     allKnownIds.add(node.widgetId);
+  }
+
+  if (event.topic === 'hub.notification.routed') {
+    const payload =
+      event.payload && typeof event.payload === 'object'
+        ? (event.payload as Record<string, unknown>)
+        : null;
+    const targetSessionId =
+      payload && typeof payload.targetSessionId === 'string'
+        ? payload.targetSessionId.trim()
+        : '';
+    if (!targetSessionId || !visibleById.has(targetSessionId)) {
+      return [];
+    }
+    const rawSourceWidgetId =
+      payload && typeof payload.sourceWidgetId === 'string'
+        ? payload.sourceWidgetId.trim()
+        : '';
+    const parsedSourceWidgetId =
+      rawSourceWidgetId || extractSourceWidgetId(event.source ?? '', allKnownIds);
+    const visibleSourceId =
+      parsedSourceWidgetId &&
+      parsedSourceWidgetId !== targetSessionId &&
+      visibleById.has(parsedSourceWidgetId)
+        ? parsedSourceWidgetId
+        : null;
+    const kind: PulseEdgeKind = visibleSourceId ? 'widget-to-widget' : 'hub-to-widget';
+    return [
+      {
+        key: `${kind}:${visibleSourceId ?? 'hub'}->${targetSessionId}:${event.topic}`,
+        kind,
+        topic: event.topic,
+        source: event.source,
+        sourceWidgetId: visibleSourceId,
+        targetWidgetId: targetSessionId,
+        ts: event.ts,
+      },
+    ];
+  }
+
+  if (event.topic.startsWith('hub.')) {
+    return [];
   }
 
   const parsedSourceWidgetId = extractSourceWidgetId(event.source ?? '', allKnownIds);
@@ -359,6 +436,9 @@ export function enqueueBoundedPulses(
  */
 export function resolvePulseColor(topic: string, tokens: DesignTokens): string {
   const lower = topic.toLowerCase();
+  if (lower === 'hub.notification.routed') {
+    return tokens.colors.accent;
+  }
   if (lower.startsWith('alerts.') || lower.includes('.alert') || lower.includes('.error')) {
     return tokens.colors.warning;
   }

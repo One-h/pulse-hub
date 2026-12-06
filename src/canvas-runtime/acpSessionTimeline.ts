@@ -202,13 +202,14 @@ export type AcpStreamEventPayload = {
       decision: AcpPermissionDecision;
       title: string;
     }
+  | { kind: 'userPrompt'; text: string; sourceLabel?: string | null; source_label?: string | null }
   | { kind: 'turnFinished'; stop_reason?: string; stopReason?: string }
   | { kind: 'statusChanged'; status: AcpSessionStatus; message?: string | null }
   | { kind: 'error'; message: string }
 );
 
 export type AcpTimelineItem =
-  | { id: string; kind: 'user'; text: string; ts: number }
+  | { id: string; kind: 'user'; text: string; sourceLabel?: string; ts: number }
   | { id: string; kind: 'thought'; text: string; ts: number }
   | {
       id: string;
@@ -333,9 +334,11 @@ export function appendUserPrompt(
   prev: AcpSessionRuntimeState,
   text: string,
   ts = Date.now(),
+  sourceLabel?: string,
 ): AcpSessionRuntimeState {
   const clean = text.trim();
   if (!clean) return prev;
+  const cleanSource = sourceLabel?.trim();
   const seq = prev.nextSeq;
   return {
     ...prev,
@@ -344,7 +347,13 @@ export function appendUserPrompt(
     nextSeq: seq + 1,
     items: [
       ...prev.items,
-      { id: `u-${seq}`, kind: 'user', text: clean, ts },
+      {
+        id: `u-${seq}`,
+        kind: 'user',
+        text: clean,
+        ...(cleanSource ? { sourceLabel: cleanSource } : {}),
+        ts,
+      },
     ],
   };
 }
@@ -377,6 +386,28 @@ export function reduceAcpEvent(
   const seq = prev.nextSeq;
 
   switch (ev.kind) {
+    case 'userPrompt': {
+      const clean = ev.text.trim();
+      if (!clean) return prev;
+      const sourceLabel = (ev.sourceLabel ?? ev.source_label ?? '').trim();
+      return {
+        ...prev,
+        status: 'running',
+        lastError: null,
+        nextSeq: seq + 1,
+        items: [
+          ...prev.items,
+          {
+            id: `u-${seq}`,
+            kind: 'user',
+            text: clean,
+            ...(sourceLabel ? { sourceLabel } : {}),
+            ts,
+          },
+        ],
+      };
+    }
+
     case 'thoughtChunk': {
       if (!ev.text) return prev;
       const last = prev.items[prev.items.length - 1];
@@ -585,7 +616,7 @@ export function reduceAcpEvent(
 }
 
 export type AcpDisplayBlock =
-  | { id: string; kind: 'user'; text: string; ts: number }
+  | Extract<AcpTimelineItem, { kind: 'user' }>
   | { id: string; kind: 'assistant'; text: string; ts: number }
   | {
       id: string;

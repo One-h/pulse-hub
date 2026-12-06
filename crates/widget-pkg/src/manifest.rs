@@ -1268,6 +1268,8 @@ mod tests {
             }],
             for_sec: 60,
             cooldown_sec: 300,
+            dedup_key_template: Some(" {{host}} ".into()),
+            dedup_ttl_sec: 120,
             actions: NotificationActions {
                 os_notification: Some(OsNotificationAction {
                     enabled: true,
@@ -1276,6 +1278,7 @@ mod tests {
                 }),
                 highlight_widget_id: Some("com.pulsehub.sample".into()),
                 summon_edge: Some(EdgeDirection::Right),
+                route_to_acp_session: None,
             },
         });
         assert!(m.validate().is_ok());
@@ -1302,6 +1305,8 @@ mod tests {
             }],
             for_sec: 0,
             cooldown_sec: 300,
+            dedup_key_template: None,
+            dedup_ttl_sec: 0,
             actions: NotificationActions::default(),
             source_widget_id: None,
             created_at: 0,
@@ -1320,9 +1325,11 @@ mod tests {
                 start_hhmm: "23:5".into(),
                 end_hhmm: "7:30".into(),
             }),
+            auto_routing_paused: true,
         }
         .normalized()
         .expect("valid settings");
+        assert!(valid_settings.auto_routing_paused);
         let qh = valid_settings.quiet_hours.expect("qh");
         assert_eq!(qh.start_hhmm, "23:05");
         assert_eq!(qh.end_hhmm, "07:30");
@@ -1334,8 +1341,77 @@ mod tests {
                 start_hhmm: "25:00".into(),
                 end_hhmm: "08:00".into(),
             }),
+            auto_routing_paused: false,
         };
         assert!(bad_settings.normalized().is_err());
+
+        // Enabled ACP routing requires targetSessionId and fills fallback prompt template when blank
+        let invalid_acp_rule = NotificationRule {
+            id: "r-acp-invalid".into(),
+            name: "Route ACP Invalid".into(),
+            enabled: true,
+            topic: "repo.alert".into(),
+            match_mode: ConditionMatchMode::All,
+            conditions: Vec::new(),
+            for_sec: 0,
+            cooldown_sec: 0,
+            dedup_key_template: None,
+            dedup_ttl_sec: 0,
+            actions: NotificationActions {
+                route_to_acp_session: Some(crate::RouteToAcpSessionAction {
+                    enabled: true,
+                    target_session_id: "   ".into(),
+                    prompt_template: "Check {{topic}}".into(),
+                }),
+                ..Default::default()
+            },
+            source_widget_id: None,
+            created_at: 0,
+            updated_at: 0,
+        };
+        assert!(matches!(
+            invalid_acp_rule.normalized(),
+            Err(WidgetPkgError::InvalidManifest(_))
+        ));
+
+        let normalized_acp_rule = NotificationRule {
+            id: "r-acp-ok".into(),
+            name: "Route ACP".into(),
+            enabled: true,
+            topic: "repo.alert".into(),
+            match_mode: ConditionMatchMode::All,
+            conditions: Vec::new(),
+            for_sec: 0,
+            cooldown_sec: 0,
+            dedup_key_template: Some("  {{item.id}}  ".into()),
+            dedup_ttl_sec: 180,
+            actions: NotificationActions {
+                route_to_acp_session: Some(crate::RouteToAcpSessionAction {
+                    enabled: true,
+                    target_session_id: "  sess-1  ".into(),
+                    prompt_template: "  ".into(),
+                }),
+                ..Default::default()
+            },
+            source_widget_id: None,
+            created_at: 0,
+            updated_at: 0,
+        }
+        .normalized()
+        .expect("valid ACP routing rule");
+        assert_eq!(
+            normalized_acp_rule.dedup_key_template.as_deref(),
+            Some("{{item.id}}")
+        );
+        let route_action = normalized_acp_rule
+            .actions
+            .route_to_acp_session
+            .expect("route_to_acp_session");
+        assert_eq!(route_action.target_session_id, "sess-1");
+        assert_eq!(
+            route_action.prompt_template,
+            crate::DEFAULT_ACP_PROMPT_TEMPLATE
+        );
     }
 
     #[test]

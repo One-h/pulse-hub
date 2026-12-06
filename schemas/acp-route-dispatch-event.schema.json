@@ -1,0 +1,54 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "AcpRouteDispatchEvent",
+  "type": "object",
+  "required": [
+    "historyId",
+    "renderedPrompt",
+    "routedAt",
+    "ruleId",
+    "ruleName",
+    "targetSessionId",
+    "topic"
+  ],
+  "properties": {
+    "dedupKey": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "historyId": {
+      "type": "string"
+    },
+    "isTest": {
+      "default": false,
+      "type": "boolean"
+    },
+    "renderedPrompt": {
+      "type": "string"
+    },
+    "routedAt": {
+      "type": "integer",
+      "format": "int64"
+    },
+    "ruleId": {
+      "type": "string"
+    },
+    "ruleName": {
+      "type": "string"
+    },
+    "sourceWidgetId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "targetSessionId": {
+      "type": "string"
+    },
+    "topic": {
+      "type": "string"
+    }
+  }
+}

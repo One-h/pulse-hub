@@ -1,6 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
+import { I18nProvider } from '../src/i18n';
+import { AcpSessionCard } from '../src/components/AcpSessionCard';
 import {
   appendUserPrompt,
   computeNextAcpCardLayout,
@@ -234,5 +238,58 @@ describe('L1: ACP Multi-Session Timeline, Collapsing, Queueing & Layout', () => 
     expect(cardCss).toContain('@media (prefers-reduced-motion: reduce)');
     expect(cardCss).not.toContain('.acp-status-dot.status-done {\n  animation');
     expect(cardCss).not.toContain('.acp-status-dot.status-idle {\n  animation');
+  });
+
+  it('reduces routed userPrompt events with sourceLabel attribution and supports pulse arrival highlight', () => {
+    let state = createInitialAcpRuntimeState('idle');
+    state = reduceAcpEvent(state, {
+      sessionId: 'acp-route-1',
+      kind: 'userPrompt',
+      text: 'Investigate error #42',
+      sourceLabel: 'Error Triage Rule',
+      ts: 1000,
+    });
+    expect(state.status).toBe('running');
+    expect(state.items[0]).toMatchObject({
+      kind: 'user',
+      text: 'Investigate error #42',
+      sourceLabel: 'Error Triage Rule',
+    });
+
+    const blocks = groupTimelineItems(state.items, 'en-US');
+    expect(blocks[0]).toMatchObject({
+      kind: 'user',
+      text: 'Investigate error #42',
+      sourceLabel: 'Error Triage Rule',
+    });
+
+    const card = makeAcpRecord('acp-route-1', 100, 100, 440, 360);
+    const html = renderToStaticMarkup(
+      React.createElement(
+        I18nProvider,
+        { locale: 'en-US' },
+        React.createElement(AcpSessionCard, {
+          session: card,
+          runtime: state,
+          isSelected: false,
+          arrivingColor: '#38bdf8',
+          dragPreview: null,
+          resizingPreview: null,
+          onShiftSelectPointerDown: vi.fn(),
+          onDragStart: vi.fn(),
+          onResizeStart: vi.fn(),
+          onOpenFocus: vi.fn(),
+          onDelete: vi.fn(),
+          onSendPrompt: vi.fn(),
+          onCancelTurn: vi.fn(),
+          onRespondPermission: vi.fn(),
+          onRemoveQueuedPrompt: vi.fn(),
+        }),
+      ),
+    );
+    expect(html).toContain('widget-frame-pulse-arrival');
+    expect(html).toContain('data-pulse-arrival="true"');
+    expect(html).toContain('⚡ Error Triage Rule');
+    expect(html).toContain('Investigate error #42');
   });
 });

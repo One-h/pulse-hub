@@ -18,6 +18,7 @@ export interface AcpSessionCardProps {
   runtime: AcpSessionRuntimeState;
   windowHidden?: boolean;
   isSelected: boolean;
+  arrivingColor?: string;
   dragPreview: DragPreviewState | null;
   resizingPreview: ResizingPreviewState | null;
   onShiftSelectPointerDown: (id: string, e: React.PointerEvent<HTMLDivElement>) => void;
@@ -42,6 +43,7 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = ({
   runtime,
   windowHidden = false,
   isSelected,
+  arrivingColor,
   dragPreview,
   resizingPreview,
   onShiftSelectPointerDown,
@@ -62,6 +64,7 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = ({
   const displayH = isResizing && resizingPreview ? resizingPreview.h : session.h;
   const displayX = isDragged && dragPreview ? session.x + dragPreview.dx : session.x;
   const displayY = isDragged && dragPreview ? session.y + dragPreview.dy : session.y;
+  const isPulseArriving = Boolean(arrivingColor);
 
   const { resolvedLocale, t } = useI18n();
   const s = t.acpSession;
@@ -83,20 +86,25 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = ({
         isDragged ? 'dragging' : '',
         isResizing ? 'widget-frame-resizing' : '',
         isSelected ? 'widget-frame-selected' : '',
+        isPulseArriving ? 'widget-frame-pulse-arrival' : '',
         windowHidden ? 'paused' : '',
       ]
         .filter(Boolean)
         .join(' ')}
       data-session-id={session.sessionId}
+      data-pulse-arrival={isPulseArriving ? 'true' : undefined}
       data-acp-status={effectiveStatus}
       data-acp-engine={engineMeta.id}
       onPointerDown={(e) => onShiftSelectPointerDown(session.sessionId, e)}
-      style={{
-        left: displayX,
-        top: displayY,
-        width: displayW,
-        zIndex: session.zIndex + (isSelected ? 10 : 0) + (isDragged || isResizing ? 20 : 0),
-      }}
+      style={
+        {
+          left: displayX,
+          top: displayY,
+          width: displayW,
+          zIndex: session.zIndex + (isSelected ? 10 : 0) + (isDragged || isResizing ? 20 : 0),
+          ...(arrivingColor ? { '--ph-pulse-color': arrivingColor } : {}),
+        } as React.CSSProperties
+      }
     >
       <div
         className="widget-drag-bar acp-card-header"

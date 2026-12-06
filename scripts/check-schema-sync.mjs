@@ -36,6 +36,10 @@ const requiredSchemas = [
   'acp-permission-decision.schema.json',
   'acp-permission-option.schema.json',
   'acp-session-card.schema.json',
+  'route-to-acp-session-action.schema.json',
+  'acp-route-status.schema.json',
+  'acp-routing-history-entry.schema.json',
+  'acp-route-dispatch-event.schema.json',
 ];
 
 for (const file of requiredSchemas) {
@@ -100,6 +104,9 @@ for (const iface of [
   'HitlInboxSnapshot',
   'AcpPermissionOption',
   'AcpSessionCardRecord',
+  'RouteToAcpSessionAction',
+  'AcpRoutingHistoryEntry',
+  'AcpRouteDispatchEvent',
 ]) {
   if (!tsContent.includes(`export interface ${iface}`)) {
     console.error(`src/generated/protocol.ts is missing interface ${iface}`);

@@ -365,6 +365,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
         activeCanvasId={activeCanvasId}
         bundles={bundles}
         visibleBundles={visibleBundles}
+        visibleAcpSessions={visibleAcpSessions}
         viewport={viewport}
         viewportSize={viewportSize}
         tokens={tokens}
@@ -440,6 +441,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
             }
             windowHidden={windowHidden}
             isSelected={gestures.selectedIds.has(session.sessionId)}
+            arrivingColor={pulseTopologyEnabled ? arrivingWidgets.get(session.sessionId) : undefined}
             dragPreview={gestures.dragPreview}
             resizingPreview={gestures.resizingPreview}
             cardRefCallback={registerFrameRef}

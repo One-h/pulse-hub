@@ -206,6 +206,7 @@ pub fn init_app_context() -> AppContext {
     rt.block_on(async {
         acp_pool.hydrate_from_store().await;
     });
+    bus.set_acp_route_deliverer(acp_pool.clone());
     let acp_reaper = acp_pool.clone();
 
     std::thread::spawn(move || {

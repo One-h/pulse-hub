@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import {
+  collectVisibleAcpNodes,
   collectVisibleWidgetNodes,
   derivePulseEdges,
   deriveStaticHoverEdges,
@@ -15,7 +16,13 @@ import {
   type VisibleWidgetNode,
 } from '../canvas-runtime/pulseTopology';
 import { computeCanvasBackingSize, type ViewportState } from '../canvas-runtime/Viewport';
-import type { BusEvent, CanvasLayoutItem, RenderedBox, WidgetBundleDto } from '../generated/protocol';
+import type {
+  AcpSessionCardRecord,
+  BusEvent,
+  CanvasLayoutItem,
+  RenderedBox,
+  WidgetBundleDto,
+} from '../generated/protocol';
 import type { DesignTokens } from '../theme/tokens';
 
 export interface PulseSignal {
@@ -40,6 +47,7 @@ interface PulseOverlayCanvasProps {
   activeCanvasId: string;
   bundles: WidgetBundleDto[];
   visibleBundles: Array<WidgetBundleDto & { layout: CanvasLayoutItem }>;
+  visibleAcpSessions?: AcpSessionCardRecord[];
   viewport: ViewportState;
   viewportSize: { width: number; height: number };
   tokens: DesignTokens;
@@ -89,6 +97,7 @@ export const PulseOverlayCanvas = React.forwardRef<
       activeCanvasId,
       bundles,
       visibleBundles,
+      visibleAcpSessions = [],
       viewport,
       viewportSize,
       tokens,
@@ -113,6 +122,8 @@ export const PulseOverlayCanvas = React.forwardRef<
     bundlesRef.current = bundles;
     const visibleBundlesRef = useRef(visibleBundles);
     visibleBundlesRef.current = visibleBundles;
+    const visibleAcpSessionsRef = useRef(visibleAcpSessions);
+    visibleAcpSessionsRef.current = visibleAcpSessions;
     const tokensRef = useRef(tokens);
     tokensRef.current = tokens;
     const dragPreviewRef = useRef(dragPreview);
@@ -170,11 +181,18 @@ export const PulseOverlayCanvas = React.forwardRef<
         const prev = overrides.get(rp.id) ?? {};
         overrides.set(rp.id, { ...prev, w: rp.w, h: rp.h });
       }
-      return collectVisibleWidgetNodes(
-        visibleBundlesRef.current,
-        activeCanvasIdRef.current,
-        overrides.size > 0 ? overrides : undefined,
-      );
+      return [
+        ...collectVisibleWidgetNodes(
+          visibleBundlesRef.current,
+          activeCanvasIdRef.current,
+          overrides.size > 0 ? overrides : undefined,
+        ),
+        ...collectVisibleAcpNodes(
+          visibleAcpSessionsRef.current,
+          activeCanvasIdRef.current,
+          overrides.size > 0 ? overrides : undefined,
+        ),
+      ];
     }, []);
 
     const drawTopologyFrame = useCallback(
@@ -556,6 +574,7 @@ export const PulseOverlayCanvas = React.forwardRef<
       tokens,
       viewport,
       viewportSize,
+      visibleAcpSessions,
       visibleBundles,
       windowHidden,
     ]);

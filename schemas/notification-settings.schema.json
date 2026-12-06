@@ -3,6 +3,10 @@
   "title": "NotificationSettings",
   "type": "object",
   "properties": {
+    "autoRoutingPaused": {
+      "default": false,
+      "type": "boolean"
+    },
     "notificationsMuted": {
       "default": false,
       "type": "boolean"

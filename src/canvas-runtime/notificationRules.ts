@@ -1,4 +1,6 @@
 import type {
+  AcpRouteDispatchEvent,
+  AcpRoutingHistoryEntry,
   BusEvent,
   ConditionMatchMode,
   ConditionOperator,
@@ -8,12 +10,14 @@ import type {
   NotificationRule,
   NotificationSettings,
   NotificationTriggerEvent,
+  RouteToAcpSessionAction,
   TopicSummary,
   WidgetBundleDto,
 } from '../generated/protocol';
 import { enUS, getDictionary, zhCN, type ResolvedLocale } from '../i18n';
 
 export const MAX_PREVIEW_NOTIFICATION_HISTORY = 100;
+export const DEFAULT_ACP_PROMPT_TEMPLATE = '[{{topic}}] {{payload}}';
 
 export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
   notificationsMuted: false,
@@ -22,6 +26,7 @@ export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
     startHhmm: '23:00',
     endHhmm: '08:00',
   },
+  autoRoutingPaused: false,
 };
 
 export const CONDITION_OPERATOR_OPTIONS: Array<{
@@ -128,12 +133,17 @@ export function presetToNotificationRule(
     conditions: preset.conditions.map((c) => ({ ...c })),
     forSec: preset.forSec ?? 0,
     cooldownSec: preset.cooldownSec ?? 300,
+    dedupKeyTemplate: preset.dedupKeyTemplate ?? null,
+    dedupTtlSec: preset.dedupTtlSec ?? 0,
     actions: {
       osNotification: preset.actions.osNotification
         ? { ...preset.actions.osNotification }
         : undefined,
       highlightWidgetId: preset.actions.highlightWidgetId ?? widgetId,
       summonEdge: preset.actions.summonEdge ?? undefined,
+      routeToAcpSession: preset.actions.routeToAcpSession
+        ? { ...preset.actions.routeToAcpSession }
+        : undefined,
     },
     sourceWidgetId: widgetId,
     createdAt: Date.now(),
@@ -294,6 +304,33 @@ export function evaluatePreviewCondition(event: BusEvent, cond: NotificationCond
   }
 }
 
+function isSensitivePreviewKey(key: string): boolean {
+  const lower = key.toLowerCase();
+  return (
+    lower.includes('secret') ||
+    lower.includes('token') ||
+    lower.includes('password') ||
+    lower.includes('authorization') ||
+    lower.includes('apikey') ||
+    lower.includes('api_key') ||
+    lower.includes('credential')
+  );
+}
+
+function redactPreviewPayload(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map((item) => redactPreviewPayload(item));
+  }
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      out[k] = isSensitivePreviewKey(k) ? '[REDACTED]' : redactPreviewPayload(v);
+    }
+    return out;
+  }
+  return value;
+}
+
 export function interpolatePreviewTemplate(template: string, event: BusEvent): string {
   return template.replace(/\{\{([^}]+)\}\}/g, (_match, rawKey: string) => {
     const key = rawKey.trim();
@@ -304,7 +341,9 @@ export function interpolatePreviewTemplate(template: string, event: BusEvent): s
           ? event.source
           : key === '$ts'
             ? event.ts
-            : extractPreviewJsonPath(event.payload, key);
+            : key === '$payload'
+              ? redactPreviewPayload(event.payload ?? {})
+              : extractPreviewJsonPath(event.payload, key);
     const val =
       extracted !== undefined
         ? extracted
@@ -314,7 +353,9 @@ export function interpolatePreviewTemplate(template: string, event: BusEvent): s
             ? event.source
             : key === 'ts'
               ? event.ts
-              : undefined;
+              : key === 'payload'
+                ? redactPreviewPayload(event.payload ?? {})
+                : undefined;
     if (val === undefined || val === null) return '';
     if (typeof val === 'object') return JSON.stringify(val);
     return String(val);
@@ -324,10 +365,116 @@ export function interpolatePreviewTemplate(template: string, event: BusEvent): s
 export interface PreviewRuleRuntime {
   pendingSince: Record<string, number>;
   lastFiredAt: Record<string, number>;
+  dedupExpiresAt: Record<string, number>;
 }
 
 export function createEmptyPreviewRuleRuntime(): PreviewRuleRuntime {
-  return { pendingSince: {}, lastFiredAt: {} };
+  return {
+    pendingSince: {},
+    lastFiredAt: {},
+    dedupExpiresAt: loadPreviewDedupMap(),
+  };
+}
+
+function parseHhmmMinutes(raw: string): number | null {
+  const clean = raw.trim();
+  const match = /^(\d{1,2}):(\d{1,2})$/.exec(clean);
+  if (!match) return null;
+  const hh = Number(match[1]);
+  const mm = Number(match[2]);
+  if (hh < 0 || hh > 23 || mm < 0 || mm > 59) return null;
+  return hh * 60 + mm;
+}
+
+function isInPreviewQuietHours(settings: NotificationSettings, nowMs: number): boolean {
+  const qh = settings.quietHours;
+  if (!qh?.enabled) return false;
+  const start = parseHhmmMinutes(qh.startHhmm);
+  const end = parseHhmmMinutes(qh.endHhmm);
+  if (start === null || end === null || start === end) return false;
+  const d = new Date(nowMs);
+  const minuteOfDay = d.getHours() * 60 + d.getMinutes();
+  return start < end
+    ? minuteOfDay >= start && minuteOfDay < end
+    : minuteOfDay >= start || minuteOfDay < end;
+}
+
+function dedupEntryKey(ruleId: string, dedupKey: string): string {
+  return `${ruleId}\u0000${dedupKey}`;
+}
+
+function resolvePreviewSourceWidgetId(rule: NotificationRule, event: BusEvent): string | null {
+  if (rule.sourceWidgetId && rule.sourceWidgetId.trim()) {
+    return rule.sourceWidgetId.trim();
+  }
+  const src = (event.source ?? '').trim();
+  for (const prefix of ['widget:', 'action:']) {
+    if (!src.startsWith(prefix)) continue;
+    const rest = src.slice(prefix.length).trim();
+    const first = rest.split(':')[0]?.trim();
+    if (first) return first;
+  }
+  return null;
+}
+
+export function renderPreviewAcpPrompt(
+  action: RouteToAcpSessionAction,
+  event: BusEvent,
+): string {
+  const tmpl = action.promptTemplate.trim() || DEFAULT_ACP_PROMPT_TEMPLATE;
+  const rendered = interpolatePreviewTemplate(tmpl, event);
+  return rendered.trim() ? rendered : interpolatePreviewTemplate(DEFAULT_ACP_PROMPT_TEMPLATE, event);
+}
+
+function truncatePreviewPrompt(raw: string, maxChars = 240): string {
+  const clean = raw.trim();
+  return clean.length <= maxChars ? clean : `${clean.slice(0, maxChars)}...`;
+}
+
+export function buildPreviewAcpDispatchAndHistory(
+  rule: NotificationRule,
+  event: BusEvent,
+  acp: RouteToAcpSessionAction,
+  dedupKey: string | null,
+  routedAt: number,
+  isTest: boolean,
+): { dispatch: AcpRouteDispatchEvent; history: AcpRoutingHistoryEntry } {
+  const historyId = `rte-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const renderedPrompt = renderPreviewAcpPrompt(acp, event);
+  const sourceWidgetId = resolvePreviewSourceWidgetId(rule, event);
+  const targetSessionId = acp.targetSessionId.trim();
+  const dispatch: AcpRouteDispatchEvent = {
+    historyId,
+    ruleId: rule.id,
+    ruleName: rule.name,
+    topic: event.topic,
+    sourceWidgetId,
+    targetSessionId,
+    dedupKey,
+    renderedPrompt,
+    isTest,
+    routedAt,
+  };
+  const history: AcpRoutingHistoryEntry = {
+    id: historyId,
+    ruleId: rule.id,
+    ruleName: rule.name,
+    topic: event.topic,
+    sourceWidgetId,
+    targetSessionId,
+    targetSessionLabel: null,
+    dedupKey,
+    renderedPromptPreview: truncatePreviewPrompt(renderedPrompt),
+    status: 'pending',
+    errorMessage: null,
+    routedAt,
+  };
+  return { dispatch, history };
+}
+
+export interface PreviewRuleEvalOptions {
+  persistDedup?: boolean;
+  ignoreQuietHours?: boolean;
 }
 
 export function evaluatePreviewEventAgainstRules(
@@ -336,9 +483,42 @@ export function evaluatePreviewEventAgainstRules(
   settings: NotificationSettings,
   runtime: PreviewRuleRuntime,
   nowMs = event.ts > 0 ? event.ts : Date.now(),
-): { triggers: NotificationTriggerEvent[]; historyEntries: NotificationHistoryEntry[] } {
+  options?: PreviewRuleEvalOptions,
+): {
+  triggers: NotificationTriggerEvent[];
+  historyEntries: NotificationHistoryEntry[];
+  acpDispatches: AcpRouteDispatchEvent[];
+  pendingRoutingEntries: AcpRoutingHistoryEntry[];
+  skippedRoutingEntries: AcpRoutingHistoryEntry[];
+} {
   const triggers: NotificationTriggerEvent[] = [];
   const historyEntries: NotificationHistoryEntry[] = [];
+  const acpDispatches: AcpRouteDispatchEvent[] = [];
+  const pendingRoutingEntries: AcpRoutingHistoryEntry[] = [];
+  const skippedRoutingEntries: AcpRoutingHistoryEntry[] = [];
+
+  if (!event.topic || event.topic.startsWith('hub.notification.')) {
+    return {
+      triggers,
+      historyEntries,
+      acpDispatches,
+      pendingRoutingEntries,
+      skippedRoutingEntries,
+    };
+  }
+
+  const persistDedup = options?.persistDedup !== false;
+  if (persistDedup) {
+    runtime.dedupExpiresAt = {
+      ...loadPreviewDedupMap(nowMs),
+      ...runtime.dedupExpiresAt,
+    };
+  }
+
+  const alertSuppressed =
+    Boolean(settings.notificationsMuted) ||
+    (!options?.ignoreQuietHours && isInPreviewQuietHours(settings, nowMs));
+  const routingPaused = Boolean(settings.autoRoutingPaused);
 
   for (const rule of rules) {
     if (!rule.enabled) {
@@ -367,8 +547,56 @@ export function evaluatePreviewEventAgainstRules(
       }
     }
 
-    if (settings.notificationsMuted) {
+    const rawAcp = rule.actions.routeToAcpSession;
+    const acpAction =
+      rawAcp && rawAcp.enabled && rawAcp.targetSessionId.trim() ? rawAcp : null;
+    const hasExplicitAlert =
+      Boolean(rule.actions.osNotification?.enabled) ||
+      Boolean(rule.actions.highlightWidgetId) ||
+      Boolean(rule.actions.summonEdge);
+    const isLegacyAlertRule =
+      !acpAction &&
+      !rule.actions.osNotification &&
+      !rule.actions.highlightWidgetId &&
+      !rule.actions.summonEdge;
+
+    const willFireAlert = !alertSuppressed && (hasExplicitAlert || isLegacyAlertRule);
+    const willFireAcp = !routingPaused && Boolean(acpAction);
+
+    if (!willFireAlert && !willFireAcp) {
       continue;
+    }
+
+    const dedupTmpl = (rule.dedupKeyTemplate ?? '').trim();
+    const dedupTtlSec = rule.dedupTtlSec ?? 0;
+    const renderedDedup =
+      dedupTmpl && dedupTtlSec > 0 ? interpolatePreviewTemplate(dedupTmpl, event).trim() : '';
+
+    if (renderedDedup) {
+      const composite = dedupEntryKey(rule.id, renderedDedup);
+      const existingExpiry = runtime.dedupExpiresAt[composite];
+      if (existingExpiry !== undefined && existingExpiry > nowMs) {
+        if (willFireAcp && acpAction) {
+          skippedRoutingEntries.push({
+            id: `rte-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+            ruleId: rule.id,
+            ruleName: rule.name,
+            topic: event.topic,
+            sourceWidgetId: resolvePreviewSourceWidgetId(rule, event),
+            targetSessionId: acpAction.targetSessionId.trim(),
+            targetSessionLabel: null,
+            dedupKey: renderedDedup,
+            renderedPromptPreview: truncatePreviewPrompt(renderPreviewAcpPrompt(acpAction, event)),
+            status: 'dedup_skipped',
+            errorMessage: null,
+            routedAt: nowMs,
+          });
+        }
+        continue;
+      }
+      if (existingExpiry !== undefined) {
+        delete runtime.dedupExpiresAt[composite];
+      }
     }
 
     if (rule.cooldownSec > 0) {
@@ -379,12 +607,41 @@ export function evaluatePreviewEventAgainstRules(
     }
 
     runtime.lastFiredAt[rule.id] = nowMs;
-    const { trigger, history } = buildPreviewTriggerAndHistory(rule, event, nowMs, false);
-    triggers.push(trigger);
-    historyEntries.push(history);
+    if (renderedDedup) {
+      runtime.dedupExpiresAt[dedupEntryKey(rule.id, renderedDedup)] =
+        nowMs + dedupTtlSec * 1000;
+      if (persistDedup) {
+        savePreviewDedupMap(runtime.dedupExpiresAt, nowMs);
+      }
+    }
+
+    if (willFireAlert) {
+      const { trigger, history } = buildPreviewTriggerAndHistory(rule, event, nowMs, false);
+      triggers.push(trigger);
+      historyEntries.push(history);
+    }
+
+    if (willFireAcp && acpAction) {
+      const { dispatch, history } = buildPreviewAcpDispatchAndHistory(
+        rule,
+        event,
+        acpAction,
+        renderedDedup || null,
+        nowMs,
+        false,
+      );
+      acpDispatches.push(dispatch);
+      pendingRoutingEntries.push(history);
+    }
   }
 
-  return { triggers, historyEntries };
+  return {
+    triggers,
+    historyEntries,
+    acpDispatches,
+    pendingRoutingEntries,
+    skippedRoutingEntries,
+  };
 }
 
 export function buildPreviewTriggerAndHistory(
@@ -436,7 +693,82 @@ export function buildPreviewTriggerAndHistory(
 const PREVIEW_RULES_KEY = 'pulse-hub:preview:notification-rules';
 const PREVIEW_SETTINGS_KEY = 'pulse-hub:preview:notification-settings';
 const PREVIEW_HISTORY_KEY = 'pulse-hub:preview:notification-history';
+const PREVIEW_DEDUP_KEY = 'pulse-hub:preview:notification-dedup';
+const PREVIEW_ROUTING_HISTORY_KEY = 'pulse-hub:preview:acp-routing-history';
 const PREVIEW_SEEDED_KEY = 'pulse-hub:preview:notifications-seeded';
+
+export function loadPreviewDedupMap(nowMs = Date.now()): Record<string, number> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(PREVIEW_DEDUP_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object') return {};
+    const out: Record<string, number> = {};
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof v === 'number' && v > nowMs) {
+        out[k] = v;
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+export function savePreviewDedupMap(map: Record<string, number>, nowMs = Date.now()): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const pruned: Record<string, number> = {};
+    for (const [k, v] of Object.entries(map)) {
+      if (typeof v === 'number' && v > nowMs) {
+        pruned[k] = v;
+      }
+    }
+    window.localStorage.setItem(PREVIEW_DEDUP_KEY, JSON.stringify(pruned));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function clearPreviewDedupForRule(ruleId: string): void {
+  const existing = loadPreviewDedupMap();
+  const prefix = `${ruleId}\u0000`;
+  let changed = false;
+  for (const key of Object.keys(existing)) {
+    if (key.startsWith(prefix)) {
+      delete existing[key];
+      changed = true;
+    }
+  }
+  if (changed) {
+    savePreviewDedupMap(existing);
+  }
+}
+
+export function loadPreviewAcpRoutingHistory(): AcpRoutingHistoryEntry[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(PREVIEW_ROUTING_HISTORY_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as AcpRoutingHistoryEntry[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function savePreviewAcpRoutingHistory(entries: readonly AcpRoutingHistoryEntry[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(
+      PREVIEW_ROUTING_HISTORY_KEY,
+      JSON.stringify(entries.slice(0, MAX_PREVIEW_NOTIFICATION_HISTORY)),
+    );
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 function defaultPreviewRules(locale?: ResolvedLocale): NotificationRule[] {
   const now = Date.now();
@@ -657,6 +989,7 @@ export function loadPreviewNotificationSettings(): NotificationSettings {
       return {
         notificationsMuted: Boolean(parsed.notificationsMuted),
         quietHours: parsed.quietHours ?? DEFAULT_NOTIFICATION_SETTINGS.quietHours,
+        autoRoutingPaused: Boolean(parsed.autoRoutingPaused),
       };
     }
   } catch {

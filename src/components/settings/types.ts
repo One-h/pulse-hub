@@ -1,5 +1,7 @@
 import type React from 'react';
 import type {
+  AcpRoutingHistoryEntry,
+  AcpSessionCardRecord,
   CanvasInfo,
   DesktopSettings,
   EdgeDirection,
@@ -45,9 +47,11 @@ export interface SettingsModalProps {
   installedWidgetIds: Set<string>;
   galleryBusyId: string | null;
   bundles?: WidgetBundleDto[];
+  acpSessions?: AcpSessionCardRecord[];
   notificationRules?: NotificationRule[];
   notificationSettings?: NotificationSettings;
   notificationHistory?: NotificationHistoryEntry[];
+  acpRoutingHistory?: AcpRoutingHistoryEntry[];
   busTopics?: TopicSummary[];
   notificationTopicFilter?: NotificationTopicFilter | null;
   onClearNotificationTopicFilter?: () => void;
@@ -58,6 +62,7 @@ export interface SettingsModalProps {
   onUpdateNotificationSettings?: (next: NotificationSettings) => Promise<void>;
   onMarkNotificationHistoryRead?: (id?: string) => Promise<void>;
   onClearNotificationHistory?: () => Promise<void>;
+  onClearAcpRoutingHistory?: () => Promise<void>;
   onRefreshNotificationData?: () => Promise<void>;
   onFocusHighlightedWidget?: (widgetId: string) => void;
   pulseTopologyEnabled?: boolean;

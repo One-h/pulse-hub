@@ -2,11 +2,12 @@ use schemars::schema_for;
 use std::fs;
 use std::path::PathBuf;
 use widget_pkg::{
-    AcpPermissionDecision, AcpPermissionOption, AcpSessionCardRecord, AcpSessionStatus, BusEvent,
-    CanvasGeometry, CanvasInfo, CanvasLayoutItem, CardChromeMetrics, DesktopSettings, HitlAskCard,
-    HitlAskRequest, HitlAskResult, HitlAskSubmission, HitlInboxSnapshot, HitlPresentCard,
-    HitlPresentRequest, NotificationHistoryEntry, NotificationRule, NotificationSettings,
-    NotificationTriggerEvent, RenderedBox, RenderedLayoutEntry, SandboxContextRequest,
+    AcpPermissionDecision, AcpPermissionOption, AcpRouteDispatchEvent, AcpRouteStatus,
+    AcpRoutingHistoryEntry, AcpSessionCardRecord, AcpSessionStatus, BusEvent, CanvasGeometry,
+    CanvasInfo, CanvasLayoutItem, CardChromeMetrics, DesktopSettings, HitlAskCard, HitlAskRequest,
+    HitlAskResult, HitlAskSubmission, HitlInboxSnapshot, HitlPresentCard, HitlPresentRequest,
+    NotificationHistoryEntry, NotificationRule, NotificationSettings, NotificationTriggerEvent,
+    RenderedBox, RenderedLayoutEntry, RouteToAcpSessionAction, SandboxContextRequest,
     SandboxContextResult, SandboxVerifyRequest, TopicSummary, WidgetConfigRecord, WidgetManifest,
     WidgetPackage, WidgetStateRecord, WidgetVerifyResult,
 };
@@ -147,6 +148,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (
             "acp-session-card.schema.json",
             serde_json::to_string_pretty(&schema_for!(AcpSessionCardRecord))?,
+        ),
+        (
+            "route-to-acp-session-action.schema.json",
+            serde_json::to_string_pretty(&schema_for!(RouteToAcpSessionAction))?,
+        ),
+        (
+            "acp-route-status.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpRouteStatus))?,
+        ),
+        (
+            "acp-routing-history-entry.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpRoutingHistoryEntry))?,
+        ),
+        (
+            "acp-route-dispatch-event.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpRouteDispatchEvent))?,
         ),
     ];
 

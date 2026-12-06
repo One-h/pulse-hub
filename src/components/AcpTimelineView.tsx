@@ -143,7 +143,12 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = ({
             if (block.kind === 'user') {
               return (
                 <div key={block.id} className="acp-msg-user">
-                  {block.text}
+                  {block.sourceLabel && (
+                    <span className="acp-msg-user-source" title={block.sourceLabel}>
+                      ⚡ {block.sourceLabel}
+                    </span>
+                  )}
+                  <span>{block.text}</span>
                 </div>
               );
             }
