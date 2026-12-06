@@ -73,6 +73,34 @@ export function computeCanvasBackingSize(
   };
 }
 
+/**
+ * Convert viewport client coordinates into card-local logical CSS pixels.
+ * Using getBoundingClientRect() makes coordinates invariant to both DPR and canvas zoom/pan.
+ */
+export function mapClientPointToCardLocal(
+  clientX: number,
+  clientY: number,
+  rect: { left: number; top: number; width: number; height: number },
+  cardWidth: number,
+  cardHeight: number,
+): { x: number; y: number } {
+  const safeW = Math.max(1, Math.round(cardWidth));
+  const safeH = Math.max(1, Math.round(cardHeight));
+  if (
+    !Number.isFinite(rect.width) ||
+    rect.width <= 0 ||
+    !Number.isFinite(rect.height) ||
+    rect.height <= 0
+  ) {
+    return { x: 0, y: 0 };
+  }
+  const rawX = ((clientX - rect.left) / rect.width) * safeW;
+  const rawY = ((clientY - rect.top) / rect.height) * safeH;
+  const x = Math.round(Math.min(safeW, Math.max(0, rawX)) * 100) / 100;
+  const y = Math.round(Math.min(safeH, Math.max(0, rawY)) * 100) / 100;
+  return { x, y };
+}
+
 export function toCssTransform(state: ViewportState): string {
   return `translate3d(${state.offsetX}px, ${state.offsetY}px, 0) scale(${state.scale})`;
 }
