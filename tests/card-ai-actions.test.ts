@@ -16,6 +16,7 @@ import {
 } from '../src/canvas-runtime/aiActionRuntime';
 import { computeCardChrome, getVisibleBarActions } from '../src/canvas-runtime/cardGeometry';
 import { scanHtmlSandboxStatic } from '../src/canvas-runtime/HtmlSandboxProtocol';
+import { transformLogicSource } from '../src/canvas-runtime/logicCompiler';
 import type { ActionSpec, BusEvent, WidgetManifest } from '../src/generated/protocol';
 import { BUILTIN_WIDGET_CATALOG, extractConfigDefaults } from '../src/widgets/builtinCatalog';
 import { buildSampleEventsForWidget } from '../src/widgets/previewRuntime';
@@ -26,17 +27,14 @@ function runLogicInNodeWorker(
   state: Record<string, unknown>,
   config: Record<string, unknown>,
 ): Promise<{ ok: boolean; nextState?: Record<string, unknown>; error?: string }> {
+  const transformedCode = transformLogicSource(code);
   return new Promise((resolve) => {
     const workerCode = `
       const { parentPort, workerData } = require('node:worker_threads');
       try {
-        const transformed = workerData.code
-          .replace(/\\bexport\\s+default\\s+function\\s+onEvent\\b/g, 'function onEvent')
-          .replace(/\\bexport\\s+function\\s+onEvent\\b/g, 'function onEvent')
-          .replace(/\\bexport\\s+(?:const|let|var)\\s+onEvent\\s*=/g, 'var onEvent =');
         const factory = new Function(
           'fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'importScripts', 'self', 'globalThis',
-          '"use strict";\\n' + transformed + '\\nreturn typeof onEvent === "function" ? onEvent : null;'
+          '"use strict";\\n' + workerData.code + '\\nreturn typeof onEvent === "function" ? onEvent : null;'
         );
         const fn = factory(undefined, undefined, undefined, undefined, undefined, undefined, undefined);
         const nextState = fn(workerData.event, workerData.state, workerData.config);
@@ -47,7 +45,7 @@ function runLogicInNodeWorker(
     `;
     const worker = new Worker(workerCode, {
       eval: true,
-      workerData: { code, event, state, config },
+      workerData: { code: transformedCode, event, state, config },
     });
     worker.on('message', (msg) => {
       void worker.terminate();
