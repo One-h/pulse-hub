@@ -54,6 +54,13 @@ pub const DEFAULT_ACTION_BAR_HEIGHT: f64 = 40.0;
 /// Outer `.widget-frame` border total per axis (`1px` left + `1px` right / `1px` top + `1px` bottom).
 pub const CARD_FRAME_BORDER_PX: f64 = 2.0;
 
+/// Supported local AI agent engines for declarative `agent_monitor` sources.
+pub const SUPPORTED_AGENT_MONITOR_ENGINES: &[&str] = &["claude", "codex", "agy", "opencode"];
+/// Default stale TTL (seconds) for pushed agent task updates (`agent.tasks.push`).
+pub const DEFAULT_AGENT_STALE_TTL_SEC: u64 = 300;
+/// Minimum allowed polling interval (milliseconds) for `agent_monitor` sources.
+pub const MIN_AGENT_MONITOR_INTERVAL_MS: u64 = 500;
+
 #[derive(Debug, Error)]
 pub enum WidgetPkgError {
     #[error("invalid manifest: {0}")]
@@ -104,18 +111,46 @@ pub struct DataSourceSpec {
     pub url: String,
     #[serde(default = "default_get")]
     pub method: String,
+    #[serde(default)]
     pub interval_sec: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interval_ms: Option<u64>,
     pub topic: String,
     #[serde(default)]
     pub headers: HashMap<String, String>,
     #[serde(default)]
     pub metrics: Vec<String>,
     #[serde(default)]
+    pub engines: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stale_ttl_sec: Option<u64>,
+    #[serde(default)]
     pub command: Option<String>,
     #[serde(default)]
     pub args: Vec<String>,
     #[serde(default)]
     pub priority: Option<String>,
+}
+
+impl Default for DataSourceSpec {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            source_type: String::new(),
+            url: String::new(),
+            method: default_get(),
+            interval_sec: 0,
+            interval_ms: None,
+            topic: String::new(),
+            headers: HashMap::new(),
+            metrics: Vec::new(),
+            engines: Vec::new(),
+            stale_ttl_sec: None,
+            command: None,
+            args: Vec::new(),
+            priority: None,
+        }
+    }
 }
 
 fn default_get() -> String {
@@ -943,17 +978,29 @@ impl WidgetManifest {
         }
 
         for src in &self.sources {
-            if src.interval_sec == 0 {
+            if src.topic.trim().is_empty() {
                 return Err(WidgetPkgError::InvalidManifest(format!(
-                    "source '{}' intervalSec must be >= 1",
+                    "source '{}' topic cannot be empty",
                     src.id
                 )));
             }
             match src.source_type.as_str() {
                 "http_poll" => {
+                    if src.interval_sec == 0 {
+                        return Err(WidgetPkgError::InvalidManifest(format!(
+                            "source '{}' intervalSec must be >= 1",
+                            src.id
+                        )));
+                    }
                     validate_url_against_permissions(&src.url, &self.permissions)?;
                 }
                 "system_metrics" => {
+                    if src.interval_sec == 0 {
+                        return Err(WidgetPkgError::InvalidManifest(format!(
+                            "source '{}' intervalSec must be >= 1",
+                            src.id
+                        )));
+                    }
                     const ALLOWED_METRICS: &[&str] = &["cpu", "memory"];
                     if src.metrics.is_empty() {
                         return Err(WidgetPkgError::InvalidManifest(format!(
@@ -971,6 +1018,12 @@ impl WidgetManifest {
                     }
                 }
                 "local_command" => {
+                    if src.interval_sec == 0 {
+                        return Err(WidgetPkgError::InvalidManifest(format!(
+                            "source '{}' intervalSec must be >= 1",
+                            src.id
+                        )));
+                    }
                     let cmd = src
                         .command
                         .as_deref()
@@ -983,6 +1036,52 @@ impl WidgetManifest {
                             ))
                         })?;
                     validate_local_command(cmd, &self.permissions)?;
+                }
+                "agent_monitor" => {
+                    if let Some(ms) = src.interval_ms {
+                        if ms < MIN_AGENT_MONITOR_INTERVAL_MS {
+                            return Err(WidgetPkgError::InvalidManifest(format!(
+                                "agent_monitor source '{}' intervalMs must be >= {MIN_AGENT_MONITOR_INTERVAL_MS}",
+                                src.id
+                            )));
+                        }
+                    } else if src.interval_sec == 0 {
+                        return Err(WidgetPkgError::InvalidManifest(format!(
+                            "agent_monitor source '{}' must specify intervalSec >= 1 or intervalMs >= {MIN_AGENT_MONITOR_INTERVAL_MS}",
+                            src.id
+                        )));
+                    }
+                    if let Some(ttl) = src.stale_ttl_sec {
+                        if ttl == 0 {
+                            return Err(WidgetPkgError::InvalidManifest(format!(
+                                "agent_monitor source '{}' staleTtlSec must be >= 1",
+                                src.id
+                            )));
+                        }
+                    }
+                    let mut seen_engines = std::collections::HashSet::new();
+                    for engine in &src.engines {
+                        if !SUPPORTED_AGENT_MONITOR_ENGINES.contains(&engine.as_str()) {
+                            return Err(WidgetPkgError::InvalidManifest(format!(
+                                "unsupported agent_monitor engine '{}' in source '{}'",
+                                engine, src.id
+                            )));
+                        }
+                        if !seen_engines.insert(engine.as_str()) {
+                            return Err(WidgetPkgError::InvalidManifest(format!(
+                                "duplicate agent_monitor engine '{}' in source '{}'",
+                                engine, src.id
+                            )));
+                        }
+                    }
+                    if src.command.as_deref().is_some_and(|c| !c.trim().is_empty())
+                        || !src.url.trim().is_empty()
+                    {
+                        return Err(WidgetPkgError::InvalidManifest(format!(
+                            "agent_monitor source '{}' is read-only and must not specify 'url' or 'command'",
+                            src.id
+                        )));
+                    }
                 }
                 other => {
                     return Err(WidgetPkgError::InvalidManifest(format!(
@@ -1238,11 +1337,7 @@ mod tests {
                 method: "GET".into(),
                 interval_sec: 10,
                 topic: "system.pulse".into(),
-                headers: HashMap::new(),
-                metrics: vec![],
-                command: None,
-                args: vec![],
-                priority: None,
+                ..DataSourceSpec::default()
             }],
             permissions: WidgetPermissions {
                 network: vec!["127.0.0.1:11434".into()],
@@ -1263,11 +1358,7 @@ mod tests {
             method: "GET".into(),
             interval_sec: 15,
             topic: "home.states".into(),
-            headers: HashMap::new(),
-            metrics: vec![],
-            command: None,
-            args: vec![],
-            priority: None,
+            ..DataSourceSpec::default()
         });
         m.permissions.network.push("192.168.1.50:8123".into());
         assert!(m.validate().is_ok());
@@ -1333,15 +1424,12 @@ mod tests {
         m.sources.push(DataSourceSpec {
             id: "git-ver".into(),
             source_type: "local_command".into(),
-            url: String::new(),
             method: "GET".into(),
             interval_sec: 10,
             topic: "dev.git".into(),
-            headers: HashMap::new(),
-            metrics: vec![],
             command: Some("git".into()),
             args: vec!["--version".into()],
-            priority: None,
+            ..DataSourceSpec::default()
         });
         // Undeclared -> denied
         assert!(matches!(
@@ -1578,6 +1666,7 @@ mod tests {
         assert!(source_types.contains("system_metrics"));
         assert!(source_types.contains("local_command"));
         assert!(source_types.contains("http_poll"));
+        assert!(source_types.contains("agent_monitor"));
     }
 
     #[test]
@@ -1730,5 +1819,90 @@ mod tests {
         // Missing widget fallback assumes no action bar
         let entry_missing = compute_rendered_layout_entry(&layout, None);
         assert_eq!(entry_missing.rendered_box, entry_plain.rendered_box);
+    }
+
+    #[test]
+    fn validates_agent_monitor_source_rules_and_rejects_unsafe_fields() {
+        let mut m = sample_manifest();
+        m.permissions.network.clear();
+        m.sources = vec![DataSourceSpec {
+            id: "agent-radar".into(),
+            source_type: "agent_monitor".into(),
+            interval_ms: Some(3000),
+            topic: "agent.tasks.status".into(),
+            engines: vec![
+                "claude".into(),
+                "codex".into(),
+                "agy".into(),
+                "opencode".into(),
+            ],
+            stale_ttl_sec: Some(300),
+            priority: Some("high".into()),
+            ..DataSourceSpec::default()
+        }];
+        assert!(m.validate().is_ok());
+
+        // Also valid with intervalSec only and empty engines (defaults to all 4 at runtime)
+        let mut fallback_interval = m.clone();
+        fallback_interval.sources[0].interval_ms = None;
+        fallback_interval.sources[0].interval_sec = 5;
+        fallback_interval.sources[0].engines.clear();
+        assert!(fallback_interval.validate().is_ok());
+
+        // Rejects unknown engine
+        let mut unknown_engine = m.clone();
+        unknown_engine.sources[0].engines.push("bash".into());
+        assert!(matches!(
+            unknown_engine.validate(),
+            Err(WidgetPkgError::InvalidManifest(_))
+        ));
+
+        // Rejects duplicate engine
+        let mut dup_engine = m.clone();
+        dup_engine.sources[0].engines.push("claude".into());
+        assert!(matches!(
+            dup_engine.validate(),
+            Err(WidgetPkgError::InvalidManifest(_))
+        ));
+
+        // Rejects overly aggressive polling interval (< 500ms)
+        let mut fast_poll = m.clone();
+        fast_poll.sources[0].interval_ms = Some(100);
+        assert!(matches!(
+            fast_poll.validate(),
+            Err(WidgetPkgError::InvalidManifest(_))
+        ));
+
+        // Rejects missing interval when both intervalMs is None and intervalSec is 0
+        let mut zero_interval = m.clone();
+        zero_interval.sources[0].interval_ms = None;
+        zero_interval.sources[0].interval_sec = 0;
+        assert!(matches!(
+            zero_interval.validate(),
+            Err(WidgetPkgError::InvalidManifest(_))
+        ));
+
+        // Rejects zero staleTtlSec
+        let mut zero_ttl = m.clone();
+        zero_ttl.sources[0].stale_ttl_sec = Some(0);
+        assert!(matches!(
+            zero_ttl.validate(),
+            Err(WidgetPkgError::InvalidManifest(_))
+        ));
+
+        // Rejects command or url smuggling on agent_monitor
+        let mut with_cmd = m.clone();
+        with_cmd.sources[0].command = Some("ps".into());
+        assert!(matches!(
+            with_cmd.validate(),
+            Err(WidgetPkgError::InvalidManifest(_))
+        ));
+
+        let mut with_url = m;
+        with_url.sources[0].url = "http://127.0.0.1:4820".into();
+        assert!(matches!(
+            with_url.validate(),
+            Err(WidgetPkgError::InvalidManifest(_))
+        ));
     }
 }

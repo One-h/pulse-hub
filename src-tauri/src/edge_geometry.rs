@@ -175,44 +175,67 @@ pub fn select_monitor_index(
     monitors.iter().position(|m| m.is_primary).or(Some(0))
 }
 
-/// Compute exact edge-docked window placement within `work_area`, accounting for DPI scale
-/// and optional non-client window frame insets `(outer_w - inner_w, outer_h - inner_h)`.
-pub fn compute_edge_drawer_placement(
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EdgeResizePlacement {
+    pub placement: EdgeWindowPlacement,
+    pub size_percent: u8,
+}
+
+fn axis_bounds_for_edge(
     work_area: RectPx,
     scale_factor: f64,
     direction: EdgeDirection,
-    size_percent: u8,
-    frame_insets: (u32, u32),
     is_logical: bool,
-) -> EdgeWindowPlacement {
-    let safe_w = work_area.width.max(1);
-    let safe_h = work_area.height.max(1);
-    let pct = f64::from(size_percent.clamp(EDGE_SIZE_PERCENT_MIN, EDGE_SIZE_PERCENT_MAX)) / 100.0;
+) -> (u32, u32, u32) {
+    let safe_axis = match direction {
+        EdgeDirection::Left | EdgeDirection::Right => work_area.width.max(1),
+        EdgeDirection::Top | EdgeDirection::Bottom => work_area.height.max(1),
+    };
     let coord_scale = if is_logical {
         1.0
     } else {
         sanitize_scale_factor(scale_factor)
     };
+    let min_logical = match direction {
+        EdgeDirection::Left | EdgeDirection::Right => MIN_LOGICAL_DRAWER_WIDTH,
+        EdgeDirection::Top | EdgeDirection::Bottom => MIN_LOGICAL_DRAWER_HEIGHT,
+    };
+    let min_logical_outer = ((min_logical * coord_scale).round() as u32).min(safe_axis);
+    let min_pct_outer =
+        ((f64::from(safe_axis) * (f64::from(EDGE_SIZE_PERCENT_MIN) / 100.0)).round() as u32)
+            .clamp(min_logical_outer, safe_axis);
+    let max_pct_outer =
+        ((f64::from(safe_axis) * (f64::from(EDGE_SIZE_PERCENT_MAX) / 100.0)).round() as u32)
+            .clamp(min_pct_outer, safe_axis);
+    (safe_axis, min_pct_outer, max_pct_outer)
+}
 
-    let min_w = ((MIN_LOGICAL_DRAWER_WIDTH * coord_scale).round() as u32).min(safe_w);
-    let min_h = ((MIN_LOGICAL_DRAWER_HEIGHT * coord_scale).round() as u32).min(safe_h);
+fn build_anchored_placement(
+    work_area: RectPx,
+    direction: EdgeDirection,
+    clamped_outer_extent: u32,
+    frame_insets: (u32, u32),
+    is_logical: bool,
+) -> EdgeWindowPlacement {
+    let safe_w = work_area.width.max(1);
+    let safe_h = work_area.height.max(1);
 
     let (x, y, outer_width, outer_height) = match direction {
         EdgeDirection::Left => {
-            let w = ((f64::from(safe_w) * pct).round() as u32).clamp(min_w, safe_w);
+            let w = clamped_outer_extent.clamp(1, safe_w);
             (work_area.x, work_area.y, w, safe_h)
         }
         EdgeDirection::Right => {
-            let w = ((f64::from(safe_w) * pct).round() as u32).clamp(min_w, safe_w);
+            let w = clamped_outer_extent.clamp(1, safe_w);
             let x = work_area.x + (safe_w - w) as i32;
             (x, work_area.y, w, safe_h)
         }
         EdgeDirection::Top => {
-            let h = ((f64::from(safe_h) * pct).round() as u32).clamp(min_h, safe_h);
+            let h = clamped_outer_extent.clamp(1, safe_h);
             (work_area.x, work_area.y, safe_w, h)
         }
         EdgeDirection::Bottom => {
-            let h = ((f64::from(safe_h) * pct).round() as u32).clamp(min_h, safe_h);
+            let h = clamped_outer_extent.clamp(1, safe_h);
             let y = work_area.y + (safe_h - h) as i32;
             (work_area.x, y, safe_w, h)
         }
@@ -229,6 +252,96 @@ pub fn compute_edge_drawer_placement(
         outer_width,
         outer_height,
         is_logical,
+    }
+}
+
+/// Compute exact edge-docked window placement within `work_area`, accounting for DPI scale
+/// and optional non-client window frame insets `(outer_w - inner_w, outer_h - inner_h)`.
+pub fn compute_edge_drawer_placement(
+    work_area: RectPx,
+    scale_factor: f64,
+    direction: EdgeDirection,
+    size_percent: u8,
+    frame_insets: (u32, u32),
+    is_logical: bool,
+) -> EdgeWindowPlacement {
+    let (safe_axis, min_outer, max_outer) =
+        axis_bounds_for_edge(work_area, scale_factor, direction, is_logical);
+    let pct = f64::from(size_percent.clamp(EDGE_SIZE_PERCENT_MIN, EDGE_SIZE_PERCENT_MAX)) / 100.0;
+    let outer_extent = ((f64::from(safe_axis) * pct).round() as u32).clamp(min_outer, max_outer);
+    build_anchored_placement(work_area, direction, outer_extent, frame_insets, is_logical)
+}
+
+/// Recompute anchored edge-drawer placement along the single inward axis from a requested
+/// logical CSS inner extent (`width` for `Left`/`Right`, `height` for `Top`/`Bottom`),
+/// clamping within `EDGE_SIZE_PERCENT_MIN..=EDGE_SIZE_PERCENT_MAX` and minimum drawer bounds.
+pub fn compute_edge_drawer_resize_from_px(
+    work_area: RectPx,
+    scale_factor: f64,
+    direction: EdgeDirection,
+    target_inner_logical_px: f64,
+    frame_insets: (u32, u32),
+    is_logical: bool,
+) -> EdgeResizePlacement {
+    let (safe_axis, min_outer, max_outer) =
+        axis_bounds_for_edge(work_area, scale_factor, direction, is_logical);
+    let coord_scale = if is_logical {
+        1.0
+    } else {
+        sanitize_scale_factor(scale_factor)
+    };
+    let frame_inset = match direction {
+        EdgeDirection::Left | EdgeDirection::Right => frame_insets.0,
+        EdgeDirection::Top | EdgeDirection::Bottom => frame_insets.1,
+    };
+
+    let outer_extent = if target_inner_logical_px.is_finite() && target_inner_logical_px > 0.0 {
+        let requested_inner = (target_inner_logical_px * coord_scale)
+            .round()
+            .clamp(1.0, f64::from(safe_axis)) as u32;
+        requested_inner
+            .saturating_add(frame_inset)
+            .clamp(min_outer, max_outer)
+    } else {
+        min_outer
+    };
+
+    let placement =
+        build_anchored_placement(work_area, direction, outer_extent, frame_insets, is_logical);
+    let raw_pct = ((f64::from(outer_extent) / f64::from(safe_axis)) * 100.0).round() as i32;
+    let size_percent = raw_pct.clamp(
+        i32::from(EDGE_SIZE_PERCENT_MIN),
+        i32::from(EDGE_SIZE_PERCENT_MAX),
+    ) as u8;
+
+    EdgeResizePlacement {
+        placement,
+        size_percent,
+    }
+}
+
+/// Recompute anchored edge-drawer placement from a percentage clamped to
+/// `EDGE_SIZE_PERCENT_MIN..=EDGE_SIZE_PERCENT_MAX`.
+pub fn compute_edge_drawer_resize_from_percent(
+    work_area: RectPx,
+    scale_factor: f64,
+    direction: EdgeDirection,
+    size_percent: u8,
+    frame_insets: (u32, u32),
+    is_logical: bool,
+) -> EdgeResizePlacement {
+    let clamped_pct = size_percent.clamp(EDGE_SIZE_PERCENT_MIN, EDGE_SIZE_PERCENT_MAX);
+    let placement = compute_edge_drawer_placement(
+        work_area,
+        scale_factor,
+        direction,
+        clamped_pct,
+        frame_insets,
+        is_logical,
+    );
+    EdgeResizePlacement {
+        placement,
+        size_percent: clamped_pct,
     }
 }
 
@@ -544,5 +657,187 @@ mod tests {
             false,
             300
         ));
+    }
+
+    #[test]
+    fn single_axis_inward_resize_keeps_anchored_edges_flush_and_clamps_percent_bounds() {
+        let work_area = RectPx {
+            x: 60,
+            y: 40,
+            width: 1860,
+            height: 992,
+        };
+        let work_right = work_area.x + work_area.width as i32;
+        let work_bottom = work_area.y + work_area.height as i32;
+
+        // Left drawer: expands rightward only; left/top/bottom stay pinned
+        let left_mid = compute_edge_drawer_resize_from_px(
+            work_area,
+            1.0,
+            EdgeDirection::Left,
+            744.0,
+            (0, 0),
+            false,
+        );
+        assert_eq!(left_mid.placement.x, work_area.x);
+        assert_eq!(left_mid.placement.y, work_area.y);
+        assert_eq!(left_mid.placement.outer_width, 744);
+        assert_eq!(left_mid.placement.outer_height, work_area.height);
+        assert_eq!(left_mid.size_percent, 40);
+
+        // Right drawer: expands leftward only; right/top/bottom stay flush
+        let right_mid = compute_edge_drawer_resize_from_px(
+            work_area,
+            1.0,
+            EdgeDirection::Right,
+            800.0,
+            (0, 0),
+            false,
+        );
+        assert_eq!(
+            right_mid.placement.x + right_mid.placement.outer_width as i32,
+            work_right
+        );
+        assert_eq!(right_mid.placement.y, work_area.y);
+        assert_eq!(right_mid.placement.outer_width, 800);
+        assert_eq!(right_mid.placement.outer_height, work_area.height);
+        assert_eq!(right_mid.size_percent, 43);
+
+        // Top drawer: expands downward only; top/left/right stay flush
+        let top_mid = compute_edge_drawer_resize_from_px(
+            work_area,
+            1.0,
+            EdgeDirection::Top,
+            450.0,
+            (0, 0),
+            false,
+        );
+        assert_eq!(top_mid.placement.x, work_area.x);
+        assert_eq!(top_mid.placement.y, work_area.y);
+        assert_eq!(top_mid.placement.outer_width, work_area.width);
+        assert_eq!(top_mid.placement.outer_height, 450);
+        assert_eq!(top_mid.size_percent, 45);
+
+        // Bottom drawer: expands upward only; bottom/left/right stay flush
+        let bottom_mid = compute_edge_drawer_resize_from_px(
+            work_area,
+            1.0,
+            EdgeDirection::Bottom,
+            496.0,
+            (0, 0),
+            false,
+        );
+        assert_eq!(bottom_mid.placement.x, work_area.x);
+        assert_eq!(
+            bottom_mid.placement.y + bottom_mid.placement.outer_height as i32,
+            work_bottom
+        );
+        assert_eq!(bottom_mid.placement.outer_width, work_area.width);
+        assert_eq!(bottom_mid.placement.outer_height, 496);
+        assert_eq!(bottom_mid.size_percent, 50);
+
+        // Clamping below EDGE_SIZE_PERCENT_MIN (20%) & negative/NaN guard
+        let left_too_small = compute_edge_drawer_resize_from_px(
+            work_area,
+            1.0,
+            EdgeDirection::Left,
+            40.0,
+            (0, 0),
+            false,
+        );
+        assert_eq!(left_too_small.size_percent, EDGE_SIZE_PERCENT_MIN);
+        assert_eq!(left_too_small.placement.outer_width, 372);
+        assert_eq!(left_too_small.placement.x, work_area.x);
+
+        let right_negative = compute_edge_drawer_resize_from_px(
+            work_area,
+            1.0,
+            EdgeDirection::Right,
+            -120.0,
+            (0, 0),
+            false,
+        );
+        assert_eq!(right_negative.size_percent, EDGE_SIZE_PERCENT_MIN);
+        assert_eq!(
+            right_negative.placement.x + right_negative.placement.outer_width as i32,
+            work_right
+        );
+
+        let bottom_nan = compute_edge_drawer_resize_from_px(
+            work_area,
+            1.0,
+            EdgeDirection::Bottom,
+            f64::NAN,
+            (0, 0),
+            false,
+        );
+        assert_eq!(bottom_nan.size_percent, EDGE_SIZE_PERCENT_MIN);
+        assert_eq!(
+            bottom_nan.placement.y + bottom_nan.placement.outer_height as i32,
+            work_bottom
+        );
+
+        // Clamping above EDGE_SIZE_PERCENT_MAX (60%)
+        let right_too_wide = compute_edge_drawer_resize_from_px(
+            work_area,
+            1.0,
+            EdgeDirection::Right,
+            1700.0,
+            (0, 0),
+            false,
+        );
+        assert_eq!(right_too_wide.size_percent, EDGE_SIZE_PERCENT_MAX);
+        assert_eq!(right_too_wide.placement.outer_width, 1116);
+        assert_eq!(
+            right_too_wide.placement.x + right_too_wide.placement.outer_width as i32,
+            work_right
+        );
+
+        let top_too_tall = compute_edge_drawer_resize_from_px(
+            work_area,
+            1.0,
+            EdgeDirection::Top,
+            950.0,
+            (0, 0),
+            false,
+        );
+        assert_eq!(top_too_tall.size_percent, EDGE_SIZE_PERCENT_MAX);
+        assert_eq!(top_too_tall.placement.outer_height, 595);
+
+        // Windows 150% HiDPI with frame insets (16, 40):
+        // CSS inner width 600 -> 900px physical inner + 16px frame = 916px outer on 2560px monitor
+        let win_dpi_work = RectPx {
+            x: 0,
+            y: 0,
+            width: 2560,
+            height: 1380,
+        };
+        let win_resize = compute_edge_drawer_resize_from_px(
+            win_dpi_work,
+            1.5,
+            EdgeDirection::Right,
+            600.0,
+            (16, 40),
+            false,
+        );
+        assert_eq!(win_resize.placement.outer_width, 916);
+        assert_eq!(win_resize.placement.inner_width, 900);
+        assert_eq!(win_resize.placement.x, 2560 - 916);
+        assert_eq!(win_resize.size_percent, 36);
+
+        // Percent-based resize helper clamps cleanly across bounds
+        let pct_clamped = compute_edge_drawer_resize_from_percent(
+            work_area,
+            1.0,
+            EdgeDirection::Bottom,
+            85,
+            (0, 0),
+            false,
+        );
+        assert_eq!(pct_clamped.size_percent, EDGE_SIZE_PERCENT_MAX);
+        assert_eq!(
+            pct_clamped.placement.y + pct_clamped.placement.outer_height as i32,
+            work_bottom
+        );
     }
 }
