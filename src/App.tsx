@@ -147,6 +147,7 @@ export const App: React.FC = () => {
   const configsRef = useRef<Record<string, Record<string, unknown>>>({});
   configsRef.current = configs;
   const lastEventsRef = useRef<Record<string, BusEvent>>({});
+  const recentTopicEventsRef = useRef<Record<string, BusEvent>>({});
 
   useEffect(() => {
     applyThemeTokensToDom(activeTheme);
@@ -321,6 +322,7 @@ export const App: React.FC = () => {
           canvasId: targetCanvasId,
         });
         setBundles(list);
+        bundlesRef.current = list;
         const nextStates: Record<string, Record<string, unknown>> = {};
         const nextConfigs: Record<string, Record<string, unknown>> = {};
         for (const b of list) {
@@ -336,6 +338,47 @@ export const App: React.FC = () => {
         setConfigs(nextConfigs);
         configsRef.current = nextConfigs;
         setStates((prev) => ({ ...nextStates, ...prev }));
+
+        const missingStateBundles = list.filter((b) => {
+          const id = b.package.manifest.id;
+          return !nextStates[id] && !statesRef.current[id] && b.package.manifest.topics.length > 0;
+        });
+        if (missingStateBundles.length > 0) {
+          const replayMap = new Map<string, BusEvent>();
+          const missingTopics = new Set<string>();
+          for (const b of missingStateBundles) {
+            for (const topic of b.package.manifest.topics) {
+              const cached = recentTopicEventsRef.current[topic];
+              if (cached) {
+                replayMap.set(topic, cached);
+              } else {
+                missingTopics.add(topic);
+              }
+            }
+          }
+          if (missingTopics.size > 0) {
+            try {
+              const fetched = await invoke<BusEvent[]>('get_recent_topic_events', {
+                topics: Array.from(missingTopics),
+              });
+              for (const evt of fetched) {
+                recentTopicEventsRef.current[evt.topic] = evt;
+                const prev = replayMap.get(evt.topic);
+                if (!prev || evt.ts >= prev.ts) {
+                  replayMap.set(evt.topic, evt);
+                }
+              }
+            } catch {
+              // Ignore if backend sample replay is unavailable
+            }
+          }
+          const freshBundles = missingStateBundles.filter(
+            (b) => !statesRef.current[b.package.manifest.id],
+          );
+          if (replayMap.size > 0 && freshBundles.length > 0) {
+            await dispatchEventsToWidgets(Array.from(replayMap.values()), freshBundles, true);
+          }
+        }
       } catch (err) {
         showToast(`加载卡片失败：${err instanceof Error ? err.message : String(err)}`, 'error');
       }
@@ -421,6 +464,9 @@ export const App: React.FC = () => {
         ws = new WebSocket(info.wsUrl);
         ws.onmessage = async (msg) => {
           const event = JSON.parse(String(msg.data)) as BusEvent;
+          if (!event.topic.startsWith('hub.')) {
+            recentTopicEventsRef.current[event.topic] = event;
+          }
           if (event.topic === 'hub.canvas.updated') {
             await loadCanvases();
             await loadWidgets();

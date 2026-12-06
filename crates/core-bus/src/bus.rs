@@ -10,6 +10,7 @@ use std::sync::{Arc, RwLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use sysinfo::System;
 use tokio::process::Command;
+use tokio::runtime::Handle;
 use tokio::sync::{broadcast, Notify};
 use tokio::task::JoinHandle;
 use tracing::{debug, warn};
@@ -60,10 +61,23 @@ pub struct EventBus {
     is_hidden: Arc<AtomicBool>,
     visibility_notify: Arc<Notify>,
     poll_handles: Arc<RwLock<HashMap<String, Vec<JoinHandle<()>>>>>,
+    runtime_handle: Arc<RwLock<Option<Handle>>>,
 }
 
 impl EventBus {
     pub fn new(store: StateStore, proxy: NetworkProxy) -> Self {
+        Self::with_optional_runtime_handle(store, proxy, Handle::try_current().ok())
+    }
+
+    pub fn with_runtime_handle(store: StateStore, proxy: NetworkProxy, handle: Handle) -> Self {
+        Self::with_optional_runtime_handle(store, proxy, Some(handle))
+    }
+
+    fn with_optional_runtime_handle(
+        store: StateStore,
+        proxy: NetworkProxy,
+        handle: Option<Handle>,
+    ) -> Self {
         let (tx, _) = broadcast::channel(512);
         Self {
             tx,
@@ -73,7 +87,35 @@ impl EventBus {
             is_hidden: Arc::new(AtomicBool::new(false)),
             visibility_notify: Arc::new(Notify::new()),
             poll_handles: Arc::new(RwLock::new(HashMap::new())),
+            runtime_handle: Arc::new(RwLock::new(handle)),
         }
+    }
+
+    /// Attach or update the Tokio runtime handle used when scheduling sources from non-Tokio threads
+    /// (such as Tauri sync commands or main-thread callbacks).
+    pub fn set_runtime_handle(&self, handle: Handle) {
+        if let Ok(mut guard) = self.runtime_handle.write() {
+            *guard = Some(handle);
+        }
+    }
+
+    fn resolve_runtime_handle(&self) -> Result<Handle, BusError> {
+        if let Ok(guard) = self.runtime_handle.read() {
+            if let Some(handle) = guard.as_ref() {
+                return Ok(handle.clone());
+            }
+        }
+        Handle::try_current().map_err(|_| BusError::NoTokioRuntime)
+    }
+
+    /// Spawn a background widget source task on the configured Tokio runtime handle (falling back to
+    /// `Handle::try_current()` when called within a Tokio context) so callers never panic outside Tokio.
+    pub fn spawn_source<F>(&self, future: F) -> Result<JoinHandle<()>, BusError>
+    where
+        F: std::future::Future<Output = ()> + Send + 'static,
+    {
+        let handle = self.resolve_runtime_handle()?;
+        Ok(handle.spawn(future))
     }
 
     pub fn store(&self) -> &StateStore {
@@ -170,9 +212,12 @@ impl EventBus {
         queue.iter().rev().take(limit).cloned().collect()
     }
 
-    /// Register or refresh all declarative `http_poll` and `system_metrics` sources for a widget.
+    /// Register or refresh all declarative `http_poll`, `system_metrics`, and `local_command` sources for a widget.
     pub fn schedule_widget_sources(&self, pkg: &WidgetPackage) -> Result<(), BusError> {
         pkg.validate()?;
+        if !pkg.manifest.sources.is_empty() {
+            let _ = self.resolve_runtime_handle()?;
+        }
         self.stop_widget_sources(&pkg.manifest.id);
 
         let mut handles = Vec::new();
@@ -184,7 +229,7 @@ impl EventBus {
             match src.source_type.as_str() {
                 "http_poll" => {
                     let permissions = pkg.manifest.permissions.clone();
-                    let handle = tokio::spawn(async move {
+                    let handle = self.spawn_source(async move {
                         let base_interval = Duration::from_secs(source.interval_sec.max(1));
                         loop {
                             match bus
@@ -214,11 +259,11 @@ impl EventBus {
                             bus.sleep_for_poll(base_interval, source.priority.as_deref())
                                 .await;
                         }
-                    });
+                    })?;
                     handles.push(handle);
                 }
                 "system_metrics" => {
-                    let handle = tokio::spawn(async move {
+                    let handle = self.spawn_source(async move {
                         let base_interval = Duration::from_secs(source.interval_sec.max(1));
                         let mut sys = System::new();
                         let want_cpu = source.metrics.iter().any(|m| m == "cpu");
@@ -260,7 +305,7 @@ impl EventBus {
                             bus.sleep_for_poll(base_interval, source.priority.as_deref())
                                 .await;
                         }
-                    });
+                    })?;
                     handles.push(handle);
                 }
                 "local_command" => {
@@ -268,7 +313,7 @@ impl EventBus {
                     let Some(cmd_name) = source.command.clone() else {
                         continue;
                     };
-                    let handle = tokio::spawn(async move {
+                    let handle = self.spawn_source(async move {
                         let base_interval = Duration::from_secs(source.interval_sec.max(1));
                         loop {
                             if let Err(err) = validate_local_command(&cmd_name, &permissions) {
@@ -285,8 +330,9 @@ impl EventBus {
 
                             match tokio::time::timeout(Duration::from_secs(5), cmd.output()).await {
                                 Ok(Ok(output)) => {
-                                    let stdout =
-                                        String::from_utf8_lossy(&output.stdout).trim().to_string();
+                                    let stdout = String::from_utf8_lossy(&output.stdout)
+                                        .trim_end()
+                                        .to_string();
                                     let code = output.status.code().unwrap_or(-1);
                                     let payload = serde_json::from_str::<Value>(&stdout).unwrap_or_else(|_| {
                                         json!({
@@ -312,7 +358,7 @@ impl EventBus {
                             bus.sleep_for_poll(base_interval, source.priority.as_deref())
                                 .await;
                         }
-                    });
+                    })?;
                     handles.push(handle);
                 }
                 _ => {}

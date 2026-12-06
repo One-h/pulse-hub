@@ -14,7 +14,7 @@ use std::time::Instant;
 use tauri::{AppHandle, Emitter, State};
 use uuid::Uuid;
 use widget_pkg::{
-    CanvasInfo, CanvasLayoutItem, DesktopSettings, WidgetConfigRecord, WidgetPackage,
+    BusEvent, CanvasInfo, CanvasLayoutItem, DesktopSettings, WidgetConfigRecord, WidgetPackage,
     DEFAULT_CANVAS_ID,
 };
 
@@ -317,7 +317,7 @@ pub fn auto_layout_canvas(
 }
 
 #[tauri::command]
-pub fn install_widget_package(
+pub async fn install_widget_package(
     ctx: State<'_, AppContext>,
     package: WidgetPackage,
 ) -> Result<(), String> {
@@ -383,12 +383,27 @@ pub fn list_secret_keys(ctx: State<'_, AppContext>) -> Result<Vec<String>, Strin
 }
 
 #[tauri::command]
+pub fn get_recent_topic_events(ctx: State<'_, AppContext>, topics: Vec<String>) -> Vec<BusEvent> {
+    let mut out = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for topic in topics {
+        if !seen.insert(topic.clone()) {
+            continue;
+        }
+        if let Some(evt) = ctx.bus.inspect_topic(&topic, 1).into_iter().next() {
+            out.push(evt);
+        }
+    }
+    out
+}
+
+#[tauri::command]
 pub fn preview_widget_zip(bytes: Vec<u8>) -> Result<WidgetPackage, String> {
     WidgetPackage::import_zip_bytes(&bytes).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-pub fn import_widget_zip(
+pub async fn import_widget_zip(
     ctx: State<'_, AppContext>,
     bytes: Vec<u8>,
     canvas_id: Option<String>,

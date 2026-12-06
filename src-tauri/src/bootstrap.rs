@@ -155,7 +155,8 @@ pub fn init_app_context() -> AppContext {
         master_key,
     ));
     let proxy = NetworkProxy::new(secrets.clone()).expect("create network proxy");
-    let bus = EventBus::new(store, proxy);
+    let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
+    let bus = EventBus::with_runtime_handle(store, proxy, rt.handle().clone());
 
     let token = Uuid::new_v4().to_string();
     let preferred_port: u16 = std::env::var("PULSE_HUB_PORT")
@@ -163,7 +164,6 @@ pub fn init_app_context() -> AppContext {
         .and_then(|s| s.parse().ok())
         .unwrap_or(4820);
 
-    let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
     let (listener, bound_addr) = rt
         .block_on(async {
             seed_or_schedule_widgets(&bus, &widgets_dir);
@@ -248,6 +248,10 @@ pub fn init_app_context() -> AppContext {
 #[cfg(test)]
 mod tests {
     use super::bundled_starter_widgets;
+    use core_bus::{EventBus, MemorySecretResolver, NetworkProxy, StateStore};
+    use std::sync::Arc;
+    use tokio::time::{timeout, Duration};
+    use widget_pkg::{WidgetManifest, WidgetPackage};
 
     #[test]
     fn bundled_starter_widgets_pass_manifest_and_sandbox_validation() {
@@ -257,5 +261,80 @@ mod tests {
             pkg.validate().expect("valid bundled starter widget");
             assert!(layout.w > 0 && layout.h > 0);
         }
+    }
+
+    #[test]
+    fn git_status_widget_schedules_from_non_tokio_thread_and_collects_real_git_status() {
+        let manifest: WidgetManifest = serde_json::from_str(include_str!(
+            "../../widgets/com.pulsehub.git-status/manifest.json"
+        ))
+        .expect("valid git-status manifest");
+        let pkg = WidgetPackage {
+            manifest,
+            logic_js: Some(include_str!("../../widgets/com.pulsehub.git-status/logic.js").into()),
+            view_js: include_str!("../../widgets/com.pulsehub.git-status/view.js").into(),
+        };
+        pkg.validate().expect("git-status package valid");
+
+        let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
+        let store = StateStore::open_in_memory().expect("in-memory sqlite");
+        let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
+        let bus = EventBus::with_runtime_handle(store, proxy, rt.handle().clone());
+        let mut rx = bus.subscribe();
+
+        let bus_thread = bus.clone();
+        let pkg_thread = pkg.clone();
+        std::thread::spawn(move || {
+            assert!(
+                tokio::runtime::Handle::try_current().is_err(),
+                "test thread must simulate non-Tokio Tauri sync command thread"
+            );
+            bus_thread
+                .schedule_widget_sources(&pkg_thread)
+                .expect("schedule git-status outside Tokio");
+        })
+        .join()
+        .expect("non-Tokio thread join without panic");
+
+        let evt = rt
+            .block_on(async { timeout(Duration::from_secs(5), rx.recv()).await })
+            .expect("git-status event timeout")
+            .expect("git-status event recv");
+        assert_eq!(evt.topic, "dev.git");
+        assert_eq!(evt.payload["exitCode"], 0);
+        let stdout = evt.payload["stdout"].as_str().unwrap_or_default();
+        assert!(
+            stdout.starts_with("## "),
+            "expected git porcelain branch header, got: {stdout}"
+        );
+
+        let samples = bus.inspect_topic("dev.git", 1);
+        assert_eq!(samples.len(), 1);
+        assert_eq!(samples[0].topic, "dev.git");
+
+        bus.stop_widget_sources(&pkg.manifest.id);
+
+        // Also verify exporting & re-importing as `.pulsewidget` ZIP schedules cleanly off-runtime
+        let zip_bytes = pkg.export_zip_bytes().expect("export git-status zip");
+        let bus_zip = bus.clone();
+        std::thread::spawn(move || {
+            let imported =
+                WidgetPackage::import_zip_bytes(&zip_bytes).expect("import git-status zip");
+            bus_zip
+                .schedule_widget_sources(&imported)
+                .expect("schedule imported zip sources outside Tokio");
+        })
+        .join()
+        .expect("zip import non-Tokio thread join without panic");
+
+        let zip_evt = rt
+            .block_on(async { timeout(Duration::from_secs(5), rx.recv()).await })
+            .expect("zip-imported git-status event timeout")
+            .expect("zip-imported git-status event recv");
+        assert_eq!(zip_evt.topic, "dev.git");
+        assert_eq!(zip_evt.payload["exitCode"], 0);
+
+        bus.stop_widget_sources(&pkg.manifest.id);
+        rt.shutdown_background();
     }
 }
