@@ -1,3 +1,5 @@
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { Worker as NodeWorker } from 'node:worker_threads';
 import { computeAutoLayout } from '../src/canvas-runtime/AutoLayout';
@@ -20,6 +22,7 @@ import {
   zoomViewportAt,
 } from '../src/canvas-runtime/Viewport';
 import { sanitizeSvgMarkup } from '../src/components/SvgCard';
+import { WidgetGallery } from '../src/components/WidgetGallery';
 import type { SandboxVerifyRequest } from '../src/generated/protocol';
 import { buildTargetedAgentPrompt } from '../src/theme/agentConfig';
 import { THEMES } from '../src/theme/tokens';
@@ -576,8 +579,21 @@ function runCanvasViewInNodeWorker(
 }
 
 describe('L2/L3: Built-in Example Widgets, Design Tokens & Idle 0 FPS', () => {
-  it('covers canvas-worker, svg, schema, html-sandbox renderers and system_metrics, local_command, http_poll/Push sources', () => {
-    expect(BUILTIN_WIDGET_CATALOG.length).toBeGreaterThanOrEqual(7);
+  it('covers canvas-worker, svg, schema, html-sandbox renderers and registers all 4 Issue #55 showcase cards as non-starter gallery items', () => {
+    expect(BUILTIN_WIDGET_CATALOG.length).toBeGreaterThanOrEqual(12);
+
+    const byId = new Map(BUILTIN_WIDGET_CATALOG.map((w) => [w.id, w]));
+    for (const showcaseId of [
+      'com.pulsehub.activity-heatmap',
+      'com.pulsehub.quick-scratchpad',
+      'com.pulsehub.mini-kanban',
+      'com.pulsehub.daily-briefing',
+    ]) {
+      const entry = byId.get(showcaseId);
+      expect(entry, `missing showcase widget ${showcaseId}`).toBeDefined();
+      expect(entry!.starter).toBe(false);
+      expect(entry!.highlights?.length ?? 0).toBeGreaterThanOrEqual(2);
+    }
 
     const renderers = new Set(BUILTIN_WIDGET_CATALOG.map((w) => w.package.manifest.renderer));
     expect(renderers).toEqual(new Set(['canvas-worker', 'svg', 'schema', 'html-sandbox']));
@@ -599,6 +615,23 @@ describe('L2/L3: Built-in Example Widgets, Design Tokens & Idle 0 FPS', () => {
         expect(['sh', 'bash', 'zsh', 'powershell', 'cmd']).not.toContain(cmd.toLowerCase());
       }
     }
+
+    const galleryHtml = renderToStaticMarkup(
+      React.createElement(WidgetGallery, {
+        installedIds: new Set(['com.pulsehub.pulse-radar', 'com.pulsehub.activity-heatmap']),
+        busyId: null,
+        onInstallWidget: vi.fn().mockResolvedValue(undefined),
+        onInstallAll: vi.fn().mockResolvedValue(undefined),
+        onRemoveWidget: vi.fn().mockResolvedValue(undefined),
+      }),
+    );
+    expect(galleryHtml).toContain('com.pulsehub.activity-heatmap');
+    expect(galleryHtml).toContain('com.pulsehub.quick-scratchpad');
+    expect(galleryHtml).toContain('com.pulsehub.mini-kanban');
+    expect(galleryHtml).toContain('com.pulsehub.daily-briefing');
+    expect(galleryHtml).toContain('gallery-highlight-pill');
+    expect(galleryHtml).toContain('移出画布');
+    expect(galleryHtml).toContain('一键安装');
   });
 
   it('executes every built-in widget logic.js safely in sandbox and honors token overrides', async () => {
@@ -675,6 +708,30 @@ describe('L2/L3: Built-in Example Widgets, Design Tokens & Idle 0 FPS', () => {
       }
       if (entry.id === 'com.pulsehub.sprint-planner') {
         expect(state.pulseStatus).toBe('focus');
+        expect(state.overrideBg).toBe('#101418');
+        expect(state.overrideAccent).toBe('#22d3ee');
+      }
+      if (entry.id === 'com.pulsehub.activity-heatmap') {
+        expect(Array.isArray(state.buckets)).toBe(true);
+        expect((state.buckets as unknown[]).length).toBe(28);
+        expect(state.overrideBg).toBe('#101418');
+        expect(state.overrideAccent).toBe('#22d3ee');
+      }
+      if (entry.id === 'com.pulsehub.quick-scratchpad') {
+        expect(Array.isArray(state.notes)).toBe(true);
+        expect(state.focusHint).toContain('Deep Work');
+        expect(state.overrideBg).toBe('#101418');
+        expect(state.overrideAccent).toBe('#22d3ee');
+      }
+      if (entry.id === 'com.pulsehub.mini-kanban') {
+        expect(Array.isArray(state.tasks)).toBe(true);
+        expect((state.tasks as unknown[]).length).toBeGreaterThanOrEqual(3);
+        expect(state.overrideBg).toBe('#101418');
+        expect(state.overrideAccent).toBe('#22d3ee');
+      }
+      if (entry.id === 'com.pulsehub.daily-briefing') {
+        expect(Array.isArray(state.blocks)).toBe(true);
+        expect((state.blocks as unknown[]).length).toBe(3);
         expect(state.overrideBg).toBe('#101418');
         expect(state.overrideAccent).toBe('#22d3ee');
       }

@@ -1,0 +1,548 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <style>
+    :root { color-scheme: dark light; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    [hidden] { display: none !important; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--card-bg, var(--ph-surface));
+      color: var(--ph-text-primary);
+      font-family: var(--ph-font-sans);
+      font-size: 12px;
+      user-select: none;
+    }
+    .app {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      padding: 10px 12px;
+      gap: 7px;
+      background: var(--card-bg, var(--ph-surface));
+    }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+    .board-pill {
+      font-family: var(--ph-font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--ph-accent-soft);
+      color: var(--card-accent, var(--ph-accent));
+      border: 1px solid color-mix(in srgb, var(--card-accent, var(--ph-accent)) 38%, transparent);
+      white-space: nowrap;
+    }
+    .counts-pill {
+      font-family: var(--ph-font-mono);
+      font-size: 10px;
+      color: var(--ph-text-secondary);
+      white-space: nowrap;
+    }
+    .add-form {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .prio-cycle-btn {
+      border: 1px solid var(--ph-border-strong);
+      background: var(--ph-surface-elevated);
+      color: var(--ph-text-primary);
+      border-radius: 6px;
+      padding: 3px 6px;
+      font-family: var(--ph-font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .prio-cycle-btn[data-prio="P0"] { color: var(--ph-danger); border-color: color-mix(in srgb, var(--ph-danger) 48%, transparent); }
+    .prio-cycle-btn[data-prio="P1"] { color: var(--ph-warning); border-color: color-mix(in srgb, var(--ph-warning) 48%, transparent); }
+    .prio-cycle-btn[data-prio="P2"] { color: var(--card-accent, var(--ph-accent)); border-color: color-mix(in srgb, var(--card-accent, var(--ph-accent)) 48%, transparent); }
+    .task-input {
+      flex: 1;
+      min-width: 0;
+      border: 1px solid var(--ph-border-strong);
+      background: var(--ph-surface-elevated);
+      color: var(--ph-text-primary);
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-size: 11px;
+      font-family: var(--ph-font-sans);
+      outline: none;
+    }
+    .task-input:focus {
+      border-color: var(--card-accent, var(--ph-accent));
+    }
+    .add-btn {
+      border: 1px solid color-mix(in srgb, var(--card-accent, var(--ph-accent)) 52%, transparent);
+      background: var(--ph-accent-soft);
+      color: var(--ph-text-primary);
+      border-radius: 6px;
+      padding: 4px 9px;
+      font-size: 10.5px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .board {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 7px;
+      overflow-x: auto;
+    }
+    .col {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+      background: var(--ph-surface-elevated);
+      border: 1px solid var(--ph-border);
+      border-radius: 9px;
+      padding: 6px;
+      gap: 5px;
+    }
+    .col-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      padding: 0 2px;
+      font-family: var(--ph-font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--ph-text-secondary);
+    }
+    .col-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .col-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      flex-shrink: 0;
+    }
+    .col-dot-todo { background: var(--ph-text-muted); }
+    .col-dot-doing { background: var(--card-accent, var(--ph-accent)); }
+    .col-dot-done { background: var(--ph-success); }
+    .col-count {
+      font-size: 9.5px;
+      padding: 1px 5px;
+      border-radius: 999px;
+      background: var(--ph-surface);
+      border: 1px solid var(--ph-border);
+      color: var(--ph-text-muted);
+    }
+    .col-list {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .card {
+      background: var(--ph-surface);
+      border: 1px solid var(--ph-border);
+      border-radius: 7px;
+      padding: 6px 7px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      transition: border-color 120ms ease;
+    }
+    .card:hover {
+      border-color: var(--ph-border-strong);
+    }
+    .card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+    }
+    .prio-tag {
+      font-family: var(--ph-font-mono);
+      font-size: 9px;
+      font-weight: 700;
+      padding: 1px 4px;
+      border-radius: 4px;
+    }
+    .prio-P0 { background: color-mix(in srgb, var(--ph-danger) 16%, transparent); color: var(--ph-danger); }
+    .prio-P1 { background: color-mix(in srgb, var(--ph-warning) 16%, transparent); color: var(--ph-warning); }
+    .prio-P2 { background: var(--ph-accent-soft); color: var(--card-accent, var(--ph-accent)); }
+    .tag-chip {
+      font-family: var(--ph-font-mono);
+      font-size: 9px;
+      color: var(--ph-text-muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .card-title {
+      font-size: 11px;
+      line-height: 1.32;
+      color: var(--ph-text-primary);
+      word-break: break-word;
+    }
+    .card.is-done .card-title {
+      color: var(--ph-text-muted);
+      text-decoration: line-through;
+    }
+    .card-controls {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      margin-top: 1px;
+    }
+    .move-group {
+      display: inline-flex;
+      gap: 3px;
+    }
+    .mini-btn {
+      border: 1px solid var(--ph-border);
+      background: var(--ph-surface-elevated);
+      color: var(--ph-text-secondary);
+      border-radius: 4px;
+      padding: 1px 5px;
+      font-size: 9.5px;
+      font-family: var(--ph-font-mono);
+      cursor: pointer;
+    }
+    .mini-btn:hover {
+      border-color: var(--card-accent, var(--ph-accent));
+      color: var(--ph-text-primary);
+      background: var(--ph-accent-soft);
+    }
+    .mini-btn-del:hover {
+      border-color: var(--ph-danger);
+      color: var(--ph-danger);
+      background: color-mix(in srgb, var(--ph-danger) 14%, transparent);
+    }
+    .footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--ph-font-mono);
+      font-size: 10px;
+      color: var(--ph-text-muted);
+    }
+    .bus-status {
+      color: var(--ph-text-secondary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .bus-status.ok { color: var(--ph-success); }
+    @media (max-width: 310px) {
+      .app { padding: 7px 8px; gap: 5px; }
+      .board { grid-template-columns: repeat(3, minmax(126px, 1fr)); }
+      .counts-pill { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app" id="appRoot">
+    <header class="topbar">
+      <div class="brand">
+        <span class="board-pill" id="boardPill">SPRINT BOARD</span>
+      </div>
+      <span class="counts-pill" id="countsPill">Todo 0 · Doing 0 · Done 0</span>
+    </header>
+
+    <form class="add-form" id="addForm">
+      <button type="button" class="prio-cycle-btn" id="prioBtn" data-prio="P1" title="切换优先级">P1</button>
+      <input class="task-input" id="taskInput" placeholder="新增看板任务…" maxlength="56" />
+      <button type="submit" class="add-btn">+ 添加</button>
+    </form>
+
+    <main class="board" id="boardEl"></main>
+
+    <footer class="footer">
+      <span class="bus-status" id="busStatus">kanban.updated · ready</span>
+      <span id="visBadge">visible · 0 FPS</span>
+    </footer>
+  </div>
+
+  <script>
+    (() => {
+      const STAGES = [
+        { id: 'todo', label: 'Todo', dotClass: 'col-dot-todo' },
+        { id: 'doing', label: 'Doing', dotClass: 'col-dot-doing' },
+        { id: 'done', label: 'Done', dotClass: 'col-dot-done' },
+      ];
+      const PRIOS = ['P0', 'P1', 'P2'];
+      const FALLBACK_TASKS = [
+        { id: 'kb-1', title: 'Pointer drag scrubber tests', stage: 'done', priority: 'P0', tag: 'Canvas' },
+        { id: 'kb-2', title: 'Markdown scratchpad preview', stage: 'doing', priority: 'P1', tag: 'Sandbox' },
+        { id: 'kb-3', title: 'Daily briefing SchemaCard', stage: 'doing', priority: 'P1', tag: 'Schema' },
+        { id: 'kb-4', title: 'Capture multi-theme evidence', stage: 'todo', priority: 'P0', tag: 'QA' },
+        { id: 'kb-5', title: 'Run cargo clippy & vitest', stage: 'todo', priority: 'P2', tag: 'CI' },
+      ];
+
+      const appRoot = document.getElementById('appRoot');
+      const boardPill = document.getElementById('boardPill');
+      const countsPill = document.getElementById('countsPill');
+      const addForm = document.getElementById('addForm');
+      const prioBtn = document.getElementById('prioBtn');
+      const taskInput = document.getElementById('taskInput');
+      const boardEl = document.getElementById('boardEl');
+      const busStatus = document.getElementById('busStatus');
+      const visBadge = document.getElementById('visBadge');
+
+      let state = {};
+      let selectedPriority = 'P1';
+      let lastBusText = 'kanban.updated · ready';
+      let lastBusTone = '';
+
+      function normalizeTasks(raw) {
+        const list = Array.isArray(raw) && raw.length > 0 ? raw : FALLBACK_TASKS;
+        return list.map((t, idx) => ({
+          id: String(t?.id || 'kb-' + idx),
+          title: String(t?.title || 'Task'),
+          stage: t?.stage === 'doing' || t?.stage === 'done' ? t.stage : 'todo',
+          priority: t?.priority === 'P0' || t?.priority === 'P2' ? t.priority : 'P1',
+          tag: String(t?.tag || 'Task'),
+        }));
+      }
+
+      function countByStage(tasks) {
+        const counts = { todo: 0, doing: 0, done: 0 };
+        for (const t of tasks) counts[t.stage] += 1;
+        return counts;
+      }
+
+      function moveTaskStage(taskId, targetStage) {
+        const tasks = normalizeTasks(state.tasks);
+        const target = tasks.find((t) => t.id === taskId);
+        if (!target || target.stage === targetStage) return;
+        const fromStage = target.stage;
+        const nextTasks = tasks.map((t) =>
+          t.id === taskId ? { ...t, stage: targetStage } : t,
+        );
+        const counts = countByStage(nextTasks);
+        state = { ...state, tasks: nextTasks };
+        lastBusText = `move_task → ${targetStage}`;
+        lastBusTone = '';
+        render();
+        window.pulseHub?.updateState({ tasks: nextTasks });
+        window.pulseHub?.triggerAction('move_task', {
+          action: 'move_task',
+          taskId,
+          title: target.title,
+          from: fromStage,
+          to: targetStage,
+          counts,
+        });
+      }
+
+      function deleteTask(taskId) {
+        const tasks = normalizeTasks(state.tasks);
+        const nextTasks = tasks.filter((t) => t.id !== taskId);
+        state = { ...state, tasks: nextTasks };
+        render();
+        window.pulseHub?.updateState({ tasks: nextTasks });
+      }
+
+      function render() {
+        if (typeof state.overrideBg === 'string' && state.overrideBg.trim()) {
+          appRoot.style.setProperty('--card-bg', state.overrideBg.trim());
+        } else {
+          appRoot.style.removeProperty('--card-bg');
+        }
+        if (typeof state.overrideAccent === 'string' && state.overrideAccent.trim()) {
+          appRoot.style.setProperty('--card-accent', state.overrideAccent.trim());
+        } else {
+          appRoot.style.removeProperty('--card-accent');
+        }
+
+        boardPill.textContent = String(state.boardTitle || 'SPRINT BOARD');
+        prioBtn.textContent = selectedPriority;
+        prioBtn.dataset.prio = selectedPriority;
+
+        const tasks = normalizeTasks(state.tasks);
+        const counts = countByStage(tasks);
+        countsPill.textContent = `Todo ${counts.todo} · Doing ${counts.doing} · Done ${counts.done}`;
+
+        boardEl.replaceChildren();
+        for (let sIdx = 0; sIdx < STAGES.length; sIdx++) {
+          const st = STAGES[sIdx];
+          const colTasks = tasks.filter((t) => t.stage === st.id);
+
+          const colEl = document.createElement('section');
+          colEl.className = 'col';
+          colEl.dataset.stage = st.id;
+
+          const head = document.createElement('div');
+          head.className = 'col-head';
+          const titleWrap = document.createElement('span');
+          titleWrap.className = 'col-title';
+          const dot = document.createElement('span');
+          dot.className = 'col-dot ' + st.dotClass;
+          const lbl = document.createElement('span');
+          lbl.textContent = st.label;
+          titleWrap.appendChild(dot);
+          titleWrap.appendChild(lbl);
+
+          const cnt = document.createElement('span');
+          cnt.className = 'col-count';
+          cnt.textContent = String(colTasks.length);
+          head.appendChild(titleWrap);
+          head.appendChild(cnt);
+
+          const listEl = document.createElement('div');
+          listEl.className = 'col-list';
+
+          for (const task of colTasks) {
+            const card = document.createElement('div');
+            card.className = 'card' + (task.stage === 'done' ? ' is-done' : '');
+
+            const top = document.createElement('div');
+            top.className = 'card-top';
+            const prio = document.createElement('span');
+            prio.className = 'prio-tag prio-' + task.priority;
+            prio.textContent = task.priority;
+            const tag = document.createElement('span');
+            tag.className = 'tag-chip';
+            tag.textContent = task.tag;
+            top.appendChild(prio);
+            top.appendChild(tag);
+
+            const title = document.createElement('div');
+            title.className = 'card-title';
+            title.textContent = task.title;
+
+            const controls = document.createElement('div');
+            controls.className = 'card-controls';
+            const moveGroup = document.createElement('div');
+            moveGroup.className = 'move-group';
+
+            if (sIdx > 0) {
+              const prevStage = STAGES[sIdx - 1].id;
+              const backBtn = document.createElement('button');
+              backBtn.type = 'button';
+              backBtn.className = 'mini-btn';
+              backBtn.textContent = '←';
+              backBtn.title = '移至 ' + STAGES[sIdx - 1].label;
+              backBtn.addEventListener('click', () => moveTaskStage(task.id, prevStage));
+              moveGroup.appendChild(backBtn);
+            }
+            if (sIdx < STAGES.length - 1) {
+              const nextStage = STAGES[sIdx + 1].id;
+              const fwdBtn = document.createElement('button');
+              fwdBtn.type = 'button';
+              fwdBtn.className = 'mini-btn';
+              fwdBtn.textContent = '→';
+              fwdBtn.title = '移至 ' + STAGES[sIdx + 1].label;
+              fwdBtn.addEventListener('click', () => moveTaskStage(task.id, nextStage));
+              moveGroup.appendChild(fwdBtn);
+            }
+
+            const delBtn = document.createElement('button');
+            delBtn.type = 'button';
+            delBtn.className = 'mini-btn mini-btn-del';
+            delBtn.textContent = '×';
+            delBtn.title = '移除任务';
+            delBtn.addEventListener('click', () => deleteTask(task.id));
+
+            controls.appendChild(moveGroup);
+            controls.appendChild(delBtn);
+
+            card.appendChild(top);
+            card.appendChild(title);
+            card.appendChild(controls);
+            listEl.appendChild(card);
+          }
+
+          colEl.appendChild(head);
+          colEl.appendChild(listEl);
+          boardEl.appendChild(colEl);
+        }
+
+        busStatus.textContent = lastBusText;
+        busStatus.className = 'bus-status' + (lastBusTone ? ' ' + lastBusTone : '');
+        const hidden = window.pulseHub ? window.pulseHub.isHidden() : false;
+        visBadge.textContent = hidden ? 'hidden · 0 FPS' : 'visible · 0 FPS';
+      }
+
+      prioBtn.addEventListener('click', () => {
+        const idx = PRIOS.indexOf(selectedPriority);
+        selectedPriority = PRIOS[(idx + 1) % PRIOS.length];
+        render();
+      });
+
+      addForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const title = taskInput.value.trim();
+        if (!title) return;
+        const tasks = normalizeTasks(state.tasks);
+        const newTask = {
+          id: 'kb-' + Date.now(),
+          title,
+          stage: 'todo',
+          priority: selectedPriority,
+          tag: 'New',
+        };
+        const nextTasks = [newTask, ...tasks];
+        const counts = countByStage(nextTasks);
+        taskInput.value = '';
+        state = { ...state, tasks: nextTasks };
+        lastBusText = `add_task → ${title}`;
+        lastBusTone = '';
+        render();
+        window.pulseHub?.updateState({ tasks: nextTasks });
+        window.pulseHub?.triggerAction('add_task', {
+          action: 'add_task',
+          task: newTask,
+          counts,
+        });
+      });
+
+      if (window.pulseHub) {
+        state = window.pulseHub.getState() || {};
+        if (state.defaultPriority === 'P0' || state.defaultPriority === 'P1' || state.defaultPriority === 'P2') {
+          selectedPriority = state.defaultPriority;
+        }
+        window.pulseHub.onState((nextState) => {
+          state = nextState || {};
+          render();
+        });
+        window.pulseHub.onTokens(() => render());
+        window.pulseHub.onVisibility(() => render());
+        window.pulseHub.onActionResult((res) => {
+          if (res && res.ok) {
+            lastBusText = `✓ kanban.updated (${res.actionId})`;
+            lastBusTone = 'ok';
+          } else {
+            lastBusText = `✕ ${res?.error || 'cancelled'}`;
+            lastBusTone = '';
+          }
+          render();
+        });
+      }
+
+      render();
+    })();
+  </script>
+</body>
+</html>

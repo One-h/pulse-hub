@@ -34,6 +34,22 @@ import sprintManifestRaw from '../../widgets/com.pulsehub.sprint-planner/manifes
 import sprintLogicJs from '../../widgets/com.pulsehub.sprint-planner/logic.js?raw';
 import sprintViewHtml from '../../widgets/com.pulsehub.sprint-planner/view.html?raw';
 
+import heatmapManifestRaw from '../../widgets/com.pulsehub.activity-heatmap/manifest.json?raw';
+import heatmapLogicJs from '../../widgets/com.pulsehub.activity-heatmap/logic.js?raw';
+import heatmapViewJs from '../../widgets/com.pulsehub.activity-heatmap/view.js?raw';
+
+import scratchpadManifestRaw from '../../widgets/com.pulsehub.quick-scratchpad/manifest.json?raw';
+import scratchpadLogicJs from '../../widgets/com.pulsehub.quick-scratchpad/logic.js?raw';
+import scratchpadViewHtml from '../../widgets/com.pulsehub.quick-scratchpad/view.html?raw';
+
+import kanbanManifestRaw from '../../widgets/com.pulsehub.mini-kanban/manifest.json?raw';
+import kanbanLogicJs from '../../widgets/com.pulsehub.mini-kanban/logic.js?raw';
+import kanbanViewHtml from '../../widgets/com.pulsehub.mini-kanban/view.html?raw';
+
+import briefingManifestRaw from '../../widgets/com.pulsehub.daily-briefing/manifest.json?raw';
+import briefingLogicJs from '../../widgets/com.pulsehub.daily-briefing/logic.js?raw';
+import briefingViewJs from '../../widgets/com.pulsehub.daily-briefing/view.js?raw';
+
 import agentRadarManifestRaw from '../../widgets/com.pulsehub.agent-radar/manifest.json?raw';
 import agentRadarLogicJs from '../../widgets/com.pulsehub.agent-radar/logic.js?raw';
 import agentRadarViewJs from '../../widgets/com.pulsehub.agent-radar/view.js?raw';
@@ -62,6 +78,7 @@ export interface BuiltinWidgetEntry {
   description: string;
   sourceSummary: string;
   tokenNotes: string;
+  highlights?: string[];
   starter: boolean;
   package: WidgetPackage;
 }
@@ -160,8 +177,49 @@ export const BUILTIN_WIDGET_CATALOG: BuiltinWidgetEntry[] = [
     description: '运行于零权限隔离 <iframe sandbox="allow-scripts"> 的单文件 HTML/CSS/JS 微应用，支持交互日历、待办持久化和 postMessage Action 触发。',
     sourceSummary: 'Push (focus.timer / system.pulse) + Interactive HTML',
     tokenNotes: '自动实时同步全套 --ph-* CSS Variables（主题切换零重载），支持 overrideBg / overrideAccent',
+    highlights: ['交互日历', '待办持久化', 'http_webhook 确认流'],
     starter: false,
     package: buildPackage(sprintManifestRaw, sprintLogicJs, '', sprintViewHtml),
+  },
+  {
+    id: 'com.pulsehub.activity-heatmap',
+    title: '交互活动热力图 & 时间轴',
+    description: '展示 canvas-worker onPointer 完整交互：Hover 悬浮数值提示、Click 固定时段与切换指标系列（CPU/内存/专注），拖拽时间轴框选区间并实时计算 avg/peak。',
+    sourceSummary: 'system_metrics + Push (focus.timer)',
+    tokenNotes: '全量消费 meta.tokens（4 套主题实时重绘），静止状态自动回落 0 FPS',
+    highlights: ['Hover Tooltip', 'Click 固定/切换系列', 'Drag 区间统计'],
+    starter: false,
+    package: buildPackage(heatmapManifestRaw, heatmapLogicJs, heatmapViewJs),
+  },
+  {
+    id: 'com.pulsehub.quick-scratchpad',
+    title: 'Markdown 速记便签微应用',
+    description: '运行于严格隔离沙箱的单文件 Markdown 便签应用：支持编辑/渲染切换、标签置顶分页、一键复制，并通过 postMessage 将片段发布到总线 notes.updated。',
+    sourceSummary: 'Bus Action (notes.updated) + Push (focus.timer)',
+    tokenNotes: '零外部 CDN 依赖，自动继承 --ph-* 主题变量并支持 overrideBg / overrideAccent',
+    highlights: ['Markdown 编辑/预览', '标签置顶 & 复制', 'notes.updated 总线发布'],
+    starter: false,
+    package: buildPackage(scratchpadManifestRaw, scratchpadLogicJs, '', scratchpadViewHtml),
+  },
+  {
+    id: 'com.pulsehub.mini-kanban',
+    title: '三列迷你看板微应用',
+    description: '展示 html-sandbox 解锁的多列有状态微应用能力：Todo / Doing / Done 三列看板、优先级标签、行内快速添加与状态流转，联动发布 kanban.updated 总线事件。',
+    sourceSummary: 'Bus Action (kanban.updated) + Push (ci.build)',
+    tokenNotes: '零网络权限沙箱，实时同步 --ph-* Tokens 与窗口隐藏降功耗暂停',
+    highlights: ['三列状态看板', '行内快添 & 优先级', 'kanban.updated 总线同步'],
+    starter: false,
+    package: buildPackage(kanbanManifestRaw, kanbanLogicJs, '', kanbanViewHtml),
+  },
+  {
+    id: 'com.pulsehub.daily-briefing',
+    title: '每日研发简报（Rich Blocks）',
+    description: '零自定义视图代码的高级 SchemaCard 示范：组合 tabs（Overview/Checklist/Notes）、row/grid、kpi、sparkline、progress、status_grid、table、checklist、log、markdown 与安全内嵌图片。',
+    sourceSummary: 'system_metrics + Bus (focus.timer / notes / kanban)',
+    tokenNotes: '全量积木消费 --ph-* Tokens 与 --ph-card-* 卡片级覆盖，纯声明式 0 FPS',
+    highlights: ['12 类 Rich Blocks', '3 视图分页切换', '可持久化 Checklist'],
+    starter: false,
+    package: buildPackage(briefingManifestRaw, briefingLogicJs, briefingViewJs),
   },
   {
     id: 'com.pulsehub.agent-radar',

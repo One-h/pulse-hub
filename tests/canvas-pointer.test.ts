@@ -18,16 +18,18 @@ import type { WidgetBundleDto } from '../src/generated/protocol';
 import { THEMES } from '../src/theme/tokens';
 
 interface WorkerPointerStep {
-  kind: 'move' | 'click' | 'leave';
+  kind: 'move' | 'down' | 'up' | 'click' | 'leave';
   x: number;
   y: number;
   button?: number;
+  buttons?: number;
 }
 
 interface WorkerStepResult {
   kind: string;
   effect: { cursor?: string; actionId?: string; redraw: boolean };
   needsNextFrame: boolean;
+  settled: boolean;
   texts: string[];
   error?: string;
 }
@@ -36,6 +38,7 @@ function simulateCanvasPointerSessionInWorker(
   code: string,
   state: Record<string, unknown>,
   steps: WorkerPointerStep[],
+  size: { width: number; height: number } = { width: 340, height: 200 },
 ): Promise<{
   ok: boolean;
   initialSettledFrames?: number;
@@ -86,8 +89,8 @@ function simulateCanvasPointerSessionInWorker(
         };
 
         const baseMeta = {
-          width: 340,
-          height: 200,
+          width: workerData.size.width,
+          height: workerData.size.height,
           dpr: 2,
           theme: 'obsidian',
           tokens: workerData.tokens,
@@ -114,21 +117,25 @@ function simulateCanvasPointerSessionInWorker(
           let stepErr = undefined;
           if (compiled.onPointer) {
             try {
-              rawEffect = compiled.onPointer(
-                { kind: step.kind, x: step.x, y: step.y, button: step.button ?? 0 },
-                workerData.state,
-                meta,
-              );
+              const evPayload = { kind: step.kind, x: step.x, y: step.y, button: step.button ?? 0 };
+              if (typeof step.buttons === 'number') evPayload.buttons = step.buttons;
+              rawEffect = compiled.onPointer(evPayload, workerData.state, meta);
             } catch (err) {
               stepErr = err && err.message ? err.message : String(err);
             }
           }
-          capturedTexts = [];
-          const next = Boolean(compiled.render(ctx, workerData.state, 16.6, meta));
+          let stepFrames = 0;
+          let stepNeedsNext = true;
+          while (stepNeedsNext && stepFrames < 60) {
+            capturedTexts = [];
+            stepNeedsNext = Boolean(compiled.render(ctx, workerData.state, 16.6, meta));
+            stepFrames += 1;
+          }
           results.push({
             kind: step.kind,
             rawEffect: rawEffect && typeof rawEffect === 'object' ? rawEffect : null,
-            needsNextFrame: next,
+            needsNextFrame: stepFrames === 1 ? stepNeedsNext : false,
+            settled: !stepNeedsNext,
             texts: capturedTexts,
             error: stepErr,
           });
@@ -142,7 +149,7 @@ function simulateCanvasPointerSessionInWorker(
 
     const worker = new NodeWorker(script, {
       eval: true,
-      workerData: { transformed, state, steps, tokens: THEMES.obsidian },
+      workerData: { transformed, state, steps, size, tokens: THEMES.obsidian },
     });
     worker.on(
       'message',
@@ -150,9 +157,10 @@ function simulateCanvasPointerSessionInWorker(
         ok: boolean;
         initialSettledFrames?: number;
         results?: Array<{
-          kind: 'move' | 'click' | 'leave';
+          kind: 'move' | 'down' | 'up' | 'click' | 'leave';
           rawEffect: unknown;
           needsNextFrame: boolean;
+          settled: boolean;
           texts: string[];
           error?: string;
         }>;
@@ -167,6 +175,7 @@ function simulateCanvasPointerSessionInWorker(
             kind: r.kind,
             effect: sanitizePointerEffect(r.rawEffect, r.kind),
             needsNextFrame: r.needsNextFrame,
+            settled: r.settled,
             texts: r.texts,
             error: r.error,
           })),
@@ -472,5 +481,88 @@ describe('L2/L3: Canvas Worker Pointer Contract, Security & Idle 0 FPS', () => {
     );
     expect(errRes.ok).toBe(true);
     expect(errRes.results?.[0].error).toContain('pointer boom');
+  });
+
+  it('supports down/up drag scrubbing, click pin, and legend series toggle in Activity Heatmap at 0 idle FPS', async () => {
+    expect(normalizePointerEvent({ kind: 'down', x: 12, y: 34, button: 0, buttons: 1 })).toEqual({
+      kind: 'down',
+      x: 12,
+      y: 34,
+      button: 0,
+      buttons: 1,
+    });
+    expect(normalizePointerEvent({ kind: 'up', x: 20, y: 34, button: 0 })).toEqual({
+      kind: 'up',
+      x: 20,
+      y: 34,
+      button: 0,
+    });
+    expect(sanitizePointerEffect({ actionId: 'should-block', cursor: 'ew-resize' }, 'down').actionId).toBeUndefined();
+    expect(sanitizePointerEffect({ actionId: 'should-block', cursor: 'pointer' }, 'up').actionId).toBeUndefined();
+
+    const heatmapView = fs.readFileSync(
+      path.join(process.cwd(), 'widgets/com.pulsehub.activity-heatmap/view.js'),
+      'utf8',
+    );
+
+    const buckets = Array.from({ length: 28 }, (_, i) => ({
+      index: i,
+      day: ['Mon', 'Tue', 'Wed', 'Thu'][Math.floor(i / 7)],
+      timeLabel: `${String(9 + Math.floor(i / 2)).padStart(2, '0')}:${i % 2 === 0 ? '00' : '30'}`,
+      cpu: 20 + ((i * 7) % 60),
+      memory: 50 + ((i * 5) % 35),
+      focus: 30 + ((i * 11) % 65),
+    }));
+
+    // In 420x260:
+    // - Legend pills at y=23: FOCUS ~ [364..406], MEM ~ [324..360], CPU ~ [284..320]
+    // - Timeline scrubber plotBox: x=42..406 (width=364), y ~ 152..218
+    const res = await simulateCanvasPointerSessionInWorker(
+      heatmapView,
+      { title: 'ACTIVITY HEATMAP', defaultSeries: 'cpu', buckets },
+      [
+        { kind: 'move', x: 100, y: 175 },
+        { kind: 'click', x: 100, y: 175 },
+        { kind: 'click', x: 340, y: 23 }, // switch legend pill to MEM
+        { kind: 'down', x: 80, y: 175, button: 0, buttons: 1 },
+        { kind: 'move', x: 240, y: 175, button: 0, buttons: 1 },
+        { kind: 'up', x: 240, y: 175, button: 0, buttons: 0 },
+        { kind: 'click', x: 240, y: 175 }, // trailing browser click after drag must be suppressed
+        { kind: 'leave', x: 0, y: 0 },
+      ],
+      { width: 420, height: 260 },
+    );
+
+    expect(res.ok, res.error).toBe(true);
+    expect(res.results?.every((r) => r.settled)).toBe(true);
+
+    // Hover shows exact value & timestamp tooltip
+    const hoverStep = res.results![0];
+    expect(hoverStep.effect.cursor).toBe('crosshair');
+    expect(hoverStep.texts.some((t) => t.includes('CPU ') && t.includes('%'))).toBe(true);
+
+    // Click pins bucket breakdown
+    const pinStep = res.results![1];
+    expect(pinStep.texts.some((t) => t.startsWith('PIN '))).toBe(true);
+    expect(pinStep.texts.some((t) => t.includes('MEM ') && t.includes('FOC '))).toBe(true);
+
+    // Clicking MEM legend pill switches active series
+    const seriesStep = res.results![2];
+    expect(seriesStep.texts.some((t) => t.includes('MEM'))).toBe(true);
+
+    // Drag to scrub across timeline highlights range & computes live avg/peak
+    const scrubMoveStep = res.results![4];
+    expect(scrubMoveStep.effect.cursor).toBe('ew-resize');
+    expect(scrubMoveStep.texts.some((t) => t.startsWith('RANGE '))).toBe(true);
+    expect(scrubMoveStep.texts.some((t) => t.includes('avg ') && t.includes('peak '))).toBe(true);
+
+    // Trailing click after drag preserves range (does NOT revert to single PIN)
+    const afterDragClick = res.results![6];
+    expect(afterDragClick.texts.some((t) => t.startsWith('RANGE '))).toBe(true);
+
+    // Leave resets cursor & remains settled at 0 FPS
+    const leaveStep = res.results![7];
+    expect(leaveStep.effect.cursor).toBe('default');
+    expect(leaveStep.needsNextFrame).toBe(false);
   });
 });
