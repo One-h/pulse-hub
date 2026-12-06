@@ -215,7 +215,10 @@ function makeSampleBundle(id = 'com.pulsehub.pan-sample'): WidgetBundleDto {
 
 describe('L1: Canvas Stage Pointer Pass-Through & Pan Target Contract', () => {
   it('sets pointer-events: none on .hybrid-canvas-stage and pointer-events: auto on .widget-frame in CSS', () => {
-    const css = fs.readFileSync(path.join(process.cwd(), 'src/styles.css'), 'utf8');
+    const css = [
+      fs.readFileSync(path.join(process.cwd(), 'src/styles/canvas.css'), 'utf8'),
+      fs.readFileSync(path.join(process.cwd(), 'src/styles/widget-frame.css'), 'utf8'),
+    ].join('\n');
 
     const rootBlock = css.match(/\.hybrid-canvas-root\s*\{[^}]*\}/)?.[0] ?? '';
     expect(rootBlock).toMatch(/touch-action:\s*none/);

@@ -1,0 +1,276 @@
+use crate::manifest::RendererKind;
+use crate::package::WidgetPackage;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+/// Default canvas workspace identifier.
+pub const DEFAULT_CANVAS_ID: &str = "default";
+
+pub fn default_canvas_id() -> String {
+    DEFAULT_CANVAS_ID.to_string()
+}
+
+/// Default canvas origin X coordinate (clears left canvas margin).
+pub const CANVAS_DEFAULT_ORIGIN_X: f64 = 60.0;
+/// Default canvas origin Y coordinate (clears top floating HUD dock).
+pub const CANVAS_DEFAULT_ORIGIN_Y: f64 = 80.0;
+/// Recommended gap between adjacent card outer frames in logical px.
+pub const CANVAS_RECOMMENDED_GAP: f64 = 24.0;
+/// Canvas layout grid snap increment in logical px.
+pub const CANVAS_GRID_SNAP: f64 = 20.0;
+/// Outer height of `.widget-drag-bar` (includes 1px bottom border under border-box).
+pub const CARD_HEADER_HEIGHT: f64 = 30.0;
+/// Estimated single-row height of `.widget-actions-bar` when `manifest.actions` is non-empty.
+pub const DEFAULT_ACTION_BAR_HEIGHT: f64 = 40.0;
+/// Outer `.widget-frame` border total per axis (`1px` left + `1px` right / `1px` top + `1px` bottom).
+pub const CARD_FRAME_BORDER_PX: f64 = 2.0;
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct CanvasInfo {
+    pub id: String,
+    pub name: String,
+    pub sort_order: i32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CanvasLayoutItem {
+    #[serde(default = "default_canvas_id")]
+    pub canvas_id: String,
+    pub widget_id: String,
+    pub x: f64,
+    pub y: f64,
+    pub w: u32,
+    pub h: u32,
+    #[serde(default = "crate::default_true")]
+    pub visible: bool,
+    #[serde(default)]
+    pub z_index: i32,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CardChromeMetrics {
+    pub header_height: f64,
+    pub action_bar_height: f64,
+    pub border_px: f64,
+}
+
+impl CardChromeMetrics {
+    /// Total outer chrome height added around inner `.widget-content` height `h`.
+    pub fn total_height(&self) -> f64 {
+        self.header_height + self.action_bar_height + self.border_px
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct RenderedBox {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CanvasGeometry {
+    pub safe_origin_x: f64,
+    pub safe_origin_y: f64,
+    pub recommended_gap: f64,
+    pub grid_snap: f64,
+    pub header_height: f64,
+    pub default_action_bar_height: f64,
+    pub frame_border_px: f64,
+}
+
+impl Default for CanvasGeometry {
+    fn default() -> Self {
+        Self {
+            safe_origin_x: CANVAS_DEFAULT_ORIGIN_X,
+            safe_origin_y: CANVAS_DEFAULT_ORIGIN_Y,
+            recommended_gap: CANVAS_RECOMMENDED_GAP,
+            grid_snap: CANVAS_GRID_SNAP,
+            header_height: CARD_HEADER_HEIGHT,
+            default_action_bar_height: DEFAULT_ACTION_BAR_HEIGHT,
+            frame_border_px: CARD_FRAME_BORDER_PX,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct RenderedLayoutEntry {
+    pub canvas_id: String,
+    pub widget_id: String,
+    pub visible: bool,
+    pub z_index: i32,
+    pub rendered_box: RenderedBox,
+    pub chrome: CardChromeMetrics,
+}
+
+/// Derive card chrome height/border overhead from a widget's visible manifest actions.
+pub fn compute_card_chrome(widget: Option<&WidgetPackage>) -> CardChromeMetrics {
+    let has_actions = widget.is_some_and(|pkg| {
+        pkg.manifest.actions.iter().any(|action| {
+            !(pkg.manifest.renderer == RendererKind::HtmlSandbox
+                && action.action_type == "bus_publish"
+                && !action.requires_confirm)
+        })
+    });
+    CardChromeMetrics {
+        header_height: CARD_HEADER_HEIGHT,
+        action_bar_height: if has_actions {
+            DEFAULT_ACTION_BAR_HEIGHT
+        } else {
+            0.0
+        },
+        border_px: CARD_FRAME_BORDER_PX,
+    }
+}
+
+/// Compute the real outer `.widget-frame` bounding box from content `w`/`h` and card chrome.
+pub fn compute_rendered_box(
+    layout: &CanvasLayoutItem,
+    widget: Option<&WidgetPackage>,
+) -> RenderedBox {
+    let chrome = compute_card_chrome(widget);
+    RenderedBox {
+        x: layout.x,
+        y: layout.y,
+        width: f64::from(layout.w) + chrome.border_px,
+        height: f64::from(layout.h) + chrome.total_height(),
+    }
+}
+
+/// Build an additive outer-geometry summary entry for a canvas layout item.
+pub fn compute_rendered_layout_entry(
+    layout: &CanvasLayoutItem,
+    widget: Option<&WidgetPackage>,
+) -> RenderedLayoutEntry {
+    let chrome = compute_card_chrome(widget);
+    let rendered_box = RenderedBox {
+        x: layout.x,
+        y: layout.y,
+        width: f64::from(layout.w) + chrome.border_px,
+        height: f64::from(layout.h) + chrome.total_height(),
+    };
+    RenderedLayoutEntry {
+        canvas_id: layout.canvas_id.clone(),
+        widget_id: layout.widget_id.clone(),
+        visible: layout.visible,
+        z_index: layout.z_index,
+        rendered_box,
+        chrome,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::manifest::{ActionSpec, WidgetManifest, WidgetPermissions, WidgetSize};
+    use serde_json::json;
+    use std::collections::HashMap;
+
+    fn plain_manifest() -> WidgetManifest {
+        WidgetManifest {
+            schema_version: "1.0".into(),
+            id: "com.pulsehub.sample".into(),
+            name: "Sample".into(),
+            version: "0.1.0".into(),
+            author: "agent:test".into(),
+            renderer: RendererKind::CanvasWorker,
+            default_size: WidgetSize { w: 320, h: 180 },
+            topics: vec!["system.pulse".into()],
+            sources: vec![],
+            permissions: WidgetPermissions::default(),
+            config_schema: json!({}),
+            actions: vec![],
+        }
+    }
+
+    #[test]
+    fn canvas_layout_item_defaults_canvas_id_for_legacy_payloads() {
+        let legacy: CanvasLayoutItem = serde_json::from_value(json!({
+            "widgetId": "com.pulsehub.radar",
+            "x": 10.0,
+            "y": 20.0,
+            "w": 300,
+            "h": 180
+        }))
+        .expect("deserialize legacy layout");
+        assert_eq!(legacy.canvas_id, DEFAULT_CANVAS_ID);
+        assert!(legacy.visible);
+    }
+
+    #[test]
+    fn computes_rendered_box_and_chrome_for_widgets_with_and_without_actions() {
+        let manifest_no_actions = plain_manifest();
+        let pkg_plain = WidgetPackage {
+            manifest: manifest_no_actions.clone(),
+            logic_js: None,
+            view_js: "export function render() { return false; }".into(),
+            view_html: None,
+        };
+
+        let mut manifest_with_actions = manifest_no_actions;
+        manifest_with_actions.actions = vec![ActionSpec {
+            id: "ping".into(),
+            label: "Ping".into(),
+            action_type: "http_webhook".into(),
+            url: "http://127.0.0.1:4820/api/v1/health".into(),
+            method: "GET".into(),
+            requires_confirm: false,
+            headers: HashMap::new(),
+            body: None,
+            topic: None,
+        }];
+        let pkg_actions = WidgetPackage {
+            manifest: manifest_with_actions,
+            logic_js: None,
+            view_js: "export function render() { return false; }".into(),
+            view_html: None,
+        };
+
+        let layout = CanvasLayoutItem {
+            canvas_id: DEFAULT_CANVAS_ID.into(),
+            widget_id: pkg_plain.manifest.id.clone(),
+            x: 60.0,
+            y: 80.0,
+            w: 320,
+            h: 180,
+            visible: true,
+            z_index: 1,
+        };
+
+        let entry_plain = compute_rendered_layout_entry(&layout, Some(&pkg_plain));
+        assert_eq!(entry_plain.chrome.header_height, 30.0);
+        assert_eq!(entry_plain.chrome.action_bar_height, 0.0);
+        assert_eq!(entry_plain.chrome.border_px, 2.0);
+        assert_eq!(
+            entry_plain.rendered_box,
+            RenderedBox {
+                x: 60.0,
+                y: 80.0,
+                width: 322.0,
+                height: 212.0,
+            }
+        );
+
+        let entry_actions = compute_rendered_layout_entry(&layout, Some(&pkg_actions));
+        assert_eq!(entry_actions.chrome.action_bar_height, 40.0);
+        assert_eq!(
+            entry_actions.rendered_box,
+            RenderedBox {
+                x: 60.0,
+                y: 80.0,
+                width: 322.0,
+                height: 252.0,
+            }
+        );
+
+        let entry_missing = compute_rendered_layout_entry(&layout, None);
+        assert_eq!(entry_missing.rendered_box, entry_plain.rendered_box);
+    }
+}

@@ -1,0 +1,9 @@
+{
+  "order": 13,
+  "title": "每日研发简报（Rich Blocks）",
+  "description": "零自定义视图代码的高级 SchemaCard 示范：组合 tabs（Overview/Checklist/Notes）、row/grid、kpi、sparkline、progress、status_grid、table、checklist、log、markdown 与安全内嵌图片。",
+  "sourceSummary": "system_metrics + Bus (focus.timer / notes / kanban)",
+  "tokenNotes": "全量积木消费 --ph-* Tokens 与 --ph-card-* 卡片级覆盖，纯声明式 0 FPS",
+  "highlights": ["12 类 Rich Blocks", "3 视图分页切换", "可持久化 Checklist"],
+  "starter": false
+}

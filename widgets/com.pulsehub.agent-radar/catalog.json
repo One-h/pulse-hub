@@ -1,0 +1,8 @@
+{
+  "order": 14,
+  "title": "本地 AI Agent 任务雷达（Agent Monitor）",
+  "description": "只读监控 Claude Code、Codex、AGY 与 OpenCode 的执行中（Running）与待回复（Waiting）任务数，支持 Push Hook 即时汇聚。",
+  "sourceSummary": "agent_monitor + Push (agent.tasks.status / agent.tasks.push)",
+  "tokenNotes": "Rich Block Schema 消费 --ph-* Tokens 与卡片级覆盖，零网络/零命令权限，静止 0 FPS",
+  "starter": false
+}

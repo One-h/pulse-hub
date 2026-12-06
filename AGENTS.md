@@ -74,6 +74,11 @@
 - **日志脱敏**：统一使用 `tracing` 结构化日志，严禁输出 Secret、Authorization Header 或未脱敏的敏感 Payload。
 - **AI 产物零豁免**：Agent 通过 MCP 生成或修改的卡片代码必须通过与人工插件完全一致的 Schema 校验、静态扫描与沙箱试跑。
 - **测试门禁**：所有改动必须按 [CONTRIBUTING.md](./CONTRIBUTING.md) 补齐对应层级的 L1–L3 测试并通过 CI。
+- **模块化放置规范（防热点冲突）**：
+  - **样式隔离**：禁止向 `src/styles.css` 追加业务样式；新功能须创建独立的 `src/styles/<feature>.css` 并由所属组件直接 `import`（核心基础样式已拆分至 `src/styles/*.css`）。
+  - **前端 Hook 与组件边界**：`src/App.tsx` 与 `src/components/HybridCanvas.tsx` 仅保留顶层编排；新增领域状态、手势或副作用须抽离为独立 `src/hooks/use<Domain>.ts` 与专注子组件。
+  - **扩展点注册 / 自动发现**：新增内置示例卡片须置于 `widgets/<widget-id>/`（含 `manifest.json` 与可选 `catalog.json`）由 `src/widgets/builtinCatalog.ts` 自动发现；新增设置页签须在 `src/components/settings/` 新增独立组件并在 `tabRegistry.tsx` 声明注册。
+  - **Rust 契约分层**：`crates/widget-pkg/src/lib.rs` 仅作为模块声明与 `pub use` 重导出根；新领域模型与校验逻辑须按域放入 `manifest.rs`、`sources.rs`、`layout.rs`、`desktop.rs`、`package.rs`、`config.rs` 或 `error.rs`。
 
 ---
 

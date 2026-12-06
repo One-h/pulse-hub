@@ -1,0 +1,312 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { invoke } from '@tauri-apps/api/core';
+import { CanvasSyncCoordinator } from '../canvas-runtime/canvasSync';
+import { globalCanvasWorkerPool } from '../canvas-runtime/CanvasWorkerPool';
+import { globalHtmlSandboxPool } from '../canvas-runtime/HtmlSandboxPool';
+import type { CanvasInfo, DesktopSettings, EdgeDirection } from '../generated/protocol';
+import {
+  applyFramelessGlassToDom,
+  DEFAULT_DESKTOP_SETTINGS,
+  EDGE_DIRECTION_META,
+  findHotkeyConflict,
+  loadPreviewDesktopSettings,
+  savePreviewDesktopSettings,
+  type DesktopStateDto,
+  type EdgeHotkeysStatus,
+} from '../theme/desktopConfig';
+import {
+  applyThemeTokensToDom,
+  loadSavedThemeId,
+  saveThemeId,
+  THEMES,
+  type ThemeId,
+} from '../theme/tokens';
+import type { ToastTone } from './useAgentSession';
+
+export function isTauriRuntime(): boolean {
+  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+}
+
+export interface UseDesktopSettingsParams {
+  initialCanvases: CanvasInfo[];
+  initialActiveEdge?: EdgeDirection | null;
+  initialFramelessGlass?: boolean;
+  onActiveCanvasChangeRef: React.MutableRefObject<((nextCanvasId: string) => void) | null>;
+  onWindowHiddenRef: React.MutableRefObject<(() => void) | null>;
+  showToast: (message: string, tone?: ToastTone) => void;
+}
+
+export function useDesktopSettings({
+  initialCanvases,
+  initialActiveEdge = null,
+  initialFramelessGlass,
+  onActiveCanvasChangeRef,
+  onWindowHiddenRef,
+  showToast,
+}: UseDesktopSettingsParams) {
+  const [themeId, setThemeId] = useState<ThemeId>(() => loadSavedThemeId());
+  const activeTheme = THEMES[themeId];
+  const activeThemeRef = useRef(activeTheme);
+  activeThemeRef.current = activeTheme;
+
+  const [desktopSettings, setDesktopSettings] = useState<DesktopSettings>(() => {
+    const base = isTauriRuntime()
+      ? DEFAULT_DESKTOP_SETTINGS
+      : (() => {
+          const loaded = loadPreviewDesktopSettings();
+          return initialCanvases.some((c) => c.id === loaded.activeCanvasId)
+            ? loaded
+            : { ...loaded, activeCanvasId: initialCanvases[0]?.id ?? 'default' };
+        })();
+    return initialFramelessGlass !== undefined
+      ? { ...base, framelessGlass: initialFramelessGlass }
+      : base;
+  });
+  const desktopSettingsRef = useRef<DesktopSettings>(desktopSettings);
+  const canvasSyncRef = useRef<CanvasSyncCoordinator | null>(null);
+  if (!canvasSyncRef.current) {
+    canvasSyncRef.current = new CanvasSyncCoordinator(desktopSettings.activeCanvasId);
+  }
+  const activeCanvasId = desktopSettings.activeCanvasId;
+  const activeCanvasIdRef = useRef<string>(activeCanvasId);
+  activeCanvasIdRef.current = activeCanvasId;
+
+  const [hotkeyRegistered, setHotkeyRegistered] = useState(false);
+  const [hotkeyError, setHotkeyError] = useState<string | null>(null);
+  const [edgeHotkeys, setEdgeHotkeys] = useState<EdgeHotkeysStatus | null>(null);
+  const [edgeErrors, setEdgeErrors] = useState<Partial<Record<EdgeDirection, string>>>({});
+  const [activeEdge, setActiveEdge] = useState<EdgeDirection | null>(initialActiveEdge);
+
+  const [documentHidden, setDocumentHidden] = useState(() =>
+    typeof document !== 'undefined' ? document.hidden : false,
+  );
+  const [nativeWindowHidden, setNativeWindowHidden] = useState(false);
+  const windowHidden = documentHidden || nativeWindowHidden;
+  const windowHiddenRef = useRef(windowHidden);
+  windowHiddenRef.current = windowHidden;
+  const [lowPower, setLowPower] = useState(false);
+
+  const commitDesktopSettingsState = useCallback(
+    (next: DesktopSettings, prevCanvasId: string) => {
+      desktopSettingsRef.current = next;
+      setDesktopSettings(next);
+      if (next.activeCanvasId !== prevCanvasId) {
+        onActiveCanvasChangeRef.current?.(next.activeCanvasId);
+      }
+    },
+    [onActiveCanvasChangeRef],
+  );
+
+  const applyDesktopSettings = useCallback(
+    (nextOrUpdater: DesktopSettings | ((prev: DesktopSettings) => DesktopSettings)) => {
+      const prev = desktopSettingsRef.current;
+      const next = typeof nextOrUpdater === 'function' ? nextOrUpdater(prev) : nextOrUpdater;
+      canvasSyncRef.current?.syncActiveCanvasId(next.activeCanvasId);
+      commitDesktopSettingsState(next, prev.activeCanvasId);
+      return next;
+    },
+    [commitDesktopSettingsState],
+  );
+
+  useEffect(() => {
+    applyThemeTokensToDom(activeTheme);
+    saveThemeId(themeId);
+  }, [activeTheme, themeId]);
+
+  useEffect(() => {
+    applyFramelessGlassToDom(desktopSettings.framelessGlass);
+    if (!isTauriRuntime()) {
+      savePreviewDesktopSettings(desktopSettings);
+    }
+  }, [desktopSettings]);
+
+  useEffect(() => {
+    if (windowHidden) {
+      globalCanvasWorkerPool.freezeAll();
+      onWindowHiddenRef.current?.();
+    }
+  }, [onWindowHiddenRef, windowHidden]);
+
+  useEffect(() => {
+    globalHtmlSandboxPool.setMaxActive(desktopSettings.maxActiveHtmlSandboxes);
+  }, [desktopSettings.maxActiveHtmlSandboxes]);
+
+  const markWindowVisibleFromFrontend = useCallback(() => {
+    if (typeof document !== 'undefined' && document.hidden) {
+      return;
+    }
+    setDocumentHidden(false);
+    setNativeWindowHidden(false);
+    if (isTauriRuntime()) {
+      void invoke('set_window_hidden', { hidden: false }).catch(() => {});
+    }
+  }, []);
+
+  useEffect(() => {
+    const syncFromDocument = () => {
+      const hidden = document.hidden;
+      setDocumentHidden(hidden);
+      if (!hidden) {
+        setNativeWindowHidden(false);
+      }
+      if (isTauriRuntime()) {
+        void invoke('set_window_hidden', { hidden }).catch(() => {});
+      }
+    };
+    const onWindowFocus = () => {
+      setLowPower(false);
+      markWindowVisibleFromFrontend();
+    };
+    syncFromDocument();
+    document.addEventListener('visibilitychange', syncFromDocument);
+    window.addEventListener('focus', onWindowFocus);
+    return () => {
+      document.removeEventListener('visibilitychange', syncFromDocument);
+      window.removeEventListener('focus', onWindowFocus);
+    };
+  }, [markWindowVisibleFromFrontend]);
+
+  const refreshDesktopState = useCallback(async () => {
+    if (!isTauriRuntime()) return;
+    const sync = canvasSyncRef.current;
+    const reqSeq = sync?.nextSettingsSeq() ?? 0;
+    try {
+      const dto = await invoke<DesktopStateDto>('get_desktop_state');
+      if (!sync || sync.isLatestSettingsSeq(reqSeq)) {
+        const resolved = sync ? sync.resolveEffectiveDesktopSettings(dto.settings) : dto.settings;
+        commitDesktopSettingsState(resolved, desktopSettingsRef.current.activeCanvasId);
+      }
+      setHotkeyRegistered(dto.hotkeyRegistered);
+      setHotkeyError(dto.hotkeyError ?? null);
+      setEdgeHotkeys(dto.edgeHotkeys ?? null);
+      setActiveEdge(dto.activeEdge ?? null);
+      const hasDomFocus =
+        typeof document !== 'undefined' &&
+        !document.hidden &&
+        typeof document.hasFocus === 'function' &&
+        document.hasFocus();
+      if (dto.windowHidden && hasDomFocus) {
+        setDocumentHidden(false);
+        setNativeWindowHidden(false);
+        void invoke('set_window_hidden', { hidden: false }).catch(() => {});
+        return { ...dto, windowHidden: false };
+      }
+      setNativeWindowHidden(dto.windowHidden);
+      return dto;
+    } catch {
+      return undefined;
+    }
+  }, [commitDesktopSettingsState]);
+
+  const handleUpdateDesktopSettings = useCallback(
+    async (
+      nextOrUpdater: DesktopSettings | ((prev: DesktopSettings) => DesktopSettings),
+      targetEdge: EdgeDirection | null = null,
+    ): Promise<boolean> => {
+      const prevSnapshot = desktopSettingsRef.current;
+      const next =
+        typeof nextOrUpdater === 'function' ? nextOrUpdater(prevSnapshot) : nextOrUpdater;
+
+      if (!isTauriRuntime()) {
+        const conflict = findHotkeyConflict(next);
+        if (conflict) {
+          if (conflict.edge) {
+            setEdgeErrors((prev) => ({ ...prev, [conflict.edge as EdgeDirection]: conflict.message }));
+          } else {
+            setHotkeyError(conflict.message);
+          }
+          showToast(conflict.message, 'error');
+          return false;
+        }
+
+        applyDesktopSettings(next);
+        setHotkeyError(null);
+        if (targetEdge) {
+          setEdgeErrors((prev) => {
+            const copy = { ...prev };
+            delete copy[targetEdge];
+            return copy;
+          });
+        } else {
+          setEdgeErrors({});
+        }
+
+        if (next.alwaysOnTop !== prevSnapshot.alwaysOnTop) {
+          showToast(next.alwaysOnTop ? '已开启窗口置顶（Always-on-Top）' : '已取消窗口置顶');
+        } else if (next.framelessGlass !== prevSnapshot.framelessGlass) {
+          showToast(next.framelessGlass ? '已开启无边框半透明玻璃态' : '已恢复常规窗口边框');
+        } else if (targetEdge) {
+          const meta = EDGE_DIRECTION_META[targetEdge];
+          showToast(`已更新${meta.label}配置`, 'success');
+        } else if (next.globalHotkey !== prevSnapshot.globalHotkey) {
+          showToast(`已更新全局快捷键：${next.globalHotkey}`);
+        }
+        return true;
+      }
+
+      try {
+        const saved = await invoke<DesktopSettings>('update_desktop_settings', { settings: next });
+        const sync = canvasSyncRef.current;
+        const prevCanvasId = desktopSettingsRef.current.activeCanvasId;
+        const resolved = sync ? sync.resolveEffectiveDesktopSettings(saved) : saved;
+        sync?.nextSettingsSeq();
+        commitDesktopSettingsState(resolved, prevCanvasId);
+        setHotkeyError(null);
+        if (targetEdge) {
+          setEdgeErrors((prev) => {
+            const copy = { ...prev };
+            delete copy[targetEdge];
+            return copy;
+          });
+        } else {
+          setEdgeErrors({});
+        }
+        await refreshDesktopState();
+        return true;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (targetEdge) {
+          setEdgeErrors((prev) => ({ ...prev, [targetEdge]: msg }));
+        } else {
+          setHotkeyError(msg);
+        }
+        await refreshDesktopState();
+        showToast(msg, 'error');
+        return false;
+      }
+    },
+    [applyDesktopSettings, commitDesktopSettingsState, refreshDesktopState, showToast],
+  );
+
+  return {
+    themeId,
+    setThemeId,
+    activeTheme,
+    activeThemeRef,
+    desktopSettings,
+    desktopSettingsRef,
+    canvasSyncRef,
+    activeCanvasId,
+    activeCanvasIdRef,
+    hotkeyRegistered,
+    setHotkeyRegistered,
+    hotkeyError,
+    setHotkeyError,
+    edgeHotkeys,
+    setEdgeHotkeys,
+    edgeErrors,
+    activeEdge,
+    setActiveEdge,
+    setDocumentHidden,
+    setNativeWindowHidden,
+    windowHidden,
+    windowHiddenRef,
+    lowPower,
+    setLowPower,
+    markWindowVisibleFromFrontend,
+    commitDesktopSettingsState,
+    applyDesktopSettings,
+    refreshDesktopState,
+    handleUpdateDesktopSettings,
+  };
+}

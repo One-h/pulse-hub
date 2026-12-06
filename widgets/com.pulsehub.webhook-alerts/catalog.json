@@ -1,0 +1,8 @@
+{
+  "order": 7,
+  "title": "Webhook 与告警动态流",
+  "description": "结合 http_poll 本地网关健康探针与多主题 Push 事件流，汇总 CI 构建与告警时间线。",
+  "sourceSummary": "http_poll + Push (alerts.webhook / ci.build)",
+  "tokenNotes": "消费 --ph-* Tokens（danger / warning / success），支持 overrideBg / overrideAccent",
+  "starter": false
+}

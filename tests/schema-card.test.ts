@@ -404,7 +404,7 @@ describe('L2: Markdown & Image XSS / Network Permission Security', () => {
       'utf8',
     );
     const stylesCss = fs.readFileSync(
-      path.join(process.cwd(), 'src/styles.css'),
+      path.join(process.cwd(), 'src/styles/schema-card.css'),
       'utf8',
     );
 

@@ -501,7 +501,10 @@ describe('L1: Event Bus Topology Edge Derivation, Filtering & Burst Coalescing (
     expect(dockHtml).toContain('data-pulse-topology-toggle="true"');
     expect(dockHtml).toContain('aria-pressed="true"');
 
-    const css = fs.readFileSync(path.join(process.cwd(), 'src/styles.css'), 'utf8');
+    const css = [
+      fs.readFileSync(path.join(process.cwd(), 'src/styles/canvas.css'), 'utf8'),
+      fs.readFileSync(path.join(process.cwd(), 'src/styles/widget-frame.css'), 'utf8'),
+    ].join('\n');
     const pulseCanvasBlock = css.match(/\.global-pulse-canvas\s*\{[^}]*\}/)?.[0] ?? '';
     const stageBlock = css.match(/\.hybrid-canvas-stage\s*\{[^}]*\}/)?.[0] ?? '';
     const pulseZ = Number(pulseCanvasBlock.match(/z-index:\s*(\d+)/)?.[1] ?? -1);
