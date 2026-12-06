@@ -2881,6 +2881,7 @@ dependencies = [
  "axum",
  "core-bus",
  "core-protocol",
+ "objc2-app-kit",
  "serde",
  "serde_json",
  "tauri",

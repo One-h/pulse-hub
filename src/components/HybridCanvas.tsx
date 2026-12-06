@@ -26,10 +26,12 @@ import {
   type ViewportState,
   zoomViewportAt,
 } from '../canvas-runtime/Viewport';
+import { computeEdgeAdaptedLayout } from '../canvas-runtime/AutoLayout';
 import type {
   ActionExecutionOutcome,
   ActionSpec,
   CanvasLayoutItem,
+  EdgeDirection,
   WidgetBundleDto,
 } from '../generated/protocol';
 import type { TargetWidgetContext } from '../theme/agentConfig';
@@ -49,6 +51,8 @@ export interface PulseSignal {
 
 interface HybridCanvasProps {
   activeCanvasId: string;
+  activeEdge?: EdgeDirection | null;
+  edgeAutoAdapt?: boolean;
   bundles: WidgetBundleDto[];
   states: Record<string, Record<string, unknown>>;
   tokens: DesignTokens;
@@ -67,6 +71,7 @@ interface HybridCanvasProps {
   onSelectionCountChange?: (count: number) => void;
   onLayoutChange: (item: CanvasLayoutItem, options?: { persist?: boolean }) => void;
   onBatchLayoutChange?: (items: CanvasLayoutItem[], options?: { persist?: boolean }) => void;
+  onUpdateWidgetState?: (widgetId: string, nextState: Record<string, unknown>) => void;
   onOpenConfig: (bundle: WidgetBundleDto) => void;
   onTriggerAction: (bundle: WidgetBundleDto, action: ActionSpec) => void;
   onTriggerActionById: (widgetId: string, actionId: string) => { ok: boolean; error?: string };
@@ -135,11 +140,15 @@ type PointerGesture =
 
 function isInteractiveElement(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;
-  return Boolean(target.closest('button, a, input, textarea, select, [role="button"]'));
+  return Boolean(
+    target.closest('button, a, input, textarea, select, [role="button"], [role="tab"]'),
+  );
 }
 
 export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   activeCanvasId,
+  activeEdge = null,
+  edgeAutoAdapt = false,
   bundles,
   states,
   tokens,
@@ -158,6 +167,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   onSelectionCountChange,
   onLayoutChange,
   onBatchLayoutChange,
+  onUpdateWidgetState,
   onOpenConfig,
   onTriggerAction,
   onTriggerActionById,
@@ -167,6 +177,11 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   onExportWidget,
   onDeleteWidget,
 }) => {
+  const [viewportSize, setViewportSize] = useState<{ width: number; height: number }>(() =>
+    typeof window !== 'undefined'
+      ? { width: window.innerWidth, height: window.innerHeight }
+      : { width: 1280, height: 800 },
+  );
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [isPanning, setIsPanning] = useState(false);
   const [isMarquee, setIsMarquee] = useState(false);
@@ -182,7 +197,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
     h: number;
   } | null>(null);
 
-  const visibleBundles = useMemo(
+  const rawVisibleBundles = useMemo(
     () =>
       bundles.filter(
         (b): b is WidgetBundleDto & { layout: CanvasLayoutItem } =>
@@ -190,6 +205,32 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
       ),
     [bundles, activeCanvasId],
   );
+
+  const isEdgeAdapted = Boolean(activeEdge && edgeAutoAdapt);
+  const visibleBundles = useMemo(() => {
+    if (!activeEdge || !edgeAutoAdapt) {
+      return rawVisibleBundles;
+    }
+    const adapted = computeEdgeAdaptedLayout(
+      rawVisibleBundles,
+      activeEdge,
+      viewportSize.width,
+      viewportSize.height,
+      activeCanvasId,
+    );
+    const byId = new Map(adapted.map((item) => [item.widgetId, item]));
+    return rawVisibleBundles.map((b) => ({
+      ...b,
+      layout: byId.get(b.package.manifest.id) ?? b.layout,
+    }));
+  }, [
+    rawVisibleBundles,
+    activeEdge,
+    edgeAutoAdapt,
+    viewportSize.width,
+    viewportSize.height,
+    activeCanvasId,
+  ]);
 
   const visibleIdSet = useMemo(
     () => new Set(visibleBundles.map((b) => b.package.manifest.id)),
@@ -305,6 +346,18 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   useEffect(() => {
     onSelectionCountChange?.(selectedIds.size);
   }, [selectedIds, onSelectionCountChange]);
+
+  useEffect(() => {
+    const onResize = () => {
+      setViewportSize({ width: window.innerWidth, height: window.innerHeight });
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  useEffect(() => {
+    onViewportChangeRef.current({ offsetX: 0, offsetY: 0, scale: 1 });
+  }, [activeEdge, edgeAutoAdapt]);
 
   // Release body lock and window listeners on unmount
   useEffect(() => {
@@ -756,6 +809,33 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
 
   const handleWheel: React.WheelEventHandler<HTMLDivElement> = (e) => {
     e.preventDefault();
+    if (isEdgeAdapted && !e.ctrlKey && !e.metaKey) {
+      if (activeEdge === 'left' || activeEdge === 'right') {
+        const totalBottom = visibleBundles.reduce(
+          (max, b) => Math.max(max, b.layout.y + b.layout.h + 80),
+          viewportSize.height,
+        );
+        const minOffsetY = Math.min(0, viewportSize.height - totalBottom);
+        onViewportChange((prev) => ({
+          ...prev,
+          offsetX: 0,
+          offsetY: Math.max(minOffsetY, Math.min(0, prev.offsetY - e.deltaY)),
+        }));
+      } else {
+        const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+        const totalRight = visibleBundles.reduce(
+          (max, b) => Math.max(max, b.layout.x + b.layout.w + 32),
+          viewportSize.width,
+        );
+        const minOffsetX = Math.min(0, viewportSize.width - totalRight);
+        onViewportChange((prev) => ({
+          ...prev,
+          offsetY: 0,
+          offsetX: Math.max(minOffsetX, Math.min(0, prev.offsetX - delta)),
+        }));
+      }
+      return;
+    }
     const factor = e.deltaY < 0 ? 1.08 : 0.92;
     onViewportChange((prev) => zoomViewportAt(prev, factor, e.clientX, e.clientY));
   };
@@ -1047,7 +1127,16 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
                 ) : bundle.package.manifest.renderer === 'svg' ? (
                   <SvgCard title={bundle.package.manifest.name} state={widgetState} />
                 ) : (
-                  <SchemaCard title={bundle.package.manifest.name} state={widgetState} />
+                  <SchemaCard
+                    title={bundle.package.manifest.name}
+                    state={widgetState}
+                    permissions={bundle.package.manifest.permissions}
+                    onStateChange={
+                      onUpdateWidgetState
+                        ? (nextState) => onUpdateWidgetState(id, nextState)
+                        : undefined
+                    }
+                  />
                 )}
               </div>
 

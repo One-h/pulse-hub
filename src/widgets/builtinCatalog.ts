@@ -22,6 +22,10 @@ import webhookManifestRaw from '../../widgets/com.pulsehub.webhook-alerts/manife
 import webhookLogicJs from '../../widgets/com.pulsehub.webhook-alerts/logic.js?raw';
 import webhookViewJs from '../../widgets/com.pulsehub.webhook-alerts/view.js?raw';
 
+import opsCockpitManifestRaw from '../../widgets/com.pulsehub.ops-cockpit/manifest.json?raw';
+import opsCockpitLogicJs from '../../widgets/com.pulsehub.ops-cockpit/logic.js?raw';
+import opsCockpitViewJs from '../../widgets/com.pulsehub.ops-cockpit/view.js?raw';
+
 import sprintManifestRaw from '../../widgets/com.pulsehub.sprint-planner/manifest.json?raw';
 import sprintLogicJs from '../../widgets/com.pulsehub.sprint-planner/logic.js?raw';
 import sprintViewHtml from '../../widgets/com.pulsehub.sprint-planner/view.html?raw';
@@ -114,6 +118,15 @@ export const BUILTIN_WIDGET_CATALOG: BuiltinWidgetEntry[] = [
     tokenNotes: '消费 --ph-* Tokens（danger / warning / success），支持 overrideBg / overrideAccent',
     starter: false,
     package: buildPackage(webhookManifestRaw, webhookLogicJs, webhookViewJs),
+  },
+  {
+    id: 'com.pulsehub.ops-cockpit',
+    title: '服务运维驾驶舱（Rich Blocks）',
+    description: 'Rich Block Schema 示范卡片，组合 KPI、进度条、趋势图、状态矩阵、表格、日志、Markdown、图片与可持久化待办清单。',
+    sourceSummary: 'system_metrics + Push (ops.cockpit / ci.build)',
+    tokenNotes: '全量积木消费 --ph-* Tokens 与 --ph-card-* 卡片级覆盖，静止 0 FPS',
+    starter: false,
+    package: buildPackage(opsCockpitManifestRaw, opsCockpitLogicJs, opsCockpitViewJs),
   },
   {
     id: 'com.pulsehub.sprint-planner',

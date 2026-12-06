@@ -8,7 +8,7 @@ import path from 'node:path';
 const USAGE = `Usage: pnpm evidence:capture -- --out <path.png> [options]
 
 Options:
-  --out <path>          Output PNG path (required, e.g. docs/pr-evidence/issue-25.png)
+  --out <path>          Output PNG path (required, e.g. test-results/issue-25-overview.png; do not commit to git)
   --url <url>           Attach to an already running URL instead of starting vite preview
   --width <px>          Viewport width (default: 1280)
   --height <px>         Viewport height (default: 800)
@@ -19,6 +19,9 @@ Options:
   --eval <js>           Evaluate a JS expression before capture (repeatable)
   --allow-errors        Do not exit non-zero if console/page errors occur
   --help                Show this help
+
+Upload captured evidence to the pr-evidence Release (never commit to git):
+  gh release upload pr-evidence <filename> --repo One-h/pulse-hub --clobber
 `;
 
 function parseArgs(argv) {

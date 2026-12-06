@@ -4,15 +4,25 @@
 
 - **关联 Issue**：Closes #
 - **所属模块**：`widget-pkg` / `core-bus` / `core-protocol` / `canvas-runtime` / `desktop-shell` / `widgets` / `docs` / `ci`
-- **开发 Worktree 分支**：`feat/issue-<id>-<slug>` 或 `fix/issue-<id>-<slug>`
+- **开发 Worktree 分支**：`feat/issue-<id>-<slug>` / `fix/issue-<id>-<slug>` / `docs/issue-<id>-<slug>`
 
 ---
 
 ## 视觉验收证据（截图 / GIF / 录屏，UI 与动效变更必填）
 
-<!-- 请直接粘贴截图、GIF 或录制视频；若为纯后端/协议 PR，请说明并附 E2E 运行输出 -->
+<!--
+严禁将临时 PR 验收截图、GIF 或录屏提交进代码分支或 main！
+请使用以下任一方式附带视觉证据：
+1. GitHub 网页端直接拖拽图片/视频至本区域（由 GitHub user-attachments 托管）。
+2. Agent / CLI 先按 `issue-<id>-<desc>.png`（或 .gif/.mp4）命名上传至 pr-evidence Release：
+   gh release upload pr-evidence issue-<id>-<desc>.png --repo One-h/pulse-hub --clobber
+   再在下方内联引用：
+   ![desc](https://github.com/One-h/pulse-hub/releases/download/pr-evidence/issue-<id>-<desc>.png)
+若为纯后端 / 协议 / 文档 PR，请说明并附测试或检查输出。
+-->
 
-- [ ] 已附带真实截图 / GIF / 录屏（或明确标注「纯后端变更，无 UI 改动」）
+- [ ] 已附带真实截图 / GIF / 录屏（或明确标注「纯后端/文档变更，无 UI 改动」）
+- [ ] 未将临时验收截图 / GIF / 录屏提交进代码分支或 `main`（已托管于 `pr-evidence` Release 或 GitHub `user-attachments`）
 
 ---
 

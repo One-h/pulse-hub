@@ -89,9 +89,19 @@
 2. **真实 E2E 与 UI 验收（禁止只靠单测交差）**：
    - 涉及交互、渲染、动画、主题、布局或卡片展示的改动，必须在本地真实启动应用或浏览器完成视觉与交互验收，确保 0 控制台报错、功能真实可用。
    - 涉及 ACP / MCP / Push / Pull / `local_command` 的改动，必须跑通真实端到端测试。
-3. **PR 强制附带视觉证据与 Issue 关联**：
+3. **PR 强制附带视觉证据与 Issue 关联（严禁提交截图进 Git）**：
    - PR 正文必须包含 `Closes #<id>`。
    - **凡涉及 UI、样式、动效或卡片渲染的 PR，必须在 PR 描述中附带真实截图、GIF 或录屏视频**，否则视为未完成验收、禁止合入。
+   - **严禁将临时 PR 验收截图、GIF 或录屏提交进任何代码分支或 `main`**（禁止提交 `docs/pr-evidence/` 或临时媒体文件到仓库）：
+     - **Agent / CLI 方式**：将截图先输出到临时目录或已忽略目录（如 `test-results/issue-<id>-<desc>.png`），按 `issue-<id>-<desc>.png`（或 `.gif` / `.mp4`）命名，提交 PR 前上传至专用 `pr-evidence` pre-release：
+       ```bash
+       gh release upload pr-evidence issue-<id>-<desc>.png --repo One-h/pulse-hub --clobber
+       ```
+       并在 PR 正文内联引用 Release 附件链接：
+       ```markdown
+       ![desc](https://github.com/One-h/pulse-hub/releases/download/pr-evidence/issue-<id>-<desc>.png)
+       ```
+     - **人工网页方式**：直接在 GitHub 网页端编辑 PR 时拖拽上传（由 GitHub `user-attachments` 托管，同样不进入 Git 历史）。
    - 纯后端 / 协议 / 规则 PR 需附带关键测试或运行输出证据。
 4. **交接与合入边界**：
    - 验证通过后推送分支并提交 PR，等待人工 Review 合并；未获明确授权不得自行 merge `main`。

@@ -1,0 +1,37 @@
+{
+  "schemaVersion": "1.0",
+  "id": "com.pulsehub.ops-cockpit",
+  "name": "Service Ops Cockpit",
+  "version": "0.1.0",
+  "author": "pulse-hub",
+  "renderer": "schema",
+  "defaultSize": { "w": 460, "h": 520 },
+  "topics": ["ops.cockpit", "ci.build"],
+  "sources": [
+    {
+      "id": "ops-host-metrics",
+      "type": "system_metrics",
+      "intervalSec": 5,
+      "topic": "ops.cockpit",
+      "metrics": ["cpu", "memory"]
+    }
+  ],
+  "permissions": {
+    "network": [],
+    "commands": []
+  },
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "clusterName": {
+        "type": "string",
+        "title": "集群名称",
+        "default": "prod-us-west"
+      },
+      "overrideBg": { "type": "string" },
+      "overrideAccent": { "type": "string" },
+      "overrideBorder": { "type": "string" }
+    }
+  },
+  "actions": []
+}

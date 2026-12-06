@@ -1,11 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
+import { computeEdgeAdaptedLayout } from '../src/canvas-runtime/AutoLayout';
 import { CanvasWorkerPool } from '../src/canvas-runtime/CanvasWorkerPool';
 import { FrameBudgetController } from '../src/canvas-runtime/FrameBudgetController';
+import { DEMO_WIDGETS } from '../src/demo/previewData';
+import type { WidgetBundleDto } from '../src/generated/protocol';
 import {
+  createDefaultEdgeSummonConfig,
   DEFAULT_DESKTOP_SETTINGS,
+  findHotkeyConflict,
   formatHotkeyDisplay,
   HOTKEY_PRESETS,
   keyboardEventToHotkey,
+  sanitizeEdgeSummonConfig,
 } from '../src/theme/desktopConfig';
 
 describe('L1: Desktop Polish, Tray Freeze & Global Hotkey Config', () => {
@@ -115,5 +121,119 @@ describe('L1: Desktop Polish, Tray Freeze & Global Hotkey Config', () => {
     expect(budget.getEffectiveFps()).toBe(60);
     pool.register('com.pulsehub.pulse-radar', { terminate: vi.fn() }, vi.fn());
     expect(pool.activeCount()).toBe(1);
+  });
+
+  it('provides disabled-by-default 4-edge defaults, arrow key capture, and conflict detection', () => {
+    const edges = DEFAULT_DESKTOP_SETTINGS.edgeSummon;
+    expect(edges.left.enabled).toBe(false);
+    expect(edges.right.enabled).toBe(false);
+    expect(edges.top.enabled).toBe(false);
+    expect(edges.bottom.enabled).toBe(false);
+    expect(edges.left.sizePercent).toBe(30);
+    expect(edges.right.sizePercent).toBe(30);
+    expect(edges.top.sizePercent).toBe(35);
+    expect(edges.bottom.sizePercent).toBe(35);
+
+    expect(
+      keyboardEventToHotkey({
+        key: 'ArrowLeft',
+        code: 'ArrowLeft',
+        ctrlKey: false,
+        metaKey: true,
+        altKey: true,
+        shiftKey: false,
+      }),
+    ).toBe('CommandOrControl+Alt+ArrowLeft');
+
+    expect(formatHotkeyDisplay('CommandOrControl+Alt+ArrowLeft', 'MacIntel')).toBe('⌘⌥←');
+    expect(formatHotkeyDisplay('CommandOrControl+Alt+ArrowRight', 'Win32')).toBe('Ctrl+Alt+→');
+
+    const sanitized = sanitizeEdgeSummonConfig({
+      left: {
+        enabled: true,
+        hotkey: 'Alt+1',
+        canvasId: 'focus',
+        sizePercent: 10,
+        autoHideOnBlur: true,
+        autoAdaptLayout: true,
+      },
+      top: {
+        enabled: true,
+        hotkey: 'Alt+2',
+        canvasId: 'default',
+        sizePercent: 95,
+        autoHideOnBlur: false,
+        autoAdaptLayout: true,
+      },
+    });
+    expect(sanitized.left.sizePercent).toBe(20);
+    expect(sanitized.top.sizePercent).toBe(60);
+
+    // Detects conflict with main global hotkey and between enabled edges
+    const conflictMain = {
+      ...DEFAULT_DESKTOP_SETTINGS,
+      edgeSummon: {
+        ...createDefaultEdgeSummonConfig(),
+        left: {
+          ...createDefaultEdgeSummonConfig().left,
+          enabled: true,
+          hotkey: DEFAULT_DESKTOP_SETTINGS.globalHotkey,
+        },
+      },
+    };
+    expect(findHotkeyConflict(conflictMain)?.edge).toBe('left');
+
+    const conflictEdges = {
+      ...DEFAULT_DESKTOP_SETTINGS,
+      edgeSummon: {
+        ...createDefaultEdgeSummonConfig(),
+        left: {
+          ...createDefaultEdgeSummonConfig().left,
+          enabled: true,
+          hotkey: 'Alt+1',
+        },
+        right: {
+          ...createDefaultEdgeSummonConfig().right,
+          enabled: true,
+          hotkey: 'alt+1',
+        },
+      },
+    };
+    expect(findHotkeyConflict(conflictEdges)?.edge).toBe('right');
+  });
+
+  it('adapts wide multi-column cards to single column in vertical edge drawers and horizontal strip in top/bottom drawers', () => {
+    const wideBundles: WidgetBundleDto[] = DEMO_WIDGETS.map((pkg, idx) => ({
+      package: pkg,
+      state: null,
+      layout: {
+        canvasId: 'default',
+        widgetId: pkg.manifest.id,
+        x: idx === 0 ? 64 : 520,
+        y: 92,
+        w: 360,
+        h: 220,
+        visible: true,
+        zIndex: idx + 1,
+      },
+    }));
+
+    // Left vertical drawer (384px wide) must stack single-column within viewport width
+    const leftAdapted = computeEdgeAdaptedLayout(wideBundles, 'left', 384, 800, 'default');
+    expect(leftAdapted).toHaveLength(2);
+    for (const item of leftAdapted) {
+      expect(item.x).toBe(16);
+      expect(item.x + item.w).toBeLessThanOrEqual(384 - 16);
+    }
+    expect(leftAdapted[1].y).toBeGreaterThan(leftAdapted[0].y + leftAdapted[0].h);
+
+    // Top horizontal drawer (1280x280) lays cards side-by-side and caps height inside drawer
+    const topAdapted = computeEdgeAdaptedLayout(wideBundles, 'top', 1280, 280, 'default');
+    expect(topAdapted).toHaveLength(2);
+    expect(topAdapted[0].y).toBe(topAdapted[1].y);
+    expect(topAdapted[1].x).toBeGreaterThan(topAdapted[0].x + topAdapted[0].w);
+    for (const item of topAdapted) {
+      expect(item.y + item.h).toBeLessThanOrEqual(280 - 62);
+    }
   });
 });

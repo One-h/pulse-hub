@@ -3,7 +3,12 @@ import type { AutoLayoutStrategy } from '../canvas-runtime/AutoLayout';
 import type { CanvasInteractionMode } from '../canvas-runtime/canvasInteraction';
 import { isLayoutVisibleOnCanvas } from '../canvas-runtime/canvasSync';
 import { zoomViewportAt, type ViewportState } from '../canvas-runtime/Viewport';
-import type { CanvasInfo, WidgetBundleDto, WidgetPackage } from '../generated/protocol';
+import type {
+  CanvasInfo,
+  EdgeDirection,
+  WidgetBundleDto,
+  WidgetPackage,
+} from '../generated/protocol';
 import { BUILTIN_WIDGET_CATALOG } from '../widgets/builtinCatalog';
 import { CanvasSwitcher } from './CanvasSwitcher';
 
@@ -46,6 +51,8 @@ interface BottomDockProps {
   selectedCount: number;
   canvases: CanvasInfo[];
   activeCanvasId: string;
+  activeEdge?: EdgeDirection | null;
+  edgeAutoAdapt?: boolean;
   bundles: WidgetBundleDto[];
   galleryBusyId: string | null;
   onViewportChange: React.Dispatch<React.SetStateAction<ViewportState>>;
@@ -68,6 +75,8 @@ export const BottomDock: React.FC<BottomDockProps> = ({
   selectedCount,
   canvases,
   activeCanvasId,
+  activeEdge = null,
+  edgeAutoAdapt = false,
   bundles,
   galleryBusyId,
   onViewportChange,
@@ -258,6 +267,14 @@ export const BottomDock: React.FC<BottomDockProps> = ({
             <span className="zoom-sep" />
             <span className="dock-selection-pill" data-testid="selection-status">
               已选 {selectedCount}
+            </span>
+          </>
+        )}
+        {activeEdge && edgeAutoAdapt && (
+          <>
+            <span className="zoom-sep" />
+            <span className="zoom-edge-badge">
+              {activeEdge === 'left' || activeEdge === 'right' ? '单列适配' : '横排适配'}
             </span>
           </>
         )}

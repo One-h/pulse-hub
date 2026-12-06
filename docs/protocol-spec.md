@@ -138,6 +138,94 @@ export function render(ctx, state, dt, meta) {
 - **节流与静止 0 FPS**：主线程对 `pointermove` 按每帧最多 1 次（`<= 30Hz`，默认 34ms 间隔含尾随刷新）节流，并在 `pointerleave` 时取消待发 move；静止态卡片在 `move` / `click` / `leave` 唤醒单帧重绘后，只要 `render()` 返回 `false` 即刻回落 `0 FPS`。
 - **安全边界**：`onPointer` 返回的 `actionId` 仅在显式 `click` 时受理，且必须匹配 `manifest.actions` 并经过与按钮一致的 `permissions.network` 与 `requiresConfirm` 校验；`cursor` 仅允许标准 CSS 关键字，拦截 `url(...)` 外部请求。
 
+### 1.4 Rich Block Schema 契约（`schema` 模式）
+
+当 `manifest.renderer` 为 `"schema"` 时，`view.js` 仅需静态返回 `false`（`export function render() { return false; }`），前端由 `SchemaCard` 消费 `state` JSON 直接渲染声明式 UI，天然继承 4 套主题（Obsidian / Paper / Nordic Slate / Studio Amber）的 `--ph-*` Design Tokens、原生支持文本复制，且保持 **静止 0 FPS**。
+
+#### 卡片顶层状态字段（向后兼容 + 颜色覆盖）
+
+| 字段 | 类型 | 说明 |
+| :--- | :--- | :--- |
+| `title` / `subtitle` | `string?` | 卡片标题与副标题（缺省回退至 `manifest.name`） |
+| `badge` / `badgeTone` | `string?` | 右上角状态徽章及语义色调（`success` / `warning` / `danger` / `accent` / `muted`） |
+| `footer` | `string?` | 卡片底部元信息栏 |
+| `overrideBg` / `overrideAccent` / `overrideBorder` / `overrideText` | `string?` | 卡片级 CSS 颜色覆盖（注入 `--ph-card-*`；拦截 `url()`、`expression()` 等非安全值） |
+| `metrics` | `Array<{ label, value, tone? }>` | 向后兼容：传统键值对指标行 |
+| `items` | `Array<{ title, detail?, level?, time? }>` | 向后兼容：传统事件/文件列表流 |
+| `blocks` | `SchemaBlock[]` | **Rich Block Schema 积木数组**（可与 `metrics` / `items` 共存） |
+
+#### 核心积木类型（`state.blocks`）
+
+1. **指标与轻量可视化**：
+   - `kpi`：`{ type: "kpi", label, value, unit?, delta?, deltaTone?, tone?, hint? }` — 大号 `tabular-nums` 数字、单位、涨跌徽章与辅助说明。
+   - `progress`：`{ type: "progress", label, value, max?, detail?, tone?, showPercent? }` — 进度条 / 容量条（自动按 `value / max` 计算百分比，`max` 默认 `100`）。
+   - `sparkline`：`{ type: "sparkline", label?, values: number[], variant?: "area"|"line"|"bar", tone?, valueLabel?, min?, max?, height? }` — 纯静态 SVG 趋势折线 / 面积 / 柱状图（0 FPS）。
+   - `status_grid`：`{ type: "status_grid", label?, columns?, items: Array<{ label, status?, detail? }> }` — 多服务状态灯紧凑矩阵（`columns` 默认 `2`，范围 `1..4`）。
+2. **富内容与数据**：
+   - `markdown`：`{ type: "markdown", content }` — 纯 React AST 安全子集渲染（`#`~`###` 标题、`**bold**`、`*italic*`、列表、`>` 引用、行内/围栏代码、`[label](url)`）；禁用原始 HTML 与 `javascript:` / `data:` 危险链接。
+   - `table`：`{ type: "table", label?, columns: Array<{ key, label, align?, width? }>, rows, compact? }` — 紧凑数据表；单元格支持原始值或 `{ text, tone?, badge? }` 状态徽章，超长自动省略并提供 `title` 悬浮提示。
+   - `log`：`{ type: "log", label?, entries: Array<{ time?, level?, message } | string>, maxHeight?, autoScroll? }` — 等宽终端日志流，按级别着色、自动滚动到底部并提供一键复制按钮。
+   - `image`：`{ type: "image", src, alt?, caption?, height?, fit? }` — 受限图片展示；**仅允许安全光栅 `data:image/*`（`png`/`jpeg`/`gif`/`webp`/`avif`，拦截 `data:image/svg+xml`）或 `manifest.permissions.network` 显式声明的 `http:`/`https:` 主机**，且强制拦截 `169.254.169.254`。
+3. **布局与轻量交互**：
+   - `row`：`{ type: "row", gap?: "xs"|"sm"|"md", align?: "start"|"center"|"stretch", children: SchemaBlock[] }` — 卡片内横向多列等分排版。
+   - `grid`：`{ type: "grid", columns?: 1..4, gap?: "xs"|"sm"|"md", children: SchemaBlock[] }` — 卡片内多列网格排版（支持嵌套积木，最大深度 6 层）。
+   - `tabs`：`{ type: "tabs", defaultTab?, activeTab?, tabs: Array<{ id, label, badge?, blocks: SchemaBlock[] }> }` — 单卡内多视图切换。
+   - `checklist`：`{ type: "checklist", label?, items: Array<{ id?, label, checked, meta?, tone? }> }` — 可勾选待办项；勾选后原地更新卡片本地 `state` 并持久化（Tauri 写入 SQLite `save_widget_state`，浏览器预览写入 `localStorage`）。
+
+#### `logic.js` 输出 Rich Block 示例
+
+```json
+{
+  "title": "Service Ops Cockpit",
+  "subtitle": "prod-us-west",
+  "badge": "healthy",
+  "badgeTone": "success",
+  "blocks": [
+    {
+      "type": "row",
+      "children": [
+        { "type": "kpi", "label": "Throughput", "value": 608, "unit": "req/s", "delta": "+12.4%", "tone": "accent" },
+        { "type": "kpi", "label": "P95 Latency", "value": 18, "unit": "ms", "delta": "-4ms", "deltaTone": "success" }
+      ]
+    },
+    { "type": "progress", "label": "Memory Quota", "value": 11264, "max": 16384, "detail": "11.0 / 16 GB" },
+    { "type": "sparkline", "label": "CPU Telemetry", "variant": "area", "values": [22, 26, 29, 31], "valueLabel": "31.4%" },
+    {
+      "type": "tabs",
+      "defaultTab": "overview",
+      "tabs": [
+        {
+          "id": "overview",
+          "label": "状态",
+          "blocks": [
+            {
+              "type": "status_grid",
+              "columns": 2,
+              "items": [
+                { "label": "core-bus", "status": "ok", "detail": "4ms" },
+                { "label": "mcp-server", "status": "ok", "detail": "12 tools" }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "todo",
+          "label": "检查项",
+          "blocks": [
+            {
+              "type": "checklist",
+              "items": [
+                { "id": "chk-schema", "label": "Schema 校验通过", "checked": true }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
 ---
 
 ## 2. Push / Pull 数据总线协议
