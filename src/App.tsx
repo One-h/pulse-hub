@@ -11,6 +11,7 @@ import { ActionConfirmModal } from './components/ActionConfirmModal';
 import { BottomDock } from './components/BottomDock';
 import { EdgeDrawerResizeHandle } from './components/EdgeDrawerResizeHandle';
 import { FramelessTitleBar } from './components/FramelessTitleBar';
+import { HitlTray } from './components/HitlTray';
 import { HybridCanvas } from './components/HybridCanvas';
 import { SettingsModal, type SettingsTab } from './components/SettingsModal';
 import { WidgetConfigModal } from './components/WidgetConfigModal';
@@ -20,6 +21,7 @@ import { useBusEvents } from './hooks/useBusEvents';
 import { useCanvasState } from './hooks/useCanvasState';
 import { isTauriRuntime, useDesktopSettings } from './hooks/useDesktopSettings';
 import { useEdgeSummon } from './hooks/useEdgeSummon';
+import { useHitlInbox } from './hooks/useHitlInbox';
 import { EDGE_DIRECTION_META } from './theme/desktopConfig';
 
 interface ToastState {
@@ -102,6 +104,8 @@ export const App: React.FC<AppProps> = ({
     showToast,
   });
 
+  const hitl = useHitlInbox({ showToast });
+
   const runtimeRef = useRef<ReturnType<typeof useBusEvents>['runtime']>(null);
   const agent = useAgentSession({
     runtime: runtimeRef.current,
@@ -126,6 +130,7 @@ export const App: React.FC<AppProps> = ({
     loadCanvases: canvas.loadCanvases,
     loadWidgets: canvas.loadWidgets,
     applyDetectedAgents: agent.applyDetectedAgents,
+    applyHitlSnapshot: hitl.applyHitlSnapshot,
     setNativeWindowHidden: desktop.setNativeWindowHidden,
     setDocumentHidden: desktop.setDocumentHidden,
     setLowPower: desktop.setLowPower,
@@ -225,6 +230,32 @@ export const App: React.FC<AppProps> = ({
         </div>
 
         <nav className="hud-actions">
+          <button
+            type="button"
+            data-testid="hud-hitl-trigger"
+            className={`dock-btn hitl-hud-btn ${hitl.hitlTrayOpen ? 'active' : ''} ${
+              hitl.hitlSnapshot.hasAttention
+                ? 'is-attention'
+                : hitl.hitlSnapshot.pendingAskCount > 0
+                  ? 'has-pending'
+                  : ''
+            }`}
+            data-tauri-drag-region="false"
+            onClick={() => hitl.setHitlTrayOpen((prev) => !prev)}
+            title="打开 Agent 交互收件箱 (ui.ask / ui.present)"
+          >
+            {hitl.hitlSnapshot.hasAttention && (
+              <span className="hitl-hud-pulse-dot" aria-hidden="true" />
+            )}
+            <span>交互</span>
+            {hitl.hitlSnapshot.totalCount > 0 && (
+              <span className="hitl-hud-count" data-testid="hud-hitl-count">
+                {hitl.hitlSnapshot.pendingAskCount > 0
+                  ? hitl.hitlSnapshot.pendingAskCount
+                  : hitl.hitlSnapshot.ephemeralCards.length}
+              </span>
+            )}
+          </button>
           <button
             type="button"
             className={`dock-btn dock-btn-primary ${agent.acpOpen ? 'active' : ''}`}
@@ -362,6 +393,16 @@ export const App: React.FC<AppProps> = ({
         onRemoveWidgetFromCanvas={(id) => void canvas.handleRemoveFromCanvas(id)}
         onInstallBuiltinWidget={canvas.handleInstallBuiltinWidget}
         onInstallAllBuiltinWidgets={canvas.handleInstallAllBuiltinWidgets}
+      />
+
+      <HitlTray
+        open={hitl.hitlTrayOpen}
+        acpOpen={agent.acpOpen}
+        snapshot={hitl.hitlSnapshot}
+        busyId={hitl.hitlBusyId}
+        onSubmitAsk={hitl.handleSubmitHitlAsk}
+        onDismissPresent={hitl.handleDismissHitlPresent}
+        onClose={() => hitl.setHitlTrayOpen(false)}
       />
 
       <AcpDrawer

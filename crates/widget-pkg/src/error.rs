@@ -5,6 +5,8 @@ use thiserror::Error;
 pub enum WidgetPkgError {
     #[error("invalid manifest: {0}")]
     InvalidManifest(String),
+    #[error("invalid HITL payload: {0}")]
+    InvalidHitl(String),
     #[error("network permission violation: {0}")]
     NetworkPermissionDenied(String),
     #[error("command permission violation: {0}")]

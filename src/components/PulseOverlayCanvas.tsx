@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import {
+  collectArrivingWidgetColors,
   collectVisibleWidgetNodes,
   derivePulseEdges,
   deriveStaticHoverEdges,
@@ -22,6 +23,7 @@ export interface PulseSignal {
   id: number;
   widgetId: string;
   color: string;
+  widgetIds?: string[];
 }
 
 export interface PulseFeedItem {
@@ -47,8 +49,7 @@ interface PulseOverlayCanvasProps {
   pulseEvents: readonly PulseFeedItem[];
   dragPreview: { ids: Set<string>; dx: number; dy: number } | null;
   resizingPreview: { id: string; w: number; h: number } | null;
-  onPulseGlowTargets: (targetIds: Set<string>) => void;
-  onResetPulseGlow: () => void;
+  onArrivingWidgetsChange: (next: ReadonlyMap<string, string>) => void;
 }
 
 function usePrefersReducedMotion(): boolean {
@@ -96,8 +97,7 @@ export const PulseOverlayCanvas = React.forwardRef<
       pulseEvents,
       dragPreview,
       resizingPreview,
-      onPulseGlowTargets,
-      onResetPulseGlow,
+      onArrivingWidgetsChange,
     },
     ref,
   ) => {
@@ -125,14 +125,36 @@ export const PulseOverlayCanvas = React.forwardRef<
     const prefersReducedMotionRef = useRef(prefersReducedMotion);
     prefersReducedMotionRef.current = prefersReducedMotion;
 
+    const arrivingWidgetsRef = useRef<ReadonlyMap<string, string>>(new Map());
     const hoveredWidgetIdRef = useRef<string | null>(null);
     const activePulsesRef = useRef<ActivePulseAnimation[]>([]);
     const pulseCoalescerRef = useRef<PulseBurstCoalescer>(new PulseBurstCoalescer());
     const pulseRafRef = useRef<number>(0);
     const reducedMotionClearTimerRef = useRef<number | null>(null);
+    const reducedMotionTimersRef = useRef<Map<string, number>>(new Map());
+    const reducedMotionArrivingRef = useRef<Map<string, string>>(new Map());
     const pulseAnimIdRef = useRef<number>(0);
     const lastProcessedPulseSeqRef = useRef<number>(0);
     const lastProcessedLegacyPulseIdRef = useRef<number | null>(null);
+
+    const onArrivingWidgetsChangeRef = useRef(onArrivingWidgetsChange);
+    onArrivingWidgetsChangeRef.current = onArrivingWidgetsChange;
+
+    const syncArrivingWidgets = useCallback((next: Map<string, string>) => {
+      const prev = arrivingWidgetsRef.current;
+      if (prev.size === next.size) {
+        let identical = true;
+        for (const [key, val] of next) {
+          if (prev.get(key) !== val) {
+            identical = false;
+            break;
+          }
+        }
+        if (identical) return;
+      }
+      arrivingWidgetsRef.current = next;
+      onArrivingWidgetsChangeRef.current(next);
+    }, []);
 
     const getVisibleNodesWithOverrides = useCallback((): VisibleWidgetNode[] => {
       const overrides = new Map<string, LayoutOverride>();
@@ -174,11 +196,12 @@ export const PulseOverlayCanvas = React.forwardRef<
         if (windowHiddenRef.current || !pulseTopologyEnabledRef.current) {
           ctx.setTransform(backing.dpr, 0, 0, backing.dpr, 0, 0);
           ctx.clearRect(0, 0, backing.cssWidth, backing.cssHeight);
+          syncArrivingWidgets(new Map());
           return false;
         }
 
         const livePulses = activePulsesRef.current.filter(
-          (p) => nowMs - p.startedAtMs < p.durationMs,
+          (p) => Math.max(0, nowMs - p.startedAtMs) < p.durationMs,
         );
         activePulsesRef.current = livePulses;
 
@@ -228,9 +251,13 @@ export const PulseOverlayCanvas = React.forwardRef<
           reducedMotion: prefersReducedMotionRef.current,
         });
 
+        if (!prefersReducedMotionRef.current) {
+          syncArrivingWidgets(collectArrivingWidgetColors(livePulses, nowMs));
+        }
+
         return livePulses.length > 0;
       },
-      [getVisibleNodesWithOverrides, rootRef],
+      [getVisibleNodesWithOverrides, rootRef, syncArrivingWidgets],
     );
 
     const stopPulseAnimations = useCallback(() => {
@@ -242,7 +269,13 @@ export const PulseOverlayCanvas = React.forwardRef<
         window.clearTimeout(reducedMotionClearTimerRef.current);
         reducedMotionClearTimerRef.current = null;
       }
-    }, []);
+      for (const timer of reducedMotionTimersRef.current.values()) {
+        window.clearTimeout(timer);
+      }
+      reducedMotionTimersRef.current.clear();
+      reducedMotionArrivingRef.current.clear();
+      syncArrivingWidgets(new Map());
+    }, [syncArrivingWidgets]);
 
     const startPulseLoopIfNeeded = useCallback(() => {
       if (windowHiddenRef.current || !pulseTopologyEnabledRef.current) {
@@ -319,9 +352,8 @@ export const PulseOverlayCanvas = React.forwardRef<
       activePulsesRef.current = [];
       hoveredWidgetIdRef.current = null;
       pulseCoalescerRef.current.reset();
-      onResetPulseGlow();
       drawTopologyFrame(performance.now());
-    }, [activeCanvasId, drawTopologyFrame, onResetPulseGlow, stopPulseAnimations]);
+    }, [activeCanvasId, drawTopologyFrame, stopPulseAnimations]);
 
     // Release active pulse timers/RAF on unmount
     useEffect(() => {
@@ -344,7 +376,6 @@ export const PulseOverlayCanvas = React.forwardRef<
         stopPulseAnimations();
         activePulsesRef.current = [];
         pulseCoalescerRef.current.reset();
-        onResetPulseGlow();
         drawTopologyFrame(performance.now());
         return;
       }
@@ -377,16 +408,23 @@ export const PulseOverlayCanvas = React.forwardRef<
         derivePulseEdges(event, visibleNodes, allKnownIds),
       );
 
-      if (legacySignal && visibleNodes.some((n) => n.widgetId === legacySignal.widgetId)) {
-        derivedEdges.push({
-          key: `hub-to-widget:hub->${legacySignal.widgetId}:legacy`,
-          kind: 'hub-to-widget',
-          topic: 'system.pulse',
-          source: 'legacy:pulse',
-          sourceWidgetId: null,
-          targetWidgetId: legacySignal.widgetId,
-          ts: Date.now(),
-        });
+      if (legacySignal) {
+        const legacyTargets =
+          legacySignal.widgetIds && legacySignal.widgetIds.length > 0
+            ? legacySignal.widgetIds
+            : [legacySignal.widgetId];
+        for (const targetId of legacyTargets) {
+          if (!visibleNodes.some((n) => n.widgetId === targetId)) continue;
+          derivedEdges.push({
+            key: `hub-to-widget:hub->${targetId}:legacy`,
+            kind: 'hub-to-widget',
+            topic: 'system.pulse',
+            source: 'legacy:pulse',
+            sourceWidgetId: null,
+            targetWidgetId: targetId,
+            ts: Date.now(),
+          });
+        }
       }
 
       const acceptedEdges = pulseCoalescerRef.current.filter(derivedEdges, nowMs);
@@ -394,7 +432,34 @@ export const PulseOverlayCanvas = React.forwardRef<
         return;
       }
 
-      const durationMs = prefersReducedMotion ? REDUCED_MOTION_PULSE_DURATION_MS : PULSE_DURATION_MS;
+      if (prefersReducedMotion) {
+        activePulsesRef.current = [];
+        if (pulseRafRef.current !== 0) {
+          window.cancelAnimationFrame(pulseRafRef.current);
+          pulseRafRef.current = 0;
+        }
+        for (const edge of acceptedEdges) {
+          const color =
+            legacySignal && edge.source === 'legacy:pulse'
+              ? legacySignal.color
+              : resolvePulseColor(edge.topic, tokensRef.current);
+          const prevTimer = reducedMotionTimersRef.current.get(edge.targetWidgetId);
+          if (prevTimer !== undefined) {
+            window.clearTimeout(prevTimer);
+          }
+          reducedMotionArrivingRef.current.set(edge.targetWidgetId, color);
+          const timer = window.setTimeout(() => {
+            reducedMotionTimersRef.current.delete(edge.targetWidgetId);
+            reducedMotionArrivingRef.current.delete(edge.targetWidgetId);
+            syncArrivingWidgets(new Map(reducedMotionArrivingRef.current));
+          }, REDUCED_MOTION_PULSE_DURATION_MS);
+          reducedMotionTimersRef.current.set(edge.targetWidgetId, timer);
+        }
+        syncArrivingWidgets(new Map(reducedMotionArrivingRef.current));
+        drawTopologyFrame(nowMs);
+        return;
+      }
+
       const newAnimations: ActivePulseAnimation[] = acceptedEdges.map((edge) => {
         pulseAnimIdRef.current += 1;
         return {
@@ -409,7 +474,7 @@ export const PulseOverlayCanvas = React.forwardRef<
               ? legacySignal.color
               : resolvePulseColor(edge.topic, tokensRef.current),
           startedAtMs: nowMs,
-          durationMs,
+          durationMs: PULSE_DURATION_MS,
         };
       });
 
@@ -420,26 +485,18 @@ export const PulseOverlayCanvas = React.forwardRef<
         MAX_CONCURRENT_PULSES,
       );
 
-      if (!prefersReducedMotion) {
-        const targetIds = new Set(newAnimations.map((anim) => anim.targetWidgetId));
-        if (targetIds.size > 0) {
-          onPulseGlowTargets(targetIds);
-        }
-      }
-
       startPulseLoopIfNeeded();
     }, [
       activeCanvasId,
       drawTopologyFrame,
       getVisibleNodesWithOverrides,
-      onPulseGlowTargets,
-      onResetPulseGlow,
       prefersReducedMotion,
       pulseEvents,
       pulseSignal,
       pulseTopologyEnabled,
       startPulseLoopIfNeeded,
       stopPulseAnimations,
+      syncArrivingWidgets,
       windowHidden,
     ]);
 

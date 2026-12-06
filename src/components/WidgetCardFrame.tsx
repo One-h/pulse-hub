@@ -32,7 +32,7 @@ interface WidgetCardFrameProps {
   isSelected: boolean;
   dragPreview: { ids: Set<string>; dx: number; dy: number } | null;
   resizingPreview: { id: string; w: number; h: number } | null;
-  glowCount: number;
+  arrivingColor?: string;
   runningActionKey: string | null;
   lastActionOutcome: ActionExecutionOutcome | null;
   registerFrameRef: (widgetId: string, node: HTMLDivElement | null) => void;
@@ -68,7 +68,7 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
   isSelected,
   dragPreview,
   resizingPreview,
-  glowCount,
+  arrivingColor,
   runningActionKey,
   lastActionOutcome,
   registerFrameRef,
@@ -104,35 +104,33 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
   const displayY = isDraggingThis && dragPreview ? layout.y + dragPreview.dy : layout.y;
   const displayW = isResizingThis && resizingPreview ? resizingPreview.w : layout.w;
   const displayH = isResizingThis && resizingPreview ? resizingPreview.h : layout.h;
-  const pulseGlowClass =
-    glowCount > 0
-      ? glowCount % 2 === 0
-        ? 'widget-frame-pulse-even'
-        : 'widget-frame-pulse-odd'
-      : '';
+  const isPulseArriving = Boolean(arrivingColor);
 
   return (
     <div
       ref={(node) => registerFrameRef(id, node)}
       data-widget-id={id}
       data-selected={isSelected ? 'true' : 'false'}
-      data-pulse-glow={glowCount > 0 ? String(glowCount) : undefined}
+      data-pulse-arrival={isPulseArriving ? 'true' : undefined}
       className={[
         'widget-frame',
         isSelected ? 'widget-frame-selected' : '',
         isDraggingThis ? 'dragging' : '',
         isResizingThis ? 'widget-frame-resizing' : '',
-        pulseGlowClass,
+        isPulseArriving ? 'widget-frame-pulse-arrival' : '',
         !readiness.ready ? 'widget-frame-needs-setup' : '',
       ]
         .filter(Boolean)
         .join(' ')}
-      style={{
-        left: displayX,
-        top: displayY,
-        width: displayW + WIDGET_FRAME_BORDER_PX,
-        zIndex: layout.zIndex,
-      }}
+      style={
+        {
+          left: displayX,
+          top: displayY,
+          width: displayW + WIDGET_FRAME_BORDER_PX,
+          zIndex: layout.zIndex,
+          ...(arrivingColor ? { '--ph-pulse-color': arrivingColor } : {}),
+        } as React.CSSProperties
+      }
       onMouseEnter={() => onHoverWidget(id)}
       onMouseLeave={() => onHoverWidget(null)}
       onPointerDown={(e) => onShiftSelectPointerDown(id, e)}

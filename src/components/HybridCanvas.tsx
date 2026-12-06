@@ -113,7 +113,9 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
       ? { width: window.innerWidth, height: window.innerHeight }
       : { width: 1280, height: 800 },
   );
-  const [pulseGlowCounts, setPulseGlowCounts] = useState<Record<string, number>>({});
+  const [arrivingWidgets, setArrivingWidgets] = useState<ReadonlyMap<string, string>>(
+    () => new Map(),
+  );
 
   const rootRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -197,20 +199,6 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
     onBatchLayoutChange,
   });
 
-  const handlePulseGlowTargets = useCallback((targetIds: Set<string>) => {
-    setPulseGlowCounts((prev) => {
-      const next = { ...prev };
-      for (const targetId of targetIds) {
-        next[targetId] = (next[targetId] ?? 0) + 1;
-      }
-      return next;
-    });
-  }, []);
-
-  const handleResetPulseGlow = useCallback(() => {
-    setPulseGlowCounts({});
-  }, []);
-
   const registerFrameRef = useCallback((widgetId: string, node: HTMLDivElement | null) => {
     if (node) {
       cardFrameRefs.current.set(widgetId, node);
@@ -260,8 +248,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
         pulseEvents={pulseEvents}
         dragPreview={gestures.dragPreview}
         resizingPreview={gestures.resizingPreview}
-        onPulseGlowTargets={handlePulseGlowTargets}
-        onResetPulseGlow={handleResetPulseGlow}
+        onArrivingWidgetsChange={setArrivingWidgets}
       />
 
       <div
@@ -287,7 +274,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
               isSelected={gestures.selectedIds.has(id)}
               dragPreview={gestures.dragPreview}
               resizingPreview={gestures.resizingPreview}
-              glowCount={pulseTopologyEnabled ? (pulseGlowCounts[id] ?? 0) : 0}
+              arrivingColor={pulseTopologyEnabled ? arrivingWidgets.get(id) : undefined}
               runningActionKey={runningActionKey}
               lastActionOutcome={lastActionOutcome}
               registerFrameRef={registerFrameRef}

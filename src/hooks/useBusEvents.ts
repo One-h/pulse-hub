@@ -14,6 +14,7 @@ import type {
   BusEvent,
   DesktopSettings,
   EdgeDirection,
+  HitlInboxSnapshot,
   RuntimeInfo,
   SandboxVerifyRequest,
   WidgetBundleDto,
@@ -44,6 +45,7 @@ export interface UseBusEventsParams {
   loadCanvases: () => Promise<void>;
   loadWidgets: (canvasId?: string) => Promise<void>;
   applyDetectedAgents: (detected: DetectedAcpAgent[]) => void;
+  applyHitlSnapshot: (next: HitlInboxSnapshot) => void;
   setNativeWindowHidden: React.Dispatch<React.SetStateAction<boolean>>;
   setDocumentHidden: React.Dispatch<React.SetStateAction<boolean>>;
   setLowPower: React.Dispatch<React.SetStateAction<boolean>>;
@@ -78,6 +80,7 @@ export function useBusEvents({
   loadCanvases,
   loadWidgets,
   applyDetectedAgents,
+  applyHitlSnapshot,
   setNativeWindowHidden,
   setDocumentHidden,
   setLowPower,
@@ -104,19 +107,22 @@ export function useBusEvents({
     setPulseFeed([]);
   };
 
-  const emitPulseEvents = useCallback((events: readonly BusEvent[]) => {
-    if (!pulseTopologyEnabledRef.current || windowHiddenRef.current || events.length === 0) {
-      return;
-    }
-    const items: PulseFeedItem[] = events.map((event) => {
-      pulseSeqRef.current += 1;
-      return { seq: pulseSeqRef.current, event };
-    });
-    setPulseFeed((prev) => {
-      const combined = [...prev, ...items];
-      return combined.length > 32 ? combined.slice(-32) : combined;
-    });
-  }, [windowHiddenRef]);
+  const emitPulseEvents = useCallback(
+    (events: readonly BusEvent[]) => {
+      if (!pulseTopologyEnabledRef.current || windowHiddenRef.current || events.length === 0) {
+        return;
+      }
+      const items: PulseFeedItem[] = events.map((event) => {
+        pulseSeqRef.current += 1;
+        return { seq: pulseSeqRef.current, event };
+      });
+      setPulseFeed((prev) => {
+        const combined = [...prev, ...items];
+        return combined.length > 32 ? combined.slice(-32) : combined;
+      });
+    },
+    [windowHiddenRef],
+  );
 
   const handleSetPulseTopologyEnabled = useCallback((enabled: boolean) => {
     pulseTopologyEnabledRef.current = enabled;
@@ -266,6 +272,14 @@ export function useBusEvents({
         await loadCanvases();
         const desktopDto = await refreshDesktopState();
         await loadWidgets(desktopDto?.settings.activeCanvasId ?? 'default');
+        try {
+          const initialHitl = await invoke<HitlInboxSnapshot>('list_hitl_cards');
+          if (!disposed) {
+            applyHitlSnapshot(initialHitl);
+          }
+        } catch {
+          // Ignore if HITL store is unavailable during early startup
+        }
 
         const detected = await invoke<DetectedAcpAgent[]>('acp_detect_agents');
         applyDetectedAgents(detected);
@@ -292,6 +306,10 @@ export function useBusEvents({
           const event = parsed as BusEvent;
           if (!event.topic.startsWith('hub.')) {
             recentTopicEventsRef.current[event.topic] = event;
+          }
+          if (event.topic === 'hub.hitl.updated') {
+            applyHitlSnapshot(event.payload as HitlInboxSnapshot);
+            return;
           }
           if (event.topic === 'hub.canvas.updated') {
             await loadCanvases();
@@ -351,6 +369,7 @@ export function useBusEvents({
     activeThemeRef,
     applyDesktopSettings,
     applyDetectedAgents,
+    applyHitlSnapshot,
     bundlesRef,
     canvasSyncRef,
     commitDesktopSettingsState,

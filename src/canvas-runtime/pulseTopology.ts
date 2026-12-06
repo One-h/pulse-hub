@@ -8,11 +8,20 @@ import type { DesignTokens } from '../theme/tokens';
 import { computeRenderedBox } from './cardGeometry';
 import { isLayoutVisibleOnCanvas } from './canvasSync';
 import type { ViewportState } from './Viewport';
+import {
+  computePulseFrameState,
+  drawFiberOpticPulseBeam,
+  easeOutCubic,
+  evaluateCubicBezier as evaluateCubicBezierPoints,
+  MAX_CONCURRENT_PULSES as BEAM_MAX_CONCURRENT_PULSES,
+  PULSE_ARRIVAL_DURATION_MS,
+  PULSE_TOTAL_DURATION_MS,
+} from './pulseBeam';
 
-export const PULSE_DURATION_MS = 660;
-export const REDUCED_MOTION_PULSE_DURATION_MS = 450;
+export const PULSE_DURATION_MS = PULSE_TOTAL_DURATION_MS;
+export const REDUCED_MOTION_PULSE_DURATION_MS = PULSE_ARRIVAL_DURATION_MS;
 export const PULSE_COALESCE_WINDOW_MS = 250;
-export const MAX_CONCURRENT_PULSES = 12;
+export const MAX_CONCURRENT_PULSES = BEAM_MAX_CONCURRENT_PULSES;
 export const PULSE_TOPOLOGY_PREF_KEY = 'pulse-hub:pulse-topology-enabled';
 
 export type PulseEdgeKind = 'widget-to-widget' | 'hub-to-widget';
@@ -472,40 +481,28 @@ export function easeInOutCubic(t: number): number {
     : 1 - Math.pow(-2 * clamped + 2, 2) / 2;
 }
 
+export { easeOutCubic };
+
 export function evaluateCubicBezier(geom: CubicBezierGeometry, t: number): Point2D {
-  const u = Math.min(1, Math.max(0, t));
-  const inv = 1 - u;
-  const inv2 = inv * inv;
-  const u2 = u * u;
-  return {
-    x:
-      inv2 * inv * geom.start.x +
-      3 * inv2 * u * geom.cp1.x +
-      3 * inv * u2 * geom.cp2.x +
-      u2 * u * geom.end.x,
-    y:
-      inv2 * inv * geom.start.y +
-      3 * inv2 * u * geom.cp1.y +
-      3 * inv * u2 * geom.cp2.y +
-      u2 * u * geom.end.y,
-  };
+  return evaluateCubicBezierPoints(geom.start, geom.cp1, geom.cp2, geom.end, t);
 }
 
-function hexToRgba(color: string, alpha: number): string {
-  const hex = color.trim();
-  const match = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex);
-  if (!match) {
-    return alpha <= 0 ? 'transparent' : color;
+/**
+ * Derive currently arriving target widget IDs and their pulse colors (`t -> 1` arrival window).
+ */
+export function collectArrivingWidgetColors(
+  activePulses: readonly ActivePulseAnimation[],
+  nowMs: number,
+): Map<string, string> {
+  const arriving = new Map<string, string>();
+  for (const pulse of activePulses) {
+    const elapsedMs = Math.max(0, nowMs - pulse.startedAtMs);
+    const frameState = computePulseFrameState(elapsedMs, { totalDurationMs: pulse.durationMs });
+    if (frameState.active && frameState.isArriving) {
+      arriving.set(pulse.targetWidgetId, pulse.color);
+    }
   }
-  const raw = match[1];
-  const full =
-    raw.length === 3
-      ? raw[0] + raw[0] + raw[1] + raw[1] + raw[2] + raw[2]
-      : raw;
-  const r = Number.parseInt(full.slice(0, 2), 16);
-  const g = Number.parseInt(full.slice(2, 4), 16);
-  const b = Number.parseInt(full.slice(4, 6), 16);
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  return arriving;
 }
 
 function strokeBezierPath(ctx: CanvasRenderingContext2D, geom: CubicBezierGeometry): void {
@@ -599,10 +596,15 @@ export function renderPulseTopologyCanvas(params: RenderPulseCanvasParams): void
     ctx.restore();
   }
 
-  // 2. Active Event Bus pulses
+  // 2. Active Event Bus fiber-optic pulses (skipped under prefers-reduced-motion)
+  if (reducedMotion) {
+    return;
+  }
+
   for (const pulse of activePulses) {
-    const progress = Math.min(1, Math.max(0, (nowMs - pulse.startedAtMs) / pulse.durationMs));
-    if (progress >= 1) continue;
+    const elapsedMs = Math.max(0, nowMs - pulse.startedAtMs);
+    const frameState = computePulseFrameState(elapsedMs, { totalDurationMs: pulse.durationMs });
+    if (!frameState.active) continue;
 
     const targetBox = screenBoxById.get(pulse.targetWidgetId);
     if (!targetBox) continue;
@@ -610,89 +612,18 @@ export function renderPulseTopologyCanvas(params: RenderPulseCanvasParams): void
     if (pulse.kind === 'widget-to-widget' && !sourceBox) continue;
 
     const geom = computePulseBezierGeometry(pulse.kind, sourceBox, targetBox, hubOrigin);
-    const fadeIn = Math.min(1, progress / 0.12);
-    const fadeOut = progress > 0.76 ? Math.max(0, (1 - progress) / 0.24) : 1;
-    const envelope = fadeIn * fadeOut;
-
-    ctx.save();
-
-    if (reducedMotion) {
-      // Static calm connection highlight with zero traveling motion
-      ctx.strokeStyle = pulse.color;
-      ctx.lineWidth = 1.6;
-      ctx.globalAlpha = Math.min(0.45, 0.32 * lightBoost);
-      strokeBezierPath(ctx, geom);
-
-      ctx.fillStyle = pulse.color;
-      ctx.globalAlpha = Math.min(0.65, 0.48 * lightBoost);
-      ctx.beginPath();
-      ctx.arc(geom.end.x, geom.end.y, 3.2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-      continue;
-    }
-
-    // Subtle full-path hairline
-    ctx.strokeStyle = pulse.color;
-    ctx.lineWidth = 1.45;
-    ctx.globalAlpha = Math.min(0.42, 0.28 * lightBoost * envelope);
-    strokeBezierPath(ctx, geom);
-
-    // Fading Bezier trail behind the traveling light dot
-    const eased = easeInOutCubic(progress);
-    const tailT = Math.max(0, eased - 0.38);
-    const headPt = evaluateCubicBezier(geom, eased);
-    const tailPt = evaluateCubicBezier(geom, tailT);
-    const trailSpan = Math.hypot(headPt.x - tailPt.x, headPt.y - tailPt.y);
-
-    if (trailSpan > 1) {
-      const grad = ctx.createLinearGradient(tailPt.x, tailPt.y, headPt.x, headPt.y);
-      grad.addColorStop(0, hexToRgba(pulse.color, 0));
-      grad.addColorStop(1, pulse.color);
-
-      ctx.strokeStyle = grad;
-      ctx.lineWidth = 2.6;
-      ctx.lineCap = 'round';
-      ctx.globalAlpha = Math.min(0.95, 0.86 * lightBoost * envelope);
-      ctx.beginPath();
-      const steps = 12;
-      for (let i = 0; i <= steps; i++) {
-        const pt = evaluateCubicBezier(geom, tailT + ((eased - tailT) * i) / steps);
-        if (i === 0) ctx.moveTo(pt.x, pt.y);
-        else ctx.lineTo(pt.x, pt.y);
-      }
-      ctx.stroke();
-    }
-
-    // Traveling light dot (concentric halo avoids slow shadowBlur)
-    ctx.fillStyle = pulse.color;
-    ctx.globalAlpha = Math.min(0.38, 0.28 * lightBoost * envelope);
-    ctx.beginPath();
-    ctx.arc(headPt.x, headPt.y, 8.5, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.globalAlpha = Math.min(0.98, 0.96 * envelope);
-    ctx.beginPath();
-    ctx.arc(headPt.x, headPt.y, 3.6, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = '#ffffff';
-    ctx.globalAlpha = (isLight ? 0.55 : 0.8) * envelope;
-    ctx.beginPath();
-    ctx.arc(headPt.x, headPt.y, 1.4, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Subtle arrival ripple on receiving card edge
-    if (progress > 0.7) {
-      const rippleP = (progress - 0.7) / 0.3;
-      ctx.strokeStyle = pulse.color;
-      ctx.lineWidth = 1.5;
-      ctx.globalAlpha = Math.max(0, (1 - rippleP) * 0.56 * lightBoost);
-      ctx.beginPath();
-      ctx.arc(geom.end.x, geom.end.y, 3.5 + rippleP * 8, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-
-    ctx.restore();
+    drawFiberOpticPulseBeam(ctx, {
+      curve: [geom.start, geom.cp1, geom.cp2, geom.end],
+      frameState,
+      cardRect: {
+        left: targetBox.x,
+        top: targetBox.y,
+        width: targetBox.width,
+        height: targetBox.height,
+      },
+      scale: viewport.scale,
+      accentColor: pulse.color,
+      mode: tokens.mode,
+    });
   }
 }

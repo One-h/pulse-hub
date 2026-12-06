@@ -17,7 +17,8 @@ use std::sync::Arc;
 use std::time::Duration;
 use thiserror::Error;
 use widget_pkg::{
-    BusEvent, CanvasLayoutItem, SandboxVerifyRequest, WidgetPackage, WidgetVerifyResult,
+    BusEvent, CanvasLayoutItem, HitlAskRequest, HitlPresentRequest, SandboxVerifyRequest,
+    WidgetPackage, WidgetVerifyResult,
 };
 
 #[derive(Debug, Error)]
@@ -123,21 +124,21 @@ impl McpServer {
     }
 
     pub fn tool_definitions() -> Value {
-        json!([
-            { "name": "topic.list", "description": "List active topics and recent timestamps", "inputSchema": { "type": "object", "properties": {} } },
-            { "name": "topic.inspect", "description": "Inspect recent sanitized event samples for a topic", "inputSchema": { "type": "object", "required": ["topic"], "properties": { "topic": { "type": "string" }, "limit": { "type": "integer", "default": 5 } } } },
-            {
+        Value::Array(vec![
+            json!({ "name": "topic.list", "description": "List active topics and recent timestamps", "inputSchema": { "type": "object", "properties": {} } }),
+            json!({ "name": "topic.inspect", "description": "Inspect recent sanitized event samples for a topic", "inputSchema": { "type": "object", "required": ["topic"], "properties": { "topic": { "type": "string" }, "limit": { "type": "integer", "default": 5 } } } }),
+            json!({
                 "name": "widget.list",
                 "description": "List all installed widget packages and canvas layouts (optionally scoped to canvasId), along with canvasGeometry constants (safeOriginX=60, safeOriginY=80, recommendedGap=24, gridSnap=20, headerHeight=30, defaultActionBarHeight=40, frameBorderPx=2) and per-card outer renderedBoxes. Note: layout w and h specify the inner .widget-content area, NOT the outer frame; outer rendered height = h + headerHeight (30px) + actionBarHeight (40px when manifest.actions is non-empty, else 0px) + frameBorderPx (2px), and outer width = w + frameBorderPx (2px). When non-overlapping placement is desired, stack below renderedBox.y + renderedBox.height + recommendedGap (starting at safeOriginY: 80 to clear the top floating dock).",
                 "inputSchema": { "type": "object", "properties": { "canvasId": { "type": "string" } } }
-            },
-            {
+            }),
+            json!({
                 "name": "widget.read",
                 "description": "Read a widget package (manifest, logicJs, viewJs/viewHtml), its current state, and outer chrome height metadata (headerHeight, actionBarHeight, borderPx)",
                 "inputSchema": { "type": "object", "required": ["id"], "properties": { "id": { "type": "string" } } }
-            },
-            { "name": "widget.write", "description": "Create or update a Widget Package after strict validation", "inputSchema": { "type": "object", "required": ["package"], "properties": { "package": { "type": "object" } } } },
-            {
+            }),
+            json!({ "name": "widget.write", "description": "Create or update a Widget Package after strict validation", "inputSchema": { "type": "object", "required": ["package"], "properties": { "package": { "type": "object" } } } }),
+            json!({
                 "name": "widget.verify",
                 "description": "Validate a Widget Package schema/permissions/static rules and execute a live trial in the frontend Worker or html-sandbox iframe with sample data",
                 "inputSchema": {
@@ -150,12 +151,12 @@ impl McpServer {
                         "sampleConfig": { "type": "object" }
                     }
                 }
-            },
-            { "name": "widget.export", "description": "Export a widget to a shareable .pulsewidget ZIP file", "inputSchema": { "type": "object", "required": ["id"], "properties": { "id": { "type": "string" } } } },
-            { "name": "widget.delete", "description": "Delete a widget (requires confirmed=true)", "inputSchema": { "type": "object", "required": ["id", "confirmed"], "properties": { "id": { "type": "string" }, "confirmed": { "type": "boolean" } } } },
-            { "name": "canvas.list", "description": "List all user canvases", "inputSchema": { "type": "object", "properties": {} } },
-            { "name": "canvas.create", "description": "Create a new customizable canvas", "inputSchema": { "type": "object", "required": ["name"], "properties": { "id": { "type": "string" }, "name": { "type": "string" } } } },
-            {
+            }),
+            json!({ "name": "widget.export", "description": "Export a widget to a shareable .pulsewidget ZIP file", "inputSchema": { "type": "object", "required": ["id"], "properties": { "id": { "type": "string" } } } }),
+            json!({ "name": "widget.delete", "description": "Delete a widget (requires confirmed=true)", "inputSchema": { "type": "object", "required": ["id", "confirmed"], "properties": { "id": { "type": "string" }, "confirmed": { "type": "boolean" } } } }),
+            json!({ "name": "canvas.list", "description": "List all user canvases", "inputSchema": { "type": "object", "properties": {} } }),
+            json!({ "name": "canvas.create", "description": "Create a new customizable canvas", "inputSchema": { "type": "object", "required": ["name"], "properties": { "id": { "type": "string" }, "name": { "type": "string" } } } }),
+            json!({
                 "name": "canvas.layout",
                 "description": "Update canvas widget coordinates, inner content sizes (w, h), and visibility (defaults to 'default' canvas unless canvasId is specified), returning computed outer renderedBoxes. Important: w and h specify the inner .widget-content area, NOT the outer card frame; outer rendered height equals h + headerHeight (30px) + actionBarHeight (40px when manifest.actions is non-empty, else 0px) + frameBorderPx (2px), and outer width equals w + frameBorderPx (2px). Overlapping placements are permitted; when non-overlapping spacing is desired, use renderedBox.y + renderedBox.height + recommendedGap (24px) and safeOriginY: 80 to clear the top floating dock.",
                 "inputSchema": {
@@ -183,9 +184,117 @@ impl McpServer {
                         }
                     }
                 }
-            },
-            { "name": "canvas.auto_layout", "description": "One-click auto layout for all canvas widgets (grid, masonry, or focus)", "inputSchema": { "type": "object", "properties": { "canvasId": { "type": "string" }, "strategy": { "type": "string", "enum": ["grid", "masonry", "focus"], "default": "grid" }, "columns": { "type": "integer" }, "gap": { "type": "number" } } } }
+            }),
+            json!({ "name": "canvas.auto_layout", "description": "One-click auto layout for all canvas widgets (grid, masonry, or focus)", "inputSchema": { "type": "object", "properties": { "canvasId": { "type": "string" }, "strategy": { "type": "string", "enum": ["grid", "masonry", "focus"], "default": "grid" }, "columns": { "type": "integer" }, "gap": { "type": "number" } } } }),
+            Self::ui_ask_tool_definition(),
+            Self::ui_present_tool_definition(),
         ])
+    }
+
+    fn ui_ask_tool_definition() -> Value {
+        let fields_schema = json!({
+            "type": "array",
+            "description": "Form inputs used when kind == 'form'.",
+            "items": {
+                "type": "object",
+                "required": ["id", "type"],
+                "properties": {
+                    "id": { "type": "string" },
+                    "label": { "type": "string" },
+                    "type": { "type": "string", "enum": ["text", "select", "boolean", "number"] },
+                    "required": { "type": "boolean", "default": false },
+                    "placeholder": { "type": "string" },
+                    "description": { "type": "string" },
+                    "defaultValue": {},
+                    "options": {
+                        "type": "array",
+                        "items": {
+                            "oneOf": [
+                                { "type": "string" },
+                                {
+                                    "type": "object",
+                                    "required": ["value", "label"],
+                                    "properties": {
+                                        "value": { "type": "string" },
+                                        "label": { "type": "string" }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "min": { "type": "number" },
+                    "max": { "type": "number" },
+                    "step": { "type": "number" }
+                }
+            }
+        });
+
+        let response_schema = json!({
+            "type": "object",
+            "description": "Interactive response configuration (confirm, choice, or form).",
+            "properties": {
+                "kind": { "type": "string", "enum": ["confirm", "choice", "form"], "default": "confirm" },
+                "options": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "required": ["id", "label"],
+                        "properties": {
+                            "id": { "type": "string" },
+                            "label": { "type": "string" },
+                            "tone": { "type": "string", "enum": ["primary", "default", "danger"], "default": "default" }
+                        }
+                    }
+                },
+                "fields": fields_schema,
+                "allowComment": { "type": "boolean", "default": false },
+                "submitLabel": { "type": "string" },
+                "cancelLabel": { "type": "string" }
+            }
+        });
+
+        json!({
+            "name": "ui.ask",
+            "description": "Present a blocking Human-in-the-Loop interactive card (confirm, choice, or form) in Pulse Hub's dedicated inbox tray using SchemaCard Rich Blocks, and await the user's decision or timeout without cluttering persistent canvas layouts. Returns { requestId, status: 'answered' | 'dismissed' | 'timeout', choice?, values, comment?, answeredAt }.",
+            "inputSchema": {
+                "type": "object",
+                "required": ["title"],
+                "properties": {
+                    "title": { "type": "string", "description": "Concise card title explaining the requested decision or input." },
+                    "sourceAgent": { "type": "string", "default": "external-agent", "description": "Originating agent name (e.g. 'claude-code', 'codex', 'agy', 'opencode')." },
+                    "urgency": { "type": "string", "enum": ["silent", "normal", "attention"], "default": "normal", "description": "Attention level; 'attention' auto-reveals the inbox tray with a gentle pulse." },
+                    "timeoutSec": { "type": "number", "default": 300, "minimum": 0.05, "maximum": 86400, "description": "Seconds to wait before returning { status: 'timeout' }." },
+                    "body": {
+                        "type": "object",
+                        "description": "SchemaCard Rich Block body payload ({ blocks: [...], subtitle?, badge?, badgeTone?, footer?, metrics?, items? })."
+                    },
+                    "response": response_schema
+                }
+            }
+        })
+    }
+
+    fn ui_present_tool_definition() -> Value {
+        json!({
+            "name": "ui.present",
+            "description": "Push or idempotently update a non-blocking ephemeral status/progress/summary card by cardId in the dedicated inbox tray without modifying persistent canvas widgets.",
+            "inputSchema": {
+                "type": "object",
+                "required": ["title"],
+                "properties": {
+                    "cardId": { "type": "string", "description": "Stable card identifier for idempotent create/update (auto-generated if omitted)." },
+                    "title": { "type": "string", "description": "Card title." },
+                    "sourceAgent": { "type": "string", "default": "external-agent", "description": "Originating agent name (e.g. 'claude-code', 'codex', 'agy', 'opencode')." },
+                    "status": { "type": "string", "enum": ["running", "success", "warning", "error"], "default": "running" },
+                    "urgency": { "type": "string", "enum": ["silent", "normal", "attention"], "default": "normal" },
+                    "dismissible": { "type": "boolean", "default": true, "description": "Whether the user can manually dismiss this card." },
+                    "body": {
+                        "type": "object",
+                        "description": "SchemaCard Rich Block body payload ({ blocks: [...], subtitle?, badge?, badgeTone?, footer?, metrics?, items? })."
+                    }
+                }
+            }
+        })
     }
 
     pub async fn handle_rpc(&self, req: JsonRpcRequest) -> JsonRpcResponse {
@@ -594,6 +703,66 @@ impl McpServer {
                     "count": items.len(),
                     "items": items,
                     "renderedBoxes": rendered_boxes
+                }))
+            }
+            "ui.ask" => {
+                let mut req: HitlAskRequest = serde_json::from_value(args.clone())
+                    .map_err(|e| McpError::InvalidParams(e.to_string()))?;
+                if args.get("body").is_none() {
+                    if let Some(obj) = args.as_object() {
+                        let mut fallback_body = serde_json::Map::new();
+                        for key in [
+                            "blocks",
+                            "subtitle",
+                            "badge",
+                            "badgeTone",
+                            "footer",
+                            "metrics",
+                            "items",
+                        ] {
+                            if let Some(v) = obj.get(key) {
+                                fallback_body.insert(key.to_string(), v.clone());
+                            }
+                        }
+                        if !fallback_body.is_empty() {
+                            req.body = Value::Object(fallback_body);
+                        }
+                    }
+                }
+                let result = self.bus.hitl().ask(req).await?;
+                Ok(serde_json::to_value(result)?)
+            }
+            "ui.present" => {
+                let mut req: HitlPresentRequest = serde_json::from_value(args.clone())
+                    .map_err(|e| McpError::InvalidParams(e.to_string()))?;
+                if args.get("body").is_none() {
+                    if let Some(obj) = args.as_object() {
+                        let mut fallback_body = serde_json::Map::new();
+                        for key in [
+                            "blocks",
+                            "subtitle",
+                            "badge",
+                            "badgeTone",
+                            "footer",
+                            "metrics",
+                            "items",
+                        ] {
+                            if let Some(v) = obj.get(key) {
+                                fallback_body.insert(key.to_string(), v.clone());
+                            }
+                        }
+                        if !fallback_body.is_empty() {
+                            req.body = Value::Object(fallback_body);
+                        }
+                    }
+                }
+                let card = self.bus.hitl().present(req)?;
+                Ok(json!({
+                    "ok": true,
+                    "cardId": card.card_id,
+                    "status": card.status,
+                    "updatedAt": card.updated_at,
+                    "card": card
                 }))
             }
             other => Err(McpError::InvalidParams(format!("unknown tool '{other}'"))),

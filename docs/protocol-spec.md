@@ -318,6 +318,8 @@ export function render(ctx, state, dt, meta) {
 | `canvas.create` | Write | 创建新的自定义画布 |
 | `canvas.layout` | Write | 调整卡片坐标、内容区尺寸（`w`/`h`）与可见性，并返回更新后的外框 `renderedBoxes` |
 | `canvas.auto_layout` | Write | 按 `grid` / `masonry` / `focus` 自动排版卡片并返回 `items` 与外框 `renderedBoxes` |
+| `ui.ask` | Interactive (HITL) | 在独立交互收件箱中向用户呈现阻塞式确认 / 单选 / 表单卡片（复用 Rich Block `SchemaCard`）并等待人工响应或超时 |
+| `ui.present` | Interactive (HITL) | 按 `cardId` 幂等创建或更新非阻塞临时状态/进度/摘要卡片，不污染持久画布布局 |
 
 ### 3.1 卡片外框几何与画布间距约定（`renderedBox` / `canvasGeometry`）
 
@@ -336,6 +338,24 @@ export function render(ctx, state, dt, meta) {
 
 `widget.read` 额外返回 `chrome: { headerHeight, actionBarHeight, borderPx }`（卡片不存在时为 `null`）。
 `canvas.layout` 接收 `{ canvasId?, items }` 并返回 `{ ok, count, renderedBoxes }`，便于 Agent 单次往返核对边距；**画布仍允许有意叠放/重叠卡片，不会拒绝或强行推开重叠坐标**。当 Agent 希望避免重叠时，下一张卡片应放置在 `y >= renderedBox.y + renderedBox.height + recommendedGap`（首行 `y >= safeOriginY`）。
+
+### 3.2 Human-in-the-Loop 交互卡片契约（`ui.ask` & `ui.present`）
+
+外部 CLI / ACP Agent（如 `Claude Code`、`Codex`、`AGY`、`OpenCode`）可通过 `ui.ask` 与 `ui.present` 在独立于持久画布的**交互收件箱抽屉（Inbox Tray）**中呈现交互卡片：
+
+1. **`ui.ask`（阻塞式人工决策 / 表单）**：
+   - 请求字段：`title`（必填）、`sourceAgent`、`urgency`（`silent` | `normal` | `attention`）、`timeoutSec`（默认 `300`，范围 `0.05..86400`）、`body`（直接复用 1.4 节 `SchemaCard` Rich Block 结构）、`response`（`kind: "confirm" | "choice" | "form"`、`options`、`fields`、`allowComment`）。
+   - 每个请求分配独立 `requestId` 与 Tokio `oneshot` 通道并记入 SQLite `hitl_ask_requests` 日志；支持多 Agent 并发排队互不阻塞。
+   - 返回：`{ requestId, status: "answered" | "dismissed" | "timeout", choice?, values, comment?, answeredAt }`。
+   - **断连自清理**：若 MCP HTTP 客户端在用户响应前断开，服务端 `Drop` 守卫立即移除过期卡片并将 SQLite 状态标记为 `cancelled`。
+
+2. **`ui.present`（非阻塞临时进度 / 摘要卡片）**：
+   - 请求字段：`cardId`（幂等键，缺省自动生成）、`title`、`sourceAgent`、`status`（`running` | `success` | `warning` | `error`）、`urgency`、`dismissible`（默认 `true`）、`body`（复用 `SchemaCard` Rich Block）。
+   - 相同 `cardId` 重复调用原地更新状态并保留原始 `createdAt`，`dismissible: true` 时用户可随时清理。
+
+3. **本地 Bus 同步与回调接口**（`127.0.0.1` + Bearer Token）：
+   - WebSocket `/api/v1/ws` 实时广播 `hub.hitl.updated`（负载为 `HitlInboxSnapshot`）。
+   - HTTP：`GET /api/v1/hitl/cards`、`POST /api/v1/hitl/ask/:requestId/respond`、`POST /api/v1/hitl/present/:cardId/dismiss`。
 
 ---
 

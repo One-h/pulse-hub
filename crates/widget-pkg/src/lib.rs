@@ -1,6 +1,7 @@
 pub mod config;
 pub mod desktop;
 pub mod error;
+pub mod hitl;
 pub mod layout;
 pub mod manifest;
 pub mod package;
@@ -20,6 +21,7 @@ pub use desktop::{
     DEFAULT_VERTICAL_EDGE_SIZE_PERCENT, EDGE_SIZE_PERCENT_MAX, EDGE_SIZE_PERCENT_MIN,
 };
 pub use error::WidgetPkgError;
+pub use hitl::*;
 pub use layout::{
     compute_card_chrome, compute_rendered_box, compute_rendered_layout_entry, default_canvas_id,
     CanvasGeometry, CanvasInfo, CanvasLayoutItem, CardChromeMetrics, RenderedBox,

@@ -1,0 +1,238 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "HitlAskRequest",
+  "type": "object",
+  "required": [
+    "title"
+  ],
+  "properties": {
+    "body": {
+      "default": {
+        "blocks": []
+      }
+    },
+    "response": {
+      "default": {
+        "allowComment": false,
+        "fields": [],
+        "kind": "confirm",
+        "options": []
+      },
+      "allOf": [
+        {
+          "$ref": "#/definitions/HitlResponseSpec"
+        }
+      ]
+    },
+    "sourceAgent": {
+      "default": "external-agent",
+      "type": "string"
+    },
+    "timeoutSec": {
+      "default": 300.0,
+      "type": "number",
+      "format": "double"
+    },
+    "title": {
+      "type": "string"
+    },
+    "urgency": {
+      "default": "normal",
+      "allOf": [
+        {
+          "$ref": "#/definitions/HitlUrgency"
+        }
+      ]
+    }
+  },
+  "definitions": {
+    "HitlFormField": {
+      "type": "object",
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "defaultValue": true,
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "label": {
+          "default": "",
+          "type": "string"
+        },
+        "max": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "min": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/HitlSelectOption"
+          }
+        },
+        "placeholder": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "required": {
+          "default": false,
+          "type": "boolean"
+        },
+        "step": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "type": {
+          "default": "text",
+          "allOf": [
+            {
+              "$ref": "#/definitions/HitlFormFieldKind"
+            }
+          ]
+        }
+      }
+    },
+    "HitlFormFieldKind": {
+      "type": "string",
+      "enum": [
+        "text",
+        "select",
+        "boolean",
+        "number"
+      ]
+    },
+    "HitlOption": {
+      "type": "object",
+      "required": [
+        "id",
+        "label"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "tone": {
+          "default": "default",
+          "allOf": [
+            {
+              "$ref": "#/definitions/HitlOptionTone"
+            }
+          ]
+        }
+      }
+    },
+    "HitlOptionTone": {
+      "type": "string",
+      "enum": [
+        "primary",
+        "default",
+        "danger"
+      ]
+    },
+    "HitlResponseKind": {
+      "type": "string",
+      "enum": [
+        "confirm",
+        "choice",
+        "form"
+      ]
+    },
+    "HitlResponseSpec": {
+      "type": "object",
+      "properties": {
+        "allowComment": {
+          "default": false,
+          "type": "boolean"
+        },
+        "cancelLabel": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "fields": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/HitlFormField"
+          }
+        },
+        "kind": {
+          "default": "confirm",
+          "allOf": [
+            {
+              "$ref": "#/definitions/HitlResponseKind"
+            }
+          ]
+        },
+        "options": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/HitlOption"
+          }
+        },
+        "submitLabel": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "HitlSelectOption": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "object",
+          "required": [
+            "label",
+            "value"
+          ],
+          "properties": {
+            "label": {
+              "type": "string"
+            },
+            "value": {
+              "type": "string"
+            }
+          }
+        }
+      ]
+    },
+    "HitlUrgency": {
+      "type": "string",
+      "enum": [
+        "silent",
+        "normal",
+        "attention"
+      ]
+    }
+  }
+}
