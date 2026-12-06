@@ -54,7 +54,7 @@ On first launch, Pulse Hub automatically loads two live cards — **CPU Pulse Ra
 
 ### 1. Navigate the Canvas
 - **Pan**: Drag any empty area of the dotted canvas.
-- **Zoom**: Scroll with mouse wheel / trackpad, or use the bottom-left zoom controls (`−`, `100%`, `+`, `重置`).
+- **Zoom & Arrange**: Scroll with mouse wheel / trackpad, or use the bottom-left controls (`−`, click `100%` to reset, `+`, and `整理 ▾` for Grid / Masonry / Focus auto-layout).
 - **Arrange Cards**: Drag any card's top title bar; cards snap cleanly to the 20px grid and remember their positions across restarts.
 
 ### 2. Build & Restyle Cards With Your AI Agent (`⌘K`)
@@ -156,6 +156,8 @@ Press **`⌘,`** (`Ctrl+,` on Windows) or click **`⚙ 设置`** to access:
 
 | Shortcut | Action |
 | :--- | :--- |
+| `⌘1` – `⌘9` / `Ctrl+1` – `Ctrl+9` | Switch directly to canvas 1–9 |
+| `⌘[` / `⌘]` or `Ctrl+[` / `Ctrl+]` | Switch to previous / next canvas (cycles) |
 | `⌘K` / `Ctrl+K` | Toggle Agent (ACP) drawer |
 | `⌘,` / `Ctrl+,` | Open Settings |
 | Drag empty canvas | Pan viewport |

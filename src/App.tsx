@@ -2,7 +2,13 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { computeAutoLayout, type AutoLayoutStrategy } from './canvas-runtime/AutoLayout';
+import {
+  isEditableTarget,
+  parseCanvasShortcut,
+  resolveCanvasFromShortcut,
+} from './canvas-runtime/canvasShortcuts';
 import { globalCanvasWorkerPool } from './canvas-runtime/CanvasWorkerPool';
+import type { ViewportState } from './canvas-runtime/Viewport';
 import {
   buildPreviewSeedEvents,
   buildPreviewSeedInitialStates,
@@ -19,7 +25,7 @@ import {
   ActionConfirmModal,
   type PendingActionConfirm,
 } from './components/ActionConfirmModal';
-import { CanvasSwitcher } from './components/CanvasSwitcher';
+import { BottomDock } from './components/BottomDock';
 import { HybridCanvas, type PulseSignal } from './components/HybridCanvas';
 import { SettingsModal, type SettingsTab } from './components/SettingsModal';
 import { WidgetConfigModal } from './components/WidgetConfigModal';
@@ -106,6 +112,11 @@ export const App: React.FC = () => {
   const [canvases, setCanvases] = useState<CanvasInfo[]>(() =>
     isTauriRuntime() ? [{ id: 'default', name: '默认画布', sortOrder: 0 }] : DEMO_CANVASES,
   );
+  const [viewport, setViewport] = useState<ViewportState>({
+    offsetX: 0,
+    offsetY: 0,
+    scale: 1,
+  });
   const [demoLayoutsByCanvas, setDemoLayoutsByCanvas] = useState<
     Record<string, CanvasLayoutItem[]>
   >(() => DEMO_LAYOUTS_BY_CANVAS);
@@ -350,14 +361,40 @@ export const App: React.FC = () => {
     }
   }, [activeCanvasId, loadWidgets]);
 
+  const canvasesRef = useRef<CanvasInfo[]>(canvases);
+  canvasesRef.current = canvases;
+  const activeCanvasIdRef = useRef<string>(activeCanvasId);
+  activeCanvasIdRef.current = activeCanvasId;
+  const handleSwitchCanvasRef = useRef<(canvasId: string) => Promise<void>>(async () => {});
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setAcpOpen((prev) => !prev);
-      } else if ((e.metaKey || e.ctrlKey) && e.key === ',') {
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key === ',') {
         e.preventDefault();
         setSettingsOpen((prev) => !prev);
+        return;
+      }
+
+      const action = parseCanvasShortcut(e);
+      if (action) {
+        const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
+        if (isEditableTarget(e.target) || isEditableTarget(activeEl)) {
+          return;
+        }
+        e.preventDefault();
+        const target = resolveCanvasFromShortcut(
+          canvasesRef.current,
+          activeCanvasIdRef.current,
+          action,
+        );
+        if (target && target.id !== activeCanvasIdRef.current) {
+          void handleSwitchCanvasRef.current(target.id);
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -546,6 +583,7 @@ export const App: React.FC = () => {
       showToast(`切换画布失败：${err instanceof Error ? err.message : String(err)}`);
     }
   };
+  handleSwitchCanvasRef.current = handleSwitchCanvas;
 
   const handleCreateCanvas = async (name: string) => {
     const clean = name.trim();
@@ -619,19 +657,16 @@ export const App: React.FC = () => {
   const handleAddWidgetToCanvas = async (widgetId: string) => {
     const bundle = bundles.find((b) => b.package.manifest.id === widgetId);
     if (!bundle) return;
-    const placedCount = bundles.filter((b) => b.layout && b.layout.visible).length;
-    const maxZ = bundles.reduce((acc, b) => Math.max(acc, b.layout?.zIndex ?? 0), 0);
-    const item: CanvasLayoutItem = {
-      canvasId: activeCanvasId,
+    const item = computeNextWidgetLayout(
+      bundles,
       widgetId,
-      x: 80 + (placedCount % 3) * 360,
-      y: 110 + Math.floor(placedCount / 3) * 230,
-      w: bundle.package.manifest.defaultSize.w,
-      h: bundle.package.manifest.defaultSize.h,
-      visible: true,
-      zIndex: maxZ + 1,
-    };
+      bundle.package.manifest.defaultSize,
+      activeCanvasId,
+    );
     if (!isTauriRuntime()) {
+      setBundles((prev) =>
+        prev.map((b) => (b.package.manifest.id === widgetId ? { ...b, layout: item } : b)),
+      );
       setDemoLayoutsByCanvas((prev) => {
         const cur = prev[activeCanvasId] ?? [];
         return {
@@ -653,6 +688,9 @@ export const App: React.FC = () => {
 
   const handleRemoveFromCanvas = async (widgetId: string) => {
     if (!isTauriRuntime()) {
+      setBundles((prev) =>
+        prev.map((b) => (b.package.manifest.id === widgetId ? { ...b, layout: null } : b)),
+      );
       setDemoLayoutsByCanvas((prev) => ({
         ...prev,
         [activeCanvasId]: (prev[activeCanvasId] ?? []).filter((l) => l.widgetId !== widgetId),
@@ -1120,23 +1158,20 @@ export const App: React.FC = () => {
       <HybridCanvas
         activeCanvasId={activeCanvasId}
         bundles={bundles}
-        canvases={canvases}
         states={states}
         tokens={activeTheme}
+        viewport={viewport}
         windowHidden={windowHidden}
         lowPower={lowPower}
         pulseSignal={pulseSignal}
         runningActionKey={runningActionKey}
+        onViewportChange={setViewport}
         onLayoutChange={handleLayoutChange}
-        onSwitchCanvas={(id) => void handleSwitchCanvas(id)}
-        onCreateCanvas={(name) => void handleCreateCanvas(name)}
         onOpenConfig={(bundle) => setConfigTargetId(bundle.package.manifest.id)}
         onTriggerAction={handleTriggerAction}
-        onAutoLayout={(s) => void handleAutoLayout(s)}
         onRemoveFromCanvas={(id) => void handleRemoveFromCanvas(id)}
         onExportWidget={(id) => void handleExportWidget(id)}
         onDeleteWidget={(id) => void handleDeleteWidget(id)}
-        onOpenGallery={() => openSettingsAt('examples')}
       />
 
       <WidgetConfigModal
@@ -1157,16 +1192,23 @@ export const App: React.FC = () => {
         onCancel={() => setPendingAction(null)}
       />
 
-      <CanvasSwitcher
+      <BottomDock
+        viewport={viewport}
         canvases={canvases}
         activeCanvasId={activeCanvasId}
         bundles={bundles}
+        galleryBusyId={galleryBusyId}
+        onViewportChange={setViewport}
+        onResetViewport={() => setViewport({ offsetX: 0, offsetY: 0, scale: 1 })}
+        onAutoLayout={(s) => void handleAutoLayout(s)}
         onSelectCanvas={(id) => void handleSwitchCanvas(id)}
         onCreateCanvas={(name) => void handleCreateCanvas(name)}
         onRenameCanvas={(id, name) => void handleRenameCanvas(id, name)}
         onDeleteCanvas={(id) => void handleDeleteCanvas(id)}
         onAddWidgetToCanvas={(id) => void handleAddWidgetToCanvas(id)}
         onRemoveWidgetFromCanvas={(id) => void handleRemoveFromCanvas(id)}
+        onInstallBuiltinWidget={handleInstallBuiltinWidget}
+        onInstallAllBuiltinWidgets={handleInstallAllBuiltinWidgets}
       />
 
       <AcpDrawer
