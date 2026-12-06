@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { AutoLayoutStrategy } from '../canvas-runtime/AutoLayout';
+import { isLayoutVisibleOnCanvas } from '../canvas-runtime/canvasSync';
 import { zoomViewportAt, type ViewportState } from '../canvas-runtime/Viewport';
 import type { CanvasInfo, WidgetBundleDto, WidgetPackage } from '../generated/protocol';
 import { BUILTIN_WIDGET_CATALOG } from '../widgets/builtinCatalog';
@@ -94,8 +95,8 @@ export const BottomDock: React.FC<BottomDockProps> = ({
   );
 
   const availableInstalledCount = useMemo(
-    () => bundles.filter((b) => !b.layout || !b.layout.visible).length,
-    [bundles],
+    () => bundles.filter((b) => !isLayoutVisibleOnCanvas(b.layout, activeCanvasId)).length,
+    [bundles, activeCanvasId],
   );
 
   const activeCanvasName =
@@ -235,7 +236,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                   <div className="canvas-popover-list">
                     {bundles.map((b) => {
                       const id = b.package.manifest.id;
-                      const onCanvas = Boolean(b.layout && b.layout.visible);
+                      const onCanvas = isLayoutVisibleOnCanvas(b.layout, activeCanvasId);
                       return (
                         <div key={id} className="canvas-popover-row">
                           <div className="canvas-popover-meta">
@@ -289,7 +290,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                 <div className="canvas-popover-list">
                   {BUILTIN_WIDGET_CATALOG.map((entry) => {
                     const installed = bundleById.get(entry.id);
-                    const onCanvas = Boolean(installed?.layout && installed.layout.visible);
+                    const onCanvas = isLayoutVisibleOnCanvas(installed?.layout, activeCanvasId);
                     const { manifest } = entry.package;
                     const requiresApproval =
                       manifest.permissions.network.length > 0 ||
