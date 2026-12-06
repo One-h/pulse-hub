@@ -8,6 +8,7 @@ import {
   resolveCanvasFromShortcut,
 } from './canvas-runtime/canvasShortcuts';
 import { globalCanvasWorkerPool } from './canvas-runtime/CanvasWorkerPool';
+import { globalHtmlSandboxPool } from './canvas-runtime/HtmlSandboxPool';
 import type { ViewportState } from './canvas-runtime/Viewport';
 import {
   buildPreviewSeedEvents,
@@ -46,6 +47,7 @@ import { HybridCanvas, type PulseSignal } from './components/HybridCanvas';
 import { SettingsModal, type SettingsTab } from './components/SettingsModal';
 import { WidgetConfigModal } from './components/WidgetConfigModal';
 import type {
+  ActionExecutionOutcome,
   ActionExecutionResult,
   ActionSpec,
   BusEvent,
@@ -184,6 +186,8 @@ export const App: React.FC = () => {
   const [savingConfig, setSavingConfig] = useState(false);
   const [pendingAction, setPendingAction] = useState<PendingActionConfirm | null>(null);
   const [runningActionKey, setRunningActionKey] = useState<string | null>(null);
+  const [lastActionOutcome, setLastActionOutcome] = useState<ActionExecutionOutcome | null>(null);
+  const actionOutcomeSeqRef = useRef(0);
 
   const bundlesRef = useRef<WidgetBundleDto[]>([]);
   bundlesRef.current = bundles;
@@ -295,6 +299,10 @@ export const App: React.FC = () => {
       globalCanvasWorkerPool.freezeAll();
     }
   }, [windowHidden]);
+
+  useEffect(() => {
+    globalHtmlSandboxPool.setMaxActive(desktopSettings.maxActiveHtmlSandboxes);
+  }, [desktopSettings.maxActiveHtmlSandboxes]);
 
   const handleUpdateAgentPref = (next: AgentPreference) => {
     setAgentPref(next);
@@ -1272,12 +1280,27 @@ export const App: React.FC = () => {
         : await executePreviewAction(bundle, action.id, confirmed);
 
       const summary = formatActionResponseSummary(result.response);
+      actionOutcomeSeqRef.current += 1;
+      setLastActionOutcome({
+        seq: actionOutcomeSeqRef.current,
+        widgetId,
+        actionId: action.id,
+        ok: true,
+        status: result.status,
+        response: result.response,
+      });
       showToast(`操作「${result.label}」执行成功（HTTP ${result.status}）${summary}`, 'success');
     } catch (err) {
-      showToast(
-        `操作「${action.label}」失败：${err instanceof Error ? err.message : String(err)}`,
-        'error',
-      );
+      const errMsg = err instanceof Error ? err.message : String(err);
+      actionOutcomeSeqRef.current += 1;
+      setLastActionOutcome({
+        seq: actionOutcomeSeqRef.current,
+        widgetId,
+        actionId: action.id,
+        ok: false,
+        error: errMsg,
+      });
+      showToast(`操作「${action.label}」失败：${errMsg}`, 'error');
     } finally {
       setRunningActionKey((cur) => (cur === actionKey ? null : cur));
       setPendingAction(null);
@@ -1291,6 +1314,34 @@ export const App: React.FC = () => {
     }
     void executeWidgetAction(bundle, action, false);
   };
+
+  const handleTriggerActionById = useCallback(
+    (widgetId: string, actionId: string): { ok: boolean; error?: string } => {
+      const bundle = bundlesRef.current.find((b) => b.package.manifest.id === widgetId);
+      if (!bundle) {
+        return { ok: false, error: `widget '${widgetId}' not found` };
+      }
+      const action = bundle.package.manifest.actions.find((a) => a.id === actionId);
+      if (!action) {
+        return { ok: false, error: `action '${actionId}' is not declared in manifest.actions` };
+      }
+      handleTriggerAction(bundle, action);
+      return { ok: true };
+    },
+    [],
+  );
+
+  const handleSandboxStateUpdate = useCallback(
+    (widgetId: string, incomingState: Record<string, unknown>, merge: boolean) => {
+      const bundle = bundlesRef.current.find((b) => b.package.manifest.id === widgetId);
+      const prev = statesRef.current[widgetId] ?? bundle?.state?.state ?? {};
+      const nextState = merge ? { ...prev, ...incomingState } : incomingState;
+      statesRef.current = { ...statesRef.current, [widgetId]: nextState };
+      setStates((s) => ({ ...s, [widgetId]: nextState }));
+      persistWidgetState(widgetId, nextState);
+    },
+    [persistWidgetState],
+  );
 
   const handleExportWidget = async (widgetId: string) => {
     if (!isTauriRuntime()) {
@@ -1517,10 +1568,13 @@ export const App: React.FC = () => {
         lowPower={lowPower}
         pulseSignal={pulseSignal}
         runningActionKey={runningActionKey}
+        lastActionOutcome={lastActionOutcome}
         onViewportChange={setViewport}
         onLayoutChange={handleLayoutChange}
         onOpenConfig={(bundle) => setConfigTargetId(bundle.package.manifest.id)}
         onTriggerAction={handleTriggerAction}
+        onTriggerActionById={handleTriggerActionById}
+        onSandboxStateUpdate={handleSandboxStateUpdate}
         onRemixWidget={handleRemixWidget}
         onRemoveFromCanvas={(id) => void handleRemoveFromCanvas(id)}
         onExportWidget={(id) => void handleExportWidget(id)}
@@ -1542,7 +1596,19 @@ export const App: React.FC = () => {
           runningActionKey === `${pendingAction.bundle.package.manifest.id}:${pendingAction.action.id}`
         }
         onConfirm={(pending) => executeWidgetAction(pending.bundle, pending.action, true)}
-        onCancel={() => setPendingAction(null)}
+        onCancel={() => {
+          if (pendingAction) {
+            actionOutcomeSeqRef.current += 1;
+            setLastActionOutcome({
+              seq: actionOutcomeSeqRef.current,
+              widgetId: pendingAction.bundle.package.manifest.id,
+              actionId: pendingAction.action.id,
+              ok: false,
+              error: 'cancelled',
+            });
+          }
+          setPendingAction(null);
+        }}
       />
 
       <BottomDock

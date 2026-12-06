@@ -2745,3 +2745,77 @@ html.glass-mode #root {
     bottom: 8px;
   }
 }
+
+/* HTML Sandbox Micro-App Renderer */
+.hybrid-canvas-root.canvas-interacting iframe {
+  pointer-events: none;
+}
+
+.html-sandbox-wrap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--ph-surface);
+}
+
+.html-sandbox-iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: var(--ph-surface);
+}
+
+.html-sandbox-frozen-card {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: var(--ph-surface-elevated);
+  color: var(--ph-text-primary);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: var(--ph-space-md);
+  cursor: pointer;
+  text-align: center;
+}
+
+.html-sandbox-frozen-card:hover {
+  background: color-mix(in srgb, var(--ph-accent-soft) 65%, var(--ph-surface-elevated));
+}
+
+.html-sandbox-frozen-title {
+  font-size: var(--ph-text-md);
+  font-weight: 600;
+}
+
+.html-sandbox-frozen-hint {
+  font-size: var(--ph-text-xs);
+  color: var(--ph-text-secondary);
+}
+
+.html-sandbox-error-pill {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 28px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ph-danger) 18%, var(--ph-surface));
+  border: 1px solid color-mix(in srgb, var(--ph-danger) 55%, transparent);
+  color: var(--ph-danger);
+  font-family: var(--ph-font-mono);
+  font-size: 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.preset-row-nowrap {
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+}

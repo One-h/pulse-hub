@@ -34,6 +34,14 @@ export interface HotkeyPreset {
   description: string;
 }
 
+export const DEFAULT_MAX_ACTIVE_HTML_SANDBOXES = 4;
+
+export function normalizeMaxActiveHtmlSandboxes(raw: unknown): number {
+  const num = typeof raw === 'number' ? raw : Number(raw);
+  if (!Number.isFinite(num)) return DEFAULT_MAX_ACTIVE_HTML_SANDBOXES;
+  return Math.min(12, Math.max(1, Math.round(num)));
+}
+
 export const EDGE_DIRECTIONS: EdgeDirection[] = ['left', 'right', 'top', 'bottom'];
 export const EDGE_SIZE_MIN_PERCENT = 20;
 export const EDGE_SIZE_MAX_PERCENT = 60;
@@ -117,6 +125,7 @@ export const DEFAULT_DESKTOP_SETTINGS: DesktopSettings = {
   closeToTray: true,
   activeCanvasId: 'default',
   edgeSummon: createDefaultEdgeSummonConfig(),
+  maxActiveHtmlSandboxes: DEFAULT_MAX_ACTIVE_HTML_SANDBOXES,
 };
 
 export const HOTKEY_PRESETS: HotkeyPreset[] = [
@@ -228,6 +237,7 @@ export function loadPreviewDesktopSettings(): DesktopSettings {
             ? parsed.activeCanvasId
             : DEFAULT_DESKTOP_SETTINGS.activeCanvasId,
         edgeSummon: sanitizeEdgeSummonConfig(parsed.edgeSummon),
+        maxActiveHtmlSandboxes: normalizeMaxActiveHtmlSandboxes(parsed.maxActiveHtmlSandboxes),
       };
     }
   } catch {

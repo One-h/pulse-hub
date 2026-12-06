@@ -1,6 +1,6 @@
 // Synced with schemas/*.schema.json exported from crates/widget-pkg
 
-export type RendererKind = 'schema' | 'svg' | 'canvas-worker';
+export type RendererKind = 'schema' | 'svg' | 'canvas-worker' | 'html-sandbox';
 
 export interface WidgetSize {
   w: number;
@@ -55,7 +55,8 @@ export interface WidgetManifest {
 export interface WidgetPackage {
   manifest: WidgetManifest;
   logicJs?: string | null;
-  viewJs: string;
+  viewJs?: string;
+  viewHtml?: string | null;
 }
 
 export interface BusEvent {
@@ -108,6 +109,7 @@ export interface DesktopSettings {
   closeToTray: boolean;
   activeCanvasId: string;
   edgeSummon: EdgeSummonConfig;
+  maxActiveHtmlSandboxes: number;
 }
 
 export interface WidgetStateRecord {
@@ -129,6 +131,16 @@ export interface ActionExecutionResult {
   status: number;
   ok: boolean;
   response: unknown;
+}
+
+export interface ActionExecutionOutcome {
+  seq: number;
+  widgetId: string;
+  actionId: string;
+  ok: boolean;
+  status?: number;
+  response?: unknown;
+  error?: string;
 }
 
 export interface SandboxVerifyRequest {

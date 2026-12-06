@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { isLayoutVisibleOnCanvas } from '../canvas-runtime/canvasSync';
 import { hasConfigSchemaFields } from '../canvas-runtime/configSchema';
+import { resolvePackageHtml } from '../canvas-runtime/HtmlSandboxProtocol';
 import {
   computeResizedSize,
   panViewport,
@@ -11,6 +12,7 @@ import {
 } from '../canvas-runtime/Viewport';
 import { computeEdgeAdaptedLayout } from '../canvas-runtime/AutoLayout';
 import type {
+  ActionExecutionOutcome,
   ActionSpec,
   CanvasLayoutItem,
   EdgeDirection,
@@ -19,6 +21,7 @@ import type {
 import type { TargetWidgetContext } from '../theme/agentConfig';
 import type { DesignTokens } from '../theme/tokens';
 import { CanvasCard } from './CanvasCard';
+import { HtmlSandboxCard } from './HtmlSandboxCard';
 import { SchemaCard } from './SchemaCard';
 import { SvgCard } from './SvgCard';
 
@@ -42,10 +45,13 @@ interface HybridCanvasProps {
   lowPower: boolean;
   pulseSignal: PulseSignal | null;
   runningActionKey: string | null;
+  lastActionOutcome: ActionExecutionOutcome | null;
   onViewportChange: React.Dispatch<React.SetStateAction<ViewportState>>;
   onLayoutChange: (item: CanvasLayoutItem, options?: { persist?: boolean }) => void;
   onOpenConfig: (bundle: WidgetBundleDto) => void;
   onTriggerAction: (bundle: WidgetBundleDto, action: ActionSpec) => void;
+  onTriggerActionById: (widgetId: string, actionId: string) => { ok: boolean; error?: string };
+  onSandboxStateUpdate: (widgetId: string, state: Record<string, unknown>, merge: boolean) => void;
   onRemixWidget: (target: TargetWidgetContext) => void;
   onRemoveFromCanvas: (widgetId: string) => void;
   onExportWidget: (widgetId: string) => void;
@@ -64,10 +70,13 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   lowPower,
   pulseSignal,
   runningActionKey,
+  lastActionOutcome,
   onViewportChange,
   onLayoutChange,
   onOpenConfig,
   onTriggerAction,
+  onTriggerActionById,
+  onSandboxStateUpdate,
   onRemixWidget,
   onRemoveFromCanvas,
   onExportWidget,
@@ -338,9 +347,11 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
     onViewportChange((prev) => zoomViewportAt(prev, factor, e.clientX, e.clientY));
   };
 
+  const isInteracting = Boolean(dragging || resizing || panning);
+
   return (
     <div
-      className="hybrid-canvas-root"
+      className={`hybrid-canvas-root ${isInteracting ? 'canvas-interacting' : ''}`}
       onWheel={handleWheel}
       onPointerDown={(e) => {
         if (e.target === e.currentTarget) {
@@ -454,7 +465,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
                 {bundle.package.manifest.renderer === 'canvas-worker' ? (
                   <CanvasCard
                     widgetId={id}
-                    code={bundle.package.viewJs}
+                    code={bundle.package.viewJs ?? ''}
                     width={layout.w}
                     height={layout.h}
                     state={widgetState}
@@ -467,6 +478,22 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
                         onTriggerAction(bundle, action);
                       }
                     }}
+                  />
+                ) : bundle.package.manifest.renderer === 'html-sandbox' ? (
+                  <HtmlSandboxCard
+                    widgetId={id}
+                    title={bundle.package.manifest.name}
+                    html={resolvePackageHtml(bundle.package)}
+                    width={layout.w}
+                    height={layout.h}
+                    state={widgetState}
+                    tokens={tokens}
+                    actions={actions}
+                    windowHidden={windowHidden}
+                    lowPower={lowPower}
+                    lastActionOutcome={lastActionOutcome}
+                    onStateUpdate={onSandboxStateUpdate}
+                    onTriggerActionById={onTriggerActionById}
                   />
                 ) : bundle.package.manifest.renderer === 'svg' ? (
                   <SvgCard title={bundle.package.manifest.name} state={widgetState} />

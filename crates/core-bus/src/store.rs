@@ -46,6 +46,7 @@ impl StateStore {
                 manifest_json TEXT NOT NULL,
                 logic_js TEXT,
                 view_js TEXT NOT NULL,
+                view_html TEXT,
                 updated_at INTEGER NOT NULL
             );
             CREATE TABLE IF NOT EXISTS widget_states (
@@ -78,6 +79,21 @@ impl StateStore {
             );
             ",
         )?;
+
+        // Migration-safe upgrade of widgets table to add view_html for html-sandbox packages
+        let mut has_view_html = false;
+        {
+            let mut stmt = conn.prepare("PRAGMA table_info(widgets)")?;
+            let cols = stmt.query_map([], |r| r.get::<_, String>(1))?;
+            for col in cols {
+                if col? == "view_html" {
+                    has_view_html = true;
+                }
+            }
+        }
+        if !has_view_html {
+            conn.execute("ALTER TABLE widgets ADD COLUMN view_html TEXT", [])?;
+        }
 
         // Migration-safe creation/upgrade of canvas_layout with composite PRIMARY KEY (canvas_id, widget_id)
         let mut has_table = false;
@@ -141,18 +157,20 @@ impl StateStore {
         let manifest_json = serde_json::to_string(&pkg.manifest)?;
         let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
         conn.execute(
-            "INSERT INTO widgets (id, manifest_json, logic_js, view_js, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5)
+            "INSERT INTO widgets (id, manifest_json, logic_js, view_js, view_html, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
              ON CONFLICT(id) DO UPDATE SET
                manifest_json = excluded.manifest_json,
                logic_js = excluded.logic_js,
                view_js = excluded.view_js,
+               view_html = excluded.view_html,
                updated_at = excluded.updated_at",
             params![
                 pkg.manifest.id,
                 manifest_json,
                 pkg.logic_js,
                 pkg.view_js,
+                pkg.view_html,
                 now_ms
             ],
         )?;
@@ -161,19 +179,20 @@ impl StateStore {
 
     pub fn get_widget(&self, id: &str) -> Result<Option<WidgetPackage>, BusError> {
         let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
-        let row: Option<(String, Option<String>, String)> = conn
+        let row: Option<(String, Option<String>, String, Option<String>)> = conn
             .query_row(
-                "SELECT manifest_json, logic_js, view_js FROM widgets WHERE id = ?1",
+                "SELECT manifest_json, logic_js, view_js, view_html FROM widgets WHERE id = ?1",
                 params![id],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
             )
             .optional()?;
 
         match row {
-            Some((manifest_json, logic_js, view_js)) => Ok(Some(WidgetPackage {
+            Some((manifest_json, logic_js, view_js, view_html)) => Ok(Some(WidgetPackage {
                 manifest: serde_json::from_str(&manifest_json)?,
                 logic_js,
                 view_js,
+                view_html,
             })),
             None => Ok(None),
         }
@@ -182,23 +201,25 @@ impl StateStore {
     pub fn list_widgets(&self) -> Result<Vec<WidgetPackage>, BusError> {
         let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
         let mut stmt = conn.prepare(
-            "SELECT manifest_json, logic_js, view_js FROM widgets ORDER BY updated_at DESC",
+            "SELECT manifest_json, logic_js, view_js, view_html FROM widgets ORDER BY updated_at DESC",
         )?;
         let rows = stmt.query_map([], |r| {
             Ok((
                 r.get::<_, String>(0)?,
                 r.get::<_, Option<String>>(1)?,
                 r.get::<_, String>(2)?,
+                r.get::<_, Option<String>>(3)?,
             ))
         })?;
 
         let mut out = Vec::new();
         for row in rows {
-            let (manifest_json, logic_js, view_js) = row?;
+            let (manifest_json, logic_js, view_js, view_html) = row?;
             out.push(WidgetPackage {
                 manifest: serde_json::from_str(&manifest_json)?,
                 logic_js,
                 view_js,
+                view_html,
             });
         }
         Ok(out)
@@ -626,6 +647,7 @@ mod tests {
             },
             logic_js: None,
             view_js: "export function render() { return false; }".into(),
+            view_html: None,
         }
     }
 
@@ -706,6 +728,7 @@ mod tests {
             settings.edge_summon.right.canvas_id = "ops".into();
             settings.edge_summon.right.size_percent = 40;
             settings.edge_summon.top.auto_adapt_layout = false;
+            settings.max_active_html_sandboxes = 6;
 
             let saved = store
                 .save_desktop_settings(&settings, 9999)
@@ -749,6 +772,7 @@ mod tests {
         assert_eq!(loaded.edge_summon.right.canvas_id, "ops");
         assert_eq!(loaded.edge_summon.right.size_percent, 40);
         assert!(!loaded.edge_summon.top.auto_adapt_layout);
+        assert_eq!(loaded.max_active_html_sandboxes, 6);
 
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -883,5 +907,64 @@ mod tests {
                 .len(),
             1
         );
+    }
+
+    #[test]
+    fn migrates_legacy_widgets_table_without_view_html_column() {
+        let dir = std::env::temp_dir().join(format!(
+            "pulse-hub-legacy-widgets-migration-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::create_dir_all(&dir);
+        let db_path = dir.join("legacy-widgets.sqlite");
+        let _ = std::fs::remove_file(&db_path);
+
+        {
+            let legacy_conn = Connection::open(&db_path).expect("open legacy db");
+            legacy_conn
+                .execute_batch(
+                    "
+                    CREATE TABLE widgets (
+                        id TEXT PRIMARY KEY,
+                        manifest_json TEXT NOT NULL,
+                        logic_js TEXT,
+                        view_js TEXT NOT NULL,
+                        updated_at INTEGER NOT NULL
+                    );
+                    ",
+                )
+                .expect("create legacy widgets table");
+        }
+
+        let store = StateStore::open_file(&db_path).expect("open migrated store");
+        let html_pkg = WidgetPackage {
+            manifest: WidgetManifest {
+                schema_version: "1.0".into(),
+                id: "com.pulsehub.html-migrated".into(),
+                name: "HTML Migrated".into(),
+                version: "0.1.0".into(),
+                author: "test".into(),
+                renderer: RendererKind::HtmlSandbox,
+                default_size: WidgetSize { w: 340, h: 220 },
+                topics: vec![],
+                sources: vec![],
+                permissions: WidgetPermissions::default(),
+                config_schema: json!({}),
+                actions: vec![],
+            },
+            logic_js: None,
+            view_js: String::new(),
+            view_html: Some("<div>Migrated HTML Sandbox</div>".into()),
+        };
+        store
+            .upsert_widget(&html_pkg, 4242)
+            .expect("upsert html-sandbox package");
+        let loaded = store
+            .get_widget("com.pulsehub.html-migrated")
+            .expect("get widget")
+            .expect("exists");
+        assert_eq!(loaded, html_pkg);
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

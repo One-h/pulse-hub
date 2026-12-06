@@ -86,6 +86,7 @@ mod tests {
                 "export function onEvent(e, s) { return { ...s, last: e.payload }; }".into(),
             ),
             view_js: "export function render(ctx, s) { return false; }".into(),
+            view_html: None,
         };
 
         // 1. Verify
@@ -201,6 +202,7 @@ mod tests {
             },
             logic_js: Some("export function onEvent() { return eval('1+1'); }".into()),
             view_js: "export function render() { return false; }".into(),
+            view_html: None,
         };
 
         let unsafe_resp = mcp
@@ -240,6 +242,7 @@ mod tests {
                 "export function onEvent(e, s) { return { ...s, build: e.payload.build }; }".into(),
             ),
             view_js: "export function render() { return false; }".into(),
+            view_html: None,
         };
 
         let valid_resp = mcp
@@ -389,6 +392,7 @@ mod tests {
                 },
                 logic_js: None,
                 view_js: "export function render() { return false; }".into(),
+                view_html: None,
             };
             bus.store()
                 .upsert_widget(&pkg, EventBus::now_ms())
@@ -436,5 +440,88 @@ mod tests {
             let evt = rx.try_recv().expect("hub.layout.updated broadcast");
             assert_eq!(evt.topic, "hub.layout.updated");
         }
+    }
+
+    #[tokio::test]
+    async fn mcp_supports_html_sandbox_write_read_verify_and_export() {
+        let (mcp, bus) = test_mcp_server();
+        let pkg = WidgetPackage {
+            manifest: WidgetManifest {
+                schema_version: "1.0".into(),
+                id: "com.pulsehub.html-mcp".into(),
+                name: "HTML Micro App".into(),
+                version: "0.1.0".into(),
+                author: "agent:acp".into(),
+                renderer: RendererKind::HtmlSandbox,
+                default_size: WidgetSize { w: 360, h: 260 },
+                topics: vec!["focus.timer".into()],
+                sources: vec![],
+                permissions: WidgetPermissions::default(),
+                config_schema: json!({}),
+                actions: vec![],
+            },
+            logic_js: None,
+            view_js: String::new(),
+            view_html: Some("<div>Interactive Micro App</div>".into()),
+        };
+
+        let verify_resp = mcp
+            .handle_rpc(JsonRpcRequest {
+                jsonrpc: "2.0".into(),
+                id: Some(json!(20)),
+                method: "tools/call".into(),
+                params: json!({ "name": "widget.verify", "arguments": { "package": pkg } }),
+            })
+            .await;
+        assert!(verify_resp.error.is_none());
+        assert_eq!(
+            verify_resp.result.expect("verify")["structuredContent"]["passed"],
+            true
+        );
+
+        let write_resp = mcp
+            .handle_rpc(JsonRpcRequest {
+                jsonrpc: "2.0".into(),
+                id: Some(json!(21)),
+                method: "tools/call".into(),
+                params: json!({ "name": "widget.write", "arguments": { "package": pkg } }),
+            })
+            .await;
+        assert!(write_resp.error.is_none());
+
+        let read_resp = mcp
+            .handle_rpc(JsonRpcRequest {
+                jsonrpc: "2.0".into(),
+                id: Some(json!(22)),
+                method: "tools/call".into(),
+                params: json!({ "name": "widget.read", "arguments": { "id": "com.pulsehub.html-mcp" } }),
+            })
+            .await;
+        let read_pkg: WidgetPackage = serde_json::from_value(
+            read_resp.result.expect("read")["structuredContent"]["widget"].clone(),
+        )
+        .expect("deserialize read html-sandbox widget");
+        assert_eq!(read_pkg, pkg);
+
+        let export_resp = mcp
+            .handle_rpc(JsonRpcRequest {
+                jsonrpc: "2.0".into(),
+                id: Some(json!(23)),
+                method: "tools/call".into(),
+                params: json!({ "name": "widget.export", "arguments": { "id": "com.pulsehub.html-mcp" } }),
+            })
+            .await;
+        let zip_path = export_resp.result.expect("export")["structuredContent"]["path"]
+            .as_str()
+            .expect("path")
+            .to_string();
+        let bytes = std::fs::read(&zip_path).expect("read exported zip");
+        let restored = WidgetPackage::import_zip_bytes(&bytes).expect("reimport html zip");
+        assert_eq!(restored, pkg);
+        assert!(bus
+            .store()
+            .get_widget("com.pulsehub.html-mcp")
+            .expect("db")
+            .is_some());
     }
 }

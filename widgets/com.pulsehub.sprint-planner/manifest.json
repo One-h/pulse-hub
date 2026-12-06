@@ -1,0 +1,48 @@
+{
+  "schemaVersion": "1.0",
+  "id": "com.pulsehub.sprint-planner",
+  "name": "Sprint 日程微应用",
+  "version": "0.1.0",
+  "author": "pulse-hub",
+  "renderer": "html-sandbox",
+  "defaultSize": { "w": 360, "h": 260 },
+  "topics": ["focus.timer", "system.pulse"],
+  "sources": [],
+  "permissions": {
+    "network": ["127.0.0.1:4820"],
+    "commands": []
+  },
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "sprintLabel": {
+        "type": "string",
+        "title": "冲刺徽章",
+        "default": "SPRINT W49"
+      },
+      "showDone": {
+        "type": "boolean",
+        "title": "显示已完成任务",
+        "default": true
+      },
+      "overrideBg": {
+        "type": "string",
+        "title": "背景色覆盖"
+      },
+      "overrideAccent": {
+        "type": "string",
+        "title": "强调色覆盖"
+      }
+    }
+  },
+  "actions": [
+    {
+      "id": "sync-bus-health",
+      "label": "同步总线状态",
+      "type": "http_webhook",
+      "url": "http://127.0.0.1:4820/api/v1/health",
+      "method": "GET",
+      "requiresConfirm": true
+    }
+  ]
+}

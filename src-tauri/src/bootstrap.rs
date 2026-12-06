@@ -53,6 +53,7 @@ fn bundled_starter_widgets() -> Vec<(WidgetPackage, CanvasLayoutItem)> {
         manifest: radar_manifest,
         logic_js: Some(include_str!("../../widgets/com.pulsehub.pulse-radar/logic.js").to_string()),
         view_js: include_str!("../../widgets/com.pulsehub.pulse-radar/view.js").to_string(),
+        view_html: None,
     };
 
     let metrics_manifest: WidgetManifest = serde_json::from_str(include_str!(
@@ -65,6 +66,7 @@ fn bundled_starter_widgets() -> Vec<(WidgetPackage, CanvasLayoutItem)> {
             include_str!("../../widgets/com.pulsehub.service-metrics/logic.js").to_string(),
         ),
         view_js: include_str!("../../widgets/com.pulsehub.service-metrics/view.js").to_string(),
+        view_html: None,
     };
 
     vec![
@@ -299,6 +301,7 @@ mod tests {
             manifest,
             logic_js: Some(include_str!("../../widgets/com.pulsehub.git-status/logic.js").into()),
             view_js: include_str!("../../widgets/com.pulsehub.git-status/view.js").into(),
+            view_html: None,
         };
         pkg.validate().expect("git-status package valid");
 
