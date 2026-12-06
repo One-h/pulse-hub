@@ -7,6 +7,7 @@ import {
   zoomViewportAt,
 } from '../canvas-runtime/Viewport';
 import type { CanvasLayoutItem, WidgetBundleDto } from '../generated/protocol';
+import type { DesignTokens } from '../theme/tokens';
 import { CanvasCard } from './CanvasCard';
 import { SchemaCard } from './SchemaCard';
 
@@ -19,6 +20,7 @@ export interface PulseSignal {
 interface HybridCanvasProps {
   bundles: WidgetBundleDto[];
   states: Record<string, Record<string, unknown>>;
+  tokens: DesignTokens;
   windowHidden: boolean;
   pulseSignal: PulseSignal | null;
   onLayoutChange: (item: CanvasLayoutItem) => void;
@@ -29,6 +31,7 @@ interface HybridCanvasProps {
 export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   bundles,
   states,
+  tokens,
   windowHidden,
   pulseSignal,
   onLayoutChange,
@@ -249,6 +252,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
                     width={layout.w}
                     height={layout.h}
                     state={widgetState}
+                    tokens={tokens}
                     windowHidden={windowHidden}
                   />
                 ) : bundle.package.manifest.renderer === 'svg' ? (
@@ -268,6 +272,36 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
             </div>
           );
         })}
+      </div>
+
+      <div className="canvas-zoom-dock" onPointerDown={(e) => e.stopPropagation()}>
+        <button
+          type="button"
+          className="zoom-btn"
+          title="缩小"
+          onClick={() => setViewport((v) => zoomViewportAt(v, 0.88, window.innerWidth / 2, window.innerHeight / 2))}
+        >
+          −
+        </button>
+        <span className="zoom-readout">{Math.round(viewport.scale * 100)}%</span>
+        <button
+          type="button"
+          className="zoom-btn"
+          title="放大"
+          onClick={() => setViewport((v) => zoomViewportAt(v, 1.12, window.innerWidth / 2, window.innerHeight / 2))}
+        >
+          +
+        </button>
+        <button
+          type="button"
+          className="zoom-btn zoom-reset"
+          title="重置画布视口"
+          onClick={() => setViewport({ offsetX: 0, offsetY: 0, scale: 1 })}
+        >
+          重置
+        </button>
+        <span className="zoom-sep" />
+        <span className="zoom-count">{bundles.length} 张卡片</span>
       </div>
     </div>
   );

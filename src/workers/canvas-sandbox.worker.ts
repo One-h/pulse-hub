@@ -1,6 +1,7 @@
 /// <reference lib="webworker" />
 
 import { FrameBudgetController } from '../canvas-runtime/FrameBudgetController';
+import { THEMES, type DesignTokens } from '../theme/tokens';
 
 interface InitMsg {
   type: 'init';
@@ -10,6 +11,12 @@ interface InitMsg {
   height: number;
   dpr: number;
   state: Record<string, unknown>;
+  tokens: DesignTokens;
+}
+
+interface TokensMsg {
+  type: 'tokens';
+  tokens: DesignTokens;
 }
 
 interface StateMsg {
@@ -31,7 +38,7 @@ interface SnapshotMsg {
   type: 'snapshot';
 }
 
-type InboundMsg = InitMsg | StateMsg | VisibilityMsg | PingMsg | SnapshotMsg;
+type InboundMsg = InitMsg | StateMsg | VisibilityMsg | PingMsg | SnapshotMsg | TokensMsg;
 
 const g = self as unknown as Record<string, unknown>;
 for (const name of [
@@ -57,7 +64,19 @@ for (const name of [
 let offscreenCanvas: OffscreenCanvas | null = null;
 let ctx: OffscreenCanvasRenderingContext2D | null = null;
 let currentState: Record<string, unknown> = {};
-let meta = { width: 320, height: 180, dpr: 1, theme: 'dark' };
+let meta: {
+  width: number;
+  height: number;
+  dpr: number;
+  theme: string;
+  tokens: DesignTokens;
+} = {
+  width: 320,
+  height: 180,
+  dpr: 1,
+  theme: 'obsidian',
+  tokens: THEMES.obsidian,
+};
 let renderFn:
   | ((
       c: OffscreenCanvasRenderingContext2D,
@@ -171,7 +190,13 @@ self.onmessage = (ev: MessageEvent<InboundMsg>) => {
   if (msg.type === 'init') {
     try {
       offscreenCanvas = msg.canvas;
-      meta = { width: msg.width, height: msg.height, dpr: msg.dpr, theme: 'dark' };
+      meta = {
+        width: msg.width,
+        height: msg.height,
+        dpr: msg.dpr,
+        theme: msg.tokens?.id ?? 'obsidian',
+        tokens: msg.tokens ?? THEMES.obsidian,
+      };
       msg.canvas.width = Math.round(msg.width * msg.dpr);
       msg.canvas.height = Math.round(msg.height * msg.dpr);
       ctx = msg.canvas.getContext('2d');
@@ -191,6 +216,14 @@ self.onmessage = (ev: MessageEvent<InboundMsg>) => {
         error: err instanceof Error ? err.message : String(err),
       });
     }
+    return;
+  }
+
+  if (msg.type === 'tokens') {
+    meta = { ...meta, theme: msg.tokens.id, tokens: msg.tokens };
+    budget.wake();
+    lastFrameTs = 0;
+    scheduleLoop();
     return;
   }
 

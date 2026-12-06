@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { globalCanvasWorkerPool } from '../canvas-runtime/CanvasWorkerPool';
 import { WORKER_HEARTBEAT_TIMEOUT_MS } from '../canvas-runtime/WorkerHost';
+import type { DesignTokens } from '../theme/tokens';
 
 interface CanvasCardProps {
   widgetId: string;
@@ -8,6 +9,7 @@ interface CanvasCardProps {
   width: number;
   height: number;
   state: Record<string, unknown>;
+  tokens: DesignTokens;
   windowHidden: boolean;
 }
 
@@ -17,6 +19,7 @@ export const CanvasCard: React.FC<CanvasCardProps> = ({
   width,
   height,
   state,
+  tokens,
   windowHidden,
 }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -24,6 +27,8 @@ export const CanvasCard: React.FC<CanvasCardProps> = ({
   const workerRef = useRef<Worker | null>(null);
   const stateRef = useRef<Record<string, unknown>>(state);
   stateRef.current = state;
+  const tokensRef = useRef<DesignTokens>(tokens);
+  tokensRef.current = tokens;
 
   const [frozen, setFrozen] = useState(false);
   const [frozenBitmap, setFrozenBitmap] = useState<ImageBitmap | null>(null);
@@ -187,6 +192,7 @@ export const CanvasCard: React.FC<CanvasCardProps> = ({
         height,
         dpr: window.devicePixelRatio || 1,
         state: stateRef.current,
+        tokens: tokensRef.current,
       },
       [offscreen],
     );
@@ -197,6 +203,10 @@ export const CanvasCard: React.FC<CanvasCardProps> = ({
       host.replaceChildren();
     };
   }, [widgetId, code, width, height, frozen, windowHidden]);
+
+  useEffect(() => {
+    workerRef.current?.postMessage({ type: 'tokens', tokens });
+  }, [tokens]);
 
   useEffect(() => {
     if (frozen && !windowHidden) {

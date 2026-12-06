@@ -77,6 +77,7 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({ open, runtime, onClose }) 
   }, [open]);
 
   useEffect(() => {
+    if (!('__TAURI_INTERNALS__' in window)) return;
     let unlisten: (() => void) | null = null;
     void listen<AcpEventPayload>('acp-event', (ev) => {
       const payload = ev.payload;

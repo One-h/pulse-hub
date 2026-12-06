@@ -69,6 +69,18 @@ pub fn resolve_command_path(cmd: &str) -> String {
         search_dirs.push(h.join(".opencode").join("bin"));
         search_dirs.push(h.join(".local").join("bin"));
         search_dirs.push(h.join(".cargo").join("bin"));
+        // Include NVM node bin directories so macOS/Linux GUI apps find npm-installed ACP adapters
+        let nvm_versions = h.join(".nvm").join("versions").join("node");
+        if let Ok(entries) = std::fs::read_dir(nvm_versions) {
+            let mut dirs: Vec<PathBuf> = entries
+                .filter_map(Result::ok)
+                .map(|e| e.path().join("bin"))
+                .filter(|p| p.is_dir())
+                .collect();
+            dirs.sort();
+            dirs.reverse();
+            search_dirs.extend(dirs);
+        }
     }
     search_dirs.push(PathBuf::from("/opt/homebrew/bin"));
     search_dirs.push(PathBuf::from("/usr/local/bin"));
@@ -96,33 +108,76 @@ pub fn resolve_command_path(cmd: &str) -> String {
     cmd.to_string()
 }
 
-/// Detect installed local ACP-compatible agents so the UI offers working presets out of the box.
+/// Detect installed local ACP-compatible agents (agy, claude, codex, opencode)
+/// so the UI offers working presets out of the box.
 pub fn detect_available_agents() -> Vec<DetectedAcpAgent> {
-    let presets = [
-        ("opencode", "OpenCode (ACP)", "opencode", vec!["acp"]),
-        (
-            "claude-code-acp",
-            "Claude Code (ACP)",
-            "claude-code-acp",
-            vec![],
-        ),
-        ("codex-acp", "Codex (ACP)", "codex-acp", vec![]),
-    ];
+    let mut out = Vec::new();
 
-    presets
-        .into_iter()
-        .map(|(id, label, bin, args)| {
-            let resolved = resolve_command_path(bin);
-            let installed = Path::new(&resolved).is_file();
-            DetectedAcpAgent {
-                id: id.to_string(),
-                label: label.to_string(),
-                command: resolved,
-                args: args.into_iter().map(String::from).collect(),
-                installed,
-            }
-        })
-        .collect()
+    // 1. Antigravity (agy acp)
+    let agy_cmd = resolve_command_path("agy");
+    out.push(DetectedAcpAgent {
+        id: "agy".into(),
+        label: "Antigravity (agy)".into(),
+        installed: Path::new(&agy_cmd).is_file(),
+        command: agy_cmd,
+        args: vec!["acp".into()],
+    });
+
+    // 2. Claude Code (@agentclientprotocol/claude-agent-acp)
+    let claude_bin = resolve_command_path("claude-agent-acp");
+    if Path::new(&claude_bin).is_file() {
+        out.push(DetectedAcpAgent {
+            id: "claude".into(),
+            label: "Claude Code (ACP)".into(),
+            installed: true,
+            command: claude_bin,
+            args: vec![],
+        });
+    } else {
+        let npx = resolve_command_path("npx");
+        out.push(DetectedAcpAgent {
+            id: "claude".into(),
+            label: "Claude Code (ACP)".into(),
+            installed: Path::new(&npx).is_file()
+                && Path::new(&resolve_command_path("claude")).is_file(),
+            command: npx,
+            args: vec!["-y".into(), "@agentclientprotocol/claude-agent-acp".into()],
+        });
+    }
+
+    // 3. Codex (@agentclientprotocol/codex-acp)
+    let codex_bin = resolve_command_path("codex-acp");
+    if Path::new(&codex_bin).is_file() {
+        out.push(DetectedAcpAgent {
+            id: "codex".into(),
+            label: "Codex (ACP)".into(),
+            installed: true,
+            command: codex_bin,
+            args: vec![],
+        });
+    } else {
+        let npx = resolve_command_path("npx");
+        out.push(DetectedAcpAgent {
+            id: "codex".into(),
+            label: "Codex (ACP)".into(),
+            installed: Path::new(&npx).is_file()
+                && Path::new(&resolve_command_path("codex")).is_file(),
+            command: npx,
+            args: vec!["-y".into(), "@agentclientprotocol/codex-acp".into()],
+        });
+    }
+
+    // 4. OpenCode (opencode acp)
+    let opencode_cmd = resolve_command_path("opencode");
+    out.push(DetectedAcpAgent {
+        id: "opencode".into(),
+        label: "OpenCode (ACP)".into(),
+        installed: Path::new(&opencode_cmd).is_file(),
+        command: opencode_cmd,
+        args: vec!["acp".into()],
+    });
+
+    out
 }
 
 type PendingMap = Arc<Mutex<HashMap<u64, oneshot::Sender<Result<Value, AcpError>>>>>;

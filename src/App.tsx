@@ -6,14 +6,29 @@ import { AcpDrawer } from './components/AcpDrawer';
 import { HybridCanvas, type PulseSignal } from './components/HybridCanvas';
 import { ImportModal } from './components/ImportModal';
 import { SecretsModal } from './components/SecretsModal';
+import { SettingsModal } from './components/SettingsModal';
 import type {
   BusEvent,
   CanvasLayoutItem,
   RuntimeInfo,
   WidgetBundleDto,
 } from './generated/protocol';
+import {
+  applyThemeTokensToDom,
+  loadSavedThemeId,
+  saveThemeId,
+  THEMES,
+  type ThemeId,
+} from './theme/tokens';
+
+function isTauriRuntime(): boolean {
+  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+}
 
 export const App: React.FC = () => {
+  const [themeId, setThemeId] = useState<ThemeId>(() => loadSavedThemeId());
+  const activeTheme = THEMES[themeId];
+
   const [runtime, setRuntime] = useState<RuntimeInfo | null>(null);
   const [bundles, setBundles] = useState<WidgetBundleDto[]>([]);
   const [states, setStates] = useState<Record<string, Record<string, unknown>>>({});
@@ -25,6 +40,12 @@ export const App: React.FC = () => {
   const [acpOpen, setAcpOpen] = useState(false);
   const [secretsOpen, setSecretsOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  useEffect(() => {
+    applyThemeTokensToDom(activeTheme);
+    saveThemeId(themeId);
+  }, [activeTheme, themeId]);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -32,6 +53,7 @@ export const App: React.FC = () => {
   };
 
   const loadWidgets = async () => {
+    if (!isTauriRuntime()) return;
     try {
       const list = await invoke<WidgetBundleDto[]>('list_widgets_with_state');
       setBundles(list);
@@ -52,6 +74,9 @@ export const App: React.FC = () => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setAcpOpen((prev) => !prev);
+      } else if ((e.metaKey || e.ctrlKey) && e.key === ',') {
+        e.preventDefault();
+        setSettingsOpen((prev) => !prev);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -59,6 +84,7 @@ export const App: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    if (!isTauriRuntime()) return;
     let ws: WebSocket | null = null;
     let unlistenVisibility: (() => void) | null = null;
 
@@ -89,7 +115,7 @@ export const App: React.FC = () => {
               setPulseSignal({
                 id: Date.now() + Math.random(),
                 widgetId: id,
-                color: '#38bdf8',
+                color: THEMES[loadSavedThemeId()].colors.accent,
               });
 
               if (!logicCode) continue;
@@ -132,7 +158,9 @@ export const App: React.FC = () => {
         b.package.manifest.id === item.widgetId ? { ...b, layout: item } : b,
       ),
     );
-    void invoke('save_layout', { item }).catch(() => {});
+    if (isTauriRuntime()) {
+      void invoke('save_layout', { item }).catch(() => {});
+    }
   };
 
   const handleExportWidget = async (widgetId: string) => {
@@ -181,41 +209,62 @@ export const App: React.FC = () => {
     });
   };
 
+  const copyEndpoint = async () => {
+    if (!runtime) return;
+    await navigator.clipboard.writeText(`${runtime.baseUrl}/api/v1/push/system.pulse`);
+    showToast('已复制本地 Push 接口地址');
+  };
+
   return (
     <div className="app-shell">
-      <header className="hud-bar">
-        <div className="hud-brand">Pulse Hub</div>
-        <div className="hud-meta">
+      <header className="hud-dock">
+        <div className="hud-left">
+          <span className="hud-brand-mark" />
+          <span className="hud-brand">Pulse Hub</span>
           {runtime ? (
-            <>
-              <span>Push: {runtime.baseUrl}/api/v1/push/:topic</span>
-              <span>MCP: {runtime.mcpUrl}</span>
-            </>
+            <button
+              type="button"
+              className="hud-status-pill"
+              onClick={() => void copyEndpoint()}
+              title="点击复制 Push 推送地址"
+            >
+              <span className="status-dot online" />
+              <span>{runtime.baseUrl.replace('http://', '')}</span>
+            </button>
           ) : bootstrapError ? (
-            <span style={{ color: '#fda4af' }}>Init error: {bootstrapError}</span>
+            <span className="hud-error-pill">{bootstrapError}</span>
           ) : (
-            <span>Connecting to local Pulse Hub…</span>
+            <span className="hud-status-pill">Browser Preview</span>
           )}
         </div>
-        <div className="hud-actions">
-          <button type="button" onClick={() => setImportOpen(true)} disabled={!runtime}>
-            导入插件
+
+        <nav className="hud-actions">
+          <button type="button" className="dock-btn" onClick={() => setImportOpen(true)} disabled={!runtime}>
+            导入
           </button>
-          <button type="button" onClick={() => setSecretsOpen(true)} disabled={!runtime}>
-            密钥库
+          <button type="button" className="dock-btn" onClick={() => setSecretsOpen(true)} disabled={!runtime}>
+            密钥
           </button>
-          <button type="button" onClick={() => void simulatePush()} disabled={!runtime}>
+          <button
+            type="button"
+            className="dock-btn"
+            onClick={() => setSettingsOpen(true)}
+            title="主题与 Design Tokens (⌘,)"
+          >
+            主题 · {activeTheme.name}
+          </button>
+          <button type="button" className="dock-btn" onClick={() => void simulatePush()} disabled={!runtime}>
             Test Push
           </button>
           <button
             type="button"
-            className="primary-btn"
+            className={`dock-btn dock-btn-primary ${acpOpen ? 'active' : ''}`}
             onClick={() => setAcpOpen((prev) => !prev)}
-            title="快捷键 Cmd/Ctrl + K"
+            title="呼出 Agent (⌘K)"
           >
-            Agent (ACP)
+            Agent <kbd>⌘K</kbd>
           </button>
-        </div>
+        </nav>
       </header>
 
       {toast && <div className="hud-toast">{toast}</div>}
@@ -223,6 +272,7 @@ export const App: React.FC = () => {
       <HybridCanvas
         bundles={bundles}
         states={states}
+        tokens={activeTheme}
         windowHidden={windowHidden}
         pulseSignal={pulseSignal}
         onLayoutChange={handleLayoutChange}
@@ -232,6 +282,12 @@ export const App: React.FC = () => {
 
       <AcpDrawer open={acpOpen} runtime={runtime} onClose={() => setAcpOpen(false)} />
       <SecretsModal open={secretsOpen} onClose={() => setSecretsOpen(false)} />
+      <SettingsModal
+        open={settingsOpen}
+        activeTheme={activeTheme}
+        onSelectTheme={setThemeId}
+        onClose={() => setSettingsOpen(false)}
+      />
       <ImportModal
         open={importOpen}
         onClose={() => setImportOpen(false)}

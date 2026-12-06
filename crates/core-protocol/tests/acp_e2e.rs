@@ -157,50 +157,69 @@ rl.on('line', async (line) => {
     client.shutdown().await.expect("shutdown");
 }
 
-#[tokio::test]
-async fn e2e_real_opencode_acp_handshake_and_mcp_injection_if_installed() {
+async fn run_real_agent_handshake_test(agent_id: &str) {
     let agents = detect_available_agents();
-    let Some(opencode) = agents
-        .into_iter()
-        .find(|a| a.id == "opencode" && a.installed)
-    else {
-        return; // Skip gracefully on CI where opencode isn't installed
+    let Some(agent) = agents.into_iter().find(|a| a.id == agent_id && a.installed) else {
+        return; // Skip gracefully on CI where this local CLI isn't installed
     };
 
     let store = StateStore::open_in_memory().expect("store");
     let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
     let bus = EventBus::new(store, proxy);
-    let token = "real-opencode-tok".to_string();
+    let token = format!("real-{agent_id}-tok");
     let (listener, addr) = bind_local_listener(0).await.expect("bind loopback");
-    let export_dir = std::env::temp_dir().join("pulse-hub-opencode-exports");
+    let export_dir = std::env::temp_dir().join(format!("pulse-hub-{agent_id}-exports"));
     let app = build_mcp_router(McpServer::new(bus, export_dir, token.clone()));
     tokio::spawn(async move {
         let _ = axum::serve(listener, app).await;
     });
 
     let mut client = AcpClient::spawn(&AcpAgentConfig {
-        command: opencode.command,
-        args: opencode.args,
+        command: agent.command,
+        args: agent.args,
         cwd: std::env::temp_dir().to_string_lossy().to_string(),
     })
     .await
-    .expect("spawn real opencode acp");
+    .unwrap_or_else(|e| panic!("spawn real {agent_id} acp failed: {e}"));
 
-    let init = timeout(Duration::from_secs(10), client.initialize())
+    let init = timeout(Duration::from_secs(20), client.initialize())
         .await
-        .expect("opencode initialize timeout")
-        .expect("opencode initialize ok");
+        .unwrap_or_else(|_| panic!("{agent_id} initialize timeout"))
+        .unwrap_or_else(|e| panic!("{agent_id} initialize failed: {e}"));
     assert_eq!(init["protocolVersion"], 1);
 
     let mcp_url = format!("http://{addr}/mcp");
     let sid = timeout(
-        Duration::from_secs(15),
+        Duration::from_secs(25),
         client.start_session(&std::env::temp_dir().to_string_lossy(), &mcp_url, &token),
     )
     .await
-    .expect("opencode session/new timeout")
-    .expect("opencode session/new ok");
-    assert!(!sid.is_empty(), "expected real opencode sessionId");
+    .unwrap_or_else(|_| panic!("{agent_id} session/new timeout"))
+    .unwrap_or_else(|e| panic!("{agent_id} session/new failed: {e}"));
+    assert!(!sid.is_empty(), "expected real {agent_id} sessionId");
 
-    client.shutdown().await.expect("shutdown real opencode");
+    client
+        .shutdown()
+        .await
+        .unwrap_or_else(|e| panic!("shutdown real {agent_id} failed: {e}"));
+}
+
+#[tokio::test]
+async fn e2e_real_agy_acp_handshake_and_mcp_injection() {
+    run_real_agent_handshake_test("agy").await;
+}
+
+#[tokio::test]
+async fn e2e_real_claude_acp_handshake_and_mcp_injection() {
+    run_real_agent_handshake_test("claude").await;
+}
+
+#[tokio::test]
+async fn e2e_real_codex_acp_handshake_and_mcp_injection() {
+    run_real_agent_handshake_test("codex").await;
+}
+
+#[tokio::test]
+async fn e2e_real_opencode_acp_handshake_and_mcp_injection() {
+    run_real_agent_handshake_test("opencode").await;
 }
