@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { isLayoutVisibleOnCanvas } from '../canvas-runtime/canvasSync';
 import { hasConfigSchemaFields } from '../canvas-runtime/configSchema';
 import {
   clientRectToCanvasRect,
@@ -206,9 +207,9 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
     () =>
       bundles.filter(
         (b): b is WidgetBundleDto & { layout: CanvasLayoutItem } =>
-          Boolean(b.layout && b.layout.visible),
+          isLayoutVisibleOnCanvas(b.layout, activeCanvasId),
       ),
-    [bundles],
+    [bundles, activeCanvasId],
   );
 
   const visibleIdSet = useMemo(
@@ -294,10 +295,12 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
     clearGestureVisuals();
   }, [clearGestureVisuals, unlockInteractionUi]);
 
-  // Clear selection when switching canvases
+  // Clear active gestures, selection, and menu when switching canvases
   useEffect(() => {
+    cancelActiveGesture();
     setSelectedIds(new Set());
-  }, [activeCanvasId]);
+    setCanvasMenuOpen(false);
+  }, [activeCanvasId, cancelActiveGesture]);
 
   // Prune selection if a card is removed or hidden from the active canvas
   useEffect(() => {

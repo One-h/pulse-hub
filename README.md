@@ -5,12 +5,21 @@
     <strong>Your lightweight desktop canvas for live metrics, webhooks, local tools, and AI-crafted widgets.</strong>
   </p>
   <p>
+    <a href="#demos">Demos</a> •
+    <a href="#themes">Themes</a> •
+    <a href="#example-widgets">Example Widgets</a> •
     <a href="#getting-started">Getting Started</a> •
     <a href="#using-pulse-hub">How to Use</a> •
     <a href="#connecting-data">Connecting Data</a> •
     <a href="#sharing-widgets">Sharing Widgets</a> •
-    <a href="#themes--settings">Themes</a> •
     <a href="#keyboard-shortcuts">Shortcuts</a>
+  </p>
+  <br />
+  <img src="./assets/showcase/hero-canvas.png" alt="Pulse Hub Hero Canvas Showcase" width="100%" />
+  <p>
+    <sub>
+      Pulse Hub running all 6 built-in widgets across <code>canvas-worker</code>, <code>svg</code>, and <code>schema</code> renderers — automatically dropping to <code>0 FPS</code> when idle.
+    </sub>
   </p>
 </div>
 
@@ -23,6 +32,69 @@ Pulse Hub sits quietly on your desktop as a floating information wall:
 - **Create or redesign cards by chatting (`⌘K`)** — connect your existing local AI agent (**Antigravity `agy`**, **Claude Code**, **Codex**, or **OpenCode**) and ask it to build or restyle any widget on the fly.
 - **Share widgets as one-click `.pulsewidget` files** — export any card you like and send it to teammates; they review its permissions and install it in seconds.
 - **Stay whisper-quiet on battery** — idle cards drop to `0 FPS`, unfocused floating windows run in low-power mode, and hidden windows freeze automatically.
+
+---
+
+## Demos
+
+### One-Click Auto-Layout & Multi-Canvas Switching
+
+Switch between **Grid (`网格`)**, **Masonry (`瀑布`)**, and **Focus (`聚焦`)** layouts with one click, and hop across dedicated canvases (`默认画布` ↔ `专注雷达`) from the bottom dock.
+
+<div align="center">
+  <img src="./assets/showcase/demo-layout-canvas.gif" alt="One-click auto-layout and multi-canvas switching demo" width="880" />
+</div>
+
+### Real-Time Push Pulse Beam & `0 FPS` Idle Budget
+
+Incoming Push events trigger an on-demand Bezier pulse beam on the underlying canvas, update `canvas-worker` / `svg` / `schema` cards live, and settle back to `0 FPS` as soon as the transition finishes.
+
+<div align="center">
+  <img src="./assets/showcase/demo-push-pulse.gif" alt="Push data pulse beam and live widget update demo" width="880" />
+</div>
+
+### Agent (`⌘K`) & Targeted Card Remix (`✦ AI`)
+
+Click **`✦ AI`** on any widget title bar (or press **`⌘K`**) to attach that card's ID, renderer, and topics to the ACP Agent drawer, pick or type a redesign prompt, and manage local ACP agents + MCP settings.
+
+<div align="center">
+  <img src="./assets/showcase/demo-agent-remix.gif" alt="Agent Cmd+K and targeted card remix demo" width="880" />
+</div>
+
+---
+
+## Themes
+
+Press **`⌘,`** (`Ctrl+,` on Windows) or click **`⚙ 设置`** to switch live between **4 Design Token themes**. Every card — whether `canvas-worker`, `svg`, or `schema` — inherits `--ph-*` tokens and `meta.tokens` automatically (with optional per-card overrides):
+
+| **Obsidian** *(Dark · Indigo Accent `#7c8cf8`)* | **Paper** *(Light · Editorial Cobalt `#2563eb`)* |
+| :---: | :---: |
+| <img src="./assets/showcase/theme-obsidian.png" alt="Obsidian Theme" width="420" /> | <img src="./assets/showcase/theme-paper.png" alt="Paper Theme" width="420" /> |
+| **Nordic Slate** *(Cool Dark · Teal Accent `#2dd4bf`)* | **Studio Amber** *(Warm Dark · Amber Accent `#f59e0b`)* |
+| <img src="./assets/showcase/theme-slate.png" alt="Nordic Slate Theme" width="420" /> | <img src="./assets/showcase/theme-amber.png" alt="Studio Amber Theme" width="420" /> |
+
+Inside **Settings (`⌘,`)**, you can also configure:
+- **外观与窗口**: Toggle Always-on-Top, Frameless Glass mode, and close-to-tray behavior.
+- **托盘与快捷键**: Configure the global show/hide hotkey.
+- **示例卡片**: Browse and one-click install any built-in example widget below.
+- **Agent (ACP)**: Pick your default local agent, copy the local MCP config for external clients, or terminate the background agent process immediately (`0 MB`).
+- **插件与密钥**: Import `.pulsewidget` packages and manage encrypted local secrets (`AES-256-GCM`).
+- **本地服务**: View/copy your local Push & MCP endpoints and send test push events.
+
+---
+
+## Example Widgets
+
+All built-in example widgets live under [`widgets/`](./widgets) and follow the exact same [`Widget Package`](./docs/protocol-spec.md) contract and sandbox rules as third-party or AI-generated widgets. You can install them from **`+ 示例卡片`** in the bottom dock or fork any folder as a starter template:
+
+| Preview | Widget | Renderer | Data Source | Highlights |
+| :---: | :--- | :---: | :--- | :--- |
+| <img src="./assets/showcase/widget-pulse-radar.png" width="220" alt="CPU Pulse Radar" /> | **[CPU Pulse Radar](./widgets/com.pulsehub.pulse-radar)**<br /><sub>`com.pulsehub.pulse-radar`</sub> | `canvas-worker` | `system_metrics` (`cpu`) + Push | OffscreenCanvas waveform with configurable alert threshold and `0 FPS` idle stop |
+| <img src="./assets/showcase/widget-service-metrics.png" width="220" alt="System & Service Metrics" /> | **[System & Service Metrics](./widgets/com.pulsehub.service-metrics)**<br /><sub>`com.pulsehub.service-metrics`</sub> | `schema` | `system_metrics` + Push + Actions | High-density host metrics card with one-click HTTP webhook probes (`总线探活` / `重置采样`) |
+| <img src="./assets/showcase/widget-focus-clock.png" width="220" alt="Focus Timer & Clock" /> | **[Focus Timer & Clock](./widgets/com.pulsehub.focus-clock)**<br /><sub>`com.pulsehub.focus-clock`</sub> | `canvas-worker` | Push (`focus.timer`) | Precision dial & Pomodoro progress arc; animates on state updates and freezes at `0 FPS` |
+| <img src="./assets/showcase/widget-memory-gauge.png" width="220" alt="Memory Ring Gauge" /> | **[Memory Ring Gauge](./widgets/com.pulsehub.memory-gauge)**<br /><sub>`com.pulsehub.memory-gauge`</sub> | `svg` | `system_metrics` (`memory`, `cpu`) | Vector dual-ring memory gauge driven by CSS `--ph-*` tokens for instant theme switching |
+| <img src="./assets/showcase/widget-git-status.png" width="220" alt="Git Repository Status" /> | **[Git Repository Status](./widgets/com.pulsehub.git-status)**<br /><sub>`com.pulsehub.git-status`</sub> | `schema` | `local_command` (`git`) | Runs `git status --porcelain=v1 --branch` safely via command allowlist (no raw shell) |
+| <img src="./assets/showcase/widget-webhook-alerts.png" width="220" alt="Webhook & Alert Feed" /> | **[Webhook & Alert Feed](./widgets/com.pulsehub.webhook-alerts)**<br /><sub>`com.pulsehub.webhook-alerts`</sub> | `schema` | `http_poll` + Push (`ci.build`, `alerts.webhook`) | Combines local gateway health polling with multi-topic CI & webhook alert timeline |
 
 ---
 
@@ -60,7 +132,7 @@ On first launch, Pulse Hub automatically loads two live cards — **CPU Pulse Ra
 - **Arrange Cards**: Drag any card's top title bar (or a selected group); cards track smoothly and snap cleanly to the 20px grid on release.
 
 ### 2. Build & Restyle Cards With Your AI Agent (`⌘K`)
-1. Press **`⌘K`** (`Ctrl+K` on Windows) or click **`Agent ⌘K`** in the top dock.
+1. Press **`⌘K`** (`Ctrl+K` on Windows) or click **`Agent ⌘K`** in the top dock (or **`✦ AI`** on any card).
 2. Pulse Hub automatically connects to your installed local agent (`agy`, `Claude Code`, `Codex`, or `OpenCode`) — no manual connection step required.
 3. Type what you want and press Enter. For example:
    - *"Create a compact card showing my local Docker containers updated every 10 seconds."*
@@ -141,16 +213,6 @@ Every card on your canvas is a self-contained `.pulsewidget` package:
 - **Import**: Open **Settings (`⌘,`) → 插件与密钥**, pick a `.pulsewidget` file, review its declared network and command permissions, and click **批准权限并安装**.
 
 See [widgets/com.pulsehub.pulse-radar](./widgets/com.pulsehub.pulse-radar) for a complete working example.
-
----
-
-## Themes & Settings
-
-Press **`⌘,`** (`Ctrl+,` on Windows) or click **`⚙ 设置`** to access:
-- **外观主题**: Switch live between **Obsidian**, **Paper**, **Nordic Slate**, and **Studio Amber**. All cards inherit theme Design Tokens automatically (and can override colors if needed).
-- **Agent (ACP)**: Pick your default local agent, copy the local MCP config for external clients, or terminate the background agent process immediately.
-- **插件与密钥**: Import `.pulsewidget` packages and manage encrypted local secrets (`AES-256-GCM`).
-- **本地服务**: View/copy your local Push & MCP endpoints and send test push events.
 
 ---
 
