@@ -466,8 +466,8 @@ describe('L1: Event Bus Topology Edge Derivation, Filtering & Burst Coalescing (
         onClose: vi.fn(),
       }),
     );
-    expect(settingsHtml).toContain('Event Bus 脉冲连线');
-    expect(settingsHtml).toContain('aria-label="Event Bus 脉冲连线"');
+    expect(settingsHtml).toContain('实时脉冲连线');
+    expect(settingsHtml).toContain('aria-label="实时脉冲连线"');
 
     const dockHtml = renderToStaticMarkup(
       React.createElement(BottomDock, {

@@ -22,6 +22,8 @@ import type {
   WidgetBundleDto,
 } from '../../generated/protocol';
 import { EDGE_DIRECTION_META, EDGE_DIRECTIONS } from '../../theme/desktopConfig';
+import { useDeveloperMode } from '../../theme/developerMode';
+import { InfoTip } from '../ui/InfoTip';
 
 export interface NotificationTopicFilter {
   widgetId: string;
@@ -69,6 +71,7 @@ interface NotificationsSettingsTabProps {
   onClearHistory: () => Promise<void>;
   onRefreshData: () => Promise<void>;
   onFocusWidget: (widgetId: string) => void;
+  developerMode?: boolean;
   onNotify: (msg: string) => void;
 }
 
@@ -199,8 +202,10 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
   onClearHistory,
   onRefreshData,
   onFocusWidget,
+  developerMode,
   onNotify,
 }) => {
+  const isDevMode = useDeveloperMode(developerMode);
   const [editorDraft, setEditorDraft] = useState<RuleEditorDraft | null>(null);
   const [editorError, setEditorError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -312,7 +317,14 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
     <div className="settings-stack" data-testid="notifications-settings-tab">
       <div className="settings-section-box">
         <div className="setting-row-between">
-          <div className="token-inspector-title">事件总线通知规则引擎（core-bus · 本地确定性评估）</div>
+          <div className="token-inspector-title" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <span>
+              {isDevMode
+                ? '事件总线通知规则引擎（core-bus · 本地确定性评估）'
+                : '自动通知与提醒规则'}
+            </span>
+            <InfoTip text="支持系统桌面通知、高亮相关卡片及自动呼出贴边面板，最小化到托盘时也可后台运行。" />
+          </div>
           <span className={`hotkey-status-pill ${settings.notificationsMuted ? 'warn' : 'ok'}`}>
             {settings.notificationsMuted
               ? '已全局静音'
@@ -321,17 +333,19 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
         </div>
 
         <p className="modal-hint">
-          规则引擎独立运行于 Rust <code>core-bus</code> 与 SQLite 持久化层，即使主窗口隐藏或最小化至托盘，Push 与 Pull 主题仍可实时评估并触发系统通知、卡片高亮或边缘抽屉呼出。
+          {isDevMode
+            ? '规则引擎独立运行于 Rust core-bus 与 SQLite 持久化层，即使隐藏至托盘，Push 与 Pull 主题仍可实时评估。'
+            : '当卡片数据满足条件时自动发送系统提醒或高亮卡片。'}
         </p>
 
         <label className="setting-toggle-row">
           <div className="setting-toggle-copy">
             <div className="setting-toggle-title">
-              全局静音（notificationsMuted）
+              {isDevMode ? '全局静音（notificationsMuted）' : '全局静音'}
               {settings.notificationsMuted && <span className="theme-active-pill">已静音</span>}
             </div>
             <div className="setting-toggle-desc">
-              暂停所有自动通知动作与历史写入；规则的持续计时仍可独立维护，解除静音后立即恢复。
+              暂停弹出所有通知提醒；解除静音后自动恢复。
             </div>
           </div>
           <input
@@ -422,7 +436,9 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
       {widgetPresets.length > 0 && (
         <div className="settings-section-box" data-testid="notif-presets-box">
           <div className="setting-row-between">
-            <div className="token-inspector-title">卡片推荐提醒预设（一键启用后由 core-bus 接管）</div>
+            <div className="token-inspector-title">
+              {isDevMode ? '卡片推荐提醒预设（一键启用后由 core-bus 接管）' : '推荐提醒预设'}
+            </div>
           </div>
           <div className="notif-preset-list">
             {widgetPresets.map(({ widgetId, widgetName, preset }) => {
@@ -432,7 +448,7 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
                   <div className="notif-preset-copy">
                     <div className="notif-rule-title-row">
                       <strong>{preset.name}</strong>
-                      <code className="canvas-row-id">{preset.topic}</code>
+                      {isDevMode && <code className="canvas-row-id">{preset.topic}</code>}
                       <span className="gallery-meta-chip">{widgetName}</span>
                     </div>
                     <div className="notif-rule-meta">
@@ -467,9 +483,9 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
               type="button"
               className="ghost-btn"
               onClick={() => void onRefreshData()}
-              title="刷新实时发现的 Event Bus 主题"
+              title={isDevMode ? '刷新实时发现的 Event Bus 主题' : '重新扫描可用数据源'}
             >
-              刷新主题
+              {isDevMode ? '刷新主题' : '刷新来源'}
             </button>
             <button
               type="button"
@@ -569,7 +585,9 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
             </div>
 
             <div className="setting-row-between">
-              <span className="edge-control-label">触发条件（确定性 JSON Path 谓词）</span>
+              <span className="edge-control-label">
+                {isDevMode ? '触发条件（确定性 JSON Path 谓词）' : '触发条件'}
+              </span>
               <div className="btn-row">
                 <select
                   className="edge-select"
@@ -622,7 +640,7 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
                           return { ...prev, conditions: next };
                         })
                       }
-                      placeholder="JSON 路径，如 cpuPercent 或 engines[0].status"
+                      placeholder={isDevMode ? 'JSON 路径，如 cpuPercent 或 engines[0].status' : '字段名称，如 cpuPercent'}
                       aria-label={`条件 ${idx + 1} 路径`}
                     />
                     <select
@@ -684,7 +702,9 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
 
             <div className="notif-form-grid">
               <label className="edge-control-field">
-                <span className="edge-control-label">持续时长阈值 forSec（秒，0 为立即）</span>
+                <span className="edge-control-label">
+                  {isDevMode ? '持续时长阈值 forSec（秒，0 为立即）' : '持续满足时间（秒，0 为立即）'}
+                </span>
                 <input
                   type="number"
                   min={0}
@@ -697,7 +717,9 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
               </label>
 
               <label className="edge-control-field">
-                <span className="edge-control-label">冷却防抖 cooldownSec（秒，默认 300）</span>
+                <span className="edge-control-label">
+                  {isDevMode ? '冷却防抖 cooldownSec（秒，默认 300）' : '重复提醒间隔（秒，默认 300）'}
+                </span>
                 <input
                   type="number"
                   min={0}
@@ -771,7 +793,9 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
                     <option value="">不关联卡片</option>
                     {bundles.map((b) => (
                       <option key={b.package.manifest.id} value={b.package.manifest.id}>
-                        {b.package.manifest.name} ({b.package.manifest.id})
+                        {isDevMode
+                          ? `${b.package.manifest.name} (${b.package.manifest.id})`
+                          : b.package.manifest.name}
                       </option>
                     ))}
                   </select>
@@ -794,7 +818,7 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
                     <option value="">不唤起边缘抽屉</option>
                     {EDGE_DIRECTIONS.map((dir) => (
                       <option key={dir} value={dir}>
-                        {EDGE_DIRECTION_META[dir].label} ({dir})
+                        {isDevMode ? `${EDGE_DIRECTION_META[dir].label} (${dir})` : EDGE_DIRECTION_META[dir].label}
                       </option>
                     ))}
                   </select>
@@ -861,7 +885,7 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
                         onChange={(e) => void onToggleRule(rule.id, e.target.checked)}
                       />
                       <strong>{rule.name}</strong>
-                      <code className="canvas-row-id">{rule.topic}</code>
+                      {isDevMode && <code className="canvas-row-id">{rule.topic}</code>}
                     </div>
                     <div className="btn-row">
                       <button
@@ -965,7 +989,7 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
                     {!entry.read && <span className="notif-unread-dot" aria-label="未读" />}
                     <strong>{entry.title}</strong>
                     {entry.isTest && <span className="theme-active-pill">测试</span>}
-                    <code className="canvas-row-id">{entry.topic}</code>
+                    {isDevMode && <code className="canvas-row-id">{entry.topic}</code>}
                   </div>
                   <span className="schema-feed-meta">{formatHistoryTime(entry.firedAt)}</span>
                 </div>

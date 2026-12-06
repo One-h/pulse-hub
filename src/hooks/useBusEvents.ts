@@ -24,7 +24,7 @@ import type {
 import type { DetectedAcpAgent } from '../theme/agentConfig';
 import type { DesktopStateDto, EdgeHotkeysStatus } from '../theme/desktopConfig';
 import type { DesignTokens } from '../theme/tokens';
-import type { ToastTone } from './useAgentSession';
+import type { ShowToastFn } from './useToast';
 import { isTauriRuntime } from './useDesktopSettings';
 
 export interface UseBusEventsParams {
@@ -65,7 +65,7 @@ export interface UseBusEventsParams {
   >;
   lastEventsRef: React.MutableRefObject<Record<string, BusEvent>>;
   recentTopicEventsRef: React.MutableRefObject<Record<string, BusEvent>>;
-  showToast: (message: string, tone?: ToastTone) => void;
+  showToast: ShowToastFn;
 }
 
 export function useBusEvents({
@@ -375,7 +375,7 @@ export function useBusEvents({
           }
         };
       } catch (err) {
-        showToast(`底座初始化失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+        showToast('应用初始化失败', 'error', { details: err });
       }
     };
 
@@ -497,7 +497,7 @@ export function useBusEvents({
       await dispatchEventsToWidgets(events, bundlesRef.current, false);
       const firedCount = evaluatePreviewNotificationEvents(events);
       if (firedCount === 0) {
-        showToast('已发送测试 Push 事件（预览模式）');
+        showToast('已发送测试数据（预览模式）');
       }
       return;
     }
@@ -542,7 +542,7 @@ export function useBusEvents({
         }),
       }),
     ]);
-    showToast('已发送测试 Push 事件');
+    showToast('已发送测试数据');
   }, [
     bundlesRef,
     dispatchEventsToWidgets,

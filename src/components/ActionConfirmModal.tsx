@@ -1,5 +1,7 @@
 import React from 'react';
 import type { ActionSpec, WidgetBundleDto } from '../generated/protocol';
+import { useDeveloperMode } from '../theme/developerMode';
+import { CollapsibleDetails } from './ui/InfoTip';
 
 export interface PendingActionConfirm {
   bundle: WidgetBundleDto;
@@ -20,6 +22,7 @@ export const ActionConfirmModal: React.FC<ActionConfirmModalProps> = ({
   onConfirm,
   onCancel,
 }) => {
+  const isDevMode = useDeveloperMode();
   if (!pending) return null;
   const { bundle, action } = pending;
   const isBusPublish = action.type === 'bus_publish';
@@ -37,7 +40,7 @@ export const ActionConfirmModal: React.FC<ActionConfirmModalProps> = ({
           <div>
             <strong>确认执行操作</strong>
             <div className="modal-subtitle">
-              卡片 <strong>{bundle.package.manifest.name}</strong> 声明此操作需要人工确认
+              卡片「{bundle.package.manifest.name}」需要你确认此次操作
             </div>
           </div>
           <button
@@ -57,27 +60,42 @@ export const ActionConfirmModal: React.FC<ActionConfirmModalProps> = ({
             <strong>{action.label}</strong>
           </div>
           <div className="action-confirm-row">
-            <span className="action-confirm-label">{isBusPublish ? '动作类型' : '请求方法'}</span>
+            <span className="action-confirm-label">操作方式</span>
             <code className="action-method-badge">
-              {isBusPublish ? 'EVENT BUS' : (action.method ?? 'POST').toUpperCase()}
+              {isDevMode
+                ? isBusPublish
+                  ? 'EVENT BUS'
+                  : (action.method ?? 'POST').toUpperCase()
+                : isBusPublish
+                  ? '卡片联动'
+                  : '授权网络请求'}
             </code>
           </div>
-          <div className="action-confirm-url">
-            <code>{isBusPublish ? `topic: ${action.topic ?? ''}` : action.url ?? ''}</code>
-          </div>
+          {isDevMode && (
+            <div className="action-confirm-url">
+              <code>{isBusPublish ? `topic: ${action.topic ?? ''}` : action.url ?? ''}</code>
+            </div>
+          )}
         </div>
 
         <div className="modal-hint">
+          {isBusPublish
+            ? '确认后将触发相关卡片同步更新状态。'
+            : '将通过卡片授权通道发送请求，若需要凭证会在本地安全附带。'}
+        </div>
+
+        <CollapsibleDetails summary="查看技术详情" defaultOpen={isDevMode}>
           {isBusPublish ? (
             <>
-              确认后将向本地 Event Bus 主题 <code>{action.topic ?? ''}</code> 发布结构化事件，供画布订阅卡片与 Agent 消费。
+              向本地 Event Bus 主题 <code>{action.topic ?? ''}</code> 发布结构化事件。
             </>
           ) : (
             <>
-              请求将由 Rust 底座代理执行，严格校验 <code>permissions.network</code> 白名单并在后端安全注入 <code>{'{{secret:...}}'}</code> 请求头。
+              方法 <code>{(action.method ?? 'POST').toUpperCase()}</code>，目标{' '}
+              <code>{action.url ?? ''}</code>（经由 Rust 底座白名单代理并自动注入加密密钥）。
             </>
           )}
-        </div>
+        </CollapsibleDetails>
 
         <div className="modal-footer-actions">
           <span />

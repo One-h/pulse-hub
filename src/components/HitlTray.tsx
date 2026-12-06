@@ -6,6 +6,8 @@ import type {
   HitlInboxSnapshot,
   HitlPresentCard,
 } from '../generated/protocol';
+import { useDeveloperMode } from '../theme/developerMode';
+import { InfoTip } from './ui/InfoTip';
 import { SchemaCard } from './SchemaCard';
 import {
   buildAskSubmissionPayload,
@@ -40,6 +42,7 @@ interface HitlAskCardItemProps {
 }
 
 const HitlAskCardItem: React.FC<HitlAskCardItemProps> = ({ card, busy, onSubmit }) => {
+  const isDevMode = useDeveloperMode();
   const agentMeta = getSourceAgentMeta(card.sourceAgent);
   const richBody = hasRichBodyContent(card.body);
   const [schemaState, setSchemaState] = useState<Record<string, unknown>>(() =>
@@ -193,7 +196,7 @@ const HitlAskCardItem: React.FC<HitlAskCardItemProps> = ({ card, busy, onSubmit 
                       {field.label}
                       {field.required && <span className="config-required">*</span>}
                     </label>
-                    <code className="hitl-field-key">{field.id}</code>
+                    {isDevMode && <code className="hitl-field-key">{field.id}</code>}
                   </div>
                   {field.description && (
                     <div className="hitl-field-desc">{field.description}</div>
@@ -409,6 +412,7 @@ export const HitlTray: React.FC<HitlTrayProps> = ({
   onDismissPresent,
   onClose,
 }) => {
+  const isDevMode = useDeveloperMode();
   const [agentFilter, setAgentFilter] = useState<string>('all');
 
   const agentCounts = useMemo(() => {
@@ -520,10 +524,15 @@ export const HitlTray: React.FC<HitlTrayProps> = ({
       <div className="hitl-tray-scroll">
         {snapshot.totalCount === 0 ? (
           <div className="hitl-empty-state">
-            <div className="hitl-empty-title">暂无待处理的 Agent 交互请求</div>
+            <div className="hitl-empty-title">暂无待确认事项</div>
             <div className="hitl-empty-hint">
-              外部 CLI / ACP Agent（Claude Code、Codex、AGY、OpenCode）调用{' '}
-              <code>ui.ask</code> 或 <code>ui.present</code> 时，卡片会在此独立队列呈现，不打扰主画布布局。
+              <span>外部 AI 助手需要你确认操作或补充信息时，会集中显示在这里，不打扰画布。</span>{' '}
+              <InfoTip text="支持来自外部 AI 工具（如 Claude Code、Codex、OpenCode）的交互请求与临时结果卡片。" />
+              {isDevMode && (
+                <div style={{ marginTop: 6 }}>
+                  协议方法：<code>ui.ask</code> / <code>ui.present</code>
+                </div>
+              )}
             </div>
           </div>
         ) : (

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { loadPreviewCanvases } from './canvas-runtime/browserPreview';
 import {
@@ -12,24 +12,26 @@ import { BottomDock } from './components/BottomDock';
 import { EdgeDrawerResizeHandle } from './components/EdgeDrawerResizeHandle';
 import { FramelessTitleBar } from './components/FramelessTitleBar';
 import { HitlTray } from './components/HitlTray';
+import { HudToast } from './components/HudToast';
 import { HybridCanvas } from './components/HybridCanvas';
 import { SettingsModal, type SettingsTab } from './components/SettingsModal';
 import { WidgetConfigModal } from './components/WidgetConfigModal';
 import type { BusEvent, EdgeDirection, WidgetBundleDto } from './generated/protocol';
-import { useAgentSession, type ToastTone } from './hooks/useAgentSession';
+import { useAgentSession } from './hooks/useAgentSession';
 import { useBusEvents } from './hooks/useBusEvents';
 import { useCanvasState } from './hooks/useCanvasState';
 import { isTauriRuntime, useDesktopSettings } from './hooks/useDesktopSettings';
 import { useEdgeSummon } from './hooks/useEdgeSummon';
 import { useHitlInbox } from './hooks/useHitlInbox';
 import { useNotifications } from './hooks/useNotifications';
+import { useToast } from './hooks/useToast';
 import { EDGE_DIRECTION_META } from './theme/desktopConfig';
-
-interface ToastState {
-  id: number;
-  message: string;
-  tone: ToastTone;
-}
+import {
+  DeveloperModeContext,
+  loadDeveloperMode,
+  saveDeveloperMode,
+} from './theme/developerMode';
+import { UI_COPY } from './theme/uiCopy';
 
 const EMPTY_WIDGET_CONFIG: Record<string, unknown> = {};
 
@@ -46,15 +48,16 @@ export const App: React.FC<AppProps> = ({
   initialActiveEdge = null,
   initialFramelessGlass,
 }) => {
-  const [toast, setToast] = useState<ToastState | null>(null);
+  const { toast, detailsExpanded, setDetailsExpanded, showToast, dismissToast } = useToast();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('appearance');
+  const [developerMode, setDeveloperMode] = useState<boolean>(() => loadDeveloperMode());
 
-  const showToast = useCallback((message: string, tone: ToastTone = 'info') => {
-    const id = Date.now() + Math.random();
-    setToast({ id, message, tone });
-    window.setTimeout(() => setToast((cur) => (cur?.id === id ? null : cur)), 3600);
-  }, []);
+  const handleToggleDeveloperMode = (enabled: boolean) => {
+    setDeveloperMode(enabled);
+    saveDeveloperMode(enabled);
+    showToast(enabled ? '已开启开发者模式' : '已关闭开发者模式');
+  };
 
   const initialCanvases = useMemo(
     () =>
@@ -212,12 +215,14 @@ export const App: React.FC<AppProps> = ({
   };
 
   return (
-    <div
-      className={`app-shell ${desktop.desktopSettings.framelessGlass ? 'glass-mode' : ''} ${
-        desktop.activeEdge ? `edge-drawer-mode edge-drawer-${desktop.activeEdge}` : ''
-      }`}
-      data-edge-mode={desktop.activeEdge ?? 'standard'}
-    >
+    <DeveloperModeContext.Provider value={developerMode}>
+      <div
+        className={`app-shell ${desktop.desktopSettings.framelessGlass ? 'glass-mode' : ''} ${
+          desktop.activeEdge ? `edge-drawer-mode edge-drawer-${desktop.activeEdge}` : ''
+        }`}
+        data-edge-mode={desktop.activeEdge ?? 'standard'}
+        data-developer-mode={developerMode ? 'true' : 'false'}
+      >
       {desktop.desktopSettings.framelessGlass && (
         <FramelessTitleBar
           closeToTray={desktop.desktopSettings.closeToTray}
@@ -261,7 +266,7 @@ export const App: React.FC<AppProps> = ({
             }`}
             data-tauri-drag-region="false"
             onClick={() => hitl.setHitlTrayOpen((prev) => !prev)}
-            title="打开 Agent 交互收件箱 (ui.ask / ui.present)"
+            title={UI_COPY.app.inboxButtonTitle}
           >
             {hitl.hitlSnapshot.hasAttention && (
               <span className="hitl-hud-pulse-dot" aria-hidden="true" />
@@ -304,11 +309,12 @@ export const App: React.FC<AppProps> = ({
         </nav>
       </header>
 
-      {toast && (
-        <div className={`hud-toast hud-toast-${toast.tone}`} role="status">
-          {toast.message}
-        </div>
-      )}
+      <HudToast
+        toast={toast}
+        detailsExpanded={detailsExpanded}
+        onToggleDetails={() => setDetailsExpanded((prev) => !prev)}
+        onDismiss={dismissToast}
+      />
 
       <HybridCanvas
         activeCanvasId={desktop.activeCanvasId}
@@ -487,6 +493,8 @@ export const App: React.FC<AppProps> = ({
         onRefreshNotificationData={notifications.refreshNotificationData}
         onFocusHighlightedWidget={notifications.handleFocusHighlightedWidget}
         pulseTopologyEnabled={bus.pulseTopologyEnabled}
+        developerMode={developerMode}
+        onToggleDeveloperMode={handleToggleDeveloperMode}
         onSelectTab={(nextTab) => {
           setSettingsTab(nextTab);
           if (nextTab === 'notifications') {
@@ -516,6 +524,7 @@ export const App: React.FC<AppProps> = ({
         onNotify={(msg) => showToast(msg)}
         onClose={() => setSettingsOpen(false)}
       />
-    </div>
+      </div>
+    </DeveloperModeContext.Provider>
   );
 };

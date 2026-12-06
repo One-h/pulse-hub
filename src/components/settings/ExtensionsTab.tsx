@@ -1,15 +1,21 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import type { WidgetPackage } from '../../generated/protocol';
+import { useDeveloperMode } from '../../theme/developerMode';
+import { formatErrorFeedback } from '../../theme/errorFeedback';
+import { formatWidgetPermissionNotice } from '../../theme/uiCopy';
+import { CollapsibleDetails, InfoTip } from '../ui/InfoTip';
 import type { SettingsTabContext } from './types';
 
 export const ExtensionsTab: React.FC<SettingsTabContext> = ({
   runtime,
   desktopSettings,
+  developerMode,
   onWidgetInstalled,
   onSecretsChanged,
   onNotify,
 }) => {
+  const isDevMode = useDeveloperMode(developerMode);
   const [secretKeys, setSecretKeys] = useState<string[]>([]);
   const [keyName, setKeyName] = useState('');
   const [secretValue, setSecretValue] = useState('');
@@ -42,11 +48,12 @@ export const ExtensionsTab: React.FC<SettingsTabContext> = ({
       await invoke('set_secret', { key: k, value: v });
       setKeyName('');
       setSecretValue('');
-      onNotify(`已加密写入 {{secret:${k}}}`);
+      onNotify(`已加密保存密钥「${k}」`);
       await loadSecrets();
       onSecretsChanged?.();
     } catch (err) {
-      onNotify(`保存密钥失败：${err instanceof Error ? err.message : String(err)}`);
+      const fb = formatErrorFeedback('保存密钥失败', err);
+      onNotify(isDevMode && fb.technicalDetails ? `${fb.summary}：${fb.technicalDetails}` : `${fb.summary}，${fb.suggestion}`);
     }
   };
 
@@ -85,7 +92,7 @@ export const ExtensionsTab: React.FC<SettingsTabContext> = ({
       setPendingBytes(null);
       setPreviewPkg(null);
       onWidgetInstalled();
-      onNotify('插件包已通过安全校验并安装上墙');
+      onNotify('卡片包已通过安全检查并添加到画布');
     } catch (err) {
       setImportError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -93,35 +100,45 @@ export const ExtensionsTab: React.FC<SettingsTabContext> = ({
     }
   };
 
+  const previewPermission = previewPkg
+    ? formatWidgetPermissionNotice(previewPkg.manifest, undefined, isDevMode)
+    : null;
+
   return (
     <div className="settings-stack">
       <div className="settings-section-box">
-        <div className="token-inspector-title">导入分享的卡片插件（.pulsewidget）</div>
+        <div className="token-inspector-title">
+          {isDevMode ? '导入分享的卡片插件（.pulsewidget）' : '导入本地卡片包'}
+        </div>
         <input
           type="file"
           accept=".pulsewidget,.zip"
           disabled={!runtime}
           onChange={(e) => void handleFileChange(e)}
         />
-        {importError && <div className="canvas-card-error">{importError}</div>}
-        {previewPkg && (
+        {importError && (
+          <div className="canvas-card-error" title={isDevMode ? importError : undefined}>
+            {isDevMode ? importError : formatErrorFeedback('卡片包导入失败', importError).summary}
+          </div>
+        )}
+        {previewPkg && previewPermission && (
           <div className="import-preview">
             <div>
-              <strong>{previewPkg.manifest.name}</strong> ({previewPkg.manifest.id})
+              <strong>{previewPkg.manifest.name}</strong>
+              {isDevMode && <span> ({previewPkg.manifest.id})</span>}
             </div>
             <div>
-              作者：{previewPkg.manifest.author} · 渲染器：{previewPkg.manifest.renderer}
+              作者：{previewPkg.manifest.author}
+              {isDevMode && ` · 渲染器：${previewPkg.manifest.renderer}`}
             </div>
             <div>
-              网络白名单：
-              {previewPkg.manifest.permissions.network.length > 0
-                ? previewPkg.manifest.permissions.network.join(', ')
-                : '无网络权限'}
+              权限说明：{previewPermission.icon} {previewPermission.text}
             </div>
-            {previewPkg.manifest.permissions.commands &&
+            {isDevMode &&
+              previewPkg.manifest.permissions.commands &&
               previewPkg.manifest.permissions.commands.length > 0 && (
                 <div style={{ color: 'var(--ph-warning)' }}>
-                  <strong>⚠️ 本地命令权限：</strong>
+                  <strong>⚠️ 本地命令白名单：</strong>
                   {previewPkg.manifest.sources
                     .filter((s) => s.type === 'local_command' && s.command)
                     .map((s) => `${s.command} ${(s.args ?? []).join(' ')}`.trim())
@@ -135,7 +152,7 @@ export const ExtensionsTab: React.FC<SettingsTabContext> = ({
                 disabled={busy}
                 onClick={() => void handleApproveInstall()}
               >
-                {busy ? '安装中…' : '批准权限并安装'}
+                {busy ? '添加中…' : '授权并添加'}
               </button>
             </div>
           </div>
@@ -143,22 +160,28 @@ export const ExtensionsTab: React.FC<SettingsTabContext> = ({
       </div>
 
       <div className="settings-section-box">
-        <div className="token-inspector-title">本地加密密钥库（AES-256-GCM · SQLite）</div>
-        <p className="modal-hint">
-          仅由 Rust 代理层解析 <code>{'{{secret:key}}'}</code> 注入请求头，前端不可回读明文。
-        </p>
+        <div className="token-inspector-title" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <span>{isDevMode ? '本地加密密钥库（AES-256-GCM · SQLite）' : '本地加密密钥库'}</span>
+          <InfoTip text="保存 API 令牌后仅用于在授权网络请求时自动附带，卡片无法明文读取。" />
+        </div>
+        <p className="modal-hint">用于安全保管 API 令牌，保存后不会以明文回显。</p>
+        {isDevMode && (
+          <CollapsibleDetails summary="开发者引用格式说明">
+            仅由 Rust 代理层解析 <code>{'{{secret:key}}'}</code> 注入请求头，前端不可回读明文。
+          </CollapsibleDetails>
+        )}
         <form className="secret-form" onSubmit={(e) => void handleSaveSecret(e)}>
           <input
             value={keyName}
             onChange={(e) => setKeyName(e.target.value)}
-            placeholder="密钥名，如 github_token"
+            placeholder="密钥名称，如 github_token"
             disabled={!runtime}
           />
           <input
             type="password"
             value={secretValue}
             onChange={(e) => setSecretValue(e.target.value)}
-            placeholder="密钥值"
+            placeholder="密钥内容"
             disabled={!runtime}
           />
           <button
@@ -175,7 +198,7 @@ export const ExtensionsTab: React.FC<SettingsTabContext> = ({
           ) : (
             secretKeys.map((k) => (
               <div key={k} className="secret-row">
-                <code>{`{{secret:${k}}}`}</code>
+                {isDevMode ? <code>{`{{secret:${k}}}`}</code> : <span>🔒 {k}</span>}
                 <button
                   type="button"
                   className="danger-btn"

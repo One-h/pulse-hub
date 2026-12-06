@@ -33,14 +33,14 @@
       "repoSlug": {
         "type": "string",
         "title": "GitHub 仓库 (owner/repo)",
-        "description": "通过 {{config:repoSlug}} 注入请求路径（域名严格锁定 api.github.com）",
+        "description": "填写要关注的仓库名（仅访问 GitHub 官方接口）",
         "placeholder": "One-h/pulse-hub"
       },
       "apiToken": {
         "type": "string",
         "format": "secret",
-        "title": "GitHub API Token",
-        "description": "关联本地 AES-256-GCM 加密密钥库，仅由 Rust 代理注入 Header"
+        "title": "GitHub 访问令牌",
+        "description": "可选：关联本地加密保存的访问令牌以提升请求配额"
       },
       "trackScope": {
         "type": "string",
@@ -52,7 +52,7 @@
       "pollIntervalSec": {
         "type": "integer",
         "title": "刷新周期 (秒)",
-        "description": "通过 {{config:pollIntervalSec}} 动态控制 Pull 调度周期（60–3600 秒）",
+        "description": "自动同步仓库最新动态的间隔（60–3600 秒）",
         "default": 120,
         "minimum": 60,
         "maximum": 3600

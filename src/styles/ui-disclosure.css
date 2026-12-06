@@ -1,0 +1,103 @@
+.ui-info-tip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+}
+
+.ui-info-tip-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--ph-border-subtle);
+  background: var(--ph-surface-elevated);
+  color: var(--ph-text-secondary);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+}
+
+.ui-info-tip-trigger:hover,
+.ui-info-tip-trigger:focus-visible,
+.ui-info-tip-trigger[aria-expanded='true'] {
+  color: var(--ph-text-primary);
+  border-color: var(--ph-accent-primary);
+  background: var(--ph-accent-soft);
+  outline: none;
+}
+
+.ui-info-tip-popover {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 6px);
+  z-index: 60;
+  width: max-content;
+  max-width: 280px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--ph-border-subtle);
+  background: var(--ph-surface-floating);
+  color: var(--ph-text-primary);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.5;
+  white-space: normal;
+  box-shadow: var(--ph-shadow-floating);
+}
+
+.ui-info-tip-popover--right {
+  left: auto;
+  right: 0;
+}
+
+.ui-collapsible-details {
+  border-radius: 10px;
+  border: 1px solid var(--ph-border-subtle);
+  background: rgba(128, 138, 160, 0.05);
+}
+
+.ui-collapsible-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ph-text-secondary);
+  cursor: pointer;
+  user-select: none;
+  list-style: none;
+}
+
+.ui-collapsible-summary::-webkit-details-marker {
+  display: none;
+}
+
+.ui-collapsible-summary::after {
+  content: '▸';
+  font-size: 10px;
+  color: var(--ph-text-muted);
+  transition: transform 0.15s ease;
+}
+
+.ui-collapsible-details[open] .ui-collapsible-summary::after {
+  transform: rotate(90deg);
+}
+
+.ui-collapsible-summary:hover {
+  color: var(--ph-text-primary);
+}
+
+.ui-collapsible-body {
+  padding: 0 10px 10px;
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--ph-text-secondary);
+}
