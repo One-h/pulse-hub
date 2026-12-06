@@ -1,0 +1,422 @@
+use crate::error::WidgetPkgError;
+use crate::layout::default_canvas_id;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+/// Default cross-platform global hotkey for showing/hiding Pulse Hub.
+pub const DEFAULT_GLOBAL_HOTKEY: &str = "CommandOrControl+Shift+P";
+
+/// Minimum allowed drawer percentage of the monitor work area (20%–60%).
+pub const EDGE_SIZE_PERCENT_MIN: u8 = 20;
+/// Maximum allowed drawer percentage of the monitor work area (20%–60%).
+pub const EDGE_SIZE_PERCENT_MAX: u8 = 60;
+/// Default width percentage for left/right edge drawers.
+pub const DEFAULT_HORIZONTAL_EDGE_SIZE_PERCENT: u8 = 30;
+/// Default height percentage for top/bottom edge drawers.
+pub const DEFAULT_VERTICAL_EDGE_SIZE_PERCENT: u8 = 35;
+/// Default maximum concurrent live `html-sandbox` iframe instances managed by the global pool.
+pub const DEFAULT_MAX_ACTIVE_HTML_SANDBOXES: u32 = 4;
+
+fn default_global_hotkey() -> String {
+    DEFAULT_GLOBAL_HOTKEY.to_string()
+}
+
+fn default_max_active_html_sandboxes() -> u32 {
+    DEFAULT_MAX_ACTIVE_HTML_SANDBOXES
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq, Eq, Hash)]
+#[serde(rename_all = "lowercase")]
+pub enum EdgeDirection {
+    Left,
+    Right,
+    Top,
+    Bottom,
+}
+
+impl EdgeDirection {
+    pub const ALL: [Self; 4] = [Self::Left, Self::Right, Self::Top, Self::Bottom];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Left => "left",
+            Self::Right => "right",
+            Self::Top => "top",
+            Self::Bottom => "bottom",
+        }
+    }
+
+    pub fn label_zh(self) -> &'static str {
+        match self {
+            Self::Left => "左边缘",
+            Self::Right => "右边缘",
+            Self::Top => "上边缘",
+            Self::Bottom => "下边缘",
+        }
+    }
+
+    pub fn default_hotkey(self) -> &'static str {
+        match self {
+            Self::Left => "CommandOrControl+Alt+ArrowLeft",
+            Self::Right => "CommandOrControl+Alt+ArrowRight",
+            Self::Top => "CommandOrControl+Alt+ArrowUp",
+            Self::Bottom => "CommandOrControl+Alt+ArrowDown",
+        }
+    }
+
+    pub fn default_size_percent(self) -> u8 {
+        match self {
+            Self::Left | Self::Right => DEFAULT_HORIZONTAL_EDGE_SIZE_PERCENT,
+            Self::Top | Self::Bottom => DEFAULT_VERTICAL_EDGE_SIZE_PERCENT,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct EdgeSummonSlot {
+    pub enabled: bool,
+    pub hotkey: String,
+    #[serde(default = "default_canvas_id")]
+    pub canvas_id: String,
+    pub size_percent: u8,
+    #[serde(default = "crate::default_true")]
+    pub auto_hide_on_blur: bool,
+    #[serde(default = "crate::default_true")]
+    pub auto_adapt_layout: bool,
+}
+
+impl Default for EdgeSummonSlot {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            hotkey: String::new(),
+            canvas_id: default_canvas_id(),
+            size_percent: DEFAULT_HORIZONTAL_EDGE_SIZE_PERCENT,
+            auto_hide_on_blur: true,
+            auto_adapt_layout: true,
+        }
+    }
+}
+
+impl EdgeSummonSlot {
+    pub fn default_for(dir: EdgeDirection) -> Self {
+        Self {
+            enabled: false,
+            hotkey: dir.default_hotkey().to_string(),
+            canvas_id: default_canvas_id(),
+            size_percent: dir.default_size_percent(),
+            auto_hide_on_blur: true,
+            auto_adapt_layout: true,
+        }
+    }
+
+    pub fn normalized_for(mut self, dir: EdgeDirection) -> Result<Self, WidgetPkgError> {
+        if self.canvas_id.trim().is_empty() {
+            self.canvas_id = default_canvas_id();
+        } else {
+            self.canvas_id = self.canvas_id.trim().to_string();
+        }
+
+        if self.size_percent == 0 {
+            self.size_percent = dir.default_size_percent();
+        } else {
+            self.size_percent = self
+                .size_percent
+                .clamp(EDGE_SIZE_PERCENT_MIN, EDGE_SIZE_PERCENT_MAX);
+        }
+
+        if self.enabled {
+            self.hotkey = normalize_hotkey_spec(&self.hotkey)?;
+        } else if self.hotkey.trim().is_empty() {
+            self.hotkey = String::new();
+        } else {
+            self.hotkey = normalize_hotkey_spec(&self.hotkey)?;
+        }
+
+        Ok(self)
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct EdgeSummonConfig {
+    pub left: EdgeSummonSlot,
+    pub right: EdgeSummonSlot,
+    pub top: EdgeSummonSlot,
+    pub bottom: EdgeSummonSlot,
+}
+
+impl Default for EdgeSummonConfig {
+    fn default() -> Self {
+        Self {
+            left: EdgeSummonSlot::default_for(EdgeDirection::Left),
+            right: EdgeSummonSlot::default_for(EdgeDirection::Right),
+            top: EdgeSummonSlot::default_for(EdgeDirection::Top),
+            bottom: EdgeSummonSlot::default_for(EdgeDirection::Bottom),
+        }
+    }
+}
+
+impl EdgeSummonConfig {
+    pub fn slot(&self, dir: EdgeDirection) -> &EdgeSummonSlot {
+        match dir {
+            EdgeDirection::Left => &self.left,
+            EdgeDirection::Right => &self.right,
+            EdgeDirection::Top => &self.top,
+            EdgeDirection::Bottom => &self.bottom,
+        }
+    }
+
+    pub fn slot_mut(&mut self, dir: EdgeDirection) -> &mut EdgeSummonSlot {
+        match dir {
+            EdgeDirection::Left => &mut self.left,
+            EdgeDirection::Right => &mut self.right,
+            EdgeDirection::Top => &mut self.top,
+            EdgeDirection::Bottom => &mut self.bottom,
+        }
+    }
+
+    pub fn normalized(self) -> Result<Self, WidgetPkgError> {
+        Ok(Self {
+            left: self.left.normalized_for(EdgeDirection::Left)?,
+            right: self.right.normalized_for(EdgeDirection::Right)?,
+            top: self.top.normalized_for(EdgeDirection::Top)?,
+            bottom: self.bottom.normalized_for(EdgeDirection::Bottom)?,
+        })
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DesktopSettings {
+    pub always_on_top: bool,
+    pub frameless_glass: bool,
+    pub global_hotkey_enabled: bool,
+    #[serde(default = "default_global_hotkey")]
+    pub global_hotkey: String,
+    #[serde(default = "crate::default_true")]
+    pub close_to_tray: bool,
+    #[serde(default = "default_canvas_id")]
+    pub active_canvas_id: String,
+    #[serde(default)]
+    pub edge_summon: EdgeSummonConfig,
+    #[serde(default = "default_max_active_html_sandboxes")]
+    pub max_active_html_sandboxes: u32,
+}
+
+impl Default for DesktopSettings {
+    fn default() -> Self {
+        Self {
+            always_on_top: false,
+            frameless_glass: false,
+            global_hotkey_enabled: true,
+            global_hotkey: default_global_hotkey(),
+            close_to_tray: true,
+            active_canvas_id: default_canvas_id(),
+            edge_summon: EdgeSummonConfig::default(),
+            max_active_html_sandboxes: default_max_active_html_sandboxes(),
+        }
+    }
+}
+
+/// Normalize and validate a cross-platform global hotkey string (e.g. `CommandOrControl+Shift+P`, `Alt+Space`).
+pub fn normalize_hotkey_spec(raw: &str) -> Result<String, WidgetPkgError> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err(WidgetPkgError::InvalidManifest(
+            "globalHotkey cannot be empty".into(),
+        ));
+    }
+
+    let mut modifiers = Vec::new();
+    let mut key: Option<String> = None;
+
+    for part in trimmed.split('+') {
+        let token = part.trim();
+        if token.is_empty() {
+            return Err(WidgetPkgError::InvalidManifest(format!(
+                "invalid empty token in shortcut '{raw}'"
+            )));
+        }
+        let lower = token.to_ascii_lowercase();
+        let canonical_mod = match lower.as_str() {
+            "cmdorctrl" | "commandorcontrol" | "cmdorcontrol" | "commandorctrl" => {
+                Some("CommandOrControl")
+            }
+            "cmd" | "command" | "super" | "meta" | "win" => Some("Super"),
+            "ctrl" | "control" => Some("Control"),
+            "alt" | "option" | "opt" => Some("Alt"),
+            "shift" => Some("Shift"),
+            _ => None,
+        };
+
+        if let Some(m) = canonical_mod {
+            if !modifiers.contains(&m) {
+                modifiers.push(m);
+            }
+        } else {
+            if key.is_some() {
+                return Err(WidgetPkgError::InvalidManifest(format!(
+                    "shortcut '{raw}' must specify exactly one non-modifier key"
+                )));
+            }
+            let normalized_key = match lower.as_str() {
+                "space" | " " => "Space".to_string(),
+                "esc" | "escape" => "Escape".to_string(),
+                "enter" | "return" => "Enter".to_string(),
+                "tab" => "Tab".to_string(),
+                "backspace" => "Backspace".to_string(),
+                "up" | "arrowup" => "ArrowUp".to_string(),
+                "down" | "arrowdown" => "ArrowDown".to_string(),
+                "left" | "arrowleft" => "ArrowLeft".to_string(),
+                "right" | "arrowright" => "ArrowRight".to_string(),
+                _ if token.len() == 1 && token.chars().all(|c| c.is_ascii_alphanumeric()) => {
+                    token.to_ascii_uppercase()
+                }
+                _ if lower.starts_with('f')
+                    && lower[1..]
+                        .parse::<u8>()
+                        .is_ok_and(|n| (1..=24).contains(&n)) =>
+                {
+                    token.to_ascii_uppercase()
+                }
+                _ => token.to_string(),
+            };
+            key = Some(normalized_key);
+        }
+    }
+
+    let main_key = key.ok_or_else(|| {
+        WidgetPkgError::InvalidManifest(format!("shortcut '{raw}' is missing a main key"))
+    })?;
+
+    let is_fn_key = main_key.starts_with('F')
+        && main_key[1..]
+            .parse::<u8>()
+            .is_ok_and(|n| (1..=24).contains(&n));
+    if modifiers.is_empty() && !is_fn_key {
+        return Err(WidgetPkgError::InvalidManifest(format!(
+            "global shortcut '{raw}' must include at least one modifier key (e.g. Alt+Space or CommandOrControl+Shift+P)"
+        )));
+    }
+
+    let mut parts: Vec<String> = modifiers.into_iter().map(ToString::to_string).collect();
+    parts.push(main_key);
+    Ok(parts.join("+"))
+}
+
+impl DesktopSettings {
+    pub fn normalized(mut self) -> Result<Self, WidgetPkgError> {
+        if self.active_canvas_id.trim().is_empty() {
+            self.active_canvas_id = default_canvas_id();
+        } else {
+            self.active_canvas_id = self.active_canvas_id.trim().to_string();
+        }
+
+        if self.global_hotkey_enabled || !self.global_hotkey.trim().is_empty() {
+            self.global_hotkey = normalize_hotkey_spec(&self.global_hotkey)?;
+        } else {
+            self.global_hotkey = default_global_hotkey();
+        }
+        self.edge_summon = self.edge_summon.normalized()?;
+
+        let mut used_hotkeys: Vec<(&str, &str)> = Vec::new();
+        if self.global_hotkey_enabled {
+            used_hotkeys.push(("主全局快捷键", self.global_hotkey.as_str()));
+        }
+        for dir in EdgeDirection::ALL {
+            let slot = self.edge_summon.slot(dir);
+            if slot.enabled {
+                if let Some((other_label, _)) = used_hotkeys
+                    .iter()
+                    .find(|(_, existing)| existing.eq_ignore_ascii_case(&slot.hotkey))
+                {
+                    return Err(WidgetPkgError::InvalidManifest(format!(
+                        "快捷键冲突：{}与{}不能使用相同组合键（{}）",
+                        dir.label_zh(),
+                        other_label,
+                        slot.hotkey
+                    )));
+                }
+                used_hotkeys.push((dir.label_zh(), slot.hotkey.as_str()));
+            }
+        }
+
+        self.max_active_html_sandboxes = self.max_active_html_sandboxes.clamp(1, 12);
+        Ok(self)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn normalizes_and_validates_cross_platform_global_hotkeys() {
+        assert_eq!(
+            normalize_hotkey_spec("cmdorctrl + shift + p").expect("norm"),
+            "CommandOrControl+Shift+P"
+        );
+        assert_eq!(
+            normalize_hotkey_spec("Option+space").expect("norm alt+space"),
+            "Alt+Space"
+        );
+        assert!(normalize_hotkey_spec("P").is_err());
+        assert!(normalize_hotkey_spec("Alt+").is_err());
+        assert!(normalize_hotkey_spec("").is_err());
+        assert!(normalize_hotkey_spec("CommandOrControl+Shift").is_err());
+        assert_eq!(normalize_hotkey_spec("F12").expect("fn key"), "F12");
+    }
+
+    #[test]
+    fn normalizes_edge_summon_slots_and_detects_hotkey_conflicts() {
+        let legacy: DesktopSettings = serde_json::from_value(json!({
+            "alwaysOnTop": true,
+            "activeCanvasId": "default"
+        }))
+        .expect("deserialize legacy desktop settings");
+        assert!(!legacy.edge_summon.left.enabled);
+        assert!(!legacy.edge_summon.right.enabled);
+        assert!(!legacy.edge_summon.top.enabled);
+        assert!(!legacy.edge_summon.bottom.enabled);
+        assert_eq!(legacy.edge_summon.left.size_percent, 30);
+        assert_eq!(legacy.edge_summon.right.size_percent, 30);
+        assert_eq!(legacy.edge_summon.top.size_percent, 35);
+        assert_eq!(legacy.edge_summon.bottom.size_percent, 35);
+
+        let mut custom = DesktopSettings::default();
+        custom.edge_summon.left.enabled = true;
+        custom.edge_summon.left.hotkey = "option + left".into();
+        custom.edge_summon.left.size_percent = 10;
+        custom.edge_summon.top.enabled = true;
+        custom.edge_summon.top.hotkey = "cmdorctrl + alt + up".into();
+        custom.edge_summon.top.size_percent = 90;
+        let normalized = custom.normalized().expect("valid edge settings");
+        assert_eq!(normalized.edge_summon.left.hotkey, "Alt+ArrowLeft");
+        assert_eq!(normalized.edge_summon.left.size_percent, 20);
+        assert_eq!(
+            normalized.edge_summon.top.hotkey,
+            "CommandOrControl+Alt+ArrowUp"
+        );
+        assert_eq!(normalized.edge_summon.top.size_percent, 60);
+
+        let mut main_conflict = DesktopSettings::default();
+        main_conflict.edge_summon.right.enabled = true;
+        main_conflict.edge_summon.right.hotkey = "cmdorctrl+shift+p".into();
+        assert!(main_conflict.normalized().is_err());
+
+        let mut edge_conflict = DesktopSettings::default();
+        edge_conflict.edge_summon.left.enabled = true;
+        edge_conflict.edge_summon.left.hotkey = "Alt+1".into();
+        edge_conflict.edge_summon.bottom.enabled = true;
+        edge_conflict.edge_summon.bottom.hotkey = "option+1".into();
+        assert!(edge_conflict.normalized().is_err());
+
+        let mut disabled_no_conflict = DesktopSettings::default();
+        disabled_no_conflict.edge_summon.left.enabled = false;
+        disabled_no_conflict.edge_summon.left.hotkey = DEFAULT_GLOBAL_HOTKEY.into();
+        assert!(disabled_no_conflict.normalized().is_ok());
+    }
+}

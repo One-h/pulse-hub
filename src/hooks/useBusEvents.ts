@@ -1,0 +1,564 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
+import type { CanvasSyncCoordinator } from '../canvas-runtime/canvasSync';
+import { resolveWidgetConfig } from '../canvas-runtime/configSchema';
+import {
+  loadPulseTopologyEnabled,
+  savePulseTopologyEnabled,
+} from '../canvas-runtime/pulseTopology';
+import { verifyWidgetInSandbox } from '../canvas-runtime/SandboxVerifier';
+import { runLogicInSandbox } from '../canvas-runtime/WorkerHost';
+import type { PulseFeedItem } from '../components/HybridCanvas';
+import type {
+  BusEvent,
+  DesktopSettings,
+  EdgeDirection,
+  HitlInboxSnapshot,
+  NotificationSettings,
+  NotificationTriggerEvent,
+  RuntimeInfo,
+  SandboxVerifyRequest,
+  WidgetBundleDto,
+} from '../generated/protocol';
+import type { DetectedAcpAgent } from '../theme/agentConfig';
+import type { DesktopStateDto, EdgeHotkeysStatus } from '../theme/desktopConfig';
+import type { DesignTokens } from '../theme/tokens';
+import type { ToastTone } from './useAgentSession';
+import { isTauriRuntime } from './useDesktopSettings';
+
+export interface UseBusEventsParams {
+  activeThemeRef: React.MutableRefObject<DesignTokens>;
+  windowHiddenRef: React.MutableRefObject<boolean>;
+  onWindowHiddenRef: React.MutableRefObject<(() => void) | null>;
+  bundlesRef: React.MutableRefObject<WidgetBundleDto[]>;
+  statesRef: React.MutableRefObject<Record<string, Record<string, unknown>>>;
+  configsRef: React.MutableRefObject<Record<string, Record<string, unknown>>>;
+  setStates: React.Dispatch<React.SetStateAction<Record<string, Record<string, unknown>>>>;
+  persistWidgetState: (widgetId: string, nextState: Record<string, unknown>) => void;
+  desktopSettingsRef: React.MutableRefObject<DesktopSettings>;
+  canvasSyncRef: React.MutableRefObject<CanvasSyncCoordinator | null>;
+  applyDesktopSettings: (
+    nextOrUpdater: DesktopSettings | ((prev: DesktopSettings) => DesktopSettings),
+  ) => DesktopSettings;
+  commitDesktopSettingsState: (next: DesktopSettings, prevCanvasId: string) => void;
+  refreshDesktopState: () => Promise<DesktopStateDto | undefined>;
+  refreshSecretKeys: () => Promise<string[]>;
+  loadCanvases: () => Promise<void>;
+  loadWidgets: (canvasId?: string) => Promise<void>;
+  applyDetectedAgents: (detected: DetectedAcpAgent[]) => void;
+  applyHitlSnapshot: (next: HitlInboxSnapshot) => void;
+  applyNotificationTrigger: (trigger: NotificationTriggerEvent, skipHistoryAppend?: boolean) => void;
+  applyNotificationSettings: (next: NotificationSettings) => void;
+  refreshNotificationData: () => Promise<void>;
+  evaluatePreviewNotificationEvents: (events: readonly BusEvent[]) => number;
+  setNativeWindowHidden: React.Dispatch<React.SetStateAction<boolean>>;
+  setDocumentHidden: React.Dispatch<React.SetStateAction<boolean>>;
+  setLowPower: React.Dispatch<React.SetStateAction<boolean>>;
+  setHotkeyRegistered: React.Dispatch<React.SetStateAction<boolean>>;
+  setHotkeyError: React.Dispatch<React.SetStateAction<string | null>>;
+  setEdgeHotkeys: React.Dispatch<React.SetStateAction<EdgeHotkeysStatus | null>>;
+  setActiveEdge: React.Dispatch<React.SetStateAction<EdgeDirection | null>>;
+  setSettingsOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  dispatchEventsRef: React.MutableRefObject<
+    (events: BusEvent[], targetBundles: WidgetBundleDto[], persistInTauri: boolean) => Promise<void>
+  >;
+  lastEventsRef: React.MutableRefObject<Record<string, BusEvent>>;
+  recentTopicEventsRef: React.MutableRefObject<Record<string, BusEvent>>;
+  showToast: (message: string, tone?: ToastTone) => void;
+}
+
+export function useBusEvents({
+  activeThemeRef,
+  windowHiddenRef,
+  onWindowHiddenRef,
+  bundlesRef,
+  statesRef,
+  configsRef,
+  setStates,
+  persistWidgetState,
+  desktopSettingsRef,
+  canvasSyncRef,
+  applyDesktopSettings,
+  commitDesktopSettingsState,
+  refreshDesktopState,
+  refreshSecretKeys,
+  loadCanvases,
+  loadWidgets,
+  applyDetectedAgents,
+  applyHitlSnapshot,
+  applyNotificationTrigger,
+  applyNotificationSettings,
+  refreshNotificationData,
+  evaluatePreviewNotificationEvents,
+  setNativeWindowHidden,
+  setDocumentHidden,
+  setLowPower,
+  setHotkeyRegistered,
+  setHotkeyError,
+  setEdgeHotkeys,
+  setActiveEdge,
+  setSettingsOpen,
+  dispatchEventsRef,
+  lastEventsRef,
+  recentTopicEventsRef,
+  showToast,
+}: UseBusEventsParams) {
+  const [runtime, setRuntime] = useState<RuntimeInfo | null>(null);
+  const [pulseTopologyEnabled, setPulseTopologyEnabled] = useState<boolean>(() =>
+    loadPulseTopologyEnabled(),
+  );
+  const pulseTopologyEnabledRef = useRef(pulseTopologyEnabled);
+  pulseTopologyEnabledRef.current = pulseTopologyEnabled;
+  const [pulseFeed, setPulseFeed] = useState<PulseFeedItem[]>([]);
+  const pulseSeqRef = useRef(0);
+
+  onWindowHiddenRef.current = () => {
+    setPulseFeed([]);
+  };
+
+  const emitPulseEvents = useCallback(
+    (events: readonly BusEvent[]) => {
+      if (!pulseTopologyEnabledRef.current || windowHiddenRef.current || events.length === 0) {
+        return;
+      }
+      const items: PulseFeedItem[] = events.map((event) => {
+        pulseSeqRef.current += 1;
+        return { seq: pulseSeqRef.current, event };
+      });
+      setPulseFeed((prev) => {
+        const combined = [...prev, ...items];
+        return combined.length > 32 ? combined.slice(-32) : combined;
+      });
+    },
+    [windowHiddenRef],
+  );
+
+  const handleSetPulseTopologyEnabled = useCallback((enabled: boolean) => {
+    pulseTopologyEnabledRef.current = enabled;
+    setPulseTopologyEnabled(enabled);
+    savePulseTopologyEnabled(enabled);
+    if (!enabled) {
+      setPulseFeed([]);
+    }
+  }, []);
+
+  const dispatchEventsToWidgets = useCallback(
+    async (
+      events: BusEvent[],
+      targetBundles: WidgetBundleDto[],
+      persistInTauri: boolean,
+    ) => {
+      emitPulseEvents(events);
+
+      await Promise.all(
+        targetBundles.map(async (b) => {
+          const id = b.package.manifest.id;
+          const logicCode = b.package.logicJs;
+          const resolvedConfig = resolveWidgetConfig(
+            b.package.manifest.configSchema,
+            configsRef.current[id] ?? b.config?.config ?? null,
+          );
+
+          for (const event of events) {
+            if (!b.package.manifest.topics.includes(event.topic)) continue;
+            lastEventsRef.current[id] = event;
+
+            if (!logicCode) continue;
+
+            const prevState = statesRef.current[id] ?? b.state?.state ?? {};
+            try {
+              const nextState = await runLogicInSandbox(
+                logicCode,
+                event,
+                prevState,
+                resolvedConfig,
+              );
+              statesRef.current = { ...statesRef.current, [id]: nextState };
+              setStates((s) => ({ ...s, [id]: nextState }));
+              if (persistInTauri) {
+                persistWidgetState(id, nextState);
+              }
+            } catch {
+              // Isolated logic failure does not affect other widgets
+            }
+          }
+        }),
+      );
+    },
+    [configsRef, emitPulseEvents, lastEventsRef, persistWidgetState, setStates, statesRef],
+  );
+
+  dispatchEventsRef.current = dispatchEventsToWidgets;
+
+  useEffect(() => {
+    let disposed = false;
+
+    if (!isTauriRuntime()) {
+      void loadWidgets(desktopSettingsRef.current.activeCanvasId);
+      return () => {
+        disposed = true;
+      };
+    }
+
+    let ws: WebSocket | null = null;
+    const unlisteners: Array<() => void> = [];
+
+    const registerListener = async <T,>(
+      eventName: string,
+      handler: (payload: T) => void,
+    ) => {
+      const fn = await listen<T>(eventName, (ev) => handler(ev.payload));
+      if (disposed) {
+        fn();
+      } else {
+        unlisteners.push(fn);
+      }
+    };
+
+    const bootstrap = async () => {
+      try {
+        await registerListener<boolean>('window-focus-changed', (focused) => {
+          setLowPower(!focused);
+          if (focused) {
+            if (typeof document !== 'undefined' && !document.hidden) {
+              setDocumentHidden(false);
+            }
+            setNativeWindowHidden(false);
+          }
+        });
+        await registerListener<boolean>('window-visibility-changed', (hidden) => {
+          const nextHidden = Boolean(hidden);
+          setNativeWindowHidden(nextHidden);
+          if (!nextHidden && typeof document !== 'undefined' && !document.hidden) {
+            setDocumentHidden(false);
+          }
+        });
+        await registerListener<DesktopStateDto>('desktop-state-changed', (dto) => {
+          setHotkeyRegistered(dto.hotkeyRegistered);
+          setHotkeyError(dto.hotkeyError ?? null);
+          setEdgeHotkeys(dto.edgeHotkeys ?? null);
+          setActiveEdge(dto.activeEdge ?? null);
+          const nextHidden = Boolean(dto.windowHidden);
+          setNativeWindowHidden(nextHidden);
+          if (!nextHidden && typeof document !== 'undefined' && !document.hidden) {
+            setDocumentHidden(false);
+          }
+        });
+        await registerListener<DesktopSettings>('desktop-settings-changed', (next) => {
+          const sync = canvasSyncRef.current;
+          const prevCanvasId = desktopSettingsRef.current.activeCanvasId;
+          const resolved = sync ? sync.resolveEffectiveDesktopSettings(next) : next;
+          sync?.nextSettingsSeq();
+          commitDesktopSettingsState(resolved, prevCanvasId);
+          void refreshDesktopState();
+        });
+        await registerListener<{ edge: EdgeDirection | null; autoAdaptLayout: boolean }>(
+          'edge-mode-changed',
+          (payload) => {
+            setActiveEdge(payload.edge ?? null);
+          },
+        );
+        await registerListener<string>('canvas-switched', (canvasId) => {
+          const sync = canvasSyncRef.current;
+          if (sync && !sync.shouldAcceptExternalCanvasSwitch(canvasId)) {
+            return;
+          }
+          if (desktopSettingsRef.current.activeCanvasId !== canvasId) {
+            applyDesktopSettings((prev) => ({ ...prev, activeCanvasId: canvasId }));
+          }
+          void loadWidgets(canvasId);
+        });
+        await registerListener<unknown>('canvas-list-changed', () => {
+          void loadCanvases();
+        });
+        await registerListener<boolean>('open-settings', () => {
+          setSettingsOpen(true);
+        });
+        await registerListener<NotificationTriggerEvent>('notification-fired', (trigger) => {
+          applyNotificationTrigger(trigger);
+        });
+        await registerListener<NotificationSettings>('notification-settings-changed', (next) => {
+          applyNotificationSettings(next);
+        });
+
+        const info = await invoke<RuntimeInfo>('get_runtime_info');
+        setRuntime(info);
+        await refreshSecretKeys();
+        await loadCanvases();
+        const desktopDto = await refreshDesktopState();
+        await loadWidgets(desktopDto?.settings.activeCanvasId ?? 'default');
+        await refreshNotificationData();
+        try {
+          const initialHitl = await invoke<HitlInboxSnapshot>('list_hitl_cards');
+          if (!disposed) {
+            applyHitlSnapshot(initialHitl);
+          }
+        } catch {
+          // Ignore if HITL store is unavailable during early startup
+        }
+
+        const detected = await invoke<DetectedAcpAgent[]>('acp_detect_agents');
+        applyDetectedAgents(detected);
+
+        ws = new WebSocket(info.wsUrl);
+        ws.onmessage = async (msg) => {
+          const parsed = JSON.parse(String(msg.data)) as
+            | BusEvent
+            | ({ type: 'widget.verify.request' } & SandboxVerifyRequest)
+            | { type: 'notification.fired'; notification: NotificationTriggerEvent };
+          if ('type' in parsed && parsed.type === 'widget.verify.request') {
+            const verifyResult = await verifyWidgetInSandbox(parsed, activeThemeRef.current);
+            if (ws && ws.readyState === WebSocket.OPEN) {
+              ws.send(
+                JSON.stringify({
+                  type: 'widget.verify.result',
+                  requestId: parsed.requestId,
+                  result: verifyResult,
+                }),
+              );
+            }
+            return;
+          }
+          if ('type' in parsed && parsed.type === 'notification.fired') {
+            applyNotificationTrigger(parsed.notification);
+            return;
+          }
+
+          const event = parsed as BusEvent;
+          if (!event.topic.startsWith('hub.')) {
+            recentTopicEventsRef.current[event.topic] = event;
+          }
+          if (event.topic === 'hub.hitl.updated') {
+            applyHitlSnapshot(event.payload as HitlInboxSnapshot);
+            return;
+          }
+          if (event.topic === 'hub.canvas.updated') {
+            await loadCanvases();
+            await loadWidgets();
+            return;
+          }
+          if (
+            event.topic === 'hub.widget.updated' ||
+            event.topic === 'hub.widget.deleted' ||
+            event.topic === 'hub.layout.updated'
+          ) {
+            await loadWidgets();
+            return;
+          }
+
+          emitPulseEvents([event]);
+
+          for (const b of bundlesRef.current) {
+            const id = b.package.manifest.id;
+            if (!b.package.manifest.topics.includes(event.topic)) continue;
+            lastEventsRef.current[id] = event;
+
+            const logicCode = b.package.logicJs;
+            if (!logicCode) continue;
+
+            const prevState = statesRef.current[id] ?? b.state?.state ?? {};
+            const resolvedConfig = resolveWidgetConfig(
+              b.package.manifest.configSchema,
+              configsRef.current[id],
+            );
+
+            void runLogicInSandbox(logicCode, event, prevState, resolvedConfig)
+              .then((nextState) => {
+                statesRef.current = { ...statesRef.current, [id]: nextState };
+                setStates((s) => ({ ...s, [id]: nextState }));
+                persistWidgetState(id, nextState);
+              })
+              .catch(() => {
+                // Isolated logic failure does not affect other widgets
+              });
+          }
+        };
+      } catch (err) {
+        showToast(`底座初始化失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+      }
+    };
+
+    void bootstrap();
+    return () => {
+      disposed = true;
+      ws?.close();
+      for (const fn of unlisteners) {
+        fn();
+      }
+    };
+  }, [
+    activeThemeRef,
+    applyDesktopSettings,
+    applyDetectedAgents,
+    applyHitlSnapshot,
+    applyNotificationSettings,
+    applyNotificationTrigger,
+    bundlesRef,
+    canvasSyncRef,
+    commitDesktopSettingsState,
+    configsRef,
+    desktopSettingsRef,
+    emitPulseEvents,
+    lastEventsRef,
+    loadCanvases,
+    loadWidgets,
+    persistWidgetState,
+    recentTopicEventsRef,
+    refreshDesktopState,
+    refreshNotificationData,
+    refreshSecretKeys,
+    setActiveEdge,
+    setDocumentHidden,
+    setEdgeHotkeys,
+    setHotkeyError,
+    setHotkeyRegistered,
+    setLowPower,
+    setNativeWindowHidden,
+    setSettingsOpen,
+    setStates,
+    showToast,
+    statesRef,
+  ]);
+
+  const simulatePush = useCallback(async () => {
+    const val = Math.floor(20 + Math.random() * 75);
+    const remainingSec = Math.floor(300 + Math.random() * 1100);
+
+    if (!runtime) {
+      const now = Date.now();
+      const events: BusEvent[] = [
+        {
+          topic: 'system.pulse',
+          payload: { value: val, cpuPercent: val, status: val >= 80 ? 'error' : 'ok' },
+          ts: now,
+          source: 'preview:push',
+        },
+        {
+          topic: 'system.metrics',
+          payload: {
+            service: 'Pulse Core',
+            status: val >= 80 ? 'degraded' : 'healthy',
+            latencyMs: Math.floor(4 + Math.random() * 25),
+          },
+          ts: now,
+          source: 'preview:push',
+        },
+        {
+          topic: 'focus.timer',
+          payload: {
+            mode: val >= 75 ? 'break' : 'focus',
+            label: val >= 75 ? 'Short Break' : 'Deep Work',
+            remainingSec,
+            totalSec: 25 * 60,
+            cycle: 3,
+          },
+          ts: now,
+          source: 'preview:push',
+        },
+        {
+          topic: 'alerts.webhook',
+          payload: {
+            title: val >= 80 ? 'High Load Spike' : 'Release Build #42',
+            detail: val >= 80 ? `CPU ${val}% spike` : 'macOS + Win green',
+            severity: val >= 80 ? 'warning' : 'ok',
+          },
+          ts: now,
+          source: 'preview:push',
+        },
+        {
+          topic: 'ops.cockpit',
+          payload: {
+            cpuPercent: val,
+            memoryUsedMb: 10240 + Math.round(val * 40),
+            memoryTotalMb: 16384,
+            latencyMs: Math.floor(8 + Math.random() * 22),
+            rps: 400 + val * 6,
+          },
+          ts: now,
+          source: 'preview:push',
+        },
+        {
+          topic: 'agent.tasks.push',
+          payload: {
+            engine: val >= 60 ? 'opencode' : 'claude',
+            sessionId: 'preview-sim-1',
+            status: val >= 55 ? 'waiting' : 'running',
+            label: val >= 55 ? 'Approve simulated diff' : 'Running preview check',
+            updatedAt: now,
+          },
+          ts: now,
+          source: 'preview:push',
+        },
+      ];
+      for (const evt of events) {
+        recentTopicEventsRef.current[evt.topic] = evt;
+      }
+      await dispatchEventsToWidgets(events, bundlesRef.current, false);
+      const firedCount = evaluatePreviewNotificationEvents(events);
+      if (firedCount === 0) {
+        showToast('已发送测试 Push 事件（预览模式）');
+      }
+      return;
+    }
+
+    const headers = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${runtime.token}`,
+    };
+    await Promise.all([
+      fetch(`${runtime.baseUrl}/api/v1/push/system.pulse`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ value: val, status: val >= 80 ? 'error' : 'ok' }),
+      }),
+      fetch(`${runtime.baseUrl}/api/v1/push/system.metrics`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          service: 'Pulse Core',
+          status: val >= 80 ? 'degraded' : 'healthy',
+          latencyMs: Math.floor(4 + Math.random() * 25),
+        }),
+      }),
+      fetch(`${runtime.baseUrl}/api/v1/push/focus.timer`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          mode: val >= 75 ? 'break' : 'focus',
+          label: val >= 75 ? 'Short Break' : 'Deep Work',
+          remainingSec,
+          totalSec: 25 * 60,
+          cycle: 3,
+        }),
+      }),
+      fetch(`${runtime.baseUrl}/api/v1/push/alerts.webhook`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          title: val >= 80 ? 'High Load Spike' : 'Release Build #42',
+          detail: val >= 80 ? `CPU ${val}% spike` : 'macOS + Win green',
+          severity: val >= 80 ? 'warning' : 'ok',
+        }),
+      }),
+    ]);
+    showToast('已发送测试 Push 事件');
+  }, [
+    bundlesRef,
+    dispatchEventsToWidgets,
+    evaluatePreviewNotificationEvents,
+    recentTopicEventsRef,
+    runtime,
+    showToast,
+  ]);
+
+  return {
+    runtime,
+    pulseTopologyEnabled,
+    pulseTopologyEnabledRef,
+    pulseFeed,
+    handleSetPulseTopologyEnabled,
+    dispatchEventsToWidgets,
+    simulatePush,
+  };
+}

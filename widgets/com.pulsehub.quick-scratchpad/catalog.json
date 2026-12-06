@@ -1,0 +1,9 @@
+{
+  "order": 11,
+  "title": "Markdown 速记便签微应用",
+  "description": "运行于严格隔离沙箱的单文件 Markdown 便签应用：支持编辑/渲染切换、标签置顶分页、一键复制，并通过 postMessage 将片段发布到总线 notes.updated。",
+  "sourceSummary": "Bus Action (notes.updated) + Push (focus.timer)",
+  "tokenNotes": "零外部 CDN 依赖，自动继承 --ph-* 主题变量并支持 overrideBg / overrideAccent",
+  "highlights": ["Markdown 编辑/预览", "标签置顶 & 复制", "notes.updated 总线发布"],
+  "starter": false
+}

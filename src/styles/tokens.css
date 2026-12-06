@@ -1,0 +1,32 @@
+:root {
+  --ph-canvas-bg: #0b0c0f;
+  --ph-canvas-grid: rgba(255, 255, 255, 0.065);
+  --ph-surface: #13151a;
+  --ph-surface-elevated: #1b1e25;
+  --ph-border: rgba(255, 255, 255, 0.08);
+  --ph-border-strong: rgba(255, 255, 255, 0.16);
+  --ph-text-primary: #f3f4f6;
+  --ph-text-secondary: #9ca3af;
+  --ph-text-muted: #6b7280;
+  --ph-accent: #7c8cf8;
+  --ph-accent-soft: rgba(124, 140, 248, 0.16);
+  --ph-success: #34d399;
+  --ph-warning: #fbbf24;
+  --ph-danger: #fb7185;
+  --ph-font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', system-ui, sans-serif;
+  --ph-font-mono: 'SF Mono', ui-monospace, 'JetBrains Mono', Menlo, monospace;
+  --ph-text-xs: 11px;
+  --ph-text-sm: 12px;
+  --ph-text-md: 14px;
+  --ph-text-lg: 18px;
+  --ph-text-xl: 26px;
+  --ph-space-xs: 4px;
+  --ph-space-sm: 8px;
+  --ph-space-md: 14px;
+  --ph-space-lg: 20px;
+  --ph-radius-sm: 7px;
+  --ph-radius-md: 13px;
+  --ph-radius-lg: 18px;
+  --ph-shadow-card: 0 10px 30px rgba(0, 0, 0, 0.45);
+  --ph-shadow-floating: 0 18px 48px rgba(0, 0, 0, 0.62);
+}

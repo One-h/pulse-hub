@@ -1,0 +1,1187 @@
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { invoke } from '@tauri-apps/api/core';
+import { computeAutoLayout, type AutoLayoutStrategy } from '../canvas-runtime/AutoLayout';
+import type { CanvasInteractionMode } from '../canvas-runtime/canvasInteraction';
+import {
+  buildPreviewSeedEvents,
+  buildPreviewSeedInitialStates,
+  executePreviewAction,
+  loadPreviewBundles,
+  loadPreviewLayoutsByCanvas,
+  loadPreviewSecretKeys,
+  savePreviewCanvases,
+  savePreviewConfig,
+  savePreviewLayout,
+  savePreviewLayoutsByCanvas,
+  savePreviewSecretKeyName,
+  savePreviewState,
+} from '../canvas-runtime/browserPreview';
+import {
+  type CanvasSyncCoordinator,
+  clearStaleCanvasLayouts,
+  createUniquePreviewCanvasId,
+  isLayoutVisibleOnCanvas,
+  projectBundlesForCanvas,
+  removeWidgetFromAllCanvases,
+  removeWidgetFromCanvasLayoutMap,
+  upsertCanvasLayoutMap,
+} from '../canvas-runtime/canvasSync';
+import { getVisibleBarActions } from '../canvas-runtime/cardGeometry';
+import {
+  evaluateWidgetConfigReadiness,
+  resolveWidgetConfig,
+} from '../canvas-runtime/configSchema';
+import type { ViewportState } from '../canvas-runtime/Viewport';
+import { runLogicInSandbox } from '../canvas-runtime/WorkerHost';
+import type { PendingActionConfirm } from '../components/ActionConfirmModal';
+import type {
+  ActionExecutionOutcome,
+  ActionExecutionResult,
+  ActionSpec,
+  BusEvent,
+  CanvasInfo,
+  CanvasLayoutItem,
+  DesktopSettings,
+  WidgetBundleDto,
+  WidgetPackage,
+} from '../generated/protocol';
+import type { DesktopStateDto } from '../theme/desktopConfig';
+import { computeNextWidgetLayout } from '../widgets/builtinCatalog';
+import { buildSampleEventsForWidget } from '../widgets/previewRuntime';
+import type { ToastTone } from './useAgentSession';
+import { isTauriRuntime } from './useDesktopSettings';
+
+function formatActionResponseSummary(response: unknown): string {
+  if (response == null || response === '') return '';
+  if (typeof response === 'string') {
+    const trimmed = response.trim();
+    return trimmed ? ` · ${trimmed.slice(0, 60)}` : '';
+  }
+  if (typeof response === 'object' && !Array.isArray(response)) {
+    const rec = response as Record<string, unknown>;
+    if (typeof rec.message === 'string' && rec.message.trim()) {
+      return ` · ${rec.message.trim().slice(0, 60)}`;
+    }
+    if (typeof rec.status === 'string' && rec.status.trim()) {
+      return ` · ${rec.status.trim()}`;
+    }
+  }
+  return '';
+}
+
+export interface UseCanvasStateParams {
+  initialCanvases: CanvasInfo[];
+  desktopSettingsRef: React.MutableRefObject<DesktopSettings>;
+  canvasSyncRef: React.MutableRefObject<CanvasSyncCoordinator | null>;
+  applyDesktopSettings: (
+    nextOrUpdater: DesktopSettings | ((prev: DesktopSettings) => DesktopSettings),
+  ) => DesktopSettings;
+  commitDesktopSettingsState: (next: DesktopSettings, prevCanvasId: string) => void;
+  refreshDesktopState: () => Promise<DesktopStateDto | undefined>;
+  onActiveCanvasChangeRef: React.MutableRefObject<((nextCanvasId: string) => void) | null>;
+  dispatchEventsRef: React.MutableRefObject<
+    (events: BusEvent[], targetBundles: WidgetBundleDto[], persistInTauri: boolean) => Promise<void>
+  >;
+  lastEventsRef: React.MutableRefObject<Record<string, BusEvent>>;
+  recentTopicEventsRef: React.MutableRefObject<Record<string, BusEvent>>;
+  showToast: (message: string, tone?: ToastTone) => void;
+}
+
+export function useCanvasState({
+  initialCanvases,
+  desktopSettingsRef,
+  canvasSyncRef,
+  applyDesktopSettings,
+  commitDesktopSettingsState,
+  refreshDesktopState,
+  onActiveCanvasChangeRef,
+  dispatchEventsRef,
+  lastEventsRef,
+  recentTopicEventsRef,
+  showToast,
+}: UseCanvasStateParams) {
+  const [canvases, setCanvases] = useState<CanvasInfo[]>(initialCanvases);
+  const canvasesRef = useRef<CanvasInfo[]>(canvases);
+
+  const demoLayoutsByCanvasRef = useRef<Record<string, CanvasLayoutItem[]>>(
+    isTauriRuntime() ? {} : loadPreviewLayoutsByCanvas(),
+  );
+  const [viewport, setViewport] = useState<ViewportState>({
+    offsetX: 0,
+    offsetY: 0,
+    scale: 1,
+  });
+  const [toolMode, setToolMode] = useState<CanvasInteractionMode>('select');
+  const [spaceHeld, setSpaceHeld] = useState(false);
+  const [selectedCount, setSelectedCount] = useState(0);
+  const effectiveMode: CanvasInteractionMode = toolMode === 'pan' || spaceHeld ? 'pan' : 'select';
+
+  const [bundles, setBundles] = useState<WidgetBundleDto[]>([]);
+  const bundlesRef = useRef<WidgetBundleDto[]>([]);
+  bundlesRef.current = bundles;
+
+  const [states, setStates] = useState<Record<string, Record<string, unknown>>>({});
+  const statesRef = useRef<Record<string, Record<string, unknown>>>({});
+  statesRef.current = states;
+
+  const [configs, setConfigs] = useState<Record<string, Record<string, unknown>>>({});
+  const configsRef = useRef<Record<string, Record<string, unknown>>>({});
+  configsRef.current = configs;
+
+  const [secretKeys, setSecretKeys] = useState<string[]>(() =>
+    isTauriRuntime() ? [] : loadPreviewSecretKeys(),
+  );
+  const secretKeySet = useMemo(() => new Set(secretKeys), [secretKeys]);
+  const secretKeySetRef = useRef<Set<string>>(secretKeySet);
+  secretKeySetRef.current = secretKeySet;
+
+  const [galleryBusyId, setGalleryBusyId] = useState<string | null>(null);
+  const installedWidgetIds = useMemo(
+    () => new Set(bundles.map((b) => b.package.manifest.id)),
+    [bundles],
+  );
+
+  const [configTargetId, setConfigTargetId] = useState<string | null>(null);
+  const [savingConfig, setSavingConfig] = useState(false);
+  const [pendingAction, setPendingAction] = useState<PendingActionConfirm | null>(null);
+  const [runningActionKey, setRunningActionKey] = useState<string | null>(null);
+  const [lastActionOutcome, setLastActionOutcome] = useState<ActionExecutionOutcome | null>(null);
+  const actionOutcomeSeqRef = useRef(0);
+
+  const applyBundles = useCallback(
+    (nextOrUpdater: WidgetBundleDto[] | ((prev: WidgetBundleDto[]) => WidgetBundleDto[])) => {
+      const next =
+        typeof nextOrUpdater === 'function' ? nextOrUpdater(bundlesRef.current) : nextOrUpdater;
+      bundlesRef.current = next;
+      setBundles(next);
+      return next;
+    },
+    [],
+  );
+
+  onActiveCanvasChangeRef.current = (nextCanvasId: string) => {
+    applyBundles((cur) =>
+      isTauriRuntime()
+        ? clearStaleCanvasLayouts(cur, nextCanvasId)
+        : projectBundlesForCanvas(cur, demoLayoutsByCanvasRef.current, nextCanvasId),
+    );
+  };
+
+  const applyCanvases = useCallback(
+    (nextOrUpdater: CanvasInfo[] | ((prev: CanvasInfo[]) => CanvasInfo[])) => {
+      const next =
+        typeof nextOrUpdater === 'function' ? nextOrUpdater(canvasesRef.current) : nextOrUpdater;
+      canvasesRef.current = next;
+      setCanvases(next);
+      if (!isTauriRuntime()) {
+        savePreviewCanvases(next);
+      }
+      return next;
+    },
+    [],
+  );
+
+  const applyLayoutsByCanvas = useCallback(
+    (
+      nextOrUpdater:
+        | Record<string, CanvasLayoutItem[]>
+        | ((prev: Record<string, CanvasLayoutItem[]>) => Record<string, CanvasLayoutItem[]>),
+    ) => {
+      const next =
+        typeof nextOrUpdater === 'function'
+          ? nextOrUpdater(demoLayoutsByCanvasRef.current)
+          : nextOrUpdater;
+      demoLayoutsByCanvasRef.current = next;
+      if (!isTauriRuntime()) {
+        savePreviewLayoutsByCanvas(next);
+      }
+      return next;
+    },
+    [],
+  );
+
+  const persistWidgetState = useCallback(
+    (widgetId: string, nextState: Record<string, unknown>) => {
+      if (isTauriRuntime()) {
+        void invoke('save_widget_state', { widgetId, state: nextState }).catch(() => {});
+      } else {
+        savePreviewState(widgetId, nextState);
+      }
+    },
+    [],
+  );
+
+  const handleUpdateWidgetState = useCallback(
+    (widgetId: string, nextState: Record<string, unknown>) => {
+      statesRef.current = { ...statesRef.current, [widgetId]: nextState };
+      setStates((prev) => ({ ...prev, [widgetId]: nextState }));
+      applyBundles((prev) =>
+        prev.map((b) =>
+          b.package.manifest.id === widgetId
+            ? {
+                ...b,
+                state: { widgetId, state: nextState, updatedAt: Date.now() },
+              }
+            : b,
+        ),
+      );
+      persistWidgetState(widgetId, nextState);
+    },
+    [applyBundles, persistWidgetState],
+  );
+
+  const refreshSecretKeys = useCallback(async () => {
+    if (!isTauriRuntime()) {
+      const keys = loadPreviewSecretKeys();
+      setSecretKeys(keys);
+      return keys;
+    }
+    try {
+      const list = await invoke<string[]>('list_secret_keys');
+      setSecretKeys(list);
+      return list;
+    } catch {
+      return [];
+    }
+  }, []);
+
+  const handleCreateSecret = useCallback(
+    async (key: string, plaintext: string) => {
+      const cleanKey = key.trim();
+      if (!cleanKey || !plaintext.trim()) {
+        throw new Error('密钥名与密钥内容不能为空');
+      }
+      if (!isTauriRuntime()) {
+        const next = savePreviewSecretKeyName(cleanKey);
+        setSecretKeys(next);
+        showToast(`已记录加密密钥名 {{secret:${cleanKey}}}（预览模式）`, 'success');
+        return;
+      }
+      await invoke('set_secret', { key: cleanKey, value: plaintext });
+      await refreshSecretKeys();
+      showToast(`已加密写入 {{secret:${cleanKey}}}`, 'success');
+    },
+    [refreshSecretKeys, showToast],
+  );
+
+  const loadCanvases = useCallback(async () => {
+    if (!isTauriRuntime()) return;
+    const sync = canvasSyncRef.current;
+    const reqSeq = sync?.beginLoadCanvases() ?? 0;
+    try {
+      const list = await invoke<CanvasInfo[]>('list_canvases');
+      if (sync && !sync.shouldApplyCanvasesResult(reqSeq)) {
+        return;
+      }
+      applyCanvases(list);
+      const fallback = sync?.resolveMissingCanvasFallback(reqSeq, list) ?? null;
+      if (fallback) {
+        applyDesktopSettings((prev) => ({ ...prev, activeCanvasId: fallback }));
+      }
+    } catch (err) {
+      showToast(`加载画布失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+    }
+  }, [applyCanvases, applyDesktopSettings, canvasSyncRef, showToast]);
+
+  const loadWidgets = useCallback(
+    async (canvasId?: string) => {
+      const sync = canvasSyncRef.current;
+      const { seq: reqSeq, targetCanvasId } = sync
+        ? sync.beginLoadWidgets(canvasId)
+        : { seq: 0, targetCanvasId: canvasId ?? desktopSettingsRef.current.activeCanvasId };
+
+      if (!isTauriRuntime()) {
+        const basePreview = loadPreviewBundles();
+        const baseIds = new Set(basePreview.map((b) => b.package.manifest.id));
+        const extraInstalled = bundlesRef.current.filter(
+          (b) => !baseIds.has(b.package.manifest.id),
+        );
+        const previewList = projectBundlesForCanvas(
+          [...basePreview, ...extraInstalled],
+          demoLayoutsByCanvasRef.current,
+          targetCanvasId,
+        );
+        if (sync && !sync.shouldApplyWidgetsResult(reqSeq, targetCanvasId)) {
+          return;
+        }
+        const nextStates: Record<string, Record<string, unknown>> = {};
+        const nextConfigs: Record<string, Record<string, unknown>> = {};
+        for (const b of previewList) {
+          const id = b.package.manifest.id;
+          if (b.state?.state) {
+            nextStates[id] = b.state.state;
+          }
+          nextConfigs[id] = resolveWidgetConfig(
+            b.package.manifest.configSchema,
+            b.config?.config ?? null,
+          );
+        }
+        applyBundles(previewList);
+        setConfigs(nextConfigs);
+        configsRef.current = nextConfigs;
+        setStates((prev) => ({ ...nextStates, ...prev }));
+
+        const seeds = buildPreviewSeedEvents();
+        const seedInitialStates = buildPreviewSeedInitialStates();
+        for (const b of previewList) {
+          const id = b.package.manifest.id;
+          const seedEvent = seeds[id];
+          if (!seedEvent) continue;
+          if (!lastEventsRef.current[id]) {
+            lastEventsRef.current[id] = seedEvent;
+          }
+          if (!b.state?.state && b.package.logicJs) {
+            const resolvedCfg = nextConfigs[id] ?? {};
+            const initialState = seedInitialStates[id] ?? {};
+            void runLogicInSandbox(b.package.logicJs, seedEvent, initialState, resolvedCfg)
+              .then((nextState) => {
+                setStates((prev) => ({ ...prev, [id]: nextState }));
+                savePreviewState(id, nextState);
+              })
+              .catch(() => {});
+          }
+        }
+        return;
+      }
+
+      try {
+        const list = await invoke<WidgetBundleDto[]>('list_widgets_with_state', {
+          canvasId: targetCanvasId,
+        });
+        if (sync && !sync.shouldApplyWidgetsResult(reqSeq, targetCanvasId)) {
+          return;
+        }
+        applyBundles(list);
+        const nextStates: Record<string, Record<string, unknown>> = {};
+        const nextConfigs: Record<string, Record<string, unknown>> = {};
+        for (const b of list) {
+          const id = b.package.manifest.id;
+          if (b.state?.state) {
+            nextStates[id] = b.state.state;
+          }
+          nextConfigs[id] = resolveWidgetConfig(
+            b.package.manifest.configSchema,
+            b.config?.config ?? null,
+          );
+        }
+        setConfigs(nextConfigs);
+        configsRef.current = nextConfigs;
+        setStates((prev) => ({ ...nextStates, ...prev }));
+
+        const missingStateBundles = list.filter((b) => {
+          const id = b.package.manifest.id;
+          return !nextStates[id] && !statesRef.current[id] && b.package.manifest.topics.length > 0;
+        });
+        if (missingStateBundles.length > 0) {
+          const replayMap = new Map<string, BusEvent>();
+          const missingTopics = new Set<string>();
+          for (const b of missingStateBundles) {
+            for (const topic of b.package.manifest.topics) {
+              const cached = recentTopicEventsRef.current[topic];
+              if (cached) {
+                replayMap.set(topic, cached);
+              } else {
+                missingTopics.add(topic);
+              }
+            }
+          }
+          if (missingTopics.size > 0) {
+            try {
+              const fetched = await invoke<BusEvent[]>('get_recent_topic_events', {
+                topics: Array.from(missingTopics),
+              });
+              for (const evt of fetched) {
+                recentTopicEventsRef.current[evt.topic] = evt;
+                const prev = replayMap.get(evt.topic);
+                if (!prev || evt.ts >= prev.ts) {
+                  replayMap.set(evt.topic, evt);
+                }
+              }
+            } catch {
+              // Ignore if backend sample replay is unavailable
+            }
+          }
+          if (sync && !sync.shouldApplyWidgetsResult(reqSeq, targetCanvasId)) {
+            return;
+          }
+          const freshBundles = missingStateBundles.filter(
+            (b) => !statesRef.current[b.package.manifest.id],
+          );
+          if (replayMap.size > 0 && freshBundles.length > 0) {
+            await dispatchEventsRef.current(Array.from(replayMap.values()), freshBundles, true);
+          }
+        }
+      } catch (err) {
+        if (!sync || sync.shouldApplyWidgetsResult(reqSeq, targetCanvasId)) {
+          showToast(`加载卡片失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+        }
+      }
+    },
+    [
+      applyBundles,
+      canvasSyncRef,
+      desktopSettingsRef,
+      dispatchEventsRef,
+      lastEventsRef,
+      recentTopicEventsRef,
+      showToast,
+    ],
+  );
+
+  const handleSwitchCanvas = useCallback(
+    async (canvasId: string) => {
+      if (!isTauriRuntime()) {
+        applyDesktopSettings((prev) => ({ ...prev, activeCanvasId: canvasId }));
+        const targetName = canvasesRef.current.find((c) => c.id === canvasId)?.name ?? canvasId;
+        showToast(`已切换至画布：${targetName}`);
+        return;
+      }
+
+      const sync = canvasSyncRef.current;
+      const prevSettings = desktopSettingsRef.current;
+      const switchSeq = sync?.beginSwitchCanvas(canvasId) ?? 0;
+      const optimistic: DesktopSettings = { ...prevSettings, activeCanvasId: canvasId };
+      commitDesktopSettingsState(optimistic, prevSettings.activeCanvasId);
+
+      try {
+        const saved = sync
+          ? await sync.enqueueSwitch(switchSeq, () =>
+              invoke<DesktopSettings>('switch_canvas', { canvasId }),
+            )
+          : await invoke<DesktopSettings>('switch_canvas', { canvasId });
+
+        if (!saved || (sync && !sync.commitSwitchCanvas(switchSeq, saved.activeCanvasId))) {
+          return;
+        }
+        commitDesktopSettingsState(saved, desktopSettingsRef.current.activeCanvasId);
+        await loadWidgets(saved.activeCanvasId);
+        const targetName =
+          canvasesRef.current.find((c) => c.id === saved.activeCanvasId)?.name ??
+          saved.activeCanvasId;
+        showToast(`已切换至画布：${targetName}`);
+      } catch (err) {
+        if (!sync || sync.rollbackSwitchCanvas(switchSeq, prevSettings.activeCanvasId)) {
+          commitDesktopSettingsState(prevSettings, desktopSettingsRef.current.activeCanvasId);
+          void loadWidgets(prevSettings.activeCanvasId);
+          showToast(`切换画布失败：${err instanceof Error ? err.message : String(err)}`);
+        }
+      }
+    },
+    [
+      applyDesktopSettings,
+      canvasSyncRef,
+      commitDesktopSettingsState,
+      desktopSettingsRef,
+      loadWidgets,
+      showToast,
+    ],
+  );
+
+  const handleCreateCanvas = useCallback(
+    async (name: string) => {
+      const clean = name.trim();
+      if (!clean) return;
+      if (!isTauriRuntime()) {
+        const id = createUniquePreviewCanvasId(canvasesRef.current);
+        const nextOrder =
+          canvasesRef.current.reduce((max, c) => Math.max(max, c.sortOrder), 0) + 1;
+        const created: CanvasInfo = { id, name: clean, sortOrder: nextOrder };
+        applyCanvases((prev) => [...prev, created]);
+        applyLayoutsByCanvas((prev) => ({ ...prev, [id]: [] }));
+        applyDesktopSettings((prev) => ({ ...prev, activeCanvasId: id }));
+        showToast(`已创建画布「${clean}」`, 'success');
+        return;
+      }
+
+      const sync = canvasSyncRef.current;
+      const createGuard = sync?.beginCreateCanvas();
+      try {
+        const created = await invoke<CanvasInfo>('create_canvas', { name: clean });
+        applyCanvases((prev) =>
+          prev.some((c) => c.id === created.id) ? prev : [...prev, created],
+        );
+        void loadCanvases();
+        if (
+          !sync ||
+          !createGuard ||
+          sync.shouldSwitchToCreatedCanvas(createGuard.createSeq, createGuard.switchSeqAtStart)
+        ) {
+          await handleSwitchCanvas(created.id);
+        }
+      } catch (err) {
+        showToast(`创建画布失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+      }
+    },
+    [
+      applyCanvases,
+      applyDesktopSettings,
+      applyLayoutsByCanvas,
+      canvasSyncRef,
+      handleSwitchCanvas,
+      loadCanvases,
+      showToast,
+    ],
+  );
+
+  const handleRenameCanvas = useCallback(
+    async (canvasId: string, name: string) => {
+      const clean = name.trim();
+      if (!clean) return;
+      if (!isTauriRuntime()) {
+        applyCanvases((prev) => prev.map((c) => (c.id === canvasId ? { ...c, name: clean } : c)));
+        showToast(`已重命名画布为「${clean}」`, 'success');
+        return;
+      }
+      try {
+        await invoke('rename_canvas', { id: canvasId, name: clean });
+        await loadCanvases();
+        showToast(`已重命名画布为「${clean}」`, 'success');
+      } catch (err) {
+        showToast(`重命名失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+      }
+    },
+    [applyCanvases, loadCanvases, showToast],
+  );
+
+  const handleDeleteCanvas = useCallback(
+    async (canvasId: string) => {
+      if (canvasId === 'default') return;
+      const target = canvasesRef.current.find((c) => c.id === canvasId);
+      if (!isTauriRuntime()) {
+        applyCanvases((prev) => prev.filter((c) => c.id !== canvasId));
+        applyLayoutsByCanvas((prev) => {
+          const next = { ...prev };
+          delete next[canvasId];
+          return next;
+        });
+        if (desktopSettingsRef.current.activeCanvasId === canvasId) {
+          applyDesktopSettings((prev) => ({ ...prev, activeCanvasId: 'default' }));
+        }
+        showToast(`已删除画布「${target?.name ?? canvasId}」`);
+        return;
+      }
+      const ok = window.confirm(
+        `确认删除画布「${target?.name ?? canvasId}」？（不会删除已安装的卡片插件）`,
+      );
+      if (!ok) return;
+      try {
+        const deleted = await invoke<boolean>('delete_canvas', { id: canvasId });
+        if (deleted && desktopSettingsRef.current.activeCanvasId === canvasId) {
+          applyDesktopSettings((prev) => ({ ...prev, activeCanvasId: 'default' }));
+        }
+        await loadCanvases();
+        const dto = await refreshDesktopState();
+        await loadWidgets(
+          dto?.settings.activeCanvasId ?? canvasSyncRef.current?.getActiveCanvasId() ?? 'default',
+        );
+        showToast(`已删除画布「${target?.name ?? canvasId}」`);
+      } catch (err) {
+        showToast(`删除画布失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+      }
+    },
+    [
+      applyCanvases,
+      applyDesktopSettings,
+      applyLayoutsByCanvas,
+      canvasSyncRef,
+      desktopSettingsRef,
+      loadCanvases,
+      loadWidgets,
+      refreshDesktopState,
+      showToast,
+    ],
+  );
+
+  const handleAddWidgetToCanvas = useCallback(
+    async (widgetId: string) => {
+      const cid = desktopSettingsRef.current.activeCanvasId;
+      const bundle = bundlesRef.current.find((b) => b.package.manifest.id === widgetId);
+      if (!bundle) return;
+      const placedOnCanvas = bundlesRef.current.filter((b) =>
+        isLayoutVisibleOnCanvas(b.layout, cid),
+      );
+      const item = computeNextWidgetLayout(
+        placedOnCanvas,
+        widgetId,
+        bundle.package.manifest.defaultSize,
+        cid,
+        getVisibleBarActions(bundle.package.manifest).length > 0,
+      );
+      if (!isTauriRuntime()) {
+        applyLayoutsByCanvas((prev) => upsertCanvasLayoutMap(prev, item));
+        applyBundles((prev) =>
+          prev.map((b) => (b.package.manifest.id === widgetId ? { ...b, layout: item } : b)),
+        );
+        return;
+      }
+      applyBundles((prev) =>
+        prev.map((b) => (b.package.manifest.id === widgetId ? { ...b, layout: item } : b)),
+      );
+      try {
+        await invoke('save_layout', { item });
+      } catch (err) {
+        showToast(`添加卡片失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+      }
+    },
+    [applyBundles, applyLayoutsByCanvas, desktopSettingsRef, showToast],
+  );
+
+  const handleRemoveFromCanvas = useCallback(
+    async (widgetId: string) => {
+      const cid = desktopSettingsRef.current.activeCanvasId;
+      if (!isTauriRuntime()) {
+        applyLayoutsByCanvas((prev) => removeWidgetFromCanvasLayoutMap(prev, cid, widgetId));
+        applyBundles((prev) =>
+          prev.map((b) => (b.package.manifest.id === widgetId ? { ...b, layout: null } : b)),
+        );
+        showToast('已从当前画布移出卡片');
+        return;
+      }
+      applyBundles((prev) =>
+        prev.map((b) => (b.package.manifest.id === widgetId ? { ...b, layout: null } : b)),
+      );
+      try {
+        await invoke('remove_widget_from_canvas', { canvasId: cid, widgetId });
+        showToast('已从当前画布移出卡片');
+      } catch (err) {
+        showToast(`移出失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+      }
+    },
+    [applyBundles, applyLayoutsByCanvas, desktopSettingsRef, showToast],
+  );
+
+  const handleBatchLayoutChange = useCallback(
+    (items: CanvasLayoutItem[], options?: { persist?: boolean }) => {
+      if (items.length === 0) return;
+      const currentCanvasId = desktopSettingsRef.current.activeCanvasId;
+      const normalizedItems = items.map((item) => ({
+        ...item,
+        canvasId: item.canvasId || currentCanvasId,
+      }));
+      const activeItemsByWidget = new Map(
+        normalizedItems
+          .filter((item) => item.canvasId === currentCanvasId)
+          .map((item) => [item.widgetId, item]),
+      );
+      if (activeItemsByWidget.size > 0) {
+        applyBundles((prev) =>
+          prev.map((b) => {
+            const nextLayout = activeItemsByWidget.get(b.package.manifest.id);
+            return nextLayout ? { ...b, layout: nextLayout } : b;
+          }),
+        );
+      }
+      if (options?.persist === false) return;
+      if (!isTauriRuntime()) {
+        for (const item of normalizedItems) {
+          savePreviewLayout(item);
+        }
+        applyLayoutsByCanvas((prev) => {
+          let next = prev;
+          for (const item of normalizedItems) {
+            next = upsertCanvasLayoutMap(next, item);
+          }
+          return next;
+        });
+        return;
+      }
+      void Promise.all(
+        normalizedItems.map((item) => invoke('save_layout', { item }).catch(() => {})),
+      );
+    },
+    [applyBundles, applyLayoutsByCanvas, desktopSettingsRef],
+  );
+
+  const handleLayoutChange = useCallback(
+    (item: CanvasLayoutItem, options?: { persist?: boolean }) => {
+      handleBatchLayoutChange([item], options);
+    },
+    [handleBatchLayoutChange],
+  );
+
+  const handleInstallBuiltinWidget = useCallback(
+    async (pkg: WidgetPackage) => {
+      const id = pkg.manifest.id;
+      const cid = desktopSettingsRef.current.activeCanvasId;
+      setGalleryBusyId(id);
+      try {
+        const placedOnCanvas = bundlesRef.current.filter((b) =>
+          isLayoutVisibleOnCanvas(b.layout, cid),
+        );
+        const layout = computeNextWidgetLayout(
+          placedOnCanvas,
+          id,
+          pkg.manifest.defaultSize,
+          cid,
+          getVisibleBarActions(pkg.manifest).length > 0,
+        );
+        if (isTauriRuntime()) {
+          await invoke('install_widget_package', { package: pkg });
+          await invoke('save_layout', { item: layout });
+          await loadWidgets();
+        } else {
+          const nextBundle: WidgetBundleDto = { package: pkg, state: null, layout };
+          applyBundles((prev) => [...prev.filter((b) => b.package.manifest.id !== id), nextBundle]);
+          applyLayoutsByCanvas((prev) => upsertCanvasLayoutMap(prev, layout));
+          const readiness = evaluateWidgetConfigReadiness(
+            pkg.manifest.configSchema,
+            configsRef.current[id] ?? null,
+            secretKeySetRef.current,
+          );
+          if (readiness.ready) {
+            const samples = buildSampleEventsForWidget(id);
+            await dispatchEventsRef.current(samples, [nextBundle], false);
+          }
+        }
+        showToast(`已安装示例卡片「${pkg.manifest.name}」`);
+      } catch (err) {
+        showToast(`安装失败：${err instanceof Error ? err.message : String(err)}`);
+      } finally {
+        setGalleryBusyId(null);
+      }
+    },
+    [applyBundles, applyLayoutsByCanvas, desktopSettingsRef, dispatchEventsRef, loadWidgets, showToast],
+  );
+
+  const handleInstallAllBuiltinWidgets = useCallback(
+    async (pkgs: WidgetPackage[]) => {
+      if (pkgs.length === 0) return;
+      const cid = desktopSettingsRef.current.activeCanvasId;
+      setGalleryBusyId('__all__');
+      try {
+        let workingBundles = [...bundlesRef.current];
+        const addedBundles: WidgetBundleDto[] = [];
+
+        for (const pkg of pkgs) {
+          const id = pkg.manifest.id;
+          const placedOnCanvas = workingBundles.filter((b) =>
+            isLayoutVisibleOnCanvas(b.layout, cid),
+          );
+          const layout = computeNextWidgetLayout(
+            placedOnCanvas,
+            id,
+            pkg.manifest.defaultSize,
+            cid,
+            getVisibleBarActions(pkg.manifest).length > 0,
+          );
+          if (isTauriRuntime()) {
+            await invoke('install_widget_package', { package: pkg });
+            await invoke('save_layout', { item: layout });
+          }
+          const bundle: WidgetBundleDto = { package: pkg, state: null, layout };
+          workingBundles = [...workingBundles.filter((b) => b.package.manifest.id !== id), bundle];
+          addedBundles.push(bundle);
+        }
+
+        if (isTauriRuntime()) {
+          await loadWidgets();
+        } else {
+          applyBundles(workingBundles);
+          applyLayoutsByCanvas((prev) => {
+            let next = prev;
+            for (const b of addedBundles) {
+              if (b.layout) {
+                next = upsertCanvasLayoutMap(next, b.layout);
+              }
+            }
+            return next;
+          });
+          const readyBundles = addedBundles.filter((b) =>
+            evaluateWidgetConfigReadiness(
+              b.package.manifest.configSchema,
+              configsRef.current[b.package.manifest.id] ?? null,
+              secretKeySetRef.current,
+            ).ready,
+          );
+          const samples = readyBundles.flatMap((b) =>
+            buildSampleEventsForWidget(b.package.manifest.id),
+          );
+          await dispatchEventsRef.current(samples, readyBundles, false);
+        }
+        showToast(`已一键安装 ${pkgs.length} 张示例卡片`);
+      } catch (err) {
+        showToast(`批量安装失败：${err instanceof Error ? err.message : String(err)}`);
+      } finally {
+        setGalleryBusyId(null);
+      }
+    },
+    [applyBundles, applyLayoutsByCanvas, desktopSettingsRef, dispatchEventsRef, loadWidgets, showToast],
+  );
+
+  const removeWidgetCore = useCallback(
+    async (widgetId: string) => {
+      if (isTauriRuntime()) {
+        await invoke('delete_widget', { widgetId, confirmed: true });
+        await loadWidgets();
+      } else {
+        applyBundles((prev) => prev.filter((b) => b.package.manifest.id !== widgetId));
+        applyLayoutsByCanvas((prev) => removeWidgetFromAllCanvases(prev, widgetId));
+        setStates((prev) => {
+          const next = { ...prev };
+          delete next[widgetId];
+          return next;
+        });
+      }
+    },
+    [applyBundles, applyLayoutsByCanvas, loadWidgets],
+  );
+
+  const handleAutoLayout = useCallback(
+    async (strategy: AutoLayoutStrategy) => {
+      const cid = desktopSettingsRef.current.activeCanvasId;
+      if (isTauriRuntime()) {
+        try {
+          const items = await invoke<CanvasLayoutItem[]>('auto_layout_canvas', {
+            strategy,
+            canvasId: cid,
+          });
+          if (cid === canvasSyncRef.current?.getActiveCanvasId()) {
+            applyBundles((prev) =>
+              prev.map((b) => {
+                const match = items.find((i) => i.widgetId === b.package.manifest.id);
+                return match ? { ...b, layout: match } : b;
+              }),
+            );
+          }
+          showToast(`已一键整理为 ${strategy} 布局`, 'success');
+        } catch (err) {
+          showToast(`自动布局失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+        }
+        return;
+      }
+
+      const activeBundles = bundlesRef.current.filter((b) =>
+        cid === 'default'
+          ? !b.layout || isLayoutVisibleOnCanvas(b.layout, cid)
+          : isLayoutVisibleOnCanvas(b.layout, cid),
+      );
+      const items = computeAutoLayout(activeBundles, strategy, undefined, cid);
+      applyLayoutsByCanvas((prev) => ({ ...prev, [cid]: items }));
+      applyBundles((prev) =>
+        prev.map((b) => {
+          const match = items.find((i) => i.widgetId === b.package.manifest.id);
+          return match ? { ...b, layout: match } : b;
+        }),
+      );
+      showToast(`已一键整理为 ${strategy} 布局`, 'success');
+    },
+    [applyBundles, applyLayoutsByCanvas, canvasSyncRef, desktopSettingsRef, showToast],
+  );
+
+  const handleSaveWidgetConfig = useCallback(
+    async (widgetId: string, nextConfig: Record<string, unknown>) => {
+      setSavingConfig(true);
+      try {
+        let updatedAt = Date.now();
+        if (isTauriRuntime()) {
+          const saved = await invoke<{ updatedAt: number }>('save_widget_config', {
+            widgetId,
+            config: nextConfig,
+          });
+          updatedAt = saved.updatedAt;
+        } else {
+          savePreviewConfig(widgetId, nextConfig);
+        }
+
+        setConfigs((prev) => {
+          const next = { ...prev, [widgetId]: nextConfig };
+          configsRef.current = next;
+          return next;
+        });
+        applyBundles((prev) =>
+          prev.map((b) =>
+            b.package.manifest.id === widgetId
+              ? { ...b, config: { widgetId, config: nextConfig, updatedAt } }
+              : b,
+          ),
+        );
+
+        const bundle = bundlesRef.current.find((b) => b.package.manifest.id === widgetId);
+        if (bundle?.package.logicJs) {
+          const currentState = statesRef.current[widgetId] ?? bundle.state?.state ?? {};
+          const prevEvent = lastEventsRef.current[widgetId];
+          const previewFallbackEvent = !isTauriRuntime()
+            ? buildSampleEventsForWidget(widgetId)[0]
+            : undefined;
+          const eventToRun: BusEvent = prevEvent
+            ? { ...prevEvent, ts: Date.now(), source: 'ui:config' }
+            : previewFallbackEvent
+              ? { ...previewFallbackEvent, ts: Date.now(), source: 'ui:config' }
+              : {
+                  topic: bundle.package.manifest.topics[0] ?? 'hub.config.updated',
+                  payload: currentState,
+                  ts: Date.now(),
+                  source: 'ui:config',
+                };
+
+          if (previewFallbackEvent && !prevEvent) {
+            lastEventsRef.current[widgetId] = previewFallbackEvent;
+          }
+
+          const nextState = await runLogicInSandbox(
+            bundle.package.logicJs,
+            eventToRun,
+            currentState,
+            nextConfig,
+          );
+          statesRef.current = { ...statesRef.current, [widgetId]: nextState };
+          setStates((prev) => ({ ...prev, [widgetId]: nextState }));
+          persistWidgetState(widgetId, nextState);
+        }
+
+        setConfigTargetId(null);
+        showToast(`已保存「${bundle?.package.manifest.name ?? widgetId}」配置并立即生效`, 'success');
+      } catch (err) {
+        showToast(`保存配置失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+      } finally {
+        setSavingConfig(false);
+      }
+    },
+    [applyBundles, lastEventsRef, persistWidgetState, showToast],
+  );
+
+  const executeWidgetAction = useCallback(
+    async (
+      bundle: WidgetBundleDto,
+      action: ActionSpec,
+      confirmed: boolean,
+      payload?: Record<string, unknown>,
+    ) => {
+      const widgetId = bundle.package.manifest.id;
+      const actionKey = `${widgetId}:${action.id}`;
+      setRunningActionKey(actionKey);
+      try {
+        const result: ActionExecutionResult = isTauriRuntime()
+          ? await invoke<ActionExecutionResult>('execute_widget_action', {
+              widgetId,
+              actionId: action.id,
+              confirmed,
+              payload: payload ?? null,
+            })
+          : await executePreviewAction(bundle, action.id, confirmed, payload);
+
+        if (!isTauriRuntime() && action.type === 'bus_publish' && result.response) {
+          const respRec = result.response as { event?: BusEvent };
+          if (respRec.event && typeof respRec.event.topic === 'string') {
+            recentTopicEventsRef.current[respRec.event.topic] = respRec.event;
+            void dispatchEventsRef.current([respRec.event], bundlesRef.current, false);
+          }
+        }
+
+        if (!isTauriRuntime() && action.type === 'http_webhook' && action.url) {
+          try {
+            const parsedUrl = new URL(action.url);
+            const pushMatch = /^\/api\/v1\/push\/([^/]+)$/.exec(parsedUrl.pathname);
+            if (
+              pushMatch &&
+              (parsedUrl.hostname === '127.0.0.1' || parsedUrl.hostname === 'localhost')
+            ) {
+              const topic = decodeURIComponent(pushMatch[1]);
+              await dispatchEventsRef.current(
+                [
+                  {
+                    topic,
+                    payload: action.body ?? result.response ?? {},
+                    ts: Date.now(),
+                    source: `widget:${widgetId}`,
+                  },
+                ],
+                bundlesRef.current,
+                false,
+              );
+            }
+          } catch {
+            // Ignore malformed action URLs
+          }
+        }
+
+        const summary = formatActionResponseSummary(result.response);
+        actionOutcomeSeqRef.current += 1;
+        setLastActionOutcome({
+          seq: actionOutcomeSeqRef.current,
+          widgetId,
+          actionId: action.id,
+          ok: true,
+          status: result.status,
+          response: result.response,
+        });
+        if (action.type === 'bus_publish') {
+          showToast(`已发布到总线 ${action.topic ?? ''}（${result.label}）`, 'success');
+        } else {
+          showToast(
+            `操作「${result.label}」执行成功（HTTP ${result.status}）${summary}`,
+            'success',
+          );
+        }
+      } catch (err) {
+        const errMsg = err instanceof Error ? err.message : String(err);
+        actionOutcomeSeqRef.current += 1;
+        setLastActionOutcome({
+          seq: actionOutcomeSeqRef.current,
+          widgetId,
+          actionId: action.id,
+          ok: false,
+          error: errMsg,
+        });
+        showToast(`操作「${action.label}」失败：${errMsg}`, 'error');
+      } finally {
+        setRunningActionKey((cur) => (cur === actionKey ? null : cur));
+        setPendingAction(null);
+      }
+    },
+    [dispatchEventsRef, recentTopicEventsRef, showToast],
+  );
+
+  const handleTriggerAction = useCallback(
+    (bundle: WidgetBundleDto, action: ActionSpec, payload?: Record<string, unknown>) => {
+      if (action.requiresConfirm !== false) {
+        setPendingAction({ bundle, action, payload });
+        return;
+      }
+      void executeWidgetAction(bundle, action, false, payload);
+    },
+    [executeWidgetAction],
+  );
+
+  const handleTriggerActionById = useCallback(
+    (
+      widgetId: string,
+      actionId: string,
+      payload?: Record<string, unknown>,
+    ): { ok: boolean; error?: string } => {
+      const bundle = bundlesRef.current.find((b) => b.package.manifest.id === widgetId);
+      if (!bundle) {
+        return { ok: false, error: `widget '${widgetId}' not found` };
+      }
+      const action = bundle.package.manifest.actions.find((a) => a.id === actionId);
+      if (!action) {
+        return { ok: false, error: `action '${actionId}' is not declared in manifest.actions` };
+      }
+      handleTriggerAction(bundle, action, payload);
+      return { ok: true };
+    },
+    [handleTriggerAction],
+  );
+
+  const handleSandboxStateUpdate = useCallback(
+    (widgetId: string, incomingState: Record<string, unknown>, merge: boolean) => {
+      const bundle = bundlesRef.current.find((b) => b.package.manifest.id === widgetId);
+      const prev = statesRef.current[widgetId] ?? bundle?.state?.state ?? {};
+      const nextState = merge ? { ...prev, ...incomingState } : incomingState;
+      statesRef.current = { ...statesRef.current, [widgetId]: nextState };
+      setStates((s) => ({ ...s, [widgetId]: nextState }));
+      persistWidgetState(widgetId, nextState);
+    },
+    [persistWidgetState],
+  );
+
+  const handleExportWidget = useCallback(
+    async (widgetId: string) => {
+      if (!isTauriRuntime()) {
+        showToast('浏览器预览模式不支持导出本地 .pulsewidget 文件');
+        return;
+      }
+      try {
+        const exportedPath = await invoke<string>('export_widget_package', { widgetId });
+        showToast(`已导出分享包：${exportedPath}`, 'success');
+      } catch (err) {
+        showToast(`导出失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+      }
+    },
+    [showToast],
+  );
+
+  const handleDeleteWidget = useCallback(
+    async (widgetId: string) => {
+      const ok = window.confirm(`确认删除卡片 "${widgetId}" 及其本地状态？`);
+      if (!ok) return;
+      try {
+        await removeWidgetCore(widgetId);
+        showToast(isTauriRuntime() ? `已删除卡片 ${widgetId}` : `已在预览视图移除卡片 ${widgetId}`);
+      } catch (err) {
+        showToast(`删除失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+      }
+    },
+    [removeWidgetCore, showToast],
+  );
+
+  const handleRemoveBuiltinWidget = useCallback(
+    async (widgetId: string) => {
+      setGalleryBusyId(widgetId);
+      try {
+        await removeWidgetCore(widgetId);
+        showToast(`已移出画布：${widgetId}`);
+      } catch (err) {
+        showToast(`移出失败：${err instanceof Error ? err.message : String(err)}`);
+      } finally {
+        setGalleryBusyId(null);
+      }
+    },
+    [removeWidgetCore, showToast],
+  );
+
+  const configBundle =
+    configTargetId !== null
+      ? bundles.find((b) => b.package.manifest.id === configTargetId) ?? null
+      : null;
+
+  return {
+    canvases,
+    canvasesRef,
+    viewport,
+    setViewport,
+    toolMode,
+    setToolMode,
+    spaceHeld,
+    setSpaceHeld,
+    selectedCount,
+    setSelectedCount,
+    effectiveMode,
+    bundles,
+    bundlesRef,
+    states,
+    statesRef,
+    setStates,
+    configs,
+    configsRef,
+    secretKeys,
+    secretKeySet,
+    galleryBusyId,
+    installedWidgetIds,
+    configTargetId,
+    setConfigTargetId,
+    configBundle,
+    savingConfig,
+    pendingAction,
+    setPendingAction,
+    runningActionKey,
+    lastActionOutcome,
+    setLastActionOutcome,
+    actionOutcomeSeqRef,
+    persistWidgetState,
+    handleUpdateWidgetState,
+    refreshSecretKeys,
+    handleCreateSecret,
+    loadCanvases,
+    loadWidgets,
+    handleSwitchCanvas,
+    handleCreateCanvas,
+    handleRenameCanvas,
+    handleDeleteCanvas,
+    handleAddWidgetToCanvas,
+    handleRemoveFromCanvas,
+    handleBatchLayoutChange,
+    handleLayoutChange,
+    handleInstallBuiltinWidget,
+    handleInstallAllBuiltinWidgets,
+    handleAutoLayout,
+    handleSaveWidgetConfig,
+    executeWidgetAction,
+    handleTriggerAction,
+    handleTriggerActionById,
+    handleSandboxStateUpdate,
+    handleExportWidget,
+    handleDeleteWidget,
+    handleRemoveBuiltinWidget,
+  };
+}

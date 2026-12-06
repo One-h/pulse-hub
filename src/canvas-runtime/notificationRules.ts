@@ -448,7 +448,7 @@ function defaultPreviewRules(): NotificationRule[] {
     {
       id: 'preview-rule-alerts-wildcard',
       name: 'Webhook 异常通配规则',
-      enabled: true,
+      enabled: false,
       topic: 'alerts.*',
       matchMode: 'any',
       conditions: [

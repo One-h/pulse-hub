@@ -69,7 +69,7 @@ describe('L1: SettingsModal Fixed Height & Internal Scroll Contract', () => {
   });
 
   it('locks modal height, pins header/tabs, keeps tab buttons single-line, and configures internal body scroll in CSS', () => {
-    const css = fs.readFileSync(path.join(process.cwd(), 'src/styles.css'), 'utf8');
+    const css = fs.readFileSync(path.join(process.cwd(), 'src/styles/settings.css'), 'utf8');
 
     const modalCardBlock = css.match(/\.modal-card-settings\s*\{[^}]*\}/)?.[0] ?? '';
     expect(modalCardBlock).toMatch(/height:\s*min\(600px,\s*82vh\)/);

@@ -1,0 +1,8 @@
+{
+  "order": 6,
+  "title": "GitHub 仓库监控卡（Config 引擎示例）",
+  "description": "演示 required 待配置引导态、{{config:repoSlug}} URL 模板（锁定 api.github.com）、format: secret 密钥绑定与动态刷新周期。",
+  "sourceSummary": "http_poll (api.github.com)",
+  "tokenNotes": "内置 required 校验与加密密钥选择，支持 enum、min/max 与外观覆盖颜色选择器",
+  "starter": false
+}

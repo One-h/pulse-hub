@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import '../../styles/notifications.css';
 import {
   collectDiscoveredTopics,
   CONDITION_OPERATOR_OPTIONS,
@@ -8,7 +9,7 @@ import {
   isPresetInstalled,
   parseConditionInputValue,
   presetToNotificationRule,
-} from '../canvas-runtime/notificationRules';
+} from '../../canvas-runtime/notificationRules';
 import type {
   ConditionMatchMode,
   ConditionOperator,
@@ -19,8 +20,8 @@ import type {
   NotificationSettings,
   TopicSummary,
   WidgetBundleDto,
-} from '../generated/protocol';
-import { EDGE_DIRECTION_META, EDGE_DIRECTIONS } from '../theme/desktopConfig';
+} from '../../generated/protocol';
+import { EDGE_DIRECTION_META, EDGE_DIRECTIONS } from '../../theme/desktopConfig';
 
 export interface NotificationTopicFilter {
   widgetId: string;

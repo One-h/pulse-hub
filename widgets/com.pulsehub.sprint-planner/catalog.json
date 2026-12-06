@@ -1,0 +1,9 @@
+{
+  "order": 9,
+  "title": "Sprint 交互日程微应用",
+  "description": "运行于零权限隔离 <iframe sandbox=\"allow-scripts\"> 的单文件 HTML/CSS/JS 微应用，支持交互日历、待办持久化和 postMessage Action 触发。",
+  "sourceSummary": "Push (focus.timer / system.pulse) + Interactive HTML",
+  "tokenNotes": "自动实时同步全套 --ph-* CSS Variables（主题切换零重载），支持 overrideBg / overrideAccent",
+  "highlights": ["交互日历", "待办持久化", "http_webhook 确认流"],
+  "starter": false
+}

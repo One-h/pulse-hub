@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import '../styles/hitl-tray.css';
 import type {
   HitlAskCard,
   HitlAskSubmission,

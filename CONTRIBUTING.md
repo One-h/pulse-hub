@@ -67,7 +67,12 @@
 ## 3. PR 规范与合入门禁
 
 1. **单一职责与完整闭环**：一个 PR 只解决一个清晰问题或交付一个独立可测的完整能力，不顺手重构无关模块（不设死板的行数红线，以评审清晰和变更内聚为准）；必须关联对应 Issue（`Closes #<id>`）。
-2. **视觉与实测证据（必填，严禁提交进分支）**：
+2. **模块放置与防冲突规范**：
+   - **CSS**：新功能须创建独立 `src/styles/<feature>.css` 并由对应组件直接导入，禁止向单一全局大样式表（`src/styles.css`）末尾追加规则。
+   - **React 状态与画布层**：领域状态与副作用放入 `src/hooks/use<Domain>.ts`，卡片/覆盖层放入独立组件，避免向 `src/App.tsx` 与 `src/components/HybridCanvas.tsx` 堆砌非编排代码。
+   - **扩展点**：内置卡片放于 `widgets/<id>/`（自动发现，含可选 `catalog.json`）；设置页签放于 `src/components/settings/` 并在 `tabRegistry.tsx` 注册。
+   - **Rust `widget-pkg`**：按领域放入 `crates/widget-pkg/src/{manifest,sources,layout,desktop,package,config,hitl,error}.rs`，保持 `lib.rs` 仅作重导出根。
+3. **视觉与实测证据（必填，严禁提交进分支）**：
    - 凡涉及 UI、交互、动效、主题或卡片渲染的 PR，**必须在 PR 描述中附带真实截图、GIF 或录屏视频**；纯后端 / 协议 / 文档 PR 需附带对应的测试或检查输出证据。
    - **禁止将临时 PR 验收截图、GIF 或录屏提交进代码分支或 `main`**（禁止向仓库提交 `docs/pr-evidence/` 等临时验收文件）：
      - **Agent / CLI 上传**：先输出至已忽略目录（如 `test-results/issue-<id>-<desc>.png`）或 `/tmp/`，遵循 `issue-<id>-<desc>.png`（或 `.gif` / `.mp4`）命名约定，通过专用 `pr-evidence` Release 上传：
@@ -79,10 +84,10 @@
        ![desc](https://github.com/One-h/pulse-hub/releases/download/pr-evidence/issue-<id>-<desc>.png)
        ```
      - **GitHub 网页拖拽**：人工在 GitHub 网页编辑 PR 时可直接拖拽上传（由 GitHub `user-attachments` 托管，不会写入 Git 历史）。
-3. **契约变更说明**：修改 `Widget Package` Schema、MCP Tool 签名或 SQLite 表结构的 PR，必须同步更新自动生成类型并说明兼容性/迁移方式。
-4. **CI 强制门禁（全绿方可 Merge）**：
+4. **契约变更说明**：修改 `Widget Package` Schema、MCP Tool 签名或 SQLite 表结构的 PR，必须同步更新自动生成类型并说明兼容性/迁移方式。
+5. **CI 强制门禁（全绿方可 Merge）**：
    - `rust-check`（`cargo fmt --check` + `cargo clippy --all-targets -- -D warnings` + `cargo test --workspace`）
    - `web-check`（`pnpm typecheck` + `pnpm lint` + `pnpm schema:check` + 快速单测 `pnpm test` + `pnpm build`）
    - `browser-smoke`（按前端/画布/沙箱路径触发，串行运行 `pnpm test:browser`）
    - `build-matrix`（macOS + Windows 双端构建检查）
-5. **安全审查**：涉及 `widget-pkg`、沙箱、权限代理或 ACP/MCP 写操作的 PR，必须完整勾选 PR 模板中的安全自检项并经人工 Review 确认。
+6. **安全审查**：涉及 `widget-pkg`、沙箱、权限代理或 ACP/MCP 写操作的 PR，必须完整勾选 PR 模板中的安全自检项并经人工 Review 确认。

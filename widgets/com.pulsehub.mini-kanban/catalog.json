@@ -1,0 +1,9 @@
+{
+  "order": 12,
+  "title": "三列迷你看板微应用",
+  "description": "展示 html-sandbox 解锁的多列有状态微应用能力：Todo / Doing / Done 三列看板、优先级标签、行内快速添加与状态流转，联动发布 kanban.updated 总线事件。",
+  "sourceSummary": "Bus Action (kanban.updated) + Push (ci.build)",
+  "tokenNotes": "零网络权限沙箱，实时同步 --ph-* Tokens 与窗口隐藏降功耗暂停",
+  "highlights": ["三列状态看板", "行内快添 & 优先级", "kanban.updated 总线同步"],
+  "starter": false
+}
