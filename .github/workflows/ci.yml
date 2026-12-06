@@ -24,6 +24,7 @@ jobs:
     outputs:
       rust: ${{ steps.filter.outputs.rust }}
       web: ${{ steps.filter.outputs.web }}
+      browser: ${{ steps.filter.outputs.browser }}
     steps:
       - name: Checkout repository (push only)
         if: github.event_name == 'push'
@@ -58,6 +59,7 @@ jobs:
               - 'vite.config.*'
               - 'eslint.config.*'
               - 'vitest.config.*'
+              - 'vitest.*.config.*'
               - 'src/**'
               - '!src/**/*.md'
               - 'tests/**'
@@ -65,6 +67,24 @@ jobs:
               - 'scripts/**'
               - '!scripts/**/*.md'
               - 'schemas/**'
+              - '.github/workflows/**'
+              - '.github/actions/**'
+            browser:
+              - 'package.json'
+              - 'pnpm-lock.yaml'
+              - 'index.html'
+              - 'tsconfig.json'
+              - 'tsconfig.*.json'
+              - 'vite.config.*'
+              - 'vitest.browser.config.*'
+              - 'src/**'
+              - '!src/**/*.md'
+              - 'tests/browser/**'
+              - '!tests/browser/**/*.md'
+              - 'tests/helpers/**'
+              - '!tests/helpers/**/*.md'
+              - 'widgets/**'
+              - '!widgets/**/*.md'
               - '.github/workflows/**'
               - '.github/actions/**'
 
@@ -169,6 +189,55 @@ jobs:
       - name: Vite production build
         if: steps.has-web.outputs.exists == 'true'
         run: pnpm build
+
+  browser-smoke:
+    name: Real Browser Smoke Tests (Serial Chrome)
+    needs: [changes]
+    if: needs.changes.outputs.browser == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check package.json presence
+        id: has-web
+        run: |
+          if [ -f "package.json" ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup pnpm
+        if: steps.has-web.outputs.exists == 'true'
+        uses: pnpm/action-setup@v6
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        if: steps.has-web.outputs.exists == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        if: steps.has-web.outputs.exists == 'true'
+        run: pnpm install --frozen-lockfile
+
+      - name: Verify headless Chrome/Chromium binary
+        if: steps.has-web.outputs.exists == 'true'
+        run: |
+          if ! command -v google-chrome >/dev/null 2>&1 && ! command -v chromium >/dev/null 2>&1 && ! command -v chromium-browser >/dev/null 2>&1; then
+            echo "::error::No Chrome/Chromium executable found on runner"
+            exit 1
+          fi
+
+      - name: Real-browser smoke tests (L2/L3 serial)
+        if: steps.has-web.outputs.exists == 'true'
+        env:
+          PULSE_HUB_REQUIRE_CHROME: '1'
+        run: pnpm test:browser
 
   build-matrix:
     name: Cross-Platform Build (${{ matrix.os }})

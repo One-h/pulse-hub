@@ -1,0 +1,271 @@
+import { describe, expect } from 'vitest';
+import { browserIt } from '../helpers/browserTestHarness';
+import { sleep, withHeadlessPage, withViteTestServer } from '../helpers/headlessChrome';
+
+interface PulseBeamObservation {
+  maxCurveAlpha: number;
+  maxChordAlpha: number;
+  sawArrivalAttr: boolean;
+  sawNonEmptyCanvas: boolean;
+  afterSettlePixels: number;
+  arrivalAfterSettle: string | null;
+  rafCountDuringPulse: number;
+  rafDeltaWhileIdle: number;
+  chordSeparationPx: number;
+}
+
+describe('L2/L3: Real Browser Fiber-Optic Pulse, Arrival Glow, Reduced Motion & 0 FPS Idle', () => {
+  browserIt(
+    'renders curved fiber-optic pulse + top-border arrival glow in real browser, honors reduced-motion, and drops cleanly to 0 FPS',
+    async () => {
+      await withViteTestServer(async (baseUrl) => {
+        await withHeadlessPage(async (page) => {
+          // Instrument main-thread window.requestAnimationFrame before page scripts execute
+          await page.cdp.send('Page.addScriptToEvaluateOnNewDocument', {
+            source: `(() => {
+              window.__pulseTestRafCount = 0;
+              const origRaf = window.requestAnimationFrame.bind(window);
+              window.requestAnimationFrame = (cb) => {
+                window.__pulseTestRafCount += 1;
+                return origRaf(cb);
+              };
+            })();`,
+          });
+
+          // Place pulse-radar lower on the canvas so its HUD-to-card Bezier curve bows widely off the straight chord
+          await page.navigate(`${baseUrl}/`, { waitAfterLoadMs: 400 });
+          await page.evalJson(`(() => {
+            localStorage.setItem('pulse-hub:preview:layouts-by-canvas', JSON.stringify({
+              default: [
+                { canvasId: 'default', widgetId: 'com.pulsehub.pulse-radar', x: 60, y: 380, w: 340, h: 200, visible: true, zIndex: 1 },
+                { canvasId: 'default', widgetId: 'com.pulsehub.service-metrics', x: 820, y: 360, w: 300, h: 180, visible: true, zIndex: 2 }
+              ]
+            }));
+          })()`);
+          await page.reload({ ignoreCache: true, waitAfterLoadMs: 900 });
+
+          const triggerAndObservePulse = () =>
+            page.evalJson<PulseBeamObservation>(`(async () => {
+              const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+              const openBtn = document.querySelector('button[title="设置 (⌘,)"]');
+              if (!openBtn) throw new Error('Settings button not found');
+              openBtn.click();
+              await sleep(60);
+
+              const tabs = Array.from(document.querySelectorAll('.settings-tab-btn'));
+              const debugTab = tabs.find((b) => b.textContent?.includes('本地服务'));
+              if (!debugTab) throw new Error('Debug tab not found');
+              debugTab.click();
+              await sleep(40);
+
+              const pushBtn = Array.from(document.querySelectorAll('button')).find((b) =>
+                b.textContent?.includes('发送测试 Push 数据'),
+              );
+              const closeBtn = document.querySelector('button[aria-label="关闭设置"]');
+              if (!pushBtn || !closeBtn) throw new Error('Push or close button not found');
+
+              const cardEl = document.querySelector('[data-widget-id="com.pulsehub.pulse-radar"]');
+              const brandEl = document.querySelector('.hud-brand-mark');
+              const dockEl = document.querySelector('.hud-dock');
+              const cardRect = cardEl.getBoundingClientRect();
+              const brandRect = brandEl.getBoundingClientRect();
+              const dockRect = dockEl.getBoundingClientRect();
+              const p0 = {
+                x: brandRect.left + brandRect.width / 2,
+                y: dockRect.bottom - 2,
+              };
+              const cx = cardRect.left + cardRect.width / 2;
+              const cy = cardRect.top + cardRect.height / 2;
+              const dx = p0.x - cx;
+              const dyCenter = p0.y - cy;
+              const hw = Math.max(1, cardRect.width / 2 - 1);
+              const hh = Math.max(1, cardRect.height / 2 - 1);
+              const edgeT = Math.min(
+                Math.abs(dx) > 1e-6 ? hw / Math.abs(dx) : Infinity,
+                Math.abs(dyCenter) > 1e-6 ? hh / Math.abs(dyCenter) : Infinity,
+              );
+              const p3 = { x: cx + dx * edgeT, y: cy + dyCenter * edgeT };
+              const dy = p3.y - p0.y;
+              const signY = dy >= 0 ? 1 : -1;
+              const bendY = Math.max(44, Math.abs(dy) * 0.48);
+              const p1 = { x: p0.x, y: p0.y + signY * bendY };
+              const p2 = {
+                x: p3.x,
+                y: p3.y - signY * Math.min(bendY, Math.max(24, Math.abs(dy) * 0.45)),
+              };
+              const evalBezier = (t) => {
+                const u = 1 - t;
+                return {
+                  x: u*u*u*p0.x + 3*u*u*t*p1.x + 3*u*t*t*p2.x + t*t*t*p3.x,
+                  y: u*u*u*p0.y + 3*u*u*t*p1.y + 3*u*t*t*p2.y + t*t*t*p3.y,
+                };
+              };
+
+              const canvas = document.querySelector('canvas.global-pulse-canvas');
+              const ctx = canvas.getContext('2d');
+              const sampleMaxAlphaBox = (cx, cy, radius) => {
+                const x0 = Math.max(0, Math.round(cx - radius));
+                const y0 = Math.max(0, Math.round(cy - radius));
+                const size = radius * 2 + 1;
+                const data = ctx.getImageData(x0, y0, size, size).data;
+                let maxA = 0;
+                for (let i = 3; i < data.length; i += 4) {
+                  if (data[i] > maxA) maxA = data[i];
+                }
+                return maxA;
+              };
+              const canvasTotalNonZeroPixels = () => {
+                if (canvas.width === 0 || canvas.height === 0) return 0;
+                const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+                let count = 0;
+                for (let i = 3; i < data.length; i += 4) {
+                  if (data[i] > 0) count += 1;
+                }
+                return count;
+              };
+
+              window.__pulseTestRafCount = 0;
+              pushBtn.click();
+              closeBtn.click();
+
+              const curvePt = evalBezier(0.25);
+              const chordPt = {
+                x: p0.x + (p3.x - p0.x) * 0.25,
+                y: p0.y + (p3.y - p0.y) * 0.25,
+              };
+
+              let maxCurveAlpha = 0;
+              let maxChordAlpha = 0;
+              let sawArrivalAttr = false;
+              let sawNonEmptyCanvas = false;
+
+              const startAt = performance.now();
+              while (performance.now() - startAt < 1000) {
+                if (canvas.width > 0 && canvas.height > 0) {
+                  const ca = sampleMaxAlphaBox(curvePt.x, curvePt.y, 6);
+                  const la = sampleMaxAlphaBox(chordPt.x, chordPt.y, 4);
+                  if (ca > maxCurveAlpha) maxCurveAlpha = ca;
+                  if (la > maxChordAlpha) maxChordAlpha = la;
+                  if (!sawNonEmptyCanvas && (ca > 0 || sampleMaxAlphaBox(p3.x, p3.y, 8) > 0)) {
+                    sawNonEmptyCanvas = true;
+                  }
+                }
+                if (cardEl.getAttribute('data-pulse-arrival') === 'true') {
+                  sawArrivalAttr = true;
+                }
+                await sleep(20);
+              }
+
+              const afterSettlePixels = canvasTotalNonZeroPixels();
+              const arrivalAfterSettle = cardEl.getAttribute('data-pulse-arrival');
+              const rafCountDuringPulse = window.__pulseTestRafCount;
+
+              await sleep(350);
+              const rafDeltaWhileIdle = window.__pulseTestRafCount - rafCountDuringPulse;
+
+              return {
+                maxCurveAlpha,
+                maxChordAlpha,
+                sawArrivalAttr,
+                sawNonEmptyCanvas,
+                afterSettlePixels,
+                arrivalAfterSettle,
+                rafCountDuringPulse,
+                rafDeltaWhileIdle,
+                chordSeparationPx: Math.hypot(curvePt.x - chordPt.x, curvePt.y - chordPt.y),
+              };
+            })()`);
+
+          // 1. Normal motion: verify curved Bezier rendering, zero straight-line dot, arrival glow, and 0 FPS idle
+          const normalRun = await triggerAndObservePulse();
+          expect(normalRun.chordSeparationPx).toBeGreaterThan(20);
+          expect(normalRun.sawNonEmptyCanvas).toBe(true);
+          expect(normalRun.maxCurveAlpha).toBeGreaterThan(0);
+          expect(normalRun.maxChordAlpha).toBe(0);
+          expect(normalRun.sawArrivalAttr).toBe(true);
+          expect(normalRun.afterSettlePixels).toBe(0);
+          expect(normalRun.arrivalAfterSettle).toBeNull();
+          expect(normalRun.rafCountDuringPulse).toBeGreaterThan(10);
+          expect(normalRun.rafDeltaWhileIdle).toBe(0);
+
+          // 2. Reduced motion: skip traveling comet (0 rAF frames, blank canvas) + brief border highlight
+          await page.cdp.send('Emulation.setEmulatedMedia', {
+            features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
+          });
+          const reducedRun = await triggerAndObservePulse();
+          expect(reducedRun.rafCountDuringPulse).toBe(0);
+          expect(reducedRun.rafDeltaWhileIdle).toBe(0);
+          expect(reducedRun.maxCurveAlpha).toBe(0);
+          expect(reducedRun.sawArrivalAttr).toBe(true);
+          expect(reducedRun.arrivalAfterSettle).toBeNull();
+
+          // 3. Window hidden: immediately cancels in-flight rAF pulse and clears canvas to 0 FPS
+          const hiddenResult = await page.evalJson<{ nonZero: number; rafDeltaWhileHidden: number }>(
+            `(async () => {
+              const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+              document.querySelector('button[title="设置 (⌘,)"]')?.click();
+              await sleep(50);
+              Array.from(document.querySelectorAll('.settings-tab-btn'))
+                .find((b) => b.textContent?.includes('本地服务'))
+                ?.click();
+              await sleep(30);
+              const pushBtn = Array.from(document.querySelectorAll('button')).find((b) =>
+                b.textContent?.includes('发送测试 Push 数据'),
+              );
+              const closeBtn = document.querySelector('button[aria-label="关闭设置"]');
+              pushBtn?.click();
+              closeBtn?.click();
+              await sleep(90);
+
+              let hiddenState = true;
+              Object.defineProperty(document, 'hidden', {
+                configurable: true,
+                get: () => hiddenState,
+              });
+              document.dispatchEvent(new Event('visibilitychange'));
+              await sleep(60);
+
+              const canvas = document.querySelector('canvas.global-pulse-canvas');
+              const ctx = canvas.getContext('2d');
+              const data =
+                canvas.width > 0 && canvas.height > 0
+                  ? ctx.getImageData(0, 0, canvas.width, canvas.height).data
+                  : [];
+              let nonZero = 0;
+              for (let i = 3; i < data.length; i += 4) {
+                if (data[i] > 0) nonZero += 1;
+              }
+              const rafAtHide = window.__pulseTestRafCount;
+              await sleep(260);
+              const rafDeltaWhileHidden = window.__pulseTestRafCount - rafAtHide;
+
+              hiddenState = false;
+              document.dispatchEvent(new Event('visibilitychange'));
+              await sleep(40);
+              return { nonZero, rafDeltaWhileHidden };
+            })()`,
+          );
+          expect(hiddenResult.nonZero).toBe(0);
+          expect(hiddenResult.rafDeltaWhileHidden).toBe(0);
+
+          // 4. Switch across all 4 themes under normal motion without errors
+          await page.cdp.send('Emulation.setEmulatedMedia', { features: [] });
+          for (const themeId of ['paper', 'slate', 'amber', 'obsidian'] as const) {
+            await page.evalJson(
+              `localStorage.setItem('pulse-hub:theme-id', ${JSON.stringify(themeId)})`,
+            );
+            await page.reload({ ignoreCache: true, waitAfterLoadMs: 450 });
+            const themeRun = await triggerAndObservePulse();
+            expect(themeRun.maxCurveAlpha).toBeGreaterThan(0);
+            expect(themeRun.maxChordAlpha).toBe(0);
+            expect(themeRun.rafDeltaWhileIdle).toBe(0);
+          }
+
+          await sleep(10);
+          expect(page.errors).toEqual([]);
+        });
+      });
+    },
+    60000,
+  );
+});
