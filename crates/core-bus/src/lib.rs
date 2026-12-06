@@ -1638,6 +1638,7 @@ mod tests {
                         topic: Some("kanban.updated".into()),
                     },
                 ],
+                notification_presets: vec![],
             },
             logic_js: None,
             view_js: String::new(),
