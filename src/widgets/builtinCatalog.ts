@@ -149,28 +149,21 @@ export function computeNextWidgetLayout(
 ): CanvasLayoutItem {
   const occupied = existingBundles
     .filter((b) => b.package.manifest.id !== widgetId)
-    .map((b, idx) => {
+    .map((b) => {
       const l = b.layout;
-      if (l) {
-        return {
-          x: l.x,
-          y: l.y,
-          w: l.w,
-          h: l.h + FRAME_HEADER_PX,
-          visible: l.visible,
-          zIndex: l.zIndex,
-        };
+      if (!l || !l.visible) {
+        return null;
       }
       return {
-        x: 60 + (idx % 3) * 360,
-        y: 80 + Math.floor(idx / 3) * 260,
-        w: b.package.manifest.defaultSize.w,
-        h: b.package.manifest.defaultSize.h + FRAME_HEADER_PX,
-        visible: true,
-        zIndex: idx + 1,
+        x: l.x,
+        y: l.y,
+        w: l.w,
+        h: l.h + FRAME_HEADER_PX,
+        visible: l.visible,
+        zIndex: l.zIndex,
       };
     })
-    .filter((box) => box.visible);
+    .filter((box): box is NonNullable<typeof box> => box !== null);
 
   const maxZ = occupied.reduce((acc, box) => Math.max(acc, box.zIndex), 0);
   const candidateCols = [60, 420, 780];

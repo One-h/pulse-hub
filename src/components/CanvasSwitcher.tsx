@@ -1,34 +1,41 @@
-import React, { useState } from 'react';
-import type { CanvasInfo, WidgetBundleDto } from '../generated/protocol';
+import React, { useEffect, useRef, useState } from 'react';
+import type { CanvasInfo } from '../generated/protocol';
+import { isMacPlatform } from '../theme/desktopConfig';
 
 interface CanvasSwitcherProps {
   canvases: CanvasInfo[];
   activeCanvasId: string;
-  bundles: WidgetBundleDto[];
   onSelectCanvas: (canvasId: string) => void;
   onCreateCanvas: (name: string) => void;
   onRenameCanvas: (canvasId: string, name: string) => void;
   onDeleteCanvas: (canvasId: string) => void;
-  onAddWidgetToCanvas: (widgetId: string) => void;
-  onRemoveWidgetFromCanvas: (widgetId: string) => void;
+  onInteraction?: () => void;
 }
 
 export const CanvasSwitcher: React.FC<CanvasSwitcherProps> = ({
   canvases,
   activeCanvasId,
-  bundles,
   onSelectCanvas,
   onCreateCanvas,
   onRenameCanvas,
   onDeleteCanvas,
-  onAddWidgetToCanvas,
-  onRemoveWidgetFromCanvas,
+  onInteraction,
 }) => {
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState('');
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
-  const [pickerOpen, setPickerOpen] = useState(false);
+
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const tabRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const shortcutPrefix = isMacPlatform() ? '⌘' : 'Ctrl+';
+
+  useEffect(() => {
+    const activeEl = tabRefs.current[activeCanvasId];
+    if (activeEl && typeof activeEl.scrollIntoView === 'function') {
+      activeEl.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
+    }
+  }, [activeCanvasId, canvases.length]);
 
   const submitCreate = (e: React.FormEvent) => {
     e.preventDefault();
@@ -40,10 +47,10 @@ export const CanvasSwitcher: React.FC<CanvasSwitcherProps> = ({
   };
 
   const startRename = (canvas: CanvasInfo) => {
+    onInteraction?.();
     setRenamingId(canvas.id);
     setRenameValue(canvas.name);
     setCreating(false);
-    setPickerOpen(false);
   };
 
   const submitRename = (e: React.FormEvent) => {
@@ -57,134 +64,118 @@ export const CanvasSwitcher: React.FC<CanvasSwitcherProps> = ({
     setRenameValue('');
   };
 
-  const availableCount = bundles.filter((b) => !b.layout || !b.layout.visible).length;
+  const handleTabStripWheel: React.WheelEventHandler<HTMLDivElement> = (e) => {
+    e.stopPropagation();
+    const el = scrollRef.current;
+    if (!el || el.scrollWidth <= el.clientWidth) return;
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+      el.scrollLeft += e.deltaY;
+    }
+  };
 
   return (
-    <div className="canvas-switcher-wrap" onPointerDown={(e) => e.stopPropagation()}>
-      {pickerOpen && (
-        <div className="canvas-widget-popover" role="dialog" aria-label="添加卡片到当前画布">
-          <div className="canvas-popover-header">
-            <span>管理当前画布卡片</span>
-            <button
-              type="button"
-              className="icon-btn"
-              onClick={() => setPickerOpen(false)}
-              title="关闭"
-            >
-              ✕
-            </button>
-          </div>
-          {bundles.length === 0 ? (
-            <div className="canvas-popover-empty">暂无已安装卡片</div>
-          ) : (
-            <div className="canvas-popover-list">
-              {bundles.map((b) => {
-                const id = b.package.manifest.id;
-                const onCanvas = Boolean(b.layout && b.layout.visible);
-                return (
-                  <div key={id} className="canvas-popover-row">
-                    <div className="canvas-popover-meta">
-                      <span className="canvas-popover-name">{b.package.manifest.name}</span>
-                      <span className="canvas-popover-kind">{b.package.manifest.renderer}</span>
-                    </div>
-                    {onCanvas ? (
-                      <button
-                        type="button"
-                        className="canvas-popover-action canvas-popover-action-remove"
-                        onClick={() => onRemoveWidgetFromCanvas(id)}
-                      >
-                        移出画布
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        className="canvas-popover-action canvas-popover-action-add"
-                        onClick={() => onAddWidgetToCanvas(id)}
-                      >
-                        + 添加
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
+    <div
+      className="canvas-switcher-wrap"
+      onPointerDown={(e) => e.stopPropagation()}
+      onWheel={(e) => e.stopPropagation()}
+    >
+      <div className="canvas-switcher-pill">
+        <div
+          ref={scrollRef}
+          className="canvas-tab-scroll"
+          role="tablist"
+          aria-label="画布切换"
+          onWheel={handleTabStripWheel}
+        >
+          {canvases.map((canvas, idx) => {
+            const isActive = canvas.id === activeCanvasId;
+            const isCustom = canvas.id !== 'default';
+            const isRenaming = renamingId === canvas.id;
+            const shortcutHint = idx < 9 ? `${shortcutPrefix}${idx + 1}` : null;
 
-      <div className="canvas-switcher-pill" role="tablist" aria-label="画布切换">
-        {canvases.map((canvas) => {
-          const isActive = canvas.id === activeCanvasId;
-          const isCustom = canvas.id !== 'default';
-          const isRenaming = renamingId === canvas.id;
+            if (isRenaming) {
+              return (
+                <form
+                  key={canvas.id}
+                  className="canvas-inline-form"
+                  onSubmit={submitRename}
+                >
+                  <input
+                    className="canvas-inline-input"
+                    value={renameValue}
+                    autoFocus
+                    onChange={(e) => setRenameValue(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape') {
+                        setRenamingId(null);
+                      }
+                    }}
+                    onBlur={() => setRenamingId(null)}
+                    aria-label="重命名画布"
+                  />
+                </form>
+              );
+            }
 
-          if (isRenaming) {
             return (
-              <form
+              <div
                 key={canvas.id}
-                className="canvas-inline-form"
-                onSubmit={submitRename}
+                ref={(el) => {
+                  tabRefs.current[canvas.id] = el;
+                }}
+                className={`canvas-tab-group ${isActive ? 'active' : ''}`}
               >
-                <input
-                  className="canvas-inline-input"
-                  value={renameValue}
-                  autoFocus
-                  onChange={(e) => setRenameValue(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Escape') {
-                      setRenamingId(null);
-                    }
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  className="canvas-tab-btn"
+                  title={
+                    shortcutHint
+                      ? `切换到「${canvas.name}」 (${shortcutHint})`
+                      : `切换到「${canvas.name}」`
+                  }
+                  onClick={() => {
+                    onInteraction?.();
+                    onSelectCanvas(canvas.id);
                   }}
-                  onBlur={() => setRenamingId(null)}
-                  aria-label="重命名画布"
-                />
-              </form>
+                  onDoubleClick={() => {
+                    if (isCustom) startRename(canvas);
+                  }}
+                >
+                  {idx < 9 && (
+                    <span className="canvas-tab-index" aria-hidden="true">
+                      {idx + 1}
+                    </span>
+                  )}
+                  <span className="canvas-tab-label">{canvas.name}</span>
+                </button>
+                {isCustom && isActive && (
+                  <div className="canvas-tab-actions">
+                    <button
+                      type="button"
+                      className="canvas-tab-mini"
+                      title="重命名画布"
+                      aria-label={`重命名画布 ${canvas.name}`}
+                      onClick={() => startRename(canvas)}
+                    >
+                      ✎
+                    </button>
+                    <button
+                      type="button"
+                      className="canvas-tab-mini canvas-tab-mini-danger"
+                      title="删除画布"
+                      aria-label={`删除画布 ${canvas.name}`}
+                      onClick={() => onDeleteCanvas(canvas.id)}
+                    >
+                      ×
+                    </button>
+                  </div>
+                )}
+              </div>
             );
-          }
-
-          return (
-            <div
-              key={canvas.id}
-              className={`canvas-tab-group ${isActive ? 'active' : ''}`}
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                className="canvas-tab-btn"
-                onClick={() => {
-                  onSelectCanvas(canvas.id);
-                  setPickerOpen(false);
-                }}
-                onDoubleClick={() => {
-                  if (isCustom) startRename(canvas);
-                }}
-              >
-                {canvas.name}
-              </button>
-              {isCustom && isActive && (
-                <div className="canvas-tab-actions">
-                  <button
-                    type="button"
-                    className="canvas-tab-mini"
-                    title="重命名画布"
-                    onClick={() => startRename(canvas)}
-                  >
-                    ✎
-                  </button>
-                  <button
-                    type="button"
-                    className="canvas-tab-mini canvas-tab-mini-danger"
-                    title="删除画布"
-                    onClick={() => onDeleteCanvas(canvas.id)}
-                  >
-                    ×
-                  </button>
-                </div>
-              )}
-            </div>
-          );
-        })}
+          })}
+        </div>
 
         {creating ? (
           <form className="canvas-inline-form" onSubmit={submitCreate}>
@@ -205,34 +196,34 @@ export const CanvasSwitcher: React.FC<CanvasSwitcherProps> = ({
             <button type="submit" className="canvas-inline-submit" disabled={!newName.trim()}>
               创建
             </button>
+            <button
+              type="button"
+              className="canvas-tab-mini"
+              title="取消"
+              aria-label="取消新建画布"
+              onClick={() => {
+                setCreating(false);
+                setNewName('');
+              }}
+            >
+              ✕
+            </button>
           </form>
         ) : (
           <button
             type="button"
             className="canvas-add-tab-btn"
             title="新建画布"
+            aria-label="新建画布"
             onClick={() => {
+              onInteraction?.();
               setCreating(true);
-              setPickerOpen(false);
               setRenamingId(null);
             }}
           >
             +
           </button>
         )}
-
-        <span className="zoom-sep" />
-
-        <button
-          type="button"
-          className={`canvas-add-card-btn ${pickerOpen ? 'active' : ''}`}
-          onClick={() => {
-            setPickerOpen((prev) => !prev);
-            setCreating(false);
-          }}
-        >
-          + 添加卡片{availableCount > 0 ? ` (${availableCount})` : ''}
-        </button>
       </div>
     </div>
   );
