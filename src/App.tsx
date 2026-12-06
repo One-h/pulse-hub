@@ -18,10 +18,12 @@ import {
   loadPreviewBundles,
   loadPreviewCanvases,
   loadPreviewLayoutsByCanvas,
+  loadPreviewSecretKeys,
   savePreviewCanvases,
   savePreviewConfig,
   savePreviewLayout,
   savePreviewLayoutsByCanvas,
+  savePreviewSecretKeyName,
   savePreviewState,
 } from './canvas-runtime/browserPreview';
 import {
@@ -34,7 +36,10 @@ import {
   removeWidgetFromCanvasLayoutMap,
   upsertCanvasLayoutMap,
 } from './canvas-runtime/canvasSync';
-import { resolveWidgetConfig } from './canvas-runtime/configSchema';
+import {
+  evaluateWidgetConfigReadiness,
+  resolveWidgetConfig,
+} from './canvas-runtime/configSchema';
 import { verifyWidgetInSandbox } from './canvas-runtime/SandboxVerifier';
 import { runLogicInSandbox } from './canvas-runtime/WorkerHost';
 import {
@@ -47,6 +52,7 @@ import {
   type PendingActionConfirm,
 } from './components/ActionConfirmModal';
 import { BottomDock } from './components/BottomDock';
+import { EdgeDrawerResizeHandle } from './components/EdgeDrawerResizeHandle';
 import { FramelessTitleBar } from './components/FramelessTitleBar';
 import { HybridCanvas, type PulseFeedItem } from './components/HybridCanvas';
 import { SettingsModal, type SettingsTab } from './components/SettingsModal';
@@ -98,6 +104,24 @@ interface ToastState {
   tone: 'info' | 'success' | 'error';
 }
 
+const EMPTY_WIDGET_CONFIG: Record<string, unknown> = {};
+
+interface EdgeDrawerResizeDto {
+  edge: EdgeDirection;
+  sizePercent: number;
+  innerWidth: number;
+  innerHeight: number;
+}
+
+export interface AppProps {
+  initialActiveEdge?: EdgeDirection | null;
+  initialFramelessGlass?: boolean;
+}
+
+export function getHudDragRegion(activeEdge: EdgeDirection | null): 'deep' | 'false' {
+  return activeEdge ? 'false' : 'deep';
+}
+
 function isTauriRuntime(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 }
@@ -120,7 +144,10 @@ function formatActionResponseSummary(response: unknown): string {
   return '';
 }
 
-export const App: React.FC = () => {
+export const App: React.FC<AppProps> = ({
+  initialActiveEdge = null,
+  initialFramelessGlass,
+}) => {
   const [themeId, setThemeId] = useState<ThemeId>(() => loadSavedThemeId());
   const activeTheme = THEMES[themeId];
   const activeThemeRef = useRef(activeTheme);
@@ -133,11 +160,17 @@ export const App: React.FC = () => {
   const canvasesRef = useRef<CanvasInfo[]>(canvases);
 
   const [desktopSettings, setDesktopSettings] = useState<DesktopSettings>(() => {
-    if (isTauriRuntime()) return DEFAULT_DESKTOP_SETTINGS;
-    const loaded = loadPreviewDesktopSettings();
-    return canvases.some((c) => c.id === loaded.activeCanvasId)
-      ? loaded
-      : { ...loaded, activeCanvasId: canvases[0]?.id ?? 'default' };
+    const base = isTauriRuntime()
+      ? DEFAULT_DESKTOP_SETTINGS
+      : (() => {
+          const loaded = loadPreviewDesktopSettings();
+          return canvases.some((c) => c.id === loaded.activeCanvasId)
+            ? loaded
+            : { ...loaded, activeCanvasId: canvases[0]?.id ?? 'default' };
+        })();
+    return initialFramelessGlass !== undefined
+      ? { ...base, framelessGlass: initialFramelessGlass }
+      : base;
   });
   const desktopSettingsRef = useRef<DesktopSettings>(desktopSettings);
   const canvasSyncRef = useRef<CanvasSyncCoordinator | null>(null);
@@ -150,7 +183,7 @@ export const App: React.FC = () => {
   const [hotkeyError, setHotkeyError] = useState<string | null>(null);
   const [edgeHotkeys, setEdgeHotkeys] = useState<EdgeHotkeysStatus | null>(null);
   const [edgeErrors, setEdgeErrors] = useState<Partial<Record<EdgeDirection, string>>>({});
-  const [activeEdge, setActiveEdge] = useState<EdgeDirection | null>(null);
+  const [activeEdge, setActiveEdge] = useState<EdgeDirection | null>(initialActiveEdge);
 
   const demoLayoutsByCanvasRef = useRef<Record<string, CanvasLayoutItem[]>>(
     isTauriRuntime() ? {} : loadPreviewLayoutsByCanvas(),
@@ -168,6 +201,12 @@ export const App: React.FC = () => {
   const [bundles, setBundles] = useState<WidgetBundleDto[]>([]);
   const [states, setStates] = useState<Record<string, Record<string, unknown>>>({});
   const [configs, setConfigs] = useState<Record<string, Record<string, unknown>>>({});
+  const [secretKeys, setSecretKeys] = useState<string[]>(() =>
+    isTauriRuntime() ? [] : loadPreviewSecretKeys(),
+  );
+  const secretKeySet = useMemo(() => new Set(secretKeys), [secretKeys]);
+  const secretKeySetRef = useRef<Set<string>>(secretKeySet);
+  secretKeySetRef.current = secretKeySet;
   const [documentHidden, setDocumentHidden] = useState(() =>
     typeof document !== 'undefined' ? document.hidden : false,
   );
@@ -468,6 +507,40 @@ export const App: React.FC = () => {
       );
     },
     [emitPulseEvents, persistWidgetState],
+  );
+
+  const refreshSecretKeys = useCallback(async () => {
+    if (!isTauriRuntime()) {
+      const keys = loadPreviewSecretKeys();
+      setSecretKeys(keys);
+      return keys;
+    }
+    try {
+      const list = await invoke<string[]>('list_secret_keys');
+      setSecretKeys(list);
+      return list;
+    } catch {
+      return [];
+    }
+  }, []);
+
+  const handleCreateSecret = useCallback(
+    async (key: string, plaintext: string) => {
+      const cleanKey = key.trim();
+      if (!cleanKey || !plaintext.trim()) {
+        throw new Error('密钥名与密钥内容不能为空');
+      }
+      if (!isTauriRuntime()) {
+        const next = savePreviewSecretKeyName(cleanKey);
+        setSecretKeys(next);
+        showToast(`已记录加密密钥名 {{secret:${cleanKey}}}（预览模式）`, 'success');
+        return;
+      }
+      await invoke('set_secret', { key: cleanKey, value: plaintext });
+      await refreshSecretKeys();
+      showToast(`已加密写入 {{secret:${cleanKey}}}`, 'success');
+    },
+    [refreshSecretKeys, showToast],
   );
 
   const loadCanvases = useCallback(async () => {
@@ -774,6 +847,7 @@ export const App: React.FC = () => {
 
         const info = await invoke<RuntimeInfo>('get_runtime_info');
         setRuntime(info);
+        await refreshSecretKeys();
         await loadCanvases();
         const desktopDto = await refreshDesktopState();
         await loadWidgets(desktopDto?.settings.activeCanvasId ?? 'default');
@@ -872,6 +946,7 @@ export const App: React.FC = () => {
     loadWidgets,
     persistWidgetState,
     refreshDesktopState,
+    refreshSecretKeys,
     showToast,
   ]);
 
@@ -982,6 +1057,91 @@ export const App: React.FC = () => {
       showToast(`边缘呼出失败：${err instanceof Error ? err.message : String(err)}`, 'error');
     }
   };
+
+  const commitEdgeSizePercentState = useCallback(
+    (edge: EdgeDirection, sizePercent: number) => {
+      applyDesktopSettings((prev) => ({
+        ...prev,
+        edgeSummon: {
+          ...prev.edgeSummon,
+          [edge]: {
+            ...prev.edgeSummon[edge],
+            sizePercent,
+          },
+        },
+      }));
+    },
+    [applyDesktopSettings],
+  );
+
+  const handleEdgeResizeFrame = useCallback(
+    async (
+      edge: EdgeDirection,
+      sizePx: number,
+      previewPercent: number,
+    ): Promise<number | null> => {
+      if (!isTauriRuntime()) {
+        return previewPercent;
+      }
+      try {
+        const res = await invoke<EdgeDrawerResizeDto>('resize_edge_drawer', {
+          edge,
+          sizePx,
+          persist: false,
+        });
+        return res.sizePercent;
+      } catch {
+        return null;
+      }
+    },
+    [],
+  );
+
+  const handleEdgeResizeCommit = useCallback(
+    async (edge: EdgeDirection, sizePx: number, previewPercent: number): Promise<void> => {
+      if (!isTauriRuntime()) {
+        commitEdgeSizePercentState(edge, previewPercent);
+        return;
+      }
+      try {
+        const res = await invoke<EdgeDrawerResizeDto>('resize_edge_drawer', {
+          edge,
+          sizePx,
+          persist: true,
+        });
+        commitEdgeSizePercentState(edge, res.sizePercent);
+      } catch (err) {
+        showToast(
+          `调整贴边尺寸失败：${err instanceof Error ? err.message : String(err)}`,
+          'error',
+        );
+      }
+    },
+    [commitEdgeSizePercentState, showToast],
+  );
+
+  const handleEdgeResizePercentStep = useCallback(
+    async (edge: EdgeDirection, nextPercent: number): Promise<void> => {
+      if (!isTauriRuntime()) {
+        commitEdgeSizePercentState(edge, nextPercent);
+        return;
+      }
+      try {
+        const res = await invoke<EdgeDrawerResizeDto>('resize_edge_drawer', {
+          edge,
+          sizePercent: nextPercent,
+          persist: true,
+        });
+        commitEdgeSizePercentState(edge, res.sizePercent);
+      } catch (err) {
+        showToast(
+          `调整贴边尺寸失败：${err instanceof Error ? err.message : String(err)}`,
+          'error',
+        );
+      }
+    },
+    [commitEdgeSizePercentState, showToast],
+  );
 
   const handleSwitchCanvas = async (canvasId: string) => {
     if (!isTauriRuntime()) {
@@ -1225,8 +1385,15 @@ export const App: React.FC = () => {
         const nextBundle: WidgetBundleDto = { package: pkg, state: null, layout };
         applyBundles((prev) => [...prev.filter((b) => b.package.manifest.id !== id), nextBundle]);
         applyLayoutsByCanvas((prev) => upsertCanvasLayoutMap(prev, layout));
-        const samples = buildSampleEventsForWidget(id);
-        await dispatchEventsToWidgets(samples, [nextBundle], false);
+        const readiness = evaluateWidgetConfigReadiness(
+          pkg.manifest.configSchema,
+          configsRef.current[id] ?? null,
+          secretKeySetRef.current,
+        );
+        if (readiness.ready) {
+          const samples = buildSampleEventsForWidget(id);
+          await dispatchEventsToWidgets(samples, [nextBundle], false);
+        }
       }
       showToast(`已安装示例卡片「${pkg.manifest.name}」`);
     } catch (err) {
@@ -1278,10 +1445,17 @@ export const App: React.FC = () => {
           }
           return next;
         });
-        const samples = addedBundles.flatMap((b) =>
+        const readyBundles = addedBundles.filter((b) =>
+          evaluateWidgetConfigReadiness(
+            b.package.manifest.configSchema,
+            configsRef.current[b.package.manifest.id] ?? null,
+            secretKeySetRef.current,
+          ).ready,
+        );
+        const samples = readyBundles.flatMap((b) =>
           buildSampleEventsForWidget(b.package.manifest.id),
         );
-        await dispatchEventsToWidgets(samples, addedBundles, false);
+        await dispatchEventsToWidgets(samples, readyBundles, false);
       }
       showToast(`已一键安装 ${pkgs.length} 张示例卡片`);
     } catch (err) {
@@ -1379,14 +1553,23 @@ export const App: React.FC = () => {
       if (bundle?.package.logicJs) {
         const currentState = statesRef.current[widgetId] ?? bundle.state?.state ?? {};
         const prevEvent = lastEventsRef.current[widgetId];
+        const previewFallbackEvent = !isTauriRuntime()
+          ? buildSampleEventsForWidget(widgetId)[0]
+          : undefined;
         const eventToRun: BusEvent = prevEvent
           ? { ...prevEvent, ts: Date.now(), source: 'ui:config' }
-          : {
-              topic: bundle.package.manifest.topics[0] ?? 'hub.config.updated',
-              payload: currentState,
-              ts: Date.now(),
-              source: 'ui:config',
-            };
+          : previewFallbackEvent
+            ? { ...previewFallbackEvent, ts: Date.now(), source: 'ui:config' }
+            : {
+                topic: bundle.package.manifest.topics[0] ?? 'hub.config.updated',
+                payload: currentState,
+                ts: Date.now(),
+                source: 'ui:config',
+              };
+
+        if (previewFallbackEvent && !prevEvent) {
+          lastEventsRef.current[widgetId] = previewFallbackEvent;
+        }
 
         const nextState = await runLogicInSandbox(
           bundle.package.logicJs,
@@ -1394,6 +1577,7 @@ export const App: React.FC = () => {
           currentState,
           nextConfig,
         );
+        statesRef.current = { ...statesRef.current, [widgetId]: nextState };
         setStates((prev) => ({ ...prev, [widgetId]: nextState }));
         persistWidgetState(widgetId, nextState);
       }
@@ -1615,6 +1799,18 @@ export const App: React.FC = () => {
           ts: now,
           source: 'preview:push',
         },
+        {
+          topic: 'agent.tasks.push',
+          payload: {
+            engine: val >= 60 ? 'opencode' : 'claude',
+            sessionId: 'preview-sim-1',
+            status: val >= 55 ? 'waiting' : 'running',
+            label: val >= 55 ? 'Approve simulated diff' : 'Running preview check',
+            updatedAt: now,
+          },
+          ts: now,
+          source: 'preview:push',
+        },
       ];
       await dispatchEventsToWidgets(events, bundles, false);
       showToast('已发送测试 Push 事件（预览模式）');
@@ -1672,6 +1868,10 @@ export const App: React.FC = () => {
   const activeEdgeAutoAdapt = activeEdge
     ? desktopSettings.edgeSummon[activeEdge].autoAdaptLayout
     : false;
+  const activeEdgeSizePercent = activeEdge
+    ? desktopSettings.edgeSummon[activeEdge].sizePercent
+    : 30;
+  const hudDragRegion = getHudDragRegion(activeEdge);
 
   const openSettingsAt = (tab: SettingsTab) => {
     setSettingsTab(tab);
@@ -1688,6 +1888,7 @@ export const App: React.FC = () => {
       {desktopSettings.framelessGlass && (
         <FramelessTitleBar
           closeToTray={desktopSettings.closeToTray}
+          edgeLocked={activeEdge !== null}
           onExitFrameless={() =>
             void handleUpdateDesktopSettings((prev) => ({ ...prev, framelessGlass: false }))
           }
@@ -1695,14 +1896,15 @@ export const App: React.FC = () => {
         />
       )}
 
-      <header className="hud-dock hud-dock-minimal" data-tauri-drag-region="deep">
-        <div className="hud-left" data-tauri-drag-region="deep">
+      <header className="hud-dock hud-dock-minimal" data-tauri-drag-region={hudDragRegion}>
+        <div className="hud-left" data-tauri-drag-region={hudDragRegion}>
           <span className="hud-brand-mark" />
           <span className="hud-brand">Pulse Hub</span>
           {activeEdge && (
             <button
               type="button"
               className="hud-status-pill"
+              data-tauri-drag-region="false"
               onClick={() => void handleSummonEdge(null)}
               title="点击恢复常规居中窗口"
             >
@@ -1747,6 +1949,8 @@ export const App: React.FC = () => {
         edgeAutoAdapt={activeEdgeAutoAdapt}
         bundles={bundles}
         states={states}
+        configs={configs}
+        secretKeySet={secretKeySet}
         tokens={activeTheme}
         viewport={viewport}
         toolMode={toolMode}
@@ -1778,8 +1982,12 @@ export const App: React.FC = () => {
 
       <WidgetConfigModal
         bundle={configBundle}
-        currentConfig={configBundle ? configs[configBundle.package.manifest.id] ?? {} : {}}
+        currentConfig={
+          configBundle ? configs[configBundle.package.manifest.id] ?? EMPTY_WIDGET_CONFIG : EMPTY_WIDGET_CONFIG
+        }
+        secretKeys={secretKeys}
         saving={savingConfig}
+        onCreateSecret={handleCreateSecret}
         onSave={handleSaveWidgetConfig}
         onClose={() => setConfigTargetId(null)}
       />
@@ -1804,6 +2012,14 @@ export const App: React.FC = () => {
           }
           setPendingAction(null);
         }}
+      />
+
+      <EdgeDrawerResizeHandle
+        activeEdge={activeEdge}
+        currentSizePercent={activeEdgeSizePercent}
+        onResizeFrame={handleEdgeResizeFrame}
+        onResizeCommit={handleEdgeResizeCommit}
+        onResizePercentStep={handleEdgeResizePercentStep}
       />
 
       <BottomDock
@@ -1885,6 +2101,7 @@ export const App: React.FC = () => {
         onInstallAllBuiltinWidgets={handleInstallAllBuiltinWidgets}
         onRemoveBuiltinWidget={handleRemoveBuiltinWidget}
         onWidgetInstalled={() => void loadWidgets()}
+        onSecretsChanged={() => void refreshSecretKeys()}
         onSimulatePush={() => void simulatePush()}
         onNotify={(msg) => showToast(msg)}
         onClose={() => setSettingsOpen(false)}

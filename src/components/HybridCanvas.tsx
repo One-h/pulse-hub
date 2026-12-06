@@ -19,7 +19,10 @@ import {
   type WidgetBounds,
 } from '../canvas-runtime/canvasInteraction';
 import { isLayoutVisibleOnCanvas } from '../canvas-runtime/canvasSync';
-import { hasConfigSchemaFields } from '../canvas-runtime/configSchema';
+import {
+  evaluateWidgetConfigReadiness,
+  hasConfigSchemaFields,
+} from '../canvas-runtime/configSchema';
 import { resolvePackageHtml } from '../canvas-runtime/HtmlSandboxProtocol';
 import { computeCanvasBackingSize, computeResizedSize, panViewport, toCssTransform, type ViewportState, zoomViewportAt } from '../canvas-runtime/Viewport';
 import { computeEdgeAdaptedLayout } from '../canvas-runtime/AutoLayout';
@@ -52,9 +55,12 @@ import { CanvasCard } from './CanvasCard';
 import { HtmlSandboxCard } from './HtmlSandboxCard';
 import { SchemaCard } from './SchemaCard';
 import { SvgCard } from './SvgCard';
+import { WidgetSetupCard } from './WidgetSetupCard';
 
 const EMPTY_STATE: Record<string, unknown> = {};
 const EMPTY_PULSE_FEED: readonly PulseFeedItem[] = [];
+const EMPTY_CONFIGS: Record<string, Record<string, unknown>> = {};
+const EMPTY_SECRET_KEYS = new Set<string>();
 
 /**
  * Determine whether a pointerdown target represents the empty canvas background
@@ -93,6 +99,8 @@ interface HybridCanvasProps {
   edgeAutoAdapt?: boolean;
   bundles: WidgetBundleDto[];
   states: Record<string, Record<string, unknown>>;
+  configs?: Record<string, Record<string, unknown>>;
+  secretKeySet?: Set<string>;
   tokens: DesignTokens;
   viewport: ViewportState;
   toolMode: CanvasInteractionMode;
@@ -218,6 +226,8 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   edgeAutoAdapt = false,
   bundles,
   states,
+  configs = EMPTY_CONFIGS,
+  secretKeySet = EMPTY_SECRET_KEYS,
   tokens,
   viewport,
   toolMode,
@@ -1295,6 +1305,12 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
           const id = bundle.package.manifest.id;
           const layout = bundle.layout;
           const widgetState = states[id] ?? bundle.state?.state ?? EMPTY_STATE;
+          const widgetConfig = configs[id] ?? bundle.config?.config ?? null;
+          const readiness = evaluateWidgetConfigReadiness(
+            bundle.package.manifest.configSchema,
+            widgetConfig,
+            secretKeySet,
+          );
           const actions = bundle.package.manifest.actions ?? [];
           const hasConfig = hasConfigSchemaFields(bundle.package.manifest.configSchema);
           const isSelected = selectedIds.has(id);
@@ -1332,6 +1348,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
                 isDraggingThis ? 'dragging' : '',
                 isResizingThis ? 'widget-frame-resizing' : '',
                 pulseGlowClass,
+                !readiness.ready ? 'widget-frame-needs-setup' : '',
               ]
                 .filter(Boolean)
                 .join(' ')}
@@ -1423,8 +1440,8 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
                   {hasConfig && (
                     <button
                       type="button"
-                      className="mini-btn mini-btn-config"
-                      title="配置参数"
+                      className={`mini-btn mini-btn-config ${!readiness.ready ? 'mini-btn-config-pending' : ''}`}
+                      title={!readiness.ready ? '需完成必填配置' : '配置参数'}
                       aria-label={`配置 ${bundle.package.manifest.name}`}
                       onClick={() => onOpenConfig(bundle)}
                     >
@@ -1475,7 +1492,13 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
               </div>
 
               <div className="widget-content" style={{ width: displayW, height: displayH }}>
-                {bundle.package.manifest.renderer === 'canvas-worker' ? (
+                {!readiness.ready ? (
+                  <WidgetSetupCard
+                    bundle={bundle}
+                    readiness={readiness}
+                    onConfigure={() => onOpenConfig(bundle)}
+                  />
+                ) : bundle.package.manifest.renderer === 'canvas-worker' ? (
                   <CanvasCard
                     widgetId={id}
                     code={bundle.package.viewJs ?? ''}
@@ -1526,7 +1549,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
                 )}
               </div>
 
-              {actions.length > 0 && (
+              {readiness.ready && actions.length > 0 && (
                 <div className="widget-actions-bar" onPointerDown={(e) => e.stopPropagation()}>
                   {actions.map((action) => {
                     const actionKey = `${id}:${action.id}`;

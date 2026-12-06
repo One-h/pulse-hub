@@ -831,9 +831,23 @@ describe('L2: Real Browser Event Bus Pulse Topology Layer & Toggle Verification'
         expect(errors).toEqual([]);
       } finally {
         cdp?.close();
-        chromeProc?.kill('SIGTERM');
+        if (chromeProc && chromeProc.exitCode === null) {
+          await new Promise<void>((resolve) => {
+            const timer = setTimeout(resolve, 400);
+            chromeProc!.once('exit', () => {
+              clearTimeout(timer);
+              resolve();
+            });
+            chromeProc!.kill('SIGTERM');
+          });
+        }
         await viteServer.close();
-        fs.rmSync(userDataDir, { recursive: true, force: true });
+        await new Promise((r) => setTimeout(r, 200));
+        try {
+          fs.rmSync(userDataDir, { recursive: true, force: true });
+        } catch {
+          // Chrome may still be releasing lock files; OS tmpdir will reclaim
+        }
       }
     },
     30000,

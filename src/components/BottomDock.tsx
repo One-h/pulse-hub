@@ -313,7 +313,20 @@ export const BottomDock: React.FC<BottomDockProps> = ({
         {activeEdge && edgeAutoAdapt && (
           <>
             <span className="zoom-sep" />
-            <span className="zoom-edge-badge">
+            <span
+              className="zoom-edge-badge"
+              data-testid="edge-adapted-badge"
+              title={
+                activeEdge === 'left' || activeEdge === 'right'
+                  ? '单列适配模式：直接滚轮上下滚动适配列表；按住 ⌘/Ctrl + 滚轮（或双指捏合）缩放画布'
+                  : '横排适配模式：直接滚轮左右滚动适配列表；按住 ⌘/Ctrl + 滚轮（或双指捏合）缩放画布'
+              }
+              aria-label={
+                activeEdge === 'left' || activeEdge === 'right'
+                  ? '单列适配模式：直接滚轮上下滚动适配列表；按住 ⌘/Ctrl + 滚轮（或双指捏合）缩放画布'
+                  : '横排适配模式：直接滚轮左右滚动适配列表；按住 ⌘/Ctrl + 滚轮（或双指捏合）缩放画布'
+              }
+            >
               {activeEdge === 'left' || activeEdge === 'right' ? '单列适配' : '横排适配'}
             </span>
           </>

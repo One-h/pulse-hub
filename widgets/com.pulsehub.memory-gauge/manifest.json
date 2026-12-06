@@ -25,8 +25,8 @@
     "properties": {
       "warnThreshold": { "type": "number", "default": 75 },
       "dangerThreshold": { "type": "number", "default": 90 },
-      "overrideAccent": { "type": "string" },
-      "overrideBg": { "type": "string" }
+      "overrideAccent": { "type": "string", "format": "color" },
+      "overrideBg": { "type": "string", "format": "color" }
     }
   },
   "actions": []

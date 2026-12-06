@@ -5,12 +5,15 @@ use aes_gcm::aead::{Aead, AeadCore, KeyInit, OsRng};
 use aes_gcm::{Aes256Gcm, Key, Nonce};
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use reqwest::{Client, Method};
-use serde_json::Value;
+use serde_json::{Map, Value};
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
-use widget_pkg::{validate_url_against_permissions, WidgetPermissions};
+use widget_pkg::{
+    contains_control_chars, is_secret_config_field, parse_template_tokens, resolve_source_url,
+    validate_url_against_permissions, TemplateToken, WidgetPermissions,
+};
 
 /// Abstraction for resolving `{{secret:<name>}}` templates from OS keychain or test store.
 /// Resolved values are NEVER logged or sent to the frontend WebView.
@@ -130,23 +133,92 @@ impl NetworkProxy {
         Ok(Self { client, secrets })
     }
 
+    pub fn secrets(&self) -> &Arc<dyn SecretResolver> {
+        &self.secrets
+    }
+
     pub fn resolve_header_template(&self, template: &str) -> Result<String, BusError> {
-        let mut out = template.to_string();
-        let mut cursor = 0;
-        while let Some(rel_start) = out[cursor..].find("{{secret:") {
-            let start = cursor + rel_start;
-            let after = &out[start + 9..];
-            let Some(end) = after.find("}}") else {
-                break;
-            };
-            let key = &after[..end];
-            let secret = self
-                .secrets
-                .get_secret(key)?
-                .ok_or_else(|| BusError::SecretNotFound(key.to_string()))?;
-            out.replace_range(start..start + 9 + end + 2, &secret);
-            cursor = start + secret.len();
+        self.resolve_header_template_with_config(template, &Value::Null, &Map::new())
+    }
+
+    pub fn resolve_header_template_with_config(
+        &self,
+        template: &str,
+        config_schema: &Value,
+        config: &Map<String, Value>,
+    ) -> Result<String, BusError> {
+        let tokens = parse_template_tokens(template)?;
+        let mut out = String::with_capacity(template.len());
+
+        for tok in tokens {
+            match tok {
+                TemplateToken::Literal(lit) => out.push_str(&lit),
+                TemplateToken::Secret(key) => {
+                    let secret = self
+                        .secrets
+                        .get_secret(&key)?
+                        .ok_or_else(|| BusError::SecretNotFound(key.clone()))?;
+                    if contains_control_chars(&secret) {
+                        return Err(BusError::InvalidConfig(format!(
+                            "secret '{key}' contains forbidden control characters"
+                        )));
+                    }
+                    out.push_str(&secret);
+                }
+                TemplateToken::SecretFromConfig(cfg_key) => {
+                    let secret_name = config
+                        .get(&cfg_key)
+                        .and_then(Value::as_str)
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .ok_or_else(|| BusError::InvalidConfig(cfg_key.clone()))?;
+                    let secret = self
+                        .secrets
+                        .get_secret(secret_name)?
+                        .ok_or_else(|| BusError::SecretNotFound(secret_name.to_string()))?;
+                    if contains_control_chars(&secret) {
+                        return Err(BusError::InvalidConfig(format!(
+                            "secret '{secret_name}' contains forbidden control characters"
+                        )));
+                    }
+                    out.push_str(&secret);
+                }
+                TemplateToken::Config(cfg_key) => {
+                    if is_secret_config_field(config_schema, &cfg_key) {
+                        let secret_name = config
+                            .get(&cfg_key)
+                            .and_then(Value::as_str)
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty())
+                            .ok_or_else(|| BusError::InvalidConfig(cfg_key.clone()))?;
+                        let secret = self
+                            .secrets
+                            .get_secret(secret_name)?
+                            .ok_or_else(|| BusError::SecretNotFound(secret_name.to_string()))?;
+                        if contains_control_chars(&secret) {
+                            return Err(BusError::InvalidConfig(format!(
+                                "secret '{secret_name}' contains forbidden control characters"
+                            )));
+                        }
+                        out.push_str(&secret);
+                    } else {
+                        let text = match config.get(&cfg_key) {
+                            Some(Value::String(s)) => s.clone(),
+                            Some(Value::Number(n)) => n.to_string(),
+                            Some(Value::Bool(b)) => b.to_string(),
+                            _ => return Err(BusError::InvalidConfig(cfg_key)),
+                        };
+                        if contains_control_chars(&text) {
+                            return Err(BusError::InvalidConfig(format!(
+                                "config value '{cfg_key}' contains forbidden control characters"
+                            )));
+                        }
+                        out.push_str(&text);
+                    }
+                }
+            }
         }
+
         Ok(out)
     }
 
@@ -158,7 +230,35 @@ impl NetworkProxy {
         body: Option<Value>,
         permissions: &WidgetPermissions,
     ) -> Result<(u16, Value), BusError> {
-        validate_url_against_permissions(url, permissions)?;
+        self.fetch_json_with_status_and_config(
+            url,
+            method,
+            headers,
+            body,
+            permissions,
+            &Value::Null,
+            &Map::new(),
+        )
+        .await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub async fn fetch_json_with_status_and_config(
+        &self,
+        url_template: &str,
+        method: &str,
+        headers: &HashMap<String, String>,
+        body: Option<Value>,
+        permissions: &WidgetPermissions,
+        config_schema: &Value,
+        config: &Map<String, Value>,
+    ) -> Result<(u16, Value), BusError> {
+        let resolved_url = if config.is_empty() && !url_template.contains("{{config:") {
+            validate_url_against_permissions(url_template, permissions)?;
+            url_template.to_string()
+        } else {
+            resolve_source_url(url_template, permissions, config_schema, config)?
+        };
 
         let normalized_method = method.trim().to_ascii_uppercase();
         let http_method = match normalized_method.as_str() {
@@ -172,7 +272,7 @@ impl NetworkProxy {
 
         let mut header_map = HeaderMap::new();
         for (k, v) in headers {
-            let resolved = self.resolve_header_template(v)?;
+            let resolved = self.resolve_header_template_with_config(v, config_schema, config)?;
             if let (Ok(name), Ok(val)) = (
                 HeaderName::from_bytes(k.as_bytes()),
                 HeaderValue::from_str(&resolved),
@@ -181,7 +281,10 @@ impl NetworkProxy {
             }
         }
 
-        let mut req = self.client.request(http_method, url).headers(header_map);
+        let mut req = self
+            .client
+            .request(http_method, &resolved_url)
+            .headers(header_map);
         if let Some(json_body) = body {
             req = req.json(&json_body);
         }
@@ -221,6 +324,31 @@ impl NetworkProxy {
     ) -> Result<Value, BusError> {
         let (_, payload) = self
             .fetch_json_with_status(url, method, headers, body, permissions)
+            .await?;
+        Ok(payload)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub async fn fetch_json_with_config(
+        &self,
+        url_template: &str,
+        method: &str,
+        headers: &HashMap<String, String>,
+        body: Option<Value>,
+        permissions: &WidgetPermissions,
+        config_schema: &Value,
+        config: &Map<String, Value>,
+    ) -> Result<Value, BusError> {
+        let (_, payload) = self
+            .fetch_json_with_status_and_config(
+                url_template,
+                method,
+                headers,
+                body,
+                permissions,
+                config_schema,
+                config,
+            )
             .await?;
         Ok(payload)
     }

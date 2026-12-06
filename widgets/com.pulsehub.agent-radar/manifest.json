@@ -1,0 +1,47 @@
+{
+  "schemaVersion": "1.0",
+  "id": "com.pulsehub.agent-radar",
+  "name": "Local AI Agent Monitor",
+  "version": "0.1.0",
+  "author": "pulse-hub",
+  "renderer": "schema",
+  "defaultSize": { "w": 440, "h": 480 },
+  "topics": ["agent.tasks.status", "agent.tasks.push"],
+  "sources": [
+    {
+      "id": "local-agent-collector",
+      "type": "agent_monitor",
+      "intervalSec": 3,
+      "intervalMs": 3000,
+      "topic": "agent.tasks.status",
+      "engines": ["claude", "codex", "agy", "opencode"],
+      "staleTtlSec": 300,
+      "priority": "high"
+    }
+  ],
+  "permissions": {
+    "network": [],
+    "commands": []
+  },
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "showAllEngines": {
+        "type": "boolean",
+        "title": "显示未安装引擎",
+        "default": true
+      },
+      "staleTtlSec": {
+        "type": "integer",
+        "title": "Push 过期阈值 (秒)",
+        "default": 300,
+        "minimum": 30,
+        "maximum": 3600
+      },
+      "overrideBg": { "type": "string" },
+      "overrideAccent": { "type": "string" },
+      "overrideBorder": { "type": "string" }
+    }
+  },
+  "actions": []
+}

@@ -1,7 +1,8 @@
 use crate::edge_geometry::{
-    compute_edge_drawer_placement, normalize_cursor_for_monitors, physical_to_logical_rect,
-    sanitize_scale_factor, select_monitor_index, EdgeWindowPlacement, MonitorGeometryInput, RectPx,
-    WindowGeometrySnapshot,
+    compute_edge_drawer_placement, compute_edge_drawer_resize_from_percent,
+    compute_edge_drawer_resize_from_px, normalize_cursor_for_monitors, physical_to_logical_rect,
+    sanitize_scale_factor, select_monitor_index, EdgeResizePlacement, EdgeWindowPlacement,
+    MonitorGeometryInput, RectPx, WindowGeometrySnapshot,
 };
 #[cfg(target_os = "macos")]
 use tauri::Manager;
@@ -81,15 +82,10 @@ pub fn estimate_frame_insets(window: &WebviewWindow, frameless: bool) -> (u32, u
     )
 }
 
-/// Resolve the edge-docked window placement on the monitor currently containing the cursor
-/// (falling back to the window's current monitor or the primary monitor).
-pub fn compute_target_edge_placement(
+fn collect_monitor_geometries(
     app: &AppHandle,
     window: &WebviewWindow,
-    edge: EdgeDirection,
-    size_percent: u8,
-    frameless: bool,
-) -> Option<EdgeWindowPlacement> {
+) -> Option<(Vec<MonitorGeometryInput>, Option<usize>, f64)> {
     let monitors = app.available_monitors().ok()?;
     if monitors.is_empty() {
         return None;
@@ -114,6 +110,20 @@ pub fn compute_target_edge_placement(
         .as_ref()
         .and_then(|c| monitors.iter().position(|m| same_monitor(m, c)));
 
+    Some((inputs, current_idx, primary_scale))
+}
+
+/// Resolve the edge-docked window placement on the monitor currently containing the cursor
+/// (falling back to the window's current monitor or the primary monitor).
+pub fn compute_target_edge_placement(
+    app: &AppHandle,
+    window: &WebviewWindow,
+    edge: EdgeDirection,
+    size_percent: u8,
+    frameless: bool,
+) -> Option<EdgeWindowPlacement> {
+    let (inputs, current_idx, primary_scale) = collect_monitor_geometries(app, window)?;
+
     let cursor = app.cursor_position().ok().map(|pos| {
         normalize_cursor_for_monitors(pos.x, pos.y, primary_scale, USE_LOGICAL_DESKTOP_COORDS)
     });
@@ -130,6 +140,44 @@ pub fn compute_target_edge_placement(
         frame_insets,
         USE_LOGICAL_DESKTOP_COORDS,
     ))
+}
+
+/// Recompute edge-docked placement during an active resize on the window's current monitor
+/// (never using cursor position, so dragging across monitor boundaries never teleports).
+pub fn compute_target_edge_resize_placement(
+    app: &AppHandle,
+    window: &WebviewWindow,
+    edge: EdgeDirection,
+    size_px: Option<f64>,
+    size_percent: Option<u8>,
+    frameless: bool,
+) -> Option<EdgeResizePlacement> {
+    let (inputs, current_idx, _) = collect_monitor_geometries(app, window)?;
+    let target_idx = select_monitor_index(&inputs, None, current_idx)?;
+    let target = inputs[target_idx];
+    let frame_insets = estimate_frame_insets(window, frameless);
+
+    if let Some(px) = size_px {
+        Some(compute_edge_drawer_resize_from_px(
+            target.work_area,
+            target.scale_factor,
+            edge,
+            px,
+            frame_insets,
+            USE_LOGICAL_DESKTOP_COORDS,
+        ))
+    } else {
+        size_percent.map(|pct| {
+            compute_edge_drawer_resize_from_percent(
+                target.work_area,
+                target.scale_factor,
+                edge,
+                pct,
+                frame_insets,
+                USE_LOGICAL_DESKTOP_COORDS,
+            )
+        })
+    }
 }
 
 /// Snapshot current regular window position & inner size before entering edge drawer mode.
@@ -185,7 +233,63 @@ fn set_window_rect(
     }
 }
 
-pub fn apply_window_placement(window: &WebviewWindow, placement: EdgeWindowPlacement) {
+pub fn apply_edge_window_placement(
+    window: &WebviewWindow,
+    placement: EdgeWindowPlacement,
+    #[allow(unused_variables)] keep_locked: bool,
+) {
+    #[cfg(target_os = "macos")]
+    {
+        let win_clone = window.clone();
+        let dispatch_res = window.app_handle().run_on_main_thread(move || {
+            if let (Ok(ptr), Ok(cur_pos)) = (win_clone.ns_window(), win_clone.outer_position()) {
+                if !ptr.is_null() {
+                    // SAFETY: executed on macOS AppKit main thread with live NSWindow pointer from Tauri
+                    let ns_window = unsafe { &*(ptr.cast::<objc2_app_kit::NSWindow>()) };
+                    let scale = sanitize_scale_factor(win_clone.scale_factor().unwrap_or(1.0));
+                    let cur_top_left = cur_pos.to_logical::<f64>(scale);
+                    let cur_frame = ns_window.frame();
+                    let main_screen_h =
+                        (cur_top_left.y + cur_frame.origin.y + cur_frame.size.height).round();
+                    let mut next_frame = cur_frame;
+                    next_frame.origin.x = f64::from(placement.x);
+                    next_frame.size.width = f64::from(placement.outer_width);
+                    next_frame.size.height = f64::from(placement.outer_height);
+                    next_frame.origin.y =
+                        main_screen_h - f64::from(placement.y) - f64::from(placement.outer_height);
+                    ns_window.setFrame_display(next_frame, true);
+                    return;
+                }
+            }
+            set_window_rect(
+                &win_clone,
+                placement.x,
+                placement.y,
+                placement.inner_width,
+                placement.inner_height,
+                placement.is_logical,
+            );
+        });
+        if dispatch_res.is_ok() {
+            return;
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    if keep_locked {
+        let _ = window.set_resizable(true);
+        set_window_rect(
+            window,
+            placement.x,
+            placement.y,
+            placement.inner_width,
+            placement.inner_height,
+            placement.is_logical,
+        );
+        let _ = window.set_resizable(false);
+        return;
+    }
+
     set_window_rect(
         window,
         placement.x,
@@ -194,6 +298,21 @@ pub fn apply_window_placement(window: &WebviewWindow, placement: EdgeWindowPlace
         placement.inner_height,
         placement.is_logical,
     );
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn window_drifted_from_placement(
+    window: &WebviewWindow,
+    expected: EdgeWindowPlacement,
+) -> bool {
+    const DRIFT_TOLERANCE_PX: i32 = 2;
+    let Some(actual) = capture_window_snapshot(window) else {
+        return false;
+    };
+    (actual.x - expected.x).abs() > DRIFT_TOLERANCE_PX
+        || (actual.y - expected.y).abs() > DRIFT_TOLERANCE_PX
+        || (actual.width as i32 - expected.inner_width as i32).abs() > DRIFT_TOLERANCE_PX
+        || (actual.height as i32 - expected.inner_height as i32).abs() > DRIFT_TOLERANCE_PX
 }
 
 pub fn restore_window_snapshot(window: &WebviewWindow, snapshot: WindowGeometrySnapshot) {
@@ -205,6 +324,27 @@ pub fn restore_window_snapshot(window: &WebviewWindow, snapshot: WindowGeometryS
         snapshot.height,
         snapshot.is_logical,
     );
+}
+
+/// Lock or unlock native window borders, maximize action, and native macOS dragging.
+pub fn set_edge_window_locked(window: &WebviewWindow, locked: bool) {
+    let _ = window.set_resizable(!locked);
+    let _ = window.set_maximizable(!locked);
+
+    #[cfg(target_os = "macos")]
+    {
+        let win_clone = window.clone();
+        let _ = window.app_handle().run_on_main_thread(move || {
+            if let Ok(ptr) = win_clone.ns_window() {
+                if !ptr.is_null() {
+                    // SAFETY: executed on macOS AppKit main thread with live NSWindow pointer from Tauri
+                    let ns_window = unsafe { &*(ptr.cast::<objc2_app_kit::NSWindow>()) };
+                    ns_window.setMovable(!locked);
+                    ns_window.setMovableByWindowBackground(false);
+                }
+            }
+        });
+    }
 }
 
 /// Configure workspace/Space behavior so edge drawers follow across virtual desktops
