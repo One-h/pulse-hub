@@ -59,7 +59,18 @@
 ## 3. PR 规范与合入门禁
 
 1. **单一职责与完整闭环**：一个 PR 只解决一个清晰问题或交付一个独立可测的完整能力，不顺手重构无关模块（不设死板的行数红线，以评审清晰和变更内聚为准）；必须关联对应 Issue（`Closes #<id>`）。
-2. **视觉与实测证据（必填）**：凡涉及 UI、交互、动效、主题或卡片渲染的 PR，**必须在 PR 描述中附带真实截图、GIF 或录屏视频**；纯后端/协议 PR 需附带 E2E 测试或日志证据。
+2. **视觉与实测证据（必填，严禁提交进分支）**：
+   - 凡涉及 UI、交互、动效、主题或卡片渲染的 PR，**必须在 PR 描述中附带真实截图、GIF 或录屏视频**；纯后端 / 协议 / 文档 PR 需附带对应的测试或检查输出证据。
+   - **禁止将临时 PR 验收截图、GIF 或录屏提交进代码分支或 `main`**（禁止向仓库提交 `docs/pr-evidence/` 等临时验收文件）：
+     - **Agent / CLI 上传**：先输出至已忽略目录（如 `test-results/issue-<id>-<desc>.png`）或 `/tmp/`，遵循 `issue-<id>-<desc>.png`（或 `.gif` / `.mp4`）命名约定，通过专用 `pr-evidence` Release 上传：
+       ```bash
+       gh release upload pr-evidence issue-<id>-<desc>.png --repo One-h/pulse-hub --clobber
+       ```
+       然后在 PR 正文中内联引用：
+       ```markdown
+       ![desc](https://github.com/One-h/pulse-hub/releases/download/pr-evidence/issue-<id>-<desc>.png)
+       ```
+     - **GitHub 网页拖拽**：人工在 GitHub 网页编辑 PR 时可直接拖拽上传（由 GitHub `user-attachments` 托管，不会写入 Git 历史）。
 3. **契约变更说明**：修改 `Widget Package` Schema、MCP Tool 签名或 SQLite 表结构的 PR，必须同步更新自动生成类型并说明兼容性/迁移方式。
 4. **CI 强制门禁（全绿方可 Merge）**：
    - `rust-check`（`cargo fmt --check` + `cargo clippy --all-targets -- -D warnings`）
