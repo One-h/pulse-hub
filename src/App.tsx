@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import { computeAutoLayout, type AutoLayoutStrategy } from './canvas-runtime/AutoLayout';
 import { runLogicInSandbox } from './canvas-runtime/WorkerHost';
 import { AcpDrawer } from './components/AcpDrawer';
 import { CanvasSwitcher } from './components/CanvasSwitcher';
@@ -178,7 +179,108 @@ export const App: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (!isTauriRuntime()) return;
+    if (!isTauriRuntime()) {
+      const demo: WidgetBundleDto[] = [
+        {
+          package: {
+            manifest: {
+              schemaVersion: '1.0',
+              id: 'com.pulsehub.preview-cpu',
+              name: 'CPU Pulse',
+              version: '0.1.0',
+              author: 'pulse-hub',
+              renderer: 'schema',
+              defaultSize: { w: 320, h: 170 },
+              topics: [],
+              sources: [],
+              permissions: { network: [] },
+              configSchema: {},
+              actions: [],
+            },
+            viewJs: 'export function render() { return false; }',
+          },
+          state: {
+            widgetId: 'com.pulsehub.preview-cpu',
+            state: {
+              title: 'Host CPU',
+              badge: 'healthy',
+              metrics: [
+                { label: 'Usage', value: '24.6%' },
+                { label: 'Cores', value: '14' },
+              ],
+            },
+            updatedAt: Date.now(),
+          },
+          layout: { canvasId: 'default', widgetId: 'com.pulsehub.preview-cpu', x: 100, y: 120, w: 320, h: 170, visible: true, zIndex: 1 },
+        },
+        {
+          package: {
+            manifest: {
+              schemaVersion: '1.0',
+              id: 'com.pulsehub.preview-mem',
+              name: 'Memory',
+              version: '0.1.0',
+              author: 'pulse-hub',
+              renderer: 'schema',
+              defaultSize: { w: 280, h: 150 },
+              topics: [],
+              sources: [],
+              permissions: { network: [] },
+              configSchema: {},
+              actions: [],
+            },
+            viewJs: 'export function render() { return false; }',
+          },
+          state: {
+            widgetId: 'com.pulsehub.preview-mem',
+            state: {
+              title: 'Host Memory',
+              badge: 'ok',
+              metrics: [
+                { label: 'Used', value: '18.4 / 36 GB' },
+                { label: 'Pressure', value: '51%' },
+              ],
+            },
+            updatedAt: Date.now(),
+          },
+          layout: { canvasId: 'default', widgetId: 'com.pulsehub.preview-mem', x: 460, y: 160, w: 280, h: 150, visible: true, zIndex: 2 },
+        },
+        {
+          package: {
+            manifest: {
+              schemaVersion: '1.0',
+              id: 'com.pulsehub.preview-ci',
+              name: 'CI Pipeline',
+              version: '0.1.0',
+              author: 'pulse-hub',
+              renderer: 'schema',
+              defaultSize: { w: 300, h: 160 },
+              topics: [],
+              sources: [],
+              permissions: { network: [] },
+              configSchema: {},
+              actions: [],
+            },
+            viewJs: 'export function render() { return false; }',
+          },
+          state: {
+            widgetId: 'com.pulsehub.preview-ci',
+            state: {
+              title: 'GitHub Actions',
+              badge: 'passing',
+              metrics: [
+                { label: 'Branch', value: 'main' },
+                { label: 'Checks', value: '19 / 19' },
+              ],
+            },
+            updatedAt: Date.now(),
+          },
+          layout: { canvasId: 'default', widgetId: 'com.pulsehub.preview-ci', x: 240, y: 340, w: 300, h: 160, visible: true, zIndex: 3 },
+        },
+      ];
+      setBundles(demo);
+      return;
+    }
     let ws: WebSocket | null = null;
     let unlistenFocus: (() => void) | null = null;
     let disposed = false;
@@ -420,6 +522,33 @@ export const App: React.FC = () => {
     void invoke('save_layout', { item }).catch(() => {});
   };
 
+  const handleAutoLayout = async (strategy: AutoLayoutStrategy) => {
+    if (isTauriRuntime()) {
+      try {
+        const items = await invoke<CanvasLayoutItem[]>('auto_layout_canvas', { strategy });
+        setBundles((prev) =>
+          prev.map((b) => {
+            const match = items.find((i) => i.widgetId === b.package.manifest.id);
+            return match ? { ...b, layout: match } : b;
+          }),
+        );
+        showToast(`已一键整理为 ${strategy} 布局`);
+      } catch (err) {
+        showToast(`自动布局失败：${err instanceof Error ? err.message : String(err)}`);
+      }
+      return;
+    }
+
+    const items = computeAutoLayout(bundles, strategy);
+    setBundles((prev) =>
+      prev.map((b) => {
+        const match = items.find((i) => i.widgetId === b.package.manifest.id);
+        return match ? { ...b, layout: match } : b;
+      }),
+    );
+    showToast(`已一键整理为 ${strategy} 布局`);
+  };
+
   const handleExportWidget = async (widgetId: string) => {
     try {
       const exportedPath = await invoke<string>('export_widget_package', { widgetId });
@@ -512,6 +641,7 @@ export const App: React.FC = () => {
         lowPower={lowPower}
         pulseSignal={pulseSignal}
         onLayoutChange={handleLayoutChange}
+        onAutoLayout={(s) => void handleAutoLayout(s)}
         onRemoveFromCanvas={(id) => void handleRemoveFromCanvas(id)}
         onExportWidget={(id) => void handleExportWidget(id)}
         onDeleteWidget={(id) => void handleDeleteWidget(id)}
