@@ -15,6 +15,9 @@
 - `fix/issue-18-canvas-raf-leak`
 - `sec/issue-21-manifest-validator`
 - `perf/issue-25-worker-freeze`
+- `chore/issue-70-split-tests-chrome-helper`
+
+**提 PR 前同步主干**：在提交 PR（`gh pr create`）前，务必再次执行 `git fetch origin && git merge origin/main` 合并最新主干并复跑本地验证，避免并发合入导致一提交就冲突。
 
 ### Conventional Commits
 提交信息格式：`<type>(<scope>): <summary>`
@@ -34,6 +37,11 @@
 
 所有 PR 必须包含与改动风险匹配的测试覆盖：
 
+### 前端测试分层与 Headless Chrome 复用规范
+为避免 2 核 Linux CI 上并发启动多个 Chrome 导致抢占 CPU / `/dev/shm` 超时或临时目录 `ENOTEMPTY` 清理抖动，前端测试分为两层：
+- **Tier 1 快速单测（`pnpm test`，`tests/*.test.ts`）**：覆盖纯逻辑、状态机、协议/Schema 校验、几何计算、轻量 DOM 与 Node Worker 沙箱测试，零浏览器进程启动，每次提交必跑。
+- **Tier 2 真实浏览器冒烟（`pnpm test:browser`，`tests/browser/*.test.ts`）**：仅用于真实浏览器能力验证（`OffscreenCanvas` + Web Worker 生命周期、`<iframe sandbox="allow-scripts">` 隔离与 `postMessage`、真实 CSS `pointer-events` 命中与画布拖拽）。通过 `vitest.browser.config.ts` **串行**执行并复用同一共享无头 Chrome 实例。
+- **强制复用共享 Helper**：禁止在测试文件中私自 `spawn` Chrome 或复制 CDP/临时目录清理样板代码；所有真实浏览器测试必须放在 `tests/browser/`，统一使用 `tests/helpers/headlessChrome.ts` 与 `tests/helpers/browserTestHarness.ts`。
 ### L1 单元测试（每次提交 & CI 必跑）
 - **Rust (`cargo test`)**：Event Bus 路由、Pull 调度退避、网络域名白名单（含内网段放行与云元数据拦截）、MCP Tool 参数校验、ACP JSON-RPC 编解码、Manifest 校验。
 - **前端 (`vitest`)**：画布视口矩阵变换、按需 RAF 启停状态机、帧预算降档状态机、Schema 渲染器、Logic Worker 调度。
@@ -73,9 +81,8 @@
      - **GitHub 网页拖拽**：人工在 GitHub 网页编辑 PR 时可直接拖拽上传（由 GitHub `user-attachments` 托管，不会写入 Git 历史）。
 3. **契约变更说明**：修改 `Widget Package` Schema、MCP Tool 签名或 SQLite 表结构的 PR，必须同步更新自动生成类型并说明兼容性/迁移方式。
 4. **CI 强制门禁（全绿方可 Merge）**：
-   - `rust-check`（`cargo fmt --check` + `cargo clippy --all-targets -- -D warnings`）
-   - `web-check`（`tsc --noEmit` + `eslint`）
-   - `schema-sync`（Rust 与 TS 契约一致性检查）
-   - `test-suite`（L1 + L2 + L3 全量测试）
+   - `rust-check`（`cargo fmt --check` + `cargo clippy --all-targets -- -D warnings` + `cargo test --workspace`）
+   - `web-check`（`pnpm typecheck` + `pnpm lint` + `pnpm schema:check` + 快速单测 `pnpm test` + `pnpm build`）
+   - `browser-smoke`（按前端/画布/沙箱路径触发，串行运行 `pnpm test:browser`）
    - `build-matrix`（macOS + Windows 双端构建检查）
 5. **安全审查**：涉及 `widget-pkg`、沙箱、权限代理或 ACP/MCP 写操作的 PR，必须完整勾选 PR 模板中的安全自检项并经人工 Review 确认。
