@@ -301,7 +301,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       {desktopSettings.framelessGlass && <span className="theme-active-pill">已启用</span>}
                     </div>
                     <div className="setting-toggle-desc">
-                      隐藏系统标题栏并启用桌面磨砂半透明背景，可按住顶部 Dock 拖拽窗口位置。
+                      隐藏系统标题栏并启用桌面磨砂半透明背景；悬停窗口最顶部可唤醒拖拽与窗口控制栏，亦可按住顶部 Dock 空白区拖动。
                     </div>
                   </div>
                   <input
