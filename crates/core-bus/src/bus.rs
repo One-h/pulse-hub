@@ -29,8 +29,7 @@ use widget_pkg::{
     validate_ai_result_target, validate_bus_publish_topic, validate_config_values,
     validate_local_command, AcpSessionStatus, ActionSpec, AiResultTarget, BusEvent, DataSourceSpec,
     SandboxContextRequest, SandboxContextResult, SandboxVerifyRequest, TemplateToken,
-    WidgetConfigRecord, WidgetPackage, WidgetVerifyResult,
-    MIN_AGENT_MONITOR_INTERVAL_MS,
+    WidgetConfigRecord, WidgetPackage, WidgetVerifyResult, MIN_AGENT_MONITOR_INTERVAL_MS,
 };
 
 const MAX_SAMPLES_PER_TOPIC: usize = 20;
