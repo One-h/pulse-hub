@@ -510,18 +510,7 @@ pub fn acp_detect_agents() -> Vec<DetectedAcpAgent> {
 
 #[tauri::command]
 pub fn acp_default_cwd() -> String {
-    if let Ok(cwd) = std::env::current_dir() {
-        if cwd.is_dir() {
-            return cwd.to_string_lossy().to_string();
-        }
-    }
-    if let Ok(home) = std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")) {
-        let p = PathBuf::from(&home);
-        if p.is_dir() {
-            return home;
-        }
-    }
-    ".".to_string()
+    default_acp_cwd()
 }
 
 #[tauri::command]
@@ -823,6 +812,53 @@ pub async fn acp_status(
     })
 }
 
+fn is_non_project_gui_cwd(dir: &Path, exe_dir: Option<&Path>) -> bool {
+    if dir.parent().is_none() {
+        return true;
+    }
+    if exe_dir.is_some_and(|exe| exe == dir) {
+        return true;
+    }
+    let raw = dir.to_string_lossy();
+    let trimmed = raw.trim_end_matches(['/', '\\']);
+    trimmed
+        .rsplit(['/', '\\'])
+        .next()
+        .is_some_and(|n| n.eq_ignore_ascii_case("system32"))
+}
+
+fn resolve_acp_cwd(
+    requested: Option<String>,
+    current_dir: Option<PathBuf>,
+    exe_dir: Option<PathBuf>,
+    home_dir: Option<PathBuf>,
+) -> String {
+    if let Some(explicit) = requested.filter(|s| !s.trim().is_empty()) {
+        return explicit;
+    }
+    if let Some(cwd) = current_dir.as_ref() {
+        if !is_non_project_gui_cwd(cwd, exe_dir.as_deref()) {
+            return cwd.to_string_lossy().to_string();
+        }
+    }
+    home_dir
+        .or(current_dir)
+        .unwrap_or_else(|| PathBuf::from("."))
+        .to_string_lossy()
+        .to_string()
+}
+
+fn default_acp_cwd() -> String {
+    let current_dir = std::env::current_dir().ok();
+    let exe_dir = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(Path::to_path_buf));
+    let home_dir = std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(PathBuf::from);
+    resolve_acp_cwd(None, current_dir, exe_dir, home_dir)
+}
+
 #[tauri::command]
 pub async fn acp_connect(
     ctx: State<'_, AppContext>,
@@ -839,7 +875,10 @@ pub async fn acp_connect(
     let engine = infer_acp_engine(&args.command, &args.args)
         .unwrap_or("custom")
         .to_string();
-    let cwd = args.cwd.unwrap_or_else(acp_default_cwd);
+    let cwd = args
+        .cwd
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(default_acp_cwd);
     let (cmd, resolved_args) =
         resolve_agent_command_for_engine(&engine, Some(&args.command), Some(&args.args))
             .map_err(|e| e.to_string())?;
@@ -1048,4 +1087,57 @@ pub fn dismiss_hitl_present_card(
         .hitl()
         .dismiss_present(&card_id)
         .map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::resolve_acp_cwd;
+    use std::path::PathBuf;
+
+    #[test]
+    fn acp_cwd_falls_back_to_home_for_packaged_gui_root_or_exe_dirs() {
+        let home = Some(PathBuf::from("/Users/tester"));
+        let exe_dir = Some(PathBuf::from("/Applications/Pulse Hub.app/Contents/MacOS"));
+
+        assert_eq!(
+            resolve_acp_cwd(
+                Some("/tmp/project".into()),
+                Some(PathBuf::from("/")),
+                exe_dir.clone(),
+                home.clone(),
+            ),
+            "/tmp/project"
+        );
+        assert_eq!(
+            resolve_acp_cwd(
+                None,
+                Some(PathBuf::from("/")),
+                exe_dir.clone(),
+                home.clone()
+            ),
+            "/Users/tester"
+        );
+        assert_eq!(
+            resolve_acp_cwd(None, exe_dir.clone(), exe_dir, home.clone()),
+            "/Users/tester"
+        );
+        assert_eq!(
+            resolve_acp_cwd(
+                None,
+                Some(PathBuf::from("C:\\Windows\\System32")),
+                None,
+                home.clone(),
+            ),
+            "/Users/tester"
+        );
+        assert_eq!(
+            resolve_acp_cwd(
+                None,
+                Some(PathBuf::from("/Users/tester/workspace")),
+                None,
+                home
+            ),
+            "/Users/tester/workspace"
+        );
+    }
 }

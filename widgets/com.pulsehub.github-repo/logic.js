@@ -34,7 +34,7 @@ export function onEvent(event, state, config) {
         ],
       },
     ],
-    footer: 'http_poll: api.github.com · every ' + intervalSec + 's',
+    footer: 'GitHub · 每 ' + intervalSec + ' 秒同步',
     overrideBg: p.overrideBg ?? state?.overrideBg ?? config?.overrideBg ?? null,
     overrideAccent: p.overrideAccent ?? state?.overrideAccent ?? config?.overrideAccent ?? null,
     overrideBorder: p.overrideBorder ?? state?.overrideBorder ?? config?.overrideBorder ?? null,

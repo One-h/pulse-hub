@@ -82,7 +82,7 @@ export function onEvent(event, state, config) {
         { label: 'Status', value: 'Not inside a git working tree' },
       ],
       items: [],
-      footer: 'local_command: git · ' + formatTime(event.ts),
+      footer: 'Git 仓库 · ' + formatTime(event.ts),
       ...overrides,
     };
   }
@@ -166,7 +166,7 @@ export function onEvent(event, state, config) {
       },
     ],
     items,
-    footer: 'local_command: git (' + repoPath + ') · ' + formatTime(event.ts),
+    footer: 'Git (' + repoPath + ') · ' + formatTime(event.ts),
     ...overrides,
   };
 }

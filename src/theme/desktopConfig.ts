@@ -65,7 +65,7 @@ export const EDGE_DIRECTION_META: Record<
     axisLabel: '屏宽比例',
     defaultSizePercent: 30,
     defaultHotkey: 'CommandOrControl+Alt+ArrowLeft',
-    description: '从当前显示器左侧贴边滑出，适合日程、番茄钟或高频指标',
+    description: '从屏幕左侧边缘滑出',
   },
   right: {
     label: '右边缘抽屉',
@@ -74,7 +74,7 @@ export const EDGE_DIRECTION_META: Record<
     axisLabel: '屏宽比例',
     defaultSizePercent: 30,
     defaultHotkey: 'CommandOrControl+Alt+ArrowRight',
-    description: '从当前显示器右侧贴边滑出，适合系统负载、Docker 与构建状态',
+    description: '从屏幕右侧边缘滑出',
   },
   top: {
     label: '上边缘抽屉',
@@ -83,7 +83,7 @@ export const EDGE_DIRECTION_META: Record<
     axisLabel: '屏高比例',
     defaultSizePercent: 35,
     defaultHotkey: 'CommandOrControl+Alt+ArrowUp',
-    description: '从当前显示器顶部菜单栏下方下拉，适合告警条与横排看板',
+    description: '从屏幕顶部边缘下拉',
   },
   bottom: {
     label: '下边缘抽屉',
@@ -92,7 +92,7 @@ export const EDGE_DIRECTION_META: Record<
     axisLabel: '屏高比例',
     defaultSizePercent: 35,
     defaultHotkey: 'CommandOrControl+Alt+ArrowDown',
-    description: '从当前显示器底部任务栏上方升起，适合临时看板与服务日志',
+    description: '从屏幕底部边缘升起',
   },
 };
 

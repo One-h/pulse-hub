@@ -5,7 +5,7 @@ import {
   type AcpSessionRuntimeState,
 } from '../canvas-runtime/acpSessionTimeline';
 import { computeEdgeAdaptedLayout } from '../canvas-runtime/AutoLayout';
-import type { CanvasInteractionMode } from '../canvas-runtime/canvasInteraction';
+import { deriveEffectiveInteractionMode } from '../canvas-runtime/canvasInteraction';
 import { isLayoutVisibleOnCanvas } from '../canvas-runtime/canvasSync';
 import { toCssTransform, type ViewportState } from '../canvas-runtime/Viewport';
 import type {
@@ -52,9 +52,8 @@ interface HybridCanvasProps {
   secretKeySet?: Set<string>;
   tokens: DesignTokens;
   viewport: ViewportState;
-  toolMode: CanvasInteractionMode;
+  marqueeMode?: boolean;
   spaceHeld: boolean;
-  effectiveMode: CanvasInteractionMode;
   windowHidden: boolean;
   lowPower: boolean;
   pulseSignal?: PulseSignal | null;
@@ -64,7 +63,7 @@ interface HybridCanvasProps {
   runningActionKey: string | null;
   lastActionOutcome: ActionExecutionOutcome | null;
   onViewportChange: React.Dispatch<React.SetStateAction<ViewportState>>;
-  onChangeToolMode: (mode: CanvasInteractionMode) => void;
+  onChangeMarqueeMode: (enabled: boolean) => void;
   onSpaceHeldChange: (held: boolean) => void;
   onSelectionCountChange?: (count: number) => void;
   onLayoutChange: (item: CanvasLayoutItem, options?: { persist?: boolean }) => void;
@@ -112,9 +111,8 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   secretKeySet = EMPTY_SECRET_KEYS,
   tokens,
   viewport,
-  toolMode,
+  marqueeMode = false,
   spaceHeld,
-  effectiveMode,
   windowHidden,
   lowPower,
   pulseSignal = null,
@@ -124,7 +122,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   runningActionKey,
   lastActionOutcome,
   onViewportChange,
-  onChangeToolMode,
+  onChangeMarqueeMode,
   onSpaceHeldChange,
   onSelectionCountChange,
   onLayoutChange,
@@ -284,6 +282,8 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
     ],
   );
 
+  const effectiveMode = deriveEffectiveInteractionMode(marqueeMode, spaceHeld);
+
   const gestures = useCanvasGestures({
     rootRef,
     cardFrameRefs,
@@ -295,12 +295,11 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
     visibleIdSet,
     viewport,
     viewportSize,
-    toolMode,
+    marqueeMode,
     spaceHeld,
-    effectiveMode,
     windowHidden,
     onViewportChange,
-    onChangeToolMode,
+    onChangeMarqueeMode,
     onSpaceHeldChange,
     onSelectionCountChange,
     onLayoutChange: handleCombinedLayoutChange,
@@ -321,16 +320,19 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
 
   const rootClassNames = [
     'hybrid-canvas-root',
-    effectiveMode === 'pan' ? 'mode-pan' : 'mode-select',
+    effectiveMode === 'space-pan'
+      ? 'mode-space-pan is-space-pan'
+      : effectiveMode === 'marquee'
+        ? 'mode-marquee'
+        : 'mode-default',
     gestures.isPanning ? 'is-panning' : '',
     gestures.isMarquee ? 'is-marquee' : '',
-    spaceHeld ? 'is-space-pan' : '',
     gestures.isInteracting ? 'canvas-interacting' : '',
   ]
     .filter(Boolean)
     .join(' ');
 
-  const cardPointerEventsEnabled = effectiveMode === 'select' && !gestures.isInteracting;
+  const cardPointerEventsEnabled = !spaceHeld && !gestures.isInteracting;
 
   return (
     <div

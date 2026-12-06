@@ -20,6 +20,7 @@ export interface BuiltinWidgetEntry {
   id: string;
   title: string;
   description: string;
+  permissionSummary?: string;
   sourceSummary: string;
   tokenNotes: string;
   highlights?: string[];
@@ -31,6 +32,7 @@ interface WidgetCatalogMeta {
   order?: number;
   title?: string;
   description?: string;
+  permissionSummary?: string;
   sourceSummary?: string;
   tokenNotes?: string;
   highlights?: string[];
@@ -96,9 +98,10 @@ function discoverBuiltinWidgets(): BuiltinWidgetEntry[] {
       entry: {
         id: manifest.id,
         title: meta.title ?? manifest.name,
-        description: meta.description ?? `${manifest.name} (${manifest.renderer})`,
+        description: meta.description ?? `${manifest.name}卡片`,
+        ...(meta.permissionSummary ? { permissionSummary: meta.permissionSummary } : {}),
         sourceSummary: meta.sourceSummary ?? deriveSourceSummary(manifest),
-        tokenNotes: meta.tokenNotes ?? '消费 --ph-* Design Tokens',
+        tokenNotes: meta.tokenNotes ?? '自动适配当前主题配色',
         ...(meta.highlights && meta.highlights.length > 0 ? { highlights: meta.highlights } : {}),
         starter: Boolean(meta.starter),
         package: pkg,

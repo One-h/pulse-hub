@@ -76,9 +76,9 @@ export function onEvent(event, state, config) {
   const prevLogs = Array.isArray(state?.logs)
     ? state.logs
     : [
-        { time: '18:10:02', level: 'info', message: 'core-bus listening on 127.0.0.1:4820' },
-        { time: '18:10:05', level: 'ok', message: 'mcp.tools registered (12 tools)' },
-        { time: '18:11:18', level: 'warn', message: 'pull scheduler jitter +4ms on local node' },
+        { time: '18:10:02', level: 'info', message: '服务网关健康检查通过' },
+        { time: '18:10:05', level: 'ok', message: '12 项监控工具已就绪' },
+        { time: '18:11:18', level: 'warn', message: '节点响应出现短暂抖动 (+4ms)' },
       ];
   const nextLogs = event.source === 'ui:config'
     ? prevLogs
@@ -94,12 +94,12 @@ export function onEvent(event, state, config) {
 
   return {
     title: 'Service Ops Cockpit',
-    subtitle: `${cluster} · Rich Block Schema`,
+    subtitle: `${cluster} · 运行状态总览`,
     badge,
     badgeTone,
     history: nextHistory,
     logs: nextLogs,
-    footer: `schema/blocks · updated ${formatClock(event.ts)}`,
+    footer: `更新于 ${formatClock(event.ts)}`,
     blocks: [
       {
         type: 'row',
@@ -169,10 +169,10 @@ export function onEvent(event, state, config) {
                 type: 'status_grid',
                 columns: 2,
                 items: [
-                  { label: 'core-bus', status: 'ok', detail: '4ms' },
-                  { label: 'mcp-server', status: 'ok', detail: '12 tools' },
-                  { label: 'sqlite-wal', status: 'ok', detail: 'sync' },
-                  { label: 'worker-pool', status: isWarn ? 'warning' : 'ok', detail: '2/5' },
+                  { label: '消息总线', status: 'ok', detail: '4ms' },
+                  { label: '工具服务', status: 'ok', detail: '12 项' },
+                  { label: '本地存储', status: 'ok', detail: '正常' },
+                  { label: '工作节点', status: isWarn ? 'warning' : 'ok', detail: '2/5' },
                 ],
               },
               {
@@ -241,13 +241,13 @@ export function onEvent(event, state, config) {
               {
                 type: 'markdown',
                 content:
-                  '### Runbook\n- 运行 `pnpm schema:check` 校验契约\n- **零轮询静止 0 FPS**，参考 [Pulse Hub Docs](https://github.com/One-h/pulse-hub)',
+                  '### 值班摘要\n- 核心节点负载平稳，未见异常积压\n- 更多帮助请查看 [Pulse Hub Docs](https://github.com/One-h/pulse-hub)',
               },
               {
                 type: 'image',
                 src: PREVIEW_BANNER_PNG,
-                alt: 'Embedded telemetry waveform snapshot',
-                caption: 'data:image/png 沙箱内嵌波形快照',
+                alt: '系统运行波动缩略图',
+                caption: '近期服务响应波动预览',
                 height: 36,
                 fit: 'cover',
               },

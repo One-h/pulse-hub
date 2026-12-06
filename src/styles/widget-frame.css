@@ -759,7 +759,7 @@
 
 /* HTML Sandbox Micro-App Renderer */
 .hybrid-canvas-root.canvas-interacting iframe,
-.hybrid-canvas-root.mode-pan iframe,
+.hybrid-canvas-root.is-space-pan iframe,
 body.ph-canvas-interacting iframe {
   pointer-events: none;
 }

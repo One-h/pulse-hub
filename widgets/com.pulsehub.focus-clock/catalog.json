@@ -1,7 +1,8 @@
 {
   "order": 3,
-  "title": "专注番茄钟与工作室时钟",
-  "description": "高精度表盘与专注进度圆环，仅在收到 focus.timer 状态更新时过渡动画并自动停表 0 FPS。",
+  "title": "专注番茄钟",
+  "description": "高对比专注计时表盘，切换专注与休息一目了然。",
+  "permissionSummary": "纯本地运行，无需联网权限",
   "sourceSummary": "Push (focus.timer / system.pulse)",
   "tokenNotes": "消费 meta.tokens (accent / success / warning / surfaceElevated)，支持 overrideBg / overrideAccent",
   "starter": false

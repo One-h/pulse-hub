@@ -234,7 +234,7 @@
     </main>
 
     <footer class="footer">
-      <span class="status-text" id="statusText">sandbox · 0 FPS</span>
+      <span class="status-text" id="statusText">已保存</span>
       <span class="char-count" id="charCount">0 chars</span>
     </footer>
   </div>
@@ -249,9 +249,9 @@
           title: 'Release Checklist',
           content: [
             '### Release Notes · v0.1',
-            '- **Static 0 FPS** verified across themes',
-            '- Run `pnpm schema:check` before PR',
-            '> Zero external CDN links inside `html-sandbox`.',
+            '- 静止状态下自动休眠节省功耗',
+            '- 发布前已完成基础回归检查',
+            '> 纯本地运行，支持一键同步至每日简报。',
             '```bash',
             'pnpm typecheck && pnpm test',
             '```',
@@ -262,24 +262,22 @@
           id: 'ideas',
           tag: '灵感',
           pinned: false,
-          title: 'Architecture Ideas',
+          title: '效率灵感',
           content: [
-            '## Next Iteration',
-            '- Pair `canvas-worker` pointer scrubbing with Event Bus replay',
-            '- Share Markdown snippets to `notes.updated` topic',
+            '## 下一步计划',
+            '- 优化多主题切换时的对比度与留白',
+            '- 支持将重要便签片段同步到每日简报',
           ].join('\n'),
         },
         {
           id: 'cmds',
-          tag: '命令',
+          tag: '快捷',
           pinned: false,
-          title: 'Local Commands',
+          title: '常用操作',
           content: [
-            '### Quick Snippets',
-            '```bash',
-            'cargo test --workspace -- --skip e2e_real_',
-            '```',
-            '- Use `⌘K` to summon ACP Agent',
+            '### 快捷指令',
+            '- 按 `⌘K` 打开 AI 助手生成或修改卡片',
+            '- 按 `⌘,` 打开设置面板切换主题或快捷键',
           ].join('\n'),
         },
       ];
@@ -297,7 +295,7 @@
       const charCount = document.getElementById('charCount');
 
       let state = {};
-      let statusNotice = 'sandbox · 0 FPS';
+      let statusNotice = '已保存';
       let statusTone = '';
       let saveTimer = null;
 
@@ -617,7 +615,7 @@
         const notes = getNotes();
         const active = getActiveNote(notes);
         persistState(notes, { activeNoteId: active.id });
-        statusNotice = '发布到 notes.updated…';
+        statusNotice = '正在同步至简报…';
         statusTone = '';
         render();
         window.pulseHub?.triggerAction('publish_snippet', {
@@ -642,8 +640,8 @@
           if (res && res.ok) {
             statusNotice =
               res.actionId === 'publish_snippet'
-                ? '✓ 已发布到 notes.updated'
-                : '✓ 笔记已保存并同步总线';
+                ? '✓ 已同步到每日简报'
+                : '✓ 笔记已保存';
             statusTone = 'ok';
           } else {
             statusNotice = '✕ ' + (res?.error || '操作取消');

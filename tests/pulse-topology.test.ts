@@ -523,13 +523,13 @@ describe('L1: Event Bus Topology Edge Derivation, Filtering & Burst Coalescing (
         onClose: vi.fn(),
       }),
     );
-    expect(settingsHtml).toContain('Event Bus 脉冲连线');
-    expect(settingsHtml).toContain('aria-label="Event Bus 脉冲连线"');
+    expect(settingsHtml).toContain('实时脉冲连线');
+    expect(settingsHtml).toContain('aria-label="实时脉冲连线"');
 
     const dockHtml = renderToStaticMarkup(
       React.createElement(BottomDock, {
         viewport: { offsetX: 0, offsetY: 0, scale: 1 },
-        effectiveMode: 'select',
+        marqueeMode: false,
         selectedCount: 0,
         canvases: [{ id: 'default', name: '默认画布', sortOrder: 0 }],
         activeCanvasId: 'default',
@@ -537,7 +537,7 @@ describe('L1: Event Bus Topology Edge Derivation, Filtering & Burst Coalescing (
         galleryBusyId: null,
         pulseTopologyEnabled: true,
         onViewportChange: vi.fn(),
-        onChangeToolMode: vi.fn(),
+        onToggleMarqueeMode: vi.fn(),
         onResetViewport: vi.fn(),
         onAutoLayout: vi.fn(),
         onTogglePulseTopology: vi.fn(),
