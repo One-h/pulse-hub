@@ -53,3 +53,93 @@ fn main() {
         .run(tauri::generate_context!())
         .expect("error while running Pulse Hub");
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::Value;
+    use std::path::Path;
+
+    #[test]
+    fn tauri_bundle_icons_cover_windows_macos_and_linux_with_valid_formats() {
+        let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let conf_raw =
+            std::fs::read_to_string(manifest_dir.join("tauri.conf.json")).expect("read tauri.conf");
+        let conf: Value = serde_json::from_str(&conf_raw).expect("parse tauri.conf.json");
+        let icons = conf
+            .pointer("/bundle/icon")
+            .and_then(Value::as_array)
+            .expect("bundle.icon array");
+        assert!(!icons.is_empty(), "bundle.icon must not be empty");
+
+        let mut has_ico = false;
+        let mut has_icns = false;
+        let mut has_png = false;
+
+        for entry in icons {
+            let rel = entry.as_str().expect("icon path string");
+            let full = manifest_dir.join(rel);
+            assert!(full.is_file(), "missing declared icon {}", full.display());
+            let bytes = std::fs::read(&full).expect("read icon file");
+
+            if rel.ends_with(".ico") {
+                has_ico = true;
+                assert!(bytes.len() >= 22, "ico file too small: {rel}");
+                assert_eq!(&bytes[0..4], &[0, 0, 1, 0], "invalid ICO header in {rel}");
+                let count = u16::from_le_bytes([bytes[4], bytes[5]]) as usize;
+                assert!(count >= 1, "ICO must contain at least one image: {rel}");
+                assert!(
+                    bytes.len() >= 6 + count * 16,
+                    "truncated ICO directory in {rel}"
+                );
+                for idx in 0..count {
+                    let base = 6 + idx * 16;
+                    let size = u32::from_le_bytes([
+                        bytes[base + 8],
+                        bytes[base + 9],
+                        bytes[base + 10],
+                        bytes[base + 11],
+                    ]) as usize;
+                    let offset = u32::from_le_bytes([
+                        bytes[base + 12],
+                        bytes[base + 13],
+                        bytes[base + 14],
+                        bytes[base + 15],
+                    ]) as usize;
+                    assert!(
+                        offset
+                            .checked_add(size)
+                            .is_some_and(|end| end <= bytes.len()),
+                        "invalid ICO entry {idx} bounds in {rel}"
+                    );
+                }
+            } else if rel.ends_with(".icns") {
+                has_icns = true;
+                assert!(bytes.starts_with(b"icns"), "invalid ICNS magic in {rel}");
+            } else if rel.ends_with(".png") {
+                has_png = true;
+                // tauri-codegen requires 8-bit RGBA PNG (IHDR color type 6)
+                assert!(
+                    bytes.len() >= 26 && bytes.starts_with(b"\x89PNG\r\n\x1a\n"),
+                    "invalid PNG signature in {rel}"
+                );
+                assert_eq!(
+                    bytes[25], 6,
+                    "PNG icon {rel} must use RGBA color type (6) for tauri-codegen"
+                );
+            }
+        }
+
+        assert!(
+            has_ico,
+            "bundle.icon must include a .ico icon for Windows builds"
+        );
+        assert!(
+            has_icns,
+            "bundle.icon must include a .icns icon for macOS builds"
+        );
+        assert!(
+            has_png,
+            "bundle.icon must include .png icons for Unix builds"
+        );
+    }
+}

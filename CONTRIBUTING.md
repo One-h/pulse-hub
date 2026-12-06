@@ -6,13 +6,15 @@
 
 ## 1. 分支与提交规范
 
-### 分支命名
-格式：`<type>/<module>-<short-desc>`
+### 分支与 Worktree 规范
+每个 GitHub Issue 必须在独立的 git worktree 与分支中开发（基于最新 `origin/main`）：
+- Worktree 路径：`runtimes/worktrees/pulse-hub/issue-<id>-<slug>`
+- 分支命名：`<type>/issue-<id>-<short-desc>`（无关联 Issue 的杂项可用 `<type>/<module>-<short-desc>`）
 
-- `feat/core-bus-pull-scheduler`
-- `fix/canvas-runtime-raf-leak`
-- `sec/widget-pkg-manifest-validator`
-- `perf/canvas-runtime-worker-freeze`
+- `feat/issue-12-docker-widget`
+- `fix/issue-18-canvas-raf-leak`
+- `sec/issue-21-manifest-validator`
+- `perf/issue-25-worker-freeze`
 
 ### Conventional Commits
 提交信息格式：`<type>(<scope>): <summary>`
@@ -56,12 +58,13 @@
 
 ## 3. PR 规范与合入门禁
 
-1. **单一职责与完整闭环**：一个 PR 只解决一个清晰问题或交付一个独立可测的完整能力，不顺手重构无关模块（不设死板的行数红线，以评审清晰和变更内聚为准）。
-2. **契约变更说明**：修改 `Widget Package` Schema、MCP Tool 签名或 SQLite 表结构的 PR，必须同步更新自动生成类型并说明兼容性/迁移方式。
-3. **CI 强制门禁（全绿方可 Merge）**：
+1. **单一职责与完整闭环**：一个 PR 只解决一个清晰问题或交付一个独立可测的完整能力，不顺手重构无关模块（不设死板的行数红线，以评审清晰和变更内聚为准）；必须关联对应 Issue（`Closes #<id>`）。
+2. **视觉与实测证据（必填）**：凡涉及 UI、交互、动效、主题或卡片渲染的 PR，**必须在 PR 描述中附带真实截图、GIF 或录屏视频**；纯后端/协议 PR 需附带 E2E 测试或日志证据。
+3. **契约变更说明**：修改 `Widget Package` Schema、MCP Tool 签名或 SQLite 表结构的 PR，必须同步更新自动生成类型并说明兼容性/迁移方式。
+4. **CI 强制门禁（全绿方可 Merge）**：
    - `rust-check`（`cargo fmt --check` + `cargo clippy --all-targets -- -D warnings`）
    - `web-check`（`tsc --noEmit` + `eslint`）
    - `schema-sync`（Rust 与 TS 契约一致性检查）
    - `test-suite`（L1 + L2 + L3 全量测试）
    - `build-matrix`（macOS + Windows 双端构建检查）
-4. **安全审查**：涉及 `widget-pkg`、沙箱、权限代理或 ACP/MCP 写操作的 PR，必须完整勾选 PR 模板中的安全自检项并经人工 Review 确认。
+5. **安全审查**：涉及 `widget-pkg`、沙箱、权限代理或 ACP/MCP 写操作的 PR，必须完整勾选 PR 模板中的安全自检项并经人工 Review 确认。
