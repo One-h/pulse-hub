@@ -1,13 +1,14 @@
 import type { BusEvent, WidgetBundleDto } from '../generated/protocol';
 import { BUILTIN_WIDGET_CATALOG, computeNextWidgetLayout } from './builtinCatalog';
 
-export function buildPreviewStarterBundles(): WidgetBundleDto[] {
+export function buildPreviewStarterBundles(canvasId = 'default'): WidgetBundleDto[] {
   const starters = BUILTIN_WIDGET_CATALOG.filter((entry) => entry.starter);
   const bundles: WidgetBundleDto[] = [];
   for (const entry of starters) {
     const layout =
       entry.id === 'com.pulsehub.pulse-radar'
         ? {
+            canvasId,
             widgetId: entry.id,
             x: 60,
             y: 80,
@@ -18,6 +19,7 @@ export function buildPreviewStarterBundles(): WidgetBundleDto[] {
           }
         : entry.id === 'com.pulsehub.service-metrics'
           ? {
+              canvasId,
               widgetId: entry.id,
               x: 440,
               y: 80,
@@ -26,7 +28,7 @@ export function buildPreviewStarterBundles(): WidgetBundleDto[] {
               visible: true,
               zIndex: 2,
             }
-          : computeNextWidgetLayout(bundles, entry.id, entry.package.manifest.defaultSize);
+          : computeNextWidgetLayout(bundles, entry.id, entry.package.manifest.defaultSize, canvasId);
     bundles.push({
       package: entry.package,
       state: null,

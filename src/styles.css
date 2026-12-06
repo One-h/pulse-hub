@@ -188,7 +188,7 @@ body,
 
 .hud-toast {
   position: fixed;
-  bottom: 18px;
+  top: 66px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 240;
@@ -340,204 +340,59 @@ body,
 
 /* Schema Card */
 .schema-card {
-  padding: 12px var(--ph-space-md);
+  padding: var(--ph-space-md);
   height: 100%;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  background: var(--ph-card-bg, var(--ph-surface));
-  color: var(--ph-card-text, var(--ph-text-primary));
-  border-top: 2px solid transparent;
-  overflow: hidden;
-  user-select: text;
+  gap: 10px;
+  background: var(--ph-surface);
 }
 
 .schema-card-header {
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
-  gap: 8px;
-}
-
-.schema-card-heading {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: center;
 }
 
 .schema-card-title {
   font-weight: 600;
   font-size: var(--ph-text-md);
-  color: var(--ph-card-text, var(--ph-text-primary));
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.schema-card-subtitle {
-  font-family: var(--ph-font-mono);
-  font-size: 10px;
-  color: var(--ph-text-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  color: var(--ph-text-primary);
 }
 
 .schema-card-badge {
-  flex-shrink: 0;
   font-family: var(--ph-font-mono);
   font-size: var(--ph-text-xs);
+  color: var(--ph-success);
+  background: color-mix(in srgb, var(--ph-success) 14%, transparent);
   padding: 2px 8px;
   border-radius: 999px;
 }
 
-.schema-tone-success {
-  color: var(--ph-success);
-  background: color-mix(in srgb, var(--ph-success) 14%, transparent);
-}
-
-.schema-tone-warning {
-  color: var(--ph-warning);
-  background: color-mix(in srgb, var(--ph-warning) 16%, transparent);
-}
-
-.schema-tone-danger {
-  color: var(--ph-danger);
-  background: color-mix(in srgb, var(--ph-danger) 16%, transparent);
-}
-
-.schema-tone-accent {
-  color: var(--ph-card-accent, var(--ph-accent));
-  background: color-mix(in srgb, var(--ph-card-accent, var(--ph-accent)) 16%, transparent);
-}
-
-.schema-tone-muted {
-  color: var(--ph-text-secondary);
-  background: var(--ph-surface-elevated);
-}
-
 .schema-card-body {
-  flex: 1;
-  min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  overflow: hidden;
+  gap: 6px;
 }
 
 .schema-metric-row {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 8px;
   font-size: var(--ph-text-sm);
-  padding: 4px 0;
-  border-bottom: 1px dashed var(--ph-card-border, var(--ph-border));
+  padding: 5px 0;
+  border-bottom: 1px dashed var(--ph-border);
 }
 
 .schema-metric-label {
   color: var(--ph-text-secondary);
-  flex-shrink: 0;
 }
 
 .schema-metric-value {
   font-family: var(--ph-font-mono);
   font-variant-numeric: tabular-nums;
-  color: var(--ph-card-text, var(--ph-text-primary));
+  color: var(--ph-text-primary);
   font-weight: 500;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.schema-value-success {
-  color: var(--ph-success);
-}
-
-.schema-value-warning {
-  color: var(--ph-warning);
-}
-
-.schema-value-danger {
-  color: var(--ph-danger);
-}
-
-.schema-value-accent {
-  color: var(--ph-card-accent, var(--ph-accent));
-}
-
-.schema-feed-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-top: 2px;
-  overflow: hidden;
-}
-
-.schema-feed-item {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--ph-text-xs);
-  padding: 3px 6px;
-  border-radius: 6px;
-  background: var(--ph-surface-elevated);
-  border: 1px solid var(--ph-card-border, var(--ph-border));
-}
-
-.schema-feed-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 999px;
-  flex-shrink: 0;
-}
-
-.schema-dot-success {
-  background: var(--ph-success);
-}
-
-.schema-dot-warning {
-  background: var(--ph-warning);
-}
-
-.schema-dot-danger {
-  background: var(--ph-danger);
-}
-
-.schema-dot-accent {
-  background: var(--ph-card-accent, var(--ph-accent));
-}
-
-.schema-dot-muted {
-  background: var(--ph-text-muted);
-}
-
-.schema-feed-title {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--ph-card-text, var(--ph-text-primary));
-  font-family: var(--ph-font-mono);
-}
-
-.schema-feed-meta {
-  flex-shrink: 0;
-  color: var(--ph-text-muted);
-  font-family: var(--ph-font-mono);
-  font-size: 10px;
-}
-
-.schema-card-footer {
-  font-family: var(--ph-font-mono);
-  font-size: 10px;
-  color: var(--ph-text-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .schema-empty {
@@ -552,7 +407,6 @@ body,
   align-items: center;
   justify-content: center;
   padding: var(--ph-space-sm);
-  background: var(--ph-surface);
 }
 
 /* Bottom-Left Zoom Controls */
@@ -615,20 +469,6 @@ body,
   height: 12px;
   background: var(--ph-border-strong);
   margin: 0 4px;
-}
-
-.zoom-btn-accent {
-  font-size: var(--ph-text-xs);
-  font-weight: 600;
-  color: var(--ph-accent);
-  background: var(--ph-accent-soft);
-  border-radius: 999px;
-  padding: 3px 9px;
-}
-
-.zoom-btn-accent:hover {
-  background: color-mix(in srgb, var(--ph-accent) 26%, transparent);
-  color: var(--ph-text-primary);
 }
 
 /* ACP Floating Drawer */
@@ -1021,9 +861,8 @@ body,
 }
 
 .modal-card-settings {
-  width: 680px;
-  max-width: 94vw;
-  max-height: 84vh;
+  width: 600px;
+  max-height: 82vh;
 }
 
 .settings-tabs {
@@ -1202,6 +1041,300 @@ body,
   flex-direction: column;
   align-items: flex-start;
   gap: 6px;
+}
+
+/* Empty Canvas Hint */
+.canvas-empty-hint {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ph-surface) 82%, transparent);
+  border: 1px dashed var(--ph-border-strong);
+  color: var(--ph-text-secondary);
+  font-size: var(--ph-text-sm);
+  backdrop-filter: blur(12px);
+}
+
+.canvas-empty-hint strong {
+  color: var(--ph-text-primary);
+  font-weight: 600;
+}
+
+/* Bottom-Center Floating Canvas Switcher Pill */
+.canvas-switcher-wrap {
+  position: fixed;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 95;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100vw - 320px);
+}
+
+.canvas-switcher-pill {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ph-surface) 88%, transparent);
+  border: 1px solid var(--ph-border-strong);
+  box-shadow: var(--ph-shadow-floating);
+  backdrop-filter: blur(16px) saturate(140%);
+  font-size: var(--ph-text-xs);
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.canvas-tab-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.canvas-tab-group:hover {
+  background: var(--ph-surface-elevated);
+}
+
+.canvas-tab-group.active {
+  background: var(--ph-accent-soft);
+  border-color: color-mix(in srgb, var(--ph-accent) 48%, transparent);
+}
+
+.canvas-tab-btn {
+  border: none;
+  background: transparent;
+  color: var(--ph-text-secondary);
+  cursor: pointer;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: var(--ph-text-xs);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.canvas-tab-group.active .canvas-tab-btn {
+  color: var(--ph-text-primary);
+  font-weight: 600;
+}
+
+.canvas-tab-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  padding-right: 5px;
+}
+
+.canvas-tab-mini {
+  border: none;
+  background: transparent;
+  color: var(--ph-text-secondary);
+  cursor: pointer;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.canvas-tab-mini:hover {
+  background: var(--ph-border);
+  color: var(--ph-text-primary);
+}
+
+.canvas-tab-mini-danger:hover {
+  color: var(--ph-danger);
+}
+
+.canvas-add-tab-btn {
+  border: 1px dashed var(--ph-border-strong);
+  background: transparent;
+  color: var(--ph-text-secondary);
+  cursor: pointer;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  line-height: 1;
+  flex-shrink: 0;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.canvas-add-tab-btn:hover {
+  background: var(--ph-surface-elevated);
+  border-color: var(--ph-accent);
+  color: var(--ph-text-primary);
+}
+
+.canvas-inline-form {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 2px;
+}
+
+.canvas-inline-input {
+  width: 112px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--ph-accent);
+  background: var(--ph-canvas-bg);
+  color: var(--ph-text-primary);
+  font-size: var(--ph-text-xs);
+  outline: none;
+}
+
+.canvas-inline-submit {
+  border: 1px solid color-mix(in srgb, var(--ph-accent) 45%, transparent);
+  background: var(--ph-accent-soft);
+  color: var(--ph-text-primary);
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-size: var(--ph-text-xs);
+  cursor: pointer;
+}
+
+.canvas-inline-submit:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.canvas-add-card-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ph-text-secondary);
+  cursor: pointer;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: var(--ph-text-xs);
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.canvas-add-card-btn:hover,
+.canvas-add-card-btn.active {
+  background: var(--ph-surface-elevated);
+  border-color: var(--ph-border-strong);
+  color: var(--ph-text-primary);
+}
+
+/* Add-Card Popover above Canvas Switcher */
+.canvas-widget-popover {
+  width: 300px;
+  max-width: calc(100vw - 32px);
+  padding: 12px;
+  border-radius: var(--ph-radius-md);
+  background: color-mix(in srgb, var(--ph-surface) 95%, transparent);
+  border: 1px solid var(--ph-border-strong);
+  box-shadow: var(--ph-shadow-floating);
+  backdrop-filter: blur(18px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.canvas-popover-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--ph-text-sm);
+  font-weight: 600;
+  color: var(--ph-text-primary);
+}
+
+.canvas-popover-empty {
+  font-size: var(--ph-text-xs);
+  color: var(--ph-text-muted);
+  padding: 6px 0;
+}
+
+.canvas-popover-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.canvas-popover-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: var(--ph-radius-sm);
+  background: var(--ph-surface-elevated);
+  border: 1px solid var(--ph-border);
+}
+
+.canvas-popover-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.canvas-popover-name {
+  font-size: var(--ph-text-xs);
+  font-weight: 500;
+  color: var(--ph-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.canvas-popover-kind {
+  font-family: var(--ph-font-mono);
+  font-size: 10px;
+  color: var(--ph-text-muted);
+}
+
+.canvas-popover-action {
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-size: var(--ph-text-xs);
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.canvas-popover-action-add {
+  border: 1px solid color-mix(in srgb, var(--ph-accent) 45%, transparent);
+  background: var(--ph-accent-soft);
+  color: var(--ph-text-primary);
+}
+
+.canvas-popover-action-add:hover {
+  border-color: var(--ph-accent);
+  background: color-mix(in srgb, var(--ph-accent) 28%, transparent);
+}
+
+.canvas-popover-action-remove {
+  border: 1px solid var(--ph-border-strong);
+  background: transparent;
+  color: var(--ph-text-secondary);
+}
+
+.canvas-popover-action-remove:hover {
+  border-color: color-mix(in srgb, var(--ph-danger) 48%, transparent);
+  color: var(--ph-danger);
 }
 
 /* Built-in Example Widget Gallery */

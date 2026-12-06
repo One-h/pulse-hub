@@ -15,6 +15,13 @@ pub const MAX_PACKAGE_BYTES: usize = 2 * 1024 * 1024;
 /// Cloud metadata IP explicitly blocked by security guardrails.
 pub const CLOUD_METADATA_HOST: &str = "169.254.169.254";
 
+/// Identifier of the built-in default canvas.
+pub const DEFAULT_CANVAS_ID: &str = "default";
+
+pub fn default_canvas_id() -> String {
+    DEFAULT_CANVAS_ID.to_string()
+}
+
 #[derive(Debug, Error)]
 pub enum WidgetPkgError {
     #[error("invalid manifest: {0}")]
@@ -151,9 +158,19 @@ pub struct BusEvent {
     pub source: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct CanvasInfo {
+    pub id: String,
+    pub name: String,
+    pub sort_order: i32,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct CanvasLayoutItem {
+    #[serde(default = "default_canvas_id")]
+    pub canvas_id: String,
     pub widget_id: String,
     pub x: f64,
     pub y: f64,

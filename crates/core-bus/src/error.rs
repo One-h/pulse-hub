@@ -17,6 +17,8 @@ pub enum BusError {
     Crypto(String),
     #[error("widget '{0}' not found")]
     WidgetNotFound(String),
+    #[error("invalid canvas operation: {0}")]
+    InvalidCanvas(String),
     #[error("io error: {0}")]
     Io(#[from] std::io::Error),
     #[error("lock poisoned")]

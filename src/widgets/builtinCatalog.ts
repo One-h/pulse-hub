@@ -132,6 +132,7 @@ export function computeNextWidgetLayout(
   existingBundles: WidgetBundleDto[],
   widgetId: string,
   defaultSize: WidgetSize,
+  canvasId = 'default',
 ): CanvasLayoutItem {
   const occupied = existingBundles
     .filter((b) => b.package.manifest.id !== widgetId)
@@ -176,6 +177,7 @@ export function computeNextWidgetLayout(
       );
       if (!overlaps) {
         return {
+          canvasId,
           widgetId,
           x,
           y,
@@ -189,6 +191,7 @@ export function computeNextWidgetLayout(
   }
 
   return {
+    canvasId,
     widgetId,
     x: 60,
     y: snapToGrid(80 + existingBundles.length * 40),
