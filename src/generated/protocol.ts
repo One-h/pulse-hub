@@ -83,6 +83,24 @@ export interface CanvasLayoutItem {
   zIndex: number;
 }
 
+export type EdgeDirection = 'left' | 'right' | 'top' | 'bottom';
+
+export interface EdgeSummonSlot {
+  enabled: boolean;
+  hotkey: string;
+  canvasId: string;
+  sizePercent: number;
+  autoHideOnBlur: boolean;
+  autoAdaptLayout: boolean;
+}
+
+export interface EdgeSummonConfig {
+  left: EdgeSummonSlot;
+  right: EdgeSummonSlot;
+  top: EdgeSummonSlot;
+  bottom: EdgeSummonSlot;
+}
+
 export interface DesktopSettings {
   alwaysOnTop: boolean;
   framelessGlass: boolean;
@@ -90,6 +108,7 @@ export interface DesktopSettings {
   globalHotkey: string;
   closeToTray: boolean;
   activeCanvasId: string;
+  edgeSummon: EdgeSummonConfig;
   maxActiveHtmlSandboxes: number;
 }
 

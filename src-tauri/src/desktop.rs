@@ -1,13 +1,19 @@
+use crate::edge_geometry::{
+    decide_edge_summon_action, should_auto_hide_on_blur, EdgeSummonAction, WindowPresentationMode,
+};
+use crate::platform;
 use crate::state::AppContext;
 use core_bus::EventBus;
+use serde::Serialize;
 use std::sync::atomic::Ordering;
+use std::time::Instant;
 use tauri::menu::{CheckMenuItemBuilder, Menu, MenuBuilder, MenuItemBuilder, SubmenuBuilder};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::window::{Effect, EffectState, EffectsBuilder};
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 use tauri_plugin_global_shortcut::{GlobalShortcut, ShortcutState};
 use tracing::{info, warn};
-use widget_pkg::{normalize_hotkey_spec, DesktopSettings, DEFAULT_CANVAS_ID};
+use widget_pkg::{normalize_hotkey_spec, DesktopSettings, EdgeDirection, DEFAULT_CANVAS_ID};
 
 pub const TRAY_ID: &str = "pulse-hub-tray";
 const MENU_TOGGLE_WINDOW: &str = "tray:toggle-window";
@@ -16,6 +22,13 @@ const MENU_FRAMELESS_GLASS: &str = "tray:frameless-glass";
 const MENU_OPEN_SETTINGS: &str = "tray:open-settings";
 const MENU_QUIT: &str = "tray:quit";
 const MENU_CANVAS_PREFIX: &str = "tray:canvas:";
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EdgeModeChangedPayload {
+    pub edge: Option<EdgeDirection>,
+    pub auto_adapt_layout: bool,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WindowToggleAction {
@@ -51,6 +64,19 @@ pub fn load_or_default_settings(ctx: &AppContext) -> DesktopSettings {
         .is_none()
     {
         settings.active_canvas_id = DEFAULT_CANVAS_ID.to_string();
+    }
+    for dir in EdgeDirection::ALL {
+        let slot = settings.edge_summon.slot_mut(dir);
+        if ctx
+            .bus
+            .store()
+            .get_canvas(&slot.canvas_id)
+            .ok()
+            .flatten()
+            .is_none()
+        {
+            slot.canvas_id = DEFAULT_CANVAS_ID.to_string();
+        }
     }
     settings
 }
@@ -90,6 +116,139 @@ fn update_hotkey_status(
     }
 }
 
+fn update_edge_hotkey_status(
+    ctx: &AppContext,
+    dir: EdgeDirection,
+    registered: bool,
+    shortcut: impl Into<String>,
+    error: Option<String>,
+) {
+    if let Ok(mut guard) = ctx.edge_hotkey_statuses.lock() {
+        let slot = guard.slot_mut(dir);
+        slot.registered = registered;
+        slot.shortcut = shortcut.into();
+        slot.error = error;
+    }
+}
+
+fn set_all_hotkeys_unavailable(ctx: &AppContext, settings: &DesktopSettings, error: &str) {
+    update_hotkey_status(
+        ctx,
+        false,
+        &settings.global_hotkey,
+        settings.global_hotkey_enabled.then(|| error.to_string()),
+    );
+    for dir in EdgeDirection::ALL {
+        let slot = settings.edge_summon.slot(dir);
+        update_edge_hotkey_status(
+            ctx,
+            dir,
+            false,
+            &slot.hotkey,
+            slot.enabled.then(|| error.to_string()),
+        );
+    }
+}
+
+#[derive(Debug)]
+struct ShortcutRegistrationFailure {
+    edge: Option<EdgeDirection>,
+    shortcut: String,
+    reason: String,
+}
+
+fn apply_shortcut_registrations(
+    ctx: &AppContext,
+    gs: &GlobalShortcut<tauri::Wry>,
+    settings: &DesktopSettings,
+    stop_on_error: bool,
+) -> Result<(), ShortcutRegistrationFailure> {
+    if settings.global_hotkey_enabled {
+        match normalize_hotkey_spec(&settings.global_hotkey) {
+            Ok(normalized) => {
+                if let Err(err) =
+                    gs.on_shortcut(normalized.as_str(), |app_handle, _shortcut, event| {
+                        if event.state == ShortcutState::Pressed {
+                            toggle_main_window(app_handle);
+                        }
+                    })
+                {
+                    let reason = err.to_string();
+                    update_hotkey_status(ctx, false, &normalized, Some(reason.clone()));
+                    if stop_on_error {
+                        return Err(ShortcutRegistrationFailure {
+                            edge: None,
+                            shortcut: normalized,
+                            reason,
+                        });
+                    }
+                } else {
+                    update_hotkey_status(ctx, true, &normalized, None);
+                    info!(shortcut = %normalized, "registered global hotkey");
+                }
+            }
+            Err(err) => {
+                let reason = err.to_string();
+                update_hotkey_status(ctx, false, &settings.global_hotkey, Some(reason.clone()));
+                if stop_on_error {
+                    return Err(ShortcutRegistrationFailure {
+                        edge: None,
+                        shortcut: settings.global_hotkey.clone(),
+                        reason,
+                    });
+                }
+            }
+        }
+    } else {
+        update_hotkey_status(ctx, false, &settings.global_hotkey, None);
+    }
+
+    for dir in EdgeDirection::ALL {
+        let slot = settings.edge_summon.slot(dir);
+        if !slot.enabled {
+            update_edge_hotkey_status(ctx, dir, false, &slot.hotkey, None);
+            continue;
+        }
+        match normalize_hotkey_spec(&slot.hotkey) {
+            Ok(normalized) => {
+                if let Err(err) =
+                    gs.on_shortcut(normalized.as_str(), move |app_handle, _shortcut, event| {
+                        if event.state == ShortcutState::Pressed {
+                            trigger_edge_summon(app_handle, dir);
+                        }
+                    })
+                {
+                    let reason = err.to_string();
+                    update_edge_hotkey_status(ctx, dir, false, &normalized, Some(reason.clone()));
+                    if stop_on_error {
+                        return Err(ShortcutRegistrationFailure {
+                            edge: Some(dir),
+                            shortcut: normalized,
+                            reason,
+                        });
+                    }
+                } else {
+                    update_edge_hotkey_status(ctx, dir, true, &normalized, None);
+                    info!(edge = dir.as_str(), shortcut = %normalized, "registered directional edge hotkey");
+                }
+            }
+            Err(err) => {
+                let reason = err.to_string();
+                update_edge_hotkey_status(ctx, dir, false, &slot.hotkey, Some(reason.clone()));
+                if stop_on_error {
+                    return Err(ShortcutRegistrationFailure {
+                        edge: Some(dir),
+                        shortcut: slot.hotkey.clone(),
+                        reason,
+                    });
+                }
+            }
+        }
+    }
+
+    Ok(())
+}
+
 pub fn sync_global_shortcut(
     app: &AppHandle,
     previous: Option<&DesktopSettings>,
@@ -99,8 +258,12 @@ pub fn sync_global_shortcut(
     let ctx = app.state::<AppContext>();
     let Some(gs) = app.try_state::<GlobalShortcut<tauri::Wry>>() else {
         let msg = "当前系统环境不支持全局快捷键注册".to_string();
-        update_hotkey_status(&ctx, false, &next.global_hotkey, Some(msg.clone()));
-        return if strict && next.global_hotkey_enabled {
+        set_all_hotkeys_unavailable(&ctx, next, &msg);
+        let any_enabled = next.global_hotkey_enabled
+            || EdgeDirection::ALL
+                .iter()
+                .any(|d| next.edge_summon.slot(*d).enabled);
+        return if strict && any_enabled {
             Err(msg)
         } else {
             Ok(())
@@ -111,34 +274,78 @@ pub fn sync_global_shortcut(
         warn!(error = %err, "failed to unregister previous global shortcuts");
     }
 
-    if !next.global_hotkey_enabled {
-        update_hotkey_status(&ctx, false, &next.global_hotkey, None);
-        return Ok(());
-    }
-
-    let normalized = normalize_hotkey_spec(&next.global_hotkey).map_err(|e| e.to_string())?;
-    if let Err(err) = gs.register(normalized.as_str()) {
-        // Attempt to restore previous working shortcut so user never loses hotkey support on conflict
-        let mut restored = false;
-        if let Some(prev) = previous.filter(|p| p.global_hotkey_enabled) {
-            if let Ok(prev_norm) = normalize_hotkey_spec(&prev.global_hotkey) {
-                if gs.register(prev_norm.as_str()).is_ok() {
-                    restored = true;
-                    update_hotkey_status(&ctx, true, prev_norm, Some(err.to_string()));
+    match apply_shortcut_registrations(&ctx, &gs, next, strict) {
+        Ok(()) => Ok(()),
+        Err(failure) => {
+            if let Err(err) = gs.unregister_all() {
+                warn!(error = %err, "failed to clean partial shortcuts on rollback");
+            }
+            if let Some(prev) = previous {
+                let _ = apply_shortcut_registrations(&ctx, &gs, prev, false);
+            }
+            let target_label = match failure.edge {
+                Some(dir) => format!("{}快捷键", dir.label_zh()),
+                None => "主全局快捷键".to_string(),
+            };
+            match failure.edge {
+                Some(dir) => {
+                    if let Ok(mut guard) = ctx.edge_hotkey_statuses.lock() {
+                        guard.slot_mut(dir).error = Some(failure.reason.clone());
+                    }
+                }
+                None => {
+                    if let Ok(mut guard) = ctx.hotkey_status.lock() {
+                        guard.error = Some(failure.reason.clone());
+                    }
                 }
             }
+            Err(format!(
+                "{target_label} '{}' 注册失败（可能与系统或其它应用冲突）：{}",
+                failure.shortcut, failure.reason
+            ))
         }
-        if !restored {
-            update_hotkey_status(&ctx, false, &normalized, Some(err.to_string()));
-        }
-        return Err(format!(
-            "全局快捷键 '{normalized}' 注册失败（可能与系统或其它应用冲突）：{err}"
-        ));
     }
+}
 
-    update_hotkey_status(&ctx, true, &normalized, None);
-    info!(shortcut = %normalized, "registered global hotkey");
-    Ok(())
+pub fn emit_edge_mode_changed(
+    app: &AppHandle,
+    settings: &DesktopSettings,
+    edge: Option<EdgeDirection>,
+) {
+    let auto_adapt_layout = edge
+        .map(|d| settings.edge_summon.slot(d).auto_adapt_layout)
+        .unwrap_or(false);
+    let _ = app.emit(
+        "edge-mode-changed",
+        EdgeModeChangedPayload {
+            edge,
+            auto_adapt_layout,
+        },
+    );
+}
+
+fn restore_standard_mode_if_needed(app: &AppHandle, settings: &DesktopSettings) -> bool {
+    let ctx = app.state::<AppContext>();
+    let snapshot = {
+        let Ok(mut pres) = ctx.presentation.lock() else {
+            return false;
+        };
+        if !matches!(pres.mode, WindowPresentationMode::EdgeDrawer(_)) {
+            return false;
+        }
+        pres.mode = WindowPresentationMode::Standard;
+        pres.last_summon_at = None;
+        pres.saved_standard_geometry.take()
+    };
+
+    if let Some(window) = app.get_webview_window("main") {
+        platform::configure_edge_workspace_behavior(&window, false);
+        if let Some(geom) = snapshot {
+            platform::restore_window_snapshot(&window, geom);
+        }
+    }
+    emit_edge_mode_changed(app, settings, None);
+    true
 }
 
 pub fn show_main_window(app: &AppHandle) {
@@ -174,6 +381,11 @@ pub fn toggle_main_window(app: &AppHandle) {
     let settings = load_or_default_settings(&ctx);
     let bus_hidden = ctx.bus.is_window_hidden();
 
+    if restore_standard_mode_if_needed(app, &settings) {
+        show_main_window(app);
+        return;
+    }
+
     let (visible, minimized, focused) = match app.get_webview_window("main") {
         Some(win) => (
             win.is_visible().unwrap_or(!bus_hidden),
@@ -195,6 +407,125 @@ pub fn toggle_main_window(app: &AppHandle) {
     }
 }
 
+pub fn trigger_edge_summon(app: &AppHandle, edge: EdgeDirection) {
+    summon_edge_with_options(app, Some(edge), true);
+}
+
+pub fn summon_edge_with_options(
+    app: &AppHandle,
+    edge: Option<EdgeDirection>,
+    require_enabled: bool,
+) {
+    let ctx = app.state::<AppContext>();
+    let settings = load_or_default_settings(&ctx);
+
+    let Some(target_edge) = edge else {
+        restore_standard_mode_if_needed(app, &settings);
+        show_main_window(app);
+        return;
+    };
+
+    let slot = settings.edge_summon.slot(target_edge).clone();
+    if require_enabled && !slot.enabled {
+        return;
+    }
+
+    let bus_hidden = ctx.bus.is_window_hidden();
+    let mode = ctx
+        .presentation
+        .lock()
+        .map(|g| g.mode)
+        .unwrap_or(WindowPresentationMode::Standard);
+
+    let (visible, minimized) = match app.get_webview_window("main") {
+        Some(win) => (
+            win.is_visible().unwrap_or(!bus_hidden),
+            win.is_minimized().unwrap_or(false),
+        ),
+        None => (!bus_hidden, false),
+    };
+
+    if require_enabled
+        && decide_edge_summon_action(bus_hidden, visible, minimized, mode, target_edge)
+            == EdgeSummonAction::Hide
+    {
+        hide_main_window(app);
+        return;
+    }
+
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+
+    let captured_standard = if matches!(mode, WindowPresentationMode::Standard) {
+        platform::capture_window_snapshot(&window)
+    } else {
+        None
+    };
+
+    if let Ok(mut pres) = ctx.presentation.lock() {
+        if matches!(pres.mode, WindowPresentationMode::Standard)
+            && pres.saved_standard_geometry.is_none()
+        {
+            pres.saved_standard_geometry = captured_standard;
+        }
+        pres.mode = WindowPresentationMode::EdgeDrawer(target_edge);
+        pres.last_summon_at = Some(Instant::now());
+    }
+
+    if settings.active_canvas_id != slot.canvas_id {
+        if let Err(err) = switch_active_canvas(app, &slot.canvas_id) {
+            warn!(
+                error = %err,
+                canvas_id = %slot.canvas_id,
+                edge = target_edge.as_str(),
+                "failed to switch edge-bound canvas"
+            );
+        }
+    }
+
+    platform::configure_edge_workspace_behavior(&window, true);
+    if let Some(placement) = platform::compute_target_edge_placement(
+        app,
+        &window,
+        target_edge,
+        slot.size_percent,
+        settings.frameless_glass,
+    ) {
+        platform::apply_window_placement(&window, placement);
+    }
+
+    if let Ok(mut pres) = ctx.presentation.lock() {
+        pres.last_summon_at = Some(Instant::now());
+    }
+
+    emit_edge_mode_changed(app, &settings, Some(target_edge));
+    show_main_window(app);
+}
+
+pub fn handle_window_focus_change(app: &AppHandle, focused: bool) {
+    let _ = app.emit("window-focus-changed", focused);
+    if focused {
+        return;
+    }
+    let ctx = app.state::<AppContext>();
+    let settings = load_or_default_settings(&ctx);
+    let bus_hidden = ctx.bus.is_window_hidden();
+    let (mode, elapsed_ms) = match ctx.presentation.lock() {
+        Ok(pres) => (
+            pres.mode,
+            pres.last_summon_at
+                .map(|t| t.elapsed().as_millis())
+                .unwrap_or(u128::MAX),
+        ),
+        Err(_) => return,
+    };
+
+    if should_auto_hide_on_blur(mode, &settings, bus_hidden, elapsed_ms) {
+        hide_main_window(app);
+    }
+}
+
 pub fn persist_and_apply_settings(
     app: &AppHandle,
     next: DesktopSettings,
@@ -203,9 +534,18 @@ pub fn persist_and_apply_settings(
     let prev = load_or_default_settings(&ctx);
     let normalized = next.normalized().map_err(|e| e.to_string())?;
 
-    if prev.global_hotkey_enabled != normalized.global_hotkey_enabled
+    let hotkeys_changed = prev.global_hotkey_enabled != normalized.global_hotkey_enabled
         || prev.global_hotkey != normalized.global_hotkey
-    {
+        || prev.edge_summon.left.enabled != normalized.edge_summon.left.enabled
+        || prev.edge_summon.left.hotkey != normalized.edge_summon.left.hotkey
+        || prev.edge_summon.right.enabled != normalized.edge_summon.right.enabled
+        || prev.edge_summon.right.hotkey != normalized.edge_summon.right.hotkey
+        || prev.edge_summon.top.enabled != normalized.edge_summon.top.enabled
+        || prev.edge_summon.top.hotkey != normalized.edge_summon.top.hotkey
+        || prev.edge_summon.bottom.enabled != normalized.edge_summon.bottom.enabled
+        || prev.edge_summon.bottom.hotkey != normalized.edge_summon.bottom.hotkey;
+
+    if hotkeys_changed {
         sync_global_shortcut(app, Some(&prev), &normalized, true)?;
     }
 
@@ -217,6 +557,15 @@ pub fn persist_and_apply_settings(
 
     if let Some(window) = app.get_webview_window("main") {
         apply_window_settings(&window, &saved);
+    }
+
+    let active_edge = ctx
+        .presentation
+        .lock()
+        .ok()
+        .and_then(|pres| pres.mode.active_edge());
+    if let Some(edge) = active_edge {
+        emit_edge_mode_changed(app, &saved, Some(edge));
     }
 
     refresh_tray_menu(app);
@@ -382,17 +731,11 @@ pub fn setup_desktop(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>>
         apply_window_settings(&window, &settings);
     }
 
-    let gs_plugin = tauri_plugin_global_shortcut::Builder::new()
-        .with_handler(|app_handle, _shortcut, event| {
-            if event.state == ShortcutState::Pressed {
-                toggle_main_window(app_handle);
-            }
-        })
-        .build();
+    let gs_plugin = tauri_plugin_global_shortcut::Builder::new().build();
 
     if let Err(err) = handle.plugin(gs_plugin) {
         warn!(error = %err, "global shortcut plugin unavailable on this platform session");
-        update_hotkey_status(&ctx, false, &settings.global_hotkey, Some(err.to_string()));
+        set_all_hotkeys_unavailable(&ctx, &settings, &err.to_string());
     } else if let Err(err) = sync_global_shortcut(handle, None, &settings, false) {
         warn!(error = %err, "initial global shortcut registration failed");
     }

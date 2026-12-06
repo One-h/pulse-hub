@@ -1,5 +1,6 @@
 use crate::state::{
-    write_widget_to_disk, ActiveAcpSession, AppContext, HotkeyRuntimeStatus, RuntimeInfo,
+    write_widget_to_disk, ActiveAcpSession, AppContext, EdgeHotkeysStatus, HotkeyRuntimeStatus,
+    RuntimeInfo, WindowPresentationState,
 };
 use core_bus::{
     bind_local_listener, build_bus_router, BusServerState, EncryptedSqliteSecretResolver, EventBus,
@@ -226,9 +227,32 @@ pub fn init_app_context() -> AppContext {
     let initial_settings = bus.store().load_desktop_settings().unwrap_or_default();
     let hotkey_status = Arc::new(StdMutex::new(HotkeyRuntimeStatus {
         registered: false,
-        shortcut: initial_settings.global_hotkey,
+        shortcut: initial_settings.global_hotkey.clone(),
         error: None,
     }));
+    let edge_hotkey_statuses = Arc::new(StdMutex::new(EdgeHotkeysStatus {
+        left: HotkeyRuntimeStatus {
+            registered: false,
+            shortcut: initial_settings.edge_summon.left.hotkey.clone(),
+            error: None,
+        },
+        right: HotkeyRuntimeStatus {
+            registered: false,
+            shortcut: initial_settings.edge_summon.right.hotkey.clone(),
+            error: None,
+        },
+        top: HotkeyRuntimeStatus {
+            registered: false,
+            shortcut: initial_settings.edge_summon.top.hotkey.clone(),
+            error: None,
+        },
+        bottom: HotkeyRuntimeStatus {
+            registered: false,
+            shortcut: initial_settings.edge_summon.bottom.hotkey.clone(),
+            error: None,
+        },
+    }));
+    let presentation = Arc::new(StdMutex::new(WindowPresentationState::default()));
 
     AppContext {
         bus,
@@ -244,6 +268,8 @@ pub fn init_app_context() -> AppContext {
         export_dir,
         quitting: Arc::new(AtomicBool::new(false)),
         hotkey_status,
+        edge_hotkey_statuses,
+        presentation,
     }
 }
 

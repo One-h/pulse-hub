@@ -4,8 +4,8 @@ use serde_json::Value;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use widget_pkg::{
-    CanvasInfo, CanvasLayoutItem, DesktopSettings, WidgetConfigRecord, WidgetPackage,
-    WidgetStateRecord, DEFAULT_CANVAS_ID,
+    CanvasInfo, CanvasLayoutItem, DesktopSettings, EdgeDirection, WidgetConfigRecord,
+    WidgetPackage, WidgetStateRecord, DEFAULT_CANVAS_ID,
 };
 
 const DESKTOP_SETTINGS_KEY: &str = "desktop_settings";
@@ -550,6 +550,16 @@ impl StateStore {
                 normalized.active_canvas_id
             )));
         }
+        for dir in EdgeDirection::ALL {
+            let cid = &normalized.edge_summon.slot(dir).canvas_id;
+            if self.get_canvas(cid)?.is_none() {
+                return Err(BusError::InvalidCanvas(format!(
+                    "edge '{}' bound canvas '{}' does not exist",
+                    dir.as_str(),
+                    cid
+                )));
+            }
+        }
         let value_json = serde_json::to_string(&normalized)?;
         let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
         conn.execute(
@@ -696,24 +706,48 @@ mod tests {
             store
                 .create_canvas("focus", "专注雷达")
                 .expect("create focus canvas");
+            store
+                .create_canvas("ops", "监控看板")
+                .expect("create ops canvas");
+            let mut settings = DesktopSettings {
+                always_on_top: true,
+                frameless_glass: true,
+                global_hotkey_enabled: true,
+                global_hotkey: "alt+space".into(),
+                close_to_tray: true,
+                active_canvas_id: "focus".into(),
+                ..DesktopSettings::default()
+            };
+            settings.edge_summon.left.enabled = true;
+            settings.edge_summon.left.hotkey = "cmdorctrl+alt+left".into();
+            settings.edge_summon.left.canvas_id = "focus".into();
+            settings.edge_summon.left.size_percent = 28;
+            settings.edge_summon.left.auto_hide_on_blur = false;
+            settings.edge_summon.right.enabled = true;
+            settings.edge_summon.right.hotkey = "cmdorctrl+alt+right".into();
+            settings.edge_summon.right.canvas_id = "ops".into();
+            settings.edge_summon.right.size_percent = 40;
+            settings.edge_summon.top.auto_adapt_layout = false;
+            settings.max_active_html_sandboxes = 6;
+
             let saved = store
-                .save_desktop_settings(
-                    &DesktopSettings {
-                        always_on_top: true,
-                        frameless_glass: true,
-                        global_hotkey_enabled: true,
-                        global_hotkey: "alt+space".into(),
-                        close_to_tray: true,
-                        active_canvas_id: "focus".into(),
-                        max_active_html_sandboxes: 6,
-                    },
-                    9999,
-                )
+                .save_desktop_settings(&settings, 9999)
                 .expect("save settings");
             assert!(saved.always_on_top);
             assert!(saved.frameless_glass);
             assert_eq!(saved.global_hotkey, "Alt+Space");
             assert_eq!(saved.active_canvas_id, "focus");
+            assert!(saved.edge_summon.left.enabled);
+            assert_eq!(
+                saved.edge_summon.left.hotkey,
+                "CommandOrControl+Alt+ArrowLeft"
+            );
+            assert_eq!(saved.edge_summon.left.canvas_id, "focus");
+            assert_eq!(saved.edge_summon.left.size_percent, 28);
+            assert!(!saved.edge_summon.left.auto_hide_on_blur);
+            assert_eq!(saved.edge_summon.right.canvas_id, "ops");
+            assert_eq!(saved.edge_summon.right.size_percent, 40);
+            assert!(!saved.edge_summon.top.auto_adapt_layout);
         }
 
         let reopened = StateStore::open_file(&db_path).expect("reopen store");
@@ -726,6 +760,18 @@ mod tests {
         assert_eq!(loaded.global_hotkey, "Alt+Space");
         assert!(loaded.close_to_tray);
         assert_eq!(loaded.active_canvas_id, "focus");
+        assert!(loaded.edge_summon.left.enabled);
+        assert_eq!(
+            loaded.edge_summon.left.hotkey,
+            "CommandOrControl+Alt+ArrowLeft"
+        );
+        assert_eq!(loaded.edge_summon.left.canvas_id, "focus");
+        assert_eq!(loaded.edge_summon.left.size_percent, 28);
+        assert!(!loaded.edge_summon.left.auto_hide_on_blur);
+        assert!(loaded.edge_summon.right.enabled);
+        assert_eq!(loaded.edge_summon.right.canvas_id, "ops");
+        assert_eq!(loaded.edge_summon.right.size_percent, 40);
+        assert!(!loaded.edge_summon.top.auto_adapt_layout);
         assert_eq!(loaded.max_active_html_sandboxes, 6);
 
         let _ = std::fs::remove_dir_all(&dir);

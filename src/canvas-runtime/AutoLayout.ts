@@ -1,4 +1,4 @@
-import type { CanvasLayoutItem, WidgetBundleDto } from '../generated/protocol';
+import type { CanvasLayoutItem, EdgeDirection, WidgetBundleDto } from '../generated/protocol';
 import { snapToGrid } from './Viewport';
 
 export type AutoLayoutStrategy = 'grid' | 'masonry' | 'focus';
@@ -107,5 +107,81 @@ export function computeAutoLayout(
       visible: true,
       zIndex: idx + 1,
     };
+  });
+}
+
+/**
+ * Compute a non-destructive viewport-adapted layout when the single window is docked to a
+ * vertical (left/right) or horizontal (top/bottom) screen edge drawer.
+ */
+export function computeEdgeAdaptedLayout(
+  bundles: WidgetBundleDto[],
+  edge: EdgeDirection,
+  viewportWidth: number,
+  viewportHeight: number,
+  canvasId = 'default',
+): CanvasLayoutItem[] {
+  const visible = bundles
+    .filter((b): b is WidgetBundleDto & { layout: CanvasLayoutItem } =>
+      Boolean(b.layout && b.layout.visible),
+    )
+    .slice()
+    .sort((a, b) => {
+      if (edge === 'left' || edge === 'right') {
+        return a.layout.y - b.layout.y || a.layout.x - b.layout.x || a.layout.zIndex - b.layout.zIndex;
+      }
+      return a.layout.x - b.layout.x || a.layout.y - b.layout.y || a.layout.zIndex - b.layout.zIndex;
+    });
+
+  if (visible.length === 0) return [];
+
+  const padX = 16;
+  const gap = 14;
+  const safeW = Math.max(260, Math.round(viewportWidth));
+  const safeH = Math.max(200, Math.round(viewportHeight));
+
+  if (edge === 'left' || edge === 'right') {
+    const usableW = Math.max(220, safeW - padX * 2);
+    let curY = 66;
+    return visible.map((b, idx) => {
+      const actionsHeight = (b.package.manifest.actions?.length ?? 0) > 0 ? 36 : 0;
+      const w = usableW <= 540 ? usableW : Math.min(usableW, Math.max(b.layout.w, 440));
+      const h = b.layout.h;
+      const item: CanvasLayoutItem = {
+        canvasId,
+        widgetId: b.package.manifest.id,
+        x: padX,
+        y: curY,
+        w,
+        h,
+        visible: true,
+        zIndex: idx + 1,
+      };
+      curY += h + HEADER_H + actionsHeight + gap;
+      return item;
+    });
+  }
+
+  // Horizontal edge (top / bottom): lay cards out in a single horizontal strip fitted to drawer height
+  const topY = 58;
+  const bottomReserve = 62;
+  let curX = padX;
+  return visible.map((b, idx) => {
+    const actionsHeight = (b.package.manifest.actions?.length ?? 0) > 0 ? 36 : 0;
+    const maxContentH = Math.max(104, safeH - topY - bottomReserve - HEADER_H - actionsHeight);
+    const w = Math.min(b.layout.w, Math.max(220, safeW - padX * 2));
+    const h = Math.min(b.layout.h, maxContentH);
+    const item: CanvasLayoutItem = {
+      canvasId,
+      widgetId: b.package.manifest.id,
+      x: curX,
+      y: topY,
+      w,
+      h,
+      visible: true,
+      zIndex: idx + 1,
+    };
+    curX += w + gap;
+    return item;
   });
 }

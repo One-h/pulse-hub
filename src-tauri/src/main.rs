@@ -3,13 +3,15 @@
 mod bootstrap;
 mod commands;
 mod desktop;
+mod edge_geometry;
+mod platform;
 mod state;
 
 use state::AppContext;
 use std::sync::atomic::Ordering;
 #[cfg(target_os = "macos")]
 use tauri::RunEvent;
-use tauri::{Emitter, Manager, WindowEvent};
+use tauri::{Manager, WindowEvent};
 
 fn main() {
     tracing_subscriber::fmt()
@@ -25,8 +27,7 @@ fn main() {
         .setup(|app| desktop::setup_desktop(app))
         .on_window_event(move |window, event| match event {
             WindowEvent::Focused(focused) => {
-                // Unfocused != hidden: keep rendering on floating wall, only hint low-power FPS
-                let _ = window.emit("window-focus-changed", focused);
+                desktop::handle_window_focus_change(window.app_handle(), *focused);
             }
             WindowEvent::CloseRequested { api, .. } => {
                 let state = window.state::<AppContext>();
@@ -47,6 +48,7 @@ fn main() {
             commands::get_desktop_state,
             commands::update_desktop_settings,
             commands::toggle_window_visibility,
+            commands::summon_edge,
             commands::list_canvases,
             commands::create_canvas,
             commands::rename_canvas,
@@ -85,7 +87,7 @@ fn main() {
             ..
         } = _event
         {
-            desktop::show_main_window(_app_handle);
+            desktop::summon_edge_with_options(_app_handle, None, false);
         }
     });
 }

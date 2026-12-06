@@ -1,0 +1,244 @@
+use crate::edge_geometry::{
+    compute_edge_drawer_placement, normalize_cursor_for_monitors, physical_to_logical_rect,
+    sanitize_scale_factor, select_monitor_index, EdgeWindowPlacement, MonitorGeometryInput, RectPx,
+    WindowGeometrySnapshot,
+};
+#[cfg(target_os = "macos")]
+use tauri::Manager;
+use tauri::{
+    AppHandle, LogicalPosition, LogicalSize, Monitor, PhysicalPosition, PhysicalSize, Position,
+    Size, WebviewWindow,
+};
+use widget_pkg::EdgeDirection;
+
+const MAX_REASONABLE_FRAME_INSET: u32 = 96;
+
+#[cfg(target_os = "macos")]
+const USE_LOGICAL_DESKTOP_COORDS: bool = true;
+#[cfg(not(target_os = "macos"))]
+const USE_LOGICAL_DESKTOP_COORDS: bool = false;
+
+fn monitor_to_input(monitor: &Monitor, is_primary: bool) -> MonitorGeometryInput {
+    let scale = sanitize_scale_factor(monitor.scale_factor());
+    let raw_bounds = RectPx {
+        x: monitor.position().x,
+        y: monitor.position().y,
+        width: monitor.size().width,
+        height: monitor.size().height,
+    };
+    let raw_work = RectPx {
+        x: monitor.work_area().position.x,
+        y: monitor.work_area().position.y,
+        width: monitor.work_area().size.width,
+        height: monitor.work_area().size.height,
+    };
+
+    if USE_LOGICAL_DESKTOP_COORDS {
+        MonitorGeometryInput {
+            bounds: physical_to_logical_rect(raw_bounds, scale),
+            work_area: physical_to_logical_rect(raw_work, scale),
+            scale_factor: scale,
+            is_primary,
+        }
+    } else {
+        MonitorGeometryInput {
+            bounds: raw_bounds,
+            work_area: raw_work,
+            scale_factor: scale,
+            is_primary,
+        }
+    }
+}
+
+fn same_monitor(a: &Monitor, b: &Monitor) -> bool {
+    a.position().x == b.position().x
+        && a.position().y == b.position().y
+        && a.size().width == b.size().width
+        && a.size().height == b.size().height
+}
+
+/// Measure window decoration frame insets in the active coordinate unit (`(0, 0)` when frameless).
+pub fn estimate_frame_insets(window: &WebviewWindow, frameless: bool) -> (u32, u32) {
+    if frameless {
+        return (0, 0);
+    }
+    let Ok(outer) = window.outer_size() else {
+        return (0, 0);
+    };
+    let Ok(inner) = window.inner_size() else {
+        return (0, 0);
+    };
+    let scale = if USE_LOGICAL_DESKTOP_COORDS {
+        sanitize_scale_factor(window.scale_factor().unwrap_or(1.0))
+    } else {
+        1.0
+    };
+    let dx = ((outer.width.saturating_sub(inner.width) as f64) / scale).round() as u32;
+    let dy = ((outer.height.saturating_sub(inner.height) as f64) / scale).round() as u32;
+    (
+        dx.min(MAX_REASONABLE_FRAME_INSET),
+        dy.min(MAX_REASONABLE_FRAME_INSET),
+    )
+}
+
+/// Resolve the edge-docked window placement on the monitor currently containing the cursor
+/// (falling back to the window's current monitor or the primary monitor).
+pub fn compute_target_edge_placement(
+    app: &AppHandle,
+    window: &WebviewWindow,
+    edge: EdgeDirection,
+    size_percent: u8,
+    frameless: bool,
+) -> Option<EdgeWindowPlacement> {
+    let monitors = app.available_monitors().ok()?;
+    if monitors.is_empty() {
+        return None;
+    }
+
+    let primary = app.primary_monitor().ok().flatten();
+    let current = window.current_monitor().ok().flatten();
+    let primary_scale = primary
+        .as_ref()
+        .map(|m| sanitize_scale_factor(m.scale_factor()))
+        .unwrap_or_else(|| sanitize_scale_factor(monitors[0].scale_factor()));
+
+    let inputs: Vec<MonitorGeometryInput> = monitors
+        .iter()
+        .map(|m| {
+            let is_primary = primary.as_ref().is_some_and(|p| same_monitor(m, p));
+            monitor_to_input(m, is_primary)
+        })
+        .collect();
+
+    let current_idx = current
+        .as_ref()
+        .and_then(|c| monitors.iter().position(|m| same_monitor(m, c)));
+
+    let cursor = app.cursor_position().ok().map(|pos| {
+        normalize_cursor_for_monitors(pos.x, pos.y, primary_scale, USE_LOGICAL_DESKTOP_COORDS)
+    });
+
+    let target_idx = select_monitor_index(&inputs, cursor, current_idx)?;
+    let target = inputs[target_idx];
+    let frame_insets = estimate_frame_insets(window, frameless);
+
+    Some(compute_edge_drawer_placement(
+        target.work_area,
+        target.scale_factor,
+        edge,
+        size_percent,
+        frame_insets,
+        USE_LOGICAL_DESKTOP_COORDS,
+    ))
+}
+
+/// Snapshot current regular window position & inner size before entering edge drawer mode.
+pub fn capture_window_snapshot(window: &WebviewWindow) -> Option<WindowGeometrySnapshot> {
+    let pos = window.outer_position().ok()?;
+    let size = window.inner_size().ok()?;
+    if size.width == 0 || size.height == 0 {
+        return None;
+    }
+    if USE_LOGICAL_DESKTOP_COORDS {
+        let scale = sanitize_scale_factor(window.scale_factor().unwrap_or(1.0));
+        let logical_pos = pos.to_logical::<f64>(scale);
+        let logical_size = size.to_logical::<f64>(scale);
+        Some(WindowGeometrySnapshot {
+            x: logical_pos.x.round() as i32,
+            y: logical_pos.y.round() as i32,
+            width: logical_size.width.round().max(1.0) as u32,
+            height: logical_size.height.round().max(1.0) as u32,
+            is_logical: true,
+        })
+    } else {
+        Some(WindowGeometrySnapshot {
+            x: pos.x,
+            y: pos.y,
+            width: size.width,
+            height: size.height,
+            is_logical: false,
+        })
+    }
+}
+
+fn set_window_rect(
+    window: &WebviewWindow,
+    x: i32,
+    y: i32,
+    width: u32,
+    height: u32,
+    is_logical: bool,
+) {
+    if is_logical {
+        let pos = Position::Logical(LogicalPosition::new(f64::from(x), f64::from(y)));
+        let size = Size::Logical(LogicalSize::new(f64::from(width), f64::from(height)));
+        let _ = window.set_position(pos);
+        let _ = window.set_size(size);
+        let _ = window.set_position(pos);
+    } else {
+        // Position first so cross-monitor DPI shifts settle before applying target physical size
+        let pos = Position::Physical(PhysicalPosition::new(x, y));
+        let size = Size::Physical(PhysicalSize::new(width, height));
+        let _ = window.set_position(pos);
+        let _ = window.set_size(size);
+        let _ = window.set_position(pos);
+    }
+}
+
+pub fn apply_window_placement(window: &WebviewWindow, placement: EdgeWindowPlacement) {
+    set_window_rect(
+        window,
+        placement.x,
+        placement.y,
+        placement.inner_width,
+        placement.inner_height,
+        placement.is_logical,
+    );
+}
+
+pub fn restore_window_snapshot(window: &WebviewWindow, snapshot: WindowGeometrySnapshot) {
+    set_window_rect(
+        window,
+        snapshot.x,
+        snapshot.y,
+        snapshot.width,
+        snapshot.height,
+        snapshot.is_logical,
+    );
+}
+
+/// Configure workspace/Space behavior so edge drawers follow across virtual desktops
+/// and macOS fullscreen Spaces without jumping back to Desktop 1.
+pub fn configure_edge_workspace_behavior(window: &WebviewWindow, edge_active: bool) {
+    let _ = window.set_visible_on_all_workspaces(edge_active);
+
+    #[cfg(target_os = "macos")]
+    {
+        let win_clone = window.clone();
+        let _ = window.app_handle().run_on_main_thread(move || {
+            if let Ok(ptr) = win_clone.ns_window() {
+                if !ptr.is_null() {
+                    // SAFETY: executed on macOS AppKit main thread with live NSWindow pointer from Tauri
+                    let ns_window = unsafe { &*(ptr.cast::<objc2_app_kit::NSWindow>()) };
+                    let mut behavior = ns_window.collectionBehavior();
+                    if edge_active {
+                        behavior
+                            .remove(objc2_app_kit::NSWindowCollectionBehavior::FullScreenPrimary);
+                        behavior
+                            .remove(objc2_app_kit::NSWindowCollectionBehavior::MoveToActiveSpace);
+                        behavior.insert(
+                            objc2_app_kit::NSWindowCollectionBehavior::CanJoinAllSpaces
+                                | objc2_app_kit::NSWindowCollectionBehavior::FullScreenAuxiliary,
+                        );
+                    } else {
+                        behavior
+                            .remove(objc2_app_kit::NSWindowCollectionBehavior::FullScreenAuxiliary);
+                        behavior
+                            .remove(objc2_app_kit::NSWindowCollectionBehavior::CanJoinAllSpaces);
+                    }
+                    ns_window.setCollectionBehavior(behavior);
+                }
+            }
+        });
+    }
+}

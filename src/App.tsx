@@ -54,6 +54,7 @@ import type {
   CanvasInfo,
   CanvasLayoutItem,
   DesktopSettings,
+  EdgeDirection,
   RuntimeInfo,
   SandboxVerifyRequest,
   WidgetBundleDto,
@@ -69,9 +70,12 @@ import {
 import {
   applyFramelessGlassToDom,
   DEFAULT_DESKTOP_SETTINGS,
+  EDGE_DIRECTION_META,
+  findHotkeyConflict,
   loadPreviewDesktopSettings,
   savePreviewDesktopSettings,
   type DesktopStateDto,
+  type EdgeHotkeysStatus,
 } from './theme/desktopConfig';
 import {
   applyThemeTokensToDom,
@@ -139,6 +143,9 @@ export const App: React.FC = () => {
 
   const [hotkeyRegistered, setHotkeyRegistered] = useState(false);
   const [hotkeyError, setHotkeyError] = useState<string | null>(null);
+  const [edgeHotkeys, setEdgeHotkeys] = useState<EdgeHotkeysStatus | null>(null);
+  const [edgeErrors, setEdgeErrors] = useState<Partial<Record<EdgeDirection, string>>>({});
+  const [activeEdge, setActiveEdge] = useState<EdgeDirection | null>(null);
 
   const demoLayoutsByCanvasRef = useRef<Record<string, CanvasLayoutItem[]>>(
     isTauriRuntime() ? {} : loadPreviewLayoutsByCanvas(),
@@ -320,6 +327,8 @@ export const App: React.FC = () => {
       }
       setHotkeyRegistered(dto.hotkeyRegistered);
       setHotkeyError(dto.hotkeyError ?? null);
+      setEdgeHotkeys(dto.edgeHotkeys ?? null);
+      setActiveEdge(dto.activeEdge ?? null);
       setNativeWindowHidden(dto.windowHidden);
       return dto;
     } catch {
@@ -713,6 +722,12 @@ export const App: React.FC = () => {
           commitDesktopSettingsState(resolved, prevCanvasId);
           void refreshDesktopState();
         });
+        await registerListener<{ edge: EdgeDirection | null; autoAdaptLayout: boolean }>(
+          'edge-mode-changed',
+          (payload) => {
+            setActiveEdge(payload.edge ?? null);
+          },
+        );
         await registerListener<string>('canvas-switched', (canvasId) => {
           const sync = canvasSyncRef.current;
           if (sync && !sync.shouldAcceptExternalCanvasSwitch(canvasId)) {
@@ -752,15 +767,46 @@ export const App: React.FC = () => {
     showToast,
   ]);
 
-  const handleUpdateDesktopSettings = async (next: DesktopSettings): Promise<boolean> => {
+  const handleUpdateDesktopSettings = async (
+    nextOrUpdater: DesktopSettings | ((prev: DesktopSettings) => DesktopSettings),
+    targetEdge: EdgeDirection | null = null,
+  ): Promise<boolean> => {
+    const prevSnapshot = desktopSettingsRef.current;
+    const next =
+      typeof nextOrUpdater === 'function' ? nextOrUpdater(prevSnapshot) : nextOrUpdater;
+
     if (!isTauriRuntime()) {
+      const conflict = findHotkeyConflict(next);
+      if (conflict) {
+        if (conflict.edge) {
+          setEdgeErrors((prev) => ({ ...prev, [conflict.edge as EdgeDirection]: conflict.message }));
+        } else {
+          setHotkeyError(conflict.message);
+        }
+        showToast(conflict.message, 'error');
+        return false;
+      }
+
       applyDesktopSettings(next);
       setHotkeyError(null);
-      if (next.alwaysOnTop !== desktopSettings.alwaysOnTop) {
+      if (targetEdge) {
+        setEdgeErrors((prev) => {
+          const copy = { ...prev };
+          delete copy[targetEdge];
+          return copy;
+        });
+      } else {
+        setEdgeErrors({});
+      }
+
+      if (next.alwaysOnTop !== prevSnapshot.alwaysOnTop) {
         showToast(next.alwaysOnTop ? '已开启窗口置顶（Always-on-Top）' : '已取消窗口置顶');
-      } else if (next.framelessGlass !== desktopSettings.framelessGlass) {
+      } else if (next.framelessGlass !== prevSnapshot.framelessGlass) {
         showToast(next.framelessGlass ? '已开启无边框半透明玻璃态' : '已恢复常规窗口边框');
-      } else if (next.globalHotkey !== desktopSettings.globalHotkey) {
+      } else if (targetEdge) {
+        const meta = EDGE_DIRECTION_META[targetEdge];
+        showToast(`已更新${meta.label}配置`, 'success');
+      } else if (next.globalHotkey !== prevSnapshot.globalHotkey) {
         showToast(`已更新全局快捷键：${next.globalHotkey}`);
       }
       return true;
@@ -773,13 +819,59 @@ export const App: React.FC = () => {
       const resolved = sync ? sync.resolveEffectiveDesktopSettings(saved) : saved;
       sync?.nextSettingsSeq();
       commitDesktopSettingsState(resolved, prevCanvasId);
+      setHotkeyError(null);
+      if (targetEdge) {
+        setEdgeErrors((prev) => {
+          const copy = { ...prev };
+          delete copy[targetEdge];
+          return copy;
+        });
+      } else {
+        setEdgeErrors({});
+      }
       await refreshDesktopState();
       return true;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      setHotkeyError(msg);
-      showToast(msg);
+      if (targetEdge) {
+        setEdgeErrors((prev) => ({ ...prev, [targetEdge]: msg }));
+      } else {
+        setHotkeyError(msg);
+      }
+      await refreshDesktopState();
+      showToast(msg, 'error');
       return false;
+    }
+  };
+
+  const handleSummonEdge = async (edge: EdgeDirection | null) => {
+    if (!isTauriRuntime()) {
+      if (edge === null) {
+        setActiveEdge(null);
+        showToast('已恢复标准居中窗口视图');
+        return;
+      }
+      const slot = desktopSettingsRef.current.edgeSummon[edge];
+      const targetCanvasId = canvasesRef.current.some((c) => c.id === slot.canvasId)
+        ? slot.canvasId
+        : 'default';
+      const targetName = canvasesRef.current.find((c) => c.id === targetCanvasId)?.name ?? targetCanvasId;
+      setActiveEdge(edge);
+      applyDesktopSettings((prev) => ({ ...prev, activeCanvasId: targetCanvasId }));
+      setSettingsOpen(false);
+      showToast(
+        `已预览${EDGE_DIRECTION_META[edge].label}（${slot.sizePercent}%）并切换至「${targetName}」`,
+        'success',
+      );
+      return;
+    }
+
+    try {
+      await invoke('summon_edge', { edge });
+      setSettingsOpen(false);
+      await refreshDesktopState();
+    } catch (err) {
+      showToast(`边缘呼出失败：${err instanceof Error ? err.message : String(err)}`, 'error');
     }
   };
 
@@ -1392,18 +1484,27 @@ export const App: React.FC = () => {
       ? bundles.find((b) => b.package.manifest.id === configTargetId) ?? null
       : null;
 
+  const activeEdgeAutoAdapt = activeEdge
+    ? desktopSettings.edgeSummon[activeEdge].autoAdaptLayout
+    : false;
+
   const openSettingsAt = (tab: SettingsTab) => {
     setSettingsTab(tab);
     setSettingsOpen(true);
   };
 
   return (
-    <div className={`app-shell ${desktopSettings.framelessGlass ? 'glass-mode' : ''}`}>
+    <div
+      className={`app-shell ${desktopSettings.framelessGlass ? 'glass-mode' : ''} ${
+        activeEdge ? `edge-drawer-mode edge-drawer-${activeEdge}` : ''
+      }`}
+      data-edge-mode={activeEdge ?? 'standard'}
+    >
       {desktopSettings.framelessGlass && (
         <FramelessTitleBar
           closeToTray={desktopSettings.closeToTray}
           onExitFrameless={() =>
-            void handleUpdateDesktopSettings({ ...desktopSettings, framelessGlass: false })
+            void handleUpdateDesktopSettings((prev) => ({ ...prev, framelessGlass: false }))
           }
           onFeedback={(message) => showToast(message)}
         />
@@ -1413,6 +1514,18 @@ export const App: React.FC = () => {
         <div className="hud-left" data-tauri-drag-region="deep">
           <span className="hud-brand-mark" />
           <span className="hud-brand">Pulse Hub</span>
+          {activeEdge && (
+            <button
+              type="button"
+              className="hud-status-pill"
+              onClick={() => void handleSummonEdge(null)}
+              title="点击恢复常规居中窗口"
+            >
+              <span>{EDGE_DIRECTION_META[activeEdge].glyph}</span>
+              <span>{EDGE_DIRECTION_META[activeEdge].shortLabel}贴边</span>
+              <span>· 恢复</span>
+            </button>
+          )}
         </div>
 
         <nav className="hud-actions">
@@ -1445,6 +1558,8 @@ export const App: React.FC = () => {
 
       <HybridCanvas
         activeCanvasId={activeCanvasId}
+        activeEdge={activeEdge}
+        edgeAutoAdapt={activeEdgeAutoAdapt}
         bundles={bundles}
         states={states}
         tokens={activeTheme}
@@ -1500,6 +1615,8 @@ export const App: React.FC = () => {
         viewport={viewport}
         canvases={canvases}
         activeCanvasId={activeCanvasId}
+        activeEdge={activeEdge}
+        edgeAutoAdapt={activeEdgeAutoAdapt}
         bundles={bundles}
         galleryBusyId={galleryBusyId}
         onViewportChange={setViewport}
@@ -1538,6 +1655,9 @@ export const App: React.FC = () => {
         desktopSettings={desktopSettings}
         hotkeyRegistered={hotkeyRegistered}
         hotkeyError={hotkeyError}
+        edgeHotkeys={edgeHotkeys}
+        edgeErrors={edgeErrors}
+        activeEdge={activeEdge}
         canvases={canvases}
         agents={agents}
         agentPref={agentPref}
@@ -1546,6 +1666,7 @@ export const App: React.FC = () => {
         onSelectTab={setSettingsTab}
         onSelectTheme={setThemeId}
         onUpdateDesktopSettings={handleUpdateDesktopSettings}
+        onSummonEdge={(edge) => void handleSummonEdge(edge)}
         onSwitchCanvas={(id) => void handleSwitchCanvas(id)}
         onCreateCanvas={(name) => void handleCreateCanvas(name)}
         onDeleteCanvas={(id) => void handleDeleteCanvas(id)}

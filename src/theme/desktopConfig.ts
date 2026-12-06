@@ -1,9 +1,29 @@
-import type { DesktopSettings } from '../generated/protocol';
+import type {
+  DesktopSettings,
+  EdgeDirection,
+  EdgeSummonConfig,
+  EdgeSummonSlot,
+} from '../generated/protocol';
+
+export interface HotkeyRuntimeStatus {
+  registered: boolean;
+  shortcut: string;
+  error?: string | null;
+}
+
+export interface EdgeHotkeysStatus {
+  left: HotkeyRuntimeStatus;
+  right: HotkeyRuntimeStatus;
+  top: HotkeyRuntimeStatus;
+  bottom: HotkeyRuntimeStatus;
+}
 
 export interface DesktopStateDto {
   settings: DesktopSettings;
   hotkeyRegistered: boolean;
   hotkeyError?: string | null;
+  edgeHotkeys?: EdgeHotkeysStatus;
+  activeEdge?: EdgeDirection | null;
   windowHidden: boolean;
 }
 
@@ -22,6 +42,81 @@ export function normalizeMaxActiveHtmlSandboxes(raw: unknown): number {
   return Math.min(12, Math.max(1, Math.round(num)));
 }
 
+export const EDGE_DIRECTIONS: EdgeDirection[] = ['left', 'right', 'top', 'bottom'];
+export const EDGE_SIZE_MIN_PERCENT = 20;
+export const EDGE_SIZE_MAX_PERCENT = 60;
+
+export const EDGE_DIRECTION_META: Record<
+  EdgeDirection,
+  {
+    label: string;
+    shortLabel: string;
+    glyph: string;
+    axisLabel: string;
+    defaultSizePercent: number;
+    defaultHotkey: string;
+    description: string;
+  }
+> = {
+  left: {
+    label: '左边缘抽屉',
+    shortLabel: '左侧',
+    glyph: '◧',
+    axisLabel: '屏宽比例',
+    defaultSizePercent: 30,
+    defaultHotkey: 'CommandOrControl+Alt+ArrowLeft',
+    description: '从当前显示器左侧贴边滑出，适合日程、番茄钟或高频指标',
+  },
+  right: {
+    label: '右边缘抽屉',
+    shortLabel: '右侧',
+    glyph: '◨',
+    axisLabel: '屏宽比例',
+    defaultSizePercent: 30,
+    defaultHotkey: 'CommandOrControl+Alt+ArrowRight',
+    description: '从当前显示器右侧贴边滑出，适合系统负载、Docker 与构建状态',
+  },
+  top: {
+    label: '上边缘抽屉',
+    shortLabel: '上侧',
+    glyph: '⬒',
+    axisLabel: '屏高比例',
+    defaultSizePercent: 35,
+    defaultHotkey: 'CommandOrControl+Alt+ArrowUp',
+    description: '从当前显示器顶部菜单栏下方下拉，适合告警条与横排看板',
+  },
+  bottom: {
+    label: '下边缘抽屉',
+    shortLabel: '下侧',
+    glyph: '⬓',
+    axisLabel: '屏高比例',
+    defaultSizePercent: 35,
+    defaultHotkey: 'CommandOrControl+Alt+ArrowDown',
+    description: '从当前显示器底部任务栏上方升起，适合临时看板与服务日志',
+  },
+};
+
+export function createDefaultEdgeSummonSlot(dir: EdgeDirection): EdgeSummonSlot {
+  const meta = EDGE_DIRECTION_META[dir];
+  return {
+    enabled: false,
+    hotkey: meta.defaultHotkey,
+    canvasId: 'default',
+    sizePercent: meta.defaultSizePercent,
+    autoHideOnBlur: true,
+    autoAdaptLayout: true,
+  };
+}
+
+export function createDefaultEdgeSummonConfig(): EdgeSummonConfig {
+  return {
+    left: createDefaultEdgeSummonSlot('left'),
+    right: createDefaultEdgeSummonSlot('right'),
+    top: createDefaultEdgeSummonSlot('top'),
+    bottom: createDefaultEdgeSummonSlot('bottom'),
+  };
+}
+
 export const DEFAULT_DESKTOP_SETTINGS: DesktopSettings = {
   alwaysOnTop: false,
   framelessGlass: false,
@@ -29,6 +124,7 @@ export const DEFAULT_DESKTOP_SETTINGS: DesktopSettings = {
   globalHotkey: 'CommandOrControl+Shift+P',
   closeToTray: true,
   activeCanvasId: 'default',
+  edgeSummon: createDefaultEdgeSummonConfig(),
   maxActiveHtmlSandboxes: DEFAULT_MAX_ACTIVE_HTML_SANDBOXES,
 };
 
@@ -53,6 +149,73 @@ export const HOTKEY_PRESETS: HotkeyPreset[] = [
   },
 ];
 
+function sanitizeEdgeSlot(
+  dir: EdgeDirection,
+  raw?: Partial<EdgeSummonSlot> | null,
+): EdgeSummonSlot {
+  const fallback = createDefaultEdgeSummonSlot(dir);
+  if (!raw || typeof raw !== 'object') {
+    return fallback;
+  }
+  const rawPct = typeof raw.sizePercent === 'number' && Number.isFinite(raw.sizePercent)
+    ? Math.round(raw.sizePercent)
+    : fallback.sizePercent;
+  return {
+    enabled: Boolean(raw.enabled),
+    hotkey: typeof raw.hotkey === 'string' ? raw.hotkey : fallback.hotkey,
+    canvasId:
+      typeof raw.canvasId === 'string' && raw.canvasId.trim()
+        ? raw.canvasId.trim()
+        : fallback.canvasId,
+    sizePercent: Math.min(EDGE_SIZE_MAX_PERCENT, Math.max(EDGE_SIZE_MIN_PERCENT, rawPct)),
+    autoHideOnBlur: raw.autoHideOnBlur ?? fallback.autoHideOnBlur,
+    autoAdaptLayout: raw.autoAdaptLayout ?? fallback.autoAdaptLayout,
+  };
+}
+
+export function sanitizeEdgeSummonConfig(
+  raw?: Partial<EdgeSummonConfig> | null,
+): EdgeSummonConfig {
+  return {
+    left: sanitizeEdgeSlot('left', raw?.left),
+    right: sanitizeEdgeSlot('right', raw?.right),
+    top: sanitizeEdgeSlot('top', raw?.top),
+    bottom: sanitizeEdgeSlot('bottom', raw?.bottom),
+  };
+}
+
+export function findHotkeyConflict(
+  settings: DesktopSettings,
+): { edge: EdgeDirection | null; message: string } | null {
+  const used = new Map<string, string>();
+  if (settings.globalHotkeyEnabled) {
+    const mainKey = settings.globalHotkey.trim().toLowerCase();
+    if (!mainKey) {
+      return { edge: null, message: '主全局快捷键不能为空' };
+    }
+    used.set(mainKey, '主全局快捷键');
+  }
+
+  for (const dir of EDGE_DIRECTIONS) {
+    const slot = settings.edgeSummon[dir];
+    if (!slot.enabled) continue;
+    const key = slot.hotkey.trim().toLowerCase();
+    const label = EDGE_DIRECTION_META[dir].label;
+    if (!key) {
+      return { edge: dir, message: `${label}已启用，请设置有效快捷键` };
+    }
+    const existing = used.get(key);
+    if (existing) {
+      return {
+        edge: dir,
+        message: `快捷键冲突：${label}与${existing}不能使用相同组合键（${slot.hotkey}）`,
+      };
+    }
+    used.set(key, label);
+  }
+  return null;
+}
+
 const PREVIEW_SETTINGS_KEY = 'pulse-hub:desktop-settings-preview';
 
 export function loadPreviewDesktopSettings(): DesktopSettings {
@@ -73,13 +236,17 @@ export function loadPreviewDesktopSettings(): DesktopSettings {
           typeof parsed.activeCanvasId === 'string' && parsed.activeCanvasId.trim()
             ? parsed.activeCanvasId
             : DEFAULT_DESKTOP_SETTINGS.activeCanvasId,
+        edgeSummon: sanitizeEdgeSummonConfig(parsed.edgeSummon),
         maxActiveHtmlSandboxes: normalizeMaxActiveHtmlSandboxes(parsed.maxActiveHtmlSandboxes),
       };
     }
   } catch {
     // Ignore storage errors
   }
-  return { ...DEFAULT_DESKTOP_SETTINGS };
+  return {
+    ...DEFAULT_DESKTOP_SETTINGS,
+    edgeSummon: createDefaultEdgeSummonConfig(),
+  };
 }
 
 export function savePreviewDesktopSettings(settings: DesktopSettings): void {
@@ -128,6 +295,10 @@ export function formatHotkeyDisplay(shortcut: string, platformHint?: string): st
       if (lower === 'control' || lower === 'ctrl') {
         return mac ? '⌃' : 'Ctrl';
       }
+      if (lower === 'arrowleft' || lower === 'left') return '←';
+      if (lower === 'arrowright' || lower === 'right') return '→';
+      if (lower === 'arrowup' || lower === 'up') return '↑';
+      if (lower === 'arrowdown' || lower === 'down') return '↓';
       return clean;
     })
     .join(mac ? '' : '+');
