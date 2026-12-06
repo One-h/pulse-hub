@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import type { RuntimeInfo } from '../generated/protocol';
+import type { AcpSessionCardRecord, RuntimeInfo } from '../generated/protocol';
 import { getDictionary, useI18n } from '../i18n';
 import {
   buildTargetedAgentPrompt,
@@ -12,6 +12,7 @@ import {
 } from '../theme/agentConfig';
 import { useDeveloperMode } from '../theme/developerMode';
 import { formatErrorFeedback } from '../theme/errorFeedback';
+import { InfoTip } from './ui/InfoTip';
 
 interface AcpStatusDto {
   connected: boolean;
@@ -42,6 +43,9 @@ interface AcpDrawerProps {
   agents: DetectedAcpAgent[];
   agentPref: AgentPreference;
   targetWidget: TargetWidgetContext | null;
+  activeCanvasId?: string;
+  activeCanvasName?: string;
+  acpSessions?: readonly AcpSessionCardRecord[];
   onClearTarget: () => void;
   onChangeAgentPref: (pref: AgentPreference) => void;
   onOpenSettings: () => void;
@@ -54,6 +58,9 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
   agents,
   agentPref,
   targetWidget,
+  activeCanvasId = 'default',
+  activeCanvasName,
+  acpSessions = [],
   onClearTarget,
   onChangeAgentPref,
   onOpenSettings,
@@ -201,6 +208,10 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
 
   if (!open) return null;
 
+  const effectiveCanvasId = activeCanvasId.trim() || 'default';
+  const resolvedCanvasName = activeCanvasName?.trim() || effectiveCanvasId;
+  const activeCardSessionsCount = acpSessions.filter((s) => !s.archived).length;
+
   const suggestions = targetWidget
     ? targetWidget.renderer === 'canvas-worker'
       ? acp.targetedSuggestions.canvas
@@ -209,7 +220,7 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
         : targetWidget.renderer === 'html-sandbox'
           ? acp.targetedSuggestions.html
           : acp.targetedSuggestions.schema
-    : acp.generalSuggestions;
+    : [...acp.generalSuggestions, acp.crossSessionSuggestion];
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -217,7 +228,12 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
     if (!trimmed || sending) return;
 
     const displayPrompt = targetWidget ? `[@${targetWidget.name}] ${trimmed}` : trimmed;
-    const wirePrompt = buildTargetedAgentPrompt(trimmed, targetWidget);
+    const wirePrompt = buildTargetedAgentPrompt(trimmed, targetWidget, {
+      activeCanvasId: effectiveCanvasId,
+      canvasId: effectiveCanvasId,
+      activeCanvasName: resolvedCanvasName,
+      sessionId: DRAWER_SESSION_ID,
+    });
 
     setMessages((prev) => [...prev, { role: 'user', text: displayPrompt }]);
     setPromptText('');
@@ -231,7 +247,11 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
     try {
       const ok = await ensureConnected(false);
       if (!ok) return;
-      await invoke<unknown>('acp_prompt', { sessionId: DRAWER_SESSION_ID, text: wirePrompt });
+      await invoke<unknown>('acp_prompt', {
+        sessionId: DRAWER_SESSION_ID,
+        text: wirePrompt,
+        displayText: trimmed,
+      });
     } catch (err) {
       setConnState('idle');
       const feedback = formatErrorFeedback(
@@ -255,7 +275,11 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
   };
 
   return (
-    <aside className="acp-drawer">
+    <aside
+      className="acp-drawer"
+      data-active-canvas-id={effectiveCanvasId}
+      data-session-id={DRAWER_SESSION_ID}
+    >
       <div className="drawer-header">
         <div className="acp-header-left">
           <span
@@ -298,6 +322,31 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
             ✕
           </button>
         </div>
+      </div>
+
+      <div className="acp-context-strip" data-testid="acp-drawer-context-strip">
+        <div className="acp-context-primary">
+          <span className="acp-context-pill">
+            {acp.contextCanvasLabel}: <strong>{resolvedCanvasName}</strong>
+          </span>
+          <span className="acp-context-count">
+            {acp.contextSessionsCount(activeCardSessionsCount)}
+          </span>
+          <InfoTip
+            text={isDevMode ? acp.contextDevTip : acp.contextSimpleTip}
+            label={acp.contextCanvasLabel}
+            align="right"
+          />
+        </div>
+        {isDevMode && (
+          <div className="acp-context-dev" data-testid="acp-drawer-dev-coords">
+            <code>activeCanvasId: {effectiveCanvasId}</code>
+            <span>·</span>
+            <code>sessionId: {DRAWER_SESSION_ID}</code>
+            <span>·</span>
+            <code>acp.list / acp.read</code>
+          </div>
+        )}
       </div>
 
       {targetWidget && (

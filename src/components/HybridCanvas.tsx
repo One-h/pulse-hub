@@ -56,6 +56,7 @@ const EMPTY_ACP_RUNTIMES: Record<string, AcpSessionRuntimeState> = {};
 
 interface HybridCanvasProps {
   activeCanvasId: string;
+  activeCanvasName?: string;
   activeEdge?: EdgeDirection | null;
   edgeAutoAdapt?: boolean;
   bundles: WidgetBundleDto[];
@@ -121,6 +122,7 @@ interface HybridCanvasProps {
 
 export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   activeCanvasId,
+  activeCanvasName,
   activeEdge = null,
   edgeAutoAdapt = false,
   bundles,
@@ -556,6 +558,8 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
         acpRuntimeById[session.sessionId] ??
         createInitialAcpRuntimeState(session.status, session.lastError ?? null)
       }
+      activeCanvasId={activeCanvasId}
+      activeCanvasName={activeCanvasName}
       windowHidden={windowHidden}
       isSelected={gestures.selectedIds.has(session.sessionId)}
       dragPreview={gestures.dragPreview}

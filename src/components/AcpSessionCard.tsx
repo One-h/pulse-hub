@@ -27,6 +27,8 @@ import '../styles/pinned-cards.css';
 export interface AcpSessionCardProps {
   session: AcpSessionCardRecord;
   runtime: AcpSessionRuntimeState;
+  activeCanvasId?: string;
+  activeCanvasName?: string;
   windowHidden?: boolean;
   isSelected: boolean;
   dragPreview: DragPreviewState | null;
@@ -56,6 +58,8 @@ export interface AcpSessionCardProps {
 export const AcpSessionCard: React.FC<AcpSessionCardProps> = ({
   session,
   runtime,
+  activeCanvasId,
+  activeCanvasName,
   windowHidden = false,
   isSelected,
   dragPreview,
@@ -121,6 +125,8 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = ({
         .join(' ')}
       data-session-id={session.sessionId}
       data-pinned={isPinned ? 'true' : 'false'}
+      data-canvas-id={session.canvasId}
+      data-active-canvas-id={activeCanvasId ?? session.canvasId}
       data-acp-status={effectiveStatus}
       data-acp-engine={engineMeta.id}
       onPointerDown={(e) => onShiftSelectPointerDown(session.sessionId, e)}
@@ -193,6 +199,9 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = ({
       >
         <AcpTimelineView
           sessionId={session.sessionId}
+          canvasId={session.canvasId}
+          activeCanvasId={activeCanvasId ?? session.canvasId}
+          activeCanvasName={activeCanvasName}
           engine={session.engine}
           cwd={session.cwd}
           runtime={runtime}

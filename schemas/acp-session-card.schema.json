@@ -13,6 +13,10 @@
     "y"
   ],
   "properties": {
+    "archived": {
+      "default": false,
+      "type": "boolean"
+    },
     "args": {
       "type": "array",
       "items": {
@@ -51,9 +55,21 @@
         "null"
       ]
     },
+    "model": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "pinned": {
       "default": false,
       "type": "boolean"
+    },
+    "remoteSessionId": {
+      "type": [
+        "string",
+        "null"
+      ]
     },
     "sessionId": {
       "type": "string"
