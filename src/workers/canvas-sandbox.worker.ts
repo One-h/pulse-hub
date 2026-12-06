@@ -27,7 +27,11 @@ interface PingMsg {
   id: number;
 }
 
-type InboundMsg = InitMsg | StateMsg | VisibilityMsg | PingMsg;
+interface SnapshotMsg {
+  type: 'snapshot';
+}
+
+type InboundMsg = InitMsg | StateMsg | VisibilityMsg | PingMsg | SnapshotMsg;
 
 const g = self as unknown as Record<string, unknown>;
 for (const name of [
@@ -50,6 +54,7 @@ for (const name of [
   }
 }
 
+let offscreenCanvas: OffscreenCanvas | null = null;
 let ctx: OffscreenCanvasRenderingContext2D | null = null;
 let currentState: Record<string, unknown> = {};
 let meta = { width: 320, height: 180, dpr: 1, theme: 'dark' };
@@ -155,8 +160,17 @@ self.onmessage = (ev: MessageEvent<InboundMsg>) => {
     return;
   }
 
+  if (msg.type === 'snapshot') {
+    if (offscreenCanvas && typeof offscreenCanvas.transferToImageBitmap === 'function') {
+      const bitmap = offscreenCanvas.transferToImageBitmap();
+      self.postMessage({ type: 'snapshot', bitmap }, [bitmap]);
+    }
+    return;
+  }
+
   if (msg.type === 'init') {
     try {
+      offscreenCanvas = msg.canvas;
       meta = { width: msg.width, height: msg.height, dpr: msg.dpr, theme: 'dark' };
       msg.canvas.width = Math.round(msg.width * msg.dpr);
       msg.canvas.height = Math.round(msg.height * msg.dpr);

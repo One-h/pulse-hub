@@ -1,5 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Worker as NodeWorker } from 'node:worker_threads';
+import {
+  CanvasWorkerPool,
+  MAX_ACTIVE_CANVAS_WORKERS,
+} from '../src/canvas-runtime/CanvasWorkerPool';
 import { FrameBudgetController } from '../src/canvas-runtime/FrameBudgetController';
 import {
   clampScale,
@@ -83,6 +87,50 @@ describe('L1: Viewport & FrameBudgetController', () => {
     ctrl.wake();
     ctrl.setWindowHidden(true);
     expect(ctrl.getEffectiveFps()).toBe(0);
+  });
+
+  it('enforces MAX_ACTIVE_CANVAS_WORKERS (5) via LRU eviction and snapshot freeze', () => {
+    expect(MAX_ACTIVE_CANVAS_WORKERS).toBe(5);
+    const pool = new CanvasWorkerPool();
+    const terminated: string[] = [];
+    const frozenEvents: string[] = [];
+    const evictedCallbacks: string[] = [];
+
+    for (let i = 1; i <= 5; i++) {
+      const id = `w-${i}`;
+      const evicted = pool.register(
+        id,
+        {
+          requestFreeze: () => frozenEvents.push(id),
+          terminate: () => terminated.push(id),
+        },
+        () => evictedCallbacks.push(id),
+      );
+      expect(evicted).toEqual([]);
+    }
+    expect(pool.activeCount()).toBe(5);
+
+    // Touch w-1 so w-2 becomes the least-recently-used worker
+    pool.touch('w-1');
+
+    // Registering a 6th worker MUST evict and freeze w-2
+    const evicted = pool.register(
+      'w-6',
+      { terminate: vi.fn() },
+      vi.fn(),
+    );
+    expect(evicted).toEqual(['w-2']);
+    expect(pool.activeCount()).toBe(5);
+    expect(pool.isActive('w-2')).toBe(false);
+    expect(pool.isActive('w-1')).toBe(true);
+    expect(pool.isActive('w-6')).toBe(true);
+    expect(frozenEvents).toEqual(['w-2']);
+    expect(terminated).toEqual(['w-2']);
+    expect(evictedCallbacks).toEqual(['w-2']);
+
+    // freezeAll() empties the pool (e.g. window hidden to tray)
+    pool.freezeAll();
+    expect(pool.activeCount()).toBe(0);
   });
 });
 

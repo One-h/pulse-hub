@@ -136,6 +136,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
               <div className="widget-content" style={{ width: layout.w, height: layout.h }}>
                 {bundle.package.manifest.renderer === 'canvas-worker' ? (
                   <CanvasCard
+                    widgetId={id}
                     code={bundle.package.viewJs}
                     width={layout.w}
                     height={layout.h}
