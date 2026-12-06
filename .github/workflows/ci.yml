@@ -103,10 +103,10 @@ jobs:
 
       - name: Install Linux Tauri dependencies
         if: steps.has-rust.outputs.exists == 'true'
-        run: |
-          sudo apt-get update -qq
-          sudo env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l apt-get install -y --no-install-recommends \
-            libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+        uses: awalsh128/cache-apt-pkgs-action@v2
+        with:
+          packages: libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+          version: ubuntu-26-v1
 
       - name: Clippy check (warnings denied)
         if: steps.has-rust.outputs.exists == 'true'
