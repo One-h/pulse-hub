@@ -7,6 +7,7 @@ import {
   resolveCanvasFromShortcut,
 } from './canvas-runtime/canvasShortcuts';
 import { AcpDrawer } from './components/AcpDrawer';
+import { AcpFocusModal } from './components/AcpFocusModal';
 import { ActionConfirmModal } from './components/ActionConfirmModal';
 import { BottomDock } from './components/BottomDock';
 import { EdgeDrawerResizeHandle } from './components/EdgeDrawerResizeHandle';
@@ -16,10 +17,12 @@ import { HudToast } from './components/HudToast';
 import { HybridCanvas } from './components/HybridCanvas';
 import { SettingsModal, type SettingsTab } from './components/SettingsModal';
 import { WidgetConfigModal } from './components/WidgetConfigModal';
-import type { BusEvent, EdgeDirection, WidgetBundleDto } from './generated/protocol';
+import type { ActionSpec, BusEvent, EdgeDirection, WidgetBundleDto } from './generated/protocol';
 import { useAgentSession } from './hooks/useAgentSession';
+import { useAcpSessions } from './hooks/useAcpSessions';
 import { useBusEvents } from './hooks/useBusEvents';
 import { useCanvasState } from './hooks/useCanvasState';
+import { useCardAiActions } from './hooks/useCardAiActions';
 import { isTauriRuntime, useDesktopSettings } from './hooks/useDesktopSettings';
 import { useEdgeSummon } from './hooks/useEdgeSummon';
 import { useHitlInbox } from './hooks/useHitlInbox';
@@ -73,6 +76,14 @@ export const App: React.FC<AppProps> = ({
   const dispatchEventsRef = useRef<
     (events: BusEvent[], targetBundles: WidgetBundleDto[], persistInTauri: boolean) => Promise<void>
   >(async () => {});
+  const onExecuteAiActionRef = useRef<
+    (
+      bundle: WidgetBundleDto,
+      action: ActionSpec,
+      confirmed: boolean,
+      payload?: Record<string, unknown>,
+    ) => Promise<void>
+  >(async () => {});
 
   const desktop = useDesktopSettings({
     initialCanvases,
@@ -94,6 +105,7 @@ export const App: React.FC<AppProps> = ({
     dispatchEventsRef,
     lastEventsRef,
     recentTopicEventsRef,
+    onExecuteAiActionRef,
     showToast,
   });
 
@@ -127,6 +139,49 @@ export const App: React.FC<AppProps> = ({
     runtime: runtimeRef.current,
     showToast,
   });
+
+  const cardAi = useCardAiActions({
+    bundlesRef: canvas.bundlesRef,
+    statesRef: canvas.statesRef,
+    configsRef: canvas.configsRef,
+    desktopSettingsRef: desktop.desktopSettingsRef,
+    agents: agent.agents,
+    agentPref: agent.agentPref,
+    setStates: canvas.setStates,
+    persistWidgetState: canvas.persistWidgetState,
+    dispatchEventsRef,
+    recentTopicEventsRef,
+    actionOutcomeSeqRef: canvas.actionOutcomeSeqRef,
+    setLastActionOutcome: canvas.setLastActionOutcome,
+    setPendingAction: canvas.setPendingAction,
+    showToast,
+  });
+  onExecuteAiActionRef.current = cardAi.startAiAction;
+
+  const acpSessions = useAcpSessions({
+    activeCanvasId: desktop.activeCanvasId,
+    bundles: canvas.bundles,
+    agents: agent.agents,
+    showToast,
+  });
+
+  const focusAcpSession = useMemo(
+    () =>
+      acpSessions.focusSessionId
+        ? acpSessions.sessions.find((s) => s.sessionId === acpSessions.focusSessionId) ?? null
+        : null,
+    [acpSessions.focusSessionId, acpSessions.sessions],
+  );
+
+  useEffect(() => {
+    if (canvas.canvases.length === 0) return;
+    const validIds = new Set(canvas.canvases.map((c) => c.id));
+    for (const session of acpSessions.sessions) {
+      if (!validIds.has(session.canvasId)) {
+        acpSessions.removeSessionsForCanvas(session.canvasId);
+      }
+    }
+  }, [canvas.canvases, acpSessions.sessions, acpSessions.removeSessionsForCanvas]);
 
   const bus = useBusEvents({
     activeThemeRef: desktop.activeThemeRef,
@@ -340,6 +395,8 @@ export const App: React.FC<AppProps> = ({
         activeEdge={desktop.activeEdge}
         edgeAutoAdapt={edgeSummon.activeEdgeAutoAdapt}
         bundles={canvas.bundles}
+        acpSessions={acpSessions.sessions}
+        acpRuntimeById={acpSessions.runtimeById}
         states={canvas.states}
         configs={canvas.configs}
         secretKeySet={canvas.secretKeySet}
@@ -355,6 +412,12 @@ export const App: React.FC<AppProps> = ({
         pulseTopologyEnabled={bus.pulseTopologyEnabled}
         runningActionKey={canvas.runningActionKey}
         lastActionOutcome={canvas.lastActionOutcome}
+        aiRunsByWidget={cardAi.runsByWidget}
+        lastAdoptedAiAction={cardAi.lastAdoptedAiAction}
+        onCancelAiAction={(id) => void cardAi.cancelAiAction(id)}
+        onCopyAiResult={(id) => void cardAi.copyAiResult(id)}
+        onAdoptAiResult={(id) => void cardAi.adoptAiResult(id)}
+        onDismissAiResult={cardAi.dismissAiResult}
         onViewportChange={canvas.setViewport}
         onChangeMarqueeMode={canvas.setMarqueeMode}
         onSpaceHeldChange={canvas.setSpaceHeld}
@@ -372,6 +435,21 @@ export const App: React.FC<AppProps> = ({
         onRemoveFromCanvas={(id) => void canvas.handleRemoveFromCanvas(id)}
         onExportWidget={(id) => void canvas.handleExportWidget(id)}
         onDeleteWidget={(id) => void canvas.handleDeleteWidget(id)}
+        onAcpLayoutChange={(item, opts) =>
+          acpSessions.updateSessionLayout(item, Boolean(opts?.persist))
+        }
+        onAcpBatchLayoutChange={(items, opts) =>
+          acpSessions.updateSessionLayoutsBatch(items, Boolean(opts?.persist))
+        }
+        onOpenAcpFocus={(sid) => acpSessions.setFocusSessionId(sid)}
+        onDeleteAcpSession={(sid) => void acpSessions.removeSessionCard(sid)}
+        onSendAcpPrompt={(sid, text) => void acpSessions.sendPrompt(sid, text)}
+        onCancelAcpTurn={(sid) => void acpSessions.cancelTurn(sid)}
+        onRespondAcpPermission={(sid, reqId, decision) =>
+          void acpSessions.respondPermission(sid, reqId, decision)
+        }
+        onRunAcpQueuedPrompt={(sid, idx) => void acpSessions.runQueuedPrompt(sid, idx)}
+        onRemoveAcpQueuedPrompt={acpSessions.removeQueuedPrompt}
         onRequestUnhide={desktop.markWindowVisibleFromFrontend}
       />
 
@@ -382,11 +460,19 @@ export const App: React.FC<AppProps> = ({
             ? canvas.configs[canvas.configBundle.package.manifest.id] ?? EMPTY_WIDGET_CONFIG
             : EMPTY_WIDGET_CONFIG
         }
+        allowAiRead={
+          canvas.configBundle
+            ? (canvas.configBundle.allowAiRead ??
+              canvas.configBundle.package.manifest.allowAiRead ??
+              true)
+            : true
+        }
         secretKeys={canvas.secretKeys}
         saving={canvas.savingConfig}
         notificationRules={notifications.notificationRules}
         onCreateSecret={canvas.handleCreateSecret}
         onSave={canvas.handleSaveWidgetConfig}
+        onToggleAiRead={canvas.handleToggleWidgetAiRead}
         onOpenNotificationsForWidget={notifications.handleOpenNotificationsForWidget}
         onEnableNotificationPreset={notifications.handleEnableNotificationPreset}
         onClose={() => canvas.setConfigTargetId(null)}
@@ -451,6 +537,27 @@ export const App: React.FC<AppProps> = ({
         onRemoveWidgetFromCanvas={(id) => void canvas.handleRemoveFromCanvas(id)}
         onInstallBuiltinWidget={canvas.handleInstallBuiltinWidget}
         onInstallAllBuiltinWidgets={canvas.handleInstallAllBuiltinWidgets}
+        agents={agent.agents}
+        defaultAcpCwd={acpSessions.defaultCwd}
+        creatingAcpSession={acpSessions.creatingSession}
+        onCreateAcpSessionCard={acpSessions.createSessionCard}
+      />
+
+      <AcpFocusModal
+        session={focusAcpSession}
+        runtime={
+          focusAcpSession
+            ? acpSessions.runtimeById[focusAcpSession.sessionId] ?? null
+            : null
+        }
+        onClose={() => acpSessions.setFocusSessionId(null)}
+        onSendPrompt={(sid, text) => void acpSessions.sendPrompt(sid, text)}
+        onCancelTurn={(sid) => void acpSessions.cancelTurn(sid)}
+        onRespondPermission={(sid, reqId, decision) =>
+          void acpSessions.respondPermission(sid, reqId, decision)
+        }
+        onRunQueuedPrompt={(sid, idx) => void acpSessions.runQueuedPrompt(sid, idx)}
+        onRemoveQueuedPrompt={acpSessions.removeQueuedPrompt}
       />
 
       <HitlTray

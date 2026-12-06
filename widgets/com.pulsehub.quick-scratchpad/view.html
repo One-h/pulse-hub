@@ -759,9 +759,13 @@
                 ? isZh()
                   ? '✓ 已同步到每日简报'
                   : '✓ Synced to briefing'
-                : isZh()
-                  ? '✓ 笔记已保存'
-                  : '✓ Note saved';
+                : res.actionId === 'organize_todos'
+                  ? isZh()
+                    ? '✓ 待办清单已生成（可复制或采纳）'
+                    : '✓ Todo list generated (copy or adopt)'
+                  : isZh()
+                    ? '✓ 笔记已保存'
+                    : '✓ Note saved';
             statusTone = 'ok';
           } else {
             statusNotice = '✕ ' + (res?.error || (isZh() ? '操作取消' : 'Cancelled'));
@@ -769,6 +773,34 @@
           }
           render();
         });
+        if (typeof window.pulseHub.onActionAdopt === 'function') {
+          window.pulseHub.onActionAdopt((adopted) => {
+            const text = typeof adopted?.text === 'string' ? adopted.text.trim() : '';
+            if (!text) return;
+            const notes = getNotes();
+            const todoNote = {
+              id: 'ai-todos',
+              tag: isZh() ? '待办' : 'Todo',
+              pinned: true,
+              title: 'AI Todo Checklist',
+              content: text,
+            };
+            const exists = notes.some((item) => item.id === 'ai-todos');
+            const nextNotes = exists
+              ? notes.map((item) => (item.id === 'ai-todos' ? todoNote : item))
+              : [todoNote, ...notes];
+            state.activeNoteId = 'ai-todos';
+            state.viewMode = 'preview';
+            persistState(nextNotes, {
+              activeNoteId: 'ai-todos',
+              viewMode: 'preview',
+              aiTodoDraft: text,
+            });
+            statusNotice = '✓ 已采纳 AI 待办清单';
+            statusTone = 'ok';
+            render();
+          });
+        }
       }
 
       render();

@@ -6,8 +6,10 @@ import { copyMcpConfigToClipboard, type SettingsTabContext } from './types';
 
 export const AgentTab: React.FC<SettingsTabContext> = ({
   runtime,
+  desktopSettings,
   agents,
   agentPref,
+  onUpdateDesktopSettings,
   developerMode,
   onChangeAgentPref,
   onDisconnectAgent,
@@ -60,6 +62,53 @@ export const AgentTab: React.FC<SettingsTabContext> = ({
         </span>
         <InfoTip text={ag.introTip} />
       </p>
+
+      <div className="settings-section-box">
+        <div
+          className="token-inspector-title"
+          style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+        >
+          <span>
+            {isDevMode
+              ? t.aiActions.agentDefaultCwdDevTitle
+              : t.aiActions.agentDefaultCwdTitle}
+          </span>
+          <InfoTip
+            text={
+              isDevMode
+                ? t.aiActions.agentDefaultCwdDevTip
+                : t.aiActions.agentDefaultCwdTip
+            }
+          />
+        </div>
+        <div className="input-row">
+          <input
+            aria-label={t.aiActions.agentDefaultCwdAria}
+            value={desktopSettings.defaultCwd ?? ''}
+            onChange={(e) =>
+              void onUpdateDesktopSettings((prev) => ({
+                ...prev,
+                defaultCwd: e.target.value,
+              }))
+            }
+            placeholder={t.aiActions.agentDefaultCwdPlaceholder}
+          />
+          {Boolean(desktopSettings.defaultCwd?.trim()) && (
+            <button
+              type="button"
+              className="ghost-btn"
+              onClick={() =>
+                void onUpdateDesktopSettings((prev) => ({
+                  ...prev,
+                  defaultCwd: null,
+                }))
+              }
+            >
+              {t.aiActions.clearBtn}
+            </button>
+          )}
+        </div>
+      </div>
 
       <div className="agent-option-list">
         {agents.map((a) => {

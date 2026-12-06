@@ -6,6 +6,7 @@ import {
   parseSandboxInboundMessage,
 } from '../canvas-runtime/HtmlSandboxProtocol';
 import type { ActionExecutionOutcome, ActionSpec } from '../generated/protocol';
+import type { ActionAdoptSignal } from '../hooks/useCardAiActions';
 import { useI18n, type ResolvedLocale } from '../i18n';
 import { useDeveloperMode } from '../theme/developerMode';
 import { getThemeCssVariables, type DesignTokens } from '../theme/tokens';
@@ -23,6 +24,7 @@ interface HtmlSandboxCardProps {
   windowHidden: boolean;
   lowPower: boolean;
   lastActionOutcome: ActionExecutionOutcome | null;
+  lastAdoptedAiAction?: ActionAdoptSignal | null;
   developerMode?: boolean;
   onStateUpdate: (widgetId: string, state: Record<string, unknown>, merge: boolean) => void;
   onTriggerActionById: (
@@ -53,6 +55,7 @@ export const HtmlSandboxCard: React.FC<HtmlSandboxCardProps> = ({
   windowHidden,
   lowPower,
   lastActionOutcome,
+  lastAdoptedAiAction = null,
   developerMode,
   onStateUpdate,
   onTriggerActionById,
@@ -81,6 +84,7 @@ export const HtmlSandboxCard: React.FC<HtmlSandboxCardProps> = ({
   const readyRef = useRef(false);
   const lastSandboxStateJsonRef = useRef('');
   const lastActionSeqRef = useRef(0);
+  const lastAdoptSeqRef = useRef(0);
 
   const [frozen, setFrozen] = useState(false);
   const [runtimeError, setRuntimeError] = useState<string | null>(null);
@@ -267,6 +271,28 @@ export const HtmlSandboxCard: React.FC<HtmlSandboxCardProps> = ({
       error: lastActionOutcome.error,
     });
   }, [lastActionOutcome, widgetId, frozen]);
+
+  useEffect(() => {
+    if (
+      frozen ||
+      !readyRef.current ||
+      !lastAdoptedAiAction ||
+      lastAdoptedAiAction.widgetId !== widgetId ||
+      lastAdoptedAiAction.seq === lastAdoptSeqRef.current
+    ) {
+      return;
+    }
+    lastAdoptSeqRef.current = lastAdoptedAiAction.seq;
+    postToSandbox({
+      type: 'ph:action-adopt',
+      actionId: lastAdoptedAiAction.actionId,
+      cwd: lastAdoptedAiAction.cwd,
+      text: lastAdoptedAiAction.text,
+      structured: lastAdoptedAiAction.structured,
+      resultTopic: lastAdoptedAiAction.resultTopic ?? null,
+      resultTarget: lastAdoptedAiAction.resultTarget ?? null,
+    });
+  }, [lastAdoptedAiAction, widgetId, frozen]);
 
   const srcdoc = useMemo(() => {
     if (frozen) return '';

@@ -402,6 +402,7 @@ mod tests {
             actions: vec![],
             notification_presets: vec![],
             i18n: None,
+            allow_ai_read: true,
         }
     }
 

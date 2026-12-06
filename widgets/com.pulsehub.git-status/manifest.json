@@ -6,7 +6,7 @@
   "author": "pulse-hub",
   "renderer": "schema",
   "defaultSize": { "w": 320, "h": 210 },
-  "topics": ["dev.git"],
+  "topics": ["dev.git", "dev.git.summary"],
   "sources": [
     {
       "id": "git-porcelain",
@@ -80,11 +80,25 @@
       }
     }
   },
-  "actions": [],
+  "actions": [
+    {
+      "id": "summarize_changes",
+      "label": "总结改动 / 起草 Commit",
+      "kind": "ai_prompt",
+      "promptTemplate": "你在工作目录 {{cwd}} 中运行。请结合 Git 仓库实际改动（建议检查 `git status` 与 `git diff`）及卡片上下文：\n{{toContext}}\n\n请用中文简洁输出：\n1. **改动总结**（分条概述关键修改）\n2. **Commit 草案**（给出符合 Conventional Commits 规范的 `type(scope): summary`）",
+      "cwd": "{{config:repoPath}}",
+      "resultTopic": "dev.git.summary",
+      "resultTarget": "state.aiSummary",
+      "requiresConfirm": false
+    }
+  ],
   "i18n": {
     "zh-CN": {
       "name": "Git 仓库状态监视卡",
       "description": "本地执行 git status 查看当前分支与未提交改动文件，支持自定义路径与刷新周期。",
+      "actions": {
+        "summarize_changes": "总结改动 / 起草 Commit"
+      },
       "configSchema": {
         "repoPath": {
           "label": "本地仓库路径",
@@ -123,6 +137,9 @@
     "en-US": {
       "name": "Git Repository Status",
       "description": "Safely checks git status with customizable repository path and refresh interval to surface current branch and modified files.",
+      "actions": {
+        "summarize_changes": "Summarize / Draft Commit"
+      },
       "configSchema": {
         "repoPath": {
           "label": "Repository Path",

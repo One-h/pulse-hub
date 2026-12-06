@@ -17,6 +17,8 @@ const requiredSchemas = [
   'desktop-settings.schema.json',
   'widget-config-record.schema.json',
   'sandbox-verify-request.schema.json',
+  'sandbox-context-request.schema.json',
+  'sandbox-context-result.schema.json',
   'widget-verify-result.schema.json',
   'notification-rule.schema.json',
   'notification-settings.schema.json',
@@ -30,6 +32,10 @@ const requiredSchemas = [
   'hitl-present-card.schema.json',
   'hitl-ask-submission.schema.json',
   'hitl-inbox-snapshot.schema.json',
+  'acp-session-status.schema.json',
+  'acp-permission-decision.schema.json',
+  'acp-permission-option.schema.json',
+  'acp-session-card.schema.json',
 ];
 
 for (const file of requiredSchemas) {
@@ -69,6 +75,8 @@ for (const iface of [
   'WidgetConfigRecord',
   'ActionExecutionResult',
   'SandboxVerifyRequest',
+  'SandboxContextRequest',
+  'SandboxContextResult',
   'WidgetVerifyResult',
   'NotificationCondition',
   'OsNotificationAction',
@@ -90,6 +98,8 @@ for (const iface of [
   'HitlPresentCard',
   'HitlAskSubmission',
   'HitlInboxSnapshot',
+  'AcpPermissionOption',
+  'AcpSessionCardRecord',
 ]) {
   if (!tsContent.includes(`export interface ${iface}`)) {
     console.error(`src/generated/protocol.ts is missing interface ${iface}`);

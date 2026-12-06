@@ -153,6 +153,15 @@ export function onEvent(event, state = {}, config = {}, meta = {}) {
     lastPublishedSummary = payload.snippet.trim().slice(0, 72);
   }
 
+  let aiTodoDraft = typeof state?.aiTodoDraft === 'string' ? state.aiTodoDraft : '';
+  if (event?.topic === 'notes.ai_todos') {
+    if (typeof payload.text === 'string' && payload.text.trim()) {
+      aiTodoDraft = payload.text;
+    } else if (typeof payload.result === 'string' && payload.result.trim()) {
+      aiTodoDraft = payload.result;
+    }
+  }
+
   const viewMode =
     event?.source === 'ui:config'
       ? defaultMode
@@ -168,8 +177,54 @@ export function onEvent(event, state = {}, config = {}, meta = {}) {
     notes: prevNotes,
     focusHint,
     lastPublishedSummary,
+    ...(aiTodoDraft ? { aiTodoDraft } : {}),
     overrideBg: config?.overrideBg || state?.overrideBg || '',
     overrideAccent: config?.overrideAccent || state?.overrideAccent || '',
     updatedAt: event?.ts || Date.now(),
   };
+}
+
+export function toContext(state = {}, config = {}, meta = {}) {
+  const isZh = meta?.locale === 'zh-CN';
+  const rawNotes =
+    Array.isArray(state?.notes) && state.notes.length > 0 ? state.notes : buildDefaultNotes(isZh);
+  const notes = rawNotes
+    .filter((n) => n && typeof n === 'object')
+    .map((n) => ({
+      id: String(n.id || ''),
+      tag: String(n.tag || (isZh ? '速记' : 'Notes')),
+      pinned: Boolean(n.pinned),
+      title: String(n.title || ''),
+      content: String(n.content || ''),
+    }));
+  const activeNoteId =
+    typeof state?.activeNoteId === 'string' && state.activeNoteId.trim()
+      ? state.activeNoteId
+      : notes[0]?.id || '';
+  const activeNote = notes.find((n) => n.id === activeNoteId) || notes[0] || null;
+  const out = {
+    badgeLabel:
+      typeof state?.badgeLabel === 'string' && state.badgeLabel.trim()
+        ? state.badgeLabel.trim()
+        : typeof config?.badgeLabel === 'string' && config.badgeLabel.trim()
+          ? config.badgeLabel.trim()
+          : 'SCRATCH',
+    viewMode:
+      state?.viewMode === 'write' || state?.viewMode === 'preview'
+        ? state.viewMode
+        : config?.defaultMode === 'write'
+          ? 'write'
+          : 'preview',
+    activeNoteId,
+    activeNote,
+    notesCount: notes.length,
+    notes,
+  };
+  if (typeof state?.focusHint === 'string' && state.focusHint.trim()) {
+    out.focusHint = state.focusHint.trim();
+  }
+  if (typeof state?.lastPublishedSummary === 'string' && state.lastPublishedSummary.trim()) {
+    out.lastPublishedSummary = state.lastPublishedSummary.trim();
+  }
+  return out;
 }

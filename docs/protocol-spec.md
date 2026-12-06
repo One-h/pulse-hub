@@ -91,9 +91,14 @@ my-widget/
   2. `system_metrics`：底座原生跨平台采集（`metrics: ["cpu", "memory"]`），无需网络权限、零额外进程。
   3. `local_command`：静态声明固定 `command` + `args` 数组（不经 `sh -c`，禁止 `sh`/`bash`/`zsh`/`powershell` 等原始 Shell 解释器，单次执行 5 秒超时），必须在 `permissions.commands` 显式声明并在导入安装时高亮提示用户批准。
   4. `agent_monitor`：只读本地 AI Agent 状态采集器（`engines: ["claude", "codex", "agy", "opencode"]`、可选 `intervalMs` 与 `staleTtlSec`），零网络权限、零 Shell 命令、禁止回读对话正文/Prompt/密钥，并自动融合 `agent.tasks.push` Hook 状态与内置 ACP 会话状态。
-- `actions` 支持两种声明式类型：
-  1. `http_webhook`：通过 Rust 代理执行外发或内网 HTTP 请求，目标主机须声明在 `permissions.network`，支持 `requiresConfirm` 人工确认与 `{{secret:<key>}}` 注入。
-  2. `bus_publish`：无需网络权限，向本地 Event Bus 指定 `topic` 发布结构化事件（强制拦截空 topic 与 `hub.*` 系统保留前缀）。
+- `actions` 支持三种声明式类型（支持 `kind` 或向后兼容的 `type` 字段）：
+  1. `http_webhook`：通过 Rust 代理执行外发或内网 HTTP 请求，目标主机须声明在 `permissions.network`，支持 `requiresConfirm` 人工确认（默认 `true`）与 `{{secret:<key>}}` 注入。
+  2. `bus_publish`：无需网络权限，向本地 Event Bus 指定 `topic` 发布结构化事件（强制拦截空 topic 与 `hub.*` 系统保留前缀，`requiresConfirm` 默认 `true`）。
+  3. `ai_prompt`（推荐声明 `"kind": "ai_prompt"`，默认一键直接触发 `requiresConfirm: false`）：基于工作目录 `cwd` 直接调用用户配置的默认 ACP 引擎执行卡片动作，支持以下字段：
+     - `promptTemplate`（必填）：支持 `{{cwd}}`、`{{toContext}}` / `{{context}}`、`{{state}}` / `{{state.<dot.path>}}`、`{{config:<key>}}` / `{{config.<key>}}`、`{{widget.id}}` / `{{widget.name}}` / `{{widget.renderer}}` 与 `{{payload}}` / `{{payload.<dot.path>}}`；严禁引用 `{{secret:...}}` 或 `format: "secret"` 配置字段。
+     - `cwd`（可选）：支持固定路径或 `{{config:<key>}}` 模板；省略或相对路径（如 `.`）时，依次继承卡片配置工作目录（`cwd` / `workingDir` / `workDir` / `repoPath` / `projectPath` / `workspacePath` 或 `format: "directory"|"cwd"`）与全局默认工作目录（`DesktopSettings.defaultCwd`），不做额外目录隔离。
+     - `resultTopic`（可选）：执行完成后向 Event Bus 发布结构化结果事件（同 `bus_publish` 规则，禁止空值与 `hub.*` 前缀）。
+     - `resultTarget`（可选）：支持 `state`（合并或写入 `state.aiResult`）、`state.<dot.path>`（写入指定状态路径并持久化）、`preview` / `panel`（仅在卡片内置结果浮层展示，点击「采纳」后再写回状态）、`clipboard`、`topic`（仅发布至 `resultTopic`）。执行中支持卡片内流式展示进度与取消，完成后支持一键复制与采纳（`html-sandbox` 可通过 `window.pulseHub.onActionAdopt(cb)` 响应采纳）。
 - `{{secret:<key>}}` 仅由 Rust 代理层从本地 AES-256-GCM 加密的 SQLite 密钥表解密替换注入，永不暴露给前端。
 
 #### 1.1.1 `configSchema` 引擎与 `{{config:<key>}}` 数据源模板规范
@@ -165,6 +170,20 @@ export function onEvent(event, state, config, meta) {
     lastUpdated: event.ts,
     data: event.payload,
   };
+}
+
+/**
+ * 可选（无破坏扩展）：为外部 Agent 生成面向语义理解的精简/结构化上下文。
+ * 运行于无网络、无 DOM 的前端 Web Worker（单次限时 <= 50ms）；
+ * 传入的 config 已完全剔除 format: "secret" 敏感字段，state 也经过密钥/凭据脱敏。
+ * 未导出 toContext 时，MCP canvas.context 直接返回完整的脱敏后 state（不做 4KB 截断）。
+ * @param {object} state  - 脱敏后的卡片持久化状态
+ * @param {object} config - 已剔除 secret 字段的卡片配置
+ * @param {object} [meta] - 可选运行时元信息（当前含 { locale }）
+ * @returns {unknown} 可序列化 JSON 上下文对象
+ */
+export function toContext(state, config, meta) {
+  return state;
 }
 ```
 
@@ -360,6 +379,7 @@ export function render(ctx, state, dt, meta) {
 | `canvas.create` | Write | 创建新的自定义画布 |
 | `canvas.layout` | Write | 调整卡片坐标、内容区尺寸（`w`/`h`）与可见性，并返回更新后的外框 `renderedBoxes` |
 | `canvas.auto_layout` | Write | 按 `grid` / `masonry` / `focus` 自动排版卡片并返回 `items` 与外框 `renderedBoxes` |
+| `canvas.context` | Read | 读取目标画布（默认当前活跃画布）所有开启 AI 共享的卡片摘要，或按 `widgetId` 获取单卡完整脱敏详情、Topic 与最近 N 条总线事件 |
 | `ui.ask` | Interactive (HITL) | 在独立交互收件箱中向用户呈现阻塞式确认 / 单选 / 表单卡片（复用 Rich Block `SchemaCard`）并等待人工响应或超时 |
 | `ui.present` | Interactive (HITL) | 按 `cardId` 幂等创建或更新非阻塞临时状态/进度/摘要卡片，不污染持久画布布局 |
 
@@ -399,6 +419,23 @@ export function render(ctx, state, dt, meta) {
    - WebSocket `/api/v1/ws` 实时广播 `hub.hitl.updated`（负载为 `HitlInboxSnapshot`）。
    - HTTP：`GET /api/v1/hitl/cards`、`POST /api/v1/hitl/ask/:requestId/respond`、`POST /api/v1/hitl/present/:cardId/dismiss`。
 
+### 3.3 画布上下文读取契约（`canvas.context`）
+
+外部 Agent 通过 `canvas.context` 以两段式（摘要浏览 + 按需取详）读取 Pulse Hub 当前桌面上下文：
+
+1. **画布摘要模式**（不传 `widgetId`）：
+   - 参数：`{ canvasId?: string }`；未指定 `canvasId` 时读取当前活跃画布（`DesktopSettings.activeCanvasId`，缺省为 `default`）。
+   - 返回：`{ mode: "summary", canvasId, canvasName, count, widgets: [{ id, widgetId, title, name, renderer, hasCustomContext, context, updatedAt }] }`。
+   - 若卡片在 `logic.js` 中导出了 `toContext(state, config, meta)`（其中 `meta.locale` 可选）且前端沙箱在线，优先返回经过二次脱敏的 `toContext` 输出；老卡片未导出 `toContext` 或前端未连接时自动回退到完整的脱敏后 `state`（不做强制 4KB 截断）。
+
+2. **单卡按需详情模式**（传入 `widgetId`）：
+   - 参数：`{ canvasId?: string, widgetId: string, includeRecentEvents?: boolean, eventLimit?: number }`（`eventLimit` 默认 `5`，合法范围 `1..=20`）。
+   - 返回：`{ mode: "detail", canvasId, canvasName, id, widgetId, title, name, renderer, hasCustomContext, context, state, config, topics, updatedAt, recentEvents? }`；当 `includeRecentEvents: true` 时按时间倒序返回最多 `eventLimit` 条匹配该卡 `manifest.topics` 的脱敏总线事件样本。
+
+3. **隐私脱敏与共享开关铁律**：
+   - `config` 中所有声明 `format: "secret"` 的字段、敏感键名（`token`/`secret`/`password`/`apiKey`/`authorization` 等）以及真实密钥明文在进入 `toContext` 前及返回外部 Agent 前均被彻底移除或脱敏为 `[REDACTED]`；凭据模式（`Bearer ...`、`ghp_...`、`github_pat_...`、`xoxb-...`、Token 边界 `sk-...`、`AKIA...`、`AIza...`、PEM 私钥等）同步脱敏。
+   - 卡片支持轻量「允许外部 AI 读取」开关（SQLite `widget_context_permissions` + `manifest.allowAiRead`，默认开启兼容老卡片）；关闭时该卡绝不出现在摘要列表中，且按 `widgetId` 请求详情时直接拒绝并不返回任何数据。
+
 ---
 
 ## 4. ACP Client 接入流程
@@ -409,3 +446,4 @@ Pulse Hub 作为 **ACP（Agent Client Protocol）Client** 管理本地外部 Age
 2. **注入 MCP Server**：在 ACP `session/new` 握手中，通过 `params.mcpServers` 自动注入 Pulse Hub 本地 MCP Server 配置（携带本次会话临时 Token）。
 3. **权限确认桥接**：当 Agent 通过 ACP 请求高敏操作（如 `widget.write` 新增外部网络域名、或执行 `widget.delete`）时，Hub 弹出原生确认框，用户批准后才放行。
 4. **空闲回收**：关闭对话浮层或空闲超过 10 分钟后，优雅终止外部 Agent 子进程，保证日常运行期 Agent 侧 `0 MB` 内存与 `0 Token` 消耗。
+5. **卡片一键 AI 动作执行（`ai_prompt`）**：点击卡片底部的 `ai_prompt` 按钮后，宿主直接基于解析后的 `cwd` 按需拉起默认 ACP Agent（同样注入本地 MCP Server），通过 `widget-ai-event` 通道流式推送进度至当前卡片并支持随时取消；完成后按 `resultTarget` / `resultTopic` 自动回填卡片状态与总线并立即回收临时子进程（维持 `0 MB` 空闲占用与静止 `0 FPS`）。

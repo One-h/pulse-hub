@@ -115,7 +115,7 @@ pub fn compute_card_chrome(widget: Option<&WidgetPackage>) -> CardChromeMetrics 
     let has_actions = widget.is_some_and(|pkg| {
         pkg.manifest.actions.iter().any(|action| {
             !(pkg.manifest.renderer == RendererKind::HtmlSandbox
-                && action.action_type == "bus_publish"
+                && action.effective_kind() == "bus_publish"
                 && !action.requires_confirm)
         })
     });
@@ -189,6 +189,7 @@ mod tests {
             actions: vec![],
             notification_presets: vec![],
             i18n: None,
+            allow_ai_read: true,
         }
     }
 
@@ -225,8 +226,7 @@ mod tests {
             method: "GET".into(),
             requires_confirm: false,
             headers: HashMap::new(),
-            body: None,
-            topic: None,
+            ..ActionSpec::default()
         }];
         let pkg_actions = WidgetPackage {
             manifest: manifest_with_actions,

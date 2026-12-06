@@ -832,23 +832,17 @@ pub fn quit_application(app: &AppHandle) {
     ctx.quitting.store(true, Ordering::SeqCst);
     ctx.bus.set_window_hidden(true);
 
-    let acp = ctx.acp.clone();
+    let acp_pool = ctx.acp_pool.clone();
     if let Ok(rt) = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
     {
         rt.block_on(async {
-            if let Ok(mut guard) =
-                tokio::time::timeout(std::time::Duration::from_millis(250), acp.lock()).await
-            {
-                if let Some(session) = guard.take() {
-                    let _ = tokio::time::timeout(
-                        std::time::Duration::from_millis(250),
-                        session.client.shutdown(),
-                    )
-                    .await;
-                }
-            }
+            let _ = tokio::time::timeout(
+                std::time::Duration::from_millis(500),
+                acp_pool.shutdown_all(),
+            )
+            .await;
         });
     }
 

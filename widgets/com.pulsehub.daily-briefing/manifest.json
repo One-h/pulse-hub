@@ -6,7 +6,7 @@
   "author": "pulse-hub",
   "renderer": "schema",
   "defaultSize": { "w": 440, "h": 480 },
-  "topics": ["system.pulse", "focus.timer", "notes.updated", "kanban.updated"],
+  "topics": ["system.pulse", "focus.timer", "notes.updated", "kanban.updated", "briefing.standup"],
   "sources": [
     {
       "id": "briefing-host-pulse",
@@ -40,11 +40,24 @@
       "overrideBorder": { "type": "string", "title": "边框色覆盖" }
     }
   },
-  "actions": [],
+  "actions": [
+    {
+      "id": "generate_standup",
+      "label": "生成今日站会播报",
+      "kind": "ai_prompt",
+      "promptTemplate": "请结合每日研发简报卡片的实时上下文与工作目录 {{cwd}}：\n{{toContext}}\n\n请用中文生成一份可直接用于站会的今日播报，包含：\n- **昨日 / 已完成**\n- **今日重点计划**\n- **当前关注指标与潜在风险**",
+      "resultTopic": "briefing.standup",
+      "resultTarget": "state.standupDraft",
+      "requiresConfirm": false
+    }
+  ],
   "i18n": {
     "zh-CN": {
       "name": "每日研发简报",
       "description": "一体式聚合多页签、核心指标、趋势图、状态总览、待办清单与动态日志。",
+      "actions": {
+        "generate_standup": "生成今日站会播报"
+      },
       "configSchema": {
         "engineerName": { "label": "开发者名称" },
         "focusTargetMin": { "label": "每日专注目标 (分钟)" },
@@ -56,6 +69,9 @@
     "en-US": {
       "name": "Daily Dev Briefing",
       "description": "Unified view combining tabs, KPIs, trendlines, status overview, checklist, and activity feed.",
+      "actions": {
+        "generate_standup": "Generate Daily Standup"
+      },
       "configSchema": {
         "engineerName": { "label": "Developer Name" },
         "focusTargetMin": { "label": "Daily Focus Goal (min)" },

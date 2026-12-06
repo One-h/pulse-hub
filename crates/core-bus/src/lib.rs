@@ -3,6 +3,7 @@ pub mod bus;
 pub mod error;
 pub mod hitl;
 pub mod notifications;
+pub mod privacy;
 pub mod proxy;
 pub mod server;
 pub mod store;
@@ -12,11 +13,16 @@ pub use agent_monitor::{
     WaitingTaskItem, AGENT_PUSH_TOPIC, AGENT_STATUS_DEFAULT_TOPIC,
 };
 pub use bus::{
-    effective_poll_interval, ActionExecutionResult, EventBus, SandboxVerifyBroker, TopicSummary,
+    effective_poll_interval, ActionExecutionResult, AiActionBackfillOutcome, EventBus,
+    SandboxContextBroker, SandboxVerifyBroker, TopicSummary,
 };
 pub use error::BusError;
 pub use hitl::HitlCoordinator;
 pub use notifications::NotificationRuleEngine;
+pub use privacy::{
+    collect_secret_field_names, is_sensitive_key, redact_sensitive_string, sanitize_context_value,
+    sanitize_non_secret_config,
+};
 pub use proxy::{
     EncryptedSqliteSecretResolver, MemorySecretResolver, NetworkProxy, SecretResolver,
 };
@@ -137,6 +143,7 @@ mod tests {
                 actions: vec![],
                 notification_presets: vec![],
                 i18n: None,
+                allow_ai_read: true,
             },
             logic_js: None,
             view_js: "export function render() { return false; }".into(),
@@ -221,6 +228,7 @@ mod tests {
                 actions: vec![],
                 notification_presets: vec![],
                 i18n: None,
+                allow_ai_read: true,
             },
             logic_js: None,
             view_js: "export function render() { return false; }".into(),
@@ -275,6 +283,7 @@ mod tests {
                 actions: vec![],
                 notification_presets: vec![],
                 i18n: None,
+                allow_ai_read: true,
             },
             logic_js: None,
             view_js: "export function render() { return false; }".into(),
@@ -322,6 +331,7 @@ mod tests {
                 actions: vec![],
                 notification_presets: vec![],
                 i18n: None,
+                allow_ai_read: true,
             },
             logic_js: Some("export function onEvent(e, s) { return { ...s, v: 1 }; }".into()),
             view_js: "export function render() { return false; }".into(),
@@ -558,6 +568,7 @@ mod tests {
                 actions: vec![],
                 notification_presets: vec![],
                 i18n: None,
+                allow_ai_read: true,
             },
             logic_js: None,
             view_js: "export function render() { return false; }".into(),
@@ -603,6 +614,7 @@ mod tests {
                 actions: vec![],
                 notification_presets: vec![],
                 i18n: None,
+                allow_ai_read: true,
             },
             logic_js: None,
             view_js: "export function render() { return false; }".into(),
@@ -696,10 +708,11 @@ mod tests {
                         "Bearer {{secret:webhook_tok}}".into(),
                     )]),
                     body: Some(json!({ "force": true })),
-                    topic: None,
+                    ..ActionSpec::default()
                 }],
                 notification_presets: vec![],
                 i18n: None,
+                allow_ai_read: true,
             },
             logic_js: None,
             view_js: "export function render() { return false; }".into(),
@@ -830,6 +843,7 @@ mod tests {
                 actions: vec![],
                 notification_presets: vec![],
                 i18n: None,
+                allow_ai_read: true,
             },
             logic_js: None,
             view_js: "export function render() { return false; }".into(),
@@ -911,6 +925,7 @@ mod tests {
                     actions: vec![],
                     notification_presets: vec![],
                     i18n: None,
+                    allow_ai_read: true,
                 },
                 logic_js: None,
                 view_js: "export function render() { return false; }".into(),
@@ -1410,6 +1425,7 @@ mod tests {
                 actions: vec![],
                 notification_presets: vec![],
                 i18n: None,
+                allow_ai_read: true,
             },
             logic_js: None,
             view_js: "export function render() { return false; }".into(),
@@ -1570,6 +1586,7 @@ mod tests {
                 actions: vec![],
                 notification_presets: vec![],
                 i18n: None,
+                allow_ai_read: true,
             },
             logic_js: None,
             view_js: "export function render() { return false; }".into(),
@@ -1877,6 +1894,7 @@ mod tests {
                         headers: HashMap::new(),
                         body: Some(json!({ "action": "move_task" })),
                         topic: Some("kanban.updated".into()),
+                        ..ActionSpec::default()
                     },
                     ActionSpec {
                         id: "confirm_publish".into(),
@@ -1888,10 +1906,12 @@ mod tests {
                         headers: HashMap::new(),
                         body: Some(json!({ "action": "confirm_publish" })),
                         topic: Some("kanban.updated".into()),
+                        ..ActionSpec::default()
                     },
                 ],
                 notification_presets: vec![],
                 i18n: None,
+                allow_ai_read: true,
             },
             logic_js: None,
             view_js: String::new(),
@@ -2042,6 +2062,7 @@ mod tests {
                 actions: vec![],
                 notification_presets: vec![],
                 i18n: None,
+                allow_ai_read: true,
             },
             logic_js: None,
             view_js: "export function render() { return false; }".into(),
@@ -2192,6 +2213,7 @@ mod tests {
                 actions: vec![],
                 notification_presets: vec![],
                 i18n: None,
+                allow_ai_read: true,
             },
             logic_js: None,
             view_js: "export function render() { return false; }".into(),
@@ -2312,6 +2334,7 @@ mod tests {
                 actions: vec![],
                 notification_presets: vec![],
                 i18n: None,
+                allow_ai_read: true,
             },
             logic_js: None,
             view_js: "export function render() { return false; }".into(),
@@ -2365,5 +2388,242 @@ mod tests {
         );
 
         bus.stop_widget_sources(&pkg.manifest.id);
+    }
+
+    #[test]
+    fn ai_action_backfill_persists_state_path_and_publishes_result_topic() {
+        let store = StateStore::open_in_memory().expect("store");
+        let secrets = Arc::new(MemorySecretResolver::default());
+        let proxy = NetworkProxy::new(secrets).expect("proxy");
+        let bus = EventBus::new(store.clone(), proxy);
+        let mut rx = bus.subscribe();
+
+        let action: ActionSpec = serde_json::from_value(json!({
+            "id": "summarize",
+            "label": "总结改动 / 起草 Commit",
+            "kind": "ai_prompt",
+            "promptTemplate": "Summarize {{cwd}}",
+            "resultTopic": "dev.git.summary",
+            "resultTarget": "state.aiSummary"
+        }))
+        .expect("parse ai_prompt action");
+
+        let pkg = WidgetPackage {
+            manifest: WidgetManifest {
+                schema_version: "1.0".into(),
+                id: "com.pulsehub.ai-backfill-test".into(),
+                name: "AI Backfill Test".into(),
+                version: "0.1.0".into(),
+                author: "test".into(),
+                renderer: RendererKind::Schema,
+                default_size: WidgetSize { w: 320, h: 200 },
+                topics: vec!["dev.git.summary".into()],
+                sources: vec![],
+                permissions: WidgetPermissions::default(),
+                config_schema: json!({}),
+                actions: vec![action.clone()],
+                notification_presets: vec![],
+                i18n: None,
+                allow_ai_read: true,
+            },
+            logic_js: None,
+            view_js: "export function render() { return false; }".into(),
+            view_html: None,
+        };
+        store.upsert_widget(&pkg, 1000).expect("upsert");
+
+        let outcome = bus
+            .apply_widget_ai_action_result(
+                &pkg.manifest.id,
+                &action,
+                "/tmp/demo-repo",
+                "feat(ui): add one-click AI actions",
+                None,
+                Some(json!({ "title": "demo-repo" })),
+                false,
+                false,
+            )
+            .expect("apply backfill");
+
+        let state = outcome.backfilled_state.expect("state persisted");
+        assert_eq!(state["title"], "demo-repo");
+        assert_eq!(state["aiSummary"], "feat(ui): add one-click AI actions");
+        assert_eq!(state["aiActionMeta"]["actionId"], "summarize");
+        assert_eq!(state["aiActionMeta"]["cwd"], "/tmp/demo-repo");
+
+        let saved = store
+            .get_widget_state(&pkg.manifest.id)
+            .expect("db")
+            .expect("saved state");
+        assert_eq!(
+            saved.state["aiSummary"],
+            "feat(ui): add one-click AI actions"
+        );
+
+        let evt = rx.try_recv().expect("resultTopic published");
+        assert_eq!(evt.topic, "dev.git.summary");
+        assert_eq!(evt.payload["cwd"], "/tmp/demo-repo");
+        assert_eq!(evt.payload["text"], "feat(ui): add one-click AI actions");
+    }
+
+    #[tokio::test]
+    async fn widget_context_permissions_and_ws_context_bridge_roundtrip() {
+        use futures_util::{SinkExt, StreamExt};
+        use serde_json::Value;
+        use tokio_tungstenite::{connect_async, tungstenite::Message as WsMsg};
+
+        let store = StateStore::open_in_memory().expect("store");
+        let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
+        let bus = EventBus::new(store, proxy);
+
+        let pkg = WidgetPackage {
+            manifest: WidgetManifest {
+                schema_version: "1.0".into(),
+                id: "com.pulsehub.ws-context".into(),
+                name: "WS Context".into(),
+                version: "0.1.0".into(),
+                author: "test".into(),
+                renderer: RendererKind::Schema,
+                default_size: WidgetSize { w: 300, h: 160 },
+                topics: vec!["notes.updated".into()],
+                sources: vec![],
+                permissions: WidgetPermissions::default(),
+                config_schema: json!({}),
+                actions: vec![],
+                notification_presets: vec![],
+                i18n: None,
+                allow_ai_read: true,
+            },
+            logic_js: Some("export function onEvent(e, s) { return s; } export function toContext(s) { return { sum: s.n }; }".into()),
+            view_js: "export default function render() { return {}; }".into(),
+            view_html: None,
+        };
+        bus.store()
+            .upsert_widget(&pkg, EventBus::now_ms())
+            .expect("seed widget");
+
+        // Sharing permissions default true and persist overrides over manifest metadata.
+        assert!(bus.is_widget_ai_readable(&pkg).expect("default true"));
+        assert!(!bus
+            .set_widget_ai_readable(&pkg.manifest.id, false)
+            .expect("disable sharing"));
+        assert!(!bus.is_widget_ai_readable(&pkg).expect("disabled"));
+
+        let mut pkg_manifest_false = pkg.clone();
+        pkg_manifest_false.manifest.allow_ai_read = false;
+        assert!(bus
+            .set_widget_ai_readable(&pkg.manifest.id, true)
+            .expect("enable sharing"));
+        assert!(bus
+            .is_widget_ai_readable(&pkg_manifest_false)
+            .expect("explicit toggle overrides manifest"),);
+
+        let disconnected = bus
+            .evaluate_context_in_frontend(
+                &pkg.manifest.id,
+                pkg.logic_js.as_deref().unwrap_or(""),
+                json!({ "n": 42 }),
+                json!({}),
+                Duration::from_millis(300),
+            )
+            .await;
+        assert!(!disconnected.ok);
+
+        let (listener, addr) = bind_local_listener(0).await.expect("bind");
+        let app = build_bus_router(BusServerState {
+            bus: bus.clone(),
+            bearer_token: "ctx-tok".into(),
+        });
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+
+        let req = tokio_tungstenite::tungstenite::http::Request::builder()
+            .uri(format!("ws://{addr}/api/v1/ws"))
+            .header("Authorization", "Bearer ctx-tok")
+            .header(
+                "Sec-WebSocket-Key",
+                tokio_tungstenite::tungstenite::handshake::client::generate_key(),
+            )
+            .header("Sec-WebSocket-Version", "13")
+            .header("Host", addr.to_string())
+            .header("Connection", "Upgrade")
+            .header("Upgrade", "websocket")
+            .body(())
+            .expect("ws req");
+        let (mut ws_stream, _) = connect_async(req).await.expect("connect ws");
+
+        for _ in 0..40 {
+            if bus.context_broker().connected_client_count() > 0 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert_eq!(bus.context_broker().connected_client_count(), 1);
+
+        let bus_eval = bus.clone();
+        let logic_src = pkg.logic_js.clone().unwrap_or_default();
+        let eval_task = tokio::spawn(async move {
+            bus_eval
+                .evaluate_context_in_frontend(
+                    "com.pulsehub.ws-context",
+                    &logic_src,
+                    json!({ "n": 99 }),
+                    json!({ "title": "demo" }),
+                    Duration::from_secs(2),
+                )
+                .await
+        });
+
+        let received = timeout(Duration::from_secs(2), async {
+            while let Some(Ok(WsMsg::Text(txt))) = ws_stream.next().await {
+                if let Ok(val) = serde_json::from_str::<Value>(&txt) {
+                    if val.get("type").and_then(Value::as_str) == Some("widget.context.request") {
+                        return val;
+                    }
+                }
+            }
+            panic!("missing widget.context.request");
+        })
+        .await
+        .expect("context request wait");
+
+        let req_id = received["requestId"]
+            .as_str()
+            .expect("requestId")
+            .to_string();
+        assert_eq!(received["state"]["n"], 99);
+        assert_eq!(received["config"]["title"], "demo");
+
+        let reply = json!({
+            "type": "widget.context.result",
+            "requestId": req_id,
+            "result": {
+                "ok": true,
+                "hasToContext": true,
+                "context": { "sum": 99 },
+                "durationMs": 0.4,
+            }
+        });
+        ws_stream
+            .send(WsMsg::Text(reply.to_string().into()))
+            .await
+            .expect("send context result");
+
+        let eval_res = eval_task.await.expect("join");
+        assert!(eval_res.ok);
+        assert!(eval_res.has_to_context);
+        assert_eq!(eval_res.context, Some(json!({ "sum": 99 })));
+
+        assert!(bus
+            .store()
+            .delete_widget(&pkg.manifest.id)
+            .expect("delete widget"));
+        assert_eq!(
+            bus.store()
+                .get_widget_ai_readable(&pkg.manifest.id)
+                .expect("permission row deleted"),
+            None
+        );
     }
 }

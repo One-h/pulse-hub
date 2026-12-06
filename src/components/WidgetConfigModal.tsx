@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import '../styles/notifications.css';
+import { WidgetContextSharingBox } from './WidgetContextSharingBox';
 import {
   isValidSecretKeyName,
   normalizeHexForColorInput,
@@ -28,12 +29,14 @@ import { CollapsibleDetails, InfoTip } from './ui/InfoTip';
 interface WidgetConfigModalProps {
   bundle: WidgetBundleDto | null;
   currentConfig: Record<string, unknown>;
+  allowAiRead?: boolean;
   secretKeys: string[];
   saving: boolean;
   notificationRules?: NotificationRule[];
   developerMode?: boolean;
   onCreateSecret: (key: string, plaintext: string) => Promise<void>;
   onSave: (widgetId: string, nextConfig: Record<string, unknown>) => Promise<void> | void;
+  onToggleAiRead?: (widgetId: string, allowAiRead: boolean) => Promise<void> | void;
   onOpenNotificationsForWidget?: (bundle: WidgetBundleDto) => void;
   onEnableNotificationPreset?: (widgetId: string, preset: NotificationPreset) => Promise<void> | void;
   onClose: () => void;
@@ -42,12 +45,14 @@ interface WidgetConfigModalProps {
 export const WidgetConfigModal: React.FC<WidgetConfigModalProps> = ({
   bundle,
   currentConfig,
+  allowAiRead,
   secretKeys,
   saving,
   notificationRules = [],
   developerMode,
   onCreateSecret,
   onSave,
+  onToggleAiRead,
   onOpenNotificationsForWidget,
   onEnableNotificationPreset,
   onClose,
@@ -76,6 +81,15 @@ export const WidgetConfigModal: React.FC<WidgetConfigModalProps> = ({
     Record<string, { key: string; value: string }>
   >({});
   const [secretBusyKey, setSecretBusyKey] = useState<string | null>(null);
+  const [savingAiRead, setSavingAiRead] = useState(false);
+
+  const propAllowAiRead =
+    allowAiRead ?? bundle?.allowAiRead ?? bundle?.package.manifest.allowAiRead ?? true;
+  const [localAllowAiRead, setLocalAllowAiRead] = useState<boolean>(propAllowAiRead);
+
+  useEffect(() => {
+    setLocalAllowAiRead(propAllowAiRead);
+  }, [propAllowAiRead, bundle?.package.manifest.id]);
 
   useEffect(() => {
     if (!bundle) {
@@ -94,6 +108,16 @@ export const WidgetConfigModal: React.FC<WidgetConfigModalProps> = ({
 
   const widgetId = bundle.package.manifest.id;
   const widgetTitle = resolveWidgetName(bundle.package.manifest, resolvedLocale);
+  const handleToggleAiSharing = async (nextValue: boolean) => {
+    setLocalAllowAiRead(nextValue);
+    if (!onToggleAiRead) return;
+    setSavingAiRead(true);
+    try {
+      await onToggleAiRead(widgetId, nextValue);
+    } finally {
+      setSavingAiRead(false);
+    }
+  };
   const secretKeySet = new Set(secretKeys);
   const customizedAppearanceCount = appearanceFields.filter((f) => {
     const v = draft[f.key];
@@ -433,8 +457,8 @@ export const WidgetConfigModal: React.FC<WidgetConfigModalProps> = ({
           <div>
             <strong>{wc.modalTitle(widgetTitle)}</strong>
             <div className="modal-subtitle">
-              {wc.modalSubtitle}
-              {isDevMode && wc.modalSubtitleDevSuffix}
+              {fields.length > 0 ? wc.modalSubtitle : t.aiActions.configEmptyFieldsSubtitle}
+              {isDevMode && fields.length > 0 && wc.modalSubtitleDevSuffix}
             </div>
           </div>
           <button type="button" className="icon-btn" aria-label={wc.closeAria} onClick={onClose}>
@@ -443,46 +467,62 @@ export const WidgetConfigModal: React.FC<WidgetConfigModalProps> = ({
         </div>
 
         <form className="config-form" onSubmit={(e) => void handleSubmit(e)}>
-          <div className="config-field-list">
-            {coreFields.map(renderFieldCard)}
+          {fields.length === 0 ? (
+            <div className="config-empty-fields-note">
+              {t.aiActions.configEmptyFieldsNote}
+            </div>
+          ) : (
+            <div className="config-field-list">
+              {coreFields.map(renderFieldCard)}
 
-            {appearanceFields.length > 0 && (
-              <div className="config-appearance-section">
-                <button
-                  type="button"
-                  className="config-appearance-toggle"
-                  aria-expanded={appearanceOpen}
-                  onClick={() => setAppearanceOpen((prev) => !prev)}
-                >
-                  <span className="config-appearance-title">
-                    <span>{wc.appearanceSection}</span>
-                    <span className="config-appearance-count">
-                      {wc.appearanceCount(appearanceFields.length)}
-                    </span>
-                    {customizedAppearanceCount > 0 && (
-                      <span className="theme-active-pill">
-                        {wc.customizedCount(customizedAppearanceCount)}
+              {appearanceFields.length > 0 && (
+                <div className="config-appearance-section">
+                  <button
+                    type="button"
+                    className="config-appearance-toggle"
+                    aria-expanded={appearanceOpen}
+                    onClick={() => setAppearanceOpen((prev) => !prev)}
+                  >
+                    <span className="config-appearance-title">
+                      <span>{wc.appearanceSection}</span>
+                      <span className="config-appearance-count">
+                        {wc.appearanceCount(appearanceFields.length)}
                       </span>
-                    )}
-                  </span>
-                  <span className="config-appearance-chevron" aria-hidden="true">
-                    {appearanceOpen ? '▾' : '▸'}
-                  </span>
-                </button>
+                      {customizedAppearanceCount > 0 && (
+                        <span className="theme-active-pill">
+                          {wc.customizedCount(customizedAppearanceCount)}
+                        </span>
+                      )}
+                    </span>
+                    <span className="config-appearance-chevron" aria-hidden="true">
+                      {appearanceOpen ? '▾' : '▸'}
+                    </span>
+                  </button>
 
-                {appearanceOpen && (
-                  <div className="config-appearance-body">
-                    {appearanceFields.map(renderFieldCard)}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
+                  {appearanceOpen && (
+                    <div className="config-appearance-body">
+                      {appearanceFields.map(renderFieldCard)}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
 
-          <div className="modal-hint" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-            <span>{wc.footerSimpleHint}</span>
-            <InfoTip text={wc.footerSimpleTip} />
-          </div>
+          {fields.length > 0 && (
+            <div className="modal-hint" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              <span>{t.aiActions.configSecretsHint}</span>
+              <InfoTip text={t.aiActions.configSecretsTip} />
+            </div>
+          )}
+
+          <WidgetContextSharingBox
+            widgetName={widgetTitle}
+            allowAiRead={localAllowAiRead}
+            isDevMode={isDevMode}
+            busy={saving || savingAiRead}
+            onToggle={(next) => void handleToggleAiSharing(next)}
+          />
 
           {isDevMode && (
             <CollapsibleDetails summary={wc.footerDevSummary}>
@@ -553,17 +593,28 @@ export const WidgetConfigModal: React.FC<WidgetConfigModalProps> = ({
           )}
 
           <div className="modal-footer-actions">
-            <button type="button" className="ghost-btn" onClick={handleResetDefaults} disabled={saving}>
-              {wc.restoreDefaultsBtn}
-            </button>
-            <div className="btn-row">
-              <button type="button" className="ghost-btn" onClick={onClose} disabled={saving}>
-                {t.common.cancel}
-              </button>
-              <button type="submit" className="primary-btn" disabled={saving}>
-                {saving ? wc.applying : wc.saveAndApply}
-              </button>
-            </div>
+            {fields.length > 0 ? (
+              <>
+                <button type="button" className="ghost-btn" onClick={handleResetDefaults} disabled={saving}>
+                  {wc.restoreDefaultsBtn}
+                </button>
+                <div className="btn-row">
+                  <button type="button" className="ghost-btn" onClick={onClose} disabled={saving}>
+                    {t.common.cancel}
+                  </button>
+                  <button type="submit" className="primary-btn" disabled={saving}>
+                    {saving ? wc.applying : wc.saveAndApply}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <span />
+                <button type="button" className="primary-btn" onClick={onClose} disabled={savingAiRead}>
+                  {t.aiActions.configDoneBtn}
+                </button>
+              </>
+            )}
           </div>
         </form>
       </div>

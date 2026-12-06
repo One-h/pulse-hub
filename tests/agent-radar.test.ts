@@ -4,6 +4,7 @@ import { Worker as NodeWorker } from 'node:worker_threads';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { transformLogicSource } from '../src/canvas-runtime/logicCompiler';
 import { SchemaCard } from '../src/components/SchemaCard';
 import type { SchemaBlock, TabsBlock } from '../src/components/schemaBlocks';
 import type { BusEvent, WidgetManifest } from '../src/generated/protocol';
@@ -19,7 +20,7 @@ function runAgentRadarLogic(
   meta?: { locale?: 'zh-CN' | 'en-US' },
 ): Promise<Record<string, unknown>> {
   return new Promise((resolve, reject) => {
-    const transformed = logicCode.replace(/export\s+function\s+onEvent/g, 'function onEvent');
+    const transformed = transformLogicSource(logicCode);
     const script = `
       const { parentPort } = require('node:worker_threads');
       Object.freeze(Object.prototype);

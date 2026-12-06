@@ -29,13 +29,18 @@ export interface DataSourceSpec {
 export interface ActionSpec {
   id: string;
   label: string;
-  type: string;
+  type?: string;
+  kind?: string | null;
   url?: string;
   method?: string;
   requiresConfirm?: boolean;
   headers?: Record<string, string>;
   body?: unknown;
   topic?: string | null;
+  promptTemplate?: string | null;
+  cwd?: string | null;
+  resultTopic?: string | null;
+  resultTarget?: string | null;
 }
 
 export interface WidgetPermissions {
@@ -82,6 +87,7 @@ export interface WidgetManifest {
   actions: ActionSpec[];
   notificationPresets?: NotificationPreset[];
   i18n?: Record<string, WidgetLocaleBundle>;
+  allowAiRead?: boolean;
 }
 
 export interface WidgetPackage {
@@ -175,6 +181,7 @@ export interface DesktopSettings {
   edgeSummon: EdgeSummonConfig;
   maxActiveHtmlSandboxes: number;
   locale: LocalePreference;
+  defaultCwd?: string | null;
 }
 
 export interface WidgetStateRecord {
@@ -216,6 +223,22 @@ export interface SandboxVerifyRequest {
   sampleConfig?: Record<string, unknown>;
 }
 
+export interface SandboxContextRequest {
+  requestId: string;
+  widgetId: string;
+  logicJs: string;
+  state?: Record<string, unknown>;
+  config?: Record<string, unknown>;
+}
+
+export interface SandboxContextResult {
+  ok: boolean;
+  hasToContext: boolean;
+  context?: unknown;
+  error?: string;
+  durationMs: number;
+}
+
 export interface WidgetVerifyResult {
   passed: boolean;
   valid: boolean;
@@ -242,6 +265,7 @@ export interface WidgetBundleDto {
   state?: WidgetStateRecord | null;
   layout?: CanvasLayoutItem | null;
   config?: WidgetConfigRecord | null;
+  allowAiRead?: boolean;
 }
 
 export type ConditionOperator =
@@ -451,4 +475,70 @@ export interface HitlInboxSnapshot {
   pendingAskCount: number;
   totalCount: number;
   hasAttention: boolean;
+}
+
+export type CardAiStreamEventKind =
+  | 'started'
+  | 'thoughtChunk'
+  | 'textChunk'
+  | 'toolCall'
+  | 'permissionApproved'
+  | 'completed'
+  | 'cancelled'
+  | 'error';
+
+export interface WidgetAiStreamEvent {
+  runId: string;
+  widgetId: string;
+  actionId: string;
+  label: string;
+  cwd: string;
+  kind: CardAiStreamEventKind;
+  text?: string;
+  title?: string;
+  status?: string;
+  structured?: unknown;
+  stopReason?: string;
+  resultTopic?: string | null;
+  resultTarget?: string | null;
+  backfilledState?: Record<string, unknown> | null;
+  publishedEvent?: BusEvent | null;
+  message?: string;
+}
+
+export interface StartWidgetAiActionResp {
+  runId: string;
+  widgetId: string;
+  actionId: string;
+  label: string;
+  cwd: string;
+}
+
+export type AcpSessionStatus = 'idle' | 'running' | 'waiting' | 'done' | 'error';
+export type AcpPermissionDecision = 'allow_once' | 'allow_session' | 'reject';
+
+export interface AcpPermissionOption {
+  optionId: string;
+  name: string;
+  kind: string;
+}
+
+export interface AcpSessionCardRecord {
+  sessionId: string;
+  canvasId: string;
+  title: string;
+  engine: string;
+  command?: string | null;
+  args?: string[];
+  cwd: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  visible: boolean;
+  zIndex: number;
+  status: AcpSessionStatus;
+  lastError?: string | null;
+  createdAt: number;
+  updatedAt: number;
 }

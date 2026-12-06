@@ -1,0 +1,263 @@
+/* Card One-Click AI Actions & Inline Streaming Result Panel (0 FPS when idle) */
+
+.widget-action-btn-ai {
+  border-color: color-mix(in srgb, var(--ph-accent) 44%, var(--ph-border-strong));
+  background: color-mix(in srgb, var(--ph-accent-soft) 68%, var(--ph-surface));
+  color: var(--ph-text-primary);
+}
+
+.widget-action-btn-ai:hover:not(:disabled) {
+  border-color: var(--ph-accent);
+  background: var(--ph-accent-soft);
+}
+
+.widget-action-btn-loading {
+  border-color: var(--ph-accent);
+  background: var(--ph-accent-soft);
+  color: var(--ph-text-primary);
+}
+
+.widget-action-ai-glyph {
+  color: var(--ph-accent);
+  font-size: 11px;
+  line-height: 1;
+}
+
+.widget-action-spinner {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  border: 1.5px solid color-mix(in srgb, var(--ph-accent) 30%, transparent);
+  border-top-color: var(--ph-accent);
+  animation: ph-ai-spin 700ms linear infinite;
+  flex-shrink: 0;
+}
+
+@keyframes ph-ai-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.widget-action-cancel-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: var(--ph-radius-sm);
+  border: 1px solid color-mix(in srgb, var(--ph-danger) 48%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-danger) 12%, var(--ph-surface));
+  color: var(--ph-danger);
+  font-family: var(--ph-font-sans);
+  font-size: var(--ph-text-xs);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.widget-action-cancel-btn:hover {
+  background: color-mix(in srgb, var(--ph-danger) 20%, var(--ph-surface));
+  border-color: var(--ph-danger);
+}
+
+.card-ai-panel {
+  position: absolute;
+  inset: 6px;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: var(--ph-radius-sm);
+  background: color-mix(in srgb, var(--ph-surface) 96%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ph-accent) 44%, var(--ph-border-strong));
+  box-shadow: var(--ph-shadow-floating);
+  backdrop-filter: blur(10px);
+  color: var(--ph-text-primary);
+  min-height: 0;
+  overflow: hidden;
+}
+
+.card-ai-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.card-ai-panel-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.card-ai-panel-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ph-text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.card-ai-cwd-pill {
+  font-family: var(--ph-font-mono);
+  font-size: 9.5px;
+  color: var(--ph-text-muted);
+  background: var(--ph-surface-elevated);
+  border: 1px solid var(--ph-border);
+  border-radius: 999px;
+  padding: 1px 6px;
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card-ai-panel-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.card-ai-status-pill {
+  font-family: var(--ph-font-mono);
+  font-size: 9.5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--ph-border);
+  background: var(--ph-surface-elevated);
+  color: var(--ph-text-secondary);
+  white-space: nowrap;
+}
+
+.card-ai-status-pill.is-running {
+  color: var(--ph-accent);
+  border-color: color-mix(in srgb, var(--ph-accent) 45%, transparent);
+  background: var(--ph-accent-soft);
+}
+
+.card-ai-status-pill.is-completed {
+  color: var(--ph-success);
+  border-color: color-mix(in srgb, var(--ph-success) 45%, transparent);
+  background: color-mix(in srgb, var(--ph-success) 14%, transparent);
+}
+
+.card-ai-status-pill.is-error {
+  color: var(--ph-danger);
+  border-color: color-mix(in srgb, var(--ph-danger) 45%, transparent);
+  background: color-mix(in srgb, var(--ph-danger) 14%, transparent);
+}
+
+.card-ai-status-pill.is-cancelled {
+  color: var(--ph-warning);
+  border-color: color-mix(in srgb, var(--ph-warning) 45%, transparent);
+  background: color-mix(in srgb, var(--ph-warning) 14%, transparent);
+}
+
+.card-ai-tool-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.card-ai-tool-chip {
+  font-family: var(--ph-font-mono);
+  font-size: 9.5px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--ph-surface-elevated);
+  border: 1px solid var(--ph-border);
+  color: var(--ph-text-secondary);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card-ai-panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px 8px;
+  border-radius: var(--ph-radius-sm);
+  background: var(--ph-surface-elevated);
+  border: 1px solid var(--ph-border);
+  font-size: 11px;
+  line-height: 1.45;
+  user-select: text;
+}
+
+.card-ai-phase-hint {
+  font-size: 11px;
+  color: var(--ph-text-secondary);
+}
+
+.card-ai-error-box {
+  font-size: 11px;
+  color: var(--ph-danger);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.card-ai-panel-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.card-ai-footer-meta {
+  font-family: var(--ph-font-mono);
+  font-size: 9.5px;
+  color: var(--ph-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card-ai-footer-btns {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.card-ai-btn {
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--ph-border-strong);
+  background: var(--ph-surface-elevated);
+  color: var(--ph-text-primary);
+  font-family: var(--ph-font-sans);
+  font-size: 10.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.card-ai-btn:hover {
+  border-color: var(--ph-accent);
+  background: var(--ph-accent-soft);
+}
+
+.card-ai-btn-primary {
+  border-color: var(--ph-accent);
+  background: var(--ph-accent-soft);
+  color: var(--ph-text-primary);
+  font-weight: 600;
+}
+
+.card-ai-btn-danger {
+  border-color: color-mix(in srgb, var(--ph-danger) 50%, var(--ph-border));
+  color: var(--ph-danger);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .widget-action-spinner {
+    animation: none;
+  }
+}

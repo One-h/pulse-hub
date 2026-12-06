@@ -280,6 +280,10 @@ export function loadPreviewDesktopSettings(): DesktopSettings {
         edgeSummon: sanitizeEdgeSummonConfig(parsed.edgeSummon),
         maxActiveHtmlSandboxes: normalizeMaxActiveHtmlSandboxes(parsed.maxActiveHtmlSandboxes),
         locale: normalizeLocalePreference(parsed.locale),
+        defaultCwd:
+          typeof parsed.defaultCwd === 'string' && parsed.defaultCwd.trim()
+            ? parsed.defaultCwd.trim()
+            : null,
       };
     }
   } catch {

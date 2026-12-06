@@ -8,7 +8,7 @@ import {
   savePulseTopologyEnabled,
 } from '../canvas-runtime/pulseTopology';
 import { verifyWidgetInSandbox } from '../canvas-runtime/SandboxVerifier';
-import { runLogicInSandbox } from '../canvas-runtime/WorkerHost';
+import { runLogicInSandbox, runToContextInSandbox } from '../canvas-runtime/WorkerHost';
 import type { PulseFeedItem } from '../components/HybridCanvas';
 import type {
   BusEvent,
@@ -19,6 +19,7 @@ import type {
   NotificationTriggerEvent,
   ResolvedLocale,
   RuntimeInfo,
+  SandboxContextRequest,
   SandboxVerifyRequest,
   WidgetBundleDto,
 } from '../generated/protocol';
@@ -315,6 +316,7 @@ export function useBusEvents({
           const parsed = JSON.parse(String(msg.data)) as
             | BusEvent
             | ({ type: 'widget.verify.request' } & SandboxVerifyRequest)
+            | ({ type: 'widget.context.request' } & SandboxContextRequest)
             | { type: 'notification.fired'; notification: NotificationTriggerEvent };
           if ('type' in parsed && parsed.type === 'widget.verify.request') {
             const verifyResult = await verifyWidgetInSandbox(
@@ -332,6 +334,25 @@ export function useBusEvents({
                 }),
               );
             }
+            return;
+          }
+          if ('type' in parsed && parsed.type === 'widget.context.request') {
+            const targetWs = ws;
+            void runToContextInSandbox(
+              parsed.logicJs,
+              parsed.state ?? {},
+              parsed.config ?? {},
+            ).then((contextResult) => {
+              if (targetWs && targetWs.readyState === WebSocket.OPEN) {
+                targetWs.send(
+                  JSON.stringify({
+                    type: 'widget.context.result',
+                    requestId: parsed.requestId,
+                    result: contextResult,
+                  }),
+                );
+              }
+            });
             return;
           }
           if ('type' in parsed && parsed.type === 'notification.fired') {

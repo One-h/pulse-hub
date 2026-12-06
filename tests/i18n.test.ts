@@ -3,6 +3,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { buildHtmlSandboxSrcdoc, scanHtmlSandboxStatic } from '../src/canvas-runtime/HtmlSandboxProtocol';
+import { transformLogicSource } from '../src/canvas-runtime/logicCompiler';
 import { BottomDock } from '../src/components/BottomDock';
 import { FramelessTitleBar } from '../src/components/FramelessTitleBar';
 import { HitlTray } from '../src/components/HitlTray';
@@ -36,7 +37,7 @@ function runWidgetLogic(
   locale: 'zh-CN' | 'en-US',
 ): Promise<Record<string, unknown>> {
   return new Promise((resolve, reject) => {
-    const transformed = logicCode.replace(/export\s+function\s+onEvent/g, 'function onEvent');
+    const transformed = transformLogicSource(logicCode);
     const script = `
       const { parentPort } = require('node:worker_threads');
       Object.freeze(Object.prototype);

@@ -5,6 +5,7 @@ import {
   buildPreviewSeedEvents,
   buildPreviewSeedInitialStates,
   executePreviewAction,
+  loadPreviewAiReadOverrides,
   loadPreviewBundles,
   loadPreviewLayoutsByCanvas,
   loadPreviewSecretKeys,
@@ -14,6 +15,7 @@ import {
   savePreviewLayoutsByCanvas,
   savePreviewSecretKeyName,
   savePreviewState,
+  savePreviewWidgetAiRead,
 } from '../canvas-runtime/browserPreview';
 import {
   type CanvasSyncCoordinator,
@@ -26,6 +28,10 @@ import {
   upsertCanvasLayoutMap,
 } from '../canvas-runtime/canvasSync';
 import { getVisibleBarActions } from '../canvas-runtime/cardGeometry';
+import {
+  actionRequiresConfirm,
+  resolveActionKind,
+} from '../canvas-runtime/aiActionRuntime';
 import {
   evaluateWidgetConfigReadiness,
   resolveWidgetConfig,
@@ -90,6 +96,14 @@ export interface UseCanvasStateParams {
   >;
   lastEventsRef: React.MutableRefObject<Record<string, BusEvent>>;
   recentTopicEventsRef: React.MutableRefObject<Record<string, BusEvent>>;
+  onExecuteAiActionRef?: React.MutableRefObject<
+    (
+      bundle: WidgetBundleDto,
+      action: ActionSpec,
+      confirmed: boolean,
+      payload?: Record<string, unknown>,
+    ) => Promise<void>
+  >;
   showToast: ShowToastFn;
 }
 
@@ -104,6 +118,7 @@ export function useCanvasState({
   dispatchEventsRef,
   lastEventsRef,
   recentTopicEventsRef,
+  onExecuteAiActionRef,
   showToast,
 }: UseCanvasStateParams) {
   const [canvases, setCanvases] = useState<CanvasInfo[]>(initialCanvases);
@@ -297,10 +312,18 @@ export function useCanvasState({
 
       if (!isTauriRuntime()) {
         const basePreview = loadPreviewBundles();
+        const aiReadOverrides = loadPreviewAiReadOverrides();
         const baseIds = new Set(basePreview.map((b) => b.package.manifest.id));
-        const extraInstalled = bundlesRef.current.filter(
-          (b) => !baseIds.has(b.package.manifest.id),
-        );
+        const extraInstalled = bundlesRef.current
+          .filter((b) => !baseIds.has(b.package.manifest.id))
+          .map((b) => {
+            const id = b.package.manifest.id;
+            const allowAiRead =
+              typeof aiReadOverrides[id] === 'boolean'
+                ? aiReadOverrides[id]
+                : (b.allowAiRead ?? b.package.manifest.allowAiRead ?? true);
+            return { ...b, allowAiRead };
+          });
         const previewList = projectBundlesForCanvas(
           [...basePreview, ...extraInstalled],
           demoLayoutsByCanvasRef.current,
@@ -951,6 +974,44 @@ export function useCanvasState({
     [applyBundles, lastEventsRef, persistWidgetState, showToast],
   );
 
+  const handleToggleWidgetAiRead = useCallback(
+    async (widgetId: string, allowAiRead: boolean) => {
+      try {
+        let resolved = allowAiRead;
+        if (isTauriRuntime()) {
+          resolved = await invoke<boolean>('set_widget_ai_readable', {
+            widgetId,
+            allowAiRead,
+          });
+        } else {
+          savePreviewWidgetAiRead(widgetId, allowAiRead);
+        }
+        applyBundles((prev) =>
+          prev.map((item) =>
+            item.package.manifest.id === widgetId
+              ? { ...item, allowAiRead: resolved }
+              : item,
+          ),
+        );
+        const targetBundle = bundlesRef.current.find((b) => b.package.manifest.id === widgetId);
+        const name = targetBundle
+          ? resolveWidgetName(targetBundle.package.manifest)
+          : widgetId;
+        const toasts = getDictionary().toasts;
+        showToast(
+          resolved ? toasts.aiReadAllowed(name) : toasts.aiReadBlocked(name),
+          'success',
+        );
+      } catch (err) {
+        showToast(
+          `${getDictionary().toasts.aiReadUpdateFailed}：${err instanceof Error ? err.message : String(err)}`,
+          'error',
+        );
+      }
+    },
+    [applyBundles, showToast],
+  );
+
   const executeWidgetAction = useCallback(
     async (
       bundle: WidgetBundleDto,
@@ -958,6 +1019,16 @@ export function useCanvasState({
       confirmed: boolean,
       payload?: Record<string, unknown>,
     ) => {
+      const kind = resolveActionKind(action);
+      if (kind === 'ai_prompt') {
+        if (onExecuteAiActionRef?.current) {
+          await onExecuteAiActionRef.current(bundle, action, confirmed, payload);
+        } else {
+          showToast(getDictionary().toasts.aiRunnerNotReady, 'error');
+        }
+        return;
+      }
+
       const widgetId = bundle.package.manifest.id;
       const actionKey = `${widgetId}:${action.id}`;
       setRunningActionKey(actionKey);
@@ -971,7 +1042,7 @@ export function useCanvasState({
             })
           : await executePreviewAction(bundle, action.id, confirmed, payload);
 
-        if (!isTauriRuntime() && action.type === 'bus_publish' && result.response) {
+        if (!isTauriRuntime() && kind === 'bus_publish' && result.response) {
           const respRec = result.response as { event?: BusEvent };
           if (respRec.event && typeof respRec.event.topic === 'string') {
             recentTopicEventsRef.current[respRec.event.topic] = respRec.event;
@@ -979,7 +1050,7 @@ export function useCanvasState({
           }
         }
 
-        if (!isTauriRuntime() && action.type === 'http_webhook' && action.url) {
+        if (!isTauriRuntime() && kind === 'http_webhook' && action.url) {
           try {
             const parsedUrl = new URL(action.url);
             const pushMatch = /^\/api\/v1\/push\/([^/]+)$/.exec(parsedUrl.pathname);
@@ -1017,7 +1088,7 @@ export function useCanvasState({
           response: result.response,
         });
         const actionLabel = resolveWidgetActionLabel(bundle.package.manifest, action);
-        if (action.type === 'bus_publish') {
+        if (kind === 'bus_publish') {
           showToast(getDictionary().toasts.publishedToBus(actionLabel), 'success');
         } else {
           showToast(getDictionary().toasts.actionSucceeded(actionLabel, summary), 'success');
@@ -1039,12 +1110,12 @@ export function useCanvasState({
         setPendingAction(null);
       }
     },
-    [dispatchEventsRef, recentTopicEventsRef, showToast],
+    [dispatchEventsRef, onExecuteAiActionRef, recentTopicEventsRef, showToast],
   );
 
   const handleTriggerAction = useCallback(
     (bundle: WidgetBundleDto, action: ActionSpec, payload?: Record<string, unknown>) => {
-      if (action.requiresConfirm !== false) {
+      if (actionRequiresConfirm(action)) {
         setPendingAction({ bundle, action, payload });
         return;
       }
@@ -1194,6 +1265,7 @@ export function useCanvasState({
     handleInstallAllBuiltinWidgets,
     handleAutoLayout,
     handleSaveWidgetConfig,
+    handleToggleWidgetAiRead,
     executeWidgetAction,
     handleTriggerAction,
     handleTriggerActionById,

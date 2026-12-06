@@ -1,4 +1,5 @@
 import React from 'react';
+import { resolveActionKind } from '../canvas-runtime/aiActionRuntime';
 import type { ActionSpec, WidgetBundleDto } from '../generated/protocol';
 import { resolveWidgetActionLabel, resolveWidgetName, useI18n } from '../i18n';
 import { useDeveloperMode } from '../theme/developerMode';
@@ -30,7 +31,9 @@ export const ActionConfirmModal: React.FC<ActionConfirmModalProps> = ({
   const { bundle, action } = pending;
   const widgetTitle = resolveWidgetName(bundle.package.manifest, resolvedLocale);
   const actionLabel = resolveWidgetActionLabel(bundle.package.manifest, action, resolvedLocale);
-  const isBusPublish = action.type === 'bus_publish';
+  const kind = resolveActionKind(action);
+  const isBusPublish = kind === 'bus_publish';
+  const isAiPrompt = kind === 'ai_prompt';
 
   return (
     <div className="modal-backdrop" onClick={busy ? undefined : onCancel}>
@@ -68,21 +71,35 @@ export const ActionConfirmModal: React.FC<ActionConfirmModalProps> = ({
               {isDevMode
                 ? isBusPublish
                   ? 'EVENT BUS'
-                  : (action.method ?? 'POST').toUpperCase()
+                  : isAiPrompt
+                    ? 'AI PROMPT (ACP)'
+                    : (action.method ?? 'POST').toUpperCase()
                 : isBusPublish
                   ? ac.busModeBadge
-                  : ac.httpModeBadge}
+                  : isAiPrompt
+                    ? t.aiActions.confirmAiMethodBadge
+                    : ac.httpModeBadge}
             </code>
           </div>
           {isDevMode && (
             <div className="action-confirm-url">
-              <code>{isBusPublish ? `topic: ${action.topic ?? ''}` : action.url ?? ''}</code>
+              <code>
+                {isBusPublish
+                  ? `topic: ${action.topic ?? ''}`
+                  : isAiPrompt
+                    ? `cwd: ${action.cwd ?? t.aiActions.confirmAiCwdFallback}`
+                    : action.url ?? ''}
+              </code>
             </div>
           )}
         </div>
 
         <div className="modal-hint">
-          {isBusPublish ? ac.busSimpleHint : ac.httpSimpleHint}
+          {isBusPublish
+            ? ac.busSimpleHint
+            : isAiPrompt
+              ? t.aiActions.confirmAiSimpleHint
+              : ac.httpSimpleHint}
         </div>
 
         <CollapsibleDetails summary={t.common.detailsSummary} defaultOpen={isDevMode}>
@@ -91,6 +108,12 @@ export const ActionConfirmModal: React.FC<ActionConfirmModalProps> = ({
               {ac.busDevDetailsPrefix}
               <code>{action.topic ?? ''}</code>
               {ac.busDevDetailsSuffix}
+            </>
+          ) : isAiPrompt ? (
+            <>
+              {t.aiActions.confirmAiDevPrefix}
+              <code>{action.cwd ?? t.aiActions.confirmDefaultCwdFallback}</code>
+              {t.aiActions.confirmAiDevSuffix}
             </>
           ) : (
             <>

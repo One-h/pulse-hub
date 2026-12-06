@@ -12,6 +12,7 @@ use widget_pkg::{DEFAULT_AGENT_STALE_TTL_SEC, SUPPORTED_AGENT_MONITOR_ENGINES};
 
 pub const AGENT_PUSH_TOPIC: &str = "agent.tasks.push";
 pub const AGENT_STATUS_DEFAULT_TOPIC: &str = "agent.tasks.status";
+pub const ACP_SESSION_STATUS_TOPIC: &str = "agent.acp.status";
 const MAX_WAITING_ITEMS: usize = 20;
 const MAX_LABEL_CHARS: usize = 48;
 const CODEX_TAIL_BYTES: u64 = 32 * 1024;
@@ -300,6 +301,18 @@ impl AgentMonitorRegistry {
                 source: "acp",
             },
         );
+    }
+
+    pub fn remove_in_app_acp(&mut self, engine_hint: &str, session_id: &str) {
+        let Some(engine) = normalize_engine_id(engine_hint) else {
+            return;
+        };
+        let sid = session_id.trim();
+        if sid.is_empty() {
+            return;
+        }
+        self.acp_sessions
+            .remove(&(engine.to_string(), sid.to_string()));
     }
 
     pub fn clear_in_app_acp(&mut self) {

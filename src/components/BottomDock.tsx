@@ -8,14 +8,17 @@ import type {
   WidgetBundleDto,
   WidgetPackage,
 } from '../generated/protocol';
+import type { CreateAcpSessionCardInput } from '../hooks/useAcpSessions';
 import {
   resolveCanvasDisplayName,
   resolveWidgetName,
   useI18n,
 } from '../i18n';
+import type { DetectedAcpAgent } from '../theme/agentConfig';
 import { useDeveloperMode } from '../theme/developerMode';
 import { getRendererCategoryLabel } from '../theme/uiCopy';
 import { getBuiltinWidgetCatalog } from '../widgets/builtinCatalog';
+import { AddAcpSessionSection } from './AddAcpSessionSection';
 import { CanvasSwitcher } from './CanvasSwitcher';
 
 type BottomPopover = 'layout' | 'add-card' | null;
@@ -82,6 +85,10 @@ interface BottomDockProps {
   onRemoveWidgetFromCanvas: (widgetId: string) => void;
   onInstallBuiltinWidget: (pkg: WidgetPackage) => Promise<void>;
   onInstallAllBuiltinWidgets: (pkgs: WidgetPackage[]) => Promise<void>;
+  agents?: DetectedAcpAgent[];
+  defaultAcpCwd?: string;
+  creatingAcpSession?: boolean;
+  onCreateAcpSessionCard?: (input: CreateAcpSessionCardInput) => Promise<unknown>;
 }
 
 export const BottomDock: React.FC<BottomDockProps> = ({
@@ -108,6 +115,10 @@ export const BottomDock: React.FC<BottomDockProps> = ({
   onRemoveWidgetFromCanvas,
   onInstallBuiltinWidget,
   onInstallAllBuiltinWidgets,
+  agents = [],
+  defaultAcpCwd = '~/workspace/pulse-hub',
+  creatingAcpSession = false,
+  onCreateAcpSessionCard,
 }) => {
   const { resolvedLocale, t } = useI18n();
   const dk = t.dock;
@@ -356,6 +367,16 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                 ✕
               </button>
             </div>
+
+            {onCreateAcpSessionCard && (
+              <AddAcpSessionSection
+                agents={agents}
+                defaultCwd={defaultAcpCwd}
+                creating={creatingAcpSession}
+                onCreateSessionCard={onCreateAcpSessionCard}
+                onCreated={() => setOpenPopover(null)}
+              />
+            )}
 
             <div className="add-card-columns">
               <section className="add-card-column" aria-label={dk.installedSectionAria}>

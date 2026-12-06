@@ -15,6 +15,7 @@ import type {
   WidgetManifest,
   WidgetPermissions,
 } from '../generated/protocol';
+import { actionRequiresConfirm, resolveActionKind } from './aiActionRuntime';
 import { upsertCanvasLayoutMap } from './canvasSync';
 
 const PREVIEW_CANVASES_KEY = 'pulse-hub:preview:canvases';
@@ -22,6 +23,7 @@ const PREVIEW_LAYOUTS_BY_CANVAS_KEY = 'pulse-hub:preview:layouts-by-canvas';
 const PREVIEW_LAYOUTS_KEY = 'pulse-hub:preview:layouts';
 const PREVIEW_CONFIGS_KEY = 'pulse-hub:preview:configs';
 const PREVIEW_STATES_KEY = 'pulse-hub:preview:states';
+const PREVIEW_AI_READ_KEY = 'pulse-hub:preview:ai-read';
 const PREVIEW_SECRET_KEYS_KEY = 'pulse-hub:preview:secret-keys';
 const DEFAULT_PREVIEW_SECRET_KEYS = ['demo_github_token', 'ollama_local_key'];
 export const PREVIEW_HITL_KEY = 'pulse-hub:preview:hitl';
@@ -204,6 +206,7 @@ export function loadPreviewBundles(): WidgetBundleDto[] {
   const defaultLayouts = layoutsByCanvas.default ?? [];
   const configs = readJsonMap<Record<string, unknown>>(PREVIEW_CONFIGS_KEY);
   const states = readJsonMap<Record<string, unknown>>(PREVIEW_STATES_KEY);
+  const aiReadOverrides = loadPreviewAiReadOverrides();
 
   const rawList: Array<{ manifest: WidgetManifest; logicJs: string; viewJs: string }> = [
     {
@@ -224,6 +227,10 @@ export function loadPreviewBundles(): WidgetBundleDto[] {
     const savedState = states[id];
     const defaultCanvasMatch = defaultLayouts.find((l) => l.widgetId === id) ?? null;
     const layout = hasExplicitDefault ? defaultCanvasMatch : (STARTER_LAYOUTS[id] ?? null);
+    const allowAiRead =
+      typeof aiReadOverrides[id] === 'boolean'
+        ? aiReadOverrides[id]
+        : (entry.manifest.allowAiRead ?? true);
 
     return {
       package: {
@@ -232,6 +239,7 @@ export function loadPreviewBundles(): WidgetBundleDto[] {
         viewJs: entry.viewJs,
       },
       layout,
+      allowAiRead,
       config: savedCfg
         ? {
             widgetId: id,
@@ -248,6 +256,16 @@ export function loadPreviewBundles(): WidgetBundleDto[] {
         : null,
     };
   });
+}
+
+export function loadPreviewAiReadOverrides(): Record<string, boolean> {
+  return readJsonMap<boolean>(PREVIEW_AI_READ_KEY);
+}
+
+export function savePreviewWidgetAiRead(widgetId: string, allowAiRead: boolean): void {
+  const map = loadPreviewAiReadOverrides();
+  map[widgetId] = allowAiRead;
+  writeJsonMap(PREVIEW_AI_READ_KEY, map);
 }
 
 export function savePreviewLayout(item: CanvasLayoutItem): void {
@@ -423,11 +441,12 @@ export async function executePreviewAction(
   if (!action) {
     throw new Error(`action '${actionId}' not found on widget '${bundle.package.manifest.id}'`);
   }
-  if (action.requiresConfirm !== false && !confirmed) {
+  if (actionRequiresConfirm(action) && !confirmed) {
     throw new Error(`confirmation required before executing action '${action.id}'`);
   }
 
-  if (action.type === 'bus_publish') {
+  const kind = resolveActionKind(action);
+  if (kind === 'bus_publish') {
     const topicCheck = validateBusPublishTopic(action.topic);
     if (!topicCheck.ok) {
       throw new Error(topicCheck.error);
@@ -461,8 +480,8 @@ export async function executePreviewAction(
     };
   }
 
-  if (action.type !== 'http_webhook') {
-    throw new Error(`unsupported action type '${action.type}'`);
+  if (kind !== 'http_webhook') {
+    throw new Error(`unsupported action type '${kind}'`);
   }
 
   const check = validateActionUrlPermissions(action.url ?? '', bundle.package.manifest.permissions);

@@ -1,15 +1,17 @@
 use crate::edge_geometry::{EdgeWindowPlacement, WindowGeometrySnapshot, WindowPresentationMode};
 use core_bus::{EncryptedSqliteSecretResolver, EventBus};
-use core_protocol::AcpClient;
+use core_protocol::AcpSessionPool;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Instant;
-use tokio::sync::Mutex as AsyncMutex;
+use tokio::sync::{oneshot, Mutex as AsyncMutex};
 use widget_pkg::{
-    CanvasLayoutItem, DesktopSettings, EdgeDirection, WidgetConfigRecord, WidgetPackage,
-    WidgetStateRecord,
+    AcpPermissionDecision, BusEvent, CanvasLayoutItem, DesktopSettings, EdgeDirection,
+    WidgetConfigRecord, WidgetPackage, WidgetStateRecord,
 };
 
 #[derive(Clone, Serialize)]
@@ -28,14 +30,7 @@ pub struct WidgetBundleDto {
     pub state: Option<WidgetStateRecord>,
     pub layout: Option<CanvasLayoutItem>,
     pub config: Option<WidgetConfigRecord>,
-}
-
-pub struct ActiveAcpSession {
-    pub client: AcpClient,
-    pub command: String,
-    pub engine: Option<&'static str>,
-    pub session_id: String,
-    pub last_active: Instant,
+    pub allow_ai_read: bool,
 }
 
 #[derive(Serialize)]
@@ -50,10 +45,124 @@ pub struct AcpStatusDto {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AcpConnectArgs {
+    pub session_id: Option<String>,
     pub command: String,
     #[serde(default)]
     pub args: Vec<String>,
     pub cwd: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StartWidgetAiActionArgs {
+    pub widget_id: String,
+    pub action_id: String,
+    pub confirmed: bool,
+    pub payload: Option<Value>,
+    pub current_state: Option<Value>,
+    pub agent_command: Option<String>,
+    #[serde(default)]
+    pub agent_args: Vec<String>,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StartWidgetAiActionResp {
+    pub run_id: String,
+    pub widget_id: String,
+    pub action_id: String,
+    pub label: String,
+    pub cwd: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AdoptWidgetAiActionArgs {
+    pub widget_id: String,
+    pub action_id: String,
+    pub cwd: String,
+    pub text: String,
+    pub structured: Option<Value>,
+    pub current_state: Option<Value>,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WidgetAiStreamEvent {
+    pub run_id: String,
+    pub widget_id: String,
+    pub action_id: String,
+    pub label: String,
+    pub cwd: String,
+    pub kind: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub structured: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stop_reason: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub result_topic: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub result_target: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub backfilled_state: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub published_event: Option<BusEvent>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpCreateSessionArgs {
+    pub session_id: Option<String>,
+    pub canvas_id: Option<String>,
+    pub title: Option<String>,
+    pub engine: String,
+    pub command: Option<String>,
+    #[serde(default)]
+    pub args: Vec<String>,
+    pub cwd: String,
+    pub x: Option<f64>,
+    pub y: Option<f64>,
+    pub w: Option<u32>,
+    pub h: Option<u32>,
+    pub z_index: Option<i32>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpUpdateSessionLayoutArgs {
+    pub session_id: String,
+    pub canvas_id: String,
+    pub x: f64,
+    pub y: f64,
+    pub w: u32,
+    pub h: u32,
+    pub visible: Option<bool>,
+    pub z_index: Option<i32>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpUpdateSessionConfigArgs {
+    pub session_id: String,
+    pub title: Option<String>,
+    pub engine: Option<String>,
+    pub cwd: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpRespondPermissionArgs {
+    pub session_id: String,
+    pub request_id: String,
+    pub decision: AcpPermissionDecision,
 }
 
 #[derive(Clone, Serialize, Default)]
@@ -107,7 +216,8 @@ pub struct DesktopStateDto {
 pub struct AppContext {
     pub bus: EventBus,
     pub secrets: Arc<EncryptedSqliteSecretResolver>,
-    pub acp: Arc<AsyncMutex<Option<ActiveAcpSession>>>,
+    pub acp_pool: Arc<AcpSessionPool>,
+    pub ai_action_runs: Arc<AsyncMutex<HashMap<String, oneshot::Sender<()>>>>,
     pub runtime: RuntimeInfo,
     pub widgets_dir: PathBuf,
     pub export_dir: PathBuf,

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Worker as NodeWorker } from 'node:worker_threads';
 import { describe, expect, it } from 'vitest';
+import { transformLogicSource } from '../src/canvas-runtime/logicCompiler';
 import {
   executePreviewAction,
   validateActionUrlPermissions,
@@ -30,7 +31,7 @@ function runLogicFileInWorker(
   config: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
   return new Promise((resolve, reject) => {
-    const transformed = logicCode.replace(/export\s+function\s+onEvent/g, 'function onEvent');
+    const transformed = transformLogicSource(logicCode);
     const script = `
       const { parentPort } = require('node:worker_threads');
       Object.freeze(Object.prototype);

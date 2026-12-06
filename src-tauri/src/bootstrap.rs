@@ -1,17 +1,17 @@
 use crate::state::{
-    write_widget_to_disk, ActiveAcpSession, AppContext, EdgeHotkeysStatus, HotkeyRuntimeStatus,
-    RuntimeInfo, WindowPresentationState,
+    write_widget_to_disk, AppContext, EdgeHotkeysStatus, HotkeyRuntimeStatus, RuntimeInfo,
+    WindowPresentationState,
 };
 use core_bus::{
     bind_local_listener, build_bus_router, BusServerState, EncryptedSqliteSecretResolver, EventBus,
     NetworkProxy, StateStore,
 };
-use core_protocol::{build_mcp_router, McpServer};
+use core_protocol::{build_mcp_router, AcpSessionPool, McpServer};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Duration;
-use tokio::sync::Mutex as AsyncMutex;
 use tower_http::cors::{Any, CorsLayer};
 use tracing::{info, warn};
 use uuid::Uuid;
@@ -197,9 +197,16 @@ pub fn init_app_context() -> AppContext {
     let mcp_url = format!("http://{bound_addr}/mcp");
     info!(%base_url, %mcp_url, data_dir = %data_dir.display(), "Pulse Hub local Push + MCP server ready");
 
-    let acp: Arc<AsyncMutex<Option<ActiveAcpSession>>> = Arc::new(AsyncMutex::new(None));
-    let acp_reaper = acp.clone();
-    let acp_bus_reaper = bus.clone();
+    let ai_action_runs = Arc::new(tokio::sync::Mutex::new(HashMap::new()));
+    let acp_pool = Arc::new(AcpSessionPool::new(
+        bus.clone(),
+        mcp_url.clone(),
+        token.clone(),
+    ));
+    rt.block_on(async {
+        acp_pool.hydrate_from_store().await;
+    });
+    let acp_reaper = acp_pool.clone();
 
     std::thread::spawn(move || {
         rt.block_on(async move {
@@ -207,16 +214,9 @@ pub fn init_app_context() -> AppContext {
                 let mut ticker = tokio::time::interval(Duration::from_secs(60));
                 loop {
                     ticker.tick().await;
-                    let mut guard = acp_reaper.lock().await;
-                    if let Some(sess) = guard.as_ref() {
-                        if sess.last_active.elapsed() > Duration::from_secs(600) {
-                            if let Some(old) = guard.take() {
-                                info!(command = %old.command, "reaping idle ACP agent subprocess");
-                                let _ = old.client.shutdown().await;
-                                acp_bus_reaper.clear_in_app_acp_sessions();
-                            }
-                        }
-                    }
+                    let _ = acp_reaper
+                        .reap_idle_sessions(Duration::from_secs(600))
+                        .await;
                 }
             });
 
@@ -259,7 +259,8 @@ pub fn init_app_context() -> AppContext {
     AppContext {
         bus,
         secrets,
-        acp,
+        acp_pool,
+        ai_action_runs,
         runtime: RuntimeInfo {
             base_url,
             ws_url,

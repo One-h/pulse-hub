@@ -1,6 +1,6 @@
 use crate::agent_monitor::{
-    collect_agent_snapshot, collect_process_snapshot, AgentMonitorRegistry, AgentMonitorSnapshot,
-    AgentTaskState, ProbeRoots, AGENT_PUSH_TOPIC,
+    collect_agent_snapshot, collect_process_snapshot, sanitize_label, AgentMonitorRegistry,
+    AgentMonitorSnapshot, AgentTaskState, ProbeRoots, ACP_SESSION_STATUS_TOPIC, AGENT_PUSH_TOPIC,
 };
 use crate::error::BusError;
 use crate::hitl::HitlCoordinator;
@@ -23,11 +23,13 @@ use tracing::{debug, info, warn};
 use uuid::Uuid;
 pub use widget_pkg::TopicSummary;
 use widget_pkg::{
-    is_secret_config_field, missing_required_config_keys, parse_template_tokens,
-    resolve_command_args, resolve_effective_config, resolve_source_interval_sec,
-    resolve_source_url, validate_bus_publish_topic, validate_config_values, validate_local_command,
-    BusEvent, DataSourceSpec, SandboxVerifyRequest, TemplateToken, WidgetConfigRecord,
-    WidgetPackage, WidgetVerifyResult, MIN_AGENT_MONITOR_INTERVAL_MS,
+    derive_default_acp_title, extract_cwd_basename, is_secret_config_field,
+    missing_required_config_keys, parse_template_tokens, resolve_command_args,
+    resolve_effective_config, resolve_source_interval_sec, resolve_source_url,
+    validate_ai_result_target, validate_bus_publish_topic, validate_config_values,
+    validate_local_command, AcpSessionStatus, ActionSpec, AiResultTarget, BusEvent, DataSourceSpec,
+    SandboxContextRequest, SandboxContextResult, SandboxVerifyRequest, TemplateToken,
+    WidgetConfigRecord, WidgetPackage, WidgetVerifyResult, MIN_AGENT_MONITOR_INTERVAL_MS,
 };
 
 const MAX_SAMPLES_PER_TOPIC: usize = 20;
@@ -58,22 +60,37 @@ pub struct ActionExecutionResult {
     pub response: Value,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct AiActionBackfillOutcome {
+    pub backfilled_state: Option<Value>,
+    pub published_event: Option<BusEvent>,
+}
+
 /// Bridges live `widget.verify` execution requests from Rust to connected frontend WebSocket
 /// clients and awaits their 1-frame Worker sandbox result.
 pub struct SandboxVerifyBroker {
     req_tx: broadcast::Sender<SandboxVerifyRequest>,
     pending: AsyncMutex<HashMap<String, oneshot::Sender<WidgetVerifyResult>>>,
-    connected_clients: AtomicUsize,
+    connected_clients: Arc<AtomicUsize>,
 }
 
 impl SandboxVerifyBroker {
     pub fn new() -> Self {
+        Self::with_client_counter(Arc::new(AtomicUsize::new(0)))
+    }
+
+    pub fn with_client_counter(connected_clients: Arc<AtomicUsize>) -> Self {
         let (req_tx, _) = broadcast::channel(64);
         Self {
             req_tx,
             pending: AsyncMutex::new(HashMap::new()),
-            connected_clients: AtomicUsize::new(0),
+            connected_clients,
         }
+    }
+
+    pub fn shared_client_counter(&self) -> Arc<AtomicUsize> {
+        self.connected_clients.clone()
     }
 
     pub fn subscribe_requests(&self) -> broadcast::Receiver<SandboxVerifyRequest> {
@@ -173,6 +190,88 @@ impl Default for SandboxVerifyBroker {
     }
 }
 
+/// Bridges live `toContext(state, config)` execution requests from Rust to connected frontend
+/// WebSocket clients and awaits their isolated Worker sandbox result.
+pub struct SandboxContextBroker {
+    req_tx: broadcast::Sender<SandboxContextRequest>,
+    pending: AsyncMutex<HashMap<String, oneshot::Sender<SandboxContextResult>>>,
+    connected_clients: Arc<AtomicUsize>,
+}
+
+impl SandboxContextBroker {
+    pub fn new(connected_clients: Arc<AtomicUsize>) -> Self {
+        let (req_tx, _) = broadcast::channel(128);
+        Self {
+            req_tx,
+            pending: AsyncMutex::new(HashMap::new()),
+            connected_clients,
+        }
+    }
+
+    pub fn subscribe_requests(&self) -> broadcast::Receiver<SandboxContextRequest> {
+        self.req_tx.subscribe()
+    }
+
+    pub fn connected_client_count(&self) -> usize {
+        self.connected_clients.load(Ordering::SeqCst)
+    }
+
+    pub async fn complete_request(&self, request_id: &str, result: SandboxContextResult) {
+        if let Some(tx) = self.pending.lock().await.remove(request_id) {
+            let _ = tx.send(result);
+        }
+    }
+
+    pub async fn evaluate_context(
+        &self,
+        widget_id: &str,
+        logic_js: &str,
+        state: Value,
+        config: Value,
+        timeout_dur: Duration,
+    ) -> SandboxContextResult {
+        if self.connected_client_count() == 0 {
+            return SandboxContextResult {
+                ok: false,
+                has_to_context: false,
+                context: None,
+                error: Some("frontend Worker sandbox is not connected over WebSocket".into()),
+                duration_ms: 0.0,
+            };
+        }
+
+        let request_id = Uuid::new_v4().to_string();
+        let (tx, rx) = oneshot::channel();
+        self.pending.lock().await.insert(request_id.clone(), tx);
+
+        let req = SandboxContextRequest {
+            request_id: request_id.clone(),
+            widget_id: widget_id.to_string(),
+            logic_js: logic_js.to_string(),
+            state,
+            config,
+        };
+        let _ = self.req_tx.send(req);
+
+        match tokio::time::timeout(timeout_dur, rx).await {
+            Ok(Ok(result)) => result,
+            Ok(Err(_)) | Err(_) => {
+                self.pending.lock().await.remove(&request_id);
+                SandboxContextResult {
+                    ok: false,
+                    has_to_context: false,
+                    context: None,
+                    error: Some(format!(
+                        "frontend Worker toContext timed out after {}ms",
+                        timeout_dur.as_millis()
+                    )),
+                    duration_ms: timeout_dur.as_secs_f64() * 1000.0,
+                }
+            }
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct EventBus {
     tx: broadcast::Sender<BusEvent>,
@@ -184,6 +283,7 @@ pub struct EventBus {
     poll_handles: Arc<RwLock<HashMap<String, Vec<JoinHandle<()>>>>>,
     runtime_handle: Arc<RwLock<Option<Handle>>>,
     verify_broker: Arc<SandboxVerifyBroker>,
+    context_broker: Arc<SandboxContextBroker>,
     notifications: NotificationRuleEngine,
     hitl: Arc<HitlCoordinator>,
     agent_registry: Arc<RwLock<AgentMonitorRegistry>>,
@@ -211,6 +311,10 @@ impl EventBus {
             notifications.ensure_timer_started(rt_handle);
         }
         let hitl = Arc::new(HitlCoordinator::new(store.clone(), tx.clone()));
+        let verify_broker = Arc::new(SandboxVerifyBroker::new());
+        let context_broker = Arc::new(SandboxContextBroker::new(
+            verify_broker.shared_client_counter(),
+        ));
         Self {
             tx,
             samples: Arc::new(RwLock::new(HashMap::new())),
@@ -220,7 +324,8 @@ impl EventBus {
             visibility_notify: Arc::new(Notify::new()),
             poll_handles: Arc::new(RwLock::new(HashMap::new())),
             runtime_handle: Arc::new(RwLock::new(handle)),
-            verify_broker: Arc::new(SandboxVerifyBroker::new()),
+            verify_broker,
+            context_broker,
             notifications,
             hitl,
             agent_registry: Arc::new(RwLock::new(AgentMonitorRegistry::default())),
@@ -265,6 +370,10 @@ impl EventBus {
         &self.verify_broker
     }
 
+    pub fn context_broker(&self) -> &Arc<SandboxContextBroker> {
+        &self.context_broker
+    }
+
     pub fn hitl(&self) -> &Arc<HitlCoordinator> {
         &self.hitl
     }
@@ -288,11 +397,60 @@ impl EventBus {
         self.agent_notify.notify_waiters();
     }
 
+    pub fn remove_in_app_acp_session(&self, engine_hint: &str, session_id: &str) {
+        if let Ok(mut guard) = self.agent_registry.write() {
+            guard.remove_in_app_acp(engine_hint, session_id);
+        }
+        self.agent_notify.notify_waiters();
+    }
+
     pub fn clear_in_app_acp_sessions(&self) {
         if let Ok(mut guard) = self.agent_registry.write() {
             guard.clear_in_app_acp();
         }
         self.agent_notify.notify_waiters();
+    }
+
+    pub fn publish_acp_session_status(
+        &self,
+        session_id: &str,
+        engine: &str,
+        cwd: &str,
+        title: &str,
+        status: AcpSessionStatus,
+        error_message: Option<&str>,
+    ) {
+        let task_state = match status {
+            AcpSessionStatus::Idle => AgentTaskState::Idle,
+            AcpSessionStatus::Running => AgentTaskState::Running,
+            AcpSessionStatus::Waiting => AgentTaskState::Waiting,
+            AcpSessionStatus::Done | AcpSessionStatus::Error => AgentTaskState::Done,
+        };
+        let fallback = derive_default_acp_title(engine, cwd);
+        let label = sanitize_label(Some(title), &fallback);
+        self.update_in_app_acp_session(engine, session_id, task_state, Some(&label));
+
+        let cwd_name = extract_cwd_basename(cwd);
+        let now_ms = Self::now_ms();
+        let mut payload = json!({
+            "sessionId": session_id,
+            "engine": engine,
+            "cwd": cwd,
+            "cwdName": cwd_name,
+            "title": label,
+            "status": status.as_str(),
+            "label": label,
+            "updatedAt": now_ms,
+        });
+        if let Some(err) = error_message.filter(|s| !s.trim().is_empty()) {
+            let safe_err = sanitize_label(Some(err), "ACP session error");
+            payload["error"] = json!(safe_err);
+        }
+        self.publish(
+            ACP_SESSION_STATUS_TOPIC,
+            payload,
+            format!("acp:{session_id}"),
+        );
     }
 
     pub fn collect_agent_monitor_snapshot(
@@ -329,6 +487,113 @@ impl EventBus {
         self.verify_broker
             .verify_widget(pkg, sample_event, sample_state, sample_config, timeout_dur)
             .await
+    }
+
+    pub async fn evaluate_context_in_frontend(
+        &self,
+        widget_id: &str,
+        logic_js: &str,
+        state: Value,
+        config: Value,
+        timeout_dur: Duration,
+    ) -> SandboxContextResult {
+        self.context_broker
+            .evaluate_context(widget_id, logic_js, state, config, timeout_dur)
+            .await
+    }
+
+    pub fn is_widget_ai_readable(&self, pkg: &WidgetPackage) -> Result<bool, BusError> {
+        if let Some(override_flag) = self.store.get_widget_ai_readable(&pkg.manifest.id)? {
+            return Ok(override_flag);
+        }
+        if !pkg.manifest.allow_ai_read {
+            return Ok(false);
+        }
+        if let Some(cfg_rec) = self.store.get_widget_config(&pkg.manifest.id)? {
+            if let Some(obj) = cfg_rec.config.as_object() {
+                if obj.get("allowAiRead").and_then(Value::as_bool) == Some(false)
+                    || obj.get("allowExternalAiRead").and_then(Value::as_bool) == Some(false)
+                {
+                    return Ok(false);
+                }
+            }
+        }
+        Ok(true)
+    }
+
+    pub fn set_widget_ai_readable(
+        &self,
+        widget_id: &str,
+        allow_ai_read: bool,
+    ) -> Result<bool, BusError> {
+        if self.store.get_widget(widget_id)?.is_none() {
+            return Err(BusError::WidgetNotFound(widget_id.to_string()));
+        }
+        self.store
+            .set_widget_ai_readable(widget_id, allow_ai_read, Self::now_ms())?;
+        Ok(allow_ai_read)
+    }
+
+    pub fn collect_widget_secret_plaintexts(
+        &self,
+        pkg: &WidgetPackage,
+        raw_config: Option<&Value>,
+    ) -> Vec<String> {
+        let mut key_names = self.store.list_secret_keys().unwrap_or_default();
+
+        for src in &pkg.manifest.sources {
+            for hdr_val in src.headers.values() {
+                if let Ok(tokens) = parse_template_tokens(hdr_val) {
+                    for tok in tokens {
+                        if let TemplateToken::Secret(name) = tok {
+                            key_names.push(name);
+                        }
+                    }
+                }
+            }
+        }
+
+        for action in &pkg.manifest.actions {
+            for hdr_val in action.headers.values() {
+                if let Ok(tokens) = parse_template_tokens(hdr_val) {
+                    for tok in tokens {
+                        if let TemplateToken::Secret(name) = tok {
+                            key_names.push(name);
+                        }
+                    }
+                }
+            }
+        }
+
+        if let Some(Value::Object(cfg_map)) = raw_config {
+            for (k, v) in cfg_map {
+                if is_secret_config_field(&pkg.manifest.config_schema, k) {
+                    if let Some(name) = v.as_str().map(str::trim).filter(|s| !s.is_empty()) {
+                        key_names.push(name.to_string());
+                    }
+                }
+            }
+        }
+
+        key_names.sort();
+        key_names.dedup();
+
+        let mut plaintexts = Vec::new();
+        for key_name in key_names {
+            if let Ok(Some(secret)) = self.proxy.secrets().get_secret(&key_name) {
+                if secret.len() >= 4 && !plaintexts.contains(&secret) {
+                    plaintexts.push(secret);
+                }
+            }
+        }
+        plaintexts
+    }
+
+    pub fn load_effective_config_map(
+        &self,
+        pkg: &WidgetPackage,
+    ) -> Result<Map<String, Value>, BusError> {
+        self.load_effective_config(pkg)
     }
 
     pub fn store(&self) -> &StateStore {
@@ -445,7 +710,10 @@ impl EventBus {
         queue.iter().rev().take(limit).cloned().collect()
     }
 
-    fn load_effective_config(&self, pkg: &WidgetPackage) -> Result<Map<String, Value>, BusError> {
+    pub fn load_effective_config(
+        &self,
+        pkg: &WidgetPackage,
+    ) -> Result<Map<String, Value>, BusError> {
         let saved = self.store.get_widget_config(&pkg.manifest.id)?;
         Ok(resolve_effective_config(
             &pkg.manifest.config_schema,
@@ -972,7 +1240,7 @@ impl EventBus {
             return Err(BusError::ActionConfirmationRequired(action.id));
         }
 
-        match action.action_type.as_str() {
+        match action.effective_kind() {
             "bus_publish" => {
                 let topic = validate_bus_publish_topic(action.topic.as_deref(), &action.id)?;
                 let mut merged = match action.body {
@@ -1046,7 +1314,156 @@ impl EventBus {
                     response,
                 })
             }
+            "ai_prompt" => Err(BusError::UnsupportedActionType(
+                "ai_prompt actions must be executed asynchronously via start_widget_ai_action"
+                    .into(),
+            )),
             other => Err(BusError::UnsupportedActionType(other.to_string())),
         }
     }
+
+    /// Persist `ai_prompt` result into widget state according to `resultTarget` and optionally
+    /// publish a structured Event Bus event to `resultTopic`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn apply_widget_ai_action_result(
+        &self,
+        widget_id: &str,
+        action: &ActionSpec,
+        cwd: &str,
+        raw_text: &str,
+        structured: Option<&Value>,
+        current_state_override: Option<Value>,
+        adopted: bool,
+        force_write_state: bool,
+    ) -> Result<AiActionBackfillOutcome, BusError> {
+        let now_ms = Self::now_ms();
+        let target = if let Some(raw_target) = action.result_target.as_deref() {
+            validate_ai_result_target(raw_target, &action.id)?
+        } else {
+            AiResultTarget::StateRoot
+        };
+
+        let should_write_state = force_write_state
+            || matches!(
+                target,
+                AiResultTarget::StateRoot | AiResultTarget::StatePath(_)
+            );
+
+        let backfilled_state = if should_write_state {
+            let mut root = match current_state_override {
+                Some(Value::Object(map)) => map,
+                _ => match self.store.get_widget_state(widget_id)?.map(|rec| rec.state) {
+                    Some(Value::Object(map)) => map,
+                    _ => Map::new(),
+                },
+            };
+
+            let result_value = structured
+                .cloned()
+                .unwrap_or_else(|| Value::String(raw_text.to_string()));
+
+            match &target {
+                AiResultTarget::StatePath(segments) => {
+                    set_nested_json_path(&mut root, segments, result_value);
+                }
+                _ => {
+                    if let Some(Value::Object(obj)) = structured {
+                        for (k, v) in obj {
+                            if matches!(k.as_str(), "__proto__" | "constructor" | "prototype") {
+                                continue;
+                            }
+                            root.insert(k.clone(), v.clone());
+                        }
+                        root.entry("aiResult".to_string())
+                            .or_insert_with(|| Value::String(raw_text.to_string()));
+                    } else {
+                        root.insert("aiResult".to_string(), Value::String(raw_text.to_string()));
+                    }
+                }
+            }
+
+            root.insert(
+                "aiActionMeta".to_string(),
+                json!({
+                    "actionId": action.id,
+                    "label": action.label,
+                    "cwd": cwd,
+                    "adopted": adopted,
+                    "updatedAt": now_ms,
+                }),
+            );
+
+            let next_state = Value::Object(root);
+            self.store
+                .save_widget_state(widget_id, &next_state, now_ms)?;
+            Some(next_state)
+        } else {
+            None
+        };
+
+        let published_event = if let Some(raw_topic) = action.result_topic.as_deref() {
+            let topic = validate_bus_publish_topic(Some(raw_topic), &action.id)?;
+            let bounded_text = truncate_utf8(raw_text, 40 * 1024);
+            let result_val = structured
+                .filter(|v| serde_json::to_vec(v).is_ok_and(|bytes| bytes.len() <= 40 * 1024))
+                .cloned()
+                .unwrap_or_else(|| Value::String(bounded_text.clone()));
+            let payload_val = json!({
+                "widgetId": widget_id,
+                "actionId": action.id,
+                "label": action.label,
+                "cwd": cwd,
+                "text": bounded_text,
+                "result": result_val,
+                "structured": structured.filter(|v| serde_json::to_vec(v).is_ok_and(|bytes| bytes.len() <= 20 * 1024)),
+                "adopted": adopted,
+                "ts": now_ms,
+            });
+            Some(self.publish(
+                topic,
+                payload_val,
+                format!("action:{widget_id}:{}", action.id),
+            ))
+        } else {
+            None
+        };
+
+        Ok(AiActionBackfillOutcome {
+            backfilled_state,
+            published_event,
+        })
+    }
+}
+
+fn set_nested_json_path(root: &mut Map<String, Value>, segments: &[String], value: Value) {
+    if segments.is_empty() {
+        return;
+    }
+    let mut cursor = root;
+    for seg in &segments[..segments.len() - 1] {
+        let entry = cursor
+            .entry(seg.clone())
+            .or_insert_with(|| Value::Object(Map::new()));
+        if !entry.is_object() {
+            *entry = Value::Object(Map::new());
+        }
+        let Some(next_map) = entry.as_object_mut() else {
+            return;
+        };
+        cursor = next_map;
+    }
+    if let Some(last) = segments.last() {
+        cursor.insert(last.clone(), value);
+    }
+}
+
+fn truncate_utf8(input: &str, max_bytes: usize) -> String {
+    if input.len() <= max_bytes {
+        return input.to_string();
+    }
+    let mut end = max_bytes;
+    while end > 0 && !input.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!("{}\n...[truncated]", &input[..end])
 }

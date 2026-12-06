@@ -1,4 +1,4 @@
-import type { BusEvent } from '../generated/protocol';
+import type { BusEvent, SandboxContextResult } from '../generated/protocol';
 import { getCurrentLocale } from '../i18n';
 
 export interface LogicExecutionMeta {
@@ -10,16 +10,23 @@ export const WORKER_STARTUP_TIMEOUT_MS = 1000;
 export const WORKER_HEARTBEAT_TIMEOUT_MS = 500;
 export const MAX_ACTIVE_CANVAS_WORKERS = 5;
 
-/**
- * Execute `logic.js` in an isolated frontend Web Worker with strict 50ms execution timeout kill switch.
- */
-export function runLogicInSandbox(
-  code: string,
-  event: BusEvent,
-  state: Record<string, unknown>,
-  config: Record<string, unknown> = {},
+interface LogicWorkerResponse {
+  requestId: string;
+  type?: 'started' | 'result';
+  ok?: boolean;
+  nextState?: Record<string, unknown>;
+  hasToContext?: boolean;
+  context?: unknown;
+  durationMs?: number;
+  error?: string;
+  stack?: string;
+}
+
+function runLogicWorkerTask<T>(
+  requestPayload: Record<string, unknown>,
+  onResult: (data: LogicWorkerResponse, resolve: (val: T) => void, reject: (err: Error) => void) => void,
   meta?: LogicExecutionMeta,
-): Promise<Record<string, unknown>> {
+): Promise<T> {
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL('../workers/logic-sandbox.worker.ts', import.meta.url), {
       type: 'module',
@@ -41,17 +48,7 @@ export function runLogicInSandbox(
       reject(new Error(`logic.js worker failed to start within ${WORKER_STARTUP_TIMEOUT_MS}ms`));
     }, WORKER_STARTUP_TIMEOUT_MS);
 
-    worker.onmessage = (
-      ev: MessageEvent<{
-        requestId: string;
-        type?: 'started' | 'result';
-        ok?: boolean;
-        nextState?: Record<string, unknown>;
-        durationMs?: number;
-        error?: string;
-        stack?: string;
-      }>,
-    ) => {
+    worker.onmessage = (ev: MessageEvent<LogicWorkerResponse>) => {
       if (ev.data.requestId !== requestId) return;
 
       if (ev.data.type === 'started') {
@@ -66,11 +63,7 @@ export function runLogicInSandbox(
       }
 
       cleanup();
-      if (ev.data.ok) {
-        resolve(ev.data.nextState ?? state);
-      } else {
-        reject(new Error(ev.data.error ?? 'logic worker error'));
-      }
+      onResult(ev.data, resolve, reject);
     };
 
     worker.onerror = (err) => {
@@ -81,6 +74,65 @@ export function runLogicInSandbox(
     const resolvedMeta: LogicExecutionMeta = {
       locale: meta?.locale ?? getCurrentLocale(),
     };
-    worker.postMessage({ requestId, code, event, state, config, meta: resolvedMeta });
+    worker.postMessage({ requestId, ...requestPayload, meta: resolvedMeta });
   });
+}
+
+/**
+ * Execute `logic.js` `onEvent` in an isolated frontend Web Worker with strict 50ms execution timeout kill switch.
+ */
+export function runLogicInSandbox(
+  code: string,
+  event: BusEvent,
+  state: Record<string, unknown>,
+  config: Record<string, unknown> = {},
+  meta?: LogicExecutionMeta,
+): Promise<Record<string, unknown>> {
+  return runLogicWorkerTask(
+    { mode: 'onEvent', code, event, state, config },
+    (data, resolve, reject) => {
+      if (data.ok) {
+        resolve(data.nextState ?? state);
+      } else {
+        reject(new Error(data.error ?? 'logic worker error'));
+      }
+    },
+    meta,
+  );
+}
+
+/**
+ * Execute optional `logic.js` `toContext(state, config)` in an isolated Web Worker.
+ * Never throws; returns structured `{ ok, hasToContext, context, durationMs, error }` for the Rust MCP bridge.
+ */
+export async function runToContextInSandbox(
+  code: string,
+  state: Record<string, unknown>,
+  config: Record<string, unknown> = {},
+  meta?: LogicExecutionMeta,
+): Promise<SandboxContextResult> {
+  const t0 = performance.now();
+  try {
+    return await runLogicWorkerTask<SandboxContextResult>(
+      { mode: 'toContext', code, state, config },
+      (data, resolve) => {
+        resolve({
+          ok: Boolean(data.ok),
+          hasToContext: Boolean(data.hasToContext),
+          context: data.context,
+          durationMs: data.durationMs ?? performance.now() - t0,
+          error: data.ok ? undefined : (data.error ?? 'toContext worker error'),
+        });
+      },
+      meta,
+    );
+  } catch (err) {
+    return {
+      ok: false,
+      hasToContext: true,
+      context: undefined,
+      durationMs: performance.now() - t0,
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
 }

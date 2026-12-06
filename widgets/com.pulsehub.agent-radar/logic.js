@@ -549,3 +549,58 @@ export function onEvent(event, state, config, meta = {}) {
     ...overrides,
   };
 }
+
+export function toContext(state = {}, config = {}) {
+  const showAll = config?.showAllEngines !== false;
+  const rawEngines = Array.isArray(state?.engines) ? state.engines : defaultEngineEntries();
+  const engines = rawEngines
+    .filter((e) => e && typeof e === 'object')
+    .filter(
+      (e) =>
+        showAll ||
+        Boolean(e.installed) ||
+        Number(e.running || 0) > 0 ||
+        Number(e.waiting || 0) > 0,
+    )
+    .map((e) => ({
+      id: String(e.id || ''),
+      name: String(e.name || engineDisplayName(String(e.id || ''))),
+      installed: Boolean(e.installed),
+      running: typeof e.running === 'number' ? e.running : 0,
+      waiting: typeof e.waiting === 'number' ? e.waiting : 0,
+      activeProcesses: typeof e.activeProcesses === 'number' ? e.activeProcesses : 0,
+      status: typeof e.status === 'string' ? e.status : 'unknown',
+      source: typeof e.source === 'string' ? e.source : 'none',
+      lastUpdated: typeof e.lastUpdated === 'number' ? e.lastUpdated : 0,
+    }));
+  const waitingItems = (Array.isArray(state?.waitingItems) ? state.waitingItems : [])
+    .filter((w) => w && typeof w === 'object')
+    .map((w) => ({
+      engine: String(w.engine || ''),
+      sessionId: String(w.sessionId || ''),
+      title: String(w.title || ''),
+      prompt: String(w.prompt || ''),
+      sinceMs: typeof w.sinceMs === 'number' ? w.sinceMs : 0,
+    }));
+  return {
+    status: typeof state?.badge === 'string' ? state.badge : 'idle',
+    totalRunning:
+      typeof state?.totalRunning === 'number'
+        ? state.totalRunning
+        : engines.reduce((acc, e) => acc + e.running, 0),
+    totalWaiting:
+      typeof state?.totalWaiting === 'number'
+        ? state.totalWaiting
+        : engines.reduce((acc, e) => acc + e.waiting, 0),
+    activeEngines:
+      typeof state?.activeEngines === 'number'
+        ? state.activeEngines
+        : engines.filter((e) => e.running > 0 || e.waiting > 0 || e.status === 'detected').length,
+    installedEngines:
+      typeof state?.installedEngines === 'number'
+        ? state.installedEngines
+        : engines.filter((e) => e.installed).length,
+    engines,
+    waitingItems,
+  };
+}

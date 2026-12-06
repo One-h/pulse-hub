@@ -1,3 +1,4 @@
+pub mod acp;
 pub mod config;
 pub mod desktop;
 pub mod error;
@@ -8,6 +9,7 @@ pub mod notifications;
 pub mod package;
 pub mod sources;
 
+pub use acp::*;
 pub use config::{
     collect_source_config_keys, contains_control_chars, is_color_config_field, is_safe_css_color,
     is_secret_config_field, is_valid_config_key, is_valid_secret_key, missing_required_config_keys,
@@ -32,14 +34,15 @@ pub use layout::{
     DEFAULT_CANVAS_ID,
 };
 pub use manifest::{
-    validate_bus_publish_topic, ActionSpec, RendererKind, WidgetConfigFieldI18n,
-    WidgetLocaleBundle, WidgetManifest, WidgetNotificationPresetI18n, WidgetPermissions,
-    WidgetSize,
+    build_widget_context_summary, expand_tilde_path, render_ai_prompt_template, resolve_action_cwd,
+    sanitize_json_for_prompt, validate_ai_result_target, validate_bus_publish_topic, ActionSpec,
+    AiResultTarget, RendererKind, WidgetConfigFieldI18n, WidgetLocaleBundle, WidgetManifest,
+    WidgetNotificationPresetI18n, WidgetPermissions, WidgetSize,
 };
 pub use notifications::*;
 pub use package::{
-    scan_sandbox_code, BusEvent, SandboxVerifyRequest, WidgetConfigRecord, WidgetPackage,
-    WidgetStateRecord, WidgetVerifyResult, MAX_PACKAGE_BYTES,
+    scan_sandbox_code, BusEvent, SandboxContextRequest, SandboxContextResult, SandboxVerifyRequest,
+    WidgetConfigRecord, WidgetPackage, WidgetStateRecord, WidgetVerifyResult, MAX_PACKAGE_BYTES,
 };
 pub use sources::{
     extract_host_authority, is_cloud_metadata_host, is_forbidden_shell, validate_local_command,

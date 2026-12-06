@@ -149,6 +149,20 @@ type PointerGesture =
       activated: boolean;
     };
 
+const EMPTY_EXTRA_LAYOUTS: CanvasLayoutItem[] = [];
+
+export interface DragPreviewState {
+  ids: Set<string>;
+  dx: number;
+  dy: number;
+}
+
+export interface ResizingPreviewState {
+  id: string;
+  w: number;
+  h: number;
+}
+
 export interface UseCanvasGesturesParams {
   rootRef: React.RefObject<HTMLDivElement | null>;
   cardFrameRefs: React.RefObject<Map<string, HTMLDivElement>>;
@@ -156,6 +170,7 @@ export interface UseCanvasGesturesParams {
   activeEdge: EdgeDirection | null;
   isEdgeAdapted: boolean;
   visibleBundles: Array<WidgetBundleDto & { layout: CanvasLayoutItem }>;
+  extraCardLayouts?: CanvasLayoutItem[];
   visibleIdSet: Set<string>;
   viewport: ViewportState;
   viewportSize: { width: number; height: number };
@@ -177,6 +192,7 @@ export function useCanvasGestures({
   activeEdge,
   isEdgeAdapted,
   visibleBundles,
+  extraCardLayouts = EMPTY_EXTRA_LAYOUTS,
   visibleIdSet,
   viewport,
   viewportSize,
@@ -194,16 +210,8 @@ export function useCanvasGestures({
   const [isPanning, setIsPanning] = useState(false);
   const [isMarquee, setIsMarquee] = useState(false);
   const [marqueeBox, setMarqueeBox] = useState<Rect | null>(null);
-  const [dragPreview, setDragPreview] = useState<{
-    ids: Set<string>;
-    dx: number;
-    dy: number;
-  } | null>(null);
-  const [resizingPreview, setResizingPreview] = useState<{
-    id: string;
-    w: number;
-    h: number;
-  } | null>(null);
+  const [dragPreview, setDragPreview] = useState<DragPreviewState | null>(null);
+  const [resizingPreview, setResizingPreview] = useState<ResizingPreviewState | null>(null);
 
   const gestureRef = useRef<PointerGesture | null>(null);
   const detachListenersRef = useRef<(() => void) | null>(null);
@@ -216,6 +224,8 @@ export function useCanvasGestures({
   activeCanvasIdRef.current = activeCanvasId;
   const visibleBundlesRef = useRef(visibleBundles);
   visibleBundlesRef.current = visibleBundles;
+  const extraCardLayoutsRef = useRef(extraCardLayouts);
+  extraCardLayoutsRef.current = extraCardLayouts;
   const selectedIdsRef = useRef(selectedIds);
   selectedIdsRef.current = selectedIds;
   const marqueeModeRef = useRef(marqueeMode);
@@ -402,7 +412,7 @@ export function useCanvasGestures({
   }, [cancelActiveGesture]);
 
   const computeWidgetBoundsList = useCallback((): WidgetBounds[] => {
-    return visibleBundlesRef.current.map((bundle) => {
+    const widgetBounds = visibleBundlesRef.current.map((bundle) => {
       const id = bundle.package.manifest.id;
       const layout = bundle.layout;
       const hasActions = (bundle.package.manifest.actions?.length ?? 0) > 0;
@@ -426,6 +436,27 @@ export function useCanvasGestures({
         },
       };
     });
+
+    const extraBounds = extraCardLayoutsRef.current.map((layout) => {
+      const el = cardFrameRefs.current.get(layout.widgetId);
+      const totalW =
+        el && el.offsetWidth > 0 ? el.offsetWidth : layout.w + WIDGET_FRAME_BORDER_PX;
+      const totalH =
+        el && el.offsetHeight > 0
+          ? el.offsetHeight
+          : layout.h + WIDGET_HEADER_HEIGHT + WIDGET_FRAME_BORDER_PX;
+      return {
+        id: layout.widgetId,
+        rect: {
+          x: layout.x,
+          y: layout.y,
+          w: totalW,
+          h: totalH,
+        },
+      };
+    });
+
+    return [...widgetBounds, ...extraBounds];
   }, [cardFrameRefs]);
 
   const updateMarqueeSelectionForCoords = useCallback(
@@ -727,9 +758,13 @@ export function useCanvasGestures({
     }
     e.preventDefault();
     if (isEdgeAdapted && !e.ctrlKey && !e.metaKey) {
+      const allLayouts = [
+        ...visibleBundles.map((b) => b.layout),
+        ...extraCardLayoutsRef.current,
+      ];
       if (activeEdge === 'left' || activeEdge === 'right') {
-        const totalBottom = visibleBundles.reduce(
-          (max, b) => Math.max(max, b.layout.y + b.layout.h + 80),
+        const totalBottom = allLayouts.reduce(
+          (max, layout) => Math.max(max, layout.y + layout.h + 80),
           viewportSize.height,
         );
         const minOffsetY = Math.min(0, viewportSize.height - totalBottom);
@@ -740,8 +775,8 @@ export function useCanvasGestures({
         }));
       } else {
         const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-        const totalRight = visibleBundles.reduce(
-          (max, b) => Math.max(max, b.layout.x + b.layout.w + 32),
+        const totalRight = allLayouts.reduce(
+          (max, layout) => Math.max(max, layout.x + layout.w + 32),
           viewportSize.width,
         );
         const minOffsetX = Math.min(0, viewportSize.width - totalRight);
@@ -876,16 +911,28 @@ export function useCanvasGestures({
       }
       dragIds.add(id);
 
-      const items: DragItemSnapshot[] = visibleBundlesRef.current
-        .filter((b) => dragIds.has(b.package.manifest.id))
-        .map((b) => ({
-          widgetId: b.package.manifest.id,
-          origX: b.layout.x,
-          origY: b.layout.y,
-          w: b.layout.w,
-          h: b.layout.h,
-          zIndex: b.layout.zIndex,
-        }));
+      const items: DragItemSnapshot[] = [
+        ...visibleBundlesRef.current
+          .filter((b) => dragIds.has(b.package.manifest.id))
+          .map((b) => ({
+            widgetId: b.package.manifest.id,
+            origX: b.layout.x,
+            origY: b.layout.y,
+            w: b.layout.w,
+            h: b.layout.h,
+            zIndex: b.layout.zIndex,
+          })),
+        ...extraCardLayoutsRef.current
+          .filter((layout) => dragIds.has(layout.widgetId))
+          .map((layout) => ({
+            widgetId: layout.widgetId,
+            origX: layout.x,
+            origY: layout.y,
+            w: layout.w,
+            h: layout.h,
+            zIndex: layout.zIndex,
+          })),
+      ];
 
       beginGesture({
         kind: 'drag',

@@ -96,6 +96,9 @@ function formatBriefingLogEntry(entry, isZh) {
         ? `看板同步 · ${entry.action || '状态更新'} (${entry.openTasks} 待办)`
         : `Kanban Sync · ${entry.action || 'status'} (${entry.openTasks} active)`;
       break;
+    case 'standup':
+      message = isZh ? 'AI 站会播报已生成' : 'AI Standup briefing generated';
+      break;
     default:
       break;
   }
@@ -131,6 +134,11 @@ export function onEvent(event, state = {}, config = {}, meta = {}) {
     : isZh
       ? '在提交 PR 前运行 `pnpm schema:check` 并采集多主题视觉证据。'
       : 'Run `pnpm schema:check` and capture multi-theme UI evidence before PR.';
+  let standupDraft = typeof state?.standupDraft === 'string' ? state.standupDraft : '';
+  let activateStandupTab = false;
+  if (event?.source === 'ui:ai_action' && standupDraft.trim()) {
+    activateStandupTab = true;
+  }
 
   const prevCadence = Array.isArray(state?.cadence)
     ? state.cadence
@@ -179,6 +187,26 @@ export function onEvent(event, state = {}, config = {}, meta = {}) {
             level: 'info',
             kind: 'notes',
             title: typeof p.title === 'string' ? p.title : '',
+          },
+        ])
+        .slice(-8);
+    } else if (event?.topic === 'briefing.standup') {
+      const nextDraft =
+        typeof p.text === 'string' && p.text.trim()
+          ? p.text.trim()
+          : typeof p.result === 'string' && p.result.trim()
+            ? p.result.trim()
+            : '';
+      if (nextDraft) {
+        standupDraft = nextDraft;
+        activateStandupTab = true;
+      }
+      rawLogs = rawLogs
+        .concat([
+          {
+            time: formatClock(event.ts),
+            level: 'ok',
+            kind: 'standup',
           },
         ])
         .slice(-8);
@@ -263,6 +291,8 @@ export function onEvent(event, state = {}, config = {}, meta = {}) {
     doneTasks,
     latestSnippet,
     hasCustomSnippet,
+    ...(standupDraft ? { standupDraft } : {}),
+    ...(state?.aiActionMeta ? { aiActionMeta: state.aiActionMeta } : {}),
     cadence: nextCadence,
     logs: nextLogs,
     rawLogs,
@@ -335,6 +365,7 @@ export function onEvent(event, state = {}, config = {}, meta = {}) {
         type: 'tabs',
         id: 'briefing-tabs',
         defaultTab: 'overview',
+        ...(activateStandupTab && standupDraft.trim() ? { activeTab: 'standup' } : {}),
         tabs: [
           {
             id: 'overview',
@@ -445,6 +476,22 @@ export function onEvent(event, state = {}, config = {}, meta = {}) {
               },
             ],
           },
+          ...(standupDraft.trim()
+            ? [
+                {
+                  id: 'standup',
+                  label: isZh ? 'AI 站会' : 'AI Standup',
+                  badge: 'AI',
+                  blocks: [
+                    {
+                      type: 'markdown',
+                      id: 'briefing-standup-md',
+                      content: standupDraft,
+                    },
+                  ],
+                },
+              ]
+            : []),
         ],
       },
     ],

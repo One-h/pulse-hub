@@ -1,0 +1,182 @@
+use crate::layout::default_canvas_id;
+use crate::WidgetPkgError;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+pub const DEFAULT_ACP_CARD_WIDTH: u32 = 360;
+pub const DEFAULT_ACP_CARD_HEIGHT: u32 = 280;
+
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum AcpSessionStatus {
+    #[default]
+    Idle,
+    Running,
+    Waiting,
+    Done,
+    Error,
+}
+
+impl AcpSessionStatus {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Idle => "idle",
+            Self::Running => "running",
+            Self::Waiting => "waiting",
+            Self::Done => "done",
+            Self::Error => "error",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "idle" => Some(Self::Idle),
+            "running" => Some(Self::Running),
+            "waiting" => Some(Self::Waiting),
+            "done" => Some(Self::Done),
+            "error" => Some(Self::Error),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum AcpPermissionDecision {
+    AllowOnce,
+    AllowSession,
+    Reject,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpPermissionOption {
+    pub option_id: String,
+    pub name: String,
+    pub kind: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpSessionCardRecord {
+    pub session_id: String,
+    #[serde(default = "default_canvas_id")]
+    pub canvas_id: String,
+    pub title: String,
+    pub engine: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub args: Vec<String>,
+    pub cwd: String,
+    pub x: f64,
+    pub y: f64,
+    pub w: u32,
+    pub h: u32,
+    #[serde(default = "crate::default_true")]
+    pub visible: bool,
+    #[serde(default)]
+    pub z_index: i32,
+    #[serde(default)]
+    pub status: AcpSessionStatus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_error: Option<String>,
+    #[serde(default)]
+    pub created_at: i64,
+    #[serde(default)]
+    pub updated_at: i64,
+}
+
+pub fn extract_cwd_basename(cwd: &str) -> String {
+    let trimmed = cwd.trim().trim_end_matches(['/', '\\']);
+    if trimmed.is_empty() {
+        return cwd.trim().to_string();
+    }
+    trimmed
+        .rsplit(['/', '\\'])
+        .find(|part| !part.is_empty())
+        .unwrap_or(trimmed)
+        .to_string()
+}
+
+pub fn acp_engine_display_label(engine: &str) -> &'static str {
+    match engine.trim().to_ascii_lowercase().as_str() {
+        "claude" | "claude-code" | "claude_code" | "claude-agent-acp" => "Claude Code",
+        "codex" | "codex-cli" | "codex-acp" => "Codex",
+        "agy" | "antigravity" => "AGY",
+        "opencode" | "open-code" | "opencode-cli" => "OpenCode",
+        _ => "Agent",
+    }
+}
+
+pub fn derive_default_acp_title(engine: &str, cwd: &str) -> String {
+    let label = acp_engine_display_label(engine);
+    let base = extract_cwd_basename(cwd);
+    if base.is_empty() {
+        label.to_string()
+    } else {
+        format!("{label} · {base}")
+    }
+}
+
+impl AcpSessionCardRecord {
+    pub fn validate(&self) -> Result<(), WidgetPkgError> {
+        if self.session_id.trim().is_empty() {
+            return Err(WidgetPkgError::InvalidManifest(
+                "acp sessionId cannot be empty".into(),
+            ));
+        }
+        if self.engine.trim().is_empty() {
+            return Err(WidgetPkgError::InvalidManifest(
+                "acp engine cannot be empty".into(),
+            ));
+        }
+        if self.cwd.trim().is_empty() {
+            return Err(WidgetPkgError::InvalidManifest(
+                "acp cwd cannot be empty".into(),
+            ));
+        }
+        if self.w == 0 || self.h == 0 {
+            return Err(WidgetPkgError::InvalidManifest(
+                "acp session card dimensions must be > 0".into(),
+            ));
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn extracts_cwd_basename_and_derives_title_across_platforms() {
+        assert_eq!(
+            extract_cwd_basename("/Users/hongan/Documents/super/runtimes/pulse-hub/"),
+            "pulse-hub"
+        );
+        assert_eq!(extract_cwd_basename(r"C:\workspace\my-app\"), "my-app");
+        assert_eq!(
+            derive_default_acp_title("claude", "/tmp/pulse-hub"),
+            "Claude Code · pulse-hub"
+        );
+        assert_eq!(
+            derive_default_acp_title("opencode", r"D:\dev\api"),
+            "OpenCode · api"
+        );
+    }
+
+    #[test]
+    fn round_trips_acp_status_strings() {
+        for status in [
+            AcpSessionStatus::Idle,
+            AcpSessionStatus::Running,
+            AcpSessionStatus::Waiting,
+            AcpSessionStatus::Done,
+            AcpSessionStatus::Error,
+        ] {
+            assert_eq!(AcpSessionStatus::parse(status.as_str()), Some(status));
+        }
+        assert_eq!(AcpSessionStatus::parse("unknown"), None);
+    }
+}

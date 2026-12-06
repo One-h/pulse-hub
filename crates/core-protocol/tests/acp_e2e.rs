@@ -3,7 +3,8 @@ use core_bus::{
     NetworkProxy, StateStore,
 };
 use core_protocol::{
-    build_mcp_router, detect_available_agents, AcpAgentConfig, AcpClient, AcpEvent, McpServer,
+    build_mcp_router, detect_available_agents, run_acp_prompt_once, AcpAgentConfig, AcpClient,
+    AcpEvent, AcpRunOutcome, AcpSessionPool, AcpSessionSpec, McpServer,
 };
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
@@ -11,7 +12,8 @@ use std::sync::Arc;
 use tokio::time::{timeout, Duration};
 use tokio_tungstenite::{connect_async, tungstenite::Message as WsMsg};
 use widget_pkg::{
-    RendererKind, WidgetManifest, WidgetPackage, WidgetPermissions, WidgetSize, WidgetVerifyResult,
+    AcpPermissionDecision, AcpSessionStatus, RendererKind, WidgetManifest, WidgetPackage,
+    WidgetPermissions, WidgetSize, WidgetVerifyResult,
 };
 
 #[tokio::test]
@@ -203,9 +205,9 @@ function execInWorker(kind, code, payload, timeoutMs) {
       try {
         if (workerData.kind === 'logic') {
           const transformed = workerData.code
-            .replace(/\\bexport\\s+default\\s+function\\s+onEvent\\b/g, 'function onEvent')
-            .replace(/\\bexport\\s+function\\s+onEvent\\b/g, 'function onEvent')
-            .replace(/\\bexport\\s+(?:const|let|var)\\s+onEvent\\s*=/g, 'var onEvent =');
+            .replace(/\\bexport\\s+default\\s+function\\s+(onEvent|toContext)\\b/g, 'function $1')
+            .replace(/\\bexport\\s+function\\s+(onEvent|toContext)\\b/g, 'function $1')
+            .replace(/\\bexport\\s+(?:const|let|var)\\s+(onEvent|toContext)\\s*=/g, 'var $1 =');
           const factory = new Function(
             'fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'importScripts', 'self', 'globalThis',
             '"use strict";\\n' + transformed + '\\nreturn typeof onEvent === "function" ? onEvent : null;'
@@ -392,6 +394,7 @@ async fn e2e_widget_verify_captures_malicious_and_runtime_errors_then_passes_fix
             actions: vec![],
             notification_presets: vec![],
             i18n: None,
+            allow_ai_read: true,
         },
         logic_js: Some(
             "export function onEvent(e, s) { const h = Array.isArray(s.history) ? s.history.slice(-10) : []; h.push(e.payload?.value ?? 0); return { value: e.payload?.value ?? 0, history: h }; }".into(),
@@ -681,6 +684,220 @@ async fn run_real_agent_handshake_test(agent_id: &str) {
 }
 
 #[tokio::test]
+async fn e2e_mcp_canvas_context_executes_builtin_to_context_over_ws_worker_bridge() {
+    let store = StateStore::open_in_memory().expect("store");
+    let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
+    let bus = EventBus::new(store, proxy);
+
+    let repo_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let builtins = [
+        (
+            "com.pulsehub.mini-kanban",
+            json!({ "boardTitle": "Q4 Board" }),
+        ),
+        (
+            "com.pulsehub.quick-scratchpad",
+            json!({ "badgeLabel": "NOTES" }),
+        ),
+        (
+            "com.pulsehub.sprint-planner",
+            json!({ "sprintLabel": "W49" }),
+        ),
+        (
+            "com.pulsehub.git-status",
+            json!({ "title": "pulse-hub", "subtitle": "main · ↑0 ↓0", "badge": "1 dirty", "metrics": [{ "label": "Branch", "value": "feat/issue-84" }, { "label": "Changes", "value": "1 mod" }], "items": [{ "title": "src/mcp.rs", "detail": "modified" }] }),
+        ),
+        (
+            "com.pulsehub.agent-radar",
+            json!({ "badge": "1 running", "totalRunning": 1, "totalWaiting": 0, "activeEngines": 1, "installedEngines": 2, "engines": [{ "id": "codex", "name": "Codex CLI", "installed": true, "running": 1, "waiting": 0, "activeProcesses": 1, "status": "running", "source": "ps", "lastUpdated": 1700000000000i64 }], "waitingItems": [] }),
+        ),
+    ];
+
+    for (idx, (id, sample_state)) in builtins.iter().enumerate() {
+        let dir = repo_root.join("widgets").join(id);
+        let manifest_str = std::fs::read_to_string(dir.join("manifest.json")).expect("manifest");
+        let manifest: widget_pkg::WidgetManifest =
+            serde_json::from_str(&manifest_str).expect("parse manifest");
+        let logic_js = std::fs::read_to_string(dir.join("logic.js")).expect("logic.js");
+        let view_js = std::fs::read_to_string(dir.join("view.js"))
+            .unwrap_or_else(|_| "export default function render() { return {}; }".into());
+        let view_html = std::fs::read_to_string(dir.join("view.html")).ok();
+        let pkg = widget_pkg::WidgetPackage {
+            manifest,
+            logic_js: Some(logic_js),
+            view_js,
+            view_html,
+        };
+        bus.store()
+            .upsert_widget(&pkg, 1_000 + idx as i64)
+            .expect("seed builtin");
+        bus.store()
+            .save_widget_state(id, sample_state, 2_000 + idx as i64)
+            .expect("seed state");
+        bus.store()
+            .upsert_layout(&widget_pkg::CanvasLayoutItem {
+                canvas_id: "default".into(),
+                widget_id: (*id).into(),
+                x: 40.0 + (idx as f64) * 380.0,
+                y: 80.0,
+                w: 340,
+                h: 220,
+                visible: true,
+                z_index: idx as i32,
+            })
+            .expect("seed layout");
+    }
+
+    let token = "e2e-ctx-token".to_string();
+    let (listener, addr) = bind_local_listener(0).await.expect("bind loopback");
+    let app = build_bus_router(BusServerState {
+        bus: bus.clone(),
+        bearer_token: token.clone(),
+    })
+    .merge(build_mcp_router(McpServer::new(
+        bus.clone(),
+        std::env::temp_dir().join("pulse-hub-e2e-ctx-exports"),
+        token.clone(),
+    )));
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+
+    // Connect a WS client simulating the frontend Logic Worker responding to widget.context.request.
+    let (mut ws_stream, _) = connect_async(
+        tokio_tungstenite::tungstenite::http::Request::builder()
+            .uri(format!("ws://{addr}/api/v1/ws"))
+            .header("Authorization", format!("Bearer {token}"))
+            .header(
+                "Sec-WebSocket-Key",
+                tokio_tungstenite::tungstenite::handshake::client::generate_key(),
+            )
+            .header("Sec-WebSocket-Version", "13")
+            .header("Host", addr.to_string())
+            .header("Connection", "Upgrade")
+            .header("Upgrade", "websocket")
+            .body(())
+            .expect("ws req"),
+    )
+    .await
+    .expect("ws connect");
+
+    let ws_task = tokio::spawn(async move {
+        while let Some(Ok(WsMsg::Text(txt))) = ws_stream.next().await {
+            let Ok(msg) = serde_json::from_str::<Value>(&txt) else {
+                continue;
+            };
+            if msg.get("type").and_then(Value::as_str) != Some("widget.context.request") {
+                continue;
+            }
+            let req_id = msg["requestId"].as_str().unwrap_or_default().to_string();
+            let logic_js = msg["logicJs"].as_str().unwrap_or_default().to_string();
+            let state = msg["state"].clone();
+            let config = msg["config"].clone();
+            let node_script = r#"
+                const code = process.env.LOGIC_JS
+                  .replace(/\bexport\s+default\s+function\s+(onEvent|toContext)\b/g, 'function $1')
+                  .replace(/\bexport\s+function\s+(onEvent|toContext)\b/g, 'function $1')
+                  .replace(/\bexport\s+(?:const|let|var)\s+(onEvent|toContext)\s*=/g, 'var $1 =');
+                const fn = new Function(code + '\nreturn typeof toContext === "function" ? toContext : null;')();
+                if (!fn) {
+                  process.stdout.write(JSON.stringify({ ok: true, hasToContext: false, durationMs: 0.1 }));
+                } else {
+                  const res = fn(JSON.parse(process.env.STATE_JSON), JSON.parse(process.env.CFG_JSON));
+                  process.stdout.write(JSON.stringify({ ok: true, hasToContext: true, context: res, durationMs: 0.2 }));
+                }
+            "#;
+            let out = tokio::process::Command::new("node")
+                .arg("-e")
+                .arg(node_script)
+                .env("LOGIC_JS", &logic_js)
+                .env("STATE_JSON", state.to_string())
+                .env("CFG_JSON", config.to_string())
+                .output()
+                .await
+                .expect("run node toContext");
+            assert!(
+                out.status.success(),
+                "node failed: {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            let result: Value = serde_json::from_slice(&out.stdout).expect("parse node json");
+            let reply = json!({
+                "type": "widget.context.result",
+                "requestId": req_id,
+                "result": result,
+            });
+            if ws_stream
+                .send(WsMsg::Text(reply.to_string().into()))
+                .await
+                .is_err()
+            {
+                break;
+            }
+        }
+    });
+
+    for _ in 0..40 {
+        if bus.context_broker().connected_client_count() > 0 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(bus.context_broker().connected_client_count(), 1);
+
+    // Call MCP HTTP endpoint for canvas.context summary across all 5 built-in widgets.
+    let summary_out = tokio::process::Command::new("node")
+        .arg("-e")
+        .arg(
+            r#"
+            (async () => {
+              const res = await fetch(process.env.MCP_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + process.env.TOKEN },
+                body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'canvas.context', arguments: {} } }),
+              });
+              process.stdout.write(await res.text());
+            })();
+        "#,
+        )
+        .env("MCP_URL", format!("http://{addr}/mcp"))
+        .env("TOKEN", &token)
+        .output()
+        .await
+        .expect("call mcp http");
+    assert!(summary_out.status.success());
+    let rpc: Value = serde_json::from_slice(&summary_out.stdout).expect("rpc json");
+    let sc = &rpc["result"]["structuredContent"];
+    assert_eq!(sc["mode"], "summary");
+    assert_eq!(sc["count"], 5);
+    let widgets = sc["widgets"].as_array().expect("widgets");
+    for (id, _) in &builtins {
+        let entry = widgets
+            .iter()
+            .find(|w| w["widgetId"] == *id)
+            .unwrap_or_else(|| panic!("missing builtin {id} in summary"));
+        assert_eq!(
+            entry["hasCustomContext"], true,
+            "expected toContext on {id}"
+        );
+    }
+    let git_entry = widgets
+        .iter()
+        .find(|w| w["widgetId"] == "com.pulsehub.git-status")
+        .expect("git-status");
+    assert_eq!(git_entry["context"]["branch"], "feat/issue-84");
+    assert_eq!(git_entry["context"]["dirtyCount"], 1);
+    let kanban_entry = widgets
+        .iter()
+        .find(|w| w["widgetId"] == "com.pulsehub.mini-kanban")
+        .expect("mini-kanban");
+    assert_eq!(kanban_entry["context"]["boardTitle"], "Q4 Board");
+    assert_eq!(kanban_entry["context"]["counts"]["total"], 5);
+
+    ws_task.abort();
+}
+
+#[tokio::test]
 async fn e2e_real_agy_acp_handshake_and_mcp_injection() {
     run_real_agent_handshake_test("agy").await;
 }
@@ -698,4 +915,604 @@ async fn e2e_real_codex_acp_handshake_and_mcp_injection() {
 #[tokio::test]
 async fn e2e_real_opencode_acp_handshake_and_mcp_injection() {
     run_real_agent_handshake_test("opencode").await;
+}
+
+#[tokio::test]
+async fn e2e_acp_pool_runs_concurrent_multi_engine_sessions_with_permissions_and_bus_sync() {
+    let store = StateStore::open_in_memory().expect("store");
+    let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
+    let bus = EventBus::new(store, proxy);
+    let mut bus_rx = bus.subscribe();
+
+    let base_dir =
+        std::env::temp_dir().join(format!("pulse-hub-acp-pool-multi-{}", uuid::Uuid::new_v4()));
+    let dir_a = base_dir.join("repo-alpha");
+    let dir_b = base_dir.join("repo-beta");
+    std::fs::create_dir_all(&dir_a).expect("dir_a");
+    std::fs::create_dir_all(&dir_b).expect("dir_b");
+
+    let mock_agent_js = r#"
+const readline = require('readline');
+const rl = readline.createInterface({ input: process.stdin });
+let permCounter = 0;
+let pendingPerm = null;
+
+rl.on('line', (line) => {
+  const msg = JSON.parse(line);
+  if (msg.method === 'initialize') {
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: 1 } }) + '\n');
+    return;
+  }
+  if (msg.method === 'session/new') {
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { sessionId: 'remote-' + process.pid } }) + '\n');
+    return;
+  }
+  if (msg.method === 'session/prompt') {
+    const promptText = msg.params.prompt[0].text;
+    process.stdout.write(JSON.stringify({
+      jsonrpc: '2.0',
+      method: 'session/update',
+      params: { sessionId: msg.params.sessionId, update: { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'Inspecting ' + process.cwd() } } }
+    }) + '\n');
+    process.stdout.write(JSON.stringify({
+      jsonrpc: '2.0',
+      method: 'session/update',
+      params: { sessionId: msg.params.sessionId, update: { sessionUpdate: 'tool_call', toolCallId: 'tc-1', title: 'Read README.md', kind: 'read', status: 'completed' } }
+    }) + '\n');
+    permCounter += 1;
+    const permId = 100 + permCounter;
+    pendingPerm = { promptMsgId: msg.id, sessionId: msg.params.sessionId, promptText, step: 1 };
+    process.stdout.write(JSON.stringify({
+      jsonrpc: '2.0',
+      id: permId,
+      method: 'session/request_permission',
+      params: {
+        toolCall: { toolCallId: 'tc-run-1', title: 'Run tests in ' + process.cwd(), kind: 'execute' },
+        options: [
+          { optionId: 'allow_once', name: 'Allow once', kind: 'allow_once' },
+          { optionId: 'allow_always', name: 'Allow session', kind: 'allow_always' },
+          { optionId: 'reject_once', name: 'Reject', kind: 'reject_once' }
+        ]
+      }
+    }) + '\n');
+    return;
+  }
+  if (msg.id && pendingPerm && msg.result && msg.result.outcome) {
+    const outcome = msg.result.outcome;
+    if (pendingPerm.step === 1 && pendingPerm.promptText.includes('SESSION_ALLOW')) {
+      pendingPerm.step = 2;
+      process.stdout.write(JSON.stringify({
+        jsonrpc: '2.0',
+        id: 202,
+        method: 'session/request_permission',
+        params: {
+          toolCall: { toolCallId: 'tc-run-2', title: 'Second command', kind: 'execute' },
+          options: [{ optionId: 'allow_once', name: 'Allow once', kind: 'allow_once' }]
+        }
+      }) + '\n');
+      return;
+    }
+    const statusText = outcome.outcome === 'selected'
+      ? 'Completed in ' + process.cwd() + ' (' + outcome.optionId + ').'
+      : 'Permission rejected in ' + process.cwd() + '.';
+    process.stdout.write(JSON.stringify({
+      jsonrpc: '2.0',
+      method: 'session/update',
+      params: { sessionId: pendingPerm.sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: statusText } } }
+    }) + '\n');
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: pendingPerm.promptMsgId, result: { stopReason: 'end_turn' } }) + '\n');
+    pendingPerm = null;
+  }
+});
+"#;
+
+    let pool = Arc::new(AcpSessionPool::new(
+        bus.clone(),
+        "http://127.0.0.1:4820/mcp".into(),
+        "test-token".into(),
+    ));
+    let mut evt_rx = pool.subscribe();
+
+    pool.register_session(AcpSessionSpec {
+        session_id: "card-claude-a".into(),
+        engine: "claude".into(),
+        title: "Claude · repo-alpha".into(),
+        command: Some("node".into()),
+        args: vec!["-e".into(), mock_agent_js.into()],
+        cwd: dir_a.to_string_lossy().to_string(),
+        interactive_permissions: true,
+    })
+    .await;
+
+    pool.register_session(AcpSessionSpec {
+        session_id: "card-codex-b".into(),
+        engine: "codex".into(),
+        title: "Codex · repo-beta".into(),
+        command: Some("node".into()),
+        args: vec!["-e".into(), mock_agent_js.into()],
+        cwd: dir_b.to_string_lossy().to_string(),
+        interactive_permissions: true,
+    })
+    .await;
+
+    let p1_pool = pool.clone();
+    let p1 = tokio::spawn(async move {
+        p1_pool
+            .prompt_session("card-claude-a", "Run task A")
+            .await
+            .expect("prompt A")
+    });
+
+    let p2_pool = pool.clone();
+    let p2 = tokio::spawn(async move {
+        p2_pool
+            .prompt_session("card-codex-b", "Run SESSION_ALLOW task B")
+            .await
+            .expect("prompt B")
+    });
+
+    // Collect permission requests for both concurrent sessions and approve them independently
+    let mut perm_a = None;
+    let mut perm_b = None;
+    let mut seen_a_text = String::new();
+    let mut seen_b_text = String::new();
+    let mut auto_approved_b_second = false;
+
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    while tokio::time::Instant::now() < deadline {
+        if let Ok(Ok(ev)) = timeout(Duration::from_millis(200), evt_rx.recv()).await {
+            match (&ev.session_id[..], &ev.event) {
+                ("card-claude-a", AcpEvent::PermissionRequest { request_id, .. }) => {
+                    perm_a = Some(request_id.clone());
+                    pool.respond_permission(
+                        "card-claude-a",
+                        request_id,
+                        AcpPermissionDecision::AllowOnce,
+                    )
+                    .await
+                    .expect("approve once A");
+                }
+                ("card-codex-b", AcpEvent::PermissionRequest { request_id, .. }) => {
+                    perm_b = Some(request_id.clone());
+                    pool.respond_permission(
+                        "card-codex-b",
+                        request_id,
+                        AcpPermissionDecision::AllowSession,
+                    )
+                    .await
+                    .expect("approve session B");
+                }
+                ("card-codex-b", AcpEvent::PermissionApproved { .. }) => {
+                    auto_approved_b_second = true;
+                }
+                ("card-claude-a", AcpEvent::TextChunk { text }) => seen_a_text.push_str(text),
+                ("card-codex-b", AcpEvent::TextChunk { text }) => seen_b_text.push_str(text),
+                _ => {}
+            }
+        }
+        if p1.is_finished()
+            && p2.is_finished()
+            && !seen_a_text.is_empty()
+            && !seen_b_text.is_empty()
+        {
+            break;
+        }
+    }
+
+    assert!(
+        perm_a.is_some(),
+        "expected permission prompt for card-claude-a"
+    );
+    assert!(
+        perm_b.is_some(),
+        "expected permission prompt for card-codex-b"
+    );
+    assert!(
+        auto_approved_b_second,
+        "expected AllowSession on card-codex-b to auto-approve second permission request"
+    );
+
+    let r1 = p1.await.expect("join p1");
+    let r2 = p2.await.expect("join p2");
+    assert_eq!(r1["stopReason"], "end_turn");
+    assert_eq!(r2["stopReason"], "end_turn");
+
+    assert!(
+        seen_a_text.contains("repo-alpha"),
+        "card-claude-a must run directly in dir_a, got: {seen_a_text}"
+    );
+    assert!(
+        seen_b_text.contains("repo-beta"),
+        "card-codex-b must run directly in dir_b, got: {seen_b_text}"
+    );
+
+    // Verify core-bus published agent.acp.status transitions for both sessions
+    let mut bus_sessions_seen = std::collections::HashSet::new();
+    while let Ok(evt) = bus_rx.try_recv() {
+        if evt.topic == "agent.acp.status" {
+            if let Some(sid) = evt.payload.get("sessionId").and_then(Value::as_str) {
+                bus_sessions_seen.insert((
+                    sid.to_string(),
+                    evt.payload["status"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .to_string(),
+                ));
+            }
+        }
+    }
+    assert!(bus_sessions_seen.contains(&("card-claude-a".into(), "running".into())));
+    assert!(bus_sessions_seen.contains(&("card-claude-a".into(), "waiting".into())));
+    assert!(bus_sessions_seen.contains(&("card-claude-a".into(), "done".into())));
+    assert!(bus_sessions_seen.contains(&("card-codex-b".into(), "done".into())));
+
+    pool.shutdown_all().await;
+    let _ = std::fs::remove_dir_all(&base_dir);
+}
+
+#[tokio::test]
+async fn e2e_acp_pool_cancels_and_destroys_sessions_independently() {
+    let store = StateStore::open_in_memory().expect("store");
+    let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
+    let bus = EventBus::new(store, proxy);
+
+    let dir = std::env::temp_dir().join(format!("pulse-hub-acp-cancel-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).expect("dir");
+
+    let cancellable_agent_js = r#"
+const readline = require('readline');
+const rl = readline.createInterface({ input: process.stdin });
+let activePrompt = null;
+rl.on('line', (line) => {
+  const msg = JSON.parse(line);
+  if (msg.method === 'initialize') {
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: 1 } }) + '\n');
+  } else if (msg.method === 'session/new') {
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { sessionId: 's-' + process.pid } }) + '\n');
+  } else if (msg.method === 'session/prompt') {
+    const txt = msg.params.prompt[0].text;
+    if (txt.includes('HOLD')) {
+      activePrompt = setTimeout(() => {
+        process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { stopReason: 'end_turn' } }) + '\n');
+        activePrompt = null;
+      }, 15000);
+      activePrompt._msgId = msg.id;
+    } else {
+      setTimeout(() => {
+        process.stdout.write(JSON.stringify({
+          jsonrpc: '2.0',
+          method: 'session/update',
+          params: { sessionId: msg.params.sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Fast done.' } } }
+        }) + '\n');
+        process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { stopReason: 'end_turn' } }) + '\n');
+      }, 120);
+    }
+  } else if (msg.method === 'session/cancel') {
+    if (activePrompt) {
+      const id = activePrompt._msgId;
+      clearTimeout(activePrompt);
+      activePrompt = null;
+      process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result: { stopReason: 'cancelled' } }) + '\n');
+    }
+  }
+});
+"#;
+
+    let pool = Arc::new(AcpSessionPool::new(
+        bus,
+        "http://127.0.0.1:4820/mcp".into(),
+        "tok".into(),
+    ));
+
+    for (sid, engine) in [("sess-hold", "agy"), ("sess-fast", "opencode")] {
+        pool.register_session(AcpSessionSpec {
+            session_id: sid.into(),
+            engine: engine.into(),
+            title: sid.into(),
+            command: Some("node".into()),
+            args: vec!["-e".into(), cancellable_agent_js.into()],
+            cwd: dir.to_string_lossy().to_string(),
+            interactive_permissions: true,
+        })
+        .await;
+    }
+
+    let pool_hold = pool.clone();
+    let hold_task =
+        tokio::spawn(async move { pool_hold.prompt_session("sess-hold", "HOLD").await });
+    let pool_fast = pool.clone();
+    let fast_task =
+        tokio::spawn(async move { pool_fast.prompt_session("sess-fast", "FAST").await });
+
+    // Wait briefly until sess-hold has entered Running
+    for _ in 0..40 {
+        if let Some(st) = pool.session_status("sess-hold").await {
+            if st.status == AcpSessionStatus::Running {
+                break;
+            }
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+
+    assert!(pool.cancel_session("sess-hold").await.expect("cancel"));
+
+    let hold_res = timeout(Duration::from_secs(3), hold_task)
+        .await
+        .expect("cancel timeout")
+        .expect("join hold")
+        .expect("hold ok");
+    assert_eq!(hold_res["stopReason"], "cancelled");
+
+    let fast_res = timeout(Duration::from_secs(3), fast_task)
+        .await
+        .expect("fast timeout")
+        .expect("join fast")
+        .expect("fast ok");
+    assert_eq!(fast_res["stopReason"], "end_turn");
+
+    assert_eq!(
+        pool.session_status("sess-hold")
+            .await
+            .expect("st hold")
+            .status,
+        AcpSessionStatus::Idle
+    );
+    assert_eq!(
+        pool.session_status("sess-fast")
+            .await
+            .expect("st fast")
+            .status,
+        AcpSessionStatus::Done
+    );
+
+    // Destroy sess-hold without affecting sess-fast
+    assert!(pool.destroy_session("sess-hold").await.expect("destroy"));
+    assert!(pool.session_status("sess-hold").await.is_none());
+    assert!(
+        pool.session_status("sess-fast")
+            .await
+            .expect("still exists")
+            .connected
+    );
+
+    // Idle reaper cleans completed subprocess back to 0 MB
+    let reaped = pool.reap_idle_sessions(Duration::ZERO).await;
+    assert_eq!(reaped, 1);
+    assert!(
+        !pool
+            .session_status("sess-fast")
+            .await
+            .expect("exists")
+            .connected
+    );
+
+    pool.shutdown_all().await;
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn e2e_card_ai_action_acp_executes_in_cwd_streams_and_supports_cancel() {
+    use serde_json::Map;
+    use widget_pkg::{render_ai_prompt_template, resolve_action_cwd, ActionSpec};
+
+    let tmp_root =
+        std::env::temp_dir().join(format!("pulse-hub-card-ai-e2e-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp_root);
+    std::fs::create_dir_all(&tmp_root).expect("mkdir tmp_root");
+    let tmp_root = std::fs::canonicalize(&tmp_root).expect("canonicalize tmp_root");
+    std::fs::write(
+        tmp_root.join("README.md"),
+        "# Test Repo\nCard AI action working directory marker\n",
+    )
+    .expect("write marker file");
+
+    let store = StateStore::open_in_memory().expect("store");
+    let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
+    let bus = EventBus::new(store.clone(), proxy);
+    let mut bus_rx = bus.subscribe();
+
+    let token = "e2e-card-ai-tok".to_string();
+    let (listener, addr) = bind_local_listener(0).await.expect("bind loopback");
+    let export_dir = tmp_root.join("exports");
+    let app = build_mcp_router(McpServer::new(bus.clone(), export_dir, token.clone()));
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+
+    let action: ActionSpec = serde_json::from_value(json!({
+        "id": "summarize_changes",
+        "label": "总结改动 / 起草 Commit",
+        "kind": "ai_prompt",
+        "promptTemplate": "Work in {{cwd}}\n{{toContext}}",
+        "cwd": "{{config:repoPath}}",
+        "resultTopic": "dev.git.summary",
+        "resultTarget": "state.aiSummary"
+    }))
+    .expect("parse ai_prompt action");
+
+    let manifest = WidgetManifest {
+        schema_version: "1.0".into(),
+        id: "com.pulsehub.e2e-git".into(),
+        name: "Git Status".into(),
+        version: "0.1.0".into(),
+        author: "test".into(),
+        renderer: RendererKind::Schema,
+        default_size: WidgetSize { w: 320, h: 210 },
+        topics: vec!["dev.git".into(), "dev.git.summary".into()],
+        sources: vec![],
+        permissions: WidgetPermissions::default(),
+        config_schema: json!({
+            "type": "object",
+            "properties": {
+                "repoPath": { "type": "string", "default": "." }
+            }
+        }),
+        actions: vec![action.clone()],
+        notification_presets: vec![],
+        i18n: None,
+        allow_ai_read: true,
+    };
+    let pkg = WidgetPackage {
+        manifest: manifest.clone(),
+        logic_js: None,
+        view_js: "export function render() { return false; }".into(),
+        view_html: None,
+    };
+    store.upsert_widget(&pkg, 1000).expect("upsert widget");
+
+    let mut cfg_map = Map::new();
+    cfg_map.insert(
+        "repoPath".into(),
+        Value::String(tmp_root.to_string_lossy().to_string()),
+    );
+    let cwd = resolve_action_cwd(&action, &manifest.config_schema, &cfg_map, None, ".")
+        .expect("resolve cwd");
+    assert_eq!(cwd, tmp_root.to_string_lossy());
+
+    let prompt = render_ai_prompt_template(
+        action.prompt_template.as_deref().unwrap(),
+        &manifest,
+        &json!({ "title": "e2e-git", "items": [{ "title": "README.md", "detail": "modified" }] }),
+        &manifest.config_schema,
+        &cfg_map,
+        &cwd,
+        None,
+    )
+    .expect("render template");
+
+    let mock_agent_js = r#"
+const fs = require('fs');
+const path = require('path');
+const readline = require('readline');
+let sessionCwd = '';
+const rl = readline.createInterface({ input: process.stdin });
+rl.on('line', (line) => {
+  const msg = JSON.parse(line);
+  if (msg.method === 'initialize') {
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: 1 } }) + '\n');
+  } else if (msg.method === 'session/new') {
+    sessionCwd = msg.params.cwd;
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { sessionId: 'sess-card-ai' } }) + '\n');
+  } else if (msg.method === 'session/prompt') {
+    const promptText = msg.params.prompt[0].text;
+    const readme = fs.readFileSync(path.join(process.cwd(), 'README.md'), 'utf8');
+    const slowMode = promptText.includes('SLOW_CANCEL');
+    process.stdout.write(JSON.stringify({
+      jsonrpc: '2.0',
+      method: 'session/update',
+      params: { sessionId: 'sess-card-ai', update: { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'Inspecting cwd...' } } }
+    }) + '\n');
+    process.stdout.write(JSON.stringify({
+      jsonrpc: '2.0',
+      method: 'session/update',
+      params: { sessionId: 'sess-card-ai', update: { sessionUpdate: 'tool_call', title: 'git diff', status: 'completed' } }
+    }) + '\n');
+    if (slowMode) {
+      setTimeout(() => {
+        process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { stopReason: 'end_turn' } }) + '\n');
+      }, 15000);
+      return;
+    }
+    const markerOk = readme.includes('working directory marker') && sessionCwd === process.cwd();
+    process.stdout.write(JSON.stringify({
+      jsonrpc: '2.0',
+      method: 'session/update',
+      params: { sessionId: 'sess-card-ai', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Summary ok=' + markerOk + '\n' } } }
+    }) + '\n');
+    process.stdout.write(JSON.stringify({
+      jsonrpc: '2.0',
+      method: 'session/update',
+      params: { sessionId: 'sess-card-ai', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: '```commit\nfeat(ui): support card ai actions\n```' } } }
+    }) + '\n');
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { stopReason: 'end_turn' } }) + '\n');
+  }
+});
+"#;
+
+    let mcp_url = format!("http://{addr}/mcp");
+    let (evt_tx, mut evt_rx) = tokio::sync::mpsc::unbounded_channel();
+    let (_cancel_tx, cancel_rx) = tokio::sync::oneshot::channel();
+    let outcome = timeout(
+        Duration::from_secs(5),
+        run_acp_prompt_once(
+            &AcpAgentConfig {
+                command: "node".into(),
+                args: vec!["-e".into(), mock_agent_js.into()],
+                cwd: cwd.clone(),
+            },
+            &mcp_url,
+            &token,
+            &prompt,
+            cancel_rx,
+            evt_tx,
+        ),
+    )
+    .await
+    .expect("run timeout")
+    .expect("run ok");
+
+    let AcpRunOutcome::Completed(output) = outcome else {
+        panic!("expected completed outcome");
+    };
+    assert!(output.text.contains("Summary ok=true"));
+    assert!(output.text.contains("feat(ui): support card ai actions"));
+
+    let mut saw_thought = false;
+    let mut saw_tool = false;
+    while let Ok(ev) = evt_rx.try_recv() {
+        match ev {
+            AcpEvent::ThoughtChunk { .. } => saw_thought = true,
+            AcpEvent::ToolCall { title, .. } if title == "git diff" => saw_tool = true,
+            _ => {}
+        }
+    }
+    assert!(saw_thought && saw_tool);
+
+    let backfill = bus
+        .apply_widget_ai_action_result(
+            &manifest.id,
+            &action,
+            &cwd,
+            &output.text,
+            output.structured.as_ref(),
+            None,
+            false,
+            false,
+        )
+        .expect("backfill");
+    assert_eq!(backfill.backfilled_state.unwrap()["aiSummary"], output.text);
+    let pub_evt = timeout(Duration::from_secs(2), bus_rx.recv())
+        .await
+        .expect("bus recv")
+        .expect("evt");
+    assert_eq!(pub_evt.topic, "dev.git.summary");
+
+    // Verify immediate cancellation aborts slow ACP run cleanly
+    let (evt_tx2, _evt_rx2) = tokio::sync::mpsc::unbounded_channel();
+    let (cancel_tx2, cancel_rx2) = tokio::sync::oneshot::channel();
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(120)).await;
+        let _ = cancel_tx2.send(());
+    });
+    let cancel_outcome = timeout(
+        Duration::from_secs(3),
+        run_acp_prompt_once(
+            &AcpAgentConfig {
+                command: "node".into(),
+                args: vec!["-e".into(), mock_agent_js.into()],
+                cwd,
+            },
+            &mcp_url,
+            &token,
+            "SLOW_CANCEL",
+            cancel_rx2,
+            evt_tx2,
+        ),
+    )
+    .await
+    .expect("cancel timeout")
+    .expect("cancel ok");
+    assert_eq!(cancel_outcome, AcpRunOutcome::Cancelled);
+
+    let _ = std::fs::remove_dir_all(&tmp_root);
 }
