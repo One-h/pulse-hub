@@ -33,8 +33,11 @@ const requiredSchemas = [
   'hitl-ask-submission.schema.json',
   'hitl-inbox-snapshot.schema.json',
   'acp-session-status.schema.json',
+  'acp-permission-mode.schema.json',
   'acp-permission-decision.schema.json',
   'acp-permission-option.schema.json',
+  'acp-model-option.schema.json',
+  'acp-timeline-item.schema.json',
   'acp-session-card.schema.json',
 ];
 
@@ -99,6 +102,7 @@ for (const iface of [
   'HitlAskSubmission',
   'HitlInboxSnapshot',
   'AcpPermissionOption',
+  'AcpModelOption',
   'AcpSessionCardRecord',
 ]) {
   if (!tsContent.includes(`export interface ${iface}`)) {

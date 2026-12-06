@@ -1,5 +1,9 @@
 import React, { useEffect } from 'react';
-import type { AcpPermissionDecision, AcpSessionCardRecord } from '../generated/protocol';
+import type {
+  AcpPermissionDecision,
+  AcpPermissionMode,
+  AcpSessionCardRecord,
+} from '../generated/protocol';
 import {
   extractCwdName,
   getAcpEngineMeta,
@@ -8,6 +12,7 @@ import {
   type AcpSessionRuntimeState,
 } from '../canvas-runtime/acpSessionTimeline';
 import { useI18n } from '../i18n';
+import { AcpSessionControls } from './AcpSessionControls';
 import { AcpTimelineView } from './AcpTimelineView';
 import '../styles/acp-session-card.css';
 
@@ -22,6 +27,8 @@ export interface AcpFocusModalProps {
     requestId: string,
     decision: AcpPermissionDecision,
   ) => void | Promise<void>;
+  onChangeModel?: (sessionId: string, modelId: string) => void | Promise<void>;
+  onChangePermissionMode?: (sessionId: string, mode: AcpPermissionMode) => void | Promise<void>;
   onRunQueuedPrompt?: (sessionId: string, index: number) => void | Promise<void>;
   onRemoveQueuedPrompt: (sessionId: string, index: number) => void;
 }
@@ -33,6 +40,8 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
   onSendPrompt,
   onCancelTurn,
   onRespondPermission,
+  onChangeModel,
+  onChangePermissionMode,
   onRunQueuedPrompt,
   onRemoveQueuedPrompt,
 }) => {
@@ -43,11 +52,13 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
     if (!session) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
         onClose();
       }
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', handleKeyDown, { capture: true });
+    return () => window.removeEventListener('keydown', handleKeyDown, { capture: true });
   }, [onClose, session]);
 
   if (!session || !runtime) return null;
@@ -98,6 +109,15 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
             </button>
           </div>
         </div>
+
+        {(onChangeModel || onChangePermissionMode) && (
+          <AcpSessionControls
+            session={session}
+            variant="focus"
+            onChangeModel={onChangeModel ?? (() => undefined)}
+            onChangePermissionMode={onChangePermissionMode ?? (() => undefined)}
+          />
+        )}
 
         <AcpTimelineView
           sessionId={session.sessionId}

@@ -1,8 +1,11 @@
 import type {
+  AcpModelOption,
   AcpPermissionDecision,
+  AcpPermissionMode,
   AcpPermissionOption,
   AcpSessionCardRecord,
   AcpSessionStatus,
+  AcpTimelineItem as ProtocolAcpTimelineItem,
   CanvasLayoutItem,
   WidgetBundleDto,
 } from '../generated/protocol';
@@ -203,43 +206,20 @@ export type AcpStreamEventPayload = {
       title: string;
     }
   | { kind: 'turnFinished'; stop_reason?: string; stopReason?: string }
+  | {
+      kind: 'sessionMetaUpdated';
+      remoteSessionId?: string;
+      modelId?: string;
+      availableModels?: AcpModelOption[];
+      modelSwitchSupported?: boolean;
+      permissionMode?: AcpPermissionMode;
+      modeId?: string;
+    }
   | { kind: 'statusChanged'; status: AcpSessionStatus; message?: string | null }
   | { kind: 'error'; message: string }
 );
 
-export type AcpTimelineItem =
-  | { id: string; kind: 'user'; text: string; ts: number }
-  | { id: string; kind: 'thought'; text: string; ts: number }
-  | {
-      id: string;
-      kind: 'tool';
-      toolCallId?: string;
-      title: string;
-      status: string;
-      toolKind?: string;
-      detail?: string;
-      ts: number;
-    }
-  | { id: string; kind: 'assistant'; text: string; ts: number }
-  | {
-      id: string;
-      kind: 'permission';
-      requestId: string;
-      title: string;
-      toolKind?: string;
-      rawInputSummary?: string;
-      options: AcpPermissionOption[];
-      resolution?: AcpPermissionDecision;
-      ts: number;
-    }
-  | {
-      id: string;
-      kind: 'error';
-      summary: string;
-      hint: string;
-      detail: string;
-      ts: number;
-    };
+export type AcpTimelineItem = ProtocolAcpTimelineItem;
 
 export interface AcpSessionRuntimeState {
   status: AcpSessionStatus;
@@ -252,13 +232,14 @@ export interface AcpSessionRuntimeState {
 export function createInitialAcpRuntimeState(
   status: AcpSessionStatus = 'idle',
   lastError: string | null = null,
+  initialItems: AcpTimelineItem[] = [],
 ): AcpSessionRuntimeState {
   return {
     status,
     lastError,
-    items: [],
+    items: initialItems,
     queuedPrompts: [],
-    nextSeq: 1,
+    nextSeq: initialItems.length + 1,
   };
 }
 
@@ -793,4 +774,103 @@ export function acpRecordToCanvasLayoutItem(card: AcpSessionCardRecord): CanvasL
     visible: card.visible,
     zIndex: card.zIndex,
   };
+}
+
+export const MAX_RECENT_ACP_CWDS = 15;
+
+export function normalizeCwdForHistory(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed === '/' || trimmed === '\\') {
+    return trimmed;
+  }
+  if (/^[A-Za-z]:[\\/]$/.test(trimmed)) {
+    return trimmed;
+  }
+  return trimmed.replace(/[\\/]+$/, '') || trimmed;
+}
+
+function sameCwdEntry(a: string, b: string): boolean {
+  if (/^[A-Za-z]:/.test(a) || /^[A-Za-z]:/.test(b)) {
+    return a.toLowerCase() === b.toLowerCase();
+  }
+  return a === b;
+}
+
+export function recordRecentCwdList(
+  existing: readonly string[],
+  cwd: string,
+  maxItems = MAX_RECENT_ACP_CWDS,
+): string[] {
+  const clean = normalizeCwdForHistory(cwd);
+  if (!clean) return [...existing].slice(0, maxItems);
+  const out = [clean];
+  for (const item of existing) {
+    const candidate = normalizeCwdForHistory(item);
+    if (!candidate || out.some((seen) => sameCwdEntry(seen, candidate))) {
+      continue;
+    }
+    out.push(candidate);
+    if (out.length >= maxItems) break;
+  }
+  return out;
+}
+
+export function removeRecentCwdList(existing: readonly string[], target: string): string[] {
+  const cleanTarget = normalizeCwdForHistory(target);
+  return existing.filter((item) => !sameCwdEntry(normalizeCwdForHistory(item), cleanTarget));
+}
+
+export function getPreviewEngineModelPreset(engine: string): {
+  defaultModelId: string;
+  availableModels: AcpModelOption[];
+  modelSwitchSupported: boolean;
+} {
+  switch (normalizeAcpEngineId(engine)) {
+    case 'claude':
+      return {
+        defaultModelId: 'claude-sonnet-4-5',
+        availableModels: [
+          { modelId: 'claude-sonnet-4-5', name: 'Claude Sonnet 4.5' },
+          { modelId: 'claude-opus-4-1', name: 'Claude Opus 4.1' },
+          { modelId: 'claude-haiku-3-5', name: 'Claude Haiku 3.5' },
+        ],
+        modelSwitchSupported: true,
+      };
+    case 'codex':
+      return {
+        defaultModelId: 'gpt-5.4',
+        availableModels: [
+          { modelId: 'gpt-5.4', name: 'GPT-5.4' },
+          { modelId: 'gpt-5.4-mini', name: 'GPT-5.4 Mini' },
+        ],
+        modelSwitchSupported: true,
+      };
+    case 'opencode':
+      return {
+        defaultModelId: 'opencode/big-pickle',
+        availableModels: [
+          { modelId: 'opencode/big-pickle', name: 'Big Pickle' },
+          { modelId: 'opencode/glm-4.7-free', name: 'GLM-4.7' },
+        ],
+        modelSwitchSupported: true,
+      };
+    case 'agy':
+    default:
+      return {
+        defaultModelId: 'agy-default',
+        availableModels: [{ modelId: 'agy-default', name: 'AGY Default' }],
+        modelSwitchSupported: false,
+      };
+  }
+}
+
+export function isDblClickInteractiveTarget(target: EventTarget | null): boolean {
+  if (!target || typeof target !== 'object') return false;
+  const el = target as { closest?: (selector: string) => unknown };
+  if (typeof el.closest !== 'function') return false;
+  return Boolean(
+    el.closest(
+      'button, a, input, textarea, select, option, label, [role="button"], [role="radio"], [role="combobox"], [role="option"], [contenteditable="true"], .acp-model-readonly',
+    ),
+  );
 }

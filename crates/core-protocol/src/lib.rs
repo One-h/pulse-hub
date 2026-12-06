@@ -3,10 +3,13 @@ pub mod layout;
 pub mod mcp;
 
 pub use acp::{
-    detect_available_agents, extract_structured_json, infer_acp_engine, infer_turn_finished_status,
-    resolve_agent_command_for_engine, resolve_command_path, run_acp_prompt_once, AcpAgentConfig,
-    AcpClient, AcpClientOptions, AcpError, AcpEvent, AcpPromptRunOutput, AcpRunOutcome,
-    AcpSessionEvent, AcpSessionPool, AcpSessionSpec, AcpSessionStatusInfo, DetectedAcpAgent,
+    build_restored_context_prompt, detect_available_agents, extract_structured_json,
+    infer_acp_engine, infer_turn_finished_status, permission_mode_for_acp_mode_id,
+    resolve_acp_mode_id_for_permission, resolve_agent_command_for_engine, resolve_command_path,
+    run_acp_prompt_once, AcpAgentConfig, AcpClient, AcpClientOptions, AcpError, AcpEvent,
+    AcpModeOption, AcpModelSetResult, AcpPromptRunOutput, AcpRunOutcome,
+    AcpSessionCapabilitiesSnapshot, AcpSessionEvent, AcpSessionPool, AcpSessionSpec,
+    AcpSessionStatusInfo, DetectedAcpAgent,
 };
 pub use layout::{
     compute_auto_layout, compute_card_chrome, compute_rendered_box, compute_rendered_layout_entry,

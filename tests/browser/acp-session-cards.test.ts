@@ -250,4 +250,329 @@ describe('L3: ACP Multi-Session Concurrent Cards Browser E2E', () => {
     },
     60000,
   );
+
+  browserIt(
+    'supports model switching with graceful fallback, permission modes, double-click focus & Esc exit, archive/restore, permanent delete, and recent CWD dropdown',
+    async () => {
+      await withViteTestServer(async (baseUrl) => {
+        await withHeadlessPage(
+          async (page) => {
+            await page.navigate(baseUrl, { waitAfterLoadMs: 700 });
+
+            // 1. Create a dynamic-model card (Claude) and single-model read-only card (AGY)
+            const setupCards = await page.evalJson<{
+              ids: string[];
+              recentCount: number;
+              claudeHasSelect: boolean;
+              agyHasReadonly: boolean;
+              agyHasSelect: boolean;
+            }>(`(() => {
+              const setVal = (el, val) => {
+                const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+                setter.call(el, val);
+                el.dispatchEvent(new Event('input', { bubbles: true }));
+              };
+              const delay = (ms) => new Promise((r) => setTimeout(r, ms));
+              return (async () => {
+                document.querySelector('.canvas-add-card-btn').click();
+                await delay(80);
+                setVal(document.querySelector('[data-testid="acp-cwd-input"]'), '/tmp/work/repo-alpha');
+                document.querySelector('.add-card-acp-section button[type="submit"]').click();
+                await delay(120);
+
+                document.querySelector('.canvas-add-card-btn').click();
+                await delay(80);
+                const chips = Array.from(document.querySelectorAll('.add-card-acp-engine-chip'));
+                chips.find((el) => el.textContent.includes('AGY')).click();
+                setVal(document.querySelector('[data-testid="acp-cwd-input"]'), '/tmp/work/repo-beta');
+                document.querySelector('.add-card-acp-section button[type="submit"]').click();
+                await delay(120);
+
+                // Re-open add-card popover to inspect recent directory dropdown
+                document.querySelector('.canvas-add-card-btn').click();
+                await delay(80);
+                document.querySelector('[data-testid="acp-recent-cwds-toggle"]').click();
+                await delay(60);
+                const recentCount = document.querySelectorAll('[data-testid="acp-recent-cwd-item"]').length;
+                // Pick first recent item (repo-beta), then remove it to test single-item delete
+                const removeBtns = document.querySelectorAll('[data-testid="acp-recent-cwd-remove"]');
+                if (removeBtns[0]) removeBtns[0].click();
+                await delay(60);
+                document.querySelector('.add-card-popover button[aria-label]').click();
+                await delay(60);
+
+                const claudeCard = document.querySelector('.acp-session-card[data-acp-engine="claude"]');
+                const agyCard = document.querySelector('.acp-session-card[data-acp-engine="agy"]');
+                return {
+                  ids: [
+                    claudeCard?.getAttribute('data-session-id') ?? '',
+                    agyCard?.getAttribute('data-session-id') ?? '',
+                  ],
+                  recentCount,
+                  claudeHasSelect: Boolean(claudeCard?.querySelector('[data-testid="acp-model-select"]')),
+                  agyHasReadonly: Boolean(agyCard?.querySelector('[data-testid="acp-model-readonly"]')),
+                  agyHasSelect: Boolean(agyCard?.querySelector('[data-testid="acp-model-select"]')),
+                };
+              })();
+            })()`);
+
+            expect(setupCards.ids[0]).toBeTruthy();
+            expect(setupCards.ids[1]).toBeTruthy();
+            expect(setupCards.recentCount).toBe(2);
+            expect(setupCards.claudeHasSelect).toBe(true);
+            expect(setupCards.agyHasReadonly).toBe(true);
+            expect(setupCards.agyHasSelect).toBe(false);
+
+            const [claudeId, agyId] = setupCards.ids;
+
+            // 2. Switch Claude model to claude-opus-4-1 and permission mode to read_only -> run mutating prompt (blocked, no permission popup), then auto_session -> run mutating prompt (auto-approved)
+            const modeAndModelResult = await page.evalJson<{
+              selectedModel: string | null;
+              readOnlyStatus: string | null;
+              readOnlyPermBoxes: number;
+              readOnlyBody: string;
+              autoStatus: string | null;
+              autoBody: string;
+            }>(`(() => {
+              const delay = (ms) => new Promise((r) => setTimeout(r, ms));
+              const setInput = (el, val) => {
+                const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+                setter.call(el, val);
+                el.dispatchEvent(new Event('input', { bubbles: true }));
+              };
+              return (async () => {
+                const card = document.querySelector('[data-session-id="' + ${JSON.stringify(claudeId)} + '"]');
+                const select = card.querySelector('[data-testid="acp-model-select"]');
+                select.value = 'claude-opus-4-1';
+                select.dispatchEvent(new Event('change', { bubbles: true }));
+                await delay(60);
+
+                card.querySelector('[data-testid="acp-perm-mode-read_only"]').click();
+                await delay(60);
+
+                const input = card.querySelector('.acp-composer-input');
+                setInput(input, 'edit config permission');
+                card.querySelector('.acp-composer-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+                await delay(460);
+
+                const readOnlyStatus = card.getAttribute('data-acp-status');
+                const readOnlyPermBoxes = card.querySelectorAll('.acp-permission-box').length;
+                const readOnlyBody = card.querySelector('.acp-timeline-scroll')?.textContent ?? '';
+
+                card.querySelector('[data-testid="acp-perm-mode-auto_session"]').click();
+                await delay(60);
+                setInput(input, 'write file permission');
+                card.querySelector('.acp-composer-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+                await delay(460);
+
+                return {
+                  selectedModel: select.value,
+                  readOnlyStatus,
+                  readOnlyPermBoxes,
+                  readOnlyBody,
+                  autoStatus: card.getAttribute('data-acp-status'),
+                  autoBody: card.querySelector('.acp-timeline-scroll')?.textContent ?? '',
+                };
+              })();
+            })()`);
+
+            expect(modeAndModelResult.selectedModel).toBe('claude-opus-4-1');
+            expect(modeAndModelResult.readOnlyStatus).toBe('done');
+            expect(modeAndModelResult.readOnlyPermBoxes).toBe(0);
+            expect(modeAndModelResult.readOnlyBody).toMatch(/只读规划模式|Read-Only Plan/);
+            expect(modeAndModelResult.autoStatus).toBe('done');
+            expect(modeAndModelResult.autoBody).toContain('claude-opus-4-1');
+
+            // 3. Reload and verify model, permission mode, timeline, and removed recent CWD persisted
+            await page.reload({ waitAfterLoadMs: 600 });
+            const persisted = await page.evalJson<{
+              modelVal: string | null;
+              autoActive: string | null;
+              timelineText: string;
+              remainingRecents: number;
+            }>(`(() => {
+              const delay = (ms) => new Promise((r) => setTimeout(r, ms));
+              return (async () => {
+                const card = document.querySelector('[data-session-id="' + ${JSON.stringify(claudeId)} + '"]');
+                document.querySelector('.canvas-add-card-btn').click();
+                await delay(70);
+                document.querySelector('[data-testid="acp-recent-cwds-toggle"]').click();
+                await delay(50);
+                const remainingRecents = document.querySelectorAll('[data-testid="acp-recent-cwd-item"]').length;
+                document.querySelector('.add-card-popover button[aria-label]').click();
+                await delay(50);
+                return {
+                  modelVal: card?.querySelector('[data-testid="acp-model-select"]')?.value ?? null,
+                  autoActive: card?.querySelector('[data-testid="acp-perm-mode-auto_session"]')?.getAttribute('data-active') ?? null,
+                  timelineText: card?.querySelector('.acp-timeline-scroll')?.textContent ?? '',
+                  remainingRecents,
+                };
+              })();
+            })()`);
+
+            expect(persisted.modelVal).toBe('claude-opus-4-1');
+            expect(persisted.autoActive).toBe('true');
+            expect(persisted.timelineText).toContain('write file permission');
+            expect(persisted.remainingRecents).toBe(1);
+
+            // 4. Double-click guard + header double-click focus + Esc exit
+            const targets = await page.evalJson<{
+              bodyPt: { x: number; y: number };
+              permBtnPt: { x: number; y: number };
+              headerPt: { x: number; y: number };
+            }>(`(() => {
+              const card = document.querySelector('[data-session-id="' + ${JSON.stringify(claudeId)} + '"]');
+              const bodyRect = card.querySelector('.acp-timeline-scroll').getBoundingClientRect();
+              const permRect = card.querySelector('[data-testid="acp-perm-mode-ask"]').getBoundingClientRect();
+              const headerRect = card.querySelector('.acp-header-meta').getBoundingClientRect();
+              return {
+                bodyPt: { x: bodyRect.left + bodyRect.width / 2, y: bodyRect.top + 30 },
+                permBtnPt: { x: permRect.left + permRect.width / 2, y: permRect.top + permRect.height / 2 },
+                headerPt: { x: headerRect.left + headerRect.width / 2, y: headerRect.top + headerRect.height / 2 },
+              };
+            })()`);
+
+            const dblClickAt = async (x: number, y: number) => {
+              for (const clickCount of [1, 2]) {
+                await page.cdp.send('Input.dispatchMouseEvent', {
+                  type: 'mousePressed',
+                  x,
+                  y,
+                  button: 'left',
+                  clickCount,
+                });
+                await page.cdp.send('Input.dispatchMouseEvent', {
+                  type: 'mouseReleased',
+                  x,
+                  y,
+                  button: 'left',
+                  clickCount,
+                });
+              }
+            };
+
+            // Double-clicking timeline body or control button must NOT open Focus Modal
+            await dblClickAt(targets.bodyPt.x, targets.bodyPt.y);
+            await dblClickAt(targets.permBtnPt.x, targets.permBtnPt.y);
+            const focusAfterGuard = await page.evalJson<boolean>(
+              `Boolean(document.querySelector('.acp-focus-modal'))`,
+            );
+            expect(focusAfterGuard).toBe(false);
+
+            // Restore auto_session before header dblclick test since clicking ask button changed mode
+            await page.evalJson(`(() => {
+              const card = document.querySelector('[data-session-id="' + ${JSON.stringify(claudeId)} + '"]');
+              card.querySelector('[data-testid="acp-perm-mode-auto_session"]').click();
+              return true;
+            })()`);
+
+            // Double-clicking header non-button meta opens Focus Modal
+            await dblClickAt(targets.headerPt.x, targets.headerPt.y);
+            const focusOpened = await page.evalJson<{
+              open: boolean;
+              modalModel: string | null;
+              modalAutoActive: string | null;
+            }>(`new Promise((resolve) => setTimeout(() => {
+              const modal = document.querySelector('.acp-focus-modal');
+              resolve({
+                open: Boolean(modal),
+                modalModel: modal?.querySelector('[data-testid="acp-model-select"]')?.value ?? null,
+                modalAutoActive: modal?.querySelector('[data-testid="acp-perm-mode-auto_session"]')?.getAttribute('data-active') ?? null,
+              });
+            }, 80))`);
+
+            expect(focusOpened.open).toBe(true);
+            expect(focusOpened.modalModel).toBe('claude-opus-4-1');
+            expect(focusOpened.modalAutoActive).toBe('true');
+
+            // Press Escape to close Focus Modal
+            await page.cdp.send('Input.dispatchKeyEvent', {
+              type: 'keyDown',
+              key: 'Escape',
+              code: 'Escape',
+              windowsVirtualKeyCode: 27,
+            });
+            await page.cdp.send('Input.dispatchKeyEvent', {
+              type: 'keyUp',
+              key: 'Escape',
+              code: 'Escape',
+              windowsVirtualKeyCode: 27,
+            });
+            const focusAfterEsc = await page.evalJson<boolean>(
+              `new Promise((resolve) => setTimeout(() => resolve(Boolean(document.querySelector('.acp-focus-modal'))), 80))`,
+            );
+            expect(focusAfterEsc).toBe(false);
+
+            // 5. Close both cards (archives them), inspect Archived section, restore Claude (with timeline), cancel & confirm delete AGY permanently
+            const archiveAndRestore = await page.evalJson<{
+              visibleAfterArchive: number;
+              archivedCountBeforeRestore: number;
+              visibleAfterRestore: number;
+              restoredTimeline: string;
+              restoredModel: string | null;
+              archivedAfterCancel: number;
+              archivedAfterConfirm: number;
+            }>(`(() => {
+              const delay = (ms) => new Promise((r) => setTimeout(r, ms));
+              return (async () => {
+                document.querySelector('[data-session-id="' + ${JSON.stringify(claudeId)} + '"] button.mini-btn-danger').click();
+                document.querySelector('[data-session-id="' + ${JSON.stringify(agyId)} + '"] button.mini-btn-danger').click();
+                await delay(100);
+                const visibleAfterArchive = document.querySelectorAll('.acp-session-card').length;
+
+                document.querySelector('.canvas-add-card-btn').click();
+                await delay(80);
+                const archivedCountBeforeRestore = document.querySelectorAll('[data-testid="acp-archived-item"]').length;
+
+                const claudeArchivedRow = document.querySelector('[data-testid="acp-archived-item"][data-session-id="' + ${JSON.stringify(claudeId)} + '"]');
+                claudeArchivedRow.querySelector('[data-testid="acp-restore-session-btn"]').click();
+                await delay(120);
+
+                const restoredCard = document.querySelector('.acp-session-card[data-session-id="' + ${JSON.stringify(claudeId)} + '"]');
+                const visibleAfterRestore = document.querySelectorAll('.acp-session-card').length;
+                const restoredTimeline = restoredCard?.querySelector('.acp-timeline-scroll')?.textContent ?? '';
+                const restoredModel = restoredCard?.querySelector('[data-testid="acp-model-select"]')?.value ?? null;
+
+                document.querySelector('.canvas-add-card-btn').click();
+                await delay(80);
+                const agyRow = document.querySelector('[data-testid="acp-archived-item"][data-session-id="' + ${JSON.stringify(agyId)} + '"]');
+                agyRow.querySelector('[data-testid="acp-delete-archived-btn"]').click();
+                await delay(50);
+                agyRow.querySelector('[data-testid="acp-cancel-delete-archived-btn"]').click();
+                await delay(50);
+                const archivedAfterCancel = document.querySelectorAll('[data-testid="acp-archived-item"]').length;
+
+                agyRow.querySelector('[data-testid="acp-delete-archived-btn"]').click();
+                await delay(50);
+                document.querySelector('[data-testid="acp-confirm-delete-archived-btn"]').click();
+                await delay(80);
+                const archivedAfterConfirm = document.querySelectorAll('[data-testid="acp-archived-item"]').length;
+
+                return {
+                  visibleAfterArchive,
+                  archivedCountBeforeRestore,
+                  visibleAfterRestore,
+                  restoredTimeline,
+                  restoredModel,
+                  archivedAfterCancel,
+                  archivedAfterConfirm,
+                };
+              })();
+            })()`);
+
+            expect(archiveAndRestore.visibleAfterArchive).toBe(0);
+            expect(archiveAndRestore.archivedCountBeforeRestore).toBe(2);
+            expect(archiveAndRestore.visibleAfterRestore).toBe(1);
+            expect(archiveAndRestore.restoredTimeline).toContain('write file permission');
+            expect(archiveAndRestore.restoredModel).toBe('claude-opus-4-1');
+            expect(archiveAndRestore.archivedAfterCancel).toBe(1);
+            expect(archiveAndRestore.archivedAfterConfirm).toBe(0);
+            expect(page.errors).toEqual([]);
+          },
+          { viewport: { width: 1440, height: 900, deviceScaleFactor: 1 } },
+        );
+      });
+    },
+    60000,
+  );
 });

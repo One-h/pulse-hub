@@ -1,5 +1,9 @@
 import React from 'react';
-import type { AcpPermissionDecision, AcpSessionCardRecord } from '../generated/protocol';
+import type {
+  AcpPermissionDecision,
+  AcpPermissionMode,
+  AcpSessionCardRecord,
+} from '../generated/protocol';
 import type { DragPreviewState, ResizingPreviewState } from '../hooks/useCanvasGestures';
 import {
   deriveDefaultAcpCardTitle,
@@ -7,9 +11,11 @@ import {
   getAcpEngineMeta,
   getAcpStatusMeta,
   getPendingPermissions,
+  isDblClickInteractiveTarget,
   type AcpSessionRuntimeState,
 } from '../canvas-runtime/acpSessionTimeline';
 import { useI18n } from '../i18n';
+import { AcpSessionControls } from './AcpSessionControls';
 import { AcpTimelineView } from './AcpTimelineView';
 import '../styles/acp-session-card.css';
 
@@ -32,6 +38,8 @@ export interface AcpSessionCardProps {
     requestId: string,
     decision: AcpPermissionDecision,
   ) => void | Promise<void>;
+  onChangeModel?: (sessionId: string, modelId: string) => void | Promise<void>;
+  onChangePermissionMode?: (sessionId: string, mode: AcpPermissionMode) => void | Promise<void>;
   onRunQueuedPrompt?: (sessionId: string, index: number) => void | Promise<void>;
   onRemoveQueuedPrompt: (sessionId: string, index: number) => void;
   cardRefCallback?: (id: string, el: HTMLDivElement | null) => void;
@@ -52,6 +60,8 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = ({
   onSendPrompt,
   onCancelTurn,
   onRespondPermission,
+  onChangeModel,
+  onChangePermissionMode,
   onRunQueuedPrompt,
   onRemoveQueuedPrompt,
   cardRefCallback,
@@ -100,7 +110,13 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = ({
     >
       <div
         className="widget-drag-bar acp-card-header"
+        title={s.headerDoubleClickTitle}
         onPointerDown={(e) => onDragStart(session.sessionId, e)}
+        onDoubleClick={(e) => {
+          if (isDblClickInteractiveTarget(e.target)) return;
+          e.preventDefault();
+          onOpenFocus(session.sessionId);
+        }}
       >
         <div className="acp-header-meta">
           <span
@@ -147,8 +163,22 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = ({
 
       <div
         className="widget-content"
-        style={{ width: displayW, height: Math.max(140, displayH), display: 'flex' }}
+        style={{
+          width: displayW,
+          height: Math.max(140, displayH),
+          display: 'flex',
+          flexDirection: 'column',
+        }}
       >
+        {(onChangeModel || onChangePermissionMode) && (
+          <AcpSessionControls
+            session={session}
+            variant="card"
+            onChangeModel={onChangeModel ?? (() => undefined)}
+            onChangePermissionMode={onChangePermissionMode ?? (() => undefined)}
+            onDoubleClickBlank={() => onOpenFocus(session.sessionId)}
+          />
+        )}
         <AcpTimelineView
           sessionId={session.sessionId}
           engine={session.engine}
