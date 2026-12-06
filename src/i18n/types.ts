@@ -868,6 +868,10 @@ export interface LocaleDictionary {
     removeQueuedTitle: string;
     inputAria: (engineLabel: string) => string;
     cancelBtn: string;
+    loadEarlierBtn: (batchCount: number) => string;
+    loadEarlierTitle: (remainingCount: number) => string;
+    scrollToBottomBtn: string;
+    scrollToBottomTitle: string;
     errInvalidDir: { summary: string; hint: string };
     errMissingCli: { summary: string; hint: string };
     errClosed: { summary: string; hint: string };
