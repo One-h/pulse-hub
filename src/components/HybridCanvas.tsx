@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { hasConfigSchemaFields } from '../canvas-runtime/configSchema';
 import {
   computeResizedSize,
@@ -8,11 +8,15 @@ import {
   type ViewportState,
   zoomViewportAt,
 } from '../canvas-runtime/Viewport';
-import type { AutoLayoutStrategy } from '../canvas-runtime/AutoLayout';
+import {
+  computeEdgeAdaptedLayout,
+  type AutoLayoutStrategy,
+} from '../canvas-runtime/AutoLayout';
 import type {
   ActionSpec,
   CanvasInfo,
   CanvasLayoutItem,
+  EdgeDirection,
   WidgetBundleDto,
 } from '../generated/protocol';
 import type { TargetWidgetContext } from '../theme/agentConfig';
@@ -31,6 +35,8 @@ export interface PulseSignal {
 
 interface HybridCanvasProps {
   activeCanvasId: string;
+  activeEdge?: EdgeDirection | null;
+  edgeAutoAdapt?: boolean;
   bundles: WidgetBundleDto[];
   canvases: CanvasInfo[];
   states: Record<string, Record<string, unknown>>;
@@ -54,6 +60,8 @@ interface HybridCanvasProps {
 
 export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   activeCanvasId,
+  activeEdge = null,
+  edgeAutoAdapt = false,
   bundles,
   canvases,
   states,
@@ -82,6 +90,11 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
     offsetY: 0,
     scale: 1,
   });
+  const [viewportSize, setViewportSize] = useState<{ width: number; height: number }>(() =>
+    typeof window !== 'undefined'
+      ? { width: window.innerWidth, height: window.innerHeight }
+      : { width: 1280, height: 800 },
+  );
   const [panning, setPanning] = useState<{ x: number; y: number } | null>(null);
   const [dragging, setDragging] = useState<{
     id: string;
@@ -112,6 +125,18 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   scaleRef.current = viewport.scale;
   const activeCanvasIdRef = useRef(activeCanvasId);
   activeCanvasIdRef.current = activeCanvasId;
+
+  useEffect(() => {
+    const onResize = () => {
+      setViewportSize({ width: window.innerWidth, height: window.innerHeight });
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  useEffect(() => {
+    setViewport({ offsetX: 0, offsetY: 0, scale: 1 });
+  }, [activeEdge, edgeAutoAdapt]);
 
   // Track active drag / resize / pan on window so fast pointer movements never lose capture
   useEffect(() => {
@@ -188,10 +213,40 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
     };
   }, [dragging, resizing, panning]);
 
-  const visibleBundles = bundles.filter(
-    (b): b is WidgetBundleDto & { layout: CanvasLayoutItem } =>
-      Boolean(b.layout && b.layout.visible),
+  const rawVisibleBundles = useMemo(
+    () =>
+      bundles.filter(
+        (b): b is WidgetBundleDto & { layout: CanvasLayoutItem } =>
+          Boolean(b.layout && b.layout.visible),
+      ),
+    [bundles],
   );
+
+  const isEdgeAdapted = Boolean(activeEdge && edgeAutoAdapt);
+  const visibleBundles = useMemo(() => {
+    if (!activeEdge || !edgeAutoAdapt) {
+      return rawVisibleBundles;
+    }
+    const adapted = computeEdgeAdaptedLayout(
+      rawVisibleBundles,
+      activeEdge,
+      viewportSize.width,
+      viewportSize.height,
+      activeCanvasId,
+    );
+    const byId = new Map(adapted.map((item) => [item.widgetId, item]));
+    return rawVisibleBundles.map((b) => ({
+      ...b,
+      layout: byId.get(b.package.manifest.id) ?? b.layout,
+    }));
+  }, [
+    rawVisibleBundles,
+    activeEdge,
+    edgeAutoAdapt,
+    viewportSize.width,
+    viewportSize.height,
+    activeCanvasId,
+  ]);
 
   // Layer 1: Global ambient & data-pulse beam Canvas (strictly On-Demand RAF -> 0 FPS when idle)
   useEffect(() => {
@@ -262,6 +317,33 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
 
   const handleWheel: React.WheelEventHandler<HTMLDivElement> = (e) => {
     e.preventDefault();
+    if (isEdgeAdapted && !e.ctrlKey && !e.metaKey) {
+      if (activeEdge === 'left' || activeEdge === 'right') {
+        const totalBottom = visibleBundles.reduce(
+          (max, b) => Math.max(max, b.layout.y + b.layout.h + 80),
+          viewportSize.height,
+        );
+        const minOffsetY = Math.min(0, viewportSize.height - totalBottom);
+        setViewport((prev) => ({
+          ...prev,
+          offsetX: 0,
+          offsetY: Math.max(minOffsetY, Math.min(0, prev.offsetY - e.deltaY)),
+        }));
+      } else {
+        const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+        const totalRight = visibleBundles.reduce(
+          (max, b) => Math.max(max, b.layout.x + b.layout.w + 32),
+          viewportSize.width,
+        );
+        const minOffsetX = Math.min(0, viewportSize.width - totalRight);
+        setViewport((prev) => ({
+          ...prev,
+          offsetY: 0,
+          offsetX: Math.max(minOffsetX, Math.min(0, prev.offsetX - delta)),
+        }));
+      }
+      return;
+    }
     const factor = e.deltaY < 0 ? 1.08 : 0.92;
     setViewport((prev) => zoomViewportAt(prev, factor, e.clientX, e.clientY));
   };
@@ -553,6 +635,11 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
         </button>
         <span className="zoom-sep" />
         <span className="zoom-count">{visibleBundles.length} 张卡片</span>
+        {isEdgeAdapted && (
+          <span className="zoom-edge-badge">
+            {activeEdge === 'left' || activeEdge === 'right' ? '单列适配' : '横排适配'}
+          </span>
+        )}
         <span className="zoom-sep" />
         <button
           type="button"

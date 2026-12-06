@@ -451,6 +451,7 @@ mod tests {
                     global_hotkey: "option+space".into(),
                     close_to_tray: true,
                     active_canvas_id: "focus".into(),
+                    ..DesktopSettings::default()
                 },
                 12345,
             )

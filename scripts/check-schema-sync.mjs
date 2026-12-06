@@ -43,6 +43,8 @@ for (const iface of [
   'CanvasInfo',
   'CanvasLayoutItem',
   'WidgetStateRecord',
+  'EdgeSummonSlot',
+  'EdgeSummonConfig',
   'DesktopSettings',
   'WidgetConfigRecord',
   'ActionExecutionResult',

@@ -15,6 +15,47 @@
       "default": true,
       "type": "boolean"
     },
+    "edgeSummon": {
+      "default": {
+        "bottom": {
+          "autoAdaptLayout": true,
+          "autoHideOnBlur": true,
+          "canvasId": "default",
+          "enabled": false,
+          "hotkey": "CommandOrControl+Alt+ArrowDown",
+          "sizePercent": 35
+        },
+        "left": {
+          "autoAdaptLayout": true,
+          "autoHideOnBlur": true,
+          "canvasId": "default",
+          "enabled": false,
+          "hotkey": "CommandOrControl+Alt+ArrowLeft",
+          "sizePercent": 30
+        },
+        "right": {
+          "autoAdaptLayout": true,
+          "autoHideOnBlur": true,
+          "canvasId": "default",
+          "enabled": false,
+          "hotkey": "CommandOrControl+Alt+ArrowRight",
+          "sizePercent": 30
+        },
+        "top": {
+          "autoAdaptLayout": true,
+          "autoHideOnBlur": true,
+          "canvasId": "default",
+          "enabled": false,
+          "hotkey": "CommandOrControl+Alt+ArrowUp",
+          "sizePercent": 35
+        }
+      },
+      "allOf": [
+        {
+          "$ref": "#/definitions/EdgeSummonConfig"
+        }
+      ]
+    },
     "framelessGlass": {
       "default": false,
       "type": "boolean"
@@ -26,6 +67,104 @@
     "globalHotkeyEnabled": {
       "default": true,
       "type": "boolean"
+    }
+  },
+  "definitions": {
+    "EdgeSummonConfig": {
+      "type": "object",
+      "properties": {
+        "bottom": {
+          "default": {
+            "autoAdaptLayout": true,
+            "autoHideOnBlur": true,
+            "canvasId": "default",
+            "enabled": false,
+            "hotkey": "CommandOrControl+Alt+ArrowDown",
+            "sizePercent": 35
+          },
+          "allOf": [
+            {
+              "$ref": "#/definitions/EdgeSummonSlot"
+            }
+          ]
+        },
+        "left": {
+          "default": {
+            "autoAdaptLayout": true,
+            "autoHideOnBlur": true,
+            "canvasId": "default",
+            "enabled": false,
+            "hotkey": "CommandOrControl+Alt+ArrowLeft",
+            "sizePercent": 30
+          },
+          "allOf": [
+            {
+              "$ref": "#/definitions/EdgeSummonSlot"
+            }
+          ]
+        },
+        "right": {
+          "default": {
+            "autoAdaptLayout": true,
+            "autoHideOnBlur": true,
+            "canvasId": "default",
+            "enabled": false,
+            "hotkey": "CommandOrControl+Alt+ArrowRight",
+            "sizePercent": 30
+          },
+          "allOf": [
+            {
+              "$ref": "#/definitions/EdgeSummonSlot"
+            }
+          ]
+        },
+        "top": {
+          "default": {
+            "autoAdaptLayout": true,
+            "autoHideOnBlur": true,
+            "canvasId": "default",
+            "enabled": false,
+            "hotkey": "CommandOrControl+Alt+ArrowUp",
+            "sizePercent": 35
+          },
+          "allOf": [
+            {
+              "$ref": "#/definitions/EdgeSummonSlot"
+            }
+          ]
+        }
+      }
+    },
+    "EdgeSummonSlot": {
+      "type": "object",
+      "properties": {
+        "autoAdaptLayout": {
+          "default": true,
+          "type": "boolean"
+        },
+        "autoHideOnBlur": {
+          "default": true,
+          "type": "boolean"
+        },
+        "canvasId": {
+          "default": "default",
+          "type": "string"
+        },
+        "enabled": {
+          "default": false,
+          "type": "boolean"
+        },
+        "hotkey": {
+          "default": "",
+          "type": "string"
+        },
+        "sizePercent": {
+          "default": 30,
+          "type": "integer",
+          "format": "uint8",
+          "minimum": 0.0
+        }
+      }
     }
   }
 }

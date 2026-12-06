@@ -25,6 +25,15 @@ pub fn default_canvas_id() -> String {
 /// Default cross-platform global hotkey for showing/hiding Pulse Hub.
 pub const DEFAULT_GLOBAL_HOTKEY: &str = "CommandOrControl+Shift+P";
 
+/// Minimum allowed drawer percentage of the monitor work area (20%–60%).
+pub const EDGE_SIZE_PERCENT_MIN: u8 = 20;
+/// Maximum allowed drawer percentage of the monitor work area (20%–60%).
+pub const EDGE_SIZE_PERCENT_MAX: u8 = 60;
+/// Default width percentage for left/right edge drawers.
+pub const DEFAULT_HORIZONTAL_EDGE_SIZE_PERCENT: u8 = 30;
+/// Default height percentage for top/bottom edge drawers.
+pub const DEFAULT_VERTICAL_EDGE_SIZE_PERCENT: u8 = 35;
+
 #[derive(Debug, Error)]
 pub enum WidgetPkgError {
     #[error("invalid manifest: {0}")]
@@ -193,6 +202,168 @@ pub struct CanvasLayoutItem {
     pub z_index: i32,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq, Eq, Hash)]
+#[serde(rename_all = "lowercase")]
+pub enum EdgeDirection {
+    Left,
+    Right,
+    Top,
+    Bottom,
+}
+
+impl EdgeDirection {
+    pub const ALL: [Self; 4] = [Self::Left, Self::Right, Self::Top, Self::Bottom];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Left => "left",
+            Self::Right => "right",
+            Self::Top => "top",
+            Self::Bottom => "bottom",
+        }
+    }
+
+    pub fn label_zh(self) -> &'static str {
+        match self {
+            Self::Left => "左边缘",
+            Self::Right => "右边缘",
+            Self::Top => "上边缘",
+            Self::Bottom => "下边缘",
+        }
+    }
+
+    pub fn default_hotkey(self) -> &'static str {
+        match self {
+            Self::Left => "CommandOrControl+Alt+ArrowLeft",
+            Self::Right => "CommandOrControl+Alt+ArrowRight",
+            Self::Top => "CommandOrControl+Alt+ArrowUp",
+            Self::Bottom => "CommandOrControl+Alt+ArrowDown",
+        }
+    }
+
+    pub fn default_size_percent(self) -> u8 {
+        match self {
+            Self::Left | Self::Right => DEFAULT_HORIZONTAL_EDGE_SIZE_PERCENT,
+            Self::Top | Self::Bottom => DEFAULT_VERTICAL_EDGE_SIZE_PERCENT,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct EdgeSummonSlot {
+    pub enabled: bool,
+    pub hotkey: String,
+    #[serde(default = "default_canvas_id")]
+    pub canvas_id: String,
+    pub size_percent: u8,
+    #[serde(default = "default_true")]
+    pub auto_hide_on_blur: bool,
+    #[serde(default = "default_true")]
+    pub auto_adapt_layout: bool,
+}
+
+impl Default for EdgeSummonSlot {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            hotkey: String::new(),
+            canvas_id: default_canvas_id(),
+            size_percent: DEFAULT_HORIZONTAL_EDGE_SIZE_PERCENT,
+            auto_hide_on_blur: true,
+            auto_adapt_layout: true,
+        }
+    }
+}
+
+impl EdgeSummonSlot {
+    pub fn default_for(dir: EdgeDirection) -> Self {
+        Self {
+            enabled: false,
+            hotkey: dir.default_hotkey().to_string(),
+            canvas_id: default_canvas_id(),
+            size_percent: dir.default_size_percent(),
+            auto_hide_on_blur: true,
+            auto_adapt_layout: true,
+        }
+    }
+
+    pub fn normalized_for(mut self, dir: EdgeDirection) -> Result<Self, WidgetPkgError> {
+        if self.canvas_id.trim().is_empty() {
+            self.canvas_id = default_canvas_id();
+        } else {
+            self.canvas_id = self.canvas_id.trim().to_string();
+        }
+
+        if self.size_percent == 0 {
+            self.size_percent = dir.default_size_percent();
+        } else {
+            self.size_percent = self
+                .size_percent
+                .clamp(EDGE_SIZE_PERCENT_MIN, EDGE_SIZE_PERCENT_MAX);
+        }
+
+        if self.enabled {
+            self.hotkey = normalize_hotkey_spec(&self.hotkey)?;
+        } else if self.hotkey.trim().is_empty() {
+            self.hotkey = String::new();
+        } else {
+            self.hotkey = normalize_hotkey_spec(&self.hotkey)?;
+        }
+
+        Ok(self)
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct EdgeSummonConfig {
+    pub left: EdgeSummonSlot,
+    pub right: EdgeSummonSlot,
+    pub top: EdgeSummonSlot,
+    pub bottom: EdgeSummonSlot,
+}
+
+impl Default for EdgeSummonConfig {
+    fn default() -> Self {
+        Self {
+            left: EdgeSummonSlot::default_for(EdgeDirection::Left),
+            right: EdgeSummonSlot::default_for(EdgeDirection::Right),
+            top: EdgeSummonSlot::default_for(EdgeDirection::Top),
+            bottom: EdgeSummonSlot::default_for(EdgeDirection::Bottom),
+        }
+    }
+}
+
+impl EdgeSummonConfig {
+    pub fn slot(&self, dir: EdgeDirection) -> &EdgeSummonSlot {
+        match dir {
+            EdgeDirection::Left => &self.left,
+            EdgeDirection::Right => &self.right,
+            EdgeDirection::Top => &self.top,
+            EdgeDirection::Bottom => &self.bottom,
+        }
+    }
+
+    pub fn slot_mut(&mut self, dir: EdgeDirection) -> &mut EdgeSummonSlot {
+        match dir {
+            EdgeDirection::Left => &mut self.left,
+            EdgeDirection::Right => &mut self.right,
+            EdgeDirection::Top => &mut self.top,
+            EdgeDirection::Bottom => &mut self.bottom,
+        }
+    }
+
+    pub fn normalized(self) -> Result<Self, WidgetPkgError> {
+        Ok(Self {
+            left: self.left.normalized_for(EdgeDirection::Left)?,
+            right: self.right.normalized_for(EdgeDirection::Right)?,
+            top: self.top.normalized_for(EdgeDirection::Top)?,
+            bottom: self.bottom.normalized_for(EdgeDirection::Bottom)?,
+        })
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct DesktopSettings {
@@ -205,6 +376,8 @@ pub struct DesktopSettings {
     pub close_to_tray: bool,
     #[serde(default = "default_canvas_id")]
     pub active_canvas_id: String,
+    #[serde(default)]
+    pub edge_summon: EdgeSummonConfig,
 }
 
 impl Default for DesktopSettings {
@@ -216,6 +389,7 @@ impl Default for DesktopSettings {
             global_hotkey: default_global_hotkey(),
             close_to_tray: true,
             active_canvas_id: default_canvas_id(),
+            edge_summon: EdgeSummonConfig::default(),
         }
     }
 }
@@ -319,6 +493,31 @@ impl DesktopSettings {
         } else {
             self.global_hotkey = default_global_hotkey();
         }
+
+        self.edge_summon = self.edge_summon.normalized()?;
+
+        let mut used_hotkeys: Vec<(&str, &str)> = Vec::new();
+        if self.global_hotkey_enabled {
+            used_hotkeys.push(("主全局快捷键", self.global_hotkey.as_str()));
+        }
+        for dir in EdgeDirection::ALL {
+            let slot = self.edge_summon.slot(dir);
+            if slot.enabled {
+                if let Some((other_label, _)) = used_hotkeys
+                    .iter()
+                    .find(|(_, existing)| existing.eq_ignore_ascii_case(&slot.hotkey))
+                {
+                    return Err(WidgetPkgError::InvalidManifest(format!(
+                        "快捷键冲突：{}与{}不能使用相同组合键（{}）",
+                        dir.label_zh(),
+                        other_label,
+                        slot.hotkey
+                    )));
+                }
+                used_hotkeys.push((dir.label_zh(), slot.hotkey.as_str()));
+            }
+        }
+
         Ok(self)
     }
 }
@@ -969,6 +1168,61 @@ mod tests {
         assert!(normalize_hotkey_spec("").is_err());
         assert!(normalize_hotkey_spec("CommandOrControl+Shift").is_err());
         assert_eq!(normalize_hotkey_spec("F12").expect("fn key"), "F12");
+    }
+
+    #[test]
+    fn normalizes_edge_summon_slots_and_detects_hotkey_conflicts() {
+        // Legacy payload without edgeSummon fills safe disabled defaults
+        let legacy: DesktopSettings = serde_json::from_value(json!({
+            "alwaysOnTop": true,
+            "activeCanvasId": "default"
+        }))
+        .expect("deserialize legacy desktop settings");
+        assert!(!legacy.edge_summon.left.enabled);
+        assert!(!legacy.edge_summon.right.enabled);
+        assert!(!legacy.edge_summon.top.enabled);
+        assert!(!legacy.edge_summon.bottom.enabled);
+        assert_eq!(legacy.edge_summon.left.size_percent, 30);
+        assert_eq!(legacy.edge_summon.right.size_percent, 30);
+        assert_eq!(legacy.edge_summon.top.size_percent, 35);
+        assert_eq!(legacy.edge_summon.bottom.size_percent, 35);
+
+        // Size percent clamping and hotkey normalization
+        let mut custom = DesktopSettings::default();
+        custom.edge_summon.left.enabled = true;
+        custom.edge_summon.left.hotkey = "option + left".into();
+        custom.edge_summon.left.size_percent = 10;
+        custom.edge_summon.top.enabled = true;
+        custom.edge_summon.top.hotkey = "cmdorctrl + alt + up".into();
+        custom.edge_summon.top.size_percent = 90;
+        let normalized = custom.normalized().expect("valid edge settings");
+        assert_eq!(normalized.edge_summon.left.hotkey, "Alt+ArrowLeft");
+        assert_eq!(normalized.edge_summon.left.size_percent, 20);
+        assert_eq!(
+            normalized.edge_summon.top.hotkey,
+            "CommandOrControl+Alt+ArrowUp"
+        );
+        assert_eq!(normalized.edge_summon.top.size_percent, 60);
+
+        // Conflict with main global hotkey when both enabled -> error
+        let mut main_conflict = DesktopSettings::default();
+        main_conflict.edge_summon.right.enabled = true;
+        main_conflict.edge_summon.right.hotkey = "cmdorctrl+shift+p".into();
+        assert!(main_conflict.normalized().is_err());
+
+        // Conflict between two enabled edges -> error
+        let mut edge_conflict = DesktopSettings::default();
+        edge_conflict.edge_summon.left.enabled = true;
+        edge_conflict.edge_summon.left.hotkey = "Alt+1".into();
+        edge_conflict.edge_summon.bottom.enabled = true;
+        edge_conflict.edge_summon.bottom.hotkey = "option+1".into();
+        assert!(edge_conflict.normalized().is_err());
+
+        // Disabled edge does not trigger conflict even if matching main hotkey
+        let mut disabled_no_conflict = DesktopSettings::default();
+        disabled_no_conflict.edge_summon.left.enabled = false;
+        disabled_no_conflict.edge_summon.left.hotkey = DEFAULT_GLOBAL_HOTKEY.into();
+        assert!(disabled_no_conflict.normalized().is_ok());
     }
 
     #[test]

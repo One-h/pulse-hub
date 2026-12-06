@@ -1,16 +1,23 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import type {
   CanvasInfo,
   DesktopSettings,
+  EdgeDirection,
+  EdgeSummonSlot,
   RuntimeInfo,
   WidgetPackage,
 } from '../generated/protocol';
 import type { AgentPreference, DetectedAcpAgent } from '../theme/agentConfig';
 import {
+  EDGE_DIRECTION_META,
+  EDGE_DIRECTIONS,
+  EDGE_SIZE_MAX_PERCENT,
+  EDGE_SIZE_MIN_PERCENT,
   formatHotkeyDisplay,
   HOTKEY_PRESETS,
   keyboardEventToHotkey,
+  type EdgeHotkeysStatus,
 } from '../theme/desktopConfig';
 import { THEME_LIST, type DesignTokens, type ThemeId } from '../theme/tokens';
 
@@ -26,6 +33,9 @@ interface SettingsModalProps {
   desktopSettings: DesktopSettings;
   hotkeyRegistered: boolean;
   hotkeyError: string | null;
+  edgeHotkeys: EdgeHotkeysStatus | null;
+  edgeErrors: Partial<Record<EdgeDirection, string>>;
+  activeEdge: EdgeDirection | null;
   canvases: CanvasInfo[];
   agents: DetectedAcpAgent[];
   agentPref: AgentPreference;
@@ -33,7 +43,11 @@ interface SettingsModalProps {
   galleryBusyId: string | null;
   onSelectTab: (tab: SettingsTab) => void;
   onSelectTheme: (id: ThemeId) => void;
-  onUpdateDesktopSettings: (next: DesktopSettings) => Promise<boolean>;
+  onUpdateDesktopSettings: (
+    next: DesktopSettings | ((prev: DesktopSettings) => DesktopSettings),
+    targetEdge?: EdgeDirection | null,
+  ) => Promise<boolean>;
+  onSummonEdge: (edge: EdgeDirection | null) => void;
   onSwitchCanvas: (canvasId: string) => void;
   onCreateCanvas: (name: string) => void;
   onDeleteCanvas: (canvasId: string) => void;
@@ -57,6 +71,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   desktopSettings,
   hotkeyRegistered,
   hotkeyError,
+  edgeHotkeys,
+  edgeErrors,
+  activeEdge,
   canvases,
   agents,
   agentPref,
@@ -65,6 +82,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onSelectTab,
   onSelectTheme,
   onUpdateDesktopSettings,
+  onSummonEdge,
   onSwitchCanvas,
   onCreateCanvas,
   onDeleteCanvas,
@@ -81,12 +99,29 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 }) => {
   const [hotkeyDraft, setHotkeyDraft] = useState(desktopSettings.globalHotkey);
   const [recordingHotkey, setRecordingHotkey] = useState(false);
+  const [edgeHotkeyDrafts, setEdgeHotkeyDrafts] = useState<Record<EdgeDirection, string>>(() => ({
+    left: desktopSettings.edgeSummon.left.hotkey,
+    right: desktopSettings.edgeSummon.right.hotkey,
+    top: desktopSettings.edgeSummon.top.hotkey,
+    bottom: desktopSettings.edgeSummon.bottom.hotkey,
+  }));
+  const [recordingEdge, setRecordingEdge] = useState<EdgeDirection | null>(null);
+  const edgeInputRefs = useRef<Partial<Record<EdgeDirection, HTMLInputElement | null>>>({});
   const [savingDesktop, setSavingDesktop] = useState(false);
   const [newCanvasName, setNewCanvasName] = useState('');
 
   useEffect(() => {
     setHotkeyDraft(desktopSettings.globalHotkey);
   }, [desktopSettings.globalHotkey]);
+
+  useEffect(() => {
+    setEdgeHotkeyDrafts({
+      left: desktopSettings.edgeSummon.left.hotkey,
+      right: desktopSettings.edgeSummon.right.hotkey,
+      top: desktopSettings.edgeSummon.top.hotkey,
+      bottom: desktopSettings.edgeSummon.bottom.hotkey,
+    });
+  }, [desktopSettings.edgeSummon]);
 
   // Secrets state
   const [secretKeys, setSecretKeys] = useState<string[]>([]);
@@ -197,10 +232,34 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     onNotify('已复制本地 Push 接口地址');
   };
 
-  const applyDesktopPatch = async (patch: Partial<DesktopSettings>) => {
+  const applyDesktopPatch = async (
+    patch: Partial<DesktopSettings>,
+    targetEdge: EdgeDirection | null = null,
+  ) => {
     setSavingDesktop(true);
     try {
-      await onUpdateDesktopSettings({ ...desktopSettings, ...patch });
+      await onUpdateDesktopSettings((prev) => ({ ...prev, ...patch }), targetEdge);
+    } finally {
+      setSavingDesktop(false);
+    }
+  };
+
+  const applyEdgeSlotPatch = async (dir: EdgeDirection, patch: Partial<EdgeSummonSlot>) => {
+    setSavingDesktop(true);
+    try {
+      await onUpdateDesktopSettings(
+        (prev) => ({
+          ...prev,
+          edgeSummon: {
+            ...prev.edgeSummon,
+            [dir]: {
+              ...prev.edgeSummon[dir],
+              ...patch,
+            },
+          },
+        }),
+        dir,
+      );
     } finally {
       setSavingDesktop(false);
     }
@@ -214,6 +273,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     if (!combo) return;
     setHotkeyDraft(combo);
     setRecordingHotkey(false);
+  };
+
+  const handleEdgeHotkeyKeyDown = (
+    dir: EdgeDirection,
+    e: React.KeyboardEvent<HTMLInputElement>,
+  ) => {
+    if (recordingEdge !== dir) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const combo = keyboardEventToHotkey(e);
+    if (!combo) return;
+    setEdgeHotkeyDrafts((prev) => ({ ...prev, [dir]: combo }));
+    setRecordingEdge(null);
   };
 
   return (
@@ -482,6 +554,220 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
 
                 {hotkeyError && <div className="canvas-card-error">{hotkeyError}</div>}
+              </div>
+
+              <div className="settings-section-box" data-testid="edge-summon-section">
+                <div className="setting-row-between">
+                  <div className="token-inspector-title">四向贴边全局呼出（Directional Edge Summon）</div>
+                  {activeEdge && (
+                    <button
+                      type="button"
+                      className="ghost-btn"
+                      onClick={() => onSummonEdge(null)}
+                    >
+                      恢复常规居中窗口
+                    </button>
+                  )}
+                </div>
+
+                <p className="modal-hint">
+                  为当前鼠标所在显示器的左 / 右 / 上 / 下边缘独立配置快捷键、绑定画布与尺寸比例；单窗口复用无额外内存开销，默认关闭以避免与 IDE 快捷键冲突。
+                </p>
+
+                <div className="edge-summon-grid">
+                  {EDGE_DIRECTIONS.map((dir) => {
+                    const meta = EDGE_DIRECTION_META[dir];
+                    const slot = desktopSettings.edgeSummon[dir];
+                    const draft = edgeHotkeyDrafts[dir] ?? slot.hotkey;
+                    const regStatus = edgeHotkeys?.[dir];
+                    const slotError = edgeErrors[dir] ?? regStatus?.error ?? null;
+                    const isRecording = recordingEdge === dir;
+                    const isCurrentEdge = activeEdge === dir;
+
+                    const statusTone = !slot.enabled
+                      ? 'muted'
+                      : runtime && regStatus && !regStatus.registered
+                        ? 'warn'
+                        : 'ok';
+                    const statusLabel = !slot.enabled
+                      ? '已停用'
+                      : runtime
+                        ? regStatus?.registered
+                          ? `已注册 · ${formatHotkeyDisplay(slot.hotkey)}`
+                          : '未注册 / 冲突'
+                        : `预览 · ${formatHotkeyDisplay(slot.hotkey || meta.defaultHotkey)}`;
+
+                    return (
+                      <div
+                        key={dir}
+                        className={`edge-slot-card ${slot.enabled ? 'enabled' : ''} ${
+                          isCurrentEdge ? 'active-edge' : ''
+                        }`}
+                        data-edge-slot={dir}
+                      >
+                        <div className="edge-slot-header">
+                          <div className="edge-slot-title-group">
+                            <span className="edge-slot-glyph" aria-hidden="true">
+                              {meta.glyph}
+                            </span>
+                            <div>
+                              <div className="setting-toggle-title">
+                                <span>{meta.label}</span>
+                                {isCurrentEdge && <span className="theme-active-pill">当前贴边</span>}
+                              </div>
+                              <div className="edge-slot-desc">{meta.description}</div>
+                            </div>
+                          </div>
+
+                          <div className="edge-slot-header-actions">
+                            <span className={`hotkey-status-pill ${statusTone}`}>{statusLabel}</span>
+                            <button
+                              type="button"
+                              className="ghost-btn edge-test-btn"
+                              onClick={() => onSummonEdge(dir)}
+                              title={`立即测试${meta.label}呼出`}
+                            >
+                              试呼出
+                            </button>
+                            <input
+                              type="checkbox"
+                              className="setting-switch"
+                              aria-label={`启用${meta.label}`}
+                              checked={slot.enabled}
+                              onChange={(e) =>
+                                void applyEdgeSlotPatch(dir, {
+                                  enabled: e.target.checked,
+                                  hotkey: draft.trim() || meta.defaultHotkey,
+                                })
+                              }
+                            />
+                          </div>
+                        </div>
+
+                        <div className="input-row">
+                          <input
+                            ref={(el) => {
+                              edgeInputRefs.current[dir] = el;
+                            }}
+                            value={isRecording ? '请按下组合键（如 ⌘⌥←）…' : draft}
+                            onFocus={() => setRecordingEdge(dir)}
+                            onBlur={() => setRecordingEdge((cur) => (cur === dir ? null : cur))}
+                            onKeyDown={(e) => handleEdgeHotkeyKeyDown(dir, e)}
+                            onChange={(e) => {
+                              if (!isRecording) {
+                                const val = e.target.value;
+                                setEdgeHotkeyDrafts((prev) => ({ ...prev, [dir]: val }));
+                              }
+                            }}
+                            placeholder={`如 ${meta.defaultHotkey}`}
+                            aria-label={`${meta.label}快捷键输入`}
+                          />
+                          <button
+                            type="button"
+                            className="ghost-btn"
+                            onClick={() => {
+                              if (isRecording) {
+                                setRecordingEdge(null);
+                              } else {
+                                setRecordingEdge(dir);
+                                edgeInputRefs.current[dir]?.focus();
+                              }
+                            }}
+                          >
+                            {isRecording ? '取消' : '录制'}
+                          </button>
+                          <button
+                            type="button"
+                            className="primary-btn"
+                            disabled={savingDesktop || !draft.trim()}
+                            onClick={() =>
+                              void applyEdgeSlotPatch(dir, {
+                                enabled: true,
+                                hotkey: draft.trim(),
+                              })
+                            }
+                          >
+                            应用
+                          </button>
+                        </div>
+
+                        <div className="edge-slot-controls">
+                          <label className="edge-control-field">
+                            <span className="edge-control-label">绑定画布</span>
+                            <select
+                              className="edge-select"
+                              aria-label={`${meta.label}绑定画布`}
+                              value={
+                                canvases.some((c) => c.id === slot.canvasId)
+                                  ? slot.canvasId
+                                  : 'default'
+                              }
+                              onChange={(e) =>
+                                void applyEdgeSlotPatch(dir, { canvasId: e.target.value })
+                              }
+                            >
+                              {canvases.map((c) => (
+                                <option key={c.id} value={c.id}>
+                                  {c.name}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+
+                          <label className="edge-control-field">
+                            <span className="edge-control-label">
+                              {meta.axisLabel}：<code>{slot.sizePercent}%</code>
+                            </span>
+                            <input
+                              type="range"
+                              className="edge-range"
+                              min={EDGE_SIZE_MIN_PERCENT}
+                              max={EDGE_SIZE_MAX_PERCENT}
+                              step={1}
+                              aria-label={`${meta.label}${meta.axisLabel}`}
+                              value={slot.sizePercent}
+                              onChange={(e) =>
+                                void applyEdgeSlotPatch(dir, {
+                                  sizePercent: Number(e.target.value),
+                                })
+                              }
+                            />
+                          </label>
+                        </div>
+
+                        <div className="edge-toggle-pair">
+                          <label className="edge-mini-check">
+                            <input
+                              type="checkbox"
+                              checked={slot.autoHideOnBlur}
+                              onChange={(e) =>
+                                void applyEdgeSlotPatch(dir, {
+                                  autoHideOnBlur: e.target.checked,
+                                })
+                              }
+                            />
+                            <span>失焦自动收起（置顶时不收起）</span>
+                          </label>
+
+                          <label className="edge-mini-check">
+                            <input
+                              type="checkbox"
+                              checked={slot.autoAdaptLayout}
+                              onChange={(e) =>
+                                void applyEdgeSlotPatch(dir, {
+                                  autoAdaptLayout: e.target.checked,
+                                })
+                              }
+                            />
+                            <span>贴边自动适配视口 / 单列排布</span>
+                          </label>
+                        </div>
+
+                        {slotError && <div className="canvas-card-error edge-slot-error">{slotError}</div>}
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
 
               <div className="settings-section-box">

@@ -14,8 +14,8 @@ use std::time::Instant;
 use tauri::{AppHandle, Emitter, State};
 use uuid::Uuid;
 use widget_pkg::{
-    CanvasInfo, CanvasLayoutItem, DesktopSettings, WidgetConfigRecord, WidgetPackage,
-    DEFAULT_CANVAS_ID,
+    CanvasInfo, CanvasLayoutItem, DesktopSettings, EdgeDirection, WidgetConfigRecord,
+    WidgetPackage, DEFAULT_CANVAS_ID,
 };
 
 #[tauri::command]
@@ -31,10 +31,22 @@ pub fn get_desktop_state(ctx: State<'_, AppContext>) -> DesktopStateDto {
         .lock()
         .map(|g| (g.registered, g.error.clone()))
         .unwrap_or((false, None));
+    let edge_hotkeys = ctx
+        .edge_hotkey_statuses
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_default();
+    let active_edge = ctx
+        .presentation
+        .lock()
+        .ok()
+        .and_then(|g| g.mode.active_edge());
     DesktopStateDto {
         settings,
         hotkey_registered,
         hotkey_error,
+        edge_hotkeys,
+        active_edge,
         window_hidden: ctx.bus.is_window_hidden(),
     }
 }
@@ -50,6 +62,11 @@ pub fn update_desktop_settings(
 #[tauri::command]
 pub fn toggle_window_visibility(app: AppHandle) {
     desktop::toggle_main_window(&app);
+}
+
+#[tauri::command]
+pub fn summon_edge(app: AppHandle, edge: Option<EdgeDirection>) {
+    desktop::summon_edge_with_options(&app, edge, false);
 }
 
 #[tauri::command]
@@ -122,8 +139,19 @@ pub fn delete_canvas(
         .map_err(|e| e.to_string())?;
     if deleted {
         let mut settings = desktop::load_or_default_settings(&ctx);
+        let mut settings_dirty = false;
         if settings.active_canvas_id == id {
             settings.active_canvas_id = DEFAULT_CANVAS_ID.to_string();
+            settings_dirty = true;
+        }
+        for dir in EdgeDirection::ALL {
+            let slot = settings.edge_summon.slot_mut(dir);
+            if slot.canvas_id == id {
+                slot.canvas_id = DEFAULT_CANVAS_ID.to_string();
+                settings_dirty = true;
+            }
+        }
+        if settings_dirty {
             let _ = ctx
                 .bus
                 .store()

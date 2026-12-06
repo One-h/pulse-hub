@@ -1,3 +1,4 @@
+use crate::edge_geometry::{WindowGeometrySnapshot, WindowPresentationMode};
 use core_bus::{EncryptedSqliteSecretResolver, EventBus};
 use core_protocol::AcpClient;
 use serde::{Deserialize, Serialize};
@@ -7,7 +8,8 @@ use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Instant;
 use tokio::sync::Mutex as AsyncMutex;
 use widget_pkg::{
-    CanvasLayoutItem, DesktopSettings, WidgetConfigRecord, WidgetPackage, WidgetStateRecord,
+    CanvasLayoutItem, DesktopSettings, EdgeDirection, WidgetConfigRecord, WidgetPackage,
+    WidgetStateRecord,
 };
 
 #[derive(Clone, Serialize)]
@@ -61,12 +63,41 @@ pub struct HotkeyRuntimeStatus {
     pub error: Option<String>,
 }
 
+#[derive(Clone, Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct EdgeHotkeysStatus {
+    pub left: HotkeyRuntimeStatus,
+    pub right: HotkeyRuntimeStatus,
+    pub top: HotkeyRuntimeStatus,
+    pub bottom: HotkeyRuntimeStatus,
+}
+
+impl EdgeHotkeysStatus {
+    pub fn slot_mut(&mut self, dir: EdgeDirection) -> &mut HotkeyRuntimeStatus {
+        match dir {
+            EdgeDirection::Left => &mut self.left,
+            EdgeDirection::Right => &mut self.right,
+            EdgeDirection::Top => &mut self.top,
+            EdgeDirection::Bottom => &mut self.bottom,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct WindowPresentationState {
+    pub mode: WindowPresentationMode,
+    pub saved_standard_geometry: Option<WindowGeometrySnapshot>,
+    pub last_summon_at: Option<Instant>,
+}
+
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DesktopStateDto {
     pub settings: DesktopSettings,
     pub hotkey_registered: bool,
     pub hotkey_error: Option<String>,
+    pub edge_hotkeys: EdgeHotkeysStatus,
+    pub active_edge: Option<EdgeDirection>,
     pub window_hidden: bool,
 }
 
@@ -79,6 +110,8 @@ pub struct AppContext {
     pub export_dir: PathBuf,
     pub quitting: Arc<AtomicBool>,
     pub hotkey_status: Arc<StdMutex<HotkeyRuntimeStatus>>,
+    pub edge_hotkey_statuses: Arc<StdMutex<EdgeHotkeysStatus>>,
+    pub presentation: Arc<StdMutex<WindowPresentationState>>,
 }
 
 /// Mirror a validated WidgetPackage onto disk at `<AppData>/widgets/<id>/` so plugins are
