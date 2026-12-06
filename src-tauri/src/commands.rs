@@ -10,8 +10,8 @@ use core_bus::{
 };
 use core_protocol::{
     compute_auto_layout, detect_available_agents, infer_acp_engine,
-    resolve_agent_command_for_engine, run_acp_prompt_once, AcpAgentConfig, AcpEvent,
-    AcpRunOutcome, AcpSessionSpec, AutoLayoutStrategy, DetectedAcpAgent,
+    resolve_agent_command_for_engine, run_acp_prompt_once, AcpAgentConfig, AcpEvent, AcpRunOutcome,
+    AcpSessionSpec, AutoLayoutStrategy, DetectedAcpAgent,
 };
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -19,11 +19,12 @@ use tauri::{AppHandle, Emitter, State};
 use uuid::Uuid;
 use widget_pkg::{
     derive_default_acp_title, expand_tilde_path, render_ai_prompt_template, resolve_action_cwd,
-    AcpSessionCardRecord, AcpSessionStatus, BusEvent, CanvasInfo, CanvasLayoutItem, DesktopSettings,
-    EdgeDirection, HitlAskResult, HitlAskSubmission, HitlInboxSnapshot, NotificationHistoryEntry,
-    NotificationRule, NotificationSettings, NotificationTriggerEvent, TopicSummary,
-    WidgetConfigRecord, WidgetPackage, DEFAULT_ACP_CARD_HEIGHT, DEFAULT_ACP_CARD_WIDTH,
-    DEFAULT_CANVAS_ID, MAX_NOTIFICATION_HISTORY,
+    AcpSessionCardRecord, AcpSessionStatus, BusEvent, CanvasInfo, CanvasLayoutItem,
+    DesktopSettings, EdgeDirection, HitlAskResult, HitlAskSubmission, HitlInboxSnapshot,
+    NotificationHistoryEntry, NotificationRule, NotificationSettings, NotificationTriggerEvent,
+    TopicSummary, WidgetConfigRecord, WidgetPackage, DEFAULT_ACP_CARD_HEIGHT,
+    DEFAULT_ACP_CARD_WIDTH, DEFAULT_CANVAS_ID, MAX_NOTIFICATION_HISTORY,
+};
 
 #[tauri::command]
 pub fn get_runtime_info(ctx: State<'_, AppContext>) -> RuntimeInfo {
@@ -1152,7 +1153,7 @@ pub async fn start_widget_ai_action(
                         payload.kind = "thoughtChunk".into();
                         payload.text = Some(text);
                     }
-                    AcpEvent::ToolCall { title, status } => {
+                    AcpEvent::ToolCall { title, status, .. } => {
                         payload.kind = "toolCall".into();
                         payload.title = Some(title);
                         payload.status = Some(status);
@@ -1165,7 +1166,10 @@ pub async fn start_widget_ai_action(
                         payload.kind = "error".into();
                         payload.message = Some(message);
                     }
-                    AcpEvent::TurnFinished { .. } => continue,
+                    AcpEvent::TurnFinished { .. }
+                    | AcpEvent::PermissionRequest { .. }
+                    | AcpEvent::PermissionResolved { .. }
+                    | AcpEvent::StatusChanged { .. } => continue,
                 }
                 let _ = app_for_stream.emit("widget-ai-event", payload);
             }

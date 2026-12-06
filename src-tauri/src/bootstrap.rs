@@ -197,7 +197,7 @@ pub fn init_app_context() -> AppContext {
     let mcp_url = format!("http://{bound_addr}/mcp");
     info!(%base_url, %mcp_url, data_dir = %data_dir.display(), "Pulse Hub local Push + MCP server ready");
 
-    let ai_action_runs = Arc::new(AsyncMutex::new(HashMap::new()));
+    let ai_action_runs = Arc::new(tokio::sync::Mutex::new(HashMap::new()));
     let acp_pool = Arc::new(AcpSessionPool::new(
         bus.clone(),
         mcp_url.clone(),
