@@ -43,6 +43,7 @@ import {
   type PendingActionConfirm,
 } from './components/ActionConfirmModal';
 import { BottomDock } from './components/BottomDock';
+import { EdgeDrawerResizeHandle } from './components/EdgeDrawerResizeHandle';
 import { FramelessTitleBar } from './components/FramelessTitleBar';
 import { HybridCanvas, type PulseSignal } from './components/HybridCanvas';
 import { SettingsModal, type SettingsTab } from './components/SettingsModal';
@@ -94,6 +95,22 @@ interface ToastState {
   tone: 'info' | 'success' | 'error';
 }
 
+interface EdgeDrawerResizeDto {
+  edge: EdgeDirection;
+  sizePercent: number;
+  innerWidth: number;
+  innerHeight: number;
+}
+
+export interface AppProps {
+  initialActiveEdge?: EdgeDirection | null;
+  initialFramelessGlass?: boolean;
+}
+
+export function getHudDragRegion(activeEdge: EdgeDirection | null): 'deep' | 'false' {
+  return activeEdge ? 'false' : 'deep';
+}
+
 function isTauriRuntime(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 }
@@ -116,7 +133,10 @@ function formatActionResponseSummary(response: unknown): string {
   return '';
 }
 
-export const App: React.FC = () => {
+export const App: React.FC<AppProps> = ({
+  initialActiveEdge = null,
+  initialFramelessGlass,
+}) => {
   const [themeId, setThemeId] = useState<ThemeId>(() => loadSavedThemeId());
   const activeTheme = THEMES[themeId];
   const activeThemeRef = useRef(activeTheme);
@@ -129,11 +149,17 @@ export const App: React.FC = () => {
   const canvasesRef = useRef<CanvasInfo[]>(canvases);
 
   const [desktopSettings, setDesktopSettings] = useState<DesktopSettings>(() => {
-    if (isTauriRuntime()) return DEFAULT_DESKTOP_SETTINGS;
-    const loaded = loadPreviewDesktopSettings();
-    return canvases.some((c) => c.id === loaded.activeCanvasId)
-      ? loaded
-      : { ...loaded, activeCanvasId: canvases[0]?.id ?? 'default' };
+    const base = isTauriRuntime()
+      ? DEFAULT_DESKTOP_SETTINGS
+      : (() => {
+          const loaded = loadPreviewDesktopSettings();
+          return canvases.some((c) => c.id === loaded.activeCanvasId)
+            ? loaded
+            : { ...loaded, activeCanvasId: canvases[0]?.id ?? 'default' };
+        })();
+    return initialFramelessGlass !== undefined
+      ? { ...base, framelessGlass: initialFramelessGlass }
+      : base;
   });
   const desktopSettingsRef = useRef<DesktopSettings>(desktopSettings);
   const canvasSyncRef = useRef<CanvasSyncCoordinator | null>(null);
@@ -146,7 +172,7 @@ export const App: React.FC = () => {
   const [hotkeyError, setHotkeyError] = useState<string | null>(null);
   const [edgeHotkeys, setEdgeHotkeys] = useState<EdgeHotkeysStatus | null>(null);
   const [edgeErrors, setEdgeErrors] = useState<Partial<Record<EdgeDirection, string>>>({});
-  const [activeEdge, setActiveEdge] = useState<EdgeDirection | null>(null);
+  const [activeEdge, setActiveEdge] = useState<EdgeDirection | null>(initialActiveEdge);
 
   const demoLayoutsByCanvasRef = useRef<Record<string, CanvasLayoutItem[]>>(
     isTauriRuntime() ? {} : loadPreviewLayoutsByCanvas(),
@@ -954,6 +980,91 @@ export const App: React.FC = () => {
     }
   };
 
+  const commitEdgeSizePercentState = useCallback(
+    (edge: EdgeDirection, sizePercent: number) => {
+      applyDesktopSettings((prev) => ({
+        ...prev,
+        edgeSummon: {
+          ...prev.edgeSummon,
+          [edge]: {
+            ...prev.edgeSummon[edge],
+            sizePercent,
+          },
+        },
+      }));
+    },
+    [applyDesktopSettings],
+  );
+
+  const handleEdgeResizeFrame = useCallback(
+    async (
+      edge: EdgeDirection,
+      sizePx: number,
+      previewPercent: number,
+    ): Promise<number | null> => {
+      if (!isTauriRuntime()) {
+        return previewPercent;
+      }
+      try {
+        const res = await invoke<EdgeDrawerResizeDto>('resize_edge_drawer', {
+          edge,
+          sizePx,
+          persist: false,
+        });
+        return res.sizePercent;
+      } catch {
+        return null;
+      }
+    },
+    [],
+  );
+
+  const handleEdgeResizeCommit = useCallback(
+    async (edge: EdgeDirection, sizePx: number, previewPercent: number): Promise<void> => {
+      if (!isTauriRuntime()) {
+        commitEdgeSizePercentState(edge, previewPercent);
+        return;
+      }
+      try {
+        const res = await invoke<EdgeDrawerResizeDto>('resize_edge_drawer', {
+          edge,
+          sizePx,
+          persist: true,
+        });
+        commitEdgeSizePercentState(edge, res.sizePercent);
+      } catch (err) {
+        showToast(
+          `调整贴边尺寸失败：${err instanceof Error ? err.message : String(err)}`,
+          'error',
+        );
+      }
+    },
+    [commitEdgeSizePercentState, showToast],
+  );
+
+  const handleEdgeResizePercentStep = useCallback(
+    async (edge: EdgeDirection, nextPercent: number): Promise<void> => {
+      if (!isTauriRuntime()) {
+        commitEdgeSizePercentState(edge, nextPercent);
+        return;
+      }
+      try {
+        const res = await invoke<EdgeDrawerResizeDto>('resize_edge_drawer', {
+          edge,
+          sizePercent: nextPercent,
+          persist: true,
+        });
+        commitEdgeSizePercentState(edge, res.sizePercent);
+      } catch (err) {
+        showToast(
+          `调整贴边尺寸失败：${err instanceof Error ? err.message : String(err)}`,
+          'error',
+        );
+      }
+    },
+    [commitEdgeSizePercentState, showToast],
+  );
+
   const handleSwitchCanvas = async (canvasId: string) => {
     if (!isTauriRuntime()) {
       applyDesktopSettings((prev) => ({ ...prev, activeCanvasId: canvasId }));
@@ -1615,6 +1726,10 @@ export const App: React.FC = () => {
   const activeEdgeAutoAdapt = activeEdge
     ? desktopSettings.edgeSummon[activeEdge].autoAdaptLayout
     : false;
+  const activeEdgeSizePercent = activeEdge
+    ? desktopSettings.edgeSummon[activeEdge].sizePercent
+    : 30;
+  const hudDragRegion = getHudDragRegion(activeEdge);
 
   const openSettingsAt = (tab: SettingsTab) => {
     setSettingsTab(tab);
@@ -1631,6 +1746,7 @@ export const App: React.FC = () => {
       {desktopSettings.framelessGlass && (
         <FramelessTitleBar
           closeToTray={desktopSettings.closeToTray}
+          edgeLocked={activeEdge !== null}
           onExitFrameless={() =>
             void handleUpdateDesktopSettings((prev) => ({ ...prev, framelessGlass: false }))
           }
@@ -1638,14 +1754,15 @@ export const App: React.FC = () => {
         />
       )}
 
-      <header className="hud-dock hud-dock-minimal" data-tauri-drag-region="deep">
-        <div className="hud-left" data-tauri-drag-region="deep">
+      <header className="hud-dock hud-dock-minimal" data-tauri-drag-region={hudDragRegion}>
+        <div className="hud-left" data-tauri-drag-region={hudDragRegion}>
           <span className="hud-brand-mark" />
           <span className="hud-brand">Pulse Hub</span>
           {activeEdge && (
             <button
               type="button"
               className="hud-status-pill"
+              data-tauri-drag-region="false"
               onClick={() => void handleSummonEdge(null)}
               title="点击恢复常规居中窗口"
             >
@@ -1746,6 +1863,14 @@ export const App: React.FC = () => {
           }
           setPendingAction(null);
         }}
+      />
+
+      <EdgeDrawerResizeHandle
+        activeEdge={activeEdge}
+        currentSizePercent={activeEdgeSizePercent}
+        onResizeFrame={handleEdgeResizeFrame}
+        onResizeCommit={handleEdgeResizeCommit}
+        onResizePercentStep={handleEdgeResizePercentStep}
       />
 
       <BottomDock

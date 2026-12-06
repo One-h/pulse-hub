@@ -1,4 +1,4 @@
-use crate::edge_geometry::{WindowGeometrySnapshot, WindowPresentationMode};
+use crate::edge_geometry::{EdgeWindowPlacement, WindowGeometrySnapshot, WindowPresentationMode};
 use core_bus::{EncryptedSqliteSecretResolver, EventBus};
 use core_protocol::AcpClient;
 use serde::{Deserialize, Serialize};
@@ -88,6 +88,8 @@ pub struct WindowPresentationState {
     pub mode: WindowPresentationMode,
     pub saved_standard_geometry: Option<WindowGeometrySnapshot>,
     pub last_summon_at: Option<Instant>,
+    pub expected_edge_placement: Option<EdgeWindowPlacement>,
+    pub last_edge_apply_at: Option<Instant>,
 }
 
 #[derive(Clone, Serialize)]
