@@ -22,6 +22,9 @@ use url::Url;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
+pub mod notifications;
+pub use notifications::*;
+
 /// Maximum allowed size of a serialized/imported Widget Package (2 MB per AGENTS.md).
 pub const MAX_PACKAGE_BYTES: usize = 2 * 1024 * 1024;
 
@@ -233,6 +236,8 @@ pub struct WidgetManifest {
     pub config_schema: Value,
     #[serde(default)]
     pub actions: Vec<ActionSpec>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notification_presets: Vec<NotificationPreset>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
@@ -1245,6 +1250,17 @@ impl WidgetManifest {
             }
         }
 
+        let mut seen_preset_ids = std::collections::HashSet::new();
+        for preset in &self.notification_presets {
+            preset.validate()?;
+            if !seen_preset_ids.insert(preset.id.as_str()) {
+                return Err(WidgetPkgError::InvalidManifest(format!(
+                    "duplicate notificationPreset id '{}'",
+                    preset.id
+                )));
+            }
+        }
+
         Ok(())
     }
 }
@@ -1448,6 +1464,7 @@ mod tests {
             },
             config_schema: json!({}),
             actions: vec![],
+            notification_presets: vec![],
         }
     }
 
@@ -2135,6 +2152,92 @@ mod tests {
         // Missing widget fallback assumes no action bar
         let entry_missing = compute_rendered_layout_entry(&layout, None);
         assert_eq!(entry_missing.rendered_box, entry_plain.rendered_box);
+    }
+
+    #[test]
+    fn validates_notification_rules_presets_and_settings() {
+        let mut m = sample_manifest();
+        m.notification_presets.push(NotificationPreset {
+            id: "cpu-hot".into(),
+            name: "CPU High".into(),
+            description: Some("CPU sustained above 90%".into()),
+            topic: "system.pulse".into(),
+            match_mode: ConditionMatchMode::All,
+            conditions: vec![NotificationCondition {
+                path: "cpuPercent".into(),
+                op: ConditionOperator::Gt,
+                value: Some(json!(90)),
+            }],
+            for_sec: 60,
+            cooldown_sec: 300,
+            actions: NotificationActions {
+                os_notification: Some(OsNotificationAction {
+                    enabled: true,
+                    title: "CPU High".into(),
+                    body: "{{cpuPercent}}%".into(),
+                }),
+                highlight_widget_id: Some("com.pulsehub.sample".into()),
+                summon_edge: Some(EdgeDirection::Right),
+            },
+        });
+        assert!(m.validate().is_ok());
+
+        // Duplicate preset IDs must fail validation
+        let dup_preset = m.notification_presets[0].clone();
+        m.notification_presets.push(dup_preset);
+        assert!(matches!(
+            m.validate(),
+            Err(WidgetPkgError::InvalidManifest(_))
+        ));
+
+        // Numeric condition without finite number fails normalization
+        let bad_rule = NotificationRule {
+            id: "r1".into(),
+            name: "Bad".into(),
+            enabled: true,
+            topic: "system.pulse".into(),
+            match_mode: ConditionMatchMode::All,
+            conditions: vec![NotificationCondition {
+                path: "cpuPercent".into(),
+                op: ConditionOperator::Gt,
+                value: Some(json!("not-a-number")),
+            }],
+            for_sec: 0,
+            cooldown_sec: 300,
+            actions: NotificationActions::default(),
+            source_widget_id: None,
+            created_at: 0,
+            updated_at: 0,
+        };
+        assert!(matches!(
+            bad_rule.normalized(),
+            Err(WidgetPkgError::InvalidManifest(_))
+        ));
+
+        // Quiet hours normalization & validation
+        let valid_settings = NotificationSettings {
+            notifications_muted: true,
+            quiet_hours: Some(QuietHoursConfig {
+                enabled: true,
+                start_hhmm: "23:5".into(),
+                end_hhmm: "7:30".into(),
+            }),
+        }
+        .normalized()
+        .expect("valid settings");
+        let qh = valid_settings.quiet_hours.expect("qh");
+        assert_eq!(qh.start_hhmm, "23:05");
+        assert_eq!(qh.end_hhmm, "07:30");
+
+        let bad_settings = NotificationSettings {
+            notifications_muted: false,
+            quiet_hours: Some(QuietHoursConfig {
+                enabled: true,
+                start_hhmm: "25:00".into(),
+                end_hhmm: "08:00".into(),
+            }),
+        };
+        assert!(bad_settings.normalized().is_err());
     }
 
     #[test]

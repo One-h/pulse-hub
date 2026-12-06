@@ -94,6 +94,26 @@
         }
       }
     },
+    "ConditionMatchMode": {
+      "type": "string",
+      "enum": [
+        "all",
+        "any"
+      ]
+    },
+    "ConditionOperator": {
+      "type": "string",
+      "enum": [
+        "eq",
+        "neq",
+        "gt",
+        "gte",
+        "lt",
+        "lte",
+        "contains",
+        "exists"
+      ]
+    },
     "DataSourceSpec": {
       "type": "object",
       "required": [
@@ -187,6 +207,15 @@
         }
       }
     },
+    "EdgeDirection": {
+      "type": "string",
+      "enum": [
+        "left",
+        "right",
+        "top",
+        "bottom"
+      ]
+    },
     "IntervalSpec": {
       "description": "Refresh interval in seconds for a declarative data source: either a fixed positive integer or a `{{config:<key>}}` template placeholder.",
       "anyOf": [
@@ -199,6 +228,132 @@
           "type": "string"
         }
       ]
+    },
+    "NotificationActions": {
+      "type": "object",
+      "properties": {
+        "highlightWidgetId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "osNotification": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/OsNotificationAction"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "summonEdge": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/EdgeDirection"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "NotificationCondition": {
+      "type": "object",
+      "required": [
+        "op",
+        "path"
+      ],
+      "properties": {
+        "op": {
+          "$ref": "#/definitions/ConditionOperator"
+        },
+        "path": {
+          "type": "string"
+        },
+        "value": true
+      }
+    },
+    "NotificationPreset": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "topic"
+      ],
+      "properties": {
+        "actions": {
+          "default": {},
+          "allOf": [
+            {
+              "$ref": "#/definitions/NotificationActions"
+            }
+          ]
+        },
+        "conditions": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/NotificationCondition"
+          }
+        },
+        "cooldownSec": {
+          "default": 300,
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "forSec": {
+          "default": 0,
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "id": {
+          "type": "string"
+        },
+        "matchMode": {
+          "default": "all",
+          "allOf": [
+            {
+              "$ref": "#/definitions/ConditionMatchMode"
+            }
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "topic": {
+          "type": "string"
+        }
+      }
+    },
+    "OsNotificationAction": {
+      "type": "object",
+      "required": [
+        "body",
+        "title"
+      ],
+      "properties": {
+        "body": {
+          "type": "string"
+        },
+        "enabled": {
+          "default": true,
+          "type": "boolean"
+        },
+        "title": {
+          "type": "string"
+        }
+      }
     },
     "RendererKind": {
       "type": "string",
@@ -242,6 +397,12 @@
         },
         "name": {
           "type": "string"
+        },
+        "notificationPresets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/NotificationPreset"
+          }
         },
         "permissions": {
           "default": {

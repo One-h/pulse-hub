@@ -1,4 +1,4 @@
-use crate::bus::{EventBus, TopicSummary};
+use crate::bus::EventBus;
 use crate::error::BusError;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Path, Query, State};
@@ -14,7 +14,8 @@ use std::net::SocketAddr;
 use tokio::net::TcpListener;
 use tracing::info;
 use widget_pkg::{
-    HitlAskStatus, HitlAskSubmission, HitlInboxSnapshot, WidgetPkgError, WidgetVerifyResult,
+    HitlAskStatus, HitlAskSubmission, HitlInboxSnapshot, TopicSummary, WidgetPkgError,
+    WidgetVerifyResult,
 };
 
 #[derive(Clone)]
@@ -213,6 +214,7 @@ async fn handle_ws_socket(socket: WebSocket, bus: EventBus) {
     let (mut sender, mut receiver) = socket.split();
     let mut rx = bus.subscribe();
     let mut verify_rx = bus.verify_broker().subscribe_requests();
+    let mut notif_rx = bus.notifications().subscribe_triggers();
     let initial_hitl = bus.hitl().snapshot();
 
     let send_task = tokio::spawn(async move {
@@ -244,6 +246,14 @@ async fn handle_ws_socket(socket: WebSocket, bus: EventBus) {
                         "sampleEvent": req.sample_event,
                         "sampleState": req.sample_state,
                         "sampleConfig": req.sample_config,
+                    })).ok(),
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                    Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                },
+                res = notif_rx.recv() => match res {
+                    Ok(trigger) => serde_json::to_string(&json!({
+                        "type": "notification.fired",
+                        "notification": trigger,
                     })).ok(),
                     Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
                     Err(tokio::sync::broadcast::error::RecvError::Closed) => break,

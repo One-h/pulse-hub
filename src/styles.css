@@ -1829,7 +1829,9 @@ body.ph-canvas-interacting * {
 .secret-form input,
 .settings-section-box input[type='text'],
 .settings-section-box input:not([type]),
-.settings-section-box input[type='password'] {
+.settings-section-box input[type='password'],
+.settings-section-box input[type='number'],
+.settings-section-box input[type='time'] {
   flex: 1;
   min-width: 0;
   padding: 7px 10px;
@@ -4351,6 +4353,269 @@ body.ph-canvas-interacting iframe {
   flex-shrink: 0;
 }
 
+/* Notification Rule Engine & Card Highlight (0 FPS after finite 2-cycle attention pulse) */
+@keyframes ph-alert-pulse {
+  0% {
+    box-shadow:
+      0 0 0 0 color-mix(in srgb, var(--ph-warning) 55%, transparent),
+      var(--ph-shadow-card);
+  }
+  50% {
+    box-shadow:
+      0 0 0 6px color-mix(in srgb, var(--ph-warning) 28%, transparent),
+      var(--ph-shadow-card);
+  }
+  100% {
+    box-shadow:
+      0 0 0 2px color-mix(in srgb, var(--ph-warning) 48%, transparent),
+      var(--ph-shadow-card);
+  }
+}
+
+.widget-frame.widget-frame-alert {
+  border-color: var(--ph-warning);
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--ph-warning) 48%, transparent),
+    var(--ph-shadow-card);
+  animation: ph-alert-pulse 900ms ease-out 2;
+}
+
+.widget-alert-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--ph-warning) 55%, transparent);
+  background: color-mix(in srgb, var(--ph-warning) 18%, var(--ph-surface));
+  color: var(--ph-warning);
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.widget-alert-pill:hover {
+  background: color-mix(in srgb, var(--ph-warning) 28%, var(--ph-surface));
+}
+
+.dock-alert-badge,
+.settings-tab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 5px;
+  margin-left: 4px;
+  border-radius: 999px;
+  background: var(--ph-warning);
+  color: #111318;
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.widget-config-notif-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--ph-radius-sm);
+  background: var(--ph-surface-elevated);
+  border: 1px solid var(--ph-border);
+}
+
+.widget-config-preset-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--ph-border);
+}
+
+.widget-config-preset-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.notif-quiet-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 6px;
+  border-top: 1px dashed var(--ph-border);
+}
+
+.notif-quiet-inputs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--ph-text-xs);
+  color: var(--ph-text-secondary);
+}
+
+.notif-quiet-inputs input[type='time'] {
+  flex: 0 0 auto;
+  padding: 4px 8px;
+  font-family: var(--ph-font-mono);
+  font-size: var(--ph-text-xs);
+}
+
+.notif-filter-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--ph-radius-sm);
+  background: var(--ph-accent-soft);
+  border: 1px solid color-mix(in srgb, var(--ph-accent) 42%, transparent);
+}
+
+.notif-preset-list,
+.notif-rule-list,
+.notif-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.notif-preset-row,
+.notif-rule-card,
+.notif-history-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: var(--ph-radius-sm);
+  background: var(--ph-surface);
+  border: 1px solid var(--ph-border);
+}
+
+.notif-preset-row {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.notif-preset-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.notif-rule-card.disabled {
+  opacity: 0.65;
+}
+
+.notif-history-row.unread {
+  border-color: color-mix(in srgb, var(--ph-warning) 50%, transparent);
+  background: color-mix(in srgb, var(--ph-warning) 7%, var(--ph-surface));
+}
+
+.notif-rule-header,
+.notif-history-top,
+.notif-history-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.notif-rule-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.notif-rule-meta {
+  font-size: var(--ph-text-xs);
+  color: var(--ph-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.notif-history-body {
+  font-size: var(--ph-text-sm);
+  color: var(--ph-text-primary);
+}
+
+.notif-unread-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--ph-warning);
+  flex-shrink: 0;
+}
+
+.notif-action-tags {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.notif-editor-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: var(--ph-radius-sm);
+  background: var(--ph-surface);
+  border: 1px solid color-mix(in srgb, var(--ph-accent) 45%, transparent);
+}
+
+.notif-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.notif-topic-chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.notif-conditions-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.notif-condition-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: center;
+}
+
+.notif-actions-config {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--ph-border);
+}
+
+@media (max-width: 600px) {
+  .notif-form-grid,
+  .notif-condition-row {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* MCP Human-in-the-Loop (HITL) Inbox Badge & Tray */
 .hitl-hud-btn {
   gap: 6px;
@@ -4806,7 +5071,8 @@ select.hitl-input {
 @media (prefers-reduced-motion: reduce) {
   .hitl-hud-pulse-dot,
   .hitl-tray-dot.is-attention,
-  .hitl-attention-dot {
+  .hitl-attention-dot,
+  .widget-frame.widget-frame-alert {
     animation: none;
   }
 }

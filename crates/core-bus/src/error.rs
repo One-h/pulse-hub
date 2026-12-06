@@ -31,6 +31,8 @@ pub enum BusError {
     HttpStatus { status: u16, message: String },
     #[error("invalid canvas operation: {0}")]
     InvalidCanvas(String),
+    #[error("notification rule '{0}' not found")]
+    NotificationRuleNotFound(String),
     #[error("HITL request '{0}' not found or already resolved")]
     HitlNotFound(String),
     #[error("HITL operation conflict: {0}")]
