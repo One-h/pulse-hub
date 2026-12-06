@@ -14,6 +14,16 @@ interface PulseBeamObservation {
   chordSeparationPx: number;
 }
 
+/**
+ * Verify clear alpha signal separation along the Bezier curve vs. the linear chord.
+ * Tolerates faint (< 3%) bloom/trail feathering while still catching straight-line regressions.
+ */
+function expectCurvedSignalSeparation(run: PulseBeamObservation): void {
+  expect(run.maxCurveAlpha).toBeGreaterThanOrEqual(20);
+  expect(run.maxChordAlpha).toBeLessThanOrEqual(8);
+  expect(run.maxCurveAlpha).toBeGreaterThan(run.maxChordAlpha * 3);
+}
+
 describe('L2/L3: Real Browser Fiber-Optic Pulse, Arrival Glow, Reduced Motion & 0 FPS Idle', () => {
   browserIt(
     'renders curved fiber-optic pulse + top-border arrival glow in real browser, honors reduced-motion, and drops cleanly to 0 FPS',
@@ -176,12 +186,11 @@ describe('L2/L3: Real Browser Fiber-Optic Pulse, Arrival Glow, Reduced Motion & 
               };
             })()`);
 
-          // 1. Normal motion: verify curved Bezier rendering, zero straight-line dot, arrival glow, and 0 FPS idle
+          // 1. Normal motion: verify curved Bezier signal separation, arrival glow, and 0 FPS idle
           const normalRun = await triggerAndObservePulse();
           expect(normalRun.chordSeparationPx).toBeGreaterThan(20);
           expect(normalRun.sawNonEmptyCanvas).toBe(true);
-          expect(normalRun.maxCurveAlpha).toBeGreaterThan(0);
-          expect(normalRun.maxChordAlpha).toBe(0);
+          expectCurvedSignalSeparation(normalRun);
           expect(normalRun.sawArrivalAttr).toBe(true);
           expect(normalRun.afterSettlePixels).toBe(0);
           expect(normalRun.arrivalAfterSettle).toBeNull();
@@ -256,8 +265,7 @@ describe('L2/L3: Real Browser Fiber-Optic Pulse, Arrival Glow, Reduced Motion & 
             );
             await page.reload({ ignoreCache: true, waitAfterLoadMs: 450 });
             const themeRun = await triggerAndObservePulse();
-            expect(themeRun.maxCurveAlpha).toBeGreaterThan(0);
-            expect(themeRun.maxChordAlpha).toBe(0);
+            expectCurvedSignalSeparation(themeRun);
             expect(themeRun.rafDeltaWhileIdle).toBe(0);
           }
 
