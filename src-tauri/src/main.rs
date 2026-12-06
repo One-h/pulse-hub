@@ -4,12 +4,14 @@ use core_bus::{
     bind_local_listener, build_bus_router, BusServerState, EncryptedSqliteSecretResolver, EventBus,
     NetworkProxy, StateStore,
 };
-use core_protocol::{build_mcp_router, McpServer};
-use serde::Serialize;
+use core_protocol::{build_mcp_router, AcpAgentConfig, AcpClient, McpServer};
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 use tauri::{Emitter, Manager, State, WindowEvent};
+use tokio::sync::Mutex as AsyncMutex;
 use tower_http::cors::{Any, CorsLayer};
 use tracing::{info, warn};
 use uuid::Uuid;
@@ -35,9 +37,35 @@ struct WidgetBundleDto {
     layout: Option<CanvasLayoutItem>,
 }
 
+struct ActiveAcpSession {
+    client: AcpClient,
+    command: String,
+    session_id: String,
+    last_active: Instant,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AcpStatusDto {
+    connected: bool,
+    command: Option<String>,
+    session_id: Option<String>,
+    mcp_url: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AcpConnectArgs {
+    command: String,
+    #[serde(default)]
+    args: Vec<String>,
+    cwd: Option<String>,
+}
+
 struct AppContext {
     bus: EventBus,
     secrets: Arc<EncryptedSqliteSecretResolver>,
+    acp: Arc<AsyncMutex<Option<ActiveAcpSession>>>,
     runtime: RuntimeInfo,
     export_dir: PathBuf,
 }
@@ -142,6 +170,134 @@ fn delete_secret(ctx: State<'_, AppContext>, key: String) -> Result<bool, String
 #[tauri::command]
 fn list_secret_keys(ctx: State<'_, AppContext>) -> Result<Vec<String>, String> {
     ctx.secrets.list_secret_keys().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn preview_widget_zip(bytes: Vec<u8>) -> Result<WidgetPackage, String> {
+    WidgetPackage::import_zip_bytes(&bytes).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn import_widget_zip(ctx: State<'_, AppContext>, bytes: Vec<u8>) -> Result<WidgetPackage, String> {
+    let pkg = WidgetPackage::import_zip_bytes(&bytes).map_err(|e| e.to_string())?;
+    ctx.bus
+        .store()
+        .upsert_widget(&pkg, EventBus::now_ms())
+        .map_err(|e| e.to_string())?;
+    ctx.bus
+        .schedule_widget_sources(&pkg)
+        .map_err(|e| e.to_string())?;
+    ctx.bus.publish(
+        "hub.widget.updated",
+        json!({ "widgetId": pkg.manifest.id }),
+        "ui:import",
+    );
+    Ok(pkg)
+}
+
+#[tauri::command]
+fn delete_widget(
+    ctx: State<'_, AppContext>,
+    widget_id: String,
+    confirmed: bool,
+) -> Result<bool, String> {
+    if !confirmed {
+        return Err("widget deletion requires explicit confirmation".into());
+    }
+    ctx.bus.stop_widget_sources(&widget_id);
+    let deleted = ctx
+        .bus
+        .store()
+        .delete_widget(&widget_id)
+        .map_err(|e| e.to_string())?;
+    ctx.bus.publish(
+        "hub.widget.deleted",
+        json!({ "widgetId": widget_id }),
+        "ui:delete",
+    );
+    Ok(deleted)
+}
+
+#[tauri::command]
+async fn acp_status(ctx: State<'_, AppContext>) -> Result<AcpStatusDto, String> {
+    let guard = ctx.acp.lock().await;
+    Ok(match guard.as_ref() {
+        Some(sess) => AcpStatusDto {
+            connected: true,
+            command: Some(sess.command.clone()),
+            session_id: Some(sess.session_id.clone()),
+            mcp_url: ctx.runtime.mcp_url.clone(),
+        },
+        None => AcpStatusDto {
+            connected: false,
+            command: None,
+            session_id: None,
+            mcp_url: ctx.runtime.mcp_url.clone(),
+        },
+    })
+}
+
+#[tauri::command]
+async fn acp_connect(
+    ctx: State<'_, AppContext>,
+    args: AcpConnectArgs,
+) -> Result<AcpStatusDto, String> {
+    let mut guard = ctx.acp.lock().await;
+    if let Some(prev) = guard.take() {
+        let _ = prev.client.shutdown().await;
+    }
+
+    let cwd = args.cwd.unwrap_or_else(|| {
+        std::env::current_dir()
+            .unwrap_or_else(|_| PathBuf::from("."))
+            .to_string_lossy()
+            .to_string()
+    });
+    let config = AcpAgentConfig {
+        command: args.command.clone(),
+        args: args.args,
+        cwd: cwd.clone(),
+    };
+
+    let mut client = AcpClient::spawn(&config).await.map_err(|e| e.to_string())?;
+    client.initialize().await.map_err(|e| e.to_string())?;
+    let session_id = client
+        .start_session(&cwd, &ctx.runtime.mcp_url, &ctx.runtime.token)
+        .await
+        .map_err(|e| e.to_string())?;
+
+    *guard = Some(ActiveAcpSession {
+        client,
+        command: args.command.clone(),
+        session_id: session_id.clone(),
+        last_active: Instant::now(),
+    });
+
+    Ok(AcpStatusDto {
+        connected: true,
+        command: Some(args.command),
+        session_id: Some(session_id),
+        mcp_url: ctx.runtime.mcp_url.clone(),
+    })
+}
+
+#[tauri::command]
+async fn acp_prompt(ctx: State<'_, AppContext>, text: String) -> Result<Value, String> {
+    let mut guard = ctx.acp.lock().await;
+    let sess = guard
+        .as_mut()
+        .ok_or_else(|| "ACP agent is not connected".to_string())?;
+    sess.last_active = Instant::now();
+    sess.client.prompt(&text).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn acp_disconnect(ctx: State<'_, AppContext>) -> Result<(), String> {
+    let mut guard = ctx.acp.lock().await;
+    if let Some(prev) = guard.take() {
+        let _ = prev.client.shutdown().await;
+    }
+    Ok(())
 }
 
 fn seed_default_widgets(bus: &EventBus) {
@@ -355,8 +511,28 @@ fn main() {
     let mcp_url = format!("http://{bound_addr}/mcp");
     info!(%base_url, %mcp_url, "Pulse Hub local Push + MCP server ready");
 
+    let acp: Arc<AsyncMutex<Option<ActiveAcpSession>>> = Arc::new(AsyncMutex::new(None));
+    let acp_reaper = acp.clone();
+
     std::thread::spawn(move || {
         rt.block_on(async move {
+            // Reap idle ACP agent subprocesses after 10 minutes (0 MB idle guardrail)
+            tokio::spawn(async move {
+                let mut ticker = tokio::time::interval(Duration::from_secs(60));
+                loop {
+                    ticker.tick().await;
+                    let mut guard = acp_reaper.lock().await;
+                    if let Some(sess) = guard.as_ref() {
+                        if sess.last_active.elapsed() > Duration::from_secs(600) {
+                            if let Some(old) = guard.take() {
+                                info!(command = %old.command, "reaping idle ACP agent subprocess");
+                                let _ = old.client.shutdown().await;
+                            }
+                        }
+                    }
+                }
+            });
+
             if let Err(err) = axum::serve(listener, app_router).await {
                 warn!(error = %err, "local axum server exited");
             }
@@ -366,6 +542,7 @@ fn main() {
     let ctx = AppContext {
         bus: bus.clone(),
         secrets,
+        acp,
         runtime: RuntimeInfo {
             base_url,
             ws_url,
@@ -399,7 +576,14 @@ fn main() {
             set_window_hidden,
             set_secret,
             delete_secret,
-            list_secret_keys
+            list_secret_keys,
+            preview_widget_zip,
+            import_widget_zip,
+            delete_widget,
+            acp_status,
+            acp_connect,
+            acp_prompt,
+            acp_disconnect
         ])
         .run(tauri::generate_context!())
         .expect("error while running Pulse Hub");

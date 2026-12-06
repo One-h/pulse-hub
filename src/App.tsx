@@ -2,7 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { runLogicInSandbox } from './canvas-runtime/WorkerHost';
-import { HybridCanvas } from './components/HybridCanvas';
+import { AcpDrawer } from './components/AcpDrawer';
+import { HybridCanvas, type PulseSignal } from './components/HybridCanvas';
+import { ImportModal } from './components/ImportModal';
+import { SecretsModal } from './components/SecretsModal';
 import type {
   BusEvent,
   CanvasLayoutItem,
@@ -16,6 +19,17 @@ export const App: React.FC = () => {
   const [states, setStates] = useState<Record<string, Record<string, unknown>>>({});
   const [windowHidden, setWindowHidden] = useState(false);
   const [bootstrapError, setBootstrapError] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const [pulseSignal, setPulseSignal] = useState<PulseSignal | null>(null);
+
+  const [acpOpen, setAcpOpen] = useState(false);
+  const [secretsOpen, setSecretsOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    window.setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 3200);
+  };
 
   const loadWidgets = async () => {
     try {
@@ -34,6 +48,17 @@ export const App: React.FC = () => {
   };
 
   useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setAcpOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  useEffect(() => {
     let ws: WebSocket | null = null;
     let unlistenVisibility: (() => void) | null = null;
 
@@ -46,7 +71,11 @@ export const App: React.FC = () => {
         ws = new WebSocket(info.wsUrl);
         ws.onmessage = async (msg) => {
           const event = JSON.parse(String(msg.data)) as BusEvent;
-          if (event.topic === 'hub.widget.updated' || event.topic === 'hub.widget.deleted') {
+          if (
+            event.topic === 'hub.widget.updated' ||
+            event.topic === 'hub.widget.deleted' ||
+            event.topic === 'hub.layout.updated'
+          ) {
             await loadWidgets();
             return;
           }
@@ -56,6 +85,13 @@ export const App: React.FC = () => {
               const id = b.package.manifest.id;
               if (!b.package.manifest.topics.includes(event.topic)) continue;
               const logicCode = b.package.logicJs;
+
+              setPulseSignal({
+                id: Date.now() + Math.random(),
+                widgetId: id,
+                color: '#38bdf8',
+              });
+
               if (!logicCode) continue;
 
               setStates((prev) => {
@@ -99,6 +135,27 @@ export const App: React.FC = () => {
     void invoke('save_layout', { item }).catch(() => {});
   };
 
+  const handleExportWidget = async (widgetId: string) => {
+    try {
+      const exportedPath = await invoke<string>('export_widget_package', { widgetId });
+      showToast(`已导出分享包：${exportedPath}`);
+    } catch (err) {
+      showToast(`导出失败：${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
+
+  const handleDeleteWidget = async (widgetId: string) => {
+    const ok = window.confirm(`确认删除卡片 "${widgetId}" 及其本地状态？`);
+    if (!ok) return;
+    try {
+      await invoke('delete_widget', { widgetId, confirmed: true });
+      await loadWidgets();
+      showToast(`已删除卡片 ${widgetId}`);
+    } catch (err) {
+      showToast(`删除失败：${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
+
   const simulatePush = async () => {
     if (!runtime) return;
     const val = Math.floor(20 + Math.random() * 75);
@@ -109,6 +166,18 @@ export const App: React.FC = () => {
         Authorization: `Bearer ${runtime.token}`,
       },
       body: JSON.stringify({ value: val, status: val >= 80 ? 'error' : 'ok' }),
+    });
+    await fetch(`${runtime.baseUrl}/api/v1/push/system.metrics`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${runtime.token}`,
+      },
+      body: JSON.stringify({
+        service: 'Pulse Core',
+        status: val >= 80 ? 'degraded' : 'healthy',
+        latencyMs: Math.floor(4 + Math.random() * 25),
+      }),
     });
   };
 
@@ -129,16 +198,47 @@ export const App: React.FC = () => {
           )}
         </div>
         <div className="hud-actions">
+          <button type="button" onClick={() => setImportOpen(true)} disabled={!runtime}>
+            导入插件
+          </button>
+          <button type="button" onClick={() => setSecretsOpen(true)} disabled={!runtime}>
+            密钥库
+          </button>
           <button type="button" onClick={() => void simulatePush()} disabled={!runtime}>
             Test Push
           </button>
+          <button
+            type="button"
+            className="primary-btn"
+            onClick={() => setAcpOpen((prev) => !prev)}
+            title="快捷键 Cmd/Ctrl + K"
+          >
+            Agent (ACP)
+          </button>
         </div>
       </header>
+
+      {toast && <div className="hud-toast">{toast}</div>}
+
       <HybridCanvas
         bundles={bundles}
         states={states}
         windowHidden={windowHidden}
+        pulseSignal={pulseSignal}
         onLayoutChange={handleLayoutChange}
+        onExportWidget={(id) => void handleExportWidget(id)}
+        onDeleteWidget={(id) => void handleDeleteWidget(id)}
+      />
+
+      <AcpDrawer open={acpOpen} runtime={runtime} onClose={() => setAcpOpen(false)} />
+      <SecretsModal open={secretsOpen} onClose={() => setSecretsOpen(false)} />
+      <ImportModal
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        onInstalled={() => {
+          void loadWidgets();
+          showToast('插件包已校验并安装上墙');
+        }}
       />
     </div>
   );

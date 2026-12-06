@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   panViewport,
   snapToGrid,
@@ -10,18 +10,30 @@ import type { CanvasLayoutItem, WidgetBundleDto } from '../generated/protocol';
 import { CanvasCard } from './CanvasCard';
 import { SchemaCard } from './SchemaCard';
 
+export interface PulseSignal {
+  id: number;
+  widgetId: string;
+  color: string;
+}
+
 interface HybridCanvasProps {
   bundles: WidgetBundleDto[];
   states: Record<string, Record<string, unknown>>;
   windowHidden: boolean;
+  pulseSignal: PulseSignal | null;
   onLayoutChange: (item: CanvasLayoutItem) => void;
+  onExportWidget: (widgetId: string) => void;
+  onDeleteWidget: (widgetId: string) => void;
 }
 
 export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   bundles,
   states,
   windowHidden,
+  pulseSignal,
   onLayoutChange,
+  onExportWidget,
+  onDeleteWidget,
 }) => {
   const [viewport, setViewport] = useState<ViewportState>({
     offsetX: 0,
@@ -39,6 +51,82 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
     h: number;
     zIndex: number;
   } | null>(null);
+
+  const bgCanvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  // Layer 1: Global ambient & data-pulse beam Canvas (strictly On-Demand RAF -> 0 FPS when idle)
+  useEffect(() => {
+    if (!pulseSignal || windowHidden) return;
+    const canvas = bgCanvasRef.current;
+    if (!canvas) return;
+
+    const targetIdx = bundles.findIndex((b) => b.package.manifest.id === pulseSignal.widgetId);
+    if (targetIdx === -1) return;
+    const targetBundle = bundles[targetIdx];
+    const layout = targetBundle.layout ?? {
+      widgetId: pulseSignal.widgetId,
+      x: 60 + targetIdx * 380,
+      y: 80,
+      w: targetBundle.package.manifest.defaultSize.w,
+      h: targetBundle.package.manifest.defaultSize.h,
+      visible: true,
+      zIndex: targetIdx + 1,
+    };
+
+    const dpr = window.devicePixelRatio || 1;
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const startX = w / 2;
+    const startY = 34;
+    const endX = viewport.offsetX + (layout.x + layout.w / 2) * viewport.scale;
+    const endY = viewport.offsetY + (layout.y + 14) * viewport.scale;
+
+    let rafId = 0;
+    const durationMs = 520;
+    const t0 = performance.now();
+
+    const frame = (now: number) => {
+      const progress = Math.min(1, (now - t0) / durationMs);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+
+      ctx.strokeStyle = pulseSignal.color;
+      ctx.lineWidth = 2;
+      ctx.globalAlpha = (1 - progress) * 0.75;
+      ctx.beginPath();
+      ctx.moveTo(startX, startY);
+      const midY = (startY + endY) / 2;
+      ctx.bezierCurveTo(startX, midY, endX, midY, endX, endY);
+      ctx.stroke();
+
+      // Traveling pulse dot along curve
+      const curX = startX + (endX - startX) * progress;
+      const curY = startY + (endY - startY) * progress;
+      ctx.fillStyle = pulseSignal.color;
+      ctx.globalAlpha = 1 - progress * 0.6;
+      ctx.beginPath();
+      ctx.arc(curX, curY, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+
+      if (progress < 1) {
+        rafId = window.requestAnimationFrame(frame);
+      } else {
+        ctx.clearRect(0, 0, w, h);
+      }
+    };
+
+    rafId = window.requestAnimationFrame(frame);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      ctx.clearRect(0, 0, w, h);
+    };
+  }, [pulseSignal, windowHidden, bundles, viewport]);
 
   const handleWheel: React.WheelEventHandler<HTMLDivElement> = (e) => {
     e.preventDefault();
@@ -84,6 +172,8 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
     >
+      <canvas ref={bgCanvasRef} className="global-pulse-canvas" />
+
       <div
         className="hybrid-canvas-stage"
         style={{ transform: toCssTransform(viewport) }}
@@ -131,7 +221,25 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
                 }}
               >
                 <span>{bundle.package.manifest.name}</span>
-                <span className="widget-kind-tag">{bundle.package.manifest.renderer}</span>
+                <div className="widget-bar-actions" onPointerDown={(e) => e.stopPropagation()}>
+                  <span className="widget-kind-tag">{bundle.package.manifest.renderer}</span>
+                  <button
+                    type="button"
+                    className="mini-btn"
+                    title="导出 .pulsewidget 插件包"
+                    onClick={() => onExportWidget(id)}
+                  >
+                    ↗
+                  </button>
+                  <button
+                    type="button"
+                    className="mini-btn mini-btn-danger"
+                    title="删除卡片"
+                    onClick={() => onDeleteWidget(id)}
+                  >
+                    ×
+                  </button>
+                </div>
               </div>
               <div className="widget-content" style={{ width: layout.w, height: layout.h }}>
                 {bundle.package.manifest.renderer === 'canvas-worker' ? (
@@ -142,6 +250,16 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
                     height={layout.h}
                     state={widgetState}
                     windowHidden={windowHidden}
+                  />
+                ) : bundle.package.manifest.renderer === 'svg' ? (
+                  <div
+                    className="svg-card-wrap"
+                    dangerouslySetInnerHTML={{
+                      __html:
+                        typeof widgetState.svg === 'string'
+                          ? widgetState.svg
+                          : '<svg viewBox="0 0 200 100" width="100%" height="100%"><text x="16" y="54" fill="#94a3b8" font-size="13">SVG Widget Ready</text></svg>',
+                    }}
                   />
                 ) : (
                   <SchemaCard title={bundle.package.manifest.name} state={widgetState} />
