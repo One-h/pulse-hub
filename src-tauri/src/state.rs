@@ -1,15 +1,14 @@
 use crate::edge_geometry::{EdgeWindowPlacement, WindowGeometrySnapshot, WindowPresentationMode};
 use core_bus::{EncryptedSqliteSecretResolver, EventBus};
-use core_protocol::AcpClient;
+use core_protocol::AcpSessionPool;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Instant;
-use tokio::sync::Mutex as AsyncMutex;
 use widget_pkg::{
-    CanvasLayoutItem, DesktopSettings, EdgeDirection, WidgetConfigRecord, WidgetPackage,
-    WidgetStateRecord,
+    AcpPermissionDecision, CanvasLayoutItem, DesktopSettings, EdgeDirection, WidgetConfigRecord,
+    WidgetPackage, WidgetStateRecord,
 };
 
 #[derive(Clone, Serialize)]
@@ -30,14 +29,6 @@ pub struct WidgetBundleDto {
     pub config: Option<WidgetConfigRecord>,
 }
 
-pub struct ActiveAcpSession {
-    pub client: AcpClient,
-    pub command: String,
-    pub engine: Option<&'static str>,
-    pub session_id: String,
-    pub last_active: Instant,
-}
-
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AcpStatusDto {
@@ -50,10 +41,59 @@ pub struct AcpStatusDto {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AcpConnectArgs {
+    pub session_id: Option<String>,
     pub command: String,
     #[serde(default)]
     pub args: Vec<String>,
     pub cwd: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpCreateSessionArgs {
+    pub session_id: Option<String>,
+    pub canvas_id: Option<String>,
+    pub title: Option<String>,
+    pub engine: String,
+    pub command: Option<String>,
+    #[serde(default)]
+    pub args: Vec<String>,
+    pub cwd: String,
+    pub x: Option<f64>,
+    pub y: Option<f64>,
+    pub w: Option<u32>,
+    pub h: Option<u32>,
+    pub z_index: Option<i32>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpUpdateSessionLayoutArgs {
+    pub session_id: String,
+    pub canvas_id: String,
+    pub x: f64,
+    pub y: f64,
+    pub w: u32,
+    pub h: u32,
+    pub visible: Option<bool>,
+    pub z_index: Option<i32>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpUpdateSessionConfigArgs {
+    pub session_id: String,
+    pub title: Option<String>,
+    pub engine: Option<String>,
+    pub cwd: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpRespondPermissionArgs {
+    pub session_id: String,
+    pub request_id: String,
+    pub decision: AcpPermissionDecision,
 }
 
 #[derive(Clone, Serialize, Default)]
@@ -107,7 +147,7 @@ pub struct DesktopStateDto {
 pub struct AppContext {
     pub bus: EventBus,
     pub secrets: Arc<EncryptedSqliteSecretResolver>,
-    pub acp: Arc<AsyncMutex<Option<ActiveAcpSession>>>,
+    pub acp_pool: Arc<AcpSessionPool>,
     pub runtime: RuntimeInfo,
     pub widgets_dir: PathBuf,
     pub export_dir: PathBuf,

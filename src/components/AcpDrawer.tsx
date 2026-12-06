@@ -19,13 +19,16 @@ interface AcpStatusDto {
   mcpUrl: string;
 }
 
-type AcpEventPayload =
+const DRAWER_SESSION_ID = 'acp-drawer';
+
+type AcpEventPayload = { sessionId?: string } & (
   | { kind: 'textChunk'; text: string }
   | { kind: 'thoughtChunk'; text: string }
   | { kind: 'toolCall'; title: string; status: string }
   | { kind: 'permissionApproved'; title: string }
-  | { kind: 'turnFinished'; stop_reason: string }
-  | { kind: 'error'; message: string };
+  | { kind: 'turnFinished'; stop_reason?: string; stopReason?: string }
+  | { kind: 'error'; message: string }
+);
 
 interface ChatMessage {
   role: 'user' | 'agent' | 'system';
@@ -73,7 +76,7 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
 
     if (!forceReconnect && connState === 'ready' && connectedAgentId === activeSpec.id) {
       try {
-        const s = await invoke<AcpStatusDto>('acp_status');
+        const s = await invoke<AcpStatusDto>('acp_status', { sessionId: DRAWER_SESSION_ID });
         if (s.connected) return true;
       } catch {
         // Fall through to reconnect
@@ -88,7 +91,11 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
       setConnState('connecting');
       try {
         await invoke<AcpStatusDto>('acp_connect', {
-          args: { command: activeSpec.command, args: activeSpec.args },
+          args: {
+            sessionId: DRAWER_SESSION_ID,
+            command: activeSpec.command,
+            args: activeSpec.args,
+          },
         });
         setConnectedAgentId(activeSpec.id);
         setConnState('ready');
@@ -129,6 +136,7 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
     let unlisten: (() => void) | null = null;
     void listen<AcpEventPayload>('acp-event', (ev) => {
       const payload = ev.payload;
+      if (payload.sessionId && payload.sessionId !== DRAWER_SESSION_ID) return;
       if (payload.kind === 'textChunk') {
         setMessages((prev) => {
           const last = prev[prev.length - 1];
@@ -214,7 +222,7 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
     try {
       const ok = await ensureConnected(false);
       if (!ok) return;
-      await invoke<unknown>('acp_prompt', { text: wirePrompt });
+      await invoke<unknown>('acp_prompt', { sessionId: DRAWER_SESSION_ID, text: wirePrompt });
     } catch (err) {
       setConnState('idle');
       const feedback = formatErrorFeedback('消息发送失败', err);

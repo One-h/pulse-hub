@@ -426,3 +426,32 @@ export interface HitlInboxSnapshot {
   totalCount: number;
   hasAttention: boolean;
 }
+
+export type AcpSessionStatus = 'idle' | 'running' | 'waiting' | 'done' | 'error';
+export type AcpPermissionDecision = 'allow_once' | 'allow_session' | 'reject';
+
+export interface AcpPermissionOption {
+  optionId: string;
+  name: string;
+  kind: string;
+}
+
+export interface AcpSessionCardRecord {
+  sessionId: string;
+  canvasId: string;
+  title: string;
+  engine: string;
+  command?: string | null;
+  args?: string[];
+  cwd: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  visible: boolean;
+  zIndex: number;
+  status: AcpSessionStatus;
+  lastError?: string | null;
+  createdAt: number;
+  updatedAt: number;
+}
