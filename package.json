@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint src tests scripts",
     "schema:check": "node scripts/check-schema-sync.mjs",
+    "evidence:capture": "node scripts/capture-evidence.mjs",
     "test": "vitest run"
   },
   "dependencies": {

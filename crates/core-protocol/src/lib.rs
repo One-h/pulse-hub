@@ -7,27 +7,65 @@ pub use acp::{
     DetectedAcpAgent,
 };
 pub use layout::{compute_auto_layout, AutoLayoutStrategy};
-pub use mcp::{build_mcp_router, JsonRpcRequest, JsonRpcResponse, McpError, McpServer};
+pub use mcp::{
+    build_mcp_router, JsonRpcRequest, JsonRpcResponse, McpError, McpServer, SandboxVerifier,
+};
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use async_trait::async_trait;
     use core_bus::{EventBus, MemorySecretResolver, NetworkProxy, StateStore};
     use serde_json::json;
-    use std::sync::Arc;
-    use widget_pkg::{RendererKind, WidgetManifest, WidgetPackage, WidgetPermissions, WidgetSize};
+    use std::sync::{Arc, Mutex};
+    use widget_pkg::{
+        RendererKind, SandboxVerifyRequest, WidgetManifest, WidgetPackage, WidgetPermissions,
+        WidgetSize, WidgetVerifyResult,
+    };
+
+    struct StubVerifier {
+        captured: Mutex<Vec<SandboxVerifyRequest>>,
+        result: WidgetVerifyResult,
+    }
+
+    #[async_trait]
+    impl SandboxVerifier for StubVerifier {
+        async fn verify(&self, req: SandboxVerifyRequest) -> WidgetVerifyResult {
+            let id = req.package.manifest.id.clone();
+            self.captured.lock().expect("lock").push(req);
+            let mut out = self.result.clone();
+            out.id = id;
+            out
+        }
+    }
 
     fn test_mcp_server() -> (McpServer, EventBus) {
         let store = StateStore::open_in_memory().expect("store");
         let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
         let bus = EventBus::new(store, proxy);
         let export_dir = std::env::temp_dir().join("pulse-hub-test-exports");
-        let mcp = McpServer::new(bus.clone(), export_dir, "mcp-tok".into());
+        let verifier = Arc::new(StubVerifier {
+            captured: Mutex::new(Vec::new()),
+            result: WidgetVerifyResult {
+                passed: true,
+                valid: true,
+                id: String::new(),
+                frame_duration_ms: 0.42,
+                within_frame_budget: true,
+                runtime_error: None,
+                warning: None,
+                static_passed: true,
+                sandbox_executed: true,
+                logic_duration_ms: Some(0.18),
+                needs_next_frame: Some(false),
+            },
+        });
+        let mcp = McpServer::with_verifier(bus.clone(), export_dir, "mcp-tok".into(), verifier);
         (mcp, bus)
     }
 
-    #[test]
-    fn mcp_write_verify_list_export_and_delete_guardrail() {
+    #[tokio::test]
+    async fn mcp_write_verify_list_export_and_delete_guardrail() {
         let (mcp, bus) = test_mcp_server();
         let pkg = WidgetPackage {
             manifest: WidgetManifest {
@@ -51,51 +89,172 @@ mod tests {
         };
 
         // 1. Verify
-        let verify_resp = mcp.handle_rpc(JsonRpcRequest {
-            jsonrpc: "2.0".into(),
-            id: Some(json!(1)),
-            method: "tools/call".into(),
-            params: json!({ "name": "widget.verify", "arguments": { "package": pkg } }),
-        });
+        let verify_resp = mcp
+            .handle_rpc(JsonRpcRequest {
+                jsonrpc: "2.0".into(),
+                id: Some(json!(1)),
+                method: "tools/call".into(),
+                params: json!({ "name": "widget.verify", "arguments": { "package": pkg } }),
+            })
+            .await;
         assert!(verify_resp.error.is_none());
+        let verify_sc = &verify_resp.result.expect("result")["structuredContent"];
+        assert_eq!(verify_sc["passed"], true);
+        assert_eq!(verify_sc["withinFrameBudget"], true);
 
         // 2. Write
-        let write_resp = mcp.handle_rpc(JsonRpcRequest {
-            jsonrpc: "2.0".into(),
-            id: Some(json!(2)),
-            method: "tools/call".into(),
-            params: json!({ "name": "widget.write", "arguments": { "package": pkg } }),
-        });
+        let write_resp = mcp
+            .handle_rpc(JsonRpcRequest {
+                jsonrpc: "2.0".into(),
+                id: Some(json!(2)),
+                method: "tools/call".into(),
+                params: json!({ "name": "widget.write", "arguments": { "package": pkg } }),
+            })
+            .await;
         assert!(write_resp.error.is_none());
         assert_eq!(bus.store().list_widgets().expect("list").len(), 1);
 
         // 3. Export .pulsewidget
-        let export_resp = mcp.handle_rpc(JsonRpcRequest {
-            jsonrpc: "2.0".into(),
-            id: Some(json!(3)),
-            method: "tools/call".into(),
-            params: json!({ "name": "widget.export", "arguments": { "id": "com.pulsehub.radar" } }),
-        });
+        let export_resp = mcp
+            .handle_rpc(JsonRpcRequest {
+                jsonrpc: "2.0".into(),
+                id: Some(json!(3)),
+                method: "tools/call".into(),
+                params: json!({ "name": "widget.export", "arguments": { "id": "com.pulsehub.radar" } }),
+            })
+            .await;
         assert!(export_resp.error.is_none());
 
         // 4. Delete without confirmation MUST fail
-        let delete_unconfirmed = mcp.handle_rpc(JsonRpcRequest {
-            jsonrpc: "2.0".into(),
-            id: Some(json!(4)),
-            method: "tools/call".into(),
-            params: json!({ "name": "widget.delete", "arguments": { "id": "com.pulsehub.radar", "confirmed": false } }),
-        });
+        let delete_unconfirmed = mcp
+            .handle_rpc(JsonRpcRequest {
+                jsonrpc: "2.0".into(),
+                id: Some(json!(4)),
+                method: "tools/call".into(),
+                params: json!({ "name": "widget.delete", "arguments": { "id": "com.pulsehub.radar", "confirmed": false } }),
+            })
+            .await;
         assert!(delete_unconfirmed.error.is_some());
 
         // 5. Delete with confirmation succeeds
-        let delete_ok = mcp.handle_rpc(JsonRpcRequest {
-            jsonrpc: "2.0".into(),
-            id: Some(json!(5)),
-            method: "tools/call".into(),
-            params: json!({ "name": "widget.delete", "arguments": { "id": "com.pulsehub.radar", "confirmed": true } }),
-        });
+        let delete_ok = mcp
+            .handle_rpc(JsonRpcRequest {
+                jsonrpc: "2.0".into(),
+                id: Some(json!(5)),
+                method: "tools/call".into(),
+                params: json!({ "name": "widget.delete", "arguments": { "id": "com.pulsehub.radar", "confirmed": true } }),
+            })
+            .await;
         assert!(delete_ok.error.is_none());
         assert!(bus.store().list_widgets().expect("list").is_empty());
+    }
+
+    #[tokio::test]
+    async fn mcp_widget_verify_returns_structured_error_for_static_violation_and_feeds_bus_sample()
+    {
+        let store = StateStore::open_in_memory().expect("store");
+        let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
+        let bus = EventBus::new(store, proxy);
+        bus.publish(
+            "ci.build",
+            json!({ "build": 77, "status": "ok" }),
+            "push:http",
+        );
+
+        let verifier = Arc::new(StubVerifier {
+            captured: Mutex::new(Vec::new()),
+            result: WidgetVerifyResult {
+                passed: true,
+                valid: true,
+                id: String::new(),
+                frame_duration_ms: 0.9,
+                within_frame_budget: true,
+                runtime_error: None,
+                warning: None,
+                static_passed: true,
+                sandbox_executed: true,
+                logic_duration_ms: Some(0.2),
+                needs_next_frame: Some(true),
+            },
+        });
+        let mcp = McpServer::with_verifier(
+            bus,
+            std::env::temp_dir().join("pulse-hub-test-exports"),
+            "mcp-tok".into(),
+            verifier.clone(),
+        );
+
+        let unsafe_pkg = WidgetPackage {
+            manifest: WidgetManifest {
+                schema_version: "1.0".into(),
+                id: "com.pulsehub.unsafe".into(),
+                name: "Unsafe".into(),
+                version: "0.1.0".into(),
+                author: "agent".into(),
+                renderer: RendererKind::CanvasWorker,
+                default_size: WidgetSize { w: 300, h: 160 },
+                topics: vec!["ci.build".into()],
+                sources: vec![],
+                permissions: WidgetPermissions::default(),
+                config_schema: json!({}),
+                actions: vec![],
+            },
+            logic_js: Some("export function onEvent() { return eval('1+1'); }".into()),
+            view_js: "export function render() { return false; }".into(),
+        };
+
+        let unsafe_resp = mcp
+            .handle_rpc(JsonRpcRequest {
+                jsonrpc: "2.0".into(),
+                id: Some(json!(11)),
+                method: "tools/call".into(),
+                params: json!({ "name": "widget.verify", "arguments": { "package": unsafe_pkg } }),
+            })
+            .await;
+        assert!(unsafe_resp.error.is_none());
+        let sc = &unsafe_resp.result.expect("res")["structuredContent"];
+        assert_eq!(sc["passed"], false);
+        assert_eq!(sc["staticPassed"], false);
+        assert!(sc["runtimeError"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("eval()"));
+        assert!(verifier.captured.lock().expect("lock").is_empty());
+
+        let valid_pkg = WidgetPackage {
+            manifest: WidgetManifest {
+                schema_version: "1.0".into(),
+                id: "com.pulsehub.sample-feed".into(),
+                name: "Feed".into(),
+                version: "0.1.0".into(),
+                author: "agent".into(),
+                renderer: RendererKind::CanvasWorker,
+                default_size: WidgetSize { w: 300, h: 160 },
+                topics: vec!["ci.build".into()],
+                sources: vec![],
+                permissions: WidgetPermissions::default(),
+                config_schema: json!({}),
+                actions: vec![],
+            },
+            logic_js: Some(
+                "export function onEvent(e, s) { return { ...s, build: e.payload.build }; }".into(),
+            ),
+            view_js: "export function render() { return false; }".into(),
+        };
+
+        let valid_resp = mcp
+            .handle_rpc(JsonRpcRequest {
+                jsonrpc: "2.0".into(),
+                id: Some(json!(12)),
+                method: "tools/call".into(),
+                params: json!({ "name": "widget.verify", "arguments": { "package": valid_pkg } }),
+            })
+            .await;
+        assert!(valid_resp.error.is_none());
+        let captured = verifier.captured.lock().expect("lock");
+        assert_eq!(captured.len(), 1);
+        assert_eq!(captured[0].sample_event.topic, "ci.build");
+        assert_eq!(captured[0].sample_event.payload["build"], 77);
     }
 
     #[test]
@@ -114,29 +273,33 @@ mod tests {
         );
     }
 
-    #[test]
-    fn mcp_canvas_list_create_and_scoped_layout() {
+    #[tokio::test]
+    async fn mcp_canvas_list_create_and_scoped_layout() {
         let (mcp, _bus) = test_mcp_server();
 
         // List canvases -> has default
-        let list_resp = mcp.handle_rpc(JsonRpcRequest {
-            jsonrpc: "2.0".into(),
-            id: Some(json!(10)),
-            method: "tools/call".into(),
-            params: json!({ "name": "canvas.list", "arguments": {} }),
-        });
+        let list_resp = mcp
+            .handle_rpc(JsonRpcRequest {
+                jsonrpc: "2.0".into(),
+                id: Some(json!(10)),
+                method: "tools/call".into(),
+                params: json!({ "name": "canvas.list", "arguments": {} }),
+            })
+            .await;
         assert!(list_resp.error.is_none());
         let canvases = &list_resp.result.expect("result")["structuredContent"]["canvases"];
         assert_eq!(canvases.as_array().expect("arr").len(), 1);
         assert_eq!(canvases[0]["id"], "default");
 
         // Create custom canvas
-        let create_resp = mcp.handle_rpc(JsonRpcRequest {
-            jsonrpc: "2.0".into(),
-            id: Some(json!(11)),
-            method: "tools/call".into(),
-            params: json!({ "name": "canvas.create", "arguments": { "id": "ops", "name": "运维监控" } }),
-        });
+        let create_resp = mcp
+            .handle_rpc(JsonRpcRequest {
+                jsonrpc: "2.0".into(),
+                id: Some(json!(11)),
+                method: "tools/call".into(),
+                params: json!({ "name": "canvas.create", "arguments": { "id": "ops", "name": "运维监控" } }),
+            })
+            .await;
         assert!(create_resp.error.is_none());
         assert_eq!(
             create_resp.result.expect("result")["structuredContent"]["canvas"]["id"],
@@ -144,33 +307,37 @@ mod tests {
         );
 
         // Place layout on 'ops' via top-level canvasId
-        let layout_resp = mcp.handle_rpc(JsonRpcRequest {
-            jsonrpc: "2.0".into(),
-            id: Some(json!(12)),
-            method: "tools/call".into(),
-            params: json!({
-                "name": "canvas.layout",
-                "arguments": {
-                    "canvasId": "ops",
-                    "items": [{
-                        "widgetId": "com.pulsehub.radar",
-                        "x": 100.0,
-                        "y": 120.0,
-                        "w": 300,
-                        "h": 180
-                    }]
-                }
-            }),
-        });
+        let layout_resp = mcp
+            .handle_rpc(JsonRpcRequest {
+                jsonrpc: "2.0".into(),
+                id: Some(json!(12)),
+                method: "tools/call".into(),
+                params: json!({
+                    "name": "canvas.layout",
+                    "arguments": {
+                        "canvasId": "ops",
+                        "items": [{
+                            "widgetId": "com.pulsehub.radar",
+                            "x": 100.0,
+                            "y": 120.0,
+                            "w": 300,
+                            "h": 180
+                        }]
+                    }
+                }),
+            })
+            .await;
         assert!(layout_resp.error.is_none());
 
         // Scoped widget.list on 'ops' returns 1 layout, 'default' returns 0
-        let ops_list = mcp.handle_rpc(JsonRpcRequest {
-            jsonrpc: "2.0".into(),
-            id: Some(json!(13)),
-            method: "tools/call".into(),
-            params: json!({ "name": "widget.list", "arguments": { "canvasId": "ops" } }),
-        });
+        let ops_list = mcp
+            .handle_rpc(JsonRpcRequest {
+                jsonrpc: "2.0".into(),
+                id: Some(json!(13)),
+                method: "tools/call".into(),
+                params: json!({ "name": "widget.list", "arguments": { "canvasId": "ops" } }),
+            })
+            .await;
         assert_eq!(
             ops_list.result.expect("res")["structuredContent"]["layouts"]
                 .as_array()
@@ -179,12 +346,14 @@ mod tests {
             1
         );
 
-        let def_list = mcp.handle_rpc(JsonRpcRequest {
-            jsonrpc: "2.0".into(),
-            id: Some(json!(14)),
-            method: "tools/call".into(),
-            params: json!({ "name": "widget.list", "arguments": { "canvasId": "default" } }),
-        });
+        let def_list = mcp
+            .handle_rpc(JsonRpcRequest {
+                jsonrpc: "2.0".into(),
+                id: Some(json!(14)),
+                method: "tools/call".into(),
+                params: json!({ "name": "widget.list", "arguments": { "canvasId": "default" } }),
+            })
+            .await;
         assert_eq!(
             def_list.result.expect("res")["structuredContent"]["layouts"]
                 .as_array()
@@ -194,8 +363,8 @@ mod tests {
         );
     }
 
-    #[test]
-    fn mcp_auto_layout_arranges_widgets_without_overlap_and_broadcasts() {
+    #[tokio::test]
+    async fn mcp_auto_layout_arranges_widgets_without_overlap_and_broadcasts() {
         let (mcp, bus) = test_mcp_server();
         let mut rx = bus.subscribe();
 
@@ -227,15 +396,17 @@ mod tests {
         }
 
         for strategy in ["grid", "masonry", "focus"] {
-            let resp = mcp.handle_rpc(JsonRpcRequest {
-                jsonrpc: "2.0".into(),
-                id: Some(json!(10)),
-                method: "tools/call".into(),
-                params: json!({
-                    "name": "canvas.auto_layout",
-                    "arguments": { "strategy": strategy, "columns": 2 }
-                }),
-            });
+            let resp = mcp
+                .handle_rpc(JsonRpcRequest {
+                    jsonrpc: "2.0".into(),
+                    id: Some(json!(10)),
+                    method: "tools/call".into(),
+                    params: json!({
+                        "name": "canvas.auto_layout",
+                        "arguments": { "strategy": strategy, "columns": 2 }
+                    }),
+                })
+                .await;
             assert!(
                 resp.error.is_none(),
                 "strategy {strategy} failed: {:?}",

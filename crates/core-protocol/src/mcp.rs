@@ -1,4 +1,5 @@
 use crate::layout::{compute_auto_layout, AutoLayoutStrategy};
+use async_trait::async_trait;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -8,8 +9,12 @@ use core_bus::EventBus;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
 use thiserror::Error;
-use widget_pkg::{CanvasLayoutItem, WidgetPackage};
+use widget_pkg::{
+    BusEvent, CanvasLayoutItem, SandboxVerifyRequest, WidgetPackage, WidgetVerifyResult,
+};
 
 #[derive(Debug, Error)]
 pub enum McpError {
@@ -21,8 +26,35 @@ pub enum McpError {
     Bus(#[from] core_bus::BusError),
     #[error("widget error: {0}")]
     Widget(#[from] widget_pkg::WidgetPkgError),
+    #[error("json error: {0}")]
+    Json(#[from] serde_json::Error),
     #[error("io error: {0}")]
     Io(#[from] std::io::Error),
+}
+
+#[async_trait]
+pub trait SandboxVerifier: Send + Sync {
+    async fn verify(&self, req: SandboxVerifyRequest) -> WidgetVerifyResult;
+}
+
+struct WsSandboxVerifier {
+    bus: EventBus,
+    timeout: Duration,
+}
+
+#[async_trait]
+impl SandboxVerifier for WsSandboxVerifier {
+    async fn verify(&self, req: SandboxVerifyRequest) -> WidgetVerifyResult {
+        self.bus
+            .verify_in_frontend(
+                &req.package,
+                req.sample_event,
+                req.sample_state,
+                req.sample_config,
+                self.timeout,
+            )
+            .await
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -55,14 +87,34 @@ pub struct McpServer {
     bus: EventBus,
     export_dir: PathBuf,
     bearer_token: String,
+    verifier: Arc<dyn SandboxVerifier>,
 }
 
 impl McpServer {
     pub fn new(bus: EventBus, export_dir: PathBuf, bearer_token: String) -> Self {
+        let verifier = Arc::new(WsSandboxVerifier {
+            bus: bus.clone(),
+            timeout: Duration::from_secs(3),
+        });
         Self {
             bus,
             export_dir,
             bearer_token,
+            verifier,
+        }
+    }
+
+    pub fn with_verifier(
+        bus: EventBus,
+        export_dir: PathBuf,
+        bearer_token: String,
+        verifier: Arc<dyn SandboxVerifier>,
+    ) -> Self {
+        Self {
+            bus,
+            export_dir,
+            bearer_token,
+            verifier,
         }
     }
 
@@ -73,7 +125,20 @@ impl McpServer {
             { "name": "widget.list", "description": "List all installed widget packages and canvas layouts (optionally scoped to canvasId)", "inputSchema": { "type": "object", "properties": { "canvasId": { "type": "string" } } } },
             { "name": "widget.read", "description": "Read a widget package and its current state", "inputSchema": { "type": "object", "required": ["id"], "properties": { "id": { "type": "string" } } } },
             { "name": "widget.write", "description": "Create or update a Widget Package after strict validation", "inputSchema": { "type": "object", "required": ["package"], "properties": { "package": { "type": "object" } } } },
-            { "name": "widget.verify", "description": "Validate a Widget Package schema, permissions, and sandbox static rules", "inputSchema": { "type": "object", "required": ["package"], "properties": { "package": { "type": "object" } } } },
+            {
+                "name": "widget.verify",
+                "description": "Validate a Widget Package schema/permissions/static rules and execute a 1-frame live trial in the frontend Worker sandbox with sample data",
+                "inputSchema": {
+                    "type": "object",
+                    "required": ["package"],
+                    "properties": {
+                        "package": { "type": "object" },
+                        "sampleEvent": { "type": "object" },
+                        "sampleState": { "type": "object" },
+                        "sampleConfig": { "type": "object" }
+                    }
+                }
+            },
             { "name": "widget.export", "description": "Export a widget to a shareable .pulsewidget ZIP file", "inputSchema": { "type": "object", "required": ["id"], "properties": { "id": { "type": "string" } } } },
             { "name": "widget.delete", "description": "Delete a widget (requires confirmed=true)", "inputSchema": { "type": "object", "required": ["id", "confirmed"], "properties": { "id": { "type": "string" }, "confirmed": { "type": "boolean" } } } },
             { "name": "canvas.list", "description": "List all user canvases", "inputSchema": { "type": "object", "properties": {} } },
@@ -83,7 +148,7 @@ impl McpServer {
         ])
     }
 
-    pub fn handle_rpc(&self, req: JsonRpcRequest) -> JsonRpcResponse {
+    pub async fn handle_rpc(&self, req: JsonRpcRequest) -> JsonRpcResponse {
         let id = req.id.unwrap_or(Value::Null);
         match req.method.as_str() {
             "initialize" => JsonRpcResponse {
@@ -120,7 +185,7 @@ impl McpServer {
                     .cloned()
                     .unwrap_or_else(|| json!({}));
 
-                match self.dispatch_tool(name, args) {
+                match self.dispatch_tool(name, args).await {
                     Ok(payload) => JsonRpcResponse {
                         jsonrpc: "2.0",
                         id,
@@ -153,7 +218,109 @@ impl McpServer {
         }
     }
 
-    fn dispatch_tool(&self, name: &str, args: Value) -> Result<Value, McpError> {
+    fn resolve_verify_sample_event(
+        &self,
+        pkg: &WidgetPackage,
+        args: &Value,
+    ) -> Result<BusEvent, McpError> {
+        if let Some(ev_val) = args.get("sampleEvent") {
+            if let Ok(full) = serde_json::from_value::<BusEvent>(ev_val.clone()) {
+                return Ok(full);
+            }
+            if let Some(obj) = ev_val.as_object() {
+                let topic = obj
+                    .get("topic")
+                    .and_then(Value::as_str)
+                    .map(ToString::to_string)
+                    .or_else(|| pkg.manifest.topics.first().cloned())
+                    .unwrap_or_else(|| "system.pulse".into());
+                let payload = obj.get("payload").cloned().unwrap_or_else(|| json!({}));
+                let ts = obj
+                    .get("ts")
+                    .and_then(Value::as_i64)
+                    .unwrap_or_else(EventBus::now_ms);
+                let source = obj
+                    .get("source")
+                    .and_then(Value::as_str)
+                    .unwrap_or("mcp:widget.verify")
+                    .to_string();
+                return Ok(BusEvent {
+                    topic,
+                    payload,
+                    ts,
+                    source,
+                });
+            }
+            return Err(McpError::InvalidParams(
+                "sampleEvent must be a BusEvent object".into(),
+            ));
+        }
+
+        for topic in &pkg.manifest.topics {
+            if let Some(latest) = self.bus.inspect_topic(topic, 1).into_iter().next() {
+                return Ok(latest);
+            }
+        }
+
+        let fallback_topic = pkg
+            .manifest
+            .topics
+            .first()
+            .cloned()
+            .unwrap_or_else(|| "system.pulse".into());
+        Ok(BusEvent {
+            topic: fallback_topic,
+            payload: json!({
+                "value": 42.5,
+                "status": "ok",
+                "cpuPercent": 42.5,
+                "cpuCores": 8,
+                "memoryUsedMb": 4096,
+                "memoryTotalMb": 16384,
+                "memoryPercent": 25.0,
+                "service": "pulse-hub",
+                "latencyMs": 12
+            }),
+            ts: EventBus::now_ms(),
+            source: "mcp:widget.verify".into(),
+        })
+    }
+
+    fn resolve_verify_sample_state(
+        &self,
+        pkg: &WidgetPackage,
+        args: &Value,
+    ) -> Result<Value, McpError> {
+        if let Some(state) = args.get("sampleState") {
+            return Ok(state.clone());
+        }
+        if let Some(record) = self.bus.store().get_widget_state(&pkg.manifest.id)? {
+            return Ok(record.state);
+        }
+        Ok(json!({}))
+    }
+
+    fn resolve_verify_sample_config(&self, pkg: &WidgetPackage, args: &Value) -> Value {
+        if let Some(cfg) = args.get("sampleConfig") {
+            return cfg.clone();
+        }
+        let mut defaults = serde_json::Map::new();
+        if let Some(props) = pkg
+            .manifest
+            .config_schema
+            .get("properties")
+            .and_then(Value::as_object)
+        {
+            for (key, spec) in props {
+                if let Some(def) = spec.get("default") {
+                    defaults.insert(key.clone(), def.clone());
+                }
+            }
+        }
+        Value::Object(defaults)
+    }
+
+    async fn dispatch_tool(&self, name: &str, args: Value) -> Result<Value, McpError> {
         match name {
             "topic.list" => Ok(json!({ "topics": self.bus.list_topics() })),
             "topic.inspect" => {
@@ -188,8 +355,32 @@ impl McpServer {
                         .ok_or_else(|| McpError::InvalidParams("missing 'package'".into()))?,
                 )
                 .map_err(|e| McpError::InvalidParams(e.to_string()))?;
-                pkg.validate()?;
-                Ok(json!({ "valid": true, "id": pkg.manifest.id }))
+                if let Err(err) = pkg.validate() {
+                    let failure = WidgetVerifyResult::failure(
+                        pkg.manifest.id.clone(),
+                        false,
+                        false,
+                        0.0,
+                        err.to_string(),
+                    );
+                    return Ok(serde_json::to_value(failure)?);
+                }
+
+                let sample_event = self.resolve_verify_sample_event(&pkg, &args)?;
+                let sample_state = self.resolve_verify_sample_state(&pkg, &args)?;
+                let sample_config = self.resolve_verify_sample_config(&pkg, &args);
+
+                let result = self
+                    .verifier
+                    .verify(SandboxVerifyRequest {
+                        request_id: String::new(),
+                        package: pkg,
+                        sample_event,
+                        sample_state,
+                        sample_config,
+                    })
+                    .await;
+                Ok(serde_json::to_value(result)?)
             }
             "widget.write" => {
                 let pkg: WidgetPackage = serde_json::from_value(
@@ -356,7 +547,7 @@ async fn handle_mcp_http(
     }
 
     tracing::info!(method = %req.method, "handling MCP JSON-RPC request");
-    Json(server.handle_rpc(req)).into_response()
+    Json(server.handle_rpc(req).await).into_response()
 }
 
 pub fn build_mcp_router(server: McpServer) -> Router {
