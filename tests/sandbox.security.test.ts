@@ -228,6 +228,7 @@ function createNodeWorkerSandboxAdapter(): SandboxRuntimeAdapter {
         }
         Object.freeze(Object.prototype);
         Object.freeze(Array.prototype);
+        parentPort.postMessage({ __started: true });
 
         try {
           if (workerData.kind === 'logic') {
@@ -291,20 +292,32 @@ function createNodeWorkerSandboxAdapter(): SandboxRuntimeAdapter {
       `;
       const worker = new NodeWorker(script, { eval: true, workerData: { kind, code, payload } });
       let settled = false;
-      const timer = setTimeout(() => {
+      let execTimer: ReturnType<typeof setTimeout> | null = null;
+      const finish = (outcome: T) => {
         if (settled) return;
         settled = true;
+        clearTimeout(startupTimer);
+        if (execTimer !== null) clearTimeout(execTimer);
         void worker.terminate();
-        resolve(onTimeout());
-      }, timeoutMs);
+        resolve(outcome);
+      };
+      const startupTimer = setTimeout(() => finish(onTimeout()), 1000);
 
-      worker.on('message', (msg: T) => {
+      worker.on('message', (msg: (T & { __started?: boolean }) | undefined) => {
         if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        void worker.terminate();
-        resolve(msg);
+        if (msg && msg.__started) {
+          clearTimeout(startupTimer);
+          if (execTimer === null) {
+            execTimer = setTimeout(() => finish(onTimeout()), timeoutMs);
+          }
+          return;
+        }
+        if (msg !== undefined) {
+          finish(msg);
+        }
       });
+
+      worker.on('error', () => finish(onTimeout()));
     });
 
   return {
