@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "tauri": "tauri",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src tests scripts",
     "schema:check": "node scripts/check-schema-sync.mjs",
@@ -20,6 +21,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.20.0",
+    "@tauri-apps/cli": "^2.13.0",
     "@types/node": "^22.13.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",

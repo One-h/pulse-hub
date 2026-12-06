@@ -106,6 +106,10 @@ All built-in example widgets live under [`widgets/`](./widgets) and follow the e
 
 ### Install & Launch
 
+Download prebuilt desktop installers (`.dmg` for macOS Apple Silicon / Intel, `.exe` NSIS & `.msi` for Windows x64) from [GitHub Releases](https://github.com/One-h/pulse-hub/releases), or build locally from source:
+
+> **Note for unsigned macOS / Windows builds:** If a release is not signed with a paid Apple Developer ID / Authenticode certificate, macOS users can allow the app via **System Settings → Privacy & Security → Open Anyway** (or `xattr -cr "/Applications/Pulse Hub.app"`), and Windows users can click **More info → Run anyway** on the SmartScreen prompt.
+
 ```bash
 git clone https://github.com/One-h/pulse-hub.git
 cd pulse-hub
@@ -116,6 +120,9 @@ pnpm dev
 
 # Terminal 2: launch the desktop app
 cargo run --manifest-path src-tauri/Cargo.toml
+
+# Or build a standalone production installer (.app / .dmg / .exe / .msi)
+pnpm tauri build
 ```
 
 On first launch, Pulse Hub automatically loads two live cards — **CPU Pulse Radar** and **System & Service Metrics** — showing your real host CPU and memory within 2–3 seconds with zero setup.
@@ -233,6 +240,18 @@ See [widgets/com.pulsehub.pulse-radar](./widgets/com.pulsehub.pulse-radar) for a
 | `⌘,` / `Ctrl+,` | Open Settings |
 | Mouse wheel / Pinch | Zoom canvas |
 | Drag card title bar | Move single card or selected group (snaps to 20px grid) |
+
+---
+
+## Releases & CI Packaging
+
+Pulse Hub uses [`.github/workflows/release.yml`](./.github/workflows/release.yml) to build macOS (Apple Silicon `aarch64` & Intel `x86_64` `.dmg`) and Windows (`x64` `.exe` / `.msi`) installers plus `SHA256SUMS.txt` without running on PRs or `main` pushes:
+
+- **Manual test build (`workflow_dispatch`)**: Run the **Release Build** workflow from GitHub Actions (or `gh workflow run release.yml`) to produce downloadable Actions Artifacts; check `create_release` (`true`) if you also want a preview GitHub Release published.
+- **Tagged release (`v*`)**: Bump versions if needed (`package.json`, `Cargo.toml`, `src-tauri/tauri.conf.json`), then push a version tag:
+  ```bash
+  git tag v0.1.0 && git push origin v0.1.0
+  ```
 
 ---
 

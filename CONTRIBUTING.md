@@ -91,3 +91,30 @@
    - `browser-smoke`（按前端/画布/沙箱路径触发，串行运行 `pnpm test:browser`）
    - `build-matrix`（macOS + Windows 双端构建检查）
 6. **安全审查**：涉及 `widget-pkg`、沙箱、权限代理或 ACP/MCP 写操作的 PR，必须完整勾选 PR 模板中的安全自检项并经人工 Review 确认。
+
+---
+
+## 4. 发布构建与发版流程（Release Workflow）
+
+桌面安装包打包由独立工作流 [`.github/workflows/release.yml`](./.github/workflows/release.yml) 负责，**仅在推送 `v*` 标签或手动触发 `workflow_dispatch` 时运行**（不会在 PR 或 `main` 合入时自动执行，确保日常 CI 保持快速）：
+
+- **产生产物**：
+  - `macos-14`：`aarch64-apple-darwin`（Apple Silicon `.dmg`）与 `x86_64-apple-darwin`（Intel `.dmg`）
+  - `windows-latest`：`x86_64-pc-windows-msvc`（NSIS `.exe` 与 WiX `.msi`）
+  - 全平台统一校验文件 `SHA256SUMS.txt`
+- **本地实测打包**：
+  ```bash
+  pnpm tauri build
+  ```
+- **手动触发构建验证（`workflow_dispatch`）**：
+  - 在 GitHub Actions → **Release Build** 点击 **Run workflow**（或执行 `gh workflow run release.yml`）。
+  - 默认 `create_release=false` 仅生成可下载的 Actions Artifacts 供测试；将 `create_release` 设为 `true` 时会创建带 `SHA256SUMS.txt` 的预览 Release。
+- **正式打 Tag 发版**：
+  确认 `package.json`、`Cargo.toml` 与 `src-tauri/tauri.conf.json` 中的版本号一致并合入 `main` 后，执行：
+  ```bash
+  git tag v0.1.0 && git push origin v0.1.0
+  ```
+  工作流会自动构建全部平台安装包、生成 `SHA256SUMS.txt` 并发布/更新对应 GitHub Release（附未签名构建的 macOS Gatekeeper / Windows SmartScreen 安装提示）。
+- **可选签名 Secrets（未配置时默认产出可用未签名安装包）**：
+  - macOS：`APPLE_CERTIFICATE`、`APPLE_CERTIFICATE_PASSWORD`、`APPLE_SIGNING_IDENTITY`（及公证变量 `APPLE_ID` / `APPLE_PASSWORD` / `APPLE_TEAM_ID` 或 `APPLE_API_KEY` / `APPLE_API_ISSUER`）
+  - Windows：`WINDOWS_CERTIFICATE`（Base64 `.pfx`）、`WINDOWS_CERTIFICATE_PASSWORD`（及可选 `WINDOWS_CERTIFICATE_THUMBPRINT`、`WINDOWS_TIMESTAMP_URL`）
