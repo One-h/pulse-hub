@@ -704,7 +704,6 @@ function buildPreviewResponseText(
   action: ActionSpec,
   cwd: string,
   state: Record<string, unknown>,
-  _renderedPrompt: string,
 ): string {
   const widgetId = pkg.manifest.id.toLowerCase();
   const actionMeta = `${action.id} ${action.label}`.toLowerCase();
@@ -852,7 +851,7 @@ export function executePreviewAiPromptStream(params: {
   const fullText =
     mockCfg?.chunks && mockCfg.chunks.length > 0
       ? mockCfg.chunks.join('')
-      : buildPreviewResponseText(pkg, action, cwd, state, rendered.prompt);
+      : buildPreviewResponseText(pkg, action, cwd, state);
 
   const chunks =
     mockCfg?.chunks && mockCfg.chunks.length > 0

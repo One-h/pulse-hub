@@ -24,9 +24,9 @@ describe('L3: Browser E2E One-Click Card AI Actions, Streaming, Cancel & Backfil
 
             await page.evalJson(`(() => {
               const agentTab = Array.from(document.querySelectorAll('[role="tab"]')).find((b) =>
-                b.textContent && b.textContent.includes('Agent')
+                b.textContent && (b.textContent.includes('AI 助手') || b.textContent.includes('Agent'))
               );
-              if (!agentTab) throw new Error('missing Agent tab');
+              if (!agentTab) throw new Error('missing AI 助手 tab');
               agentTab.click();
               return true;
             })()`);
