@@ -91,7 +91,10 @@ fn main() {
             commands::update_notification_settings,
             commands::list_notification_history,
             commands::mark_notification_history_read,
-            commands::clear_notification_history
+            commands::clear_notification_history,
+            commands::list_hitl_cards,
+            commands::submit_hitl_response,
+            commands::dismiss_hitl_present_card,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Pulse Hub");

@@ -3,6 +3,7 @@ use crate::agent_monitor::{
     AgentTaskState, ProbeRoots, AGENT_PUSH_TOPIC,
 };
 use crate::error::BusError;
+use crate::hitl::HitlCoordinator;
 use crate::notifications::{topic_matches, NotificationRuleEngine};
 use crate::proxy::NetworkProxy;
 use crate::store::StateStore;
@@ -184,6 +185,7 @@ pub struct EventBus {
     runtime_handle: Arc<RwLock<Option<Handle>>>,
     verify_broker: Arc<SandboxVerifyBroker>,
     notifications: NotificationRuleEngine,
+    hitl: Arc<HitlCoordinator>,
     agent_registry: Arc<RwLock<AgentMonitorRegistry>>,
     agent_notify: Arc<Notify>,
     probe_roots_override: Arc<RwLock<Option<ProbeRoots>>>,
@@ -208,6 +210,7 @@ impl EventBus {
         if let Some(ref rt_handle) = handle {
             notifications.ensure_timer_started(rt_handle);
         }
+        let hitl = Arc::new(HitlCoordinator::new(store.clone(), tx.clone()));
         Self {
             tx,
             samples: Arc::new(RwLock::new(HashMap::new())),
@@ -219,6 +222,7 @@ impl EventBus {
             runtime_handle: Arc::new(RwLock::new(handle)),
             verify_broker: Arc::new(SandboxVerifyBroker::new()),
             notifications,
+            hitl,
             agent_registry: Arc::new(RwLock::new(AgentMonitorRegistry::default())),
             agent_notify: Arc::new(Notify::new()),
             probe_roots_override: Arc::new(RwLock::new(None)),
@@ -259,6 +263,10 @@ impl EventBus {
 
     pub fn verify_broker(&self) -> &Arc<SandboxVerifyBroker> {
         &self.verify_broker
+    }
+
+    pub fn hitl(&self) -> &Arc<HitlCoordinator> {
+        &self.hitl
     }
 
     pub fn set_agent_probe_roots_for_test(&self, roots: Option<ProbeRoots>) {

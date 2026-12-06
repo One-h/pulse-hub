@@ -1,4 +1,5 @@
 use crate::bus::EventBus;
+use crate::error::BusError;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
@@ -8,10 +9,14 @@ use axum::{Json, Router};
 use futures_util::{SinkExt, StreamExt};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::net::SocketAddr;
 use tokio::net::TcpListener;
 use tracing::info;
-use widget_pkg::{TopicSummary, WidgetVerifyResult};
+use widget_pkg::{
+    HitlAskStatus, HitlAskSubmission, HitlInboxSnapshot, TopicSummary, WidgetPkgError,
+    WidgetVerifyResult,
+};
 
 #[derive(Clone)]
 pub struct BusServerState {
@@ -75,6 +80,105 @@ async fn list_topics(
     Ok(Json(state.bus.list_topics()))
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct HitlRespondBody {
+    status: HitlAskStatus,
+    #[serde(default)]
+    choice: Option<String>,
+    #[serde(default)]
+    values: HashMap<String, Value>,
+    #[serde(default)]
+    comment: Option<String>,
+}
+
+async fn list_hitl_cards(
+    State(state): State<BusServerState>,
+    headers: HeaderMap,
+) -> Result<Json<HitlInboxSnapshot>, StatusCode> {
+    if !verify_bearer(&headers, &state.bearer_token) {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+    Ok(Json(state.bus.hitl().snapshot()))
+}
+
+async fn respond_hitl_ask(
+    State(state): State<BusServerState>,
+    headers: HeaderMap,
+    Path(request_id): Path<String>,
+    Json(body): Json<HitlRespondBody>,
+) -> impl IntoResponse {
+    if !verify_bearer(&headers, &state.bearer_token) {
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(json!({ "error": "unauthorized" })),
+        );
+    }
+
+    let submission = HitlAskSubmission {
+        request_id,
+        status: body.status,
+        choice: body.choice,
+        values: body.values,
+        comment: body.comment,
+    };
+
+    match state.bus.hitl().submit_ask_response(submission) {
+        Ok(result) => (
+            StatusCode::OK,
+            Json(json!({
+                "ok": true,
+                "result": result,
+                "snapshot": state.bus.hitl().snapshot(),
+            })),
+        ),
+        Err(BusError::HitlNotFound(msg)) => (
+            StatusCode::NOT_FOUND,
+            Json(json!({ "ok": false, "error": msg })),
+        ),
+        Err(BusError::WidgetPkg(WidgetPkgError::InvalidHitl(msg))) => (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": msg })),
+        ),
+        Err(err) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "ok": false, "error": err.to_string() })),
+        ),
+    }
+}
+
+async fn dismiss_hitl_present_card(
+    State(state): State<BusServerState>,
+    headers: HeaderMap,
+    Path(card_id): Path<String>,
+) -> impl IntoResponse {
+    if !verify_bearer(&headers, &state.bearer_token) {
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(json!({ "error": "unauthorized" })),
+        );
+    }
+
+    match state.bus.hitl().dismiss_present(&card_id) {
+        Ok(dismissed) => (
+            StatusCode::OK,
+            Json(json!({
+                "ok": true,
+                "dismissed": dismissed,
+                "snapshot": state.bus.hitl().snapshot(),
+            })),
+        ),
+        Err(BusError::HitlConflict(msg)) => (
+            StatusCode::CONFLICT,
+            Json(json!({ "ok": false, "error": msg })),
+        ),
+        Err(err) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "ok": false, "error": err.to_string() })),
+        ),
+    }
+}
+
 async fn ws_handler(
     ws: WebSocketUpgrade,
     State(state): State<BusServerState>,
@@ -111,8 +215,22 @@ async fn handle_ws_socket(socket: WebSocket, bus: EventBus) {
     let mut rx = bus.subscribe();
     let mut verify_rx = bus.verify_broker().subscribe_requests();
     let mut notif_rx = bus.notifications().subscribe_triggers();
+    let initial_hitl = bus.hitl().snapshot();
 
     let send_task = tokio::spawn(async move {
+        if initial_hitl.total_count > 0 {
+            let sync_event = widget_pkg::BusEvent {
+                topic: "hub.hitl.updated".to_string(),
+                payload: serde_json::to_value(&initial_hitl).unwrap_or_else(|_| json!({})),
+                ts: EventBus::now_ms(),
+                source: "hitl:sync".to_string(),
+            };
+            if let Ok(text) = serde_json::to_string(&sync_event) {
+                if sender.send(Message::Text(text.into())).await.is_err() {
+                    return;
+                }
+            }
+        }
         loop {
             let outbound: Option<String> = tokio::select! {
                 res = rx.recv() => match res {
@@ -182,6 +300,15 @@ pub fn build_bus_router(state: BusServerState) -> Router {
         .route("/api/v1/health", get(health))
         .route("/api/v1/push/{topic}", post(push_topic))
         .route("/api/v1/topics", get(list_topics))
+        .route("/api/v1/hitl/cards", get(list_hitl_cards))
+        .route(
+            "/api/v1/hitl/ask/{request_id}/respond",
+            post(respond_hitl_ask),
+        )
+        .route(
+            "/api/v1/hitl/present/{card_id}/dismiss",
+            post(dismiss_hitl_present_card),
+        )
         .route("/api/v1/ws", get(ws_handler))
         .with_state(state)
 }

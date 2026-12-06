@@ -33,6 +33,10 @@ pub enum BusError {
     InvalidCanvas(String),
     #[error("notification rule '{0}' not found")]
     NotificationRuleNotFound(String),
+    #[error("HITL request '{0}' not found or already resolved")]
+    HitlNotFound(String),
+    #[error("HITL operation conflict: {0}")]
+    HitlConflict(String),
     #[error("io error: {0}")]
     Io(#[from] std::io::Error),
     #[error("no Tokio runtime handle available to schedule background sources")]

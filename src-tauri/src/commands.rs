@@ -14,9 +14,10 @@ use std::time::Instant;
 use tauri::{AppHandle, Emitter, State};
 use uuid::Uuid;
 use widget_pkg::{
-    BusEvent, CanvasInfo, CanvasLayoutItem, DesktopSettings, EdgeDirection,
-    NotificationHistoryEntry, NotificationRule, NotificationSettings, NotificationTriggerEvent,
-    TopicSummary, WidgetConfigRecord, WidgetPackage, DEFAULT_CANVAS_ID, MAX_NOTIFICATION_HISTORY,
+    BusEvent, CanvasInfo, CanvasLayoutItem, DesktopSettings, EdgeDirection, HitlAskResult,
+    HitlAskSubmission, HitlInboxSnapshot, NotificationHistoryEntry, NotificationRule,
+    NotificationSettings, NotificationTriggerEvent, TopicSummary, WidgetConfigRecord,
+    WidgetPackage, DEFAULT_CANVAS_ID, MAX_NOTIFICATION_HISTORY,
 };
 
 #[tauri::command]
@@ -685,6 +686,22 @@ pub fn list_notification_rules(
 }
 
 #[tauri::command]
+pub fn list_hitl_cards(ctx: State<'_, AppContext>) -> HitlInboxSnapshot {
+    ctx.bus.hitl().snapshot()
+}
+
+#[tauri::command]
+pub fn submit_hitl_response(
+    ctx: State<'_, AppContext>,
+    submission: HitlAskSubmission,
+) -> Result<HitlAskResult, String> {
+    ctx.bus
+        .hitl()
+        .submit_ask_response(submission)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub fn save_notification_rule(
     ctx: State<'_, AppContext>,
     rule: NotificationRule,
@@ -791,5 +808,16 @@ pub fn clear_notification_history(ctx: State<'_, AppContext>) -> Result<usize, S
     ctx.bus
         .notifications()
         .clear_history()
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn dismiss_hitl_present_card(
+    ctx: State<'_, AppContext>,
+    card_id: String,
+) -> Result<bool, String> {
+    ctx.bus
+        .hitl()
+        .dismiss_present(&card_id)
         .map_err(|e| e.to_string())
 }

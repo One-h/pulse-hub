@@ -10,6 +10,7 @@ import type {
   BusEvent,
   CanvasInfo,
   CanvasLayoutItem,
+  HitlInboxSnapshot,
   WidgetBundleDto,
   WidgetManifest,
   WidgetPermissions,
@@ -23,6 +24,37 @@ const PREVIEW_CONFIGS_KEY = 'pulse-hub:preview:configs';
 const PREVIEW_STATES_KEY = 'pulse-hub:preview:states';
 const PREVIEW_SECRET_KEYS_KEY = 'pulse-hub:preview:secret-keys';
 const DEFAULT_PREVIEW_SECRET_KEYS = ['demo_github_token', 'ollama_local_key'];
+export const PREVIEW_HITL_KEY = 'pulse-hub:preview:hitl';
+
+export function loadPreviewHitlSnapshot(): HitlInboxSnapshot {
+  const empty: HitlInboxSnapshot = {
+    pendingAsks: [],
+    ephemeralCards: [],
+    pendingAskCount: 0,
+    totalCount: 0,
+    hasAttention: false,
+  };
+  if (typeof window === 'undefined') return empty;
+  try {
+    const raw = window.localStorage.getItem(PREVIEW_HITL_KEY);
+    if (!raw) return empty;
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+      return empty;
+    }
+    const rec = parsed as Partial<HitlInboxSnapshot>;
+    const pendingAsks = Array.isArray(rec.pendingAsks) ? rec.pendingAsks : [];
+    const ephemeralCards = Array.isArray(rec.ephemeralCards) ? rec.ephemeralCards : [];
+    const pendingAskCount = pendingAsks.length;
+    const totalCount = pendingAskCount + ephemeralCards.length;
+    const hasAttention =
+      pendingAsks.some((a) => a.urgency === 'attention') ||
+      ephemeralCards.some((c) => c.urgency === 'attention');
+    return { pendingAsks, ephemeralCards, pendingAskCount, totalCount, hasAttention };
+  } catch {
+    return empty;
+  }
+}
 
 const STARTER_LAYOUTS: Record<string, CanvasLayoutItem> = {
   'com.pulsehub.pulse-radar': {

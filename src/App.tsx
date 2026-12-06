@@ -17,6 +17,7 @@ import {
   executePreviewAction,
   loadPreviewBundles,
   loadPreviewCanvases,
+  loadPreviewHitlSnapshot,
   loadPreviewLayoutsByCanvas,
   loadPreviewSecretKeys,
   savePreviewCanvases,
@@ -71,6 +72,13 @@ import { BottomDock } from './components/BottomDock';
 import { EdgeDrawerResizeHandle } from './components/EdgeDrawerResizeHandle';
 import { FramelessTitleBar } from './components/FramelessTitleBar';
 import {
+  applyPreviewAskSubmission,
+  applyPreviewDismissPresent,
+  detectNewAttentionCard,
+  EMPTY_HITL_SNAPSHOT,
+} from './components/hitlHelpers';
+import { HitlTray } from './components/HitlTray';
+import {
   HybridCanvas,
   type PulseFeedItem,
   type PulseSignal,
@@ -88,6 +96,9 @@ import type {
   CanvasLayoutItem,
   DesktopSettings,
   EdgeDirection,
+  HitlAskResult,
+  HitlAskSubmission,
+  HitlInboxSnapshot,
   NotificationHistoryEntry,
   NotificationPreset,
   NotificationRule,
@@ -257,6 +268,14 @@ export const App: React.FC<AppProps> = ({
   const [agentPref, setAgentPref] = useState<AgentPreference>(() => loadAgentPreference());
 
   const [acpOpen, setAcpOpen] = useState(false);
+  const [hitlSnapshot, setHitlSnapshot] = useState<HitlInboxSnapshot>(() =>
+    isTauriRuntime() ? EMPTY_HITL_SNAPSHOT : loadPreviewHitlSnapshot(),
+  );
+  const hitlSnapshotRef = useRef<HitlInboxSnapshot>(hitlSnapshot);
+  const [hitlTrayOpen, setHitlTrayOpen] = useState<boolean>(
+    () => !isTauriRuntime() && hitlSnapshot.hasAttention,
+  );
+  const [hitlBusyId, setHitlBusyId] = useState<string | null>(null);
   const [targetWidget, setTargetWidget] = useState<TargetWidgetContext | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('appearance');
@@ -578,6 +597,15 @@ export const App: React.FC<AppProps> = ({
     },
     [showToast],
   );
+
+  const applyHitlSnapshot = useCallback((next: HitlInboxSnapshot) => {
+    const prev = hitlSnapshotRef.current;
+    if (detectNewAttentionCard(prev, next)) {
+      setHitlTrayOpen(true);
+    }
+    hitlSnapshotRef.current = next;
+    setHitlSnapshot(next);
+  }, []);
 
   const markWindowVisibleFromFrontend = useCallback(() => {
     if (typeof document !== 'undefined' && document.hidden) {
@@ -949,8 +977,16 @@ export const App: React.FC<AppProps> = ({
 
     if (!isTauriRuntime()) {
       void loadWidgets(desktopSettingsRef.current.activeCanvasId);
+      const onPreviewHitl = (e: Event) => {
+        const custom = e as CustomEvent<HitlInboxSnapshot>;
+        if (custom.detail && typeof custom.detail === 'object') {
+          applyHitlSnapshot(custom.detail);
+        }
+      };
+      window.addEventListener('pulse-hub:preview-hitl', onPreviewHitl);
       return () => {
         disposed = true;
+        window.removeEventListener('pulse-hub:preview-hitl', onPreviewHitl);
       };
     }
 
@@ -1043,6 +1079,14 @@ export const App: React.FC<AppProps> = ({
         const desktopDto = await refreshDesktopState();
         await loadWidgets(desktopDto?.settings.activeCanvasId ?? 'default');
         await refreshNotificationData();
+        try {
+          const initialHitl = await invoke<HitlInboxSnapshot>('list_hitl_cards');
+          if (!disposed) {
+            applyHitlSnapshot(initialHitl);
+          }
+        } catch {
+          // Ignore if HITL store is unavailable during early startup
+        }
 
         const detected = await invoke<DetectedAcpAgent[]>('acp_detect_agents');
         setAgents(detected);
@@ -1080,6 +1124,10 @@ export const App: React.FC<AppProps> = ({
           const event = parsed as BusEvent;
           if (!event.topic.startsWith('hub.')) {
             recentTopicEventsRef.current[event.topic] = event;
+          }
+          if (event.topic === 'hub.hitl.updated') {
+            applyHitlSnapshot(event.payload as HitlInboxSnapshot);
+            return;
           }
           if (event.topic === 'hub.canvas.updated') {
             await loadCanvases();
@@ -1137,6 +1185,7 @@ export const App: React.FC<AppProps> = ({
     };
   }, [
     applyDesktopSettings,
+    applyHitlSnapshot,
     applyNotificationTrigger,
     commitDesktopSettingsState,
     emitPulseEvents,
@@ -1964,6 +2013,49 @@ export const App: React.FC<AppProps> = ({
     showToast('已回收外部 Agent 子进程（0 MB）');
   };
 
+  const handleSubmitHitlAsk = async (submission: HitlAskSubmission) => {
+    setHitlBusyId(submission.requestId);
+    try {
+      if (isTauriRuntime()) {
+        await invoke<HitlAskResult>('submit_hitl_response', { submission });
+        const latest = await invoke<HitlInboxSnapshot>('list_hitl_cards');
+        applyHitlSnapshot(latest);
+      } else {
+        applyHitlSnapshot(applyPreviewAskSubmission(hitlSnapshotRef.current, submission));
+      }
+      showToast(
+        submission.status === 'dismissed'
+          ? '已忽略交互请求'
+          : submission.choice
+            ? `已提交响应：${submission.choice}`
+            : '已提交交互表单响应',
+        'success',
+      );
+    } catch (err) {
+      showToast(`提交响应失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+    } finally {
+      setHitlBusyId((cur) => (cur === submission.requestId ? null : cur));
+    }
+  };
+
+  const handleDismissHitlPresent = async (cardId: string) => {
+    setHitlBusyId(cardId);
+    try {
+      if (isTauriRuntime()) {
+        await invoke<boolean>('dismiss_hitl_present_card', { cardId });
+        const latest = await invoke<HitlInboxSnapshot>('list_hitl_cards');
+        applyHitlSnapshot(latest);
+      } else {
+        applyHitlSnapshot(applyPreviewDismissPresent(hitlSnapshotRef.current, cardId));
+      }
+      showToast('已清除临时通知卡片');
+    } catch (err) {
+      showToast(`清除失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+    } finally {
+      setHitlBusyId((cur) => (cur === cardId ? null : cur));
+    }
+  };
+
   const simulatePush = async () => {
     const val = Math.floor(20 + Math.random() * 75);
     const remainingSec = Math.floor(300 + Math.random() * 1100);
@@ -2413,6 +2505,30 @@ export const App: React.FC<AppProps> = ({
         <nav className="hud-actions">
           <button
             type="button"
+            data-testid="hud-hitl-trigger"
+            className={`dock-btn hitl-hud-btn ${hitlTrayOpen ? 'active' : ''} ${
+              hitlSnapshot.hasAttention
+                ? 'is-attention'
+                : hitlSnapshot.pendingAskCount > 0
+                  ? 'has-pending'
+                  : ''
+            }`}
+            data-tauri-drag-region="false"
+            onClick={() => setHitlTrayOpen((prev) => !prev)}
+            title="打开 Agent 交互收件箱 (ui.ask / ui.present)"
+          >
+            {hitlSnapshot.hasAttention && <span className="hitl-hud-pulse-dot" aria-hidden="true" />}
+            <span>交互</span>
+            {hitlSnapshot.totalCount > 0 && (
+              <span className="hitl-hud-count" data-testid="hud-hitl-count">
+                {hitlSnapshot.pendingAskCount > 0
+                  ? hitlSnapshot.pendingAskCount
+                  : hitlSnapshot.ephemeralCards.length}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
             className={`dock-btn dock-btn-primary ${acpOpen ? 'active' : ''}`}
             data-tauri-drag-region="false"
             onClick={toggleAcpDrawer}
@@ -2557,6 +2673,16 @@ export const App: React.FC<AppProps> = ({
         onRemoveWidgetFromCanvas={(id) => void handleRemoveFromCanvas(id)}
         onInstallBuiltinWidget={handleInstallBuiltinWidget}
         onInstallAllBuiltinWidgets={handleInstallAllBuiltinWidgets}
+      />
+
+      <HitlTray
+        open={hitlTrayOpen}
+        acpOpen={acpOpen}
+        snapshot={hitlSnapshot}
+        busyId={hitlBusyId}
+        onSubmitAsk={handleSubmitHitlAsk}
+        onDismissPresent={handleDismissHitlPresent}
+        onClose={() => setHitlTrayOpen(false)}
       />
 
       <AcpDrawer

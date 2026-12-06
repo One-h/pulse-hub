@@ -23,6 +23,13 @@ const requiredSchemas = [
   'notification-history-entry.schema.json',
   'notification-trigger-event.schema.json',
   'topic-summary.schema.json',
+  'hitl-ask-request.schema.json',
+  'hitl-ask-result.schema.json',
+  'hitl-ask-card.schema.json',
+  'hitl-present-request.schema.json',
+  'hitl-present-card.schema.json',
+  'hitl-ask-submission.schema.json',
+  'hitl-inbox-snapshot.schema.json',
 ];
 
 for (const file of requiredSchemas) {
@@ -73,6 +80,16 @@ for (const iface of [
   'NotificationHistoryEntry',
   'NotificationTriggerEvent',
   'TopicSummary',
+  'HitlOption',
+  'HitlFormField',
+  'HitlResponseSpec',
+  'HitlAskRequest',
+  'HitlAskResult',
+  'HitlAskCard',
+  'HitlPresentRequest',
+  'HitlPresentCard',
+  'HitlAskSubmission',
+  'HitlInboxSnapshot',
 ]) {
   if (!tsContent.includes(`export interface ${iface}`)) {
     console.error(`src/generated/protocol.ts is missing interface ${iface}`);

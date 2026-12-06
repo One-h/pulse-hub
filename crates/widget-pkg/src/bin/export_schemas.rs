@@ -3,9 +3,11 @@ use std::fs;
 use std::path::PathBuf;
 use widget_pkg::{
     BusEvent, CanvasGeometry, CanvasInfo, CanvasLayoutItem, CardChromeMetrics, DesktopSettings,
-    NotificationHistoryEntry, NotificationRule, NotificationSettings, NotificationTriggerEvent,
-    RenderedBox, RenderedLayoutEntry, SandboxVerifyRequest, TopicSummary, WidgetConfigRecord,
-    WidgetManifest, WidgetPackage, WidgetStateRecord, WidgetVerifyResult,
+    HitlAskCard, HitlAskRequest, HitlAskResult, HitlAskSubmission, HitlInboxSnapshot,
+    HitlPresentCard, HitlPresentRequest, NotificationHistoryEntry, NotificationRule,
+    NotificationSettings, NotificationTriggerEvent, RenderedBox, RenderedLayoutEntry,
+    SandboxVerifyRequest, TopicSummary, WidgetConfigRecord, WidgetManifest, WidgetPackage,
+    WidgetStateRecord, WidgetVerifyResult,
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -92,6 +94,34 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (
             "topic-summary.schema.json",
             serde_json::to_string_pretty(&schema_for!(TopicSummary))?,
+        ),
+        (
+            "hitl-ask-request.schema.json",
+            serde_json::to_string_pretty(&schema_for!(HitlAskRequest))?,
+        ),
+        (
+            "hitl-ask-result.schema.json",
+            serde_json::to_string_pretty(&schema_for!(HitlAskResult))?,
+        ),
+        (
+            "hitl-ask-card.schema.json",
+            serde_json::to_string_pretty(&schema_for!(HitlAskCard))?,
+        ),
+        (
+            "hitl-present-request.schema.json",
+            serde_json::to_string_pretty(&schema_for!(HitlPresentRequest))?,
+        ),
+        (
+            "hitl-present-card.schema.json",
+            serde_json::to_string_pretty(&schema_for!(HitlPresentCard))?,
+        ),
+        (
+            "hitl-ask-submission.schema.json",
+            serde_json::to_string_pretty(&schema_for!(HitlAskSubmission))?,
+        ),
+        (
+            "hitl-inbox-snapshot.schema.json",
+            serde_json::to_string_pretty(&schema_for!(HitlInboxSnapshot))?,
         ),
     ];
 
