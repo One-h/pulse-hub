@@ -2,7 +2,7 @@ use crate::edge_geometry::{
     decide_edge_summon_action, should_auto_hide_on_blur, EdgeSummonAction, WindowPresentationMode,
 };
 use crate::platform;
-use crate::state::AppContext;
+use crate::state::{AppContext, DesktopStateDto};
 use core_bus::EventBus;
 use serde::Serialize;
 use std::sync::atomic::Ordering;
@@ -28,6 +28,15 @@ const MENU_CANVAS_PREFIX: &str = "tray:canvas:";
 pub struct EdgeModeChangedPayload {
     pub edge: Option<EdgeDirection>,
     pub auto_adapt_layout: bool,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EdgeDrawerResizeDto {
+    pub edge: EdgeDirection,
+    pub size_percent: u8,
+    pub inner_width: u32,
+    pub inner_height: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -335,10 +344,13 @@ fn restore_standard_mode_if_needed(app: &AppHandle, settings: &DesktopSettings) 
         }
         pres.mode = WindowPresentationMode::Standard;
         pres.last_summon_at = None;
+        pres.expected_edge_placement = None;
+        pres.last_edge_apply_at = None;
         pres.saved_standard_geometry.take()
     };
 
     if let Some(window) = app.get_webview_window("main") {
+        platform::set_edge_window_locked(&window, false);
         platform::configure_edge_workspace_behavior(&window, false);
         if let Some(geom) = snapshot {
             platform::restore_window_snapshot(&window, geom);
@@ -348,10 +360,57 @@ fn restore_standard_mode_if_needed(app: &AppHandle, settings: &DesktopSettings) 
     true
 }
 
+/// Determine whether gaining window focus guarantees the window is visible and should clear hidden freeze state.
+pub fn should_clear_hidden_on_focus(focused: bool, visible: bool, minimized: bool) -> bool {
+    focused && visible && !minimized
+}
+
+pub fn build_desktop_state(ctx: &AppContext) -> DesktopStateDto {
+    let settings = load_or_default_settings(ctx);
+    let (hotkey_registered, hotkey_error) = ctx
+        .hotkey_status
+        .lock()
+        .map(|g| (g.registered, g.error.clone()))
+        .unwrap_or((false, None));
+    let edge_hotkeys = ctx
+        .edge_hotkey_statuses
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_default();
+    let active_edge = ctx
+        .presentation
+        .lock()
+        .ok()
+        .and_then(|g| g.mode.active_edge());
+    DesktopStateDto {
+        settings,
+        hotkey_registered,
+        hotkey_error,
+        edge_hotkeys,
+        active_edge,
+        window_hidden: ctx.bus.is_window_hidden(),
+    }
+}
+
+pub fn sync_window_hidden(app: &AppHandle, hidden: bool, force_emit: bool) -> bool {
+    let ctx = app.state::<AppContext>();
+    let changed = ctx.bus.is_window_hidden() != hidden;
+    ctx.bus.set_window_hidden(hidden);
+    if changed || force_emit {
+        let state_dto = build_desktop_state(&ctx);
+        let _ = app.emit("window-visibility-changed", hidden);
+        let _ = app.emit("desktop-state-changed", state_dto);
+    }
+    if changed {
+        refresh_tray_menu(app);
+    }
+    changed
+}
+
 pub fn show_main_window(app: &AppHandle) {
     let ctx = app.state::<AppContext>();
     let settings = load_or_default_settings(&ctx);
-    ctx.bus.set_window_hidden(false);
+    let changed = sync_window_hidden(app, false, true);
 
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
@@ -360,20 +419,21 @@ pub fn show_main_window(app: &AppHandle) {
         let _ = window.set_focus();
     }
 
-    let _ = app.emit("window-visibility-changed", false);
-    refresh_tray_menu(app);
+    if !changed {
+        refresh_tray_menu(app);
+    }
 }
 
 pub fn hide_main_window(app: &AppHandle) {
-    let ctx = app.state::<AppContext>();
-    ctx.bus.set_window_hidden(true);
+    let changed = sync_window_hidden(app, true, true);
 
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.hide();
     }
 
-    let _ = app.emit("window-visibility-changed", true);
-    refresh_tray_menu(app);
+    if !changed {
+        refresh_tray_menu(app);
+    }
 }
 
 pub fn toggle_main_window(app: &AppHandle) {
@@ -463,6 +523,13 @@ pub fn summon_edge_with_options(
         None
     };
 
+    if minimized {
+        let _ = window.unminimize();
+    }
+    if window.is_maximized().unwrap_or(false) {
+        let _ = window.unmaximize();
+    }
+
     if let Ok(mut pres) = ctx.presentation.lock() {
         if matches!(pres.mode, WindowPresentationMode::Standard)
             && pres.saved_standard_geometry.is_none()
@@ -485,25 +552,142 @@ pub fn summon_edge_with_options(
     }
 
     platform::configure_edge_workspace_behavior(&window, true);
-    if let Some(placement) = platform::compute_target_edge_placement(
+    let applied_placement = platform::compute_target_edge_placement(
         app,
         &window,
         target_edge,
         slot.size_percent,
         settings.frameless_glass,
-    ) {
-        platform::apply_window_placement(&window, placement);
+    );
+    if let Some(placement) = applied_placement {
+        platform::apply_edge_window_placement(&window, placement, false);
     }
+    platform::set_edge_window_locked(&window, true);
 
     if let Ok(mut pres) = ctx.presentation.lock() {
-        pres.last_summon_at = Some(Instant::now());
+        let now = Instant::now();
+        pres.last_summon_at = Some(now);
+        pres.expected_edge_placement = applied_placement;
+        pres.last_edge_apply_at = applied_placement.map(|_| now);
     }
 
     emit_edge_mode_changed(app, &settings, Some(target_edge));
     show_main_window(app);
 }
 
+pub fn resize_active_edge_drawer(
+    app: &AppHandle,
+    edge: EdgeDirection,
+    size_px: Option<f64>,
+    size_percent: Option<u8>,
+    persist: bool,
+) -> Result<EdgeDrawerResizeDto, String> {
+    if let Some(px) = size_px {
+        if !px.is_finite() {
+            return Err("invalid edge drawer size".to_string());
+        }
+    }
+    if size_px.is_none() && size_percent.is_none() {
+        return Err("sizePx or sizePercent is required".to_string());
+    }
+
+    let ctx = app.state::<AppContext>();
+    let active_mode = ctx
+        .presentation
+        .lock()
+        .map(|pres| pres.mode)
+        .map_err(|_| "presentation state lock poisoned".to_string())?;
+    if active_mode != WindowPresentationMode::EdgeDrawer(edge) {
+        return Err("window is not docked to the requested edge".to_string());
+    }
+
+    let window = app
+        .get_webview_window("main")
+        .ok_or_else(|| "main window not found".to_string())?;
+    let mut settings = load_or_default_settings(&ctx);
+    let result = platform::compute_target_edge_resize_placement(
+        app,
+        &window,
+        edge,
+        size_px,
+        size_percent,
+        settings.frameless_glass,
+    )
+    .ok_or_else(|| "unable to resolve monitor geometry for edge resize".to_string())?;
+
+    platform::apply_edge_window_placement(&window, result.placement, true);
+    if let Ok(mut pres) = ctx.presentation.lock() {
+        if pres.mode == WindowPresentationMode::EdgeDrawer(edge) {
+            pres.expected_edge_placement = Some(result.placement);
+            pres.last_edge_apply_at = Some(Instant::now());
+        }
+    }
+
+    if persist && settings.edge_summon.slot(edge).size_percent != result.size_percent {
+        settings.edge_summon.slot_mut(edge).size_percent = result.size_percent;
+        let saved = ctx
+            .bus
+            .store()
+            .save_desktop_settings(&settings, EventBus::now_ms())
+            .map_err(|e| e.to_string())?;
+        let _ = app.emit("desktop-settings-changed", &saved);
+    }
+
+    Ok(EdgeDrawerResizeDto {
+        edge,
+        size_percent: result.size_percent,
+        inner_width: result.placement.inner_width,
+        inner_height: result.placement.inner_height,
+    })
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn handle_window_geometry_drift(app: &AppHandle) {
+    const DRIFT_GUARD_MS: u128 = 150;
+    let ctx = app.state::<AppContext>();
+    let expected = {
+        let Ok(pres) = ctx.presentation.lock() else {
+            return;
+        };
+        if !matches!(pres.mode, WindowPresentationMode::EdgeDrawer(_)) {
+            return;
+        }
+        let elapsed_ok = pres
+            .last_edge_apply_at
+            .map(|t| t.elapsed().as_millis() >= DRIFT_GUARD_MS)
+            .unwrap_or(false);
+        if !elapsed_ok {
+            return;
+        }
+        pres.expected_edge_placement
+    };
+    let Some(expected_placement) = expected else {
+        return;
+    };
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    if platform::window_drifted_from_placement(&window, expected_placement) {
+        if let Ok(mut pres) = ctx.presentation.lock() {
+            pres.last_edge_apply_at = Some(Instant::now());
+        }
+        platform::apply_edge_window_placement(&window, expected_placement, true);
+    }
+}
+
 pub fn handle_window_focus_change(app: &AppHandle, focused: bool) {
+    if focused {
+        let (visible, minimized) = match app.get_webview_window("main") {
+            Some(win) => (
+                win.is_visible().unwrap_or(true),
+                win.is_minimized().unwrap_or(false),
+            ),
+            None => (true, false),
+        };
+        if should_clear_hidden_on_focus(true, visible, minimized) {
+            sync_window_hidden(app, false, false);
+        }
+    }
     let _ = app.emit("window-focus-changed", focused);
     if focused {
         return;
@@ -555,15 +739,40 @@ pub fn persist_and_apply_settings(
         .save_desktop_settings(&normalized, EventBus::now_ms())
         .map_err(|e| e.to_string())?;
 
-    if let Some(window) = app.get_webview_window("main") {
-        apply_window_settings(&window, &saved);
-    }
-
     let active_edge = ctx
         .presentation
         .lock()
         .ok()
         .and_then(|pres| pres.mode.active_edge());
+
+    if let Some(window) = app.get_webview_window("main") {
+        apply_window_settings(&window, &saved);
+        if let Some(edge) = active_edge {
+            platform::set_edge_window_locked(&window, true);
+            let slot_changed = prev.frameless_glass != saved.frameless_glass
+                || prev.edge_summon.slot(edge).size_percent
+                    != saved.edge_summon.slot(edge).size_percent;
+            if slot_changed {
+                if let Some(res) = platform::compute_target_edge_resize_placement(
+                    app,
+                    &window,
+                    edge,
+                    None,
+                    Some(saved.edge_summon.slot(edge).size_percent),
+                    saved.frameless_glass,
+                ) {
+                    platform::apply_edge_window_placement(&window, res.placement, true);
+                    if let Ok(mut pres) = ctx.presentation.lock() {
+                        if pres.mode == WindowPresentationMode::EdgeDrawer(edge) {
+                            pres.expected_edge_placement = Some(res.placement);
+                            pres.last_edge_apply_at = Some(Instant::now());
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     if let Some(edge) = active_edge {
         emit_edge_mode_changed(app, &saved, Some(edge));
     }
@@ -799,5 +1008,13 @@ mod tests {
             decide_toggle_action(false, true, false, false, true),
             WindowToggleAction::Hide
         );
+    }
+
+    #[test]
+    fn focus_clears_stale_hidden_state_only_when_visible_and_unminimized() {
+        assert!(should_clear_hidden_on_focus(true, true, false));
+        assert!(!should_clear_hidden_on_focus(false, true, false));
+        assert!(!should_clear_hidden_on_focus(true, false, false));
+        assert!(!should_clear_hidden_on_focus(true, true, true));
     }
 }

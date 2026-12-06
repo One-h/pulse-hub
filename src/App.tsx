@@ -34,6 +34,7 @@ import {
   removeWidgetFromCanvasLayoutMap,
   upsertCanvasLayoutMap,
 } from './canvas-runtime/canvasSync';
+import { getVisibleBarActions } from './canvas-runtime/cardGeometry';
 import { resolveWidgetConfig } from './canvas-runtime/configSchema';
 import { verifyWidgetInSandbox } from './canvas-runtime/SandboxVerifier';
 import { runLogicInSandbox } from './canvas-runtime/WorkerHost';
@@ -43,6 +44,7 @@ import {
   type PendingActionConfirm,
 } from './components/ActionConfirmModal';
 import { BottomDock } from './components/BottomDock';
+import { EdgeDrawerResizeHandle } from './components/EdgeDrawerResizeHandle';
 import { FramelessTitleBar } from './components/FramelessTitleBar';
 import { HybridCanvas, type PulseSignal } from './components/HybridCanvas';
 import { SettingsModal, type SettingsTab } from './components/SettingsModal';
@@ -94,6 +96,22 @@ interface ToastState {
   tone: 'info' | 'success' | 'error';
 }
 
+interface EdgeDrawerResizeDto {
+  edge: EdgeDirection;
+  sizePercent: number;
+  innerWidth: number;
+  innerHeight: number;
+}
+
+export interface AppProps {
+  initialActiveEdge?: EdgeDirection | null;
+  initialFramelessGlass?: boolean;
+}
+
+export function getHudDragRegion(activeEdge: EdgeDirection | null): 'deep' | 'false' {
+  return activeEdge ? 'false' : 'deep';
+}
+
 function isTauriRuntime(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 }
@@ -116,7 +134,10 @@ function formatActionResponseSummary(response: unknown): string {
   return '';
 }
 
-export const App: React.FC = () => {
+export const App: React.FC<AppProps> = ({
+  initialActiveEdge = null,
+  initialFramelessGlass,
+}) => {
   const [themeId, setThemeId] = useState<ThemeId>(() => loadSavedThemeId());
   const activeTheme = THEMES[themeId];
   const activeThemeRef = useRef(activeTheme);
@@ -129,11 +150,17 @@ export const App: React.FC = () => {
   const canvasesRef = useRef<CanvasInfo[]>(canvases);
 
   const [desktopSettings, setDesktopSettings] = useState<DesktopSettings>(() => {
-    if (isTauriRuntime()) return DEFAULT_DESKTOP_SETTINGS;
-    const loaded = loadPreviewDesktopSettings();
-    return canvases.some((c) => c.id === loaded.activeCanvasId)
-      ? loaded
-      : { ...loaded, activeCanvasId: canvases[0]?.id ?? 'default' };
+    const base = isTauriRuntime()
+      ? DEFAULT_DESKTOP_SETTINGS
+      : (() => {
+          const loaded = loadPreviewDesktopSettings();
+          return canvases.some((c) => c.id === loaded.activeCanvasId)
+            ? loaded
+            : { ...loaded, activeCanvasId: canvases[0]?.id ?? 'default' };
+        })();
+    return initialFramelessGlass !== undefined
+      ? { ...base, framelessGlass: initialFramelessGlass }
+      : base;
   });
   const desktopSettingsRef = useRef<DesktopSettings>(desktopSettings);
   const canvasSyncRef = useRef<CanvasSyncCoordinator | null>(null);
@@ -146,7 +173,7 @@ export const App: React.FC = () => {
   const [hotkeyError, setHotkeyError] = useState<string | null>(null);
   const [edgeHotkeys, setEdgeHotkeys] = useState<EdgeHotkeysStatus | null>(null);
   const [edgeErrors, setEdgeErrors] = useState<Partial<Record<EdgeDirection, string>>>({});
-  const [activeEdge, setActiveEdge] = useState<EdgeDirection | null>(null);
+  const [activeEdge, setActiveEdge] = useState<EdgeDirection | null>(initialActiveEdge);
 
   const demoLayoutsByCanvasRef = useRef<Record<string, CanvasLayoutItem[]>>(
     isTauriRuntime() ? {} : loadPreviewLayoutsByCanvas(),
@@ -320,6 +347,17 @@ export const App: React.FC = () => {
     window.setTimeout(() => setToast((cur) => (cur?.id === id ? null : cur)), 3600);
   }, []);
 
+  const markWindowVisibleFromFrontend = useCallback(() => {
+    if (typeof document !== 'undefined' && document.hidden) {
+      return;
+    }
+    setDocumentHidden(false);
+    setNativeWindowHidden(false);
+    if (isTauriRuntime()) {
+      void invoke('set_window_hidden', { hidden: false }).catch(() => {});
+    }
+  }, []);
+
   const refreshDesktopState = useCallback(async () => {
     if (!isTauriRuntime()) return;
     const sync = canvasSyncRef.current;
@@ -334,6 +372,17 @@ export const App: React.FC = () => {
       setHotkeyError(dto.hotkeyError ?? null);
       setEdgeHotkeys(dto.edgeHotkeys ?? null);
       setActiveEdge(dto.activeEdge ?? null);
+      const hasDomFocus =
+        typeof document !== 'undefined' &&
+        !document.hidden &&
+        typeof document.hasFocus === 'function' &&
+        document.hasFocus();
+      if (dto.windowHidden && hasDomFocus) {
+        setDocumentHidden(false);
+        setNativeWindowHidden(false);
+        void invoke('set_window_hidden', { hidden: false }).catch(() => {});
+        return { ...dto, windowHidden: false };
+      }
       setNativeWindowHidden(dto.windowHidden);
       return dto;
     } catch {
@@ -610,16 +659,28 @@ export const App: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    const onVisibilityChange = () => {
+    const syncFromDocument = () => {
       const hidden = document.hidden;
       setDocumentHidden(hidden);
+      if (!hidden) {
+        setNativeWindowHidden(false);
+      }
       if (isTauriRuntime()) {
         void invoke('set_window_hidden', { hidden }).catch(() => {});
       }
     };
-    document.addEventListener('visibilitychange', onVisibilityChange);
-    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
-  }, []);
+    const onWindowFocus = () => {
+      setLowPower(false);
+      markWindowVisibleFromFrontend();
+    };
+    syncFromDocument();
+    document.addEventListener('visibilitychange', syncFromDocument);
+    window.addEventListener('focus', onWindowFocus);
+    return () => {
+      document.removeEventListener('visibilitychange', syncFromDocument);
+      window.removeEventListener('focus', onWindowFocus);
+    };
+  }, [markWindowVisibleFromFrontend]);
 
   useEffect(() => {
     let disposed = false;
@@ -648,6 +709,64 @@ export const App: React.FC = () => {
 
     const bootstrap = async () => {
       try {
+        await registerListener<boolean>('window-focus-changed', (focused) => {
+          setLowPower(!focused);
+          if (focused) {
+            if (typeof document !== 'undefined' && !document.hidden) {
+              setDocumentHidden(false);
+            }
+            setNativeWindowHidden(false);
+          }
+        });
+        await registerListener<boolean>('window-visibility-changed', (hidden) => {
+          const nextHidden = Boolean(hidden);
+          setNativeWindowHidden(nextHidden);
+          if (!nextHidden && typeof document !== 'undefined' && !document.hidden) {
+            setDocumentHidden(false);
+          }
+        });
+        await registerListener<DesktopStateDto>('desktop-state-changed', (dto) => {
+          setHotkeyRegistered(dto.hotkeyRegistered);
+          setHotkeyError(dto.hotkeyError ?? null);
+          setEdgeHotkeys(dto.edgeHotkeys ?? null);
+          setActiveEdge(dto.activeEdge ?? null);
+          const nextHidden = Boolean(dto.windowHidden);
+          setNativeWindowHidden(nextHidden);
+          if (!nextHidden && typeof document !== 'undefined' && !document.hidden) {
+            setDocumentHidden(false);
+          }
+        });
+        await registerListener<DesktopSettings>('desktop-settings-changed', (next) => {
+          const sync = canvasSyncRef.current;
+          const prevCanvasId = desktopSettingsRef.current.activeCanvasId;
+          const resolved = sync ? sync.resolveEffectiveDesktopSettings(next) : next;
+          sync?.nextSettingsSeq();
+          commitDesktopSettingsState(resolved, prevCanvasId);
+          void refreshDesktopState();
+        });
+        await registerListener<{ edge: EdgeDirection | null; autoAdaptLayout: boolean }>(
+          'edge-mode-changed',
+          (payload) => {
+            setActiveEdge(payload.edge ?? null);
+          },
+        );
+        await registerListener<string>('canvas-switched', (canvasId) => {
+          const sync = canvasSyncRef.current;
+          if (sync && !sync.shouldAcceptExternalCanvasSwitch(canvasId)) {
+            return;
+          }
+          if (desktopSettingsRef.current.activeCanvasId !== canvasId) {
+            applyDesktopSettings((prev) => ({ ...prev, activeCanvasId: canvasId }));
+          }
+          void loadWidgets(canvasId);
+        });
+        await registerListener<unknown>('canvas-list-changed', () => {
+          void loadCanvases();
+        });
+        await registerListener<boolean>('open-settings', () => {
+          setSettingsOpen(true);
+        });
+
         const info = await invoke<RuntimeInfo>('get_runtime_info');
         setRuntime(info);
         await loadCanvases();
@@ -731,43 +850,6 @@ export const App: React.FC = () => {
               });
           }
         };
-
-        await registerListener<boolean>('window-focus-changed', (focused) => {
-          setLowPower(!focused);
-        });
-        await registerListener<boolean>('window-visibility-changed', (hidden) => {
-          setNativeWindowHidden(Boolean(hidden));
-        });
-        await registerListener<DesktopSettings>('desktop-settings-changed', (next) => {
-          const sync = canvasSyncRef.current;
-          const prevCanvasId = desktopSettingsRef.current.activeCanvasId;
-          const resolved = sync ? sync.resolveEffectiveDesktopSettings(next) : next;
-          sync?.nextSettingsSeq();
-          commitDesktopSettingsState(resolved, prevCanvasId);
-          void refreshDesktopState();
-        });
-        await registerListener<{ edge: EdgeDirection | null; autoAdaptLayout: boolean }>(
-          'edge-mode-changed',
-          (payload) => {
-            setActiveEdge(payload.edge ?? null);
-          },
-        );
-        await registerListener<string>('canvas-switched', (canvasId) => {
-          const sync = canvasSyncRef.current;
-          if (sync && !sync.shouldAcceptExternalCanvasSwitch(canvasId)) {
-            return;
-          }
-          if (desktopSettingsRef.current.activeCanvasId !== canvasId) {
-            applyDesktopSettings((prev) => ({ ...prev, activeCanvasId: canvasId }));
-          }
-          void loadWidgets(canvasId);
-        });
-        await registerListener<unknown>('canvas-list-changed', () => {
-          void loadCanvases();
-        });
-        await registerListener<boolean>('open-settings', () => {
-          setSettingsOpen(true);
-        });
       } catch (err) {
         showToast(`底座初始化失败：${err instanceof Error ? err.message : String(err)}`, 'error');
       }
@@ -898,6 +980,91 @@ export const App: React.FC = () => {
       showToast(`边缘呼出失败：${err instanceof Error ? err.message : String(err)}`, 'error');
     }
   };
+
+  const commitEdgeSizePercentState = useCallback(
+    (edge: EdgeDirection, sizePercent: number) => {
+      applyDesktopSettings((prev) => ({
+        ...prev,
+        edgeSummon: {
+          ...prev.edgeSummon,
+          [edge]: {
+            ...prev.edgeSummon[edge],
+            sizePercent,
+          },
+        },
+      }));
+    },
+    [applyDesktopSettings],
+  );
+
+  const handleEdgeResizeFrame = useCallback(
+    async (
+      edge: EdgeDirection,
+      sizePx: number,
+      previewPercent: number,
+    ): Promise<number | null> => {
+      if (!isTauriRuntime()) {
+        return previewPercent;
+      }
+      try {
+        const res = await invoke<EdgeDrawerResizeDto>('resize_edge_drawer', {
+          edge,
+          sizePx,
+          persist: false,
+        });
+        return res.sizePercent;
+      } catch {
+        return null;
+      }
+    },
+    [],
+  );
+
+  const handleEdgeResizeCommit = useCallback(
+    async (edge: EdgeDirection, sizePx: number, previewPercent: number): Promise<void> => {
+      if (!isTauriRuntime()) {
+        commitEdgeSizePercentState(edge, previewPercent);
+        return;
+      }
+      try {
+        const res = await invoke<EdgeDrawerResizeDto>('resize_edge_drawer', {
+          edge,
+          sizePx,
+          persist: true,
+        });
+        commitEdgeSizePercentState(edge, res.sizePercent);
+      } catch (err) {
+        showToast(
+          `调整贴边尺寸失败：${err instanceof Error ? err.message : String(err)}`,
+          'error',
+        );
+      }
+    },
+    [commitEdgeSizePercentState, showToast],
+  );
+
+  const handleEdgeResizePercentStep = useCallback(
+    async (edge: EdgeDirection, nextPercent: number): Promise<void> => {
+      if (!isTauriRuntime()) {
+        commitEdgeSizePercentState(edge, nextPercent);
+        return;
+      }
+      try {
+        const res = await invoke<EdgeDrawerResizeDto>('resize_edge_drawer', {
+          edge,
+          sizePercent: nextPercent,
+          persist: true,
+        });
+        commitEdgeSizePercentState(edge, res.sizePercent);
+      } catch (err) {
+        showToast(
+          `调整贴边尺寸失败：${err instanceof Error ? err.message : String(err)}`,
+          'error',
+        );
+      }
+    },
+    [commitEdgeSizePercentState, showToast],
+  );
 
   const handleSwitchCanvas = async (canvasId: string) => {
     if (!isTauriRuntime()) {
@@ -1034,6 +1201,7 @@ export const App: React.FC = () => {
       widgetId,
       bundle.package.manifest.defaultSize,
       cid,
+      getVisibleBarActions(bundle.package.manifest).length > 0,
     );
     if (!isTauriRuntime()) {
       applyLayoutsByCanvas((prev) => upsertCanvasLayoutMap(prev, item));
@@ -1125,7 +1293,13 @@ export const App: React.FC = () => {
     setGalleryBusyId(id);
     try {
       const placedOnCanvas = bundlesRef.current.filter((b) => isLayoutVisibleOnCanvas(b.layout, cid));
-      const layout = computeNextWidgetLayout(placedOnCanvas, id, pkg.manifest.defaultSize, cid);
+      const layout = computeNextWidgetLayout(
+        placedOnCanvas,
+        id,
+        pkg.manifest.defaultSize,
+        cid,
+        getVisibleBarActions(pkg.manifest).length > 0,
+      );
       if (isTauriRuntime()) {
         await invoke('install_widget_package', { package: pkg });
         await invoke('save_layout', { item: layout });
@@ -1158,7 +1332,13 @@ export const App: React.FC = () => {
         const placedOnCanvas = workingBundles.filter((b) =>
           isLayoutVisibleOnCanvas(b.layout, cid),
         );
-        const layout = computeNextWidgetLayout(placedOnCanvas, id, pkg.manifest.defaultSize, cid);
+        const layout = computeNextWidgetLayout(
+          placedOnCanvas,
+          id,
+          pkg.manifest.defaultSize,
+          cid,
+          getVisibleBarActions(pkg.manifest).length > 0,
+        );
         if (isTauriRuntime()) {
           await invoke('install_widget_package', { package: pkg });
           await invoke('save_layout', { item: layout });
@@ -1514,6 +1694,18 @@ export const App: React.FC = () => {
           ts: now,
           source: 'preview:push',
         },
+        {
+          topic: 'agent.tasks.push',
+          payload: {
+            engine: val >= 60 ? 'opencode' : 'claude',
+            sessionId: 'preview-sim-1',
+            status: val >= 55 ? 'waiting' : 'running',
+            label: val >= 55 ? 'Approve simulated diff' : 'Running preview check',
+            updatedAt: now,
+          },
+          ts: now,
+          source: 'preview:push',
+        },
       ];
       await dispatchEventsToWidgets(events, bundles, false);
       showToast('已发送测试 Push 事件（预览模式）');
@@ -1571,6 +1763,10 @@ export const App: React.FC = () => {
   const activeEdgeAutoAdapt = activeEdge
     ? desktopSettings.edgeSummon[activeEdge].autoAdaptLayout
     : false;
+  const activeEdgeSizePercent = activeEdge
+    ? desktopSettings.edgeSummon[activeEdge].sizePercent
+    : 30;
+  const hudDragRegion = getHudDragRegion(activeEdge);
 
   const openSettingsAt = (tab: SettingsTab) => {
     setSettingsTab(tab);
@@ -1587,6 +1783,7 @@ export const App: React.FC = () => {
       {desktopSettings.framelessGlass && (
         <FramelessTitleBar
           closeToTray={desktopSettings.closeToTray}
+          edgeLocked={activeEdge !== null}
           onExitFrameless={() =>
             void handleUpdateDesktopSettings((prev) => ({ ...prev, framelessGlass: false }))
           }
@@ -1594,14 +1791,15 @@ export const App: React.FC = () => {
         />
       )}
 
-      <header className="hud-dock hud-dock-minimal" data-tauri-drag-region="deep">
-        <div className="hud-left" data-tauri-drag-region="deep">
+      <header className="hud-dock hud-dock-minimal" data-tauri-drag-region={hudDragRegion}>
+        <div className="hud-left" data-tauri-drag-region={hudDragRegion}>
           <span className="hud-brand-mark" />
           <span className="hud-brand">Pulse Hub</span>
           {activeEdge && (
             <button
               type="button"
               className="hud-status-pill"
+              data-tauri-drag-region="false"
               onClick={() => void handleSummonEdge(null)}
               title="点击恢复常规居中窗口"
             >
@@ -1671,6 +1869,7 @@ export const App: React.FC = () => {
         onRemoveFromCanvas={(id) => void handleRemoveFromCanvas(id)}
         onExportWidget={(id) => void handleExportWidget(id)}
         onDeleteWidget={(id) => void handleDeleteWidget(id)}
+        onRequestUnhide={markWindowVisibleFromFrontend}
       />
 
       <WidgetConfigModal
@@ -1703,6 +1902,14 @@ export const App: React.FC = () => {
           }
           setPendingAction(null);
         }}
+      />
+
+      <EdgeDrawerResizeHandle
+        activeEdge={activeEdge}
+        currentSizePercent={activeEdgeSizePercent}
+        onResizeFrame={handleEdgeResizeFrame}
+        onResizeCommit={handleEdgeResizeCommit}
+        onResizePercentStep={handleEdgeResizePercentStep}
       />
 
       <BottomDock

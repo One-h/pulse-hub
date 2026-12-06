@@ -103,4 +103,32 @@ describe('L1: Frameless Glass Hover Top Bar & Window Controls', () => {
     const previewResult = await performWindowControl('minimize', null);
     expect(previewResult).toEqual({ previewOnly: true });
   });
+
+  it('suppresses drag regions and disables maximize control when edgeLocked is true', () => {
+    const macLockedHtml = renderToStaticMarkup(
+      React.createElement(FramelessTitleBar, {
+        closeToTray: true,
+        edgeLocked: true,
+        platformHint: 'MacIntel',
+        onExitFrameless: () => {},
+      }),
+    );
+
+    expect(macLockedHtml).toContain('class="frameless-top-sensor" data-tauri-drag-region="false"');
+    expect(macLockedHtml).toContain('class="frameless-bar-drag is-edge-locked" data-tauri-drag-region="false"');
+    expect(macLockedHtml).not.toContain('data-tauri-drag-region="deep"');
+    expect(macLockedHtml).toContain('class="frameless-mac-btn is-maximize" disabled=""');
+
+    const winLockedHtml = renderToStaticMarkup(
+      React.createElement(FramelessTitleBar, {
+        closeToTray: false,
+        edgeLocked: true,
+        platformHint: 'Win32',
+        onExitFrameless: () => {},
+      }),
+    );
+    expect(winLockedHtml).not.toContain('data-tauri-drag-region="deep"');
+    expect(winLockedHtml).toContain('disabled=""');
+    expect(winLockedHtml).toContain('贴边抽屉模式下已禁用最大化');
+  });
 });

@@ -19,6 +19,7 @@ export interface WindowControlApi {
 
 export interface FramelessTitleBarProps {
   closeToTray: boolean;
+  edgeLocked?: boolean;
   platformHint?: string;
   onExitFrameless: () => void;
   onFeedback?: (message: string) => void;
@@ -69,8 +70,17 @@ export async function performWindowControl(
   return {};
 }
 
-function renderTrafficIcons(isMaximized: boolean, closeLabel: string, onAction: (a: WindowControlAction) => void) {
-  const maxLabel = isMaximized ? '还原窗口' : '最大化窗口';
+function renderTrafficIcons(
+  isMaximized: boolean,
+  closeLabel: string,
+  edgeLocked: boolean,
+  onAction: (a: WindowControlAction) => void,
+) {
+  const maxLabel = edgeLocked
+    ? '贴边抽屉模式下已禁用最大化'
+    : isMaximized
+      ? '还原窗口'
+      : '最大化窗口';
   return (
     <div className="frameless-window-controls is-mac" data-tauri-drag-region="false">
       <button
@@ -98,6 +108,7 @@ function renderTrafficIcons(isMaximized: boolean, closeLabel: string, onAction: 
       <button
         type="button"
         className="frameless-mac-btn is-maximize"
+        disabled={edgeLocked}
         onClick={() => onAction('toggle-maximize')}
         title={maxLabel}
         aria-label={maxLabel}
@@ -116,8 +127,17 @@ function renderTrafficIcons(isMaximized: boolean, closeLabel: string, onAction: 
   );
 }
 
-function renderWinControls(isMaximized: boolean, closeLabel: string, onAction: (a: WindowControlAction) => void) {
-  const maxLabel = isMaximized ? '还原窗口' : '最大化窗口';
+function renderWinControls(
+  isMaximized: boolean,
+  closeLabel: string,
+  edgeLocked: boolean,
+  onAction: (a: WindowControlAction) => void,
+) {
+  const maxLabel = edgeLocked
+    ? '贴边抽屉模式下已禁用最大化'
+    : isMaximized
+      ? '还原窗口'
+      : '最大化窗口';
   return (
     <div className="frameless-window-controls is-win" data-tauri-drag-region="false">
       <button
@@ -134,6 +154,7 @@ function renderWinControls(isMaximized: boolean, closeLabel: string, onAction: (
       <button
         type="button"
         className="frameless-win-btn"
+        disabled={edgeLocked}
         onClick={() => onAction('toggle-maximize')}
         title={maxLabel}
         aria-label={maxLabel}
@@ -169,6 +190,7 @@ function renderWinControls(isMaximized: boolean, closeLabel: string, onAction: (
  */
 export const FramelessTitleBar: React.FC<FramelessTitleBarProps> = ({
   closeToTray,
+  edgeLocked = false,
   platformHint,
   onExitFrameless,
   onFeedback,
@@ -181,6 +203,7 @@ export const FramelessTitleBar: React.FC<FramelessTitleBarProps> = ({
 
   const layout = getFramelessBarLayout(platformHint);
   const closeLabel = getCloseActionLabel(closeToTray);
+  const dragRegion = edgeLocked ? 'false' : 'deep';
 
   const clearHideTimer = useCallback(() => {
     if (hideTimerRef.current !== null) {
@@ -273,6 +296,9 @@ export const FramelessTitleBar: React.FC<FramelessTitleBarProps> = ({
   }, []);
 
   const handleControlAction = (action: WindowControlAction) => {
+    if (action === 'toggle-maximize' && edgeLocked) {
+      return;
+    }
     const api: WindowControlApi | null = hasTauriWindowRuntime()
       ? (() => {
           const win = getCurrentWindow();
@@ -322,7 +348,7 @@ export const FramelessTitleBar: React.FC<FramelessTitleBarProps> = ({
     <div className={`frameless-top-zone ${revealed ? 'revealed' : ''}`}>
       <div
         className="frameless-top-sensor"
-        data-tauri-drag-region="deep"
+        data-tauri-drag-region={dragRegion}
         onMouseEnter={handlePointerEnter}
         onMouseLeave={handlePointerLeave}
         aria-hidden="true"
@@ -337,13 +363,17 @@ export const FramelessTitleBar: React.FC<FramelessTitleBarProps> = ({
         onBlurCapture={handleBlurCapture}
       >
         {layout.controlsSide === 'left'
-          ? renderTrafficIcons(isMaximized, closeLabel, handleControlAction)
+          ? renderTrafficIcons(isMaximized, closeLabel, edgeLocked, handleControlAction)
           : exitButton}
 
         <div
-          className="frameless-bar-drag"
-          data-tauri-drag-region="deep"
-          title="按住拖动窗口，双击最大化/还原"
+          className={edgeLocked ? 'frameless-bar-drag is-edge-locked' : 'frameless-bar-drag'}
+          data-tauri-drag-region={dragRegion}
+          title={
+            edgeLocked
+              ? '贴边抽屉模式已锁定窗口位置，点击顶部「恢复」退出'
+              : '按住拖动窗口，双击最大化/还原'
+          }
         >
           <span className="frameless-drag-pill" />
           <span className="frameless-bar-title">Pulse Hub</span>
@@ -351,7 +381,7 @@ export const FramelessTitleBar: React.FC<FramelessTitleBarProps> = ({
 
         {layout.controlsSide === 'left'
           ? exitButton
-          : renderWinControls(isMaximized, closeLabel, handleControlAction)}
+          : renderWinControls(isMaximized, closeLabel, edgeLocked, handleControlAction)}
       </div>
     </div>
   );

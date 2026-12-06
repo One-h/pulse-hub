@@ -1,4 +1,7 @@
-use crate::layout::{compute_auto_layout, AutoLayoutStrategy};
+use crate::layout::{
+    compute_auto_layout, compute_card_chrome, compute_rendered_layout_entry, AutoLayoutStrategy,
+    CanvasGeometry, RenderedLayoutEntry,
+};
 use async_trait::async_trait;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
@@ -8,6 +11,7 @@ use axum::{Json, Router};
 use core_bus::EventBus;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -122,8 +126,16 @@ impl McpServer {
         json!([
             { "name": "topic.list", "description": "List active topics and recent timestamps", "inputSchema": { "type": "object", "properties": {} } },
             { "name": "topic.inspect", "description": "Inspect recent sanitized event samples for a topic", "inputSchema": { "type": "object", "required": ["topic"], "properties": { "topic": { "type": "string" }, "limit": { "type": "integer", "default": 5 } } } },
-            { "name": "widget.list", "description": "List all installed widget packages and canvas layouts (optionally scoped to canvasId)", "inputSchema": { "type": "object", "properties": { "canvasId": { "type": "string" } } } },
-            { "name": "widget.read", "description": "Read a widget package (manifest, logicJs, viewJs/viewHtml) and its current state", "inputSchema": { "type": "object", "required": ["id"], "properties": { "id": { "type": "string" } } } },
+            {
+                "name": "widget.list",
+                "description": "List all installed widget packages and canvas layouts (optionally scoped to canvasId), along with canvasGeometry constants (safeOriginX=60, safeOriginY=80, recommendedGap=24, gridSnap=20, headerHeight=30, defaultActionBarHeight=40, frameBorderPx=2) and per-card outer renderedBoxes. Note: layout w and h specify the inner .widget-content area, NOT the outer frame; outer rendered height = h + headerHeight (30px) + actionBarHeight (40px when manifest.actions is non-empty, else 0px) + frameBorderPx (2px), and outer width = w + frameBorderPx (2px). When non-overlapping placement is desired, stack below renderedBox.y + renderedBox.height + recommendedGap (starting at safeOriginY: 80 to clear the top floating dock).",
+                "inputSchema": { "type": "object", "properties": { "canvasId": { "type": "string" } } }
+            },
+            {
+                "name": "widget.read",
+                "description": "Read a widget package (manifest, logicJs, viewJs/viewHtml), its current state, and outer chrome height metadata (headerHeight, actionBarHeight, borderPx)",
+                "inputSchema": { "type": "object", "required": ["id"], "properties": { "id": { "type": "string" } } }
+            },
             { "name": "widget.write", "description": "Create or update a Widget Package after strict validation", "inputSchema": { "type": "object", "required": ["package"], "properties": { "package": { "type": "object" } } } },
             {
                 "name": "widget.verify",
@@ -143,7 +155,35 @@ impl McpServer {
             { "name": "widget.delete", "description": "Delete a widget (requires confirmed=true)", "inputSchema": { "type": "object", "required": ["id", "confirmed"], "properties": { "id": { "type": "string" }, "confirmed": { "type": "boolean" } } } },
             { "name": "canvas.list", "description": "List all user canvases", "inputSchema": { "type": "object", "properties": {} } },
             { "name": "canvas.create", "description": "Create a new customizable canvas", "inputSchema": { "type": "object", "required": ["name"], "properties": { "id": { "type": "string" }, "name": { "type": "string" } } } },
-            { "name": "canvas.layout", "description": "Update canvas widget coordinates, sizes, and visibility (defaults to 'default' canvas unless canvasId is specified)", "inputSchema": { "type": "object", "required": ["items"], "properties": { "canvasId": { "type": "string" }, "items": { "type": "array" } } } },
+            {
+                "name": "canvas.layout",
+                "description": "Update canvas widget coordinates, inner content sizes (w, h), and visibility (defaults to 'default' canvas unless canvasId is specified), returning computed outer renderedBoxes. Important: w and h specify the inner .widget-content area, NOT the outer card frame; outer rendered height equals h + headerHeight (30px) + actionBarHeight (40px when manifest.actions is non-empty, else 0px) + frameBorderPx (2px), and outer width equals w + frameBorderPx (2px). Overlapping placements are permitted; when non-overlapping spacing is desired, use renderedBox.y + renderedBox.height + recommendedGap (24px) and safeOriginY: 80 to clear the top floating dock.",
+                "inputSchema": {
+                    "type": "object",
+                    "required": ["items"],
+                    "properties": {
+                        "canvasId": { "type": "string" },
+                        "items": {
+                            "type": "array",
+                            "description": "Layout items where w and h represent the inner .widget-content area in logical pixels.",
+                            "items": {
+                                "type": "object",
+                                "required": ["widgetId", "x", "y", "w", "h"],
+                                "properties": {
+                                    "canvasId": { "type": "string" },
+                                    "widgetId": { "type": "string" },
+                                    "x": { "type": "number" },
+                                    "y": { "type": "number" },
+                                    "w": { "type": "integer", "description": "Inner .widget-content width (outer card width is w + 2px border)" },
+                                    "h": { "type": "integer", "description": "Inner .widget-content height (outer card height is h + 30px header + 40px if manifest.actions non-empty + 2px border)" },
+                                    "visible": { "type": "boolean" },
+                                    "zIndex": { "type": "integer" }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
             { "name": "canvas.auto_layout", "description": "One-click auto layout for all canvas widgets (grid, masonry, or focus)", "inputSchema": { "type": "object", "properties": { "canvasId": { "type": "string" }, "strategy": { "type": "string", "enum": ["grid", "masonry", "focus"], "default": "grid" }, "columns": { "type": "integer" }, "gap": { "type": "number" } } } }
         ])
     }
@@ -337,7 +377,23 @@ impl McpServer {
                     Some(cid) => self.bus.store().list_layouts_for_canvas(cid)?,
                     None => self.bus.store().list_layouts()?,
                 };
-                Ok(json!({ "widgets": widgets, "layouts": layouts }))
+                let widget_map: HashMap<&str, &WidgetPackage> = widgets
+                    .iter()
+                    .map(|pkg| (pkg.manifest.id.as_str(), pkg))
+                    .collect();
+                let rendered_boxes: Vec<RenderedLayoutEntry> = layouts
+                    .iter()
+                    .map(|layout| {
+                        let pkg = widget_map.get(layout.widget_id.as_str()).copied();
+                        compute_rendered_layout_entry(layout, pkg)
+                    })
+                    .collect();
+                Ok(json!({
+                    "widgets": widgets,
+                    "layouts": layouts,
+                    "canvasGeometry": CanvasGeometry::default(),
+                    "renderedBoxes": rendered_boxes
+                }))
             }
             "widget.read" => {
                 let id = args
@@ -346,7 +402,8 @@ impl McpServer {
                     .ok_or_else(|| McpError::InvalidParams("missing 'id'".into()))?;
                 let widget = self.bus.store().get_widget(id)?;
                 let state = self.bus.store().get_widget_state(id)?;
-                Ok(json!({ "widget": widget, "state": state }))
+                let chrome = widget.as_ref().map(|pkg| compute_card_chrome(Some(pkg)));
+                Ok(json!({ "widget": widget, "state": state, "chrome": chrome }))
             }
             "widget.verify" => {
                 let pkg: WidgetPackage = serde_json::from_value(
@@ -475,6 +532,8 @@ impl McpServer {
                     .and_then(Value::as_array)
                     .ok_or_else(|| McpError::InvalidParams("missing 'items'".into()))?;
                 let mut items = Vec::with_capacity(raw_items.len());
+                let mut widget_cache: HashMap<String, Option<WidgetPackage>> = HashMap::new();
+                let mut rendered_boxes = Vec::with_capacity(raw_items.len());
                 for raw in raw_items {
                     let has_explicit_canvas = raw.get("canvasId").and_then(Value::as_str).is_some();
                     let mut item: CanvasLayoutItem = serde_json::from_value(raw.clone())
@@ -485,6 +544,12 @@ impl McpServer {
                         }
                     }
                     self.bus.store().upsert_layout(&item)?;
+                    if !widget_cache.contains_key(&item.widget_id) {
+                        let pkg = self.bus.store().get_widget(&item.widget_id)?;
+                        widget_cache.insert(item.widget_id.clone(), pkg);
+                    }
+                    let pkg_ref = widget_cache.get(&item.widget_id).and_then(Option::as_ref);
+                    rendered_boxes.push(compute_rendered_layout_entry(&item, pkg_ref));
                     items.push(item);
                 }
                 self.bus.publish(
@@ -492,7 +557,11 @@ impl McpServer {
                     json!({ "items": items }),
                     "mcp:canvas.layout",
                 );
-                Ok(json!({ "ok": true, "count": items.len() }))
+                Ok(json!({
+                    "ok": true,
+                    "count": items.len(),
+                    "renderedBoxes": rendered_boxes
+                }))
             }
             "canvas.auto_layout" => {
                 let strategy =
@@ -504,8 +573,15 @@ impl McpServer {
                 let gap = args.get("gap").and_then(Value::as_f64);
                 let widgets = self.bus.store().list_widgets()?;
                 let items = compute_auto_layout(&widgets, strategy, columns, gap);
+                let widget_map: HashMap<&str, &WidgetPackage> = widgets
+                    .iter()
+                    .map(|pkg| (pkg.manifest.id.as_str(), pkg))
+                    .collect();
+                let mut rendered_boxes = Vec::with_capacity(items.len());
                 for item in &items {
                     self.bus.store().upsert_layout(item)?;
+                    let pkg = widget_map.get(item.widget_id.as_str()).copied();
+                    rendered_boxes.push(compute_rendered_layout_entry(item, pkg));
                 }
                 self.bus.publish(
                     "hub.layout.updated",
@@ -516,7 +592,8 @@ impl McpServer {
                     "ok": true,
                     "strategy": strategy.as_str(),
                     "count": items.len(),
-                    "items": items
+                    "items": items,
+                    "renderedBoxes": rendered_boxes
                 }))
             }
             other => Err(McpError::InvalidParams(format!("unknown tool '{other}'"))),

@@ -98,7 +98,6 @@
       "type": "object",
       "required": [
         "id",
-        "intervalSec",
         "topic",
         "type"
       ],
@@ -117,6 +116,13 @@
             "null"
           ]
         },
+        "engines": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "headers": {
           "default": {},
           "type": "object",
@@ -127,7 +133,16 @@
         "id": {
           "type": "string"
         },
+        "intervalMs": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0.0
+        },
         "intervalSec": {
+          "default": 0,
           "type": "integer",
           "format": "uint64",
           "minimum": 0.0
@@ -149,6 +164,14 @@
             "string",
             "null"
           ]
+        },
+        "staleTtlSec": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0.0
         },
         "topic": {
           "type": "string"

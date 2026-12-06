@@ -1,24 +1,26 @@
-import type { ActionSpec, CanvasLayoutItem, EdgeDirection, WidgetBundleDto, WidgetManifest } from '../generated/protocol';
+import type { CanvasLayoutItem, EdgeDirection, WidgetBundleDto } from '../generated/protocol';
+import {
+  CANVAS_RECOMMENDED_GAP,
+  CANVAS_SAFE_ORIGIN_X,
+  CANVAS_SAFE_ORIGIN_Y,
+  computeCardChrome,
+  getVisibleBarActions,
+  totalChromeHeight,
+  WIDGET_FRAME_BORDER_PX,
+} from './cardGeometry';
+import { GRID_SIZE, snapToGrid } from './Viewport';
 
-export function getVisibleBarActions(manifest: Pick<WidgetManifest, 'renderer' | 'actions'>): ActionSpec[] {
-  const actions = manifest.actions ?? [];
-  return actions.filter(
-    (action) =>
-      !(
-        manifest.renderer === 'html-sandbox' &&
-        action.type === 'bus_publish' &&
-        action.requiresConfirm === false
-      ),
-  );
-}
-import { snapToGrid } from './Viewport';
+export { getVisibleBarActions };
 
 export type AutoLayoutStrategy = 'grid' | 'masonry' | 'focus';
 
-const ORIGIN_X = 60;
-const ORIGIN_Y = 80;
-const GAP = 24;
-const HEADER_H = 30;
+function snapAfter(raw: number, minPos: number): number {
+  const snapped = snapToGrid(raw);
+  if (snapped < minPos) {
+    return Math.ceil(minPos / GRID_SIZE) * GRID_SIZE;
+  }
+  return snapped;
+}
 
 export function computeAutoLayout(
   bundles: WidgetBundleDto[],
@@ -37,18 +39,20 @@ export function computeAutoLayout(
     out.push({
       canvasId,
       widgetId: primary.id,
-      x: ORIGIN_X,
-      y: ORIGIN_Y,
+      x: CANVAS_SAFE_ORIGIN_X,
+      y: CANVAS_SAFE_ORIGIN_Y,
       w: pw,
       h: ph,
       visible: true,
       zIndex: 1,
     });
-    const sideX = snapToGrid(ORIGIN_X + pw + GAP);
-    let curY = ORIGIN_Y;
+    const primaryRight = CANVAS_SAFE_ORIGIN_X + pw + WIDGET_FRAME_BORDER_PX;
+    const sideX = snapAfter(primaryRight + CANVAS_RECOMMENDED_GAP, primaryRight);
+    let curY = CANVAS_SAFE_ORIGIN_Y;
+    let minY = CANVAS_SAFE_ORIGIN_Y;
     for (let i = 1; i < bundles.length; i++) {
       const m = bundles[i].package.manifest;
-      const y = snapToGrid(curY);
+      const y = snapAfter(curY, minY);
       out.push({
         canvasId,
         widgetId: m.id,
@@ -59,24 +63,36 @@ export function computeAutoLayout(
         visible: true,
         zIndex: i + 1,
       });
-      curY = y + m.defaultSize.h + HEADER_H + GAP;
+      const outerBottom = y + m.defaultSize.h + totalChromeHeight(computeCardChrome(bundles[i].package));
+      minY = outerBottom;
+      curY = outerBottom + CANVAS_RECOMMENDED_GAP;
     }
     return out;
   }
 
   if (strategy === 'masonry') {
-    const maxW = Math.max(320, ...bundles.map((b) => b.package.manifest.defaultSize.w));
-    const colStep = snapToGrid(maxW + GAP);
-    const colY = new Array<number>(cols).fill(ORIGIN_Y);
+    const maxW = Math.max(
+      320 + WIDGET_FRAME_BORDER_PX,
+      ...bundles.map((b) => b.package.manifest.defaultSize.w + WIDGET_FRAME_BORDER_PX),
+    );
+    const colStep = snapAfter(maxW + CANVAS_RECOMMENDED_GAP, maxW);
+    const colState = Array.from({ length: cols }, () => ({
+      nextY: CANVAS_SAFE_ORIGIN_Y,
+      minY: CANVAS_SAFE_ORIGIN_Y,
+    }));
     return bundles.map((b, idx) => {
       const m = b.package.manifest;
       let targetCol = 0;
       for (let c = 1; c < cols; c++) {
-        if (colY[c] < colY[targetCol]) targetCol = c;
+        if (colState[c].nextY < colState[targetCol].nextY) targetCol = c;
       }
-      const x = snapToGrid(ORIGIN_X + targetCol * colStep);
-      const y = snapToGrid(colY[targetCol]);
-      colY[targetCol] = y + m.defaultSize.h + HEADER_H + GAP;
+      const x = snapToGrid(CANVAS_SAFE_ORIGIN_X + targetCol * colStep);
+      const y = snapAfter(colState[targetCol].nextY, colState[targetCol].minY);
+      const outerBottom = y + m.defaultSize.h + totalChromeHeight(computeCardChrome(b.package));
+      colState[targetCol] = {
+        nextY: outerBottom + CANVAS_RECOMMENDED_GAP,
+        minY: outerBottom,
+      };
       return {
         canvasId,
         widgetId: m.id,
@@ -97,23 +113,31 @@ export function computeAutoLayout(
   bundles.forEach((b, idx) => {
     const c = idx % cols;
     const r = Math.floor(idx / cols);
-    colWidths[c] = Math.max(colWidths[c], b.package.manifest.defaultSize.w);
-    rowHeights[r] = Math.max(rowHeights[r], b.package.manifest.defaultSize.h + HEADER_H);
+    const chrome = computeCardChrome(b.package);
+    colWidths[c] = Math.max(colWidths[c], b.package.manifest.defaultSize.w + chrome.borderPx);
+    rowHeights[r] = Math.max(rowHeights[r], b.package.manifest.defaultSize.h + totalChromeHeight(chrome));
   });
+
+  const colX = new Array<number>(cols).fill(CANVAS_SAFE_ORIGIN_X);
+  for (let c = 1; c < cols; c++) {
+    const prevEnd = colX[c - 1] + colWidths[c - 1];
+    colX[c] = snapAfter(prevEnd + CANVAS_RECOMMENDED_GAP, prevEnd);
+  }
+  const rowY = new Array<number>(rows).fill(CANVAS_SAFE_ORIGIN_Y);
+  for (let r = 1; r < rows; r++) {
+    const prevEnd = rowY[r - 1] + rowHeights[r - 1];
+    rowY[r] = snapAfter(prevEnd + CANVAS_RECOMMENDED_GAP, prevEnd);
+  }
 
   return bundles.map((b, idx) => {
     const m = b.package.manifest;
     const c = idx % cols;
     const r = Math.floor(idx / cols);
-    let x = ORIGIN_X + c * GAP;
-    for (let i = 0; i < c; i++) x += colWidths[i];
-    let y = ORIGIN_Y + r * GAP;
-    for (let i = 0; i < r; i++) y += rowHeights[i];
     return {
       canvasId,
       widgetId: m.id,
-      x: snapToGrid(x),
-      y: snapToGrid(y),
+      x: colX[c],
+      y: rowY[r],
       w: m.defaultSize.w,
       h: m.defaultSize.h,
       visible: true,
@@ -153,10 +177,10 @@ export function computeEdgeAdaptedLayout(
   const safeH = Math.max(200, Math.round(viewportHeight));
 
   if (edge === 'left' || edge === 'right') {
-    const usableW = Math.max(220, safeW - padX * 2);
+    const usableW = Math.max(220, safeW - padX * 2 - WIDGET_FRAME_BORDER_PX);
     let curY = 66;
     return visible.map((b, idx) => {
-      const actionsHeight = getVisibleBarActions(b.package.manifest).length > 0 ? 36 : 0;
+      const chromeHeight = totalChromeHeight(computeCardChrome(b.package));
       const w = usableW <= 540 ? usableW : Math.min(usableW, Math.max(b.layout.w, 440));
       const h = b.layout.h;
       const item: CanvasLayoutItem = {
@@ -169,7 +193,7 @@ export function computeEdgeAdaptedLayout(
         visible: true,
         zIndex: idx + 1,
       };
-      curY += h + HEADER_H + actionsHeight + gap;
+      curY += h + chromeHeight + gap;
       return item;
     });
   }
@@ -179,9 +203,9 @@ export function computeEdgeAdaptedLayout(
   const bottomReserve = 62;
   let curX = padX;
   return visible.map((b, idx) => {
-    const actionsHeight = getVisibleBarActions(b.package.manifest).length > 0 ? 36 : 0;
-    const maxContentH = Math.max(104, safeH - topY - bottomReserve - HEADER_H - actionsHeight);
-    const w = Math.min(b.layout.w, Math.max(220, safeW - padX * 2));
+    const chromeHeight = totalChromeHeight(computeCardChrome(b.package));
+    const maxContentH = Math.max(104, safeH - topY - bottomReserve - chromeHeight);
+    const w = Math.min(b.layout.w, Math.max(220, safeW - padX * 2 - WIDGET_FRAME_BORDER_PX));
     const h = Math.min(b.layout.h, maxContentH);
     const item: CanvasLayoutItem = {
       canvasId,
@@ -193,7 +217,7 @@ export function computeEdgeAdaptedLayout(
       visible: true,
       zIndex: idx + 1,
     };
-    curX += w + gap;
+    curX += w + WIDGET_FRAME_BORDER_PX + gap;
     return item;
   });
 }

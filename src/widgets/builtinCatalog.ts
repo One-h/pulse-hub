@@ -46,6 +46,19 @@ import briefingManifestRaw from '../../widgets/com.pulsehub.daily-briefing/manif
 import briefingLogicJs from '../../widgets/com.pulsehub.daily-briefing/logic.js?raw';
 import briefingViewJs from '../../widgets/com.pulsehub.daily-briefing/view.js?raw';
 
+import agentRadarManifestRaw from '../../widgets/com.pulsehub.agent-radar/manifest.json?raw';
+import agentRadarLogicJs from '../../widgets/com.pulsehub.agent-radar/logic.js?raw';
+import agentRadarViewJs from '../../widgets/com.pulsehub.agent-radar/view.js?raw';
+
+import {
+  CANVAS_SAFE_ORIGIN_X,
+  CANVAS_SAFE_ORIGIN_Y,
+  computeRenderedBox,
+  totalChromeHeight,
+  WIDGET_ACTION_BAR_HEIGHT,
+  WIDGET_FRAME_BORDER_PX,
+  WIDGET_HEADER_HEIGHT,
+} from '../canvas-runtime/cardGeometry';
 import { snapToGrid } from '../canvas-runtime/Viewport';
 import type {
   CanvasLayoutItem,
@@ -195,6 +208,15 @@ export const BUILTIN_WIDGET_CATALOG: BuiltinWidgetEntry[] = [
     starter: false,
     package: buildPackage(briefingManifestRaw, briefingLogicJs, briefingViewJs),
   },
+  {
+    id: 'com.pulsehub.agent-radar',
+    title: '本地 AI Agent 任务雷达（Agent Monitor）',
+    description: '只读监控 Claude Code、Codex、AGY 与 OpenCode 的执行中（Running）与待回复（Waiting）任务数，支持 Push Hook 即时汇聚。',
+    sourceSummary: 'agent_monitor + Push (agent.tasks.status / agent.tasks.push)',
+    tokenNotes: 'Rich Block Schema 消费 --ph-* Tokens 与卡片级覆盖，零网络/零命令权限，静止 0 FPS',
+    starter: false,
+    package: buildPackage(agentRadarManifestRaw, agentRadarLogicJs, agentRadarViewJs),
+  },
 ];
 
 export function extractConfigDefaults(
@@ -211,7 +233,6 @@ export function extractConfigDefaults(
   return defaults;
 }
 
-const FRAME_HEADER_PX = 32;
 const SLOT_GAP_PX = 20;
 
 export function computeNextWidgetLayout(
@@ -219,6 +240,7 @@ export function computeNextWidgetLayout(
   widgetId: string,
   defaultSize: WidgetSize,
   canvasId = 'default',
+  hasActions = false,
 ): CanvasLayoutItem {
   const occupied = existingBundles
     .filter((b) => b.package.manifest.id !== widgetId)
@@ -227,11 +249,12 @@ export function computeNextWidgetLayout(
       if (!l || !l.visible) {
         return null;
       }
+      const box = computeRenderedBox(l, b.package);
       return {
-        x: l.x,
-        y: l.y,
-        w: l.w,
-        h: l.h + FRAME_HEADER_PX,
+        x: box.x,
+        y: box.y,
+        w: box.width,
+        h: box.height,
         visible: l.visible,
         zIndex: l.zIndex,
       };
@@ -239,12 +262,17 @@ export function computeNextWidgetLayout(
     .filter((box): box is NonNullable<typeof box> => box !== null);
 
   const maxZ = occupied.reduce((acc, box) => Math.max(acc, box.zIndex), 0);
-  const candidateCols = [60, 420, 780];
-  const candidateW = defaultSize.w;
-  const candidateH = defaultSize.h + FRAME_HEADER_PX;
+  const candidateCols = [CANVAS_SAFE_ORIGIN_X, 420, 780];
+  const candidateW = defaultSize.w + WIDGET_FRAME_BORDER_PX;
+  const candidateChromeH = totalChromeHeight({
+    headerHeight: WIDGET_HEADER_HEIGHT,
+    actionBarHeight: hasActions ? WIDGET_ACTION_BAR_HEIGHT : 0,
+    borderPx: WIDGET_FRAME_BORDER_PX,
+  });
+  const candidateH = defaultSize.h + candidateChromeH;
 
   for (let row = 0; row < 12; row++) {
-    const y = snapToGrid(80 + row * 260);
+    const y = snapToGrid(CANVAS_SAFE_ORIGIN_Y + row * 280);
     for (const rawX of candidateCols) {
       const x = snapToGrid(rawX);
       const overlaps = occupied.some(
@@ -272,8 +300,8 @@ export function computeNextWidgetLayout(
   return {
     canvasId,
     widgetId,
-    x: 60,
-    y: snapToGrid(80 + existingBundles.length * 40),
+    x: CANVAS_SAFE_ORIGIN_X,
+    y: snapToGrid(CANVAS_SAFE_ORIGIN_Y + existingBundles.length * 40),
     w: defaultSize.w,
     h: defaultSize.h,
     visible: true,

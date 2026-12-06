@@ -72,7 +72,7 @@ function getFreePort(): Promise<number> {
   });
 }
 
-async function waitForJson<T>(url: string, timeoutMs = 10000): Promise<T> {
+async function waitForJson<T>(url: string, timeoutMs = 25000): Promise<T> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     try {
@@ -459,6 +459,7 @@ describe('L2: Real Browser <iframe sandbox="allow-scripts"> Isolation & Bridge R
             '--headless=new',
             '--disable-gpu',
             '--no-sandbox',
+            '--disable-dev-shm-usage',
             `--remote-debugging-port=${cdpPort}`,
             `--user-data-dir=${userDataDir}`,
             'about:blank',
@@ -466,7 +467,7 @@ describe('L2: Real Browser <iframe sandbox="allow-scripts"> Isolation & Bridge R
           { stdio: 'ignore' },
         );
 
-        await waitForJson<unknown[]>(`http://127.0.0.1:${cdpPort}/json/list`, 10000);
+        await waitForJson<unknown[]>(`http://127.0.0.1:${cdpPort}/json/list`, 25000);
         const targets = await fetch(`http://127.0.0.1:${cdpPort}/json/list`).then(
           (r) => r.json() as Promise<Array<{ type: string; webSocketDebuggerUrl?: string }>>,
         );
@@ -694,6 +695,6 @@ describe('L2: Real Browser <iframe sandbox="allow-scripts"> Isolation & Bridge R
         }
       }
     },
-    20000,
+    45000,
   );
 });

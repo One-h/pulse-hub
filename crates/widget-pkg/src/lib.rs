@@ -36,6 +36,28 @@ pub const DEFAULT_VERTICAL_EDGE_SIZE_PERCENT: u8 = 35;
 /// Default maximum concurrent live `html-sandbox` iframe instances managed by the global pool.
 pub const DEFAULT_MAX_ACTIVE_HTML_SANDBOXES: u32 = 4;
 
+/// Default canvas origin X coordinate (clears left canvas margin).
+pub const CANVAS_DEFAULT_ORIGIN_X: f64 = 60.0;
+/// Default canvas origin Y coordinate (clears top floating HUD dock).
+pub const CANVAS_DEFAULT_ORIGIN_Y: f64 = 80.0;
+/// Recommended gap between adjacent card outer frames in logical px.
+pub const CANVAS_RECOMMENDED_GAP: f64 = 24.0;
+/// Canvas layout grid snap increment in logical px.
+pub const CANVAS_GRID_SNAP: f64 = 20.0;
+/// Outer height of `.widget-drag-bar` (includes 1px bottom border under border-box).
+pub const CARD_HEADER_HEIGHT: f64 = 30.0;
+/// Estimated single-row height of `.widget-actions-bar` when `manifest.actions` is non-empty.
+pub const DEFAULT_ACTION_BAR_HEIGHT: f64 = 40.0;
+/// Outer `.widget-frame` border total per axis (`1px` left + `1px` right / `1px` top + `1px` bottom).
+pub const CARD_FRAME_BORDER_PX: f64 = 2.0;
+
+/// Supported local AI agent engines for declarative `agent_monitor` sources.
+pub const SUPPORTED_AGENT_MONITOR_ENGINES: &[&str] = &["claude", "codex", "agy", "opencode"];
+/// Default stale TTL (seconds) for pushed agent task updates (`agent.tasks.push`).
+pub const DEFAULT_AGENT_STALE_TTL_SEC: u64 = 300;
+/// Minimum allowed polling interval (milliseconds) for `agent_monitor` sources.
+pub const MIN_AGENT_MONITOR_INTERVAL_MS: u64 = 500;
+
 #[derive(Debug, Error)]
 pub enum WidgetPkgError {
     #[error("invalid manifest: {0}")]
@@ -84,18 +106,46 @@ pub struct DataSourceSpec {
     pub url: String,
     #[serde(default = "default_get")]
     pub method: String,
+    #[serde(default)]
     pub interval_sec: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interval_ms: Option<u64>,
     pub topic: String,
     #[serde(default)]
     pub headers: HashMap<String, String>,
     #[serde(default)]
     pub metrics: Vec<String>,
     #[serde(default)]
+    pub engines: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stale_ttl_sec: Option<u64>,
+    #[serde(default)]
     pub command: Option<String>,
     #[serde(default)]
     pub args: Vec<String>,
     #[serde(default)]
     pub priority: Option<String>,
+}
+
+impl Default for DataSourceSpec {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            source_type: String::new(),
+            url: String::new(),
+            method: default_get(),
+            interval_sec: 0,
+            interval_ms: None,
+            topic: String::new(),
+            headers: HashMap::new(),
+            metrics: Vec::new(),
+            engines: Vec::new(),
+            stale_ttl_sec: None,
+            command: None,
+            args: Vec::new(),
+            priority: None,
+        }
+    }
 }
 
 fn default_get() -> String {
@@ -213,6 +263,123 @@ pub struct CanvasLayoutItem {
     pub visible: bool,
     #[serde(default)]
     pub z_index: i32,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CardChromeMetrics {
+    pub header_height: f64,
+    pub action_bar_height: f64,
+    pub border_px: f64,
+}
+
+impl CardChromeMetrics {
+    /// Total outer chrome height added around inner `.widget-content` height `h`.
+    pub fn total_height(&self) -> f64 {
+        self.header_height + self.action_bar_height + self.border_px
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct RenderedBox {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CanvasGeometry {
+    pub safe_origin_x: f64,
+    pub safe_origin_y: f64,
+    pub recommended_gap: f64,
+    pub grid_snap: f64,
+    pub header_height: f64,
+    pub default_action_bar_height: f64,
+    pub frame_border_px: f64,
+}
+
+impl Default for CanvasGeometry {
+    fn default() -> Self {
+        Self {
+            safe_origin_x: CANVAS_DEFAULT_ORIGIN_X,
+            safe_origin_y: CANVAS_DEFAULT_ORIGIN_Y,
+            recommended_gap: CANVAS_RECOMMENDED_GAP,
+            grid_snap: CANVAS_GRID_SNAP,
+            header_height: CARD_HEADER_HEIGHT,
+            default_action_bar_height: DEFAULT_ACTION_BAR_HEIGHT,
+            frame_border_px: CARD_FRAME_BORDER_PX,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct RenderedLayoutEntry {
+    pub canvas_id: String,
+    pub widget_id: String,
+    pub visible: bool,
+    pub z_index: i32,
+    pub rendered_box: RenderedBox,
+    pub chrome: CardChromeMetrics,
+}
+
+/// Derive card chrome height/border overhead from a widget's visible manifest actions.
+pub fn compute_card_chrome(widget: Option<&WidgetPackage>) -> CardChromeMetrics {
+    let has_actions = widget.is_some_and(|pkg| {
+        pkg.manifest.actions.iter().any(|action| {
+            !(pkg.manifest.renderer == RendererKind::HtmlSandbox
+                && action.action_type == "bus_publish"
+                && !action.requires_confirm)
+        })
+    });
+    CardChromeMetrics {
+        header_height: CARD_HEADER_HEIGHT,
+        action_bar_height: if has_actions {
+            DEFAULT_ACTION_BAR_HEIGHT
+        } else {
+            0.0
+        },
+        border_px: CARD_FRAME_BORDER_PX,
+    }
+}
+
+/// Compute the real outer `.widget-frame` bounding box from content `w`/`h` and card chrome.
+pub fn compute_rendered_box(
+    layout: &CanvasLayoutItem,
+    widget: Option<&WidgetPackage>,
+) -> RenderedBox {
+    let chrome = compute_card_chrome(widget);
+    RenderedBox {
+        x: layout.x,
+        y: layout.y,
+        width: f64::from(layout.w) + chrome.border_px,
+        height: f64::from(layout.h) + chrome.total_height(),
+    }
+}
+
+/// Build an additive outer-geometry summary entry for a canvas layout item.
+pub fn compute_rendered_layout_entry(
+    layout: &CanvasLayoutItem,
+    widget: Option<&WidgetPackage>,
+) -> RenderedLayoutEntry {
+    let chrome = compute_card_chrome(widget);
+    let rendered_box = RenderedBox {
+        x: layout.x,
+        y: layout.y,
+        width: f64::from(layout.w) + chrome.border_px,
+        height: f64::from(layout.h) + chrome.total_height(),
+    };
+    RenderedLayoutEntry {
+        canvas_id: layout.canvas_id.clone(),
+        widget_id: layout.widget_id.clone(),
+        visible: layout.visible,
+        z_index: layout.z_index,
+        rendered_box,
+        chrome,
+    }
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq, Eq, Hash)]
@@ -846,17 +1013,29 @@ impl WidgetManifest {
         }
 
         for src in &self.sources {
-            if src.interval_sec == 0 {
+            if src.topic.trim().is_empty() {
                 return Err(WidgetPkgError::InvalidManifest(format!(
-                    "source '{}' intervalSec must be >= 1",
+                    "source '{}' topic cannot be empty",
                     src.id
                 )));
             }
             match src.source_type.as_str() {
                 "http_poll" => {
+                    if src.interval_sec == 0 {
+                        return Err(WidgetPkgError::InvalidManifest(format!(
+                            "source '{}' intervalSec must be >= 1",
+                            src.id
+                        )));
+                    }
                     validate_url_against_permissions(&src.url, &self.permissions)?;
                 }
                 "system_metrics" => {
+                    if src.interval_sec == 0 {
+                        return Err(WidgetPkgError::InvalidManifest(format!(
+                            "source '{}' intervalSec must be >= 1",
+                            src.id
+                        )));
+                    }
                     const ALLOWED_METRICS: &[&str] = &["cpu", "memory"];
                     if src.metrics.is_empty() {
                         return Err(WidgetPkgError::InvalidManifest(format!(
@@ -874,6 +1053,12 @@ impl WidgetManifest {
                     }
                 }
                 "local_command" => {
+                    if src.interval_sec == 0 {
+                        return Err(WidgetPkgError::InvalidManifest(format!(
+                            "source '{}' intervalSec must be >= 1",
+                            src.id
+                        )));
+                    }
                     let cmd = src
                         .command
                         .as_deref()
@@ -886,6 +1071,52 @@ impl WidgetManifest {
                             ))
                         })?;
                     validate_local_command(cmd, &self.permissions)?;
+                }
+                "agent_monitor" => {
+                    if let Some(ms) = src.interval_ms {
+                        if ms < MIN_AGENT_MONITOR_INTERVAL_MS {
+                            return Err(WidgetPkgError::InvalidManifest(format!(
+                                "agent_monitor source '{}' intervalMs must be >= {MIN_AGENT_MONITOR_INTERVAL_MS}",
+                                src.id
+                            )));
+                        }
+                    } else if src.interval_sec == 0 {
+                        return Err(WidgetPkgError::InvalidManifest(format!(
+                            "agent_monitor source '{}' must specify intervalSec >= 1 or intervalMs >= {MIN_AGENT_MONITOR_INTERVAL_MS}",
+                            src.id
+                        )));
+                    }
+                    if let Some(ttl) = src.stale_ttl_sec {
+                        if ttl == 0 {
+                            return Err(WidgetPkgError::InvalidManifest(format!(
+                                "agent_monitor source '{}' staleTtlSec must be >= 1",
+                                src.id
+                            )));
+                        }
+                    }
+                    let mut seen_engines = std::collections::HashSet::new();
+                    for engine in &src.engines {
+                        if !SUPPORTED_AGENT_MONITOR_ENGINES.contains(&engine.as_str()) {
+                            return Err(WidgetPkgError::InvalidManifest(format!(
+                                "unsupported agent_monitor engine '{}' in source '{}'",
+                                engine, src.id
+                            )));
+                        }
+                        if !seen_engines.insert(engine.as_str()) {
+                            return Err(WidgetPkgError::InvalidManifest(format!(
+                                "duplicate agent_monitor engine '{}' in source '{}'",
+                                engine, src.id
+                            )));
+                        }
+                    }
+                    if src.command.as_deref().is_some_and(|c| !c.trim().is_empty())
+                        || !src.url.trim().is_empty()
+                    {
+                        return Err(WidgetPkgError::InvalidManifest(format!(
+                            "agent_monitor source '{}' is read-only and must not specify 'url' or 'command'",
+                            src.id
+                        )));
+                    }
                 }
                 other => {
                     return Err(WidgetPkgError::InvalidManifest(format!(
@@ -1144,11 +1375,7 @@ mod tests {
                 method: "GET".into(),
                 interval_sec: 10,
                 topic: "system.pulse".into(),
-                headers: HashMap::new(),
-                metrics: vec![],
-                command: None,
-                args: vec![],
-                priority: None,
+                ..DataSourceSpec::default()
             }],
             permissions: WidgetPermissions {
                 network: vec!["127.0.0.1:11434".into()],
@@ -1169,11 +1396,7 @@ mod tests {
             method: "GET".into(),
             interval_sec: 15,
             topic: "home.states".into(),
-            headers: HashMap::new(),
-            metrics: vec![],
-            command: None,
-            args: vec![],
-            priority: None,
+            ..DataSourceSpec::default()
         });
         m.permissions.network.push("192.168.1.50:8123".into());
         assert!(m.validate().is_ok());
@@ -1239,15 +1462,12 @@ mod tests {
         m.sources.push(DataSourceSpec {
             id: "git-ver".into(),
             source_type: "local_command".into(),
-            url: String::new(),
             method: "GET".into(),
             interval_sec: 10,
             topic: "dev.git".into(),
-            headers: HashMap::new(),
-            metrics: vec![],
             command: Some("git".into()),
             args: vec!["--version".into()],
-            priority: None,
+            ..DataSourceSpec::default()
         });
         // Undeclared -> denied
         assert!(matches!(
@@ -1489,6 +1709,7 @@ mod tests {
             "com.pulsehub.quick-scratchpad",
             "com.pulsehub.mini-kanban",
             "com.pulsehub.daily-briefing",
+            "com.pulsehub.agent-radar",
         ] {
             assert!(
                 widget_ids.contains(expected_id),
@@ -1502,6 +1723,7 @@ mod tests {
         assert!(source_types.contains("system_metrics"));
         assert!(source_types.contains("local_command"));
         assert!(source_types.contains("http_poll"));
+        assert!(source_types.contains("agent_monitor"));
     }
 
     #[test]
@@ -1626,5 +1848,162 @@ mod tests {
             .expect("export viewJs html-sandbox");
         let js_restored = WidgetPackage::import_zip_bytes(&js_zip).expect("import viewJs html");
         assert_eq!(via_view_js, js_restored);
+    }
+
+    #[test]
+    fn computes_rendered_box_and_chrome_for_widgets_with_and_without_actions() {
+        let mut manifest_no_actions = sample_manifest();
+        manifest_no_actions.actions.clear();
+        let pkg_plain = WidgetPackage {
+            manifest: manifest_no_actions.clone(),
+            logic_js: None,
+            view_js: "export function render() { return false; }".into(),
+            view_html: None,
+        };
+
+        let mut manifest_with_actions = manifest_no_actions;
+        manifest_with_actions.actions = vec![ActionSpec {
+            id: "ping".into(),
+            label: "Ping".into(),
+            action_type: "http_webhook".into(),
+            url: "http://127.0.0.1:4820/api/v1/health".into(),
+            method: "GET".into(),
+            requires_confirm: false,
+            headers: HashMap::new(),
+            body: None,
+            topic: None,
+        }];
+        let pkg_actions = WidgetPackage {
+            manifest: manifest_with_actions,
+            logic_js: None,
+            view_js: "export function render() { return false; }".into(),
+            view_html: None,
+        };
+
+        let layout = CanvasLayoutItem {
+            canvas_id: DEFAULT_CANVAS_ID.into(),
+            widget_id: pkg_plain.manifest.id.clone(),
+            x: 60.0,
+            y: 80.0,
+            w: 320,
+            h: 180,
+            visible: true,
+            z_index: 1,
+        };
+
+        let entry_plain = compute_rendered_layout_entry(&layout, Some(&pkg_plain));
+        assert_eq!(entry_plain.chrome.header_height, 30.0);
+        assert_eq!(entry_plain.chrome.action_bar_height, 0.0);
+        assert_eq!(entry_plain.chrome.border_px, 2.0);
+        assert_eq!(
+            entry_plain.rendered_box,
+            RenderedBox {
+                x: 60.0,
+                y: 80.0,
+                width: 322.0,
+                height: 212.0,
+            }
+        );
+
+        let entry_actions = compute_rendered_layout_entry(&layout, Some(&pkg_actions));
+        assert_eq!(entry_actions.chrome.action_bar_height, 40.0);
+        assert_eq!(
+            entry_actions.rendered_box,
+            RenderedBox {
+                x: 60.0,
+                y: 80.0,
+                width: 322.0,
+                height: 252.0,
+            }
+        );
+
+        // Missing widget fallback assumes no action bar
+        let entry_missing = compute_rendered_layout_entry(&layout, None);
+        assert_eq!(entry_missing.rendered_box, entry_plain.rendered_box);
+    }
+
+    #[test]
+    fn validates_agent_monitor_source_rules_and_rejects_unsafe_fields() {
+        let mut m = sample_manifest();
+        m.permissions.network.clear();
+        m.sources = vec![DataSourceSpec {
+            id: "agent-radar".into(),
+            source_type: "agent_monitor".into(),
+            interval_ms: Some(3000),
+            topic: "agent.tasks.status".into(),
+            engines: vec![
+                "claude".into(),
+                "codex".into(),
+                "agy".into(),
+                "opencode".into(),
+            ],
+            stale_ttl_sec: Some(300),
+            priority: Some("high".into()),
+            ..DataSourceSpec::default()
+        }];
+        assert!(m.validate().is_ok());
+
+        // Also valid with intervalSec only and empty engines (defaults to all 4 at runtime)
+        let mut fallback_interval = m.clone();
+        fallback_interval.sources[0].interval_ms = None;
+        fallback_interval.sources[0].interval_sec = 5;
+        fallback_interval.sources[0].engines.clear();
+        assert!(fallback_interval.validate().is_ok());
+
+        // Rejects unknown engine
+        let mut unknown_engine = m.clone();
+        unknown_engine.sources[0].engines.push("bash".into());
+        assert!(matches!(
+            unknown_engine.validate(),
+            Err(WidgetPkgError::InvalidManifest(_))
+        ));
+
+        // Rejects duplicate engine
+        let mut dup_engine = m.clone();
+        dup_engine.sources[0].engines.push("claude".into());
+        assert!(matches!(
+            dup_engine.validate(),
+            Err(WidgetPkgError::InvalidManifest(_))
+        ));
+
+        // Rejects overly aggressive polling interval (< 500ms)
+        let mut fast_poll = m.clone();
+        fast_poll.sources[0].interval_ms = Some(100);
+        assert!(matches!(
+            fast_poll.validate(),
+            Err(WidgetPkgError::InvalidManifest(_))
+        ));
+
+        // Rejects missing interval when both intervalMs is None and intervalSec is 0
+        let mut zero_interval = m.clone();
+        zero_interval.sources[0].interval_ms = None;
+        zero_interval.sources[0].interval_sec = 0;
+        assert!(matches!(
+            zero_interval.validate(),
+            Err(WidgetPkgError::InvalidManifest(_))
+        ));
+
+        // Rejects zero staleTtlSec
+        let mut zero_ttl = m.clone();
+        zero_ttl.sources[0].stale_ttl_sec = Some(0);
+        assert!(matches!(
+            zero_ttl.validate(),
+            Err(WidgetPkgError::InvalidManifest(_))
+        ));
+
+        // Rejects command or url smuggling on agent_monitor
+        let mut with_cmd = m.clone();
+        with_cmd.sources[0].command = Some("ps".into());
+        assert!(matches!(
+            with_cmd.validate(),
+            Err(WidgetPkgError::InvalidManifest(_))
+        ));
+
+        let mut with_url = m;
+        with_url.sources[0].url = "http://127.0.0.1:4820".into();
+        assert!(matches!(
+            with_url.validate(),
+            Err(WidgetPkgError::InvalidManifest(_))
+        ));
     }
 }
