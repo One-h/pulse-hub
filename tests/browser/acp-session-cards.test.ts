@@ -278,6 +278,186 @@ describe('L3: ACP Multi-Session Concurrent Cards Browser E2E', () => {
   );
 
   browserIt(
+    'configures maxConcurrentAcpSessions, displays dispatch source badges, and cancels running turn without losing history',
+    async () => {
+      await withViteTestServer(async (baseUrl) => {
+        await withHeadlessPage(
+          async (page) => {
+            await page.navigate(baseUrl, { waitAfterLoadMs: 700 });
+
+            // 1. Open Settings -> Agent tab using language-agnostic testids and update concurrency limit
+            const settingsOutcome = await page.evalJson<{
+              defaultPill: string;
+              chipCount: number;
+              updatedInputValue: string;
+              persistedLimit: number | null;
+            }>(`(async () => {
+              const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+              document.querySelector('[data-testid="hud-settings-trigger"]').click();
+              await sleep(60);
+              document.querySelector('[data-testid="settings-tab-agent"]').click();
+              await sleep(60);
+
+              const box = document.querySelector('[data-testid="max-concurrent-acp-sessions-setting"]');
+              if (!box) throw new Error('missing max-concurrent-acp-sessions-setting');
+              const defaultPill = document.querySelector('[data-testid="max-concurrent-acp-pill"]')?.textContent ?? '';
+              const chips = box.querySelectorAll('.chip-btn');
+              document.querySelector('[data-testid="max-concurrent-acp-chip-6"]').click();
+              await sleep(60);
+
+              const input = document.querySelector('[data-testid="max-concurrent-acp-input"]');
+              const persisted = JSON.parse(localStorage.getItem('pulse-hub:desktop-settings-preview') || '{}');
+              document.querySelector('[data-testid="settings-close-btn"]').click();
+              await sleep(50);
+
+              return {
+                defaultPill,
+                chipCount: chips.length,
+                updatedInputValue: input?.value ?? '',
+                persistedLimit: persisted?.maxConcurrentAcpSessions ?? null,
+              };
+            })()`);
+
+            expect(settingsOutcome.chipCount).toBe(5);
+            expect(settingsOutcome.defaultPill).toContain('4');
+            expect(settingsOutcome.updatedInputValue).toBe('6');
+            expect(settingsOutcome.persistedLimit).toBe(6);
+
+            // Verify persisted across page reload
+            await page.reload({ waitAfterLoadMs: 600 });
+            const afterReloadValue = await page.evalJson<string>(`(async () => {
+              const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+              document.querySelector('[data-testid="hud-settings-trigger"]').click();
+              await sleep(60);
+              document.querySelector('[data-testid="settings-tab-agent"]').click();
+              await sleep(60);
+              const val = document.querySelector('[data-testid="max-concurrent-acp-input"]')?.value ?? '';
+              document.querySelector('[data-testid="settings-close-btn"]').click();
+              await sleep(40);
+              return val;
+            })()`);
+            expect(afterReloadValue).toBe('6');
+
+            // 2. Create two ACP cards (Coordinator + Child) and verify dispatched source pills + queued source + cancel preserving history
+            const dispatchOutcome = await page.evalJson<{
+              spawnSourceKind: string | null;
+              spawnSourceSession: string | null;
+              sendSourceText: string;
+              queuedSourceText: string;
+              statusBeforeCancel: string | null;
+              statusAfterCancel: string | null;
+              preservedUserMessages: number;
+              preservedAssistantMessages: number;
+            }>(`(async () => {
+              const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+              const setVal = (el, val) => {
+                const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+                setter.call(el, val);
+                el.dispatchEvent(new Event('input', { bubbles: true }));
+              };
+
+              document.querySelector('.canvas-add-card-btn').click();
+              await sleep(80);
+              setVal(document.querySelector('[data-testid="acp-cwd-input"]'), '/tmp/coordinator');
+              setVal(document.querySelector('.add-card-acp-fields input'), 'Coordinator');
+              document.querySelector('.add-card-acp-section button[type="submit"]').click();
+              await sleep(120);
+
+              document.querySelector('.canvas-add-card-btn').click();
+              await sleep(80);
+              setVal(document.querySelector('[data-testid="acp-cwd-input"]'), '/tmp/worker');
+              setVal(document.querySelector('.add-card-acp-fields input'), 'Worker');
+              document.querySelector('.add-card-acp-section button[type="submit"]').click();
+              await sleep(120);
+
+              const cards = Array.from(document.querySelectorAll('.acp-session-card'));
+              const coordId = cards[0].getAttribute('data-session-id');
+              const workerCard = cards[1];
+              const workerId = workerCard.getAttribute('data-session-id');
+
+              window.dispatchEvent(new CustomEvent('pulse-hub:preview-acp-event', {
+                detail: [
+                  {
+                    sessionId: workerId,
+                    kind: 'userPrompt',
+                    promptId: 'p-1',
+                    text: 'Initial spawned task',
+                    source: { kind: 'acp.spawn', sessionId: coordId, label: 'Coordinator' }
+                  },
+                  {
+                    sessionId: workerId,
+                    kind: 'textChunk',
+                    text: 'Completed initial task'
+                  },
+                  {
+                    sessionId: workerId,
+                    kind: 'turnFinished',
+                    stopReason: 'end_turn'
+                  },
+                  {
+                    sessionId: workerId,
+                    kind: 'statusChanged',
+                    status: 'running'
+                  },
+                  {
+                    sessionId: workerId,
+                    kind: 'userPrompt',
+                    promptId: 'p-2',
+                    text: 'Follow-up command',
+                    source: { kind: 'acp.send', sessionId: coordId, label: 'Coordinator' }
+                  },
+                  {
+                    sessionId: workerId,
+                    kind: 'queueUpdated',
+                    queuedPrompts: [
+                      {
+                        id: 'q-1',
+                        text: 'Queued follow-up',
+                        source: { kind: 'acp.send', sessionId: coordId, label: 'Coordinator' },
+                      }
+                    ]
+                  }
+                ]
+              }));
+              await sleep(90);
+
+              const badges = workerCard.querySelectorAll('.acp-msg-dispatch-source');
+              const queuedSource = workerCard.querySelector('.acp-queue-source');
+              const statusBeforeCancel = workerCard.getAttribute('data-acp-status');
+
+              workerCard.querySelector('.acp-cancel-btn').click();
+              await sleep(80);
+
+              return {
+                spawnSourceKind: badges[0]?.getAttribute('data-dispatch-source-kind') ?? null,
+                spawnSourceSession: badges[0]?.getAttribute('data-dispatch-source-session') ?? null,
+                sendSourceText: badges[1]?.textContent ?? '',
+                queuedSourceText: queuedSource?.textContent ?? '',
+                statusBeforeCancel,
+                statusAfterCancel: workerCard.getAttribute('data-acp-status'),
+                preservedUserMessages: workerCard.querySelectorAll('.acp-msg-user').length,
+                preservedAssistantMessages: workerCard.querySelectorAll('.acp-msg-assistant').length,
+              };
+            })()`);
+
+            expect(dispatchOutcome.spawnSourceKind).toBe('acp.spawn');
+            expect(dispatchOutcome.spawnSourceSession).toBeTruthy();
+            expect(dispatchOutcome.sendSourceText).toContain('Coordinator');
+            expect(dispatchOutcome.queuedSourceText).toContain('Coordinator');
+            expect(dispatchOutcome.statusBeforeCancel).toBe('running');
+            expect(dispatchOutcome.statusAfterCancel).toBe('idle');
+            expect(dispatchOutcome.preservedUserMessages).toBe(2);
+            expect(dispatchOutcome.preservedAssistantMessages).toBe(1);
+            expect(page.errors).toEqual([]);
+          },
+          { viewport: { width: 1440, height: 900, deviceScaleFactor: 1 } },
+        );
+      });
+    },
+    60000,
+  );
+
+  browserIt(
     'supports model switching with graceful fallback, permission modes, double-click focus & Esc exit, archive/restore, permanent delete, and recent CWD dropdown',
     async () => {
       await withViteTestServer(async (baseUrl) => {

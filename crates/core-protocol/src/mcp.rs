@@ -1,3 +1,4 @@
+use crate::acp::{detect_available_agents, AcpError, AcpSessionPool, AcpSpawnParams};
 use crate::layout::{
     compute_auto_layout_for_layouts, compute_card_chrome, compute_rendered_layout_entry,
     AutoLayoutStrategy, CanvasGeometry, RenderedLayoutEntry,
@@ -9,19 +10,20 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::{Json, Router};
 use core_bus::{
-    notifications::topic_matches, redact_sensitive_string, sanitize_context_value,
-    sanitize_non_secret_config, EventBus,
+    normalize_engine_id, notifications::topic_matches, redact_sensitive_string,
+    sanitize_context_value, sanitize_non_secret_config, EventBus,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 use thiserror::Error;
 use tokio::task::JoinSet;
 use widget_pkg::{
-    strip_injected_acp_prompt_context, summarize_acp_preview, AcpListResult, AcpMcpSessionSummary,
+    expand_tilde_path, normalize_acp_permission_mode, strip_injected_acp_prompt_context,
+    summarize_acp_preview, AcpDispatchSource, AcpListResult, AcpMcpSessionSummary,
     AcpPendingPermissionInfo, AcpPermissionOption, AcpReadResult, AcpReadTimelineMessage,
     AcpSessionStatus, AcpTimelineEntry, AcpTimelineMessageKind, BusEvent, CanvasInfo,
     CanvasLayoutItem, HitlAskRequest, HitlPresentRequest, SandboxContextResult,
@@ -34,14 +36,35 @@ pub enum McpError {
     InvalidParams(String),
     #[error("confirmation required for high-risk tool: {0}")]
     ConfirmationRequired(String),
+    #[error("CONCURRENCY_LIMIT_REACHED: {0}")]
+    ConcurrencyLimitReached(String),
     #[error("bus error: {0}")]
     Bus(#[from] core_bus::BusError),
     #[error("widget error: {0}")]
     Widget(#[from] widget_pkg::WidgetPkgError),
+    #[error("acp error: {0}")]
+    Acp(AcpError),
     #[error("json error: {0}")]
     Json(#[from] serde_json::Error),
     #[error("io error: {0}")]
     Io(#[from] std::io::Error),
+}
+
+impl From<AcpError> for McpError {
+    fn from(err: AcpError) -> Self {
+        match err {
+            AcpError::ConcurrencyLimitReached { running, limit } => Self::ConcurrencyLimitReached(
+                format!(
+                    "active running ACP sessions ({running}) reached maxConcurrentAcpSessions limit ({limit})"
+                ),
+            ),
+            AcpError::InvalidParams(msg) => Self::InvalidParams(msg),
+            other @ (AcpError::InvalidCwd(_) | AcpError::SessionNotFound(_)) => {
+                Self::InvalidParams(other.to_string())
+            }
+            other => Self::Acp(other),
+        }
+    }
 }
 
 #[async_trait]
@@ -92,6 +115,8 @@ pub struct JsonRpcResponse {
 pub struct JsonRpcError {
     pub code: i32,
     pub message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub data: Option<Value>,
 }
 
 #[async_trait]
@@ -132,6 +157,7 @@ pub struct McpServer {
     bearer_token: String,
     verifier: Arc<dyn SandboxVerifier>,
     context_evaluator: Arc<dyn ContextEvaluator>,
+    acp_pool: Arc<AcpSessionPool>,
 }
 
 const DEFAULT_CONTEXT_EVENT_LIMIT: usize = 5;
@@ -194,13 +220,28 @@ impl McpServer {
         verifier: Arc<dyn SandboxVerifier>,
         context_evaluator: Arc<dyn ContextEvaluator>,
     ) -> Self {
+        let acp_pool = Arc::new(AcpSessionPool::new(
+            bus.clone(),
+            String::new(),
+            bearer_token.clone(),
+        ));
         Self {
             bus,
             export_dir,
             bearer_token,
             verifier,
             context_evaluator,
+            acp_pool,
         }
+    }
+
+    pub fn with_acp_pool(mut self, acp_pool: Arc<AcpSessionPool>) -> Self {
+        self.acp_pool = acp_pool;
+        self
+    }
+
+    pub fn acp_pool(&self) -> &Arc<AcpSessionPool> {
+        &self.acp_pool
     }
 
     pub fn tool_definitions() -> Value {
@@ -272,7 +313,74 @@ impl McpServer {
             Self::canvas_context_tool_definition(),
             Self::acp_list_tool_definition(),
             Self::acp_read_tool_definition(),
+            Self::acp_spawn_tool_definition(),
+            Self::acp_send_tool_definition(),
+            Self::acp_cancel_tool_definition(),
         ])
+    }
+
+    fn acp_spawn_tool_definition() -> Value {
+        json!({
+            "name": "acp.spawn",
+            "description": "Spawn a new ACP session card on the target canvas (defaults to active canvas), automatically finding a non-overlapping slot using card outer renderedBox geometry. Protected by maxConcurrentAcpSessions guardrail (returns CONCURRENCY_LIMIT_REACHED when active running sessions reach limit). Returns { sessionId, canvasId, status, layout }.",
+            "inputSchema": {
+                "type": "object",
+                "required": ["title", "cwd"],
+                "properties": {
+                    "canvasId": { "type": "string", "description": "Optional target canvas ID (defaults to active canvas from desktop settings, or 'default')" },
+                    "title": { "type": "string", "description": "Display title for the new ACP session card" },
+                    "engine": { "type": "string", "enum": ["claude", "codex", "agy", "opencode"], "description": "Optional ACP engine ID (defaults to an installed local engine, or 'claude')" },
+                    "cwd": { "type": "string", "description": "Existing local working directory for the session" },
+                    "initialPrompt": { "type": "string", "description": "Optional initial prompt to start running immediately (non-blocking)" },
+                    "permissionMode": { "type": "string", "enum": ["ask", "auto_allow", "plan"], "description": "Optional permission mode ('ask' | 'auto_allow' | 'plan')" },
+                    "model": { "type": "string", "description": "Optional model identifier" },
+                    "parentSessionId": { "type": "string", "description": "Optional parent/caller session ID for timeline dispatch attribution" }
+                }
+            }
+        })
+    }
+
+    fn acp_send_tool_definition() -> Value {
+        json!({
+            "name": "acp.send",
+            "description": "Send a new prompt or reply to an existing ACP session card by sessionId. Non-blocking: if the target session is currently running, the prompt is queued FIFO and executed automatically when ready. Returns { ok, sessionId, queued, status }.",
+            "inputSchema": {
+                "type": "object",
+                "required": ["sessionId", "prompt"],
+                "properties": {
+                    "sessionId": { "type": "string", "description": "Target ACP session card ID" },
+                    "prompt": { "type": "string", "description": "Prompt or reply text to deliver" },
+                    "source": {
+                        "description": "Optional dispatch source attribution (calling sessionId string or { sessionId?, label?, kind? })",
+                        "oneOf": [
+                            { "type": "string" },
+                            {
+                                "type": "object",
+                                "properties": {
+                                    "sessionId": { "type": "string" },
+                                    "label": { "type": "string" },
+                                    "kind": { "type": "string" }
+                                }
+                            }
+                        ]
+                    }
+                }
+            }
+        })
+    }
+
+    fn acp_cancel_tool_definition() -> Value {
+        json!({
+            "name": "acp.cancel",
+            "description": "Gracefully cancel the currently running turn for an ACP session card without destroying the card or clearing its historical timeline messages. Returns { ok, sessionId, cancelled, status }.",
+            "inputSchema": {
+                "type": "object",
+                "required": ["sessionId"],
+                "properties": {
+                    "sessionId": { "type": "string", "description": "Target ACP session card ID" }
+                }
+            }
+        })
     }
 
     fn acp_list_tool_definition() -> Value {
@@ -512,15 +620,24 @@ impl McpServer {
                         })),
                         error: None,
                     },
-                    Err(err) => JsonRpcResponse {
-                        jsonrpc: "2.0",
-                        id,
-                        result: None,
-                        error: Some(JsonRpcError {
-                            code: -32000,
-                            message: err.to_string(),
-                        }),
-                    },
+                    Err(err) => {
+                        let data = match &err {
+                            McpError::ConcurrencyLimitReached(_) => {
+                                Some(json!({ "code": "CONCURRENCY_LIMIT_REACHED" }))
+                            }
+                            _ => None,
+                        };
+                        JsonRpcResponse {
+                            jsonrpc: "2.0",
+                            id,
+                            result: None,
+                            error: Some(JsonRpcError {
+                                code: -32000,
+                                message: err.to_string(),
+                                data,
+                            }),
+                        }
+                    }
                 }
             }
             other => JsonRpcResponse {
@@ -530,6 +647,7 @@ impl McpServer {
                 error: Some(JsonRpcError {
                     code: -32601,
                     message: format!("unknown method '{other}'"),
+                    data: None,
                 }),
             },
         }
@@ -964,8 +1082,228 @@ impl McpServer {
             "canvas.context" => self.tool_canvas_context(args).await,
             "acp.list" => self.tool_acp_list(args).await,
             "acp.read" => self.tool_acp_read(args).await,
+            "acp.spawn" => self.tool_acp_spawn(args).await,
+            "acp.send" => self.tool_acp_send(args).await,
+            "acp.cancel" => self.tool_acp_cancel(args).await,
             other => Err(McpError::InvalidParams(format!("unknown tool '{other}'"))),
         }
+    }
+
+    async fn tool_acp_spawn(&self, args: Value) -> Result<Value, McpError> {
+        let title = args
+            .get("title")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| McpError::InvalidParams("missing 'title'".into()))?
+            .to_string();
+
+        let raw_cwd = args
+            .get("cwd")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| McpError::InvalidParams("missing 'cwd'".into()))?;
+        let cwd = expand_tilde_path(raw_cwd);
+        if !Path::new(&cwd).is_dir() {
+            return Err(McpError::InvalidParams(format!(
+                "invalid working directory '{cwd}'"
+            )));
+        }
+
+        let canvas = self.resolve_target_canvas(args.get("canvasId").and_then(Value::as_str))?;
+
+        let engine = match args
+            .get("engine")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            Some(raw_engine) => normalize_engine_id(raw_engine)
+                .ok_or_else(|| {
+                    McpError::InvalidParams(format!("unknown ACP engine '{raw_engine}'"))
+                })?
+                .to_string(),
+            None => detect_available_agents()
+                .into_iter()
+                .find(|a| a.installed)
+                .map(|a| a.id)
+                .unwrap_or_else(|| "claude".to_string()),
+        };
+
+        let permission_mode = match args
+            .get("permissionMode")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            Some(raw_mode) => Some(normalize_acp_permission_mode(raw_mode).ok_or_else(|| {
+                McpError::InvalidParams(format!("unsupported permissionMode '{raw_mode}'"))
+            })?),
+            None => None,
+        };
+
+        let model = args
+            .get("model")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string);
+
+        let initial_prompt = args
+            .get("initialPrompt")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string);
+
+        let parent_session_id = args
+            .get("parentSessionId")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string);
+
+        let parent_label = match parent_session_id.as_deref() {
+            Some(pid) => self.bus.store().get_acp_session(pid)?.map(|rec| rec.title),
+            None => None,
+        };
+
+        let outcome = self
+            .acp_pool
+            .spawn_session_card(AcpSpawnParams {
+                canvas_id: canvas.id,
+                title,
+                engine,
+                cwd,
+                initial_prompt,
+                permission_mode,
+                model,
+                parent_session_id,
+                parent_label,
+            })
+            .await?;
+
+        Ok(serde_json::to_value(outcome)?)
+    }
+
+    fn resolve_dispatch_source(
+        &self,
+        raw_source: Option<&Value>,
+        default_kind: &str,
+    ) -> Result<AcpDispatchSource, McpError> {
+        let store = self.bus.store();
+        match raw_source {
+            Some(Value::String(raw)) => {
+                let trimmed = raw.trim();
+                if trimmed.is_empty() {
+                    return Ok(AcpDispatchSource {
+                        kind: default_kind.to_string(),
+                        session_id: None,
+                        label: None,
+                    });
+                }
+                let stripped = trimmed.strip_prefix("session:").map(str::trim);
+                let candidate = stripped.unwrap_or(trimmed);
+                if let Some(rec) = store.get_acp_session(candidate)? {
+                    return Ok(AcpDispatchSource {
+                        kind: default_kind.to_string(),
+                        session_id: Some(rec.session_id),
+                        label: Some(rec.title),
+                    });
+                }
+                if stripped.is_some() || candidate.starts_with("acp-") {
+                    return Ok(AcpDispatchSource {
+                        kind: default_kind.to_string(),
+                        session_id: Some(candidate.to_string()),
+                        label: None,
+                    });
+                }
+                Ok(AcpDispatchSource {
+                    kind: default_kind.to_string(),
+                    session_id: None,
+                    label: Some(trimmed.to_string()),
+                })
+            }
+            Some(Value::Object(map)) => {
+                let kind = map
+                    .get("kind")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or(default_kind)
+                    .to_string();
+                let session_id = map
+                    .get("sessionId")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(ToString::to_string);
+                let explicit_label = map
+                    .get("label")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(ToString::to_string);
+                let label = match (explicit_label, session_id.as_deref()) {
+                    (Some(lbl), _) => Some(lbl),
+                    (None, Some(sid)) => store.get_acp_session(sid)?.map(|rec| rec.title),
+                    (None, None) => None,
+                };
+                Ok(AcpDispatchSource {
+                    kind,
+                    session_id,
+                    label,
+                })
+            }
+            _ => Ok(AcpDispatchSource {
+                kind: default_kind.to_string(),
+                session_id: None,
+                label: None,
+            }),
+        }
+    }
+
+    async fn tool_acp_send(&self, args: Value) -> Result<Value, McpError> {
+        let session_id = args
+            .get("sessionId")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| McpError::InvalidParams("missing 'sessionId'".into()))?;
+        let prompt = args
+            .get("prompt")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| McpError::InvalidParams("missing 'prompt'".into()))?;
+        let source = self.resolve_dispatch_source(args.get("source"), "acp.send")?;
+
+        let out = self
+            .acp_pool
+            .send_prompt(session_id, prompt, Some(source))
+            .await?;
+        Ok(json!({
+            "ok": out.ok,
+            "sessionId": out.session_id,
+            "queued": out.queued,
+            "status": out.status,
+            "promptId": out.prompt_id,
+        }))
+    }
+
+    async fn tool_acp_cancel(&self, args: Value) -> Result<Value, McpError> {
+        let session_id = args
+            .get("sessionId")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| McpError::InvalidParams("missing 'sessionId'".into()))?;
+        let out = self
+            .acp_pool
+            .cancel_session_with_outcome(session_id)
+            .await?;
+        Ok(serde_json::to_value(out)?)
     }
 
     fn resolve_target_canvas(
@@ -1752,6 +2090,7 @@ fn format_acp_read_message(
             request_id: None,
             decision: None,
             options: Vec::new(),
+            source: entry.source.clone(),
             ts: entry.ts,
         },
         AcpTimelineMessageKind::Assistant | AcpTimelineMessageKind::Thought => {
@@ -1776,6 +2115,7 @@ fn format_acp_read_message(
                 request_id: None,
                 decision: None,
                 options: Vec::new(),
+                source: None,
                 ts: entry.ts,
             }
         }
@@ -1836,6 +2176,7 @@ fn format_acp_read_message(
                 request_id: None,
                 decision: None,
                 options: Vec::new(),
+                source: None,
                 ts: entry.ts,
             }
         }
@@ -1895,6 +2236,7 @@ fn format_acp_read_message(
                 } else {
                     Vec::new()
                 },
+                source: None,
                 ts: entry.ts,
             }
         }
@@ -1933,6 +2275,7 @@ fn format_acp_read_message(
                 request_id: None,
                 decision: None,
                 options: Vec::new(),
+                source: None,
                 ts: entry.ts,
             }
         }

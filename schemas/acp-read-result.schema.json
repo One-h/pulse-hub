@@ -99,6 +99,29 @@
     }
   },
   "definitions": {
+    "AcpDispatchSource": {
+      "type": "object",
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sessionId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
     "AcpPendingPermissionInfo": {
       "type": "object",
       "required": [
@@ -225,6 +248,16 @@
           "type": "integer",
           "format": "uint64",
           "minimum": 0.0
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/AcpDispatchSource"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "status": {
           "type": [

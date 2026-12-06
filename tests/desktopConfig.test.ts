@@ -7,10 +7,12 @@ import type { WidgetBundleDto } from '../src/generated/protocol';
 import {
   createDefaultEdgeSummonConfig,
   DEFAULT_DESKTOP_SETTINGS,
+  DEFAULT_MAX_CONCURRENT_ACP_SESSIONS,
   findHotkeyConflict,
   formatHotkeyDisplay,
   HOTKEY_PRESETS,
   keyboardEventToHotkey,
+  normalizeMaxConcurrentAcpSessions,
   sanitizeEdgeSummonConfig,
 } from '../src/theme/desktopConfig';
 
@@ -235,5 +237,16 @@ describe('L1: Desktop Polish, Tray Freeze & Global Hotkey Config', () => {
     for (const item of topAdapted) {
       expect(item.y + item.h).toBeLessThanOrEqual(280 - 62);
     }
+  });
+
+  it('clamps maxConcurrentAcpSessions within 1..32 with default 4', () => {
+    expect(DEFAULT_MAX_CONCURRENT_ACP_SESSIONS).toBe(4);
+    expect(DEFAULT_DESKTOP_SETTINGS.maxConcurrentAcpSessions).toBe(4);
+    expect(normalizeMaxConcurrentAcpSessions(undefined)).toBe(4);
+    expect(normalizeMaxConcurrentAcpSessions(Number.NaN)).toBe(4);
+    expect(normalizeMaxConcurrentAcpSessions(0)).toBe(1);
+    expect(normalizeMaxConcurrentAcpSessions(-5)).toBe(1);
+    expect(normalizeMaxConcurrentAcpSessions(6.6)).toBe(7);
+    expect(normalizeMaxConcurrentAcpSessions(99)).toBe(32);
   });
 });

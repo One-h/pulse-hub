@@ -52,6 +52,7 @@ export interface UseBusEventsParams {
   refreshSecretKeys: () => Promise<string[]>;
   loadCanvases: () => Promise<void>;
   loadWidgets: (canvasId?: string) => Promise<void>;
+  loadAcpSessions?: () => Promise<void>;
   applyDetectedAgents: (detected: DetectedAcpAgent[]) => void;
   applyHitlSnapshot: (next: HitlInboxSnapshot) => void;
   applyNotificationTrigger: (trigger: NotificationTriggerEvent, skipHistoryAppend?: boolean) => void;
@@ -93,6 +94,7 @@ export function useBusEvents({
   refreshSecretKeys,
   loadCanvases,
   loadWidgets,
+  loadAcpSessions,
   applyDetectedAgents,
   applyHitlSnapshot,
   applyNotificationTrigger,
@@ -382,6 +384,11 @@ export function useBusEvents({
           if (event.topic === 'hub.canvas.updated') {
             await loadCanvases();
             await loadWidgets();
+            await loadAcpSessions?.();
+            return;
+          }
+          if (event.topic === 'hub.acp.updated') {
+            await loadAcpSessions?.();
             return;
           }
           if (

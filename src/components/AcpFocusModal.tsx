@@ -137,6 +137,7 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
           activeCanvasName={activeCanvasName}
           engine={session.engine}
           cwd={session.cwd}
+          parentSessionId={session.parentSessionId}
           runtime={runtime}
           mode="focus"
           autoFocusInput

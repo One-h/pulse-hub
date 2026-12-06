@@ -60,6 +60,16 @@
       "format": "uint64",
       "minimum": 0.0
     },
+    "source": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/AcpDispatchSource"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "status": {
       "type": [
         "string",
@@ -102,6 +112,29 @@
     }
   },
   "definitions": {
+    "AcpDispatchSource": {
+      "type": "object",
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sessionId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
     "AcpPermissionDecision": {
       "type": "string",
       "enum": [

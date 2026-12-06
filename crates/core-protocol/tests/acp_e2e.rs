@@ -13,8 +13,8 @@ use tokio::time::{timeout, Duration};
 use tokio_tungstenite::{connect_async, tungstenite::Message as WsMsg};
 use widget_pkg::{
     AcpPermissionDecision, AcpPermissionMode, AcpSessionCardRecord, AcpSessionStatus,
-    AcpTimelineItem, DesktopSettings, RendererKind, WidgetManifest, WidgetPackage,
-    WidgetPermissions, WidgetSize, WidgetVerifyResult, DEFAULT_CANVAS_ID,
+    AcpTimelineItem, RendererKind, WidgetManifest, WidgetPackage, WidgetPermissions, WidgetSize,
+    WidgetVerifyResult,
 };
 
 #[tokio::test]
@@ -1525,6 +1525,543 @@ rl.on('line', (line) => {
 }
 
 #[tokio::test]
+async fn e2e_mcp_acp_spawn_enforces_concurrency_limit_and_parallel_race_guardrail() {
+    use core_protocol::JsonRpcRequest;
+    use widget_pkg::DesktopSettings;
+
+    let tmp_root = std::env::temp_dir().join(format!(
+        "pulse-hub-e2e-mcp-limit-{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("time")
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&tmp_root).expect("mkdir");
+    let cwd = tmp_root.to_string_lossy().to_string();
+
+    let mock_agent_js = r#"
+const readline = require('readline');
+const rl = readline.createInterface({ input: process.stdin });
+rl.on('line', (line) => {
+  let msg;
+  try { msg = JSON.parse(line); } catch { return; }
+  if (msg.method === 'initialize') {
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: 1 } }) + '\n');
+  } else if (msg.method === 'session/new') {
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { sessionId: 'mock-sess' } }) + '\n');
+  } else if (msg.method === 'session/prompt') {
+    setTimeout(() => {
+      process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { stopReason: 'end_turn' } }) + '\n');
+    }, 3000);
+  }
+});
+"#;
+
+    let store = StateStore::open_in_memory().expect("store");
+    let settings = DesktopSettings {
+        max_concurrent_acp_sessions: 2,
+        ..DesktopSettings::default()
+    };
+    store
+        .save_desktop_settings(&settings, 100)
+        .expect("save settings");
+
+    let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
+    let bus = EventBus::new(store, proxy);
+    let token = "e2e-limit-token".to_string();
+    let pool = Arc::new(AcpSessionPool::new(
+        bus.clone(),
+        String::new(),
+        token.clone(),
+    ));
+    pool.set_engine_command_override("claude", "node", vec!["-e".into(), mock_agent_js.into()]);
+    let mcp =
+        McpServer::new(bus.clone(), tmp_root.join("exports"), token).with_acp_pool(pool.clone());
+
+    let spawn_args = |title: &str| {
+        json!({
+            "name": "acp.spawn",
+            "arguments": {
+                "title": title,
+                "engine": "claude",
+                "cwd": cwd,
+                "initialPrompt": "HOLD"
+            }
+        })
+    };
+
+    let r1 = mcp
+        .handle_rpc(JsonRpcRequest {
+            jsonrpc: "2.0".into(),
+            id: Some(json!(1)),
+            method: "tools/call".into(),
+            params: spawn_args("Session 1"),
+        })
+        .await;
+    assert!(r1.error.is_none(), "spawn 1 error: {:?}", r1.error);
+    let sid1 = r1.result.as_ref().unwrap()["structuredContent"]["sessionId"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    let r2 = mcp
+        .handle_rpc(JsonRpcRequest {
+            jsonrpc: "2.0".into(),
+            id: Some(json!(2)),
+            method: "tools/call".into(),
+            params: spawn_args("Session 2"),
+        })
+        .await;
+    assert!(r2.error.is_none(), "spawn 2 error: {:?}", r2.error);
+    let sid2 = r2.result.as_ref().unwrap()["structuredContent"]["sessionId"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    assert_eq!(pool.active_running_session_count().await, 2);
+
+    // 3rd spawn must be rejected cleanly with CONCURRENCY_LIMIT_REACHED
+    let r3 = mcp
+        .handle_rpc(JsonRpcRequest {
+            jsonrpc: "2.0".into(),
+            id: Some(json!(3)),
+            method: "tools/call".into(),
+            params: spawn_args("Session 3"),
+        })
+        .await;
+    let err3 = r3.error.expect("expected CONCURRENCY_LIMIT_REACHED");
+    assert!(err3.message.contains("CONCURRENCY_LIMIT_REACHED"));
+    assert_eq!(
+        err3.data,
+        Some(json!({ "code": "CONCURRENCY_LIMIT_REACHED" }))
+    );
+
+    // Cancel one running session -> frees slot so another spawn succeeds
+    let c1 = mcp
+        .handle_rpc(JsonRpcRequest {
+            jsonrpc: "2.0".into(),
+            id: Some(json!(4)),
+            method: "tools/call".into(),
+            params: json!({ "name": "acp.cancel", "arguments": { "sessionId": sid1 } }),
+        })
+        .await;
+    assert!(c1.error.is_none(), "cancel 1 failed: {:?}", c1.error);
+    assert_eq!(pool.active_running_session_count().await, 1);
+
+    let r4 = mcp
+        .handle_rpc(JsonRpcRequest {
+            jsonrpc: "2.0".into(),
+            id: Some(json!(5)),
+            method: "tools/call".into(),
+            params: spawn_args("Session 4"),
+        })
+        .await;
+    assert!(
+        r4.error.is_none(),
+        "spawn 4 failed after cancel: {:?}",
+        r4.error
+    );
+    let sid4 = r4.result.as_ref().unwrap()["structuredContent"]["sessionId"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    for sid in [&sid2, &sid4] {
+        let _ = pool.destroy_session(sid).await;
+    }
+
+    // Parallel TOCTOU race check: with limit = 1, two concurrent acp.spawn calls must yield 1 ok + 1 CONCURRENCY_LIMIT_REACHED
+    let store2 = StateStore::open_in_memory().expect("store2");
+    let settings2 = DesktopSettings {
+        max_concurrent_acp_sessions: 1,
+        ..DesktopSettings::default()
+    };
+    store2
+        .save_desktop_settings(&settings2, 100)
+        .expect("save settings2");
+    let proxy2 = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy2");
+    let bus2 = EventBus::new(store2, proxy2);
+    let pool2 = Arc::new(AcpSessionPool::new(
+        bus2.clone(),
+        String::new(),
+        "race-tok".into(),
+    ));
+    pool2.set_engine_command_override("claude", "node", vec!["-e".into(), mock_agent_js.into()]);
+    let mcp2 = McpServer::new(bus2, tmp_root.join("exports2"), "race-tok".into())
+        .with_acp_pool(pool2.clone());
+
+    let (p1, p2) = tokio::join!(
+        mcp2.handle_rpc(JsonRpcRequest {
+            jsonrpc: "2.0".into(),
+            id: Some(json!(101)),
+            method: "tools/call".into(),
+            params: spawn_args("Race 1"),
+        }),
+        mcp2.handle_rpc(JsonRpcRequest {
+            jsonrpc: "2.0".into(),
+            id: Some(json!(102)),
+            method: "tools/call".into(),
+            params: spawn_args("Race 2"),
+        })
+    );
+    let responses = [p1, p2];
+    let successes: Vec<&core_protocol::JsonRpcResponse> =
+        responses.iter().filter(|r| r.error.is_none()).collect();
+    let rejections: Vec<&core_protocol::JsonRpcResponse> =
+        responses.iter().filter(|r| r.error.is_some()).collect();
+    assert_eq!(
+        successes.len(),
+        1,
+        "expected strictly 1 parallel spawn success"
+    );
+    assert_eq!(
+        rejections.len(),
+        1,
+        "expected strictly 1 parallel spawn rejection"
+    );
+    assert_eq!(
+        rejections[0].error.as_ref().unwrap().data,
+        Some(json!({ "code": "CONCURRENCY_LIMIT_REACHED" }))
+    );
+
+    let winner_sid = successes[0].result.as_ref().unwrap()["structuredContent"]["sessionId"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let _ = pool2.destroy_session(&winner_sid).await;
+    let _ = std::fs::remove_dir_all(&tmp_root);
+}
+
+#[tokio::test]
+async fn e2e_mcp_acp_send_queues_with_source_and_cancel_preserves_history() {
+    use core_protocol::JsonRpcRequest;
+    use widget_pkg::DesktopSettings;
+
+    let tmp_root = std::env::temp_dir().join(format!(
+        "pulse-hub-e2e-mcp-send-cancel-{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("time")
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&tmp_root).expect("mkdir");
+    let cwd = tmp_root.to_string_lossy().to_string();
+    let cancel_marker = tmp_root.join("cancelled.txt");
+
+    let mock_agent_js = format!(
+        r#"
+const fs = require('fs');
+const readline = require('readline');
+const cancelFile = {};
+const rl = readline.createInterface({{ input: process.stdin }});
+rl.on('line', (line) => {{
+  let msg;
+  try {{ msg = JSON.parse(line); }} catch {{ return; }}
+  if (msg.method === 'initialize') {{
+    process.stdout.write(JSON.stringify({{ jsonrpc: '2.0', id: msg.id, result: {{ protocolVersion: 1 }} }}) + '\n');
+  }} else if (msg.method === 'session/new') {{
+    process.stdout.write(JSON.stringify({{ jsonrpc: '2.0', id: msg.id, result: {{ sessionId: 'mock-ctrl-sess' }} }}) + '\n');
+  }} else if (msg.method === 'session/cancel') {{
+    fs.writeFileSync(cancelFile, 'cancelled\n', 'utf8');
+  }} else if (msg.method === 'session/prompt') {{
+    const text = msg.params.prompt[0].text;
+    const emit = (reply) => {{
+      process.stdout.write(JSON.stringify({{
+        jsonrpc: '2.0',
+        method: 'session/update',
+        params: {{ sessionId: 'mock-ctrl-sess', update: {{ sessionUpdate: 'agent_message_chunk', content: {{ type: 'text', text: reply }} }} }}
+      }}) + '\n');
+      process.stdout.write(JSON.stringify({{ jsonrpc: '2.0', id: msg.id, result: {{ stopReason: 'end_turn' }} }}) + '\n');
+    }};
+    if (text.includes('SHORT_HOLD')) {{
+      setTimeout(() => emit('reply-short'), 250);
+    }} else if (text.includes('LONG_HOLD')) {{
+      process.stdout.write(JSON.stringify({{
+        jsonrpc: '2.0',
+        method: 'session/update',
+        params: {{ sessionId: 'mock-ctrl-sess', update: {{ sessionUpdate: 'agent_thought_chunk', content: {{ type: 'text', text: 'LONG_STARTED' }} }} }}
+      }}) + '\n');
+      setTimeout(() => emit('reply-long'), 15000);
+    }} else {{
+      emit('reply-' + text);
+    }}
+  }}
+}});
+"#,
+        serde_json::to_string(&cancel_marker.to_string_lossy().to_string()).expect("json")
+    );
+
+    let store = StateStore::open_in_memory().expect("store");
+    store
+        .save_desktop_settings(&DesktopSettings::default(), 100)
+        .expect("save");
+    let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
+    let bus = EventBus::new(store, proxy);
+    let token = "e2e-send-cancel-tok".to_string();
+    let pool = Arc::new(AcpSessionPool::new(
+        bus.clone(),
+        String::new(),
+        token.clone(),
+    ));
+    pool.set_engine_command_override("claude", "node", vec!["-e".into(), mock_agent_js]);
+    let mcp =
+        McpServer::new(bus.clone(), tmp_root.join("exports"), token).with_acp_pool(pool.clone());
+
+    // 1. Spawn Coordinator card (idle parent)
+    let parent_resp = mcp
+        .handle_rpc(JsonRpcRequest {
+            jsonrpc: "2.0".into(),
+            id: Some(json!(1)),
+            method: "tools/call".into(),
+            params: json!({
+                "name": "acp.spawn",
+                "arguments": {
+                    "title": "Coordinator",
+                    "engine": "claude",
+                    "cwd": cwd
+                }
+            }),
+        })
+        .await;
+    assert!(parent_resp.error.is_none());
+    let parent_id = parent_resp.result.as_ref().unwrap()["structuredContent"]["sessionId"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    // 2. Spawn Worker card with parentSessionId + SHORT_HOLD initialPrompt
+    let child_resp = mcp
+        .handle_rpc(JsonRpcRequest {
+            jsonrpc: "2.0".into(),
+            id: Some(json!(2)),
+            method: "tools/call".into(),
+            params: json!({
+                "name": "acp.spawn",
+                "arguments": {
+                    "title": "Worker",
+                    "engine": "claude",
+                    "cwd": cwd,
+                    "parentSessionId": parent_id,
+                    "initialPrompt": "SHORT_HOLD step-1"
+                }
+            }),
+        })
+        .await;
+    assert!(
+        child_resp.error.is_none(),
+        "child spawn error: {:?}",
+        child_resp.error
+    );
+    let child_id = child_resp.result.as_ref().unwrap()["structuredContent"]["sessionId"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    // 3. Immediately queue a follow-up command via acp.send while running
+    let queued_send = timeout(
+        Duration::from_millis(500),
+        mcp.handle_rpc(JsonRpcRequest {
+            jsonrpc: "2.0".into(),
+            id: Some(json!(3)),
+            method: "tools/call".into(),
+            params: json!({
+                "name": "acp.send",
+                "arguments": {
+                    "sessionId": child_id,
+                    "prompt": "FAST step-2",
+                    "source": { "sessionId": parent_id }
+                }
+            }),
+        }),
+    )
+    .await
+    .expect("acp.send should be non-blocking");
+    assert!(queued_send.error.is_none());
+    let send_out = &queued_send.result.as_ref().unwrap()["structuredContent"];
+    assert_eq!(send_out["ok"], true);
+    assert_eq!(send_out["sessionId"], child_id);
+    assert_eq!(send_out["queued"], true);
+
+    // 4. Wait until both step-1 and queued step-2 complete naturally in FIFO order
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    loop {
+        let snap = pool
+            .get_session_timeline(&child_id)
+            .await
+            .expect("timeline");
+        if snap.status == AcpSessionStatus::Done && snap.queued_prompts.is_empty() {
+            let texts: Vec<String> = snap
+                .items
+                .iter()
+                .filter_map(|item| match item {
+                    core_protocol::AcpTimelineItemRecord::Assistant { text, .. } => {
+                        Some(text.clone())
+                    }
+                    _ => None,
+                })
+                .collect();
+            if texts.iter().any(|t| t.contains("reply-FAST step-2")) {
+                break;
+            }
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "timed out waiting for queued step-2 completion"
+        );
+        tokio::time::sleep(Duration::from_millis(30)).await;
+    }
+
+    let snap_after_queue = pool.get_session_timeline(&child_id).await.expect("snap");
+    let user_sources: Vec<(String, Option<String>, Option<String>)> = snap_after_queue
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            core_protocol::AcpTimelineItemRecord::User { text, source, .. } => Some((
+                text.clone(),
+                source.as_ref().map(|s| s.kind.clone()),
+                source.as_ref().and_then(|s| s.label.clone()),
+            )),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        user_sources,
+        vec![
+            (
+                "SHORT_HOLD step-1".into(),
+                Some("acp.spawn".into()),
+                Some("Coordinator".into())
+            ),
+            (
+                "FAST step-2".into(),
+                Some("acp.send".into()),
+                Some("Coordinator".into())
+            ),
+        ]
+    );
+
+    // 5. Trigger a slow turn + queued step-4, wait until started, then cancel via acp.cancel
+    let long_send = mcp
+        .handle_rpc(JsonRpcRequest {
+            jsonrpc: "2.0".into(),
+            id: Some(json!(4)),
+            method: "tools/call".into(),
+            params: json!({
+                "name": "acp.send",
+                "arguments": {
+                    "sessionId": child_id,
+                    "prompt": "LONG_HOLD step-3",
+                    "source": "scheduler"
+                }
+            }),
+        })
+        .await;
+    assert!(long_send.error.is_none());
+    assert_eq!(
+        long_send.result.as_ref().unwrap()["structuredContent"]["queued"],
+        false
+    );
+
+    let step4_queued = mcp
+        .handle_rpc(JsonRpcRequest {
+            jsonrpc: "2.0".into(),
+            id: Some(json!(5)),
+            method: "tools/call".into(),
+            params: json!({
+                "name": "acp.send",
+                "arguments": {
+                    "sessionId": child_id,
+                    "prompt": "PENDING step-4"
+                }
+            }),
+        })
+        .await;
+    assert_eq!(
+        step4_queued.result.as_ref().unwrap()["structuredContent"]["queued"],
+        true
+    );
+
+    let start_deadline = tokio::time::Instant::now() + Duration::from_secs(3);
+    loop {
+        let snap = pool
+            .get_session_timeline(&child_id)
+            .await
+            .expect("timeline");
+        let started = snap.items.iter().any(|item| {
+            matches!(item, core_protocol::AcpTimelineItemRecord::Thought { text, .. } if text.contains("LONG_STARTED"))
+        });
+        if started {
+            break;
+        }
+        assert!(
+            tokio::time::Instant::now() < start_deadline,
+            "LONG_HOLD did not start"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+
+    let cancel_resp = mcp
+        .handle_rpc(JsonRpcRequest {
+            jsonrpc: "2.0".into(),
+            id: Some(json!(6)),
+            method: "tools/call".into(),
+            params: json!({
+                "name": "acp.cancel",
+                "arguments": { "sessionId": child_id }
+            }),
+        })
+        .await;
+    assert!(
+        cancel_resp.error.is_none(),
+        "acp.cancel error: {:?}",
+        cancel_resp.error
+    );
+    let cancel_out = &cancel_resp.result.as_ref().unwrap()["structuredContent"];
+    assert_eq!(cancel_out["ok"], true);
+    assert_eq!(cancel_out["cancelled"], true);
+    assert_eq!(cancel_out["status"], "idle");
+
+    assert!(
+        cancel_marker.exists(),
+        "expected session/cancel delivered to mock agent"
+    );
+    assert_eq!(pool.active_running_session_count().await, 0);
+
+    // History and pending queue are preserved intact after cancel
+    let snap_final = pool
+        .get_session_timeline(&child_id)
+        .await
+        .expect("final timeline");
+    let assistant_replies: Vec<String> = snap_final
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            core_protocol::AcpTimelineItemRecord::Assistant { text, .. } => Some(text.clone()),
+            _ => None,
+        })
+        .collect();
+    assert!(assistant_replies.iter().any(|t| t.contains("reply-short")));
+    assert!(assistant_replies
+        .iter()
+        .any(|t| t.contains("reply-FAST step-2")));
+    assert_eq!(snap_final.queued_prompts.len(), 1);
+    assert_eq!(snap_final.queued_prompts[0].text, "PENDING step-4");
+
+    let persisted_rows = bus
+        .store()
+        .list_acp_timeline_entries(&child_id)
+        .expect("list persisted messages");
+    assert!(
+        persisted_rows.len() >= 4,
+        "expected persisted message history"
+    );
+
+    let _ = pool.destroy_session(&child_id).await;
+    let _ = pool.destroy_session(&parent_id).await;
+    let _ = std::fs::remove_dir_all(&tmp_root);
+}
+
+#[tokio::test]
 async fn e2e_acp_pool_switches_models_gracefully_and_enforces_permission_modes() {
     let store = StateStore::open_in_memory().expect("store");
     let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
@@ -1553,6 +2090,7 @@ async fn e2e_acp_pool_switches_models_gracefully_and_enforces_permission_modes()
             status: AcpSessionStatus::Idle,
             last_error: None,
             model: None,
+            parent_session_id: None,
             model_id: None,
             available_models: vec![],
             model_switch_supported: true,
@@ -1585,6 +2123,7 @@ async fn e2e_acp_pool_switches_models_gracefully_and_enforces_permission_modes()
             status: AcpSessionStatus::Idle,
             last_error: None,
             model: Some("agy-default".into()),
+            parent_session_id: None,
             model_id: Some("agy-default".into()),
             available_models: vec![],
             model_switch_supported: true,
@@ -1877,6 +2416,7 @@ rl.on('line', (line) => {
                 status: AcpSessionStatus::Idle,
                 last_error: None,
                 model: None,
+                parent_session_id: None,
                 model_id: None,
                 available_models: vec![],
                 model_switch_supported: true,
@@ -2017,6 +2557,8 @@ rl.on('line', (line) => {
 
 #[tokio::test]
 async fn e2e_cross_canvas_acp_pool_populates_mcp_acp_list_and_acp_read() {
+    use widget_pkg::{AcpSessionCardRecord, DesktopSettings, DEFAULT_CANVAS_ID};
+
     let store = StateStore::open_in_memory().expect("store");
     store
         .create_canvas("canvas-b", "Backend")
@@ -2058,7 +2600,6 @@ async fn e2e_cross_canvas_acp_pool_populates_mcp_acp_list_and_acp_read() {
     std::fs::create_dir_all(&dir_b).expect("dir_b");
     std::fs::create_dir_all(&dir_c).expect("dir_c");
 
-    // Mock script shared across Claude / Codex / AGY workers; AGY calls real HTTP MCP acp.list & acp.read!
     let mock_agent_js = r#"
 const readline = require('readline');
 const rl = readline.createInterface({ input: process.stdin });
@@ -2194,6 +2735,7 @@ rl.on('line', async (line) => {
                 cwd: dir.to_string_lossy().to_string(),
                 remote_session_id: None,
                 model: None,
+                parent_session_id: None,
                 model_id: None,
                 available_models: vec![],
                 model_switch_supported: true,
@@ -2361,6 +2903,7 @@ rl.on('line', (line) => {
         last_error: None,
         remote_session_id: None,
         model: None,
+        parent_session_id: None,
         model_id: None,
         available_models: vec![],
         model_switch_supported: true,
@@ -2448,9 +2991,10 @@ rl.on('line', (line) => {
                     continue;
                 }
                 match ev.event {
-                    AcpEvent::UserPrompt { text, source_label }
-                        if text == "Diagnose FP-101 in payments"
-                            && source_label.as_deref() == Some("Auto Triage") =>
+                    AcpEvent::UserPrompt {
+                        text, source_label, ..
+                    } if text == "Diagnose FP-101 in payments"
+                        && source_label.as_deref() == Some("Auto Triage") =>
                     {
                         saw_user_prompt = true;
                     }

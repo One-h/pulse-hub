@@ -1,11 +1,12 @@
 import React from 'react';
-import type { AcpPermissionDecision } from '../generated/protocol';
+import type { AcpDispatchSource, AcpPermissionDecision } from '../generated/protocol';
 import {
+  formatDispatchSourceLabel,
   isToolFailedStatus,
   isToolRunningStatus,
   type AcpDisplayBlock,
 } from '../canvas-runtime/acpSessionTimeline';
-import type { LocaleDictionary } from '../i18n';
+import type { LocaleDictionary, ResolvedLocale } from '../i18n';
 
 type AcpSessionLabels = LocaleDictionary['acpSession'];
 
@@ -21,20 +22,45 @@ function formatToolStepStatusLabel(status: string, labels: AcpSessionLabels): st
   return status || labels.toolStepStatuses.completed;
 }
 
-export const AcpUserMessageBlock = React.memo<{ text: string; sourceLabel?: string }>(
-  function AcpUserMessageBlock({ text, sourceLabel }) {
+export const AcpUserMessageBlock = React.memo<{
+  text: string;
+  source?: AcpDispatchSource | null;
+  dispatchLabel?: string | null;
+  sourceLabel?: string | null;
+}>(function AcpUserMessageBlock({ text, source, dispatchLabel, sourceLabel }) {
+  if (dispatchLabel) {
     return (
-      <div className="acp-msg-user">
-        {sourceLabel && (
-          <span className="acp-msg-user-source" title={sourceLabel}>
-            ⚡ {sourceLabel}
-          </span>
-        )}
-        <span>{text}</span>
+      <div className="acp-msg-user-wrap">
+        <span
+          className="acp-msg-dispatch-source"
+          data-dispatch-source-kind={source?.kind ?? undefined}
+          data-dispatch-source-session={source?.sessionId ?? undefined}
+          title={source?.sessionId ?? source?.label ?? undefined}
+        >
+          ↳ {dispatchLabel}
+        </span>
+        <div className="acp-msg-user">
+          {sourceLabel && (
+            <span className="acp-msg-user-source" title={sourceLabel}>
+              ⚡ {sourceLabel}
+            </span>
+          )}
+          <span>{text}</span>
+        </div>
       </div>
     );
-  },
-);
+  }
+  return (
+    <div className="acp-msg-user">
+      {sourceLabel && (
+        <span className="acp-msg-user-source" title={sourceLabel}>
+          ⚡ {sourceLabel}
+        </span>
+      )}
+      <span>{text}</span>
+    </div>
+  );
+});
 
 export const AcpAssistantMessageBlock = React.memo<{ text: string }>(
   function AcpAssistantMessageBlock({ text }) {
@@ -205,6 +231,7 @@ export interface AcpTimelineBlockProps {
   isActiveStreaming?: boolean;
   blockIndex?: number;
   labels: AcpSessionLabels;
+  locale: ResolvedLocale;
   onToggleGroup: (blockId: string) => void;
   onRespondPermission: (
     sessionId: string,
@@ -219,12 +246,20 @@ function renderInnerBlock({
   mode,
   expanded,
   labels,
+  locale,
   onToggleGroup,
   onRespondPermission,
 }: AcpTimelineBlockProps): React.ReactNode {
   switch (block.kind) {
     case 'user':
-      return <AcpUserMessageBlock text={block.text} sourceLabel={block.sourceLabel} />;
+      return (
+        <AcpUserMessageBlock
+          text={block.text}
+          source={block.source}
+          dispatchLabel={formatDispatchSourceLabel(block.source, locale)}
+          sourceLabel={block.sourceLabel}
+        />
+      );
     case 'assistant':
       return <AcpAssistantMessageBlock text={block.text} />;
     case 'thought_group':
@@ -282,6 +317,7 @@ export interface AcpTimelineHistoryListProps {
   mode: 'card' | 'focus';
   expandedIds: ReadonlySet<string>;
   labels: AcpSessionLabels;
+  locale: ResolvedLocale;
   onToggleGroup: (blockId: string) => void;
   onRespondPermission: (
     sessionId: string,
@@ -297,6 +333,7 @@ export const AcpTimelineHistoryList = React.memo<AcpTimelineHistoryListProps>(
     mode,
     expandedIds,
     labels,
+    locale,
     onToggleGroup,
     onRespondPermission,
   }) {
@@ -311,6 +348,7 @@ export const AcpTimelineHistoryList = React.memo<AcpTimelineHistoryListProps>(
             mode={mode}
             expanded={expandedIds.has(block.id)}
             labels={labels}
+            locale={locale}
             onToggleGroup={onToggleGroup}
             onRespondPermission={onRespondPermission}
           />

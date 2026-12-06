@@ -4,8 +4,8 @@ use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::RwLock;
 use widget_pkg::{
-    AcpPermissionDecision, AcpPermissionMode, AcpPermissionOption, AcpSessionStatus,
-    AcpTimelineEntry, AcpTimelineMessageKind,
+    AcpDispatchSource, AcpPermissionDecision, AcpPermissionMode, AcpPermissionOption,
+    AcpSessionStatus, AcpTimelineEntry, AcpTimelineMessageKind,
 };
 
 #[derive(Debug, Clone)]
@@ -221,19 +221,47 @@ impl AcpLiveStore {
     }
 
     pub fn append_user_prompt(&self, session_id: &str, text: &str, ts: i64) {
+        self.append_user_prompt_with_source(session_id, text, None, None, ts);
+    }
+
+    pub fn append_user_prompt_with_source(
+        &self,
+        session_id: &str,
+        text: &str,
+        prompt_id: Option<&str>,
+        source: Option<AcpDispatchSource>,
+        ts: i64,
+    ) {
         let clean = text.trim();
         if clean.is_empty() {
             return;
         }
+        let clean_prompt_id = prompt_id
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string);
         let (flushed, entry) = {
             let Ok(mut guard) = self.inner.write() else {
                 return;
             };
             let flushed = Self::take_dirty_tail_entry(&mut guard, session_id);
             let entries = Self::ensure_loaded_mut(&mut guard, &self.store, session_id);
+            if let Some(pid) = clean_prompt_id.as_deref() {
+                if entries.iter().any(|e| {
+                    e.kind == AcpTimelineMessageKind::User && e.prompt_id.as_deref() == Some(pid)
+                }) {
+                    if let Some(prev) = flushed {
+                        drop(guard);
+                        let _ = self.store.upsert_acp_timeline_entry(session_id, &prev);
+                    }
+                    return;
+                }
+            }
             let seq = entries.last().map_or(1, |e| e.seq.saturating_add(1));
             let entry = AcpTimelineEntry {
-                id: format!("u-{seq}"),
+                id: clean_prompt_id
+                    .clone()
+                    .unwrap_or_else(|| format!("u-{seq}")),
                 seq,
                 kind: AcpTimelineMessageKind::User,
                 text: Some(clean.to_string()),
@@ -249,6 +277,8 @@ impl AcpLiveStore {
                 options: Vec::new(),
                 decision: None,
                 error_summary: None,
+                prompt_id: clean_prompt_id,
+                source,
                 ts,
             };
             entries.push(entry.clone());
@@ -335,6 +365,8 @@ impl AcpLiveStore {
                         options: Vec::new(),
                         decision: None,
                         error_summary: None,
+                        prompt_id: None,
+                        source: None,
                         ts,
                     });
                     guard.dirty_tail.insert(session_id.to_string(), seq);
@@ -430,6 +462,8 @@ impl AcpLiveStore {
                     options: Vec::new(),
                     decision: None,
                     error_summary: None,
+                    prompt_id: None,
+                    source: None,
                     ts,
                 };
                 entries.push(created.clone());
@@ -480,6 +514,8 @@ impl AcpLiveStore {
                     options: delta.options,
                     decision: None,
                     error_summary: None,
+                    prompt_id: None,
+                    source: None,
                     ts,
                 };
                 entries.push(item.clone());
@@ -559,6 +595,8 @@ impl AcpLiveStore {
                 options: Vec::new(),
                 decision: None,
                 error_summary: Some(summary.to_string()),
+                prompt_id: None,
+                source: None,
                 ts,
             };
             entries.push(entry.clone());
@@ -667,6 +705,7 @@ mod tests {
                 cwd: "/tmp/repo".into(),
                 remote_session_id: None,
                 model: None,
+                parent_session_id: None,
                 archived: false,
                 x: 0.0,
                 y: 0.0,

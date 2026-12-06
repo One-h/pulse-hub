@@ -183,6 +183,7 @@ export interface DesktopSettings {
   activeCanvasId: string;
   edgeSummon: EdgeSummonConfig;
   maxActiveHtmlSandboxes: number;
+  maxConcurrentAcpSessions: number;
   locale: LocalePreference;
   defaultCwd?: string | null;
 }
@@ -569,6 +570,12 @@ export interface AcpPermissionOption {
   kind: string;
 }
 
+export interface AcpDispatchSource {
+  kind: string;
+  sessionId?: string | null;
+  label?: string | null;
+}
+
 export interface AcpModelOption {
   modelId: string;
   name: string;
@@ -608,7 +615,6 @@ export type AcpTimelineItem =
       detail: string;
       ts: number;
     };
-
 export interface AcpSessionCardRecord {
   sessionId: string;
   canvasId: string;
@@ -619,6 +625,7 @@ export interface AcpSessionCardRecord {
   cwd: string;
   remoteSessionId?: string | null;
   model?: string | null;
+  parentSessionId?: string | null;
   archived?: boolean;
   x: number;
   y: number;
@@ -664,6 +671,8 @@ export interface AcpTimelineEntry {
   options?: AcpPermissionOption[];
   decision?: AcpPermissionDecision | null;
   errorSummary?: string | null;
+  promptId?: string | null;
+  source?: AcpDispatchSource | null;
   ts: number;
 }
 
@@ -720,6 +729,7 @@ export interface AcpReadTimelineMessage {
   requestId?: string | null;
   decision?: AcpPermissionDecision | null;
   options?: AcpPermissionOption[];
+  source?: AcpDispatchSource | null;
   ts: number;
 }
 

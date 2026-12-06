@@ -538,6 +538,15 @@ export const enUS: LocaleDictionary = {
     recycleBtn: 'Disconnect Current Assistant',
     recycleDevBtn: 'Recycle Agent Process Now',
     advancedSummary: 'Advanced: Custom command & external tool integration',
+    concurrencyTitle: 'Max Concurrent Sessions',
+    concurrencyTitleDev: 'Max Concurrent Sessions (maxConcurrentAcpSessions)',
+    concurrencyPill: (limit) => `Limit ${limit}`,
+    concurrencyDesc: 'Caps how many AI sessions run concurrently to prevent runaway tasks.',
+    concurrencyTip:
+      'Once active sessions reach this cap, external assistants cannot spawn more until one finishes.',
+    concurrencyDevTip:
+      'When active running sessions reach maxConcurrentAcpSessions, MCP acp.spawn returns CONCURRENCY_LIMIT_REACHED.',
+    concurrencyInputAria: 'Max concurrent running sessions',
   },
   extensionsTab: {
     importTitle: 'Import Local Widget Package',
@@ -1119,6 +1128,10 @@ export const enUS: LocaleDictionary = {
       hint: 'Check your working directory and connection, then try again.',
     },
     errUnknownDetail: 'Unknown error',
+    dispatchedBySession: (source) => `Dispatched by session ${source}`,
+    dispatchedByLabel: (source) => `Dispatched by ${source}`,
+    dispatchedExternally: 'Dispatched externally',
+    spawnedBySession: (source) => `Created by session ${source}`,
   },
   aiActions: {
     agentDefaultCwdDevTitle: 'Global Default Working Directory (Default CWD)',

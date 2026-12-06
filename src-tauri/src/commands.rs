@@ -13,7 +13,8 @@ use core_bus::{
 use core_protocol::{
     compute_auto_layout_for_layouts, detect_available_agents, infer_acp_engine,
     resolve_agent_command_for_engine, run_acp_prompt_once, AcpAgentConfig, AcpEvent,
-    AcpModelSetResult, AcpRunOutcome, AcpSessionSpec, AutoLayoutStrategy, DetectedAcpAgent,
+    AcpModelSetResult, AcpRunOutcome, AcpSendOutcome, AcpSessionSpec, AcpSessionTimelineSnapshot,
+    AutoLayoutStrategy, DetectedAcpAgent,
 };
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -667,6 +668,7 @@ pub async fn acp_create_session(
         cwd: cwd.clone(),
         remote_session_id: None,
         model: initial_model.clone(),
+        parent_session_id: None,
         archived: false,
         x: args.x.unwrap_or(60.0),
         y: args.y.unwrap_or(80.0),
@@ -842,6 +844,7 @@ pub async fn acp_update_session_config(
                 model_switch_supported: Some(updated.model_switch_supported),
                 remote_session_id: updated.remote_session_id.clone(),
                 timeline: updated.timeline.clone(),
+                parent_session_id: updated.parent_session_id.clone(),
             },
             Some(&updated.canvas_id),
         )
@@ -859,6 +862,54 @@ pub async fn acp_prompt_session(
 ) -> Result<Value, String> {
     ctx.acp_pool
         .prompt_session_with_display(&session_id, &text, display_text.as_deref())
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn acp_send_session_prompt(
+    ctx: State<'_, AppContext>,
+    session_id: String,
+    text: String,
+    display_text: Option<String>,
+) -> Result<AcpSendOutcome, String> {
+    ctx.acp_pool
+        .send_prompt_with_display(&session_id, &text, display_text.as_deref(), None)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn acp_remove_queued_prompt(
+    ctx: State<'_, AppContext>,
+    session_id: String,
+    index: usize,
+) -> Result<bool, String> {
+    ctx.acp_pool
+        .remove_queued_prompt(&session_id, index)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn acp_run_queued_prompt(
+    ctx: State<'_, AppContext>,
+    session_id: String,
+    index: usize,
+) -> Result<Option<AcpSendOutcome>, String> {
+    ctx.acp_pool
+        .run_queued_prompt(&session_id, index)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn acp_get_session_snapshot(
+    ctx: State<'_, AppContext>,
+    session_id: String,
+) -> Result<AcpSessionTimelineSnapshot, String> {
+    ctx.acp_pool
+        .get_session_timeline(&session_id)
         .await
         .map_err(|e| e.to_string())
 }
@@ -1442,7 +1493,8 @@ pub async fn start_widget_ai_action(
                     | AcpEvent::PermissionResolved { .. }
                     | AcpEvent::SessionMetaUpdated { .. }
                     | AcpEvent::ModelUpdated { .. }
-                    | AcpEvent::StatusChanged { .. } => continue,
+                    | AcpEvent::StatusChanged { .. }
+                    | AcpEvent::QueueUpdated { .. } => continue,
                 }
                 let _ = app_for_stream.emit("widget-ai-event", payload);
             }

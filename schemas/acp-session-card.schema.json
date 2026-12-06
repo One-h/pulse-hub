@@ -84,6 +84,12 @@
       "default": true,
       "type": "boolean"
     },
+    "parentSessionId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "permissionMode": {
       "default": "ask",
       "allOf": [

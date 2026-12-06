@@ -95,6 +95,34 @@ pub struct AcpPermissionOption {
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
+pub struct AcpDispatchSource {
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+}
+
+/// Normalize flexible permission mode inputs (e.g. `ask`, `auto_allow`, `auto_session`, `plan`, `read_only`).
+pub fn normalize_acp_permission_mode(raw: &str) -> Option<AcpPermissionMode> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "ask" | "interactive" | "default" | "confirm" => Some(AcpPermissionMode::Ask),
+        "auto" | "auto_allow" | "auto-allow" | "auto_session" | "auto-session" | "autosession"
+        | "allow_session" | "allow-session" | "bypass" | "bypasspermissions" => {
+            Some(AcpPermissionMode::AutoSession)
+        }
+        "plan" | "read_only" | "read-only" | "readonly" => Some(AcpPermissionMode::ReadOnly),
+        _ => None,
+    }
+}
+
+/// Returns whether the permission mode requires interactive approval prompts.
+pub fn acp_permission_mode_is_interactive(mode: AcpPermissionMode) -> bool {
+    !mode.is_auto_allow()
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
 pub struct AcpModelOption {
     pub model_id: String,
     pub name: String,
@@ -181,6 +209,8 @@ pub struct AcpSessionCardRecord {
     pub remote_session_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent_session_id: Option<String>,
     #[serde(default)]
     pub archived: bool,
     pub x: f64,
@@ -332,6 +362,10 @@ pub struct AcpTimelineEntry {
     pub decision: Option<AcpPermissionDecision>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error_summary: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<AcpDispatchSource>,
     pub ts: i64,
 }
 
@@ -413,6 +447,8 @@ pub struct AcpReadTimelineMessage {
     pub decision: Option<AcpPermissionDecision>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub options: Vec<AcpPermissionOption>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<AcpDispatchSource>,
     pub ts: i64,
 }
 
@@ -560,6 +596,46 @@ mod tests {
             assert_eq!(AcpSessionStatus::parse(status.as_str()), Some(status));
         }
         assert_eq!(AcpSessionStatus::parse("unknown"), None);
+    }
+
+    #[test]
+    fn normalizes_acp_permission_modes_and_interactive_flag() {
+        assert_eq!(
+            normalize_acp_permission_mode("ask"),
+            Some(AcpPermissionMode::Ask)
+        );
+        assert_eq!(
+            normalize_acp_permission_mode("interactive"),
+            Some(AcpPermissionMode::Ask)
+        );
+        assert_eq!(
+            normalize_acp_permission_mode("auto_allow"),
+            Some(AcpPermissionMode::AutoSession)
+        );
+        assert_eq!(
+            normalize_acp_permission_mode("auto_session"),
+            Some(AcpPermissionMode::AutoSession)
+        );
+        assert_eq!(
+            normalize_acp_permission_mode("auto"),
+            Some(AcpPermissionMode::AutoSession)
+        );
+        assert_eq!(
+            normalize_acp_permission_mode("plan"),
+            Some(AcpPermissionMode::ReadOnly)
+        );
+        assert_eq!(
+            normalize_acp_permission_mode("read-only"),
+            Some(AcpPermissionMode::ReadOnly)
+        );
+        assert_eq!(normalize_acp_permission_mode("bogus"), None);
+        assert!(acp_permission_mode_is_interactive(AcpPermissionMode::Ask));
+        assert!(acp_permission_mode_is_interactive(
+            AcpPermissionMode::ReadOnly
+        ));
+        assert!(!acp_permission_mode_is_interactive(
+            AcpPermissionMode::AutoSession
+        ));
     }
 
     #[test]

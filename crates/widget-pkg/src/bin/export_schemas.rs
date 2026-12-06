@@ -2,13 +2,13 @@ use schemars::schema_for;
 use std::fs;
 use std::path::PathBuf;
 use widget_pkg::{
-    AcpListResult, AcpMcpSessionSummary, AcpModelOption, AcpPendingPermissionInfo,
-    AcpPermissionDecision, AcpPermissionMode, AcpPermissionOption, AcpReadResult,
-    AcpReadTimelineMessage, AcpRouteDispatchEvent, AcpRouteStatus, AcpRoutingHistoryEntry,
-    AcpSessionCardRecord, AcpSessionStatus, AcpTimelineEntry, AcpTimelineItem,
-    AcpTimelineMessageKind, BusEvent, CanvasGeometry, CanvasInfo, CanvasLayoutItem,
-    CardChromeMetrics, DesktopSettings, HitlAskCard, HitlAskRequest, HitlAskResult,
-    HitlAskSubmission, HitlInboxSnapshot, HitlPresentCard, HitlPresentRequest,
+    AcpDispatchSource, AcpListResult, AcpMcpSessionSummary, AcpModelOption,
+    AcpPendingPermissionInfo, AcpPermissionDecision, AcpPermissionMode, AcpPermissionOption,
+    AcpReadResult, AcpReadTimelineMessage, AcpRouteDispatchEvent, AcpRouteStatus,
+    AcpRoutingHistoryEntry, AcpSessionCardRecord, AcpSessionStatus, AcpTimelineEntry,
+    AcpTimelineItem, AcpTimelineMessageKind, BusEvent, CanvasGeometry, CanvasInfo,
+    CanvasLayoutItem, CardChromeMetrics, DesktopSettings, HitlAskCard, HitlAskRequest,
+    HitlAskResult, HitlAskSubmission, HitlInboxSnapshot, HitlPresentCard, HitlPresentRequest,
     NotificationHistoryEntry, NotificationRule, NotificationSettings, NotificationTriggerEvent,
     RenderedBox, RenderedLayoutEntry, RouteToAcpSessionAction, SandboxContextRequest,
     SandboxContextResult, SandboxVerifyRequest, TopicSummary, WidgetConfigRecord, WidgetManifest,
@@ -163,6 +163,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (
             "acp-session-card.schema.json",
             serde_json::to_string_pretty(&schema_for!(AcpSessionCardRecord))?,
+        ),
+        (
+            "acp-dispatch-source.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpDispatchSource))?,
         ),
         (
             "route-to-acp-session-action.schema.json",

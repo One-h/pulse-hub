@@ -1,10 +1,13 @@
+use crate::layout::{
+    compute_acp_card_rendered_box, compute_rendered_box, find_non_overlapping_card_slot,
+};
 use core_bus::{
     normalize_engine_id, AcpLiveSessionMeta, AcpPermissionDelta, AcpRouteDeliverer,
     AcpRouteDeliveryOutcome, AcpToolCallDelta, BusError, EventBus,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -18,9 +21,11 @@ use tokio::task::JoinHandle;
 use tracing::{debug, info, warn};
 use uuid::Uuid;
 use widget_pkg::{
-    derive_default_acp_title, strip_injected_acp_prompt_context, AcpModelOption,
-    AcpPermissionDecision, AcpPermissionMode, AcpPermissionOption, AcpRouteDispatchEvent,
-    AcpSessionStatus, AcpTimelineItem,
+    acp_permission_mode_is_interactive, derive_default_acp_title,
+    strip_injected_acp_prompt_context, AcpDispatchSource, AcpModelOption, AcpPermissionDecision,
+    AcpPermissionMode, AcpPermissionOption, AcpRouteDispatchEvent, AcpSessionStatus,
+    AcpTimelineEntry, AcpTimelineItem, AcpTimelineMessageKind, RenderedBox,
+    DEFAULT_ACP_CARD_HEIGHT, DEFAULT_ACP_CARD_WIDTH,
 };
 
 pub const ACP_DRAWER_SESSION_ID: &str = "acp-drawer";
@@ -41,6 +46,10 @@ pub enum AcpError {
     SessionNotFound(String),
     #[error("invalid working directory '{0}'")]
     InvalidCwd(String),
+    #[error("CONCURRENCY_LIMIT_REACHED: active running ACP sessions ({running}) reached maxConcurrentAcpSessions limit ({limit})")]
+    ConcurrencyLimitReached { running: usize, limit: usize },
+    #[error("invalid ACP parameters: {0}")]
+    InvalidParams(String),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -106,17 +115,34 @@ pub struct AcpModelSetResult {
     pub message: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpQueuedPromptItem {
+    pub id: String,
+    pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<AcpDispatchSource>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum AcpEvent {
     UserPrompt {
+        #[serde(default, rename = "promptId", skip_serializing_if = "Option::is_none")]
+        prompt_id: Option<String>,
         text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        source: Option<AcpDispatchSource>,
         #[serde(
             default,
             rename = "sourceLabel",
             skip_serializing_if = "Option::is_none"
         )]
         source_label: Option<String>,
+    },
+    QueueUpdated {
+        #[serde(rename = "queuedPrompts")]
+        queued_prompts: Vec<AcpQueuedPromptItem>,
     },
     TextChunk {
         text: String,
@@ -1194,7 +1220,8 @@ fn apply_event_to_timeline(
         | AcpEvent::SessionMetaUpdated { .. }
         | AcpEvent::ModelUpdated { .. }
         | AcpEvent::StatusChanged { .. }
-        | AcpEvent::UserPrompt { .. } => {}
+        | AcpEvent::UserPrompt { .. }
+        | AcpEvent::QueueUpdated { .. } => {}
     }
 }
 
@@ -2236,6 +2263,7 @@ pub struct AcpSessionSpec {
     pub model_switch_supported: Option<bool>,
     pub remote_session_id: Option<String>,
     pub timeline: Vec<AcpTimelineItem>,
+    pub parent_session_id: Option<String>,
 }
 
 impl Default for AcpSessionSpec {
@@ -2254,6 +2282,7 @@ impl Default for AcpSessionSpec {
             model_switch_supported: None,
             remote_session_id: None,
             timeline: Vec::new(),
+            parent_session_id: None,
         }
     }
 }
@@ -2281,9 +2310,206 @@ pub struct AcpSessionStatusInfo {
     pub remote_session_id: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum AcpTimelineItemRecord {
+    User {
+        id: String,
+        #[serde(default, rename = "promptId", skip_serializing_if = "Option::is_none")]
+        prompt_id: Option<String>,
+        text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        source: Option<AcpDispatchSource>,
+        ts: i64,
+    },
+    Thought {
+        id: String,
+        text: String,
+        ts: i64,
+    },
+    Tool {
+        id: String,
+        #[serde(
+            default,
+            rename = "toolCallId",
+            skip_serializing_if = "Option::is_none"
+        )]
+        tool_call_id: Option<String>,
+        title: String,
+        status: String,
+        #[serde(default, rename = "toolKind", skip_serializing_if = "Option::is_none")]
+        tool_kind: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        detail: Option<String>,
+        ts: i64,
+    },
+    Assistant {
+        id: String,
+        text: String,
+        ts: i64,
+    },
+    Permission {
+        id: String,
+        #[serde(rename = "requestId")]
+        request_id: String,
+        title: String,
+        #[serde(default, rename = "toolKind", skip_serializing_if = "Option::is_none")]
+        tool_kind: Option<String>,
+        #[serde(default, rename = "rawInput", skip_serializing_if = "Option::is_none")]
+        raw_input: Option<Value>,
+        options: Vec<AcpPermissionOption>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        resolution: Option<AcpPermissionDecision>,
+        ts: i64,
+    },
+    Error {
+        id: String,
+        message: String,
+        ts: i64,
+    },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpSessionTimelineSnapshot {
+    pub session_id: String,
+    pub status: AcpSessionStatus,
+    pub last_error: Option<String>,
+    pub items: Vec<AcpTimelineItemRecord>,
+    pub queued_prompts: Vec<AcpQueuedPromptItem>,
+    pub last_seq: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpSendOutcome {
+    pub ok: bool,
+    pub session_id: String,
+    pub queued: bool,
+    pub status: AcpSessionStatus,
+    pub prompt_id: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct AcpSpawnParams {
+    pub canvas_id: String,
+    pub title: String,
+    pub engine: String,
+    pub cwd: String,
+    pub initial_prompt: Option<String>,
+    pub permission_mode: Option<AcpPermissionMode>,
+    pub model: Option<String>,
+    pub parent_session_id: Option<String>,
+    pub parent_label: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpSpawnLayout {
+    pub canvas_id: String,
+    pub x: f64,
+    pub y: f64,
+    pub w: u32,
+    pub h: u32,
+    pub visible: bool,
+    pub z_index: i32,
+    pub rendered_box: RenderedBox,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpSpawnOutcome {
+    pub session_id: String,
+    pub canvas_id: String,
+    pub status: AcpSessionStatus,
+    pub layout: AcpSpawnLayout,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpCancelOutcome {
+    pub ok: bool,
+    pub session_id: String,
+    pub cancelled: bool,
+    pub status: AcpSessionStatus,
+}
+
+fn timeline_entry_to_snapshot_record(entry: AcpTimelineEntry) -> AcpTimelineItemRecord {
+    match entry.kind {
+        AcpTimelineMessageKind::User => AcpTimelineItemRecord::User {
+            id: entry.id,
+            prompt_id: entry.prompt_id,
+            text: entry.text.unwrap_or_default(),
+            source: entry.source,
+            ts: entry.ts,
+        },
+        AcpTimelineMessageKind::Thought => AcpTimelineItemRecord::Thought {
+            id: entry.id,
+            text: entry.text.unwrap_or_default(),
+            ts: entry.ts,
+        },
+        AcpTimelineMessageKind::Tool => AcpTimelineItemRecord::Tool {
+            id: entry.id,
+            tool_call_id: entry.tool_call_id,
+            title: entry.title.unwrap_or_else(|| "tool".to_string()),
+            status: entry.status.unwrap_or_else(|| "completed".to_string()),
+            tool_kind: entry.tool_kind,
+            detail: entry.detail,
+            ts: entry.ts,
+        },
+        AcpTimelineMessageKind::Assistant => AcpTimelineItemRecord::Assistant {
+            id: entry.id,
+            text: entry.text.unwrap_or_default(),
+            ts: entry.ts,
+        },
+        AcpTimelineMessageKind::Permission => AcpTimelineItemRecord::Permission {
+            id: entry.id,
+            request_id: entry.request_id.unwrap_or_default(),
+            title: entry.title.unwrap_or_default(),
+            tool_kind: entry.tool_kind,
+            raw_input: entry.raw_input,
+            options: entry.options,
+            resolution: entry.decision,
+            ts: entry.ts,
+        },
+        AcpTimelineMessageKind::Error => AcpTimelineItemRecord::Error {
+            id: entry.id,
+            message: entry
+                .detail
+                .or(entry.text)
+                .or(entry.error_summary)
+                .unwrap_or_default(),
+            ts: entry.ts,
+        },
+    }
+}
+
+struct QueuedTurnEntry {
+    id: String,
+    wire_text: String,
+    display_text: String,
+    source: Option<AcpDispatchSource>,
+}
+
+impl QueuedTurnEntry {
+    fn to_public_item(&self) -> AcpQueuedPromptItem {
+        AcpQueuedPromptItem {
+            id: self.id.clone(),
+            text: self.display_text.clone(),
+            source: self.source.clone(),
+        }
+    }
+}
+
 struct ActiveClientHandle {
     client: Arc<AcpClient>,
     forwarder: JoinHandle<()>,
+}
+
+#[derive(Default)]
+struct SessionTurnState {
+    active: bool,
+    queue: VecDeque<QueuedTurnEntry>,
 }
 
 struct QueuedRoutedPrompt {
@@ -2305,6 +2531,7 @@ struct ManagedAcpSession {
     model_switch_supported: StdMutex<Option<bool>>,
     remote_session_id: StdMutex<Option<String>>,
     timeline: StdMutex<Vec<AcpTimelineItem>>,
+    parent_session_id: StdMutex<Option<String>>,
     needs_context_bootstrap: AtomicBool,
     status: StdMutex<AcpSessionStatus>,
     last_error: StdMutex<Option<String>>,
@@ -2314,9 +2541,12 @@ struct ManagedAcpSession {
     turn_text: StdMutex<String>,
     client: Mutex<Option<ActiveClientHandle>>,
     prompt_turn_lock: Mutex<()>,
+    turn_state: Mutex<SessionTurnState>,
     route_tx: StdMutex<Option<tokio::sync::mpsc::UnboundedSender<QueuedRoutedPrompt>>>,
     cancel_tx: StdMutex<Option<oneshot::Sender<()>>>,
     turn_settled_notify: Arc<Notify>,
+    turn_idle_notify: Arc<Notify>,
+    last_recorded_seq: AtomicU64,
 }
 
 impl ManagedAcpSession {
@@ -2330,11 +2560,12 @@ impl ManagedAcpSession {
             cwd: rec.cwd,
             interactive_permissions: rec.permission_mode != AcpPermissionMode::AutoSession,
             permission_mode: rec.permission_mode,
-            model_id: rec.model_id,
+            model_id: rec.model_id.or(rec.model),
             available_models: rec.available_models,
             model_switch_supported: Some(rec.model_switch_supported),
             remote_session_id: rec.remote_session_id,
             timeline: rec.timeline,
+            parent_session_id: rec.parent_session_id,
         };
         let sess = Self::new(spec);
         sess.set_status_state(rec.status, rec.last_error);
@@ -2360,15 +2591,16 @@ impl ManagedAcpSession {
             command: StdMutex::new(spec.command),
             args: StdMutex::new(spec.args),
             cwd: StdMutex::new(spec.cwd),
-            interactive_permissions: StdMutex::new(
-                initial_perm_mode != AcpPermissionMode::AutoSession,
-            ),
+            interactive_permissions: StdMutex::new(acp_permission_mode_is_interactive(
+                initial_perm_mode,
+            )),
             permission_mode: StdMutex::new(initial_perm_mode),
             model_id: StdMutex::new(spec.model_id),
             available_models: StdMutex::new(spec.available_models),
             model_switch_supported: StdMutex::new(spec.model_switch_supported),
             remote_session_id: StdMutex::new(spec.remote_session_id),
             timeline: StdMutex::new(spec.timeline),
+            parent_session_id: StdMutex::new(spec.parent_session_id),
             needs_context_bootstrap: AtomicBool::new(false),
             status: StdMutex::new(AcpSessionStatus::Idle),
             last_error: StdMutex::new(None),
@@ -2378,9 +2610,12 @@ impl ManagedAcpSession {
             turn_text: StdMutex::new(String::new()),
             client: Mutex::new(None),
             prompt_turn_lock: Mutex::new(()),
+            turn_state: Mutex::new(SessionTurnState::default()),
             route_tx: StdMutex::new(None),
             cancel_tx: StdMutex::new(None),
             turn_settled_notify: Arc::new(Notify::new()),
+            turn_idle_notify: Arc::new(Notify::new()),
+            last_recorded_seq: AtomicU64::new(0),
         }
     }
 
@@ -2475,6 +2710,11 @@ impl ManagedAcpSession {
         if let Ok(mut g) = self.cwd.lock() {
             *g = spec.cwd.clone();
         }
+        if spec.parent_session_id.is_some() {
+            if let Ok(mut g) = self.parent_session_id.lock() {
+                *g = spec.parent_session_id.clone();
+            }
+        }
         if spec.model_id.is_some() {
             if let Ok(mut g) = self.model_id.lock() {
                 *g = spec.model_id.clone();
@@ -2502,7 +2742,7 @@ impl ManagedAcpSession {
                 *g = mode;
             }
             if let Ok(mut g) = self.interactive_permissions.lock() {
-                *g = mode != AcpPermissionMode::AutoSession;
+                *g = acp_permission_mode_is_interactive(mode);
             }
         }
         if spec.remote_session_id.is_some() {
@@ -2538,9 +2778,13 @@ impl ManagedAcpSession {
     }
 }
 
+type EngineCommandOverrides = Arc<StdMutex<HashMap<String, (String, Vec<String>)>>>;
+
 #[derive(Clone)]
 pub struct AcpSessionPool {
     sessions: Arc<Mutex<HashMap<String, Arc<ManagedAcpSession>>>>,
+    engine_overrides: EngineCommandOverrides,
+    spawn_gate: Arc<Mutex<()>>,
     events_tx: broadcast::Sender<AcpSessionEvent>,
     event_seq: Arc<AtomicU64>,
     bus: EventBus,
@@ -2553,11 +2797,28 @@ impl AcpSessionPool {
         let (events_tx, _) = broadcast::channel(1024);
         Self {
             sessions: Arc::new(Mutex::new(HashMap::new())),
+            engine_overrides: Arc::new(StdMutex::new(HashMap::new())),
+            spawn_gate: Arc::new(Mutex::new(())),
             events_tx,
             event_seq: Arc::new(AtomicU64::new(1)),
             bus,
             mcp_url,
             mcp_token,
+        }
+    }
+
+    /// Override command resolution for a given engine ID (used in integration tests).
+    pub fn set_engine_command_override(
+        &self,
+        engine: &str,
+        command: impl Into<String>,
+        args: Vec<String>,
+    ) {
+        let key = normalize_engine_id(engine)
+            .unwrap_or(engine.trim())
+            .to_string();
+        if let Ok(mut guard) = self.engine_overrides.lock() {
+            guard.insert(key, (command.into(), args));
         }
     }
 
@@ -2567,6 +2828,57 @@ impl AcpSessionPool {
 
     pub fn mcp_url(&self) -> &str {
         &self.mcp_url
+    }
+
+    fn emit_event_recorded(&self, session: &ManagedAcpSession, engine: &str, event: AcpEvent) {
+        let seq = self.event_seq.fetch_add(1, Ordering::Relaxed);
+        let ts = EventBus::now_ms();
+        session.last_recorded_seq.store(seq, Ordering::SeqCst);
+        let _ = self.events_tx.send(AcpSessionEvent {
+            session_id: session.session_id.clone(),
+            engine: engine.to_string(),
+            seq,
+            ts,
+            event,
+        });
+    }
+
+    fn emit_user_prompt_recorded(
+        &self,
+        session: &ManagedAcpSession,
+        engine: &str,
+        prompt_id: String,
+        display_text: String,
+        source: Option<AcpDispatchSource>,
+    ) {
+        let ts = EventBus::now_ms();
+        self.bus.acp_state().append_user_prompt_with_source(
+            &session.session_id,
+            &display_text,
+            Some(&prompt_id),
+            source.clone(),
+            ts,
+        );
+        session.record_timeline_item(AcpTimelineItem::User {
+            id: prompt_id.clone(),
+            text: display_text.clone(),
+            ts,
+        });
+        let updated_tl = session.timeline_snapshot();
+        let _ = self
+            .bus
+            .store()
+            .update_acp_session_timeline(&session.session_id, &updated_tl, ts);
+        self.emit_event_recorded(
+            session,
+            engine,
+            AcpEvent::UserPrompt {
+                prompt_id: Some(prompt_id),
+                text: display_text,
+                source,
+                source_label: None,
+            },
+        );
     }
 
     fn emit_event(&self, session_id: &str, engine: &str, event: AcpEvent) {
@@ -2822,6 +3134,32 @@ impl AcpSessionPool {
         Err(AcpError::SessionNotFound(session_id.to_string()))
     }
 
+    fn resolve_session_command(
+        &self,
+        session: &ManagedAcpSession,
+        engine: &str,
+    ) -> Result<(String, Vec<String>), AcpError> {
+        let cmd_opt = session.command.lock().ok().and_then(|g| g.clone());
+        let args_val = session.args.lock().map(|g| g.clone()).unwrap_or_default();
+        if cmd_opt
+            .as_deref()
+            .map(str::trim)
+            .is_some_and(|s| !s.is_empty())
+        {
+            return resolve_agent_command_for_engine(engine, cmd_opt.as_deref(), Some(&args_val));
+        }
+        let norm_key = normalize_engine_id(engine).unwrap_or(engine.trim());
+        if let Ok(overrides) = self.engine_overrides.lock() {
+            if let Some((cmd, args)) = overrides
+                .get(norm_key)
+                .or_else(|| overrides.get(engine.trim()))
+            {
+                return Ok((cmd.clone(), args.clone()));
+            }
+        }
+        resolve_agent_command_for_engine(engine, None, Some(&args_val))
+    }
+
     async fn ensure_started(
         &self,
         session: &Arc<ManagedAcpSession>,
@@ -2840,12 +3178,7 @@ impl AcpSessionPool {
             return Err(AcpError::InvalidCwd(cwd));
         }
 
-        let (raw_cmd, raw_args) = {
-            let cmd_opt = session.command.lock().ok().and_then(|g| g.clone());
-            let args_val = session.args.lock().map(|g| g.clone()).unwrap_or_default();
-            resolve_agent_command_for_engine(&engine, cmd_opt.as_deref(), Some(&args_val))?
-        };
-
+        let (raw_cmd, raw_args) = self.resolve_session_command(session, &engine)?;
         let perm_mode = session.current_permission_mode();
         let mut client = AcpClient::spawn_with_options(
             &AcpAgentConfig {
@@ -2854,7 +3187,7 @@ impl AcpSessionPool {
                 cwd: cwd.clone(),
             },
             AcpClientOptions {
-                interactive_permissions: perm_mode != AcpPermissionMode::AutoSession,
+                interactive_permissions: acp_permission_mode_is_interactive(perm_mode),
                 permission_mode: Some(perm_mode),
             },
         )
@@ -2862,7 +3195,11 @@ impl AcpSessionPool {
 
         client.initialize().await?;
         let existing_remote = session.current_remote_session_id();
-        let has_timeline = !session.timeline_snapshot().is_empty();
+        let tl_snapshot = session.timeline_snapshot();
+        let has_timeline = tl_snapshot.len() > 1
+            || tl_snapshot
+                .iter()
+                .any(|item| !matches!(item, AcpTimelineItem::User { .. }));
         let mut used_load = false;
         let snap = if let Some(ref rid) = existing_remote {
             if client.supports_load_session() {
@@ -3247,7 +3584,8 @@ impl AcpSessionPool {
                     }
                     AcpEvent::PermissionApproved { .. }
                     | AcpEvent::StatusChanged { .. }
-                    | AcpEvent::UserPrompt { .. } => {}
+                    | AcpEvent::UserPrompt { .. }
+                    | AcpEvent::QueueUpdated { .. } => {}
                 }
 
                 fwd_session.apply_timeline_event(&evt, seq, now_ms);
@@ -3265,6 +3603,7 @@ impl AcpSessionPool {
                     _ => None,
                 };
 
+                fwd_session.last_recorded_seq.store(seq, Ordering::SeqCst);
                 let _ = pool_events_tx.send(AcpSessionEvent {
                     session_id: fwd_session.session_id.clone(),
                     engine: cur_engine,
@@ -3350,6 +3689,806 @@ impl AcpSessionPool {
         Ok(session.to_status_info(true, &self.mcp_url))
     }
 
+    pub async fn active_running_session_count(&self) -> usize {
+        let mut running_ids = HashSet::new();
+        {
+            let guard = self.sessions.lock().await;
+            for (sid, sess) in guard.iter() {
+                if sid == ACP_DRAWER_SESSION_ID || sess.destroyed.load(Ordering::SeqCst) {
+                    continue;
+                }
+                if sess.current_status() == AcpSessionStatus::Running {
+                    running_ids.insert(sid.clone());
+                }
+            }
+        }
+        if let Ok(records) = self.bus.store().list_acp_sessions(None) {
+            let live_guard = self.sessions.lock().await;
+            for rec in records {
+                if rec.session_id == ACP_DRAWER_SESSION_ID
+                    || live_guard.contains_key(&rec.session_id)
+                {
+                    continue;
+                }
+                if rec.status == AcpSessionStatus::Running {
+                    running_ids.insert(rec.session_id);
+                }
+            }
+        }
+        running_ids.len()
+    }
+
+    /// Spawn a new ACP session card on `params.canvas_id`, placing it cleanly via outer
+    /// `RenderedBox` geometry and enforcing `DesktopSettings.max_concurrent_acp_sessions`.
+    pub async fn spawn_session_card(
+        &self,
+        params: AcpSpawnParams,
+    ) -> Result<AcpSpawnOutcome, AcpError> {
+        let _gate = self.spawn_gate.lock().await;
+
+        let settings = self.bus.store().load_desktop_settings().unwrap_or_default();
+        let limit = settings.max_concurrent_acp_sessions.max(1) as usize;
+        let running = self.active_running_session_count().await;
+        if running >= limit {
+            return Err(AcpError::ConcurrencyLimitReached { running, limit });
+        }
+
+        let store = self.bus.store();
+        let mut occupied: Vec<RenderedBox> = Vec::new();
+        let mut max_z: i32 = 0;
+
+        if let Ok(layouts) = store.list_layouts_for_canvas(&params.canvas_id) {
+            for layout in layouts {
+                if !layout.visible {
+                    continue;
+                }
+                let pkg = store.get_widget(&layout.widget_id).ok().flatten();
+                occupied.push(compute_rendered_box(&layout, pkg.as_ref()));
+                max_z = max_z.max(layout.z_index);
+            }
+        }
+        if let Ok(acp_cards) = store.list_acp_sessions(Some(&params.canvas_id)) {
+            for card in acp_cards {
+                if !card.visible || card.archived {
+                    continue;
+                }
+                occupied.push(compute_acp_card_rendered_box(&card));
+                max_z = max_z.max(card.z_index);
+            }
+        }
+
+        let (x, y) = find_non_overlapping_card_slot(
+            &occupied,
+            DEFAULT_ACP_CARD_WIDTH,
+            DEFAULT_ACP_CARD_HEIGHT,
+            0.0,
+            None,
+        );
+        let z_index = max_z + 1;
+
+        let initial_prompt = params
+            .initial_prompt
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string);
+        let initial_status = if initial_prompt.is_some() {
+            AcpSessionStatus::Running
+        } else {
+            AcpSessionStatus::Idle
+        };
+
+        let session_id = format!("acp-{}", &Uuid::new_v4().simple().to_string()[..8]);
+        let now = EventBus::now_ms();
+        let perm_mode = params.permission_mode.unwrap_or_default();
+        let record = widget_pkg::AcpSessionCardRecord {
+            session_id: session_id.clone(),
+            canvas_id: params.canvas_id.clone(),
+            title: params.title.clone(),
+            engine: params.engine.clone(),
+            command: None,
+            args: Vec::new(),
+            cwd: params.cwd.clone(),
+            remote_session_id: None,
+            model: params.model.clone(),
+            parent_session_id: params.parent_session_id.clone(),
+            archived: false,
+            x,
+            y,
+            w: DEFAULT_ACP_CARD_WIDTH,
+            h: DEFAULT_ACP_CARD_HEIGHT,
+            visible: true,
+            z_index,
+            pinned: false,
+            status: initial_status,
+            last_error: None,
+            model_id: params.model.clone(),
+            available_models: Vec::new(),
+            model_switch_supported: true,
+            permission_mode: perm_mode,
+            timeline: Vec::new(),
+            archived_at: None,
+            created_at: now,
+            updated_at: now,
+        };
+        record
+            .validate()
+            .map_err(|e| AcpError::InvalidParams(e.to_string()))?;
+        store
+            .upsert_acp_session(&record)
+            .map_err(|e| AcpError::Rpc(e.to_string()))?;
+
+        let interactive = acp_permission_mode_is_interactive(perm_mode);
+        let session = Arc::new(ManagedAcpSession::new(AcpSessionSpec {
+            session_id: session_id.clone(),
+            engine: params.engine.clone(),
+            title: params.title.clone(),
+            command: None,
+            args: Vec::new(),
+            cwd: params.cwd.clone(),
+            interactive_permissions: interactive,
+            permission_mode: perm_mode,
+            model_id: params.model.clone(),
+            available_models: Vec::new(),
+            model_switch_supported: None,
+            remote_session_id: None,
+            timeline: Vec::new(),
+            parent_session_id: params.parent_session_id.clone(),
+        }));
+        session.set_status_state(initial_status, None);
+
+        let live_meta = self.build_live_meta(&session, false, Some(&params.canvas_id));
+        self.bus.acp_state().register_session(live_meta);
+
+        if let Some(ref prompt_text) = initial_prompt {
+            let mut ts = session.turn_state.lock().await;
+            ts.active = true;
+            drop(ts);
+            let source = AcpDispatchSource {
+                kind: "acp.spawn".to_string(),
+                session_id: params.parent_session_id.clone(),
+                label: params.parent_label.clone(),
+            };
+            let prompt_id = format!("prompt-{}", &Uuid::new_v4().simple().to_string()[..12]);
+            self.emit_user_prompt_recorded(
+                &session,
+                &params.engine,
+                prompt_id,
+                prompt_text.clone(),
+                Some(source),
+            );
+            self.bus.publish_acp_session_status(
+                &session_id,
+                &params.engine,
+                &params.cwd,
+                &params.title,
+                AcpSessionStatus::Running,
+                None,
+            );
+            self.emit_event(
+                &session_id,
+                &params.engine,
+                AcpEvent::StatusChanged {
+                    status: AcpSessionStatus::Running,
+                    message: None,
+                },
+            );
+        }
+
+        self.sessions
+            .lock()
+            .await
+            .insert(session_id.clone(), session.clone());
+
+        self.bus.publish(
+            "hub.acp.updated",
+            json!({
+                "action": "spawned",
+                "sessionId": session_id,
+                "canvasId": params.canvas_id,
+            }),
+            "mcp:acp.spawn",
+        );
+
+        let rendered_box = compute_acp_card_rendered_box(&record);
+
+        if let Some(prompt_text) = initial_prompt {
+            let pool = self.clone();
+            tokio::spawn(async move {
+                pool.run_turn_loop(session, prompt_text).await;
+            });
+        }
+
+        Ok(AcpSpawnOutcome {
+            session_id: record.session_id,
+            canvas_id: record.canvas_id,
+            status: initial_status,
+            layout: AcpSpawnLayout {
+                canvas_id: params.canvas_id,
+                x: record.x,
+                y: record.y,
+                w: record.w,
+                h: record.h,
+                visible: record.visible,
+                z_index: record.z_index,
+                rendered_box,
+            },
+        })
+    }
+
+    pub async fn send_prompt(
+        &self,
+        session_id: &str,
+        text: &str,
+        source: Option<AcpDispatchSource>,
+    ) -> Result<AcpSendOutcome, AcpError> {
+        self.send_prompt_with_display(session_id, text, None, source)
+            .await
+    }
+
+    pub async fn send_prompt_with_display(
+        &self,
+        session_id: &str,
+        text: &str,
+        display_text: Option<&str>,
+        source: Option<AcpDispatchSource>,
+    ) -> Result<AcpSendOutcome, AcpError> {
+        let clean = text.trim();
+        if clean.is_empty() {
+            return Err(AcpError::InvalidParams("prompt cannot be empty".into()));
+        }
+        let stored_prompt = display_text
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string)
+            .unwrap_or_else(|| strip_injected_acp_prompt_context(clean));
+        let display_val = if stored_prompt.is_empty() {
+            clean.to_string()
+        } else {
+            stored_prompt
+        };
+
+        let session = self.get_or_load_session(session_id).await?;
+        if session.destroyed.load(Ordering::SeqCst) {
+            return Err(AcpError::SessionNotFound(session_id.to_string()));
+        }
+
+        let prompt_id = format!("prompt-{}", &Uuid::new_v4().simple().to_string()[..12]);
+        let (engine, _, _) = session.snapshot_meta();
+        let mut ts = session.turn_state.lock().await;
+        if session.destroyed.load(Ordering::SeqCst) {
+            return Err(AcpError::SessionNotFound(session_id.to_string()));
+        }
+        if ts.active {
+            ts.queue.push_back(QueuedTurnEntry {
+                id: prompt_id.clone(),
+                wire_text: clean.to_string(),
+                display_text: display_val,
+                source,
+            });
+            let snapshot: Vec<AcpQueuedPromptItem> = ts
+                .queue
+                .iter()
+                .map(QueuedTurnEntry::to_public_item)
+                .collect();
+            drop(ts);
+            self.emit_event(
+                &session.session_id,
+                &engine,
+                AcpEvent::QueueUpdated {
+                    queued_prompts: snapshot,
+                },
+            );
+            return Ok(AcpSendOutcome {
+                ok: true,
+                session_id: session.session_id.clone(),
+                queued: true,
+                status: session.current_status(),
+                prompt_id,
+            });
+        }
+
+        ts.active = true;
+        drop(ts);
+
+        session.touch_active();
+        session.turn_cancelled.store(false, Ordering::SeqCst);
+        self.emit_user_prompt_recorded(&session, &engine, prompt_id.clone(), display_val, source);
+        Self::sync_status(
+            &self.bus,
+            &self.events_tx,
+            &self.event_seq,
+            &session,
+            AcpSessionStatus::Running,
+            None,
+            true,
+        );
+
+        let pool = self.clone();
+        let sess_clone = session.clone();
+        let text_owned = clean.to_string();
+        tokio::spawn(async move {
+            pool.run_turn_loop(sess_clone, text_owned).await;
+        });
+
+        Ok(AcpSendOutcome {
+            ok: true,
+            session_id: session.session_id.clone(),
+            queued: false,
+            status: AcpSessionStatus::Running,
+            prompt_id,
+        })
+    }
+
+    pub async fn remove_queued_prompt(
+        &self,
+        session_id: &str,
+        index: usize,
+    ) -> Result<bool, AcpError> {
+        let session = self.get_or_load_session(session_id).await?;
+        let (engine, _, _) = session.snapshot_meta();
+        let mut ts = session.turn_state.lock().await;
+        if index >= ts.queue.len() {
+            return Ok(false);
+        }
+        ts.queue.remove(index);
+        let snapshot: Vec<AcpQueuedPromptItem> = ts
+            .queue
+            .iter()
+            .map(QueuedTurnEntry::to_public_item)
+            .collect();
+        drop(ts);
+        self.emit_event(
+            &session.session_id,
+            &engine,
+            AcpEvent::QueueUpdated {
+                queued_prompts: snapshot,
+            },
+        );
+        Ok(true)
+    }
+
+    pub async fn run_queued_prompt(
+        &self,
+        session_id: &str,
+        index: usize,
+    ) -> Result<Option<AcpSendOutcome>, AcpError> {
+        let session = self.get_or_load_session(session_id).await?;
+        let (engine, _, _) = session.snapshot_meta();
+        let mut ts = session.turn_state.lock().await;
+        if ts.active || index >= ts.queue.len() {
+            return Ok(None);
+        }
+        let Some(item) = ts.queue.remove(index) else {
+            return Ok(None);
+        };
+        ts.active = true;
+        let snapshot: Vec<AcpQueuedPromptItem> = ts
+            .queue
+            .iter()
+            .map(QueuedTurnEntry::to_public_item)
+            .collect();
+        drop(ts);
+
+        self.emit_event(
+            &session.session_id,
+            &engine,
+            AcpEvent::QueueUpdated {
+                queued_prompts: snapshot,
+            },
+        );
+        session.touch_active();
+        session.turn_cancelled.store(false, Ordering::SeqCst);
+        self.emit_user_prompt_recorded(
+            &session,
+            &engine,
+            item.id.clone(),
+            item.display_text,
+            item.source,
+        );
+        Self::sync_status(
+            &self.bus,
+            &self.events_tx,
+            &self.event_seq,
+            &session,
+            AcpSessionStatus::Running,
+            None,
+            true,
+        );
+
+        let pool = self.clone();
+        let sess_clone = session.clone();
+        let prompt_id = item.id;
+        let text_owned = item.wire_text;
+        tokio::spawn(async move {
+            pool.run_turn_loop(sess_clone, text_owned).await;
+        });
+
+        Ok(Some(AcpSendOutcome {
+            ok: true,
+            session_id: session.session_id.clone(),
+            queued: false,
+            status: AcpSessionStatus::Running,
+            prompt_id,
+        }))
+    }
+
+    pub async fn get_session_timeline(
+        &self,
+        session_id: &str,
+    ) -> Result<AcpSessionTimelineSnapshot, AcpError> {
+        let session = self.get_or_load_session(session_id).await?;
+        let entries = self
+            .bus
+            .acp_state()
+            .get_timeline(&session.session_id)
+            .map_err(|e| AcpError::Rpc(e.to_string()))?;
+        let items = entries
+            .into_iter()
+            .map(timeline_entry_to_snapshot_record)
+            .collect();
+        let queued_prompts = session
+            .turn_state
+            .lock()
+            .await
+            .queue
+            .iter()
+            .map(QueuedTurnEntry::to_public_item)
+            .collect();
+        Ok(AcpSessionTimelineSnapshot {
+            session_id: session.session_id.clone(),
+            status: session.current_status(),
+            last_error: session.current_error(),
+            items,
+            queued_prompts,
+            last_seq: session.last_recorded_seq.load(Ordering::SeqCst),
+        })
+    }
+
+    async fn run_turn_loop(&self, session: Arc<ManagedAcpSession>, initial_text: String) {
+        let mut current_text = initial_text;
+        loop {
+            let _ = self.run_single_turn(&session, &current_text).await;
+            let was_cancelled = session.turn_cancelled.load(Ordering::SeqCst);
+            let status_now = session.current_status();
+            let has_pending_perm = {
+                let client_opt = session
+                    .client
+                    .lock()
+                    .await
+                    .as_ref()
+                    .map(|h| h.client.clone());
+                match client_opt {
+                    Some(c) => c.has_pending_permissions().await,
+                    None => false,
+                }
+            };
+
+            let mut ts = session.turn_state.lock().await;
+            if session.destroyed.load(Ordering::SeqCst)
+                || was_cancelled
+                || has_pending_perm
+                || !matches!(status_now, AcpSessionStatus::Done | AcpSessionStatus::Idle)
+            {
+                ts.active = false;
+                session.turn_idle_notify.notify_waiters();
+                break;
+            }
+
+            if let Some(next_item) = ts.queue.pop_front() {
+                let snapshot: Vec<AcpQueuedPromptItem> = ts
+                    .queue
+                    .iter()
+                    .map(QueuedTurnEntry::to_public_item)
+                    .collect();
+                drop(ts);
+
+                let (engine, _, _) = session.snapshot_meta();
+                self.emit_event(
+                    &session.session_id,
+                    &engine,
+                    AcpEvent::QueueUpdated {
+                        queued_prompts: snapshot,
+                    },
+                );
+                session.touch_active();
+                session.turn_cancelled.store(false, Ordering::SeqCst);
+                self.emit_user_prompt_recorded(
+                    &session,
+                    &engine,
+                    next_item.id,
+                    next_item.display_text,
+                    next_item.source,
+                );
+                Self::sync_status(
+                    &self.bus,
+                    &self.events_tx,
+                    &self.event_seq,
+                    &session,
+                    AcpSessionStatus::Running,
+                    None,
+                    true,
+                );
+                current_text = next_item.wire_text;
+            } else {
+                ts.active = false;
+                session.turn_idle_notify.notify_waiters();
+                break;
+            }
+        }
+    }
+
+    async fn run_single_turn(
+        &self,
+        session: &Arc<ManagedAcpSession>,
+        text: &str,
+    ) -> Result<Value, AcpError> {
+        let _turn_guard = session.prompt_turn_lock.lock().await;
+        if session.destroyed.load(Ordering::SeqCst) {
+            return Err(AcpError::SessionNotFound(session.session_id.clone()));
+        }
+        if session.turn_cancelled.load(Ordering::SeqCst) {
+            self.bus.acp_state().flush_session(&session.session_id);
+            let (engine, _, _) = session.snapshot_meta();
+            self.emit_event_recorded(
+                session,
+                &engine,
+                AcpEvent::TurnFinished {
+                    stop_reason: "cancelled".into(),
+                },
+            );
+            Self::sync_status(
+                &self.bus,
+                &self.events_tx,
+                &self.event_seq,
+                session,
+                AcpSessionStatus::Idle,
+                None,
+                true,
+            );
+            return Ok(json!({ "stopReason": "cancelled" }));
+        }
+
+        session.touch_active();
+        if let Ok(mut buf) = session.turn_text.lock() {
+            buf.clear();
+        }
+
+        let (cancel_tx, mut cancel_rx) = oneshot::channel::<()>();
+        if let Ok(mut g) = session.cancel_tx.lock() {
+            *g = Some(cancel_tx);
+        }
+
+        let client = tokio::select! {
+            res = self.ensure_started(session) => match res {
+                Ok(c) => c,
+                Err(err) => {
+                    if let Ok(mut g) = session.cancel_tx.lock() {
+                        *g = None;
+                    }
+                    if session.turn_cancelled.load(Ordering::SeqCst) {
+                        self.bus.acp_state().flush_session(&session.session_id);
+                        let (engine, _, _) = session.snapshot_meta();
+                        self.emit_event_recorded(
+                            session,
+                            &engine,
+                            AcpEvent::TurnFinished {
+                                stop_reason: "cancelled".into(),
+                            },
+                        );
+                        Self::sync_status(
+                            &self.bus,
+                            &self.events_tx,
+                            &self.event_seq,
+                            session,
+                            AcpSessionStatus::Idle,
+                            None,
+                            true,
+                        );
+                        return Ok(json!({ "stopReason": "cancelled" }));
+                    }
+                    let msg = err.to_string();
+                    self.bus.acp_state().record_error(
+                        &session.session_id,
+                        &msg,
+                        &msg,
+                        EventBus::now_ms(),
+                    );
+                    let (engine, _, _) = session.snapshot_meta();
+                    self.emit_event_recorded(
+                        session,
+                        &engine,
+                        AcpEvent::Error {
+                            message: msg.clone(),
+                        },
+                    );
+                    Self::sync_status(
+                        &self.bus,
+                        &self.events_tx,
+                        &self.event_seq,
+                        session,
+                        AcpSessionStatus::Error,
+                        Some(msg),
+                        true,
+                    );
+                    return Err(err);
+                }
+            },
+            _ = &mut cancel_rx => {
+                if let Ok(mut g) = session.cancel_tx.lock() {
+                    *g = None;
+                }
+                if let Some(handle) = session.client.lock().await.take() {
+                    handle.forwarder.abort();
+                    let _ = handle.client.shutdown_ref().await;
+                }
+                self.bus.acp_state().set_connected(
+                    &session.session_id,
+                    false,
+                    EventBus::now_ms(),
+                );
+                self.bus.acp_state().flush_session(&session.session_id);
+                let (engine, _, _) = session.snapshot_meta();
+                self.emit_event_recorded(
+                    session,
+                    &engine,
+                    AcpEvent::TurnFinished {
+                        stop_reason: "cancelled".into(),
+                    },
+                );
+                Self::sync_status(
+                    &self.bus,
+                    &self.events_tx,
+                    &self.event_seq,
+                    session,
+                    AcpSessionStatus::Idle,
+                    None,
+                    true,
+                );
+                return Ok(json!({ "stopReason": "cancelled" }));
+            }
+        };
+
+        Self::sync_status(
+            &self.bus,
+            &self.events_tx,
+            &self.event_seq,
+            session,
+            AcpSessionStatus::Running,
+            None,
+            true,
+        );
+
+        let actual_prompt = if session
+            .needs_context_bootstrap
+            .swap(false, Ordering::SeqCst)
+        {
+            let mut prior = session.timeline_snapshot();
+            let clean_curr = strip_injected_acp_prompt_context(text);
+            if matches!(
+                prior.last(),
+                Some(AcpTimelineItem::User { text: last_txt, .. }) if last_txt.trim() == clean_curr
+            ) {
+                prior.pop();
+            }
+            if prior.is_empty() {
+                text.to_string()
+            } else {
+                build_restored_context_prompt(&prior, text)
+            }
+        } else {
+            text.to_string()
+        };
+
+        let prompt_fut = client.prompt(&actual_prompt);
+        tokio::pin!(prompt_fut);
+
+        let result = tokio::select! {
+            res = &mut prompt_fut => res,
+            _ = &mut cancel_rx => {
+                match tokio::time::timeout(Duration::from_millis(1200), &mut prompt_fut).await {
+                    Ok(res) => res,
+                    Err(_) => {
+                        if let Some(handle) = session.client.lock().await.take() {
+                            handle.forwarder.abort();
+                            let _ = handle.client.shutdown_ref().await;
+                        }
+                        self.bus.acp_state().set_connected(
+                            &session.session_id,
+                            false,
+                            EventBus::now_ms(),
+                        );
+                        self.bus.acp_state().flush_session(&session.session_id);
+                        let (engine, _, _) = session.snapshot_meta();
+                        self.emit_event_recorded(
+                            session,
+                            &engine,
+                            AcpEvent::TurnFinished {
+                                stop_reason: "cancelled".into(),
+                            },
+                        );
+                        Self::sync_status(
+                            &self.bus,
+                            &self.events_tx,
+                            &self.event_seq,
+                            session,
+                            AcpSessionStatus::Idle,
+                            None,
+                            true,
+                        );
+                        return Ok(json!({ "stopReason": "cancelled" }));
+                    }
+                }
+            }
+        };
+
+        if let Ok(mut g) = session.cancel_tx.lock() {
+            *g = None;
+        }
+        session.touch_active();
+
+        match result {
+            Ok(val) => {
+                let _ = tokio::time::timeout(
+                    Duration::from_millis(200),
+                    session.turn_settled_notify.notified(),
+                )
+                .await;
+                self.bus.acp_state().flush_session(&session.session_id);
+                Ok(val)
+            }
+            Err(err) => {
+                let was_cancelled = session.turn_cancelled.load(Ordering::SeqCst);
+                if was_cancelled {
+                    self.bus.acp_state().flush_session(&session.session_id);
+                    let (engine, _, _) = session.snapshot_meta();
+                    self.emit_event_recorded(
+                        session,
+                        &engine,
+                        AcpEvent::TurnFinished {
+                            stop_reason: "cancelled".into(),
+                        },
+                    );
+                    Self::sync_status(
+                        &self.bus,
+                        &self.events_tx,
+                        &self.event_seq,
+                        session,
+                        AcpSessionStatus::Idle,
+                        None,
+                        true,
+                    );
+                    return Ok(json!({ "stopReason": "cancelled" }));
+                }
+                let msg = err.to_string();
+                self.bus.acp_state().record_error(
+                    &session.session_id,
+                    &msg,
+                    &msg,
+                    EventBus::now_ms(),
+                );
+                let (engine, _, _) = session.snapshot_meta();
+                self.emit_event_recorded(
+                    session,
+                    &engine,
+                    AcpEvent::Error {
+                        message: msg.clone(),
+                    },
+                );
+                Self::sync_status(
+                    &self.bus,
+                    &self.events_tx,
+                    &self.event_seq,
+                    session,
+                    AcpSessionStatus::Error,
+                    Some(msg),
+                    true,
+                );
+                Err(err)
+            }
+        }
+    }
+
     pub async fn prompt_session(&self, session_id: &str, text: &str) -> Result<Value, AcpError> {
         self.prompt_session_internal(session_id, text, None, None)
             .await
@@ -3376,17 +4515,11 @@ impl AcpSessionPool {
         if session.destroyed.load(Ordering::SeqCst) {
             return Err(AcpError::SessionNotFound(session_id.to_string()));
         }
-        let _turn_guard = session.prompt_turn_lock.lock().await;
-        if session.destroyed.load(Ordering::SeqCst) {
-            return Err(AcpError::SessionNotFound(session_id.to_string()));
+        {
+            let mut ts = session.turn_state.lock().await;
+            ts.active = true;
         }
-
-        let prior_timeline = session.timeline_snapshot();
-        session.touch_active();
         session.turn_cancelled.store(false, Ordering::SeqCst);
-        if let Ok(mut buf) = session.turn_text.lock() {
-            buf.clear();
-        }
 
         let stored_prompt = display_text
             .map(str::trim)
@@ -3394,211 +4527,129 @@ impl AcpSessionPool {
             .map(ToString::to_string)
             .unwrap_or_else(|| strip_injected_acp_prompt_context(text));
         if !stored_prompt.is_empty() {
-            self.bus.acp_state().append_user_prompt(
-                &session.session_id,
-                &stored_prompt,
-                EventBus::now_ms(),
-            );
-        }
-
-        let client = match self.ensure_started(&session).await {
-            Ok(c) => c,
-            Err(err) => {
-                let msg = err.to_string();
-                self.bus.acp_state().record_error(
-                    &session.session_id,
-                    &msg,
-                    &msg,
-                    EventBus::now_ms(),
-                );
+            let now_ms = EventBus::now_ms();
+            let user_seq = self.event_seq.fetch_add(1, Ordering::Relaxed);
+            self.bus
+                .acp_state()
+                .append_user_prompt(&session.session_id, &stored_prompt, now_ms);
+            if let Some(label) = source_label {
                 let (engine, _, _) = session.snapshot_meta();
                 self.emit_event(
                     &session.session_id,
                     &engine,
-                    AcpEvent::Error {
-                        message: msg.clone(),
+                    AcpEvent::UserPrompt {
+                        prompt_id: None,
+                        text: stored_prompt.clone(),
+                        source: None,
+                        source_label: Some(label.to_string()),
                     },
                 );
-                Self::sync_status(
-                    &self.bus,
-                    &self.events_tx,
-                    &self.event_seq,
-                    &session,
-                    AcpSessionStatus::Error,
-                    Some(msg),
-                    true,
-                );
-                return Err(err);
+            }
+            session.record_timeline_item(AcpTimelineItem::User {
+                id: format!("{}-user-{user_seq}", session.session_id),
+                text: stored_prompt,
+                ts: now_ms,
+            });
+            let updated_tl = session.timeline_snapshot();
+            let _ = self.bus.store().update_acp_session_timeline(
+                &session.session_id,
+                &updated_tl,
+                now_ms,
+            );
+        }
+
+        let res = self.run_single_turn(&session, text).await;
+
+        let was_cancelled = session.turn_cancelled.load(Ordering::SeqCst);
+        let status_now = session.current_status();
+        let has_pending_perm = {
+            let client_opt = session
+                .client
+                .lock()
+                .await
+                .as_ref()
+                .map(|h| h.client.clone());
+            match client_opt {
+                Some(c) => c.has_pending_permissions().await,
+                None => false,
             }
         };
 
-        if let Some(label) = source_label {
+        let mut next_queued: Option<QueuedTurnEntry> = None;
+        let mut queue_snapshot: Option<Vec<AcpQueuedPromptItem>> = None;
+        {
+            let mut ts = session.turn_state.lock().await;
+            if !session.destroyed.load(Ordering::SeqCst)
+                && !was_cancelled
+                && !has_pending_perm
+                && matches!(status_now, AcpSessionStatus::Done | AcpSessionStatus::Idle)
+            {
+                if let Some(item) = ts.queue.pop_front() {
+                    queue_snapshot = Some(
+                        ts.queue
+                            .iter()
+                            .map(QueuedTurnEntry::to_public_item)
+                            .collect(),
+                    );
+                    next_queued = Some(item);
+                } else {
+                    ts.active = false;
+                    session.turn_idle_notify.notify_waiters();
+                }
+            } else {
+                ts.active = false;
+                session.turn_idle_notify.notify_waiters();
+            }
+        }
+
+        if let (Some(item), Some(snapshot)) = (next_queued, queue_snapshot) {
             let (engine, _, _) = session.snapshot_meta();
             self.emit_event(
                 &session.session_id,
                 &engine,
-                AcpEvent::UserPrompt {
-                    text: text.to_string(),
-                    source_label: Some(label.to_string()),
+                AcpEvent::QueueUpdated {
+                    queued_prompts: snapshot,
                 },
             );
+            session.touch_active();
+            session.turn_cancelled.store(false, Ordering::SeqCst);
+            self.emit_user_prompt_recorded(
+                &session,
+                &engine,
+                item.id,
+                item.display_text,
+                item.source,
+            );
+            Self::sync_status(
+                &self.bus,
+                &self.events_tx,
+                &self.event_seq,
+                &session,
+                AcpSessionStatus::Running,
+                None,
+                true,
+            );
+            let pool = self.clone();
+            let sess_clone = session.clone();
+            tokio::spawn(async move {
+                pool.run_turn_loop(sess_clone, item.wire_text).await;
+            });
         }
 
-        let user_seq = self.event_seq.fetch_add(1, Ordering::Relaxed);
-        let now_ms = EventBus::now_ms();
-        session.record_timeline_item(AcpTimelineItem::User {
-            id: format!("{}-user-{user_seq}", session.session_id),
-            text: text.to_string(),
-            ts: now_ms,
-        });
-        let updated_tl = session.timeline_snapshot();
-        let _ =
-            self.bus
-                .store()
-                .update_acp_session_timeline(&session.session_id, &updated_tl, now_ms);
-
-        let actual_prompt = if session
-            .needs_context_bootstrap
-            .swap(false, Ordering::SeqCst)
-            && !prior_timeline.is_empty()
-        {
-            build_restored_context_prompt(&prior_timeline, text)
-        } else {
-            text.to_string()
-        };
-
-        Self::sync_status(
-            &self.bus,
-            &self.events_tx,
-            &self.event_seq,
-            &session,
-            AcpSessionStatus::Running,
-            None,
-            true,
-        );
-
-        let (cancel_tx, cancel_rx) = oneshot::channel::<()>();
-        if let Ok(mut g) = session.cancel_tx.lock() {
-            *g = Some(cancel_tx);
-        }
-
-        let prompt_fut = client.prompt(&actual_prompt);
-        tokio::pin!(prompt_fut);
-
-        let result = tokio::select! {
-            res = &mut prompt_fut => res,
-            _ = cancel_rx => {
-                match tokio::time::timeout(Duration::from_millis(1200), &mut prompt_fut).await {
-                    Ok(res) => res,
-                    Err(_) => {
-                        // Subprocess did not obey session/cancel promptly: recycle it cleanly.
-                        if let Some(handle) = session.client.lock().await.take() {
-                            handle.forwarder.abort();
-                            let _ = handle.client.shutdown_ref().await;
-                        }
-                        self.bus.acp_state().set_connected(
-                            &session.session_id,
-                            false,
-                            EventBus::now_ms(),
-                        );
-                        self.bus.acp_state().flush_session(&session.session_id);
-                        let (engine, _, _) = session.snapshot_meta();
-                        self.emit_event(
-                            &session.session_id,
-                            &engine,
-                            AcpEvent::TurnFinished {
-                                stop_reason: "cancelled".into(),
-                            },
-                        );
-                        Self::sync_status(
-                            &self.bus,
-                            &self.events_tx,
-                            &self.event_seq,
-                            &session,
-                            AcpSessionStatus::Idle,
-                            None,
-                            true,
-                        );
-                        return Ok(json!({ "stopReason": "cancelled" }));
-                    }
-                }
-            }
-        };
-
-        if let Ok(mut g) = session.cancel_tx.lock() {
-            *g = None;
-        }
-        session.touch_active();
-
-        match result {
-            Ok(val) => {
-                // Ensure forwarder processed TurnFinished -> StatusChanged before returning
-                let _ = tokio::time::timeout(
-                    Duration::from_millis(200),
-                    session.turn_settled_notify.notified(),
-                )
-                .await;
-                self.bus.acp_state().flush_session(&session.session_id);
-                Ok(val)
-            }
-            Err(err) => {
-                let was_cancelled = session.turn_cancelled.load(Ordering::SeqCst);
-                if was_cancelled {
-                    self.bus.acp_state().flush_session(&session.session_id);
-                    let (engine, _, _) = session.snapshot_meta();
-                    self.emit_event(
-                        &session.session_id,
-                        &engine,
-                        AcpEvent::TurnFinished {
-                            stop_reason: "cancelled".into(),
-                        },
-                    );
-                    Self::sync_status(
-                        &self.bus,
-                        &self.events_tx,
-                        &self.event_seq,
-                        &session,
-                        AcpSessionStatus::Idle,
-                        None,
-                        true,
-                    );
-                    return Ok(json!({ "stopReason": "cancelled" }));
-                }
-                let msg = err.to_string();
-                self.bus.acp_state().record_error(
-                    &session.session_id,
-                    &msg,
-                    &msg,
-                    EventBus::now_ms(),
-                );
-                let (engine, _, _) = session.snapshot_meta();
-                self.emit_event(
-                    &session.session_id,
-                    &engine,
-                    AcpEvent::Error {
-                        message: msg.clone(),
-                    },
-                );
-                Self::sync_status(
-                    &self.bus,
-                    &self.events_tx,
-                    &self.event_seq,
-                    &session,
-                    AcpSessionStatus::Error,
-                    Some(msg),
-                    true,
-                );
-                Err(err)
-            }
-        }
+        res
     }
 
-    pub async fn cancel_session(&self, session_id: &str) -> Result<bool, AcpError> {
+    pub async fn cancel_session_with_outcome(
+        &self,
+        session_id: &str,
+    ) -> Result<AcpCancelOutcome, AcpError> {
         let session = self.get_or_load_session(session_id).await?;
+        let was_active = session.current_status() == AcpSessionStatus::Running
+            || session.turn_state.lock().await.active;
         session.turn_cancelled.store(true, Ordering::SeqCst);
 
         let cancel_sender = session.cancel_tx.lock().ok().and_then(|mut g| g.take());
-        let had_cancel = cancel_sender.is_some();
+        let had_cancel = cancel_sender.is_some() || was_active;
 
         let client_opt = session
             .client
@@ -3612,7 +4663,47 @@ impl AcpSessionPool {
         if let Some(tx) = cancel_sender {
             let _ = tx.send(());
         }
-        Ok(had_cancel)
+
+        if had_cancel {
+            let _ = tokio::time::timeout(Duration::from_millis(1600), async {
+                loop {
+                    let notified = session.turn_idle_notify.notified();
+                    tokio::pin!(notified);
+                    notified.as_mut().enable();
+                    if !session.turn_state.lock().await.active {
+                        break;
+                    }
+                    notified.await;
+                }
+            })
+            .await;
+
+            if session.current_status() != AcpSessionStatus::Idle {
+                Self::sync_status(
+                    &self.bus,
+                    &self.events_tx,
+                    &self.event_seq,
+                    &session,
+                    AcpSessionStatus::Idle,
+                    None,
+                    true,
+                );
+            }
+        }
+
+        Ok(AcpCancelOutcome {
+            ok: true,
+            session_id: session.session_id.clone(),
+            cancelled: had_cancel,
+            status: session.current_status(),
+        })
+    }
+
+    pub async fn cancel_session(&self, session_id: &str) -> Result<bool, AcpError> {
+        Ok(self
+            .cancel_session_with_outcome(session_id)
+            .await?
+            .cancelled)
     }
 
     pub async fn respond_permission(

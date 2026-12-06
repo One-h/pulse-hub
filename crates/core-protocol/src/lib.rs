@@ -6,15 +6,18 @@ pub use acp::{
     build_restored_context_prompt, detect_available_agents, extract_structured_json,
     infer_acp_engine, infer_turn_finished_status, permission_mode_for_acp_mode_id,
     resolve_acp_mode_id_for_permission, resolve_agent_command_for_engine, resolve_command_path,
-    run_acp_prompt_once, AcpAgentConfig, AcpClient, AcpClientOptions, AcpError, AcpEvent,
-    AcpModeOption, AcpModelSetResult, AcpPromptRunOutput, AcpRunOutcome,
-    AcpSessionCapabilitiesSnapshot, AcpSessionEvent, AcpSessionPool, AcpSessionSpec,
-    AcpSessionStatusInfo, DetectedAcpAgent, ACP_DRAWER_SESSION_ID,
+    run_acp_prompt_once, AcpAgentConfig, AcpCancelOutcome, AcpClient, AcpClientOptions, AcpError,
+    AcpEvent, AcpModeOption, AcpModelSetResult, AcpPromptRunOutput, AcpQueuedPromptItem,
+    AcpRunOutcome, AcpSendOutcome, AcpSessionCapabilitiesSnapshot, AcpSessionEvent, AcpSessionPool,
+    AcpSessionSpec, AcpSessionStatusInfo, AcpSessionTimelineSnapshot, AcpSpawnLayout,
+    AcpSpawnOutcome, AcpSpawnParams, AcpTimelineItemRecord, DetectedAcpAgent,
+    ACP_DRAWER_SESSION_ID,
 };
 pub use layout::{
-    compute_auto_layout, compute_auto_layout_for_layouts, compute_card_chrome,
-    compute_rendered_box, compute_rendered_layout_entry, AutoLayoutStrategy, CanvasGeometry,
-    CardChromeMetrics, RenderedBox, RenderedLayoutEntry,
+    compute_acp_card_chrome, compute_acp_card_rendered_box, compute_auto_layout,
+    compute_auto_layout_for_layouts, compute_card_chrome, compute_rendered_box,
+    compute_rendered_layout_entry, find_non_overlapping_card_slot, AutoLayoutStrategy,
+    CanvasGeometry, CardChromeMetrics, RenderedBox, RenderedLayoutEntry,
 };
 pub use mcp::{
     build_mcp_router, ContextEvaluator, JsonRpcRequest, JsonRpcResponse, McpError, McpServer,
@@ -1625,6 +1628,266 @@ mod tests {
         assert!(!serialized_all.contains("should-never-escape"));
     }
 
+    #[test]
+    fn mcp_registers_acp_control_tools() {
+        let defs = McpServer::tool_definitions();
+        let tools = defs.as_array().expect("tools array");
+        let by_name: std::collections::HashMap<&str, &Value> = tools
+            .iter()
+            .filter_map(|tool| Some((tool.get("name")?.as_str()?, tool)))
+            .collect();
+
+        let spawn = by_name.get("acp.spawn").expect("acp.spawn registered");
+        let spawn_req = spawn["inputSchema"]["required"]
+            .as_array()
+            .expect("required");
+        assert!(spawn_req.contains(&json!("title")));
+        assert!(spawn_req.contains(&json!("cwd")));
+
+        let send = by_name.get("acp.send").expect("acp.send registered");
+        let send_req = send["inputSchema"]["required"]
+            .as_array()
+            .expect("required");
+        assert!(send_req.contains(&json!("sessionId")));
+        assert!(send_req.contains(&json!("prompt")));
+
+        let cancel = by_name.get("acp.cancel").expect("acp.cancel registered");
+        let cancel_req = cancel["inputSchema"]["required"]
+            .as_array()
+            .expect("required");
+        assert!(cancel_req.contains(&json!("sessionId")));
+    }
+
+    #[tokio::test]
+    async fn mcp_acp_spawn_places_cards_without_overlap_and_validates_inputs() {
+        use crate::mcp::JsonRpcRequest;
+        use std::time::Duration;
+        use widget_pkg::{ActionSpec, CanvasLayoutItem, WidgetSize};
+
+        let (mcp, bus) = test_mcp_server();
+        let mut bus_rx = bus.subscribe();
+
+        // Install a tall widget with actions (260x260 inner + 30px header + 40px action bar + 2px border = 262x332 outer box)
+        let mut tall_widget = make_context_test_widget(
+            "tall-monitor",
+            "Tall Monitor",
+            RendererKind::Schema,
+            vec![],
+            json!({}),
+            None,
+            true,
+        );
+        tall_widget.manifest.default_size = WidgetSize { w: 260, h: 260 };
+        tall_widget
+            .manifest
+            .permissions
+            .network
+            .push("127.0.0.1:4820".into());
+        tall_widget.manifest.actions.push(ActionSpec {
+            id: "probe".into(),
+            label: "Inspect".into(),
+            action_type: "http_webhook".into(),
+            url: "http://127.0.0.1:4820/api/v1/health".into(),
+            method: "GET".into(),
+            ..ActionSpec::default()
+        });
+        bus.store()
+            .upsert_widget(&tall_widget, 100)
+            .expect("upsert");
+        bus.store()
+            .upsert_layout(&CanvasLayoutItem {
+                canvas_id: "default".into(),
+                widget_id: "tall-monitor".into(),
+                x: 60.0,
+                y: 80.0,
+                w: 260,
+                h: 260,
+                visible: true,
+                z_index: 1,
+                pinned: false,
+            })
+            .expect("layout");
+
+        let tmp_dir = std::env::temp_dir().join(format!(
+            "pulse-hub-test-acp-spawn-cwd-{}",
+            EventBus::now_ms()
+        ));
+        std::fs::create_dir_all(&tmp_dir).expect("mkdir");
+        let cwd_str = tmp_dir.to_string_lossy().to_string();
+
+        // Missing/invalid arguments fail cleanly with JSON-RPC error
+        let invalid_cwd_resp = mcp
+            .handle_rpc(JsonRpcRequest {
+                jsonrpc: "2.0".into(),
+                id: Some(json!(10)),
+                method: "tools/call".into(),
+                params: json!({
+                    "name": "acp.spawn",
+                    "arguments": {
+                        "title": "Bad",
+                        "cwd": "/definitely/does/not/exist/pulse-hub-nope"
+                    }
+                }),
+            })
+            .await;
+        assert!(invalid_cwd_resp.error.is_some());
+
+        let unknown_engine_resp = mcp
+            .handle_rpc(JsonRpcRequest {
+                jsonrpc: "2.0".into(),
+                id: Some(json!(11)),
+                method: "tools/call".into(),
+                params: json!({
+                    "name": "acp.spawn",
+                    "arguments": {
+                        "title": "Bad Engine",
+                        "engine": "unknown-agent-xyz",
+                        "cwd": cwd_str
+                    }
+                }),
+            })
+            .await;
+        assert!(unknown_engine_resp.error.is_some());
+
+        // First spawned card avoids tall widget outer box (60, 80, 262x332)
+        let resp1 = mcp
+            .handle_rpc(JsonRpcRequest {
+                jsonrpc: "2.0".into(),
+                id: Some(json!(1)),
+                method: "tools/call".into(),
+                params: json!({
+                    "name": "acp.spawn",
+                    "arguments": {
+                        "title": "Planner Agent",
+                        "engine": "claude",
+                        "cwd": cwd_str,
+                        "permissionMode": "bypass",
+                        "model": "sonnet"
+                    }
+                }),
+            })
+            .await;
+        assert!(resp1.error.is_none(), "spawn 1 failed: {:?}", resp1.error);
+        let out1 = &resp1.result.as_ref().expect("res1")["structuredContent"];
+        let sid1 = out1["sessionId"].as_str().expect("sid1").to_string();
+        assert_eq!(out1["canvasId"], "default");
+        assert_eq!(out1["status"], "idle");
+        let rb1 = &out1["layout"]["renderedBox"];
+        let card1_outer = (
+            rb1["x"].as_f64().expect("rb1.x"),
+            rb1["y"].as_f64().expect("rb1.y"),
+            rb1["width"].as_f64().expect("rb1.w"),
+            rb1["height"].as_f64().expect("rb1.h"),
+        );
+        assert_eq!(out1["layout"]["visible"], true);
+
+        let widget_outer = (60.0_f64, 80.0_f64, 262.0_f64, 332.0_f64);
+        let overlaps_widget = card1_outer.0 < widget_outer.0 + widget_outer.2
+            && card1_outer.0 + card1_outer.2 > widget_outer.0
+            && card1_outer.1 < widget_outer.1 + widget_outer.3
+            && card1_outer.1 + card1_outer.3 > widget_outer.1;
+        assert!(
+            !overlaps_widget,
+            "card1 should not overlap widget: {card1_outer:?} vs {widget_outer:?}"
+        );
+
+        // Second spawned card referencing parentSessionId avoids both widget and card1
+        let resp2 = mcp
+            .handle_rpc(JsonRpcRequest {
+                jsonrpc: "2.0".into(),
+                id: Some(json!(2)),
+                method: "tools/call".into(),
+                params: json!({
+                    "name": "acp.spawn",
+                    "arguments": {
+                        "title": "Worker Agent",
+                        "engine": "codex",
+                        "cwd": cwd_str,
+                        "parentSessionId": sid1
+                    }
+                }),
+            })
+            .await;
+        assert!(resp2.error.is_none(), "spawn 2 failed: {:?}", resp2.error);
+        let out2 = &resp2.result.as_ref().expect("res2")["structuredContent"];
+        let sid2 = out2["sessionId"].as_str().expect("sid2").to_string();
+        assert_ne!(sid1, sid2);
+        let rb2 = &out2["layout"]["renderedBox"];
+        let card2_outer = (
+            rb2["x"].as_f64().expect("rb2.x"),
+            rb2["y"].as_f64().expect("rb2.y"),
+            rb2["width"].as_f64().expect("rb2.w"),
+            rb2["height"].as_f64().expect("rb2.h"),
+        );
+        let overlaps_card1 = card2_outer.0 < card1_outer.0 + card1_outer.2
+            && card2_outer.0 + card2_outer.2 > card1_outer.0
+            && card2_outer.1 < card1_outer.1 + card1_outer.3
+            && card2_outer.1 + card2_outer.3 > card1_outer.1;
+        assert!(
+            !overlaps_card1,
+            "card2 should not overlap card1: {card2_outer:?} vs {card1_outer:?}"
+        );
+
+        let saved1 = bus
+            .store()
+            .get_acp_session(&sid1)
+            .expect("get1")
+            .expect("some1");
+        assert_eq!(
+            saved1.permission_mode,
+            widget_pkg::AcpPermissionMode::AutoSession
+        );
+        assert_eq!(saved1.model.as_deref(), Some("sonnet"));
+        let saved2 = bus
+            .store()
+            .get_acp_session(&sid2)
+            .expect("get2")
+            .expect("some2");
+        assert_eq!(saved2.parent_session_id.as_deref(), Some(sid1.as_str()));
+
+        let mut saw_acp_updated = false;
+        while let Ok(Ok(evt)) =
+            tokio::time::timeout(Duration::from_millis(100), bus_rx.recv()).await
+        {
+            if evt.topic == "hub.acp.updated" {
+                saw_acp_updated = true;
+                break;
+            }
+        }
+        assert!(
+            saw_acp_updated,
+            "expected hub.acp.updated broadcast on acp.spawn"
+        );
+
+        let unknown_send = mcp
+            .handle_rpc(JsonRpcRequest {
+                jsonrpc: "2.0".into(),
+                id: Some(json!(3)),
+                method: "tools/call".into(),
+                params: json!({
+                    "name": "acp.send",
+                    "arguments": { "sessionId": "non-existent", "prompt": "hi" }
+                }),
+            })
+            .await;
+        assert!(unknown_send.error.is_some());
+
+        let unknown_cancel = mcp
+            .handle_rpc(JsonRpcRequest {
+                jsonrpc: "2.0".into(),
+                id: Some(json!(4)),
+                method: "tools/call".into(),
+                params: json!({
+                    "name": "acp.cancel",
+                    "arguments": { "sessionId": "non-existent" }
+                }),
+            })
+            .await;
+        assert!(unknown_cancel.error.is_some());
+
+        let _ = std::fs::remove_dir_all(&tmp_dir);
+    }
+
     #[tokio::test]
     async fn mcp_layout_reads_writes_pinned_and_auto_layout_skips_pinned_cards() {
         let (mcp, bus) = test_mcp_server();
@@ -1802,6 +2065,7 @@ mod tests {
             cwd: "/workspace/default".into(),
             remote_session_id: Some("remote-claude-1".into()),
             model: Some("claude-sonnet-4".into()),
+            parent_session_id: None,
             model_id: Some("claude-sonnet-4".into()),
             available_models: Vec::new(),
             model_switch_supported: true,
@@ -1831,6 +2095,7 @@ mod tests {
             cwd: "/workspace/api".into(),
             remote_session_id: Some("remote-codex-1".into()),
             model: Some("gpt-5-codex".into()),
+            parent_session_id: None,
             model_id: Some("gpt-5-codex".into()),
             available_models: Vec::new(),
             model_switch_supported: true,
@@ -1860,6 +2125,7 @@ mod tests {
             cwd: "/workspace/auth".into(),
             remote_session_id: Some("remote-oc-1".into()),
             model: Some("deepseek-r1".into()),
+            parent_session_id: None,
             model_id: Some("deepseek-r1".into()),
             available_models: Vec::new(),
             model_switch_supported: true,
@@ -1889,6 +2155,7 @@ mod tests {
             cwd: "/workspace/old".into(),
             remote_session_id: None,
             model: None,
+            parent_session_id: None,
             model_id: None,
             available_models: Vec::new(),
             model_switch_supported: true,
@@ -1918,6 +2185,7 @@ mod tests {
             cwd: "/workspace/mobile".into(),
             remote_session_id: None,
             model: None,
+            parent_session_id: None,
             model_id: None,
             available_models: Vec::new(),
             model_switch_supported: true,
@@ -2128,6 +2396,7 @@ mod tests {
                 cwd: "/workspace/ui".into(),
                 remote_session_id: Some("remote-99".into()),
                 model: Some("gpt-5-codex".into()),
+                parent_session_id: None,
                 model_id: Some("gpt-5-codex".into()),
                 available_models: Vec::new(),
                 model_switch_supported: true,

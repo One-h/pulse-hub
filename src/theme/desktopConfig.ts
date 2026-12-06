@@ -41,11 +41,18 @@ export interface HotkeyPreset {
 }
 
 export const DEFAULT_MAX_ACTIVE_HTML_SANDBOXES = 4;
+export const DEFAULT_MAX_CONCURRENT_ACP_SESSIONS = 4;
 
 export function normalizeMaxActiveHtmlSandboxes(raw: unknown): number {
   const num = typeof raw === 'number' ? raw : Number(raw);
   if (!Number.isFinite(num)) return DEFAULT_MAX_ACTIVE_HTML_SANDBOXES;
   return Math.min(12, Math.max(1, Math.round(num)));
+}
+
+export function normalizeMaxConcurrentAcpSessions(raw: unknown): number {
+  const num = typeof raw === 'number' ? raw : Number(raw);
+  if (!Number.isFinite(num)) return DEFAULT_MAX_CONCURRENT_ACP_SESSIONS;
+  return Math.min(32, Math.max(1, Math.round(num)));
 }
 
 export const EDGE_DIRECTIONS: EdgeDirection[] = ['left', 'right', 'top', 'bottom'];
@@ -155,6 +162,7 @@ export const DEFAULT_DESKTOP_SETTINGS: DesktopSettings = {
   activeCanvasId: 'default',
   edgeSummon: createDefaultEdgeSummonConfig(),
   maxActiveHtmlSandboxes: DEFAULT_MAX_ACTIVE_HTML_SANDBOXES,
+  maxConcurrentAcpSessions: DEFAULT_MAX_CONCURRENT_ACP_SESSIONS,
   locale: DEFAULT_LOCALE_PREFERENCE,
 };
 
@@ -279,6 +287,9 @@ export function loadPreviewDesktopSettings(): DesktopSettings {
             : DEFAULT_DESKTOP_SETTINGS.activeCanvasId,
         edgeSummon: sanitizeEdgeSummonConfig(parsed.edgeSummon),
         maxActiveHtmlSandboxes: normalizeMaxActiveHtmlSandboxes(parsed.maxActiveHtmlSandboxes),
+        maxConcurrentAcpSessions: normalizeMaxConcurrentAcpSessions(
+          parsed.maxConcurrentAcpSessions,
+        ),
         locale: normalizeLocalePreference(parsed.locale),
         defaultCwd:
           typeof parsed.defaultCwd === 'string' && parsed.defaultCwd.trim()

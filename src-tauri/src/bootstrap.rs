@@ -180,25 +180,9 @@ pub fn init_app_context() -> AppContext {
         })
         .expect("bind loopback server");
 
-    let bus_router = build_bus_router(BusServerState {
-        bus: bus.clone(),
-        bearer_token: token.clone(),
-    });
-    let mcp_router = build_mcp_router(McpServer::new(
-        bus.clone(),
-        export_dir.clone(),
-        token.clone(),
-    ));
-    let cors = CorsLayer::new()
-        .allow_origin(Any)
-        .allow_methods(Any)
-        .allow_headers(Any);
-    let app_router = bus_router.merge(mcp_router).layer(cors);
-
     let base_url = format!("http://{bound_addr}");
     let ws_url = format!("ws://{bound_addr}/api/v1/ws?token={token}");
     let mcp_url = format!("http://{bound_addr}/mcp");
-    info!(%base_url, %mcp_url, data_dir = %data_dir.display(), "Pulse Hub local Push + MCP server ready");
 
     let ai_action_runs = Arc::new(tokio::sync::Mutex::new(HashMap::new()));
     let acp_pool = Arc::new(AcpSessionPool::new(
@@ -210,6 +194,22 @@ pub fn init_app_context() -> AppContext {
         acp_pool.hydrate_from_store().await;
     });
     bus.set_acp_route_deliverer(acp_pool.clone());
+
+    let bus_router = build_bus_router(BusServerState {
+        bus: bus.clone(),
+        bearer_token: token.clone(),
+    });
+    let mcp_router = build_mcp_router(
+        McpServer::new(bus.clone(), export_dir.clone(), token.clone())
+            .with_acp_pool(acp_pool.clone()),
+    );
+    let cors = CorsLayer::new()
+        .allow_origin(Any)
+        .allow_methods(Any)
+        .allow_headers(Any);
+    let app_router = bus_router.merge(mcp_router).layer(cors);
+
+    info!(%base_url, %mcp_url, data_dir = %data_dir.display(), "Pulse Hub local Push + MCP server ready");
     let acp_reaper = acp_pool.clone();
 
     std::thread::spawn(move || {
