@@ -21,6 +21,7 @@ import {
   type PendingActionConfirm,
 } from './components/ActionConfirmModal';
 import { CanvasSwitcher } from './components/CanvasSwitcher';
+import { FramelessTitleBar } from './components/FramelessTitleBar';
 import { HybridCanvas, type PulseSignal } from './components/HybridCanvas';
 import { SettingsModal, type SettingsTab } from './components/SettingsModal';
 import { WidgetConfigModal } from './components/WidgetConfigModal';
@@ -1168,8 +1169,18 @@ export const App: React.FC = () => {
 
   return (
     <div className={`app-shell ${desktopSettings.framelessGlass ? 'glass-mode' : ''}`}>
-      <header className="hud-dock hud-dock-minimal" data-tauri-drag-region>
-        <div className="hud-left" data-tauri-drag-region>
+      {desktopSettings.framelessGlass && (
+        <FramelessTitleBar
+          closeToTray={desktopSettings.closeToTray}
+          onExitFrameless={() =>
+            void handleUpdateDesktopSettings({ ...desktopSettings, framelessGlass: false })
+          }
+          onFeedback={(message) => showToast(message)}
+        />
+      )}
+
+      <header className="hud-dock hud-dock-minimal" data-tauri-drag-region="deep">
+        <div className="hud-left" data-tauri-drag-region="deep">
           <span className="hud-brand-mark" />
           <span className="hud-brand">Pulse Hub</span>
         </div>
@@ -1178,6 +1189,7 @@ export const App: React.FC = () => {
           <button
             type="button"
             className={`dock-btn dock-btn-primary ${acpOpen ? 'active' : ''}`}
+            data-tauri-drag-region="false"
             onClick={toggleAcpDrawer}
             title="呼出 Agent (⌘K)"
           >
@@ -1186,6 +1198,7 @@ export const App: React.FC = () => {
           <button
             type="button"
             className="dock-btn"
+            data-tauri-drag-region="false"
             onClick={() => openSettingsAt('appearance')}
             title="设置 (⌘,)"
           >
