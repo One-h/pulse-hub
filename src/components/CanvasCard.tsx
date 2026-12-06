@@ -89,8 +89,6 @@ export const CanvasCard: React.FC<CanvasCardProps> = ({
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
-      frozenBitmapRef.current?.close();
-      frozenBitmapRef.current = null;
     };
   }, []);
 
@@ -116,12 +114,16 @@ export const CanvasCard: React.FC<CanvasCardProps> = ({
     const ctx2d = c.getContext('2d');
     if (!ctx2d) return;
     ctx2d.clearRect(0, 0, c.width, c.height);
-    if (frozenBitmap) {
-      ctx2d.drawImage(frozenBitmap, 0, 0, c.width, c.height);
-    } else {
-      ctx2d.fillStyle = tokens.colors.surface;
-      ctx2d.fillRect(0, 0, c.width, c.height);
+    if (frozenBitmap && frozenBitmap.width > 0 && frozenBitmap.height > 0) {
+      try {
+        ctx2d.drawImage(frozenBitmap, 0, 0, c.width, c.height);
+        return;
+      } catch {
+        // Fallback to themed surface fill if bitmap was detached mid-transition
+      }
     }
+    ctx2d.fillStyle = tokens.colors.surface;
+    ctx2d.fillRect(0, 0, c.width, c.height);
   }, [frozen, windowHidden, frozenBitmap, width, height, tokens]);
 
   // Freeze worker when window is hidden, and restore hidden-frozen cards when visible again

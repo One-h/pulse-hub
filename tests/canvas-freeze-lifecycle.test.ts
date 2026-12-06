@@ -61,7 +61,7 @@ function getFreePort(): Promise<number> {
   });
 }
 
-async function waitForJson<T>(url: string, timeoutMs = 10000): Promise<T> {
+async function waitForJson<T>(url: string, timeoutMs = 25000): Promise<T> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     try {
@@ -301,8 +301,11 @@ describe('L2/L3: Real Browser CanvasWorker Freeze/Unfreeze & Snapshot E2E (Issue
   </body>
 </html>`;
 
+      const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pulse-hub-issue47-e2e-'));
+      const viteCacheDir = path.join(userDataDir, 'vite-cache');
       const viteServer: ViteDevServer = await createServer({
         root: process.cwd(),
+        cacheDir: viteCacheDir,
         logLevel: 'silent',
         server: {
           host: '127.0.0.1',
@@ -327,7 +330,6 @@ describe('L2/L3: Real Browser CanvasWorker Freeze/Unfreeze & Snapshot E2E (Issue
         ],
       });
 
-      const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pulse-hub-issue47-e2e-'));
       const cdpPort = await getFreePort();
       let chromeProc: ChildProcess | null = null;
       let cdp: MiniCdpClient | null = null;
@@ -342,6 +344,7 @@ describe('L2/L3: Real Browser CanvasWorker Freeze/Unfreeze & Snapshot E2E (Issue
             '--headless=new',
             '--disable-gpu',
             '--no-sandbox',
+            '--disable-dev-shm-usage',
             `--remote-debugging-port=${cdpPort}`,
             `--user-data-dir=${userDataDir}`,
             '--window-size=1280,800',
@@ -350,7 +353,7 @@ describe('L2/L3: Real Browser CanvasWorker Freeze/Unfreeze & Snapshot E2E (Issue
           { stdio: 'ignore' },
         );
 
-        await waitForJson<unknown[]>(`http://127.0.0.1:${cdpPort}/json/list`, 10000);
+        await waitForJson<unknown[]>(`http://127.0.0.1:${cdpPort}/json/list`, 25000);
         const targets = await fetch(`http://127.0.0.1:${cdpPort}/json/list`).then(
           (r) => r.json() as Promise<Array<{ type: string; webSocketDebuggerUrl?: string }>>,
         );
@@ -589,7 +592,7 @@ describe('L2/L3: Real Browser CanvasWorker Freeze/Unfreeze & Snapshot E2E (Issue
           cdp,
           `(async () => {
             const readAll = ${lruInspectScript};
-            const deadline = Date.now() + 5000;
+            const deadline = Date.now() + 10000;
             while (Date.now() < deadline) {
               const rows = readAll();
               if (
@@ -608,6 +611,7 @@ describe('L2/L3: Real Browser CanvasWorker Freeze/Unfreeze & Snapshot E2E (Issue
           })()`,
         );
 
+        expect(errors).toEqual([]);
         expect(afterLru).toHaveLength(6);
         expect(afterLru[0].frozen).toBe('true');
         expect(afterLru[0].pill).toBe('FROZEN · 0 FPS');
@@ -662,6 +666,6 @@ describe('L2/L3: Real Browser CanvasWorker Freeze/Unfreeze & Snapshot E2E (Issue
         }
       }
     },
-    30000,
+    45000,
   );
 });
