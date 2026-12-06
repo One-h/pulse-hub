@@ -48,6 +48,7 @@ interface HybridCanvasProps {
   lastActionOutcome: ActionExecutionOutcome | null;
   onViewportChange: React.Dispatch<React.SetStateAction<ViewportState>>;
   onLayoutChange: (item: CanvasLayoutItem, options?: { persist?: boolean }) => void;
+  onUpdateWidgetState?: (widgetId: string, nextState: Record<string, unknown>) => void;
   onOpenConfig: (bundle: WidgetBundleDto) => void;
   onTriggerAction: (bundle: WidgetBundleDto, action: ActionSpec) => void;
   onTriggerActionById: (widgetId: string, actionId: string) => { ok: boolean; error?: string };
@@ -73,6 +74,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   lastActionOutcome,
   onViewportChange,
   onLayoutChange,
+  onUpdateWidgetState,
   onOpenConfig,
   onTriggerAction,
   onTriggerActionById,
@@ -498,7 +500,16 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
                 ) : bundle.package.manifest.renderer === 'svg' ? (
                   <SvgCard title={bundle.package.manifest.name} state={widgetState} />
                 ) : (
-                  <SchemaCard title={bundle.package.manifest.name} state={widgetState} />
+                  <SchemaCard
+                    title={bundle.package.manifest.name}
+                    state={widgetState}
+                    permissions={bundle.package.manifest.permissions}
+                    onStateChange={
+                      onUpdateWidgetState
+                        ? (nextState) => onUpdateWidgetState(id, nextState)
+                        : undefined
+                    }
+                  />
                 )}
               </div>
 
