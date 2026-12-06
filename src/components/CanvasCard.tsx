@@ -19,10 +19,12 @@ export const CanvasCard: React.FC<CanvasCardProps> = ({
   state,
   windowHidden,
 }) => {
-  const liveCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const hostRef = useRef<HTMLDivElement | null>(null);
   const frozenCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const workerRef = useRef<Worker | null>(null);
-  const [canvasKey, setCanvasKey] = useState(0);
+  const stateRef = useRef<Record<string, unknown>>(state);
+  stateRef.current = state;
+
   const [frozen, setFrozen] = useState(false);
   const [frozenBitmap, setFrozenBitmap] = useState<ImageBitmap | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -52,26 +54,42 @@ export const CanvasCard: React.FC<CanvasCardProps> = ({
       setFps(0);
     } else if (frozen) {
       setFrozen(false);
-      setCanvasKey((k) => k + 1);
     }
-  }, [windowHidden, widgetId]);
+  }, [windowHidden, widgetId, frozen]);
 
+  // Imperatively create a fresh <canvas> per effect run so React StrictMode double-mount
+  // and freeze/thaw never call transferControlToOffscreen() twice on the same element.
   useEffect(() => {
     if (frozen || windowHidden) return;
-    const canvas = liveCanvasRef.current;
-    if (!canvas) return;
+    const host = hostRef.current;
+    if (!host) return;
+
+    const canvas = document.createElement('canvas');
+    canvas.style.width = `${width}px`;
+    canvas.style.height = `${height}px`;
+    canvas.style.display = 'block';
+    canvas.style.borderRadius = '10px';
+    host.replaceChildren(canvas);
 
     if (typeof canvas.transferControlToOffscreen !== 'function') {
-      setError('OffscreenCanvas not supported in this environment');
+      setError('OffscreenCanvas not supported in this WebView');
       return;
     }
 
-    const offscreen = canvas.transferControlToOffscreen();
+    let offscreen: OffscreenCanvas;
+    try {
+      offscreen = canvas.transferControlToOffscreen();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      return;
+    }
+
     const worker = new Worker(
       new URL('../workers/canvas-sandbox.worker.ts', import.meta.url),
       { type: 'module' },
     );
     workerRef.current = worker;
+    setError(null);
 
     let pingSeq = 0;
     let pendingPong = false;
@@ -155,6 +173,11 @@ export const CanvasCard: React.FC<CanvasCardProps> = ({
       }
     };
 
+    worker.onerror = (ev) => {
+      setError(ev.message || 'Canvas worker crashed');
+      setFps(0);
+    };
+
     worker.postMessage(
       {
         type: 'init',
@@ -163,7 +186,7 @@ export const CanvasCard: React.FC<CanvasCardProps> = ({
         width,
         height,
         dpr: window.devicePixelRatio || 1,
-        state,
+        state: stateRef.current,
       },
       [offscreen],
     );
@@ -171,23 +194,22 @@ export const CanvasCard: React.FC<CanvasCardProps> = ({
     return () => {
       cleanupTimers();
       globalCanvasWorkerPool.release(widgetId);
+      host.replaceChildren();
     };
-  }, [widgetId, code, width, height, canvasKey, frozen, windowHidden]);
+  }, [widgetId, code, width, height, frozen, windowHidden]);
 
   useEffect(() => {
     if (frozen && !windowHidden) {
       setFrozen(false);
-      setCanvasKey((k) => k + 1);
       return;
     }
     globalCanvasWorkerPool.touch(widgetId);
     workerRef.current?.postMessage({ type: 'state', state });
-  }, [state, widgetId]);
+  }, [state, widgetId, frozen, windowHidden]);
 
   const handleThaw = () => {
     if (!frozen || windowHidden) return;
     setFrozen(false);
-    setCanvasKey((k) => k + 1);
   };
 
   return (
@@ -200,11 +222,7 @@ export const CanvasCard: React.FC<CanvasCardProps> = ({
           style={{ width, height, display: 'block', borderRadius: 10 }}
         />
       ) : (
-        <canvas
-          key={canvasKey}
-          ref={liveCanvasRef}
-          style={{ width, height, display: 'block', borderRadius: 10 }}
-        />
+        <div ref={hostRef} style={{ width, height }} />
       )}
       <span className="canvas-fps-pill">{frozen ? 'FROZEN · 0 FPS' : `${fps} FPS`}</span>
     </div>

@@ -15,6 +15,7 @@ export const App: React.FC = () => {
   const [bundles, setBundles] = useState<WidgetBundleDto[]>([]);
   const [states, setStates] = useState<Record<string, Record<string, unknown>>>({});
   const [windowHidden, setWindowHidden] = useState(false);
+  const [bootstrapError, setBootstrapError] = useState<string | null>(null);
 
   const loadWidgets = async () => {
     try {
@@ -27,8 +28,8 @@ export const App: React.FC = () => {
         }
       }
       setStates((prev) => ({ ...nextStates, ...prev }));
-    } catch {
-      // Fallback when running Vite standalone outside Tauri
+    } catch (err) {
+      setBootstrapError(err instanceof Error ? err.message : String(err));
     }
   };
 
@@ -77,8 +78,8 @@ export const App: React.FC = () => {
         unlistenVisibility = await listen<boolean>('window-visibility-changed', (ev) => {
           setWindowHidden(!ev.payload);
         });
-      } catch {
-        // Standalone browser preview mode
+      } catch (err) {
+        setBootstrapError(err instanceof Error ? err.message : String(err));
       }
     };
 
@@ -121,8 +122,10 @@ export const App: React.FC = () => {
               <span>Push: {runtime.baseUrl}/api/v1/push/:topic</span>
               <span>MCP: {runtime.mcpUrl}</span>
             </>
+          ) : bootstrapError ? (
+            <span style={{ color: '#fda4af' }}>Init error: {bootstrapError}</span>
           ) : (
-            <span>Standalone Preview</span>
+            <span>Connecting to local Pulse Hub…</span>
           )}
         </div>
         <div className="hud-actions">
