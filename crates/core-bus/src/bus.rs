@@ -28,7 +28,8 @@ use widget_pkg::{
     resolve_effective_config, resolve_source_interval_sec, resolve_source_url,
     validate_ai_result_target, validate_bus_publish_topic, validate_config_values,
     validate_local_command, AcpSessionStatus, ActionSpec, AiResultTarget, BusEvent, DataSourceSpec,
-    SandboxVerifyRequest, TemplateToken, WidgetConfigRecord, WidgetPackage, WidgetVerifyResult,
+    SandboxContextRequest, SandboxContextResult, SandboxVerifyRequest, TemplateToken,
+    WidgetConfigRecord, WidgetPackage, WidgetVerifyResult,
     MIN_AGENT_MONITOR_INTERVAL_MS,
 };
 
@@ -72,17 +73,25 @@ pub struct AiActionBackfillOutcome {
 pub struct SandboxVerifyBroker {
     req_tx: broadcast::Sender<SandboxVerifyRequest>,
     pending: AsyncMutex<HashMap<String, oneshot::Sender<WidgetVerifyResult>>>,
-    connected_clients: AtomicUsize,
+    connected_clients: Arc<AtomicUsize>,
 }
 
 impl SandboxVerifyBroker {
     pub fn new() -> Self {
+        Self::with_client_counter(Arc::new(AtomicUsize::new(0)))
+    }
+
+    pub fn with_client_counter(connected_clients: Arc<AtomicUsize>) -> Self {
         let (req_tx, _) = broadcast::channel(64);
         Self {
             req_tx,
             pending: AsyncMutex::new(HashMap::new()),
-            connected_clients: AtomicUsize::new(0),
+            connected_clients,
         }
+    }
+
+    pub fn shared_client_counter(&self) -> Arc<AtomicUsize> {
+        self.connected_clients.clone()
     }
 
     pub fn subscribe_requests(&self) -> broadcast::Receiver<SandboxVerifyRequest> {
@@ -182,6 +191,88 @@ impl Default for SandboxVerifyBroker {
     }
 }
 
+/// Bridges live `toContext(state, config)` execution requests from Rust to connected frontend
+/// WebSocket clients and awaits their isolated Worker sandbox result.
+pub struct SandboxContextBroker {
+    req_tx: broadcast::Sender<SandboxContextRequest>,
+    pending: AsyncMutex<HashMap<String, oneshot::Sender<SandboxContextResult>>>,
+    connected_clients: Arc<AtomicUsize>,
+}
+
+impl SandboxContextBroker {
+    pub fn new(connected_clients: Arc<AtomicUsize>) -> Self {
+        let (req_tx, _) = broadcast::channel(128);
+        Self {
+            req_tx,
+            pending: AsyncMutex::new(HashMap::new()),
+            connected_clients,
+        }
+    }
+
+    pub fn subscribe_requests(&self) -> broadcast::Receiver<SandboxContextRequest> {
+        self.req_tx.subscribe()
+    }
+
+    pub fn connected_client_count(&self) -> usize {
+        self.connected_clients.load(Ordering::SeqCst)
+    }
+
+    pub async fn complete_request(&self, request_id: &str, result: SandboxContextResult) {
+        if let Some(tx) = self.pending.lock().await.remove(request_id) {
+            let _ = tx.send(result);
+        }
+    }
+
+    pub async fn evaluate_context(
+        &self,
+        widget_id: &str,
+        logic_js: &str,
+        state: Value,
+        config: Value,
+        timeout_dur: Duration,
+    ) -> SandboxContextResult {
+        if self.connected_client_count() == 0 {
+            return SandboxContextResult {
+                ok: false,
+                has_to_context: false,
+                context: None,
+                error: Some("frontend Worker sandbox is not connected over WebSocket".into()),
+                duration_ms: 0.0,
+            };
+        }
+
+        let request_id = Uuid::new_v4().to_string();
+        let (tx, rx) = oneshot::channel();
+        self.pending.lock().await.insert(request_id.clone(), tx);
+
+        let req = SandboxContextRequest {
+            request_id: request_id.clone(),
+            widget_id: widget_id.to_string(),
+            logic_js: logic_js.to_string(),
+            state,
+            config,
+        };
+        let _ = self.req_tx.send(req);
+
+        match tokio::time::timeout(timeout_dur, rx).await {
+            Ok(Ok(result)) => result,
+            Ok(Err(_)) | Err(_) => {
+                self.pending.lock().await.remove(&request_id);
+                SandboxContextResult {
+                    ok: false,
+                    has_to_context: false,
+                    context: None,
+                    error: Some(format!(
+                        "frontend Worker toContext timed out after {}ms",
+                        timeout_dur.as_millis()
+                    )),
+                    duration_ms: timeout_dur.as_secs_f64() * 1000.0,
+                }
+            }
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct EventBus {
     tx: broadcast::Sender<BusEvent>,
@@ -193,6 +284,7 @@ pub struct EventBus {
     poll_handles: Arc<RwLock<HashMap<String, Vec<JoinHandle<()>>>>>,
     runtime_handle: Arc<RwLock<Option<Handle>>>,
     verify_broker: Arc<SandboxVerifyBroker>,
+    context_broker: Arc<SandboxContextBroker>,
     notifications: NotificationRuleEngine,
     hitl: Arc<HitlCoordinator>,
     agent_registry: Arc<RwLock<AgentMonitorRegistry>>,
@@ -220,6 +312,10 @@ impl EventBus {
             notifications.ensure_timer_started(rt_handle);
         }
         let hitl = Arc::new(HitlCoordinator::new(store.clone(), tx.clone()));
+        let verify_broker = Arc::new(SandboxVerifyBroker::new());
+        let context_broker = Arc::new(SandboxContextBroker::new(
+            verify_broker.shared_client_counter(),
+        ));
         Self {
             tx,
             samples: Arc::new(RwLock::new(HashMap::new())),
@@ -229,7 +325,8 @@ impl EventBus {
             visibility_notify: Arc::new(Notify::new()),
             poll_handles: Arc::new(RwLock::new(HashMap::new())),
             runtime_handle: Arc::new(RwLock::new(handle)),
-            verify_broker: Arc::new(SandboxVerifyBroker::new()),
+            verify_broker,
+            context_broker,
             notifications,
             hitl,
             agent_registry: Arc::new(RwLock::new(AgentMonitorRegistry::default())),
@@ -272,6 +369,10 @@ impl EventBus {
 
     pub fn verify_broker(&self) -> &Arc<SandboxVerifyBroker> {
         &self.verify_broker
+    }
+
+    pub fn context_broker(&self) -> &Arc<SandboxContextBroker> {
+        &self.context_broker
     }
 
     pub fn hitl(&self) -> &Arc<HitlCoordinator> {
@@ -387,6 +488,113 @@ impl EventBus {
         self.verify_broker
             .verify_widget(pkg, sample_event, sample_state, sample_config, timeout_dur)
             .await
+    }
+
+    pub async fn evaluate_context_in_frontend(
+        &self,
+        widget_id: &str,
+        logic_js: &str,
+        state: Value,
+        config: Value,
+        timeout_dur: Duration,
+    ) -> SandboxContextResult {
+        self.context_broker
+            .evaluate_context(widget_id, logic_js, state, config, timeout_dur)
+            .await
+    }
+
+    pub fn is_widget_ai_readable(&self, pkg: &WidgetPackage) -> Result<bool, BusError> {
+        if let Some(override_flag) = self.store.get_widget_ai_readable(&pkg.manifest.id)? {
+            return Ok(override_flag);
+        }
+        if !pkg.manifest.allow_ai_read {
+            return Ok(false);
+        }
+        if let Some(cfg_rec) = self.store.get_widget_config(&pkg.manifest.id)? {
+            if let Some(obj) = cfg_rec.config.as_object() {
+                if obj.get("allowAiRead").and_then(Value::as_bool) == Some(false)
+                    || obj.get("allowExternalAiRead").and_then(Value::as_bool) == Some(false)
+                {
+                    return Ok(false);
+                }
+            }
+        }
+        Ok(true)
+    }
+
+    pub fn set_widget_ai_readable(
+        &self,
+        widget_id: &str,
+        allow_ai_read: bool,
+    ) -> Result<bool, BusError> {
+        if self.store.get_widget(widget_id)?.is_none() {
+            return Err(BusError::WidgetNotFound(widget_id.to_string()));
+        }
+        self.store
+            .set_widget_ai_readable(widget_id, allow_ai_read, Self::now_ms())?;
+        Ok(allow_ai_read)
+    }
+
+    pub fn collect_widget_secret_plaintexts(
+        &self,
+        pkg: &WidgetPackage,
+        raw_config: Option<&Value>,
+    ) -> Vec<String> {
+        let mut key_names = self.store.list_secret_keys().unwrap_or_default();
+
+        for src in &pkg.manifest.sources {
+            for hdr_val in src.headers.values() {
+                if let Ok(tokens) = parse_template_tokens(hdr_val) {
+                    for tok in tokens {
+                        if let TemplateToken::Secret(name) = tok {
+                            key_names.push(name);
+                        }
+                    }
+                }
+            }
+        }
+
+        for action in &pkg.manifest.actions {
+            for hdr_val in action.headers.values() {
+                if let Ok(tokens) = parse_template_tokens(hdr_val) {
+                    for tok in tokens {
+                        if let TemplateToken::Secret(name) = tok {
+                            key_names.push(name);
+                        }
+                    }
+                }
+            }
+        }
+
+        if let Some(Value::Object(cfg_map)) = raw_config {
+            for (k, v) in cfg_map {
+                if is_secret_config_field(&pkg.manifest.config_schema, k) {
+                    if let Some(name) = v.as_str().map(str::trim).filter(|s| !s.is_empty()) {
+                        key_names.push(name.to_string());
+                    }
+                }
+            }
+        }
+
+        key_names.sort();
+        key_names.dedup();
+
+        let mut plaintexts = Vec::new();
+        for key_name in key_names {
+            if let Ok(Some(secret)) = self.proxy.secrets().get_secret(&key_name) {
+                if secret.len() >= 4 && !plaintexts.contains(&secret) {
+                    plaintexts.push(secret);
+                }
+            }
+        }
+        plaintexts
+    }
+
+    pub fn load_effective_config_map(
+        &self,
+        pkg: &WidgetPackage,
+    ) -> Result<Map<String, Value>, BusError> {
+        self.load_effective_config(pkg)
     }
 
     pub fn store(&self) -> &StateStore {

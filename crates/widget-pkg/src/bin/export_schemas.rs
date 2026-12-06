@@ -6,8 +6,9 @@ use widget_pkg::{
     CanvasGeometry, CanvasInfo, CanvasLayoutItem, CardChromeMetrics, DesktopSettings, HitlAskCard,
     HitlAskRequest, HitlAskResult, HitlAskSubmission, HitlInboxSnapshot, HitlPresentCard,
     HitlPresentRequest, NotificationHistoryEntry, NotificationRule, NotificationSettings,
-    NotificationTriggerEvent, RenderedBox, RenderedLayoutEntry, SandboxVerifyRequest, TopicSummary,
-    WidgetConfigRecord, WidgetManifest, WidgetPackage, WidgetStateRecord, WidgetVerifyResult,
+    NotificationTriggerEvent, RenderedBox, RenderedLayoutEntry, SandboxContextRequest,
+    SandboxContextResult, SandboxVerifyRequest, TopicSummary, WidgetConfigRecord, WidgetManifest,
+    WidgetPackage, WidgetStateRecord, WidgetVerifyResult,
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -70,6 +71,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (
             "sandbox-verify-request.schema.json",
             serde_json::to_string_pretty(&schema_for!(SandboxVerifyRequest))?,
+        ),
+        (
+            "sandbox-context-request.schema.json",
+            serde_json::to_string_pretty(&schema_for!(SandboxContextRequest))?,
+        ),
+        (
+            "sandbox-context-result.schema.json",
+            serde_json::to_string_pretty(&schema_for!(SandboxContextResult))?,
         ),
         (
             "widget-verify-result.schema.json",

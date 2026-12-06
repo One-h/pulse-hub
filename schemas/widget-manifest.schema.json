@@ -19,6 +19,10 @@
         "$ref": "#/definitions/ActionSpec"
       }
     },
+    "allowAiRead": {
+      "default": true,
+      "type": "boolean"
+    },
     "author": {
       "type": "string"
     },

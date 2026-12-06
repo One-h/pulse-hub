@@ -1,0 +1,80 @@
+/* External AI Context Sharing Toggle & Card Privacy Indicator */
+
+.widget-context-sharing-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--ph-radius-sm);
+  background: var(--ph-surface-elevated);
+  border: 1px solid var(--ph-border);
+}
+
+.widget-context-sharing-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+}
+
+.widget-context-sharing-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.widget-context-sharing-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.widget-ai-status-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.5;
+  border: 1px solid var(--ph-border);
+}
+
+.widget-ai-status-pill.is-shared {
+  color: var(--ph-accent);
+  background: rgba(56, 189, 248, 0.12);
+  border-color: rgba(56, 189, 248, 0.35);
+}
+
+.widget-ai-status-pill.is-blocked {
+  color: var(--ph-warning, #f59e0b);
+  background: rgba(245, 158, 11, 0.12);
+  border-color: rgba(245, 158, 11, 0.38);
+}
+
+.config-empty-fields-note {
+  padding: 10px 12px;
+  border-radius: var(--ph-radius-sm);
+  border: 1px dashed var(--ph-border);
+  color: var(--ph-text-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.widget-privacy-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  line-height: 1;
+  color: var(--ph-warning, #f59e0b);
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.42);
+  padding: 2px 5px;
+  border-radius: 999px;
+  cursor: pointer;
+  flex-shrink: 0;
+}

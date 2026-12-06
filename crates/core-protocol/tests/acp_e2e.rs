@@ -205,9 +205,9 @@ function execInWorker(kind, code, payload, timeoutMs) {
       try {
         if (workerData.kind === 'logic') {
           const transformed = workerData.code
-            .replace(/\\bexport\\s+default\\s+function\\s+onEvent\\b/g, 'function onEvent')
-            .replace(/\\bexport\\s+function\\s+onEvent\\b/g, 'function onEvent')
-            .replace(/\\bexport\\s+(?:const|let|var)\\s+onEvent\\s*=/g, 'var onEvent =');
+            .replace(/\\bexport\\s+default\\s+function\\s+(onEvent|toContext)\\b/g, 'function $1')
+            .replace(/\\bexport\\s+function\\s+(onEvent|toContext)\\b/g, 'function $1')
+            .replace(/\\bexport\\s+(?:const|let|var)\\s+(onEvent|toContext)\\s*=/g, 'var $1 =');
           const factory = new Function(
             'fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'importScripts', 'self', 'globalThis',
             '"use strict";\\n' + transformed + '\\nreturn typeof onEvent === "function" ? onEvent : null;'
@@ -393,6 +393,7 @@ async fn e2e_widget_verify_captures_malicious_and_runtime_errors_then_passes_fix
             config_schema: json!({}),
             actions: vec![],
             notification_presets: vec![],
+            allow_ai_read: true,
         },
         logic_js: Some(
             "export function onEvent(e, s) { const h = Array.isArray(s.history) ? s.history.slice(-10) : []; h.push(e.payload?.value ?? 0); return { value: e.payload?.value ?? 0, history: h }; }".into(),
@@ -679,6 +680,220 @@ async fn run_real_agent_handshake_test(agent_id: &str) {
         .shutdown()
         .await
         .unwrap_or_else(|e| panic!("shutdown real {agent_id} failed: {e}"));
+}
+
+#[tokio::test]
+async fn e2e_mcp_canvas_context_executes_builtin_to_context_over_ws_worker_bridge() {
+    let store = StateStore::open_in_memory().expect("store");
+    let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
+    let bus = EventBus::new(store, proxy);
+
+    let repo_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let builtins = [
+        (
+            "com.pulsehub.mini-kanban",
+            json!({ "boardTitle": "Q4 Board" }),
+        ),
+        (
+            "com.pulsehub.quick-scratchpad",
+            json!({ "badgeLabel": "NOTES" }),
+        ),
+        (
+            "com.pulsehub.sprint-planner",
+            json!({ "sprintLabel": "W49" }),
+        ),
+        (
+            "com.pulsehub.git-status",
+            json!({ "title": "pulse-hub", "subtitle": "main · ↑0 ↓0", "badge": "1 dirty", "metrics": [{ "label": "Branch", "value": "feat/issue-84" }, { "label": "Changes", "value": "1 mod" }], "items": [{ "title": "src/mcp.rs", "detail": "modified" }] }),
+        ),
+        (
+            "com.pulsehub.agent-radar",
+            json!({ "badge": "1 running", "totalRunning": 1, "totalWaiting": 0, "activeEngines": 1, "installedEngines": 2, "engines": [{ "id": "codex", "name": "Codex CLI", "installed": true, "running": 1, "waiting": 0, "activeProcesses": 1, "status": "running", "source": "ps", "lastUpdated": 1700000000000i64 }], "waitingItems": [] }),
+        ),
+    ];
+
+    for (idx, (id, sample_state)) in builtins.iter().enumerate() {
+        let dir = repo_root.join("widgets").join(id);
+        let manifest_str = std::fs::read_to_string(dir.join("manifest.json")).expect("manifest");
+        let manifest: widget_pkg::WidgetManifest =
+            serde_json::from_str(&manifest_str).expect("parse manifest");
+        let logic_js = std::fs::read_to_string(dir.join("logic.js")).expect("logic.js");
+        let view_js = std::fs::read_to_string(dir.join("view.js"))
+            .unwrap_or_else(|_| "export default function render() { return {}; }".into());
+        let view_html = std::fs::read_to_string(dir.join("view.html")).ok();
+        let pkg = widget_pkg::WidgetPackage {
+            manifest,
+            logic_js: Some(logic_js),
+            view_js,
+            view_html,
+        };
+        bus.store()
+            .upsert_widget(&pkg, 1_000 + idx as i64)
+            .expect("seed builtin");
+        bus.store()
+            .save_widget_state(id, sample_state, 2_000 + idx as i64)
+            .expect("seed state");
+        bus.store()
+            .upsert_layout(&widget_pkg::CanvasLayoutItem {
+                canvas_id: "default".into(),
+                widget_id: (*id).into(),
+                x: 40.0 + (idx as f64) * 380.0,
+                y: 80.0,
+                w: 340,
+                h: 220,
+                visible: true,
+                z_index: idx as i32,
+            })
+            .expect("seed layout");
+    }
+
+    let token = "e2e-ctx-token".to_string();
+    let (listener, addr) = bind_local_listener(0).await.expect("bind loopback");
+    let app = build_bus_router(BusServerState {
+        bus: bus.clone(),
+        bearer_token: token.clone(),
+    })
+    .merge(build_mcp_router(McpServer::new(
+        bus.clone(),
+        std::env::temp_dir().join("pulse-hub-e2e-ctx-exports"),
+        token.clone(),
+    )));
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+
+    // Connect a WS client simulating the frontend Logic Worker responding to widget.context.request.
+    let (mut ws_stream, _) = connect_async(
+        tokio_tungstenite::tungstenite::http::Request::builder()
+            .uri(format!("ws://{addr}/api/v1/ws"))
+            .header("Authorization", format!("Bearer {token}"))
+            .header(
+                "Sec-WebSocket-Key",
+                tokio_tungstenite::tungstenite::handshake::client::generate_key(),
+            )
+            .header("Sec-WebSocket-Version", "13")
+            .header("Host", addr.to_string())
+            .header("Connection", "Upgrade")
+            .header("Upgrade", "websocket")
+            .body(())
+            .expect("ws req"),
+    )
+    .await
+    .expect("ws connect");
+
+    let ws_task = tokio::spawn(async move {
+        while let Some(Ok(WsMsg::Text(txt))) = ws_stream.next().await {
+            let Ok(msg) = serde_json::from_str::<Value>(&txt) else {
+                continue;
+            };
+            if msg.get("type").and_then(Value::as_str) != Some("widget.context.request") {
+                continue;
+            }
+            let req_id = msg["requestId"].as_str().unwrap_or_default().to_string();
+            let logic_js = msg["logicJs"].as_str().unwrap_or_default().to_string();
+            let state = msg["state"].clone();
+            let config = msg["config"].clone();
+            let node_script = r#"
+                const code = process.env.LOGIC_JS
+                  .replace(/\bexport\s+default\s+function\s+(onEvent|toContext)\b/g, 'function $1')
+                  .replace(/\bexport\s+function\s+(onEvent|toContext)\b/g, 'function $1')
+                  .replace(/\bexport\s+(?:const|let|var)\s+(onEvent|toContext)\s*=/g, 'var $1 =');
+                const fn = new Function(code + '\nreturn typeof toContext === "function" ? toContext : null;')();
+                if (!fn) {
+                  process.stdout.write(JSON.stringify({ ok: true, hasToContext: false, durationMs: 0.1 }));
+                } else {
+                  const res = fn(JSON.parse(process.env.STATE_JSON), JSON.parse(process.env.CFG_JSON));
+                  process.stdout.write(JSON.stringify({ ok: true, hasToContext: true, context: res, durationMs: 0.2 }));
+                }
+            "#;
+            let out = tokio::process::Command::new("node")
+                .arg("-e")
+                .arg(node_script)
+                .env("LOGIC_JS", &logic_js)
+                .env("STATE_JSON", state.to_string())
+                .env("CFG_JSON", config.to_string())
+                .output()
+                .await
+                .expect("run node toContext");
+            assert!(
+                out.status.success(),
+                "node failed: {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            let result: Value = serde_json::from_slice(&out.stdout).expect("parse node json");
+            let reply = json!({
+                "type": "widget.context.result",
+                "requestId": req_id,
+                "result": result,
+            });
+            if ws_stream
+                .send(WsMsg::Text(reply.to_string().into()))
+                .await
+                .is_err()
+            {
+                break;
+            }
+        }
+    });
+
+    for _ in 0..40 {
+        if bus.context_broker().connected_client_count() > 0 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(bus.context_broker().connected_client_count(), 1);
+
+    // Call MCP HTTP endpoint for canvas.context summary across all 5 built-in widgets.
+    let summary_out = tokio::process::Command::new("node")
+        .arg("-e")
+        .arg(
+            r#"
+            (async () => {
+              const res = await fetch(process.env.MCP_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + process.env.TOKEN },
+                body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'canvas.context', arguments: {} } }),
+              });
+              process.stdout.write(await res.text());
+            })();
+        "#,
+        )
+        .env("MCP_URL", format!("http://{addr}/mcp"))
+        .env("TOKEN", &token)
+        .output()
+        .await
+        .expect("call mcp http");
+    assert!(summary_out.status.success());
+    let rpc: Value = serde_json::from_slice(&summary_out.stdout).expect("rpc json");
+    let sc = &rpc["result"]["structuredContent"];
+    assert_eq!(sc["mode"], "summary");
+    assert_eq!(sc["count"], 5);
+    let widgets = sc["widgets"].as_array().expect("widgets");
+    for (id, _) in &builtins {
+        let entry = widgets
+            .iter()
+            .find(|w| w["widgetId"] == *id)
+            .unwrap_or_else(|| panic!("missing builtin {id} in summary"));
+        assert_eq!(
+            entry["hasCustomContext"], true,
+            "expected toContext on {id}"
+        );
+    }
+    let git_entry = widgets
+        .iter()
+        .find(|w| w["widgetId"] == "com.pulsehub.git-status")
+        .expect("git-status");
+    assert_eq!(git_entry["context"]["branch"], "feat/issue-84");
+    assert_eq!(git_entry["context"]["dirtyCount"], 1);
+    let kanban_entry = widgets
+        .iter()
+        .find(|w| w["widgetId"] == "com.pulsehub.mini-kanban")
+        .expect("mini-kanban");
+    assert_eq!(kanban_entry["context"]["boardTitle"], "Q4 Board");
+    assert_eq!(kanban_entry["context"]["counts"]["total"], 5);
+
+    ws_task.abort();
 }
 
 #[tokio::test]
@@ -1133,6 +1348,7 @@ async fn e2e_card_ai_action_acp_executes_in_cwd_streams_and_supports_cancel() {
         }),
         actions: vec![action.clone()],
         notification_presets: vec![],
+        allow_ai_read: true,
     };
     let pkg = WidgetPackage {
         manifest: manifest.clone(),

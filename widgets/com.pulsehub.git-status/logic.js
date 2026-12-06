@@ -200,3 +200,41 @@ export function onEvent(event, state, config) {
     ...overrides,
   };
 }
+
+export function toContext(state = {}, config = {}) {
+  const repoPath =
+    typeof config?.repoPath === 'string' && config.repoPath.trim()
+      ? config.repoPath.trim()
+      : '.';
+  const statusFilter =
+    typeof config?.statusFilter === 'string' && config.statusFilter.trim()
+      ? config.statusFilter.trim()
+      : 'all';
+  const metrics = Array.isArray(state?.metrics) ? state.metrics : [];
+  const branchMetric = metrics.find((m) => m && m.label === 'Branch');
+  const changesMetric = metrics.find((m) => m && m.label === 'Changes');
+  const files = (Array.isArray(state?.items) ? state.items : [])
+    .filter((item) => item && typeof item.title === 'string')
+    .map((item) => ({
+      path: String(item.title),
+      status: String(item.detail || 'modified'),
+    }));
+  return {
+    repo:
+      typeof state?.title === 'string' && state.title.trim()
+        ? state.title.trim()
+        : resolveRepoLabel(repoPath),
+    repoPath,
+    statusFilter,
+    branch:
+      typeof branchMetric?.value === 'string' && branchMetric.value.trim()
+        ? branchMetric.value.trim()
+        : 'unknown',
+    upstreamInfo: typeof state?.subtitle === 'string' ? state.subtitle : '',
+    status: typeof state?.badge === 'string' ? state.badge : 'unknown',
+    changesSummary:
+      typeof changesMetric?.value === 'string' ? changesMetric.value : 'unknown',
+    dirtyCount: files.length,
+    files,
+  };
+}

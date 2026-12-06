@@ -62,6 +62,7 @@ export interface WidgetManifest {
   configSchema: Record<string, unknown>;
   actions: ActionSpec[];
   notificationPresets?: NotificationPreset[];
+  allowAiRead?: boolean;
 }
 
 export interface WidgetPackage {
@@ -196,6 +197,22 @@ export interface SandboxVerifyRequest {
   sampleConfig?: Record<string, unknown>;
 }
 
+export interface SandboxContextRequest {
+  requestId: string;
+  widgetId: string;
+  logicJs: string;
+  state?: Record<string, unknown>;
+  config?: Record<string, unknown>;
+}
+
+export interface SandboxContextResult {
+  ok: boolean;
+  hasToContext: boolean;
+  context?: unknown;
+  error?: string;
+  durationMs: number;
+}
+
 export interface WidgetVerifyResult {
   passed: boolean;
   valid: boolean;
@@ -222,6 +239,7 @@ export interface WidgetBundleDto {
   state?: WidgetStateRecord | null;
   layout?: CanvasLayoutItem | null;
   config?: WidgetConfigRecord | null;
+  allowAiRead?: boolean;
 }
 
 export type ConditionOperator =

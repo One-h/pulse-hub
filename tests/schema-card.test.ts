@@ -3,6 +3,7 @@ import path from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { transformLogicSource } from '../src/canvas-runtime/logicCompiler';
 import { SchemaCard } from '../src/components/SchemaCard';
 import {
   formatLogEntriesForCopy,
@@ -428,7 +429,7 @@ describe('L2: Markdown & Image XSS / Network Permission Security', () => {
       path.join(process.cwd(), 'widgets/com.pulsehub.daily-briefing/logic.js'),
       'utf8',
     );
-    const transformed = logicSrc.replace(/\bexport\s+function\s+onEvent\b/g, 'function onEvent');
+    const transformed = transformLogicSource(logicSrc);
     const onEvent = new Function(
       `"use strict";\n${transformed}\nreturn onEvent;`,
     )() as (

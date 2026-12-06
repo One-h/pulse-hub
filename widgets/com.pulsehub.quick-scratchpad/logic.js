@@ -101,3 +101,47 @@ export function onEvent(event, state = {}, config = {}) {
     updatedAt: event?.ts || Date.now(),
   };
 }
+
+export function toContext(state = {}, config = {}) {
+  const rawNotes =
+    Array.isArray(state?.notes) && state.notes.length > 0 ? state.notes : DEFAULT_NOTES;
+  const notes = rawNotes
+    .filter((n) => n && typeof n === 'object')
+    .map((n) => ({
+      id: String(n.id || ''),
+      tag: String(n.tag || '速记'),
+      pinned: Boolean(n.pinned),
+      title: String(n.title || ''),
+      content: String(n.content || ''),
+    }));
+  const activeNoteId =
+    typeof state?.activeNoteId === 'string' && state.activeNoteId.trim()
+      ? state.activeNoteId
+      : notes[0]?.id || '';
+  const activeNote = notes.find((n) => n.id === activeNoteId) || notes[0] || null;
+  const out = {
+    badgeLabel:
+      typeof state?.badgeLabel === 'string' && state.badgeLabel.trim()
+        ? state.badgeLabel.trim()
+        : typeof config?.badgeLabel === 'string' && config.badgeLabel.trim()
+          ? config.badgeLabel.trim()
+          : 'SCRATCH',
+    viewMode:
+      state?.viewMode === 'write' || state?.viewMode === 'preview'
+        ? state.viewMode
+        : config?.defaultMode === 'write'
+          ? 'write'
+          : 'preview',
+    activeNoteId,
+    activeNote,
+    notesCount: notes.length,
+    notes,
+  };
+  if (typeof state?.focusHint === 'string' && state.focusHint.trim()) {
+    out.focusHint = state.focusHint.trim();
+  }
+  if (typeof state?.lastPublishedSummary === 'string' && state.lastPublishedSummary.trim()) {
+    out.lastPublishedSummary = state.lastPublishedSummary.trim();
+  }
+  return out;
+}

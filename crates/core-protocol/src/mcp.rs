@@ -8,17 +8,22 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::{Json, Router};
-use core_bus::EventBus;
+use core_bus::{
+    notifications::topic_matches, redact_sensitive_string, sanitize_context_value,
+    sanitize_non_secret_config, EventBus,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 use thiserror::Error;
+use tokio::task::JoinSet;
 use widget_pkg::{
-    BusEvent, CanvasLayoutItem, HitlAskRequest, HitlPresentRequest, SandboxVerifyRequest,
-    WidgetPackage, WidgetVerifyResult,
+    BusEvent, CanvasInfo, CanvasLayoutItem, HitlAskRequest, HitlPresentRequest,
+    SandboxContextResult, SandboxVerifyRequest, WidgetPackage, WidgetVerifyResult,
+    DEFAULT_CANVAS_ID,
 };
 
 #[derive(Debug, Error)]
@@ -87,13 +92,49 @@ pub struct JsonRpcError {
     pub message: String,
 }
 
+#[async_trait]
+pub trait ContextEvaluator: Send + Sync {
+    async fn evaluate_context(
+        &self,
+        bus: &EventBus,
+        widget_id: &str,
+        logic_js: &str,
+        state: Value,
+        config: Value,
+        timeout: Duration,
+    ) -> SandboxContextResult;
+}
+
+pub struct WsContextEvaluator;
+
+#[async_trait]
+impl ContextEvaluator for WsContextEvaluator {
+    async fn evaluate_context(
+        &self,
+        bus: &EventBus,
+        widget_id: &str,
+        logic_js: &str,
+        state: Value,
+        config: Value,
+        timeout: Duration,
+    ) -> SandboxContextResult {
+        bus.evaluate_context_in_frontend(widget_id, logic_js, state, config, timeout)
+            .await
+    }
+}
+
 #[derive(Clone)]
 pub struct McpServer {
     bus: EventBus,
     export_dir: PathBuf,
     bearer_token: String,
     verifier: Arc<dyn SandboxVerifier>,
+    context_evaluator: Arc<dyn ContextEvaluator>,
 }
+
+const DEFAULT_CONTEXT_EVENT_LIMIT: usize = 5;
+const MAX_CONTEXT_EVENT_LIMIT: usize = 20;
+const CONTEXT_EVAL_TIMEOUT: Duration = Duration::from_millis(800);
 
 impl McpServer {
     pub fn new(bus: EventBus, export_dir: PathBuf, bearer_token: String) -> Self {
@@ -101,12 +142,13 @@ impl McpServer {
             bus: bus.clone(),
             timeout: Duration::from_secs(3),
         });
-        Self {
+        Self::with_verifier_and_context_evaluator(
             bus,
             export_dir,
             bearer_token,
             verifier,
-        }
+            Arc::new(WsContextEvaluator),
+        )
     }
 
     pub fn with_verifier(
@@ -115,11 +157,47 @@ impl McpServer {
         bearer_token: String,
         verifier: Arc<dyn SandboxVerifier>,
     ) -> Self {
+        Self::with_verifier_and_context_evaluator(
+            bus,
+            export_dir,
+            bearer_token,
+            verifier,
+            Arc::new(WsContextEvaluator),
+        )
+    }
+
+    pub fn with_context_evaluator(
+        bus: EventBus,
+        export_dir: PathBuf,
+        bearer_token: String,
+        context_evaluator: Arc<dyn ContextEvaluator>,
+    ) -> Self {
+        let verifier = Arc::new(WsSandboxVerifier {
+            bus: bus.clone(),
+            timeout: Duration::from_secs(3),
+        });
+        Self::with_verifier_and_context_evaluator(
+            bus,
+            export_dir,
+            bearer_token,
+            verifier,
+            context_evaluator,
+        )
+    }
+
+    pub fn with_verifier_and_context_evaluator(
+        bus: EventBus,
+        export_dir: PathBuf,
+        bearer_token: String,
+        verifier: Arc<dyn SandboxVerifier>,
+        context_evaluator: Arc<dyn ContextEvaluator>,
+    ) -> Self {
         Self {
             bus,
             export_dir,
             bearer_token,
             verifier,
+            context_evaluator,
         }
     }
 
@@ -188,7 +266,38 @@ impl McpServer {
             json!({ "name": "canvas.auto_layout", "description": "One-click auto layout for all canvas widgets (grid, masonry, or focus)", "inputSchema": { "type": "object", "properties": { "canvasId": { "type": "string" }, "strategy": { "type": "string", "enum": ["grid", "masonry", "focus"], "default": "grid" }, "columns": { "type": "integer" }, "gap": { "type": "number" } } } }),
             Self::ui_ask_tool_definition(),
             Self::ui_present_tool_definition(),
+            Self::canvas_context_tool_definition(),
         ])
+    }
+
+    fn canvas_context_tool_definition() -> Value {
+        json!({
+            "name": "canvas.context",
+            "description": "Read Pulse Hub canvas context for external agents. Omit widgetId for a summary of all AI-shared widgets on the target canvas (defaults to active canvas); pass widgetId for full sanitized widget detail, optional toContext(state, config) output, subscribed topics, and optional recent bus events.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "canvasId": {
+                        "type": "string",
+                        "description": "Optional canvas ID (defaults to active canvas from desktop settings, or 'default')"
+                    },
+                    "widgetId": {
+                        "type": "string",
+                        "description": "Optional widget ID for single-widget detail mode"
+                    },
+                    "includeRecentEvents": {
+                        "type": "boolean",
+                        "description": "Optional (detail mode): include up to eventLimit recent sanitized bus events matching widget topics"
+                    },
+                    "eventLimit": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 20,
+                        "description": "Optional (detail mode): max recent bus events when includeRecentEvents is true (default 5, max 20)"
+                    }
+                }
+            }
+        })
     }
 
     fn ui_ask_tool_definition() -> Value {
@@ -765,9 +874,379 @@ impl McpServer {
                     "card": card
                 }))
             }
+            "canvas.context" => self.tool_canvas_context(args).await,
             other => Err(McpError::InvalidParams(format!("unknown tool '{other}'"))),
         }
     }
+
+    fn resolve_target_canvas(
+        &self,
+        requested_canvas_id: Option<&str>,
+    ) -> Result<CanvasInfo, McpError> {
+        let store = self.bus.store();
+        if let Some(raw_id) = requested_canvas_id.map(str::trim).filter(|s| !s.is_empty()) {
+            return store
+                .get_canvas(raw_id)?
+                .ok_or_else(|| McpError::InvalidParams(format!("unknown canvasId '{raw_id}'")));
+        }
+        let settings = store.load_desktop_settings()?;
+        let preferred_id = settings.active_canvas_id.trim();
+        if !preferred_id.is_empty() {
+            if let Some(canvas) = store.get_canvas(preferred_id)? {
+                return Ok(canvas);
+            }
+        }
+        if let Some(default_canvas) = store.get_canvas(DEFAULT_CANVAS_ID)? {
+            return Ok(default_canvas);
+        }
+        Ok(CanvasInfo {
+            id: DEFAULT_CANVAS_ID.into(),
+            name: "默认画布".into(),
+            sort_order: 0,
+        })
+    }
+
+    async fn tool_canvas_context(&self, args: Value) -> Result<Value, McpError> {
+        let requested_canvas_id = args.get("canvasId").and_then(Value::as_str);
+        let requested_widget_id = args
+            .get("widgetId")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+
+        if let Some(widget_id) = requested_widget_id {
+            let include_recent_events = args
+                .get("includeRecentEvents")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            let event_limit = args
+                .get("eventLimit")
+                .and_then(Value::as_u64)
+                .map(|v| v as usize)
+                .unwrap_or(DEFAULT_CONTEXT_EVENT_LIMIT)
+                .clamp(1, MAX_CONTEXT_EVENT_LIMIT);
+            return self
+                .build_widget_context_detail(
+                    requested_canvas_id,
+                    widget_id,
+                    include_recent_events,
+                    event_limit,
+                )
+                .await;
+        }
+
+        self.build_canvas_context_summary(requested_canvas_id).await
+    }
+
+    fn prepare_sanitized_widget_snapshot(
+        &self,
+        pkg: &WidgetPackage,
+        pkg_updated_at: i64,
+    ) -> Result<PreparedWidgetSnapshot, McpError> {
+        let store = self.bus.store();
+        let state_record = store.get_widget_state(&pkg.manifest.id)?;
+        let config_record = store.get_widget_config(&pkg.manifest.id)?;
+
+        let secret_plaintexts = self
+            .bus
+            .collect_widget_secret_plaintexts(pkg, config_record.as_ref().map(|r| &r.config));
+        let effective_config = self.bus.load_effective_config_map(pkg)?;
+        let safe_config = sanitize_non_secret_config(
+            &pkg.manifest.config_schema,
+            &effective_config,
+            &secret_plaintexts,
+        );
+        let raw_state = state_record
+            .as_ref()
+            .map(|r| r.state.clone())
+            .unwrap_or_else(|| json!({}));
+        let sanitized_state =
+            sanitize_context_value(&pkg.manifest.config_schema, &raw_state, &secret_plaintexts);
+        let updated_at = pkg_updated_at
+            .max(state_record.as_ref().map_or(0, |r| r.updated_at))
+            .max(config_record.as_ref().map_or(0, |r| r.updated_at));
+
+        Ok(PreparedWidgetSnapshot {
+            config_schema: pkg.manifest.config_schema.clone(),
+            secret_plaintexts,
+            safe_config,
+            sanitized_state,
+            updated_at,
+        })
+    }
+
+    async fn resolve_widget_context_output(
+        &self,
+        pkg: &WidgetPackage,
+        prepared: &PreparedWidgetSnapshot,
+    ) -> (Value, bool) {
+        let Some(logic_js) = pkg
+            .logic_js
+            .as_deref()
+            .map(str::trim)
+            .filter(|src| !src.is_empty() && src.contains("toContext"))
+        else {
+            return (prepared.sanitized_state.clone(), false);
+        };
+
+        let result = self
+            .context_evaluator
+            .evaluate_context(
+                &self.bus,
+                &pkg.manifest.id,
+                logic_js,
+                prepared.sanitized_state.clone(),
+                prepared.safe_config.clone(),
+                CONTEXT_EVAL_TIMEOUT,
+            )
+            .await;
+
+        if result.ok && result.has_to_context {
+            let raw_context = result.context.unwrap_or(Value::Null);
+            let sanitized = sanitize_context_value(
+                &prepared.config_schema,
+                &raw_context,
+                &prepared.secret_plaintexts,
+            );
+            (sanitized, true)
+        } else {
+            (prepared.sanitized_state.clone(), false)
+        }
+    }
+
+    async fn build_canvas_context_summary(
+        &self,
+        requested_canvas_id: Option<&str>,
+    ) -> Result<Value, McpError> {
+        let canvas = self.resolve_target_canvas(requested_canvas_id)?;
+        let store = self.bus.store();
+        let layouts = store.list_layouts_for_canvas(&canvas.id)?;
+
+        let mut seen_widget_ids = HashSet::new();
+        let mut entries: Vec<(WidgetPackage, PreparedWidgetSnapshot)> = Vec::new();
+        for item in layouts {
+            if !item.visible || !seen_widget_ids.insert(item.widget_id.clone()) {
+                continue;
+            }
+            let Some((pkg, pkg_updated_at)) = store.get_widget_with_updated_at(&item.widget_id)?
+            else {
+                continue;
+            };
+            if !self.bus.is_widget_ai_readable(&pkg)? {
+                continue;
+            }
+            let prepared = self.prepare_sanitized_widget_snapshot(&pkg, pkg_updated_at)?;
+            entries.push((pkg, prepared));
+        }
+
+        let mut resolved: Vec<Option<(Value, bool)>> = vec![None; entries.len()];
+        let mut join_set = JoinSet::new();
+        for (idx, (pkg, prepared)) in entries.iter().enumerate() {
+            let Some(logic_js) = pkg
+                .logic_js
+                .as_ref()
+                .filter(|src| !src.trim().is_empty() && src.contains("toContext"))
+                .cloned()
+            else {
+                resolved[idx] = Some((prepared.sanitized_state.clone(), false));
+                continue;
+            };
+            let evaluator = Arc::clone(&self.context_evaluator);
+            let bus = self.bus.clone();
+            let widget_id = pkg.manifest.id.clone();
+            let state = prepared.sanitized_state.clone();
+            let config = prepared.safe_config.clone();
+            let config_schema = prepared.config_schema.clone();
+            let secret_plaintexts = prepared.secret_plaintexts.clone();
+            let fallback_state = prepared.sanitized_state.clone();
+            join_set.spawn(async move {
+                let res = evaluator
+                    .evaluate_context(
+                        &bus,
+                        &widget_id,
+                        &logic_js,
+                        state,
+                        config,
+                        CONTEXT_EVAL_TIMEOUT,
+                    )
+                    .await;
+                let pair = if res.ok && res.has_to_context {
+                    let sanitized = sanitize_context_value(
+                        &config_schema,
+                        &res.context.unwrap_or(Value::Null),
+                        &secret_plaintexts,
+                    );
+                    (sanitized, true)
+                } else {
+                    (fallback_state, false)
+                };
+                (idx, pair)
+            });
+        }
+
+        while let Some(joined) = join_set.join_next().await {
+            if let Ok((idx, pair)) = joined {
+                resolved[idx] = Some(pair);
+            }
+        }
+
+        let mut widgets = Vec::with_capacity(entries.len());
+        for (idx, (pkg, prepared)) in entries.into_iter().enumerate() {
+            let (context_val, has_custom_context) = resolved[idx]
+                .take()
+                .unwrap_or((prepared.sanitized_state, false));
+            widgets.push(json!({
+                "id": pkg.manifest.id,
+                "widgetId": pkg.manifest.id,
+                "title": pkg.manifest.name,
+                "name": pkg.manifest.name,
+                "renderer": pkg.manifest.renderer,
+                "hasCustomContext": has_custom_context,
+                "context": context_val,
+                "updatedAt": prepared.updated_at,
+            }));
+        }
+
+        Ok(json!({
+            "mode": "summary",
+            "canvasId": canvas.id,
+            "canvasName": canvas.name,
+            "count": widgets.len(),
+            "widgets": widgets,
+        }))
+    }
+
+    async fn build_widget_context_detail(
+        &self,
+        requested_canvas_id: Option<&str>,
+        widget_id: &str,
+        include_recent_events: bool,
+        event_limit: usize,
+    ) -> Result<Value, McpError> {
+        let explicit_canvas = requested_canvas_id
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(|cid| self.resolve_target_canvas(Some(cid)))
+            .transpose()?;
+
+        let (pkg, pkg_updated_at) = self
+            .bus
+            .store()
+            .get_widget_with_updated_at(widget_id)?
+            .ok_or_else(|| McpError::InvalidParams(format!("unknown widgetId '{widget_id}'")))?;
+
+        if !self.bus.is_widget_ai_readable(&pkg)? {
+            return Err(McpError::InvalidParams(format!(
+                "widget '{widget_id}' has external AI reading disabled"
+            )));
+        }
+
+        let canvas = match explicit_canvas {
+            Some(c) => c,
+            None => self.resolve_canvas_for_widget(widget_id)?,
+        };
+
+        let prepared = self.prepare_sanitized_widget_snapshot(&pkg, pkg_updated_at)?;
+        let (context_val, has_custom_context) =
+            self.resolve_widget_context_output(&pkg, &prepared).await;
+
+        let mut out = serde_json::Map::new();
+        out.insert("mode".into(), json!("detail"));
+        out.insert("canvasId".into(), json!(canvas.id));
+        out.insert("canvasName".into(), json!(canvas.name));
+        out.insert("id".into(), json!(pkg.manifest.id));
+        out.insert("widgetId".into(), json!(pkg.manifest.id));
+        out.insert("title".into(), json!(pkg.manifest.name));
+        out.insert("name".into(), json!(pkg.manifest.name));
+        out.insert("renderer".into(), json!(pkg.manifest.renderer));
+        out.insert("hasCustomContext".into(), json!(has_custom_context));
+        out.insert("context".into(), context_val);
+        out.insert("state".into(), prepared.sanitized_state);
+        out.insert("config".into(), prepared.safe_config);
+        out.insert("topics".into(), json!(pkg.manifest.topics));
+        out.insert("updatedAt".into(), json!(prepared.updated_at));
+        if include_recent_events {
+            let recent_events = collect_recent_matching_events(
+                &self.bus,
+                &pkg.manifest.topics,
+                event_limit,
+                &prepared.config_schema,
+                &prepared.secret_plaintexts,
+            );
+            out.insert("recentEvents".into(), Value::Array(recent_events));
+        }
+
+        Ok(Value::Object(out))
+    }
+
+    fn resolve_canvas_for_widget(&self, widget_id: &str) -> Result<CanvasInfo, McpError> {
+        let active = self.resolve_target_canvas(None)?;
+        let store = self.bus.store();
+        let active_layouts = store.list_layouts_for_canvas(&active.id)?;
+        if active_layouts
+            .iter()
+            .any(|item| item.widget_id == widget_id && item.visible)
+        {
+            return Ok(active);
+        }
+        let all_layouts = store.list_layouts()?;
+        if let Some(found) = all_layouts
+            .into_iter()
+            .find(|item| item.widget_id == widget_id && item.visible)
+        {
+            if let Some(canvas) = store.get_canvas(&found.canvas_id)? {
+                return Ok(canvas);
+            }
+        }
+        Ok(active)
+    }
+}
+
+struct PreparedWidgetSnapshot {
+    config_schema: Value,
+    secret_plaintexts: Vec<String>,
+    safe_config: Value,
+    sanitized_state: Value,
+    updated_at: i64,
+}
+
+fn collect_recent_matching_events(
+    bus: &EventBus,
+    topics: &[String],
+    limit: usize,
+    config_schema: &Value,
+    secret_plaintexts: &[String],
+) -> Vec<Value> {
+    if topics.is_empty() || limit == 0 {
+        return Vec::new();
+    }
+    let active_topics = bus.list_topics();
+    let mut seen_topics = HashSet::new();
+    let mut candidates: Vec<BusEvent> = Vec::new();
+    for summary in active_topics {
+        if !seen_topics.insert(summary.topic.clone()) {
+            continue;
+        }
+        if topics
+            .iter()
+            .any(|pat| pat == &summary.topic || topic_matches(pat, &summary.topic))
+        {
+            candidates.extend(bus.inspect_topic(&summary.topic, limit));
+        }
+    }
+    candidates.sort_by(|a, b| b.ts.cmp(&a.ts).then_with(|| a.topic.cmp(&b.topic)));
+    candidates.truncate(limit);
+    candidates
+        .into_iter()
+        .map(|evt| {
+            json!({
+                "topic": redact_sensitive_string(&evt.topic, secret_plaintexts),
+                "payload": sanitize_context_value(config_schema, &evt.payload, secret_plaintexts),
+                "source": redact_sensitive_string(&evt.source, secret_plaintexts),
+                "ts": evt.ts,
+            })
+        })
+        .collect()
 }
 
 async fn handle_mcp_http(
