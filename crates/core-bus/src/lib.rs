@@ -114,6 +114,7 @@ mod tests {
                     interval_sec: 1,
                     topic: "system.gpu".into(),
                     headers,
+                    metrics: vec![],
                     priority: Some("high".into()),
                 }],
                 permissions: WidgetPermissions {
@@ -170,5 +171,53 @@ mod tests {
             wrong_resolver.get_secret("github_token"),
             Err(BusError::Crypto(_))
         ));
+    }
+
+    #[tokio::test]
+    async fn system_metrics_source_emits_real_cpu_and_memory_without_http_server() {
+        let store = StateStore::open_in_memory().expect("store");
+        let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
+        let bus = EventBus::new(store, proxy);
+        let mut rx = bus.subscribe();
+
+        let pkg = WidgetPackage {
+            manifest: WidgetManifest {
+                schema_version: "1.0".into(),
+                id: "com.pulsehub.sys-test".into(),
+                name: "Sys Test".into(),
+                version: "0.1.0".into(),
+                author: "test".into(),
+                renderer: RendererKind::CanvasWorker,
+                default_size: WidgetSize { w: 280, h: 160 },
+                topics: vec!["system.cpu".into()],
+                sources: vec![DataSourceSpec {
+                    id: "native-sys".into(),
+                    source_type: "system_metrics".into(),
+                    url: String::new(),
+                    method: "GET".into(),
+                    interval_sec: 1,
+                    topic: "system.cpu".into(),
+                    headers: HashMap::new(),
+                    metrics: vec!["cpu".into(), "memory".into()],
+                    priority: Some("high".into()),
+                }],
+                permissions: WidgetPermissions::default(),
+                config_schema: json!({}),
+                actions: vec![],
+            },
+            logic_js: None,
+            view_js: "export function render() { return false; }".into(),
+        };
+
+        bus.schedule_widget_sources(&pkg)
+            .expect("schedule system_metrics");
+        let evt = timeout(Duration::from_secs(3), rx.recv())
+            .await
+            .expect("sys metrics timeout")
+            .expect("sys metrics recv");
+        assert_eq!(evt.topic, "system.cpu");
+        assert!(evt.payload["cpuPercent"].is_number());
+        assert!(evt.payload["memoryTotalMb"].as_u64().unwrap_or(0) > 0);
+        bus.stop_widget_sources(&pkg.manifest.id);
     }
 }

@@ -106,8 +106,7 @@
         "id",
         "intervalSec",
         "topic",
-        "type",
-        "url"
+        "type"
       ],
       "properties": {
         "headers": {
@@ -129,6 +128,13 @@
           "default": "GET",
           "type": "string"
         },
+        "metrics": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "priority": {
           "default": null,
           "type": [
@@ -143,6 +149,7 @@
           "type": "string"
         },
         "url": {
+          "default": "",
           "type": "string"
         }
       }

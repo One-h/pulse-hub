@@ -1,0 +1,264 @@
+use crate::state::{
+    remove_widget_from_disk, write_widget_to_disk, AcpConnectArgs, AcpStatusDto, ActiveAcpSession,
+    AppContext, RuntimeInfo, WidgetBundleDto,
+};
+use core_bus::EventBus;
+use core_protocol::{detect_available_agents, AcpAgentConfig, AcpClient, DetectedAcpAgent};
+use serde_json::{json, Value};
+use std::path::PathBuf;
+use std::time::Instant;
+use tauri::{Emitter, State};
+use widget_pkg::{CanvasLayoutItem, WidgetPackage};
+
+#[tauri::command]
+pub fn get_runtime_info(ctx: State<'_, AppContext>) -> RuntimeInfo {
+    ctx.runtime.clone()
+}
+
+#[tauri::command]
+pub fn list_widgets_with_state(ctx: State<'_, AppContext>) -> Result<Vec<WidgetBundleDto>, String> {
+    let widgets = ctx.bus.store().list_widgets().map_err(|e| e.to_string())?;
+    let layouts = ctx.bus.store().list_layouts().map_err(|e| e.to_string())?;
+    let mut out = Vec::with_capacity(widgets.len());
+    for pkg in widgets {
+        let state = ctx
+            .bus
+            .store()
+            .get_widget_state(&pkg.manifest.id)
+            .map_err(|e| e.to_string())?;
+        let layout = layouts
+            .iter()
+            .find(|l| l.widget_id == pkg.manifest.id)
+            .cloned();
+        out.push(WidgetBundleDto {
+            package: pkg,
+            state,
+            layout,
+        });
+    }
+    Ok(out)
+}
+
+#[tauri::command]
+pub fn save_widget_state(
+    ctx: State<'_, AppContext>,
+    widget_id: String,
+    state: Value,
+) -> Result<(), String> {
+    ctx.bus
+        .store()
+        .save_widget_state(&widget_id, &state, EventBus::now_ms())
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn save_layout(ctx: State<'_, AppContext>, item: CanvasLayoutItem) -> Result<(), String> {
+    ctx.bus
+        .store()
+        .upsert_layout(&item)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn install_widget_package(
+    ctx: State<'_, AppContext>,
+    package: WidgetPackage,
+) -> Result<(), String> {
+    package.validate().map_err(|e| e.to_string())?;
+    write_widget_to_disk(&ctx.widgets_dir, &package)?;
+    ctx.bus
+        .store()
+        .upsert_widget(&package, EventBus::now_ms())
+        .map_err(|e| e.to_string())?;
+    ctx.bus
+        .schedule_widget_sources(&package)
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn export_widget_package(
+    ctx: State<'_, AppContext>,
+    widget_id: String,
+) -> Result<String, String> {
+    let pkg = ctx
+        .bus
+        .store()
+        .get_widget(&widget_id)
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| format!("widget '{widget_id}' not found"))?;
+    let bytes = pkg.export_zip_bytes().map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&ctx.export_dir).map_err(|e| e.to_string())?;
+    let path = ctx.export_dir.join(format!("{widget_id}.pulsewidget"));
+    std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
+    Ok(path.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+pub fn set_window_hidden(ctx: State<'_, AppContext>, hidden: bool) {
+    ctx.bus.set_window_hidden(hidden);
+}
+
+#[tauri::command]
+pub fn set_secret(ctx: State<'_, AppContext>, key: String, value: String) -> Result<(), String> {
+    ctx.secrets
+        .set_secret(&key, &value)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn delete_secret(ctx: State<'_, AppContext>, key: String) -> Result<bool, String> {
+    ctx.secrets.delete_secret(&key).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn list_secret_keys(ctx: State<'_, AppContext>) -> Result<Vec<String>, String> {
+    ctx.secrets.list_secret_keys().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn preview_widget_zip(bytes: Vec<u8>) -> Result<WidgetPackage, String> {
+    WidgetPackage::import_zip_bytes(&bytes).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn import_widget_zip(
+    ctx: State<'_, AppContext>,
+    bytes: Vec<u8>,
+) -> Result<WidgetPackage, String> {
+    let pkg = WidgetPackage::import_zip_bytes(&bytes).map_err(|e| e.to_string())?;
+    write_widget_to_disk(&ctx.widgets_dir, &pkg)?;
+    ctx.bus
+        .store()
+        .upsert_widget(&pkg, EventBus::now_ms())
+        .map_err(|e| e.to_string())?;
+    ctx.bus
+        .schedule_widget_sources(&pkg)
+        .map_err(|e| e.to_string())?;
+    ctx.bus.publish(
+        "hub.widget.updated",
+        json!({ "widgetId": pkg.manifest.id }),
+        "ui:import",
+    );
+    Ok(pkg)
+}
+
+#[tauri::command]
+pub fn delete_widget(
+    ctx: State<'_, AppContext>,
+    widget_id: String,
+    confirmed: bool,
+) -> Result<bool, String> {
+    if !confirmed {
+        return Err("widget deletion requires explicit confirmation".into());
+    }
+    ctx.bus.stop_widget_sources(&widget_id);
+    remove_widget_from_disk(&ctx.widgets_dir, &widget_id);
+    let deleted = ctx
+        .bus
+        .store()
+        .delete_widget(&widget_id)
+        .map_err(|e| e.to_string())?;
+    ctx.bus.publish(
+        "hub.widget.deleted",
+        json!({ "widgetId": widget_id }),
+        "ui:delete",
+    );
+    Ok(deleted)
+}
+
+#[tauri::command]
+pub fn acp_detect_agents() -> Vec<DetectedAcpAgent> {
+    detect_available_agents()
+}
+
+#[tauri::command]
+pub async fn acp_status(ctx: State<'_, AppContext>) -> Result<AcpStatusDto, String> {
+    let guard = ctx.acp.lock().await;
+    Ok(match guard.as_ref() {
+        Some(sess) => AcpStatusDto {
+            connected: true,
+            command: Some(sess.command.clone()),
+            session_id: Some(sess.session_id.clone()),
+            mcp_url: ctx.runtime.mcp_url.clone(),
+        },
+        None => AcpStatusDto {
+            connected: false,
+            command: None,
+            session_id: None,
+            mcp_url: ctx.runtime.mcp_url.clone(),
+        },
+    })
+}
+
+#[tauri::command]
+pub async fn acp_connect(
+    app: tauri::AppHandle,
+    ctx: State<'_, AppContext>,
+    args: AcpConnectArgs,
+) -> Result<AcpStatusDto, String> {
+    let mut guard = ctx.acp.lock().await;
+    if let Some(prev) = guard.take() {
+        let _ = prev.client.shutdown().await;
+    }
+
+    let cwd = args.cwd.unwrap_or_else(|| {
+        std::env::current_dir()
+            .unwrap_or_else(|_| PathBuf::from("."))
+            .to_string_lossy()
+            .to_string()
+    });
+    let config = AcpAgentConfig {
+        command: args.command.clone(),
+        args: args.args,
+        cwd: cwd.clone(),
+    };
+
+    let mut client = AcpClient::spawn(&config).await.map_err(|e| e.to_string())?;
+    let mut evt_rx = client.subscribe();
+    let app_clone = app.clone();
+    tokio::spawn(async move {
+        while let Ok(evt) = evt_rx.recv().await {
+            let _ = app_clone.emit("acp-event", evt);
+        }
+    });
+
+    client.initialize().await.map_err(|e| e.to_string())?;
+    let session_id = client
+        .start_session(&cwd, &ctx.runtime.mcp_url, &ctx.runtime.token)
+        .await
+        .map_err(|e| e.to_string())?;
+
+    *guard = Some(ActiveAcpSession {
+        client,
+        command: args.command.clone(),
+        session_id: session_id.clone(),
+        last_active: Instant::now(),
+    });
+
+    Ok(AcpStatusDto {
+        connected: true,
+        command: Some(args.command),
+        session_id: Some(session_id),
+        mcp_url: ctx.runtime.mcp_url.clone(),
+    })
+}
+
+#[tauri::command]
+pub async fn acp_prompt(ctx: State<'_, AppContext>, text: String) -> Result<Value, String> {
+    let mut guard = ctx.acp.lock().await;
+    let sess = guard
+        .as_mut()
+        .ok_or_else(|| "ACP agent is not connected".to_string())?;
+    sess.last_active = Instant::now();
+    sess.client.prompt(&text).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn acp_disconnect(ctx: State<'_, AppContext>) -> Result<(), String> {
+    let mut guard = ctx.acp.lock().await;
+    if let Some(prev) = guard.take() {
+        let _ = prev.client.shutdown().await;
+    }
+    Ok(())
+}

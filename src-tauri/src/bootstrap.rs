@@ -1,0 +1,216 @@
+use crate::state::{write_widget_to_disk, ActiveAcpSession, AppContext, RuntimeInfo};
+use core_bus::{
+    bind_local_listener, build_bus_router, BusServerState, EncryptedSqliteSecretResolver, EventBus,
+    NetworkProxy, StateStore,
+};
+use core_protocol::{build_mcp_router, McpServer};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::sync::Mutex as AsyncMutex;
+use tower_http::cors::{Any, CorsLayer};
+use tracing::{info, warn};
+use uuid::Uuid;
+use widget_pkg::{CanvasLayoutItem, WidgetManifest, WidgetPackage};
+
+/// Resolve the standard per-user persistent AppData directory on macOS, Windows, and Linux.
+pub fn resolve_app_data_dir() -> PathBuf {
+    #[cfg(target_os = "macos")]
+    if let Ok(home) = std::env::var("HOME") {
+        return PathBuf::from(home)
+            .join("Library")
+            .join("Application Support")
+            .join("com.pulsehub.desktop");
+    }
+
+    #[cfg(target_os = "windows")]
+    if let Ok(appdata) = std::env::var("APPDATA") {
+        return PathBuf::from(appdata).join("com.pulsehub.desktop");
+    }
+
+    if let Ok(xdg) = std::env::var("XDG_DATA_HOME") {
+        return PathBuf::from(xdg).join("pulse-hub");
+    }
+    if let Ok(home) = std::env::var("HOME") {
+        return PathBuf::from(home)
+            .join(".local")
+            .join("share")
+            .join("pulse-hub");
+    }
+    std::env::temp_dir().join("pulse-hub-data")
+}
+
+fn bundled_starter_widgets() -> Vec<(WidgetPackage, CanvasLayoutItem)> {
+    let radar_manifest: WidgetManifest = serde_json::from_str(include_str!(
+        "../../widgets/com.pulsehub.pulse-radar/manifest.json"
+    ))
+    .expect("valid bundled radar manifest");
+    let radar_pkg = WidgetPackage {
+        manifest: radar_manifest,
+        logic_js: Some(include_str!("../../widgets/com.pulsehub.pulse-radar/logic.js").to_string()),
+        view_js: include_str!("../../widgets/com.pulsehub.pulse-radar/view.js").to_string(),
+    };
+
+    let metrics_manifest: WidgetManifest = serde_json::from_str(include_str!(
+        "../../widgets/com.pulsehub.service-metrics/manifest.json"
+    ))
+    .expect("valid bundled metrics manifest");
+    let metrics_pkg = WidgetPackage {
+        manifest: metrics_manifest,
+        logic_js: Some(
+            include_str!("../../widgets/com.pulsehub.service-metrics/logic.js").to_string(),
+        ),
+        view_js: include_str!("../../widgets/com.pulsehub.service-metrics/view.js").to_string(),
+    };
+
+    vec![
+        (
+            radar_pkg,
+            CanvasLayoutItem {
+                widget_id: "com.pulsehub.pulse-radar".into(),
+                x: 60.0,
+                y: 80.0,
+                w: 340,
+                h: 200,
+                visible: true,
+                z_index: 1,
+            },
+        ),
+        (
+            metrics_pkg,
+            CanvasLayoutItem {
+                widget_id: "com.pulsehub.service-metrics".into(),
+                x: 440.0,
+                y: 80.0,
+                w: 300,
+                h: 180,
+                visible: true,
+                z_index: 2,
+            },
+        ),
+    ]
+}
+
+fn seed_or_schedule_widgets(bus: &EventBus, widgets_dir: &Path) {
+    let existing = bus.store().list_widgets().unwrap_or_default();
+    if !existing.is_empty() {
+        for pkg in existing {
+            let _ = bus.schedule_widget_sources(&pkg);
+        }
+        return;
+    }
+
+    let now = EventBus::now_ms();
+    for (pkg, layout) in bundled_starter_widgets() {
+        if let Err(err) = write_widget_to_disk(widgets_dir, &pkg) {
+            warn!(error = %err, "failed to mirror starter widget to disk");
+        }
+        if let Err(err) = bus.store().upsert_widget(&pkg, now) {
+            warn!(error = %err, "failed to seed starter widget");
+            continue;
+        }
+        let _ = bus.store().upsert_layout(&layout);
+        if let Err(err) = bus.schedule_widget_sources(&pkg) {
+            warn!(error = %err, "failed to schedule starter widget sources");
+        }
+    }
+}
+
+pub fn init_app_context() -> AppContext {
+    let data_dir = resolve_app_data_dir();
+    let widgets_dir = data_dir.join("widgets");
+    let export_dir = data_dir.join("exports");
+    let _ = std::fs::create_dir_all(&widgets_dir);
+    let _ = std::fs::create_dir_all(&export_dir);
+
+    let db_path = data_dir.join("pulse-hub.sqlite");
+    let master_key_path = data_dir.join(".master.key");
+
+    let store = StateStore::open_file(&db_path).expect("open sqlite store");
+    let master_key = EncryptedSqliteSecretResolver::load_or_create_master_key(&master_key_path)
+        .expect("load or create master key");
+    let secrets = Arc::new(EncryptedSqliteSecretResolver::new(
+        store.clone(),
+        master_key,
+    ));
+    let proxy = NetworkProxy::new(secrets.clone()).expect("create network proxy");
+    let bus = EventBus::new(store, proxy);
+
+    let token = Uuid::new_v4().to_string();
+    let preferred_port: u16 = std::env::var("PULSE_HUB_PORT")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(4820);
+
+    let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
+    let (listener, bound_addr) = rt
+        .block_on(async {
+            seed_or_schedule_widgets(&bus, &widgets_dir);
+            match bind_local_listener(preferred_port).await {
+                Ok(pair) => Ok(pair),
+                Err(_) => bind_local_listener(0).await,
+            }
+        })
+        .expect("bind loopback server");
+
+    let bus_router = build_bus_router(BusServerState {
+        bus: bus.clone(),
+        bearer_token: token.clone(),
+    });
+    let mcp_router = build_mcp_router(McpServer::new(
+        bus.clone(),
+        export_dir.clone(),
+        token.clone(),
+    ));
+    let cors = CorsLayer::new()
+        .allow_origin(Any)
+        .allow_methods(Any)
+        .allow_headers(Any);
+    let app_router = bus_router.merge(mcp_router).layer(cors);
+
+    let base_url = format!("http://{bound_addr}");
+    let ws_url = format!("ws://{bound_addr}/api/v1/ws?token={token}");
+    let mcp_url = format!("http://{bound_addr}/mcp");
+    info!(%base_url, %mcp_url, data_dir = %data_dir.display(), "Pulse Hub local Push + MCP server ready");
+
+    let acp: Arc<AsyncMutex<Option<ActiveAcpSession>>> = Arc::new(AsyncMutex::new(None));
+    let acp_reaper = acp.clone();
+
+    std::thread::spawn(move || {
+        rt.block_on(async move {
+            tokio::spawn(async move {
+                let mut ticker = tokio::time::interval(Duration::from_secs(60));
+                loop {
+                    ticker.tick().await;
+                    let mut guard = acp_reaper.lock().await;
+                    if let Some(sess) = guard.as_ref() {
+                        if sess.last_active.elapsed() > Duration::from_secs(600) {
+                            if let Some(old) = guard.take() {
+                                info!(command = %old.command, "reaping idle ACP agent subprocess");
+                                let _ = old.client.shutdown().await;
+                            }
+                        }
+                    }
+                }
+            });
+
+            if let Err(err) = axum::serve(listener, app_router).await {
+                warn!(error = %err, "local axum server exited");
+            }
+        });
+    });
+
+    AppContext {
+        bus,
+        secrets,
+        acp,
+        runtime: RuntimeInfo {
+            base_url,
+            ws_url,
+            mcp_url,
+            token,
+        },
+        widgets_dir,
+        export_dir,
+    }
+}

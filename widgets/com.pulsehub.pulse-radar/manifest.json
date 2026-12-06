@@ -1,0 +1,24 @@
+{
+  "schemaVersion": "1.0",
+  "id": "com.pulsehub.pulse-radar",
+  "name": "CPU Pulse Radar",
+  "version": "0.1.0",
+  "author": "pulse-hub",
+  "renderer": "canvas-worker",
+  "defaultSize": { "w": 340, "h": 200 },
+  "topics": ["system.pulse", "ci.build"],
+  "sources": [
+    {
+      "id": "native-cpu",
+      "type": "system_metrics",
+      "intervalSec": 2,
+      "topic": "system.pulse",
+      "metrics": ["cpu", "memory"]
+    }
+  ],
+  "permissions": {
+    "network": []
+  },
+  "configSchema": {},
+  "actions": []
+}

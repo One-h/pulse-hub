@@ -1,0 +1,24 @@
+{
+  "schemaVersion": "1.0",
+  "id": "com.pulsehub.service-metrics",
+  "name": "System & Service Metrics",
+  "version": "0.1.0",
+  "author": "pulse-hub",
+  "renderer": "schema",
+  "defaultSize": { "w": 300, "h": 180 },
+  "topics": ["system.metrics"],
+  "sources": [
+    {
+      "id": "native-mem",
+      "type": "system_metrics",
+      "intervalSec": 3,
+      "topic": "system.metrics",
+      "metrics": ["cpu", "memory"]
+    }
+  ],
+  "permissions": {
+    "network": []
+  },
+  "configSchema": {},
+  "actions": []
+}

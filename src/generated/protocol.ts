@@ -10,11 +10,12 @@ export interface WidgetSize {
 export interface DataSourceSpec {
   id: string;
   type: string;
-  url: string;
+  url?: string;
   method: string;
   intervalSec: number;
   topic: string;
   headers: Record<string, string>;
+  metrics?: string[];
   priority?: string | null;
 }
 

@@ -54,6 +54,7 @@ pub struct DataSourceSpec {
     pub id: String,
     #[serde(rename = "type")]
     pub source_type: String,
+    #[serde(default)]
     pub url: String,
     #[serde(default = "default_get")]
     pub method: String,
@@ -61,6 +62,8 @@ pub struct DataSourceSpec {
     pub topic: String,
     #[serde(default)]
     pub headers: HashMap<String, String>,
+    #[serde(default)]
+    pub metrics: Vec<String>,
     #[serde(default)]
     pub priority: Option<String>,
 }
@@ -305,19 +308,39 @@ impl WidgetManifest {
         }
 
         for src in &self.sources {
-            if src.source_type != "http_poll" {
-                return Err(WidgetPkgError::InvalidManifest(format!(
-                    "unsupported source type '{}'",
-                    src.source_type
-                )));
-            }
             if src.interval_sec == 0 {
                 return Err(WidgetPkgError::InvalidManifest(format!(
                     "source '{}' intervalSec must be >= 1",
                     src.id
                 )));
             }
-            validate_url_against_permissions(&src.url, &self.permissions)?;
+            match src.source_type.as_str() {
+                "http_poll" => {
+                    validate_url_against_permissions(&src.url, &self.permissions)?;
+                }
+                "system_metrics" => {
+                    const ALLOWED_METRICS: &[&str] = &["cpu", "memory"];
+                    if src.metrics.is_empty() {
+                        return Err(WidgetPkgError::InvalidManifest(format!(
+                            "system_metrics source '{}' must specify at least one metric (cpu, memory)",
+                            src.id
+                        )));
+                    }
+                    for m in &src.metrics {
+                        if !ALLOWED_METRICS.contains(&m.as_str()) {
+                            return Err(WidgetPkgError::InvalidManifest(format!(
+                                "unsupported system metric '{}' in source '{}'",
+                                m, src.id
+                            )));
+                        }
+                    }
+                }
+                other => {
+                    return Err(WidgetPkgError::InvalidManifest(format!(
+                        "unsupported source type '{other}'"
+                    )));
+                }
+            }
         }
 
         for action in &self.actions {
@@ -459,6 +482,7 @@ mod tests {
                 interval_sec: 10,
                 topic: "system.pulse".into(),
                 headers: HashMap::new(),
+                metrics: vec![],
                 priority: None,
             }],
             permissions: WidgetPermissions {
@@ -480,6 +504,7 @@ mod tests {
             interval_sec: 15,
             topic: "home.states".into(),
             headers: HashMap::new(),
+            metrics: vec![],
             priority: None,
         });
         m.permissions.network.push("192.168.1.50:8123".into());

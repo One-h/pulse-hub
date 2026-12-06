@@ -2,11 +2,12 @@ use crate::error::BusError;
 use crate::proxy::NetworkProxy;
 use crate::store::StateStore;
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use sysinfo::System;
 use tokio::sync::broadcast;
 use tokio::task::JoinHandle;
 use tracing::{debug, warn};
@@ -123,58 +124,111 @@ impl EventBus {
         queue.iter().rev().take(limit).cloned().collect()
     }
 
-    /// Register or refresh all declarative `http_poll` sources for a widget package.
+    /// Register or refresh all declarative `http_poll` and `system_metrics` sources for a widget.
     pub fn schedule_widget_sources(&self, pkg: &WidgetPackage) -> Result<(), BusError> {
         pkg.validate()?;
         self.stop_widget_sources(&pkg.manifest.id);
 
         let mut handles = Vec::new();
         for src in &pkg.manifest.sources {
-            if src.source_type != "http_poll" {
-                continue;
-            }
             let bus = self.clone();
-            let permissions = pkg.manifest.permissions.clone();
             let source = src.clone();
             let widget_id = pkg.manifest.id.clone();
 
-            let handle = tokio::spawn(async move {
-                let base_interval = Duration::from_secs(source.interval_sec.max(1));
-                loop {
-                    let is_high = source.priority.as_deref() == Some("high");
-                    if bus.is_window_hidden() && !is_high {
-                        tokio::time::sleep(base_interval * 4).await;
-                        continue;
-                    }
+            match src.source_type.as_str() {
+                "http_poll" => {
+                    let permissions = pkg.manifest.permissions.clone();
+                    let handle = tokio::spawn(async move {
+                        let base_interval = Duration::from_secs(source.interval_sec.max(1));
+                        loop {
+                            let is_high = source.priority.as_deref() == Some("high");
+                            if bus.is_window_hidden() && !is_high {
+                                tokio::time::sleep(base_interval * 4).await;
+                                continue;
+                            }
 
-                    match bus
-                        .proxy
-                        .fetch_json(
-                            &source.url,
-                            &source.method,
-                            &source.headers,
-                            None,
-                            &permissions,
-                        )
-                        .await
-                    {
-                        Ok(payload) => {
-                            debug!(widget_id = %widget_id, source_id = %source.id, topic = %source.topic, "pull source succeeded");
+                            match bus
+                                .proxy
+                                .fetch_json(
+                                    &source.url,
+                                    &source.method,
+                                    &source.headers,
+                                    None,
+                                    &permissions,
+                                )
+                                .await
+                            {
+                                Ok(payload) => {
+                                    debug!(widget_id = %widget_id, source_id = %source.id, topic = %source.topic, "pull source succeeded");
+                                    bus.publish(
+                                        source.topic.clone(),
+                                        payload,
+                                        format!("pull:{}:{}", widget_id, source.id),
+                                    );
+                                }
+                                Err(err) => {
+                                    warn!(widget_id = %widget_id, source_id = %source.id, error = %err, "pull source failed");
+                                }
+                            }
+
+                            tokio::time::sleep(base_interval).await;
+                        }
+                    });
+                    handles.push(handle);
+                }
+                "system_metrics" => {
+                    let handle = tokio::spawn(async move {
+                        let base_interval = Duration::from_secs(source.interval_sec.max(1));
+                        let mut sys = System::new();
+                        let want_cpu = source.metrics.iter().any(|m| m == "cpu");
+                        let want_mem = source.metrics.iter().any(|m| m == "memory");
+                        if want_cpu {
+                            sys.refresh_cpu_usage();
+                            tokio::time::sleep(Duration::from_millis(200)).await;
+                        }
+                        loop {
+                            let is_high = source.priority.as_deref() == Some("high");
+                            if bus.is_window_hidden() && !is_high {
+                                tokio::time::sleep(base_interval * 4).await;
+                                continue;
+                            }
+
+                            let mut map = serde_json::Map::new();
+                            if want_cpu {
+                                sys.refresh_cpu_usage();
+                                let cpu = (sys.global_cpu_usage() * 10.0).round() / 10.0;
+                                map.insert("cpuPercent".into(), json!(cpu));
+                                map.insert("value".into(), json!(cpu));
+                                map.insert("cpuCores".into(), json!(sys.cpus().len()));
+                            }
+                            if want_mem {
+                                sys.refresh_memory();
+                                let total_mb = sys.total_memory() / (1024 * 1024);
+                                let used_mb = sys.used_memory() / (1024 * 1024);
+                                let mem_pct = if total_mb > 0 {
+                                    ((used_mb as f64 / total_mb as f64) * 1000.0).round() / 10.0
+                                } else {
+                                    0.0
+                                };
+                                map.insert("memoryUsedMb".into(), json!(used_mb));
+                                map.insert("memoryTotalMb".into(), json!(total_mb));
+                                map.insert("memoryPercent".into(), json!(mem_pct));
+                            }
+                            map.insert("status".into(), json!("ok"));
+
                             bus.publish(
                                 source.topic.clone(),
-                                payload,
-                                format!("pull:{}:{}", widget_id, source.id),
+                                Value::Object(map),
+                                format!("system:{}:{}", widget_id, source.id),
                             );
-                        }
-                        Err(err) => {
-                            warn!(widget_id = %widget_id, source_id = %source.id, error = %err, "pull source failed");
-                        }
-                    }
 
-                    tokio::time::sleep(base_interval).await;
+                            tokio::time::sleep(base_interval).await;
+                        }
+                    });
+                    handles.push(handle);
                 }
-            });
-            handles.push(handle);
+                _ => {}
+            }
         }
 
         if let Ok(mut guard) = self.poll_handles.write() {
