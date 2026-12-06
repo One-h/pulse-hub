@@ -935,7 +935,9 @@ export async function withViteTestServer<T>(
     }
     return await fn(`http://127.0.0.1:${port}`, server);
   } finally {
-    server.httpServer?.closeAllConnections?.();
+    if (server.httpServer && 'closeAllConnections' in server.httpServer) {
+      server.httpServer.closeAllConnections();
+    }
     await server.close();
     if (ownedCacheDir) {
       await safeRemoveDir(ownedCacheDir);
