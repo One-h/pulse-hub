@@ -31,6 +31,8 @@ pub enum BusError {
     InvalidCanvas(String),
     #[error("io error: {0}")]
     Io(#[from] std::io::Error),
+    #[error("no Tokio runtime handle available to schedule background sources")]
+    NoTokioRuntime,
     #[error("lock poisoned")]
     LockPoisoned,
 }
