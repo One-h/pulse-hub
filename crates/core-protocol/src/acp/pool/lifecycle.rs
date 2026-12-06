@@ -1,0 +1,781 @@
+use super::super::client::AcpClient;
+use super::super::protocol::infer_turn_finished_status;
+use super::super::types::{
+    AcpAgentConfig, AcpClientOptions, AcpError, AcpEvent, AcpSessionEvent, AcpSessionSpec,
+    AcpSessionStatusInfo, AcpSpawnLayout, AcpSpawnOutcome, AcpSpawnParams, ACP_DRAWER_SESSION_ID,
+};
+use super::session::{ActiveClientHandle, ManagedAcpSession};
+use super::AcpSessionPool;
+use crate::layout::{
+    compute_acp_card_rendered_box, compute_rendered_box, find_non_overlapping_card_slot,
+};
+use core_bus::{AcpPermissionDelta, AcpToolCallDelta, EventBus};
+use serde_json::json;
+use std::collections::HashSet;
+use std::path::Path;
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
+use tracing::debug;
+use uuid::Uuid;
+use widget_pkg::{
+    acp_permission_mode_is_interactive, AcpDispatchSource, AcpPermissionMode, AcpSessionStatus,
+    AcpTimelineItem, RenderedBox, DEFAULT_ACP_CARD_HEIGHT, DEFAULT_ACP_CARD_WIDTH,
+};
+
+impl AcpSessionPool {
+    pub(super) async fn ensure_started(
+        &self,
+        session: &Arc<ManagedAcpSession>,
+    ) -> Result<Arc<AcpClient>, AcpError> {
+        let mut client_guard = session.client.lock().await;
+        if let Some(existing) = client_guard.as_ref() {
+            if !existing.forwarder.is_finished() {
+                return Ok(existing.client.clone());
+            }
+            let _ = existing.client.shutdown_ref().await;
+            *client_guard = None;
+        }
+
+        let (engine, _, cwd) = session.snapshot_meta();
+        if !Path::new(&cwd).is_dir() {
+            return Err(AcpError::InvalidCwd(cwd));
+        }
+
+        let (raw_cmd, raw_args) = self.resolve_session_command(session, &engine)?;
+        let perm_mode = session.current_permission_mode();
+        let mut client = AcpClient::spawn_with_options(
+            &AcpAgentConfig {
+                command: raw_cmd,
+                args: raw_args,
+                cwd: cwd.clone(),
+            },
+            AcpClientOptions {
+                interactive_permissions: acp_permission_mode_is_interactive(perm_mode),
+                permission_mode: Some(perm_mode),
+            },
+        )
+        .await?;
+
+        client.initialize().await?;
+        let existing_remote = session.current_remote_session_id();
+        let tl_snapshot = session.timeline_snapshot();
+        let has_timeline = tl_snapshot.len() > 1
+            || tl_snapshot
+                .iter()
+                .any(|item| !matches!(item, AcpTimelineItem::User { .. }));
+        let mut used_load = false;
+        let snap = if let Some(ref rid) = existing_remote {
+            if client.supports_load_session() {
+                client.set_suppress_replay_updates(has_timeline);
+                let loaded = client
+                    .load_session(rid, &cwd, &self.mcp_url, &self.mcp_token)
+                    .await;
+                client.set_suppress_replay_updates(false);
+                match loaded {
+                    Ok(s) => {
+                        used_load = true;
+                        s
+                    }
+                    Err(err) => {
+                        debug!(
+                            session_id = %session.session_id,
+                            remote_session_id = %rid,
+                            error = %err,
+                            "session/load unavailable or rejected; starting fresh remote session with context"
+                        );
+                        client
+                            .start_session_with_snapshot(&cwd, &self.mcp_url, &self.mcp_token)
+                            .await?
+                    }
+                }
+            } else {
+                client
+                    .start_session_with_snapshot(&cwd, &self.mcp_url, &self.mcp_token)
+                    .await?
+            }
+        } else {
+            client
+                .start_session_with_snapshot(&cwd, &self.mcp_url, &self.mcp_token)
+                .await?
+        };
+
+        if !used_load && has_timeline {
+            session
+                .needs_context_bootstrap
+                .store(true, Ordering::SeqCst);
+        } else if used_load {
+            session
+                .needs_context_bootstrap
+                .store(false, Ordering::SeqCst);
+        }
+
+        // Apply previously persisted/chosen model preference if the agent supports it.
+        let desired_model = session.model_id.lock().ok().and_then(|g| g.clone());
+        let mut final_model = snap.current_model_id.clone();
+        let mut final_switch_supported =
+            if snap.available_models.is_empty() && snap.model_config_id.is_none() {
+                session.model_switch_supported.lock().ok().and_then(|g| *g)
+            } else {
+                Some(snap.available_models.len() > 1 || snap.model_config_id.is_some())
+            };
+
+        if let Some(pref_model) = desired_model {
+            let differs = final_model.as_deref() != Some(pref_model.as_str());
+            let in_list = snap.available_models.is_empty()
+                || snap
+                    .available_models
+                    .iter()
+                    .any(|m| m.model_id == pref_model);
+            if differs && in_list {
+                match client.set_model(&pref_model).await {
+                    Ok(res) if res.supported => {
+                        final_model = res.current_model_id.or(Some(pref_model));
+                    }
+                    Ok(res) => {
+                        final_switch_supported = Some(false);
+                        if res.current_model_id.is_some() {
+                            final_model = res.current_model_id;
+                        }
+                    }
+                    Err(err) => {
+                        debug!(
+                            session_id = %session.session_id,
+                            model_id = %pref_model,
+                            error = %err,
+                            "initial model preference could not be applied"
+                        );
+                    }
+                }
+            } else if final_model.is_none() {
+                final_model = Some(pref_model);
+            }
+        }
+
+        // Apply permission mode to engine if not default Ask or agent supports modes.
+        let mut active_mode_id = snap.current_mode_id.clone();
+        if perm_mode != AcpPermissionMode::Ask
+            || !snap.available_modes.is_empty()
+            || snap.mode_config_id.is_some()
+        {
+            if let Ok(Some(applied_mode)) = client.set_permission_mode(perm_mode).await {
+                active_mode_id = Some(applied_mode);
+            }
+        }
+
+        let now = EventBus::now_ms();
+        if let Ok(mut g) = session.remote_session_id.lock() {
+            *g = Some(snap.remote_session_id.clone());
+        }
+        if final_model.is_some() {
+            if let Ok(mut g) = session.model_id.lock() {
+                *g = final_model.clone();
+            }
+        }
+        if !snap.available_models.is_empty() {
+            if let Ok(mut g) = session.available_models.lock() {
+                *g = snap.available_models.clone();
+            }
+        }
+        if let Ok(mut g) = session.model_switch_supported.lock() {
+            *g = final_switch_supported;
+        }
+        let persisted_models = session
+            .available_models
+            .lock()
+            .map(|g| g.clone())
+            .unwrap_or_default();
+        let _ = self.bus.store().update_acp_session_remote_id(
+            &session.session_id,
+            Some(&snap.remote_session_id),
+            now,
+        );
+        let _ = self.bus.store().update_acp_session_model(
+            &session.session_id,
+            final_model.as_deref(),
+            &persisted_models,
+            final_switch_supported.unwrap_or(true),
+            now,
+        );
+        self.emit_event(
+            &session.session_id,
+            &engine,
+            AcpEvent::SessionMetaUpdated {
+                remote_session_id: Some(snap.remote_session_id.clone()),
+                model_id: final_model.clone(),
+                available_models: persisted_models,
+                model_switch_supported: final_switch_supported,
+                permission_mode: Some(perm_mode),
+                mode_id: active_mode_id,
+            },
+        );
+
+        let started_ts = EventBus::now_ms();
+        if self
+            .bus
+            .acp_state()
+            .get_live_session(&session.session_id)
+            .is_none()
+        {
+            let meta = self.build_live_meta(session, true, None);
+            self.bus.acp_state().register_session(meta);
+        } else {
+            self.bus
+                .acp_state()
+                .set_connected(&session.session_id, true, started_ts);
+        }
+        let client_model = client.model();
+        self.bus.acp_state().update_remote_meta(
+            &session.session_id,
+            client.remote_session_id().as_deref(),
+            final_model.as_deref().or(client_model.as_deref()),
+            started_ts,
+        );
+        self.bus
+            .acp_state()
+            .set_permission_mode(&session.session_id, perm_mode, started_ts);
+
+        let client_arc = Arc::new(client);
+        let mut rx = client_arc.subscribe();
+        let fwd_session = session.clone();
+        let fwd_client = client_arc.clone();
+        let fwd_bus = self.bus.clone();
+        let pool_events_tx = self.events_tx.clone();
+        let seq_counter = self.event_seq.clone();
+
+        let forwarder = tokio::spawn(async move {
+            while let Ok(evt) = rx.recv().await {
+                if fwd_session.destroyed.load(Ordering::SeqCst) {
+                    break;
+                }
+                fwd_session.touch_active();
+                let seq = seq_counter.fetch_add(1, Ordering::Relaxed);
+                let (cur_engine, _, _) = fwd_session.snapshot_meta();
+                let now_ms = EventBus::now_ms();
+
+                match &evt {
+                    AcpEvent::TextChunk { text } => {
+                        if let Ok(mut buf) = fwd_session.turn_text.lock() {
+                            buf.push_str(text);
+                        }
+                        fwd_bus.acp_state().append_text_chunk(
+                            &fwd_session.session_id,
+                            text,
+                            now_ms,
+                        );
+                    }
+                    AcpEvent::ThoughtChunk { text } => {
+                        fwd_bus.acp_state().append_thought_chunk(
+                            &fwd_session.session_id,
+                            text,
+                            now_ms,
+                        );
+                    }
+                    AcpEvent::ToolCall {
+                        tool_call_id,
+                        title,
+                        status,
+                        tool_kind,
+                        detail,
+                        raw_input,
+                        raw_output,
+                        locations,
+                    } => {
+                        let title_explicit =
+                            title != "tool" && tool_call_id.as_deref() != Some(title.as_str());
+                        fwd_bus.acp_state().record_tool_call(
+                            &fwd_session.session_id,
+                            AcpToolCallDelta {
+                                tool_call_id: tool_call_id.clone(),
+                                title: title.clone(),
+                                title_explicit,
+                                status: status.clone(),
+                                tool_kind: tool_kind.clone(),
+                                detail: detail.clone(),
+                                raw_input: raw_input.clone(),
+                                raw_output: raw_output.clone(),
+                                locations: locations.clone(),
+                            },
+                            now_ms,
+                        );
+                    }
+                    AcpEvent::PermissionRequest {
+                        request_id,
+                        tool_call_id,
+                        title,
+                        tool_kind,
+                        raw_input,
+                        options,
+                    } => {
+                        fwd_bus.acp_state().record_permission_request(
+                            &fwd_session.session_id,
+                            AcpPermissionDelta {
+                                request_id: request_id.clone(),
+                                tool_call_id: tool_call_id.clone(),
+                                title: title.clone(),
+                                tool_kind: tool_kind.clone(),
+                                raw_input: raw_input.clone(),
+                                options: options.clone(),
+                            },
+                            now_ms,
+                        );
+                        Self::sync_status(
+                            &fwd_bus,
+                            &pool_events_tx,
+                            &seq_counter,
+                            &fwd_session,
+                            AcpSessionStatus::Waiting,
+                            None,
+                            true,
+                        );
+                    }
+                    AcpEvent::PermissionResolved {
+                        request_id,
+                        decision,
+                        ..
+                    } => {
+                        fwd_bus.acp_state().record_permission_resolved(
+                            &fwd_session.session_id,
+                            request_id,
+                            *decision,
+                            now_ms,
+                        );
+                        if !fwd_client.has_pending_permissions().await
+                            && fwd_session.current_status() == AcpSessionStatus::Waiting
+                        {
+                            Self::sync_status(
+                                &fwd_bus,
+                                &pool_events_tx,
+                                &seq_counter,
+                                &fwd_session,
+                                AcpSessionStatus::Running,
+                                None,
+                                true,
+                            );
+                        }
+                    }
+                    AcpEvent::ModelUpdated { model } => {
+                        fwd_bus.acp_state().update_remote_meta(
+                            &fwd_session.session_id,
+                            None,
+                            Some(model),
+                            now_ms,
+                        );
+                    }
+                    AcpEvent::SessionMetaUpdated {
+                        remote_session_id,
+                        model_id,
+                        available_models,
+                        model_switch_supported,
+                        permission_mode,
+                        ..
+                    } => {
+                        if let Some(rid) = remote_session_id {
+                            if let Ok(mut g) = fwd_session.remote_session_id.lock() {
+                                *g = Some(rid.clone());
+                            }
+                            let _ = fwd_bus.store().update_acp_session_remote_id(
+                                &fwd_session.session_id,
+                                Some(rid),
+                                now_ms,
+                            );
+                        }
+                        if model_id.is_some()
+                            || !available_models.is_empty()
+                            || model_switch_supported.is_some()
+                        {
+                            if let Some(mid) = model_id {
+                                if let Ok(mut g) = fwd_session.model_id.lock() {
+                                    *g = Some(mid.clone());
+                                }
+                            }
+                            if !available_models.is_empty() {
+                                if let Ok(mut g) = fwd_session.available_models.lock() {
+                                    *g = available_models.clone();
+                                }
+                            }
+                            if let Some(sup) = model_switch_supported {
+                                if let Ok(mut g) = fwd_session.model_switch_supported.lock() {
+                                    *g = Some(*sup);
+                                }
+                            }
+                            let cur_avail = fwd_session
+                                .available_models
+                                .lock()
+                                .map(|g| g.clone())
+                                .unwrap_or_default();
+                            let cur_mid = fwd_session.model_id.lock().ok().and_then(|g| g.clone());
+                            let cur_sup = fwd_session
+                                .model_switch_supported
+                                .lock()
+                                .ok()
+                                .and_then(|g| *g);
+                            let _ = fwd_bus.store().update_acp_session_model(
+                                &fwd_session.session_id,
+                                cur_mid.as_deref(),
+                                &cur_avail,
+                                cur_sup.unwrap_or(true),
+                                now_ms,
+                            );
+                        }
+                        fwd_bus.acp_state().update_remote_meta(
+                            &fwd_session.session_id,
+                            remote_session_id.as_deref(),
+                            model_id.as_deref(),
+                            now_ms,
+                        );
+                        if let Some(pm) = permission_mode {
+                            if let Ok(mut g) = fwd_session.permission_mode.lock() {
+                                *g = *pm;
+                            }
+                            fwd_bus.acp_state().set_permission_mode(
+                                &fwd_session.session_id,
+                                *pm,
+                                now_ms,
+                            );
+                        }
+                    }
+                    AcpEvent::Error { message } => {
+                        fwd_bus.acp_state().record_error(
+                            &fwd_session.session_id,
+                            message,
+                            message,
+                            now_ms,
+                        );
+                    }
+                    AcpEvent::TurnFinished { .. } => {
+                        fwd_bus.acp_state().flush_session(&fwd_session.session_id);
+                    }
+                    AcpEvent::PermissionApproved { .. }
+                    | AcpEvent::StatusChanged { .. }
+                    | AcpEvent::UserPrompt { .. }
+                    | AcpEvent::QueueUpdated { .. } => {}
+                }
+
+                fwd_session.apply_timeline_event(&evt, seq, now_ms);
+                let should_flush_timeline = matches!(
+                    &evt,
+                    AcpEvent::TurnFinished { .. }
+                        | AcpEvent::PermissionRequest { .. }
+                        | AcpEvent::PermissionResolved { .. }
+                        | AcpEvent::Error { .. }
+                );
+
+                let is_turn_finished = matches!(&evt, AcpEvent::TurnFinished { .. });
+                let stop_reason_copy = match &evt {
+                    AcpEvent::TurnFinished { stop_reason } => Some(stop_reason.clone()),
+                    _ => None,
+                };
+
+                fwd_session.last_recorded_seq.store(seq, Ordering::SeqCst);
+                let _ = pool_events_tx.send(AcpSessionEvent {
+                    session_id: fwd_session.session_id.clone(),
+                    engine: cur_engine,
+                    seq,
+                    ts: now_ms,
+                    event: evt,
+                });
+
+                if is_turn_finished {
+                    let was_cancelled = fwd_session.turn_cancelled.load(Ordering::SeqCst);
+                    let turn_text = fwd_session
+                        .turn_text
+                        .lock()
+                        .map(|mut g| std::mem::take(&mut *g))
+                        .unwrap_or_default();
+                    let next_status = if was_cancelled {
+                        AcpSessionStatus::Idle
+                    } else {
+                        infer_turn_finished_status(
+                            stop_reason_copy.as_deref().unwrap_or("end_turn"),
+                            &turn_text,
+                        )
+                    };
+                    Self::sync_status(
+                        &fwd_bus,
+                        &pool_events_tx,
+                        &seq_counter,
+                        &fwd_session,
+                        next_status,
+                        None,
+                        true,
+                    );
+                    fwd_session.turn_settled_notify.notify_waiters();
+                }
+
+                if should_flush_timeline {
+                    let tl = fwd_session.timeline_snapshot();
+                    let _ = fwd_bus.store().update_acp_session_timeline(
+                        &fwd_session.session_id,
+                        &tl,
+                        now_ms,
+                    );
+                }
+            }
+            fwd_bus
+                .acp_state()
+                .set_connected(&fwd_session.session_id, false, EventBus::now_ms());
+            fwd_bus.acp_state().flush_session(&fwd_session.session_id);
+        });
+
+        *client_guard = Some(ActiveClientHandle {
+            client: client_arc.clone(),
+            forwarder,
+        });
+
+        Ok(client_arc)
+    }
+
+    pub async fn connect_session(
+        &self,
+        spec: AcpSessionSpec,
+    ) -> Result<AcpSessionStatusInfo, AcpError> {
+        self.connect_session_in_canvas(spec, None).await
+    }
+
+    pub async fn connect_session_in_canvas(
+        &self,
+        spec: AcpSessionSpec,
+        canvas_id: Option<&str>,
+    ) -> Result<AcpSessionStatusInfo, AcpError> {
+        let info = self.register_session_in_canvas(spec, canvas_id).await;
+        let session = self.get_or_load_session(&info.session_id).await?;
+        let _ = self.ensure_started(&session).await?;
+        Self::sync_status(
+            &self.bus,
+            &self.events_tx,
+            &self.event_seq,
+            &session,
+            AcpSessionStatus::Idle,
+            None,
+            true,
+        );
+        Ok(session.to_status_info(true, &self.mcp_url))
+    }
+
+    pub async fn active_running_session_count(&self) -> usize {
+        let mut running_ids = HashSet::new();
+        {
+            let guard = self.sessions.lock().await;
+            for (sid, sess) in guard.iter() {
+                if sid == ACP_DRAWER_SESSION_ID || sess.destroyed.load(Ordering::SeqCst) {
+                    continue;
+                }
+                if sess.current_status() == AcpSessionStatus::Running {
+                    running_ids.insert(sid.clone());
+                }
+            }
+        }
+        if let Ok(records) = self.bus.store().list_acp_sessions(None) {
+            let live_guard = self.sessions.lock().await;
+            for rec in records {
+                if rec.session_id == ACP_DRAWER_SESSION_ID
+                    || live_guard.contains_key(&rec.session_id)
+                {
+                    continue;
+                }
+                if rec.status == AcpSessionStatus::Running {
+                    running_ids.insert(rec.session_id);
+                }
+            }
+        }
+        running_ids.len()
+    }
+
+    /// Spawn a new ACP session card on `params.canvas_id`, placing it cleanly via outer
+    /// `RenderedBox` geometry and enforcing `DesktopSettings.max_concurrent_acp_sessions`.
+    pub async fn spawn_session_card(
+        &self,
+        params: AcpSpawnParams,
+    ) -> Result<AcpSpawnOutcome, AcpError> {
+        let _gate = self.spawn_gate.lock().await;
+
+        let settings = self.bus.store().load_desktop_settings().unwrap_or_default();
+        let limit = settings.max_concurrent_acp_sessions.max(1) as usize;
+        let running = self.active_running_session_count().await;
+        if running >= limit {
+            return Err(AcpError::ConcurrencyLimitReached { running, limit });
+        }
+
+        let store = self.bus.store();
+        let mut occupied: Vec<RenderedBox> = Vec::new();
+        let mut max_z: i32 = 0;
+
+        if let Ok(layouts) = store.list_layouts_for_canvas(&params.canvas_id) {
+            for layout in layouts {
+                if !layout.visible {
+                    continue;
+                }
+                let pkg = store.get_widget(&layout.widget_id).ok().flatten();
+                occupied.push(compute_rendered_box(&layout, pkg.as_ref()));
+                max_z = max_z.max(layout.z_index);
+            }
+        }
+        if let Ok(acp_cards) = store.list_acp_sessions(Some(&params.canvas_id)) {
+            for card in acp_cards {
+                if !card.visible || card.archived {
+                    continue;
+                }
+                occupied.push(compute_acp_card_rendered_box(&card));
+                max_z = max_z.max(card.z_index);
+            }
+        }
+
+        let (x, y) = find_non_overlapping_card_slot(
+            &occupied,
+            DEFAULT_ACP_CARD_WIDTH,
+            DEFAULT_ACP_CARD_HEIGHT,
+            0.0,
+            None,
+        );
+        let z_index = max_z + 1;
+
+        let initial_prompt = params
+            .initial_prompt
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string);
+        let initial_status = if initial_prompt.is_some() {
+            AcpSessionStatus::Running
+        } else {
+            AcpSessionStatus::Idle
+        };
+
+        let session_id = format!("acp-{}", &Uuid::new_v4().simple().to_string()[..8]);
+        let now = EventBus::now_ms();
+        let perm_mode = params.permission_mode.unwrap_or_default();
+        let record = widget_pkg::AcpSessionCardRecord {
+            session_id: session_id.clone(),
+            canvas_id: params.canvas_id.clone(),
+            title: params.title.clone(),
+            engine: params.engine.clone(),
+            command: None,
+            args: Vec::new(),
+            cwd: params.cwd.clone(),
+            remote_session_id: None,
+            model: params.model.clone(),
+            parent_session_id: params.parent_session_id.clone(),
+            archived: false,
+            x,
+            y,
+            w: DEFAULT_ACP_CARD_WIDTH,
+            h: DEFAULT_ACP_CARD_HEIGHT,
+            visible: true,
+            z_index,
+            pinned: false,
+            status: initial_status,
+            last_error: None,
+            model_id: params.model.clone(),
+            available_models: Vec::new(),
+            model_switch_supported: true,
+            permission_mode: perm_mode,
+            timeline: Vec::new(),
+            archived_at: None,
+            created_at: now,
+            updated_at: now,
+        };
+        record
+            .validate()
+            .map_err(|e| AcpError::InvalidParams(e.to_string()))?;
+        store
+            .upsert_acp_session(&record)
+            .map_err(|e| AcpError::Rpc(e.to_string()))?;
+
+        let interactive = acp_permission_mode_is_interactive(perm_mode);
+        let session = Arc::new(ManagedAcpSession::new(AcpSessionSpec {
+            session_id: session_id.clone(),
+            engine: params.engine.clone(),
+            title: params.title.clone(),
+            command: None,
+            args: Vec::new(),
+            cwd: params.cwd.clone(),
+            interactive_permissions: interactive,
+            permission_mode: perm_mode,
+            model_id: params.model.clone(),
+            available_models: Vec::new(),
+            model_switch_supported: None,
+            remote_session_id: None,
+            timeline: Vec::new(),
+            parent_session_id: params.parent_session_id.clone(),
+        }));
+        session.set_status_state(initial_status, None);
+
+        let live_meta = self.build_live_meta(&session, false, Some(&params.canvas_id));
+        self.bus.acp_state().register_session(live_meta);
+
+        if let Some(ref prompt_text) = initial_prompt {
+            let mut ts = session.turn_state.lock().await;
+            ts.active = true;
+            drop(ts);
+            let source = AcpDispatchSource {
+                kind: "acp.spawn".to_string(),
+                session_id: params.parent_session_id.clone(),
+                label: params.parent_label.clone(),
+            };
+            let prompt_id = format!("prompt-{}", &Uuid::new_v4().simple().to_string()[..12]);
+            self.emit_user_prompt_recorded(
+                &session,
+                &params.engine,
+                prompt_id,
+                prompt_text.clone(),
+                Some(source),
+            );
+            self.bus.publish_acp_session_status(
+                &session_id,
+                &params.engine,
+                &params.cwd,
+                &params.title,
+                AcpSessionStatus::Running,
+                None,
+            );
+            self.emit_event(
+                &session_id,
+                &params.engine,
+                AcpEvent::StatusChanged {
+                    status: AcpSessionStatus::Running,
+                    message: None,
+                },
+            );
+        }
+
+        self.sessions
+            .lock()
+            .await
+            .insert(session_id.clone(), session.clone());
+
+        self.bus.publish(
+            "hub.acp.updated",
+            json!({
+                "action": "spawned",
+                "sessionId": session_id,
+                "canvasId": params.canvas_id,
+            }),
+            "mcp:acp.spawn",
+        );
+
+        let rendered_box = compute_acp_card_rendered_box(&record);
+
+        if let Some(prompt_text) = initial_prompt {
+            let pool = self.clone();
+            tokio::spawn(async move {
+                pool.run_turn_loop(session, prompt_text).await;
+            });
+        }
+
+        Ok(AcpSpawnOutcome {
+            session_id: record.session_id,
+            canvas_id: record.canvas_id,
+            status: initial_status,
+            layout: AcpSpawnLayout {
+                canvas_id: params.canvas_id,
+                x: record.x,
+                y: record.y,
+                w: record.w,
+                h: record.h,
+                visible: record.visible,
+                z_index: record.z_index,
+                rendered_box,
+            },
+        })
+    }
+}

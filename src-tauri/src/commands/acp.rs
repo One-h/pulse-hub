@@ -1,0 +1,805 @@
+use crate::desktop;
+use crate::state::{
+    AcpArchiveSessionArgs, AcpConnectArgs, AcpCreateSessionArgs, AcpPickDirectoryArgs,
+    AcpRecentCwdArgs, AcpRespondPermissionArgs, AcpRestoreSessionArgs, AcpSetPermissionModeArgs,
+    AcpSetSessionModelArgs, AcpStatusDto, AcpSyncSessionTimelineArgs, AcpUpdateSessionConfigArgs,
+    AcpUpdateSessionLayoutArgs, AppContext,
+};
+use core_bus::{normalize_engine_id, EventBus};
+use core_protocol::{
+    detect_available_agents, infer_acp_engine, resolve_agent_command_for_engine, AcpModelSetResult,
+    AcpSendOutcome, AcpSessionSpec, AcpSessionTimelineSnapshot, DetectedAcpAgent,
+};
+use serde_json::Value;
+use std::path::{Path, PathBuf};
+use tauri::{AppHandle, Manager, State};
+use tauri_plugin_dialog::DialogExt;
+use uuid::Uuid;
+use widget_pkg::{
+    derive_default_acp_title, expand_tilde_path, AcpPermissionMode, AcpSessionCardRecord,
+    AcpSessionStatus, AcpTimelineEntry, CanvasLayoutItem, DEFAULT_ACP_CARD_HEIGHT,
+    DEFAULT_ACP_CARD_WIDTH, DEFAULT_CANVAS_ID,
+};
+
+const DRAWER_SESSION_ID: &str = "acp-drawer";
+
+#[tauri::command]
+pub fn acp_detect_agents() -> Vec<DetectedAcpAgent> {
+    detect_available_agents()
+}
+
+#[tauri::command]
+pub fn acp_default_cwd() -> String {
+    default_acp_cwd()
+}
+
+#[tauri::command]
+pub async fn acp_list_sessions(
+    ctx: State<'_, AppContext>,
+    canvas_id: Option<String>,
+) -> Result<Vec<AcpSessionCardRecord>, String> {
+    let mut records = ctx
+        .bus
+        .store()
+        .list_acp_sessions(canvas_id.as_deref())
+        .map_err(|e| e.to_string())?;
+    records.retain(|rec| rec.session_id != DRAWER_SESSION_ID);
+    for rec in &mut records {
+        if let Some(live_meta) = ctx.bus.acp_state().get_live_session(&rec.session_id) {
+            rec.status = live_meta.status;
+            rec.last_error = live_meta.last_error;
+            if live_meta.remote_session_id.is_some() {
+                rec.remote_session_id = live_meta.remote_session_id;
+            }
+            if live_meta.model.is_some() {
+                rec.model = live_meta.model.clone();
+                if rec.model_id.is_none() {
+                    rec.model_id = live_meta.model;
+                }
+            }
+            rec.permission_mode = live_meta.permission_mode;
+            rec.archived = live_meta.archived;
+            rec.updated_at = rec.updated_at.max(live_meta.updated_at);
+        }
+        if let Some(live) = ctx.acp_pool.session_status(&rec.session_id).await {
+            rec.status = live.status;
+            rec.last_error = live.last_error;
+            if live.model_id.is_some() {
+                rec.model = live.model_id.clone();
+                rec.model_id = live.model_id;
+            }
+            if !live.available_models.is_empty() {
+                rec.available_models = live.available_models;
+            }
+            if let Some(sup) = live.model_switch_supported {
+                rec.model_switch_supported = sup;
+            }
+            rec.permission_mode = live.permission_mode;
+            if live.remote_session_id.is_some() {
+                rec.remote_session_id = live.remote_session_id;
+            }
+        }
+    }
+    Ok(records)
+}
+
+#[tauri::command]
+pub async fn acp_create_session(
+    ctx: State<'_, AppContext>,
+    args: AcpCreateSessionArgs,
+) -> Result<AcpSessionCardRecord, String> {
+    let cwd = args.cwd.trim().to_string();
+    if cwd.is_empty() || !Path::new(&cwd).is_dir() {
+        return Err(format!("工作目录不存在或不可访问：{cwd}"));
+    }
+
+    let engine = normalize_engine_id(&args.engine)
+        .map(ToString::to_string)
+        .unwrap_or_else(|| args.engine.trim().to_string());
+    if engine.is_empty() {
+        return Err("请选择有效的 ACP 引擎".to_string());
+    }
+
+    let canvas_id = args
+        .canvas_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(DEFAULT_CANVAS_ID)
+        .to_string();
+
+    let session_id = args
+        .session_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string)
+        .unwrap_or_else(|| format!("acp-{}", &Uuid::new_v4().simple().to_string()[..8]));
+
+    let title = args
+        .title
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string)
+        .unwrap_or_else(|| derive_default_acp_title(&engine, &cwd));
+
+    let existing = ctx
+        .bus
+        .store()
+        .list_acp_sessions(Some(&canvas_id))
+        .unwrap_or_default();
+    let next_z = args
+        .z_index
+        .unwrap_or_else(|| existing.iter().map(|s| s.z_index).max().unwrap_or(0) + 1);
+    let now = EventBus::now_ms();
+    let perm_mode = args.permission_mode.unwrap_or_default();
+    let initial_model = args.model_id.clone().filter(|s| !s.trim().is_empty());
+    let record = AcpSessionCardRecord {
+        session_id: session_id.clone(),
+        canvas_id: canvas_id.clone(),
+        title: title.clone(),
+        engine: engine.clone(),
+        command: args.command.clone().filter(|s| !s.trim().is_empty()),
+        args: args.args.clone(),
+        cwd: cwd.clone(),
+        remote_session_id: None,
+        model: initial_model.clone(),
+        parent_session_id: None,
+        archived: false,
+        x: args.x.unwrap_or(60.0),
+        y: args.y.unwrap_or(80.0),
+        w: args.w.unwrap_or(DEFAULT_ACP_CARD_WIDTH).max(220),
+        h: args.h.unwrap_or(DEFAULT_ACP_CARD_HEIGHT).max(140),
+        visible: true,
+        z_index: next_z,
+        pinned: args.pinned.unwrap_or(false),
+        status: AcpSessionStatus::Idle,
+        last_error: None,
+        model_id: initial_model,
+        available_models: Vec::new(),
+        model_switch_supported: true,
+        permission_mode: perm_mode,
+        timeline: Vec::new(),
+        archived_at: None,
+        created_at: now,
+        updated_at: now,
+    };
+
+    record.validate().map_err(|e| e.to_string())?;
+    ctx.bus
+        .store()
+        .upsert_acp_session(&record)
+        .map_err(|e| e.to_string())?;
+    let _ = ctx.bus.store().record_acp_recent_cwd(&cwd, now);
+
+    ctx.acp_pool
+        .register_session_in_canvas(
+            AcpSessionSpec {
+                session_id,
+                engine,
+                title,
+                command: record.command.clone(),
+                args: record.args.clone(),
+                cwd,
+                interactive_permissions: perm_mode != AcpPermissionMode::AutoSession,
+                permission_mode: perm_mode,
+                model_id: record.model_id.clone(),
+                ..AcpSessionSpec::default()
+            },
+            Some(&canvas_id),
+        )
+        .await;
+
+    Ok(record)
+}
+
+#[tauri::command]
+pub fn acp_update_session_layout(
+    ctx: State<'_, AppContext>,
+    args: AcpUpdateSessionLayoutArgs,
+) -> Result<bool, String> {
+    if args.w == 0 || args.h == 0 {
+        return Err("ACP session card dimensions must be > 0".into());
+    }
+    let visible = args.visible.unwrap_or(true);
+    let pinned = match args.pinned {
+        Some(flag) => flag,
+        None => ctx
+            .bus
+            .store()
+            .get_acp_session(&args.session_id)
+            .ok()
+            .flatten()
+            .is_some_and(|s| s.pinned),
+    };
+    let updated = ctx
+        .bus
+        .store()
+        .update_acp_session_layout(
+            &CanvasLayoutItem {
+                canvas_id: args.canvas_id,
+                widget_id: args.session_id.clone(),
+                x: args.x,
+                y: args.y,
+                w: args.w,
+                h: args.h,
+                visible,
+                z_index: args.z_index.unwrap_or(1),
+                pinned,
+            },
+            EventBus::now_ms(),
+        )
+        .map_err(|e| e.to_string())?;
+    if updated {
+        if let Some(mut live_meta) = ctx.bus.acp_state().get_live_session(&args.session_id) {
+            live_meta.visible = visible;
+            ctx.bus.acp_state().register_session(live_meta);
+        }
+    }
+    Ok(updated)
+}
+
+#[tauri::command]
+pub async fn acp_update_session_config(
+    ctx: State<'_, AppContext>,
+    args: AcpUpdateSessionConfigArgs,
+) -> Result<AcpSessionCardRecord, String> {
+    let existing = ctx
+        .bus
+        .store()
+        .get_acp_session(&args.session_id)
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| format!("ACP session '{}' not found", args.session_id))?;
+
+    let next_engine = args
+        .engine
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|raw| normalize_engine_id(raw).unwrap_or(raw).to_string())
+        .unwrap_or_else(|| existing.engine.clone());
+    let next_cwd = args
+        .cwd
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string)
+        .unwrap_or_else(|| existing.cwd.clone());
+    if !Path::new(&next_cwd).is_dir() {
+        return Err(format!("工作目录不存在或不可访问：{next_cwd}"));
+    }
+    let next_title = args
+        .title
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string)
+        .unwrap_or_else(|| derive_default_acp_title(&next_engine, &next_cwd));
+
+    let env_changed = next_engine != existing.engine || next_cwd != existing.cwd;
+    if env_changed {
+        let _ = ctx.acp_pool.disconnect_session(&args.session_id).await;
+    }
+
+    let (next_cmd, next_args) = if next_engine == existing.engine {
+        (existing.command.clone(), existing.args.clone())
+    } else {
+        (None, Vec::new())
+    };
+
+    let mut updated = existing.clone();
+    updated.title = next_title.clone();
+    updated.engine = next_engine.clone();
+    updated.cwd = next_cwd.clone();
+    updated.command = next_cmd.clone();
+    updated.args = next_args.clone();
+    updated.updated_at = EventBus::now_ms();
+    if env_changed {
+        updated.status = AcpSessionStatus::Idle;
+        updated.last_error = None;
+    }
+
+    ctx.bus
+        .store()
+        .upsert_acp_session(&updated)
+        .map_err(|e| e.to_string())?;
+
+    ctx.acp_pool
+        .register_session_in_canvas(
+            AcpSessionSpec {
+                session_id: args.session_id.clone(),
+                engine: next_engine,
+                title: next_title,
+                command: next_cmd,
+                args: next_args,
+                cwd: next_cwd,
+                interactive_permissions: updated.permission_mode != AcpPermissionMode::AutoSession,
+                permission_mode: updated.permission_mode,
+                model_id: updated.model_id.clone(),
+                available_models: updated.available_models.clone(),
+                model_switch_supported: Some(updated.model_switch_supported),
+                remote_session_id: updated.remote_session_id.clone(),
+                timeline: updated.timeline.clone(),
+                parent_session_id: updated.parent_session_id.clone(),
+            },
+            Some(&updated.canvas_id),
+        )
+        .await;
+
+    Ok(updated)
+}
+
+#[tauri::command]
+pub async fn acp_prompt_session(
+    ctx: State<'_, AppContext>,
+    session_id: String,
+    text: String,
+    display_text: Option<String>,
+) -> Result<Value, String> {
+    ctx.acp_pool
+        .prompt_session_with_display(&session_id, &text, display_text.as_deref())
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn acp_send_session_prompt(
+    ctx: State<'_, AppContext>,
+    session_id: String,
+    text: String,
+    display_text: Option<String>,
+) -> Result<AcpSendOutcome, String> {
+    ctx.acp_pool
+        .send_prompt_with_display(&session_id, &text, display_text.as_deref(), None)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn acp_remove_queued_prompt(
+    ctx: State<'_, AppContext>,
+    session_id: String,
+    index: usize,
+) -> Result<bool, String> {
+    ctx.acp_pool
+        .remove_queued_prompt(&session_id, index)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn acp_run_queued_prompt(
+    ctx: State<'_, AppContext>,
+    session_id: String,
+    index: usize,
+) -> Result<Option<AcpSendOutcome>, String> {
+    ctx.acp_pool
+        .run_queued_prompt(&session_id, index)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn acp_get_session_snapshot(
+    ctx: State<'_, AppContext>,
+    session_id: String,
+) -> Result<AcpSessionTimelineSnapshot, String> {
+    ctx.acp_pool
+        .get_session_timeline(&session_id)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn acp_get_session_timeline(
+    ctx: State<'_, AppContext>,
+    session_id: String,
+) -> Result<Vec<AcpTimelineEntry>, String> {
+    ctx.bus
+        .acp_state()
+        .get_timeline(&session_id)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn acp_cancel_session(
+    ctx: State<'_, AppContext>,
+    session_id: String,
+) -> Result<bool, String> {
+    ctx.acp_pool
+        .cancel_session(&session_id)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn acp_respond_permission(
+    ctx: State<'_, AppContext>,
+    args: AcpRespondPermissionArgs,
+) -> Result<(), String> {
+    ctx.acp_pool
+        .respond_permission(&args.session_id, &args.request_id, args.decision)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn acp_disconnect_session(
+    ctx: State<'_, AppContext>,
+    session_id: String,
+) -> Result<bool, String> {
+    ctx.acp_pool
+        .disconnect_session(&session_id)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn acp_destroy_session(
+    ctx: State<'_, AppContext>,
+    session_id: String,
+) -> Result<bool, String> {
+    let _ = ctx.acp_pool.destroy_session(&session_id).await;
+    ctx.bus
+        .store()
+        .delete_acp_session(&session_id)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn acp_set_session_model(
+    ctx: State<'_, AppContext>,
+    args: AcpSetSessionModelArgs,
+) -> Result<AcpModelSetResult, String> {
+    ctx.acp_pool
+        .set_session_model(&args.session_id, &args.model_id)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn acp_set_session_permission_mode(
+    ctx: State<'_, AppContext>,
+    args: AcpSetPermissionModeArgs,
+) -> Result<bool, String> {
+    ctx.acp_pool
+        .set_session_permission_mode(&args.session_id, args.permission_mode)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
+#[tauri::command]
+pub async fn acp_sync_session_timeline(
+    ctx: State<'_, AppContext>,
+    args: AcpSyncSessionTimelineArgs,
+) -> Result<bool, String> {
+    ctx.acp_pool
+        .sync_session_timeline(&args.session_id, args.timeline)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
+#[tauri::command]
+pub async fn acp_archive_session(
+    ctx: State<'_, AppContext>,
+    args: AcpArchiveSessionArgs,
+) -> Result<Option<AcpSessionCardRecord>, String> {
+    ctx.acp_pool
+        .archive_session(&args.session_id, args.timeline)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn acp_restore_session(
+    ctx: State<'_, AppContext>,
+    args: AcpRestoreSessionArgs,
+) -> Result<Option<AcpSessionCardRecord>, String> {
+    ctx.acp_pool
+        .restore_session(&args.session_id, args.fallback_canvas_id.as_deref())
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn acp_list_recent_cwds(ctx: State<'_, AppContext>) -> Result<Vec<String>, String> {
+    ctx.bus
+        .store()
+        .load_acp_recent_cwds()
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn acp_remove_recent_cwd(
+    ctx: State<'_, AppContext>,
+    args: AcpRecentCwdArgs,
+) -> Result<Vec<String>, String> {
+    ctx.bus
+        .store()
+        .remove_acp_recent_cwd(&args.cwd, EventBus::now_ms())
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn acp_pick_directory(
+    app: AppHandle,
+    args: Option<AcpPickDirectoryArgs>,
+) -> Result<Option<String>, String> {
+    if app
+        .try_state::<tauri_plugin_dialog::Dialog<tauri::Wry>>()
+        .is_none()
+    {
+        return Err("system folder picker is unavailable".to_string());
+    }
+    let opts = args.unwrap_or_default();
+    let mut builder = app.dialog().file();
+    if let Some(title) = opts
+        .title
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        builder = builder.set_title(title);
+    }
+    if let Some(raw_dir) = opts
+        .default_path
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        let expanded = expand_tilde_path(raw_dir);
+        let p = PathBuf::from(&expanded);
+        if p.is_dir() {
+            builder = builder.set_directory(p);
+        }
+    } else {
+        let fallback = PathBuf::from(default_acp_cwd());
+        if fallback.is_dir() {
+            builder = builder.set_directory(fallback);
+        }
+    }
+    if let Some(window) = app.get_webview_window("main") {
+        builder = builder.set_parent(&window);
+    }
+
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    builder.pick_folder(move |selected| {
+        let resolved = selected
+            .and_then(|fp| fp.into_path().ok())
+            .map(|p| p.to_string_lossy().to_string());
+        let _ = tx.send(resolved);
+    });
+    rx.await
+        .map_err(|_| "folder picker closed unexpectedly".to_string())
+}
+
+#[tauri::command]
+pub async fn acp_status(
+    ctx: State<'_, AppContext>,
+    session_id: Option<String>,
+) -> Result<AcpStatusDto, String> {
+    let sid = session_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(DRAWER_SESSION_ID);
+    Ok(match ctx.acp_pool.session_status(sid).await {
+        Some(info) => AcpStatusDto {
+            connected: info.connected,
+            command: Some(info.engine),
+            session_id: Some(info.session_id),
+            mcp_url: info.mcp_url,
+        },
+        None => AcpStatusDto {
+            connected: false,
+            command: None,
+            session_id: None,
+            mcp_url: ctx.runtime.mcp_url.clone(),
+        },
+    })
+}
+
+fn is_non_project_gui_cwd(dir: &Path, exe_dir: Option<&Path>) -> bool {
+    if dir.parent().is_none() {
+        return true;
+    }
+    if exe_dir.is_some_and(|exe| exe == dir) {
+        return true;
+    }
+    let raw = dir.to_string_lossy();
+    let trimmed = raw.trim_end_matches(['/', '\\']);
+    trimmed
+        .rsplit(['/', '\\'])
+        .next()
+        .is_some_and(|n| n.eq_ignore_ascii_case("system32"))
+}
+
+fn resolve_acp_cwd(
+    requested: Option<String>,
+    current_dir: Option<PathBuf>,
+    exe_dir: Option<PathBuf>,
+    home_dir: Option<PathBuf>,
+) -> String {
+    if let Some(explicit) = requested.filter(|s| !s.trim().is_empty()) {
+        return explicit;
+    }
+    if let Some(cwd) = current_dir.as_ref() {
+        if !is_non_project_gui_cwd(cwd, exe_dir.as_deref()) {
+            return cwd.to_string_lossy().to_string();
+        }
+    }
+    home_dir
+        .or(current_dir)
+        .unwrap_or_else(|| PathBuf::from("."))
+        .to_string_lossy()
+        .to_string()
+}
+
+pub(super) fn default_acp_cwd() -> String {
+    let current_dir = std::env::current_dir().ok();
+    let exe_dir = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(Path::to_path_buf));
+    let home_dir = std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(PathBuf::from);
+    resolve_acp_cwd(None, current_dir, exe_dir, home_dir)
+}
+
+#[tauri::command]
+pub async fn acp_connect(
+    ctx: State<'_, AppContext>,
+    args: AcpConnectArgs,
+) -> Result<AcpStatusDto, String> {
+    let sid = args
+        .session_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(DRAWER_SESSION_ID)
+        .to_string();
+
+    let engine = infer_acp_engine(&args.command, &args.args)
+        .unwrap_or("custom")
+        .to_string();
+    let default_settings_cwd = desktop::load_or_default_settings(&ctx).default_cwd;
+    let cwd = args
+        .cwd
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(expand_tilde_path)
+        .or_else(|| {
+            default_settings_cwd
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(expand_tilde_path)
+        })
+        .unwrap_or_else(default_acp_cwd);
+    let (cmd, resolved_args) =
+        resolve_agent_command_for_engine(&engine, Some(&args.command), Some(&args.args))
+            .map_err(|e| e.to_string())?;
+
+    let active_canvas_id = desktop::load_or_default_settings(&ctx).active_canvas_id;
+    let _ = ctx.acp_pool.disconnect_session(&sid).await;
+    let info = ctx
+        .acp_pool
+        .connect_session_in_canvas(
+            AcpSessionSpec {
+                session_id: sid.clone(),
+                engine,
+                title: "ACP Drawer".into(),
+                command: Some(cmd),
+                args: resolved_args,
+                cwd,
+                interactive_permissions: false,
+                permission_mode: AcpPermissionMode::AutoSession,
+                ..AcpSessionSpec::default()
+            },
+            Some(&active_canvas_id),
+        )
+        .await
+        .map_err(|e| e.to_string())?;
+
+    Ok(AcpStatusDto {
+        connected: info.connected,
+        command: Some(args.command),
+        session_id: Some(info.session_id),
+        mcp_url: info.mcp_url,
+    })
+}
+
+#[tauri::command]
+pub async fn acp_prompt(
+    ctx: State<'_, AppContext>,
+    text: String,
+    session_id: Option<String>,
+    display_text: Option<String>,
+) -> Result<Value, String> {
+    let sid = session_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(DRAWER_SESSION_ID);
+    if sid == DRAWER_SESSION_ID {
+        let active_canvas_id = desktop::load_or_default_settings(&ctx).active_canvas_id;
+        ctx.acp_pool
+            .set_session_canvas(sid, &active_canvas_id)
+            .await;
+    }
+    ctx.acp_pool
+        .prompt_session_with_display(sid, &text, display_text.as_deref())
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn acp_disconnect(
+    ctx: State<'_, AppContext>,
+    session_id: Option<String>,
+) -> Result<(), String> {
+    let sid = session_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(DRAWER_SESSION_ID);
+    let _ = ctx.acp_pool.disconnect_session(sid).await;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::resolve_acp_cwd;
+    use std::path::PathBuf;
+
+    #[test]
+    fn acp_cwd_falls_back_to_home_for_packaged_gui_root_or_exe_dirs() {
+        let home = Some(PathBuf::from("/Users/tester"));
+        let exe_dir = Some(PathBuf::from("/Applications/Pulse Hub.app/Contents/MacOS"));
+
+        assert_eq!(
+            resolve_acp_cwd(
+                Some("/tmp/project".into()),
+                Some(PathBuf::from("/")),
+                exe_dir.clone(),
+                home.clone(),
+            ),
+            "/tmp/project"
+        );
+        assert_eq!(
+            resolve_acp_cwd(
+                None,
+                Some(PathBuf::from("/")),
+                exe_dir.clone(),
+                home.clone()
+            ),
+            "/Users/tester"
+        );
+        assert_eq!(
+            resolve_acp_cwd(None, exe_dir.clone(), exe_dir, home.clone()),
+            "/Users/tester"
+        );
+        assert_eq!(
+            resolve_acp_cwd(
+                None,
+                Some(PathBuf::from("C:\\Windows\\System32")),
+                None,
+                home.clone(),
+            ),
+            "/Users/tester"
+        );
+        assert_eq!(
+            resolve_acp_cwd(
+                None,
+                Some(PathBuf::from("/Users/tester/workspace")),
+                None,
+                home
+            ),
+            "/Users/tester/workspace"
+        );
+    }
+}

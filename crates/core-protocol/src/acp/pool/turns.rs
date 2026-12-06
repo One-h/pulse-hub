@@ -1,0 +1,906 @@
+use super::super::prompts::build_restored_context_prompt;
+use super::super::types::{
+    timeline_entry_to_snapshot_record, AcpCancelOutcome, AcpError, AcpEvent, AcpQueuedPromptItem,
+    AcpSendOutcome, AcpSessionTimelineSnapshot,
+};
+use super::session::{ManagedAcpSession, QueuedRoutedPrompt, QueuedTurnEntry};
+use super::AcpSessionPool;
+use core_bus::{AcpRouteDeliverer, AcpRouteDeliveryOutcome, BusError, EventBus};
+use serde_json::{json, Value};
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::sync::oneshot;
+use tracing::warn;
+use uuid::Uuid;
+use widget_pkg::{
+    strip_injected_acp_prompt_context, AcpDispatchSource, AcpRouteDispatchEvent, AcpSessionStatus,
+    AcpTimelineItem,
+};
+
+impl AcpSessionPool {
+    pub async fn send_prompt(
+        &self,
+        session_id: &str,
+        text: &str,
+        source: Option<AcpDispatchSource>,
+    ) -> Result<AcpSendOutcome, AcpError> {
+        self.send_prompt_with_display(session_id, text, None, source)
+            .await
+    }
+
+    pub async fn send_prompt_with_display(
+        &self,
+        session_id: &str,
+        text: &str,
+        display_text: Option<&str>,
+        source: Option<AcpDispatchSource>,
+    ) -> Result<AcpSendOutcome, AcpError> {
+        let clean = text.trim();
+        if clean.is_empty() {
+            return Err(AcpError::InvalidParams("prompt cannot be empty".into()));
+        }
+        let stored_prompt = display_text
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string)
+            .unwrap_or_else(|| strip_injected_acp_prompt_context(clean));
+        let display_val = if stored_prompt.is_empty() {
+            clean.to_string()
+        } else {
+            stored_prompt
+        };
+
+        let session = self.get_or_load_session(session_id).await?;
+        if session.destroyed.load(Ordering::SeqCst) {
+            return Err(AcpError::SessionNotFound(session_id.to_string()));
+        }
+
+        let prompt_id = format!("prompt-{}", &Uuid::new_v4().simple().to_string()[..12]);
+        let (engine, _, _) = session.snapshot_meta();
+        let mut ts = session.turn_state.lock().await;
+        if session.destroyed.load(Ordering::SeqCst) {
+            return Err(AcpError::SessionNotFound(session_id.to_string()));
+        }
+        if ts.active {
+            ts.queue.push_back(QueuedTurnEntry {
+                id: prompt_id.clone(),
+                wire_text: clean.to_string(),
+                display_text: display_val,
+                source,
+            });
+            let snapshot: Vec<AcpQueuedPromptItem> = ts
+                .queue
+                .iter()
+                .map(QueuedTurnEntry::to_public_item)
+                .collect();
+            drop(ts);
+            self.emit_event(
+                &session.session_id,
+                &engine,
+                AcpEvent::QueueUpdated {
+                    queued_prompts: snapshot,
+                },
+            );
+            return Ok(AcpSendOutcome {
+                ok: true,
+                session_id: session.session_id.clone(),
+                queued: true,
+                status: session.current_status(),
+                prompt_id,
+            });
+        }
+
+        ts.active = true;
+        drop(ts);
+
+        session.touch_active();
+        session.turn_cancelled.store(false, Ordering::SeqCst);
+        self.emit_user_prompt_recorded(&session, &engine, prompt_id.clone(), display_val, source);
+        Self::sync_status(
+            &self.bus,
+            &self.events_tx,
+            &self.event_seq,
+            &session,
+            AcpSessionStatus::Running,
+            None,
+            true,
+        );
+
+        let pool = self.clone();
+        let sess_clone = session.clone();
+        let text_owned = clean.to_string();
+        tokio::spawn(async move {
+            pool.run_turn_loop(sess_clone, text_owned).await;
+        });
+
+        Ok(AcpSendOutcome {
+            ok: true,
+            session_id: session.session_id.clone(),
+            queued: false,
+            status: AcpSessionStatus::Running,
+            prompt_id,
+        })
+    }
+
+    pub async fn remove_queued_prompt(
+        &self,
+        session_id: &str,
+        index: usize,
+    ) -> Result<bool, AcpError> {
+        let session = self.get_or_load_session(session_id).await?;
+        let (engine, _, _) = session.snapshot_meta();
+        let mut ts = session.turn_state.lock().await;
+        if index >= ts.queue.len() {
+            return Ok(false);
+        }
+        ts.queue.remove(index);
+        let snapshot: Vec<AcpQueuedPromptItem> = ts
+            .queue
+            .iter()
+            .map(QueuedTurnEntry::to_public_item)
+            .collect();
+        drop(ts);
+        self.emit_event(
+            &session.session_id,
+            &engine,
+            AcpEvent::QueueUpdated {
+                queued_prompts: snapshot,
+            },
+        );
+        Ok(true)
+    }
+
+    pub async fn run_queued_prompt(
+        &self,
+        session_id: &str,
+        index: usize,
+    ) -> Result<Option<AcpSendOutcome>, AcpError> {
+        let session = self.get_or_load_session(session_id).await?;
+        let (engine, _, _) = session.snapshot_meta();
+        let mut ts = session.turn_state.lock().await;
+        if ts.active || index >= ts.queue.len() {
+            return Ok(None);
+        }
+        let Some(item) = ts.queue.remove(index) else {
+            return Ok(None);
+        };
+        ts.active = true;
+        let snapshot: Vec<AcpQueuedPromptItem> = ts
+            .queue
+            .iter()
+            .map(QueuedTurnEntry::to_public_item)
+            .collect();
+        drop(ts);
+
+        self.emit_event(
+            &session.session_id,
+            &engine,
+            AcpEvent::QueueUpdated {
+                queued_prompts: snapshot,
+            },
+        );
+        session.touch_active();
+        session.turn_cancelled.store(false, Ordering::SeqCst);
+        self.emit_user_prompt_recorded(
+            &session,
+            &engine,
+            item.id.clone(),
+            item.display_text,
+            item.source,
+        );
+        Self::sync_status(
+            &self.bus,
+            &self.events_tx,
+            &self.event_seq,
+            &session,
+            AcpSessionStatus::Running,
+            None,
+            true,
+        );
+
+        let pool = self.clone();
+        let sess_clone = session.clone();
+        let prompt_id = item.id;
+        let text_owned = item.wire_text;
+        tokio::spawn(async move {
+            pool.run_turn_loop(sess_clone, text_owned).await;
+        });
+
+        Ok(Some(AcpSendOutcome {
+            ok: true,
+            session_id: session.session_id.clone(),
+            queued: false,
+            status: AcpSessionStatus::Running,
+            prompt_id,
+        }))
+    }
+
+    pub async fn get_session_timeline(
+        &self,
+        session_id: &str,
+    ) -> Result<AcpSessionTimelineSnapshot, AcpError> {
+        let session = self.get_or_load_session(session_id).await?;
+        let entries = self
+            .bus
+            .acp_state()
+            .get_timeline(&session.session_id)
+            .map_err(|e| AcpError::Rpc(e.to_string()))?;
+        let items = entries
+            .into_iter()
+            .map(timeline_entry_to_snapshot_record)
+            .collect();
+        let queued_prompts = session
+            .turn_state
+            .lock()
+            .await
+            .queue
+            .iter()
+            .map(QueuedTurnEntry::to_public_item)
+            .collect();
+        Ok(AcpSessionTimelineSnapshot {
+            session_id: session.session_id.clone(),
+            status: session.current_status(),
+            last_error: session.current_error(),
+            items,
+            queued_prompts,
+            last_seq: session.last_recorded_seq.load(Ordering::SeqCst),
+        })
+    }
+
+    pub(super) async fn run_turn_loop(
+        &self,
+        session: Arc<ManagedAcpSession>,
+        initial_text: String,
+    ) {
+        let mut current_text = initial_text;
+        loop {
+            let _ = self.run_single_turn(&session, &current_text).await;
+            let was_cancelled = session.turn_cancelled.load(Ordering::SeqCst);
+            let status_now = session.current_status();
+            let has_pending_perm = {
+                let client_opt = session
+                    .client
+                    .lock()
+                    .await
+                    .as_ref()
+                    .map(|h| h.client.clone());
+                match client_opt {
+                    Some(c) => c.has_pending_permissions().await,
+                    None => false,
+                }
+            };
+
+            let mut ts = session.turn_state.lock().await;
+            if session.destroyed.load(Ordering::SeqCst)
+                || was_cancelled
+                || has_pending_perm
+                || !matches!(status_now, AcpSessionStatus::Done | AcpSessionStatus::Idle)
+            {
+                ts.active = false;
+                session.turn_idle_notify.notify_waiters();
+                break;
+            }
+
+            if let Some(next_item) = ts.queue.pop_front() {
+                let snapshot: Vec<AcpQueuedPromptItem> = ts
+                    .queue
+                    .iter()
+                    .map(QueuedTurnEntry::to_public_item)
+                    .collect();
+                drop(ts);
+
+                let (engine, _, _) = session.snapshot_meta();
+                self.emit_event(
+                    &session.session_id,
+                    &engine,
+                    AcpEvent::QueueUpdated {
+                        queued_prompts: snapshot,
+                    },
+                );
+                session.touch_active();
+                session.turn_cancelled.store(false, Ordering::SeqCst);
+                self.emit_user_prompt_recorded(
+                    &session,
+                    &engine,
+                    next_item.id,
+                    next_item.display_text,
+                    next_item.source,
+                );
+                Self::sync_status(
+                    &self.bus,
+                    &self.events_tx,
+                    &self.event_seq,
+                    &session,
+                    AcpSessionStatus::Running,
+                    None,
+                    true,
+                );
+                current_text = next_item.wire_text;
+            } else {
+                ts.active = false;
+                session.turn_idle_notify.notify_waiters();
+                break;
+            }
+        }
+    }
+
+    async fn run_single_turn(
+        &self,
+        session: &Arc<ManagedAcpSession>,
+        text: &str,
+    ) -> Result<Value, AcpError> {
+        let _turn_guard = session.prompt_turn_lock.lock().await;
+        if session.destroyed.load(Ordering::SeqCst) {
+            return Err(AcpError::SessionNotFound(session.session_id.clone()));
+        }
+        if session.turn_cancelled.load(Ordering::SeqCst) {
+            self.bus.acp_state().flush_session(&session.session_id);
+            let (engine, _, _) = session.snapshot_meta();
+            self.emit_event_recorded(
+                session,
+                &engine,
+                AcpEvent::TurnFinished {
+                    stop_reason: "cancelled".into(),
+                },
+            );
+            Self::sync_status(
+                &self.bus,
+                &self.events_tx,
+                &self.event_seq,
+                session,
+                AcpSessionStatus::Idle,
+                None,
+                true,
+            );
+            return Ok(json!({ "stopReason": "cancelled" }));
+        }
+
+        session.touch_active();
+        if let Ok(mut buf) = session.turn_text.lock() {
+            buf.clear();
+        }
+
+        let (cancel_tx, mut cancel_rx) = oneshot::channel::<()>();
+        if let Ok(mut g) = session.cancel_tx.lock() {
+            *g = Some(cancel_tx);
+        }
+
+        let client = tokio::select! {
+            res = self.ensure_started(session) => match res {
+                Ok(c) => c,
+                Err(err) => {
+                    if let Ok(mut g) = session.cancel_tx.lock() {
+                        *g = None;
+                    }
+                    if session.turn_cancelled.load(Ordering::SeqCst) {
+                        self.bus.acp_state().flush_session(&session.session_id);
+                        let (engine, _, _) = session.snapshot_meta();
+                        self.emit_event_recorded(
+                            session,
+                            &engine,
+                            AcpEvent::TurnFinished {
+                                stop_reason: "cancelled".into(),
+                            },
+                        );
+                        Self::sync_status(
+                            &self.bus,
+                            &self.events_tx,
+                            &self.event_seq,
+                            session,
+                            AcpSessionStatus::Idle,
+                            None,
+                            true,
+                        );
+                        return Ok(json!({ "stopReason": "cancelled" }));
+                    }
+                    let msg = err.to_string();
+                    self.bus.acp_state().record_error(
+                        &session.session_id,
+                        &msg,
+                        &msg,
+                        EventBus::now_ms(),
+                    );
+                    let (engine, _, _) = session.snapshot_meta();
+                    self.emit_event_recorded(
+                        session,
+                        &engine,
+                        AcpEvent::Error {
+                            message: msg.clone(),
+                        },
+                    );
+                    Self::sync_status(
+                        &self.bus,
+                        &self.events_tx,
+                        &self.event_seq,
+                        session,
+                        AcpSessionStatus::Error,
+                        Some(msg),
+                        true,
+                    );
+                    return Err(err);
+                }
+            },
+            _ = &mut cancel_rx => {
+                if let Ok(mut g) = session.cancel_tx.lock() {
+                    *g = None;
+                }
+                if let Some(handle) = session.client.lock().await.take() {
+                    handle.forwarder.abort();
+                    let _ = handle.client.shutdown_ref().await;
+                }
+                self.bus.acp_state().set_connected(
+                    &session.session_id,
+                    false,
+                    EventBus::now_ms(),
+                );
+                self.bus.acp_state().flush_session(&session.session_id);
+                let (engine, _, _) = session.snapshot_meta();
+                self.emit_event_recorded(
+                    session,
+                    &engine,
+                    AcpEvent::TurnFinished {
+                        stop_reason: "cancelled".into(),
+                    },
+                );
+                Self::sync_status(
+                    &self.bus,
+                    &self.events_tx,
+                    &self.event_seq,
+                    session,
+                    AcpSessionStatus::Idle,
+                    None,
+                    true,
+                );
+                return Ok(json!({ "stopReason": "cancelled" }));
+            }
+        };
+
+        Self::sync_status(
+            &self.bus,
+            &self.events_tx,
+            &self.event_seq,
+            session,
+            AcpSessionStatus::Running,
+            None,
+            true,
+        );
+
+        let actual_prompt = if session
+            .needs_context_bootstrap
+            .swap(false, Ordering::SeqCst)
+        {
+            let mut prior = session.timeline_snapshot();
+            let clean_curr = strip_injected_acp_prompt_context(text);
+            if matches!(
+                prior.last(),
+                Some(AcpTimelineItem::User { text: last_txt, .. }) if last_txt.trim() == clean_curr
+            ) {
+                prior.pop();
+            }
+            if prior.is_empty() {
+                text.to_string()
+            } else {
+                build_restored_context_prompt(&prior, text)
+            }
+        } else {
+            text.to_string()
+        };
+
+        let prompt_fut = client.prompt(&actual_prompt);
+        tokio::pin!(prompt_fut);
+
+        let result = tokio::select! {
+            res = &mut prompt_fut => res,
+            _ = &mut cancel_rx => {
+                match tokio::time::timeout(Duration::from_millis(1200), &mut prompt_fut).await {
+                    Ok(res) => res,
+                    Err(_) => {
+                        if let Some(handle) = session.client.lock().await.take() {
+                            handle.forwarder.abort();
+                            let _ = handle.client.shutdown_ref().await;
+                        }
+                        self.bus.acp_state().set_connected(
+                            &session.session_id,
+                            false,
+                            EventBus::now_ms(),
+                        );
+                        self.bus.acp_state().flush_session(&session.session_id);
+                        let (engine, _, _) = session.snapshot_meta();
+                        self.emit_event_recorded(
+                            session,
+                            &engine,
+                            AcpEvent::TurnFinished {
+                                stop_reason: "cancelled".into(),
+                            },
+                        );
+                        Self::sync_status(
+                            &self.bus,
+                            &self.events_tx,
+                            &self.event_seq,
+                            session,
+                            AcpSessionStatus::Idle,
+                            None,
+                            true,
+                        );
+                        return Ok(json!({ "stopReason": "cancelled" }));
+                    }
+                }
+            }
+        };
+
+        if let Ok(mut g) = session.cancel_tx.lock() {
+            *g = None;
+        }
+        session.touch_active();
+
+        match result {
+            Ok(val) => {
+                let _ = tokio::time::timeout(
+                    Duration::from_millis(200),
+                    session.turn_settled_notify.notified(),
+                )
+                .await;
+                self.bus.acp_state().flush_session(&session.session_id);
+                Ok(val)
+            }
+            Err(err) => {
+                let was_cancelled = session.turn_cancelled.load(Ordering::SeqCst);
+                if was_cancelled {
+                    self.bus.acp_state().flush_session(&session.session_id);
+                    let (engine, _, _) = session.snapshot_meta();
+                    self.emit_event_recorded(
+                        session,
+                        &engine,
+                        AcpEvent::TurnFinished {
+                            stop_reason: "cancelled".into(),
+                        },
+                    );
+                    Self::sync_status(
+                        &self.bus,
+                        &self.events_tx,
+                        &self.event_seq,
+                        session,
+                        AcpSessionStatus::Idle,
+                        None,
+                        true,
+                    );
+                    return Ok(json!({ "stopReason": "cancelled" }));
+                }
+                let msg = err.to_string();
+                self.bus.acp_state().record_error(
+                    &session.session_id,
+                    &msg,
+                    &msg,
+                    EventBus::now_ms(),
+                );
+                let (engine, _, _) = session.snapshot_meta();
+                self.emit_event_recorded(
+                    session,
+                    &engine,
+                    AcpEvent::Error {
+                        message: msg.clone(),
+                    },
+                );
+                Self::sync_status(
+                    &self.bus,
+                    &self.events_tx,
+                    &self.event_seq,
+                    session,
+                    AcpSessionStatus::Error,
+                    Some(msg),
+                    true,
+                );
+                Err(err)
+            }
+        }
+    }
+
+    pub async fn prompt_session(&self, session_id: &str, text: &str) -> Result<Value, AcpError> {
+        self.prompt_session_internal(session_id, text, None, None)
+            .await
+    }
+
+    pub async fn prompt_session_with_display(
+        &self,
+        session_id: &str,
+        text: &str,
+        display_text: Option<&str>,
+    ) -> Result<Value, AcpError> {
+        self.prompt_session_internal(session_id, text, display_text, None)
+            .await
+    }
+
+    async fn prompt_session_internal(
+        &self,
+        session_id: &str,
+        text: &str,
+        display_text: Option<&str>,
+        source_label: Option<&str>,
+    ) -> Result<Value, AcpError> {
+        let session = self.get_or_load_session(session_id).await?;
+        if session.destroyed.load(Ordering::SeqCst) {
+            return Err(AcpError::SessionNotFound(session_id.to_string()));
+        }
+        {
+            let mut ts = session.turn_state.lock().await;
+            ts.active = true;
+        }
+        session.turn_cancelled.store(false, Ordering::SeqCst);
+
+        let stored_prompt = display_text
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string)
+            .unwrap_or_else(|| strip_injected_acp_prompt_context(text));
+        if !stored_prompt.is_empty() {
+            let now_ms = EventBus::now_ms();
+            let user_seq = self.event_seq.fetch_add(1, Ordering::Relaxed);
+            self.bus
+                .acp_state()
+                .append_user_prompt(&session.session_id, &stored_prompt, now_ms);
+            if let Some(label) = source_label {
+                let (engine, _, _) = session.snapshot_meta();
+                self.emit_event(
+                    &session.session_id,
+                    &engine,
+                    AcpEvent::UserPrompt {
+                        prompt_id: None,
+                        text: stored_prompt.clone(),
+                        source: None,
+                        source_label: Some(label.to_string()),
+                    },
+                );
+            }
+            session.record_timeline_item(AcpTimelineItem::User {
+                id: format!("{}-user-{user_seq}", session.session_id),
+                text: stored_prompt,
+                ts: now_ms,
+            });
+            let updated_tl = session.timeline_snapshot();
+            let _ = self.bus.store().update_acp_session_timeline(
+                &session.session_id,
+                &updated_tl,
+                now_ms,
+            );
+        }
+
+        let res = self.run_single_turn(&session, text).await;
+
+        let was_cancelled = session.turn_cancelled.load(Ordering::SeqCst);
+        let status_now = session.current_status();
+        let has_pending_perm = {
+            let client_opt = session
+                .client
+                .lock()
+                .await
+                .as_ref()
+                .map(|h| h.client.clone());
+            match client_opt {
+                Some(c) => c.has_pending_permissions().await,
+                None => false,
+            }
+        };
+
+        let mut next_queued: Option<QueuedTurnEntry> = None;
+        let mut queue_snapshot: Option<Vec<AcpQueuedPromptItem>> = None;
+        {
+            let mut ts = session.turn_state.lock().await;
+            if !session.destroyed.load(Ordering::SeqCst)
+                && !was_cancelled
+                && !has_pending_perm
+                && matches!(status_now, AcpSessionStatus::Done | AcpSessionStatus::Idle)
+            {
+                if let Some(item) = ts.queue.pop_front() {
+                    queue_snapshot = Some(
+                        ts.queue
+                            .iter()
+                            .map(QueuedTurnEntry::to_public_item)
+                            .collect(),
+                    );
+                    next_queued = Some(item);
+                } else {
+                    ts.active = false;
+                    session.turn_idle_notify.notify_waiters();
+                }
+            } else {
+                ts.active = false;
+                session.turn_idle_notify.notify_waiters();
+            }
+        }
+
+        if let (Some(item), Some(snapshot)) = (next_queued, queue_snapshot) {
+            let (engine, _, _) = session.snapshot_meta();
+            self.emit_event(
+                &session.session_id,
+                &engine,
+                AcpEvent::QueueUpdated {
+                    queued_prompts: snapshot,
+                },
+            );
+            session.touch_active();
+            session.turn_cancelled.store(false, Ordering::SeqCst);
+            self.emit_user_prompt_recorded(
+                &session,
+                &engine,
+                item.id,
+                item.display_text,
+                item.source,
+            );
+            Self::sync_status(
+                &self.bus,
+                &self.events_tx,
+                &self.event_seq,
+                &session,
+                AcpSessionStatus::Running,
+                None,
+                true,
+            );
+            let pool = self.clone();
+            let sess_clone = session.clone();
+            tokio::spawn(async move {
+                pool.run_turn_loop(sess_clone, item.wire_text).await;
+            });
+        }
+
+        res
+    }
+
+    pub async fn cancel_session_with_outcome(
+        &self,
+        session_id: &str,
+    ) -> Result<AcpCancelOutcome, AcpError> {
+        let session = self.get_or_load_session(session_id).await?;
+        let was_active = session.current_status() == AcpSessionStatus::Running
+            || session.turn_state.lock().await.active;
+        session.turn_cancelled.store(true, Ordering::SeqCst);
+
+        let cancel_sender = session.cancel_tx.lock().ok().and_then(|mut g| g.take());
+        let had_cancel = cancel_sender.is_some() || was_active;
+
+        let client_opt = session
+            .client
+            .lock()
+            .await
+            .as_ref()
+            .map(|h| h.client.clone());
+        if let Some(client) = client_opt {
+            let _ = client.cancel().await;
+        }
+        if let Some(tx) = cancel_sender {
+            let _ = tx.send(());
+        }
+
+        if had_cancel {
+            let _ = tokio::time::timeout(Duration::from_millis(1600), async {
+                loop {
+                    let notified = session.turn_idle_notify.notified();
+                    tokio::pin!(notified);
+                    notified.as_mut().enable();
+                    if !session.turn_state.lock().await.active {
+                        break;
+                    }
+                    notified.await;
+                }
+            })
+            .await;
+
+            if session.current_status() != AcpSessionStatus::Idle {
+                Self::sync_status(
+                    &self.bus,
+                    &self.events_tx,
+                    &self.event_seq,
+                    &session,
+                    AcpSessionStatus::Idle,
+                    None,
+                    true,
+                );
+            }
+        }
+
+        Ok(AcpCancelOutcome {
+            ok: true,
+            session_id: session.session_id.clone(),
+            cancelled: had_cancel,
+            status: session.current_status(),
+        })
+    }
+
+    pub async fn cancel_session(&self, session_id: &str) -> Result<bool, AcpError> {
+        Ok(self
+            .cancel_session_with_outcome(session_id)
+            .await?
+            .cancelled)
+    }
+
+    fn ensure_route_worker(
+        &self,
+        session: &Arc<ManagedAcpSession>,
+    ) -> Result<tokio::sync::mpsc::UnboundedSender<QueuedRoutedPrompt>, BusError> {
+        let mut guard = session
+            .route_tx
+            .lock()
+            .map_err(|_| BusError::LockPoisoned)?;
+        if let Some(tx) = guard.as_ref() {
+            if !tx.is_closed() {
+                return Ok(tx.clone());
+            }
+        }
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<QueuedRoutedPrompt>();
+        let pool = self.clone();
+        let session_id = session.session_id.clone();
+        tokio::spawn(async move {
+            while let Some(item) = rx.recv().await {
+                if let Err(err) = pool
+                    .prompt_session_internal(
+                        &session_id,
+                        &item.text,
+                        None,
+                        item.source_label.as_deref(),
+                    )
+                    .await
+                {
+                    warn!(
+                        session_id = %session_id,
+                        error = %err,
+                        "routed ACP session prompt turn failed"
+                    );
+                }
+            }
+        });
+        *guard = Some(tx.clone());
+        Ok(tx)
+    }
+}
+
+#[async_trait::async_trait]
+impl AcpRouteDeliverer for AcpSessionPool {
+    async fn deliver_routed_prompt(
+        &self,
+        dispatch: &AcpRouteDispatchEvent,
+    ) -> Result<AcpRouteDeliveryOutcome, BusError> {
+        let target_id = dispatch.target_session_id.trim();
+        if target_id.is_empty() {
+            return Err(BusError::InvalidCanvas(
+                "target ACP session ID cannot be empty".into(),
+            ));
+        }
+
+        if let Some(record) = self.bus.store().get_acp_session(target_id)? {
+            if record.archived || record.archived_at.is_some() || !record.visible {
+                return Err(BusError::InvalidCanvas(format!(
+                    "ACP session '{target_id}' is archived"
+                )));
+            }
+        }
+
+        let session = self
+            .get_or_load_session(target_id)
+            .await
+            .map_err(|err| BusError::InvalidCanvas(err.to_string()))?;
+
+        if session.destroyed.load(Ordering::SeqCst) {
+            return Err(BusError::InvalidCanvas(format!(
+                "ACP session '{target_id}' has been destroyed"
+            )));
+        }
+
+        self.ensure_started(&session)
+            .await
+            .map_err(|err| BusError::InvalidCanvas(err.to_string()))?;
+
+        let tx = self.ensure_route_worker(&session)?;
+        tx.send(QueuedRoutedPrompt {
+            text: dispatch.rendered_prompt.clone(),
+            source_label: Some(dispatch.rule_name.clone()),
+        })
+        .map_err(|_| {
+            BusError::InvalidCanvas(format!("ACP session '{target_id}' route worker is closed"))
+        })?;
+
+        let (_, title, _) = session.snapshot_meta();
+        Ok(AcpRouteDeliveryOutcome {
+            target_session_label: Some(title),
+        })
+    }
+}
