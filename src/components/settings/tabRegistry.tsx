@@ -82,6 +82,7 @@ export const SETTINGS_TAB_REGISTRY: readonly SettingsTabDescriptor[] = [
           await ctx.onRefreshNotificationData?.();
         }}
         onFocusWidget={(widgetId) => ctx.onFocusHighlightedWidget?.(widgetId)}
+        developerMode={ctx.developerMode}
         onNotify={ctx.onNotify}
       />
     ),
@@ -93,6 +94,7 @@ export const SETTINGS_TAB_REGISTRY: readonly SettingsTabDescriptor[] = [
       <WidgetGallery
         installedIds={ctx.installedWidgetIds}
         busyId={ctx.galleryBusyId}
+        developerMode={ctx.developerMode}
         onInstallWidget={ctx.onInstallBuiltinWidget}
         onInstallAll={ctx.onInstallAllBuiltinWidgets}
         onRemoveWidget={ctx.onRemoveBuiltinWidget}
@@ -101,7 +103,7 @@ export const SETTINGS_TAB_REGISTRY: readonly SettingsTabDescriptor[] = [
   },
   {
     id: 'agent',
-    label: 'Agent (ACP)',
+    label: 'AI 助手',
     render: (ctx) => <AgentTab {...ctx} />,
   },
   {

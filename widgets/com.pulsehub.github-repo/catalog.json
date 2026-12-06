@@ -1,21 +1,24 @@
 {
   "order": 6,
-  "title": "GitHub 仓库监控卡（Config 引擎示例）",
-  "description": "演示 required 待配置引导态、{{config:repoSlug}} URL 模板（锁定 api.github.com）、format: secret 密钥绑定与动态刷新周期。",
+  "title": "GitHub 仓库追踪",
+  "description": "持续关注开源项目的 Star、Issue 与动态。",
+  "permissionSummary": "仅联网访问 GitHub 公开数据",
   "sourceSummary": "http_poll (api.github.com)",
   "tokenNotes": "内置 required 校验与加密密钥选择，支持 enum、min/max 与外观覆盖颜色选择器",
   "i18n": {
     "zh-CN": {
-      "title": "GitHub 仓库监控卡（Config 引擎示例）",
-      "description": "演示 required 待配置引导态、{{config:repoSlug}} URL 模板（锁定 api.github.com）、format: secret 密钥绑定与动态刷新周期。",
+      "title": "GitHub 仓库追踪",
+      "description": "持续关注开源项目的 Star、Issue 与动态。",
       "sourceSummary": "HTTP 轮询 http_poll (api.github.com)",
-      "tokenNotes": "内置 required 校验与加密密钥选择，支持 enum、min/max 与外观覆盖颜色选择器"
+      "tokenNotes": "内置 required 校验与加密密钥选择，支持 enum、min/max 与外观覆盖颜色选择器",
+      "permissionSummary": "仅联网访问 GitHub 公开数据"
     },
     "en-US": {
-      "title": "GitHub Repo Monitor (Config Engine)",
-      "description": "Showcases required setup guidance, {{config:repoSlug}} URL templates locked to api.github.com, encrypted secret bindings, and dynamic intervals.",
+      "title": "GitHub Tracker",
+      "description": "Follow stars, open issues, and repo activity.",
       "sourceSummary": "http_poll (api.github.com)",
-      "tokenNotes": "Built-in required field validation, encrypted secret picker, enums, numeric bounds, and appearance color overrides"
+      "tokenNotes": "Built-in required field validation, encrypted secret picker, enums, numeric bounds, and appearance color overrides",
+      "permissionSummary": "Fetches public GitHub data only"
     }
   },
   "starter": false

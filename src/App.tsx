@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { loadPreviewCanvases } from './canvas-runtime/browserPreview';
 import {
@@ -12,11 +12,12 @@ import { BottomDock } from './components/BottomDock';
 import { EdgeDrawerResizeHandle } from './components/EdgeDrawerResizeHandle';
 import { FramelessTitleBar } from './components/FramelessTitleBar';
 import { HitlTray } from './components/HitlTray';
+import { HudToast } from './components/HudToast';
 import { HybridCanvas } from './components/HybridCanvas';
 import { SettingsModal, type SettingsTab } from './components/SettingsModal';
 import { WidgetConfigModal } from './components/WidgetConfigModal';
 import type { BusEvent, EdgeDirection, WidgetBundleDto } from './generated/protocol';
-import { useAgentSession, type ToastTone } from './hooks/useAgentSession';
+import { useAgentSession } from './hooks/useAgentSession';
 import { useBusEvents } from './hooks/useBusEvents';
 import { useCanvasState } from './hooks/useCanvasState';
 import { isTauriRuntime, useDesktopSettings } from './hooks/useDesktopSettings';
@@ -24,13 +25,13 @@ import { useEdgeSummon } from './hooks/useEdgeSummon';
 import { useHitlInbox } from './hooks/useHitlInbox';
 import { useNotifications } from './hooks/useNotifications';
 import { getDictionary, I18nProvider } from './i18n';
+import { useToast } from './hooks/useToast';
 import { getEdgeDirectionMeta } from './theme/desktopConfig';
-
-interface ToastState {
-  id: number;
-  message: string;
-  tone: ToastTone;
-}
+import {
+  DeveloperModeContext,
+  loadDeveloperMode,
+  saveDeveloperMode,
+} from './theme/developerMode';
 
 const EMPTY_WIDGET_CONFIG: Record<string, unknown> = {};
 
@@ -47,15 +48,17 @@ export const App: React.FC<AppProps> = ({
   initialActiveEdge = null,
   initialFramelessGlass,
 }) => {
-  const [toast, setToast] = useState<ToastState | null>(null);
+  const { toast, detailsExpanded, setDetailsExpanded, showToast, dismissToast } = useToast();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('appearance');
+  const [developerMode, setDeveloperMode] = useState<boolean>(() => loadDeveloperMode());
 
-  const showToast = useCallback((message: string, tone: ToastTone = 'info') => {
-    const id = Date.now() + Math.random();
-    setToast({ id, message, tone });
-    window.setTimeout(() => setToast((cur) => (cur?.id === id ? null : cur)), 3600);
-  }, []);
+  const handleToggleDeveloperMode = (enabled: boolean) => {
+    setDeveloperMode(enabled);
+    saveDeveloperMode(enabled);
+    const toasts = getDictionary().toasts;
+    showToast(enabled ? toasts.developerModeOn : toasts.developerModeOff);
+  };
 
   const initialCanvases = useMemo(
     () =>
@@ -225,12 +228,14 @@ export const App: React.FC<AppProps> = ({
         void desktop.handleUpdateDesktopSettings((prev) => ({ ...prev, locale }))
       }
     >
-    <div
-      className={`app-shell ${desktop.desktopSettings.framelessGlass ? 'glass-mode' : ''} ${
-        desktop.activeEdge ? `edge-drawer-mode edge-drawer-${desktop.activeEdge}` : ''
-      }`}
-      data-edge-mode={desktop.activeEdge ?? 'standard'}
-    >
+      <DeveloperModeContext.Provider value={developerMode}>
+        <div
+          className={`app-shell ${desktop.desktopSettings.framelessGlass ? 'glass-mode' : ''} ${
+            desktop.activeEdge ? `edge-drawer-mode edge-drawer-${desktop.activeEdge}` : ''
+          }`}
+          data-edge-mode={desktop.activeEdge ?? 'standard'}
+          data-developer-mode={developerMode ? 'true' : 'false'}
+        >
       {desktop.desktopSettings.framelessGlass && (
         <FramelessTitleBar
           closeToTray={desktop.desktopSettings.closeToTray}
@@ -323,11 +328,12 @@ export const App: React.FC<AppProps> = ({
         </nav>
       </header>
 
-      {toast && (
-        <div className={`hud-toast hud-toast-${toast.tone}`} role="status">
-          {toast.message}
-        </div>
-      )}
+      <HudToast
+        toast={toast}
+        detailsExpanded={detailsExpanded}
+        onToggleDetails={() => setDetailsExpanded((prev) => !prev)}
+        onDismiss={dismissToast}
+      />
 
       <HybridCanvas
         activeCanvasId={desktop.activeCanvasId}
@@ -339,9 +345,8 @@ export const App: React.FC<AppProps> = ({
         secretKeySet={canvas.secretKeySet}
         tokens={desktop.activeTheme}
         viewport={canvas.viewport}
-        toolMode={canvas.toolMode}
+        marqueeMode={canvas.marqueeMode}
         spaceHeld={canvas.spaceHeld}
-        effectiveMode={canvas.effectiveMode}
         windowHidden={desktop.windowHidden}
         lowPower={desktop.lowPower}
         pulseSignal={notifications.pulseSignal}
@@ -351,7 +356,7 @@ export const App: React.FC<AppProps> = ({
         runningActionKey={canvas.runningActionKey}
         lastActionOutcome={canvas.lastActionOutcome}
         onViewportChange={canvas.setViewport}
-        onChangeToolMode={canvas.setToolMode}
+        onChangeMarqueeMode={canvas.setMarqueeMode}
         onSpaceHeldChange={canvas.setSpaceHeld}
         onSelectionCountChange={canvas.setSelectedCount}
         onLayoutChange={canvas.handleLayoutChange}
@@ -422,7 +427,7 @@ export const App: React.FC<AppProps> = ({
 
       <BottomDock
         viewport={canvas.viewport}
-        effectiveMode={canvas.effectiveMode}
+        marqueeMode={canvas.marqueeMode}
         selectedCount={canvas.selectedCount}
         canvases={canvas.canvases}
         activeCanvasId={desktop.activeCanvasId}
@@ -432,7 +437,7 @@ export const App: React.FC<AppProps> = ({
         galleryBusyId={canvas.galleryBusyId}
         pulseTopologyEnabled={bus.pulseTopologyEnabled}
         onViewportChange={canvas.setViewport}
-        onChangeToolMode={canvas.setToolMode}
+        onToggleMarqueeMode={() => canvas.setMarqueeMode((prev) => !prev)}
         onResetViewport={() => canvas.setViewport({ offsetX: 0, offsetY: 0, scale: 1 })}
         onAutoLayout={(s) => void canvas.handleAutoLayout(s)}
         onTogglePulseTopology={() =>
@@ -506,6 +511,8 @@ export const App: React.FC<AppProps> = ({
         onRefreshNotificationData={notifications.refreshNotificationData}
         onFocusHighlightedWidget={notifications.handleFocusHighlightedWidget}
         pulseTopologyEnabled={bus.pulseTopologyEnabled}
+        developerMode={developerMode}
+        onToggleDeveloperMode={handleToggleDeveloperMode}
         onSelectTab={(nextTab) => {
           setSettingsTab(nextTab);
           if (nextTab === 'notifications') {
@@ -535,7 +542,8 @@ export const App: React.FC<AppProps> = ({
         onNotify={(msg) => showToast(msg)}
         onClose={() => setSettingsOpen(false)}
       />
-    </div>
+        </div>
+      </DeveloperModeContext.Provider>
     </I18nProvider>
   );
 };

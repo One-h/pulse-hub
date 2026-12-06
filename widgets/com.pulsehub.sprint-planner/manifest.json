@@ -50,7 +50,7 @@
   "i18n": {
     "zh-CN": {
       "name": "Sprint 日程微应用",
-      "description": "运行于隔离 HTML 沙箱的交互微应用，支持交互日历、待办持久化与 postMessage Action 确认流。",
+      "description": "轻量日程微应用，支持互动日历选择、每日待办持久化与一键状态同步。",
       "configSchema": {
         "sprintLabel": { "label": "冲刺徽章" },
         "showDone": { "label": "显示已完成任务" },
@@ -58,12 +58,12 @@
         "overrideAccent": { "label": "强调色覆盖" }
       },
       "actions": {
-        "sync-bus-health": "同步总线状态"
+        "sync-bus-health": "同步状态"
       }
     },
     "en-US": {
       "name": "Sprint Planner Micro-App",
-      "description": "Interactive HTML micro-app inside a sandboxed iframe supporting calendar selection, persisted tasks, and postMessage Action flows.",
+      "description": "Interactive schedule planner with calendar selection, saved daily tasks, and status sync.",
       "configSchema": {
         "sprintLabel": { "label": "Sprint Badge" },
         "showDone": { "label": "Show Completed Tasks" },
@@ -71,7 +71,7 @@
         "overrideAccent": { "label": "Accent Color Override" }
       },
       "actions": {
-        "sync-bus-health": "Sync Bus Health"
+        "sync-bus-health": "Sync Status"
       }
     }
   }

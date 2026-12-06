@@ -24,11 +24,11 @@
   "i18n": {
     "zh-CN": {
       "name": "专注番茄钟与工作室时钟",
-      "description": "高精度表盘与专注进度圆环，仅在收到 focus.timer 状态更新时过渡动画并自动停表 0 FPS。",
+      "description": "高精度表盘与专注进度圆环，仅在专注状态更新时平滑过渡，静止时自动进入低功耗省电状态。",
       "configSchema": {
         "focusMinutes": {
           "label": "默认专注时长 (分钟)",
-          "description": "未携带 totalSec 推送时使用的默认专注分钟数"
+          "description": "未指定倒计时总时长时使用的默认专注分钟数"
         },
         "overrideAccent": {
           "label": "强调色覆盖",
@@ -42,11 +42,11 @@
     },
     "en-US": {
       "name": "Focus Timer & Clock",
-      "description": "High-precision dial and focus progress ring that animates only on focus.timer updates and settles back to 0 FPS.",
+      "description": "High-precision dial and focus progress ring that animates smoothly on focus updates and saves power when idle.",
       "configSchema": {
         "focusMinutes": {
           "label": "Focus Minutes",
-          "description": "Default focus duration used when payloads omit totalSec"
+          "description": "Default focus duration used when no total duration is specified"
         },
         "overrideAccent": {
           "label": "Accent Color Override",

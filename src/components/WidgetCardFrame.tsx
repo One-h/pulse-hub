@@ -20,6 +20,7 @@ import {
   useI18n,
 } from '../i18n';
 import type { TargetWidgetContext } from '../theme/agentConfig';
+import { useDeveloperMode } from '../theme/developerMode';
 import type { DesignTokens } from '../theme/tokens';
 import { CanvasCard } from './CanvasCard';
 import { HtmlSandboxCard } from './HtmlSandboxCard';
@@ -73,6 +74,7 @@ interface WidgetCardFrameProps {
   onExportWidget: (widgetId: string) => void;
   onDeleteWidget: (widgetId: string) => void;
   onRequestUnhide?: () => void;
+  developerMode?: boolean;
 }
 
 export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
@@ -108,9 +110,11 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
   onExportWidget,
   onDeleteWidget,
   onRequestUnhide,
+  developerMode,
 }) => {
   const { resolvedLocale, t } = useI18n();
   const wf = t.widgetFrame;
+  const isDevMode = useDeveloperMode(developerMode);
   const id = bundle.package.manifest.id;
   const layout = bundle.layout;
   const widgetTitle = resolveWidgetName(bundle.package.manifest, resolvedLocale);
@@ -169,7 +173,10 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
       onPointerDown={(e) => onShiftSelectPointerDown(id, e)}
     >
       <div className="widget-drag-bar" onPointerDown={(e) => onDragStart(id, e)}>
-        <span className="widget-bar-title" title={widgetTitle}>
+        <span
+          className="widget-bar-title"
+          title={isDevMode ? `${widgetTitle} (${id})` : widgetTitle}
+        >
           {widgetTitle}
         </span>
         <div className="widget-bar-actions" onPointerDown={(e) => e.stopPropagation()}>
@@ -183,7 +190,9 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
               {wf.alertBadge}
             </button>
           )}
-          <span className="widget-kind-tag">{bundle.package.manifest.renderer}</span>
+          {isDevMode && (
+            <span className="widget-kind-tag">{bundle.package.manifest.renderer}</span>
+          )}
           {onOpenWidgetNotifications && bundle.package.manifest.topics.length > 0 && (
             <button
               type="button"
@@ -256,6 +265,7 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
           <WidgetSetupCard
             bundle={bundle}
             readiness={readiness}
+            developerMode={isDevMode}
             onConfigure={() => onOpenConfig(bundle)}
           />
         ) : bundle.package.manifest.renderer === 'canvas-worker' ? (
@@ -270,6 +280,7 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
             windowHidden={windowHidden}
             lowPower={lowPower}
             pointerEventsEnabled={cardPointerEventsEnabled}
+            developerMode={isDevMode}
             onRequestUnhide={onRequestUnhide}
             onPointerAction={(actionId) => {
               const action = actions.find((a) => a.id === actionId);
@@ -292,6 +303,7 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
             windowHidden={windowHidden}
             lowPower={lowPower}
             lastActionOutcome={lastActionOutcome}
+            developerMode={isDevMode}
             onStateUpdate={onSandboxStateUpdate}
             onTriggerActionById={onTriggerActionById}
           />
@@ -325,13 +337,18 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
               action.type === 'bus_publish'
                 ? `BUS ${action.topic ?? ''}`
                 : `${(action.method ?? 'POST').toUpperCase()} ${action.url ?? ''}`;
+            const confirmSuffix =
+              action.requiresConfirm !== false ? wf.actionRequiresConfirmSuffix : '';
+            const actionTitle = isDevMode
+              ? `${targetDesc}${confirmSuffix}`
+              : `${actionLabel}${confirmSuffix}`;
             return (
               <button
                 key={action.id}
                 type="button"
                 className={`widget-action-btn ${action.requiresConfirm !== false ? 'widget-action-confirm' : ''}`}
                 disabled={isPending}
-                title={`${targetDesc}${action.requiresConfirm !== false ? wf.actionRequiresConfirmSuffix : ''}`}
+                title={actionTitle}
                 onClick={() => onTriggerAction(bundle, action)}
               >
                 {isPending ? t.common.executing : actionLabel}

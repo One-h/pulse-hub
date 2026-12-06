@@ -10,6 +10,9 @@ import {
   getHotkeyPresets,
   keyboardEventToHotkey,
 } from '../../theme/desktopConfig';
+import { useDeveloperMode } from '../../theme/developerMode';
+import { formatErrorFeedback } from '../../theme/errorFeedback';
+import { InfoTip } from '../ui/InfoTip';
 import type { SettingsTabContext } from './types';
 
 export const DesktopTab: React.FC<SettingsTabContext> = ({
@@ -20,6 +23,7 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
   edgeHotkeys = null,
   edgeErrors = {},
   activeEdge = null,
+  developerMode,
   canvases,
   savingDesktop,
   applyDesktopPatch,
@@ -33,6 +37,7 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
   const { resolvedLocale, t } = useI18n();
   const dt = t.desktopTab;
   const hotkeyPresets = getHotkeyPresets(resolvedLocale);
+  const isDevMode = useDeveloperMode(developerMode);
   const [hotkeyDraft, setHotkeyDraft] = useState(desktopSettings.globalHotkey);
   const [recordingHotkey, setRecordingHotkey] = useState(false);
   const [edgeHotkeyDrafts, setEdgeHotkeyDrafts] = useState<Record<EdgeDirection, string>>(() => ({
@@ -112,8 +117,13 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
             <div className="setting-toggle-title">{dt.enableGlobalHotkeyTitle}</div>
             <div className="setting-toggle-desc">
               {dt.currentConfigPrefix}
-              <code>{desktopSettings.globalHotkey}</code> (
-              {formatHotkeyDisplay(desktopSettings.globalHotkey)})
+              {formatHotkeyDisplay(desktopSettings.globalHotkey)}
+              {isDevMode && (
+                <>
+                  {' '}
+                  (<code>{desktopSettings.globalHotkey}</code>)
+                </>
+              )}
             </div>
           </div>
           <input
@@ -182,12 +192,22 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
           </button>
         </div>
 
-        {hotkeyError && <div className="canvas-card-error">{hotkeyError}</div>}
+        {hotkeyError && (
+          <div className="canvas-card-error" title={isDevMode ? hotkeyError : undefined}>
+            {isDevMode
+              ? hotkeyError
+              : formatErrorFeedback(dt.hotkeyErrorSummary, hotkeyError, undefined, resolvedLocale)
+                  .summary}
+          </div>
+        )}
       </div>
 
       <div className="settings-section-box" data-testid="edge-summon-section">
         <div className="setting-row-between">
-          <div className="token-inspector-title">{dt.edgeSummonTitle}</div>
+          <div className="token-inspector-title" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <span>{dt.edgeSummonTitle}</span>
+            <InfoTip text={dt.edgeSummonTip} />
+          </div>
           {activeEdge && onSummonEdge && (
             <button
               type="button"
@@ -291,7 +311,7 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
                         setEdgeHotkeyDrafts((prev) => ({ ...prev, [dir]: val }));
                       }
                     }}
-                    placeholder={`${dt.edgePlaceholderPrefix}${meta.defaultHotkey}`}
+                    placeholder={`${dt.edgePlaceholderPrefix}${isDevMode ? meta.defaultHotkey : formatHotkeyDisplay(meta.defaultHotkey)}`}
                     aria-label={dirText.hotkeyInputAria}
                   />
                   <button
@@ -393,7 +413,18 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
                   </label>
                 </div>
 
-                {slotError && <div className="canvas-card-error edge-slot-error">{slotError}</div>}
+                {slotError && (
+                  <div className="canvas-card-error edge-slot-error" title={isDevMode ? slotError : undefined}>
+                    {isDevMode
+                      ? slotError
+                      : formatErrorFeedback(
+                          dt.edgeHotkeyErrorSummary,
+                          slotError,
+                          undefined,
+                          resolvedLocale,
+                        ).summary}
+                  </div>
+                )}
               </div>
             );
           })}
@@ -402,7 +433,10 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
 
       <div className="settings-section-box">
         <div className="setting-row-between">
-          <div className="token-inspector-title">{dt.traySectionTitle}</div>
+          <div className="token-inspector-title" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <span>{dt.traySectionTitle}</span>
+            <InfoTip text={dt.traySectionTip} />
+          </div>
           <button
             type="button"
             className="ghost-btn"
@@ -426,7 +460,7 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
                   onClick={() => onSwitchCanvas(c.id)}
                 >
                   <span>{resolveCanvasDisplayName(c, resolvedLocale)}</span>
-                  <code className="canvas-row-id">{c.id}</code>
+                  {isDevMode && <code className="canvas-row-id">{c.id}</code>}
                   {isActive && <span className="theme-active-pill">{dt.currentCanvasPill}</span>}
                 </button>
                 {c.id !== 'default' && (

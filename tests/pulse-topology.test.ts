@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { I18nProvider } from '../src/i18n';
 import {
+  coalesceCardArrivalPulses,
   collectVisibleWidgetNodes,
   computeBoxEdgeAnchor,
   computePulseBezierGeometry,
@@ -14,6 +15,7 @@ import {
   evaluateCubicBezier,
   extractSourceWidgetId,
   loadPulseTopologyEnabled,
+  MAX_CONCURRENT_ARRIVALS_PER_CARD,
   MAX_CONCURRENT_PULSES,
   projectRenderedBoxToScreen,
   PULSE_COALESCE_WINDOW_MS,
@@ -24,6 +26,7 @@ import {
   savePulseTopologyEnabled,
   type ActivePulseAnimation,
 } from '../src/canvas-runtime/pulseTopology';
+import { PULSE_TRAVEL_DURATION_MS } from '../src/canvas-runtime/pulseBeam';
 import { BottomDock } from '../src/components/BottomDock';
 import { SettingsModal } from '../src/components/SettingsModal';
 import type { BusEvent, CanvasLayoutItem, WidgetBundleDto } from '../src/generated/protocol';
@@ -313,6 +316,60 @@ describe('L1: Event Bus Topology Edge Derivation, Filtering & Burst Coalescing (
     expect(bounded).toHaveLength(MAX_CONCURRENT_PULSES);
     expect(bounded.some((p) => p.id === 1)).toBe(false); // expired pruned
     expect(bounded[bounded.length - 1]?.id).toBe(104); // newest retained
+
+    // Arrival sweep coalescing caps concurrent arrival sweeps per card at 1 (newest winner)
+    expect(MAX_CONCURRENT_ARRIVALS_PER_CARD).toBe(1);
+    const nowAtArrival = 1000 + PULSE_TRAVEL_DURATION_MS + 120;
+    const multiArrivalPulses: ActivePulseAnimation[] = [
+      {
+        id: 11,
+        key: 'hub->w1:system.pulse',
+        kind: 'hub-to-widget',
+        topic: 'system.pulse',
+        sourceWidgetId: null,
+        targetWidgetId: 'com.pulsehub.w1',
+        color: '#7c8cf8',
+        startedAtMs: 1000,
+        durationMs: PULSE_DURATION_MS,
+      },
+      {
+        id: 12,
+        key: 'hub->w1:ci.build',
+        kind: 'hub-to-widget',
+        topic: 'ci.build',
+        sourceWidgetId: null,
+        targetWidgetId: 'com.pulsehub.w1',
+        color: '#34d399',
+        startedAtMs: 1060,
+        durationMs: PULSE_DURATION_MS,
+      },
+      {
+        id: 13,
+        key: 'hub->w2:system.pulse',
+        kind: 'hub-to-widget',
+        topic: 'system.pulse',
+        sourceWidgetId: null,
+        targetWidgetId: 'com.pulsehub.w2',
+        color: '#7c8cf8',
+        startedAtMs: 1040,
+        durationMs: PULSE_DURATION_MS,
+      },
+      {
+        id: 14,
+        key: 'hub->w2:still-traveling',
+        kind: 'hub-to-widget',
+        topic: 'alerts.warn',
+        sourceWidgetId: null,
+        targetWidgetId: 'com.pulsehub.w2',
+        color: '#fbbf24',
+        startedAtMs: 1000 + PULSE_TRAVEL_DURATION_MS + 50,
+        durationMs: PULSE_DURATION_MS,
+      },
+    ];
+    const coalescedArrivals = coalesceCardArrivalPulses(multiArrivalPulses, nowAtArrival);
+    expect(coalescedArrivals.size).toBe(2);
+    expect(coalescedArrivals.get('com.pulsehub.w1')?.pulse.id).toBe(12);
+    expect(coalescedArrivals.get('com.pulsehub.w2')?.pulse.id).toBe(13);
   });
 
   it('aligns outer card bounds and cubic Bezier pulse endpoints under pan, zoom, and drag/resize overrides', () => {
@@ -471,13 +528,13 @@ describe('L1: Event Bus Topology Edge Derivation, Filtering & Burst Coalescing (
         }),
       ),
     );
-    expect(settingsHtml).toContain('Event Bus 脉冲连线');
-    expect(settingsHtml).toContain('aria-label="Event Bus 脉冲连线"');
+    expect(settingsHtml).toContain('实时脉冲连线');
+    expect(settingsHtml).toContain('aria-label="实时脉冲连线"');
 
     const dockHtml = renderToStaticMarkup(
       React.createElement(BottomDock, {
         viewport: { offsetX: 0, offsetY: 0, scale: 1 },
-        effectiveMode: 'select',
+        marqueeMode: false,
         selectedCount: 0,
         canvases: [{ id: 'default', name: '默认画布', sortOrder: 0 }],
         activeCanvasId: 'default',
@@ -485,7 +542,7 @@ describe('L1: Event Bus Topology Edge Derivation, Filtering & Burst Coalescing (
         galleryBusyId: null,
         pulseTopologyEnabled: true,
         onViewportChange: vi.fn(),
-        onChangeToolMode: vi.fn(),
+        onToggleMarqueeMode: vi.fn(),
         onResetViewport: vi.fn(),
         onAutoLayout: vi.fn(),
         onTogglePulseTopology: vi.fn(),
@@ -514,5 +571,9 @@ describe('L1: Event Bus Topology Edge Derivation, Filtering & Burst Coalescing (
     expect(pulseZ).toBeGreaterThanOrEqual(0);
     expect(stageZ).toBeGreaterThan(pulseZ);
     expect(css).toMatch(/@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*widget-frame-pulse/);
+    // Normal motion must not define .widget-frame::after shimmer or whole-border CSS box-shadow flash
+    const [normalMotionCss] = css.split(/@media\s*\(prefers-reduced-motion:\s*reduce\)/);
+    expect(normalMotionCss).not.toContain('widget-frame-pulse-arrival');
+    expect(normalMotionCss).not.toContain('.widget-frame::after');
   });
 });

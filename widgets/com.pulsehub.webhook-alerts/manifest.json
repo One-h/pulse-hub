@@ -66,7 +66,7 @@
   "i18n": {
     "zh-CN": {
       "name": "Webhook 与告警动态流",
-      "description": "结合 http_poll 本地网关健康探针与多主题推送流，汇总 CI 构建与告警时间线。",
+      "description": "结合本地服务健康检查与多主题推送，汇总构建进度与告警时间线。",
       "configSchema": {
         "maxItems": { "label": "最大展示条数" },
         "overrideBg": { "label": "背景色覆盖" },
@@ -76,7 +76,7 @@
       "notificationPresets": {
         "webhook-alert-wildcard": {
           "name": "Webhook 与告警推送直达提醒",
-          "description": "匹配所有 alerts.* 主题中的 warning/error 事件，实时通知并高亮告警卡",
+          "description": "匹配重要系统告警事件，实时通知并高亮告警卡",
           "title": "告警提醒 · {{title}}",
           "body": "{{detail}} ({{topic}})"
         }
@@ -84,7 +84,7 @@
     },
     "en-US": {
       "name": "Webhook & Alert Feed",
-      "description": "Combines a local gateway health http_poll probe with multi-topic push events to aggregate CI builds and alerts.",
+      "description": "Combines local service health checks with real-time notifications to aggregate CI builds and alerts.",
       "configSchema": {
         "maxItems": { "label": "Max Visible Items" },
         "overrideBg": { "label": "Background Color Override" },
@@ -94,7 +94,7 @@
       "notificationPresets": {
         "webhook-alert-wildcard": {
           "name": "Webhook & Alert Push Notification",
-          "description": "Matches warning/error events across alerts.* topics to send instant notifications and highlight the widget",
+          "description": "Matches important alert events to send instant notifications and highlight the widget",
           "title": "Alert · {{title}}",
           "body": "{{detail}} ({{topic}})"
         }

@@ -37,7 +37,7 @@
   "actions": [
     {
       "id": "bus-health",
-      "label": "总线探活",
+      "label": "健康检查",
       "type": "http_webhook",
       "url": "http://127.0.0.1:4820/api/v1/health",
       "method": "GET",
@@ -55,9 +55,9 @@
   "i18n": {
     "zh-CN": {
       "name": "系统与服务指标",
-      "description": "高信息密度结构化指标卡，展示原生 CPU 核心数、内存占用与 Push 延迟快照。",
+      "description": "高信息密度指标卡，展示本机 CPU 核心数、内存占用与实时延迟快照。",
       "actions": {
-        "bus-health": "总线探活",
+        "bus-health": "健康检查",
         "deep-probe": "重置采样"
       },
       "configSchema": {
@@ -72,9 +72,9 @@
     },
     "en-US": {
       "name": "System & Service Metrics",
-      "description": "High-density schema metrics card showing host CPU cores, memory utilization, and Push latency snapshots.",
+      "description": "High-density metrics card showing host CPU cores, memory utilization, and latency snapshots.",
       "actions": {
-        "bus-health": "Bus Health",
+        "bus-health": "Health Check",
         "deep-probe": "Reset Samples"
       },
       "configSchema": {

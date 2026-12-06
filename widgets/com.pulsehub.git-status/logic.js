@@ -92,7 +92,7 @@ export function onEvent(event, state, config, meta = {}) {
         { label: isZh ? '状态' : 'Status', value: isZh ? '当前目录不在 Git 仓库中' : 'Not inside a git working tree' },
       ],
       items: [],
-      footer: (isZh ? '本地命令 git' : 'local_command: git') + ' · ' + formatTime(event.ts),
+      footer: (isZh ? 'Git 仓库 · ' : 'Git Repo · ') + formatTime(event.ts),
       ...overrides,
     };
   }
@@ -221,7 +221,7 @@ export function onEvent(event, state, config, meta = {}) {
       },
     ],
     items,
-    footer: (isZh ? '本地命令: git (' : 'local_command: git (') + repoPath + ') · ' + formatTime(event.ts),
+    footer: 'Git (' + repoPath + ') · ' + formatTime(event.ts),
     ...overrides,
   };
 }

@@ -6,6 +6,8 @@ import { buildHtmlSandboxSrcdoc, scanHtmlSandboxStatic } from '../src/canvas-run
 import { BottomDock } from '../src/components/BottomDock';
 import { FramelessTitleBar } from '../src/components/FramelessTitleBar';
 import { HitlTray } from '../src/components/HitlTray';
+import { HudToast } from '../src/components/HudToast';
+import { InfoTip } from '../src/components/ui/InfoTip';
 import type { BusEvent, WidgetManifest } from '../src/generated/protocol';
 import {
   I18nProvider,
@@ -185,7 +187,7 @@ describe('L1: Core i18n Locale Resolution, Manifest Fallbacks & HTML Bridge', ()
           }),
           React.createElement(BottomDock, {
             viewport: { offsetX: 0, offsetY: 0, scale: 1 },
-            effectiveMode: 'select',
+            marqueeMode: false,
             selectedCount: 0,
             canvases: [
               { id: 'default', name: '默认画布', sortOrder: 0 },
@@ -195,7 +197,7 @@ describe('L1: Core i18n Locale Resolution, Manifest Fallbacks & HTML Bridge', ()
             bundles: [],
             galleryBusyId: null,
             onViewportChange: () => {},
-            onChangeToolMode: () => {},
+            onToggleMarqueeMode: () => {},
             onResetViewport: () => {},
             onAutoLayout: () => {},
             onSelectCanvas: () => {},
@@ -215,10 +217,29 @@ describe('L1: Core i18n Locale Resolution, Manifest Fallbacks & HTML Bridge', ()
             onDismissPresent: () => {},
             onClose: () => {},
           }),
+          React.createElement(HudToast, {
+            toast: {
+              id: 1,
+              tone: 'error',
+              message: 'Failed to save rule',
+              suggestion: 'Review the required fields',
+              technicalDetails: 'Serde error: missing cooldownSec',
+            },
+            detailsExpanded: true,
+            onToggleDetails: () => {},
+            onDismiss: () => {},
+          }),
+          React.createElement(InfoTip, {
+            text: 'Helpful tooltip guidance',
+            label: 'More information',
+          }),
         ),
       ),
     );
     expect(html).not.toMatch(CJK_RE);
+    for (const enEntry of getBuiltinWidgetCatalog('en-US')) {
+      expect(enEntry.permissionSummary ?? '').not.toMatch(CJK_RE);
+    }
   });
 });
 

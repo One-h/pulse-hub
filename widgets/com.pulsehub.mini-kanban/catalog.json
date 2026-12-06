@@ -1,24 +1,39 @@
 {
   "order": 12,
-  "title": "三列迷你看板微应用",
-  "description": "展示 html-sandbox 解锁的多列有状态微应用能力：Todo / Doing / Done 三列看板、优先级标签、行内快速添加与状态流转，联动发布 kanban.updated 总线事件。",
+  "title": "三列任务看板",
+  "description": "用待办、进行中、已完成三列直观管理日常任务。",
+  "permissionSummary": "纯本地运行，不发送网络请求",
   "sourceSummary": "Bus Action (kanban.updated) + Push (ci.build)",
   "tokenNotes": "零网络权限沙箱，实时同步 --ph-* Tokens 与窗口隐藏降功耗暂停",
-  "highlights": ["三列状态看板", "行内快添 & 优先级", "kanban.updated 总线同步"],
+  "highlights": [
+    "三列状态切换",
+    "行内快速新建",
+    "优先级标记"
+  ],
   "i18n": {
     "zh-CN": {
-      "title": "三列迷你看板微应用",
-      "description": "展示 html-sandbox 解锁的多列有状态微应用能力：待办 / 进行中 / 已完成三列看板、优先级标签、行内快速添加与状态流转，联动发布 kanban.updated 总线事件。",
+      "title": "三列任务看板",
+      "description": "用待办、进行中、已完成三列直观管理日常任务。",
       "sourceSummary": "总线 Action (kanban.updated) + 推送 (ci.build)",
       "tokenNotes": "零网络权限沙箱，实时同步 --ph-* Tokens 与窗口隐藏降功耗暂停",
-      "highlights": ["三列状态看板", "行内快添与优先级", "kanban.updated 总线同步"]
+      "highlights": [
+        "三列状态切换",
+        "行内快速新建",
+        "优先级标记"
+      ],
+      "permissionSummary": "纯本地运行，不发送网络请求"
     },
     "en-US": {
-      "title": "Mini Kanban Board Micro-App",
-      "description": "Stateful 3-column HTML sandbox board featuring Todo / Doing / Done lanes, priority badges, inline task creation, stage movement, and kanban.updated bus sync.",
+      "title": "Mini Kanban Board",
+      "description": "Organize tasks across Todo, Doing, and Done.",
       "sourceSummary": "Bus Action (kanban.updated) + Push (ci.build)",
       "tokenNotes": "Zero-network sandbox with live --ph-* token sync and hidden-window pause",
-      "highlights": ["3-Column Board", "Inline Add & Priority", "kanban.updated Bus Sync"]
+      "highlights": [
+        "3 Status Lanes",
+        "Quick Add",
+        "Priority Tags"
+      ],
+      "permissionSummary": "Runs locally with no network calls"
     }
   },
   "starter": false

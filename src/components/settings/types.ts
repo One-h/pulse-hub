@@ -61,9 +61,11 @@ export interface SettingsModalProps {
   onRefreshNotificationData?: () => Promise<void>;
   onFocusHighlightedWidget?: (widgetId: string) => void;
   pulseTopologyEnabled?: boolean;
+  developerMode?: boolean;
   onSelectTab: (tab: SettingsTab) => void;
   onSelectTheme: (id: ThemeId) => void;
   onTogglePulseTopology?: (enabled: boolean) => void;
+  onToggleDeveloperMode?: (enabled: boolean) => void;
   onUpdateDesktopSettings: (
     next: DesktopSettings | ((prev: DesktopSettings) => DesktopSettings),
     targetEdge?: EdgeDirection | null,

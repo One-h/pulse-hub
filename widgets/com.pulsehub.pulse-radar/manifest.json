@@ -72,7 +72,7 @@
   "i18n": {
     "zh-CN": {
       "name": "CPU 脉冲雷达",
-      "description": "本地原生 CPU 占用趋势波形与阈值告警脉冲，基于 OffscreenCanvas 沙箱按需渲染。",
+      "description": "本机 CPU 占用趋势波形与阈值告警脉冲，轻量高效按需绘制。",
       "configSchema": {
         "warnThreshold": {
           "label": "告警阈值 (%)",
@@ -97,7 +97,7 @@
     },
     "en-US": {
       "name": "CPU Pulse Radar",
-      "description": "Real-time host CPU waveform with threshold alert pulse, rendered on demand inside OffscreenCanvas.",
+      "description": "Real-time host CPU waveform with threshold alert pulse, rendered smoothly on demand.",
       "configSchema": {
         "warnThreshold": {
           "label": "Alert Threshold (%)",

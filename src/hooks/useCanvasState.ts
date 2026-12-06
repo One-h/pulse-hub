@@ -1,7 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { computeAutoLayout, type AutoLayoutStrategy } from '../canvas-runtime/AutoLayout';
-import type { CanvasInteractionMode } from '../canvas-runtime/canvasInteraction';
 import {
   buildPreviewSeedEvents,
   buildPreviewSeedInitialStates,
@@ -55,7 +54,7 @@ import type {
 import type { DesktopStateDto } from '../theme/desktopConfig';
 import { computeNextWidgetLayout } from '../widgets/builtinCatalog';
 import { buildSampleEventsForWidget } from '../widgets/previewRuntime';
-import type { ToastTone } from './useAgentSession';
+import type { ShowToastFn } from './useToast';
 import { isTauriRuntime } from './useDesktopSettings';
 
 function formatActionResponseSummary(response: unknown): string {
@@ -91,7 +90,7 @@ export interface UseCanvasStateParams {
   >;
   lastEventsRef: React.MutableRefObject<Record<string, BusEvent>>;
   recentTopicEventsRef: React.MutableRefObject<Record<string, BusEvent>>;
-  showToast: (message: string, tone?: ToastTone) => void;
+  showToast: ShowToastFn;
 }
 
 export function useCanvasState({
@@ -118,10 +117,9 @@ export function useCanvasState({
     offsetY: 0,
     scale: 1,
   });
-  const [toolMode, setToolMode] = useState<CanvasInteractionMode>('select');
+  const [marqueeMode, setMarqueeMode] = useState(false);
   const [spaceHeld, setSpaceHeld] = useState(false);
   const [selectedCount, setSelectedCount] = useState(0);
-  const effectiveMode: CanvasInteractionMode = toolMode === 'pan' || spaceHeld ? 'pan' : 'select';
 
   const [bundles, setBundles] = useState<WidgetBundleDto[]>([]);
   const bundlesRef = useRef<WidgetBundleDto[]>([]);
@@ -286,10 +284,7 @@ export function useCanvasState({
         applyDesktopSettings((prev) => ({ ...prev, activeCanvasId: fallback }));
       }
     } catch (err) {
-      showToast(
-        getDictionary().toasts.loadCanvasFailed(err instanceof Error ? err.message : String(err)),
-        'error',
-      );
+      showToast(getDictionary().toasts.loadCanvasFailed, 'error', { details: err });
     }
   }, [applyCanvases, applyDesktopSettings, canvasSyncRef, showToast]);
 
@@ -425,10 +420,7 @@ export function useCanvasState({
         }
       } catch (err) {
         if (!sync || sync.shouldApplyWidgetsResult(reqSeq, targetCanvasId)) {
-          showToast(
-            getDictionary().toasts.loadCardsFailed(err instanceof Error ? err.message : String(err)),
-            'error',
-          );
+          showToast(getDictionary().toasts.loadCardsFailed, 'error', { details: err });
         }
       }
     },
@@ -478,11 +470,7 @@ export function useCanvasState({
         if (!sync || sync.rollbackSwitchCanvas(switchSeq, prevSettings.activeCanvasId)) {
           commitDesktopSettingsState(prevSettings, desktopSettingsRef.current.activeCanvasId);
           void loadWidgets(prevSettings.activeCanvasId);
-          showToast(
-            getDictionary().toasts.switchCanvasFailed(
-              err instanceof Error ? err.message : String(err),
-            ),
-          );
+          showToast(getDictionary().toasts.switchCanvasFailed, 'error', { details: err });
         }
       }
     },
@@ -528,12 +516,7 @@ export function useCanvasState({
           await handleSwitchCanvas(created.id);
         }
       } catch (err) {
-        showToast(
-          getDictionary().toasts.createCanvasFailed(
-            err instanceof Error ? err.message : String(err),
-          ),
-          'error',
-        );
+        showToast(getDictionary().toasts.createCanvasFailed, 'error', { details: err });
       }
     },
     [
@@ -561,12 +544,7 @@ export function useCanvasState({
         await loadCanvases();
         showToast(getDictionary().toasts.renamedCanvas(clean), 'success');
       } catch (err) {
-        showToast(
-          getDictionary().toasts.renameCanvasFailed(
-            err instanceof Error ? err.message : String(err),
-          ),
-          'error',
-        );
+        showToast(getDictionary().toasts.renameCanvasFailed, 'error', { details: err });
       }
     },
     [applyCanvases, loadCanvases, showToast],
@@ -605,12 +583,7 @@ export function useCanvasState({
         );
         showToast(getDictionary().toasts.deletedCanvas(targetName));
       } catch (err) {
-        showToast(
-          getDictionary().toasts.deleteCanvasFailed(
-            err instanceof Error ? err.message : String(err),
-          ),
-          'error',
-        );
+        showToast(getDictionary().toasts.deleteCanvasFailed, 'error', { details: err });
       }
     },
     [
@@ -654,10 +627,7 @@ export function useCanvasState({
       try {
         await invoke('save_layout', { item });
       } catch (err) {
-        showToast(
-          getDictionary().toasts.addCardFailed(err instanceof Error ? err.message : String(err)),
-          'error',
-        );
+        showToast(getDictionary().toasts.addCardFailed, 'error', { details: err });
       }
     },
     [applyBundles, applyLayoutsByCanvas, desktopSettingsRef, showToast],
@@ -681,10 +651,7 @@ export function useCanvasState({
         await invoke('remove_widget_from_canvas', { canvasId: cid, widgetId });
         showToast(getDictionary().toasts.removedCardFromCanvas);
       } catch (err) {
-        showToast(
-          getDictionary().toasts.removeCardFailed(err instanceof Error ? err.message : String(err)),
-          'error',
-        );
+        showToast(getDictionary().toasts.removeCardFailed, 'error', { details: err });
       }
     },
     [applyBundles, applyLayoutsByCanvas, desktopSettingsRef, showToast],
@@ -777,9 +744,7 @@ export function useCanvasState({
           getDictionary().toasts.installedExampleCard(resolveWidgetName(pkg.manifest)),
         );
       } catch (err) {
-        showToast(
-          getDictionary().toasts.installFailed(err instanceof Error ? err.message : String(err)),
-        );
+        showToast(getDictionary().toasts.installFailed, 'error', { details: err });
       } finally {
         setGalleryBusyId(null);
       }
@@ -844,11 +809,7 @@ export function useCanvasState({
         }
         showToast(getDictionary().toasts.installedBatchCards(pkgs.length));
       } catch (err) {
-        showToast(
-          getDictionary().toasts.batchInstallFailed(
-            err instanceof Error ? err.message : String(err),
-          ),
-        );
+        showToast(getDictionary().toasts.batchInstallFailed, 'error', { details: err });
       } finally {
         setGalleryBusyId(null);
       }
@@ -893,12 +854,7 @@ export function useCanvasState({
           }
           showToast(getDictionary().toasts.arrangedLayout(strategy), 'success');
         } catch (err) {
-          showToast(
-            getDictionary().toasts.arrangeLayoutFailed(
-              err instanceof Error ? err.message : String(err),
-            ),
-            'error',
-          );
+          showToast(getDictionary().toasts.arrangeLayoutFailed, 'error', { details: err });
         }
         return;
       }
@@ -987,10 +943,7 @@ export function useCanvasState({
         const widgetTitle = bundle ? resolveWidgetName(bundle.package.manifest) : widgetId;
         showToast(getDictionary().toasts.savedWidgetConfig(widgetTitle), 'success');
       } catch (err) {
-        showToast(
-          getDictionary().toasts.saveConfigFailed(err instanceof Error ? err.message : String(err)),
-          'error',
-        );
+        showToast(getDictionary().toasts.saveConfigFailed, 'error', { details: err });
       } finally {
         setSavingConfig(false);
       }
@@ -1065,15 +1018,9 @@ export function useCanvasState({
         });
         const actionLabel = resolveWidgetActionLabel(bundle.package.manifest, action);
         if (action.type === 'bus_publish') {
-          showToast(
-            getDictionary().toasts.publishedToBus(action.topic ?? '', actionLabel),
-            'success',
-          );
+          showToast(getDictionary().toasts.publishedToBus(actionLabel), 'success');
         } else {
-          showToast(
-            getDictionary().toasts.actionSucceeded(actionLabel, result.status, summary),
-            'success',
-          );
+          showToast(getDictionary().toasts.actionSucceeded(actionLabel, summary), 'success');
         }
       } catch (err) {
         const errMsg = err instanceof Error ? err.message : String(err);
@@ -1086,7 +1033,7 @@ export function useCanvasState({
           ok: false,
           error: errMsg,
         });
-        showToast(getDictionary().toasts.actionFailed(actionLabel, errMsg), 'error');
+        showToast(getDictionary().toasts.actionFailed(actionLabel), 'error', { details: errMsg });
       } finally {
         setRunningActionKey((cur) => (cur === actionKey ? null : cur));
         setPendingAction(null);
@@ -1148,10 +1095,7 @@ export function useCanvasState({
         const exportedPath = await invoke<string>('export_widget_package', { widgetId });
         showToast(getDictionary().toasts.exportedPackage(exportedPath), 'success');
       } catch (err) {
-        showToast(
-          getDictionary().toasts.exportFailed(err instanceof Error ? err.message : String(err)),
-          'error',
-        );
+        showToast(getDictionary().toasts.exportFailed, 'error', { details: err });
       }
     },
     [showToast],
@@ -1159,21 +1103,20 @@ export function useCanvasState({
 
   const handleDeleteWidget = useCallback(
     async (widgetId: string) => {
-      const ok = window.confirm(getDictionary().toasts.deleteWidgetConfirm(widgetId));
+      const targetBundle = bundlesRef.current.find((b) => b.package.manifest.id === widgetId);
+      const targetName = targetBundle ? resolveWidgetName(targetBundle.package.manifest) : widgetId;
+      const toasts = getDictionary().toasts;
+      const ok = window.confirm(toasts.deleteWidgetConfirm(targetName));
       if (!ok) return;
       try {
         await removeWidgetCore(widgetId);
-        const { toasts } = getDictionary();
         showToast(
           isTauriRuntime()
-            ? toasts.deletedWidget(widgetId)
-            : toasts.removedPreviewWidget(widgetId),
+            ? toasts.deletedWidget(targetName)
+            : toasts.removedPreviewWidget(targetName),
         );
       } catch (err) {
-        showToast(
-          getDictionary().toasts.deleteFailed(err instanceof Error ? err.message : String(err)),
-          'error',
-        );
+        showToast(toasts.deleteFailed, 'error', { details: err });
       }
     },
     [removeWidgetCore, showToast],
@@ -1182,13 +1125,13 @@ export function useCanvasState({
   const handleRemoveBuiltinWidget = useCallback(
     async (widgetId: string) => {
       setGalleryBusyId(widgetId);
+      const targetBundle = bundlesRef.current.find((b) => b.package.manifest.id === widgetId);
+      const targetName = targetBundle ? resolveWidgetName(targetBundle.package.manifest) : widgetId;
       try {
         await removeWidgetCore(widgetId);
-        showToast(getDictionary().toasts.removedWidgetFromCanvas(widgetId));
+        showToast(getDictionary().toasts.removedWidgetFromCanvas(targetName));
       } catch (err) {
-        showToast(
-          getDictionary().toasts.removeCardFailed(err instanceof Error ? err.message : String(err)),
-        );
+        showToast(getDictionary().toasts.removeCardFailed, 'error', { details: err });
       } finally {
         setGalleryBusyId(null);
       }
@@ -1206,13 +1149,12 @@ export function useCanvasState({
     canvasesRef,
     viewport,
     setViewport,
-    toolMode,
-    setToolMode,
+    marqueeMode,
+    setMarqueeMode,
     spaceHeld,
     setSpaceHeld,
     selectedCount,
     setSelectedCount,
-    effectiveMode,
     bundles,
     bundlesRef,
     states,

@@ -37,7 +37,7 @@
   "i18n": {
     "zh-CN": {
       "name": "服务运维驾驶舱",
-      "description": "Rich Block Schema 示范卡片，组合 KPI、进度条、趋势图、状态矩阵、表格、日志、Markdown、图片与可持久化待办清单。",
+      "description": "集成指标卡片、进度趋势、状态矩阵、表格日志、Markdown 与可持久化待办清单的运维面板。",
       "configSchema": {
         "clusterName": { "label": "集群名称" },
         "overrideBg": { "label": "背景色覆盖" },
@@ -47,7 +47,7 @@
     },
     "en-US": {
       "name": "Service Ops Cockpit",
-      "description": "Rich Block Schema showcase combining KPIs, progress bars, sparklines, status matrix, table, log stream, Markdown, embedded image, and persisted checklist.",
+      "description": "Operations dashboard combining KPIs, progress bars, sparklines, status matrix, tables, logs, Markdown, and a persisted checklist.",
       "configSchema": {
         "clusterName": { "label": "Cluster Name" },
         "overrideBg": { "label": "Background Color Override" },

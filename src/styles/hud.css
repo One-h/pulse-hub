@@ -131,21 +131,11 @@
   color: var(--ph-text-secondary);
 }
 
-.canvas-mode-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 2px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--ph-canvas-bg) 55%, transparent);
-  border: 1px solid var(--ph-border);
-}
-
 .mode-btn {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 2px 7px;
+  padding: 3px 8px;
   border-radius: 999px;
   font-size: var(--ph-text-xs);
   font-weight: 500;

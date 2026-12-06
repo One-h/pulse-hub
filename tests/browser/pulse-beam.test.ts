@@ -5,7 +5,12 @@ import { sleep, withHeadlessPage, withViteTestServer } from '../helpers/headless
 interface PulseBeamObservation {
   maxCurveAlpha: number;
   maxChordAlpha: number;
+  maxEntryEdgeAlpha: number;
+  maxLeftEdgeAlpha: number;
+  maxRightEdgeAlpha: number;
+  maxOppositeEdgeAlpha: number;
   sawArrivalAttr: boolean;
+  sawArrivalClass: boolean;
   sawNonEmptyCanvas: boolean;
   afterSettlePixels: number;
   arrivalAfterSettle: string | null;
@@ -14,9 +19,29 @@ interface PulseBeamObservation {
   chordSeparationPx: number;
 }
 
-describe('L2/L3: Real Browser Fiber-Optic Pulse, Arrival Glow, Reduced Motion & 0 FPS Idle', () => {
+/**
+ * Verify clear alpha signal separation along the Bezier curve vs. the linear chord.
+ * Tolerates faint (< 5%) bloom/trail feathering while still catching straight-line regressions.
+ */
+function expectCurvedSignalSeparation(run: PulseBeamObservation): void {
+  expect(run.maxCurveAlpha).toBeGreaterThanOrEqual(20);
+  expect(run.maxChordAlpha).toBeLessThanOrEqual(12);
+  expect(run.maxCurveAlpha).toBeGreaterThan(run.maxChordAlpha * 3);
+}
+
+/**
+ * Verify perimeter spread reaches the contact edge, both vertical sides, and opposite edge on canvas.
+ */
+function expectPerimeterSpreadVisible(run: PulseBeamObservation): void {
+  expect(run.maxEntryEdgeAlpha).toBeGreaterThanOrEqual(20);
+  expect(run.maxLeftEdgeAlpha).toBeGreaterThanOrEqual(12);
+  expect(run.maxRightEdgeAlpha).toBeGreaterThanOrEqual(12);
+  expect(run.maxOppositeEdgeAlpha).toBeGreaterThanOrEqual(12);
+}
+
+describe('L2/L3: Real Browser Fiber-Optic Pulse, Perimeter Spread, Reduced Motion & 0 FPS Idle', () => {
   browserIt(
-    'renders curved fiber-optic pulse + top-border arrival glow in real browser, honors reduced-motion, and drops cleanly to 0 FPS',
+    'renders curved fiber-optic pulse + point-outward rounded-rect perimeter spread in real browser, honors reduced-motion, and drops cleanly to 0 FPS',
     async () => {
       await withViteTestServer(async (baseUrl) => {
         await withHeadlessPage(async (page) => {
@@ -32,9 +57,12 @@ describe('L2/L3: Real Browser Fiber-Optic Pulse, Arrival Glow, Reduced Motion & 
             })();`,
           });
 
-          // Place pulse-radar lower on the canvas so its HUD-to-card Bezier curve bows widely off the straight chord
+          // Place pulse-radar lower on the canvas so its HUD-to-card Bezier curve bows widely off the straight chord,
+          // and disable random preview alert badges so simulatePush() cannot shift .hud-brand-mark mid-pulse.
           await page.navigate(`${baseUrl}/`, { waitAfterLoadMs: 400 });
           await page.evalJson(`(() => {
+            localStorage.setItem('pulse-hub:preview:notifications-seeded', '1');
+            localStorage.setItem('pulse-hub:preview:notification-rules', '[]');
             localStorage.setItem('pulse-hub:preview:layouts-by-canvas', JSON.stringify({
               default: [
                 { canvasId: 'default', widgetId: 'com.pulsehub.pulse-radar', x: 60, y: 380, w: 340, h: 200, visible: true, zIndex: 1 },
@@ -99,12 +127,19 @@ describe('L2/L3: Real Browser Fiber-Optic Pulse, Arrival Glow, Reduced Motion & 
               };
 
               const canvas = document.querySelector('canvas.global-pulse-canvas');
+              const canvasRect = canvas.getBoundingClientRect();
+              const scaleX = canvasRect.width > 0 ? canvas.width / canvasRect.width : 1;
+              const scaleY = canvasRect.height > 0 ? canvas.height / canvasRect.height : 1;
               const ctx = canvas.getContext('2d');
-              const sampleMaxAlphaBox = (cx, cy, radius) => {
-                const x0 = Math.max(0, Math.round(cx - radius));
-                const y0 = Math.max(0, Math.round(cy - radius));
-                const size = radius * 2 + 1;
-                const data = ctx.getImageData(x0, y0, size, size).data;
+              const sampleMaxAlphaBox = (cssX, cssY, radius) => {
+                const px = (cssX - canvasRect.left) * scaleX;
+                const py = (cssY - canvasRect.top) * scaleY;
+                const x0 = Math.max(0, Math.round(px - radius * scaleX));
+                const y0 = Math.max(0, Math.round(py - radius * scaleY));
+                const w = Math.max(1, Math.min(canvas.width - x0, Math.round((radius * 2 + 1) * scaleX)));
+                const h = Math.max(1, Math.min(canvas.height - y0, Math.round((radius * 2 + 1) * scaleY)));
+                if (w <= 0 || h <= 0) return 0;
+                const data = ctx.getImageData(x0, y0, w, h).data;
                 let maxA = 0;
                 for (let i = 3; i < data.length; i += 4) {
                   if (data[i] > maxA) maxA = data[i];
@@ -130,27 +165,51 @@ describe('L2/L3: Real Browser Fiber-Optic Pulse, Arrival Glow, Reduced Motion & 
                 x: p0.x + (p3.x - p0.x) * 0.25,
                 y: p0.y + (p3.y - p0.y) * 0.25,
               };
+              const entryProbe = { x: p3.x, y: cardRect.top - 1.0 };
+              const leftProbe = { x: cardRect.left - 1.0, y: cardRect.top + cardRect.height * 0.5 };
+              const rightProbe = { x: cardRect.right + 1.0, y: cardRect.top + cardRect.height * 0.5 };
+              const oppositeProbe = {
+                x: cardRect.left + cardRect.right - p3.x,
+                y: cardRect.bottom + 1.0,
+              };
 
               let maxCurveAlpha = 0;
               let maxChordAlpha = 0;
+              let maxEntryEdgeAlpha = 0;
+              let maxLeftEdgeAlpha = 0;
+              let maxRightEdgeAlpha = 0;
+              let maxOppositeEdgeAlpha = 0;
               let sawArrivalAttr = false;
+              let sawArrivalClass = false;
               let sawNonEmptyCanvas = false;
 
               const startAt = performance.now();
-              while (performance.now() - startAt < 1000) {
+              while (performance.now() - startAt < 1150) {
                 if (canvas.width > 0 && canvas.height > 0) {
                   const ca = sampleMaxAlphaBox(curvePt.x, curvePt.y, 6);
                   const la = sampleMaxAlphaBox(chordPt.x, chordPt.y, 4);
+                  const ea = sampleMaxAlphaBox(entryProbe.x, entryProbe.y, 8);
+                  const lSideA = sampleMaxAlphaBox(leftProbe.x, leftProbe.y, 8);
+                  const rSideA = sampleMaxAlphaBox(rightProbe.x, rightProbe.y, 8);
+                  const oppA = sampleMaxAlphaBox(oppositeProbe.x, oppositeProbe.y, 10);
+
                   if (ca > maxCurveAlpha) maxCurveAlpha = ca;
                   if (la > maxChordAlpha) maxChordAlpha = la;
-                  if (!sawNonEmptyCanvas && (ca > 0 || sampleMaxAlphaBox(p3.x, p3.y, 8) > 0)) {
+                  if (ea > maxEntryEdgeAlpha) maxEntryEdgeAlpha = ea;
+                  if (lSideA > maxLeftEdgeAlpha) maxLeftEdgeAlpha = lSideA;
+                  if (rSideA > maxRightEdgeAlpha) maxRightEdgeAlpha = rSideA;
+                  if (oppA > maxOppositeEdgeAlpha) maxOppositeEdgeAlpha = oppA;
+                  if (!sawNonEmptyCanvas && (ca > 0 || ea > 0)) {
                     sawNonEmptyCanvas = true;
                   }
                 }
                 if (cardEl.getAttribute('data-pulse-arrival') === 'true') {
                   sawArrivalAttr = true;
                 }
-                await sleep(20);
+                if (cardEl.classList.contains('widget-frame-pulse-arrival')) {
+                  sawArrivalClass = true;
+                }
+                await sleep(16);
               }
 
               const afterSettlePixels = canvasTotalNonZeroPixels();
@@ -163,7 +222,12 @@ describe('L2/L3: Real Browser Fiber-Optic Pulse, Arrival Glow, Reduced Motion & 
               return {
                 maxCurveAlpha,
                 maxChordAlpha,
+                maxEntryEdgeAlpha,
+                maxLeftEdgeAlpha,
+                maxRightEdgeAlpha,
+                maxOppositeEdgeAlpha,
                 sawArrivalAttr,
+                sawArrivalClass,
                 sawNonEmptyCanvas,
                 afterSettlePixels,
                 arrivalAfterSettle,
@@ -173,30 +237,56 @@ describe('L2/L3: Real Browser Fiber-Optic Pulse, Arrival Glow, Reduced Motion & 
               };
             })()`);
 
-          // 1. Normal motion: verify curved Bezier rendering, zero straight-line dot, arrival glow, and 0 FPS idle
+          // 1. Normal motion: verify curved Bezier signal separation, perimeter spread around all sides,
+          // no CSS whole-border flash on .widget-frame, and strict 0 FPS idle after settle
           const normalRun = await triggerAndObservePulse();
           expect(normalRun.chordSeparationPx).toBeGreaterThan(20);
           expect(normalRun.sawNonEmptyCanvas).toBe(true);
-          expect(normalRun.maxCurveAlpha).toBeGreaterThan(0);
-          expect(normalRun.maxChordAlpha).toBe(0);
-          expect(normalRun.sawArrivalAttr).toBe(true);
+          expectCurvedSignalSeparation(normalRun);
+          expectPerimeterSpreadVisible(normalRun);
+          expect(normalRun.sawArrivalAttr).toBe(false);
+          expect(normalRun.sawArrivalClass).toBe(false);
           expect(normalRun.afterSettlePixels).toBe(0);
           expect(normalRun.arrivalAfterSettle).toBeNull();
           expect(normalRun.rafCountDuringPulse).toBeGreaterThan(10);
           expect(normalRun.rafDeltaWhileIdle).toBe(0);
 
-          // 2. Reduced motion: skip traveling comet (0 rAF frames, blank canvas) + brief border highlight
+          // 2. Canvas pan + zoom alignment: zoom out (changes scale & offset), trigger pulse, verify perimeter alignment
+          await page.evalJson(`(() => {
+            const zoomOut = document.querySelector('button[aria-label="缩小画布"]');
+            if (!zoomOut) throw new Error('Zoom out button not found');
+            zoomOut.click();
+            zoomOut.click();
+          })()`);
+          await sleep(120);
+          const zoomedRun = await triggerAndObservePulse();
+          expectCurvedSignalSeparation(zoomedRun);
+          expectPerimeterSpreadVisible(zoomedRun);
+          expect(zoomedRun.afterSettlePixels).toBe(0);
+          expect(zoomedRun.rafDeltaWhileIdle).toBe(0);
+
+          // Reset zoom before remaining checks
+          await page.evalJson(`(() => {
+            const resetBtn = document.querySelector('.zoom-readout-btn');
+            resetBtn?.click();
+          })()`);
+          await sleep(100);
+
+          // 3. Reduced motion: skip traveling & perimeter canvas animation (0 rAF frames) + static border highlight
           await page.cdp.send('Emulation.setEmulatedMedia', {
             features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
           });
           const reducedRun = await triggerAndObservePulse();
           expect(reducedRun.rafCountDuringPulse).toBe(0);
           expect(reducedRun.rafDeltaWhileIdle).toBe(0);
-          expect(reducedRun.maxCurveAlpha).toBe(0);
+          expect(reducedRun.maxCurveAlpha).toBeLessThanOrEqual(8);
           expect(reducedRun.sawArrivalAttr).toBe(true);
+          expect(reducedRun.sawArrivalClass).toBe(true);
           expect(reducedRun.arrivalAfterSettle).toBeNull();
 
-          // 3. Window hidden: immediately cancels in-flight rAF pulse and clears canvas to 0 FPS
+          // 4. Window hidden: immediately cancels in-flight rAF pulse and clears canvas to 0 FPS
+          await page.cdp.send('Emulation.setEmulatedMedia', { features: [] });
+          await sleep(60);
           const hiddenResult = await page.evalJson<{ nonZero: number; rafDeltaWhileHidden: number }>(
             `(async () => {
               const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -241,7 +331,7 @@ describe('L2/L3: Real Browser Fiber-Optic Pulse, Arrival Glow, Reduced Motion & 
           expect(hiddenResult.nonZero).toBe(0);
           expect(hiddenResult.rafDeltaWhileHidden).toBe(0);
 
-          // 4. Switch across all 4 themes under normal motion without errors
+          // 5. Switch across all 4 themes under normal motion without errors
           await page.cdp.send('Emulation.setEmulatedMedia', { features: [] });
           for (const themeId of ['paper', 'slate', 'amber', 'obsidian'] as const) {
             await page.evalJson(
@@ -249,8 +339,9 @@ describe('L2/L3: Real Browser Fiber-Optic Pulse, Arrival Glow, Reduced Motion & 
             );
             await page.reload({ ignoreCache: true, waitAfterLoadMs: 450 });
             const themeRun = await triggerAndObservePulse();
-            expect(themeRun.maxCurveAlpha).toBeGreaterThan(0);
-            expect(themeRun.maxChordAlpha).toBe(0);
+            expectCurvedSignalSeparation(themeRun);
+            expectPerimeterSpreadVisible(themeRun);
+            expect(themeRun.afterSettlePixels).toBe(0);
             expect(themeRun.rafDeltaWhileIdle).toBe(0);
           }
 

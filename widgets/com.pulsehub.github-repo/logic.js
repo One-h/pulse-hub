@@ -75,9 +75,7 @@ export function onEvent(event, state, config, meta = {}) {
         ],
       },
     ],
-    footer: isZh
-      ? '轮询 http_poll: api.github.com · 每 ' + intervalSec + ' 秒'
-      : 'http_poll: api.github.com · every ' + intervalSec + 's',
+    footer: isZh ? 'GitHub · 每 ' + intervalSec + ' 秒同步' : 'GitHub · Synced every ' + intervalSec + 's',
     overrideBg: p.overrideBg ?? state?.overrideBg ?? config?.overrideBg ?? null,
     overrideAccent: p.overrideAccent ?? state?.overrideAccent ?? config?.overrideAccent ?? null,
     overrideBorder: p.overrideBorder ?? state?.overrideBorder ?? config?.overrideBorder ?? null,

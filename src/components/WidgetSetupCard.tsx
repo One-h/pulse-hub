@@ -2,22 +2,25 @@ import React from 'react';
 import type { ConfigReadinessResult } from '../canvas-runtime/configSchema';
 import type { WidgetBundleDto } from '../generated/protocol';
 import { resolveWidgetName, useI18n } from '../i18n';
+import { useDeveloperMode } from '../theme/developerMode';
 
 interface WidgetSetupCardProps {
   bundle: WidgetBundleDto;
   readiness: ConfigReadinessResult;
+  developerMode?: boolean;
   onConfigure: () => void;
 }
 
 export const WidgetSetupCard: React.FC<WidgetSetupCardProps> = ({
   bundle,
   readiness,
+  developerMode,
   onConfigure,
 }) => {
   const { resolvedLocale, t } = useI18n();
   const ws = t.widgetSetup;
   const widgetTitle = resolveWidgetName(bundle.package.manifest, resolvedLocale);
-
+  const isDevMode = useDeveloperMode(developerMode);
   const issues = [
     ...readiness.missingRequiredFields.map((field) => ({
       key: field.key,
@@ -42,7 +45,7 @@ export const WidgetSetupCard: React.FC<WidgetSetupCardProps> = ({
     >
       <div className="widget-setup-header">
         <span className="widget-setup-badge">{ws.badgePending}</span>
-        {sourceCount > 0 && (
+        {isDevMode && sourceCount > 0 && (
           <span className="widget-setup-paused-tag">{ws.pausedSources(sourceCount)}</span>
         )}
       </div>
@@ -56,7 +59,7 @@ export const WidgetSetupCard: React.FC<WidgetSetupCardProps> = ({
         {issues.map((issue) => (
           <div key={issue.key} className="widget-setup-field-pill" title={issue.hint}>
             <span className="widget-setup-field-name">{issue.title}</span>
-            <code className="widget-setup-field-key">{issue.key}</code>
+            {isDevMode && <code className="widget-setup-field-key">{issue.key}</code>}
           </div>
         ))}
       </div>

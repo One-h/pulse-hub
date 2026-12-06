@@ -34,7 +34,7 @@
       "pollIntervalSec": {
         "type": "integer",
         "title": "刷新周期 (秒)",
-        "description": "执行 git status 检查的轮询间隔秒数",
+        "description": "自动刷新仓库状态的间隔秒数",
         "default": 15,
         "minimum": 2,
         "maximum": 3600
@@ -84,7 +84,7 @@
   "i18n": {
     "zh-CN": {
       "name": "Git 仓库状态监视卡",
-      "description": "通过声明式 local_command 安全执行 git status（支持 {{config:repoPath}} 与动态刷新周期），实时呈现分支与改动文件。",
+      "description": "本地执行 git status 查看当前分支与未提交改动文件，支持自定义路径与刷新周期。",
       "configSchema": {
         "repoPath": {
           "label": "本地仓库路径",
@@ -92,7 +92,7 @@
         },
         "pollIntervalSec": {
           "label": "刷新周期 (秒)",
-          "description": "执行 git status 检查的轮询间隔秒数"
+          "description": "自动刷新仓库状态的间隔秒数"
         },
         "maxFiles": {
           "label": "最大展示文件数",
@@ -122,7 +122,7 @@
     },
     "en-US": {
       "name": "Git Repository Status",
-      "description": "Runs git status safely via declarative local_command (with {{config:repoPath}} and configurable polling interval) to surface branch and dirty files.",
+      "description": "Safely checks git status with customizable repository path and refresh interval to surface current branch and modified files.",
       "configSchema": {
         "repoPath": {
           "label": "Repository Path",
@@ -130,7 +130,7 @@
         },
         "pollIntervalSec": {
           "label": "Refresh Interval (sec)",
-          "description": "Polling interval in seconds for git status checks"
+          "description": "Auto-refresh interval in seconds for checking repository status"
         },
         "maxFiles": {
           "label": "Max Visible Files",

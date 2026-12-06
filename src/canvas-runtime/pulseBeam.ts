@@ -97,15 +97,38 @@ export interface DrawFiberOpticPulseBeamParams {
   accentColor: string;
   mode: PulseThemeMode;
   steps?: number;
+  borderRadius?: number;
+  includePerimeterSpread?: boolean;
+}
+
+export interface RoundedRectMetrics {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  radius: number;
+  straightW: number;
+  straightH: number;
+  cornerArc: number;
+  perimeter: number;
+}
+
+export interface PerimeterSpreadBounds {
+  active: boolean;
+  spreadProgress: number;
+  tailDist: number;
+  headDist: number;
+  intensity: number;
 }
 
 export const PULSE_TRAVEL_DURATION_MS = 460;
-export const PULSE_ARRIVAL_DURATION_MS = 300;
+export const PULSE_ARRIVAL_DURATION_MS = 380;
 export const PULSE_TOTAL_DURATION_MS = PULSE_TRAVEL_DURATION_MS + PULSE_ARRIVAL_DURATION_MS;
 export const PULSE_COMET_SPAN = 0.2;
 export const PULSE_CURVE_STEPS = 20;
 export const MAX_CONCURRENT_PULSES = 12;
 export const PULSE_WIDGET_COALESCE_MS = 90;
+export const DEFAULT_CARD_CORNER_RADIUS_PX = 13;
 
 const DEFAULT_HUB_ORIGIN_Y = 34;
 const DEFAULT_ACCENT_RGB: RgbColor = { r: 124, g: 140, b: 248 };
@@ -595,148 +618,520 @@ export function drawFiberOpticComet(
   ctx.fill();
 }
 
+const PERIMETER_SPREAD_OUTSET_PX = 1.0;
+const PERIMETER_CORNER_STEPS = 6;
+const PERIMETER_CORE_BANDS = 7;
+const PERIMETER_HALO_BANDS = 5;
+const PERIMETER_CORE_LINE_WIDTH = 1.85;
+const PERIMETER_HALO_LINE_WIDTH = 3.8;
+
 /**
- * Draw the ~300ms perimeter arrival shimmer and localized entry bloom on the target card.
+ * Compute clamped corner radius and clockwise segment lengths for a rounded-rectangle perimeter.
  */
-export function drawCardArrivalGlow(
+export function computeRoundedRectMetrics(
+  rect: CardScreenRect,
+  borderRadius = DEFAULT_CARD_CORNER_RADIUS_PX,
+): RoundedRectMetrics {
+  const width = Number.isFinite(rect.width) ? Math.max(0, rect.width) : 0;
+  const height = Number.isFinite(rect.height) ? Math.max(0, rect.height) : 0;
+  const rawRadius = Number.isFinite(borderRadius) ? Math.max(0, borderRadius) : 0;
+  const radius = Math.min(rawRadius, width / 2, height / 2);
+  const straightW = Math.max(0, width - 2 * radius);
+  const straightH = Math.max(0, height - 2 * radius);
+  const cornerArc = (Math.PI / 2) * radius;
+  const perimeter = 2 * straightW + 2 * straightH + 4 * cornerArc;
+
+  return {
+    left: Number.isFinite(rect.left) ? rect.left : 0,
+    top: Number.isFinite(rect.top) ? rect.top : 0,
+    width,
+    height,
+    radius,
+    straightW,
+    straightH,
+    cornerArc,
+    perimeter,
+  };
+}
+
+/**
+ * Wrap any perimeter arc-length coordinate cleanly into `[0, perimeter)`.
+ */
+export function normalizePerimeterDistance(distance: number, perimeter: number): number {
+  if (!Number.isFinite(distance) || !Number.isFinite(perimeter) || perimeter <= 0) {
+    return 0;
+  }
+  const wrapped = ((distance % perimeter) + perimeter) % perimeter;
+  return wrapped >= perimeter || wrapped === 0 ? 0 : wrapped;
+}
+
+/**
+ * Evaluate exact screen coordinates on a rounded-rectangle perimeter at clockwise arc-length `distance`.
+ * Arc length `0` begins at `(left + radius, top)` and proceeds clockwise.
+ */
+export function evaluateRoundedRectPerimeter(
+  metrics: RoundedRectMetrics,
+  distance: number,
+): Point {
+  const { left, top, width, height, radius, straightW, straightH, cornerArc, perimeter } =
+    metrics;
+  if (perimeter <= 0) {
+    return { x: left, y: top };
+  }
+
+  let d = normalizePerimeterDistance(distance, perimeter);
+  const right = left + width;
+  const bottom = top + height;
+
+  // 1. Top straight
+  if (d <= straightW) {
+    return { x: left + radius + d, y: top };
+  }
+  d -= straightW;
+
+  // 2. Top-right corner arc (-pi/2 -> 0)
+  if (d <= cornerArc && radius > 0) {
+    const theta = -Math.PI / 2 + d / radius;
+    return {
+      x: right - radius + radius * Math.cos(theta),
+      y: top + radius + radius * Math.sin(theta),
+    };
+  }
+  d -= cornerArc;
+
+  // 3. Right straight
+  if (d <= straightH) {
+    return { x: right, y: top + radius + d };
+  }
+  d -= straightH;
+
+  // 4. Bottom-right corner arc (0 -> pi/2)
+  if (d <= cornerArc && radius > 0) {
+    const theta = d / radius;
+    return {
+      x: right - radius + radius * Math.cos(theta),
+      y: bottom - radius + radius * Math.sin(theta),
+    };
+  }
+  d -= cornerArc;
+
+  // 5. Bottom straight
+  if (d <= straightW) {
+    return { x: right - radius - d, y: bottom };
+  }
+  d -= straightW;
+
+  // 6. Bottom-left corner arc (pi/2 -> pi)
+  if (d <= cornerArc && radius > 0) {
+    const theta = Math.PI / 2 + d / radius;
+    return {
+      x: left + radius + radius * Math.cos(theta),
+      y: bottom - radius + radius * Math.sin(theta),
+    };
+  }
+  d -= cornerArc;
+
+  // 7. Left straight
+  if (d <= straightH) {
+    return { x: left, y: bottom - radius - d };
+  }
+  d -= straightH;
+
+  // 8. Top-left corner arc (pi -> 3pi/2)
+  if (radius > 0) {
+    const theta = Math.PI + Math.min(cornerArc, d) / radius;
+    return {
+      x: left + radius + radius * Math.cos(theta),
+      y: top + radius + radius * Math.sin(theta),
+    };
+  }
+  return { x: left + radius, y: top };
+}
+
+/**
+ * Project an arbitrary contact point `(entryX, entryY)` onto its closest clockwise arc-length
+ * parameter `s` in `[0, perimeter)` along the card's rounded-rectangle boundary.
+ */
+export function projectPointToRoundedRectPerimeter(
+  metrics: RoundedRectMetrics,
+  point: Point,
+): number {
+  const { left, top, width, height, radius, straightW, straightH, cornerArc, perimeter } =
+    metrics;
+  if (perimeter <= 0) return 0;
+
+  const right = left + width;
+  const bottom = top + height;
+  const ix0 = left + radius;
+  const ix1 = right - radius;
+  const iy0 = top + radius;
+  const iy1 = bottom - radius;
+
+  const qx = Math.min(ix1, Math.max(ix0, point.x));
+  const qy = Math.min(iy1, Math.max(iy0, point.y));
+  const dx = point.x - qx;
+  const dy = point.y - qy;
+
+  const l1 = straightW;
+  const l2 = l1 + cornerArc;
+  const l3 = l2 + straightH;
+  const l4 = l3 + cornerArc;
+  const l5 = l4 + straightW;
+  const l6 = l5 + cornerArc;
+  const l7 = l6 + straightH;
+
+  if (Math.abs(dx) > 1e-6 || Math.abs(dy) > 1e-6) {
+    if (Math.abs(dx) > 1e-6 && Math.abs(dy) > 1e-6) {
+      if (radius <= 0) {
+        if (dx > 0 && dy < 0) return l1;
+        if (dx > 0 && dy > 0) return l3;
+        if (dx < 0 && dy > 0) return l5;
+        return 0;
+      }
+      const theta = Math.atan2(dy, dx);
+      if (dx > 0 && dy < 0) {
+        const local = Math.min(cornerArc, Math.max(0, (theta + Math.PI / 2) * radius));
+        return normalizePerimeterDistance(l1 + local, perimeter);
+      }
+      if (dx > 0 && dy > 0) {
+        const local = Math.min(cornerArc, Math.max(0, theta * radius));
+        return normalizePerimeterDistance(l3 + local, perimeter);
+      }
+      if (dx < 0 && dy > 0) {
+        const local = Math.min(cornerArc, Math.max(0, (theta - Math.PI / 2) * radius));
+        return normalizePerimeterDistance(l5 + local, perimeter);
+      }
+      const local = Math.min(cornerArc, Math.max(0, (theta + Math.PI) * radius));
+      return normalizePerimeterDistance(l7 + local, perimeter);
+    }
+
+    if (dy < 0) {
+      return normalizePerimeterDistance(qx - ix0, perimeter);
+    }
+    if (dx > 0) {
+      return normalizePerimeterDistance(l2 + (qy - iy0), perimeter);
+    }
+    if (dy > 0) {
+      return normalizePerimeterDistance(l4 + (ix1 - qx), perimeter);
+    }
+    return normalizePerimeterDistance(l6 + (iy1 - qy), perimeter);
+  }
+
+  // Interior fallback: snap to nearest straight edge
+  const distTop = Math.abs(point.y - top);
+  const distRight = Math.abs(right - point.x);
+  const distBottom = Math.abs(bottom - point.y);
+  const distLeft = Math.abs(point.x - left);
+  const minDist = Math.min(distTop, distRight, distBottom, distLeft);
+
+  if (minDist === distTop) {
+    return normalizePerimeterDistance(qx - ix0, perimeter);
+  }
+  if (minDist === distRight) {
+    return normalizePerimeterDistance(l2 + (qy - iy0), perimeter);
+  }
+  if (minDist === distBottom) {
+    return normalizePerimeterDistance(l4 + (ix1 - qx), perimeter);
+  }
+  return normalizePerimeterDistance(l6 + (iy1 - qy), perimeter);
+}
+
+/**
+ * Sample ordered polyline vertices along a clockwise (`+1`) or counter-clockwise (`-1`) sub-arc
+ * `[startOffset, endOffset]` measured from `entryDistance` on the rounded-rectangle perimeter.
+ */
+export function sampleRoundedRectPerimeterArc(
+  metrics: RoundedRectMetrics,
+  entryDistance: number,
+  startOffset: number,
+  endOffset: number,
+  direction: 1 | -1,
+  cornerSteps = PERIMETER_CORNER_STEPS,
+): Point[] {
+  const { straightW, straightH, cornerArc, perimeter } = metrics;
+  if (perimeter <= 0) {
+    return [{ x: metrics.left, y: metrics.top }];
+  }
+
+  const a = Math.max(0, Math.min(startOffset, endOffset));
+  const b = Math.min(perimeter, Math.max(startOffset, endOffset));
+  if (b - a <= 1e-4) {
+    return [evaluateRoundedRectPerimeter(metrics, entryDistance + direction * a)];
+  }
+
+  const safeCornerSteps = Number.isFinite(cornerSteps)
+    ? Math.max(1, Math.floor(cornerSteps))
+    : PERIMETER_CORNER_STEPS;
+
+  const l1 = straightW;
+  const l2 = l1 + cornerArc;
+  const l3 = l2 + straightH;
+  const l4 = l3 + cornerArc;
+  const l5 = l4 + straightW;
+  const l6 = l5 + cornerArc;
+  const l7 = l6 + straightH;
+  const l8 = perimeter;
+
+  const stops: number[] = [0, l1, l2, l3, l4, l5, l6, l7];
+  if (cornerArc > 1e-4) {
+    const cornerRanges: ReadonlyArray<readonly [number, number]> = [
+      [l1, l2],
+      [l3, l4],
+      [l5, l6],
+      [l7, l8],
+    ];
+    for (const [cStart, cEnd] of cornerRanges) {
+      for (let step = 1; step < safeCornerSteps; step += 1) {
+        stops.push(cStart + ((cEnd - cStart) * step) / safeCornerSteps);
+      }
+    }
+  }
+
+  const normalizedEntry = normalizePerimeterDistance(entryDistance, perimeter);
+  const offsets: number[] = [a, b];
+  for (const k of [-1, 0, 1, 2]) {
+    for (const stop of stops) {
+      const u = direction * (stop + k * perimeter - normalizedEntry);
+      if (u > a + 1e-4 && u < b - 1e-4) {
+        offsets.push(u);
+      }
+    }
+  }
+
+  offsets.sort((u0, u1) => u0 - u1);
+  const points: Point[] = [];
+  let prevOffset = -Infinity;
+  for (const offset of offsets) {
+    if (offset - prevOffset <= 1e-4) continue;
+    prevOffset = offset;
+    points.push(evaluateRoundedRectPerimeter(metrics, normalizedEntry + direction * offset));
+  }
+  return points;
+}
+
+/**
+ * Compute bi-directional perimeter spread distances and smooth alpha envelope over `arrivalProgress`.
+ */
+export function computePerimeterSpreadBounds(
+  arrivalProgress: number,
+  perimeter: number,
+): PerimeterSpreadBounds {
+  const p = clamp01(arrivalProgress);
+  if (p <= 0 || p >= 1 || !Number.isFinite(perimeter) || perimeter <= 0) {
+    return {
+      active: false,
+      spreadProgress: p >= 1 ? 1 : 0,
+      tailDist: 0,
+      headDist: 0,
+      intensity: 0,
+    };
+  }
+
+  const spreadProgress = easeOutCubic(p);
+  const halfPerimeter = perimeter / 2;
+  const headDist = halfPerimeter * spreadProgress;
+  const tailRatio = p <= 0.14 ? 0 : Math.pow((p - 0.14) / 0.86, 1.5) * 0.94;
+  const tailDist = Math.min(headDist, halfPerimeter * tailRatio);
+
+  let intensity = 0;
+  if (p <= 0.14) {
+    intensity = easeOutCubic(p / 0.14);
+  } else {
+    const decay = (p - 0.14) / 0.86;
+    intensity = Math.max(0, 1 - decay * decay);
+  }
+
+  return {
+    active: intensity > 0.004 && headDist - tailDist > 0.5,
+    spreadProgress,
+    tailDist,
+    headDist,
+    intensity,
+  };
+}
+
+function strokePerimeterPolyline(
+  ctx: PulseCanvas2DContext,
+  points: readonly Point[],
+  strokeStyle: string,
+  lineWidth: number,
+  lineCap: CanvasLineCap,
+): void {
+  if (points.length < 2) return;
+  ctx.strokeStyle = strokeStyle;
+  ctx.lineWidth = lineWidth;
+  ctx.lineCap = lineCap;
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(points[0].x, points[0].y);
+  for (let i = 1; i < points.length; i += 1) {
+    ctx.lineTo(points[i].x, points[i].y);
+  }
+  ctx.stroke();
+}
+
+function drawPerimeterSpreadPass(
+  ctx: PulseCanvas2DContext,
+  metrics: RoundedRectMetrics,
+  entryDistance: number,
+  bounds: PerimeterSpreadBounds,
+  options: {
+    bands: number;
+    lineWidth: number;
+    baseAlpha: number;
+    alphaExponent: number;
+    colorExponent: number;
+    tailRgb: RgbColor;
+    headRgb: RgbColor;
+  },
+): void {
+  const span = bounds.headDist - bounds.tailDist;
+  for (const dir of [1, -1] as const) {
+    for (let k = 0; k < options.bands; k += 1) {
+      const u0 = k / options.bands;
+      const u1 = (k + 1) / options.bands;
+      const uMid = (u0 + u1) / 2;
+      const alpha = options.baseAlpha * bounds.intensity * Math.pow(uMid, options.alphaExponent);
+      if (alpha <= 0.005) continue;
+
+      const pts = sampleRoundedRectPerimeterArc(
+        metrics,
+        entryDistance,
+        bounds.tailDist + span * u0,
+        bounds.tailDist + span * u1,
+        dir,
+      );
+      const color = mixRgb(options.tailRgb, options.headRgb, Math.pow(uMid, options.colorExponent));
+      strokePerimeterPolyline(
+        ctx,
+        pts,
+        rgbaString(color, alpha),
+        options.lineWidth,
+        k === options.bands - 1 ? 'round' : 'butt',
+      );
+    }
+  }
+}
+
+/**
+ * Draw the point-outward bi-directional rounded-rectangle perimeter spread on arrival (`t = 1`).
+ * Uses crisp dual-layer strokes (1.85px core + 3.8px soft outer halo) with zero per-frame `shadowBlur`.
+ */
+export function drawCardPerimeterSpread(
   ctx: PulseCanvas2DContext,
   cardRect: CardScreenRect,
   entryPoint: number | Point,
   frameState: PulseFrameState,
   palette: PulsePalette,
   scale: number,
+  borderRadius?: number,
 ): void {
-  const intensity = clamp01(frameState.arrivalGlowIntensity);
-  if (intensity <= 0.005 || cardRect.width <= 4 || cardRect.height <= 4) return;
-
-  const safeScale = Number.isFinite(scale) && scale > 0 ? scale : 1;
-  const pt: Point =
-    typeof entryPoint === 'number'
-      ? { x: entryPoint, y: cardRect.top }
-      : entryPoint;
-
-  const distTop = Math.abs(pt.y - cardRect.top);
-  const distBottom = Math.abs(pt.y - (cardRect.top + cardRect.height));
-  const distLeft = Math.abs(pt.x - cardRect.left);
-  const distRight = Math.abs(pt.x - (cardRect.left + cardRect.width));
-  const isHorizontalEdge = Math.min(distTop, distBottom) <= Math.min(distLeft, distRight);
-
-  if (isHorizontalEdge) {
-    const inset = Math.min(cardRect.width * 0.15, Math.max(4, 12 * safeScale));
-    const leftEdge = cardRect.left + inset;
-    const rightEdge = cardRect.left + cardRect.width - inset;
-    if (rightEdge - leftEdge < 4) return;
-
-    const clampedEntryX = Math.min(rightEdge, Math.max(leftEdge, pt.x));
-    const edgeY = distTop <= distBottom ? cardRect.top + 0.5 : cardRect.top + cardRect.height - 0.5;
-    const usableHalf = Math.max(12, (rightEdge - leftEdge) / 2);
-    const shimmerHalfSpan = usableHalf * (0.42 + 0.58 * easeOutCubic(frameState.arrivalProgress));
-    const x0 = Math.max(leftEdge, clampedEntryX - shimmerHalfSpan);
-    const x1 = Math.min(rightEdge, clampedEntryX + shimmerHalfSpan);
-
-    if (x1 - x0 >= 2) {
-      const stopCenter = clamp01((clampedEntryX - x0) / (x1 - x0));
-      const stopLeft = Math.max(0, stopCenter * 0.65);
-      const stopRight = Math.min(1, stopCenter + (1 - stopCenter) * 0.35);
-
-      const haloGrad = ctx.createLinearGradient(x0, edgeY, x1, edgeY);
-      haloGrad.addColorStop(0, rgbaString(palette.accentRgb, 0));
-      haloGrad.addColorStop(stopCenter, rgbaString(palette.accentRgb, 0.34 * intensity));
-      haloGrad.addColorStop(1, rgbaString(palette.accentRgb, 0));
-      ctx.strokeStyle = haloGrad as CanvasGradient;
-      ctx.lineWidth = 4.5;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(x0, edgeY);
-      ctx.lineTo(x1, edgeY);
-      ctx.stroke();
-
-      const lineGrad = ctx.createLinearGradient(x0, edgeY, x1, edgeY);
-      lineGrad.addColorStop(0, rgbaString(palette.accentRgb, 0));
-      lineGrad.addColorStop(stopLeft, rgbaString(palette.accentRgb, 0.52 * intensity));
-      lineGrad.addColorStop(stopCenter, rgbaString(palette.shimmerCoreRgb, 0.95 * intensity));
-      lineGrad.addColorStop(stopRight, rgbaString(palette.accentRgb, 0.52 * intensity));
-      lineGrad.addColorStop(1, rgbaString(palette.accentRgb, 0));
-      ctx.strokeStyle = lineGrad as CanvasGradient;
-      ctx.lineWidth = 2;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(x0, edgeY);
-      ctx.lineTo(x1, edgeY);
-      ctx.stroke();
-    }
-
-    const entryBloomRadius = Math.min(34, Math.max(18, 26 * safeScale));
-    const entryBloom = ctx.createRadialGradient(
-      clampedEntryX,
-      edgeY,
-      0,
-      clampedEntryX,
-      edgeY,
-      entryBloomRadius,
-    );
-    entryBloom.addColorStop(0, rgbaString(palette.shimmerCoreRgb, 0.36 * intensity));
-    entryBloom.addColorStop(0.45, rgbaString(palette.accentRgb, 0.16 * intensity));
-    entryBloom.addColorStop(1, rgbaString(palette.accentRgb, 0));
-    ctx.fillStyle = entryBloom as CanvasGradient;
-    ctx.beginPath();
-    ctx.arc(clampedEntryX, edgeY, entryBloomRadius, 0, Math.PI * 2);
-    ctx.fill();
+  if (!frameState.active || !frameState.isArriving || cardRect.width <= 4 || cardRect.height <= 4) {
     return;
   }
 
-  const inset = Math.min(cardRect.height * 0.15, Math.max(4, 12 * safeScale));
-  const topEdge = cardRect.top + inset;
-  const bottomEdge = cardRect.top + cardRect.height - inset;
-  if (bottomEdge - topEdge < 4) return;
+  const safeScale = Number.isFinite(scale) && scale > 0 ? scale : 1;
+  const baseRadius =
+    borderRadius !== undefined && Number.isFinite(borderRadius)
+      ? Math.max(0, borderRadius)
+      : DEFAULT_CARD_CORNER_RADIUS_PX * safeScale;
 
-  const clampedEntryY = Math.min(bottomEdge, Math.max(topEdge, pt.y));
-  const edgeX = distLeft <= distRight ? cardRect.left + 0.5 : cardRect.left + cardRect.width - 0.5;
-  const usableHalf = Math.max(12, (bottomEdge - topEdge) / 2);
-  const shimmerHalfSpan = usableHalf * (0.42 + 0.58 * easeOutCubic(frameState.arrivalProgress));
-  const y0 = Math.max(topEdge, clampedEntryY - shimmerHalfSpan);
-  const y1 = Math.min(bottomEdge, clampedEntryY + shimmerHalfSpan);
+  // Hug the exterior edge of `.widget-frame` cleanly behind `.hybrid-canvas-stage`
+  const spreadRect: CardScreenRect = {
+    left: cardRect.left - PERIMETER_SPREAD_OUTSET_PX,
+    top: cardRect.top - PERIMETER_SPREAD_OUTSET_PX,
+    width: cardRect.width + PERIMETER_SPREAD_OUTSET_PX * 2,
+    height: cardRect.height + PERIMETER_SPREAD_OUTSET_PX * 2,
+  };
+  const metrics = computeRoundedRectMetrics(spreadRect, baseRadius + PERIMETER_SPREAD_OUTSET_PX);
+  const bounds = computePerimeterSpreadBounds(frameState.arrivalProgress, metrics.perimeter);
+  if (!bounds.active) return;
 
-  if (y1 - y0 >= 2) {
-    const stopCenter = clamp01((clampedEntryY - y0) / (y1 - y0));
-    const stopTop = Math.max(0, stopCenter * 0.65);
-    const stopBottom = Math.min(1, stopCenter + (1 - stopCenter) * 0.35);
+  const rawEntry: Point =
+    typeof entryPoint === 'number'
+      ? { x: entryPoint, y: cardRect.top }
+      : entryPoint;
+  const entryDistance = projectPointToRoundedRectPerimeter(metrics, rawEntry);
+  const isLight = palette.bloomAlpha < 0.3;
 
-    const lineGrad = ctx.createLinearGradient(edgeX, y0, edgeX, y1);
-    lineGrad.addColorStop(0, rgbaString(palette.accentRgb, 0));
-    lineGrad.addColorStop(stopTop, rgbaString(palette.accentRgb, 0.52 * intensity));
-    lineGrad.addColorStop(stopCenter, rgbaString(palette.shimmerCoreRgb, 0.95 * intensity));
-    lineGrad.addColorStop(stopBottom, rgbaString(palette.accentRgb, 0.52 * intensity));
-    lineGrad.addColorStop(1, rgbaString(palette.accentRgb, 0));
-    ctx.strokeStyle = lineGrad as CanvasGradient;
-    ctx.lineWidth = 2;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(edgeX, y0);
-    ctx.lineTo(edgeX, y1);
-    ctx.stroke();
+  // 1. Soft 3.8px outer halo pass (low alpha, no shadowBlur)
+  drawPerimeterSpreadPass(ctx, metrics, entryDistance, bounds, {
+    bands: PERIMETER_HALO_BANDS,
+    lineWidth: PERIMETER_HALO_LINE_WIDTH,
+    baseAlpha: isLight ? 0.36 : 0.34,
+    alphaExponent: 1.25,
+    colorExponent: 1.2,
+    tailRgb: palette.accentRgb,
+    headRgb: palette.bloomRgb,
+  });
+
+  // 2. Crisp 1.85px inner optical core pass
+  drawPerimeterSpreadPass(ctx, metrics, entryDistance, bounds, {
+    bands: PERIMETER_CORE_BANDS,
+    lineWidth: PERIMETER_CORE_LINE_WIDTH,
+    baseAlpha: isLight ? 0.94 : 0.96,
+    alphaExponent: 1.1,
+    colorExponent: 1.25,
+    tailRgb: palette.accentRgb,
+    headRgb: palette.shimmerCoreRgb,
+  });
+
+  // 3. Subtle contact spark at (entryX, entryY) during initial handoff (first 45% of arrival)
+  if (frameState.arrivalProgress < 0.45) {
+    const contactPt = evaluateRoundedRectPerimeter(metrics, entryDistance);
+    const sparkDecay = 1 - frameState.arrivalProgress / 0.45;
+    const sparkAlpha = sparkDecay * sparkDecay * bounds.intensity;
+    if (sparkAlpha > 0.01) {
+      const sparkRadius = Math.min(20, Math.max(10, 14 * safeScale));
+      const sparkGrad = ctx.createRadialGradient(
+        contactPt.x,
+        contactPt.y,
+        0,
+        contactPt.x,
+        contactPt.y,
+        sparkRadius,
+      );
+      sparkGrad.addColorStop(0, rgbaString(palette.shimmerCoreRgb, 0.42 * sparkAlpha));
+      sparkGrad.addColorStop(0.5, rgbaString(palette.accentRgb, 0.18 * sparkAlpha));
+      sparkGrad.addColorStop(1, rgbaString(palette.accentRgb, 0));
+      ctx.fillStyle = sparkGrad as CanvasGradient;
+      ctx.beginPath();
+      ctx.arc(contactPt.x, contactPt.y, sparkRadius, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
-  const entryBloomRadius = Math.min(34, Math.max(18, 26 * safeScale));
-  const entryBloom = ctx.createRadialGradient(
-    edgeX,
-    clampedEntryY,
-    0,
-    edgeX,
-    clampedEntryY,
-    entryBloomRadius,
-  );
-  entryBloom.addColorStop(0, rgbaString(palette.shimmerCoreRgb, 0.36 * intensity));
-  entryBloom.addColorStop(0.45, rgbaString(palette.accentRgb, 0.16 * intensity));
-  entryBloom.addColorStop(1, rgbaString(palette.accentRgb, 0));
-  ctx.fillStyle = entryBloom as CanvasGradient;
-  ctx.beginPath();
-  ctx.arc(edgeX, clampedEntryY, entryBloomRadius, 0, Math.PI * 2);
-  ctx.fill();
+  // 4. Subtle convergence kiss when both wavefronts meet at the antipodal edge
+  if (bounds.spreadProgress >= 0.88) {
+    const meetRamp = clamp01((bounds.spreadProgress - 0.88) / 0.12);
+    const meetAlpha = meetRamp * bounds.intensity;
+    if (meetAlpha > 0.01) {
+      const oppositePt = evaluateRoundedRectPerimeter(
+        metrics,
+        entryDistance + metrics.perimeter / 2,
+      );
+      const meetRadius = Math.min(16, Math.max(8, 11 * safeScale));
+      const meetGrad = ctx.createRadialGradient(
+        oppositePt.x,
+        oppositePt.y,
+        0,
+        oppositePt.x,
+        oppositePt.y,
+        meetRadius,
+      );
+      meetGrad.addColorStop(0, rgbaString(palette.shimmerCoreRgb, 0.42 * meetAlpha));
+      meetGrad.addColorStop(0.55, rgbaString(palette.accentRgb, 0.18 * meetAlpha));
+      meetGrad.addColorStop(1, rgbaString(palette.accentRgb, 0));
+      ctx.fillStyle = meetGrad as CanvasGradient;
+      ctx.beginPath();
+      ctx.arc(oppositePt.x, oppositePt.y, meetRadius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
 }
 
 /**
- * Render the complete fiber-optic pulse beam: faint guide track + tapered comet + arrival glow.
+ * Render the complete fiber-optic pulse beam: faint guide track + tapered comet + perimeter spread.
  */
 export function drawFiberOpticPulseBeam(
   ctx: PulseCanvas2DContext,
@@ -750,14 +1145,17 @@ export function drawFiberOpticPulseBeam(
     ctx.globalAlpha = 1;
     drawFiberOpticGuideTrack(ctx, params.curve, palette, params.frameState.guideOpacity);
     drawFiberOpticComet(ctx, params.curve, params.frameState, palette, params.steps);
-    drawCardArrivalGlow(
-      ctx,
-      params.cardRect,
-      params.curve[3],
-      params.frameState,
-      palette,
-      params.scale,
-    );
+    if (params.includePerimeterSpread !== false) {
+      drawCardPerimeterSpread(
+        ctx,
+        params.cardRect,
+        params.curve[3],
+        params.frameState,
+        palette,
+        params.scale,
+        params.borderRadius,
+      );
+    }
   } finally {
     ctx.restore();
   }

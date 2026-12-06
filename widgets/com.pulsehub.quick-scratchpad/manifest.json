@@ -57,7 +57,7 @@
   "i18n": {
     "zh-CN": {
       "name": "Markdown 速记便签",
-      "description": "运行于隔离 HTML 沙箱的单文件 Markdown 便签应用：支持编辑/预览切换、标签置顶、一键复制与 notes.updated 总线发布。",
+      "description": "单文件 Markdown 速记便签，支持编辑/预览切换、标签置顶、一键复制与片段同步。",
       "configSchema": {
         "badgeLabel": {
           "label": "便签徽章",
@@ -69,12 +69,12 @@
       },
       "actions": {
         "save_note": "保存笔记",
-        "publish_snippet": "发布片段到总线"
+        "publish_snippet": "同步片段到简报"
       }
     },
     "en-US": {
       "name": "Quick Scratchpad",
-      "description": "Sandboxed single-file Markdown scratchpad supporting live write/preview toggle, pinned tags, copy, and publishing snippets to notes.updated.",
+      "description": "Interactive Markdown scratchpad supporting write/preview toggle, pinned tabs, quick copy, and briefing sync.",
       "configSchema": {
         "badgeLabel": {
           "label": "Badge Label",
@@ -86,7 +86,7 @@
       },
       "actions": {
         "save_note": "Save Note",
-        "publish_snippet": "Publish Snippet to Bus"
+        "publish_snippet": "Sync Snippet to Briefing"
       }
     }
   }

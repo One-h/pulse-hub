@@ -3,8 +3,8 @@ import { invoke } from '@tauri-apps/api/core';
 import type { CanvasInfo, DesktopSettings, EdgeDirection } from '../generated/protocol';
 import { getDictionary, resolveCanvasDisplayName } from '../i18n';
 import { getEdgeDirectionMeta, type DesktopStateDto } from '../theme/desktopConfig';
-import type { ToastTone } from './useAgentSession';
 import { isTauriRuntime } from './useDesktopSettings';
+import type { ShowToastFn } from './useToast';
 
 interface EdgeDrawerResizeDto {
   edge: EdgeDirection;
@@ -24,7 +24,7 @@ export interface UseEdgeSummonParams {
   refreshDesktopState: () => Promise<DesktopStateDto | undefined>;
   setActiveEdge: React.Dispatch<React.SetStateAction<EdgeDirection | null>>;
   setSettingsOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  showToast: (message: string, tone?: ToastTone) => void;
+  showToast: ShowToastFn;
 }
 
 export function useEdgeSummon({
@@ -73,10 +73,7 @@ export function useEdgeSummon({
         setSettingsOpen(false);
         await refreshDesktopState();
       } catch (err) {
-        showToast(
-          getDictionary().toasts.edgeSummonFailed(err instanceof Error ? err.message : String(err)),
-          'error',
-        );
+        showToast(getDictionary().toasts.edgeSummonFailed, 'error', { details: err });
       }
     },
     [
@@ -143,10 +140,7 @@ export function useEdgeSummon({
         });
         commitEdgeSizePercentState(edge, res.sizePercent);
       } catch (err) {
-        showToast(
-          getDictionary().toasts.edgeResizeFailed(err instanceof Error ? err.message : String(err)),
-          'error',
-        );
+        showToast(getDictionary().toasts.edgeResizeFailed, 'error', { details: err });
       }
     },
     [commitEdgeSizePercentState, showToast],
@@ -166,10 +160,7 @@ export function useEdgeSummon({
         });
         commitEdgeSizePercentState(edge, res.sizePercent);
       } catch (err) {
-        showToast(
-          getDictionary().toasts.edgeResizeFailed(err instanceof Error ? err.message : String(err)),
-          'error',
-        );
+        showToast(getDictionary().toasts.edgeResizeFailed, 'error', { details: err });
       }
     },
     [commitEdgeSizePercentState, showToast],

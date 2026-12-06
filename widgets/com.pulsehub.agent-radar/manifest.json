@@ -33,7 +33,7 @@
       },
       "staleTtlSec": {
         "type": "integer",
-        "title": "Push 过期阈值 (秒)",
+        "title": "实时状态有效时长 (秒)",
         "default": 300,
         "minimum": 30,
         "maximum": 3600
@@ -47,10 +47,10 @@
   "i18n": {
     "zh-CN": {
       "name": "本地 AI Agent 任务雷达",
-      "description": "只读监控 Claude Code、Codex、AGY 与 OpenCode 的执行中与待回复任务数，支持 Push Hook 即时汇聚。",
+      "description": "只读查看 Claude Code、Codex、AGY 与 OpenCode 的执行中与待回复任务数，即时汇聚最新进展。",
       "configSchema": {
         "showAllEngines": { "label": "显示未安装引擎" },
-        "staleTtlSec": { "label": "Push 过期阈值 (秒)" },
+        "staleTtlSec": { "label": "实时状态有效时长 (秒)" },
         "overrideBg": { "label": "背景色覆盖" },
         "overrideAccent": { "label": "强调色覆盖" },
         "overrideBorder": { "label": "边框色覆盖" }
@@ -58,10 +58,10 @@
     },
     "en-US": {
       "name": "Local AI Agent Monitor",
-      "description": "Read-only radar monitoring running and waiting tasks across Claude Code, Codex, AGY, and OpenCode with instant Push Hook aggregation.",
+      "description": "Read-only radar monitoring running and waiting tasks across Claude Code, Codex, AGY, and OpenCode with instant updates.",
       "configSchema": {
         "showAllEngines": { "label": "Show Uninstalled Engines" },
-        "staleTtlSec": { "label": "Push Stale Threshold (sec)" },
+        "staleTtlSec": { "label": "Live Status TTL (sec)" },
         "overrideBg": { "label": "Background Color Override" },
         "overrideAccent": { "label": "Accent Color Override" },
         "overrideBorder": { "label": "Border Color Override" }

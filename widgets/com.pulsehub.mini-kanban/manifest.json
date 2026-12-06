@@ -57,7 +57,7 @@
   "i18n": {
     "zh-CN": {
       "name": "三列迷你看板",
-      "description": "运行于隔离 HTML 沙箱的多列有状态看板微应用：支持待办/进行中/已完成流转、优先级标签、快添与 kanban.updated 总线联动。",
+      "description": "三列待办看板应用，支持待办/进行中/已完成流转、优先级标签与快速新建任务。",
       "configSchema": {
         "boardTitle": {
           "label": "看板标题",
@@ -74,7 +74,7 @@
     },
     "en-US": {
       "name": "Mini Kanban Board",
-      "description": "Multi-column stateful Kanban micro-app inside a sandboxed iframe with Todo/Doing/Done transitions, priority tags, quick add, and kanban.updated sync.",
+      "description": "Multi-column Kanban board supporting Todo/Doing/Done transitions, priority tags, and quick task creation.",
       "configSchema": {
         "boardTitle": {
           "label": "Board Title",

@@ -2,17 +2,23 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import type { WidgetPackage } from '../../generated/protocol';
 import { resolveWidgetName, useI18n } from '../../i18n';
+import { useDeveloperMode } from '../../theme/developerMode';
+import { formatErrorFeedback } from '../../theme/errorFeedback';
+import { formatWidgetPermissionNotice } from '../../theme/uiCopy';
+import { CollapsibleDetails, InfoTip } from '../ui/InfoTip';
 import type { SettingsTabContext } from './types';
 
 export const ExtensionsTab: React.FC<SettingsTabContext> = ({
   runtime,
   desktopSettings,
+  developerMode,
   onWidgetInstalled,
   onSecretsChanged,
   onNotify,
 }) => {
   const { resolvedLocale, t } = useI18n();
   const ext = t.extensionsTab;
+  const isDevMode = useDeveloperMode(developerMode);
   const [secretKeys, setSecretKeys] = useState<string[]>([]);
   const [keyName, setKeyName] = useState('');
   const [secretValue, setSecretValue] = useState('');
@@ -49,7 +55,12 @@ export const ExtensionsTab: React.FC<SettingsTabContext> = ({
       await loadSecrets();
       onSecretsChanged?.();
     } catch (err) {
-      onNotify(ext.secretSaveFailedToast(err instanceof Error ? err.message : String(err)));
+      const fb = formatErrorFeedback(ext.secretSaveFailedSummary, err, undefined, resolvedLocale);
+      onNotify(
+        isDevMode && fb.technicalDetails
+          ? `${fb.summary}: ${fb.technicalDetails}`
+          : `${fb.summary} · ${fb.suggestion}`,
+      );
     }
   };
 
@@ -96,30 +107,46 @@ export const ExtensionsTab: React.FC<SettingsTabContext> = ({
     }
   };
 
+  const previewPermission = previewPkg
+    ? formatWidgetPermissionNotice(previewPkg.manifest, undefined, isDevMode, resolvedLocale)
+    : null;
+
   return (
     <div className="settings-stack">
       <div className="settings-section-box">
-        <div className="token-inspector-title">{ext.importTitle}</div>
+        <div className="token-inspector-title">
+          {isDevMode ? ext.importTitleDev : ext.importTitle}
+        </div>
         <input
           type="file"
           accept=".pulsewidget,.zip"
           disabled={!runtime}
           onChange={(e) => void handleFileChange(e)}
         />
-        {importError && <div className="canvas-card-error">{importError}</div>}
-        {previewPkg && (
+        {importError && (
+          <div className="canvas-card-error" title={isDevMode ? importError : undefined}>
+            {isDevMode
+              ? importError
+              : formatErrorFeedback(ext.importFailedSummary, importError, undefined, resolvedLocale)
+                  .summary}
+          </div>
+        )}
+        {previewPkg && previewPermission && (
           <div className="import-preview">
             <div>
-              <strong>{resolveWidgetName(previewPkg.manifest, resolvedLocale)}</strong> ({previewPkg.manifest.id})
+              <strong>{resolveWidgetName(previewPkg.manifest, resolvedLocale)}</strong>
+              {isDevMode && <span> ({previewPkg.manifest.id})</span>}
             </div>
-            <div>{ext.authorRendererLine(previewPkg.manifest.author, previewPkg.manifest.renderer)}</div>
             <div>
-              {ext.networkWhitelistLabel}
-              {previewPkg.manifest.permissions.network.length > 0
-                ? previewPkg.manifest.permissions.network.join(', ')
-                : ext.noNetworkPermission}
+              {ext.authorPrefix(previewPkg.manifest.author)}
+              {isDevMode && ext.rendererSuffix(previewPkg.manifest.renderer)}
             </div>
-            {previewPkg.manifest.permissions.commands &&
+            <div>
+              {ext.permissionSummaryPrefix}
+              {previewPermission.icon} {previewPermission.text}
+            </div>
+            {isDevMode &&
+              previewPkg.manifest.permissions.commands &&
               previewPkg.manifest.permissions.commands.length > 0 && (
                 <div style={{ color: 'var(--ph-warning)' }}>
                   <strong>{ext.commandPermissionWarning}</strong>
@@ -136,7 +163,7 @@ export const ExtensionsTab: React.FC<SettingsTabContext> = ({
                 disabled={busy}
                 onClick={() => void handleApproveInstall()}
               >
-                {busy ? t.common.installing : ext.approveAndInstall}
+                {busy ? t.widgetGallery.addingBusy : ext.approveAndInstall}
               </button>
             </div>
           </div>
@@ -144,12 +171,18 @@ export const ExtensionsTab: React.FC<SettingsTabContext> = ({
       </div>
 
       <div className="settings-section-box">
-        <div className="token-inspector-title">{ext.vaultTitle}</div>
-        <p className="modal-hint">
-          {ext.vaultDescPrefix}
-          <code>{'{{secret:key}}'}</code>
-          {ext.vaultDescSuffix}
-        </p>
+        <div className="token-inspector-title" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <span>{isDevMode ? ext.vaultTitleDev : ext.vaultTitle}</span>
+          <InfoTip text={ext.vaultTip} />
+        </div>
+        <p className="modal-hint">{ext.vaultDesc}</p>
+        {isDevMode && (
+          <CollapsibleDetails summary={ext.vaultDevSummary}>
+            {ext.vaultDescPrefix}
+            <code>{'{{secret:key}}'}</code>
+            {ext.vaultDescSuffix}
+          </CollapsibleDetails>
+        )}
         <form className="secret-form" onSubmit={(e) => void handleSaveSecret(e)}>
           <input
             value={keyName}
@@ -178,7 +211,7 @@ export const ExtensionsTab: React.FC<SettingsTabContext> = ({
           ) : (
             secretKeys.map((k) => (
               <div key={k} className="secret-row">
-                <code>{`{{secret:${k}}}`}</code>
+                {isDevMode ? <code>{`{{secret:${k}}}`}</code> : <span>🔒 {k}</span>}
                 <button
                   type="button"
                   className="danger-btn"

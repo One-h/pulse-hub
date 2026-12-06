@@ -55,9 +55,8 @@ export function onEvent(event, state, config, meta = {}) {
     }
     const statusLabel = formatGatewayStatus(gatewayStatus, isZh);
     return {
-      title: isZh ? 'Webhook 与告警流' : 'Webhook & Alert Stream',
-      subtitle:
-        (isZh ? '网关 ' : 'Gateway ') + statusLabel + ' · ' + gatewayVersion + ' (127.0.0.1:4820)',
+      title: isZh ? '构建与告警动态' : 'Builds & Alerts',
+      subtitle: (isZh ? '网关 ' : 'Gateway ') + statusLabel + ' · ' + gatewayVersion,
       badge: state?.badge || (isZh ? '监听中' : 'listening'),
       badgeTone: state?.badgeTone || 'success',
       gatewayStatus,
@@ -73,7 +72,7 @@ export function onEvent(event, state, config, meta = {}) {
         { label: isZh ? '事件计数' : 'Feed Events', value: String(prevTotal) },
       ],
       items: prevItems,
-      footer: (isZh ? '轮询探针 + 推送流 · ' : 'http_poll + push · ') + formatClock(event.ts),
+      footer: (isZh ? '已同步 · ' : 'Synced · ') + formatClock(event.ts),
       ...overrides,
     };
   }
@@ -159,7 +158,7 @@ export function onEvent(event, state, config, meta = {}) {
       },
     ],
     items: nextItems,
-    footer: (isZh ? '轮询探针 + 推送流 · ' : 'http_poll + push · ') + formatClock(event.ts),
+    footer: (isZh ? '已同步 · ' : 'Synced · ') + formatClock(event.ts),
     ...overrides,
   };
 }

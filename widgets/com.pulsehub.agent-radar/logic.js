@@ -426,7 +426,7 @@ export function onEvent(event, state, config, meta = {}) {
     subtitle: 'Claude Code · Codex · AGY · OpenCode',
     badge,
     badgeTone,
-    footer: (isZh ? 'Agent 采集器 · 更新于 ' : 'agent_monitor · updated ') + formatClock(nowMs),
+    footer: (isZh ? '更新于 ' : 'Updated ') + formatClock(nowMs),
     history: nextHistory,
     baseEngines,
     baseWaiting,

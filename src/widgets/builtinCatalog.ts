@@ -27,6 +27,7 @@ import {
 export interface BuiltinCatalogLocaleMeta {
   title?: string;
   description?: string;
+  permissionSummary?: string;
   sourceSummary?: string;
   tokenNotes?: string;
   highlights?: string[];
@@ -36,6 +37,7 @@ export interface BuiltinWidgetEntry {
   id: string;
   title: string;
   description: string;
+  permissionSummary?: string;
   sourceSummary: string;
   tokenNotes: string;
   highlights?: string[];
@@ -48,6 +50,7 @@ interface WidgetCatalogMeta {
   order?: number;
   title?: string;
   description?: string;
+  permissionSummary?: string;
   sourceSummary?: string;
   tokenNotes?: string;
   highlights?: string[];
@@ -114,7 +117,8 @@ function discoverBuiltinWidgets(): BuiltinWidgetEntry[] {
       entry: {
         id: manifest.id,
         title: meta.title ?? manifest.name,
-        description: meta.description ?? `${manifest.name} (${manifest.renderer})`,
+        description: meta.description ?? `${manifest.name}卡片`,
+        ...(meta.permissionSummary ? { permissionSummary: meta.permissionSummary } : {}),
         sourceSummary: meta.sourceSummary ?? deriveSourceSummary(manifest),
         tokenNotes: meta.tokenNotes ?? getDictionary('zh-CN').cards.builtinDefaultTokenNotes,
         ...(meta.highlights && meta.highlights.length > 0 ? { highlights: meta.highlights } : {}),
@@ -137,12 +141,14 @@ export function resolveCatalogEntry(
   locale: ResolvedLocale = getCurrentLocale(),
 ): BuiltinWidgetEntry {
   const metaBundle = resolveLocaleBundle(entry.i18n, locale);
-  const manifestTitleFallback = metaBundle?.title ?? entry.title;
-  const title = resolveWidgetName(entry.package.manifest, locale, manifestTitleFallback);
+  const title =
+    metaBundle?.title ??
+    resolveWidgetName(entry.package.manifest, locale, entry.title);
   const description =
     metaBundle?.description ??
     resolveWidgetDescription(entry.package.manifest, locale, entry.description) ??
     entry.description;
+  const permissionSummary = metaBundle?.permissionSummary ?? entry.permissionSummary;
   const sourceSummary = metaBundle?.sourceSummary ?? entry.sourceSummary;
   const tokenNotes =
     metaBundle?.tokenNotes ??
@@ -155,6 +161,7 @@ export function resolveCatalogEntry(
     ...entry,
     title,
     description,
+    ...(permissionSummary ? { permissionSummary } : {}),
     sourceSummary,
     tokenNotes,
     ...(highlights ? { highlights } : {}),

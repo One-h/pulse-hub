@@ -1,6 +1,8 @@
 import React from 'react';
 import type { ActionSpec, WidgetBundleDto } from '../generated/protocol';
 import { resolveWidgetActionLabel, resolveWidgetName, useI18n } from '../i18n';
+import { useDeveloperMode } from '../theme/developerMode';
+import { CollapsibleDetails } from './ui/InfoTip';
 
 export interface PendingActionConfirm {
   bundle: WidgetBundleDto;
@@ -22,6 +24,7 @@ export const ActionConfirmModal: React.FC<ActionConfirmModalProps> = ({
   onCancel,
 }) => {
   const { resolvedLocale, t } = useI18n();
+  const isDevMode = useDeveloperMode();
   if (!pending) return null;
   const ac = t.actionConfirm;
   const { bundle, action } = pending;
@@ -60,35 +63,45 @@ export const ActionConfirmModal: React.FC<ActionConfirmModalProps> = ({
             <strong>{actionLabel}</strong>
           </div>
           <div className="action-confirm-row">
-            <span className="action-confirm-label">
-              {isBusPublish ? ac.busTypeLabel : ac.httpMethodLabel}
-            </span>
+            <span className="action-confirm-label">{ac.actionMethodLabel}</span>
             <code className="action-method-badge">
-              {isBusPublish ? 'EVENT BUS' : (action.method ?? 'POST').toUpperCase()}
+              {isDevMode
+                ? isBusPublish
+                  ? 'EVENT BUS'
+                  : (action.method ?? 'POST').toUpperCase()
+                : isBusPublish
+                  ? ac.busModeBadge
+                  : ac.httpModeBadge}
             </code>
           </div>
-          <div className="action-confirm-url">
-            <code>{isBusPublish ? `topic: ${action.topic ?? ''}` : action.url ?? ''}</code>
-          </div>
+          {isDevMode && (
+            <div className="action-confirm-url">
+              <code>{isBusPublish ? `topic: ${action.topic ?? ''}` : action.url ?? ''}</code>
+            </div>
+          )}
         </div>
 
         <div className="modal-hint">
+          {isBusPublish ? ac.busSimpleHint : ac.httpSimpleHint}
+        </div>
+
+        <CollapsibleDetails summary={t.common.detailsSummary} defaultOpen={isDevMode}>
           {isBusPublish ? (
             <>
-              {ac.busDescriptionPrefix}
+              {ac.busDevDetailsPrefix}
               <code>{action.topic ?? ''}</code>
-              {ac.busDescriptionSuffix}
+              {ac.busDevDetailsSuffix}
             </>
           ) : (
             <>
-              {ac.httpDescriptionPrefix}
-              <code>permissions.network</code>
-              {ac.httpDescriptionMiddle}
-              <code>{'{{secret:...}}'}</code>
-              {ac.httpDescriptionSuffix}
+              {ac.httpDevMethodPrefix}
+              <code>{(action.method ?? 'POST').toUpperCase()}</code>
+              {ac.httpDevTargetMiddle}
+              <code>{action.url ?? ''}</code>
+              {ac.httpDevTargetSuffix}
             </>
           )}
-        </div>
+        </CollapsibleDetails>
 
         <div className="modal-footer-actions">
           <span />

@@ -1,24 +1,39 @@
 {
   "order": 10,
-  "title": "交互活动热力图 & 时间轴",
-  "description": "展示 canvas-worker onPointer 完整交互：Hover 悬浮数值提示、Click 固定时段与切换指标系列（CPU/内存/专注），拖拽时间轴框选区间并实时计算 avg/peak。",
+  "title": "活动热力时间轴",
+  "description": "回溯近一小时系统与专注变化，支持拖拽看均值。",
+  "permissionSummary": "纯本地运行，无需联网权限",
   "sourceSummary": "system_metrics + Push (focus.timer)",
   "tokenNotes": "全量消费 meta.tokens（4 套主题实时重绘），静止状态自动回落 0 FPS",
-  "highlights": ["Hover Tooltip", "Click 固定/切换系列", "Drag 区间统计"],
+  "highlights": [
+    "悬停看数值",
+    "点击切指标",
+    "拖拽查区间"
+  ],
   "i18n": {
     "zh-CN": {
-      "title": "交互活动热力图 & 时间轴",
-      "description": "展示 canvas-worker 完整指针交互：悬停数值提示、点击固定时段与切换指标系列（CPU/内存/专注），拖拽时间轴框选区间并计算均值/峰值。",
+      "title": "活动热力时间轴",
+      "description": "回溯近一小时系统与专注变化，支持拖拽看均值。",
       "sourceSummary": "系统指标 + 推送事件 (focus.timer)",
       "tokenNotes": "全量消费 meta.tokens（4 套主题实时重绘），静止状态自动回落 0 FPS",
-      "highlights": ["悬停提示", "点击固定与切换系列", "拖拽区间统计"]
+      "highlights": [
+        "悬停看数值",
+        "点击切指标",
+        "拖拽查区间"
+      ],
+      "permissionSummary": "纯本地运行，无需联网权限"
     },
     "en-US": {
-      "title": "Interactive Activity Heatmap & Timeline",
-      "description": "Demonstrates canvas-worker pointer interactions: hover tooltips, click-to-pin cells, metric series pills (CPU/Mem/Focus), and drag-scrub range stats.",
+      "title": "Activity Heatmap",
+      "description": "Explore last-hour focus & load trends cleanly.",
       "sourceSummary": "system_metrics + Push (focus.timer)",
       "tokenNotes": "Full meta.tokens support (live redraw across all themes) settling automatically to 0 FPS",
-      "highlights": ["Hover Tooltip", "Click Pin & Series Switch", "Drag Scrub Stats"]
+      "highlights": [
+        "Hover Stats",
+        "Switch Metric",
+        "Range Scrub"
+      ],
+      "permissionSummary": "Runs locally without network access"
     }
   },
   "starter": false

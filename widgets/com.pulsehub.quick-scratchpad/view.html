@@ -234,7 +234,7 @@
     </main>
 
     <footer class="footer">
-      <span class="status-text" id="statusText">sandbox · 0 FPS</span>
+      <span class="status-text" id="statusText">已保存</span>
       <span class="char-count" id="charCount">0 chars</span>
     </footer>
   </div>
@@ -249,9 +249,9 @@
             title: '发布清单',
             content: [
               '### 发布备注 · v0.1',
-              '- **静止 0 FPS** 全主题验证通过',
-              '- 提 PR 前运行 `pnpm schema:check`',
-              '> `html-sandbox` 零外部 CDN 依赖。',
+              '- 静止状态下自动休眠节省功耗',
+              '- 发布前已完成基础回归检查',
+              '> 纯本地运行，支持一键同步至每日简报。',
               '```bash',
               'pnpm typecheck && pnpm test',
               '```',
@@ -263,9 +263,9 @@
             title: 'Release Checklist',
             content: [
               '### Release Notes · v0.1',
-              '- **Static 0 FPS** verified across themes',
-              '- Run `pnpm schema:check` before PR',
-              '> Zero external CDN links inside `html-sandbox`.',
+              '- Sleeps automatically when idle to save power',
+              '- Pre-release checks passed',
+              '> Runs locally with one-click sync to Daily Briefing.',
               '```bash',
               'pnpm typecheck && pnpm test',
               '```',
@@ -277,45 +277,41 @@
           pinned: false,
           'zh-CN': {
             tag: '灵感',
-            title: '架构构想',
+            title: '效率灵感',
             content: [
-              '## 后续规划',
-              '- 将 `canvas-worker` 指针回溯与 Event Bus 回放联动',
-              '- 向 `notes.updated` 主题共享 Markdown 片段',
+              '## 下一步计划',
+              '- 优化多主题切换时的对比度与留白',
+              '- 支持将重要便签片段同步到每日简报',
             ].join('\n'),
           },
           'en-US': {
             tag: 'Ideas',
-            title: 'Architecture Ideas',
+            title: 'Productivity Ideas',
             content: [
-              '## Next Iteration',
-              '- Pair `canvas-worker` pointer scrubbing with Event Bus replay',
-              '- Share Markdown snippets to `notes.updated` topic',
+              '## Next Steps',
+              '- Refine contrast & spacing across themes',
+              '- Sync key note snippets to Daily Briefing',
             ].join('\n'),
           },
         },
         cmds: {
           pinned: false,
           'zh-CN': {
-            tag: '命令',
-            title: '常用命令',
+            tag: '快捷',
+            title: '常用操作',
             content: [
-              '### 常用脚本',
-              '```bash',
-              'cargo test --workspace -- --skip e2e_real_',
-              '```',
-              '- 使用快捷键 `⌘K` 唤起 ACP Agent',
+              '### 快捷指令',
+              '- 按 `⌘K` 打开 AI 助手生成或修改卡片',
+              '- 按 `⌘,` 打开设置面板切换主题或快捷键',
             ].join('\n'),
           },
           'en-US': {
-            tag: 'Cmds',
-            title: 'Local Commands',
+            tag: 'Shortcuts',
+            title: 'Quick Shortcuts',
             content: [
-              '### Quick Snippets',
-              '```bash',
-              'cargo test --workspace -- --skip e2e_real_',
-              '```',
-              '- Use `⌘K` to summon ACP Agent',
+              '### Quick Shortcuts',
+              '- Press `⌘K` to open AI Assistant to generate or edit cards',
+              '- Press `⌘,` to open Settings for themes & shortcuts',
             ].join('\n'),
           },
         },
@@ -635,7 +631,7 @@
         }
 
         charCount.textContent = active.content.length + (zh ? ' 字符' : ' chars');
-        statusText.textContent = statusNotice || (zh ? '沙箱隔离 · 0 FPS' : 'sandbox · 0 FPS');
+        statusText.textContent = statusNotice || (zh ? '已保存' : 'Saved');
         statusText.className = 'status-text' + (statusTone ? ' ' + statusTone : '');
       }
 
@@ -723,7 +719,7 @@
         const notes = getNotes();
         const active = getActiveNote(notes);
         persistState(notes, { activeNoteId: active.id });
-        statusNotice = isZh() ? '发布到 notes.updated…' : 'Publishing to notes.updated…';
+        statusNotice = isZh() ? '正在同步至简报…' : 'Syncing to briefing…';
         statusTone = '';
         render();
         window.pulseHub?.triggerAction('publish_snippet', {
@@ -761,11 +757,11 @@
             statusNotice =
               res.actionId === 'publish_snippet'
                 ? isZh()
-                  ? '✓ 已发布到 notes.updated'
-                  : '✓ Published to notes.updated'
+                  ? '✓ 已同步到每日简报'
+                  : '✓ Synced to briefing'
                 : isZh()
-                  ? '✓ 笔记已保存并同步总线'
-                  : '✓ Note saved & synced';
+                  ? '✓ 笔记已保存'
+                  : '✓ Note saved';
             statusTone = 'ok';
           } else {
             statusNotice = '✕ ' + (res?.error || (isZh() ? '操作取消' : 'Cancelled'));

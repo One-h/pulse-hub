@@ -213,7 +213,7 @@ describe('L1/L2: HitlTray Rendering, SchemaCard Reuse & XSS Blocking', () => {
         }),
       ),
     );
-    expect(enHtml).toContain('HITL Inbox');
+    expect(enHtml).toContain('Inbox');
     expect(enHtml).toContain('Image blocked');
     expect(enHtml).not.toMatch(/[\u4e00-\u9fff]/);
   });

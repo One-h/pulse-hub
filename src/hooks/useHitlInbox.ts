@@ -13,11 +13,11 @@ import type {
   HitlInboxSnapshot,
 } from '../generated/protocol';
 import { getDictionary } from '../i18n';
-import type { ToastTone } from './useAgentSession';
 import { isTauriRuntime } from './useDesktopSettings';
+import type { ShowToastFn } from './useToast';
 
 export interface UseHitlInboxParams {
-  showToast: (message: string, tone?: ToastTone) => void;
+  showToast: ShowToastFn;
 }
 
 export function useHitlInbox({ showToast }: UseHitlInboxParams) {
@@ -74,10 +74,7 @@ export function useHitlInbox({ showToast }: UseHitlInboxParams) {
           'success',
         );
       } catch (err) {
-        showToast(
-          getDictionary().toasts.hitlSubmitFailed(err instanceof Error ? err.message : String(err)),
-          'error',
-        );
+        showToast(getDictionary().toasts.hitlSubmitFailed, 'error', { details: err });
       } finally {
         setHitlBusyId((cur) => (cur === submission.requestId ? null : cur));
       }
@@ -98,10 +95,7 @@ export function useHitlInbox({ showToast }: UseHitlInboxParams) {
         }
         showToast(getDictionary().toasts.hitlClearedCard);
       } catch (err) {
-        showToast(
-          getDictionary().toasts.hitlClearFailed(err instanceof Error ? err.message : String(err)),
-          'error',
-        );
+        showToast(getDictionary().toasts.hitlClearFailed, 'error', { details: err });
       } finally {
         setHitlBusyId((cur) => (cur === cardId ? null : cur));
       }

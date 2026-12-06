@@ -1,24 +1,39 @@
 {
   "order": 11,
-  "title": "Markdown 速记便签微应用",
-  "description": "运行于严格隔离沙箱的单文件 Markdown 便签应用：支持编辑/渲染切换、标签置顶分页、一键复制，并通过 postMessage 将片段发布到总线 notes.updated。",
+  "title": "速记便签本",
+  "description": "随手记录灵感与待办，支持分段查看与复制。",
+  "permissionSummary": "纯本地运行，无需联网权限",
   "sourceSummary": "Bus Action (notes.updated) + Push (focus.timer)",
   "tokenNotes": "零外部 CDN 依赖，自动继承 --ph-* 主题变量并支持 overrideBg / overrideAccent",
-  "highlights": ["Markdown 编辑/预览", "标签置顶 & 复制", "notes.updated 总线发布"],
+  "highlights": [
+    "Markdown 排版",
+    "多标签分页",
+    "一键复制"
+  ],
   "i18n": {
     "zh-CN": {
-      "title": "Markdown 速记便签微应用",
-      "description": "运行于严格隔离沙箱的单文件 Markdown 便签应用：支持编辑/渲染切换、标签置顶分页、一键复制，并通过 postMessage 将片段发布到总线 notes.updated。",
+      "title": "速记便签本",
+      "description": "随手记录灵感与待办，支持分段查看与复制。",
       "sourceSummary": "总线 Action (notes.updated) + 推送 (focus.timer)",
       "tokenNotes": "零外部 CDN 依赖，自动继承 --ph-* 主题变量并支持背景色与强调色覆盖",
-      "highlights": ["Markdown 编辑/预览", "标签置顶与复制", "notes.updated 总线发布"]
+      "highlights": [
+        "Markdown 排版",
+        "多标签分页",
+        "一键复制"
+      ],
+      "permissionSummary": "纯本地运行，无需联网权限"
     },
     "en-US": {
-      "title": "Markdown Quick Scratchpad Micro-App",
-      "description": "Sandboxed single-file Markdown scratchpad with live edit/preview toggle, pinned tag tabs, one-click copy, and notes.updated bus publishing.",
+      "title": "Quick Scratchpad",
+      "description": "Capture ideas and notes with tabs and copy.",
       "sourceSummary": "Bus Action (notes.updated) + Push (focus.timer)",
       "tokenNotes": "Zero external CDN dependencies; inherits --ph-* theme tokens and supports overrideBg / overrideAccent",
-      "highlights": ["Markdown Edit/Preview", "Pin Tags & Copy", "notes.updated Bus Publish"]
+      "highlights": [
+        "Markdown",
+        "Pinned Tabs",
+        "Quick Copy"
+      ],
+      "permissionSummary": "Runs locally without network access"
     }
   },
   "starter": false

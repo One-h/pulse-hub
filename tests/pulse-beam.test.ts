@@ -1,20 +1,28 @@
 import { describe, expect, it } from 'vitest';
 import {
   computeArrivalGlowIntensity,
+  computePerimeterSpreadBounds,
   computePulseCurvePoints,
   computePulseFrameState,
   computePulseScreenEndpoints,
+  computeRoundedRectMetrics,
+  DEFAULT_CARD_CORNER_RADIUS_PX,
+  drawCardPerimeterSpread,
   drawFiberOpticPulseBeam,
   easeOutCubic,
   enqueueActivePulse,
   evaluateCubicBezier,
+  evaluateRoundedRectPerimeter,
   MAX_CONCURRENT_PULSES,
+  normalizePerimeterDistance,
+  projectPointToRoundedRectPerimeter,
   PULSE_ARRIVAL_DURATION_MS,
   PULSE_COMET_SPAN,
   PULSE_TOTAL_DURATION_MS,
   PULSE_TRAVEL_DURATION_MS,
   resolvePulsePalette,
   sampleCubicBezierSegment,
+  sampleRoundedRectPerimeterArc,
   type PulseCanvas2DContext,
   type PulseGradientLike,
 } from '../src/canvas-runtime/pulseBeam';
@@ -302,20 +310,25 @@ describe('L1: Cubic Bezier Fiber-Optic Pulse Math & Rendering Primitive', () => 
     expect(headTipArc!.x).toBeCloseTo(expectedHead.x, 4);
     expect(headTipArc!.y).toBeCloseTo(expectedHead.y, 4);
 
-    // Arrival phase draws top-border shimmer anchored at cardRect.top + 0.5
+    // Arrival phase draws dual-layer bi-directional perimeter spread without shadowBlur
     const arrivalMock = createMockCanvasContext();
-    const arrivalFrame = computePulseFrameState(PULSE_TRAVEL_DURATION_MS + 60);
+    const arrivalFrame = computePulseFrameState(PULSE_TRAVEL_DURATION_MS + 70);
     drawFiberOpticPulseBeam(arrivalMock.ctx, {
       curve,
       frameState: arrivalFrame,
       cardRect: { left: 40, top: 400, width: 320, height: 232 },
       scale: 1,
+      borderRadius: 13,
       accentColor: THEMES.paper.colors.accent,
       mode: 'light',
     });
-    const shimmerLine = arrivalMock.strokes.find((s) => s.lineWidth === 2);
-    expect(shimmerLine).toBeDefined();
-    expect(shimmerLine!.ops[0].args[1]).toBeCloseTo(400.5, 4);
+    const coreStrokes = arrivalMock.strokes.filter((s) => Math.abs(s.lineWidth - 1.85) < 0.01);
+    const haloStrokes = arrivalMock.strokes.filter((s) => Math.abs(s.lineWidth - 3.8) < 0.01);
+    expect(coreStrokes.length).toBeGreaterThan(0);
+    expect(haloStrokes.length).toBeGreaterThan(0);
+    expect('shadowBlur' in arrivalMock.ctx).toBe(false);
+    // Entry point on top border sits near cardRect.top - 1.0 outset
+    expect(coreStrokes[0].ops[0].args[1]).toBeCloseTo(399, 2);
 
     // Inactive frame emits zero canvas commands
     const idleMock = createMockCanvasContext();
@@ -329,5 +342,137 @@ describe('L1: Cubic Bezier Fiber-Optic Pulse Math & Rendering Primitive', () => 
     });
     expect(idleMock.strokes).toHaveLength(0);
     expect(idleMock.fills).toHaveLength(0);
+  });
+
+  it('parameterizes rounded-rectangle perimeters accurately across all edges, corners, and wrap-around boundaries', () => {
+    const rect = { left: 100, top: 200, width: 320, height: 220 };
+    const radius = DEFAULT_CARD_CORNER_RADIUS_PX;
+    const metrics = computeRoundedRectMetrics(rect, radius);
+
+    expect(metrics.radius).toBe(radius);
+    expect(metrics.straightW).toBe(320 - 2 * radius);
+    expect(metrics.straightH).toBe(220 - 2 * radius);
+    expect(metrics.cornerArc).toBeCloseTo((Math.PI / 2) * radius, 6);
+    expect(metrics.perimeter).toBeCloseTo(2 * (320 - 26) + 2 * (220 - 26) + 2 * Math.PI * 13, 6);
+
+    // Exact wrap-around and cardinal perimeter anchor coordinates
+    expect(normalizePerimeterDistance(-10, metrics.perimeter)).toBeCloseTo(
+      metrics.perimeter - 10,
+      6,
+    );
+    expect(normalizePerimeterDistance(metrics.perimeter, metrics.perimeter)).toBe(0);
+
+    expect(evaluateRoundedRectPerimeter(metrics, 0)).toEqual({ x: 113, y: 200 });
+    const rightMidS = metrics.straightW + metrics.cornerArc + metrics.straightH / 2;
+    expect(evaluateRoundedRectPerimeter(metrics, rightMidS).x).toBeCloseTo(420, 4);
+    expect(evaluateRoundedRectPerimeter(metrics, rightMidS).y).toBeCloseTo(310, 4);
+
+    const bottomMidS =
+      metrics.straightW + metrics.cornerArc * 2 + metrics.straightH + metrics.straightW / 2;
+    expect(evaluateRoundedRectPerimeter(metrics, bottomMidS).x).toBeCloseTo(260, 4);
+    expect(evaluateRoundedRectPerimeter(metrics, bottomMidS).y).toBeCloseTo(420, 4);
+
+    const leftMidS =
+      metrics.straightW * 2 + metrics.cornerArc * 3 + metrics.straightH + metrics.straightH / 2;
+    expect(evaluateRoundedRectPerimeter(metrics, leftMidS).x).toBeCloseTo(100, 4);
+    expect(evaluateRoundedRectPerimeter(metrics, leftMidS).y).toBeCloseTo(310, 4);
+
+    // Contact point projection across all 4 straight edges and all 4 rounded corners
+    const testContacts = [
+      { x: 260, y: 200 }, // top center
+      { x: 420, y: 310 }, // right center
+      { x: 260, y: 420 }, // bottom center
+      { x: 100, y: 310 }, // left center
+      { x: 100, y: 200 }, // outer sharp TL -> projects onto exact 45deg TL rounded arc
+      { x: 420, y: 200 }, // outer sharp TR -> projects onto exact 45deg TR rounded arc
+      { x: 420, y: 420 }, // outer sharp BR -> projects onto exact 45deg BR rounded arc
+      { x: 100, y: 420 }, // outer sharp BL -> projects onto exact 45deg BL rounded arc
+    ];
+    for (const contact of testContacts) {
+      const s = projectPointToRoundedRectPerimeter(metrics, contact);
+      const projected = evaluateRoundedRectPerimeter(metrics, s);
+      // Projected point lies strictly on the rounded-rect boundary (never outside rounded corners)
+      expect(projected.x).toBeGreaterThanOrEqual(rect.left - 1e-4);
+      expect(projected.x).toBeLessThanOrEqual(rect.left + rect.width + 1e-4);
+      expect(projected.y).toBeGreaterThanOrEqual(rect.top - 1e-4);
+      expect(projected.y).toBeLessThanOrEqual(rect.top + rect.height + 1e-4);
+    }
+
+    // Diagonal outer corner projection places point at exact corner radius distance from corner center
+    const tlProjected = evaluateRoundedRectPerimeter(
+      metrics,
+      projectPointToRoundedRectPerimeter(metrics, { x: 100, y: 200 }),
+    );
+    expect(Math.hypot(tlProjected.x - 113, tlProjected.y - 213)).toBeCloseTo(13, 4);
+
+    // Clamps oversized radius down to half of shortest edge (pill/circle limit)
+    const pill = computeRoundedRectMetrics({ left: 0, top: 0, width: 40, height: 20 }, 50);
+    expect(pill.radius).toBe(10);
+    expect(pill.straightH).toBe(0);
+    expect(pill.straightW).toBe(20);
+  });
+
+  it('samples symmetric CW/CCW rounded-rect spread arcs crossing s=0 and converges at opposite edge', () => {
+    const rect = { left: 40, top: 100, width: 300, height: 200 };
+    const metrics = computeRoundedRectMetrics(rect, 13);
+    const topMidS = metrics.straightW / 2;
+
+    // Symmetric CW and CCW arcs starting from top center produce mirrored x coordinates
+    const cwPts = sampleRoundedRectPerimeterArc(metrics, topMidS, 0, metrics.perimeter * 0.4, 1);
+    const ccwPts = sampleRoundedRectPerimeterArc(metrics, topMidS, 0, metrics.perimeter * 0.4, -1);
+    expect(cwPts.length).toBeGreaterThan(6);
+    expect(ccwPts.length).toBe(cwPts.length);
+    for (let i = 0; i < cwPts.length; i += 1) {
+      const mirrorX = rect.left + rect.width - (cwPts[i].x - rect.left);
+      expect(ccwPts[i].x).toBeCloseTo(mirrorX, 4);
+      expect(ccwPts[i].y).toBeCloseTo(cwPts[i].y, 4);
+    }
+
+    // Wrap-around across s = 0 in CCW direction preserves exact corner radius along TL corner
+    const nearStartEntry = 8;
+    const crossZeroCcw = sampleRoundedRectPerimeterArc(metrics, nearStartEntry, 0, 50, -1, 8);
+    expect(crossZeroCcw[0]).toEqual(evaluateRoundedRectPerimeter(metrics, nearStartEntry));
+    const endPoint = crossZeroCcw[crossZeroCcw.length - 1];
+    const expectedEnd = evaluateRoundedRectPerimeter(metrics, nearStartEntry - 50);
+    expect(endPoint.x).toBeCloseTo(expectedEnd.x, 4);
+    expect(endPoint.y).toBeCloseTo(expectedEnd.y, 4);
+
+    // Timing & spread progression: duration within 320-420ms, easeOutCubic wavefront meets at P/2
+    expect(PULSE_ARRIVAL_DURATION_MS).toBeGreaterThanOrEqual(320);
+    expect(PULSE_ARRIVAL_DURATION_MS).toBeLessThanOrEqual(420);
+
+    const earlyBounds = computePerimeterSpreadBounds(0.15, metrics.perimeter);
+    const midBounds = computePerimeterSpreadBounds(0.5, metrics.perimeter);
+    const lateBounds = computePerimeterSpreadBounds(0.95, metrics.perimeter);
+    const doneBounds = computePerimeterSpreadBounds(1, metrics.perimeter);
+
+    expect(earlyBounds.active).toBe(true);
+    expect(midBounds.headDist).toBeCloseTo((metrics.perimeter / 2) * easeOutCubic(0.5), 4);
+    expect(midBounds.headDist).toBeGreaterThan(earlyBounds.headDist);
+    expect(lateBounds.headDist).toBeGreaterThan(midBounds.headDist);
+    expect(lateBounds.headDist).toBeLessThanOrEqual(metrics.perimeter / 2);
+    expect(lateBounds.intensity).toBeLessThan(midBounds.intensity);
+    expect(doneBounds.active).toBe(false);
+    expect(doneBounds.intensity).toBe(0);
+
+    // Draw full spread near convergence -> strokes reach opposite bottom edge across all 4 themes
+    for (const theme of THEME_LIST) {
+      const mock = createMockCanvasContext();
+      const nearEndState = computePulseFrameState(
+        PULSE_TRAVEL_DURATION_MS + PULSE_ARRIVAL_DURATION_MS * 0.84,
+      );
+      drawCardPerimeterSpread(
+        mock.ctx,
+        rect,
+        { x: rect.left + rect.width / 2, y: rect.top },
+        nearEndState,
+        resolvePulsePalette(theme.colors.accent, theme.mode),
+        1.25,
+        theme.radii.md * 1.25,
+      );
+      const allY = mock.strokes.flatMap((s) => s.ops.map((op) => op.args[1]));
+      expect(Math.max(...allY)).toBeCloseTo(rect.top + rect.height + 1.0, 1);
+      expect(mock.strokes.every((s) => s.lineWidth >= 1.5 && s.lineWidth <= 4)).toBe(true);
+    }
   });
 });

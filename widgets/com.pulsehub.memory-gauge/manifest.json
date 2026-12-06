@@ -59,7 +59,7 @@
   "i18n": {
     "zh-CN": {
       "name": "SVG 环形内存仪表盘",
-      "description": "矢量双环内存容量与负载压力仪表盘，纯静态 SVG + CSS 变量过渡，静止 0 FPS 零开销。",
+      "description": "矢量双环内存容量与负载压力仪表盘，支持跟随主题实时切换，静止时零额外耗电。",
       "configSchema": {
         "warnThreshold": {
           "label": "预警阈值 (%)",
@@ -89,7 +89,7 @@
     },
     "en-US": {
       "name": "Memory Ring Gauge",
-      "description": "Vector dual-ring memory capacity and pressure gauge built on declarative SVG and CSS variable transitions with 0 FPS idle cost.",
+      "description": "Vector dual-ring memory capacity and pressure gauge with instant theme adaptation and zero idle overhead.",
       "configSchema": {
         "warnThreshold": {
           "label": "Warning Threshold (%)",

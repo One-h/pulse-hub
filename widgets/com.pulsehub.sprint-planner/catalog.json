@@ -1,24 +1,39 @@
 {
   "order": 9,
-  "title": "Sprint 交互日程微应用",
-  "description": "运行于零权限隔离 <iframe sandbox=\"allow-scripts\"> 的单文件 HTML/CSS/JS 微应用，支持交互日历、待办持久化和 postMessage Action 触发。",
+  "title": "日程计划助手",
+  "description": "内置轻量互动日历与每日待办清单。",
+  "permissionSummary": "纯本地运行，操作前需确认",
   "sourceSummary": "Push (focus.timer / system.pulse) + Interactive HTML",
   "tokenNotes": "自动实时同步全套 --ph-* CSS Variables（主题切换零重载），支持 overrideBg / overrideAccent",
-  "highlights": ["交互日历", "待办持久化", "http_webhook 确认流"],
+  "highlights": [
+    "互动日历",
+    "待办保存",
+    "快捷操作"
+  ],
   "i18n": {
     "zh-CN": {
-      "title": "Sprint 交互日程微应用",
-      "description": "运行于零权限隔离 <iframe sandbox=\"allow-scripts\"> 的单文件 HTML/CSS/JS 微应用，支持交互日历、待办持久化和 postMessage Action 触发。",
+      "title": "日程计划助手",
+      "description": "内置轻量互动日历与每日待办清单。",
       "sourceSummary": "推送事件 + 交互 HTML (focus.timer / system.pulse)",
       "tokenNotes": "自动实时同步全套 --ph-* CSS 变量（主题切换零重载），支持背景色与强调色覆盖",
-      "highlights": ["交互日历", "待办持久化", "http_webhook 确认流"]
+      "highlights": [
+        "互动日历",
+        "待办保存",
+        "快捷操作"
+      ],
+      "permissionSummary": "纯本地运行，操作前需确认"
     },
     "en-US": {
-      "title": "Sprint Interactive Planner Micro-App",
-      "description": "Single-file HTML/CSS/JS micro-app inside a zero-privilege <iframe sandbox=\"allow-scripts\"> supporting interactive calendar, persisted todos, and postMessage Actions.",
+      "title": "Schedule Planner",
+      "description": "Interactive calendar with saved daily tasks.",
       "sourceSummary": "Push (focus.timer / system.pulse) + Interactive HTML",
       "tokenNotes": "Live-syncs all --ph-* CSS variables with zero reload plus overrideBg / overrideAccent",
-      "highlights": ["Interactive Calendar", "Persisted Tasks", "http_webhook Confirmation"]
+      "highlights": [
+        "Calendar",
+        "Saved Todos",
+        "Quick Sync"
+      ],
+      "permissionSummary": "Runs locally; confirms actions"
     }
   },
   "starter": false

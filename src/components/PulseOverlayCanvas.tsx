@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import {
-  collectArrivingWidgetColors,
   collectVisibleWidgetNodes,
   derivePulseEdges,
   deriveStaticHoverEdges,
@@ -16,7 +15,7 @@ import {
   type VisibleWidgetNode,
 } from '../canvas-runtime/pulseTopology';
 import { computeCanvasBackingSize, type ViewportState } from '../canvas-runtime/Viewport';
-import type { BusEvent, CanvasLayoutItem, WidgetBundleDto } from '../generated/protocol';
+import type { BusEvent, CanvasLayoutItem, RenderedBox, WidgetBundleDto } from '../generated/protocol';
 import type { DesignTokens } from '../theme/tokens';
 
 export interface PulseSignal {
@@ -37,6 +36,7 @@ export interface PulseOverlayCanvasHandle {
 
 interface PulseOverlayCanvasProps {
   rootRef: React.RefObject<HTMLDivElement | null>;
+  cardFrameRefs?: React.RefObject<Map<string, HTMLDivElement>>;
   activeCanvasId: string;
   bundles: WidgetBundleDto[];
   visibleBundles: Array<WidgetBundleDto & { layout: CanvasLayoutItem }>;
@@ -85,6 +85,7 @@ export const PulseOverlayCanvas = React.forwardRef<
   (
     {
       rootRef,
+      cardFrameRefs,
       activeCanvasId,
       bundles,
       visibleBundles,
@@ -218,6 +219,34 @@ export const PulseOverlayCanvas = React.forwardRef<
           y: rootRect ? rootRect.top - rect.top : 0,
         };
 
+        let screenBoxOverrides: Map<string, RenderedBox> | undefined;
+        const frameMap = cardFrameRefs?.current;
+        if (frameMap && frameMap.size > 0 && (livePulses.length > 0 || hoverEdges.length > 0)) {
+          const neededIds = new Set<string>();
+          for (const pulse of livePulses) {
+            neededIds.add(pulse.targetWidgetId);
+            if (pulse.sourceWidgetId) neededIds.add(pulse.sourceWidgetId);
+          }
+          for (const edge of hoverEdges) {
+            neededIds.add(edge.targetWidgetId);
+            if (edge.sourceWidgetId) neededIds.add(edge.sourceWidgetId);
+          }
+          for (const id of neededIds) {
+            const el = frameMap.get(id);
+            if (!el || !el.isConnected) continue;
+            const elRect = el.getBoundingClientRect();
+            if (elRect.width > 0 && elRect.height > 0) {
+              screenBoxOverrides ??= new Map<string, RenderedBox>();
+              screenBoxOverrides.set(id, {
+                x: elRect.left - rect.left,
+                y: elRect.top - rect.top,
+                width: elRect.width,
+                height: elRect.height,
+              });
+            }
+          }
+        }
+
         const brandEl = document.querySelector('.hud-brand-mark');
         const dockEl = document.querySelector('.hud-dock');
         const brandRect = brandEl?.getBoundingClientRect();
@@ -249,15 +278,16 @@ export const PulseOverlayCanvas = React.forwardRef<
           tokens: tokensRef.current,
           nowMs,
           reducedMotion: prefersReducedMotionRef.current,
+          screenBoxOverrides,
         });
 
-        if (!prefersReducedMotionRef.current) {
-          syncArrivingWidgets(collectArrivingWidgetColors(livePulses, nowMs));
+        if (!prefersReducedMotionRef.current && arrivingWidgetsRef.current.size > 0) {
+          syncArrivingWidgets(new Map());
         }
 
         return livePulses.length > 0;
       },
-      [getVisibleNodesWithOverrides, rootRef, syncArrivingWidgets],
+      [cardFrameRefs, getVisibleNodesWithOverrides, rootRef, syncArrivingWidgets],
     );
 
     const stopPulseAnimations = useCallback(() => {
@@ -354,6 +384,13 @@ export const PulseOverlayCanvas = React.forwardRef<
       pulseCoalescerRef.current.reset();
       drawTopologyFrame(performance.now());
     }, [activeCanvasId, drawTopologyFrame, stopPulseAnimations]);
+
+    // Clean up active trails/timers if reduced-motion preference toggles mid-session
+    useEffect(() => {
+      stopPulseAnimations();
+      activePulsesRef.current = [];
+      drawTopologyFrame(performance.now());
+    }, [drawTopologyFrame, prefersReducedMotion, stopPulseAnimations]);
 
     // Release active pulse timers/RAF on unmount
     useEffect(() => {

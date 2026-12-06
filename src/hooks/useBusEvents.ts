@@ -27,7 +27,7 @@ import type { DetectedAcpAgent } from '../theme/agentConfig';
 import type { DesktopStateDto, EdgeHotkeysStatus } from '../theme/desktopConfig';
 import type { DesignTokens } from '../theme/tokens';
 import { buildSampleEventsForWidget } from '../widgets/previewRuntime';
-import type { ToastTone } from './useAgentSession';
+import type { ShowToastFn } from './useToast';
 import { isTauriRuntime } from './useDesktopSettings';
 
 export interface UseBusEventsParams {
@@ -69,7 +69,7 @@ export interface UseBusEventsParams {
   >;
   lastEventsRef: React.MutableRefObject<Record<string, BusEvent>>;
   recentTopicEventsRef: React.MutableRefObject<Record<string, BusEvent>>;
-  showToast: (message: string, tone?: ToastTone) => void;
+  showToast: ShowToastFn;
 }
 
 export function useBusEvents({
@@ -391,12 +391,9 @@ export function useBusEvents({
           }
         };
       } catch (err) {
-        showToast(
-          getDictionary(resolvedLocaleRef.current).toasts.initBusFailed(
-            err instanceof Error ? err.message : String(err),
-          ),
-          'error',
-        );
+        showToast(getDictionary(resolvedLocaleRef.current).toasts.initBusFailed, 'error', {
+          details: err,
+        });
       }
     };
 

@@ -37,6 +37,50 @@ function collectChecklistChecked(blocks, map) {
   }
 }
 
+const SEED_LOG_MAP = {
+  'ops-gw': {
+    level: 'info',
+    time: '18:10:02',
+    'zh-CN': '服务网关健康检查通过',
+    'en-US': 'Service gateway health check passed',
+  },
+  'ops-tools': {
+    level: 'ok',
+    time: '18:10:05',
+    'zh-CN': '12 项监控工具已就绪',
+    'en-US': '12 monitoring tools ready',
+  },
+  'ops-jitter': {
+    level: 'warn',
+    time: '18:11:18',
+    'zh-CN': '节点响应出现短暂抖动 (+4ms)',
+    'en-US': 'Brief node latency jitter observed (+4ms)',
+  },
+};
+
+function localizeLogs(rawLogs, isZh) {
+  const key = isZh ? 'zh-CN' : 'en-US';
+  const source =
+    Array.isArray(rawLogs) && rawLogs.length > 0
+      ? rawLogs
+      : [
+          { time: '18:10:02', level: 'info', seedId: 'ops-gw', message: SEED_LOG_MAP['ops-gw'][key] },
+          { time: '18:10:05', level: 'ok', seedId: 'ops-tools', message: SEED_LOG_MAP['ops-tools'][key] },
+          { time: '18:11:18', level: 'warn', seedId: 'ops-jitter', message: SEED_LOG_MAP['ops-jitter'][key] },
+        ];
+  return source.map((entry) => {
+    const seed =
+      (entry?.seedId && SEED_LOG_MAP[entry.seedId]) ||
+      Object.values(SEED_LOG_MAP).find(
+        (item) => item['zh-CN'] === entry?.message || item['en-US'] === entry?.message,
+      );
+    if (seed) {
+      return { ...entry, message: seed[key] };
+    }
+    return entry;
+  });
+}
+
 export function onEvent(event, state, config, meta = {}) {
   const isZh = meta?.locale === 'zh-CN';
   const isPassiveRefresh = event?.source === 'ui:config' || event?.source === 'ui:locale';
@@ -75,13 +119,7 @@ export function onEvent(event, state, config, meta = {}) {
     overrideBorder: p.overrideBorder ?? cfg.overrideBorder ?? state?.overrideBorder ?? null,
   };
 
-  const prevLogs = Array.isArray(state?.logs)
-    ? state.logs
-    : [
-        { time: '18:10:02', level: 'info', message: 'core-bus listening on 127.0.0.1:4820' },
-        { time: '18:10:05', level: 'ok', message: 'mcp.tools registered (12 tools)' },
-        { time: '18:11:18', level: 'warn', message: 'pull scheduler jitter +4ms on local node' },
-      ];
+  const prevLogs = localizeLogs(state?.logs, isZh);
   const nextLogs = isPassiveRefresh
     ? prevLogs
     : prevLogs
@@ -96,12 +134,12 @@ export function onEvent(event, state, config, meta = {}) {
 
   return {
     title: isZh ? '服务运维驾驶舱' : 'Service Ops Cockpit',
-    subtitle: `${cluster} · ${isZh ? '富积木 Schema' : 'Rich Block Schema'}`,
+    subtitle: `${cluster} · ${isZh ? '运行状态总览' : 'Status Overview'}`,
     badge,
     badgeTone,
     history: nextHistory,
     logs: nextLogs,
-    footer: `${isZh ? 'Schema 积木 · 更新于 ' : 'schema/blocks · updated '}${formatClock(event.ts)}`,
+    footer: `${isZh ? '更新于 ' : 'Updated '}${formatClock(event.ts)}`,
     blocks: [
       {
         type: 'row',
@@ -171,10 +209,10 @@ export function onEvent(event, state, config, meta = {}) {
                 type: 'status_grid',
                 columns: 2,
                 items: [
-                  { label: 'core-bus', status: 'ok', detail: '4ms' },
-                  { label: 'mcp-server', status: 'ok', detail: isZh ? '12 个工具' : '12 tools' },
-                  { label: 'sqlite-wal', status: 'ok', detail: isZh ? '同步正常' : 'sync' },
-                  { label: 'worker-pool', status: isWarn ? 'warning' : 'ok', detail: '2/5' },
+                  { label: isZh ? '消息总线' : 'Event Relay', status: 'ok', detail: '4ms' },
+                  { label: isZh ? '工具服务' : 'Tooling', status: 'ok', detail: isZh ? '12 项' : '12 tools' },
+                  { label: isZh ? '本地存储' : 'Local Store', status: 'ok', detail: isZh ? '正常' : 'healthy' },
+                  { label: isZh ? '工作节点' : 'Workers', status: isWarn ? 'warning' : 'ok', detail: '2/5' },
                 ],
               },
               {
@@ -226,7 +264,7 @@ export function onEvent(event, state, config, meta = {}) {
                 items: [
                   {
                     id: 'chk-schema',
-                    label: isZh ? 'Schema 与沙箱测试通过' : 'Schema & sandbox checks passed',
+                    label: isZh ? '核心接口与回归检查通过' : 'Core API & regression checks passed',
                     checked: checkedMap['chk-schema'] ?? true,
                     meta: 'L1/L2',
                   },
@@ -247,16 +285,14 @@ export function onEvent(event, state, config, meta = {}) {
               {
                 type: 'markdown',
                 content: isZh
-                  ? '### 运维手册\n- 运行 `pnpm schema:check` 校验契约\n- **零轮询静止 0 FPS**，参考 [Pulse Hub Docs](https://github.com/One-h/pulse-hub)'
-                  : '### Runbook\n- Run `pnpm schema:check` to validate contracts\n- **Zero-polling 0 FPS idle**, see [Pulse Hub Docs](https://github.com/One-h/pulse-hub)',
+                  ? '### 值班摘要\n- 核心节点负载平稳，未见异常积压\n- 更多帮助请查看 [Pulse Hub Docs](https://github.com/One-h/pulse-hub)'
+                  : '### On-Call Summary\n- Core nodes healthy with no backlog\n- See [Pulse Hub Docs](https://github.com/One-h/pulse-hub)',
               },
               {
                 type: 'image',
                 src: PREVIEW_BANNER_PNG,
-                alt: 'Embedded telemetry waveform snapshot',
-                caption: isZh
-                  ? 'data:image/png 沙箱内嵌波形快照'
-                  : 'Embedded data:image/png waveform snapshot',
+                alt: isZh ? '系统运行波动缩略图' : 'Service latency waveform thumbnail',
+                caption: isZh ? '近期服务响应波动预览' : 'Recent service response preview',
                 height: 36,
                 fit: 'cover',
               },

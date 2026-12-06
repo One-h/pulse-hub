@@ -2,20 +2,25 @@ import React from 'react';
 import { globalHtmlSandboxPool } from '../../canvas-runtime/HtmlSandboxPool';
 import type { LocalePreference } from '../../generated/protocol';
 import { resolveSystemLocale, useI18n } from '../../i18n';
+import { useDeveloperMode } from '../../theme/developerMode';
 import { THEME_LIST } from '../../theme/tokens';
+import { InfoTip } from '../ui/InfoTip';
 import type { SettingsTabContext } from './types';
 
 export const AppearanceTab: React.FC<SettingsTabContext> = ({
   activeTheme,
   desktopSettings,
   pulseTopologyEnabled = true,
+  developerMode,
   savingDesktop,
   applyDesktopPatch,
   onSelectTheme,
   onTogglePulseTopology,
+  onToggleDeveloperMode,
 }) => {
   const { localePreference, resolvedLocale, t } = useI18n();
   const ap = t.appearanceTab;
+  const isDevMode = useDeveloperMode(developerMode);
   const sysLocale = resolveSystemLocale();
   const sysLabel =
     resolvedLocale === 'zh-CN'
@@ -88,6 +93,7 @@ export const AppearanceTab: React.FC<SettingsTabContext> = ({
           <div className="setting-toggle-copy">
             <div className="setting-toggle-title">
               {ap.framelessGlassTitle}
+              <InfoTip text={ap.framelessGlassTip} />
               {desktopSettings.framelessGlass && (
                 <span className="theme-active-pill">{ap.framelessGlassPill}</span>
               )}
@@ -121,6 +127,7 @@ export const AppearanceTab: React.FC<SettingsTabContext> = ({
           <div className="setting-toggle-copy">
             <div className="setting-toggle-title">
               {ap.pulseTopologyTitle}
+              <InfoTip text={ap.pulseTopologyTip} />
               {pulseTopologyEnabled && (
                 <span className="theme-active-pill">{ap.pulseTopologyPill}</span>
               )}
@@ -136,35 +143,56 @@ export const AppearanceTab: React.FC<SettingsTabContext> = ({
           />
         </label>
 
-        <div className="setting-toggle-row">
+        <label className="setting-toggle-row">
           <div className="setting-toggle-copy">
             <div className="setting-toggle-title">
-              {ap.htmlSandboxLimitTitle}
-              <span className="theme-active-pill">
-                {ap.htmlSandboxActiveCount(
-                  globalHtmlSandboxPool.activeCount(),
-                  desktopSettings.maxActiveHtmlSandboxes,
-                )}
-              </span>
+              {ap.developerModeTitle}
+              <InfoTip text={ap.developerModeTooltip} />
+              {isDevMode && <span className="theme-active-pill">{ap.developerModePill}</span>}
             </div>
-            <div className="setting-toggle-desc">{ap.htmlSandboxLimitDesc}</div>
+            <div className="setting-toggle-desc">{ap.developerModeDesc}</div>
           </div>
-          <div className="preset-row preset-row-nowrap">
-            {[2, 4, 6, 8].map((limit) => (
-              <button
-                key={limit}
-                type="button"
-                className={`chip-btn ${
-                  desktopSettings.maxActiveHtmlSandboxes === limit ? 'chip-btn-active' : ''
-                }`}
-                disabled={savingDesktop}
-                onClick={() => void applyDesktopPatch({ maxActiveHtmlSandboxes: limit })}
-              >
-                {limit}
-              </button>
-            ))}
+          <input
+            type="checkbox"
+            className="setting-switch"
+            data-testid="developer-mode-toggle"
+            aria-label={ap.developerModeTitle}
+            checked={isDevMode}
+            onChange={(e) => onToggleDeveloperMode?.(e.target.checked)}
+          />
+        </label>
+
+        {isDevMode && (
+          <div className="setting-toggle-row" data-testid="dev-sandbox-pool-setting">
+            <div className="setting-toggle-copy">
+              <div className="setting-toggle-title">
+                {ap.htmlSandboxLimitTitle}
+                <span className="theme-active-pill">
+                  {ap.htmlSandboxActiveCount(
+                    globalHtmlSandboxPool.activeCount(),
+                    desktopSettings.maxActiveHtmlSandboxes,
+                  )}
+                </span>
+              </div>
+              <div className="setting-toggle-desc">{ap.htmlSandboxLimitDesc}</div>
+            </div>
+            <div className="preset-row preset-row-nowrap">
+              {[2, 4, 6, 8].map((limit) => (
+                <button
+                  key={limit}
+                  type="button"
+                  className={`chip-btn ${
+                    desktopSettings.maxActiveHtmlSandboxes === limit ? 'chip-btn-active' : ''
+                  }`}
+                  disabled={savingDesktop}
+                  onClick={() => void applyDesktopPatch({ maxActiveHtmlSandboxes: limit })}
+                >
+                  {limit}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
       <div className="theme-grid">
@@ -223,17 +251,30 @@ export const AppearanceTab: React.FC<SettingsTabContext> = ({
         })}
       </div>
 
-      <div className="token-inspector">
-        <div className="token-inspector-title">
-          {ap.tokensInspectorTitle(activeTheme.name)} · {ap.tokensInspectorSuffix}
+      {isDevMode && (
+        <div className="token-inspector" data-testid="dev-token-inspector">
+          <div className="token-inspector-title">
+            {ap.tokensInspectorTitle(activeTheme.name)} · {ap.tokensInspectorSuffix}
+          </div>
+          <div className="token-chip-grid">
+            <span>
+              --ph-accent: <code>{activeTheme.colors.accent}</code>
+            </span>
+            <span>
+              --ph-surface: <code>{activeTheme.colors.surface}</code>
+            </span>
+            <span>
+              --ph-space-md: <code>{activeTheme.spacing.md}px</code>
+            </span>
+            <span>
+              --ph-radius-md: <code>{activeTheme.radii.md}px</code>
+            </span>
+            <span>
+              --ph-font-mono: <code>{activeTheme.typography.fontMono.split(',')[0]}</code>
+            </span>
+          </div>
         </div>
-        <div className="token-chip-grid">
-          <span>--ph-accent: <code>{activeTheme.colors.accent}</code></span>
-          <span>--ph-surface: <code>{activeTheme.colors.surface}</code></span>
-          <span>--ph-space-md: <code>{activeTheme.spacing.md}px</code></span>
-          <span>--ph-radius-md: <code>{activeTheme.radii.md}px</code></span>
-        </div>
-      </div>
+      )}
     </div>
   );
 };

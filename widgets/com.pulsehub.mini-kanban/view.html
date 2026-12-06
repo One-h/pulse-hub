@@ -279,8 +279,8 @@
     <main class="board" id="boardEl"></main>
 
     <footer class="footer">
-      <span class="bus-status" id="busStatus">kanban.updated · ready</span>
-      <span id="visBadge">visible · 0 FPS</span>
+      <span class="bus-status" id="busStatus">看板已同步</span>
+      <span id="visBadge">活跃中</span>
     </footer>
   </div>
 
@@ -288,8 +288,8 @@
     (() => {
       const SEED_TASK_MAP = {
         'kb-1': { stage: 'done', priority: 'P0', tag: 'Canvas', 'zh-CN': '指针拖拽回溯测试', 'en-US': 'Pointer drag scrubber tests' },
-        'kb-2': { stage: 'doing', priority: 'P1', tag: 'Sandbox', 'zh-CN': 'Markdown 便签预览', 'en-US': 'Markdown scratchpad preview' },
-        'kb-3': { stage: 'doing', priority: 'P1', tag: 'Schema', 'zh-CN': '每日简报 SchemaCard', 'en-US': 'Daily briefing SchemaCard' },
+        'kb-2': { stage: 'doing', priority: 'P1', tag: 'Docs', 'zh-CN': '速记便签 Markdown 优化', 'en-US': 'Scratchpad Markdown polish' },
+        'kb-3': { stage: 'doing', priority: 'P1', tag: 'UI', 'zh-CN': '每日工作简报视图梳理', 'en-US': 'Daily briefing layout polish' },
         'kb-4': { stage: 'todo', priority: 'P0', tag: 'QA', 'zh-CN': '采集多主题视觉证据', 'en-US': 'Capture multi-theme evidence' },
         'kb-5': { stage: 'todo', priority: 'P2', tag: 'CI', 'zh-CN': '执行 cargo clippy 与测试', 'en-US': 'Run cargo clippy & vitest' },
       };
@@ -535,16 +535,16 @@
         }
 
         busStatus.textContent =
-          lastBusText || (zh ? 'kanban.updated · 就绪' : 'kanban.updated · ready');
+          lastBusText || (zh ? '就绪' : 'Ready');
         busStatus.className = 'bus-status' + (lastBusTone ? ' ' + lastBusTone : '');
         const hidden = window.pulseHub ? window.pulseHub.isHidden() : false;
         visBadge.textContent = hidden
           ? zh
-            ? '已隐藏 · 0 FPS'
-            : 'hidden · 0 FPS'
+            ? '已暂停'
+            : 'Paused'
           : zh
-            ? '可见 · 0 FPS'
-            : 'visible · 0 FPS';
+            ? '活跃中'
+            : 'Active';
       }
 
       prioBtn.addEventListener('click', () => {
@@ -569,7 +569,7 @@
         const counts = countByStage(nextTasks);
         taskInput.value = '';
         state = { ...state, tasks: nextTasks };
-        lastBusText = `add_task → ${title}`;
+        lastBusText = `${isZh() ? '新建任务 · ' : 'New task · '}${title}`;
         lastBusTone = '';
         render();
         window.pulseHub?.updateState({ tasks: nextTasks });
@@ -605,10 +605,10 @@
         window.pulseHub.onVisibility(() => render());
         window.pulseHub.onActionResult((res) => {
           if (res && res.ok) {
-            lastBusText = `✓ kanban.updated (${res.actionId})`;
+            lastBusText = isZh() ? '✓ 看板已同步' : '✓ Board synced';
             lastBusTone = 'ok';
           } else {
-            lastBusText = `✕ ${res?.error || (isZh() ? '已取消' : 'cancelled')}`;
+            lastBusText = `✕ ${res?.error === 'cancelled' ? (isZh() ? '已取消' : 'Cancelled') : res?.error || (isZh() ? '已取消' : 'Cancelled')}`;
             lastBusTone = '';
           }
           render();

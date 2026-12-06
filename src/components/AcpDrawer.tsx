@@ -10,6 +10,8 @@ import {
   type DetectedAcpAgent,
   type TargetWidgetContext,
 } from '../theme/agentConfig';
+import { useDeveloperMode } from '../theme/developerMode';
+import { formatErrorFeedback } from '../theme/errorFeedback';
 
 interface AcpStatusDto {
   connected: boolean;
@@ -54,8 +56,9 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
   onOpenSettings,
   onClose,
 }) => {
-  const { t } = useI18n();
+  const { resolvedLocale, t } = useI18n();
   const acp = t.acpDrawer;
+  const isDevMode = useDeveloperMode();
   const [connState, setConnState] = useState<'idle' | 'connecting' | 'ready' | 'error'>('idle');
   const [connectedAgentId, setConnectedAgentId] = useState<string | null>(null);
   const [promptText, setPromptText] = useState('');
@@ -99,10 +102,22 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
           ...prev,
           {
             role: 'system',
-            text: acp.connectError(
-              activeSpec.label,
-              err instanceof Error ? err.message : String(err),
-            ),
+            text: isDevMode
+              ? acp.connectError(
+                  activeSpec.label,
+                  err instanceof Error ? err.message : String(err),
+                )
+              : (() => {
+                  const fb = formatErrorFeedback(
+                    acp.connectErrorSummary(activeSpec.label),
+                    err,
+                    undefined,
+                    resolvedLocale,
+                  );
+                  return resolvedLocale === 'zh-CN'
+                    ? `${fb.summary}。${fb.suggestion}`
+                    : `${fb.summary}. ${fb.suggestion}`;
+                })(),
           },
         ]);
         return false;
@@ -144,10 +159,14 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
           { role: 'system', text: `🔧 ${payload.title} (${payload.status})` },
         ]);
       } else if (payload.kind === 'error') {
-        setMessages((prev) => [
-          ...prev,
-          { role: 'system', text: getDictionary().acpDrawer.streamError(payload.message) },
-        ]);
+        const curAcp = getDictionary().acpDrawer;
+        const errorText = isDevMode
+          ? curAcp.streamError(payload.message)
+          : (() => {
+              const fb = formatErrorFeedback(curAcp.streamErrorSummary, payload.message);
+              return `${fb.summary} · ${fb.suggestion}`;
+            })();
+        setMessages((prev) => [...prev, { role: 'system', text: errorText }]);
       }
     }).then((fn) => {
       if (disposed) {
@@ -207,11 +226,19 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
       await invoke<unknown>('acp_prompt', { text: wirePrompt });
     } catch (err) {
       setConnState('idle');
+      const feedback = formatErrorFeedback(
+        acp.sendFailedSummary,
+        err,
+        undefined,
+        resolvedLocale,
+      );
       setMessages((prev) => [
         ...prev,
         {
           role: 'system',
-          text: acp.sendFailed(err instanceof Error ? err.message : String(err)),
+          text: isDevMode
+            ? acp.sendFailed(err instanceof Error ? err.message : String(err))
+            : `${feedback.summary} · ${feedback.suggestion}`,
         },
       ]);
     } finally {
@@ -270,10 +297,10 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
           <div className="acp-target-meta">
             <span className="acp-target-badge">{acp.targetedBadge}</span>
             <strong className="acp-target-name">{targetWidget.name}</strong>
-            <span className="widget-kind-tag">{targetWidget.renderer}</span>
+            {isDevMode && <span className="widget-kind-tag">{targetWidget.renderer}</span>}
           </div>
           <div className="acp-target-row">
-            <code className="acp-target-id">{targetWidget.widgetId}</code>
+            {isDevMode && <code className="acp-target-id">{targetWidget.widgetId}</code>}
             <button
               type="button"
               className="icon-btn"

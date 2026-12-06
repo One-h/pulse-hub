@@ -53,7 +53,7 @@
   "i18n": {
     "zh-CN": {
       "name": "交互活动热力图",
-      "description": "展示 canvas-worker 完整指针交互：悬停数值提示、点击固定时段与切换指标系列，拖拽时间轴框选区间并计算均值/峰值。",
+      "description": "支持悬停查看数值、点击固定时段与切换指标系列，并可拖拽时间轴计算区间均值与峰值。",
       "configSchema": {
         "title": {
           "label": "卡片标题",
@@ -67,7 +67,7 @@
     },
     "en-US": {
       "name": "Activity Heatmap",
-      "description": "Interactive canvas-worker heatmap with hover tooltips, click-to-pin cells, series switching, and drag-scrub range stats (avg/peak).",
+      "description": "Interactive heatmap with hover tooltips, click-to-pin cells, series switching, and drag-scrub range stats (avg/peak).",
       "configSchema": {
         "title": {
           "label": "Card Title",

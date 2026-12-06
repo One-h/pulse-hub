@@ -9,16 +9,16 @@ const SEED_TASK_MAP = {
   'kb-2': {
     stage: 'doing',
     priority: 'P1',
-    tag: 'Sandbox',
-    'zh-CN': 'Markdown 便签预览',
-    'en-US': 'Markdown scratchpad preview',
+    tag: 'Docs',
+    'zh-CN': '速记便签 Markdown 优化',
+    'en-US': 'Scratchpad Markdown polish',
   },
   'kb-3': {
     stage: 'doing',
     priority: 'P1',
-    tag: 'Schema',
-    'zh-CN': '每日简报 SchemaCard',
-    'en-US': 'Daily briefing SchemaCard',
+    tag: 'UI',
+    'zh-CN': '每日工作简报视图梳理',
+    'en-US': 'Daily briefing layout polish',
   },
   'kb-4': {
     stage: 'todo',
@@ -82,10 +82,10 @@ export function onEvent(event, state = {}, config = {}, meta = {}) {
   const payload =
     event?.payload && typeof event.payload === 'object' ? event.payload : {};
 
-  let busNote = state?.busNote || (isZh ? '本地总线 · 0 FPS' : 'local bus · 0 FPS');
+  let busNote = state?.busNote || (isZh ? '就绪' : 'Ready');
   if (event?.source === 'ui:locale') {
-    if (busNote === 'local bus · 0 FPS' || busNote === '本地总线 · 0 FPS') {
-      busNote = isZh ? '本地总线 · 0 FPS' : 'local bus · 0 FPS';
+    if (busNote === 'Ready' || busNote === '就绪' || busNote === 'local bus · 0 FPS' || busNote === '本地总线 · 0 FPS') {
+      busNote = isZh ? '就绪' : 'Ready';
     }
   } else if (event?.topic === 'ci.build') {
     const status = typeof payload.status === 'string' ? payload.status : 'ok';

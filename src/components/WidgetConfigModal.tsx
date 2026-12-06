@@ -21,6 +21,9 @@ import {
   resolveWidgetNotificationPreset,
   useI18n,
 } from '../i18n';
+import { useDeveloperMode } from '../theme/developerMode';
+import { formatErrorFeedback } from '../theme/errorFeedback';
+import { CollapsibleDetails, InfoTip } from './ui/InfoTip';
 
 interface WidgetConfigModalProps {
   bundle: WidgetBundleDto | null;
@@ -28,6 +31,7 @@ interface WidgetConfigModalProps {
   secretKeys: string[];
   saving: boolean;
   notificationRules?: NotificationRule[];
+  developerMode?: boolean;
   onCreateSecret: (key: string, plaintext: string) => Promise<void>;
   onSave: (widgetId: string, nextConfig: Record<string, unknown>) => Promise<void> | void;
   onOpenNotificationsForWidget?: (bundle: WidgetBundleDto) => void;
@@ -41,6 +45,7 @@ export const WidgetConfigModal: React.FC<WidgetConfigModalProps> = ({
   secretKeys,
   saving,
   notificationRules = [],
+  developerMode,
   onCreateSecret,
   onSave,
   onOpenNotificationsForWidget,
@@ -49,6 +54,7 @@ export const WidgetConfigModal: React.FC<WidgetConfigModalProps> = ({
 }) => {
   const { resolvedLocale, t } = useI18n();
   const wc = t.widgetConfig;
+  const isDevMode = useDeveloperMode(developerMode);
   const schema = useMemo(
     () => (bundle ? resolveWidgetConfigSchema(bundle.package.manifest, resolvedLocale) : undefined),
     [bundle, resolvedLocale],
@@ -138,7 +144,9 @@ export const WidgetConfigModal: React.FC<WidgetConfigModalProps> = ({
     } catch (err) {
       setErrors((prev) => ({
         ...prev,
-        [fieldKey]: wc.writeSecretFailed(err instanceof Error ? err.message : String(err)),
+        [fieldKey]: isDevMode
+          ? `${wc.writeSecretFailedSummary}: ${err instanceof Error ? err.message : String(err)}`
+          : formatErrorFeedback(wc.writeSecretFailedSummary, err, undefined, resolvedLocale).summary,
       }));
       return null;
     } finally {
@@ -191,7 +199,7 @@ export const WidgetConfigModal: React.FC<WidgetConfigModalProps> = ({
                 {field.title}
                 {field.required && <span className="config-required">*</span>}
               </span>
-              <code className="config-field-key">{field.key}</code>
+              {isDevMode && <code className="config-field-key">{field.key}</code>}
             </div>
             <span className="config-switch">
               <input
@@ -242,7 +250,7 @@ export const WidgetConfigModal: React.FC<WidgetConfigModalProps> = ({
                 {secretExists ? wc.secretExists : secretMissing ? wc.secretMissing : wc.secretUnbound}
               </span>
             )}
-            <code className="config-field-key">{field.key}</code>
+            {isDevMode && <code className="config-field-key">{field.key}</code>}
           </div>
         </div>
 
@@ -424,7 +432,10 @@ export const WidgetConfigModal: React.FC<WidgetConfigModalProps> = ({
         <div className="drawer-header">
           <div>
             <strong>{wc.modalTitle(widgetTitle)}</strong>
-            <div className="modal-subtitle">{wc.modalSubtitle}</div>
+            <div className="modal-subtitle">
+              {wc.modalSubtitle}
+              {isDevMode && wc.modalSubtitleDevSuffix}
+            </div>
           </div>
           <button type="button" className="icon-btn" aria-label={wc.closeAria} onClick={onClose}>
             ✕
@@ -468,13 +479,20 @@ export const WidgetConfigModal: React.FC<WidgetConfigModalProps> = ({
             )}
           </div>
 
-          <div className="modal-hint">
-            {wc.footerNotePrefix}
-            <code>{'{{config:<key>}}'}</code>
-            {wc.footerNoteMiddle}
-            <code>logic.js</code>
-            {wc.footerNoteSuffix}
+          <div className="modal-hint" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            <span>{wc.footerSimpleHint}</span>
+            <InfoTip text={wc.footerSimpleTip} />
           </div>
+
+          {isDevMode && (
+            <CollapsibleDetails summary={wc.footerDevSummary}>
+              {wc.footerNotePrefix}
+              <code>{'{{config:<key>}}'}</code>
+              {wc.footerNoteMiddle}
+              <code>logic.js</code>
+              {wc.footerNoteSuffix}
+            </CollapsibleDetails>
+          )}
 
           {(onOpenNotificationsForWidget || (bundle.package.manifest.notificationPresets?.length ?? 0) > 0) && (
             <div className="widget-config-notif-box">
@@ -482,10 +500,9 @@ export const WidgetConfigModal: React.FC<WidgetConfigModalProps> = ({
                 <div>
                   <div className="config-field-title">{wc.rulesSectionTitle}</div>
                   <div className="config-field-desc">
-                    {wc.subscribedTopicsPrefix}
-                    {bundle.package.manifest.topics.length > 0
-                      ? bundle.package.manifest.topics.join(', ')
-                      : wc.noDeclaredTopics}
+                    {isDevMode
+                      ? `${wc.subscribedTopicsPrefix}${bundle.package.manifest.topics.length > 0 ? bundle.package.manifest.topics.join(', ') : wc.noDeclaredTopics}`
+                      : wc.rulesSectionDesc}
                   </div>
                 </div>
                 {onOpenNotificationsForWidget && (

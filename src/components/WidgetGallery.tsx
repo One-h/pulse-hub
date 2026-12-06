@@ -1,11 +1,17 @@
 import React, { useMemo, useState } from 'react';
 import type { RendererKind, WidgetPackage } from '../generated/protocol';
 import { useI18n } from '../i18n';
+import { useDeveloperMode } from '../theme/developerMode';
+import {
+  formatWidgetPermissionNotice,
+  getRendererCategoryLabel,
+} from '../theme/uiCopy';
 import { getBuiltinWidgetCatalog, type BuiltinWidgetEntry } from '../widgets/builtinCatalog';
 
 interface WidgetGalleryProps {
   installedIds: Set<string>;
   busyId: string | null;
+  developerMode?: boolean;
   onInstallWidget: (pkg: WidgetPackage) => Promise<void>;
   onInstallAll: (pkgs: WidgetPackage[]) => Promise<void>;
   onRemoveWidget: (widgetId: string) => Promise<void>;
@@ -16,12 +22,14 @@ type RendererFilter = 'all' | RendererKind;
 export const WidgetGallery: React.FC<WidgetGalleryProps> = ({
   installedIds,
   busyId,
+  developerMode,
   onInstallWidget,
   onInstallAll,
   onRemoveWidget,
 }) => {
   const { resolvedLocale, t } = useI18n();
   const wg = t.widgetGallery;
+  const isDevMode = useDeveloperMode(developerMode);
   const [filter, setFilter] = useState<RendererFilter>('all');
 
   const catalogEntries = useMemo(
@@ -56,39 +64,50 @@ export const WidgetGallery: React.FC<WidgetGalleryProps> = ({
   }, [catalogEntries, filter]);
 
   const renderPermissionNotice = (entry: BuiltinWidgetEntry) => {
-    const { network, commands = [] } = entry.package.manifest.permissions;
-    if (commands.length > 0) {
-      return (
-        <div className="gallery-perm gallery-perm-warn">
-          <span>{wg.cmdWhitelistPrefix(commands.join(', '))}</span>
-        </div>
-      );
-    }
-    if (network.length > 0) {
-      return (
-        <div className="gallery-perm gallery-perm-net">
-          <span>{wg.netWhitelistPrefix(network.join(', '))}</span>
-        </div>
-      );
-    }
+    const notice = formatWidgetPermissionNotice(
+      entry.package.manifest,
+      entry.permissionSummary,
+      isDevMode,
+      resolvedLocale,
+    );
+    const toneClass =
+      notice.tone === 'command'
+        ? 'gallery-perm-warn'
+        : notice.tone === 'network'
+          ? 'gallery-perm-net'
+          : 'gallery-perm-safe';
     return (
-      <div className="gallery-perm gallery-perm-safe">
-        <span>{wg.zeroPerms}</span>
+      <div className={`gallery-perm ${toneClass}`}>
+        <span>
+          {notice.icon} {notice.text}
+        </span>
       </div>
     );
   };
 
   return (
-    <div className="settings-stack">
+    <div className="settings-stack" data-testid="widget-gallery">
       <div className="gallery-toolbar">
         <div className="gallery-filter-row">
           {(
             [
-              ['all', wg.allCategory(catalogEntries.length)],
-              ['canvas-worker', `canvas-worker (${rendererCounts['canvas-worker']})`],
-              ['svg', `svg (${rendererCounts.svg})`],
-              ['schema', `schema (${rendererCounts.schema})`],
-              ['html-sandbox', `html-sandbox (${rendererCounts['html-sandbox']})`],
+              ['all', `${getRendererCategoryLabel('all', isDevMode, resolvedLocale)} (${catalogEntries.length})`],
+              [
+                'canvas-worker',
+                `${getRendererCategoryLabel('canvas-worker', isDevMode, resolvedLocale)} (${rendererCounts['canvas-worker']})`,
+              ],
+              [
+                'svg',
+                `${getRendererCategoryLabel('svg', isDevMode, resolvedLocale)} (${rendererCounts.svg})`,
+              ],
+              [
+                'schema',
+                `${getRendererCategoryLabel('schema', isDevMode, resolvedLocale)} (${rendererCounts.schema})`,
+              ],
+              [
+                'html-sandbox',
+                `${getRendererCategoryLabel('html-sandbox', isDevMode, resolvedLocale)} (${rendererCounts['html-sandbox']})`,
+              ],
             ] as const
           ).map(([key, label]) => (
             <button
@@ -112,7 +131,7 @@ export const WidgetGallery: React.FC<WidgetGalleryProps> = ({
           {missingPackages.length === 0
             ? wg.allInstalled
             : busyId === '__all__'
-              ? t.common.installing
+              ? wg.addingBusy
               : wg.installAll(missingPackages.length)}
         </button>
       </div>
@@ -129,17 +148,19 @@ export const WidgetGallery: React.FC<WidgetGalleryProps> = ({
           return (
             <div
               key={entry.id}
-              data-widget-gallery-card={entry.id}
+              data-widget-gallery-card={isDevMode ? entry.id : undefined}
               className={`gallery-card ${isInstalled ? 'gallery-card-installed' : ''}`}
             >
               <div className="gallery-card-top">
                 <div className="gallery-card-title-group">
                   <span className="gallery-card-name">{entry.title}</span>
-                  <span className="gallery-card-id">{manifest.id}</span>
+                  {isDevMode && <span className="gallery-card-id">{manifest.id}</span>}
                 </div>
-                <span className={`widget-kind-tag widget-kind-${manifest.renderer}`}>
-                  {manifest.renderer}
-                </span>
+                {isDevMode && (
+                  <span className={`widget-kind-tag widget-kind-${manifest.renderer}`}>
+                    {manifest.renderer}
+                  </span>
+                )}
               </div>
 
               <p className="gallery-card-desc">{entry.description}</p>
@@ -154,16 +175,20 @@ export const WidgetGallery: React.FC<WidgetGalleryProps> = ({
                 </div>
               )}
 
-              <div className="gallery-meta-row">
-                <span className="gallery-meta-chip">{entry.sourceSummary}</span>
-                <span className="gallery-meta-chip">
-                  {manifest.defaultSize.w}×{manifest.defaultSize.h}
-                </span>
-              </div>
+              {isDevMode && (
+                <>
+                  <div className="gallery-meta-row">
+                    <span className="gallery-meta-chip">{entry.sourceSummary}</span>
+                    <span className="gallery-meta-chip">
+                      {manifest.defaultSize.w}×{manifest.defaultSize.h}
+                    </span>
+                  </div>
 
-              <div className="gallery-token-note" title={entry.tokenNotes}>
-                {entry.tokenNotes}
-              </div>
+                  <div className="gallery-token-note" title={entry.tokenNotes}>
+                    {entry.tokenNotes}
+                  </div>
+                </>
+              )}
 
               {renderPermissionNotice(entry)}
 
@@ -188,7 +213,7 @@ export const WidgetGallery: React.FC<WidgetGalleryProps> = ({
                     onClick={() => void onInstallWidget(entry.package)}
                   >
                     {isBusy
-                      ? t.common.installing
+                      ? wg.addingBusy
                       : requiresApproval
                         ? wg.approveAndInstall
                         : wg.quickInstall}

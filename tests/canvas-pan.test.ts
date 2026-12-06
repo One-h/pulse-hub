@@ -4,8 +4,10 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { panViewport, toCssTransform, zoomViewportAt } from '../src/canvas-runtime/Viewport';
+import { BottomDock } from '../src/components/BottomDock';
 import { HybridCanvas, isCanvasPanTarget } from '../src/components/HybridCanvas';
 import type { WidgetBundleDto } from '../src/generated/protocol';
+import { I18nProvider } from '../src/i18n';
 import { THEMES } from '../src/theme/tokens';
 
 function makeFakeElement(classes: string[]): EventTarget {
@@ -54,8 +56,8 @@ function makeSampleBundle(id = 'com.pulsehub.pan-sample'): WidgetBundleDto {
   };
 }
 
-describe('L1: Canvas Stage Pointer Pass-Through & Pan Target Contract', () => {
-  it('sets pointer-events: none on .hybrid-canvas-stage and pointer-events: auto on .widget-frame in CSS', () => {
+describe('L1: Canvas Stage Pointer Pass-Through, Unified Default Pan & Dock Contract', () => {
+  it('sets grab cursor on .hybrid-canvas-root, crosshair on marquee, and pointer pass-through on stage in CSS', () => {
     const css = [
       fs.readFileSync(path.join(process.cwd(), 'src/styles/canvas.css'), 'utf8'),
       fs.readFileSync(path.join(process.cwd(), 'src/styles/widget-frame.css'), 'utf8'),
@@ -63,9 +65,14 @@ describe('L1: Canvas Stage Pointer Pass-Through & Pan Target Contract', () => {
 
     const rootBlock = css.match(/\.hybrid-canvas-root\s*\{[^}]*\}/)?.[0] ?? '';
     expect(rootBlock).toMatch(/touch-action:\s*none/);
+    expect(rootBlock).toMatch(/cursor:\s*grab/);
 
-    const panModeBlock = css.match(/\.hybrid-canvas-root\.mode-pan\s*\{[^}]*\}/)?.[0] ?? '';
-    expect(panModeBlock).toMatch(/cursor:\s*grab/);
+    const panningBlock = css.match(/\.hybrid-canvas-root\.is-panning[\s\S]*?\{[^}]*\}/)?.[0] ?? '';
+    expect(panningBlock).toMatch(/cursor:\s*grabbing/);
+
+    const marqueeBlock =
+      css.match(/\.hybrid-canvas-root\.mode-marquee[\s\S]*?\{[^}]*\}/)?.[0] ?? '';
+    expect(marqueeBlock).toMatch(/cursor:\s*crosshair/);
 
     const interactingBlock =
       css.match(/\.hybrid-canvas-root\.canvas-interacting\s*\{[^}]*\}/)?.[0] ?? '';
@@ -76,6 +83,9 @@ describe('L1: Canvas Stage Pointer Pass-Through & Pan Target Contract', () => {
 
     const widgetBlock = css.match(/\.widget-frame\s*\{[^}]*\}/)?.[0] ?? '';
     expect(widgetBlock).toMatch(/pointer-events:\s*auto/);
+
+    expect(css).not.toContain('.mode-select');
+    expect(css).not.toContain('.mode-pan');
   });
 
   it('recognizes .hybrid-canvas-root and .hybrid-canvas-stage as valid pan targets while excluding card elements', () => {
@@ -95,42 +105,98 @@ describe('L1: Canvas Stage Pointer Pass-Through & Pan Target Contract', () => {
     expect(isCanvasPanTarget(null, rootTarget)).toBe(false);
   });
 
-  it('renders .hybrid-canvas-stage inside .hybrid-canvas-root and preserves zoom scale during subsequent pans', () => {
-    const html = renderToStaticMarkup(
+  it('renders unified default, marquee, and space-pan modes on HybridCanvas and preserves zoom scale during pans', () => {
+    const baseProps = {
+      activeCanvasId: 'default',
+      bundles: [makeSampleBundle()],
+      states: {},
+      tokens: THEMES.obsidian,
+      viewport: { offsetX: 48, offsetY: -24, scale: 0.75 },
+      windowHidden: false,
+      lowPower: false,
+      pulseSignal: null,
+      runningActionKey: null,
+      lastActionOutcome: null,
+      onViewportChange: vi.fn(),
+      onChangeMarqueeMode: vi.fn(),
+      onSpaceHeldChange: vi.fn(),
+      onLayoutChange: vi.fn(),
+      onOpenConfig: vi.fn(),
+      onTriggerAction: vi.fn(),
+      onTriggerActionById: vi.fn().mockReturnValue({ ok: true }),
+      onSandboxStateUpdate: vi.fn(),
+      onRemixWidget: vi.fn(),
+      onRemoveFromCanvas: vi.fn(),
+      onExportWidget: vi.fn(),
+      onDeleteWidget: vi.fn(),
+    };
+
+    const defaultHtml = renderToStaticMarkup(
       React.createElement(HybridCanvas, {
-        activeCanvasId: 'default',
-        bundles: [makeSampleBundle()],
-        states: {},
-        tokens: THEMES.obsidian,
-        viewport: { offsetX: 48, offsetY: -24, scale: 0.75 },
-        toolMode: 'pan',
+        ...baseProps,
+        marqueeMode: false,
         spaceHeld: false,
-        effectiveMode: 'pan',
-        windowHidden: false,
-        lowPower: false,
-        pulseSignal: null,
-        runningActionKey: null,
-        lastActionOutcome: null,
-        onViewportChange: vi.fn(),
-        onChangeToolMode: vi.fn(),
-        onSpaceHeldChange: vi.fn(),
-        onLayoutChange: vi.fn(),
-        onOpenConfig: vi.fn(),
-        onTriggerAction: vi.fn(),
-        onTriggerActionById: vi.fn().mockReturnValue({ ok: true }),
-        onSandboxStateUpdate: vi.fn(),
-        onRemixWidget: vi.fn(),
-        onRemoveFromCanvas: vi.fn(),
-        onExportWidget: vi.fn(),
-        onDeleteWidget: vi.fn(),
       }),
     );
 
-    expect(html).toContain('hybrid-canvas-root');
-    expect(html).toContain('mode-pan');
-    expect(html).toContain('class="hybrid-canvas-stage"');
-    expect(html).toContain('translate3d(48px, -24px, 0) scale(0.75)');
-    expect(html).toContain('data-widget-id="com.pulsehub.pan-sample"');
+    expect(defaultHtml).toContain('hybrid-canvas-root mode-default');
+    expect(defaultHtml).toContain('data-canvas-mode="default"');
+    expect(defaultHtml).toContain('class="hybrid-canvas-stage"');
+    expect(defaultHtml).toContain('translate3d(48px, -24px, 0) scale(0.75)');
+    expect(defaultHtml).toContain('data-widget-id="com.pulsehub.pan-sample"');
+
+    const marqueeHtml = renderToStaticMarkup(
+      React.createElement(HybridCanvas, {
+        ...baseProps,
+        marqueeMode: true,
+        spaceHeld: false,
+      }),
+    );
+    expect(marqueeHtml).toContain('hybrid-canvas-root mode-marquee');
+    expect(marqueeHtml).toContain('data-canvas-mode="marquee"');
+
+    const spacePanHtml = renderToStaticMarkup(
+      React.createElement(HybridCanvas, {
+        ...baseProps,
+        marqueeMode: true,
+        spaceHeld: true,
+      }),
+    );
+    expect(spacePanHtml).toContain('mode-space-pan is-space-pan');
+    expect(spacePanHtml).toContain('data-canvas-mode="space-pan"');
+
+    const dockDefaultHtml = renderToStaticMarkup(
+      React.createElement(
+        I18nProvider,
+        { locale: 'zh-CN' },
+        React.createElement(BottomDock, {
+          viewport: { offsetX: 0, offsetY: 0, scale: 1 },
+          marqueeMode: false,
+          selectedCount: 0,
+          canvases: [{ id: 'default', name: '默认画布', sortOrder: 0 }],
+          activeCanvasId: 'default',
+          bundles: [],
+          galleryBusyId: null,
+          onViewportChange: vi.fn(),
+          onToggleMarqueeMode: vi.fn(),
+          onResetViewport: vi.fn(),
+          onAutoLayout: vi.fn(),
+          onSelectCanvas: vi.fn(),
+          onCreateCanvas: vi.fn(),
+          onRenameCanvas: vi.fn(),
+          onDeleteCanvas: vi.fn(),
+          onAddWidgetToCanvas: vi.fn(),
+          onRemoveWidgetFromCanvas: vi.fn(),
+          onInstallBuiltinWidget: vi.fn().mockResolvedValue(undefined),
+          onInstallAllBuiltinWidgets: vi.fn().mockResolvedValue(undefined),
+        }),
+      ),
+    );
+    expect(dockDefaultHtml).toContain('data-canvas-marquee-toggle="true"');
+    expect(dockDefaultHtml).toContain('aria-pressed="false"');
+    expect(dockDefaultHtml).toContain('框选');
+    expect(dockDefaultHtml).not.toContain('data-canvas-mode-btn="select"');
+    expect(dockDefaultHtml).not.toContain('data-canvas-mode-btn="pan"');
 
     const zoomedOut = zoomViewportAt({ offsetX: 0, offsetY: 0, scale: 1 }, 0.75, 400, 300);
     const pannedAfterZoom = panViewport(zoomedOut, 120, -65);

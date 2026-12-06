@@ -33,14 +33,14 @@
       "repoSlug": {
         "type": "string",
         "title": "GitHub 仓库 (owner/repo)",
-        "description": "通过 {{config:repoSlug}} 注入请求路径（域名严格锁定 api.github.com）",
+        "description": "填写要关注的仓库名（仅访问 GitHub 官方接口）",
         "placeholder": "One-h/pulse-hub"
       },
       "apiToken": {
         "type": "string",
         "format": "secret",
-        "title": "GitHub API Token",
-        "description": "关联本地 AES-256-GCM 加密密钥库，仅由 Rust 代理注入 Header"
+        "title": "GitHub 访问令牌",
+        "description": "可选：关联本地加密保存的访问令牌以提升请求配额"
       },
       "trackScope": {
         "type": "string",
@@ -52,7 +52,7 @@
       "pollIntervalSec": {
         "type": "integer",
         "title": "刷新周期 (秒)",
-        "description": "通过 {{config:pollIntervalSec}} 动态控制 Pull 调度周期（60–3600 秒）",
+        "description": "自动同步仓库最新动态的间隔（60–3600 秒）",
         "default": 120,
         "minimum": 60,
         "maximum": 3600
@@ -67,16 +67,16 @@
   "i18n": {
     "zh-CN": {
       "name": "GitHub 仓库监控卡",
-      "description": "通过 http_poll 模板安全拉取 GitHub 仓库 Star、Issue 与发布指标，密钥仅由 Rust 代理注入。",
+      "description": "定时获取 GitHub 仓库的 Star、Issue 与发布动态；访问令牌仅保存在本地加密空间。",
       "configSchema": {
         "repoSlug": {
           "label": "GitHub 仓库 (owner/repo)",
-          "description": "通过 {{config:repoSlug}} 注入请求路径（域名严格锁定 api.github.com）",
+          "description": "填写要关注的仓库名（仅访问 GitHub 官方接口）",
           "placeholder": "One-h/pulse-hub"
         },
         "apiToken": {
-          "label": "GitHub API Token",
-          "description": "关联本地 AES-256-GCM 加密密钥库，仅由 Rust 代理注入 Header"
+          "label": "GitHub 访问令牌",
+          "description": "可选：关联本地加密保存的访问令牌以提升请求配额"
         },
         "trackScope": {
           "label": "监控视图模式",
@@ -84,7 +84,7 @@
         },
         "pollIntervalSec": {
           "label": "刷新周期 (秒)",
-          "description": "通过 {{config:pollIntervalSec}} 动态控制 Pull 调度周期（60–3600 秒）"
+          "description": "自动同步仓库最新动态的间隔（60–3600 秒）"
         },
         "overrideBg": { "label": "背景色覆盖" },
         "overrideAccent": { "label": "强调色覆盖" },
@@ -94,16 +94,16 @@
     },
     "en-US": {
       "name": "GitHub Repo Monitor",
-      "description": "Polls GitHub repository Stars, Issues, and release status via api.github.com using Rust-injected encrypted secrets.",
+      "description": "Tracks GitHub repository Stars, Issues, and release status using locally encrypted credentials.",
       "configSchema": {
         "repoSlug": {
           "label": "GitHub Repository (owner/repo)",
-          "description": "Injected via {{config:repoSlug}} into the request URL (locked to api.github.com)",
+          "description": "Enter repository slug to track (connects only to official GitHub API)",
           "placeholder": "One-h/pulse-hub"
         },
         "apiToken": {
-          "label": "GitHub API Token",
-          "description": "Bound to the local AES-256-GCM secret vault and injected strictly by the Rust proxy"
+          "label": "GitHub Access Token",
+          "description": "Optional: link a locally encrypted access token to raise API rate limits"
         },
         "trackScope": {
           "label": "Tracking Scope",
@@ -111,7 +111,7 @@
         },
         "pollIntervalSec": {
           "label": "Refresh Interval (sec)",
-          "description": "Controls http_poll scheduling cadence via {{config:pollIntervalSec}} (60–3600s)"
+          "description": "Auto-sync interval for fetching latest repository updates (60–3600s)"
         },
         "overrideBg": { "label": "Background Color Override" },
         "overrideAccent": { "label": "Accent Color Override" },

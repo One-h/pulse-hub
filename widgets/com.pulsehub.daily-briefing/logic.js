@@ -65,34 +65,36 @@ function formatBriefingLogEntry(entry, isZh) {
   let message = typeof entry.message === 'string' ? entry.message : '';
   switch (entry.kind) {
     case 'seed-standup':
-      message = isZh ? '每日站会摘要已同步 (0 FPS)' : 'Daily standup summary synced (0 FPS)';
+      message = isZh ? '早会待办与焦点状态已同步' : 'Standup todos & focus status synced';
       break;
     case 'seed-pr':
-      message = isZh ? 'SchemaCard 契约检查全部通过' : 'PR checks & SchemaCard checks green';
+      message = isZh ? '工作区界面巡检与回归通过' : 'Workspace UI inspection & regression passed';
       break;
     case 'seed-sub':
       message = isZh
-        ? '已订阅 system.pulse 与 focus.timer'
-        : 'Subscribed to system.pulse & focus.timer';
+        ? '已接入系统负载与专注计时更新'
+        : 'Connected system load & focus timer updates';
       break;
     case 'cpu':
-      message = `system.pulse · CPU ${entry.cpu}%`;
+      message = isZh ? `CPU 负载更新 · ${entry.cpu}%` : `CPU Load Update · ${entry.cpu}%`;
       break;
     case 'focus':
-      message = `focus.timer · ${localizeFocusMode(entry.focusMode, isZh)} (${entry.focusMin}/${entry.focusTargetMin}${isZh ? ' 分钟' : 'm'})`;
+      message = `${isZh ? '专注计时' : 'Focus Timer'} · ${localizeFocusMode(entry.focusMode, isZh)} (${entry.focusMin}/${entry.focusTargetMin}${isZh ? ' 分钟' : 'm'})`;
       break;
     case 'notes': {
       const noteTitle =
         typeof entry.title === 'string' && entry.title.trim()
           ? entry.title.trim()
           : isZh
-            ? '随记已同步'
-            : 'Scratchpad synced';
-      message = `notes.updated · ${noteTitle}`;
+            ? '便签已更新'
+            : 'Note updated';
+      message = `${isZh ? '便签同步' : 'Note Sync'} · ${noteTitle}`;
       break;
     }
     case 'kanban':
-      message = `kanban.updated · ${entry.action || 'board'} (${entry.openTasks} ${isZh ? '项待办' : 'active'})`;
+      message = isZh
+        ? `看板同步 · ${entry.action || '状态更新'} (${entry.openTasks} 待办)`
+        : `Kanban Sync · ${entry.action || 'status'} (${entry.openTasks} active)`;
       break;
     default:
       break;
@@ -209,30 +211,30 @@ export function onEvent(event, state = {}, config = {}, meta = {}) {
   const checklistItems = [
     {
       id: 'db-pr-review',
-      label: isZh ? '评审待合并 PR 与 Schema 检查' : 'Review open PRs & Schema checks',
+      label: isZh ? '跟进待审核变更与基础检查' : 'Review pending changes & basic checks',
       checked: checkedMap['db-pr-review'] ?? true,
-      meta: 'PR #55',
+      meta: isZh ? '已完成' : 'Done',
       tone: 'success',
     },
     {
       id: 'db-pointer-qa',
-      label: isZh ? '验证 canvas-worker 指针交互与 0 FPS' : 'Verify canvas-worker pointer scrub',
+      label: isZh ? '确认图表悬停与拖拽筛选交互' : 'Verify chart hover & drag scrubbers',
       checked: checkedMap['db-pointer-qa'] ?? true,
-      meta: '0 FPS',
+      meta: isZh ? '已验证' : 'Verified',
       tone: 'accent',
     },
     {
       id: 'db-sandbox-qa',
-      label: isZh ? '冒烟测试 html-sandbox 令牌联动' : 'Smoke test html-sandbox token sync',
+      label: isZh ? '检查四套主题切换后的显示对比度' : 'Check display contrast across 4 themes',
       checked: checkedMap['db-sandbox-qa'] ?? false,
-      meta: isZh ? '4 套主题' : '4 themes',
+      meta: isZh ? '待复查' : 'Needs review',
       tone: 'warning',
     },
     {
       id: 'db-evidence',
-      label: isZh ? '上传 pr-evidence 发布附件' : 'Upload pr-evidence Release assets',
+      label: isZh ? '整理今日关键成果与截图记录' : 'Organize key highlights & screenshots',
       checked: checkedMap['db-evidence'] ?? false,
-      meta: isZh ? 'CI 门禁' : 'CI gate',
+      meta: isZh ? '进行中' : 'In progress',
       tone: 'muted',
     },
   ];
@@ -264,9 +266,7 @@ export function onEvent(event, state = {}, config = {}, meta = {}) {
     cadence: nextCadence,
     logs: nextLogs,
     rawLogs,
-    footer: isZh
-      ? `SchemaCard · 0 FPS · 同步于 ${formatClock(event?.ts)}`
-      : `SchemaCard · 0 FPS · synced ${formatClock(event?.ts)}`,
+    footer: `${isZh ? '已同步 · ' : 'Synced · '}${formatClock(event?.ts)}`,
     blocks: [
       {
         type: 'row',
@@ -347,22 +347,10 @@ export function onEvent(event, state = {}, config = {}, meta = {}) {
                 label: isZh ? '工作区引擎' : 'Workspace Engines',
                 columns: 2,
                 items: [
-                  {
-                    label: 'canvas-worker',
-                    status: 'ok',
-                    detail: isZh ? '指针交互 + 0 FPS' : 'pointer + 0 FPS',
-                  },
-                  {
-                    label: 'html-sandbox',
-                    status: 'ok',
-                    detail: isZh ? 'CSP 严格隔离' : 'CSP strict',
-                  },
-                  {
-                    label: 'schema-card',
-                    status: 'ok',
-                    detail: isZh ? '12 类积木' : '12 blocks',
-                  },
-                  { label: 'core-bus', status: highLoad ? 'warning' : 'ok', detail: `${cpu}% CPU` },
+                  { label: isZh ? '动态图表' : 'Dynamic Charts', status: 'ok', detail: isZh ? '交互正常' : 'Interactive' },
+                  { label: isZh ? '互动工具' : 'Interactive Tools', status: 'ok', detail: isZh ? '安全隔离' : 'Isolated' },
+                  { label: isZh ? '数据面板' : 'Data Panels', status: 'ok', detail: isZh ? '运行稳定' : 'Stable' },
+                  { label: isZh ? '实时同步' : 'Live Sync', status: highLoad ? 'warning' : 'ok', detail: `${cpu}% CPU` },
                 ],
               },
               {
@@ -383,17 +371,17 @@ export function onEvent(event, state = {}, config = {}, meta = {}) {
                   },
                   {
                     item: isZh ? '指针交互回归测试' : 'Pointer Scrubber Regression',
-                    stage: { text: isZh ? '已通过' : 'passed', tone: 'success', badge: true },
-                    owner: 'L1 / L2',
+                    stage: { text: isZh ? '已通过' : 'Passed', tone: 'success', badge: true },
+                    owner: 'QA',
                   },
                   {
-                    item: isZh ? '看板事件总线同步' : 'Kanban Event Bus Sync',
+                    item: isZh ? '看板联动同步' : 'Kanban Sync',
                     stage: {
-                      text: isZh ? `${openTasks} 项开放` : `${openTasks} open`,
+                      text: isZh ? `${openTasks} 项待办` : `${openTasks} open`,
                       tone: 'warning',
                       badge: true,
                     },
-                    owner: 'bus',
+                    owner: isZh ? '看板' : 'Kanban',
                   },
                 ],
               },
@@ -413,7 +401,7 @@ export function onEvent(event, state = {}, config = {}, meta = {}) {
               {
                 type: 'log',
                 id: 'briefing-bus-log',
-                label: isZh ? '事件总线简报流' : 'Event Bus Briefing Feed',
+                label: isZh ? '今日动态流水' : 'Daily Activity Feed',
                 maxHeight: 92,
                 entries: nextLogs,
               },
@@ -428,20 +416,20 @@ export function onEvent(event, state = {}, config = {}, meta = {}) {
                 id: 'briefing-markdown',
                 content: isZh
                   ? [
-                      '### 站会随记',
-                      `- **最新动态**: ${latestSnippet}`,
-                      '> 所有组件在静止时严格保持 `0 FPS`，并响应 `--ph-*` 令牌。',
-                      '```bash',
-                      'pnpm schema:check && pnpm test',
+                      '### 今日工作笔记',
+                      `- **最新便签**: ${latestSnippet}`,
+                      '> 画布支持多种主题无缝切换，并始终保持轻量低功耗。',
+                      '```text',
+                      '⌘K 打开 AI 助手 · ⌘, 打开设置面板',
                       '```',
                       '参考仓库: [Pulse Hub](https://github.com/One-h/pulse-hub)',
                     ].join('\n')
                   : [
-                      '### Standup Notes',
-                      `- **Latest**: ${latestSnippet}`,
-                      '> All widgets stay strictly at `0 FPS` when idle and honor `--ph-*` tokens.',
-                      '```bash',
-                      'pnpm schema:check && pnpm test',
+                      '### Daily Notes',
+                      `- **Latest Note**: ${latestSnippet}`,
+                      '> Seamlessly switches across themes while staying lightweight and low-power.',
+                      '```text',
+                      '⌘K Open AI Assistant · ⌘, Open Settings',
                       '```',
                       'Reference: [Pulse Hub Repo](https://github.com/One-h/pulse-hub)',
                     ].join('\n'),

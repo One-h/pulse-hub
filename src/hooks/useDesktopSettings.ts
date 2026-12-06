@@ -27,7 +27,7 @@ import {
   THEMES,
   type ThemeId,
 } from '../theme/tokens';
-import type { ToastTone } from './useAgentSession';
+import type { ShowToastFn } from './useToast';
 
 export function isTauriRuntime(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
@@ -39,7 +39,7 @@ export interface UseDesktopSettingsParams {
   initialFramelessGlass?: boolean;
   onActiveCanvasChangeRef: React.MutableRefObject<((nextCanvasId: string) => void) | null>;
   onWindowHiddenRef: React.MutableRefObject<(() => void) | null>;
-  showToast: (message: string, tone?: ToastTone) => void;
+  showToast: ShowToastFn;
 }
 
 export function useDesktopSettings({
@@ -271,7 +271,7 @@ export function useDesktopSettings({
           const meta = getEdgeDirectionMeta(targetEdge, nextResolvedLocale);
           showToast(nextDict.toasts.edgeUpdated(meta.label), 'success');
         } else if (next.globalHotkey !== prevSnapshot.globalHotkey) {
-          showToast(nextDict.toasts.hotkeyUpdated(next.globalHotkey));
+          showToast(nextDict.toasts.hotkeyUpdated);
         }
         return true;
       }
@@ -308,7 +308,9 @@ export function useDesktopSettings({
           setHotkeyError(msg);
         }
         await refreshDesktopState();
-        showToast(msg, 'error');
+        showToast(getDictionary(resolvedLocaleRef.current).toasts.desktopUpdateFailed, 'error', {
+          details: msg,
+        });
         return false;
       }
     },

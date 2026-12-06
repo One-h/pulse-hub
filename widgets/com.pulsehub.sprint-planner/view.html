@@ -317,8 +317,8 @@
     </main>
 
     <footer class="footer">
-      <span id="actionStatus" class="action-status">sandbox · 0 FPS idle</span>
-      <span id="visBadge">visible</span>
+      <span id="actionStatus" class="action-status">就绪</span>
+      <span id="visBadge">在线</span>
     </footer>
   </div>
 
@@ -327,9 +327,9 @@
       const SEED_TASK_TRANSLATIONS = {
         't-4-1': { 'zh-CN': '架构评审与契约冻结', 'en-US': 'Architecture Review & Contract Freeze' },
         't-4-2': { 'zh-CN': 'Schema 导出校验', 'en-US': 'Schema Export Validation' },
-        't-6-1': { 'zh-CN': '隔离 HTML 沙箱联调', 'en-US': 'Isolated HTML Sandbox Integration' },
-        't-6-2': { 'zh-CN': 'Design Tokens 主题同步', 'en-US': 'Design Tokens Theme Sync' },
-        't-6-3': { 'zh-CN': 'Action postMessage 确认流', 'en-US': 'Action postMessage Confirm Flow' },
+        't-6-1': { 'zh-CN': '桌面组件联调与体验验收', 'en-US': 'Widget Desktop Integration QA' },
+        't-6-2': { 'zh-CN': '多主题配色一致性检查', 'en-US': 'Multi-Theme Consistency Check' },
+        't-6-3': { 'zh-CN': '重要操作二次确认流程', 'en-US': 'Critical Action Confirm Flow' },
         't-8-1': { 'zh-CN': '跨平台 CI 回归检查', 'en-US': 'Cross-Platform CI Regression Check' },
       };
 
@@ -513,16 +513,16 @@
         }
 
         actionStatus.textContent =
-          lastActionNotice || (zh ? '沙箱隔离 · 静止 0 FPS' : 'sandbox · 0 FPS idle');
+          lastActionNotice || (zh ? '就绪' : 'Ready');
         actionStatus.className = 'action-status' + (lastActionTone ? ` ${lastActionTone}` : '');
         const hidden = window.pulseHub ? window.pulseHub.isHidden() : false;
         visBadge.textContent = hidden
           ? zh
-            ? '已隐藏 · 0 FPS'
-            : 'hidden · 0 FPS'
+            ? '已暂停'
+            : 'Paused'
           : zh
-            ? '可见'
-            : 'visible';
+            ? '在线'
+            : 'Active';
       }
 
       addTaskForm.addEventListener('submit', (e) => {
@@ -541,7 +541,7 @@
       });
 
       syncActionBtn.addEventListener('click', () => {
-        lastActionNotice = isZh() ? '等待操作确认…' : 'awaiting action confirm…';
+        lastActionNotice = isZh() ? '等待确认…' : 'Confirming…';
         lastActionTone = '';
         render();
         window.pulseHub?.triggerAction('sync-bus-health');
@@ -572,10 +572,10 @@
         });
         window.pulseHub.onActionResult((res) => {
           if (res && res.ok) {
-            lastActionNotice = `✓ ${res.actionId} (HTTP ${res.status || 200})`;
+            lastActionNotice = isZh() ? '✓ 已完成同步' : '✓ Sync complete';
             lastActionTone = 'ok';
           } else {
-            lastActionNotice = `✕ ${res?.error || (isZh() ? '已取消' : 'cancelled')}`;
+            lastActionNotice = `✕ ${res?.error === 'cancelled' ? (isZh() ? '已取消' : 'Cancelled') : res?.error || (isZh() ? '已取消' : 'Cancelled')}`;
             lastActionTone = 'err';
           }
           render();

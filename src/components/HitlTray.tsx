@@ -7,6 +7,8 @@ import type {
   HitlPresentCard,
 } from '../generated/protocol';
 import { useI18n } from '../i18n';
+import { useDeveloperMode } from '../theme/developerMode';
+import { InfoTip } from './ui/InfoTip';
 import { SchemaCard } from './SchemaCard';
 import {
   buildAskSubmissionPayload,
@@ -43,6 +45,7 @@ interface HitlAskCardItemProps {
 const HitlAskCardItem: React.FC<HitlAskCardItemProps> = ({ card, busy, onSubmit }) => {
   const { resolvedLocale, t } = useI18n();
   const h = t.hitl;
+  const isDevMode = useDeveloperMode();
   const agentMeta = getSourceAgentMeta(card.sourceAgent);
   const richBody = hasRichBodyContent(card.body);
   const [schemaState, setSchemaState] = useState<Record<string, unknown>>(() =>
@@ -198,7 +201,7 @@ const HitlAskCardItem: React.FC<HitlAskCardItemProps> = ({ card, busy, onSubmit 
                       {field.label}
                       {field.required && <span className="config-required">*</span>}
                     </label>
-                    <code className="hitl-field-key">{field.id}</code>
+                    {isDevMode && <code className="hitl-field-key">{field.id}</code>}
                   </div>
                   {field.description && (
                     <div className="hitl-field-desc">{field.description}</div>
@@ -416,6 +419,7 @@ export const HitlTray: React.FC<HitlTrayProps> = ({
   onDismissPresent,
   onClose,
 }) => {
+  const isDevMode = useDeveloperMode();
   const [agentFilter, setAgentFilter] = useState<string>('all');
 
   const agentCounts = useMemo(() => {
@@ -531,7 +535,15 @@ export const HitlTray: React.FC<HitlTrayProps> = ({
         {snapshot.totalCount === 0 ? (
           <div className="hitl-empty-state">
             <div className="hitl-empty-title">{h.emptyTitle}</div>
-            <div className="hitl-empty-hint">{h.emptyDesc}</div>
+            <div className="hitl-empty-hint">
+              <span>{h.emptyDesc}</span>{' '}
+              <InfoTip text={h.emptyTip} />
+              {isDevMode && (
+                <div style={{ marginTop: 6 }}>
+                  {h.protocolMethodsLabel} <code>ui.ask</code> / <code>ui.present</code>
+                </div>
+              )}
+            </div>
           </div>
         ) : (
           <div className="hitl-card-stack">

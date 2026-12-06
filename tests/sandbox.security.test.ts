@@ -617,7 +617,7 @@ describe('L2/L3: Built-in Example Widgets, Design Tokens & Idle 0 FPS', () => {
       }
     }
 
-    const galleryHtml = renderToStaticMarkup(
+    const defaultGalleryHtml = renderToStaticMarkup(
       React.createElement(
         I18nProvider,
         { locale: 'zh-CN' },
@@ -630,13 +630,30 @@ describe('L2/L3: Built-in Example Widgets, Design Tokens & Idle 0 FPS', () => {
         }),
       ),
     );
-    expect(galleryHtml).toContain('com.pulsehub.activity-heatmap');
-    expect(galleryHtml).toContain('com.pulsehub.quick-scratchpad');
-    expect(galleryHtml).toContain('com.pulsehub.mini-kanban');
-    expect(galleryHtml).toContain('com.pulsehub.daily-briefing');
-    expect(galleryHtml).toContain('gallery-highlight-pill');
-    expect(galleryHtml).toContain('移出画布');
-    expect(galleryHtml).toContain('一键安装');
+    expect(defaultGalleryHtml).not.toContain('com.pulsehub.activity-heatmap');
+    expect(defaultGalleryHtml).toContain('活动热力时间轴');
+    expect(defaultGalleryHtml).toContain('gallery-highlight-pill');
+    expect(defaultGalleryHtml).toContain('移出画布');
+    expect(defaultGalleryHtml).toContain('一键安装');
+
+    const devGalleryHtml = renderToStaticMarkup(
+      React.createElement(
+        I18nProvider,
+        { locale: 'zh-CN' },
+        React.createElement(WidgetGallery, {
+          installedIds: new Set(['com.pulsehub.pulse-radar', 'com.pulsehub.activity-heatmap']),
+          busyId: null,
+          developerMode: true,
+          onInstallWidget: vi.fn().mockResolvedValue(undefined),
+          onInstallAll: vi.fn().mockResolvedValue(undefined),
+          onRemoveWidget: vi.fn().mockResolvedValue(undefined),
+        }),
+      ),
+    );
+    expect(devGalleryHtml).toContain('com.pulsehub.activity-heatmap');
+    expect(devGalleryHtml).toContain('com.pulsehub.quick-scratchpad');
+    expect(devGalleryHtml).toContain('com.pulsehub.mini-kanban');
+    expect(devGalleryHtml).toContain('com.pulsehub.daily-briefing');
 
     const enGalleryHtml = renderToStaticMarkup(
       React.createElement(
@@ -652,6 +669,22 @@ describe('L2/L3: Built-in Example Widgets, Design Tokens & Idle 0 FPS', () => {
       ),
     );
     expect(enGalleryHtml).not.toMatch(/[\u4e00-\u9fff]/);
+
+    const enDevGalleryHtml = renderToStaticMarkup(
+      React.createElement(
+        I18nProvider,
+        { locale: 'en-US' },
+        React.createElement(WidgetGallery, {
+          installedIds: new Set(['com.pulsehub.pulse-radar', 'com.pulsehub.activity-heatmap']),
+          busyId: null,
+          developerMode: true,
+          onInstallWidget: vi.fn().mockResolvedValue(undefined),
+          onInstallAll: vi.fn().mockResolvedValue(undefined),
+          onRemoveWidget: vi.fn().mockResolvedValue(undefined),
+        }),
+      ),
+    );
+    expect(enDevGalleryHtml).not.toMatch(/[\u4e00-\u9fff]/);
   });
 
   it('executes every built-in widget logic.js safely in sandbox and honors token overrides', async () => {

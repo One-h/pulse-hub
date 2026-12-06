@@ -1,21 +1,24 @@
 {
   "order": 8,
-  "title": "服务运维驾驶舱（Rich Blocks）",
-  "description": "Rich Block Schema 示范卡片，组合 KPI、进度条、趋势图、状态矩阵、表格、日志、Markdown、图片与可持久化待办清单。",
+  "title": "服务运维驾驶舱",
+  "description": "集中查看服务健康度、延迟趋势、日志与待办。",
+  "permissionSummary": "读取系统指标与外部推送数据",
   "sourceSummary": "system_metrics + Push (ops.cockpit / ci.build)",
   "tokenNotes": "全量积木消费 --ph-* Tokens 与 --ph-card-* 卡片级覆盖，静止 0 FPS",
   "i18n": {
     "zh-CN": {
-      "title": "服务运维驾驶舱（Rich Blocks）",
-      "description": "Rich Block Schema 示范卡片，组合 KPI、进度条、趋势图、状态矩阵、表格、日志、Markdown、图片与可持久化待办清单。",
+      "title": "服务运维驾驶舱",
+      "description": "集中查看服务健康度、延迟趋势、日志与待办。",
       "sourceSummary": "系统指标 + 推送事件 (ops.cockpit / ci.build)",
-      "tokenNotes": "全量积木消费 --ph-* Tokens 与 --ph-card-* 卡片级覆盖，静止 0 FPS"
+      "tokenNotes": "全量积木消费 --ph-* Tokens 与 --ph-card-* 卡片级覆盖，静止 0 FPS",
+      "permissionSummary": "读取系统指标与外部推送数据"
     },
     "en-US": {
-      "title": "Service Ops Cockpit (Rich Blocks)",
-      "description": "Comprehensive Rich Block Schema card combining KPIs, progress, sparklines, status grid, table, logs, Markdown, embedded image, and persisted checklist.",
+      "title": "Service Ops Hub",
+      "description": "Monitor service health, latency, logs, and todos.",
       "sourceSummary": "system_metrics + Push (ops.cockpit / ci.build)",
-      "tokenNotes": "Consumes --ph-* tokens and --ph-card-* per-card overrides with 0 FPS idle runtime"
+      "tokenNotes": "Consumes --ph-* tokens and --ph-card-* per-card overrides with 0 FPS idle runtime",
+      "permissionSummary": "Reads system & incoming status"
     }
   },
   "starter": false

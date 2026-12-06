@@ -31,6 +31,8 @@ import {
   type ResolvedLocale,
 } from '../../i18n';
 import { EDGE_DIRECTIONS, getEdgeDirectionMeta } from '../../theme/desktopConfig';
+import { useDeveloperMode } from '../../theme/developerMode';
+import { InfoTip } from '../ui/InfoTip';
 
 export interface NotificationTopicFilter {
   widgetId: string;
@@ -78,6 +80,7 @@ interface NotificationsSettingsTabProps {
   onClearHistory: () => Promise<void>;
   onRefreshData: () => Promise<void>;
   onFocusWidget: (widgetId: string) => void;
+  developerMode?: boolean;
   onNotify: (msg: string) => void;
 }
 
@@ -217,10 +220,12 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
   onClearHistory,
   onRefreshData,
   onFocusWidget,
+  developerMode,
   onNotify,
 }) => {
   const { resolvedLocale, t } = useI18n();
   const nt = t.notificationsTab;
+  const isDevMode = useDeveloperMode(developerMode);
   const operatorOptions = useMemo(
     () => getConditionOperatorOptions(resolvedLocale),
     [resolvedLocale],
@@ -363,7 +368,10 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
     <div className="settings-stack" data-testid="notifications-settings-tab">
       <div className="settings-section-box">
         <div className="setting-row-between">
-          <div className="token-inspector-title">{nt.sectionTitle}</div>
+          <div className="token-inspector-title" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <span>{isDevMode ? nt.sectionTitleDev : nt.sectionTitle}</span>
+            <InfoTip text={nt.sectionInfoTip} />
+          </div>
           <span className={`hotkey-status-pill ${settings.notificationsMuted ? 'warn' : 'ok'}`}>
             {settings.notificationsMuted
               ? nt.mutedStatus
@@ -372,15 +380,21 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
         </div>
 
         <p className="modal-hint">
-          {nt.engineDescPrefix}
-          <code>core-bus</code>
-          {nt.engineDescBody}
+          {isDevMode ? (
+            <>
+              {nt.engineDescPrefix}
+              <code>core-bus</code>
+              {nt.engineDescBody}
+            </>
+          ) : (
+            nt.engineDesc
+          )}
         </p>
 
         <label className="setting-toggle-row">
           <div className="setting-toggle-copy">
             <div className="setting-toggle-title">
-              {nt.globalMuteTitle}
+              {isDevMode ? nt.globalMuteTitleDev : nt.globalMuteTitle}
               {settings.notificationsMuted && (
                 <span className="theme-active-pill">{nt.mutedPill}</span>
               )}
@@ -477,7 +491,9 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
       {widgetPresets.length > 0 && (
         <div className="settings-section-box" data-testid="notif-presets-box">
           <div className="setting-row-between">
-            <div className="token-inspector-title">{nt.presetsTitle}</div>
+            <div className="token-inspector-title">
+              {isDevMode ? nt.presetsTitleDev : nt.presetsTitle}
+            </div>
           </div>
           <div className="notif-preset-list">
             {widgetPresets.map(({ widgetId, widgetName, preset }) => {
@@ -487,7 +503,7 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
                   <div className="notif-preset-copy">
                     <div className="notif-rule-title-row">
                       <strong>{preset.name}</strong>
-                      <code className="canvas-row-id">{preset.topic}</code>
+                      {isDevMode && <code className="canvas-row-id">{preset.topic}</code>}
                       <span className="gallery-meta-chip">{widgetName}</span>
                     </div>
                     <div className="notif-rule-meta">
@@ -523,9 +539,9 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
               type="button"
               className="ghost-btn"
               onClick={() => void onRefreshData()}
-              title={nt.refreshTopicsTitle}
+              title={isDevMode ? nt.refreshTopicsTitleDev : nt.refreshTopicsTitle}
             >
-              {nt.refreshTopicsBtn}
+              {isDevMode ? nt.refreshTopicsBtnDev : nt.refreshTopicsBtn}
             </button>
             <button
               type="button"
@@ -628,7 +644,9 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
             </div>
 
             <div className="setting-row-between">
-              <span className="edge-control-label">{nt.conditionsLabel}</span>
+              <span className="edge-control-label">
+                {isDevMode ? nt.conditionsLabelDev : nt.conditionsLabel}
+              </span>
               <div className="btn-row">
                 <select
                   className="edge-select"
@@ -681,7 +699,7 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
                           return { ...prev, conditions: next };
                         })
                       }
-                      placeholder={nt.pathPlaceholder}
+                      placeholder={isDevMode ? nt.pathPlaceholderDev : nt.pathPlaceholder}
                       aria-label={nt.pathAria(idx + 1)}
                     />
                     <select
@@ -743,7 +761,9 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
 
             <div className="notif-form-grid">
               <label className="edge-control-field">
-                <span className="edge-control-label">{nt.forSecLabel}</span>
+                <span className="edge-control-label">
+                  {isDevMode ? nt.forSecLabelDev : nt.forSecLabel}
+                </span>
                 <input
                   type="number"
                   min={0}
@@ -756,7 +776,9 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
               </label>
 
               <label className="edge-control-field">
-                <span className="edge-control-label">{nt.cooldownSecLabel}</span>
+                <span className="edge-control-label">
+                  {isDevMode ? nt.cooldownSecLabelDev : nt.cooldownSecLabel}
+                </span>
                 <input
                   type="number"
                   min={0}
@@ -831,8 +853,9 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
                     <option value="">{nt.noHighlightOption}</option>
                     {bundles.map((b) => (
                       <option key={b.package.manifest.id} value={b.package.manifest.id}>
-                        {resolveWidgetName(b.package.manifest, resolvedLocale)} (
-                        {b.package.manifest.id})
+                        {isDevMode
+                          ? `${resolveWidgetName(b.package.manifest, resolvedLocale)} (${b.package.manifest.id})`
+                          : resolveWidgetName(b.package.manifest, resolvedLocale)}
                       </option>
                     ))}
                   </select>
@@ -855,7 +878,9 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
                     <option value="">{nt.noEdgeSummonOption}</option>
                     {EDGE_DIRECTIONS.map((dir) => (
                       <option key={dir} value={dir}>
-                        {getEdgeDirectionMeta(dir, resolvedLocale).label} ({dir})
+                        {isDevMode
+                          ? `${getEdgeDirectionMeta(dir, resolvedLocale).label} (${dir})`
+                          : getEdgeDirectionMeta(dir, resolvedLocale).label}
                       </option>
                     ))}
                   </select>
@@ -927,7 +952,7 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
                         onChange={(e) => void onToggleRule(rule.id, e.target.checked)}
                       />
                       <strong>{rule.name}</strong>
-                      <code className="canvas-row-id">{rule.topic}</code>
+                      {isDevMode && <code className="canvas-row-id">{rule.topic}</code>}
                     </div>
                     <div className="btn-row">
                       <button
@@ -1042,7 +1067,7 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
                     )}
                     <strong>{entry.title}</strong>
                     {entry.isTest && <span className="theme-active-pill">{nt.testBadge}</span>}
-                    <code className="canvas-row-id">{entry.topic}</code>
+                    {isDevMode && <code className="canvas-row-id">{entry.topic}</code>}
                   </div>
                   <span className="schema-feed-meta">
                     {formatHistoryTime(entry.firedAt, resolvedLocale)}

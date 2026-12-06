@@ -234,7 +234,7 @@ export function render(ctx, state, dt, meta) {
 
   ctx.fillStyle = textMuted;
   ctx.font = '500 10px ' + fontMono;
-  ctx.fillText(isZh ? '主题: focus.timer' : 'TOPIC: focus.timer', rightX, pad + 148);
+  ctx.fillText(isZh ? '专注计时' : 'FOCUS TIMER', rightX, pad + 148);
 
   return anim < 1;
 }

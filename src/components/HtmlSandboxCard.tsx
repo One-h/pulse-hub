@@ -7,6 +7,7 @@ import {
 } from '../canvas-runtime/HtmlSandboxProtocol';
 import type { ActionExecutionOutcome, ActionSpec } from '../generated/protocol';
 import { useI18n, type ResolvedLocale } from '../i18n';
+import { useDeveloperMode } from '../theme/developerMode';
 import { getThemeCssVariables, type DesignTokens } from '../theme/tokens';
 
 interface HtmlSandboxCardProps {
@@ -22,6 +23,7 @@ interface HtmlSandboxCardProps {
   windowHidden: boolean;
   lowPower: boolean;
   lastActionOutcome: ActionExecutionOutcome | null;
+  developerMode?: boolean;
   onStateUpdate: (widgetId: string, state: Record<string, unknown>, merge: boolean) => void;
   onTriggerActionById: (
     widgetId: string,
@@ -51,11 +53,13 @@ export const HtmlSandboxCard: React.FC<HtmlSandboxCardProps> = ({
   windowHidden,
   lowPower,
   lastActionOutcome,
+  developerMode,
   onStateUpdate,
   onTriggerActionById,
 }) => {
   const { resolvedLocale, t } = useI18n();
   const effectiveLocale = locale ?? resolvedLocale;
+  const isDevMode = useDeveloperMode(developerMode);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -297,7 +301,9 @@ export const HtmlSandboxCard: React.FC<HtmlSandboxCardProps> = ({
           onClick={() => setFrozen(false)}
         >
           <span className="html-sandbox-frozen-title">{title}</span>
-          <span className="html-sandbox-frozen-hint">{t.cards.htmlFrozenHint}</span>
+          <span className="html-sandbox-frozen-hint">
+            {isDevMode ? t.cards.htmlFrozenDevHint : t.cards.htmlFrozenHint}
+          </span>
         </button>
       ) : (
         <iframe
@@ -312,11 +318,16 @@ export const HtmlSandboxCard: React.FC<HtmlSandboxCardProps> = ({
         />
       )}
       {runtimeError && (
-        <div className="html-sandbox-error-pill" title={runtimeError}>
-          ⚠ {runtimeError}
+        <div
+          className="html-sandbox-error-pill"
+          title={isDevMode ? runtimeError : t.cards.sandboxRenderFallbackError}
+        >
+          ⚠ {isDevMode ? runtimeError : t.cards.sandboxRenderFallbackError}
         </div>
       )}
-      {(frozen || windowHidden) && <span className="canvas-fps-pill">{statusLabel}</span>}
+      {isDevMode && (frozen || windowHidden) && (
+        <span className="canvas-fps-pill">{statusLabel}</span>
+      )}
     </div>
   );
 };

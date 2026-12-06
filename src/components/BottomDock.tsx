@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { AutoLayoutStrategy } from '../canvas-runtime/AutoLayout';
-import type { CanvasInteractionMode } from '../canvas-runtime/canvasInteraction';
 import { isLayoutVisibleOnCanvas } from '../canvas-runtime/canvasSync';
 import { zoomViewportAt, type ViewportState } from '../canvas-runtime/Viewport';
 import type {
@@ -14,6 +13,8 @@ import {
   resolveWidgetName,
   useI18n,
 } from '../i18n';
+import { useDeveloperMode } from '../theme/developerMode';
+import { getRendererCategoryLabel } from '../theme/uiCopy';
 import { getBuiltinWidgetCatalog } from '../widgets/builtinCatalog';
 import { CanvasSwitcher } from './CanvasSwitcher';
 
@@ -21,23 +22,25 @@ type BottomPopover = 'layout' | 'add-card' | null;
 
 const LAYOUT_STRATEGIES: readonly AutoLayoutStrategy[] = ['grid', 'masonry', 'focus'];
 
-const SelectIcon: React.FC = () => (
+const MarqueeIcon: React.FC = () => (
   <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
     <path
-      d="M3.2 2.2L12.8 8.3L8.3 9.4L10.6 13.4L8.9 14.3L6.6 10.3L3.5 12.8L3.2 2.2Z"
-      fill="currentColor"
-    />
-  </svg>
-);
-
-const HandIcon: React.FC = () => (
-  <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-    <path
-      d="M6.2 7.5V3.1C6.2 2.5 6.7 2 7.2 2C7.8 2 8.2 2.5 8.2 3.1V6.8M8.2 6.8V2.5C8.2 1.9 8.7 1.5 9.2 1.5C9.8 1.5 10.2 1.9 10.2 2.5V6.8M10.2 6.8V3.4C10.2 2.8 10.7 2.4 11.2 2.4C11.8 2.4 12.2 2.8 12.2 3.4V8.9C12.2 11.8 10.2 14 7.5 14C5.4 14 4 12.7 3.1 10.7L2.2 8.5C1.9 7.9 2.2 7.2 2.8 7C3.3 6.8 3.9 7 4.2 7.5L5.2 9.1V4.5C5.2 3.9 5.7 3.5 6.2 3.5"
+      d="M2.5 5.5V3.5C2.5 2.95 2.95 2.5 3.5 2.5H5.5M10.5 2.5H12.5C13.05 2.5 13.5 2.95 13.5 3.5V5.5M13.5 10.5V12.5C13.5 13.05 13.05 13.5 12.5 13.5H10.5M5.5 13.5H3.5C2.95 13.5 2.5 13.05 2.5 12.5V10.5"
       stroke="currentColor"
-      strokeWidth="1.35"
+      strokeWidth="1.45"
       strokeLinecap="round"
       strokeLinejoin="round"
+    />
+    <rect
+      x="5.5"
+      y="5.5"
+      width="5"
+      height="5"
+      rx="1"
+      fill="currentColor"
+      fillOpacity="0.28"
+      stroke="currentColor"
+      strokeWidth="1.1"
     />
   </svg>
 );
@@ -57,7 +60,7 @@ const PulseTopologyIcon: React.FC = () => (
 
 interface BottomDockProps {
   viewport: ViewportState;
-  effectiveMode: CanvasInteractionMode;
+  marqueeMode: boolean;
   selectedCount: number;
   canvases: CanvasInfo[];
   activeCanvasId: string;
@@ -67,7 +70,7 @@ interface BottomDockProps {
   galleryBusyId: string | null;
   pulseTopologyEnabled?: boolean;
   onViewportChange: React.Dispatch<React.SetStateAction<ViewportState>>;
-  onChangeToolMode: (mode: CanvasInteractionMode) => void;
+  onToggleMarqueeMode: () => void;
   onResetViewport: () => void;
   onAutoLayout: (strategy: AutoLayoutStrategy) => void;
   onTogglePulseTopology?: () => void;
@@ -83,7 +86,7 @@ interface BottomDockProps {
 
 export const BottomDock: React.FC<BottomDockProps> = ({
   viewport,
-  effectiveMode,
+  marqueeMode,
   selectedCount,
   canvases,
   activeCanvasId,
@@ -93,7 +96,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
   galleryBusyId,
   pulseTopologyEnabled = true,
   onViewportChange,
-  onChangeToolMode,
+  onToggleMarqueeMode,
   onResetViewport,
   onAutoLayout,
   onTogglePulseTopology,
@@ -108,6 +111,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
 }) => {
   const { resolvedLocale, t } = useI18n();
   const dk = t.dock;
+  const isDevMode = useDeveloperMode();
   const [openPopover, setOpenPopover] = useState<BottomPopover>(null);
   const [layoutStrategy, setLayoutStrategy] = useState<AutoLayoutStrategy>('grid');
   const dockRef = useRef<HTMLDivElement | null>(null);
@@ -202,38 +206,21 @@ export const BottomDock: React.FC<BottomDockProps> = ({
           </div>
         )}
 
-        <div className="canvas-mode-group" role="group" aria-label={dk.canvasModeGroupAria}>
-          <button
-            type="button"
-            data-canvas-mode-btn="select"
-            aria-pressed={effectiveMode === 'select'}
-            className={`zoom-btn mode-btn ${effectiveMode === 'select' ? 'active' : ''}`}
-            title={dk.selectModeTitle}
-            onClick={(e) => {
-              e.currentTarget.blur();
-              onChangeToolMode('select');
-            }}
-          >
-            <SelectIcon />
-            <span>{dk.selectModeLabel}</span>
-            <kbd>V</kbd>
-          </button>
-          <button
-            type="button"
-            data-canvas-mode-btn="pan"
-            aria-pressed={effectiveMode === 'pan'}
-            className={`zoom-btn mode-btn ${effectiveMode === 'pan' ? 'active' : ''}`}
-            title={dk.handModeTitle}
-            onClick={(e) => {
-              e.currentTarget.blur();
-              onChangeToolMode('pan');
-            }}
-          >
-            <HandIcon />
-            <span>{dk.handModeLabel}</span>
-            <kbd>H</kbd>
-          </button>
-        </div>
+        <button
+          type="button"
+          data-canvas-marquee-toggle="true"
+          aria-pressed={marqueeMode}
+          aria-label={dk.marqueeToggleAria}
+          className={`zoom-btn mode-btn ${marqueeMode ? 'active' : ''}`}
+          title={marqueeMode ? dk.marqueeOnTitle : dk.marqueeOffTitle}
+          onClick={(e) => {
+            e.currentTarget.blur();
+            onToggleMarqueeMode();
+          }}
+        >
+          <MarqueeIcon />
+          <span>{dk.marqueeToggleLabel}</span>
+        </button>
 
         <span className="zoom-sep" />
 
@@ -390,7 +377,11 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                               {resolveWidgetName(b.package.manifest, resolvedLocale)}
                             </span>
                             <span className="canvas-popover-kind">
-                              {b.package.manifest.renderer}
+                              {getRendererCategoryLabel(
+                                b.package.manifest.renderer,
+                                isDevMode,
+                                resolvedLocale,
+                              )}
                             </span>
                           </div>
                           {onCanvas ? (
@@ -429,7 +420,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                       onClick={() => void onInstallAllBuiltinWidgets(missingExamples)}
                     >
                       {galleryBusyId === '__all__'
-                        ? t.common.installing
+                        ? dk.addingBusy
                         : dk.installAllMissing(missingExamples.length)}
                     </button>
                   ) : (
@@ -450,8 +441,13 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                       <div key={entry.id} className="canvas-popover-row">
                         <div className="canvas-popover-meta">
                           <span className="canvas-popover-name">{entry.title}</span>
-                          <span className="canvas-popover-kind" title={entry.sourceSummary}>
-                            {manifest.renderer} · {entry.sourceSummary}
+                          <span
+                            className="canvas-popover-kind"
+                            title={isDevMode ? entry.sourceSummary : entry.description}
+                          >
+                            {isDevMode
+                              ? `${manifest.renderer} · ${entry.sourceSummary}`
+                              : `${getRendererCategoryLabel(manifest.renderer, false, resolvedLocale)} · ${entry.description}`}
                           </span>
                         </div>
                         {!installed ? (
@@ -462,7 +458,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                             onClick={() => void onInstallBuiltinWidget(entry.package)}
                           >
                             {isBusy
-                              ? t.common.installing
+                              ? dk.addingBusy
                               : requiresApproval
                                 ? dk.approveInstall
                                 : dk.install}

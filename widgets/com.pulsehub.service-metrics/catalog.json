@@ -1,22 +1,25 @@
 {
   "order": 2,
-  "title": "系统与总线指标卡",
-  "description": "高信息密度结构化指标卡，展示原生 CPU 核心数、内存占用与 Push 延迟快照。",
+  "title": "系统与延迟指标",
+  "description": "一眼掌握核心负载、内存占用与响应延迟。",
+  "permissionSummary": "纯本地读取系统指标，无需联网",
   "sourceSummary": "system_metrics (cpu, memory) + Push",
   "tokenNotes": "消费 CSS --ph-* Design Tokens，支持 overrideBg / overrideAccent / overrideBorder",
-  "starter": true,
   "i18n": {
     "zh-CN": {
-      "title": "系统与总线指标卡",
-      "description": "高信息密度结构化指标卡，展示原生 CPU 核心数、内存占用与 Push 延迟快照。",
+      "title": "系统与延迟指标",
+      "description": "一眼掌握核心负载、内存占用与响应延迟。",
       "sourceSummary": "system_metrics (CPU, 内存) + 推送",
-      "tokenNotes": "消费 CSS --ph-* Design Tokens，支持 overrideBg / overrideAccent / overrideBorder"
+      "tokenNotes": "消费 CSS --ph-* Design Tokens，支持 overrideBg / overrideAccent / overrideBorder",
+      "permissionSummary": "纯本地读取系统指标，无需联网"
     },
     "en-US": {
-      "title": "System & Bus Metrics",
-      "description": "High-density schema metrics card showing CPU core count, memory footprint, and Push latency snapshots.",
+      "title": "System & Latency",
+      "description": "Monitor core load, memory usage, and latency.",
       "sourceSummary": "system_metrics (cpu, memory) + Push",
-      "tokenNotes": "Consumes CSS --ph-* Design Tokens; supports overrideBg / overrideAccent / overrideBorder"
+      "tokenNotes": "Consumes CSS --ph-* Design Tokens; supports overrideBg / overrideAccent / overrideBorder",
+      "permissionSummary": "Reads local system metrics offline"
     }
-  }
+  },
+  "starter": true
 }

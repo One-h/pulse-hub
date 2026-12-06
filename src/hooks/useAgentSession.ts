@@ -10,11 +10,13 @@ import {
 } from '../theme/agentConfig';
 import { getDictionary } from '../i18n';
 
+import type { ToastOptions } from './useToast';
+
 export type ToastTone = 'info' | 'success' | 'error';
 
 export interface UseAgentSessionParams {
   runtime: RuntimeInfo | null;
-  showToast: (message: string, tone?: ToastTone) => void;
+  showToast: (message: string, tone?: ToastTone, options?: ToastOptions) => void;
 }
 
 export function useAgentSession({ runtime, showToast }: UseAgentSessionParams) {

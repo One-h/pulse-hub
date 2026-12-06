@@ -30,8 +30,8 @@ import type {
   WidgetBundleDto,
 } from '../generated/protocol';
 import type { DesignTokens } from '../theme/tokens';
-import type { ToastTone } from './useAgentSession';
 import { getDictionary, getCurrentLocale, resolveWidgetName } from '../i18n';
+import type { ShowToastFn } from './useToast';
 import { isTauriRuntime } from './useDesktopSettings';
 
 export interface UseNotificationsParams {
@@ -42,7 +42,7 @@ export interface UseNotificationsParams {
   setConfigTargetId: React.Dispatch<React.SetStateAction<string | null>>;
   setSettingsTab: React.Dispatch<React.SetStateAction<SettingsTab>>;
   setSettingsOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  showToast: (message: string, tone?: ToastTone) => void;
+  showToast: ShowToastFn;
 }
 
 /**
@@ -272,10 +272,7 @@ export function useNotifications({
         showToast(getDictionary().toasts.notifSavedRule(saved.name), 'success');
         return saved;
       } catch (err) {
-        showToast(
-          getDictionary().toasts.notifSaveFailed(err instanceof Error ? err.message : String(err)),
-          'error',
-        );
+        showToast(getDictionary().toasts.notifSaveFailed, 'error', { details: err });
         return null;
       }
     },
@@ -298,10 +295,7 @@ export function useNotifications({
         await invoke('set_notification_rule_enabled', { id, enabled });
         await refreshNotificationData();
       } catch (err) {
-        showToast(
-          getDictionary().toasts.notifToggleFailed(err instanceof Error ? err.message : String(err)),
-          'error',
-        );
+        showToast(getDictionary().toasts.notifToggleFailed, 'error', { details: err });
       }
     },
     [refreshNotificationData, showToast],
@@ -323,10 +317,7 @@ export function useNotifications({
         await refreshNotificationData();
         showToast(getDictionary().toasts.notifDeletedRule);
       } catch (err) {
-        showToast(
-          getDictionary().toasts.notifDeleteFailed(err instanceof Error ? err.message : String(err)),
-          'error',
-        );
+        showToast(getDictionary().toasts.notifDeleteFailed, 'error', { details: err });
       }
     },
     [refreshNotificationData, showToast],
@@ -369,10 +360,7 @@ export function useNotifications({
         applyNotificationTrigger(trigger);
         showToast(getDictionary().toasts.notifTestTriggered(trigger.ruleName), 'success');
       } catch (err) {
-        showToast(
-          getDictionary().toasts.notifTestFailed(err instanceof Error ? err.message : String(err)),
-          'error',
-        );
+        showToast(getDictionary().toasts.notifTestFailed, 'error', { details: err });
       }
     },
     [applyNotificationTrigger, recentTopicEventsRef, showToast],
@@ -398,10 +386,7 @@ export function useNotifications({
         const { toasts } = getDictionary();
         showToast(saved.notificationsMuted ? toasts.notifMutedOn : toasts.notifSettingsUpdated);
       } catch (err) {
-        showToast(
-          getDictionary().toasts.notifSettingsFailed(err instanceof Error ? err.message : String(err)),
-          'error',
-        );
+        showToast(getDictionary().toasts.notifSettingsFailed, 'error', { details: err });
       }
     },
     [showToast],
@@ -472,10 +457,7 @@ export function useNotifications({
       setHighlightedWidgets({});
       showToast(getDictionary().toasts.notifClearedHistory);
     } catch (err) {
-      showToast(
-        getDictionary().toasts.notifClearHistoryFailed(err instanceof Error ? err.message : String(err)),
-        'error',
-      );
+      showToast(getDictionary().toasts.notifClearHistoryFailed, 'error', { details: err });
     }
   }, [showToast]);
 

@@ -44,7 +44,7 @@
   "i18n": {
     "zh-CN": {
       "name": "每日研发简报",
-      "description": "零自定义视图代码的 Rich Block 示范卡片，组合多页签、KPI、趋势图、状态矩阵、待办清单与日志流。",
+      "description": "一体式聚合多页签、核心指标、趋势图、状态总览、待办清单与动态日志。",
       "configSchema": {
         "engineerName": { "label": "开发者名称" },
         "focusTargetMin": { "label": "每日专注目标 (分钟)" },
@@ -55,7 +55,7 @@
     },
     "en-US": {
       "name": "Daily Dev Briefing",
-      "description": "Declarative Rich Block Schema showcase combining tabs, KPIs, sparklines, status matrix, checklist, and event logs with zero custom view code.",
+      "description": "Unified view combining tabs, KPIs, trendlines, status overview, checklist, and activity feed.",
       "configSchema": {
         "engineerName": { "label": "Developer Name" },
         "focusTargetMin": { "label": "Daily Focus Goal (min)" },
