@@ -708,33 +708,48 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleLayoutChange = (item: CanvasLayoutItem, options?: { persist?: boolean }) => {
-    const normalizedItem: CanvasLayoutItem = {
+  const handleBatchLayoutChange = (
+    items: CanvasLayoutItem[],
+    options?: { persist?: boolean },
+  ) => {
+    if (items.length === 0) return;
+    const normalizedItems = items.map((item) => ({
       ...item,
       canvasId: item.canvasId || activeCanvasId,
-    };
+    }));
+    const itemByWidget = new Map(normalizedItems.map((item) => [item.widgetId, item]));
     setBundles((prev) =>
-      prev.map((b) =>
-        b.package.manifest.id === normalizedItem.widgetId ? { ...b, layout: normalizedItem } : b,
-      ),
+      prev.map((b) => {
+        const nextLayout = itemByWidget.get(b.package.manifest.id);
+        return nextLayout ? { ...b, layout: nextLayout } : b;
+      }),
     );
     if (options?.persist === false) return;
     if (!isTauriRuntime()) {
-      const cid = normalizedItem.canvasId;
-      savePreviewLayout(normalizedItem);
+      for (const item of normalizedItems) {
+        savePreviewLayout(item);
+      }
       setDemoLayoutsByCanvas((prev) => {
-        const list = prev[cid] ?? [];
-        const exists = list.some((l) => l.widgetId === normalizedItem.widgetId);
-        return {
-          ...prev,
-          [cid]: exists
-            ? list.map((l) => (l.widgetId === normalizedItem.widgetId ? normalizedItem : l))
-            : [...list, normalizedItem],
-        };
+        const nextMap = { ...prev };
+        for (const item of normalizedItems) {
+          const cid = item.canvasId;
+          const list = nextMap[cid] ?? [];
+          const exists = list.some((l) => l.widgetId === item.widgetId);
+          nextMap[cid] = exists
+            ? list.map((l) => (l.widgetId === item.widgetId ? item : l))
+            : [...list, item];
+        }
+        return nextMap;
       });
       return;
     }
-    void invoke('save_layout', { item: normalizedItem }).catch(() => {});
+    void Promise.all(
+      normalizedItems.map((item) => invoke('save_layout', { item }).catch(() => {})),
+    );
+  };
+
+  const handleLayoutChange = (item: CanvasLayoutItem, options?: { persist?: boolean }) => {
+    handleBatchLayoutChange([item], options);
   };
 
   const handleInstallBuiltinWidget = async (pkg: WidgetPackage) => {
@@ -1165,6 +1180,7 @@ export const App: React.FC = () => {
         pulseSignal={pulseSignal}
         runningActionKey={runningActionKey}
         onLayoutChange={handleLayoutChange}
+        onBatchLayoutChange={handleBatchLayoutChange}
         onSwitchCanvas={(id) => void handleSwitchCanvas(id)}
         onCreateCanvas={(name) => void handleCreateCanvas(name)}
         onOpenConfig={(bundle) => setConfigTargetId(bundle.package.manifest.id)}

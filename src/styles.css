@@ -215,18 +215,57 @@ body,
   color: var(--ph-danger);
 }
 
+/* Global interaction lock during drag / pan / marquee (>3px threshold) */
+body.ph-canvas-interacting,
+body.ph-canvas-interacting * {
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+
 /* Hybrid Canvas */
 .hybrid-canvas-root {
+  position: relative;
   width: 100%;
   height: 100%;
+  overflow: hidden;
   background-color: var(--ph-canvas-bg);
   background-image: radial-gradient(var(--ph-canvas-grid) 1.25px, transparent 1.25px);
   background-size: 22px 22px;
+  cursor: default;
+}
+
+.hybrid-canvas-root.mode-select {
+  cursor: default;
+}
+
+.hybrid-canvas-root.mode-select.is-marquee {
+  cursor: crosshair;
+}
+
+.hybrid-canvas-root.mode-pan {
   cursor: grab;
 }
 
-.hybrid-canvas-root:active {
+.hybrid-canvas-root.is-panning,
+.hybrid-canvas-root.mode-pan.is-panning {
   cursor: grabbing;
+}
+
+.hybrid-canvas-root.mode-pan .hybrid-canvas-stage,
+.hybrid-canvas-root.mode-pan .hybrid-canvas-stage * {
+  cursor: inherit !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+
+.canvas-marquee-box {
+  position: absolute;
+  pointer-events: none;
+  z-index: 80;
+  border: 1.5px solid var(--ph-accent);
+  background: var(--ph-accent-soft);
+  border-radius: 6px;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ph-accent) 24%, transparent);
 }
 
 .global-pulse-canvas {
@@ -268,6 +307,19 @@ body,
   transition: border-color 150ms ease, box-shadow 150ms ease;
 }
 
+.widget-frame.widget-frame-selected {
+  border-color: var(--ph-accent);
+  box-shadow:
+    0 0 0 1.5px var(--ph-accent),
+    0 0 0 4px var(--ph-accent-soft),
+    var(--ph-shadow-card);
+}
+
+.widget-frame.widget-frame-selected .widget-drag-bar {
+  background: color-mix(in srgb, var(--ph-accent-soft) 68%, var(--ph-surface-elevated));
+  border-bottom-color: color-mix(in srgb, var(--ph-accent) 40%, var(--ph-border));
+}
+
 .widget-frame:hover,
 .widget-frame-resizing {
   border-color: var(--ph-border-strong);
@@ -291,8 +343,12 @@ body,
   font-size: var(--ph-text-sm);
   font-weight: 500;
   color: var(--ph-text-primary);
-  cursor: move;
+  cursor: grab;
   user-select: none;
+}
+
+.widget-frame.dragging .widget-drag-bar {
+  cursor: grabbing;
 }
 
 .widget-bar-title {
@@ -423,6 +479,7 @@ body,
   width: 16px;
   height: 16px;
   cursor: nwse-resize;
+  user-select: none;
   z-index: 6;
   border-radius: 3px;
   opacity: 0.45;
@@ -561,22 +618,82 @@ body,
   padding: var(--ph-space-sm);
 }
 
-/* Bottom-Left Zoom Controls */
+/* Bottom-Left Zoom & Mode Controls */
 .canvas-zoom-dock {
   position: fixed;
   left: 16px;
   bottom: 16px;
   z-index: 90;
   display: flex;
+  flex-direction: column-reverse;
+  align-items: flex-start;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.canvas-dock-pill {
+  position: relative;
+  pointer-events: auto;
+  display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 5px 10px;
+  gap: 3px;
+  padding: 5px 8px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--ph-surface) 88%, transparent);
   border: 1px solid var(--ph-border-strong);
   backdrop-filter: blur(14px);
   font-size: var(--ph-text-xs);
   color: var(--ph-text-secondary);
+}
+
+@media (min-width: 1560px) {
+  .canvas-zoom-dock {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+  }
+}
+
+.canvas-mode-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ph-canvas-bg) 55%, transparent);
+  border: 1px solid var(--ph-border);
+}
+
+.mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: var(--ph-text-xs);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.mode-btn kbd {
+  font-family: var(--ph-font-mono);
+  font-size: 10px;
+  line-height: 1;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--ph-border);
+  color: var(--ph-text-muted);
+}
+
+.mode-btn.active {
+  background: var(--ph-accent-soft);
+  color: var(--ph-text-primary);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ph-accent) 45%, transparent);
+}
+
+.mode-btn.active kbd {
+  background: color-mix(in srgb, var(--ph-accent) 24%, transparent);
+  color: var(--ph-accent);
 }
 
 .zoom-btn {

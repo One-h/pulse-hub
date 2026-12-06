@@ -1,9 +1,25 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { hasConfigSchemaFields } from '../canvas-runtime/configSchema';
+import {
+  clientRectToCanvasRect,
+  computeGroupDragLayouts,
+  exceedsDragThreshold,
+  findIntersectingWidgetIds,
+  isBlockedUiOverlayTarget,
+  isEditableEventTarget,
+  mergeMarqueeSelection,
+  normalizeRect,
+  resolveCanvasShortcut,
+  toggleWidgetSelection,
+  WIDGET_HEADER_HEIGHT,
+  type CanvasInteractionMode,
+  type DragItemSnapshot,
+  type Rect,
+  type WidgetBounds,
+} from '../canvas-runtime/canvasInteraction';
 import {
   computeResizedSize,
   panViewport,
-  snapToGrid,
   toCssTransform,
   type ViewportState,
   zoomViewportAt,
@@ -40,6 +56,7 @@ interface HybridCanvasProps {
   pulseSignal: PulseSignal | null;
   runningActionKey: string | null;
   onLayoutChange: (item: CanvasLayoutItem, options?: { persist?: boolean }) => void;
+  onBatchLayoutChange?: (items: CanvasLayoutItem[], options?: { persist?: boolean }) => void;
   onSwitchCanvas: (canvasId: string) => void;
   onCreateCanvas: (name: string) => void;
   onOpenConfig: (bundle: WidgetBundleDto) => void;
@@ -52,6 +69,88 @@ interface HybridCanvasProps {
   onOpenGallery: () => void;
 }
 
+type PointerGesture =
+  | {
+      kind: 'pan';
+      pointerId: number;
+      captureEl: Element | null;
+      startX: number;
+      startY: number;
+      lastX: number;
+      lastY: number;
+      pendingDx: number;
+      pendingDy: number;
+      activated: boolean;
+    }
+  | {
+      kind: 'drag';
+      pointerId: number;
+      captureEl: Element | null;
+      startX: number;
+      startY: number;
+      anchorId: string;
+      shiftKey: boolean;
+      wasSelectedAtDown: boolean;
+      items: DragItemSnapshot[];
+      dx: number;
+      dy: number;
+      activated: boolean;
+    }
+  | {
+      kind: 'resize';
+      pointerId: number;
+      captureEl: Element | null;
+      startX: number;
+      startY: number;
+      id: string;
+      origW: number;
+      origH: number;
+      x: number;
+      y: number;
+      zIndex: number;
+      w: number;
+      h: number;
+      activated: boolean;
+    }
+  | {
+      kind: 'marquee';
+      pointerId: number;
+      captureEl: Element | null;
+      startX: number;
+      startY: number;
+      curX: number;
+      curY: number;
+      shiftKey: boolean;
+      baseSelectedIds: Set<string>;
+      activated: boolean;
+    };
+
+function isInteractiveElement(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  return Boolean(target.closest('button, a, input, textarea, select, [role="button"]'));
+}
+
+const SelectIcon: React.FC = () => (
+  <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <path
+      d="M3.2 2.2L12.8 8.3L8.3 9.4L10.6 13.4L8.9 14.3L6.6 10.3L3.5 12.8L3.2 2.2Z"
+      fill="currentColor"
+    />
+  </svg>
+);
+
+const HandIcon: React.FC = () => (
+  <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <path
+      d="M6.2 7.5V3.1C6.2 2.5 6.7 2 7.2 2C7.8 2 8.2 2.5 8.2 3.1V6.8M8.2 6.8V2.5C8.2 1.9 8.7 1.5 9.2 1.5C9.8 1.5 10.2 1.9 10.2 2.5V6.8M10.2 6.8V3.4C10.2 2.8 10.7 2.4 11.2 2.4C11.8 2.4 12.2 2.8 12.2 3.4V8.9C12.2 11.8 10.2 14 7.5 14C5.4 14 4 12.7 3.1 10.7L2.2 8.5C1.9 7.9 2.2 7.2 2.8 7C3.3 6.8 3.9 7 4.2 7.5L5.2 9.1V4.5C5.2 3.9 5.7 3.5 6.2 3.5"
+      stroke="currentColor"
+      strokeWidth="1.35"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
 export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   activeCanvasId,
   bundles,
@@ -63,6 +162,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   pulseSignal,
   runningActionKey,
   onLayoutChange,
+  onBatchLayoutChange,
   onSwitchCanvas,
   onCreateCanvas,
   onOpenConfig,
@@ -77,120 +177,530 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   const [canvasMenuOpen, setCanvasMenuOpen] = useState(false);
   const [newCanvasName, setNewCanvasName] = useState('');
   const [layoutStrategy, setLayoutStrategy] = useState<AutoLayoutStrategy>('grid');
+  const [toolMode, setToolMode] = useState<CanvasInteractionMode>('select');
+  const [spaceHeld, setSpaceHeld] = useState(false);
   const [viewport, setViewport] = useState<ViewportState>({
     offsetX: 0,
     offsetY: 0,
     scale: 1,
   });
-  const [panning, setPanning] = useState<{ x: number; y: number } | null>(null);
-  const [dragging, setDragging] = useState<{
+
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [isPanning, setIsPanning] = useState(false);
+  const [isMarquee, setIsMarquee] = useState(false);
+  const [marqueeBox, setMarqueeBox] = useState<Rect | null>(null);
+  const [dragPreview, setDragPreview] = useState<{
+    ids: Set<string>;
+    dx: number;
+    dy: number;
+  } | null>(null);
+  const [resizingPreview, setResizingPreview] = useState<{
     id: string;
-    startX: number;
-    startY: number;
-    origX: number;
-    origY: number;
     w: number;
     h: number;
-    zIndex: number;
   } | null>(null);
-  const [resizing, setResizing] = useState<{
-    id: string;
-    startX: number;
-    startY: number;
-    origW: number;
-    origH: number;
-    x: number;
-    y: number;
-    zIndex: number;
-  } | null>(null);
+
+  const effectiveMode: CanvasInteractionMode = toolMode === 'pan' || spaceHeld ? 'pan' : 'select';
+
+  const visibleBundles = useMemo(
+    () =>
+      bundles.filter(
+        (b): b is WidgetBundleDto & { layout: CanvasLayoutItem } =>
+          Boolean(b.layout && b.layout.visible),
+      ),
+    [bundles],
+  );
+
+  const visibleIdSet = useMemo(
+    () => new Set(visibleBundles.map((b) => b.package.manifest.id)),
+    [visibleBundles],
+  );
 
   const bgCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const pendingLayoutRef = useRef<CanvasLayoutItem | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const cardFrameRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+
+  const gestureRef = useRef<PointerGesture | null>(null);
+  const detachListenersRef = useRef<(() => void) | null>(null);
+  const rafRef = useRef<number>(0);
+
   const onLayoutChangeRef = useRef(onLayoutChange);
   onLayoutChangeRef.current = onLayoutChange;
-  const scaleRef = useRef(viewport.scale);
-  scaleRef.current = viewport.scale;
+  const onBatchLayoutChangeRef = useRef(onBatchLayoutChange);
+  onBatchLayoutChangeRef.current = onBatchLayoutChange;
+  const viewportRef = useRef(viewport);
+  viewportRef.current = viewport;
   const activeCanvasIdRef = useRef(activeCanvasId);
   activeCanvasIdRef.current = activeCanvasId;
+  const visibleBundlesRef = useRef(visibleBundles);
+  visibleBundlesRef.current = visibleBundles;
+  const selectedIdsRef = useRef(selectedIds);
+  selectedIdsRef.current = selectedIds;
+  const effectiveModeRef = useRef(effectiveMode);
+  effectiveModeRef.current = effectiveMode;
+  const spaceHeldRef = useRef(spaceHeld);
+  spaceHeldRef.current = spaceHeld;
+  const canvasMenuOpenRef = useRef(canvasMenuOpen);
+  canvasMenuOpenRef.current = canvasMenuOpen;
 
-  // Track active drag / resize / pan on window so fast pointer movements never lose capture
+  const commitBatchLayouts = useCallback(
+    (items: CanvasLayoutItem[], options?: { persist?: boolean }) => {
+      if (items.length === 0) return;
+      if (onBatchLayoutChangeRef.current) {
+        onBatchLayoutChangeRef.current(items, options);
+      } else {
+        for (const item of items) {
+          onLayoutChangeRef.current(item, options);
+        }
+      }
+    },
+    [],
+  );
+
+  const unlockInteractionUi = useCallback((gesture: PointerGesture | null) => {
+    document.body.classList.remove('ph-canvas-interacting');
+    if (
+      gesture?.activated &&
+      gesture.captureEl &&
+      typeof gesture.captureEl.releasePointerCapture === 'function'
+    ) {
+      try {
+        gesture.captureEl.releasePointerCapture(gesture.pointerId);
+      } catch {
+        // Ignore if pointer already released natively or element detached
+      }
+    }
+  }, []);
+
+  const clearGestureVisuals = useCallback(() => {
+    if (rafRef.current !== 0) {
+      window.cancelAnimationFrame(rafRef.current);
+      rafRef.current = 0;
+    }
+    setIsPanning(false);
+    setIsMarquee(false);
+    setMarqueeBox(null);
+    setDragPreview(null);
+    setResizingPreview(null);
+  }, []);
+
+  const cancelActiveGesture = useCallback(() => {
+    const g = gestureRef.current;
+    gestureRef.current = null;
+    detachListenersRef.current?.();
+    detachListenersRef.current = null;
+    unlockInteractionUi(g);
+    clearGestureVisuals();
+  }, [clearGestureVisuals, unlockInteractionUi]);
+
+  // Clear selection when switching canvases
   useEffect(() => {
-    if (!dragging && !resizing && !panning) return;
+    setSelectedIds(new Set());
+  }, [activeCanvasId]);
 
-    const handleMove = (e: PointerEvent) => {
-      const scale = scaleRef.current;
-      if (dragging) {
-        const dx = (e.clientX - dragging.startX) / scale;
-        const dy = (e.clientY - dragging.startY) / scale;
-        const nextItem: CanvasLayoutItem = {
-          canvasId: activeCanvasIdRef.current,
-          widgetId: dragging.id,
-          x: snapToGrid(dragging.origX + dx),
-          y: snapToGrid(dragging.origY + dy),
-          w: dragging.w,
-          h: dragging.h,
-          visible: true,
-          zIndex: dragging.zIndex,
-        };
-        const prev = pendingLayoutRef.current;
-        if (!prev || prev.x !== nextItem.x || prev.y !== nextItem.y) {
-          pendingLayoutRef.current = nextItem;
-          onLayoutChangeRef.current(nextItem, { persist: false });
+  // Prune selection if a card is removed or hidden from the active canvas
+  useEffect(() => {
+    setSelectedIds((prev) => {
+      if (prev.size === 0) return prev;
+      let changed = false;
+      const next = new Set<string>();
+      for (const id of prev) {
+        if (visibleIdSet.has(id)) {
+          next.add(id);
+        } else {
+          changed = true;
         }
-        return;
       }
+      return changed ? next : prev;
+    });
+  }, [visibleIdSet]);
 
-      if (resizing) {
-        const dx = (e.clientX - resizing.startX) / scale;
-        const dy = (e.clientY - resizing.startY) / scale;
-        const { w, h } = computeResizedSize(resizing.origW, resizing.origH, dx, dy);
-        const nextItem: CanvasLayoutItem = {
-          canvasId: activeCanvasIdRef.current,
-          widgetId: resizing.id,
-          x: resizing.x,
-          y: resizing.y,
-          w,
-          h,
-          visible: true,
-          zIndex: resizing.zIndex,
-        };
-        const prev = pendingLayoutRef.current;
-        if (!prev || prev.w !== nextItem.w || prev.h !== nextItem.h) {
-          pendingLayoutRef.current = nextItem;
-          onLayoutChangeRef.current(nextItem, { persist: false });
-        }
-        return;
-      }
-
-      if (panning) {
-        setViewport((prev) => panViewport(prev, e.clientX - panning.x, e.clientY - panning.y));
-        setPanning({ x: e.clientX, y: e.clientY });
-      }
-    };
-
-    const handleUp = () => {
-      if (pendingLayoutRef.current) {
-        onLayoutChangeRef.current(pendingLayoutRef.current, { persist: true });
-        pendingLayoutRef.current = null;
-      }
-      setPanning(null);
-      setDragging(null);
-      setResizing(null);
-    };
-
-    window.addEventListener('pointermove', handleMove);
-    window.addEventListener('pointerup', handleUp);
-    window.addEventListener('pointercancel', handleUp);
+  // Release body lock and window listeners on unmount
+  useEffect(() => {
     return () => {
-      window.removeEventListener('pointermove', handleMove);
-      window.removeEventListener('pointerup', handleUp);
-      window.removeEventListener('pointercancel', handleUp);
+      detachListenersRef.current?.();
+      detachListenersRef.current = null;
+      document.body.classList.remove('ph-canvas-interacting');
+      if (rafRef.current !== 0) {
+        window.cancelAnimationFrame(rafRef.current);
+      }
     };
-  }, [dragging, resizing, panning]);
+  }, []);
 
-  const visibleBundles = bundles.filter(
-    (b): b is WidgetBundleDto & { layout: CanvasLayoutItem } =>
-      Boolean(b.layout && b.layout.visible),
+  // Reset temporary Space-pan when window blurs or hides
+  useEffect(() => {
+    if (windowHidden && spaceHeldRef.current) {
+      spaceHeldRef.current = false;
+      setSpaceHeld(false);
+    }
+  }, [windowHidden]);
+
+  useEffect(() => {
+    const releaseSpace = () => {
+      if (spaceHeldRef.current) {
+        spaceHeldRef.current = false;
+        setSpaceHeld(false);
+      }
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (
+        isEditableEventTarget(e.target) ||
+        isEditableEventTarget(document.activeElement) ||
+        isBlockedUiOverlayTarget(e.target) ||
+        isBlockedUiOverlayTarget(document.activeElement) ||
+        Boolean(document.querySelector('.modal-backdrop'))
+      ) {
+        return;
+      }
+
+      const action = resolveCanvasShortcut(e, e.target);
+      if (!action) return;
+
+      if (action.type === 'space-pan') {
+        e.preventDefault();
+        if (!spaceHeldRef.current) {
+          spaceHeldRef.current = true;
+          setSpaceHeld(true);
+        }
+        return;
+      }
+
+      if (action.type === 'mode') {
+        e.preventDefault();
+        setToolMode(action.mode);
+        return;
+      }
+
+      if (action.type === 'clear-selection') {
+        if (gestureRef.current) {
+          cancelActiveGesture();
+          return;
+        }
+        if (selectedIdsRef.current.size > 0) {
+          setSelectedIds(new Set());
+        }
+        if (canvasMenuOpenRef.current) {
+          setCanvasMenuOpen(false);
+        }
+      }
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === 'Space' || e.key === ' ') {
+        if (spaceHeldRef.current) {
+          e.preventDefault();
+          spaceHeldRef.current = false;
+          setSpaceHeld(false);
+        }
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', releaseSpace);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', releaseSpace);
+    };
+  }, [cancelActiveGesture]);
+
+  const computeWidgetBoundsList = useCallback((): WidgetBounds[] => {
+    return visibleBundlesRef.current.map((bundle) => {
+      const id = bundle.package.manifest.id;
+      const layout = bundle.layout;
+      const el = cardFrameRefs.current.get(id);
+      const totalH = el && el.offsetHeight > 0 ? el.offsetHeight : layout.h + WIDGET_HEADER_HEIGHT;
+      return {
+        id,
+        rect: {
+          x: layout.x,
+          y: layout.y,
+          w: layout.w,
+          h: totalH,
+        },
+      };
+    });
+  }, []);
+
+  const updateMarqueeSelectionForCoords = useCallback(
+    (startX: number, startY: number, curX: number, curY: number, baseIds: Set<string>, additive: boolean) => {
+      const rootRect = rootRef.current?.getBoundingClientRect();
+      const originX = rootRect?.left ?? 0;
+      const originY = rootRect?.top ?? 0;
+      const screenRect = normalizeRect(startX, startY, curX, curY);
+      const localBox: Rect = {
+        x: screenRect.x - originX,
+        y: screenRect.y - originY,
+        w: screenRect.w,
+        h: screenRect.h,
+      };
+      setMarqueeBox(localBox);
+
+      const canvasRect = clientRectToCanvasRect(
+        screenRect,
+        viewportRef.current,
+        originX,
+        originY,
+      );
+      const hitIds = findIntersectingWidgetIds(canvasRect, computeWidgetBoundsList());
+      setSelectedIds(mergeMarqueeSelection(baseIds, hitIds, additive));
+    },
+    [computeWidgetBoundsList],
+  );
+
+  // Synchronously attach window pointer listeners on gesture start so fast first-frame moves never drop
+  const beginGesture = useCallback(
+    (gesture: PointerGesture) => {
+      if (gestureRef.current) {
+        cancelActiveGesture();
+      }
+      gestureRef.current = gesture;
+
+      const flushFrame = () => {
+        rafRef.current = 0;
+        const g = gestureRef.current;
+        if (!g || !g.activated) return;
+
+        if (g.kind === 'pan') {
+          const dx = g.pendingDx;
+          const dy = g.pendingDy;
+          if (dx !== 0 || dy !== 0) {
+            g.pendingDx = 0;
+            g.pendingDy = 0;
+            setViewport((prev) => panViewport(prev, dx, dy));
+          }
+          return;
+        }
+
+        if (g.kind === 'drag') {
+          setDragPreview({
+            ids: new Set(g.items.map((item) => item.widgetId)),
+            dx: g.dx,
+            dy: g.dy,
+          });
+          return;
+        }
+
+        if (g.kind === 'resize') {
+          setResizingPreview({ id: g.id, w: g.w, h: g.h });
+          return;
+        }
+
+        if (g.kind === 'marquee') {
+          updateMarqueeSelectionForCoords(
+            g.startX,
+            g.startY,
+            g.curX,
+            g.curY,
+            g.baseSelectedIds,
+            g.shiftKey,
+          );
+        }
+      };
+
+      const scheduleFrame = () => {
+        if (rafRef.current === 0) {
+          rafRef.current = window.requestAnimationFrame(flushFrame);
+        }
+      };
+
+      const activateGesture = (g: PointerGesture) => {
+        g.activated = true;
+        document.body.classList.add('ph-canvas-interacting');
+        window.getSelection()?.removeAllRanges();
+
+        if (g.captureEl && typeof g.captureEl.setPointerCapture === 'function') {
+          try {
+            g.captureEl.setPointerCapture(g.pointerId);
+          } catch {
+            // Ignore in synthetic environments without active pointer state
+          }
+        }
+
+        if (g.kind === 'pan') {
+          setIsPanning(true);
+        } else if (g.kind === 'marquee') {
+          setIsMarquee(true);
+        } else if (g.kind === 'drag') {
+          if (g.shiftKey && !g.wasSelectedAtDown) {
+            setSelectedIds((prev) => new Set([...prev, g.anchorId]));
+          } else if (!g.shiftKey && !g.wasSelectedAtDown) {
+            setSelectedIds(new Set([g.anchorId]));
+          }
+        }
+      };
+
+      const handleMove = (e: PointerEvent) => {
+        const g = gestureRef.current;
+        if (!g || e.pointerId !== g.pointerId) return;
+
+        if (!g.activated) {
+          if (!exceedsDragThreshold(e.clientX - g.startX, e.clientY - g.startY)) {
+            return;
+          }
+          activateGesture(g);
+        }
+
+        const scale = viewportRef.current.scale > 0 ? viewportRef.current.scale : 1;
+
+        if (g.kind === 'pan') {
+          g.pendingDx += e.clientX - g.lastX;
+          g.pendingDy += e.clientY - g.lastY;
+          g.lastX = e.clientX;
+          g.lastY = e.clientY;
+          scheduleFrame();
+          return;
+        }
+
+        if (g.kind === 'drag') {
+          g.dx = (e.clientX - g.startX) / scale;
+          g.dy = (e.clientY - g.startY) / scale;
+          scheduleFrame();
+          return;
+        }
+
+        if (g.kind === 'resize') {
+          const dx = (e.clientX - g.startX) / scale;
+          const dy = (e.clientY - g.startY) / scale;
+          const nextSize = computeResizedSize(g.origW, g.origH, dx, dy);
+          g.w = nextSize.w;
+          g.h = nextSize.h;
+          scheduleFrame();
+          return;
+        }
+
+        if (g.kind === 'marquee') {
+          g.curX = e.clientX;
+          g.curY = e.clientY;
+          scheduleFrame();
+        }
+      };
+
+      const handleUpOrCancel = (e: PointerEvent) => {
+        const g = gestureRef.current;
+        if (!g || e.pointerId !== g.pointerId) return;
+
+        gestureRef.current = null;
+        detachListenersRef.current?.();
+        detachListenersRef.current = null;
+        unlockInteractionUi(g);
+        if (rafRef.current !== 0) {
+          window.cancelAnimationFrame(rafRef.current);
+          rafRef.current = 0;
+        }
+
+        if (e.type === 'pointercancel') {
+          clearGestureVisuals();
+          return;
+        }
+
+        const scale = viewportRef.current.scale > 0 ? viewportRef.current.scale : 1;
+
+        if (g.kind === 'pan') {
+          if (g.activated) {
+            const finalDx = g.pendingDx + (e.clientX - g.lastX);
+            const finalDy = g.pendingDy + (e.clientY - g.lastY);
+            if (finalDx !== 0 || finalDy !== 0) {
+              setViewport((prev) => panViewport(prev, finalDx, finalDy));
+            }
+          }
+          setIsPanning(false);
+          return;
+        }
+
+        if (g.kind === 'drag') {
+          setDragPreview(null);
+          if (g.activated) {
+            const finalDx = (e.clientX - g.startX) / scale;
+            const finalDy = (e.clientY - g.startY) / scale;
+            const snapped = computeGroupDragLayouts(
+              g.items,
+              finalDx,
+              finalDy,
+              activeCanvasIdRef.current,
+            );
+            const moved = snapped.some(
+              (item, idx) => item.x !== g.items[idx].origX || item.y !== g.items[idx].origY,
+            );
+            if (moved) {
+              commitBatchLayouts(snapped, { persist: true });
+            }
+          } else if (g.shiftKey) {
+            setSelectedIds((prev) => toggleWidgetSelection(prev, g.anchorId));
+          } else {
+            setSelectedIds(new Set([g.anchorId]));
+          }
+          return;
+        }
+
+        if (g.kind === 'resize') {
+          setResizingPreview(null);
+          if (g.activated) {
+            const finalDx = (e.clientX - g.startX) / scale;
+            const finalDy = (e.clientY - g.startY) / scale;
+            const { w, h } = computeResizedSize(g.origW, g.origH, finalDx, finalDy);
+            if (w !== g.origW || h !== g.origH) {
+              onLayoutChangeRef.current(
+                {
+                  canvasId: activeCanvasIdRef.current,
+                  widgetId: g.id,
+                  x: g.x,
+                  y: g.y,
+                  w,
+                  h,
+                  visible: true,
+                  zIndex: g.zIndex,
+                },
+                { persist: true },
+              );
+            }
+          }
+          return;
+        }
+
+        if (g.kind === 'marquee') {
+          setIsMarquee(false);
+          setMarqueeBox(null);
+          if (g.activated) {
+            updateMarqueeSelectionForCoords(
+              g.startX,
+              g.startY,
+              e.clientX,
+              e.clientY,
+              g.baseSelectedIds,
+              g.shiftKey,
+            );
+            setMarqueeBox(null);
+          } else {
+            if (!g.shiftKey && selectedIdsRef.current.size > 0) {
+              setSelectedIds(new Set());
+            }
+            if (canvasMenuOpenRef.current) {
+              setCanvasMenuOpen(false);
+            }
+          }
+        }
+      };
+
+      window.addEventListener('pointermove', handleMove);
+      window.addEventListener('pointerup', handleUpOrCancel);
+      window.addEventListener('pointercancel', handleUpOrCancel);
+      detachListenersRef.current = () => {
+        window.removeEventListener('pointermove', handleMove);
+        window.removeEventListener('pointerup', handleUpOrCancel);
+        window.removeEventListener('pointercancel', handleUpOrCancel);
+      };
+    },
+    [
+      cancelActiveGesture,
+      clearGestureVisuals,
+      commitBatchLayouts,
+      unlockInteractionUi,
+      updateMarqueeSelectionForCoords,
+    ],
   );
 
   // Layer 1: Global ambient & data-pulse beam Canvas (strictly On-Demand RAF -> 0 FPS when idle)
@@ -258,7 +768,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
       window.cancelAnimationFrame(rafId);
       ctx.clearRect(0, 0, w, h);
     };
-  }, [pulseSignal, windowHidden, bundles, viewport]);
+  }, [pulseSignal, windowHidden, visibleBundles, viewport]);
 
   const handleWheel: React.WheelEventHandler<HTMLDivElement> = (e) => {
     e.preventDefault();
@@ -266,23 +776,95 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
     setViewport((prev) => zoomViewportAt(prev, factor, e.clientX, e.clientY));
   };
 
+  const startPanGesture = (e: React.PointerEvent<Element>, captureEl: Element | null) => {
+    e.preventDefault();
+    beginGesture({
+      kind: 'pan',
+      pointerId: e.pointerId,
+      captureEl,
+      startX: e.clientX,
+      startY: e.clientY,
+      lastX: e.clientX,
+      lastY: e.clientY,
+      pendingDx: 0,
+      pendingDy: 0,
+      activated: false,
+    });
+  };
+
+  const handleRootPointerDown: React.PointerEventHandler<HTMLDivElement> = (e) => {
+    // Middle mouse pan works in any mode and anywhere on canvas/cards
+    if (e.button === 1) {
+      startPanGesture(e, e.currentTarget);
+      return;
+    }
+    if (e.button !== 0) return;
+
+    if (effectiveMode === 'pan') {
+      startPanGesture(e, e.currentTarget);
+      return;
+    }
+
+    // In Select mode, only empty canvas background begins marquee selection
+    if (e.target === rootRef.current || e.target === stageRef.current) {
+      beginGesture({
+        kind: 'marquee',
+        pointerId: e.pointerId,
+        captureEl: rootRef.current,
+        startX: e.clientX,
+        startY: e.clientY,
+        curX: e.clientX,
+        curY: e.clientY,
+        shiftKey: e.shiftKey,
+        baseSelectedIds: new Set(selectedIdsRef.current),
+        activated: false,
+      });
+    }
+  };
+
+  const handleStagePointerDownCapture: React.PointerEventHandler<HTMLDivElement> = (e) => {
+    if (e.button === 1 || (effectiveMode === 'pan' && e.button === 0)) {
+      e.stopPropagation();
+      startPanGesture(e, rootRef.current);
+    }
+  };
+
+  const handleStageClickCapture: React.MouseEventHandler<HTMLDivElement> = (e) => {
+    if (effectiveMode === 'pan') {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  };
+
   const activeCanvasName =
     canvases.find((c) => c.id === activeCanvasId)?.name ?? '默认画布';
+
+  const rootClassNames = [
+    'hybrid-canvas-root',
+    effectiveMode === 'pan' ? 'mode-pan' : 'mode-select',
+    isPanning ? 'is-panning' : '',
+    isMarquee ? 'is-marquee' : '',
+    spaceHeld ? 'is-space-pan' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
   return (
     <div
-      className="hybrid-canvas-root"
+      ref={rootRef}
+      className={rootClassNames}
+      data-canvas-mode={effectiveMode}
       onWheel={handleWheel}
-      onPointerDown={(e) => {
-        if (e.target === e.currentTarget) {
-          setPanning({ x: e.clientX, y: e.clientY });
-        }
-      }}
+      onPointerDown={handleRootPointerDown}
     >
       <canvas ref={bgCanvasRef} className="global-pulse-canvas" />
 
       <div
+        ref={stageRef}
         className="hybrid-canvas-stage"
         style={{ transform: toCssTransform(viewport) }}
+        onPointerDownCapture={handleStagePointerDownCapture}
+        onClickCapture={handleStageClickCapture}
       >
         {visibleBundles.map((bundle) => {
           const id = bundle.package.manifest.id;
@@ -290,34 +872,97 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
           const widgetState = states[id] ?? bundle.state?.state ?? EMPTY_STATE;
           const actions = bundle.package.manifest.actions ?? [];
           const hasConfig = hasConfigSchemaFields(bundle.package.manifest.configSchema);
-          const isResizingThis = resizing?.id === id;
+          const isSelected = selectedIds.has(id);
+          const isDraggingThis = Boolean(dragPreview && dragPreview.ids.has(id));
+          const isResizingThis = resizingPreview?.id === id;
+
+          const displayX = isDraggingThis && dragPreview ? layout.x + dragPreview.dx : layout.x;
+          const displayY = isDraggingThis && dragPreview ? layout.y + dragPreview.dy : layout.y;
+          const displayW = isResizingThis && resizingPreview ? resizingPreview.w : layout.w;
+          const displayH = isResizingThis && resizingPreview ? resizingPreview.h : layout.h;
 
           return (
             <div
               key={`${activeCanvasId}:${id}`}
+              ref={(node) => {
+                if (node) {
+                  cardFrameRefs.current.set(id, node);
+                } else {
+                  cardFrameRefs.current.delete(id);
+                }
+              }}
               data-widget-id={id}
-              className={`widget-frame ${dragging?.id === id ? 'dragging' : ''} ${isResizingThis ? 'widget-frame-resizing' : ''}`}
+              data-selected={isSelected ? 'true' : 'false'}
+              className={[
+                'widget-frame',
+                isSelected ? 'widget-frame-selected' : '',
+                isDraggingThis ? 'dragging' : '',
+                isResizingThis ? 'widget-frame-resizing' : '',
+              ]
+                .filter(Boolean)
+                .join(' ')}
               style={{
-                left: layout.x,
-                top: layout.y,
-                width: layout.w,
+                left: displayX,
+                top: displayY,
+                width: displayW,
                 zIndex: layout.zIndex,
+              }}
+              onPointerDown={(e) => {
+                if (
+                  effectiveMode === 'select' &&
+                  e.button === 0 &&
+                  e.shiftKey &&
+                  !isInteractiveElement(e.target)
+                ) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setSelectedIds((prev) => toggleWidgetSelection(prev, id));
+                }
               }}
             >
               <div
                 className="widget-drag-bar"
                 onPointerDown={(e) => {
+                  if (effectiveMode !== 'select' || e.button !== 0) return;
                   e.stopPropagation();
-                  pendingLayoutRef.current = layout;
-                  setDragging({
-                    id,
+
+                  const wasSelected = selectedIdsRef.current.has(id);
+                  if (!e.shiftKey && !wasSelected) {
+                    setSelectedIds(new Set([id]));
+                  }
+
+                  const dragIds = new Set<string>();
+                  if (wasSelected || e.shiftKey) {
+                    for (const sid of selectedIdsRef.current) {
+                      dragIds.add(sid);
+                    }
+                  }
+                  dragIds.add(id);
+
+                  const items: DragItemSnapshot[] = visibleBundlesRef.current
+                    .filter((b) => dragIds.has(b.package.manifest.id))
+                    .map((b) => ({
+                      widgetId: b.package.manifest.id,
+                      origX: b.layout.x,
+                      origY: b.layout.y,
+                      w: b.layout.w,
+                      h: b.layout.h,
+                      zIndex: b.layout.zIndex,
+                    }));
+
+                  beginGesture({
+                    kind: 'drag',
+                    pointerId: e.pointerId,
+                    captureEl: e.currentTarget,
                     startX: e.clientX,
                     startY: e.clientY,
-                    origX: layout.x,
-                    origY: layout.y,
-                    w: layout.w,
-                    h: layout.h,
-                    zIndex: layout.zIndex,
+                    anchorId: id,
+                    shiftKey: e.shiftKey,
+                    wasSelectedAtDown: wasSelected,
+                    items,
+                    dx: 0,
+                    dy: 0,
+                    activated: false,
                   });
                 }}
               >
@@ -380,13 +1025,13 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
                 </div>
               </div>
 
-              <div className="widget-content" style={{ width: layout.w, height: layout.h }}>
+              <div className="widget-content" style={{ width: displayW, height: displayH }}>
                 {bundle.package.manifest.renderer === 'canvas-worker' ? (
                   <CanvasCard
                     widgetId={id}
                     code={bundle.package.viewJs}
-                    width={layout.w}
-                    height={layout.h}
+                    width={displayW}
+                    height={displayH}
                     state={widgetState}
                     tokens={tokens}
                     windowHidden={windowHidden}
@@ -422,7 +1067,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
 
               {isResizingThis && (
                 <div className="widget-resize-pill">
-                  {layout.w} × {layout.h}
+                  {displayW} × {displayH}
                 </div>
               )}
 
@@ -432,18 +1077,24 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
                 title="拖拽调整卡片尺寸（20px 网格吸附）"
                 className="widget-resize-handle"
                 onPointerDown={(e) => {
+                  if (effectiveMode !== 'select' || e.button !== 0) return;
                   e.stopPropagation();
                   e.preventDefault();
-                  pendingLayoutRef.current = layout;
-                  setResizing({
-                    id,
+                  beginGesture({
+                    kind: 'resize',
+                    pointerId: e.pointerId,
+                    captureEl: e.currentTarget,
                     startX: e.clientX,
                     startY: e.clientY,
+                    id,
                     origW: layout.w,
                     origH: layout.h,
                     x: layout.x,
                     y: layout.y,
                     zIndex: layout.zIndex,
+                    w: layout.w,
+                    h: layout.h,
+                    activated: false,
                   });
                 }}
               />
@@ -452,6 +1103,19 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
         })}
       </div>
 
+      {marqueeBox && (
+        <div
+          className="canvas-marquee-box"
+          aria-hidden="true"
+          style={{
+            left: marqueeBox.x,
+            top: marqueeBox.y,
+            width: marqueeBox.w,
+            height: marqueeBox.h,
+          }}
+        />
+      )}
+
       {visibleBundles.length === 0 && (
         <div className="canvas-empty-hint">
           当前画布暂无卡片，点击下方 <strong>+ 添加卡片</strong> 放置已有卡片
@@ -459,132 +1123,176 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
       )}
 
       <div className="canvas-zoom-dock" onPointerDown={(e) => e.stopPropagation()}>
-        {canvasMenuOpen && (
-          <div className="canvas-quick-popover" role="menu" aria-label="快速切换画布">
-            <div className="canvas-quick-header">
-              <span>快速切换画布</span>
-              <button
-                type="button"
-                className="icon-btn"
-                onClick={() => setCanvasMenuOpen(false)}
-                title="关闭"
-              >
-                ✕
-              </button>
-            </div>
-            <div className="canvas-quick-list">
-              {canvases.map((c) => {
-                const isSelected = c.id === activeCanvasId;
-                return (
-                  <button
-                    key={c.id}
-                    type="button"
-                    role="menuitemradio"
-                    aria-checked={isSelected}
-                    className={`canvas-quick-item ${isSelected ? 'active' : ''}`}
-                    onClick={() => {
-                      onSwitchCanvas(c.id);
-                      setCanvasMenuOpen(false);
-                    }}
-                  >
-                    <span>{c.name}</span>
-                    {isSelected && <span className="theme-active-pill">当前</span>}
-                  </button>
-                );
-              })}
-            </div>
-            <form
-              className="canvas-quick-create"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const name = newCanvasName.trim();
-                if (!name) return;
-                onCreateCanvas(name);
-                setNewCanvasName('');
-                setCanvasMenuOpen(false);
-              }}
-            >
-              <input
-                value={newCanvasName}
-                onChange={(e) => setNewCanvasName(e.target.value)}
-                placeholder="新画布名称…"
-                aria-label="新画布名称"
-              />
-              <button type="submit" className="primary-btn" disabled={!newCanvasName.trim()}>
-                新建
-              </button>
-            </form>
-          </div>
-        )}
-        <button
-          type="button"
-          className="zoom-btn"
-          title="缩小"
-          onClick={() => setViewport((v) => zoomViewportAt(v, 0.88, window.innerWidth / 2, window.innerHeight / 2))}
-        >
-          −
-        </button>
-        <span className="zoom-readout">{Math.round(viewport.scale * 100)}%</span>
-        <button
-          type="button"
-          className="zoom-btn"
-          title="放大"
-          onClick={() => setViewport((v) => zoomViewportAt(v, 1.12, window.innerWidth / 2, window.innerHeight / 2))}
-        >
-          +
-        </button>
-        <button
-          type="button"
-          className="zoom-btn zoom-reset"
-          title="重置画布视口"
-          onClick={() => setViewport({ offsetX: 0, offsetY: 0, scale: 1 })}
-        >
-          重置
-        </button>
-        <span className="zoom-sep" />
-        <button
-          type="button"
-          className={`zoom-btn canvas-pill-btn ${canvasMenuOpen ? 'active' : ''}`}
-          title="快速切换画布（托盘右键菜单亦可切换）"
-          onClick={() => setCanvasMenuOpen((prev) => !prev)}
-        >
-          <span>{activeCanvasName}</span>
-          <span className="canvas-pill-caret">▾</span>
-        </button>
-        <span className="zoom-sep" />
-        <span className="zoom-count">{visibleBundles.length} 张卡片</span>
-        <span className="zoom-sep" />
-        <button
-          type="button"
-          className="zoom-btn zoom-btn-accent"
-          title="浏览并一键安装内置示例卡片"
-          onClick={onOpenGallery}
-        >
-          + 示例卡片
-        </button>
-        <span className="zoom-sep" />
-        <div className="layout-pill-group">
-          {(
-            [
-              ['grid', '网格'],
-              ['masonry', '瀑布'],
-              ['focus', '聚焦'],
-            ] as const
-          ).map(([strat, label]) => (
+        <div className="canvas-dock-pill canvas-dock-primary">
+          <div className="canvas-mode-group" role="group" aria-label="画布交互模式">
             <button
-              key={strat}
               type="button"
-              className={`zoom-btn zoom-reset ${layoutStrategy === strat ? 'active' : ''}`}
-              title={`一键${label}布局`}
-              onClick={() => {
-                setLayoutStrategy(strat);
-                onAutoLayout(strat);
-                setViewport({ offsetX: 0, offsetY: 0, scale: 1 });
+              data-canvas-mode-btn="select"
+              aria-pressed={effectiveMode === 'select'}
+              className={`zoom-btn mode-btn ${effectiveMode === 'select' ? 'active' : ''}`}
+              title="选择模式 (V)：选择卡片文字、框选与成组拖动（按住 Space 临时平移）"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                setToolMode('select');
               }}
             >
-              {label}
+              <SelectIcon />
+              <span>选择</span>
+              <kbd>V</kbd>
             </button>
-          ))}
+            <button
+              type="button"
+              data-canvas-mode-btn="pan"
+              aria-pressed={effectiveMode === 'pan'}
+              className={`zoom-btn mode-btn ${effectiveMode === 'pan' ? 'active' : ''}`}
+              title="抓手模式 (H)：点击画布或卡片任意位置直接平移"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                setToolMode('pan');
+              }}
+            >
+              <HandIcon />
+              <span>抓手</span>
+              <kbd>H</kbd>
+            </button>
+          </div>
+
+          <span className="zoom-sep" />
+
+          <button
+            type="button"
+            className="zoom-btn"
+            title="缩小"
+            onClick={() => setViewport((v) => zoomViewportAt(v, 0.88, window.innerWidth / 2, window.innerHeight / 2))}
+          >
+            −
+          </button>
+          <span className="zoom-readout">{Math.round(viewport.scale * 100)}%</span>
+          <button
+            type="button"
+            className="zoom-btn"
+            title="放大"
+            onClick={() => setViewport((v) => zoomViewportAt(v, 1.12, window.innerWidth / 2, window.innerHeight / 2))}
+          >
+            +
+          </button>
+          <button
+            type="button"
+            className="zoom-btn zoom-reset"
+            title="重置画布视口"
+            onClick={() => setViewport({ offsetX: 0, offsetY: 0, scale: 1 })}
+          >
+            重置
+          </button>
+          <span className="zoom-sep" />
+          <span className="zoom-count" data-testid="selection-status">
+            {selectedIds.size > 0
+              ? `已选 ${selectedIds.size}/${visibleBundles.length}`
+              : `${visibleBundles.length} 张卡片`}
+          </span>
+        </div>
+
+        <div className="canvas-dock-pill canvas-dock-secondary">
+          {canvasMenuOpen && (
+            <div className="canvas-quick-popover" role="menu" aria-label="快速切换画布">
+              <div className="canvas-quick-header">
+                <span>快速切换画布</span>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={() => setCanvasMenuOpen(false)}
+                  title="关闭"
+                >
+                  ✕
+                </button>
+              </div>
+              <div className="canvas-quick-list">
+                {canvases.map((c) => {
+                  const isSelected = c.id === activeCanvasId;
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={isSelected}
+                      className={`canvas-quick-item ${isSelected ? 'active' : ''}`}
+                      onClick={() => {
+                        onSwitchCanvas(c.id);
+                        setCanvasMenuOpen(false);
+                      }}
+                    >
+                      <span>{c.name}</span>
+                      {isSelected && <span className="theme-active-pill">当前</span>}
+                    </button>
+                  );
+                })}
+              </div>
+              <form
+                className="canvas-quick-create"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const name = newCanvasName.trim();
+                  if (!name) return;
+                  onCreateCanvas(name);
+                  setNewCanvasName('');
+                  setCanvasMenuOpen(false);
+                }}
+              >
+                <input
+                  value={newCanvasName}
+                  onChange={(e) => setNewCanvasName(e.target.value)}
+                  placeholder="新画布名称…"
+                  aria-label="新画布名称"
+                />
+                <button type="submit" className="primary-btn" disabled={!newCanvasName.trim()}>
+                  新建
+                </button>
+              </form>
+            </div>
+          )}
+
+          <button
+            type="button"
+            className={`zoom-btn canvas-pill-btn ${canvasMenuOpen ? 'active' : ''}`}
+            title="快速切换画布（托盘右键菜单亦可切换）"
+            onClick={() => setCanvasMenuOpen((prev) => !prev)}
+          >
+            <span>{activeCanvasName}</span>
+            <span className="canvas-pill-caret">▾</span>
+          </button>
+          <span className="zoom-sep" />
+          <button
+            type="button"
+            className="zoom-btn zoom-btn-accent"
+            title="浏览并一键安装内置示例卡片"
+            onClick={onOpenGallery}
+          >
+            + 示例卡片
+          </button>
+          <span className="zoom-sep" />
+          <div className="layout-pill-group">
+            {(
+              [
+                ['grid', '网格'],
+                ['masonry', '瀑布'],
+                ['focus', '聚焦'],
+              ] as const
+            ).map(([strat, label]) => (
+              <button
+                key={strat}
+                type="button"
+                className={`zoom-btn zoom-reset ${layoutStrategy === strat ? 'active' : ''}`}
+                title={`一键${label}布局`}
+                onClick={() => {
+                  setLayoutStrategy(strat);
+                  onAutoLayout(strat);
+                  setViewport({ offsetX: 0, offsetY: 0, scale: 1 });
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
     </div>

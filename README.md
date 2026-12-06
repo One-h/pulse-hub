@@ -53,9 +53,11 @@ On first launch, Pulse Hub automatically loads two live cards — **CPU Pulse Ra
 ## Using Pulse Hub
 
 ### 1. Navigate the Canvas
-- **Pan**: Drag any empty area of the dotted canvas.
+- **Select Mode (`V`, default)**: Select & copy text inside card bodies, drag card title bars to move single or selected card groups, drag empty canvas to marquee-select multiple cards (`Shift+Click` toggles selection, click empty canvas or press `Esc` to clear).
+- **Hand / Pan Mode (`H`)**: Grab & drag anywhere on the canvas (including over cards) to pan quickly across large canvases.
+- **Temporary Pan**: Hold **`Space`** + drag in Select mode (when not typing in an input) or drag with the **middle mouse button** at any time.
 - **Zoom**: Scroll with mouse wheel / trackpad, or use the bottom-left zoom controls (`−`, `100%`, `+`, `重置`).
-- **Arrange Cards**: Drag any card's top title bar; cards snap cleanly to the 20px grid and remember their positions across restarts.
+- **Arrange Cards**: Drag any card's top title bar (or a selected group); cards track smoothly and snap cleanly to the 20px grid on release.
 
 ### 2. Build & Restyle Cards With Your AI Agent (`⌘K`)
 1. Press **`⌘K`** (`Ctrl+K` on Windows) or click **`Agent ⌘K`** in the top dock.
@@ -156,11 +158,16 @@ Press **`⌘,`** (`Ctrl+,` on Windows) or click **`⚙ 设置`** to access:
 
 | Shortcut | Action |
 | :--- | :--- |
+| `V` | Switch to **Select** mode (marquee select, card text copy, drag cards) |
+| `H` | Switch to **Hand / Pan** mode (drag anywhere to pan) |
+| Hold `Space` + Drag | Temporarily pan canvas while in Select mode |
+| Middle Mouse + Drag | Pan canvas in any mode |
+| `Shift + Click` / Marquee | Add or toggle cards in multi-card selection |
+| `Esc` | Clear active card selection |
 | `⌘K` / `Ctrl+K` | Toggle Agent (ACP) drawer |
 | `⌘,` / `Ctrl+,` | Open Settings |
-| Drag empty canvas | Pan viewport |
 | Mouse wheel / Pinch | Zoom canvas |
-| Drag card title bar | Move card (snaps to 20px grid) |
+| Drag card title bar | Move single card or selected group (snaps to 20px grid) |
 
 ---
 
