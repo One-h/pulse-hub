@@ -19,9 +19,11 @@ import {
   extractCwdName,
   getAcpEngineMeta,
   getPendingPermissions,
+  hydrateRuntimeFromSnapshot,
   normalizeAcpEngineId,
   reduceAcpEvent,
   type AcpSessionRuntimeState,
+  type AcpSessionTimelineSnapshot,
   type AcpStreamEventPayload,
 } from '../canvas-runtime/acpSessionTimeline';
 import type { DetectedAcpAgent } from '../theme/agentConfig';
@@ -131,6 +133,9 @@ export function useAcpSessions({
   const previewTimersRef = useRef<Map<string, number[]>>(new Map());
   const cancelledPreviewRef = useRef<Set<string>>(new Set());
   const suppressAutoQueueRef = useRef<Set<string>>(new Set());
+  const hydratedOnceRef = useRef<Set<string>>(new Set());
+  const unknownRefreshInFlightRef = useRef<Set<string>>(new Set());
+  const loadSessionsRef = useRef<() => Promise<void>>(async () => {});
 
   const clearPreviewTimers = useCallback((sessionId: string) => {
     const timers = previewTimersRef.current.get(sessionId);
@@ -297,6 +302,16 @@ export function useAcpSessions({
     (payload: AcpStreamEventPayload) => {
       if (!payload || !payload.sessionId || payload.sessionId === 'acp-drawer') return;
       const sid = payload.sessionId;
+      if (
+        isTauriRuntime() &&
+        !sessionsRef.current.some((rec) => rec.sessionId === sid) &&
+        !unknownRefreshInFlightRef.current.has(sid)
+      ) {
+        unknownRefreshInFlightRef.current.add(sid);
+        void loadSessionsRef.current().finally(() => {
+          unknownRefreshInFlightRef.current.delete(sid);
+        });
+      }
       const prevState = runtimeRef.current[sid] ?? createInitialAcpRuntimeState();
       const nextState = reduceAcpEvent(prevState, payload);
 
@@ -310,6 +325,7 @@ export function useAcpSessions({
         );
       const suppressed = suppressAutoQueueRef.current.has(sid);
       const leftRunningNaturally =
+        !isTauriRuntime() &&
         prevState.status === 'running' &&
         (nextState.status === 'done' || nextState.status === 'idle') &&
         !cancelledReason &&
@@ -322,7 +338,10 @@ export function useAcpSessions({
 
       if (leftRunningNaturally) {
         queuedToRun = nextState.queuedPrompts[0];
-        finalState = appendUserPrompt(dequeuePromptAt(nextState, 0), queuedToRun);
+        const queuedSource = nextState.queuedPromptSources?.[0] ?? null;
+        finalState = appendUserPrompt(dequeuePromptAt(nextState, 0), queuedToRun, Date.now(), {
+          source: queuedSource,
+        });
       }
 
       const nextRuntimeMap = { ...runtimeRef.current, [sid]: finalState };
@@ -349,7 +368,7 @@ export function useAcpSessions({
     }
 
     try {
-      await invoke<unknown>('acp_prompt_session', { sessionId, text });
+      await invoke<unknown>('acp_send_session_prompt', { sessionId, text });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       pushEvent({
@@ -394,6 +413,46 @@ export function useAcpSessions({
         runtimeRef.current = next;
         return next;
       });
+      const needHydrate = records.filter((rec) => !hydratedOnceRef.current.has(rec.sessionId));
+      if (needHydrate.length > 0) {
+        const snapshots = await Promise.all(
+          needHydrate.map(async (rec) => {
+            hydratedOnceRef.current.add(rec.sessionId);
+            try {
+              return await invoke<AcpSessionTimelineSnapshot>('acp_get_session_timeline', {
+                sessionId: rec.sessionId,
+              });
+            } catch {
+              return null;
+            }
+          }),
+        );
+        if (snapshots.some(Boolean)) {
+          setRuntimeById((prev) => {
+            let changed = false;
+            const next = { ...prev };
+            for (const snap of snapshots) {
+              if (!snap) continue;
+              const hydrated = hydrateRuntimeFromSnapshot(snap);
+              const cur = next[snap.sessionId];
+              if (
+                !cur ||
+                (cur.items.length === 0 &&
+                  cur.queuedPrompts.length === 0 &&
+                  (hydrated.items.length > 0 || hydrated.queuedPrompts.length > 0)) ||
+                hydrated.items.length > cur.items.length ||
+                (cur.queuedPrompts.length === 0 && hydrated.queuedPrompts.length > 0)
+              ) {
+                next[snap.sessionId] = hydrated;
+                changed = true;
+              }
+            }
+            if (!changed) return prev;
+            runtimeRef.current = next;
+            return next;
+          });
+        }
+      }
     } catch (err) {
       showToast(
         `${getDictionary().toasts.acpSessionsLoadFailed}：${err instanceof Error ? err.message : String(err)}`,
@@ -401,6 +460,7 @@ export function useAcpSessions({
       );
     }
   }, [showToast]);
+  loadSessionsRef.current = loadSessions;
 
   useEffect(() => {
     void loadSessions();
@@ -534,6 +594,11 @@ export function useAcpSessions({
     async (sessionId: string, text: string) => {
       const clean = text.trim();
       if (!clean) return;
+      if (isTauriRuntime()) {
+        suppressAutoQueueRef.current.delete(sessionId);
+        await dispatchBackendPromptRef.current(sessionId, clean, handleStreamEvent);
+        return;
+      }
       const cur = runtimeRef.current[sessionId] ?? createInitialAcpRuntimeState();
       if (cur.status === 'running') {
         const queued = enqueuePrompt(cur, clean);
@@ -643,12 +708,29 @@ export function useAcpSessions({
 
   const runQueuedPrompt = useCallback(
     async (sessionId: string, index: number) => {
+      if (isTauriRuntime()) {
+        suppressAutoQueueRef.current.delete(sessionId);
+        try {
+          await invoke<unknown>('acp_run_queued_prompt', { sessionId, index });
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          handleStreamEvent({
+            sessionId,
+            kind: 'error',
+            message,
+          });
+        }
+        return;
+      }
       const cur = runtimeRef.current[sessionId];
       if (!cur || cur.status === 'running') return;
       const targetText = cur.queuedPrompts[index];
       if (!targetText) return;
+      const targetSource = cur.queuedPromptSources?.[index] ?? null;
       suppressAutoQueueRef.current.delete(sessionId);
-      const nextState = appendUserPrompt(dequeuePromptAt(cur, index), targetText);
+      const nextState = appendUserPrompt(dequeuePromptAt(cur, index), targetText, Date.now(), {
+        source: targetSource,
+      });
       const nextMap = { ...runtimeRef.current, [sessionId]: nextState };
       runtimeRef.current = nextMap;
       setRuntimeById(nextMap);
@@ -658,14 +740,23 @@ export function useAcpSessions({
     [handleStreamEvent, syncRecordStatus],
   );
 
-  const removeQueuedPrompt = useCallback((sessionId: string, index: number) => {
-    const cur = runtimeRef.current[sessionId];
-    if (!cur) return;
-    const nextState = dequeuePromptAt(cur, index);
-    const nextMap = { ...runtimeRef.current, [sessionId]: nextState };
-    runtimeRef.current = nextMap;
-    setRuntimeById(nextMap);
-  }, []);
+  const removeQueuedPrompt = useCallback(
+    (sessionId: string, index: number) => {
+      if (isTauriRuntime()) {
+        void invoke<unknown>('acp_remove_queued_prompt', { sessionId, index }).catch((err) => {
+          showToast(err instanceof Error ? err.message : String(err), 'error');
+        });
+        return;
+      }
+      const cur = runtimeRef.current[sessionId];
+      if (!cur) return;
+      const nextState = dequeuePromptAt(cur, index);
+      const nextMap = { ...runtimeRef.current, [sessionId]: nextState };
+      runtimeRef.current = nextMap;
+      setRuntimeById(nextMap);
+    },
+    [showToast],
+  );
 
   const removeSessionCard = useCallback(
     async (sessionId: string) => {

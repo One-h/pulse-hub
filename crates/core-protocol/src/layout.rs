@@ -1,6 +1,7 @@
 pub use widget_pkg::{
-    compute_card_chrome, compute_rendered_box, compute_rendered_layout_entry, CanvasGeometry,
-    CardChromeMetrics, RenderedBox, RenderedLayoutEntry, CARD_FRAME_BORDER_PX, CARD_HEADER_HEIGHT,
+    compute_acp_card_chrome, compute_acp_card_rendered_box, compute_card_chrome,
+    compute_rendered_box, compute_rendered_layout_entry, CanvasGeometry, CardChromeMetrics,
+    RenderedBox, RenderedLayoutEntry, CARD_FRAME_BORDER_PX, CARD_HEADER_HEIGHT,
     DEFAULT_ACTION_BAR_HEIGHT,
 };
 use widget_pkg::{CanvasLayoutItem, WidgetPackage, DEFAULT_CANVAS_ID};
@@ -196,4 +197,123 @@ fn layout_focus(widgets: &[WidgetPackage], gap: f64) -> Vec<CanvasLayoutItem> {
         cur_y = outer_bottom + gap;
     }
     out
+}
+
+/// Find a grid-snapped, non-overlapping placement `(x, y)` for a new card using
+/// existing outer bounding boxes (`RenderedBox`) and `CanvasGeometry` spacing rules.
+pub fn find_non_overlapping_card_slot(
+    occupied: &[RenderedBox],
+    card_w: u32,
+    card_h: u32,
+    extra_chrome_height: f64,
+    gap: Option<f64>,
+) -> (f64, f64) {
+    let gap = gap.unwrap_or(DEFAULT_GAP).max(8.0);
+    let cand_w = f64::from(card_w) + CARD_FRAME_BORDER_PX;
+    let cand_h = f64::from(card_h)
+        + CARD_HEADER_HEIGHT
+        + extra_chrome_height.max(0.0)
+        + CARD_FRAME_BORDER_PX;
+
+    let mut cand_ys = vec![DEFAULT_ORIGIN_Y];
+    for box_item in occupied {
+        let bottom = box_item.y + box_item.height;
+        let next_y = snap_after(bottom + gap, bottom + gap);
+        if next_y >= DEFAULT_ORIGIN_Y {
+            cand_ys.push(next_y);
+        }
+    }
+    cand_ys.sort_by(|a, b| a.total_cmp(b));
+    cand_ys.dedup_by(|a, b| (*a - *b).abs() < 0.5);
+
+    let cols = [DEFAULT_ORIGIN_X, 460.0, 860.0];
+    for y in cand_ys {
+        for raw_x in cols {
+            let x = snap(raw_x);
+            let overlaps = occupied.iter().any(|box_item| {
+                x < box_item.x + box_item.width + gap
+                    && x + cand_w + gap > box_item.x
+                    && y < box_item.y + box_item.height + gap
+                    && y + cand_h + gap > box_item.y
+            });
+            if !overlaps {
+                return (x, y);
+            }
+        }
+    }
+
+    (
+        DEFAULT_ORIGIN_X,
+        snap_after(
+            DEFAULT_ORIGIN_Y + (occupied.len() as f64) * 340.0,
+            DEFAULT_ORIGIN_Y,
+        ),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use widget_pkg::{DEFAULT_ACP_CARD_HEIGHT, DEFAULT_ACP_CARD_WIDTH};
+
+    #[test]
+    fn finds_non_overlapping_slot_respecting_outer_chrome_and_tall_cards() {
+        assert_eq!(
+            find_non_overlapping_card_slot(
+                &[],
+                DEFAULT_ACP_CARD_WIDTH,
+                DEFAULT_ACP_CARD_HEIGHT,
+                0.0,
+                None
+            ),
+            (60.0, 80.0)
+        );
+
+        // Tall widget at col 0 with actionBarHeight (height = 400 + 30 + 40 + 2 = 472)
+        // plus two normal cards at col 1 and col 2
+        let occupied = vec![
+            RenderedBox {
+                x: 60.0,
+                y: 80.0,
+                width: 322.0,
+                height: 472.0,
+            },
+            RenderedBox {
+                x: 460.0,
+                y: 80.0,
+                width: 362.0,
+                height: 312.0,
+            },
+            RenderedBox {
+                x: 860.0,
+                y: 80.0,
+                width: 362.0,
+                height: 312.0,
+            },
+        ];
+
+        // Col 0 at y=420 still overlaps tall card (80..552), so it chooses col 1 at y=420
+        let (nx, ny) = find_non_overlapping_card_slot(
+            &occupied,
+            DEFAULT_ACP_CARD_WIDTH,
+            DEFAULT_ACP_CARD_HEIGHT,
+            0.0,
+            None,
+        );
+        assert_eq!((nx, ny), (460.0, 420.0));
+
+        let placed = RenderedBox {
+            x: nx,
+            y: ny,
+            width: f64::from(DEFAULT_ACP_CARD_WIDTH) + CARD_FRAME_BORDER_PX,
+            height: f64::from(DEFAULT_ACP_CARD_HEIGHT) + CARD_HEADER_HEIGHT + CARD_FRAME_BORDER_PX,
+        };
+        for existing in &occupied {
+            let ox = placed.x < existing.x + existing.width + DEFAULT_GAP
+                && placed.x + placed.width + DEFAULT_GAP > existing.x;
+            let oy = placed.y < existing.y + existing.height + DEFAULT_GAP
+                && placed.y + placed.height + DEFAULT_GAP > existing.y;
+            assert!(!(ox && oy), "placed slot overlapped {existing:?}");
+        }
+    }
 }

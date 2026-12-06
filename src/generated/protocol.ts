@@ -180,6 +180,7 @@ export interface DesktopSettings {
   activeCanvasId: string;
   edgeSummon: EdgeSummonConfig;
   maxActiveHtmlSandboxes: number;
+  maxConcurrentAcpSessions: number;
   locale: LocalePreference;
   defaultCwd?: string | null;
 }
@@ -523,6 +524,12 @@ export interface AcpPermissionOption {
   kind: string;
 }
 
+export interface AcpDispatchSource {
+  kind: string;
+  sessionId?: string | null;
+  label?: string | null;
+}
+
 export interface AcpSessionCardRecord {
   sessionId: string;
   canvasId: string;
@@ -531,6 +538,9 @@ export interface AcpSessionCardRecord {
   command?: string | null;
   args?: string[];
   cwd: string;
+  permissionMode?: string | null;
+  model?: string | null;
+  parentSessionId?: string | null;
   x: number;
   y: number;
   w: number;

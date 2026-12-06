@@ -833,3 +833,49 @@
   outline: none;
   border-color: var(--ph-accent);
 }
+
+.acp-msg-user-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+  max-width: 100%;
+}
+
+.acp-msg-dispatch-source {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 1px 7px;
+  border-radius: var(--ph-radius-sm);
+  border: 1px solid var(--ph-border-strong);
+  background: var(--ph-accent-soft);
+  color: var(--ph-text-secondary);
+  font-size: 10px;
+  line-height: 1.45;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.acp-queue-source {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  max-width: 140px;
+  padding: 0 5px;
+  border-radius: var(--ph-radius-sm);
+  background: var(--ph-accent-soft);
+  color: var(--ph-text-secondary);
+  font-size: 10px;
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.acp-spawn-source {
+  font-size: 10px;
+  color: var(--ph-text-secondary);
+}

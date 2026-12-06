@@ -56,6 +56,35 @@ pub struct AcpPermissionOption {
     pub kind: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpDispatchSource {
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+}
+
+/// Normalize supported permission mode strings into canonical values (`ask`, `auto_allow`, `plan`).
+pub fn normalize_acp_permission_mode(raw: &str) -> Option<&'static str> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "ask" | "interactive" | "default" | "confirm" => Some("ask"),
+        "auto" | "auto_allow" | "auto-allow" | "allow_session" | "allow-session" | "bypass"
+        | "bypasspermissions" => Some("auto_allow"),
+        "plan" | "read_only" | "read-only" | "readonly" => Some("plan"),
+        _ => None,
+    }
+}
+
+/// Returns whether the permission mode requires interactive approval prompts.
+pub fn acp_permission_mode_is_interactive(mode: Option<&str>) -> bool {
+    !matches!(
+        mode.and_then(normalize_acp_permission_mode),
+        Some("auto_allow")
+    )
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct AcpSessionCardRecord {
@@ -69,6 +98,12 @@ pub struct AcpSessionCardRecord {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub args: Vec<String>,
     pub cwd: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub permission_mode: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent_session_id: Option<String>,
     pub x: f64,
     pub y: f64,
     pub w: u32,
@@ -178,5 +213,22 @@ mod tests {
             assert_eq!(AcpSessionStatus::parse(status.as_str()), Some(status));
         }
         assert_eq!(AcpSessionStatus::parse("unknown"), None);
+    }
+
+    #[test]
+    fn normalizes_acp_permission_modes_and_interactive_flag() {
+        assert_eq!(normalize_acp_permission_mode("ask"), Some("ask"));
+        assert_eq!(normalize_acp_permission_mode("interactive"), Some("ask"));
+        assert_eq!(
+            normalize_acp_permission_mode("auto_allow"),
+            Some("auto_allow")
+        );
+        assert_eq!(normalize_acp_permission_mode("auto"), Some("auto_allow"));
+        assert_eq!(normalize_acp_permission_mode("read-only"), Some("plan"));
+        assert_eq!(normalize_acp_permission_mode("bogus"), None);
+        assert!(acp_permission_mode_is_interactive(None));
+        assert!(acp_permission_mode_is_interactive(Some("ask")));
+        assert!(acp_permission_mode_is_interactive(Some("plan")));
+        assert!(!acp_permission_mode_is_interactive(Some("auto_allow")));
     }
 }

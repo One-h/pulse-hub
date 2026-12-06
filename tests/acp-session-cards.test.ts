@@ -9,11 +9,13 @@ import {
   deriveDefaultAcpCardTitle,
   enqueuePrompt,
   extractCwdName,
+  formatDispatchSourceLabel,
   formatFriendlyAcpError,
   getAcpEngineMeta,
   getAcpStatusMeta,
   getPendingPermissions,
   groupTimelineItems,
+  hydrateRuntimeFromSnapshot,
   reduceAcpEvent,
 } from '../src/canvas-runtime/acpSessionTimeline';
 import type { AcpSessionCardRecord, WidgetBundleDto } from '../src/generated/protocol';
@@ -234,5 +236,86 @@ describe('L1: ACP Multi-Session Timeline, Collapsing, Queueing & Layout', () => 
     expect(cardCss).toContain('@media (prefers-reduced-motion: reduce)');
     expect(cardCss).not.toContain('.acp-status-dot.status-done {\n  animation');
     expect(cardCss).not.toContain('.acp-status-dot.status-idle {\n  animation');
+  });
+
+  it('tracks dispatch sources on user prompts, queues, snapshot hydration, and bilingual labels', () => {
+    const hydrated = hydrateRuntimeFromSnapshot(
+      {
+        sessionId: 'acp-child',
+        status: 'running',
+        lastError: null,
+        items: [
+          {
+            id: 'm1',
+            kind: 'user',
+            promptId: 'p1',
+            text: 'Run audit',
+            source: { kind: 'acp.spawn', sessionId: 'acp-coord', label: 'Coordinator' },
+            ts: 100,
+          },
+        ],
+        queuedPrompts: [
+          {
+            id: 'p2',
+            text: 'Follow-up verification',
+            source: { kind: 'acp.send', sessionId: 'acp-coord', label: 'Coordinator' },
+          },
+        ],
+        lastSeq: 5,
+      },
+      'en-US',
+    );
+
+    expect(hydrated.items).toHaveLength(1);
+    expect(hydrated.queuedPrompts).toEqual(['Follow-up verification']);
+    expect(hydrated.queuedPromptSources).toEqual([
+      { kind: 'acp.send', sessionId: 'acp-coord', label: 'Coordinator' },
+    ]);
+
+    // Events at or below lastSeq are deduplicated
+    const deduped = reduceAcpEvent(hydrated, {
+      sessionId: 'acp-child',
+      seq: 5,
+      kind: 'userPrompt',
+      promptId: 'p1',
+      text: 'Run audit',
+    });
+    expect(deduped.items).toHaveLength(1);
+
+    // Events after lastSeq apply and preserve dispatch source metadata
+    const withNewPrompt = reduceAcpEvent(deduped, {
+      sessionId: 'acp-child',
+      seq: 6,
+      kind: 'userPrompt',
+      promptId: 'p3',
+      text: 'Second command',
+      source: { kind: 'acp.send', sessionId: 'acp-coord', label: 'Coordinator' },
+    });
+    expect(withNewPrompt.items).toHaveLength(2);
+    const secondBlock = groupTimelineItems(withNewPrompt.items, 'en-US')[1];
+    expect(secondBlock.kind).toBe('user');
+    if (secondBlock.kind === 'user') {
+      expect(formatDispatchSourceLabel(secondBlock.source, 'zh-CN')).toBe(
+        '由会话 Coordinator (acp-coord) 派发',
+      );
+      expect(formatDispatchSourceLabel(secondBlock.source, 'en-US')).toBe(
+        'Dispatched by session Coordinator (acp-coord)',
+      );
+    }
+
+    const updatedQueue = reduceAcpEvent(withNewPrompt, {
+      sessionId: 'acp-child',
+      seq: 7,
+      kind: 'queueUpdated',
+      queuedPrompts: [],
+    });
+    expect(updatedQueue.queuedPrompts).toEqual([]);
+    expect(updatedQueue.queuedPromptSources).toBeUndefined();
+
+    expect(formatDispatchSourceLabel({ kind: 'acp.send', label: 'Scheduler' }, 'en-US')).toBe(
+      'Dispatched by Scheduler',
+    );
+    expect(formatDispatchSourceLabel({ kind: 'acp.send' }, 'zh-CN')).toBe('由外部助手派发');
+    expect(formatDispatchSourceLabel({ kind: 'acp.send' }, 'en-US')).toContain('Dispatched');
   });
 });

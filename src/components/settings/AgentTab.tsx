@@ -1,5 +1,9 @@
 import React from 'react';
 import { useI18n } from '../../i18n';
+import {
+  DEFAULT_MAX_CONCURRENT_ACP_SESSIONS,
+  normalizeMaxConcurrentAcpSessions,
+} from '../../theme/desktopConfig';
 import { useDeveloperMode } from '../../theme/developerMode';
 import { CollapsibleDetails, InfoTip } from '../ui/InfoTip';
 import { copyMcpConfigToClipboard, type SettingsTabContext } from './types';
@@ -18,6 +22,9 @@ export const AgentTab: React.FC<SettingsTabContext> = ({
   const { t } = useI18n();
   const ag = t.agentTab;
   const isDevMode = useDeveloperMode(developerMode);
+  const currentMaxConcurrent = normalizeMaxConcurrentAcpSessions(
+    desktopSettings.maxConcurrentAcpSessions ?? DEFAULT_MAX_CONCURRENT_ACP_SESSIONS,
+  );
 
   const customCommandSection = (
     <div className="settings-section-box">
@@ -108,6 +115,69 @@ export const AgentTab: React.FC<SettingsTabContext> = ({
               {t.aiActions.clearBtn}
             </button>
           )}
+        </div>
+      </div>
+
+      <div className="settings-section-box" data-testid="max-concurrent-acp-sessions-setting">
+        <div
+          className="token-inspector-title"
+          style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}
+        >
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <span>{isDevMode ? ag.concurrencyTitleDev : ag.concurrencyTitle}</span>
+            <InfoTip text={isDevMode ? ag.concurrencyDevTip : ag.concurrencyTip} />
+          </span>
+          <span className="theme-active-pill" data-testid="max-concurrent-acp-pill">
+            {ag.concurrencyPill(currentMaxConcurrent)}
+          </span>
+        </div>
+        <div className="setting-toggle-desc">{ag.concurrencyDesc}</div>
+        <div
+          className="input-row"
+          style={{
+            marginTop: 8,
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 8,
+          }}
+        >
+          <div className="preset-row preset-row-nowrap">
+            {[1, 2, 4, 6, 8].map((limit) => (
+              <button
+                key={limit}
+                type="button"
+                className={`chip-btn ${currentMaxConcurrent === limit ? 'chip-btn-active' : ''}`}
+                data-testid={`max-concurrent-acp-chip-${limit}`}
+                onClick={() =>
+                  void onUpdateDesktopSettings((prev) => ({
+                    ...prev,
+                    maxConcurrentAcpSessions: limit,
+                  }))
+                }
+              >
+                {limit}
+              </button>
+            ))}
+          </div>
+          <input
+            type="number"
+            min={1}
+            max={32}
+            step={1}
+            data-testid="max-concurrent-acp-input"
+            aria-label={ag.concurrencyInputAria}
+            value={currentMaxConcurrent}
+            onChange={(e) => {
+              const raw = Number(e.target.value);
+              if (!Number.isFinite(raw)) return;
+              void onUpdateDesktopSettings((prev) => ({
+                ...prev,
+                maxConcurrentAcpSessions: normalizeMaxConcurrentAcpSessions(raw),
+              }));
+            }}
+            style={{ width: 72, flex: '0 0 auto' }}
+          />
         </div>
       </div>
 

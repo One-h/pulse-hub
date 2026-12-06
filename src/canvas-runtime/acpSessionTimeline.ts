@@ -1,4 +1,5 @@
 import type {
+  AcpDispatchSource,
   AcpPermissionDecision,
   AcpPermissionOption,
   AcpSessionCardRecord,
@@ -170,12 +171,86 @@ export function formatFriendlyAcpError(
   };
 }
 
+export interface AcpQueuedPromptItem {
+  id: string;
+  text: string;
+  source?: AcpDispatchSource | null;
+}
+
+export type AcpTimelineSnapshotItem =
+  | {
+      id: string;
+      kind: 'user';
+      promptId?: string | null;
+      text: string;
+      source?: AcpDispatchSource | null;
+      ts: number;
+    }
+  | { id: string; kind: 'thought'; text: string; ts: number }
+  | {
+      id: string;
+      kind: 'tool';
+      toolCallId?: string | null;
+      title: string;
+      status: string;
+      toolKind?: string | null;
+      detail?: string | null;
+      ts: number;
+    }
+  | { id: string; kind: 'assistant'; text: string; ts: number }
+  | {
+      id: string;
+      kind: 'permission';
+      requestId: string;
+      title: string;
+      toolKind?: string | null;
+      rawInput?: unknown;
+      options: AcpPermissionOption[];
+      resolution?: AcpPermissionDecision | null;
+      ts: number;
+    }
+  | { id: string; kind: 'error'; message: string; ts: number };
+
+export interface AcpSessionTimelineSnapshot {
+  sessionId: string;
+  status: AcpSessionStatus;
+  lastError?: string | null;
+  items: AcpTimelineSnapshotItem[];
+  queuedPrompts: AcpQueuedPromptItem[];
+  lastSeq: number;
+}
+
+export function formatDispatchSourceLabel(
+  source: AcpDispatchSource | null | undefined,
+  locale: ResolvedLocale = getCurrentLocale(),
+): string | null {
+  if (!source) return null;
+  const s = getDictionary(locale).acpSession;
+  const sid = source.sessionId?.trim();
+  const label = source.label?.trim();
+  if (sid) {
+    const target = label && label !== sid ? `${label} (${sid})` : sid;
+    return s.dispatchedBySession(target);
+  }
+  if (label) {
+    return s.dispatchedByLabel(label);
+  }
+  return s.dispatchedExternally;
+}
+
 export type AcpStreamEventPayload = {
   sessionId: string;
   engine?: string;
   seq?: number;
   ts?: number;
 } & (
+  | {
+      kind: 'userPrompt';
+      promptId?: string;
+      text: string;
+      source?: AcpDispatchSource | null;
+    }
+  | { kind: 'queueUpdated'; queuedPrompts: AcpQueuedPromptItem[] }
   | { kind: 'textChunk'; text: string }
   | { kind: 'thoughtChunk'; text: string }
   | {
@@ -208,7 +283,14 @@ export type AcpStreamEventPayload = {
 );
 
 export type AcpTimelineItem =
-  | { id: string; kind: 'user'; text: string; ts: number }
+  | {
+      id: string;
+      kind: 'user';
+      promptId?: string;
+      text: string;
+      source?: AcpDispatchSource | null;
+      ts: number;
+    }
   | { id: string; kind: 'thought'; text: string; ts: number }
   | {
       id: string;
@@ -246,6 +328,8 @@ export interface AcpSessionRuntimeState {
   lastError: string | null;
   items: AcpTimelineItem[];
   queuedPrompts: string[];
+  queuedPromptSources?: Array<AcpDispatchSource | null>;
+  hydratedSeq?: number;
   nextSeq: number;
 }
 
@@ -333,28 +417,51 @@ export function appendUserPrompt(
   prev: AcpSessionRuntimeState,
   text: string,
   ts = Date.now(),
+  options?: { promptId?: string; source?: AcpDispatchSource | null; keepStatus?: boolean },
 ): AcpSessionRuntimeState {
   const clean = text.trim();
   if (!clean) return prev;
+  if (
+    options?.promptId &&
+    prev.items.some((item) => item.kind === 'user' && item.promptId === options.promptId)
+  ) {
+    return prev;
+  }
   const seq = prev.nextSeq;
   return {
     ...prev,
-    status: 'running',
+    status: options?.keepStatus ? prev.status : 'running',
     lastError: null,
     nextSeq: seq + 1,
     items: [
       ...prev.items,
-      { id: `u-${seq}`, kind: 'user', text: clean, ts },
+      {
+        id: `u-${seq}`,
+        kind: 'user',
+        ...(options?.promptId ? { promptId: options.promptId } : {}),
+        text: clean,
+        ...(options?.source ? { source: options.source } : {}),
+        ts,
+      },
     ],
   };
 }
 
-export function enqueuePrompt(prev: AcpSessionRuntimeState, text: string): AcpSessionRuntimeState {
+export function enqueuePrompt(
+  prev: AcpSessionRuntimeState,
+  text: string,
+  source: AcpDispatchSource | null = null,
+): AcpSessionRuntimeState {
   const clean = text.trim();
   if (!clean) return prev;
+  const nextSources = [
+    ...(prev.queuedPromptSources ?? prev.queuedPrompts.map(() => null)),
+    source,
+  ];
   return {
     ...prev,
     queuedPrompts: [...prev.queuedPrompts, clean],
+    ...(nextSources.some(Boolean) ? { queuedPromptSources: nextSources } : {}),
   };
 }
 
@@ -363,9 +470,84 @@ export function dequeuePromptAt(
   index: number,
 ): AcpSessionRuntimeState {
   if (index < 0 || index >= prev.queuedPrompts.length) return prev;
+  const nextPrompts = prev.queuedPrompts.filter((_, i) => i !== index);
+  const nextSources = prev.queuedPromptSources
+    ? prev.queuedPromptSources.filter((_, i) => i !== index)
+    : undefined;
   return {
     ...prev,
-    queuedPrompts: prev.queuedPrompts.filter((_, i) => i !== index),
+    queuedPrompts: nextPrompts,
+    ...(nextSources && nextSources.some(Boolean)
+      ? { queuedPromptSources: nextSources }
+      : { queuedPromptSources: undefined }),
+  };
+}
+
+export function hydrateRuntimeFromSnapshot(
+  snapshot: AcpSessionTimelineSnapshot,
+  locale: ResolvedLocale = getCurrentLocale(),
+): AcpSessionRuntimeState {
+  const items: AcpTimelineItem[] = snapshot.items.map((item) => {
+    switch (item.kind) {
+      case 'user':
+        return {
+          id: item.id,
+          kind: 'user',
+          ...(item.promptId ? { promptId: item.promptId } : {}),
+          text: item.text,
+          ...(item.source ? { source: item.source } : {}),
+          ts: item.ts,
+        };
+      case 'thought':
+        return { id: item.id, kind: 'thought', text: item.text, ts: item.ts };
+      case 'tool':
+        return {
+          id: item.id,
+          kind: 'tool',
+          ...(item.toolCallId ? { toolCallId: item.toolCallId } : {}),
+          title: item.title,
+          status: item.status,
+          ...(item.toolKind ? { toolKind: item.toolKind } : {}),
+          ...(item.detail ? { detail: item.detail } : {}),
+          ts: item.ts,
+        };
+      case 'assistant':
+        return { id: item.id, kind: 'assistant', text: item.text, ts: item.ts };
+      case 'permission':
+        return {
+          id: item.id,
+          kind: 'permission',
+          requestId: item.requestId,
+          title: item.title,
+          ...(item.toolKind ? { toolKind: item.toolKind } : {}),
+          ...(item.rawInput !== undefined ? { rawInputSummary: summarizeRawInput(item.rawInput) } : {}),
+          options: item.options,
+          ...(item.resolution ? { resolution: item.resolution } : {}),
+          ts: item.ts,
+        };
+      case 'error': {
+        const friendly = formatFriendlyAcpError(item.message, locale);
+        return {
+          id: item.id,
+          kind: 'error',
+          summary: friendly.summary,
+          hint: friendly.hint,
+          detail: friendly.technicalDetail,
+          ts: item.ts,
+        };
+      }
+    }
+  });
+  const queuedPrompts = snapshot.queuedPrompts.map((q) => q.text);
+  const queuedSources = snapshot.queuedPrompts.map((q) => q.source ?? null);
+  return {
+    status: snapshot.status,
+    lastError: snapshot.lastError ?? null,
+    items,
+    queuedPrompts,
+    ...(queuedSources.some(Boolean) ? { queuedPromptSources: queuedSources } : {}),
+    hydratedSeq: snapshot.lastSeq,
+    nextSeq: items.length + 1,
   };
 }
 
@@ -373,10 +555,31 @@ export function reduceAcpEvent(
   prev: AcpSessionRuntimeState,
   ev: AcpStreamEventPayload,
 ): AcpSessionRuntimeState {
+  if (typeof ev.seq === 'number' && typeof prev.hydratedSeq === 'number' && ev.seq <= prev.hydratedSeq) {
+    return prev;
+  }
   const ts = typeof ev.ts === 'number' && ev.ts > 0 ? ev.ts : Date.now();
   const seq = prev.nextSeq;
 
   switch (ev.kind) {
+    case 'userPrompt': {
+      return appendUserPrompt(prev, ev.text, ts, {
+        promptId: ev.promptId,
+        source: ev.source ?? null,
+        keepStatus: true,
+      });
+    }
+
+    case 'queueUpdated': {
+      const nextPrompts = ev.queuedPrompts.map((q) => q.text);
+      const nextSources = ev.queuedPrompts.map((q) => q.source ?? null);
+      return {
+        ...prev,
+        queuedPrompts: nextPrompts,
+        queuedPromptSources: nextSources.some(Boolean) ? nextSources : undefined,
+      };
+    }
+
     case 'thoughtChunk': {
       if (!ev.text) return prev;
       const last = prev.items[prev.items.length - 1];
@@ -585,7 +788,14 @@ export function reduceAcpEvent(
 }
 
 export type AcpDisplayBlock =
-  | { id: string; kind: 'user'; text: string; ts: number }
+  | {
+      id: string;
+      kind: 'user';
+      promptId?: string;
+      text: string;
+      source?: AcpDispatchSource | null;
+      ts: number;
+    }
   | { id: string; kind: 'assistant'; text: string; ts: number }
   | {
       id: string;

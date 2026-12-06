@@ -1,3 +1,4 @@
+use crate::acp::AcpSessionCardRecord;
 use crate::manifest::RendererKind;
 use crate::package::WidgetPackage;
 use schemars::JsonSchema;
@@ -141,6 +142,26 @@ pub fn compute_rendered_box(
         y: layout.y,
         width: f64::from(layout.w) + chrome.border_px,
         height: f64::from(layout.h) + chrome.total_height(),
+    }
+}
+
+/// Derive outer chrome metrics for an ACP multi-session card (header + 2px border, no action bar).
+pub fn compute_acp_card_chrome() -> CardChromeMetrics {
+    CardChromeMetrics {
+        header_height: CARD_HEADER_HEIGHT,
+        action_bar_height: 0.0,
+        border_px: CARD_FRAME_BORDER_PX,
+    }
+}
+
+/// Compute the real outer `.acp-session-card` bounding box from content `w`/`h` and card chrome.
+pub fn compute_acp_card_rendered_box(record: &AcpSessionCardRecord) -> RenderedBox {
+    let chrome = compute_acp_card_chrome();
+    RenderedBox {
+        x: record.x,
+        y: record.y,
+        width: f64::from(record.w) + chrome.border_px,
+        height: f64::from(record.h) + chrome.total_height(),
     }
 }
 

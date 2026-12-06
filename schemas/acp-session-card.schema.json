@@ -51,6 +51,24 @@
         "null"
       ]
     },
+    "model": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "parentSessionId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "permissionMode": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "sessionId": {
       "type": "string"
     },

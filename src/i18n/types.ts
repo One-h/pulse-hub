@@ -404,6 +404,13 @@ export interface LocaleDictionary {
     recycleBtn: string;
     recycleDevBtn: string;
     advancedSummary: string;
+    concurrencyTitle: string;
+    concurrencyTitleDev: string;
+    concurrencyPill: (limit: number) => string;
+    concurrencyDesc: string;
+    concurrencyTip: string;
+    concurrencyDevTip: string;
+    concurrencyInputAria: string;
   };
   extensionsTab: {
     importTitle: string;
@@ -857,6 +864,10 @@ export interface LocaleDictionary {
     errClosed: { summary: string; hint: string };
     errUnknown: { summary: string; hint: string };
     errUnknownDetail: string;
+    dispatchedBySession: (source: string) => string;
+    dispatchedByLabel: (source: string) => string;
+    dispatchedExternally: string;
+    spawnedBySession: (source: string) => string;
   };
   aiActions: {
     agentDefaultCwdDevTitle: string;

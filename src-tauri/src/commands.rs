@@ -11,7 +11,8 @@ use core_bus::{
 use core_protocol::{
     compute_auto_layout, detect_available_agents, infer_acp_engine,
     resolve_agent_command_for_engine, run_acp_prompt_once, AcpAgentConfig, AcpEvent, AcpRunOutcome,
-    AcpSessionSpec, AutoLayoutStrategy, DetectedAcpAgent,
+    AcpSendOutcome, AcpSessionSpec, AcpSessionTimelineSnapshot, AutoLayoutStrategy,
+    DetectedAcpAgent,
 };
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -618,6 +619,9 @@ pub async fn acp_create_session(
         command: args.command.clone().filter(|s| !s.trim().is_empty()),
         args: args.args.clone(),
         cwd: cwd.clone(),
+        permission_mode: None,
+        model: None,
+        parent_session_id: None,
         x: args.x.unwrap_or(60.0),
         y: args.y.unwrap_or(80.0),
         w: args.w.unwrap_or(DEFAULT_ACP_CARD_WIDTH).max(220),
@@ -645,6 +649,9 @@ pub async fn acp_create_session(
             args: record.args.clone(),
             cwd,
             interactive_permissions: true,
+            permission_mode: None,
+            model: None,
+            parent_session_id: None,
         })
         .await;
 
@@ -751,6 +758,9 @@ pub async fn acp_update_session_config(
             args: next_args,
             cwd: next_cwd,
             interactive_permissions: true,
+            permission_mode: updated.permission_mode.clone(),
+            model: updated.model.clone(),
+            parent_session_id: updated.parent_session_id.clone(),
         })
         .await;
 
@@ -765,6 +775,53 @@ pub async fn acp_prompt_session(
 ) -> Result<Value, String> {
     ctx.acp_pool
         .prompt_session(&session_id, &text)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn acp_send_session_prompt(
+    ctx: State<'_, AppContext>,
+    session_id: String,
+    text: String,
+) -> Result<AcpSendOutcome, String> {
+    ctx.acp_pool
+        .send_prompt(&session_id, &text, None)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn acp_remove_queued_prompt(
+    ctx: State<'_, AppContext>,
+    session_id: String,
+    index: usize,
+) -> Result<bool, String> {
+    ctx.acp_pool
+        .remove_queued_prompt(&session_id, index)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn acp_run_queued_prompt(
+    ctx: State<'_, AppContext>,
+    session_id: String,
+    index: usize,
+) -> Result<Option<AcpSendOutcome>, String> {
+    ctx.acp_pool
+        .run_queued_prompt(&session_id, index)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn acp_get_session_timeline(
+    ctx: State<'_, AppContext>,
+    session_id: String,
+) -> Result<AcpSessionTimelineSnapshot, String> {
+    ctx.acp_pool
+        .get_session_timeline(&session_id)
         .await
         .map_err(|e| e.to_string())
 }
@@ -933,6 +990,9 @@ pub async fn acp_connect(
             args: resolved_args,
             cwd,
             interactive_permissions: false,
+            permission_mode: None,
+            model: None,
+            parent_session_id: None,
         })
         .await
         .map_err(|e| e.to_string())?;
@@ -1192,7 +1252,9 @@ pub async fn start_widget_ai_action(
                     AcpEvent::TurnFinished { .. }
                     | AcpEvent::PermissionRequest { .. }
                     | AcpEvent::PermissionResolved { .. }
-                    | AcpEvent::StatusChanged { .. } => continue,
+                    | AcpEvent::StatusChanged { .. }
+                    | AcpEvent::UserPrompt { .. }
+                    | AcpEvent::QueueUpdated { .. } => continue,
                 }
                 let _ = app_for_stream.emit("widget-ai-event", payload);
             }

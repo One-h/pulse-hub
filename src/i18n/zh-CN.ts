@@ -482,6 +482,14 @@ export const zhCN: LocaleDictionary = {
     recycleBtn: '停用当前助手连接',
     recycleDevBtn: '立即回收 Agent 进程',
     advancedSummary: '高级：自定义启动命令与外部工具接入',
+    concurrencyTitle: '最大并发会话数',
+    concurrencyTitleDev: '最大并发会话数（maxConcurrentAcpSessions）',
+    concurrencyPill: (limit) => `上限 ${limit} 个`,
+    concurrencyDesc: '限制同时运行的 AI 会话数量，防止后台任务失控。',
+    concurrencyTip: '当运行中的会话达到此上限时，外部助手将无法继续新建并发会话。',
+    concurrencyDevTip:
+      '当活跃 running 会话达到 maxConcurrentAcpSessions 时，MCP acp.spawn 将返回 CONCURRENCY_LIMIT_REACHED。',
+    concurrencyInputAria: '最大并发运行会话数',
   },
   extensionsTab: {
     importTitle: '导入本地卡片包',
@@ -978,6 +986,10 @@ export const zhCN: LocaleDictionary = {
       hint: '可检查工作目录与网络状态后重新发送指令。',
     },
     errUnknownDetail: '未知异常',
+    dispatchedBySession: (source) => `由会话 ${source} 派发`,
+    dispatchedByLabel: (source) => `由 ${source} 派发`,
+    dispatchedExternally: '由外部助手派发',
+    spawnedBySession: (source) => `由会话 ${source} 创建`,
   },
   aiActions: {
     agentDefaultCwdDevTitle: '全局默认工作目录（Default CWD）',

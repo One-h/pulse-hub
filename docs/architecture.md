@@ -9,7 +9,29 @@ Pulse Hub 是一个跨平台（macOS / Windows）悬浮动态信息画布，核�
 
 ---
 
-## 2. 总体架构与双路径模型
+## 2. 平台与 Agent 能力边界（Platform vs. Agent Boundary）
+
+为防止后续迭代将特定业务流程（如 GitHub Issue/PR 处理、Jira 工单同步、Sentry 告警分诊等）硬编码进 Pulse Hub 底座，全仓库将以下能力划分固化为**长期架构红线**：
+
+### 2.1 平台层只提供通用基础设施与安全护栏
+
+Pulse Hub 核心模块（`widget-pkg`、`core-bus`、`core-protocol`、`canvas-runtime`、`desktop-shell`）仅负责领域无关的通用能力：
+
+1. **通用 Event Bus 与调度机制**：提供 Push 网关（HTTP Webhook / WebSocket）、声明式 Pull / `local_command` / `agent_monitor` 调度、条件规则匹配、冷却与去重（`forSec` / `cooldownSec`），不内置特定第三方系统的业务语义或字段解析。
+2. **通用会话生命周期与 MCP 控制原语**：通过 `acp.list` / `acp.read` / `acp.spawn` / `acp.send` / `acp.cancel`（以及 `canvas.*`、`widget.*`、`topic.*`、`ui.*`）暴露标准化的画布排布、跨引擎子进程托管、非阻塞指令排队与状态可视化能力。
+3. **平台级防失控与安全护栏**：
+   - 并发运行上限控制（`maxConcurrentAcpSessions`，达上限时拒绝派发并明确报错）；
+   - 调度来源留痕（在时间线标注消息派发来源，便于人类追溯、暂停或接管）；
+   - ACP 权限审批、声明式网络/命令白名单、敏感凭据隔离与脱敏、`ui.ask` 人类介入（HITL）及一键取消/回收。
+
+### 2.2 具体业务决策与工作流完全归属 Agent 与上层卡片
+
+1. **严禁向平台核心硬编码具体业务流**：底座代码绝不写死 GitHub、Jira、Sentry、特定仓库分支/worktree 命名策略或业务编排状态机。
+2. **业务判断与编排自治**：采集哪些数据源、如何判断事件是否需要处置、选用哪个 ACP 引擎或模型、使用哪个工作目录或分支策略、如何拆解并派发子会话任务，全部由上层 Widget 卡片包（`manifest` / `logic` / `actions`）与 Agent（侧边抽屉、画布会话卡或外部 CLI Agent）自行决策并通过通用原语组合完成。
+
+---
+
+## 3. 总体架构与双路径模型
 
 ```mermaid
 flowchart LR
@@ -58,9 +80,9 @@ flowchart LR
 
 ---
 
-## 3. 混合画布与低功耗调度
+## 4. 混合画布与低功耗调度
 
-### 3.1 三层画布结构
+### 4.1 三层画布结构
 1. **底层全局 Canvas**：背景网格、数据推送时的流光连线与脉冲反馈。
 2. **中层卡片节点层**（共享 GPU `transform: translate3d() scale()`）：
    - `schema`：声明式原子组件（指标卡、列表、图表、快捷按钮），适合高信息密度与文字复制。
@@ -68,7 +90,7 @@ flowchart LR
    - `canvas-worker`：独立 `Web Worker + OffscreenCanvas`，适合波形、雷达、粒子等高动态画面。
 3. **顶层 HUD 浮层**：ACP 对话框、快捷命令栏、高优告警 Toast、权限确认弹窗。
 
-### 3.2 资源与可见性状态机
+### 4.2 资源与可见性状态机
 | 窗口 / 卡片状态 | Canvas 渲染帧率 | Worker 策略 | Pull 调度器 |
 | :--- | :--- | :--- | :--- |
 | **前台聚焦 + 动画活跃** | 最高 `60fps`（超 `8ms` 降 `30fps`，超 `16ms` 降 `15fps`） | 最多 `5` 个活跃 Canvas Worker | 按 Manifest 正常间隔 |
@@ -78,7 +100,7 @@ flowchart LR
 
 ---
 
-## 4. 推荐仓库目录结构
+## 5. 推荐仓库目录结构
 
 ```text
 pulse-hub/

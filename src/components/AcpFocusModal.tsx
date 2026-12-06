@@ -103,6 +103,7 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
           sessionId={session.sessionId}
           engine={session.engine}
           cwd={session.cwd}
+          parentSessionId={session.parentSessionId}
           runtime={runtime}
           mode="focus"
           autoFocusInput

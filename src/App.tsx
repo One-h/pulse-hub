@@ -201,6 +201,7 @@ export const App: React.FC<AppProps> = ({
     refreshSecretKeys: canvas.refreshSecretKeys,
     loadCanvases: canvas.loadCanvases,
     loadWidgets: canvas.loadWidgets,
+    loadAcpSessions: acpSessions.loadSessions,
     applyDetectedAgents: agent.applyDetectedAgents,
     applyHitlSnapshot: hitl.applyHitlSnapshot,
     applyNotificationTrigger: notifications.applyNotificationTrigger,

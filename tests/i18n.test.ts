@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { buildHtmlSandboxSrcdoc, scanHtmlSandboxStatic } from '../src/canvas-runtime/HtmlSandboxProtocol';
 import { transformLogicSource } from '../src/canvas-runtime/logicCompiler';
+import { AcpTimelineView } from '../src/components/AcpTimelineView';
 import { BottomDock } from '../src/components/BottomDock';
 import { FramelessTitleBar } from '../src/components/FramelessTitleBar';
 import { HitlTray } from '../src/components/HitlTray';
@@ -11,6 +12,7 @@ import { HudToast } from '../src/components/HudToast';
 import { InfoTip } from '../src/components/ui/InfoTip';
 import type { BusEvent, WidgetManifest } from '../src/generated/protocol';
 import {
+  getDictionary,
   I18nProvider,
   normalizeLocalePreference,
   parseResolvedLocaleTag,
@@ -234,10 +236,49 @@ describe('L1: Core i18n Locale Resolution, Manifest Fallbacks & HTML Bridge', ()
             text: 'Helpful tooltip guidance',
             label: 'More information',
           }),
+          React.createElement(AcpTimelineView, {
+            sessionId: 'acp-child',
+            engine: 'claude',
+            cwd: '/tmp/repo',
+            parentSessionId: 'acp-parent',
+            mode: 'card',
+            runtime: {
+              status: 'running',
+              lastError: null,
+              items: [
+                {
+                  id: 'u-1',
+                  kind: 'user',
+                  text: 'Inspect repo',
+                  source: { kind: 'acp.spawn', sessionId: 'acp-parent', label: 'Planner' },
+                  ts: 1,
+                },
+              ],
+              queuedPrompts: ['Queued step'],
+              queuedPromptSources: [
+                { kind: 'acp.send', sessionId: 'acp-parent', label: 'Planner' },
+              ],
+              nextSeq: 2,
+            },
+            onSendPrompt: () => {},
+            onCancelTurn: () => {},
+            onRespondPermission: () => {},
+            onRemoveQueuedPrompt: () => {},
+          }),
         ),
       ),
     );
     expect(html).not.toMatch(CJK_RE);
+    expect(html).toContain('Dispatched by session Planner (acp-parent)');
+    const enDict = getDictionary('en-US');
+    expect(enDict.agentTab.concurrencyTitle).not.toMatch(CJK_RE);
+    expect(enDict.agentTab.concurrencyTitleDev).not.toMatch(CJK_RE);
+    expect(enDict.agentTab.concurrencyPill(4)).not.toMatch(CJK_RE);
+    expect(enDict.agentTab.concurrencyDesc).not.toMatch(CJK_RE);
+    expect(enDict.agentTab.concurrencyTip).not.toMatch(CJK_RE);
+    expect(enDict.agentTab.concurrencyDevTip).not.toMatch(CJK_RE);
+    expect(enDict.agentTab.concurrencyInputAria).not.toMatch(CJK_RE);
+    expect(enDict.acpSession.spawnedBySession('acp-parent')).not.toMatch(CJK_RE);
     for (const enEntry of getBuiltinWidgetCatalog('en-US')) {
       expect(enEntry.permissionSummary ?? '').not.toMatch(CJK_RE);
     }

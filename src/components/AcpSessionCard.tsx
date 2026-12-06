@@ -153,6 +153,7 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = ({
           sessionId={session.sessionId}
           engine={session.engine}
           cwd={session.cwd}
+          parentSessionId={session.parentSessionId}
           runtime={runtime}
           mode="card"
           onSendPrompt={onSendPrompt}

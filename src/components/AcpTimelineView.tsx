@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { AcpPermissionDecision } from '../generated/protocol';
 import {
   extractCwdName,
+  formatDispatchSourceLabel,
   getAcpEngineMeta,
   getPendingPermissions,
   groupTimelineItems,
@@ -15,6 +16,7 @@ export interface AcpTimelineViewProps {
   sessionId: string;
   engine: string;
   cwd: string;
+  parentSessionId?: string | null;
   runtime: AcpSessionRuntimeState;
   mode: 'card' | 'focus';
   autoFocusInput?: boolean;
@@ -45,6 +47,7 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = ({
   sessionId,
   engine,
   cwd,
+  parentSessionId,
   runtime,
   mode,
   autoFocusInput = false,
@@ -137,10 +140,31 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = ({
               {engineMeta.label} · {dirName}
             </strong>
             <span>{s.emptyHint}</span>
+            {parentSessionId && (
+              <span className="acp-spawn-source" data-spawn-parent={parentSessionId}>
+                ↳ {s.spawnedBySession(parentSessionId)}
+              </span>
+            )}
           </div>
         ) : (
           blocks.map((block) => {
             if (block.kind === 'user') {
+              const sourceLabel = formatDispatchSourceLabel(block.source, resolvedLocale);
+              if (sourceLabel) {
+                return (
+                  <div key={block.id} className="acp-msg-user-wrap">
+                    <span
+                      className="acp-msg-dispatch-source"
+                      data-dispatch-source-kind={block.source?.kind ?? undefined}
+                      data-dispatch-source-session={block.source?.sessionId ?? undefined}
+                      title={block.source?.sessionId ?? block.source?.label ?? undefined}
+                    >
+                      ↳ {sourceLabel}
+                    </span>
+                    <div className="acp-msg-user">{block.text}</div>
+                  </div>
+                );
+              }
               return (
                 <div key={block.id} className="acp-msg-user">
                   {block.text}
@@ -303,32 +327,45 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = ({
       <div className="acp-composer-wrap">
         {runtime.queuedPrompts.length > 0 && (
           <div className="acp-queue-list" aria-label={s.queueAria}>
-            {runtime.queuedPrompts.map((queued, idx) => (
-              <div key={`${idx}-${queued.slice(0, 12)}`} className="acp-queue-item">
-                <span className="acp-queue-tag">{s.queueTag(idx + 1)}</span>
-                <span className="acp-queue-text" title={queued}>
-                  {queued}
-                </span>
-                {!isRunning && onRunQueuedPrompt && (
+            {runtime.queuedPrompts.map((queued, idx) => {
+              const queuedSource = runtime.queuedPromptSources?.[idx] ?? null;
+              const queuedSourceLabel = formatDispatchSourceLabel(queuedSource, resolvedLocale);
+              return (
+                <div key={`${idx}-${queued.slice(0, 12)}`} className="acp-queue-item">
+                  <span className="acp-queue-tag">{s.queueTag(idx + 1)}</span>
+                  {queuedSourceLabel && (
+                    <span
+                      className="acp-queue-source"
+                      data-dispatch-source-kind={queuedSource?.kind ?? undefined}
+                      title={queuedSourceLabel}
+                    >
+                      {queuedSourceLabel}
+                    </span>
+                  )}
+                  <span className="acp-queue-text" title={queued}>
+                    {queued}
+                  </span>
+                  {!isRunning && onRunQueuedPrompt && (
+                    <button
+                      type="button"
+                      className="acp-queue-run"
+                      title={s.runQueuedTitle}
+                      onClick={() => void onRunQueuedPrompt(sessionId, idx)}
+                    >
+                      ▶
+                    </button>
+                  )}
                   <button
                     type="button"
-                    className="acp-queue-run"
-                    title={s.runQueuedTitle}
-                    onClick={() => void onRunQueuedPrompt(sessionId, idx)}
+                    className="acp-queue-remove"
+                    title={s.removeQueuedTitle}
+                    onClick={() => onRemoveQueuedPrompt(sessionId, idx)}
                   >
-                    ▶
+                    ✕
                   </button>
-                )}
-                <button
-                  type="button"
-                  className="acp-queue-remove"
-                  title={s.removeQueuedTitle}
-                  onClick={() => onRemoveQueuedPrompt(sessionId, idx)}
-                >
-                  ✕
-                </button>
-              </div>
-            ))}
+                </div>
+              );
+            })}
           </div>
         )}
 

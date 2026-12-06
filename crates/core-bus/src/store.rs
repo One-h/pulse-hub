@@ -168,8 +168,49 @@ impl StateStore {
             );
             CREATE INDEX IF NOT EXISTS idx_acp_sessions_canvas
                 ON acp_sessions(canvas_id);
+            CREATE TABLE IF NOT EXISTS acp_session_messages (
+                id TEXT PRIMARY KEY,
+                session_id TEXT NOT NULL,
+                seq INTEGER NOT NULL,
+                item_json TEXT NOT NULL,
+                created_at INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_acp_messages_session_seq
+                ON acp_session_messages(session_id, seq);
             ",
         )?;
+
+        // Migration-safe upgrade of acp_sessions table for permission_mode, model, parent_session_id
+        let mut has_perm_mode = false;
+        let mut has_model = false;
+        let mut has_parent_session_id = false;
+        {
+            let mut stmt = conn.prepare("PRAGMA table_info(acp_sessions)")?;
+            let cols = stmt.query_map([], |r| r.get::<_, String>(1))?;
+            for col in cols {
+                match col?.as_str() {
+                    "permission_mode" => has_perm_mode = true,
+                    "model" => has_model = true,
+                    "parent_session_id" => has_parent_session_id = true,
+                    _ => {}
+                }
+            }
+        }
+        if !has_perm_mode {
+            conn.execute(
+                "ALTER TABLE acp_sessions ADD COLUMN permission_mode TEXT",
+                [],
+            )?;
+        }
+        if !has_model {
+            conn.execute("ALTER TABLE acp_sessions ADD COLUMN model TEXT", [])?;
+        }
+        if !has_parent_session_id {
+            conn.execute(
+                "ALTER TABLE acp_sessions ADD COLUMN parent_session_id TEXT",
+                [],
+            )?;
+        }
 
         // Migration-safe upgrade of widgets table to add view_html for html-sandbox packages
         let mut has_view_html = false;
@@ -562,6 +603,11 @@ impl StateStore {
             "DELETE FROM canvas_layout WHERE canvas_id = ?1",
             params![id],
         )?;
+        conn.execute(
+            "DELETE FROM acp_session_messages
+             WHERE session_id IN (SELECT session_id FROM acp_sessions WHERE canvas_id = ?1)",
+            params![id],
+        )?;
         conn.execute("DELETE FROM acp_sessions WHERE canvas_id = ?1", params![id])?;
         let affected = conn.execute("DELETE FROM canvases WHERE id = ?1", params![id])?;
         Ok(affected > 0)
@@ -695,6 +741,9 @@ impl StateStore {
             last_error: r.get(14)?,
             created_at: r.get(15)?,
             updated_at: r.get(16)?,
+            permission_mode: r.get(17)?,
+            model: r.get(18)?,
+            parent_session_id: r.get(19)?,
         })
     }
 
@@ -710,8 +759,9 @@ impl StateStore {
         conn.execute(
             "INSERT INTO acp_sessions (
                 session_id, canvas_id, title, engine, command, args_json, cwd,
-                x, y, w, h, visible, z_index, status, last_error, created_at, updated_at
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)
+                x, y, w, h, visible, z_index, status, last_error, created_at, updated_at,
+                permission_mode, model, parent_session_id
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20)
              ON CONFLICT(session_id) DO UPDATE SET
                canvas_id = excluded.canvas_id,
                title = excluded.title,
@@ -727,7 +777,10 @@ impl StateStore {
                z_index = excluded.z_index,
                status = excluded.status,
                last_error = excluded.last_error,
-               updated_at = excluded.updated_at",
+               updated_at = excluded.updated_at,
+               permission_mode = excluded.permission_mode,
+               model = excluded.model,
+               parent_session_id = excluded.parent_session_id",
             params![
                 record.session_id,
                 canvas_id,
@@ -745,7 +798,10 @@ impl StateStore {
                 record.status.as_str(),
                 record.last_error,
                 record.created_at,
-                record.updated_at
+                record.updated_at,
+                record.permission_mode,
+                record.model,
+                record.parent_session_id
             ],
         )?;
         Ok(())
@@ -758,7 +814,8 @@ impl StateStore {
         let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
         conn.query_row(
             "SELECT session_id, canvas_id, title, engine, command, args_json, cwd,
-                    x, y, w, h, visible, z_index, status, last_error, created_at, updated_at
+                    x, y, w, h, visible, z_index, status, last_error, created_at, updated_at,
+                    permission_mode, model, parent_session_id
              FROM acp_sessions WHERE session_id = ?1",
             params![session_id],
             Self::row_to_acp_session,
@@ -777,7 +834,8 @@ impl StateStore {
             Some(cid) => {
                 let mut stmt = conn.prepare(
                     "SELECT session_id, canvas_id, title, engine, command, args_json, cwd,
-                            x, y, w, h, visible, z_index, status, last_error, created_at, updated_at
+                            x, y, w, h, visible, z_index, status, last_error, created_at, updated_at,
+                            permission_mode, model, parent_session_id
                      FROM acp_sessions
                      WHERE canvas_id = ?1
                      ORDER BY z_index ASC, created_at ASC",
@@ -790,7 +848,8 @@ impl StateStore {
             None => {
                 let mut stmt = conn.prepare(
                     "SELECT session_id, canvas_id, title, engine, command, args_json, cwd,
-                            x, y, w, h, visible, z_index, status, last_error, created_at, updated_at
+                            x, y, w, h, visible, z_index, status, last_error, created_at, updated_at,
+                            permission_mode, model, parent_session_id
                      FROM acp_sessions
                      ORDER BY canvas_id ASC, z_index ASC, created_at ASC",
                 )?;
@@ -852,11 +911,55 @@ impl StateStore {
 
     pub fn delete_acp_session(&self, session_id: &str) -> Result<bool, BusError> {
         let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        conn.execute(
+            "DELETE FROM acp_session_messages WHERE session_id = ?1",
+            params![session_id],
+        )?;
         let affected = conn.execute(
             "DELETE FROM acp_sessions WHERE session_id = ?1",
             params![session_id],
         )?;
         Ok(affected > 0)
+    }
+
+    pub fn upsert_acp_session_message(
+        &self,
+        session_id: &str,
+        id: &str,
+        seq: i64,
+        item_json: &Value,
+        created_at: i64,
+    ) -> Result<(), BusError> {
+        let serialized = serde_json::to_string(item_json)?;
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        conn.execute(
+            "INSERT INTO acp_session_messages (id, session_id, seq, item_json, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT(id) DO UPDATE SET
+               item_json = excluded.item_json,
+               seq = excluded.seq",
+            params![id, session_id, seq, serialized, created_at],
+        )?;
+        Ok(())
+    }
+
+    pub fn list_acp_session_messages(&self, session_id: &str) -> Result<Vec<Value>, BusError> {
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let mut stmt = conn.prepare(
+            "SELECT item_json
+             FROM acp_session_messages
+             WHERE session_id = ?1
+             ORDER BY seq ASC, created_at ASC",
+        )?;
+        let rows = stmt.query_map(params![session_id], |r| r.get::<_, String>(0))?;
+        let mut out = Vec::new();
+        for row in rows {
+            let raw = row?;
+            if let Ok(val) = serde_json::from_str::<Value>(&raw) {
+                out.push(val);
+            }
+        }
+        Ok(out)
     }
 
     pub fn load_desktop_settings(&self) -> Result<DesktopSettings, BusError> {
@@ -1744,6 +1847,9 @@ mod tests {
             command: None,
             args: vec![],
             cwd: "/tmp/pulse-hub".into(),
+            permission_mode: Some("ask".into()),
+            model: Some("claude-sonnet-4-5".into()),
+            parent_session_id: None,
             x: 60.0,
             y: 80.0,
             w: 360,
@@ -1763,6 +1869,9 @@ mod tests {
             command: Some("codex-acp".into()),
             args: vec!["--flag".into()],
             cwd: "/tmp/api".into(),
+            permission_mode: Some("auto_allow".into()),
+            model: None,
+            parent_session_id: Some("acp-a".into()),
             x: 120.0,
             y: 140.0,
             w: 380,
@@ -1830,5 +1939,33 @@ mod tests {
         assert!(store.delete_canvas("proj-b").expect("delete canvas"));
         assert!(store.get_acp_session("acp-b").expect("get b").is_none());
         assert!(store.get_acp_session("acp-a").expect("get a").is_some());
+        assert_eq!(reloaded_a.model.as_deref(), Some("claude-sonnet-4-5"));
+
+        store
+            .upsert_acp_session_message(
+                "acp-a",
+                "m-1",
+                1,
+                &json!({ "id": "m-1", "kind": "user", "text": "hello" }),
+                1000,
+            )
+            .expect("insert msg");
+        store
+            .upsert_acp_session_message(
+                "acp-a",
+                "m-2",
+                2,
+                &json!({ "id": "m-2", "kind": "assistant", "text": "hi" }),
+                1005,
+            )
+            .expect("insert msg 2");
+        let msgs = store.list_acp_session_messages("acp-a").expect("list msgs");
+        assert_eq!(msgs.len(), 2);
+        assert_eq!(msgs[0]["text"], "hello");
+        assert!(store.delete_acp_session("acp-a").expect("delete acp-a"));
+        assert!(store
+            .list_acp_session_messages("acp-a")
+            .expect("list empty")
+            .is_empty());
     }
 }

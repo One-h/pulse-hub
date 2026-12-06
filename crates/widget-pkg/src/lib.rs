@@ -22,16 +22,17 @@ pub use desktop::{
     detect_system_locale, normalize_hotkey_spec, parse_locale_hint, DesktopSettings, EdgeDirection,
     EdgeSummonConfig, EdgeSummonSlot, LocalePreference, ResolvedLocale, DEFAULT_GLOBAL_HOTKEY,
     DEFAULT_HORIZONTAL_EDGE_SIZE_PERCENT, DEFAULT_MAX_ACTIVE_HTML_SANDBOXES,
-    DEFAULT_VERTICAL_EDGE_SIZE_PERCENT, EDGE_SIZE_PERCENT_MAX, EDGE_SIZE_PERCENT_MIN,
+    DEFAULT_MAX_CONCURRENT_ACP_SESSIONS, DEFAULT_VERTICAL_EDGE_SIZE_PERCENT, EDGE_SIZE_PERCENT_MAX,
+    EDGE_SIZE_PERCENT_MIN,
 };
 pub use error::WidgetPkgError;
 pub use hitl::*;
 pub use layout::{
-    compute_card_chrome, compute_rendered_box, compute_rendered_layout_entry, default_canvas_id,
-    CanvasGeometry, CanvasInfo, CanvasLayoutItem, CardChromeMetrics, RenderedBox,
-    RenderedLayoutEntry, CANVAS_DEFAULT_ORIGIN_X, CANVAS_DEFAULT_ORIGIN_Y, CANVAS_GRID_SNAP,
-    CANVAS_RECOMMENDED_GAP, CARD_FRAME_BORDER_PX, CARD_HEADER_HEIGHT, DEFAULT_ACTION_BAR_HEIGHT,
-    DEFAULT_CANVAS_ID,
+    compute_acp_card_chrome, compute_acp_card_rendered_box, compute_card_chrome,
+    compute_rendered_box, compute_rendered_layout_entry, default_canvas_id, CanvasGeometry,
+    CanvasInfo, CanvasLayoutItem, CardChromeMetrics, RenderedBox, RenderedLayoutEntry,
+    CANVAS_DEFAULT_ORIGIN_X, CANVAS_DEFAULT_ORIGIN_Y, CANVAS_GRID_SNAP, CANVAS_RECOMMENDED_GAP,
+    CARD_FRAME_BORDER_PX, CARD_HEADER_HEIGHT, DEFAULT_ACTION_BAR_HEIGHT, DEFAULT_CANVAS_ID,
 };
 pub use manifest::{
     build_widget_context_summary, expand_tilde_path, render_ai_prompt_template, resolve_action_cwd,

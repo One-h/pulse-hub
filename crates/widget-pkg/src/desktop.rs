@@ -16,6 +16,8 @@ pub const DEFAULT_HORIZONTAL_EDGE_SIZE_PERCENT: u8 = 30;
 pub const DEFAULT_VERTICAL_EDGE_SIZE_PERCENT: u8 = 35;
 /// Default maximum concurrent live `html-sandbox` iframe instances managed by the global pool.
 pub const DEFAULT_MAX_ACTIVE_HTML_SANDBOXES: u32 = 4;
+/// Default maximum concurrent running ACP session cards allowed when spawning via MCP.
+pub const DEFAULT_MAX_CONCURRENT_ACP_SESSIONS: u32 = 4;
 
 fn default_global_hotkey() -> String {
     DEFAULT_GLOBAL_HOTKEY.to_string()
@@ -23,6 +25,10 @@ fn default_global_hotkey() -> String {
 
 fn default_max_active_html_sandboxes() -> u32 {
     DEFAULT_MAX_ACTIVE_HTML_SANDBOXES
+}
+
+fn default_max_concurrent_acp_sessions() -> u32 {
+    DEFAULT_MAX_CONCURRENT_ACP_SESSIONS
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq, Eq, Hash)]
@@ -277,6 +283,8 @@ pub struct DesktopSettings {
     pub edge_summon: EdgeSummonConfig,
     #[serde(default = "default_max_active_html_sandboxes")]
     pub max_active_html_sandboxes: u32,
+    #[serde(default = "default_max_concurrent_acp_sessions")]
+    pub max_concurrent_acp_sessions: u32,
     #[serde(default)]
     pub locale: LocalePreference,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -294,6 +302,7 @@ impl Default for DesktopSettings {
             active_canvas_id: default_canvas_id(),
             edge_summon: EdgeSummonConfig::default(),
             max_active_html_sandboxes: default_max_active_html_sandboxes(),
+            max_concurrent_acp_sessions: default_max_concurrent_acp_sessions(),
             locale: LocalePreference::System,
             default_cwd: None,
         }
@@ -440,6 +449,7 @@ impl DesktopSettings {
         }
 
         self.max_active_html_sandboxes = self.max_active_html_sandboxes.clamp(1, 12);
+        self.max_concurrent_acp_sessions = self.max_concurrent_acp_sessions.clamp(1, 32);
         if let Some(raw_cwd) = self.default_cwd.take() {
             let trimmed = raw_cwd.trim();
             if crate::config::contains_control_chars(trimmed) {
@@ -564,5 +574,33 @@ mod tests {
             .to_string();
         assert!(err.contains("Shortcut conflict"));
         assert!(!err.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)));
+    }
+
+    #[test]
+    fn defaults_and_clamps_max_concurrent_acp_sessions() {
+        let legacy: DesktopSettings = serde_json::from_value(json!({
+            "activeCanvasId": "default"
+        }))
+        .expect("legacy desktop settings");
+        assert_eq!(
+            legacy.max_concurrent_acp_sessions,
+            DEFAULT_MAX_CONCURRENT_ACP_SESSIONS
+        );
+
+        let low = DesktopSettings {
+            max_concurrent_acp_sessions: 0,
+            ..DesktopSettings::default()
+        }
+        .normalized()
+        .expect("normalize low");
+        assert_eq!(low.max_concurrent_acp_sessions, 1);
+
+        let high = DesktopSettings {
+            max_concurrent_acp_sessions: 99,
+            ..DesktopSettings::default()
+        }
+        .normalized()
+        .expect("normalize high");
+        assert_eq!(high.max_concurrent_acp_sessions, 32);
     }
 }
