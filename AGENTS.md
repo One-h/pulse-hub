@@ -74,3 +74,25 @@
 - **日志脱敏**：统一使用 `tracing` 结构化日志，严禁输出 Secret、Authorization Header 或未脱敏的敏感 Payload。
 - **AI 产物零豁免**：Agent 通过 MCP 生成或修改的卡片代码必须通过与人工插件完全一致的 Schema 校验、静态扫描与沙箱试跑。
 - **测试门禁**：所有改动必须按 [CONTRIBUTING.md](./CONTRIBUTING.md) 补齐对应层级的 L1–L3 测试并通过 CI。
+
+---
+
+## 5. Issue 驱动迭代与 PR 视觉交付规则
+
+本仓库采用 **GitHub Issue 驱动开发**，所有新需求与 Bug 修复均须遵守以下强制流程：
+
+1. **一 Issue 一独立 Worktree**：
+   - 严禁在主 checkout（`runtimes/pulse-hub`）直接开发，严禁将多个 Issue 混入同一个分支。
+   - 领取 Issue `#<id>` 后，必须基于最新 `origin/main` 创建独立 worktree 与分支：
+     - 路径：`runtimes/worktrees/pulse-hub/issue-<id>-<slug>`
+     - 分支：`feat/issue-<id>-<slug>` 或 `fix/issue-<id>-<slug>`
+2. **真实 E2E 与 UI 验收（禁止只靠单测交差）**：
+   - 涉及交互、渲染、动画、主题、布局或卡片展示的改动，必须在本地真实启动应用或浏览器完成视觉与交互验收，确保 0 控制台报错、功能真实可用。
+   - 涉及 ACP / MCP / Push / Pull / `local_command` 的改动，必须跑通真实端到端测试。
+3. **PR 强制附带视觉证据与 Issue 关联**：
+   - PR 正文必须包含 `Closes #<id>`。
+   - **凡涉及 UI、样式、动效或卡片渲染的 PR，必须在 PR 描述中附带真实截图、GIF 或录屏视频**，否则视为未完成验收、禁止合入。
+   - 纯后端 / 协议 / 规则 PR 需附带关键测试或运行输出证据。
+4. **交接与合入边界**：
+   - 验证通过后推送分支并提交 PR，等待人工 Review 合并；未获明确授权不得自行 merge `main`。
+   - PR 合入后及时清理对应的本地 worktree。
