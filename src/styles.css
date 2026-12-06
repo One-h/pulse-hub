@@ -997,27 +997,40 @@ body,
 
 .modal-card-settings {
   width: 600px;
+  height: min(600px, 82vh);
   max-height: 82vh;
 }
 
+.modal-card-settings .drawer-header {
+  flex-shrink: 0;
+}
+
 .settings-tabs {
+  flex-shrink: 0;
   display: flex;
   gap: 4px;
   padding: 4px;
   border-radius: var(--ph-radius-sm);
   background: var(--ph-canvas-bg);
   border: 1px solid var(--ph-border);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.settings-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .settings-tab-btn {
-  flex: 1;
-  padding: 6px 10px;
+  flex: 1 0 auto;
+  padding: 6px 8px;
   border-radius: 5px;
   border: none;
   background: transparent;
   color: var(--ph-text-secondary);
   font-size: var(--ph-text-sm);
   font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
   transition: background-color 120ms ease, color 120ms ease;
 }
@@ -1033,11 +1046,19 @@ body,
 }
 
 .settings-body {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 12px;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
   padding-right: 2px;
+}
+
+.settings-body > * {
+  flex-shrink: 0;
 }
 
 .settings-stack {
