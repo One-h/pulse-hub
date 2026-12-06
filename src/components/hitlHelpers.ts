@@ -1,0 +1,294 @@
+import type {
+  HitlAskCard,
+  HitlAskStatus,
+  HitlAskSubmission,
+  HitlFormField,
+  HitlInboxSnapshot,
+  HitlOption,
+  HitlPresentCard,
+  HitlPresentStatus,
+  HitlResponseKind,
+  HitlResponseSpec,
+  HitlSelectOption,
+} from '../generated/protocol';
+
+export const EMPTY_HITL_SNAPSHOT: HitlInboxSnapshot = {
+  pendingAsks: [],
+  ephemeralCards: [],
+  pendingAskCount: 0,
+  totalCount: 0,
+  hasAttention: false,
+};
+
+export interface SourceAgentMeta {
+  label: string;
+  key: 'claude' | 'codex' | 'agy' | 'opencode' | 'default';
+}
+
+export function getSourceAgentMeta(raw: string): SourceAgentMeta {
+  const clean = raw.trim();
+  const lower = clean.toLowerCase();
+  if (lower === 'claude-code' || lower === 'claude' || lower.includes('claude')) {
+    return { label: 'Claude Code', key: 'claude' };
+  }
+  if (lower === 'codex' || lower.includes('codex')) {
+    return { label: 'Codex', key: 'codex' };
+  }
+  if (lower === 'agy' || lower === 'antigravity') {
+    return { label: 'AGY', key: 'agy' };
+  }
+  if (lower === 'opencode' || lower === 'open-code') {
+    return { label: 'OpenCode', key: 'opencode' };
+  }
+  if (!clean || lower === 'external-agent') {
+    return { label: 'External Agent', key: 'default' };
+  }
+  return { label: clean, key: 'default' };
+}
+
+export function formatAskKindLabel(kind: HitlResponseKind): string {
+  switch (kind) {
+    case 'confirm':
+      return '确认';
+    case 'choice':
+      return '单选';
+    case 'form':
+      return '表单';
+  }
+}
+
+export function formatPresentStatusMeta(status: HitlPresentStatus): {
+  label: string;
+  tone: 'accent' | 'success' | 'warning' | 'danger';
+} {
+  switch (status) {
+    case 'running':
+      return { label: '运行中', tone: 'accent' };
+    case 'success':
+      return { label: '完成', tone: 'success' };
+    case 'warning':
+      return { label: '警告', tone: 'warning' };
+    case 'error':
+      return { label: '异常', tone: 'danger' };
+  }
+}
+
+export function hasRichBodyContent(body: Record<string, unknown> | undefined): boolean {
+  if (!body || typeof body !== 'object') return false;
+  const blocks = Array.isArray(body.blocks) ? body.blocks : [];
+  const metrics = Array.isArray(body.metrics) ? body.metrics : [];
+  const items = Array.isArray(body.items) ? body.items : [];
+  return blocks.length > 0 || metrics.length > 0 || items.length > 0;
+}
+
+export function buildSchemaStateForAskCard(card: HitlAskCard): Record<string, unknown> {
+  const body = card.body && typeof card.body === 'object' ? card.body : {};
+  return {
+    ...body,
+    title: typeof body.title === 'string' ? body.title : card.title,
+  };
+}
+
+export function buildSchemaStateForPresentCard(card: HitlPresentCard): Record<string, unknown> {
+  const body = card.body && typeof card.body === 'object' ? card.body : {};
+  return {
+    ...body,
+    title: typeof body.title === 'string' ? body.title : card.title,
+  };
+}
+
+export function resolveEffectiveAskOptions(response: HitlResponseSpec): HitlOption[] {
+  if (Array.isArray(response.options) && response.options.length > 0) {
+    return response.options;
+  }
+  if (response.kind === 'confirm') {
+    return [
+      { id: 'confirm', label: response.submitLabel?.trim() || 'Confirm', tone: 'primary' },
+      { id: 'cancel', label: response.cancelLabel?.trim() || 'Cancel', tone: 'danger' },
+    ];
+  }
+  return [];
+}
+
+export function extractSelectOption(opt: HitlSelectOption): { value: string; label: string } {
+  if (typeof opt === 'string') {
+    return { value: opt, label: opt };
+  }
+  return { value: opt.value, label: opt.label };
+}
+
+export function buildInitialFormDraft(fields: HitlFormField[]): Record<string, unknown> {
+  const draft: Record<string, unknown> = {};
+  for (const field of fields) {
+    if (field.defaultValue !== undefined && field.defaultValue !== null) {
+      draft[field.id] = field.defaultValue;
+      continue;
+    }
+    if (field.type === 'boolean') {
+      draft[field.id] = false;
+    } else if (field.type === 'select' && field.options && field.options.length > 0) {
+      draft[field.id] = extractSelectOption(field.options[0]).value;
+    } else {
+      draft[field.id] = '';
+    }
+  }
+  return draft;
+}
+
+export function validateAndNormalizeFormDraft(
+  fields: HitlFormField[],
+  draft: Record<string, unknown>,
+): { ok: true; values: Record<string, unknown> } | { ok: false; errors: Record<string, string> } {
+  const values: Record<string, unknown> = {};
+  const errors: Record<string, string> = {};
+
+  for (const field of fields) {
+    const raw = draft[field.id];
+
+    if (field.type === 'boolean') {
+      values[field.id] = Boolean(raw);
+      continue;
+    }
+
+    if (field.type === 'number') {
+      const text = raw === undefined || raw === null ? '' : String(raw).trim();
+      if (!text) {
+        if (field.required) {
+          errors[field.id] = '此数值项为必填';
+        }
+        continue;
+      }
+      const num = Number(text);
+      if (!Number.isFinite(num)) {
+        errors[field.id] = '请输入有效数字';
+        continue;
+      }
+      if (typeof field.min === 'number' && num < field.min) {
+        errors[field.id] = `不能小于 ${field.min}`;
+        continue;
+      }
+      if (typeof field.max === 'number' && num > field.max) {
+        errors[field.id] = `不能大于 ${field.max}`;
+        continue;
+      }
+      values[field.id] = num;
+      continue;
+    }
+
+    if (field.type === 'select') {
+      const val = typeof raw === 'string' ? raw.trim() : '';
+      if (!val) {
+        if (field.required) {
+          errors[field.id] = '请选择一项';
+        }
+        continue;
+      }
+      const allowed = (field.options ?? []).map((o) => extractSelectOption(o).value);
+      if (allowed.length > 0 && !allowed.includes(val)) {
+        errors[field.id] = '不在允许的选项范围内';
+        continue;
+      }
+      values[field.id] = val;
+      continue;
+    }
+
+    // text
+    const textVal = typeof raw === 'string' ? raw.trim() : raw == null ? '' : String(raw).trim();
+    if (!textVal) {
+      if (field.required) {
+        errors[field.id] = '此项为必填';
+      }
+      continue;
+    }
+    values[field.id] = textVal;
+  }
+
+  if (Object.keys(errors).length > 0) {
+    return { ok: false, errors };
+  }
+  return { ok: true, values };
+}
+
+export function detectNewAttentionCard(
+  prev: HitlInboxSnapshot,
+  next: HitlInboxSnapshot,
+): boolean {
+  const prevAttentionIds = new Set<string>();
+  for (const ask of prev.pendingAsks) {
+    if (ask.urgency === 'attention') prevAttentionIds.add(`ask:${ask.requestId}`);
+  }
+  for (const card of prev.ephemeralCards) {
+    if (card.urgency === 'attention') prevAttentionIds.add(`present:${card.cardId}`);
+  }
+
+  for (const ask of next.pendingAsks) {
+    if (ask.urgency === 'attention' && !prevAttentionIds.has(`ask:${ask.requestId}`)) {
+      return true;
+    }
+  }
+  for (const card of next.ephemeralCards) {
+    if (card.urgency === 'attention' && !prevAttentionIds.has(`present:${card.cardId}`)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function applyPreviewAskSubmission(
+  snapshot: HitlInboxSnapshot,
+  submission: HitlAskSubmission,
+): HitlInboxSnapshot {
+  const pendingAsks = snapshot.pendingAsks.filter((a) => a.requestId !== submission.requestId);
+  const pendingAskCount = pendingAsks.length;
+  const totalCount = pendingAskCount + snapshot.ephemeralCards.length;
+  const hasAttention =
+    pendingAsks.some((a) => a.urgency === 'attention') ||
+    snapshot.ephemeralCards.some((c) => c.urgency === 'attention');
+  return {
+    pendingAsks,
+    ephemeralCards: snapshot.ephemeralCards,
+    pendingAskCount,
+    totalCount,
+    hasAttention,
+  };
+}
+
+export function applyPreviewDismissPresent(
+  snapshot: HitlInboxSnapshot,
+  cardId: string,
+): HitlInboxSnapshot {
+  const ephemeralCards = snapshot.ephemeralCards.filter(
+    (c) => !(c.cardId === cardId && c.dismissible),
+  );
+  const pendingAskCount = snapshot.pendingAsks.length;
+  const totalCount = pendingAskCount + ephemeralCards.length;
+  const hasAttention =
+    snapshot.pendingAsks.some((a) => a.urgency === 'attention') ||
+    ephemeralCards.some((c) => c.urgency === 'attention');
+  return {
+    pendingAsks: snapshot.pendingAsks,
+    ephemeralCards,
+    pendingAskCount,
+    totalCount,
+    hasAttention,
+  };
+}
+
+export function buildAskSubmissionPayload(
+  requestId: string,
+  status: Extract<HitlAskStatus, 'answered' | 'dismissed'>,
+  opts?: {
+    choice?: string;
+    values?: Record<string, unknown>;
+    comment?: string;
+  },
+): HitlAskSubmission {
+  const trimmedComment = opts?.comment?.trim();
+  return {
+    requestId,
+    status,
+    ...(opts?.choice ? { choice: opts.choice } : {}),
+    values: opts?.values ?? {},
+    ...(trimmedComment ? { comment: trimmedComment } : {}),
+  };
+}

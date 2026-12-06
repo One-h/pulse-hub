@@ -41,6 +41,7 @@ interface SchemaCardProps {
   title: string;
   state: Record<string, unknown>;
   permissions?: WidgetPermissions;
+  hideDefaultBadge?: boolean;
   onStateChange?: (nextState: Record<string, unknown>) => void;
 }
 
@@ -885,6 +886,7 @@ export const SchemaCard: React.FC<SchemaCardProps> = ({
   title,
   state,
   permissions = EMPTY_PERMISSIONS,
+  hideDefaultBadge = false,
   onStateChange,
 }) => {
   const [uncontrolledState, setUncontrolledState] = useState<Record<string, unknown>>(state);
@@ -908,9 +910,13 @@ export const SchemaCard: React.FC<SchemaCardProps> = ({
   const displayTitle = typeof effectiveState.title === 'string' ? effectiveState.title : title;
   const subtitle = typeof effectiveState.subtitle === 'string' ? effectiveState.subtitle : null;
   const hasExplicitBadge = typeof effectiveState.badge === 'string';
-  const badge = hasExplicitBadge ? (effectiveState.badge as string) : 'ready';
+  const badge = hasExplicitBadge
+    ? (effectiveState.badge as string)
+    : hideDefaultBadge
+      ? null
+      : 'ready';
   const badgeTone = normalizeTone(
-    effectiveState.badgeTone ?? (hasExplicitBadge ? badge : 'muted'),
+    effectiveState.badgeTone ?? (hasExplicitBadge && badge ? badge : 'muted'),
     'muted',
   );
   const footer = typeof effectiveState.footer === 'string' ? effectiveState.footer : null;
@@ -961,7 +967,9 @@ export const SchemaCard: React.FC<SchemaCardProps> = ({
           <span className="schema-card-title">{displayTitle}</span>
           {subtitle && <span className="schema-card-subtitle">{subtitle}</span>}
         </div>
-        <span className={`schema-card-badge schema-tone-${badgeTone}`}>{badge}</span>
+        {badge !== null && (
+          <span className={`schema-card-badge schema-tone-${badgeTone}`}>{badge}</span>
+        )}
       </div>
 
       <div className="schema-card-body">

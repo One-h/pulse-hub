@@ -1,4 +1,5 @@
 pub mod config;
+pub mod hitl;
 
 pub use config::{
     collect_source_config_keys, contains_control_chars, is_color_config_field, is_safe_css_color,
@@ -8,6 +9,7 @@ pub use config::{
     validate_config_values, validate_single_config_template, validate_source_interval_spec,
     validate_url_template_against_permissions, IntervalSpec, TemplateToken,
 };
+pub use hitl::*;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -73,6 +75,8 @@ pub const MIN_AGENT_MONITOR_INTERVAL_MS: u64 = 500;
 pub enum WidgetPkgError {
     #[error("invalid manifest: {0}")]
     InvalidManifest(String),
+    #[error("invalid HITL payload: {0}")]
+    InvalidHitl(String),
     #[error("network permission violation: {0}")]
     NetworkPermissionDenied(String),
     #[error("command permission violation: {0}")]

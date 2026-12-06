@@ -18,6 +18,13 @@ const requiredSchemas = [
   'widget-config-record.schema.json',
   'sandbox-verify-request.schema.json',
   'widget-verify-result.schema.json',
+  'hitl-ask-request.schema.json',
+  'hitl-ask-result.schema.json',
+  'hitl-ask-card.schema.json',
+  'hitl-present-request.schema.json',
+  'hitl-present-card.schema.json',
+  'hitl-ask-submission.schema.json',
+  'hitl-inbox-snapshot.schema.json',
 ];
 
 for (const file of requiredSchemas) {
@@ -58,6 +65,16 @@ for (const iface of [
   'ActionExecutionResult',
   'SandboxVerifyRequest',
   'WidgetVerifyResult',
+  'HitlOption',
+  'HitlFormField',
+  'HitlResponseSpec',
+  'HitlAskRequest',
+  'HitlAskResult',
+  'HitlAskCard',
+  'HitlPresentRequest',
+  'HitlPresentCard',
+  'HitlAskSubmission',
+  'HitlInboxSnapshot',
 ]) {
   if (!tsContent.includes(`export interface ${iface}`)) {
     console.error(`src/generated/protocol.ts is missing interface ${iface}`);
