@@ -987,6 +987,10 @@ export const enUS: LocaleDictionary = {
     removeQueuedTitle: 'Remove queued prompt',
     inputAria: (engineLabel) => `${engineLabel} session prompt input`,
     cancelBtn: 'Cancel',
+    loadEarlierBtn: (batchCount) => `Load ${batchCount} earlier`,
+    loadEarlierTitle: (remainingCount) => `Show earlier history (${remainingCount} remaining)`,
+    scrollToBottomBtn: '↓ Back to bottom',
+    scrollToBottomTitle: 'Scroll to bottom and follow output',
     errInvalidDir: {
       summary: 'Working directory unavailable',
       hint: 'Verify that the selected project directory exists and is accessible.',

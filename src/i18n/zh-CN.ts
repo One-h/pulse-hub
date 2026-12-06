@@ -961,6 +961,10 @@ export const zhCN: LocaleDictionary = {
     removeQueuedTitle: '移除排队指令',
     inputAria: (engineLabel) => `${engineLabel} 会话输入框`,
     cancelBtn: '取消',
+    loadEarlierBtn: (batchCount) => `加载更早 ${batchCount} 条`,
+    loadEarlierTitle: (remainingCount) => `展开更早对话记录（剩余 ${remainingCount} 条）`,
+    scrollToBottomBtn: '↓ 回到底部',
+    scrollToBottomTitle: '回到底部并继续跟随新输出',
     errInvalidDir: {
       summary: '工作目录不可用',
       hint: '请检查所选项目目录是否存在或可访问。',

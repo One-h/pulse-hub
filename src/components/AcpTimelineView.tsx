@@ -1,15 +1,20 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AcpPermissionDecision } from '../generated/protocol';
 import {
   extractCwdName,
   getAcpEngineMeta,
   getPendingPermissions,
   groupTimelineItems,
-  isToolFailedStatus,
-  isToolRunningStatus,
+  type AcpDisplayBlock,
   type AcpSessionRuntimeState,
 } from '../canvas-runtime/acpSessionTimeline';
-import { getDictionary, useI18n, type LocaleDictionary } from '../i18n';
+import {
+  partitionTimelineBlocks,
+  stabilizeDisplayBlocks,
+} from '../canvas-runtime/acpTimelineWindow';
+import { useAcpTimelineScroll } from '../hooks/useAcpTimelineScroll';
+import { getDictionary, useI18n } from '../i18n';
+import { AcpTimelineBlock, AcpTimelineHistoryList } from './AcpTimelineBlock';
 
 export interface AcpTimelineViewProps {
   sessionId: string;
@@ -29,336 +34,308 @@ export interface AcpTimelineViewProps {
   onRemoveQueuedPrompt: (sessionId: string, index: number) => void;
 }
 
-function formatToolStepStatusLabel(status: string, s: LocaleDictionary['acpSession']): string {
-  const norm = status.trim().toLowerCase();
-  if (isToolRunningStatus(norm)) return s.toolStepStatuses.running;
-  if (norm === 'completed' || norm === 'done' || norm === 'succeeded' || norm === 'ok') {
-    return s.toolStepStatuses.completed;
-  }
-  if (norm === 'cancelled' || norm === 'canceled') return s.toolStepStatuses.cancelled;
-  if (norm === 'rejected') return s.toolStepStatuses.rejected;
-  if (isToolFailedStatus(norm)) return s.toolStepStatuses.failed;
-  return status || s.toolStepStatuses.completed;
-}
+export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
+  function AcpTimelineView({
+    sessionId,
+    engine,
+    cwd,
+    runtime,
+    mode,
+    autoFocusInput = false,
+    onSendPrompt,
+    onCancelTurn,
+    onRespondPermission,
+    onRunQueuedPrompt,
+    onRemoveQueuedPrompt,
+  }) {
+    const { resolvedLocale, t } = useI18n();
+    const s = (t ?? getDictionary()).acpSession;
+    const [draft, setDraft] = useState('');
+    const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
+    const inputRef = useRef<HTMLInputElement | null>(null);
 
-export const AcpTimelineView: React.FC<AcpTimelineViewProps> = ({
-  sessionId,
-  engine,
-  cwd,
-  runtime,
-  mode,
-  autoFocusInput = false,
-  onSendPrompt,
-  onCancelTurn,
-  onRespondPermission,
-  onRunQueuedPrompt,
-  onRemoveQueuedPrompt,
-}) => {
-  const { resolvedLocale, t } = useI18n();
-  const s = (t ?? getDictionary()).acpSession;
-  const [draft, setDraft] = useState('');
-  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
-  const scrollRef = useRef<HTMLDivElement | null>(null);
-  const inputRef = useRef<HTMLInputElement | null>(null);
+    const prevBlocksSessionRef = useRef<string>(sessionId);
+    const prevBlocksRef = useRef<readonly AcpDisplayBlock[]>([]);
+    const prevSettledRef = useRef<readonly AcpDisplayBlock[]>([]);
 
-  const engineMeta = useMemo(() => getAcpEngineMeta(engine, resolvedLocale), [engine, resolvedLocale]);
-  const dirName = useMemo(() => extractCwdName(cwd), [cwd]);
-  const blocks = useMemo(
-    () => groupTimelineItems(runtime.items, resolvedLocale),
-    [resolvedLocale, runtime.items],
-  );
-  const hasPendingPermission = useMemo(() => getPendingPermissions(runtime).length > 0, [runtime]);
+    const onRespondPermissionRef = useRef(onRespondPermission);
+    onRespondPermissionRef.current = onRespondPermission;
 
-  useEffect(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    el.scrollTop = el.scrollHeight;
-  }, [blocks.length, runtime.items.length, runtime.status]);
+    const engineMeta = useMemo(
+      () => getAcpEngineMeta(engine, resolvedLocale),
+      [engine, resolvedLocale],
+    );
+    const dirName = useMemo(() => extractCwdName(cwd), [cwd]);
 
-  useEffect(() => {
-    if (autoFocusInput) {
-      inputRef.current?.focus();
-    }
-  }, [autoFocusInput]);
-
-  const toggleGroup = (blockId: string) => {
-    setExpandedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(blockId)) {
-        next.delete(blockId);
-      } else {
-        next.add(blockId);
+    const blocks = useMemo(() => {
+      if (prevBlocksSessionRef.current !== sessionId) {
+        prevBlocksSessionRef.current = sessionId;
+        prevBlocksRef.current = [];
+        prevSettledRef.current = [];
       }
-      return next;
+      const grouped = groupTimelineItems(runtime.items, resolvedLocale);
+      const stabilized = stabilizeDisplayBlocks(prevBlocksRef.current, grouped);
+      prevBlocksRef.current = stabilized;
+      return stabilized;
+    }, [resolvedLocale, runtime.items, sessionId]);
+
+    const hasPendingPermission = useMemo(
+      () => getPendingPermissions(runtime).length > 0,
+      [runtime],
+    );
+
+    const lastBlock = blocks[blocks.length - 1];
+    const tailContentSignature = lastBlock
+      ? `${blocks.length}:${lastBlock.id}:${
+          lastBlock.kind === 'assistant' || lastBlock.kind === 'thought_group'
+            ? lastBlock.text.length
+            : lastBlock.kind === 'tool_group'
+              ? `${lastBlock.steps.length}:${lastBlock.summaryText}:${lastBlock.isRunning}:${lastBlock.hasFailure}`
+              : lastBlock.kind === 'permission'
+                ? (lastBlock.resolution ?? 'pending')
+                : lastBlock.ts
+        }:${runtime.status}`
+      : `0:${runtime.status}`;
+
+    const scroll = useAcpTimelineScroll({
+      sessionId,
+      mode,
+      blocks,
+      tailContentSignature,
     });
-  };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const clean = draft.trim();
-    if (!clean) return;
-    setDraft('');
-    void onSendPrompt(sessionId, clean);
-  };
+    const { settledBlocks, activeBlock } = useMemo(() => {
+      if (scroll.isVirtualized) {
+        return { settledBlocks: [] as readonly AcpDisplayBlock[], activeBlock: null };
+      }
+      const next = partitionTimelineBlocks(scroll.renderedBlocks, prevSettledRef.current);
+      prevSettledRef.current = next.settledBlocks;
+      return next;
+    }, [scroll.isVirtualized, scroll.renderedBlocks]);
 
-  const isRunning = runtime.status === 'running';
-  const isWaiting = runtime.status === 'waiting';
-  const inputPlaceholder = isRunning
-    ? s.placeholderRunning
-    : isWaiting
-      ? hasPendingPermission
-        ? s.placeholderPermission
-        : s.placeholderWaiting
-      : s.placeholderIdle(engineMeta.shortLabel);
+    useEffect(() => {
+      if (autoFocusInput) {
+        inputRef.current?.focus();
+      }
+    }, [autoFocusInput]);
 
-  const submitLabel = isRunning ? s.submitQueue : isWaiting ? s.submitReply : s.submitSend;
-
-  return (
-    <div
-      className="acp-card-body"
-      onPointerDown={(e) => {
-        if (!e.shiftKey) {
-          e.stopPropagation();
+    const toggleGroup = useCallback((blockId: string) => {
+      setExpandedIds((prev) => {
+        const next = new Set(prev);
+        if (next.has(blockId)) {
+          next.delete(blockId);
+        } else {
+          next.add(blockId);
         }
-      }}
-    >
+        return next;
+      });
+    }, []);
+
+    const handleRespondPermission = useCallback(
+      (sid: string, requestId: string, decision: AcpPermissionDecision) => {
+        void onRespondPermissionRef.current(sid, requestId, decision);
+      },
+      [],
+    );
+
+    const handleSubmit = (e: React.FormEvent) => {
+      e.preventDefault();
+      const clean = draft.trim();
+      if (!clean) return;
+      setDraft('');
+      scroll.scrollToBottom({ smooth: false });
+      void onSendPrompt(sessionId, clean);
+    };
+
+    const isRunning = runtime.status === 'running';
+    const isWaiting = runtime.status === 'waiting';
+    const inputPlaceholder = isRunning
+      ? s.placeholderRunning
+      : isWaiting
+        ? hasPendingPermission
+          ? s.placeholderPermission
+          : s.placeholderWaiting
+        : s.placeholderIdle(engineMeta.shortLabel);
+
+    const submitLabel = isRunning ? s.submitQueue : isWaiting ? s.submitReply : s.submitSend;
+
+    return (
       <div
-        ref={scrollRef}
-        className="acp-timeline-scroll"
-        onWheel={(e) => {
-          if (!e.ctrlKey && !e.metaKey) {
+        className="acp-card-body"
+        onPointerDown={(e) => {
+          if (!e.shiftKey) {
             e.stopPropagation();
           }
         }}
       >
-        {blocks.length === 0 ? (
-          <div className="acp-timeline-empty">
-            <strong>
-              {engineMeta.label} · {dirName}
-            </strong>
-            <span>{s.emptyHint}</span>
-          </div>
-        ) : (
-          blocks.map((block) => {
-            if (block.kind === 'user') {
-              return (
-                <div key={block.id} className="acp-msg-user">
-                  {block.text}
-                </div>
-              );
-            }
-
-            if (block.kind === 'assistant') {
-              return (
-                <div key={block.id} className="acp-msg-assistant">
-                  {block.text}
-                </div>
-              );
-            }
-
-            if (block.kind === 'thought_group') {
-              const expanded = expandedIds.has(block.id);
-              return (
-                <div key={block.id} className="acp-collapse-card acp-thought-group">
-                  <button
-                    type="button"
-                    className="acp-collapse-trigger"
-                    aria-expanded={expanded}
-                    onClick={() => toggleGroup(block.id)}
-                  >
-                    <span className="acp-collapse-main">
-                      <span>💭</span>
-                      <span className="acp-collapse-label">
-                        {s.thoughtGroupPrefix(block.preview)}
-                      </span>
-                    </span>
-                    <span className="acp-collapse-meta">
-                      <span>{s.thoughtLinesCount(block.lineCount)}</span>
-                      <span>{expanded ? '▾' : '▸'}</span>
-                    </span>
-                  </button>
-                  {expanded && <div className="acp-thought-body">{block.text}</div>}
-                </div>
-              );
-            }
-
-            if (block.kind === 'tool_group') {
-              const expanded = expandedIds.has(block.id);
-              return (
-                <div key={block.id} className="acp-collapse-card acp-tool-group">
-                  <button
-                    type="button"
-                    className="acp-collapse-trigger"
-                    aria-expanded={expanded}
-                    onClick={() => toggleGroup(block.id)}
-                  >
-                    <span className="acp-collapse-main">
-                      <span>{block.hasFailure ? '⚠' : block.isRunning ? '⏳' : '🔧'}</span>
-                      <span className="acp-collapse-label">{block.summaryText}</span>
-                    </span>
-                    <span className="acp-collapse-meta">
-                      <span>{s.toolStepsCount(block.steps.length)}</span>
-                      <span>{expanded ? '▾' : '▸'}</span>
-                    </span>
-                  </button>
-                  {expanded && (
-                    <div className="acp-tool-step-list">
-                      {block.steps.map((step) => {
-                        const runningStep = isToolRunningStatus(step.status);
-                        const failedStep = isToolFailedStatus(step.status);
-                        const icon = runningStep ? '●' : failedStep ? '!' : '✓';
-                        const iconClass = runningStep
-                          ? 'is-running'
-                          : failedStep
-                            ? 'is-failed'
-                            : 'is-done';
-                        return (
-                          <div key={step.id} className="acp-tool-step-row">
-                            <div className="acp-tool-step-left">
-                              <span className={`acp-tool-step-icon ${iconClass}`}>{icon}</span>
-                              <div className="acp-tool-step-title">
-                                <div>{step.title}</div>
-                                {step.detail && (
-                                  <div className="acp-tool-step-detail">{step.detail}</div>
-                                )}
-                              </div>
-                            </div>
-                            <span className="acp-tool-step-status">
-                              {formatToolStepStatusLabel(step.status, s)}
-                            </span>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              );
-            }
-
-            if (block.kind === 'permission') {
-              const resolvedLabel = block.resolution
-                ? s.permissionDecisions[block.resolution]
-                : null;
-              return (
-                <div
-                  key={block.id}
-                  className={`acp-permission-box ${resolvedLabel ? 'is-resolved' : ''}`}
-                >
-                  <div className="acp-permission-head">
-                    <span>{resolvedLabel ? `✓ ${resolvedLabel}` : s.permissionRequired}</span>
+        <div className="acp-timeline-viewport">
+          <div
+            ref={scroll.scrollRef}
+            className={`acp-timeline-scroll ${scroll.isCardMode ? 'is-card-mode' : 'is-focus-mode'}`}
+            data-timeline-mode={mode}
+            data-virtualized={scroll.isVirtualized ? 'true' : 'false'}
+            data-sticky-bottom={scroll.isStickyBottom ? 'true' : 'false'}
+            data-hidden-count={scroll.hiddenCount}
+            onScroll={scroll.handleScroll}
+            onWheel={(e) => {
+              scroll.handleWheel(e);
+              if (!e.ctrlKey && !e.metaKey) {
+                e.stopPropagation();
+              }
+            }}
+          >
+            {blocks.length === 0 ? (
+              <div className="acp-timeline-empty">
+                <strong>
+                  {engineMeta.label} · {dirName}
+                </strong>
+                <span>{s.emptyHint}</span>
+              </div>
+            ) : scroll.isVirtualized ? (
+              <div
+                ref={scroll.virtualListRef}
+                className="acp-virtual-list"
+                style={{
+                  paddingTop: scroll.virtualRange.topSpacerHeight,
+                  paddingBottom: scroll.virtualRange.bottomSpacerHeight,
+                }}
+              >
+                {scroll.renderedBlocks.map((block, offsetIdx) => {
+                  const globalIndex = scroll.virtualRange.startIndex + offsetIdx;
+                  return (
+                    <AcpTimelineBlock
+                      key={block.id}
+                      block={block}
+                      sessionId={sessionId}
+                      mode={mode}
+                      expanded={expandedIds.has(block.id)}
+                      isActiveStreaming={isRunning && globalIndex === blocks.length - 1}
+                      blockIndex={globalIndex}
+                      labels={s}
+                      onToggleGroup={toggleGroup}
+                      onRespondPermission={handleRespondPermission}
+                    />
+                  );
+                })}
+              </div>
+            ) : (
+              <>
+                {scroll.isCardMode && scroll.hiddenCount > 0 && (
+                  <div className="acp-load-earlier-wrap">
+                    <button
+                      type="button"
+                      className="acp-load-earlier-btn"
+                      data-testid="acp-load-earlier-btn"
+                      data-hidden-count={scroll.hiddenCount}
+                      data-batch-count={scroll.nextBatchCount}
+                      title={s.loadEarlierTitle(scroll.hiddenCount)}
+                      onClick={scroll.handleLoadEarlier}
+                    >
+                      {s.loadEarlierBtn(scroll.nextBatchCount)}
+                    </button>
                   </div>
-                  <div className="acp-permission-title">{block.title}</div>
-                  {!resolvedLabel && block.rawInputSummary && mode === 'focus' && (
-                    <div className="acp-permission-raw">{block.rawInputSummary}</div>
-                  )}
-                  {!resolvedLabel && (
-                    <div className="acp-permission-actions">
-                      <button
-                        type="button"
-                        className="acp-perm-btn is-once"
-                        onClick={() =>
-                          void onRespondPermission(sessionId, block.requestId, 'allow_once')
-                        }
-                      >
-                        {s.allowOnce}
-                      </button>
-                      <button
-                        type="button"
-                        className="acp-perm-btn is-session"
-                        onClick={() =>
-                          void onRespondPermission(sessionId, block.requestId, 'allow_session')
-                        }
-                      >
-                        {s.allowSession}
-                      </button>
-                      <button
-                        type="button"
-                        className="acp-perm-btn is-reject"
-                        onClick={() =>
-                          void onRespondPermission(sessionId, block.requestId, 'reject')
-                        }
-                      >
-                        {s.reject}
-                      </button>
-                    </div>
-                  )}
-                </div>
-              );
-            }
-
-            return (
-              <div key={block.id} className="acp-error-card">
-                <div className="acp-error-summary">{block.summary}</div>
-                <div className="acp-error-hint">{block.hint}</div>
-                <details className="acp-error-details">
-                  <summary>{s.technicalDetails}</summary>
-                  <pre>{block.detail}</pre>
-                </details>
-              </div>
-            );
-          })
-        )}
-      </div>
-
-      <div className="acp-composer-wrap">
-        {runtime.queuedPrompts.length > 0 && (
-          <div className="acp-queue-list" aria-label={s.queueAria}>
-            {runtime.queuedPrompts.map((queued, idx) => (
-              <div key={`${idx}-${queued.slice(0, 12)}`} className="acp-queue-item">
-                <span className="acp-queue-tag">{s.queueTag(idx + 1)}</span>
-                <span className="acp-queue-text" title={queued}>
-                  {queued}
-                </span>
-                {!isRunning && onRunQueuedPrompt && (
-                  <button
-                    type="button"
-                    className="acp-queue-run"
-                    title={s.runQueuedTitle}
-                    onClick={() => void onRunQueuedPrompt(sessionId, idx)}
-                  >
-                    ▶
-                  </button>
                 )}
-                <button
-                  type="button"
-                  className="acp-queue-remove"
-                  title={s.removeQueuedTitle}
-                  onClick={() => onRemoveQueuedPrompt(sessionId, idx)}
-                >
-                  ✕
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
 
-        <form className="acp-composer-form" onSubmit={handleSubmit}>
-          <input
-            ref={inputRef}
-            className="acp-composer-input"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            placeholder={inputPlaceholder}
-            aria-label={s.inputAria(engineMeta.label)}
-          />
-          {isRunning && (
+                <AcpTimelineHistoryList
+                  blocks={settledBlocks}
+                  sessionId={sessionId}
+                  mode={mode}
+                  expandedIds={expandedIds}
+                  labels={s}
+                  onToggleGroup={toggleGroup}
+                  onRespondPermission={handleRespondPermission}
+                />
+
+                {activeBlock && (
+                  <AcpTimelineBlock
+                    key={activeBlock.id}
+                    block={activeBlock}
+                    sessionId={sessionId}
+                    mode={mode}
+                    expanded={expandedIds.has(activeBlock.id)}
+                    isActiveStreaming={isRunning}
+                    labels={s}
+                    onToggleGroup={toggleGroup}
+                    onRespondPermission={handleRespondPermission}
+                  />
+                )}
+              </>
+            )}
+          </div>
+
+          {scroll.showScrollToBottom && (
             <button
               type="button"
-              className="acp-cancel-btn"
-              onClick={() => void onCancelTurn(sessionId)}
+              className={`acp-scroll-bottom-btn ${scroll.hasUnreadBelow ? 'has-unread' : ''}`}
+              data-testid="acp-scroll-bottom-btn"
+              title={s.scrollToBottomTitle}
+              onClick={() => scroll.scrollToBottom({ smooth: true })}
             >
-              {s.cancelBtn}
+              {s.scrollToBottomBtn}
             </button>
           )}
-          <button
-            type="submit"
-            className={`acp-send-btn ${isWaiting ? 'is-waiting' : ''}`}
-            disabled={!draft.trim()}
-          >
-            {submitLabel}
-          </button>
-        </form>
+        </div>
+
+        <div className="acp-composer-wrap">
+          {runtime.queuedPrompts.length > 0 && (
+            <div className="acp-queue-list" aria-label={s.queueAria}>
+              {runtime.queuedPrompts.map((queued, idx) => (
+                <div key={`${idx}-${queued.slice(0, 12)}`} className="acp-queue-item">
+                  <span className="acp-queue-tag">{s.queueTag(idx + 1)}</span>
+                  <span className="acp-queue-text" title={queued}>
+                    {queued}
+                  </span>
+                  {!isRunning && onRunQueuedPrompt && (
+                    <button
+                      type="button"
+                      className="acp-queue-run"
+                      title={s.runQueuedTitle}
+                      onClick={() => void onRunQueuedPrompt(sessionId, idx)}
+                    >
+                      ▶
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="acp-queue-remove"
+                    title={s.removeQueuedTitle}
+                    onClick={() => onRemoveQueuedPrompt(sessionId, idx)}
+                  >
+                    ✕
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <form className="acp-composer-form" onSubmit={handleSubmit}>
+            <input
+              ref={inputRef}
+              className="acp-composer-input"
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              placeholder={inputPlaceholder}
+              aria-label={s.inputAria(engineMeta.label)}
+            />
+            {isRunning && (
+              <button
+                type="button"
+                className="acp-cancel-btn"
+                onClick={() => void onCancelTurn(sessionId)}
+              >
+                {s.cancelBtn}
+              </button>
+            )}
+            <button
+              type="submit"
+              className={`acp-send-btn ${isWaiting ? 'is-waiting' : ''}`}
+              disabled={!draft.trim()}
+            >
+              {submitLabel}
+            </button>
+          </form>
+        </div>
       </div>
-    </div>
-  );
-};
+    );
+  },
+);
