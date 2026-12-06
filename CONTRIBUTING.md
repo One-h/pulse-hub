@@ -1,0 +1,67 @@
+# Contributing to Pulse Hub
+
+在提交代码或 PR 前，请先阅读 [AGENTS.md](./AGENTS.md) 中的模块边界、性能红线与安全铁律。
+
+---
+
+## 1. 分支与提交规范
+
+### 分支命名
+格式：`<type>/<module>-<short-desc>`
+
+- `feat/core-bus-pull-scheduler`
+- `fix/canvas-runtime-raf-leak`
+- `sec/widget-pkg-manifest-validator`
+- `perf/canvas-runtime-worker-freeze`
+
+### Conventional Commits
+提交信息格式：`<type>(<scope>): <summary>`
+
+- **`type`**：`feat` | `fix` | `perf` | `sec` | `refactor` | `test` | `docs` | `ci` | `chore`
+- **`scope`**：必须对应五大核心模块或通用域：
+  `widget-pkg` | `core-bus` | `core-protocol` | `canvas-runtime` | `desktop-shell` | `ci` | `docs`
+
+示例：
+- `feat(core-protocol): inject local MCP server in ACP session/new`
+- `sec(core-bus): block cloud metadata IP in network proxy`
+- `perf(canvas-runtime): freeze offscreen canvas worker after idle`
+
+---
+
+## 2. 四层测试规范
+
+所有 PR 必须包含与改动风险匹配的测试覆盖：
+
+### L1 单元测试（每次提交 & CI 必跑）
+- **Rust (`cargo test`)**：Event Bus 路由、Pull 调度退避、网络域名白名单（含内网段放行与云元数据拦截）、MCP Tool 参数校验、ACP JSON-RPC 编解码、Manifest 校验。
+- **前端 (`vitest`)**：画布视口矩阵变换、按需 RAF 启停状态机、帧预算降档状态机、Schema 渲染器、Logic Worker 调度。
+
+### L2 安全与沙箱回归测试（每次 PR 必跑）
+仓库需持续维护恶意插件测试用例集，验证以下行为 100% 生效：
+1. 死循环 Canvas 脚本 → `≤ 500ms` 内强杀，主画布不卡顿。
+2. Worker 内尝试调用 `fetch` / `WebSocket` / `importScripts` → 全部阻断。
+3. `logic` Worker 超时（`> 50ms`）与原型链污染 → 正确隔离并熔断。
+4. 未声明白名单的外部域名与云元数据地址（`169.254.169.254`）→ 拦截；Manifest 已声明的内网地址 → 正常代理放行。
+
+### L3 协议与端到端集成测试（每次 PR 必跑）
+1. **Push + Pull 闭环**：HTTP Push & Mock Pull → 前端 `logic` Worker 清洗 → SQLite 持久化 → 画布收到 State 增量。
+2. **ACP + MCP 闭环**：Mock ACP Agent 通过 `session/new` 接入本地 MCP → 调用 `widget.write` 与 `widget.verify` → 画布热更新。
+3. **分享闭环**：导出 `Widget Package` → 在干净状态导入安装并正常运行。
+
+### L4 性能与跨平台冒烟（合入主干 / 发版前必跑）
+- `macos-latest` 与 `windows-latest` 双端编译通过。
+- 10 卡片内存采集（`≤ 180 MB`）、静止 `0 FPS` 验证、窗口隐藏后台冻结 CPU `< 0.5%` 验证。
+
+---
+
+## 3. PR 规范与合入门禁
+
+1. **小而聚焦**：单个 PR 只解决一个清晰问题，有效逻辑改动建议 `≤ 400 行`（锁文件、自动生成 Schema 除外）；禁止顺手做无关重构。
+2. **契约变更说明**：修改 `Widget Package` Schema、MCP Tool 签名或 SQLite 表结构的 PR，必须同步更新自动生成类型并说明兼容性/迁移方式。
+3. **CI 强制门禁（全绿方可 Merge）**：
+   - `rust-check`（`cargo fmt --check` + `cargo clippy --all-targets -- -D warnings`）
+   - `web-check`（`tsc --noEmit` + `eslint`）
+   - `schema-sync`（Rust 与 TS 契约一致性检查）
+   - `test-suite`（L1 + L2 + L3 全量测试）
+   - `build-matrix`（macOS + Windows 双端构建检查）
+4. **安全审查**：涉及 `widget-pkg`、沙箱、权限代理或 ACP/MCP 写操作的 PR，必须完整勾选 PR 模板中的安全自检项并经人工 Review 确认。

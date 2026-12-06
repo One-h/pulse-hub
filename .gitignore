@@ -1,0 +1,30 @@
+# Dependencies & Build Outputs
+node_modules/
+dist/
+build/
+.vite/
+target/
+src-tauri/target/
+src-tauri/gen/schemas/
+
+# Logs & Local Data
+*.log
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+.env
+.env.local
+.env.*.local
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+
+# Coverage & Test Artifacts
+coverage/
+playwright-report/
+test-results/

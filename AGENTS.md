@@ -1,0 +1,76 @@
+# Pulse Hub Engineering Guardrails (`AGENTS.md`)
+
+本文件是 `pulse-hub` 仓库的最高工程约束，所有人类开发者与 AI Agent 在本仓库内的架构设计、代码编写、测试与 PR 提交均须严格遵守。
+
+---
+
+## 1. 模块边界与依赖红线
+
+系统划分为 5 个严格解耦的核心模块，**依赖必须单向流动，禁止越界调用与循环依赖**：
+
+1. **`widget-pkg`**（跨前后端共享契约）
+   - 负责：`manifest` / `logic` / `view` / `actions` 的唯一规范、JSON Schema 定义、打包/导入/导出与静态校验。
+   - **红线**：开发者插件与 Agent 生成卡片必须 100% 同构；禁止为内置卡片开设规范外特权后门 API。
+2. **`core-bus`**（Rust：数据总线与代理）
+   - 负责：Push 网关（HTTP Webhook / WS / CLI）、声明式 Pull 调度器、Event Bus（`{topic, payload, ts}`）、SQLite 状态持久化、受控网络代理。
+   - **红线**：严禁写死具体业务逻辑（如解析特定天气/股票字段）；严禁直接引入大模型 SDK；严禁绕过 Manifest 权限白名单发起网络请求。
+3. **`core-protocol`**（Rust：ACP Client + MCP Server）
+   - 负责：MCP Server（暴露底座 Tools）与 ACP Client（按需拉起外部 Agent 子进程并在 `session/new` 注入 `mcpServers`）。
+   - **红线**：严禁绕过 `widget-pkg` 校验直接落盘；严禁在无对话会话时常驻外部 Agent 进程。
+4. **`canvas-runtime`**（TS：混合画布与前端 Worker 沙箱）
+   - 负责：混合画布视口（平移/缩放/吸附/弹簧动效）、底层全局 Canvas、`Schema/SVG` 渲染器、前端双 **Web Worker 沙箱**（承载 `logic` 数据清洗与 `OffscreenCanvas` 渲染）及帧预算熔断。
+   - **红线**：严禁在主线程 `eval` / `new Function` 执行插件代码；严禁常驻无条件 60fps `requestAnimationFrame` 空转；严禁插件直连外部第三方 API。
+5. **`desktop-shell`**（Tauri v2 跨平台壳）
+   - 负责：窗口管理（悬浮/置顶/穿透）、托盘、OS 密钥链（Keychain / Credential Manager）、窗口可见性与系统休眠信号。
+   - **红线**：严禁将明文 Secret 透传给 WebView 或插件脚本；严禁引入无跨平台抽象层的单 OS 硬编码逻辑。
+
+---
+
+## 2. 性能红线（不可回归）
+
+以 macOS（Apple Silicon）与 Windows 11（核显本）为基准，任何 PR 不得导致以下指标超标或劣化超过 10%：
+
+- **内存**：
+  - 冷启动空画布常驻内存（RSS）：`≤ 80 MB`
+  - 10 张活跃卡片（含 3 张动态 Canvas 卡）：`≤ 180 MB`
+  - ACP Agent 空闲态外部进程内存：`0 MB`（空闲超 10 分钟自动回收）
+  - 单个 `Widget Package` 体积上限：`≤ 2 MB`
+- **CPU / GPU 与帧率**：
+  - 完全静止态（无动画、无数据更新）：**强制 `0 FPS`**，CPU `< 0.5%`，GPU `0%`。
+  - 窗口隐藏 / 遮挡 / 锁屏：自动冻结 Canvas 动画为静态 `ImageBitmap`，非关键 Pull 降频或暂停，CPU `< 0.5%`。
+  - 前台活跃 Canvas 卡片单帧预算：`≤ 8 ms`；连续 3 帧 `> 8 ms` 降档至 `30fps`，`> 16 ms` 降档至 `15fps`；Worker 心跳超时 `> 500 ms` 强制 `worker.terminate()` 熔断。
+  - 并发活跃 Canvas Worker 上限：默认 `5` 个，超出自动快照冻结离屏/最久未交互卡片。
+- **延迟**：
+  - 冷启动至首屏可交互：`≤ 1.2 s`
+  - Push 到达底座 → 前端卡片首帧更新（P95）：`≤ 50 ms`
+  - `logic` Worker 单次 `onEvent` 执行超时：`≤ 50 ms`
+
+---
+
+## 3. 安全与沙箱铁律
+
+1. **默认零权限（Deny-by-Default）**：插件 `logic` 与 `view` 默认无网络、无本地文件、无 Shell、无剪贴板权限。
+2. **声明式网络白名单与内网策略**：
+   - 所有 Pull URL 与 Action Webhook 必须在 `manifest.json` 的 `permissions.network` 精确声明目标主机（禁止 `*` 通配符），安装时由用户显式确认。
+   - **内网段全部放开**（`localhost`、`127.0.0.0/8`、`::1`、`10.0.0.0/8`、`172.16.0.0/12`、`192.168.0.0/16` 在 Manifest 声明后即由 Rust 底座代理放行）。
+   - 默认拦截云主机元数据地址（`169.254.169.254`）。
+3. **密钥隔离**：API Key / Token 仅存 OS 原生密钥链，仅由 Rust 代理层在发请求时按模板注入 Header；前端与插件脚本永远不可见明文 Secret。
+4. **双前端 Worker 沙箱 + CSP**：
+   - `view`（Canvas）跑在 `Web Worker + OffscreenCanvas`，遮蔽 `fetch`、`XMLHttpRequest`、`WebSocket`、`EventSource`、`importScripts`。
+   - `logic` 跑在前端无 I/O Web Worker，带 50ms 超时熔断与原型链冻结。
+   - WebView 强制启用严格 CSP，仅允许连接本地底座 `127.0.0.1`。
+5. **本地服务鉴权与 ACP 权限确认**：
+   - 本地 Push Server 与 MCP Server 默认仅绑定 `127.0.0.1` + Bearer Token 鉴权。
+   - ACP Agent 请求高敏变更（新增网络域名权限、删除卡片、触发写操作 Webhook）必须走 ACP 权限确认由用户批准。
+
+---
+
+## 4. 开发与校验规则
+
+- **Schema-First**：跨 Rust / TS / MCP / `Widget Package` 的数据结构由 Rust `serde` + `schemars` 生成唯一 JSON Schema 与 TS 类型，禁止手工维护双份定义。
+- **零警告静态检查**：
+  - Rust：`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`；业务代码禁止随意 `.unwrap()` / `.expect()`。
+  - TypeScript：`strict: true`，禁止新增 `any` 与无注释 `@ts-ignore`。
+- **日志脱敏**：统一使用 `tracing` 结构化日志，严禁输出 Secret、Authorization Header 或未脱敏的敏感 Payload。
+- **AI 产物零豁免**：Agent 通过 MCP 生成或修改的卡片代码必须通过与人工插件完全一致的 Schema 校验、静态扫描与沙箱试跑。
+- **测试门禁**：所有改动必须按 [CONTRIBUTING.md](./CONTRIBUTING.md) 补齐对应层级的 L1–L3 测试并通过 CI。

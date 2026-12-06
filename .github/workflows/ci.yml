@@ -1,0 +1,160 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  rust-check:
+    name: Rust Format, Clippy & Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check Cargo workspace presence
+        id: has-rust
+        run: |
+          if [ -f "Cargo.toml" ] || [ -f "src-tauri/Cargo.toml" ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup Rust toolchain
+        if: steps.has-rust.outputs.exists == 'true'
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Rust cache
+        if: steps.has-rust.outputs.exists == 'true'
+        uses: swatinem/rust-cache@v2
+
+      - name: Install Linux Tauri dependencies
+        if: steps.has-rust.outputs.exists == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+      - name: Format check
+        if: steps.has-rust.outputs.exists == 'true'
+        run: cargo fmt --all -- --check
+
+      - name: Clippy check (warnings denied)
+        if: steps.has-rust.outputs.exists == 'true'
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Rust unit & integration tests (L1/L3)
+        if: steps.has-rust.outputs.exists == 'true'
+        run: cargo test --workspace
+
+  web-check:
+    name: Frontend Typecheck, Lint & Sandbox Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check package.json presence
+        id: has-web
+        run: |
+          if [ -f "package.json" ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup pnpm
+        if: steps.has-web.outputs.exists == 'true'
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        if: steps.has-web.outputs.exists == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        if: steps.has-web.outputs.exists == 'true'
+        run: pnpm install --frozen-lockfile
+
+      - name: TypeScript strict typecheck
+        if: steps.has-web.outputs.exists == 'true'
+        run: pnpm typecheck
+
+      - name: ESLint check
+        if: steps.has-web.outputs.exists == 'true'
+        run: pnpm lint
+
+      - name: Schema sync check (Rust <-> TS)
+        if: steps.has-web.outputs.exists == 'true'
+        run: pnpm schema:check
+
+      - name: Frontend unit & Worker sandbox security tests (L1/L2)
+        if: steps.has-web.outputs.exists == 'true'
+        run: pnpm test
+
+  build-matrix:
+    name: Cross-Platform Build (${{ matrix.os }})
+    needs: [rust-check, web-check]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check Tauri app presence
+        id: has-app
+        shell: bash
+        run: |
+          if [ -f "src-tauri/Cargo.toml" ] && [ -f "package.json" ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup pnpm
+        if: steps.has-app.outputs.exists == 'true'
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        if: steps.has-app.outputs.exists == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Setup Rust toolchain
+        if: steps.has-app.outputs.exists == 'true'
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        if: steps.has-app.outputs.exists == 'true'
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Install frontend dependencies
+        if: steps.has-app.outputs.exists == 'true'
+        run: pnpm install --frozen-lockfile
+
+      - name: Build frontend & check Tauri backend
+        if: steps.has-app.outputs.exists == 'true'
+        run: |
+          pnpm build
+          cargo check --manifest-path src-tauri/Cargo.toml
