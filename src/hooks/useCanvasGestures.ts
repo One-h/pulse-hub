@@ -1,6 +1,7 @@
 import type React from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  canElementConsumeWheel,
   clientRectToCanvasRect,
   computeGroupDragLayouts,
   exceedsDragThreshold,
@@ -10,11 +11,12 @@ import {
   mergeMarqueeSelection,
   normalizeRect,
   resolveCanvasShortcut,
+  resolveEmptySpacePointerGesture,
+  shouldInterceptCardPointerForPan,
   toggleWidgetSelection,
   WIDGET_ACTION_BAR_HEIGHT,
   WIDGET_FRAME_BORDER_PX,
   WIDGET_HEADER_HEIGHT,
-  type CanvasInteractionMode,
   type DragItemSnapshot,
   type Rect,
   type WidgetBounds,
@@ -54,6 +56,42 @@ function isInteractiveElement(target: EventTarget | null): boolean {
   );
 }
 
+function hasScrollableCardAncestor(
+  target: EventTarget | null,
+  deltaX: number,
+  deltaY: number,
+  requireRoomInDirection: boolean,
+): boolean {
+  if (!(target instanceof Element)) return false;
+  const frame = target.closest('.widget-frame');
+  if (!frame) return false;
+  let cur: Element | null = target;
+  while (cur && cur !== frame) {
+    const style = window.getComputedStyle(cur);
+    if (
+      canElementConsumeWheel(
+        {
+          overflowY: style.overflowY,
+          overflowX: style.overflowX,
+          scrollHeight: cur.scrollHeight,
+          clientHeight: cur.clientHeight,
+          scrollTop: cur.scrollTop,
+          scrollWidth: cur.scrollWidth,
+          clientWidth: cur.clientWidth,
+          scrollLeft: cur.scrollLeft,
+        },
+        deltaX,
+        deltaY,
+        requireRoomInDirection,
+      )
+    ) {
+      return true;
+    }
+    cur = cur.parentElement;
+  }
+  return false;
+}
+
 type PointerGesture =
   | {
       kind: 'pan';
@@ -65,6 +103,7 @@ type PointerGesture =
       lastY: number;
       pendingDx: number;
       pendingDy: number;
+      clearSelectionOnClick: boolean;
       activated: boolean;
     }
   | {
@@ -120,12 +159,11 @@ export interface UseCanvasGesturesParams {
   visibleIdSet: Set<string>;
   viewport: ViewportState;
   viewportSize: { width: number; height: number };
-  toolMode: CanvasInteractionMode;
+  marqueeMode: boolean;
   spaceHeld: boolean;
-  effectiveMode: CanvasInteractionMode;
   windowHidden: boolean;
   onViewportChange: React.Dispatch<React.SetStateAction<ViewportState>>;
-  onChangeToolMode: (mode: CanvasInteractionMode) => void;
+  onChangeMarqueeMode: (enabled: boolean) => void;
   onSpaceHeldChange: (held: boolean) => void;
   onSelectionCountChange?: (count: number) => void;
   onLayoutChange: (item: CanvasLayoutItem, options?: { persist?: boolean }) => void;
@@ -142,12 +180,11 @@ export function useCanvasGestures({
   visibleIdSet,
   viewport,
   viewportSize,
-  toolMode,
+  marqueeMode,
   spaceHeld,
-  effectiveMode,
   windowHidden,
   onViewportChange,
-  onChangeToolMode,
+  onChangeMarqueeMode,
   onSpaceHeldChange,
   onSelectionCountChange,
   onLayoutChange,
@@ -171,6 +208,7 @@ export function useCanvasGestures({
   const gestureRef = useRef<PointerGesture | null>(null);
   const detachListenersRef = useRef<(() => void) | null>(null);
   const rafRef = useRef<number>(0);
+  const suppressStageClickRef = useRef(false);
 
   const viewportRef = useRef(viewport);
   viewportRef.current = viewport;
@@ -180,15 +218,15 @@ export function useCanvasGestures({
   visibleBundlesRef.current = visibleBundles;
   const selectedIdsRef = useRef(selectedIds);
   selectedIdsRef.current = selectedIds;
-  const toolModeRef = useRef(toolMode);
-  toolModeRef.current = toolMode;
+  const marqueeModeRef = useRef(marqueeMode);
+  marqueeModeRef.current = marqueeMode;
   const spaceHeldRef = useRef(spaceHeld);
   spaceHeldRef.current = spaceHeld;
 
   const onViewportChangeRef = useRef(onViewportChange);
   onViewportChangeRef.current = onViewportChange;
-  const onChangeToolModeRef = useRef(onChangeToolMode);
-  onChangeToolModeRef.current = onChangeToolMode;
+  const onChangeMarqueeModeRef = useRef(onChangeMarqueeMode);
+  onChangeMarqueeModeRef.current = onChangeMarqueeMode;
   const onSpaceHeldChangeRef = useRef(onSpaceHeldChange);
   onSpaceHeldChangeRef.current = onSpaceHeldChange;
   const onLayoutChangeRef = useRef(onLayoutChange);
@@ -245,6 +283,7 @@ export function useCanvasGestures({
   const cancelActiveGesture = useCallback(() => {
     const g = gestureRef.current;
     gestureRef.current = null;
+    suppressStageClickRef.current = false;
     detachListenersRef.current?.();
     detachListenersRef.current = null;
     unlockInteractionUi(g);
@@ -329,18 +368,12 @@ export function useCanvasGestures({
         return;
       }
 
-      if (action.type === 'mode') {
-        e.preventDefault();
-        if (toolModeRef.current !== action.mode) {
-          onChangeToolModeRef.current(action.mode);
-        }
-        return;
-      }
-
-      if (action.type === 'clear-selection') {
+      if (action.type === 'exit-marquee-and-clear') {
         if (gestureRef.current) {
           cancelActiveGesture();
-          return;
+        }
+        if (marqueeModeRef.current) {
+          onChangeMarqueeModeRef.current(false);
         }
         if (selectedIdsRef.current.size > 0) {
           setSelectedIds(new Set());
@@ -570,6 +603,7 @@ export function useCanvasGestures({
         }
 
         if (e.type === 'pointercancel') {
+          suppressStageClickRef.current = false;
           clearGestureVisuals();
           return;
         }
@@ -583,8 +617,15 @@ export function useCanvasGestures({
             if (finalDx !== 0 || finalDy !== 0) {
               onViewportChangeRef.current((prev) => panViewport(prev, finalDx, finalDy));
             }
+          } else if (g.clearSelectionOnClick && selectedIdsRef.current.size > 0) {
+            setSelectedIds(new Set());
           }
           setIsPanning(false);
+          if (suppressStageClickRef.current) {
+            window.setTimeout(() => {
+              suppressStageClickRef.current = false;
+            }, 0);
+          }
           return;
         }
 
@@ -676,6 +717,14 @@ export function useCanvasGestures({
   );
 
   const handleWheel: React.WheelEventHandler<HTMLDivElement> = (e) => {
+    if (
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !spaceHeldRef.current &&
+      hasScrollableCardAncestor(e.target, e.deltaX, e.deltaY, isEdgeAdapted)
+    ) {
+      return;
+    }
     e.preventDefault();
     if (isEdgeAdapted && !e.ctrlKey && !e.metaKey) {
       if (activeEdge === 'left' || activeEdge === 'right') {
@@ -708,7 +757,11 @@ export function useCanvasGestures({
     onViewportChange((prev) => zoomViewportAt(prev, factor, e.clientX, e.clientY));
   };
 
-  const startPanGesture = (e: React.PointerEvent<Element>, captureEl: Element | null) => {
+  const startPanGesture = (
+    e: React.PointerEvent<Element>,
+    captureEl: Element | null,
+    clearSelectionOnClick: boolean,
+  ) => {
     e.preventDefault();
     beginGesture({
       kind: 'pan',
@@ -720,47 +773,63 @@ export function useCanvasGestures({
       lastY: e.clientY,
       pendingDx: 0,
       pendingDy: 0,
+      clearSelectionOnClick,
       activated: false,
     });
   };
 
   const handleRootPointerDown: React.PointerEventHandler<HTMLDivElement> = (e) => {
-    if (e.button === 1) {
-      startPanGesture(e, e.currentTarget);
-      return;
-    }
-    if (e.button !== 0) return;
+    suppressStageClickRef.current = false;
 
-    if (effectiveMode === 'pan') {
-      startPanGesture(e, e.currentTarget);
+    if (shouldInterceptCardPointerForPan({ button: e.button, spaceHeld: spaceHeldRef.current })) {
+      startPanGesture(e, e.currentTarget, false);
       return;
     }
 
-    if (isCanvasPanTarget(e.target, e.currentTarget)) {
-      beginGesture({
-        kind: 'marquee',
-        pointerId: e.pointerId,
-        captureEl: rootRef.current,
-        startX: e.clientX,
-        startY: e.clientY,
-        curX: e.clientX,
-        curY: e.clientY,
-        shiftKey: e.shiftKey,
-        baseSelectedIds: new Set(selectedIdsRef.current),
-        activated: false,
-      });
+    if (!isCanvasPanTarget(e.target, e.currentTarget)) {
+      return;
     }
+
+    const decision = resolveEmptySpacePointerGesture({
+      button: e.button,
+      shiftKey: e.shiftKey,
+      spaceHeld: spaceHeldRef.current,
+      marqueeMode: marqueeModeRef.current,
+    });
+    if (!decision) return;
+
+    if (decision.kind === 'pan') {
+      startPanGesture(e, e.currentTarget, decision.clearSelectionOnClick);
+      return;
+    }
+
+    beginGesture({
+      kind: 'marquee',
+      pointerId: e.pointerId,
+      captureEl: rootRef.current,
+      startX: e.clientX,
+      startY: e.clientY,
+      curX: e.clientX,
+      curY: e.clientY,
+      shiftKey: decision.additiveMarquee,
+      baseSelectedIds: new Set(selectedIdsRef.current),
+      activated: false,
+    });
   };
 
   const handleStagePointerDownCapture: React.PointerEventHandler<HTMLDivElement> = (e) => {
-    if (e.button === 1 || (effectiveMode === 'pan' && e.button === 0)) {
+    if (shouldInterceptCardPointerForPan({ button: e.button, spaceHeld: spaceHeldRef.current })) {
       e.stopPropagation();
-      startPanGesture(e, rootRef.current);
+      if (e.button === 0) {
+        suppressStageClickRef.current = true;
+      }
+      startPanGesture(e, rootRef.current, false);
     }
   };
 
   const handleStageClickCapture: React.MouseEventHandler<HTMLDivElement> = (e) => {
-    if (effectiveMode === 'pan') {
+    if (spaceHeldRef.current || suppressStageClickRef.current) {
+      suppressStageClickRef.current = false;
       e.preventDefault();
       e.stopPropagation();
     }
@@ -776,7 +845,7 @@ export function useCanvasGestures({
   const handleCardShiftSelectPointerDown = useCallback(
     (id: string, e: React.PointerEvent<HTMLDivElement>) => {
       if (
-        effectiveMode === 'select' &&
+        !spaceHeldRef.current &&
         e.button === 0 &&
         e.shiftKey &&
         !isInteractiveElement(e.target)
@@ -786,12 +855,12 @@ export function useCanvasGestures({
         setSelectedIds((prev) => toggleWidgetSelection(prev, id));
       }
     },
-    [effectiveMode],
+    [],
   );
 
   const handleCardDragStart = useCallback(
     (id: string, e: React.PointerEvent<HTMLDivElement>) => {
-      if (effectiveMode !== 'select' || e.button !== 0) return;
+      if (spaceHeldRef.current || e.button !== 0) return;
       e.stopPropagation();
 
       const wasSelected = selectedIdsRef.current.has(id);
@@ -833,12 +902,12 @@ export function useCanvasGestures({
         activated: false,
       });
     },
-    [beginGesture, effectiveMode],
+    [beginGesture],
   );
 
   const handleCardResizeStart = useCallback(
     (layout: CanvasLayoutItem, e: React.PointerEvent<HTMLDivElement>) => {
-      if (effectiveMode !== 'select' || e.button !== 0) return;
+      if (spaceHeldRef.current || e.button !== 0) return;
       e.stopPropagation();
       e.preventDefault();
       beginGesture({
@@ -858,7 +927,7 @@ export function useCanvasGestures({
         activated: false,
       });
     },
-    [beginGesture, effectiveMode],
+    [beginGesture],
   );
 
   const isInteracting = Boolean(isPanning || isMarquee || dragPreview || resizingPreview);

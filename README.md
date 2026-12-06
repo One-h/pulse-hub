@@ -106,6 +106,10 @@ All built-in example widgets live under [`widgets/`](./widgets) and follow the e
 
 ### Install & Launch
 
+Download prebuilt desktop installers (`.dmg` for macOS Apple Silicon / Intel, `.exe` NSIS & `.msi` for Windows x64) from [GitHub Releases](https://github.com/One-h/pulse-hub/releases), or build locally from source:
+
+> **Note for unsigned macOS / Windows builds:** If a release is not signed with a paid Apple Developer ID / Authenticode certificate, macOS users can allow the app via **System Settings → Privacy & Security → Open Anyway** (or `xattr -cr "/Applications/Pulse Hub.app"`), and Windows users can click **More info → Run anyway** on the SmartScreen prompt.
+
 ```bash
 git clone https://github.com/One-h/pulse-hub.git
 cd pulse-hub
@@ -116,6 +120,9 @@ pnpm dev
 
 # Terminal 2: launch the desktop app
 cargo run --manifest-path src-tauri/Cargo.toml
+
+# Or build a standalone production installer (.app / .dmg / .exe / .msi)
+pnpm tauri build
 ```
 
 On first launch, Pulse Hub automatically loads two live cards — **CPU Pulse Radar** and **System & Service Metrics** — showing your real host CPU and memory within 2–3 seconds with zero setup.
@@ -125,12 +132,10 @@ On first launch, Pulse Hub automatically loads two live cards — **CPU Pulse Ra
 ## Using Pulse Hub
 
 ### 1. Navigate the Canvas
-### 1. Navigate the Canvas
-- **Select Mode (`V`, default)**: Select & copy text inside card bodies, drag card title bars to move single or selected card groups, drag empty canvas to marquee-select multiple cards (`Shift+Click` toggles selection, click empty canvas or press `Esc` to clear).
-- **Hand / Pan Mode (`H`)**: Grab & drag anywhere on the canvas (including over cards) to pan quickly across large canvases.
-- **Temporary Pan**: Hold **`Space`** + drag in Select mode (when not typing in an input) or drag with the **middle mouse button** at any time.
-- **Zoom & Arrange**: Scroll with mouse wheel / trackpad, or use the bottom-left controls (`选择 V` / `抓手 H`, `−`, click `100%` to reset, `+`, and `整理 ▾` for Grid / Masonry / Focus auto-layout).
-- **Arrange Cards**: Drag any card's top title bar (or a selected group); cards track smoothly and snap cleanly to the 20px grid on release.
+- **Natural Default Interaction**: Interact directly inside cards (click buttons, type in inputs, scroll content, select text), drag any card's title bar to move (snaps cleanly to the 20px grid), drag its bottom-right handle to resize, or drag empty canvas space directly to pan (click empty space without dragging to clear selection).
+- **Marquee Multi-Select**: Hold **`Shift + drag`** on empty canvas (or toggle the optional **`框选`** button in the bottom-left dock) to marquee-select multiple cards, **`Shift+Click`** cards to toggle selection, then drag any selected card's title bar to move the group together. Press **`Esc`** to exit marquee mode and clear selection.
+- **Override Pan Anywhere**: Hold **`Space`** + drag (even starting over a card) or drag with the **middle mouse button** at any time to pan without triggering card interactions.
+- **Zoom & Arrange**: Scroll with mouse wheel / trackpad, or use the bottom-left controls (`框选`, `−`, click `100%` to reset, `+`, `整理 ▾` for Grid / Masonry / Focus auto-layout, and `脉动`).
 
 ### 2. Build & Restyle Cards With Your AI Agent (`⌘K`)
 1. Press **`⌘K`** (`Ctrl+K` on Windows) or click **`Agent ⌘K`** in the top dock (or **`✦ AI`** on any card).
@@ -233,6 +238,18 @@ See [widgets/com.pulsehub.pulse-radar](./widgets/com.pulsehub.pulse-radar) for a
 | `⌘,` / `Ctrl+,` | Open Settings |
 | Mouse wheel / Pinch | Zoom canvas |
 | Drag card title bar | Move single card or selected group (snaps to 20px grid) |
+
+---
+
+## Releases & CI Packaging
+
+Pulse Hub uses [`.github/workflows/release.yml`](./.github/workflows/release.yml) to build macOS (Apple Silicon `aarch64` & Intel `x86_64` `.dmg`) and Windows (`x64` `.exe` / `.msi`) installers plus `SHA256SUMS.txt` without running on PRs or `main` pushes:
+
+- **Manual test build (`workflow_dispatch`)**: Run the **Release Build** workflow from GitHub Actions (or `gh workflow run release.yml`) to produce downloadable Actions Artifacts; check `create_release` (`true`) if you also want a preview GitHub Release published.
+- **Tagged release (`v*`)**: Bump versions if needed (`package.json`, `Cargo.toml`, `src-tauri/tauri.conf.json`), then push a version tag:
+  ```bash
+  git tag v0.1.0 && git push origin v0.1.0
+  ```
 
 ---
 

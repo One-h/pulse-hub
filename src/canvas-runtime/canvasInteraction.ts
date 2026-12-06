@@ -6,7 +6,7 @@ export {
   WIDGET_HEADER_HEIGHT,
 } from './cardGeometry';
 
-export type CanvasInteractionMode = 'select' | 'pan';
+export type CanvasInteractionMode = 'default' | 'marquee' | 'space-pan';
 
 export const DRAG_THRESHOLD_PX = 3;
 
@@ -37,9 +37,27 @@ export interface DragItemSnapshot {
 }
 
 export type CanvasShortcutAction =
-  | { type: 'mode'; mode: CanvasInteractionMode }
   | { type: 'space-pan' }
-  | { type: 'clear-selection' };
+  | { type: 'exit-marquee-and-clear' };
+
+export type EmptySpaceGestureKind = 'pan' | 'marquee';
+
+export interface EmptySpaceGestureDecision {
+  kind: EmptySpaceGestureKind;
+  clearSelectionOnClick: boolean;
+  additiveMarquee: boolean;
+}
+
+export interface ScrollableElementLike {
+  overflowY: string;
+  overflowX: string;
+  scrollHeight: number;
+  clientHeight: number;
+  scrollTop: number;
+  scrollWidth: number;
+  clientWidth: number;
+  scrollLeft: number;
+}
 
 export interface ShortcutEventLike {
   key: string;
@@ -215,6 +233,94 @@ export function isBlockedUiOverlayTarget(target: ShortcutTargetLike): boolean {
   return false;
 }
 
+export function deriveEffectiveInteractionMode(
+  marqueeMode: boolean,
+  spaceHeld: boolean,
+): CanvasInteractionMode {
+  if (spaceHeld) return 'space-pan';
+  if (marqueeMode) return 'marquee';
+  return 'default';
+}
+
+export function resolveEmptySpacePointerGesture(params: {
+  button: number;
+  shiftKey: boolean;
+  spaceHeld: boolean;
+  marqueeMode: boolean;
+}): EmptySpaceGestureDecision | null {
+  if (params.button === 1) {
+    return {
+      kind: 'pan',
+      clearSelectionOnClick: false,
+      additiveMarquee: false,
+    };
+  }
+  if (params.button !== 0) {
+    return null;
+  }
+  if (params.spaceHeld) {
+    return {
+      kind: 'pan',
+      clearSelectionOnClick: false,
+      additiveMarquee: false,
+    };
+  }
+  if (params.shiftKey || params.marqueeMode) {
+    return {
+      kind: 'marquee',
+      clearSelectionOnClick: false,
+      additiveMarquee: params.shiftKey,
+    };
+  }
+  return {
+    kind: 'pan',
+    clearSelectionOnClick: true,
+    additiveMarquee: false,
+  };
+}
+
+export function shouldInterceptCardPointerForPan(params: {
+  button: number;
+  spaceHeld: boolean;
+}): boolean {
+  return params.button === 1 || (params.spaceHeld && params.button === 0);
+}
+
+export function canElementConsumeWheel(
+  el: ScrollableElementLike,
+  deltaX: number,
+  deltaY: number,
+  requireRoomInDirection = false,
+): boolean {
+  const allowsY = el.overflowY === 'auto' || el.overflowY === 'scroll';
+  if (allowsY && el.scrollHeight > el.clientHeight + 1 && Math.abs(deltaY) > 0) {
+    if (!requireRoomInDirection) {
+      return true;
+    }
+    if (deltaY > 0 && el.scrollTop + el.clientHeight < el.scrollHeight - 1) {
+      return true;
+    }
+    if (deltaY < 0 && el.scrollTop > 0) {
+      return true;
+    }
+  }
+
+  const allowsX = el.overflowX === 'auto' || el.overflowX === 'scroll';
+  if (allowsX && el.scrollWidth > el.clientWidth + 1 && Math.abs(deltaX) > 0) {
+    if (!requireRoomInDirection) {
+      return true;
+    }
+    if (deltaX > 0 && el.scrollLeft + el.clientWidth < el.scrollWidth - 1) {
+      return true;
+    }
+    if (deltaX < 0 && el.scrollLeft > 0) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 export function resolveCanvasShortcut(
   event: ShortcutEventLike,
   target: ShortcutTargetLike,
@@ -226,20 +332,11 @@ export function resolveCanvasShortcut(
     return null;
   }
 
-  const keyLower = event.key.toLowerCase();
   if (event.code === 'Space' || event.key === ' ') {
     return { type: 'space-pan' };
   }
-  if (!event.repeat && !event.shiftKey) {
-    if (event.code === 'KeyV' || keyLower === 'v') {
-      return { type: 'mode', mode: 'select' };
-    }
-    if (event.code === 'KeyH' || keyLower === 'h') {
-      return { type: 'mode', mode: 'pan' };
-    }
-  }
   if (event.key === 'Escape' || event.code === 'Escape') {
-    return { type: 'clear-selection' };
+    return { type: 'exit-marquee-and-clear' };
   }
   return null;
 }
