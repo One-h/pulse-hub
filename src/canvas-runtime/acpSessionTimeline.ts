@@ -723,7 +723,7 @@ export function computeNextAcpCardLayout(
   const occupied: Array<{ x: number; y: number; w: number; h: number; zIndex: number }> = [];
 
   for (const b of bundles) {
-    if (!isLayoutVisibleOnCanvas(b.layout, canvasId)) continue;
+    if (!isLayoutVisibleOnCanvas(b.layout, canvasId) || b.layout.pinned) continue;
     const box = computeRenderedBox(b.layout, b.package);
     occupied.push({
       x: box.x,
@@ -735,7 +735,7 @@ export function computeNextAcpCardLayout(
   }
 
   for (const card of acpCards) {
-    if (!card.visible || card.canvasId !== canvasId) continue;
+    if (!card.visible || card.canvasId !== canvasId || card.pinned) continue;
     occupied.push({
       x: card.x,
       y: card.y,
@@ -792,5 +792,6 @@ export function acpRecordToCanvasLayoutItem(card: AcpSessionCardRecord): CanvasL
     h: card.h,
     visible: card.visible,
     zIndex: card.zIndex,
+    pinned: Boolean(card.pinned),
   };
 }

@@ -1,0 +1,75 @@
+/* Viewport-Fixed Pinned Floating Cards Layer */
+.pinned-cards-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  pointer-events: none;
+  transform: translate3d(0, 0, 0);
+}
+
+.hybrid-canvas-root.is-marquee .pinned-cards-layer,
+.hybrid-canvas-root.is-marquee .pinned-cards-layer * {
+  cursor: crosshair !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+
+.hybrid-canvas-root.is-panning .pinned-cards-layer,
+.hybrid-canvas-root.is-panning .pinned-cards-layer * {
+  cursor: grabbing !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+
+.hybrid-canvas-root.is-space-pan .pinned-cards-layer,
+.hybrid-canvas-root.is-space-pan .pinned-cards-layer * {
+  cursor: inherit !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+
+.widget-frame.widget-frame-pinned {
+  box-shadow: var(--ph-shadow-floating);
+  border-color: color-mix(in srgb, var(--ph-accent) 44%, var(--ph-border-strong));
+}
+
+.widget-frame.widget-frame-pinned .widget-drag-bar,
+.acp-session-card.widget-frame-pinned .acp-card-header {
+  background: color-mix(in srgb, var(--ph-accent-soft) 45%, var(--ph-surface-elevated));
+  border-bottom-color: color-mix(in srgb, var(--ph-accent) 32%, var(--ph-border));
+}
+
+.widget-frame.widget-frame-pinned.dragging,
+.widget-frame.widget-frame-pinned.widget-frame-resizing {
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.mini-btn-pin {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ph-text-secondary);
+}
+
+.mini-btn-pin.is-pinned {
+  color: var(--ph-accent);
+  background: color-mix(in srgb, var(--ph-accent-soft) 92%, transparent);
+  border-color: color-mix(in srgb, var(--ph-accent) 55%, var(--ph-border-strong));
+}
+
+.mini-btn-pin.is-pinned:hover {
+  color: var(--ph-accent);
+  border-color: var(--ph-accent);
+}
+
+.mini-btn-pin svg {
+  display: block;
+  width: 13px;
+  height: 13px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .widget-frame.widget-frame-pinned {
+    transition: none;
+  }
+}

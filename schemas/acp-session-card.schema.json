@@ -51,6 +51,10 @@
         "null"
       ]
     },
+    "pinned": {
+      "default": false,
+      "type": "boolean"
+    },
     "sessionId": {
       "type": "string"
     },

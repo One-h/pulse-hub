@@ -47,6 +47,8 @@ pub struct CanvasLayoutItem {
     pub visible: bool,
     #[serde(default)]
     pub z_index: i32,
+    #[serde(default)]
+    pub pinned: bool,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq)]
@@ -106,6 +108,8 @@ pub struct RenderedLayoutEntry {
     pub widget_id: String,
     pub visible: bool,
     pub z_index: i32,
+    #[serde(default)]
+    pub pinned: bool,
     pub rendered_box: RenderedBox,
     pub chrome: CardChromeMetrics,
 }
@@ -161,6 +165,7 @@ pub fn compute_rendered_layout_entry(
         widget_id: layout.widget_id.clone(),
         visible: layout.visible,
         z_index: layout.z_index,
+        pinned: layout.pinned,
         rendered_box,
         chrome,
     }
@@ -190,11 +195,12 @@ mod tests {
             notification_presets: vec![],
             i18n: None,
             allow_ai_read: true,
+            default_pinned: false,
         }
     }
 
     #[test]
-    fn canvas_layout_item_defaults_canvas_id_for_legacy_payloads() {
+    fn canvas_layout_item_defaults_canvas_id_and_pinned_for_legacy_payloads() {
         let legacy: CanvasLayoutItem = serde_json::from_value(json!({
             "widgetId": "com.pulsehub.radar",
             "x": 10.0,
@@ -205,6 +211,20 @@ mod tests {
         .expect("deserialize legacy layout");
         assert_eq!(legacy.canvas_id, DEFAULT_CANVAS_ID);
         assert!(legacy.visible);
+        assert!(!legacy.pinned);
+
+        let pinned: CanvasLayoutItem = serde_json::from_value(json!({
+            "widgetId": "com.pulsehub.radar",
+            "x": 24.0,
+            "y": 80.0,
+            "w": 300,
+            "h": 180,
+            "pinned": true
+        }))
+        .expect("deserialize pinned layout");
+        assert!(pinned.pinned);
+        let entry = compute_rendered_layout_entry(&pinned, None);
+        assert!(entry.pinned);
     }
 
     #[test]
@@ -244,6 +264,7 @@ mod tests {
             h: 180,
             visible: true,
             z_index: 1,
+            pinned: false,
         };
 
         let entry_plain = compute_rendered_layout_entry(&layout, Some(&pkg_plain));
