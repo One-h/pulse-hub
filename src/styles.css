@@ -545,7 +545,10 @@ body,
 
 .acp-connect-panel input,
 .acp-input-form input,
-.secret-form input {
+.secret-form input,
+.settings-section-box input[type='text'],
+.settings-section-box input:not([type]),
+.settings-section-box input[type='password'] {
   flex: 1;
   min-width: 0;
   padding: 7px 10px;
@@ -557,9 +560,30 @@ body,
   font-family: var(--ph-font-sans);
 }
 
+.settings-section-box input[type='file'] {
+  font-size: var(--ph-text-xs);
+  color: var(--ph-text-secondary);
+}
+
+.settings-section-box input[type='file']::file-selector-button {
+  margin-right: 10px;
+  padding: 5px 11px;
+  border-radius: var(--ph-radius-sm);
+  border: 1px solid var(--ph-border-strong);
+  background: var(--ph-surface);
+  color: var(--ph-text-primary);
+  font-size: var(--ph-text-xs);
+  cursor: pointer;
+}
+
+.settings-section-box input[type='file']::file-selector-button:hover {
+  border-color: var(--ph-accent);
+}
+
 .acp-connect-panel input:focus,
 .acp-input-form input:focus,
-.secret-form input:focus {
+.secret-form input:focus,
+.settings-section-box input:focus {
   outline: none;
   border-color: var(--ph-accent);
 }
