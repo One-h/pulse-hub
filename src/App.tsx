@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import { computeAutoLayout, type AutoLayoutStrategy } from './canvas-runtime/AutoLayout';
 import { runLogicInSandbox } from './canvas-runtime/WorkerHost';
 import { AcpDrawer } from './components/AcpDrawer';
 import { HybridCanvas, type PulseSignal } from './components/HybridCanvas';
@@ -347,6 +348,33 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleAutoLayout = async (strategy: AutoLayoutStrategy) => {
+    if (isTauriRuntime()) {
+      try {
+        const items = await invoke<CanvasLayoutItem[]>('auto_layout_canvas', { strategy });
+        setBundles((prev) =>
+          prev.map((b) => {
+            const match = items.find((i) => i.widgetId === b.package.manifest.id);
+            return match ? { ...b, layout: match } : b;
+          }),
+        );
+        showToast(`已一键整理为 ${strategy} 布局`);
+      } catch (err) {
+        showToast(`自动布局失败：${err instanceof Error ? err.message : String(err)}`);
+      }
+      return;
+    }
+
+    const items = computeAutoLayout(bundles, strategy);
+    setBundles((prev) =>
+      prev.map((b) => {
+        const match = items.find((i) => i.widgetId === b.package.manifest.id);
+        return match ? { ...b, layout: match } : b;
+      }),
+    );
+    showToast(`已一键整理为 ${strategy} 布局`);
+  };
+
   const handleExportWidget = async (widgetId: string) => {
     if (!isTauriRuntime()) {
       showToast('预览模式不支持本地文件导出，请在桌面端使用');
@@ -526,6 +554,7 @@ export const App: React.FC = () => {
         lowPower={lowPower}
         pulseSignal={pulseSignal}
         onLayoutChange={handleLayoutChange}
+        onAutoLayout={(s) => void handleAutoLayout(s)}
         onExportWidget={(id) => void handleExportWidget(id)}
         onDeleteWidget={(id) => void handleDeleteWidget(id)}
         onOpenGallery={() => openSettingsAt('examples')}

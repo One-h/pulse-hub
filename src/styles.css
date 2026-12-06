@@ -239,6 +239,16 @@ body,
   border: 1px solid var(--ph-border);
   box-shadow: var(--ph-shadow-card);
   overflow: hidden;
+  transition:
+    left 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    top 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.widget-frame.dragging {
   transition: border-color 150ms ease, box-shadow 150ms ease;
 }
 
@@ -576,6 +586,17 @@ body,
 .zoom-btn:hover {
   background: var(--ph-surface-elevated);
   color: var(--ph-text-primary);
+}
+
+.zoom-btn.active {
+  background: var(--ph-accent-soft);
+  color: var(--ph-text-primary);
+}
+
+.layout-pill-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
 }
 
 .zoom-reset {
