@@ -2,8 +2,8 @@ use schemars::schema_for;
 use std::fs;
 use std::path::PathBuf;
 use widget_pkg::{
-    BusEvent, CanvasInfo, CanvasLayoutItem, DesktopSettings, WidgetManifest, WidgetPackage,
-    WidgetStateRecord,
+    BusEvent, CanvasInfo, CanvasLayoutItem, DesktopSettings, WidgetConfigRecord, WidgetManifest,
+    WidgetPackage, WidgetStateRecord,
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -42,6 +42,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (
             "desktop-settings.schema.json",
             serde_json::to_string_pretty(&schema_for!(DesktopSettings))?,
+        ),
+        (
+            "widget-config-record.schema.json",
+            serde_json::to_string_pretty(&schema_for!(WidgetConfigRecord))?,
         ),
     ];
 

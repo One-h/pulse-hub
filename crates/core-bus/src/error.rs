@@ -17,6 +17,16 @@ pub enum BusError {
     Crypto(String),
     #[error("widget '{0}' not found")]
     WidgetNotFound(String),
+    #[error("action '{1}' not found on widget '{0}'")]
+    ActionNotFound(String, String),
+    #[error("confirmation required before executing action '{0}'")]
+    ActionConfirmationRequired(String),
+    #[error("unsupported action type '{0}'")]
+    UnsupportedActionType(String),
+    #[error("unsupported HTTP method '{0}'")]
+    UnsupportedHttpMethod(String),
+    #[error("webhook returned HTTP {status}: {message}")]
+    HttpStatus { status: u16, message: String },
     #[error("invalid canvas operation: {0}")]
     InvalidCanvas(String),
     #[error("io error: {0}")]

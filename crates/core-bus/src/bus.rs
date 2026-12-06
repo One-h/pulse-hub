@@ -1,7 +1,7 @@
 use crate::error::BusError;
 use crate::proxy::NetworkProxy;
 use crate::store::StateStore;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{HashMap, VecDeque};
 use std::process::Stdio;
@@ -30,6 +30,17 @@ pub fn effective_poll_interval(
     } else {
         base_interval
     }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ActionExecutionResult {
+    pub widget_id: String,
+    pub action_id: String,
+    pub label: String,
+    pub status: u16,
+    pub ok: bool,
+    pub response: Value,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -322,5 +333,65 @@ impl EventBus {
                 }
             }
         }
+    }
+
+    /// Execute a declared widget action (`http_webhook`) through the controlled NetworkProxy.
+    /// Enforces `requiresConfirm` on the Rust side, validates `permissions.network`, and resolves
+    /// `{{secret:...}}` headers without ever exposing secrets to the WebView.
+    pub async fn execute_widget_action(
+        &self,
+        widget_id: &str,
+        action_id: &str,
+        confirmed: bool,
+    ) -> Result<ActionExecutionResult, BusError> {
+        let pkg = self
+            .store
+            .get_widget(widget_id)?
+            .ok_or_else(|| BusError::WidgetNotFound(widget_id.to_string()))?;
+
+        let action = pkg
+            .manifest
+            .actions
+            .iter()
+            .find(|a| a.id == action_id)
+            .cloned()
+            .ok_or_else(|| {
+                BusError::ActionNotFound(widget_id.to_string(), action_id.to_string())
+            })?;
+
+        if action.requires_confirm && !confirmed {
+            return Err(BusError::ActionConfirmationRequired(action.id));
+        }
+
+        if action.action_type != "http_webhook" {
+            return Err(BusError::UnsupportedActionType(action.action_type));
+        }
+
+        debug!(
+            widget_id = %widget_id,
+            action_id = %action.id,
+            method = %action.method,
+            "executing declared widget http_webhook action"
+        );
+
+        let (status, response) = self
+            .proxy
+            .fetch_json_with_status(
+                &action.url,
+                &action.method,
+                &action.headers,
+                action.body.clone(),
+                &pkg.manifest.permissions,
+            )
+            .await?;
+
+        Ok(ActionExecutionResult {
+            widget_id: widget_id.to_string(),
+            action_id: action.id,
+            label: action.label,
+            status,
+            ok: true,
+            response,
+        })
     }
 }

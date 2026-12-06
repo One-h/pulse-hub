@@ -6,7 +6,9 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Instant;
 use tokio::sync::Mutex as AsyncMutex;
-use widget_pkg::{CanvasLayoutItem, DesktopSettings, WidgetPackage, WidgetStateRecord};
+use widget_pkg::{
+    CanvasLayoutItem, DesktopSettings, WidgetConfigRecord, WidgetPackage, WidgetStateRecord,
+};
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -23,6 +25,7 @@ pub struct WidgetBundleDto {
     pub package: WidgetPackage,
     pub state: Option<WidgetStateRecord>,
     pub layout: Option<CanvasLayoutItem>,
+    pub config: Option<WidgetConfigRecord>,
 }
 
 pub struct ActiveAcpSession {
