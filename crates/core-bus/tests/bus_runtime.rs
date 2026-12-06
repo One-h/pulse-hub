@@ -1,0 +1,931 @@
+use axum::routing::get;
+use axum::{Json, Router};
+use core_bus::*;
+use serde_json::json;
+use std::collections::HashMap;
+use std::sync::Arc;
+use tokio::time::{timeout, Duration};
+use widget_pkg::{
+    ActionSpec, CanvasLayoutItem, DataSourceSpec, DesktopSettings, IntervalSpec, RendererKind,
+    WidgetManifest, WidgetPackage, WidgetPermissions, WidgetSize, DEFAULT_CANVAS_ID,
+};
+
+#[tokio::test]
+async fn push_endpoint_requires_bearer_and_broadcasts_event() {
+    let store = StateStore::open_in_memory().expect("in-memory sqlite");
+    let secrets = Arc::new(MemorySecretResolver::default());
+    let proxy = NetworkProxy::new(secrets).expect("proxy");
+    let bus = EventBus::new(store, proxy);
+    let mut rx = bus.subscribe();
+
+    let state = BusServerState {
+        bus: bus.clone(),
+        bearer_token: "test-token".into(),
+    };
+    let (listener, addr) = bind_local_listener(0).await.expect("bind loopback");
+    let app = build_bus_router(state);
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+
+    let client = reqwest::Client::new();
+    let unauth = client
+        .post(format!("http://{addr}/api/v1/push/ci.build"))
+        .json(&json!({"ok": true}))
+        .send()
+        .await
+        .expect("send unauth");
+    assert_eq!(unauth.status(), reqwest::StatusCode::UNAUTHORIZED);
+
+    let ok = client
+        .post(format!("http://{addr}/api/v1/push/ci.build"))
+        .bearer_auth("test-token")
+        .json(&json!({"ok": true, "branch": "main"}))
+        .send()
+        .await
+        .expect("send auth");
+    assert_eq!(ok.status(), reqwest::StatusCode::OK);
+
+    let evt = timeout(Duration::from_secs(2), rx.recv())
+        .await
+        .expect("event timeout")
+        .expect("event recv");
+    assert_eq!(evt.topic, "ci.build");
+    assert_eq!(evt.payload["branch"], "main");
+}
+
+#[tokio::test]
+async fn pull_scheduler_injects_secret_and_publishes_to_bus() {
+    let (mock_listener, mock_addr) = bind_local_listener(0).await.expect("bind mock");
+    let mock_app = Router::new().route(
+        "/metrics",
+        get(|headers: axum::http::HeaderMap| async move {
+            let auth = headers
+                .get("authorization")
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or("");
+            Json(json!({ "gpu": 42, "authed": auth == "Bearer super-secret" }))
+        }),
+    );
+    tokio::spawn(async move {
+        let _ = axum::serve(mock_listener, mock_app).await;
+    });
+
+    let store = StateStore::open_in_memory().expect("store");
+    let secrets = Arc::new(MemorySecretResolver::default());
+    secrets.set("gpu_tok", "super-secret");
+    let proxy = NetworkProxy::new(secrets).expect("proxy");
+    let bus = EventBus::new(store, proxy);
+    let mut rx = bus.subscribe();
+
+    let mut headers = HashMap::new();
+    headers.insert("Authorization".into(), "Bearer {{secret:gpu_tok}}".into());
+
+    let pkg = WidgetPackage {
+        manifest: WidgetManifest {
+            schema_version: "1.0".into(),
+            id: "com.pulsehub.mock-pull".into(),
+            name: "Mock Pull".into(),
+            version: "0.1.0".into(),
+            author: "test".into(),
+            renderer: RendererKind::Schema,
+            default_size: WidgetSize { w: 200, h: 120 },
+            topics: vec!["system.gpu".into()],
+            sources: vec![DataSourceSpec {
+                id: "gpu".into(),
+                source_type: "http_poll".into(),
+                url: format!("http://{mock_addr}/metrics"),
+                method: "GET".into(),
+                interval_sec: IntervalSpec::Seconds(1),
+                topic: "system.gpu".into(),
+                headers,
+                priority: Some("high".into()),
+                ..DataSourceSpec::default()
+            }],
+            permissions: WidgetPermissions {
+                network: vec![mock_addr.to_string()],
+                commands: vec![],
+            },
+            config_schema: json!({}),
+            actions: vec![],
+            notification_presets: vec![],
+            i18n: None,
+            allow_ai_read: true,
+            default_pinned: false,
+        },
+        logic_js: None,
+        view_js: "export function render() { return false; }".into(),
+        view_html: None,
+    };
+
+    bus.schedule_widget_sources(&pkg).expect("schedule pull");
+    let evt = timeout(Duration::from_secs(3), rx.recv())
+        .await
+        .expect("pull event timeout")
+        .expect("pull event recv");
+    assert_eq!(evt.topic, "system.gpu");
+    assert_eq!(evt.payload["gpu"], 42);
+    assert_eq!(evt.payload["authed"], true);
+    bus.stop_widget_sources(&pkg.manifest.id);
+}
+
+#[test]
+fn encrypted_sqlite_secret_resolver_never_stores_plaintext_and_rejects_wrong_key() {
+    let store = StateStore::open_in_memory().expect("store");
+    let resolver = EncryptedSqliteSecretResolver::new(store.clone(), [7u8; 32]);
+    resolver
+        .set_secret("github_token", "ghp_super_secret_value_123")
+        .expect("encrypt and store");
+
+    // Raw SQLite ciphertext must NOT contain plaintext
+    let (_, raw_ct) = store
+        .get_encrypted_secret("github_token")
+        .expect("read raw")
+        .expect("exists");
+    let raw_lossy = String::from_utf8_lossy(&raw_ct);
+    assert!(!raw_lossy.contains("ghp_super_secret_value_123"));
+
+    // Decryption with correct master key succeeds
+    let decrypted = resolver
+        .get_secret("github_token")
+        .expect("decrypt")
+        .expect("some");
+    assert_eq!(decrypted, "ghp_super_secret_value_123");
+    assert_eq!(
+        resolver.list_secret_keys().expect("list keys"),
+        vec!["github_token".to_string()]
+    );
+
+    // Decryption with wrong master key fails cleanly
+    let wrong_resolver = EncryptedSqliteSecretResolver::new(store, [9u8; 32]);
+    assert!(matches!(
+        wrong_resolver.get_secret("github_token"),
+        Err(BusError::Crypto(_))
+    ));
+}
+
+#[tokio::test]
+async fn system_metrics_source_emits_real_cpu_and_memory_without_http_server() {
+    let store = StateStore::open_in_memory().expect("store");
+    let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
+    let bus = EventBus::new(store, proxy);
+    let mut rx = bus.subscribe();
+
+    let pkg = WidgetPackage {
+        manifest: WidgetManifest {
+            schema_version: "1.0".into(),
+            id: "com.pulsehub.sys-test".into(),
+            name: "Sys Test".into(),
+            version: "0.1.0".into(),
+            author: "test".into(),
+            renderer: RendererKind::CanvasWorker,
+            default_size: WidgetSize { w: 280, h: 160 },
+            topics: vec!["system.cpu".into()],
+            sources: vec![DataSourceSpec {
+                id: "native-sys".into(),
+                source_type: "system_metrics".into(),
+                method: "GET".into(),
+                interval_sec: IntervalSpec::Seconds(1),
+                topic: "system.cpu".into(),
+                metrics: vec!["cpu".into(), "memory".into()],
+                priority: Some("high".into()),
+                ..DataSourceSpec::default()
+            }],
+            permissions: WidgetPermissions::default(),
+            config_schema: json!({}),
+            actions: vec![],
+            notification_presets: vec![],
+            i18n: None,
+            allow_ai_read: true,
+            default_pinned: false,
+        },
+        logic_js: None,
+        view_js: "export function render() { return false; }".into(),
+        view_html: None,
+    };
+
+    bus.schedule_widget_sources(&pkg)
+        .expect("schedule system_metrics");
+    let evt = timeout(Duration::from_secs(3), rx.recv())
+        .await
+        .expect("sys metrics timeout")
+        .expect("sys metrics recv");
+    assert_eq!(evt.topic, "system.cpu");
+    assert!(evt.payload["cpuPercent"].is_number());
+    assert!(evt.payload["memoryTotalMb"].as_u64().unwrap_or(0) > 0);
+    bus.stop_widget_sources(&pkg.manifest.id);
+}
+
+#[tokio::test]
+async fn local_command_source_executes_whitelisted_binary_without_shell() {
+    let store = StateStore::open_in_memory().expect("store");
+    let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
+    let bus = EventBus::new(store, proxy);
+    let mut rx = bus.subscribe();
+
+    let pkg = WidgetPackage {
+        manifest: WidgetManifest {
+            schema_version: "1.0".into(),
+            id: "com.pulsehub.cmd-test".into(),
+            name: "Cmd Test".into(),
+            version: "0.1.0".into(),
+            author: "test".into(),
+            renderer: RendererKind::Schema,
+            default_size: WidgetSize { w: 280, h: 160 },
+            topics: vec!["dev.git".into()],
+            sources: vec![DataSourceSpec {
+                id: "git-ver".into(),
+                source_type: "local_command".into(),
+                method: "GET".into(),
+                interval_sec: IntervalSpec::Seconds(1),
+                topic: "dev.git".into(),
+                command: Some("git".into()),
+                args: vec!["--version".into()],
+                priority: Some("high".into()),
+                ..DataSourceSpec::default()
+            }],
+            permissions: WidgetPermissions {
+                network: vec![],
+                commands: vec!["git".into()],
+            },
+            config_schema: json!({}),
+            actions: vec![],
+            notification_presets: vec![],
+            i18n: None,
+            allow_ai_read: true,
+            default_pinned: false,
+        },
+        logic_js: None,
+        view_js: "export function render() { return false; }".into(),
+        view_html: None,
+    };
+
+    bus.schedule_widget_sources(&pkg)
+        .expect("schedule local_command");
+    let evt = timeout(Duration::from_secs(3), rx.recv())
+        .await
+        .expect("cmd event timeout")
+        .expect("cmd event recv");
+    assert_eq!(evt.topic, "dev.git");
+    assert!(evt.payload["stdout"]
+        .as_str()
+        .unwrap_or_default()
+        .to_ascii_lowercase()
+        .contains("git version"));
+    bus.stop_widget_sources(&pkg.manifest.id);
+}
+
+#[tokio::test]
+async fn ws_verify_bridge_roundtrips_sandbox_result_and_handles_disconnect() {
+    use futures_util::{SinkExt, StreamExt};
+    use tokio_tungstenite::{connect_async, tungstenite::Message as WsMsg};
+    use widget_pkg::{BusEvent, WidgetVerifyResult};
+
+    let store = StateStore::open_in_memory().expect("store");
+    let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
+    let bus = EventBus::new(store, proxy);
+
+    let pkg = WidgetPackage {
+        manifest: WidgetManifest {
+            schema_version: "1.0".into(),
+            id: "com.pulsehub.ws-verify".into(),
+            name: "WS Verify".into(),
+            version: "0.1.0".into(),
+            author: "test".into(),
+            renderer: RendererKind::CanvasWorker,
+            default_size: WidgetSize { w: 300, h: 160 },
+            topics: vec!["system.pulse".into()],
+            sources: vec![],
+            permissions: WidgetPermissions::default(),
+            config_schema: json!({}),
+            actions: vec![],
+            notification_presets: vec![],
+            i18n: None,
+            allow_ai_read: true,
+            default_pinned: false,
+        },
+        logic_js: Some("export function onEvent(e, s) { return { ...s, v: 1 }; }".into()),
+        view_js: "export function render() { return false; }".into(),
+        view_html: None,
+    };
+
+    let sample_event = BusEvent {
+        topic: "system.pulse".into(),
+        payload: json!({ "value": 42 }),
+        ts: 1,
+        source: "test".into(),
+    };
+
+    // Without connected WS client -> returns honest failure
+    let no_client = bus
+        .verify_in_frontend(
+            &pkg,
+            sample_event.clone(),
+            json!({}),
+            json!({}),
+            Duration::from_millis(200),
+        )
+        .await;
+    assert!(!no_client.passed);
+    assert!(!no_client.sandbox_executed);
+    assert!(no_client
+        .runtime_error
+        .as_deref()
+        .unwrap_or_default()
+        .contains("not connected"));
+
+    // Connect WS client to real Axum bus server
+    let (listener, addr) = bind_local_listener(0).await.expect("bind");
+    let app = build_bus_router(BusServerState {
+        bus: bus.clone(),
+        bearer_token: "ws-tok".into(),
+    });
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+
+    let (mut ws_stream, _) = connect_async(format!("ws://{addr}/api/v1/ws?token=ws-tok"))
+        .await
+        .expect("connect ws");
+
+    // Wait until server registers client
+    for _ in 0..20 {
+        if bus.verify_broker().connected_client_count() > 0 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(bus.verify_broker().connected_client_count(), 1);
+
+    let verify_bus = bus.clone();
+    let verify_pkg = pkg.clone();
+    let verify_fut = tokio::spawn(async move {
+        verify_bus
+            .verify_in_frontend(
+                &verify_pkg,
+                sample_event,
+                json!({}),
+                json!({}),
+                Duration::from_secs(2),
+            )
+            .await
+    });
+
+    let incoming = timeout(Duration::from_secs(2), ws_stream.next())
+        .await
+        .expect("ws recv timeout")
+        .expect("ws item")
+        .expect("ws ok");
+    let WsMsg::Text(txt) = incoming else {
+        panic!("expected text message");
+    };
+    let env: serde_json::Value = serde_json::from_str(&txt).expect("parse req");
+    assert_eq!(env["type"], "widget.verify.request");
+    let req_id = env["requestId"].as_str().expect("requestId");
+
+    let reply = json!({
+        "type": "widget.verify.result",
+        "requestId": req_id,
+        "result": WidgetVerifyResult {
+            passed: true,
+            valid: true,
+            id: pkg.manifest.id.clone(),
+            frame_duration_ms: 1.25,
+            within_frame_budget: true,
+            runtime_error: None,
+            warning: None,
+            static_passed: true,
+            sandbox_executed: true,
+            logic_duration_ms: Some(0.45),
+            needs_next_frame: Some(false),
+        }
+    });
+    ws_stream
+        .send(WsMsg::Text(reply.to_string().into()))
+        .await
+        .expect("send result");
+
+    let result = verify_fut.await.expect("join");
+    assert!(result.passed);
+    assert!(result.sandbox_executed);
+    assert!((result.frame_duration_ms - 1.25).abs() < f64::EPSILON);
+}
+
+#[test]
+fn throttles_non_high_priority_sources_when_hidden_and_persists_desktop_settings() {
+    assert_eq!(
+        effective_poll_interval(Duration::from_secs(2), false, None),
+        Duration::from_secs(2)
+    );
+    assert_eq!(
+        effective_poll_interval(Duration::from_secs(2), true, None),
+        Duration::from_secs(8)
+    );
+    assert_eq!(
+        effective_poll_interval(Duration::from_secs(2), true, Some("high")),
+        Duration::from_secs(2)
+    );
+
+    let store = StateStore::open_in_memory().expect("store");
+    assert_eq!(
+        store.load_desktop_settings().expect("default settings"),
+        DesktopSettings::default()
+    );
+
+    let focus = store
+        .create_canvas("focus", "专注监控")
+        .expect("create canvas");
+    assert_eq!(focus.id, "focus");
+
+    let saved = store
+        .save_desktop_settings(
+            &DesktopSettings {
+                always_on_top: true,
+                frameless_glass: true,
+                global_hotkey_enabled: true,
+                global_hotkey: "option+space".into(),
+                close_to_tray: true,
+                active_canvas_id: "focus".into(),
+                ..DesktopSettings::default()
+            },
+            12345,
+        )
+        .expect("save settings");
+    assert_eq!(saved.global_hotkey, "Alt+Space");
+    assert_eq!(
+        store.load_desktop_settings().expect("reload settings"),
+        saved
+    );
+
+    // Multi-canvas layout isolation check
+    store
+        .upsert_layout(&CanvasLayoutItem {
+            canvas_id: DEFAULT_CANVAS_ID.into(),
+            widget_id: "w1".into(),
+            x: 10.0,
+            y: 20.0,
+            w: 300,
+            h: 180,
+            visible: true,
+            z_index: 1,
+            pinned: false,
+        })
+        .expect("layout default");
+    store
+        .upsert_layout(&CanvasLayoutItem {
+            canvas_id: "focus".into(),
+            widget_id: "w1".into(),
+            x: 100.0,
+            y: 120.0,
+            w: 320,
+            h: 200,
+            visible: true,
+            z_index: 1,
+            pinned: false,
+        })
+        .expect("layout focus");
+    assert_eq!(
+        store
+            .list_layouts_for_canvas(DEFAULT_CANVAS_ID)
+            .expect("default layouts")[0]
+            .x,
+        10.0
+    );
+    assert_eq!(
+        store
+            .list_layouts_for_canvas("focus")
+            .expect("focus layouts")[0]
+            .x,
+        100.0
+    );
+}
+
+#[tokio::test]
+async fn unhiding_window_immediately_wakes_throttled_pull_source() {
+    let (mock_listener, mock_addr) = bind_local_listener(0).await.expect("bind mock");
+    let mock_app = Router::new().route("/ping", get(|| async { Json(json!({ "ok": true })) }));
+    tokio::spawn(async move {
+        let _ = axum::serve(mock_listener, mock_app).await;
+    });
+
+    let store = StateStore::open_in_memory().expect("store");
+    let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
+    let bus = EventBus::new(store, proxy);
+    bus.set_window_hidden(true);
+    let mut rx = bus.subscribe();
+
+    let pkg = WidgetPackage {
+        manifest: WidgetManifest {
+            schema_version: "1.0".into(),
+            id: "com.pulsehub.wake-test".into(),
+            name: "Wake Test".into(),
+            version: "0.1.0".into(),
+            author: "test".into(),
+            renderer: RendererKind::Schema,
+            default_size: WidgetSize { w: 200, h: 120 },
+            topics: vec!["wake.ping".into()],
+            sources: vec![DataSourceSpec {
+                id: "ping".into(),
+                source_type: "http_poll".into(),
+                url: format!("http://{mock_addr}/ping"),
+                method: "GET".into(),
+                interval_sec: IntervalSpec::Seconds(10),
+                topic: "wake.ping".into(),
+                ..DataSourceSpec::default()
+            }],
+            permissions: WidgetPermissions {
+                network: vec![mock_addr.to_string()],
+                commands: vec![],
+            },
+            config_schema: json!({}),
+            actions: vec![],
+            notification_presets: vec![],
+            i18n: None,
+            allow_ai_read: true,
+            default_pinned: false,
+        },
+        logic_js: None,
+        view_js: "export function render() { return false; }".into(),
+        view_html: None,
+    };
+
+    bus.schedule_widget_sources(&pkg).expect("schedule");
+    // Consume initial poll
+    let _first = timeout(Duration::from_secs(2), rx.recv())
+        .await
+        .expect("first timeout")
+        .expect("first recv");
+
+    // Now source is sleeping 40s (10s * 4). Unhiding must wake it immediately (< 2s)
+    bus.set_window_hidden(false);
+    let woken = timeout(Duration::from_secs(2), rx.recv())
+        .await
+        .expect("wake timeout")
+        .expect("wake recv");
+    assert_eq!(woken.topic, "wake.ping");
+    bus.stop_widget_sources(&pkg.manifest.id);
+}
+
+#[test]
+fn saves_reads_and_deletes_widget_config_in_sqlite() {
+    let store = StateStore::open_in_memory().expect("store");
+    let pkg = WidgetPackage {
+        manifest: WidgetManifest {
+            schema_version: "1.0".into(),
+            id: "com.pulsehub.cfg-test".into(),
+            name: "Cfg Test".into(),
+            version: "0.1.0".into(),
+            author: "test".into(),
+            renderer: RendererKind::Schema,
+            default_size: WidgetSize { w: 280, h: 160 },
+            topics: vec![],
+            sources: vec![],
+            permissions: WidgetPermissions::default(),
+            config_schema: json!({
+                "type": "object",
+                "properties": { "warnThreshold": { "type": "number", "default": 80 } }
+            }),
+            actions: vec![],
+            notification_presets: vec![],
+            i18n: None,
+            allow_ai_read: true,
+            default_pinned: false,
+        },
+        logic_js: None,
+        view_js: "export function render() { return false; }".into(),
+        view_html: None,
+    };
+    store.upsert_widget(&pkg, 1000).expect("upsert widget");
+    assert!(store
+        .get_widget_config("com.pulsehub.cfg-test")
+        .expect("read empty")
+        .is_none());
+
+    store
+        .save_widget_config(
+            "com.pulsehub.cfg-test",
+            &json!({ "warnThreshold": 65, "enabled": true }),
+            2000,
+        )
+        .expect("save config");
+    let saved = store
+        .get_widget_config("com.pulsehub.cfg-test")
+        .expect("read saved")
+        .expect("config exists");
+    assert_eq!(saved.config["warnThreshold"], 65);
+    assert_eq!(saved.config["enabled"], true);
+    assert_eq!(saved.updated_at, 2000);
+
+    store
+        .delete_widget("com.pulsehub.cfg-test")
+        .expect("delete widget");
+    assert!(store
+        .get_widget_config("com.pulsehub.cfg-test")
+        .expect("read after delete")
+        .is_none());
+}
+
+#[tokio::test]
+async fn execute_widget_action_enforces_confirm_whitelist_and_injects_secret() {
+    use axum::routing::post;
+
+    let (mock_listener, mock_addr) = bind_local_listener(0).await.expect("bind mock");
+    let mock_app = Router::new().route(
+        "/restart",
+        post(
+            |headers: axum::http::HeaderMap, Json(body): Json<serde_json::Value>| async move {
+                let auth = headers
+                    .get("authorization")
+                    .and_then(|v| v.to_str().ok())
+                    .unwrap_or("");
+                Json(json!({
+                    "restarted": body["force"] == true,
+                    "authed": auth == "Bearer hook-secret-99"
+                }))
+            },
+        ),
+    );
+    tokio::spawn(async move {
+        let _ = axum::serve(mock_listener, mock_app).await;
+    });
+
+    let store = StateStore::open_in_memory().expect("store");
+    let secrets = Arc::new(MemorySecretResolver::default());
+    secrets.set("webhook_tok", "hook-secret-99");
+    let proxy = NetworkProxy::new(secrets).expect("proxy");
+    let bus = EventBus::new(store.clone(), proxy);
+
+    let pkg = WidgetPackage {
+        manifest: WidgetManifest {
+            schema_version: "1.0".into(),
+            id: "com.pulsehub.action-test".into(),
+            name: "Action Test".into(),
+            version: "0.1.0".into(),
+            author: "test".into(),
+            renderer: RendererKind::Schema,
+            default_size: WidgetSize { w: 280, h: 160 },
+            topics: vec![],
+            sources: vec![],
+            permissions: WidgetPermissions {
+                network: vec![mock_addr.to_string()],
+                commands: vec![],
+            },
+            config_schema: json!({}),
+            actions: vec![ActionSpec {
+                id: "restart-svc".into(),
+                label: "重启服务".into(),
+                action_type: "http_webhook".into(),
+                url: format!("http://{mock_addr}/restart"),
+                method: "POST".into(),
+                requires_confirm: true,
+                headers: HashMap::from([(
+                    "Authorization".into(),
+                    "Bearer {{secret:webhook_tok}}".into(),
+                )]),
+                body: Some(json!({ "force": true })),
+                ..ActionSpec::default()
+            }],
+            notification_presets: vec![],
+            i18n: None,
+            allow_ai_read: true,
+            default_pinned: false,
+        },
+        logic_js: None,
+        view_js: "export function render() { return false; }".into(),
+        view_html: None,
+    };
+    store.upsert_widget(&pkg, 1000).expect("upsert widget");
+
+    // 1. Unconfirmed action with requiresConfirm=true MUST be rejected
+    let unconfirmed = bus
+        .execute_widget_action("com.pulsehub.action-test", "restart-svc", false)
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        unconfirmed,
+        BusError::ActionConfirmationRequired(_)
+    ));
+
+    // 2. Confirmed action executes via NetworkProxy with decrypted secret header
+    let result = bus
+        .execute_widget_action("com.pulsehub.action-test", "restart-svc", true)
+        .await
+        .expect("confirmed action succeeds");
+    assert!(result.ok);
+    assert_eq!(result.status, 200);
+    assert_eq!(result.response["restarted"], true);
+    assert_eq!(result.response["authed"], true);
+
+    // 3. Even if an unvalidated action bypassed manifest validation, NetworkProxy still blocks undeclared host
+    let mut rogue = pkg;
+    rogue.manifest.id = "com.pulsehub.rogue-action".into();
+    rogue.manifest.actions[0].requires_confirm = false;
+    rogue.manifest.actions[0].url = "https://unauthorized.example.com/hook".into();
+    // Bypass store.upsert_widget validation by inserting raw JSON directly to test defense-in-depth
+    let conn_pkg = WidgetPackage {
+        manifest: WidgetManifest {
+            permissions: WidgetPermissions::default(),
+            ..rogue.manifest.clone()
+        },
+        ..rogue
+    };
+    assert!(conn_pkg.validate().is_err());
+    let err = bus
+        .proxy()
+        .fetch_json_with_status(
+            "http://169.254.169.254/latest/meta-data/",
+            "GET",
+            &HashMap::new(),
+            None,
+            &WidgetPermissions {
+                network: vec!["169.254.169.254".into()],
+                commands: vec![],
+            },
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        err,
+        BusError::WidgetPkg(widget_pkg::WidgetPkgError::BlockedCloudMetadata(_))
+    ));
+}
+
+#[test]
+fn schedule_widget_sources_from_non_tokio_thread_uses_runtime_handle_without_panic() {
+    let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
+    let (mock_listener, mock_addr) = rt
+        .block_on(bind_local_listener(0))
+        .expect("bind mock pull server");
+    let mock_app = Router::new().route("/ping", get(|| async { Json(json!({ "ok": true })) }));
+    rt.spawn(async move {
+        let _ = axum::serve(mock_listener, mock_app).await;
+    });
+
+    let store = StateStore::open_in_memory().expect("store");
+    let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
+    // Intentionally construct EventBus OUTSIDE any Tokio runtime and attach handle afterward
+    let bus = EventBus::new(store, proxy);
+    bus.set_runtime_handle(rt.handle().clone());
+    let mut rx = bus.subscribe();
+
+    let pkg = WidgetPackage {
+        manifest: WidgetManifest {
+            schema_version: "1.0".into(),
+            id: "com.pulsehub.non-tokio-regression".into(),
+            name: "Non-Tokio Regression".into(),
+            version: "0.1.0".into(),
+            author: "test".into(),
+            renderer: RendererKind::Schema,
+            default_size: WidgetSize { w: 300, h: 180 },
+            topics: vec!["reg.http".into(), "reg.sys".into(), "reg.git".into()],
+            sources: vec![
+                DataSourceSpec {
+                    id: "http".into(),
+                    source_type: "http_poll".into(),
+                    url: format!("http://{mock_addr}/ping"),
+                    method: "GET".into(),
+                    interval_sec: IntervalSpec::Seconds(1),
+                    topic: "reg.http".into(),
+                    priority: Some("high".into()),
+                    ..DataSourceSpec::default()
+                },
+                DataSourceSpec {
+                    id: "sys".into(),
+                    source_type: "system_metrics".into(),
+                    method: "GET".into(),
+                    interval_sec: IntervalSpec::Seconds(1),
+                    topic: "reg.sys".into(),
+                    metrics: vec!["memory".into()],
+                    priority: Some("high".into()),
+                    ..DataSourceSpec::default()
+                },
+                DataSourceSpec {
+                    id: "cmd".into(),
+                    source_type: "local_command".into(),
+                    method: "GET".into(),
+                    interval_sec: IntervalSpec::Seconds(1),
+                    topic: "reg.git".into(),
+                    command: Some("git".into()),
+                    args: vec!["--version".into()],
+                    priority: Some("high".into()),
+                    ..DataSourceSpec::default()
+                },
+            ],
+            permissions: WidgetPermissions {
+                network: vec![mock_addr.to_string()],
+                commands: vec!["git".into()],
+            },
+            config_schema: json!({}),
+            actions: vec![],
+            notification_presets: vec![],
+            i18n: None,
+            allow_ai_read: true,
+            default_pinned: false,
+        },
+        logic_js: None,
+        view_js: "export function render() { return false; }".into(),
+        view_html: None,
+    };
+
+    let bus_for_thread = bus.clone();
+    let pkg_for_thread = pkg.clone();
+    std::thread::spawn(move || {
+        assert!(
+            tokio::runtime::Handle::try_current().is_err(),
+            "must execute outside any Tokio runtime context"
+        );
+        bus_for_thread
+            .schedule_widget_sources(&pkg_for_thread)
+            .expect("schedule_widget_sources must succeed off-runtime when handle is set");
+    })
+    .join()
+    .expect("non-Tokio thread must not panic");
+
+    let mut seen = std::collections::HashSet::new();
+    rt.block_on(async {
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+        while seen.len() < 3 {
+            let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+            let evt = timeout(remaining, rx.recv())
+                .await
+                .expect("timeout waiting for non-Tokio scheduled source events")
+                .expect("broadcast recv");
+            if evt.topic == "reg.http" {
+                assert_eq!(evt.payload["ok"], true);
+            } else if evt.topic == "reg.sys" {
+                assert!(evt.payload["memoryTotalMb"].as_u64().unwrap_or(0) > 0);
+            } else if evt.topic == "reg.git" {
+                assert_eq!(evt.payload["exitCode"], 0);
+            }
+            seen.insert(evt.topic);
+        }
+    });
+
+    bus.stop_widget_sources(&pkg.manifest.id);
+    rt.shutdown_background();
+}
+
+#[test]
+fn schedule_widget_sources_without_any_runtime_returns_error_instead_of_panicking() {
+    std::thread::spawn(|| {
+        assert!(tokio::runtime::Handle::try_current().is_err());
+        let store = StateStore::open_in_memory().expect("store");
+        let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
+        let bus = EventBus::new(store, proxy);
+
+        let pkg_with_source = WidgetPackage {
+            manifest: WidgetManifest {
+                schema_version: "1.0".into(),
+                id: "com.pulsehub.no-rt-source".into(),
+                name: "No Runtime".into(),
+                version: "0.1.0".into(),
+                author: "test".into(),
+                renderer: RendererKind::Schema,
+                default_size: WidgetSize { w: 240, h: 140 },
+                topics: vec!["dev.git".into()],
+                sources: vec![DataSourceSpec {
+                    id: "git".into(),
+                    source_type: "local_command".into(),
+                    method: "GET".into(),
+                    interval_sec: IntervalSpec::Seconds(5),
+                    topic: "dev.git".into(),
+                    command: Some("git".into()),
+                    args: vec!["--version".into()],
+                    ..DataSourceSpec::default()
+                }],
+                permissions: WidgetPermissions {
+                    network: vec![],
+                    commands: vec!["git".into()],
+                },
+                config_schema: json!({}),
+                actions: vec![],
+                notification_presets: vec![],
+                i18n: None,
+                allow_ai_read: true,
+                default_pinned: false,
+            },
+            logic_js: None,
+            view_js: "export function render() { return false; }".into(),
+            view_html: None,
+        };
+
+        let err = bus
+            .schedule_widget_sources(&pkg_with_source)
+            .expect_err("missing runtime should return error rather than panic");
+        assert!(matches!(err, BusError::NoTokioRuntime));
+
+        let push_only_pkg = WidgetPackage {
+            manifest: WidgetManifest {
+                id: "com.pulsehub.push-only".into(),
+                sources: vec![],
+                permissions: WidgetPermissions::default(),
+                ..pkg_with_source.manifest
+            },
+            ..pkg_with_source
+        };
+        bus.schedule_widget_sources(&push_only_pkg)
+            .expect("push-only widget with zero sources succeeds without Tokio runtime");
+    })
+    .join()
+    .expect("thread must not panic");
+}

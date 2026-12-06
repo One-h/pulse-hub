@@ -1,0 +1,164 @@
+use crate::desktop;
+use crate::state::{AppContext, DesktopStateDto, RuntimeInfo};
+use core_bus::EventBus;
+use serde_json::json;
+use tauri::{AppHandle, Emitter, State};
+use uuid::Uuid;
+use widget_pkg::{CanvasInfo, DesktopSettings, EdgeDirection, DEFAULT_CANVAS_ID};
+
+#[tauri::command]
+pub fn get_runtime_info(ctx: State<'_, AppContext>) -> RuntimeInfo {
+    ctx.runtime.clone()
+}
+
+#[tauri::command]
+pub fn get_desktop_state(ctx: State<'_, AppContext>) -> DesktopStateDto {
+    desktop::build_desktop_state(&ctx)
+}
+
+#[tauri::command]
+pub fn update_desktop_settings(
+    app: AppHandle,
+    settings: DesktopSettings,
+) -> Result<DesktopSettings, String> {
+    desktop::persist_and_apply_settings(&app, settings)
+}
+
+#[tauri::command]
+pub fn toggle_window_visibility(app: AppHandle) {
+    desktop::toggle_main_window(&app);
+}
+
+#[tauri::command]
+pub fn summon_edge(app: AppHandle, edge: Option<EdgeDirection>) {
+    desktop::summon_edge_with_options(&app, edge, false);
+}
+
+#[tauri::command]
+pub fn resize_edge_drawer(
+    app: AppHandle,
+    edge: EdgeDirection,
+    size_px: Option<f64>,
+    size_percent: Option<u8>,
+    persist: Option<bool>,
+) -> Result<desktop::EdgeDrawerResizeDto, String> {
+    desktop::resize_active_edge_drawer(&app, edge, size_px, size_percent, persist.unwrap_or(false))
+}
+
+#[tauri::command]
+pub fn list_canvases(ctx: State<'_, AppContext>) -> Result<Vec<CanvasInfo>, String> {
+    ctx.bus.store().list_canvases().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn create_canvas(
+    app: AppHandle,
+    ctx: State<'_, AppContext>,
+    name: String,
+    id: Option<String>,
+) -> Result<CanvasInfo, String> {
+    let canvas_id = id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string)
+        .unwrap_or_else(|| format!("canvas-{}", &Uuid::new_v4().simple().to_string()[..8]));
+    let created = ctx
+        .bus
+        .store()
+        .create_canvas(&canvas_id, &name)
+        .map_err(|e| e.to_string())?;
+    desktop::refresh_tray_menu(&app);
+    let _ = app.emit("canvas-list-changed", &created);
+    ctx.bus.publish(
+        "hub.canvas.updated",
+        json!({ "canvas": created }),
+        "ui:canvas.create",
+    );
+    Ok(created)
+}
+
+#[tauri::command]
+pub fn rename_canvas(
+    app: AppHandle,
+    ctx: State<'_, AppContext>,
+    id: String,
+    name: String,
+) -> Result<bool, String> {
+    let updated = ctx
+        .bus
+        .store()
+        .rename_canvas(&id, &name)
+        .map_err(|e| e.to_string())?;
+    if updated {
+        desktop::refresh_tray_menu(&app);
+        let _ = app.emit("canvas-list-changed", &id);
+        ctx.bus.publish(
+            "hub.canvas.updated",
+            json!({ "canvasId": id, "name": name }),
+            "ui:canvas.rename",
+        );
+    }
+    Ok(updated)
+}
+
+#[tauri::command]
+pub async fn delete_canvas(
+    app: AppHandle,
+    ctx: State<'_, AppContext>,
+    id: String,
+) -> Result<bool, String> {
+    let canvas_acp_sessions = ctx
+        .bus
+        .store()
+        .list_acp_sessions(Some(&id))
+        .unwrap_or_default();
+    let deleted = ctx
+        .bus
+        .store()
+        .delete_canvas(&id)
+        .map_err(|e| e.to_string())?;
+    if deleted {
+        for sess in canvas_acp_sessions {
+            let _ = ctx.acp_pool.destroy_session(&sess.session_id).await;
+        }
+        let mut settings = desktop::load_or_default_settings(&ctx);
+        let mut settings_dirty = false;
+        if settings.active_canvas_id == id {
+            settings.active_canvas_id = DEFAULT_CANVAS_ID.to_string();
+            settings_dirty = true;
+        }
+        for dir in EdgeDirection::ALL {
+            let slot = settings.edge_summon.slot_mut(dir);
+            if slot.canvas_id == id {
+                slot.canvas_id = DEFAULT_CANVAS_ID.to_string();
+                settings_dirty = true;
+            }
+        }
+        if settings_dirty {
+            let _ = ctx
+                .bus
+                .store()
+                .save_desktop_settings(&settings, EventBus::now_ms());
+            let _ = app.emit("desktop-settings-changed", &settings);
+        }
+        desktop::refresh_tray_menu(&app);
+        let _ = app.emit("canvas-list-changed", &id);
+        ctx.bus.publish(
+            "hub.canvas.updated",
+            json!({ "canvasId": id, "deleted": true }),
+            "ui:canvas.delete",
+        );
+    }
+    Ok(deleted)
+}
+
+#[tauri::command]
+pub fn switch_canvas(app: AppHandle, canvas_id: String) -> Result<DesktopSettings, String> {
+    desktop::switch_active_canvas(&app, &canvas_id)
+}
+
+#[tauri::command]
+pub fn set_window_hidden(app: AppHandle, hidden: bool) {
+    desktop::sync_window_hidden(&app, hidden, false);
+}

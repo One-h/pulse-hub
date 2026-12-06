@@ -1,0 +1,309 @@
+use super::super::client::AcpClient;
+use super::super::protocol::{apply_event_to_timeline, push_timeline_item};
+use super::super::types::{AcpEvent, AcpQueuedPromptItem, AcpSessionSpec, AcpSessionStatusInfo};
+use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, AtomicU64};
+use std::sync::{Arc, Mutex as StdMutex};
+use std::time::Instant;
+use tokio::sync::{oneshot, Mutex, Notify};
+use tokio::task::JoinHandle;
+use widget_pkg::{
+    acp_permission_mode_is_interactive, derive_default_acp_title, AcpDispatchSource,
+    AcpModelOption, AcpPermissionMode, AcpSessionStatus, AcpTimelineItem,
+};
+
+pub(super) struct QueuedTurnEntry {
+    pub(super) id: String,
+    pub(super) wire_text: String,
+    pub(super) display_text: String,
+    pub(super) source: Option<AcpDispatchSource>,
+}
+
+impl QueuedTurnEntry {
+    pub(super) fn to_public_item(&self) -> AcpQueuedPromptItem {
+        AcpQueuedPromptItem {
+            id: self.id.clone(),
+            text: self.display_text.clone(),
+            source: self.source.clone(),
+        }
+    }
+}
+
+pub(super) struct ActiveClientHandle {
+    pub(super) client: Arc<AcpClient>,
+    pub(super) forwarder: JoinHandle<()>,
+}
+
+#[derive(Default)]
+pub(super) struct SessionTurnState {
+    pub(super) active: bool,
+    pub(super) queue: VecDeque<QueuedTurnEntry>,
+}
+
+pub(super) struct QueuedRoutedPrompt {
+    pub(super) text: String,
+    pub(super) source_label: Option<String>,
+}
+
+pub(super) struct ManagedAcpSession {
+    pub(super) session_id: String,
+    pub(super) engine: StdMutex<String>,
+    pub(super) title: StdMutex<String>,
+    pub(super) command: StdMutex<Option<String>>,
+    pub(super) args: StdMutex<Vec<String>>,
+    pub(super) cwd: StdMutex<String>,
+    pub(super) interactive_permissions: StdMutex<bool>,
+    pub(super) permission_mode: StdMutex<AcpPermissionMode>,
+    pub(super) model_id: StdMutex<Option<String>>,
+    pub(super) available_models: StdMutex<Vec<AcpModelOption>>,
+    pub(super) model_switch_supported: StdMutex<Option<bool>>,
+    pub(super) remote_session_id: StdMutex<Option<String>>,
+    pub(super) timeline: StdMutex<Vec<AcpTimelineItem>>,
+    pub(super) parent_session_id: StdMutex<Option<String>>,
+    pub(super) needs_context_bootstrap: AtomicBool,
+    pub(super) status: StdMutex<AcpSessionStatus>,
+    pub(super) last_error: StdMutex<Option<String>>,
+    pub(super) last_active: StdMutex<Instant>,
+    pub(super) destroyed: AtomicBool,
+    pub(super) turn_cancelled: AtomicBool,
+    pub(super) turn_text: StdMutex<String>,
+    pub(super) client: Mutex<Option<ActiveClientHandle>>,
+    pub(super) prompt_turn_lock: Mutex<()>,
+    pub(super) turn_state: Mutex<SessionTurnState>,
+    pub(super) route_tx: StdMutex<Option<tokio::sync::mpsc::UnboundedSender<QueuedRoutedPrompt>>>,
+    pub(super) cancel_tx: StdMutex<Option<oneshot::Sender<()>>>,
+    pub(super) turn_settled_notify: Arc<Notify>,
+    pub(super) turn_idle_notify: Arc<Notify>,
+    pub(super) last_recorded_seq: AtomicU64,
+}
+
+impl ManagedAcpSession {
+    pub(super) fn from_record(rec: widget_pkg::AcpSessionCardRecord) -> Self {
+        let spec = AcpSessionSpec {
+            session_id: rec.session_id,
+            engine: rec.engine,
+            title: rec.title,
+            command: rec.command,
+            args: rec.args,
+            cwd: rec.cwd,
+            interactive_permissions: rec.permission_mode != AcpPermissionMode::AutoSession,
+            permission_mode: rec.permission_mode,
+            model_id: rec.model_id.or(rec.model),
+            available_models: rec.available_models,
+            model_switch_supported: Some(rec.model_switch_supported),
+            remote_session_id: rec.remote_session_id,
+            timeline: rec.timeline,
+            parent_session_id: rec.parent_session_id,
+        };
+        let sess = Self::new(spec);
+        sess.set_status_state(rec.status, rec.last_error);
+        sess
+    }
+
+    pub(super) fn new(spec: AcpSessionSpec) -> Self {
+        let clean_title = if spec.title.trim().is_empty() {
+            derive_default_acp_title(&spec.engine, &spec.cwd)
+        } else {
+            spec.title.trim().to_string()
+        };
+        let initial_perm_mode =
+            if !spec.interactive_permissions && spec.permission_mode == AcpPermissionMode::Ask {
+                AcpPermissionMode::AutoSession
+            } else {
+                spec.permission_mode
+            };
+        Self {
+            session_id: spec.session_id,
+            engine: StdMutex::new(spec.engine),
+            title: StdMutex::new(clean_title),
+            command: StdMutex::new(spec.command),
+            args: StdMutex::new(spec.args),
+            cwd: StdMutex::new(spec.cwd),
+            interactive_permissions: StdMutex::new(acp_permission_mode_is_interactive(
+                initial_perm_mode,
+            )),
+            permission_mode: StdMutex::new(initial_perm_mode),
+            model_id: StdMutex::new(spec.model_id),
+            available_models: StdMutex::new(spec.available_models),
+            model_switch_supported: StdMutex::new(spec.model_switch_supported),
+            remote_session_id: StdMutex::new(spec.remote_session_id),
+            timeline: StdMutex::new(spec.timeline),
+            parent_session_id: StdMutex::new(spec.parent_session_id),
+            needs_context_bootstrap: AtomicBool::new(false),
+            status: StdMutex::new(AcpSessionStatus::Idle),
+            last_error: StdMutex::new(None),
+            last_active: StdMutex::new(Instant::now()),
+            destroyed: AtomicBool::new(false),
+            turn_cancelled: AtomicBool::new(false),
+            turn_text: StdMutex::new(String::new()),
+            client: Mutex::new(None),
+            prompt_turn_lock: Mutex::new(()),
+            turn_state: Mutex::new(SessionTurnState::default()),
+            route_tx: StdMutex::new(None),
+            cancel_tx: StdMutex::new(None),
+            turn_settled_notify: Arc::new(Notify::new()),
+            turn_idle_notify: Arc::new(Notify::new()),
+            last_recorded_seq: AtomicU64::new(0),
+        }
+    }
+
+    pub(super) fn snapshot_meta(&self) -> (String, String, String) {
+        let engine = self.engine.lock().map(|g| g.clone()).unwrap_or_default();
+        let title = self.title.lock().map(|g| g.clone()).unwrap_or_default();
+        let cwd = self.cwd.lock().map(|g| g.clone()).unwrap_or_default();
+        (engine, title, cwd)
+    }
+
+    pub(super) fn current_permission_mode(&self) -> AcpPermissionMode {
+        self.permission_mode
+            .lock()
+            .map(|g| *g)
+            .unwrap_or(AcpPermissionMode::Ask)
+    }
+
+    pub(super) fn current_model_state(
+        &self,
+    ) -> (Option<String>, Vec<AcpModelOption>, Option<bool>) {
+        let model_id = self.model_id.lock().ok().and_then(|g| g.clone());
+        let avail = self
+            .available_models
+            .lock()
+            .map(|g| g.clone())
+            .unwrap_or_default();
+        let supported = self.model_switch_supported.lock().ok().and_then(|g| *g);
+        (model_id, avail, supported)
+    }
+
+    pub(super) fn current_remote_session_id(&self) -> Option<String> {
+        self.remote_session_id.lock().ok().and_then(|g| g.clone())
+    }
+
+    pub(super) fn timeline_snapshot(&self) -> Vec<AcpTimelineItem> {
+        self.timeline.lock().map(|g| g.clone()).unwrap_or_default()
+    }
+
+    pub(super) fn record_timeline_item(&self, item: AcpTimelineItem) {
+        if let Ok(mut guard) = self.timeline.lock() {
+            push_timeline_item(&mut guard, item);
+        }
+    }
+
+    pub(super) fn apply_timeline_event(&self, evt: &AcpEvent, seq: u64, ts: i64) {
+        if let Ok(mut guard) = self.timeline.lock() {
+            apply_event_to_timeline(&mut guard, &self.session_id, evt, seq, ts);
+        }
+    }
+
+    pub(super) fn current_status(&self) -> AcpSessionStatus {
+        self.status
+            .lock()
+            .map(|g| *g)
+            .unwrap_or(AcpSessionStatus::Idle)
+    }
+
+    pub(super) fn current_error(&self) -> Option<String> {
+        self.last_error.lock().ok().and_then(|g| g.clone())
+    }
+
+    pub(super) fn touch_active(&self) {
+        if let Ok(mut g) = self.last_active.lock() {
+            *g = Instant::now();
+        }
+    }
+
+    pub(super) fn set_status_state(&self, status: AcpSessionStatus, error: Option<String>) {
+        if let Ok(mut g) = self.status.lock() {
+            *g = status;
+        }
+        if let Ok(mut g) = self.last_error.lock() {
+            *g = error;
+        }
+    }
+
+    pub(super) fn update_config(&self, spec: &AcpSessionSpec) {
+        if let Ok(mut g) = self.engine.lock() {
+            *g = spec.engine.clone();
+        }
+        if let Ok(mut g) = self.title.lock() {
+            *g = if spec.title.trim().is_empty() {
+                derive_default_acp_title(&spec.engine, &spec.cwd)
+            } else {
+                spec.title.trim().to_string()
+            };
+        }
+        if let Ok(mut g) = self.command.lock() {
+            *g = spec.command.clone();
+        }
+        if let Ok(mut g) = self.args.lock() {
+            *g = spec.args.clone();
+        }
+        if let Ok(mut g) = self.cwd.lock() {
+            *g = spec.cwd.clone();
+        }
+        if spec.parent_session_id.is_some() {
+            if let Ok(mut g) = self.parent_session_id.lock() {
+                *g = spec.parent_session_id.clone();
+            }
+        }
+        if spec.model_id.is_some() {
+            if let Ok(mut g) = self.model_id.lock() {
+                *g = spec.model_id.clone();
+            }
+        }
+        if !spec.available_models.is_empty() {
+            if let Ok(mut g) = self.available_models.lock() {
+                *g = spec.available_models.clone();
+            }
+        }
+        if spec.model_switch_supported.is_some() {
+            if let Ok(mut g) = self.model_switch_supported.lock() {
+                *g = spec.model_switch_supported;
+            }
+        }
+        if spec.permission_mode != AcpPermissionMode::Ask || !spec.interactive_permissions {
+            let mode = if !spec.interactive_permissions
+                && spec.permission_mode == AcpPermissionMode::Ask
+            {
+                AcpPermissionMode::AutoSession
+            } else {
+                spec.permission_mode
+            };
+            if let Ok(mut g) = self.permission_mode.lock() {
+                *g = mode;
+            }
+            if let Ok(mut g) = self.interactive_permissions.lock() {
+                *g = acp_permission_mode_is_interactive(mode);
+            }
+        }
+        if spec.remote_session_id.is_some() {
+            if let Ok(mut g) = self.remote_session_id.lock() {
+                *g = spec.remote_session_id.clone();
+            }
+        }
+        if !spec.timeline.is_empty() {
+            if let Ok(mut g) = self.timeline.lock() {
+                *g = spec.timeline.clone();
+            }
+        }
+    }
+
+    pub(super) fn to_status_info(&self, connected: bool, mcp_url: &str) -> AcpSessionStatusInfo {
+        let (engine, title, cwd) = self.snapshot_meta();
+        let (model_id, available_models, model_switch_supported) = self.current_model_state();
+        AcpSessionStatusInfo {
+            session_id: self.session_id.clone(),
+            engine,
+            title,
+            cwd,
+            connected,
+            status: self.current_status(),
+            last_error: self.current_error(),
+            mcp_url: mcp_url.to_string(),
+            model_id,
+            available_models,
+            model_switch_supported,
+            permission_mode: self.current_permission_mode(),
+            remote_session_id: self.current_remote_session_id(),
+        }
+    }
+}

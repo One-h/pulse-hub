@@ -1,0 +1,183 @@
+use super::client::AcpClient;
+use super::types::{AcpAgentConfig, AcpError, AcpEvent, AcpPromptRunOutput, AcpRunOutcome};
+use serde_json::Value;
+use std::path::Path;
+use tokio::sync::{broadcast, oneshot};
+use widget_pkg::AcpTimelineItem;
+
+pub fn build_restored_context_prompt(timeline: &[AcpTimelineItem], user_prompt: &str) -> String {
+    let entries: Vec<String> = timeline
+        .iter()
+        .filter_map(|item| match item {
+            AcpTimelineItem::User { text, .. } => {
+                let clean = text.trim();
+                (!clean.is_empty()).then(|| format!("User: {clean}"))
+            }
+            AcpTimelineItem::Assistant { text, .. } => {
+                let clean = text.trim();
+                (!clean.is_empty()).then(|| format!("Assistant: {clean}"))
+            }
+            AcpTimelineItem::Tool { title, status, .. } => {
+                let clean = title.trim();
+                (!clean.is_empty()).then(|| format!("[Tool: {clean} ({status})]"))
+            }
+            AcpTimelineItem::Thought { .. }
+            | AcpTimelineItem::Permission { .. }
+            | AcpTimelineItem::Error { .. } => None,
+        })
+        .collect();
+
+    if entries.is_empty() {
+        return user_prompt.to_string();
+    }
+
+    let recent_start = entries.len().saturating_sub(8);
+    let mut history = entries[recent_start..].join("\n\n");
+    const MAX_CONTEXT_CHARS: usize = 3600;
+    if history.chars().count() > MAX_CONTEXT_CHARS {
+        let skipped = history.chars().count() - MAX_CONTEXT_CHARS;
+        history = format!("…{}", history.chars().skip(skipped).collect::<String>());
+    }
+
+    format!(
+        "[Resumed session context from earlier messages]\n{history}\n\n[Current user request]\n{user_prompt}"
+    )
+}
+
+/// Extract a structured JSON object or array from raw agent text (direct JSON or fenced ````json` block).
+pub fn extract_structured_json(raw: &str) -> Option<Value> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    if (trimmed.starts_with('{') && trimmed.ends_with('}'))
+        || (trimmed.starts_with('[') && trimmed.ends_with(']'))
+    {
+        if let Ok(val) = serde_json::from_str::<Value>(trimmed) {
+            if matches!(val, Value::Object(_) | Value::Array(_)) {
+                return Some(val);
+            }
+        }
+    }
+
+    let mut search_from = 0;
+    while let Some(rel_start) = trimmed[search_from..].find("```") {
+        let fence_start = search_from + rel_start + 3;
+        let Some(rel_newline) = trimmed[fence_start..].find('\n') else {
+            break;
+        };
+        let lang = trimmed[fence_start..fence_start + rel_newline]
+            .trim()
+            .to_ascii_lowercase();
+        let body_start = fence_start + rel_newline + 1;
+        let Some(rel_end) = trimmed[body_start..].find("```") else {
+            break;
+        };
+        if lang.is_empty() || lang == "json" {
+            let candidate = trimmed[body_start..body_start + rel_end].trim();
+            if let Ok(val) = serde_json::from_str::<Value>(candidate) {
+                if matches!(val, Value::Object(_) | Value::Array(_)) {
+                    return Some(val);
+                }
+            }
+        }
+        search_from = body_start + rel_end + 3;
+    }
+
+    None
+}
+
+/// Execute a single one-shot ACP prompt inside `config.cwd` (with injected local MCP Server),
+/// streaming all `AcpEvent` updates through `event_tx`, supporting immediate subprocess cancellation,
+/// and returning the process to 0 MB idle footprint upon completion.
+pub async fn run_acp_prompt_once(
+    config: &AcpAgentConfig,
+    mcp_url: &str,
+    mcp_token: &str,
+    prompt: &str,
+    mut cancel_rx: oneshot::Receiver<()>,
+    event_tx: tokio::sync::mpsc::UnboundedSender<AcpEvent>,
+) -> Result<AcpRunOutcome, AcpError> {
+    if config.cwd.trim().is_empty() || !Path::new(&config.cwd).is_dir() {
+        return Err(AcpError::Rpc(format!(
+            "working directory does not exist: {}",
+            config.cwd
+        )));
+    }
+
+    let mut client = AcpClient::spawn(config).await?;
+    let mut evt_rx = client.subscribe();
+
+    let collector = tokio::spawn(async move {
+        let mut collected_text = String::new();
+        loop {
+            match evt_rx.recv().await {
+                Ok(evt) => {
+                    let is_finished = matches!(evt, AcpEvent::TurnFinished { .. });
+                    if let AcpEvent::TextChunk { ref text } = evt {
+                        collected_text.push_str(text);
+                    }
+                    let _ = event_tx.send(evt);
+                    if is_finished {
+                        break;
+                    }
+                }
+                Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                Err(broadcast::error::RecvError::Closed) => break,
+            }
+        }
+        collected_text
+    });
+
+    let exec_res = tokio::select! {
+        _ = &mut cancel_rx => {
+            collector.abort();
+            let _ = client.shutdown().await;
+            return Ok(AcpRunOutcome::Cancelled);
+        }
+        res = async {
+            client.initialize().await?;
+            client.start_session(&config.cwd, mcp_url, mcp_token).await?;
+            client.prompt(prompt).await
+        } => res,
+    };
+
+    match exec_res {
+        Ok(result) => {
+            let streamed_text =
+                tokio::time::timeout(std::time::Duration::from_millis(500), collector)
+                    .await
+                    .ok()
+                    .and_then(Result::ok)
+                    .unwrap_or_default();
+            let _ = client.shutdown().await;
+
+            let text = if !streamed_text.trim().is_empty() {
+                streamed_text
+            } else {
+                result
+                    .get("text")
+                    .and_then(Value::as_str)
+                    .or_else(|| result.get("content").and_then(Value::as_str))
+                    .unwrap_or_default()
+                    .to_string()
+            };
+            let stop_reason = result
+                .get("stopReason")
+                .and_then(Value::as_str)
+                .unwrap_or("end_turn")
+                .to_string();
+            let structured = extract_structured_json(&text);
+            Ok(AcpRunOutcome::Completed(AcpPromptRunOutput {
+                text,
+                structured,
+                stop_reason,
+            }))
+        }
+        Err(err) => {
+            let _ = client.shutdown().await;
+            let _ = tokio::time::timeout(std::time::Duration::from_millis(200), collector).await;
+            Err(err)
+        }
+    }
+}
