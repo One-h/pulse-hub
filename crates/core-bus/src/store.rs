@@ -7,16 +7,34 @@ use std::sync::{Arc, Mutex};
 use uuid::Uuid;
 use widget_pkg::{
     record_recent_cwd_list, remove_recent_cwd_list, AcpModelOption, AcpPermissionMode,
-    AcpSessionCardRecord, AcpSessionStatus, AcpTimelineEntry, AcpTimelineItem, CanvasInfo,
-    CanvasLayoutItem, DesktopSettings, EdgeDirection, HitlAskCard, HitlAskResult, HitlPresentCard,
-    NotificationHistoryEntry, NotificationRule, NotificationSettings, WidgetConfigRecord,
-    WidgetPackage, WidgetStateRecord, DEFAULT_CANVAS_ID, MAX_NOTIFICATION_HISTORY,
-    MAX_RECENT_ACP_CWDS,
+    AcpRouteStatus, AcpRoutingHistoryEntry, AcpSessionCardRecord, AcpSessionStatus,
+    AcpTimelineEntry, AcpTimelineItem, CanvasInfo, CanvasLayoutItem, DesktopSettings,
+    EdgeDirection, HitlAskCard, HitlAskResult, HitlPresentCard, NotificationHistoryEntry,
+    NotificationRule, NotificationSettings, WidgetConfigRecord, WidgetPackage, WidgetStateRecord,
+    DEFAULT_CANVAS_ID, MAX_ACP_ROUTING_HISTORY, MAX_NOTIFICATION_HISTORY, MAX_RECENT_ACP_CWDS,
 };
 
 const DESKTOP_SETTINGS_KEY: &str = "desktop_settings";
 const NOTIFICATION_SETTINGS_KEY: &str = "notification_settings";
 const ACP_RECENT_CWDS_KEY: &str = "acp_recent_cwds";
+
+fn acp_route_status_str(status: AcpRouteStatus) -> &'static str {
+    match status {
+        AcpRouteStatus::Pending => "pending",
+        AcpRouteStatus::Delivered => "delivered",
+        AcpRouteStatus::DedupSkipped => "dedup_skipped",
+        AcpRouteStatus::Failed => "failed",
+    }
+}
+
+fn parse_acp_route_status(raw: &str) -> AcpRouteStatus {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "pending" => AcpRouteStatus::Pending,
+        "delivered" => AcpRouteStatus::Delivered,
+        "dedup_skipped" => AcpRouteStatus::DedupSkipped,
+        _ => AcpRouteStatus::Failed,
+    }
+}
 
 fn parse_edge_direction(raw: &str) -> Option<EdgeDirection> {
     match raw.trim().to_ascii_lowercase().as_str() {
@@ -126,6 +144,30 @@ impl StateStore {
             );
             CREATE INDEX IF NOT EXISTS idx_notification_history_fired_at
                 ON notification_history(fired_at DESC);
+            CREATE TABLE IF NOT EXISTS notification_rule_dedup (
+                rule_id TEXT NOT NULL,
+                dedup_key TEXT NOT NULL,
+                expires_at INTEGER NOT NULL,
+                PRIMARY KEY (rule_id, dedup_key)
+            );
+            CREATE INDEX IF NOT EXISTS idx_notification_rule_dedup_expires
+                ON notification_rule_dedup(expires_at);
+            CREATE TABLE IF NOT EXISTS acp_routing_history (
+                id TEXT PRIMARY KEY,
+                rule_id TEXT NOT NULL,
+                rule_name TEXT NOT NULL,
+                topic TEXT NOT NULL,
+                source_widget_id TEXT,
+                target_session_id TEXT NOT NULL,
+                target_session_label TEXT,
+                dedup_key TEXT,
+                rendered_prompt_preview TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL,
+                error_message TEXT,
+                routed_at INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_acp_routing_history_routed_at
+                ON acp_routing_history(routed_at DESC);
             CREATE TABLE IF NOT EXISTS hitl_ask_requests (
                 request_id TEXT PRIMARY KEY,
                 source_agent TEXT NOT NULL,
@@ -1647,7 +1689,60 @@ impl StateStore {
     pub fn delete_notification_rule(&self, id: &str) -> Result<bool, BusError> {
         let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
         let affected = conn.execute("DELETE FROM notification_rules WHERE id = ?1", params![id])?;
+        let _ = conn.execute(
+            "DELETE FROM notification_rule_dedup WHERE rule_id = ?1",
+            params![id],
+        )?;
         Ok(affected > 0)
+    }
+
+    pub fn is_notification_dedup_active(
+        &self,
+        rule_id: &str,
+        dedup_key: &str,
+        now_ms: i64,
+    ) -> Result<bool, BusError> {
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let expires_at: Option<i64> = conn
+            .query_row(
+                "SELECT expires_at FROM notification_rule_dedup WHERE rule_id = ?1 AND dedup_key = ?2",
+                params![rule_id, dedup_key],
+                |r| r.get(0),
+            )
+            .optional()?;
+        match expires_at {
+            Some(exp) if exp > now_ms => Ok(true),
+            Some(_) => {
+                let _ = conn.execute(
+                    "DELETE FROM notification_rule_dedup WHERE rule_id = ?1 AND dedup_key = ?2",
+                    params![rule_id, dedup_key],
+                );
+                Ok(false)
+            }
+            None => Ok(false),
+        }
+    }
+
+    pub fn record_notification_dedup_key(
+        &self,
+        rule_id: &str,
+        dedup_key: &str,
+        expires_at_ms: i64,
+        now_ms: i64,
+    ) -> Result<(), BusError> {
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let _ = conn.execute(
+            "DELETE FROM notification_rule_dedup WHERE expires_at <= ?1",
+            params![now_ms],
+        );
+        conn.execute(
+            "INSERT INTO notification_rule_dedup (rule_id, dedup_key, expires_at)
+             VALUES (?1, ?2, ?3)
+             ON CONFLICT(rule_id, dedup_key) DO UPDATE SET
+               expires_at = excluded.expires_at",
+            params![rule_id, dedup_key, expires_at_ms],
+        )?;
+        Ok(())
     }
 
     pub fn update_notification_rule_last_fired(
@@ -1809,6 +1904,141 @@ impl StateStore {
     pub fn clear_notification_history(&self) -> Result<usize, BusError> {
         let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
         let affected = conn.execute("DELETE FROM notification_history", [])?;
+        Ok(affected)
+    }
+
+    pub fn append_acp_routing_history(
+        &self,
+        entry: &AcpRoutingHistoryEntry,
+    ) -> Result<(), BusError> {
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        conn.execute(
+            "INSERT INTO acp_routing_history (
+                id, rule_id, rule_name, topic, source_widget_id,
+                target_session_id, target_session_label, dedup_key,
+                rendered_prompt_preview, status, error_message, routed_at
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+            params![
+                entry.id,
+                entry.rule_id,
+                entry.rule_name,
+                entry.topic,
+                entry.source_widget_id,
+                entry.target_session_id,
+                entry.target_session_label,
+                entry.dedup_key,
+                entry.rendered_prompt_preview,
+                acp_route_status_str(entry.status),
+                entry.error_message,
+                entry.routed_at
+            ],
+        )?;
+        conn.execute(
+            "DELETE FROM acp_routing_history
+             WHERE id NOT IN (
+                 SELECT id FROM acp_routing_history
+                 ORDER BY routed_at DESC, rowid DESC
+                 LIMIT ?1
+             )",
+            params![MAX_ACP_ROUTING_HISTORY as i64],
+        )?;
+        Ok(())
+    }
+
+    pub fn update_acp_routing_history_status(
+        &self,
+        id: &str,
+        status: AcpRouteStatus,
+        error_message: Option<&str>,
+        target_session_label: Option<&str>,
+    ) -> Result<Option<AcpRoutingHistoryEntry>, BusError> {
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let updated = conn.execute(
+            "UPDATE acp_routing_history
+             SET status = ?1,
+                 error_message = ?2,
+                 target_session_label = COALESCE(?3, target_session_label)
+             WHERE id = ?4",
+            params![
+                acp_route_status_str(status),
+                error_message,
+                target_session_label,
+                id
+            ],
+        )?;
+        if updated == 0 {
+            return Ok(None);
+        }
+        conn.query_row(
+            "SELECT id, rule_id, rule_name, topic, source_widget_id,
+                    target_session_id, target_session_label, dedup_key,
+                    rendered_prompt_preview, status, error_message, routed_at
+             FROM acp_routing_history
+             WHERE id = ?1",
+            params![id],
+            |r| {
+                let status_raw: String = r.get(9)?;
+                Ok(AcpRoutingHistoryEntry {
+                    id: r.get(0)?,
+                    rule_id: r.get(1)?,
+                    rule_name: r.get(2)?,
+                    topic: r.get(3)?,
+                    source_widget_id: r.get(4)?,
+                    target_session_id: r.get(5)?,
+                    target_session_label: r.get(6)?,
+                    dedup_key: r.get(7)?,
+                    rendered_prompt_preview: r.get(8)?,
+                    status: parse_acp_route_status(&status_raw),
+                    error_message: r.get(10)?,
+                    routed_at: r.get(11)?,
+                })
+            },
+        )
+        .optional()
+        .map_err(Into::into)
+    }
+
+    pub fn list_acp_routing_history(
+        &self,
+        limit: usize,
+    ) -> Result<Vec<AcpRoutingHistoryEntry>, BusError> {
+        let capped = limit.clamp(1, MAX_ACP_ROUTING_HISTORY) as i64;
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let mut stmt = conn.prepare(
+            "SELECT id, rule_id, rule_name, topic, source_widget_id,
+                    target_session_id, target_session_label, dedup_key,
+                    rendered_prompt_preview, status, error_message, routed_at
+             FROM acp_routing_history
+             ORDER BY routed_at DESC, rowid DESC
+             LIMIT ?1",
+        )?;
+        let rows = stmt.query_map(params![capped], |r| {
+            let status_raw: String = r.get(9)?;
+            Ok(AcpRoutingHistoryEntry {
+                id: r.get(0)?,
+                rule_id: r.get(1)?,
+                rule_name: r.get(2)?,
+                topic: r.get(3)?,
+                source_widget_id: r.get(4)?,
+                target_session_id: r.get(5)?,
+                target_session_label: r.get(6)?,
+                dedup_key: r.get(7)?,
+                rendered_prompt_preview: r.get(8)?,
+                status: parse_acp_route_status(&status_raw),
+                error_message: r.get(10)?,
+                routed_at: r.get(11)?,
+            })
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row?);
+        }
+        Ok(out)
+    }
+
+    pub fn clear_acp_routing_history(&self) -> Result<usize, BusError> {
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let affected = conn.execute("DELETE FROM acp_routing_history", [])?;
         Ok(affected)
     }
 

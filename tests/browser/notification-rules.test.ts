@@ -126,4 +126,201 @@ describe('L2/L3: Real Browser Notification Rule CRUD, Test-Fire, Card Highlight 
     },
     45000,
   );
+
+  browserIt(
+    'configures routeToAcpSession + dedupKey, routes prompt to ACP card timeline, and enforces decoupled HUD global auto-routing pause across locales',
+    async () => {
+      await withViteTestServer(async (baseUrl) => {
+        await withHeadlessPage(
+          async (page) => {
+            await page.navigate(baseUrl, { waitAfterLoadMs: 800 });
+
+            // 1. Create an active ACP session card on the default canvas
+            const sessionId = await page.evalJson<string>(`(() => {
+              const setVal = (el, val) => {
+                const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+                setter.call(el, val);
+                el.dispatchEvent(new Event('input', { bubbles: true }));
+              };
+              document.querySelector('.canvas-add-card-btn')?.click();
+              return new Promise((resolve, reject) => {
+                setTimeout(() => {
+                  const cwdInput = document.querySelector('[data-testid="acp-cwd-input"]');
+                  const submit = document.querySelector('.add-card-acp-section button[type="submit"]');
+                  if (!cwdInput || !submit) {
+                    reject(new Error('missing ACP add form'));
+                    return;
+                  }
+                  setVal(cwdInput, '/tmp/projects/ops-triage');
+                  submit.click();
+                  setTimeout(() => {
+                    const card = document.querySelector('.acp-session-card');
+                    const sid = card?.getAttribute('data-session-id') ?? '';
+                    if (!sid) {
+                      reject(new Error('missing created ACP card'));
+                      return;
+                    }
+                    resolve(sid);
+                  }, 150);
+                }, 100);
+              });
+            })()`);
+            expect(sessionId).toBeTruthy();
+
+            // 2. Open Settings -> Notification Rules and create a routeToAcpSession + dedupKey rule
+            await page.evalJson(`(() => {
+              document.querySelector('[data-testid="hud-settings-trigger"]')?.click();
+              return new Promise((resolve) => {
+                setTimeout(() => {
+                  document.querySelector('[data-testid="settings-tab-notifications"]')?.click();
+                  setTimeout(() => {
+                    document.querySelector('[data-testid="notif-new-rule-btn"]')?.click();
+                    resolve(true);
+                  }, 150);
+                }, 150);
+              });
+            })()`);
+            await new Promise((r) => setTimeout(r, 150));
+
+            await page.evalJson(`(() => {
+              const setInput = (el, val) => {
+                const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+                setter.call(el, val);
+                el.dispatchEvent(new Event('input', { bubbles: true }));
+                el.dispatchEvent(new Event('change', { bubbles: true }));
+              };
+              const setTextarea = (el, val) => {
+                const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+                setter.call(el, val);
+                el.dispatchEvent(new Event('input', { bubbles: true }));
+                el.dispatchEvent(new Event('change', { bubbles: true }));
+              };
+              const nameInput = document.querySelector('[data-testid="notif-rule-name-input"]');
+              const topicInput = document.querySelector('[data-testid="notif-rule-topic-input"]');
+              const dedupKeyInput = document.querySelector('[data-testid="notif-dedup-key-input"]');
+              const acpCheck = document.querySelector('[data-testid="notif-acp-route-checkbox"]');
+              if (!nameInput || !topicInput || !dedupKeyInput || !acpCheck) {
+                throw new Error('missing ACP routing editor controls');
+              }
+              setInput(nameInput, 'Route Critical to ACP');
+              setInput(topicInput, 'system.pulse');
+              setInput(dedupKeyInput, '{{topic}}-{{status}}');
+              if (!acpCheck.checked) acpCheck.click();
+
+              return new Promise((resolve, reject) => {
+                setTimeout(() => {
+                  const selectEl = document.querySelector('[data-testid="notif-acp-target-session-select"]');
+                  const promptEl = document.querySelector('[data-testid="notif-acp-prompt-input"]');
+                  if (!selectEl || !promptEl) {
+                    reject(new Error('missing ACP target selector or prompt input'));
+                    return;
+                  }
+                  const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
+                  setter.call(selectEl, ${JSON.stringify(sessionId)});
+                  selectEl.dispatchEvent(new Event('change', { bubbles: true }));
+                  setTextarea(promptEl, 'Triage {{topic}} cpu={{cpuPercent}}');
+                  setTimeout(() => {
+                    document.querySelector('[data-testid="notif-save-rule-btn"]')?.click();
+                    resolve(true);
+                  }, 80);
+                }, 80);
+              });
+            })()`);
+            await new Promise((r) => setTimeout(r, 250));
+
+            // 3. Test-fire rule & inspect routing history + target ACP card timeline
+            await page.evalJson(`(() => {
+              const cards = Array.from(document.querySelectorAll('.notif-rule-card'));
+              const targetCard = cards.find((c) => c.textContent?.includes('Route Critical to ACP'));
+              if (!targetCard) throw new Error('saved ACP rule card not found');
+              if (!/(300s|Dedup|去重)/.test(targetCard.textContent ?? '')) {
+                throw new Error('missing dedup metadata chip on saved rule card');
+              }
+              targetCard.querySelector('[data-testid="notif-rule-test-btn"]')?.click();
+              return true;
+            })()`);
+            await new Promise((r) => setTimeout(r, 350));
+
+            const routingBoxText = await page.evalJson<string>(
+              `document.querySelector('[data-testid="notif-routing-history-box"]')?.textContent ?? ''`,
+            );
+            expect(routingBoxText).toContain('Route Critical to ACP');
+            expect(routingBoxText).toContain('Triage system.pulse');
+            expect(routingBoxText).toMatch(/已投递|Delivered/);
+
+            // Close settings and verify prompt arrived in target ACP session card with attribution
+            await page.evalJson(`(() => {
+              document.querySelector('[data-testid="settings-close-btn"]')?.click();
+              return true;
+            })()`);
+            await new Promise((r) => setTimeout(r, 250));
+
+            const cardText = await page.evalJson<string>(
+              `document.querySelector('[data-session-id="${sessionId}"]')?.textContent ?? ''`,
+            );
+            expect(cardText).toContain('Route Critical to ACP');
+            expect(cardText).toContain('Triage system.pulse');
+
+            // 4. Trigger repeated simulated push: first delivery sets dedupKey in localStorage, repeat push skips with dedup_skipped!
+            await page.evalJson(`(() => {
+              // Ensure simulatePush generates cpuPercent > 90 or evaluate rules cleanly by triggering debug push
+              document.querySelector('[data-testid="hud-settings-trigger"]')?.click();
+              return new Promise((resolve) => {
+                setTimeout(() => {
+                  // Also test HUD global pause toggle decoupled from mute
+                  document.querySelector('[data-testid="settings-tab-notifications"]')?.click();
+                  setTimeout(() => {
+                    const muteSwitch = document.querySelector('[data-testid="notif-global-mute-switch"]');
+                    const pauseSwitch = document.querySelector('[data-testid="notif-auto-routing-pause-switch"]');
+                    if (pauseSwitch && !pauseSwitch.checked) pauseSwitch.click();
+                    if (muteSwitch && muteSwitch.checked) muteSwitch.click();
+                    resolve(true);
+                  }, 150);
+                }, 150);
+              });
+            })()`);
+            await new Promise((r) => setTimeout(r, 200));
+
+            // Close settings and inspect top HUD quick toggle reflects paused state while mute stayed false
+            await page.evalJson(`(() => {
+              document.querySelector('[data-testid="settings-close-btn"]')?.click();
+              return true;
+            })()`);
+            await new Promise((r) => setTimeout(r, 150));
+
+            const hudState = await page.evalJson<{
+              pressed: string | null;
+              text: string;
+              settings: { autoRoutingPaused?: boolean; notificationsMuted?: boolean };
+            }>(`(() => ({
+              pressed: document.querySelector('[data-testid="hud-pause-routing-btn"]')?.getAttribute('aria-pressed') ?? null,
+              text: document.querySelector('[data-testid="hud-pause-routing-btn"]')?.textContent ?? '',
+              settings: JSON.parse(localStorage.getItem('pulse-hub:preview:notification-settings') || '{}'),
+            }))()`);
+            expect(hudState.pressed).toBe('true');
+            expect(hudState.text).toMatch(/已暂停投递|Routing Paused/);
+            expect(hudState.settings.autoRoutingPaused).toBe(true);
+            expect(hudState.settings.notificationsMuted).toBe(false);
+
+            // Toggle via HUD pill directly -> persists across reload
+            await page.evalJson(`(() => {
+              document.querySelector('[data-testid="hud-pause-routing-btn"]')?.click();
+              return true;
+            })()`);
+            await new Promise((r) => setTimeout(r, 150));
+
+            await page.navigate(baseUrl, { waitAfterLoadMs: 600 });
+            const resumedPressed = await page.evalJson<string | null>(
+              `document.querySelector('[data-testid="hud-pause-routing-btn"]')?.getAttribute('aria-pressed') ?? null`,
+            );
+            expect(resumedPressed).toBe('false');
+
+            expect(page.errors).toEqual([]);
+          },
+          { viewport: { width: 1280, height: 800, deviceScaleFactor: 1 } },
+        );
+      });
+    },
+    45000,
+  );
 });

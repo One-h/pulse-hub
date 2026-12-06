@@ -5,7 +5,7 @@ use crate::agent_monitor::{
 };
 use crate::error::BusError;
 use crate::hitl::HitlCoordinator;
-use crate::notifications::{topic_matches, NotificationRuleEngine};
+use crate::notifications::{topic_matches, AcpRouteDeliverer, NotificationRuleEngine};
 use crate::proxy::NetworkProxy;
 use crate::store::StateStore;
 use serde::{Deserialize, Serialize};
@@ -28,10 +28,13 @@ use widget_pkg::{
     missing_required_config_keys, parse_template_tokens, resolve_command_args,
     resolve_effective_config, resolve_source_interval_sec, resolve_source_url,
     validate_ai_result_target, validate_bus_publish_topic, validate_config_values,
-    validate_local_command, AcpSessionStatus, ActionSpec, AiResultTarget, BusEvent, DataSourceSpec,
-    SandboxContextRequest, SandboxContextResult, SandboxVerifyRequest, TemplateToken,
-    WidgetConfigRecord, WidgetPackage, WidgetVerifyResult, MIN_AGENT_MONITOR_INTERVAL_MS,
+    validate_local_command, AcpRouteDispatchEvent, AcpRouteStatus, AcpSessionStatus, ActionSpec,
+    AiResultTarget, BusEvent, DataSourceSpec, SandboxContextRequest, SandboxContextResult,
+    SandboxVerifyRequest, TemplateToken, WidgetConfigRecord, WidgetPackage, WidgetVerifyResult,
+    MIN_AGENT_MONITOR_INTERVAL_MS,
 };
+
+pub const HUB_NOTIFICATION_ROUTED_TOPIC: &str = "hub.notification.routed";
 
 const MAX_SAMPLES_PER_TOPIC: usize = 20;
 const HIDDEN_THROTTLE_MULTIPLIER: u32 = 4;
@@ -291,6 +294,8 @@ pub struct EventBus {
     agent_registry: Arc<RwLock<AgentMonitorRegistry>>,
     agent_notify: Arc<Notify>,
     probe_roots_override: Arc<RwLock<Option<ProbeRoots>>>,
+    acp_route_deliverer: Arc<RwLock<Option<Arc<dyn AcpRouteDeliverer>>>>,
+    acp_route_worker_started: Arc<AtomicBool>,
 }
 
 impl EventBus {
@@ -335,6 +340,8 @@ impl EventBus {
             agent_registry: Arc::new(RwLock::new(AgentMonitorRegistry::default())),
             agent_notify: Arc::new(Notify::new()),
             probe_roots_override: Arc::new(RwLock::new(None)),
+            acp_route_deliverer: Arc::new(RwLock::new(None)),
+            acp_route_worker_started: Arc::new(AtomicBool::new(false)),
         }
     }
 
@@ -344,6 +351,115 @@ impl EventBus {
         self.notifications.ensure_timer_started(&handle);
         if let Ok(mut guard) = self.runtime_handle.write() {
             *guard = Some(handle);
+        }
+        self.ensure_acp_route_worker_started();
+    }
+
+    /// Attach the generic ACP session delivery sink used by rule `routeToAcpSession` actions.
+    pub fn set_acp_route_deliverer(&self, deliverer: Arc<dyn AcpRouteDeliverer>) {
+        if let Ok(mut guard) = self.acp_route_deliverer.write() {
+            *guard = Some(deliverer);
+        }
+        self.ensure_acp_route_worker_started();
+    }
+
+    fn ensure_acp_route_worker_started(&self) {
+        let has_deliverer = self
+            .acp_route_deliverer
+            .read()
+            .ok()
+            .is_some_and(|g| g.is_some());
+        if !has_deliverer {
+            return;
+        }
+        let handle = self
+            .runtime_handle
+            .read()
+            .ok()
+            .and_then(|g| g.clone())
+            .or_else(|| Handle::try_current().ok());
+        let Some(rt_handle) = handle else {
+            return;
+        };
+        if self
+            .acp_route_worker_started
+            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+            .is_err()
+        {
+            return;
+        }
+
+        // Subscribe before spawning so dispatches triggered immediately after attach are preserved.
+        let mut rx = self.notifications.subscribe_route_dispatches();
+        let bus = self.clone();
+        let worker_handle = rt_handle.clone();
+        rt_handle.spawn(async move {
+            loop {
+                match rx.recv().await {
+                    Ok(dispatch) => {
+                        let bus_clone = bus.clone();
+                        worker_handle.spawn(async move {
+                            bus_clone.execute_acp_route_dispatch(dispatch).await;
+                        });
+                    }
+                    Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                    Err(broadcast::error::RecvError::Closed) => break,
+                }
+            }
+        });
+    }
+
+    async fn execute_acp_route_dispatch(&self, dispatch: AcpRouteDispatchEvent) {
+        let deliverer = self.acp_route_deliverer.read().ok().and_then(|g| g.clone());
+        let Some(deliverer) = deliverer else {
+            self.notifications.record_acp_routing_outcome(
+                &dispatch.history_id,
+                AcpRouteStatus::Failed,
+                Some("ACP session deliverer is unavailable"),
+                None,
+            );
+            return;
+        };
+
+        match deliverer.deliver_routed_prompt(&dispatch).await {
+            Ok(outcome) => {
+                self.notifications.record_acp_routing_outcome(
+                    &dispatch.history_id,
+                    AcpRouteStatus::Delivered,
+                    None,
+                    outcome.target_session_label.as_deref(),
+                );
+                self.publish(
+                    HUB_NOTIFICATION_ROUTED_TOPIC,
+                    json!({
+                        "historyId": dispatch.history_id,
+                        "ruleId": dispatch.rule_id,
+                        "ruleName": dispatch.rule_name,
+                        "topic": dispatch.topic,
+                        "sourceWidgetId": dispatch.source_widget_id,
+                        "targetSessionId": dispatch.target_session_id,
+                        "targetSessionLabel": outcome.target_session_label,
+                        "isTest": dispatch.is_test,
+                        "routedAt": dispatch.routed_at,
+                    }),
+                    format!("rule:{}", dispatch.rule_id),
+                );
+            }
+            Err(err) => {
+                let msg = err.to_string();
+                warn!(
+                    rule_id = %dispatch.rule_id,
+                    target_session_id = %dispatch.target_session_id,
+                    error = %msg,
+                    "failed to deliver routed rule event to ACP session"
+                );
+                self.notifications.record_acp_routing_outcome(
+                    &dispatch.history_id,
+                    AcpRouteStatus::Failed,
+                    Some(&msg),
+                    None,
+                );
+            }
         }
     }
 

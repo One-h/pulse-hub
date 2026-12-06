@@ -1,7 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import '../../styles/notifications.css';
 import {
+  deriveDefaultAcpCardTitle,
+  extractCwdName,
+} from '../../canvas-runtime/acpSessionTimeline';
+import {
   collectDiscoveredTopics,
+  DEFAULT_ACP_PROMPT_TEMPLATE,
   filterRulesForTopics,
   formatConditionInputValue,
   formatConditionSummary,
@@ -13,6 +18,8 @@ import {
   presetToNotificationRule,
 } from '../../canvas-runtime/notificationRules';
 import type {
+  AcpRoutingHistoryEntry,
+  AcpSessionCardRecord,
   ConditionMatchMode,
   ConditionOperator,
   EdgeDirection,
@@ -55,19 +62,26 @@ interface RuleEditorDraft {
   conditions: ConditionDraftRow[];
   forSec: string;
   cooldownSec: string;
+  dedupKeyTemplate: string;
+  dedupTtlSec: string;
   osEnabled: boolean;
   osTitle: string;
   osBody: string;
   highlightWidgetId: string;
   summonEdge: '' | EdgeDirection;
+  acpRouteEnabled: boolean;
+  acpTargetSessionId: string;
+  acpPromptTemplate: string;
   sourceWidgetId: string | null;
 }
 
 interface NotificationsSettingsTabProps {
   bundles: WidgetBundleDto[];
+  acpSessions?: AcpSessionCardRecord[];
   rules: NotificationRule[];
   settings: NotificationSettings;
   history: NotificationHistoryEntry[];
+  acpRoutingHistory?: AcpRoutingHistoryEntry[];
   busTopics: TopicSummary[];
   topicFilter: NotificationTopicFilter | null;
   onClearTopicFilter: () => void;
@@ -78,6 +92,7 @@ interface NotificationsSettingsTabProps {
   onUpdateSettings: (next: NotificationSettings) => Promise<void>;
   onMarkHistoryRead: (id?: string) => Promise<void>;
   onClearHistory: () => Promise<void>;
+  onClearRoutingHistory?: () => Promise<void>;
   onRefreshData: () => Promise<void>;
   onFocusWidget: (widgetId: string) => void;
   developerMode?: boolean;
@@ -100,11 +115,16 @@ function createDraftFromRule(
       conditions: [{ path: 'cpuPercent', op: 'gt', rawValue: '90' }],
       forSec: '0',
       cooldownSec: '300',
+      dedupKeyTemplate: '',
+      dedupTtlSec: '0',
       osEnabled: true,
       osTitle: nt.defaultOsTitle,
       osBody: nt.defaultOsBody,
       highlightWidgetId: '',
       summonEdge: '',
+      acpRouteEnabled: false,
+      acpTargetSessionId: '',
+      acpPromptTemplate: nt.acpPromptTemplatePlaceholder,
       sourceWidgetId: null,
     };
   }
@@ -121,11 +141,17 @@ function createDraftFromRule(
     })),
     forSec: String(rule.forSec ?? 0),
     cooldownSec: String(rule.cooldownSec ?? 300),
+    dedupKeyTemplate: rule.dedupKeyTemplate ?? '',
+    dedupTtlSec: String(rule.dedupTtlSec ?? 0),
     osEnabled: rule.actions.osNotification?.enabled ?? false,
     osTitle: rule.actions.osNotification?.title ?? rule.name,
     osBody: rule.actions.osNotification?.body ?? '',
     highlightWidgetId: rule.actions.highlightWidgetId ?? '',
     summonEdge: rule.actions.summonEdge ?? '',
+    acpRouteEnabled: rule.actions.routeToAcpSession?.enabled ?? false,
+    acpTargetSessionId: rule.actions.routeToAcpSession?.targetSessionId ?? '',
+    acpPromptTemplate:
+      rule.actions.routeToAcpSession?.promptTemplate ?? nt.acpPromptTemplatePlaceholder,
     sourceWidgetId: rule.sourceWidgetId ?? null,
   };
 }
@@ -160,6 +186,14 @@ function draftToRule(
 
   const forSec = Math.max(0, Math.floor(Number(draft.forSec) || 0));
   const cooldownSec = Math.max(0, Math.floor(Number(draft.cooldownSec) || 0));
+  const dedupKeyTemplate = draft.dedupKeyTemplate.trim() || null;
+  const dedupTtlSec = Math.max(0, Math.floor(Number(draft.dedupTtlSec) || 0));
+  const acpTargetSessionId = draft.acpTargetSessionId.trim();
+  const acpPromptTemplate = draft.acpPromptTemplate.trim() || DEFAULT_ACP_PROMPT_TEMPLATE;
+
+  if (draft.acpRouteEnabled && !acpTargetSessionId) {
+    return { ok: false, error: nt.validationAcpTargetRequired };
+  }
 
   return {
     ok: true,
@@ -172,6 +206,8 @@ function draftToRule(
       conditions,
       forSec,
       cooldownSec,
+      dedupKeyTemplate,
+      dedupTtlSec,
       actions: {
         osNotification: draft.osEnabled
           ? {
@@ -182,6 +218,19 @@ function draftToRule(
           : null,
         highlightWidgetId: draft.highlightWidgetId.trim() || null,
         summonEdge: draft.summonEdge || null,
+        routeToAcpSession: draft.acpRouteEnabled
+          ? {
+              enabled: true,
+              targetSessionId: acpTargetSessionId,
+              promptTemplate: acpPromptTemplate,
+            }
+          : acpTargetSessionId || draft.acpPromptTemplate.trim()
+            ? {
+                enabled: false,
+                targetSessionId: acpTargetSessionId,
+                promptTemplate: draft.acpPromptTemplate.trim(),
+              }
+            : null,
       },
       sourceWidgetId: draft.sourceWidgetId,
       createdAt: 0,
@@ -205,9 +254,11 @@ function formatHistoryTime(ts: number, locale?: ResolvedLocale): string {
 
 export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> = ({
   bundles,
+  acpSessions = [],
   rules,
   settings,
   history,
+  acpRoutingHistory = [],
   busTopics,
   topicFilter,
   onClearTopicFilter,
@@ -218,6 +269,7 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
   onUpdateSettings,
   onMarkHistoryRead,
   onClearHistory,
+  onClearRoutingHistory,
   onRefreshData,
   onFocusWidget,
   developerMode,
@@ -283,6 +335,26 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
     [bundles, resolvedLocale],
   );
 
+  const activeAcpSessions = useMemo(
+    () => acpSessions.filter((s) => s.visible && !s.archived),
+    [acpSessions],
+  );
+
+  const acpSessionLabelById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const s of acpSessions) {
+      const displayTitle =
+        s.title?.trim() || deriveDefaultAcpCardTitle(s.engine, s.cwd, resolvedLocale);
+      const dir = extractCwdName(s.cwd);
+      const label =
+        !dir || displayTitle.endsWith(dir) || displayTitle.includes(`· ${dir}`)
+          ? displayTitle
+          : `${displayTitle} · ${dir}`;
+      map.set(s.sessionId, label);
+    }
+    return map;
+  }, [acpSessions, resolvedLocale]);
+
   const filteredWidgetName = useMemo(() => {
     if (!topicFilter) return '';
     return widgetNameById.get(topicFilter.widgetId) ?? topicFilter.widgetName;
@@ -307,6 +379,7 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
       presetTopic ?? topicFilter?.topics[0] ?? discoveredTopics[0]?.topic ?? 'system.pulse';
     const base = createDraftFromRule(null, defaultTopic, resolvedLocale);
     base.highlightWidgetId = presetWidgetId ?? topicFilter?.widgetId ?? '';
+    base.sourceWidgetId = presetWidgetId ?? topicFilter?.widgetId ?? null;
     if (defaultTopic.startsWith('alerts')) {
       base.conditions = [{ path: 'severity', op: 'eq', rawValue: 'error' }];
       base.osTitle = nt.defaultAlertTitle;
@@ -372,11 +445,16 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
             <span>{isDevMode ? nt.sectionTitleDev : nt.sectionTitle}</span>
             <InfoTip text={nt.sectionInfoTip} />
           </div>
-          <span className={`hotkey-status-pill ${settings.notificationsMuted ? 'warn' : 'ok'}`}>
-            {settings.notificationsMuted
-              ? nt.mutedStatus
-              : nt.activeStatus(enabledCount, rules.length)}
-          </span>
+          <div className="btn-row">
+            {settings.autoRoutingPaused && (
+              <span className="hotkey-status-pill warn">{nt.routingPausedStatus}</span>
+            )}
+            <span className={`hotkey-status-pill ${settings.notificationsMuted ? 'warn' : 'ok'}`}>
+              {settings.notificationsMuted
+                ? nt.mutedStatus
+                : nt.activeStatus(enabledCount, rules.length)}
+            </span>
+          </div>
         </div>
 
         <p className="modal-hint">
@@ -411,6 +489,31 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
               void onUpdateSettings({
                 ...settings,
                 notificationsMuted: e.target.checked,
+              })
+            }
+          />
+        </label>
+
+        <label className="setting-toggle-row">
+          <div className="setting-toggle-copy">
+            <div className="setting-toggle-title">
+              {isDevMode ? nt.routingPauseTitleDev : nt.routingPauseTitle}
+              {settings.autoRoutingPaused && (
+                <span className="theme-active-pill">{nt.routingPausePill}</span>
+              )}
+            </div>
+            <div className="setting-toggle-desc">{nt.routingPauseDesc}</div>
+          </div>
+          <input
+            type="checkbox"
+            data-testid="notif-auto-routing-pause-switch"
+            className="setting-switch"
+            aria-label={nt.routingPauseAria}
+            checked={Boolean(settings.autoRoutingPaused)}
+            onChange={(e) =>
+              void onUpdateSettings({
+                ...settings,
+                autoRoutingPaused: e.target.checked,
               })
             }
           />
@@ -591,6 +694,7 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
               <label className="edge-control-field">
                 <span className="edge-control-label">{nt.topicLabel}</span>
                 <input
+                  data-testid="notif-rule-topic-input"
                   list="ph-discovered-topics"
                   value={editorDraft.topic}
                   onChange={(e) =>
@@ -793,6 +897,53 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
               </label>
             </div>
 
+            <div className="notif-form-grid">
+              <label className="edge-control-field">
+                <span className="edge-control-label">
+                  {isDevMode ? nt.dedupKeyLabelDev : nt.dedupKeyLabel}
+                </span>
+                <input
+                  data-testid="notif-dedup-key-input"
+                  value={editorDraft.dedupKeyTemplate}
+                  placeholder={nt.dedupKeyPlaceholder}
+                  onChange={(e) => {
+                    const nextKey = e.target.value;
+                    setEditorDraft((prev) => {
+                      if (!prev) return prev;
+                      const shouldDefaultTtl =
+                        prev.dedupKeyTemplate.trim() === '' &&
+                        nextKey.trim() !== '' &&
+                        (prev.dedupTtlSec.trim() === '' || prev.dedupTtlSec.trim() === '0');
+                      return {
+                        ...prev,
+                        dedupKeyTemplate: nextKey,
+                        dedupTtlSec: shouldDefaultTtl ? '300' : prev.dedupTtlSec,
+                      };
+                    });
+                  }}
+                  aria-label={nt.dedupKeyAria}
+                />
+              </label>
+
+              <label className="edge-control-field">
+                <span className="edge-control-label">
+                  {isDevMode ? nt.dedupTtlLabelDev : nt.dedupTtlLabel}
+                </span>
+                <input
+                  type="number"
+                  min={0}
+                  data-testid="notif-dedup-ttl-input"
+                  value={editorDraft.dedupTtlSec}
+                  onChange={(e) =>
+                    setEditorDraft((prev) =>
+                      prev ? { ...prev, dedupTtlSec: e.target.value } : prev,
+                    )
+                  }
+                  aria-label={nt.dedupTtlAria}
+                />
+              </label>
+            </div>
+
             <div className="notif-actions-config">
               <label className="edge-mini-check">
                 <input
@@ -886,6 +1037,86 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
                   </select>
                 </label>
               </div>
+
+              <label className="edge-mini-check">
+                <input
+                  type="checkbox"
+                  data-testid="notif-acp-route-checkbox"
+                  checked={editorDraft.acpRouteEnabled}
+                  onChange={(e) =>
+                    setEditorDraft((prev) => {
+                      if (!prev) return prev;
+                      const nextEnabled = e.target.checked;
+                      const firstAvailable = activeAcpSessions[0]?.sessionId ?? '';
+                      return {
+                        ...prev,
+                        acpRouteEnabled: nextEnabled,
+                        acpTargetSessionId:
+                          nextEnabled && !prev.acpTargetSessionId
+                            ? firstAvailable
+                            : prev.acpTargetSessionId,
+                      };
+                    })
+                  }
+                />
+                <span>{isDevMode ? nt.acpRouteEnableLabelDev : nt.acpRouteEnableLabel}</span>
+              </label>
+
+              {editorDraft.acpRouteEnabled && (
+                <div className="notif-acp-route-fields">
+                  <label className="edge-control-field">
+                    <span className="edge-control-label">{nt.acpTargetSessionLabel}</span>
+                    <select
+                      className="edge-select"
+                      data-testid="notif-acp-target-session-select"
+                      aria-label={nt.acpTargetSessionAria}
+                      value={editorDraft.acpTargetSessionId}
+                      onChange={(e) =>
+                        setEditorDraft((prev) =>
+                          prev ? { ...prev, acpTargetSessionId: e.target.value } : prev,
+                        )
+                      }
+                    >
+                      <option value="">
+                        {activeAcpSessions.length === 0
+                          ? nt.acpTargetNoSessionsOption
+                          : nt.acpTargetSelectPlaceholder}
+                      </option>
+                      {editorDraft.acpTargetSessionId &&
+                        !activeAcpSessions.some(
+                          (s) => s.sessionId === editorDraft.acpTargetSessionId,
+                        ) && (
+                          <option value={editorDraft.acpTargetSessionId}>
+                            {nt.acpTargetMissingOption(editorDraft.acpTargetSessionId)}
+                          </option>
+                        )}
+                      {activeAcpSessions.map((s) => (
+                        <option key={s.sessionId} value={s.sessionId}>
+                          {acpSessionLabelById.get(s.sessionId) ?? s.sessionId}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="edge-control-field">
+                    <span className="edge-control-label">
+                      {isDevMode ? nt.acpPromptTemplateLabelDev : nt.acpPromptTemplateLabel}
+                    </span>
+                    <textarea
+                      rows={2}
+                      data-testid="notif-acp-prompt-input"
+                      aria-label={nt.acpPromptTemplateAria}
+                      placeholder={nt.acpPromptTemplatePlaceholder}
+                      value={editorDraft.acpPromptTemplate}
+                      onChange={(e) =>
+                        setEditorDraft((prev) =>
+                          prev ? { ...prev, acpPromptTemplate: e.target.value } : prev,
+                        )
+                      }
+                    />
+                  </label>
+                </div>
+              )}
             </div>
 
             {editorError && <div className="canvas-card-error">{editorError}</div>}
@@ -961,7 +1192,12 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
                         className="ghost-btn"
                         disabled={busy}
                         onClick={() => {
-                          if (settings.notificationsMuted) {
+                          if (
+                            settings.autoRoutingPaused &&
+                            rule.actions.routeToAcpSession?.enabled
+                          ) {
+                            onNotify(nt.pausedTestWarnToast);
+                          } else if (settings.notificationsMuted) {
                             onNotify(nt.mutedTestWarnToast);
                           }
                           void onTestFireRule({ id: rule.id });
@@ -996,11 +1232,26 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
                     </span>
                     <span>{nt.durationSuffix(rule.forSec)}</span>
                     <span>{nt.cooldownSuffix(rule.cooldownSec)}</span>
+                    {rule.dedupKeyTemplate && (
+                      <span>{nt.dedupSuffix(rule.dedupTtlSec ?? 0)}</span>
+                    )}
                   </div>
 
                   <div className="notif-action-tags">
                     {rule.actions.osNotification?.enabled && (
                       <span className="gallery-meta-chip">{nt.osNotifyChip}</span>
+                    )}
+                    {rule.actions.routeToAcpSession?.enabled && (
+                      <span className="gallery-meta-chip">
+                        {nt.acpRouteChip(
+                          acpSessionLabelById.get(
+                            rule.actions.routeToAcpSession.targetSessionId,
+                          ) ??
+                            nt.routeTargetMissingLabel(
+                              rule.actions.routeToAcpSession.targetSessionId,
+                            ),
+                        )}
+                      </span>
                     )}
                     {targetWidgetName && (
                       <span className="gallery-meta-chip">
@@ -1104,6 +1355,70 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
                 </div>
               </div>
             ))}
+          </div>
+        )}
+      </div>
+
+      <div className="settings-section-box" data-testid="notif-routing-history-box">
+        <div className="setting-row-between">
+          <div className="token-inspector-title">
+            {nt.routingHistoryTitle(acpRoutingHistory.length)}
+          </div>
+          <div className="btn-row">
+            <button
+              type="button"
+              data-testid="notif-clear-routing-history-btn"
+              className="danger-btn"
+              disabled={acpRoutingHistory.length === 0}
+              onClick={() => void onClearRoutingHistory?.()}
+            >
+              {nt.clearRoutingHistoryBtn}
+            </button>
+          </div>
+        </div>
+
+        {acpRoutingHistory.length === 0 ? (
+          <div className="schema-empty">{nt.emptyRoutingHistory}</div>
+        ) : (
+          <div className="notif-history-list">
+            {acpRoutingHistory.map((entry) => {
+              const targetLabel =
+                entry.targetSessionLabel ||
+                acpSessionLabelById.get(entry.targetSessionId) ||
+                nt.routeTargetMissingLabel(entry.targetSessionId);
+              return (
+                <div
+                  key={entry.id}
+                  className={`notif-history-row notif-routing-row status-${entry.status}`}
+                  data-routing-status={entry.status}
+                >
+                  <div className="notif-history-top">
+                    <div className="notif-rule-title-row">
+                      <span className={`routing-status-pill is-${entry.status}`}>
+                        {nt.routingStatusLabels[entry.status]}
+                      </span>
+                      <strong>{entry.ruleName}</strong>
+                      <span className="gallery-meta-chip">{targetLabel}</span>
+                      {entry.dedupKey && (
+                        <span className="gallery-meta-chip">{nt.dedupKeyChip(entry.dedupKey)}</span>
+                      )}
+                      {isDevMode && <code className="canvas-row-id">{entry.topic}</code>}
+                    </div>
+                    <span className="schema-feed-meta">
+                      {formatHistoryTime(entry.routedAt, resolvedLocale)}
+                    </span>
+                  </div>
+
+                  {entry.renderedPromptPreview && (
+                    <div className="notif-history-body">{entry.renderedPromptPreview}</div>
+                  )}
+
+                  {entry.errorMessage && (
+                    <div className="canvas-card-error">{entry.errorMessage}</div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         )}
       </div>

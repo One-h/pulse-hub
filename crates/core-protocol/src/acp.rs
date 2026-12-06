@@ -1,5 +1,6 @@
 use core_bus::{
-    normalize_engine_id, AcpLiveSessionMeta, AcpPermissionDelta, AcpToolCallDelta, EventBus,
+    normalize_engine_id, AcpLiveSessionMeta, AcpPermissionDelta, AcpRouteDeliverer,
+    AcpRouteDeliveryOutcome, AcpToolCallDelta, BusError, EventBus,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -18,8 +19,8 @@ use tracing::{debug, info, warn};
 use uuid::Uuid;
 use widget_pkg::{
     derive_default_acp_title, strip_injected_acp_prompt_context, AcpModelOption,
-    AcpPermissionDecision, AcpPermissionMode, AcpPermissionOption, AcpSessionStatus,
-    AcpTimelineItem,
+    AcpPermissionDecision, AcpPermissionMode, AcpPermissionOption, AcpRouteDispatchEvent,
+    AcpSessionStatus, AcpTimelineItem,
 };
 
 pub const ACP_DRAWER_SESSION_ID: &str = "acp-drawer";
@@ -108,6 +109,15 @@ pub struct AcpModelSetResult {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum AcpEvent {
+    UserPrompt {
+        text: String,
+        #[serde(
+            default,
+            rename = "sourceLabel",
+            skip_serializing_if = "Option::is_none"
+        )]
+        source_label: Option<String>,
+    },
     TextChunk {
         text: String,
     },
@@ -1183,7 +1193,8 @@ fn apply_event_to_timeline(
         | AcpEvent::TurnFinished { .. }
         | AcpEvent::SessionMetaUpdated { .. }
         | AcpEvent::ModelUpdated { .. }
-        | AcpEvent::StatusChanged { .. } => {}
+        | AcpEvent::StatusChanged { .. }
+        | AcpEvent::UserPrompt { .. } => {}
     }
 }
 
@@ -2275,6 +2286,11 @@ struct ActiveClientHandle {
     forwarder: JoinHandle<()>,
 }
 
+struct QueuedRoutedPrompt {
+    text: String,
+    source_label: Option<String>,
+}
+
 struct ManagedAcpSession {
     session_id: String,
     engine: StdMutex<String>,
@@ -2298,6 +2314,7 @@ struct ManagedAcpSession {
     turn_text: StdMutex<String>,
     client: Mutex<Option<ActiveClientHandle>>,
     prompt_turn_lock: Mutex<()>,
+    route_tx: StdMutex<Option<tokio::sync::mpsc::UnboundedSender<QueuedRoutedPrompt>>>,
     cancel_tx: StdMutex<Option<oneshot::Sender<()>>>,
     turn_settled_notify: Arc<Notify>,
 }
@@ -2361,6 +2378,7 @@ impl ManagedAcpSession {
             turn_text: StdMutex::new(String::new()),
             client: Mutex::new(None),
             prompt_turn_lock: Mutex::new(()),
+            route_tx: StdMutex::new(None),
             cancel_tx: StdMutex::new(None),
             turn_settled_notify: Arc::new(Notify::new()),
         }
@@ -2520,8 +2538,9 @@ impl ManagedAcpSession {
     }
 }
 
+#[derive(Clone)]
 pub struct AcpSessionPool {
-    sessions: Mutex<HashMap<String, Arc<ManagedAcpSession>>>,
+    sessions: Arc<Mutex<HashMap<String, Arc<ManagedAcpSession>>>>,
     events_tx: broadcast::Sender<AcpSessionEvent>,
     event_seq: Arc<AtomicU64>,
     bus: EventBus,
@@ -2533,7 +2552,7 @@ impl AcpSessionPool {
     pub fn new(bus: EventBus, mcp_url: String, mcp_token: String) -> Self {
         let (events_tx, _) = broadcast::channel(1024);
         Self {
-            sessions: Mutex::new(HashMap::new()),
+            sessions: Arc::new(Mutex::new(HashMap::new())),
             events_tx,
             event_seq: Arc::new(AtomicU64::new(1)),
             bus,
@@ -3226,7 +3245,9 @@ impl AcpSessionPool {
                     AcpEvent::TurnFinished { .. } => {
                         fwd_bus.acp_state().flush_session(&fwd_session.session_id);
                     }
-                    AcpEvent::PermissionApproved { .. } | AcpEvent::StatusChanged { .. } => {}
+                    AcpEvent::PermissionApproved { .. }
+                    | AcpEvent::StatusChanged { .. }
+                    | AcpEvent::UserPrompt { .. } => {}
                 }
 
                 fwd_session.apply_timeline_event(&evt, seq, now_ms);
@@ -3330,7 +3351,7 @@ impl AcpSessionPool {
     }
 
     pub async fn prompt_session(&self, session_id: &str, text: &str) -> Result<Value, AcpError> {
-        self.prompt_session_with_display(session_id, text, None)
+        self.prompt_session_internal(session_id, text, None, None)
             .await
     }
 
@@ -3339,6 +3360,17 @@ impl AcpSessionPool {
         session_id: &str,
         text: &str,
         display_text: Option<&str>,
+    ) -> Result<Value, AcpError> {
+        self.prompt_session_internal(session_id, text, display_text, None)
+            .await
+    }
+
+    async fn prompt_session_internal(
+        &self,
+        session_id: &str,
+        text: &str,
+        display_text: Option<&str>,
+        source_label: Option<&str>,
     ) -> Result<Value, AcpError> {
         let session = self.get_or_load_session(session_id).await?;
         if session.destroyed.load(Ordering::SeqCst) {
@@ -3399,6 +3431,18 @@ impl AcpSessionPool {
                 return Err(err);
             }
         };
+
+        if let Some(label) = source_label {
+            let (engine, _, _) = session.snapshot_meta();
+            self.emit_event(
+                &session.session_id,
+                &engine,
+                AcpEvent::UserPrompt {
+                    text: text.to_string(),
+                    source_label: Some(label.to_string()),
+                },
+            );
+        }
 
         let user_seq = self.event_seq.fetch_add(1, Ordering::Relaxed);
         let now_ms = EventBus::now_ms();
@@ -3901,6 +3945,9 @@ impl AcpSessionPool {
         };
         session.destroyed.store(true, Ordering::SeqCst);
         session.turn_cancelled.store(true, Ordering::SeqCst);
+        if let Ok(mut g) = session.route_tx.lock() {
+            *g = None;
+        }
         if let Ok(mut g) = session.cancel_tx.lock() {
             if let Some(tx) = g.take() {
                 let _ = tx.send(());
@@ -3994,6 +4041,9 @@ impl AcpSessionPool {
         };
         for session in sessions {
             session.destroyed.store(true, Ordering::SeqCst);
+            if let Ok(mut g) = session.route_tx.lock() {
+                *g = None;
+            }
             if let Some(handle) = session.client.lock().await.take() {
                 handle.forwarder.abort();
                 let _ = handle.client.shutdown_ref().await;
@@ -4004,6 +4054,97 @@ impl AcpSessionPool {
             self.bus.acp_state().flush_session(&session.session_id);
         }
         self.bus.clear_in_app_acp_sessions();
+    }
+
+    fn ensure_route_worker(
+        &self,
+        session: &Arc<ManagedAcpSession>,
+    ) -> Result<tokio::sync::mpsc::UnboundedSender<QueuedRoutedPrompt>, BusError> {
+        let mut guard = session
+            .route_tx
+            .lock()
+            .map_err(|_| BusError::LockPoisoned)?;
+        if let Some(tx) = guard.as_ref() {
+            if !tx.is_closed() {
+                return Ok(tx.clone());
+            }
+        }
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<QueuedRoutedPrompt>();
+        let pool = self.clone();
+        let session_id = session.session_id.clone();
+        tokio::spawn(async move {
+            while let Some(item) = rx.recv().await {
+                if let Err(err) = pool
+                    .prompt_session_internal(
+                        &session_id,
+                        &item.text,
+                        None,
+                        item.source_label.as_deref(),
+                    )
+                    .await
+                {
+                    warn!(
+                        session_id = %session_id,
+                        error = %err,
+                        "routed ACP session prompt turn failed"
+                    );
+                }
+            }
+        });
+        *guard = Some(tx.clone());
+        Ok(tx)
+    }
+}
+
+#[async_trait::async_trait]
+impl AcpRouteDeliverer for AcpSessionPool {
+    async fn deliver_routed_prompt(
+        &self,
+        dispatch: &AcpRouteDispatchEvent,
+    ) -> Result<AcpRouteDeliveryOutcome, BusError> {
+        let target_id = dispatch.target_session_id.trim();
+        if target_id.is_empty() {
+            return Err(BusError::InvalidCanvas(
+                "target ACP session ID cannot be empty".into(),
+            ));
+        }
+
+        if let Some(record) = self.bus.store().get_acp_session(target_id)? {
+            if record.archived || record.archived_at.is_some() || !record.visible {
+                return Err(BusError::InvalidCanvas(format!(
+                    "ACP session '{target_id}' is archived"
+                )));
+            }
+        }
+
+        let session = self
+            .get_or_load_session(target_id)
+            .await
+            .map_err(|err| BusError::InvalidCanvas(err.to_string()))?;
+
+        if session.destroyed.load(Ordering::SeqCst) {
+            return Err(BusError::InvalidCanvas(format!(
+                "ACP session '{target_id}' has been destroyed"
+            )));
+        }
+
+        self.ensure_started(&session)
+            .await
+            .map_err(|err| BusError::InvalidCanvas(err.to_string()))?;
+
+        let tx = self.ensure_route_worker(&session)?;
+        tx.send(QueuedRoutedPrompt {
+            text: dispatch.rendered_prompt.clone(),
+            source_label: Some(dispatch.rule_name.clone()),
+        })
+        .map_err(|_| {
+            BusError::InvalidCanvas(format!("ACP session '{target_id}' route worker is closed"))
+        })?;
+
+        let (_, title, _) = session.snapshot_meta();
+        Ok(AcpRouteDeliveryOutcome {
+            target_session_label: Some(title),
+        })
     }
 }
 

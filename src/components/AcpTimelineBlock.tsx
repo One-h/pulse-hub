@@ -21,11 +21,20 @@ function formatToolStepStatusLabel(status: string, labels: AcpSessionLabels): st
   return status || labels.toolStepStatuses.completed;
 }
 
-export const AcpUserMessageBlock = React.memo<{ text: string }>(function AcpUserMessageBlock({
-  text,
-}) {
-  return <div className="acp-msg-user">{text}</div>;
-});
+export const AcpUserMessageBlock = React.memo<{ text: string; sourceLabel?: string }>(
+  function AcpUserMessageBlock({ text, sourceLabel }) {
+    return (
+      <div className="acp-msg-user">
+        {sourceLabel && (
+          <span className="acp-msg-user-source" title={sourceLabel}>
+            ⚡ {sourceLabel}
+          </span>
+        )}
+        <span>{text}</span>
+      </div>
+    );
+  },
+);
 
 export const AcpAssistantMessageBlock = React.memo<{ text: string }>(
   function AcpAssistantMessageBlock({ text }) {
@@ -215,7 +224,7 @@ function renderInnerBlock({
 }: AcpTimelineBlockProps): React.ReactNode {
   switch (block.kind) {
     case 'user':
-      return <AcpUserMessageBlock text={block.text} />;
+      return <AcpUserMessageBlock text={block.text} sourceLabel={block.sourceLabel} />;
     case 'assistant':
       return <AcpAssistantMessageBlock text={block.text} />;
     case 'thought_group':

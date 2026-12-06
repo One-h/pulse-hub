@@ -1,0 +1,19 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "RouteToAcpSessionAction",
+  "type": "object",
+  "properties": {
+    "enabled": {
+      "default": false,
+      "type": "boolean"
+    },
+    "promptTemplate": {
+      "default": "",
+      "type": "string"
+    },
+    "targetSessionId": {
+      "default": "",
+      "type": "string"
+    }
+  }
+}

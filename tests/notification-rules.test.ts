@@ -8,6 +8,7 @@ import {
   evaluatePreviewEventAgainstRules,
   extractPreviewJsonPath,
   filterRulesForTopics,
+  interpolatePreviewTemplate,
   isPresetInstalled,
   parseConditionInputValue,
   presetToNotificationRule,
@@ -18,6 +19,8 @@ import { SettingsModal } from '../src/components/SettingsModal';
 import { WidgetConfigModal } from '../src/components/WidgetConfigModal';
 import { I18nProvider } from '../src/i18n';
 import type {
+  AcpRoutingHistoryEntry,
+  AcpSessionCardRecord,
   NotificationHistoryEntry,
   NotificationRule,
   TopicSummary,
@@ -299,5 +302,230 @@ describe('L1: Notification Rule Engine Helpers, Presets & UI State Sync', () => 
     expect(canvasHtml).toContain('widget-frame-alert');
     expect(canvasHtml).toContain('data-alert-highlighted="true"');
     expect(canvasHtml).toContain('🔔 提醒 ×');
+  });
+
+  it('supports routeToAcpSession, dedupKey persistence across reloads, TTL expiry, and decoupled autoRoutingPaused', () => {
+    const store = new Map<string, string>();
+    const prevWindow = globalThis.window;
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      value: {
+        localStorage: {
+          getItem: (k: string) => store.get(k) ?? null,
+          setItem: (k: string, v: string) => {
+            store.set(k, v);
+          },
+        },
+      },
+    });
+
+    try {
+      const rule: NotificationRule = {
+        id: 'rule-acp-dedup',
+        name: 'Route Incident',
+        enabled: true,
+        topic: 'ops.incident',
+        matchMode: 'all',
+        conditions: [],
+        forSec: 0,
+        cooldownSec: 0,
+        dedupKeyTemplate: '{{issue.id}}',
+        dedupTtlSec: 60,
+        actions: {
+          osNotification: {
+            enabled: true,
+            title: 'Incident {{issue.id}}',
+            body: '{{summary}}',
+          },
+          routeToAcpSession: {
+            enabled: true,
+            targetSessionId: 'acp-ops-1',
+            promptTemplate: 'Triage {{issue.id}} ({{topic}}): {{payload}}',
+          },
+        },
+        sourceWidgetId: 'com.example.tracker',
+        createdAt: 1,
+        updatedAt: 1,
+      };
+
+      expect(
+        interpolatePreviewTemplate('Triage {{issue.id}}: {{payload}}', {
+          topic: 'ops.incident',
+          payload: { issue: { id: 'INC-7' }, apiToken: 'secret-val' },
+          ts: 1000,
+          source: 'push:http',
+        }),
+      ).toContain('[REDACTED]');
+
+      const runtime1 = createEmptyPreviewRuleRuntime();
+      const first = evaluatePreviewEventAgainstRules(
+        {
+          topic: 'ops.incident',
+          payload: { issue: { id: 'INC-7' }, summary: 'DB timeout', secretKey: 'xyz' },
+          ts: 10_000,
+          source: 'widget:com.example.tracker',
+        },
+        [rule],
+        { ...DEFAULT_NOTIFICATION_SETTINGS, notificationsMuted: false, autoRoutingPaused: false },
+        runtime1,
+        10_000,
+      );
+      expect(first.triggers).toHaveLength(1);
+      expect(first.acpDispatches).toHaveLength(1);
+      expect(first.acpDispatches[0].renderedPrompt).toContain('Triage INC-7 (ops.incident):');
+      expect(first.acpDispatches[0].renderedPrompt).toContain('[REDACTED]');
+
+      // Recreate runtime cleanly (simulating app restart): persisted dedup skips INC-7 within 60s TTL
+      const runtime2 = createEmptyPreviewRuleRuntime();
+      const second = evaluatePreviewEventAgainstRules(
+        {
+          topic: 'ops.incident',
+          payload: { issue: { id: 'INC-7' }, summary: 'DB timeout again' },
+          ts: 35_000,
+          source: 'widget:com.example.tracker',
+        },
+        [rule],
+        { ...DEFAULT_NOTIFICATION_SETTINGS, notificationsMuted: false, autoRoutingPaused: false },
+        runtime2,
+        35_000,
+      );
+      expect(second.triggers).toHaveLength(0);
+      expect(second.acpDispatches).toHaveLength(0);
+      expect(second.skippedRoutingEntries).toHaveLength(1);
+      expect(second.skippedRoutingEntries[0].status).toBe('dedup_skipped');
+      expect(second.skippedRoutingEntries[0].dedupKey).toBe('INC-7');
+
+      // Different dedup key triggers immediately while global autoRoutingPaused=true blocks ACP only (alerts continue!)
+      const pausedEval = evaluatePreviewEventAgainstRules(
+        {
+          topic: 'ops.incident',
+          payload: { issue: { id: 'INC-8' }, summary: 'CPU spike' },
+          ts: 40_000,
+          source: 'push:http',
+        },
+        [rule],
+        { ...DEFAULT_NOTIFICATION_SETTINGS, notificationsMuted: false, autoRoutingPaused: true },
+        runtime2,
+        40_000,
+      );
+      expect(pausedEval.triggers).toHaveLength(1);
+      expect(pausedEval.acpDispatches).toHaveLength(0);
+
+      // Muted alerts=true + autoRoutingPaused=false -> ACP route STILL fires while alerts stay silent!
+      const mutedEval = evaluatePreviewEventAgainstRules(
+        {
+          topic: 'ops.incident',
+          payload: { issue: { id: 'INC-9' }, summary: 'Disk alert' },
+          ts: 45_000,
+          source: 'push:http',
+        },
+        [rule],
+        { ...DEFAULT_NOTIFICATION_SETTINGS, notificationsMuted: true, autoRoutingPaused: false },
+        runtime2,
+        45_000,
+      );
+      expect(mutedEval.triggers).toHaveLength(0);
+      expect(mutedEval.acpDispatches).toHaveLength(1);
+
+      // Past TTL (10_000 + 60_000 = 70_000) -> INC-7 re-triggers cleanly!
+      const expiredEval = evaluatePreviewEventAgainstRules(
+        {
+          topic: 'ops.incident',
+          payload: { issue: { id: 'INC-7' }, summary: 'Recovered then regressed' },
+          ts: 75_000,
+          source: 'push:http',
+        },
+        [rule],
+        { ...DEFAULT_NOTIFICATION_SETTINGS, notificationsMuted: false, autoRoutingPaused: false },
+        runtime2,
+        75_000,
+      );
+      expect(expiredEval.acpDispatches).toHaveLength(1);
+
+      // Verify Settings SSR renders ACP routing controls, pause toggle, and routing log
+      const acpSession: AcpSessionCardRecord = {
+        sessionId: 'acp-ops-1',
+        canvasId: 'default',
+        title: 'Ops Triage',
+        engine: 'claude',
+        cwd: '/tmp/repo',
+        x: 80,
+        y: 80,
+        w: 440,
+        h: 360,
+        visible: true,
+        zIndex: 1,
+        status: 'idle',
+        createdAt: 1,
+        updatedAt: 1,
+      };
+      const routingLog: AcpRoutingHistoryEntry[] = [
+        {
+          id: 'rte-1',
+          ruleId: rule.id,
+          ruleName: rule.name,
+          topic: rule.topic,
+          sourceWidgetId: 'com.example.tracker',
+          targetSessionId: 'acp-ops-1',
+          targetSessionLabel: 'Ops Triage',
+          dedupKey: 'INC-7',
+          renderedPromptPreview: 'Triage INC-7 (ops.incident)',
+          status: 'dedup_skipped',
+          routedAt: 35_000,
+        },
+      ];
+      const html = renderToStaticMarkup(
+        React.createElement(
+          I18nProvider,
+          { locale: 'zh-CN' },
+          React.createElement(SettingsModal, {
+            open: true,
+            tab: 'notifications',
+            runtime: null,
+            activeTheme: THEMES.obsidian,
+            desktopSettings: DEFAULT_DESKTOP_SETTINGS,
+            hotkeyRegistered: true,
+            hotkeyError: null,
+            canvases: [{ id: 'default', name: '默认画布', sortOrder: 0 }],
+            agents: [],
+            agentPref: { selectedId: 'claude-code', customCommand: '', customArgs: '' },
+            installedWidgetIds: new Set<string>(),
+            galleryBusyId: null,
+            bundles: [],
+            acpSessions: [acpSession],
+            notificationRules: [rule],
+            notificationSettings: { notificationsMuted: false, autoRoutingPaused: true },
+            notificationHistory: [],
+            acpRoutingHistory: routingLog,
+            busTopics: [],
+            onSelectTab: vi.fn(),
+            onSelectTheme: vi.fn(),
+            onUpdateDesktopSettings: vi.fn().mockResolvedValue(true),
+            onSwitchCanvas: vi.fn(),
+            onCreateCanvas: vi.fn(),
+            onDeleteCanvas: vi.fn(),
+            onToggleWindowVisibility: vi.fn(),
+            onChangeAgentPref: vi.fn(),
+            onDisconnectAgent: vi.fn(),
+            onInstallBuiltinWidget: vi.fn().mockResolvedValue(undefined),
+            onInstallAllBuiltinWidgets: vi.fn().mockResolvedValue(undefined),
+            onRemoveBuiltinWidget: vi.fn().mockResolvedValue(undefined),
+            onWidgetInstalled: vi.fn(),
+            onSimulatePush: vi.fn(),
+            onNotify: vi.fn(),
+            onClose: vi.fn(),
+          }),
+        ),
+      );
+      expect(html).toContain('data-testid="notif-auto-routing-pause-switch"');
+      expect(html).toContain('data-testid="notif-routing-history-box"');
+      expect(html).toContain('Ops Triage');
+      expect(html).toContain('去重跳过');
+    } finally {
+      Object.defineProperty(globalThis, 'window', {
+        configurable: true,
+        value: prevWindow,
+      });
+    }
   });
 });

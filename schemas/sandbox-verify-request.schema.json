@@ -277,6 +277,16 @@
             }
           ]
         },
+        "routeToAcpSession": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RouteToAcpSessionAction"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "summonEdge": {
           "anyOf": [
             {
@@ -330,6 +340,18 @@
         },
         "cooldownSec": {
           "default": 300,
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "dedupKeyTemplate": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "dedupTtlSec": {
+          "default": 0,
           "type": "integer",
           "format": "uint64",
           "minimum": 0.0
@@ -392,6 +414,23 @@
         "canvas-worker",
         "html-sandbox"
       ]
+    },
+    "RouteToAcpSessionAction": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "default": false,
+          "type": "boolean"
+        },
+        "promptTemplate": {
+          "default": "",
+          "type": "string"
+        },
+        "targetSessionId": {
+          "default": "",
+          "type": "string"
+        }
+      }
     },
     "WidgetConfigFieldI18n": {
       "type": "object",
