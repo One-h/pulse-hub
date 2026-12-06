@@ -1,0 +1,65 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "HitlPresentRequest",
+  "type": "object",
+  "required": [
+    "title"
+  ],
+  "properties": {
+    "body": {
+      "default": {
+        "blocks": []
+      }
+    },
+    "cardId": {
+      "default": "",
+      "type": "string"
+    },
+    "dismissible": {
+      "default": true,
+      "type": "boolean"
+    },
+    "sourceAgent": {
+      "default": "external-agent",
+      "type": "string"
+    },
+    "status": {
+      "default": "running",
+      "allOf": [
+        {
+          "$ref": "#/definitions/HitlPresentStatus"
+        }
+      ]
+    },
+    "title": {
+      "type": "string"
+    },
+    "urgency": {
+      "default": "normal",
+      "allOf": [
+        {
+          "$ref": "#/definitions/HitlUrgency"
+        }
+      ]
+    }
+  },
+  "definitions": {
+    "HitlPresentStatus": {
+      "type": "string",
+      "enum": [
+        "running",
+        "success",
+        "warning",
+        "error"
+      ]
+    },
+    "HitlUrgency": {
+      "type": "string",
+      "enum": [
+        "silent",
+        "normal",
+        "attention"
+      ]
+    }
+  }
+}

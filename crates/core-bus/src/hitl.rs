@@ -1,0 +1,345 @@
+use crate::error::BusError;
+use crate::store::StateStore;
+use serde_json::json;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex as StdMutex};
+use std::time::Duration;
+use tokio::sync::{broadcast, oneshot};
+use uuid::Uuid;
+use widget_pkg::{
+    format_utc_timestamp_iso, now_epoch_ms, BusEvent, HitlAskCard, HitlAskRequest, HitlAskResult,
+    HitlAskStatus, HitlAskSubmission, HitlInboxSnapshot, HitlPresentCard, HitlPresentRequest,
+    HitlPresentStatus, HitlUrgency,
+};
+
+struct PendingAskEntry {
+    card: HitlAskCard,
+    tx: oneshot::Sender<HitlAskResult>,
+}
+
+struct HitlInner {
+    pending_asks: HashMap<String, PendingAskEntry>,
+    ephemeral_cards: HashMap<String, HitlPresentCard>,
+}
+
+/// Coordinates blocking `ui.ask` HITL requests (via independent oneshot channels) and
+/// non-blocking `ui.present` ephemeral cards, backed by SQLite audit logging.
+pub struct HitlCoordinator {
+    store: StateStore,
+    event_tx: broadcast::Sender<BusEvent>,
+    inner: StdMutex<HitlInner>,
+}
+
+struct PendingAskGuard {
+    coordinator: Arc<HitlCoordinator>,
+    request_id: String,
+    active: bool,
+}
+
+impl Drop for PendingAskGuard {
+    fn drop(&mut self) {
+        if self.active {
+            self.coordinator.cancel_ask_on_drop(&self.request_id);
+        }
+    }
+}
+
+fn urgency_rank(urgency: HitlUrgency) -> u8 {
+    match urgency {
+        HitlUrgency::Attention => 0,
+        HitlUrgency::Normal => 1,
+        HitlUrgency::Silent => 2,
+    }
+}
+
+fn build_snapshot(inner: &HitlInner) -> HitlInboxSnapshot {
+    let mut pending_asks: Vec<HitlAskCard> = inner
+        .pending_asks
+        .values()
+        .map(|entry| entry.card.clone())
+        .collect();
+    pending_asks.sort_by(|a, b| {
+        urgency_rank(a.urgency)
+            .cmp(&urgency_rank(b.urgency))
+            .then_with(|| a.created_at.cmp(&b.created_at))
+            .then_with(|| a.request_id.cmp(&b.request_id))
+    });
+
+    let mut ephemeral_cards: Vec<HitlPresentCard> =
+        inner.ephemeral_cards.values().cloned().collect();
+    ephemeral_cards.sort_by(|a, b| {
+        let a_running = a.status == HitlPresentStatus::Running;
+        let b_running = b.status == HitlPresentStatus::Running;
+        b_running
+            .cmp(&a_running)
+            .then_with(|| b.updated_at.cmp(&a.updated_at))
+            .then_with(|| a.card_id.cmp(&b.card_id))
+    });
+
+    let pending_ask_count = pending_asks.len();
+    let total_count = pending_ask_count + ephemeral_cards.len();
+    let has_attention = pending_asks
+        .iter()
+        .any(|c| c.urgency == HitlUrgency::Attention)
+        || ephemeral_cards
+            .iter()
+            .any(|c| c.urgency == HitlUrgency::Attention);
+
+    HitlInboxSnapshot {
+        pending_asks,
+        ephemeral_cards,
+        pending_ask_count,
+        total_count,
+        has_attention,
+    }
+}
+
+impl HitlCoordinator {
+    pub fn new(store: StateStore, event_tx: broadcast::Sender<BusEvent>) -> Self {
+        let _ = store.cancel_orphaned_hitl_asks(now_epoch_ms());
+        let active_cards = store.list_active_hitl_present_cards().unwrap_or_default();
+        let ephemeral_cards = active_cards
+            .into_iter()
+            .map(|c| (c.card_id.clone(), c))
+            .collect();
+
+        Self {
+            store,
+            event_tx,
+            inner: StdMutex::new(HitlInner {
+                pending_asks: HashMap::new(),
+                ephemeral_cards,
+            }),
+        }
+    }
+
+    pub fn snapshot(&self) -> HitlInboxSnapshot {
+        let guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        build_snapshot(&guard)
+    }
+
+    fn publish_snapshot(&self, snapshot: &HitlInboxSnapshot, source: &str) {
+        let payload = serde_json::to_value(snapshot).unwrap_or_else(|_| json!({}));
+        let _ = self.event_tx.send(BusEvent {
+            topic: "hub.hitl.updated".to_string(),
+            payload,
+            ts: now_epoch_ms(),
+            source: source.to_string(),
+        });
+    }
+
+    pub async fn ask(self: &Arc<Self>, req: HitlAskRequest) -> Result<HitlAskResult, BusError> {
+        let normalized = req.normalized()?;
+        let request_id = format!("ask-{}", Uuid::new_v4());
+        let created_at = now_epoch_ms();
+        let timeout_dur = Duration::from_secs_f64(normalized.timeout_sec);
+        let expires_at = created_at + timeout_dur.as_millis() as i64;
+
+        let card = HitlAskCard {
+            request_id: request_id.clone(),
+            title: normalized.title.clone(),
+            source_agent: normalized.source_agent.clone(),
+            urgency: normalized.urgency,
+            timeout_sec: normalized.timeout_sec,
+            body: normalized.body.clone(),
+            response: normalized.response.clone(),
+            created_at,
+            expires_at,
+        };
+        let req_json = serde_json::to_value(&normalized)?;
+
+        let (tx, mut rx) = oneshot::channel();
+        let snapshot = {
+            let mut guard = self.inner.lock().map_err(|_| BusError::LockPoisoned)?;
+            self.store.insert_hitl_ask(&card, &req_json)?;
+            guard.pending_asks.insert(
+                request_id.clone(),
+                PendingAskEntry {
+                    card: card.clone(),
+                    tx,
+                },
+            );
+            build_snapshot(&guard)
+        };
+        self.publish_snapshot(&snapshot, "hitl:ask");
+
+        let mut guard = PendingAskGuard {
+            coordinator: Arc::clone(self),
+            request_id: request_id.clone(),
+            active: true,
+        };
+
+        match tokio::time::timeout(timeout_dur, &mut rx).await {
+            Ok(Ok(result)) => {
+                guard.active = false;
+                Ok(result)
+            }
+            Ok(Err(_closed)) => {
+                guard.active = false;
+                Ok(HitlAskResult {
+                    request_id,
+                    status: HitlAskStatus::Dismissed,
+                    choice: None,
+                    values: HashMap::new(),
+                    comment: None,
+                    answered_at: format_utc_timestamp_iso(now_epoch_ms()),
+                })
+            }
+            Err(_elapsed) => {
+                let timeout_now = now_epoch_ms();
+                let maybe_snapshot = {
+                    let mut inner = self.inner.lock().map_err(|_| BusError::LockPoisoned)?;
+                    if inner.pending_asks.remove(&request_id).is_some() {
+                        Some(build_snapshot(&inner))
+                    } else {
+                        None
+                    }
+                };
+
+                guard.active = false;
+
+                if let Some(snap) = maybe_snapshot {
+                    let result = HitlAskResult {
+                        request_id: request_id.clone(),
+                        status: HitlAskStatus::Timeout,
+                        choice: None,
+                        values: HashMap::new(),
+                        comment: None,
+                        answered_at: format_utc_timestamp_iso(timeout_now),
+                    };
+                    let _ = self.store.resolve_hitl_ask(
+                        &request_id,
+                        "timeout",
+                        Some(&result),
+                        timeout_now,
+                    );
+                    self.publish_snapshot(&snap, "hitl:timeout");
+                    Ok(result)
+                } else if let Ok(result) = rx.try_recv() {
+                    Ok(result)
+                } else {
+                    Ok(HitlAskResult {
+                        request_id,
+                        status: HitlAskStatus::Timeout,
+                        choice: None,
+                        values: HashMap::new(),
+                        comment: None,
+                        answered_at: format_utc_timestamp_iso(timeout_now),
+                    })
+                }
+            }
+        }
+    }
+
+    fn cancel_ask_on_drop(&self, request_id: &str) {
+        let now = now_epoch_ms();
+        let maybe_snapshot = {
+            let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+            if inner.pending_asks.remove(request_id).is_some() {
+                Some(build_snapshot(&inner))
+            } else {
+                None
+            }
+        };
+
+        if let Some(snap) = maybe_snapshot {
+            let _ = self
+                .store
+                .resolve_hitl_ask(request_id, "cancelled", None, now);
+            self.publish_snapshot(&snap, "hitl:cancelled");
+        }
+    }
+
+    pub fn submit_ask_response(
+        &self,
+        submission: HitlAskSubmission,
+    ) -> Result<HitlAskResult, BusError> {
+        let now = now_epoch_ms();
+        let (result, tx, snap) = {
+            let mut inner = self.inner.lock().map_err(|_| BusError::LockPoisoned)?;
+            let Some(entry) = inner.pending_asks.get(&submission.request_id) else {
+                return Err(BusError::HitlNotFound(submission.request_id));
+            };
+
+            let result = submission.validate_against(&entry.card)?;
+            let status_str = match result.status {
+                HitlAskStatus::Answered => "answered",
+                HitlAskStatus::Dismissed => "dismissed",
+                HitlAskStatus::Timeout => "timeout",
+            };
+
+            self.store
+                .resolve_hitl_ask(&result.request_id, status_str, Some(&result), now)?;
+
+            let removed = inner
+                .pending_asks
+                .remove(&result.request_id)
+                .ok_or_else(|| BusError::HitlNotFound(result.request_id.clone()))?;
+            let snap = build_snapshot(&inner);
+            (result, removed.tx, snap)
+        };
+
+        let _ = tx.send(result.clone());
+        self.publish_snapshot(&snap, "hitl:respond");
+        Ok(result)
+    }
+
+    pub fn present(&self, req: HitlPresentRequest) -> Result<HitlPresentCard, BusError> {
+        let normalized = req.normalized(|| format!("present-{}", Uuid::new_v4()))?;
+        let now = now_epoch_ms();
+
+        let (card, snap) = {
+            let mut inner = self.inner.lock().map_err(|_| BusError::LockPoisoned)?;
+            let created_at = inner
+                .ephemeral_cards
+                .get(&normalized.card_id)
+                .map(|existing| existing.created_at)
+                .unwrap_or(now);
+
+            let card = HitlPresentCard {
+                card_id: normalized.card_id,
+                title: normalized.title,
+                source_agent: normalized.source_agent,
+                status: normalized.status,
+                urgency: normalized.urgency,
+                dismissible: normalized.dismissible,
+                body: normalized.body,
+                created_at,
+                updated_at: now,
+            };
+
+            self.store.upsert_hitl_present_card(&card)?;
+            inner
+                .ephemeral_cards
+                .insert(card.card_id.clone(), card.clone());
+            let snap = build_snapshot(&inner);
+            (card, snap)
+        };
+
+        self.publish_snapshot(&snap, "hitl:present");
+        Ok(card)
+    }
+
+    pub fn dismiss_present(&self, card_id: &str) -> Result<bool, BusError> {
+        let now = now_epoch_ms();
+        let (dismissed, maybe_snap) = {
+            let mut inner = self.inner.lock().map_err(|_| BusError::LockPoisoned)?;
+            let Some(existing) = inner.ephemeral_cards.get(card_id) else {
+                return Ok(false);
+            };
+            if !existing.dismissible {
+                return Err(BusError::HitlConflict(format!(
+                    "card '{card_id}' is marked dismissible=false"
+                )));
+            }
+            inner.ephemeral_cards.remove(card_id);
+            let _ = self.store.dismiss_hitl_present_card(card_id, now)?;
+            (true, Some(build_snapshot(&inner)))
+        };
+
+        if let Some(snap) = maybe_snap {
+            self.publish_snapshot(&snap, "hitl:dismiss");
+        }
+        Ok(dismissed)
+    }
+}
