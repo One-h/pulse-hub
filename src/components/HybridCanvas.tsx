@@ -1,6 +1,4 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { isLayoutVisibleOnCanvas } from '../canvas-runtime/canvasSync';
-import { hasConfigSchemaFields } from '../canvas-runtime/configSchema';
 import {
   clientRectToCanvasRect,
   computeGroupDragLayouts,
@@ -18,6 +16,8 @@ import {
   type Rect,
   type WidgetBounds,
 } from '../canvas-runtime/canvasInteraction';
+import { isLayoutVisibleOnCanvas } from '../canvas-runtime/canvasSync';
+import { hasConfigSchemaFields } from '../canvas-runtime/configSchema';
 import {
   computeResizedSize,
   panViewport,
@@ -25,10 +25,8 @@ import {
   type ViewportState,
   zoomViewportAt,
 } from '../canvas-runtime/Viewport';
-import type { AutoLayoutStrategy } from '../canvas-runtime/AutoLayout';
 import type {
   ActionSpec,
-  CanvasInfo,
   CanvasLayoutItem,
   WidgetBundleDto,
 } from '../generated/protocol';
@@ -49,25 +47,28 @@ export interface PulseSignal {
 interface HybridCanvasProps {
   activeCanvasId: string;
   bundles: WidgetBundleDto[];
-  canvases: CanvasInfo[];
   states: Record<string, Record<string, unknown>>;
   tokens: DesignTokens;
+  viewport: ViewportState;
+  toolMode: CanvasInteractionMode;
+  spaceHeld: boolean;
+  effectiveMode: CanvasInteractionMode;
   windowHidden: boolean;
   lowPower: boolean;
   pulseSignal: PulseSignal | null;
   runningActionKey: string | null;
+  onViewportChange: React.Dispatch<React.SetStateAction<ViewportState>>;
+  onChangeToolMode: (mode: CanvasInteractionMode) => void;
+  onSpaceHeldChange: (held: boolean) => void;
+  onSelectionCountChange?: (count: number) => void;
   onLayoutChange: (item: CanvasLayoutItem, options?: { persist?: boolean }) => void;
   onBatchLayoutChange?: (items: CanvasLayoutItem[], options?: { persist?: boolean }) => void;
-  onSwitchCanvas: (canvasId: string) => void;
-  onCreateCanvas: (name: string) => void;
   onOpenConfig: (bundle: WidgetBundleDto) => void;
   onTriggerAction: (bundle: WidgetBundleDto, action: ActionSpec) => void;
-  onAutoLayout: (strategy: AutoLayoutStrategy) => void;
   onRemixWidget: (target: TargetWidgetContext) => void;
   onRemoveFromCanvas: (widgetId: string) => void;
   onExportWidget: (widgetId: string) => void;
   onDeleteWidget: (widgetId: string) => void;
-  onOpenGallery: () => void;
 }
 
 type PointerGesture =
@@ -131,61 +132,32 @@ function isInteractiveElement(target: EventTarget | null): boolean {
   return Boolean(target.closest('button, a, input, textarea, select, [role="button"]'));
 }
 
-const SelectIcon: React.FC = () => (
-  <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-    <path
-      d="M3.2 2.2L12.8 8.3L8.3 9.4L10.6 13.4L8.9 14.3L6.6 10.3L3.5 12.8L3.2 2.2Z"
-      fill="currentColor"
-    />
-  </svg>
-);
-
-const HandIcon: React.FC = () => (
-  <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-    <path
-      d="M6.2 7.5V3.1C6.2 2.5 6.7 2 7.2 2C7.8 2 8.2 2.5 8.2 3.1V6.8M8.2 6.8V2.5C8.2 1.9 8.7 1.5 9.2 1.5C9.8 1.5 10.2 1.9 10.2 2.5V6.8M10.2 6.8V3.4C10.2 2.8 10.7 2.4 11.2 2.4C11.8 2.4 12.2 2.8 12.2 3.4V8.9C12.2 11.8 10.2 14 7.5 14C5.4 14 4 12.7 3.1 10.7L2.2 8.5C1.9 7.9 2.2 7.2 2.8 7C3.3 6.8 3.9 7 4.2 7.5L5.2 9.1V4.5C5.2 3.9 5.7 3.5 6.2 3.5"
-      stroke="currentColor"
-      strokeWidth="1.35"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-  </svg>
-);
-
 export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   activeCanvasId,
   bundles,
-  canvases,
   states,
   tokens,
+  viewport,
+  toolMode,
+  spaceHeld,
+  effectiveMode,
   windowHidden,
   lowPower,
   pulseSignal,
   runningActionKey,
+  onViewportChange,
+  onChangeToolMode,
+  onSpaceHeldChange,
+  onSelectionCountChange,
   onLayoutChange,
   onBatchLayoutChange,
-  onSwitchCanvas,
-  onCreateCanvas,
   onOpenConfig,
   onTriggerAction,
-  onAutoLayout,
   onRemixWidget,
   onRemoveFromCanvas,
   onExportWidget,
   onDeleteWidget,
-  onOpenGallery,
 }) => {
-  const [canvasMenuOpen, setCanvasMenuOpen] = useState(false);
-  const [newCanvasName, setNewCanvasName] = useState('');
-  const [layoutStrategy, setLayoutStrategy] = useState<AutoLayoutStrategy>('grid');
-  const [toolMode, setToolMode] = useState<CanvasInteractionMode>('select');
-  const [spaceHeld, setSpaceHeld] = useState(false);
-  const [viewport, setViewport] = useState<ViewportState>({
-    offsetX: 0,
-    offsetY: 0,
-    scale: 1,
-  });
-
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [isPanning, setIsPanning] = useState(false);
   const [isMarquee, setIsMarquee] = useState(false);
@@ -200,8 +172,6 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
     w: number;
     h: number;
   } | null>(null);
-
-  const effectiveMode: CanvasInteractionMode = toolMode === 'pan' || spaceHeld ? 'pan' : 'select';
 
   const visibleBundles = useMemo(
     () =>
@@ -226,10 +196,17 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   const detachListenersRef = useRef<(() => void) | null>(null);
   const rafRef = useRef<number>(0);
 
+  const onViewportChangeRef = useRef(onViewportChange);
+  onViewportChangeRef.current = onViewportChange;
+  const onChangeToolModeRef = useRef(onChangeToolMode);
+  onChangeToolModeRef.current = onChangeToolMode;
+  const onSpaceHeldChangeRef = useRef(onSpaceHeldChange);
+  onSpaceHeldChangeRef.current = onSpaceHeldChange;
   const onLayoutChangeRef = useRef(onLayoutChange);
   onLayoutChangeRef.current = onLayoutChange;
   const onBatchLayoutChangeRef = useRef(onBatchLayoutChange);
   onBatchLayoutChangeRef.current = onBatchLayoutChange;
+
   const viewportRef = useRef(viewport);
   viewportRef.current = viewport;
   const activeCanvasIdRef = useRef(activeCanvasId);
@@ -238,12 +215,10 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   visibleBundlesRef.current = visibleBundles;
   const selectedIdsRef = useRef(selectedIds);
   selectedIdsRef.current = selectedIds;
-  const effectiveModeRef = useRef(effectiveMode);
-  effectiveModeRef.current = effectiveMode;
+  const toolModeRef = useRef(toolMode);
+  toolModeRef.current = toolMode;
   const spaceHeldRef = useRef(spaceHeld);
   spaceHeldRef.current = spaceHeld;
-  const canvasMenuOpenRef = useRef(canvasMenuOpen);
-  canvasMenuOpenRef.current = canvasMenuOpen;
 
   const commitBatchLayouts = useCallback(
     (items: CanvasLayoutItem[], options?: { persist?: boolean }) => {
@@ -295,11 +270,10 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
     clearGestureVisuals();
   }, [clearGestureVisuals, unlockInteractionUi]);
 
-  // Clear active gestures, selection, and menu when switching canvases
+  // Clear active gestures and selection when switching canvases
   useEffect(() => {
     cancelActiveGesture();
     setSelectedIds(new Set());
-    setCanvasMenuOpen(false);
   }, [activeCanvasId, cancelActiveGesture]);
 
   // Prune selection if a card is removed or hidden from the active canvas
@@ -319,6 +293,10 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
     });
   }, [visibleIdSet]);
 
+  useEffect(() => {
+    onSelectionCountChange?.(selectedIds.size);
+  }, [selectedIds, onSelectionCountChange]);
+
   // Release body lock and window listeners on unmount
   useEffect(() => {
     return () => {
@@ -335,7 +313,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   useEffect(() => {
     if (windowHidden && spaceHeldRef.current) {
       spaceHeldRef.current = false;
-      setSpaceHeld(false);
+      onSpaceHeldChangeRef.current(false);
     }
   }, [windowHidden]);
 
@@ -343,7 +321,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
     const releaseSpace = () => {
       if (spaceHeldRef.current) {
         spaceHeldRef.current = false;
-        setSpaceHeld(false);
+        onSpaceHeldChangeRef.current(false);
       }
     };
 
@@ -365,14 +343,16 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
         e.preventDefault();
         if (!spaceHeldRef.current) {
           spaceHeldRef.current = true;
-          setSpaceHeld(true);
+          onSpaceHeldChangeRef.current(true);
         }
         return;
       }
 
       if (action.type === 'mode') {
         e.preventDefault();
-        setToolMode(action.mode);
+        if (toolModeRef.current !== action.mode) {
+          onChangeToolModeRef.current(action.mode);
+        }
         return;
       }
 
@@ -384,9 +364,6 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
         if (selectedIdsRef.current.size > 0) {
           setSelectedIds(new Set());
         }
-        if (canvasMenuOpenRef.current) {
-          setCanvasMenuOpen(false);
-        }
       }
     };
 
@@ -395,7 +372,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
         if (spaceHeldRef.current) {
           e.preventDefault();
           spaceHeldRef.current = false;
-          setSpaceHeld(false);
+          onSpaceHeldChangeRef.current(false);
         }
       }
     };
@@ -473,7 +450,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
           if (dx !== 0 || dy !== 0) {
             g.pendingDx = 0;
             g.pendingDy = 0;
-            setViewport((prev) => panViewport(prev, dx, dy));
+            onViewportChangeRef.current((prev) => panViewport(prev, dx, dy));
           }
           return;
         }
@@ -607,7 +584,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
             const finalDx = g.pendingDx + (e.clientX - g.lastX);
             const finalDy = g.pendingDy + (e.clientY - g.lastY);
             if (finalDx !== 0 || finalDy !== 0) {
-              setViewport((prev) => panViewport(prev, finalDx, finalDy));
+              onViewportChangeRef.current((prev) => panViewport(prev, finalDx, finalDy));
             }
           }
           setIsPanning(false);
@@ -677,13 +654,8 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
               g.shiftKey,
             );
             setMarqueeBox(null);
-          } else {
-            if (!g.shiftKey && selectedIdsRef.current.size > 0) {
-              setSelectedIds(new Set());
-            }
-            if (canvasMenuOpenRef.current) {
-              setCanvasMenuOpen(false);
-            }
+          } else if (!g.shiftKey && selectedIdsRef.current.size > 0) {
+            setSelectedIds(new Set());
           }
         }
       };
@@ -776,7 +748,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   const handleWheel: React.WheelEventHandler<HTMLDivElement> = (e) => {
     e.preventDefault();
     const factor = e.deltaY < 0 ? 1.08 : 0.92;
-    setViewport((prev) => zoomViewportAt(prev, factor, e.clientX, e.clientY));
+    onViewportChange((prev) => zoomViewportAt(prev, factor, e.clientX, e.clientY));
   };
 
   const startPanGesture = (e: React.PointerEvent<Element>, captureEl: Element | null) => {
@@ -796,7 +768,6 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   };
 
   const handleRootPointerDown: React.PointerEventHandler<HTMLDivElement> = (e) => {
-    // Middle mouse pan works in any mode and anywhere on canvas/cards
     if (e.button === 1) {
       startPanGesture(e, e.currentTarget);
       return;
@@ -808,7 +779,6 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
       return;
     }
 
-    // In Select mode, only empty canvas background begins marquee selection
     if (e.target === rootRef.current || e.target === stageRef.current) {
       beginGesture({
         kind: 'marquee',
@@ -839,9 +809,6 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
     }
   };
 
-  const activeCanvasName =
-    canvases.find((c) => c.id === activeCanvasId)?.name ?? '默认画布';
-
   const rootClassNames = [
     'hybrid-canvas-root',
     effectiveMode === 'pan' ? 'mode-pan' : 'mode-select',
@@ -851,6 +818,9 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   ]
     .filter(Boolean)
     .join(' ');
+
+  const cardPointerEventsEnabled =
+    effectiveMode === 'select' && !isMarquee && !dragPreview && !resizingPreview;
 
   return (
     <div
@@ -1039,6 +1009,13 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
                     tokens={tokens}
                     windowHidden={windowHidden}
                     lowPower={lowPower}
+                    pointerEventsEnabled={cardPointerEventsEnabled}
+                    onPointerAction={(actionId) => {
+                      const action = actions.find((a) => a.id === actionId);
+                      if (action) {
+                        onTriggerAction(bundle, action);
+                      }
+                    }}
                   />
                 ) : bundle.package.manifest.renderer === 'svg' ? (
                   <SvgCard title={bundle.package.manifest.name} state={widgetState} />
@@ -1121,183 +1098,9 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
 
       {visibleBundles.length === 0 && (
         <div className="canvas-empty-hint">
-          当前画布暂无卡片，点击下方 <strong>+ 添加卡片</strong> 放置已有卡片
+          当前画布暂无卡片，点击右下角 <strong>+ 添加卡片</strong> 放置或安装卡片
         </div>
       )}
-
-      <div className="canvas-zoom-dock" onPointerDown={(e) => e.stopPropagation()}>
-        <div className="canvas-dock-pill canvas-dock-primary">
-          <div className="canvas-mode-group" role="group" aria-label="画布交互模式">
-            <button
-              type="button"
-              data-canvas-mode-btn="select"
-              aria-pressed={effectiveMode === 'select'}
-              className={`zoom-btn mode-btn ${effectiveMode === 'select' ? 'active' : ''}`}
-              title="选择模式 (V)：选择卡片文字、框选与成组拖动（按住 Space 临时平移）"
-              onClick={(e) => {
-                e.currentTarget.blur();
-                setToolMode('select');
-              }}
-            >
-              <SelectIcon />
-              <span>选择</span>
-              <kbd>V</kbd>
-            </button>
-            <button
-              type="button"
-              data-canvas-mode-btn="pan"
-              aria-pressed={effectiveMode === 'pan'}
-              className={`zoom-btn mode-btn ${effectiveMode === 'pan' ? 'active' : ''}`}
-              title="抓手模式 (H)：点击画布或卡片任意位置直接平移"
-              onClick={(e) => {
-                e.currentTarget.blur();
-                setToolMode('pan');
-              }}
-            >
-              <HandIcon />
-              <span>抓手</span>
-              <kbd>H</kbd>
-            </button>
-          </div>
-
-          <span className="zoom-sep" />
-
-          <button
-            type="button"
-            className="zoom-btn"
-            title="缩小"
-            onClick={() => setViewport((v) => zoomViewportAt(v, 0.88, window.innerWidth / 2, window.innerHeight / 2))}
-          >
-            −
-          </button>
-          <span className="zoom-readout">{Math.round(viewport.scale * 100)}%</span>
-          <button
-            type="button"
-            className="zoom-btn"
-            title="放大"
-            onClick={() => setViewport((v) => zoomViewportAt(v, 1.12, window.innerWidth / 2, window.innerHeight / 2))}
-          >
-            +
-          </button>
-          <button
-            type="button"
-            className="zoom-btn zoom-reset"
-            title="重置画布视口"
-            onClick={() => setViewport({ offsetX: 0, offsetY: 0, scale: 1 })}
-          >
-            重置
-          </button>
-          <span className="zoom-sep" />
-          <span className="zoom-count" data-testid="selection-status">
-            {selectedIds.size > 0
-              ? `已选 ${selectedIds.size}/${visibleBundles.length}`
-              : `${visibleBundles.length} 张卡片`}
-          </span>
-        </div>
-
-        <div className="canvas-dock-pill canvas-dock-secondary">
-          {canvasMenuOpen && (
-            <div className="canvas-quick-popover" role="menu" aria-label="快速切换画布">
-              <div className="canvas-quick-header">
-                <span>快速切换画布</span>
-                <button
-                  type="button"
-                  className="icon-btn"
-                  onClick={() => setCanvasMenuOpen(false)}
-                  title="关闭"
-                >
-                  ✕
-                </button>
-              </div>
-              <div className="canvas-quick-list">
-                {canvases.map((c) => {
-                  const isSelected = c.id === activeCanvasId;
-                  return (
-                    <button
-                      key={c.id}
-                      type="button"
-                      role="menuitemradio"
-                      aria-checked={isSelected}
-                      className={`canvas-quick-item ${isSelected ? 'active' : ''}`}
-                      onClick={() => {
-                        onSwitchCanvas(c.id);
-                        setCanvasMenuOpen(false);
-                      }}
-                    >
-                      <span>{c.name}</span>
-                      {isSelected && <span className="theme-active-pill">当前</span>}
-                    </button>
-                  );
-                })}
-              </div>
-              <form
-                className="canvas-quick-create"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const name = newCanvasName.trim();
-                  if (!name) return;
-                  onCreateCanvas(name);
-                  setNewCanvasName('');
-                  setCanvasMenuOpen(false);
-                }}
-              >
-                <input
-                  value={newCanvasName}
-                  onChange={(e) => setNewCanvasName(e.target.value)}
-                  placeholder="新画布名称…"
-                  aria-label="新画布名称"
-                />
-                <button type="submit" className="primary-btn" disabled={!newCanvasName.trim()}>
-                  新建
-                </button>
-              </form>
-            </div>
-          )}
-
-          <button
-            type="button"
-            className={`zoom-btn canvas-pill-btn ${canvasMenuOpen ? 'active' : ''}`}
-            title="快速切换画布（托盘右键菜单亦可切换）"
-            onClick={() => setCanvasMenuOpen((prev) => !prev)}
-          >
-            <span>{activeCanvasName}</span>
-            <span className="canvas-pill-caret">▾</span>
-          </button>
-          <span className="zoom-sep" />
-          <button
-            type="button"
-            className="zoom-btn zoom-btn-accent"
-            title="浏览并一键安装内置示例卡片"
-            onClick={onOpenGallery}
-          >
-            + 示例卡片
-          </button>
-          <span className="zoom-sep" />
-          <div className="layout-pill-group">
-            {(
-              [
-                ['grid', '网格'],
-                ['masonry', '瀑布'],
-                ['focus', '聚焦'],
-              ] as const
-            ).map(([strat, label]) => (
-              <button
-                key={strat}
-                type="button"
-                className={`zoom-btn zoom-reset ${layoutStrategy === strat ? 'active' : ''}`}
-                title={`一键${label}布局`}
-                onClick={() => {
-                  setLayoutStrategy(strat);
-                  onAutoLayout(strat);
-                  setViewport({ offsetX: 0, offsetY: 0, scale: 1 });
-                }}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
     </div>
   );
 };
