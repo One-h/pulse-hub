@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+async-trait.workspace = true
 axum.workspace = true
 core-bus = { path = "../core-bus" }
 serde.workspace = true
@@ -14,3 +15,7 @@ tokio.workspace = true
 tracing.workspace = true
 uuid.workspace = true
 widget-pkg = { path = "../widget-pkg" }
+
+[dev-dependencies]
+futures-util.workspace = true
+tokio-tungstenite = "0.29"

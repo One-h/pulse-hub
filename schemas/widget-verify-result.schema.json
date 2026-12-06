@@ -1,0 +1,63 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "WidgetVerifyResult",
+  "type": "object",
+  "required": [
+    "frameDurationMs",
+    "id",
+    "passed",
+    "valid",
+    "withinFrameBudget"
+  ],
+  "properties": {
+    "frameDurationMs": {
+      "type": "number",
+      "format": "double"
+    },
+    "id": {
+      "type": "string"
+    },
+    "logicDurationMs": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "format": "double"
+    },
+    "needsNextFrame": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "passed": {
+      "type": "boolean"
+    },
+    "runtimeError": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "sandboxExecuted": {
+      "default": false,
+      "type": "boolean"
+    },
+    "staticPassed": {
+      "default": false,
+      "type": "boolean"
+    },
+    "valid": {
+      "type": "boolean"
+    },
+    "warning": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "withinFrameBudget": {
+      "type": "boolean"
+    }
+  }
+}

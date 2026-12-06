@@ -41,7 +41,9 @@ export function runLogicInSandbox(
         type?: 'started' | 'result';
         ok?: boolean;
         nextState?: Record<string, unknown>;
+        durationMs?: number;
         error?: string;
+        stack?: string;
       }>,
     ) => {
       if (ev.data.requestId !== requestId) return;

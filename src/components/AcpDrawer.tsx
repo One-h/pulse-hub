@@ -3,9 +3,11 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { RuntimeInfo } from '../generated/protocol';
 import {
+  buildTargetedAgentPrompt,
   resolveActiveAgentSpec,
   type AgentPreference,
   type DetectedAcpAgent,
+  type TargetWidgetContext,
 } from '../theme/agentConfig';
 
 interface AcpStatusDto {
@@ -33,6 +35,8 @@ interface AcpDrawerProps {
   runtime: RuntimeInfo | null;
   agents: DetectedAcpAgent[];
   agentPref: AgentPreference;
+  targetWidget: TargetWidgetContext | null;
+  onClearTarget: () => void;
   onChangeAgentPref: (pref: AgentPreference) => void;
   onOpenSettings: () => void;
   onClose: () => void;
@@ -43,6 +47,8 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
   runtime,
   agents,
   agentPref,
+  targetWidget,
+  onClearTarget,
   onChangeAgentPref,
   onOpenSettings,
   onClose,
@@ -54,6 +60,7 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const connectPromiseRef = useRef<Promise<boolean> | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
 
   const activeSpec = resolveActiveAgentSpec(agents, agentPref);
   const installedAgents = agents.filter((a) => a.installed);
@@ -150,14 +157,39 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
+  useEffect(() => {
+    if (open) {
+      window.requestAnimationFrame(() => inputRef.current?.focus());
+    }
+  }, [open, targetWidget?.widgetId]);
+
   if (!open) return null;
+
+  const suggestions = targetWidget
+    ? targetWidget.renderer === 'canvas-worker'
+      ? [
+          '把波形改成柱状图',
+          '增加阈值告警呼吸光效',
+          '改成圆环仪表盘动效',
+        ]
+      : targetWidget.renderer === 'svg'
+        ? ['添加渐变光环与平滑过渡动效', '增加状态趋势图标与峰值标注']
+        : ['补充峰值统计与告警状态徽章', '优化指标排版与可读性']
+    : [
+        '创建一个监控本地服务的动态脉冲卡片',
+        '把 Pulse Radar 卡片改成圆环仪表盘动效',
+        '查看当前画布上的所有卡片和主题数据',
+      ];
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = promptText.trim();
     if (!trimmed || sending) return;
 
-    setMessages((prev) => [...prev, { role: 'user', text: trimmed }]);
+    const displayPrompt = targetWidget ? `[@${targetWidget.name}] ${trimmed}` : trimmed;
+    const wirePrompt = buildTargetedAgentPrompt(trimmed, targetWidget);
+
+    setMessages((prev) => [...prev, { role: 'user', text: displayPrompt }]);
     setPromptText('');
 
     if (!runtime) {
@@ -172,7 +204,7 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
     try {
       const ok = await ensureConnected(false);
       if (!ok) return;
-      await invoke<unknown>('acp_prompt', { text: trimmed });
+      await invoke<unknown>('acp_prompt', { text: wirePrompt });
     } catch (err) {
       setConnState('idle');
       setMessages((prev) => [
@@ -230,24 +262,51 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
         </div>
       </div>
 
+      {targetWidget && (
+        <div className="acp-target-banner" data-testid="acp-target-banner">
+          <div className="acp-target-meta">
+            <span className="acp-target-badge">定向修改</span>
+            <strong className="acp-target-name">{targetWidget.name}</strong>
+            <span className="widget-kind-tag">{targetWidget.renderer}</span>
+          </div>
+          <div className="acp-target-row">
+            <code className="acp-target-id">{targetWidget.widgetId}</code>
+            <button
+              type="button"
+              className="icon-btn"
+              title="清除目标卡片上下文"
+              aria-label="清除目标卡片上下文"
+              onClick={onClearTarget}
+            >
+              ×
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="acp-messages">
         {messages.length === 0 ? (
           <div className="acp-empty-state">
-            <div className="acp-empty-title">直接告诉 Agent 你想在画布上看到什么</div>
+            <div className="acp-empty-title">
+              {targetWidget
+                ? `正在修改「${targetWidget.name}」`
+                : '直接告诉 Agent 你想在画布上看到什么'}
+            </div>
             <div className="acp-empty-hint">
-              已自动接入本地 MCP 工具，无需手动连接。例如：
+              {targetWidget
+                ? '已自动附带该卡片 ID 与渲染器上下文，并在写入前经过沙箱试跑校验。例如：'
+                : '已自动接入本地 MCP 工具，无需手动连接。例如：'}
             </div>
             <div className="acp-suggestions">
-              {[
-                '创建一个监控本地服务的动态脉冲卡片',
-                '把 Pulse Radar 卡片改成圆环仪表盘动效',
-                '查看当前画布上的所有卡片和主题数据',
-              ].map((s) => (
+              {suggestions.map((s) => (
                 <button
                   key={s}
                   type="button"
                   className="chip-btn"
-                  onClick={() => setPromptText(s)}
+                  onClick={() => {
+                    setPromptText(s);
+                    inputRef.current?.focus();
+                  }}
                 >
                   {s}
                 </button>
@@ -266,9 +325,16 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
 
       <form className="acp-input-form" onSubmit={(e) => void handleSend(e)}>
         <input
+          ref={inputRef}
           value={promptText}
           onChange={(e) => setPromptText(e.target.value)}
-          placeholder={sending ? 'Agent 处理中…' : '输入指令，回车直接执行…'}
+          placeholder={
+            sending
+              ? 'Agent 处理中…'
+              : targetWidget
+                ? `告诉 Agent 如何修改「${targetWidget.name}」…`
+                : '输入指令，回车直接执行…'
+          }
           disabled={sending}
         />
         <button type="submit" className="primary-btn" disabled={sending || !promptText.trim()}>

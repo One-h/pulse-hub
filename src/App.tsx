@@ -27,6 +27,7 @@ import {
   upsertCanvasLayoutMap,
 } from './canvas-runtime/canvasSync';
 import { resolveWidgetConfig } from './canvas-runtime/configSchema';
+import { verifyWidgetInSandbox } from './canvas-runtime/SandboxVerifier';
 import { runLogicInSandbox } from './canvas-runtime/WorkerHost';
 import { AcpDrawer } from './components/AcpDrawer';
 import {
@@ -45,6 +46,7 @@ import type {
   CanvasLayoutItem,
   DesktopSettings,
   RuntimeInfo,
+  SandboxVerifyRequest,
   WidgetBundleDto,
   WidgetPackage,
 } from './generated/protocol';
@@ -53,6 +55,7 @@ import {
   saveAgentPreference,
   type AgentPreference,
   type DetectedAcpAgent,
+  type TargetWidgetContext,
 } from './theme/agentConfig';
 import {
   applyFramelessGlassToDom,
@@ -102,6 +105,8 @@ function formatActionResponseSummary(response: unknown): string {
 export const App: React.FC = () => {
   const [themeId, setThemeId] = useState<ThemeId>(() => loadSavedThemeId());
   const activeTheme = THEMES[themeId];
+  const activeThemeRef = useRef(activeTheme);
+  activeThemeRef.current = activeTheme;
 
   const [runtime, setRuntime] = useState<RuntimeInfo | null>(null);
   const [canvases, setCanvases] = useState<CanvasInfo[]>(() =>
@@ -146,6 +151,7 @@ export const App: React.FC = () => {
   const [agentPref, setAgentPref] = useState<AgentPreference>(() => loadAgentPreference());
 
   const [acpOpen, setAcpOpen] = useState(false);
+  const [targetWidget, setTargetWidget] = useState<TargetWidgetContext | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('appearance');
   const [galleryBusyId, setGalleryBusyId] = useState<string | null>(null);
@@ -237,6 +243,20 @@ export const App: React.FC = () => {
     },
     [commitDesktopSettingsState],
   );
+
+  const toggleAcpDrawer = () => {
+    setAcpOpen((prev) => {
+      if (prev) {
+        setTargetWidget(null);
+      }
+      return !prev;
+    });
+  };
+
+  const handleRemixWidget = (target: TargetWidgetContext) => {
+    setTargetWidget(target);
+    setAcpOpen(true);
+  };
 
   useEffect(() => {
     applyThemeTokensToDom(activeTheme);
@@ -458,7 +478,7 @@ export const App: React.FC = () => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        setAcpOpen((prev) => !prev);
+        toggleAcpDrawer();
       } else if ((e.metaKey || e.ctrlKey) && e.key === ',') {
         e.preventDefault();
         setSettingsOpen((prev) => !prev);
@@ -524,7 +544,24 @@ export const App: React.FC = () => {
 
         ws = new WebSocket(info.wsUrl);
         ws.onmessage = async (msg) => {
-          const event = JSON.parse(String(msg.data)) as BusEvent;
+          const parsed = JSON.parse(String(msg.data)) as
+            | BusEvent
+            | ({ type: 'widget.verify.request' } & SandboxVerifyRequest);
+          if ('type' in parsed && parsed.type === 'widget.verify.request') {
+            const verifyResult = await verifyWidgetInSandbox(parsed, activeThemeRef.current);
+            if (ws && ws.readyState === WebSocket.OPEN) {
+              ws.send(
+                JSON.stringify({
+                  type: 'widget.verify.result',
+                  requestId: parsed.requestId,
+                  result: verifyResult,
+                }),
+              );
+            }
+            return;
+          }
+
+          const event = parsed as BusEvent;
           if (event.topic === 'hub.canvas.updated') {
             await loadCanvases();
             await loadWidgets();
@@ -1243,7 +1280,7 @@ export const App: React.FC = () => {
           <button
             type="button"
             className={`dock-btn dock-btn-primary ${acpOpen ? 'active' : ''}`}
-            onClick={() => setAcpOpen((prev) => !prev)}
+            onClick={toggleAcpDrawer}
             title="呼出 Agent (⌘K)"
           >
             Agent <kbd>⌘K</kbd>
@@ -1281,6 +1318,7 @@ export const App: React.FC = () => {
         onOpenConfig={(bundle) => setConfigTargetId(bundle.package.manifest.id)}
         onTriggerAction={handleTriggerAction}
         onAutoLayout={(s) => void handleAutoLayout(s)}
+        onRemixWidget={handleRemixWidget}
         onRemoveFromCanvas={(id) => void handleRemoveFromCanvas(id)}
         onExportWidget={(id) => void handleExportWidget(id)}
         onDeleteWidget={(id) => void handleDeleteWidget(id)}
@@ -1322,9 +1360,14 @@ export const App: React.FC = () => {
         runtime={runtime}
         agents={agents}
         agentPref={agentPref}
+        targetWidget={targetWidget}
+        onClearTarget={() => setTargetWidget(null)}
         onChangeAgentPref={handleUpdateAgentPref}
         onOpenSettings={() => openSettingsAt('agent')}
-        onClose={() => setAcpOpen(false)}
+        onClose={() => {
+          setAcpOpen(false);
+          setTargetWidget(null);
+        }}
       />
 
       <SettingsModal
