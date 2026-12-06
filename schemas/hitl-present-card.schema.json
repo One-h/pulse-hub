@@ -1,0 +1,64 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "HitlPresentCard",
+  "type": "object",
+  "required": [
+    "body",
+    "cardId",
+    "createdAt",
+    "dismissible",
+    "sourceAgent",
+    "status",
+    "title",
+    "updatedAt",
+    "urgency"
+  ],
+  "properties": {
+    "body": true,
+    "cardId": {
+      "type": "string"
+    },
+    "createdAt": {
+      "type": "integer",
+      "format": "int64"
+    },
+    "dismissible": {
+      "type": "boolean"
+    },
+    "sourceAgent": {
+      "type": "string"
+    },
+    "status": {
+      "$ref": "#/definitions/HitlPresentStatus"
+    },
+    "title": {
+      "type": "string"
+    },
+    "updatedAt": {
+      "type": "integer",
+      "format": "int64"
+    },
+    "urgency": {
+      "$ref": "#/definitions/HitlUrgency"
+    }
+  },
+  "definitions": {
+    "HitlPresentStatus": {
+      "type": "string",
+      "enum": [
+        "running",
+        "success",
+        "warning",
+        "error"
+      ]
+    },
+    "HitlUrgency": {
+      "type": "string",
+      "enum": [
+        "silent",
+        "normal",
+        "attention"
+      ]
+    }
+  }
+}

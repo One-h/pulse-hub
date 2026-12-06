@@ -1,4 +1,5 @@
 use crate::error::BusError;
+use crate::hitl::HitlCoordinator;
 use crate::proxy::NetworkProxy;
 use crate::store::StateStore;
 use serde::{Deserialize, Serialize};
@@ -181,6 +182,7 @@ pub struct EventBus {
     poll_handles: Arc<RwLock<HashMap<String, Vec<JoinHandle<()>>>>>,
     runtime_handle: Arc<RwLock<Option<Handle>>>,
     verify_broker: Arc<SandboxVerifyBroker>,
+    hitl: Arc<HitlCoordinator>,
 }
 
 impl EventBus {
@@ -198,6 +200,7 @@ impl EventBus {
         handle: Option<Handle>,
     ) -> Self {
         let (tx, _) = broadcast::channel(512);
+        let hitl = Arc::new(HitlCoordinator::new(store.clone(), tx.clone()));
         Self {
             tx,
             samples: Arc::new(RwLock::new(HashMap::new())),
@@ -208,6 +211,7 @@ impl EventBus {
             poll_handles: Arc::new(RwLock::new(HashMap::new())),
             runtime_handle: Arc::new(RwLock::new(handle)),
             verify_broker: Arc::new(SandboxVerifyBroker::new()),
+            hitl,
         }
     }
 
@@ -240,6 +244,10 @@ impl EventBus {
 
     pub fn verify_broker(&self) -> &Arc<SandboxVerifyBroker> {
         &self.verify_broker
+    }
+
+    pub fn hitl(&self) -> &Arc<HitlCoordinator> {
+        &self.hitl
     }
 
     pub async fn verify_in_frontend(

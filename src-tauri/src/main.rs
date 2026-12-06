@@ -75,7 +75,10 @@ fn main() {
             commands::acp_status,
             commands::acp_connect,
             commands::acp_prompt,
-            commands::acp_disconnect
+            commands::acp_disconnect,
+            commands::list_hitl_cards,
+            commands::submit_hitl_response,
+            commands::dismiss_hitl_present_card
         ])
         .build(tauri::generate_context!())
         .expect("error while building Pulse Hub");

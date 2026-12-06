@@ -1,3 +1,6 @@
+pub mod hitl;
+pub use hitl::*;
+
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -55,6 +58,8 @@ pub const CARD_FRAME_BORDER_PX: f64 = 2.0;
 pub enum WidgetPkgError {
     #[error("invalid manifest: {0}")]
     InvalidManifest(String),
+    #[error("invalid HITL payload: {0}")]
+    InvalidHitl(String),
     #[error("network permission violation: {0}")]
     NetworkPermissionDenied(String),
     #[error("command permission violation: {0}")]

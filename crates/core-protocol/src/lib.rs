@@ -22,8 +22,9 @@ mod tests {
     use serde_json::json;
     use std::sync::{Arc, Mutex};
     use widget_pkg::{
-        ActionSpec, RendererKind, SandboxVerifyRequest, WidgetManifest, WidgetPackage,
-        WidgetPermissions, WidgetSize, WidgetVerifyResult,
+        ActionSpec, HitlAskStatus, HitlAskSubmission, HitlPresentStatus, RendererKind,
+        SandboxVerifyRequest, WidgetManifest, WidgetPackage, WidgetPermissions, WidgetSize,
+        WidgetVerifyResult,
     };
 
     struct StubVerifier {
@@ -787,5 +788,281 @@ mod tests {
             .get_widget("com.pulsehub.html-mcp")
             .expect("db")
             .is_some());
+    }
+
+    #[tokio::test]
+    async fn mcp_exposes_ui_ask_and_ui_present_and_handles_concurrent_timeout_dismiss_and_upsert() {
+        let (mcp, bus) = test_mcp_server();
+
+        // 1. tools/list exposes ui.ask and ui.present schemas
+        let tools_resp = mcp
+            .handle_rpc(JsonRpcRequest {
+                jsonrpc: "2.0".into(),
+                id: Some(json!(1)),
+                method: "tools/list".into(),
+                params: json!({}),
+            })
+            .await;
+        assert!(tools_resp.error.is_none());
+        let tools = tools_resp.result.expect("tools")["tools"]
+            .as_array()
+            .expect("arr")
+            .clone();
+        let ask_tool = tools
+            .iter()
+            .find(|t| t["name"] == "ui.ask")
+            .expect("ui.ask schema");
+        let present_tool = tools
+            .iter()
+            .find(|t| t["name"] == "ui.present")
+            .expect("ui.present schema");
+        assert!(ask_tool["inputSchema"]["properties"]["response"].is_object());
+        assert!(present_tool["inputSchema"]["properties"]["cardId"].is_object());
+
+        // 2. Concurrent ui.ask calls (choice + form) resolve independently
+        let mcp_a = mcp.clone();
+        let ask_a = tokio::spawn(async move {
+            mcp_a
+                .handle_rpc(JsonRpcRequest {
+                    jsonrpc: "2.0".into(),
+                    id: Some(json!(101)),
+                    method: "tools/call".into(),
+                    params: json!({
+                        "name": "ui.ask",
+                        "arguments": {
+                            "title": "Confirm production replica change",
+                            "sourceAgent": "codex",
+                            "urgency": "attention",
+                            "timeoutSec": 15,
+                            "body": { "blocks": [{ "type": "markdown", "content": "Promote **replica-2**?" }] },
+                            "response": {
+                                "kind": "choice",
+                                "options": [
+                                    { "id": "approve", "label": "Approve", "tone": "primary" },
+                                    { "id": "reject", "label": "Cancel", "tone": "danger" }
+                                ],
+                                "allowComment": true
+                            }
+                        }
+                    }),
+                })
+                .await
+        });
+
+        let mcp_b = mcp.clone();
+        let ask_b = tokio::spawn(async move {
+            mcp_b
+                .handle_rpc(JsonRpcRequest {
+                    jsonrpc: "2.0".into(),
+                    id: Some(json!(102)),
+                    method: "tools/call".into(),
+                    params: json!({
+                        "name": "ui.ask",
+                        "arguments": {
+                            "title": "Rollback parameters",
+                            "sourceAgent": "claude-code",
+                            "urgency": "normal",
+                            "timeoutSec": 15,
+                            "response": {
+                                "kind": "form",
+                                "fields": [
+                                    { "id": "target", "label": "Target", "type": "select", "required": true, "options": ["canary", "all"] },
+                                    { "id": "notify", "label": "Notify Slack", "type": "boolean", "defaultValue": true }
+                                ]
+                            }
+                        }
+                    }),
+                })
+                .await
+        });
+
+        for _ in 0..40 {
+            if bus.hitl().snapshot().pending_ask_count == 2 {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        let snap = bus.hitl().snapshot();
+        assert_eq!(snap.pending_ask_count, 2);
+        let codex_id = snap
+            .pending_asks
+            .iter()
+            .find(|c| c.source_agent == "codex")
+            .expect("codex card")
+            .request_id
+            .clone();
+        let claude_id = snap
+            .pending_asks
+            .iter()
+            .find(|c| c.source_agent == "claude-code")
+            .expect("claude card")
+            .request_id
+            .clone();
+
+        // Dismiss claude card, answer codex card
+        bus.hitl()
+            .submit_ask_response(HitlAskSubmission {
+                request_id: claude_id,
+                status: HitlAskStatus::Dismissed,
+                choice: None,
+                values: std::collections::HashMap::new(),
+                comment: None,
+            })
+            .expect("dismiss claude");
+        let resp_b = ask_b.await.expect("join b");
+        let sc_b = &resp_b.result.expect("res b")["structuredContent"];
+        assert_eq!(sc_b["status"], "dismissed");
+
+        bus.hitl()
+            .submit_ask_response(HitlAskSubmission {
+                request_id: codex_id,
+                status: HitlAskStatus::Answered,
+                choice: Some("approve".into()),
+                values: std::collections::HashMap::new(),
+                comment: Some("Approved after dry run".into()),
+            })
+            .expect("answer codex");
+        let resp_a = ask_a.await.expect("join a");
+        let sc_a = &resp_a.result.expect("res a")["structuredContent"];
+        assert_eq!(sc_a["status"], "answered");
+        assert_eq!(sc_a["choice"], "approve");
+        assert_eq!(sc_a["comment"], "Approved after dry run");
+
+        // 3. Timeout returns status='timeout' cleanly without hanging
+        let timeout_resp = mcp
+            .handle_rpc(JsonRpcRequest {
+                jsonrpc: "2.0".into(),
+                id: Some(json!(103)),
+                method: "tools/call".into(),
+                params: json!({
+                    "name": "ui.ask",
+                    "arguments": {
+                        "title": "Ephemeral timeout test",
+                        "timeoutSec": 0.08
+                    }
+                }),
+            })
+            .await;
+        assert!(timeout_resp.error.is_none());
+        assert_eq!(
+            timeout_resp.result.expect("timeout res")["structuredContent"]["status"],
+            "timeout"
+        );
+
+        // 4. ui.present idempotent create/update & dismissal
+        let p1 = mcp
+            .handle_rpc(JsonRpcRequest {
+                jsonrpc: "2.0".into(),
+                id: Some(json!(104)),
+                method: "tools/call".into(),
+                params: json!({
+                    "name": "ui.present",
+                    "arguments": {
+                        "cardId": "ci-pipeline-88",
+                        "title": "Running Cargo Workspace Suite",
+                        "sourceAgent": "agy",
+                        "status": "running",
+                        "dismissible": false,
+                        "body": { "blocks": [{ "type": "progress", "label": "Crates", "value": 50 }] }
+                    }
+                }),
+            })
+            .await;
+        assert!(p1.error.is_none());
+        let p2 = mcp
+            .handle_rpc(JsonRpcRequest {
+                jsonrpc: "2.0".into(),
+                id: Some(json!(105)),
+                method: "tools/call".into(),
+                params: json!({
+                    "name": "ui.present",
+                    "arguments": {
+                        "cardId": "ci-pipeline-88",
+                        "title": "Cargo Suite Passed",
+                        "sourceAgent": "agy",
+                        "status": "success",
+                        "dismissible": true,
+                        "body": { "blocks": [{ "type": "progress", "label": "Crates", "value": 100 }] }
+                    }
+                }),
+            })
+            .await;
+        assert!(p2.error.is_none());
+        let cards = bus.hitl().snapshot().ephemeral_cards;
+        assert_eq!(cards.len(), 1);
+        assert_eq!(cards[0].status, HitlPresentStatus::Success);
+        assert!(bus
+            .hitl()
+            .dismiss_present("ci-pipeline-88")
+            .expect("dismiss"));
+        assert!(bus.hitl().snapshot().ephemeral_cards.is_empty());
+    }
+
+    #[tokio::test]
+    async fn mcp_http_client_disconnect_removes_stale_ui_ask_card_from_tray() {
+        use tokio::io::AsyncWriteExt;
+
+        let (mcp, bus) = test_mcp_server();
+        let (listener, addr) = core_bus::bind_local_listener(0).await.expect("bind mcp");
+        let app = build_mcp_router(mcp);
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+
+        let payload = json!({
+            "jsonrpc": "2.0",
+            "id": 999,
+            "method": "tools/call",
+            "params": {
+                "name": "ui.ask",
+                "arguments": {
+                    "title": "Stale disconnected prompt",
+                    "sourceAgent": "opencode",
+                    "timeoutSec": 60
+                }
+            }
+        })
+        .to_string();
+
+        let mut stream = tokio::net::TcpStream::connect(addr)
+            .await
+            .expect("connect tcp");
+        let req = format!(
+            "POST /mcp HTTP/1.1\r\nHost: {addr}\r\nAuthorization: Bearer mcp-tok\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{payload}",
+            payload.len()
+        );
+        stream.write_all(req.as_bytes()).await.expect("write req");
+        stream.flush().await.expect("flush req");
+
+        // Wait until card registers in coordinator
+        for _ in 0..50 {
+            if bus.hitl().snapshot().pending_ask_count == 1 {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        assert_eq!(bus.hitl().snapshot().pending_ask_count, 1);
+        let request_id = bus.hitl().snapshot().pending_asks[0].request_id.clone();
+
+        // Simulate abrupt MCP client disconnect by dropping TCP socket before response
+        drop(stream);
+
+        for _ in 0..100 {
+            if bus.hitl().snapshot().pending_ask_count == 0 {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(15)).await;
+        }
+        assert_eq!(
+            bus.hitl().snapshot().pending_ask_count,
+            0,
+            "stale card should be cleanly cancelled when HTTP client disconnects"
+        );
+        let (status, _) = bus
+            .store()
+            .get_hitl_ask_log(&request_id)
+            .expect("db")
+            .expect("row");
+        assert_eq!(status, "cancelled");
     }
 }
