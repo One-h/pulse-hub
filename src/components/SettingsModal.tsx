@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import type {
   CanvasInfo,
@@ -83,10 +83,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [recordingHotkey, setRecordingHotkey] = useState(false);
   const [savingDesktop, setSavingDesktop] = useState(false);
   const [newCanvasName, setNewCanvasName] = useState('');
+  const bodyRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setHotkeyDraft(desktopSettings.globalHotkey);
   }, [desktopSettings.globalHotkey]);
+
+  useEffect(() => {
+    if (open && bodyRef.current) {
+      bodyRef.current.scrollTop = 0;
+    }
+  }, [open, tab]);
 
   // Secrets state
   const [secretKeys, setSecretKeys] = useState<string[]>([]);
@@ -221,18 +228,24 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-card modal-card-settings" onClick={(e) => e.stopPropagation()}>
+      <div
+        className="modal-card modal-card-settings"
+        role="dialog"
+        aria-modal="true"
+        aria-label="设置"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="drawer-header">
           <div>
             <strong>设置</strong>
             <div className="modal-subtitle">主题与窗口 · 托盘与快捷键 · 示例卡片库 · Agent · 插件与密钥</div>
           </div>
-          <button type="button" className="icon-btn" onClick={onClose}>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭设置">
             ✕
           </button>
         </div>
 
-        <div className="settings-tabs">
+        <div className="settings-tabs" role="tablist" aria-label="设置分类">
           {(
             [
               ['appearance', '外观与窗口'],
@@ -246,6 +259,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <button
               key={id}
               type="button"
+              role="tab"
+              aria-selected={tab === id}
               className={`settings-tab-btn ${tab === id ? 'active' : ''}`}
               onClick={() => onSelectTab(id)}
             >
@@ -254,9 +269,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           ))}
         </div>
 
-        <div className="settings-body">
+        <div ref={bodyRef} className="settings-body" role="tabpanel" aria-label={tab}>
           {tab === 'appearance' && (
-            <>
+            <div className="settings-stack">
               <div className="settings-section-box">
                 <div className="token-inspector-title">悬浮窗形态与行为</div>
 
@@ -378,7 +393,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <span>--ph-radius-md: <code>{activeTheme.radii.md}px</code></span>
                 </div>
               </div>
-            </>
+            </div>
           )}
 
           {tab === 'desktop' && (
