@@ -20,3 +20,6 @@ tower-http.workspace = true
 tracing.workspace = true
 uuid.workspace = true
 widget-pkg = { path = "../widget-pkg" }
+
+[dev-dependencies]
+tokio-tungstenite = "0.29"

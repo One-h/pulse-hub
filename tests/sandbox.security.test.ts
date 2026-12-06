@@ -7,6 +7,12 @@ import {
 } from '../src/canvas-runtime/CanvasWorkerPool';
 import { FrameBudgetController } from '../src/canvas-runtime/FrameBudgetController';
 import {
+  verifyWidgetInSandbox,
+  type LogicTrialOutcome,
+  type SandboxRuntimeAdapter,
+  type ViewTrialOutcome,
+} from '../src/canvas-runtime/SandboxVerifier';
+import {
   clampScale,
   panViewport,
   snapToGrid,
@@ -14,6 +20,8 @@ import {
   zoomViewportAt,
 } from '../src/canvas-runtime/Viewport';
 import { sanitizeSvgMarkup } from '../src/components/SvgCard';
+import type { SandboxVerifyRequest } from '../src/generated/protocol';
+import { buildTargetedAgentPrompt } from '../src/theme/agentConfig';
 import { THEMES } from '../src/theme/tokens';
 import {
   BUILTIN_WIDGET_CATALOG,
@@ -198,6 +206,272 @@ describe('L2: Sandbox Security & Preemption Regression', () => {
   it('blocks Object.prototype pollution in sandboxed logic worker', async () => {
     const res = await runIsolatedWorker('Object.prototype.polluted = true; return true;', 200);
     expect(res.ok).toBe(false);
+  });
+});
+
+function createNodeWorkerSandboxAdapter(): SandboxRuntimeAdapter {
+  const runInNodeWorker = <T>(
+    kind: 'logic' | 'view',
+    code: string,
+    payload: Record<string, unknown>,
+    timeoutMs: number,
+    onTimeout: () => T,
+  ): Promise<T> =>
+    new Promise((resolve) => {
+      const script = `
+        const { parentPort, workerData } = require('node:worker_threads');
+        const { performance } = require('node:perf_hooks');
+        for (const name of ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'importScripts', 'indexedDB', 'caches']) {
+          try {
+            Object.defineProperty(globalThis, name, { value: undefined, writable: false, configurable: false });
+          } catch {}
+        }
+        Object.freeze(Object.prototype);
+        Object.freeze(Array.prototype);
+
+        try {
+          if (workerData.kind === 'logic') {
+            const transformed = workerData.code
+              .replace(/\\bexport\\s+default\\s+function\\s+onEvent\\b/g, 'function onEvent')
+              .replace(/\\bexport\\s+function\\s+onEvent\\b/g, 'function onEvent')
+              .replace(/\\bexport\\s+(?:const|let|var)\\s+onEvent\\s*=/g, 'var onEvent =');
+            const factory = new Function(
+              'fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'importScripts', 'self', 'globalThis',
+              '"use strict";\\n' + transformed + '\\nreturn typeof onEvent === "function" ? onEvent : null;'
+            );
+            const onEvent = factory(undefined, undefined, undefined, undefined, undefined, undefined, undefined);
+            if (!onEvent) throw new Error('logic.js must export function onEvent(event, state, config)');
+            const t0 = performance.now();
+            const nextState = onEvent(workerData.payload.event, workerData.payload.state, workerData.payload.config);
+            const durationMs = performance.now() - t0;
+            if (nextState === null || typeof nextState !== 'object' || Array.isArray(nextState)) {
+              throw new Error('logic.js onEvent(event, state, config) must return a plain state object');
+            }
+            parentPort.postMessage({ ok: true, nextState, durationMs });
+          } else {
+            const transformed = workerData.code
+              .replace(/\\bexport\\s+default\\s+function\\s+(setup|render)\\b/g, 'function $1')
+              .replace(/\\bexport\\s+function\\s+(setup|render)\\b/g, 'function $1')
+              .replace(/\\bexport\\s+(?:const|let|var)\\s+(setup|render)\\s*=/g, 'var $1 =');
+            const factory = new Function(
+              'fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'importScripts', 'self', 'globalThis',
+              '"use strict";\\n' + transformed + '\\nreturn { setup: typeof setup === "function" ? setup : undefined, render: typeof render === "function" ? render : null };'
+            );
+            const compiled = factory(undefined, undefined, undefined, undefined, undefined, undefined, undefined);
+            if (!compiled.render) throw new Error('view.js must export function render(ctx, state, dt, meta)');
+            const noop = () => {};
+            const ctx = {
+              clearRect: noop, fillRect: noop, strokeRect: noop, beginPath: noop, closePath: noop,
+              moveTo: noop, lineTo: noop, arc: noop, fill: noop, stroke: noop, fillText: noop,
+              save: noop, restore: noop, scale: noop, translate: noop,
+              fillStyle: '', strokeStyle: '', lineWidth: 1, lineJoin: 'round', globalAlpha: 1, font: ''
+            };
+            const meta = {
+              width: workerData.payload.width,
+              height: workerData.payload.height,
+              dpr: 1,
+              theme: workerData.payload.tokens.id,
+              tokens: workerData.payload.tokens
+            };
+            if (compiled.setup) compiled.setup(ctx, workerData.payload.state, meta);
+            const t0 = performance.now();
+            const needsNextFrame = Boolean(compiled.render(ctx, workerData.payload.state, 16.6, meta));
+            const frameDurationMs = performance.now() - t0;
+            parentPort.postMessage({ ok: true, frameDurationMs, needsNextFrame });
+          }
+        } catch (err) {
+          parentPort.postMessage({
+            ok: false,
+            durationMs: 0,
+            frameDurationMs: 0,
+            error: err && err.message ? err.message : String(err),
+            stack: err && err.stack ? err.stack : undefined
+          });
+        }
+      `;
+      const worker = new NodeWorker(script, { eval: true, workerData: { kind, code, payload } });
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        void worker.terminate();
+        resolve(onTimeout());
+      }, timeoutMs);
+
+      worker.on('message', (msg: T) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        void worker.terminate();
+        resolve(msg);
+      });
+    });
+
+  return {
+    runLogic: (code, event, state, config, timeoutMs) =>
+      runInNodeWorker<LogicTrialOutcome>(
+        'logic',
+        code,
+        { event, state, config },
+        timeoutMs,
+        () => ({ ok: false, durationMs: timeoutMs, error: `logic.js exceeded ${timeoutMs}ms execution timeout` }),
+      ),
+    runViewFrame: (code, width, height, state, tokens, timeoutMs) =>
+      runInNodeWorker<ViewTrialOutcome>(
+        'view',
+        code,
+        { width, height, state, tokens },
+        timeoutMs,
+        () => ({ ok: false, frameDurationMs: timeoutMs, error: `view.js exceeded ${timeoutMs}ms execution timeout` }),
+      ),
+  };
+}
+
+function makeVerifyReq(logicJs: string | null, viewJs: string): SandboxVerifyRequest {
+  return {
+    requestId: 'req-test-1',
+    package: {
+      manifest: {
+        schemaVersion: '1.0',
+        id: 'com.pulsehub.pulse-radar',
+        name: 'CPU Pulse Radar',
+        version: '0.1.0',
+        author: 'test',
+        renderer: 'canvas-worker',
+        defaultSize: { w: 340, h: 200 },
+        topics: ['system.pulse'],
+        sources: [],
+        permissions: { network: [] },
+        configSchema: {},
+        actions: [],
+      },
+      logicJs,
+      viewJs,
+    },
+    sampleEvent: {
+      topic: 'system.pulse',
+      payload: { value: 68 },
+      ts: 1765000000000,
+      source: 'test',
+    },
+    sampleState: { history: [20, 40] },
+    sampleConfig: {},
+  };
+}
+
+describe('L1/L2: Targeted Agent Prompt & Live Sandbox Verifier (Issue #14)', () => {
+  it('builds structured targeted widget prompt with widgetId, name, renderer, and MCP verify flow', () => {
+    expect(buildTargetedAgentPrompt('把波形改成柱状图', null)).toBe('把波形改成柱状图');
+    const targeted = buildTargetedAgentPrompt('把波形改成柱状图', {
+      widgetId: 'com.pulsehub.pulse-radar',
+      name: 'CPU Pulse Radar',
+      renderer: 'canvas-worker',
+      topics: ['system.pulse'],
+    });
+    expect(targeted).toContain('com.pulsehub.pulse-radar');
+    expect(targeted).toContain('CPU Pulse Radar');
+    expect(targeted).toContain('canvas-worker');
+    expect(targeted).toContain('widget.read');
+    expect(targeted).toContain('widget.verify');
+    expect(targeted).toContain('widget.write');
+    expect(targeted).toContain('把波形改成柱状图');
+  });
+
+  it('verifies valid logic.js + 1-frame view.js and reports frameDurationMs within 8ms budget', async () => {
+    const adapter = createNodeWorkerSandboxAdapter();
+    const res = await verifyWidgetInSandbox(
+      makeVerifyReq(
+        'export function onEvent(e, s) { const h = (s.history || []).concat([e.payload.value]); return { value: e.payload.value, history: h }; }',
+        'export function render(ctx, state, dt, meta) { ctx.clearRect(0, 0, meta.width, meta.height); ctx.fillRect(10, 10, 20, state.value); return false; }',
+      ),
+      THEMES.obsidian,
+      adapter,
+    );
+    expect(res.passed).toBe(true);
+    expect(res.sandboxExecuted).toBe(true);
+    expect(res.withinFrameBudget).toBe(true);
+    expect(res.frameDurationMs).toBeGreaterThanOrEqual(0);
+    expect(res.runtimeError).toBeUndefined();
+  });
+
+  it('captures logic.js runtime errors with stack trace and blocks malicious globals/prototype writes', async () => {
+    const adapter = createNodeWorkerSandboxAdapter();
+
+    const refErr = await verifyWidgetInSandbox(
+      makeVerifyReq(
+        'export function onEvent(e, s) { return unknownHelper(e, s); }',
+        'export function render() { return false; }',
+      ),
+      THEMES.obsidian,
+      adapter,
+    );
+    expect(refErr.passed).toBe(false);
+    expect(refErr.runtimeError).toContain('[logic.js]');
+    expect(refErr.runtimeError).toContain('unknownHelper');
+    expect(refErr.runtimeError).toContain('onEvent');
+
+    const fetchBlocked = await verifyWidgetInSandbox(
+      makeVerifyReq(
+        'export function onEvent() { return fetch("https://evil.example"); }',
+        'export function render() { return false; }',
+      ),
+      THEMES.obsidian,
+      adapter,
+    );
+    expect(fetchBlocked.passed).toBe(false);
+    expect(fetchBlocked.runtimeError).toContain('TypeError');
+  });
+
+  it('captures view.js setup/render runtime errors, stack traces, and infinite loop timeouts', async () => {
+    const adapter = createNodeWorkerSandboxAdapter();
+
+    const renderErr = await verifyWidgetInSandbox(
+      makeVerifyReq(
+        null,
+        'export function render(ctx, state) { return state.missing.nested; }',
+      ),
+      THEMES.obsidian,
+      adapter,
+    );
+    expect(renderErr.passed).toBe(false);
+    expect(renderErr.runtimeError).toContain('[view.js]');
+    expect(renderErr.runtimeError).toContain('TypeError');
+    expect(renderErr.runtimeError).toContain('render');
+
+    const setupErr = await verifyWidgetInSandbox(
+      makeVerifyReq(
+        null,
+        'export function setup() { throw new RangeError("bad setup"); } export function render() { return false; }',
+      ),
+      THEMES.obsidian,
+      adapter,
+    );
+    expect(setupErr.passed).toBe(false);
+    expect(setupErr.runtimeError).toContain('RangeError: bad setup');
+
+    const loopRes = await verifyWidgetInSandbox(
+      makeVerifyReq(null, 'export function render() { while (true) {} }'),
+      THEMES.obsidian,
+      adapter,
+    );
+    expect(loopRes.passed).toBe(false);
+    expect(loopRes.runtimeError).toContain('timeout');
+  });
+
+  it('flags frame budget warning when 1-frame render exceeds 8ms budget', async () => {
+    const slowAdapter: SandboxRuntimeAdapter = {
+      runLogic: async () => ({ ok: true, nextState: {}, durationMs: 0.4 }),
+      runViewFrame: async () => ({ ok: true, frameDurationMs: 14.25, needsNextFrame: true }),
+    };
+    const res = await verifyWidgetInSandbox(
+      makeVerifyReq(null, 'export function render() { return true; }'),
+      THEMES.obsidian,
+      slowAdapter,
+    );
+    expect(res.passed).toBe(true);
+    expect(res.frameDurationMs).toBe(14.25);
+    expect(res.withinFrameBudget).toBe(false);
+    expect(res.warning).toContain('8ms');
   });
 });
 
