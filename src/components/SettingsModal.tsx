@@ -44,8 +44,10 @@ interface SettingsModalProps {
   agentPref: AgentPreference;
   installedWidgetIds: Set<string>;
   galleryBusyId: string | null;
+  pulseTopologyEnabled?: boolean;
   onSelectTab: (tab: SettingsTab) => void;
   onSelectTheme: (id: ThemeId) => void;
+  onTogglePulseTopology?: (enabled: boolean) => void;
   onUpdateDesktopSettings: (
     next: DesktopSettings | ((prev: DesktopSettings) => DesktopSettings),
     targetEdge?: EdgeDirection | null,
@@ -61,6 +63,7 @@ interface SettingsModalProps {
   onInstallAllBuiltinWidgets: (pkgs: WidgetPackage[]) => Promise<void>;
   onRemoveBuiltinWidget: (widgetId: string) => Promise<void>;
   onWidgetInstalled: () => void;
+  onSecretsChanged?: () => void;
   onSimulatePush: () => void;
   onNotify: (msg: string) => void;
   onClose: () => void;
@@ -82,8 +85,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   agentPref,
   installedWidgetIds,
   galleryBusyId,
+  pulseTopologyEnabled = true,
   onSelectTab,
   onSelectTheme,
+  onTogglePulseTopology,
   onUpdateDesktopSettings,
   onSummonEdge,
   onSwitchCanvas,
@@ -96,6 +101,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onInstallAllBuiltinWidgets,
   onRemoveBuiltinWidget,
   onWidgetInstalled,
+  onSecretsChanged,
   onSimulatePush,
   onNotify,
   onClose,
@@ -173,6 +179,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       setSecretValue('');
       onNotify(`已加密写入 {{secret:${k}}}`);
       await loadSecrets();
+      onSecretsChanged?.();
     } catch (err) {
       onNotify(`保存密钥失败：${err instanceof Error ? err.message : String(err)}`);
     }
@@ -183,6 +190,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     await invoke('delete_secret', { key: k });
     onNotify(`已删除密钥 ${k}`);
     await loadSecrets();
+    onSecretsChanged?.();
   };
 
   const handleFileChange: React.ChangeEventHandler<HTMLInputElement> = async (e) => {
@@ -401,6 +409,25 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     checked={desktopSettings.closeToTray}
                     disabled={savingDesktop}
                     onChange={(e) => void applyDesktopPatch({ closeToTray: e.target.checked })}
+                  />
+                </label>
+
+                <label className="setting-toggle-row">
+                  <div className="setting-toggle-copy">
+                    <div className="setting-toggle-title">
+                      Event Bus 脉冲连线（拓扑流光）
+                      {pulseTopologyEnabled && <span className="theme-active-pill">已开启</span>}
+                    </div>
+                    <div className="setting-toggle-desc">
+                      当事件总线产生实时推送或卡片联动时，在背景画布自动绘制克制的流光脉冲连线；静止时保持 0 FPS，并遵循系统减弱动画偏好。
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    className="setting-switch"
+                    aria-label="Event Bus 脉冲连线"
+                    checked={pulseTopologyEnabled}
+                    onChange={(e) => onTogglePulseTopology?.(e.target.checked)}
                   />
                 </label>
 

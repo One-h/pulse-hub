@@ -143,9 +143,11 @@
         },
         "intervalSec": {
           "default": 0,
-          "type": "integer",
-          "format": "uint64",
-          "minimum": 0.0
+          "allOf": [
+            {
+              "$ref": "#/definitions/IntervalSpec"
+            }
+          ]
         },
         "method": {
           "default": "GET",
@@ -184,6 +186,19 @@
           "type": "string"
         }
       }
+    },
+    "IntervalSpec": {
+      "description": "Refresh interval in seconds for a declarative data source: either a fixed positive integer or a `{{config:<key>}}` template placeholder.",
+      "anyOf": [
+        {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        {
+          "type": "string"
+        }
+      ]
     },
     "RendererKind": {
       "type": "string",

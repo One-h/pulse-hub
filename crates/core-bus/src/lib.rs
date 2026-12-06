@@ -29,7 +29,7 @@ mod tests {
     use std::sync::Arc;
     use tokio::time::{timeout, Duration};
     use widget_pkg::{
-        ActionSpec, CanvasLayoutItem, DataSourceSpec, DesktopSettings, RendererKind,
+        ActionSpec, CanvasLayoutItem, DataSourceSpec, DesktopSettings, IntervalSpec, RendererKind,
         WidgetManifest, WidgetPackage, WidgetPermissions, WidgetSize, DEFAULT_CANVAS_ID,
     };
 
@@ -119,7 +119,7 @@ mod tests {
                     source_type: "http_poll".into(),
                     url: format!("http://{mock_addr}/metrics"),
                     method: "GET".into(),
-                    interval_sec: 1,
+                    interval_sec: IntervalSpec::Seconds(1),
                     topic: "system.gpu".into(),
                     headers,
                     priority: Some("high".into()),
@@ -204,7 +204,7 @@ mod tests {
                     id: "native-sys".into(),
                     source_type: "system_metrics".into(),
                     method: "GET".into(),
-                    interval_sec: 1,
+                    interval_sec: IntervalSpec::Seconds(1),
                     topic: "system.cpu".into(),
                     metrics: vec!["cpu".into(), "memory".into()],
                     priority: Some("high".into()),
@@ -252,7 +252,7 @@ mod tests {
                     id: "git-ver".into(),
                     source_type: "local_command".into(),
                     method: "GET".into(),
-                    interval_sec: 1,
+                    interval_sec: IntervalSpec::Seconds(1),
                     topic: "dev.git".into(),
                     command: Some("git".into()),
                     args: vec!["--version".into()],
@@ -534,7 +534,7 @@ mod tests {
                     source_type: "http_poll".into(),
                     url: format!("http://{mock_addr}/ping"),
                     method: "GET".into(),
-                    interval_sec: 10,
+                    interval_sec: IntervalSpec::Seconds(10),
                     topic: "wake.ping".into(),
                     ..DataSourceSpec::default()
                 }],
@@ -777,7 +777,7 @@ mod tests {
                         source_type: "http_poll".into(),
                         url: format!("http://{mock_addr}/ping"),
                         method: "GET".into(),
-                        interval_sec: 1,
+                        interval_sec: IntervalSpec::Seconds(1),
                         topic: "reg.http".into(),
                         priority: Some("high".into()),
                         ..DataSourceSpec::default()
@@ -786,7 +786,7 @@ mod tests {
                         id: "sys".into(),
                         source_type: "system_metrics".into(),
                         method: "GET".into(),
-                        interval_sec: 1,
+                        interval_sec: IntervalSpec::Seconds(1),
                         topic: "reg.sys".into(),
                         metrics: vec!["memory".into()],
                         priority: Some("high".into()),
@@ -796,7 +796,7 @@ mod tests {
                         id: "cmd".into(),
                         source_type: "local_command".into(),
                         method: "GET".into(),
-                        interval_sec: 1,
+                        interval_sec: IntervalSpec::Seconds(1),
                         topic: "reg.git".into(),
                         command: Some("git".into()),
                         args: vec!["--version".into()],
@@ -877,7 +877,7 @@ mod tests {
                         id: "git".into(),
                         source_type: "local_command".into(),
                         method: "GET".into(),
-                        interval_sec: 5,
+                        interval_sec: IntervalSpec::Seconds(5),
                         topic: "dev.git".into(),
                         command: Some("git".into()),
                         args: vec!["--version".into()],
@@ -1014,6 +1014,318 @@ mod tests {
         reserved_pkg.manifest.actions[0].topic = Some("hub.widget.updated".into());
         let reserved_err = store.upsert_widget(&reserved_pkg, 1000).unwrap_err();
         assert!(matches!(reserved_err, BusError::WidgetPkg(_)));
+    }
+
+    #[tokio::test]
+    async fn config_templates_pause_when_required_missing_and_hot_restart_http_poll_on_save() {
+        use axum::extract::{Path as AxumPath, Query};
+
+        let request_count = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let req_counter_clone = request_count.clone();
+
+        let (mock_listener, mock_addr) = bind_local_listener(0).await.expect("bind mock");
+        let mock_app = Router::new().route(
+            "/repos/{owner}/{name}",
+            get(
+                move |AxumPath((owner, name)): AxumPath<(String, String)>,
+                      Query(q): Query<HashMap<String, String>>,
+                      headers: axum::http::HeaderMap| async move {
+                    req_counter_clone.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    let auth = headers
+                        .get("authorization")
+                        .and_then(|v| v.to_str().ok())
+                        .unwrap_or("");
+                    let env_hdr = headers
+                        .get("x-env")
+                        .and_then(|v| v.to_str().ok())
+                        .unwrap_or("");
+                    let probe_hdr = headers
+                        .get("x-probe")
+                        .and_then(|v| v.to_str().ok())
+                        .unwrap_or("");
+                    Json(json!({
+                        "repo": format!("{owner}/{name}"),
+                        "envQuery": q.get("env").cloned().unwrap_or_default(),
+                        "envHeader": env_hdr,
+                        "probeHeader": probe_hdr,
+                        "authed": auth == "Bearer tok-alpha-123"
+                    }))
+                },
+            ),
+        );
+        tokio::spawn(async move {
+            let _ = axum::serve(mock_listener, mock_app).await;
+        });
+
+        let store = StateStore::open_in_memory().expect("store");
+        let secrets = Arc::new(MemorySecretResolver::default());
+        secrets.set("admin_tok", "MUST_NOT_LEAK");
+        secrets.set("repo_tok", "tok-alpha-123");
+        let proxy = NetworkProxy::new(secrets).expect("proxy");
+        let bus = EventBus::new(store, proxy);
+        let mut rx = bus.subscribe();
+
+        let pkg = WidgetPackage {
+            manifest: WidgetManifest {
+                schema_version: "1.0".into(),
+                id: "com.pulsehub.tpl-http".into(),
+                name: "Templated HTTP".into(),
+                version: "0.1.0".into(),
+                author: "test".into(),
+                renderer: RendererKind::Schema,
+                default_size: WidgetSize { w: 320, h: 180 },
+                topics: vec!["dev.tpl".into()],
+                sources: vec![DataSourceSpec {
+                    id: "repo-poll".into(),
+                    source_type: "http_poll".into(),
+                    url: format!(
+                        "http://{mock_addr}/repos/{{{{config:repoSlug}}}}?env={{{{config:env}}}}"
+                    ),
+                    method: "GET".into(),
+                    interval_sec: IntervalSpec::Template("{{config:pollSec}}".into()),
+                    topic: "dev.tpl".into(),
+                    headers: HashMap::from([
+                        ("Authorization".into(), "Bearer {{config:apiToken}}".into()),
+                        ("X-Env".into(), "{{config:env}}".into()),
+                        ("X-Probe".into(), "{{config:probeText}}".into()),
+                    ]),
+                    priority: Some("high".into()),
+                    ..DataSourceSpec::default()
+                }],
+                permissions: WidgetPermissions {
+                    network: vec![mock_addr.to_string()],
+                    commands: vec![],
+                },
+                config_schema: json!({
+                    "type": "object",
+                    "required": ["repoSlug", "apiToken"],
+                    "properties": {
+                        "repoSlug": { "type": "string" },
+                        "apiToken": { "type": "string", "format": "secret" },
+                        "env": { "type": "string", "enum": ["prod", "staging"], "default": "prod" },
+                        "pollSec": { "type": "integer", "default": 1, "minimum": 1, "maximum": 60 },
+                        "probeText": { "type": "string", "default": "ok" }
+                    }
+                }),
+                actions: vec![],
+            },
+            logic_js: None,
+            view_js: "export function render() { return false; }".into(),
+            view_html: None,
+        };
+
+        bus.store()
+            .upsert_widget(&pkg, EventBus::now_ms())
+            .expect("upsert widget");
+
+        // 1. Missing required config -> schedule_widget_sources succeeds and keeps source paused
+        bus.schedule_widget_sources(&pkg)
+            .expect("paused setup state schedules cleanly");
+        tokio::time::sleep(Duration::from_millis(80)).await;
+        assert_eq!(
+            request_count.load(std::sync::atomic::Ordering::SeqCst),
+            0,
+            "source must NOT poll while required config fields are missing"
+        );
+
+        // 2. Saving invalid/missing secret or missing required field is rejected
+        assert!(bus
+            .update_widget_config(
+                &pkg.manifest.id,
+                json!({ "repoSlug": "acme/alpha", "apiToken": "nonexistent_secret" })
+            )
+            .is_err());
+
+        // 3. Save valid config including a literal "{{secret:admin_tok}}" inside probeText
+        //    to verify single-pass expansion does NOT decrypt admin_tok!
+        bus.update_widget_config(
+            &pkg.manifest.id,
+            json!({
+                "repoSlug": "acme/alpha",
+                "apiToken": "repo_tok",
+                "env": "prod",
+                "pollSec": 1,
+                "probeText": "{{secret:admin_tok}}"
+            }),
+        )
+        .expect("update config activates source");
+
+        let evt1 = timeout(Duration::from_secs(3), rx.recv())
+            .await
+            .expect("first poll timeout")
+            .expect("first poll event");
+        assert_eq!(evt1.topic, "dev.tpl");
+        assert_eq!(evt1.payload["repo"], "acme/alpha");
+        assert_eq!(evt1.payload["envQuery"], "prod");
+        assert_eq!(evt1.payload["envHeader"], "prod");
+        assert_eq!(evt1.payload["authed"], true);
+        assert_eq!(evt1.payload["probeHeader"], "{{secret:admin_tok}}");
+
+        // 4. Update config -> hot-restarts scheduler immediately to new repoSlug & env
+        bus.update_widget_config(
+            &pkg.manifest.id,
+            json!({
+                "repoSlug": "acme/beta",
+                "apiToken": "repo_tok",
+                "env": "staging",
+                "pollSec": 1,
+                "probeText": "clean"
+            }),
+        )
+        .expect("hot restart with updated config");
+
+        let mut saw_beta = false;
+        for _ in 0..5 {
+            if let Ok(Ok(evt)) = timeout(Duration::from_secs(2), rx.recv()).await {
+                if evt.payload["repo"] == "acme/beta" && evt.payload["envQuery"] == "staging" {
+                    saw_beta = true;
+                    break;
+                }
+            }
+        }
+        assert!(
+            saw_beta,
+            "expected hot-restarted http_poll event for acme/beta"
+        );
+        bus.stop_widget_sources(&pkg.manifest.id);
+    }
+
+    #[tokio::test]
+    async fn local_command_config_templating_and_hot_restart_switches_repo_path() {
+        let base_dir = std::env::temp_dir().join(format!(
+            "pulse-hub-cmd-tpl-{}",
+            uuid::Uuid::new_v4().simple()
+        ));
+        let repo_a = base_dir.join("repo-a");
+        let repo_b = base_dir.join("repo-b");
+        std::fs::create_dir_all(&repo_a).expect("mkdir repo-a");
+        std::fs::create_dir_all(&repo_b).expect("mkdir repo-b");
+
+        for (dir, branch) in [(&repo_a, "alpha-branch"), (&repo_b, "beta-branch")] {
+            let status = std::process::Command::new("git")
+                .args(["init", "-b", branch])
+                .current_dir(dir)
+                .status()
+                .expect("git init");
+            assert!(status.success(), "git init failed in {}", dir.display());
+        }
+
+        let store = StateStore::open_in_memory().expect("store");
+        let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
+        let bus = EventBus::new(store, proxy);
+        let mut rx = bus.subscribe();
+
+        let pkg = WidgetPackage {
+            manifest: WidgetManifest {
+                schema_version: "1.0".into(),
+                id: "com.pulsehub.git-tpl".into(),
+                name: "Git Template Test".into(),
+                version: "0.1.0".into(),
+                author: "test".into(),
+                renderer: RendererKind::Schema,
+                default_size: WidgetSize { w: 320, h: 200 },
+                topics: vec!["dev.git.tpl".into()],
+                sources: vec![DataSourceSpec {
+                    id: "git-status".into(),
+                    source_type: "local_command".into(),
+                    url: String::new(),
+                    method: "GET".into(),
+                    interval_sec: IntervalSpec::Template("{{config:pollSec}}".into()),
+                    topic: "dev.git.tpl".into(),
+                    command: Some("git".into()),
+                    args: vec![
+                        "-C".into(),
+                        "{{config:repoPath}}".into(),
+                        "status".into(),
+                        "--porcelain=v1".into(),
+                        "--branch".into(),
+                    ],
+                    priority: Some("high".into()),
+                    ..DataSourceSpec::default()
+                }],
+                permissions: WidgetPermissions {
+                    network: vec![],
+                    commands: vec!["git".into()],
+                },
+                config_schema: json!({
+                    "type": "object",
+                    "required": ["repoPath"],
+                    "properties": {
+                        "repoPath": { "type": "string" },
+                        "pollSec": { "type": "integer", "default": 1, "minimum": 1, "maximum": 60 }
+                    }
+                }),
+                actions: vec![],
+            },
+            logic_js: None,
+            view_js: "export function render() { return false; }".into(),
+            view_html: None,
+        };
+
+        bus.store()
+            .upsert_widget(&pkg, EventBus::now_ms())
+            .expect("upsert");
+        bus.schedule_widget_sources(&pkg)
+            .expect("paused while repoPath missing");
+        assert!(
+            timeout(Duration::from_millis(120), rx.recv())
+                .await
+                .is_err(),
+            "local_command must not run before required repoPath is configured"
+        );
+
+        bus.update_widget_config(
+            &pkg.manifest.id,
+            json!({
+                "repoPath": repo_a.to_string_lossy().to_string(),
+                "pollSec": 1
+            }),
+        )
+        .expect("activate repo-a");
+
+        let evt_a = timeout(Duration::from_secs(3), rx.recv())
+            .await
+            .expect("repo-a timeout")
+            .expect("repo-a evt");
+        assert_eq!(evt_a.payload["exitCode"], 0);
+        assert!(
+            evt_a.payload["stdout"]
+                .as_str()
+                .unwrap_or_default()
+                .contains("alpha-branch"),
+            "expected alpha-branch in stdout: {:?}",
+            evt_a.payload
+        );
+
+        bus.update_widget_config(
+            &pkg.manifest.id,
+            json!({
+                "repoPath": repo_b.to_string_lossy().to_string(),
+                "pollSec": 1
+            }),
+        )
+        .expect("hot restart repo-b");
+
+        let mut saw_b = false;
+        for _ in 0..5 {
+            if let Ok(Ok(evt)) = timeout(Duration::from_secs(3), rx.recv()).await {
+                if evt.payload["stdout"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .contains("beta-branch")
+                {
+                    saw_b = true;
+                    break;
+                }
+            }
+        }
+        assert!(
+            saw_b,
+            "expected hot-restarted local_command event for beta-branch"
+        );
+
+        bus.stop_widget_sources(&pkg.manifest.id);
+        let _ = std::fs::remove_dir_all(&base_dir);
     }
 
     #[tokio::test]

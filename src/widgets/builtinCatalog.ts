@@ -18,6 +18,10 @@ import gitManifestRaw from '../../widgets/com.pulsehub.git-status/manifest.json?
 import gitLogicJs from '../../widgets/com.pulsehub.git-status/logic.js?raw';
 import gitViewJs from '../../widgets/com.pulsehub.git-status/view.js?raw';
 
+import githubRepoManifestRaw from '../../widgets/com.pulsehub.github-repo/manifest.json?raw';
+import githubRepoLogicJs from '../../widgets/com.pulsehub.github-repo/logic.js?raw';
+import githubRepoViewJs from '../../widgets/com.pulsehub.github-repo/view.js?raw';
+
 import webhookManifestRaw from '../../widgets/com.pulsehub.webhook-alerts/manifest.json?raw';
 import webhookLogicJs from '../../widgets/com.pulsehub.webhook-alerts/logic.js?raw';
 import webhookViewJs from '../../widgets/com.pulsehub.webhook-alerts/view.js?raw';
@@ -134,11 +138,20 @@ export const BUILTIN_WIDGET_CATALOG: BuiltinWidgetEntry[] = [
   {
     id: 'com.pulsehub.git-status',
     title: 'Git 仓库状态监视卡',
-    description: '通过声明式 local_command 安全执行 git status（禁用原始 Shell），实时呈现分支与改动文件。',
+    description: '通过声明式 local_command 安全执行 git status（支持 {{config:repoPath}} 与动态刷新周期），实时呈现分支与改动文件。',
     sourceSummary: 'local_command (git)',
-    tokenNotes: '消费 --ph-* Tokens 与语义状态色（clean/dirty），支持 overrideBg / overrideAccent',
+    tokenNotes: '消费 --ph-* Tokens 与语义状态色（clean/dirty），支持折叠「外观覆盖」颜色选择',
     starter: false,
     package: buildPackage(gitManifestRaw, gitLogicJs, gitViewJs),
+  },
+  {
+    id: 'com.pulsehub.github-repo',
+    title: 'GitHub 仓库监控卡（Config 引擎示例）',
+    description: '演示 required 待配置引导态、{{config:repoSlug}} URL 模板（锁定 api.github.com）、format: secret 密钥绑定与动态刷新周期。',
+    sourceSummary: 'http_poll (api.github.com)',
+    tokenNotes: '内置 required 校验与加密密钥选择，支持 enum、min/max 与外观覆盖颜色选择器',
+    starter: false,
+    package: buildPackage(githubRepoManifestRaw, githubRepoLogicJs, githubRepoViewJs),
   },
   {
     id: 'com.pulsehub.webhook-alerts',

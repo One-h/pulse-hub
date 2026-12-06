@@ -1,4 +1,5 @@
 import { validateActionUrlPermissions } from '../canvas-runtime/browserPreview';
+import { sanitizeCssColor } from '../canvas-runtime/configSchema';
 import type { WidgetPermissions } from '../generated/protocol';
 
 export type SchemaTone = 'success' | 'warning' | 'danger' | 'accent' | 'muted';
@@ -244,52 +245,11 @@ export function normalizeTone(raw: unknown, fallback: SchemaTone = 'success'): S
   return fallback;
 }
 
-const HEX_COLOR_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
-const NAMED_COLOR_RE = /^[a-zA-Z]{3,24}$/;
-const CSS_COLOR_FUNC_PREFIX_RE = /^(?:rgb|rgba|hsl|hsla|oklch|oklab|color-mix)\([a-zA-Z0-9\s.,%#/()-]+\)$/;
-const CSS_VAR_COLOR_RE = /^var\(--ph-[a-z0-9-]+\)$/;
-
-function hasBalancedParens(input: string, maxDepth = 3): boolean {
-  let depth = 0;
-  for (let i = 0; i < input.length; i += 1) {
-    if (input[i] === '(') {
-      depth += 1;
-      if (depth > maxDepth) return false;
-    } else if (input[i] === ')') {
-      depth -= 1;
-      if (depth < 0) return false;
-    }
-  }
-  return depth === 0;
-}
-
 /**
  * Validate card-level CSS color overrides, rejecting unsafe `url(...)`, `expression(...)`,
  * or style-breaking tokens while allowing standard CSS colors and `--ph-*` variables.
  */
-export function sanitizeOverrideColor(raw: unknown): string | undefined {
-  if (typeof raw !== 'string') return undefined;
-  const trimmed = raw.trim();
-  if (!trimmed || trimmed.length > 96) return undefined;
-  const lower = trimmed.toLowerCase();
-  if (
-    lower.includes('url(') ||
-    lower.includes('expression(') ||
-    lower.includes('javascript:') ||
-    /[;{}"'<>\\]/.test(trimmed)
-  ) {
-    return undefined;
-  }
-  if (
-    HEX_COLOR_RE.test(trimmed) ||
-    NAMED_COLOR_RE.test(trimmed) ||
-    CSS_VAR_COLOR_RE.test(trimmed) ||
-    (CSS_COLOR_FUNC_PREFIX_RE.test(trimmed) && hasBalancedParens(trimmed))
-  ) {
-    return trimmed;
-  }
-  return undefined;
-}
+export const sanitizeOverrideColor = sanitizeCssColor;
 
 function hasControlChars(text: string): boolean {
   for (let i = 0; i < text.length; i += 1) {
