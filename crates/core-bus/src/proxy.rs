@@ -132,7 +132,9 @@ impl NetworkProxy {
 
     pub fn resolve_header_template(&self, template: &str) -> Result<String, BusError> {
         let mut out = template.to_string();
-        while let Some(start) = out.find("{{secret:") {
+        let mut cursor = 0;
+        while let Some(rel_start) = out[cursor..].find("{{secret:") {
+            let start = cursor + rel_start;
             let after = &out[start + 9..];
             let Some(end) = after.find("}}") else {
                 break;
@@ -143,21 +145,31 @@ impl NetworkProxy {
                 .get_secret(key)?
                 .ok_or_else(|| BusError::SecretNotFound(key.to_string()))?;
             out.replace_range(start..start + 9 + end + 2, &secret);
+            cursor = start + secret.len();
         }
         Ok(out)
     }
 
-    pub async fn fetch_json(
+    pub async fn fetch_json_with_status(
         &self,
         url: &str,
         method: &str,
         headers: &HashMap<String, String>,
         body: Option<Value>,
         permissions: &WidgetPermissions,
-    ) -> Result<Value, BusError> {
+    ) -> Result<(u16, Value), BusError> {
         validate_url_against_permissions(url, permissions)?;
 
-        let http_method = Method::from_bytes(method.as_bytes()).unwrap_or(Method::GET);
+        let normalized_method = method.trim().to_ascii_uppercase();
+        let http_method = match normalized_method.as_str() {
+            "GET" => Method::GET,
+            "POST" => Method::POST,
+            "PUT" => Method::PUT,
+            "PATCH" => Method::PATCH,
+            "DELETE" => Method::DELETE,
+            _ => return Err(BusError::UnsupportedHttpMethod(method.to_string())),
+        };
+
         let mut header_map = HeaderMap::new();
         for (k, v) in headers {
             let resolved = self.resolve_header_template(v)?;
@@ -174,9 +186,42 @@ impl NetworkProxy {
             req = req.json(&json_body);
         }
 
-        let resp = req.send().await?.error_for_status()?;
+        let resp = req.send().await?;
+        let status = resp.status();
         let text = resp.text().await?;
-        let parsed = serde_json::from_str::<Value>(&text).unwrap_or(Value::String(text));
-        Ok(parsed)
+        if !status.is_success() {
+            let preview: String = text.chars().take(240).collect();
+            return Err(BusError::HttpStatus {
+                status: status.as_u16(),
+                message: if preview.is_empty() {
+                    status
+                        .canonical_reason()
+                        .unwrap_or("request failed")
+                        .to_string()
+                } else {
+                    preview
+                },
+            });
+        }
+        let parsed = if text.trim().is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_str::<Value>(&text).unwrap_or(Value::String(text))
+        };
+        Ok((status.as_u16(), parsed))
+    }
+
+    pub async fn fetch_json(
+        &self,
+        url: &str,
+        method: &str,
+        headers: &HashMap<String, String>,
+        body: Option<Value>,
+        permissions: &WidgetPermissions,
+    ) -> Result<Value, BusError> {
+        let (_, payload) = self
+            .fetch_json_with_status(url, method, headers, body, permissions)
+            .await?;
+        Ok(payload)
     }
 }

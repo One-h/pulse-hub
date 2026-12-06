@@ -4,7 +4,8 @@ use serde_json::Value;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use widget_pkg::{
-    CanvasInfo, CanvasLayoutItem, WidgetPackage, WidgetStateRecord, DEFAULT_CANVAS_ID,
+    CanvasInfo, CanvasLayoutItem, WidgetConfigRecord, WidgetPackage, WidgetStateRecord,
+    DEFAULT_CANVAS_ID,
 };
 
 pub type EncryptedSecretRow = (Vec<u8>, Vec<u8>);
@@ -48,6 +49,11 @@ impl StateStore {
             CREATE TABLE IF NOT EXISTS widget_states (
                 widget_id TEXT PRIMARY KEY,
                 state_json TEXT NOT NULL,
+                updated_at INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS widget_configs (
+                widget_id TEXT PRIMARY KEY,
+                config_json TEXT NOT NULL,
                 updated_at INTEGER NOT NULL
             );
             CREATE TABLE IF NOT EXISTS canvases (
@@ -199,6 +205,10 @@ impl StateStore {
             params![id],
         )?;
         conn.execute(
+            "DELETE FROM widget_configs WHERE widget_id = ?1",
+            params![id],
+        )?;
+        conn.execute(
             "DELETE FROM canvas_layout WHERE widget_id = ?1",
             params![id],
         )?;
@@ -237,6 +247,47 @@ impl StateStore {
             Some((state_json, updated_at)) => Ok(Some(WidgetStateRecord {
                 widget_id: widget_id.to_string(),
                 state: serde_json::from_str(&state_json)?,
+                updated_at,
+            })),
+            None => Ok(None),
+        }
+    }
+
+    pub fn save_widget_config(
+        &self,
+        widget_id: &str,
+        config: &Value,
+        now_ms: i64,
+    ) -> Result<(), BusError> {
+        let config_json = serde_json::to_string(config)?;
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        conn.execute(
+            "INSERT INTO widget_configs (widget_id, config_json, updated_at)
+             VALUES (?1, ?2, ?3)
+             ON CONFLICT(widget_id) DO UPDATE SET
+               config_json = excluded.config_json,
+               updated_at = excluded.updated_at",
+            params![widget_id, config_json, now_ms],
+        )?;
+        Ok(())
+    }
+
+    pub fn get_widget_config(
+        &self,
+        widget_id: &str,
+    ) -> Result<Option<WidgetConfigRecord>, BusError> {
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let row: Option<(String, i64)> = conn
+            .query_row(
+                "SELECT config_json, updated_at FROM widget_configs WHERE widget_id = ?1",
+                params![widget_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        match row {
+            Some((config_json, updated_at)) => Ok(Some(WidgetConfigRecord {
+                widget_id: widget_id.to_string(),
+                config: serde_json::from_str(&config_json)?,
                 updated_at,
             })),
             None => Ok(None),

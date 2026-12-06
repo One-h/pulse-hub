@@ -10,6 +10,7 @@ const requiredSchemas = [
   'canvas-info.schema.json',
   'canvas-layout-item.schema.json',
   'widget-state-record.schema.json',
+  'widget-config-record.schema.json',
 ];
 
 for (const file of requiredSchemas) {
@@ -39,6 +40,8 @@ for (const iface of [
   'CanvasInfo',
   'CanvasLayoutItem',
   'WidgetStateRecord',
+  'WidgetConfigRecord',
+  'ActionExecutionResult',
 ]) {
   if (!tsContent.includes(`export interface ${iface}`)) {
     console.error(`src/generated/protocol.ts is missing interface ${iface}`);
