@@ -13,6 +13,10 @@
     "y"
   ],
   "properties": {
+    "archived": {
+      "default": false,
+      "type": "boolean"
+    },
     "args": {
       "type": "array",
       "items": {
@@ -46,6 +50,18 @@
       "minimum": 0.0
     },
     "lastError": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "model": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "remoteSessionId": {
       "type": [
         "string",
         "null"

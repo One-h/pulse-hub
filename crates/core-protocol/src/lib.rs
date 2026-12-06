@@ -7,6 +7,7 @@ pub use acp::{
     resolve_agent_command_for_engine, resolve_command_path, run_acp_prompt_once, AcpAgentConfig,
     AcpClient, AcpClientOptions, AcpError, AcpEvent, AcpPromptRunOutput, AcpRunOutcome,
     AcpSessionEvent, AcpSessionPool, AcpSessionSpec, AcpSessionStatusInfo, DetectedAcpAgent,
+    ACP_DRAWER_SESSION_ID,
 };
 pub use layout::{
     compute_auto_layout, compute_card_chrome, compute_rendered_box, compute_rendered_layout_entry,
@@ -22,15 +23,18 @@ mod tests {
     use super::*;
     use async_trait::async_trait;
     use core_bus::{
-        EncryptedSqliteSecretResolver, EventBus, MemorySecretResolver, NetworkProxy, StateStore,
+        AcpLiveSessionMeta, AcpPermissionDelta, AcpToolCallDelta, EncryptedSqliteSecretResolver,
+        EventBus, MemorySecretResolver, NetworkProxy, StateStore,
     };
     use serde_json::{json, Value};
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
     use widget_pkg::{
+        AcpPermissionDecision, AcpPermissionOption, AcpSessionCardRecord, AcpSessionStatus,
         ActionSpec, CanvasLayoutItem, DesktopSettings, HitlAskStatus, HitlAskSubmission,
         HitlPresentStatus, RendererKind, SandboxContextResult, SandboxVerifyRequest,
         WidgetManifest, WidgetPackage, WidgetPermissions, WidgetSize, WidgetVerifyResult,
+        DEFAULT_CANVAS_ID,
     };
 
     struct StubVerifier {
@@ -1602,5 +1606,520 @@ mod tests {
         assert!(!serialized_all.contains("my-bearer-credential-001122"));
         assert!(!serialized_all.contains("abcdef1234567890"));
         assert!(!serialized_all.contains("should-never-escape"));
+    }
+
+    #[tokio::test]
+    async fn mcp_acp_list_prioritizes_active_canvas_and_filters_sessions() {
+        let store = StateStore::open_in_memory().expect("store");
+        store
+            .create_canvas("canvas-b", "Backend API")
+            .expect("canvas-b");
+        store
+            .create_canvas("canvas-c", "Mobile UI")
+            .expect("canvas-c");
+        store
+            .save_desktop_settings(
+                &DesktopSettings {
+                    active_canvas_id: "canvas-b".into(),
+                    ..DesktopSettings::default()
+                },
+                1000,
+            )
+            .expect("settings");
+
+        let resolver = Arc::new(EncryptedSqliteSecretResolver::new(store.clone(), [7u8; 32]));
+        resolver
+            .set_secret("secret_vault_key", "vault-secret-token-778899")
+            .expect("set secret");
+        let proxy = NetworkProxy::new(resolver).expect("proxy");
+        let bus = EventBus::new(store.clone(), proxy);
+
+        // Seed sessions across 3 canvases with different timestamps
+        let card_default_newer = AcpSessionCardRecord {
+            session_id: "sess-default-new".into(),
+            canvas_id: DEFAULT_CANVAS_ID.into(),
+            title: "Claude · default".into(),
+            engine: "claude".into(),
+            command: None,
+            args: Vec::new(),
+            cwd: "/workspace/default".into(),
+            remote_session_id: Some("remote-claude-1".into()),
+            model: Some("claude-sonnet-4".into()),
+            archived: false,
+            x: 0.0,
+            y: 0.0,
+            w: 400,
+            h: 320,
+            visible: true,
+            z_index: 1,
+            status: AcpSessionStatus::Done,
+            last_error: None,
+            created_at: 1000,
+            updated_at: 9000, // Newer than canvas-b, but NOT current canvas!
+        };
+        let card_b_older = AcpSessionCardRecord {
+            session_id: "sess-b-old".into(),
+            canvas_id: "canvas-b".into(),
+            title: "Codex · backend".into(),
+            engine: "codex".into(),
+            command: None,
+            args: Vec::new(),
+            cwd: "/workspace/api".into(),
+            remote_session_id: Some("remote-codex-1".into()),
+            model: Some("gpt-5-codex".into()),
+            archived: false,
+            x: 20.0,
+            y: 20.0,
+            w: 400,
+            h: 320,
+            visible: true,
+            z_index: 2,
+            status: AcpSessionStatus::Running,
+            last_error: None,
+            created_at: 1000,
+            updated_at: 2000,
+        };
+        let card_b_newer = AcpSessionCardRecord {
+            session_id: "sess-b-new".into(),
+            canvas_id: "canvas-b".into(),
+            title: "OpenCode · auth".into(),
+            engine: "opencode".into(),
+            command: None,
+            args: Vec::new(),
+            cwd: "/workspace/auth".into(),
+            remote_session_id: Some("remote-oc-1".into()),
+            model: Some("deepseek-r1".into()),
+            archived: false,
+            x: 40.0,
+            y: 40.0,
+            w: 400,
+            h: 320,
+            visible: true,
+            z_index: 3,
+            status: AcpSessionStatus::Waiting,
+            last_error: None,
+            created_at: 1000,
+            updated_at: 5000,
+        };
+        let card_b_archived = AcpSessionCardRecord {
+            session_id: "sess-b-archived".into(),
+            canvas_id: "canvas-b".into(),
+            title: "AGY · old".into(),
+            engine: "agy".into(),
+            command: None,
+            args: Vec::new(),
+            cwd: "/workspace/old".into(),
+            remote_session_id: None,
+            model: None,
+            archived: true,
+            x: 60.0,
+            y: 60.0,
+            w: 400,
+            h: 320,
+            visible: false,
+            z_index: 4,
+            status: AcpSessionStatus::Done,
+            last_error: None,
+            created_at: 1000,
+            updated_at: 6000,
+        };
+        let card_c_mid = AcpSessionCardRecord {
+            session_id: "sess-c-mid".into(),
+            canvas_id: "canvas-c".into(),
+            title: "Codex · mobile".into(),
+            engine: "codex".into(),
+            command: None,
+            args: Vec::new(),
+            cwd: "/workspace/mobile".into(),
+            remote_session_id: None,
+            model: None,
+            archived: false,
+            x: 0.0,
+            y: 0.0,
+            w: 400,
+            h: 320,
+            visible: true,
+            z_index: 1,
+            status: AcpSessionStatus::Idle,
+            last_error: None,
+            created_at: 1000,
+            updated_at: 4000,
+        };
+
+        for rec in [
+            &card_default_newer,
+            &card_b_older,
+            &card_b_newer,
+            &card_b_archived,
+            &card_c_mid,
+        ] {
+            store.upsert_acp_session(rec).expect("upsert session");
+        }
+
+        // Seed timeline for sess-b-old including injected context and secret leak
+        bus.acp_state().append_user_prompt(
+            "sess-b-old",
+            "[Pulse Hub ACP Session]\nactiveCanvasId: canvas-b\nUser request:\nAudit auth using vault-secret-token-778899",
+            2100,
+        );
+        bus.acp_state()
+            .append_text_chunk("sess-b-old", "Auth check passed.\nAll good.", 2200);
+        bus.acp_state().flush_session("sess-b-old");
+
+        // Unused drawer session (disconnected + empty timeline) must stay out of acp.list
+        bus.acp_state().register_session(AcpLiveSessionMeta {
+            session_id: ACP_DRAWER_SESSION_ID.into(),
+            canvas_id: "canvas-b".into(),
+            title: "Drawer".into(),
+            engine: "claude".into(),
+            model: None,
+            cwd: "/workspace".into(),
+            remote_session_id: None,
+            status: AcpSessionStatus::Idle,
+            last_error: None,
+            archived: false,
+            visible: true,
+            connected: false,
+            is_drawer: true,
+            created_at: 1000,
+            updated_at: 8000,
+        });
+
+        let mcp = McpServer::new(
+            bus.clone(),
+            std::env::temp_dir().join("pulse-hub-test-acp-list"),
+            "tok".into(),
+        );
+
+        // Verify tools/list includes acp.list and acp.read
+        let tools_resp = mcp
+            .handle_rpc(JsonRpcRequest {
+                jsonrpc: "2.0".into(),
+                id: Some(json!(1)),
+                method: "tools/list".into(),
+                params: json!({}),
+            })
+            .await;
+        let tools = tools_resp.result.expect("tools/list")["tools"]
+            .as_array()
+            .expect("tools array")
+            .clone();
+        let names: Vec<&str> = tools.iter().filter_map(|t| t["name"].as_str()).collect();
+        assert!(names.contains(&"acp.list"));
+        assert!(names.contains(&"acp.read"));
+
+        // Default acp.list: current canvas pinned first, sorted by updatedAt desc, archived & unused drawer excluded
+        let list_resp = mcp
+            .handle_rpc(JsonRpcRequest {
+                jsonrpc: "2.0".into(),
+                id: Some(json!(2)),
+                method: "tools/call".into(),
+                params: json!({
+                    "name": "acp.list",
+                    "arguments": {}
+                }),
+            })
+            .await;
+        assert!(list_resp.error.is_none());
+        let list_val = &list_resp.result.expect("list")["structuredContent"];
+        assert_eq!(list_val["activeCanvasId"], "canvas-b");
+        assert_eq!(list_val["activeCanvasName"], "Backend API");
+        let sessions = list_val["sessions"].as_array().expect("sessions array");
+        let ids: Vec<&str> = sessions
+            .iter()
+            .filter_map(|s| s["sessionId"].as_str())
+            .collect();
+        assert_eq!(
+            ids,
+            vec!["sess-b-new", "sess-b-old", "sess-default-new", "sess-c-mid"]
+        );
+        assert_eq!(sessions[0]["isCurrentCanvas"], true);
+        assert_eq!(sessions[1]["isCurrentCanvas"], true);
+        assert_eq!(sessions[2]["isCurrentCanvas"], false);
+        assert_eq!(sessions[2]["canvasName"], "默认画布");
+        assert_eq!(sessions[1]["messageCount"], 2);
+        let prompt_preview = sessions[1]["lastUserPrompt"]
+            .as_str()
+            .expect("lastUserPrompt");
+        assert!(prompt_preview.contains("Audit auth"));
+        assert!(!prompt_preview.contains("[Pulse Hub"));
+        assert!(!prompt_preview.contains("vault-secret-token-778899"));
+        assert_eq!(
+            sessions[1]["lastAssistantSummary"],
+            "Auth check passed. All good."
+        );
+
+        // excludeSessionId + includeArchived
+        let filtered_resp = mcp
+            .handle_rpc(JsonRpcRequest {
+                jsonrpc: "2.0".into(),
+                id: Some(json!(3)),
+                method: "tools/call".into(),
+                params: json!({
+                    "name": "acp.list",
+                    "arguments": {
+                        "excludeSessionId": "sess-b-new",
+                        "includeArchived": true
+                    }
+                }),
+            })
+            .await;
+        let filtered_result = filtered_resp.result.expect("filtered");
+        let filtered_ids: Vec<&str> = filtered_result["structuredContent"]["sessions"]
+            .as_array()
+            .expect("sessions")
+            .iter()
+            .filter_map(|s| s["sessionId"].as_str())
+            .collect();
+        assert_eq!(
+            filtered_ids,
+            vec![
+                "sess-b-archived",
+                "sess-b-old",
+                "sess-default-new",
+                "sess-c-mid"
+            ]
+        );
+
+        // Explicit canvasId filter + live drawer session with message now visible
+        bus.acp_state().append_user_prompt(
+            ACP_DRAWER_SESSION_ID,
+            "Compare card results across canvases",
+            9500,
+        );
+        let canvas_only_resp = mcp
+            .handle_rpc(JsonRpcRequest {
+                jsonrpc: "2.0".into(),
+                id: Some(json!(4)),
+                method: "tools/call".into(),
+                params: json!({
+                    "name": "acp.list",
+                    "arguments": {
+                        "canvasId": "canvas-b",
+                        "excludeSessionId": "sess-b-new"
+                    }
+                }),
+            })
+            .await;
+        let canvas_only_result = canvas_only_resp.result.expect("canvas filtered");
+        let canvas_only_ids: Vec<&str> = canvas_only_result["structuredContent"]["sessions"]
+            .as_array()
+            .expect("sessions")
+            .iter()
+            .filter_map(|s| s["sessionId"].as_str())
+            .collect();
+        assert_eq!(canvas_only_ids, vec![ACP_DRAWER_SESSION_ID, "sess-b-old"]);
+    }
+
+    #[tokio::test]
+    async fn mcp_acp_read_returns_summary_vs_expanded_tools_and_permissions() {
+        let store = StateStore::open_in_memory().expect("store");
+        store
+            .create_canvas("canvas-a", "Frontend")
+            .expect("canvas-a");
+        let resolver = Arc::new(EncryptedSqliteSecretResolver::new(store.clone(), [8u8; 32]));
+        resolver
+            .set_secret("api_secret", "super-secret-acp-key-12345")
+            .expect("set secret");
+        let proxy = NetworkProxy::new(resolver).expect("proxy");
+        let bus = EventBus::new(store.clone(), proxy);
+
+        store
+            .upsert_acp_session(&AcpSessionCardRecord {
+                session_id: "sess-read".into(),
+                canvas_id: "canvas-a".into(),
+                title: "Codex · UI".into(),
+                engine: "codex".into(),
+                command: None,
+                args: Vec::new(),
+                cwd: "/workspace/ui".into(),
+                remote_session_id: Some("remote-99".into()),
+                model: Some("gpt-5-codex".into()),
+                archived: false,
+                x: 0.0,
+                y: 0.0,
+                w: 420,
+                h: 340,
+                visible: true,
+                z_index: 1,
+                status: AcpSessionStatus::Waiting,
+                last_error: None,
+                created_at: 1000,
+                updated_at: 1000,
+            })
+            .expect("upsert");
+
+        bus.acp_state().register_session(AcpLiveSessionMeta {
+            session_id: "sess-read".into(),
+            canvas_id: "canvas-a".into(),
+            title: "Codex · UI".into(),
+            engine: "codex".into(),
+            model: Some("gpt-5-codex".into()),
+            cwd: "/workspace/ui".into(),
+            remote_session_id: Some("remote-99".into()),
+            status: AcpSessionStatus::Waiting,
+            last_error: None,
+            archived: false,
+            visible: true,
+            connected: true,
+            is_drawer: false,
+            created_at: 1000,
+            updated_at: 1000,
+        });
+
+        bus.acp_state()
+            .append_user_prompt("sess-read", "Inspect git diff", 2000);
+        bus.acp_state()
+            .append_thought_chunk("sess-read", "Checking changed files", 2100);
+        bus.acp_state().record_tool_call(
+            "sess-read",
+            AcpToolCallDelta {
+                tool_call_id: Some("tc-diff".into()),
+                title: "Run git diff".into(),
+                title_explicit: true,
+                status: "completed".into(),
+                tool_kind: Some("execute".into()),
+                detail: Some("diff includes super-secret-acp-key-12345".into()),
+                raw_input: Some(json!({ "cmd": "git diff", "token": "ghp_1234567890abcdefghij" })),
+                raw_output: Some(json!({ "stdout": "line super-secret-acp-key-12345" })),
+                locations: vec!["src/App.tsx".into()],
+            },
+            2200,
+        );
+        bus.acp_state().record_permission_request(
+            "sess-read",
+            AcpPermissionDelta {
+                request_id: "perm-write-1".into(),
+                tool_call_id: Some("tc-write".into()),
+                title: "Apply patch".into(),
+                tool_kind: Some("edit".into()),
+                raw_input: Some(json!({ "path": "src/App.tsx" })),
+                options: vec![AcpPermissionOption {
+                    option_id: "allow".into(),
+                    name: "Allow once".into(),
+                    kind: "allow_once".into(),
+                }],
+            },
+            2300,
+        );
+        bus.acp_state()
+            .append_text_chunk("sess-read", "Waiting for patch confirmation.", 2400);
+
+        let mcp = McpServer::new(
+            bus.clone(),
+            std::env::temp_dir().join("pulse-hub-test-acp-read"),
+            "tok".into(),
+        );
+
+        // Default includeToolCalls = false: compact tool summary without raw input/output/locations
+        let compact_resp = mcp
+            .handle_rpc(JsonRpcRequest {
+                jsonrpc: "2.0".into(),
+                id: Some(json!(10)),
+                method: "tools/call".into(),
+                params: json!({
+                    "name": "acp.read",
+                    "arguments": {
+                        "sessionId": "sess-read"
+                    }
+                }),
+            })
+            .await;
+        assert!(compact_resp.error.is_none());
+        let compact = &compact_resp.result.expect("compact")["structuredContent"];
+        assert_eq!(compact["sessionId"], "sess-read");
+        assert_eq!(compact["engine"], "codex");
+        assert_eq!(compact["model"], "gpt-5-codex");
+        assert_eq!(compact["remoteSessionId"], "remote-99");
+        assert_eq!(compact["includeToolCalls"], false);
+        assert_eq!(compact["totalMessages"], 5);
+        assert_eq!(compact["truncated"], false);
+        let perms = compact["pendingPermissions"]
+            .as_array()
+            .expect("pendingPermissions");
+        assert_eq!(perms.len(), 1);
+        assert_eq!(perms[0]["requestId"], "perm-write-1");
+        let msgs = compact["messages"].as_array().expect("messages");
+        assert_eq!(msgs.len(), 5);
+        assert_eq!(msgs[2]["kind"], "tool");
+        assert!(msgs[2]["summary"]
+            .as_str()
+            .unwrap_or("")
+            .contains("[execute] Run git diff (completed)"));
+        assert!(msgs[2].get("input").is_none());
+        assert!(msgs[2].get("output").is_none());
+        assert!(msgs[2].get("detail").is_none());
+
+        // includeToolCalls = true + limit = 3: expands last 3 items with redaction while keeping pendingPermissions
+        let full_resp = mcp
+            .handle_rpc(JsonRpcRequest {
+                jsonrpc: "2.0".into(),
+                id: Some(json!(11)),
+                method: "tools/call".into(),
+                params: json!({
+                    "name": "acp.read",
+                    "arguments": {
+                        "sessionId": "sess-read",
+                        "limit": 3,
+                        "includeToolCalls": true
+                    }
+                }),
+            })
+            .await;
+        let full = &full_resp.result.expect("full")["structuredContent"];
+        assert_eq!(full["includeToolCalls"], true);
+        assert_eq!(full["totalMessages"], 5);
+        assert_eq!(full["truncated"], true);
+        let tail_msgs = full["messages"].as_array().expect("tail");
+        assert_eq!(tail_msgs.len(), 3);
+        let tool_msg = &tail_msgs[0];
+        assert_eq!(tool_msg["kind"], "tool");
+        assert_eq!(tool_msg["input"]["token"], "[REDACTED]");
+        assert!(!tool_msg["output"]["stdout"]
+            .as_str()
+            .unwrap_or("")
+            .contains("super-secret-acp-key-12345"));
+        assert_eq!(tool_msg["locations"], json!(["src/App.tsx"]));
+
+        // Permission resolution clears pendingPermissions
+        bus.acp_state().record_permission_resolved(
+            "sess-read",
+            "perm-write-1",
+            AcpPermissionDecision::AllowOnce,
+            2500,
+        );
+        let resolved_resp = mcp
+            .handle_rpc(JsonRpcRequest {
+                jsonrpc: "2.0".into(),
+                id: Some(json!(12)),
+                method: "tools/call".into(),
+                params: json!({
+                    "name": "acp.read",
+                    "arguments": { "sessionId": "sess-read" }
+                }),
+            })
+            .await;
+        let resolved = &resolved_resp.result.expect("resolved")["structuredContent"];
+        assert_eq!(
+            resolved["pendingPermissions"]
+                .as_array()
+                .expect("perms")
+                .len(),
+            0
+        );
+
+        // Unknown session returns JSON-RPC error
+        let missing_resp = mcp
+            .handle_rpc(JsonRpcRequest {
+                jsonrpc: "2.0".into(),
+                id: Some(json!(13)),
+                method: "tools/call".into(),
+                params: json!({
+                    "name": "acp.read",
+                    "arguments": { "sessionId": "does-not-exist" }
+                }),
+            })
+            .await;
+        assert!(missing_resp.error.is_some());
     }
 }
