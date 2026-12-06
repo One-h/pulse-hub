@@ -809,3 +809,191 @@ body,
   gap: 8px 14px;
   font-family: var(--ph-font-mono);
 }
+
+/* Minimal Dock & Settings Tabs */
+.hud-dock-minimal {
+  gap: 24px;
+}
+
+.modal-card-settings {
+  width: 600px;
+  max-height: 82vh;
+}
+
+.settings-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--ph-radius-sm);
+  background: var(--ph-canvas-bg);
+  border: 1px solid var(--ph-border);
+}
+
+.settings-tab-btn {
+  flex: 1;
+  padding: 6px 10px;
+  border-radius: 5px;
+  border: none;
+  background: transparent;
+  color: var(--ph-text-secondary);
+  font-size: var(--ph-text-sm);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.settings-tab-btn:hover {
+  color: var(--ph-text-primary);
+}
+
+.settings-tab-btn.active {
+  background: var(--ph-surface-elevated);
+  color: var(--ph-text-primary);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+
+.settings-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.settings-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.settings-section-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--ph-radius-sm);
+  background: var(--ph-surface-elevated);
+  border: 1px solid var(--ph-border);
+}
+
+.agent-option-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.agent-option-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border-radius: var(--ph-radius-sm);
+  border: 1px solid var(--ph-border);
+  background: var(--ph-surface-elevated);
+  color: var(--ph-text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.agent-option-row:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.agent-option-row.selected {
+  border-color: var(--ph-accent);
+  box-shadow: 0 0 0 1px var(--ph-accent);
+}
+
+.agent-option-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--ph-text-sm);
+  font-weight: 600;
+}
+
+.agent-option-cmd {
+  margin-top: 3px;
+  font-family: var(--ph-font-mono);
+  font-size: var(--ph-text-xs);
+  color: var(--ph-text-muted);
+}
+
+.debug-endpoints {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: var(--ph-text-xs);
+  color: var(--ph-text-secondary);
+}
+
+.debug-endpoints code {
+  font-family: var(--ph-font-mono);
+  color: var(--ph-text-primary);
+}
+
+/* Seamless ACP Drawer Header & Empty State */
+.acp-header-left,
+.acp-header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.agent-select {
+  background: var(--ph-surface-elevated);
+  color: var(--ph-text-primary);
+  border: 1px solid var(--ph-border);
+  border-radius: var(--ph-radius-sm);
+  padding: 4px 8px;
+  font-size: var(--ph-text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.status-dot.connecting {
+  background: var(--ph-warning);
+  animation: ph-pulse 1s ease-in-out infinite;
+}
+
+@keyframes ph-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.acp-state-tag {
+  font-size: var(--ph-text-xs);
+  color: var(--ph-text-muted);
+}
+
+.acp-empty-state {
+  margin: auto 0;
+  padding: 16px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.acp-empty-title {
+  font-size: var(--ph-text-md);
+  font-weight: 600;
+  color: var(--ph-text-primary);
+}
+
+.acp-empty-hint {
+  font-size: var(--ph-text-xs);
+  color: var(--ph-text-secondary);
+}
+
+.acp-suggestions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}

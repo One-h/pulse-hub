@@ -1,15 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { RuntimeInfo } from '../generated/protocol';
-
-interface DetectedAcpAgent {
-  id: string;
-  label: string;
-  command: string;
-  args: string[];
-  installed: boolean;
-}
+import {
+  resolveActiveAgentSpec,
+  type AgentPreference,
+  type DetectedAcpAgent,
+} from '../theme/agentConfig';
 
 interface AcpStatusDto {
   connected: boolean;
@@ -34,47 +31,85 @@ interface ChatMessage {
 interface AcpDrawerProps {
   open: boolean;
   runtime: RuntimeInfo | null;
+  agents: DetectedAcpAgent[];
+  agentPref: AgentPreference;
+  onChangeAgentPref: (pref: AgentPreference) => void;
+  onOpenSettings: () => void;
   onClose: () => void;
 }
 
-export const AcpDrawer: React.FC<AcpDrawerProps> = ({ open, runtime, onClose }) => {
-  const [agents, setAgents] = useState<DetectedAcpAgent[]>([]);
-  const [status, setStatus] = useState<AcpStatusDto | null>(null);
-  const [command, setCommand] = useState('opencode');
-  const [argsText, setArgsText] = useState('acp');
+export const AcpDrawer: React.FC<AcpDrawerProps> = ({
+  open,
+  runtime,
+  agents,
+  agentPref,
+  onChangeAgentPref,
+  onOpenSettings,
+  onClose,
+}) => {
+  const [connState, setConnState] = useState<'idle' | 'connecting' | 'ready' | 'error'>('idle');
+  const [connectedAgentId, setConnectedAgentId] = useState<string | null>(null);
   const [promptText, setPromptText] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      role: 'system',
-      text: '已自动检测本机 ACP Agent。点击「按需启动并连接」后，Pulse Hub 会在 session/new 自动注入本地 MCP Server。',
-    },
-  ]);
+  const [sending, setSending] = useState(false);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const connectPromiseRef = useRef<Promise<boolean> | null>(null);
+  const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
-  const refreshStatus = async () => {
-    try {
-      const s = await invoke<AcpStatusDto>('acp_status');
-      setStatus(s);
-    } catch {
-      // Ignore outside Tauri
+  const activeSpec = resolveActiveAgentSpec(agents, agentPref);
+  const installedAgents = agents.filter((a) => a.installed);
+
+  const ensureConnected = async (forceReconnect = false): Promise<boolean> => {
+    if (!runtime || !activeSpec) return false;
+
+    if (!forceReconnect && connState === 'ready' && connectedAgentId === activeSpec.id) {
+      try {
+        const s = await invoke<AcpStatusDto>('acp_status');
+        if (s.connected) return true;
+      } catch {
+        // Fall through to reconnect
+      }
     }
+
+    if (connectPromiseRef.current && !forceReconnect) {
+      return connectPromiseRef.current;
+    }
+
+    const p = (async () => {
+      setConnState('connecting');
+      try {
+        await invoke<AcpStatusDto>('acp_connect', {
+          args: { command: activeSpec.command, args: activeSpec.args },
+        });
+        setConnectedAgentId(activeSpec.id);
+        setConnState('ready');
+        return true;
+      } catch (err) {
+        setConnState('error');
+        setMessages((prev) => [
+          ...prev,
+          {
+            role: 'system',
+            text: `无法连接 ${activeSpec.label}：${err instanceof Error ? err.message : String(err)}`,
+          },
+        ]);
+        return false;
+      } finally {
+        connectPromiseRef.current = null;
+      }
+    })();
+
+    connectPromiseRef.current = p;
+    return p;
   };
 
+  // Seamless auto-connect when opening drawer or switching active agent
   useEffect(() => {
-    if (!open) return;
-    void refreshStatus();
-    void invoke<DetectedAcpAgent[]>('acp_detect_agents')
-      .then((detected) => {
-        setAgents(detected);
-        const firstInstalled = detected.find((a) => a.installed);
-        if (firstInstalled) {
-          setCommand(firstInstalled.command);
-          setArgsText(firstInstalled.args.join(' '));
-        }
-      })
-      .catch(() => {});
-  }, [open]);
+    if (!open || !runtime || !activeSpec) return;
+    const needsSwitch = connectedAgentId !== null && connectedAgentId !== activeSpec.id;
+    if (connState === 'idle' || needsSwitch) {
+      void ensureConnected(needsSwitch);
+    }
+  }, [open, runtime, activeSpec?.id]);
 
   useEffect(() => {
     if (!('__TAURI_INTERNALS__' in window)) return;
@@ -92,12 +127,7 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({ open, runtime, onClose }) 
       } else if (payload.kind === 'toolCall') {
         setMessages((prev) => [
           ...prev,
-          { role: 'system', text: `🔧 工具调用：${payload.title} (${payload.status})` },
-        ]);
-      } else if (payload.kind === 'permissionApproved') {
-        setMessages((prev) => [
-          ...prev,
-          { role: 'system', text: `✓ 已授权工具：${payload.title}` },
+          { role: 'system', text: `🔧 ${payload.title} (${payload.status})` },
         ]);
       } else if (payload.kind === 'error') {
         setMessages((prev) => [...prev, { role: 'system', text: `错误：${payload.message}` }]);
@@ -110,173 +140,133 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({ open, runtime, onClose }) 
     };
   }, []);
 
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages]);
+
   if (!open) return null;
-
-  const handleConnect = async () => {
-    setBusy(true);
-    try {
-      const args = argsText
-        .trim()
-        .split(/\s+/)
-        .filter((s) => s.length > 0);
-      const next = await invoke<AcpStatusDto>('acp_connect', {
-        args: { command: command.trim(), args },
-      });
-      setStatus(next);
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: 'system',
-          text: `已连接 ${next.command}（session: ${next.sessionId ?? 'default'}），已注入 MCP: ${next.mcpUrl}`,
-        },
-      ]);
-    } catch (err) {
-      setMessages((prev) => [
-        ...prev,
-        { role: 'system', text: `连接失败：${err instanceof Error ? err.message : String(err)}` },
-      ]);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleDisconnect = async () => {
-    setBusy(true);
-    try {
-      await invoke('acp_disconnect');
-      await refreshStatus();
-      setMessages((prev) => [
-        ...prev,
-        { role: 'system', text: '已断开并回收外部 Agent 子进程（空闲内存 0 MB）。' },
-      ]);
-    } finally {
-      setBusy(false);
-    }
-  };
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = promptText.trim();
-    if (!trimmed || !status?.connected || busy) return;
+    if (!trimmed || sending) return;
 
     setMessages((prev) => [...prev, { role: 'user', text: trimmed }]);
     setPromptText('');
-    setBusy(true);
+
+    if (!runtime) {
+      setMessages((prev) => [
+        ...prev,
+        { role: 'system', text: '请在桌面端窗口内使用本地 ACP Agent 对话。' },
+      ]);
+      return;
+    }
+
+    setSending(true);
     try {
+      const ok = await ensureConnected(false);
+      if (!ok) return;
       await invoke<unknown>('acp_prompt', { text: trimmed });
     } catch (err) {
+      setConnState('idle');
       setMessages((prev) => [
         ...prev,
         { role: 'system', text: `调用失败：${err instanceof Error ? err.message : String(err)}` },
       ]);
     } finally {
-      setBusy(false);
+      setSending(false);
     }
-  };
-
-  const copyMcpConfig = async () => {
-    if (!runtime) return;
-    const cfg = JSON.stringify(
-      {
-        mcpServers: {
-          'pulse-hub': {
-            type: 'http',
-            url: runtime.mcpUrl,
-            headers: {
-              Authorization: `Bearer ${runtime.token}`,
-            },
-          },
-        },
-      },
-      null,
-      2,
-    );
-    await navigator.clipboard.writeText(cfg);
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1800);
   };
 
   return (
     <aside className="acp-drawer">
       <div className="drawer-header">
-        <div>
-          <strong>Agent (ACP + MCP)</strong>
-          <span className={`status-dot ${status?.connected ? 'online' : 'offline'}`} />
-        </div>
-        <button type="button" className="icon-btn" onClick={onClose}>
-          ✕
-        </button>
-      </div>
-
-      <div className="acp-connect-panel">
-        <div className="preset-row">
-          {agents.map((a) => (
-            <button
-              key={a.id}
-              type="button"
-              className="chip-btn"
-              style={{
-                borderColor: a.installed ? 'rgba(74, 222, 128, 0.5)' : undefined,
-                opacity: a.installed ? 1 : 0.55,
-              }}
-              onClick={() => {
-                setCommand(a.command);
-                setArgsText(a.args.join(' '));
-              }}
+        <div className="acp-header-left">
+          <span
+            className={`status-dot ${
+              connState === 'ready'
+                ? 'online'
+                : connState === 'connecting'
+                  ? 'connecting'
+                  : 'offline'
+            }`}
+          />
+          {installedAgents.length > 0 ? (
+            <select
+              className="agent-select"
+              value={activeSpec?.id ?? ''}
+              onChange={(e) => onChangeAgentPref({ ...agentPref, selectedId: e.target.value })}
+              disabled={sending}
             >
-              {a.installed ? '● ' : '○ '}
-              {a.label}
-            </button>
-          ))}
-        </div>
-        <div className="input-row">
-          <input
-            value={command}
-            onChange={(e) => setCommand(e.target.value)}
-            placeholder="ACP Agent 命令，如 opencode"
-            disabled={busy || Boolean(status?.connected)}
-          />
-          <input
-            value={argsText}
-            onChange={(e) => setArgsText(e.target.value)}
-            placeholder="参数（如 acp）"
-            style={{ maxWidth: 110 }}
-            disabled={busy || Boolean(status?.connected)}
-          />
-        </div>
-        <div className="btn-row">
-          {status?.connected ? (
-            <button type="button" className="danger-btn" onClick={() => void handleDisconnect()} disabled={busy}>
-              断开回收进程
-            </button>
+              {installedAgents.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.label}
+                </option>
+              ))}
+            </select>
           ) : (
-            <button type="button" className="primary-btn" onClick={() => void handleConnect()} disabled={busy || !command.trim()}>
-              {busy ? '连接中…' : '按需启动并连接'}
-            </button>
+            <strong>Agent</strong>
           )}
-          <button type="button" className="ghost-btn" onClick={() => void copyMcpConfig()} disabled={!runtime}>
-            {copied ? '已复制 MCP 配置' : '复制 MCP 配置'}
+          {connState === 'connecting' && <span className="acp-state-tag">连接中…</span>}
+        </div>
+        <div className="acp-header-right">
+          <button
+            type="button"
+            className="icon-btn"
+            title="Agent 设置"
+            onClick={onOpenSettings}
+          >
+            ⚙
+          </button>
+          <button type="button" className="icon-btn" onClick={onClose}>
+            ✕
           </button>
         </div>
       </div>
 
       <div className="acp-messages">
-        {messages.map((m, i) => (
-          <div key={i} className={`acp-msg acp-msg-${m.role}`}>
-            <pre>{m.text}</pre>
+        {messages.length === 0 ? (
+          <div className="acp-empty-state">
+            <div className="acp-empty-title">直接告诉 Agent 你想在画布上看到什么</div>
+            <div className="acp-empty-hint">
+              已自动接入本地 MCP 工具，无需手动连接。例如：
+            </div>
+            <div className="acp-suggestions">
+              {[
+                '创建一个监控本地服务的动态脉冲卡片',
+                '把 Pulse Radar 卡片改成圆环仪表盘动效',
+                '查看当前画布上的所有卡片和主题数据',
+              ].map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  className="chip-btn"
+                  onClick={() => setPromptText(s)}
+                >
+                  {s}
+                </button>
+              ))}
+            </div>
           </div>
-        ))}
+        ) : (
+          messages.map((m, i) => (
+            <div key={i} className={`acp-msg acp-msg-${m.role}`}>
+              <pre>{m.text}</pre>
+            </div>
+          ))
+        )}
+        <div ref={messagesEndRef} />
       </div>
 
       <form className="acp-input-form" onSubmit={(e) => void handleSend(e)}>
         <input
           value={promptText}
           onChange={(e) => setPromptText(e.target.value)}
-          placeholder={status?.connected ? '例如：帮我创建一个展示当前状态的动态卡片…' : '请先连接本地 ACP Agent'}
-          disabled={!status?.connected || busy}
+          placeholder={sending ? 'Agent 处理中…' : '输入指令，回车直接执行…'}
+          disabled={sending}
         />
-        <button type="submit" className="primary-btn" disabled={!status?.connected || busy || !promptText.trim()}>
-          发送
+        <button type="submit" className="primary-btn" disabled={sending || !promptText.trim()}>
+          {sending ? '…' : '发送'}
         </button>
       </form>
     </aside>

@@ -4,8 +4,6 @@ import { listen } from '@tauri-apps/api/event';
 import { runLogicInSandbox } from './canvas-runtime/WorkerHost';
 import { AcpDrawer } from './components/AcpDrawer';
 import { HybridCanvas, type PulseSignal } from './components/HybridCanvas';
-import { ImportModal } from './components/ImportModal';
-import { SecretsModal } from './components/SecretsModal';
 import { SettingsModal } from './components/SettingsModal';
 import type {
   BusEvent,
@@ -13,6 +11,12 @@ import type {
   RuntimeInfo,
   WidgetBundleDto,
 } from './generated/protocol';
+import {
+  loadAgentPreference,
+  saveAgentPreference,
+  type AgentPreference,
+  type DetectedAcpAgent,
+} from './theme/agentConfig';
 import {
   applyThemeTokensToDom,
   loadSavedThemeId,
@@ -33,19 +37,24 @@ export const App: React.FC = () => {
   const [bundles, setBundles] = useState<WidgetBundleDto[]>([]);
   const [states, setStates] = useState<Record<string, Record<string, unknown>>>({});
   const [windowHidden, setWindowHidden] = useState(false);
-  const [bootstrapError, setBootstrapError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [pulseSignal, setPulseSignal] = useState<PulseSignal | null>(null);
 
+  const [agents, setAgents] = useState<DetectedAcpAgent[]>([]);
+  const [agentPref, setAgentPref] = useState<AgentPreference>(() => loadAgentPreference());
+
   const [acpOpen, setAcpOpen] = useState(false);
-  const [secretsOpen, setSecretsOpen] = useState(false);
-  const [importOpen, setImportOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   useEffect(() => {
     applyThemeTokensToDom(activeTheme);
     saveThemeId(themeId);
   }, [activeTheme, themeId]);
+
+  const handleUpdateAgentPref = (next: AgentPreference) => {
+    setAgentPref(next);
+    saveAgentPreference(next);
+  };
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -65,7 +74,7 @@ export const App: React.FC = () => {
       }
       setStates((prev) => ({ ...nextStates, ...prev }));
     } catch (err) {
-      setBootstrapError(err instanceof Error ? err.message : String(err));
+      showToast(`加载卡片失败：${err instanceof Error ? err.message : String(err)}`);
     }
   };
 
@@ -93,6 +102,15 @@ export const App: React.FC = () => {
         const info = await invoke<RuntimeInfo>('get_runtime_info');
         setRuntime(info);
         await loadWidgets();
+
+        const detected = await invoke<DetectedAcpAgent[]>('acp_detect_agents');
+        setAgents(detected);
+        if (!loadAgentPreference().selectedId) {
+          const first = detected.find((a) => a.installed);
+          if (first) {
+            handleUpdateAgentPref({ ...loadAgentPreference(), selectedId: first.id });
+          }
+        }
 
         ws = new WebSocket(info.wsUrl);
         ws.onmessage = async (msg) => {
@@ -141,7 +159,7 @@ export const App: React.FC = () => {
           setWindowHidden(!ev.payload);
         });
       } catch (err) {
-        setBootstrapError(err instanceof Error ? err.message : String(err));
+        showToast(`底座初始化失败：${err instanceof Error ? err.message : String(err)}`);
       }
     };
 
@@ -184,6 +202,12 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleDisconnectAgent = async () => {
+    if (!runtime) return;
+    await invoke('acp_disconnect');
+    showToast('已回收外部 Agent 子进程（0 MB）');
+  };
+
   const simulatePush = async () => {
     if (!runtime) return;
     const val = Math.floor(20 + Math.random() * 75);
@@ -207,55 +231,18 @@ export const App: React.FC = () => {
         latencyMs: Math.floor(4 + Math.random() * 25),
       }),
     });
-  };
-
-  const copyEndpoint = async () => {
-    if (!runtime) return;
-    await navigator.clipboard.writeText(`${runtime.baseUrl}/api/v1/push/system.pulse`);
-    showToast('已复制本地 Push 接口地址');
+    showToast('已发送测试 Push 事件');
   };
 
   return (
     <div className="app-shell">
-      <header className="hud-dock">
+      <header className="hud-dock hud-dock-minimal">
         <div className="hud-left">
           <span className="hud-brand-mark" />
           <span className="hud-brand">Pulse Hub</span>
-          {runtime ? (
-            <button
-              type="button"
-              className="hud-status-pill"
-              onClick={() => void copyEndpoint()}
-              title="点击复制 Push 推送地址"
-            >
-              <span className="status-dot online" />
-              <span>{runtime.baseUrl.replace('http://', '')}</span>
-            </button>
-          ) : bootstrapError ? (
-            <span className="hud-error-pill">{bootstrapError}</span>
-          ) : (
-            <span className="hud-status-pill">Browser Preview</span>
-          )}
         </div>
 
         <nav className="hud-actions">
-          <button type="button" className="dock-btn" onClick={() => setImportOpen(true)} disabled={!runtime}>
-            导入
-          </button>
-          <button type="button" className="dock-btn" onClick={() => setSecretsOpen(true)} disabled={!runtime}>
-            密钥
-          </button>
-          <button
-            type="button"
-            className="dock-btn"
-            onClick={() => setSettingsOpen(true)}
-            title="主题与 Design Tokens (⌘,)"
-          >
-            主题 · {activeTheme.name}
-          </button>
-          <button type="button" className="dock-btn" onClick={() => void simulatePush()} disabled={!runtime}>
-            Test Push
-          </button>
           <button
             type="button"
             className={`dock-btn dock-btn-primary ${acpOpen ? 'active' : ''}`}
@@ -263,6 +250,14 @@ export const App: React.FC = () => {
             title="呼出 Agent (⌘K)"
           >
             Agent <kbd>⌘K</kbd>
+          </button>
+          <button
+            type="button"
+            className="dock-btn"
+            onClick={() => setSettingsOpen(true)}
+            title="设置 (⌘,)"
+          >
+            ⚙ 设置
           </button>
         </nav>
       </header>
@@ -280,21 +275,29 @@ export const App: React.FC = () => {
         onDeleteWidget={(id) => void handleDeleteWidget(id)}
       />
 
-      <AcpDrawer open={acpOpen} runtime={runtime} onClose={() => setAcpOpen(false)} />
-      <SecretsModal open={secretsOpen} onClose={() => setSecretsOpen(false)} />
+      <AcpDrawer
+        open={acpOpen}
+        runtime={runtime}
+        agents={agents}
+        agentPref={agentPref}
+        onChangeAgentPref={handleUpdateAgentPref}
+        onOpenSettings={() => setSettingsOpen(true)}
+        onClose={() => setAcpOpen(false)}
+      />
+
       <SettingsModal
         open={settingsOpen}
+        runtime={runtime}
         activeTheme={activeTheme}
+        agents={agents}
+        agentPref={agentPref}
         onSelectTheme={setThemeId}
+        onChangeAgentPref={handleUpdateAgentPref}
+        onDisconnectAgent={() => void handleDisconnectAgent()}
+        onWidgetInstalled={() => void loadWidgets()}
+        onSimulatePush={() => void simulatePush()}
+        onNotify={showToast}
         onClose={() => setSettingsOpen(false)}
-      />
-      <ImportModal
-        open={importOpen}
-        onClose={() => setImportOpen(false)}
-        onInstalled={() => {
-          void loadWidgets();
-          showToast('插件包已校验并安装上墙');
-        }}
       />
     </div>
   );
