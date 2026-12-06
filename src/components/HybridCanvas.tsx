@@ -9,13 +9,9 @@ import {
   type ViewportState,
   zoomViewportAt,
 } from '../canvas-runtime/Viewport';
-import {
-  computeEdgeAdaptedLayout,
-  type AutoLayoutStrategy,
-} from '../canvas-runtime/AutoLayout';
+import { computeEdgeAdaptedLayout } from '../canvas-runtime/AutoLayout';
 import type {
   ActionSpec,
-  CanvasInfo,
   CanvasLayoutItem,
   EdgeDirection,
   WidgetBundleDto,
@@ -39,24 +35,21 @@ interface HybridCanvasProps {
   activeEdge?: EdgeDirection | null;
   edgeAutoAdapt?: boolean;
   bundles: WidgetBundleDto[];
-  canvases: CanvasInfo[];
   states: Record<string, Record<string, unknown>>;
   tokens: DesignTokens;
+  viewport: ViewportState;
   windowHidden: boolean;
   lowPower: boolean;
   pulseSignal: PulseSignal | null;
   runningActionKey: string | null;
+  onViewportChange: React.Dispatch<React.SetStateAction<ViewportState>>;
   onLayoutChange: (item: CanvasLayoutItem, options?: { persist?: boolean }) => void;
-  onSwitchCanvas: (canvasId: string) => void;
-  onCreateCanvas: (name: string) => void;
   onOpenConfig: (bundle: WidgetBundleDto) => void;
   onTriggerAction: (bundle: WidgetBundleDto, action: ActionSpec) => void;
-  onAutoLayout: (strategy: AutoLayoutStrategy) => void;
   onRemixWidget: (target: TargetWidgetContext) => void;
   onRemoveFromCanvas: (widgetId: string) => void;
   onExportWidget: (widgetId: string) => void;
   onDeleteWidget: (widgetId: string) => void;
-  onOpenGallery: () => void;
 }
 
 export const HybridCanvas: React.FC<HybridCanvasProps> = ({
@@ -64,33 +57,22 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   activeEdge = null,
   edgeAutoAdapt = false,
   bundles,
-  canvases,
   states,
   tokens,
+  viewport,
   windowHidden,
   lowPower,
   pulseSignal,
   runningActionKey,
+  onViewportChange,
   onLayoutChange,
-  onSwitchCanvas,
-  onCreateCanvas,
   onOpenConfig,
   onTriggerAction,
-  onAutoLayout,
   onRemixWidget,
   onRemoveFromCanvas,
   onExportWidget,
   onDeleteWidget,
-  onOpenGallery,
 }) => {
-  const [canvasMenuOpen, setCanvasMenuOpen] = useState(false);
-  const [newCanvasName, setNewCanvasName] = useState('');
-  const [layoutStrategy, setLayoutStrategy] = useState<AutoLayoutStrategy>('grid');
-  const [viewport, setViewport] = useState<ViewportState>({
-    offsetX: 0,
-    offsetY: 0,
-    scale: 1,
-  });
   const [viewportSize, setViewportSize] = useState<{ width: number; height: number }>(() =>
     typeof window !== 'undefined'
       ? { width: window.innerWidth, height: window.innerHeight }
@@ -136,15 +118,14 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   }, []);
 
   useEffect(() => {
-    setViewport({ offsetX: 0, offsetY: 0, scale: 1 });
-  }, [activeEdge, edgeAutoAdapt]);
+    onViewportChange({ offsetX: 0, offsetY: 0, scale: 1 });
+  }, [activeEdge, edgeAutoAdapt, onViewportChange]);
 
   useEffect(() => {
     pendingLayoutRef.current = null;
     setDragging(null);
     setResizing(null);
     setPanning(null);
-    setCanvasMenuOpen(false);
   }, [activeCanvasId]);
 
   // Track active drag / resize / pan on window so fast pointer movements never lose capture
@@ -197,7 +178,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
       }
 
       if (panning) {
-        setViewport((prev) => panViewport(prev, e.clientX - panning.x, e.clientY - panning.y));
+        onViewportChange((prev) => panViewport(prev, e.clientX - panning.x, e.clientY - panning.y));
         setPanning({ x: e.clientX, y: e.clientY });
       }
     };
@@ -220,7 +201,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
       window.removeEventListener('pointerup', handleUp);
       window.removeEventListener('pointercancel', handleUp);
     };
-  }, [dragging, resizing, panning]);
+  }, [dragging, resizing, panning, onViewportChange]);
 
   const rawVisibleBundles = useMemo(
     () =>
@@ -333,7 +314,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
           viewportSize.height,
         );
         const minOffsetY = Math.min(0, viewportSize.height - totalBottom);
-        setViewport((prev) => ({
+        onViewportChange((prev) => ({
           ...prev,
           offsetX: 0,
           offsetY: Math.max(minOffsetY, Math.min(0, prev.offsetY - e.deltaY)),
@@ -345,7 +326,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
           viewportSize.width,
         );
         const minOffsetX = Math.min(0, viewportSize.width - totalRight);
-        setViewport((prev) => ({
+        onViewportChange((prev) => ({
           ...prev,
           offsetY: 0,
           offsetX: Math.max(minOffsetX, Math.min(0, prev.offsetX - delta)),
@@ -354,11 +335,9 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
       return;
     }
     const factor = e.deltaY < 0 ? 1.08 : 0.92;
-    setViewport((prev) => zoomViewportAt(prev, factor, e.clientX, e.clientY));
+    onViewportChange((prev) => zoomViewportAt(prev, factor, e.clientX, e.clientY));
   };
 
-  const activeCanvasName =
-    canvases.find((c) => c.id === activeCanvasId)?.name ?? '默认画布';
   return (
     <div
       className="hybrid-canvas-root"
@@ -482,6 +461,12 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
                     tokens={tokens}
                     windowHidden={windowHidden}
                     lowPower={lowPower}
+                    onPointerAction={(actionId) => {
+                      const action = actions.find((a) => a.id === actionId);
+                      if (action) {
+                        onTriggerAction(bundle, action);
+                      }
+                    }}
                   />
                 ) : bundle.package.manifest.renderer === 'svg' ? (
                   <SvgCard title={bundle.package.manifest.name} state={widgetState} />
@@ -545,144 +530,9 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
 
       {visibleBundles.length === 0 && (
         <div className="canvas-empty-hint">
-          当前画布暂无卡片，点击下方 <strong>+ 添加卡片</strong> 放置已有卡片
+          当前画布暂无卡片，点击右下角 <strong>+ 添加卡片</strong> 放置或安装卡片
         </div>
       )}
-
-      <div className="canvas-zoom-dock" onPointerDown={(e) => e.stopPropagation()}>
-        {canvasMenuOpen && (
-          <div className="canvas-quick-popover" role="menu" aria-label="快速切换画布">
-            <div className="canvas-quick-header">
-              <span>快速切换画布</span>
-              <button
-                type="button"
-                className="icon-btn"
-                onClick={() => setCanvasMenuOpen(false)}
-                title="关闭"
-              >
-                ✕
-              </button>
-            </div>
-            <div className="canvas-quick-list">
-              {canvases.map((c) => {
-                const isSelected = c.id === activeCanvasId;
-                return (
-                  <button
-                    key={c.id}
-                    type="button"
-                    role="menuitemradio"
-                    aria-checked={isSelected}
-                    className={`canvas-quick-item ${isSelected ? 'active' : ''}`}
-                    onClick={() => {
-                      onSwitchCanvas(c.id);
-                      setCanvasMenuOpen(false);
-                    }}
-                  >
-                    <span>{c.name}</span>
-                    {isSelected && <span className="theme-active-pill">当前</span>}
-                  </button>
-                );
-              })}
-            </div>
-            <form
-              className="canvas-quick-create"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const name = newCanvasName.trim();
-                if (!name) return;
-                onCreateCanvas(name);
-                setNewCanvasName('');
-                setCanvasMenuOpen(false);
-              }}
-            >
-              <input
-                value={newCanvasName}
-                onChange={(e) => setNewCanvasName(e.target.value)}
-                placeholder="新画布名称…"
-                aria-label="新画布名称"
-              />
-              <button type="submit" className="primary-btn" disabled={!newCanvasName.trim()}>
-                新建
-              </button>
-            </form>
-          </div>
-        )}
-        <button
-          type="button"
-          className="zoom-btn"
-          title="缩小"
-          onClick={() => setViewport((v) => zoomViewportAt(v, 0.88, window.innerWidth / 2, window.innerHeight / 2))}
-        >
-          −
-        </button>
-        <span className="zoom-readout">{Math.round(viewport.scale * 100)}%</span>
-        <button
-          type="button"
-          className="zoom-btn"
-          title="放大"
-          onClick={() => setViewport((v) => zoomViewportAt(v, 1.12, window.innerWidth / 2, window.innerHeight / 2))}
-        >
-          +
-        </button>
-        <button
-          type="button"
-          className="zoom-btn zoom-reset"
-          title="重置画布视口"
-          onClick={() => setViewport({ offsetX: 0, offsetY: 0, scale: 1 })}
-        >
-          重置
-        </button>
-        <span className="zoom-sep" />
-        <button
-          type="button"
-          className={`zoom-btn canvas-pill-btn ${canvasMenuOpen ? 'active' : ''}`}
-          title="快速切换画布（托盘右键菜单亦可切换）"
-          onClick={() => setCanvasMenuOpen((prev) => !prev)}
-        >
-          <span>{activeCanvasName}</span>
-          <span className="canvas-pill-caret">▾</span>
-        </button>
-        <span className="zoom-sep" />
-        <span className="zoom-count">{visibleBundles.length} 张卡片</span>
-        {isEdgeAdapted && (
-          <span className="zoom-edge-badge">
-            {activeEdge === 'left' || activeEdge === 'right' ? '单列适配' : '横排适配'}
-          </span>
-        )}
-        <span className="zoom-sep" />
-        <button
-          type="button"
-          className="zoom-btn zoom-btn-accent"
-          title="浏览并一键安装内置示例卡片"
-          onClick={onOpenGallery}
-        >
-          + 示例卡片
-        </button>
-        <span className="zoom-sep" />
-        <div className="layout-pill-group">
-          {(
-            [
-              ['grid', '网格'],
-              ['masonry', '瀑布'],
-              ['focus', '聚焦'],
-            ] as const
-          ).map(([strat, label]) => (
-            <button
-              key={strat}
-              type="button"
-              className={`zoom-btn zoom-reset ${layoutStrategy === strat ? 'active' : ''}`}
-              title={`一键${label}布局`}
-              onClick={() => {
-                setLayoutStrategy(strat);
-                onAutoLayout(strat);
-                setViewport({ offsetX: 0, offsetY: 0, scale: 1 });
-              }}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      </div>
     </div>
   );
 };
