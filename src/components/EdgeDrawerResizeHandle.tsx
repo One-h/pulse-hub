@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { EdgeDirection } from '../generated/protocol';
+import { getDictionary, useI18n, type ResolvedLocale } from '../i18n';
 import { EDGE_SIZE_MAX_PERCENT, EDGE_SIZE_MIN_PERCENT } from '../theme/desktopConfig';
 
 export type InwardSide = 'right' | 'left' | 'bottom' | 'top';
@@ -22,7 +23,7 @@ export const INWARD_RESIZE_HANDLE_SPECS: Record<EdgeDirection, InwardResizeHandl
     axis: 'horizontal',
     cursor: 'col-resize',
     ariaOrientation: 'vertical',
-    ariaLabel: '调整左边缘抽屉宽度',
+    ariaLabel: getDictionary('zh-CN').edgeDrawer.ariaLabel('left'),
     title: '拖动右侧边缘向内/向外调整抽屉宽度（20%–60%）',
   },
   right: {
@@ -31,7 +32,7 @@ export const INWARD_RESIZE_HANDLE_SPECS: Record<EdgeDirection, InwardResizeHandl
     axis: 'horizontal',
     cursor: 'col-resize',
     ariaOrientation: 'vertical',
-    ariaLabel: '调整右边缘抽屉宽度',
+    ariaLabel: getDictionary('zh-CN').edgeDrawer.ariaLabel('right'),
     title: '拖动左侧边缘向内/向外调整抽屉宽度（20%–60%）',
   },
   top: {
@@ -40,7 +41,7 @@ export const INWARD_RESIZE_HANDLE_SPECS: Record<EdgeDirection, InwardResizeHandl
     axis: 'vertical',
     cursor: 'row-resize',
     ariaOrientation: 'horizontal',
-    ariaLabel: '调整上边缘抽屉高度',
+    ariaLabel: getDictionary('zh-CN').edgeDrawer.ariaLabel('top'),
     title: '拖动下侧边缘向上/向下调整抽屉高度（20%–60%）',
   },
   bottom: {
@@ -49,15 +50,24 @@ export const INWARD_RESIZE_HANDLE_SPECS: Record<EdgeDirection, InwardResizeHandl
     axis: 'vertical',
     cursor: 'row-resize',
     ariaOrientation: 'horizontal',
-    ariaLabel: '调整下边缘抽屉高度',
+    ariaLabel: getDictionary('zh-CN').edgeDrawer.ariaLabel('bottom'),
     title: '拖动上侧边缘向上/向下调整抽屉高度（20%–60%）',
   },
 };
 
 export function getInwardResizeHandleSpec(
   edge: EdgeDirection | null,
+  locale?: ResolvedLocale,
+  percent?: number,
 ): InwardResizeHandleSpec | null {
-  return edge ? INWARD_RESIZE_HANDLE_SPECS[edge] : null;
+  if (!edge) return null;
+  const base = INWARD_RESIZE_HANDLE_SPECS[edge];
+  const ed = getDictionary(locale).edgeDrawer;
+  return {
+    ...base,
+    ariaLabel: ed.ariaLabel(edge),
+    title: percent !== undefined ? ed.resizeTitle(edge, percent) : ed.dragOrScroll,
+  };
 }
 
 export function clampEdgeSizePercent(percent: number): number {
@@ -152,9 +162,11 @@ export const EdgeDrawerResizeHandle: React.FC<EdgeDrawerResizeHandleProps> = ({
   onResizeCommit,
   onResizePercentStep,
 }) => {
-  const spec = getInwardResizeHandleSpec(activeEdge);
+  const { resolvedLocale } = useI18n();
   const [isResizing, setIsResizing] = useState(false);
   const [livePercent, setLivePercent] = useState<number | null>(null);
+  const displayPercent = livePercent ?? clampEdgeSizePercent(currentSizePercent);
+  const spec = getInwardResizeHandleSpec(activeEdge, resolvedLocale, displayPercent);
 
   const dragRef = useRef<ActiveDragSession | null>(null);
   const rafIdRef = useRef<number>(0);
@@ -341,8 +353,6 @@ export const EdgeDrawerResizeHandle: React.FC<EdgeDrawerResizeHandleProps> = ({
     e.stopPropagation();
     void onResizePercentStep?.(activeEdge, nextPercent);
   };
-
-  const displayPercent = livePercent ?? clampEdgeSizePercent(currentSizePercent);
 
   return (
     <div

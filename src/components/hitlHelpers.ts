@@ -11,6 +11,7 @@ import type {
   HitlResponseSpec,
   HitlSelectOption,
 } from '../generated/protocol';
+import { getDictionary, type ResolvedLocale } from '../i18n';
 
 export const EMPTY_HITL_SNAPSHOT: HitlInboxSnapshot = {
   pendingAsks: [],
@@ -46,30 +47,30 @@ export function getSourceAgentMeta(raw: string): SourceAgentMeta {
   return { label: clean, key: 'default' };
 }
 
-export function formatAskKindLabel(kind: HitlResponseKind): string {
-  switch (kind) {
-    case 'confirm':
-      return '确认';
-    case 'choice':
-      return '单选';
-    case 'form':
-      return '表单';
-  }
+export function formatAskKindLabel(
+  kind: HitlResponseKind,
+  locale?: ResolvedLocale,
+): string {
+  return getDictionary(locale).hitl.kindLabels[kind];
 }
 
-export function formatPresentStatusMeta(status: HitlPresentStatus): {
+export function formatPresentStatusMeta(
+  status: HitlPresentStatus,
+  locale?: ResolvedLocale,
+): {
   label: string;
   tone: 'accent' | 'success' | 'warning' | 'danger';
 } {
+  const labels = getDictionary(locale).hitl.statusLabels;
   switch (status) {
     case 'running':
-      return { label: '运行中', tone: 'accent' };
+      return { label: labels.running, tone: 'accent' };
     case 'success':
-      return { label: '完成', tone: 'success' };
+      return { label: labels.success, tone: 'success' };
     case 'warning':
-      return { label: '警告', tone: 'warning' };
+      return { label: labels.warning, tone: 'warning' };
     case 'error':
-      return { label: '异常', tone: 'danger' };
+      return { label: labels.danger, tone: 'danger' };
   }
 }
 
@@ -138,7 +139,9 @@ export function buildInitialFormDraft(fields: HitlFormField[]): Record<string, u
 export function validateAndNormalizeFormDraft(
   fields: HitlFormField[],
   draft: Record<string, unknown>,
+  locale?: ResolvedLocale,
 ): { ok: true; values: Record<string, unknown> } | { ok: false; errors: Record<string, string> } {
+  const msgs = getDictionary(locale).hitl.formErrors;
   const values: Record<string, unknown> = {};
   const errors: Record<string, string> = {};
 
@@ -154,21 +157,21 @@ export function validateAndNormalizeFormDraft(
       const text = raw === undefined || raw === null ? '' : String(raw).trim();
       if (!text) {
         if (field.required) {
-          errors[field.id] = '此数值项为必填';
+          errors[field.id] = msgs.numberRequired;
         }
         continue;
       }
       const num = Number(text);
       if (!Number.isFinite(num)) {
-        errors[field.id] = '请输入有效数字';
+        errors[field.id] = msgs.invalidNumber;
         continue;
       }
       if (typeof field.min === 'number' && num < field.min) {
-        errors[field.id] = `不能小于 ${field.min}`;
+        errors[field.id] = msgs.belowMin(field.min);
         continue;
       }
       if (typeof field.max === 'number' && num > field.max) {
-        errors[field.id] = `不能大于 ${field.max}`;
+        errors[field.id] = msgs.aboveMax(field.max);
         continue;
       }
       values[field.id] = num;
@@ -179,13 +182,13 @@ export function validateAndNormalizeFormDraft(
       const val = typeof raw === 'string' ? raw.trim() : '';
       if (!val) {
         if (field.required) {
-          errors[field.id] = '请选择一项';
+          errors[field.id] = msgs.choiceRequired;
         }
         continue;
       }
       const allowed = (field.options ?? []).map((o) => extractSelectOption(o).value);
       if (allowed.length > 0 && !allowed.includes(val)) {
-        errors[field.id] = '不在允许的选项范围内';
+        errors[field.id] = msgs.invalidChoice;
         continue;
       }
       values[field.id] = val;
@@ -196,7 +199,7 @@ export function validateAndNormalizeFormDraft(
     const textVal = typeof raw === 'string' ? raw.trim() : raw == null ? '' : String(raw).trim();
     if (!textVal) {
       if (field.required) {
-        errors[field.id] = '此项为必填';
+        errors[field.id] = msgs.required;
       }
       continue;
     }

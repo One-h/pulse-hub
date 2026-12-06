@@ -5,6 +5,11 @@ import type {
   TopicSummary,
   WidgetBundleDto,
 } from '../../generated/protocol';
+import {
+  getDictionary,
+  type LocaleDictionary,
+  type ResolvedLocale,
+} from '../../i18n';
 import { WidgetGallery } from '../WidgetGallery';
 import { AgentTab } from './AgentTab';
 import { AppearanceTab } from './AppearanceTab';
@@ -12,7 +17,7 @@ import { DebugTab } from './DebugTab';
 import { DesktopTab } from './DesktopTab';
 import { ExtensionsTab } from './ExtensionsTab';
 import { NotificationsSettingsTab } from './NotificationsTab';
-import type { SettingsTabDescriptor } from './types';
+import type { SettingsTab, SettingsTabDescriptor } from './types';
 
 const EMPTY_BUNDLES: WidgetBundleDto[] = [];
 const EMPTY_RULES: NotificationRule[] = [];
@@ -34,12 +39,15 @@ export const SETTINGS_TAB_REGISTRY: readonly SettingsTabDescriptor[] = [
   {
     id: 'notifications',
     label: '通知规则',
-    getBadge: (props) => {
+    getBadge: (props, locale) => {
       const unreadCount = (props.notificationHistory ?? EMPTY_HISTORY).filter(
         (item) => !item.read,
       ).length;
       return unreadCount > 0
-        ? { count: unreadCount, ariaLabel: `未读 ${unreadCount} 条` }
+        ? {
+            count: unreadCount,
+            ariaLabel: getDictionary(locale).settingsModal.unreadBadgeAria(unreadCount),
+          }
         : null;
     },
     render: (ctx) => (
@@ -109,3 +117,21 @@ export const SETTINGS_TAB_REGISTRY: readonly SettingsTabDescriptor[] = [
     render: (ctx) => <DebugTab {...ctx} />,
   },
 ];
+
+const TAB_DICTIONARY_KEY: Record<SettingsTab, keyof LocaleDictionary['settingsModal']['tabs']> = {
+  appearance: 'appearance',
+  desktop: 'desktop',
+  notifications: 'notifications',
+  examples: 'gallery',
+  agent: 'agent',
+  extensions: 'extensions',
+  debug: 'debug',
+};
+
+export function getSettingsTabs(locale?: ResolvedLocale): SettingsTabDescriptor[] {
+  const tabs = getDictionary(locale).settingsModal.tabs;
+  return SETTINGS_TAB_REGISTRY.map((entry) => ({
+    ...entry,
+    label: tabs[TAB_DICTIONARY_KEY[entry.id]],
+  }));
+}

@@ -1,4 +1,9 @@
 import type { BusEvent, SandboxContextResult } from '../generated/protocol';
+import { getCurrentLocale } from '../i18n';
+
+export interface LogicExecutionMeta {
+  locale?: string;
+}
 
 export const LOGIC_TIMEOUT_MS = 50;
 export const WORKER_STARTUP_TIMEOUT_MS = 1000;
@@ -20,6 +25,7 @@ interface LogicWorkerResponse {
 function runLogicWorkerTask<T>(
   requestPayload: Record<string, unknown>,
   onResult: (data: LogicWorkerResponse, resolve: (val: T) => void, reject: (err: Error) => void) => void,
+  meta?: LogicExecutionMeta,
 ): Promise<T> {
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL('../workers/logic-sandbox.worker.ts', import.meta.url), {
@@ -65,7 +71,10 @@ function runLogicWorkerTask<T>(
       reject(new Error(err.message || 'logic worker crashed'));
     };
 
-    worker.postMessage({ requestId, ...requestPayload });
+    const resolvedMeta: LogicExecutionMeta = {
+      locale: meta?.locale ?? getCurrentLocale(),
+    };
+    worker.postMessage({ requestId, ...requestPayload, meta: resolvedMeta });
   });
 }
 
@@ -77,6 +86,7 @@ export function runLogicInSandbox(
   event: BusEvent,
   state: Record<string, unknown>,
   config: Record<string, unknown> = {},
+  meta?: LogicExecutionMeta,
 ): Promise<Record<string, unknown>> {
   return runLogicWorkerTask(
     { mode: 'onEvent', code, event, state, config },
@@ -87,6 +97,7 @@ export function runLogicInSandbox(
         reject(new Error(data.error ?? 'logic worker error'));
       }
     },
+    meta,
   );
 }
 
@@ -98,6 +109,7 @@ export async function runToContextInSandbox(
   code: string,
   state: Record<string, unknown>,
   config: Record<string, unknown> = {},
+  meta?: LogicExecutionMeta,
 ): Promise<SandboxContextResult> {
   const t0 = performance.now();
   try {
@@ -112,6 +124,7 @@ export async function runToContextInSandbox(
           error: data.ok ? undefined : (data.error ?? 'toContext worker error'),
         });
       },
+      meta,
     );
   } catch (err) {
     return {

@@ -5,5 +5,21 @@
   "permissionSummary": "仅只读查看本地 Git 状态",
   "sourceSummary": "local_command (git)",
   "tokenNotes": "消费 --ph-* Tokens 与语义状态色（clean/dirty），支持折叠「外观覆盖」颜色选择",
+  "i18n": {
+    "zh-CN": {
+      "title": "Git 仓库状态",
+      "description": "快速查看本地项目当前分支与未提交改动。",
+      "sourceSummary": "本地命令 local_command (git)",
+      "tokenNotes": "消费 --ph-* Tokens 与语义状态色（clean/dirty），支持折叠「外观覆盖」颜色选择",
+      "permissionSummary": "仅只读查看本地 Git 状态"
+    },
+    "en-US": {
+      "title": "Git Repo Status",
+      "description": "Inspect your local branch and uncommitted changes.",
+      "sourceSummary": "local_command (git)",
+      "tokenNotes": "Consumes --ph-* tokens and semantic clean/dirty tones with collapsible appearance overrides",
+      "permissionSummary": "Read-only local Git status check"
+    }
+  },
   "starter": false
 }

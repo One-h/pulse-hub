@@ -18,7 +18,7 @@
       "boardTitle": {
         "type": "string",
         "title": "看板标题",
-        "default": "SPRINT BOARD"
+        "default": ""
       },
       "defaultPriority": {
         "type": "string",
@@ -53,5 +53,41 @@
       "requiresConfirm": false,
       "body": { "action": "move_task" }
     }
-  ]
+  ],
+  "i18n": {
+    "zh-CN": {
+      "name": "三列迷你看板",
+      "description": "三列待办看板应用，支持待办/进行中/已完成流转、优先级标签与快速新建任务。",
+      "configSchema": {
+        "boardTitle": {
+          "label": "看板标题",
+          "placeholder": "冲刺看板"
+        },
+        "defaultPriority": { "label": "新建任务默认优先级" },
+        "overrideBg": { "label": "背景色覆盖" },
+        "overrideAccent": { "label": "强调色覆盖" }
+      },
+      "actions": {
+        "add_task": "新增看板任务",
+        "move_task": "流转任务状态"
+      }
+    },
+    "en-US": {
+      "name": "Mini Kanban Board",
+      "description": "Multi-column Kanban board supporting Todo/Doing/Done transitions, priority tags, and quick task creation.",
+      "configSchema": {
+        "boardTitle": {
+          "label": "Board Title",
+          "placeholder": "SPRINT BOARD"
+        },
+        "defaultPriority": { "label": "Default Task Priority" },
+        "overrideBg": { "label": "Background Color Override" },
+        "overrideAccent": { "label": "Accent Color Override" }
+      },
+      "actions": {
+        "add_task": "Add Kanban Task",
+        "move_task": "Move Task Stage"
+      }
+    }
+  }
 }

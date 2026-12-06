@@ -11,6 +11,7 @@ import type {
   TopicSummary,
   WidgetBundleDto,
 } from '../generated/protocol';
+import { enUS, getDictionary, zhCN, type ResolvedLocale } from '../i18n';
 
 export const MAX_PREVIEW_NOTIFICATION_HISTORY = 100;
 
@@ -38,6 +39,20 @@ export const CONDITION_OPERATOR_OPTIONS: Array<{
   { value: 'contains', label: '包含 (contains)', shortLabel: '包含', needsValue: true },
   { value: 'exists', label: '字段存在 (exists)', shortLabel: '存在', needsValue: false },
 ];
+
+export function getConditionOperatorOptions(locale?: ResolvedLocale): Array<{
+  value: ConditionOperator;
+  label: string;
+  shortLabel: string;
+  needsValue: boolean;
+}> {
+  const ops = getDictionary(locale).notificationRules.operators;
+  return CONDITION_OPERATOR_OPTIONS.map((opt) => ({
+    ...opt,
+    label: ops[opt.value].label,
+    shortLabel: ops[opt.value].shortLabel,
+  }));
+}
 
 export function parseConditionInputValue(raw: string, op: ConditionOperator): unknown {
   const trimmed = raw.trim();
@@ -169,15 +184,17 @@ export function collectDiscoveredTopics(
 export function formatConditionSummary(
   conditions: NotificationCondition[],
   matchMode: ConditionMatchMode,
+  locale?: ResolvedLocale,
 ): string {
+  const dict = getDictionary(locale).notificationRules;
   if (conditions.length === 0) {
-    return '匹配该主题的任意事件';
+    return dict.anyEventOnTopic;
   }
-  const opMeta = new Map(CONDITION_OPERATOR_OPTIONS.map((o) => [o.value, o.shortLabel]));
+  const opMeta = new Map(getConditionOperatorOptions(locale).map((o) => [o.value, o.shortLabel]));
   const parts = conditions.map((c) => {
     const label = opMeta.get(c.op) ?? c.op;
     if (c.op === 'exists') {
-      return c.value === false ? `${c.path} 不存在` : `${c.path} 存在`;
+      return c.value === false ? dict.fieldMissing(c.path) : dict.fieldExists(c.path);
     }
     return `${c.path} ${label} ${formatConditionInputValue(c.value)}`;
   });
@@ -375,13 +392,14 @@ export function buildPreviewTriggerAndHistory(
   event: BusEvent,
   firedAt: number,
   isTest: boolean,
+  locale?: ResolvedLocale,
 ): { trigger: NotificationTriggerEvent; history: NotificationHistoryEntry } {
   const historyId = `ntf-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const os = rule.actions.osNotification;
   const title = os ? interpolatePreviewTemplate(os.title, event) || rule.name : rule.name;
   const body = os
     ? interpolatePreviewTemplate(os.body, event)
-    : `主题 ${event.topic} 满足规则条件`;
+    : getDictionary(locale).notificationRules.topicMatchedFallback(event.topic);
   const payloadPreview = JSON.stringify(event.payload ?? {}).slice(0, 200);
 
   const trigger: NotificationTriggerEvent = {
@@ -420,12 +438,13 @@ const PREVIEW_SETTINGS_KEY = 'pulse-hub:preview:notification-settings';
 const PREVIEW_HISTORY_KEY = 'pulse-hub:preview:notification-history';
 const PREVIEW_SEEDED_KEY = 'pulse-hub:preview:notifications-seeded';
 
-function defaultPreviewRules(): NotificationRule[] {
+function defaultPreviewRules(locale?: ResolvedLocale): NotificationRule[] {
   const now = Date.now();
+  const nr = getDictionary(locale).notificationRules;
   return [
     {
       id: 'preview-rule-cpu-high',
-      name: 'CPU 负载峰值告警',
+      name: nr.defaultCpuRuleName,
       enabled: true,
       topic: 'system.pulse',
       matchMode: 'all',
@@ -435,8 +454,8 @@ function defaultPreviewRules(): NotificationRule[] {
       actions: {
         osNotification: {
           enabled: true,
-          title: 'CPU 负载过高 ({{cpuPercent}}%)',
-          body: '事件源 {{topic}} 检测到 CPU 使用率达到 {{cpuPercent}}%',
+          title: nr.defaultCpuOsTitle,
+          body: nr.defaultCpuOsBody,
         },
         highlightWidgetId: 'com.pulsehub.pulse-radar',
         summonEdge: null,
@@ -447,7 +466,7 @@ function defaultPreviewRules(): NotificationRule[] {
     },
     {
       id: 'preview-rule-alerts-wildcard',
-      name: 'Webhook 异常通配规则',
+      name: nr.defaultWebhookRuleName,
       enabled: false,
       topic: 'alerts.*',
       matchMode: 'any',
@@ -460,7 +479,7 @@ function defaultPreviewRules(): NotificationRule[] {
       actions: {
         osNotification: {
           enabled: true,
-          title: 'Webhook 告警 · {{title}}',
+          title: nr.defaultWebhookOsTitle,
           body: '{{detail}}',
         },
         highlightWidgetId: 'com.pulsehub.webhook-alerts',
@@ -473,16 +492,17 @@ function defaultPreviewRules(): NotificationRule[] {
   ];
 }
 
-function defaultPreviewHistory(): NotificationHistoryEntry[] {
+function defaultPreviewHistory(locale?: ResolvedLocale): NotificationHistoryEntry[] {
   const now = Date.now();
+  const nr = getDictionary(locale).notificationRules;
   return [
     {
       id: 'preview-hist-1',
       ruleId: 'preview-rule-cpu-high',
-      ruleName: 'CPU 负载峰值告警',
+      ruleName: nr.defaultCpuRuleName,
       topic: 'system.pulse',
-      title: 'CPU 负载过高 (92.4%)',
-      body: '事件源 system.pulse 检测到 CPU 使用率达到 92.4%',
+      title: nr.sampleHistoryTitle,
+      body: nr.sampleHistoryBody,
       highlightWidgetId: 'com.pulsehub.pulse-radar',
       summonEdge: null,
       payloadPreview: '{"cpuPercent":92.4,"status":"error"}',
@@ -507,6 +527,100 @@ function ensurePreviewSeeded(): void {
   } catch {
     // Ignore storage quota errors
   }
+}
+
+export function localizePreviewSeedRule(
+  rule: NotificationRule,
+  locale?: ResolvedLocale,
+): NotificationRule {
+  const target = getDictionary(locale).notificationRules;
+  const zh = zhCN.notificationRules;
+  const en = enUS.notificationRules;
+
+  if (rule.id === 'preview-rule-cpu-high') {
+    const isSeedName = rule.name === zh.defaultCpuRuleName || rule.name === en.defaultCpuRuleName;
+    const os = rule.actions.osNotification;
+    const nextOs = os
+      ? {
+          ...os,
+          title:
+            os.title === zh.defaultCpuOsTitle || os.title === en.defaultCpuOsTitle
+              ? target.defaultCpuOsTitle
+              : os.title,
+          body:
+            os.body === zh.defaultCpuOsBody || os.body === en.defaultCpuOsBody
+              ? target.defaultCpuOsBody
+              : os.body,
+        }
+      : os;
+    return {
+      ...rule,
+      name: isSeedName ? target.defaultCpuRuleName : rule.name,
+      actions: { ...rule.actions, osNotification: nextOs },
+    };
+  }
+
+  if (rule.id === 'preview-rule-alerts-wildcard') {
+    const isSeedName =
+      rule.name === zh.defaultWebhookRuleName || rule.name === en.defaultWebhookRuleName;
+    const os = rule.actions.osNotification;
+    const nextOs = os
+      ? {
+          ...os,
+          title:
+            os.title === zh.defaultWebhookOsTitle || os.title === en.defaultWebhookOsTitle
+              ? target.defaultWebhookOsTitle
+              : os.title,
+        }
+      : os;
+    return {
+      ...rule,
+      name: isSeedName ? target.defaultWebhookRuleName : rule.name,
+      actions: { ...rule.actions, osNotification: nextOs },
+    };
+  }
+
+  return rule;
+}
+
+export function localizePreviewSeedHistoryEntry(
+  entry: NotificationHistoryEntry,
+  locale?: ResolvedLocale,
+): NotificationHistoryEntry {
+  const target = getDictionary(locale).notificationRules;
+  const zh = zhCN.notificationRules;
+  const en = enUS.notificationRules;
+
+  const nextRuleName =
+    entry.ruleName === zh.defaultCpuRuleName || entry.ruleName === en.defaultCpuRuleName
+      ? target.defaultCpuRuleName
+      : entry.ruleName === zh.defaultWebhookRuleName ||
+          entry.ruleName === en.defaultWebhookRuleName
+        ? target.defaultWebhookRuleName
+        : entry.ruleName;
+
+  const nextTitle =
+    entry.title === zh.sampleHistoryTitle || entry.title === en.sampleHistoryTitle
+      ? target.sampleHistoryTitle
+      : entry.title;
+  const nextBody =
+    entry.body === zh.sampleHistoryBody || entry.body === en.sampleHistoryBody
+      ? target.sampleHistoryBody
+      : entry.body;
+
+  if (
+    nextRuleName === entry.ruleName &&
+    nextTitle === entry.title &&
+    nextBody === entry.body
+  ) {
+    return entry;
+  }
+  return {
+    ...entry,
+    ruleName: nextRuleName,
+    title: nextTitle,
+    body: nextBody,
+  };
 }
 
 export function loadPreviewNotificationRules(): NotificationRule[] {

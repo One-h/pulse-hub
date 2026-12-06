@@ -13,6 +13,7 @@ import {
   validateImageSource,
 } from '../src/components/schemaBlocks';
 import type { WidgetPermissions } from '../src/generated/protocol';
+import { I18nProvider } from '../src/i18n';
 
 const VALID_PNG_DATA_URL =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
@@ -33,10 +34,31 @@ function renderCard(
 
 describe('L1: SchemaCard Backward Compatibility & Theme Token Overrides', () => {
   it('renders empty fallback when neither blocks, metrics, nor items exist', () => {
-    const html = renderCard({});
-    expect(html).toContain('Test Schema Card');
-    expect(html).toContain('等待数据更新…');
-    expect(html).toContain('schema-tone-muted');
+    const zhHtml = renderToStaticMarkup(
+      React.createElement(
+        I18nProvider,
+        { locale: 'zh-CN' },
+        React.createElement(SchemaCard, {
+          title: 'Test Schema Card',
+          state: {},
+        }),
+      ),
+    );
+    const enHtml = renderToStaticMarkup(
+      React.createElement(
+        I18nProvider,
+        { locale: 'en-US' },
+        React.createElement(SchemaCard, {
+          title: 'Test Schema Card',
+          state: {},
+        }),
+      ),
+    );
+    expect(zhHtml).toContain('Test Schema Card');
+    expect(zhHtml).toContain('等待数据更新…');
+    expect(zhHtml).toContain('schema-tone-muted');
+    expect(enHtml).toContain('Waiting for data updates…');
+    expect(enHtml).not.toMatch(/[\u4e00-\u9fff]/);
   });
 
   it('remains 100% backward compatible with legacy metrics, items, subtitle, and footer', () => {
@@ -436,12 +458,14 @@ describe('L2: Markdown & Image XSS / Network Permission Security', () => {
       ev: { topic: string; payload: Record<string, unknown>; ts: number; source: string },
       state: Record<string, unknown>,
       config: Record<string, unknown>,
+      meta?: { locale?: 'zh-CN' | 'en-US' },
     ) => Record<string, unknown>;
 
     const state1 = onEvent(
       { topic: 'system.pulse', payload: { cpuPercent: 32.5 }, ts: 1765000000000, source: 'test' },
       {},
       { engineerName: 'Anson', focusTargetMin: 120 },
+      { locale: 'zh-CN' },
     );
     const state2 = onEvent(
       {
@@ -452,6 +476,7 @@ describe('L2: Markdown & Image XSS / Network Permission Security', () => {
       },
       state1,
       { engineerName: 'Anson', focusTargetMin: 120 },
+      { locale: 'zh-CN' },
     );
     const state3 = onEvent(
       {
@@ -462,11 +487,12 @@ describe('L2: Markdown & Image XSS / Network Permission Security', () => {
       },
       state2,
       { engineerName: 'Anson', focusTargetMin: 120 },
+      { locale: 'zh-CN' },
     );
 
-    const overviewHtml = renderCard(state3, { network: [] }, 'Daily Dev Briefing');
-    expect(overviewHtml).toContain('Daily Dev Briefing');
-    expect(overviewHtml).toContain('Anson · Deep Work');
+    const overviewHtml = renderCard(state3, { network: [] }, '每日研发简报');
+    expect(overviewHtml).toContain('每日研发简报');
+    expect(overviewHtml).toContain('Anson · 深度专注');
     expect(overviewHtml).toContain('schema-row-block');
     expect(overviewHtml).toContain('schema-grid-block');
     expect(overviewHtml).toContain('schema-kpi-value');
@@ -506,7 +532,34 @@ describe('L2: Markdown & Image XSS / Network Permission Security', () => {
       { topic: 'system.pulse', payload: { cpuPercent: 40.0 }, ts: 1765000003000, source: 'test' },
       toggled,
       { engineerName: 'Anson', focusTargetMin: 120 },
+      { locale: 'zh-CN' },
     );
+    const enState1 = onEvent(
+      { topic: 'system.pulse', payload: { cpuPercent: 32.5 }, ts: 1765000000000, source: 'test' },
+      {},
+      { engineerName: 'Anson', focusTargetMin: 120 },
+      { locale: 'en-US' },
+    );
+    const enState3 = onEvent(
+      {
+        topic: 'notes.updated',
+        payload: { title: 'Release', snippet: 'All 12 Rich Blocks green' },
+        ts: 1765000002000,
+        source: 'action:scratchpad',
+      },
+      enState1,
+      { engineerName: 'Anson', focusTargetMin: 120 },
+      { locale: 'en-US' },
+    );
+    expect(renderCard(enState3, { network: [] }, 'Daily Dev Briefing')).toContain('Daily Dev Briefing');
+    expect(
+      renderCard({
+        ...enState3,
+        blocks: (enState3.blocks as Array<Record<string, unknown>>).map((b) =>
+          b.type === 'tabs' ? { ...b, defaultTab: 'checklist' } : b,
+        ),
+      }),
+    ).toContain('Note Sync');
     const afterTabs = (afterEvent.blocks as Array<{ type: string; tabs?: Array<{ id: string; blocks: Array<{ items?: Array<{ checked: boolean }> }> }> }>).find(
       (b) => b.type === 'tabs',
     );

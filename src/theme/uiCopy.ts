@@ -1,4 +1,5 @@
 import type { RendererKind, WidgetManifest } from '../generated/protocol';
+import { getCurrentLocale, getDictionary, type ResolvedLocale } from '../i18n';
 
 export interface PermissionNotice {
   tone: 'neutral' | 'network' | 'command';
@@ -6,77 +7,70 @@ export interface PermissionNotice {
   text: string;
 }
 
-export const RENDERER_CATEGORY_LABELS: Record<'all' | RendererKind, string> = {
-  all: '全部',
-  'canvas-worker': '动态仪表',
-  svg: '矢量图表',
-  schema: '数据面板',
-  'html-sandbox': '交互工具',
-};
-
-export const RENDERER_DEV_LABELS: Record<'all' | RendererKind, string> = {
-  all: '全部',
-  'canvas-worker': 'canvas-worker',
-  svg: 'svg',
-  schema: 'schema',
-  'html-sandbox': 'html-sandbox',
-};
-
-export function getRendererCategoryLabel(kind: 'all' | RendererKind, developerMode: boolean): string {
-  return developerMode ? RENDERER_DEV_LABELS[kind] : RENDERER_CATEGORY_LABELS[kind];
+export function getRendererCategoryLabel(
+  kind: 'all' | RendererKind,
+  developerMode: boolean,
+  locale: ResolvedLocale = getCurrentLocale(),
+): string {
+  const dk = getDictionary(locale).dock;
+  return developerMode ? dk.rendererDevLabels[kind] : dk.rendererLabels[kind];
 }
 
-function summarizeLocalCommands(commands: string[]): string {
+function summarizeLocalCommands(commands: string[], locale: ResolvedLocale): string {
+  const p = getDictionary(locale).permissions;
   if (commands.length === 1 && commands[0] === 'git') {
-    return '仅读取本地 Git 仓库状态';
+    return p.localGitOnly;
   }
-  return '读取本地工具状态（只读）';
+  return p.localReadOnly;
 }
 
-function summarizeNetworkDomains(domains: string[]): string {
+function summarizeNetworkDomains(domains: string[], locale: ResolvedLocale): string {
+  const p = getDictionary(locale).permissions;
   if (domains.length === 1 && domains[0] === 'api.github.com') {
-    return '仅联网获取 GitHub 数据';
+    return p.githubOnly;
   }
-  return '仅访问指定外部数据源';
+  return p.externalSourceOnly;
 }
 
 export function formatWidgetPermissionNotice(
   manifest: WidgetManifest,
   permissionSummary?: string,
   developerMode = false,
+  locale: ResolvedLocale = getCurrentLocale(),
 ): PermissionNotice {
   const cmds = manifest.permissions?.commands ?? [];
   const domains = manifest.permissions?.network ?? [];
   const externalDomains = domains.filter(
     (d) => !d.startsWith('127.0.0.1') && !d.startsWith('localhost'),
   );
+  const p = getDictionary(locale).permissions;
 
   if (developerMode) {
     if (cmds.length > 0 && domains.length > 0) {
       return {
         tone: 'command',
         icon: '⚠',
-        text: `本地命令白名单：${cmds.join(', ')} · 网络白名单：${domains.join(', ')}`,
+        text: p.devCmdAndNet(cmds.join(', '), domains.join(', ')),
       };
     }
     if (cmds.length > 0) {
       return {
         tone: 'command',
         icon: '⚠',
-        text: `本地命令白名单：${cmds.join(', ')}`,
+        text: p.devCmdOnly(cmds.join(', ')),
       };
     }
     if (domains.length > 0) {
       return {
         tone: 'network',
         icon: '🌐',
-        text: `网络白名单：${domains.join(', ')}`,
+        text: p.devNetOnly(domains.join(', ')),
       };
     }
     return {
       tone: 'neutral',
       icon: '🔒',
-      text: '零网络 / 零命令权限（纯本地沙箱）',
+      text: p.devZeroPerms,
     };
   }
 
@@ -91,27 +85,62 @@ export function formatWidgetPermissionNotice(
     return {
       tone: 'command',
       icon: '💻',
-      text: '读取本地状态并联网获取数据',
+      text: p.localAndNetwork,
     };
   }
   if (cmds.length > 0) {
     return {
       tone: 'command',
       icon: '💻',
-      text: summarizeLocalCommands(cmds),
+      text: summarizeLocalCommands(cmds, locale),
     };
   }
   if (externalDomains.length > 0) {
     return {
       tone: 'network',
       icon: '🌐',
-      text: summarizeNetworkDomains(externalDomains),
+      text: summarizeNetworkDomains(externalDomains, locale),
     };
   }
   return {
     tone: 'neutral',
     icon: '🔒',
-    text: '纯本地运行，无需联网权限',
+    text: p.pureLocal,
+  };
+}
+
+export function getUiCopy(locale: ResolvedLocale = getCurrentLocale()) {
+  const dict = getDictionary(locale);
+  return {
+    app: {
+      inboxButtonTitle: dict.hud.openHitlTitle,
+      settingsButtonTitle: dict.hud.openSettingsTitle,
+    },
+    cards: {
+      waitingForData: dict.cards.waitingEvents,
+      exportPackageTitle: dict.widgetFrame.exportPkgTitle,
+      configTitle: dict.widgetFrame.configureParamsTitle,
+      resetSizeTitle: dict.widgetFrame.resizeTitle,
+      hideCardTitle: dict.widgetFrame.removeFromCanvasTitle,
+      confirmRequiredSuffix: dict.widgetFrame.actionRequiresConfirmSuffix,
+      setupPausedPrefix: dict.widgetSetup.badgePending,
+      setupHint: dict.widgetSetup.descriptionWithSources,
+      canvasPausedHint: dict.cards.canvasFrozenHint,
+      canvasPausedLabel: dict.cards.canvasHiddenHint,
+      sandboxFrozenHint: dict.cards.htmlFrozenHint,
+      canvasRenderFallbackError: dict.cards.canvasRenderFallbackError,
+      canvasUnsupportedError: dict.cards.canvasUnsupportedError,
+      canvasInitFailedError: dict.cards.canvasInitFailedError,
+      canvasTimeoutError: dict.cards.canvasTimeoutError,
+      sandboxTimeoutError: dict.cards.sandboxTimeoutError,
+      sandboxRenderFallbackError: dict.cards.sandboxRenderFallbackError,
+    },
+    developerMode: {
+      label: dict.appearanceTab.developerModeTitle,
+      shortDesc: dict.appearanceTab.developerModeDesc,
+      tooltip: dict.appearanceTab.developerModeTooltip,
+    },
+    errorToast: dict.errorToast,
   };
 }
 

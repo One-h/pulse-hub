@@ -9,6 +9,7 @@ import {
   getPendingPermissions,
   type AcpSessionRuntimeState,
 } from '../canvas-runtime/acpSessionTimeline';
+import { useI18n } from '../i18n';
 import { AcpTimelineView } from './AcpTimelineView';
 import '../styles/acp-session-card.css';
 
@@ -62,12 +63,14 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = ({
   const displayX = isDragged && dragPreview ? session.x + dragPreview.dx : session.x;
   const displayY = isDragged && dragPreview ? session.y + dragPreview.dy : session.y;
 
+  const { resolvedLocale, t } = useI18n();
+  const s = t.acpSession;
   const effectiveStatus = runtime.status;
   const hasPendingPermission = getPendingPermissions(runtime).length > 0;
-  const statusMeta = getAcpStatusMeta(effectiveStatus, hasPendingPermission);
-  const engineMeta = getAcpEngineMeta(session.engine);
+  const statusMeta = getAcpStatusMeta(effectiveStatus, hasPendingPermission, resolvedLocale);
+  const engineMeta = getAcpEngineMeta(session.engine, resolvedLocale);
   const dirName = extractCwdName(session.cwd);
-  const defaultTitle = deriveDefaultAcpCardTitle(session.engine, session.cwd);
+  const defaultTitle = deriveDefaultAcpCardTitle(session.engine, session.cwd, resolvedLocale);
   const customTitle = session.title && session.title !== defaultTitle ? session.title : null;
 
   return (
@@ -124,17 +127,17 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = ({
           <button
             type="button"
             className="acp-focus-btn"
-            aria-label="展开专注阅读"
-            title="展开专注阅读"
+            aria-label={s.focusAria}
+            title={s.focusTitle}
             onClick={() => onOpenFocus(session.sessionId)}
           >
-            ⤢ 专注
+            {s.focusBtn}
           </button>
           <button
             type="button"
             className="mini-btn mini-btn-danger"
-            aria-label="关闭会话卡片"
-            title="销毁并移除此会话卡片"
+            aria-label={s.closeCardAria}
+            title={s.closeCardTitle}
             onClick={() => void onDelete(session.sessionId)}
           >
             ✕
@@ -161,7 +164,7 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = ({
 
         <div
           className="widget-resize-handle"
-          title="拖拽调整大小"
+          title={s.resizeTitle}
           onPointerDown={(e) => onResizeStart(session, e)}
         />
         {isResizing && (

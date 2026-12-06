@@ -9,24 +9,21 @@ import type {
   WidgetPackage,
 } from '../generated/protocol';
 import type { CreateAcpSessionCardInput } from '../hooks/useAcpSessions';
+import {
+  resolveCanvasDisplayName,
+  resolveWidgetName,
+  useI18n,
+} from '../i18n';
 import type { DetectedAcpAgent } from '../theme/agentConfig';
 import { useDeveloperMode } from '../theme/developerMode';
 import { getRendererCategoryLabel } from '../theme/uiCopy';
-import { BUILTIN_WIDGET_CATALOG } from '../widgets/builtinCatalog';
+import { getBuiltinWidgetCatalog } from '../widgets/builtinCatalog';
 import { AddAcpSessionSection } from './AddAcpSessionSection';
 import { CanvasSwitcher } from './CanvasSwitcher';
 
 type BottomPopover = 'layout' | 'add-card' | null;
 
-const LAYOUT_OPTIONS: ReadonlyArray<{
-  id: AutoLayoutStrategy;
-  label: string;
-  hint: string;
-}> = [
-  { id: 'grid', label: '网格', hint: '整齐行列对齐' },
-  { id: 'masonry', label: '瀑布', hint: '多列自适应' },
-  { id: 'focus', label: '聚焦', hint: '主卡突出展示' },
-];
+const LAYOUT_STRATEGIES: readonly AutoLayoutStrategy[] = ['grid', 'masonry', 'focus'];
 
 const MarqueeIcon: React.FC = () => (
   <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -123,10 +120,17 @@ export const BottomDock: React.FC<BottomDockProps> = ({
   creatingAcpSession = false,
   onCreateAcpSessionCard,
 }) => {
+  const { resolvedLocale, t } = useI18n();
+  const dk = t.dock;
   const isDevMode = useDeveloperMode();
   const [openPopover, setOpenPopover] = useState<BottomPopover>(null);
   const [layoutStrategy, setLayoutStrategy] = useState<AutoLayoutStrategy>('grid');
   const dockRef = useRef<HTMLDivElement | null>(null);
+
+  const catalogEntries = useMemo(
+    () => getBuiltinWidgetCatalog(resolvedLocale),
+    [resolvedLocale],
+  );
 
   useEffect(() => {
     if (!openPopover) return;
@@ -157,10 +161,10 @@ export const BottomDock: React.FC<BottomDockProps> = ({
 
   const missingExamples = useMemo(
     () =>
-      BUILTIN_WIDGET_CATALOG.filter((entry) => !bundleById.has(entry.id)).map(
-        (entry) => entry.package,
-      ),
-    [bundleById],
+      catalogEntries
+        .filter((entry) => !bundleById.has(entry.id))
+        .map((entry) => entry.package),
+    [bundleById, catalogEntries],
   );
 
   const availableInstalledCount = useMemo(
@@ -168,8 +172,10 @@ export const BottomDock: React.FC<BottomDockProps> = ({
     [bundles, activeCanvasId],
   );
 
-  const activeCanvasName =
-    canvases.find((c) => c.id === activeCanvasId)?.name ?? '默认画布';
+  const activeCanvas = canvases.find((c) => c.id === activeCanvasId);
+  const activeCanvasName = activeCanvas
+    ? resolveCanvasDisplayName(activeCanvas, resolvedLocale)
+    : t.canvasSwitcher.defaultCanvasName;
 
   const togglePopover = (target: Exclude<BottomPopover, null>) => {
     setOpenPopover((cur) => (cur === target ? null : target));
@@ -184,20 +190,21 @@ export const BottomDock: React.FC<BottomDockProps> = ({
         onWheel={(e) => e.stopPropagation()}
       >
         {openPopover === 'layout' && (
-          <div className="layout-menu-popover" role="menu" aria-label="一键整理画布布局">
-            <div className="layout-menu-header">一键整理布局</div>
-            {LAYOUT_OPTIONS.map((opt) => {
-              const isSelected = layoutStrategy === opt.id;
+          <div className="layout-menu-popover" role="menu" aria-label={dk.arrangeMenuAria}>
+            <div className="layout-menu-header">{dk.arrangeMenuHeader}</div>
+            {LAYOUT_STRATEGIES.map((strategy) => {
+              const opt = dk.layouts[strategy];
+              const isSelected = layoutStrategy === strategy;
               return (
                 <button
-                  key={opt.id}
+                  key={strategy}
                   type="button"
                   role="menuitemradio"
                   aria-checked={isSelected}
                   className={`layout-menu-item ${isSelected ? 'active' : ''}`}
                   onClick={() => {
-                    setLayoutStrategy(opt.id);
-                    onAutoLayout(opt.id);
+                    setLayoutStrategy(strategy);
+                    onAutoLayout(strategy);
                     onResetViewport();
                     setOpenPopover(null);
                   }}
@@ -214,29 +221,26 @@ export const BottomDock: React.FC<BottomDockProps> = ({
           type="button"
           data-canvas-marquee-toggle="true"
           aria-pressed={marqueeMode}
-          aria-label="框选多选模式"
+          aria-label={dk.marqueeToggleAria}
           className={`zoom-btn mode-btn ${marqueeMode ? 'active' : ''}`}
-          title={
-            marqueeMode
-              ? '框选模式已开启：拖动画布空白处框选多张卡片（按 Esc 退出并清选；按住 Space 或中键随时平移）'
-              : '框选多选（默认关闭）：点击开启框选，或按住 Shift + 拖动空白处直接框选（默认拖空白处平移、卡片直接交互）'
-          }
+          title={marqueeMode ? dk.marqueeOnTitle : dk.marqueeOffTitle}
           onClick={(e) => {
             e.currentTarget.blur();
             onToggleMarqueeMode();
           }}
         >
           <MarqueeIcon />
-          <span>框选</span>
+          <span>{dk.marqueeToggleLabel}</span>
         </button>
 
         <span className="zoom-sep" />
 
         <button
           type="button"
+          data-testid="canvas-zoom-out-btn"
           className="zoom-btn"
-          title="缩小"
-          aria-label="缩小画布"
+          title={dk.zoomOut}
+          aria-label={dk.zoomOutAria}
           onClick={() =>
             onViewportChange((v) =>
               zoomViewportAt(v, 0.88, window.innerWidth / 2, window.innerHeight / 2),
@@ -248,17 +252,18 @@ export const BottomDock: React.FC<BottomDockProps> = ({
         <button
           type="button"
           className="zoom-btn zoom-readout-btn"
-          title="点击重置画布视口 (100%)"
-          aria-label="重置画布视口"
+          title={dk.resetZoomTitle}
+          aria-label={dk.resetZoomAria}
           onClick={onResetViewport}
         >
           {Math.round(viewport.scale * 100)}%
         </button>
         <button
           type="button"
+          data-testid="canvas-zoom-in-btn"
           className="zoom-btn"
-          title="放大"
-          aria-label="放大画布"
+          title={dk.zoomIn}
+          aria-label={dk.zoomInAria}
           onClick={() =>
             onViewportChange((v) =>
               zoomViewportAt(v, 1.12, window.innerWidth / 2, window.innerHeight / 2),
@@ -271,12 +276,12 @@ export const BottomDock: React.FC<BottomDockProps> = ({
         <button
           type="button"
           className={`zoom-btn layout-menu-trigger ${openPopover === 'layout' ? 'active' : ''}`}
-          title="选择画布自动整理布局"
+          title={dk.arrangeMenuTitle}
           aria-haspopup="menu"
           aria-expanded={openPopover === 'layout'}
           onClick={() => togglePopover('layout')}
         >
-          <span>整理</span>
+          <span>{dk.arrangeLabel}</span>
           <span className="layout-menu-caret" aria-hidden="true">
             ▾
           </span>
@@ -289,18 +294,14 @@ export const BottomDock: React.FC<BottomDockProps> = ({
               data-pulse-topology-toggle="true"
               aria-pressed={pulseTopologyEnabled}
               className={`zoom-btn mode-btn ${pulseTopologyEnabled ? 'active' : ''}`}
-              title={
-                pulseTopologyEnabled
-                  ? '实时脉冲连线：已开启（点击隐藏）'
-                  : '实时脉冲连线：已关闭（点击开启）'
-              }
+              title={pulseTopologyEnabled ? dk.pulseOnTitle : dk.pulseOffTitle}
               onClick={(e) => {
                 e.currentTarget.blur();
                 onTogglePulseTopology();
               }}
             >
               <PulseTopologyIcon />
-              <span className="pulse-toggle-label">脉动</span>
+              <span className="pulse-toggle-label">{dk.pulseLabel}</span>
             </button>
           </>
         )}
@@ -308,7 +309,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
           <>
             <span className="zoom-sep" />
             <span className="dock-selection-pill" data-testid="selection-status">
-              已选 {selectedCount}
+              {dk.selectedCount(selectedCount)}
             </span>
           </>
         )}
@@ -320,16 +321,18 @@ export const BottomDock: React.FC<BottomDockProps> = ({
               data-testid="edge-adapted-badge"
               title={
                 activeEdge === 'left' || activeEdge === 'right'
-                  ? '单列适配模式：直接滚轮上下滚动适配列表；按住 ⌘/Ctrl + 滚轮（或双指捏合）缩放画布'
-                  : '横排适配模式：直接滚轮左右滚动适配列表；按住 ⌘/Ctrl + 滚轮（或双指捏合）缩放画布'
+                  ? dk.edgeAdaptTooltipVertical
+                  : dk.edgeAdaptTooltipHorizontal
               }
               aria-label={
                 activeEdge === 'left' || activeEdge === 'right'
-                  ? '单列适配模式：直接滚轮上下滚动适配列表；按住 ⌘/Ctrl + 滚轮（或双指捏合）缩放画布'
-                  : '横排适配模式：直接滚轮左右滚动适配列表；按住 ⌘/Ctrl + 滚轮（或双指捏合）缩放画布'
+                  ? dk.edgeAdaptTooltipVertical
+                  : dk.edgeAdaptTooltipHorizontal
               }
             >
-              {activeEdge === 'left' || activeEdge === 'right' ? '单列适配' : '横排适配'}
+              {activeEdge === 'left' || activeEdge === 'right'
+                ? dk.edgeAdaptVertical
+                : dk.edgeAdaptHorizontal}
             </span>
           </>
         )}
@@ -353,15 +356,15 @@ export const BottomDock: React.FC<BottomDockProps> = ({
         onWheel={(e) => e.stopPropagation()}
       >
         {openPopover === 'add-card' && (
-          <div className="add-card-popover" role="dialog" aria-label="添加卡片到当前画布">
+          <div className="add-card-popover" role="dialog" aria-label={dk.addCardDialogAria}>
             <div className="canvas-popover-header">
-              <span>添加卡片 · {activeCanvasName}</span>
+              <span>{dk.addCardHeader(activeCanvasName)}</span>
               <button
                 type="button"
                 className="icon-btn"
                 onClick={() => setOpenPopover(null)}
-                title="关闭"
-                aria-label="关闭添加卡片弹窗"
+                title={t.common.close}
+                aria-label={dk.closeAddCardAria}
               >
                 ✕
               </button>
@@ -378,13 +381,13 @@ export const BottomDock: React.FC<BottomDockProps> = ({
             )}
 
             <div className="add-card-columns">
-              <section className="add-card-column" aria-label="已安装卡片">
+              <section className="add-card-column" aria-label={dk.installedSectionAria}>
                 <div className="add-card-col-header">
-                  <span>已安装卡片</span>
+                  <span>{dk.installedSectionTitle}</span>
                   <span className="add-card-col-count">{bundles.length}</span>
                 </div>
                 {bundles.length === 0 ? (
-                  <div className="canvas-popover-empty">暂无已安装卡片</div>
+                  <div className="canvas-popover-empty">{dk.noInstalledCards}</div>
                 ) : (
                   <div className="canvas-popover-list">
                     {bundles.map((b) => {
@@ -393,9 +396,15 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                       return (
                         <div key={id} className="canvas-popover-row">
                           <div className="canvas-popover-meta">
-                            <span className="canvas-popover-name">{b.package.manifest.name}</span>
+                            <span className="canvas-popover-name">
+                              {resolveWidgetName(b.package.manifest, resolvedLocale)}
+                            </span>
                             <span className="canvas-popover-kind">
-                              {getRendererCategoryLabel(b.package.manifest.renderer, isDevMode)}
+                              {getRendererCategoryLabel(
+                                b.package.manifest.renderer,
+                                isDevMode,
+                                resolvedLocale,
+                              )}
                             </span>
                           </div>
                           {onCanvas ? (
@@ -404,7 +413,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                               className="canvas-popover-action canvas-popover-action-remove"
                               onClick={() => onRemoveWidgetFromCanvas(id)}
                             >
-                              移出画布
+                              {dk.removeFromCanvas}
                             </button>
                           ) : (
                             <button
@@ -412,7 +421,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                               className="canvas-popover-action canvas-popover-action-add"
                               onClick={() => onAddWidgetToCanvas(id)}
                             >
-                              + 添加
+                              {dk.addToCanvas}
                             </button>
                           )}
                         </div>
@@ -422,26 +431,27 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                 )}
               </section>
 
-              <section className="add-card-column" aria-label="内置示例卡片">
+              <section className="add-card-column" aria-label={dk.builtinSectionAria}>
                 <div className="add-card-col-header">
-                  <span>内置示例卡片</span>
+                  <span>{dk.builtinSectionTitle}</span>
                   {missingExamples.length > 0 ? (
                     <button
                       type="button"
+                      data-testid="dock-install-all-btn"
                       className="add-card-install-all-btn"
                       disabled={galleryBusyId !== null}
                       onClick={() => void onInstallAllBuiltinWidgets(missingExamples)}
                     >
                       {galleryBusyId === '__all__'
-                        ? '安装中…'
-                        : `一键全装 (${missingExamples.length})`}
+                        ? dk.addingBusy
+                        : dk.installAllMissing(missingExamples.length)}
                     </button>
                   ) : (
-                    <span className="add-card-col-count">{BUILTIN_WIDGET_CATALOG.length}</span>
+                    <span className="add-card-col-count">{catalogEntries.length}</span>
                   )}
                 </div>
                 <div className="canvas-popover-list">
-                  {BUILTIN_WIDGET_CATALOG.map((entry) => {
+                  {catalogEntries.map((entry) => {
                     const installed = bundleById.get(entry.id);
                     const onCanvas = isLayoutVisibleOnCanvas(installed?.layout, activeCanvasId);
                     const { manifest } = entry.package;
@@ -460,7 +470,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                           >
                             {isDevMode
                               ? `${manifest.renderer} · ${entry.sourceSummary}`
-                              : `${getRendererCategoryLabel(manifest.renderer, false)} · ${entry.description}`}
+                              : `${getRendererCategoryLabel(manifest.renderer, false, resolvedLocale)} · ${entry.description}`}
                           </span>
                         </div>
                         {!installed ? (
@@ -470,7 +480,11 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                             disabled={galleryBusyId !== null}
                             onClick={() => void onInstallBuiltinWidget(entry.package)}
                           >
-                            {isBusy ? '添加中…' : requiresApproval ? '授权添加' : '+ 添加'}
+                            {isBusy
+                              ? dk.addingBusy
+                              : requiresApproval
+                                ? dk.approveInstall
+                                : dk.install}
                           </button>
                         ) : !onCanvas ? (
                           <button
@@ -478,10 +492,10 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                             className="canvas-popover-action canvas-popover-action-add"
                             onClick={() => onAddWidgetToCanvas(entry.id)}
                           >
-                            + 添加
+                            {dk.addToCanvas}
                           </button>
                         ) : (
-                          <span className="add-card-installed-tag">✓ 已上墙</span>
+                          <span className="add-card-installed-tag">{dk.installedOnWall}</span>
                         )}
                       </div>
                     );
@@ -494,12 +508,13 @@ export const BottomDock: React.FC<BottomDockProps> = ({
 
         <button
           type="button"
+          data-testid="dock-add-card-btn"
           className={`canvas-add-card-btn ${openPopover === 'add-card' ? 'active' : ''}`}
           aria-haspopup="dialog"
           aria-expanded={openPopover === 'add-card'}
           onClick={() => togglePopover('add-card')}
         >
-          <span>+ 添加卡片</span>
+          <span>{dk.addCardBtn}</span>
           {availableInstalledCount > 0 && (
             <span className="add-card-count-badge">{availableInstalledCount}</span>
           )}

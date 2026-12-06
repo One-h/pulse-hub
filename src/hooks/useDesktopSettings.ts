@@ -5,10 +5,16 @@ import { globalCanvasWorkerPool } from '../canvas-runtime/CanvasWorkerPool';
 import { globalHtmlSandboxPool } from '../canvas-runtime/HtmlSandboxPool';
 import type { CanvasInfo, DesktopSettings, EdgeDirection } from '../generated/protocol';
 import {
+  getDictionary,
+  normalizeLocalePreference,
+  resolveLocale,
+  setCurrentLocale,
+} from '../i18n';
+import {
   applyFramelessGlassToDom,
   DEFAULT_DESKTOP_SETTINGS,
-  EDGE_DIRECTION_META,
   findHotkeyConflict,
+  getEdgeDirectionMeta,
   loadPreviewDesktopSettings,
   savePreviewDesktopSettings,
   type DesktopStateDto,
@@ -70,6 +76,11 @@ export function useDesktopSettings({
   const activeCanvasId = desktopSettings.activeCanvasId;
   const activeCanvasIdRef = useRef<string>(activeCanvasId);
   activeCanvasIdRef.current = activeCanvasId;
+  const localePreference = normalizeLocalePreference(desktopSettings.locale);
+  const resolvedLocale = resolveLocale(localePreference);
+  const resolvedLocaleRef = useRef(resolvedLocale);
+  resolvedLocaleRef.current = resolvedLocale;
+  setCurrentLocale(resolvedLocale);
 
   const [hotkeyRegistered, setHotkeyRegistered] = useState(false);
   const [hotkeyError, setHotkeyError] = useState<string | null>(null);
@@ -112,6 +123,10 @@ export function useDesktopSettings({
     applyThemeTokensToDom(activeTheme);
     saveThemeId(themeId);
   }, [activeTheme, themeId]);
+
+  useEffect(() => {
+    setCurrentLocale(resolvedLocale);
+  }, [resolvedLocale]);
 
   useEffect(() => {
     applyFramelessGlassToDom(desktopSettings.framelessGlass);
@@ -204,11 +219,17 @@ export function useDesktopSettings({
       targetEdge: EdgeDirection | null = null,
     ): Promise<boolean> => {
       const prevSnapshot = desktopSettingsRef.current;
-      const next =
+      const rawNext =
         typeof nextOrUpdater === 'function' ? nextOrUpdater(prevSnapshot) : nextOrUpdater;
+      const next: DesktopSettings = {
+        ...rawNext,
+        locale: normalizeLocalePreference(rawNext.locale),
+      };
+      const nextResolvedLocale = resolveLocale(next.locale);
+      const nextDict = getDictionary(nextResolvedLocale);
 
       if (!isTauriRuntime()) {
-        const conflict = findHotkeyConflict(next);
+        const conflict = findHotkeyConflict(next, nextResolvedLocale);
         if (conflict) {
           if (conflict.edge) {
             setEdgeErrors((prev) => ({ ...prev, [conflict.edge as EdgeDirection]: conflict.message }));
@@ -220,6 +241,7 @@ export function useDesktopSettings({
         }
 
         applyDesktopSettings(next);
+        setCurrentLocale(nextResolvedLocale);
         setHotkeyError(null);
         if (targetEdge) {
           setEdgeErrors((prev) => {
@@ -231,15 +253,25 @@ export function useDesktopSettings({
           setEdgeErrors({});
         }
 
-        if (next.alwaysOnTop !== prevSnapshot.alwaysOnTop) {
-          showToast(next.alwaysOnTop ? '已开启窗口置顶' : '已取消窗口置顶');
+        if (next.locale !== prevSnapshot.locale) {
+          showToast(nextDict.toasts.localeUpdated(nextDict.meta.nativeName), 'success');
+        } else if (next.alwaysOnTop !== prevSnapshot.alwaysOnTop) {
+          showToast(
+            next.alwaysOnTop
+              ? nextDict.toasts.alwaysOnTopEnabled
+              : nextDict.toasts.alwaysOnTopDisabled,
+          );
         } else if (next.framelessGlass !== prevSnapshot.framelessGlass) {
-          showToast(next.framelessGlass ? '已开启无边框玻璃态' : '已恢复常规窗口边框');
+          showToast(
+            next.framelessGlass
+              ? nextDict.toasts.framelessEnabled
+              : nextDict.toasts.framelessDisabled,
+          );
         } else if (targetEdge) {
-          const meta = EDGE_DIRECTION_META[targetEdge];
-          showToast(`已更新${meta.label}设置`, 'success');
+          const meta = getEdgeDirectionMeta(targetEdge, nextResolvedLocale);
+          showToast(nextDict.toasts.edgeUpdated(meta.label), 'success');
         } else if (next.globalHotkey !== prevSnapshot.globalHotkey) {
-          showToast('已更新全局快捷键');
+          showToast(nextDict.toasts.hotkeyUpdated);
         }
         return true;
       }
@@ -251,6 +283,7 @@ export function useDesktopSettings({
         const resolved = sync ? sync.resolveEffectiveDesktopSettings(saved) : saved;
         sync?.nextSettingsSeq();
         commitDesktopSettingsState(resolved, prevCanvasId);
+        setCurrentLocale(resolveLocale(normalizeLocalePreference(resolved.locale)));
         setHotkeyError(null);
         if (targetEdge) {
           setEdgeErrors((prev) => {
@@ -262,6 +295,10 @@ export function useDesktopSettings({
           setEdgeErrors({});
         }
         await refreshDesktopState();
+        if (next.locale !== prevSnapshot.locale) {
+          const savedDict = getDictionary(resolveLocale(normalizeLocalePreference(resolved.locale)));
+          showToast(savedDict.toasts.localeUpdated(savedDict.meta.nativeName), 'success');
+        }
         return true;
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
@@ -271,7 +308,9 @@ export function useDesktopSettings({
           setHotkeyError(msg);
         }
         await refreshDesktopState();
-        showToast('更新桌面设置失败', 'error', { details: msg });
+        showToast(getDictionary(resolvedLocaleRef.current).toasts.desktopUpdateFailed, 'error', {
+          details: msg,
+        });
         return false;
       }
     },
@@ -285,6 +324,9 @@ export function useDesktopSettings({
     activeThemeRef,
     desktopSettings,
     desktopSettingsRef,
+    localePreference,
+    resolvedLocale,
+    resolvedLocaleRef,
     canvasSyncRef,
     activeCanvasId,
     activeCanvasIdRef,

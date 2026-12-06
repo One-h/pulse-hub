@@ -15,6 +15,23 @@ import type {
   WidgetPackage,
   WidgetSize,
 } from '../generated/protocol';
+import {
+  getCurrentLocale,
+  getDictionary,
+  resolveLocaleBundle,
+  resolveWidgetDescription,
+  resolveWidgetName,
+  type ResolvedLocale,
+} from '../i18n';
+
+export interface BuiltinCatalogLocaleMeta {
+  title?: string;
+  description?: string;
+  permissionSummary?: string;
+  sourceSummary?: string;
+  tokenNotes?: string;
+  highlights?: string[];
+}
 
 export interface BuiltinWidgetEntry {
   id: string;
@@ -25,6 +42,7 @@ export interface BuiltinWidgetEntry {
   tokenNotes: string;
   highlights?: string[];
   starter: boolean;
+  i18n?: Record<string, BuiltinCatalogLocaleMeta>;
   package: WidgetPackage;
 }
 
@@ -37,6 +55,7 @@ interface WidgetCatalogMeta {
   tokenNotes?: string;
   highlights?: string[];
   starter?: boolean;
+  i18n?: Record<string, BuiltinCatalogLocaleMeta>;
 }
 
 const manifestModules = import.meta.glob('../../widgets/*/manifest.json', {
@@ -101,8 +120,9 @@ function discoverBuiltinWidgets(): BuiltinWidgetEntry[] {
         description: meta.description ?? `${manifest.name}卡片`,
         ...(meta.permissionSummary ? { permissionSummary: meta.permissionSummary } : {}),
         sourceSummary: meta.sourceSummary ?? deriveSourceSummary(manifest),
-        tokenNotes: meta.tokenNotes ?? '自动适配当前主题配色',
+        tokenNotes: meta.tokenNotes ?? getDictionary('zh-CN').cards.builtinDefaultTokenNotes,
         ...(meta.highlights && meta.highlights.length > 0 ? { highlights: meta.highlights } : {}),
+        ...(meta.i18n ? { i18n: meta.i18n } : {}),
         starter: Boolean(meta.starter),
         package: pkg,
       },
@@ -115,6 +135,44 @@ function discoverBuiltinWidgets(): BuiltinWidgetEntry[] {
 
 /** Auto-discovered built-in widgets sourced directly from `widgets/<id>/`. */
 export const BUILTIN_WIDGET_CATALOG: BuiltinWidgetEntry[] = discoverBuiltinWidgets();
+
+export function resolveCatalogEntry(
+  entry: BuiltinWidgetEntry,
+  locale: ResolvedLocale = getCurrentLocale(),
+): BuiltinWidgetEntry {
+  const metaBundle = resolveLocaleBundle(entry.i18n, locale);
+  const title =
+    metaBundle?.title ??
+    resolveWidgetName(entry.package.manifest, locale, entry.title);
+  const description =
+    metaBundle?.description ??
+    resolveWidgetDescription(entry.package.manifest, locale, entry.description) ??
+    entry.description;
+  const permissionSummary = metaBundle?.permissionSummary ?? entry.permissionSummary;
+  const sourceSummary = metaBundle?.sourceSummary ?? entry.sourceSummary;
+  const tokenNotes =
+    metaBundle?.tokenNotes ??
+    (locale === 'zh-CN' ? entry.tokenNotes : getDictionary(locale).cards.builtinDefaultTokenNotes);
+  const highlights =
+    metaBundle?.highlights && metaBundle.highlights.length > 0
+      ? metaBundle.highlights
+      : entry.highlights;
+  return {
+    ...entry,
+    title,
+    description,
+    ...(permissionSummary ? { permissionSummary } : {}),
+    sourceSummary,
+    tokenNotes,
+    ...(highlights ? { highlights } : {}),
+  };
+}
+
+export function getBuiltinWidgetCatalog(
+  locale: ResolvedLocale = getCurrentLocale(),
+): BuiltinWidgetEntry[] {
+  return BUILTIN_WIDGET_CATALOG.map((entry) => resolveCatalogEntry(entry, locale));
+}
 
 export function extractConfigDefaults(
   configSchema: Record<string, unknown> | undefined,

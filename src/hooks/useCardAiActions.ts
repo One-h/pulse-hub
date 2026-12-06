@@ -24,6 +24,7 @@ import {
   type AgentPreference,
   type DetectedAcpAgent,
 } from '../theme/agentConfig';
+import { getDictionary, resolveWidgetActionLabel } from '../i18n';
 import type { ToastTone } from './useAgentSession';
 import { isTauriRuntime } from './useDesktopSettings';
 
@@ -185,18 +186,25 @@ export function useCardAiActions({
       if (!payload || typeof payload.widgetId !== 'string') return;
 
       setRunsByWidget((prev) => {
+        const d = getDictionary();
         const cur = prev[payload.widgetId];
         if (cur && cur.runId !== payload.runId && payload.kind !== 'started') {
           return prev;
         }
+        const matchedBundle = bundlesRef.current.find((b) => b.package.manifest.id === payload.widgetId);
+        const matchedAction = matchedBundle?.package.manifest.actions.find((a) => a.id === payload.actionId);
+        const displayLabel =
+          matchedBundle && matchedAction
+            ? resolveWidgetActionLabel(matchedBundle.package.manifest, matchedAction)
+            : payload.label;
         const base: CardAiRunState = cur ?? {
           runId: payload.runId,
           widgetId: payload.widgetId,
           actionId: payload.actionId,
-          label: payload.label,
+          label: displayLabel,
           cwd: payload.cwd,
           status: 'running',
-          phaseText: '正在连接默认 ACP 引擎…',
+          phaseText: d.aiActions.phaseConnectingDefault,
           toolCalls: [],
           thoughts: '',
           text: '',
@@ -213,9 +221,10 @@ export function useCardAiActions({
             [payload.widgetId]: {
               ...base,
               runId: payload.runId,
+              label: displayLabel,
               cwd: payload.cwd,
               status: 'running',
-              phaseText: `ACP 正在 ${payload.cwd} 中执行…`,
+              phaseText: d.aiActions.phaseRunningInCwd(payload.cwd),
               updatedAt: Date.now(),
             },
           };
@@ -244,7 +253,7 @@ export function useCardAiActions({
             [payload.widgetId]: {
               ...base,
               toolCalls: nextTools,
-              phaseText: `调用工具：${title}`,
+              phaseText: d.aiActions.phaseCallingTool(title),
               updatedAt: Date.now(),
             },
           };
@@ -270,7 +279,7 @@ export function useCardAiActions({
               structured: payload.structured ?? extractStructuredAiResult(finalText),
               resultTopic: payload.resultTopic ?? base.resultTopic,
               resultTarget: payload.resultTarget ?? base.resultTarget,
-              phaseText: '执行完成',
+              phaseText: d.aiActions.phaseCompleted,
               updatedAt: Date.now(),
             },
           };
@@ -281,7 +290,7 @@ export function useCardAiActions({
             [payload.widgetId]: {
               ...base,
               status: 'cancelled',
-              phaseText: '已取消',
+              phaseText: d.aiActions.phaseCancelled,
               updatedAt: Date.now(),
             },
           };
@@ -292,8 +301,8 @@ export function useCardAiActions({
             [payload.widgetId]: {
               ...base,
               status: 'error',
-              error: payload.message ?? 'ACP 执行失败',
-              phaseText: '执行失败',
+              error: payload.message ?? d.aiActions.phaseFailed,
+              phaseText: d.aiActions.phaseFailed,
               updatedAt: Date.now(),
             },
           };
@@ -301,16 +310,22 @@ export function useCardAiActions({
         return prev;
       });
 
+      const d = getDictionary();
+      const eventBundle = bundlesRef.current.find((b) => b.package.manifest.id === payload.widgetId);
+      const eventAction = eventBundle?.package.manifest.actions.find((a) => a.id === payload.actionId);
+      const toastLabel =
+        eventBundle && eventAction
+          ? resolveWidgetActionLabel(eventBundle.package.manifest, eventAction)
+          : payload.label;
       if (payload.kind === 'completed') {
-        const bundle = bundlesRef.current.find((b) => b.package.manifest.id === payload.widgetId);
         const currentState =
           payload.backfilledState ??
           statesRef.current[payload.widgetId] ??
-          bundle?.state?.state ??
+          eventBundle?.state?.state ??
           {};
-        if (bundle) {
+        if (eventBundle) {
           void refreshWidgetLogicAfterBackfill(
-            bundle,
+            eventBundle,
             currentState,
             payload.publishedEvent ?? null,
             true,
@@ -331,7 +346,7 @@ export function useCardAiActions({
             resultTarget: payload.resultTarget ?? null,
           },
         });
-        showToast(`「${payload.label}」已完成并回填卡片`, 'success');
+        showToast(d.toasts.cardAiCompleted(toastLabel), 'success');
       } else if (payload.kind === 'error') {
         actionOutcomeSeqRef.current += 1;
         setLastActionOutcome({
@@ -341,9 +356,12 @@ export function useCardAiActions({
           ok: false,
           error: payload.message ?? 'AI action failed',
         });
-        showToast(`「${payload.label}」失败：${payload.message ?? '未知错误'}`, 'error');
+        showToast(
+          `${d.toasts.cardAiFailed(toastLabel)}：${payload.message ?? d.acpSession.errUnknownDetail}`,
+          'error',
+        );
       } else if (payload.kind === 'cancelled') {
-        showToast(`已取消「${payload.label}」`);
+        showToast(d.toasts.cardAiCancelled(toastLabel));
       }
     }).then((fn) => {
       if (disposed) fn();
@@ -390,7 +408,7 @@ export function useCardAiActions({
           [widgetId]: {
             ...cur,
             status: 'cancelled',
-            phaseText: '已取消',
+            phaseText: getDictionary().aiActions.phaseCancelled,
             updatedAt: Date.now(),
           },
         };
@@ -406,10 +424,12 @@ export function useCardAiActions({
       confirmed: boolean,
       payload?: Record<string, unknown>,
     ) => {
+      const d = getDictionary();
+      const actionLabel = resolveWidgetActionLabel(bundle.package.manifest, action);
       const widgetId = bundle.package.manifest.id;
       const check = validateAiActionSpec(action, bundle.package.manifest.configSchema);
       if (!check.ok) {
-        showToast(`AI 动作校验失败：${check.error}`, 'error');
+        showToast(`${d.toasts.cardAiValidationFailed}：${check.error}`, 'error');
         return;
       }
 
@@ -441,10 +461,10 @@ export function useCardAiActions({
               runId: resp.runId,
               widgetId,
               actionId: action.id,
-              label: action.label,
+              label: actionLabel,
               cwd: resp.cwd,
               status: 'running',
-              phaseText: `正在 ${resp.cwd} 启动 ACP…`,
+              phaseText: d.aiActions.phaseStartingInCwd(resp.cwd),
               toolCalls: [],
               thoughts: '',
               text: '',
@@ -463,10 +483,10 @@ export function useCardAiActions({
               runId: `err-${Date.now()}`,
               widgetId,
               actionId: action.id,
-              label: action.label,
+              label: actionLabel,
               cwd: desktopSettingsRef.current.defaultCwd ?? '.',
               status: 'error',
-              phaseText: '启动失败',
+              phaseText: d.aiActions.phaseStartFailed,
               toolCalls: [],
               thoughts: '',
               text: '',
@@ -478,7 +498,7 @@ export function useCardAiActions({
               updatedAt: Date.now(),
             },
           }));
-          showToast(`「${action.label}」失败：${msg}`, 'error');
+          showToast(`${d.toasts.cardAiFailed(actionLabel)}：${msg}`, 'error');
         } finally {
           setPendingAction(null);
         }
@@ -520,7 +540,7 @@ export function useCardAiActions({
                   [widgetId]: {
                     ...cur,
                     toolCalls: [...cur.toolCalls, { title, status }],
-                    phaseText: `调用工具：${title}`,
+                    phaseText: getDictionary().aiActions.phaseCallingTool(title),
                     updatedAt: Date.now(),
                   },
                 };
@@ -550,10 +570,10 @@ export function useCardAiActions({
             runId,
             widgetId,
             actionId: action.id,
-            label: action.label,
+            label: actionLabel,
             cwd: stream.cwd,
             status: 'running',
-            phaseText: `正在 ${stream.cwd} 连接 ACP…`,
+            phaseText: d.aiActions.phaseConnectingCwd(stream.cwd),
             toolCalls: [],
             thoughts: '',
             text: '',
@@ -569,7 +589,7 @@ export function useCardAiActions({
         const done = await stream.promise;
         previewCancelsRef.current.delete(runId);
         if (done.cancelled) {
-          showToast(`已取消「${action.label}」`);
+          showToast(d.toasts.cardAiCancelled(actionLabel));
           return;
         }
 
@@ -625,7 +645,7 @@ export function useCardAiActions({
               status: 'completed',
               text: done.text,
               structured: done.structured,
-              phaseText: '执行完成',
+              phaseText: d.aiActions.phaseCompleted,
               updatedAt: Date.now(),
             },
           };
@@ -647,7 +667,7 @@ export function useCardAiActions({
             mode: 'browser-preview-acp',
           },
         });
-        showToast(`「${action.label}」已完成并回填卡片`, 'success');
+        showToast(d.toasts.cardAiCompleted(actionLabel), 'success');
       } catch (err) {
         previewCancelsRef.current.delete(runId);
         const msg = err instanceof Error ? err.message : String(err);
@@ -657,10 +677,10 @@ export function useCardAiActions({
             runId,
             widgetId,
             actionId: action.id,
-            label: action.label,
+            label: actionLabel,
             cwd: desktopSettingsRef.current.defaultCwd ?? '.',
             status: 'error',
-            phaseText: '执行失败',
+            phaseText: d.aiActions.phaseFailed,
             toolCalls: [],
             thoughts: '',
             text: '',
@@ -672,7 +692,7 @@ export function useCardAiActions({
             updatedAt: Date.now(),
           },
         }));
-        showToast(`「${action.label}」失败：${msg}`, 'error');
+        showToast(`${d.toasts.cardAiFailed(actionLabel)}：${msg}`, 'error');
         setPendingAction(null);
       }
     },
@@ -698,7 +718,8 @@ export function useCardAiActions({
       const run = runsRef.current[widgetId];
       if (!run || !run.text.trim()) return;
       const ok = await copyTextToClipboard(run.text);
-      showToast(ok ? '已复制 AI 结果到剪贴板' : '请手动选中文本复制', ok ? 'success' : 'info');
+      const t = getDictionary().toasts;
+      showToast(ok ? t.cardAiCopied : t.cardAiCopyManual, ok ? 'success' : 'info');
     },
     [showToast],
   );
@@ -737,7 +758,10 @@ export function useCardAiActions({
             );
           }
         } catch (err) {
-          showToast(`采纳失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+          showToast(
+            `${getDictionary().toasts.cardAiAdoptFailed}：${err instanceof Error ? err.message : String(err)}`,
+            'error',
+          );
           return;
         }
       } else {
@@ -789,7 +813,7 @@ export function useCardAiActions({
         delete next[widgetId];
         return next;
       });
-      showToast(`已采纳「${run.label}」并回填至卡片`, 'success');
+      showToast(getDictionary().toasts.cardAiAdopted(run.label), 'success');
     },
     [
       bundlesRef,

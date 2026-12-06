@@ -1,29 +1,93 @@
-const DEFAULT_TASKS = [
-  { id: 'kb-1', title: 'Pointer drag scrubber tests', stage: 'done', priority: 'P0', tag: 'Canvas' },
-  { id: 'kb-2', title: '速记便签 Markdown 优化', stage: 'doing', priority: 'P1', tag: 'Docs' },
-  { id: 'kb-3', title: '每日工作简报视图梳理', stage: 'doing', priority: 'P1', tag: 'UI' },
-  { id: 'kb-4', title: 'Capture multi-theme evidence', stage: 'todo', priority: 'P0', tag: 'QA' },
-  { id: 'kb-5', title: 'Run cargo clippy & vitest', stage: 'todo', priority: 'P2', tag: 'CI' },
-];
+const SEED_TASK_MAP = {
+  'kb-1': {
+    stage: 'done',
+    priority: 'P0',
+    tag: 'Canvas',
+    'zh-CN': '指针拖拽回溯测试',
+    'en-US': 'Pointer drag scrubber tests',
+  },
+  'kb-2': {
+    stage: 'doing',
+    priority: 'P1',
+    tag: 'Docs',
+    'zh-CN': '速记便签 Markdown 优化',
+    'en-US': 'Scratchpad Markdown polish',
+  },
+  'kb-3': {
+    stage: 'doing',
+    priority: 'P1',
+    tag: 'UI',
+    'zh-CN': '每日工作简报视图梳理',
+    'en-US': 'Daily briefing layout polish',
+  },
+  'kb-4': {
+    stage: 'todo',
+    priority: 'P0',
+    tag: 'QA',
+    'zh-CN': '采集多主题视觉证据',
+    'en-US': 'Capture multi-theme evidence',
+  },
+  'kb-5': {
+    stage: 'todo',
+    priority: 'P2',
+    tag: 'CI',
+    'zh-CN': '执行 cargo clippy 与测试',
+    'en-US': 'Run cargo clippy & vitest',
+  },
+};
 
-export function onEvent(event, state = {}, config = {}) {
+function buildDefaultTasks(isZh) {
+  const key = isZh ? 'zh-CN' : 'en-US';
+  return ['kb-1', 'kb-2', 'kb-3', 'kb-4', 'kb-5'].map((id) => ({
+    id,
+    title: SEED_TASK_MAP[id][key],
+    stage: SEED_TASK_MAP[id].stage,
+    priority: SEED_TASK_MAP[id].priority,
+    tag: SEED_TASK_MAP[id].tag,
+  }));
+}
+
+function localizeTasks(rawTasks, isZh) {
+  if (!Array.isArray(rawTasks) || rawTasks.length === 0) {
+    return buildDefaultTasks(isZh);
+  }
+  const key = isZh ? 'zh-CN' : 'en-US';
+  return rawTasks.map((t) => {
+    const seed = SEED_TASK_MAP[t?.id];
+    if (seed && (t.title === seed['zh-CN'] || t.title === seed['en-US'])) {
+      return { ...t, title: seed[key] };
+    }
+    return t;
+  });
+}
+
+export function onEvent(event, state = {}, config = {}, meta = {}) {
+  const isZh = meta?.locale === 'zh-CN';
+  const rawTitle = typeof config?.boardTitle === 'string' ? config.boardTitle.trim() : '';
   const boardTitle =
-    typeof config?.boardTitle === 'string' && config.boardTitle.trim()
-      ? config.boardTitle.trim()
-      : state?.boardTitle || 'SPRINT BOARD';
+    rawTitle && rawTitle !== 'SPRINT BOARD'
+      ? rawTitle
+      : state?.boardTitle && state.boardTitle !== 'SPRINT BOARD' && state.boardTitle !== '冲刺看板'
+        ? state.boardTitle
+        : isZh
+          ? '冲刺看板'
+          : 'SPRINT BOARD';
   const defaultPriority =
     config?.defaultPriority === 'P0' || config?.defaultPriority === 'P1' || config?.defaultPriority === 'P2'
       ? config.defaultPriority
       : state?.defaultPriority || 'P1';
 
-  let tasks =
-    Array.isArray(state?.tasks) && state.tasks.length > 0 ? state.tasks : DEFAULT_TASKS;
+  let tasks = localizeTasks(state?.tasks, isZh);
 
   const payload =
     event?.payload && typeof event.payload === 'object' ? event.payload : {};
 
-  let busNote = state?.busNote || '就绪';
-  if (event?.topic === 'ci.build') {
+  let busNote = state?.busNote || (isZh ? '就绪' : 'Ready');
+  if (event?.source === 'ui:locale') {
+    if (busNote === 'Ready' || busNote === '就绪' || busNote === 'local bus · 0 FPS' || busNote === '本地总线 · 0 FPS') {
+      busNote = isZh ? '就绪' : 'Ready';
+    }
+  } else if (event?.topic === 'ci.build') {
     const status = typeof payload.status === 'string' ? payload.status : 'ok';
     const title = typeof payload.title === 'string' ? payload.title : 'CI Build';
     busNote = title + ' (' + status + ')';
@@ -33,10 +97,10 @@ export function onEvent(event, state = {}, config = {}) {
     !event.source.startsWith('action:com.pulsehub.mini-kanban:')
   ) {
     if (Array.isArray(payload.tasks) && payload.tasks.length > 0) {
-      tasks = payload.tasks;
+      tasks = localizeTasks(payload.tasks, isZh);
     }
     if (typeof payload.action === 'string') {
-      busNote = 'synced · ' + payload.action;
+      busNote = (isZh ? '已同步 · ' : 'synced · ') + payload.action;
     }
   }
 
@@ -52,7 +116,7 @@ export function onEvent(event, state = {}, config = {}) {
   };
 }
 
-export function toContext(state = {}, config = {}) {
+export function toContext(state = {}, config = {}, meta = {}) {
   const boardTitle =
     typeof state?.boardTitle === 'string' && state.boardTitle.trim()
       ? state.boardTitle.trim()
@@ -60,7 +124,9 @@ export function toContext(state = {}, config = {}) {
         ? config.boardTitle.trim()
         : 'Sprint Board';
   const tasks =
-    Array.isArray(state?.tasks) && state.tasks.length > 0 ? state.tasks : DEFAULT_TASKS;
+    Array.isArray(state?.tasks) && state.tasks.length > 0
+      ? state.tasks
+      : buildDefaultTasks(meta?.locale === 'zh-CN');
   const todo = [];
   const doing = [];
   const done = [];

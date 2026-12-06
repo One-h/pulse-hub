@@ -17,19 +17,23 @@ import type {
   HitlInboxSnapshot,
   NotificationSettings,
   NotificationTriggerEvent,
+  ResolvedLocale,
   RuntimeInfo,
   SandboxContextRequest,
   SandboxVerifyRequest,
   WidgetBundleDto,
 } from '../generated/protocol';
+import { getDictionary } from '../i18n';
 import type { DetectedAcpAgent } from '../theme/agentConfig';
 import type { DesktopStateDto, EdgeHotkeysStatus } from '../theme/desktopConfig';
 import type { DesignTokens } from '../theme/tokens';
+import { buildSampleEventsForWidget } from '../widgets/previewRuntime';
 import type { ShowToastFn } from './useToast';
 import { isTauriRuntime } from './useDesktopSettings';
 
 export interface UseBusEventsParams {
   activeThemeRef: React.MutableRefObject<DesignTokens>;
+  resolvedLocale: ResolvedLocale;
   windowHiddenRef: React.MutableRefObject<boolean>;
   onWindowHiddenRef: React.MutableRefObject<(() => void) | null>;
   bundlesRef: React.MutableRefObject<WidgetBundleDto[]>;
@@ -71,6 +75,7 @@ export interface UseBusEventsParams {
 
 export function useBusEvents({
   activeThemeRef,
+  resolvedLocale,
   windowHiddenRef,
   onWindowHiddenRef,
   bundlesRef,
@@ -111,6 +116,9 @@ export function useBusEvents({
   );
   const pulseTopologyEnabledRef = useRef(pulseTopologyEnabled);
   pulseTopologyEnabledRef.current = pulseTopologyEnabled;
+  const resolvedLocaleRef = useRef<ResolvedLocale>(resolvedLocale);
+  resolvedLocaleRef.current = resolvedLocale;
+  const lastLogicLocaleRef = useRef<ResolvedLocale>(resolvedLocale);
   const [pulseFeed, setPulseFeed] = useState<PulseFeedItem[]>([]);
   const pulseSeqRef = useRef(0);
 
@@ -174,6 +182,7 @@ export function useBusEvents({
                 event,
                 prevState,
                 resolvedConfig,
+                { locale: resolvedLocaleRef.current },
               );
               statesRef.current = { ...statesRef.current, [id]: nextState };
               setStates((s) => ({ ...s, [id]: nextState }));
@@ -310,7 +319,12 @@ export function useBusEvents({
             | ({ type: 'widget.context.request' } & SandboxContextRequest)
             | { type: 'notification.fired'; notification: NotificationTriggerEvent };
           if ('type' in parsed && parsed.type === 'widget.verify.request') {
-            const verifyResult = await verifyWidgetInSandbox(parsed, activeThemeRef.current);
+            const verifyResult = await verifyWidgetInSandbox(
+              parsed,
+              activeThemeRef.current,
+              undefined,
+              resolvedLocaleRef.current,
+            );
             if (ws && ws.readyState === WebSocket.OPEN) {
               ws.send(
                 JSON.stringify({
@@ -384,7 +398,9 @@ export function useBusEvents({
               configsRef.current[id],
             );
 
-            void runLogicInSandbox(logicCode, event, prevState, resolvedConfig)
+            void runLogicInSandbox(logicCode, event, prevState, resolvedConfig, {
+              locale: resolvedLocaleRef.current,
+            })
               .then((nextState) => {
                 statesRef.current = { ...statesRef.current, [id]: nextState };
                 setStates((s) => ({ ...s, [id]: nextState }));
@@ -396,7 +412,9 @@ export function useBusEvents({
           }
         };
       } catch (err) {
-        showToast('应用初始化失败', 'error', { details: err });
+        showToast(getDictionary(resolvedLocaleRef.current).toasts.initBusFailed, 'error', {
+          details: err,
+        });
       }
     };
 
@@ -518,7 +536,7 @@ export function useBusEvents({
       await dispatchEventsToWidgets(events, bundlesRef.current, false);
       const firedCount = evaluatePreviewNotificationEvents(events);
       if (firedCount === 0) {
-        showToast('已发送测试数据（预览模式）');
+        showToast(getDictionary(resolvedLocaleRef.current).toasts.sentTestPushPreview);
       }
       return;
     }
@@ -563,7 +581,7 @@ export function useBusEvents({
         }),
       }),
     ]);
-    showToast('已发送测试数据');
+    showToast(getDictionary(resolvedLocaleRef.current).toasts.sentTestPush);
   }, [
     bundlesRef,
     dispatchEventsToWidgets,
@@ -571,6 +589,68 @@ export function useBusEvents({
     recentTopicEventsRef,
     runtime,
     showToast,
+  ]);
+
+  useEffect(() => {
+    if (lastLogicLocaleRef.current === resolvedLocale) {
+      return;
+    }
+    lastLogicLocaleRef.current = resolvedLocale;
+    const bundles = bundlesRef.current;
+    if (bundles.length === 0) {
+      return;
+    }
+    const now = Date.now();
+    void Promise.all(
+      bundles.map(async (b) => {
+        const id = b.package.manifest.id;
+        const logicCode = b.package.logicJs;
+        if (!logicCode) return;
+        const prevState = statesRef.current[id] ?? b.state?.state ?? {};
+        const resolvedConfig = resolveWidgetConfig(
+          b.package.manifest.configSchema,
+          configsRef.current[id] ?? b.config?.config ?? null,
+        );
+        const prevEvent = lastEventsRef.current[id];
+        const previewFallback = !isTauriRuntime()
+          ? buildSampleEventsForWidget(id, now, resolvedLocale)[0]
+          : undefined;
+        const eventToRun: BusEvent = prevEvent
+          ? { ...prevEvent, ts: now, source: 'ui:locale' }
+          : previewFallback
+            ? { ...previewFallback, ts: now, source: 'ui:locale' }
+            : {
+                topic: b.package.manifest.topics[0] ?? 'hub.locale.changed',
+                payload: prevState,
+                ts: now,
+                source: 'ui:locale',
+              };
+        try {
+          const nextState = await runLogicInSandbox(
+            logicCode,
+            eventToRun,
+            prevState,
+            resolvedConfig,
+            { locale: resolvedLocale },
+          );
+          statesRef.current = { ...statesRef.current, [id]: nextState };
+          setStates((s) => ({ ...s, [id]: nextState }));
+          if (isTauriRuntime()) {
+            persistWidgetState(id, nextState);
+          }
+        } catch {
+          // Localized refresh errors are non-fatal
+        }
+      }),
+    );
+  }, [
+    bundlesRef,
+    configsRef,
+    lastEventsRef,
+    persistWidgetState,
+    resolvedLocale,
+    setStates,
+    statesRef,
   ]);
 
   return {

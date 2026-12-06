@@ -55,5 +55,67 @@
         "highlightWidgetId": "com.pulsehub.memory-gauge"
       }
     }
-  ]
+  ],
+  "i18n": {
+    "zh-CN": {
+      "name": "SVG 环形内存仪表盘",
+      "description": "矢量双环内存容量与负载压力仪表盘，支持跟随主题实时切换，静止时零额外耗电。",
+      "configSchema": {
+        "warnThreshold": {
+          "label": "预警阈值 (%)",
+          "description": "达到该内存占用百分比时切换为偏高警告色"
+        },
+        "dangerThreshold": {
+          "label": "告警阈值 (%)",
+          "description": "达到该内存占用百分比时切换为危险告警色"
+        },
+        "overrideAccent": {
+          "label": "强调色覆盖",
+          "description": "覆盖仪表环强调色"
+        },
+        "overrideBg": {
+          "label": "背景色覆盖",
+          "description": "覆盖 SVG 卡片背景色"
+        }
+      },
+      "notificationPresets": {
+        "memory-pressure-high": {
+          "name": "内存占用预警",
+          "description": "当内存占用率持续 30 秒达到或超过 88% 时提醒",
+          "title": "内存占用预警 ({{memoryPercent}}%)",
+          "body": "已用内存 {{memoryUsedMb}} / {{memoryTotalMb}} MB"
+        }
+      }
+    },
+    "en-US": {
+      "name": "Memory Ring Gauge",
+      "description": "Vector dual-ring memory capacity and pressure gauge with instant theme adaptation and zero idle overhead.",
+      "configSchema": {
+        "warnThreshold": {
+          "label": "Warning Threshold (%)",
+          "description": "Switch ring status color to Elevated at this memory percentage"
+        },
+        "dangerThreshold": {
+          "label": "Critical Threshold (%)",
+          "description": "Switch ring status color to Critical at this memory percentage"
+        },
+        "overrideAccent": {
+          "label": "Accent Color Override",
+          "description": "Override gauge ring accent color"
+        },
+        "overrideBg": {
+          "label": "Background Color Override",
+          "description": "Override SVG card background color"
+        }
+      },
+      "notificationPresets": {
+        "memory-pressure-high": {
+          "name": "High Memory Pressure",
+          "description": "Notify when memory utilization stays at or above 88% for 30s",
+          "title": "Memory Pressure Alert ({{memoryPercent}}%)",
+          "body": "Used memory {{memoryUsedMb}} / {{memoryTotalMb}} MB"
+        }
+      }
+    }
+  }
 }

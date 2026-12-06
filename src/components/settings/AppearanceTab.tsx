@@ -1,8 +1,9 @@
 import React from 'react';
 import { globalHtmlSandboxPool } from '../../canvas-runtime/HtmlSandboxPool';
+import type { LocalePreference } from '../../generated/protocol';
+import { resolveSystemLocale, useI18n } from '../../i18n';
 import { useDeveloperMode } from '../../theme/developerMode';
 import { THEME_LIST } from '../../theme/tokens';
-import { UI_COPY } from '../../theme/uiCopy';
 import { InfoTip } from '../ui/InfoTip';
 import type { SettingsTabContext } from './types';
 
@@ -17,20 +18,67 @@ export const AppearanceTab: React.FC<SettingsTabContext> = ({
   onTogglePulseTopology,
   onToggleDeveloperMode,
 }) => {
+  const { localePreference, resolvedLocale, t } = useI18n();
+  const ap = t.appearanceTab;
   const isDevMode = useDeveloperMode(developerMode);
+  const sysLocale = resolveSystemLocale();
+  const sysLabel =
+    resolvedLocale === 'zh-CN'
+      ? sysLocale === 'zh-CN'
+        ? '简体中文'
+        : 'English'
+      : sysLocale === 'zh-CN'
+        ? 'Simplified Chinese'
+        : 'English';
+  const resolvedLabel = t.meta.nativeName;
+  const localeOptions: Array<{ id: LocalePreference; label: string }> = [
+    { id: 'system', label: ap.localeOptionSystem(sysLabel) },
+    { id: 'zh-CN', label: ap.localeOptionZhCn },
+    { id: 'en-US', label: ap.localeOptionEnUs },
+  ];
 
   return (
     <div className="settings-stack">
       <div className="settings-section-box">
-        <div className="token-inspector-title">窗口外观与行为</div>
+        <div className="token-inspector-title">{ap.localeSectionTitle}</div>
+        <div className="setting-toggle-row">
+          <div className="setting-toggle-copy">
+            <div className="setting-toggle-title">
+              {ap.localeTitle}
+              <span className="theme-active-pill">{ap.localeActivePill(resolvedLabel)}</span>
+            </div>
+            <div className="setting-toggle-desc">{ap.localeDescription}</div>
+          </div>
+          <div className="preset-row preset-row-nowrap" role="group" aria-label={ap.localeTitle}>
+            {localeOptions.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                data-testid={`locale-option-${opt.id}`}
+                aria-pressed={localePreference === opt.id}
+                className={`chip-btn ${localePreference === opt.id ? 'chip-btn-active' : ''}`}
+                disabled={savingDesktop}
+                onClick={() => void applyDesktopPatch({ locale: opt.id })}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="settings-section-box">
+        <div className="token-inspector-title">{ap.floatingSectionTitle}</div>
 
         <label className="setting-toggle-row">
           <div className="setting-toggle-copy">
             <div className="setting-toggle-title">
-              窗口置顶
-              {desktopSettings.alwaysOnTop && <span className="theme-active-pill">已置顶</span>}
+              {ap.alwaysOnTopTitle}
+              {desktopSettings.alwaysOnTop && (
+                <span className="theme-active-pill">{ap.alwaysOnTopPill}</span>
+              )}
             </div>
-            <div className="setting-toggle-desc">让窗口保持悬浮在其他应用上方</div>
+            <div className="setting-toggle-desc">{ap.alwaysOnTopDesc}</div>
           </div>
           <input
             type="checkbox"
@@ -44,11 +92,13 @@ export const AppearanceTab: React.FC<SettingsTabContext> = ({
         <label className="setting-toggle-row">
           <div className="setting-toggle-copy">
             <div className="setting-toggle-title">
-              无边框玻璃态
-              <InfoTip text="隐藏系统标题栏；悬停窗口最顶部可显示控制栏，也可拖动顶部空白处移动窗口。" />
-              {desktopSettings.framelessGlass && <span className="theme-active-pill">已启用</span>}
+              {ap.framelessGlassTitle}
+              <InfoTip text={ap.framelessGlassTip} />
+              {desktopSettings.framelessGlass && (
+                <span className="theme-active-pill">{ap.framelessGlassPill}</span>
+              )}
             </div>
-            <div className="setting-toggle-desc">隐藏系统标题栏并启用桌面半透明质感</div>
+            <div className="setting-toggle-desc">{ap.framelessGlassDesc}</div>
           </div>
           <input
             type="checkbox"
@@ -61,8 +111,8 @@ export const AppearanceTab: React.FC<SettingsTabContext> = ({
 
         <label className="setting-toggle-row">
           <div className="setting-toggle-copy">
-            <div className="setting-toggle-title">关闭窗口时最小化到托盘</div>
-            <div className="setting-toggle-desc">隐藏到系统托盘并自动暂停后台卡片以节省功耗</div>
+            <div className="setting-toggle-title">{ap.closeToTrayTitle}</div>
+            <div className="setting-toggle-desc">{ap.closeToTrayDesc}</div>
           </div>
           <input
             type="checkbox"
@@ -76,16 +126,18 @@ export const AppearanceTab: React.FC<SettingsTabContext> = ({
         <label className="setting-toggle-row">
           <div className="setting-toggle-copy">
             <div className="setting-toggle-title">
-              实时脉冲连线
-              <InfoTip text="遵循系统减弱动画设置；画布静止时不消耗渲染性能。" />
-              {pulseTopologyEnabled && <span className="theme-active-pill">已开启</span>}
+              {ap.pulseTopologyTitle}
+              <InfoTip text={ap.pulseTopologyTip} />
+              {pulseTopologyEnabled && (
+                <span className="theme-active-pill">{ap.pulseTopologyPill}</span>
+              )}
             </div>
-            <div className="setting-toggle-desc">卡片收到新数据时在背景展示流光连线</div>
+            <div className="setting-toggle-desc">{ap.pulseTopologyDesc}</div>
           </div>
           <input
             type="checkbox"
             className="setting-switch"
-            aria-label="实时脉冲连线"
+            aria-label={ap.pulseTopologyAria}
             checked={pulseTopologyEnabled}
             onChange={(e) => onTogglePulseTopology?.(e.target.checked)}
           />
@@ -94,17 +146,17 @@ export const AppearanceTab: React.FC<SettingsTabContext> = ({
         <label className="setting-toggle-row">
           <div className="setting-toggle-copy">
             <div className="setting-toggle-title">
-              {UI_COPY.developerMode.label}
-              <InfoTip text={UI_COPY.developerMode.tooltip} />
-              {isDevMode && <span className="theme-active-pill">已开启</span>}
+              {ap.developerModeTitle}
+              <InfoTip text={ap.developerModeTooltip} />
+              {isDevMode && <span className="theme-active-pill">{ap.developerModePill}</span>}
             </div>
-            <div className="setting-toggle-desc">{UI_COPY.developerMode.shortDesc}</div>
+            <div className="setting-toggle-desc">{ap.developerModeDesc}</div>
           </div>
           <input
             type="checkbox"
             className="setting-switch"
             data-testid="developer-mode-toggle"
-            aria-label={UI_COPY.developerMode.label}
+            aria-label={ap.developerModeTitle}
             checked={isDevMode}
             onChange={(e) => onToggleDeveloperMode?.(e.target.checked)}
           />
@@ -114,14 +166,15 @@ export const AppearanceTab: React.FC<SettingsTabContext> = ({
           <div className="setting-toggle-row" data-testid="dev-sandbox-pool-setting">
             <div className="setting-toggle-copy">
               <div className="setting-toggle-title">
-                HTML 沙箱活跃并发上限（全局池）
+                {ap.htmlSandboxLimitTitle}
                 <span className="theme-active-pill">
-                  活跃 {globalHtmlSandboxPool.activeCount()} / {desktopSettings.maxActiveHtmlSandboxes}
+                  {ap.htmlSandboxActiveCount(
+                    globalHtmlSandboxPool.activeCount(),
+                    desktopSettings.maxActiveHtmlSandboxes,
+                  )}
                 </span>
               </div>
-              <div className="setting-toggle-desc">
-                限制同时存活的隔离 <code>html-sandbox</code> 微应用数量，超出后按 LRU 自动休眠释放内存。
-              </div>
+              <div className="setting-toggle-desc">{ap.htmlSandboxLimitDesc}</div>
             </div>
             <div className="preset-row preset-row-nowrap">
               {[2, 4, 6, 8].map((limit) => (
@@ -145,6 +198,7 @@ export const AppearanceTab: React.FC<SettingsTabContext> = ({
       <div className="theme-grid">
         {THEME_LIST.map((theme) => {
           const isSelected = theme.id === activeTheme.id;
+          const localizedTheme = t.themes[theme.id];
           return (
             <button
               key={theme.id}
@@ -167,10 +221,7 @@ export const AppearanceTab: React.FC<SettingsTabContext> = ({
                   }}
                 >
                   <span className="theme-preview-bar" style={{ background: theme.colors.accent }} />
-                  <span
-                    className="theme-preview-line"
-                    style={{ background: theme.colors.textPrimary }}
-                  />
+                  <span className="theme-preview-line" style={{ background: theme.colors.textPrimary }} />
                   <span
                     className="theme-preview-line short"
                     style={{ background: theme.colors.textMuted }}
@@ -180,9 +231,9 @@ export const AppearanceTab: React.FC<SettingsTabContext> = ({
               <div className="theme-option-meta">
                 <div className="theme-option-title">
                   <span>{theme.name}</span>
-                  {isSelected && <span className="theme-active-pill">当前</span>}
+                  {isSelected && <span className="theme-active-pill">{ap.themeCurrentPill}</span>}
                 </div>
-                <div className="theme-option-desc">{theme.description}</div>
+                <div className="theme-option-desc">{localizedTheme.description}</div>
                 <div className="swatch-row">
                   {[
                     theme.colors.surface,
@@ -203,7 +254,7 @@ export const AppearanceTab: React.FC<SettingsTabContext> = ({
       {isDevMode && (
         <div className="token-inspector" data-testid="dev-token-inspector">
           <div className="token-inspector-title">
-            当前生效 Design Tokens（注入 CSS 变量 & Canvas Worker <code>meta.tokens</code>）
+            {ap.tokensInspectorTitle(activeTheme.name)} · {ap.tokensInspectorSuffix}
           </div>
           <div className="token-chip-grid">
             <span>

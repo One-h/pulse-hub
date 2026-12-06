@@ -6,6 +6,7 @@ import type {
   CanvasLayoutItem,
   WidgetBundleDto,
 } from '../generated/protocol';
+import { getCurrentLocale, getDictionary, type ResolvedLocale } from '../i18n';
 import {
   CANVAS_SAFE_ORIGIN_X,
   CANVAS_SAFE_ORIGIN_Y,
@@ -47,7 +48,10 @@ export function normalizeAcpEngineId(raw: string): AcpEngineId {
   return 'custom';
 }
 
-export function getAcpEngineMeta(engine: string): AcpEngineMeta {
+export function getAcpEngineMeta(
+  engine: string,
+  locale: ResolvedLocale = getCurrentLocale(),
+): AcpEngineMeta {
   switch (normalizeAcpEngineId(engine)) {
     case 'claude':
       return { id: 'claude', label: 'Claude Code', shortLabel: 'Claude', toneClass: 'claude' };
@@ -60,7 +64,7 @@ export function getAcpEngineMeta(engine: string): AcpEngineMeta {
     default:
       return {
         id: 'custom',
-        label: engine.trim() || '自定义 Agent',
+        label: engine.trim() || getDictionary(locale).acpSession.customAgentFallback,
         shortLabel: engine.trim() || 'Agent',
         toneClass: 'custom',
       };
@@ -74,8 +78,12 @@ export function extractCwdName(cwd: string): string {
   return parts[parts.length - 1] ?? cleaned;
 }
 
-export function deriveDefaultAcpCardTitle(engine: string, cwd: string): string {
-  const meta = getAcpEngineMeta(engine);
+export function deriveDefaultAcpCardTitle(
+  engine: string,
+  cwd: string,
+  locale: ResolvedLocale = getCurrentLocale(),
+): string {
+  const meta = getAcpEngineMeta(engine, locale);
   const dirName = extractCwdName(cwd);
   return dirName ? `${meta.label} · ${dirName}` : meta.label;
 }
@@ -90,24 +98,26 @@ export interface AcpStatusMeta {
 export function getAcpStatusMeta(
   status: AcpSessionStatus,
   hasPendingPermission = false,
+  locale: ResolvedLocale = getCurrentLocale(),
 ): AcpStatusMeta {
+  const labels = getDictionary(locale).acpSession.statusLabels;
   switch (status) {
     case 'running':
-      return { status, label: '执行中', isAttention: false, isRunning: true };
+      return { status, label: labels.running, isAttention: false, isRunning: true };
     case 'waiting':
       return {
         status,
-        label: hasPendingPermission ? '待确认' : '待回复',
+        label: hasPendingPermission ? labels.waitingConfirm : labels.waitingReply,
         isAttention: true,
         isRunning: false,
       };
     case 'done':
-      return { status, label: '已完成', isAttention: false, isRunning: false };
+      return { status, label: labels.done, isAttention: false, isRunning: false };
     case 'error':
-      return { status, label: '异常', isAttention: false, isRunning: false };
+      return { status, label: labels.error, isAttention: false, isRunning: false };
     case 'idle':
     default:
-      return { status: 'idle', label: '待命', isAttention: false, isRunning: false };
+      return { status: 'idle', label: labels.idle, isAttention: false, isRunning: false };
   }
 }
 
@@ -117,7 +127,11 @@ export interface FriendlyAcpError {
   technicalDetail: string;
 }
 
-export function formatFriendlyAcpError(raw: string): FriendlyAcpError {
+export function formatFriendlyAcpError(
+  raw: string,
+  locale: ResolvedLocale = getCurrentLocale(),
+): FriendlyAcpError {
+  const s = getDictionary(locale).acpSession;
   const text = raw.trim();
   const lower = text.toLowerCase();
   if (
@@ -126,8 +140,8 @@ export function formatFriendlyAcpError(raw: string): FriendlyAcpError {
     text.includes('工作目录不存在')
   ) {
     return {
-      summary: '工作目录不可用',
-      hint: '请检查所选项目目录是否存在或可访问。',
+      summary: s.errInvalidDir.summary,
+      hint: s.errInvalidDir.hint,
       technicalDetail: text,
     };
   }
@@ -137,22 +151,22 @@ export function formatFriendlyAcpError(raw: string): FriendlyAcpError {
     lower.includes('not found')
   ) {
     return {
-      summary: '未检测到本地 Agent 命令',
-      hint: '请先安装对应 CLI，或在设置中配置自定义命令路径。',
+      summary: s.errMissingCli.summary,
+      hint: s.errMissingCli.hint,
       technicalDetail: text,
     };
   }
   if (lower.includes('closed stdout') || lower.includes('acp agent closed')) {
     return {
-      summary: '会话进程已中断',
-      hint: '可直接重新发送指令以拉起新的会话进程。',
+      summary: s.errClosed.summary,
+      hint: s.errClosed.hint,
       technicalDetail: text,
     };
   }
   return {
-    summary: '会话执行出现异常',
-    hint: '可检查工作目录与网络状态后重新发送指令。',
-    technicalDetail: text || '未知异常',
+    summary: s.errUnknown.summary,
+    hint: s.errUnknown.hint,
+    technicalDetail: text || s.errUnknownDetail,
   };
 }
 
@@ -595,18 +609,20 @@ export type AcpDisplayBlock =
 
 function summarizeToolSteps(
   steps: ReadonlyArray<Extract<AcpTimelineItem, { kind: 'tool' }>>,
+  locale: ResolvedLocale = getCurrentLocale(),
 ): string {
-  const active = [...steps].reverse().find((s) => isToolRunningStatus(s.status));
+  const s = getDictionary(locale).acpSession;
+  const active = [...steps].reverse().find((st) => isToolRunningStatus(st.status));
   if (active) {
     return steps.length === 1
-      ? `进行中 · ${active.title}`
-      : `已执行 ${steps.length} 步 · 进行中：${active.title}`;
+      ? s.toolSummarySingleRunning(active.title)
+      : s.toolSummaryMultiRunning(steps.length, active.title);
   }
   if (steps.length === 1) {
     return steps[0].title;
   }
   const latest = steps[steps.length - 1];
-  return `已执行 ${steps.length} 步 · ${latest.title}`;
+  return s.toolSummaryMultiDone(steps.length, latest.title);
 }
 
 function buildThoughtPreview(text: string): { lineCount: number; preview: string } {
@@ -625,7 +641,10 @@ function buildThoughtPreview(text: string): { lineCount: number; preview: string
  * consecutive tool calls into compact expandable step groups, keeping AI replies
  * and interactive permissions prominent.
  */
-export function groupTimelineItems(items: readonly AcpTimelineItem[]): AcpDisplayBlock[] {
+export function groupTimelineItems(
+  items: readonly AcpTimelineItem[],
+  locale: ResolvedLocale = getCurrentLocale(),
+): AcpDisplayBlock[] {
   const blocks: AcpDisplayBlock[] = [];
   let i = 0;
 
@@ -662,7 +681,7 @@ export function groupTimelineItems(items: readonly AcpTimelineItem[]): AcpDispla
         id: `tool-group-${steps[0].id}`,
         kind: 'tool_group',
         steps,
-        summaryText: summarizeToolSteps(steps),
+        summaryText: summarizeToolSteps(steps, locale),
         isRunning: steps.some((s) => isToolRunningStatus(s.status)),
         hasFailure: steps.some((s) => isToolFailedStatus(s.status)),
         ts: steps[steps.length - 1].ts,

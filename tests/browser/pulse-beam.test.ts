@@ -75,21 +75,18 @@ describe('L2/L3: Real Browser Fiber-Optic Pulse, Perimeter Spread, Reduced Motio
           const triggerAndObservePulse = () =>
             page.evalJson<PulseBeamObservation>(`(async () => {
               const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-              const openBtn = document.querySelector('button[title="设置 (⌘,)"]');
+              const openBtn = document.querySelector('[data-testid="hud-settings-trigger"]');
               if (!openBtn) throw new Error('Settings button not found');
               openBtn.click();
               await sleep(60);
 
-              const tabs = Array.from(document.querySelectorAll('.settings-tab-btn'));
-              const debugTab = tabs.find((b) => b.textContent?.includes('本地服务'));
+              const debugTab = document.querySelector('[data-testid="settings-tab-debug"]');
               if (!debugTab) throw new Error('Debug tab not found');
               debugTab.click();
               await sleep(40);
 
-              const pushBtn = Array.from(document.querySelectorAll('button')).find((b) =>
-                b.textContent?.includes('发送测试 Push 数据'),
-              );
-              const closeBtn = document.querySelector('button[aria-label="关闭设置"]');
+              const pushBtn = document.querySelector('[data-testid="debug-simulate-push-btn"]');
+              const closeBtn = document.querySelector('[data-testid="settings-close-btn"]');
               if (!pushBtn || !closeBtn) throw new Error('Push or close button not found');
 
               const cardEl = document.querySelector('[data-widget-id="com.pulsehub.pulse-radar"]');
@@ -256,7 +253,9 @@ describe('L2/L3: Real Browser Fiber-Optic Pulse, Perimeter Spread, Reduced Motio
 
           // 2. Canvas pan + zoom alignment: zoom out (changes scale & offset), trigger pulse, verify perimeter alignment
           await page.evalJson(`(() => {
-            const zoomOut = document.querySelector('button[aria-label="缩小画布"]');
+            const zoomOut = document.querySelector(
+              '[data-testid="canvas-zoom-out-btn"], button[aria-label="缩小画布"], button[aria-label="Zoom out canvas"]',
+            );
             if (!zoomOut) throw new Error('Zoom out button not found');
             zoomOut.click();
             zoomOut.click();
@@ -293,16 +292,12 @@ describe('L2/L3: Real Browser Fiber-Optic Pulse, Perimeter Spread, Reduced Motio
           const hiddenResult = await page.evalJson<{ nonZero: number; rafDeltaWhileHidden: number }>(
             `(async () => {
               const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-              document.querySelector('button[title="设置 (⌘,)"]')?.click();
+              document.querySelector('[data-testid="hud-settings-trigger"]')?.click();
               await sleep(50);
-              Array.from(document.querySelectorAll('.settings-tab-btn'))
-                .find((b) => b.textContent?.includes('本地服务'))
-                ?.click();
+              document.querySelector('[data-testid="settings-tab-debug"]')?.click();
               await sleep(30);
-              const pushBtn = Array.from(document.querySelectorAll('button')).find((b) =>
-                b.textContent?.includes('发送测试 Push 数据'),
-              );
-              const closeBtn = document.querySelector('button[aria-label="关闭设置"]');
+              const pushBtn = document.querySelector('[data-testid="debug-simulate-push-btn"]');
+              const closeBtn = document.querySelector('[data-testid="settings-close-btn"]');
               pushBtn?.click();
               closeBtn?.click();
               await sleep(90);

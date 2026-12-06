@@ -25,7 +25,7 @@
       "serviceTitle": {
         "type": "string",
         "title": "节点显示名称",
-        "default": "Host System"
+        "default": ""
       },
       "showCores": {
         "type": "boolean",
@@ -51,5 +51,41 @@
       "method": "GET",
       "requiresConfirm": true
     }
-  ]
+  ],
+  "i18n": {
+    "zh-CN": {
+      "name": "系统与服务指标",
+      "description": "高信息密度指标卡，展示本机 CPU 核心数、内存占用与实时延迟快照。",
+      "actions": {
+        "bus-health": "健康检查",
+        "deep-probe": "重置采样"
+      },
+      "configSchema": {
+        "serviceTitle": {
+          "label": "节点显示名称",
+          "placeholder": "本机系统"
+        },
+        "showCores": {
+          "label": "显示 CPU 核心数"
+        }
+      }
+    },
+    "en-US": {
+      "name": "System & Service Metrics",
+      "description": "High-density metrics card showing host CPU cores, memory utilization, and latency snapshots.",
+      "actions": {
+        "bus-health": "Health Check",
+        "deep-probe": "Reset Samples"
+      },
+      "configSchema": {
+        "serviceTitle": {
+          "label": "Node Display Name",
+          "placeholder": "Host System"
+        },
+        "showCores": {
+          "label": "Show CPU Core Count"
+        }
+      }
+    }
+  }
 }

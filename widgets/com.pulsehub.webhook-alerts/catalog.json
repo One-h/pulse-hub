@@ -5,5 +5,21 @@
   "permissionSummary": "接收推送并检查本地服务状态",
   "sourceSummary": "http_poll + Push (alerts.webhook / ci.build)",
   "tokenNotes": "消费 --ph-* Tokens（danger / warning / success），支持 overrideBg / overrideAccent",
+  "i18n": {
+    "zh-CN": {
+      "title": "构建与告警动态",
+      "description": "汇总构建进度与重要系统告警的时间线。",
+      "sourceSummary": "轮询探针 + 推送事件 (alerts.webhook / ci.build)",
+      "tokenNotes": "消费 --ph-* Tokens（danger / warning / success），支持背景色与强调色覆盖",
+      "permissionSummary": "接收推送并检查本地服务状态"
+    },
+    "en-US": {
+      "title": "Builds & Alerts",
+      "description": "Unified timeline for build status and alerts.",
+      "sourceSummary": "http_poll + Push (alerts.webhook / ci.build)",
+      "tokenNotes": "Consumes --ph-* semantic tokens (danger / warning / success) with overrideBg / overrideAccent",
+      "permissionSummary": "Receives pushes & local checks"
+    }
+  },
   "starter": false
 }

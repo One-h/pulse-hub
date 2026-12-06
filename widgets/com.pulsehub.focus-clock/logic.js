@@ -2,7 +2,21 @@ function clamp01(v) {
   return Math.max(0, Math.min(1, v));
 }
 
-export function onEvent(event, state, config) {
+const FOCUS_LABEL_ALIASES = {
+  'deep work': ['深度专注', 'Deep Work'],
+  '深度专注': ['深度专注', 'Deep Work'],
+  'rest & recharge': ['休息充能', 'Rest & Recharge'],
+  '休息充能': ['休息充能', 'Rest & Recharge'],
+  'short break': ['短休放松', 'Short Break'],
+  '短休放松': ['短休放松', 'Short Break'],
+  'session paused': ['已暂停', 'Session Paused'],
+  '已暂停': ['已暂停', 'Session Paused'],
+  'focus session': ['专注时段', 'Focus Session'],
+  '专注时段': ['专注时段', 'Focus Session'],
+};
+
+export function onEvent(event, state, config, meta = {}) {
+  const isZh = meta?.locale === 'zh-CN';
   const p = event && event.payload && typeof event.payload === 'object' ? event.payload : {};
   const defaultFocusMin =
     typeof config?.focusMinutes === 'number' && config.focusMinutes > 0
@@ -44,14 +58,29 @@ export function onEvent(event, state, config) {
         ? 'done'
         : state?.mode || 'focus';
 
-  const label =
+  const rawLabel =
     typeof p.label === 'string' && p.label.trim()
       ? p.label.trim()
-      : mode === 'break'
-        ? 'Rest & Recharge'
+      : typeof state?.label === 'string' && state.label.trim()
+        ? state.label.trim()
+        : '';
+  const alias = rawLabel ? FOCUS_LABEL_ALIASES[rawLabel.toLowerCase()] : null;
+  const label = alias
+    ? isZh
+      ? alias[0]
+      : alias[1]
+    : rawLabel ||
+      (mode === 'break'
+        ? isZh
+          ? '休息充能'
+          : 'Rest & Recharge'
         : mode === 'paused'
-          ? 'Session Paused'
-          : 'Deep Work';
+          ? isZh
+            ? '已暂停'
+            : 'Session Paused'
+          : isZh
+            ? '深度专注'
+            : 'Deep Work');
 
   const cycle =
     typeof p.cycle === 'number' && p.cycle > 0

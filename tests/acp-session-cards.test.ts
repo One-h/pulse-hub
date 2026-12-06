@@ -93,19 +93,27 @@ describe('L1: ACP Multi-Session Timeline, Collapsing, Queueing & Layout', () => 
     expect(getAcpEngineMeta('opencode').label).toBe('OpenCode');
     expect(deriveDefaultAcpCardTitle('codex', '/tmp/service-a')).toBe('Codex · service-a');
 
-    expect(getAcpStatusMeta('waiting', true)).toMatchObject({
+    expect(getAcpStatusMeta('waiting', true, 'zh-CN')).toMatchObject({
       label: '待确认',
       isAttention: true,
     });
-    expect(getAcpStatusMeta('waiting', false)).toMatchObject({
+    expect(getAcpStatusMeta('waiting', false, 'zh-CN')).toMatchObject({
       label: '待回复',
       isAttention: true,
     });
+    expect(getAcpStatusMeta('waiting', true, 'en-US')).toMatchObject({
+      label: 'Confirm',
+      isAttention: true,
+    });
 
-    const friendly = formatFriendlyAcpError('ENOENT failed to spawn binary');
+    const friendly = formatFriendlyAcpError('ENOENT failed to spawn binary', 'zh-CN');
     expect(friendly.summary).toBe('未检测到本地 Agent 命令');
     expect(friendly.hint).toContain('CLI');
     expect(friendly.technicalDetail).toContain('ENOENT');
+
+    const friendlyEn = formatFriendlyAcpError('ENOENT failed to spawn binary', 'en-US');
+    expect(friendlyEn.summary).toBe('Local Agent CLI not found');
+    expect(friendlyEn.summary).not.toMatch(/[\u4e00-\u9fff]/);
   });
 
   it('reduces streaming chunks, updates matching toolCallId, and handles inline permissions', () => {
@@ -154,7 +162,7 @@ describe('L1: ACP Multi-Session Timeline, Collapsing, Queueing & Layout', () => 
     expect(state.status).toBe('waiting');
     expect(getPendingPermissions(state)).toHaveLength(1);
 
-    const blocksBefore = groupTimelineItems(state.items);
+    const blocksBefore = groupTimelineItems(state.items, 'zh-CN');
     expect(blocksBefore.map((b) => b.kind)).toEqual([
       'user',
       'thought_group',
@@ -165,6 +173,11 @@ describe('L1: ACP Multi-Session Timeline, Collapsing, Queueing & Layout', () => 
     if (toolGroup.kind !== 'tool_group') throw new Error('expected tool_group');
     expect(toolGroup.steps).toHaveLength(2);
     expect(toolGroup.summaryText).toContain('已执行 2 步');
+
+    const blocksEn = groupTimelineItems(state.items, 'en-US');
+    const toolGroupEn = blocksEn[2];
+    if (toolGroupEn.kind !== 'tool_group') throw new Error('expected tool_group');
+    expect(toolGroupEn.summaryText).toContain('2 steps');
 
     state = reduceAcpEvent(state, {
       sessionId: 's1',

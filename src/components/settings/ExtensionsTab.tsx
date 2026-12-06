@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import type { WidgetPackage } from '../../generated/protocol';
+import { resolveWidgetName, useI18n } from '../../i18n';
 import { useDeveloperMode } from '../../theme/developerMode';
 import { formatErrorFeedback } from '../../theme/errorFeedback';
 import { formatWidgetPermissionNotice } from '../../theme/uiCopy';
@@ -15,6 +16,8 @@ export const ExtensionsTab: React.FC<SettingsTabContext> = ({
   onSecretsChanged,
   onNotify,
 }) => {
+  const { resolvedLocale, t } = useI18n();
+  const ext = t.extensionsTab;
   const isDevMode = useDeveloperMode(developerMode);
   const [secretKeys, setSecretKeys] = useState<string[]>([]);
   const [keyName, setKeyName] = useState('');
@@ -48,19 +51,23 @@ export const ExtensionsTab: React.FC<SettingsTabContext> = ({
       await invoke('set_secret', { key: k, value: v });
       setKeyName('');
       setSecretValue('');
-      onNotify(`已加密保存密钥「${k}」`);
+      onNotify(ext.secretSavedToast(k));
       await loadSecrets();
       onSecretsChanged?.();
     } catch (err) {
-      const fb = formatErrorFeedback('保存密钥失败', err);
-      onNotify(isDevMode && fb.technicalDetails ? `${fb.summary}：${fb.technicalDetails}` : `${fb.summary}，${fb.suggestion}`);
+      const fb = formatErrorFeedback(ext.secretSaveFailedSummary, err, undefined, resolvedLocale);
+      onNotify(
+        isDevMode && fb.technicalDetails
+          ? `${fb.summary}: ${fb.technicalDetails}`
+          : `${fb.summary} · ${fb.suggestion}`,
+      );
     }
   };
 
   const handleDeleteSecret = async (k: string) => {
     if (!runtime) return;
     await invoke('delete_secret', { key: k });
-    onNotify(`已删除密钥 ${k}`);
+    onNotify(ext.secretDeletedToast(k));
     await loadSecrets();
     onSecretsChanged?.();
   };
@@ -92,7 +99,7 @@ export const ExtensionsTab: React.FC<SettingsTabContext> = ({
       setPendingBytes(null);
       setPreviewPkg(null);
       onWidgetInstalled();
-      onNotify('卡片包已通过安全检查并添加到画布');
+      onNotify(ext.installedToast);
     } catch (err) {
       setImportError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -101,14 +108,14 @@ export const ExtensionsTab: React.FC<SettingsTabContext> = ({
   };
 
   const previewPermission = previewPkg
-    ? formatWidgetPermissionNotice(previewPkg.manifest, undefined, isDevMode)
+    ? formatWidgetPermissionNotice(previewPkg.manifest, undefined, isDevMode, resolvedLocale)
     : null;
 
   return (
     <div className="settings-stack">
       <div className="settings-section-box">
         <div className="token-inspector-title">
-          {isDevMode ? '导入分享的卡片插件（.pulsewidget）' : '导入本地卡片包'}
+          {isDevMode ? ext.importTitleDev : ext.importTitle}
         </div>
         <input
           type="file"
@@ -118,27 +125,31 @@ export const ExtensionsTab: React.FC<SettingsTabContext> = ({
         />
         {importError && (
           <div className="canvas-card-error" title={isDevMode ? importError : undefined}>
-            {isDevMode ? importError : formatErrorFeedback('卡片包导入失败', importError).summary}
+            {isDevMode
+              ? importError
+              : formatErrorFeedback(ext.importFailedSummary, importError, undefined, resolvedLocale)
+                  .summary}
           </div>
         )}
         {previewPkg && previewPermission && (
           <div className="import-preview">
             <div>
-              <strong>{previewPkg.manifest.name}</strong>
+              <strong>{resolveWidgetName(previewPkg.manifest, resolvedLocale)}</strong>
               {isDevMode && <span> ({previewPkg.manifest.id})</span>}
             </div>
             <div>
-              作者：{previewPkg.manifest.author}
-              {isDevMode && ` · 渲染器：${previewPkg.manifest.renderer}`}
+              {ext.authorPrefix(previewPkg.manifest.author)}
+              {isDevMode && ext.rendererSuffix(previewPkg.manifest.renderer)}
             </div>
             <div>
-              权限说明：{previewPermission.icon} {previewPermission.text}
+              {ext.permissionSummaryPrefix}
+              {previewPermission.icon} {previewPermission.text}
             </div>
             {isDevMode &&
               previewPkg.manifest.permissions.commands &&
               previewPkg.manifest.permissions.commands.length > 0 && (
                 <div style={{ color: 'var(--ph-warning)' }}>
-                  <strong>⚠️ 本地命令白名单：</strong>
+                  <strong>{ext.commandPermissionWarning}</strong>
                   {previewPkg.manifest.sources
                     .filter((s) => s.type === 'local_command' && s.command)
                     .map((s) => `${s.command} ${(s.args ?? []).join(' ')}`.trim())
@@ -152,7 +163,7 @@ export const ExtensionsTab: React.FC<SettingsTabContext> = ({
                 disabled={busy}
                 onClick={() => void handleApproveInstall()}
               >
-                {busy ? '添加中…' : '授权并添加'}
+                {busy ? t.widgetGallery.addingBusy : ext.approveAndInstall}
               </button>
             </div>
           </div>
@@ -161,27 +172,29 @@ export const ExtensionsTab: React.FC<SettingsTabContext> = ({
 
       <div className="settings-section-box">
         <div className="token-inspector-title" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <span>{isDevMode ? '本地加密密钥库（AES-256-GCM · SQLite）' : '本地加密密钥库'}</span>
-          <InfoTip text="保存 API 令牌后仅用于在授权网络请求时自动附带，卡片无法明文读取。" />
+          <span>{isDevMode ? ext.vaultTitleDev : ext.vaultTitle}</span>
+          <InfoTip text={ext.vaultTip} />
         </div>
-        <p className="modal-hint">用于安全保管 API 令牌，保存后不会以明文回显。</p>
+        <p className="modal-hint">{ext.vaultDesc}</p>
         {isDevMode && (
-          <CollapsibleDetails summary="开发者引用格式说明">
-            仅由 Rust 代理层解析 <code>{'{{secret:key}}'}</code> 注入请求头，前端不可回读明文。
+          <CollapsibleDetails summary={ext.vaultDevSummary}>
+            {ext.vaultDescPrefix}
+            <code>{'{{secret:key}}'}</code>
+            {ext.vaultDescSuffix}
           </CollapsibleDetails>
         )}
         <form className="secret-form" onSubmit={(e) => void handleSaveSecret(e)}>
           <input
             value={keyName}
             onChange={(e) => setKeyName(e.target.value)}
-            placeholder="密钥名称，如 github_token"
+            placeholder={ext.keyNamePlaceholder}
             disabled={!runtime}
           />
           <input
             type="password"
             value={secretValue}
             onChange={(e) => setSecretValue(e.target.value)}
-            placeholder="密钥内容"
+            placeholder={ext.keyValuePlaceholder}
             disabled={!runtime}
           />
           <button
@@ -189,12 +202,12 @@ export const ExtensionsTab: React.FC<SettingsTabContext> = ({
             className="primary-btn"
             disabled={!runtime || !keyName.trim() || !secretValue.trim()}
           >
-            保存
+            {t.common.save}
           </button>
         </form>
         <div className="secret-list">
           {secretKeys.length === 0 ? (
-            <div className="schema-empty">暂无已保存密钥</div>
+            <div className="schema-empty">{ext.emptySecrets}</div>
           ) : (
             secretKeys.map((k) => (
               <div key={k} className="secret-row">
@@ -204,7 +217,7 @@ export const ExtensionsTab: React.FC<SettingsTabContext> = ({
                   className="danger-btn"
                   onClick={() => void handleDeleteSecret(k)}
                 >
-                  删除
+                  {t.common.delete}
                 </button>
               </div>
             ))

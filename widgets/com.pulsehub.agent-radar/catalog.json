@@ -5,5 +5,21 @@
   "permissionSummary": "仅读取本地 AI 任务进度（只读）",
   "sourceSummary": "agent_monitor + Push (agent.tasks.status / agent.tasks.push)",
   "tokenNotes": "Rich Block Schema 消费 --ph-* Tokens 与卡片级覆盖，零网络/零命令权限，静止 0 FPS",
+  "i18n": {
+    "zh-CN": {
+      "title": "AI 任务雷达",
+      "description": "查看本地 AI 编程工具正在运行与等待确认的任务。",
+      "sourceSummary": "Agent 采集器 + 推送 Hook (agent.tasks.status / agent.tasks.push)",
+      "tokenNotes": "Rich Block Schema 消费 --ph-* Tokens 与卡片级覆盖，零网络与零命令权限，静止 0 FPS",
+      "permissionSummary": "仅读取本地 AI 任务进度（只读）"
+    },
+    "en-US": {
+      "title": "AI Task Radar",
+      "description": "Track running and waiting tasks across AI tools.",
+      "sourceSummary": "agent_monitor + Push (agent.tasks.status / agent.tasks.push)",
+      "tokenNotes": "Rich Block Schema consuming --ph-* tokens and per-card overrides, zero network/command privileges, 0 FPS idle",
+      "permissionSummary": "Read-only local AI task check"
+    }
+  },
   "starter": false
 }

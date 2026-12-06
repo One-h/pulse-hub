@@ -5,6 +5,36 @@
   "permissionSummary": "纯本地运行，无需联网权限",
   "sourceSummary": "system_metrics + Bus (focus.timer / notes / kanban)",
   "tokenNotes": "全量积木消费 --ph-* Tokens 与 --ph-card-* 卡片级覆盖，纯声明式 0 FPS",
-  "highlights": ["多页签切换", "可勾选清单", "自动汇总指标"],
+  "highlights": [
+    "多页签切换",
+    "可勾选清单",
+    "自动汇总指标"
+  ],
+  "i18n": {
+    "zh-CN": {
+      "title": "每日工作简报",
+      "description": "一卡聚合今日焦点、系统指标、待办与灵感笔记。",
+      "sourceSummary": "系统指标 + 总线事件 (focus.timer / notes / kanban)",
+      "tokenNotes": "全量积木消费 --ph-* Tokens 与 --ph-card-* 卡片级覆盖，纯声明式 0 FPS",
+      "highlights": [
+        "多页签切换",
+        "可勾选清单",
+        "自动汇总指标"
+      ],
+      "permissionSummary": "纯本地运行，无需联网权限"
+    },
+    "en-US": {
+      "title": "Daily Briefing",
+      "description": "Unified view for focus, metrics, tasks, and notes.",
+      "sourceSummary": "system_metrics + Bus (focus.timer / notes / kanban)",
+      "tokenNotes": "Consumes --ph-* tokens and --ph-card-* per-card overrides cleanly at 0 FPS",
+      "highlights": [
+        "Multi-Tab View",
+        "Checklist",
+        "Live Rollups"
+      ],
+      "permissionSummary": "Runs locally without network access"
+    }
+  },
   "starter": false
 }

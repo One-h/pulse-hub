@@ -30,6 +30,7 @@ import type {
   WidgetBundleDto,
 } from '../generated/protocol';
 import type { DesignTokens } from '../theme/tokens';
+import { getDictionary, getCurrentLocale, resolveWidgetName } from '../i18n';
 import type { ShowToastFn } from './useToast';
 import { isTauriRuntime } from './useDesktopSettings';
 
@@ -261,17 +262,17 @@ export function useNotifications({
         notificationRulesRef.current = next;
         setNotificationRules(next);
         savePreviewNotificationRules(next);
-        showToast(`已保存通知规则「${normalized.name}」`, 'success');
+        showToast(getDictionary().toasts.notifSavedRule(normalized.name), 'success');
         return normalized;
       }
 
       try {
         const saved = await invoke<NotificationRule>('save_notification_rule', { rule });
         await refreshNotificationData();
-        showToast(`已保存通知规则「${saved.name}」`, 'success');
+        showToast(getDictionary().toasts.notifSavedRule(saved.name), 'success');
         return saved;
       } catch (err) {
-        showToast('保存提醒规则失败', 'error', { details: err });
+        showToast(getDictionary().toasts.notifSaveFailed, 'error', { details: err });
         return null;
       }
     },
@@ -294,7 +295,7 @@ export function useNotifications({
         await invoke('set_notification_rule_enabled', { id, enabled });
         await refreshNotificationData();
       } catch (err) {
-        showToast('切换提醒规则失败', 'error', { details: err });
+        showToast(getDictionary().toasts.notifToggleFailed, 'error', { details: err });
       }
     },
     [refreshNotificationData, showToast],
@@ -307,16 +308,16 @@ export function useNotifications({
         notificationRulesRef.current = next;
         setNotificationRules(next);
         savePreviewNotificationRules(next);
-        showToast('已删除通知规则');
+        showToast(getDictionary().toasts.notifDeletedRule);
         return;
       }
 
       try {
         await invoke('delete_notification_rule', { id });
         await refreshNotificationData();
-        showToast('已删除通知规则');
+        showToast(getDictionary().toasts.notifDeletedRule);
       } catch (err) {
-        showToast('删除提醒规则失败', 'error', { details: err });
+        showToast(getDictionary().toasts.notifDeleteFailed, 'error', { details: err });
       }
     },
     [refreshNotificationData, showToast],
@@ -328,14 +329,15 @@ export function useNotifications({
         const rule =
           target.rule ?? notificationRulesRef.current.find((r) => r.id === target.id) ?? null;
         if (!rule) return;
+        const dict = getDictionary();
         const sampleEvt: BusEvent = recentTopicEventsRef.current[rule.topic] ?? {
           topic: rule.topic.includes('*') ? rule.topic.replace('*', 'sample') : rule.topic,
           payload: {
             cpuPercent: 94.2,
             memoryPercent: 89.5,
             totalWaiting: 2,
-            title: '测试告警事件',
-            detail: '来自通知规则引擎测试触发',
+            title: dict.notificationsTab.defaultAlertTitle.replace('{{title}}', 'Test'),
+            detail: dict.notificationsTab.defaultMatchBody(rule.topic),
             severity: 'warning',
             status: 'error',
           },
@@ -356,9 +358,9 @@ export function useNotifications({
           rule: target.rule ?? null,
         });
         applyNotificationTrigger(trigger);
-        showToast(`已测试触发「${trigger.ruleName}」`, 'success');
+        showToast(getDictionary().toasts.notifTestTriggered(trigger.ruleName), 'success');
       } catch (err) {
-        showToast('测试提醒失败', 'error', { details: err });
+        showToast(getDictionary().toasts.notifTestFailed, 'error', { details: err });
       }
     },
     [applyNotificationTrigger, recentTopicEventsRef, showToast],
@@ -370,7 +372,8 @@ export function useNotifications({
         notificationSettingsRef.current = next;
         setNotificationSettings(next);
         savePreviewNotificationSettings(next);
-        showToast(next.notificationsMuted ? '已开启通知全局静音' : '已更新通知全局设置');
+        const { toasts } = getDictionary();
+        showToast(next.notificationsMuted ? toasts.notifMutedOn : toasts.notifSettingsUpdated);
         return;
       }
 
@@ -380,9 +383,10 @@ export function useNotifications({
         });
         notificationSettingsRef.current = saved;
         setNotificationSettings(saved);
-        showToast(saved.notificationsMuted ? '已开启通知全局静音' : '已更新通知全局设置');
+        const { toasts } = getDictionary();
+        showToast(saved.notificationsMuted ? toasts.notifMutedOn : toasts.notifSettingsUpdated);
       } catch (err) {
-        showToast('更新通知设置失败', 'error', { details: err });
+        showToast(getDictionary().toasts.notifSettingsFailed, 'error', { details: err });
       }
     },
     [showToast],
@@ -442,7 +446,7 @@ export function useNotifications({
       setNotificationHistory([]);
       savePreviewNotificationHistory([]);
       setHighlightedWidgets({});
-      showToast('已清空通知触发历史');
+      showToast(getDictionary().toasts.notifClearedHistory);
       return;
     }
 
@@ -451,9 +455,9 @@ export function useNotifications({
       notificationHistoryRef.current = [];
       setNotificationHistory([]);
       setHighlightedWidgets({});
-      showToast('已清空通知触发历史');
+      showToast(getDictionary().toasts.notifClearedHistory);
     } catch (err) {
-      showToast('清空通知记录失败', 'error', { details: err });
+      showToast(getDictionary().toasts.notifClearHistoryFailed, 'error', { details: err });
     }
   }, [showToast]);
 
@@ -462,7 +466,7 @@ export function useNotifications({
       setConfigTargetId(null);
       setNotificationTopicFilter({
         widgetId: bundle.package.manifest.id,
-        widgetName: bundle.package.manifest.name,
+        widgetName: resolveWidgetName(bundle.package.manifest, getCurrentLocale()),
         topics: bundle.package.manifest.topics,
       });
       setSettingsTab('notifications');

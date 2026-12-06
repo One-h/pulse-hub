@@ -63,7 +63,7 @@ describe('L3: Browser E2E Interactive Flow (confirm / choice / form + ui.present
             })()`);
             // 1 ephemeral ui.present card remains
             expect(formRes.remainingBadge).toBe('1');
-            expect(formRes.toast).toContain('表单');
+            expect(formRes.toast).toMatch(/Form|表单/i);
 
             // 3. Dismiss ephemeral ui.present card
             const presentRes = await page.evalJson<{ hasBadge: boolean; emptyVisible: boolean }>(`(() => {

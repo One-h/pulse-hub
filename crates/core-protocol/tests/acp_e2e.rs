@@ -393,6 +393,7 @@ async fn e2e_widget_verify_captures_malicious_and_runtime_errors_then_passes_fix
             config_schema: json!({}),
             actions: vec![],
             notification_presets: vec![],
+            i18n: None,
             allow_ai_read: true,
         },
         logic_js: Some(
@@ -1348,6 +1349,7 @@ async fn e2e_card_ai_action_acp_executes_in_cwd_streams_and_supports_cancel() {
         }),
         actions: vec![action.clone()],
         notification_presets: vec![],
+        i18n: None,
         allow_ai_read: true,
     };
     let pkg = WidgetPackage {

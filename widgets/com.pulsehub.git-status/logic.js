@@ -51,15 +51,25 @@ function classifyChange(code) {
   return { tag: 'modified', level: 'warning' };
 }
 
-function resolveRepoLabel(repoPath) {
-  if (typeof repoPath !== 'string') return 'Git Working Tree';
+function resolveRepoLabel(repoPath, isZh) {
+  if (typeof repoPath !== 'string') return isZh ? 'Git 工作区' : 'Git Working Tree';
   const trimmed = repoPath.trim().replace(/[\\/]+$/, '');
-  if (!trimmed || trimmed === '.') return 'Git Working Tree';
+  if (!trimmed || trimmed === '.') return isZh ? 'Git 工作区' : 'Git Working Tree';
   const parts = trimmed.split(/[\\/]/).filter(Boolean);
   return parts.length > 0 ? parts[parts.length - 1] : trimmed;
 }
 
-export function onEvent(event, state, config) {
+function formatChangeTag(tag, isZh) {
+  if (!isZh) return tag;
+  if (tag === 'untracked') return '未跟踪';
+  if (tag === 'staged') return '已暂存';
+  if (tag === 'deleted') return '已删除';
+  if (tag === 'modified') return '已修改';
+  return tag;
+}
+
+export function onEvent(event, state, config, meta = {}) {
+  const isZh = meta?.locale === 'zh-CN';
   const p = event && event.payload && typeof event.payload === 'object' ? event.payload : {};
   const maxFiles = typeof config?.maxFiles === 'number' && config.maxFiles > 0 ? config.maxFiles : 3;
   const repoPath = typeof config?.repoPath === 'string' && config.repoPath.trim() ? config.repoPath.trim() : '.';
@@ -85,7 +95,14 @@ export function onEvent(event, state, config) {
     : undefined;
 
   const hasGitPayload = typeof p.stdout === 'string' || Array.isArray(p.files) || typeof p.exitCode === 'number';
-  if (!hasGitPayload && state && typeof state === 'object' && Array.isArray(state.metrics)) {
+  if (
+    !hasGitPayload &&
+    event?.source !== 'ui:locale' &&
+    event?.source !== 'ui:config' &&
+    state &&
+    typeof state === 'object' &&
+    Array.isArray(state.metrics)
+  ) {
     return {
       ...state,
       ...overrides,
@@ -97,16 +114,16 @@ export function onEvent(event, state, config) {
 
   if (typeof p.exitCode === 'number' && p.exitCode !== 0) {
     return {
-      title: p.repo || resolveRepoLabel(repoPath),
-      subtitle: 'Command exited with code ' + p.exitCode + ' · ' + repoPath,
-      badge: 'no-repo',
+      title: p.repo || resolveRepoLabel(repoPath, isZh),
+      subtitle: (isZh ? '命令退出码 ' : 'Command exited with code ') + p.exitCode + ' · ' + repoPath,
+      badge: isZh ? '非仓库' : 'no-repo',
       badgeTone: 'muted',
       metrics: [
-        { label: 'Command', value: 'git -C ' + repoPath + ' status' },
-        { label: 'Status', value: 'Not inside a git working tree' },
+        { label: isZh ? '执行命令' : 'Command', value: 'git -C ' + repoPath + ' status' },
+        { label: isZh ? '状态' : 'Status', value: isZh ? '当前目录不在 Git 仓库中' : 'Not inside a git working tree' },
       ],
       items: [],
-      footer: 'Git 仓库 · ' + formatTime(event.ts),
+      footer: (isZh ? 'Git 仓库 · ' : 'Git Repo · ') + formatTime(event.ts),
       ...(aiSummary ? { aiSummary } : {}),
       ...(aiMeta ? { aiActionMeta: aiMeta } : {}),
       ...(aiBlocks ? { blocks: aiBlocks } : {}),
@@ -114,14 +131,14 @@ export function onEvent(event, state, config) {
     };
   }
 
-  let branch = typeof p.branch === 'string' ? p.branch : 'main';
+  let branch = typeof p.branch === 'string' ? p.branch : state?.metrics?.[0]?.value || 'main';
   let upstream = typeof p.upstream === 'string' ? p.upstream : '';
   let ahead = typeof p.ahead === 'number' ? p.ahead : 0;
   let behind = typeof p.behind === 'number' ? p.behind : 0;
   let staged = 0;
   let modified = 0;
   let untracked = 0;
-  const items = [];
+  const rawItems = [];
 
   if (typeof p.stdout === 'string') {
     const lines = p.stdout.split(/\r?\n/).filter((l) => l.length > 0);
@@ -144,10 +161,10 @@ export function onEvent(event, state, config) {
       else if (info.tag === 'staged') staged += 1;
       else modified += 1;
 
-      if (items.length < maxFiles && filePath) {
-        items.push({
+      if (rawItems.length < maxFiles && filePath) {
+        rawItems.push({
           title: filePath,
-          detail: info.tag,
+          tag: info.tag,
           level: info.level,
         });
       }
@@ -161,34 +178,79 @@ export function onEvent(event, state, config) {
       if (tag === 'untracked') untracked += 1;
       else if (tag === 'staged') staged += 1;
       else modified += 1;
-      if (items.length < maxFiles && f?.path) {
-        items.push({
+      if (rawItems.length < maxFiles && f?.path) {
+        rawItems.push({
           title: String(f.path),
-          detail: tag,
+          tag,
           level: tag === 'staged' ? 'success' : tag === 'untracked' ? 'accent' : 'warning',
         });
       }
     }
+  } else if (event?.source === 'ui:locale' && state) {
+    branch = typeof state.branch === 'string' ? state.branch : branch;
+    upstream = typeof state.upstream === 'string' ? state.upstream : upstream;
+    ahead = typeof state.ahead === 'number' ? state.ahead : ahead;
+    behind = typeof state.behind === 'number' ? state.behind : behind;
+    staged = typeof state.staged === 'number' ? state.staged : staged;
+    modified = typeof state.modified === 'number' ? state.modified : modified;
+    untracked = typeof state.untracked === 'number' ? state.untracked : untracked;
+    if (Array.isArray(state.rawItems)) {
+      rawItems.push(...state.rawItems);
+    }
   }
+
+  const items = rawItems.map((item) => ({
+    title: item.title,
+    detail: formatChangeTag(item.tag, isZh),
+    level: item.level,
+  }));
 
   const totalDirty = staged + modified + untracked;
   const parts = [];
-  if (staged > 0) parts.push(staged + ' staged');
-  if (modified > 0) parts.push(modified + ' mod');
-  if (untracked > 0) parts.push(untracked + ' new');
+  if (staged > 0) parts.push(staged + (isZh ? ' 暂存' : ' staged'));
+  if (modified > 0) parts.push(modified + (isZh ? ' 修改' : ' mod'));
+  if (untracked > 0) parts.push(untracked + (isZh ? ' 新增' : ' new'));
+
+  const repoTitle =
+    typeof p.repo === 'string'
+      ? p.repo
+      : repoPath === '.' && typeof state?.repoName === 'string'
+        ? state.repoName
+        : resolveRepoLabel(repoPath, isZh);
 
   return {
-    title: typeof p.repo === 'string' ? p.repo : resolveRepoLabel(repoPath),
+    title: repoTitle,
+    repoName: typeof p.repo === 'string' ? p.repo : state?.repoName,
+    branch,
+    upstream,
+    ahead,
+    behind,
+    staged,
+    modified,
+    untracked,
+    rawItems,
     subtitle:
-      (upstream ? upstream + ' · ↑' + ahead + ' ↓' + behind : 'local branch · ↑' + ahead + ' ↓' + behind) +
+      (upstream
+        ? upstream + ' · ↑' + ahead + ' ↓' + behind
+        : (isZh ? '本地分支' : 'local branch') + ' · ↑' + ahead + ' ↓' + behind) +
       (repoPath !== '.' ? ' · ' + repoPath : ''),
-    badge: totalDirty === 0 ? 'clean' : totalDirty + ' dirty',
+    badge:
+      totalDirty === 0
+        ? isZh
+          ? '工作区干净'
+          : 'clean'
+        : totalDirty + (isZh ? ' 项改动' : ' dirty'),
     badgeTone: totalDirty === 0 ? 'success' : 'warning',
     metrics: [
-      { label: 'Branch', value: branch, tone: 'accent' },
+      { label: isZh ? '分支' : 'Branch', value: branch, tone: 'accent' },
       {
-        label: 'Changes',
-        value: totalDirty === 0 ? 'Clean working tree' : parts.join(' · '),
+        label: isZh ? '变更' : 'Changes',
+        value:
+          totalDirty === 0
+            ? isZh
+              ? '工作区干净'
+              : 'Clean working tree'
+            : parts.join(' · '),
         tone: totalDirty === 0 ? 'success' : 'warning',
       },
     ],
@@ -201,7 +263,7 @@ export function onEvent(event, state, config) {
   };
 }
 
-export function toContext(state = {}, config = {}) {
+export function toContext(state = {}, config = {}, meta = {}) {
   const repoPath =
     typeof config?.repoPath === 'string' && config.repoPath.trim()
       ? config.repoPath.trim()
@@ -211,8 +273,12 @@ export function toContext(state = {}, config = {}) {
       ? config.statusFilter.trim()
       : 'all';
   const metrics = Array.isArray(state?.metrics) ? state.metrics : [];
-  const branchMetric = metrics.find((m) => m && m.label === 'Branch');
-  const changesMetric = metrics.find((m) => m && m.label === 'Changes');
+  const branchMetric = metrics.find(
+    (m) => m && (m.label === 'Branch' || m.label === '分支'),
+  );
+  const changesMetric = metrics.find(
+    (m) => m && (m.label === 'Changes' || m.label === '变更'),
+  );
   const files = (Array.isArray(state?.items) ? state.items : [])
     .filter((item) => item && typeof item.title === 'string')
     .map((item) => ({
@@ -223,13 +289,15 @@ export function toContext(state = {}, config = {}) {
     repo:
       typeof state?.title === 'string' && state.title.trim()
         ? state.title.trim()
-        : resolveRepoLabel(repoPath),
+        : resolveRepoLabel(repoPath, meta?.locale === 'zh-CN'),
     repoPath,
     statusFilter,
     branch:
       typeof branchMetric?.value === 'string' && branchMetric.value.trim()
         ? branchMetric.value.trim()
-        : 'unknown',
+        : typeof state?.branch === 'string' && state.branch.trim()
+          ? state.branch.trim()
+          : 'unknown',
     upstreamInfo: typeof state?.subtitle === 'string' ? state.subtitle : '',
     status: typeof state?.badge === 'string' ? state.badge : 'unknown',
     changesSummary:

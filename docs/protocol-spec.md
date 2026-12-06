@@ -123,17 +123,48 @@ my-widget/
    - `description`：固定展示于输入控件下方作为参数说明提示。
    - **外观覆盖折叠区**：`overrideBg`、`overrideAccent`、`overrideBorder`、`overrideText`、`overrideTrack` 等视觉覆盖字段自动归类到底部默认折叠的「外观覆盖」区块，主表单聚焦业务核心参数。
 
+#### 1.1.2 可选国际化扩展 `manifest.i18n`（向后兼容）
+
+卡片包可在 `manifest.json` 顶层声明可选 `i18n` 字典，按语言标签（当前支持 `"zh-CN"` 与 `"en-US"`）覆盖卡片名称、描述、操作按钮、配置表单及通知预设；未声明 `i18n` 的已有卡片包完全向后兼容，直接回退至 `manifest.name` / `configSchema` / `actions` / `notificationPresets` 原始字段：
+
+```json
+{
+  "i18n": {
+    "zh-CN": {
+      "name": "本地 GPU 脉冲",
+      "description": "实时监测本地推理显存与负载",
+      "actions": { "restart-worker": "重启服务" },
+      "configSchema": {
+        "modelFilter": { "label": "模型筛选", "description": "按前缀过滤模型", "placeholder": "all" }
+      },
+      "notificationPresets": {
+        "gpu-high": { "name": "显存预警", "title": "GPU 预警", "body": "占用率 {{memPct}}%" }
+      }
+    },
+    "en-US": {
+      "name": "Local GPU Pulse",
+      "description": "Monitors local inference VRAM and load",
+      "actions": { "restart-worker": "Restart Worker" }
+    }
+  }
+}
+```
+
+宿主语言偏好由 `DesktopSettings.locale`（`"system" | "zh-CN" | "en-US"`，默认 `"system"`）控制；解析后实时注入下述各渲染运行时。
+
 ### 1.2 `logic.js` 契约（前端 Logic Worker）
 
 ```js
 /**
  * 运行于无网络、无 DOM 的前端 Web Worker，单次执行限时 <= 50ms。
- * @param {object} event  - { topic: string, payload: unknown, ts: number }
+ * @param {object} event  - { topic: string, payload: unknown, ts: number, source?: string }
  * @param {object} state  - 上一次持久化的卡片状态
  * @param {object} config - 用户在 configSchema 中填写的非敏感配置
+ * @param {object} [meta] - 可选宿主上下文：{ locale?: 'zh-CN' | 'en-US' }
  * @returns {object} nextState - 新的可序列化 JSON 状态（可附带 _meta.priority / _meta.ttlSec）
  */
-export function onEvent(event, state, config) {
+export function onEvent(event, state, config, meta) {
+  const isZh = meta?.locale === 'zh-CN';
   return {
     ...state,
     lastUpdated: event.ts,
@@ -148,12 +179,15 @@ export function onEvent(event, state, config) {
  * 未导出 toContext 时，MCP canvas.context 直接返回完整的脱敏后 state（不做 4KB 截断）。
  * @param {object} state  - 脱敏后的卡片持久化状态
  * @param {object} config - 已剔除 secret 字段的卡片配置
+ * @param {object} [meta] - 可选运行时元信息（当前含 { locale }）
  * @returns {unknown} 可序列化 JSON 上下文对象
  */
-export function toContext(state, config) {
+export function toContext(state, config, meta) {
   return state;
 }
 ```
+
+> **实时切换语言**：当用户在设置页切换宿主语言时，前端向卡片发送 `source: "ui:locale"`、`payload: {}` 与更新后的 `meta.locale`；有状态累计逻辑（如事件流、历史队列）应跳过 `event.source === 'ui:config' || event.source === 'ui:locale'`，仅按新 `meta.locale` 重新生成展示文本，避免产生重复事件。
 
 ### 1.3 `view.js` 契约（`canvas-worker` 模式）
 
@@ -162,7 +196,7 @@ export function toContext(state, config) {
  * 运行于独立 Web Worker + OffscreenCanvas，单帧预算 <= 8ms。
  */
 export function setup(ctx, state, meta) {
-  // 可选：初始化粒子、缓存静态图层或主题参数
+  // 可选：初始化粒子、缓存静态图层或主题参数；meta.locale 可用
 }
 
 /**
@@ -171,7 +205,7 @@ export function setup(ctx, state, meta) {
  *
  * @param {object} event - { kind: 'move' | 'down' | 'up' | 'click' | 'leave', x: number, y: number, button: number, buttons?: number }
  * @param {object} state - 来自 logic.js 的最新只读状态
- * @param {object} meta  - { width, height, dpr, theme, tokens, pointer }
+ * @param {object} meta  - { width, height, dpr, theme, tokens, locale, pointer }
  * @returns {object|void} 可选声明式指令：
  *   - { cursor?: string }   更新画布光标（仅放行标准 CSS 关键字，禁止 url(...)）
  *   - { actionId?: string } 仅在 kind === 'click' 时触发 manifest.actions 中已声明且过权检的操作
@@ -189,7 +223,7 @@ export function onPointer(event, state, meta) {
  * @param {object} state - 来自 logic.js 的最新只读状态
  * @param {number} dt    - 距上一帧的毫秒数
  * @param {object} meta  - {
- *   width, height, dpr, theme, tokens,
+ *   width, height, dpr, theme, tokens, locale,
  *   pointer: { x: number, y: number, inside: boolean } | null
  * }
  * @returns {boolean}    - true 表示需要下一帧动画；false 表示静止（引擎自动停表 0 FPS）
@@ -201,8 +235,9 @@ export function render(ctx, state, dt, meta) {
 ```
 
 **指针交互与功耗/安全约束**：
-- **向后兼容**：`onPointer` 与 `meta.pointer` 均为可选扩展；未实现 `onPointer` 的已有 `canvas-worker` 卡片仍可正常渲染，并可在 `render` 中直接读取 `meta.pointer`。
-- **节流与静止 0 FPS**：主线程对 `pointermove` 按每帧最多 1 次（`<= 30Hz`，默认 34ms 间隔含尾随刷新）节流，并在 `pointerleave` 时取消待发 move；静止态卡片在 `move` / `click` / `leave` 唤醒单帧重绘后，只要 `render()` 返回 `false` 即刻回落 `0 FPS`。
+- **向后兼容**：`onPointer`、`meta.pointer` 与 `meta.locale` 均为可选扩展；未读取这些字段的已有 `canvas-worker` 卡片仍可正常渲染。
+- **实时语言重绘与静止 0 FPS**：主线程在宿主语言变更时立即向 Canvas Worker 推送 `{ type: 'locale', locale }` 并按需唤醒单帧重绘；静止态卡片在重绘完成后若 `render()` 返回 `false` 即刻回落 `0 FPS`。
+- **节流与功耗**：主线程对 `pointermove` 按每帧最多 1 次（`<= 30Hz`，默认 34ms 间隔含尾随刷新）节流，并在 `pointerleave` 时取消待发 move。
 - **安全边界**：`onPointer` 返回的 `actionId` 仅在显式 `click` 时受理，且必须匹配 `manifest.actions` 并经过与按钮一致的 `permissions.network` 与 `requiresConfirm` 校验；`cursor` 仅允许标准 CSS 关键字，拦截 `url(...)` 外部请求。
 
 ### 1.4 Rich Block Schema 契约（`schema` 模式）
@@ -238,6 +273,14 @@ export function render(ctx, state, dt, meta) {
    - `grid`：`{ type: "grid", columns?: 1..4, gap?: "xs"|"sm"|"md", children: SchemaBlock[] }` — 卡片内多列网格排版（支持嵌套积木，最大深度 6 层）。
    - `tabs`：`{ type: "tabs", defaultTab?, activeTab?, tabs: Array<{ id, label, badge?, blocks: SchemaBlock[] }> }` — 单卡内多视图切换。
    - `checklist`：`{ type: "checklist", label?, items: Array<{ id?, label, checked, meta?, tone? }> }` — 可勾选待办项；勾选后原地更新卡片本地 `state` 并持久化（Tauri 写入 SQLite `save_widget_state`，浏览器预览写入 `localStorage`）。
+
+### 1.5 `html-sandbox` 契约与运行时 `locale` 注入
+
+当 `manifest.renderer` 为 `"html-sandbox"` 时，单文件 `view.html` 运行于隔离 `<iframe sandbox="allow-scripts">` 中，宿主在安全引导脚本中注入以下全局桥接 API（`window.pulseHub`）并设置 `<html lang="<locale>">`：
+
+- `window.pulseHub.getLocale()`：返回当前解析后的宿主语言（`'zh-CN' | 'en-US'`）。
+- `window.pulseHub.onLocale(handler)`：订阅语言变更；用户切换语言时宿主通过 `postMessage({ type: 'ph:locale', locale })` 实时下发并同步更新沙箱内部 `document.documentElement.lang` 与回调函数。
+- `ph:init` 消息同样携带 `locale`，保证首次渲染与热切换零重载一致性。
 
 #### `logic.js` 输出 Rich Block 示例
 
@@ -383,7 +426,7 @@ export function render(ctx, state, dt, meta) {
 1. **画布摘要模式**（不传 `widgetId`）：
    - 参数：`{ canvasId?: string }`；未指定 `canvasId` 时读取当前活跃画布（`DesktopSettings.activeCanvasId`，缺省为 `default`）。
    - 返回：`{ mode: "summary", canvasId, canvasName, count, widgets: [{ id, widgetId, title, name, renderer, hasCustomContext, context, updatedAt }] }`。
-   - 若卡片在 `logic.js` 中导出了 `toContext(state, config)` 且前端沙箱在线，优先返回经过二次脱敏的 `toContext` 输出；老卡片未导出 `toContext` 或前端未连接时自动回退到完整的脱敏后 `state`（不做强制 4KB 截断）。
+   - 若卡片在 `logic.js` 中导出了 `toContext(state, config, meta)`（其中 `meta.locale` 可选）且前端沙箱在线，优先返回经过二次脱敏的 `toContext` 输出；老卡片未导出 `toContext` 或前端未连接时自动回退到完整的脱敏后 `state`（不做强制 4KB 截断）。
 
 2. **单卡按需详情模式**（传入 `widgetId`）：
    - 参数：`{ canvasId?: string, widgetId: string, includeRecentEvents?: boolean, eventLimit?: number }`（`eventLimit` 默认 `5`，合法范围 `1..=20`）。

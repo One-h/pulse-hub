@@ -63,5 +63,61 @@
       "overrideText": { "type": "string", "format": "color", "title": "文字色覆盖" }
     }
   },
-  "actions": []
+  "actions": [],
+  "i18n": {
+    "zh-CN": {
+      "name": "GitHub 仓库监控卡",
+      "description": "定时获取 GitHub 仓库的 Star、Issue 与发布动态；访问令牌仅保存在本地加密空间。",
+      "configSchema": {
+        "repoSlug": {
+          "label": "GitHub 仓库 (owner/repo)",
+          "description": "填写要关注的仓库名（仅访问 GitHub 官方接口）",
+          "placeholder": "One-h/pulse-hub"
+        },
+        "apiToken": {
+          "label": "GitHub 访问令牌",
+          "description": "可选：关联本地加密保存的访问令牌以提升请求配额"
+        },
+        "trackScope": {
+          "label": "监控视图模式",
+          "description": "切换仓库概览、Issue 负载或发布状态重点指标"
+        },
+        "pollIntervalSec": {
+          "label": "刷新周期 (秒)",
+          "description": "自动同步仓库最新动态的间隔（60–3600 秒）"
+        },
+        "overrideBg": { "label": "背景色覆盖" },
+        "overrideAccent": { "label": "强调色覆盖" },
+        "overrideBorder": { "label": "边框色覆盖" },
+        "overrideText": { "label": "文字色覆盖" }
+      }
+    },
+    "en-US": {
+      "name": "GitHub Repo Monitor",
+      "description": "Tracks GitHub repository Stars, Issues, and release status using locally encrypted credentials.",
+      "configSchema": {
+        "repoSlug": {
+          "label": "GitHub Repository (owner/repo)",
+          "description": "Enter repository slug to track (connects only to official GitHub API)",
+          "placeholder": "One-h/pulse-hub"
+        },
+        "apiToken": {
+          "label": "GitHub Access Token",
+          "description": "Optional: link a locally encrypted access token to raise API rate limits"
+        },
+        "trackScope": {
+          "label": "Tracking Scope",
+          "description": "Focus the card on overview metrics, open issues, or releases"
+        },
+        "pollIntervalSec": {
+          "label": "Refresh Interval (sec)",
+          "description": "Auto-sync interval for fetching latest repository updates (60–3600s)"
+        },
+        "overrideBg": { "label": "Background Color Override" },
+        "overrideAccent": { "label": "Accent Color Override" },
+        "overrideBorder": { "label": "Border Color Override" },
+        "overrideText": { "label": "Text Color Override" }
+      }
+    }
+  }
 }

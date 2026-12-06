@@ -1,8 +1,8 @@
 import React from 'react';
 import type { ConfigReadinessResult } from '../canvas-runtime/configSchema';
 import type { WidgetBundleDto } from '../generated/protocol';
+import { resolveWidgetName, useI18n } from '../i18n';
 import { useDeveloperMode } from '../theme/developerMode';
-import { UI_COPY } from '../theme/uiCopy';
 
 interface WidgetSetupCardProps {
   bundle: WidgetBundleDto;
@@ -17,12 +17,15 @@ export const WidgetSetupCard: React.FC<WidgetSetupCardProps> = ({
   developerMode,
   onConfigure,
 }) => {
+  const { resolvedLocale, t } = useI18n();
+  const ws = t.widgetSetup;
+  const widgetTitle = resolveWidgetName(bundle.package.manifest, resolvedLocale);
   const isDevMode = useDeveloperMode(developerMode);
   const issues = [
     ...readiness.missingRequiredFields.map((field) => ({
       key: field.key,
       title: field.title,
-      hint: field.kind === 'secret' ? '待绑定加密密钥' : '必填项',
+      hint: field.kind === 'secret' ? ws.secretPendingHint : ws.requiredHint,
     })),
     ...readiness.invalidRequiredFields.map(({ field, reason }) => ({
       key: field.key,
@@ -34,16 +37,23 @@ export const WidgetSetupCard: React.FC<WidgetSetupCardProps> = ({
   const sourceCount = bundle.package.manifest.sources.length;
 
   return (
-    <div className="widget-setup-card" data-widget-setup="true" role="region" aria-label={`${bundle.package.manifest.name} 待配置引导`}>
+    <div
+      className="widget-setup-card"
+      data-widget-setup="true"
+      role="region"
+      aria-label={ws.regionAria(widgetTitle)}
+    >
       <div className="widget-setup-header">
-        <span className="widget-setup-badge">{UI_COPY.cards.setupPausedPrefix}</span>
+        <span className="widget-setup-badge">{ws.badgePending}</span>
         {isDevMode && sourceCount > 0 && (
-          <span className="widget-setup-paused-tag">数据源已暂停（{sourceCount}）</span>
+          <span className="widget-setup-paused-tag">{ws.pausedSources(sourceCount)}</span>
         )}
       </div>
 
-      <div className="widget-setup-title">需要先完成基础设置</div>
-      <p className="widget-setup-desc">{UI_COPY.cards.setupHint}</p>
+      <div className="widget-setup-title">{ws.title}</div>
+      <p className="widget-setup-desc">
+        {sourceCount > 0 ? ws.descriptionWithSources : ws.descriptionNoSources}
+      </p>
 
       <div className="widget-setup-fields">
         {issues.map((issue) => (
@@ -59,7 +69,7 @@ export const WidgetSetupCard: React.FC<WidgetSetupCardProps> = ({
         className="primary-btn widget-setup-btn"
         onClick={onConfigure}
       >
-        ⚙ 前往设置
+        {ws.configureBtn}
       </button>
     </div>
   );

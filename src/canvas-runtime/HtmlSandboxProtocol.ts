@@ -56,6 +56,13 @@ export interface HtmlSandboxBootPayload {
   size: { width: number; height: number };
   hidden: boolean;
   actions: ActionSpec[];
+  locale?: string;
+}
+
+function sanitizeLocaleTag(raw: unknown): string {
+  if (typeof raw !== 'string') return 'en-US';
+  const cleaned = raw.trim().replace(/[^a-zA-Z0-9-]/g, '');
+  return cleaned || 'en-US';
 }
 
 export type SandboxInboundMessage =
@@ -261,6 +268,7 @@ function buildBridgeScript(boot: HtmlSandboxBootPayload): string {
     requiresConfirm: actionRequiresConfirm(a),
   }));
 
+  const bootLocale = sanitizeLocaleTag(boot.locale);
   const bootPayload = {
     widgetId: boot.widgetId,
     state: boot.state ?? {},
@@ -269,6 +277,7 @@ function buildBridgeScript(boot: HtmlSandboxBootPayload): string {
     size: boot.size,
     hidden: Boolean(boot.hidden),
     actions: sanitizedActions,
+    locale: bootLocale,
   };
 
   return `(() => {
@@ -278,6 +287,7 @@ function buildBridgeScript(boot: HtmlSandboxBootPayload): string {
   let currentTokens = BOOT.tokens;
   let currentSize = BOOT.size || { width: 320, height: 180 };
   let currentHidden = Boolean(BOOT.hidden);
+  let currentLocale = typeof BOOT.locale === 'string' && BOOT.locale ? BOOT.locale : 'en-US';
   const allowedActions = Array.isArray(BOOT.actions) ? BOOT.actions : [];
 
   const listeners = {
@@ -285,6 +295,7 @@ function buildBridgeScript(boot: HtmlSandboxBootPayload): string {
     tokens: new Set(),
     visibility: new Set(),
     resize: new Set(),
+    locale: new Set(),
     actionResult: new Set(),
     actionAdopt: new Set(),
   };
@@ -379,6 +390,14 @@ function buildBridgeScript(boot: HtmlSandboxBootPayload): string {
     };
   }
 
+  function applyLocale(locale) {
+    if (typeof locale === 'string' && locale.trim()) {
+      currentLocale = locale.trim();
+      root.lang = currentLocale;
+      root.dataset.locale = currentLocale;
+    }
+  }
+
   function applyVisibility(hidden) {
     const nextHidden = Boolean(hidden);
     const prevHidden = currentHidden;
@@ -425,6 +444,7 @@ function buildBridgeScript(boot: HtmlSandboxBootPayload): string {
   applyTokens(BOOT.tokens, BOOT.cssVars);
   applySize(BOOT.size);
   applyVisibility(BOOT.hidden);
+  applyLocale(BOOT.locale);
 
   window.addEventListener('message', (ev) => {
     if (ev.source !== window.parent) return;
@@ -447,6 +467,10 @@ function buildBridgeScript(boot: HtmlSandboxBootPayload): string {
       if (typeof msg.hidden === 'boolean') {
         applyVisibility(msg.hidden);
         emit('visibility', { hidden: currentHidden, visibility: currentHidden ? 'hidden' : 'visible' });
+      }
+      if (typeof msg.locale === 'string' && msg.locale.trim()) {
+        applyLocale(msg.locale);
+        emit('locale', currentLocale);
       }
       return;
     }
@@ -483,6 +507,14 @@ function buildBridgeScript(boot: HtmlSandboxBootPayload): string {
       return;
     }
 
+    if (msg.type === 'ph:locale') {
+      if (typeof msg.locale === 'string' && msg.locale.trim()) {
+        applyLocale(msg.locale);
+        emit('locale', currentLocale);
+      }
+      return;
+    }
+
     if (msg.type === 'ph:action-result') {
       emit('actionResult', msg);
       return;
@@ -498,6 +530,7 @@ function buildBridgeScript(boot: HtmlSandboxBootPayload): string {
       getState: () => currentState,
       getTokens: () => currentTokens,
       getSize: () => currentSize,
+      getLocale: () => currentLocale,
       isHidden: () => currentHidden,
       getActions: () => allowedActions.slice(),
       setState: (nextState, options) => {
@@ -520,6 +553,7 @@ function buildBridgeScript(boot: HtmlSandboxBootPayload): string {
       onTokens: (fn) => subscribe('tokens', fn),
       onVisibility: (fn) => subscribe('visibility', fn),
       onResize: (fn) => subscribe('resize', fn),
+      onLocale: (fn) => subscribe('locale', fn),
       onActionResult: (fn) => subscribe('actionResult', fn),
       onActionAdopt: (fn) => subscribe('actionAdopt', fn),
     }),
@@ -543,13 +577,14 @@ export function buildHtmlSandboxSrcdoc(
   boot: HtmlSandboxBootPayload,
 ): string {
   const { headInner, bodyAttrs, bodyInner } = partitionUserHtml(rawHtml);
+  const bootLocale = sanitizeLocaleTag(boot.locale);
   const cspMeta = `<meta http-equiv="Content-Security-Policy" content="${HTML_SANDBOX_CSP}" />`;
   const tokenStyle = `<style id="ph-design-tokens">\n${buildTokensCssRule(boot.tokens)}\n</style>`;
   const bridgeScript = `<script id="ph-sandbox-bridge">\n${buildBridgeScript(boot)}\n</script>`;
 
   return [
     '<!doctype html>',
-    '<html>',
+    `<html lang="${bootLocale}">`,
     '<head>',
     '<meta charset="utf-8" />',
     cspMeta,

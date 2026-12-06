@@ -56,10 +56,19 @@ function formatElapsed(sinceMs, nowMs) {
   return hrs + 'h ' + String(remMin).padStart(2, '0') + 'm';
 }
 
-function sanitizeLabel(raw, fallback) {
+const SAMPLE_WAITING_LABEL_MAP = {
+  'approve bash test run': ['批准 Bash 测试执行', 'Approve Bash test run'],
+  '批准 bash 测试执行': ['批准 Bash 测试执行', 'Approve Bash test run'],
+  'review patch diff': ['审查补丁差异', 'Review patch diff'],
+  '审查补丁差异': ['审查补丁差异', 'Review patch diff'],
+};
+
+function sanitizeLabel(raw, fallback, isZh) {
   if (typeof raw !== 'string') return fallback;
   const cleaned = raw.replace(/[\x00-\x1f\x7f]/g, ' ').replace(/\s+/g, ' ').trim();
   if (!cleaned) return fallback;
+  const alias = SAMPLE_WAITING_LABEL_MAP[cleaned.toLowerCase()];
+  if (alias) return isZh ? alias[0] : alias[1];
   return cleaned.length > 48 ? cleaned.slice(0, 47) + '…' : cleaned;
 }
 
@@ -77,23 +86,23 @@ function defaultEngineEntries() {
   }));
 }
 
-function statusBadgeMeta(engine) {
+function statusBadgeMeta(engine, isZh) {
   if (engine.waiting > 0 || engine.status === 'waiting') {
-    return { text: 'waiting', tone: 'warning', dot: 'warning' };
+    return { text: isZh ? '待回复' : 'waiting', tone: 'warning', dot: 'warning' };
   }
   if (engine.running > 0 || engine.status === 'running') {
-    return { text: 'running', tone: 'accent', dot: 'running' };
+    return { text: isZh ? '执行中' : 'running', tone: 'accent', dot: 'running' };
   }
   if (engine.status === 'detected' || engine.activeProcesses > 0) {
-    return { text: 'detected', tone: 'success', dot: 'ok' };
+    return { text: isZh ? '已检测到' : 'detected', tone: 'success', dot: 'ok' };
   }
   if (engine.installed || engine.status === 'idle') {
-    return { text: 'idle', tone: 'muted', dot: 'idle' };
+    return { text: isZh ? '空闲' : 'idle', tone: 'muted', dot: 'idle' };
   }
   if (engine.status === 'unknown') {
-    return { text: 'unknown', tone: 'muted', dot: 'unknown' };
+    return { text: isZh ? '未知' : 'unknown', tone: 'muted', dot: 'unknown' };
   }
-  return { text: 'offline', tone: 'muted', dot: 'offline' };
+  return { text: isZh ? '未安装' : 'offline', tone: 'muted', dot: 'offline' };
 }
 
 function cloneEngines(list) {
@@ -111,7 +120,7 @@ function cloneEngines(list) {
   }));
 }
 
-function cloneWaitingItems(list) {
+function cloneWaitingItems(list, isZh) {
   if (!Array.isArray(list)) return [];
   return list
     .filter((item) => item && typeof item === 'object' && typeof item.engine === 'string')
@@ -119,12 +128,13 @@ function cloneWaitingItems(list) {
       engine: item.engine,
       engineName: item.engineName || engineDisplayName(item.engine),
       sessionId: typeof item.sessionId === 'string' ? item.sessionId : 'default',
-      label: sanitizeLabel(item.label, item.engine + '-session'),
+      label: sanitizeLabel(item.label, item.engine + '-session', isZh),
       waitingSince: typeof item.waitingSince === 'number' ? item.waitingSince : 0,
     }));
 }
 
-export function onEvent(event, state, config) {
+export function onEvent(event, state, config, meta = {}) {
+  const isZh = meta?.locale === 'zh-CN';
   const safeEvent = event && typeof event === 'object' ? event : {};
   const payload =
     safeEvent.payload && typeof safeEvent.payload === 'object' ? safeEvent.payload : {};
@@ -136,7 +146,7 @@ export function onEvent(event, state, config) {
   const showAllEngines = cfg.showAllEngines !== false;
 
   let baseEngines = cloneEngines(state?.baseEngines);
-  let baseWaiting = cloneWaitingItems(state?.baseWaiting);
+  let baseWaiting = cloneWaitingItems(state?.baseWaiting, isZh);
   let pushOverlay =
     state?.pushOverlay && typeof state.pushOverlay === 'object' ? { ...state.pushOverlay } : {};
 
@@ -152,7 +162,7 @@ export function onEvent(event, state, config) {
 
   if (safeEvent.topic === 'agent.tasks.status' && Array.isArray(payload.engines)) {
     baseEngines = cloneEngines(payload.engines);
-    baseWaiting = cloneWaitingItems(payload.waitingItems);
+    baseWaiting = cloneWaitingItems(payload.waitingItems, isZh);
     const snapTs = typeof payload.updatedAt === 'number' ? payload.updatedAt : nowMs;
     const retained = {};
     for (const key of Object.keys(pushOverlay)) {
@@ -187,7 +197,7 @@ export function onEvent(event, state, config) {
         engine: eng,
         sessionId: sid,
         status: st,
-        label: sanitizeLabel(payload.label, eng + '-' + sid.slice(0, 8)),
+        label: sanitizeLabel(payload.label, eng + '-' + sid.slice(0, 8), isZh),
         updatedAt: rawUpdated,
         waitingSince,
       };
@@ -274,7 +284,7 @@ export function onEvent(event, state, config) {
   const prevHistory = Array.isArray(state?.history) ? state.history : [0];
   const activeTotal = totalRunning + totalWaiting;
   const nextHistory =
-    safeEvent.source === 'ui:config'
+    safeEvent.source === 'ui:config' || safeEvent.source === 'ui:locale'
       ? prevHistory
       : prevHistory.concat([activeTotal]).slice(-12);
 
@@ -285,12 +295,20 @@ export function onEvent(event, state, config) {
 
   const badge =
     totalWaiting > 0
-      ? totalWaiting + ' waiting'
+      ? isZh
+        ? totalWaiting + ' 待回复'
+        : totalWaiting + ' waiting'
       : totalRunning > 0
-        ? totalRunning + ' running'
+        ? isZh
+          ? totalRunning + ' 执行中'
+          : totalRunning + ' running'
         : activeEngines > 0
-          ? 'ready'
-          : 'idle';
+          ? isZh
+            ? '就绪'
+            : 'ready'
+          : isZh
+            ? '空闲'
+            : 'idle';
   const badgeTone =
     totalWaiting > 0
       ? 'warning'
@@ -301,27 +319,27 @@ export function onEvent(event, state, config) {
           : 'muted';
 
   const statusGridItems = displayEngines.map((e) => {
-    const meta = statusBadgeMeta(e);
+    const statusMeta = statusBadgeMeta(e, isZh);
     const detail =
       e.running > 0 || e.waiting > 0
         ? 'R:' + e.running + ' W:' + e.waiting
         : e.activeProcesses > 0
-          ? 'proc:' + e.activeProcesses
-          : meta.text;
+          ? (isZh ? '进程:' : 'proc:') + e.activeProcesses
+          : statusMeta.text;
     return {
       label: e.name,
-      status: meta.dot,
+      status: statusMeta.dot,
       detail,
     };
   });
 
   const engineRows = displayEngines.map((e) => {
-    const meta = statusBadgeMeta(e);
+    const statusMeta = statusBadgeMeta(e, isZh);
     return {
       engine: e.name,
       running: { text: e.running, tone: e.running > 0 ? 'accent' : 'muted' },
       waiting: { text: e.waiting, tone: e.waiting > 0 ? 'warning' : 'muted' },
-      status: { text: meta.text, tone: meta.tone, badge: true },
+      status: { text: statusMeta.text, tone: statusMeta.tone, badge: true },
       updated: formatClock(e.lastUpdated),
     };
   });
@@ -334,9 +352,13 @@ export function onEvent(event, state, config) {
             id: 'waiting-tasks-table',
             compact: true,
             columns: [
-              { key: 'engine', label: '引擎', align: 'left', width: '96px' },
-              { key: 'label', label: '等待任务 / 会话', align: 'left' },
-              { key: 'elapsed', label: '已等待', align: 'right', width: '72px' },
+              { key: 'engine', label: isZh ? '引擎' : 'Engine', align: 'left', width: '96px' },
+              {
+                key: 'label',
+                label: isZh ? '等待任务 / 会话' : 'Waiting Task / Session',
+                align: 'left',
+              },
+              { key: 'elapsed', label: isZh ? '已等待' : 'Elapsed', align: 'right', width: '72px' },
             ],
             rows: waitingItems.slice(0, 12).map((item) => ({
               engine: { text: item.engineName, tone: 'warning', badge: true },
@@ -352,26 +374,45 @@ export function onEvent(event, state, config) {
           {
             type: 'markdown',
             id: 'waiting-empty-md',
-            content:
-              '### 暂无待回复任务\n当前没有等待确认或人工回复的 Agent 会话。\n\n当外部终端 CLI 或 ACP 抽屉请求权限 / 等待回复时，任务会自动出现在此列表。',
+            content: isZh
+              ? '### 暂无待回复任务\n当前没有等待确认或人工回复的 Agent 会话。\n\n当外部终端 CLI 或 ACP 抽屉请求权限或等待回复时，任务会自动出现在此列表。'
+              : '### No Waiting Tasks\nNo Agent sessions are currently blocked awaiting approval or input.\n\nWhen external CLI tools or the ACP drawer pause for confirmation, items appear here automatically.',
           },
         ];
 
-  const hookGuideMd = [
-    '### Push Hook 实时接入',
-    '在 Claude Code (`Stop` / `Notification`)、Codex notify 或 OpenCode 插件中推送状态，可获得即时 `waiting` 提示：',
-    '- **接口**：`POST http://127.0.0.1:4820/api/v1/push/agent.tasks.push`',
-    '- **鉴权**：`Authorization: Bearer <local_token>`',
-    '```json',
-    '{',
-    '  "engine": "claude",',
-    '  "sessionId": "sess-1",',
-    '  "status": "waiting",',
-    '  "label": "Approve edit"',
-    '}',
-    '```',
-    '支持状态：`running` · `waiting` · `idle` · `done`（默认 TTL `' + staleTtlSec + 's`）',
-  ].join('\n');
+  const hookGuideMd = isZh
+    ? [
+        '### Push Hook 实时接入',
+        '在 Claude Code (`Stop` / `Notification`)、Codex notify 或 OpenCode 插件中推送状态，可获得即时等待回复提醒：',
+        '- **接口**：`POST http://127.0.0.1:4820/api/v1/push/agent.tasks.push`',
+        '- **鉴权**：`Authorization: Bearer <local_token>`',
+        '```json',
+        '{',
+        '  "engine": "claude",',
+        '  "sessionId": "sess-1",',
+        '  "status": "waiting",',
+        '  "label": "Approve edit"',
+        '}',
+        '```',
+        '支持状态：`running` · `waiting` · `idle` · `done`（默认过期时间 `' + staleTtlSec + 's`）',
+      ].join('\n')
+    : [
+        '### Live Push Hook Integration',
+        'Push status updates from Claude Code (`Stop` / `Notification`), Codex notify, or OpenCode plugins for instant waiting alerts:',
+        '- **Endpoint**: `POST http://127.0.0.1:4820/api/v1/push/agent.tasks.push`',
+        '- **Auth**: `Authorization: Bearer <local_token>`',
+        '```json',
+        '{',
+        '  "engine": "claude",',
+        '  "sessionId": "sess-1",',
+        '  "status": "waiting",',
+        '  "label": "Approve edit"',
+        '}',
+        '```',
+        'Supported statuses: `running` · `waiting` · `idle` · `done` (default TTL `' +
+          staleTtlSec +
+          's`)',
+      ].join('\n');
 
   const overrides = {
     overrideBg: payload.overrideBg ?? cfg.overrideBg ?? state?.overrideBg ?? null,
@@ -381,11 +422,11 @@ export function onEvent(event, state, config) {
   };
 
   return {
-    title: 'Local AI Agent Monitor',
+    title: isZh ? '本地 AI Agent 任务雷达' : 'Local AI Agent Monitor',
     subtitle: 'Claude Code · Codex · AGY · OpenCode',
     badge,
     badgeTone,
-    footer: '更新于 ' + formatClock(nowMs),
+    footer: (isZh ? '更新于 ' : 'Updated ') + formatClock(nowMs),
     history: nextHistory,
     baseEngines,
     baseWaiting,
@@ -405,29 +446,41 @@ export function onEvent(event, state, config) {
           {
             type: 'kpi',
             id: 'kpi-running',
-            label: '执行中 (Running)',
+            label: isZh ? '执行中' : 'Running',
             value: totalRunning,
-            unit: 'tasks',
+            unit: isZh ? '项' : 'tasks',
             tone: totalRunning > 0 ? 'accent' : 'muted',
-            hint: totalRunning > 0 ? 'Active turns' : 'No active turns',
+            hint: totalRunning > 0
+              ? isZh
+                ? '正在执行会话'
+                : 'Active turns'
+              : isZh
+                ? '暂无运行中任务'
+                : 'No active turns',
           },
           {
             type: 'kpi',
             id: 'kpi-waiting',
-            label: '待回复 (Waiting)',
+            label: isZh ? '待回复' : 'Waiting',
             value: totalWaiting,
-            unit: 'tasks',
+            unit: isZh ? '项' : 'tasks',
             tone: totalWaiting > 0 ? 'warning' : 'success',
-            hint: totalWaiting > 0 ? 'Needs reply' : 'All clear',
+            hint: totalWaiting > 0
+              ? isZh
+                ? '需要人工介入'
+                : 'Needs reply'
+              : isZh
+                ? '全部就绪'
+                : 'All clear',
           },
           {
             type: 'kpi',
             id: 'kpi-active-engines',
-            label: '在线引擎 (Active)',
+            label: isZh ? '在线引擎' : 'Active Engines',
             value: activeEngines,
             unit: '/ ' + installedEngines,
             tone: activeEngines > 0 ? 'success' : 'muted',
-            hint: installedEngines + ' installed',
+            hint: isZh ? installedEngines + ' 个已安装' : installedEngines + ' installed',
           },
         ],
       },
@@ -438,7 +491,7 @@ export function onEvent(event, state, config) {
         tabs: [
           {
             id: 'overview',
-            label: '总览 (Overview)',
+            label: isZh ? '总览' : 'Overview',
             badge: String(activeTotal),
             blocks: [
               {
@@ -452,21 +505,21 @@ export function onEvent(event, state, config) {
                 id: 'agent-engine-table',
                 compact: true,
                 columns: [
-                  { key: 'engine', label: '引擎 (Engine)', align: 'left' },
-                  { key: 'running', label: '执行中', align: 'right', width: '54px' },
-                  { key: 'waiting', label: '待回复', align: 'right', width: '54px' },
-                  { key: 'status', label: '状态', align: 'center', width: '78px' },
-                  { key: 'updated', label: '更新', align: 'right', width: '68px' },
+                  { key: 'engine', label: isZh ? '引擎' : 'Engine', align: 'left' },
+                  { key: 'running', label: isZh ? '执行中' : 'Running', align: 'right', width: '54px' },
+                  { key: 'waiting', label: isZh ? '待回复' : 'Waiting', align: 'right', width: '54px' },
+                  { key: 'status', label: isZh ? '状态' : 'Status', align: 'center', width: '78px' },
+                  { key: 'updated', label: isZh ? '更新' : 'Updated', align: 'right', width: '68px' },
                 ],
                 rows: engineRows,
               },
               {
                 type: 'sparkline',
                 id: 'agent-activity-sparkline',
-                label: '活跃任务趋势 (Running + Waiting)',
+                label: isZh ? '活跃任务趋势' : 'Active Task Trend (Running + Waiting)',
                 variant: 'area',
                 values: nextHistory,
-                valueLabel: activeTotal + ' active',
+                valueLabel: isZh ? activeTotal + ' 项活跃' : activeTotal + ' active',
                 tone: totalWaiting > 0 ? 'warning' : 'accent',
                 min: 0,
                 height: 28,
@@ -475,13 +528,13 @@ export function onEvent(event, state, config) {
           },
           {
             id: 'waiting',
-            label: '待回复 (Waiting)',
+            label: isZh ? '待回复' : 'Waiting',
             badge: String(waitingItems.length),
             blocks: waitingTabBlocks,
           },
           {
             id: 'hooks',
-            label: '接入说明 (Hooks)',
+            label: isZh ? '接入说明' : 'Hooks',
             blocks: [
               {
                 type: 'markdown',

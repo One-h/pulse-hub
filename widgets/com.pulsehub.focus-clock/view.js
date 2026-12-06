@@ -46,6 +46,7 @@ export function setup(ctx, state) {
 
 export function render(ctx, state, dt, meta) {
   const { width, height, tokens } = meta;
+  const isZh = meta?.locale === 'zh-CN';
   const c = tokens?.colors || {};
   const sp = tokens?.spacing || { sm: 8, md: 14 };
   const pad = sp.md || 14;
@@ -60,7 +61,7 @@ export function render(ctx, state, dt, meta) {
       ? Math.max(0, Math.min(1, state.progress))
       : 0.72;
   const cycle = typeof state?.cycle === 'number' ? state.cycle : 1;
-  const label = typeof state?.label === 'string' ? state.label : 'Deep Work';
+  const label = typeof state?.label === 'string' ? state.label : isZh ? '深度专注' : 'Deep Work';
 
   const sig = String(state?.updatedAt || '') + ':' + targetProgress + ':' + mode;
   if (sig !== lastSig) {
@@ -160,7 +161,7 @@ export function render(ctx, state, dt, meta) {
 
   ctx.fillStyle = textMuted;
   ctx.font = '500 10px ' + fontMono;
-  ctx.fillText(Math.round(targetProgress * 100) + '% · ' + Math.round(totalSec / 60) + 'M', cx, cy + 18);
+  ctx.fillText(Math.round(targetProgress * 100) + '% · ' + Math.round(totalSec / 60) + (isZh ? ' 分钟' : 'M'), cx, cy + 18);
 
   // Right editorial panel
   const rightX = cx + radius + 28;
@@ -168,8 +169,16 @@ export function render(ctx, state, dt, meta) {
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
 
-  const modeLabel = mode.toUpperCase();
-  const pillW = Math.min(rightW, Math.max(58, modeLabel.length * 8 + 20));
+  const modeLabels = isZh
+    ? { focus: '专注中', break: '休息中', paused: '已暂停', done: '已完成', ready: '就绪' }
+    : { focus: 'FOCUS', break: 'BREAK', paused: 'PAUSED', done: 'DONE', ready: 'READY' };
+  const modeLabel = modeLabels[mode] || mode.toUpperCase();
+  ctx.font = '600 10px ' + fontMono;
+  const labelWidth =
+    typeof ctx.measureText === 'function'
+      ? ctx.measureText(modeLabel).width
+      : modeLabel.length * (isZh ? 12 : 8);
+  const pillW = Math.min(rightW, Math.max(58, Math.ceil(labelWidth) + 20));
   drawRoundedRect(ctx, rightX, pad + 4, pillW, 20, 10);
   ctx.fillStyle = accentSoft;
   ctx.fill();
@@ -198,7 +207,7 @@ export function render(ctx, state, dt, meta) {
   // Local studio clock & cycle streak
   ctx.fillStyle = textMuted;
   ctx.font = '500 10px ' + fontMono;
-  ctx.fillText('LOCAL TIME', rightX, pad + 76);
+  ctx.fillText(isZh ? '本地时间' : 'LOCAL TIME', rightX, pad + 76);
 
   ctx.fillStyle = textPrimary;
   ctx.font = '600 20px ' + fontMono;
@@ -206,7 +215,7 @@ export function render(ctx, state, dt, meta) {
 
   ctx.fillStyle = textSecondary;
   ctx.font = '500 11px ' + fontMono;
-  ctx.fillText('CYCLE', rightX, pad + 126);
+  ctx.fillText(isZh ? '轮次' : 'CYCLE', rightX, pad + 126);
 
   for (let i = 0; i < 4; i++) {
     const dx = rightX + 48 + i * 14;
@@ -225,7 +234,7 @@ export function render(ctx, state, dt, meta) {
 
   ctx.fillStyle = textMuted;
   ctx.font = '500 10px ' + fontMono;
-  ctx.fillText('FOCUS TIMER', rightX, pad + 148);
+  ctx.fillText(isZh ? '专注计时' : 'FOCUS TIMER', rightX, pad + 148);
 
   return anim < 1;
 }

@@ -4,6 +4,7 @@ import type {
   SandboxVerifyRequest,
   WidgetVerifyResult,
 } from '../generated/protocol';
+import { getCurrentLocale } from '../i18n';
 import type { DesignTokens } from '../theme/tokens';
 import { FRAME_BUDGET_60_MS } from './FrameBudgetController';
 import {
@@ -13,7 +14,7 @@ import {
   resolvePackageHtml,
   scanHtmlSandboxStatic,
 } from './HtmlSandboxProtocol';
-import { LOGIC_TIMEOUT_MS, WORKER_HEARTBEAT_TIMEOUT_MS } from './WorkerHost';
+import { LOGIC_TIMEOUT_MS, WORKER_HEARTBEAT_TIMEOUT_MS, type LogicExecutionMeta } from './WorkerHost';
 
 export interface LogicTrialOutcome {
   ok: boolean;
@@ -38,6 +39,7 @@ export interface SandboxRuntimeAdapter {
     state: Record<string, unknown>,
     config: Record<string, unknown>,
     timeoutMs: number,
+    meta?: LogicExecutionMeta,
   ) => Promise<LogicTrialOutcome>;
   runViewFrame: (
     code: string,
@@ -46,6 +48,7 @@ export interface SandboxRuntimeAdapter {
     state: Record<string, unknown>,
     tokens: DesignTokens,
     timeoutMs: number,
+    locale?: string,
   ) => Promise<ViewTrialOutcome>;
   runHtmlTrial?: (
     html: string,
@@ -56,6 +59,7 @@ export interface SandboxRuntimeAdapter {
     tokens: DesignTokens,
     actions: ActionSpec[],
     timeoutMs: number,
+    locale?: string,
   ) => Promise<ViewTrialOutcome>;
 }
 
@@ -79,7 +83,7 @@ export function formatWorkerError(phase: string, error: unknown, stack?: string)
 
 export function createBrowserSandboxAdapter(): SandboxRuntimeAdapter {
   return {
-    runLogic(code, event, state, config, timeoutMs) {
+    runLogic(code, event, state, config, timeoutMs, meta) {
       return new Promise((resolve) => {
         const worker = new Worker(
           new URL('../workers/logic-sandbox.worker.ts', import.meta.url),
@@ -163,11 +167,18 @@ export function createBrowserSandboxAdapter(): SandboxRuntimeAdapter {
           });
         };
 
-        worker.postMessage({ requestId, code, event, state, config });
+        worker.postMessage({
+          requestId,
+          code,
+          event,
+          state,
+          config,
+          meta: { locale: meta?.locale ?? getCurrentLocale() },
+        });
       });
     },
 
-    runViewFrame(code, width, height, state, tokens, timeoutMs) {
+    runViewFrame(code, width, height, state, tokens, timeoutMs, locale) {
       return new Promise((resolve) => {
         let transferredCanvas: OffscreenCanvas | undefined;
         let transferList: Transferable[] = [];
@@ -249,13 +260,14 @@ export function createBrowserSandboxAdapter(): SandboxRuntimeAdapter {
             dpr,
             state,
             tokens,
+            locale: locale ?? getCurrentLocale(),
           },
           transferList,
         );
       });
     },
 
-    runHtmlTrial(html, widgetId, width, height, state, tokens, actions, timeoutMs) {
+    runHtmlTrial(html, widgetId, width, height, state, tokens, actions, timeoutMs, locale) {
       return new Promise((resolve) => {
         if (typeof document === 'undefined' || !document.body) {
           resolve({
@@ -331,6 +343,7 @@ export function createBrowserSandboxAdapter(): SandboxRuntimeAdapter {
           size: { width, height },
           hidden: false,
           actions,
+          locale: locale ?? getCurrentLocale(),
         });
         document.body.appendChild(iframe);
       });
@@ -346,6 +359,7 @@ export async function verifyWidgetInSandbox(
   req: SandboxVerifyRequest,
   tokens: DesignTokens,
   adapter: SandboxRuntimeAdapter = createBrowserSandboxAdapter(),
+  locale: string = getCurrentLocale(),
 ): Promise<WidgetVerifyResult> {
   const pkg = req.package;
   const widgetId = pkg.manifest.id;
@@ -359,6 +373,7 @@ export async function verifyWidgetInSandbox(
       effectiveState,
       req.sampleConfig ?? {},
       LOGIC_TIMEOUT_MS,
+      { locale },
     );
     logicDurationMs = logicOutcome.durationMs;
     if (!logicOutcome.ok) {
@@ -422,6 +437,7 @@ export async function verifyWidgetInSandbox(
       tokens,
       pkg.manifest.actions ?? [],
       WORKER_HEARTBEAT_TIMEOUT_MS,
+      locale,
     );
     const frameDurationMs = Number(htmlOutcome.frameDurationMs.toFixed(3));
     const withinFrameBudget = frameDurationMs <= FRAME_BUDGET_60_MS;
@@ -459,6 +475,7 @@ export async function verifyWidgetInSandbox(
     effectiveState,
     tokens,
     WORKER_HEARTBEAT_TIMEOUT_MS,
+    locale,
   );
 
   const frameDurationMs = Number(viewOutcome.frameDurationMs.toFixed(3));

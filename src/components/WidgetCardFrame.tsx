@@ -18,10 +18,16 @@ import type {
   WidgetBundleDto,
 } from '../generated/protocol';
 import type { ActionAdoptSignal, CardAiRunState } from '../hooks/useCardAiActions';
+import {
+  resolveWidgetActionLabel,
+  resolveWidgetActions,
+  resolveWidgetConfigSchema,
+  resolveWidgetName,
+  useI18n,
+} from '../i18n';
 import type { TargetWidgetContext } from '../theme/agentConfig';
 import { useDeveloperMode } from '../theme/developerMode';
 import type { DesignTokens } from '../theme/tokens';
-import { UI_COPY } from '../theme/uiCopy';
 import { CanvasCard } from './CanvasCard';
 import { CardAiResultPanel } from './CardAiResultPanel';
 import { HtmlSandboxCard } from './HtmlSandboxCard';
@@ -125,16 +131,25 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
   onRequestUnhide,
   developerMode,
 }) => {
+  const { resolvedLocale, t } = useI18n();
+  const wf = t.widgetFrame;
   const isDevMode = useDeveloperMode(developerMode);
   const id = bundle.package.manifest.id;
   const layout = bundle.layout;
+  const widgetTitle = resolveWidgetName(bundle.package.manifest, resolvedLocale);
+  const localizedSchema = resolveWidgetConfigSchema(bundle.package.manifest, resolvedLocale);
   const readiness = evaluateWidgetConfigReadiness(
-    bundle.package.manifest.configSchema,
+    localizedSchema,
     widgetConfig,
     secretKeySet,
+    resolvedLocale,
   );
+  const localizedActions = resolveWidgetActions(bundle.package.manifest, resolvedLocale);
   const actions = bundle.package.manifest.actions ?? [];
-  const barActions = getVisibleBarActions(bundle.package.manifest);
+  const barActions = getVisibleBarActions({
+    ...bundle.package.manifest,
+    actions: localizedActions,
+  });
   const hasConfig = hasConfigSchemaFields(bundle.package.manifest.configSchema);
   const allowAiRead = bundle.allowAiRead ?? bundle.package.manifest.allowAiRead ?? true;
   const isDraggingThis = Boolean(dragPreview && dragPreview.ids.has(id));
@@ -180,30 +195,30 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
       <div className="widget-drag-bar" onPointerDown={(e) => onDragStart(id, e)}>
         <span
           className="widget-bar-title"
-          title={isDevMode ? `${bundle.package.manifest.name} (${id})` : bundle.package.manifest.name}
+          title={isDevMode ? `${widgetTitle} (${id})` : widgetTitle}
         >
-          {bundle.package.manifest.name}
+          {widgetTitle}
         </span>
         <div className="widget-bar-actions" onPointerDown={(e) => e.stopPropagation()}>
           {alertHighlight && (
             <button
               type="button"
               className="widget-alert-pill"
-              title={`${alertHighlight.title}：${alertHighlight.body}（点击消除提醒高亮）`}
+              title={wf.alertTitle(alertHighlight.title, alertHighlight.body)}
               onClick={() => onDismissWidgetHighlight?.(id)}
             >
-              🔔 提醒 ×
+              {wf.alertBadge}
             </button>
           )}
           {!allowAiRead && (
             <button
               type="button"
               className="widget-privacy-tag"
-              aria-label="AI 屏蔽 · 已关闭外部 AI 读取"
+              aria-label={t.aiActions.privacyTagAria}
               title={
                 isDevMode
-                  ? 'AI 屏蔽：MCP canvas.context 不会读取该卡（点击调整）'
-                  : '已屏蔽外部 AI 读取（点击开启）'
+                  ? t.aiActions.privacyTagDevTitle
+                  : t.aiActions.privacyTagTitle
               }
               onClick={() => onOpenConfig(bundle)}
             >
@@ -216,9 +231,10 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
           {onOpenWidgetNotifications && bundle.package.manifest.topics.length > 0 && (
             <button
               type="button"
+              data-widget-notif-btn={id}
               className="mini-btn"
-              title="配置此卡提醒"
-              aria-label={`配置 ${bundle.package.manifest.name} 提醒`}
+              title={wf.configureAlertsTitle}
+              aria-label={wf.configureAlertsAria(widgetTitle)}
               onClick={() => onOpenWidgetNotifications(bundle)}
             >
               🔔
@@ -226,15 +242,16 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
           )}
           <button
             type="button"
+            data-widget-config-btn={id}
             className={`mini-btn mini-btn-config ${!readiness.ready ? 'mini-btn-config-pending' : ''}`}
             title={
               !readiness.ready
-                ? '需完成必填配置'
+                ? wf.needsConfigTitle
                 : hasConfig
-                  ? '配置参数与 AI 共享'
-                  : '外部 AI 共享设置'
+                  ? t.aiActions.configBtnBothTitle
+                  : t.aiActions.configBtnAiOnlyTitle
             }
-            aria-label={`配置 ${bundle.package.manifest.name}`}
+            aria-label={wf.configureAria(widgetTitle)}
             onClick={() => onOpenConfig(bundle)}
           >
             ⚙
@@ -242,12 +259,12 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
           <button
             type="button"
             className="mini-btn mini-btn-agent"
-            title={`用 Agent 修改 ${bundle.package.manifest.name}`}
-            aria-label={`用 Agent 修改 ${bundle.package.manifest.name}`}
+            title={wf.editWithAgentTitle(widgetTitle)}
+            aria-label={wf.editWithAgentAria(widgetTitle)}
             onClick={() =>
               onRemixWidget({
                 widgetId: id,
-                name: bundle.package.manifest.name,
+                name: widgetTitle,
                 renderer: bundle.package.manifest.renderer,
                 topics: bundle.package.manifest.topics,
               })
@@ -258,7 +275,7 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
           <button
             type="button"
             className="mini-btn"
-            title="从当前画布移出"
+            title={wf.removeFromCanvasTitle}
             onClick={() => onRemoveFromCanvas(id)}
           >
             −
@@ -266,7 +283,7 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
           <button
             type="button"
             className="mini-btn"
-            title={UI_COPY.cards.exportPackageTitle}
+            title={wf.exportPkgTitle}
             onClick={() => onExportWidget(id)}
           >
             ↗
@@ -274,7 +291,7 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
           <button
             type="button"
             className="mini-btn mini-btn-danger"
-            title="彻底删除卡片"
+            title={wf.deleteWidgetTitle}
             onClick={() => onDeleteWidget(id)}
           >
             ×
@@ -298,6 +315,7 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
             height={displayH}
             state={widgetState}
             tokens={tokens}
+            locale={resolvedLocale}
             windowHidden={windowHidden}
             lowPower={lowPower}
             pointerEventsEnabled={cardPointerEventsEnabled}
@@ -313,13 +331,14 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
         ) : bundle.package.manifest.renderer === 'html-sandbox' ? (
           <HtmlSandboxCard
             widgetId={id}
-            title={bundle.package.manifest.name}
+            title={widgetTitle}
             html={resolvePackageHtml(bundle.package)}
             width={displayW}
             height={displayH}
             state={widgetState}
             tokens={tokens}
-            actions={actions}
+            locale={resolvedLocale}
+            actions={localizedActions}
             windowHidden={windowHidden}
             lowPower={lowPower}
             lastActionOutcome={lastActionOutcome}
@@ -329,10 +348,10 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
             onTriggerActionById={onTriggerActionById}
           />
         ) : bundle.package.manifest.renderer === 'svg' ? (
-          <SvgCard title={bundle.package.manifest.name} state={widgetState} />
+          <SvgCard title={widgetTitle} state={widgetState} />
         ) : (
           <SchemaCard
-            title={bundle.package.manifest.name}
+            title={widgetTitle}
             state={widgetState}
             permissions={bundle.package.manifest.permissions}
             onStateChange={
@@ -359,6 +378,11 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
         <div className="widget-actions-bar" onPointerDown={(e) => e.stopPropagation()}>
           {barActions.map((action) => {
             const actionKey = `${id}:${action.id}`;
+            const actionLabel = resolveWidgetActionLabel(
+              bundle.package.manifest,
+              action,
+              resolvedLocale,
+            );
             const kind = resolveActionKind(action);
             const isAiPrompt = kind === 'ai_prompt';
             const isAiRunning = isAiPrompt && aiRun?.status === 'running' && aiRun.actionId === action.id;
@@ -368,12 +392,12 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
               kind === 'bus_publish'
                 ? `BUS ${action.topic ?? ''}`
                 : isAiPrompt
-                  ? `AI · ${action.cwd ?? '继承工作目录'}`
+                  ? `AI · ${action.cwd ?? t.aiActions.actionCwdFallback}`
                   : `${(action.method ?? 'POST').toUpperCase()} ${action.url ?? ''}`;
-            const confirmSuffix = needsConfirm ? UI_COPY.cards.confirmRequiredSuffix : '';
+            const confirmSuffix = needsConfirm ? wf.actionRequiresConfirmSuffix : '';
             const actionTitle = isDevMode
               ? `${targetDesc}${confirmSuffix}`
-              : `${action.label}${confirmSuffix}`;
+              : `${actionLabel}${confirmSuffix}`;
             return (
               <React.Fragment key={action.id}>
                 <button
@@ -394,19 +418,19 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
                   {isAiRunning ? (
                     <>
                       {!windowHidden && <span className="widget-action-spinner" aria-hidden="true" />}
-                      <span>执行中…</span>
+                      <span>{t.common.executing}</span>
                     </>
                   ) : isAiPrompt ? (
                     <>
                       <span className="widget-action-ai-glyph" aria-hidden="true">
                         ✦
                       </span>
-                      <span>{action.label}</span>
+                      <span>{actionLabel}</span>
                     </>
                   ) : isPending ? (
-                    '执行中…'
+                    t.common.executing
                   ) : (
-                    action.label
+                    actionLabel
                   )}
                 </button>
                 {isAiRunning && onCancelAiAction && (
@@ -416,7 +440,7 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
                     data-testid={`card-ai-cancel-${id}`}
                     onClick={() => onCancelAiAction(id)}
                   >
-                    取消
+                    {t.common.cancel}
                   </button>
                 )}
               </React.Fragment>
@@ -433,8 +457,8 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
 
       <div
         role="separator"
-        aria-label={`调整 ${bundle.package.manifest.name} 尺寸`}
-        title="拖拽调整卡片大小"
+        aria-label={wf.resizeAria(widgetTitle)}
+        title={wf.resizeTitle}
         className="widget-resize-handle"
         onPointerDown={(e) => onResizeStart(layout, e)}
       />

@@ -19,6 +19,7 @@ import type {
 } from '../generated/protocol';
 import { useCanvasGestures } from '../hooks/useCanvasGestures';
 import type { ActionAdoptSignal, CardAiRunState } from '../hooks/useCardAiActions';
+import { useI18n } from '../i18n';
 import type { TargetWidgetContext } from '../theme/agentConfig';
 import type { DesignTokens } from '../theme/tokens';
 import { AcpSessionCard } from './AcpSessionCard';
@@ -345,6 +346,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
     .filter(Boolean)
     .join(' ');
 
+  const { t } = useI18n();
   const cardPointerEventsEnabled = !spaceHeld && !gestures.isInteracting;
 
   return (
@@ -474,7 +476,9 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
 
       {visibleBundles.length === 0 && visibleAcpSessions.length === 0 && (
         <div className="canvas-empty-hint">
-          当前画布暂无卡片，点击右下角 <strong>+ 添加卡片</strong> 放置或安装卡片
+          {t.cards.emptyCanvasHintPrefix}
+          <strong>{t.cards.emptyCanvasHintStrong}</strong>
+          {t.cards.emptyCanvasHintSuffix}
         </div>
       )}
     </div>

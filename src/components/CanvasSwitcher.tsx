@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { CanvasInfo } from '../generated/protocol';
+import { resolveCanvasDisplayName, useI18n } from '../i18n';
 import { isMacPlatform } from '../theme/desktopConfig';
 
 interface CanvasSwitcherProps {
@@ -26,6 +27,8 @@ export const CanvasSwitcher: React.FC<CanvasSwitcherProps> = ({
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
 
+  const { resolvedLocale, t } = useI18n();
+  const cs = t.canvasSwitcher;
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const tabRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const shortcutPrefix = isMacPlatform() ? '⌘' : 'Ctrl+';
@@ -49,7 +52,7 @@ export const CanvasSwitcher: React.FC<CanvasSwitcherProps> = ({
   const startRename = (canvas: CanvasInfo) => {
     onInteraction?.();
     setRenamingId(canvas.id);
-    setRenameValue(canvas.name);
+    setRenameValue(resolveCanvasDisplayName(canvas, resolvedLocale));
     setCreating(false);
   };
 
@@ -84,7 +87,7 @@ export const CanvasSwitcher: React.FC<CanvasSwitcherProps> = ({
           ref={scrollRef}
           className="canvas-tab-scroll"
           role="tablist"
-          aria-label="画布切换"
+          aria-label={cs.ariaLabel}
           onWheel={handleTabStripWheel}
         >
           {canvases.map((canvas, idx) => {
@@ -92,6 +95,7 @@ export const CanvasSwitcher: React.FC<CanvasSwitcherProps> = ({
             const isCustom = canvas.id !== 'default';
             const isRenaming = renamingId === canvas.id;
             const shortcutHint = idx < 9 ? `${shortcutPrefix}${idx + 1}` : null;
+            const displayName = resolveCanvasDisplayName(canvas, resolvedLocale);
 
             if (isRenaming) {
               return (
@@ -111,7 +115,7 @@ export const CanvasSwitcher: React.FC<CanvasSwitcherProps> = ({
                       }
                     }}
                     onBlur={() => setRenamingId(null)}
-                    aria-label="重命名画布"
+                    aria-label={cs.renameInputAria}
                   />
                 </form>
               );
@@ -130,11 +134,7 @@ export const CanvasSwitcher: React.FC<CanvasSwitcherProps> = ({
                   role="tab"
                   aria-selected={isActive}
                   className="canvas-tab-btn"
-                  title={
-                    shortcutHint
-                      ? `切换到「${canvas.name}」 (${shortcutHint})`
-                      : `切换到「${canvas.name}」`
-                  }
+                  title={cs.switchToTitle(displayName, shortcutHint ?? undefined)}
                   onClick={() => {
                     onInteraction?.();
                     onSelectCanvas(canvas.id);
@@ -148,15 +148,15 @@ export const CanvasSwitcher: React.FC<CanvasSwitcherProps> = ({
                       {idx + 1}
                     </span>
                   )}
-                  <span className="canvas-tab-label">{canvas.name}</span>
+                  <span className="canvas-tab-label">{displayName}</span>
                 </button>
                 {isCustom && isActive && (
                   <div className="canvas-tab-actions">
                     <button
                       type="button"
                       className="canvas-tab-mini"
-                      title="重命名画布"
-                      aria-label={`重命名画布 ${canvas.name}`}
+                      title={cs.renameTitle}
+                      aria-label={cs.renameAria(displayName)}
                       onClick={() => startRename(canvas)}
                     >
                       ✎
@@ -164,8 +164,8 @@ export const CanvasSwitcher: React.FC<CanvasSwitcherProps> = ({
                     <button
                       type="button"
                       className="canvas-tab-mini canvas-tab-mini-danger"
-                      title="删除画布"
-                      aria-label={`删除画布 ${canvas.name}`}
+                      title={cs.deleteTitle}
+                      aria-label={cs.deleteAria(displayName)}
                       onClick={() => onDeleteCanvas(canvas.id)}
                     >
                       ×
@@ -181,7 +181,7 @@ export const CanvasSwitcher: React.FC<CanvasSwitcherProps> = ({
           <form className="canvas-inline-form" onSubmit={submitCreate}>
             <input
               className="canvas-inline-input"
-              placeholder="新画布名称…"
+              placeholder={cs.newPlaceholder}
               value={newName}
               autoFocus
               onChange={(e) => setNewName(e.target.value)}
@@ -191,16 +191,16 @@ export const CanvasSwitcher: React.FC<CanvasSwitcherProps> = ({
                   setNewName('');
                 }
               }}
-              aria-label="新画布名称"
+              aria-label={cs.newInputAria}
             />
             <button type="submit" className="canvas-inline-submit" disabled={!newName.trim()}>
-              创建
+              {t.common.create}
             </button>
             <button
               type="button"
               className="canvas-tab-mini"
-              title="取消"
-              aria-label="取消新建画布"
+              title={t.common.cancel}
+              aria-label={cs.cancelNewAria}
               onClick={() => {
                 setCreating(false);
                 setNewName('');
@@ -213,8 +213,8 @@ export const CanvasSwitcher: React.FC<CanvasSwitcherProps> = ({
           <button
             type="button"
             className="canvas-add-tab-btn"
-            title="新建画布"
-            aria-label="新建画布"
+            title={cs.newCanvasTitle}
+            aria-label={cs.newCanvasTitle}
             onClick={() => {
               onInteraction?.();
               setCreating(true);

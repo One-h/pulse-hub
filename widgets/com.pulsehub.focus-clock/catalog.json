@@ -5,5 +5,21 @@
   "permissionSummary": "纯本地运行，无需联网权限",
   "sourceSummary": "Push (focus.timer / system.pulse)",
   "tokenNotes": "消费 meta.tokens (accent / success / warning / surfaceElevated)，支持 overrideBg / overrideAccent",
+  "i18n": {
+    "zh-CN": {
+      "title": "专注番茄钟",
+      "description": "高对比专注计时表盘，切换专注与休息一目了然。",
+      "sourceSummary": "推送事件 (focus.timer / system.pulse)",
+      "tokenNotes": "消费 meta.tokens (accent / success / warning / surfaceElevated)，支持背景色与强调色覆盖",
+      "permissionSummary": "纯本地运行，无需联网权限"
+    },
+    "en-US": {
+      "title": "Focus Timer",
+      "description": "High-contrast dial for focus sessions and breaks.",
+      "sourceSummary": "Push (focus.timer / system.pulse)",
+      "tokenNotes": "Consumes meta.tokens (accent / success / warning / surfaceElevated) with overrideBg / overrideAccent support",
+      "permissionSummary": "Runs locally without network access"
+    }
+  },
   "starter": false
 }

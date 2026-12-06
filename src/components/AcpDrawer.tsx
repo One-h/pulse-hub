@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { RuntimeInfo } from '../generated/protocol';
+import { getDictionary, useI18n } from '../i18n';
 import {
   buildTargetedAgentPrompt,
   resolveActiveAgentSpec,
@@ -58,6 +59,8 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
   onOpenSettings,
   onClose,
 }) => {
+  const { resolvedLocale, t } = useI18n();
+  const acp = t.acpDrawer;
   const isDevMode = useDeveloperMode();
   const [connState, setConnState] = useState<'idle' | 'connecting' | 'ready' | 'error'>('idle');
   const [connectedAgentId, setConnectedAgentId] = useState<string | null>(null);
@@ -107,8 +110,21 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
           {
             role: 'system',
             text: isDevMode
-              ? `无法连接 ${activeSpec.label}：${err instanceof Error ? err.message : String(err)}`
-              : `${formatErrorFeedback(`未能连接 ${activeSpec.label}`, err).summary}。${formatErrorFeedback(`未能连接 ${activeSpec.label}`, err).suggestion}`,
+              ? acp.connectError(
+                  activeSpec.label,
+                  err instanceof Error ? err.message : String(err),
+                )
+              : (() => {
+                  const fb = formatErrorFeedback(
+                    acp.connectErrorSummary(activeSpec.label),
+                    err,
+                    undefined,
+                    resolvedLocale,
+                  );
+                  return resolvedLocale === 'zh-CN'
+                    ? `${fb.summary}。${fb.suggestion}`
+                    : `${fb.summary}. ${fb.suggestion}`;
+                })(),
           },
         ]);
         return false;
@@ -151,9 +167,13 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
           { role: 'system', text: `🔧 ${payload.title} (${payload.status})` },
         ]);
       } else if (payload.kind === 'error') {
+        const curAcp = getDictionary().acpDrawer;
         const errorText = isDevMode
-          ? `错误：${payload.message}`
-          : `${formatErrorFeedback('AI 助手处理异常', payload.message).summary}，${formatErrorFeedback('AI 助手处理异常', payload.message).suggestion}`;
+          ? curAcp.streamError(payload.message)
+          : (() => {
+              const fb = formatErrorFeedback(curAcp.streamErrorSummary, payload.message);
+              return `${fb.summary} · ${fb.suggestion}`;
+            })();
         setMessages((prev) => [...prev, { role: 'system', text: errorText }]);
       }
     }).then((fn) => {
@@ -183,21 +203,13 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
 
   const suggestions = targetWidget
     ? targetWidget.renderer === 'canvas-worker'
-      ? [
-          '把波形改成柱状图',
-          '增加阈值告警呼吸光效',
-          '改成圆环仪表盘动效',
-        ]
+      ? acp.targetedSuggestions.canvas
       : targetWidget.renderer === 'svg'
-        ? ['添加渐变光环与平滑过渡动效', '增加状态趋势图标与峰值标注']
+        ? acp.targetedSuggestions.svg
         : targetWidget.renderer === 'html-sandbox'
-          ? ['增加快捷筛选标签并适配当前主题', '添加自定义快捷操作按钮']
-          : ['补充峰值统计与告警状态徽章', '优化指标排版与可读性']
-    : [
-        '创建一个监控本地服务的动态脉冲卡片',
-        '把 Pulse Radar 卡片改成圆环仪表盘动效',
-        '查看当前画布上的所有卡片和主题数据',
-      ];
+          ? acp.targetedSuggestions.html
+          : acp.targetedSuggestions.schema
+    : acp.generalSuggestions;
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -211,10 +223,7 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
     setPromptText('');
 
     if (!runtime) {
-      setMessages((prev) => [
-        ...prev,
-        { role: 'system', text: '请在桌面端应用中使用 AI 助手对话。' },
-      ]);
+      setMessages((prev) => [...prev, { role: 'system', text: acp.desktopOnlyNotice }]);
       return;
     }
 
@@ -225,14 +234,19 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
       await invoke<unknown>('acp_prompt', { sessionId: DRAWER_SESSION_ID, text: wirePrompt });
     } catch (err) {
       setConnState('idle');
-      const feedback = formatErrorFeedback('消息发送失败', err);
+      const feedback = formatErrorFeedback(
+        acp.sendFailedSummary,
+        err,
+        undefined,
+        resolvedLocale,
+      );
       setMessages((prev) => [
         ...prev,
         {
           role: 'system',
           text: isDevMode
-            ? `调用失败：${err instanceof Error ? err.message : String(err)}`
-            : `${feedback.summary}，${feedback.suggestion}`,
+            ? acp.sendFailed(err instanceof Error ? err.message : String(err))
+            : `${feedback.summary} · ${feedback.suggestion}`,
         },
       ]);
     } finally {
@@ -269,13 +283,13 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
           ) : (
             <strong>Agent</strong>
           )}
-          {connState === 'connecting' && <span className="acp-state-tag">连接中…</span>}
+          {connState === 'connecting' && <span className="acp-state-tag">{acp.connectingTag}</span>}
         </div>
         <div className="acp-header-right">
           <button
             type="button"
             className="icon-btn"
-            title="AI 助手设置"
+            title={acp.agentSettingsTitle}
             onClick={onOpenSettings}
           >
             ⚙
@@ -289,7 +303,7 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
       {targetWidget && (
         <div className="acp-target-banner" data-testid="acp-target-banner">
           <div className="acp-target-meta">
-            <span className="acp-target-badge">定向修改</span>
+            <span className="acp-target-badge">{acp.targetedBadge}</span>
             <strong className="acp-target-name">{targetWidget.name}</strong>
             {isDevMode && <span className="widget-kind-tag">{targetWidget.renderer}</span>}
           </div>
@@ -298,8 +312,8 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
             <button
               type="button"
               className="icon-btn"
-              title="清除目标卡片"
-              aria-label="清除目标卡片上下文"
+              title={acp.clearTargetTitle}
+              aria-label={acp.clearTargetAria}
               onClick={onClearTarget}
             >
               ×
@@ -313,13 +327,11 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
           <div className="acp-empty-state">
             <div className="acp-empty-title">
               {targetWidget
-                ? `正在修改「${targetWidget.name}」`
-                : '直接说出你想在画布上看到的卡片'}
+                ? acp.editingTargetHeading(targetWidget.name)
+                : acp.defaultHeading}
             </div>
             <div className="acp-empty-hint">
-              {targetWidget
-                ? '已选中当前卡片，改动前会自动完成安全检查。例如：'
-                : '描述用途或样式即可开始生成与调整。例如：'}
+              {targetWidget ? acp.editingTargetSubheading : acp.defaultSubheading}
             </div>
             <div className="acp-suggestions">
               {suggestions.map((s) => (
@@ -354,15 +366,15 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
           onChange={(e) => setPromptText(e.target.value)}
           placeholder={
             sending
-              ? 'Agent 处理中…'
+              ? acp.processingPlaceholder
               : targetWidget
-                ? `告诉 Agent 如何修改「${targetWidget.name}」…`
-                : '输入指令，回车直接执行…'
+                ? acp.targetPlaceholder(targetWidget.name)
+                : acp.defaultPlaceholder
           }
           disabled={sending}
         />
         <button type="submit" className="primary-btn" disabled={sending || !promptText.trim()}>
-          {sending ? '…' : '发送'}
+          {sending ? '…' : acp.sendBtn}
         </button>
       </form>
     </aside>

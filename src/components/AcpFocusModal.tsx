@@ -7,6 +7,7 @@ import {
   getPendingPermissions,
   type AcpSessionRuntimeState,
 } from '../canvas-runtime/acpSessionTimeline';
+import { useI18n } from '../i18n';
 import { AcpTimelineView } from './AcpTimelineView';
 import '../styles/acp-session-card.css';
 
@@ -35,6 +36,9 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
   onRunQueuedPrompt,
   onRemoveQueuedPrompt,
 }) => {
+  const { resolvedLocale, t } = useI18n();
+  const s = t.acpSession;
+
   useEffect(() => {
     if (!session) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -48,10 +52,10 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
 
   if (!session || !runtime) return null;
 
-  const engineMeta = getAcpEngineMeta(session.engine);
+  const engineMeta = getAcpEngineMeta(session.engine, resolvedLocale);
   const dirName = extractCwdName(session.cwd);
   const hasPendingPermission = getPendingPermissions(runtime).length > 0;
-  const statusMeta = getAcpStatusMeta(runtime.status, hasPendingPermission);
+  const statusMeta = getAcpStatusMeta(runtime.status, hasPendingPermission, resolvedLocale);
 
   return (
     <div
@@ -67,7 +71,7 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
         className="modal-card acp-focus-modal"
         role="dialog"
         aria-modal="true"
-        aria-label={`${engineMeta.label} 专注阅读`}
+        aria-label={s.focusModalAria(engineMeta.label)}
       >
         <div className="acp-focus-header">
           <div className="acp-header-meta">
@@ -90,7 +94,7 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
               className="ghost-btn"
               onClick={onClose}
             >
-              退出专注阅读
+              {s.exitFocusBtn}
             </button>
           </div>
         </div>

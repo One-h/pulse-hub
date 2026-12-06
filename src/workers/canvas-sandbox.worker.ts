@@ -23,6 +23,7 @@ interface InitMsg {
   dpr: number;
   state: Record<string, unknown>;
   tokens: DesignTokens;
+  locale?: string;
   hidden?: boolean;
   lowPower?: boolean;
 }
@@ -30,6 +31,11 @@ interface InitMsg {
 interface TokensMsg {
   type: 'tokens';
   tokens: DesignTokens;
+}
+
+interface LocaleMsg {
+  type: 'locale';
+  locale: string;
 }
 
 interface StateMsg {
@@ -61,6 +67,7 @@ interface VerifyOnceMsg {
   dpr: number;
   state: Record<string, unknown>;
   tokens: DesignTokens;
+  locale?: string;
 }
 
 interface ResizeMsg {
@@ -77,6 +84,7 @@ type InboundMsg =
   | PingMsg
   | SnapshotMsg
   | TokensMsg
+  | LocaleMsg
   | ResizeMsg
   | CanvasPointerMessage
   | VerifyOnceMsg;
@@ -115,6 +123,7 @@ let meta: CanvasViewMeta = {
   theme: 'obsidian',
   tokens: THEMES.obsidian,
   pointer: null,
+  locale: 'en-US',
 };
 let renderFn: CompiledCanvasView['render'] | null = null;
 let onPointerFn: CompiledCanvasView['onPointer'] | undefined;
@@ -265,6 +274,7 @@ self.onmessage = (ev: MessageEvent<InboundMsg>) => {
         theme: msg.tokens?.id ?? 'obsidian',
         tokens: msg.tokens ?? THEMES.obsidian,
         pointer: null,
+        locale: msg.locale || 'en-US',
       };
       const verifyState = msg.state ?? {};
       const compiled = compileCanvasView(msg.code);
@@ -304,6 +314,7 @@ self.onmessage = (ev: MessageEvent<InboundMsg>) => {
         theme: msg.tokens?.id ?? 'obsidian',
         tokens: msg.tokens ?? THEMES.obsidian,
         pointer: null,
+        locale: msg.locale || meta.locale || 'en-US',
       };
       lastPostedCursor = 'default';
       ctx = msg.canvas.getContext('2d');
@@ -402,6 +413,14 @@ self.onmessage = (ev: MessageEvent<InboundMsg>) => {
 
   if (msg.type === 'tokens') {
     meta = { ...meta, theme: msg.tokens.id, tokens: msg.tokens };
+    budget.wake();
+    lastFrameTs = 0;
+    scheduleLoop();
+    return;
+  }
+
+  if (msg.type === 'locale') {
+    meta = { ...meta, locale: msg.locale || meta.locale || 'en-US' };
     budget.wake();
     lastFrameTs = 0;
     scheduleLoop();

@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useI18n } from '../../i18n';
 import '../../styles/ui-disclosure.css';
 
 interface InfoTipProps {
@@ -7,7 +8,9 @@ interface InfoTipProps {
   align?: 'left' | 'right';
 }
 
-export function InfoTip({ text, label = '查看补充说明', align = 'left' }: InfoTipProps) {
+export function InfoTip({ text, label, align = 'left' }: InfoTipProps) {
+  const { t } = useI18n();
+  const effectiveLabel = label ?? t.common.infoTipLabel;
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLSpanElement | null>(null);
   const popoverId = useId();
@@ -30,7 +33,7 @@ export function InfoTip({ text, label = '查看补充说明', align = 'left' }: 
       <button
         type="button"
         className="ui-info-tip-trigger"
-        aria-label={label}
+        aria-label={effectiveLabel}
         aria-expanded={open}
         aria-controls={open ? popoverId : undefined}
         title={text}

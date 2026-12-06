@@ -12,6 +12,7 @@ import type {
   HitlAskSubmission,
   HitlInboxSnapshot,
 } from '../generated/protocol';
+import { getDictionary } from '../i18n';
 import { isTauriRuntime } from './useDesktopSettings';
 import type { ShowToastFn } from './useToast';
 
@@ -63,16 +64,17 @@ export function useHitlInbox({ showToast }: UseHitlInboxParams) {
         } else {
           applyHitlSnapshot(applyPreviewAskSubmission(hitlSnapshotRef.current, submission));
         }
+        const { toasts } = getDictionary();
         showToast(
           submission.status === 'dismissed'
-            ? '已忽略交互请求'
+            ? toasts.hitlDismissed
             : submission.choice
-              ? `已提交响应：${submission.choice}`
-              : '已提交交互表单响应',
+              ? toasts.hitlSubmittedChoice(submission.choice)
+              : toasts.hitlSubmittedForm,
           'success',
         );
       } catch (err) {
-        showToast('提交回复失败', 'error', { details: err });
+        showToast(getDictionary().toasts.hitlSubmitFailed, 'error', { details: err });
       } finally {
         setHitlBusyId((cur) => (cur === submission.requestId ? null : cur));
       }
@@ -91,9 +93,9 @@ export function useHitlInbox({ showToast }: UseHitlInboxParams) {
         } else {
           applyHitlSnapshot(applyPreviewDismissPresent(hitlSnapshotRef.current, cardId));
         }
-        showToast('已清除临时通知卡片');
+        showToast(getDictionary().toasts.hitlClearedCard);
       } catch (err) {
-        showToast('清除提示失败', 'error', { details: err });
+        showToast(getDictionary().toasts.hitlClearFailed, 'error', { details: err });
       } finally {
         setHitlBusyId((cur) => (cur === cardId ? null : cur));
       }

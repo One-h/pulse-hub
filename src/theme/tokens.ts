@@ -66,7 +66,7 @@ export const THEMES: Record<ThemeId, DesignTokens> = {
   obsidian: {
     id: 'obsidian',
     name: 'Obsidian',
-    description: '深邃石墨暗色 · 高对比清晰层次',
+    description: 'Deep graphite dark · Crisp high-contrast clarity',
     mode: 'dark',
     colors: {
       canvasBg: '#0b0c0f',
@@ -95,7 +95,7 @@ export const THEMES: Record<ThemeId, DesignTokens> = {
   paper: {
     id: 'paper',
     name: 'Paper',
-    description: '温润日光浅色 · 极简编辑部质感',
+    description: 'Warm daylight light · Clean editorial clarity',
     mode: 'light',
     colors: {
       canvasBg: '#f4f3ef',
@@ -124,7 +124,7 @@ export const THEMES: Record<ThemeId, DesignTokens> = {
   slate: {
     id: 'slate',
     name: 'Nordic Slate',
-    description: '冷静灰蓝 · 低饱和青绿强调',
+    description: 'Cool slate blue · Muted teal accent',
     mode: 'dark',
     colors: {
       canvasBg: '#0e1318',
@@ -153,7 +153,7 @@ export const THEMES: Record<ThemeId, DesignTokens> = {
   amber: {
     id: 'amber',
     name: 'Studio Amber',
-    description: '暖炭黑与琥珀 · 柔和护眼终端感',
+    description: 'Warm charcoal & amber · Eye-friendly terminal vibe',
     mode: 'dark',
     colors: {
       canvasBg: '#110f0d',

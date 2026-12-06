@@ -5,5 +5,21 @@
   "permissionSummary": "仅读取本机内存与 CPU 数据",
   "sourceSummary": "system_metrics (memory, cpu)",
   "tokenNotes": "直接绑定 --ph-* CSS Tokens（主题切换瞬时变色），支持 config / state 颜色覆盖",
+  "i18n": {
+    "zh-CN": {
+      "title": "内存负载仪表",
+      "description": "双环可视化展示内存使用率与系统压力。",
+      "sourceSummary": "系统采集 system_metrics (memory, cpu)",
+      "tokenNotes": "直接绑定 --ph-* CSS Tokens（主题切换瞬时变色），支持 config / state 颜色覆盖",
+      "permissionSummary": "仅读取本机内存与 CPU 数据"
+    },
+    "en-US": {
+      "title": "Memory Load Gauge",
+      "description": "Dual-ring gauge for memory usage and pressure.",
+      "sourceSummary": "system_metrics (memory, cpu)",
+      "tokenNotes": "Bound directly to --ph-* CSS tokens (instant theme switching) with config / state color overrides",
+      "permissionSummary": "Reads local memory & CPU metrics"
+    }
+  },
   "starter": false
 }

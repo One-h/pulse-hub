@@ -1,5 +1,6 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { I18nProvider } from '../src/i18n';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ActionConfirmModal } from '../src/components/ActionConfirmModal';
 import { CanvasCard } from '../src/components/CanvasCard';
@@ -176,9 +177,13 @@ describe('Issue #80: UI Copy Guidelines, Developer Mode Gating & Human Error Wra
 
     const defaultHtml = renderToStaticMarkup(
       React.createElement(
-        DeveloperModeContext.Provider,
-        { value: false },
-        React.createElement(WidgetCardFrame, frameProps),
+        I18nProvider,
+        { locale: 'zh-CN' },
+        React.createElement(
+          DeveloperModeContext.Provider,
+          { value: false },
+          React.createElement(WidgetCardFrame, frameProps),
+        ),
       ),
     );
     expect(defaultHtml).not.toContain('widget-kind-tag');
@@ -190,9 +195,13 @@ describe('Issue #80: UI Copy Guidelines, Developer Mode Gating & Human Error Wra
 
     const devHtml = renderToStaticMarkup(
       React.createElement(
-        DeveloperModeContext.Provider,
-        { value: true },
-        React.createElement(WidgetCardFrame, frameProps),
+        I18nProvider,
+        { locale: 'zh-CN' },
+        React.createElement(
+          DeveloperModeContext.Provider,
+          { value: true },
+          React.createElement(WidgetCardFrame, frameProps),
+        ),
       ),
     );
     expect(devHtml).toContain('widget-kind-tag');
@@ -368,23 +377,27 @@ describe('Issue #80: UI Copy Guidelines, Developer Mode Gating & Human Error Wra
 
     const confirmDefault = renderToStaticMarkup(
       React.createElement(
-        DeveloperModeContext.Provider,
-        { value: false },
-        React.createElement(ActionConfirmModal, {
-          pending: {
-            bundle,
-            action: {
-              id: 'publish-note',
-              label: '同步简报',
-              type: 'bus_publish',
-              topic: 'notes.updated',
-              requiresConfirm: true,
+        I18nProvider,
+        { locale: 'zh-CN' },
+        React.createElement(
+          DeveloperModeContext.Provider,
+          { value: false },
+          React.createElement(ActionConfirmModal, {
+            pending: {
+              bundle,
+              action: {
+                id: 'publish-note',
+                label: '同步简报',
+                type: 'bus_publish',
+                topic: 'notes.updated',
+                requiresConfirm: true,
+              },
             },
-          },
-          busy: false,
-          onConfirm: vi.fn(),
-          onCancel: vi.fn(),
-        }),
+            busy: false,
+            onConfirm: vi.fn(),
+            onCancel: vi.fn(),
+          }),
+        ),
       ),
     );
     expect(confirmDefault).toContain('卡片联动');
@@ -393,48 +406,56 @@ describe('Issue #80: UI Copy Guidelines, Developer Mode Gating & Human Error Wra
 
   it('wraps raw Rust/Serde/JSON-RPC errors into human summary + actionable suggestion with expandable technical details', () => {
     const rawSerde = 'Serde error: missing field `cooldownSec` at line 1 column 42';
-    const feedback = formatErrorFeedback('保存提醒规则失败', rawSerde);
+    const feedback = formatErrorFeedback('保存提醒规则失败', rawSerde, undefined, 'zh-CN');
     expect(feedback.summary).toBe('保存提醒规则失败');
     expect(feedback.summary).not.toContain('Serde');
     expect(feedback.suggestion).toContain('核对');
     expect(feedback.technicalDetails).toBe(rawSerde);
 
-    const legacy = normalizeErrorToastInput(`加载卡片失败：${rawSerde}`);
+    const legacy = normalizeErrorToastInput(`加载卡片失败：${rawSerde}`, { locale: 'zh-CN' });
     expect(legacy.summary).toBe('加载卡片失败');
     expect(legacy.summary).not.toContain('Serde');
     expect(legacy.technicalDetails).toBe(rawSerde);
 
     const collapsedToast = renderToStaticMarkup(
-      React.createElement(HudToast, {
-        toast: {
-          id: 1,
-          tone: 'error',
-          message: feedback.summary,
-          suggestion: feedback.suggestion,
-          technicalDetails: feedback.technicalDetails,
-        },
-        detailsExpanded: false,
-        onToggleDetails: vi.fn(),
-        onDismiss: vi.fn(),
-      }),
+      React.createElement(
+        I18nProvider,
+        { locale: 'zh-CN' },
+        React.createElement(HudToast, {
+          toast: {
+            id: 1,
+            tone: 'error',
+            message: feedback.summary,
+            suggestion: feedback.suggestion,
+            technicalDetails: feedback.technicalDetails,
+          },
+          detailsExpanded: false,
+          onToggleDetails: vi.fn(),
+          onDismiss: vi.fn(),
+        }),
+      ),
     );
     expect(collapsedToast).toContain('保存提醒规则失败');
     expect(collapsedToast).toContain('查看技术详情');
     expect(collapsedToast).not.toContain(rawSerde);
 
     const expandedToast = renderToStaticMarkup(
-      React.createElement(HudToast, {
-        toast: {
-          id: 1,
-          tone: 'error',
-          message: feedback.summary,
-          suggestion: feedback.suggestion,
-          technicalDetails: feedback.technicalDetails,
-        },
-        detailsExpanded: true,
-        onToggleDetails: vi.fn(),
-        onDismiss: vi.fn(),
-      }),
+      React.createElement(
+        I18nProvider,
+        { locale: 'zh-CN' },
+        React.createElement(HudToast, {
+          toast: {
+            id: 1,
+            tone: 'error',
+            message: feedback.summary,
+            suggestion: feedback.suggestion,
+            technicalDetails: feedback.technicalDetails,
+          },
+          detailsExpanded: true,
+          onToggleDetails: vi.fn(),
+          onDismiss: vi.fn(),
+        }),
+      ),
     );
     expect(expandedToast).toContain(rawSerde);
     expect(expandedToast).toContain('复制详情');

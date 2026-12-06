@@ -273,7 +273,7 @@
     <form class="add-form" id="addForm">
       <button type="button" class="prio-cycle-btn" id="prioBtn" data-prio="P1" title="切换优先级">P1</button>
       <input class="task-input" id="taskInput" placeholder="新增看板任务…" maxlength="56" />
-      <button type="submit" class="add-btn">+ 添加</button>
+      <button type="submit" class="add-btn" id="addSubmitBtn">+ 添加</button>
     </form>
 
     <main class="board" id="boardEl"></main>
@@ -286,19 +286,14 @@
 
   <script>
     (() => {
-      const STAGES = [
-        { id: 'todo', label: 'Todo', dotClass: 'col-dot-todo' },
-        { id: 'doing', label: 'Doing', dotClass: 'col-dot-doing' },
-        { id: 'done', label: 'Done', dotClass: 'col-dot-done' },
-      ];
+      const SEED_TASK_MAP = {
+        'kb-1': { stage: 'done', priority: 'P0', tag: 'Canvas', 'zh-CN': '指针拖拽回溯测试', 'en-US': 'Pointer drag scrubber tests' },
+        'kb-2': { stage: 'doing', priority: 'P1', tag: 'Docs', 'zh-CN': '速记便签 Markdown 优化', 'en-US': 'Scratchpad Markdown polish' },
+        'kb-3': { stage: 'doing', priority: 'P1', tag: 'UI', 'zh-CN': '每日工作简报视图梳理', 'en-US': 'Daily briefing layout polish' },
+        'kb-4': { stage: 'todo', priority: 'P0', tag: 'QA', 'zh-CN': '采集多主题视觉证据', 'en-US': 'Capture multi-theme evidence' },
+        'kb-5': { stage: 'todo', priority: 'P2', tag: 'CI', 'zh-CN': '执行 cargo clippy 与测试', 'en-US': 'Run cargo clippy & vitest' },
+      };
       const PRIOS = ['P0', 'P1', 'P2'];
-      const FALLBACK_TASKS = [
-        { id: 'kb-1', title: 'Pointer drag scrubber tests', stage: 'done', priority: 'P0', tag: 'Canvas' },
-        { id: 'kb-2', title: '速记便签 Markdown 优化', stage: 'doing', priority: 'P1', tag: 'Docs' },
-        { id: 'kb-3', title: '每日工作简报视图梳理', stage: 'doing', priority: 'P1', tag: 'UI' },
-        { id: 'kb-4', title: 'Capture multi-theme evidence', stage: 'todo', priority: 'P0', tag: 'QA' },
-        { id: 'kb-5', title: 'Run cargo clippy & vitest', stage: 'todo', priority: 'P2', tag: 'CI' },
-      ];
 
       const appRoot = document.getElementById('appRoot');
       const boardPill = document.getElementById('boardPill');
@@ -306,24 +301,69 @@
       const addForm = document.getElementById('addForm');
       const prioBtn = document.getElementById('prioBtn');
       const taskInput = document.getElementById('taskInput');
+      const addSubmitBtn = document.getElementById('addSubmitBtn');
       const boardEl = document.getElementById('boardEl');
       const busStatus = document.getElementById('busStatus');
       const visBadge = document.getElementById('visBadge');
 
+      let locale =
+        window.pulseHub && typeof window.pulseHub.getLocale === 'function'
+          ? window.pulseHub.getLocale()
+          : document.documentElement.lang === 'en-US'
+            ? 'en-US'
+            : 'zh-CN';
       let state = {};
       let selectedPriority = 'P1';
-      let lastBusText = '看板已同步';
+      let lastBusText = null;
       let lastBusTone = '';
 
-      function normalizeTasks(raw) {
-        const list = Array.isArray(raw) && raw.length > 0 ? raw : FALLBACK_TASKS;
-        return list.map((t, idx) => ({
-          id: String(t?.id || 'kb-' + idx),
-          title: String(t?.title || 'Task'),
-          stage: t?.stage === 'doing' || t?.stage === 'done' ? t.stage : 'todo',
-          priority: t?.priority === 'P0' || t?.priority === 'P2' ? t.priority : 'P1',
-          tag: String(t?.tag || 'Task'),
+      function isZh() {
+        return locale === 'zh-CN';
+      }
+
+      function getStages() {
+        const zh = isZh();
+        return [
+          { id: 'todo', label: zh ? '待办' : 'Todo', dotClass: 'col-dot-todo' },
+          { id: 'doing', label: zh ? '进行中' : 'Doing', dotClass: 'col-dot-doing' },
+          { id: 'done', label: zh ? '已完成' : 'Done', dotClass: 'col-dot-done' },
+        ];
+      }
+
+      function buildFallbackTasks(zh) {
+        const key = zh ? 'zh-CN' : 'en-US';
+        return ['kb-1', 'kb-2', 'kb-3', 'kb-4', 'kb-5'].map((id) => ({
+          id,
+          title: SEED_TASK_MAP[id][key],
+          stage: SEED_TASK_MAP[id].stage,
+          priority: SEED_TASK_MAP[id].priority,
+          tag: SEED_TASK_MAP[id].tag,
         }));
+      }
+
+      function normalizeTasks(raw) {
+        const zh = isZh();
+        const key = zh ? 'zh-CN' : 'en-US';
+        const list = Array.isArray(raw) && raw.length > 0 ? raw : buildFallbackTasks(zh);
+        return list.map((t, idx) => {
+          const id = String(t?.id || 'kb-' + idx);
+          const rawTitle = String(t?.title || (zh ? '任务' : 'Task'));
+          const seed = SEED_TASK_MAP[id];
+          const resolvedTitle =
+            seed && (rawTitle === seed['zh-CN'] || rawTitle === seed['en-US'])
+              ? seed[key]
+              : rawTitle;
+          const rawTag = String(t?.tag || (zh ? '任务' : 'Task'));
+          const tag =
+            (rawTag === 'New' || rawTag === '新建') ? (zh ? '新建' : 'New') : rawTag;
+          return {
+            id,
+            title: resolvedTitle,
+            stage: t?.stage === 'doing' || t?.stage === 'done' ? t.stage : 'todo',
+            priority: t?.priority === 'P0' || t?.priority === 'P2' ? t.priority : 'P1',
+            tag,
+          };
+        });
       }
 
       function countByStage(tasks) {
@@ -365,6 +405,9 @@
       }
 
       function render() {
+        const zh = isZh();
+        document.documentElement.lang = locale;
+        const STAGES = getStages();
         if (typeof state.overrideBg === 'string' && state.overrideBg.trim()) {
           appRoot.style.setProperty('--card-bg', state.overrideBg.trim());
         } else {
@@ -376,13 +419,25 @@
           appRoot.style.removeProperty('--card-accent');
         }
 
-        boardPill.textContent = String(state.boardTitle || 'SPRINT BOARD');
+        const defaultBoard = zh ? '冲刺看板' : 'SPRINT BOARD';
+        boardPill.textContent =
+          typeof state.boardTitle === 'string' &&
+          state.boardTitle.trim() &&
+          state.boardTitle !== 'SPRINT BOARD' &&
+          state.boardTitle !== '冲刺看板'
+            ? state.boardTitle
+            : defaultBoard;
         prioBtn.textContent = selectedPriority;
         prioBtn.dataset.prio = selectedPriority;
+        prioBtn.title = zh ? '切换优先级' : 'Cycle priority';
+        taskInput.placeholder = zh ? '新增看板任务…' : 'Add kanban task…';
+        addSubmitBtn.textContent = zh ? '+ 添加' : '+ Add';
 
         const tasks = normalizeTasks(state.tasks);
         const counts = countByStage(tasks);
-        countsPill.textContent = `Todo ${counts.todo} · Doing ${counts.doing} · Done ${counts.done}`;
+        countsPill.textContent = zh
+          ? `待办 ${counts.todo} · 进行中 ${counts.doing} · 已完成 ${counts.done}`
+          : `Todo ${counts.todo} · Doing ${counts.doing} · Done ${counts.done}`;
 
         boardEl.replaceChildren();
         for (let sIdx = 0; sIdx < STAGES.length; sIdx++) {
@@ -443,7 +498,7 @@
               backBtn.type = 'button';
               backBtn.className = 'mini-btn';
               backBtn.textContent = '←';
-              backBtn.title = '移至 ' + STAGES[sIdx - 1].label;
+              backBtn.title = (zh ? '移至 ' : 'Move to ') + STAGES[sIdx - 1].label;
               backBtn.addEventListener('click', () => moveTaskStage(task.id, prevStage));
               moveGroup.appendChild(backBtn);
             }
@@ -453,7 +508,7 @@
               fwdBtn.type = 'button';
               fwdBtn.className = 'mini-btn';
               fwdBtn.textContent = '→';
-              fwdBtn.title = '移至 ' + STAGES[sIdx + 1].label;
+              fwdBtn.title = (zh ? '移至 ' : 'Move to ') + STAGES[sIdx + 1].label;
               fwdBtn.addEventListener('click', () => moveTaskStage(task.id, nextStage));
               moveGroup.appendChild(fwdBtn);
             }
@@ -462,7 +517,7 @@
             delBtn.type = 'button';
             delBtn.className = 'mini-btn mini-btn-del';
             delBtn.textContent = '×';
-            delBtn.title = '移除任务';
+            delBtn.title = zh ? '移除任务' : 'Delete task';
             delBtn.addEventListener('click', () => deleteTask(task.id));
 
             controls.appendChild(moveGroup);
@@ -479,10 +534,17 @@
           boardEl.appendChild(colEl);
         }
 
-        busStatus.textContent = lastBusText;
+        busStatus.textContent =
+          lastBusText || (zh ? '就绪' : 'Ready');
         busStatus.className = 'bus-status' + (lastBusTone ? ' ' + lastBusTone : '');
         const hidden = window.pulseHub ? window.pulseHub.isHidden() : false;
-        visBadge.textContent = hidden ? '已暂停' : '活跃中';
+        visBadge.textContent = hidden
+          ? zh
+            ? '已暂停'
+            : 'Paused'
+          : zh
+            ? '活跃中'
+            : 'Active';
       }
 
       prioBtn.addEventListener('click', () => {
@@ -501,13 +563,13 @@
           title,
           stage: 'todo',
           priority: selectedPriority,
-          tag: 'New',
+          tag: isZh() ? '新建' : 'New',
         };
         const nextTasks = [newTask, ...tasks];
         const counts = countByStage(nextTasks);
         taskInput.value = '';
         state = { ...state, tasks: nextTasks };
-        lastBusText = `新建任务 · ${title}`;
+        lastBusText = `${isZh() ? '新建任务 · ' : 'New task · '}${title}`;
         lastBusTone = '';
         render();
         window.pulseHub?.updateState({ tasks: nextTasks });
@@ -520,6 +582,9 @@
 
       if (window.pulseHub) {
         state = window.pulseHub.getState() || {};
+        if (typeof window.pulseHub.getLocale === 'function') {
+          locale = window.pulseHub.getLocale();
+        }
         if (state.defaultPriority === 'P0' || state.defaultPriority === 'P1' || state.defaultPriority === 'P2') {
           selectedPriority = state.defaultPriority;
         }
@@ -528,13 +593,22 @@
           render();
         });
         window.pulseHub.onTokens(() => render());
+        if (typeof window.pulseHub.onLocale === 'function') {
+          window.pulseHub.onLocale((nextLocale) => {
+            if (nextLocale === 'zh-CN' || nextLocale === 'en-US') {
+              locale = nextLocale;
+              lastBusText = null;
+              render();
+            }
+          });
+        }
         window.pulseHub.onVisibility(() => render());
         window.pulseHub.onActionResult((res) => {
           if (res && res.ok) {
-            lastBusText = '✓ 看板状态已同步';
+            lastBusText = isZh() ? '✓ 看板已同步' : '✓ Board synced';
             lastBusTone = 'ok';
           } else {
-            lastBusText = `✕ ${res?.error === 'cancelled' ? '已取消' : res?.error || '已取消'}`;
+            lastBusText = `✕ ${res?.error === 'cancelled' ? (isZh() ? '已取消' : 'Cancelled') : res?.error || (isZh() ? '已取消' : 'Cancelled')}`;
             lastBusTone = '';
           }
           render();

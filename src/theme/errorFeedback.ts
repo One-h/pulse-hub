@@ -1,3 +1,5 @@
+import { getCurrentLocale, getDictionary, type ResolvedLocale } from '../i18n';
+
 export interface ErrorFeedback {
   summary: string;
   suggestion: string;
@@ -61,10 +63,15 @@ export function looksLikeTechnicalJargon(message: string): boolean {
   return TECHNICAL_JARGON_PATTERNS.some((pattern) => pattern.test(message));
 }
 
-function inferSuggestion(rawMessage: string, explicitSuggestion?: string): string {
+function inferSuggestion(
+  rawMessage: string,
+  explicitSuggestion?: string,
+  locale: ResolvedLocale = getCurrentLocale(),
+): string {
   if (explicitSuggestion) {
     return explicitSuggestion;
   }
+  const ef = getDictionary(locale).errorFeedback;
   const lower = rawMessage.toLowerCase();
   if (
     lower.includes('econnrefused') ||
@@ -73,13 +80,13 @@ function inferSuggestion(rawMessage: string, explicitSuggestion?: string): strin
     lower.includes('fetch') ||
     lower.includes('connect')
   ) {
-    return '请检查网络连接或确认本地服务已启动后重试。';
+    return ef.networkSuggestion;
   }
   if (lower.includes('timeout') || lower.includes('timed out') || lower.includes('超时')) {
-    return '请求响应超时，请稍后重试。';
+    return ef.timeoutSuggestion;
   }
   if (lower.includes('401') || lower.includes('403') || lower.includes('unauthorized') || lower.includes('token') || lower.includes('密钥') || lower.includes('secret')) {
-    return '权限校验未通过，请检查令牌或密钥配置。';
+    return ef.authSuggestion;
   }
   if (
     lower.includes('serde') ||
@@ -88,15 +95,15 @@ function inferSuggestion(rawMessage: string, explicitSuggestion?: string): strin
     lower.includes('parse') ||
     lower.includes('json')
   ) {
-    return '输入格式或配置不完整，请核对填写内容后重试。';
+    return ef.validationSuggestion;
   }
   if (lower.includes('permission') || lower.includes('denied') || lower.includes('whitelist') || lower.includes('allow')) {
-    return '缺少所需权限，请在卡片权限设置中确认授权。';
+    return ef.permissionSuggestion;
   }
   if (lower.includes('worker') || lower.includes('canvas') || lower.includes('sandbox')) {
-    return '卡片运行出现异常，请点击卡片重试或重新打开。';
+    return ef.runtimeSuggestion;
   }
-  return '请检查当前操作设置后重试；若持续出现，可展开详情协助排查。';
+  return ef.genericSuggestion;
 }
 
 /**
@@ -107,10 +114,14 @@ export function formatErrorFeedback(
   summary: string,
   rawError?: unknown,
   explicitSuggestion?: string,
+  locale: ResolvedLocale = getCurrentLocale(),
 ): ErrorFeedback {
   const technicalDetails = extractErrorMessage(rawError);
-  const safeSummary = looksLikeTechnicalJargon(summary) ? '操作未能完成' : summary.trim() || '操作未能完成';
-  const suggestion = inferSuggestion(technicalDetails, explicitSuggestion);
+  const ef = getDictionary(locale).errorFeedback;
+  const safeSummary = looksLikeTechnicalJargon(summary)
+    ? ef.fallbackSummary
+    : summary.trim() || ef.fallbackSummary;
+  const suggestion = inferSuggestion(technicalDetails, explicitSuggestion, locale);
 
   if (!technicalDetails) {
     return {
@@ -132,17 +143,18 @@ export function formatErrorFeedback(
  */
 export function normalizeErrorToastInput(
   message: string,
-  options?: { suggestion?: string; details?: unknown },
+  options?: { suggestion?: string; details?: unknown; locale?: ResolvedLocale },
 ): ErrorFeedback {
+  const locale = options?.locale ?? getCurrentLocale();
   if (options?.details !== undefined) {
-    return formatErrorFeedback(message, options.details, options.suggestion);
+    return formatErrorFeedback(message, options.details, options.suggestion, locale);
   }
   const colonIdx = message.search(/[：:]/);
   if (colonIdx > 0) {
     const prefix = message.slice(0, colonIdx).trim();
     const rest = message.slice(colonIdx + 1).trim();
     if (rest && (looksLikeTechnicalJargon(rest) || rest.length > 24)) {
-      return formatErrorFeedback(prefix, rest, options?.suggestion);
+      return formatErrorFeedback(prefix, rest, options?.suggestion, locale);
     }
     if (!looksLikeTechnicalJargon(message)) {
       return {
@@ -151,5 +163,10 @@ export function normalizeErrorToastInput(
       };
     }
   }
-  return formatErrorFeedback(message, looksLikeTechnicalJargon(message) ? message : undefined, options?.suggestion);
+  return formatErrorFeedback(
+    message,
+    looksLikeTechnicalJargon(message) ? message : undefined,
+    options?.suggestion,
+    locale,
+  );
 }

@@ -50,5 +50,35 @@
       "resultTarget": "state.standupDraft",
       "requiresConfirm": false
     }
-  ]
+  ],
+  "i18n": {
+    "zh-CN": {
+      "name": "每日研发简报",
+      "description": "一体式聚合多页签、核心指标、趋势图、状态总览、待办清单与动态日志。",
+      "actions": {
+        "generate_standup": "生成今日站会播报"
+      },
+      "configSchema": {
+        "engineerName": { "label": "开发者名称" },
+        "focusTargetMin": { "label": "每日专注目标 (分钟)" },
+        "overrideBg": { "label": "背景色覆盖" },
+        "overrideAccent": { "label": "强调色覆盖" },
+        "overrideBorder": { "label": "边框色覆盖" }
+      }
+    },
+    "en-US": {
+      "name": "Daily Dev Briefing",
+      "description": "Unified view combining tabs, KPIs, trendlines, status overview, checklist, and activity feed.",
+      "actions": {
+        "generate_standup": "Generate Daily Standup"
+      },
+      "configSchema": {
+        "engineerName": { "label": "Developer Name" },
+        "focusTargetMin": { "label": "Daily Focus Goal (min)" },
+        "overrideBg": { "label": "Background Color Override" },
+        "overrideAccent": { "label": "Accent Color Override" },
+        "overrideBorder": { "label": "Border Color Override" }
+      }
+    }
+  }
 }

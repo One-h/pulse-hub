@@ -3,10 +3,12 @@ export interface CompiledLogicModule {
     event: unknown,
     state: Record<string, unknown>,
     config: Record<string, unknown>,
+    meta?: { locale?: string },
   ) => unknown;
   toContext?: (
     state: Record<string, unknown>,
     config: Record<string, unknown>,
+    meta?: { locale?: string },
   ) => unknown;
 }
 

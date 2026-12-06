@@ -188,6 +188,7 @@ mod tests {
             config_schema: json!({}),
             actions: vec![],
             notification_presets: vec![],
+            i18n: None,
             allow_ai_read: true,
         }
     }

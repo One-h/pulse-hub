@@ -17,6 +17,7 @@ function runAgentRadarLogic(
   event: BusEvent,
   state: Record<string, unknown>,
   config: Record<string, unknown>,
+  meta?: { locale?: 'zh-CN' | 'en-US' },
 ): Promise<Record<string, unknown>> {
   return new Promise((resolve, reject) => {
     const transformed = transformLogicSource(logicCode);
@@ -30,7 +31,7 @@ function runAgentRadarLogic(
           '"use strict";\\n' + ${JSON.stringify(transformed)} + '\\nreturn onEvent;'
         );
         const onEvent = factory(undefined, undefined, undefined, undefined, undefined, undefined, undefined);
-        const nextState = onEvent(${JSON.stringify(event)}, ${JSON.stringify(state)}, ${JSON.stringify(config)});
+        const nextState = onEvent(${JSON.stringify(event)}, ${JSON.stringify(state)}, ${JSON.stringify(config)}, ${JSON.stringify(meta ?? {})});
         parentPort.postMessage({ ok: true, nextState });
       } catch (err) {
         parentPort.postMessage({ ok: false, error: err && err.message ? err.message : String(err) });
@@ -147,46 +148,81 @@ describe('L1/L2: com.pulsehub.agent-radar Widget Package, Logic Reduction & Rich
   it('renders cleanly across all 4 Design Token themes in SchemaCard', async () => {
     const baseTs = 1_765_000_000_000;
     const defaults = extractConfigDefaults(manifest.configSchema);
-    const samples = buildSampleEventsForWidget('com.pulsehub.agent-radar', baseTs);
-    let state: Record<string, unknown> = {};
+    const samples = buildSampleEventsForWidget('com.pulsehub.agent-radar', baseTs, 'zh-CN');
+    let zhState: Record<string, unknown> = {};
     for (const ev of samples) {
-      state = await runAgentRadarLogic(logicJs, ev, state, defaults);
+      zhState = await runAgentRadarLogic(logicJs, ev, zhState, defaults, { locale: 'zh-CN' });
     }
 
     for (const theme of THEME_LIST) {
       const html = renderToStaticMarkup(
         React.createElement(SchemaCard, {
-          title: manifest.name,
-          state,
+          title: '本地 AI Agent 任务雷达',
+          state: zhState,
           permissions: manifest.permissions,
         }),
       );
       expect(theme.id).toBeTruthy();
-      expect(html).toContain('Local AI Agent Monitor');
-      expect(html).toContain('执行中 (Running)');
-      expect(html).toContain('待回复 (Waiting)');
-      expect(html).toContain('在线引擎 (Active)');
+      expect(html).toContain('本地 AI Agent 任务雷达');
+      expect(html).toContain('执行中');
+      expect(html).toContain('待回复');
+      expect(html).toContain('在线引擎');
+      expect(html).not.toContain('执行中 (Running)');
       expect(html).toContain('Claude Code');
       expect(html).toContain('Codex');
       expect(html).toContain('AGY');
       expect(html).toContain('OpenCode');
-      expect(html).toContain('总览 (Overview)');
-      expect(html).toContain('接入说明 (Hooks)');
+      expect(html).toContain('总览');
+      expect(html).toContain('接入说明');
     }
 
+    const enState = await runAgentRadarLogic(
+      logicJs,
+      { topic: 'agent.tasks.status', payload: {}, ts: baseTs + 9_000, source: 'ui:locale' },
+      zhState,
+      defaults,
+      { locale: 'en-US' },
+    );
+    expect(enState.title).toBe('Local AI Agent Monitor');
+    expect(JSON.stringify(enState)).not.toMatch(/[\u4e00-\u9fff]/);
+    const enHtml = renderToStaticMarkup(
+      React.createElement(SchemaCard, {
+        title: manifest.name,
+        state: enState,
+        permissions: manifest.permissions,
+      }),
+    );
+    expect(enHtml).toContain('Running');
+    expect(enHtml).toContain('Waiting');
+    expect(enHtml).toContain('Overview');
+    expect(enHtml).toContain('Hooks');
+
     // Verify Waiting tab & Hooks tab render cleanly when selected as defaultTab
-    const cloned = structuredClone(state) as { blocks: SchemaBlock[] };
+    const clonedEn = structuredClone(enState) as { blocks: SchemaBlock[] };
+    const enTabsBlock = clonedEn.blocks[1] as TabsBlock;
+    enTabsBlock.defaultTab = 'waiting';
+    const waitingEnHtml = renderToStaticMarkup(
+      React.createElement(SchemaCard, {
+        title: manifest.name,
+        state: clonedEn,
+        permissions: manifest.permissions,
+      }),
+    );
+    expect(waitingEnHtml).toContain('Approve Bash test run');
+    expect(waitingEnHtml).toContain('Review patch diff');
+
+    const cloned = structuredClone(zhState) as { blocks: SchemaBlock[] };
     const tabsBlock = cloned.blocks[1] as TabsBlock;
     tabsBlock.defaultTab = 'waiting';
     const waitingHtml = renderToStaticMarkup(
       React.createElement(SchemaCard, {
-        title: manifest.name,
+        title: '本地 AI Agent 任务雷达',
         state: cloned,
         permissions: manifest.permissions,
       }),
     );
-    expect(waitingHtml).toContain('Approve Bash test run');
-    expect(waitingHtml).toContain('Review patch diff');
+    expect(waitingHtml).toContain('批准 Bash 测试执行');
+    expect(waitingHtml).toContain('审查补丁差异');
 
     tabsBlock.defaultTab = 'hooks';
     const hooksHtml = renderToStaticMarkup(

@@ -7,11 +7,13 @@ import type {
   NotificationHistoryEntry,
   NotificationRule,
   NotificationSettings,
+  ResolvedLocale,
   RuntimeInfo,
   TopicSummary,
   WidgetBundleDto,
   WidgetPackage,
 } from '../../generated/protocol';
+import { getDictionary } from '../../i18n';
 import type { AgentPreference, DetectedAcpAgent } from '../../theme/agentConfig';
 import type { EdgeHotkeysStatus } from '../../theme/desktopConfig';
 import type { DesignTokens, ThemeId } from '../../theme/tokens';
@@ -97,7 +99,10 @@ export interface SettingsTabContext extends SettingsModalProps {
 export interface SettingsTabDescriptor {
   id: SettingsTab;
   label: string;
-  getBadge?: (props: SettingsModalProps) => { count: number; ariaLabel: string } | null;
+  getBadge?: (
+    props: SettingsModalProps,
+    locale?: ResolvedLocale,
+  ) => { count: number; ariaLabel: string } | null;
   render: (ctx: SettingsTabContext) => React.ReactNode;
 }
 
@@ -120,5 +125,5 @@ export async function copyMcpConfigToClipboard(
     2,
   );
   await navigator.clipboard.writeText(cfg);
-  onNotify('已复制本地 MCP Server 配置');
+  onNotify(getDictionary().debugTab.copiedMcpToast);
 }

@@ -7,6 +7,7 @@ import { panViewport, toCssTransform, zoomViewportAt } from '../src/canvas-runti
 import { BottomDock } from '../src/components/BottomDock';
 import { HybridCanvas, isCanvasPanTarget } from '../src/components/HybridCanvas';
 import type { WidgetBundleDto } from '../src/generated/protocol';
+import { I18nProvider } from '../src/i18n';
 import { THEMES } from '../src/theme/tokens';
 
 function makeFakeElement(classes: string[]): EventTarget {
@@ -165,27 +166,31 @@ describe('L1: Canvas Stage Pointer Pass-Through, Unified Default Pan & Dock Cont
     expect(spacePanHtml).toContain('data-canvas-mode="space-pan"');
 
     const dockDefaultHtml = renderToStaticMarkup(
-      React.createElement(BottomDock, {
-        viewport: { offsetX: 0, offsetY: 0, scale: 1 },
-        marqueeMode: false,
-        selectedCount: 0,
-        canvases: [{ id: 'default', name: '默认画布', sortOrder: 0 }],
-        activeCanvasId: 'default',
-        bundles: [],
-        galleryBusyId: null,
-        onViewportChange: vi.fn(),
-        onToggleMarqueeMode: vi.fn(),
-        onResetViewport: vi.fn(),
-        onAutoLayout: vi.fn(),
-        onSelectCanvas: vi.fn(),
-        onCreateCanvas: vi.fn(),
-        onRenameCanvas: vi.fn(),
-        onDeleteCanvas: vi.fn(),
-        onAddWidgetToCanvas: vi.fn(),
-        onRemoveWidgetFromCanvas: vi.fn(),
-        onInstallBuiltinWidget: vi.fn().mockResolvedValue(undefined),
-        onInstallAllBuiltinWidgets: vi.fn().mockResolvedValue(undefined),
-      }),
+      React.createElement(
+        I18nProvider,
+        { locale: 'zh-CN' },
+        React.createElement(BottomDock, {
+          viewport: { offsetX: 0, offsetY: 0, scale: 1 },
+          marqueeMode: false,
+          selectedCount: 0,
+          canvases: [{ id: 'default', name: '默认画布', sortOrder: 0 }],
+          activeCanvasId: 'default',
+          bundles: [],
+          galleryBusyId: null,
+          onViewportChange: vi.fn(),
+          onToggleMarqueeMode: vi.fn(),
+          onResetViewport: vi.fn(),
+          onAutoLayout: vi.fn(),
+          onSelectCanvas: vi.fn(),
+          onCreateCanvas: vi.fn(),
+          onRenameCanvas: vi.fn(),
+          onDeleteCanvas: vi.fn(),
+          onAddWidgetToCanvas: vi.fn(),
+          onRemoveWidgetFromCanvas: vi.fn(),
+          onInstallBuiltinWidget: vi.fn().mockResolvedValue(undefined),
+          onInstallAllBuiltinWidgets: vi.fn().mockResolvedValue(undefined),
+        }),
+      ),
     );
     expect(dockDefaultHtml).toContain('data-canvas-marquee-toggle="true"');
     expect(dockDefaultHtml).toContain('aria-pressed="false"');

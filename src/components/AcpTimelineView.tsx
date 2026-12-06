@@ -9,6 +9,7 @@ import {
   isToolRunningStatus,
   type AcpSessionRuntimeState,
 } from '../canvas-runtime/acpSessionTimeline';
+import { getDictionary, useI18n, type LocaleDictionary } from '../i18n';
 
 export interface AcpTimelineViewProps {
   sessionId: string;
@@ -28,20 +29,16 @@ export interface AcpTimelineViewProps {
   onRemoveQueuedPrompt: (sessionId: string, index: number) => void;
 }
 
-const PERMISSION_DECISION_LABEL: Record<AcpPermissionDecision, string> = {
-  allow_once: '已允许一次',
-  allow_session: '已本会话允许',
-  reject: '已拒绝',
-};
-
-function formatToolStepStatusLabel(status: string): string {
-  const s = status.trim().toLowerCase();
-  if (isToolRunningStatus(s)) return '执行中';
-  if (s === 'completed' || s === 'done' || s === 'succeeded' || s === 'ok') return '完成';
-  if (s === 'cancelled' || s === 'canceled') return '已取消';
-  if (s === 'rejected') return '已拒绝';
-  if (isToolFailedStatus(s)) return '失败';
-  return status || '完成';
+function formatToolStepStatusLabel(status: string, s: LocaleDictionary['acpSession']): string {
+  const norm = status.trim().toLowerCase();
+  if (isToolRunningStatus(norm)) return s.toolStepStatuses.running;
+  if (norm === 'completed' || norm === 'done' || norm === 'succeeded' || norm === 'ok') {
+    return s.toolStepStatuses.completed;
+  }
+  if (norm === 'cancelled' || norm === 'canceled') return s.toolStepStatuses.cancelled;
+  if (norm === 'rejected') return s.toolStepStatuses.rejected;
+  if (isToolFailedStatus(norm)) return s.toolStepStatuses.failed;
+  return status || s.toolStepStatuses.completed;
 }
 
 export const AcpTimelineView: React.FC<AcpTimelineViewProps> = ({
@@ -57,14 +54,19 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = ({
   onRunQueuedPrompt,
   onRemoveQueuedPrompt,
 }) => {
+  const { resolvedLocale, t } = useI18n();
+  const s = (t ?? getDictionary()).acpSession;
   const [draft, setDraft] = useState('');
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
-  const engineMeta = useMemo(() => getAcpEngineMeta(engine), [engine]);
+  const engineMeta = useMemo(() => getAcpEngineMeta(engine, resolvedLocale), [engine, resolvedLocale]);
   const dirName = useMemo(() => extractCwdName(cwd), [cwd]);
-  const blocks = useMemo(() => groupTimelineItems(runtime.items), [runtime.items]);
+  const blocks = useMemo(
+    () => groupTimelineItems(runtime.items, resolvedLocale),
+    [resolvedLocale, runtime.items],
+  );
   const hasPendingPermission = useMemo(() => getPendingPermissions(runtime).length > 0, [runtime]);
 
   useEffect(() => {
@@ -102,14 +104,14 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = ({
   const isRunning = runtime.status === 'running';
   const isWaiting = runtime.status === 'waiting';
   const inputPlaceholder = isRunning
-    ? '执行中，继续输入将自动排队…'
+    ? s.placeholderRunning
     : isWaiting
       ? hasPendingPermission
-        ? '可先补充说明或直接点上方授权按钮…'
-        : '直接输入回复即可继续…'
-      : `向 ${engineMeta.shortLabel} 发送指令…`;
+        ? s.placeholderPermission
+        : s.placeholderWaiting
+      : s.placeholderIdle(engineMeta.shortLabel);
 
-  const submitLabel = isRunning ? '排队' : isWaiting ? '回复' : '发送';
+  const submitLabel = isRunning ? s.submitQueue : isWaiting ? s.submitReply : s.submitSend;
 
   return (
     <div
@@ -134,7 +136,7 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = ({
             <strong>
               {engineMeta.label} · {dirName}
             </strong>
-            <span>工作区已就绪，在下方输入指令即可并发执行。</span>
+            <span>{s.emptyHint}</span>
           </div>
         ) : (
           blocks.map((block) => {
@@ -166,10 +168,12 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = ({
                   >
                     <span className="acp-collapse-main">
                       <span>💭</span>
-                      <span className="acp-collapse-label">思考过程 · {block.preview}</span>
+                      <span className="acp-collapse-label">
+                        {s.thoughtGroupPrefix(block.preview)}
+                      </span>
                     </span>
                     <span className="acp-collapse-meta">
-                      <span>{block.lineCount} 行</span>
+                      <span>{s.thoughtLinesCount(block.lineCount)}</span>
                       <span>{expanded ? '▾' : '▸'}</span>
                     </span>
                   </button>
@@ -193,7 +197,7 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = ({
                       <span className="acp-collapse-label">{block.summaryText}</span>
                     </span>
                     <span className="acp-collapse-meta">
-                      <span>{block.steps.length} 步</span>
+                      <span>{s.toolStepsCount(block.steps.length)}</span>
                       <span>{expanded ? '▾' : '▸'}</span>
                     </span>
                   </button>
@@ -220,7 +224,7 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = ({
                               </div>
                             </div>
                             <span className="acp-tool-step-status">
-                              {formatToolStepStatusLabel(step.status)}
+                              {formatToolStepStatusLabel(step.status, s)}
                             </span>
                           </div>
                         );
@@ -233,7 +237,7 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = ({
 
             if (block.kind === 'permission') {
               const resolvedLabel = block.resolution
-                ? PERMISSION_DECISION_LABEL[block.resolution]
+                ? s.permissionDecisions[block.resolution]
                 : null;
               return (
                 <div
@@ -241,7 +245,7 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = ({
                   className={`acp-permission-box ${resolvedLabel ? 'is-resolved' : ''}`}
                 >
                   <div className="acp-permission-head">
-                    <span>{resolvedLabel ? `✓ ${resolvedLabel}` : '⚠ 需要确认权限'}</span>
+                    <span>{resolvedLabel ? `✓ ${resolvedLabel}` : s.permissionRequired}</span>
                   </div>
                   <div className="acp-permission-title">{block.title}</div>
                   {!resolvedLabel && block.rawInputSummary && mode === 'focus' && (
@@ -256,7 +260,7 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = ({
                           void onRespondPermission(sessionId, block.requestId, 'allow_once')
                         }
                       >
-                        允许一次
+                        {s.allowOnce}
                       </button>
                       <button
                         type="button"
@@ -265,7 +269,7 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = ({
                           void onRespondPermission(sessionId, block.requestId, 'allow_session')
                         }
                       >
-                        本会话允许
+                        {s.allowSession}
                       </button>
                       <button
                         type="button"
@@ -274,7 +278,7 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = ({
                           void onRespondPermission(sessionId, block.requestId, 'reject')
                         }
                       >
-                        拒绝
+                        {s.reject}
                       </button>
                     </div>
                   )}
@@ -287,7 +291,7 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = ({
                 <div className="acp-error-summary">{block.summary}</div>
                 <div className="acp-error-hint">{block.hint}</div>
                 <details className="acp-error-details">
-                  <summary>技术详情</summary>
+                  <summary>{s.technicalDetails}</summary>
                   <pre>{block.detail}</pre>
                 </details>
               </div>
@@ -298,10 +302,10 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = ({
 
       <div className="acp-composer-wrap">
         {runtime.queuedPrompts.length > 0 && (
-          <div className="acp-queue-list" aria-label="排队中的指令">
+          <div className="acp-queue-list" aria-label={s.queueAria}>
             {runtime.queuedPrompts.map((queued, idx) => (
               <div key={`${idx}-${queued.slice(0, 12)}`} className="acp-queue-item">
-                <span className="acp-queue-tag">排队 #{idx + 1}</span>
+                <span className="acp-queue-tag">{s.queueTag(idx + 1)}</span>
                 <span className="acp-queue-text" title={queued}>
                   {queued}
                 </span>
@@ -309,7 +313,7 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = ({
                   <button
                     type="button"
                     className="acp-queue-run"
-                    title="立即发送排队指令"
+                    title={s.runQueuedTitle}
                     onClick={() => void onRunQueuedPrompt(sessionId, idx)}
                   >
                     ▶
@@ -318,7 +322,7 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = ({
                 <button
                   type="button"
                   className="acp-queue-remove"
-                  title="移除排队指令"
+                  title={s.removeQueuedTitle}
                   onClick={() => onRemoveQueuedPrompt(sessionId, idx)}
                 >
                   ✕
@@ -335,7 +339,7 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = ({
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             placeholder={inputPlaceholder}
-            aria-label={`${engineMeta.label} 会话输入框`}
+            aria-label={s.inputAria(engineMeta.label)}
           />
           {isRunning && (
             <button
@@ -343,7 +347,7 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = ({
               className="acp-cancel-btn"
               onClick={() => void onCancelTurn(sessionId)}
             >
-              取消
+              {s.cancelBtn}
             </button>
           )}
           <button

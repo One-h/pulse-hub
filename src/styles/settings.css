@@ -111,6 +111,8 @@
   border-radius: 999px;
   background: var(--ph-accent-soft);
   color: var(--ph-accent);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .theme-option-desc {
@@ -155,7 +157,7 @@
 }
 
 .modal-card-settings {
-  width: 650px;
+  width: 720px;
   height: min(600px, 82vh);
   max-height: 82vh;
 }

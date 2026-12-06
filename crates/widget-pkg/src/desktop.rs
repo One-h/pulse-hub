@@ -46,13 +46,21 @@ impl EdgeDirection {
         }
     }
 
-    pub fn label_zh(self) -> &'static str {
-        match self {
-            Self::Left => "左边缘",
-            Self::Right => "右边缘",
-            Self::Top => "上边缘",
-            Self::Bottom => "下边缘",
+    pub fn label(self, locale: ResolvedLocale) -> &'static str {
+        match (locale, self) {
+            (ResolvedLocale::ZhCn, Self::Left) => "左边缘",
+            (ResolvedLocale::ZhCn, Self::Right) => "右边缘",
+            (ResolvedLocale::ZhCn, Self::Top) => "上边缘",
+            (ResolvedLocale::ZhCn, Self::Bottom) => "下边缘",
+            (ResolvedLocale::EnUs, Self::Left) => "Left Edge",
+            (ResolvedLocale::EnUs, Self::Right) => "Right Edge",
+            (ResolvedLocale::EnUs, Self::Top) => "Top Edge",
+            (ResolvedLocale::EnUs, Self::Bottom) => "Bottom Edge",
         }
+    }
+
+    pub fn label_zh(self) -> &'static str {
+        self.label(ResolvedLocale::ZhCn)
     }
 
     pub fn default_hotkey(self) -> &'static str {
@@ -187,6 +195,72 @@ impl EdgeSummonConfig {
     }
 }
 
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+pub enum LocalePreference {
+    #[serde(rename = "system")]
+    #[default]
+    System,
+    #[serde(rename = "zh-CN")]
+    ZhCn,
+    #[serde(rename = "en-US")]
+    EnUs,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+pub enum ResolvedLocale {
+    #[serde(rename = "zh-CN")]
+    ZhCn,
+    #[serde(rename = "en-US")]
+    EnUs,
+}
+
+impl ResolvedLocale {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::ZhCn => "zh-CN",
+            Self::EnUs => "en-US",
+        }
+    }
+
+    pub fn is_zh(self) -> bool {
+        matches!(self, Self::ZhCn)
+    }
+}
+
+pub fn parse_locale_hint(raw: &str) -> ResolvedLocale {
+    let normalized = raw.trim().replace('_', "-").to_ascii_lowercase();
+    if normalized.starts_with("zh") {
+        ResolvedLocale::ZhCn
+    } else {
+        ResolvedLocale::EnUs
+    }
+}
+
+pub fn detect_system_locale() -> ResolvedLocale {
+    for key in ["PULSE_HUB_LOCALE", "LC_ALL", "LC_MESSAGES", "LANG"] {
+        if let Ok(val) = std::env::var(key) {
+            let trimmed = val.trim();
+            if !trimmed.is_empty()
+                && !trimmed.eq_ignore_ascii_case("c")
+                && !trimmed.eq_ignore_ascii_case("posix")
+            {
+                return parse_locale_hint(trimmed);
+            }
+        }
+    }
+    ResolvedLocale::EnUs
+}
+
+impl LocalePreference {
+    pub fn resolve(self) -> ResolvedLocale {
+        match self {
+            Self::System => detect_system_locale(),
+            Self::ZhCn => ResolvedLocale::ZhCn,
+            Self::EnUs => ResolvedLocale::EnUs,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct DesktopSettings {
@@ -203,6 +277,8 @@ pub struct DesktopSettings {
     pub edge_summon: EdgeSummonConfig,
     #[serde(default = "default_max_active_html_sandboxes")]
     pub max_active_html_sandboxes: u32,
+    #[serde(default)]
+    pub locale: LocalePreference,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub default_cwd: Option<String>,
 }
@@ -218,6 +294,7 @@ impl Default for DesktopSettings {
             active_canvas_id: default_canvas_id(),
             edge_summon: EdgeSummonConfig::default(),
             max_active_html_sandboxes: default_max_active_html_sandboxes(),
+            locale: LocalePreference::System,
             default_cwd: None,
         }
     }
@@ -324,9 +401,15 @@ impl DesktopSettings {
         }
         self.edge_summon = self.edge_summon.normalized()?;
 
+        let resolved_locale = self.locale.resolve();
         let mut used_hotkeys: Vec<(&str, &str)> = Vec::new();
         if self.global_hotkey_enabled {
-            used_hotkeys.push(("主全局快捷键", self.global_hotkey.as_str()));
+            let main_label = if resolved_locale.is_zh() {
+                "主全局快捷键"
+            } else {
+                "Primary global shortcut"
+            };
+            used_hotkeys.push((main_label, self.global_hotkey.as_str()));
         }
         for dir in EdgeDirection::ALL {
             let slot = self.edge_summon.slot(dir);
@@ -335,14 +418,24 @@ impl DesktopSettings {
                     .iter()
                     .find(|(_, existing)| existing.eq_ignore_ascii_case(&slot.hotkey))
                 {
-                    return Err(WidgetPkgError::InvalidManifest(format!(
-                        "快捷键冲突：{}与{}不能使用相同组合键（{}）",
-                        dir.label_zh(),
-                        other_label,
-                        slot.hotkey
-                    )));
+                    let msg = if resolved_locale.is_zh() {
+                        format!(
+                            "快捷键冲突：{}与{}不能使用相同组合键（{}）",
+                            dir.label(resolved_locale),
+                            other_label,
+                            slot.hotkey
+                        )
+                    } else {
+                        format!(
+                            "Shortcut conflict: {} and {} cannot use the same hotkey ({})",
+                            dir.label(resolved_locale),
+                            other_label,
+                            slot.hotkey
+                        )
+                    };
+                    return Err(WidgetPkgError::InvalidManifest(msg));
                 }
-                used_hotkeys.push((dir.label_zh(), slot.hotkey.as_str()));
+                used_hotkeys.push((dir.label(resolved_locale), slot.hotkey.as_str()));
             }
         }
 
@@ -432,5 +525,44 @@ mod tests {
         disabled_no_conflict.edge_summon.left.enabled = false;
         disabled_no_conflict.edge_summon.left.hotkey = DEFAULT_GLOBAL_HOTKEY.into();
         assert!(disabled_no_conflict.normalized().is_ok());
+    }
+
+    #[test]
+    fn normalizes_locale_and_falls_back_for_legacy_settings() {
+        let legacy: DesktopSettings = serde_json::from_value(json!({
+            "alwaysOnTop": true,
+            "activeCanvasId": "default"
+        }))
+        .expect("legacy desktop settings without locale should deserialize");
+        assert_eq!(legacy.locale, LocalePreference::System);
+
+        let zh: DesktopSettings =
+            serde_json::from_value(json!({ "locale": "zh-CN" })).expect("zh-CN locale");
+        assert_eq!(zh.locale, LocalePreference::ZhCn);
+        assert_eq!(zh.locale.resolve(), ResolvedLocale::ZhCn);
+
+        let en: DesktopSettings =
+            serde_json::from_value(json!({ "locale": "en-US" })).expect("en-US locale");
+        assert_eq!(en.locale, LocalePreference::EnUs);
+        assert_eq!(en.locale.resolve(), ResolvedLocale::EnUs);
+
+        assert_eq!(parse_locale_hint("zh"), ResolvedLocale::ZhCn);
+        assert_eq!(parse_locale_hint("zh-Hans-CN"), ResolvedLocale::ZhCn);
+        assert_eq!(parse_locale_hint("zh_TW.UTF-8"), ResolvedLocale::ZhCn);
+        assert_eq!(parse_locale_hint("en-GB"), ResolvedLocale::EnUs);
+        assert_eq!(parse_locale_hint("fr-FR"), ResolvedLocale::EnUs);
+
+        let mut en_conflict = DesktopSettings {
+            locale: LocalePreference::EnUs,
+            ..DesktopSettings::default()
+        };
+        en_conflict.edge_summon.right.enabled = true;
+        en_conflict.edge_summon.right.hotkey = DEFAULT_GLOBAL_HOTKEY.into();
+        let err = en_conflict
+            .normalized()
+            .expect_err("expected hotkey conflict")
+            .to_string();
+        assert!(err.contains("Shortcut conflict"));
+        assert!(!err.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)));
     }
 }

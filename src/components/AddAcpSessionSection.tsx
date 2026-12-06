@@ -5,6 +5,7 @@ import {
   normalizeAcpEngineId,
 } from '../canvas-runtime/acpSessionTimeline';
 import type { CreateAcpSessionCardInput } from '../hooks/useAcpSessions';
+import { useI18n } from '../i18n';
 import type { DetectedAcpAgent } from '../theme/agentConfig';
 import '../styles/acp-session-card.css';
 
@@ -23,6 +24,8 @@ export const AddAcpSessionSection: React.FC<AddAcpSessionSectionProps> = ({
   onCreateSessionCard,
   onCreated,
 }) => {
+  const { resolvedLocale, t } = useI18n();
+  const s = t.acpSession;
   const [selectedEngine, setSelectedEngine] = useState<string>('claude');
   const [cwd, setCwd] = useState<string>(defaultCwd || '~/workspace/pulse-hub');
   const [cwdDirty, setCwdDirty] = useState(false);
@@ -52,13 +55,13 @@ export const AddAcpSessionSection: React.FC<AddAcpSessionSectionProps> = ({
   return (
     <form className="add-card-acp-section" onSubmit={(e) => void handleCreate(e)}>
       <div className="add-card-acp-head">
-        <span className="add-card-acp-title">新建多会话 Agent 卡片</span>
-        <span className="add-card-acp-subtitle">多引擎 · 独立工作目录并发执行</span>
+        <span className="add-card-acp-title">{s.addTitle}</span>
+        <span className="add-card-acp-subtitle">{s.addSubtitle}</span>
       </div>
 
-      <div className="add-card-acp-engines" role="radiogroup" aria-label="选择会话引擎">
+      <div className="add-card-acp-engines" role="radiogroup" aria-label={s.selectEngineAria}>
         {ACP_ENGINE_IDS.map((engineId) => {
-          const meta = getAcpEngineMeta(engineId);
+          const meta = getAcpEngineMeta(engineId, resolvedLocale);
           const detected = agents.find((a) => normalizeAcpEngineId(a.id) === engineId);
           const isSelected = selectedEngine === engineId;
           return (
@@ -71,7 +74,7 @@ export const AddAcpSessionSection: React.FC<AddAcpSessionSectionProps> = ({
               onClick={() => setSelectedEngine(engineId)}
             >
               <span>{meta.label}</span>
-              {detected?.installed && <span title="已检测到本地命令">●</span>}
+              {detected?.installed && <span title={s.installedBadgeTitle}>●</span>}
             </button>
           );
         })}
@@ -80,29 +83,30 @@ export const AddAcpSessionSection: React.FC<AddAcpSessionSectionProps> = ({
       <div className="add-card-acp-fields">
         <input
           type="text"
+          data-testid="acp-cwd-input"
           className="add-card-acp-input"
           value={cwd}
           onChange={(e) => {
             setCwdDirty(true);
             setCwd(e.target.value);
           }}
-          placeholder="工作目录路径（直接在该目录工作）"
-          aria-label="会话工作目录"
+          placeholder={s.cwdPlaceholder}
+          aria-label={s.cwdAria}
         />
         <input
           type="text"
           className="add-card-acp-input"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          placeholder="卡片名称（可选）"
-          aria-label="会话卡片名称"
+          placeholder={s.titlePlaceholder}
+          aria-label={s.titleAria}
         />
         <button
           type="submit"
           className="primary-btn"
           disabled={creating || !cwd.trim()}
         >
-          {creating ? '创建中…' : '+ 新建会话'}
+          {creating ? s.creatingBtn : s.createBtn}
         </button>
       </div>
     </form>

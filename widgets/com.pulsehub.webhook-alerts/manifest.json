@@ -62,5 +62,43 @@
         "highlightWidgetId": "com.pulsehub.webhook-alerts"
       }
     }
-  ]
+  ],
+  "i18n": {
+    "zh-CN": {
+      "name": "Webhook 与告警动态流",
+      "description": "结合本地服务健康检查与多主题推送，汇总构建进度与告警时间线。",
+      "configSchema": {
+        "maxItems": { "label": "最大展示条数" },
+        "overrideBg": { "label": "背景色覆盖" },
+        "overrideAccent": { "label": "强调色覆盖" },
+        "overrideBorder": { "label": "边框色覆盖" }
+      },
+      "notificationPresets": {
+        "webhook-alert-wildcard": {
+          "name": "Webhook 与告警推送直达提醒",
+          "description": "匹配重要系统告警事件，实时通知并高亮告警卡",
+          "title": "告警提醒 · {{title}}",
+          "body": "{{detail}} ({{topic}})"
+        }
+      }
+    },
+    "en-US": {
+      "name": "Webhook & Alert Feed",
+      "description": "Combines local service health checks with real-time notifications to aggregate CI builds and alerts.",
+      "configSchema": {
+        "maxItems": { "label": "Max Visible Items" },
+        "overrideBg": { "label": "Background Color Override" },
+        "overrideAccent": { "label": "Accent Color Override" },
+        "overrideBorder": { "label": "Border Color Override" }
+      },
+      "notificationPresets": {
+        "webhook-alert-wildcard": {
+          "name": "Webhook & Alert Push Notification",
+          "description": "Matches important alert events to send instant notifications and highlight the widget",
+          "title": "Alert · {{title}}",
+          "body": "{{detail}} ({{topic}})"
+        }
+      }
+    }
+  }
 }

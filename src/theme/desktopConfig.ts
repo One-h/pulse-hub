@@ -4,6 +4,12 @@ import type {
   EdgeSummonConfig,
   EdgeSummonSlot,
 } from '../generated/protocol';
+import {
+  DEFAULT_LOCALE_PREFERENCE,
+  getDictionary,
+  normalizeLocalePreference,
+  type ResolvedLocale,
+} from '../i18n';
 
 export interface HotkeyRuntimeStatus {
   registered: boolean;
@@ -117,6 +123,29 @@ export function createDefaultEdgeSummonConfig(): EdgeSummonConfig {
   };
 }
 
+export function getEdgeDirectionMeta(
+  dir: EdgeDirection,
+  locale?: ResolvedLocale,
+): {
+  label: string;
+  shortLabel: string;
+  glyph: string;
+  axisLabel: string;
+  defaultSizePercent: number;
+  defaultHotkey: string;
+  description: string;
+} {
+  const base = EDGE_DIRECTION_META[dir];
+  const loc = getDictionary(locale).edgeDirections[dir];
+  return {
+    ...base,
+    label: loc.label,
+    shortLabel: loc.shortLabel,
+    axisLabel: loc.axisLabel,
+    description: loc.description,
+  };
+}
+
 export const DEFAULT_DESKTOP_SETTINGS: DesktopSettings = {
   alwaysOnTop: false,
   framelessGlass: false,
@@ -126,6 +155,7 @@ export const DEFAULT_DESKTOP_SETTINGS: DesktopSettings = {
   activeCanvasId: 'default',
   edgeSummon: createDefaultEdgeSummonConfig(),
   maxActiveHtmlSandboxes: DEFAULT_MAX_ACTIVE_HTML_SANDBOXES,
+  locale: DEFAULT_LOCALE_PREFERENCE,
 };
 
 export const HOTKEY_PRESETS: HotkeyPreset[] = [
@@ -148,6 +178,15 @@ export const HOTKEY_PRESETS: HotkeyPreset[] = [
     description: '高兼容性备选组合',
   },
 ];
+
+export function getHotkeyPresets(locale?: ResolvedLocale): HotkeyPreset[] {
+  const dict = getDictionary(locale);
+  return HOTKEY_PRESETS.map((preset) => ({
+    ...preset,
+    description:
+      dict.hotkeys.presets[preset.id as keyof typeof dict.hotkeys.presets] ?? preset.description,
+  }));
+}
 
 function sanitizeEdgeSlot(
   dir: EdgeDirection,
@@ -186,29 +225,31 @@ export function sanitizeEdgeSummonConfig(
 
 export function findHotkeyConflict(
   settings: DesktopSettings,
+  locale?: ResolvedLocale,
 ): { edge: EdgeDirection | null; message: string } | null {
+  const dict = getDictionary(locale);
   const used = new Map<string, string>();
   if (settings.globalHotkeyEnabled) {
     const mainKey = settings.globalHotkey.trim().toLowerCase();
     if (!mainKey) {
-      return { edge: null, message: '主全局快捷键不能为空' };
+      return { edge: null, message: dict.hotkeys.primaryEmptyError };
     }
-    used.set(mainKey, '主全局快捷键');
+    used.set(mainKey, dict.hotkeys.primaryLabel);
   }
 
   for (const dir of EDGE_DIRECTIONS) {
     const slot = settings.edgeSummon[dir];
     if (!slot.enabled) continue;
     const key = slot.hotkey.trim().toLowerCase();
-    const label = EDGE_DIRECTION_META[dir].label;
+    const label = getEdgeDirectionMeta(dir, locale).label;
     if (!key) {
-      return { edge: dir, message: `${label}已启用，请设置有效快捷键` };
+      return { edge: dir, message: dict.hotkeys.edgeEmptyError(label) };
     }
     const existing = used.get(key);
     if (existing) {
       return {
         edge: dir,
-        message: `快捷键冲突：${label}与${existing}不能使用相同组合键（${slot.hotkey}）`,
+        message: dict.hotkeys.conflictError(label, existing, slot.hotkey),
       };
     }
     used.set(key, label);
@@ -238,6 +279,7 @@ export function loadPreviewDesktopSettings(): DesktopSettings {
             : DEFAULT_DESKTOP_SETTINGS.activeCanvasId,
         edgeSummon: sanitizeEdgeSummonConfig(parsed.edgeSummon),
         maxActiveHtmlSandboxes: normalizeMaxActiveHtmlSandboxes(parsed.maxActiveHtmlSandboxes),
+        locale: normalizeLocalePreference(parsed.locale),
         defaultCwd:
           typeof parsed.defaultCwd === 'string' && parsed.defaultCwd.trim()
             ? parsed.defaultCwd.trim()

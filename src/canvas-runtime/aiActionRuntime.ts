@@ -3,6 +3,13 @@ import type {
   WidgetManifest,
   WidgetPackage,
 } from '../generated/protocol';
+import {
+  getCurrentLocale,
+  getDictionary,
+  resolveWidgetActionLabel,
+  resolveWidgetName,
+  type ResolvedLocale,
+} from '../i18n';
 import { resolveWidgetConfig } from './configSchema';
 
 const CWD_CONFIG_KEYS = [
@@ -704,9 +711,13 @@ function buildPreviewResponseText(
   action: ActionSpec,
   cwd: string,
   state: Record<string, unknown>,
+  locale: ResolvedLocale = getCurrentLocale(),
 ): string {
+  const ai = getDictionary(locale).aiActions;
+  const widgetDisplayName = resolveWidgetName(pkg.manifest, locale);
+  const actionDisplayLabel = resolveWidgetActionLabel(pkg.manifest, action, locale);
   const widgetId = pkg.manifest.id.toLowerCase();
-  const actionMeta = `${action.id} ${action.label}`.toLowerCase();
+  const actionMeta = `${action.id} ${action.label} ${actionDisplayLabel}`.toLowerCase();
 
   if (
     widgetId.includes('quick-scratchpad') ||
@@ -732,12 +743,9 @@ function buildPreviewResponseText(
     const todos =
       sourceLines.length > 0
         ? sourceLines.map((line, i) => `- [ ] **[P${Math.min(i, 2)}]** ${line}`)
-        : [
-            '- [ ] **[P0]** 复核核心改动与校验脚本',
-            '- [ ] **[P1]** 补齐单测并验证 0 FPS 静止态',
-          ];
+        : ai.previewTodoFallback;
     return [
-      `### 待办清单（整理自「${active?.title ?? pkg.manifest.name}」）`,
+      ai.previewTodoHeading(active?.title ?? widgetDisplayName),
       ...todos,
     ].join('\n');
   }
@@ -753,13 +761,8 @@ function buildPreviewResponseText(
     const snippet =
       typeof state.latestSnippet === 'string'
         ? state.latestSnippet
-        : '推进核心交付与门禁验收';
-    return [
-      `### 今日站会播报 · ${cwd}`,
-      `- **昨日 / 已完成**：完成 ${doneTasks} 项任务，累计专注 ${focusMin} 分钟`,
-      `- **今日计划**：推进 ${openTasks} 项活跃事项，重点「${snippet}」`,
-      '- **状态与风险**：沙箱与静态 0 FPS 门禁正常，无阻塞项',
-    ].join('\n');
+        : ai.previewStandupSnippetFallback;
+    return ai.previewStandupLines(cwd, doneTasks, focusMin, openTasks, snippet).join('\n');
   }
 
   if (
@@ -772,22 +775,24 @@ function buildPreviewResponseText(
       : [];
     const branchRow = Array.isArray(state.metrics)
       ? (state.metrics as Array<{ label?: string; value?: string }>).find(
-          (m) => m.label === 'Branch',
+          (m) => m.label === 'Branch' || m.label === '分支',
         )
       : undefined;
-    const branch = branchRow?.value ?? 'main';
+    const branch =
+      branchRow?.value ??
+      (typeof state.branch === 'string' && state.branch.trim() ? state.branch : 'main');
     const fileBullets =
       items.length > 0
         ? items
             .slice(0, 5)
             .map((it) => `- \`${it.title ?? 'file'}\` (${it.detail ?? 'modified'})`)
             .join('\n')
-        : '- 工作区概览已结合实时状态核对';
+        : ai.previewGitNoItems;
     return [
-      `### 改动总结（${branch} · \`${cwd}\`）`,
+      ai.previewGitHeading(branch, cwd),
       fileBullets,
       '',
-      '### 建议 Commit',
+      ai.previewGitCommitHeading,
       '```text',
       `feat(widgets): update ${items[0]?.title ? items[0].title.split('/').pop() : 'workspace changes'}`,
       '```',
@@ -795,9 +800,9 @@ function buildPreviewResponseText(
   }
 
   return [
-    `### ${action.label}（\`${cwd}\`）`,
-    `- 卡片：\`${pkg.manifest.name}\``,
-    `- 状态摘要：已结合当前卡片上下文生成结构化结果，可一键复制或采纳回填。`,
+    `### ${actionDisplayLabel}（\`${cwd}\`）`,
+    ai.previewGenericCardLine(widgetDisplayName),
+    ai.previewGenericSummary,
   ].join('\n');
 }
 
@@ -862,14 +867,16 @@ export function executePreviewAiPromptStream(params: {
           fullText.slice(Math.ceil(fullText.length * 0.72)),
         ].filter((c) => c.length > 0);
 
+  const locale = getCurrentLocale();
+  const ai = getDictionary(locale).aiActions;
   const stepDelay = typeof mockCfg?.chunkDelayMs === 'number' ? mockCfg.chunkDelayMs : 45;
   const thought =
-    mockCfg?.thought ?? `正在基于 ${cwd} 分析当前卡片上下文…`;
+    mockCfg?.thought ?? ai.previewThought(cwd);
   const toolCall = mockCfg?.toolCall ?? {
     title:
       pkg.manifest.id.includes('git-status') || action.id.includes('summarize')
         ? `git diff (${cwd})`
-        : `读取卡片上下文 (${pkg.manifest.name})`,
+        : ai.previewReadContext(resolveWidgetName(pkg.manifest, locale)),
     status: 'completed',
   };
 

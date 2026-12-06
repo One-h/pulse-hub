@@ -33,5 +33,27 @@
       "overrideBorder": { "type": "string", "format": "color" }
     }
   },
-  "actions": []
+  "actions": [],
+  "i18n": {
+    "zh-CN": {
+      "name": "服务运维驾驶舱",
+      "description": "集成指标卡片、进度趋势、状态矩阵、表格日志、Markdown 与可持久化待办清单的运维面板。",
+      "configSchema": {
+        "clusterName": { "label": "集群名称" },
+        "overrideBg": { "label": "背景色覆盖" },
+        "overrideAccent": { "label": "强调色覆盖" },
+        "overrideBorder": { "label": "边框色覆盖" }
+      }
+    },
+    "en-US": {
+      "name": "Service Ops Cockpit",
+      "description": "Operations dashboard combining KPIs, progress bars, sparklines, status matrix, tables, logs, Markdown, and a persisted checklist.",
+      "configSchema": {
+        "clusterName": { "label": "Cluster Name" },
+        "overrideBg": { "label": "Background Color Override" },
+        "overrideAccent": { "label": "Accent Color Override" },
+        "overrideBorder": { "label": "Border Color Override" }
+      }
+    }
+  }
 }

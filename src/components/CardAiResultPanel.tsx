@@ -1,5 +1,6 @@
 import React from 'react';
 import type { CardAiRunState } from '../hooks/useCardAiActions';
+import { useI18n } from '../i18n';
 import '../styles/card-ai-action.css';
 import { useDeveloperMode } from '../theme/developerMode';
 import { MarkdownBlockView } from './SchemaCard';
@@ -31,25 +32,27 @@ export const CardAiResultPanel: React.FC<CardAiResultPanelProps> = ({
   onAdopt,
   onDismiss,
 }) => {
+  const { t } = useI18n();
+  const ai = t.aiActions;
   const isDevMode = useDeveloperMode(developerMode);
   const isRunning = run.status === 'running';
   const statusLabel =
     run.status === 'running'
-      ? '生成中…'
+      ? ai.resultStatus.running
       : run.status === 'completed'
         ? run.adopted
-          ? '已采纳'
-          : '已回填'
+          ? ai.resultStatus.adopted
+          : ai.resultStatus.applied
         : run.status === 'cancelled'
-          ? '已取消'
-          : '执行失败';
+          ? ai.resultStatus.cancelled
+          : ai.resultStatus.error;
 
   return (
     <section
       className="card-ai-panel"
       data-testid={`card-ai-panel-${run.widgetId}`}
       data-ai-status={run.status}
-      aria-label={`AI 动作结果：${run.label}`}
+      aria-label={ai.resultPanelAria(run.label)}
       onPointerDown={(e) => e.stopPropagation()}
       onWheel={(e) => e.stopPropagation()}
     >
@@ -65,7 +68,7 @@ export const CardAiResultPanel: React.FC<CardAiResultPanelProps> = ({
           <span className="card-ai-panel-title" title={run.label}>
             {run.label}
           </span>
-          <span className="card-ai-cwd-pill" title={`工作目录: ${run.cwd}`}>
+          <span className="card-ai-cwd-pill" title={ai.resultCwdTitle(run.cwd)}>
             {formatShortCwd(run.cwd)}
           </span>
         </div>
@@ -79,13 +82,13 @@ export const CardAiResultPanel: React.FC<CardAiResultPanelProps> = ({
               data-testid={`card-ai-panel-cancel-${run.widgetId}`}
               onClick={() => onCancel(run.widgetId)}
             >
-              取消
+              {t.common.cancel}
             </button>
           ) : (
             <button
               type="button"
               className="icon-btn"
-              aria-label="关闭 AI 结果"
+              aria-label={ai.resultCloseAria}
               data-testid={`card-ai-dismiss-${run.widgetId}`}
               onClick={() => onDismiss(run.widgetId)}
             >
@@ -107,12 +110,12 @@ export const CardAiResultPanel: React.FC<CardAiResultPanelProps> = ({
 
       <div className="card-ai-panel-body">
         {run.status === 'error' ? (
-          <div className="card-ai-error-box">{run.error || 'AI 动作执行失败'}</div>
+          <div className="card-ai-error-box">{run.error || ai.resultErrorFallback}</div>
         ) : run.text.trim().length > 0 ? (
           <MarkdownBlockView block={{ type: 'markdown', content: run.text }} />
         ) : (
           <div className="card-ai-phase-hint">
-            {run.phaseText || (isDevMode ? '正在调用 ACP 引擎…' : '正在调用 AI 助手…')}
+            {run.phaseText || (isDevMode ? ai.resultDevRunning : ai.resultSimpleRunning)}
           </div>
         )}
       </div>
@@ -124,7 +127,7 @@ export const CardAiResultPanel: React.FC<CardAiResultPanelProps> = ({
               ? run.resultTopic
                 ? `Topic: ${run.resultTopic}`
                 : `cwd: ${formatShortCwd(run.cwd)}`
-              : `目录: ${formatShortCwd(run.cwd)}`}
+              : ai.resultFooterDirPrefix(formatShortCwd(run.cwd))}
           </span>
           <div className="card-ai-footer-btns">
             {run.text.trim().length > 0 && (
@@ -135,7 +138,7 @@ export const CardAiResultPanel: React.FC<CardAiResultPanelProps> = ({
                   data-testid={`card-ai-copy-${run.widgetId}`}
                   onClick={() => onCopy(run.widgetId)}
                 >
-                  复制
+                  {ai.resultCopyBtn}
                 </button>
                 <button
                   type="button"
@@ -143,7 +146,7 @@ export const CardAiResultPanel: React.FC<CardAiResultPanelProps> = ({
                   data-testid={`card-ai-adopt-${run.widgetId}`}
                   onClick={() => onAdopt(run.widgetId)}
                 >
-                  {run.adopted ? '再次采纳' : '采纳'}
+                  {run.adopted ? ai.resultReAdoptBtn : ai.resultAdoptBtn}
                 </button>
               </>
             )}
@@ -152,7 +155,7 @@ export const CardAiResultPanel: React.FC<CardAiResultPanelProps> = ({
               className="card-ai-btn"
               onClick={() => onDismiss(run.widgetId)}
             >
-              收起
+              {ai.resultDismissBtn}
             </button>
           </div>
         </div>

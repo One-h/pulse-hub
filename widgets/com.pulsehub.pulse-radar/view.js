@@ -56,6 +56,10 @@ export function render(ctx, state, dt, meta) {
   const warnThreshold = typeof state?.warnThreshold === 'number' ? state.warnThreshold : 80;
   const showGrid = state?.showGrid !== false;
   const isAlert = state?.status === 'error' || value >= warnThreshold;
+  const isZh = typeof meta?.locale === 'string' && meta.locale.toLowerCase().startsWith('zh');
+  const pinLabel = isZh ? '固定 #' : 'PIN #';
+  const pointPrefix = isZh ? '点位 ' : 'PT ';
+  const defaultTitle = isZh ? '本机 CPU · 原生' : 'LOCAL CPU · NATIVE';
   const accent = state?.overrideAccent || (isAlert ? c.danger || '#fb7185' : c.accent || '#7c8cf8');
   const pinAccent = c.warning || '#fbbf24';
   const textPrimary = c.textPrimary || '#f3f4f6';
@@ -212,7 +216,7 @@ export function render(ctx, state, dt, meta) {
     const focusIdx = hoverIdx >= 0 ? hoverIdx : activePinned;
     const focusPt = pts[focusIdx];
     const isPinnedFocus = focusIdx === activePinned;
-    const prefix = isPinnedFocus ? 'PIN #' : '#';
+    const prefix = isPinnedFocus ? pinLabel : '#';
     const tooltipText = prefix + (focusIdx + 1) + ' · ' + focusPt.value.toFixed(1) + '%';
 
     ctx.font = '600 11px ' + fontMono;
@@ -246,7 +250,7 @@ export function render(ctx, state, dt, meta) {
 
   ctx.fillStyle = textMuted;
   ctx.font = '500 11px ' + fontMono;
-  ctx.fillText(String(state?.title || 'LOCAL CPU · NATIVE'), pad, pad + 11);
+  ctx.fillText(String(state?.title || defaultTitle), pad, pad + 11);
 
   if (activePinned >= 0 || hoverIdx >= 0) {
     ctx.save();
@@ -255,8 +259,8 @@ export function render(ctx, state, dt, meta) {
     ctx.fillStyle = activePinned >= 0 ? pinAccent : textMuted;
     const statusBadge =
       activePinned >= 0
-        ? 'PIN #' + (activePinned + 1) + ' · ' + pts[activePinned].value.toFixed(1) + '%'
-        : 'PT ' + (hoverIdx + 1) + '/' + pts.length;
+        ? pinLabel + (activePinned + 1) + ' · ' + pts[activePinned].value.toFixed(1) + '%'
+        : pointPrefix + (hoverIdx + 1) + '/' + pts.length;
     ctx.fillText(statusBadge, width - pad, pad + 11);
     ctx.restore();
   }

@@ -5,6 +5,36 @@
   "permissionSummary": "纯本地运行，操作前需确认",
   "sourceSummary": "Push (focus.timer / system.pulse) + Interactive HTML",
   "tokenNotes": "自动实时同步全套 --ph-* CSS Variables（主题切换零重载），支持 overrideBg / overrideAccent",
-  "highlights": ["互动日历", "待办保存", "快捷操作"],
+  "highlights": [
+    "互动日历",
+    "待办保存",
+    "快捷操作"
+  ],
+  "i18n": {
+    "zh-CN": {
+      "title": "日程计划助手",
+      "description": "内置轻量互动日历与每日待办清单。",
+      "sourceSummary": "推送事件 + 交互 HTML (focus.timer / system.pulse)",
+      "tokenNotes": "自动实时同步全套 --ph-* CSS 变量（主题切换零重载），支持背景色与强调色覆盖",
+      "highlights": [
+        "互动日历",
+        "待办保存",
+        "快捷操作"
+      ],
+      "permissionSummary": "纯本地运行，操作前需确认"
+    },
+    "en-US": {
+      "title": "Schedule Planner",
+      "description": "Interactive calendar with saved daily tasks.",
+      "sourceSummary": "Push (focus.timer / system.pulse) + Interactive HTML",
+      "tokenNotes": "Live-syncs all --ph-* CSS variables with zero reload plus overrideBg / overrideAccent",
+      "highlights": [
+        "Calendar",
+        "Saved Todos",
+        "Quick Sync"
+      ],
+      "permissionSummary": "Runs locally; confirms actions"
+    }
+  },
   "starter": false
 }

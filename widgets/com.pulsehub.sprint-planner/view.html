@@ -294,10 +294,10 @@
     <main class="main">
       <section class="cal-panel">
         <div class="panel-head">
-          <span>2026 · 12月</span>
+          <span id="calMonthLabel">2026 · 12月</span>
           <span id="themePill">obsidian</span>
         </div>
-        <div class="weekdays">
+        <div class="weekdays" id="weekdayRow">
           <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span>
         </div>
         <div class="cal-grid" id="calGrid"></div>
@@ -311,7 +311,7 @@
         <div class="task-list" id="taskList"></div>
         <form class="add-row" id="addTaskForm">
           <input class="add-input" id="addTaskInput" placeholder="新增日程…" maxlength="48" />
-          <button type="submit" class="add-btn" aria-label="添加日程">+</button>
+          <button type="submit" class="add-btn" id="addTaskBtn" aria-label="添加日程">+</button>
         </form>
       </section>
     </main>
@@ -324,24 +324,38 @@
 
   <script>
     (() => {
-      const DEFAULT_TASKS = {
-        '4': [
-          { id: 't-4-1', text: '架构评审与契约冻结', done: true },
-          { id: 't-4-2', text: 'Schema 导出校验', done: true },
-        ],
-        '6': [
-          { id: 't-6-1', text: '桌面组件联调与体验验收', done: true },
-          { id: 't-6-2', text: '多主题配色一致性检查', done: false },
-          { id: 't-6-3', text: '重要操作二次确认流程', done: false },
-        ],
-        '8': [
-          { id: 't-8-1', text: '跨平台 CI 回归检查', done: false },
-        ],
+      const SEED_TASK_TRANSLATIONS = {
+        't-4-1': { 'zh-CN': '架构评审与契约冻结', 'en-US': 'Architecture Review & Contract Freeze' },
+        't-4-2': { 'zh-CN': 'Schema 导出校验', 'en-US': 'Schema Export Validation' },
+        't-6-1': { 'zh-CN': '桌面组件联调与体验验收', 'en-US': 'Widget Desktop Integration QA' },
+        't-6-2': { 'zh-CN': '多主题配色一致性检查', 'en-US': 'Multi-Theme Consistency Check' },
+        't-6-3': { 'zh-CN': '重要操作二次确认流程', 'en-US': 'Critical Action Confirm Flow' },
+        't-8-1': { 'zh-CN': '跨平台 CI 回归检查', 'en-US': 'Cross-Platform CI Regression Check' },
       };
+
+      function buildDefaultTasks(zh) {
+        const key = zh ? 'zh-CN' : 'en-US';
+        return {
+          '4': [
+            { id: 't-4-1', text: SEED_TASK_TRANSLATIONS['t-4-1'][key], done: true },
+            { id: 't-4-2', text: SEED_TASK_TRANSLATIONS['t-4-2'][key], done: true },
+          ],
+          '6': [
+            { id: 't-6-1', text: SEED_TASK_TRANSLATIONS['t-6-1'][key], done: true },
+            { id: 't-6-2', text: SEED_TASK_TRANSLATIONS['t-6-2'][key], done: false },
+            { id: 't-6-3', text: SEED_TASK_TRANSLATIONS['t-6-3'][key], done: false },
+          ],
+          '8': [
+            { id: 't-8-1', text: SEED_TASK_TRANSLATIONS['t-8-1'][key], done: false },
+          ],
+        };
+      }
 
       const appRoot = document.getElementById('appRoot');
       const sprintBadge = document.getElementById('sprintBadge');
       const pulseMetaText = document.getElementById('pulseMetaText');
+      const calMonthLabel = document.getElementById('calMonthLabel');
+      const weekdayRow = document.getElementById('weekdayRow');
       const themePill = document.getElementById('themePill');
       const calGrid = document.getElementById('calGrid');
       const dayTitle = document.getElementById('dayTitle');
@@ -349,30 +363,55 @@
       const taskList = document.getElementById('taskList');
       const addTaskForm = document.getElementById('addTaskForm');
       const addTaskInput = document.getElementById('addTaskInput');
+      const addTaskBtn = document.getElementById('addTaskBtn');
       const syncActionBtn = document.getElementById('syncActionBtn');
       const actionStatus = document.getElementById('actionStatus');
       const visBadge = document.getElementById('visBadge');
 
+      let locale =
+        window.pulseHub && typeof window.pulseHub.getLocale === 'function'
+          ? window.pulseHub.getLocale()
+          : document.documentElement.lang === 'en-US'
+            ? 'en-US'
+            : 'zh-CN';
       let state = {};
-      let lastActionNotice = '就绪';
+      let lastActionNotice = null;
       let lastActionTone = '';
 
+      function isZh() {
+        return locale === 'zh-CN';
+      }
+
+      function resolveSeedText(item, zh) {
+        const pair = SEED_TASK_TRANSLATIONS[item.id];
+        if (pair && (item.text === pair['zh-CN'] || item.text === pair['en-US'])) {
+          return zh ? pair['zh-CN'] : pair['en-US'];
+        }
+        return String(item.text || '');
+      }
+
       function cloneTasksMap(raw) {
+        const zh = isZh();
         const out = {};
-        const src = raw && typeof raw === 'object' ? raw : DEFAULT_TASKS;
+        const src = raw && typeof raw === 'object' ? raw : buildDefaultTasks(zh);
         for (const [day, list] of Object.entries(src)) {
           if (Array.isArray(list)) {
-            out[day] = list.map((item) => ({
-              id: String(item.id || Math.random().toString(36).slice(2)),
-              text: String(item.text || ''),
-              done: Boolean(item.done),
-            }));
+            out[day] = list.map((item) => {
+              const id = String(item.id || Math.random().toString(36).slice(2));
+              return {
+                id,
+                text: resolveSeedText({ id, text: String(item.text || '') }, zh),
+                done: Boolean(item.done),
+              };
+            });
           }
         }
         return out;
       }
 
       function render() {
+        const zh = isZh();
+        document.documentElement.lang = locale;
         const selectedDay = Number.isInteger(state.selectedDay) ? state.selectedDay : 6;
         const tasksByDay = cloneTasksMap(state.tasksByDay);
         const showDone = state.showDone !== false;
@@ -389,9 +428,20 @@
         }
 
         sprintBadge.textContent = String(state.sprintLabel || 'SPRINT W49');
-        const focusLabel = String(state.focusLabel || 'Deep Work');
-        const pulseStatus = String(state.pulseStatus || 'ready');
+        const focusLabel = String(state.focusLabel || (zh ? '深度专注' : 'Deep Work'));
+        const pulseStatus = String(state.pulseStatus || (zh ? '就绪' : 'ready'));
         pulseMetaText.textContent = `${focusLabel} · ${pulseStatus}`;
+
+        syncActionBtn.textContent = zh ? '同步总线' : 'Sync Bus';
+        calMonthLabel.textContent = zh ? '2026 · 12月' : '2026 · Dec';
+        const weekdays = zh
+          ? ['一', '二', '三', '四', '五', '六', '日']
+          : ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+        Array.from(weekdayRow.children).forEach((el, idx) => {
+          if (weekdays[idx]) el.textContent = weekdays[idx];
+        });
+        addTaskInput.placeholder = zh ? '新增日程…' : 'Add schedule task…';
+        addTaskBtn.setAttribute('aria-label', zh ? '添加日程' : 'Add task');
 
         const tok = window.pulseHub ? window.pulseHub.getTokens() : null;
         if (tok && tok.id) {
@@ -424,7 +474,7 @@
 
         const activeTasks = tasksByDay[String(selectedDay)] || [];
         const doneCount = activeTasks.filter((t) => t.done).length;
-        dayTitle.textContent = `12月${selectedDay}日 · 日程`;
+        dayTitle.textContent = zh ? `12月${selectedDay}日 · 日程` : `Dec ${selectedDay} · Schedule`;
         dayProgress.textContent = `${doneCount}/${activeTasks.length}`;
 
         taskList.replaceChildren();
@@ -434,7 +484,7 @@
           emptyEl.style.color = 'var(--ph-text-muted)';
           emptyEl.style.fontSize = '11px';
           emptyEl.style.padding = '8px 2px';
-          emptyEl.textContent = '当日暂无待办，下方可新增';
+          emptyEl.textContent = zh ? '当日暂无待办，下方可新增' : 'No tasks yet. Add one below.';
           taskList.appendChild(emptyEl);
         } else {
           for (const task of visibleTasks) {
@@ -462,10 +512,17 @@
           }
         }
 
-        actionStatus.textContent = lastActionNotice;
+        actionStatus.textContent =
+          lastActionNotice || (zh ? '就绪' : 'Ready');
         actionStatus.className = 'action-status' + (lastActionTone ? ` ${lastActionTone}` : '');
         const hidden = window.pulseHub ? window.pulseHub.isHidden() : false;
-        visBadge.textContent = hidden ? '已暂停' : '在线';
+        visBadge.textContent = hidden
+          ? zh
+            ? '已暂停'
+            : 'Paused'
+          : zh
+            ? '在线'
+            : 'Active';
       }
 
       addTaskForm.addEventListener('submit', (e) => {
@@ -484,7 +541,7 @@
       });
 
       syncActionBtn.addEventListener('click', () => {
-        lastActionNotice = '等待确认…';
+        lastActionNotice = isZh() ? '等待确认…' : 'Confirming…';
         lastActionTone = '';
         render();
         window.pulseHub?.triggerAction('sync-bus-health');
@@ -492,6 +549,9 @@
 
       if (window.pulseHub) {
         state = window.pulseHub.getState() || {};
+        if (typeof window.pulseHub.getLocale === 'function') {
+          locale = window.pulseHub.getLocale();
+        }
         window.pulseHub.onState((nextState) => {
           state = nextState || {};
           render();
@@ -499,15 +559,23 @@
         window.pulseHub.onTokens(() => {
           render();
         });
+        if (typeof window.pulseHub.onLocale === 'function') {
+          window.pulseHub.onLocale((nextLocale) => {
+            if (nextLocale === 'zh-CN' || nextLocale === 'en-US') {
+              locale = nextLocale;
+              render();
+            }
+          });
+        }
         window.pulseHub.onVisibility(() => {
           render();
         });
         window.pulseHub.onActionResult((res) => {
           if (res && res.ok) {
-            lastActionNotice = '✓ 已完成同步';
+            lastActionNotice = isZh() ? '✓ 已完成同步' : '✓ Sync complete';
             lastActionTone = 'ok';
           } else {
-            lastActionNotice = `✕ ${res?.error === 'cancelled' ? '已取消' : res?.error || '已取消'}`;
+            lastActionNotice = `✕ ${res?.error === 'cancelled' ? (isZh() ? '已取消' : 'Cancelled') : res?.error || (isZh() ? '已取消' : 'Cancelled')}`;
             lastActionTone = 'err';
           }
           render();

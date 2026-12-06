@@ -6,6 +6,7 @@ import type {
   HitlInboxSnapshot,
   HitlPresentCard,
 } from '../generated/protocol';
+import { useI18n } from '../i18n';
 import { useDeveloperMode } from '../theme/developerMode';
 import { InfoTip } from './ui/InfoTip';
 import { SchemaCard } from './SchemaCard';
@@ -42,6 +43,8 @@ interface HitlAskCardItemProps {
 }
 
 const HitlAskCardItem: React.FC<HitlAskCardItemProps> = ({ card, busy, onSubmit }) => {
+  const { resolvedLocale, t } = useI18n();
+  const h = t.hitl;
   const isDevMode = useDeveloperMode();
   const agentMeta = getSourceAgentMeta(card.sourceAgent);
   const richBody = hasRichBodyContent(card.body);
@@ -90,7 +93,7 @@ const HitlAskCardItem: React.FC<HitlAskCardItemProps> = ({ card, busy, onSubmit 
   const handleFormSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (busy) return;
-    const res = validateAndNormalizeFormDraft(card.response.fields, formDraft);
+    const res = validateAndNormalizeFormDraft(card.response.fields, formDraft, resolvedLocale);
     if (!res.ok) {
       setFieldErrors(res.errors);
       return;
@@ -113,25 +116,27 @@ const HitlAskCardItem: React.FC<HitlAskCardItemProps> = ({ card, busy, onSubmit 
       <div className="hitl-card-meta-bar">
         <div className="hitl-card-meta-left">
           <span className={`hitl-agent-badge hitl-agent-${agentMeta.key}`}>{agentMeta.label}</span>
-          <span className="hitl-kind-pill">{formatAskKindLabel(card.response.kind)}</span>
+          <span className="hitl-kind-pill">
+            {formatAskKindLabel(card.response.kind, resolvedLocale)}
+          </span>
           {card.urgency === 'attention' && (
             <span className="hitl-attention-pill">
               <span className="hitl-attention-dot" aria-hidden="true" />
-              需确认
+              {h.requiredConfirmBadge}
             </span>
           )}
         </div>
         <div className="hitl-card-meta-right">
-          <span className="hitl-timeout-tag" title={`超时时间 ${card.timeoutSec} 秒`}>
-            限时 {formatTimeoutHint(card.timeoutSec)}
+          <span className="hitl-timeout-tag" title={h.timeoutTooltip(card.timeoutSec)}>
+            {h.timeoutPrefix} {formatTimeoutHint(card.timeoutSec)}
           </span>
           <button
             type="button"
             className="icon-btn hitl-dismiss-btn"
             disabled={busy}
             onClick={handleDismiss}
-            title="忽略此请求"
-            aria-label={`忽略 ${card.title}`}
+            title={h.dismissAskTitle}
+            aria-label={h.dismissAskAria(card.title)}
           >
             ✕
           </button>
@@ -260,8 +265,8 @@ const HitlAskCardItem: React.FC<HitlAskCardItemProps> = ({ card, busy, onSubmit 
               type="text"
               className="config-input hitl-comment-input"
               disabled={busy}
-              placeholder="附言说明（可选）…"
-              aria-label="附言说明"
+              placeholder={h.notePlaceholder}
+              aria-label={h.noteAria}
               value={comment}
               onChange={(e) => setComment(e.target.value)}
             />
@@ -274,10 +279,10 @@ const HitlAskCardItem: React.FC<HitlAskCardItemProps> = ({ card, busy, onSubmit 
               disabled={busy}
               onClick={handleDismiss}
             >
-              {card.response.cancelLabel?.trim() || '忽略'}
+              {card.response.cancelLabel?.trim() || h.defaultCancel}
             </button>
             <button type="submit" className="primary-btn hitl-action-btn" disabled={busy}>
-              {busy ? '提交中…' : card.response.submitLabel?.trim() || '提交'}
+              {busy ? t.common.submitting : card.response.submitLabel?.trim() || h.defaultSubmit}
             </button>
           </div>
         </form>
@@ -288,8 +293,8 @@ const HitlAskCardItem: React.FC<HitlAskCardItemProps> = ({ card, busy, onSubmit 
               type="text"
               className="config-input hitl-comment-input"
               disabled={busy}
-              placeholder="附言说明（可选）…"
-              aria-label="附言说明"
+              placeholder={h.notePlaceholder}
+              aria-label={h.noteAria}
               value={comment}
               onChange={(e) => setComment(e.target.value)}
             />
@@ -324,8 +329,10 @@ interface HitlPresentCardItemProps {
 }
 
 const HitlPresentCardItem: React.FC<HitlPresentCardItemProps> = ({ card, busy, onDismiss }) => {
+  const { resolvedLocale, t } = useI18n();
+  const h = t.hitl;
   const agentMeta = getSourceAgentMeta(card.sourceAgent);
-  const statusMeta = formatPresentStatusMeta(card.status);
+  const statusMeta = formatPresentStatusMeta(card.status, resolvedLocale);
   const richBody = hasRichBodyContent(card.body);
   const [schemaState, setSchemaState] = useState<Record<string, unknown>>(() =>
     buildSchemaStateForPresentCard(card),
@@ -361,13 +368,13 @@ const HitlPresentCardItem: React.FC<HitlPresentCardItemProps> = ({ card, busy, o
               className="icon-btn hitl-dismiss-btn"
               disabled={busy}
               onClick={() => void onDismiss(card.cardId)}
-              title="清除此临时卡片"
-              aria-label={`清除 ${card.title}`}
+              title={h.dismissCardTitle}
+              aria-label={h.dismissCardAria(card.title)}
             >
               ✕
             </button>
           ) : (
-            <span className="hitl-locked-tag">进行中</span>
+            <span className="hitl-locked-tag">{h.inProgressTag}</span>
           )}
         </div>
       </div>
@@ -444,6 +451,9 @@ export const HitlTray: React.FC<HitlTrayProps> = ({
     }
   }, [agentFilter, agentCounts]);
 
+  const { t } = useI18n();
+  const h = t.hitl;
+
   if (!open) return null;
 
   const visibleAsks =
@@ -462,7 +472,7 @@ export const HitlTray: React.FC<HitlTrayProps> = ({
     <aside
       className={`hitl-tray ${acpOpen ? 'with-acp-open' : ''}`}
       role="region"
-      aria-label="Agent 交互收件箱"
+      aria-label={h.trayAria}
       data-testid="hitl-tray"
       onPointerDown={(e) => e.stopPropagation()}
       onWheel={(e) => e.stopPropagation()}
@@ -479,16 +489,16 @@ export const HitlTray: React.FC<HitlTrayProps> = ({
             }`}
           />
           <div>
-            <strong>交互收件箱</strong>
+            <strong>{h.title}</strong>
             <div className="modal-subtitle">
-              待处理 {snapshot.pendingAskCount} · 临时卡片 {snapshot.ephemeralCards.length}
+              {h.summaryCounts(snapshot.pendingAskCount, snapshot.ephemeralCards.length)}
             </div>
           </div>
         </div>
         <button
           type="button"
           className="icon-btn"
-          aria-label="收起交互收件箱"
+          aria-label={h.collapseAria}
           onClick={onClose}
         >
           ✕
@@ -496,7 +506,7 @@ export const HitlTray: React.FC<HitlTrayProps> = ({
       </div>
 
       {agentCounts.length > 1 && (
-        <div className="hitl-agent-filter-row" role="tablist" aria-label="按来源 Agent 筛选">
+        <div className="hitl-agent-filter-row" role="tablist" aria-label={h.filterTablistAria}>
           <button
             type="button"
             role="tab"
@@ -504,7 +514,7 @@ export const HitlTray: React.FC<HitlTrayProps> = ({
             className={`chip-btn hitl-filter-chip ${agentFilter === 'all' ? 'active' : ''}`}
             onClick={() => setAgentFilter('all')}
           >
-            全部 ({snapshot.totalCount})
+            {h.filterAll(snapshot.totalCount)}
           </button>
           {agentCounts.map((agent) => (
             <button
@@ -524,13 +534,13 @@ export const HitlTray: React.FC<HitlTrayProps> = ({
       <div className="hitl-tray-scroll">
         {snapshot.totalCount === 0 ? (
           <div className="hitl-empty-state">
-            <div className="hitl-empty-title">暂无待确认事项</div>
+            <div className="hitl-empty-title">{h.emptyTitle}</div>
             <div className="hitl-empty-hint">
-              <span>外部 AI 助手需要你确认操作或补充信息时，会集中显示在这里，不打扰画布。</span>{' '}
-              <InfoTip text="支持来自外部 AI 工具（如 Claude Code、Codex、OpenCode）的交互请求与临时结果卡片。" />
+              <span>{h.emptyDesc}</span>{' '}
+              <InfoTip text={h.emptyTip} />
               {isDevMode && (
                 <div style={{ marginTop: 6 }}>
-                  协议方法：<code>ui.ask</code> / <code>ui.present</code>
+                  {h.protocolMethodsLabel} <code>ui.ask</code> / <code>ui.present</code>
                 </div>
               )}
             </div>

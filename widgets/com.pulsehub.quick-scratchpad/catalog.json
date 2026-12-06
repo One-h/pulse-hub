@@ -5,6 +5,36 @@
   "permissionSummary": "纯本地运行，无需联网权限",
   "sourceSummary": "Bus Action (notes.updated) + Push (focus.timer)",
   "tokenNotes": "零外部 CDN 依赖，自动继承 --ph-* 主题变量并支持 overrideBg / overrideAccent",
-  "highlights": ["Markdown 排版", "多标签分页", "一键复制"],
+  "highlights": [
+    "Markdown 排版",
+    "多标签分页",
+    "一键复制"
+  ],
+  "i18n": {
+    "zh-CN": {
+      "title": "速记便签本",
+      "description": "随手记录灵感与待办，支持分段查看与复制。",
+      "sourceSummary": "总线 Action (notes.updated) + 推送 (focus.timer)",
+      "tokenNotes": "零外部 CDN 依赖，自动继承 --ph-* 主题变量并支持背景色与强调色覆盖",
+      "highlights": [
+        "Markdown 排版",
+        "多标签分页",
+        "一键复制"
+      ],
+      "permissionSummary": "纯本地运行，无需联网权限"
+    },
+    "en-US": {
+      "title": "Quick Scratchpad",
+      "description": "Capture ideas and notes with tabs and copy.",
+      "sourceSummary": "Bus Action (notes.updated) + Push (focus.timer)",
+      "tokenNotes": "Zero external CDN dependencies; inherits --ph-* theme tokens and supports overrideBg / overrideAccent",
+      "highlights": [
+        "Markdown",
+        "Pinned Tabs",
+        "Quick Copy"
+      ],
+      "permissionSummary": "Runs locally without network access"
+    }
+  },
   "starter": false
 }

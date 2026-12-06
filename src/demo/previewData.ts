@@ -95,7 +95,15 @@ export function render(ctx, state, dt, meta) {
 
   ctx.fillStyle = textMuted;
   ctx.font = '500 11px ' + fontMono;
-  ctx.fillText(String(state?.title || 'LOCAL CPU · NATIVE'), pad, pad + 11);
+  const isZh = meta?.locale === 'zh-CN';
+  const rawTitle = typeof state?.title === 'string' ? state.title.trim() : '';
+  const displayTitle =
+    !rawTitle || rawTitle === 'LOCAL CPU · NATIVE'
+      ? isZh
+        ? '本机 CPU · 原生采集'
+        : 'LOCAL CPU · NATIVE'
+      : rawTitle;
+  ctx.fillText(displayTitle, pad, pad + 11);
 
   ctx.fillStyle = textPrimary;
   ctx.font = '700 26px ' + fontSans;

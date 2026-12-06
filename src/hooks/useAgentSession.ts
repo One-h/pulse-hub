@@ -8,6 +8,7 @@ import {
   type DetectedAcpAgent,
   type TargetWidgetContext,
 } from '../theme/agentConfig';
+import { getDictionary } from '../i18n';
 
 import type { ToastOptions } from './useToast';
 
@@ -59,7 +60,7 @@ export function useAgentSession({ runtime, showToast }: UseAgentSessionParams) {
   const handleDisconnectAgent = useCallback(async () => {
     if (!runtime) return;
     await invoke('acp_disconnect');
-    showToast('已释放后台 AI 助手资源');
+    showToast(getDictionary().toasts.agentRecycled);
   }, [runtime, showToast]);
 
   return {

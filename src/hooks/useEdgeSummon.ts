@@ -1,7 +1,8 @@
 import { useCallback } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import type { CanvasInfo, DesktopSettings, EdgeDirection } from '../generated/protocol';
-import { EDGE_DIRECTION_META, type DesktopStateDto } from '../theme/desktopConfig';
+import { getDictionary, resolveCanvasDisplayName } from '../i18n';
+import { getEdgeDirectionMeta, type DesktopStateDto } from '../theme/desktopConfig';
 import { isTauriRuntime } from './useDesktopSettings';
 import type { ShowToastFn } from './useToast';
 
@@ -42,20 +43,26 @@ export function useEdgeSummon({
       if (!isTauriRuntime()) {
         if (edge === null) {
           setActiveEdge(null);
-          showToast('已恢复标准居中窗口视图');
+          showToast(getDictionary().toasts.restoredCenterWindow);
           return;
         }
         const slot = desktopSettingsRef.current.edgeSummon[edge];
         const targetCanvasId = canvasesRef.current.some((c) => c.id === slot.canvasId)
           ? slot.canvasId
           : 'default';
-        const targetName =
-          canvasesRef.current.find((c) => c.id === targetCanvasId)?.name ?? targetCanvasId;
+        const targetCanvas = canvasesRef.current.find((c) => c.id === targetCanvasId);
+        const targetName = targetCanvas
+          ? resolveCanvasDisplayName(targetCanvas)
+          : targetCanvasId;
         setActiveEdge(edge);
         applyDesktopSettings((prev) => ({ ...prev, activeCanvasId: targetCanvasId }));
         setSettingsOpen(false);
         showToast(
-          `已预览${EDGE_DIRECTION_META[edge].label}（${slot.sizePercent}%）并切换至「${targetName}」`,
+          getDictionary().toasts.previewedEdgeDrawer(
+            getEdgeDirectionMeta(edge).label,
+            slot.sizePercent,
+            targetName,
+          ),
           'success',
         );
         return;
@@ -66,7 +73,7 @@ export function useEdgeSummon({
         setSettingsOpen(false);
         await refreshDesktopState();
       } catch (err) {
-        showToast('贴边展开失败', 'error', { details: err });
+        showToast(getDictionary().toasts.edgeSummonFailed, 'error', { details: err });
       }
     },
     [
@@ -133,7 +140,7 @@ export function useEdgeSummon({
         });
         commitEdgeSizePercentState(edge, res.sizePercent);
       } catch (err) {
-        showToast('调整贴边尺寸失败', 'error', { details: err });
+        showToast(getDictionary().toasts.edgeResizeFailed, 'error', { details: err });
       }
     },
     [commitEdgeSizePercentState, showToast],
@@ -153,7 +160,7 @@ export function useEdgeSummon({
         });
         commitEdgeSizePercentState(edge, res.sizePercent);
       } catch (err) {
-        showToast('调整贴边尺寸失败', 'error', { details: err });
+        showToast(getDictionary().toasts.edgeResizeFailed, 'error', { details: err });
       }
     },
     [commitEdgeSizePercentState, showToast],

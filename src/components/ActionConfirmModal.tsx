@@ -1,6 +1,7 @@
 import React from 'react';
 import { resolveActionKind } from '../canvas-runtime/aiActionRuntime';
 import type { ActionSpec, WidgetBundleDto } from '../generated/protocol';
+import { resolveWidgetActionLabel, resolveWidgetName, useI18n } from '../i18n';
 import { useDeveloperMode } from '../theme/developerMode';
 import { CollapsibleDetails } from './ui/InfoTip';
 
@@ -23,9 +24,13 @@ export const ActionConfirmModal: React.FC<ActionConfirmModalProps> = ({
   onConfirm,
   onCancel,
 }) => {
+  const { resolvedLocale, t } = useI18n();
   const isDevMode = useDeveloperMode();
   if (!pending) return null;
+  const ac = t.actionConfirm;
   const { bundle, action } = pending;
+  const widgetTitle = resolveWidgetName(bundle.package.manifest, resolvedLocale);
+  const actionLabel = resolveWidgetActionLabel(bundle.package.manifest, action, resolvedLocale);
   const kind = resolveActionKind(action);
   const isBusPublish = kind === 'bus_publish';
   const isAiPrompt = kind === 'ai_prompt';
@@ -36,20 +41,18 @@ export const ActionConfirmModal: React.FC<ActionConfirmModalProps> = ({
         className="modal-card action-confirm-modal"
         role="alertdialog"
         aria-modal="true"
-        aria-label={`确认执行 ${action.label}`}
+        aria-label={ac.dialogAria(actionLabel)}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="drawer-header">
           <div>
-            <strong>确认执行操作</strong>
-            <div className="modal-subtitle">
-              卡片「{bundle.package.manifest.name}」需要你确认此次操作
-            </div>
+            <strong>{ac.title}</strong>
+            <div className="modal-subtitle">{ac.subtitle(widgetTitle)}</div>
           </div>
           <button
             type="button"
             className="icon-btn"
-            aria-label="取消操作"
+            aria-label={ac.cancelAria}
             disabled={busy}
             onClick={onCancel}
           >
@@ -59,11 +62,11 @@ export const ActionConfirmModal: React.FC<ActionConfirmModalProps> = ({
 
         <div className="action-confirm-detail">
           <div className="action-confirm-row">
-            <span className="action-confirm-label">操作名称</span>
-            <strong>{action.label}</strong>
+            <span className="action-confirm-label">{ac.actionNameLabel}</span>
+            <strong>{actionLabel}</strong>
           </div>
           <div className="action-confirm-row">
-            <span className="action-confirm-label">操作方式</span>
+            <span className="action-confirm-label">{ac.actionMethodLabel}</span>
             <code className="action-method-badge">
               {isDevMode
                 ? isBusPublish
@@ -72,10 +75,10 @@ export const ActionConfirmModal: React.FC<ActionConfirmModalProps> = ({
                     ? 'AI PROMPT (ACP)'
                     : (action.method ?? 'POST').toUpperCase()
                 : isBusPublish
-                  ? '卡片联动'
+                  ? ac.busModeBadge
                   : isAiPrompt
-                    ? 'AI 助手'
-                    : '授权网络请求'}
+                    ? t.aiActions.confirmAiMethodBadge
+                    : ac.httpModeBadge}
             </code>
           </div>
           {isDevMode && (
@@ -84,7 +87,7 @@ export const ActionConfirmModal: React.FC<ActionConfirmModalProps> = ({
                 {isBusPublish
                   ? `topic: ${action.topic ?? ''}`
                   : isAiPrompt
-                    ? `cwd: ${action.cwd ?? '继承卡片/全局工作目录'}`
+                    ? `cwd: ${action.cwd ?? t.aiActions.confirmAiCwdFallback}`
                     : action.url ?? ''}
               </code>
             </div>
@@ -93,25 +96,32 @@ export const ActionConfirmModal: React.FC<ActionConfirmModalProps> = ({
 
         <div className="modal-hint">
           {isBusPublish
-            ? '确认后将触发相关卡片同步更新状态。'
+            ? ac.busSimpleHint
             : isAiPrompt
-              ? '确认后将基于当前工作目录调用 AI 助手并将结果回填至卡片。'
-              : '将通过卡片授权通道发送请求，若需要凭证会在本地安全附带。'}
+              ? t.aiActions.confirmAiSimpleHint
+              : ac.httpSimpleHint}
         </div>
 
-        <CollapsibleDetails summary="查看技术详情" defaultOpen={isDevMode}>
+        <CollapsibleDetails summary={t.common.detailsSummary} defaultOpen={isDevMode}>
           {isBusPublish ? (
             <>
-              向本地 Event Bus 主题 <code>{action.topic ?? ''}</code> 发布结构化事件。
+              {ac.busDevDetailsPrefix}
+              <code>{action.topic ?? ''}</code>
+              {ac.busDevDetailsSuffix}
             </>
           ) : isAiPrompt ? (
             <>
-              确认后将使用工作目录 <code>{action.cwd ?? '默认工作目录'}</code> 调用已配置的默认 ACP 引擎，并将结果回填至当前卡片。
+              {t.aiActions.confirmAiDevPrefix}
+              <code>{action.cwd ?? t.aiActions.confirmDefaultCwdFallback}</code>
+              {t.aiActions.confirmAiDevSuffix}
             </>
           ) : (
             <>
-              方法 <code>{(action.method ?? 'POST').toUpperCase()}</code>，目标{' '}
-              <code>{action.url ?? ''}</code>（经由 Rust 底座白名单代理并自动注入加密密钥）。
+              {ac.httpDevMethodPrefix}
+              <code>{(action.method ?? 'POST').toUpperCase()}</code>
+              {ac.httpDevTargetMiddle}
+              <code>{action.url ?? ''}</code>
+              {ac.httpDevTargetSuffix}
             </>
           )}
         </CollapsibleDetails>
@@ -120,7 +130,7 @@ export const ActionConfirmModal: React.FC<ActionConfirmModalProps> = ({
           <span />
           <div className="btn-row">
             <button type="button" className="ghost-btn" onClick={onCancel} disabled={busy}>
-              取消
+              {t.common.cancel}
             </button>
             <button
               type="button"
@@ -128,7 +138,7 @@ export const ActionConfirmModal: React.FC<ActionConfirmModalProps> = ({
               disabled={busy}
               onClick={() => void onConfirm(pending)}
             >
-              {busy ? '执行中…' : '确认执行'}
+              {busy ? t.common.executing : ac.confirmBtn}
             </button>
           </div>
         </div>

@@ -5,5 +5,21 @@
   "permissionSummary": "仅联网访问 GitHub 公开数据",
   "sourceSummary": "http_poll (api.github.com)",
   "tokenNotes": "内置 required 校验与加密密钥选择，支持 enum、min/max 与外观覆盖颜色选择器",
+  "i18n": {
+    "zh-CN": {
+      "title": "GitHub 仓库追踪",
+      "description": "持续关注开源项目的 Star、Issue 与动态。",
+      "sourceSummary": "HTTP 轮询 http_poll (api.github.com)",
+      "tokenNotes": "内置 required 校验与加密密钥选择，支持 enum、min/max 与外观覆盖颜色选择器",
+      "permissionSummary": "仅联网访问 GitHub 公开数据"
+    },
+    "en-US": {
+      "title": "GitHub Tracker",
+      "description": "Follow stars, open issues, and repo activity.",
+      "sourceSummary": "http_poll (api.github.com)",
+      "tokenNotes": "Built-in required field validation, encrypted secret picker, enums, numeric bounds, and appearance color overrides",
+      "permissionSummary": "Fetches public GitHub data only"
+    }
+  },
   "starter": false
 }

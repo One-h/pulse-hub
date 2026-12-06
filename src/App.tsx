@@ -27,14 +27,14 @@ import { isTauriRuntime, useDesktopSettings } from './hooks/useDesktopSettings';
 import { useEdgeSummon } from './hooks/useEdgeSummon';
 import { useHitlInbox } from './hooks/useHitlInbox';
 import { useNotifications } from './hooks/useNotifications';
+import { getDictionary, I18nProvider } from './i18n';
 import { useToast } from './hooks/useToast';
-import { EDGE_DIRECTION_META } from './theme/desktopConfig';
+import { getEdgeDirectionMeta } from './theme/desktopConfig';
 import {
   DeveloperModeContext,
   loadDeveloperMode,
   saveDeveloperMode,
 } from './theme/developerMode';
-import { UI_COPY } from './theme/uiCopy';
 
 const EMPTY_WIDGET_CONFIG: Record<string, unknown> = {};
 
@@ -59,7 +59,8 @@ export const App: React.FC<AppProps> = ({
   const handleToggleDeveloperMode = (enabled: boolean) => {
     setDeveloperMode(enabled);
     saveDeveloperMode(enabled);
-    showToast(enabled ? '已开启开发者模式' : '已关闭开发者模式');
+    const toasts = getDictionary().toasts;
+    showToast(enabled ? toasts.developerModeOn : toasts.developerModeOff);
   };
 
   const initialCanvases = useMemo(
@@ -184,6 +185,7 @@ export const App: React.FC<AppProps> = ({
 
   const bus = useBusEvents({
     activeThemeRef: desktop.activeThemeRef,
+    resolvedLocale: desktop.resolvedLocale,
     windowHiddenRef: desktop.windowHiddenRef,
     onWindowHiddenRef,
     bundlesRef: canvas.bundlesRef,
@@ -260,6 +262,10 @@ export const App: React.FC<AppProps> = ({
   }, [canvas.canvasesRef, desktop.activeCanvasIdRef]);
 
   const hudDragRegion = getHudDragRegion(desktop.activeEdge);
+  const dict = getDictionary(desktop.resolvedLocale);
+  const activeEdgeMeta = desktop.activeEdge
+    ? getEdgeDirectionMeta(desktop.activeEdge, desktop.resolvedLocale)
+    : null;
 
   const openSettingsAt = (tab: SettingsTab) => {
     setSettingsTab(tab);
@@ -270,14 +276,21 @@ export const App: React.FC<AppProps> = ({
   };
 
   return (
-    <DeveloperModeContext.Provider value={developerMode}>
-      <div
-        className={`app-shell ${desktop.desktopSettings.framelessGlass ? 'glass-mode' : ''} ${
-          desktop.activeEdge ? `edge-drawer-mode edge-drawer-${desktop.activeEdge}` : ''
-        }`}
-        data-edge-mode={desktop.activeEdge ?? 'standard'}
-        data-developer-mode={developerMode ? 'true' : 'false'}
-      >
+    <I18nProvider
+      localePreference={desktop.localePreference}
+      resolvedLocale={desktop.resolvedLocale}
+      onChangeLocalePreference={(locale) =>
+        void desktop.handleUpdateDesktopSettings((prev) => ({ ...prev, locale }))
+      }
+    >
+      <DeveloperModeContext.Provider value={developerMode}>
+        <div
+          className={`app-shell ${desktop.desktopSettings.framelessGlass ? 'glass-mode' : ''} ${
+            desktop.activeEdge ? `edge-drawer-mode edge-drawer-${desktop.activeEdge}` : ''
+          }`}
+          data-edge-mode={desktop.activeEdge ?? 'standard'}
+          data-developer-mode={developerMode ? 'true' : 'false'}
+        >
       {desktop.desktopSettings.framelessGlass && (
         <FramelessTitleBar
           closeToTray={desktop.desktopSettings.closeToTray}
@@ -293,17 +306,21 @@ export const App: React.FC<AppProps> = ({
         <div className="hud-left" data-tauri-drag-region={hudDragRegion}>
           <span className="hud-brand-mark" />
           <span className="hud-brand">Pulse Hub</span>
-          {desktop.activeEdge && (
+          {desktop.activeEdge && activeEdgeMeta && (
             <button
               type="button"
               className="hud-status-pill"
               data-tauri-drag-region="false"
               onClick={() => void edgeSummon.handleSummonEdge(null)}
-              title="点击恢复常规居中窗口"
+              title={dict.hud.restoreFromEdgeTitle}
             >
-              <span>{EDGE_DIRECTION_META[desktop.activeEdge].glyph}</span>
-              <span>{EDGE_DIRECTION_META[desktop.activeEdge].shortLabel}贴边</span>
-              <span>· 恢复</span>
+              <span>{activeEdgeMeta.glyph}</span>
+              <span>
+                {desktop.resolvedLocale === 'zh-CN'
+                  ? `${activeEdgeMeta.shortLabel}${dict.hud.edgeSuffix}`
+                  : `${activeEdgeMeta.shortLabel} ${dict.hud.edgeSuffix}`}
+              </span>
+              <span>{dict.hud.restoreHint}</span>
             </button>
           )}
         </div>
@@ -321,12 +338,12 @@ export const App: React.FC<AppProps> = ({
             }`}
             data-tauri-drag-region="false"
             onClick={() => hitl.setHitlTrayOpen((prev) => !prev)}
-            title={UI_COPY.app.inboxButtonTitle}
+            title={dict.hud.openHitlTitle}
           >
             {hitl.hitlSnapshot.hasAttention && (
               <span className="hitl-hud-pulse-dot" aria-hidden="true" />
             )}
-            <span>交互</span>
+            <span>{dict.hud.hitlLabel}</span>
             {hitl.hitlSnapshot.totalCount > 0 && (
               <span className="hitl-hud-count" data-testid="hud-hitl-count">
                 {hitl.hitlSnapshot.pendingAskCount > 0
@@ -337,25 +354,27 @@ export const App: React.FC<AppProps> = ({
           </button>
           <button
             type="button"
+            data-testid="hud-agent-trigger"
             className={`dock-btn dock-btn-primary ${agent.acpOpen ? 'active' : ''}`}
             data-tauri-drag-region="false"
             onClick={agent.toggleAcpDrawer}
-            title="呼出 Agent (⌘K)"
+            title={dict.hud.summonAgentTitle}
           >
             Agent <kbd>⌘K</kbd>
           </button>
           <button
             type="button"
+            data-testid="hud-settings-trigger"
             className="dock-btn"
             data-tauri-drag-region="false"
             onClick={() => openSettingsAt('appearance')}
-            title="设置 (⌘,)"
+            title={dict.hud.openSettingsTitle}
           >
-            ⚙ 设置
+            {dict.hud.settingsLabel}
             {notifications.unreadNotificationCount > 0 && (
               <span
                 className="dock-alert-badge"
-                title={`${notifications.unreadNotificationCount} 条未读提醒`}
+                title={dict.hud.unreadRemindersTitle(notifications.unreadNotificationCount)}
               >
                 {notifications.unreadNotificationCount}
               </span>
@@ -630,7 +649,8 @@ export const App: React.FC<AppProps> = ({
         onNotify={(msg) => showToast(msg)}
         onClose={() => setSettingsOpen(false)}
       />
-      </div>
-    </DeveloperModeContext.Provider>
+        </div>
+      </DeveloperModeContext.Provider>
+    </I18nProvider>
   );
 };

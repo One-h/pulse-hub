@@ -268,8 +268,13 @@ pub fn sync_global_shortcut(
     strict: bool,
 ) -> Result<(), String> {
     let ctx = app.state::<AppContext>();
+    let resolved_locale = next.locale.resolve();
     let Some(gs) = app.try_state::<GlobalShortcut<tauri::Wry>>() else {
-        let msg = "当前系统环境不支持全局快捷键注册".to_string();
+        let msg = if resolved_locale.is_zh() {
+            "当前系统环境不支持全局快捷键注册".to_string()
+        } else {
+            "Global shortcut registration is not supported in the current environment".to_string()
+        };
         set_all_hotkeys_unavailable(&ctx, next, &msg);
         let any_enabled = next.global_hotkey_enabled
             || EdgeDirection::ALL
@@ -296,8 +301,20 @@ pub fn sync_global_shortcut(
                 let _ = apply_shortcut_registrations(&ctx, &gs, prev, false);
             }
             let target_label = match failure.edge {
-                Some(dir) => format!("{}快捷键", dir.label_zh()),
-                None => "主全局快捷键".to_string(),
+                Some(dir) => {
+                    if resolved_locale.is_zh() {
+                        format!("{}快捷键", dir.label(resolved_locale))
+                    } else {
+                        format!("{} hotkey", dir.label(resolved_locale))
+                    }
+                }
+                None => {
+                    if resolved_locale.is_zh() {
+                        "主全局快捷键".to_string()
+                    } else {
+                        "Primary global shortcut".to_string()
+                    }
+                }
             };
             match failure.edge {
                 Some(dir) => {
@@ -311,10 +328,18 @@ pub fn sync_global_shortcut(
                     }
                 }
             }
-            Err(format!(
-                "{target_label} '{}' 注册失败（可能与系统或其它应用冲突）：{}",
-                failure.shortcut, failure.reason
-            ))
+            let err_msg = if resolved_locale.is_zh() {
+                format!(
+                    "{target_label} '{}' 注册失败（可能与系统或其它应用冲突）：{}",
+                    failure.shortcut, failure.reason
+                )
+            } else {
+                format!(
+                    "Failed to register {} '{}' (it may conflict with the system or another app): {}",
+                    target_label, failure.shortcut, failure.reason
+                )
+            };
+            Err(err_msg)
         }
     }
 }
@@ -827,38 +852,78 @@ pub fn quit_application(app: &AppHandle) {
 pub fn build_tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let ctx = app.state::<AppContext>();
     let settings = load_or_default_settings(&ctx);
+    let resolved_locale = settings.locale.resolve();
+    let is_zh = resolved_locale.is_zh();
     let is_hidden = ctx.bus.is_window_hidden();
     let canvases = ctx.bus.store().list_canvases().unwrap_or_default();
 
-    let toggle_label = if is_hidden {
-        "显示主窗口"
-    } else {
-        "隐藏主窗口"
+    let toggle_label = match (is_zh, is_hidden) {
+        (true, true) => "显示主窗口",
+        (true, false) => "隐藏主窗口",
+        (false, true) => "Show Main Window",
+        (false, false) => "Hide Main Window",
     };
     let toggle_item = MenuItemBuilder::with_id(MENU_TOGGLE_WINDOW, toggle_label).build(app)?;
 
-    let mut canvas_submenu_builder = SubmenuBuilder::new(app, "快速切换画布");
+    let mut canvas_submenu_builder = SubmenuBuilder::new(
+        app,
+        if is_zh {
+            "快速切换画布"
+        } else {
+            "Switch Canvas"
+        },
+    );
     for canvas in canvases {
         let item_id = format!("{MENU_CANVAS_PREFIX}{}", canvas.id);
         let checked = canvas.id == settings.active_canvas_id;
-        let item = CheckMenuItemBuilder::with_id(item_id, canvas.name)
+        let display_name = match (is_zh, canvas.id.as_str(), canvas.name.as_str()) {
+            (false, "default", "默认画布") => "Default Canvas",
+            (false, "focus", "专注雷达") => "Focus Radar",
+            _ => canvas.name.as_str(),
+        };
+        let item = CheckMenuItemBuilder::with_id(item_id, display_name)
             .checked(checked)
             .build(app)?;
         canvas_submenu_builder = canvas_submenu_builder.item(&item);
     }
     let canvas_submenu = canvas_submenu_builder.build()?;
 
-    let always_on_top_item = CheckMenuItemBuilder::with_id(MENU_ALWAYS_ON_TOP, "窗口置顶")
-        .checked(settings.always_on_top)
-        .build(app)?;
+    let always_on_top_item = CheckMenuItemBuilder::with_id(
+        MENU_ALWAYS_ON_TOP,
+        if is_zh {
+            "窗口置顶"
+        } else {
+            "Always on Top"
+        },
+    )
+    .checked(settings.always_on_top)
+    .build(app)?;
 
-    let frameless_glass_item =
-        CheckMenuItemBuilder::with_id(MENU_FRAMELESS_GLASS, "无边框半透明玻璃态")
-            .checked(settings.frameless_glass)
-            .build(app)?;
+    let frameless_glass_item = CheckMenuItemBuilder::with_id(
+        MENU_FRAMELESS_GLASS,
+        if is_zh {
+            "无边框半透明玻璃态"
+        } else {
+            "Frameless Glass Mode"
+        },
+    )
+    .checked(settings.frameless_glass)
+    .build(app)?;
 
-    let open_settings_item = MenuItemBuilder::with_id(MENU_OPEN_SETTINGS, "设置…").build(app)?;
-    let quit_item = MenuItemBuilder::with_id(MENU_QUIT, "退出 Pulse Hub").build(app)?;
+    let open_settings_item = MenuItemBuilder::with_id(
+        MENU_OPEN_SETTINGS,
+        if is_zh { "设置…" } else { "Settings…" },
+    )
+    .build(app)?;
+    let quit_item = MenuItemBuilder::with_id(
+        MENU_QUIT,
+        if is_zh {
+            "退出 Pulse Hub"
+        } else {
+            "Quit Pulse Hub"
+        },
+    )
+    .build(app)?;
 
     MenuBuilder::new(app)
         .item(&toggle_item)

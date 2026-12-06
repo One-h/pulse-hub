@@ -1,4 +1,5 @@
 import React from 'react';
+import { useI18n } from '../i18n';
 import '../styles/context-sharing.css';
 import { InfoTip } from './ui/InfoTip';
 
@@ -17,34 +18,40 @@ export const WidgetContextSharingBox: React.FC<WidgetContextSharingBoxProps> = (
   busy = false,
   onToggle,
 }) => {
+  const { t } = useI18n();
+  const ai = t.aiActions;
   return (
     <div className="widget-context-sharing-box">
       <div className="widget-context-sharing-row">
         <span className="widget-context-sharing-meta">
           <span className="widget-context-sharing-title-row">
-            <span className="config-field-title">允许外部 AI 读取</span>
+            <span className="config-field-title">{ai.contextSharingTitle}</span>
             <span
               className={`widget-ai-status-pill ${allowAiRead ? 'is-shared' : 'is-blocked'}`}
             >
-              {allowAiRead ? '已共享' : '已屏蔽'}
+              {allowAiRead ? ai.contextSharingAllowedPill : ai.contextSharingBlockedPill}
             </span>
-            <InfoTip text="关闭后，此卡片不会出现在外部 AI 的上下文摘要或详情读取中。" />
+            <InfoTip text={ai.contextSharingTip} />
           </span>
           <span className="config-field-desc">
             {allowAiRead
-              ? '允许外部 AI 助手读取此卡片状态'
-              : '已屏蔽外部 AI 读取，内容不会对外暴露'}
+              ? ai.contextSharingAllowedDesc
+              : ai.contextSharingBlockedDesc}
           </span>
           {isDevMode && (
             <span className="config-field-desc">
-              通过 MCP <code>canvas.context</code> 读取时生效；<code>format: &quot;secret&quot;</code> 与密钥始终脱敏。
+              {ai.contextSharingDevPrefix}
+              <code>canvas.context</code>
+              {ai.contextSharingDevMiddle}
+              <code>format: &quot;secret&quot;</code>
+              {ai.contextSharingDevSuffix}
             </span>
           )}
         </span>
         <label className="config-switch">
           <input
             type="checkbox"
-            aria-label={`允许外部 AI 读取 ${widgetName}`}
+            aria-label={ai.contextSharingToggleAria(widgetName)}
             checked={allowAiRead}
             disabled={busy}
             onChange={(e) => onToggle(e.target.checked)}

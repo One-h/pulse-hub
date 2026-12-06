@@ -8,6 +8,7 @@ import { compileLogicModule, transformLogicSource } from '../src/canvas-runtime/
 import { WidgetCardFrame } from '../src/components/WidgetCardFrame';
 import { WidgetConfigModal } from '../src/components/WidgetConfigModal';
 import type { WidgetBundleDto, WidgetManifest } from '../src/generated/protocol';
+import { I18nProvider } from '../src/i18n';
 import { THEME_LIST } from '../src/theme/tokens';
 
 function runToContextInNodeWorker(
@@ -221,20 +222,44 @@ describe('canvas.context toContext hooks & AI sharing UI', () => {
     };
 
     const htmlBlocked = renderToStaticMarkup(
-      React.createElement(WidgetConfigModal, {
-        bundle,
-        currentConfig: {},
-        allowAiRead: false,
-        secretKeys: [],
-        saving: false,
-        onCreateSecret: async () => {},
-        onSave: () => {},
-        onToggleAiRead: () => {},
-        onClose: () => {},
-      }),
+      React.createElement(
+        I18nProvider,
+        { locale: 'zh-CN' },
+        React.createElement(WidgetConfigModal, {
+          bundle,
+          currentConfig: {},
+          allowAiRead: false,
+          secretKeys: [],
+          saving: false,
+          onCreateSecret: async () => {},
+          onSave: () => {},
+          onToggleAiRead: () => {},
+          onClose: () => {},
+        }),
+      ),
     );
     expect(htmlBlocked).toContain('允许外部 AI 读取');
     expect(htmlBlocked).toContain('已屏蔽');
+
+    const enHtmlBlocked = renderToStaticMarkup(
+      React.createElement(
+        I18nProvider,
+        { locale: 'en-US' },
+        React.createElement(WidgetConfigModal, {
+          bundle,
+          currentConfig: {},
+          allowAiRead: false,
+          secretKeys: [],
+          saving: false,
+          onCreateSecret: async () => {},
+          onSave: () => {},
+          onToggleAiRead: () => {},
+          onClose: () => {},
+        }),
+      ),
+    );
+    expect(enHtmlBlocked).toContain('Allow External AI Read');
+    expect(enHtmlBlocked).not.toMatch(/[\u4e00-\u9fff]/);
 
     const git = readBuiltinWidget('com.pulsehub.git-status');
     const gitBundle: WidgetBundleDto = {
@@ -247,17 +272,21 @@ describe('canvas.context toContext hooks & AI sharing UI', () => {
       allowAiRead: true,
     };
     const htmlShared = renderToStaticMarkup(
-      React.createElement(WidgetConfigModal, {
-        bundle: gitBundle,
-        currentConfig: { repoPath: '.' },
-        allowAiRead: true,
-        secretKeys: [],
-        saving: false,
-        onCreateSecret: async () => {},
-        onSave: () => {},
-        onToggleAiRead: () => {},
-        onClose: () => {},
-      }),
+      React.createElement(
+        I18nProvider,
+        { locale: 'zh-CN' },
+        React.createElement(WidgetConfigModal, {
+          bundle: gitBundle,
+          currentConfig: { repoPath: '.' },
+          allowAiRead: true,
+          secretKeys: [],
+          saving: false,
+          onCreateSecret: async () => {},
+          onSave: () => {},
+          onToggleAiRead: () => {},
+          onClose: () => {},
+        }),
+      ),
     );
     expect(htmlShared).toContain('允许外部 AI 读取');
     expect(htmlShared).toContain('已共享');
@@ -306,37 +335,45 @@ describe('canvas.context toContext hooks & AI sharing UI', () => {
     };
 
     const blockedHtml = renderToStaticMarkup(
-      React.createElement(WidgetCardFrame, {
-        ...commonProps,
-        bundle: {
-          package: {
-            manifest: scratchpad.manifest,
-            logicJs: scratchpad.logicJs,
-            viewJs: 'export default function render() { return {}; }',
-            viewHtml: '<div>scratch</div>',
+      React.createElement(
+        I18nProvider,
+        { locale: 'zh-CN' },
+        React.createElement(WidgetCardFrame, {
+          ...commonProps,
+          bundle: {
+            package: {
+              manifest: scratchpad.manifest,
+              logicJs: scratchpad.logicJs,
+              viewJs: 'export default function render() { return {}; }',
+              viewHtml: '<div>scratch</div>',
+            },
+            layout,
+            allowAiRead: false,
           },
-          layout,
-          allowAiRead: false,
-        },
-      }),
+        }),
+      ),
     );
     expect(blockedHtml).toContain('mini-btn-config');
     expect(blockedHtml).toContain('AI 屏蔽');
 
     const sharedHtml = renderToStaticMarkup(
-      React.createElement(WidgetCardFrame, {
-        ...commonProps,
-        bundle: {
-          package: {
-            manifest: scratchpad.manifest,
-            logicJs: scratchpad.logicJs,
-            viewJs: 'export default function render() { return {}; }',
-            viewHtml: '<div>scratch</div>',
+      React.createElement(
+        I18nProvider,
+        { locale: 'zh-CN' },
+        React.createElement(WidgetCardFrame, {
+          ...commonProps,
+          bundle: {
+            package: {
+              manifest: scratchpad.manifest,
+              logicJs: scratchpad.logicJs,
+              viewJs: 'export default function render() { return {}; }',
+              viewHtml: '<div>scratch</div>',
+            },
+            layout,
+            allowAiRead: true,
           },
-          layout,
-          allowAiRead: true,
-        },
-      }),
+        }),
+      ),
     );
     expect(sharedHtml).toContain('mini-btn-config');
     expect(sharedHtml).not.toContain('AI 屏蔽');

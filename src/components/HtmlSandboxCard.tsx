@@ -7,9 +7,9 @@ import {
 } from '../canvas-runtime/HtmlSandboxProtocol';
 import type { ActionExecutionOutcome, ActionSpec } from '../generated/protocol';
 import type { ActionAdoptSignal } from '../hooks/useCardAiActions';
+import { useI18n, type ResolvedLocale } from '../i18n';
 import { useDeveloperMode } from '../theme/developerMode';
 import { getThemeCssVariables, type DesignTokens } from '../theme/tokens';
-import { UI_COPY } from '../theme/uiCopy';
 
 interface HtmlSandboxCardProps {
   widgetId: string;
@@ -19,6 +19,7 @@ interface HtmlSandboxCardProps {
   height: number;
   state: Record<string, unknown>;
   tokens: DesignTokens;
+  locale?: ResolvedLocale;
   actions: ActionSpec[];
   windowHidden: boolean;
   lowPower: boolean;
@@ -49,6 +50,7 @@ export const HtmlSandboxCard: React.FC<HtmlSandboxCardProps> = ({
   height,
   state,
   tokens,
+  locale,
   actions,
   windowHidden,
   lowPower,
@@ -58,12 +60,16 @@ export const HtmlSandboxCard: React.FC<HtmlSandboxCardProps> = ({
   onStateUpdate,
   onTriggerActionById,
 }) => {
+  const { resolvedLocale, t } = useI18n();
+  const effectiveLocale = locale ?? resolvedLocale;
   const isDevMode = useDeveloperMode(developerMode);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const stateRef = useRef(state);
   stateRef.current = state;
   const tokensRef = useRef(tokens);
   tokensRef.current = tokens;
+  const localeRef = useRef<ResolvedLocale>(effectiveLocale);
+  localeRef.current = effectiveLocale;
   const sizeRef = useRef({ width, height });
   sizeRef.current = { width, height };
   const hiddenRef = useRef(windowHidden);
@@ -103,6 +109,7 @@ export const HtmlSandboxCard: React.FC<HtmlSandboxCardProps> = ({
       cssVars: getThemeCssVariables(tokensRef.current),
       size: sizeRef.current,
       hidden: hiddenRef.current,
+      locale: localeRef.current,
     });
   };
 
@@ -208,6 +215,14 @@ export const HtmlSandboxCard: React.FC<HtmlSandboxCardProps> = ({
   useEffect(() => {
     if (frozen || !readyRef.current) return;
     postToSandbox({
+      type: 'ph:locale',
+      locale: effectiveLocale,
+    });
+  }, [effectiveLocale, frozen]);
+
+  useEffect(() => {
+    if (frozen || !readyRef.current) return;
+    postToSandbox({
       type: 'ph:visibility',
       hidden: windowHidden,
       visibility: windowHidden ? 'hidden' : 'visible',
@@ -288,6 +303,7 @@ export const HtmlSandboxCard: React.FC<HtmlSandboxCardProps> = ({
       size: sizeRef.current,
       hidden: hiddenRef.current,
       actions: actionsRef.current,
+      locale: localeRef.current,
     });
   }, [widgetId, html, frozen]);
 
@@ -312,9 +328,7 @@ export const HtmlSandboxCard: React.FC<HtmlSandboxCardProps> = ({
         >
           <span className="html-sandbox-frozen-title">{title}</span>
           <span className="html-sandbox-frozen-hint">
-            {isDevMode
-              ? 'HTML 沙箱已休眠（超出活跃上限）· 点击唤醒'
-              : UI_COPY.cards.sandboxFrozenHint}
+            {isDevMode ? t.cards.htmlFrozenDevHint : t.cards.htmlFrozenHint}
           </span>
         </button>
       ) : (
@@ -332,9 +346,9 @@ export const HtmlSandboxCard: React.FC<HtmlSandboxCardProps> = ({
       {runtimeError && (
         <div
           className="html-sandbox-error-pill"
-          title={isDevMode ? runtimeError : UI_COPY.cards.sandboxRenderFallbackError}
+          title={isDevMode ? runtimeError : t.cards.sandboxRenderFallbackError}
         >
-          ⚠ {isDevMode ? runtimeError : UI_COPY.cards.sandboxRenderFallbackError}
+          ⚠ {isDevMode ? runtimeError : t.cards.sandboxRenderFallbackError}
         </div>
       )}
       {isDevMode && (frozen || windowHidden) && (

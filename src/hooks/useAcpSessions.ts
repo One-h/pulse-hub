@@ -25,6 +25,7 @@ import {
   type AcpStreamEventPayload,
 } from '../canvas-runtime/acpSessionTimeline';
 import type { DetectedAcpAgent } from '../theme/agentConfig';
+import { getDictionary, isZhLocale } from '../i18n';
 
 const PREVIEW_ACP_SESSIONS_KEY = 'pulse-hub:preview:acp-sessions';
 const PREVIEW_ACP_EVENT_NAME = 'pulse-hub:preview-acp-event';
@@ -191,6 +192,7 @@ export function useAcpSessions({
         text.endsWith('?') ||
         text.endsWith('？');
 
+      const zh = isZhLocale();
       const timers: number[] = [];
       const addTimer = (delayMs: number, fn: () => void) => {
         const id = window.setTimeout(() => {
@@ -204,7 +206,9 @@ export function useAcpSessions({
         pushEvent({
           sessionId,
           kind: 'thoughtChunk',
-          text: `正在检查 ${dirName} 目录结构并梳理相关实现路径`,
+          text: zh
+            ? `正在检查 ${dirName} 目录结构并梳理相关实现路径`
+            : `Inspecting ${dirName} structure and tracing relevant code paths`,
         });
       });
 
@@ -213,19 +217,20 @@ export function useAcpSessions({
           sessionId,
           kind: 'toolCall',
           toolCallId: `preview-tc-read-${Date.now()}`,
-          title: `读取 ${dirName} 工作区文件`,
+          title: zh ? `读取 ${dirName} 工作区文件` : `Read ${dirName} workspace files`,
           status: 'completed',
           toolKind: 'read',
         });
       });
 
       if (needsPermission) {
+        const s = getDictionary().acpSession;
         addTimer(220, () => {
           pushEvent({
             sessionId,
             kind: 'toolCall',
             toolCallId: `preview-tc-edit-${Date.now()}`,
-            title: `准备更新 ${dirName} 配置文件`,
+            title: zh ? `准备更新 ${dirName} 配置文件` : `Prepare updates for ${dirName} config`,
             status: 'in_progress',
             toolKind: 'edit',
           });
@@ -233,13 +238,15 @@ export function useAcpSessions({
             sessionId,
             kind: 'permissionRequest',
             requestId: `perm-${sessionId}-${Date.now()}`,
-            title: `允许修改 ${dirName} 中的配置并运行验证吗？`,
+            title: zh
+              ? `允许修改 ${dirName} 中的配置并运行验证吗？`
+              : `Allow updating config in ${dirName} and running tests?`,
             toolKind: 'edit',
             rawInput: { directory: record?.cwd ?? dirName, command: 'pnpm test' },
             options: [
-              { optionId: 'allow_once', name: '允许一次', kind: 'allow_once' },
-              { optionId: 'allow_session', name: '本会话允许', kind: 'allow_session' },
-              { optionId: 'reject', name: '拒绝', kind: 'reject' },
+              { optionId: 'allow_once', name: s.allowOnce, kind: 'allow_once' },
+              { optionId: 'allow_session', name: s.allowSession, kind: 'allow_session' },
+              { optionId: 'reject', name: s.reject, kind: 'reject' },
             ],
           });
         });
@@ -252,7 +259,7 @@ export function useAcpSessions({
           sessionId,
           kind: 'toolCall',
           toolCallId: `preview-tc-check-${Date.now()}`,
-          title: '核对依赖边界与测试结果',
+          title: zh ? '核对依赖边界与测试结果' : 'Verify module boundaries and test results',
           status: 'completed',
           toolKind: 'execute',
         });
@@ -263,8 +270,12 @@ export function useAcpSessions({
           sessionId,
           kind: 'textChunk',
           text: asksQuestion
-            ? `已定位 ${dirName} 中的关键模块。接下来直接应用最小改动并运行测试吗？`
-            : `已在 ${dirName} 完成检查与整理：核心路径结构清晰，未发现阻塞问题。`,
+            ? zh
+              ? `已定位 ${dirName} 中的关键模块。接下来直接应用最小改动并运行测试吗？`
+              : `Located key modules in ${dirName}. Apply the minimal fix and run tests next?`
+            : zh
+              ? `已在 ${dirName} 完成检查与整理：核心路径结构清晰，未发现阻塞问题。`
+              : `Completed inspection in ${dirName}: core paths look healthy with no blockers.`,
         });
         pushEvent({
           sessionId,
@@ -384,7 +395,10 @@ export function useAcpSessions({
         return next;
       });
     } catch (err) {
-      showToast(`加载会话卡片失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+      showToast(
+        `${getDictionary().toasts.acpSessionsLoadFailed}：${err instanceof Error ? err.message : String(err)}`,
+        'error',
+      );
     }
   }, [showToast]);
 
@@ -498,10 +512,16 @@ export function useAcpSessions({
         });
 
         const meta = getAcpEngineMeta(created.engine);
-        showToast(`已创建 ${meta.label} 会话卡片（${extractCwdName(created.cwd)}）`, 'success');
+        showToast(
+          getDictionary().toasts.acpSessionCreated(meta.label, extractCwdName(created.cwd)),
+          'success',
+        );
         return created;
       } catch (err) {
-        showToast(`创建会话卡片失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+        showToast(
+          `${getDictionary().toasts.acpSessionCreateFailed}：${err instanceof Error ? err.message : String(err)}`,
+          'error',
+        );
         return null;
       } finally {
         setCreatingSession(false);
@@ -553,7 +573,10 @@ export function useAcpSessions({
       try {
         await invoke<boolean>('acp_cancel_session', { sessionId });
       } catch (err) {
-        showToast(`取消执行失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+        showToast(
+          `${getDictionary().toasts.acpCancelFailed}：${err instanceof Error ? err.message : String(err)}`,
+          'error',
+        );
       }
     },
     [clearPreviewTimers, handleStreamEvent, showToast],
@@ -562,12 +585,13 @@ export function useAcpSessions({
   const respondPermission = useCallback(
     async (sessionId: string, requestId: string, decision: AcpPermissionDecision) => {
       if (!isTauriRuntime()) {
+        const zh = isZhLocale();
         handleStreamEvent({
           sessionId,
           kind: 'permissionResolved',
           requestId,
           decision,
-          title: '权限确认',
+          title: zh ? '权限确认' : 'Permission Confirmation',
         });
         const record = sessionsRef.current.find((s) => s.sessionId === sessionId);
         const dirName = extractCwdName(record?.cwd ?? 'workspace');
@@ -575,20 +599,24 @@ export function useAcpSessions({
           handleStreamEvent({
             sessionId,
             kind: 'textChunk',
-            text: `已按你的选择跳过对 ${dirName} 的变更操作。`,
+            text: zh
+              ? `已按你的选择跳过对 ${dirName} 的变更操作。`
+              : `Skipped changes in ${dirName} per your choice.`,
           });
         } else {
           handleStreamEvent({
             sessionId,
             kind: 'toolCall',
-            title: `完成 ${dirName} 授权操作`,
+            title: zh ? `完成 ${dirName} 授权操作` : `Apply authorized change in ${dirName}`,
             status: 'completed',
             toolKind: 'edit',
           });
           handleStreamEvent({
             sessionId,
             kind: 'textChunk',
-            text: `已完成授权操作并验证 ${dirName} 变更通过。`,
+            text: zh
+              ? `已完成授权操作并验证 ${dirName} 变更通过。`
+              : `Completed authorized change and verified ${dirName}.`,
           });
         }
         handleStreamEvent({
@@ -604,7 +632,10 @@ export function useAcpSessions({
           args: { sessionId, requestId, decision },
         });
       } catch (err) {
-        showToast(`提交权限决策失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+        showToast(
+          `${getDictionary().toasts.acpPermissionFailed}：${err instanceof Error ? err.message : String(err)}`,
+          'error',
+        );
       }
     },
     [handleStreamEvent, showToast],
@@ -643,7 +674,10 @@ export function useAcpSessions({
         try {
           await invoke<boolean>('acp_destroy_session', { sessionId });
         } catch (err) {
-          showToast(`销毁会话失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+          showToast(
+            `${getDictionary().toasts.acpDeleteFailed}：${err instanceof Error ? err.message : String(err)}`,
+            'error',
+          );
           return;
         }
       }

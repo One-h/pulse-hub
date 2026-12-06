@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { ToastState } from '../hooks/useToast';
-import { UI_COPY } from '../theme/uiCopy';
+import { useI18n } from '../i18n';
 import '../styles/toast.css';
 
 interface HudToastProps {
@@ -16,6 +16,8 @@ export function HudToast({
   onToggleDetails,
   onDismiss,
 }: HudToastProps) {
+  const { t } = useI18n();
+  const et = t.errorToast;
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -63,7 +65,7 @@ export function HudToast({
           type="button"
           className="hud-toast-close"
           onClick={onDismiss}
-          aria-label={UI_COPY.errorToast.closeLabel}
+          aria-label={et.closeLabel}
         >
           ✕
         </button>
@@ -78,14 +80,14 @@ export function HudToast({
               onClick={onToggleDetails}
               aria-expanded={detailsExpanded}
             >
-              {detailsExpanded ? UI_COPY.errorToast.hideDetails : UI_COPY.errorToast.showDetails}
+              {detailsExpanded ? et.hideDetails : et.showDetails}
             </button>
             <button
               type="button"
               className="hud-toast-action-btn"
               onClick={() => void handleCopy()}
             >
-              {copied ? UI_COPY.errorToast.copiedDetails : UI_COPY.errorToast.copyDetails}
+              {copied ? et.copiedDetails : et.copyDetails}
             </button>
           </div>
           {detailsExpanded && (
