@@ -60,13 +60,15 @@ function compileOnEvent(
 
 self.onmessage = (msg: MessageEvent<LogicRequest>) => {
   const { requestId, code, event, state, config } = msg.data;
+  self.postMessage({ requestId, type: 'started' });
   try {
     const onEvent = compileOnEvent(code);
     const nextState = onEvent(event, state ?? {}, config ?? {});
-    self.postMessage({ requestId, ok: true, nextState });
+    self.postMessage({ requestId, type: 'result', ok: true, nextState });
   } catch (err) {
     self.postMessage({
       requestId,
+      type: 'result',
       ok: false,
       error: err instanceof Error ? err.message : String(err),
     });

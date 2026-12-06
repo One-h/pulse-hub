@@ -197,6 +197,11 @@ pub fn install_widget_package(
     ctx.bus
         .schedule_widget_sources(&package)
         .map_err(|e| e.to_string())?;
+    ctx.bus.publish(
+        "hub.widget.updated",
+        json!({ "widgetId": package.manifest.id }),
+        "ui:install",
+    );
     Ok(())
 }
 

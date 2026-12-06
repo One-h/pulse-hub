@@ -1,0 +1,33 @@
+{
+  "schemaVersion": "1.0",
+  "id": "com.pulsehub.memory-gauge",
+  "name": "Memory Ring Gauge",
+  "version": "0.1.0",
+  "author": "pulse-hub",
+  "renderer": "svg",
+  "defaultSize": { "w": 300, "h": 200 },
+  "topics": ["system.memory", "system.metrics"],
+  "sources": [
+    {
+      "id": "native-memory",
+      "type": "system_metrics",
+      "intervalSec": 3,
+      "topic": "system.memory",
+      "metrics": ["memory", "cpu"]
+    }
+  ],
+  "permissions": {
+    "network": [],
+    "commands": []
+  },
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "warnThreshold": { "type": "number", "default": 75 },
+      "dangerThreshold": { "type": "number", "default": 90 },
+      "overrideAccent": { "type": "string" },
+      "overrideBg": { "type": "string" }
+    }
+  },
+  "actions": []
+}
