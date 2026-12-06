@@ -2436,8 +2436,14 @@ html.glass-mode #root {
   filter: brightness(0.94);
 }
 
-.frameless-mac-btn:active {
+.frameless-mac-btn:active:not(:disabled) {
   transform: scale(0.92);
+}
+
+.frameless-mac-btn:disabled,
+.frameless-win-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
 }
 
 .frameless-window-controls.is-win {
@@ -2538,6 +2544,22 @@ html.glass-mode #root {
   border-color: var(--ph-border-strong);
 }
 
+.frameless-bar-drag.is-edge-locked,
+.app-shell.edge-drawer-mode .frameless-bar-drag {
+  cursor: default;
+}
+
+.frameless-bar-drag.is-edge-locked:active,
+.app-shell.edge-drawer-mode .frameless-bar-drag:active {
+  cursor: default;
+}
+
+.frameless-bar-drag.is-edge-locked:hover .frameless-drag-pill,
+.app-shell.edge-drawer-mode .frameless-bar-drag:hover .frameless-drag-pill {
+  width: 34px;
+  background: var(--ph-border-strong);
+}
+
 .frameless-mac-btn:focus-visible,
 .frameless-win-btn:focus-visible,
 .frameless-exit-btn:focus-visible {
@@ -2547,7 +2569,9 @@ html.glass-mode #root {
 
 @media (prefers-reduced-motion: reduce) {
   .hud-dock,
-  .frameless-top-bar {
+  .frameless-top-bar,
+  .edge-drawer-resize-handle,
+  .edge-drawer-resize-grip {
     transition: none;
   }
 }
@@ -3627,6 +3651,176 @@ html.glass-mode #root {
   border: 1px solid color-mix(in srgb, var(--ph-accent) 40%, transparent);
   color: var(--ph-accent);
   white-space: nowrap;
+  cursor: help;
+}
+
+/* Single Inward-Edge Resize Handle (Edge Drawer Mode) */
+.edge-drawer-resize-handle {
+  position: fixed;
+  z-index: 145;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+  user-select: none;
+  background: transparent;
+  transition: background-color 140ms ease;
+}
+
+.edge-drawer-resize-handle::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.45;
+  transition: opacity 140ms ease, background-color 140ms ease;
+}
+
+.edge-drawer-resize-handle.is-inward-right {
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 8px;
+}
+
+.edge-drawer-resize-handle.is-inward-right::before {
+  left: auto;
+  width: 2px;
+  background: var(--ph-border-strong);
+}
+
+.edge-drawer-resize-handle.is-inward-left {
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 8px;
+}
+
+.edge-drawer-resize-handle.is-inward-left::before {
+  right: auto;
+  width: 2px;
+  background: var(--ph-border-strong);
+}
+
+.edge-drawer-resize-handle.is-inward-bottom {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 8px;
+}
+
+.edge-drawer-resize-handle.is-inward-bottom::before {
+  top: auto;
+  height: 2px;
+  background: var(--ph-border-strong);
+}
+
+.edge-drawer-resize-handle.is-inward-top {
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 8px;
+}
+
+.edge-drawer-resize-handle.is-inward-top::before {
+  bottom: auto;
+  height: 2px;
+  background: var(--ph-border-strong);
+}
+
+.edge-drawer-resize-grip {
+  position: relative;
+  border-radius: 999px;
+  background: var(--ph-border-strong);
+  opacity: 0.55;
+  pointer-events: none;
+  transition: opacity 140ms ease, background-color 140ms ease, transform 140ms ease;
+}
+
+.edge-drawer-resize-handle.is-inward-left .edge-drawer-resize-grip,
+.edge-drawer-resize-handle.is-inward-right .edge-drawer-resize-grip {
+  width: 3px;
+  height: 44px;
+}
+
+.edge-drawer-resize-handle.is-inward-top .edge-drawer-resize-grip,
+.edge-drawer-resize-handle.is-inward-bottom .edge-drawer-resize-grip {
+  width: 44px;
+  height: 3px;
+}
+
+.edge-drawer-resize-handle:hover::before,
+.edge-drawer-resize-handle:focus-visible::before,
+.edge-drawer-resize-handle.is-resizing::before {
+  opacity: 1;
+  background: var(--ph-accent);
+}
+
+.edge-drawer-resize-handle:hover .edge-drawer-resize-grip,
+.edge-drawer-resize-handle:focus-visible .edge-drawer-resize-grip,
+.edge-drawer-resize-handle.is-resizing .edge-drawer-resize-grip {
+  opacity: 1;
+  background: var(--ph-accent);
+}
+
+.edge-drawer-resize-handle:focus-visible {
+  outline: none;
+}
+
+.edge-resize-readout {
+  position: fixed;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--ph-surface-elevated);
+  border: 1px solid var(--ph-accent);
+  color: var(--ph-text-primary);
+  font-family: var(--ph-font-mono);
+  font-size: var(--ph-text-xs);
+  font-weight: 600;
+  box-shadow: var(--ph-shadow-floating);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.edge-drawer-resize-handle.is-inward-right .edge-resize-readout {
+  right: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.edge-drawer-resize-handle.is-inward-left .edge-resize-readout {
+  left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.edge-drawer-resize-handle.is-inward-bottom .edge-resize-readout {
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.edge-drawer-resize-handle.is-inward-top .edge-resize-readout {
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+body.ph-edge-resizing-x,
+body.ph-edge-resizing-x * {
+  cursor: col-resize !important;
+  user-select: none !important;
+}
+
+body.ph-edge-resizing-y,
+body.ph-edge-resizing-y * {
+  cursor: row-resize !important;
+  user-select: none !important;
+}
+
+body.ph-edge-resizing-x iframe,
+body.ph-edge-resizing-y iframe {
+  pointer-events: none;
 }
 
 @media (max-width: 960px) {

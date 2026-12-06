@@ -41,6 +41,10 @@ fn main() {
                 let state = window.state::<AppContext>();
                 state.bus.set_window_hidden(true);
             }
+            #[cfg(not(target_os = "macos"))]
+            WindowEvent::Moved(_) | WindowEvent::Resized(_) => {
+                desktop::handle_window_geometry_drift(window.app_handle());
+            }
             _ => {}
         })
         .invoke_handler(tauri::generate_handler![
@@ -49,6 +53,7 @@ fn main() {
             commands::update_desktop_settings,
             commands::toggle_window_visibility,
             commands::summon_edge,
+            commands::resize_edge_drawer,
             commands::list_canvases,
             commands::create_canvas,
             commands::rename_canvas,

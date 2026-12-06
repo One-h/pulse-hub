@@ -70,6 +70,17 @@ pub fn summon_edge(app: AppHandle, edge: Option<EdgeDirection>) {
 }
 
 #[tauri::command]
+pub fn resize_edge_drawer(
+    app: AppHandle,
+    edge: EdgeDirection,
+    size_px: Option<f64>,
+    size_percent: Option<u8>,
+    persist: Option<bool>,
+) -> Result<desktop::EdgeDrawerResizeDto, String> {
+    desktop::resize_active_edge_drawer(&app, edge, size_px, size_percent, persist.unwrap_or(false))
+}
+
+#[tauri::command]
 pub fn list_canvases(ctx: State<'_, AppContext>) -> Result<Vec<CanvasInfo>, String> {
     ctx.bus.store().list_canvases().map_err(|e| e.to_string())
 }
