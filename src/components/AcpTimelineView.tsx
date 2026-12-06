@@ -14,10 +14,15 @@ import {
 } from '../canvas-runtime/acpTimelineWindow';
 import { useAcpTimelineScroll } from '../hooks/useAcpTimelineScroll';
 import { getDictionary, useI18n } from '../i18n';
+import { useDeveloperMode } from '../theme/developerMode';
 import { AcpTimelineBlock, AcpTimelineHistoryList } from './AcpTimelineBlock';
+import { InfoTip } from './ui/InfoTip';
 
 export interface AcpTimelineViewProps {
   sessionId: string;
+  canvasId?: string;
+  activeCanvasId?: string;
+  activeCanvasName?: string;
   engine: string;
   cwd: string;
   runtime: AcpSessionRuntimeState;
@@ -37,6 +42,9 @@ export interface AcpTimelineViewProps {
 export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
   function AcpTimelineView({
     sessionId,
+    canvasId,
+    activeCanvasId,
+    activeCanvasName,
     engine,
     cwd,
     runtime,
@@ -49,6 +57,7 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
     onRemoveQueuedPrompt,
   }) {
     const { resolvedLocale, t } = useI18n();
+    const isDevMode = useDeveloperMode();
     const s = (t ?? getDictionary()).acpSession;
     const [draft, setDraft] = useState('');
     const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
@@ -190,6 +199,28 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
                   {engineMeta.label} · {dirName}
                 </strong>
                 <span>{s.emptyHint}</span>
+                <div className="acp-awareness-hint-row" data-testid={`acp-awareness-${sessionId}`}>
+                  <span>{isDevMode ? s.awarenessDevHint : s.awarenessHint}</span>
+                  <InfoTip
+                    text={isDevMode ? s.awarenessDevHint : s.awarenessHint}
+                    label={s.emptyHint}
+                    align="right"
+                  />
+                </div>
+                {isDevMode && (
+                  <div
+                    className="acp-timeline-dev-coords"
+                    data-testid={`acp-dev-coords-${sessionId}`}
+                  >
+                    {activeCanvasName && <span>{s.canvasBadge(activeCanvasName)}</span>}
+                    <code>activeCanvasId: {activeCanvasId ?? canvasId ?? 'default'}</code>
+                    {canvasId && activeCanvasId && canvasId !== activeCanvasId && (
+                      <code>canvasId: {canvasId}</code>
+                    )}
+                    <code>sessionId: {sessionId}</code>
+                    <code>acp.list / acp.read</code>
+                  </div>
+                )}
               </div>
             ) : scroll.isVirtualized ? (
               <div
