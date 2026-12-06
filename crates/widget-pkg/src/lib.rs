@@ -109,6 +109,7 @@ pub struct ActionSpec {
     pub label: String,
     #[serde(rename = "type")]
     pub action_type: String,
+    #[serde(default)]
     pub url: String,
     #[serde(default = "default_post")]
     pub method: String,
@@ -118,6 +119,8 @@ pub struct ActionSpec {
     pub headers: HashMap<String, String>,
     #[serde(default)]
     pub body: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub topic: Option<String>,
 }
 
 fn default_post() -> String {
@@ -718,6 +721,37 @@ pub fn validate_local_command(
     Ok(())
 }
 
+/// Validate a target Event Bus topic for a `bus_publish` action, rejecting empty, malformed,
+/// or reserved internal `hub.*` system topics.
+pub fn validate_bus_publish_topic<'a>(
+    raw: Option<&'a str>,
+    action_id: &str,
+) -> Result<&'a str, WidgetPkgError> {
+    let topic = raw
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| {
+            WidgetPkgError::InvalidManifest(format!(
+                "bus_publish action '{action_id}' must specify a non-empty 'topic'"
+            ))
+        })?;
+    if topic.starts_with("hub.") {
+        return Err(WidgetPkgError::InvalidManifest(format!(
+            "bus_publish action '{action_id}' cannot target reserved system topic '{topic}'"
+        )));
+    }
+    if topic.len() > 128
+        || !topic
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+    {
+        return Err(WidgetPkgError::InvalidManifest(format!(
+            "bus_publish action '{action_id}' has invalid topic '{topic}'"
+        )));
+    }
+    Ok(topic)
+}
+
 /// Static scan for forbidden APIs in sandboxed `logic.js` / `view.js`.
 pub fn scan_sandbox_code(file: &str, code: &str) -> Result<(), WidgetPkgError> {
     const FORBIDDEN_PATTERNS: &[(&str, &str)] = &[
@@ -902,6 +936,9 @@ impl WidgetManifest {
                             action.method, action.id
                         )));
                     }
+                }
+                "bus_publish" => {
+                    validate_bus_publish_topic(action.topic.as_deref(), &action.id)?;
                 }
                 other => {
                     return Err(WidgetPkgError::InvalidManifest(format!(
@@ -1329,6 +1366,7 @@ mod tests {
             requires_confirm: true,
             headers: HashMap::from([("Authorization".into(), "Bearer {{secret:api_tok}}".into())]),
             body: Some(json!({ "force": true })),
+            topic: None,
         });
         assert!(m.validate().is_ok());
 
@@ -1353,6 +1391,7 @@ mod tests {
             requires_confirm: true,
             headers: HashMap::new(),
             body: None,
+            topic: None,
         });
         assert!(matches!(
             undeclared.validate(),
@@ -1371,6 +1410,7 @@ mod tests {
             requires_confirm: false,
             headers: HashMap::new(),
             body: None,
+            topic: None,
         });
         assert!(matches!(
             metadata.validate(),
@@ -1393,6 +1433,7 @@ mod tests {
             entries.len()
         );
 
+        let mut widget_ids = std::collections::HashSet::new();
         let mut renderers = std::collections::HashSet::new();
         let mut source_types = std::collections::HashSet::new();
 
@@ -1434,12 +1475,26 @@ mod tests {
             let restored = WidgetPackage::import_zip_bytes(&zip_bytes).expect("reimport zip");
             assert_eq!(pkg, restored);
 
+            widget_ids.insert(pkg.manifest.id.clone());
             renderers.insert(format!("{:?}", pkg.manifest.renderer));
             for src in &pkg.manifest.sources {
                 source_types.insert(src.source_type.clone());
             }
         }
 
+        for expected_id in [
+            "com.pulsehub.pulse-radar",
+            "com.pulsehub.service-metrics",
+            "com.pulsehub.activity-heatmap",
+            "com.pulsehub.quick-scratchpad",
+            "com.pulsehub.mini-kanban",
+            "com.pulsehub.daily-briefing",
+        ] {
+            assert!(
+                widget_ids.contains(expected_id),
+                "expected bundled showcase widget '{expected_id}' to exist"
+            );
+        }
         assert!(renderers.contains("CanvasWorker"));
         assert!(renderers.contains("Svg"));
         assert!(renderers.contains("Schema"));
@@ -1447,6 +1502,49 @@ mod tests {
         assert!(source_types.contains("system_metrics"));
         assert!(source_types.contains("local_command"));
         assert!(source_types.contains("http_poll"));
+    }
+
+    #[test]
+    fn validates_bus_publish_actions_and_blocks_reserved_hub_topics() {
+        let mut m = sample_manifest();
+        m.sources.clear();
+        m.permissions.network.clear();
+        m.actions.push(ActionSpec {
+            id: "publish_snippet".into(),
+            label: "Publish Snippet".into(),
+            action_type: "bus_publish".into(),
+            url: String::new(),
+            method: "POST".into(),
+            requires_confirm: false,
+            headers: HashMap::new(),
+            body: Some(json!({ "action": "publish_snippet" })),
+            topic: Some("notes.updated".into()),
+        });
+        assert!(m.validate().is_ok());
+
+        let pkg = WidgetPackage {
+            manifest: m.clone(),
+            logic_js: None,
+            view_js: "export function render() { return false; }".into(),
+            view_html: None,
+        };
+        let bytes = pkg.export_zip_bytes().expect("export bus_publish zip");
+        let restored = WidgetPackage::import_zip_bytes(&bytes).expect("import bus_publish zip");
+        assert_eq!(restored.manifest.actions, m.actions);
+
+        let mut missing_topic = m.clone();
+        missing_topic.actions[0].topic = Some("   ".into());
+        assert!(matches!(
+            missing_topic.validate(),
+            Err(WidgetPkgError::InvalidManifest(_))
+        ));
+
+        let mut reserved_topic = m;
+        reserved_topic.actions[0].topic = Some("hub.widget.updated".into());
+        assert!(matches!(
+            reserved_topic.validate(),
+            Err(WidgetPkgError::InvalidManifest(_))
+        ));
     }
 
     #[test]

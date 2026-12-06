@@ -1,4 +1,16 @@
-import type { CanvasLayoutItem, EdgeDirection, WidgetBundleDto } from '../generated/protocol';
+import type { ActionSpec, CanvasLayoutItem, EdgeDirection, WidgetBundleDto, WidgetManifest } from '../generated/protocol';
+
+export function getVisibleBarActions(manifest: Pick<WidgetManifest, 'renderer' | 'actions'>): ActionSpec[] {
+  const actions = manifest.actions ?? [];
+  return actions.filter(
+    (action) =>
+      !(
+        manifest.renderer === 'html-sandbox' &&
+        action.type === 'bus_publish' &&
+        action.requiresConfirm === false
+      ),
+  );
+}
 import { snapToGrid } from './Viewport';
 
 export type AutoLayoutStrategy = 'grid' | 'masonry' | 'focus';
@@ -144,7 +156,7 @@ export function computeEdgeAdaptedLayout(
     const usableW = Math.max(220, safeW - padX * 2);
     let curY = 66;
     return visible.map((b, idx) => {
-      const actionsHeight = (b.package.manifest.actions?.length ?? 0) > 0 ? 36 : 0;
+      const actionsHeight = getVisibleBarActions(b.package.manifest).length > 0 ? 36 : 0;
       const w = usableW <= 540 ? usableW : Math.min(usableW, Math.max(b.layout.w, 440));
       const h = b.layout.h;
       const item: CanvasLayoutItem = {
@@ -167,7 +179,7 @@ export function computeEdgeAdaptedLayout(
   const bottomReserve = 62;
   let curX = padX;
   return visible.map((b, idx) => {
-    const actionsHeight = (b.package.manifest.actions?.length ?? 0) > 0 ? 36 : 0;
+    const actionsHeight = getVisibleBarActions(b.package.manifest).length > 0 ? 36 : 0;
     const maxContentH = Math.max(104, safeH - topY - bottomReserve - HEADER_H - actionsHeight);
     const w = Math.min(b.layout.w, Math.max(220, safeW - padX * 2));
     const h = Math.min(b.layout.h, maxContentH);

@@ -3370,6 +3370,11 @@ html.glass-mode #root {
   gap: 8px;
 }
 
+.gallery-card-top .widget-kind-tag {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
 .gallery-card-title-group {
   min-width: 0;
   display: flex;
@@ -3402,6 +3407,41 @@ html.glass-mode #root {
   display: flex;
   flex-wrap: wrap;
   gap: 5px;
+}
+
+.gallery-highlights-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.gallery-highlight-pill {
+  font-size: 10px;
+  font-weight: 500;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--ph-accent-soft);
+  border: 1px solid color-mix(in srgb, var(--ph-accent) 28%, transparent);
+  color: var(--ph-text-primary);
+}
+
+.widget-kind-canvas-worker {
+  color: var(--ph-accent);
+  border-color: color-mix(in srgb, var(--ph-accent) 38%, transparent);
+}
+
+.widget-kind-html-sandbox {
+  color: var(--ph-success);
+  border-color: color-mix(in srgb, var(--ph-success) 38%, transparent);
+}
+
+.widget-kind-schema {
+  color: var(--ph-warning);
+  border-color: color-mix(in srgb, var(--ph-warning) 38%, transparent);
+}
+
+.widget-kind-svg {
+  color: var(--ph-text-secondary);
 }
 
 .gallery-meta-chip {

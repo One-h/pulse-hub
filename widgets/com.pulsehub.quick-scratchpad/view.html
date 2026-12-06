@@ -1,0 +1,660 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <style>
+    :root { color-scheme: dark light; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    [hidden] { display: none !important; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--card-bg, var(--ph-surface));
+      color: var(--ph-text-primary);
+      font-family: var(--ph-font-sans);
+      font-size: 12px;
+    }
+    .app {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      padding: 10px 12px;
+      gap: 7px;
+      background: var(--card-bg, var(--ph-surface));
+    }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+    .badge-pill {
+      font-family: var(--ph-font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--ph-accent-soft);
+      color: var(--card-accent, var(--ph-accent));
+      border: 1px solid color-mix(in srgb, var(--card-accent, var(--ph-accent)) 38%, transparent);
+      white-space: nowrap;
+    }
+    .toolbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+    .btn {
+      border: 1px solid var(--ph-border-strong);
+      background: var(--ph-surface-elevated);
+      color: var(--ph-text-primary);
+      font-family: var(--ph-font-sans);
+      font-size: 10px;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 7px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: border-color 120ms ease, background-color 120ms ease;
+    }
+    .btn:hover {
+      border-color: var(--card-accent, var(--ph-accent));
+      background: var(--ph-accent-soft);
+    }
+    .btn-accent {
+      background: var(--ph-accent-soft);
+      border-color: color-mix(in srgb, var(--card-accent, var(--ph-accent)) 52%, transparent);
+      color: var(--card-accent, var(--ph-accent));
+    }
+    .tab-row {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      overflow-x: auto;
+      padding-bottom: 1px;
+    }
+    .tag-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      border: 1px solid var(--ph-border);
+      background: var(--ph-surface-elevated);
+      color: var(--ph-text-secondary);
+      border-radius: 999px;
+      padding: 2px 8px;
+      font-size: 10px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .tag-tab.active {
+      border-color: var(--card-accent, var(--ph-accent));
+      background: var(--ph-accent-soft);
+      color: var(--ph-text-primary);
+      font-weight: 600;
+    }
+    .pin-toggle {
+      font-size: 10px;
+      opacity: 0.72;
+      cursor: pointer;
+    }
+    .tag-tab.pinned .pin-toggle {
+      opacity: 1;
+      color: var(--ph-warning);
+    }
+    .body-area {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--ph-surface-elevated);
+      border: 1px solid var(--ph-border);
+      border-radius: 9px;
+      overflow: hidden;
+    }
+    .editor {
+      width: 100%;
+      height: 100%;
+      border: 0;
+      resize: none;
+      outline: none;
+      padding: 9px 10px;
+      background: transparent;
+      color: var(--ph-text-primary);
+      font-family: var(--ph-font-mono);
+      font-size: 11px;
+      line-height: 1.5;
+    }
+    .preview {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 9px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      user-select: text;
+      line-height: 1.5;
+    }
+    .md-h1 { font-size: 14px; font-weight: 700; color: var(--ph-text-primary); }
+    .md-h2 { font-size: 13px; font-weight: 700; color: var(--ph-text-primary); }
+    .md-h3 { font-size: 12px; font-weight: 700; color: var(--card-accent, var(--ph-accent)); }
+    .md-p { font-size: 11.5px; color: var(--ph-text-primary); }
+    .md-list { padding-left: 16px; display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--ph-text-secondary); }
+    .md-quote {
+      border-left: 2px solid var(--card-accent, var(--ph-accent));
+      padding: 3px 8px;
+      background: var(--ph-surface);
+      color: var(--ph-text-secondary);
+      font-size: 11px;
+      border-radius: 0 5px 5px 0;
+    }
+    .md-code {
+      font-family: var(--ph-font-mono);
+      font-size: 10.5px;
+      padding: 1px 4px;
+      border-radius: 4px;
+      background: var(--ph-surface);
+      border: 1px solid var(--ph-border);
+      color: var(--card-accent, var(--ph-accent));
+    }
+    .md-pre {
+      font-family: var(--ph-font-mono);
+      font-size: 10.5px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      background: var(--ph-surface);
+      border: 1px solid var(--ph-border);
+      color: var(--ph-text-primary);
+      overflow-x: auto;
+      white-space: pre-wrap;
+    }
+    .md-link {
+      color: var(--card-accent, var(--ph-accent));
+      text-decoration: underline;
+    }
+    .footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-family: var(--ph-font-mono);
+      font-size: 10px;
+      color: var(--ph-text-muted);
+    }
+    .status-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: var(--ph-text-secondary);
+    }
+    .status-text.ok { color: var(--ph-success); }
+    .status-text.warn { color: var(--ph-warning); }
+    @media (max-width: 270px) {
+      .app { padding: 8px; gap: 5px; }
+      .btn { padding: 2px 6px; font-size: 9.5px; }
+      .char-count { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app" id="appRoot">
+    <header class="topbar">
+      <div class="brand">
+        <span class="badge-pill" id="badgePill">SCRATCHPAD</span>
+      </div>
+      <div class="toolbar-actions">
+        <button type="button" class="btn" id="modeToggleBtn">编辑</button>
+        <button type="button" class="btn" id="copyBtn">复制</button>
+        <button type="button" class="btn" id="saveBtn">保存</button>
+        <button type="button" class="btn btn-accent" id="publishBtn">发布</button>
+      </div>
+    </header>
+
+    <div class="tab-row" id="tabRow" role="tablist"></div>
+
+    <main class="body-area">
+      <textarea
+        class="editor"
+        id="noteEditor"
+        placeholder="输入 Markdown 笔记…"
+        spellcheck="false"
+        hidden
+      ></textarea>
+      <div class="preview" id="notePreview"></div>
+    </main>
+
+    <footer class="footer">
+      <span class="status-text" id="statusText">sandbox · 0 FPS</span>
+      <span class="char-count" id="charCount">0 chars</span>
+    </footer>
+  </div>
+
+  <script>
+    (() => {
+      const FALLBACK_NOTES = [
+        {
+          id: 'pin-notes',
+          tag: '速记',
+          pinned: true,
+          title: 'Release Checklist',
+          content: [
+            '### Release Notes · v0.1',
+            '- **Static 0 FPS** verified across themes',
+            '- Run `pnpm schema:check` before PR',
+            '> Zero external CDN links inside `html-sandbox`.',
+            '```bash',
+            'pnpm typecheck && pnpm test',
+            '```',
+            'Docs: [Pulse Hub](https://github.com/One-h/pulse-hub)',
+          ].join('\n'),
+        },
+        {
+          id: 'ideas',
+          tag: '灵感',
+          pinned: false,
+          title: 'Architecture Ideas',
+          content: [
+            '## Next Iteration',
+            '- Pair `canvas-worker` pointer scrubbing with Event Bus replay',
+            '- Share Markdown snippets to `notes.updated` topic',
+          ].join('\n'),
+        },
+        {
+          id: 'cmds',
+          tag: '命令',
+          pinned: false,
+          title: 'Local Commands',
+          content: [
+            '### Quick Snippets',
+            '```bash',
+            'cargo test --workspace -- --skip e2e_real_',
+            '```',
+            '- Use `⌘K` to summon ACP Agent',
+          ].join('\n'),
+        },
+      ];
+
+      const appRoot = document.getElementById('appRoot');
+      const badgePill = document.getElementById('badgePill');
+      const modeToggleBtn = document.getElementById('modeToggleBtn');
+      const copyBtn = document.getElementById('copyBtn');
+      const saveBtn = document.getElementById('saveBtn');
+      const publishBtn = document.getElementById('publishBtn');
+      const tabRow = document.getElementById('tabRow');
+      const noteEditor = document.getElementById('noteEditor');
+      const notePreview = document.getElementById('notePreview');
+      const statusText = document.getElementById('statusText');
+      const charCount = document.getElementById('charCount');
+
+      let state = {};
+      let statusNotice = 'sandbox · 0 FPS';
+      let statusTone = '';
+      let saveTimer = null;
+
+      function getNotes() {
+        if (Array.isArray(state.notes) && state.notes.length > 0) {
+          return state.notes.map((n, idx) => ({
+            id: String(n?.id || 'note-' + idx),
+            tag: String(n?.tag || '笔记'),
+            pinned: Boolean(n?.pinned),
+            title: String(n?.title || 'Note'),
+            content: String(n?.content || ''),
+          }));
+        }
+        return FALLBACK_NOTES.map((n) => ({ ...n }));
+      }
+
+      function getActiveNote(notes) {
+        const match = notes.find((n) => n.id === state.activeNoteId);
+        return match || notes[0];
+      }
+
+      function sanitizeSafeHref(raw) {
+        try {
+          const parsed = new URL(String(raw || '').trim());
+          if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+            return parsed.toString();
+          }
+        } catch {
+          return null;
+        }
+        return null;
+      }
+
+      function appendInlineNodes(parent, text) {
+        let i = 0;
+        let buf = '';
+        const flush = () => {
+          if (buf) {
+            parent.appendChild(document.createTextNode(buf));
+            buf = '';
+          }
+        };
+        while (i < text.length) {
+          if (text[i] === '`') {
+            const end = text.indexOf('`', i + 1);
+            if (end > i + 1) {
+              flush();
+              const code = document.createElement('code');
+              code.className = 'md-code';
+              code.textContent = text.slice(i + 1, end);
+              parent.appendChild(code);
+              i = end + 1;
+              continue;
+            }
+          }
+          if (text[i] === '*' && text[i + 1] === '*') {
+            const end = text.indexOf('**', i + 2);
+            if (end > i + 2) {
+              flush();
+              const strong = document.createElement('strong');
+              appendInlineNodes(strong, text.slice(i + 2, end));
+              parent.appendChild(strong);
+              i = end + 2;
+              continue;
+            }
+          }
+          if (text[i] === '[') {
+            const cb = text.indexOf(']', i + 1);
+            if (cb > i + 1 && text[cb + 1] === '(') {
+              const cp = text.indexOf(')', cb + 2);
+              if (cp > cb + 2) {
+                const label = text.slice(i + 1, cb);
+                const href = sanitizeSafeHref(text.slice(cb + 2, cp));
+                flush();
+                if (href) {
+                  const a = document.createElement('a');
+                  a.className = 'md-link';
+                  a.href = href;
+                  a.target = '_blank';
+                  a.rel = 'noopener noreferrer';
+                  a.textContent = label;
+                  parent.appendChild(a);
+                } else {
+                  parent.appendChild(document.createTextNode(label));
+                }
+                i = cp + 1;
+                continue;
+              }
+            }
+          }
+          buf += text[i];
+          i += 1;
+        }
+        flush();
+      }
+
+      function renderMarkdownSafe(container, content) {
+        container.replaceChildren();
+        const lines = String(content || '').split(/\r?\n/);
+        let i = 0;
+        while (i < lines.length) {
+          const line = lines[i];
+          const trimmed = line.trim();
+          if (!trimmed) { i += 1; continue; }
+
+          if (trimmed.startsWith('```')) {
+            const codeLines = [];
+            i += 1;
+            while (i < lines.length && !lines[i].trim().startsWith('```')) {
+              codeLines.push(lines[i]);
+              i += 1;
+            }
+            if (i < lines.length) i += 1;
+            const pre = document.createElement('pre');
+            pre.className = 'md-pre';
+            pre.textContent = codeLines.join('\n');
+            container.appendChild(pre);
+            continue;
+          }
+
+          const hm = /^(#{1,3})\s+(.+)$/.exec(trimmed);
+          if (hm) {
+            const level = hm[1].length;
+            const h = document.createElement('div');
+            h.className = 'md-h' + level;
+            appendInlineNodes(h, hm[2]);
+            container.appendChild(h);
+            i += 1;
+            continue;
+          }
+
+          if (trimmed.startsWith('> ')) {
+            const q = document.createElement('blockquote');
+            q.className = 'md-quote';
+            appendInlineNodes(q, trimmed.slice(2));
+            container.appendChild(q);
+            i += 1;
+            continue;
+          }
+
+          if (/^[-*]\s+/.test(trimmed)) {
+            const ul = document.createElement('ul');
+            ul.className = 'md-list';
+            while (i < lines.length && /^[-*]\s+(.+)$/.test(lines[i].trim())) {
+              const li = document.createElement('li');
+              appendInlineNodes(li, lines[i].trim().replace(/^[-*]\s+/, ''));
+              ul.appendChild(li);
+              i += 1;
+            }
+            container.appendChild(ul);
+            continue;
+          }
+
+          const p = document.createElement('p');
+          p.className = 'md-p';
+          appendInlineNodes(p, trimmed);
+          container.appendChild(p);
+          i += 1;
+        }
+      }
+
+      function persistState(notes, extra) {
+        const patch = { notes, activeNoteId: state.activeNoteId, viewMode: state.viewMode, ...extra };
+        state = { ...state, ...patch };
+        window.pulseHub?.updateState(patch);
+      }
+
+      function render() {
+        if (typeof state.overrideBg === 'string' && state.overrideBg.trim()) {
+          appRoot.style.setProperty('--card-bg', state.overrideBg.trim());
+        } else {
+          appRoot.style.removeProperty('--card-bg');
+        }
+        if (typeof state.overrideAccent === 'string' && state.overrideAccent.trim()) {
+          appRoot.style.setProperty('--card-accent', state.overrideAccent.trim());
+        } else {
+          appRoot.style.removeProperty('--card-accent');
+        }
+
+        badgePill.textContent = String(state.badgeLabel || 'SCRATCHPAD');
+        const notes = getNotes();
+        const active = getActiveNote(notes);
+        state.activeNoteId = active.id;
+        const viewMode = state.viewMode === 'write' ? 'write' : 'preview';
+
+        modeToggleBtn.textContent = viewMode === 'write' ? '预览' : '编辑';
+        modeToggleBtn.classList.toggle('btn-accent', viewMode === 'write');
+
+        tabRow.replaceChildren();
+        const sorted = [...notes].sort((a, b) => Number(b.pinned) - Number(a.pinned));
+        for (const n of sorted) {
+          const tab = document.createElement('button');
+          tab.type = 'button';
+          tab.role = 'tab';
+          tab.className =
+            'tag-tab' + (n.id === active.id ? ' active' : '') + (n.pinned ? ' pinned' : '');
+          tab.setAttribute('aria-selected', n.id === active.id ? 'true' : 'false');
+
+          const pin = document.createElement('span');
+          pin.className = 'pin-toggle';
+          pin.textContent = n.pinned ? '★' : '☆';
+          pin.title = n.pinned ? '取消置顶' : '置顶标签';
+          pin.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            const nextNotes = notes.map((item) =>
+              item.id === n.id ? { ...item, pinned: !item.pinned } : item,
+            );
+            persistState(nextNotes);
+            render();
+          });
+
+          const lbl = document.createElement('span');
+          lbl.textContent = n.tag;
+          tab.appendChild(pin);
+          tab.appendChild(lbl);
+          tab.addEventListener('click', () => {
+            persistState(notes, { activeNoteId: n.id });
+            render();
+          });
+          tabRow.appendChild(tab);
+        }
+
+        if (viewMode === 'write') {
+          noteEditor.hidden = false;
+          notePreview.hidden = true;
+          if (noteEditor.value !== active.content) {
+            noteEditor.value = active.content;
+          }
+        } else {
+          noteEditor.hidden = true;
+          notePreview.hidden = false;
+          renderMarkdownSafe(notePreview, active.content);
+        }
+
+        charCount.textContent = active.content.length + ' chars';
+        statusText.textContent = statusNotice;
+        statusText.className = 'status-text' + (statusTone ? ' ' + statusTone : '');
+      }
+
+      noteEditor.addEventListener('input', () => {
+        const notes = getNotes();
+        const active = getActiveNote(notes);
+        const nextNotes = notes.map((n) =>
+          n.id === active.id ? { ...n, content: noteEditor.value } : n,
+        );
+        state = { ...state, notes: nextNotes };
+        charCount.textContent = noteEditor.value.length + ' chars';
+        if (saveTimer) window.clearTimeout(saveTimer);
+        saveTimer = window.setTimeout(() => {
+          window.pulseHub?.updateState({ notes: nextNotes, activeNoteId: active.id });
+          statusNotice = '✓ 草稿已自动保存';
+          statusTone = 'ok';
+          statusText.textContent = statusNotice;
+          statusText.className = 'status-text ok';
+        }, 280);
+      });
+
+      modeToggleBtn.addEventListener('click', () => {
+        const notes = getNotes();
+        const nextMode = state.viewMode === 'write' ? 'preview' : 'write';
+        persistState(notes, { viewMode: nextMode });
+        render();
+      });
+
+      copyBtn.addEventListener('click', async () => {
+        const notes = getNotes();
+        const active = getActiveNote(notes);
+        let copied = false;
+        try {
+          if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            await navigator.clipboard.writeText(active.content);
+            copied = true;
+          }
+        } catch {
+          copied = false;
+        }
+        if (!copied) {
+          try {
+            const ta = document.createElement('textarea');
+            ta.value = active.content;
+            ta.setAttribute('readonly', '');
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            copied = document.execCommand('copy');
+            ta.remove();
+          } catch {
+            copied = false;
+          }
+        }
+        statusNotice = copied
+          ? '✓ 已复制 ' + active.content.length + ' 字符'
+          : '⌘C 可手动复制当前片段';
+        statusTone = copied ? 'ok' : 'warn';
+        render();
+      });
+
+      saveBtn.addEventListener('click', () => {
+        const notes = getNotes();
+        const active = getActiveNote(notes);
+        persistState(notes, { activeNoteId: active.id });
+        statusNotice = '保存中…';
+        statusTone = '';
+        render();
+        window.pulseHub?.triggerAction('save_note', {
+          action: 'save_note',
+          noteId: active.id,
+          tag: active.tag,
+          title: active.title,
+          snippet: active.content.split('\n')[0] || active.title,
+          charCount: active.content.length,
+        });
+      });
+
+      publishBtn.addEventListener('click', () => {
+        const notes = getNotes();
+        const active = getActiveNote(notes);
+        persistState(notes, { activeNoteId: active.id });
+        statusNotice = '发布到 notes.updated…';
+        statusTone = '';
+        render();
+        window.pulseHub?.triggerAction('publish_snippet', {
+          action: 'publish_snippet',
+          noteId: active.id,
+          tag: active.tag,
+          title: active.title,
+          snippet: active.content.slice(0, 140),
+          charCount: active.content.length,
+        });
+      });
+
+      if (window.pulseHub) {
+        state = window.pulseHub.getState() || {};
+        window.pulseHub.onState((nextState) => {
+          state = nextState || {};
+          render();
+        });
+        window.pulseHub.onTokens(() => render());
+        window.pulseHub.onVisibility(() => render());
+        window.pulseHub.onActionResult((res) => {
+          if (res && res.ok) {
+            statusNotice =
+              res.actionId === 'publish_snippet'
+                ? '✓ 已发布到 notes.updated'
+                : '✓ 笔记已保存并同步总线';
+            statusTone = 'ok';
+          } else {
+            statusNotice = '✕ ' + (res?.error || '操作取消');
+            statusTone = 'warn';
+          }
+          render();
+        });
+      }
+
+      render();
+    })();
+  </script>
+</body>
+</html>

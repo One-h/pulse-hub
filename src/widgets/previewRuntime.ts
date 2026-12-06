@@ -181,6 +181,84 @@ export function buildSampleEventsForWidget(widgetId: string, ts = Date.now()): B
         },
       ];
 
+    case 'com.pulsehub.activity-heatmap':
+      return [
+        {
+          topic: 'system.pulse',
+          payload: {
+            cpuPercent: 46.8,
+            memoryPercent: 67.4,
+            status: 'ok',
+          },
+          ts: ts - 2000,
+          source: 'preview:system_metrics',
+        },
+        {
+          topic: 'focus.timer',
+          payload: {
+            mode: 'focus',
+            label: 'Deep Work',
+            remainingSec: 19 * 60,
+            totalSec: 25 * 60,
+          },
+          ts,
+          source: 'preview:push',
+        },
+      ];
+
+    case 'com.pulsehub.quick-scratchpad':
+      return [
+        {
+          topic: 'focus.timer',
+          payload: {
+            mode: 'focus',
+            label: 'Deep Work',
+            remainingSec: 18 * 60,
+            totalSec: 25 * 60,
+          },
+          ts,
+          source: 'preview:push',
+        },
+      ];
+
+    case 'com.pulsehub.mini-kanban':
+      return [
+        {
+          topic: 'ci.build',
+          payload: {
+            title: 'CI Build #55',
+            status: 'passed',
+          },
+          ts,
+          source: 'preview:push',
+        },
+      ];
+
+    case 'com.pulsehub.daily-briefing':
+      return [
+        {
+          topic: 'system.pulse',
+          payload: {
+            cpuPercent: 34.6,
+            memoryPercent: 64.2,
+            status: 'ok',
+          },
+          ts: ts - 2000,
+          source: 'preview:system_metrics',
+        },
+        {
+          topic: 'focus.timer',
+          payload: {
+            mode: 'focus',
+            label: 'Deep Work',
+            remainingSec: 14 * 60,
+            totalSec: 25 * 60,
+          },
+          ts,
+          source: 'preview:push',
+        },
+      ];
+
     default:
       return [];
   }

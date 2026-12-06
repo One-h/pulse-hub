@@ -7,6 +7,10 @@ import path from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
+import {
+  executePreviewAction,
+  validateBusPublishTopic,
+} from '../src/canvas-runtime/browserPreview';
 import { HtmlSandboxPool, MAX_ACTIVE_HTML_SANDBOXES } from '../src/canvas-runtime/HtmlSandboxPool';
 import {
   buildHtmlSandboxSrcdoc,
@@ -220,6 +224,17 @@ describe('L1/L2: html-sandbox Contract, Strict CSP, Pool & Bridge Protocol', () 
       type: 'ph:action',
       actionId: 'sync',
     });
+    expect(
+      parseSandboxInboundMessage({
+        type: 'ph:action',
+        actionId: 'move_task',
+        payload: JSON.parse('{"taskId":"kb-1","__proto__":{"evil":true},"to":"doing"}'),
+      }),
+    ).toEqual({
+      type: 'ph:action',
+      actionId: 'move_task',
+      payload: { taskId: 'kb-1', to: 'doing' },
+    });
     expect(parseSandboxInboundMessage({ type: 'ph:action', actionId: '   ' })).toBeNull();
     expect(parseSandboxInboundMessage({ type: 'arbitrary:exec', code: 'rm -rf' })).toBeNull();
     expect(parseSandboxInboundMessage({ type: 'ph:state-update', state: ['not-obj'] })).toBeNull();
@@ -373,6 +388,42 @@ describe('L1/L2: html-sandbox Contract, Strict CSP, Pool & Bridge Protocol', () 
     expect(rtErr.sandboxExecuted).toBe(true);
     expect(rtErr.runtimeError).toContain('[view.html]');
     expect(rtErr.runtimeError).toContain('throwBoom');
+  });
+
+  it('validates bus_publish showcase actions and enforces zero-CDN / static sandbox rules on scratchpad & kanban', async () => {
+    expect(validateBusPublishTopic('notes.updated')).toEqual({ ok: true, topic: 'notes.updated' });
+    expect(validateBusPublishTopic('hub.widget.updated').ok).toBe(false);
+    expect(validateBusPublishTopic('').ok).toBe(false);
+
+    for (const widgetId of ['com.pulsehub.quick-scratchpad', 'com.pulsehub.mini-kanban']) {
+      const manifestRaw = fs.readFileSync(
+        path.join(process.cwd(), 'widgets', widgetId, 'manifest.json'),
+        'utf8',
+      );
+      const html = fs.readFileSync(
+        path.join(process.cwd(), 'widgets', widgetId, 'view.html'),
+        'utf8',
+      );
+      const manifest = JSON.parse(manifestRaw) as SandboxVerifyRequest['package']['manifest'];
+
+      expect(scanHtmlSandboxStatic(html)).toEqual({ ok: true });
+      expect(html).not.toMatch(/<(?:script|link|img|iframe)\b[^>]*(?:src|href)\s*=\s*["']https?:\/\//i);
+      expect(manifest.permissions.network).toEqual([]);
+      expect(manifest.permissions.commands ?? []).toEqual([]);
+
+      const firstAction = manifest.actions[0];
+      const res = await executePreviewAction(
+        {
+          package: { manifest, logicJs: null, viewJs: '', viewHtml: html },
+        },
+        firstAction.id,
+        false,
+        { snippet: 'Hello bus', taskId: 'kb-2' },
+      );
+      expect(res.ok).toBe(true);
+      expect(res.status).toBe(200);
+      expect((res.response as { topic: string }).topic).toBe(firstAction.topic);
+    }
   });
 });
 

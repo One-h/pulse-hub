@@ -25,11 +25,12 @@ export interface ActionSpec {
   id: string;
   label: string;
   type: string;
-  url: string;
+  url?: string;
   method?: string;
   requiresConfirm?: boolean;
   headers?: Record<string, string>;
   body?: unknown;
+  topic?: string | null;
 }
 
 export interface WidgetPermissions {

@@ -686,6 +686,7 @@ mod tests {
                         "Bearer {{secret:webhook_tok}}".into(),
                     )]),
                     body: Some(json!({ "force": true })),
+                    topic: None,
                 }],
             },
             logic_js: None,
@@ -930,5 +931,105 @@ mod tests {
         })
         .join()
         .expect("thread must not panic");
+    }
+
+    #[tokio::test]
+    async fn execute_bus_publish_action_merges_payload_and_blocks_reserved_topics() {
+        let store = StateStore::open_in_memory().expect("in-memory sqlite");
+        let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
+        let bus = EventBus::new(store.clone(), proxy);
+        let mut rx = bus.subscribe();
+
+        let pkg = WidgetPackage {
+            manifest: WidgetManifest {
+                schema_version: "1.0".into(),
+                id: "com.pulsehub.kanban-test".into(),
+                name: "Kanban Test".into(),
+                version: "0.1.0".into(),
+                author: "test".into(),
+                renderer: RendererKind::HtmlSandbox,
+                default_size: WidgetSize { w: 420, h: 280 },
+                topics: vec!["kanban.updated".into()],
+                sources: vec![],
+                permissions: WidgetPermissions::default(),
+                config_schema: json!({}),
+                actions: vec![
+                    ActionSpec {
+                        id: "move_task".into(),
+                        label: "Move Task".into(),
+                        action_type: "bus_publish".into(),
+                        url: String::new(),
+                        method: "POST".into(),
+                        requires_confirm: false,
+                        headers: HashMap::new(),
+                        body: Some(json!({ "action": "move_task" })),
+                        topic: Some("kanban.updated".into()),
+                    },
+                    ActionSpec {
+                        id: "confirm_publish".into(),
+                        label: "Confirmed Publish".into(),
+                        action_type: "bus_publish".into(),
+                        url: String::new(),
+                        method: "POST".into(),
+                        requires_confirm: true,
+                        headers: HashMap::new(),
+                        body: Some(json!({ "action": "confirm_publish" })),
+                        topic: Some("kanban.updated".into()),
+                    },
+                ],
+            },
+            logic_js: None,
+            view_js: String::new(),
+            view_html: Some("<div>kanban</div>".into()),
+        };
+        store.upsert_widget(&pkg, 1000).expect("upsert");
+
+        let res = bus
+            .execute_widget_action_with_payload(
+                "com.pulsehub.kanban-test",
+                "move_task",
+                false,
+                Some(json!({
+                    "taskId": "kb-2",
+                    "from": "todo",
+                    "to": "doing",
+                    "__proto__": { "evil": true }
+                })),
+            )
+            .await
+            .expect("bus_publish succeeds");
+
+        assert!(res.ok);
+        assert_eq!(res.status, 200);
+        assert_eq!(res.response["topic"], "kanban.updated");
+
+        let evt = rx.recv().await.expect("bus event received");
+        assert_eq!(evt.topic, "kanban.updated");
+        assert_eq!(evt.payload["action"], "move_task");
+        assert_eq!(evt.payload["taskId"], "kb-2");
+        assert_eq!(evt.payload["to"], "doing");
+        assert!(evt.payload.get("__proto__").is_none());
+
+        // requires_confirm=true still requires confirmation
+        let unconfirmed = bus
+            .execute_widget_action_with_payload(
+                "com.pulsehub.kanban-test",
+                "confirm_publish",
+                false,
+                None,
+            )
+            .await
+            .unwrap_err();
+        assert!(matches!(
+            unconfirmed,
+            BusError::ActionConfirmationRequired(_)
+        ));
+
+        // Reserved hub.* topic is rejected by package validation on install
+        let mut reserved_pkg = pkg;
+        reserved_pkg.manifest.id = "com.pulsehub.kanban-evil".into();
+        reserved_pkg.manifest.actions[0].topic = Some("hub.widget.updated".into());
+        let reserved_err = store.upsert_widget(&reserved_pkg, 1000).unwrap_err();
+        assert!(matches!(reserved_err, BusError::WidgetPkg(_)));
     }
 }

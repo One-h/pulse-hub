@@ -271,15 +271,67 @@ export const CanvasCard: React.FC<CanvasCardProps> = ({
         heightRef.current,
       );
 
+    let pointerCapturedId: number | null = null;
+
+    const releaseCanvasPointerCapture = () => {
+      if (pointerCapturedId !== null && typeof canvas.releasePointerCapture === 'function') {
+        try {
+          if (
+            typeof canvas.hasPointerCapture !== 'function' ||
+            canvas.hasPointerCapture(pointerCapturedId)
+          ) {
+            canvas.releasePointerCapture(pointerCapturedId);
+          }
+        } catch {
+          // Ignore if already released
+        }
+        pointerCapturedId = null;
+      }
+    };
+
     const handlePointerMove = (e: PointerEvent) => {
       if (workerTerminated || !pointerEventsEnabledRef.current) return;
       const { x, y } = toLocalCoords(e.clientX, e.clientY);
-      pointerDispatcher.pushMove(x, y, e.button);
+      pointerDispatcher.pushMove(x, y, e.button, e.buttons);
     };
 
-    const handlePointerDown = () => {
+    const handlePointerDown = (e: PointerEvent) => {
       if (workerTerminated || !pointerEventsEnabledRef.current) return;
       globalCanvasWorkerPool.touch(widgetId);
+      if (e.button !== 0) return;
+      if (typeof canvas.setPointerCapture === 'function') {
+        try {
+          canvas.setPointerCapture(e.pointerId);
+          pointerCapturedId = e.pointerId;
+        } catch {
+          pointerCapturedId = null;
+        }
+      }
+      const { x, y } = toLocalCoords(e.clientX, e.clientY);
+      pointerDispatcher.sendDown(x, y, e.button, e.buttons);
+    };
+
+    const handlePointerUp = (e: PointerEvent) => {
+      if (workerTerminated) return;
+      const wasCaptured = pointerCapturedId === e.pointerId;
+      if (wasCaptured) {
+        releaseCanvasPointerCapture();
+      }
+      if (!pointerEventsEnabledRef.current) return;
+      if (e.button !== 0) return;
+      const { x, y } = toLocalCoords(e.clientX, e.clientY);
+      pointerDispatcher.sendUp(x, y, e.button, e.buttons);
+    };
+
+    const handlePointerCancel = (e: PointerEvent) => {
+      if (pointerCapturedId === e.pointerId) {
+        releaseCanvasPointerCapture();
+      }
+      if (workerTerminated) return;
+      canvas.style.cursor = '';
+      if (!pointerEventsEnabledRef.current) return;
+      const { x, y } = toLocalCoords(e.clientX, e.clientY);
+      pointerDispatcher.sendLeave(x, y, e.button);
     };
 
     const handleClick = (e: MouseEvent) => {
@@ -290,7 +342,7 @@ export const CanvasCard: React.FC<CanvasCardProps> = ({
     };
 
     const handlePointerLeave = (e: PointerEvent) => {
-      if (workerTerminated) return;
+      if (workerTerminated || pointerCapturedId !== null) return;
       canvas.style.cursor = '';
       if (!pointerEventsEnabledRef.current) return;
       const { x, y } = toLocalCoords(e.clientX, e.clientY);
@@ -299,6 +351,8 @@ export const CanvasCard: React.FC<CanvasCardProps> = ({
 
     canvas.addEventListener('pointermove', handlePointerMove);
     canvas.addEventListener('pointerdown', handlePointerDown);
+    canvas.addEventListener('pointerup', handlePointerUp);
+    canvas.addEventListener('pointercancel', handlePointerCancel);
     canvas.addEventListener('click', handleClick);
     canvas.addEventListener('pointerleave', handlePointerLeave);
 
@@ -317,8 +371,11 @@ export const CanvasCard: React.FC<CanvasCardProps> = ({
     );
 
     return () => {
+      releaseCanvasPointerCapture();
       canvas.removeEventListener('pointermove', handlePointerMove);
       canvas.removeEventListener('pointerdown', handlePointerDown);
+      canvas.removeEventListener('pointerup', handlePointerUp);
+      canvas.removeEventListener('pointercancel', handlePointerCancel);
       canvas.removeEventListener('click', handleClick);
       canvas.removeEventListener('pointerleave', handlePointerLeave);
       pointerDispatcherRef.current = null;
