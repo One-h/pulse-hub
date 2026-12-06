@@ -15,18 +15,79 @@ export interface TargetWidgetContext {
   topics?: string[];
 }
 
+export interface AcpPromptContext {
+  activeCanvasId: string;
+  canvasId?: string;
+  activeCanvasName?: string;
+  sessionId: string;
+}
+
+export function stripInjectedAcpPromptContext(raw: string): string {
+  const trimmed = raw.trim();
+  if (trimmed.startsWith('[Pulse Hub ')) {
+    const marker = '\nUser request:';
+    const idx = trimmed.lastIndexOf(marker);
+    if (idx >= 0) {
+      const tail = trimmed.slice(idx + marker.length).trim();
+      if (tail.length > 0) {
+        return tail;
+      }
+    }
+  }
+  return trimmed;
+}
+
+export function buildAcpSessionCardPrompt(
+  instruction: string,
+  acpContext: AcpPromptContext,
+): string {
+  const trimmed = instruction.trim();
+  const cardCanvasId = acpContext.canvasId?.trim() || acpContext.activeCanvasId;
+  const activeCanvasNameLine = acpContext.activeCanvasName?.trim()
+    ? `\n- activeCanvasName: ${acpContext.activeCanvasName.trim()}`
+    : '';
+  return [
+    '[Pulse Hub ACP Session Context]',
+    `- activeCanvasId: ${acpContext.activeCanvasId}${activeCanvasNameLine}`,
+    `- canvasId: ${cardCanvasId}`,
+    `- sessionId: ${acpContext.sessionId}`,
+    `- Cross-session awareness: When referencing peer sessions or work on any canvas, call MCP \`acp.list\` with \`{"excludeSessionId":"${acpContext.sessionId}"}\` (current canvas sessions appear first) and \`acp.read\` with \`{"sessionId":"..."}\` (pass \`includeToolCalls: true\` only when full tool logs are needed).`,
+    '',
+    `User request: ${trimmed}`,
+  ].join('\n');
+}
+
 export function buildTargetedAgentPrompt(
   instruction: string,
   target: TargetWidgetContext | null,
+  acpContext?: AcpPromptContext,
 ): string {
   const trimmed = instruction.trim();
   if (!target) {
-    return trimmed;
+    if (!acpContext) {
+      return trimmed;
+    }
+    const canvasId = acpContext.canvasId?.trim() || acpContext.activeCanvasId;
+    const activeCanvasNameLine = acpContext.activeCanvasName?.trim()
+      ? `\n- activeCanvasName: ${acpContext.activeCanvasName.trim()}`
+      : '';
+    return [
+      '[Pulse Hub Workspace Context]',
+      `- activeCanvasId: ${acpContext.activeCanvasId}${activeCanvasNameLine}`,
+      `- canvasId: ${canvasId}`,
+      `- sessionId: ${acpContext.sessionId}`,
+      `- Awareness guide: Call MCP \`canvas.context\` for current widgets, \`acp.list\` with \`{"excludeSessionId":"${acpContext.sessionId}"}\` to list ACP sessions across canvases (current canvas pinned first), and \`acp.read\` with \`{"sessionId":"..."}\` to inspect another session transcript.`,
+      '',
+      `User request: ${trimmed}`,
+    ].join('\n');
   }
   const topicsLine =
     target.topics && target.topics.length > 0
       ? `\n- topics: ${target.topics.join(', ')}`
       : '';
+  const coordLines = acpContext
+    ? `\n- activeCanvasId: ${acpContext.activeCanvasId}\n- sessionId: ${acpContext.sessionId}`
+    : '';
   const inspectHint =
     target.renderer === 'html-sandbox'
       ? `1. Call MCP \`widget.read\` with \`{"id":"${target.widgetId}"}\` to inspect the current manifest, logicJs, viewHtml, and state.`
@@ -39,7 +100,7 @@ export function buildTargetedAgentPrompt(
     '[Pulse Hub Target Widget Context]',
     `- widgetId: ${target.widgetId}`,
     `- name: ${target.name}`,
-    `- renderer: ${target.renderer}${topicsLine}`,
+    `- renderer: ${target.renderer}${topicsLine}${coordLines}`,
     '',
     'Modify ONLY this target widget unless asked otherwise:',
     inspectHint,
