@@ -3,8 +3,8 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type {
   AcpPermissionDecision,
+  AcpPermissionMode,
   AcpSessionCardRecord,
-  AcpSessionStatus,
   CanvasLayoutItem,
   WidgetBundleDto,
 } from '../generated/protocol';
@@ -19,8 +19,11 @@ import {
   extractCwdName,
   getAcpEngineMeta,
   getPendingPermissions,
+  getPreviewEngineModelPreset,
   normalizeAcpEngineId,
+  recordRecentCwdList,
   reduceAcpEvent,
+  removeRecentCwdList,
   type AcpSessionRuntimeState,
   type AcpStreamEventPayload,
 } from '../canvas-runtime/acpSessionTimeline';
@@ -28,7 +31,15 @@ import { buildAcpSessionCardPrompt, type DetectedAcpAgent } from '../theme/agent
 import { getDictionary, isZhLocale } from '../i18n';
 
 const PREVIEW_ACP_SESSIONS_KEY = 'pulse-hub:preview:acp-sessions';
+const PREVIEW_ACP_RECENT_CWDS_KEY = 'pulse-hub:preview:acp-recent-cwds';
 const PREVIEW_ACP_EVENT_NAME = 'pulse-hub:preview-acp-event';
+
+export interface AcpModelSetResult {
+  supported: boolean;
+  appliedLive: boolean;
+  currentModelId?: string | null;
+  message?: string | null;
+}
 
 function isTauriRuntime(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
@@ -53,11 +64,32 @@ function savePreviewSessions(records: readonly AcpSessionCardRecord[]): void {
   }
 }
 
+function loadPreviewRecentCwds(): string[] {
+  try {
+    const raw = window.localStorage.getItem(PREVIEW_ACP_RECENT_CWDS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? (parsed.filter((v): v is string => typeof v === 'string')) : [];
+  } catch {
+    return [];
+  }
+}
+
+function savePreviewRecentCwds(cwds: readonly string[]): void {
+  try {
+    window.localStorage.setItem(PREVIEW_ACP_RECENT_CWDS_KEY, JSON.stringify(cwds));
+  } catch {
+    // Ignore storage quota / private mode failures in browser preview
+  }
+}
+
 export interface CreateAcpSessionCardInput {
   engine: string;
   cwd: string;
   title?: string;
   canvasId?: string;
+  modelId?: string;
+  permissionMode?: AcpPermissionMode;
 }
 
 export interface UseAcpSessionsParams {
@@ -71,8 +103,10 @@ export interface UseAcpSessionsParams {
 export interface UseAcpSessionsResult {
   sessions: AcpSessionCardRecord[];
   visibleSessions: AcpSessionCardRecord[];
+  archivedSessions: AcpSessionCardRecord[];
   visibleLayoutItems: CanvasLayoutItem[];
   defaultCwd: string;
+  recentCwds: string[];
   runtimeById: Record<string, AcpSessionRuntimeState>;
   focusSessionId: string | null;
   setFocusSessionId: React.Dispatch<React.SetStateAction<string | null>>;
@@ -86,8 +120,18 @@ export interface UseAcpSessionsResult {
     requestId: string,
     decision: AcpPermissionDecision,
   ) => Promise<void>;
+  setSessionModel: (sessionId: string, modelId: string) => Promise<void>;
+  setSessionPermissionMode: (sessionId: string, permissionMode: AcpPermissionMode) => Promise<void>;
+  pickDirectory: (defaultPath?: string) => Promise<string | null>;
+  removeRecentCwd: (cwd: string) => Promise<void>;
   runQueuedPrompt: (sessionId: string, index: number) => Promise<void>;
   removeQueuedPrompt: (sessionId: string, index: number) => void;
+  archiveSessionCard: (sessionId: string) => Promise<void>;
+  restoreSessionCard: (
+    sessionId: string,
+    availableCanvasIds?: readonly string[],
+  ) => Promise<AcpSessionCardRecord | null>;
+  deleteArchivedSession: (sessionId: string) => Promise<void>;
   removeSessionCard: (sessionId: string) => Promise<void>;
   updateSessionLayout: (layout: CanvasLayoutItem, persist?: boolean) => void;
   updateSessionLayoutsBatch: (items: readonly CanvasLayoutItem[], persist?: boolean) => void;
@@ -109,12 +153,19 @@ export function useAcpSessions({
     const initial = loadPreviewSessions();
     const map: Record<string, AcpSessionRuntimeState> = {};
     for (const s of initial) {
-      map[s.sessionId] = createInitialAcpRuntimeState(s.status, s.lastError ?? null);
+      map[s.sessionId] = createInitialAcpRuntimeState(
+        s.status,
+        s.lastError ?? null,
+        s.timeline ?? [],
+      );
     }
     return map;
   });
   const [defaultCwd, setDefaultCwd] = useState<string>(() =>
     isTauriRuntime() ? '' : '~/workspace/pulse-hub',
+  );
+  const [recentCwds, setRecentCwds] = useState<string[]>(() =>
+    isTauriRuntime() ? [] : loadPreviewRecentCwds(),
   );
   const [focusSessionId, setFocusSessionId] = useState<string | null>(null);
   const [creatingSession, setCreatingSession] = useState(false);
@@ -158,15 +209,31 @@ export function useAcpSessions({
     };
   }, []);
 
-  const syncRecordStatus = useCallback(
-    (sessionId: string, status: AcpSessionStatus, lastError: string | null) => {
+  const syncRecordState = useCallback(
+    (
+      sessionId: string,
+      patch: Partial<
+        Pick<
+          AcpSessionCardRecord,
+          | 'status'
+          | 'lastError'
+          | 'timeline'
+          | 'model'
+          | 'modelId'
+          | 'availableModels'
+          | 'modelSwitchSupported'
+          | 'permissionMode'
+          | 'archived'
+          | 'remoteSessionId'
+        >
+      >,
+    ) => {
       setSessions((prev) => {
         let changed = false;
         const next = prev.map((rec) => {
           if (rec.sessionId !== sessionId) return rec;
-          if (rec.status === status && (rec.lastError ?? null) === lastError) return rec;
           changed = true;
-          return { ...rec, status, lastError, updatedAt: Date.now() };
+          return { ...rec, ...patch, updatedAt: Date.now() };
         });
         if (changed && !isTauriRuntime()) {
           savePreviewSessions(next);
@@ -183,13 +250,20 @@ export function useAcpSessions({
       cancelledPreviewRef.current.delete(sessionId);
       const record = sessionsRef.current.find((s) => s.sessionId === sessionId);
       const dirName = extractCwdName(record?.cwd ?? 'workspace');
+      const permMode: AcpPermissionMode = record?.permissionMode ?? 'ask';
+      const activeModel =
+        record?.modelId ??
+        getPreviewEngineModelPreset(record?.engine ?? 'claude').defaultModelId;
       const lower = text.toLowerCase();
       const needsPermission =
         text.includes('写入') ||
         text.includes('权限') ||
         text.includes('审批') ||
+        text.includes('修改') ||
         lower.includes('permission') ||
-        lower.includes('approve');
+        lower.includes('approve') ||
+        lower.includes('write') ||
+        lower.includes('edit');
       const asksQuestion =
         text.includes('确认') ||
         text.includes('方案') ||
@@ -211,8 +285,8 @@ export function useAcpSessions({
           sessionId,
           kind: 'thoughtChunk',
           text: zh
-            ? `正在检查 ${dirName} 目录结构并梳理相关实现路径`
-            : `Inspecting ${dirName} structure and tracing relevant code paths`,
+            ? `正在检查 ${dirName} 目录结构并梳理相关实现路径（${activeModel}）`
+            : `Inspecting ${dirName} structure and tracing code paths (${activeModel})`,
         });
       });
 
@@ -227,7 +301,7 @@ export function useAcpSessions({
         });
       });
 
-      if (needsPermission) {
+      if (needsPermission && permMode === 'ask') {
         const s = getDictionary().acpSession;
         addTimer(220, () => {
           pushEvent({
@@ -258,16 +332,61 @@ export function useAcpSessions({
         return;
       }
 
-      addTimer(240, () => {
-        pushEvent({
-          sessionId,
-          kind: 'toolCall',
-          toolCallId: `preview-tc-check-${Date.now()}`,
-          title: zh ? '核对依赖边界与测试结果' : 'Verify module boundaries and test results',
-          status: 'completed',
-          toolKind: 'execute',
+      if (needsPermission && permMode === 'read_only') {
+        addTimer(220, () => {
+          pushEvent({
+            sessionId,
+            kind: 'toolCall',
+            toolCallId: `preview-tc-edit-${Date.now()}`,
+            title: zh ? `尝试修改 ${dirName} 文件` : `Attempt to modify ${dirName} files`,
+            status: 'rejected',
+            toolKind: 'edit',
+          });
+          pushEvent({
+            sessionId,
+            kind: 'textChunk',
+            text: zh
+              ? `只读规划模式已生效：已拦截对 ${dirName} 的写入变更，仅提供只读分析方案。`
+              : `Read-Only Plan is active: blocked write changes in ${dirName} and provided analysis only.`,
+          });
+          pushEvent({
+            sessionId,
+            kind: 'turnFinished',
+            stopReason: 'end_turn',
+          });
         });
-      });
+        previewTimersRef.current.set(sessionId, timers);
+        return;
+      }
+
+      if (needsPermission && permMode === 'auto_session') {
+        addTimer(220, () => {
+          pushEvent({
+            sessionId,
+            kind: 'permissionApproved',
+            title: zh ? `自动允许修改 ${dirName}` : `Auto-approved edit in ${dirName}`,
+          });
+          pushEvent({
+            sessionId,
+            kind: 'toolCall',
+            toolCallId: `preview-tc-edit-${Date.now()}`,
+            title: zh ? `更新 ${dirName} 并运行检查` : `Update ${dirName} and run checks`,
+            status: 'completed',
+            toolKind: 'edit',
+          });
+        });
+      } else {
+        addTimer(240, () => {
+          pushEvent({
+            sessionId,
+            kind: 'toolCall',
+            toolCallId: `preview-tc-check-${Date.now()}`,
+            title: zh ? '核对依赖边界与测试结果' : 'Verify module boundaries and test results',
+            status: 'completed',
+            toolKind: 'execute',
+          });
+        });
+      }
 
       addTimer(340, () => {
         pushEvent({
@@ -278,8 +397,8 @@ export function useAcpSessions({
               ? `已定位 ${dirName} 中的关键模块。接下来直接应用最小改动并运行测试吗？`
               : `Located key modules in ${dirName}. Apply the minimal fix and run tests next?`
             : zh
-              ? `已在 ${dirName} 完成检查与整理：核心路径结构清晰，未发现阻塞问题。`
-              : `Completed inspection in ${dirName}: core paths look healthy with no blockers.`,
+              ? `已在 ${dirName} 完成检查与整理（${activeModel}）：核心路径结构清晰，未发现阻塞问题。`
+              : `Completed inspection in ${dirName} (${activeModel}): core paths look healthy with no blockers.`,
         });
         pushEvent({
           sessionId,
@@ -306,6 +425,29 @@ export function useAcpSessions({
     (payload: AcpStreamEventPayload) => {
       if (!payload || !payload.sessionId || payload.sessionId === 'acp-drawer') return;
       const sid = payload.sessionId;
+
+      if (payload.kind === 'sessionMetaUpdated') {
+        const metaPatch: Partial<AcpSessionCardRecord> = {};
+        if (payload.remoteSessionId !== undefined) {
+          metaPatch.remoteSessionId = payload.remoteSessionId;
+        }
+        if (payload.modelId !== undefined) {
+          metaPatch.modelId = payload.modelId;
+          metaPatch.model = payload.modelId;
+        }
+        if (payload.availableModels && payload.availableModels.length > 0) {
+          metaPatch.availableModels = payload.availableModels;
+        }
+        if (payload.modelSwitchSupported !== undefined) {
+          metaPatch.modelSwitchSupported = payload.modelSwitchSupported;
+        }
+        if (payload.permissionMode !== undefined) {
+          metaPatch.permissionMode = payload.permissionMode;
+        }
+        syncRecordState(sid, metaPatch);
+        return;
+      }
+
       const prevState = runtimeRef.current[sid] ?? createInitialAcpRuntimeState();
       const nextState = reduceAcpEvent(prevState, payload);
 
@@ -338,7 +480,11 @@ export function useAcpSessions({
       runtimeRef.current = nextRuntimeMap;
       setRuntimeById(nextRuntimeMap);
 
-      syncRecordStatus(sid, finalState.status, finalState.lastError);
+      syncRecordState(sid, {
+        status: finalState.status,
+        lastError: finalState.lastError,
+        ...(isTauriRuntime() ? {} : { timeline: finalState.items }),
+      });
 
       if (queuedToRun) {
         const rec = sessionsRef.current.find((s) => s.sessionId === sid);
@@ -351,7 +497,7 @@ export function useAcpSessions({
         void dispatchBackendPromptRef.current(sid, wirePrompt, queuedToRun, handleStreamEvent);
       }
     },
-    [syncRecordStatus],
+    [syncRecordState],
   );
 
   dispatchBackendPromptRef.current = async (
@@ -383,13 +529,28 @@ export function useAcpSessions({
 
   const loadSessions = useCallback(async () => {
     if (!isTauriRuntime()) {
-      const local = loadPreviewSessions();
+      const local = loadPreviewSessions().map((rec) => {
+        const preset = getPreviewEngineModelPreset(rec.engine);
+        return {
+          ...rec,
+          modelId: rec.modelId ?? preset.defaultModelId,
+          availableModels:
+            rec.availableModels && rec.availableModels.length > 0
+              ? rec.availableModels
+              : preset.availableModels,
+          modelSwitchSupported: rec.modelSwitchSupported ?? preset.modelSwitchSupported,
+          permissionMode: rec.permissionMode ?? 'ask',
+        };
+      });
       setSessions(local);
+      setRecentCwds(loadPreviewRecentCwds());
       setRuntimeById((prev) => {
         const next: Record<string, AcpSessionRuntimeState> = {};
         for (const rec of local) {
+          if (!rec.visible || rec.archivedAt != null) continue;
           next[rec.sessionId] =
-            prev[rec.sessionId] ?? createInitialAcpRuntimeState(rec.status, rec.lastError ?? null);
+            prev[rec.sessionId] ??
+            createInitialAcpRuntimeState(rec.status, rec.lastError ?? null, rec.timeline ?? []);
         }
         runtimeRef.current = next;
         return next;
@@ -398,19 +559,26 @@ export function useAcpSessions({
     }
 
     try {
-      const [records, cwd] = await Promise.all([
+      const [records, cwd, recents] = await Promise.all([
         invoke<AcpSessionCardRecord[]>('acp_list_sessions'),
         invoke<string>('acp_default_cwd').catch(() => ''),
+        invoke<string[]>('acp_list_recent_cwds').catch(() => []),
       ]);
       if (cwd) setDefaultCwd(cwd);
+      setRecentCwds(recents);
       setSessions(records);
       setRuntimeById((prev) => {
         const next: Record<string, AcpSessionRuntimeState> = {};
         for (const rec of records) {
+          if (!rec.visible || rec.archivedAt != null) continue;
           const existing = prev[rec.sessionId];
           next[rec.sessionId] = existing
             ? { ...existing, status: rec.status, lastError: rec.lastError ?? existing.lastError }
-            : createInitialAcpRuntimeState(rec.status, rec.lastError ?? null);
+            : createInitialAcpRuntimeState(
+                rec.status,
+                rec.lastError ?? null,
+                rec.timeline ?? [],
+              );
         }
         runtimeRef.current = next;
         return next;
@@ -471,7 +639,11 @@ export function useAcpSessions({
       const matchedAgent = agentsRef.current.find(
         (a) => normalizeAcpEngineId(a.id) === normalizeAcpEngineId(effectiveEngine),
       );
-      const slot = computeNextAcpCardLayout(bundlesRef.current, sessionsRef.current, targetCanvasId);
+      const slot = computeNextAcpCardLayout(
+        bundlesRef.current,
+        sessionsRef.current.filter((s) => s.visible && s.archivedAt == null),
+        targetCanvasId,
+      );
 
       setCreatingSession(true);
       try {
@@ -485,6 +657,8 @@ export function useAcpSessions({
               command: matchedAgent?.command ?? null,
               args: matchedAgent?.args ?? [],
               cwd,
+              modelId: input.modelId ?? null,
+              permissionMode: input.permissionMode ?? 'ask',
               x: slot.x,
               y: slot.y,
               w: slot.w,
@@ -495,6 +669,8 @@ export function useAcpSessions({
           });
         } else {
           const now = Date.now();
+          const preset = getPreviewEngineModelPreset(effectiveEngine);
+          const initialModelId = input.modelId ?? preset.defaultModelId;
           created = {
             sessionId: `acp-${now.toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
             canvasId: targetCanvasId,
@@ -504,7 +680,7 @@ export function useAcpSessions({
             args: matchedAgent?.args ?? [],
             cwd,
             remoteSessionId: null,
-            model: null,
+            model: initialModelId,
             archived: false,
             x: slot.x,
             y: slot.y,
@@ -515,6 +691,12 @@ export function useAcpSessions({
             pinned: false,
             status: 'idle',
             lastError: null,
+            modelId: initialModelId,
+            availableModels: preset.availableModels,
+            modelSwitchSupported: preset.modelSwitchSupported,
+            permissionMode: input.permissionMode ?? 'ask',
+            timeline: [],
+            archivedAt: null,
             createdAt: now,
             updatedAt: now,
           };
@@ -525,12 +707,18 @@ export function useAcpSessions({
           if (!isTauriRuntime()) savePreviewSessions(next);
           return next;
         });
+        setRecentCwds((prev) => {
+          const next = recordRecentCwdList(prev, created.cwd);
+          if (!isTauriRuntime()) savePreviewRecentCwds(next);
+          return next;
+        });
         setRuntimeById((prev) => {
           const next = {
             ...prev,
             [created.sessionId]: createInitialAcpRuntimeState(
               created.status,
               created.lastError ?? null,
+              created.timeline ?? [],
             ),
           };
           runtimeRef.current = next;
@@ -574,7 +762,11 @@ export function useAcpSessions({
       const nextMap = { ...runtimeRef.current, [sessionId]: nextState };
       runtimeRef.current = nextMap;
       setRuntimeById(nextMap);
-      syncRecordStatus(sessionId, 'running', null);
+      syncRecordState(sessionId, {
+        status: 'running',
+        lastError: null,
+        ...(isTauriRuntime() ? {} : { timeline: nextState.items }),
+      });
 
       const rec = sessionsRef.current.find((s) => s.sessionId === sessionId);
       const wirePrompt = buildAcpSessionCardPrompt(clean, {
@@ -585,7 +777,7 @@ export function useAcpSessions({
       });
       await dispatchBackendPromptRef.current(sessionId, wirePrompt, clean, handleStreamEvent);
     },
-    [handleStreamEvent, syncRecordStatus],
+    [handleStreamEvent, syncRecordState],
   );
 
   const cancelTurn = useCallback(
@@ -619,6 +811,9 @@ export function useAcpSessions({
     async (sessionId: string, requestId: string, decision: AcpPermissionDecision) => {
       if (!isTauriRuntime()) {
         const zh = isZhLocale();
+        if (decision === 'allow_session') {
+          syncRecordState(sessionId, { permissionMode: 'auto_session' });
+        }
         handleStreamEvent({
           sessionId,
           kind: 'permissionResolved',
@@ -671,7 +866,149 @@ export function useAcpSessions({
         );
       }
     },
-    [handleStreamEvent, showToast],
+    [handleStreamEvent, showToast, syncRecordState],
+  );
+
+  const setSessionModel = useCallback(
+    async (sessionId: string, modelId: string) => {
+      const cleanModel = modelId.trim();
+      if (!cleanModel) return;
+      const currentRec = sessionsRef.current.find((s) => s.sessionId === sessionId);
+      if (currentRec?.modelSwitchSupported === false) {
+        showToast(getDictionary().toasts.acpSessionModelUnsupported, 'info');
+        return;
+      }
+
+      if (!isTauriRuntime()) {
+        syncRecordState(sessionId, { modelId: cleanModel, model: cleanModel });
+        return;
+      }
+
+      try {
+        const res = await invoke<AcpModelSetResult>('acp_set_session_model', {
+          args: { sessionId, modelId: cleanModel },
+        });
+        const nextModel = res.currentModelId ?? (res.supported ? cleanModel : currentRec?.modelId);
+        syncRecordState(sessionId, {
+          modelId: nextModel,
+          model: nextModel,
+          modelSwitchSupported: res.supported,
+        });
+        if (!res.supported) {
+          showToast(getDictionary().toasts.acpSessionModelUnsupported, 'info');
+        }
+      } catch (err) {
+        syncRecordState(sessionId, { modelSwitchSupported: false });
+        showToast(
+          `${getDictionary().toasts.acpSessionModelUnsupported}${err instanceof Error && err.message ? ` (${err.message})` : ''}`,
+          'info',
+        );
+      }
+    },
+    [showToast, syncRecordState],
+  );
+
+  const setSessionPermissionMode = useCallback(
+    async (sessionId: string, permissionMode: AcpPermissionMode) => {
+      syncRecordState(sessionId, { permissionMode });
+
+      if (!isTauriRuntime()) {
+        const cur = runtimeRef.current[sessionId];
+        const pending = getPendingPermissions(cur);
+        if (pending.length > 0 && permissionMode !== 'ask') {
+          const decision: AcpPermissionDecision =
+            permissionMode === 'auto_session' ? 'allow_session' : 'reject';
+          for (const item of pending) {
+            handleStreamEvent({
+              sessionId,
+              kind: 'permissionResolved',
+              requestId: item.requestId,
+              decision,
+              title: item.title,
+            });
+          }
+          if (decision === 'allow_session') {
+            handleStreamEvent({
+              sessionId,
+              kind: 'textChunk',
+              text: isZhLocale()
+                ? '已切换为「本会话自动允许」，并自动放行待处理权限请求。'
+                : 'Switched to Auto-Allow Session and approved pending requests.',
+            });
+          } else {
+            handleStreamEvent({
+              sessionId,
+              kind: 'textChunk',
+              text: isZhLocale()
+                ? '已切换为「只读规划」，并拒绝当前写操作权限请求。'
+                : 'Switched to Read-Only Plan and denied pending mutating request.',
+            });
+          }
+          handleStreamEvent({
+            sessionId,
+            kind: 'turnFinished',
+            stopReason: 'end_turn',
+          });
+        }
+        return;
+      }
+
+      try {
+        await invoke<boolean>('acp_set_session_permission_mode', {
+          args: { sessionId, permissionMode },
+        });
+      } catch (err) {
+        showToast(
+          `${getDictionary().toasts.acpPermissionFailed}：${err instanceof Error ? err.message : String(err)}`,
+          'error',
+        );
+      }
+    },
+    [handleStreamEvent, showToast, syncRecordState],
+  );
+
+  const pickDirectory = useCallback(
+    async (defaultPath?: string): Promise<string | null> => {
+      if (!isTauriRuntime()) {
+        showToast(getDictionary().toasts.acpBrowsePreviewUnsupported, 'info');
+        return null;
+      }
+      try {
+        const picked = await invoke<string | null>('acp_pick_directory', {
+          args: {
+            defaultPath: defaultPath?.trim() || defaultCwd || undefined,
+            title: getDictionary().acpSession.browseCwdTitle,
+          },
+        });
+        return picked && picked.trim() ? picked.trim() : null;
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : String(err), 'error');
+        return null;
+      }
+    },
+    [defaultCwd, showToast],
+  );
+
+  const removeRecentCwd = useCallback(
+    async (cwd: string) => {
+      if (!isTauriRuntime()) {
+        setRecentCwds((prev) => {
+          const next = removeRecentCwdList(prev, cwd);
+          savePreviewRecentCwds(next);
+          return next;
+        });
+        return;
+      }
+      try {
+        const next = await invoke<string[]>('acp_remove_recent_cwd', {
+          args: { cwd },
+        });
+        setRecentCwds(next);
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : String(err), 'error');
+      }
+    },
+    [showToast],
   );
 
   const runQueuedPrompt = useCallback(
@@ -685,7 +1022,11 @@ export function useAcpSessions({
       const nextMap = { ...runtimeRef.current, [sessionId]: nextState };
       runtimeRef.current = nextMap;
       setRuntimeById(nextMap);
-      syncRecordStatus(sessionId, 'running', null);
+      syncRecordState(sessionId, {
+        status: 'running',
+        lastError: null,
+        ...(isTauriRuntime() ? {} : { timeline: nextState.items }),
+      });
       const rec = sessionsRef.current.find((s) => s.sessionId === sessionId);
       const wirePrompt = buildAcpSessionCardPrompt(targetText, {
         activeCanvasId: activeCanvasIdRef.current,
@@ -695,7 +1036,7 @@ export function useAcpSessions({
       });
       await dispatchBackendPromptRef.current(sessionId, wirePrompt, targetText, handleStreamEvent);
     },
-    [handleStreamEvent, syncRecordStatus],
+    [handleStreamEvent, syncRecordState],
   );
 
   const removeQueuedPrompt = useCallback((sessionId: string, index: number) => {
@@ -707,7 +1048,7 @@ export function useAcpSessions({
     setRuntimeById(nextMap);
   }, []);
 
-  const removeSessionCard = useCallback(
+  const deleteArchivedSession = useCallback(
     async (sessionId: string) => {
       clearPreviewTimers(sessionId);
       if (isTauriRuntime()) {
@@ -737,6 +1078,130 @@ export function useAcpSessions({
     },
     [clearPreviewTimers, showToast],
   );
+
+  const archiveSessionCard = useCallback(
+    async (sessionId: string) => {
+      clearPreviewTimers(sessionId);
+      const target = sessionsRef.current.find((s) => s.sessionId === sessionId);
+      const timeline = runtimeRef.current[sessionId]?.items ?? target?.timeline ?? [];
+
+      let archivedRecord: AcpSessionCardRecord | null = null;
+      if (isTauriRuntime()) {
+        try {
+          archivedRecord = await invoke<AcpSessionCardRecord | null>('acp_archive_session', {
+            args: { sessionId, timeline },
+          });
+        } catch (err) {
+          showToast(
+            `${getDictionary().toasts.acpDeleteFailed}：${err instanceof Error ? err.message : String(err)}`,
+            'error',
+          );
+          return;
+        }
+      }
+
+      const archivedAt = archivedRecord?.archivedAt ?? Date.now();
+      setSessions((prev) => {
+        const next = prev.map((rec) => {
+          if (rec.sessionId !== sessionId) return rec;
+          return (
+            archivedRecord ?? {
+              ...rec,
+              visible: false,
+              archived: true,
+              status: 'idle' as const,
+              archivedAt,
+              timeline,
+              updatedAt: archivedAt,
+            }
+          );
+        });
+        if (!isTauriRuntime()) savePreviewSessions(next);
+        return next;
+      });
+      setRuntimeById((prev) => {
+        const next = { ...prev };
+        delete next[sessionId];
+        runtimeRef.current = next;
+        return next;
+      });
+      setFocusSessionId((cur) => (cur === sessionId ? null : cur));
+      if (target) {
+        showToast(getDictionary().toasts.acpSessionArchived(target.title), 'info');
+      }
+    },
+    [clearPreviewTimers, showToast],
+  );
+
+  const restoreSessionCard = useCallback(
+    async (
+      sessionId: string,
+      availableCanvasIds?: readonly string[],
+    ): Promise<AcpSessionCardRecord | null> => {
+      const target = sessionsRef.current.find((s) => s.sessionId === sessionId);
+      if (!target) return null;
+
+      let restored: AcpSessionCardRecord | null = null;
+      if (isTauriRuntime()) {
+        try {
+          restored = await invoke<AcpSessionCardRecord | null>('acp_restore_session', {
+            args: {
+              sessionId,
+              fallbackCanvasId: activeCanvasIdRef.current,
+            },
+          });
+        } catch (err) {
+          showToast(err instanceof Error ? err.message : String(err), 'error');
+          return null;
+        }
+      } else {
+        const canvasExists =
+          !availableCanvasIds || availableCanvasIds.includes(target.canvasId);
+        const targetCanvasId = canvasExists ? target.canvasId : activeCanvasIdRef.current;
+        const maxZ = sessionsRef.current
+          .filter((s) => s.visible && s.archivedAt == null && s.canvasId === targetCanvasId)
+          .reduce((acc, s) => Math.max(acc, s.zIndex), 0);
+        restored = {
+          ...target,
+          canvasId: targetCanvasId,
+          visible: true,
+          archived: false,
+          archivedAt: null,
+          status: 'idle',
+          zIndex: Math.max(target.zIndex, maxZ + 1),
+          updatedAt: Date.now(),
+        };
+      }
+
+      if (!restored) return null;
+      const finalRestored = restored;
+      setSessions((prev) => {
+        const exists = prev.some((s) => s.sessionId === finalRestored.sessionId);
+        const next = exists
+          ? prev.map((s) => (s.sessionId === finalRestored.sessionId ? finalRestored : s))
+          : [...prev, finalRestored];
+        if (!isTauriRuntime()) savePreviewSessions(next);
+        return next;
+      });
+      setRuntimeById((prev) => {
+        const next = {
+          ...prev,
+          [finalRestored.sessionId]: createInitialAcpRuntimeState(
+            finalRestored.status,
+            finalRestored.lastError ?? null,
+            finalRestored.timeline ?? [],
+          ),
+        };
+        runtimeRef.current = next;
+        return next;
+      });
+      showToast(getDictionary().toasts.acpSessionRestored(finalRestored.title), 'success');
+      return finalRestored;
+    },
+    [showToast],
+  );
+
+  const removeSessionCard = deleteArchivedSession;
 
   const updateSessionLayoutsBatch = useCallback(
     (items: readonly CanvasLayoutItem[], persist = false) => {
@@ -825,8 +1290,16 @@ export function useAcpSessions({
   );
 
   const visibleSessions = useMemo(
-    () => sessions.filter((s) => s.visible && s.canvasId === activeCanvasId),
+    () => sessions.filter((s) => s.visible && s.archivedAt == null && s.canvasId === activeCanvasId),
     [sessions, activeCanvasId],
+  );
+
+  const archivedSessions = useMemo(
+    () =>
+      sessions
+        .filter((s) => !s.visible || s.archivedAt != null)
+        .sort((a, b) => (b.archivedAt ?? b.updatedAt) - (a.archivedAt ?? a.updatedAt)),
+    [sessions],
   );
 
   const visibleLayoutItems = useMemo(
@@ -837,8 +1310,10 @@ export function useAcpSessions({
   return {
     sessions,
     visibleSessions,
+    archivedSessions,
     visibleLayoutItems,
     defaultCwd,
+    recentCwds,
     runtimeById,
     focusSessionId,
     setFocusSessionId,
@@ -848,8 +1323,15 @@ export function useAcpSessions({
     sendPrompt,
     cancelTurn,
     respondPermission,
+    setSessionModel,
+    setSessionPermissionMode,
+    pickDirectory,
+    removeRecentCwd,
     runQueuedPrompt,
     removeQueuedPrompt,
+    archiveSessionCard,
+    restoreSessionCard,
+    deleteArchivedSession,
     removeSessionCard,
     updateSessionLayout,
     updateSessionLayoutsBatch,

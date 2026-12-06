@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
 import {
   appendUserPrompt,
   buildAcpListSnapshot,
@@ -15,10 +17,19 @@ import {
   getAcpEngineMeta,
   getAcpStatusMeta,
   getPendingPermissions,
+  getPreviewEngineModelPreset,
   groupTimelineItems,
+  isDblClickInteractiveTarget,
+  MAX_RECENT_ACP_CWDS,
+  recordRecentCwdList,
   reduceAcpEvent,
+  removeRecentCwdList,
   sortAcpSessionsByCanvasPriority,
 } from '../src/canvas-runtime/acpSessionTimeline';
+import { AcpSessionControls } from '../src/components/AcpSessionControls';
+import { AddAcpSessionSection } from '../src/components/AddAcpSessionSection';
+import { ArchivedAcpSessionsSection } from '../src/components/ArchivedAcpSessionsSection';
+import { I18nProvider } from '../src/i18n';
 import {
   buildAcpSessionCardPrompt,
   buildTargetedAgentPrompt,
@@ -242,6 +253,112 @@ describe('L1: ACP Multi-Session Timeline, Collapsing, Queueing & Layout', () => 
     expect(cardCss).toContain('@media (prefers-reduced-motion: reduce)');
     expect(cardCss).not.toContain('.acp-status-dot.status-done {\n  animation');
     expect(cardCss).not.toContain('.acp-status-dot.status-idle {\n  animation');
+  });
+
+  it('dedups recent working directories (<=15), resolves model presets, guards double-click targets, and renders bilingual controls without jargon', () => {
+    let cwds: string[] = [];
+    for (let i = 0; i < 18; i++) {
+      cwds = recordRecentCwdList(cwds, `/Users/dev/repo-${i}/`);
+    }
+    expect(cwds).toHaveLength(MAX_RECENT_ACP_CWDS);
+    expect(cwds[0]).toBe('/Users/dev/repo-17');
+    cwds = recordRecentCwdList(cwds, '/Users/dev/repo-10/');
+    expect(cwds).toHaveLength(MAX_RECENT_ACP_CWDS);
+    expect(cwds[0]).toBe('/Users/dev/repo-10');
+    cwds = removeRecentCwdList(cwds, '/Users/dev/repo-10');
+    expect(cwds).not.toContain('/Users/dev/repo-10');
+
+    expect(getPreviewEngineModelPreset('claude').availableModels.length).toBeGreaterThan(1);
+    expect(getPreviewEngineModelPreset('claude').modelSwitchSupported).toBe(true);
+    expect(getPreviewEngineModelPreset('agy').modelSwitchSupported).toBe(false);
+
+    expect(
+      isDblClickInteractiveTarget({
+        closest: (sel: string) => (sel.includes('button') ? {} : null),
+      } as unknown as EventTarget),
+    ).toBe(true);
+    expect(
+      isDblClickInteractiveTarget({
+        closest: () => null,
+      } as unknown as EventTarget),
+    ).toBe(false);
+
+    // Archived cards do not reserve canvas slots
+    const bundles: WidgetBundleDto[] = [];
+    const archivedRecord: AcpSessionCardRecord = {
+      ...makeAcpRecord('acp-arch', 60, 80, 360, 280),
+      visible: false,
+      archivedAt: 12345,
+    };
+    const nextSlot = computeNextAcpCardLayout(bundles, [archivedRecord], 'default');
+    expect(nextSlot.x).toBe(60);
+    expect(nextSlot.y).toBe(80);
+
+    const richSession: AcpSessionCardRecord = {
+      ...makeAcpRecord('acp-rich'),
+      modelId: 'claude-opus-4-1',
+      availableModels: getPreviewEngineModelPreset('claude').availableModels,
+      modelSwitchSupported: true,
+      permissionMode: 'read_only',
+      timeline: [{ id: 'u1', kind: 'user', text: 'Check tests', ts: 1 }],
+    };
+
+    const zhHtml = renderToStaticMarkup(
+      React.createElement(
+        I18nProvider,
+        { locale: 'zh-CN' },
+        React.createElement(AcpSessionControls, {
+          session: richSession,
+          variant: 'card',
+          onChangeModel: vi.fn(),
+          onChangePermissionMode: vi.fn(),
+        }),
+        React.createElement(AddAcpSessionSection, {
+          agents: [],
+          defaultCwd: '/Users/dev/repo-1',
+          recentCwds: ['/Users/dev/repo-1'],
+          onCreateSessionCard: vi.fn(),
+          onPickDirectory: vi.fn(),
+          onRemoveRecentCwd: vi.fn(),
+        }),
+        React.createElement(ArchivedAcpSessionsSection, {
+          archivedSessions: [{ ...richSession, visible: false, archivedAt: 100 }],
+          onRestoreSession: vi.fn(),
+          onDeleteArchivedSession: vi.fn(),
+        }),
+      ),
+    );
+    expect(zhHtml).toContain('每次询问');
+    expect(zhHtml).toContain('自动允许');
+    expect(zhHtml).toContain('只读规划');
+    expect(zhHtml).toContain('已关闭 / 历史会话');
+    expect(zhHtml).toContain('选择文件夹…');
+    expect(zhHtml).toContain('claude-opus-4-1');
+    expect(zhHtml).not.toContain('session/set_model');
+    expect(zhHtml).not.toContain('session_auto_allow');
+
+    const enHtml = renderToStaticMarkup(
+      React.createElement(
+        I18nProvider,
+        { locale: 'en-US' },
+        React.createElement(AcpSessionControls, {
+          session: { ...richSession, modelSwitchSupported: false },
+          variant: 'focus',
+          onChangeModel: vi.fn(),
+          onChangePermissionMode: vi.fn(),
+        }),
+        React.createElement(ArchivedAcpSessionsSection, {
+          archivedSessions: [{ ...richSession, visible: false, archivedAt: 100 }],
+          onRestoreSession: vi.fn(),
+          onDeleteArchivedSession: vi.fn(),
+        }),
+      ),
+    );
+    expect(enHtml).toContain('acp-model-readonly');
+    expect(enHtml).toContain('Ask Every Time');
+    expect(enHtml).toContain('Auto-Allow Session');
+    expect(enHtml).toContain('Read-Only Plan');
+    expect(enHtml).toContain('Closed / Recent Sessions');
   });
 
   it('sorts cross-canvas ACP sessions with current canvas pinned first, supports exclusions/archives, and toggles tool detail in read snapshot', () => {

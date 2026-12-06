@@ -187,7 +187,7 @@ export const App: React.FC<AppProps> = ({
     if (canvas.canvases.length === 0) return;
     const validIds = new Set(canvas.canvases.map((c) => c.id));
     for (const session of acpSessions.sessions) {
-      if (!validIds.has(session.canvasId)) {
+      if (session.visible && session.archivedAt == null && !validIds.has(session.canvasId)) {
         acpSessions.removeSessionsForCanvas(session.canvasId);
       }
     }
@@ -453,11 +453,15 @@ export const App: React.FC<AppProps> = ({
           acpSessions.updateSessionLayoutsBatch(items, Boolean(opts?.persist))
         }
         onOpenAcpFocus={(sid) => acpSessions.setFocusSessionId(sid)}
-        onDeleteAcpSession={(sid) => void acpSessions.removeSessionCard(sid)}
+        onDeleteAcpSession={(sid) => void acpSessions.archiveSessionCard(sid)}
         onSendAcpPrompt={(sid, text) => void acpSessions.sendPrompt(sid, text)}
         onCancelAcpTurn={(sid) => void acpSessions.cancelTurn(sid)}
         onRespondAcpPermission={(sid, reqId, decision) =>
           void acpSessions.respondPermission(sid, reqId, decision)
+        }
+        onChangeAcpModel={(sid, modelId) => void acpSessions.setSessionModel(sid, modelId)}
+        onChangeAcpPermissionMode={(sid, mode) =>
+          void acpSessions.setSessionPermissionMode(sid, mode)
         }
         onRunAcpQueuedPrompt={(sid, idx) => void acpSessions.runQueuedPrompt(sid, idx)}
         onRemoveAcpQueuedPrompt={acpSessions.removeQueuedPrompt}
@@ -550,8 +554,23 @@ export const App: React.FC<AppProps> = ({
         onInstallAllBuiltinWidgets={canvas.handleInstallAllBuiltinWidgets}
         agents={agent.agents}
         defaultAcpCwd={acpSessions.defaultCwd}
+        recentAcpCwds={acpSessions.recentCwds}
+        archivedAcpSessions={acpSessions.archivedSessions}
         creatingAcpSession={acpSessions.creatingSession}
         onCreateAcpSessionCard={acpSessions.createSessionCard}
+        onPickAcpDirectory={acpSessions.pickDirectory}
+        onRemoveRecentAcpCwd={(dir) => void acpSessions.removeRecentCwd(dir)}
+        onRestoreAcpSession={async (sid) => {
+          const restored = await acpSessions.restoreSessionCard(
+            sid,
+            canvas.canvases.map((c) => c.id),
+          );
+          if (restored && restored.canvasId !== desktop.activeCanvasId) {
+            await canvas.handleSwitchCanvas(restored.canvasId);
+          }
+          return restored;
+        }}
+        onDeleteArchivedAcpSession={(sid) => void acpSessions.deleteArchivedSession(sid)}
       />
 
       <AcpFocusModal
@@ -568,6 +587,10 @@ export const App: React.FC<AppProps> = ({
         onCancelTurn={(sid) => void acpSessions.cancelTurn(sid)}
         onRespondPermission={(sid, reqId, decision) =>
           void acpSessions.respondPermission(sid, reqId, decision)
+        }
+        onChangeModel={(sid, modelId) => void acpSessions.setSessionModel(sid, modelId)}
+        onChangePermissionMode={(sid, mode) =>
+          void acpSessions.setSessionPermissionMode(sid, mode)
         }
         onRunQueuedPrompt={(sid, idx) => void acpSessions.runQueuedPrompt(sid, idx)}
         onRemoveQueuedPrompt={acpSessions.removeQueuedPrompt}

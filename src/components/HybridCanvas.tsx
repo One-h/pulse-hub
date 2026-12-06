@@ -21,6 +21,7 @@ import {
 import { toCssTransform, type ViewportState } from '../canvas-runtime/Viewport';
 import type {
   AcpPermissionDecision,
+  AcpPermissionMode,
   AcpSessionCardRecord,
   ActionExecutionOutcome,
   ActionSpec,
@@ -115,6 +116,11 @@ interface HybridCanvasProps {
     requestId: string,
     decision: AcpPermissionDecision,
   ) => void | Promise<void>;
+  onChangeAcpModel?: (sessionId: string, modelId: string) => void | Promise<void>;
+  onChangeAcpPermissionMode?: (
+    sessionId: string,
+    mode: AcpPermissionMode,
+  ) => void | Promise<void>;
   onRunAcpQueuedPrompt?: (sessionId: string, index: number) => void | Promise<void>;
   onRemoveAcpQueuedPrompt?: (sessionId: string, index: number) => void;
   onRequestUnhide?: () => void;
@@ -173,6 +179,8 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   onSendAcpPrompt,
   onCancelAcpTurn,
   onRespondAcpPermission,
+  onChangeAcpModel,
+  onChangeAcpPermissionMode,
   onRunAcpQueuedPrompt,
   onRemoveAcpQueuedPrompt,
   onRequestUnhide,
@@ -262,7 +270,10 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   ]);
 
   const visibleAcpSessions = useMemo(
-    () => acpSessions.filter((s) => s.visible && s.canvasId === activeCanvasId),
+    () =>
+      acpSessions.filter(
+        (s) => s.visible && s.archivedAt == null && s.canvasId === activeCanvasId,
+      ),
     [acpSessions, activeCanvasId],
   );
 
@@ -556,7 +567,11 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
       session={session}
       runtime={
         acpRuntimeById[session.sessionId] ??
-        createInitialAcpRuntimeState(session.status, session.lastError ?? null)
+        createInitialAcpRuntimeState(
+          session.status,
+          session.lastError ?? null,
+          session.timeline ?? [],
+        )
       }
       activeCanvasId={activeCanvasId}
       activeCanvasName={activeCanvasName}
@@ -577,6 +592,8 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
       onRespondPermission={(sid, reqId, decision) =>
         onRespondAcpPermission?.(sid, reqId, decision)
       }
+      onChangeModel={(sid, modelId) => onChangeAcpModel?.(sid, modelId)}
+      onChangePermissionMode={(sid, mode) => onChangeAcpPermissionMode?.(sid, mode)}
       onRunQueuedPrompt={(sid, idx) => onRunAcpQueuedPrompt?.(sid, idx)}
       onRemoveQueuedPrompt={(sid, idx) => onRemoveAcpQueuedPrompt?.(sid, idx)}
     />

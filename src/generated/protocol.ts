@@ -518,6 +518,7 @@ export interface StartWidgetAiActionResp {
 }
 
 export type AcpSessionStatus = 'idle' | 'running' | 'waiting' | 'done' | 'error';
+export type AcpPermissionMode = 'ask' | 'auto_session' | 'read_only';
 export type AcpPermissionDecision = 'allow_once' | 'allow_session' | 'reject';
 
 export interface AcpPermissionOption {
@@ -525,6 +526,46 @@ export interface AcpPermissionOption {
   name: string;
   kind: string;
 }
+
+export interface AcpModelOption {
+  modelId: string;
+  name: string;
+  description?: string | null;
+}
+
+export type AcpTimelineItem =
+  | { id: string; kind: 'user'; text: string; ts: number }
+  | { id: string; kind: 'thought'; text: string; ts: number }
+  | {
+      id: string;
+      kind: 'tool';
+      toolCallId?: string | null;
+      title: string;
+      status: string;
+      toolKind?: string | null;
+      detail?: string | null;
+      ts: number;
+    }
+  | { id: string; kind: 'assistant'; text: string; ts: number }
+  | {
+      id: string;
+      kind: 'permission';
+      requestId: string;
+      title: string;
+      toolKind?: string | null;
+      rawInputSummary?: string | null;
+      options: AcpPermissionOption[];
+      resolution?: AcpPermissionDecision | null;
+      ts: number;
+    }
+  | {
+      id: string;
+      kind: 'error';
+      summary: string;
+      hint: string;
+      detail: string;
+      ts: number;
+    };
 
 export interface AcpSessionCardRecord {
   sessionId: string;
@@ -546,6 +587,12 @@ export interface AcpSessionCardRecord {
   pinned?: boolean;
   status: AcpSessionStatus;
   lastError?: string | null;
+  modelId?: string | null;
+  availableModels?: AcpModelOption[];
+  modelSwitchSupported?: boolean;
+  permissionMode?: AcpPermissionMode;
+  timeline?: AcpTimelineItem[];
+  archivedAt?: number | null;
   createdAt: number;
   updatedAt: number;
 }
