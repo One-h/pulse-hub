@@ -6,16 +6,72 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+  pull-requests: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  changes:
+    name: Detect Changed Paths
+    runs-on: ubuntu-latest
+    outputs:
+      rust: ${{ steps.filter.outputs.rust }}
+      web: ${{ steps.filter.outputs.web }}
+    steps:
+      - name: Checkout repository (push only)
+        if: github.event_name == 'push'
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Filter changed paths
+        id: filter
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            rust:
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - 'rust-toolchain*'
+              - '.cargo/**'
+              - 'crates/**'
+              - '!crates/**/*.md'
+              - 'src-tauri/**'
+              - '!src-tauri/**/*.md'
+              - 'widgets/**'
+              - '!widgets/**/*.md'
+              - '.github/workflows/**'
+              - '.github/actions/**'
+            web:
+              - 'package.json'
+              - 'pnpm-lock.yaml'
+              - 'index.html'
+              - 'tsconfig.json'
+              - 'tsconfig.*.json'
+              - 'vite.config.*'
+              - 'eslint.config.*'
+              - 'vitest.config.*'
+              - 'src/**'
+              - '!src/**/*.md'
+              - 'tests/**'
+              - '!tests/**/*.md'
+              - 'scripts/**'
+              - '!scripts/**/*.md'
+              - 'schemas/**'
+              - '.github/workflows/**'
+              - '.github/actions/**'
+
   rust-check:
     name: Rust Format, Clippy & Unit Tests
+    needs: [changes]
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -35,19 +91,22 @@ jobs:
         with:
           components: rustfmt, clippy
 
+      - name: Format check
+        if: steps.has-rust.outputs.exists == 'true'
+        run: cargo fmt --all -- --check
+
       - name: Rust cache
         if: steps.has-rust.outputs.exists == 'true'
         uses: swatinem/rust-cache@v2
+        with:
+          shared-key: rust-check
 
       - name: Install Linux Tauri dependencies
         if: steps.has-rust.outputs.exists == 'true'
         run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
-
-      - name: Format check
-        if: steps.has-rust.outputs.exists == 'true'
-        run: cargo fmt --all -- --check
+          sudo apt-get update -qq
+          sudo env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
 
       - name: Clippy check (warnings denied)
         if: steps.has-rust.outputs.exists == 'true'
@@ -59,6 +118,8 @@ jobs:
 
   web-check:
     name: Frontend Typecheck, Lint & Sandbox Tests
+    needs: [changes]
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -105,9 +166,14 @@ jobs:
         if: steps.has-web.outputs.exists == 'true'
         run: pnpm test
 
+      - name: Vite production build
+        if: steps.has-web.outputs.exists == 'true'
+        run: pnpm build
+
   build-matrix:
     name: Cross-Platform Build (${{ matrix.os }})
-    needs: [rust-check, web-check]
+    needs: [changes]
+    if: needs.changes.outputs.rust == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -120,24 +186,11 @@ jobs:
         id: has-app
         shell: bash
         run: |
-          if [ -f "src-tauri/Cargo.toml" ] && [ -f "package.json" ]; then
+          if [ -f "src-tauri/Cargo.toml" ]; then
             echo "exists=true" >> "$GITHUB_OUTPUT"
           else
             echo "exists=false" >> "$GITHUB_OUTPUT"
           fi
-
-      - name: Setup pnpm
-        if: steps.has-app.outputs.exists == 'true'
-        uses: pnpm/action-setup@v4
-        with:
-          version: 10
-
-      - name: Setup Node.js
-        if: steps.has-app.outputs.exists == 'true'
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
 
       - name: Setup Rust toolchain
         if: steps.has-app.outputs.exists == 'true'
@@ -147,14 +200,8 @@ jobs:
         if: steps.has-app.outputs.exists == 'true'
         uses: swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri -> target
+          shared-key: tauri-check
 
-      - name: Install frontend dependencies
+      - name: Check Tauri backend
         if: steps.has-app.outputs.exists == 'true'
-        run: pnpm install --frozen-lockfile
-
-      - name: Build frontend & check Tauri backend
-        if: steps.has-app.outputs.exists == 'true'
-        run: |
-          pnpm build
-          cargo check --manifest-path src-tauri/Cargo.toml
+        run: cargo check --manifest-path src-tauri/Cargo.toml
