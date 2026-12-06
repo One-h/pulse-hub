@@ -1,0 +1,29 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "SandboxContextResult",
+  "type": "object",
+  "required": [
+    "ok"
+  ],
+  "properties": {
+    "context": true,
+    "durationMs": {
+      "default": 0.0,
+      "type": "number",
+      "format": "double"
+    },
+    "error": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "hasToContext": {
+      "default": false,
+      "type": "boolean"
+    },
+    "ok": {
+      "type": "boolean"
+    }
+  }
+}

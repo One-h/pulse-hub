@@ -14,8 +14,8 @@ use std::net::SocketAddr;
 use tokio::net::TcpListener;
 use tracing::info;
 use widget_pkg::{
-    HitlAskStatus, HitlAskSubmission, HitlInboxSnapshot, TopicSummary, WidgetPkgError,
-    WidgetVerifyResult,
+    HitlAskStatus, HitlAskSubmission, HitlInboxSnapshot, SandboxContextResult, TopicSummary,
+    WidgetPkgError, WidgetVerifyResult,
 };
 
 #[derive(Clone)]
@@ -214,6 +214,7 @@ async fn handle_ws_socket(socket: WebSocket, bus: EventBus) {
     let (mut sender, mut receiver) = socket.split();
     let mut rx = bus.subscribe();
     let mut verify_rx = bus.verify_broker().subscribe_requests();
+    let mut context_rx = bus.context_broker().subscribe_requests();
     let mut notif_rx = bus.notifications().subscribe_triggers();
     let initial_hitl = bus.hitl().snapshot();
 
@@ -250,6 +251,18 @@ async fn handle_ws_socket(socket: WebSocket, bus: EventBus) {
                     Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
                     Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
                 },
+                res = context_rx.recv() => match res {
+                    Ok(req) => serde_json::to_string(&json!({
+                        "type": "widget.context.request",
+                        "requestId": req.request_id,
+                        "widgetId": req.widget_id,
+                        "logicJs": req.logic_js,
+                        "state": req.state,
+                        "config": req.config,
+                    })).ok(),
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                    Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                },
                 res = notif_rx.recv() => match res {
                     Ok(trigger) => serde_json::to_string(&json!({
                         "type": "notification.fired",
@@ -278,6 +291,19 @@ async fn handle_ws_socket(socket: WebSocket, bus: EventBus) {
                         if let Ok(result) = serde_json::from_value::<WidgetVerifyResult>(result_val)
                         {
                             bus.verify_broker().complete_request(req_id, result).await;
+                        }
+                    }
+                    continue;
+                }
+                if val.get("type").and_then(Value::as_str) == Some("widget.context.result") {
+                    if let (Some(req_id), Some(result_val)) = (
+                        val.get("requestId").and_then(Value::as_str),
+                        val.get("result").cloned(),
+                    ) {
+                        if let Ok(result) =
+                            serde_json::from_value::<SandboxContextResult>(result_val)
+                        {
+                            bus.context_broker().complete_request(req_id, result).await;
                         }
                     }
                     continue;

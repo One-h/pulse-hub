@@ -63,6 +63,7 @@ fn main() {
             commands::list_widgets_with_state,
             commands::save_widget_state,
             commands::save_widget_config,
+            commands::set_widget_ai_readable,
             commands::execute_widget_action,
             commands::save_layout,
             commands::auto_layout_canvas,

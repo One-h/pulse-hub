@@ -74,6 +74,11 @@ impl StateStore {
                 config_json TEXT NOT NULL,
                 updated_at INTEGER NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS widget_context_permissions (
+                widget_id TEXT PRIMARY KEY,
+                allow_ai_read INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS canvases (
                 id TEXT PRIMARY KEY,
                 name TEXT NOT NULL,
@@ -243,22 +248,33 @@ impl StateStore {
     }
 
     pub fn get_widget(&self, id: &str) -> Result<Option<WidgetPackage>, BusError> {
+        Ok(self.get_widget_with_updated_at(id)?.map(|(pkg, _)| pkg))
+    }
+
+    pub fn get_widget_with_updated_at(
+        &self,
+        id: &str,
+    ) -> Result<Option<(WidgetPackage, i64)>, BusError> {
         let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
-        let row: Option<(String, Option<String>, String, Option<String>)> = conn
+        type WidgetRow = (String, Option<String>, String, Option<String>, i64);
+        let row: Option<WidgetRow> = conn
             .query_row(
-                "SELECT manifest_json, logic_js, view_js, view_html FROM widgets WHERE id = ?1",
+                "SELECT manifest_json, logic_js, view_js, view_html, updated_at FROM widgets WHERE id = ?1",
                 params![id],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
             )
             .optional()?;
 
         match row {
-            Some((manifest_json, logic_js, view_js, view_html)) => Ok(Some(WidgetPackage {
-                manifest: serde_json::from_str(&manifest_json)?,
-                logic_js,
-                view_js,
-                view_html,
-            })),
+            Some((manifest_json, logic_js, view_js, view_html, updated_at)) => Ok(Some((
+                WidgetPackage {
+                    manifest: serde_json::from_str(&manifest_json)?,
+                    logic_js,
+                    view_js,
+                    view_html,
+                },
+                updated_at,
+            ))),
             None => Ok(None),
         }
     }
@@ -299,6 +315,10 @@ impl StateStore {
         )?;
         conn.execute(
             "DELETE FROM widget_configs WHERE widget_id = ?1",
+            params![id],
+        )?;
+        conn.execute(
+            "DELETE FROM widget_context_permissions WHERE widget_id = ?1",
             params![id],
         )?;
         conn.execute(
@@ -385,6 +405,51 @@ impl StateStore {
             })),
             None => Ok(None),
         }
+    }
+
+    pub fn set_widget_ai_readable(
+        &self,
+        widget_id: &str,
+        allow_ai_read: bool,
+        now_ms: i64,
+    ) -> Result<(), BusError> {
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        conn.execute(
+            "INSERT INTO widget_context_permissions (widget_id, allow_ai_read, updated_at)
+             VALUES (?1, ?2, ?3)
+             ON CONFLICT(widget_id) DO UPDATE SET
+               allow_ai_read = excluded.allow_ai_read,
+               updated_at = excluded.updated_at",
+            params![widget_id, i32::from(allow_ai_read), now_ms],
+        )?;
+        Ok(())
+    }
+
+    pub fn get_widget_ai_readable(&self, widget_id: &str) -> Result<Option<bool>, BusError> {
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let row: Option<i32> = conn
+            .query_row(
+                "SELECT allow_ai_read FROM widget_context_permissions WHERE widget_id = ?1",
+                params![widget_id],
+                |r| r.get(0),
+            )
+            .optional()?;
+        Ok(row.map(|flag| flag != 0))
+    }
+
+    pub fn list_widget_ai_readable_overrides(&self) -> Result<HashMap<String, bool>, BusError> {
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let mut stmt =
+            conn.prepare("SELECT widget_id, allow_ai_read FROM widget_context_permissions")?;
+        let rows = stmt.query_map([], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, i32>(1)? != 0))
+        })?;
+        let mut out = HashMap::new();
+        for row in rows {
+            let (id, allowed) = row?;
+            out.insert(id, allowed);
+        }
+        Ok(out)
     }
 
     pub fn list_canvases(&self) -> Result<Vec<CanvasInfo>, BusError> {
@@ -1128,6 +1193,7 @@ mod tests {
                 config_schema: json!({}),
                 actions: vec![],
                 notification_presets: vec![],
+                allow_ai_read: true,
             },
             logic_js: None,
             view_js: "export function render() { return false; }".into(),
@@ -1436,6 +1502,7 @@ mod tests {
                 config_schema: json!({}),
                 actions: vec![],
                 notification_presets: vec![],
+                allow_ai_read: true,
             },
             logic_js: None,
             view_js: String::new(),

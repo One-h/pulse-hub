@@ -358,11 +358,19 @@ export const App: React.FC<AppProps> = ({
             ? canvas.configs[canvas.configBundle.package.manifest.id] ?? EMPTY_WIDGET_CONFIG
             : EMPTY_WIDGET_CONFIG
         }
+        allowAiRead={
+          canvas.configBundle
+            ? (canvas.configBundle.allowAiRead ??
+              canvas.configBundle.package.manifest.allowAiRead ??
+              true)
+            : true
+        }
         secretKeys={canvas.secretKeys}
         saving={canvas.savingConfig}
         notificationRules={notifications.notificationRules}
         onCreateSecret={canvas.handleCreateSecret}
         onSave={canvas.handleSaveWidgetConfig}
+        onToggleAiRead={canvas.handleToggleWidgetAiRead}
         onOpenNotificationsForWidget={notifications.handleOpenNotificationsForWidget}
         onEnableNotificationPreset={notifications.handleEnableNotificationPreset}
         onClose={() => canvas.setConfigTargetId(null)}

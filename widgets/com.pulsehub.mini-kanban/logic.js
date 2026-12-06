@@ -51,3 +51,45 @@ export function onEvent(event, state = {}, config = {}) {
     updatedAt: event?.ts || Date.now(),
   };
 }
+
+export function toContext(state = {}, config = {}) {
+  const boardTitle =
+    typeof state?.boardTitle === 'string' && state.boardTitle.trim()
+      ? state.boardTitle.trim()
+      : typeof config?.boardTitle === 'string' && config.boardTitle.trim()
+        ? config.boardTitle.trim()
+        : 'Sprint Board';
+  const tasks =
+    Array.isArray(state?.tasks) && state.tasks.length > 0 ? state.tasks : DEFAULT_TASKS;
+  const todo = [];
+  const doing = [];
+  const done = [];
+  for (const t of tasks) {
+    if (!t || typeof t !== 'object') continue;
+    const item = {
+      id: String(t.id || ''),
+      title: String(t.title || ''),
+      priority: String(t.priority || 'P1'),
+      tag: String(t.tag || 'Task'),
+    };
+    if (t.stage === 'doing') doing.push(item);
+    else if (t.stage === 'done') done.push(item);
+    else todo.push(item);
+  }
+  const out = {
+    boardTitle,
+    counts: {
+      total: todo.length + doing.length + done.length,
+      todo: todo.length,
+      doing: doing.length,
+      done: done.length,
+    },
+    doing,
+    todo,
+    done,
+  };
+  if (typeof state?.busNote === 'string' && state.busNote.trim()) {
+    out.busNote = state.busNote.trim();
+  }
+  return out;
+}

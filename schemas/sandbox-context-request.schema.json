@@ -1,0 +1,27 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "SandboxContextRequest",
+  "type": "object",
+  "required": [
+    "logicJs",
+    "requestId",
+    "widgetId"
+  ],
+  "properties": {
+    "config": {
+      "default": null
+    },
+    "logicJs": {
+      "type": "string"
+    },
+    "requestId": {
+      "type": "string"
+    },
+    "state": {
+      "default": null
+    },
+    "widgetId": {
+      "type": "string"
+    }
+  }
+}

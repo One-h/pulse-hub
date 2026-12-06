@@ -2,10 +2,13 @@
 
 // Isolated Frontend Logic Worker Sandbox (No network, no DOM, frozen prototypes).
 
+import { compileLogicModule } from '../canvas-runtime/logicCompiler';
+
 interface LogicRequest {
   requestId: string;
+  mode?: 'onEvent' | 'toContext';
   code: string;
-  event: unknown;
+  event?: unknown;
   state: Record<string, unknown>;
   config: Record<string, unknown>;
 }
@@ -35,39 +38,43 @@ for (const name of blockedGlobals) {
 Object.freeze(Object.prototype);
 Object.freeze(Array.prototype);
 
-function compileOnEvent(
-  code: string,
-): (event: unknown, state: Record<string, unknown>, config: Record<string, unknown>) => unknown {
-  const transformed = code
-    .replace(/\bexport\s+default\s+function\s+onEvent\b/g, 'function onEvent')
-    .replace(/\bexport\s+function\s+onEvent\b/g, 'function onEvent')
-    .replace(/\bexport\s+(?:const|let|var)\s+onEvent\s*=/g, 'var onEvent =');
-  const factory = new Function(
-    'fetch',
-    'XMLHttpRequest',
-    'WebSocket',
-    'EventSource',
-    'importScripts',
-    'self',
-    'globalThis',
-    `"use strict";\n${transformed}\nreturn typeof onEvent === 'function' ? onEvent : null;`,
-  );
-  const fn = factory(undefined, undefined, undefined, undefined, undefined, undefined, undefined) as
-    | ((event: unknown, state: Record<string, unknown>, config: Record<string, unknown>) => unknown)
-    | null;
-  if (!fn) {
-    throw new Error('logic.js must export function onEvent(event, state, config)');
-  }
-  return fn;
-}
-
 self.onmessage = (msg: MessageEvent<LogicRequest>) => {
-  const { requestId, code, event, state, config } = msg.data;
+  const { requestId, mode = 'onEvent', code, event, state, config } = msg.data;
   self.postMessage({ requestId, type: 'started' });
   const t0 = performance.now();
   try {
-    const onEvent = compileOnEvent(code);
-    const nextState = onEvent(event, state ?? {}, config ?? {});
+    const mod = compileLogicModule(code);
+    if (mode === 'toContext') {
+      if (typeof mod.toContext !== 'function') {
+        const durationMs = performance.now() - t0;
+        self.postMessage({
+          requestId,
+          type: 'result',
+          ok: true,
+          hasToContext: false,
+          durationMs,
+        });
+        return;
+      }
+      const rawContext = mod.toContext(state ?? {}, config ?? {});
+      const serializedContext =
+        rawContext === undefined ? null : JSON.parse(JSON.stringify(rawContext));
+      const durationMs = performance.now() - t0;
+      self.postMessage({
+        requestId,
+        type: 'result',
+        ok: true,
+        hasToContext: true,
+        context: serializedContext,
+        durationMs,
+      });
+      return;
+    }
+
+    if (typeof mod.onEvent !== 'function') {
+      throw new Error('logic.js must export function onEvent(event, state, config)');
+    }
+    const nextState = mod.onEvent(event, state ?? {}, config ?? {});
     const durationMs = performance.now() - t0;
     if (nextState === null || typeof nextState !== 'object' || Array.isArray(nextState)) {
       throw new Error('logic.js onEvent(event, state, config) must return a plain state object');

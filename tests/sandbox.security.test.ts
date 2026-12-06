@@ -2,6 +2,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { Worker as NodeWorker } from 'node:worker_threads';
+import { transformLogicSource } from '../src/canvas-runtime/logicCompiler';
 import { computeAutoLayout } from '../src/canvas-runtime/AutoLayout';
 import {
   CanvasWorkerPool,
@@ -236,9 +237,9 @@ function createNodeWorkerSandboxAdapter(): SandboxRuntimeAdapter {
         try {
           if (workerData.kind === 'logic') {
             const transformed = workerData.code
-              .replace(/\\bexport\\s+default\\s+function\\s+onEvent\\b/g, 'function onEvent')
-              .replace(/\\bexport\\s+function\\s+onEvent\\b/g, 'function onEvent')
-              .replace(/\\bexport\\s+(?:const|let|var)\\s+onEvent\\s*=/g, 'var onEvent =');
+              .replace(/\\bexport\\s+default\\s+function\\s+(onEvent|toContext)\\b/g, 'function $1')
+              .replace(/\\bexport\\s+function\\s+(onEvent|toContext)\\b/g, 'function $1')
+              .replace(/\\bexport\\s+(?:const|let|var)\\s+(onEvent|toContext)\\s*=/g, 'var $1 =');
             const factory = new Function(
               'fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'importScripts', 'self', 'globalThis',
               '"use strict";\\n' + transformed + '\\nreturn typeof onEvent === "function" ? onEvent : null;'
@@ -509,7 +510,7 @@ function runLogicInNodeWorker(
   state: Record<string, unknown>,
   config: Record<string, unknown>,
 ): Promise<{ ok: boolean; nextState?: Record<string, unknown>; error?: string }> {
-  const transformed = code.replace(/export\s+function\s+onEvent/g, 'function onEvent');
+  const transformed = transformLogicSource(code);
   const script = `
     ${transformed}
     if (typeof onEvent !== 'function') throw new Error('missing onEvent');

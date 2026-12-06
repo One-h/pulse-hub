@@ -1,4 +1,5 @@
 import React from 'react';
+import '../styles/context-sharing.css';
 import { getVisibleBarActions } from '../canvas-runtime/AutoLayout';
 import { WIDGET_FRAME_BORDER_PX } from '../canvas-runtime/canvasInteraction';
 import {
@@ -112,6 +113,7 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
   const actions = bundle.package.manifest.actions ?? [];
   const barActions = getVisibleBarActions(bundle.package.manifest);
   const hasConfig = hasConfigSchemaFields(bundle.package.manifest.configSchema);
+  const allowAiRead = bundle.allowAiRead ?? bundle.package.manifest.allowAiRead ?? true;
   const isDraggingThis = Boolean(dragPreview && dragPreview.ids.has(id));
   const isResizingThis = resizingPreview?.id === id;
 
@@ -167,6 +169,17 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
               🔔 提醒 ×
             </button>
           )}
+          {!allowAiRead && (
+            <button
+              type="button"
+              className="widget-privacy-tag"
+              aria-label="AI 屏蔽 · 已关闭外部 AI 读取"
+              title="AI 屏蔽：已关闭外部 AI 读取（MCP canvas.context 不可见，点击设置）"
+              onClick={() => onOpenConfig(bundle)}
+            >
+              🔒
+            </button>
+          )}
           <span className="widget-kind-tag">{bundle.package.manifest.renderer}</span>
           {onOpenWidgetNotifications && bundle.package.manifest.topics.length > 0 && (
             <button
@@ -179,17 +192,21 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
               🔔
             </button>
           )}
-          {hasConfig && (
-            <button
-              type="button"
-              className={`mini-btn mini-btn-config ${!readiness.ready ? 'mini-btn-config-pending' : ''}`}
-              title={!readiness.ready ? '需完成必填配置' : '配置参数'}
-              aria-label={`配置 ${bundle.package.manifest.name}`}
-              onClick={() => onOpenConfig(bundle)}
-            >
-              ⚙
-            </button>
-          )}
+          <button
+            type="button"
+            className={`mini-btn mini-btn-config ${!readiness.ready ? 'mini-btn-config-pending' : ''}`}
+            title={
+              !readiness.ready
+                ? '需完成必填配置'
+                : hasConfig
+                  ? '配置参数与 AI 共享'
+                  : '外部 AI 共享设置'
+            }
+            aria-label={`配置 ${bundle.package.manifest.name}`}
+            onClick={() => onOpenConfig(bundle)}
+          >
+            ⚙
+          </button>
           <button
             type="button"
             className="mini-btn mini-btn-agent"

@@ -36,8 +36,8 @@ pub use manifest::{
 };
 pub use notifications::*;
 pub use package::{
-    scan_sandbox_code, BusEvent, SandboxVerifyRequest, WidgetConfigRecord, WidgetPackage,
-    WidgetStateRecord, WidgetVerifyResult, MAX_PACKAGE_BYTES,
+    scan_sandbox_code, BusEvent, SandboxContextRequest, SandboxContextResult, SandboxVerifyRequest,
+    WidgetConfigRecord, WidgetPackage, WidgetStateRecord, WidgetVerifyResult, MAX_PACKAGE_BYTES,
 };
 pub use sources::{
     extract_host_authority, is_cloud_metadata_host, is_forbidden_shell, validate_local_command,

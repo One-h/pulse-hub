@@ -217,14 +217,37 @@ pub fn list_widgets_with_state(
             .store()
             .get_widget_config(&pkg.manifest.id)
             .map_err(|e| e.to_string())?;
+        let allow_ai_read = ctx
+            .bus
+            .is_widget_ai_readable(&pkg)
+            .map_err(|e| e.to_string())?;
         out.push(WidgetBundleDto {
             package: pkg,
             state,
             layout,
             config,
+            allow_ai_read,
         });
     }
     Ok(out)
+}
+
+#[tauri::command]
+pub fn set_widget_ai_readable(
+    ctx: State<'_, AppContext>,
+    widget_id: String,
+    allow_ai_read: bool,
+) -> Result<bool, String> {
+    let updated = ctx
+        .bus
+        .set_widget_ai_readable(&widget_id, allow_ai_read)
+        .map_err(|e| e.to_string())?;
+    ctx.bus.publish(
+        "hub.widget.updated",
+        json!({ "widgetId": widget_id, "allowAiRead": updated }),
+        "ui:context_sharing",
+    );
+    Ok(updated)
 }
 
 #[tauri::command]
