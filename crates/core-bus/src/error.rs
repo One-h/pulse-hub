@@ -29,6 +29,8 @@ pub enum BusError {
     HttpStatus { status: u16, message: String },
     #[error("invalid canvas operation: {0}")]
     InvalidCanvas(String),
+    #[error("notification rule '{0}' not found")]
+    NotificationRuleNotFound(String),
     #[error("io error: {0}")]
     Io(#[from] std::io::Error),
     #[error("no Tokio runtime handle available to schedule background sources")]

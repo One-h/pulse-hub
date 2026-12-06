@@ -80,7 +80,18 @@ fn main() {
             commands::acp_status,
             commands::acp_connect,
             commands::acp_prompt,
-            commands::acp_disconnect
+            commands::acp_disconnect,
+            commands::list_bus_topics,
+            commands::list_notification_rules,
+            commands::save_notification_rule,
+            commands::set_notification_rule_enabled,
+            commands::delete_notification_rule,
+            commands::test_fire_notification_rule,
+            commands::get_notification_settings,
+            commands::update_notification_settings,
+            commands::list_notification_history,
+            commands::mark_notification_history_read,
+            commands::clear_notification_history
         ])
         .build(tauri::generate_context!())
         .expect("error while building Pulse Hub");

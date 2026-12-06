@@ -29,5 +29,31 @@
       "overrideBg": { "type": "string" }
     }
   },
-  "actions": []
+  "actions": [],
+  "notificationPresets": [
+    {
+      "id": "memory-pressure-high",
+      "name": "内存占用预警",
+      "description": "当内存占用率持续 30 秒达到或超过 88% 时提醒",
+      "topic": "system.memory",
+      "matchMode": "all",
+      "conditions": [
+        {
+          "path": "memoryPercent",
+          "op": "gte",
+          "value": 88
+        }
+      ],
+      "forSec": 30,
+      "cooldownSec": 300,
+      "actions": {
+        "osNotification": {
+          "enabled": true,
+          "title": "内存占用预警 ({{memoryPercent}}%)",
+          "body": "已用内存 {{memoryUsedMb}} / {{memoryTotalMb}} MB"
+        },
+        "highlightWidgetId": "com.pulsehub.memory-gauge"
+      }
+    }
+  ]
 }

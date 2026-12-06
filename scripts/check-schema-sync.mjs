@@ -18,6 +18,11 @@ const requiredSchemas = [
   'widget-config-record.schema.json',
   'sandbox-verify-request.schema.json',
   'widget-verify-result.schema.json',
+  'notification-rule.schema.json',
+  'notification-settings.schema.json',
+  'notification-history-entry.schema.json',
+  'notification-trigger-event.schema.json',
+  'topic-summary.schema.json',
 ];
 
 for (const file of requiredSchemas) {
@@ -58,6 +63,16 @@ for (const iface of [
   'ActionExecutionResult',
   'SandboxVerifyRequest',
   'WidgetVerifyResult',
+  'NotificationCondition',
+  'OsNotificationAction',
+  'NotificationActions',
+  'NotificationPreset',
+  'NotificationRule',
+  'QuietHoursConfig',
+  'NotificationSettings',
+  'NotificationHistoryEntry',
+  'NotificationTriggerEvent',
+  'TopicSummary',
 ]) {
   if (!tsContent.includes(`export interface ${iface}`)) {
     console.error(`src/generated/protocol.ts is missing interface ${iface}`);

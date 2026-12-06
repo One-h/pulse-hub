@@ -31,5 +31,36 @@
       "overrideBorder": { "type": "string" }
     }
   },
-  "actions": []
+  "actions": [],
+  "notificationPresets": [
+    {
+      "id": "webhook-alert-wildcard",
+      "name": "Webhook 与告警推送直达提醒",
+      "description": "匹配所有 alerts.* 主题中的 warning/error 事件，实时通知并高亮告警卡",
+      "topic": "alerts.*",
+      "matchMode": "any",
+      "conditions": [
+        {
+          "path": "severity",
+          "op": "eq",
+          "value": "error"
+        },
+        {
+          "path": "severity",
+          "op": "eq",
+          "value": "warning"
+        }
+      ],
+      "forSec": 0,
+      "cooldownSec": 60,
+      "actions": {
+        "osNotification": {
+          "enabled": true,
+          "title": "告警提醒 · {{title}}",
+          "body": "{{detail}} ({{topic}})"
+        },
+        "highlightWidgetId": "com.pulsehub.webhook-alerts"
+      }
+    }
+  ]
 }

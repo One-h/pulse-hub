@@ -1,12 +1,18 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { globalHtmlSandboxPool } from '../canvas-runtime/HtmlSandboxPool';
+import { DEFAULT_NOTIFICATION_SETTINGS } from '../canvas-runtime/notificationRules';
 import type {
   CanvasInfo,
   DesktopSettings,
   EdgeDirection,
   EdgeSummonSlot,
+  NotificationHistoryEntry,
+  NotificationRule,
+  NotificationSettings,
   RuntimeInfo,
+  TopicSummary,
+  WidgetBundleDto,
   WidgetPackage,
 } from '../generated/protocol';
 import type { AgentPreference, DetectedAcpAgent } from '../theme/agentConfig';
@@ -22,11 +28,26 @@ import {
 } from '../theme/desktopConfig';
 import { THEME_LIST, type DesignTokens, type ThemeId } from '../theme/tokens';
 
+import {
+  NotificationsSettingsTab,
+  type NotificationTopicFilter,
+} from './NotificationsSettingsTab';
 import { WidgetGallery } from './WidgetGallery';
 
-export type SettingsTab = 'appearance' | 'desktop' | 'examples' | 'agent' | 'extensions' | 'debug';
+export type SettingsTab =
+  | 'appearance'
+  | 'desktop'
+  | 'notifications'
+  | 'examples'
+  | 'agent'
+  | 'extensions'
+  | 'debug';
 
 const EMPTY_EDGE_ERRORS: Partial<Record<EdgeDirection, string>> = {};
+const EMPTY_BUNDLES: WidgetBundleDto[] = [];
+const EMPTY_RULES: NotificationRule[] = [];
+const EMPTY_HISTORY: NotificationHistoryEntry[] = [];
+const EMPTY_TOPICS: TopicSummary[] = [];
 
 interface SettingsModalProps {
   open: boolean;
@@ -44,6 +65,22 @@ interface SettingsModalProps {
   agentPref: AgentPreference;
   installedWidgetIds: Set<string>;
   galleryBusyId: string | null;
+  bundles?: WidgetBundleDto[];
+  notificationRules?: NotificationRule[];
+  notificationSettings?: NotificationSettings;
+  notificationHistory?: NotificationHistoryEntry[];
+  busTopics?: TopicSummary[];
+  notificationTopicFilter?: NotificationTopicFilter | null;
+  onClearNotificationTopicFilter?: () => void;
+  onSaveNotificationRule?: (rule: NotificationRule) => Promise<NotificationRule | null>;
+  onToggleNotificationRule?: (id: string, enabled: boolean) => Promise<void>;
+  onDeleteNotificationRule?: (id: string) => Promise<void>;
+  onTestFireNotificationRule?: (target: { id?: string; rule?: NotificationRule }) => Promise<void>;
+  onUpdateNotificationSettings?: (next: NotificationSettings) => Promise<void>;
+  onMarkNotificationHistoryRead?: (id?: string) => Promise<void>;
+  onClearNotificationHistory?: () => Promise<void>;
+  onRefreshNotificationData?: () => Promise<void>;
+  onFocusHighlightedWidget?: (widgetId: string) => void;
   onSelectTab: (tab: SettingsTab) => void;
   onSelectTheme: (id: ThemeId) => void;
   onUpdateDesktopSettings: (
@@ -82,6 +119,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   agentPref,
   installedWidgetIds,
   galleryBusyId,
+  bundles = EMPTY_BUNDLES,
+  notificationRules = EMPTY_RULES,
+  notificationSettings = DEFAULT_NOTIFICATION_SETTINGS,
+  notificationHistory = EMPTY_HISTORY,
+  busTopics = EMPTY_TOPICS,
+  notificationTopicFilter = null,
+  onClearNotificationTopicFilter,
+  onSaveNotificationRule,
+  onToggleNotificationRule,
+  onDeleteNotificationRule,
+  onTestFireNotificationRule,
+  onUpdateNotificationSettings,
+  onMarkNotificationHistoryRead,
+  onClearNotificationHistory,
+  onRefreshNotificationData,
+  onFocusHighlightedWidget,
   onSelectTab,
   onSelectTheme,
   onUpdateDesktopSettings,
@@ -313,7 +366,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         <div className="drawer-header">
           <div>
             <strong>设置</strong>
-            <div className="modal-subtitle">主题与窗口 · 托盘与快捷键 · 示例卡片库 · Agent · 插件与密钥</div>
+            <div className="modal-subtitle">主题与窗口 · 托盘与快捷键 · 通知规则 · 示例卡片库 · Agent · 插件与密钥</div>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭设置">
             ✕
@@ -325,23 +378,33 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             [
               ['appearance', '外观与窗口'],
               ['desktop', '托盘与快捷键'],
+              ['notifications', '通知规则'],
               ['examples', '示例卡片'],
               ['agent', 'Agent (ACP)'],
               ['extensions', '插件与密钥'],
               ['debug', '本地服务'],
             ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={tab === id}
-              className={`settings-tab-btn ${tab === id ? 'active' : ''}`}
-              onClick={() => onSelectTab(id)}
-            >
-              {label}
-            </button>
-          ))}
+          ).map(([id, label]) => {
+            const unreadCount =
+              id === 'notifications' ? notificationHistory.filter((h) => !h.read).length : 0;
+            return (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={tab === id}
+                className={`settings-tab-btn ${tab === id ? 'active' : ''}`}
+                onClick={() => onSelectTab(id)}
+              >
+                {label}
+                {unreadCount > 0 && (
+                  <span className="settings-tab-badge" aria-label={`未读 ${unreadCount} 条`}>
+                    {unreadCount}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
 
         <div ref={bodyRef} className="settings-body" role="tabpanel" aria-label={tab}>
@@ -889,6 +952,42 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </form>
               </div>
             </div>
+          )}
+
+          {tab === 'notifications' && (
+            <NotificationsSettingsTab
+              bundles={bundles}
+              rules={notificationRules}
+              settings={notificationSettings}
+              history={notificationHistory}
+              busTopics={busTopics}
+              topicFilter={notificationTopicFilter}
+              onClearTopicFilter={() => onClearNotificationTopicFilter?.()}
+              onSaveRule={async (rule) => (onSaveNotificationRule ? onSaveNotificationRule(rule) : null)}
+              onToggleRule={async (id, enabled) => {
+                await onToggleNotificationRule?.(id, enabled);
+              }}
+              onDeleteRule={async (id) => {
+                await onDeleteNotificationRule?.(id);
+              }}
+              onTestFireRule={async (target) => {
+                await onTestFireNotificationRule?.(target);
+              }}
+              onUpdateSettings={async (next) => {
+                await onUpdateNotificationSettings?.(next);
+              }}
+              onMarkHistoryRead={async (id) => {
+                await onMarkNotificationHistoryRead?.(id);
+              }}
+              onClearHistory={async () => {
+                await onClearNotificationHistory?.();
+              }}
+              onRefreshData={async () => {
+                await onRefreshNotificationData?.();
+              }}
+              onFocusWidget={(widgetId) => onFocusHighlightedWidget?.(widgetId)}
+              onNotify={onNotify}
+            />
           )}
 
           {tab === 'examples' && (

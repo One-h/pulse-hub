@@ -35,6 +35,21 @@ import {
   upsertCanvasLayoutMap,
 } from './canvas-runtime/canvasSync';
 import { resolveWidgetConfig } from './canvas-runtime/configSchema';
+import {
+  buildPreviewTriggerAndHistory,
+  collectDiscoveredTopics,
+  createEmptyPreviewRuleRuntime,
+  DEFAULT_NOTIFICATION_SETTINGS,
+  evaluatePreviewEventAgainstRules,
+  loadPreviewNotificationHistory,
+  loadPreviewNotificationRules,
+  loadPreviewNotificationSettings,
+  MAX_PREVIEW_NOTIFICATION_HISTORY,
+  presetToNotificationRule,
+  savePreviewNotificationHistory,
+  savePreviewNotificationRules,
+  savePreviewNotificationSettings,
+} from './canvas-runtime/notificationRules';
 import { verifyWidgetInSandbox } from './canvas-runtime/SandboxVerifier';
 import { runLogicInSandbox } from './canvas-runtime/WorkerHost';
 import { AcpDrawer } from './components/AcpDrawer';
@@ -45,7 +60,12 @@ import {
 import { BottomDock } from './components/BottomDock';
 import { EdgeDrawerResizeHandle } from './components/EdgeDrawerResizeHandle';
 import { FramelessTitleBar } from './components/FramelessTitleBar';
-import { HybridCanvas, type PulseSignal } from './components/HybridCanvas';
+import {
+  HybridCanvas,
+  type PulseSignal,
+  type WidgetAlertHighlight,
+} from './components/HybridCanvas';
+import type { NotificationTopicFilter } from './components/NotificationsSettingsTab';
 import { SettingsModal, type SettingsTab } from './components/SettingsModal';
 import { WidgetConfigModal } from './components/WidgetConfigModal';
 import type {
@@ -57,8 +77,14 @@ import type {
   CanvasLayoutItem,
   DesktopSettings,
   EdgeDirection,
+  NotificationHistoryEntry,
+  NotificationPreset,
+  NotificationRule,
+  NotificationSettings,
+  NotificationTriggerEvent,
   RuntimeInfo,
   SandboxVerifyRequest,
+  TopicSummary,
   WidgetBundleDto,
   WidgetPackage,
 } from './generated/protocol';
@@ -208,6 +234,31 @@ export const App: React.FC<AppProps> = ({
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('appearance');
   const [galleryBusyId, setGalleryBusyId] = useState<string | null>(null);
 
+  const [notificationRules, setNotificationRules] = useState<NotificationRule[]>(() =>
+    isTauriRuntime() ? [] : loadPreviewNotificationRules(),
+  );
+  const [notificationSettings, setNotificationSettings] = useState<NotificationSettings>(() =>
+    isTauriRuntime() ? DEFAULT_NOTIFICATION_SETTINGS : loadPreviewNotificationSettings(),
+  );
+  const [notificationHistory, setNotificationHistory] = useState<NotificationHistoryEntry[]>(() =>
+    isTauriRuntime() ? [] : loadPreviewNotificationHistory(),
+  );
+  const [busTopics, setBusTopics] = useState<TopicSummary[]>([]);
+  const [notificationTopicFilter, setNotificationTopicFilter] =
+    useState<NotificationTopicFilter | null>(null);
+  const [highlightedWidgets, setHighlightedWidgets] = useState<
+    Record<string, WidgetAlertHighlight>
+  >({});
+
+  const notificationRulesRef = useRef<NotificationRule[]>(notificationRules);
+  notificationRulesRef.current = notificationRules;
+  const notificationSettingsRef = useRef<NotificationSettings>(notificationSettings);
+  notificationSettingsRef.current = notificationSettings;
+  const notificationHistoryRef = useRef<NotificationHistoryEntry[]>(notificationHistory);
+  notificationHistoryRef.current = notificationHistory;
+  const seenNotificationIdsRef = useRef<Set<string>>(new Set());
+  const previewRuleRuntimeRef = useRef(createEmptyPreviewRuleRuntime());
+
   const installedWidgetIds = useMemo(
     () => new Set(bundles.map((b) => b.package.manifest.id)),
     [bundles],
@@ -345,6 +396,136 @@ export const App: React.FC<AppProps> = ({
     setToast({ id, message, tone });
     window.setTimeout(() => setToast((cur) => (cur?.id === id ? null : cur)), 3600);
   }, []);
+
+  const refreshNotificationData = useCallback(async () => {
+    if (!isTauriRuntime()) {
+      const rules = loadPreviewNotificationRules();
+      const nSettings = loadPreviewNotificationSettings();
+      const history = loadPreviewNotificationHistory();
+      notificationRulesRef.current = rules;
+      notificationSettingsRef.current = nSettings;
+      notificationHistoryRef.current = history;
+      setNotificationRules(rules);
+      setNotificationSettings(nSettings);
+      setNotificationHistory(history);
+      const previewTopics: TopicSummary[] = Object.values(recentTopicEventsRef.current).map(
+        (evt) => ({
+          topic: evt.topic,
+          sampleCount: 1,
+          lastTs: evt.ts,
+        }),
+      );
+      setBusTopics(collectDiscoveredTopics(previewTopics, bundlesRef.current));
+      return;
+    }
+
+    try {
+      const [rules, nSettings, history, topics] = await Promise.all([
+        invoke<NotificationRule[]>('list_notification_rules'),
+        invoke<NotificationSettings>('get_notification_settings'),
+        invoke<NotificationHistoryEntry[]>('list_notification_history', { limit: 100 }),
+        invoke<TopicSummary[]>('list_bus_topics'),
+      ]);
+      notificationRulesRef.current = rules;
+      notificationSettingsRef.current = nSettings;
+      notificationHistoryRef.current = history;
+      setNotificationRules(rules);
+      setNotificationSettings(nSettings);
+      setNotificationHistory(history);
+      setBusTopics(topics);
+
+      setHighlightedWidgets((prev) => {
+        const next = { ...prev };
+        for (const item of history) {
+          if (!item.read && item.highlightWidgetId && !next[item.highlightWidgetId]) {
+            next[item.highlightWidgetId] = {
+              historyId: item.id,
+              ruleId: item.ruleId,
+              ruleName: item.ruleName,
+              title: item.title,
+              body: item.body,
+              firedAt: item.firedAt,
+            };
+          }
+        }
+        return next;
+      });
+    } catch {
+      // Ignore outside initialized backend
+    }
+  }, []);
+
+  const applyNotificationTrigger = useCallback(
+    (trigger: NotificationTriggerEvent, skipHistoryAppend = false) => {
+      if (seenNotificationIdsRef.current.has(trigger.historyId)) {
+        return;
+      }
+      seenNotificationIdsRef.current.add(trigger.historyId);
+      if (seenNotificationIdsRef.current.size > 400) {
+        const recent = Array.from(seenNotificationIdsRef.current).slice(-200);
+        seenNotificationIdsRef.current = new Set(recent);
+      }
+
+      if (trigger.highlightWidgetId) {
+        const targetId = trigger.highlightWidgetId;
+        setHighlightedWidgets((prev) => ({
+          ...prev,
+          [targetId]: {
+            historyId: trigger.historyId,
+            ruleId: trigger.ruleId,
+            ruleName: trigger.ruleName,
+            title: trigger.title,
+            body: trigger.body,
+            firedAt: trigger.firedAt,
+          },
+        }));
+        setPulseSignal({
+          id: Date.now() + Math.random(),
+          widgetId: targetId,
+          color: activeThemeRef.current.colors.warning,
+        });
+      }
+
+      if (!isTauriRuntime()) {
+        if (!skipHistoryAppend) {
+          const entry: NotificationHistoryEntry = {
+            id: trigger.historyId,
+            ruleId: trigger.ruleId,
+            ruleName: trigger.ruleName,
+            topic: trigger.topic,
+            title: trigger.title,
+            body: trigger.body,
+            highlightWidgetId: trigger.highlightWidgetId ?? null,
+            summonEdge: trigger.summonEdge ?? null,
+            payloadPreview: trigger.payloadPreview ?? null,
+            read: false,
+            isTest: trigger.isTest,
+            firedAt: trigger.firedAt,
+          };
+          const nextHistory = [entry, ...notificationHistoryRef.current].slice(
+            0,
+            MAX_PREVIEW_NOTIFICATION_HISTORY,
+          );
+          notificationHistoryRef.current = nextHistory;
+          setNotificationHistory(nextHistory);
+          savePreviewNotificationHistory(nextHistory);
+        }
+        showToast(
+          `🔔 ${trigger.title}${trigger.body ? ` · ${trigger.body}` : ''}`,
+          trigger.isTest ? 'info' : 'success',
+        );
+        return;
+      }
+
+      void invoke<NotificationHistoryEntry[]>('list_notification_history', { limit: 100 })
+        .then((history) => {
+          notificationHistoryRef.current = history;
+          setNotificationHistory(history);
+        })
+        .catch(() => {});
+    },
+    [showToast],
+  );
 
   const markWindowVisibleFromFrontend = useCallback(() => {
     if (typeof document !== 'undefined' && document.hidden) {
@@ -765,12 +946,20 @@ export const App: React.FC<AppProps> = ({
         await registerListener<boolean>('open-settings', () => {
           setSettingsOpen(true);
         });
+        await registerListener<NotificationTriggerEvent>('notification-fired', (trigger) => {
+          applyNotificationTrigger(trigger);
+        });
+        await registerListener<NotificationSettings>('notification-settings-changed', (next) => {
+          notificationSettingsRef.current = next;
+          setNotificationSettings(next);
+        });
 
         const info = await invoke<RuntimeInfo>('get_runtime_info');
         setRuntime(info);
         await loadCanvases();
         const desktopDto = await refreshDesktopState();
         await loadWidgets(desktopDto?.settings.activeCanvasId ?? 'default');
+        await refreshNotificationData();
 
         const detected = await invoke<DetectedAcpAgent[]>('acp_detect_agents');
         setAgents(detected);
@@ -785,7 +974,8 @@ export const App: React.FC<AppProps> = ({
         ws.onmessage = async (msg) => {
           const parsed = JSON.parse(String(msg.data)) as
             | BusEvent
-            | ({ type: 'widget.verify.request' } & SandboxVerifyRequest);
+            | ({ type: 'widget.verify.request' } & SandboxVerifyRequest)
+            | { type: 'notification.fired'; notification: NotificationTriggerEvent };
           if ('type' in parsed && parsed.type === 'widget.verify.request') {
             const verifyResult = await verifyWidgetInSandbox(parsed, activeThemeRef.current);
             if (ws && ws.readyState === WebSocket.OPEN) {
@@ -797,6 +987,10 @@ export const App: React.FC<AppProps> = ({
                 }),
               );
             }
+            return;
+          }
+          if ('type' in parsed && parsed.type === 'notification.fired') {
+            applyNotificationTrigger(parsed.notification);
             return;
           }
 
@@ -864,11 +1058,13 @@ export const App: React.FC<AppProps> = ({
     };
   }, [
     applyDesktopSettings,
+    applyNotificationTrigger,
     commitDesktopSettingsState,
     loadCanvases,
     loadWidgets,
     persistWidgetState,
     refreshDesktopState,
+    refreshNotificationData,
     showToast,
   ]);
 
@@ -1670,8 +1866,29 @@ export const App: React.FC<AppProps> = ({
           source: 'preview:push',
         },
       ];
+      for (const evt of events) {
+        recentTopicEventsRef.current[evt.topic] = evt;
+      }
       await dispatchEventsToWidgets(events, bundles, false);
-      showToast('已发送测试 Push 事件（预览模式）');
+      const previewTriggers: NotificationTriggerEvent[] = [];
+      for (const evt of events) {
+        const res = evaluatePreviewEventAgainstRules(
+          evt,
+          notificationRulesRef.current,
+          notificationSettingsRef.current,
+          previewRuleRuntimeRef.current,
+        );
+        previewTriggers.push(...res.triggers);
+      }
+      for (const trigger of previewTriggers) {
+        applyNotificationTrigger(trigger);
+        if (trigger.summonEdge) {
+          void handleSummonEdge(trigger.summonEdge);
+        }
+      }
+      if (previewTriggers.length === 0) {
+        showToast('已发送测试 Push 事件（预览模式）');
+      }
       return;
     }
 
@@ -1734,7 +1951,259 @@ export const App: React.FC<AppProps> = ({
   const openSettingsAt = (tab: SettingsTab) => {
     setSettingsTab(tab);
     setSettingsOpen(true);
+    if (tab === 'notifications') {
+      void refreshNotificationData();
+    }
   };
+
+  const handleSaveNotificationRule = async (
+    rule: NotificationRule,
+  ): Promise<NotificationRule | null> => {
+    if (!isTauriRuntime()) {
+      const now = Date.now();
+      const normalized: NotificationRule = {
+        ...rule,
+        id: rule.id.trim() || `preview-rule-${now}-${Math.random().toString(36).slice(2, 6)}`,
+        createdAt: rule.createdAt > 0 ? rule.createdAt : now,
+        updatedAt: now,
+      };
+      const existing = notificationRulesRef.current;
+      const next = existing.some((r) => r.id === normalized.id)
+        ? existing.map((r) => (r.id === normalized.id ? normalized : r))
+        : [...existing, normalized];
+      notificationRulesRef.current = next;
+      setNotificationRules(next);
+      savePreviewNotificationRules(next);
+      showToast(`已保存通知规则「${normalized.name}」`, 'success');
+      return normalized;
+    }
+
+    try {
+      const saved = await invoke<NotificationRule>('save_notification_rule', { rule });
+      await refreshNotificationData();
+      showToast(`已保存通知规则「${saved.name}」`, 'success');
+      return saved;
+    } catch (err) {
+      showToast(`保存通知规则失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+      return null;
+    }
+  };
+
+  const handleToggleNotificationRule = async (id: string, enabled: boolean) => {
+    if (!isTauriRuntime()) {
+      const next = notificationRulesRef.current.map((r) =>
+        r.id === id ? { ...r, enabled, updatedAt: Date.now() } : r,
+      );
+      notificationRulesRef.current = next;
+      setNotificationRules(next);
+      savePreviewNotificationRules(next);
+      return;
+    }
+
+    try {
+      await invoke('set_notification_rule_enabled', { id, enabled });
+      await refreshNotificationData();
+    } catch (err) {
+      showToast(`切换规则失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+    }
+  };
+
+  const handleDeleteNotificationRule = async (id: string) => {
+    if (!isTauriRuntime()) {
+      const next = notificationRulesRef.current.filter((r) => r.id !== id);
+      notificationRulesRef.current = next;
+      setNotificationRules(next);
+      savePreviewNotificationRules(next);
+      showToast('已删除通知规则');
+      return;
+    }
+
+    try {
+      await invoke('delete_notification_rule', { id });
+      await refreshNotificationData();
+      showToast('已删除通知规则');
+    } catch (err) {
+      showToast(`删除规则失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+    }
+  };
+
+  const handleTestFireNotificationRule = async (target: {
+    id?: string;
+    rule?: NotificationRule;
+  }) => {
+    if (!isTauriRuntime()) {
+      const rule =
+        target.rule ?? notificationRulesRef.current.find((r) => r.id === target.id) ?? null;
+      if (!rule) return;
+      const sampleEvt: BusEvent = recentTopicEventsRef.current[rule.topic] ?? {
+        topic: rule.topic.includes('*') ? rule.topic.replace('*', 'sample') : rule.topic,
+        payload: {
+          cpuPercent: 94.2,
+          memoryPercent: 89.5,
+          totalWaiting: 2,
+          title: '测试告警事件',
+          detail: '来自通知规则引擎测试触发',
+          severity: 'warning',
+          status: 'error',
+        },
+        ts: Date.now(),
+        source: 'preview:test-fire',
+      };
+      const { trigger } = buildPreviewTriggerAndHistory(rule, sampleEvt, Date.now(), true);
+      applyNotificationTrigger(trigger);
+      if (trigger.summonEdge) {
+        void handleSummonEdge(trigger.summonEdge);
+      }
+      return;
+    }
+
+    try {
+      const trigger = await invoke<NotificationTriggerEvent>('test_fire_notification_rule', {
+        id: target.id ?? null,
+        rule: target.rule ?? null,
+      });
+      applyNotificationTrigger(trigger);
+      showToast(`已测试触发「${trigger.ruleName}」`, 'success');
+    } catch (err) {
+      showToast(`测试触发失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+    }
+  };
+
+  const handleUpdateNotificationSettings = async (next: NotificationSettings) => {
+    if (!isTauriRuntime()) {
+      notificationSettingsRef.current = next;
+      setNotificationSettings(next);
+      savePreviewNotificationSettings(next);
+      showToast(next.notificationsMuted ? '已开启通知全局静音' : '已更新通知全局设置');
+      return;
+    }
+
+    try {
+      const saved = await invoke<NotificationSettings>('update_notification_settings', {
+        settings: next,
+      });
+      notificationSettingsRef.current = saved;
+      setNotificationSettings(saved);
+      showToast(saved.notificationsMuted ? '已开启通知全局静音' : '已更新通知全局设置');
+    } catch (err) {
+      showToast(`更新通知设置失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+    }
+  };
+
+  const handleMarkNotificationHistoryRead = async (id?: string) => {
+    if (!isTauriRuntime()) {
+      const next = notificationHistoryRef.current.map((h) =>
+        !id || h.id === id ? { ...h, read: true } : h,
+      );
+      notificationHistoryRef.current = next;
+      setNotificationHistory(next);
+      savePreviewNotificationHistory(next);
+      if (!id) {
+        setHighlightedWidgets({});
+      } else {
+        setHighlightedWidgets((prev) => {
+          const copy = { ...prev };
+          for (const [wid, alert] of Object.entries(copy)) {
+            if (alert.historyId === id) {
+              delete copy[wid];
+            }
+          }
+          return copy;
+        });
+      }
+      return;
+    }
+
+    try {
+      await invoke('mark_notification_history_read', { id: id ?? null });
+      await refreshNotificationData();
+      if (!id) {
+        setHighlightedWidgets({});
+      } else {
+        setHighlightedWidgets((prev) => {
+          const copy = { ...prev };
+          for (const [wid, alert] of Object.entries(copy)) {
+            if (alert.historyId === id) {
+              delete copy[wid];
+            }
+          }
+          return copy;
+        });
+      }
+    } catch {
+      // Ignore read errors
+    }
+  };
+
+  const handleClearNotificationHistory = async () => {
+    if (!isTauriRuntime()) {
+      notificationHistoryRef.current = [];
+      setNotificationHistory([]);
+      savePreviewNotificationHistory([]);
+      setHighlightedWidgets({});
+      showToast('已清空通知触发历史');
+      return;
+    }
+
+    try {
+      await invoke('clear_notification_history');
+      notificationHistoryRef.current = [];
+      setNotificationHistory([]);
+      setHighlightedWidgets({});
+      showToast('已清空通知触发历史');
+    } catch (err) {
+      showToast(`清空历史失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+    }
+  };
+
+  const handleOpenNotificationsForWidget = useCallback(
+    (bundle: WidgetBundleDto) => {
+      setConfigTargetId(null);
+      setNotificationTopicFilter({
+        widgetId: bundle.package.manifest.id,
+        widgetName: bundle.package.manifest.name,
+        topics: bundle.package.manifest.topics,
+      });
+      setSettingsTab('notifications');
+      setSettingsOpen(true);
+      void refreshNotificationData();
+    },
+    [refreshNotificationData],
+  );
+
+  const handleEnableNotificationPreset = async (
+    widgetId: string,
+    preset: NotificationPreset,
+  ) => {
+    const rule = presetToNotificationRule(widgetId, preset);
+    await handleSaveNotificationRule(rule);
+  };
+
+  const handleDismissWidgetHighlight = (widgetId: string) => {
+    const current = highlightedWidgets[widgetId];
+    setHighlightedWidgets((prev) => {
+      const copy = { ...prev };
+      delete copy[widgetId];
+      return copy;
+    });
+    if (current?.historyId) {
+      void handleMarkNotificationHistoryRead(current.historyId);
+    }
+  };
+
+  const handleFocusHighlightedWidget = (widgetId: string) => {
+    setSettingsOpen(false);
+    setPulseSignal({
+      id: Date.now() + Math.random(),
+      widgetId,
+      color: activeThemeRef.current.colors.warning,
+    });
+  };
+
+  const unreadNotificationCount = useMemo(
+    () => notificationHistory.filter((h) => !h.read).length,
+    [notificationHistory],
+  );
 
   return (
     <div
@@ -1791,6 +2260,11 @@ export const App: React.FC<AppProps> = ({
             title="设置 (⌘,)"
           >
             ⚙ 设置
+            {unreadNotificationCount > 0 && (
+              <span className="dock-alert-badge" title={`${unreadNotificationCount} 条未读提醒`}>
+                {unreadNotificationCount}
+              </span>
+            )}
           </button>
         </nav>
       </header>
@@ -1815,6 +2289,7 @@ export const App: React.FC<AppProps> = ({
         windowHidden={windowHidden}
         lowPower={lowPower}
         pulseSignal={pulseSignal}
+        highlightedWidgets={highlightedWidgets}
         runningActionKey={runningActionKey}
         lastActionOutcome={lastActionOutcome}
         onViewportChange={setViewport}
@@ -1825,6 +2300,8 @@ export const App: React.FC<AppProps> = ({
         onBatchLayoutChange={handleBatchLayoutChange}
         onUpdateWidgetState={handleUpdateWidgetState}
         onOpenConfig={(bundle) => setConfigTargetId(bundle.package.manifest.id)}
+        onOpenWidgetNotifications={handleOpenNotificationsForWidget}
+        onDismissWidgetHighlight={handleDismissWidgetHighlight}
         onTriggerAction={handleTriggerAction}
         onTriggerActionById={handleTriggerActionById}
         onSandboxStateUpdate={handleSandboxStateUpdate}
@@ -1839,7 +2316,10 @@ export const App: React.FC<AppProps> = ({
         bundle={configBundle}
         currentConfig={configBundle ? configs[configBundle.package.manifest.id] ?? {} : {}}
         saving={savingConfig}
+        notificationRules={notificationRules}
         onSave={handleSaveWidgetConfig}
+        onOpenNotificationsForWidget={handleOpenNotificationsForWidget}
+        onEnableNotificationPreset={handleEnableNotificationPreset}
         onClose={() => setConfigTargetId(null)}
       />
 
@@ -1928,7 +2408,28 @@ export const App: React.FC<AppProps> = ({
         agentPref={agentPref}
         installedWidgetIds={installedWidgetIds}
         galleryBusyId={galleryBusyId}
-        onSelectTab={setSettingsTab}
+        bundles={bundles}
+        notificationRules={notificationRules}
+        notificationSettings={notificationSettings}
+        notificationHistory={notificationHistory}
+        busTopics={busTopics}
+        notificationTopicFilter={notificationTopicFilter}
+        onClearNotificationTopicFilter={() => setNotificationTopicFilter(null)}
+        onSaveNotificationRule={handleSaveNotificationRule}
+        onToggleNotificationRule={handleToggleNotificationRule}
+        onDeleteNotificationRule={handleDeleteNotificationRule}
+        onTestFireNotificationRule={handleTestFireNotificationRule}
+        onUpdateNotificationSettings={handleUpdateNotificationSettings}
+        onMarkNotificationHistoryRead={handleMarkNotificationHistoryRead}
+        onClearNotificationHistory={handleClearNotificationHistory}
+        onRefreshNotificationData={refreshNotificationData}
+        onFocusHighlightedWidget={handleFocusHighlightedWidget}
+        onSelectTab={(nextTab) => {
+          setSettingsTab(nextTab);
+          if (nextTab === 'notifications') {
+            void refreshNotificationData();
+          }
+        }}
         onSelectTheme={setThemeId}
         onUpdateDesktopSettings={handleUpdateDesktopSettings}
         onSummonEdge={(edge) => void handleSummonEdge(edge)}

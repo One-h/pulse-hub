@@ -13,7 +13,10 @@ use tauri::window::{Effect, EffectState, EffectsBuilder};
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 use tauri_plugin_global_shortcut::{GlobalShortcut, ShortcutState};
 use tracing::{info, warn};
-use widget_pkg::{normalize_hotkey_spec, DesktopSettings, EdgeDirection, DEFAULT_CANVAS_ID};
+use widget_pkg::{
+    normalize_hotkey_spec, DesktopSettings, EdgeDirection, NotificationTriggerEvent,
+    DEFAULT_CANVAS_ID,
+};
 
 pub const TRAY_ID: &str = "pulse-hub-tray";
 const MENU_TOGGLE_WINDOW: &str = "tray:toggle-window";
@@ -931,6 +934,45 @@ fn handle_tray_menu_event(app: &AppHandle, id: &str) {
     }
 }
 
+pub fn should_dispatch_os_notification(trigger: &NotificationTriggerEvent) -> bool {
+    trigger
+        .os_notification
+        .as_ref()
+        .is_some_and(|os| os.enabled)
+}
+
+pub fn dispatch_notification_actions(app: &AppHandle, trigger: NotificationTriggerEvent) {
+    if should_dispatch_os_notification(&trigger)
+        && app
+            .try_state::<tauri_plugin_notification::Notification<tauri::Wry>>()
+            .is_some()
+    {
+        use tauri_plugin_notification::NotificationExt;
+        if let Err(err) = app
+            .notification()
+            .builder()
+            .title(&trigger.title)
+            .body(&trigger.body)
+            .show()
+        {
+            warn!(
+                rule_id = %trigger.rule_id,
+                error = %err,
+                "failed to dispatch native OS desktop notification"
+            );
+        }
+    }
+
+    if let Some(edge) = trigger.summon_edge {
+        let app_edge = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            summon_edge_with_options(&app_edge, Some(edge), false);
+        });
+    }
+
+    let _ = app.emit("notification-fired", &trigger);
+}
+
 pub fn setup_desktop(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let handle = app.handle();
     let ctx = app.state::<AppContext>();
@@ -938,6 +980,26 @@ pub fn setup_desktop(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>>
 
     if let Some(window) = app.get_webview_window("main") {
         apply_window_settings(&window, &settings);
+    }
+
+    if let Err(err) = handle.plugin(tauri_plugin_notification::init()) {
+        warn!(error = %err, "notification plugin unavailable on this platform session");
+    }
+
+    let mut notif_rx = ctx.bus.notifications().subscribe_triggers();
+    let notif_app = handle.clone();
+    if let Err(err) = ctx.bus.spawn_source(async move {
+        loop {
+            match notif_rx.recv().await {
+                Ok(trigger) => {
+                    dispatch_notification_actions(&notif_app, trigger);
+                }
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+            }
+        }
+    }) {
+        warn!(error = %err, "failed to start notification action dispatcher");
     }
 
     let gs_plugin = tauri_plugin_global_shortcut::Builder::new().build();
@@ -1016,5 +1078,43 @@ mod tests {
         assert!(!should_clear_hidden_on_focus(false, true, false));
         assert!(!should_clear_hidden_on_focus(true, false, false));
         assert!(!should_clear_hidden_on_focus(true, true, true));
+    }
+
+    #[test]
+    fn os_notification_dispatch_predicate_respects_enabled_flag() {
+        use widget_pkg::OsNotificationAction;
+        let base = NotificationTriggerEvent {
+            history_id: "h1".into(),
+            rule_id: "r1".into(),
+            rule_name: "Rule".into(),
+            topic: "system.pulse".into(),
+            title: "CPU".into(),
+            body: "95%".into(),
+            os_notification: None,
+            highlight_widget_id: None,
+            summon_edge: None,
+            payload_preview: None,
+            is_test: false,
+            fired_at: 1000,
+        };
+        assert!(!should_dispatch_os_notification(&base));
+        let disabled = NotificationTriggerEvent {
+            os_notification: Some(OsNotificationAction {
+                enabled: false,
+                title: "CPU".into(),
+                body: "95%".into(),
+            }),
+            ..base.clone()
+        };
+        assert!(!should_dispatch_os_notification(&disabled));
+        let enabled = NotificationTriggerEvent {
+            os_notification: Some(OsNotificationAction {
+                enabled: true,
+                title: "CPU".into(),
+                body: "95%".into(),
+            }),
+            ..base
+        };
+        assert!(should_dispatch_os_notification(&enabled));
     }
 }

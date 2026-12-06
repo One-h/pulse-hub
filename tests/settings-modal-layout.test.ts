@@ -10,6 +10,7 @@ import { THEMES } from '../src/theme/tokens';
 const ALL_TABS: SettingsTab[] = [
   'appearance',
   'desktop',
+  'notifications',
   'examples',
   'agent',
   'extensions',
@@ -52,7 +53,7 @@ function renderSettingsTab(tab: SettingsTab): string {
 }
 
 describe('L1: SettingsModal Fixed Height & Internal Scroll Contract', () => {
-  it('renders a consistent modal shell, tablist, and scrollable tabpanel across all 6 tabs', () => {
+  it('renders a consistent modal shell, tablist, and scrollable tabpanel across all 7 tabs', () => {
     for (const tab of ALL_TABS) {
       const html = renderSettingsTab(tab);
       expect(html).toContain('class="modal-card modal-card-settings"');
