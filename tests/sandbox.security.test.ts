@@ -228,6 +228,7 @@ function createNodeWorkerSandboxAdapter(): SandboxRuntimeAdapter {
         }
         Object.freeze(Object.prototype);
         Object.freeze(Array.prototype);
+        parentPort.postMessage({ __started: true });
 
         try {
           if (workerData.kind === 'logic') {
@@ -250,12 +251,12 @@ function createNodeWorkerSandboxAdapter(): SandboxRuntimeAdapter {
             parentPort.postMessage({ ok: true, nextState, durationMs });
           } else {
             const transformed = workerData.code
-              .replace(/\\bexport\\s+default\\s+function\\s+(setup|render)\\b/g, 'function $1')
-              .replace(/\\bexport\\s+function\\s+(setup|render)\\b/g, 'function $1')
-              .replace(/\\bexport\\s+(?:const|let|var)\\s+(setup|render)\\s*=/g, 'var $1 =');
+              .replace(/\\bexport\\s+default\\s+function\\s+(setup|render|onPointer)\\b/g, 'function $1')
+              .replace(/\\bexport\\s+function\\s+(setup|render|onPointer)\\b/g, 'function $1')
+              .replace(/\\bexport\\s+(?:const|let|var)\\s+(setup|render|onPointer)\\s*=/g, 'var $1 =');
             const factory = new Function(
               'fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'importScripts', 'self', 'globalThis',
-              '"use strict";\\n' + transformed + '\\nreturn { setup: typeof setup === "function" ? setup : undefined, render: typeof render === "function" ? render : null };'
+              '"use strict";\\n' + transformed + '\\nreturn { setup: typeof setup === "function" ? setup : undefined, render: typeof render === "function" ? render : null, onPointer: typeof onPointer === "function" ? onPointer : undefined };'
             );
             const compiled = factory(undefined, undefined, undefined, undefined, undefined, undefined, undefined);
             if (!compiled.render) throw new Error('view.js must export function render(ctx, state, dt, meta)');
@@ -271,7 +272,8 @@ function createNodeWorkerSandboxAdapter(): SandboxRuntimeAdapter {
               height: workerData.payload.height,
               dpr: 1,
               theme: workerData.payload.tokens.id,
-              tokens: workerData.payload.tokens
+              tokens: workerData.payload.tokens,
+              pointer: null
             };
             if (compiled.setup) compiled.setup(ctx, workerData.payload.state, meta);
             const t0 = performance.now();
@@ -291,17 +293,40 @@ function createNodeWorkerSandboxAdapter(): SandboxRuntimeAdapter {
       `;
       const worker = new NodeWorker(script, { eval: true, workerData: { kind, code, payload } });
       let settled = false;
-      const timer = setTimeout(() => {
+      let execTimer: ReturnType<typeof setTimeout> | null = null;
+      const clearTimers = () => {
+        clearTimeout(startupTimer);
+        if (execTimer !== null) {
+          clearTimeout(execTimer);
+          execTimer = null;
+        }
+      };
+
+      const startupTimer = setTimeout(() => {
         if (settled) return;
         settled = true;
+        clearTimers();
         void worker.terminate();
         resolve(onTimeout());
-      }, timeoutMs);
+      }, 2000);
 
-      worker.on('message', (msg: T) => {
+      worker.on('message', (msg: T & { __started?: boolean }) => {
         if (settled) return;
+        if (msg && msg.__started) {
+          clearTimeout(startupTimer);
+          if (execTimer === null) {
+            execTimer = setTimeout(() => {
+              if (settled) return;
+              settled = true;
+              clearTimers();
+              void worker.terminate();
+              resolve(onTimeout());
+            }, timeoutMs);
+          }
+          return;
+        }
         settled = true;
-        clearTimeout(timer);
+        clearTimers();
         void worker.terminate();
         resolve(msg);
       });
@@ -500,8 +525,9 @@ function runCanvasViewInNodeWorker(
   meta: Record<string, unknown>,
 ): Promise<{ ok: boolean; value?: { settled: boolean; frames: number; fills: string[]; strokes: string[] }; error?: string }> {
   const transformed = code
-    .replace(/export\s+function\s+setup/g, 'function setup')
-    .replace(/export\s+function\s+render/g, 'function render');
+    .replace(/\bexport\s+default\s+function\s+(setup|render|onPointer)\b/g, 'function $1')
+    .replace(/\bexport\s+function\s+(setup|render|onPointer)\b/g, 'function $1')
+    .replace(/\bexport\s+(?:const|let|var)\s+(setup|render|onPointer)\s*=/g, 'var $1 =');
   const script = `
     const fills = [];
     const strokes = [];

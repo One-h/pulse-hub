@@ -99,10 +99,32 @@ export function setup(ctx, state, meta) {
 }
 
 /**
+ * 可选：响应节流后的卡片指针交互（move <= 30Hz / click / leave）。
+ * 坐标已归一化为卡片本地逻辑 CSS 像素（与 DPR 及画布缩放解耦）。
+ *
+ * @param {object} event - { kind: 'move' | 'click' | 'leave', x: number, y: number, button: number }
+ * @param {object} state - 来自 logic.js 的最新只读状态
+ * @param {object} meta  - { width, height, dpr, theme, tokens, pointer }
+ * @returns {object|void} 可选声明式指令：
+ *   - { cursor?: string }   更新画布光标（仅放行标准 CSS 关键字，禁止 url(...)）
+ *   - { actionId?: string } 仅在 kind === 'click' 时触发 manifest.actions 中已声明且过权检的操作
+ *   - { redraw?: boolean }  默认 true；显式返回 false 可跳过本次按需重绘
+ */
+export function onPointer(event, state, meta) {
+  if (event.kind === 'leave') {
+    return { cursor: 'default' };
+  }
+  return { cursor: 'crosshair' };
+}
+
+/**
  * @param {OffscreenCanvasRenderingContext2D} ctx
  * @param {object} state - 来自 logic.js 的最新只读状态
  * @param {number} dt    - 距上一帧的毫秒数
- * @param {object} meta  - { width, height, dpr, theme }
+ * @param {object} meta  - {
+ *   width, height, dpr, theme, tokens,
+ *   pointer: { x: number, y: number, inside: boolean } | null
+ * }
  * @returns {boolean}    - true 表示需要下一帧动画；false 表示静止（引擎自动停表 0 FPS）
  */
 export function render(ctx, state, dt, meta) {
@@ -110,6 +132,11 @@ export function render(ctx, state, dt, meta) {
   return false;
 }
 ```
+
+**指针交互与功耗/安全约束**：
+- **向后兼容**：`onPointer` 与 `meta.pointer` 均为可选扩展；未实现 `onPointer` 的已有 `canvas-worker` 卡片仍可正常渲染，并可在 `render` 中直接读取 `meta.pointer`。
+- **节流与静止 0 FPS**：主线程对 `pointermove` 按每帧最多 1 次（`<= 30Hz`，默认 34ms 间隔含尾随刷新）节流，并在 `pointerleave` 时取消待发 move；静止态卡片在 `move` / `click` / `leave` 唤醒单帧重绘后，只要 `render()` 返回 `false` 即刻回落 `0 FPS`。
+- **安全边界**：`onPointer` 返回的 `actionId` 仅在显式 `click` 时受理，且必须匹配 `manifest.actions` 并经过与按钮一致的 `permissions.network` 与 `requiresConfirm` 校验；`cursor` 仅允许标准 CSS 关键字，拦截 `url(...)` 外部请求。
 
 ---
 

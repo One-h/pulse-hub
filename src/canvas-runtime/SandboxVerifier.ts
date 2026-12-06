@@ -88,17 +88,27 @@ export function createBrowserSandboxAdapter(): SandboxRuntimeAdapter {
         const requestId = `verify-${Date.now()}-${Math.random()}`;
         const tStart = performance.now();
         let settled = false;
+        let execTimer: number | null = null;
 
-        const timer = window.setTimeout(() => {
+        const clearTimers = () => {
+          window.clearTimeout(startupTimer);
+          if (execTimer !== null) {
+            window.clearTimeout(execTimer);
+            execTimer = null;
+          }
+        };
+
+        const startupTimer = window.setTimeout(() => {
           if (settled) return;
           settled = true;
+          clearTimers();
           worker.terminate();
           resolve({
             ok: false,
             durationMs: performance.now() - tStart,
-            error: `logic.js exceeded ${timeoutMs}ms execution timeout`,
+            error: `logic.js worker failed to start within 1000ms`,
           });
-        }, timeoutMs);
+        }, 1000);
 
         worker.onmessage = (
           ev: MessageEvent<{
@@ -112,9 +122,25 @@ export function createBrowserSandboxAdapter(): SandboxRuntimeAdapter {
           }>,
         ) => {
           if (ev.data.requestId !== requestId || settled) return;
-          if (ev.data.type === 'started') return;
+          if (ev.data.type === 'started') {
+            window.clearTimeout(startupTimer);
+            if (execTimer === null) {
+              execTimer = window.setTimeout(() => {
+                if (settled) return;
+                settled = true;
+                clearTimers();
+                worker.terminate();
+                resolve({
+                  ok: false,
+                  durationMs: performance.now() - tStart,
+                  error: `logic.js exceeded ${timeoutMs}ms execution timeout`,
+                });
+              }, timeoutMs);
+            }
+            return;
+          }
           settled = true;
-          window.clearTimeout(timer);
+          clearTimers();
           worker.terminate();
           resolve({
             ok: Boolean(ev.data.ok),
@@ -128,7 +154,7 @@ export function createBrowserSandboxAdapter(): SandboxRuntimeAdapter {
         worker.onerror = (err) => {
           if (settled) return;
           settled = true;
-          window.clearTimeout(timer);
+          clearTimers();
           worker.terminate();
           resolve({
             ok: false,
