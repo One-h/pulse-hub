@@ -37,6 +37,7 @@ export const App: React.FC = () => {
   const [bundles, setBundles] = useState<WidgetBundleDto[]>([]);
   const [states, setStates] = useState<Record<string, Record<string, unknown>>>({});
   const [windowHidden, setWindowHidden] = useState(false);
+  const [lowPower, setLowPower] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [pulseSignal, setPulseSignal] = useState<PulseSignal | null>(null);
 
@@ -93,9 +94,22 @@ export const App: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    const onVisibilityChange = () => {
+      const hidden = document.hidden;
+      setWindowHidden(hidden);
+      if (isTauriRuntime()) {
+        void invoke('set_window_hidden', { hidden }).catch(() => {});
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+  }, []);
+
+  useEffect(() => {
     if (!isTauriRuntime()) return;
     let ws: WebSocket | null = null;
-    let unlistenVisibility: (() => void) | null = null;
+    let unlistenFocus: (() => void) | null = null;
+    let disposed = false;
 
     const bootstrap = async () => {
       try {
@@ -155,9 +169,14 @@ export const App: React.FC = () => {
           });
         };
 
-        unlistenVisibility = await listen<boolean>('window-visibility-changed', (ev) => {
-          setWindowHidden(!ev.payload);
+        const unlisten = await listen<boolean>('window-focus-changed', (ev) => {
+          setLowPower(!ev.payload);
         });
+        if (disposed) {
+          unlisten();
+        } else {
+          unlistenFocus = unlisten;
+        }
       } catch (err) {
         showToast(`底座初始化失败：${err instanceof Error ? err.message : String(err)}`);
       }
@@ -165,8 +184,9 @@ export const App: React.FC = () => {
 
     void bootstrap();
     return () => {
+      disposed = true;
       ws?.close();
-      unlistenVisibility?.();
+      unlistenFocus?.();
     };
   }, []);
 
@@ -269,6 +289,7 @@ export const App: React.FC = () => {
         states={states}
         tokens={activeTheme}
         windowHidden={windowHidden}
+        lowPower={lowPower}
         pulseSignal={pulseSignal}
         onLayoutChange={handleLayoutChange}
         onExportWidget={(id) => void handleExportWidget(id)}

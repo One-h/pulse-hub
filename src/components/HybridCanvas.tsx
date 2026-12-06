@@ -22,6 +22,7 @@ interface HybridCanvasProps {
   states: Record<string, Record<string, unknown>>;
   tokens: DesignTokens;
   windowHidden: boolean;
+  lowPower: boolean;
   pulseSignal: PulseSignal | null;
   onLayoutChange: (item: CanvasLayoutItem) => void;
   onExportWidget: (widgetId: string) => void;
@@ -33,6 +34,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   states,
   tokens,
   windowHidden,
+  lowPower,
   pulseSignal,
   onLayoutChange,
   onExportWidget,
@@ -254,6 +256,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
                     state={widgetState}
                     tokens={tokens}
                     windowHidden={windowHidden}
+                    lowPower={lowPower}
                   />
                 ) : bundle.package.manifest.renderer === 'svg' ? (
                   <div

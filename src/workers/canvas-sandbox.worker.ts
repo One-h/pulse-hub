@@ -27,6 +27,7 @@ interface StateMsg {
 interface VisibilityMsg {
   type: 'visibility';
   hidden: boolean;
+  lowPower?: boolean;
 }
 
 interface PingMsg {
@@ -89,6 +90,7 @@ let renderFn:
 const budget = new FrameBudgetController();
 let rafHandle: number | null = null;
 let lastFrameTs = 0;
+let lowPowerMode = false;
 
 function compileView(code: string): {
   setup?: (c: OffscreenCanvasRenderingContext2D, s: Record<string, unknown>, m: typeof meta) => void;
@@ -138,7 +140,8 @@ function tick(now: number): void {
     return;
   }
 
-  const minInterval = budget.getMinFrameIntervalMs();
+  const baseMinInterval = budget.getMinFrameIntervalMs();
+  const minInterval = lowPowerMode ? Math.max(baseMinInterval, 1000 / 15) : baseMinInterval;
   const elapsed = lastFrameTs === 0 ? 16.6 : now - lastFrameTs;
   if (lastFrameTs !== 0 && elapsed < minInterval * 0.9) {
     scheduleLoop();
@@ -237,6 +240,9 @@ self.onmessage = (ev: MessageEvent<InboundMsg>) => {
 
   if (msg.type === 'visibility') {
     budget.setWindowHidden(msg.hidden);
+    if (typeof msg.lowPower === 'boolean') {
+      lowPowerMode = msg.lowPower;
+    }
     if (msg.hidden && rafHandle !== null) {
       self.cancelAnimationFrame(rafHandle);
       rafHandle = null;

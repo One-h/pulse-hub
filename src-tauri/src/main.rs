@@ -20,9 +20,8 @@ fn main() {
         .manage(ctx)
         .on_window_event(move |window, event| match event {
             WindowEvent::Focused(focused) => {
-                let state = window.state::<AppContext>();
-                state.bus.set_window_hidden(!focused);
-                let _ = window.emit("window-visibility-changed", focused);
+                // Unfocused != hidden: keep rendering on floating wall, only hint low-power FPS
+                let _ = window.emit("window-focus-changed", focused);
             }
             WindowEvent::Destroyed => {
                 let state = window.state::<AppContext>();

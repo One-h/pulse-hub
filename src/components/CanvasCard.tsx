@@ -11,6 +11,7 @@ interface CanvasCardProps {
   state: Record<string, unknown>;
   tokens: DesignTokens;
   windowHidden: boolean;
+  lowPower: boolean;
 }
 
 export const CanvasCard: React.FC<CanvasCardProps> = ({
@@ -21,6 +22,7 @@ export const CanvasCard: React.FC<CanvasCardProps> = ({
   state,
   tokens,
   windowHidden,
+  lowPower,
 }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const frozenCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -203,6 +205,10 @@ export const CanvasCard: React.FC<CanvasCardProps> = ({
       host.replaceChildren();
     };
   }, [widgetId, code, width, height, frozen, windowHidden]);
+
+  useEffect(() => {
+    workerRef.current?.postMessage({ type: 'visibility', hidden: windowHidden, lowPower });
+  }, [windowHidden, lowPower]);
 
   useEffect(() => {
     workerRef.current?.postMessage({ type: 'tokens', tokens });
