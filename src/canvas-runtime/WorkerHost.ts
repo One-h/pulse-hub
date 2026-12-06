@@ -1,11 +1,12 @@
 import type { BusEvent } from '../generated/protocol';
 
 export const LOGIC_TIMEOUT_MS = 50;
+export const WORKER_STARTUP_TIMEOUT_MS = 1000;
 export const WORKER_HEARTBEAT_TIMEOUT_MS = 500;
 export const MAX_ACTIVE_CANVAS_WORKERS = 5;
 
 /**
- * Execute `logic.js` in an isolated frontend Web Worker with strict 50ms timeout kill switch.
+ * Execute `logic.js` in an isolated frontend Web Worker with strict 50ms execution timeout kill switch.
  */
 export function runLogicInSandbox(
   code: string,
@@ -18,17 +19,45 @@ export function runLogicInSandbox(
       type: 'module',
     });
     const requestId = `${Date.now()}-${Math.random()}`;
-    const timer = window.setTimeout(() => {
+    let execTimer: number | null = null;
+
+    const cleanup = () => {
+      window.clearTimeout(startupTimer);
+      if (execTimer !== null) {
+        window.clearTimeout(execTimer);
+        execTimer = null;
+      }
       worker.terminate();
-      reject(new Error(`logic.js exceeded ${LOGIC_TIMEOUT_MS}ms execution timeout`));
-    }, LOGIC_TIMEOUT_MS);
+    };
+
+    const startupTimer = window.setTimeout(() => {
+      cleanup();
+      reject(new Error(`logic.js worker failed to start within ${WORKER_STARTUP_TIMEOUT_MS}ms`));
+    }, WORKER_STARTUP_TIMEOUT_MS);
 
     worker.onmessage = (
-      ev: MessageEvent<{ requestId: string; ok: boolean; nextState?: Record<string, unknown>; error?: string }>,
+      ev: MessageEvent<{
+        requestId: string;
+        type?: 'started' | 'result';
+        ok?: boolean;
+        nextState?: Record<string, unknown>;
+        error?: string;
+      }>,
     ) => {
       if (ev.data.requestId !== requestId) return;
-      window.clearTimeout(timer);
-      worker.terminate();
+
+      if (ev.data.type === 'started') {
+        window.clearTimeout(startupTimer);
+        if (execTimer === null) {
+          execTimer = window.setTimeout(() => {
+            cleanup();
+            reject(new Error(`logic.js exceeded ${LOGIC_TIMEOUT_MS}ms execution timeout`));
+          }, LOGIC_TIMEOUT_MS);
+        }
+        return;
+      }
+
+      cleanup();
       if (ev.data.ok) {
         resolve(ev.data.nextState ?? state);
       } else {
@@ -37,8 +66,7 @@ export function runLogicInSandbox(
     };
 
     worker.onerror = (err) => {
-      window.clearTimeout(timer);
-      worker.terminate();
+      cleanup();
       reject(new Error(err.message || 'logic worker crashed'));
     };
 

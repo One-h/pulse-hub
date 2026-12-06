@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { computeAutoLayout, type AutoLayoutStrategy } from './canvas-runtime/AutoLayout';
@@ -20,7 +20,7 @@ import {
 } from './components/ActionConfirmModal';
 import { CanvasSwitcher } from './components/CanvasSwitcher';
 import { HybridCanvas, type PulseSignal } from './components/HybridCanvas';
-import { SettingsModal } from './components/SettingsModal';
+import { SettingsModal, type SettingsTab } from './components/SettingsModal';
 import { WidgetConfigModal } from './components/WidgetConfigModal';
 import { DEMO_CANVASES, DEMO_LAYOUTS_BY_CANVAS } from './demo/previewData';
 import type {
@@ -31,6 +31,7 @@ import type {
   CanvasLayoutItem,
   RuntimeInfo,
   WidgetBundleDto,
+  WidgetPackage,
 } from './generated/protocol';
 import {
   loadAgentPreference,
@@ -45,6 +46,8 @@ import {
   THEMES,
   type ThemeId,
 } from './theme/tokens';
+import { computeNextWidgetLayout } from './widgets/builtinCatalog';
+import { buildSampleEventsForWidget } from './widgets/previewRuntime';
 
 interface ToastState {
   id: number;
@@ -105,6 +108,13 @@ export const App: React.FC = () => {
 
   const [acpOpen, setAcpOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('appearance');
+  const [galleryBusyId, setGalleryBusyId] = useState<string | null>(null);
+
+  const installedWidgetIds = useMemo(
+    () => new Set(bundles.map((b) => b.package.manifest.id)),
+    [bundles],
+  );
 
   const [configTargetId, setConfigTargetId] = useState<string | null>(null);
   const [savingConfig, setSavingConfig] = useState(false);
@@ -135,13 +145,61 @@ export const App: React.FC = () => {
     window.setTimeout(() => setToast((cur) => (cur?.id === id ? null : cur)), 3600);
   }, []);
 
-  const persistWidgetState = (widgetId: string, nextState: Record<string, unknown>) => {
-    if (isTauriRuntime()) {
-      void invoke('save_widget_state', { widgetId, state: nextState }).catch(() => {});
-    } else {
-      savePreviewState(widgetId, nextState);
-    }
-  };
+  const persistWidgetState = useCallback(
+    (widgetId: string, nextState: Record<string, unknown>) => {
+      if (isTauriRuntime()) {
+        void invoke('save_widget_state', { widgetId, state: nextState }).catch(() => {});
+      } else {
+        savePreviewState(widgetId, nextState);
+      }
+    },
+    [],
+  );
+
+  const dispatchEventsToWidgets = useCallback(
+    async (
+      events: BusEvent[],
+      targetBundles: WidgetBundleDto[],
+      persistInTauri: boolean,
+    ) => {
+      await Promise.all(
+        targetBundles.map(async (b) => {
+          const id = b.package.manifest.id;
+          const logicCode = b.package.logicJs;
+          const resolvedConfig = resolveWidgetConfig(
+            b.package.manifest.configSchema,
+            configsRef.current[id] ?? b.config?.config ?? null,
+          );
+
+          for (const event of events) {
+            if (!b.package.manifest.topics.includes(event.topic)) continue;
+            lastEventsRef.current[id] = event;
+
+            setPulseSignal({
+              id: Date.now() + Math.random(),
+              widgetId: id,
+              color: THEMES[loadSavedThemeId()].colors.accent,
+            });
+
+            if (!logicCode) continue;
+
+            const prevState = statesRef.current[id] ?? b.state?.state ?? {};
+            try {
+              const nextState = await runLogicInSandbox(logicCode, event, prevState, resolvedConfig);
+              statesRef.current = { ...statesRef.current, [id]: nextState };
+              setStates((s) => ({ ...s, [id]: nextState }));
+              if (persistInTauri) {
+                persistWidgetState(id, nextState);
+              }
+            } catch {
+              // Isolated logic failure does not affect other widgets
+            }
+          }
+        }),
+      );
+    },
+    [persistWidgetState],
+  );
 
   const loadCanvases = useCallback(async () => {
     if (!isTauriRuntime()) return;
@@ -162,7 +220,12 @@ export const App: React.FC = () => {
       const targetCanvasId = canvasId ?? activeCanvasIdRef.current;
       if (!isTauriRuntime()) {
         const canvasLayouts = demoLayoutsByCanvas[targetCanvasId] ?? [];
-        const previewList = loadPreviewBundles().map((b) => {
+        const basePreview = loadPreviewBundles();
+        const baseIds = new Set(basePreview.map((b) => b.package.manifest.id));
+        const extraInstalled = bundlesRef.current.filter(
+          (b) => !baseIds.has(b.package.manifest.id),
+        );
+        const previewList = [...basePreview, ...extraInstalled].map((b) => {
           const id = b.package.manifest.id;
           const canvasLayout = canvasLayouts.find((l) => l.widgetId === id) ?? null;
           return { ...b, layout: canvasLayout };
@@ -268,13 +331,17 @@ export const App: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    let disposed = false;
+
     if (!isTauriRuntime()) {
       void loadWidgets('default');
-      return;
+      return () => {
+        disposed = true;
+      };
     }
+
     let ws: WebSocket | null = null;
     let unlistenFocus: (() => void) | null = null;
-    let disposed = false;
 
     const bootstrap = async () => {
       try {
@@ -331,6 +398,7 @@ export const App: React.FC = () => {
 
             void runLogicInSandbox(logicCode, event, prevState, resolvedConfig)
               .then((nextState) => {
+                statesRef.current = { ...statesRef.current, [id]: nextState };
                 setStates((s) => ({ ...s, [id]: nextState }));
                 persistWidgetState(id, nextState);
               })
@@ -515,6 +583,100 @@ export const App: React.FC = () => {
     void invoke('save_layout', { item }).catch(() => {});
   };
 
+  const handleInstallBuiltinWidget = async (pkg: WidgetPackage) => {
+    const id = pkg.manifest.id;
+    setGalleryBusyId(id);
+    try {
+      const layout = computeNextWidgetLayout(bundles, id, pkg.manifest.defaultSize, activeCanvasId);
+      if (isTauriRuntime()) {
+        await invoke('install_widget_package', { package: pkg });
+        await invoke('save_layout', { item: layout });
+        await loadWidgets();
+      } else {
+        const nextBundle: WidgetBundleDto = { package: pkg, state: null, layout };
+        const nextBundles = [...bundles.filter((b) => b.package.manifest.id !== id), nextBundle];
+        setBundles(nextBundles);
+        setDemoLayoutsByCanvas((prev) => ({
+          ...prev,
+          [activeCanvasId]: [
+            ...(prev[activeCanvasId] ?? []).filter((l) => l.widgetId !== id),
+            layout,
+          ],
+        }));
+        const samples = buildSampleEventsForWidget(id);
+        await dispatchEventsToWidgets(samples, [nextBundle], false);
+      }
+      showToast(`已安装示例卡片「${pkg.manifest.name}」`);
+    } catch (err) {
+      showToast(`安装失败：${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setGalleryBusyId(null);
+    }
+  };
+
+  const handleInstallAllBuiltinWidgets = async (pkgs: WidgetPackage[]) => {
+    if (pkgs.length === 0) return;
+    setGalleryBusyId('__all__');
+    try {
+      let workingBundles = [...bundles];
+      const addedBundles: WidgetBundleDto[] = [];
+
+      for (const pkg of pkgs) {
+        const id = pkg.manifest.id;
+        const layout = computeNextWidgetLayout(workingBundles, id, pkg.manifest.defaultSize, activeCanvasId);
+        if (isTauriRuntime()) {
+          await invoke('install_widget_package', { package: pkg });
+          await invoke('save_layout', { item: layout });
+        }
+        const bundle: WidgetBundleDto = { package: pkg, state: null, layout };
+        workingBundles = [...workingBundles.filter((b) => b.package.manifest.id !== id), bundle];
+        addedBundles.push(bundle);
+      }
+
+      if (isTauriRuntime()) {
+        await loadWidgets();
+      } else {
+        setBundles(workingBundles);
+        setDemoLayoutsByCanvas((prev) => {
+          const addedIds = new Set(addedBundles.map((b) => b.package.manifest.id));
+          const addedLayouts = addedBundles
+            .map((b) => b.layout)
+            .filter((l): l is CanvasLayoutItem => Boolean(l));
+          return {
+            ...prev,
+            [activeCanvasId]: [
+              ...(prev[activeCanvasId] ?? []).filter((l) => !addedIds.has(l.widgetId)),
+              ...addedLayouts,
+            ],
+          };
+        });
+        const samples = addedBundles.flatMap((b) =>
+          buildSampleEventsForWidget(b.package.manifest.id),
+        );
+        await dispatchEventsToWidgets(samples, addedBundles, false);
+      }
+      showToast(`已一键安装 ${pkgs.length} 张示例卡片`);
+    } catch (err) {
+      showToast(`批量安装失败：${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setGalleryBusyId(null);
+    }
+  };
+
+  const removeWidgetCore = async (widgetId: string) => {
+    if (isTauriRuntime()) {
+      await invoke('delete_widget', { widgetId, confirmed: true });
+      await loadWidgets();
+    } else {
+      setBundles((prev) => prev.filter((b) => b.package.manifest.id !== widgetId));
+      setStates((prev) => {
+        const next = { ...prev };
+        delete next[widgetId];
+        return next;
+      });
+    }
+  };
+
   const handleAutoLayout = async (strategy: AutoLayoutStrategy) => {
     if (isTauriRuntime()) {
       try {
@@ -668,11 +830,22 @@ export const App: React.FC = () => {
       return;
     }
     try {
-      await invoke('delete_widget', { widgetId, confirmed: true });
-      await loadWidgets();
+      await removeWidgetCore(widgetId);
       showToast(`已删除卡片 ${widgetId}`);
     } catch (err) {
       showToast(`删除失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+    }
+  };
+
+  const handleRemoveBuiltinWidget = async (widgetId: string) => {
+    setGalleryBusyId(widgetId);
+    try {
+      await removeWidgetCore(widgetId);
+      showToast(`已移出画布：${widgetId}`);
+    } catch (err) {
+      showToast(`移出失败：${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setGalleryBusyId(null);
     }
   };
 
@@ -683,28 +856,96 @@ export const App: React.FC = () => {
   };
 
   const simulatePush = async () => {
-    if (!runtime) return;
     const val = Math.floor(20 + Math.random() * 75);
-    await fetch(`${runtime.baseUrl}/api/v1/push/system.pulse`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${runtime.token}`,
-      },
-      body: JSON.stringify({ value: val, status: val >= 80 ? 'error' : 'ok' }),
-    });
-    await fetch(`${runtime.baseUrl}/api/v1/push/system.metrics`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${runtime.token}`,
-      },
-      body: JSON.stringify({
-        service: 'Pulse Core',
-        status: val >= 80 ? 'degraded' : 'healthy',
-        latencyMs: Math.floor(4 + Math.random() * 25),
+    const remainingSec = Math.floor(300 + Math.random() * 1100);
+
+    if (!runtime) {
+      const now = Date.now();
+      const events: BusEvent[] = [
+        {
+          topic: 'system.pulse',
+          payload: { value: val, cpuPercent: val, status: val >= 80 ? 'error' : 'ok' },
+          ts: now,
+          source: 'preview:push',
+        },
+        {
+          topic: 'system.metrics',
+          payload: {
+            service: 'Pulse Core',
+            status: val >= 80 ? 'degraded' : 'healthy',
+            latencyMs: Math.floor(4 + Math.random() * 25),
+          },
+          ts: now,
+          source: 'preview:push',
+        },
+        {
+          topic: 'focus.timer',
+          payload: {
+            mode: val >= 75 ? 'break' : 'focus',
+            label: val >= 75 ? 'Short Break' : 'Deep Work',
+            remainingSec,
+            totalSec: 25 * 60,
+            cycle: 3,
+          },
+          ts: now,
+          source: 'preview:push',
+        },
+        {
+          topic: 'alerts.webhook',
+          payload: {
+            title: val >= 80 ? 'High Load Spike' : 'Release Build #42',
+            detail: val >= 80 ? `CPU ${val}% spike` : 'macOS + Win green',
+            severity: val >= 80 ? 'warning' : 'ok',
+          },
+          ts: now,
+          source: 'preview:push',
+        },
+      ];
+      await dispatchEventsToWidgets(events, bundles, false);
+      showToast('已发送测试 Push 事件（预览模式）');
+      return;
+    }
+
+    const headers = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${runtime.token}`,
+    };
+    await Promise.all([
+      fetch(`${runtime.baseUrl}/api/v1/push/system.pulse`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ value: val, status: val >= 80 ? 'error' : 'ok' }),
       }),
-    });
+      fetch(`${runtime.baseUrl}/api/v1/push/system.metrics`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          service: 'Pulse Core',
+          status: val >= 80 ? 'degraded' : 'healthy',
+          latencyMs: Math.floor(4 + Math.random() * 25),
+        }),
+      }),
+      fetch(`${runtime.baseUrl}/api/v1/push/focus.timer`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          mode: val >= 75 ? 'break' : 'focus',
+          label: val >= 75 ? 'Short Break' : 'Deep Work',
+          remainingSec,
+          totalSec: 25 * 60,
+          cycle: 3,
+        }),
+      }),
+      fetch(`${runtime.baseUrl}/api/v1/push/alerts.webhook`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          title: val >= 80 ? 'High Load Spike' : 'Release Build #42',
+          detail: val >= 80 ? `CPU ${val}% spike` : 'macOS + Win green',
+          severity: val >= 80 ? 'warning' : 'ok',
+        }),
+      }),
+    ]);
     showToast('已发送测试 Push 事件');
   };
 
@@ -712,6 +953,11 @@ export const App: React.FC = () => {
     configTargetId !== null
       ? bundles.find((b) => b.package.manifest.id === configTargetId) ?? null
       : null;
+
+  const openSettingsAt = (tab: SettingsTab) => {
+    setSettingsTab(tab);
+    setSettingsOpen(true);
+  };
 
   return (
     <div className="app-shell">
@@ -733,7 +979,7 @@ export const App: React.FC = () => {
           <button
             type="button"
             className="dock-btn"
-            onClick={() => setSettingsOpen(true)}
+            onClick={() => openSettingsAt('appearance')}
             title="设置 (⌘,)"
           >
             ⚙ 设置
@@ -763,6 +1009,7 @@ export const App: React.FC = () => {
         onRemoveFromCanvas={(id) => void handleRemoveFromCanvas(id)}
         onExportWidget={(id) => void handleExportWidget(id)}
         onDeleteWidget={(id) => void handleDeleteWidget(id)}
+        onOpenGallery={() => openSettingsAt('examples')}
       />
 
       <WidgetConfigModal
@@ -801,19 +1048,26 @@ export const App: React.FC = () => {
         agents={agents}
         agentPref={agentPref}
         onChangeAgentPref={handleUpdateAgentPref}
-        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenSettings={() => openSettingsAt('agent')}
         onClose={() => setAcpOpen(false)}
       />
 
       <SettingsModal
         open={settingsOpen}
+        tab={settingsTab}
         runtime={runtime}
         activeTheme={activeTheme}
         agents={agents}
         agentPref={agentPref}
+        installedWidgetIds={installedWidgetIds}
+        galleryBusyId={galleryBusyId}
+        onSelectTab={setSettingsTab}
         onSelectTheme={setThemeId}
         onChangeAgentPref={handleUpdateAgentPref}
         onDisconnectAgent={() => void handleDisconnectAgent()}
+        onInstallBuiltinWidget={handleInstallBuiltinWidget}
+        onInstallAllBuiltinWidgets={handleInstallAllBuiltinWidgets}
+        onRemoveBuiltinWidget={handleRemoveBuiltinWidget}
         onWidgetInstalled={() => void loadWidgets()}
         onSimulatePush={() => void simulatePush()}
         onNotify={(msg) => showToast(msg)}

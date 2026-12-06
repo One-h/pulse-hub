@@ -1,0 +1,203 @@
+import radarManifestRaw from '../../widgets/com.pulsehub.pulse-radar/manifest.json?raw';
+import radarLogicJs from '../../widgets/com.pulsehub.pulse-radar/logic.js?raw';
+import radarViewJs from '../../widgets/com.pulsehub.pulse-radar/view.js?raw';
+
+import metricsManifestRaw from '../../widgets/com.pulsehub.service-metrics/manifest.json?raw';
+import metricsLogicJs from '../../widgets/com.pulsehub.service-metrics/logic.js?raw';
+import metricsViewJs from '../../widgets/com.pulsehub.service-metrics/view.js?raw';
+
+import focusManifestRaw from '../../widgets/com.pulsehub.focus-clock/manifest.json?raw';
+import focusLogicJs from '../../widgets/com.pulsehub.focus-clock/logic.js?raw';
+import focusViewJs from '../../widgets/com.pulsehub.focus-clock/view.js?raw';
+
+import memoryManifestRaw from '../../widgets/com.pulsehub.memory-gauge/manifest.json?raw';
+import memoryLogicJs from '../../widgets/com.pulsehub.memory-gauge/logic.js?raw';
+import memoryViewJs from '../../widgets/com.pulsehub.memory-gauge/view.js?raw';
+
+import gitManifestRaw from '../../widgets/com.pulsehub.git-status/manifest.json?raw';
+import gitLogicJs from '../../widgets/com.pulsehub.git-status/logic.js?raw';
+import gitViewJs from '../../widgets/com.pulsehub.git-status/view.js?raw';
+
+import webhookManifestRaw from '../../widgets/com.pulsehub.webhook-alerts/manifest.json?raw';
+import webhookLogicJs from '../../widgets/com.pulsehub.webhook-alerts/logic.js?raw';
+import webhookViewJs from '../../widgets/com.pulsehub.webhook-alerts/view.js?raw';
+
+import { snapToGrid } from '../canvas-runtime/Viewport';
+import type {
+  CanvasLayoutItem,
+  WidgetBundleDto,
+  WidgetManifest,
+  WidgetPackage,
+  WidgetSize,
+} from '../generated/protocol';
+
+export interface BuiltinWidgetEntry {
+  id: string;
+  title: string;
+  description: string;
+  sourceSummary: string;
+  tokenNotes: string;
+  starter: boolean;
+  package: WidgetPackage;
+}
+
+function buildPackage(
+  manifestRaw: string,
+  logicJs: string,
+  viewJs: string,
+): WidgetPackage {
+  const manifest = JSON.parse(manifestRaw) as WidgetManifest;
+  return {
+    manifest,
+    logicJs,
+    viewJs,
+  };
+}
+
+export const BUILTIN_WIDGET_CATALOG: BuiltinWidgetEntry[] = [
+  {
+    id: 'com.pulsehub.pulse-radar',
+    title: 'CPU 脉冲波形雷达',
+    description: '本地原生 CPU 占用趋势波形与阈值告警脉冲，基于 OffscreenCanvas 沙箱按需渲染。',
+    sourceSummary: 'system_metrics (cpu) + Push',
+    tokenNotes: '消费 meta.tokens (accent / danger / surface / fontMono)，支持 overrideBg / overrideAccent',
+    starter: true,
+    package: buildPackage(radarManifestRaw, radarLogicJs, radarViewJs),
+  },
+  {
+    id: 'com.pulsehub.service-metrics',
+    title: '系统与总线指标卡',
+    description: '高信息密度结构化指标卡，展示原生 CPU 核心数、内存占用与 Push 延迟快照。',
+    sourceSummary: 'system_metrics (cpu, memory) + Push',
+    tokenNotes: '消费 CSS --ph-* Design Tokens，支持 overrideBg / overrideAccent / overrideBorder',
+    starter: true,
+    package: buildPackage(metricsManifestRaw, metricsLogicJs, metricsViewJs),
+  },
+  {
+    id: 'com.pulsehub.focus-clock',
+    title: '专注番茄钟与工作室时钟',
+    description: '高精度表盘与专注进度圆环，仅在收到 focus.timer 状态更新时过渡动画并自动停表 0 FPS。',
+    sourceSummary: 'Push (focus.timer / system.pulse)',
+    tokenNotes: '消费 meta.tokens (accent / success / warning / surfaceElevated)，支持 overrideBg / overrideAccent',
+    starter: false,
+    package: buildPackage(focusManifestRaw, focusLogicJs, focusViewJs),
+  },
+  {
+    id: 'com.pulsehub.memory-gauge',
+    title: 'SVG 环形内存仪表盘',
+    description: '矢量双环内存容量与负载压力仪表盘，纯静态 SVG + CSS 变量过渡，静止 0 FPS 零开销。',
+    sourceSummary: 'system_metrics (memory, cpu)',
+    tokenNotes: '直接绑定 --ph-* CSS Tokens（主题切换瞬时变色），支持 config / state 颜色覆盖',
+    starter: false,
+    package: buildPackage(memoryManifestRaw, memoryLogicJs, memoryViewJs),
+  },
+  {
+    id: 'com.pulsehub.git-status',
+    title: 'Git 仓库状态监视卡',
+    description: '通过声明式 local_command 安全执行 git status（禁用原始 Shell），实时呈现分支与改动文件。',
+    sourceSummary: 'local_command (git)',
+    tokenNotes: '消费 --ph-* Tokens 与语义状态色（clean/dirty），支持 overrideBg / overrideAccent',
+    starter: false,
+    package: buildPackage(gitManifestRaw, gitLogicJs, gitViewJs),
+  },
+  {
+    id: 'com.pulsehub.webhook-alerts',
+    title: 'Webhook 与告警动态流',
+    description: '结合 http_poll 本地网关健康探针与多主题 Push 事件流，汇总 CI 构建与告警时间线。',
+    sourceSummary: 'http_poll + Push (alerts.webhook / ci.build)',
+    tokenNotes: '消费 --ph-* Tokens（danger / warning / success），支持 overrideBg / overrideAccent',
+    starter: false,
+    package: buildPackage(webhookManifestRaw, webhookLogicJs, webhookViewJs),
+  },
+];
+
+export function extractConfigDefaults(
+  configSchema: Record<string, unknown> | undefined,
+): Record<string, unknown> {
+  const props = configSchema?.properties;
+  if (!props || typeof props !== 'object') return {};
+  const defaults: Record<string, unknown> = {};
+  for (const [key, spec] of Object.entries(props as Record<string, unknown>)) {
+    if (spec && typeof spec === 'object' && 'default' in spec) {
+      defaults[key] = (spec as { default: unknown }).default;
+    }
+  }
+  return defaults;
+}
+
+const FRAME_HEADER_PX = 32;
+const SLOT_GAP_PX = 20;
+
+export function computeNextWidgetLayout(
+  existingBundles: WidgetBundleDto[],
+  widgetId: string,
+  defaultSize: WidgetSize,
+  canvasId = 'default',
+): CanvasLayoutItem {
+  const occupied = existingBundles
+    .filter((b) => b.package.manifest.id !== widgetId)
+    .map((b, idx) => {
+      const l = b.layout;
+      if (l) {
+        return {
+          x: l.x,
+          y: l.y,
+          w: l.w,
+          h: l.h + FRAME_HEADER_PX,
+          visible: l.visible,
+          zIndex: l.zIndex,
+        };
+      }
+      return {
+        x: 60 + (idx % 3) * 360,
+        y: 80 + Math.floor(idx / 3) * 260,
+        w: b.package.manifest.defaultSize.w,
+        h: b.package.manifest.defaultSize.h + FRAME_HEADER_PX,
+        visible: true,
+        zIndex: idx + 1,
+      };
+    })
+    .filter((box) => box.visible);
+
+  const maxZ = occupied.reduce((acc, box) => Math.max(acc, box.zIndex), 0);
+  const candidateCols = [60, 420, 780];
+  const candidateW = defaultSize.w;
+  const candidateH = defaultSize.h + FRAME_HEADER_PX;
+
+  for (let row = 0; row < 12; row++) {
+    const y = snapToGrid(80 + row * 260);
+    for (const rawX of candidateCols) {
+      const x = snapToGrid(rawX);
+      const overlaps = occupied.some(
+        (box) =>
+          x < box.x + box.w + SLOT_GAP_PX &&
+          x + candidateW + SLOT_GAP_PX > box.x &&
+          y < box.y + box.h + SLOT_GAP_PX &&
+          y + candidateH + SLOT_GAP_PX > box.y,
+      );
+      if (!overlaps) {
+        return {
+          canvasId,
+          widgetId,
+          x,
+          y,
+          w: defaultSize.w,
+          h: defaultSize.h,
+          visible: true,
+          zIndex: maxZ + 1,
+        };
+      }
+    }
+  }
+
+  return {
+    canvasId,
+    widgetId,
+    x: 60,
+    y: snapToGrid(80 + existingBundles.length * 40),
+    w: defaultSize.w,
+    h: defaultSize.h,
+    visible: true,
+    zIndex: maxZ + 1,
+  };
+}
