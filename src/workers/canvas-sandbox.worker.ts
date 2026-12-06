@@ -1,6 +1,7 @@
 /// <reference lib="webworker" />
 
 import { FrameBudgetController } from '../canvas-runtime/FrameBudgetController';
+import { computeCanvasBackingSize } from '../canvas-runtime/Viewport';
 import { THEMES, type DesignTokens } from '../theme/tokens';
 
 interface InitMsg {
@@ -50,7 +51,22 @@ interface VerifyOnceMsg {
   tokens: DesignTokens;
 }
 
-type InboundMsg = InitMsg | StateMsg | VisibilityMsg | PingMsg | SnapshotMsg | TokensMsg | VerifyOnceMsg;
+interface ResizeMsg {
+  type: 'resize';
+  width: number;
+  height: number;
+  dpr: number;
+}
+
+type InboundMsg =
+  | InitMsg
+  | StateMsg
+  | VisibilityMsg
+  | PingMsg
+  | SnapshotMsg
+  | TokensMsg
+  | ResizeMsg
+  | VerifyOnceMsg;
 
 const g = self as unknown as Record<string, unknown>;
 for (const name of [
@@ -100,6 +116,33 @@ let renderFn:
       m: typeof meta,
     ) => boolean)
   | null = null;
+
+function resizeOffscreenCanvas(width: number, height: number, dpr: number): boolean {
+  const next = computeCanvasBackingSize(width, height, dpr);
+  const changed =
+    meta.width !== next.cssWidth ||
+    meta.height !== next.cssHeight ||
+    meta.dpr !== next.dpr ||
+    (offscreenCanvas !== null &&
+      (offscreenCanvas.width !== next.pixelWidth ||
+        offscreenCanvas.height !== next.pixelHeight));
+
+  meta = {
+    ...meta,
+    width: next.cssWidth,
+    height: next.cssHeight,
+    dpr: next.dpr,
+  };
+
+  if (offscreenCanvas && changed) {
+    offscreenCanvas.width = next.pixelWidth;
+    offscreenCanvas.height = next.pixelHeight;
+  }
+  if (ctx) {
+    ctx.setTransform(next.dpr, 0, 0, next.dpr, 0, 0);
+  }
+  return changed;
+}
 
 const budget = new FrameBudgetController();
 let rafHandle: number | null = null;
@@ -254,17 +297,13 @@ self.onmessage = (ev: MessageEvent<InboundMsg>) => {
     try {
       offscreenCanvas = msg.canvas;
       meta = {
-        width: msg.width,
-        height: msg.height,
-        dpr: msg.dpr,
+        ...meta,
         theme: msg.tokens?.id ?? 'obsidian',
         tokens: msg.tokens ?? THEMES.obsidian,
       };
-      msg.canvas.width = Math.round(msg.width * msg.dpr);
-      msg.canvas.height = Math.round(msg.height * msg.dpr);
       ctx = msg.canvas.getContext('2d');
       if (!ctx) throw new Error('OffscreenCanvas 2d context unavailable');
-      ctx.scale(msg.dpr, msg.dpr);
+      resizeOffscreenCanvas(msg.width, msg.height, msg.dpr);
       currentState = msg.state ?? {};
 
       const compiled = compileView(msg.code);
@@ -278,6 +317,16 @@ self.onmessage = (ev: MessageEvent<InboundMsg>) => {
         type: 'error',
         error: err instanceof Error ? err.message : String(err),
       });
+    }
+    return;
+  }
+
+  if (msg.type === 'resize') {
+    const changed = resizeOffscreenCanvas(msg.width, msg.height, msg.dpr);
+    if (changed && ctx && renderFn) {
+      budget.wake();
+      lastFrameTs = 0;
+      scheduleLoop();
     }
     return;
   }

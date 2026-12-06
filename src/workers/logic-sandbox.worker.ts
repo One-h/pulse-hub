@@ -63,6 +63,7 @@ function compileOnEvent(
 
 self.onmessage = (msg: MessageEvent<LogicRequest>) => {
   const { requestId, code, event, state, config } = msg.data;
+  self.postMessage({ requestId, type: 'started' });
   const t0 = performance.now();
   try {
     const onEvent = compileOnEvent(code);
@@ -71,11 +72,12 @@ self.onmessage = (msg: MessageEvent<LogicRequest>) => {
     if (nextState === null || typeof nextState !== 'object' || Array.isArray(nextState)) {
       throw new Error('logic.js onEvent(event, state, config) must return a plain state object');
     }
-    self.postMessage({ requestId, ok: true, nextState, durationMs });
+    self.postMessage({ requestId, type: 'result', ok: true, nextState, durationMs });
   } catch (err) {
     const durationMs = performance.now() - t0;
     self.postMessage({
       requestId,
+      type: 'result',
       ok: false,
       durationMs,
       error: err instanceof Error ? err.message : String(err),

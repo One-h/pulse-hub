@@ -81,7 +81,8 @@ export function createBrowserSandboxAdapter(): SandboxRuntimeAdapter {
         worker.onmessage = (
           ev: MessageEvent<{
             requestId: string;
-            ok: boolean;
+            type?: 'started' | 'result';
+            ok?: boolean;
             nextState?: Record<string, unknown>;
             durationMs?: number;
             error?: string;
@@ -89,11 +90,12 @@ export function createBrowserSandboxAdapter(): SandboxRuntimeAdapter {
           }>,
         ) => {
           if (ev.data.requestId !== requestId || settled) return;
+          if (ev.data.type === 'started') return;
           settled = true;
           window.clearTimeout(timer);
           worker.terminate();
           resolve({
-            ok: ev.data.ok,
+            ok: Boolean(ev.data.ok),
             nextState: ev.data.nextState,
             durationMs: ev.data.durationMs ?? performance.now() - tStart,
             error: ev.data.error,

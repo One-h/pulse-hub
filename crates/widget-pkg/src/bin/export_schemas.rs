@@ -2,8 +2,8 @@ use schemars::schema_for;
 use std::fs;
 use std::path::PathBuf;
 use widget_pkg::{
-    BusEvent, CanvasInfo, CanvasLayoutItem, SandboxVerifyRequest, WidgetManifest, WidgetPackage,
-    WidgetStateRecord, WidgetVerifyResult,
+    BusEvent, CanvasInfo, CanvasLayoutItem, SandboxVerifyRequest, WidgetConfigRecord,
+    WidgetManifest, WidgetPackage, WidgetStateRecord, WidgetVerifyResult,
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -38,6 +38,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (
             "widget-state-record.schema.json",
             serde_json::to_string_pretty(&schema_for!(WidgetStateRecord))?,
+        ),
+        (
+            "widget-config-record.schema.json",
+            serde_json::to_string_pretty(&schema_for!(WidgetConfigRecord))?,
         ),
         (
             "sandbox-verify-request.schema.json",

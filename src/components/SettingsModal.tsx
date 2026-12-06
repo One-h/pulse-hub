@@ -4,17 +4,26 @@ import type { RuntimeInfo, WidgetPackage } from '../generated/protocol';
 import type { AgentPreference, DetectedAcpAgent } from '../theme/agentConfig';
 import { THEME_LIST, type DesignTokens, type ThemeId } from '../theme/tokens';
 
-type SettingsTab = 'appearance' | 'agent' | 'extensions' | 'debug';
+import { WidgetGallery } from './WidgetGallery';
+
+export type SettingsTab = 'appearance' | 'examples' | 'agent' | 'extensions' | 'debug';
 
 interface SettingsModalProps {
   open: boolean;
+  tab: SettingsTab;
   runtime: RuntimeInfo | null;
   activeTheme: DesignTokens;
   agents: DetectedAcpAgent[];
   agentPref: AgentPreference;
+  installedWidgetIds: Set<string>;
+  galleryBusyId: string | null;
+  onSelectTab: (tab: SettingsTab) => void;
   onSelectTheme: (id: ThemeId) => void;
   onChangeAgentPref: (pref: AgentPreference) => void;
   onDisconnectAgent: () => void;
+  onInstallBuiltinWidget: (pkg: WidgetPackage) => Promise<void>;
+  onInstallAllBuiltinWidgets: (pkgs: WidgetPackage[]) => Promise<void>;
+  onRemoveBuiltinWidget: (widgetId: string) => Promise<void>;
   onWidgetInstalled: () => void;
   onSimulatePush: () => void;
   onNotify: (msg: string) => void;
@@ -23,19 +32,25 @@ interface SettingsModalProps {
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   open,
+  tab,
   runtime,
   activeTheme,
   agents,
   agentPref,
+  installedWidgetIds,
+  galleryBusyId,
+  onSelectTab,
   onSelectTheme,
   onChangeAgentPref,
   onDisconnectAgent,
+  onInstallBuiltinWidget,
+  onInstallAllBuiltinWidgets,
+  onRemoveBuiltinWidget,
   onWidgetInstalled,
   onSimulatePush,
   onNotify,
   onClose,
 }) => {
-  const [tab, setTab] = useState<SettingsTab>('appearance');
 
   // Secrets state
   const [secretKeys, setSecretKeys] = useState<string[]>([]);
@@ -152,7 +167,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         <div className="drawer-header">
           <div>
             <strong>设置</strong>
-            <div className="modal-subtitle">主题 Token · 默认 Agent · 插件与密钥 · 本地服务</div>
+            <div className="modal-subtitle">主题 Token · 示例卡片库 · Agent · 插件与密钥 · 本地服务</div>
           </div>
           <button type="button" className="icon-btn" onClick={onClose}>
             ✕
@@ -163,6 +178,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           {(
             [
               ['appearance', '外观主题'],
+              ['examples', '示例卡片'],
               ['agent', 'Agent (ACP)'],
               ['extensions', '插件与密钥'],
               ['debug', '本地服务'],
@@ -172,7 +188,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               key={id}
               type="button"
               className={`settings-tab-btn ${tab === id ? 'active' : ''}`}
-              onClick={() => setTab(id)}
+              onClick={() => onSelectTab(id)}
             >
               {label}
             </button>
@@ -246,6 +262,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               </div>
             </>
+          )}
+
+          {tab === 'examples' && (
+            <WidgetGallery
+              installedIds={installedWidgetIds}
+              busyId={galleryBusyId}
+              onInstallWidget={onInstallBuiltinWidget}
+              onInstallAll={onInstallAllBuiltinWidgets}
+              onRemoveWidget={onRemoveBuiltinWidget}
+            />
           )}
 
           {tab === 'agent' && (
@@ -436,7 +462,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 )}
               </div>
               <div className="btn-row">
-                <button type="button" className="primary-btn" onClick={onSimulatePush} disabled={!runtime}>
+                <button type="button" className="primary-btn" onClick={onSimulatePush}>
                   发送测试 Push 数据
                 </button>
                 <button type="button" className="ghost-btn" onClick={() => void copyPushUrl()} disabled={!runtime}>

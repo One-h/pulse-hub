@@ -38,6 +38,8 @@ fn main() {
             commands::remove_widget_from_canvas,
             commands::list_widgets_with_state,
             commands::save_widget_state,
+            commands::save_widget_config,
+            commands::execute_widget_action,
             commands::save_layout,
             commands::auto_layout_canvas,
             commands::install_widget_package,

@@ -31,6 +31,16 @@
         "url"
       ],
       "properties": {
+        "body": {
+          "default": null
+        },
+        "headers": {
+          "default": {},
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
         "id": {
           "type": "string"
         },

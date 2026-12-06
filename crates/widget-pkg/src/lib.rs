@@ -99,6 +99,10 @@ pub struct ActionSpec {
     pub method: String,
     #[serde(default = "default_true")]
     pub requires_confirm: bool,
+    #[serde(default)]
+    pub headers: HashMap<String, String>,
+    #[serde(default)]
+    pub body: Option<Value>,
 }
 
 fn default_post() -> String {
@@ -187,6 +191,14 @@ pub struct CanvasLayoutItem {
 pub struct WidgetStateRecord {
     pub widget_id: String,
     pub state: Value,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct WidgetConfigRecord {
+    pub widget_id: String,
+    pub config: Value,
     pub updated_at: i64,
 }
 
@@ -500,9 +512,54 @@ impl WidgetManifest {
             }
         }
 
+        match &self.config_schema {
+            Value::Null => {}
+            Value::Object(map) => {
+                if let Some(props) = map.get("properties") {
+                    if !props.is_object() {
+                        return Err(WidgetPkgError::InvalidManifest(
+                            "configSchema.properties must be an object".into(),
+                        ));
+                    }
+                }
+            }
+            _ => {
+                return Err(WidgetPkgError::InvalidManifest(
+                    "configSchema must be an object or null".into(),
+                ));
+            }
+        }
+
+        let mut seen_action_ids = std::collections::HashSet::new();
         for action in &self.actions {
-            if action.action_type == "http_webhook" {
-                validate_url_against_permissions(&action.url, &self.permissions)?;
+            if action.id.trim().is_empty() || action.label.trim().is_empty() {
+                return Err(WidgetPkgError::InvalidManifest(
+                    "action id and label cannot be empty".into(),
+                ));
+            }
+            if !seen_action_ids.insert(action.id.as_str()) {
+                return Err(WidgetPkgError::InvalidManifest(format!(
+                    "duplicate action id '{}'",
+                    action.id
+                )));
+            }
+            match action.action_type.as_str() {
+                "http_webhook" => {
+                    validate_url_against_permissions(&action.url, &self.permissions)?;
+                    let method = action.method.trim().to_ascii_uppercase();
+                    if !matches!(method.as_str(), "GET" | "POST" | "PUT" | "PATCH" | "DELETE") {
+                        return Err(WidgetPkgError::InvalidManifest(format!(
+                            "unsupported HTTP method '{}' in action '{}'",
+                            action.method, action.id
+                        )));
+                    }
+                }
+                other => {
+                    return Err(WidgetPkgError::InvalidManifest(format!(
+                        "unsupported action type '{other}' in action '{}'",
+                        action.id
+                    )));
+                }
             }
         }
 
@@ -758,5 +815,124 @@ mod tests {
             m.validate(),
             Err(WidgetPkgError::ShellCommandForbidden(_))
         ));
+    }
+
+    #[test]
+    fn validates_actions_against_network_whitelist_and_roundtrips_headers_body() {
+        let mut m = sample_manifest();
+        m.actions.push(ActionSpec {
+            id: "restart".into(),
+            label: "Restart Service".into(),
+            action_type: "http_webhook".into(),
+            url: "http://127.0.0.1:11434/api/restart".into(),
+            method: "POST".into(),
+            requires_confirm: true,
+            headers: HashMap::from([("Authorization".into(), "Bearer {{secret:api_tok}}".into())]),
+            body: Some(json!({ "force": true })),
+        });
+        assert!(m.validate().is_ok());
+
+        let pkg = WidgetPackage {
+            manifest: m.clone(),
+            logic_js: None,
+            view_js: "export function render() { return false; }".into(),
+        };
+        let bytes = pkg.export_zip_bytes().expect("zip export with actions");
+        let restored = WidgetPackage::import_zip_bytes(&bytes).expect("zip import with actions");
+        assert_eq!(restored.manifest.actions, m.actions);
+
+        // Undeclared action host -> denied
+        let mut undeclared = sample_manifest();
+        undeclared.actions.push(ActionSpec {
+            id: "evil".into(),
+            label: "Evil".into(),
+            action_type: "http_webhook".into(),
+            url: "https://evil.example.com/hook".into(),
+            method: "POST".into(),
+            requires_confirm: true,
+            headers: HashMap::new(),
+            body: None,
+        });
+        assert!(matches!(
+            undeclared.validate(),
+            Err(WidgetPkgError::NetworkPermissionDenied(_))
+        ));
+
+        // Cloud metadata action host -> blocked even if declared
+        let mut metadata = sample_manifest();
+        metadata.permissions.network.push("169.254.169.254".into());
+        metadata.actions.push(ActionSpec {
+            id: "meta".into(),
+            label: "Meta".into(),
+            action_type: "http_webhook".into(),
+            url: "http://169.254.169.254/latest/meta-data/".into(),
+            method: "GET".into(),
+            requires_confirm: false,
+            headers: HashMap::new(),
+            body: None,
+        });
+        assert!(matches!(
+            metadata.validate(),
+            Err(WidgetPkgError::BlockedCloudMetadata(_))
+        ));
+    }
+
+    #[test]
+    fn validates_and_roundtrips_all_bundled_widgets() {
+        let widgets_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../widgets");
+        let entries: Vec<_> = std::fs::read_dir(&widgets_dir)
+            .expect("read widgets dir")
+            .filter_map(Result::ok)
+            .filter(|e| e.path().is_dir())
+            .collect();
+
+        assert!(
+            entries.len() >= 6,
+            "expected at least 6 built-in example widgets, found {}",
+            entries.len()
+        );
+
+        let mut renderers = std::collections::HashSet::new();
+        let mut source_types = std::collections::HashSet::new();
+
+        for entry in entries {
+            let dir = entry.path();
+            let manifest_raw = std::fs::read_to_string(dir.join("manifest.json"))
+                .expect("read widget manifest.json");
+            let manifest: WidgetManifest =
+                serde_json::from_str(&manifest_raw).expect("parse widget manifest.json");
+            let logic_path = dir.join("logic.js");
+            let logic_js = if logic_path.exists() {
+                Some(std::fs::read_to_string(logic_path).expect("read logic.js"))
+            } else {
+                None
+            };
+            let view_js =
+                std::fs::read_to_string(dir.join("view.js")).expect("read widget view.js");
+
+            let pkg = WidgetPackage {
+                manifest,
+                logic_js,
+                view_js,
+            };
+            pkg.validate()
+                .unwrap_or_else(|e| panic!("widget {} failed validation: {e}", pkg.manifest.id));
+
+            let zip_bytes = pkg.export_zip_bytes().expect("export .pulsewidget");
+            let restored = WidgetPackage::import_zip_bytes(&zip_bytes).expect("reimport zip");
+            assert_eq!(pkg, restored);
+
+            renderers.insert(format!("{:?}", pkg.manifest.renderer));
+            for src in &pkg.manifest.sources {
+                source_types.insert(src.source_type.clone());
+            }
+        }
+
+        assert!(renderers.contains("CanvasWorker"));
+        assert!(renderers.contains("Svg"));
+        assert!(renderers.contains("Schema"));
+        assert!(source_types.contains("system_metrics"));
+        assert!(source_types.contains("local_command"));
+        assert!(source_types.contains("http_poll"));
     }
 }

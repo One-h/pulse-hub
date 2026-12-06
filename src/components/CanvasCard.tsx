@@ -25,8 +25,13 @@ export const CanvasCard: React.FC<CanvasCardProps> = ({
   lowPower,
 }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
+  const canvasElRef = useRef<HTMLCanvasElement | null>(null);
   const frozenCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const workerRef = useRef<Worker | null>(null);
+  const widthRef = useRef<number>(width);
+  widthRef.current = width;
+  const heightRef = useRef<number>(height);
+  heightRef.current = height;
   const stateRef = useRef<Record<string, unknown>>(state);
   stateRef.current = state;
   const tokensRef = useRef<DesignTokens>(tokens);
@@ -72,10 +77,11 @@ export const CanvasCard: React.FC<CanvasCardProps> = ({
     if (!host) return;
 
     const canvas = document.createElement('canvas');
-    canvas.style.width = `${width}px`;
-    canvas.style.height = `${height}px`;
+    canvas.style.width = `${widthRef.current}px`;
+    canvas.style.height = `${heightRef.current}px`;
     canvas.style.display = 'block';
     canvas.style.borderRadius = '10px';
+    canvasElRef.current = canvas;
     host.replaceChildren(canvas);
 
     if (typeof canvas.transferControlToOffscreen !== 'function') {
@@ -190,8 +196,8 @@ export const CanvasCard: React.FC<CanvasCardProps> = ({
         type: 'init',
         canvas: offscreen,
         code,
-        width,
-        height,
+        width: widthRef.current,
+        height: heightRef.current,
         dpr: window.devicePixelRatio || 1,
         state: stateRef.current,
         tokens: tokensRef.current,
@@ -202,9 +208,52 @@ export const CanvasCard: React.FC<CanvasCardProps> = ({
     return () => {
       cleanupTimers();
       globalCanvasWorkerPool.release(widgetId);
+      canvasElRef.current = null;
       host.replaceChildren();
     };
-  }, [widgetId, code, width, height, frozen, windowHidden]);
+  }, [widgetId, code, frozen, windowHidden]);
+
+  // Dynamically update OffscreenCanvas backing size & DPR without tearing down the worker
+  useEffect(() => {
+    const canvas = canvasElRef.current;
+    if (canvas) {
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+    }
+    if (frozen || windowHidden) return;
+    workerRef.current?.postMessage({
+      type: 'resize',
+      width,
+      height,
+      dpr: window.devicePixelRatio || 1,
+    });
+  }, [width, height, frozen, windowHidden]);
+
+  // Re-sync DPR when window moves between displays with different pixel ratios
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return;
+    let media: MediaQueryList | null = null;
+    const onDprChange = () => {
+      if (!frozen && !windowHidden) {
+        workerRef.current?.postMessage({
+          type: 'resize',
+          width: widthRef.current,
+          height: heightRef.current,
+          dpr: window.devicePixelRatio || 1,
+        });
+      }
+      subscribe();
+    };
+    const subscribe = () => {
+      media?.removeEventListener('change', onDprChange);
+      media = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+      media.addEventListener('change', onDprChange);
+    };
+    subscribe();
+    return () => {
+      media?.removeEventListener('change', onDprChange);
+    };
+  }, [frozen, windowHidden]);
 
   useEffect(() => {
     workerRef.current?.postMessage({ type: 'visibility', hidden: windowHidden, lowPower });

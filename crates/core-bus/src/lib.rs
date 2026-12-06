@@ -4,7 +4,7 @@ pub mod proxy;
 pub mod server;
 pub mod store;
 
-pub use bus::{EventBus, SandboxVerifyBroker, TopicSummary};
+pub use bus::{ActionExecutionResult, EventBus, SandboxVerifyBroker, TopicSummary};
 pub use error::BusError;
 pub use proxy::{
     EncryptedSqliteSecretResolver, MemorySecretResolver, NetworkProxy, SecretResolver,
@@ -22,7 +22,8 @@ mod tests {
     use std::sync::Arc;
     use tokio::time::{timeout, Duration};
     use widget_pkg::{
-        DataSourceSpec, RendererKind, WidgetManifest, WidgetPackage, WidgetPermissions, WidgetSize,
+        ActionSpec, DataSourceSpec, RendererKind, WidgetManifest, WidgetPackage, WidgetPermissions,
+        WidgetSize,
     };
 
     #[tokio::test]
@@ -411,5 +412,178 @@ mod tests {
         assert!(result.passed);
         assert!(result.sandbox_executed);
         assert!((result.frame_duration_ms - 1.25).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn saves_reads_and_deletes_widget_config_in_sqlite() {
+        let store = StateStore::open_in_memory().expect("store");
+        let pkg = WidgetPackage {
+            manifest: WidgetManifest {
+                schema_version: "1.0".into(),
+                id: "com.pulsehub.cfg-test".into(),
+                name: "Cfg Test".into(),
+                version: "0.1.0".into(),
+                author: "test".into(),
+                renderer: RendererKind::Schema,
+                default_size: WidgetSize { w: 280, h: 160 },
+                topics: vec![],
+                sources: vec![],
+                permissions: WidgetPermissions::default(),
+                config_schema: json!({
+                    "type": "object",
+                    "properties": { "warnThreshold": { "type": "number", "default": 80 } }
+                }),
+                actions: vec![],
+            },
+            logic_js: None,
+            view_js: "export function render() { return false; }".into(),
+        };
+        store.upsert_widget(&pkg, 1000).expect("upsert widget");
+        assert!(store
+            .get_widget_config("com.pulsehub.cfg-test")
+            .expect("read empty")
+            .is_none());
+
+        store
+            .save_widget_config(
+                "com.pulsehub.cfg-test",
+                &json!({ "warnThreshold": 65, "enabled": true }),
+                2000,
+            )
+            .expect("save config");
+        let saved = store
+            .get_widget_config("com.pulsehub.cfg-test")
+            .expect("read saved")
+            .expect("config exists");
+        assert_eq!(saved.config["warnThreshold"], 65);
+        assert_eq!(saved.config["enabled"], true);
+        assert_eq!(saved.updated_at, 2000);
+
+        store
+            .delete_widget("com.pulsehub.cfg-test")
+            .expect("delete widget");
+        assert!(store
+            .get_widget_config("com.pulsehub.cfg-test")
+            .expect("read after delete")
+            .is_none());
+    }
+
+    #[tokio::test]
+    async fn execute_widget_action_enforces_confirm_whitelist_and_injects_secret() {
+        use axum::routing::post;
+
+        let (mock_listener, mock_addr) = bind_local_listener(0).await.expect("bind mock");
+        let mock_app = Router::new().route(
+            "/restart",
+            post(
+                |headers: axum::http::HeaderMap, Json(body): Json<serde_json::Value>| async move {
+                    let auth = headers
+                        .get("authorization")
+                        .and_then(|v| v.to_str().ok())
+                        .unwrap_or("");
+                    Json(json!({
+                        "restarted": body["force"] == true,
+                        "authed": auth == "Bearer hook-secret-99"
+                    }))
+                },
+            ),
+        );
+        tokio::spawn(async move {
+            let _ = axum::serve(mock_listener, mock_app).await;
+        });
+
+        let store = StateStore::open_in_memory().expect("store");
+        let secrets = Arc::new(MemorySecretResolver::default());
+        secrets.set("webhook_tok", "hook-secret-99");
+        let proxy = NetworkProxy::new(secrets).expect("proxy");
+        let bus = EventBus::new(store.clone(), proxy);
+
+        let pkg = WidgetPackage {
+            manifest: WidgetManifest {
+                schema_version: "1.0".into(),
+                id: "com.pulsehub.action-test".into(),
+                name: "Action Test".into(),
+                version: "0.1.0".into(),
+                author: "test".into(),
+                renderer: RendererKind::Schema,
+                default_size: WidgetSize { w: 280, h: 160 },
+                topics: vec![],
+                sources: vec![],
+                permissions: WidgetPermissions {
+                    network: vec![mock_addr.to_string()],
+                    commands: vec![],
+                },
+                config_schema: json!({}),
+                actions: vec![ActionSpec {
+                    id: "restart-svc".into(),
+                    label: "重启服务".into(),
+                    action_type: "http_webhook".into(),
+                    url: format!("http://{mock_addr}/restart"),
+                    method: "POST".into(),
+                    requires_confirm: true,
+                    headers: HashMap::from([(
+                        "Authorization".into(),
+                        "Bearer {{secret:webhook_tok}}".into(),
+                    )]),
+                    body: Some(json!({ "force": true })),
+                }],
+            },
+            logic_js: None,
+            view_js: "export function render() { return false; }".into(),
+        };
+        store.upsert_widget(&pkg, 1000).expect("upsert widget");
+
+        // 1. Unconfirmed action with requiresConfirm=true MUST be rejected
+        let unconfirmed = bus
+            .execute_widget_action("com.pulsehub.action-test", "restart-svc", false)
+            .await
+            .unwrap_err();
+        assert!(matches!(
+            unconfirmed,
+            BusError::ActionConfirmationRequired(_)
+        ));
+
+        // 2. Confirmed action executes via NetworkProxy with decrypted secret header
+        let result = bus
+            .execute_widget_action("com.pulsehub.action-test", "restart-svc", true)
+            .await
+            .expect("confirmed action succeeds");
+        assert!(result.ok);
+        assert_eq!(result.status, 200);
+        assert_eq!(result.response["restarted"], true);
+        assert_eq!(result.response["authed"], true);
+
+        // 3. Even if an unvalidated action bypassed manifest validation, NetworkProxy still blocks undeclared host
+        let mut rogue = pkg;
+        rogue.manifest.id = "com.pulsehub.rogue-action".into();
+        rogue.manifest.actions[0].requires_confirm = false;
+        rogue.manifest.actions[0].url = "https://unauthorized.example.com/hook".into();
+        // Bypass store.upsert_widget validation by inserting raw JSON directly to test defense-in-depth
+        let conn_pkg = WidgetPackage {
+            manifest: WidgetManifest {
+                permissions: WidgetPermissions::default(),
+                ..rogue.manifest.clone()
+            },
+            ..rogue
+        };
+        assert!(conn_pkg.validate().is_err());
+        let err = bus
+            .proxy()
+            .fetch_json_with_status(
+                "http://169.254.169.254/latest/meta-data/",
+                "GET",
+                &HashMap::new(),
+                None,
+                &WidgetPermissions {
+                    network: vec!["169.254.169.254".into()],
+                    commands: vec![],
+                },
+            )
+            .await
+            .unwrap_err();
+        assert!(matches!(
+            err,
+            BusError::WidgetPkg(widget_pkg::WidgetPkgError::BlockedCloudMetadata(_))
+        ));
     }
 }

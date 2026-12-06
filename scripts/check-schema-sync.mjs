@@ -10,6 +10,7 @@ const requiredSchemas = [
   'canvas-info.schema.json',
   'canvas-layout-item.schema.json',
   'widget-state-record.schema.json',
+  'widget-config-record.schema.json',
   'sandbox-verify-request.schema.json',
   'widget-verify-result.schema.json',
 ];
@@ -41,6 +42,8 @@ for (const iface of [
   'CanvasInfo',
   'CanvasLayoutItem',
   'WidgetStateRecord',
+  'WidgetConfigRecord',
+  'ActionExecutionResult',
   'SandboxVerifyRequest',
   'WidgetVerifyResult',
 ]) {
@@ -50,4 +53,4 @@ for (const iface of [
   }
 }
 
-console.log('Schema sync check passed (8 schemas + TypeScript protocol types verified).');
+console.log(`Schema sync check passed (${requiredSchemas.length} schemas + TypeScript protocol types verified).`);

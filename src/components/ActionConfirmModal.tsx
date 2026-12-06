@@ -1,0 +1,89 @@
+import React from 'react';
+import type { ActionSpec, WidgetBundleDto } from '../generated/protocol';
+
+export interface PendingActionConfirm {
+  bundle: WidgetBundleDto;
+  action: ActionSpec;
+}
+
+interface ActionConfirmModalProps {
+  pending: PendingActionConfirm | null;
+  busy: boolean;
+  onConfirm: (pending: PendingActionConfirm) => Promise<void> | void;
+  onCancel: () => void;
+}
+
+export const ActionConfirmModal: React.FC<ActionConfirmModalProps> = ({
+  pending,
+  busy,
+  onConfirm,
+  onCancel,
+}) => {
+  if (!pending) return null;
+  const { bundle, action } = pending;
+
+  return (
+    <div className="modal-backdrop" onClick={busy ? undefined : onCancel}>
+      <div
+        className="modal-card action-confirm-modal"
+        role="alertdialog"
+        aria-modal="true"
+        aria-label={`确认执行 ${action.label}`}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="drawer-header">
+          <div>
+            <strong>确认执行操作</strong>
+            <div className="modal-subtitle">
+              卡片 <strong>{bundle.package.manifest.name}</strong> 声明此操作需要人工确认
+            </div>
+          </div>
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="取消操作"
+            disabled={busy}
+            onClick={onCancel}
+          >
+            ✕
+          </button>
+        </div>
+
+        <div className="action-confirm-detail">
+          <div className="action-confirm-row">
+            <span className="action-confirm-label">操作名称</span>
+            <strong>{action.label}</strong>
+          </div>
+          <div className="action-confirm-row">
+            <span className="action-confirm-label">请求方法</span>
+            <code className="action-method-badge">{(action.method ?? 'POST').toUpperCase()}</code>
+          </div>
+          <div className="action-confirm-url">
+            <code>{action.url}</code>
+          </div>
+        </div>
+
+        <div className="modal-hint">
+          请求将由 Rust 底座代理执行，严格校验 <code>permissions.network</code> 白名单并在后端安全注入 <code>{'{{secret:...}}'}</code> 请求头。
+        </div>
+
+        <div className="modal-footer-actions">
+          <span />
+          <div className="btn-row">
+            <button type="button" className="ghost-btn" onClick={onCancel} disabled={busy}>
+              取消
+            </button>
+            <button
+              type="button"
+              className="primary-btn"
+              disabled={busy}
+              onClick={() => void onConfirm(pending)}
+            >
+              {busy ? '执行中…' : '确认执行'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
