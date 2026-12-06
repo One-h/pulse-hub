@@ -293,31 +293,42 @@ function createNodeWorkerSandboxAdapter(): SandboxRuntimeAdapter {
       const worker = new NodeWorker(script, { eval: true, workerData: { kind, code, payload } });
       let settled = false;
       let execTimer: ReturnType<typeof setTimeout> | null = null;
-      const finish = (outcome: T) => {
+      const clearTimers = () => {
+        clearTimeout(startupTimer);
+        if (execTimer !== null) {
+          clearTimeout(execTimer);
+          execTimer = null;
+        }
+      };
+
+      const startupTimer = setTimeout(() => {
         if (settled) return;
         settled = true;
-        clearTimeout(startupTimer);
-        if (execTimer !== null) clearTimeout(execTimer);
+        clearTimers();
         void worker.terminate();
-        resolve(outcome);
-      };
-      const startupTimer = setTimeout(() => finish(onTimeout()), 1000);
+        resolve(onTimeout());
+      }, 2000);
 
-      worker.on('message', (msg: (T & { __started?: boolean }) | undefined) => {
+      worker.on('message', (msg: T & { __started?: boolean }) => {
         if (settled) return;
         if (msg && msg.__started) {
           clearTimeout(startupTimer);
           if (execTimer === null) {
-            execTimer = setTimeout(() => finish(onTimeout()), timeoutMs);
+            execTimer = setTimeout(() => {
+              if (settled) return;
+              settled = true;
+              clearTimers();
+              void worker.terminate();
+              resolve(onTimeout());
+            }, timeoutMs);
           }
           return;
         }
-        if (msg !== undefined) {
-          finish(msg);
-        }
+        settled = true;
+        clearTimers();
+        void worker.terminate();
+        resolve(msg);
       });
-
-      worker.on('error', () => finish(onTimeout()));
     });
 
   return {
