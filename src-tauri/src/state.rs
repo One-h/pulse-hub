@@ -135,6 +135,7 @@ pub struct AcpCreateSessionArgs {
     pub w: Option<u32>,
     pub h: Option<u32>,
     pub z_index: Option<i32>,
+    pub pinned: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -148,6 +149,7 @@ pub struct AcpUpdateSessionLayoutArgs {
     pub h: u32,
     pub visible: Option<bool>,
     pub z_index: Option<i32>,
+    pub pinned: Option<bool>,
 }
 
 #[derive(Deserialize)]

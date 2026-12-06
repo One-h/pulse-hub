@@ -7,6 +7,7 @@ import {
   WIDGET_FRAME_BORDER_PX,
   WIDGET_HEADER_HEIGHT,
 } from '../canvas-runtime/cardGeometry';
+import { computeNextPinnedViewportSlot, type ViewportDimensions } from '../canvas-runtime/pinnedLayout';
 import { snapToGrid } from '../canvas-runtime/Viewport';
 import type {
   CanvasLayoutItem,
@@ -196,12 +197,45 @@ export function computeNextWidgetLayout(
   defaultSize: WidgetSize,
   canvasId = 'default',
   hasActions = false,
+  defaultPinned = false,
+  viewportSize?: ViewportDimensions,
 ): CanvasLayoutItem {
+  const candidateChromeH = totalChromeHeight({
+    headerHeight: WIDGET_HEADER_HEIGHT,
+    actionBarHeight: hasActions ? WIDGET_ACTION_BAR_HEIGHT : 0,
+    borderPx: WIDGET_FRAME_BORDER_PX,
+  });
+
+  if (defaultPinned) {
+    const existingPinned = existingBundles
+      .filter((b) => b.package.manifest.id !== widgetId)
+      .map((b) => b.layout)
+      .filter((l): l is CanvasLayoutItem => Boolean(l && l.visible && l.pinned));
+    const slot = computeNextPinnedViewportSlot(
+      existingPinned,
+      defaultSize.w,
+      defaultSize.h,
+      { w: WIDGET_FRAME_BORDER_PX, h: candidateChromeH },
+      viewportSize,
+    );
+    return {
+      canvasId,
+      widgetId,
+      x: slot.x,
+      y: slot.y,
+      w: defaultSize.w,
+      h: defaultSize.h,
+      visible: true,
+      zIndex: slot.zIndex,
+      pinned: true,
+    };
+  }
+
   const occupied = existingBundles
     .filter((b) => b.package.manifest.id !== widgetId)
     .map((b) => {
       const l = b.layout;
-      if (!l || !l.visible) {
+      if (!l || !l.visible || l.pinned) {
         return null;
       }
       const box = computeRenderedBox(l, b.package);
@@ -219,11 +253,6 @@ export function computeNextWidgetLayout(
   const maxZ = occupied.reduce((acc, box) => Math.max(acc, box.zIndex), 0);
   const candidateCols = [CANVAS_SAFE_ORIGIN_X, 420, 780];
   const candidateW = defaultSize.w + WIDGET_FRAME_BORDER_PX;
-  const candidateChromeH = totalChromeHeight({
-    headerHeight: WIDGET_HEADER_HEIGHT,
-    actionBarHeight: hasActions ? WIDGET_ACTION_BAR_HEIGHT : 0,
-    borderPx: WIDGET_FRAME_BORDER_PX,
-  });
   const candidateH = defaultSize.h + candidateChromeH;
 
   for (let row = 0; row < 12; row++) {
@@ -247,6 +276,7 @@ export function computeNextWidgetLayout(
           h: defaultSize.h,
           visible: true,
           zIndex: maxZ + 1,
+          pinned: false,
         };
       }
     }
@@ -261,5 +291,6 @@ export function computeNextWidgetLayout(
     h: defaultSize.h,
     visible: true,
     zIndex: maxZ + 1,
+    pinned: false,
   };
 }

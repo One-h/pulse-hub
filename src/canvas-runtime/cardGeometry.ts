@@ -81,6 +81,7 @@ export function computeRenderedLayoutEntry(
     widgetId: layout.widgetId,
     visible: layout.visible,
     zIndex: layout.zIndex,
+    pinned: Boolean(layout.pinned),
     renderedBox: {
       x: layout.x,
       y: layout.y,

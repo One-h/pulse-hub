@@ -403,6 +403,7 @@ mod tests {
             notification_presets: vec![],
             i18n: None,
             allow_ai_read: true,
+            default_pinned: false,
         }
     }
 

@@ -171,7 +171,7 @@ export function loadPreviewLayoutsByCanvas(): Record<string, CanvasLayoutItem[]>
                 item !== null &&
                 typeof (item as CanvasLayoutItem).widgetId === 'string',
             )
-            .map((item) => ({ ...item, canvasId: cid }));
+            .map((item) => ({ ...item, canvasId: cid, pinned: Boolean(item.pinned) }));
         }
         return normalized;
       }
@@ -270,7 +270,7 @@ export function savePreviewWidgetAiRead(widgetId: string, allowAiRead: boolean):
 
 export function savePreviewLayout(item: CanvasLayoutItem): void {
   const canvasId = item.canvasId || 'default';
-  const normalized: CanvasLayoutItem = { ...item, canvasId };
+  const normalized: CanvasLayoutItem = { ...item, canvasId, pinned: Boolean(item.pinned) };
   const nextByCanvas = upsertCanvasLayoutMap(loadPreviewLayoutsByCanvas(), normalized);
   savePreviewLayoutsByCanvas(nextByCanvas);
   if (canvasId === 'default') {

@@ -674,6 +674,7 @@ mod tests {
                 h: 360,
                 visible: true,
                 z_index: 1,
+                pinned: false,
                 status: AcpSessionStatus::Running,
                 last_error: None,
                 model_id: None,

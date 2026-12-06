@@ -167,6 +167,7 @@ impl StateStore {
                 h INTEGER NOT NULL,
                 visible INTEGER NOT NULL DEFAULT 1,
                 z_index INTEGER NOT NULL DEFAULT 0,
+                pinned INTEGER NOT NULL DEFAULT 0,
                 status TEXT NOT NULL DEFAULT 'idle',
                 last_error TEXT,
                 model_id TEXT,
@@ -194,7 +195,7 @@ impl StateStore {
             ",
         )?;
 
-        // Migration-safe upgrade of acp_sessions table for runtime metadata, model/permission, archive & timeline fields
+        // Migration-safe upgrade of acp_sessions table for runtime metadata, model/permission, archive, timeline & pinned fields
         {
             let mut existing_cols = HashSet::new();
             let mut stmt = conn.prepare("PRAGMA table_info(acp_sessions)")?;
@@ -206,6 +207,7 @@ impl StateStore {
                 ("remote_session_id", "TEXT"),
                 ("model", "TEXT"),
                 ("archived", "INTEGER NOT NULL DEFAULT 0"),
+                ("pinned", "INTEGER NOT NULL DEFAULT 0"),
                 ("model_id", "TEXT"),
                 ("available_models_json", "TEXT NOT NULL DEFAULT '[]'"),
                 ("model_switch_supported", "INTEGER NOT NULL DEFAULT 1"),
@@ -237,16 +239,37 @@ impl StateStore {
             conn.execute("ALTER TABLE widgets ADD COLUMN view_html TEXT", [])?;
         }
 
+        // Migration-safe upgrade of acp_sessions table to add pinned column
+        let mut acp_has_pinned = false;
+        {
+            let mut stmt = conn.prepare("PRAGMA table_info(acp_sessions)")?;
+            let cols = stmt.query_map([], |r| r.get::<_, String>(1))?;
+            for col in cols {
+                if col? == "pinned" {
+                    acp_has_pinned = true;
+                }
+            }
+        }
+        if !acp_has_pinned {
+            conn.execute(
+                "ALTER TABLE acp_sessions ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0",
+                [],
+            )?;
+        }
+
         // Migration-safe creation/upgrade of canvas_layout with composite PRIMARY KEY (canvas_id, widget_id)
         let mut has_table = false;
         let mut has_canvas_id = false;
+        let mut has_pinned = false;
         {
             let mut stmt = conn.prepare("PRAGMA table_info(canvas_layout)")?;
             let cols = stmt.query_map([], |r| r.get::<_, String>(1))?;
             for col in cols {
                 has_table = true;
-                if col? == "canvas_id" {
-                    has_canvas_id = true;
+                match col?.as_str() {
+                    "canvas_id" => has_canvas_id = true,
+                    "pinned" => has_pinned = true,
+                    _ => {}
                 }
             }
         }
@@ -263,6 +286,7 @@ impl StateStore {
                     h INTEGER NOT NULL,
                     visible INTEGER NOT NULL DEFAULT 1,
                     z_index INTEGER NOT NULL DEFAULT 0,
+                    pinned INTEGER NOT NULL DEFAULT 0,
                     PRIMARY KEY (canvas_id, widget_id)
                 );
                 ",
@@ -281,13 +305,19 @@ impl StateStore {
                     h INTEGER NOT NULL,
                     visible INTEGER NOT NULL DEFAULT 1,
                     z_index INTEGER NOT NULL DEFAULT 0,
+                    pinned INTEGER NOT NULL DEFAULT 0,
                     PRIMARY KEY (canvas_id, widget_id)
                 );
-                INSERT INTO canvas_layout (canvas_id, widget_id, x, y, w, h, visible, z_index)
-                SELECT 'default', widget_id, x, y, w, h, visible, z_index FROM canvas_layout_legacy;
+                INSERT INTO canvas_layout (canvas_id, widget_id, x, y, w, h, visible, z_index, pinned)
+                SELECT 'default', widget_id, x, y, w, h, visible, z_index, 0 FROM canvas_layout_legacy;
                 DROP TABLE canvas_layout_legacy;
                 COMMIT;
                 ",
+            )?;
+        } else if !has_pinned {
+            conn.execute(
+                "ALTER TABLE canvas_layout ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0",
+                [],
             )?;
         }
 
@@ -631,15 +661,16 @@ impl StateStore {
         };
         let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
         conn.execute(
-            "INSERT INTO canvas_layout (canvas_id, widget_id, x, y, w, h, visible, z_index)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+            "INSERT INTO canvas_layout (canvas_id, widget_id, x, y, w, h, visible, z_index, pinned)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
              ON CONFLICT(canvas_id, widget_id) DO UPDATE SET
                x = excluded.x,
                y = excluded.y,
                w = excluded.w,
                h = excluded.h,
                visible = excluded.visible,
-               z_index = excluded.z_index",
+               z_index = excluded.z_index,
+               pinned = excluded.pinned",
             params![
                 canvas_id,
                 item.widget_id,
@@ -648,7 +679,8 @@ impl StateStore {
                 item.w,
                 item.h,
                 i32::from(item.visible),
-                item.z_index
+                item.z_index,
+                i32::from(item.pinned)
             ],
         )?;
         Ok(())
@@ -657,7 +689,7 @@ impl StateStore {
     pub fn list_layouts(&self) -> Result<Vec<CanvasLayoutItem>, BusError> {
         let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
         let mut stmt = conn.prepare(
-            "SELECT canvas_id, widget_id, x, y, w, h, visible, z_index
+            "SELECT canvas_id, widget_id, x, y, w, h, visible, z_index, pinned
              FROM canvas_layout
              ORDER BY canvas_id ASC, z_index ASC",
         )?;
@@ -671,6 +703,7 @@ impl StateStore {
                 h: r.get(5)?,
                 visible: r.get::<_, i32>(6)? != 0,
                 z_index: r.get(7)?,
+                pinned: r.get::<_, i32>(8)? != 0,
             })
         })?;
         let mut out = Vec::new();
@@ -691,7 +724,7 @@ impl StateStore {
         };
         let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
         let mut stmt = conn.prepare(
-            "SELECT canvas_id, widget_id, x, y, w, h, visible, z_index
+            "SELECT canvas_id, widget_id, x, y, w, h, visible, z_index, pinned
              FROM canvas_layout
              WHERE canvas_id = ?1
              ORDER BY z_index ASC",
@@ -706,6 +739,7 @@ impl StateStore {
                 h: r.get(5)?,
                 visible: r.get::<_, i32>(6)? != 0,
                 z_index: r.get(7)?,
+                pinned: r.get::<_, i32>(8)? != 0,
             })
         })?;
         let mut out = Vec::new();
@@ -774,10 +808,11 @@ impl StateStore {
             archived_at,
             created_at: r.get(24)?,
             updated_at: r.get(25)?,
+            pinned: r.get::<_, i32>(26)? != 0,
         })
     }
 
-    const ACP_SESSION_COLUMNS: &'static str = "session_id, canvas_id, title, engine, command, args_json, cwd, remote_session_id, model, archived, x, y, w, h, visible, z_index, status, last_error, model_id, available_models_json, model_switch_supported, permission_mode, timeline_json, archived_at, created_at, updated_at";
+    const ACP_SESSION_COLUMNS: &'static str = "session_id, canvas_id, title, engine, command, args_json, cwd, remote_session_id, model, archived, x, y, w, h, visible, z_index, status, last_error, model_id, available_models_json, model_switch_supported, permission_mode, timeline_json, archived_at, created_at, updated_at, pinned";
 
     pub fn upsert_acp_session(&self, record: &AcpSessionCardRecord) -> Result<(), BusError> {
         record.validate()?;
@@ -797,11 +832,11 @@ impl StateStore {
             "INSERT INTO acp_sessions (
                 session_id, canvas_id, title, engine, command, args_json, cwd,
                 remote_session_id, model, archived,
-                x, y, w, h, visible, z_index, status, last_error,
+                x, y, w, h, visible, z_index, pinned, status, last_error,
                 model_id, available_models_json, model_switch_supported,
                 permission_mode, timeline_json, archived_at,
                 created_at, updated_at
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26)
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27)
              ON CONFLICT(session_id) DO UPDATE SET
                canvas_id = excluded.canvas_id,
                title = excluded.title,
@@ -818,6 +853,7 @@ impl StateStore {
                h = excluded.h,
                visible = excluded.visible,
                z_index = excluded.z_index,
+               pinned = excluded.pinned,
                status = excluded.status,
                last_error = excluded.last_error,
                model_id = excluded.model_id,
@@ -844,6 +880,7 @@ impl StateStore {
                 record.h,
                 i32::from(record.visible),
                 record.z_index,
+                i32::from(record.pinned),
                 record.status.as_str(),
                 record.last_error,
                 effective_model_id,
@@ -919,8 +956,8 @@ impl StateStore {
         let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
         let affected = conn.execute(
             "UPDATE acp_sessions
-             SET canvas_id = ?1, x = ?2, y = ?3, w = ?4, h = ?5, visible = ?6, z_index = ?7, updated_at = ?8
-             WHERE session_id = ?9",
+             SET canvas_id = ?1, x = ?2, y = ?3, w = ?4, h = ?5, visible = ?6, z_index = ?7, pinned = ?8, updated_at = ?9
+             WHERE session_id = ?10",
             params![
                 cid,
                 layout.x,
@@ -929,6 +966,7 @@ impl StateStore {
                 layout.h,
                 i32::from(layout.visible),
                 layout.z_index,
+                i32::from(layout.pinned),
                 updated_at,
                 layout.widget_id
             ],
@@ -1815,6 +1853,7 @@ mod tests {
                 notification_presets: vec![],
                 i18n: None,
                 allow_ai_read: true,
+                default_pinned: false,
             },
             logic_js: None,
             view_js: "export function render() { return false; }".into(),
@@ -1860,6 +1899,121 @@ mod tests {
         assert_eq!(layouts[0].widget_id, "com.pulsehub.pulse-radar");
         assert_eq!(layouts[0].x, 42.0);
         assert_eq!(layouts[0].y, 84.0);
+        assert!(!layouts[0].pinned);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn migrates_pre_pinned_canvas_layout_and_acp_sessions_and_persists_pinned_across_reopen() {
+        let dir =
+            std::env::temp_dir().join(format!("pulse-hub-pinned-migration-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let db_path = dir.join("pre-pinned.sqlite");
+        let _ = std::fs::remove_file(&db_path);
+
+        {
+            let legacy_conn = Connection::open(&db_path).expect("open legacy db");
+            legacy_conn
+                .execute_batch(
+                    "
+                    CREATE TABLE canvas_layout (
+                        canvas_id TEXT NOT NULL DEFAULT 'default',
+                        widget_id TEXT NOT NULL,
+                        x REAL NOT NULL,
+                        y REAL NOT NULL,
+                        w INTEGER NOT NULL,
+                        h INTEGER NOT NULL,
+                        visible INTEGER NOT NULL DEFAULT 1,
+                        z_index INTEGER NOT NULL DEFAULT 0,
+                        PRIMARY KEY (canvas_id, widget_id)
+                    );
+                    INSERT INTO canvas_layout (canvas_id, widget_id, x, y, w, h, visible, z_index)
+                    VALUES ('default', 'com.pulsehub.agent-radar', 24.0, 80.0, 440, 480, 1, 3);
+                    CREATE TABLE acp_sessions (
+                        session_id TEXT PRIMARY KEY,
+                        canvas_id TEXT NOT NULL DEFAULT 'default',
+                        title TEXT NOT NULL,
+                        engine TEXT NOT NULL,
+                        command TEXT,
+                        args_json TEXT NOT NULL DEFAULT '[]',
+                        cwd TEXT NOT NULL,
+                        x REAL NOT NULL,
+                        y REAL NOT NULL,
+                        w INTEGER NOT NULL,
+                        h INTEGER NOT NULL,
+                        visible INTEGER NOT NULL DEFAULT 1,
+                        z_index INTEGER NOT NULL DEFAULT 0,
+                        status TEXT NOT NULL DEFAULT 'idle',
+                        last_error TEXT,
+                        created_at INTEGER NOT NULL,
+                        updated_at INTEGER NOT NULL
+                    );
+                    INSERT INTO acp_sessions (
+                        session_id, canvas_id, title, engine, command, args_json, cwd,
+                        x, y, w, h, visible, z_index, status, last_error, created_at, updated_at
+                    ) VALUES (
+                        'acp-legacy', 'default', 'Claude · repo', 'claude', NULL, '[]', '/tmp/repo',
+                        80.0, 120.0, 360, 280, 1, 1, 'idle', NULL, 1000, 1000
+                    );
+                    ",
+                )
+                .expect("seed pre-pinned schema");
+        }
+
+        {
+            let store = StateStore::open_file(&db_path).expect("open migrated store");
+            let layouts = store
+                .list_layouts_for_canvas(DEFAULT_CANVAS_ID)
+                .expect("list migrated layouts");
+            assert_eq!(layouts.len(), 1);
+            assert!(!layouts[0].pinned);
+
+            let session = store
+                .get_acp_session("acp-legacy")
+                .expect("get acp")
+                .expect("exists");
+            assert!(!session.pinned);
+
+            store
+                .upsert_layout(&CanvasLayoutItem {
+                    pinned: true,
+                    ..layouts[0].clone()
+                })
+                .expect("pin layout");
+            store
+                .update_acp_session_layout(
+                    &CanvasLayoutItem {
+                        canvas_id: DEFAULT_CANVAS_ID.into(),
+                        widget_id: "acp-legacy".into(),
+                        x: 40.0,
+                        y: 90.0,
+                        w: 360,
+                        h: 280,
+                        visible: true,
+                        z_index: 2,
+                        pinned: true,
+                    },
+                    2000,
+                )
+                .expect("pin acp session");
+        }
+
+        let reopened = StateStore::open_file(&db_path).expect("reopen migrated store");
+        let persisted_layout = reopened
+            .list_layouts_for_canvas(DEFAULT_CANVAS_ID)
+            .expect("list reopened layouts");
+        assert!(persisted_layout[0].pinned);
+        assert_eq!(persisted_layout[0].x, 24.0);
+        assert_eq!(persisted_layout[0].y, 80.0);
+
+        let persisted_acp = reopened
+            .get_acp_session("acp-legacy")
+            .expect("get reopened acp")
+            .expect("exists");
+        assert!(persisted_acp.pinned);
+        assert_eq!(persisted_acp.x, 40.0);
+        assert_eq!(persisted_acp.y, 90.0);
 
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -1991,6 +2145,7 @@ mod tests {
                 h: 180,
                 visible: true,
                 z_index: 1,
+                pinned: false,
             })
             .expect("layout default w1");
         store
@@ -2003,6 +2158,7 @@ mod tests {
                 h: 180,
                 visible: true,
                 z_index: 2,
+                pinned: false,
             })
             .expect("layout default w2");
         store
@@ -2015,6 +2171,7 @@ mod tests {
                 h: 220,
                 visible: true,
                 z_index: 1,
+                pinned: false,
             })
             .expect("layout dev-ops w2");
 
@@ -2125,6 +2282,7 @@ mod tests {
                 notification_presets: vec![],
                 i18n: None,
                 allow_ai_read: true,
+                default_pinned: false,
             },
             logic_js: None,
             view_js: String::new(),
@@ -2164,6 +2322,7 @@ mod tests {
             h: 280,
             visible: true,
             z_index: 1,
+            pinned: false,
             status: AcpSessionStatus::Idle,
             last_error: None,
             model_id: None,
@@ -2192,6 +2351,7 @@ mod tests {
             h: 300,
             visible: true,
             z_index: 2,
+            pinned: true,
             status: AcpSessionStatus::Waiting,
             last_error: None,
             model_id: Some("gpt-5-codex".into()),
@@ -2234,6 +2394,7 @@ mod tests {
                     h: 320,
                     visible: true,
                     z_index: 5,
+                    pinned: true,
                 },
                 2000
             )
@@ -2245,6 +2406,7 @@ mod tests {
         assert_eq!(reloaded_a.x, 200.0);
         assert_eq!(reloaded_a.w, 400);
         assert_eq!(reloaded_a.z_index, 5);
+        assert!(reloaded_a.pinned);
 
         assert!(store
             .update_acp_session_status("acp-a", AcpSessionStatus::Error, Some("boom"), 2500)

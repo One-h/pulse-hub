@@ -14,10 +14,21 @@ import {
   isDblClickInteractiveTarget,
   type AcpSessionRuntimeState,
 } from '../canvas-runtime/acpSessionTimeline';
+import {
+  WIDGET_FRAME_BORDER_PX,
+  WIDGET_HEADER_HEIGHT,
+} from '../canvas-runtime/cardGeometry';
+import {
+  clampPinnedPosition,
+  type PinnedSafeInsets,
+  type ViewportDimensions,
+} from '../canvas-runtime/pinnedLayout';
 import { useI18n } from '../i18n';
 import { AcpSessionControls } from './AcpSessionControls';
 import { AcpTimelineView } from './AcpTimelineView';
+import { PinToggleButton } from './PinToggleButton';
 import '../styles/acp-session-card.css';
+import '../styles/pinned-cards.css';
 
 export interface AcpSessionCardProps {
   session: AcpSessionCardRecord;
@@ -44,6 +55,11 @@ export interface AcpSessionCardProps {
   onChangePermissionMode?: (sessionId: string, mode: AcpPermissionMode) => void | Promise<void>;
   onRunQueuedPrompt?: (sessionId: string, index: number) => void | Promise<void>;
   onRemoveQueuedPrompt: (sessionId: string, index: number) => void;
+  onTogglePin?: (sessionId: string) => void;
+  pinnedViewportBounds?: {
+    viewportSize: ViewportDimensions;
+    insets?: Partial<PinnedSafeInsets>;
+  };
   cardRefCallback?: (id: string, el: HTMLDivElement | null) => void;
 }
 
@@ -68,14 +84,28 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = ({
   onChangePermissionMode,
   onRunQueuedPrompt,
   onRemoveQueuedPrompt,
+  onTogglePin,
+  pinnedViewportBounds,
   cardRefCallback,
 }) => {
   const isDragged = Boolean(dragPreview?.ids.has(session.sessionId));
   const isResizing = resizingPreview?.id === session.sessionId;
+  const isPinned = Boolean(session.pinned);
   const displayW = isResizing && resizingPreview ? resizingPreview.w : session.w;
   const displayH = isResizing && resizingPreview ? resizingPreview.h : session.h;
-  const displayX = isDragged && dragPreview ? session.x + dragPreview.dx : session.x;
-  const displayY = isDragged && dragPreview ? session.y + dragPreview.dy : session.y;
+  const clampedOrigin =
+    isPinned && pinnedViewportBounds
+      ? clampPinnedPosition(
+          session.x,
+          session.y,
+          session.w,
+          session.h + WIDGET_HEADER_HEIGHT + WIDGET_FRAME_BORDER_PX,
+          pinnedViewportBounds.viewportSize,
+          pinnedViewportBounds.insets,
+        )
+      : { x: session.x, y: session.y };
+  const displayX = isDragged && dragPreview ? clampedOrigin.x + dragPreview.dx : clampedOrigin.x;
+  const displayY = isDragged && dragPreview ? clampedOrigin.y + dragPreview.dy : clampedOrigin.y;
 
   const { resolvedLocale, t } = useI18n();
   const s = t.acpSession;
@@ -86,6 +116,7 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = ({
   const dirName = extractCwdName(session.cwd);
   const defaultTitle = deriveDefaultAcpCardTitle(session.engine, session.cwd, resolvedLocale);
   const customTitle = session.title && session.title !== defaultTitle ? session.title : null;
+  const cardAriaTitle = customTitle || defaultTitle;
 
   return (
     <div
@@ -94,6 +125,7 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = ({
         'widget-frame',
         'acp-session-card',
         `acp-status-${effectiveStatus}`,
+        isPinned ? 'widget-frame-pinned' : '',
         isDragged ? 'dragging' : '',
         isResizing ? 'widget-frame-resizing' : '',
         isSelected ? 'widget-frame-selected' : '',
@@ -102,6 +134,7 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = ({
         .filter(Boolean)
         .join(' ')}
       data-session-id={session.sessionId}
+      data-pinned={isPinned ? 'true' : 'false'}
       data-canvas-id={session.canvasId}
       data-active-canvas-id={activeCanvasId ?? session.canvasId}
       data-acp-status={effectiveStatus}
@@ -155,6 +188,15 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = ({
           >
             {s.focusBtn}
           </button>
+          {onTogglePin && (
+            <PinToggleButton
+              cardId={session.sessionId}
+              pinned={isPinned}
+              title={isPinned ? s.unpinCardTitle : s.pinCardTitle}
+              ariaLabel={isPinned ? s.unpinCardAria(cardAriaTitle) : s.pinCardAria(cardAriaTitle)}
+              onToggle={onTogglePin}
+            />
+          )}
           <button
             type="button"
             className="mini-btn mini-btn-danger"

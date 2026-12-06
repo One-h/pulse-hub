@@ -88,6 +88,7 @@ export interface WidgetManifest {
   notificationPresets?: NotificationPreset[];
   i18n?: Record<string, WidgetLocaleBundle>;
   allowAiRead?: boolean;
+  defaultPinned?: boolean;
 }
 
 export interface WidgetPackage {
@@ -119,6 +120,7 @@ export interface CanvasLayoutItem {
   h: number;
   visible: boolean;
   zIndex: number;
+  pinned?: boolean;
 }
 
 export interface CardChromeMetrics {
@@ -149,6 +151,7 @@ export interface RenderedLayoutEntry {
   widgetId: string;
   visible: boolean;
   zIndex: number;
+  pinned?: boolean;
   renderedBox: RenderedBox;
   chrome: CardChromeMetrics;
 }
@@ -581,6 +584,7 @@ export interface AcpSessionCardRecord {
   h: number;
   visible: boolean;
   zIndex: number;
+  pinned?: boolean;
   status: AcpSessionStatus;
   lastError?: string | null;
   modelId?: string | null;

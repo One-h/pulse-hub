@@ -396,6 +396,7 @@ async fn e2e_widget_verify_captures_malicious_and_runtime_errors_then_passes_fix
             notification_presets: vec![],
             i18n: None,
             allow_ai_read: true,
+            default_pinned: false,
         },
         logic_js: Some(
             "export function onEvent(e, s) { const h = Array.isArray(s.history) ? s.history.slice(-10) : []; h.push(e.payload?.value ?? 0); return { value: e.payload?.value ?? 0, history: h }; }".into(),
@@ -745,6 +746,7 @@ async fn e2e_mcp_canvas_context_executes_builtin_to_context_over_ws_worker_bridg
                 h: 220,
                 visible: true,
                 z_index: idx as i32,
+                pinned: false,
             })
             .expect("seed layout");
     }
@@ -1355,6 +1357,7 @@ async fn e2e_card_ai_action_acp_executes_in_cwd_streams_and_supports_cancel() {
         notification_presets: vec![],
         i18n: None,
         allow_ai_read: true,
+        default_pinned: false,
     };
     let pkg = WidgetPackage {
         manifest: manifest.clone(),
@@ -1545,6 +1548,7 @@ async fn e2e_acp_pool_switches_models_gracefully_and_enforces_permission_modes()
             w: 440,
             h: 520,
             z_index: 1,
+            pinned: false,
             visible: true,
             status: AcpSessionStatus::Idle,
             last_error: None,
@@ -1576,6 +1580,7 @@ async fn e2e_acp_pool_switches_models_gracefully_and_enforces_permission_modes()
             w: 440,
             h: 520,
             z_index: 2,
+            pinned: false,
             visible: true,
             status: AcpSessionStatus::Idle,
             last_error: None,
@@ -1867,6 +1872,7 @@ rl.on('line', (line) => {
                 w: 440,
                 h: 520,
                 z_index: 3,
+                pinned: false,
                 visible: true,
                 status: AcpSessionStatus::Idle,
                 last_error: None,
@@ -2201,6 +2207,7 @@ rl.on('line', async (line) => {
                 h: 320,
                 visible: true,
                 z_index: 1,
+                pinned: false,
                 status: AcpSessionStatus::Idle,
                 last_error: None,
                 created_at: 1000,
