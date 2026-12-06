@@ -27,6 +27,37 @@ import { SvgCard } from './SvgCard';
 
 const EMPTY_STATE: Record<string, unknown> = {};
 
+/**
+ * Determine whether a pointerdown target represents the empty canvas background
+ * rather than an interactive widget card or its controls.
+ */
+export function isCanvasPanTarget(
+  target: EventTarget | null,
+  currentTarget: EventTarget | null,
+): boolean {
+  if (!target) return false;
+  if (target === currentTarget) return true;
+  const candidate = target as { classList?: { contains?: (token: string) => boolean } };
+  if (typeof candidate.classList?.contains === 'function') {
+    return (
+      candidate.classList.contains('hybrid-canvas-root') ||
+      candidate.classList.contains('hybrid-canvas-stage')
+    );
+  }
+  return false;
+}
+
+function releasePointerCaptureSafely(el: HTMLElement | null, pointerId: number): void {
+  if (!el || typeof el.releasePointerCapture !== 'function') return;
+  try {
+    if (typeof el.hasPointerCapture !== 'function' || el.hasPointerCapture(pointerId)) {
+      el.releasePointerCapture(pointerId);
+    }
+  } catch {
+    // Ignore if pointer capture was already released
+  }
+}
+
 export interface PulseSignal {
   id: number;
   widgetId: string;
@@ -89,7 +120,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
       ? { width: window.innerWidth, height: window.innerHeight }
       : { width: 1280, height: 800 },
   );
-  const [panning, setPanning] = useState<{ x: number; y: number } | null>(null);
+  const [panning, setPanning] = useState(false);
   const [dragging, setDragging] = useState<{
     id: string;
     startX: number;
@@ -111,8 +142,10 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
     zIndex: number;
   } | null>(null);
 
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const bgCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const pendingLayoutRef = useRef<CanvasLayoutItem | null>(null);
+  const panPointerRef = useRef<{ pointerId: number; x: number; y: number } | null>(null);
   const onLayoutChangeRef = useRef(onLayoutChange);
   onLayoutChangeRef.current = onLayoutChange;
   const scaleRef = useRef(viewport.scale);
@@ -133,15 +166,28 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   }, [activeEdge, edgeAutoAdapt, onViewportChange]);
 
   useEffect(() => {
+    const activePan = panPointerRef.current;
+    if (activePan) {
+      releasePointerCaptureSafely(rootRef.current, activePan.pointerId);
+    }
     pendingLayoutRef.current = null;
+    panPointerRef.current = null;
     setDragging(null);
     setResizing(null);
-    setPanning(null);
+    setPanning(false);
   }, [activeCanvasId]);
 
   // Track active drag / resize / pan on window so fast pointer movements never lose capture
   useEffect(() => {
     if (!dragging && !resizing && !panning) return;
+
+    const releasePanCapture = () => {
+      const activePan = panPointerRef.current;
+      if (activePan) {
+        releasePointerCaptureSafely(rootRef.current, activePan.pointerId);
+      }
+      panPointerRef.current = null;
+    };
 
     const handleMove = (e: PointerEvent) => {
       const scale = scaleRef.current;
@@ -188,18 +234,36 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
         return;
       }
 
-      if (panning) {
-        onViewportChange((prev) => panViewport(prev, e.clientX - panning.x, e.clientY - panning.y));
-        setPanning({ x: e.clientX, y: e.clientY });
+      const activePan = panPointerRef.current;
+      if (panning && activePan) {
+        if (typeof e.pointerId === 'number' && e.pointerId !== activePan.pointerId) {
+          return;
+        }
+        const dx = e.clientX - activePan.x;
+        const dy = e.clientY - activePan.y;
+        panPointerRef.current = { pointerId: activePan.pointerId, x: e.clientX, y: e.clientY };
+        if (dx !== 0 || dy !== 0) {
+          onViewportChange((prev) => panViewport(prev, dx, dy));
+        }
       }
     };
 
-    const handleUp = () => {
+    const handleUp = (e: PointerEvent) => {
+      const activePan = panPointerRef.current;
+      if (
+        panning &&
+        activePan &&
+        typeof e.pointerId === 'number' &&
+        e.pointerId !== activePan.pointerId
+      ) {
+        return;
+      }
       if (pendingLayoutRef.current) {
         onLayoutChangeRef.current(pendingLayoutRef.current, { persist: true });
         pendingLayoutRef.current = null;
       }
-      setPanning(null);
+      releasePanCapture();
+      setPanning(false);
       setDragging(null);
       setResizing(null);
     };
@@ -353,11 +417,28 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
 
   return (
     <div
-      className={`hybrid-canvas-root ${isInteracting ? 'canvas-interacting' : ''}`}
+      ref={rootRef}
+      className={`hybrid-canvas-root${isInteracting ? ' canvas-interacting' : ''}${panning ? ' canvas-panning' : ''}`}
       onWheel={handleWheel}
       onPointerDown={(e) => {
-        if (e.target === e.currentTarget) {
-          setPanning({ x: e.clientX, y: e.clientY });
+        if (typeof e.button === 'number' && e.button !== 0) return;
+        if (!isCanvasPanTarget(e.target, e.currentTarget)) return;
+        e.preventDefault();
+        if (typeof e.currentTarget.setPointerCapture === 'function') {
+          try {
+            e.currentTarget.setPointerCapture(e.pointerId);
+          } catch {
+            // Synthetic test events may not have an active browser pointerId
+          }
+        }
+        panPointerRef.current = { pointerId: e.pointerId, x: e.clientX, y: e.clientY };
+        setPanning(true);
+      }}
+      onLostPointerCapture={(e) => {
+        const activePan = panPointerRef.current;
+        if (activePan && e.pointerId === activePan.pointerId) {
+          panPointerRef.current = null;
+          setPanning(false);
         }
       }}
     >
