@@ -18,6 +18,10 @@ pub const CLOUD_METADATA_HOST: &str = "169.254.169.254";
 /// Default canvas workspace identifier.
 pub const DEFAULT_CANVAS_ID: &str = "default";
 
+pub fn default_canvas_id() -> String {
+    DEFAULT_CANVAS_ID.to_string()
+}
+
 /// Default cross-platform global hotkey for showing/hiding Pulse Hub.
 pub const DEFAULT_GLOBAL_HOTKEY: &str = "CommandOrControl+Shift+P";
 
@@ -106,10 +110,6 @@ fn default_post() -> String {
 
 fn default_true() -> bool {
     true
-}
-
-fn default_canvas_id() -> String {
-    DEFAULT_CANVAS_ID.to_string()
 }
 
 fn default_global_hotkey() -> String {

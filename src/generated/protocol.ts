@@ -70,7 +70,7 @@ export interface CanvasInfo {
 }
 
 export interface CanvasLayoutItem {
-  canvasId?: string;
+  canvasId: string;
   widgetId: string;
   x: number;
   y: number;

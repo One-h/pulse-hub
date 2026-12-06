@@ -144,6 +144,27 @@ pub fn switch_canvas(app: AppHandle, canvas_id: String) -> Result<DesktopSetting
 }
 
 #[tauri::command]
+pub fn remove_widget_from_canvas(
+    ctx: State<'_, AppContext>,
+    canvas_id: String,
+    widget_id: String,
+) -> Result<bool, String> {
+    let removed = ctx
+        .bus
+        .store()
+        .remove_layout_from_canvas(&canvas_id, &widget_id)
+        .map_err(|e| e.to_string())?;
+    if removed {
+        ctx.bus.publish(
+            "hub.layout.updated",
+            json!({ "canvasId": canvas_id, "widgetId": widget_id, "removed": true }),
+            "ui:canvas.remove_widget",
+        );
+    }
+    Ok(removed)
+}
+
+#[tauri::command]
 pub fn list_widgets_with_state(
     ctx: State<'_, AppContext>,
     canvas_id: Option<String>,
@@ -319,6 +340,7 @@ pub fn preview_widget_zip(bytes: Vec<u8>) -> Result<WidgetPackage, String> {
 pub fn import_widget_zip(
     ctx: State<'_, AppContext>,
     bytes: Vec<u8>,
+    canvas_id: Option<String>,
 ) -> Result<WidgetPackage, String> {
     let pkg = WidgetPackage::import_zip_bytes(&bytes).map_err(|e| e.to_string())?;
     write_widget_to_disk(&ctx.widgets_dir, &pkg)?;
@@ -326,6 +348,38 @@ pub fn import_widget_zip(
         .store()
         .upsert_widget(&pkg, EventBus::now_ms())
         .map_err(|e| e.to_string())?;
+    let cid = canvas_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(DEFAULT_CANVAS_ID);
+    let existing_layouts = ctx
+        .bus
+        .store()
+        .list_layouts_for_canvas(cid)
+        .map_err(|e| e.to_string())?;
+    if !existing_layouts
+        .iter()
+        .any(|l| l.widget_id == pkg.manifest.id)
+    {
+        let idx = existing_layouts.len();
+        let next_z = existing_layouts
+            .iter()
+            .map(|l| l.z_index)
+            .max()
+            .unwrap_or(0)
+            + 1;
+        let _ = ctx.bus.store().upsert_layout(&CanvasLayoutItem {
+            canvas_id: cid.to_string(),
+            widget_id: pkg.manifest.id.clone(),
+            x: 60.0 + (idx % 3) as f64 * 360.0,
+            y: 80.0 + (idx / 3) as f64 * 240.0,
+            w: pkg.manifest.default_size.w,
+            h: pkg.manifest.default_size.h,
+            visible: true,
+            z_index: next_z,
+        });
+    }
     ctx.bus
         .schedule_widget_sources(&pkg)
         .map_err(|e| e.to_string())?;

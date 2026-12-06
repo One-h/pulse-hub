@@ -45,10 +45,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ),
     ];
 
+    let count = schemas.len();
     for (name, content) in schemas {
         fs::write(out_dir.join(name), format!("{content}\n"))?;
     }
 
-    println!("Exported {} schemas to {}", 7, out_dir.display());
+    println!("Exported {count} schemas to {}", out_dir.display());
     Ok(())
 }

@@ -48,4 +48,4 @@ for (const iface of [
   }
 }
 
-console.log('Schema sync check passed (7 schemas + TypeScript protocol types verified).');
+console.log(`Schema sync check passed (${requiredSchemas.length} schemas + TypeScript protocol types verified).`);

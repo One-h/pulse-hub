@@ -12,6 +12,7 @@ export function computeAutoLayout(
   bundles: WidgetBundleDto[],
   strategy: AutoLayoutStrategy,
   columns?: number,
+  canvasId = 'default',
 ): CanvasLayoutItem[] {
   if (bundles.length === 0) return [];
   const cols = Math.max(1, columns ?? (bundles.length <= 2 ? bundles.length : 3));
@@ -22,6 +23,7 @@ export function computeAutoLayout(
     const pw = Math.max(primary.defaultSize.w, 460);
     const ph = Math.max(primary.defaultSize.h, 280);
     out.push({
+      canvasId,
       widgetId: primary.id,
       x: ORIGIN_X,
       y: ORIGIN_Y,
@@ -36,6 +38,7 @@ export function computeAutoLayout(
       const m = bundles[i].package.manifest;
       const y = snapToGrid(curY);
       out.push({
+        canvasId,
         widgetId: m.id,
         x: sideX,
         y,
@@ -63,6 +66,7 @@ export function computeAutoLayout(
       const y = snapToGrid(colY[targetCol]);
       colY[targetCol] = y + m.defaultSize.h + HEADER_H + GAP;
       return {
+        canvasId,
         widgetId: m.id,
         x,
         y,
@@ -94,6 +98,7 @@ export function computeAutoLayout(
     let y = ORIGIN_Y + r * GAP;
     for (let i = 0; i < r; i++) y += rowHeights[i];
     return {
+      canvasId,
       widgetId: m.id,
       x: snapToGrid(x),
       y: snapToGrid(y),

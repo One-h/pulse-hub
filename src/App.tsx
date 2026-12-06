@@ -5,6 +5,7 @@ import { computeAutoLayout, type AutoLayoutStrategy } from './canvas-runtime/Aut
 import { globalCanvasWorkerPool } from './canvas-runtime/CanvasWorkerPool';
 import { runLogicInSandbox } from './canvas-runtime/WorkerHost';
 import { AcpDrawer } from './components/AcpDrawer';
+import { CanvasSwitcher } from './components/CanvasSwitcher';
 import { HybridCanvas, type PulseSignal } from './components/HybridCanvas';
 import { SettingsModal } from './components/SettingsModal';
 import {
@@ -75,6 +76,7 @@ export const App: React.FC = () => {
   useEffect(() => {
     desktopSettingsRef.current = desktopSettings;
   }, [desktopSettings]);
+  const activeCanvasId = desktopSettings.activeCanvasId;
 
   const [hotkeyRegistered, setHotkeyRegistered] = useState(false);
   const [hotkeyError, setHotkeyError] = useState<string | null>(null);
@@ -156,6 +158,10 @@ export const App: React.FC = () => {
     try {
       const list = await invoke<CanvasInfo[]>('list_canvases');
       setCanvases(list);
+      if (!list.some((c) => c.id === desktopSettingsRef.current.activeCanvasId)) {
+        const fallback = list[0]?.id ?? 'default';
+        setDesktopSettings((prev) => ({ ...prev, activeCanvasId: fallback }));
+      }
     } catch (err) {
       showToast(`加载画布失败：${err instanceof Error ? err.message : String(err)}`);
     }
@@ -187,11 +193,12 @@ export const App: React.FC = () => {
     [demoLayoutsByCanvas, showToast],
   );
 
+  // Sync demo preview bundles whenever activeCanvasId or demo layouts change
   useEffect(() => {
     if (!isTauriRuntime()) {
-      setBundles(buildDemoBundles(desktopSettings.activeCanvasId, demoLayoutsByCanvas));
+      setBundles(buildDemoBundles(activeCanvasId, demoLayoutsByCanvas));
     }
-  }, [desktopSettings.activeCanvasId, demoLayoutsByCanvas]);
+  }, [activeCanvasId, demoLayoutsByCanvas]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -387,11 +394,12 @@ export const App: React.FC = () => {
     if (!clean) return;
     if (!isTauriRuntime()) {
       const id = `canvas-${Date.now().toString(36)}`;
-      const created: CanvasInfo = { id, name: clean, sortOrder: canvases.length };
+      const nextOrder = canvases.reduce((max, c) => Math.max(max, c.sortOrder), 0) + 1;
+      const created: CanvasInfo = { id, name: clean, sortOrder: nextOrder };
       setCanvases((prev) => [...prev, created]);
       setDemoLayoutsByCanvas((prev) => ({ ...prev, [id]: [] }));
       setDesktopSettings((prev) => ({ ...prev, activeCanvasId: id }));
-      showToast(`已新建画布：${clean}`);
+      showToast(`已创建画布「${clean}」`);
       return;
     }
 
@@ -404,32 +412,111 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleDeleteCanvas = async (canvasId: string) => {
+  const handleRenameCanvas = async (canvasId: string, name: string) => {
+    const clean = name.trim();
+    if (!clean) return;
     if (!isTauriRuntime()) {
-      if (canvasId === 'default') return;
-      setCanvases((prev) => prev.filter((c) => c.id !== canvasId));
-      if (desktopSettings.activeCanvasId === canvasId) {
-        setDesktopSettings((prev) => ({ ...prev, activeCanvasId: 'default' }));
-      }
-      showToast('已删除自定义画布');
+      setCanvases((prev) => prev.map((c) => (c.id === canvasId ? { ...c, name: clean } : c)));
+      showToast(`已重命名画布为「${clean}」`);
       return;
     }
+    try {
+      await invoke('rename_canvas', { id: canvasId, name: clean });
+      await loadCanvases();
+      showToast(`已重命名画布为「${clean}」`);
+    } catch (err) {
+      showToast(`重命名失败：${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
 
+  const handleDeleteCanvas = async (canvasId: string) => {
+    if (canvasId === 'default') return;
+    const target = canvases.find((c) => c.id === canvasId);
+    if (!isTauriRuntime()) {
+      setCanvases((prev) => prev.filter((c) => c.id !== canvasId));
+      setDemoLayoutsByCanvas((prev) => {
+        const next = { ...prev };
+        delete next[canvasId];
+        return next;
+      });
+      if (activeCanvasId === canvasId) {
+        setDesktopSettings((prev) => ({ ...prev, activeCanvasId: 'default' }));
+      }
+      showToast(`已删除画布「${target?.name ?? canvasId}」`);
+      return;
+    }
+    const ok = window.confirm(`确认删除画布「${target?.name ?? canvasId}」？（不会删除已安装的卡片插件）`);
+    if (!ok) return;
     try {
       await invoke('delete_canvas', { id: canvasId });
       await loadCanvases();
       const dto = await refreshDesktopState();
       await loadWidgets(dto?.settings.activeCanvasId ?? 'default');
-      showToast('已删除自定义画布');
+      showToast(`已删除画布「${target?.name ?? canvasId}」`);
     } catch (err) {
       showToast(`删除画布失败：${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
+
+  const handleAddWidgetToCanvas = async (widgetId: string) => {
+    const bundle = bundles.find((b) => b.package.manifest.id === widgetId);
+    if (!bundle) return;
+    const placedCount = bundles.filter((b) => b.layout && b.layout.visible).length;
+    const maxZ = bundles.reduce((acc, b) => Math.max(acc, b.layout?.zIndex ?? 0), 0);
+    const item: CanvasLayoutItem = {
+      canvasId: activeCanvasId,
+      widgetId,
+      x: 80 + (placedCount % 3) * 360,
+      y: 110 + Math.floor(placedCount / 3) * 230,
+      w: bundle.package.manifest.defaultSize.w,
+      h: bundle.package.manifest.defaultSize.h,
+      visible: true,
+      zIndex: maxZ + 1,
+    };
+    if (!isTauriRuntime()) {
+      setDemoLayoutsByCanvas((prev) => {
+        const cur = prev[activeCanvasId] ?? [];
+        return {
+          ...prev,
+          [activeCanvasId]: [...cur.filter((l) => l.widgetId !== widgetId), item],
+        };
+      });
+      return;
+    }
+    setBundles((prev) =>
+      prev.map((b) => (b.package.manifest.id === widgetId ? { ...b, layout: item } : b)),
+    );
+    try {
+      await invoke('save_layout', { item });
+    } catch (err) {
+      showToast(`添加卡片失败：${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
+
+  const handleRemoveFromCanvas = async (widgetId: string) => {
+    if (!isTauriRuntime()) {
+      setDemoLayoutsByCanvas((prev) => ({
+        ...prev,
+        [activeCanvasId]: (prev[activeCanvasId] ?? []).filter((l) => l.widgetId !== widgetId),
+      }));
+      showToast('已从当前画布移出卡片');
+      return;
+    }
+    setBundles((prev) =>
+      prev.map((b) => (b.package.manifest.id === widgetId ? { ...b, layout: null } : b)),
+    );
+    try {
+      await invoke('remove_widget_from_canvas', { canvasId: activeCanvasId, widgetId });
+      showToast('已从当前画布移出卡片');
+    } catch (err) {
+      showToast(`移出失败：${err instanceof Error ? err.message : String(err)}`);
     }
   };
 
   const handleLayoutChange = (item: CanvasLayoutItem) => {
     const normalizedItem: CanvasLayoutItem = {
       ...item,
-      canvasId: item.canvasId ?? desktopSettings.activeCanvasId,
+      canvasId: item.canvasId || activeCanvasId,
     };
     setBundles((prev) =>
       prev.map((b) =>
@@ -437,7 +524,7 @@ export const App: React.FC = () => {
       ),
     );
     if (!isTauriRuntime()) {
-      const cid = normalizedItem.canvasId ?? 'default';
+      const cid = normalizedItem.canvasId;
       setDemoLayoutsByCanvas((prev) => {
         const list = prev[cid] ?? [];
         const exists = list.some((l) => l.widgetId === normalizedItem.widgetId);
@@ -581,9 +668,9 @@ export const App: React.FC = () => {
       {toast && <div className="hud-toast">{toast}</div>}
 
       <HybridCanvas
+        activeCanvasId={activeCanvasId}
         bundles={bundles}
         canvases={canvases}
-        activeCanvasId={desktopSettings.activeCanvasId}
         states={states}
         tokens={activeTheme}
         windowHidden={windowHidden}
@@ -593,8 +680,21 @@ export const App: React.FC = () => {
         onSwitchCanvas={(id) => void handleSwitchCanvas(id)}
         onCreateCanvas={(name) => void handleCreateCanvas(name)}
         onAutoLayout={(s) => void handleAutoLayout(s)}
+        onRemoveFromCanvas={(id) => void handleRemoveFromCanvas(id)}
         onExportWidget={(id) => void handleExportWidget(id)}
         onDeleteWidget={(id) => void handleDeleteWidget(id)}
+      />
+
+      <CanvasSwitcher
+        canvases={canvases}
+        activeCanvasId={activeCanvasId}
+        bundles={bundles}
+        onSelectCanvas={(id) => void handleSwitchCanvas(id)}
+        onCreateCanvas={(name) => void handleCreateCanvas(name)}
+        onRenameCanvas={(id, name) => void handleRenameCanvas(id, name)}
+        onDeleteCanvas={(id) => void handleDeleteCanvas(id)}
+        onAddWidgetToCanvas={(id) => void handleAddWidgetToCanvas(id)}
+        onRemoveWidgetFromCanvas={(id) => void handleRemoveFromCanvas(id)}
       />
 
       <AcpDrawer

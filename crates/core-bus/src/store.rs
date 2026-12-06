@@ -127,6 +127,7 @@ impl StateStore {
                 ",
             )?;
         }
+
         Ok(())
     }
 
@@ -284,7 +285,6 @@ impl StateStore {
         .optional()
         .map_err(Into::into)
     }
-
     pub fn create_canvas(&self, id: &str, name: &str) -> Result<CanvasInfo, BusError> {
         let clean_id = id.trim();
         let clean_name = name.trim();
@@ -491,7 +491,6 @@ impl StateStore {
         )?;
         Ok(normalized)
     }
-
     pub fn upsert_encrypted_secret(
         &self,
         key: &str,
@@ -546,6 +545,29 @@ impl StateStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
+    use widget_pkg::{RendererKind, WidgetManifest, WidgetPermissions, WidgetSize};
+
+    fn sample_widget(id: &str, name: &str) -> WidgetPackage {
+        WidgetPackage {
+            manifest: WidgetManifest {
+                schema_version: "1.0".into(),
+                id: id.into(),
+                name: name.into(),
+                version: "0.1.0".into(),
+                author: "test".into(),
+                renderer: RendererKind::Schema,
+                default_size: WidgetSize { w: 280, h: 160 },
+                topics: vec![],
+                sources: vec![],
+                permissions: WidgetPermissions::default(),
+                config_schema: json!({}),
+                actions: vec![],
+            },
+            logic_js: None,
+            view_js: "export function render() { return false; }".into(),
+        }
+    }
 
     #[test]
     fn migrates_legacy_canvas_layout_without_canvas_id_to_default_canvas() {
@@ -633,5 +655,137 @@ mod tests {
         assert_eq!(loaded.active_canvas_id, "focus");
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn multi_canvas_holds_independent_card_sets_and_delete_preserves_widgets() {
+        let store = StateStore::open_in_memory().expect("in-memory store");
+
+        // Default canvas is auto-seeded
+        let canvases = store.list_canvases().expect("list canvases");
+        assert_eq!(canvases.len(), 1);
+        assert_eq!(canvases[0].id, DEFAULT_CANVAS_ID);
+        assert_eq!(canvases[0].name, "默认画布");
+
+        // Create two custom canvases
+        let dev = store
+            .create_canvas("dev-ops", "开发监控")
+            .expect("create dev canvas");
+        let fin = store
+            .create_canvas("finance", "行情看板")
+            .expect("create finance canvas");
+        assert!(dev.sort_order > 0);
+        assert!(fin.sort_order > dev.sort_order);
+
+        // Rename custom canvas
+        assert!(store.rename_canvas("finance", "资产监控").expect("rename"));
+        let canvases = store.list_canvases().expect("list canvases");
+        assert_eq!(canvases.len(), 3);
+        assert_eq!(canvases[2].name, "资产监控");
+
+        // Install two widgets
+        let w1 = sample_widget("com.pulsehub.w1", "Widget 1");
+        let w2 = sample_widget("com.pulsehub.w2", "Widget 2");
+        store.upsert_widget(&w1, 1000).expect("upsert w1");
+        store.upsert_widget(&w2, 1001).expect("upsert w2");
+
+        // Place w1 + w2 on default, only w2 (at different coords) on dev-ops
+        store
+            .upsert_layout(&CanvasLayoutItem {
+                canvas_id: DEFAULT_CANVAS_ID.into(),
+                widget_id: "com.pulsehub.w1".into(),
+                x: 60.0,
+                y: 80.0,
+                w: 300,
+                h: 180,
+                visible: true,
+                z_index: 1,
+            })
+            .expect("layout default w1");
+        store
+            .upsert_layout(&CanvasLayoutItem {
+                canvas_id: DEFAULT_CANVAS_ID.into(),
+                widget_id: "com.pulsehub.w2".into(),
+                x: 400.0,
+                y: 80.0,
+                w: 300,
+                h: 180,
+                visible: true,
+                z_index: 2,
+            })
+            .expect("layout default w2");
+        store
+            .upsert_layout(&CanvasLayoutItem {
+                canvas_id: "dev-ops".into(),
+                widget_id: "com.pulsehub.w2".into(),
+                x: 120.0,
+                y: 140.0,
+                w: 360,
+                h: 220,
+                visible: true,
+                z_index: 1,
+            })
+            .expect("layout dev-ops w2");
+
+        let default_layouts = store
+            .list_layouts_for_canvas(DEFAULT_CANVAS_ID)
+            .expect("default layouts");
+        assert_eq!(default_layouts.len(), 2);
+
+        let dev_layouts = store
+            .list_layouts_for_canvas("dev-ops")
+            .expect("dev layouts");
+        assert_eq!(dev_layouts.len(), 1);
+        assert_eq!(dev_layouts[0].widget_id, "com.pulsehub.w2");
+        assert_eq!(dev_layouts[0].x, 120.0);
+
+        let fin_layouts = store
+            .list_layouts_for_canvas("finance")
+            .expect("finance layouts");
+        assert!(fin_layouts.is_empty());
+
+        // Removing w2 from default canvas does NOT affect dev-ops or widget package
+        assert!(store
+            .remove_layout_from_canvas(DEFAULT_CANVAS_ID, "com.pulsehub.w2")
+            .expect("remove from default"));
+        assert_eq!(
+            store
+                .list_layouts_for_canvas(DEFAULT_CANVAS_ID)
+                .expect("default after remove")
+                .len(),
+            1
+        );
+        assert_eq!(
+            store
+                .list_layouts_for_canvas("dev-ops")
+                .expect("dev still has w2")
+                .len(),
+            1
+        );
+        assert!(store
+            .get_widget("com.pulsehub.w2")
+            .expect("get w2")
+            .is_some());
+
+        // Deleting default canvas is forbidden
+        assert!(matches!(
+            store.delete_canvas(DEFAULT_CANVAS_ID),
+            Err(BusError::InvalidCanvas(_))
+        ));
+
+        // Deleting dev-ops cleans its layouts without deleting the widget packages
+        assert!(store.delete_canvas("dev-ops").expect("delete dev-ops"));
+        assert!(store
+            .list_layouts_for_canvas("dev-ops")
+            .expect("dev layouts cleared")
+            .is_empty());
+        assert_eq!(store.list_widgets().expect("widgets intact").len(), 2);
+        assert_eq!(
+            store
+                .list_layouts_for_canvas(DEFAULT_CANVAS_ID)
+                .expect("default intact")
+                .len(),
+            1
+        );
     }
 }
