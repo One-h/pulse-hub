@@ -245,6 +245,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
       <PulseOverlayCanvas
         ref={pulseOverlayRef}
         rootRef={rootRef}
+        cardFrameRefs={cardFrameRefs}
         activeCanvasId={activeCanvasId}
         bundles={bundles}
         visibleBundles={visibleBundles}
