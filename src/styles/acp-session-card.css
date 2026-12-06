@@ -155,16 +155,20 @@
 }
 
 .acp-cwd-pill {
-  min-width: 0;
+  flex: 0 1 auto;
+  min-width: 48px;
+  max-width: 140px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--ph-font-mono);
   font-size: 11px;
+  font-weight: 500;
   color: var(--ph-text-primary);
 }
 
 .acp-custom-title {
+  flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -749,10 +753,10 @@
 /* Add-Card Popover: New ACP Session Section */
 .add-card-popover:has(.add-card-acp-section) {
   max-height: min(560px, calc(100vh - 110px));
-  overflow-y: auto;
 }
 
 .add-card-acp-section {
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   gap: 8px;

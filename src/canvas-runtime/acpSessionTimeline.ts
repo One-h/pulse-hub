@@ -599,8 +599,8 @@ function summarizeToolSteps(
   const active = [...steps].reverse().find((s) => isToolRunningStatus(s.status));
   if (active) {
     return steps.length === 1
-      ? `正在执行 · ${active.title}`
-      : `已执行 ${steps.length} 步 · 正在 ${active.title}`;
+      ? `进行中 · ${active.title}`
+      : `已执行 ${steps.length} 步 · 进行中：${active.title}`;
   }
   if (steps.length === 1) {
     return steps[0].title;
