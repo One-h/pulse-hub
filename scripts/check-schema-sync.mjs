@@ -37,6 +37,13 @@ const requiredSchemas = [
   'acp-permission-option.schema.json',
   'acp-session-card.schema.json',
   'acp-dispatch-source.schema.json',
+  'acp-timeline-message-kind.schema.json',
+  'acp-timeline-entry.schema.json',
+  'acp-mcp-session-summary.schema.json',
+  'acp-list-result.schema.json',
+  'acp-pending-permission-info.schema.json',
+  'acp-read-timeline-message.schema.json',
+  'acp-read-result.schema.json',
 ];
 
 for (const file of requiredSchemas) {
@@ -102,6 +109,12 @@ for (const iface of [
   'AcpPermissionOption',
   'AcpSessionCardRecord',
   'AcpDispatchSource',
+  'AcpTimelineEntry',
+  'AcpMcpSessionSummary',
+  'AcpListResult',
+  'AcpPendingPermissionInfo',
+  'AcpReadTimelineMessage',
+  'AcpReadResult',
 ]) {
   if (!tsContent.includes(`export interface ${iface}`)) {
     console.error(`src/generated/protocol.ts is missing interface ${iface}`);

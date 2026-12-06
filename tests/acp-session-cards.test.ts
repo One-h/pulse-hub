@@ -3,6 +3,8 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   appendUserPrompt,
+  buildAcpListSnapshot,
+  buildAcpReadSnapshot,
   computeNextAcpCardLayout,
   createInitialAcpRuntimeState,
   dequeuePromptAt,
@@ -17,7 +19,13 @@ import {
   groupTimelineItems,
   hydrateRuntimeFromSnapshot,
   reduceAcpEvent,
+  sortAcpSessionsByCanvasPriority,
 } from '../src/canvas-runtime/acpSessionTimeline';
+import {
+  buildAcpSessionCardPrompt,
+  buildTargetedAgentPrompt,
+  stripInjectedAcpPromptContext,
+} from '../src/theme/agentConfig';
 import type { AcpSessionCardRecord, WidgetBundleDto } from '../src/generated/protocol';
 
 function makeWidgetBundle(id: string, x: number, y: number, w = 320, h = 220): WidgetBundleDto {
@@ -317,5 +325,189 @@ describe('L1: ACP Multi-Session Timeline, Collapsing, Queueing & Layout', () => 
     );
     expect(formatDispatchSourceLabel({ kind: 'acp.send' }, 'zh-CN')).toBe('由外部助手派发');
     expect(formatDispatchSourceLabel({ kind: 'acp.send' }, 'en-US')).toContain('Dispatched');
+  });
+
+  it('sorts cross-canvas ACP sessions with current canvas pinned first, supports exclusions/archives, and toggles tool detail in read snapshot', () => {
+    const canvases = [
+      { id: 'default', name: '默认画布', sortOrder: 0 },
+      { id: 'canvas-api', name: 'Backend API', sortOrder: 1 },
+      { id: 'canvas-ui', name: 'Design UI', sortOrder: 2 },
+    ];
+
+    const sessions: AcpSessionCardRecord[] = [
+      {
+        ...makeAcpRecord('sess-default-newest'),
+        canvasId: 'default',
+        engine: 'claude',
+        model: 'claude-sonnet-4',
+        remoteSessionId: 'remote-default',
+        updatedAt: 9000,
+      },
+      {
+        ...makeAcpRecord('sess-api-older'),
+        canvasId: 'canvas-api',
+        engine: 'codex',
+        model: 'gpt-5-codex',
+        remoteSessionId: 'remote-api-1',
+        status: 'waiting',
+        updatedAt: 2000,
+      },
+      {
+        ...makeAcpRecord('sess-api-newer'),
+        canvasId: 'canvas-api',
+        engine: 'opencode',
+        model: 'deepseek-r1',
+        remoteSessionId: 'remote-api-2',
+        status: 'running',
+        updatedAt: 5000,
+      },
+      {
+        ...makeAcpRecord('sess-api-archived'),
+        canvasId: 'canvas-api',
+        engine: 'agy',
+        archived: true,
+        updatedAt: 8000,
+      },
+      {
+        ...makeAcpRecord('sess-ui-mid'),
+        canvasId: 'canvas-ui',
+        engine: 'claude',
+        updatedAt: 4000,
+      },
+    ];
+
+    // Seed timelines including an injected Pulse Hub coordinate header and rich tool call
+    const injectedWirePrompt = buildAcpSessionCardPrompt('Audit token validation', {
+      activeCanvasId: 'canvas-api',
+      canvasId: 'canvas-api',
+      activeCanvasName: 'Backend API',
+      sessionId: 'sess-api-older',
+    });
+    expect(injectedWirePrompt).toContain('activeCanvasId: canvas-api');
+    expect(injectedWirePrompt).toContain('sessionId: sess-api-older');
+    expect(injectedWirePrompt).toContain('acp.list');
+    expect(injectedWirePrompt).toContain('acp.read');
+    expect(stripInjectedAcpPromptContext(injectedWirePrompt)).toBe('Audit token validation');
+
+    let apiOlderRt = createInitialAcpRuntimeState('running');
+    apiOlderRt = appendUserPrompt(apiOlderRt, injectedWirePrompt, 2100);
+    apiOlderRt = reduceAcpEvent(apiOlderRt, {
+      sessionId: 'sess-api-older',
+      kind: 'thoughtChunk',
+      text: 'Checking middleware',
+      ts: 2150,
+    });
+    apiOlderRt = reduceAcpEvent(apiOlderRt, {
+      sessionId: 'sess-api-older',
+      kind: 'toolCall',
+      toolCallId: 'tc-1',
+      title: 'Run vitest',
+      status: 'completed',
+      toolKind: 'execute',
+      detail: '32 passed',
+      rawInput: { cmd: 'pnpm test' },
+      rawOutput: { exitCode: 0 },
+      locations: ['src/auth.ts'],
+      ts: 2200,
+    });
+    apiOlderRt = reduceAcpEvent(apiOlderRt, {
+      sessionId: 'sess-api-older',
+      kind: 'permissionRequest',
+      requestId: 'perm-1',
+      toolCallId: 'tc-2',
+      title: 'Apply migration',
+      toolKind: 'edit',
+      rawInput: { path: 'migrations/001.sql' },
+      options: [{ optionId: 'allow', name: 'Allow once', kind: 'allow_once' }],
+      ts: 2250,
+    });
+    apiOlderRt = reduceAcpEvent(apiOlderRt, {
+      sessionId: 'sess-api-older',
+      kind: 'textChunk',
+      text: 'All checks green.',
+      ts: 2300,
+    });
+
+    const runtimeById = {
+      'sess-api-older': apiOlderRt,
+    };
+
+    // Active canvas is 'canvas-api': sess-api-newer (5000) & sess-api-older (2300) pin ahead of sess-default-newest (9000)
+    const listDefault = buildAcpListSnapshot({
+      sessions,
+      runtimeById,
+      canvases,
+      activeCanvasId: 'canvas-api',
+      locale: 'en-US',
+    });
+    expect(listDefault.activeCanvasId).toBe('canvas-api');
+    expect(listDefault.activeCanvasName).toBe('Backend API');
+    expect(listDefault.sessions.map((s) => s.sessionId)).toEqual([
+      'sess-api-newer',
+      'sess-api-older',
+      'sess-default-newest',
+      'sess-ui-mid',
+    ]);
+    expect(listDefault.sessions[0].isCurrentCanvas).toBe(true);
+    expect(listDefault.sessions[2].isCurrentCanvas).toBe(false);
+    expect(listDefault.sessions[2].canvasName).toBe('Default Canvas');
+    expect(listDefault.sessions[1].lastUserPrompt).toBe('Audit token validation');
+    expect(listDefault.sessions[1].lastAssistantSummary).toBe('All checks green.');
+    expect(listDefault.sessions[1].messageCount).toBe(5);
+
+    // excludeSessionId + includeArchived
+    const filtered = sortAcpSessionsByCanvasPriority(sessions, 'canvas-api', {
+      excludeSessionId: 'sess-api-newer',
+      includeArchived: true,
+    });
+    expect(filtered.map((s) => s.sessionId)).toEqual([
+      'sess-api-archived',
+      'sess-api-older',
+      'sess-default-newest',
+      'sess-ui-mid',
+    ]);
+
+    // acp.read summary mode vs expanded tool calls + limit truncation
+    const compactRead = buildAcpReadSnapshot({
+      session: sessions[1],
+      runtime: apiOlderRt,
+      canvases,
+      activeCanvasId: 'canvas-api',
+      includeToolCalls: false,
+      locale: 'en-US',
+    });
+    expect(compactRead.includeToolCalls).toBe(false);
+    expect(compactRead.pendingPermissions).toHaveLength(1);
+    const compactToolMsg = compactRead.messages.find((m) => m.kind === 'tool');
+    expect(compactToolMsg?.summary).toContain('[execute] Run vitest (completed)');
+    expect(compactToolMsg?.input).toBeUndefined();
+    expect(compactToolMsg?.output).toBeUndefined();
+
+    const fullRead = buildAcpReadSnapshot({
+      session: sessions[1],
+      runtime: apiOlderRt,
+      canvases,
+      activeCanvasId: 'canvas-api',
+      includeToolCalls: true,
+      limit: 3,
+      locale: 'en-US',
+    });
+    expect(fullRead.truncated).toBe(true);
+    expect(fullRead.totalMessages).toBe(5);
+    expect(fullRead.messages).toHaveLength(3);
+    const fullToolMsg = fullRead.messages.find((m) => m.kind === 'tool');
+    expect(fullToolMsg?.input).toEqual({ cmd: 'pnpm test' });
+    expect(fullToolMsg?.output).toEqual({ exitCode: 0 });
+    expect(fullToolMsg?.locations).toEqual(['src/auth.ts']);
+
+    // AcpDrawer targeted & general coordinate prompt injection preserves 2-arg backward compatibility
+    const drawerPrompt = buildTargetedAgentPrompt('Summarize sibling cards', null, {
+      activeCanvasId: 'canvas-api',
+      activeCanvasName: 'Backend API',
+      sessionId: 'acp-drawer',
+    });
+    expect(drawerPrompt).toContain('activeCanvasId: canvas-api');
+    expect(drawerPrompt).toContain('sessionId: acp-drawer');
+    expect(stripInjectedAcpPromptContext(drawerPrompt)).toBe('Summarize sibling cards');
   });
 });

@@ -1,7 +1,9 @@
 use crate::layout::{
     compute_acp_card_rendered_box, compute_rendered_box, find_non_overlapping_card_slot,
 };
-use core_bus::{normalize_engine_id, EventBus};
+use core_bus::{
+    normalize_engine_id, AcpLiveSessionMeta, AcpPermissionDelta, AcpToolCallDelta, EventBus,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -18,10 +20,13 @@ use tokio::task::JoinHandle;
 use tracing::{debug, info, warn};
 use uuid::Uuid;
 use widget_pkg::{
-    acp_permission_mode_is_interactive, derive_default_acp_title, AcpDispatchSource,
-    AcpPermissionDecision, AcpPermissionOption, AcpSessionCardRecord, AcpSessionStatus,
-    RenderedBox, DEFAULT_ACP_CARD_HEIGHT, DEFAULT_ACP_CARD_WIDTH,
+    acp_permission_mode_is_interactive, derive_default_acp_title,
+    strip_injected_acp_prompt_context, AcpDispatchSource, AcpPermissionDecision,
+    AcpPermissionOption, AcpSessionCardRecord, AcpSessionStatus, AcpTimelineEntry,
+    AcpTimelineMessageKind, RenderedBox, DEFAULT_ACP_CARD_HEIGHT, DEFAULT_ACP_CARD_WIDTH,
 };
+
+pub const ACP_DRAWER_SESSION_ID: &str = "acp-drawer";
 
 #[derive(Debug, Error)]
 pub enum AcpError {
@@ -111,6 +116,15 @@ pub enum AcpEvent {
         tool_kind: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         detail: Option<String>,
+        #[serde(default, rename = "rawInput", skip_serializing_if = "Option::is_none")]
+        raw_input: Option<Value>,
+        #[serde(default, rename = "rawOutput", skip_serializing_if = "Option::is_none")]
+        raw_output: Option<Value>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        locations: Vec<String>,
+    },
+    ModelUpdated {
+        model: String,
     },
     PermissionRequest {
         #[serde(rename = "requestId")]
@@ -473,6 +487,50 @@ fn format_tool_detail(update: &Value) -> Option<String> {
     }
 }
 
+fn non_empty_str(val: Option<&Value>) -> Option<String> {
+    val.and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string)
+}
+
+fn extract_model_from_value(value: &Value) -> Option<String> {
+    for ptr in [
+        "/modelId",
+        "/currentModelId",
+        "/model/id",
+        "/model/modelId",
+        "/model/name",
+        "/model",
+        "/models/currentModelId",
+        "/agentInfo/model",
+    ] {
+        if let Some(m) = non_empty_str(value.pointer(ptr)) {
+            return Some(m);
+        }
+    }
+    if let Some(opts) = value.get("configOptions").and_then(Value::as_array) {
+        for opt in opts {
+            let category = opt
+                .get("category")
+                .or_else(|| opt.get("id"))
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_ascii_lowercase();
+            if category == "model" {
+                if let Some(m) = non_empty_str(
+                    opt.get("currentValue")
+                        .or_else(|| opt.get("value"))
+                        .or_else(|| opt.get("current")),
+                ) {
+                    return Some(m);
+                }
+            }
+        }
+    }
+    None
+}
+
 pub fn infer_turn_finished_status(stop_reason: &str, assistant_text: &str) -> AcpSessionStatus {
     let reason = stop_reason.trim().to_ascii_lowercase();
     if reason == "cancelled" || reason == "canceled" {
@@ -550,6 +608,7 @@ pub struct AcpClient {
     reader_task: StdMutex<Option<JoinHandle<()>>>,
     next_id: AtomicU64,
     session_id: StdMutex<Option<String>>,
+    model: Arc<StdMutex<Option<String>>>,
 }
 
 impl AcpClient {
@@ -600,12 +659,16 @@ impl AcpClient {
         let pending_permissions: PendingPermissionMap = Arc::new(Mutex::new(HashMap::new()));
         let session_auto_allow = Arc::new(AtomicBool::new(!options.interactive_permissions));
         let (events_tx, _) = broadcast::channel(512);
+        let model = Arc::new(StdMutex::new(None::<String>));
+        let reader_tool_titles: Arc<StdMutex<HashMap<String, String>>> =
+            Arc::new(StdMutex::new(HashMap::new()));
 
         let reader_pending = pending.clone();
         let reader_perms = pending_permissions.clone();
         let reader_auto_allow = session_auto_allow.clone();
         let reader_stdin = stdin.clone();
         let reader_events = events_tx.clone();
+        let reader_model = model.clone();
 
         let reader_task = tokio::spawn(async move {
             let mut lines = BufReader::new(stdout).lines();
@@ -733,12 +796,27 @@ impl AcpClient {
                                     .get("toolCallId")
                                     .and_then(Value::as_str)
                                     .map(ToString::to_string);
-                                let title = update
+                                let explicit_title = update
                                     .get("title")
                                     .and_then(Value::as_str)
-                                    .or(tool_call_id.as_deref())
-                                    .unwrap_or("tool")
-                                    .to_string();
+                                    .map(str::trim)
+                                    .filter(|s| !s.is_empty())
+                                    .map(ToString::to_string);
+                                let title = match (&tool_call_id, explicit_title) {
+                                    (Some(tc_id), Some(t)) => {
+                                        if let Ok(mut guard) = reader_tool_titles.lock() {
+                                            guard.insert(tc_id.clone(), t.clone());
+                                        }
+                                        t
+                                    }
+                                    (Some(tc_id), None) => reader_tool_titles
+                                        .lock()
+                                        .ok()
+                                        .and_then(|g| g.get(tc_id).cloned())
+                                        .unwrap_or_else(|| tc_id.clone()),
+                                    (None, Some(t)) => t,
+                                    (None, None) => "tool".to_string(),
+                                };
                                 let status = update
                                     .get("status")
                                     .and_then(Value::as_str)
@@ -749,13 +827,55 @@ impl AcpClient {
                                     .and_then(Value::as_str)
                                     .map(ToString::to_string);
                                 let detail = format_tool_detail(update);
+                                let raw_input =
+                                    update.get("rawInput").filter(|v| !v.is_null()).cloned();
+                                let raw_output =
+                                    update.get("rawOutput").filter(|v| !v.is_null()).cloned();
+                                let locations: Vec<String> = update
+                                    .get("locations")
+                                    .and_then(Value::as_array)
+                                    .map(|arr| {
+                                        arr.iter()
+                                            .filter_map(|l| {
+                                                l.get("path")
+                                                    .and_then(Value::as_str)
+                                                    .map(ToString::to_string)
+                                            })
+                                            .collect()
+                                    })
+                                    .unwrap_or_default();
                                 let _ = reader_events.send(AcpEvent::ToolCall {
                                     tool_call_id,
                                     title,
                                     status,
                                     tool_kind,
                                     detail,
+                                    raw_input,
+                                    raw_output,
+                                    locations,
                                 });
+                            }
+                            "current_model_update"
+                            | "config_option_update"
+                            | "session_info_update" => {
+                                if let Some(detected_model) = extract_model_from_value(update) {
+                                    let changed = reader_model
+                                        .lock()
+                                        .map(|mut g| {
+                                            if g.as_deref() != Some(detected_model.as_str()) {
+                                                *g = Some(detected_model.clone());
+                                                true
+                                            } else {
+                                                false
+                                            }
+                                        })
+                                        .unwrap_or(false);
+                                    if changed {
+                                        let _ = reader_events.send(AcpEvent::ModelUpdated {
+                                            model: detected_model,
+                                        });
+                                    }
+                                }
                             }
                             _ => {}
                         }
@@ -783,6 +903,7 @@ impl AcpClient {
             reader_task: StdMutex::new(Some(reader_task)),
             next_id: AtomicU64::new(1),
             session_id: StdMutex::new(None),
+            model,
         })
     }
 
@@ -815,14 +936,21 @@ impl AcpClient {
     }
 
     pub async fn initialize(&mut self) -> Result<Value, AcpError> {
-        self.call(
-            "initialize",
-            json!({
-                "protocolVersion": 1,
-                "clientCapabilities": {}
-            }),
-        )
-        .await
+        let result = self
+            .call(
+                "initialize",
+                json!({
+                    "protocolVersion": 1,
+                    "clientCapabilities": {}
+                }),
+            )
+            .await?;
+        if let Some(detected_model) = extract_model_from_value(&result) {
+            if let Ok(mut guard) = self.model.lock() {
+                *guard = Some(detected_model);
+            }
+        }
+        Ok(result)
     }
 
     pub async fn start_session(
@@ -853,7 +981,6 @@ impl AcpClient {
         if let Ok(mut guard) = self.session_id.lock() {
             *guard = Some(sid.clone());
         }
-
         if let Some(mode_pref) = permission_mode.map(str::trim).filter(|s| !s.is_empty()) {
             if let Some(modes) = result
                 .pointer("/modes/availableModes")
@@ -893,11 +1020,20 @@ impl AcpClient {
             }
         }
 
+        if let Some(detected_model) = extract_model_from_value(&result) {
+            if let Ok(mut guard) = self.model.lock() {
+                *guard = Some(detected_model);
+            }
+        }
         Ok(sid)
     }
 
     pub fn remote_session_id(&self) -> Option<String> {
         self.session_id.lock().ok().and_then(|g| g.clone())
+    }
+
+    pub fn model(&self) -> Option<String> {
+        self.model.lock().ok().and_then(|g| g.clone())
     }
 
     pub async fn prompt(&self, text: &str) -> Result<Value, AcpError> {
@@ -1126,30 +1262,6 @@ pub enum AcpTimelineItemRecord {
     },
 }
 
-impl AcpTimelineItemRecord {
-    fn id(&self) -> &str {
-        match self {
-            Self::User { id, .. }
-            | Self::Thought { id, .. }
-            | Self::Tool { id, .. }
-            | Self::Assistant { id, .. }
-            | Self::Permission { id, .. }
-            | Self::Error { id, .. } => id,
-        }
-    }
-
-    fn ts(&self) -> i64 {
-        match self {
-            Self::User { ts, .. }
-            | Self::Thought { ts, .. }
-            | Self::Tool { ts, .. }
-            | Self::Assistant { ts, .. }
-            | Self::Permission { ts, .. }
-            | Self::Error { ts, .. } => *ts,
-        }
-    }
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AcpSessionTimelineSnapshot {
@@ -1215,6 +1327,73 @@ pub struct AcpCancelOutcome {
     pub status: AcpSessionStatus,
 }
 
+fn timeline_entry_to_snapshot_record(entry: AcpTimelineEntry) -> AcpTimelineItemRecord {
+    match entry.kind {
+        AcpTimelineMessageKind::User => AcpTimelineItemRecord::User {
+            id: entry.id,
+            prompt_id: entry.prompt_id,
+            text: entry.text.unwrap_or_default(),
+            source: entry.source,
+            ts: entry.ts,
+        },
+        AcpTimelineMessageKind::Thought => AcpTimelineItemRecord::Thought {
+            id: entry.id,
+            text: entry.text.unwrap_or_default(),
+            ts: entry.ts,
+        },
+        AcpTimelineMessageKind::Tool => AcpTimelineItemRecord::Tool {
+            id: entry.id,
+            tool_call_id: entry.tool_call_id,
+            title: entry.title.unwrap_or_else(|| "tool".to_string()),
+            status: entry.status.unwrap_or_else(|| "completed".to_string()),
+            tool_kind: entry.tool_kind,
+            detail: entry.detail,
+            ts: entry.ts,
+        },
+        AcpTimelineMessageKind::Assistant => AcpTimelineItemRecord::Assistant {
+            id: entry.id,
+            text: entry.text.unwrap_or_default(),
+            ts: entry.ts,
+        },
+        AcpTimelineMessageKind::Permission => AcpTimelineItemRecord::Permission {
+            id: entry.id,
+            request_id: entry.request_id.unwrap_or_default(),
+            title: entry.title.unwrap_or_default(),
+            tool_kind: entry.tool_kind,
+            raw_input: entry.raw_input,
+            options: entry.options,
+            resolution: entry.decision,
+            ts: entry.ts,
+        },
+        AcpTimelineMessageKind::Error => AcpTimelineItemRecord::Error {
+            id: entry.id,
+            message: entry
+                .detail
+                .or(entry.text)
+                .or(entry.error_summary)
+                .unwrap_or_default(),
+            ts: entry.ts,
+        },
+    }
+}
+
+struct QueuedTurnEntry {
+    id: String,
+    wire_text: String,
+    display_text: String,
+    source: Option<AcpDispatchSource>,
+}
+
+impl QueuedTurnEntry {
+    fn to_public_item(&self) -> AcpQueuedPromptItem {
+        AcpQueuedPromptItem {
+            id: self.id.clone(),
+            text: self.display_text.clone(),
+            source: self.source.clone(),
+        }
+    }
+}
+
 struct ActiveClientHandle {
     client: Arc<AcpClient>,
     forwarder: JoinHandle<()>,
@@ -1223,7 +1402,7 @@ struct ActiveClientHandle {
 #[derive(Default)]
 struct SessionTurnState {
     active: bool,
-    queue: VecDeque<AcpQueuedPromptItem>,
+    queue: VecDeque<QueuedTurnEntry>,
 }
 
 struct ManagedAcpSession {
@@ -1249,8 +1428,6 @@ struct ManagedAcpSession {
     cancel_tx: StdMutex<Option<oneshot::Sender<()>>>,
     turn_settled_notify: Arc<Notify>,
     turn_idle_notify: Arc<Notify>,
-    timeline: StdMutex<Vec<AcpTimelineItemRecord>>,
-    timeline_seq: AtomicU64,
     last_recorded_seq: AtomicU64,
 }
 
@@ -1286,8 +1463,6 @@ impl ManagedAcpSession {
             cancel_tx: StdMutex::new(None),
             turn_settled_notify: Arc::new(Notify::new()),
             turn_idle_notify: Arc::new(Notify::new()),
-            timeline: StdMutex::new(Vec::new()),
-            timeline_seq: AtomicU64::new(1),
             last_recorded_seq: AtomicU64::new(0),
         }
     }
@@ -1421,308 +1596,10 @@ impl AcpSessionPool {
         &self.mcp_url
     }
 
-    fn flush_timeline_item(
-        bus: &EventBus,
-        session_id: &str,
-        item: &AcpTimelineItemRecord,
-        seq: i64,
-    ) {
-        if let Ok(val) = serde_json::to_value(item) {
-            let _ =
-                bus.store()
-                    .upsert_acp_session_message(session_id, item.id(), seq, &val, item.ts());
-        }
-    }
-
-    fn flush_latest_streaming_items(bus: &EventBus, session: &ManagedAcpSession) {
-        let to_flush: Vec<(AcpTimelineItemRecord, i64)> = {
-            let Ok(guard) = session.timeline.lock() else {
-                return;
-            };
-            guard
-                .iter()
-                .rev()
-                .take(3)
-                .enumerate()
-                .filter_map(|(offset, item)| {
-                    if matches!(
-                        item,
-                        AcpTimelineItemRecord::Thought { .. }
-                            | AcpTimelineItemRecord::Assistant { .. }
-                    ) {
-                        let order = (guard.len().saturating_sub(offset)) as i64;
-                        Some((item.clone(), order))
-                    } else {
-                        None
-                    }
-                })
-                .collect()
-        };
-        for (item, order) in to_flush {
-            Self::flush_timeline_item(bus, &session.session_id, &item, order);
-        }
-    }
-
-    fn is_tool_running(status: &str) -> bool {
-        matches!(
-            status.trim().to_ascii_lowercase().as_str(),
-            "running" | "in_progress" | "pending" | "started"
-        )
-    }
-
-    fn record_timeline_event(
-        bus: &EventBus,
-        session: &ManagedAcpSession,
-        event: &AcpEvent,
-        seq: u64,
-        ts: i64,
-    ) {
-        session.last_recorded_seq.store(seq, Ordering::SeqCst);
-        let mut flush_items: Vec<(AcpTimelineItemRecord, i64)> = Vec::new();
-        let mut flush_streaming = false;
-
-        {
-            let Ok(mut timeline) = session.timeline.lock() else {
-                return;
-            };
-            match event {
-                AcpEvent::UserPrompt {
-                    prompt_id,
-                    text,
-                    source,
-                } => {
-                    let dup = timeline.iter().any(|item| {
-                        matches!(
-                            item,
-                            AcpTimelineItemRecord::User {
-                                prompt_id: Some(existing),
-                                ..
-                            } if existing == prompt_id
-                        )
-                    });
-                    if !dup {
-                        let item_seq = session.timeline_seq.fetch_add(1, Ordering::Relaxed);
-                        let rec = AcpTimelineItemRecord::User {
-                            id: format!("u-{}-{}", session.session_id, item_seq),
-                            prompt_id: Some(prompt_id.clone()),
-                            text: text.clone(),
-                            source: source.clone(),
-                            ts,
-                        };
-                        let order = (timeline.len() + 1) as i64;
-                        timeline.push(rec.clone());
-                        flush_items.push((rec, order));
-                    }
-                }
-                AcpEvent::ThoughtChunk { text } => {
-                    if !text.is_empty() {
-                        if let Some(AcpTimelineItemRecord::Thought {
-                            text: existing,
-                            ts: existing_ts,
-                            ..
-                        }) = timeline.last_mut()
-                        {
-                            existing.push_str(text);
-                            *existing_ts = ts;
-                        } else {
-                            let item_seq = session.timeline_seq.fetch_add(1, Ordering::Relaxed);
-                            timeline.push(AcpTimelineItemRecord::Thought {
-                                id: format!("th-{}-{}", session.session_id, item_seq),
-                                text: text.clone(),
-                                ts,
-                            });
-                        }
-                    }
-                }
-                AcpEvent::TextChunk { text } => {
-                    if !text.is_empty() {
-                        if let Some(AcpTimelineItemRecord::Assistant {
-                            text: existing,
-                            ts: existing_ts,
-                            ..
-                        }) = timeline.last_mut()
-                        {
-                            existing.push_str(text);
-                            *existing_ts = ts;
-                        } else {
-                            let item_seq = session.timeline_seq.fetch_add(1, Ordering::Relaxed);
-                            timeline.push(AcpTimelineItemRecord::Assistant {
-                                id: format!("a-{}-{}", session.session_id, item_seq),
-                                text: text.clone(),
-                                ts,
-                            });
-                        }
-                    }
-                }
-                AcpEvent::ToolCall {
-                    tool_call_id,
-                    title,
-                    status,
-                    tool_kind,
-                    detail,
-                } => {
-                    flush_streaming = true;
-                    let mut match_idx: Option<usize> = None;
-                    for (idx, cur) in timeline.iter().enumerate().rev() {
-                        if matches!(cur, AcpTimelineItemRecord::User { .. }) {
-                            break;
-                        }
-                        if let AcpTimelineItemRecord::Tool {
-                            tool_call_id: cur_tc,
-                            title: cur_title,
-                            status: cur_status,
-                            ..
-                        } = cur
-                        {
-                            if tool_call_id
-                                .as_ref()
-                                .is_some_and(|id| cur_tc.as_ref() == Some(id))
-                            {
-                                match_idx = Some(idx);
-                                break;
-                            }
-                            if tool_call_id.is_none()
-                                && cur_title == title
-                                && Self::is_tool_running(cur_status)
-                                && idx + 1 == timeline.len()
-                            {
-                                match_idx = Some(idx);
-                                break;
-                            }
-                        }
-                    }
-                    if let Some(idx) = match_idx {
-                        if let AcpTimelineItemRecord::Tool {
-                            title: cur_title,
-                            status: cur_status,
-                            tool_kind: cur_kind,
-                            detail: cur_detail,
-                            ts: cur_ts,
-                            ..
-                        } = &mut timeline[idx]
-                        {
-                            if !title.is_empty() {
-                                *cur_title = title.clone();
-                            }
-                            if !status.is_empty() {
-                                *cur_status = status.clone();
-                            }
-                            if tool_kind.is_some() {
-                                *cur_kind = tool_kind.clone();
-                            }
-                            if detail.is_some() {
-                                *cur_detail = detail.clone();
-                            }
-                            *cur_ts = ts;
-                            flush_items.push((timeline[idx].clone(), (idx + 1) as i64));
-                        }
-                    } else {
-                        let item_seq = session.timeline_seq.fetch_add(1, Ordering::Relaxed);
-                        let rec = AcpTimelineItemRecord::Tool {
-                            id: format!("tc-{}-{}", session.session_id, item_seq),
-                            tool_call_id: tool_call_id.clone(),
-                            title: title.clone(),
-                            status: status.clone(),
-                            tool_kind: tool_kind.clone(),
-                            detail: detail.clone(),
-                            ts,
-                        };
-                        let order = (timeline.len() + 1) as i64;
-                        timeline.push(rec.clone());
-                        flush_items.push((rec, order));
-                    }
-                }
-                AcpEvent::PermissionRequest {
-                    request_id,
-                    title,
-                    tool_kind,
-                    raw_input,
-                    options,
-                    ..
-                } => {
-                    let exists = timeline.iter().any(|item| {
-                        matches!(
-                            item,
-                            AcpTimelineItemRecord::Permission {
-                                request_id: existing,
-                                ..
-                            } if existing == request_id
-                        )
-                    });
-                    if !exists {
-                        flush_streaming = true;
-                        let item_seq = session.timeline_seq.fetch_add(1, Ordering::Relaxed);
-                        let rec = AcpTimelineItemRecord::Permission {
-                            id: format!("perm-{}-{}", session.session_id, item_seq),
-                            request_id: request_id.clone(),
-                            title: title.clone(),
-                            tool_kind: tool_kind.clone(),
-                            raw_input: raw_input.clone(),
-                            options: options.clone(),
-                            resolution: None,
-                            ts,
-                        };
-                        let order = (timeline.len() + 1) as i64;
-                        timeline.push(rec.clone());
-                        flush_items.push((rec, order));
-                    }
-                }
-                AcpEvent::PermissionResolved {
-                    request_id,
-                    decision,
-                    ..
-                } => {
-                    for (idx, item) in timeline.iter_mut().enumerate() {
-                        if let AcpTimelineItemRecord::Permission {
-                            request_id: cur_id,
-                            resolution,
-                            ..
-                        } = item
-                        {
-                            if cur_id == request_id {
-                                *resolution = Some(*decision);
-                                flush_items.push((item.clone(), (idx + 1) as i64));
-                            }
-                        }
-                    }
-                }
-                AcpEvent::Error { message } => {
-                    flush_streaming = true;
-                    let item_seq = session.timeline_seq.fetch_add(1, Ordering::Relaxed);
-                    let rec = AcpTimelineItemRecord::Error {
-                        id: format!("err-{}-{}", session.session_id, item_seq),
-                        message: message.clone(),
-                        ts,
-                    };
-                    let order = (timeline.len() + 1) as i64;
-                    timeline.push(rec.clone());
-                    flush_items.push((rec, order));
-                }
-                AcpEvent::TurnFinished { .. } => {
-                    flush_streaming = true;
-                }
-                AcpEvent::QueueUpdated { .. }
-                | AcpEvent::PermissionApproved { .. }
-                | AcpEvent::StatusChanged { .. } => {}
-            }
-            if timeline.len() > 500 {
-                let excess = timeline.len() - 500;
-                timeline.drain(0..excess);
-            }
-        }
-
-        if flush_streaming {
-            Self::flush_latest_streaming_items(bus, session);
-        }
-        for (item, order) in flush_items {
-            Self::flush_timeline_item(bus, &session.session_id, &item, order);
-        }
-    }
-
     fn emit_event_recorded(&self, session: &ManagedAcpSession, engine: &str, event: AcpEvent) {
         let seq = self.event_seq.fetch_add(1, Ordering::Relaxed);
         let ts = EventBus::now_ms();
-        Self::record_timeline_event(&self.bus, session, &event, seq, ts);
+        session.last_recorded_seq.store(seq, Ordering::SeqCst);
         let _ = self.events_tx.send(AcpSessionEvent {
             session_id: session.session_id.clone(),
             engine: engine.to_string(),
@@ -1730,6 +1607,33 @@ impl AcpSessionPool {
             ts,
             event,
         });
+    }
+
+    fn emit_user_prompt_recorded(
+        &self,
+        session: &ManagedAcpSession,
+        engine: &str,
+        prompt_id: String,
+        display_text: String,
+        source: Option<AcpDispatchSource>,
+    ) {
+        let ts = EventBus::now_ms();
+        self.bus.acp_state().append_user_prompt_with_source(
+            &session.session_id,
+            &display_text,
+            Some(&prompt_id),
+            source.clone(),
+            ts,
+        );
+        self.emit_event_recorded(
+            session,
+            engine,
+            AcpEvent::UserPrompt {
+                prompt_id,
+                text: display_text,
+                source,
+            },
+        );
     }
 
     fn emit_event(&self, session_id: &str, engine: &str, event: AcpEvent) {
@@ -1760,12 +1664,19 @@ impl AcpSessionPool {
         let prev_err = session.current_error();
         session.set_status_state(status, error_message.clone());
 
+        let now_ms = EventBus::now_ms();
         let (engine, title, cwd) = session.snapshot_meta();
         let _ = bus.store().update_acp_session_status(
             &session.session_id,
             status,
             error_message.as_deref(),
-            EventBus::now_ms(),
+            now_ms,
+        );
+        bus.acp_state().update_status(
+            &session.session_id,
+            status,
+            error_message.as_deref(),
+            now_ms,
         );
 
         if prev != status || prev_err != error_message {
@@ -1783,7 +1694,7 @@ impl AcpSessionPool {
                     session_id: session.session_id.clone(),
                     engine,
                     seq,
-                    ts: EventBus::now_ms(),
+                    ts: now_ms,
                     event: AcpEvent::StatusChanged {
                         status,
                         message: error_message,
@@ -1793,7 +1704,75 @@ impl AcpSessionPool {
         }
     }
 
+    fn build_live_meta(
+        &self,
+        session: &ManagedAcpSession,
+        connected: bool,
+        canvas_override: Option<&str>,
+    ) -> AcpLiveSessionMeta {
+        let session_id = &session.session_id;
+        let (engine, title, cwd) = session.snapshot_meta();
+        let status = session.current_status();
+        let last_error = session.current_error();
+        let now_ms = EventBus::now_ms();
+        let stored = self.bus.store().get_acp_session(session_id).ok().flatten();
+        let existing = self.bus.acp_state().get_live_session(session_id);
+        let active_canvas = self
+            .bus
+            .store()
+            .load_desktop_settings()
+            .map(|s| s.active_canvas_id)
+            .unwrap_or_else(|_| "default".to_string());
+        let is_drawer = session_id == ACP_DRAWER_SESSION_ID;
+        let canvas_id = canvas_override
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string)
+            .or_else(|| stored.as_ref().map(|r| r.canvas_id.clone()))
+            .or_else(|| existing.as_ref().map(|m| m.canvas_id.clone()))
+            .unwrap_or(active_canvas);
+        AcpLiveSessionMeta {
+            session_id: session_id.to_string(),
+            canvas_id,
+            title,
+            engine,
+            model: stored
+                .as_ref()
+                .and_then(|r| r.model.clone())
+                .or_else(|| existing.as_ref().and_then(|m| m.model.clone())),
+            cwd,
+            remote_session_id: stored
+                .as_ref()
+                .and_then(|r| r.remote_session_id.clone())
+                .or_else(|| existing.as_ref().and_then(|m| m.remote_session_id.clone())),
+            status,
+            last_error,
+            archived: stored.as_ref().is_some_and(|r| r.archived),
+            visible: stored.as_ref().is_none_or(|r| r.visible),
+            connected,
+            is_drawer,
+            created_at: stored
+                .as_ref()
+                .map(|r| r.created_at)
+                .or_else(|| existing.as_ref().map(|m| m.created_at))
+                .unwrap_or(now_ms),
+            updated_at: stored
+                .as_ref()
+                .map(|r| r.updated_at)
+                .or_else(|| existing.as_ref().map(|m| m.updated_at))
+                .unwrap_or(now_ms),
+        }
+    }
+
     pub async fn register_session(&self, spec: AcpSessionSpec) -> AcpSessionStatusInfo {
+        self.register_session_in_canvas(spec, None).await
+    }
+
+    pub async fn register_session_in_canvas(
+        &self,
+        spec: AcpSessionSpec,
+        canvas_id: Option<&str>,
+    ) -> AcpSessionStatusInfo {
         let mut guard = self.sessions.lock().await;
         let session = if let Some(existing) = guard.get(&spec.session_id) {
             existing.update_config(&spec);
@@ -1807,16 +1786,30 @@ impl AcpSessionPool {
 
         let (engine, title, cwd) = session.snapshot_meta();
         let connected = session.client.lock().await.is_some();
+        let status = session.current_status();
+        let last_error = session.current_error();
+        let meta = self.build_live_meta(&session, connected, canvas_id);
+        self.bus.acp_state().register_session(meta);
+
         AcpSessionStatusInfo {
             session_id: session.session_id.clone(),
             engine,
             title,
             cwd,
             connected,
-            status: session.current_status(),
-            last_error: session.current_error(),
+            status,
+            last_error,
             mcp_url: self.mcp_url.clone(),
         }
+    }
+
+    pub async fn set_session_canvas(&self, session_id: &str, canvas_id: &str) {
+        let Some(sess) = self.sessions.lock().await.get(session_id).cloned() else {
+            return;
+        };
+        let connected = sess.client.lock().await.is_some();
+        let meta = self.build_live_meta(&sess, connected, Some(canvas_id));
+        self.bus.acp_state().register_session(meta);
     }
 
     pub async fn hydrate_from_store(&self) {
@@ -1836,6 +1829,25 @@ impl AcpSessionPool {
                     EventBus::now_ms(),
                 );
             }
+            let live_meta = AcpLiveSessionMeta {
+                session_id: rec.session_id.clone(),
+                canvas_id: rec.canvas_id.clone(),
+                title: rec.title.clone(),
+                engine: rec.engine.clone(),
+                model: rec.model.clone(),
+                cwd: rec.cwd.clone(),
+                remote_session_id: rec.remote_session_id.clone(),
+                status: rec.status,
+                last_error: rec.last_error.clone(),
+                archived: rec.archived,
+                visible: rec.visible,
+                connected: false,
+                is_drawer: rec.session_id == ACP_DRAWER_SESSION_ID,
+                created_at: rec.created_at,
+                updated_at: rec.updated_at,
+            };
+            self.bus.acp_state().register_session(live_meta);
+
             let session = Arc::new(ManagedAcpSession::new(AcpSessionSpec {
                 session_id: rec.session_id.clone(),
                 engine: rec.engine.clone(),
@@ -1849,33 +1861,11 @@ impl AcpSessionPool {
                 parent_session_id: rec.parent_session_id.clone(),
             }));
             session.set_status_state(rec.status, rec.last_error.clone());
-            Self::hydrate_session_messages_from_store(&self.bus, &session);
             self.sessions
                 .lock()
                 .await
                 .insert(rec.session_id.clone(), session);
         }
-    }
-
-    fn hydrate_session_messages_from_store(bus: &EventBus, session: &ManagedAcpSession) {
-        let Ok(raw_items) = bus.store().list_acp_session_messages(&session.session_id) else {
-            return;
-        };
-        if raw_items.is_empty() {
-            return;
-        }
-        let parsed: Vec<AcpTimelineItemRecord> = raw_items
-            .into_iter()
-            .filter_map(|v| serde_json::from_value(v).ok())
-            .collect();
-        if parsed.is_empty() {
-            return;
-        }
-        let next_seq = (parsed.len() as u64).saturating_add(1);
-        if let Ok(mut guard) = session.timeline.lock() {
-            *guard = parsed;
-        }
-        session.timeline_seq.store(next_seq, Ordering::Relaxed);
     }
 
     async fn get_or_load_session(
@@ -1886,6 +1876,25 @@ impl AcpSessionPool {
             return Ok(sess);
         }
         if let Ok(Some(rec)) = self.bus.store().get_acp_session(session_id) {
+            let live_meta = AcpLiveSessionMeta {
+                session_id: rec.session_id.clone(),
+                canvas_id: rec.canvas_id.clone(),
+                title: rec.title.clone(),
+                engine: rec.engine.clone(),
+                model: rec.model.clone(),
+                cwd: rec.cwd.clone(),
+                remote_session_id: rec.remote_session_id.clone(),
+                status: rec.status,
+                last_error: rec.last_error.clone(),
+                archived: rec.archived,
+                visible: rec.visible,
+                connected: false,
+                is_drawer: rec.session_id == ACP_DRAWER_SESSION_ID,
+                created_at: rec.created_at,
+                updated_at: rec.updated_at,
+            };
+            self.bus.acp_state().register_session(live_meta);
+
             let sess = Arc::new(ManagedAcpSession::new(AcpSessionSpec {
                 session_id: rec.session_id.clone(),
                 engine: rec.engine,
@@ -1899,7 +1908,6 @@ impl AcpSessionPool {
                 parent_session_id: rec.parent_session_id,
             }));
             sess.set_status_state(rec.status, rec.last_error);
-            Self::hydrate_session_messages_from_store(&self.bus, &sess);
             let mut guard = self.sessions.lock().await;
             return Ok(guard.entry(session_id.to_string()).or_insert(sess).clone());
         }
@@ -1976,6 +1984,27 @@ impl AcpSessionPool {
             )
             .await?;
 
+        let started_ts = EventBus::now_ms();
+        if self
+            .bus
+            .acp_state()
+            .get_live_session(&session.session_id)
+            .is_none()
+        {
+            let meta = self.build_live_meta(session, true, None);
+            self.bus.acp_state().register_session(meta);
+        } else {
+            self.bus
+                .acp_state()
+                .set_connected(&session.session_id, true, started_ts);
+        }
+        self.bus.acp_state().update_remote_meta(
+            &session.session_id,
+            client.remote_session_id().as_deref(),
+            client.model().as_deref(),
+            started_ts,
+        );
+
         let client_arc = Arc::new(client);
         let mut rx = client_arc.subscribe();
         let fwd_session = session.clone();
@@ -1991,33 +2020,132 @@ impl AcpSessionPool {
                 }
                 fwd_session.touch_active();
                 let (cur_engine, _, _) = fwd_session.snapshot_meta();
-                if let AcpEvent::TextChunk { text } = &evt {
-                    if let Ok(mut buf) = fwd_session.turn_text.lock() {
-                        buf.push_str(text);
+                let now_ms = EventBus::now_ms();
+
+                match &evt {
+                    AcpEvent::TextChunk { text } => {
+                        if let Ok(mut buf) = fwd_session.turn_text.lock() {
+                            buf.push_str(text);
+                        }
+                        fwd_bus.acp_state().append_text_chunk(
+                            &fwd_session.session_id,
+                            text,
+                            now_ms,
+                        );
                     }
-                } else if matches!(&evt, AcpEvent::PermissionRequest { .. }) {
-                    Self::sync_status(
-                        &fwd_bus,
-                        &pool_events_tx,
-                        &seq_counter,
-                        &fwd_session,
-                        AcpSessionStatus::Waiting,
-                        None,
-                        true,
-                    );
-                } else if matches!(&evt, AcpEvent::PermissionResolved { .. })
-                    && !fwd_client.has_pending_permissions().await
-                    && fwd_session.current_status() == AcpSessionStatus::Waiting
-                {
-                    Self::sync_status(
-                        &fwd_bus,
-                        &pool_events_tx,
-                        &seq_counter,
-                        &fwd_session,
-                        AcpSessionStatus::Running,
-                        None,
-                        true,
-                    );
+                    AcpEvent::ThoughtChunk { text } => {
+                        fwd_bus.acp_state().append_thought_chunk(
+                            &fwd_session.session_id,
+                            text,
+                            now_ms,
+                        );
+                    }
+                    AcpEvent::ToolCall {
+                        tool_call_id,
+                        title,
+                        status,
+                        tool_kind,
+                        detail,
+                        raw_input,
+                        raw_output,
+                        locations,
+                    } => {
+                        let title_explicit =
+                            title != "tool" && tool_call_id.as_deref() != Some(title.as_str());
+                        fwd_bus.acp_state().record_tool_call(
+                            &fwd_session.session_id,
+                            AcpToolCallDelta {
+                                tool_call_id: tool_call_id.clone(),
+                                title: title.clone(),
+                                title_explicit,
+                                status: status.clone(),
+                                tool_kind: tool_kind.clone(),
+                                detail: detail.clone(),
+                                raw_input: raw_input.clone(),
+                                raw_output: raw_output.clone(),
+                                locations: locations.clone(),
+                            },
+                            now_ms,
+                        );
+                    }
+                    AcpEvent::PermissionRequest {
+                        request_id,
+                        tool_call_id,
+                        title,
+                        tool_kind,
+                        raw_input,
+                        options,
+                    } => {
+                        fwd_bus.acp_state().record_permission_request(
+                            &fwd_session.session_id,
+                            AcpPermissionDelta {
+                                request_id: request_id.clone(),
+                                tool_call_id: tool_call_id.clone(),
+                                title: title.clone(),
+                                tool_kind: tool_kind.clone(),
+                                raw_input: raw_input.clone(),
+                                options: options.clone(),
+                            },
+                            now_ms,
+                        );
+                        Self::sync_status(
+                            &fwd_bus,
+                            &pool_events_tx,
+                            &seq_counter,
+                            &fwd_session,
+                            AcpSessionStatus::Waiting,
+                            None,
+                            true,
+                        );
+                    }
+                    AcpEvent::PermissionResolved {
+                        request_id,
+                        decision,
+                        ..
+                    } => {
+                        fwd_bus.acp_state().record_permission_resolved(
+                            &fwd_session.session_id,
+                            request_id,
+                            *decision,
+                            now_ms,
+                        );
+                        if !fwd_client.has_pending_permissions().await
+                            && fwd_session.current_status() == AcpSessionStatus::Waiting
+                        {
+                            Self::sync_status(
+                                &fwd_bus,
+                                &pool_events_tx,
+                                &seq_counter,
+                                &fwd_session,
+                                AcpSessionStatus::Running,
+                                None,
+                                true,
+                            );
+                        }
+                    }
+                    AcpEvent::ModelUpdated { model } => {
+                        fwd_bus.acp_state().update_remote_meta(
+                            &fwd_session.session_id,
+                            None,
+                            Some(model),
+                            now_ms,
+                        );
+                    }
+                    AcpEvent::Error { message } => {
+                        fwd_bus.acp_state().record_error(
+                            &fwd_session.session_id,
+                            message,
+                            message,
+                            now_ms,
+                        );
+                    }
+                    AcpEvent::TurnFinished { .. } => {
+                        fwd_bus.acp_state().flush_session(&fwd_session.session_id);
+                    }
+                    AcpEvent::PermissionApproved { .. }
+                    | AcpEvent::StatusChanged { .. }
+                    | AcpEvent::UserPrompt { .. }
+                    | AcpEvent::QueueUpdated { .. } => {}
                 }
 
                 let is_turn_finished = matches!(&evt, AcpEvent::TurnFinished { .. });
@@ -2027,13 +2155,12 @@ impl AcpSessionPool {
                 };
 
                 let seq = seq_counter.fetch_add(1, Ordering::Relaxed);
-                let ts = EventBus::now_ms();
-                Self::record_timeline_event(&fwd_bus, &fwd_session, &evt, seq, ts);
+                fwd_session.last_recorded_seq.store(seq, Ordering::SeqCst);
                 let _ = pool_events_tx.send(AcpSessionEvent {
                     session_id: fwd_session.session_id.clone(),
                     engine: cur_engine,
                     seq,
-                    ts,
+                    ts: now_ms,
                     event: evt,
                 });
 
@@ -2064,6 +2191,10 @@ impl AcpSessionPool {
                     fwd_session.turn_settled_notify.notify_waiters();
                 }
             }
+            fwd_bus
+                .acp_state()
+                .set_connected(&fwd_session.session_id, false, EventBus::now_ms());
+            fwd_bus.acp_state().flush_session(&fwd_session.session_id);
         });
 
         *client_guard = Some(ActiveClientHandle {
@@ -2078,7 +2209,15 @@ impl AcpSessionPool {
         &self,
         spec: AcpSessionSpec,
     ) -> Result<AcpSessionStatusInfo, AcpError> {
-        let info = self.register_session(spec.clone()).await;
+        self.connect_session_in_canvas(spec, None).await
+    }
+
+    pub async fn connect_session_in_canvas(
+        &self,
+        spec: AcpSessionSpec,
+        canvas_id: Option<&str>,
+    ) -> Result<AcpSessionStatusInfo, AcpError> {
+        let info = self.register_session_in_canvas(spec, canvas_id).await;
         let session = self.get_or_load_session(&info.session_id).await?;
         let _ = self.ensure_started(&session).await?;
         Self::sync_status(
@@ -2102,7 +2241,7 @@ impl AcpSessionPool {
         {
             let guard = self.sessions.lock().await;
             for (sid, sess) in guard.iter() {
-                if sid == "acp-drawer" || sess.destroyed.load(Ordering::SeqCst) {
+                if sid == ACP_DRAWER_SESSION_ID || sess.destroyed.load(Ordering::SeqCst) {
                     continue;
                 }
                 if sess.current_status() == AcpSessionStatus::Running {
@@ -2113,7 +2252,9 @@ impl AcpSessionPool {
         if let Ok(records) = self.bus.store().list_acp_sessions(None) {
             let live_guard = self.sessions.lock().await;
             for rec in records {
-                if rec.session_id == "acp-drawer" || live_guard.contains_key(&rec.session_id) {
+                if rec.session_id == ACP_DRAWER_SESSION_ID
+                    || live_guard.contains_key(&rec.session_id)
+                {
                     continue;
                 }
                 if rec.status == AcpSessionStatus::Running {
@@ -2155,7 +2296,7 @@ impl AcpSessionPool {
         }
         if let Ok(acp_cards) = store.list_acp_sessions(Some(&params.canvas_id)) {
             for card in acp_cards {
-                if !card.visible {
+                if !card.visible || card.archived {
                     continue;
                 }
                 occupied.push(compute_acp_card_rendered_box(&card));
@@ -2194,9 +2335,11 @@ impl AcpSessionPool {
             command: None,
             args: Vec::new(),
             cwd: params.cwd.clone(),
+            remote_session_id: None,
             permission_mode: params.permission_mode.clone(),
             model: params.model.clone(),
             parent_session_id: params.parent_session_id.clone(),
+            archived: false,
             x,
             y,
             w: DEFAULT_ACP_CARD_WIDTH,
@@ -2230,6 +2373,9 @@ impl AcpSessionPool {
         }));
         session.set_status_state(initial_status, None);
 
+        let live_meta = self.build_live_meta(&session, false, Some(&params.canvas_id));
+        self.bus.acp_state().register_session(live_meta);
+
         if let Some(ref prompt_text) = initial_prompt {
             let mut ts = session.turn_state.lock().await;
             ts.active = true;
@@ -2240,14 +2386,12 @@ impl AcpSessionPool {
                 label: params.parent_label.clone(),
             };
             let prompt_id = format!("prompt-{}", &Uuid::new_v4().simple().to_string()[..12]);
-            self.emit_event_recorded(
+            self.emit_user_prompt_recorded(
                 &session,
                 &params.engine,
-                AcpEvent::UserPrompt {
-                    prompt_id,
-                    text: prompt_text.clone(),
-                    source: Some(source),
-                },
+                prompt_id,
+                prompt_text.clone(),
+                Some(source),
             );
             self.bus.publish_acp_session_status(
                 &session_id,
@@ -2314,10 +2458,32 @@ impl AcpSessionPool {
         text: &str,
         source: Option<AcpDispatchSource>,
     ) -> Result<AcpSendOutcome, AcpError> {
+        self.send_prompt_with_display(session_id, text, None, source)
+            .await
+    }
+
+    pub async fn send_prompt_with_display(
+        &self,
+        session_id: &str,
+        text: &str,
+        display_text: Option<&str>,
+        source: Option<AcpDispatchSource>,
+    ) -> Result<AcpSendOutcome, AcpError> {
         let clean = text.trim();
         if clean.is_empty() {
             return Err(AcpError::InvalidParams("prompt cannot be empty".into()));
         }
+        let stored_prompt = display_text
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string)
+            .unwrap_or_else(|| strip_injected_acp_prompt_context(clean));
+        let display_val = if stored_prompt.is_empty() {
+            clean.to_string()
+        } else {
+            stored_prompt
+        };
+
         let session = self.get_or_load_session(session_id).await?;
         if session.destroyed.load(Ordering::SeqCst) {
             return Err(AcpError::SessionNotFound(session_id.to_string()));
@@ -2330,12 +2496,17 @@ impl AcpSessionPool {
             return Err(AcpError::SessionNotFound(session_id.to_string()));
         }
         if ts.active {
-            ts.queue.push_back(AcpQueuedPromptItem {
+            ts.queue.push_back(QueuedTurnEntry {
                 id: prompt_id.clone(),
-                text: clean.to_string(),
+                wire_text: clean.to_string(),
+                display_text: display_val,
                 source,
             });
-            let snapshot: Vec<AcpQueuedPromptItem> = ts.queue.iter().cloned().collect();
+            let snapshot: Vec<AcpQueuedPromptItem> = ts
+                .queue
+                .iter()
+                .map(QueuedTurnEntry::to_public_item)
+                .collect();
             drop(ts);
             self.emit_event(
                 &session.session_id,
@@ -2358,15 +2529,7 @@ impl AcpSessionPool {
 
         session.touch_active();
         session.turn_cancelled.store(false, Ordering::SeqCst);
-        self.emit_event_recorded(
-            &session,
-            &engine,
-            AcpEvent::UserPrompt {
-                prompt_id: prompt_id.clone(),
-                text: clean.to_string(),
-                source,
-            },
-        );
+        self.emit_user_prompt_recorded(&session, &engine, prompt_id.clone(), display_val, source);
         Self::sync_status(
             &self.bus,
             &self.events_tx,
@@ -2405,7 +2568,11 @@ impl AcpSessionPool {
             return Ok(false);
         }
         ts.queue.remove(index);
-        let snapshot: Vec<AcpQueuedPromptItem> = ts.queue.iter().cloned().collect();
+        let snapshot: Vec<AcpQueuedPromptItem> = ts
+            .queue
+            .iter()
+            .map(QueuedTurnEntry::to_public_item)
+            .collect();
         drop(ts);
         self.emit_event(
             &session.session_id,
@@ -2432,7 +2599,11 @@ impl AcpSessionPool {
             return Ok(None);
         };
         ts.active = true;
-        let snapshot: Vec<AcpQueuedPromptItem> = ts.queue.iter().cloned().collect();
+        let snapshot: Vec<AcpQueuedPromptItem> = ts
+            .queue
+            .iter()
+            .map(QueuedTurnEntry::to_public_item)
+            .collect();
         drop(ts);
 
         self.emit_event(
@@ -2444,14 +2615,12 @@ impl AcpSessionPool {
         );
         session.touch_active();
         session.turn_cancelled.store(false, Ordering::SeqCst);
-        self.emit_event_recorded(
+        self.emit_user_prompt_recorded(
             &session,
             &engine,
-            AcpEvent::UserPrompt {
-                prompt_id: item.id.clone(),
-                text: item.text.clone(),
-                source: item.source,
-            },
+            item.id.clone(),
+            item.display_text,
+            item.source,
         );
         Self::sync_status(
             &self.bus,
@@ -2466,7 +2635,7 @@ impl AcpSessionPool {
         let pool = self.clone();
         let sess_clone = session.clone();
         let prompt_id = item.id;
-        let text_owned = item.text;
+        let text_owned = item.wire_text;
         tokio::spawn(async move {
             pool.run_turn_loop(sess_clone, text_owned).await;
         });
@@ -2485,18 +2654,22 @@ impl AcpSessionPool {
         session_id: &str,
     ) -> Result<AcpSessionTimelineSnapshot, AcpError> {
         let session = self.get_or_load_session(session_id).await?;
-        let items = session
-            .timeline
-            .lock()
-            .map(|g| g.clone())
-            .unwrap_or_default();
+        let entries = self
+            .bus
+            .acp_state()
+            .get_timeline(&session.session_id)
+            .map_err(|e| AcpError::Rpc(e.to_string()))?;
+        let items = entries
+            .into_iter()
+            .map(timeline_entry_to_snapshot_record)
+            .collect();
         let queued_prompts = session
             .turn_state
             .lock()
             .await
             .queue
             .iter()
-            .cloned()
+            .map(QueuedTurnEntry::to_public_item)
             .collect();
         Ok(AcpSessionTimelineSnapshot {
             session_id: session.session_id.clone(),
@@ -2539,7 +2712,11 @@ impl AcpSessionPool {
             }
 
             if let Some(next_item) = ts.queue.pop_front() {
-                let snapshot: Vec<AcpQueuedPromptItem> = ts.queue.iter().cloned().collect();
+                let snapshot: Vec<AcpQueuedPromptItem> = ts
+                    .queue
+                    .iter()
+                    .map(QueuedTurnEntry::to_public_item)
+                    .collect();
                 drop(ts);
 
                 let (engine, _, _) = session.snapshot_meta();
@@ -2552,14 +2729,12 @@ impl AcpSessionPool {
                 );
                 session.touch_active();
                 session.turn_cancelled.store(false, Ordering::SeqCst);
-                self.emit_event_recorded(
+                self.emit_user_prompt_recorded(
                     &session,
                     &engine,
-                    AcpEvent::UserPrompt {
-                        prompt_id: next_item.id,
-                        text: next_item.text.clone(),
-                        source: next_item.source,
-                    },
+                    next_item.id,
+                    next_item.display_text,
+                    next_item.source,
                 );
                 Self::sync_status(
                     &self.bus,
@@ -2570,7 +2745,7 @@ impl AcpSessionPool {
                     None,
                     true,
                 );
-                current_text = next_item.text;
+                current_text = next_item.wire_text;
             } else {
                 ts.active = false;
                 session.turn_idle_notify.notify_waiters();
@@ -2589,6 +2764,7 @@ impl AcpSessionPool {
             return Err(AcpError::SessionNotFound(session.session_id.clone()));
         }
         if session.turn_cancelled.load(Ordering::SeqCst) {
+            self.bus.acp_state().flush_session(&session.session_id);
             let (engine, _, _) = session.snapshot_meta();
             self.emit_event_recorded(
                 session,
@@ -2627,6 +2803,7 @@ impl AcpSessionPool {
                         *g = None;
                     }
                     if session.turn_cancelled.load(Ordering::SeqCst) {
+                        self.bus.acp_state().flush_session(&session.session_id);
                         let (engine, _, _) = session.snapshot_meta();
                         self.emit_event_recorded(
                             session,
@@ -2647,6 +2824,12 @@ impl AcpSessionPool {
                         return Ok(json!({ "stopReason": "cancelled" }));
                     }
                     let msg = err.to_string();
+                    self.bus.acp_state().record_error(
+                        &session.session_id,
+                        &msg,
+                        &msg,
+                        EventBus::now_ms(),
+                    );
                     let (engine, _, _) = session.snapshot_meta();
                     self.emit_event_recorded(
                         session,
@@ -2675,6 +2858,12 @@ impl AcpSessionPool {
                     handle.forwarder.abort();
                     let _ = handle.client.shutdown_ref().await;
                 }
+                self.bus.acp_state().set_connected(
+                    &session.session_id,
+                    false,
+                    EventBus::now_ms(),
+                );
+                self.bus.acp_state().flush_session(&session.session_id);
                 let (engine, _, _) = session.snapshot_meta();
                 self.emit_event_recorded(
                     session,
@@ -2719,6 +2908,12 @@ impl AcpSessionPool {
                             handle.forwarder.abort();
                             let _ = handle.client.shutdown_ref().await;
                         }
+                        self.bus.acp_state().set_connected(
+                            &session.session_id,
+                            false,
+                            EventBus::now_ms(),
+                        );
+                        self.bus.acp_state().flush_session(&session.session_id);
                         let (engine, _, _) = session.snapshot_meta();
                         self.emit_event_recorded(
                             session,
@@ -2754,11 +2949,13 @@ impl AcpSessionPool {
                     session.turn_settled_notify.notified(),
                 )
                 .await;
+                self.bus.acp_state().flush_session(&session.session_id);
                 Ok(val)
             }
             Err(err) => {
                 let was_cancelled = session.turn_cancelled.load(Ordering::SeqCst);
                 if was_cancelled {
+                    self.bus.acp_state().flush_session(&session.session_id);
                     let (engine, _, _) = session.snapshot_meta();
                     self.emit_event_recorded(
                         session,
@@ -2779,6 +2976,12 @@ impl AcpSessionPool {
                     return Ok(json!({ "stopReason": "cancelled" }));
                 }
                 let msg = err.to_string();
+                self.bus.acp_state().record_error(
+                    &session.session_id,
+                    &msg,
+                    &msg,
+                    EventBus::now_ms(),
+                );
                 let (engine, _, _) = session.snapshot_meta();
                 self.emit_event_recorded(
                     session,
@@ -2802,6 +3005,16 @@ impl AcpSessionPool {
     }
 
     pub async fn prompt_session(&self, session_id: &str, text: &str) -> Result<Value, AcpError> {
+        self.prompt_session_with_display(session_id, text, None)
+            .await
+    }
+
+    pub async fn prompt_session_with_display(
+        &self,
+        session_id: &str,
+        text: &str,
+        display_text: Option<&str>,
+    ) -> Result<Value, AcpError> {
         let session = self.get_or_load_session(session_id).await?;
         if session.destroyed.load(Ordering::SeqCst) {
             return Err(AcpError::SessionNotFound(session_id.to_string()));
@@ -2811,6 +3024,19 @@ impl AcpSessionPool {
             ts.active = true;
         }
         session.turn_cancelled.store(false, Ordering::SeqCst);
+
+        let stored_prompt = display_text
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string)
+            .unwrap_or_else(|| strip_injected_acp_prompt_context(text));
+        if !stored_prompt.is_empty() {
+            self.bus.acp_state().append_user_prompt(
+                &session.session_id,
+                &stored_prompt,
+                EventBus::now_ms(),
+            );
+        }
 
         let res = self.run_single_turn(&session, text).await;
 
@@ -2829,7 +3055,7 @@ impl AcpSessionPool {
             }
         };
 
-        let mut next_queued: Option<AcpQueuedPromptItem> = None;
+        let mut next_queued: Option<QueuedTurnEntry> = None;
         let mut queue_snapshot: Option<Vec<AcpQueuedPromptItem>> = None;
         {
             let mut ts = session.turn_state.lock().await;
@@ -2839,7 +3065,12 @@ impl AcpSessionPool {
                 && matches!(status_now, AcpSessionStatus::Done | AcpSessionStatus::Idle)
             {
                 if let Some(item) = ts.queue.pop_front() {
-                    queue_snapshot = Some(ts.queue.iter().cloned().collect());
+                    queue_snapshot = Some(
+                        ts.queue
+                            .iter()
+                            .map(QueuedTurnEntry::to_public_item)
+                            .collect(),
+                    );
                     next_queued = Some(item);
                 } else {
                     ts.active = false;
@@ -2862,14 +3093,12 @@ impl AcpSessionPool {
             );
             session.touch_active();
             session.turn_cancelled.store(false, Ordering::SeqCst);
-            self.emit_event_recorded(
+            self.emit_user_prompt_recorded(
                 &session,
                 &engine,
-                AcpEvent::UserPrompt {
-                    prompt_id: item.id,
-                    text: item.text.clone(),
-                    source: item.source,
-                },
+                item.id,
+                item.display_text,
+                item.source,
             );
             Self::sync_status(
                 &self.bus,
@@ -2883,7 +3112,7 @@ impl AcpSessionPool {
             let pool = self.clone();
             let sess_clone = session.clone();
             tokio::spawn(async move {
-                pool.run_turn_loop(sess_clone, item.text).await;
+                pool.run_turn_loop(sess_clone, item.wire_text).await;
             });
         }
 
@@ -2995,6 +3224,10 @@ impl AcpSessionPool {
         };
         let (engine, _, _) = session.snapshot_meta();
         self.bus.remove_in_app_acp_session(&engine, session_id);
+        self.bus
+            .acp_state()
+            .set_connected(session_id, false, EventBus::now_ms());
+        self.bus.acp_state().flush_session(session_id);
         Self::sync_status(
             &self.bus,
             &self.events_tx,
@@ -3010,6 +3243,7 @@ impl AcpSessionPool {
     pub async fn destroy_session(&self, session_id: &str) -> Result<bool, AcpError> {
         let removed = self.sessions.lock().await.remove(session_id);
         let Some(session) = removed else {
+            self.bus.acp_state().remove_session(session_id);
             return Ok(false);
         };
         session.destroyed.store(true, Ordering::SeqCst);
@@ -3033,6 +3267,7 @@ impl AcpSessionPool {
             None,
         );
         self.bus.remove_in_app_acp_session(&engine, session_id);
+        self.bus.acp_state().remove_session(session_id);
         Ok(true)
     }
 
@@ -3083,6 +3318,10 @@ impl AcpSessionPool {
                 let _ = handle.client.shutdown_ref().await;
                 self.bus
                     .remove_in_app_acp_session(&engine, &session.session_id);
+                self.bus
+                    .acp_state()
+                    .set_connected(&session.session_id, false, EventBus::now_ms());
+                self.bus.acp_state().flush_session(&session.session_id);
                 reaped += 1;
             }
         }
@@ -3100,6 +3339,10 @@ impl AcpSessionPool {
                 handle.forwarder.abort();
                 let _ = handle.client.shutdown_ref().await;
             }
+            self.bus
+                .acp_state()
+                .set_connected(&session.session_id, false, EventBus::now_ms());
+            self.bus.acp_state().flush_session(&session.session_id);
         }
         self.bus.clear_in_app_acp_sessions();
     }

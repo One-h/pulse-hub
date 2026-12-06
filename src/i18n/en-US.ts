@@ -711,6 +711,13 @@ export const enUS: LocaleDictionary = {
     targetPlaceholder: (widgetName) => `Tell the AI Assistant how to update "${widgetName}"…`,
     defaultPlaceholder: 'Type a command and press Enter…',
     sendBtn: 'Send',
+    contextCanvasLabel: 'Canvas',
+    contextSessionsCount: (count) => `${count} ${count === 1 ? 'session' : 'sessions'}`,
+    contextSimpleTip:
+      'Automatically includes your active canvas context so the assistant can stay aware of other sessions.',
+    contextDevTip:
+      'Automatically injects activeCanvasId, sessionId, and MCP acp.list / acp.read guidance for cross-canvas, cross-engine reads.',
+    crossSessionSuggestion: 'Summarize recent progress across AI sessions on this and other canvases',
     targetedSuggestions: {
       canvas: [
         'Switch the waveform into a crisp bar chart',
@@ -979,6 +986,10 @@ export const enUS: LocaleDictionary = {
     submitReply: 'Reply',
     submitSend: 'Send',
     emptyHint: 'Workspace ready — send a prompt below to run concurrently.',
+    awarenessHint: 'Synced with active canvas context and cross-session awareness for multi-agent handoffs.',
+    awarenessDevHint:
+      'Injects activeCanvasId, canvasId & sessionId; agents can call MCP acp.list and acp.read across engines.',
+    canvasBadge: (name) => `Canvas: ${name}`,
     thoughtGroupPrefix: (preview) => `Thinking · ${preview}`,
     thoughtLinesCount: (count) => `${count} lines`,
     toolStepsCount: (count) => `${count} steps`,

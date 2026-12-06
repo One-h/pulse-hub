@@ -242,6 +242,32 @@ describe('L3: ACP Multi-Session Concurrent Cards Browser E2E', () => {
             expect(queueResult.queuedText).toContain('补充一条回归用例');
             expect(queueResult.finalCard2Status).toBe('done');
             expect(queueResult.card2AssistantText).toContain('补充一条回归用例');
+
+            // 6. Open Agent Drawer and verify context strip & card canvas attributes in default vs developer mode
+            const drawerDefault = await page.evalJson<{
+              hasCardCanvasAttr: boolean;
+              stripText: string;
+              devCoordsVisible: boolean;
+            }>(`(() => {
+              const card1 = document.querySelector('[data-session-id="' + ${JSON.stringify(sid1)} + '"]');
+              document.querySelector('[data-testid="hud-agent-trigger"]').click();
+              return new Promise((resolve) => {
+                setTimeout(() => {
+                  const strip = document.querySelector('[data-testid="acp-drawer-context-strip"]');
+                  resolve({
+                    hasCardCanvasAttr: card1?.getAttribute('data-canvas-id') === 'default',
+                    stripText: strip?.textContent ?? '',
+                    devCoordsVisible: Boolean(document.querySelector('[data-testid="acp-drawer-dev-coords"]')),
+                  });
+                }, 80);
+              });
+            })()`);
+
+            expect(drawerDefault.hasCardCanvasAttr).toBe(true);
+            expect(drawerDefault.stripText).toMatch(/2 个会话|2 sessions/);
+            expect(drawerDefault.devCoordsVisible).toBe(false);
+            expect(drawerDefault.stripText).not.toContain('acp.list');
+
             expect(page.errors).toEqual([]);
           },
           { viewport: { width: 1440, height: 900, deviceScaleFactor: 1 } },

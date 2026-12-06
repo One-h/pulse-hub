@@ -1,3 +1,4 @@
+use crate::acp_state::AcpLiveStore;
 use crate::agent_monitor::{
     collect_agent_snapshot, collect_process_snapshot, sanitize_label, AgentMonitorRegistry,
     AgentMonitorSnapshot, AgentTaskState, ProbeRoots, ACP_SESSION_STATUS_TOPIC, AGENT_PUSH_TOPIC,
@@ -286,6 +287,7 @@ pub struct EventBus {
     context_broker: Arc<SandboxContextBroker>,
     notifications: NotificationRuleEngine,
     hitl: Arc<HitlCoordinator>,
+    acp_state: Arc<AcpLiveStore>,
     agent_registry: Arc<RwLock<AgentMonitorRegistry>>,
     agent_notify: Arc<Notify>,
     probe_roots_override: Arc<RwLock<Option<ProbeRoots>>>,
@@ -311,6 +313,7 @@ impl EventBus {
             notifications.ensure_timer_started(rt_handle);
         }
         let hitl = Arc::new(HitlCoordinator::new(store.clone(), tx.clone()));
+        let acp_state = Arc::new(AcpLiveStore::new(store.clone()));
         let verify_broker = Arc::new(SandboxVerifyBroker::new());
         let context_broker = Arc::new(SandboxContextBroker::new(
             verify_broker.shared_client_counter(),
@@ -328,6 +331,7 @@ impl EventBus {
             context_broker,
             notifications,
             hitl,
+            acp_state,
             agent_registry: Arc::new(RwLock::new(AgentMonitorRegistry::default())),
             agent_notify: Arc::new(Notify::new()),
             probe_roots_override: Arc::new(RwLock::new(None)),
@@ -376,6 +380,10 @@ impl EventBus {
 
     pub fn hitl(&self) -> &Arc<HitlCoordinator> {
         &self.hitl
+    }
+
+    pub fn acp_state(&self) -> &Arc<AcpLiveStore> {
+        &self.acp_state
     }
 
     pub fn set_agent_probe_roots_for_test(&self, roots: Option<ProbeRoots>) {
@@ -580,6 +588,18 @@ impl EventBus {
 
         let mut plaintexts = Vec::new();
         for key_name in key_names {
+            if let Ok(Some(secret)) = self.proxy.secrets().get_secret(&key_name) {
+                if secret.len() >= 4 && !plaintexts.contains(&secret) {
+                    plaintexts.push(secret);
+                }
+            }
+        }
+        plaintexts
+    }
+
+    pub fn collect_all_secret_plaintexts(&self) -> Vec<String> {
+        let mut plaintexts = Vec::new();
+        for key_name in self.store.list_secret_keys().unwrap_or_default() {
             if let Ok(Some(secret)) = self.proxy.secrets().get_secret(&key_name) {
                 if secret.len() >= 4 && !plaintexts.contains(&secret) {
                     plaintexts.push(secret);

@@ -87,12 +87,6 @@
       "type": "integer",
       "format": "uint32",
       "minimum": 0.0
-    },
-    "maxConcurrentAcpSessions": {
-      "default": 4,
-      "type": "integer",
-      "format": "uint32",
-      "minimum": 0.0
     }
   },
   "definitions": {

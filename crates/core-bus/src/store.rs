@@ -6,10 +6,10 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use uuid::Uuid;
 use widget_pkg::{
-    AcpSessionCardRecord, AcpSessionStatus, CanvasInfo, CanvasLayoutItem, DesktopSettings,
-    EdgeDirection, HitlAskCard, HitlAskResult, HitlPresentCard, NotificationHistoryEntry,
-    NotificationRule, NotificationSettings, WidgetConfigRecord, WidgetPackage, WidgetStateRecord,
-    DEFAULT_CANVAS_ID, MAX_NOTIFICATION_HISTORY,
+    AcpSessionCardRecord, AcpSessionStatus, AcpTimelineEntry, CanvasInfo, CanvasLayoutItem,
+    DesktopSettings, EdgeDirection, HitlAskCard, HitlAskResult, HitlPresentCard,
+    NotificationHistoryEntry, NotificationRule, NotificationSettings, WidgetConfigRecord,
+    WidgetPackage, WidgetStateRecord, DEFAULT_CANVAS_ID, MAX_NOTIFICATION_HISTORY,
 };
 
 const DESKTOP_SETTINGS_KEY: &str = "desktop_settings";
@@ -155,6 +155,9 @@ impl StateStore {
                 command TEXT,
                 args_json TEXT NOT NULL DEFAULT '[]',
                 cwd TEXT NOT NULL,
+                remote_session_id TEXT,
+                model TEXT,
+                archived INTEGER NOT NULL DEFAULT 0,
                 x REAL NOT NULL,
                 y REAL NOT NULL,
                 w INTEGER NOT NULL,
@@ -168,33 +171,45 @@ impl StateStore {
             );
             CREATE INDEX IF NOT EXISTS idx_acp_sessions_canvas
                 ON acp_sessions(canvas_id);
-            CREATE TABLE IF NOT EXISTS acp_session_messages (
-                id TEXT PRIMARY KEY,
+            CREATE TABLE IF NOT EXISTS acp_timeline_items (
                 session_id TEXT NOT NULL,
                 seq INTEGER NOT NULL,
+                item_id TEXT NOT NULL,
+                kind TEXT NOT NULL,
                 item_json TEXT NOT NULL,
-                created_at INTEGER NOT NULL
+                ts INTEGER NOT NULL,
+                PRIMARY KEY (session_id, seq)
             );
-            CREATE INDEX IF NOT EXISTS idx_acp_messages_session_seq
-                ON acp_session_messages(session_id, seq);
+            CREATE INDEX IF NOT EXISTS idx_acp_timeline_session_seq
+                ON acp_timeline_items(session_id, seq);
             ",
         )?;
 
-        // Migration-safe upgrade of acp_sessions table for permission_mode, model, parent_session_id
+        // Migration-safe upgrade of acp_sessions table for runtime metadata, guardrails, and parentage
+        let mut has_remote_session_id = false;
         let mut has_perm_mode = false;
         let mut has_model = false;
         let mut has_parent_session_id = false;
+        let mut has_archived = false;
         {
             let mut stmt = conn.prepare("PRAGMA table_info(acp_sessions)")?;
             let cols = stmt.query_map([], |r| r.get::<_, String>(1))?;
             for col in cols {
                 match col?.as_str() {
+                    "remote_session_id" => has_remote_session_id = true,
                     "permission_mode" => has_perm_mode = true,
                     "model" => has_model = true,
                     "parent_session_id" => has_parent_session_id = true,
+                    "archived" => has_archived = true,
                     _ => {}
                 }
             }
+        }
+        if !has_remote_session_id {
+            conn.execute(
+                "ALTER TABLE acp_sessions ADD COLUMN remote_session_id TEXT",
+                [],
+            )?;
         }
         if !has_perm_mode {
             conn.execute(
@@ -208,6 +223,12 @@ impl StateStore {
         if !has_parent_session_id {
             conn.execute(
                 "ALTER TABLE acp_sessions ADD COLUMN parent_session_id TEXT",
+                [],
+            )?;
+        }
+        if !has_archived {
+            conn.execute(
+                "ALTER TABLE acp_sessions ADD COLUMN archived INTEGER NOT NULL DEFAULT 0",
                 [],
             )?;
         }
@@ -604,7 +625,7 @@ impl StateStore {
             params![id],
         )?;
         conn.execute(
-            "DELETE FROM acp_session_messages
+            "DELETE FROM acp_timeline_items
              WHERE session_id IN (SELECT session_id FROM acp_sessions WHERE canvas_id = ?1)",
             params![id],
         )?;
@@ -721,7 +742,7 @@ impl StateStore {
     fn row_to_acp_session(r: &rusqlite::Row<'_>) -> rusqlite::Result<AcpSessionCardRecord> {
         let args_raw: String = r.get(5)?;
         let args = serde_json::from_str::<Vec<String>>(&args_raw).unwrap_or_default();
-        let status_raw: String = r.get(13)?;
+        let status_raw: String = r.get(18)?;
         let status = AcpSessionStatus::parse(&status_raw).unwrap_or_default();
         Ok(AcpSessionCardRecord {
             session_id: r.get(0)?,
@@ -731,19 +752,21 @@ impl StateStore {
             command: r.get(4)?,
             args,
             cwd: r.get(6)?,
-            x: r.get(7)?,
-            y: r.get(8)?,
-            w: r.get(9)?,
-            h: r.get(10)?,
-            visible: r.get::<_, i32>(11)? != 0,
-            z_index: r.get(12)?,
+            remote_session_id: r.get(7)?,
+            permission_mode: r.get(8)?,
+            model: r.get(9)?,
+            parent_session_id: r.get(10)?,
+            archived: r.get::<_, i32>(11)? != 0,
+            x: r.get(12)?,
+            y: r.get(13)?,
+            w: r.get(14)?,
+            h: r.get(15)?,
+            visible: r.get::<_, i32>(16)? != 0,
+            z_index: r.get(17)?,
             status,
-            last_error: r.get(14)?,
-            created_at: r.get(15)?,
-            updated_at: r.get(16)?,
-            permission_mode: r.get(17)?,
-            model: r.get(18)?,
-            parent_session_id: r.get(19)?,
+            last_error: r.get(19)?,
+            created_at: r.get(20)?,
+            updated_at: r.get(21)?,
         })
     }
 
@@ -759,9 +782,9 @@ impl StateStore {
         conn.execute(
             "INSERT INTO acp_sessions (
                 session_id, canvas_id, title, engine, command, args_json, cwd,
-                x, y, w, h, visible, z_index, status, last_error, created_at, updated_at,
-                permission_mode, model, parent_session_id
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20)
+                remote_session_id, permission_mode, model, parent_session_id, archived,
+                x, y, w, h, visible, z_index, status, last_error, created_at, updated_at
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22)
              ON CONFLICT(session_id) DO UPDATE SET
                canvas_id = excluded.canvas_id,
                title = excluded.title,
@@ -769,6 +792,11 @@ impl StateStore {
                command = excluded.command,
                args_json = excluded.args_json,
                cwd = excluded.cwd,
+               remote_session_id = excluded.remote_session_id,
+               permission_mode = excluded.permission_mode,
+               model = excluded.model,
+               parent_session_id = excluded.parent_session_id,
+               archived = excluded.archived,
                x = excluded.x,
                y = excluded.y,
                w = excluded.w,
@@ -777,10 +805,7 @@ impl StateStore {
                z_index = excluded.z_index,
                status = excluded.status,
                last_error = excluded.last_error,
-               updated_at = excluded.updated_at,
-               permission_mode = excluded.permission_mode,
-               model = excluded.model,
-               parent_session_id = excluded.parent_session_id",
+               updated_at = excluded.updated_at",
             params![
                 record.session_id,
                 canvas_id,
@@ -789,6 +814,11 @@ impl StateStore {
                 record.command,
                 args_json,
                 record.cwd,
+                record.remote_session_id,
+                record.permission_mode,
+                record.model,
+                record.parent_session_id,
+                i32::from(record.archived),
                 record.x,
                 record.y,
                 record.w,
@@ -798,10 +828,7 @@ impl StateStore {
                 record.status.as_str(),
                 record.last_error,
                 record.created_at,
-                record.updated_at,
-                record.permission_mode,
-                record.model,
-                record.parent_session_id
+                record.updated_at
             ],
         )?;
         Ok(())
@@ -814,8 +841,8 @@ impl StateStore {
         let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
         conn.query_row(
             "SELECT session_id, canvas_id, title, engine, command, args_json, cwd,
-                    x, y, w, h, visible, z_index, status, last_error, created_at, updated_at,
-                    permission_mode, model, parent_session_id
+                    remote_session_id, permission_mode, model, parent_session_id, archived,
+                    x, y, w, h, visible, z_index, status, last_error, created_at, updated_at
              FROM acp_sessions WHERE session_id = ?1",
             params![session_id],
             Self::row_to_acp_session,
@@ -834,8 +861,8 @@ impl StateStore {
             Some(cid) => {
                 let mut stmt = conn.prepare(
                     "SELECT session_id, canvas_id, title, engine, command, args_json, cwd,
-                            x, y, w, h, visible, z_index, status, last_error, created_at, updated_at,
-                            permission_mode, model, parent_session_id
+                            remote_session_id, permission_mode, model, parent_session_id, archived,
+                            x, y, w, h, visible, z_index, status, last_error, created_at, updated_at
                      FROM acp_sessions
                      WHERE canvas_id = ?1
                      ORDER BY z_index ASC, created_at ASC",
@@ -848,8 +875,8 @@ impl StateStore {
             None => {
                 let mut stmt = conn.prepare(
                     "SELECT session_id, canvas_id, title, engine, command, args_json, cwd,
-                            x, y, w, h, visible, z_index, status, last_error, created_at, updated_at,
-                            permission_mode, model, parent_session_id
+                            remote_session_id, permission_mode, model, parent_session_id, archived,
+                            x, y, w, h, visible, z_index, status, last_error, created_at, updated_at
                      FROM acp_sessions
                      ORDER BY canvas_id ASC, z_index ASC, created_at ASC",
                 )?;
@@ -909,10 +936,121 @@ impl StateStore {
         Ok(affected > 0)
     }
 
+    pub fn update_acp_session_runtime_meta(
+        &self,
+        session_id: &str,
+        remote_session_id: Option<&str>,
+        model: Option<&str>,
+        updated_at: i64,
+    ) -> Result<bool, BusError> {
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let affected = conn.execute(
+            "UPDATE acp_sessions
+             SET remote_session_id = COALESCE(?1, remote_session_id),
+                 model = COALESCE(?2, model),
+                 updated_at = MAX(updated_at, ?3)
+             WHERE session_id = ?4",
+            params![remote_session_id, model, updated_at, session_id],
+        )?;
+        Ok(affected > 0)
+    }
+
+    pub fn set_acp_session_archived(
+        &self,
+        session_id: &str,
+        archived: bool,
+        updated_at: i64,
+    ) -> Result<bool, BusError> {
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let affected = conn.execute(
+            "UPDATE acp_sessions
+             SET archived = ?1, updated_at = MAX(updated_at, ?2)
+             WHERE session_id = ?3",
+            params![i32::from(archived), updated_at, session_id],
+        )?;
+        Ok(affected > 0)
+    }
+
+    pub fn touch_acp_session_updated_at(
+        &self,
+        session_id: &str,
+        updated_at: i64,
+    ) -> Result<bool, BusError> {
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let affected = conn.execute(
+            "UPDATE acp_sessions
+             SET updated_at = MAX(updated_at, ?1)
+             WHERE session_id = ?2",
+            params![updated_at, session_id],
+        )?;
+        Ok(affected > 0)
+    }
+
+    pub fn upsert_acp_timeline_entry(
+        &self,
+        session_id: &str,
+        entry: &AcpTimelineEntry,
+    ) -> Result<(), BusError> {
+        let kind = serde_json::to_string(&entry.kind)?;
+        let item_json = serde_json::to_string(entry)?;
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        conn.execute(
+            "INSERT INTO acp_timeline_items (session_id, seq, item_id, kind, item_json, ts)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT(session_id, seq) DO UPDATE SET
+               item_id = excluded.item_id,
+               kind = excluded.kind,
+               item_json = excluded.item_json,
+               ts = excluded.ts",
+            params![
+                session_id,
+                entry.seq as i64,
+                entry.id,
+                kind.trim_matches('"'),
+                item_json,
+                entry.ts
+            ],
+        )?;
+        conn.execute(
+            "UPDATE acp_sessions SET updated_at = MAX(updated_at, ?1) WHERE session_id = ?2",
+            params![entry.ts, session_id],
+        )?;
+        Ok(())
+    }
+
+    pub fn list_acp_timeline_entries(
+        &self,
+        session_id: &str,
+    ) -> Result<Vec<AcpTimelineEntry>, BusError> {
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let mut stmt = conn.prepare(
+            "SELECT item_json
+             FROM acp_timeline_items
+             WHERE session_id = ?1
+             ORDER BY seq ASC",
+        )?;
+        let rows = stmt.query_map(params![session_id], |r| r.get::<_, String>(0))?;
+        let mut out = Vec::new();
+        for row in rows {
+            let raw = row?;
+            out.push(serde_json::from_str::<AcpTimelineEntry>(&raw)?);
+        }
+        Ok(out)
+    }
+
+    pub fn clear_acp_timeline(&self, session_id: &str) -> Result<usize, BusError> {
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let affected = conn.execute(
+            "DELETE FROM acp_timeline_items WHERE session_id = ?1",
+            params![session_id],
+        )?;
+        Ok(affected)
+    }
+
     pub fn delete_acp_session(&self, session_id: &str) -> Result<bool, BusError> {
         let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
         conn.execute(
-            "DELETE FROM acp_session_messages WHERE session_id = ?1",
+            "DELETE FROM acp_timeline_items WHERE session_id = ?1",
             params![session_id],
         )?;
         let affected = conn.execute(
@@ -920,46 +1058,6 @@ impl StateStore {
             params![session_id],
         )?;
         Ok(affected > 0)
-    }
-
-    pub fn upsert_acp_session_message(
-        &self,
-        session_id: &str,
-        id: &str,
-        seq: i64,
-        item_json: &Value,
-        created_at: i64,
-    ) -> Result<(), BusError> {
-        let serialized = serde_json::to_string(item_json)?;
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
-        conn.execute(
-            "INSERT INTO acp_session_messages (id, session_id, seq, item_json, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5)
-             ON CONFLICT(id) DO UPDATE SET
-               item_json = excluded.item_json,
-               seq = excluded.seq",
-            params![id, session_id, seq, serialized, created_at],
-        )?;
-        Ok(())
-    }
-
-    pub fn list_acp_session_messages(&self, session_id: &str) -> Result<Vec<Value>, BusError> {
-        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
-        let mut stmt = conn.prepare(
-            "SELECT item_json
-             FROM acp_session_messages
-             WHERE session_id = ?1
-             ORDER BY seq ASC, created_at ASC",
-        )?;
-        let rows = stmt.query_map(params![session_id], |r| r.get::<_, String>(0))?;
-        let mut out = Vec::new();
-        for row in rows {
-            let raw = row?;
-            if let Ok(val) = serde_json::from_str::<Value>(&raw) {
-                out.push(val);
-            }
-        }
-        Ok(out)
     }
 
     pub fn load_desktop_settings(&self) -> Result<DesktopSettings, BusError> {
@@ -1847,9 +1945,11 @@ mod tests {
             command: None,
             args: vec![],
             cwd: "/tmp/pulse-hub".into(),
+            remote_session_id: None,
             permission_mode: Some("ask".into()),
             model: Some("claude-sonnet-4-5".into()),
             parent_session_id: None,
+            archived: false,
             x: 60.0,
             y: 80.0,
             w: 360,
@@ -1869,9 +1969,11 @@ mod tests {
             command: Some("codex-acp".into()),
             args: vec!["--flag".into()],
             cwd: "/tmp/api".into(),
+            remote_session_id: Some("remote-codex-1".into()),
             permission_mode: Some("auto_allow".into()),
-            model: None,
+            model: Some("gpt-5-codex".into()),
             parent_session_id: Some("acp-a".into()),
+            archived: false,
             x: 120.0,
             y: 140.0,
             w: 380,
@@ -1942,30 +2044,182 @@ mod tests {
         assert_eq!(reloaded_a.model.as_deref(), Some("claude-sonnet-4-5"));
 
         store
-            .upsert_acp_session_message(
+            .upsert_acp_timeline_entry(
                 "acp-a",
-                "m-1",
-                1,
-                &json!({ "id": "m-1", "kind": "user", "text": "hello" }),
-                1000,
+                &AcpTimelineEntry {
+                    id: "m-1".into(),
+                    seq: 1,
+                    kind: widget_pkg::AcpTimelineMessageKind::User,
+                    text: Some("hello".into()),
+                    tool_call_id: None,
+                    title: None,
+                    status: None,
+                    tool_kind: None,
+                    detail: None,
+                    raw_input: None,
+                    raw_output: None,
+                    locations: vec![],
+                    request_id: None,
+                    options: vec![],
+                    decision: None,
+                    error_summary: None,
+                    prompt_id: Some("p-1".into()),
+                    source: Some(widget_pkg::AcpDispatchSource {
+                        kind: "mcp_send".into(),
+                        session_id: Some("acp-parent".into()),
+                        label: None,
+                    }),
+                    ts: 1000,
+                },
             )
             .expect("insert msg");
         store
-            .upsert_acp_session_message(
+            .upsert_acp_timeline_entry(
                 "acp-a",
-                "m-2",
-                2,
-                &json!({ "id": "m-2", "kind": "assistant", "text": "hi" }),
-                1005,
+                &AcpTimelineEntry {
+                    id: "m-2".into(),
+                    seq: 2,
+                    kind: widget_pkg::AcpTimelineMessageKind::Assistant,
+                    text: Some("hi".into()),
+                    tool_call_id: None,
+                    title: None,
+                    status: None,
+                    tool_kind: None,
+                    detail: None,
+                    raw_input: None,
+                    raw_output: None,
+                    locations: vec![],
+                    request_id: None,
+                    options: vec![],
+                    decision: None,
+                    error_summary: None,
+                    prompt_id: None,
+                    source: None,
+                    ts: 1005,
+                },
             )
             .expect("insert msg 2");
-        let msgs = store.list_acp_session_messages("acp-a").expect("list msgs");
+        let msgs = store.list_acp_timeline_entries("acp-a").expect("list msgs");
         assert_eq!(msgs.len(), 2);
-        assert_eq!(msgs[0]["text"], "hello");
+        assert_eq!(msgs[0].text.as_deref(), Some("hello"));
+        assert_eq!(
+            msgs[0]
+                .source
+                .as_ref()
+                .and_then(|s| s.session_id.as_deref()),
+            Some("acp-parent")
+        );
         assert!(store.delete_acp_session("acp-a").expect("delete acp-a"));
         assert!(store
-            .list_acp_session_messages("acp-a")
+            .list_acp_timeline_entries("acp-a")
             .expect("list empty")
             .is_empty());
+    }
+
+    #[test]
+    fn migrates_legacy_acp_sessions_table_and_persists_timeline_items() {
+        let dir = std::env::temp_dir().join(format!(
+            "pulse-hub-legacy-acp-migration-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::create_dir_all(&dir);
+        let db_path = dir.join("legacy-acp.sqlite");
+        let _ = std::fs::remove_file(&db_path);
+
+        {
+            let legacy_conn = Connection::open(&db_path).expect("open legacy db");
+            legacy_conn
+                .execute_batch(
+                    "
+                    CREATE TABLE acp_sessions (
+                        session_id TEXT PRIMARY KEY,
+                        canvas_id TEXT NOT NULL DEFAULT 'default',
+                        title TEXT NOT NULL,
+                        engine TEXT NOT NULL,
+                        command TEXT,
+                        args_json TEXT NOT NULL DEFAULT '[]',
+                        cwd TEXT NOT NULL,
+                        x REAL NOT NULL,
+                        y REAL NOT NULL,
+                        w INTEGER NOT NULL,
+                        h INTEGER NOT NULL,
+                        visible INTEGER NOT NULL DEFAULT 1,
+                        z_index INTEGER NOT NULL DEFAULT 0,
+                        status TEXT NOT NULL DEFAULT 'idle',
+                        last_error TEXT,
+                        created_at INTEGER NOT NULL,
+                        updated_at INTEGER NOT NULL
+                    );
+                    INSERT INTO acp_sessions (
+                        session_id, canvas_id, title, engine, command, args_json, cwd,
+                        x, y, w, h, visible, z_index, status, last_error, created_at, updated_at
+                    ) VALUES (
+                        'acp-legacy', 'default', 'Claude · legacy', 'claude', NULL, '[]', '/tmp/legacy',
+                        60.0, 80.0, 360, 280, 1, 1, 'done', NULL, 1000, 1200
+                    );
+                    ",
+                )
+                .expect("seed legacy acp_sessions");
+        }
+
+        let store = StateStore::open_file(&db_path).expect("open migrated store");
+        let migrated = store
+            .get_acp_session("acp-legacy")
+            .expect("query migrated")
+            .expect("exists");
+        assert_eq!(migrated.remote_session_id, None);
+        assert_eq!(migrated.model, None);
+        assert!(!migrated.archived);
+
+        assert!(store
+            .update_acp_session_runtime_meta(
+                "acp-legacy",
+                Some("remote-99"),
+                Some("claude-sonnet"),
+                2000
+            )
+            .expect("update meta"));
+        assert!(store
+            .set_acp_session_archived("acp-legacy", true, 2100)
+            .expect("archive"));
+        let updated = store
+            .get_acp_session("acp-legacy")
+            .expect("get updated")
+            .expect("exists");
+        assert_eq!(updated.remote_session_id.as_deref(), Some("remote-99"));
+        assert_eq!(updated.model.as_deref(), Some("claude-sonnet"));
+        assert!(updated.archived);
+        assert_eq!(updated.updated_at, 2100);
+
+        let entry = AcpTimelineEntry {
+            id: "u-1".into(),
+            seq: 1,
+            kind: widget_pkg::AcpTimelineMessageKind::User,
+            text: Some("Check status".into()),
+            tool_call_id: None,
+            title: None,
+            status: None,
+            tool_kind: None,
+            detail: None,
+            raw_input: None,
+            raw_output: None,
+            locations: vec![],
+            request_id: None,
+            options: vec![],
+            decision: None,
+            error_summary: None,
+            prompt_id: None,
+            source: None,
+            ts: 2200,
+        };
+        store
+            .upsert_acp_timeline_entry("acp-legacy", &entry)
+            .expect("upsert timeline");
+        let timeline = store
+            .list_acp_timeline_entries("acp-legacy")
+            .expect("list timeline");
+        assert_eq!(timeline, vec![entry]);
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -103,6 +103,7 @@ fn main() {
             commands::acp_send_session_prompt,
             commands::acp_remove_queued_prompt,
             commands::acp_run_queued_prompt,
+            commands::acp_get_session_snapshot,
             commands::acp_get_session_timeline,
             commands::acp_cancel_session,
             commands::acp_respond_permission,
