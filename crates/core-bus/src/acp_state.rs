@@ -4,8 +4,8 @@ use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::RwLock;
 use widget_pkg::{
-    AcpDispatchSource, AcpPermissionDecision, AcpPermissionOption, AcpSessionStatus,
-    AcpTimelineEntry, AcpTimelineMessageKind,
+    AcpDispatchSource, AcpPermissionDecision, AcpPermissionMode, AcpPermissionOption,
+    AcpSessionStatus, AcpTimelineEntry, AcpTimelineMessageKind,
 };
 
 #[derive(Debug, Clone)]
@@ -15,6 +15,7 @@ pub struct AcpLiveSessionMeta {
     pub title: String,
     pub engine: String,
     pub model: Option<String>,
+    pub permission_mode: AcpPermissionMode,
     pub cwd: String,
     pub remote_session_id: Option<String>,
     pub status: AcpSessionStatus,
@@ -88,6 +89,7 @@ impl AcpLiveStore {
                     existing.archived = meta.archived;
                     existing.visible = meta.visible;
                     existing.is_drawer = meta.is_drawer;
+                    existing.permission_mode = meta.permission_mode;
                     if meta.remote_session_id.is_some() {
                         existing.remote_session_id = meta.remote_session_id;
                     }
@@ -138,6 +140,51 @@ impl AcpLiveStore {
             clean_model,
             updated_at,
         );
+    }
+
+    pub fn set_permission_mode(
+        &self,
+        session_id: &str,
+        permission_mode: AcpPermissionMode,
+        updated_at: i64,
+    ) {
+        if let Ok(mut guard) = self.inner.write() {
+            if let Some(meta) = guard.sessions.get_mut(session_id) {
+                meta.permission_mode = permission_mode;
+                meta.updated_at = meta.updated_at.max(updated_at);
+            }
+        }
+        let _ =
+            self.store
+                .update_acp_session_permission_mode(session_id, permission_mode, updated_at);
+    }
+
+    pub fn set_archived_state(
+        &self,
+        session_id: &str,
+        canvas_id: Option<&str>,
+        visible: bool,
+        archived: bool,
+        updated_at: i64,
+    ) {
+        if let Ok(mut guard) = self.inner.write() {
+            if let Some(meta) = guard.sessions.get_mut(session_id) {
+                if let Some(cid) = canvas_id.map(str::trim).filter(|s| !s.is_empty()) {
+                    meta.canvas_id = cid.to_string();
+                }
+                meta.visible = visible;
+                meta.archived = archived;
+                if archived
+                    && matches!(
+                        meta.status,
+                        AcpSessionStatus::Running | AcpSessionStatus::Waiting
+                    )
+                {
+                    meta.status = AcpSessionStatus::Idle;
+                }
+                meta.updated_at = meta.updated_at.max(updated_at);
+            }
+        }
     }
 
     pub fn update_status(
@@ -657,7 +704,6 @@ mod tests {
                 args: Vec::new(),
                 cwd: "/tmp/repo".into(),
                 remote_session_id: None,
-                permission_mode: None,
                 model: None,
                 parent_session_id: None,
                 archived: false,
@@ -670,6 +716,12 @@ mod tests {
                 pinned: false,
                 status: AcpSessionStatus::Running,
                 last_error: None,
+                model_id: None,
+                available_models: vec![],
+                model_switch_supported: true,
+                permission_mode: AcpPermissionMode::Ask,
+                timeline: vec![],
+                archived_at: None,
                 created_at: 100,
                 updated_at: 100,
             })
@@ -682,6 +734,7 @@ mod tests {
             title: "Session 1".into(),
             engine: "codex".into(),
             model: None,
+            permission_mode: AcpPermissionMode::Ask,
             cwd: "/tmp/repo".into(),
             remote_session_id: None,
             status: AcpSessionStatus::Running,

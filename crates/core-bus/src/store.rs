@@ -1,19 +1,22 @@
 use crate::error::BusError;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use uuid::Uuid;
 use widget_pkg::{
-    AcpSessionCardRecord, AcpSessionStatus, AcpTimelineEntry, CanvasInfo, CanvasLayoutItem,
-    DesktopSettings, EdgeDirection, HitlAskCard, HitlAskResult, HitlPresentCard,
+    record_recent_cwd_list, remove_recent_cwd_list, AcpModelOption, AcpPermissionMode,
+    AcpSessionCardRecord, AcpSessionStatus, AcpTimelineEntry, AcpTimelineItem, CanvasInfo,
+    CanvasLayoutItem, DesktopSettings, EdgeDirection, HitlAskCard, HitlAskResult, HitlPresentCard,
     NotificationHistoryEntry, NotificationRule, NotificationSettings, WidgetConfigRecord,
     WidgetPackage, WidgetStateRecord, DEFAULT_CANVAS_ID, MAX_NOTIFICATION_HISTORY,
+    MAX_RECENT_ACP_CWDS,
 };
 
 const DESKTOP_SETTINGS_KEY: &str = "desktop_settings";
 const NOTIFICATION_SETTINGS_KEY: &str = "notification_settings";
+const ACP_RECENT_CWDS_KEY: &str = "acp_recent_cwds";
 
 fn parse_edge_direction(raw: &str) -> Option<EdgeDirection> {
     match raw.trim().to_ascii_lowercase().as_str() {
@@ -167,6 +170,13 @@ impl StateStore {
                 pinned INTEGER NOT NULL DEFAULT 0,
                 status TEXT NOT NULL DEFAULT 'idle',
                 last_error TEXT,
+                model_id TEXT,
+                available_models_json TEXT NOT NULL DEFAULT '[]',
+                model_switch_supported INTEGER NOT NULL DEFAULT 1,
+                permission_mode TEXT NOT NULL DEFAULT 'ask',
+                timeline_json TEXT NOT NULL DEFAULT '[]',
+                archived_at INTEGER,
+                parent_session_id TEXT,
                 created_at INTEGER NOT NULL,
                 updated_at INTEGER NOT NULL
             );
@@ -186,60 +196,34 @@ impl StateStore {
             ",
         )?;
 
-        // Migration-safe upgrade of acp_sessions table for runtime metadata, guardrails, parentage, and pinned
-        let mut has_remote_session_id = false;
-        let mut has_perm_mode = false;
-        let mut has_model = false;
-        let mut has_parent_session_id = false;
-        let mut has_archived = false;
-        let mut has_acp_pinned = false;
+        // Migration-safe upgrade of acp_sessions table for runtime metadata, model/permission, archive, timeline, parentage & pinned fields
         {
+            let mut existing_cols = HashSet::new();
             let mut stmt = conn.prepare("PRAGMA table_info(acp_sessions)")?;
             let cols = stmt.query_map([], |r| r.get::<_, String>(1))?;
             for col in cols {
-                match col?.as_str() {
-                    "remote_session_id" => has_remote_session_id = true,
-                    "permission_mode" => has_perm_mode = true,
-                    "model" => has_model = true,
-                    "parent_session_id" => has_parent_session_id = true,
-                    "archived" => has_archived = true,
-                    "pinned" => has_acp_pinned = true,
-                    _ => {}
+                existing_cols.insert(col?);
+            }
+            for (col_name, col_def) in [
+                ("remote_session_id", "TEXT"),
+                ("model", "TEXT"),
+                ("archived", "INTEGER NOT NULL DEFAULT 0"),
+                ("pinned", "INTEGER NOT NULL DEFAULT 0"),
+                ("model_id", "TEXT"),
+                ("available_models_json", "TEXT NOT NULL DEFAULT '[]'"),
+                ("model_switch_supported", "INTEGER NOT NULL DEFAULT 1"),
+                ("permission_mode", "TEXT NOT NULL DEFAULT 'ask'"),
+                ("timeline_json", "TEXT NOT NULL DEFAULT '[]'"),
+                ("archived_at", "INTEGER"),
+                ("parent_session_id", "TEXT"),
+            ] {
+                if !existing_cols.contains(col_name) {
+                    conn.execute(
+                        &format!("ALTER TABLE acp_sessions ADD COLUMN {col_name} {col_def}"),
+                        [],
+                    )?;
                 }
             }
-        }
-        if !has_remote_session_id {
-            conn.execute(
-                "ALTER TABLE acp_sessions ADD COLUMN remote_session_id TEXT",
-                [],
-            )?;
-        }
-        if !has_perm_mode {
-            conn.execute(
-                "ALTER TABLE acp_sessions ADD COLUMN permission_mode TEXT",
-                [],
-            )?;
-        }
-        if !has_model {
-            conn.execute("ALTER TABLE acp_sessions ADD COLUMN model TEXT", [])?;
-        }
-        if !has_parent_session_id {
-            conn.execute(
-                "ALTER TABLE acp_sessions ADD COLUMN parent_session_id TEXT",
-                [],
-            )?;
-        }
-        if !has_archived {
-            conn.execute(
-                "ALTER TABLE acp_sessions ADD COLUMN archived INTEGER NOT NULL DEFAULT 0",
-                [],
-            )?;
-        }
-        if !has_acp_pinned {
-            conn.execute(
-                "ALTER TABLE acp_sessions ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0",
-                [],
-            )?;
         }
 
         // Migration-safe upgrade of widgets table to add view_html for html-sandbox packages
@@ -765,8 +749,22 @@ impl StateStore {
     fn row_to_acp_session(r: &rusqlite::Row<'_>) -> rusqlite::Result<AcpSessionCardRecord> {
         let args_raw: String = r.get(5)?;
         let args = serde_json::from_str::<Vec<String>>(&args_raw).unwrap_or_default();
-        let status_raw: String = r.get(19)?;
+        let status_raw: String = r.get(16)?;
         let status = AcpSessionStatus::parse(&status_raw).unwrap_or_default();
+        let model_col: Option<String> = r.get(8)?;
+        let model_id_col: Option<String> = r.get(18)?;
+        let effective_model_id = model_id_col.or_else(|| model_col.clone());
+        let effective_model = model_col.or_else(|| effective_model_id.clone());
+        let archived_at: Option<i64> = r.get(23)?;
+        let archived = r.get::<_, i32>(9)? != 0 || archived_at.is_some();
+        let models_raw: String = r.get(19)?;
+        let available_models =
+            serde_json::from_str::<Vec<AcpModelOption>>(&models_raw).unwrap_or_default();
+        let perm_raw: String = r.get(21)?;
+        let permission_mode = AcpPermissionMode::parse(&perm_raw).unwrap_or_default();
+        let timeline_raw: String = r.get(22)?;
+        let timeline =
+            serde_json::from_str::<Vec<AcpTimelineItem>>(&timeline_raw).unwrap_or_default();
         Ok(AcpSessionCardRecord {
             session_id: r.get(0)?,
             canvas_id: r.get(1)?,
@@ -776,23 +774,30 @@ impl StateStore {
             args,
             cwd: r.get(6)?,
             remote_session_id: r.get(7)?,
-            permission_mode: r.get(8)?,
-            model: r.get(9)?,
-            parent_session_id: r.get(10)?,
-            archived: r.get::<_, i32>(11)? != 0,
-            x: r.get(12)?,
-            y: r.get(13)?,
-            w: r.get(14)?,
-            h: r.get(15)?,
-            visible: r.get::<_, i32>(16)? != 0,
-            z_index: r.get(17)?,
-            pinned: r.get::<_, i32>(18)? != 0,
+            model: effective_model,
+            parent_session_id: r.get(27)?,
+            archived,
+            x: r.get(10)?,
+            y: r.get(11)?,
+            w: r.get(12)?,
+            h: r.get(13)?,
+            visible: r.get::<_, i32>(14)? != 0,
+            z_index: r.get(15)?,
             status,
-            last_error: r.get(20)?,
-            created_at: r.get(21)?,
-            updated_at: r.get(22)?,
+            last_error: r.get(17)?,
+            model_id: effective_model_id,
+            available_models,
+            model_switch_supported: r.get::<_, i32>(20)? != 0,
+            permission_mode,
+            timeline,
+            archived_at,
+            created_at: r.get(24)?,
+            updated_at: r.get(25)?,
+            pinned: r.get::<_, i32>(26)? != 0,
         })
     }
+
+    const ACP_SESSION_COLUMNS: &'static str = "session_id, canvas_id, title, engine, command, args_json, cwd, remote_session_id, model, archived, x, y, w, h, visible, z_index, status, last_error, model_id, available_models_json, model_switch_supported, permission_mode, timeline_json, archived_at, created_at, updated_at, pinned, parent_session_id";
 
     pub fn upsert_acp_session(&self, record: &AcpSessionCardRecord) -> Result<(), BusError> {
         record.validate()?;
@@ -802,13 +807,21 @@ impl StateStore {
             record.canvas_id.as_str()
         };
         let args_json = serde_json::to_string(&record.args)?;
+        let available_models_json = serde_json::to_string(&record.available_models)?;
+        let timeline_json = serde_json::to_string(&record.timeline)?;
+        let effective_model_id = record.model_id.as_deref().or(record.model.as_deref());
+        let effective_model = record.model.as_deref().or(record.model_id.as_deref());
+        let effective_archived = record.archived || record.archived_at.is_some();
         let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
         conn.execute(
             "INSERT INTO acp_sessions (
                 session_id, canvas_id, title, engine, command, args_json, cwd,
-                remote_session_id, permission_mode, model, parent_session_id, archived,
-                x, y, w, h, visible, z_index, pinned, status, last_error, created_at, updated_at
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23)
+                remote_session_id, model, archived,
+                x, y, w, h, visible, z_index, status, last_error,
+                model_id, available_models_json, model_switch_supported,
+                permission_mode, timeline_json, archived_at,
+                created_at, updated_at, pinned, parent_session_id
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28)
              ON CONFLICT(session_id) DO UPDATE SET
                canvas_id = excluded.canvas_id,
                title = excluded.title,
@@ -817,7 +830,6 @@ impl StateStore {
                args_json = excluded.args_json,
                cwd = excluded.cwd,
                remote_session_id = excluded.remote_session_id,
-               permission_mode = excluded.permission_mode,
                model = excluded.model,
                parent_session_id = excluded.parent_session_id,
                archived = excluded.archived,
@@ -830,6 +842,12 @@ impl StateStore {
                pinned = excluded.pinned,
                status = excluded.status,
                last_error = excluded.last_error,
+               model_id = excluded.model_id,
+               available_models_json = excluded.available_models_json,
+               model_switch_supported = excluded.model_switch_supported,
+               permission_mode = excluded.permission_mode,
+               timeline_json = excluded.timeline_json,
+               archived_at = excluded.archived_at,
                updated_at = excluded.updated_at",
             params![
                 record.session_id,
@@ -840,21 +858,26 @@ impl StateStore {
                 args_json,
                 record.cwd,
                 record.remote_session_id,
-                record.permission_mode,
-                record.model,
-                record.parent_session_id,
-                i32::from(record.archived),
+                effective_model,
+                i32::from(effective_archived),
                 record.x,
                 record.y,
                 record.w,
                 record.h,
                 i32::from(record.visible),
                 record.z_index,
-                i32::from(record.pinned),
                 record.status.as_str(),
                 record.last_error,
+                effective_model_id,
+                available_models_json,
+                i32::from(record.model_switch_supported),
+                record.permission_mode.as_str(),
+                timeline_json,
+                record.archived_at,
                 record.created_at,
-                record.updated_at
+                record.updated_at,
+                i32::from(record.pinned),
+                record.parent_session_id
             ],
         )?;
         Ok(())
@@ -865,16 +888,13 @@ impl StateStore {
         session_id: &str,
     ) -> Result<Option<AcpSessionCardRecord>, BusError> {
         let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
-        conn.query_row(
-            "SELECT session_id, canvas_id, title, engine, command, args_json, cwd,
-                    remote_session_id, permission_mode, model, parent_session_id, archived,
-                    x, y, w, h, visible, z_index, pinned, status, last_error, created_at, updated_at
-             FROM acp_sessions WHERE session_id = ?1",
-            params![session_id],
-            Self::row_to_acp_session,
-        )
-        .optional()
-        .map_err(Into::into)
+        let sql = format!(
+            "SELECT {} FROM acp_sessions WHERE session_id = ?1",
+            Self::ACP_SESSION_COLUMNS
+        );
+        conn.query_row(&sql, params![session_id], Self::row_to_acp_session)
+            .optional()
+            .map_err(Into::into)
     }
 
     pub fn list_acp_sessions(
@@ -885,27 +905,22 @@ impl StateStore {
         let mut out = Vec::new();
         match canvas_id.map(str::trim).filter(|s| !s.is_empty()) {
             Some(cid) => {
-                let mut stmt = conn.prepare(
-                    "SELECT session_id, canvas_id, title, engine, command, args_json, cwd,
-                            remote_session_id, permission_mode, model, parent_session_id, archived,
-                            x, y, w, h, visible, z_index, pinned, status, last_error, created_at, updated_at
-                     FROM acp_sessions
-                     WHERE canvas_id = ?1
-                     ORDER BY z_index ASC, created_at ASC",
-                )?;
+                let sql = format!(
+                    "SELECT {} FROM acp_sessions WHERE canvas_id = ?1 ORDER BY z_index ASC, created_at ASC",
+                    Self::ACP_SESSION_COLUMNS
+                );
+                let mut stmt = conn.prepare(&sql)?;
                 let rows = stmt.query_map(params![cid], Self::row_to_acp_session)?;
                 for row in rows {
                     out.push(row?);
                 }
             }
             None => {
-                let mut stmt = conn.prepare(
-                    "SELECT session_id, canvas_id, title, engine, command, args_json, cwd,
-                            remote_session_id, permission_mode, model, parent_session_id, archived,
-                            x, y, w, h, visible, z_index, pinned, status, last_error, created_at, updated_at
-                     FROM acp_sessions
-                     ORDER BY canvas_id ASC, z_index ASC, created_at ASC",
-                )?;
+                let sql = format!(
+                    "SELECT {} FROM acp_sessions ORDER BY canvas_id ASC, z_index ASC, created_at ASC",
+                    Self::ACP_SESSION_COLUMNS
+                );
+                let mut stmt = conn.prepare(&sql)?;
                 let rows = stmt.query_map([], Self::row_to_acp_session)?;
                 for row in rows {
                     out.push(row?);
@@ -975,6 +990,7 @@ impl StateStore {
             "UPDATE acp_sessions
              SET remote_session_id = COALESCE(?1, remote_session_id),
                  model = COALESCE(?2, model),
+                 model_id = COALESCE(?2, model_id),
                  updated_at = MAX(updated_at, ?3)
              WHERE session_id = ?4",
             params![remote_session_id, model, updated_at, session_id],
@@ -991,7 +1007,10 @@ impl StateStore {
         let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
         let affected = conn.execute(
             "UPDATE acp_sessions
-             SET archived = ?1, updated_at = MAX(updated_at, ?2)
+             SET archived = ?1,
+                 visible = CASE WHEN ?1 = 0 THEN 1 ELSE 0 END,
+                 archived_at = CASE WHEN ?1 = 0 THEN NULL ELSE COALESCE(archived_at, ?2) END,
+                 updated_at = MAX(updated_at, ?2)
              WHERE session_id = ?3",
             params![i32::from(archived), updated_at, session_id],
         )?;
@@ -1085,6 +1104,195 @@ impl StateStore {
             params![session_id],
         )?;
         Ok(affected > 0)
+    }
+
+    pub fn update_acp_session_model(
+        &self,
+        session_id: &str,
+        model_id: Option<&str>,
+        available_models: &[AcpModelOption],
+        model_switch_supported: bool,
+        updated_at: i64,
+    ) -> Result<bool, BusError> {
+        let models_json = serde_json::to_string(available_models)?;
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let affected = conn.execute(
+            "UPDATE acp_sessions
+             SET model_id = ?1, model = COALESCE(?1, model), available_models_json = ?2, model_switch_supported = ?3, updated_at = ?4
+             WHERE session_id = ?5",
+            params![
+                model_id,
+                models_json,
+                i32::from(model_switch_supported),
+                updated_at,
+                session_id
+            ],
+        )?;
+        Ok(affected > 0)
+    }
+
+    pub fn update_acp_session_permission_mode(
+        &self,
+        session_id: &str,
+        permission_mode: AcpPermissionMode,
+        updated_at: i64,
+    ) -> Result<bool, BusError> {
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let affected = conn.execute(
+            "UPDATE acp_sessions
+             SET permission_mode = ?1, updated_at = ?2
+             WHERE session_id = ?3",
+            params![permission_mode.as_str(), updated_at, session_id],
+        )?;
+        Ok(affected > 0)
+    }
+
+    pub fn update_acp_session_remote_id(
+        &self,
+        session_id: &str,
+        remote_session_id: Option<&str>,
+        updated_at: i64,
+    ) -> Result<bool, BusError> {
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let affected = conn.execute(
+            "UPDATE acp_sessions
+             SET remote_session_id = ?1, updated_at = ?2
+             WHERE session_id = ?3",
+            params![remote_session_id, updated_at, session_id],
+        )?;
+        Ok(affected > 0)
+    }
+
+    pub fn update_acp_session_timeline(
+        &self,
+        session_id: &str,
+        timeline: &[AcpTimelineItem],
+        updated_at: i64,
+    ) -> Result<bool, BusError> {
+        let timeline_json = serde_json::to_string(timeline)?;
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let affected = conn.execute(
+            "UPDATE acp_sessions
+             SET timeline_json = ?1, updated_at = ?2
+             WHERE session_id = ?3",
+            params![timeline_json, updated_at, session_id],
+        )?;
+        Ok(affected > 0)
+    }
+
+    pub fn archive_acp_session(
+        &self,
+        session_id: &str,
+        timeline: Option<&[AcpTimelineItem]>,
+        archived_at: i64,
+    ) -> Result<Option<AcpSessionCardRecord>, BusError> {
+        let Some(mut record) = self.get_acp_session(session_id)? else {
+            return Ok(None);
+        };
+        record.visible = false;
+        record.archived = true;
+        record.archived_at = Some(archived_at);
+        if matches!(
+            record.status,
+            AcpSessionStatus::Running | AcpSessionStatus::Waiting
+        ) {
+            record.status = AcpSessionStatus::Idle;
+        }
+        if let Some(items) = timeline {
+            record.timeline = items.to_vec();
+        }
+        record.updated_at = archived_at;
+        self.upsert_acp_session(&record)?;
+        Ok(Some(record))
+    }
+
+    pub fn restore_acp_session(
+        &self,
+        session_id: &str,
+        fallback_canvas_id: Option<&str>,
+        updated_at: i64,
+    ) -> Result<Option<AcpSessionCardRecord>, BusError> {
+        let Some(mut record) = self.get_acp_session(session_id)? else {
+            return Ok(None);
+        };
+        let target_canvas = if self.get_canvas(&record.canvas_id)?.is_some() {
+            record.canvas_id.clone()
+        } else if let Some(fb) = fallback_canvas_id.map(str::trim).filter(|s| !s.is_empty()) {
+            if self.get_canvas(fb)?.is_some() {
+                fb.to_string()
+            } else {
+                DEFAULT_CANVAS_ID.to_string()
+            }
+        } else {
+            DEFAULT_CANVAS_ID.to_string()
+        };
+        let sibling_sessions = self.list_acp_sessions(Some(&target_canvas))?;
+        let next_z = sibling_sessions
+            .iter()
+            .filter(|s| s.session_id != session_id && s.visible)
+            .map(|s| s.z_index)
+            .max()
+            .unwrap_or(0)
+            + 1;
+        record.canvas_id = target_canvas;
+        record.visible = true;
+        record.archived = false;
+        record.archived_at = None;
+        record.z_index = next_z;
+        if matches!(
+            record.status,
+            AcpSessionStatus::Running | AcpSessionStatus::Waiting
+        ) {
+            record.status = AcpSessionStatus::Idle;
+        }
+        record.updated_at = updated_at;
+        self.upsert_acp_session(&record)?;
+        Ok(Some(record))
+    }
+
+    pub fn load_acp_recent_cwds(&self) -> Result<Vec<String>, BusError> {
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let raw: Option<String> = conn
+            .query_row(
+                "SELECT value_json FROM app_settings WHERE key = ?1",
+                params![ACP_RECENT_CWDS_KEY],
+                |r| r.get(0),
+            )
+            .optional()?;
+        match raw {
+            Some(json_str) => {
+                Ok(serde_json::from_str::<Vec<String>>(&json_str).unwrap_or_default())
+            }
+            None => Ok(Vec::new()),
+        }
+    }
+
+    fn save_acp_recent_cwds(&self, cwds: &[String], now_ms: i64) -> Result<(), BusError> {
+        let value_json = serde_json::to_string(cwds)?;
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        conn.execute(
+            "INSERT INTO app_settings (key, value_json, updated_at)
+             VALUES (?1, ?2, ?3)
+             ON CONFLICT(key) DO UPDATE SET
+               value_json = excluded.value_json,
+               updated_at = excluded.updated_at",
+            params![ACP_RECENT_CWDS_KEY, value_json, now_ms],
+        )?;
+        Ok(())
+    }
+
+    pub fn record_acp_recent_cwd(&self, cwd: &str, now_ms: i64) -> Result<Vec<String>, BusError> {
+        let existing = self.load_acp_recent_cwds()?;
+        let next = record_recent_cwd_list(existing, cwd, MAX_RECENT_ACP_CWDS);
+        self.save_acp_recent_cwds(&next, now_ms)?;
+        Ok(next)
+    }
+
+    pub fn remove_acp_recent_cwd(&self, cwd: &str, now_ms: i64) -> Result<Vec<String>, BusError> {
+        let existing = self.load_acp_recent_cwds()?;
+        let next = remove_recent_cwd_list(existing, cwd);
+        self.save_acp_recent_cwds(&next, now_ms)?;
+        Ok(next)
     }
 
     pub fn load_desktop_settings(&self) -> Result<DesktopSettings, BusError> {
@@ -2093,7 +2301,6 @@ mod tests {
             args: vec![],
             cwd: "/tmp/pulse-hub".into(),
             remote_session_id: None,
-            permission_mode: Some("ask".into()),
             model: Some("claude-sonnet-4-5".into()),
             parent_session_id: None,
             archived: false,
@@ -2106,6 +2313,12 @@ mod tests {
             pinned: false,
             status: AcpSessionStatus::Idle,
             last_error: None,
+            model_id: None,
+            available_models: vec![],
+            model_switch_supported: true,
+            permission_mode: AcpPermissionMode::Ask,
+            timeline: vec![],
+            archived_at: None,
             created_at: 1000,
             updated_at: 1000,
         };
@@ -2118,7 +2331,6 @@ mod tests {
             args: vec!["--flag".into()],
             cwd: "/tmp/api".into(),
             remote_session_id: Some("remote-codex-1".into()),
-            permission_mode: Some("auto_allow".into()),
             model: Some("gpt-5-codex".into()),
             parent_session_id: Some("acp-a".into()),
             archived: false,
@@ -2131,6 +2343,12 @@ mod tests {
             pinned: true,
             status: AcpSessionStatus::Waiting,
             last_error: None,
+            model_id: Some("gpt-5-codex".into()),
+            available_models: vec![],
+            model_switch_supported: true,
+            permission_mode: AcpPermissionMode::Ask,
+            timeline: vec![],
+            archived_at: None,
             created_at: 1100,
             updated_at: 1100,
         };
@@ -2265,6 +2483,132 @@ mod tests {
             .list_acp_timeline_entries("acp-a")
             .expect("list empty")
             .is_empty());
+    }
+
+    #[test]
+    fn migrates_legacy_acp_sessions_and_persists_archive_restore_and_recent_cwds() {
+        let dir =
+            std::env::temp_dir().join(format!("pulse-hub-acp-migration-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let db_path = dir.join("legacy-acp.sqlite");
+        let _ = std::fs::remove_file(&db_path);
+
+        {
+            let legacy_conn = Connection::open(&db_path).expect("open legacy db");
+            legacy_conn
+                .execute_batch(
+                    "
+                    CREATE TABLE acp_sessions (
+                        session_id TEXT PRIMARY KEY,
+                        canvas_id TEXT NOT NULL DEFAULT 'default',
+                        title TEXT NOT NULL,
+                        engine TEXT NOT NULL,
+                        command TEXT,
+                        args_json TEXT NOT NULL DEFAULT '[]',
+                        cwd TEXT NOT NULL,
+                        x REAL NOT NULL,
+                        y REAL NOT NULL,
+                        w INTEGER NOT NULL,
+                        h INTEGER NOT NULL,
+                        visible INTEGER NOT NULL DEFAULT 1,
+                        z_index INTEGER NOT NULL DEFAULT 0,
+                        status TEXT NOT NULL DEFAULT 'idle',
+                        last_error TEXT,
+                        created_at INTEGER NOT NULL,
+                        updated_at INTEGER NOT NULL
+                    );
+                    INSERT INTO acp_sessions (
+                        session_id, canvas_id, title, engine, cwd, x, y, w, h, created_at, updated_at
+                    ) VALUES ('legacy-1', 'default', 'Claude · app', 'claude', '/tmp/app', 80.0, 120.0, 360, 280, 100, 100);
+                    ",
+                )
+                .expect("seed legacy acp_sessions");
+        }
+
+        let store = StateStore::open_file(&db_path).expect("open migrated store");
+        let loaded = store
+            .get_acp_session("legacy-1")
+            .expect("get legacy")
+            .expect("legacy exists");
+        assert!(loaded.visible);
+        assert_eq!(loaded.permission_mode, AcpPermissionMode::Ask);
+        assert!(loaded.model_switch_supported);
+        assert!(loaded.timeline.is_empty());
+
+        let models = vec![AcpModelOption {
+            model_id: "sonnet-4".into(),
+            name: "Sonnet 4".into(),
+            description: None,
+        }];
+        assert!(store
+            .update_acp_session_model("legacy-1", Some("sonnet-4"), &models, true, 200)
+            .expect("update model"));
+        assert!(store
+            .update_acp_session_permission_mode("legacy-1", AcpPermissionMode::ReadOnly, 210)
+            .expect("update perm mode"));
+        assert!(store
+            .update_acp_session_remote_id("legacy-1", Some("rem-abc"), 220)
+            .expect("update remote id"));
+
+        let items = vec![
+            AcpTimelineItem::User {
+                id: "u-1".into(),
+                text: "Check tests".into(),
+                ts: 221,
+            },
+            AcpTimelineItem::Assistant {
+                id: "a-1".into(),
+                text: "All green".into(),
+                ts: 222,
+            },
+        ];
+        let archived = store
+            .archive_acp_session("legacy-1", Some(&items), 300)
+            .expect("archive")
+            .expect("archived row");
+        assert!(!archived.visible);
+        assert!(archived.archived);
+        assert_eq!(archived.archived_at, Some(300));
+        assert_eq!(archived.timeline.len(), 2);
+        assert_eq!(archived.model_id.as_deref(), Some("sonnet-4"));
+        assert_eq!(archived.model.as_deref(), Some("sonnet-4"));
+        assert_eq!(archived.permission_mode, AcpPermissionMode::ReadOnly);
+        assert_eq!(archived.remote_session_id.as_deref(), Some("rem-abc"));
+
+        let restored = store
+            .restore_acp_session("legacy-1", None, 400)
+            .expect("restore")
+            .expect("restored row");
+        assert!(restored.visible);
+        assert!(!restored.archived);
+        assert_eq!(restored.archived_at, None);
+        assert_eq!(restored.x, 80.0);
+        assert_eq!(restored.y, 120.0);
+        assert_eq!(restored.timeline.len(), 2);
+
+        let cwds1 = store
+            .record_acp_recent_cwd("/tmp/repo-a/", 500)
+            .expect("record a");
+        let cwds2 = store
+            .record_acp_recent_cwd("/tmp/repo-b", 501)
+            .expect("record b");
+        let cwds3 = store
+            .record_acp_recent_cwd("/tmp/repo-a", 502)
+            .expect("re-record a");
+        assert_eq!(cwds1, vec!["/tmp/repo-a"]);
+        assert_eq!(cwds2, vec!["/tmp/repo-b", "/tmp/repo-a"]);
+        assert_eq!(cwds3, vec!["/tmp/repo-a", "/tmp/repo-b"]);
+
+        let cwds4 = store
+            .remove_acp_recent_cwd("/tmp/repo-b", 503)
+            .expect("remove b");
+        assert_eq!(cwds4, vec!["/tmp/repo-a"]);
+        assert_eq!(
+            store.load_acp_recent_cwds().expect("reload cwds"),
+            vec!["/tmp/repo-a"]
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

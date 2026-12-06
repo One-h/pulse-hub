@@ -12,8 +12,9 @@ use std::sync::Arc;
 use tokio::time::{timeout, Duration};
 use tokio_tungstenite::{connect_async, tungstenite::Message as WsMsg};
 use widget_pkg::{
-    AcpPermissionDecision, AcpSessionStatus, RendererKind, WidgetManifest, WidgetPackage,
-    WidgetPermissions, WidgetSize, WidgetVerifyResult,
+    AcpPermissionDecision, AcpPermissionMode, AcpSessionCardRecord, AcpSessionStatus,
+    AcpTimelineItem, RendererKind, WidgetManifest, WidgetPackage, WidgetPermissions, WidgetSize,
+    WidgetVerifyResult,
 };
 
 #[tokio::test]
@@ -1023,9 +1024,7 @@ rl.on('line', (line) => {
         args: vec!["-e".into(), mock_agent_js.into()],
         cwd: dir_a.to_string_lossy().to_string(),
         interactive_permissions: true,
-        permission_mode: None,
-        model: None,
-        parent_session_id: None,
+        ..AcpSessionSpec::default()
     })
     .await;
 
@@ -1037,9 +1036,7 @@ rl.on('line', (line) => {
         args: vec!["-e".into(), mock_agent_js.into()],
         cwd: dir_b.to_string_lossy().to_string(),
         interactive_permissions: true,
-        permission_mode: None,
-        model: None,
-        parent_session_id: None,
+        ..AcpSessionSpec::default()
     })
     .await;
 
@@ -1221,9 +1218,7 @@ rl.on('line', (line) => {
             args: vec!["-e".into(), cancellable_agent_js.into()],
             cwd: dir.to_string_lossy().to_string(),
             interactive_permissions: true,
-            permission_mode: None,
-            model: None,
-            parent_session_id: None,
+            ..AcpSessionSpec::default()
         })
         .await;
     }
@@ -2067,6 +2062,500 @@ rl.on('line', (line) => {{
 }
 
 #[tokio::test]
+async fn e2e_acp_pool_switches_models_gracefully_and_enforces_permission_modes() {
+    let store = StateStore::open_in_memory().expect("store");
+    let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
+    let bus = EventBus::new(store.clone(), proxy);
+
+    let dir = std::env::temp_dir().join("pulse-hub-e2e-model-perm");
+    std::fs::create_dir_all(&dir).expect("mkdir");
+
+    let now = EventBus::now_ms();
+    store
+        .upsert_acp_session(&AcpSessionCardRecord {
+            session_id: "sess-rich".into(),
+            engine: "claude".into(),
+            title: "Claude · rich".into(),
+            command: Some("node".into()),
+            args: vec![],
+            cwd: dir.to_string_lossy().to_string(),
+            canvas_id: "default".into(),
+            x: 100.0,
+            y: 120.0,
+            w: 440,
+            h: 520,
+            z_index: 1,
+            pinned: false,
+            visible: true,
+            status: AcpSessionStatus::Idle,
+            last_error: None,
+            model: None,
+            parent_session_id: None,
+            model_id: None,
+            available_models: vec![],
+            model_switch_supported: true,
+            permission_mode: AcpPermissionMode::Ask,
+            remote_session_id: None,
+            timeline: vec![],
+            archived: false,
+            archived_at: None,
+            created_at: now,
+            updated_at: now,
+        })
+        .expect("insert rich");
+
+    store
+        .upsert_acp_session(&AcpSessionCardRecord {
+            session_id: "sess-nomodel".into(),
+            engine: "agy".into(),
+            title: "Agy · fixed".into(),
+            command: Some("node".into()),
+            args: vec![],
+            cwd: dir.to_string_lossy().to_string(),
+            canvas_id: "default".into(),
+            x: 580.0,
+            y: 120.0,
+            w: 440,
+            h: 520,
+            z_index: 2,
+            pinned: false,
+            visible: true,
+            status: AcpSessionStatus::Idle,
+            last_error: None,
+            model: Some("agy-default".into()),
+            parent_session_id: None,
+            model_id: Some("agy-default".into()),
+            available_models: vec![],
+            model_switch_supported: true,
+            permission_mode: AcpPermissionMode::Ask,
+            remote_session_id: None,
+            timeline: vec![],
+            archived: false,
+            archived_at: None,
+            created_at: now,
+            updated_at: now,
+        })
+        .expect("insert fixed");
+
+    let rich_agent_js = r#"
+const readline = require('readline');
+let modelId = 'claude-sonnet-4-5';
+let modeId = 'default';
+let pendingPerm = null;
+const rl = readline.createInterface({ input: process.stdin });
+rl.on('line', (line) => {
+  const msg = JSON.parse(line);
+  if (msg.id !== undefined && !msg.method) {
+    if (pendingPerm && msg.id === pendingPerm.rpcId) {
+      const cb = pendingPerm.resolve;
+      pendingPerm = null;
+      cb(msg.result);
+    }
+    return;
+  }
+  const { id, method, params } = msg;
+  if (method === 'initialize') {
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result: { protocolVersion: 1, agentCapabilities: { loadSession: true } } }) + '\n');
+  } else if (method === 'session/new') {
+    process.stdout.write(JSON.stringify({
+      jsonrpc: '2.0',
+      id,
+      result: {
+        sessionId: 'remote-rich-1',
+        models: {
+          currentModelId: modelId,
+          availableModels: [
+            { modelId: 'claude-sonnet-4-5', name: 'Claude Sonnet 4.5' },
+            { modelId: 'claude-opus-4-1', name: 'Claude Opus 4.1' }
+          ]
+        },
+        modes: {
+          currentModeId: modeId,
+          availableModes: [
+            { id: 'default', name: 'Ask' },
+            { id: 'acceptEdits', name: 'Auto edits' },
+            { id: 'plan', name: 'Plan' }
+          ]
+        }
+      }
+    }) + '\n');
+  } else if (method === 'session/set_model') {
+    modelId = params.modelId;
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result: {} }) + '\n');
+  } else if (method === 'session/set_mode') {
+    modeId = params.modeId;
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result: {} }) + '\n');
+  } else if (method === 'session/prompt') {
+    const promptText = params.prompt[0].text;
+    const isMutating = promptText.includes('MUTATE');
+    const rpcId = isMutating ? 501 : 502;
+    const req = isMutating
+      ? { toolCall: { title: 'Edit main.rs', kind: 'edit' }, options: [{ optionId: 'allow_once', kind: 'allow_once' }, { optionId: 'reject_once', kind: 'reject_once' }] }
+      : { toolCall: { title: 'Read main.rs', kind: 'read' }, options: [{ optionId: 'allow_once', kind: 'allow_once' }, { optionId: 'reject_once', kind: 'reject_once' }] };
+    new Promise((resolve) => {
+      pendingPerm = { rpcId, resolve };
+      process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: rpcId, method: 'session/request_permission', params: req }) + '\n');
+    }).then((permRes) => {
+      const outcome = permRes && permRes.outcome && permRes.outcome.optionId ? permRes.outcome.optionId : (permRes && permRes.outcome ? permRes.outcome.outcome : 'none');
+      process.stdout.write(JSON.stringify({
+        jsonrpc: '2.0',
+        method: 'session/update',
+        params: { sessionId: 'remote-rich-1', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `model=${modelId};mode=${modeId};perm=${outcome}` } } }
+      }) + '\n');
+      process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result: { stopReason: 'end_turn' } }) + '\n');
+    });
+  }
+});
+"#;
+
+    let unsupported_agent_js = r#"
+const readline = require('readline');
+const rl = readline.createInterface({ input: process.stdin });
+rl.on('line', (line) => {
+  const { id, method } = JSON.parse(line);
+  if (method === 'initialize') {
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result: { protocolVersion: 1 } }) + '\n');
+  } else if (method === 'session/new') {
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result: { sessionId: 'remote-fixed-1' } }) + '\n');
+  } else if (method === 'session/set_model' || method === 'session/set_mode') {
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, error: { code: -32601, message: 'Method not found' } }) + '\n');
+  }
+});
+"#;
+
+    let pool = Arc::new(AcpSessionPool::new(
+        bus,
+        "http://127.0.0.1:4820/mcp".into(),
+        "tok".into(),
+    ));
+
+    let rich_info = pool
+        .connect_session(AcpSessionSpec {
+            session_id: "sess-rich".into(),
+            engine: "claude".into(),
+            title: "Claude · rich".into(),
+            command: Some("node".into()),
+            args: vec!["-e".into(), rich_agent_js.into()],
+            cwd: dir.to_string_lossy().to_string(),
+            interactive_permissions: true,
+            ..AcpSessionSpec::default()
+        })
+        .await
+        .expect("connect rich");
+    assert_eq!(rich_info.model_id.as_deref(), Some("claude-sonnet-4-5"));
+    assert_eq!(rich_info.available_models.len(), 2);
+    assert_eq!(rich_info.model_switch_supported, Some(true));
+
+    let set_res = pool
+        .set_session_model("sess-rich", "claude-opus-4-1")
+        .await
+        .expect("set model");
+    assert!(set_res.supported);
+    assert!(set_res.applied_live);
+    assert_eq!(set_res.current_model_id.as_deref(), Some("claude-opus-4-1"));
+
+    // Read-only mode: engine receives session/set_mode("plan"), Read is allowed, Edit is rejected
+    pool.set_session_permission_mode("sess-rich", AcpPermissionMode::ReadOnly)
+        .await
+        .expect("set readonly");
+    pool.prompt_session("sess-rich", "MUTATE file")
+        .await
+        .expect("prompt mutate readonly");
+    let rec_after_mut = store
+        .get_acp_session("sess-rich")
+        .expect("get")
+        .expect("some");
+    assert!(rec_after_mut.timeline.iter().any(|t| matches!(
+        t,
+        AcpTimelineItem::Assistant { text, .. }
+            if text.contains("model=claude-opus-4-1;mode=plan;perm=reject_once")
+    )));
+
+    pool.prompt_session("sess-rich", "READ file")
+        .await
+        .expect("prompt read readonly");
+    let rec_after_read = store
+        .get_acp_session("sess-rich")
+        .expect("get")
+        .expect("some");
+    assert!(rec_after_read.timeline.iter().any(|t| matches!(
+        t,
+        AcpTimelineItem::Assistant { text, .. }
+            if text.contains("model=claude-opus-4-1;mode=plan;perm=allow_once")
+    )));
+
+    // Auto-session mode: engine receives session/set_mode("acceptEdits") and auto-allows edits
+    pool.set_session_permission_mode("sess-rich", AcpPermissionMode::AutoSession)
+        .await
+        .expect("set auto");
+    pool.prompt_session("sess-rich", "MUTATE auto")
+        .await
+        .expect("prompt auto");
+    let rec_after_auto = store
+        .get_acp_session("sess-rich")
+        .expect("get")
+        .expect("some");
+    assert!(rec_after_auto.timeline.iter().any(|t| matches!(
+        t,
+        AcpTimelineItem::Assistant { text, .. }
+            if text.contains("model=claude-opus-4-1;mode=acceptEdits;perm=allow_once")
+    )));
+
+    // Graceful degradation when engine returns -32601 on session/set_model
+    pool.connect_session(AcpSessionSpec {
+        session_id: "sess-nomodel".into(),
+        engine: "agy".into(),
+        title: "Agy · fixed".into(),
+        command: Some("node".into()),
+        args: vec!["-e".into(), unsupported_agent_js.into()],
+        cwd: dir.to_string_lossy().to_string(),
+        interactive_permissions: true,
+        ..AcpSessionSpec::default()
+    })
+    .await
+    .expect("connect nomodel");
+
+    let nomodel_res = pool
+        .set_session_model("sess-nomodel", "other-model")
+        .await
+        .expect("graceful set model");
+    assert!(!nomodel_res.supported);
+    assert!(!nomodel_res.applied_live);
+    let st = pool.session_status("sess-nomodel").await.expect("status");
+    assert_ne!(st.status, AcpSessionStatus::Error);
+
+    pool.shutdown_all().await;
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn e2e_acp_pool_archive_and_restore_via_load_and_context_fallback() {
+    let store = StateStore::open_in_memory().expect("store");
+    let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
+    let bus = EventBus::new(store.clone(), proxy);
+
+    let dir = std::env::temp_dir().join("pulse-hub-e2e-archive-restore");
+    std::fs::create_dir_all(&dir).expect("mkdir");
+
+    let load_capable_js = r#"
+const readline = require('readline');
+let resumedViaLoad = false;
+const rl = readline.createInterface({ input: process.stdin });
+rl.on('line', (line) => {
+  const { id, method, params } = JSON.parse(line);
+  if (method === 'initialize') {
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result: { protocolVersion: 1, agentCapabilities: { loadSession: true } } }) + '\n');
+  } else if (method === 'session/new') {
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result: { sessionId: 'remote-load-777' } }) + '\n');
+  } else if (method === 'session/load') {
+    resumedViaLoad = params.sessionId === 'remote-load-777';
+    // Real ACP load replays old chunks; client must suppress duplicates!
+    process.stdout.write(JSON.stringify({
+      jsonrpc: '2.0',
+      method: 'session/update',
+      params: { sessionId: params.sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'REPLAYED_OLD_CHUNK' } } }
+    }) + '\n');
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result: { sessionId: params.sessionId } }) + '\n');
+  } else if (method === 'session/prompt') {
+    const promptText = params.prompt[0].text;
+    process.stdout.write(JSON.stringify({
+      jsonrpc: '2.0',
+      method: 'session/update',
+      params: { sessionId: 'remote-load-777', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `loaded=${resumedViaLoad}|prompt=${promptText}` } } }
+    }) + '\n');
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result: { stopReason: 'end_turn' } }) + '\n');
+  }
+});
+"#;
+
+    let ctx_only_js = r#"
+const readline = require('readline');
+const rl = readline.createInterface({ input: process.stdin });
+rl.on('line', (line) => {
+  const { id, method, params } = JSON.parse(line);
+  if (method === 'initialize') {
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result: { protocolVersion: 1, agentCapabilities: { loadSession: false } } }) + '\n');
+  } else if (method === 'session/new') {
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result: { sessionId: 'remote-fresh-888' } }) + '\n');
+  } else if (method === 'session/prompt') {
+    const promptText = params.prompt[0].text;
+    process.stdout.write(JSON.stringify({
+      jsonrpc: '2.0',
+      method: 'session/update',
+      params: { sessionId: 'remote-fresh-888', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `received=${promptText}` } } }
+    }) + '\n');
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result: { stopReason: 'end_turn' } }) + '\n');
+  }
+});
+"#;
+
+    store
+        .create_canvas("canvas-work", "Work")
+        .expect("create canvas");
+    let now = EventBus::now_ms();
+    for (sid, x, script) in [
+        ("sess-load", 90.0, load_capable_js),
+        ("sess-ctx", 560.0, ctx_only_js),
+    ] {
+        store
+            .upsert_acp_session(&AcpSessionCardRecord {
+                session_id: sid.into(),
+                engine: "codex".into(),
+                title: format!("Codex · {sid}"),
+                command: Some("node".into()),
+                args: vec!["-e".into(), script.into()],
+                cwd: dir.to_string_lossy().to_string(),
+                canvas_id: "canvas-work".into(),
+                x,
+                y: 220.0,
+                w: 440,
+                h: 520,
+                z_index: 3,
+                pinned: false,
+                visible: true,
+                status: AcpSessionStatus::Idle,
+                last_error: None,
+                model: None,
+                parent_session_id: None,
+                model_id: None,
+                available_models: vec![],
+                model_switch_supported: true,
+                permission_mode: AcpPermissionMode::Ask,
+                remote_session_id: None,
+                timeline: vec![],
+                archived: false,
+                archived_at: None,
+                created_at: now,
+                updated_at: now,
+            })
+            .expect("insert");
+    }
+
+    let pool = Arc::new(AcpSessionPool::new(
+        bus,
+        "http://127.0.0.1:4820/mcp".into(),
+        "tok".into(),
+    ));
+
+    pool.register_session(AcpSessionSpec {
+        session_id: "sess-load".into(),
+        engine: "codex".into(),
+        title: "Codex · sess-load".into(),
+        command: Some("node".into()),
+        args: vec!["-e".into(), load_capable_js.into()],
+        cwd: dir.to_string_lossy().to_string(),
+        interactive_permissions: true,
+        ..AcpSessionSpec::default()
+    })
+    .await;
+
+    pool.register_session(AcpSessionSpec {
+        session_id: "sess-ctx".into(),
+        engine: "codex".into(),
+        title: "Codex · sess-ctx".into(),
+        command: Some("node".into()),
+        args: vec!["-e".into(), ctx_only_js.into()],
+        cwd: dir.to_string_lossy().to_string(),
+        interactive_permissions: true,
+        ..AcpSessionSpec::default()
+    })
+    .await;
+
+    pool.prompt_session("sess-load", "Turn 1 on load")
+        .await
+        .expect("turn 1 load");
+    pool.prompt_session("sess-ctx", "Remember secret=42")
+        .await
+        .expect("turn 1 ctx");
+
+    // Archive both
+    let arch_load = pool
+        .archive_session("sess-load", None)
+        .await
+        .expect("arch load")
+        .expect("some arch load");
+    let arch_ctx = pool
+        .archive_session("sess-ctx", None)
+        .await
+        .expect("arch ctx")
+        .expect("some arch ctx");
+    assert!(!arch_load.visible);
+    assert!(arch_load.archived_at.is_some());
+    assert_eq!(arch_load.canvas_id, "canvas-work");
+    assert_eq!(arch_load.x, 90.0);
+    assert_eq!(
+        arch_load.remote_session_id.as_deref(),
+        Some("remote-load-777")
+    );
+    assert!(!arch_ctx.visible);
+    assert!(arch_ctx.archived_at.is_some());
+
+    // Restore both
+    let rest_load = pool
+        .restore_session("sess-load", None)
+        .await
+        .expect("rest load")
+        .expect("some rest load");
+    let rest_ctx = pool
+        .restore_session("sess-ctx", None)
+        .await
+        .expect("rest ctx")
+        .expect("some rest ctx");
+    assert!(rest_load.visible);
+    assert!(rest_load.archived_at.is_none());
+    assert_eq!(rest_load.canvas_id, "canvas-work");
+    assert_eq!(rest_load.x, 90.0);
+    assert!(rest_ctx.visible);
+
+    // Follow-up prompts after restore
+    pool.prompt_session("sess-load", "Turn 2 after restore")
+        .await
+        .expect("turn 2 load");
+    let rec_load = store
+        .get_acp_session("sess-load")
+        .expect("get")
+        .expect("some");
+    let full_load_text: String = rec_load
+        .timeline
+        .iter()
+        .filter_map(|t| match t {
+            AcpTimelineItem::User { text, .. } | AcpTimelineItem::Assistant { text, .. } => {
+                Some(text.as_str())
+            }
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(full_load_text.contains("loaded=true|prompt=Turn 2 after restore"));
+    assert!(!full_load_text.contains("REPLAYED_OLD_CHUNK"));
+
+    pool.prompt_session("sess-ctx", "What was the secret?")
+        .await
+        .expect("turn 2 ctx");
+    let rec_ctx = store
+        .get_acp_session("sess-ctx")
+        .expect("get")
+        .expect("some");
+    let full_ctx_text: String = rec_ctx
+        .timeline
+        .iter()
+        .filter_map(|t| match t {
+            AcpTimelineItem::User { text, .. } | AcpTimelineItem::Assistant { text, .. } => {
+                Some(text.as_str())
+            }
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(full_ctx_text.contains("[Resumed session context from earlier messages]"));
+    assert!(full_ctx_text.contains("Remember secret=42"));
+    assert!(full_ctx_text.contains("What was the secret?"));
+
+    pool.shutdown_all().await;
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
 async fn e2e_cross_canvas_acp_pool_populates_mcp_acp_list_and_acp_read() {
     use widget_pkg::{AcpSessionCardRecord, DesktopSettings, DEFAULT_CANVAS_ID};
 
@@ -2245,9 +2734,14 @@ rl.on('line', async (line) => {
                 args: vec!["-e".into(), mock_agent_js.into()],
                 cwd: dir.to_string_lossy().to_string(),
                 remote_session_id: None,
-                permission_mode: None,
                 model: None,
                 parent_session_id: None,
+                model_id: None,
+                available_models: vec![],
+                model_switch_supported: true,
+                permission_mode: AcpPermissionMode::Ask,
+                timeline: vec![],
+                archived_at: None,
                 archived: false,
                 x: 0.0,
                 y: 0.0,

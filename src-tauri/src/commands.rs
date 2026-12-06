@@ -1,7 +1,9 @@
 use crate::desktop;
 use crate::state::{
-    remove_widget_from_disk, write_widget_to_disk, AcpConnectArgs, AcpCreateSessionArgs,
-    AcpRespondPermissionArgs, AcpStatusDto, AcpUpdateSessionConfigArgs, AcpUpdateSessionLayoutArgs,
+    remove_widget_from_disk, write_widget_to_disk, AcpArchiveSessionArgs, AcpConnectArgs,
+    AcpCreateSessionArgs, AcpPickDirectoryArgs, AcpRecentCwdArgs, AcpRespondPermissionArgs,
+    AcpRestoreSessionArgs, AcpSetPermissionModeArgs, AcpSetSessionModelArgs, AcpStatusDto,
+    AcpSyncSessionTimelineArgs, AcpUpdateSessionConfigArgs, AcpUpdateSessionLayoutArgs,
     AdoptWidgetAiActionArgs, AppContext, DesktopStateDto, RuntimeInfo, StartWidgetAiActionArgs,
     StartWidgetAiActionResp, WidgetAiStreamEvent, WidgetBundleDto,
 };
@@ -10,18 +12,19 @@ use core_bus::{
 };
 use core_protocol::{
     compute_auto_layout_for_layouts, detect_available_agents, infer_acp_engine,
-    resolve_agent_command_for_engine, run_acp_prompt_once, AcpAgentConfig, AcpEvent, AcpRunOutcome,
-    AcpSendOutcome, AcpSessionSpec, AcpSessionTimelineSnapshot, AutoLayoutStrategy,
-    DetectedAcpAgent,
+    resolve_agent_command_for_engine, run_acp_prompt_once, AcpAgentConfig, AcpEvent,
+    AcpModelSetResult, AcpRunOutcome, AcpSendOutcome, AcpSessionSpec, AcpSessionTimelineSnapshot,
+    AutoLayoutStrategy, DetectedAcpAgent,
 };
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
+use tauri_plugin_dialog::DialogExt;
 use uuid::Uuid;
 use widget_pkg::{
     derive_default_acp_title, expand_tilde_path, render_ai_prompt_template, resolve_action_cwd,
-    AcpSessionCardRecord, AcpSessionStatus, AcpTimelineEntry, BusEvent, CanvasInfo,
-    CanvasLayoutItem, DesktopSettings, EdgeDirection, HitlAskResult, HitlAskSubmission,
+    AcpPermissionMode, AcpSessionCardRecord, AcpSessionStatus, AcpTimelineEntry, BusEvent,
+    CanvasInfo, CanvasLayoutItem, DesktopSettings, EdgeDirection, HitlAskResult, HitlAskSubmission,
     HitlInboxSnapshot, NotificationHistoryEntry, NotificationRule, NotificationSettings,
     NotificationTriggerEvent, TopicSummary, WidgetConfigRecord, WidgetPackage,
     DEFAULT_ACP_CARD_HEIGHT, DEFAULT_ACP_CARD_WIDTH, DEFAULT_CANVAS_ID, MAX_NOTIFICATION_HISTORY,
@@ -571,13 +574,32 @@ pub async fn acp_list_sessions(
                 rec.remote_session_id = live_meta.remote_session_id;
             }
             if live_meta.model.is_some() {
-                rec.model = live_meta.model;
+                rec.model = live_meta.model.clone();
+                if rec.model_id.is_none() {
+                    rec.model_id = live_meta.model;
+                }
             }
+            rec.permission_mode = live_meta.permission_mode;
+            rec.archived = live_meta.archived;
             rec.updated_at = rec.updated_at.max(live_meta.updated_at);
         }
         if let Some(live) = ctx.acp_pool.session_status(&rec.session_id).await {
             rec.status = live.status;
             rec.last_error = live.last_error;
+            if live.model_id.is_some() {
+                rec.model = live.model_id.clone();
+                rec.model_id = live.model_id;
+            }
+            if !live.available_models.is_empty() {
+                rec.available_models = live.available_models;
+            }
+            if let Some(sup) = live.model_switch_supported {
+                rec.model_switch_supported = sup;
+            }
+            rec.permission_mode = live.permission_mode;
+            if live.remote_session_id.is_some() {
+                rec.remote_session_id = live.remote_session_id;
+            }
         }
     }
     Ok(records)
@@ -633,6 +655,8 @@ pub async fn acp_create_session(
         .z_index
         .unwrap_or_else(|| existing.iter().map(|s| s.z_index).max().unwrap_or(0) + 1);
     let now = EventBus::now_ms();
+    let perm_mode = args.permission_mode.unwrap_or_default();
+    let initial_model = args.model_id.clone().filter(|s| !s.trim().is_empty());
     let record = AcpSessionCardRecord {
         session_id: session_id.clone(),
         canvas_id: canvas_id.clone(),
@@ -642,8 +666,7 @@ pub async fn acp_create_session(
         args: args.args.clone(),
         cwd: cwd.clone(),
         remote_session_id: None,
-        permission_mode: None,
-        model: None,
+        model: initial_model.clone(),
         parent_session_id: None,
         archived: false,
         x: args.x.unwrap_or(60.0),
@@ -655,6 +678,12 @@ pub async fn acp_create_session(
         pinned: args.pinned.unwrap_or(false),
         status: AcpSessionStatus::Idle,
         last_error: None,
+        model_id: initial_model,
+        available_models: Vec::new(),
+        model_switch_supported: true,
+        permission_mode: perm_mode,
+        timeline: Vec::new(),
+        archived_at: None,
         created_at: now,
         updated_at: now,
     };
@@ -664,6 +693,7 @@ pub async fn acp_create_session(
         .store()
         .upsert_acp_session(&record)
         .map_err(|e| e.to_string())?;
+    let _ = ctx.bus.store().record_acp_recent_cwd(&cwd, now);
 
     ctx.acp_pool
         .register_session_in_canvas(
@@ -674,10 +704,10 @@ pub async fn acp_create_session(
                 command: record.command.clone(),
                 args: record.args.clone(),
                 cwd,
-                interactive_permissions: true,
-                permission_mode: None,
-                model: None,
-                parent_session_id: None,
+                interactive_permissions: perm_mode != AcpPermissionMode::AutoSession,
+                permission_mode: perm_mode,
+                model_id: record.model_id.clone(),
+                ..AcpSessionSpec::default()
             },
             Some(&canvas_id),
         )
@@ -798,18 +828,25 @@ pub async fn acp_update_session_config(
         .map_err(|e| e.to_string())?;
 
     ctx.acp_pool
-        .register_session(AcpSessionSpec {
-            session_id: args.session_id.clone(),
-            engine: next_engine,
-            title: next_title,
-            command: next_cmd,
-            args: next_args,
-            cwd: next_cwd,
-            interactive_permissions: true,
-            permission_mode: updated.permission_mode.clone(),
-            model: updated.model.clone(),
-            parent_session_id: updated.parent_session_id.clone(),
-        })
+        .register_session_in_canvas(
+            AcpSessionSpec {
+                session_id: args.session_id.clone(),
+                engine: next_engine,
+                title: next_title,
+                command: next_cmd,
+                args: next_args,
+                cwd: next_cwd,
+                interactive_permissions: updated.permission_mode != AcpPermissionMode::AutoSession,
+                permission_mode: updated.permission_mode,
+                model_id: updated.model_id.clone(),
+                available_models: updated.available_models.clone(),
+                model_switch_supported: Some(updated.model_switch_supported),
+                remote_session_id: updated.remote_session_id.clone(),
+                timeline: updated.timeline.clone(),
+                parent_session_id: updated.parent_session_id.clone(),
+            },
+            Some(&updated.canvas_id),
+        )
         .await;
 
     Ok(updated)
@@ -933,6 +970,135 @@ pub async fn acp_destroy_session(
 }
 
 #[tauri::command]
+pub async fn acp_set_session_model(
+    ctx: State<'_, AppContext>,
+    args: AcpSetSessionModelArgs,
+) -> Result<AcpModelSetResult, String> {
+    ctx.acp_pool
+        .set_session_model(&args.session_id, &args.model_id)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn acp_set_session_permission_mode(
+    ctx: State<'_, AppContext>,
+    args: AcpSetPermissionModeArgs,
+) -> Result<bool, String> {
+    ctx.acp_pool
+        .set_session_permission_mode(&args.session_id, args.permission_mode)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
+#[tauri::command]
+pub async fn acp_sync_session_timeline(
+    ctx: State<'_, AppContext>,
+    args: AcpSyncSessionTimelineArgs,
+) -> Result<bool, String> {
+    ctx.acp_pool
+        .sync_session_timeline(&args.session_id, args.timeline)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
+#[tauri::command]
+pub async fn acp_archive_session(
+    ctx: State<'_, AppContext>,
+    args: AcpArchiveSessionArgs,
+) -> Result<Option<AcpSessionCardRecord>, String> {
+    ctx.acp_pool
+        .archive_session(&args.session_id, args.timeline)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn acp_restore_session(
+    ctx: State<'_, AppContext>,
+    args: AcpRestoreSessionArgs,
+) -> Result<Option<AcpSessionCardRecord>, String> {
+    ctx.acp_pool
+        .restore_session(&args.session_id, args.fallback_canvas_id.as_deref())
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn acp_list_recent_cwds(ctx: State<'_, AppContext>) -> Result<Vec<String>, String> {
+    ctx.bus
+        .store()
+        .load_acp_recent_cwds()
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn acp_remove_recent_cwd(
+    ctx: State<'_, AppContext>,
+    args: AcpRecentCwdArgs,
+) -> Result<Vec<String>, String> {
+    ctx.bus
+        .store()
+        .remove_acp_recent_cwd(&args.cwd, EventBus::now_ms())
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn acp_pick_directory(
+    app: AppHandle,
+    args: Option<AcpPickDirectoryArgs>,
+) -> Result<Option<String>, String> {
+    if app
+        .try_state::<tauri_plugin_dialog::Dialog<tauri::Wry>>()
+        .is_none()
+    {
+        return Err("system folder picker is unavailable".to_string());
+    }
+    let opts = args.unwrap_or_default();
+    let mut builder = app.dialog().file();
+    if let Some(title) = opts
+        .title
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        builder = builder.set_title(title);
+    }
+    if let Some(raw_dir) = opts
+        .default_path
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        let expanded = expand_tilde_path(raw_dir);
+        let p = PathBuf::from(&expanded);
+        if p.is_dir() {
+            builder = builder.set_directory(p);
+        }
+    } else {
+        let fallback = PathBuf::from(default_acp_cwd());
+        if fallback.is_dir() {
+            builder = builder.set_directory(fallback);
+        }
+    }
+    if let Some(window) = app.get_webview_window("main") {
+        builder = builder.set_parent(&window);
+    }
+
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    builder.pick_folder(move |selected| {
+        let resolved = selected
+            .and_then(|fp| fp.into_path().ok())
+            .map(|p| p.to_string_lossy().to_string());
+        let _ = tx.send(resolved);
+    });
+    rx.await
+        .map_err(|_| "folder picker closed unexpectedly".to_string())
+}
+
+#[tauri::command]
 pub async fn acp_status(
     ctx: State<'_, AppContext>,
     session_id: Option<String>,
@@ -1053,9 +1219,8 @@ pub async fn acp_connect(
                 args: resolved_args,
                 cwd,
                 interactive_permissions: false,
-                permission_mode: None,
-                model: None,
-                parent_session_id: None,
+                permission_mode: AcpPermissionMode::AutoSession,
+                ..AcpSessionSpec::default()
             },
             Some(&active_canvas_id),
         )
@@ -1324,6 +1489,7 @@ pub async fn start_widget_ai_action(
                     AcpEvent::TurnFinished { .. }
                     | AcpEvent::PermissionRequest { .. }
                     | AcpEvent::PermissionResolved { .. }
+                    | AcpEvent::SessionMetaUpdated { .. }
                     | AcpEvent::ModelUpdated { .. }
                     | AcpEvent::StatusChanged { .. }
                     | AcpEvent::UserPrompt { .. }

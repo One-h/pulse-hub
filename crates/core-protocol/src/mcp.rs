@@ -1137,13 +1137,9 @@ impl McpServer {
             .map(str::trim)
             .filter(|s| !s.is_empty())
         {
-            Some(raw_mode) => Some(
-                normalize_acp_permission_mode(raw_mode)
-                    .ok_or_else(|| {
-                        McpError::InvalidParams(format!("unsupported permissionMode '{raw_mode}'"))
-                    })?
-                    .to_string(),
-            ),
+            Some(raw_mode) => Some(normalize_acp_permission_mode(raw_mode).ok_or_else(|| {
+                McpError::InvalidParams(format!("unsupported permissionMode '{raw_mode}'"))
+            })?),
             None => None,
         };
 

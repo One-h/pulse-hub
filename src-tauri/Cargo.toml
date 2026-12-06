@@ -14,6 +14,7 @@ core-protocol = { path = "../crates/core-protocol" }
 serde.workspace = true
 serde_json.workspace = true
 tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-dialog = "2"
 tauri-plugin-global-shortcut = "2.4"
 tauri-plugin-notification = "2.8"
 tokio.workspace = true

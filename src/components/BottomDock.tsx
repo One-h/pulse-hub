@@ -3,6 +3,7 @@ import type { AutoLayoutStrategy } from '../canvas-runtime/AutoLayout';
 import { isLayoutVisibleOnCanvas } from '../canvas-runtime/canvasSync';
 import { zoomViewportAt, type ViewportState } from '../canvas-runtime/Viewport';
 import type {
+  AcpSessionCardRecord,
   CanvasInfo,
   EdgeDirection,
   WidgetBundleDto,
@@ -19,6 +20,7 @@ import { useDeveloperMode } from '../theme/developerMode';
 import { getRendererCategoryLabel } from '../theme/uiCopy';
 import { getBuiltinWidgetCatalog } from '../widgets/builtinCatalog';
 import { AddAcpSessionSection } from './AddAcpSessionSection';
+import { ArchivedAcpSessionsSection } from './ArchivedAcpSessionsSection';
 import { CanvasSwitcher } from './CanvasSwitcher';
 
 type BottomPopover = 'layout' | 'add-card' | null;
@@ -87,8 +89,14 @@ interface BottomDockProps {
   onInstallAllBuiltinWidgets: (pkgs: WidgetPackage[]) => Promise<void>;
   agents?: DetectedAcpAgent[];
   defaultAcpCwd?: string;
+  recentAcpCwds?: readonly string[];
+  archivedAcpSessions?: readonly AcpSessionCardRecord[];
   creatingAcpSession?: boolean;
   onCreateAcpSessionCard?: (input: CreateAcpSessionCardInput) => Promise<unknown>;
+  onPickAcpDirectory?: (defaultPath?: string) => Promise<string | null>;
+  onRemoveRecentAcpCwd?: (cwd: string) => void | Promise<void>;
+  onRestoreAcpSession?: (sessionId: string) => void | Promise<unknown>;
+  onDeleteArchivedAcpSession?: (sessionId: string) => void | Promise<unknown>;
 }
 
 export const BottomDock: React.FC<BottomDockProps> = ({
@@ -117,8 +125,14 @@ export const BottomDock: React.FC<BottomDockProps> = ({
   onInstallAllBuiltinWidgets,
   agents = [],
   defaultAcpCwd = '~/workspace/pulse-hub',
+  recentAcpCwds = [],
+  archivedAcpSessions = [],
   creatingAcpSession = false,
   onCreateAcpSessionCard,
+  onPickAcpDirectory,
+  onRemoveRecentAcpCwd,
+  onRestoreAcpSession,
+  onDeleteArchivedAcpSession,
 }) => {
   const { resolvedLocale, t } = useI18n();
   const dk = t.dock;
@@ -374,9 +388,21 @@ export const BottomDock: React.FC<BottomDockProps> = ({
               <AddAcpSessionSection
                 agents={agents}
                 defaultCwd={defaultAcpCwd}
+                recentCwds={recentAcpCwds}
                 creating={creatingAcpSession}
                 onCreateSessionCard={onCreateAcpSessionCard}
+                onPickDirectory={onPickAcpDirectory}
+                onRemoveRecentCwd={onRemoveRecentAcpCwd}
                 onCreated={() => setOpenPopover(null)}
+              />
+            )}
+
+            {onRestoreAcpSession && onDeleteArchivedAcpSession && (
+              <ArchivedAcpSessionsSection
+                archivedSessions={archivedAcpSessions}
+                onRestoreSession={onRestoreAcpSession}
+                onDeleteArchivedSession={onDeleteArchivedAcpSession}
+                onRestored={() => setOpenPopover(null)}
               />
             )}
 

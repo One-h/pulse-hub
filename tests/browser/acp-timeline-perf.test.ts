@@ -378,7 +378,14 @@ describe('L2/L3: ACP Long-Conversation Timeline Perf, Sticky Scroll, Memo Isolat
                     },
                   }));
                 }
-                await new Promise((r) => setTimeout(r, 80));
+                const followDeadline = Date.now() + 2000;
+                while (Date.now() < followDeadline) {
+                  const dist = scrollEl.scrollHeight - scrollEl.scrollTop - scrollEl.clientHeight;
+                  if (dist <= 40 && scrollEl.textContent?.includes('Follow-up line 3')) {
+                    break;
+                  }
+                  await new Promise((r) => setTimeout(r, 30));
+                }
                 const nearBottomAfterMoreTokens =
                   scrollEl.scrollHeight - scrollEl.scrollTop - scrollEl.clientHeight <= 40;
 

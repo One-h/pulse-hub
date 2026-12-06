@@ -2,13 +2,16 @@ import type {
   AcpDispatchSource,
   AcpListResult,
   AcpMcpSessionSummary,
+  AcpModelOption,
   AcpPendingPermissionInfo,
   AcpPermissionDecision,
+  AcpPermissionMode,
   AcpPermissionOption,
   AcpReadResult,
   AcpReadTimelineMessage,
   AcpSessionCardRecord,
   AcpSessionStatus,
+  AcpTimelineItem as ProtocolAcpTimelineItem,
   CanvasInfo,
   CanvasLayoutItem,
   WidgetBundleDto,
@@ -289,6 +292,15 @@ export type AcpStreamEventPayload = {
       title: string;
     }
   | { kind: 'turnFinished'; stop_reason?: string; stopReason?: string }
+  | {
+      kind: 'sessionMetaUpdated';
+      remoteSessionId?: string;
+      modelId?: string;
+      availableModels?: AcpModelOption[];
+      modelSwitchSupported?: boolean;
+      permissionMode?: AcpPermissionMode;
+      modeId?: string;
+    }
   | { kind: 'statusChanged'; status: AcpSessionStatus; message?: string | null }
   | { kind: 'error'; message: string }
 );
@@ -306,11 +318,11 @@ export type AcpTimelineItem =
   | {
       id: string;
       kind: 'tool';
-      toolCallId?: string;
+      toolCallId?: string | null;
       title: string;
       status: string;
-      toolKind?: string;
-      detail?: string;
+      toolKind?: string | null;
+      detail?: string | null;
       rawInput?: unknown;
       rawOutput?: unknown;
       locations?: string[];
@@ -321,13 +333,13 @@ export type AcpTimelineItem =
       id: string;
       kind: 'permission';
       requestId: string;
-      toolCallId?: string;
+      toolCallId?: string | null;
       title: string;
-      toolKind?: string;
+      toolKind?: string | null;
       rawInput?: unknown;
-      rawInputSummary?: string;
+      rawInputSummary?: string | null;
       options: AcpPermissionOption[];
-      resolution?: AcpPermissionDecision;
+      resolution?: AcpPermissionDecision | null;
       ts: number;
     }
   | {
@@ -338,6 +350,8 @@ export type AcpTimelineItem =
       detail: string;
       ts: number;
     };
+
+export type { ProtocolAcpTimelineItem };
 
 export interface AcpSessionRuntimeState {
   status: AcpSessionStatus;
@@ -352,13 +366,14 @@ export interface AcpSessionRuntimeState {
 export function createInitialAcpRuntimeState(
   status: AcpSessionStatus = 'idle',
   lastError: string | null = null,
+  initialItems: AcpTimelineItem[] = [],
 ): AcpSessionRuntimeState {
   return {
     status,
     lastError,
-    items: [],
+    items: initialItems,
     queuedPrompts: [],
-    nextSeq: 1,
+    nextSeq: initialItems.length + 1,
   };
 }
 
@@ -1034,6 +1049,105 @@ export function acpRecordToCanvasLayoutItem(card: AcpSessionCardRecord): CanvasL
   };
 }
 
+export const MAX_RECENT_ACP_CWDS = 15;
+
+export function normalizeCwdForHistory(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed === '/' || trimmed === '\\') {
+    return trimmed;
+  }
+  if (/^[A-Za-z]:[\\/]$/.test(trimmed)) {
+    return trimmed;
+  }
+  return trimmed.replace(/[\\/]+$/, '') || trimmed;
+}
+
+function sameCwdEntry(a: string, b: string): boolean {
+  if (/^[A-Za-z]:/.test(a) || /^[A-Za-z]:/.test(b)) {
+    return a.toLowerCase() === b.toLowerCase();
+  }
+  return a === b;
+}
+
+export function recordRecentCwdList(
+  existing: readonly string[],
+  cwd: string,
+  maxItems = MAX_RECENT_ACP_CWDS,
+): string[] {
+  const clean = normalizeCwdForHistory(cwd);
+  if (!clean) return [...existing].slice(0, maxItems);
+  const out = [clean];
+  for (const item of existing) {
+    const candidate = normalizeCwdForHistory(item);
+    if (!candidate || out.some((seen) => sameCwdEntry(seen, candidate))) {
+      continue;
+    }
+    out.push(candidate);
+    if (out.length >= maxItems) break;
+  }
+  return out;
+}
+
+export function removeRecentCwdList(existing: readonly string[], target: string): string[] {
+  const cleanTarget = normalizeCwdForHistory(target);
+  return existing.filter((item) => !sameCwdEntry(normalizeCwdForHistory(item), cleanTarget));
+}
+
+export function getPreviewEngineModelPreset(engine: string): {
+  defaultModelId: string;
+  availableModels: AcpModelOption[];
+  modelSwitchSupported: boolean;
+} {
+  switch (normalizeAcpEngineId(engine)) {
+    case 'claude':
+      return {
+        defaultModelId: 'claude-sonnet-4-5',
+        availableModels: [
+          { modelId: 'claude-sonnet-4-5', name: 'Claude Sonnet 4.5' },
+          { modelId: 'claude-opus-4-1', name: 'Claude Opus 4.1' },
+          { modelId: 'claude-haiku-3-5', name: 'Claude Haiku 3.5' },
+        ],
+        modelSwitchSupported: true,
+      };
+    case 'codex':
+      return {
+        defaultModelId: 'gpt-5.4',
+        availableModels: [
+          { modelId: 'gpt-5.4', name: 'GPT-5.4' },
+          { modelId: 'gpt-5.4-mini', name: 'GPT-5.4 Mini' },
+        ],
+        modelSwitchSupported: true,
+      };
+    case 'opencode':
+      return {
+        defaultModelId: 'opencode/big-pickle',
+        availableModels: [
+          { modelId: 'opencode/big-pickle', name: 'Big Pickle' },
+          { modelId: 'opencode/glm-4.7-free', name: 'GLM-4.7' },
+        ],
+        modelSwitchSupported: true,
+      };
+    case 'agy':
+    default:
+      return {
+        defaultModelId: 'agy-default',
+        availableModels: [{ modelId: 'agy-default', name: 'AGY Default' }],
+        modelSwitchSupported: false,
+      };
+  }
+}
+
+export function isDblClickInteractiveTarget(target: EventTarget | null): boolean {
+  if (!target || typeof target !== 'object') return false;
+  const el = target as { closest?: (selector: string) => unknown };
+  if (typeof el.closest !== 'function') return false;
+  return Boolean(
+    el.closest(
+      'button, a, input, textarea, select, option, label, [role="button"], [role="radio"], [role="combobox"], [role="option"], [contenteditable="true"], .acp-model-readonly',
+    ),
+  );
+}
+
 export function summarizeAcpPreviewText(raw: string, maxChars: number): string | null {
   const collapsed = raw.trim().replace(/\s+/g, ' ');
   if (!collapsed) return null;
@@ -1060,7 +1174,7 @@ export function sortAcpSessionsByCanvasPriority(
   return sessions
     .filter((s) => {
       if (excludeSessionId && s.sessionId === excludeSessionId) return false;
-      if (!includeArchived && s.archived) return false;
+      if (!includeArchived && (s.archived || s.archivedAt != null)) return false;
       if (filterCanvasId && s.canvasId !== filterCanvasId) return false;
       return true;
     })
@@ -1120,11 +1234,11 @@ export function buildAcpListSnapshot(params: BuildAcpListSnapshotParams): AcpLis
       isCurrentCanvas: rec.canvasId === params.activeCanvasId,
       title: rec.title,
       engine: rec.engine,
-      model: rec.model ?? null,
+      model: rec.modelId ?? rec.model ?? null,
       cwd: rec.cwd,
       remoteSessionId: rec.remoteSessionId ?? null,
       status: rt?.status ?? rec.status,
-      archived: Boolean(rec.archived),
+      archived: Boolean(rec.archived || rec.archivedAt != null),
       lastUserPrompt: lastUser
         ? summarizeAcpPreviewText(stripInjectedAcpPromptContext(lastUser.text), 160)
         : null,
@@ -1301,12 +1415,12 @@ export function buildAcpReadSnapshot(params: BuildAcpReadSnapshotParams): AcpRea
     isCurrentCanvas: session.canvasId === params.activeCanvasId,
     title: session.title,
     engine: session.engine,
-    model: session.model ?? null,
+    model: session.modelId ?? session.model ?? null,
     cwd: session.cwd,
     remoteSessionId: session.remoteSessionId ?? null,
     status: runtime?.status ?? session.status,
     lastError: runtime?.lastError ?? session.lastError ?? null,
-    archived: Boolean(session.archived),
+    archived: Boolean(session.archived || session.archivedAt != null),
     includeToolCalls,
     totalMessages,
     truncated,

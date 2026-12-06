@@ -2,15 +2,16 @@ use schemars::schema_for;
 use std::fs;
 use std::path::PathBuf;
 use widget_pkg::{
-    AcpDispatchSource, AcpListResult, AcpMcpSessionSummary, AcpPendingPermissionInfo,
-    AcpPermissionDecision, AcpPermissionOption, AcpReadResult, AcpReadTimelineMessage,
-    AcpSessionCardRecord, AcpSessionStatus, AcpTimelineEntry, AcpTimelineMessageKind, BusEvent,
-    CanvasGeometry, CanvasInfo, CanvasLayoutItem, CardChromeMetrics, DesktopSettings, HitlAskCard,
-    HitlAskRequest, HitlAskResult, HitlAskSubmission, HitlInboxSnapshot, HitlPresentCard,
-    HitlPresentRequest, NotificationHistoryEntry, NotificationRule, NotificationSettings,
-    NotificationTriggerEvent, RenderedBox, RenderedLayoutEntry, SandboxContextRequest,
-    SandboxContextResult, SandboxVerifyRequest, TopicSummary, WidgetConfigRecord, WidgetManifest,
-    WidgetPackage, WidgetStateRecord, WidgetVerifyResult,
+    AcpDispatchSource, AcpListResult, AcpMcpSessionSummary, AcpModelOption,
+    AcpPendingPermissionInfo, AcpPermissionDecision, AcpPermissionMode, AcpPermissionOption,
+    AcpReadResult, AcpReadTimelineMessage, AcpSessionCardRecord, AcpSessionStatus,
+    AcpTimelineEntry, AcpTimelineItem, AcpTimelineMessageKind, BusEvent, CanvasGeometry,
+    CanvasInfo, CanvasLayoutItem, CardChromeMetrics, DesktopSettings, HitlAskCard, HitlAskRequest,
+    HitlAskResult, HitlAskSubmission, HitlInboxSnapshot, HitlPresentCard, HitlPresentRequest,
+    NotificationHistoryEntry, NotificationRule, NotificationSettings, NotificationTriggerEvent,
+    RenderedBox, RenderedLayoutEntry, SandboxContextRequest, SandboxContextResult,
+    SandboxVerifyRequest, TopicSummary, WidgetConfigRecord, WidgetManifest, WidgetPackage,
+    WidgetStateRecord, WidgetVerifyResult,
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -139,12 +140,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             serde_json::to_string_pretty(&schema_for!(AcpSessionStatus))?,
         ),
         (
+            "acp-permission-mode.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpPermissionMode))?,
+        ),
+        (
             "acp-permission-decision.schema.json",
             serde_json::to_string_pretty(&schema_for!(AcpPermissionDecision))?,
         ),
         (
             "acp-permission-option.schema.json",
             serde_json::to_string_pretty(&schema_for!(AcpPermissionOption))?,
+        ),
+        (
+            "acp-model-option.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpModelOption))?,
+        ),
+        (
+            "acp-timeline-item.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpTimelineItem))?,
         ),
         (
             "acp-session-card.schema.json",
