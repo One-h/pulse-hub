@@ -48,6 +48,26 @@ fn snap_after(raw: f64, min_pos: f64) -> f64 {
     }
 }
 
+/// Deterministically compute non-overlapping, grid-snapped canvas positions for all unpinned widgets.
+pub fn compute_auto_layout_for_layouts(
+    widgets: &[WidgetPackage],
+    existing_layouts: &[CanvasLayoutItem],
+    strategy: AutoLayoutStrategy,
+    columns: Option<usize>,
+    gap: Option<f64>,
+) -> Vec<CanvasLayoutItem> {
+    let filtered: Vec<WidgetPackage> = widgets
+        .iter()
+        .filter(|pkg| {
+            !existing_layouts
+                .iter()
+                .any(|l| l.widget_id == pkg.manifest.id && l.pinned)
+        })
+        .cloned()
+        .collect();
+    compute_auto_layout(&filtered, strategy, columns, gap)
+}
+
 /// Deterministically compute non-overlapping, grid-snapped canvas positions for all widgets.
 pub fn compute_auto_layout(
     widgets: &[WidgetPackage],
@@ -116,6 +136,7 @@ fn layout_grid(widgets: &[WidgetPackage], cols: usize, gap: f64) -> Vec<CanvasLa
             h: pkg.manifest.default_size.h,
             visible: true,
             z_index: (idx + 1) as i32,
+            pinned: false,
         });
     }
     out
@@ -149,6 +170,7 @@ fn layout_masonry(widgets: &[WidgetPackage], cols: usize, gap: f64) -> Vec<Canva
             h: pkg.manifest.default_size.h,
             visible: true,
             z_index: (idx + 1) as i32,
+            pinned: false,
         });
         let chrome = compute_card_chrome(Some(pkg));
         let outer_bottom = y + f64::from(pkg.manifest.default_size.h) + chrome.total_height();
@@ -172,6 +194,7 @@ fn layout_focus(widgets: &[WidgetPackage], gap: f64) -> Vec<CanvasLayoutItem> {
         h: primary_h,
         visible: true,
         z_index: 1,
+        pinned: false,
     });
 
     let primary_right = DEFAULT_ORIGIN_X + f64::from(primary_w) + CARD_FRAME_BORDER_PX;
@@ -189,6 +212,7 @@ fn layout_focus(widgets: &[WidgetPackage], gap: f64) -> Vec<CanvasLayoutItem> {
             h: pkg.manifest.default_size.h,
             visible: true,
             z_index: (idx + 1) as i32,
+            pinned: false,
         });
         let chrome = compute_card_chrome(Some(pkg));
         let outer_bottom = y + f64::from(pkg.manifest.default_size.h) + chrome.total_height();

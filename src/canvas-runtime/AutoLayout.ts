@@ -28,12 +28,13 @@ export function computeAutoLayout(
   columns?: number,
   canvasId = 'default',
 ): CanvasLayoutItem[] {
-  if (bundles.length === 0) return [];
-  const cols = Math.max(1, columns ?? (bundles.length <= 2 ? bundles.length : 3));
+  const unpinned = bundles.filter((b) => !b.layout?.pinned);
+  if (unpinned.length === 0) return [];
+  const cols = Math.max(1, columns ?? (unpinned.length <= 2 ? unpinned.length : 3));
 
   if (strategy === 'focus') {
     const out: CanvasLayoutItem[] = [];
-    const primary = bundles[0].package.manifest;
+    const primary = unpinned[0].package.manifest;
     const pw = Math.max(primary.defaultSize.w, 460);
     const ph = Math.max(primary.defaultSize.h, 280);
     out.push({
@@ -45,13 +46,14 @@ export function computeAutoLayout(
       h: ph,
       visible: true,
       zIndex: 1,
+      pinned: false,
     });
     const primaryRight = CANVAS_SAFE_ORIGIN_X + pw + WIDGET_FRAME_BORDER_PX;
     const sideX = snapAfter(primaryRight + CANVAS_RECOMMENDED_GAP, primaryRight);
     let curY = CANVAS_SAFE_ORIGIN_Y;
     let minY = CANVAS_SAFE_ORIGIN_Y;
-    for (let i = 1; i < bundles.length; i++) {
-      const m = bundles[i].package.manifest;
+    for (let i = 1; i < unpinned.length; i++) {
+      const m = unpinned[i].package.manifest;
       const y = snapAfter(curY, minY);
       out.push({
         canvasId,
@@ -62,8 +64,9 @@ export function computeAutoLayout(
         h: m.defaultSize.h,
         visible: true,
         zIndex: i + 1,
+        pinned: false,
       });
-      const outerBottom = y + m.defaultSize.h + totalChromeHeight(computeCardChrome(bundles[i].package));
+      const outerBottom = y + m.defaultSize.h + totalChromeHeight(computeCardChrome(unpinned[i].package));
       minY = outerBottom;
       curY = outerBottom + CANVAS_RECOMMENDED_GAP;
     }
@@ -73,14 +76,14 @@ export function computeAutoLayout(
   if (strategy === 'masonry') {
     const maxW = Math.max(
       320 + WIDGET_FRAME_BORDER_PX,
-      ...bundles.map((b) => b.package.manifest.defaultSize.w + WIDGET_FRAME_BORDER_PX),
+      ...unpinned.map((b) => b.package.manifest.defaultSize.w + WIDGET_FRAME_BORDER_PX),
     );
     const colStep = snapAfter(maxW + CANVAS_RECOMMENDED_GAP, maxW);
     const colState = Array.from({ length: cols }, () => ({
       nextY: CANVAS_SAFE_ORIGIN_Y,
       minY: CANVAS_SAFE_ORIGIN_Y,
     }));
-    return bundles.map((b, idx) => {
+    return unpinned.map((b, idx) => {
       const m = b.package.manifest;
       let targetCol = 0;
       for (let c = 1; c < cols; c++) {
@@ -102,15 +105,16 @@ export function computeAutoLayout(
         h: m.defaultSize.h,
         visible: true,
         zIndex: idx + 1,
+        pinned: false,
       };
     });
   }
 
   // Default: grid
-  const rows = Math.ceil(bundles.length / cols);
+  const rows = Math.ceil(unpinned.length / cols);
   const colWidths = new Array<number>(cols).fill(0);
   const rowHeights = new Array<number>(rows).fill(0);
-  bundles.forEach((b, idx) => {
+  unpinned.forEach((b, idx) => {
     const c = idx % cols;
     const r = Math.floor(idx / cols);
     const chrome = computeCardChrome(b.package);
@@ -129,7 +133,7 @@ export function computeAutoLayout(
     rowY[r] = snapAfter(prevEnd + CANVAS_RECOMMENDED_GAP, prevEnd);
   }
 
-  return bundles.map((b, idx) => {
+  return unpinned.map((b, idx) => {
     const m = b.package.manifest;
     const c = idx % cols;
     const r = Math.floor(idx / cols);
@@ -142,6 +146,7 @@ export function computeAutoLayout(
       h: m.defaultSize.h,
       visible: true,
       zIndex: idx + 1,
+      pinned: false,
     };
   });
 }
@@ -159,7 +164,7 @@ export function computeEdgeAdaptedLayout(
 ): CanvasLayoutItem[] {
   const visible = bundles
     .filter((b): b is WidgetBundleDto & { layout: CanvasLayoutItem } =>
-      Boolean(b.layout && b.layout.visible),
+      Boolean(b.layout && b.layout.visible && !b.layout.pinned),
     )
     .slice()
     .sort((a, b) => {
@@ -192,6 +197,7 @@ export function computeEdgeAdaptedLayout(
         h,
         visible: true,
         zIndex: idx + 1,
+        pinned: false,
       };
       curY += h + chromeHeight + gap;
       return item;
@@ -216,6 +222,7 @@ export function computeEdgeAdaptedLayout(
       h,
       visible: true,
       zIndex: idx + 1,
+      pinned: false,
     };
     curX += w + WIDGET_FRAME_BORDER_PX + gap;
     return item;

@@ -22,8 +22,14 @@ import {
   type WidgetBounds,
 } from '../canvas-runtime/canvasInteraction';
 import {
+  clampPinnedPosition,
+  clampPinnedSize,
+  type PinnedSafeInsets,
+} from '../canvas-runtime/pinnedLayout';
+import {
   computeResizedSize,
   panViewport,
+  snapToGrid,
   type ViewportState,
   zoomViewportAt,
 } from '../canvas-runtime/Viewport';
@@ -115,6 +121,9 @@ type PointerGesture =
       anchorId: string;
       shiftKey: boolean;
       wasSelectedAtDown: boolean;
+      pinned: boolean;
+      outerW: number;
+      outerH: number;
       items: DragItemSnapshot[];
       dx: number;
       dy: number;
@@ -132,6 +141,9 @@ type PointerGesture =
       x: number;
       y: number;
       zIndex: number;
+      pinned: boolean;
+      extraW: number;
+      extraH: number;
       w: number;
       h: number;
       activated: boolean;
@@ -174,6 +186,7 @@ export interface UseCanvasGesturesParams {
   visibleIdSet: Set<string>;
   viewport: ViewportState;
   viewportSize: { width: number; height: number };
+  pinnedSafeInsets?: PinnedSafeInsets;
   marqueeMode: boolean;
   spaceHeld: boolean;
   windowHidden: boolean;
@@ -196,6 +209,7 @@ export function useCanvasGestures({
   visibleIdSet,
   viewport,
   viewportSize,
+  pinnedSafeInsets,
   marqueeMode,
   spaceHeld,
   windowHidden,
@@ -220,6 +234,10 @@ export function useCanvasGestures({
 
   const viewportRef = useRef(viewport);
   viewportRef.current = viewport;
+  const viewportSizeRef = useRef(viewportSize);
+  viewportSizeRef.current = viewportSize;
+  const pinnedSafeInsetsRef = useRef(pinnedSafeInsets);
+  pinnedSafeInsetsRef.current = pinnedSafeInsets;
   const activeCanvasIdRef = useRef(activeCanvasId);
   activeCanvasIdRef.current = activeCanvasId;
   const visibleBundlesRef = useRef(visibleBundles);
@@ -412,49 +430,53 @@ export function useCanvasGestures({
   }, [cancelActiveGesture]);
 
   const computeWidgetBoundsList = useCallback((): WidgetBounds[] => {
-    const widgetBounds = visibleBundlesRef.current.map((bundle) => {
-      const id = bundle.package.manifest.id;
-      const layout = bundle.layout;
-      const hasActions = (bundle.package.manifest.actions?.length ?? 0) > 0;
-      const el = cardFrameRefs.current.get(id);
-      const totalW =
-        el && el.offsetWidth > 0 ? el.offsetWidth : layout.w + WIDGET_FRAME_BORDER_PX;
-      const totalH =
-        el && el.offsetHeight > 0
-          ? el.offsetHeight
-          : layout.h +
-            WIDGET_HEADER_HEIGHT +
-            (hasActions ? WIDGET_ACTION_BAR_HEIGHT : 0) +
-            WIDGET_FRAME_BORDER_PX;
-      return {
-        id,
-        rect: {
-          x: layout.x,
-          y: layout.y,
-          w: totalW,
-          h: totalH,
-        },
-      };
-    });
+    const widgetBounds = visibleBundlesRef.current
+      .filter((bundle) => !bundle.layout.pinned)
+      .map((bundle) => {
+        const id = bundle.package.manifest.id;
+        const layout = bundle.layout;
+        const hasActions = (bundle.package.manifest.actions?.length ?? 0) > 0;
+        const el = cardFrameRefs.current.get(id);
+        const totalW =
+          el && el.offsetWidth > 0 ? el.offsetWidth : layout.w + WIDGET_FRAME_BORDER_PX;
+        const totalH =
+          el && el.offsetHeight > 0
+            ? el.offsetHeight
+            : layout.h +
+              WIDGET_HEADER_HEIGHT +
+              (hasActions ? WIDGET_ACTION_BAR_HEIGHT : 0) +
+              WIDGET_FRAME_BORDER_PX;
+        return {
+          id,
+          rect: {
+            x: layout.x,
+            y: layout.y,
+            w: totalW,
+            h: totalH,
+          },
+        };
+      });
 
-    const extraBounds = extraCardLayoutsRef.current.map((layout) => {
-      const el = cardFrameRefs.current.get(layout.widgetId);
-      const totalW =
-        el && el.offsetWidth > 0 ? el.offsetWidth : layout.w + WIDGET_FRAME_BORDER_PX;
-      const totalH =
-        el && el.offsetHeight > 0
-          ? el.offsetHeight
-          : layout.h + WIDGET_HEADER_HEIGHT + WIDGET_FRAME_BORDER_PX;
-      return {
-        id: layout.widgetId,
-        rect: {
-          x: layout.x,
-          y: layout.y,
-          w: totalW,
-          h: totalH,
-        },
-      };
-    });
+    const extraBounds = extraCardLayoutsRef.current
+      .filter((layout) => !layout.pinned)
+      .map((layout) => {
+        const el = cardFrameRefs.current.get(layout.widgetId);
+        const totalW =
+          el && el.offsetWidth > 0 ? el.offsetWidth : layout.w + WIDGET_FRAME_BORDER_PX;
+        const totalH =
+          el && el.offsetHeight > 0
+            ? el.offsetHeight
+            : layout.h + WIDGET_HEADER_HEIGHT + WIDGET_FRAME_BORDER_PX;
+        return {
+          id: layout.widgetId,
+          rect: {
+            x: layout.x,
+            y: layout.y,
+            w: totalW,
+            h: totalH,
+          },
+        };
+      });
 
     return [...widgetBounds, ...extraBounds];
   }, [cardFrameRefs]);
@@ -597,16 +619,45 @@ export function useCanvasGestures({
         }
 
         if (g.kind === 'drag') {
-          g.dx = (e.clientX - g.startX) / scale;
-          g.dy = (e.clientY - g.startY) / scale;
+          if (g.pinned && g.items[0]) {
+            const anchor = g.items[0];
+            const rawDx = e.clientX - g.startX;
+            const rawDy = e.clientY - g.startY;
+            const clamped = clampPinnedPosition(
+              anchor.origX + rawDx,
+              anchor.origY + rawDy,
+              g.outerW,
+              g.outerH,
+              viewportSizeRef.current,
+              pinnedSafeInsetsRef.current,
+            );
+            g.dx = clamped.x - anchor.origX;
+            g.dy = clamped.y - anchor.origY;
+          } else {
+            g.dx = (e.clientX - g.startX) / scale;
+            g.dy = (e.clientY - g.startY) / scale;
+          }
           scheduleFrame();
           return;
         }
 
         if (g.kind === 'resize') {
-          const dx = (e.clientX - g.startX) / scale;
-          const dy = (e.clientY - g.startY) / scale;
-          const nextSize = computeResizedSize(g.origW, g.origH, dx, dy);
+          const effectiveScale = g.pinned ? 1 : scale;
+          const dx = (e.clientX - g.startX) / effectiveScale;
+          const dy = (e.clientY - g.startY) / effectiveScale;
+          const resized = computeResizedSize(g.origW, g.origH, dx, dy);
+          const nextSize = g.pinned
+            ? clampPinnedSize(
+                g.x,
+                g.y,
+                resized.w,
+                resized.h,
+                viewportSizeRef.current,
+                g.extraW,
+                g.extraH,
+                pinnedSafeInsetsRef.current,
+              )
+            : resized;
           g.w = nextSize.w;
           g.h = nextSize.h;
           scheduleFrame();
@@ -663,24 +714,56 @@ export function useCanvasGestures({
         if (g.kind === 'drag') {
           setDragPreview(null);
           if (g.activated) {
-            const finalDx = (e.clientX - g.startX) / scale;
-            const finalDy = (e.clientY - g.startY) / scale;
-            const snapped = computeGroupDragLayouts(
-              g.items,
-              finalDx,
-              finalDy,
-              activeCanvasIdRef.current,
-            );
-            const moved = snapped.some(
-              (item, idx) => item.x !== g.items[idx].origX || item.y !== g.items[idx].origY,
-            );
-            if (moved) {
-              commitBatchLayouts(snapped, { persist: true });
+            if (g.pinned && g.items[0]) {
+              const anchor = g.items[0];
+              const finalDx = e.clientX - g.startX;
+              const finalDy = e.clientY - g.startY;
+              const snappedX = snapToGrid(anchor.origX + finalDx);
+              const snappedY = snapToGrid(anchor.origY + finalDy);
+              const clamped = clampPinnedPosition(
+                snappedX,
+                snappedY,
+                g.outerW,
+                g.outerH,
+                viewportSizeRef.current,
+                pinnedSafeInsetsRef.current,
+              );
+              const committed: CanvasLayoutItem = {
+                canvasId: activeCanvasIdRef.current,
+                widgetId: anchor.widgetId,
+                x: clamped.x,
+                y: clamped.y,
+                w: anchor.w,
+                h: anchor.h,
+                visible: true,
+                zIndex: anchor.zIndex,
+                pinned: true,
+              };
+              if (committed.x !== anchor.origX || committed.y !== anchor.origY) {
+                commitBatchLayouts([committed], { persist: true });
+              }
+            } else {
+              const finalDx = (e.clientX - g.startX) / scale;
+              const finalDy = (e.clientY - g.startY) / scale;
+              const snapped = computeGroupDragLayouts(
+                g.items,
+                finalDx,
+                finalDy,
+                activeCanvasIdRef.current,
+              );
+              const moved = snapped.some(
+                (item, idx) => item.x !== g.items[idx].origX || item.y !== g.items[idx].origY,
+              );
+              if (moved) {
+                commitBatchLayouts(snapped, { persist: true });
+              }
             }
-          } else if (g.shiftKey) {
-            setSelectedIds((prev) => toggleWidgetSelection(prev, g.anchorId));
-          } else {
-            setSelectedIds(new Set([g.anchorId]));
+          } else if (!g.pinned) {
+            if (g.shiftKey) {
+              setSelectedIds((prev) => toggleWidgetSelection(prev, g.anchorId));
+            } else {
+              setSelectedIds(new Set([g.anchorId]));
+            }
           }
           return;
         }
@@ -688,9 +771,22 @@ export function useCanvasGestures({
         if (g.kind === 'resize') {
           setResizingPreview(null);
           if (g.activated) {
-            const finalDx = (e.clientX - g.startX) / scale;
-            const finalDy = (e.clientY - g.startY) / scale;
-            const { w, h } = computeResizedSize(g.origW, g.origH, finalDx, finalDy);
+            const effectiveScale = g.pinned ? 1 : scale;
+            const finalDx = (e.clientX - g.startX) / effectiveScale;
+            const finalDy = (e.clientY - g.startY) / effectiveScale;
+            const resized = computeResizedSize(g.origW, g.origH, finalDx, finalDy);
+            const { w, h } = g.pinned
+              ? clampPinnedSize(
+                  g.x,
+                  g.y,
+                  resized.w,
+                  resized.h,
+                  viewportSizeRef.current,
+                  g.extraW,
+                  g.extraH,
+                  pinnedSafeInsetsRef.current,
+                )
+              : resized;
             if (w !== g.origW || h !== g.origH) {
               onLayoutChangeRef.current(
                 {
@@ -702,6 +798,7 @@ export function useCanvasGestures({
                   h,
                   visible: true,
                   zIndex: g.zIndex,
+                  pinned: g.pinned,
                 },
                 { persist: true },
               );
@@ -761,7 +858,7 @@ export function useCanvasGestures({
       const allLayouts = [
         ...visibleBundles.map((b) => b.layout),
         ...extraCardLayoutsRef.current,
-      ];
+      ].filter((layout) => !layout.pinned);
       if (activeEdge === 'left' || activeEdge === 'right') {
         const totalBottom = allLayouts.reduce(
           (max, layout) => Math.max(max, layout.y + layout.h + 80),
@@ -879,6 +976,11 @@ export function useCanvasGestures({
 
   const handleCardShiftSelectPointerDown = useCallback(
     (id: string, e: React.PointerEvent<HTMLDivElement>) => {
+      const matchedBundle = visibleBundlesRef.current.find((b) => b.package.manifest.id === id);
+      const matchedExtra = extraCardLayoutsRef.current.find((l) => l.widgetId === id);
+      if (matchedBundle?.layout.pinned || matchedExtra?.pinned) {
+        return;
+      }
       if (
         !spaceHeldRef.current &&
         e.button === 0 &&
@@ -898,6 +1000,61 @@ export function useCanvasGestures({
       if (spaceHeldRef.current || e.button !== 0) return;
       e.stopPropagation();
 
+      const matchedBundle = visibleBundlesRef.current.find((b) => b.package.manifest.id === id);
+      const matchedExtra = extraCardLayoutsRef.current.find((l) => l.widgetId === id);
+      const anchorLayout = matchedBundle?.layout ?? matchedExtra;
+      const isPinned = Boolean(anchorLayout?.pinned);
+
+      if (isPinned && anchorLayout) {
+        const hasActions = (matchedBundle?.package.manifest.actions?.length ?? 0) > 0;
+        const el = cardFrameRefs.current.get(id);
+        const outerW =
+          el && el.offsetWidth > 0 ? el.offsetWidth : anchorLayout.w + WIDGET_FRAME_BORDER_PX;
+        const outerH =
+          el && el.offsetHeight > 0
+            ? el.offsetHeight
+            : anchorLayout.h +
+              WIDGET_HEADER_HEIGHT +
+              (hasActions ? WIDGET_ACTION_BAR_HEIGHT : 0) +
+              WIDGET_FRAME_BORDER_PX;
+        const clampedOrigin = clampPinnedPosition(
+          anchorLayout.x,
+          anchorLayout.y,
+          outerW,
+          outerH,
+          viewportSizeRef.current,
+          pinnedSafeInsetsRef.current,
+        );
+        beginGesture({
+          kind: 'drag',
+          pointerId: e.pointerId,
+          captureEl: e.currentTarget,
+          startX: e.clientX,
+          startY: e.clientY,
+          anchorId: id,
+          shiftKey: e.shiftKey,
+          wasSelectedAtDown: false,
+          pinned: true,
+          outerW,
+          outerH,
+          items: [
+            {
+              widgetId: id,
+              origX: clampedOrigin.x,
+              origY: clampedOrigin.y,
+              w: anchorLayout.w,
+              h: anchorLayout.h,
+              zIndex: anchorLayout.zIndex,
+              pinned: true,
+            },
+          ],
+          dx: 0,
+          dy: 0,
+          activated: false,
+        });
+        return;
+      }
+
       const wasSelected = selectedIdsRef.current.has(id);
       if (!e.shiftKey && !wasSelected) {
         setSelectedIds(new Set([id]));
@@ -913,7 +1070,7 @@ export function useCanvasGestures({
 
       const items: DragItemSnapshot[] = [
         ...visibleBundlesRef.current
-          .filter((b) => dragIds.has(b.package.manifest.id))
+          .filter((b) => dragIds.has(b.package.manifest.id) && !b.layout.pinned)
           .map((b) => ({
             widgetId: b.package.manifest.id,
             origX: b.layout.x,
@@ -921,9 +1078,10 @@ export function useCanvasGestures({
             w: b.layout.w,
             h: b.layout.h,
             zIndex: b.layout.zIndex,
+            pinned: false,
           })),
         ...extraCardLayoutsRef.current
-          .filter((layout) => dragIds.has(layout.widgetId))
+          .filter((layout) => dragIds.has(layout.widgetId) && !layout.pinned)
           .map((layout) => ({
             widgetId: layout.widgetId,
             origX: layout.x,
@@ -931,6 +1089,7 @@ export function useCanvasGestures({
             w: layout.w,
             h: layout.h,
             zIndex: layout.zIndex,
+            pinned: false,
           })),
       ];
 
@@ -943,13 +1102,16 @@ export function useCanvasGestures({
         anchorId: id,
         shiftKey: e.shiftKey,
         wasSelectedAtDown: wasSelected,
+        pinned: false,
+        outerW: 0,
+        outerH: 0,
         items,
         dx: 0,
         dy: 0,
         activated: false,
       });
     },
-    [beginGesture],
+    [beginGesture, cardFrameRefs],
   );
 
   const handleCardResizeStart = useCallback(
@@ -957,6 +1119,28 @@ export function useCanvasGestures({
       if (spaceHeldRef.current || e.button !== 0) return;
       e.stopPropagation();
       e.preventDefault();
+      const pinned = Boolean(layout.pinned);
+      const el = cardFrameRefs.current.get(layout.widgetId);
+      const matchedBundle = visibleBundlesRef.current.find(
+        (b) => b.package.manifest.id === layout.widgetId,
+      );
+      const hasActions = (matchedBundle?.package.manifest.actions?.length ?? 0) > 0;
+      const fallbackChromeH =
+        WIDGET_HEADER_HEIGHT +
+        (hasActions ? WIDGET_ACTION_BAR_HEIGHT : 0) +
+        WIDGET_FRAME_BORDER_PX;
+      const extraW = el && el.offsetWidth > 0 ? Math.max(0, el.offsetWidth - layout.w) : WIDGET_FRAME_BORDER_PX;
+      const extraH = el && el.offsetHeight > 0 ? Math.max(0, el.offsetHeight - layout.h) : fallbackChromeH;
+      const startOrigin = pinned
+        ? clampPinnedPosition(
+            layout.x,
+            layout.y,
+            layout.w + extraW,
+            layout.h + extraH,
+            viewportSizeRef.current,
+            pinnedSafeInsetsRef.current,
+          )
+        : { x: layout.x, y: layout.y };
       beginGesture({
         kind: 'resize',
         pointerId: e.pointerId,
@@ -966,15 +1150,18 @@ export function useCanvasGestures({
         id: layout.widgetId,
         origW: layout.w,
         origH: layout.h,
-        x: layout.x,
-        y: layout.y,
+        x: startOrigin.x,
+        y: startOrigin.y,
         zIndex: layout.zIndex,
+        pinned,
+        extraW,
+        extraH,
         w: layout.w,
         h: layout.h,
         activated: false,
       });
     },
-    [beginGesture],
+    [beginGesture, cardFrameRefs],
   );
 
   const isInteracting = Boolean(isPanning || isMarquee || dragPreview || resizingPreview);

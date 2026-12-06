@@ -61,6 +61,10 @@
         "null"
       ]
     },
+    "pinned": {
+      "default": false,
+      "type": "boolean"
+    },
     "remoteSessionId": {
       "type": [
         "string",

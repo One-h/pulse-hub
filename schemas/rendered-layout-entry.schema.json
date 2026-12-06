@@ -17,6 +17,10 @@
     "chrome": {
       "$ref": "#/definitions/CardChromeMetrics"
     },
+    "pinned": {
+      "default": false,
+      "type": "boolean"
+    },
     "renderedBox": {
       "$ref": "#/definitions/RenderedBox"
     },

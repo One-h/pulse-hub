@@ -479,6 +479,10 @@ export interface LocaleDictionary {
     configureAria: (name: string) => string;
     editWithAgentTitle: (name: string) => string;
     editWithAgentAria: (name: string) => string;
+    pinCardTitle: string;
+    unpinCardTitle: string;
+    pinCardAria: (name: string) => string;
+    unpinCardAria: (name: string) => string;
     removeFromCanvasTitle: string;
     exportPkgTitle: string;
     deleteWidgetTitle: string;
@@ -819,6 +823,10 @@ export interface LocaleDictionary {
     focusBtn: string;
     focusTitle: string;
     focusAria: string;
+    pinCardTitle: string;
+    unpinCardTitle: string;
+    pinCardAria: (title: string) => string;
+    unpinCardAria: (title: string) => string;
     focusModalAria: (engineLabel: string) => string;
     exitFocusBtn: string;
     closeCardAria: string;

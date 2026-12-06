@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import type { PinnedSafeInsets } from '../canvas-runtime/pinnedLayout';
 import {
   collectVisibleWidgetNodes,
   derivePulseEdges,
@@ -42,6 +43,7 @@ interface PulseOverlayCanvasProps {
   visibleBundles: Array<WidgetBundleDto & { layout: CanvasLayoutItem }>;
   viewport: ViewportState;
   viewportSize: { width: number; height: number };
+  pinnedSafeInsets?: PinnedSafeInsets;
   tokens: DesignTokens;
   windowHidden: boolean;
   pulseTopologyEnabled: boolean;
@@ -91,6 +93,7 @@ export const PulseOverlayCanvas = React.forwardRef<
       visibleBundles,
       viewport,
       viewportSize,
+      pinnedSafeInsets,
       tokens,
       windowHidden,
       pulseTopologyEnabled,
@@ -107,6 +110,10 @@ export const PulseOverlayCanvas = React.forwardRef<
 
     const viewportRef = useRef(viewport);
     viewportRef.current = viewport;
+    const viewportSizeRef = useRef(viewportSize);
+    viewportSizeRef.current = viewportSize;
+    const pinnedSafeInsetsRef = useRef(pinnedSafeInsets);
+    pinnedSafeInsetsRef.current = pinnedSafeInsets;
     const activeCanvasIdRef = useRef(activeCanvasId);
     activeCanvasIdRef.current = activeCanvasId;
     const bundlesRef = useRef(bundles);
@@ -174,6 +181,10 @@ export const PulseOverlayCanvas = React.forwardRef<
         visibleBundlesRef.current,
         activeCanvasIdRef.current,
         overrides.size > 0 ? overrides : undefined,
+        {
+          viewportSize: viewportSizeRef.current,
+          insets: pinnedSafeInsetsRef.current,
+        },
       );
     }, []);
 
