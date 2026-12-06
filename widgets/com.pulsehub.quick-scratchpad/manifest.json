@@ -6,7 +6,7 @@
   "author": "pulse-hub",
   "renderer": "html-sandbox",
   "defaultSize": { "w": 380, "h": 280 },
-  "topics": ["notes.updated", "focus.timer"],
+  "topics": ["notes.updated", "focus.timer", "notes.ai_todos"],
   "sources": [],
   "permissions": {
     "network": [],
@@ -52,6 +52,15 @@
       "topic": "notes.updated",
       "requiresConfirm": false,
       "body": { "action": "publish_snippet" }
+    },
+    {
+      "id": "organize_todos",
+      "label": "整理为待办清单",
+      "kind": "ai_prompt",
+      "promptTemplate": "请结合速记本当前内容及工作目录 {{cwd}} 上下文：\n{{toContext}}\n\n请提炼整理为按优先级分组、可直接执行的 Markdown 待办清单（使用 `- [ ]` 复选框格式）。",
+      "resultTopic": "notes.ai_todos",
+      "resultTarget": "state.aiTodoDraft",
+      "requiresConfirm": false
     }
   ]
 }

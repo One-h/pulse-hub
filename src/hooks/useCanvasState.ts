@@ -29,6 +29,10 @@ import {
 } from '../canvas-runtime/canvasSync';
 import { getVisibleBarActions } from '../canvas-runtime/cardGeometry';
 import {
+  actionRequiresConfirm,
+  resolveActionKind,
+} from '../canvas-runtime/aiActionRuntime';
+import {
   evaluateWidgetConfigReadiness,
   resolveWidgetConfig,
 } from '../canvas-runtime/configSchema';
@@ -85,6 +89,14 @@ export interface UseCanvasStateParams {
   >;
   lastEventsRef: React.MutableRefObject<Record<string, BusEvent>>;
   recentTopicEventsRef: React.MutableRefObject<Record<string, BusEvent>>;
+  onExecuteAiActionRef?: React.MutableRefObject<
+    (
+      bundle: WidgetBundleDto,
+      action: ActionSpec,
+      confirmed: boolean,
+      payload?: Record<string, unknown>,
+    ) => Promise<void>
+  >;
   showToast: ShowToastFn;
 }
 
@@ -99,6 +111,7 @@ export function useCanvasState({
   dispatchEventsRef,
   lastEventsRef,
   recentTopicEventsRef,
+  onExecuteAiActionRef,
   showToast,
 }: UseCanvasStateParams) {
   const [canvases, setCanvases] = useState<CanvasInfo[]>(initialCanvases);
@@ -993,6 +1006,16 @@ export function useCanvasState({
       confirmed: boolean,
       payload?: Record<string, unknown>,
     ) => {
+      const kind = resolveActionKind(action);
+      if (kind === 'ai_prompt') {
+        if (onExecuteAiActionRef?.current) {
+          await onExecuteAiActionRef.current(bundle, action, confirmed, payload);
+        } else {
+          showToast('AI 动作执行器尚未就绪', 'error');
+        }
+        return;
+      }
+
       const widgetId = bundle.package.manifest.id;
       const actionKey = `${widgetId}:${action.id}`;
       setRunningActionKey(actionKey);
@@ -1006,7 +1029,7 @@ export function useCanvasState({
             })
           : await executePreviewAction(bundle, action.id, confirmed, payload);
 
-        if (!isTauriRuntime() && action.type === 'bus_publish' && result.response) {
+        if (!isTauriRuntime() && kind === 'bus_publish' && result.response) {
           const respRec = result.response as { event?: BusEvent };
           if (respRec.event && typeof respRec.event.topic === 'string') {
             recentTopicEventsRef.current[respRec.event.topic] = respRec.event;
@@ -1014,7 +1037,7 @@ export function useCanvasState({
           }
         }
 
-        if (!isTauriRuntime() && action.type === 'http_webhook' && action.url) {
+        if (!isTauriRuntime() && kind === 'http_webhook' && action.url) {
           try {
             const parsedUrl = new URL(action.url);
             const pushMatch = /^\/api\/v1\/push\/([^/]+)$/.exec(parsedUrl.pathname);
@@ -1051,7 +1074,7 @@ export function useCanvasState({
           status: result.status,
           response: result.response,
         });
-        if (action.type === 'bus_publish') {
+        if (kind === 'bus_publish') {
           showToast(`已发送「${result.label}」`, 'success');
         } else {
           showToast(`操作「${result.label}」已完成${summary}`, 'success');
@@ -1072,12 +1095,12 @@ export function useCanvasState({
         setPendingAction(null);
       }
     },
-    [dispatchEventsRef, recentTopicEventsRef, showToast],
+    [dispatchEventsRef, onExecuteAiActionRef, recentTopicEventsRef, showToast],
   );
 
   const handleTriggerAction = useCallback(
     (bundle: WidgetBundleDto, action: ActionSpec, payload?: Record<string, unknown>) => {
-      if (action.requiresConfirm !== false) {
+      if (actionRequiresConfirm(action)) {
         setPendingAction({ bundle, action, payload });
         return;
       }

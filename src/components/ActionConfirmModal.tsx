@@ -1,4 +1,5 @@
 import React from 'react';
+import { resolveActionKind } from '../canvas-runtime/aiActionRuntime';
 import type { ActionSpec, WidgetBundleDto } from '../generated/protocol';
 import { useDeveloperMode } from '../theme/developerMode';
 import { CollapsibleDetails } from './ui/InfoTip';
@@ -25,7 +26,9 @@ export const ActionConfirmModal: React.FC<ActionConfirmModalProps> = ({
   const isDevMode = useDeveloperMode();
   if (!pending) return null;
   const { bundle, action } = pending;
-  const isBusPublish = action.type === 'bus_publish';
+  const kind = resolveActionKind(action);
+  const isBusPublish = kind === 'bus_publish';
+  const isAiPrompt = kind === 'ai_prompt';
 
   return (
     <div className="modal-backdrop" onClick={busy ? undefined : onCancel}>
@@ -65,15 +68,25 @@ export const ActionConfirmModal: React.FC<ActionConfirmModalProps> = ({
               {isDevMode
                 ? isBusPublish
                   ? 'EVENT BUS'
-                  : (action.method ?? 'POST').toUpperCase()
+                  : isAiPrompt
+                    ? 'AI PROMPT (ACP)'
+                    : (action.method ?? 'POST').toUpperCase()
                 : isBusPublish
                   ? '卡片联动'
-                  : '授权网络请求'}
+                  : isAiPrompt
+                    ? 'AI 助手'
+                    : '授权网络请求'}
             </code>
           </div>
           {isDevMode && (
             <div className="action-confirm-url">
-              <code>{isBusPublish ? `topic: ${action.topic ?? ''}` : action.url ?? ''}</code>
+              <code>
+                {isBusPublish
+                  ? `topic: ${action.topic ?? ''}`
+                  : isAiPrompt
+                    ? `cwd: ${action.cwd ?? '继承卡片/全局工作目录'}`
+                    : action.url ?? ''}
+              </code>
             </div>
           )}
         </div>
@@ -81,13 +94,19 @@ export const ActionConfirmModal: React.FC<ActionConfirmModalProps> = ({
         <div className="modal-hint">
           {isBusPublish
             ? '确认后将触发相关卡片同步更新状态。'
-            : '将通过卡片授权通道发送请求，若需要凭证会在本地安全附带。'}
+            : isAiPrompt
+              ? '确认后将基于当前工作目录调用 AI 助手并将结果回填至卡片。'
+              : '将通过卡片授权通道发送请求，若需要凭证会在本地安全附带。'}
         </div>
 
         <CollapsibleDetails summary="查看技术详情" defaultOpen={isDevMode}>
           {isBusPublish ? (
             <>
               向本地 Event Bus 主题 <code>{action.topic ?? ''}</code> 发布结构化事件。
+            </>
+          ) : isAiPrompt ? (
+            <>
+              确认后将使用工作目录 <code>{action.cwd ?? '默认工作目录'}</code> 调用已配置的默认 ACP 引擎，并将结果回填至当前卡片。
             </>
           ) : (
             <>

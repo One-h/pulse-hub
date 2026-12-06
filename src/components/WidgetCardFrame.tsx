@@ -1,4 +1,8 @@
 import React from 'react';
+import {
+  actionRequiresConfirm,
+  resolveActionKind,
+} from '../canvas-runtime/aiActionRuntime';
 import '../styles/context-sharing.css';
 import { getVisibleBarActions } from '../canvas-runtime/AutoLayout';
 import { WIDGET_FRAME_BORDER_PX } from '../canvas-runtime/canvasInteraction';
@@ -13,11 +17,13 @@ import type {
   CanvasLayoutItem,
   WidgetBundleDto,
 } from '../generated/protocol';
+import type { ActionAdoptSignal, CardAiRunState } from '../hooks/useCardAiActions';
 import type { TargetWidgetContext } from '../theme/agentConfig';
 import { useDeveloperMode } from '../theme/developerMode';
 import type { DesignTokens } from '../theme/tokens';
 import { UI_COPY } from '../theme/uiCopy';
 import { CanvasCard } from './CanvasCard';
+import { CardAiResultPanel } from './CardAiResultPanel';
 import { HtmlSandboxCard } from './HtmlSandboxCard';
 import { SchemaCard } from './SchemaCard';
 import { SvgCard } from './SvgCard';
@@ -48,6 +54,12 @@ interface WidgetCardFrameProps {
   arrivingColor?: string;
   runningActionKey: string | null;
   lastActionOutcome: ActionExecutionOutcome | null;
+  aiRun?: CardAiRunState | null;
+  lastAdoptedAiAction?: ActionAdoptSignal | null;
+  onCancelAiAction?: (widgetId: string) => void;
+  onCopyAiResult?: (widgetId: string) => void;
+  onAdoptAiResult?: (widgetId: string) => void;
+  onDismissAiResult?: (widgetId: string) => void;
   registerFrameRef: (widgetId: string, node: HTMLDivElement | null) => void;
   onHoverWidget: (widgetId: string | null) => void;
   onShiftSelectPointerDown: (widgetId: string, e: React.PointerEvent<HTMLDivElement>) => void;
@@ -88,6 +100,12 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
   arrivingColor,
   runningActionKey,
   lastActionOutcome,
+  aiRun = null,
+  lastAdoptedAiAction = null,
+  onCancelAiAction,
+  onCopyAiResult,
+  onAdoptAiResult,
+  onDismissAiResult,
   registerFrameRef,
   onHoverWidget,
   onShiftSelectPointerDown,
@@ -305,6 +323,7 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
             windowHidden={windowHidden}
             lowPower={lowPower}
             lastActionOutcome={lastActionOutcome}
+            lastAdoptedAiAction={lastAdoptedAiAction}
             developerMode={isDevMode}
             onStateUpdate={onSandboxStateUpdate}
             onTriggerActionById={onTriggerActionById}
@@ -323,33 +342,84 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
             }
           />
         )}
+        {readiness.ready && aiRun && (
+          <CardAiResultPanel
+            run={aiRun}
+            windowHidden={windowHidden}
+            developerMode={isDevMode}
+            onCancel={(wid) => onCancelAiAction?.(wid)}
+            onCopy={(wid) => onCopyAiResult?.(wid)}
+            onAdopt={(wid) => onAdoptAiResult?.(wid)}
+            onDismiss={(wid) => onDismissAiResult?.(wid)}
+          />
+        )}
       </div>
 
       {readiness.ready && barActions.length > 0 && (
         <div className="widget-actions-bar" onPointerDown={(e) => e.stopPropagation()}>
           {barActions.map((action) => {
             const actionKey = `${id}:${action.id}`;
-            const isPending = runningActionKey === actionKey;
+            const kind = resolveActionKind(action);
+            const isAiPrompt = kind === 'ai_prompt';
+            const isAiRunning = isAiPrompt && aiRun?.status === 'running' && aiRun.actionId === action.id;
+            const isPending = runningActionKey === actionKey || isAiRunning;
+            const needsConfirm = actionRequiresConfirm(action);
             const targetDesc =
-              action.type === 'bus_publish'
+              kind === 'bus_publish'
                 ? `BUS ${action.topic ?? ''}`
-                : `${(action.method ?? 'POST').toUpperCase()} ${action.url ?? ''}`;
-            const confirmSuffix =
-              action.requiresConfirm !== false ? UI_COPY.cards.confirmRequiredSuffix : '';
+                : isAiPrompt
+                  ? `AI · ${action.cwd ?? '继承工作目录'}`
+                  : `${(action.method ?? 'POST').toUpperCase()} ${action.url ?? ''}`;
+            const confirmSuffix = needsConfirm ? UI_COPY.cards.confirmRequiredSuffix : '';
             const actionTitle = isDevMode
               ? `${targetDesc}${confirmSuffix}`
               : `${action.label}${confirmSuffix}`;
             return (
-              <button
-                key={action.id}
-                type="button"
-                className={`widget-action-btn ${action.requiresConfirm !== false ? 'widget-action-confirm' : ''}`}
-                disabled={isPending}
-                title={actionTitle}
-                onClick={() => onTriggerAction(bundle, action)}
-              >
-                {isPending ? '执行中…' : action.label}
-              </button>
+              <React.Fragment key={action.id}>
+                <button
+                  type="button"
+                  data-testid={`widget-action-${id}-${action.id}`}
+                  className={[
+                    'widget-action-btn',
+                    isAiPrompt ? 'widget-action-btn-ai' : '',
+                    isAiRunning ? 'widget-action-btn-loading' : '',
+                    needsConfirm ? 'widget-action-confirm' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
+                  disabled={isPending}
+                  title={actionTitle}
+                  onClick={() => onTriggerAction(bundle, action)}
+                >
+                  {isAiRunning ? (
+                    <>
+                      {!windowHidden && <span className="widget-action-spinner" aria-hidden="true" />}
+                      <span>执行中…</span>
+                    </>
+                  ) : isAiPrompt ? (
+                    <>
+                      <span className="widget-action-ai-glyph" aria-hidden="true">
+                        ✦
+                      </span>
+                      <span>{action.label}</span>
+                    </>
+                  ) : isPending ? (
+                    '执行中…'
+                  ) : (
+                    action.label
+                  )}
+                </button>
+                {isAiRunning && onCancelAiAction && (
+                  <button
+                    type="button"
+                    className="widget-action-cancel-btn"
+                    data-testid={`card-ai-cancel-${id}`}
+                    onClick={() => onCancelAiAction(id)}
+                  >
+                    取消
+                  </button>
+                )}
+              </React.Fragment>
             );
           })}
         </div>

@@ -8,6 +8,7 @@ import type {
   WidgetManifest,
   WidgetPackage,
 } from '../generated/protocol';
+import { actionRequiresConfirm, resolveActionKind } from './aiActionRuntime';
 
 /** Return actions rendered in the widget card footer bar (excludes silent html-sandbox bus_publish triggers). */
 export function getVisibleBarActions(
@@ -18,8 +19,8 @@ export function getVisibleBarActions(
     (action) =>
       !(
         manifest.renderer === 'html-sandbox' &&
-        action.type === 'bus_publish' &&
-        action.requiresConfirm === false
+        resolveActionKind(action) === 'bus_publish' &&
+        !actionRequiresConfirm(action)
       ),
   );
 }

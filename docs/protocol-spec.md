@@ -91,9 +91,14 @@ my-widget/
   2. `system_metrics`：底座原生跨平台采集（`metrics: ["cpu", "memory"]`），无需网络权限、零额外进程。
   3. `local_command`：静态声明固定 `command` + `args` 数组（不经 `sh -c`，禁止 `sh`/`bash`/`zsh`/`powershell` 等原始 Shell 解释器，单次执行 5 秒超时），必须在 `permissions.commands` 显式声明并在导入安装时高亮提示用户批准。
   4. `agent_monitor`：只读本地 AI Agent 状态采集器（`engines: ["claude", "codex", "agy", "opencode"]`、可选 `intervalMs` 与 `staleTtlSec`），零网络权限、零 Shell 命令、禁止回读对话正文/Prompt/密钥，并自动融合 `agent.tasks.push` Hook 状态与内置 ACP 会话状态。
-- `actions` 支持两种声明式类型：
-  1. `http_webhook`：通过 Rust 代理执行外发或内网 HTTP 请求，目标主机须声明在 `permissions.network`，支持 `requiresConfirm` 人工确认与 `{{secret:<key>}}` 注入。
-  2. `bus_publish`：无需网络权限，向本地 Event Bus 指定 `topic` 发布结构化事件（强制拦截空 topic 与 `hub.*` 系统保留前缀）。
+- `actions` 支持三种声明式类型（支持 `kind` 或向后兼容的 `type` 字段）：
+  1. `http_webhook`：通过 Rust 代理执行外发或内网 HTTP 请求，目标主机须声明在 `permissions.network`，支持 `requiresConfirm` 人工确认（默认 `true`）与 `{{secret:<key>}}` 注入。
+  2. `bus_publish`：无需网络权限，向本地 Event Bus 指定 `topic` 发布结构化事件（强制拦截空 topic 与 `hub.*` 系统保留前缀，`requiresConfirm` 默认 `true`）。
+  3. `ai_prompt`（推荐声明 `"kind": "ai_prompt"`，默认一键直接触发 `requiresConfirm: false`）：基于工作目录 `cwd` 直接调用用户配置的默认 ACP 引擎执行卡片动作，支持以下字段：
+     - `promptTemplate`（必填）：支持 `{{cwd}}`、`{{toContext}}` / `{{context}}`、`{{state}}` / `{{state.<dot.path>}}`、`{{config:<key>}}` / `{{config.<key>}}`、`{{widget.id}}` / `{{widget.name}}` / `{{widget.renderer}}` 与 `{{payload}}` / `{{payload.<dot.path>}}`；严禁引用 `{{secret:...}}` 或 `format: "secret"` 配置字段。
+     - `cwd`（可选）：支持固定路径或 `{{config:<key>}}` 模板；省略或相对路径（如 `.`）时，依次继承卡片配置工作目录（`cwd` / `workingDir` / `workDir` / `repoPath` / `projectPath` / `workspacePath` 或 `format: "directory"|"cwd"`）与全局默认工作目录（`DesktopSettings.defaultCwd`），不做额外目录隔离。
+     - `resultTopic`（可选）：执行完成后向 Event Bus 发布结构化结果事件（同 `bus_publish` 规则，禁止空值与 `hub.*` 前缀）。
+     - `resultTarget`（可选）：支持 `state`（合并或写入 `state.aiResult`）、`state.<dot.path>`（写入指定状态路径并持久化）、`preview` / `panel`（仅在卡片内置结果浮层展示，点击「采纳」后再写回状态）、`clipboard`、`topic`（仅发布至 `resultTopic`）。执行中支持卡片内流式展示进度与取消，完成后支持一键复制与采纳（`html-sandbox` 可通过 `window.pulseHub.onActionAdopt(cb)` 响应采纳）。
 - `{{secret:<key>}}` 仅由 Rust 代理层从本地 AES-256-GCM 加密的 SQLite 密钥表解密替换注入，永不暴露给前端。
 
 #### 1.1.1 `configSchema` 引擎与 `{{config:<key>}}` 数据源模板规范
@@ -398,3 +403,4 @@ Pulse Hub 作为 **ACP（Agent Client Protocol）Client** 管理本地外部 Age
 2. **注入 MCP Server**：在 ACP `session/new` 握手中，通过 `params.mcpServers` 自动注入 Pulse Hub 本地 MCP Server 配置（携带本次会话临时 Token）。
 3. **权限确认桥接**：当 Agent 通过 ACP 请求高敏操作（如 `widget.write` 新增外部网络域名、或执行 `widget.delete`）时，Hub 弹出原生确认框，用户批准后才放行。
 4. **空闲回收**：关闭对话浮层或空闲超过 10 分钟后，优雅终止外部 Agent 子进程，保证日常运行期 Agent 侧 `0 MB` 内存与 `0 Token` 消耗。
+5. **卡片一键 AI 动作执行（`ai_prompt`）**：点击卡片底部的 `ai_prompt` 按钮后，宿主直接基于解析后的 `cwd` 按需拉起默认 ACP Agent（同样注入本地 MCP Server），通过 `widget-ai-event` 通道流式推送进度至当前卡片并支持随时取消；完成后按 `resultTarget` / `resultTopic` 自动回填卡片状态与总线并立即回收临时子进程（维持 `0 MB` 空闲占用与静止 `0 FPS`）。

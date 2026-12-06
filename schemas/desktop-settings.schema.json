@@ -15,6 +15,12 @@
       "default": true,
       "type": "boolean"
     },
+    "defaultCwd": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "edgeSummon": {
       "default": {
         "bottom": {

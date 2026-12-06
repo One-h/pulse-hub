@@ -3,10 +3,10 @@ pub mod layout;
 pub mod mcp;
 
 pub use acp::{
-    detect_available_agents, infer_acp_engine, infer_turn_finished_status,
-    resolve_agent_command_for_engine, resolve_command_path, AcpAgentConfig, AcpClient,
-    AcpClientOptions, AcpError, AcpEvent, AcpSessionEvent, AcpSessionPool, AcpSessionSpec,
-    AcpSessionStatusInfo, DetectedAcpAgent,
+    detect_available_agents, extract_structured_json, infer_acp_engine, infer_turn_finished_status,
+    resolve_agent_command_for_engine, resolve_command_path, run_acp_prompt_once, AcpAgentConfig,
+    AcpClient, AcpClientOptions, AcpError, AcpEvent, AcpPromptRunOutput, AcpRunOutcome,
+    AcpSessionEvent, AcpSessionPool, AcpSessionSpec, AcpSessionStatusInfo, DetectedAcpAgent,
 };
 pub use layout::{
     compute_auto_layout, compute_card_chrome, compute_rendered_box, compute_rendered_layout_entry,
@@ -513,8 +513,7 @@ mod tests {
                     method: "GET".into(),
                     requires_confirm: false,
                     headers: std::collections::HashMap::new(),
-                    body: None,
-                    topic: None,
+                    ..ActionSpec::default()
                 }],
                 notification_presets: vec![],
                 allow_ai_read: true,

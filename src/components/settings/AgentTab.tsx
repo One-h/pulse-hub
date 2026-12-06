@@ -5,8 +5,10 @@ import { copyMcpConfigToClipboard, type SettingsTabContext } from './types';
 
 export const AgentTab: React.FC<SettingsTabContext> = ({
   runtime,
+  desktopSettings,
   agents,
   agentPref,
+  onUpdateDesktopSettings,
   developerMode,
   onChangeAgentPref,
   onDisconnectAgent,
@@ -55,6 +57,49 @@ export const AgentTab: React.FC<SettingsTabContext> = ({
         </span>
         <InfoTip text="开启对话时自动连接本地已安装的 AI 工具，闲置 10 分钟后会自动释放后台资源。" />
       </p>
+
+      <div className="settings-section-box">
+        <div
+          className="token-inspector-title"
+          style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+        >
+          <span>{isDevMode ? '全局默认工作目录（Default CWD）' : '默认工作目录'}</span>
+          <InfoTip
+            text={
+              isDevMode
+                ? '卡片 ai_prompt 动作未单独声明 cwd 且卡片配置无目录字段时默认继承此目录（不做额外目录隔离）。'
+                : '卡片内 AI 动作未单独指定项目文件夹时，将默认在此目录下分析并回填结果。'
+            }
+          />
+        </div>
+        <div className="input-row">
+          <input
+            aria-label="全局默认工作目录"
+            value={desktopSettings.defaultCwd ?? ''}
+            onChange={(e) =>
+              void onUpdateDesktopSettings((prev) => ({
+                ...prev,
+                defaultCwd: e.target.value,
+              }))
+            }
+            placeholder="例如 /Users/you/workspace/project（留空则继承应用启动目录）"
+          />
+          {Boolean(desktopSettings.defaultCwd?.trim()) && (
+            <button
+              type="button"
+              className="ghost-btn"
+              onClick={() =>
+                void onUpdateDesktopSettings((prev) => ({
+                  ...prev,
+                  defaultCwd: null,
+                }))
+              }
+            >
+              清空
+            </button>
+          )}
+        </div>
+      </div>
 
       <div className="agent-option-list">
         {agents.map((a) => {

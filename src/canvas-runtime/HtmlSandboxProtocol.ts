@@ -1,5 +1,6 @@
 import type { ActionSpec, WidgetPackage } from '../generated/protocol';
 import { getThemeCssVariables, type DesignTokens } from '../theme/tokens';
+import { actionRequiresConfirm } from './aiActionRuntime';
 
 /**
  * Strict iframe sandbox attribute: only scripts are enabled.
@@ -257,7 +258,7 @@ function buildBridgeScript(boot: HtmlSandboxBootPayload): string {
   const sanitizedActions: HtmlSandboxActionMeta[] = boot.actions.map((a) => ({
     id: a.id,
     label: a.label,
-    requiresConfirm: a.requiresConfirm !== false,
+    requiresConfirm: actionRequiresConfirm(a),
   }));
 
   const bootPayload = {
@@ -285,6 +286,7 @@ function buildBridgeScript(boot: HtmlSandboxBootPayload): string {
     visibility: new Set(),
     resize: new Set(),
     actionResult: new Set(),
+    actionAdopt: new Set(),
   };
 
   function emit(kind, payload) {
@@ -483,6 +485,11 @@ function buildBridgeScript(boot: HtmlSandboxBootPayload): string {
 
     if (msg.type === 'ph:action-result') {
       emit('actionResult', msg);
+      return;
+    }
+
+    if (msg.type === 'ph:action-adopt') {
+      emit('actionAdopt', msg);
     }
   });
 
@@ -514,6 +521,7 @@ function buildBridgeScript(boot: HtmlSandboxBootPayload): string {
       onVisibility: (fn) => subscribe('visibility', fn),
       onResize: (fn) => subscribe('resize', fn),
       onActionResult: (fn) => subscribe('actionResult', fn),
+      onActionAdopt: (fn) => subscribe('actionAdopt', fn),
     }),
     writable: false,
     configurable: false,

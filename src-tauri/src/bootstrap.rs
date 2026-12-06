@@ -7,6 +7,7 @@ use core_bus::{
     NetworkProxy, StateStore,
 };
 use core_protocol::{build_mcp_router, AcpSessionPool, McpServer};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex as StdMutex};
@@ -196,6 +197,7 @@ pub fn init_app_context() -> AppContext {
     let mcp_url = format!("http://{bound_addr}/mcp");
     info!(%base_url, %mcp_url, data_dir = %data_dir.display(), "Pulse Hub local Push + MCP server ready");
 
+    let ai_action_runs = Arc::new(tokio::sync::Mutex::new(HashMap::new()));
     let acp_pool = Arc::new(AcpSessionPool::new(
         bus.clone(),
         mcp_url.clone(),
@@ -258,6 +260,7 @@ pub fn init_app_context() -> AppContext {
         bus,
         secrets,
         acp_pool,
+        ai_action_runs,
         runtime: RuntimeInfo {
             base_url,
             ws_url,

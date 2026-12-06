@@ -18,6 +18,7 @@ import type {
   WidgetBundleDto,
 } from '../generated/protocol';
 import { useCanvasGestures } from '../hooks/useCanvasGestures';
+import type { ActionAdoptSignal, CardAiRunState } from '../hooks/useCardAiActions';
 import type { TargetWidgetContext } from '../theme/agentConfig';
 import type { DesignTokens } from '../theme/tokens';
 import { AcpSessionCard } from './AcpSessionCard';
@@ -62,6 +63,12 @@ interface HybridCanvasProps {
   pulseTopologyEnabled?: boolean;
   runningActionKey: string | null;
   lastActionOutcome: ActionExecutionOutcome | null;
+  aiRunsByWidget?: Record<string, CardAiRunState>;
+  lastAdoptedAiAction?: ActionAdoptSignal | null;
+  onCancelAiAction?: (widgetId: string) => void;
+  onCopyAiResult?: (widgetId: string) => void;
+  onAdoptAiResult?: (widgetId: string) => void;
+  onDismissAiResult?: (widgetId: string) => void;
   onViewportChange: React.Dispatch<React.SetStateAction<ViewportState>>;
   onChangeMarqueeMode: (enabled: boolean) => void;
   onSpaceHeldChange: (held: boolean) => void;
@@ -121,6 +128,12 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   pulseTopologyEnabled = true,
   runningActionKey,
   lastActionOutcome,
+  aiRunsByWidget,
+  lastAdoptedAiAction = null,
+  onCancelAiAction,
+  onCopyAiResult,
+  onAdoptAiResult,
+  onDismissAiResult,
   onViewportChange,
   onChangeMarqueeMode,
   onSpaceHeldChange,
@@ -389,6 +402,12 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
               arrivingColor={pulseTopologyEnabled ? arrivingWidgets.get(id) : undefined}
               runningActionKey={runningActionKey}
               lastActionOutcome={lastActionOutcome}
+              aiRun={aiRunsByWidget?.[id] ?? null}
+              lastAdoptedAiAction={lastAdoptedAiAction}
+              onCancelAiAction={onCancelAiAction}
+              onCopyAiResult={onCopyAiResult}
+              onAdoptAiResult={onAdoptAiResult}
+              onDismissAiResult={onDismissAiResult}
               registerFrameRef={registerFrameRef}
               onHoverWidget={handleHoverWidget}
               onShiftSelectPointerDown={gestures.handleCardShiftSelectPointerDown}

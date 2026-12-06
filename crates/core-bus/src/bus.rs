@@ -26,10 +26,10 @@ use widget_pkg::{
     derive_default_acp_title, extract_cwd_basename, is_secret_config_field,
     missing_required_config_keys, parse_template_tokens, resolve_command_args,
     resolve_effective_config, resolve_source_interval_sec, resolve_source_url,
-    validate_bus_publish_topic, validate_config_values, validate_local_command, AcpSessionStatus,
-    BusEvent, DataSourceSpec, SandboxContextRequest, SandboxContextResult, SandboxVerifyRequest,
-    TemplateToken, WidgetConfigRecord, WidgetPackage, WidgetVerifyResult,
-    MIN_AGENT_MONITOR_INTERVAL_MS,
+    validate_ai_result_target, validate_bus_publish_topic, validate_config_values,
+    validate_local_command, AcpSessionStatus, ActionSpec, AiResultTarget, BusEvent, DataSourceSpec,
+    SandboxContextRequest, SandboxContextResult, SandboxVerifyRequest, TemplateToken,
+    WidgetConfigRecord, WidgetPackage, WidgetVerifyResult, MIN_AGENT_MONITOR_INTERVAL_MS,
 };
 
 const MAX_SAMPLES_PER_TOPIC: usize = 20;
@@ -58,6 +58,13 @@ pub struct ActionExecutionResult {
     pub status: u16,
     pub ok: bool,
     pub response: Value,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct AiActionBackfillOutcome {
+    pub backfilled_state: Option<Value>,
+    pub published_event: Option<BusEvent>,
 }
 
 /// Bridges live `widget.verify` execution requests from Rust to connected frontend WebSocket
@@ -703,7 +710,10 @@ impl EventBus {
         queue.iter().rev().take(limit).cloned().collect()
     }
 
-    fn load_effective_config(&self, pkg: &WidgetPackage) -> Result<Map<String, Value>, BusError> {
+    pub fn load_effective_config(
+        &self,
+        pkg: &WidgetPackage,
+    ) -> Result<Map<String, Value>, BusError> {
         let saved = self.store.get_widget_config(&pkg.manifest.id)?;
         Ok(resolve_effective_config(
             &pkg.manifest.config_schema,
@@ -1230,7 +1240,7 @@ impl EventBus {
             return Err(BusError::ActionConfirmationRequired(action.id));
         }
 
-        match action.action_type.as_str() {
+        match action.effective_kind() {
             "bus_publish" => {
                 let topic = validate_bus_publish_topic(action.topic.as_deref(), &action.id)?;
                 let mut merged = match action.body {
@@ -1304,7 +1314,156 @@ impl EventBus {
                     response,
                 })
             }
+            "ai_prompt" => Err(BusError::UnsupportedActionType(
+                "ai_prompt actions must be executed asynchronously via start_widget_ai_action"
+                    .into(),
+            )),
             other => Err(BusError::UnsupportedActionType(other.to_string())),
         }
     }
+
+    /// Persist `ai_prompt` result into widget state according to `resultTarget` and optionally
+    /// publish a structured Event Bus event to `resultTopic`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn apply_widget_ai_action_result(
+        &self,
+        widget_id: &str,
+        action: &ActionSpec,
+        cwd: &str,
+        raw_text: &str,
+        structured: Option<&Value>,
+        current_state_override: Option<Value>,
+        adopted: bool,
+        force_write_state: bool,
+    ) -> Result<AiActionBackfillOutcome, BusError> {
+        let now_ms = Self::now_ms();
+        let target = if let Some(raw_target) = action.result_target.as_deref() {
+            validate_ai_result_target(raw_target, &action.id)?
+        } else {
+            AiResultTarget::StateRoot
+        };
+
+        let should_write_state = force_write_state
+            || matches!(
+                target,
+                AiResultTarget::StateRoot | AiResultTarget::StatePath(_)
+            );
+
+        let backfilled_state = if should_write_state {
+            let mut root = match current_state_override {
+                Some(Value::Object(map)) => map,
+                _ => match self.store.get_widget_state(widget_id)?.map(|rec| rec.state) {
+                    Some(Value::Object(map)) => map,
+                    _ => Map::new(),
+                },
+            };
+
+            let result_value = structured
+                .cloned()
+                .unwrap_or_else(|| Value::String(raw_text.to_string()));
+
+            match &target {
+                AiResultTarget::StatePath(segments) => {
+                    set_nested_json_path(&mut root, segments, result_value);
+                }
+                _ => {
+                    if let Some(Value::Object(obj)) = structured {
+                        for (k, v) in obj {
+                            if matches!(k.as_str(), "__proto__" | "constructor" | "prototype") {
+                                continue;
+                            }
+                            root.insert(k.clone(), v.clone());
+                        }
+                        root.entry("aiResult".to_string())
+                            .or_insert_with(|| Value::String(raw_text.to_string()));
+                    } else {
+                        root.insert("aiResult".to_string(), Value::String(raw_text.to_string()));
+                    }
+                }
+            }
+
+            root.insert(
+                "aiActionMeta".to_string(),
+                json!({
+                    "actionId": action.id,
+                    "label": action.label,
+                    "cwd": cwd,
+                    "adopted": adopted,
+                    "updatedAt": now_ms,
+                }),
+            );
+
+            let next_state = Value::Object(root);
+            self.store
+                .save_widget_state(widget_id, &next_state, now_ms)?;
+            Some(next_state)
+        } else {
+            None
+        };
+
+        let published_event = if let Some(raw_topic) = action.result_topic.as_deref() {
+            let topic = validate_bus_publish_topic(Some(raw_topic), &action.id)?;
+            let bounded_text = truncate_utf8(raw_text, 40 * 1024);
+            let result_val = structured
+                .filter(|v| serde_json::to_vec(v).is_ok_and(|bytes| bytes.len() <= 40 * 1024))
+                .cloned()
+                .unwrap_or_else(|| Value::String(bounded_text.clone()));
+            let payload_val = json!({
+                "widgetId": widget_id,
+                "actionId": action.id,
+                "label": action.label,
+                "cwd": cwd,
+                "text": bounded_text,
+                "result": result_val,
+                "structured": structured.filter(|v| serde_json::to_vec(v).is_ok_and(|bytes| bytes.len() <= 20 * 1024)),
+                "adopted": adopted,
+                "ts": now_ms,
+            });
+            Some(self.publish(
+                topic,
+                payload_val,
+                format!("action:{widget_id}:{}", action.id),
+            ))
+        } else {
+            None
+        };
+
+        Ok(AiActionBackfillOutcome {
+            backfilled_state,
+            published_event,
+        })
+    }
+}
+
+fn set_nested_json_path(root: &mut Map<String, Value>, segments: &[String], value: Value) {
+    if segments.is_empty() {
+        return;
+    }
+    let mut cursor = root;
+    for seg in &segments[..segments.len() - 1] {
+        let entry = cursor
+            .entry(seg.clone())
+            .or_insert_with(|| Value::Object(Map::new()));
+        if !entry.is_object() {
+            *entry = Value::Object(Map::new());
+        }
+        let Some(next_map) = entry.as_object_mut() else {
+            return;
+        };
+        cursor = next_map;
+    }
+    if let Some(last) = segments.last() {
+        cursor.insert(last.clone(), value);
+    }
+}
+
+fn truncate_utf8(input: &str, max_bytes: usize) -> String {
+    if input.len() <= max_bytes {
+        return input.to_string();
+    }
+    let mut end = max_bytes;
+    while end > 0 && !input.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!("{}\n...[truncated]", &input[..end])
 }

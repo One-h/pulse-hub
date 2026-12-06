@@ -71,6 +71,15 @@ export function onEvent(event, state = {}, config = {}) {
     lastPublishedSummary = payload.snippet.trim().slice(0, 72);
   }
 
+  let aiTodoDraft = typeof state?.aiTodoDraft === 'string' ? state.aiTodoDraft : '';
+  if (event?.topic === 'notes.ai_todos') {
+    if (typeof payload.text === 'string' && payload.text.trim()) {
+      aiTodoDraft = payload.text;
+    } else if (typeof payload.result === 'string' && payload.result.trim()) {
+      aiTodoDraft = payload.result;
+    }
+  }
+
   const viewMode =
     event?.source === 'ui:config'
       ? defaultMode
@@ -86,6 +95,7 @@ export function onEvent(event, state = {}, config = {}) {
     notes: prevNotes,
     focusHint,
     lastPublishedSummary,
+    ...(aiTodoDraft ? { aiTodoDraft } : {}),
     overrideBg: config?.overrideBg || state?.overrideBg || '',
     overrideAccent: config?.overrideAccent || state?.overrideAccent || '',
     updatedAt: event?.ts || Date.now(),

@@ -33,8 +33,9 @@ pub use layout::{
     DEFAULT_CANVAS_ID,
 };
 pub use manifest::{
-    validate_bus_publish_topic, ActionSpec, RendererKind, WidgetManifest, WidgetPermissions,
-    WidgetSize,
+    build_widget_context_summary, expand_tilde_path, render_ai_prompt_template, resolve_action_cwd,
+    sanitize_json_for_prompt, validate_ai_result_target, validate_bus_publish_topic, ActionSpec,
+    AiResultTarget, RendererKind, WidgetManifest, WidgetPermissions, WidgetSize,
 };
 pub use notifications::*;
 pub use package::{
