@@ -8,6 +8,7 @@ import {
   type ViewportState,
   zoomViewportAt,
 } from '../canvas-runtime/Viewport';
+import type { AutoLayoutStrategy } from '../canvas-runtime/AutoLayout';
 import type { ActionSpec, CanvasLayoutItem, WidgetBundleDto } from '../generated/protocol';
 import type { DesignTokens } from '../theme/tokens';
 import { CanvasCard } from './CanvasCard';
@@ -20,6 +21,7 @@ export interface PulseSignal {
 }
 
 interface HybridCanvasProps {
+  activeCanvasId: string;
   bundles: WidgetBundleDto[];
   states: Record<string, Record<string, unknown>>;
   tokens: DesignTokens;
@@ -30,11 +32,14 @@ interface HybridCanvasProps {
   onLayoutChange: (item: CanvasLayoutItem, options?: { persist?: boolean }) => void;
   onOpenConfig: (bundle: WidgetBundleDto) => void;
   onTriggerAction: (bundle: WidgetBundleDto, action: ActionSpec) => void;
+  onAutoLayout: (strategy: AutoLayoutStrategy) => void;
+  onRemoveFromCanvas: (widgetId: string) => void;
   onExportWidget: (widgetId: string) => void;
   onDeleteWidget: (widgetId: string) => void;
 }
 
 export const HybridCanvas: React.FC<HybridCanvasProps> = ({
+  activeCanvasId,
   bundles,
   states,
   tokens,
@@ -45,9 +50,12 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   onLayoutChange,
   onOpenConfig,
   onTriggerAction,
+  onAutoLayout,
+  onRemoveFromCanvas,
   onExportWidget,
   onDeleteWidget,
 }) => {
+  const [layoutStrategy, setLayoutStrategy] = useState<AutoLayoutStrategy>('grid');
   const [viewport, setViewport] = useState<ViewportState>({
     offsetX: 0,
     offsetY: 0,
@@ -81,6 +89,8 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   onLayoutChangeRef.current = onLayoutChange;
   const scaleRef = useRef(viewport.scale);
   scaleRef.current = viewport.scale;
+  const activeCanvasIdRef = useRef(activeCanvasId);
+  activeCanvasIdRef.current = activeCanvasId;
 
   // Track active drag / resize / pan on window so fast pointer movements never lose capture
   useEffect(() => {
@@ -92,6 +102,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
         const dx = (e.clientX - dragging.startX) / scale;
         const dy = (e.clientY - dragging.startY) / scale;
         const nextItem: CanvasLayoutItem = {
+          canvasId: activeCanvasIdRef.current,
           widgetId: dragging.id,
           x: snapToGrid(dragging.origX + dx),
           y: snapToGrid(dragging.origY + dy),
@@ -113,6 +124,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
         const dy = (e.clientY - resizing.startY) / scale;
         const { w, h } = computeResizedSize(resizing.origW, resizing.origH, dx, dy);
         const nextItem: CanvasLayoutItem = {
+          canvasId: activeCanvasIdRef.current,
           widgetId: resizing.id,
           x: resizing.x,
           y: resizing.y,
@@ -155,24 +167,22 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
     };
   }, [dragging, resizing, panning]);
 
+  const visibleBundles = bundles.filter(
+    (b): b is WidgetBundleDto & { layout: CanvasLayoutItem } =>
+      Boolean(b.layout && b.layout.visible),
+  );
+
   // Layer 1: Global ambient & data-pulse beam Canvas (strictly On-Demand RAF -> 0 FPS when idle)
   useEffect(() => {
     if (!pulseSignal || windowHidden) return;
     const canvas = bgCanvasRef.current;
     if (!canvas) return;
 
-    const targetIdx = bundles.findIndex((b) => b.package.manifest.id === pulseSignal.widgetId);
-    if (targetIdx === -1) return;
-    const targetBundle = bundles[targetIdx];
-    const layout = targetBundle.layout ?? {
-      widgetId: pulseSignal.widgetId,
-      x: 60 + targetIdx * 380,
-      y: 80,
-      w: targetBundle.package.manifest.defaultSize.w,
-      h: targetBundle.package.manifest.defaultSize.h,
-      visible: true,
-      zIndex: targetIdx + 1,
-    };
+    const targetBundle = visibleBundles.find(
+      (b) => b.package.manifest.id === pulseSignal.widgetId,
+    );
+    if (!targetBundle) return;
+    const layout = targetBundle.layout;
 
     const dpr = window.devicePixelRatio || 1;
     const w = window.innerWidth;
@@ -251,18 +261,9 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
         className="hybrid-canvas-stage"
         style={{ transform: toCssTransform(viewport) }}
       >
-        {bundles.map((bundle, idx) => {
+        {visibleBundles.map((bundle) => {
           const id = bundle.package.manifest.id;
-          const layout = bundle.layout ?? {
-            widgetId: id,
-            x: 60 + idx * 380,
-            y: 80,
-            w: bundle.package.manifest.defaultSize.w,
-            h: bundle.package.manifest.defaultSize.h,
-            visible: true,
-            zIndex: idx + 1,
-          };
-          if (!layout.visible) return null;
+          const layout = bundle.layout;
           const widgetState = states[id] ?? bundle.state?.state ?? {};
           const actions = bundle.package.manifest.actions ?? [];
           const hasConfig = hasConfigSchemaFields(bundle.package.manifest.configSchema);
@@ -270,9 +271,9 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
 
           return (
             <div
-              key={id}
+              key={`${activeCanvasId}:${id}`}
               data-widget-id={id}
-              className={`widget-frame ${isResizingThis ? 'widget-frame-resizing' : ''}`}
+              className={`widget-frame ${dragging?.id === id ? 'dragging' : ''} ${isResizingThis ? 'widget-frame-resizing' : ''}`}
               style={{
                 left: layout.x,
                 top: layout.y,
@@ -314,6 +315,14 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
                   <button
                     type="button"
                     className="mini-btn"
+                    title="从当前画布移出"
+                    onClick={() => onRemoveFromCanvas(id)}
+                  >
+                    −
+                  </button>
+                  <button
+                    type="button"
+                    className="mini-btn"
                     title="导出 .pulsewidget 插件包"
                     onClick={() => onExportWidget(id)}
                   >
@@ -322,7 +331,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
                   <button
                     type="button"
                     className="mini-btn mini-btn-danger"
-                    title="删除卡片"
+                    title="彻底删除卡片"
                     onClick={() => onDeleteWidget(id)}
                   >
                     ×
@@ -410,6 +419,12 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
         })}
       </div>
 
+      {visibleBundles.length === 0 && (
+        <div className="canvas-empty-hint">
+          当前画布暂无卡片，点击下方 <strong>+ 添加卡片</strong> 放置已有卡片
+        </div>
+      )}
+
       <div className="canvas-zoom-dock" onPointerDown={(e) => e.stopPropagation()}>
         <button
           type="button"
@@ -437,7 +452,31 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
           重置
         </button>
         <span className="zoom-sep" />
-        <span className="zoom-count">{bundles.length} 张卡片</span>
+        <span className="zoom-count">{visibleBundles.length} 张卡片</span>
+        <span className="zoom-sep" />
+        <div className="layout-pill-group">
+          {(
+            [
+              ['grid', '网格'],
+              ['masonry', '瀑布'],
+              ['focus', '聚焦'],
+            ] as const
+          ).map(([strat, label]) => (
+            <button
+              key={strat}
+              type="button"
+              className={`zoom-btn zoom-reset ${layoutStrategy === strat ? 'active' : ''}`}
+              title={`一键${label}布局`}
+              onClick={() => {
+                setLayoutStrategy(strat);
+                onAutoLayout(strat);
+                setViewport({ offsetX: 0, offsetY: 0, scale: 1 });
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
     </div>
   );

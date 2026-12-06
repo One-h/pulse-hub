@@ -27,6 +27,8 @@ pub enum BusError {
     UnsupportedHttpMethod(String),
     #[error("webhook returned HTTP {status}: {message}")]
     HttpStatus { status: u16, message: String },
+    #[error("invalid canvas operation: {0}")]
+    InvalidCanvas(String),
     #[error("io error: {0}")]
     Io(#[from] std::io::Error),
     #[error("lock poisoned")]

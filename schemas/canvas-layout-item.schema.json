@@ -10,6 +10,10 @@
     "y"
   ],
   "properties": {
+    "canvasId": {
+      "default": "default",
+      "type": "string"
+    },
     "h": {
       "type": "integer",
       "format": "uint32",

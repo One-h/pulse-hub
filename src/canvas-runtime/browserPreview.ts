@@ -19,6 +19,7 @@ const PREVIEW_STATES_KEY = 'pulse-hub:preview:states';
 
 const STARTER_LAYOUTS: Record<string, CanvasLayoutItem> = {
   'com.pulsehub.pulse-radar': {
+    canvasId: 'default',
     widgetId: 'com.pulsehub.pulse-radar',
     x: 60,
     y: 120,
@@ -28,6 +29,7 @@ const STARTER_LAYOUTS: Record<string, CanvasLayoutItem> = {
     zIndex: 1,
   },
   'com.pulsehub.service-metrics': {
+    canvasId: 'default',
     widgetId: 'com.pulsehub.service-metrics',
     x: 440,
     y: 120,

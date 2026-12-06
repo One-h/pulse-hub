@@ -1,0 +1,22 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "CanvasInfo",
+  "type": "object",
+  "required": [
+    "id",
+    "name",
+    "sortOrder"
+  ],
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "sortOrder": {
+      "type": "integer",
+      "format": "int32"
+    }
+  }
+}

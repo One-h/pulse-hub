@@ -67,6 +67,7 @@ fn bundled_starter_widgets() -> Vec<(WidgetPackage, CanvasLayoutItem)> {
         (
             radar_pkg,
             CanvasLayoutItem {
+                canvas_id: widget_pkg::DEFAULT_CANVAS_ID.into(),
                 widget_id: "com.pulsehub.pulse-radar".into(),
                 x: 60.0,
                 y: 120.0,
@@ -79,6 +80,7 @@ fn bundled_starter_widgets() -> Vec<(WidgetPackage, CanvasLayoutItem)> {
         (
             metrics_pkg,
             CanvasLayoutItem {
+                canvas_id: widget_pkg::DEFAULT_CANVAS_ID.into(),
                 widget_id: "com.pulsehub.service-metrics".into(),
                 x: 440.0,
                 y: 120.0,

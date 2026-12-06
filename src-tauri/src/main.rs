@@ -31,11 +31,17 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_runtime_info,
+            commands::list_canvases,
+            commands::create_canvas,
+            commands::rename_canvas,
+            commands::delete_canvas,
+            commands::remove_widget_from_canvas,
             commands::list_widgets_with_state,
             commands::save_widget_state,
             commands::save_widget_config,
             commands::execute_widget_action,
             commands::save_layout,
+            commands::auto_layout_canvas,
             commands::install_widget_package,
             commands::export_widget_package,
             commands::set_window_hidden,

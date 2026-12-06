@@ -1,3 +1,4 @@
+use crate::layout::{compute_auto_layout, AutoLayoutStrategy};
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -69,13 +70,16 @@ impl McpServer {
         json!([
             { "name": "topic.list", "description": "List active topics and recent timestamps", "inputSchema": { "type": "object", "properties": {} } },
             { "name": "topic.inspect", "description": "Inspect recent sanitized event samples for a topic", "inputSchema": { "type": "object", "required": ["topic"], "properties": { "topic": { "type": "string" }, "limit": { "type": "integer", "default": 5 } } } },
-            { "name": "widget.list", "description": "List all installed widget packages", "inputSchema": { "type": "object", "properties": {} } },
+            { "name": "widget.list", "description": "List all installed widget packages and canvas layouts (optionally scoped to canvasId)", "inputSchema": { "type": "object", "properties": { "canvasId": { "type": "string" } } } },
             { "name": "widget.read", "description": "Read a widget package and its current state", "inputSchema": { "type": "object", "required": ["id"], "properties": { "id": { "type": "string" } } } },
             { "name": "widget.write", "description": "Create or update a Widget Package after strict validation", "inputSchema": { "type": "object", "required": ["package"], "properties": { "package": { "type": "object" } } } },
             { "name": "widget.verify", "description": "Validate a Widget Package schema, permissions, and sandbox static rules", "inputSchema": { "type": "object", "required": ["package"], "properties": { "package": { "type": "object" } } } },
             { "name": "widget.export", "description": "Export a widget to a shareable .pulsewidget ZIP file", "inputSchema": { "type": "object", "required": ["id"], "properties": { "id": { "type": "string" } } } },
             { "name": "widget.delete", "description": "Delete a widget (requires confirmed=true)", "inputSchema": { "type": "object", "required": ["id", "confirmed"], "properties": { "id": { "type": "string" }, "confirmed": { "type": "boolean" } } } },
-            { "name": "canvas.layout", "description": "Update canvas widget coordinates, sizes, and visibility", "inputSchema": { "type": "object", "required": ["items"], "properties": { "items": { "type": "array" } } } }
+            { "name": "canvas.list", "description": "List all user canvases", "inputSchema": { "type": "object", "properties": {} } },
+            { "name": "canvas.create", "description": "Create a new customizable canvas", "inputSchema": { "type": "object", "required": ["name"], "properties": { "id": { "type": "string" }, "name": { "type": "string" } } } },
+            { "name": "canvas.layout", "description": "Update canvas widget coordinates, sizes, and visibility (defaults to 'default' canvas unless canvasId is specified)", "inputSchema": { "type": "object", "required": ["items"], "properties": { "canvasId": { "type": "string" }, "items": { "type": "array" } } } },
+            { "name": "canvas.auto_layout", "description": "One-click auto layout for all canvas widgets (grid, masonry, or focus)", "inputSchema": { "type": "object", "properties": { "canvasId": { "type": "string" }, "strategy": { "type": "string", "enum": ["grid", "masonry", "focus"], "default": "grid" }, "columns": { "type": "integer" }, "gap": { "type": "number" } } } }
         ])
     }
 
@@ -162,7 +166,10 @@ impl McpServer {
             }
             "widget.list" => {
                 let widgets = self.bus.store().list_widgets()?;
-                let layouts = self.bus.store().list_layouts()?;
+                let layouts = match args.get("canvasId").and_then(Value::as_str) {
+                    Some(cid) => self.bus.store().list_layouts_for_canvas(cid)?,
+                    None => self.bus.store().list_layouts()?,
+                };
                 Ok(json!({ "widgets": widgets, "layouts": layouts }))
             }
             "widget.read" => {
@@ -239,15 +246,55 @@ impl McpServer {
                 );
                 Ok(json!({ "ok": true, "deleted": deleted }))
             }
+            "canvas.list" => {
+                let canvases = self.bus.store().list_canvases()?;
+                Ok(json!({ "canvases": canvases }))
+            }
+            "canvas.create" => {
+                let name = args
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .ok_or_else(|| McpError::InvalidParams("missing 'name'".into()))?;
+                let id = args
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(ToString::to_string)
+                    .unwrap_or_else(|| format!("canvas-{}", EventBus::now_ms()));
+                let canvas = self.bus.store().create_canvas(&id, name)?;
+                self.bus.publish(
+                    "hub.canvas.updated",
+                    json!({ "canvas": canvas }),
+                    "mcp:canvas.create",
+                );
+                Ok(json!({ "ok": true, "canvas": canvas }))
+            }
             "canvas.layout" => {
-                let items: Vec<CanvasLayoutItem> = serde_json::from_value(
-                    args.get("items")
-                        .cloned()
-                        .ok_or_else(|| McpError::InvalidParams("missing 'items'".into()))?,
-                )
-                .map_err(|e| McpError::InvalidParams(e.to_string()))?;
-                for item in &items {
-                    self.bus.store().upsert_layout(item)?;
+                let fallback_canvas_id = args
+                    .get("canvasId")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(ToString::to_string);
+                let raw_items = args
+                    .get("items")
+                    .and_then(Value::as_array)
+                    .ok_or_else(|| McpError::InvalidParams("missing 'items'".into()))?;
+                let mut items = Vec::with_capacity(raw_items.len());
+                for raw in raw_items {
+                    let has_explicit_canvas = raw.get("canvasId").and_then(Value::as_str).is_some();
+                    let mut item: CanvasLayoutItem = serde_json::from_value(raw.clone())
+                        .map_err(|e| McpError::InvalidParams(e.to_string()))?;
+                    if !has_explicit_canvas {
+                        if let Some(ref cid) = fallback_canvas_id {
+                            item.canvas_id = cid.clone();
+                        }
+                    }
+                    self.bus.store().upsert_layout(&item)?;
+                    items.push(item);
                 }
                 self.bus.publish(
                     "hub.layout.updated",
@@ -255,6 +302,31 @@ impl McpServer {
                     "mcp:canvas.layout",
                 );
                 Ok(json!({ "ok": true, "count": items.len() }))
+            }
+            "canvas.auto_layout" => {
+                let strategy =
+                    AutoLayoutStrategy::parse(args.get("strategy").and_then(Value::as_str));
+                let columns = args
+                    .get("columns")
+                    .and_then(Value::as_u64)
+                    .map(|v| v as usize);
+                let gap = args.get("gap").and_then(Value::as_f64);
+                let widgets = self.bus.store().list_widgets()?;
+                let items = compute_auto_layout(&widgets, strategy, columns, gap);
+                for item in &items {
+                    self.bus.store().upsert_layout(item)?;
+                }
+                self.bus.publish(
+                    "hub.layout.updated",
+                    json!({ "strategy": strategy.as_str(), "items": items }),
+                    "mcp:canvas.auto_layout",
+                );
+                Ok(json!({
+                    "ok": true,
+                    "strategy": strategy.as_str(),
+                    "count": items.len(),
+                    "items": items
+                }))
             }
             other => Err(McpError::InvalidParams(format!("unknown tool '{other}'"))),
         }
