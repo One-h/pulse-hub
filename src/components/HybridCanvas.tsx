@@ -80,6 +80,7 @@ interface HybridCanvasProps {
   onRemoveFromCanvas: (widgetId: string) => void;
   onExportWidget: (widgetId: string) => void;
   onDeleteWidget: (widgetId: string) => void;
+  onRequestUnhide?: () => void;
 }
 
 type PointerGesture =
@@ -176,6 +177,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   onRemoveFromCanvas,
   onExportWidget,
   onDeleteWidget,
+  onRequestUnhide,
 }) => {
   const [viewportSize, setViewportSize] = useState<{ width: number; height: number }>(() =>
     typeof window !== 'undefined'
@@ -1101,6 +1103,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
                     windowHidden={windowHidden}
                     lowPower={lowPower}
                     pointerEventsEnabled={cardPointerEventsEnabled}
+                    onRequestUnhide={onRequestUnhide}
                     onPointerAction={(actionId) => {
                       const action = actions.find((a) => a.id === actionId);
                       if (action) {

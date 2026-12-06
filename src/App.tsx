@@ -320,6 +320,17 @@ export const App: React.FC = () => {
     window.setTimeout(() => setToast((cur) => (cur?.id === id ? null : cur)), 3600);
   }, []);
 
+  const markWindowVisibleFromFrontend = useCallback(() => {
+    if (typeof document !== 'undefined' && document.hidden) {
+      return;
+    }
+    setDocumentHidden(false);
+    setNativeWindowHidden(false);
+    if (isTauriRuntime()) {
+      void invoke('set_window_hidden', { hidden: false }).catch(() => {});
+    }
+  }, []);
+
   const refreshDesktopState = useCallback(async () => {
     if (!isTauriRuntime()) return;
     const sync = canvasSyncRef.current;
@@ -334,6 +345,17 @@ export const App: React.FC = () => {
       setHotkeyError(dto.hotkeyError ?? null);
       setEdgeHotkeys(dto.edgeHotkeys ?? null);
       setActiveEdge(dto.activeEdge ?? null);
+      const hasDomFocus =
+        typeof document !== 'undefined' &&
+        !document.hidden &&
+        typeof document.hasFocus === 'function' &&
+        document.hasFocus();
+      if (dto.windowHidden && hasDomFocus) {
+        setDocumentHidden(false);
+        setNativeWindowHidden(false);
+        void invoke('set_window_hidden', { hidden: false }).catch(() => {});
+        return { ...dto, windowHidden: false };
+      }
       setNativeWindowHidden(dto.windowHidden);
       return dto;
     } catch {
@@ -610,16 +632,28 @@ export const App: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    const onVisibilityChange = () => {
+    const syncFromDocument = () => {
       const hidden = document.hidden;
       setDocumentHidden(hidden);
+      if (!hidden) {
+        setNativeWindowHidden(false);
+      }
       if (isTauriRuntime()) {
         void invoke('set_window_hidden', { hidden }).catch(() => {});
       }
     };
-    document.addEventListener('visibilitychange', onVisibilityChange);
-    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
-  }, []);
+    const onWindowFocus = () => {
+      setLowPower(false);
+      markWindowVisibleFromFrontend();
+    };
+    syncFromDocument();
+    document.addEventListener('visibilitychange', syncFromDocument);
+    window.addEventListener('focus', onWindowFocus);
+    return () => {
+      document.removeEventListener('visibilitychange', syncFromDocument);
+      window.removeEventListener('focus', onWindowFocus);
+    };
+  }, [markWindowVisibleFromFrontend]);
 
   useEffect(() => {
     let disposed = false;
@@ -648,6 +682,64 @@ export const App: React.FC = () => {
 
     const bootstrap = async () => {
       try {
+        await registerListener<boolean>('window-focus-changed', (focused) => {
+          setLowPower(!focused);
+          if (focused) {
+            if (typeof document !== 'undefined' && !document.hidden) {
+              setDocumentHidden(false);
+            }
+            setNativeWindowHidden(false);
+          }
+        });
+        await registerListener<boolean>('window-visibility-changed', (hidden) => {
+          const nextHidden = Boolean(hidden);
+          setNativeWindowHidden(nextHidden);
+          if (!nextHidden && typeof document !== 'undefined' && !document.hidden) {
+            setDocumentHidden(false);
+          }
+        });
+        await registerListener<DesktopStateDto>('desktop-state-changed', (dto) => {
+          setHotkeyRegistered(dto.hotkeyRegistered);
+          setHotkeyError(dto.hotkeyError ?? null);
+          setEdgeHotkeys(dto.edgeHotkeys ?? null);
+          setActiveEdge(dto.activeEdge ?? null);
+          const nextHidden = Boolean(dto.windowHidden);
+          setNativeWindowHidden(nextHidden);
+          if (!nextHidden && typeof document !== 'undefined' && !document.hidden) {
+            setDocumentHidden(false);
+          }
+        });
+        await registerListener<DesktopSettings>('desktop-settings-changed', (next) => {
+          const sync = canvasSyncRef.current;
+          const prevCanvasId = desktopSettingsRef.current.activeCanvasId;
+          const resolved = sync ? sync.resolveEffectiveDesktopSettings(next) : next;
+          sync?.nextSettingsSeq();
+          commitDesktopSettingsState(resolved, prevCanvasId);
+          void refreshDesktopState();
+        });
+        await registerListener<{ edge: EdgeDirection | null; autoAdaptLayout: boolean }>(
+          'edge-mode-changed',
+          (payload) => {
+            setActiveEdge(payload.edge ?? null);
+          },
+        );
+        await registerListener<string>('canvas-switched', (canvasId) => {
+          const sync = canvasSyncRef.current;
+          if (sync && !sync.shouldAcceptExternalCanvasSwitch(canvasId)) {
+            return;
+          }
+          if (desktopSettingsRef.current.activeCanvasId !== canvasId) {
+            applyDesktopSettings((prev) => ({ ...prev, activeCanvasId: canvasId }));
+          }
+          void loadWidgets(canvasId);
+        });
+        await registerListener<unknown>('canvas-list-changed', () => {
+          void loadCanvases();
+        });
+        await registerListener<boolean>('open-settings', () => {
+          setSettingsOpen(true);
+        });
+
         const info = await invoke<RuntimeInfo>('get_runtime_info');
         setRuntime(info);
         await loadCanvases();
@@ -731,43 +823,6 @@ export const App: React.FC = () => {
               });
           }
         };
-
-        await registerListener<boolean>('window-focus-changed', (focused) => {
-          setLowPower(!focused);
-        });
-        await registerListener<boolean>('window-visibility-changed', (hidden) => {
-          setNativeWindowHidden(Boolean(hidden));
-        });
-        await registerListener<DesktopSettings>('desktop-settings-changed', (next) => {
-          const sync = canvasSyncRef.current;
-          const prevCanvasId = desktopSettingsRef.current.activeCanvasId;
-          const resolved = sync ? sync.resolveEffectiveDesktopSettings(next) : next;
-          sync?.nextSettingsSeq();
-          commitDesktopSettingsState(resolved, prevCanvasId);
-          void refreshDesktopState();
-        });
-        await registerListener<{ edge: EdgeDirection | null; autoAdaptLayout: boolean }>(
-          'edge-mode-changed',
-          (payload) => {
-            setActiveEdge(payload.edge ?? null);
-          },
-        );
-        await registerListener<string>('canvas-switched', (canvasId) => {
-          const sync = canvasSyncRef.current;
-          if (sync && !sync.shouldAcceptExternalCanvasSwitch(canvasId)) {
-            return;
-          }
-          if (desktopSettingsRef.current.activeCanvasId !== canvasId) {
-            applyDesktopSettings((prev) => ({ ...prev, activeCanvasId: canvasId }));
-          }
-          void loadWidgets(canvasId);
-        });
-        await registerListener<unknown>('canvas-list-changed', () => {
-          void loadCanvases();
-        });
-        await registerListener<boolean>('open-settings', () => {
-          setSettingsOpen(true);
-        });
       } catch (err) {
         showToast(`底座初始化失败：${err instanceof Error ? err.message : String(err)}`, 'error');
       }
@@ -1647,6 +1702,7 @@ export const App: React.FC = () => {
         onRemoveFromCanvas={(id) => void handleRemoveFromCanvas(id)}
         onExportWidget={(id) => void handleExportWidget(id)}
         onDeleteWidget={(id) => void handleDeleteWidget(id)}
+        onRequestUnhide={markWindowVisibleFromFrontend}
       />
 
       <WidgetConfigModal
