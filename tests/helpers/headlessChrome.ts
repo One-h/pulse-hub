@@ -62,10 +62,15 @@ export interface NavigateOptions {
   waitAfterLoadMs?: number;
 }
 
+export interface ReloadOptions extends NavigateOptions {
+  ignoreCache?: boolean;
+}
+
 export interface HeadlessPageSession {
   cdp: CdpClient;
   errors: string[];
   navigate(url: string, options?: NavigateOptions): Promise<void>;
+  reload(options?: ReloadOptions): Promise<void>;
   evalJson<T>(expression: string, timeoutMs?: number): Promise<T>;
   waitFor<T>(expression: string, timeoutMs?: number, intervalMs?: number): Promise<T>;
   close(): Promise<void>;
@@ -216,7 +221,7 @@ export async function waitForJson<T>(
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     try {
-      const res = await fetch(url);
+      const res = await fetch(url, { headers: { connection: 'close' } });
       if (res.ok) {
         return (await res.json()) as T;
       }
@@ -460,6 +465,12 @@ async function terminateChromeProcess(
     await waitForProcessExit(proc, 1000);
   }
 
+  try {
+    proc.stderr?.destroy();
+  } catch {
+    // ignore stream teardown errors
+  }
+
   await safeRemoveDir(userDataDir);
 }
 
@@ -501,66 +512,79 @@ async function waitForChromeEndpoint(
     }
   };
 
-  proc.stderr?.on('data', (chunk: Buffer | string) => {
+  const onStderrData = (chunk: Buffer | string) => {
     stderrChunks.push(String(chunk));
     if (stderrChunks.length > 50) {
       stderrChunks.shift();
     }
     parseStderrPort();
-  });
+  };
 
-  proc.once('exit', (code, signal) => {
+  const onEarlyExit = (code: number | null, signal: NodeJS.Signals | null) => {
     const stderrTail = stderrChunks.join('').trim();
     earlyExitError = new Error(
       `Headless Chrome exited before CDP became ready (code=${String(code)}, signal=${String(signal)})${
         stderrTail ? `\n${stderrTail}` : ''
       }`,
     );
-  });
+  };
 
-  proc.once('error', (err) => {
+  const onProcError = (err: Error) => {
     earlyExitError = err;
-  });
+  };
 
-  while (Date.now() < deadline) {
-    if (earlyExitError) {
-      throw earlyExitError;
-    }
+  proc.stderr?.on('data', onStderrData);
+  proc.once('exit', onEarlyExit);
+  proc.once('error', onProcError);
 
-    if (!discoveredPort) {
-      parseStderrPort();
-    }
-    if (!discoveredPort) {
-      const fromFile = tryReadDevToolsActivePort(userDataDir);
-      if (fromFile) {
-        discoveredPort = fromFile.port;
+  try {
+    while (Date.now() < deadline) {
+      if (earlyExitError) {
+        throw earlyExitError;
       }
-    }
 
-    if (discoveredPort) {
-      const cdpHttpUrl = `http://127.0.0.1:${discoveredPort}`;
-      try {
-        const res = await fetch(`${cdpHttpUrl}/json/version`);
-        if (res.ok) {
-          const info = (await res.json()) as { webSocketDebuggerUrl?: string };
-          if (info.webSocketDebuggerUrl) {
-            return { cdpHttpUrl, browserWsUrl: info.webSocketDebuggerUrl };
-          }
+      if (!discoveredPort) {
+        parseStderrPort();
+      }
+      if (!discoveredPort) {
+        const fromFile = tryReadDevToolsActivePort(userDataDir);
+        if (fromFile) {
+          discoveredPort = fromFile.port;
         }
-      } catch {
-        // endpoint not ready yet
       }
+
+      if (discoveredPort) {
+        const cdpHttpUrl = `http://127.0.0.1:${discoveredPort}`;
+        try {
+          const res = await fetch(`${cdpHttpUrl}/json/version`, {
+            headers: { connection: 'close' },
+          });
+          if (res.ok) {
+            const info = (await res.json()) as { webSocketDebuggerUrl?: string };
+            if (info.webSocketDebuggerUrl) {
+              return { cdpHttpUrl, browserWsUrl: info.webSocketDebuggerUrl };
+            }
+          }
+        } catch {
+          // endpoint not ready yet
+        }
+      }
+
+      await sleep(60);
     }
 
-    await sleep(60);
+    const stderrTail = stderrChunks.join('').trim();
+    throw new Error(
+      `Timed out waiting ${timeoutMs}ms for headless Chrome CDP endpoint${
+        stderrTail ? `\n${stderrTail}` : ''
+      }`,
+    );
+  } finally {
+    proc.stderr?.off('data', onStderrData);
+    proc.stderr?.destroy();
+    proc.off('exit', onEarlyExit);
+    proc.off('error', onProcError);
   }
-
-  const stderrTail = stderrChunks.join('').trim();
-  throw new Error(
-    `Timed out waiting ${timeoutMs}ms for headless Chrome CDP endpoint${
-      stderrTail ? `\n${stderrTail}` : ''
-    }`,
-  );
 }
 
 /**
@@ -756,8 +780,11 @@ export async function openHeadlessPage(
     }
   });
 
-  const navigate = async (url: string, navOptions: NavigateOptions = {}): Promise<void> => {
-    const timeoutMs = navOptions.timeoutMs ?? DEFAULT_PAGE_LOAD_TIMEOUT_MS;
+  const waitForLoadCommand = async (
+    command: () => Promise<void>,
+    options: NavigateOptions = {},
+  ): Promise<void> => {
+    const timeoutMs = options.timeoutMs ?? DEFAULT_PAGE_LOAD_TIMEOUT_MS;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let unsubscribe = () => {};
 
@@ -767,6 +794,21 @@ export async function openHeadlessPage(
     });
 
     try {
+      await command();
+      await loadDone;
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+      unsubscribe();
+    }
+
+    if (options.waitAfterLoadMs && options.waitAfterLoadMs > 0) {
+      await sleep(options.waitAfterLoadMs);
+    }
+  };
+
+  const navigate = (url: string, navOptions: NavigateOptions = {}): Promise<void> =>
+    waitForLoadCommand(async () => {
+      const timeoutMs = navOptions.timeoutMs ?? DEFAULT_PAGE_LOAD_TIMEOUT_MS;
       const navRes = await activePageCdp.send<{ errorText?: string }>(
         'Page.navigate',
         { url },
@@ -775,16 +817,17 @@ export async function openHeadlessPage(
       if (navRes?.errorText) {
         throw new Error(`Navigation failed for ${url}: ${navRes.errorText}`);
       }
-      await loadDone;
-    } finally {
-      if (timer !== undefined) clearTimeout(timer);
-      unsubscribe();
-    }
+    }, navOptions);
 
-    if (navOptions.waitAfterLoadMs && navOptions.waitAfterLoadMs > 0) {
-      await sleep(navOptions.waitAfterLoadMs);
-    }
-  };
+  const reload = (reloadOptions: ReloadOptions = {}): Promise<void> =>
+    waitForLoadCommand(async () => {
+      const timeoutMs = reloadOptions.timeoutMs ?? DEFAULT_PAGE_LOAD_TIMEOUT_MS;
+      await activePageCdp.send(
+        'Page.reload',
+        { ignoreCache: reloadOptions.ignoreCache ?? true },
+        timeoutMs,
+      );
+    }, reloadOptions);
 
   const evalJson = async <T>(expression: string, timeoutMs = cdpTimeoutMs): Promise<T> => {
     const res = await activePageCdp.send<{
@@ -830,6 +873,7 @@ export async function openHeadlessPage(
     cdp: activePageCdp,
     errors,
     navigate,
+    reload,
     evalJson,
     waitFor,
     close(): Promise<void> {
@@ -877,6 +921,7 @@ export async function withViteTestServer<T>(
       host: '127.0.0.1',
       port: 0,
       strictPort: false,
+      watch: null,
     },
     plugins: options.plugins,
   });
@@ -890,6 +935,7 @@ export async function withViteTestServer<T>(
     }
     return await fn(`http://127.0.0.1:${port}`, server);
   } finally {
+    server.httpServer?.closeAllConnections?.();
     await server.close();
     if (ownedCacheDir) {
       await safeRemoveDir(ownedCacheDir);

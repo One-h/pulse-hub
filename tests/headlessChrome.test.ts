@@ -110,7 +110,7 @@ describe('L1: Unified Headless Chrome Helper Contract', () => {
 
     for (const filePath of unitFiles) {
       const content = fs.readFileSync(filePath, 'utf8');
-      expect(content).not.toMatch(/headlessChrome|browserTestHarness|MiniCdpClient|findChromeExecutable|--headless=new/);
+      expect(content).not.toMatch(/headlessChrome|browserTestHarness|MiniCdpClient|TestCdpClient|findChromeExecutable|--headless=new/);
       expect(content).not.toMatch(/from\s+['"]node:child_process['"]/);
     }
 
@@ -118,7 +118,7 @@ describe('L1: Unified Headless Chrome Helper Contract', () => {
       const content = fs.readFileSync(filePath, 'utf8');
       expect(content).toContain('../helpers/headlessChrome');
       expect(content).toContain('../helpers/browserTestHarness');
-      expect(content).not.toMatch(/MiniCdpClient|findChromeExecutable|--headless=new/);
+      expect(content).not.toMatch(/MiniCdpClient|TestCdpClient|findChromeExecutable|--headless=new/);
       expect(content).not.toMatch(/from\s+['"]node:child_process['"]/);
     }
   });
