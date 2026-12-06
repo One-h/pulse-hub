@@ -740,4 +740,186 @@ mod tests {
             BusError::WidgetPkg(widget_pkg::WidgetPkgError::BlockedCloudMetadata(_))
         ));
     }
+
+    #[test]
+    fn schedule_widget_sources_from_non_tokio_thread_uses_runtime_handle_without_panic() {
+        let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
+        let (mock_listener, mock_addr) = rt
+            .block_on(bind_local_listener(0))
+            .expect("bind mock pull server");
+        let mock_app = Router::new().route("/ping", get(|| async { Json(json!({ "ok": true })) }));
+        rt.spawn(async move {
+            let _ = axum::serve(mock_listener, mock_app).await;
+        });
+
+        let store = StateStore::open_in_memory().expect("store");
+        let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
+        // Intentionally construct EventBus OUTSIDE any Tokio runtime and attach handle afterward
+        let bus = EventBus::new(store, proxy);
+        bus.set_runtime_handle(rt.handle().clone());
+        let mut rx = bus.subscribe();
+
+        let pkg = WidgetPackage {
+            manifest: WidgetManifest {
+                schema_version: "1.0".into(),
+                id: "com.pulsehub.non-tokio-regression".into(),
+                name: "Non-Tokio Regression".into(),
+                version: "0.1.0".into(),
+                author: "test".into(),
+                renderer: RendererKind::Schema,
+                default_size: WidgetSize { w: 300, h: 180 },
+                topics: vec!["reg.http".into(), "reg.sys".into(), "reg.git".into()],
+                sources: vec![
+                    DataSourceSpec {
+                        id: "http".into(),
+                        source_type: "http_poll".into(),
+                        url: format!("http://{mock_addr}/ping"),
+                        method: "GET".into(),
+                        interval_sec: 1,
+                        topic: "reg.http".into(),
+                        headers: HashMap::new(),
+                        metrics: vec![],
+                        command: None,
+                        args: vec![],
+                        priority: Some("high".into()),
+                    },
+                    DataSourceSpec {
+                        id: "sys".into(),
+                        source_type: "system_metrics".into(),
+                        url: String::new(),
+                        method: "GET".into(),
+                        interval_sec: 1,
+                        topic: "reg.sys".into(),
+                        headers: HashMap::new(),
+                        metrics: vec!["memory".into()],
+                        command: None,
+                        args: vec![],
+                        priority: Some("high".into()),
+                    },
+                    DataSourceSpec {
+                        id: "cmd".into(),
+                        source_type: "local_command".into(),
+                        url: String::new(),
+                        method: "GET".into(),
+                        interval_sec: 1,
+                        topic: "reg.git".into(),
+                        headers: HashMap::new(),
+                        metrics: vec![],
+                        command: Some("git".into()),
+                        args: vec!["--version".into()],
+                        priority: Some("high".into()),
+                    },
+                ],
+                permissions: WidgetPermissions {
+                    network: vec![mock_addr.to_string()],
+                    commands: vec!["git".into()],
+                },
+                config_schema: json!({}),
+                actions: vec![],
+            },
+            logic_js: None,
+            view_js: "export function render() { return false; }".into(),
+        };
+
+        let bus_for_thread = bus.clone();
+        let pkg_for_thread = pkg.clone();
+        std::thread::spawn(move || {
+            assert!(
+                tokio::runtime::Handle::try_current().is_err(),
+                "must execute outside any Tokio runtime context"
+            );
+            bus_for_thread
+                .schedule_widget_sources(&pkg_for_thread)
+                .expect("schedule_widget_sources must succeed off-runtime when handle is set");
+        })
+        .join()
+        .expect("non-Tokio thread must not panic");
+
+        let mut seen = std::collections::HashSet::new();
+        rt.block_on(async {
+            let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+            while seen.len() < 3 {
+                let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+                let evt = timeout(remaining, rx.recv())
+                    .await
+                    .expect("timeout waiting for non-Tokio scheduled source events")
+                    .expect("broadcast recv");
+                if evt.topic == "reg.http" {
+                    assert_eq!(evt.payload["ok"], true);
+                } else if evt.topic == "reg.sys" {
+                    assert!(evt.payload["memoryTotalMb"].as_u64().unwrap_or(0) > 0);
+                } else if evt.topic == "reg.git" {
+                    assert_eq!(evt.payload["exitCode"], 0);
+                }
+                seen.insert(evt.topic);
+            }
+        });
+
+        bus.stop_widget_sources(&pkg.manifest.id);
+        rt.shutdown_background();
+    }
+
+    #[test]
+    fn schedule_widget_sources_without_any_runtime_returns_error_instead_of_panicking() {
+        std::thread::spawn(|| {
+            assert!(tokio::runtime::Handle::try_current().is_err());
+            let store = StateStore::open_in_memory().expect("store");
+            let proxy =
+                NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
+            let bus = EventBus::new(store, proxy);
+
+            let pkg_with_source = WidgetPackage {
+                manifest: WidgetManifest {
+                    schema_version: "1.0".into(),
+                    id: "com.pulsehub.no-rt-source".into(),
+                    name: "No Runtime".into(),
+                    version: "0.1.0".into(),
+                    author: "test".into(),
+                    renderer: RendererKind::Schema,
+                    default_size: WidgetSize { w: 240, h: 140 },
+                    topics: vec!["dev.git".into()],
+                    sources: vec![DataSourceSpec {
+                        id: "git".into(),
+                        source_type: "local_command".into(),
+                        url: String::new(),
+                        method: "GET".into(),
+                        interval_sec: 5,
+                        topic: "dev.git".into(),
+                        headers: HashMap::new(),
+                        metrics: vec![],
+                        command: Some("git".into()),
+                        args: vec!["--version".into()],
+                        priority: None,
+                    }],
+                    permissions: WidgetPermissions {
+                        network: vec![],
+                        commands: vec!["git".into()],
+                    },
+                    config_schema: json!({}),
+                    actions: vec![],
+                },
+                logic_js: None,
+                view_js: "export function render() { return false; }".into(),
+            };
+
+            let err = bus
+                .schedule_widget_sources(&pkg_with_source)
+                .expect_err("missing runtime should return error rather than panic");
+            assert!(matches!(err, BusError::NoTokioRuntime));
+
+            let push_only_pkg = WidgetPackage {
+                manifest: WidgetManifest {
+                    id: "com.pulsehub.push-only".into(),
+                    sources: vec![],
+                    permissions: WidgetPermissions::default(),
+                    ..pkg_with_source.manifest
+                },
+                ..pkg_with_source
+            };
+            bus.schedule_widget_sources(&push_only_pkg)
+                .expect("push-only widget with zero sources succeeds without Tokio runtime");
+        })
+        .join()
+        .expect("thread must not panic");
+    }
 }

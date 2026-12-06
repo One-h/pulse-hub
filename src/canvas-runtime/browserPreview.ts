@@ -4,15 +4,20 @@ import radarViewJs from '../../widgets/com.pulsehub.pulse-radar/view.js?raw';
 import metricsManifest from '../../widgets/com.pulsehub.service-metrics/manifest.json';
 import metricsLogicJs from '../../widgets/com.pulsehub.service-metrics/logic.js?raw';
 import metricsViewJs from '../../widgets/com.pulsehub.service-metrics/view.js?raw';
+import { DEMO_CANVASES, DEMO_LAYOUTS_BY_CANVAS } from '../demo/previewData';
 import type {
   ActionExecutionResult,
   BusEvent,
+  CanvasInfo,
   CanvasLayoutItem,
   WidgetBundleDto,
   WidgetManifest,
   WidgetPermissions,
 } from '../generated/protocol';
+import { upsertCanvasLayoutMap } from './canvasSync';
 
+const PREVIEW_CANVASES_KEY = 'pulse-hub:preview:canvases';
+const PREVIEW_LAYOUTS_BY_CANVAS_KEY = 'pulse-hub:preview:layouts-by-canvas';
 const PREVIEW_LAYOUTS_KEY = 'pulse-hub:preview:layouts';
 const PREVIEW_CONFIGS_KEY = 'pulse-hub:preview:configs';
 const PREVIEW_STATES_KEY = 'pulse-hub:preview:states';
@@ -41,6 +46,7 @@ const STARTER_LAYOUTS: Record<string, CanvasLayoutItem> = {
 };
 
 function readJsonMap<T>(key: string): Record<string, T> {
+  if (typeof window === 'undefined') return {};
   try {
     const raw = window.localStorage.getItem(key);
     if (!raw) return {};
@@ -55,6 +61,7 @@ function readJsonMap<T>(key: string): Record<string, T> {
 }
 
 function writeJsonMap<T>(key: string, data: Record<string, T>): void {
+  if (typeof window === 'undefined') return;
   try {
     window.localStorage.setItem(key, JSON.stringify(data));
   } catch {
@@ -62,8 +69,105 @@ function writeJsonMap<T>(key: string, data: Record<string, T>): void {
   }
 }
 
+function cloneLayoutsByCanvas(
+  source: Record<string, CanvasLayoutItem[]>,
+): Record<string, CanvasLayoutItem[]> {
+  const out: Record<string, CanvasLayoutItem[]> = {};
+  for (const [cid, items] of Object.entries(source)) {
+    out[cid] = items.map((item) => ({ ...item, canvasId: item.canvasId || cid }));
+  }
+  return out;
+}
+
+export function loadPreviewCanvases(): CanvasInfo[] {
+  if (typeof window === 'undefined') {
+    return DEMO_CANVASES.map((c) => ({ ...c }));
+  }
+  try {
+    const raw = window.localStorage.getItem(PREVIEW_CANVASES_KEY);
+    if (raw) {
+      const parsed: unknown = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        const valid = parsed.filter(
+          (item): item is CanvasInfo =>
+            typeof item === 'object' &&
+            item !== null &&
+            typeof (item as CanvasInfo).id === 'string' &&
+            typeof (item as CanvasInfo).name === 'string' &&
+            typeof (item as CanvasInfo).sortOrder === 'number',
+        );
+        if (valid.some((c) => c.id === 'default')) {
+          return valid;
+        }
+      }
+    }
+  } catch {
+    // Ignore malformed preview canvases
+  }
+  return DEMO_CANVASES.map((c) => ({ ...c }));
+}
+
+export function savePreviewCanvases(canvases: CanvasInfo[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(PREVIEW_CANVASES_KEY, JSON.stringify(canvases));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function loadPreviewLayoutsByCanvas(): Record<string, CanvasLayoutItem[]> {
+  if (typeof window === 'undefined') {
+    return cloneLayoutsByCanvas(DEMO_LAYOUTS_BY_CANVAS);
+  }
+  try {
+    const raw = window.localStorage.getItem(PREVIEW_LAYOUTS_BY_CANVAS_KEY);
+    if (raw) {
+      const parsed: unknown = JSON.parse(raw);
+      if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
+        const normalized: Record<string, CanvasLayoutItem[]> = {};
+        for (const [cid, list] of Object.entries(parsed as Record<string, unknown>)) {
+          if (!Array.isArray(list)) continue;
+          normalized[cid] = list
+            .filter(
+              (item): item is CanvasLayoutItem =>
+                typeof item === 'object' &&
+                item !== null &&
+                typeof (item as CanvasLayoutItem).widgetId === 'string',
+            )
+            .map((item) => ({ ...item, canvasId: cid }));
+        }
+        return normalized;
+      }
+    }
+  } catch {
+    // Ignore malformed preview layouts
+  }
+
+  const seeded = cloneLayoutsByCanvas(DEMO_LAYOUTS_BY_CANVAS);
+  const legacyDefaultLayouts = readJsonMap<CanvasLayoutItem>(PREVIEW_LAYOUTS_KEY);
+  for (const item of Object.values(legacyDefaultLayouts)) {
+    if (item && item.canvasId === 'default') {
+      const cur = seeded.default ?? [];
+      const exists = cur.some((entry) => entry.widgetId === item.widgetId);
+      seeded.default = exists
+        ? cur.map((entry) => (entry.widgetId === item.widgetId ? item : entry))
+        : [...cur, item];
+    }
+  }
+  return seeded;
+}
+
+export function savePreviewLayoutsByCanvas(
+  layoutsByCanvas: Record<string, CanvasLayoutItem[]>,
+): void {
+  writeJsonMap(PREVIEW_LAYOUTS_BY_CANVAS_KEY, layoutsByCanvas);
+}
+
 export function loadPreviewBundles(): WidgetBundleDto[] {
-  const layouts = readJsonMap<CanvasLayoutItem>(PREVIEW_LAYOUTS_KEY);
+  const layoutsByCanvas = loadPreviewLayoutsByCanvas();
+  const hasExplicitDefault = Object.prototype.hasOwnProperty.call(layoutsByCanvas, 'default');
+  const defaultLayouts = layoutsByCanvas.default ?? [];
   const configs = readJsonMap<Record<string, unknown>>(PREVIEW_CONFIGS_KEY);
   const states = readJsonMap<Record<string, unknown>>(PREVIEW_STATES_KEY);
 
@@ -84,7 +188,8 @@ export function loadPreviewBundles(): WidgetBundleDto[] {
     const id = entry.manifest.id;
     const savedCfg = configs[id];
     const savedState = states[id];
-    const layout = layouts[id] ?? STARTER_LAYOUTS[id] ?? null;
+    const defaultCanvasMatch = defaultLayouts.find((l) => l.widgetId === id) ?? null;
+    const layout = hasExplicitDefault ? defaultCanvasMatch : (STARTER_LAYOUTS[id] ?? null);
 
     return {
       package: {
@@ -112,9 +217,15 @@ export function loadPreviewBundles(): WidgetBundleDto[] {
 }
 
 export function savePreviewLayout(item: CanvasLayoutItem): void {
-  const current = readJsonMap<CanvasLayoutItem>(PREVIEW_LAYOUTS_KEY);
-  current[item.widgetId] = item;
-  writeJsonMap(PREVIEW_LAYOUTS_KEY, current);
+  const canvasId = item.canvasId || 'default';
+  const normalized: CanvasLayoutItem = { ...item, canvasId };
+  const nextByCanvas = upsertCanvasLayoutMap(loadPreviewLayoutsByCanvas(), normalized);
+  savePreviewLayoutsByCanvas(nextByCanvas);
+  if (canvasId === 'default') {
+    const current = readJsonMap<CanvasLayoutItem>(PREVIEW_LAYOUTS_KEY);
+    current[normalized.widgetId] = normalized;
+    writeJsonMap(PREVIEW_LAYOUTS_KEY, current);
+  }
 }
 
 export function savePreviewConfig(widgetId: string, config: Record<string, unknown>): void {

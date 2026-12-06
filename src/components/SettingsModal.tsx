@@ -25,6 +25,8 @@ import { WidgetGallery } from './WidgetGallery';
 
 export type SettingsTab = 'appearance' | 'desktop' | 'examples' | 'agent' | 'extensions' | 'debug';
 
+const EMPTY_EDGE_ERRORS: Partial<Record<EdgeDirection, string>> = {};
+
 interface SettingsModalProps {
   open: boolean;
   tab: SettingsTab;
@@ -33,9 +35,9 @@ interface SettingsModalProps {
   desktopSettings: DesktopSettings;
   hotkeyRegistered: boolean;
   hotkeyError: string | null;
-  edgeHotkeys: EdgeHotkeysStatus | null;
-  edgeErrors: Partial<Record<EdgeDirection, string>>;
-  activeEdge: EdgeDirection | null;
+  edgeHotkeys?: EdgeHotkeysStatus | null;
+  edgeErrors?: Partial<Record<EdgeDirection, string>>;
+  activeEdge?: EdgeDirection | null;
   canvases: CanvasInfo[];
   agents: DetectedAcpAgent[];
   agentPref: AgentPreference;
@@ -47,7 +49,7 @@ interface SettingsModalProps {
     next: DesktopSettings | ((prev: DesktopSettings) => DesktopSettings),
     targetEdge?: EdgeDirection | null,
   ) => Promise<boolean>;
-  onSummonEdge: (edge: EdgeDirection | null) => void;
+  onSummonEdge?: (edge: EdgeDirection | null) => void;
   onSwitchCanvas: (canvasId: string) => void;
   onCreateCanvas: (name: string) => void;
   onDeleteCanvas: (canvasId: string) => void;
@@ -71,9 +73,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   desktopSettings,
   hotkeyRegistered,
   hotkeyError,
-  edgeHotkeys,
-  edgeErrors,
-  activeEdge,
+  edgeHotkeys = null,
+  edgeErrors = EMPTY_EDGE_ERRORS,
+  activeEdge = null,
   canvases,
   agents,
   agentPref,
@@ -109,6 +111,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const edgeInputRefs = useRef<Partial<Record<EdgeDirection, HTMLInputElement | null>>>({});
   const [savingDesktop, setSavingDesktop] = useState(false);
   const [newCanvasName, setNewCanvasName] = useState('');
+  const bodyRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setHotkeyDraft(desktopSettings.globalHotkey);
@@ -122,6 +125,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       bottom: desktopSettings.edgeSummon.bottom.hotkey,
     });
   }, [desktopSettings.edgeSummon]);
+
+  useEffect(() => {
+    if (open && bodyRef.current) {
+      bodyRef.current.scrollTop = 0;
+    }
+  }, [open, tab]);
 
   // Secrets state
   const [secretKeys, setSecretKeys] = useState<string[]>([]);
@@ -195,7 +204,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     if (!pendingBytes || !runtime) return;
     setBusy(true);
     try {
-      await invoke('import_widget_zip', { bytes: pendingBytes });
+      await invoke('import_widget_zip', {
+        bytes: pendingBytes,
+        canvasId: desktopSettings.activeCanvasId,
+      });
       setPendingBytes(null);
       setPreviewPkg(null);
       onWidgetInstalled();
@@ -290,18 +302,24 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-card modal-card-settings" onClick={(e) => e.stopPropagation()}>
+      <div
+        className="modal-card modal-card-settings"
+        role="dialog"
+        aria-modal="true"
+        aria-label="设置"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="drawer-header">
           <div>
             <strong>设置</strong>
             <div className="modal-subtitle">主题与窗口 · 托盘与快捷键 · 示例卡片库 · Agent · 插件与密钥</div>
           </div>
-          <button type="button" className="icon-btn" onClick={onClose}>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭设置">
             ✕
           </button>
         </div>
 
-        <div className="settings-tabs">
+        <div className="settings-tabs" role="tablist" aria-label="设置分类">
           {(
             [
               ['appearance', '外观与窗口'],
@@ -315,6 +333,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <button
               key={id}
               type="button"
+              role="tab"
+              aria-selected={tab === id}
               className={`settings-tab-btn ${tab === id ? 'active' : ''}`}
               onClick={() => onSelectTab(id)}
             >
@@ -323,9 +343,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           ))}
         </div>
 
-        <div className="settings-body">
+        <div ref={bodyRef} className="settings-body" role="tabpanel" aria-label={tab}>
           {tab === 'appearance' && (
-            <>
+            <div className="settings-stack">
               <div className="settings-section-box">
                 <div className="token-inspector-title">悬浮窗形态与行为</div>
 
@@ -355,7 +375,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       {desktopSettings.framelessGlass && <span className="theme-active-pill">已启用</span>}
                     </div>
                     <div className="setting-toggle-desc">
-                      隐藏系统标题栏并启用桌面磨砂半透明背景，可按住顶部 Dock 拖拽窗口位置。
+                      隐藏系统标题栏并启用桌面磨砂半透明背景；悬停窗口最顶部可唤醒拖拽与窗口控制栏，亦可按住顶部 Dock 空白区拖动。
                     </div>
                   </div>
                   <input
@@ -447,7 +467,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <span>--ph-radius-md: <code>{activeTheme.radii.md}px</code></span>
                 </div>
               </div>
-            </>
+            </div>
           )}
 
           {tab === 'desktop' && (
@@ -559,7 +579,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <div className="settings-section-box" data-testid="edge-summon-section">
                 <div className="setting-row-between">
                   <div className="token-inspector-title">四向贴边全局呼出（Directional Edge Summon）</div>
-                  {activeEdge && (
+                  {activeEdge && onSummonEdge && (
                     <button
                       type="button"
                       className="ghost-btn"
@@ -621,14 +641,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                           <div className="edge-slot-header-actions">
                             <span className={`hotkey-status-pill ${statusTone}`}>{statusLabel}</span>
-                            <button
-                              type="button"
-                              className="ghost-btn edge-test-btn"
-                              onClick={() => onSummonEdge(dir)}
-                              title={`立即测试${meta.label}呼出`}
-                            >
-                              试呼出
-                            </button>
+                            {onSummonEdge && (
+                              <button
+                                type="button"
+                                className="ghost-btn edge-test-btn"
+                                onClick={() => onSummonEdge(dir)}
+                                title={`立即测试${meta.label}呼出`}
+                              >
+                                试呼出
+                              </button>
+                            )}
                             <input
                               type="checkbox"
                               className="setting-switch"

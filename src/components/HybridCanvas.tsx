@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { isLayoutVisibleOnCanvas } from '../canvas-runtime/canvasSync';
 import { hasConfigSchemaFields } from '../canvas-runtime/configSchema';
 import {
   computeResizedSize,
@@ -138,6 +139,14 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
     setViewport({ offsetX: 0, offsetY: 0, scale: 1 });
   }, [activeEdge, edgeAutoAdapt]);
 
+  useEffect(() => {
+    pendingLayoutRef.current = null;
+    setDragging(null);
+    setResizing(null);
+    setPanning(null);
+    setCanvasMenuOpen(false);
+  }, [activeCanvasId]);
+
   // Track active drag / resize / pan on window so fast pointer movements never lose capture
   useEffect(() => {
     if (!dragging && !resizing && !panning) return;
@@ -217,9 +226,9 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
     () =>
       bundles.filter(
         (b): b is WidgetBundleDto & { layout: CanvasLayoutItem } =>
-          Boolean(b.layout && b.layout.visible),
+          isLayoutVisibleOnCanvas(b.layout, activeCanvasId),
       ),
-    [bundles],
+    [bundles, activeCanvasId],
   );
 
   const isEdgeAdapted = Boolean(activeEdge && edgeAutoAdapt);

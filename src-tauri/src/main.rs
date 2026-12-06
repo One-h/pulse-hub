@@ -62,6 +62,7 @@ fn main() {
             commands::save_layout,
             commands::auto_layout_canvas,
             commands::install_widget_package,
+            commands::get_recent_topic_events,
             commands::export_widget_package,
             commands::set_window_hidden,
             commands::set_secret,
@@ -178,5 +179,33 @@ mod tests {
             has_png,
             "bundle.icon must include .png icons for Unix builds"
         );
+    }
+
+    #[test]
+    fn tauri_capabilities_include_frameless_window_drag_and_controls() {
+        let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let cap_raw = std::fs::read_to_string(manifest_dir.join("capabilities/default.json"))
+            .expect("read capabilities/default.json");
+        let cap: Value = serde_json::from_str(&cap_raw).expect("parse capabilities/default.json");
+        let perms = cap
+            .get("permissions")
+            .and_then(Value::as_array)
+            .expect("permissions array");
+        let perm_set: std::collections::HashSet<&str> =
+            perms.iter().filter_map(Value::as_str).collect();
+
+        for required in [
+            "core:default",
+            "core:window:allow-start-dragging",
+            "core:window:allow-minimize",
+            "core:window:allow-toggle-maximize",
+            "core:window:allow-hide",
+            "core:window:allow-close",
+        ] {
+            assert!(
+                perm_set.contains(required),
+                "capabilities/default.json missing required permission: {required}"
+            );
+        }
     }
 }
