@@ -21,17 +21,27 @@ import {
 import { isLayoutVisibleOnCanvas } from '../canvas-runtime/canvasSync';
 import { hasConfigSchemaFields } from '../canvas-runtime/configSchema';
 import { resolvePackageHtml } from '../canvas-runtime/HtmlSandboxProtocol';
-import {
-  computeResizedSize,
-  panViewport,
-  toCssTransform,
-  type ViewportState,
-  zoomViewportAt,
-} from '../canvas-runtime/Viewport';
+import { computeCanvasBackingSize, computeResizedSize, panViewport, toCssTransform, type ViewportState, zoomViewportAt } from '../canvas-runtime/Viewport';
 import { computeEdgeAdaptedLayout } from '../canvas-runtime/AutoLayout';
+import {
+  collectVisibleWidgetNodes,
+  derivePulseEdges,
+  deriveStaticHoverEdges,
+  enqueueBoundedPulses,
+  MAX_CONCURRENT_PULSES,
+  PULSE_DURATION_MS,
+  PulseBurstCoalescer,
+  REDUCED_MOTION_PULSE_DURATION_MS,
+  renderPulseTopologyCanvas,
+  resolvePulseColor,
+  type ActivePulseAnimation,
+  type LayoutOverride,
+  type VisibleWidgetNode,
+} from '../canvas-runtime/pulseTopology';
 import type {
   ActionExecutionOutcome,
   ActionSpec,
+  BusEvent,
   CanvasLayoutItem,
   EdgeDirection,
   WidgetBundleDto,
@@ -44,6 +54,7 @@ import { SchemaCard } from './SchemaCard';
 import { SvgCard } from './SvgCard';
 
 const EMPTY_STATE: Record<string, unknown> = {};
+const EMPTY_PULSE_FEED: readonly PulseFeedItem[] = [];
 
 /**
  * Determine whether a pointerdown target represents the empty canvas background
@@ -71,6 +82,11 @@ export interface PulseSignal {
   color: string;
 }
 
+export interface PulseFeedItem {
+  seq: number;
+  event: BusEvent;
+}
+
 interface HybridCanvasProps {
   activeCanvasId: string;
   activeEdge?: EdgeDirection | null;
@@ -84,7 +100,9 @@ interface HybridCanvasProps {
   effectiveMode: CanvasInteractionMode;
   windowHidden: boolean;
   lowPower: boolean;
-  pulseSignal: PulseSignal | null;
+  pulseSignal?: PulseSignal | null;
+  pulseEvents?: readonly PulseFeedItem[];
+  pulseTopologyEnabled?: boolean;
   runningActionKey: string | null;
   lastActionOutcome: ActionExecutionOutcome | null;
   onViewportChange: React.Dispatch<React.SetStateAction<ViewportState>>;
@@ -168,6 +186,32 @@ function isInteractiveElement(target: EventTarget | null): boolean {
   );
 }
 
+function usePrefersReducedMotion(): boolean {
+  const [reduced, setReduced] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return false;
+    }
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return;
+    }
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onChange = () => setReduced(mq.matches);
+    setReduced(mq.matches);
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', onChange);
+      return () => mq.removeEventListener('change', onChange);
+    }
+    mq.addListener(onChange);
+    return () => mq.removeListener(onChange);
+  }, []);
+
+  return reduced;
+}
+
 export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   activeCanvasId,
   activeEdge = null,
@@ -181,7 +225,9 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   effectiveMode,
   windowHidden,
   lowPower,
-  pulseSignal,
+  pulseSignal = null,
+  pulseEvents = EMPTY_PULSE_FEED,
+  pulseTopologyEnabled = true,
   runningActionKey,
   lastActionOutcome,
   onViewportChange,
@@ -281,10 +327,15 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   const onBatchLayoutChangeRef = useRef(onBatchLayoutChange);
   onBatchLayoutChangeRef.current = onBatchLayoutChange;
 
+  const prefersReducedMotion = usePrefersReducedMotion();
+  const [pulseGlowCounts, setPulseGlowCounts] = useState<Record<string, number>>({});
+
   const viewportRef = useRef(viewport);
   viewportRef.current = viewport;
   const activeCanvasIdRef = useRef(activeCanvasId);
   activeCanvasIdRef.current = activeCanvasId;
+  const bundlesRef = useRef(bundles);
+  bundlesRef.current = bundles;
   const visibleBundlesRef = useRef(visibleBundles);
   visibleBundlesRef.current = visibleBundles;
   const selectedIdsRef = useRef(selectedIds);
@@ -293,6 +344,187 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   toolModeRef.current = toolMode;
   const spaceHeldRef = useRef(spaceHeld);
   spaceHeldRef.current = spaceHeld;
+  const tokensRef = useRef(tokens);
+  tokensRef.current = tokens;
+  const dragPreviewRef = useRef(dragPreview);
+  dragPreviewRef.current = dragPreview;
+  const resizingPreviewRef = useRef(resizingPreview);
+  resizingPreviewRef.current = resizingPreview;
+  const windowHiddenRef = useRef(windowHidden);
+  windowHiddenRef.current = windowHidden;
+  const pulseTopologyEnabledRef = useRef(pulseTopologyEnabled);
+  pulseTopologyEnabledRef.current = pulseTopologyEnabled;
+  const prefersReducedMotionRef = useRef(prefersReducedMotion);
+  prefersReducedMotionRef.current = prefersReducedMotion;
+
+  const hoveredWidgetIdRef = useRef<string | null>(null);
+  const activePulsesRef = useRef<ActivePulseAnimation[]>([]);
+  const pulseCoalescerRef = useRef<PulseBurstCoalescer>(new PulseBurstCoalescer());
+  const pulseRafRef = useRef<number>(0);
+  const reducedMotionClearTimerRef = useRef<number | null>(null);
+  const pulseAnimIdRef = useRef<number>(0);
+  const lastProcessedPulseSeqRef = useRef<number>(0);
+  const lastProcessedLegacyPulseIdRef = useRef<number | null>(null);
+
+  const getVisibleNodesWithOverrides = useCallback((): VisibleWidgetNode[] => {
+    const overrides = new Map<string, LayoutOverride>();
+    const dp = dragPreviewRef.current;
+    if (dp) {
+      for (const id of dp.ids) {
+        overrides.set(id, { dx: dp.dx, dy: dp.dy });
+      }
+    }
+    const rp = resizingPreviewRef.current;
+    if (rp) {
+      const prev = overrides.get(rp.id) ?? {};
+      overrides.set(rp.id, { ...prev, w: rp.w, h: rp.h });
+    }
+    return collectVisibleWidgetNodes(
+      visibleBundlesRef.current,
+      activeCanvasIdRef.current,
+      overrides.size > 0 ? overrides : undefined,
+    );
+  }, []);
+
+  const drawTopologyFrame = useCallback(
+    (nowMs: number): boolean => {
+      const canvas = bgCanvasRef.current;
+      if (!canvas) return false;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return false;
+
+      const rect = canvas.getBoundingClientRect();
+      const cssW = rect.width > 0 ? rect.width : window.innerWidth;
+      const cssH = rect.height > 0 ? rect.height : window.innerHeight;
+      const dpr = window.devicePixelRatio || 1;
+      const backing = computeCanvasBackingSize(cssW, cssH, dpr);
+      if (canvas.width !== backing.pixelWidth || canvas.height !== backing.pixelHeight) {
+        canvas.width = backing.pixelWidth;
+        canvas.height = backing.pixelHeight;
+      }
+
+      if (windowHiddenRef.current || !pulseTopologyEnabledRef.current) {
+        ctx.setTransform(backing.dpr, 0, 0, backing.dpr, 0, 0);
+        ctx.clearRect(0, 0, backing.cssWidth, backing.cssHeight);
+        return false;
+      }
+
+      const livePulses = activePulsesRef.current.filter(
+        (p) => nowMs - p.startedAtMs < p.durationMs,
+      );
+      activePulsesRef.current = livePulses;
+
+      const visibleNodes = getVisibleNodesWithOverrides();
+      const hoveredId = hoveredWidgetIdRef.current;
+      const hoverEdges =
+        hoveredId && !dragPreviewRef.current && !resizingPreviewRef.current
+          ? deriveStaticHoverEdges(hoveredId, visibleNodes)
+          : [];
+
+      const rootRect = rootRef.current?.getBoundingClientRect();
+      const stageOrigin = {
+        x: rootRect ? rootRect.left - rect.left : 0,
+        y: rootRect ? rootRect.top - rect.top : 0,
+      };
+
+      const brandEl = document.querySelector('.hud-brand-mark');
+      const dockEl = document.querySelector('.hud-dock');
+      const brandRect = brandEl?.getBoundingClientRect();
+      const dockRect = dockEl?.getBoundingClientRect();
+      const hubOrigin = {
+        x:
+          brandRect && brandRect.width > 0
+            ? brandRect.left + brandRect.width / 2 - rect.left
+            : dockRect && dockRect.width > 0
+              ? dockRect.left + dockRect.width / 2 - rect.left
+              : backing.cssWidth / 2,
+        y:
+          dockRect && dockRect.height > 0
+            ? dockRect.bottom - rect.top - 2
+            : 44,
+      };
+
+      renderPulseTopologyCanvas({
+        ctx,
+        width: backing.cssWidth,
+        height: backing.cssHeight,
+        dpr: backing.dpr,
+        activePulses: livePulses,
+        hoverEdges,
+        visibleNodes,
+        viewport: viewportRef.current,
+        stageOrigin,
+        hubOrigin,
+        tokens: tokensRef.current,
+        nowMs,
+        reducedMotion: prefersReducedMotionRef.current,
+      });
+
+      return livePulses.length > 0;
+    },
+    [getVisibleNodesWithOverrides],
+  );
+
+  const stopPulseAnimations = useCallback(() => {
+    if (pulseRafRef.current !== 0) {
+      window.cancelAnimationFrame(pulseRafRef.current);
+      pulseRafRef.current = 0;
+    }
+    if (reducedMotionClearTimerRef.current !== null) {
+      window.clearTimeout(reducedMotionClearTimerRef.current);
+      reducedMotionClearTimerRef.current = null;
+    }
+  }, []);
+
+  const startPulseLoopIfNeeded = useCallback(() => {
+    if (windowHiddenRef.current || !pulseTopologyEnabledRef.current) {
+      stopPulseAnimations();
+      activePulsesRef.current = [];
+      drawTopologyFrame(performance.now());
+      return;
+    }
+
+    if (prefersReducedMotionRef.current) {
+      if (pulseRafRef.current !== 0) {
+        window.cancelAnimationFrame(pulseRafRef.current);
+        pulseRafRef.current = 0;
+      }
+      const hasLive = drawTopologyFrame(performance.now());
+      if (reducedMotionClearTimerRef.current !== null) {
+        window.clearTimeout(reducedMotionClearTimerRef.current);
+        reducedMotionClearTimerRef.current = null;
+      }
+      if (hasLive) {
+        reducedMotionClearTimerRef.current = window.setTimeout(() => {
+          reducedMotionClearTimerRef.current = null;
+          drawTopologyFrame(performance.now());
+        }, REDUCED_MOTION_PULSE_DURATION_MS + 16);
+      }
+      return;
+    }
+
+    if (pulseRafRef.current !== 0) return;
+
+    const step = (now: number) => {
+      if (
+        windowHiddenRef.current ||
+        !pulseTopologyEnabledRef.current ||
+        prefersReducedMotionRef.current
+      ) {
+        pulseRafRef.current = 0;
+        drawTopologyFrame(now);
+        return;
+      }
+      const hasMore = drawTopologyFrame(now);
+      if (hasMore) {
+        pulseRafRef.current = window.requestAnimationFrame(step);
+      } else {
+        pulseRafRef.current = 0;
+      }
+    };
+
+    pulseRafRef.current = window.requestAnimationFrame(step);
+  }, [drawTopologyFrame, stopPulseAnimations]);
 
   const commitBatchLayouts = useCallback(
     (items: CanvasLayoutItem[], options?: { persist?: boolean }) => {
@@ -349,11 +581,17 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
     clearGestureVisuals();
   }, [clearGestureVisuals, unlockInteractionUi]);
 
-  // Clear active gestures and selection when switching canvases
+  // Clear active gestures, selection, and pulse trails when switching canvases
   useEffect(() => {
     cancelActiveGesture();
     setSelectedIds(new Set());
-  }, [activeCanvasId, cancelActiveGesture]);
+    stopPulseAnimations();
+    activePulsesRef.current = [];
+    hoveredWidgetIdRef.current = null;
+    pulseCoalescerRef.current.reset();
+    setPulseGlowCounts({});
+    drawTopologyFrame(performance.now());
+  }, [activeCanvasId, cancelActiveGesture, drawTopologyFrame, stopPulseAnimations]);
 
   // Prune selection if a card is removed or hidden from the active canvas
   useEffect(() => {
@@ -379,16 +617,22 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   useEffect(() => {
     const onResize = () => {
       setViewportSize({ width: window.innerWidth, height: window.innerHeight });
+      if (
+        pulseRafRef.current === 0 &&
+        (hoveredWidgetIdRef.current !== null || activePulsesRef.current.length > 0)
+      ) {
+        drawTopologyFrame(performance.now());
+      }
     };
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
-  }, []);
+  }, [drawTopologyFrame]);
 
   useEffect(() => {
     onViewportChangeRef.current({ offsetX: 0, offsetY: 0, scale: 1 });
   }, [activeEdge, edgeAutoAdapt]);
 
-  // Release body lock and window listeners on unmount
+  // Release body lock, window listeners, and any active pulse timers/RAF on unmount
   useEffect(() => {
     return () => {
       detachListenersRef.current?.();
@@ -397,8 +641,9 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
       if (rafRef.current !== 0) {
         window.cancelAnimationFrame(rafRef.current);
       }
+      stopPulseAnimations();
     };
-  }, []);
+  }, [stopPulseAnimations]);
 
   // Reset temporary Space-pan when window blurs or hides
   useEffect(() => {
@@ -778,72 +1023,144 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
     ],
   );
 
-  // Layer 1: Global ambient & data-pulse beam Canvas (strictly On-Demand RAF -> 0 FPS when idle)
+  // Layer 1: Event Bus topology & data-pulse canvas (strictly On-Demand RAF -> 0 FPS when idle)
   useEffect(() => {
-    if (!pulseSignal || windowHidden) return;
-    const canvas = bgCanvasRef.current;
-    if (!canvas) return;
-
-    const targetBundle = visibleBundles.find(
-      (b) => b.package.manifest.id === pulseSignal.widgetId,
-    );
-    if (!targetBundle) return;
-    const layout = targetBundle.layout;
-
-    const dpr = window.devicePixelRatio || 1;
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-    canvas.width = Math.round(w * dpr);
-    canvas.height = Math.round(h * dpr);
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    const startX = w / 2;
-    const startY = 34;
-    const endX = viewport.offsetX + (layout.x + layout.w / 2) * viewport.scale;
-    const endY = viewport.offsetY + (layout.y + 14) * viewport.scale;
-
-    let rafId = 0;
-    const durationMs = 520;
-    const t0 = performance.now();
-
-    const frame = (now: number) => {
-      const progress = Math.min(1, (now - t0) / durationMs);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, w, h);
-
-      ctx.strokeStyle = pulseSignal.color;
-      ctx.lineWidth = 2;
-      ctx.globalAlpha = (1 - progress) * 0.75;
-      ctx.beginPath();
-      ctx.moveTo(startX, startY);
-      const midY = (startY + endY) / 2;
-      ctx.bezierCurveTo(startX, midY, endX, midY, endX, endY);
-      ctx.stroke();
-
-      // Traveling pulse dot along curve
-      const curX = startX + (endX - startX) * progress;
-      const curY = startY + (endY - startY) * progress;
-      ctx.fillStyle = pulseSignal.color;
-      ctx.globalAlpha = 1 - progress * 0.6;
-      ctx.beginPath();
-      ctx.arc(curX, curY, 4.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.globalAlpha = 1;
-
-      if (progress < 1) {
-        rafId = window.requestAnimationFrame(frame);
-      } else {
-        ctx.clearRect(0, 0, w, h);
+    if (windowHidden || !pulseTopologyEnabled) {
+      for (const item of pulseEvents) {
+        if (item.seq > lastProcessedPulseSeqRef.current) {
+          lastProcessedPulseSeqRef.current = item.seq;
+        }
       }
-    };
+      if (pulseSignal) {
+        lastProcessedLegacyPulseIdRef.current = pulseSignal.id;
+      }
+      stopPulseAnimations();
+      activePulsesRef.current = [];
+      pulseCoalescerRef.current.reset();
+      setPulseGlowCounts({});
+      drawTopologyFrame(performance.now());
+      return;
+    }
 
-    rafId = window.requestAnimationFrame(frame);
-    return () => {
-      window.cancelAnimationFrame(rafId);
-      ctx.clearRect(0, 0, w, h);
-    };
-  }, [pulseSignal, windowHidden, visibleBundles, viewport]);
+    const unseenEvents: BusEvent[] = [];
+    for (const item of pulseEvents) {
+      if (item.seq > lastProcessedPulseSeqRef.current) {
+        lastProcessedPulseSeqRef.current = item.seq;
+        unseenEvents.push(item.event);
+      }
+    }
+
+    const legacySignal =
+      pulseSignal && pulseSignal.id !== lastProcessedLegacyPulseIdRef.current ? pulseSignal : null;
+    if (legacySignal) {
+      lastProcessedLegacyPulseIdRef.current = legacySignal.id;
+    }
+
+    if (unseenEvents.length === 0 && !legacySignal) {
+      return;
+    }
+
+    const nowMs = performance.now();
+    const visibleNodes = getVisibleNodesWithOverrides();
+    if (visibleNodes.length === 0) {
+      return;
+    }
+    const allKnownIds = new Set(bundlesRef.current.map((b) => b.package.manifest.id));
+    const derivedEdges = unseenEvents.flatMap((event) =>
+      derivePulseEdges(event, visibleNodes, allKnownIds),
+    );
+
+    if (legacySignal && visibleNodes.some((n) => n.widgetId === legacySignal.widgetId)) {
+      derivedEdges.push({
+        key: `hub-to-widget:hub->${legacySignal.widgetId}:legacy`,
+        kind: 'hub-to-widget',
+        topic: 'system.pulse',
+        source: 'legacy:pulse',
+        sourceWidgetId: null,
+        targetWidgetId: legacySignal.widgetId,
+        ts: Date.now(),
+      });
+    }
+
+    const acceptedEdges = pulseCoalescerRef.current.filter(derivedEdges, nowMs);
+    if (acceptedEdges.length === 0) {
+      return;
+    }
+
+    const durationMs = prefersReducedMotion ? REDUCED_MOTION_PULSE_DURATION_MS : PULSE_DURATION_MS;
+    const newAnimations: ActivePulseAnimation[] = acceptedEdges.map((edge) => {
+      pulseAnimIdRef.current += 1;
+      return {
+        id: pulseAnimIdRef.current,
+        key: edge.key,
+        kind: edge.kind,
+        topic: edge.topic,
+        sourceWidgetId: edge.sourceWidgetId,
+        targetWidgetId: edge.targetWidgetId,
+        color:
+          legacySignal && edge.source === 'legacy:pulse'
+            ? legacySignal.color
+            : resolvePulseColor(edge.topic, tokensRef.current),
+        startedAtMs: nowMs,
+        durationMs,
+      };
+    });
+
+    activePulsesRef.current = enqueueBoundedPulses(
+      activePulsesRef.current,
+      newAnimations,
+      nowMs,
+      MAX_CONCURRENT_PULSES,
+    );
+
+    if (!prefersReducedMotion) {
+      const targetIds = new Set(newAnimations.map((anim) => anim.targetWidgetId));
+      if (targetIds.size > 0) {
+        setPulseGlowCounts((prev) => {
+          const next = { ...prev };
+          for (const targetId of targetIds) {
+            next[targetId] = (next[targetId] ?? 0) + 1;
+          }
+          return next;
+        });
+      }
+    }
+
+    startPulseLoopIfNeeded();
+  }, [
+    activeCanvasId,
+    drawTopologyFrame,
+    getVisibleNodesWithOverrides,
+    prefersReducedMotion,
+    pulseEvents,
+    pulseSignal,
+    pulseTopologyEnabled,
+    startPulseLoopIfNeeded,
+    stopPulseAnimations,
+    windowHidden,
+  ]);
+
+  // Keep static hover/reduced-motion canvas guides aligned during pan/zoom/drag/resize/theme changes
+  useEffect(() => {
+    if (pulseRafRef.current !== 0) return;
+    if (
+      hoveredWidgetIdRef.current !== null ||
+      activePulsesRef.current.length > 0 ||
+      windowHidden ||
+      !pulseTopologyEnabled
+    ) {
+      drawTopologyFrame(performance.now());
+    }
+  }, [
+    dragPreview,
+    drawTopologyFrame,
+    pulseTopologyEnabled,
+    resizingPreview,
+    tokens,
+    viewport,
+    visibleBundles,
+    windowHidden,
+  ]);
 
   const handleWheel: React.WheelEventHandler<HTMLDivElement> = (e) => {
     e.preventDefault();
@@ -988,6 +1305,13 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
           const displayY = isDraggingThis && dragPreview ? layout.y + dragPreview.dy : layout.y;
           const displayW = isResizingThis && resizingPreview ? resizingPreview.w : layout.w;
           const displayH = isResizingThis && resizingPreview ? resizingPreview.h : layout.h;
+          const glowCount = pulseTopologyEnabled ? (pulseGlowCounts[id] ?? 0) : 0;
+          const pulseGlowClass =
+            glowCount > 0
+              ? glowCount % 2 === 0
+                ? 'widget-frame-pulse-even'
+                : 'widget-frame-pulse-odd'
+              : '';
 
           return (
             <div
@@ -1001,11 +1325,13 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
               }}
               data-widget-id={id}
               data-selected={isSelected ? 'true' : 'false'}
+              data-pulse-glow={glowCount > 0 ? String(glowCount) : undefined}
               className={[
                 'widget-frame',
                 isSelected ? 'widget-frame-selected' : '',
                 isDraggingThis ? 'dragging' : '',
                 isResizingThis ? 'widget-frame-resizing' : '',
+                pulseGlowClass,
               ]
                 .filter(Boolean)
                 .join(' ')}
@@ -1014,6 +1340,21 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
                 top: displayY,
                 width: displayW + WIDGET_FRAME_BORDER_PX,
                 zIndex: layout.zIndex,
+              }}
+              onMouseEnter={() => {
+                if (!pulseTopologyEnabledRef.current || windowHiddenRef.current) return;
+                hoveredWidgetIdRef.current = id;
+                if (pulseRafRef.current === 0) {
+                  drawTopologyFrame(performance.now());
+                }
+              }}
+              onMouseLeave={() => {
+                if (hoveredWidgetIdRef.current === id) {
+                  hoveredWidgetIdRef.current = null;
+                  if (pulseRafRef.current === 0) {
+                    drawTopologyFrame(performance.now());
+                  }
+                }
               }}
               onPointerDown={(e) => {
                 if (
