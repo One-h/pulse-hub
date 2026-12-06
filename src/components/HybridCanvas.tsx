@@ -8,6 +8,7 @@ import {
 } from '../canvas-runtime/Viewport';
 import type { AutoLayoutStrategy } from '../canvas-runtime/AutoLayout';
 import type { CanvasLayoutItem, WidgetBundleDto } from '../generated/protocol';
+import type { TargetWidgetContext } from '../theme/agentConfig';
 import type { DesignTokens } from '../theme/tokens';
 import { CanvasCard } from './CanvasCard';
 import { SchemaCard } from './SchemaCard';
@@ -27,6 +28,7 @@ interface HybridCanvasProps {
   pulseSignal: PulseSignal | null;
   onLayoutChange: (item: CanvasLayoutItem) => void;
   onAutoLayout: (strategy: AutoLayoutStrategy) => void;
+  onRemixWidget: (target: TargetWidgetContext) => void;
   onExportWidget: (widgetId: string) => void;
   onDeleteWidget: (widgetId: string) => void;
 }
@@ -40,6 +42,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   pulseSignal,
   onLayoutChange,
   onAutoLayout,
+  onRemixWidget,
   onExportWidget,
   onDeleteWidget,
 }) => {
@@ -229,9 +232,27 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
                   });
                 }}
               >
-                <span>{bundle.package.manifest.name}</span>
+                <span className="widget-bar-title" title={bundle.package.manifest.name}>
+                  {bundle.package.manifest.name}
+                </span>
                 <div className="widget-bar-actions" onPointerDown={(e) => e.stopPropagation()}>
                   <span className="widget-kind-tag">{bundle.package.manifest.renderer}</span>
+                  <button
+                    type="button"
+                    className="mini-btn mini-btn-agent"
+                    title={`用 Agent 修改 ${bundle.package.manifest.name}`}
+                    aria-label={`用 Agent 修改 ${bundle.package.manifest.name}`}
+                    onClick={() =>
+                      onRemixWidget({
+                        widgetId: id,
+                        name: bundle.package.manifest.name,
+                        renderer: bundle.package.manifest.renderer,
+                        topics: bundle.package.manifest.topics,
+                      })
+                    }
+                  >
+                    ✦ AI
+                  </button>
                   <button
                     type="button"
                     className="mini-btn"

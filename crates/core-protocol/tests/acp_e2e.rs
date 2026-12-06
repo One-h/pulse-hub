@@ -5,8 +5,14 @@ use core_bus::{
 use core_protocol::{
     build_mcp_router, detect_available_agents, AcpAgentConfig, AcpClient, AcpEvent, McpServer,
 };
+use futures_util::{SinkExt, StreamExt};
+use serde_json::{json, Value};
 use std::sync::Arc;
 use tokio::time::{timeout, Duration};
+use tokio_tungstenite::{connect_async, tungstenite::Message as WsMsg};
+use widget_pkg::{
+    RendererKind, WidgetManifest, WidgetPackage, WidgetPermissions, WidgetSize, WidgetVerifyResult,
+};
 
 #[tokio::test]
 async fn e2e_acp_subprocess_streams_updates_and_writes_widget_via_real_mcp_http() {
@@ -155,6 +161,430 @@ rl.on('line', async (line) => {
     assert!(saw_perm, "expected PermissionApproved");
 
     client.shutdown().await.expect("shutdown");
+}
+
+async fn run_js_sandbox_in_node_worker(req: &Value) -> WidgetVerifyResult {
+    let payload_json = serde_json::to_string(req).expect("serialize req");
+    let runner_js = r#"
+const { Worker } = require('node:worker_threads');
+const req = JSON.parse(process.argv[1]);
+
+function execInWorker(kind, code, payload, timeoutMs) {
+  return new Promise((resolve) => {
+    const workerCode = `
+      const { parentPort, workerData } = require('node:worker_threads');
+      const { performance } = require('node:perf_hooks');
+      for (const g of ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'importScripts', 'indexedDB', 'caches']) {
+        try {
+          Object.defineProperty(globalThis, g, { value: undefined, writable: false, configurable: false });
+        } catch {}
+      }
+      Object.freeze(Object.prototype);
+      Object.freeze(Array.prototype);
+
+      function formatErr(phase, err) {
+        const msg = err && err.message ? err.message : String(err);
+        const name = err && err.name ? err.name : 'Error';
+        const header = msg.startsWith(name) ? msg : name + ': ' + msg;
+        const st = err && err.stack ? String(err.stack).trim() : '';
+        if (!st) return '[' + phase + '] ' + header;
+        return '[' + phase + '] ' + (st.includes(msg) ? st : header + '\\n' + st);
+      }
+
+      try {
+        if (workerData.kind === 'logic') {
+          const transformed = workerData.code
+            .replace(/\\bexport\\s+default\\s+function\\s+onEvent\\b/g, 'function onEvent')
+            .replace(/\\bexport\\s+function\\s+onEvent\\b/g, 'function onEvent')
+            .replace(/\\bexport\\s+(?:const|let|var)\\s+onEvent\\s*=/g, 'var onEvent =');
+          const factory = new Function(
+            'fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'importScripts', 'self', 'globalThis',
+            '"use strict";\\n' + transformed + '\\nreturn typeof onEvent === "function" ? onEvent : null;'
+          );
+          const fn = factory(undefined, undefined, undefined, undefined, undefined, undefined, undefined);
+          if (!fn) throw new Error('logic.js must export function onEvent(event, state, config)');
+          const t0 = performance.now();
+          const nextState = fn(workerData.payload.event, workerData.payload.state, workerData.payload.config);
+          const durationMs = performance.now() - t0;
+          parentPort.postMessage({ ok: true, nextState, durationMs });
+        } else {
+          const transformed = workerData.code
+            .replace(/\\bexport\\s+default\\s+function\\s+(setup|render)\\b/g, 'function $1')
+            .replace(/\\bexport\\s+function\\s+(setup|render)\\b/g, 'function $1')
+            .replace(/\\bexport\\s+(?:const|let|var)\\s+(setup|render)\\s*=/g, 'var $1 =');
+          const factory = new Function(
+            'fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'importScripts', 'self', 'globalThis',
+            '"use strict";\\n' + transformed + '\\nreturn { setup: typeof setup === "function" ? setup : undefined, render: typeof render === "function" ? render : null };'
+          );
+          const compiled = factory(undefined, undefined, undefined, undefined, undefined, undefined, undefined);
+          if (!compiled.render) throw new Error('view.js must export function render(ctx, state, dt, meta)');
+          const noop = () => {};
+          const ctx = {
+            clearRect: noop, fillRect: noop, strokeRect: noop, beginPath: noop, closePath: noop,
+            moveTo: noop, lineTo: noop, arc: noop, fill: noop, stroke: noop, fillText: noop,
+            save: noop, restore: noop, scale: noop, translate: noop,
+            fillStyle: '', strokeStyle: '', lineWidth: 1, lineJoin: 'round', globalAlpha: 1, font: ''
+          };
+          const meta = { width: 340, height: 200, dpr: 1, theme: 'obsidian', tokens: {} };
+          if (compiled.setup) compiled.setup(ctx, workerData.payload.state, meta);
+          const t0 = performance.now();
+          const needsNextFrame = Boolean(compiled.render(ctx, workerData.payload.state, 16.6, meta));
+          const durationMs = performance.now() - t0;
+          parentPort.postMessage({ ok: true, needsNextFrame, durationMs });
+        }
+      } catch (err) {
+        parentPort.postMessage({
+          ok: false,
+          error: formatErr(workerData.kind === 'logic' ? 'logic.js' : 'view.js', err)
+        });
+      }
+    `;
+    const worker = new Worker(workerCode, { eval: true, workerData: { kind, code, payload } });
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      void worker.terminate();
+      resolve({ ok: false, durationMs: timeoutMs, error: '[' + kind + '.js] execution exceeded ' + timeoutMs + 'ms timeout' });
+    }, timeoutMs);
+    worker.on('message', (msg) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      void worker.terminate();
+      resolve(msg);
+    });
+    worker.on('error', (err) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      void worker.terminate();
+      resolve({ ok: false, durationMs: 0, error: '[' + kind + '.js] ' + (err.stack || err.message) });
+    });
+  });
+}
+
+(async () => {
+  const pkg = req.package;
+  let state = req.sampleState || {};
+  let logicDurationMs;
+  if (pkg.logicJs && pkg.logicJs.trim()) {
+    const logicRes = await execInWorker('logic', pkg.logicJs, {
+      event: req.sampleEvent,
+      state,
+      config: req.sampleConfig || {}
+    }, 50);
+    logicDurationMs = logicRes.durationMs || 0;
+    if (!logicRes.ok) {
+      process.stdout.write(JSON.stringify({
+        passed: false,
+        valid: false,
+        id: pkg.manifest.id,
+        frameDurationMs: 0,
+        withinFrameBudget: true,
+        runtimeError: logicRes.error,
+        staticPassed: true,
+        sandboxExecuted: true,
+        logicDurationMs
+      }));
+      return;
+    }
+    state = logicRes.nextState || state;
+  }
+
+  const viewRes = await execInWorker('view', pkg.viewJs, { state }, 500);
+  const frameDurationMs = viewRes.durationMs || 0;
+  if (!viewRes.ok) {
+    process.stdout.write(JSON.stringify({
+      passed: false,
+      valid: false,
+      id: pkg.manifest.id,
+      frameDurationMs,
+      withinFrameBudget: frameDurationMs <= 8,
+      runtimeError: viewRes.error,
+      staticPassed: true,
+      sandboxExecuted: true,
+      logicDurationMs
+    }));
+    return;
+  }
+
+  process.stdout.write(JSON.stringify({
+    passed: true,
+    valid: true,
+    id: pkg.manifest.id,
+    frameDurationMs,
+    withinFrameBudget: frameDurationMs <= 8,
+    staticPassed: true,
+    sandboxExecuted: true,
+    logicDurationMs,
+    needsNextFrame: Boolean(viewRes.needsNextFrame)
+  }));
+})();
+"#;
+
+    let output = tokio::process::Command::new("node")
+        .arg("-e")
+        .arg(runner_js)
+        .arg(payload_json)
+        .output()
+        .await
+        .expect("run node worker sandbox");
+    assert!(
+        output.status.success(),
+        "node sandbox harness failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    serde_json::from_slice(&output.stdout).expect("parse sandbox result")
+}
+
+#[tokio::test]
+async fn e2e_widget_verify_captures_malicious_and_runtime_errors_then_passes_fix() {
+    let store = StateStore::open_in_memory().expect("store");
+    let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
+    let bus = EventBus::new(store, proxy);
+    let mut bus_rx = bus.subscribe();
+
+    let initial_pkg = WidgetPackage {
+        manifest: WidgetManifest {
+            schema_version: "1.0".into(),
+            id: "com.pulsehub.pulse-radar".into(),
+            name: "CPU Pulse Radar".into(),
+            version: "0.1.0".into(),
+            author: "pulse-hub".into(),
+            renderer: RendererKind::CanvasWorker,
+            default_size: WidgetSize { w: 340, h: 200 },
+            topics: vec!["system.pulse".into()],
+            sources: vec![],
+            permissions: WidgetPermissions::default(),
+            config_schema: json!({}),
+            actions: vec![],
+        },
+        logic_js: Some(
+            "export function onEvent(e, s) { const h = Array.isArray(s.history) ? s.history.slice(-10) : []; h.push(e.payload?.value ?? 0); return { value: e.payload?.value ?? 0, history: h }; }".into(),
+        ),
+        view_js: "export function render(ctx, state) { ctx.clearRect(0, 0, 340, 200); return false; }".into(),
+    };
+    bus.store()
+        .upsert_widget(&initial_pkg, EventBus::now_ms())
+        .expect("seed target widget");
+    bus.publish("system.pulse", json!({ "value": 64 }), "push:http");
+
+    let token = "e2e-verify-token".to_string();
+    let (listener, addr) = bind_local_listener(0).await.expect("bind loopback");
+    let export_dir = std::env::temp_dir().join("pulse-hub-e2e-verify-exports");
+    let app = build_bus_router(BusServerState {
+        bus: bus.clone(),
+        bearer_token: token.clone(),
+    })
+    .merge(build_mcp_router(McpServer::new(
+        bus.clone(),
+        export_dir,
+        token.clone(),
+    )));
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+
+    // Connect a real WS frontend sandbox bridge backed by isolated Node Worker sandboxes
+    let (mut ws_stream, _) = connect_async(format!("ws://{addr}/api/v1/ws?token={token}"))
+        .await
+        .expect("connect ws bridge");
+    for _ in 0..20 {
+        if bus.verify_broker().connected_client_count() > 0 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+
+    let ws_task = tokio::spawn(async move {
+        while let Some(Ok(msg)) = ws_stream.next().await {
+            if let WsMsg::Text(txt) = msg {
+                if let Ok(env) = serde_json::from_str::<Value>(&txt) {
+                    if env.get("type").and_then(Value::as_str) == Some("widget.verify.request") {
+                        let req_id = env["requestId"].as_str().unwrap_or_default().to_string();
+                        let result = run_js_sandbox_in_node_worker(&env).await;
+                        let reply = json!({
+                            "type": "widget.verify.result",
+                            "requestId": req_id,
+                            "result": result,
+                        });
+                        if ws_stream
+                            .send(WsMsg::Text(reply.to_string().into()))
+                            .await
+                            .is_err()
+                        {
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    });
+
+    // Real ACP Agent calling MCP widget.read -> widget.verify (failing scripts -> fixed script) -> widget.write
+    let mock_agent_js = r#"
+const readline = require('readline');
+let mcpUrl = '';
+let mcpAuth = '';
+const rl = readline.createInterface({ input: process.stdin });
+
+async function callMcp(id, name, args) {
+  const res = await fetch(mcpUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Authorization': mcpAuth },
+    body: JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } })
+  });
+  const json = await res.json();
+  if (json.error) throw new Error('MCP error: ' + JSON.stringify(json.error));
+  return json.result.structuredContent;
+}
+
+rl.on('line', async (line) => {
+  const msg = JSON.parse(line);
+  if (msg.method === 'initialize') {
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: 1 } }) + '\n');
+  } else if (msg.method === 'session/new') {
+    const srv = msg.params.mcpServers[0];
+    mcpUrl = srv.url;
+    mcpAuth = srv.headers[0].value;
+    await fetch(mcpUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': mcpAuth },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} })
+    });
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { sessionId: 'sess-verify-e2e' } }) + '\n');
+  } else if (msg.method === 'session/prompt') {
+    const promptText = msg.params.prompt[0].text;
+    if (!promptText.includes('com.pulsehub.pulse-radar')) {
+      throw new Error('Targeted prompt missing widgetId');
+    }
+
+    const readRes = await callMcp(2, 'widget.read', { id: 'com.pulsehub.pulse-radar' });
+    const basePkg = readRes.widget;
+
+    // 1. Static malicious API (eval) -> rejected cleanly
+    const evalRes = await callMcp(3, 'widget.verify', {
+      package: { ...basePkg, logicJs: 'export function onEvent() { return eval("1+1"); }' }
+    });
+    if (evalRes.passed !== false || !evalRes.runtimeError.includes('eval()')) {
+      throw new Error('Expected eval rejection, got: ' + JSON.stringify(evalRes));
+    }
+
+    // 2. Runtime error in logic.js -> returns [logic.js] ReferenceError + stack
+    const logicErrRes = await callMcp(4, 'widget.verify', {
+      package: { ...basePkg, logicJs: 'export function onEvent(e, s) { return missingHelper(e, s); }' }
+    });
+    if (
+      logicErrRes.passed !== false ||
+      !logicErrRes.runtimeError.includes('[logic.js]') ||
+      !logicErrRes.runtimeError.includes('missingHelper') ||
+      !logicErrRes.runtimeError.includes('onEvent')
+    ) {
+      throw new Error('Expected logic.js error stack, got: ' + JSON.stringify(logicErrRes));
+    }
+
+    // 3. Prototype pollution attempt in logic.js -> blocked and returns TypeError stack
+    const protoRes = await callMcp(5, 'widget.verify', {
+      package: { ...basePkg, logicJs: 'export function onEvent() { Object.prototype.polluted = true; return {}; }' }
+    });
+    if (protoRes.passed !== false || !protoRes.runtimeError.includes('TypeError')) {
+      throw new Error('Expected prototype pollution failure, got: ' + JSON.stringify(protoRes));
+    }
+
+    // 4. Runtime error in view.js render() -> returns [view.js] TypeError + stack
+    const viewErrRes = await callMcp(6, 'widget.verify', {
+      package: { ...basePkg, viewJs: 'export function render(ctx, state) { const x = undefined; return x.boom(); }' }
+    });
+    if (
+      viewErrRes.passed !== false ||
+      !viewErrRes.runtimeError.includes('[view.js]') ||
+      !viewErrRes.runtimeError.includes('TypeError') ||
+      !viewErrRes.runtimeError.includes('render')
+    ) {
+      throw new Error('Expected view.js error stack, got: ' + JSON.stringify(viewErrRes));
+    }
+
+    // 5. Infinite loop in view.js -> preempted within 500ms timeout
+    const loopRes = await callMcp(7, 'widget.verify', {
+      package: { ...basePkg, viewJs: 'export function render() { while (true) {} }' }
+    });
+    if (loopRes.passed !== false || !loopRes.runtimeError.includes('timeout')) {
+      throw new Error('Expected infinite loop timeout, got: ' + JSON.stringify(loopRes));
+    }
+
+    // 6. Fixed bar-chart package -> passes live 1-frame sandbox check with real frameDurationMs
+    const fixedPkg = {
+      ...basePkg,
+      viewJs: 'export function render(ctx, state) { ctx.clearRect(0, 0, 340, 200); const hist = Array.isArray(state.history) ? state.history : [40]; hist.forEach((v, i) => ctx.fillRect(14 + i * 16, 150 - v, 10, v)); return false; }'
+    };
+    const okRes = await callMcp(8, 'widget.verify', { package: fixedPkg });
+    if (
+      okRes.passed !== true ||
+      okRes.sandboxExecuted !== true ||
+      typeof okRes.frameDurationMs !== 'number' ||
+      okRes.withinFrameBudget !== true
+    ) {
+      throw new Error('Expected successful verify, got: ' + JSON.stringify(okRes));
+    }
+
+    // 7. Write verified package -> hot-updates wall
+    await callMcp(9, 'widget.write', { package: fixedPkg });
+
+    process.stdout.write(JSON.stringify({
+      jsonrpc: '2.0',
+      method: 'session/update',
+      params: { sessionId: 'sess-verify-e2e', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Verified frameDurationMs=' + okRes.frameDurationMs.toFixed(2) + 'ms' } } }
+    }) + '\n');
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { stopReason: 'end_turn' } }) + '\n');
+  }
+});
+"#;
+
+    let mut client = AcpClient::spawn(&AcpAgentConfig {
+        command: "node".into(),
+        args: vec!["-e".into(), mock_agent_js.into()],
+        cwd: std::env::temp_dir().to_string_lossy().to_string(),
+    })
+    .await
+    .expect("spawn mock acp agent");
+
+    client.initialize().await.expect("acp init");
+    let mcp_url = format!("http://{addr}/mcp");
+    client
+        .start_session(&std::env::temp_dir().to_string_lossy(), &mcp_url, &token)
+        .await
+        .expect("acp session");
+
+    let resp = timeout(
+        Duration::from_secs(10),
+        client.prompt("[Target Widget: com.pulsehub.pulse-radar] 把波形改成柱状图"),
+    )
+    .await
+    .expect("prompt timeout")
+    .expect("prompt ok");
+    assert_eq!(resp["stopReason"], "end_turn");
+
+    // Verify widget in SQLite now contains the bar-chart view.js
+    let updated = bus
+        .store()
+        .get_widget("com.pulsehub.pulse-radar")
+        .expect("db")
+        .expect("exists");
+    assert!(updated.view_js.contains("fillRect"));
+
+    // Verify hub.widget.updated fired (after the initial system.pulse publish)
+    let mut saw_widget_updated = false;
+    while let Ok(Ok(evt)) = timeout(Duration::from_millis(200), bus_rx.recv()).await {
+        if evt.topic == "hub.widget.updated" {
+            saw_widget_updated = true;
+            break;
+        }
+    }
+    assert!(saw_widget_updated, "expected hub.widget.updated broadcast");
+
+    client.shutdown().await.expect("shutdown");
+    ws_task.abort();
 }
 
 async fn run_real_agent_handshake_test(agent_id: &str) {

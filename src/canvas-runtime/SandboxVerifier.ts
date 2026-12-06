@@ -1,0 +1,295 @@
+import type { BusEvent, SandboxVerifyRequest, WidgetVerifyResult } from '../generated/protocol';
+import type { DesignTokens } from '../theme/tokens';
+import { FRAME_BUDGET_60_MS } from './FrameBudgetController';
+import { LOGIC_TIMEOUT_MS, WORKER_HEARTBEAT_TIMEOUT_MS } from './WorkerHost';
+
+export interface LogicTrialOutcome {
+  ok: boolean;
+  nextState?: Record<string, unknown>;
+  durationMs: number;
+  error?: string;
+  stack?: string;
+}
+
+export interface ViewTrialOutcome {
+  ok: boolean;
+  frameDurationMs: number;
+  needsNextFrame?: boolean;
+  error?: string;
+  stack?: string;
+}
+
+export interface SandboxRuntimeAdapter {
+  runLogic: (
+    code: string,
+    event: BusEvent,
+    state: Record<string, unknown>,
+    config: Record<string, unknown>,
+    timeoutMs: number,
+  ) => Promise<LogicTrialOutcome>;
+  runViewFrame: (
+    code: string,
+    width: number,
+    height: number,
+    state: Record<string, unknown>,
+    tokens: DesignTokens,
+    timeoutMs: number,
+  ) => Promise<ViewTrialOutcome>;
+}
+
+/**
+ * Format a sandbox worker error into a concise message with stack trace for Agent self-healing.
+ */
+export function formatWorkerError(phase: string, error: unknown, stack?: string): string {
+  const msg = error instanceof Error ? error.message : String(error ?? 'Unknown sandbox error');
+  const name = error instanceof Error && error.name ? error.name : 'Error';
+  const rawStack = stack ?? (error instanceof Error ? error.stack : undefined);
+  const header = msg.startsWith(name) || msg.includes(': ') ? msg : `${name}: ${msg}`;
+  if (!rawStack) {
+    return `[${phase}] ${header}`;
+  }
+  const cleanStack = rawStack.trim();
+  if (cleanStack.includes(msg)) {
+    return `[${phase}] ${cleanStack}`;
+  }
+  return `[${phase}] ${header}\n${cleanStack}`;
+}
+
+export function createBrowserSandboxAdapter(): SandboxRuntimeAdapter {
+  return {
+    runLogic(code, event, state, config, timeoutMs) {
+      return new Promise((resolve) => {
+        const worker = new Worker(
+          new URL('../workers/logic-sandbox.worker.ts', import.meta.url),
+          { type: 'module' },
+        );
+        const requestId = `verify-${Date.now()}-${Math.random()}`;
+        const tStart = performance.now();
+        let settled = false;
+
+        const timer = window.setTimeout(() => {
+          if (settled) return;
+          settled = true;
+          worker.terminate();
+          resolve({
+            ok: false,
+            durationMs: performance.now() - tStart,
+            error: `logic.js exceeded ${timeoutMs}ms execution timeout`,
+          });
+        }, timeoutMs);
+
+        worker.onmessage = (
+          ev: MessageEvent<{
+            requestId: string;
+            ok: boolean;
+            nextState?: Record<string, unknown>;
+            durationMs?: number;
+            error?: string;
+            stack?: string;
+          }>,
+        ) => {
+          if (ev.data.requestId !== requestId || settled) return;
+          settled = true;
+          window.clearTimeout(timer);
+          worker.terminate();
+          resolve({
+            ok: ev.data.ok,
+            nextState: ev.data.nextState,
+            durationMs: ev.data.durationMs ?? performance.now() - tStart,
+            error: ev.data.error,
+            stack: ev.data.stack,
+          });
+        };
+
+        worker.onerror = (err) => {
+          if (settled) return;
+          settled = true;
+          window.clearTimeout(timer);
+          worker.terminate();
+          resolve({
+            ok: false,
+            durationMs: performance.now() - tStart,
+            error: err.message || 'logic worker crashed',
+          });
+        };
+
+        worker.postMessage({ requestId, code, event, state, config });
+      });
+    },
+
+    runViewFrame(code, width, height, state, tokens, timeoutMs) {
+      return new Promise((resolve) => {
+        let transferredCanvas: OffscreenCanvas | undefined;
+        let transferList: Transferable[] = [];
+        if (typeof document !== 'undefined') {
+          const canvas = document.createElement('canvas');
+          if (typeof canvas.transferControlToOffscreen === 'function') {
+            try {
+              transferredCanvas = canvas.transferControlToOffscreen();
+              transferList = [transferredCanvas];
+            } catch {
+              transferredCanvas = undefined;
+              transferList = [];
+            }
+          }
+        }
+
+        const worker = new Worker(
+          new URL('../workers/canvas-sandbox.worker.ts', import.meta.url),
+          { type: 'module' },
+        );
+        const tStart = performance.now();
+        let settled = false;
+
+        const timer = window.setTimeout(() => {
+          if (settled) return;
+          settled = true;
+          worker.terminate();
+          resolve({
+            ok: false,
+            frameDurationMs: performance.now() - tStart,
+            error: `Worker killed: view.js exceeded ${timeoutMs}ms execution timeout`,
+          });
+        }, timeoutMs);
+
+        worker.onmessage = (
+          ev: MessageEvent<{
+            type: string;
+            ok?: boolean;
+            frameDurationMs?: number;
+            needsNextFrame?: boolean;
+            error?: string;
+            stack?: string;
+          }>,
+        ) => {
+          if (ev.data.type !== 'verify-result' && ev.data.type !== 'error') return;
+          if (settled) return;
+          settled = true;
+          window.clearTimeout(timer);
+          worker.terminate();
+          resolve({
+            ok: Boolean(ev.data.ok),
+            frameDurationMs: ev.data.frameDurationMs ?? 0,
+            needsNextFrame: ev.data.needsNextFrame,
+            error: ev.data.error,
+            stack: ev.data.stack,
+          });
+        };
+
+        worker.onerror = (err) => {
+          if (settled) return;
+          settled = true;
+          window.clearTimeout(timer);
+          worker.terminate();
+          resolve({
+            ok: false,
+            frameDurationMs: 0,
+            error: err.message || 'canvas worker crashed',
+          });
+        };
+
+        const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+        worker.postMessage(
+          {
+            type: 'verify-once',
+            canvas: transferredCanvas,
+            code,
+            width,
+            height,
+            dpr,
+            state,
+            tokens,
+          },
+          transferList,
+        );
+      });
+    },
+  };
+}
+
+/**
+ * Execute a Widget Package (`logic.js` + 1 frame of `view.js`) inside temporary isolated Web Workers
+ * and return structured pass/fail, frame duration, and stack trace diagnostics.
+ */
+export async function verifyWidgetInSandbox(
+  req: SandboxVerifyRequest,
+  tokens: DesignTokens,
+  adapter: SandboxRuntimeAdapter = createBrowserSandboxAdapter(),
+): Promise<WidgetVerifyResult> {
+  const pkg = req.package;
+  const widgetId = pkg.manifest.id;
+  let effectiveState: Record<string, unknown> = req.sampleState ?? {};
+  let logicDurationMs: number | undefined;
+
+  if (pkg.logicJs && pkg.logicJs.trim().length > 0) {
+    const logicOutcome = await adapter.runLogic(
+      pkg.logicJs,
+      req.sampleEvent,
+      effectiveState,
+      req.sampleConfig ?? {},
+      LOGIC_TIMEOUT_MS,
+    );
+    logicDurationMs = logicOutcome.durationMs;
+    if (!logicOutcome.ok) {
+      return {
+        passed: false,
+        valid: false,
+        id: widgetId,
+        frameDurationMs: 0,
+        withinFrameBudget: true,
+        runtimeError: formatWorkerError('logic.js', logicOutcome.error, logicOutcome.stack),
+        staticPassed: true,
+        sandboxExecuted: true,
+        logicDurationMs,
+      };
+    }
+    if (logicOutcome.nextState) {
+      effectiveState = logicOutcome.nextState;
+    }
+  }
+
+  const width = Math.max(120, pkg.manifest.defaultSize.w || 320);
+  const height = Math.max(80, pkg.manifest.defaultSize.h || 180);
+  const viewOutcome = await adapter.runViewFrame(
+    pkg.viewJs,
+    width,
+    height,
+    effectiveState,
+    tokens,
+    WORKER_HEARTBEAT_TIMEOUT_MS,
+  );
+
+  const frameDurationMs = Number(viewOutcome.frameDurationMs.toFixed(3));
+  const withinFrameBudget = frameDurationMs <= FRAME_BUDGET_60_MS;
+
+  if (!viewOutcome.ok) {
+    return {
+      passed: false,
+      valid: false,
+      id: widgetId,
+      frameDurationMs,
+      withinFrameBudget,
+      runtimeError: formatWorkerError('view.js', viewOutcome.error, viewOutcome.stack),
+      staticPassed: true,
+      sandboxExecuted: true,
+      logicDurationMs,
+    };
+  }
+
+  const warning = withinFrameBudget
+    ? undefined
+    : `1-frame render took ${frameDurationMs.toFixed(2)}ms (exceeded ${FRAME_BUDGET_60_MS}ms frame budget)`;
+
+  return {
+    passed: true,
+    valid: true,
+    id: widgetId,
+    frameDurationMs,
+    withinFrameBudget,
+    warning,
+    staticPassed: true,
+    sandboxExecuted: true,
+    logicDurationMs,
+    needsNextFrame: Boolean(viewOutcome.needsNextFrame),
+  };
+}

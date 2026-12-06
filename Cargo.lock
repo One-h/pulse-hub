@@ -554,6 +554,7 @@ dependencies = [
  "sysinfo",
  "thiserror 2.0.21",
  "tokio",
+ "tokio-tungstenite",
  "tower-http",
  "tracing",
  "uuid",
@@ -604,12 +605,15 @@ dependencies = [
 name = "core-protocol"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "axum",
  "core-bus",
+ "futures-util",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
  "tokio",
+ "tokio-tungstenite",
  "tracing",
  "uuid",
  "widget-pkg",

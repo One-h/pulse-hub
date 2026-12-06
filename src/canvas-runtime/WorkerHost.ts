@@ -24,7 +24,13 @@ export function runLogicInSandbox(
     }, LOGIC_TIMEOUT_MS);
 
     worker.onmessage = (
-      ev: MessageEvent<{ requestId: string; ok: boolean; nextState?: Record<string, unknown>; error?: string }>,
+      ev: MessageEvent<{
+        requestId: string;
+        ok: boolean;
+        nextState?: Record<string, unknown>;
+        error?: string;
+        stack?: string;
+      }>,
     ) => {
       if (ev.data.requestId !== requestId) return;
       window.clearTimeout(timer);

@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { computeAutoLayout, type AutoLayoutStrategy } from './canvas-runtime/AutoLayout';
+import { verifyWidgetInSandbox } from './canvas-runtime/SandboxVerifier';
 import { runLogicInSandbox } from './canvas-runtime/WorkerHost';
 import { AcpDrawer } from './components/AcpDrawer';
 import { HybridCanvas, type PulseSignal } from './components/HybridCanvas';
@@ -10,6 +11,7 @@ import type {
   BusEvent,
   CanvasLayoutItem,
   RuntimeInfo,
+  SandboxVerifyRequest,
   WidgetBundleDto,
 } from './generated/protocol';
 import {
@@ -17,6 +19,7 @@ import {
   saveAgentPreference,
   type AgentPreference,
   type DetectedAcpAgent,
+  type TargetWidgetContext,
 } from './theme/agentConfig';
 import {
   applyThemeTokensToDom,
@@ -33,6 +36,8 @@ function isTauriRuntime(): boolean {
 export const App: React.FC = () => {
   const [themeId, setThemeId] = useState<ThemeId>(() => loadSavedThemeId());
   const activeTheme = THEMES[themeId];
+  const activeThemeRef = useRef(activeTheme);
+  activeThemeRef.current = activeTheme;
 
   const [runtime, setRuntime] = useState<RuntimeInfo | null>(null);
   const [bundles, setBundles] = useState<WidgetBundleDto[]>([]);
@@ -46,7 +51,22 @@ export const App: React.FC = () => {
   const [agentPref, setAgentPref] = useState<AgentPreference>(() => loadAgentPreference());
 
   const [acpOpen, setAcpOpen] = useState(false);
+  const [targetWidget, setTargetWidget] = useState<TargetWidgetContext | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+
+  const toggleAcpDrawer = () => {
+    setAcpOpen((prev) => {
+      if (prev) {
+        setTargetWidget(null);
+      }
+      return !prev;
+    });
+  };
+
+  const handleRemixWidget = (target: TargetWidgetContext) => {
+    setTargetWidget(target);
+    setAcpOpen(true);
+  };
 
   useEffect(() => {
     applyThemeTokensToDom(activeTheme);
@@ -84,7 +104,7 @@ export const App: React.FC = () => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        setAcpOpen((prev) => !prev);
+        toggleAcpDrawer();
       } else if ((e.metaKey || e.ctrlKey) && e.key === ',') {
         e.preventDefault();
         setSettingsOpen((prev) => !prev);
@@ -113,33 +133,67 @@ export const App: React.FC = () => {
           package: {
             manifest: {
               schemaVersion: '1.0',
-              id: 'com.pulsehub.preview-cpu',
-              name: 'CPU Pulse',
+              id: 'com.pulsehub.pulse-radar',
+              name: 'CPU Pulse Radar',
               version: '0.1.0',
               author: 'pulse-hub',
-              renderer: 'schema',
-              defaultSize: { w: 320, h: 170 },
-              topics: [],
+              renderer: 'canvas-worker',
+              defaultSize: { w: 340, h: 200 },
+              topics: ['system.pulse'],
               sources: [],
               permissions: { network: [] },
               configSchema: {},
               actions: [],
             },
-            viewJs: 'export function render() { return false; }',
+            logicJs:
+              'export function onEvent(event, state) { const history = Array.isArray(state.history) ? state.history.slice(-16) : []; const v = typeof event.payload?.value === "number" ? event.payload.value : 0; history.push(v); return { title: "LOCAL CPU · NATIVE", value: v, history }; }',
+            viewJs: `
+export function render(ctx, state, dt, meta) {
+  const { width, height, tokens } = meta;
+  const c = tokens?.colors || {};
+  const pad = 14;
+  const bg = c.surface || '#13151a';
+  const accent = c.accent || '#7c8cf8';
+  const value = typeof state?.value === 'number' ? state.value : 42.6;
+  const history = Array.isArray(state?.history) ? state.history : [18, 26, 23, 35, 41, 38, 52, 46, 42.6];
+  ctx.clearRect(0, 0, width, height);
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, width, height);
+  ctx.strokeStyle = c.border || 'rgba(255,255,255,0.08)';
+  ctx.lineWidth = 1;
+  for (let i = 1; i <= 2; i++) {
+    const gy = height - pad - ((height - 84) * i) / 3;
+    ctx.beginPath(); ctx.moveTo(pad, gy); ctx.lineTo(width - pad, gy); ctx.stroke();
+  }
+  const plotLeft = pad, plotRight = width - pad, plotBottom = height - pad - 4, plotHeight = Math.max(40, height - 88);
+  const pts = history.map((v, i) => ({
+    x: plotLeft + (i / Math.max(1, history.length - 1)) * (plotRight - plotLeft),
+    y: plotBottom - (Math.min(100, Math.max(0, v)) / 100) * plotHeight,
+  }));
+  if (pts.length > 1) {
+    ctx.beginPath(); ctx.moveTo(pts[0].x, plotBottom); pts.forEach((p) => ctx.lineTo(p.x, p.y)); ctx.lineTo(pts[pts.length - 1].x, plotBottom); ctx.closePath();
+    ctx.fillStyle = accent; ctx.globalAlpha = 0.16; ctx.fill(); ctx.globalAlpha = 1;
+    ctx.strokeStyle = accent; ctx.lineWidth = 2; ctx.lineJoin = 'round';
+    ctx.beginPath(); pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y))); ctx.stroke();
+  }
+  ctx.fillStyle = c.textSecondary || '#9ca3af'; ctx.font = '500 11px ui-monospace, monospace';
+  ctx.fillText(String(state?.title || 'LOCAL CPU · NATIVE'), pad, pad + 11);
+  ctx.fillStyle = c.textPrimary || '#f3f4f6'; ctx.font = '700 26px system-ui, sans-serif';
+  ctx.fillText(value.toFixed(1) + '%', pad, pad + 42);
+  return false;
+}`,
           },
           state: {
-            widgetId: 'com.pulsehub.preview-cpu',
+            widgetId: 'com.pulsehub.pulse-radar',
             state: {
-              title: 'Host CPU',
-              badge: 'healthy',
-              metrics: [
-                { label: 'Usage', value: '24.6%' },
-                { label: 'Cores', value: '14' },
-              ],
+              title: 'LOCAL CPU · NATIVE',
+              value: 42.6,
+              status: 'ok',
+              history: [18, 26, 23, 35, 41, 38, 52, 46, 42.6],
             },
             updatedAt: Date.now(),
           },
-          layout: { widgetId: 'com.pulsehub.preview-cpu', x: 100, y: 120, w: 320, h: 170, visible: true, zIndex: 1 },
+          layout: { widgetId: 'com.pulsehub.pulse-radar', x: 100, y: 120, w: 340, h: 200, visible: true, zIndex: 1 },
         },
         {
           package: {
@@ -230,7 +284,24 @@ export const App: React.FC = () => {
 
         ws = new WebSocket(info.wsUrl);
         ws.onmessage = async (msg) => {
-          const event = JSON.parse(String(msg.data)) as BusEvent;
+          const parsed = JSON.parse(String(msg.data)) as
+            | BusEvent
+            | ({ type: 'widget.verify.request' } & SandboxVerifyRequest);
+          if ('type' in parsed && parsed.type === 'widget.verify.request') {
+            const verifyResult = await verifyWidgetInSandbox(parsed, activeThemeRef.current);
+            if (ws && ws.readyState === WebSocket.OPEN) {
+              ws.send(
+                JSON.stringify({
+                  type: 'widget.verify.result',
+                  requestId: parsed.requestId,
+                  result: verifyResult,
+                }),
+              );
+            }
+            return;
+          }
+
+          const event = parsed as BusEvent;
           if (
             event.topic === 'hub.widget.updated' ||
             event.topic === 'hub.widget.deleted' ||
@@ -395,7 +466,7 @@ export const App: React.FC = () => {
           <button
             type="button"
             className={`dock-btn dock-btn-primary ${acpOpen ? 'active' : ''}`}
-            onClick={() => setAcpOpen((prev) => !prev)}
+            onClick={toggleAcpDrawer}
             title="呼出 Agent (⌘K)"
           >
             Agent <kbd>⌘K</kbd>
@@ -422,6 +493,7 @@ export const App: React.FC = () => {
         pulseSignal={pulseSignal}
         onLayoutChange={handleLayoutChange}
         onAutoLayout={(s) => void handleAutoLayout(s)}
+        onRemixWidget={handleRemixWidget}
         onExportWidget={(id) => void handleExportWidget(id)}
         onDeleteWidget={(id) => void handleDeleteWidget(id)}
       />
@@ -431,9 +503,14 @@ export const App: React.FC = () => {
         runtime={runtime}
         agents={agents}
         agentPref={agentPref}
+        targetWidget={targetWidget}
+        onClearTarget={() => setTargetWidget(null)}
         onChangeAgentPref={handleUpdateAgentPref}
         onOpenSettings={() => setSettingsOpen(true)}
-        onClose={() => setAcpOpen(false)}
+        onClose={() => {
+          setAcpOpen(false);
+          setTargetWidget(null);
+        }}
       />
 
       <SettingsModal

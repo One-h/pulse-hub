@@ -4,7 +4,7 @@ pub mod proxy;
 pub mod server;
 pub mod store;
 
-pub use bus::{EventBus, TopicSummary};
+pub use bus::{EventBus, SandboxVerifyBroker, TopicSummary};
 pub use error::BusError;
 pub use proxy::{
     EncryptedSqliteSecretResolver, MemorySecretResolver, NetworkProxy, SecretResolver,
@@ -280,5 +280,136 @@ mod tests {
             .to_ascii_lowercase()
             .contains("git version"));
         bus.stop_widget_sources(&pkg.manifest.id);
+    }
+
+    #[tokio::test]
+    async fn ws_verify_bridge_roundtrips_sandbox_result_and_handles_disconnect() {
+        use futures_util::{SinkExt, StreamExt};
+        use tokio_tungstenite::{connect_async, tungstenite::Message as WsMsg};
+        use widget_pkg::{BusEvent, WidgetVerifyResult};
+
+        let store = StateStore::open_in_memory().expect("store");
+        let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
+        let bus = EventBus::new(store, proxy);
+
+        let pkg = WidgetPackage {
+            manifest: WidgetManifest {
+                schema_version: "1.0".into(),
+                id: "com.pulsehub.ws-verify".into(),
+                name: "WS Verify".into(),
+                version: "0.1.0".into(),
+                author: "test".into(),
+                renderer: RendererKind::CanvasWorker,
+                default_size: WidgetSize { w: 300, h: 160 },
+                topics: vec!["system.pulse".into()],
+                sources: vec![],
+                permissions: WidgetPermissions::default(),
+                config_schema: json!({}),
+                actions: vec![],
+            },
+            logic_js: Some("export function onEvent(e, s) { return { ...s, v: 1 }; }".into()),
+            view_js: "export function render() { return false; }".into(),
+        };
+
+        let sample_event = BusEvent {
+            topic: "system.pulse".into(),
+            payload: json!({ "value": 42 }),
+            ts: 1,
+            source: "test".into(),
+        };
+
+        // Without connected WS client -> returns honest failure
+        let no_client = bus
+            .verify_in_frontend(
+                &pkg,
+                sample_event.clone(),
+                json!({}),
+                json!({}),
+                Duration::from_millis(200),
+            )
+            .await;
+        assert!(!no_client.passed);
+        assert!(!no_client.sandbox_executed);
+        assert!(no_client
+            .runtime_error
+            .as_deref()
+            .unwrap_or_default()
+            .contains("not connected"));
+
+        // Connect WS client to real Axum bus server
+        let (listener, addr) = bind_local_listener(0).await.expect("bind");
+        let app = build_bus_router(BusServerState {
+            bus: bus.clone(),
+            bearer_token: "ws-tok".into(),
+        });
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+
+        let (mut ws_stream, _) = connect_async(format!("ws://{addr}/api/v1/ws?token=ws-tok"))
+            .await
+            .expect("connect ws");
+
+        // Wait until server registers client
+        for _ in 0..20 {
+            if bus.verify_broker().connected_client_count() > 0 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert_eq!(bus.verify_broker().connected_client_count(), 1);
+
+        let verify_bus = bus.clone();
+        let verify_pkg = pkg.clone();
+        let verify_fut = tokio::spawn(async move {
+            verify_bus
+                .verify_in_frontend(
+                    &verify_pkg,
+                    sample_event,
+                    json!({}),
+                    json!({}),
+                    Duration::from_secs(2),
+                )
+                .await
+        });
+
+        let incoming = timeout(Duration::from_secs(2), ws_stream.next())
+            .await
+            .expect("ws recv timeout")
+            .expect("ws item")
+            .expect("ws ok");
+        let WsMsg::Text(txt) = incoming else {
+            panic!("expected text message");
+        };
+        let env: serde_json::Value = serde_json::from_str(&txt).expect("parse req");
+        assert_eq!(env["type"], "widget.verify.request");
+        let req_id = env["requestId"].as_str().expect("requestId");
+
+        let reply = json!({
+            "type": "widget.verify.result",
+            "requestId": req_id,
+            "result": WidgetVerifyResult {
+                passed: true,
+                valid: true,
+                id: pkg.manifest.id.clone(),
+                frame_duration_ms: 1.25,
+                within_frame_budget: true,
+                runtime_error: None,
+                warning: None,
+                static_passed: true,
+                sandbox_executed: true,
+                logic_duration_ms: Some(0.45),
+                needs_next_frame: Some(false),
+            }
+        });
+        ws_stream
+            .send(WsMsg::Text(reply.to_string().into()))
+            .await
+            .expect("send result");
+
+        let result = verify_fut.await.expect("join");
+        assert!(result.passed);
+        assert!(result.sandbox_executed);
+        assert!((result.frame_duration_ms - 1.25).abs() < f64::EPSILON);
     }
 }

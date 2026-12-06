@@ -38,7 +38,10 @@ Object.freeze(Array.prototype);
 function compileOnEvent(
   code: string,
 ): (event: unknown, state: Record<string, unknown>, config: Record<string, unknown>) => unknown {
-  const transformed = code.replace(/export\s+function\s+onEvent/g, 'function onEvent');
+  const transformed = code
+    .replace(/\bexport\s+default\s+function\s+onEvent\b/g, 'function onEvent')
+    .replace(/\bexport\s+function\s+onEvent\b/g, 'function onEvent')
+    .replace(/\bexport\s+(?:const|let|var)\s+onEvent\s*=/g, 'var onEvent =');
   const factory = new Function(
     'fetch',
     'XMLHttpRequest',
@@ -60,15 +63,23 @@ function compileOnEvent(
 
 self.onmessage = (msg: MessageEvent<LogicRequest>) => {
   const { requestId, code, event, state, config } = msg.data;
+  const t0 = performance.now();
   try {
     const onEvent = compileOnEvent(code);
     const nextState = onEvent(event, state ?? {}, config ?? {});
-    self.postMessage({ requestId, ok: true, nextState });
+    const durationMs = performance.now() - t0;
+    if (nextState === null || typeof nextState !== 'object' || Array.isArray(nextState)) {
+      throw new Error('logic.js onEvent(event, state, config) must return a plain state object');
+    }
+    self.postMessage({ requestId, ok: true, nextState, durationMs });
   } catch (err) {
+    const durationMs = performance.now() - t0;
     self.postMessage({
       requestId,
       ok: false,
+      durationMs,
       error: err instanceof Error ? err.message : String(err),
+      stack: err instanceof Error ? err.stack : undefined,
     });
   }
 };

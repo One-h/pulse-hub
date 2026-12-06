@@ -262,6 +262,7 @@ body,
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   background: var(--ph-surface-elevated);
   border-bottom: 1px solid var(--ph-border);
   font-size: var(--ph-text-sm);
@@ -271,10 +272,18 @@ body,
   user-select: none;
 }
 
+.widget-bar-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .widget-bar-actions {
   display: flex;
   align-items: center;
   gap: 4px;
+  flex-shrink: 0;
 }
 
 .widget-kind-tag {
@@ -297,6 +306,23 @@ body,
   border-radius: 4px;
   opacity: 0.45;
   transition: opacity 120ms ease, color 120ms ease, background-color 120ms ease;
+}
+
+.mini-btn-agent {
+  opacity: 0.85;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--ph-accent);
+  background: var(--ph-accent-soft);
+  border: 1px solid color-mix(in srgb, var(--ph-accent) 32%, transparent);
+}
+
+.mini-btn-agent:hover {
+  color: var(--ph-text-primary);
+  background: color-mix(in srgb, var(--ph-accent) 28%, transparent);
+  border-color: var(--ph-accent);
 }
 
 .widget-frame:hover .mini-btn {
@@ -1041,4 +1067,55 @@ body,
   flex-direction: column;
   align-items: flex-start;
   gap: 6px;
+}
+
+.acp-target-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: var(--ph-radius-sm);
+  background: var(--ph-surface-elevated);
+  border: 1px solid color-mix(in srgb, var(--ph-accent) 36%, var(--ph-border));
+}
+
+.acp-target-meta {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.acp-target-badge {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--ph-accent-soft);
+  color: var(--ph-accent);
+  white-space: nowrap;
+}
+
+.acp-target-name {
+  font-size: var(--ph-text-sm);
+  color: var(--ph-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.acp-target-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.acp-target-id {
+  font-family: var(--ph-font-mono);
+  font-size: var(--ph-text-xs);
+  color: var(--ph-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

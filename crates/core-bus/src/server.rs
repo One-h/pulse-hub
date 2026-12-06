@@ -11,6 +11,7 @@ use serde_json::{json, Value};
 use std::net::SocketAddr;
 use tokio::net::TcpListener;
 use tracing::info;
+use widget_pkg::WidgetVerifyResult;
 
 #[derive(Clone)]
 pub struct BusServerState {
@@ -92,13 +93,46 @@ async fn ws_handler(
     ws.on_upgrade(move |socket| handle_ws_socket(socket, state.bus))
 }
 
+struct WsClientGuard {
+    bus: EventBus,
+}
+
+impl Drop for WsClientGuard {
+    fn drop(&mut self) {
+        self.bus.verify_broker().decrement_clients();
+    }
+}
+
 async fn handle_ws_socket(socket: WebSocket, bus: EventBus) {
+    bus.verify_broker().increment_clients();
+    let _client_guard = WsClientGuard { bus: bus.clone() };
+
     let (mut sender, mut receiver) = socket.split();
     let mut rx = bus.subscribe();
+    let mut verify_rx = bus.verify_broker().subscribe_requests();
 
     let send_task = tokio::spawn(async move {
-        while let Ok(event) = rx.recv().await {
-            if let Ok(text) = serde_json::to_string(&event) {
+        loop {
+            let outbound: Option<String> = tokio::select! {
+                res = rx.recv() => match res {
+                    Ok(event) => serde_json::to_string(&event).ok(),
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                    Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                },
+                res = verify_rx.recv() => match res {
+                    Ok(req) => serde_json::to_string(&json!({
+                        "type": "widget.verify.request",
+                        "requestId": req.request_id,
+                        "package": req.package,
+                        "sampleEvent": req.sample_event,
+                        "sampleState": req.sample_state,
+                        "sampleConfig": req.sample_config,
+                    })).ok(),
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                    Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                },
+            };
+            if let Some(text) = outbound {
                 if sender.send(Message::Text(text.into())).await.is_err() {
                     break;
                 }
@@ -109,6 +143,18 @@ async fn handle_ws_socket(socket: WebSocket, bus: EventBus) {
     while let Some(Ok(msg)) = receiver.next().await {
         if let Message::Text(text) = msg {
             if let Ok(val) = serde_json::from_str::<Value>(&text) {
+                if val.get("type").and_then(Value::as_str) == Some("widget.verify.result") {
+                    if let (Some(req_id), Some(result_val)) = (
+                        val.get("requestId").and_then(Value::as_str),
+                        val.get("result").cloned(),
+                    ) {
+                        if let Ok(result) = serde_json::from_value::<WidgetVerifyResult>(result_val)
+                        {
+                            bus.verify_broker().complete_request(req_id, result).await;
+                        }
+                    }
+                    continue;
+                }
                 if let (Some(topic), Some(payload)) = (
                     val.get("topic").and_then(Value::as_str),
                     val.get("payload").cloned(),

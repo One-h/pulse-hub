@@ -1,9 +1,46 @@
+import type { RendererKind } from '../generated/protocol';
+
 export interface DetectedAcpAgent {
   id: string;
   label: string;
   command: string;
   args: string[];
   installed: boolean;
+}
+
+export interface TargetWidgetContext {
+  widgetId: string;
+  name: string;
+  renderer: RendererKind;
+  topics?: string[];
+}
+
+export function buildTargetedAgentPrompt(
+  instruction: string,
+  target: TargetWidgetContext | null,
+): string {
+  const trimmed = instruction.trim();
+  if (!target) {
+    return trimmed;
+  }
+  const topicsLine =
+    target.topics && target.topics.length > 0
+      ? `\n- topics: ${target.topics.join(', ')}`
+      : '';
+  return [
+    '[Pulse Hub Target Widget Context]',
+    `- widgetId: ${target.widgetId}`,
+    `- name: ${target.name}`,
+    `- renderer: ${target.renderer}${topicsLine}`,
+    '',
+    'Modify ONLY this target widget unless asked otherwise:',
+    `1. Call MCP \`widget.read\` with \`{"id":"${target.widgetId}"}\` to inspect the current manifest, logicJs, viewJs, and state.`,
+    '2. Apply the requested modification cleanly while preserving manifest permissions and design token styling.',
+    '3. Call MCP `widget.verify` with the updated `package` to verify static rules and live 1-frame frontend sandbox execution (`passed: true`, `frameDurationMs <= 8`). If `runtimeError` is returned, fix the code and re-verify.',
+    '4. Call MCP `widget.write` with the verified `package` to hot-update the widget on the canvas.',
+    '',
+    `User request: ${trimmed}`,
+  ].join('\n');
 }
 
 export interface AgentPreference {

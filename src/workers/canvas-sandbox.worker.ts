@@ -39,7 +39,18 @@ interface SnapshotMsg {
   type: 'snapshot';
 }
 
-type InboundMsg = InitMsg | StateMsg | VisibilityMsg | PingMsg | SnapshotMsg | TokensMsg;
+interface VerifyOnceMsg {
+  type: 'verify-once';
+  canvas?: OffscreenCanvas;
+  code: string;
+  width: number;
+  height: number;
+  dpr: number;
+  state: Record<string, unknown>;
+  tokens: DesignTokens;
+}
+
+type InboundMsg = InitMsg | StateMsg | VisibilityMsg | PingMsg | SnapshotMsg | TokensMsg | VerifyOnceMsg;
 
 const g = self as unknown as Record<string, unknown>;
 for (const name of [
@@ -61,6 +72,9 @@ for (const name of [
     // Ignore locked globals
   }
 }
+
+Object.freeze(Object.prototype);
+Object.freeze(Array.prototype);
 
 let offscreenCanvas: OffscreenCanvas | null = null;
 let ctx: OffscreenCanvasRenderingContext2D | null = null;
@@ -97,8 +111,9 @@ function compileView(code: string): {
   render: NonNullable<typeof renderFn>;
 } {
   const transformed = code
-    .replace(/export\s+function\s+setup/g, 'function setup')
-    .replace(/export\s+function\s+render/g, 'function render');
+    .replace(/\bexport\s+default\s+function\s+(setup|render)\b/g, 'function $1')
+    .replace(/\bexport\s+function\s+(setup|render)\b/g, 'function $1')
+    .replace(/\bexport\s+(?:const|let|var)\s+(setup|render)\s*=/g, 'var $1 =');
   const factory = new Function(
     'fetch',
     'XMLHttpRequest',
@@ -186,6 +201,51 @@ self.onmessage = (ev: MessageEvent<InboundMsg>) => {
     if (offscreenCanvas && typeof offscreenCanvas.transferToImageBitmap === 'function') {
       const bitmap = offscreenCanvas.transferToImageBitmap();
       self.postMessage({ type: 'snapshot', bitmap }, [bitmap]);
+    }
+    return;
+  }
+
+  if (msg.type === 'verify-once') {
+    try {
+      const dpr = msg.dpr || 1;
+      const targetCanvas =
+        msg.canvas ?? new OffscreenCanvas(Math.round(msg.width * dpr), Math.round(msg.height * dpr));
+      targetCanvas.width = Math.round(msg.width * dpr);
+      targetCanvas.height = Math.round(msg.height * dpr);
+      const verifyCtx = targetCanvas.getContext('2d');
+      if (!verifyCtx) {
+        throw new Error('OffscreenCanvas 2d context unavailable');
+      }
+      verifyCtx.scale(dpr, dpr);
+      const verifyMeta = {
+        width: msg.width,
+        height: msg.height,
+        dpr,
+        theme: msg.tokens?.id ?? 'obsidian',
+        tokens: msg.tokens ?? THEMES.obsidian,
+      };
+      const verifyState = msg.state ?? {};
+      const compiled = compileView(msg.code);
+      compiled.setup?.(verifyCtx, verifyState, verifyMeta);
+
+      const t0 = performance.now();
+      const needsNextFrame = Boolean(compiled.render(verifyCtx, verifyState, 16.6, verifyMeta));
+      const frameDurationMs = performance.now() - t0;
+
+      self.postMessage({
+        type: 'verify-result',
+        ok: true,
+        frameDurationMs,
+        needsNextFrame,
+      });
+    } catch (err) {
+      self.postMessage({
+        type: 'verify-result',
+        ok: false,
+        frameDurationMs: 0,
+        error: err instanceof Error ? err.message : String(err),
+        stack: err instanceof Error ? err.stack : undefined,
+      });
     }
     return;
   }
