@@ -113,6 +113,7 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
 
   useEffect(() => {
     if (!('__TAURI_INTERNALS__' in window)) return;
+    let disposed = false;
     let unlisten: (() => void) | null = null;
     void listen<AcpEventPayload>('acp-event', (ev) => {
       const payload = ev.payload;
@@ -133,9 +134,14 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
         setMessages((prev) => [...prev, { role: 'system', text: `错误：${payload.message}` }]);
       }
     }).then((fn) => {
-      unlisten = fn;
+      if (disposed) {
+        fn();
+      } else {
+        unlisten = fn;
+      }
     });
     return () => {
+      disposed = true;
       unlisten?.();
     };
   }, []);
