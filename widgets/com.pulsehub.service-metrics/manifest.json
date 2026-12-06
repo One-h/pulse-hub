@@ -17,8 +17,39 @@
     }
   ],
   "permissions": {
-    "network": []
+    "network": ["127.0.0.1:4820"]
   },
-  "configSchema": {},
-  "actions": []
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "serviceTitle": {
+        "type": "string",
+        "title": "节点显示名称",
+        "default": "Host System"
+      },
+      "showCores": {
+        "type": "boolean",
+        "title": "显示 CPU 核心数",
+        "default": true
+      }
+    }
+  },
+  "actions": [
+    {
+      "id": "bus-health",
+      "label": "总线探活",
+      "type": "http_webhook",
+      "url": "http://127.0.0.1:4820/api/v1/health",
+      "method": "GET",
+      "requiresConfirm": false
+    },
+    {
+      "id": "deep-probe",
+      "label": "重置采样",
+      "type": "http_webhook",
+      "url": "http://127.0.0.1:4820/api/v1/health?action=reset",
+      "method": "GET",
+      "requiresConfirm": true
+    }
+  ]
 }

@@ -19,6 +19,28 @@
   "permissions": {
     "network": []
   },
-  "configSchema": {},
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "warnThreshold": {
+        "type": "number",
+        "title": "告警阈值 (%)",
+        "description": "CPU 达到该阈值时切换为告警脉冲色",
+        "default": 80,
+        "minimum": 10,
+        "maximum": 100
+      },
+      "showGrid": {
+        "type": "boolean",
+        "title": "显示背景参考线",
+        "default": true
+      },
+      "label": {
+        "type": "string",
+        "title": "指标标题",
+        "default": "LOCAL CPU · NATIVE"
+      }
+    }
+  },
   "actions": []
 }

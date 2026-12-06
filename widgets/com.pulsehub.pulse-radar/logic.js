@@ -1,16 +1,33 @@
-export function onEvent(event, state) {
+export function onEvent(event, state, config = {}) {
   const history = Array.isArray(state.history) ? state.history.slice(-24) : [];
   const val =
     typeof event.payload?.cpuPercent === 'number'
       ? event.payload.cpuPercent
       : typeof event.payload?.value === 'number'
         ? event.payload.value
-        : 0;
-  history.push(val);
+        : typeof state.value === 'number'
+          ? state.value
+          : 0;
+  if (event.source !== 'ui:config' || history.length === 0) {
+    history.push(val);
+  }
+  const warnThreshold =
+    typeof config.warnThreshold === 'number' && Number.isFinite(config.warnThreshold)
+      ? config.warnThreshold
+      : 80;
+  const showGrid = config.showGrid !== false;
+  const customLabel =
+    typeof config.label === 'string' && config.label.trim().length > 0
+      ? config.label.trim()
+      : null;
+  const isAlert = val >= warnThreshold || event.payload?.status === 'error';
+
   return {
-    title: event.topic === 'system.pulse' ? 'LOCAL CPU · NATIVE' : event.topic,
+    title: customLabel || (event.topic === 'system.pulse' ? 'LOCAL CPU · NATIVE' : event.topic),
     value: val,
-    status: event.payload?.status || (val >= 80 ? 'error' : 'ok'),
+    status: isAlert ? 'error' : 'ok',
+    warnThreshold,
+    showGrid,
     history,
     updatedAt: event.ts,
   };

@@ -69,7 +69,7 @@ fn bundled_starter_widgets() -> Vec<(WidgetPackage, CanvasLayoutItem)> {
             CanvasLayoutItem {
                 widget_id: "com.pulsehub.pulse-radar".into(),
                 x: 60.0,
-                y: 80.0,
+                y: 120.0,
                 w: 340,
                 h: 200,
                 visible: true,
@@ -81,7 +81,7 @@ fn bundled_starter_widgets() -> Vec<(WidgetPackage, CanvasLayoutItem)> {
             CanvasLayoutItem {
                 widget_id: "com.pulsehub.service-metrics".into(),
                 x: 440.0,
-                y: 80.0,
+                y: 120.0,
                 w: 300,
                 h: 180,
                 visible: true,
@@ -212,5 +212,20 @@ pub fn init_app_context() -> AppContext {
         },
         widgets_dir,
         export_dir,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::bundled_starter_widgets;
+
+    #[test]
+    fn bundled_starter_widgets_pass_manifest_and_sandbox_validation() {
+        let starters = bundled_starter_widgets();
+        assert_eq!(starters.len(), 2);
+        for (pkg, layout) in starters {
+            pkg.validate().expect("valid bundled starter widget");
+            assert!(layout.w > 0 && layout.h > 0);
+        }
     }
 }

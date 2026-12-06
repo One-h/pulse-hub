@@ -2,13 +2,13 @@ use crate::state::{
     remove_widget_from_disk, write_widget_to_disk, AcpConnectArgs, AcpStatusDto, ActiveAcpSession,
     AppContext, RuntimeInfo, WidgetBundleDto,
 };
-use core_bus::EventBus;
+use core_bus::{ActionExecutionResult, EventBus};
 use core_protocol::{detect_available_agents, AcpAgentConfig, AcpClient, DetectedAcpAgent};
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::time::Instant;
 use tauri::{Emitter, State};
-use widget_pkg::{CanvasLayoutItem, WidgetPackage};
+use widget_pkg::{CanvasLayoutItem, WidgetConfigRecord, WidgetPackage};
 
 #[tauri::command]
 pub fn get_runtime_info(ctx: State<'_, AppContext>) -> RuntimeInfo {
@@ -30,10 +30,16 @@ pub fn list_widgets_with_state(ctx: State<'_, AppContext>) -> Result<Vec<WidgetB
             .iter()
             .find(|l| l.widget_id == pkg.manifest.id)
             .cloned();
+        let config = ctx
+            .bus
+            .store()
+            .get_widget_config(&pkg.manifest.id)
+            .map_err(|e| e.to_string())?;
         out.push(WidgetBundleDto {
             package: pkg,
             state,
             layout,
+            config,
         });
     }
     Ok(out)
@@ -52,7 +58,44 @@ pub fn save_widget_state(
 }
 
 #[tauri::command]
+pub fn save_widget_config(
+    ctx: State<'_, AppContext>,
+    widget_id: String,
+    config: Value,
+) -> Result<WidgetConfigRecord, String> {
+    if !config.is_object() {
+        return Err("widget config must be a JSON object".into());
+    }
+    let now = EventBus::now_ms();
+    ctx.bus
+        .store()
+        .save_widget_config(&widget_id, &config, now)
+        .map_err(|e| e.to_string())?;
+    Ok(WidgetConfigRecord {
+        widget_id,
+        config,
+        updated_at: now,
+    })
+}
+
+#[tauri::command]
+pub async fn execute_widget_action(
+    ctx: State<'_, AppContext>,
+    widget_id: String,
+    action_id: String,
+    confirmed: bool,
+) -> Result<ActionExecutionResult, String> {
+    ctx.bus
+        .execute_widget_action(&widget_id, &action_id, confirmed)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub fn save_layout(ctx: State<'_, AppContext>, item: CanvasLayoutItem) -> Result<(), String> {
+    if item.w == 0 || item.h == 0 {
+        return Err("layout width and height must be > 0".into());
+    }
     ctx.bus
         .store()
         .upsert_layout(&item)

@@ -11,10 +11,10 @@ export interface DataSourceSpec {
   id: string;
   type: string;
   url?: string;
-  method: string;
+  method?: string;
   intervalSec: number;
   topic: string;
-  headers: Record<string, string>;
+  headers?: Record<string, string>;
   metrics?: string[];
   command?: string | null;
   args?: string[];
@@ -26,8 +26,10 @@ export interface ActionSpec {
   label: string;
   type: string;
   url: string;
-  method: string;
-  requiresConfirm: boolean;
+  method?: string;
+  requiresConfirm?: boolean;
+  headers?: Record<string, string>;
+  body?: unknown;
 }
 
 export interface WidgetPermissions {
@@ -79,6 +81,21 @@ export interface WidgetStateRecord {
   updatedAt: number;
 }
 
+export interface WidgetConfigRecord {
+  widgetId: string;
+  config: Record<string, unknown>;
+  updatedAt: number;
+}
+
+export interface ActionExecutionResult {
+  widgetId: string;
+  actionId: string;
+  label: string;
+  status: number;
+  ok: boolean;
+  response: unknown;
+}
+
 export interface RuntimeInfo {
   baseUrl: string;
   wsUrl: string;
@@ -90,4 +107,5 @@ export interface WidgetBundleDto {
   package: WidgetPackage;
   state?: WidgetStateRecord | null;
   layout?: CanvasLayoutItem | null;
+  config?: WidgetConfigRecord | null;
 }

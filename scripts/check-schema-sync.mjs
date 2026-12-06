@@ -9,6 +9,7 @@ const requiredSchemas = [
   'bus-event.schema.json',
   'canvas-layout-item.schema.json',
   'widget-state-record.schema.json',
+  'widget-config-record.schema.json',
 ];
 
 for (const file of requiredSchemas) {
@@ -37,6 +38,8 @@ for (const iface of [
   'BusEvent',
   'CanvasLayoutItem',
   'WidgetStateRecord',
+  'WidgetConfigRecord',
+  'ActionExecutionResult',
 ]) {
   if (!tsContent.includes(`export interface ${iface}`)) {
     console.error(`src/generated/protocol.ts is missing interface ${iface}`);
@@ -44,4 +47,4 @@ for (const iface of [
   }
 }
 
-console.log('Schema sync check passed (5 schemas + TypeScript protocol types verified).');
+console.log('Schema sync check passed (6 schemas + TypeScript protocol types verified).');

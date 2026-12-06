@@ -1,7 +1,10 @@
 use schemars::schema_for;
 use std::fs;
 use std::path::PathBuf;
-use widget_pkg::{BusEvent, CanvasLayoutItem, WidgetManifest, WidgetPackage, WidgetStateRecord};
+use widget_pkg::{
+    BusEvent, CanvasLayoutItem, WidgetConfigRecord, WidgetManifest, WidgetPackage,
+    WidgetStateRecord,
+};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let out_dir = std::env::args()
@@ -32,12 +35,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "widget-state-record.schema.json",
             serde_json::to_string_pretty(&schema_for!(WidgetStateRecord))?,
         ),
+        (
+            "widget-config-record.schema.json",
+            serde_json::to_string_pretty(&schema_for!(WidgetConfigRecord))?,
+        ),
     ];
 
-    for (name, content) in schemas {
+    for (name, content) in &schemas {
         fs::write(out_dir.join(name), format!("{content}\n"))?;
     }
 
-    println!("Exported {} schemas to {}", 5, out_dir.display());
+    println!(
+        "Exported {} schemas to {}",
+        schemas.len(),
+        out_dir.display()
+    );
     Ok(())
 }

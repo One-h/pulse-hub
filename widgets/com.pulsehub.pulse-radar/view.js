@@ -15,7 +15,9 @@ export function render(ctx, state, dt, meta) {
   const bg = state?.overrideBg || c.surface || '#13151a';
   const value = typeof state?.value === 'number' ? state.value : 0;
   const history = Array.isArray(state?.history) ? state.history : [0];
-  const isAlert = state?.status === 'error' || value >= 80;
+  const warnThreshold = typeof state?.warnThreshold === 'number' ? state.warnThreshold : 80;
+  const showGrid = state?.showGrid !== false;
+  const isAlert = state?.status === 'error' || value >= warnThreshold;
   const accent = state?.overrideAccent || (isAlert ? c.danger || '#fb7185' : c.accent || '#7c8cf8');
   const textPrimary = c.textPrimary || '#f3f4f6';
   const textMuted = c.textSecondary || '#9ca3af';
@@ -27,20 +29,36 @@ export function render(ctx, state, dt, meta) {
 
   phase = Math.min(1, phase + dt * 0.0018);
 
-  ctx.strokeStyle = gridColor;
-  ctx.lineWidth = 1;
-  for (let i = 1; i <= 2; i++) {
-    const gy = height - pad - ((height - 84) * i) / 3;
-    ctx.beginPath();
-    ctx.moveTo(pad, gy);
-    ctx.lineTo(width - pad, gy);
-    ctx.stroke();
+  if (showGrid) {
+    ctx.strokeStyle = gridColor;
+    ctx.lineWidth = 1;
+    for (let i = 1; i <= 2; i++) {
+      const gy = height - pad - ((height - 84) * i) / 3;
+      ctx.beginPath();
+      ctx.moveTo(pad, gy);
+      ctx.lineTo(width - pad, gy);
+      ctx.stroke();
+    }
   }
 
   const plotLeft = pad;
   const plotRight = width - pad;
   const plotBottom = height - pad - 4;
   const plotHeight = Math.max(40, height - 88);
+
+  const clampedThreshold = Math.min(100, Math.max(0, warnThreshold));
+  const thresholdY = plotBottom - (clampedThreshold / 100) * plotHeight;
+  ctx.save();
+  ctx.strokeStyle = isAlert ? accent : (c.warning || '#fbbf24');
+  ctx.globalAlpha = isAlert ? 0.55 : 0.35;
+  ctx.lineWidth = 1;
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath();
+  ctx.moveTo(plotLeft, thresholdY);
+  ctx.lineTo(plotRight, thresholdY);
+  ctx.stroke();
+  ctx.restore();
+
   const pts = history.map((v, i) => ({
     x: plotLeft + (i / Math.max(1, history.length - 1)) * (plotRight - plotLeft),
     y: plotBottom - (Math.min(100, Math.max(0, v)) / 100) * plotHeight,

@@ -33,6 +33,8 @@ fn main() {
             commands::get_runtime_info,
             commands::list_widgets_with_state,
             commands::save_widget_state,
+            commands::save_widget_config,
+            commands::execute_widget_action,
             commands::save_layout,
             commands::install_widget_package,
             commands::export_widget_package,

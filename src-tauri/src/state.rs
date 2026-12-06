@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 use tokio::sync::Mutex as AsyncMutex;
-use widget_pkg::{CanvasLayoutItem, WidgetPackage, WidgetStateRecord};
+use widget_pkg::{CanvasLayoutItem, WidgetConfigRecord, WidgetPackage, WidgetStateRecord};
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -22,6 +22,7 @@ pub struct WidgetBundleDto {
     pub package: WidgetPackage,
     pub state: Option<WidgetStateRecord>,
     pub layout: Option<CanvasLayoutItem>,
+    pub config: Option<WidgetConfigRecord>,
 }
 
 pub struct ActiveAcpSession {
