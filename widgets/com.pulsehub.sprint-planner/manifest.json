@@ -27,10 +27,12 @@
       },
       "overrideBg": {
         "type": "string",
+        "format": "color",
         "title": "背景色覆盖"
       },
       "overrideAccent": {
         "type": "string",
+        "format": "color",
         "title": "强调色覆盖"
       }
     }

@@ -119,6 +119,23 @@ export function buildSampleEventsForWidget(widgetId: string, ts = Date.now()): B
         },
       ];
 
+    case 'com.pulsehub.github-repo':
+      return [
+        {
+          topic: 'dev.github',
+          payload: {
+            full_name: 'One-h/pulse-hub',
+            stargazers_count: 1284,
+            open_issues_count: 7,
+            forks_count: 96,
+            default_branch: 'main',
+            language: 'Rust / TypeScript',
+          },
+          ts,
+          source: 'preview:http_poll',
+        },
+      ];
+
     case 'com.pulsehub.webhook-alerts':
       return [
         {

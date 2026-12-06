@@ -31,12 +31,12 @@ my-widget/
     {
       "id": "ollama-ps",
       "type": "http_poll",
-      "url": "http://127.0.0.1:11434/api/ps",
+      "url": "http://127.0.0.1:11434/api/ps?model={{config:modelFilter}}",
       "method": "GET",
-      "intervalSec": 10,
+      "intervalSec": "{{config:pollIntervalSec}}",
       "topic": "system.gpu",
       "headers": {
-        "Authorization": "Bearer {{secret:ollama_token}}"
+        "Authorization": "Bearer {{config:apiToken}}"
       }
     }
   ],
@@ -45,8 +45,31 @@ my-widget/
   },
   "configSchema": {
     "type": "object",
+    "required": ["modelFilter", "apiToken"],
     "properties": {
-      "warnThreshold": { "type": "number", "default": 80 }
+      "modelFilter": {
+        "type": "string",
+        "title": "模型筛选",
+        "description": "按名称前缀过滤本地推理实例",
+        "enum": ["all", "qwen", "llama"],
+        "default": "all"
+      },
+      "apiToken": {
+        "type": "string",
+        "format": "secret",
+        "title": "本地网关密钥",
+        "description": "关联本地 AES-256-GCM 密钥库（仅写入密钥名，前端不可回读明文）"
+      },
+      "pollIntervalSec": {
+        "type": "integer",
+        "title": "刷新周期 (秒)",
+        "default": 10,
+        "minimum": 2,
+        "maximum": 3600
+      },
+      "warnThreshold": { "type": "number", "default": 80, "minimum": 10, "maximum": 100 },
+      "overrideBg": { "type": "string", "format": "color", "title": "背景色覆盖" },
+      "overrideAccent": { "type": "string", "format": "color", "title": "强调色覆盖" }
     }
   },
   "actions": [
@@ -68,6 +91,28 @@ my-widget/
   2. `system_metrics`：底座原生跨平台采集（`metrics: ["cpu", "memory"]`），无需网络权限、零额外进程。
   3. `local_command`：静态声明固定 `command` + `args` 数组（不经 `sh -c`，禁止 `sh`/`bash`/`zsh`/`powershell` 等原始 Shell 解释器，单次执行 5 秒超时），必须在 `permissions.commands` 显式声明并在导入安装时高亮提示用户批准。
 - `{{secret:<key>}}` 仅由 Rust 代理层从本地 AES-256-GCM 加密的 SQLite 密钥表解密替换注入，永不暴露给前端。
+
+#### 1.1.1 `configSchema` 引擎与 `{{config:<key>}}` 数据源模板规范
+
+1. **数据源模板 `{{config:<key>}}` 能力与边界**：
+   - 允许在 `manifest.sources` 的以下字段引用 `{{config:<key>}}`（解析时自动将持久化配置与 `configSchema.properties[*].default` 合并）：
+     - `http_poll.url`：仅允许替换**路径与查询参数**；静态校验与运行时校验双重禁止在 `scheme`、`userinfo`、`host`、`port` 出现模板占位符，且解析前后 URL 的 `scheme`/`host`/`port`/`username`/`password` 必须严格一致并满足 `permissions.network` 白名单（禁止通过配置值篡改目标域名或绕过白名单）。
+     - `http_poll.headers`：支持普通 `{{config:<key>}}`、`{{secret:<key>}}`、`{{secret:{{config:<key>}}}}` 以及直接引用 `format: "secret"` 的 `{{config:<key>}}`（采用单遍 Token 扫描，防止普通配置值注入 `{{secret:...}}` 产生二次越权解密）。
+     - `local_command.args`：支持在固定命令参数数组中按单参数元素安全替换 `{{config:<key>}}`（不经过 Shell；禁止引用 `format: "secret"` 或 `{{secret:...}}`，禁止 `\r`/`\n`/`\0` 控制字符）。
+     - `intervalSec`：支持正整数（`>= 1`）或单一模板字符串 `"{{config:<key>}}"`（解析结果必须为 `>= 1` 的整数）。
+   - 用户保存配置后，Rust `core-bus`（`EventBus::update_widget_config`）自动执行 Schema 校验、SQLite 持久化，并**热重启**该卡片全部 Pull / `local_command` / `system_metrics` 调度器立即生效。
+
+2. **必填校验与「待配置」引导态（Setup State）**：
+   - 支持 JSON Schema 标准 `required: string[]`；配置弹窗对必填项标注红色 `*` 并在提交前强制校验。
+   - 若卡片存在未填写的必填项（或必填的 `format: "secret"` 密钥尚不存在于本地密钥库），Rust 底座暂不启动对应数据源，画布渲染清晰的「需完成配置」引导状态卡片与一键配置按钮（不启动前端 Worker 沙箱，维持 0 FPS）；用户填写并保存后自动热激活数据源与渲染器。
+
+3. **丰富表单控件与分层展示**：
+   - `enum`：渲染为下拉选择框并校验枚举合法性。
+   - `minimum` / `maximum`（及 `type: "integer"`）：数字范围与整数校验、输入约束与区间提示。
+   - `format: "color"`：渲染为颜色选择器 + CSS 安全色值输入与清除控制（拦截 `url(...)`、`expression(...)` 等危险值）。
+   - `format: "secret"`：直接关联本地 AES-256-GCM 加密密钥库，支持在卡片配置弹窗中选择已有密钥名或加密写入新密钥；`widget_configs` 仅保存**密钥名**，前端与 `logic.js` 不可回读明文，且禁止将该字段注入 URL 或 `local_command.args`。
+   - `description`：固定展示于输入控件下方作为参数说明提示。
+   - **外观覆盖折叠区**：`overrideBg`、`overrideAccent`、`overrideBorder`、`overrideText`、`overrideTrack` 等视觉覆盖字段自动归类到底部默认折叠的「外观覆盖」区块，主表单聚焦业务核心参数。
 
 ### 1.2 `logic.js` 契约（前端 Logic Worker）
 

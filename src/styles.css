@@ -2570,9 +2570,15 @@ html.glass-mode #root {
 }
 
 /* Widget Config Form & Action Confirm Modals */
-.widget-config-modal,
+.widget-config-modal {
+  width: 480px;
+  max-width: calc(100vw - 32px);
+  max-height: 88vh;
+}
+
 .action-confirm-modal {
   width: 440px;
+  max-width: calc(100vw - 32px);
 }
 
 .config-form {
@@ -2584,16 +2590,18 @@ html.glass-mode #root {
 .config-field-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  max-height: 52vh;
+  gap: 8px;
+  max-height: 60vh;
   overflow-y: auto;
+  padding-right: 2px;
 }
 
 .config-field-card {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 10px 12px;
+  flex-shrink: 0;
+  gap: 5px;
+  padding: 9px 11px;
   border-radius: var(--ph-radius-sm);
   background: var(--ph-surface-elevated);
   border: 1px solid var(--ph-border);
@@ -2647,6 +2655,266 @@ html.glass-mode #root {
 .config-field-error {
   font-size: var(--ph-text-xs);
   color: var(--ph-danger);
+}
+
+.config-field-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.config-range-pill,
+.config-secret-pill {
+  font-family: var(--ph-font-mono);
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--ph-border);
+  background: var(--ph-surface);
+  color: var(--ph-text-secondary);
+}
+
+.config-secret-pill.ok {
+  color: var(--ph-success);
+  background: color-mix(in srgb, var(--ph-success) 14%, transparent);
+  border-color: color-mix(in srgb, var(--ph-success) 35%, transparent);
+}
+
+.config-secret-pill.warn {
+  color: var(--ph-warning);
+  background: color-mix(in srgb, var(--ph-warning) 14%, transparent);
+  border-color: color-mix(in srgb, var(--ph-warning) 35%, transparent);
+}
+
+.config-color-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.config-color-swatch {
+  width: 36px;
+  height: 34px;
+  padding: 2px;
+  border-radius: var(--ph-radius-sm);
+  border: 1px solid var(--ph-border-strong);
+  background: var(--ph-canvas-bg);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.config-color-text {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--ph-font-mono);
+}
+
+.config-clear-btn {
+  padding: 6px 10px;
+  font-size: var(--ph-text-xs);
+  flex-shrink: 0;
+}
+
+.config-secret-control {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.config-secret-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.config-secret-row .config-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.config-secret-toggle-btn {
+  flex-shrink: 0;
+  padding: 7px 10px;
+  font-size: var(--ph-text-xs);
+}
+
+.config-secret-create {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 10px;
+  border-radius: var(--ph-radius-sm);
+  border: 1px dashed var(--ph-border-strong);
+  background: var(--ph-surface);
+}
+
+.config-secret-value-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.config-secret-value-row .config-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.config-secret-save-btn {
+  flex-shrink: 0;
+  padding: 7px 12px;
+  font-size: var(--ph-text-xs);
+}
+
+.config-appearance-section {
+  flex-shrink: 0;
+  border-radius: var(--ph-radius-sm);
+  border: 1px solid var(--ph-border);
+  background: var(--ph-surface);
+  overflow: hidden;
+}
+
+.config-appearance-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  border: none;
+  background: transparent;
+  color: var(--ph-text-primary);
+  font-size: var(--ph-text-sm);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.config-appearance-toggle:hover {
+  background: var(--ph-surface-elevated);
+}
+
+.config-appearance-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.config-appearance-count {
+  font-family: var(--ph-font-mono);
+  font-size: 10px;
+  color: var(--ph-text-muted);
+}
+
+.config-appearance-chevron {
+  color: var(--ph-text-secondary);
+  font-size: var(--ph-text-xs);
+}
+
+.config-appearance-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 10px 10px;
+}
+
+/* Canvas Widget Setup State (required config pending) */
+.widget-frame-needs-setup {
+  border-color: color-mix(in srgb, var(--ph-warning) 55%, var(--ph-border));
+}
+
+.mini-btn-config-pending {
+  opacity: 1;
+  color: var(--ph-warning);
+}
+
+.widget-setup-card {
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 6px;
+  overflow-y: auto;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ph-warning) 6%, var(--ph-surface)) 0%,
+    var(--ph-surface) 100%
+  );
+}
+
+.widget-setup-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.widget-setup-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--ph-warning);
+  background: color-mix(in srgb, var(--ph-warning) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ph-warning) 40%, transparent);
+}
+
+.widget-setup-paused-tag {
+  font-family: var(--ph-font-mono);
+  font-size: 10px;
+  color: var(--ph-text-muted);
+}
+
+.widget-setup-title {
+  font-size: var(--ph-text-md);
+  font-weight: 600;
+  color: var(--ph-text-primary);
+}
+
+.widget-setup-desc {
+  margin: 0;
+  font-size: var(--ph-text-xs);
+  color: var(--ph-text-secondary);
+  line-height: 1.45;
+}
+
+.widget-setup-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.widget-setup-field-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: var(--ph-radius-sm);
+  background: var(--ph-surface-elevated);
+  border: 1px solid var(--ph-border-strong);
+  font-size: var(--ph-text-xs);
+}
+
+.widget-setup-field-name {
+  color: var(--ph-text-primary);
+  font-weight: 500;
+}
+
+.widget-setup-field-key {
+  font-family: var(--ph-font-mono);
+  font-size: 10px;
+  color: var(--ph-warning);
+}
+
+.widget-setup-btn {
+  margin-top: auto;
+  align-self: flex-start;
+  padding: 6px 12px;
+  font-size: var(--ph-text-xs);
 }
 
 .config-toggle-row {
