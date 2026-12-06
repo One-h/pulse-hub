@@ -149,6 +149,23 @@ export function buildSampleEventsForWidget(widgetId: string, ts = Date.now()): B
         },
       ];
 
+    case 'com.pulsehub.ops-cockpit':
+      return [
+        {
+          topic: 'ops.cockpit',
+          payload: {
+            cpuPercent: 31.4,
+            memoryUsedMb: 11264,
+            memoryTotalMb: 16384,
+            memoryPercent: 68.8,
+            latencyMs: 18,
+            rps: 608,
+          },
+          ts,
+          source: 'preview:system_metrics',
+        },
+      ];
+
     default:
       return [];
   }

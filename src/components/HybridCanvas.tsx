@@ -40,6 +40,7 @@ interface HybridCanvasProps {
   pulseSignal: PulseSignal | null;
   runningActionKey: string | null;
   onLayoutChange: (item: CanvasLayoutItem, options?: { persist?: boolean }) => void;
+  onUpdateWidgetState?: (widgetId: string, nextState: Record<string, unknown>) => void;
   onSwitchCanvas: (canvasId: string) => void;
   onCreateCanvas: (name: string) => void;
   onOpenConfig: (bundle: WidgetBundleDto) => void;
@@ -63,6 +64,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   pulseSignal,
   runningActionKey,
   onLayoutChange,
+  onUpdateWidgetState,
   onSwitchCanvas,
   onCreateCanvas,
   onOpenConfig,
@@ -395,7 +397,16 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
                 ) : bundle.package.manifest.renderer === 'svg' ? (
                   <SvgCard title={bundle.package.manifest.name} state={widgetState} />
                 ) : (
-                  <SchemaCard title={bundle.package.manifest.name} state={widgetState} />
+                  <SchemaCard
+                    title={bundle.package.manifest.name}
+                    state={widgetState}
+                    permissions={bundle.package.manifest.permissions}
+                    onStateChange={
+                      onUpdateWidgetState
+                        ? (nextState) => onUpdateWidgetState(id, nextState)
+                        : undefined
+                    }
+                  />
                 )}
               </div>
 

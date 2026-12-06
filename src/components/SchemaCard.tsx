@@ -1,62 +1,926 @@
-import React from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import type { WidgetPermissions } from '../generated/protocol';
+import {
+  formatLogEntriesForCopy,
+  inferLogLevelFromMessage,
+  normalizeTone,
+  parseSafeMarkdown,
+  sanitizeOverrideColor,
+  toggleChecklistItemInState,
+  validateImageSource,
+  type BlockPath,
+  type ChecklistBlock,
+  type ChecklistItem,
+  type FeedItem,
+  type GridBlock,
+  type ImageBlock,
+  type KpiBlock,
+  type LogBlock,
+  type LogEntry,
+  type MarkdownBlock,
+  type MarkdownInlineNode,
+  type MetricRow,
+  type ProgressBlock,
+  type RowBlock,
+  type SchemaBlock,
+  type SchemaTone,
+  type SparklineBlock,
+  type StatusGridBlock,
+  type StatusGridItem,
+  type TabItem,
+  type TableBlock,
+  type TableCellObject,
+  type TableCellValue,
+  type TableColumn,
+  type TabsBlock,
+} from './schemaBlocks';
 
-export type SchemaTone = 'success' | 'warning' | 'danger' | 'accent' | 'muted';
-
-interface MetricRow {
-  label: string;
-  value: string;
-  tone?: string;
-}
-
-interface FeedItem {
-  title: string;
-  detail?: string;
-  level?: string;
-  time?: string;
-}
+export type { SchemaTone, SchemaBlock } from './schemaBlocks';
 
 interface SchemaCardProps {
   title: string;
   state: Record<string, unknown>;
+  permissions?: WidgetPermissions;
+  onStateChange?: (nextState: Record<string, unknown>) => void;
 }
 
 type CssVarStyle = React.CSSProperties & Record<`--${string}`, string>;
 
-function normalizeTone(raw: unknown, fallback: SchemaTone = 'success'): SchemaTone {
-  const s = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
-  if (s === 'danger' || s === 'error' || s === 'critical' || s === 'failed' || s === 'alert') {
-    return 'danger';
-  }
-  if (s === 'warning' || s === 'warn' || s === 'degraded' || s.includes('dirty')) {
-    return 'warning';
-  }
-  if (s === 'accent' || s === 'info' || s === 'untracked') {
-    return 'accent';
-  }
-  if (s === 'muted' || s === 'no-repo' || s === 'offline' || s === 'idle') {
-    return 'muted';
-  }
-  if (s === 'success' || s === 'ok' || s === 'healthy' || s === 'clean' || s === 'passed') {
-    return 'success';
-  }
-  return fallback;
+const MAX_BLOCK_DEPTH = 6;
+const EMPTY_PERMISSIONS: WidgetPermissions = { network: [] };
+
+function clampNumber(raw: unknown, min: number, max: number, fallback: number): number {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return fallback;
+  return Math.min(max, Math.max(min, raw));
 }
 
-function pickOverrideColor(raw: unknown): string | undefined {
-  if (typeof raw !== 'string') return undefined;
-  const trimmed = raw.trim();
-  return trimmed.length > 0 ? trimmed : undefined;
+function toneToCssColor(tone: SchemaTone): string {
+  switch (tone) {
+    case 'success':
+      return 'var(--ph-success)';
+    case 'warning':
+      return 'var(--ph-warning)';
+    case 'danger':
+      return 'var(--ph-danger)';
+    case 'muted':
+      return 'var(--ph-text-muted)';
+    case 'accent':
+    default:
+      return 'var(--ph-card-accent, var(--ph-accent))';
+  }
 }
 
-export const SchemaCard: React.FC<SchemaCardProps> = ({ title, state }) => {
-  const displayTitle = typeof state.title === 'string' ? state.title : title;
-  const subtitle = typeof state.subtitle === 'string' ? state.subtitle : null;
-  const badge = typeof state.badge === 'string' ? state.badge : 'ready';
-  const badgeTone = normalizeTone(state.badgeTone ?? badge, 'muted');
-  const footer = typeof state.footer === 'string' ? state.footer : null;
+function isObjectRecord(val: unknown): val is Record<string, unknown> {
+  return Boolean(val) && typeof val === 'object' && !Array.isArray(val);
+}
 
-  const rawMetrics = Array.isArray(state.metrics)
-    ? state.metrics.filter(
+const KpiBlockView: React.FC<{ block: KpiBlock }> = ({ block }) => {
+  const tone = block.tone ? normalizeTone(block.tone, 'accent') : null;
+  const deltaTone = block.deltaTone
+    ? normalizeTone(block.deltaTone, 'accent')
+    : block.delta
+      ? block.delta.trim().startsWith('-')
+        ? 'danger'
+        : block.delta.trim().startsWith('+')
+          ? 'success'
+          : tone ?? 'accent'
+      : null;
+
+  return (
+    <div className="schema-kpi-block">
+      <div className="schema-kpi-top">
+        <span className="schema-kpi-label" title={block.label}>
+          {block.label}
+        </span>
+        {block.delta && deltaTone && (
+          <span className={`schema-kpi-delta schema-tone-${deltaTone}`}>{block.delta}</span>
+        )}
+      </div>
+      <div className="schema-kpi-value-row">
+        <span className={`schema-kpi-value ${tone ? `schema-value-${tone}` : ''}`}>
+          {String(block.value)}
+        </span>
+        {block.unit && <span className="schema-kpi-unit">{block.unit}</span>}
+      </div>
+      {block.hint && (
+        <div className="schema-kpi-hint" title={block.hint}>
+          {block.hint}
+        </div>
+      )}
+    </div>
+  );
+};
+
+const ProgressBlockView: React.FC<{ block: ProgressBlock }> = ({ block }) => {
+  const maxVal = typeof block.max === 'number' && Number.isFinite(block.max) && block.max > 0 ? block.max : 100;
+  const rawVal = typeof block.value === 'number' && Number.isFinite(block.value) ? block.value : 0;
+  const pct = Math.max(0, Math.min(100, (rawVal / maxVal) * 100));
+  const tone = block.tone
+    ? normalizeTone(block.tone, 'accent')
+    : pct >= 90
+      ? 'danger'
+      : pct >= 75
+        ? 'warning'
+        : 'accent';
+
+  const rightTextParts: string[] = [];
+  const detailText = typeof block.detail === 'string' ? block.detail : typeof block.valueLabel === 'string' ? block.valueLabel : '';
+  if (detailText) rightTextParts.push(detailText);
+  if (block.showPercent !== false) {
+    rightTextParts.push(`${Math.round(pct)}%`);
+  }
+
+  return (
+    <div className="schema-progress-block">
+      <div className="schema-progress-header">
+        <span className="schema-progress-label" title={block.label}>
+          {block.label}
+        </span>
+        {rightTextParts.length > 0 && (
+          <span className={`schema-progress-meta ${tone !== 'accent' ? `schema-value-${tone}` : ''}`}>
+            {rightTextParts.join(' · ')}
+          </span>
+        )}
+      </div>
+      <div
+        className="schema-progress-track"
+        role="progressbar"
+        aria-label={block.label}
+        aria-valuemin={0}
+        aria-valuemax={maxVal}
+        aria-valuenow={rawVal}
+      >
+        <div
+          className="schema-progress-fill"
+          style={{
+            width: `${pct}%`,
+            background: toneToCssColor(tone),
+          }}
+        />
+      </div>
+    </div>
+  );
+};
+
+const SparklineBlockView: React.FC<{ block: SparklineBlock }> = ({ block }) => {
+  const values = Array.isArray(block.values)
+    ? block.values.filter((v): v is number => typeof v === 'number' && Number.isFinite(v))
+    : [];
+  const variant = block.variant === 'line' || block.variant === 'bar' ? block.variant : 'area';
+  const tone = normalizeTone(block.tone ?? 'accent', 'accent');
+  const strokeColor = toneToCssColor(tone);
+  const svgHeight = Math.round(clampNumber(block.height, 24, 96, 42));
+  const svgWidth = 200;
+  const padY = 4;
+
+  const summaryValue =
+    block.valueLabel ??
+    (values.length > 0 ? String(values[values.length - 1]) : undefined);
+
+  const computed = useMemo(() => {
+    if (values.length === 0) return null;
+    const rawMin = typeof block.min === 'number' && Number.isFinite(block.min) ? block.min : Math.min(...values);
+    const rawMax = typeof block.max === 'number' && Number.isFinite(block.max) ? block.max : Math.max(...values);
+    const span = rawMax - rawMin;
+    const plotH = Math.max(8, svgHeight - padY * 2);
+
+    const points = values.map((v, idx) => {
+      const x = values.length === 1 ? svgWidth / 2 : (idx / (values.length - 1)) * svgWidth;
+      const norm = span === 0 ? 0.5 : (v - rawMin) / span;
+      const y = padY + plotH - Math.max(0, Math.min(1, norm)) * plotH;
+      return { x, y, v, norm };
+    });
+
+    return { points, rawMin, rawMax, span, plotH };
+  }, [values, block.min, block.max, svgHeight]);
+
+  return (
+    <div className="schema-sparkline-block">
+      {(block.label || summaryValue) && (
+        <div className="schema-sparkline-header">
+          <span className="schema-sparkline-label">{block.label ?? 'Trend'}</span>
+          {summaryValue && (
+            <span className={`schema-sparkline-value schema-value-${tone}`}>{summaryValue}</span>
+          )}
+        </div>
+      )}
+      {!computed ? (
+        <div className="schema-empty">No telemetry points</div>
+      ) : (
+        <svg
+          className="schema-sparkline-svg"
+          viewBox={`0 0 ${svgWidth} ${svgHeight}`}
+          style={{ height: svgHeight }}
+          preserveAspectRatio="none"
+          role="img"
+          aria-label={block.label ?? 'Sparkline chart'}
+        >
+          {variant === 'bar' ? (
+            computed.points.map((pt, idx) => {
+              const step = svgWidth / Math.max(1, computed.points.length);
+              const barW = Math.max(2, step * 0.68);
+              const x = idx * step + (step - barW) / 2;
+              const barH = Math.max(2, pt.norm * computed.plotH);
+              const y = svgHeight - padY - barH;
+              return (
+                <rect
+                  key={idx}
+                  x={x.toFixed(2)}
+                  y={y.toFixed(2)}
+                  width={barW.toFixed(2)}
+                  height={barH.toFixed(2)}
+                  rx={1.5}
+                  fill={strokeColor}
+                  fillOpacity={idx === computed.points.length - 1 ? 0.95 : 0.58}
+                />
+              );
+            })
+          ) : computed.points.length === 1 ? (
+            <>
+              <line
+                x1={0}
+                y1={computed.points[0].y}
+                x2={svgWidth}
+                y2={computed.points[0].y}
+                stroke={strokeColor}
+                strokeOpacity={0.35}
+                strokeWidth={1.5}
+                vectorEffect="non-scaling-stroke"
+              />
+              <circle cx={computed.points[0].x} cy={computed.points[0].y} r={3} fill={strokeColor} />
+            </>
+          ) : (
+            <>
+              {variant === 'area' && (
+                <polygon
+                  points={`0,${svgHeight - padY} ${computed.points
+                    .map((p) => `${p.x.toFixed(2)},${p.y.toFixed(2)}`)
+                    .join(' ')} ${svgWidth},${svgHeight - padY}`}
+                  fill={strokeColor}
+                  fillOpacity={0.16}
+                />
+              )}
+              <polyline
+                fill="none"
+                stroke={strokeColor}
+                strokeWidth={2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                vectorEffect="non-scaling-stroke"
+                points={computed.points.map((p) => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(' ')}
+              />
+              <circle
+                cx={computed.points[computed.points.length - 1].x}
+                cy={computed.points[computed.points.length - 1].y}
+                r={2.5}
+                fill={strokeColor}
+              />
+            </>
+          )}
+        </svg>
+      )}
+    </div>
+  );
+};
+
+const StatusGridBlockView: React.FC<{ block: StatusGridBlock }> = ({ block }) => {
+  const cols = Math.round(clampNumber(block.columns, 1, 4, 2));
+  const items = Array.isArray(block.items)
+    ? block.items.filter((item): item is StatusGridItem => isObjectRecord(item) && typeof item.label === 'string')
+    : [];
+
+  return (
+    <div className="schema-status-grid-block">
+      {block.label && <div className="schema-block-caption">{block.label}</div>}
+      <div
+        className="schema-status-grid"
+        style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}
+      >
+        {items.map((item, idx) => {
+          const tone = normalizeTone(item.status ?? 'muted', 'muted');
+          const tooltip = [item.label, item.detail, item.status].filter(Boolean).join(' · ');
+          return (
+            <div key={`${item.label}-${idx}`} className="schema-status-cell" title={tooltip}>
+              <span className={`schema-feed-dot schema-dot-${tone}`} />
+              <span className="schema-status-name">{item.label}</span>
+              {item.detail && <span className="schema-status-detail">{item.detail}</span>}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
+function renderMarkdownInline(nodes: MarkdownInlineNode[], keyPrefix: string): React.ReactNode[] {
+  return nodes.map((node, idx) => {
+    const key = `${keyPrefix}-${idx}`;
+    switch (node.kind) {
+      case 'text':
+        return <React.Fragment key={key}>{node.text}</React.Fragment>;
+      case 'bold':
+        return <strong key={key}>{renderMarkdownInline(node.children, key)}</strong>;
+      case 'italic':
+        return <em key={key}>{renderMarkdownInline(node.children, key)}</em>;
+      case 'code':
+        return (
+          <code key={key} className="schema-md-code">
+            {node.text}
+          </code>
+        );
+      case 'link':
+        return (
+          <a
+            key={key}
+            className="schema-md-link"
+            href={node.href}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {node.label}
+          </a>
+        );
+      case 'blocked-link':
+        return (
+          <span key={key} className="schema-md-blocked-link" title="Unsafe URL blocked">
+            {node.label}
+          </span>
+        );
+    }
+  });
+}
+
+const MarkdownBlockView: React.FC<{ block: MarkdownBlock }> = ({ block }) => {
+  const nodes = useMemo(
+    () => parseSafeMarkdown(typeof block.content === 'string' ? block.content : ''),
+    [block.content],
+  );
+
+  return (
+    <div className="schema-markdown-block">
+      {nodes.map((node, idx) => {
+        const key = `md-${idx}`;
+        switch (node.kind) {
+          case 'heading': {
+            const cls = `schema-md-h${node.level}`;
+            if (node.level === 1) return <h1 key={key} className={cls}>{renderMarkdownInline(node.children, key)}</h1>;
+            if (node.level === 2) return <h2 key={key} className={cls}>{renderMarkdownInline(node.children, key)}</h2>;
+            return <h3 key={key} className={cls}>{renderMarkdownInline(node.children, key)}</h3>;
+          }
+          case 'paragraph':
+            return (
+              <p key={key} className="schema-md-p">
+                {renderMarkdownInline(node.children, key)}
+              </p>
+            );
+          case 'blockquote':
+            return (
+              <blockquote key={key} className="schema-md-quote">
+                {renderMarkdownInline(node.children, key)}
+              </blockquote>
+            );
+          case 'codeblock':
+            return (
+              <pre key={key} className="schema-md-pre">
+                <code>{node.text}</code>
+              </pre>
+            );
+          case 'list':
+            return node.ordered ? (
+              <ol key={key} className="schema-md-list schema-md-ol">
+                {node.items.map((item, itemIdx) => (
+                  <li key={`${key}-${itemIdx}`}>{renderMarkdownInline(item, `${key}-${itemIdx}`)}</li>
+                ))}
+              </ol>
+            ) : (
+              <ul key={key} className="schema-md-list schema-md-ul">
+                {node.items.map((item, itemIdx) => (
+                  <li key={`${key}-${itemIdx}`}>{renderMarkdownInline(item, `${key}-${itemIdx}`)}</li>
+                ))}
+              </ul>
+            );
+        }
+      })}
+    </div>
+  );
+};
+
+function isTableCellObject(val: unknown): val is TableCellObject {
+  return isObjectRecord(val) && ('text' in val);
+}
+
+const TableBlockView: React.FC<{ block: TableBlock }> = ({ block }) => {
+  const columns = Array.isArray(block.columns)
+    ? block.columns.filter(
+        (c): c is TableColumn => isObjectRecord(c) && typeof c.key === 'string' && typeof c.label === 'string',
+      )
+    : [];
+  const rows = Array.isArray(block.rows) ? block.rows : [];
+
+  if (columns.length === 0) {
+    return <div className="schema-empty">Invalid table columns</div>;
+  }
+
+  return (
+    <div className="schema-table-block">
+      {block.label && <div className="schema-block-caption">{block.label}</div>}
+      <div className="schema-table-scroll">
+        <table className={`schema-table ${block.compact ? 'schema-table-compact' : ''}`}>
+          <thead>
+            <tr>
+              {columns.map((col) => (
+                <th
+                  key={col.key}
+                  style={{
+                    textAlign: col.align ?? 'left',
+                    width: col.width,
+                  }}
+                >
+                  {col.label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row, rIdx) => (
+              <tr key={rIdx}>
+                {columns.map((col, cIdx) => {
+                  const rawCell: TableCellValue | undefined = Array.isArray(row)
+                    ? row[cIdx]
+                    : isObjectRecord(row)
+                      ? (row[col.key] as TableCellValue | undefined)
+                      : undefined;
+
+                  let text = '—';
+                  let tone: SchemaTone | null = null;
+                  let asBadge = false;
+
+                  if (isTableCellObject(rawCell)) {
+                    text = String(rawCell.text ?? '—');
+                    tone = rawCell.tone ? normalizeTone(rawCell.tone, 'accent') : null;
+                    asBadge = Boolean(rawCell.badge);
+                  } else if (rawCell !== undefined && rawCell !== null) {
+                    text = String(rawCell);
+                  }
+
+                  return (
+                    <td
+                      key={col.key}
+                      style={{ textAlign: col.align ?? 'left' }}
+                      title={text}
+                    >
+                      {asBadge && tone ? (
+                        <span className={`schema-table-badge schema-tone-${tone}`}>{text}</span>
+                      ) : (
+                        <span className={`schema-table-cell-text ${tone ? `schema-value-${tone}` : ''}`}>
+                          {text}
+                        </span>
+                      )}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+};
+
+const LogBlockView: React.FC<{ block: LogBlock }> = ({ block }) => {
+  const entries = useMemo(() => (Array.isArray(block.entries) ? block.entries : []), [block.entries]);
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
+
+  const maxHeight = Math.round(clampNumber(block.maxHeight, 60, 320, 140));
+  const autoScroll = block.autoScroll !== false;
+
+  useEffect(() => {
+    if (!autoScroll || !listRef.current) return;
+    listRef.current.scrollTop = listRef.current.scrollHeight;
+  }, [entries, autoScroll]);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleCopy = async () => {
+    const text = formatLogEntriesForCopy(entries);
+    try {
+      await navigator.clipboard?.writeText(text);
+      setCopied(true);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // Clipboard unavailable in restricted context
+    }
+  };
+
+  return (
+    <div className="schema-log-block">
+      <div className="schema-log-toolbar">
+        <span className="schema-log-title">{block.label ?? 'Logs'}</span>
+        <button
+          type="button"
+          className="schema-log-copy-btn"
+          onClick={() => void handleCopy()}
+          title="复制日志内容"
+        >
+          {copied ? '✓ 已复制' : '复制'}
+        </button>
+      </div>
+      <div
+        ref={listRef}
+        className="schema-log-stream"
+        style={{ maxHeight }}
+      >
+        {entries.length === 0 ? (
+          <div className="schema-empty">No log lines</div>
+        ) : (
+          entries.map((entry, idx) => {
+            const parsed: LogEntry =
+              typeof entry === 'string'
+                ? { message: entry }
+                : isObjectRecord(entry) && typeof entry.message === 'string'
+                  ? (entry as unknown as LogEntry)
+                  : { message: String(entry) };
+
+            const tone = parsed.level
+              ? normalizeTone(parsed.level, 'muted')
+              : inferLogLevelFromMessage(parsed.message);
+
+            return (
+              <div key={idx} className={`schema-log-line schema-log-tone-${tone}`}>
+                {parsed.time && <span className="schema-log-time">{parsed.time}</span>}
+                {parsed.level && (
+                  <span className={`schema-log-level schema-value-${tone}`}>
+                    [{parsed.level.toUpperCase()}]
+                  </span>
+                )}
+                <span className="schema-log-msg">{parsed.message}</span>
+              </div>
+            );
+          })
+        )}
+      </div>
+    </div>
+  );
+};
+
+const ImageBlockView: React.FC<{
+  block: ImageBlock;
+  permissions: WidgetPermissions;
+}> = ({ block, permissions }) => {
+  const check = useMemo(
+    () => validateImageSource(block.src, permissions),
+    [block.src, permissions],
+  );
+  const maxHeight = Math.round(clampNumber(block.height, 40, 280, 128));
+  const fit = block.fit === 'contain' ? 'contain' : 'cover';
+
+  if (!check.ok) {
+    return (
+      <div className="schema-image-blocked" role="status">
+        <span className="schema-image-blocked-badge">已拦截图片</span>
+        <span className="schema-image-blocked-reason">{check.reason}</span>
+      </div>
+    );
+  }
+
+  return (
+    <figure className="schema-image-wrap">
+      <img
+        className="schema-image-el"
+        src={check.src}
+        alt={block.alt ?? block.caption ?? ''}
+        style={{ maxHeight, objectFit: fit }}
+        loading="lazy"
+      />
+      {block.caption && <figcaption className="schema-image-caption">{block.caption}</figcaption>}
+    </figure>
+  );
+};
+
+const ChecklistBlockView: React.FC<{
+  block: ChecklistBlock;
+  blockPath: BlockPath;
+  onToggle: (path: BlockPath, itemIndex: number) => void;
+}> = ({ block, blockPath, onToggle }) => {
+  const items = Array.isArray(block.items)
+    ? block.items.filter(
+        (item): item is ChecklistItem => isObjectRecord(item) && typeof item.label === 'string',
+      )
+    : [];
+  const checkedCount = items.filter((item) => Boolean(item.checked)).length;
+
+  return (
+    <div className="schema-checklist-block">
+      {(block.label || items.length > 0) && (
+        <div className="schema-checklist-header">
+          <span className="schema-block-caption">{block.label ?? 'Checklist'}</span>
+          <span className="schema-checklist-count">
+            {checkedCount}/{items.length}
+          </span>
+        </div>
+      )}
+      <div className="schema-checklist-list">
+        {items.map((item, idx) => {
+          const checked = Boolean(item.checked);
+          const tone = item.tone ? normalizeTone(item.tone, 'accent') : null;
+          return (
+            <label
+              key={item.id ?? `${item.label}-${idx}`}
+              className={`schema-checklist-item ${checked ? 'is-checked' : ''}`}
+            >
+              <input
+                type="checkbox"
+                className="schema-checklist-input"
+                checked={checked}
+                onChange={() => onToggle(blockPath, idx)}
+              />
+              <span className="schema-checklist-box" aria-hidden="true">
+                {checked && (
+                  <svg viewBox="0 0 12 12" className="schema-checklist-check-svg">
+                    <polyline points="2.2,6.4 4.8,9 9.8,3.2" />
+                  </svg>
+                )}
+              </span>
+              <span className="schema-checklist-label">{item.label}</span>
+              {item.meta && (
+                <span className={`schema-checklist-meta ${tone ? `schema-value-${tone}` : ''}`}>
+                  {item.meta}
+                </span>
+              )}
+            </label>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
+interface BlockRendererProps {
+  blocks: SchemaBlock[];
+  basePath: BlockPath;
+  depth: number;
+  permissions: WidgetPermissions;
+  onToggleChecklist: (path: BlockPath, itemIndex: number) => void;
+}
+
+const TabsBlockView: React.FC<{
+  block: TabsBlock;
+  blockPath: BlockPath;
+  depth: number;
+  permissions: WidgetPermissions;
+  onToggleChecklist: (path: BlockPath, itemIndex: number) => void;
+}> = ({ block, blockPath, depth, permissions, onToggleChecklist }) => {
+  const validTabs = useMemo(
+    () =>
+      Array.isArray(block.tabs)
+        ? block.tabs.filter(
+            (t): t is TabItem =>
+              isObjectRecord(t) &&
+              typeof t.id === 'string' &&
+              typeof t.label === 'string' &&
+              Array.isArray(t.blocks),
+          )
+        : [],
+    [block.tabs],
+  );
+
+  const initialTab = block.activeTab ?? block.defaultTab ?? validTabs[0]?.id ?? '';
+  const [selectedId, setSelectedId] = useState<string>(initialTab);
+
+  useEffect(() => {
+    if (block.activeTab && validTabs.some((t) => t.id === block.activeTab)) {
+      setSelectedId(block.activeTab);
+    }
+  }, [block.activeTab, validTabs]);
+
+  const currentTab = validTabs.find((t) => t.id === selectedId) ?? validTabs[0];
+  if (!currentTab) {
+    return <div className="schema-empty">No tabs configured</div>;
+  }
+
+  return (
+    <div className="schema-tabs-block">
+      <div className="schema-tabs-bar" role="tablist" aria-label={block.id ?? 'Card views'}>
+        {validTabs.map((tab) => {
+          const isActive = tab.id === currentTab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              className={`schema-tab-btn ${isActive ? 'active' : ''}`}
+              onClick={() => setSelectedId(tab.id)}
+            >
+              <span>{tab.label}</span>
+              {tab.badge && <span className="schema-tab-badge">{tab.badge}</span>}
+            </button>
+          );
+        })}
+      </div>
+      <div className="schema-tabs-panel" role="tabpanel" aria-label={currentTab.label}>
+        <SchemaBlockList
+          blocks={currentTab.blocks}
+          basePath={[...blockPath, currentTab.id]}
+          depth={depth + 1}
+          permissions={permissions}
+          onToggleChecklist={onToggleChecklist}
+        />
+      </div>
+    </div>
+  );
+};
+
+const SchemaBlockItem: React.FC<{
+  block: SchemaBlock;
+  blockPath: BlockPath;
+  depth: number;
+  permissions: WidgetPermissions;
+  onToggleChecklist: (path: BlockPath, itemIndex: number) => void;
+}> = ({ block, blockPath, depth, permissions, onToggleChecklist }) => {
+  if (!isObjectRecord(block) || typeof block.type !== 'string') {
+    return null;
+  }
+  if (depth > MAX_BLOCK_DEPTH) {
+    return <div className="schema-empty">Max block nesting depth reached</div>;
+  }
+
+  switch (block.type) {
+    case 'kpi':
+      return typeof block.label === 'string' ? <KpiBlockView block={block} /> : null;
+    case 'progress':
+      return typeof block.label === 'string' ? <ProgressBlockView block={block} /> : null;
+    case 'sparkline':
+      return <SparklineBlockView block={block} />;
+    case 'status_grid':
+      return <StatusGridBlockView block={block} />;
+    case 'markdown':
+      return <MarkdownBlockView block={block} />;
+    case 'table':
+      return <TableBlockView block={block} />;
+    case 'log':
+      return <LogBlockView block={block} />;
+    case 'image':
+      return <ImageBlockView block={block} permissions={permissions} />;
+    case 'checklist':
+      return (
+        <ChecklistBlockView
+          block={block}
+          blockPath={blockPath}
+          onToggle={onToggleChecklist}
+        />
+      );
+    case 'row': {
+      const rowBlock = block as RowBlock;
+      const children = Array.isArray(rowBlock.children)
+        ? rowBlock.children
+        : Array.isArray(rowBlock.blocks)
+          ? rowBlock.blocks
+          : [];
+      const validChildren = children.filter((c) => isObjectRecord(c));
+      const gap = rowBlock.gap === 'xs' ? 4 : rowBlock.gap === 'md' ? 12 : 8;
+      return (
+        <div
+          className="schema-row-block"
+          style={{
+            gridTemplateColumns: `repeat(${Math.max(1, validChildren.length)}, minmax(0, 1fr))`,
+            gap,
+            alignItems: rowBlock.align ?? 'stretch',
+          }}
+        >
+          {children.map((child, idx) => (
+            <div key={child?.id ?? idx} className="schema-layout-cell">
+              <SchemaBlockItem
+                block={child}
+                blockPath={[...blockPath, idx]}
+                depth={depth + 1}
+                permissions={permissions}
+                onToggleChecklist={onToggleChecklist}
+              />
+            </div>
+          ))}
+        </div>
+      );
+    }
+    case 'grid': {
+      const gridBlock = block as GridBlock;
+      const children = Array.isArray(gridBlock.children)
+        ? gridBlock.children
+        : Array.isArray(gridBlock.blocks)
+          ? gridBlock.blocks
+          : [];
+      const cols = Math.round(clampNumber(gridBlock.columns, 1, 4, 2));
+      const gap = gridBlock.gap === 'xs' ? 4 : gridBlock.gap === 'md' ? 12 : 8;
+      return (
+        <div
+          className="schema-grid-block"
+          style={{
+            gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
+            gap,
+          }}
+        >
+          {children.map((child, idx) => (
+            <div key={child?.id ?? idx} className="schema-layout-cell">
+              <SchemaBlockItem
+                block={child}
+                blockPath={[...blockPath, idx]}
+                depth={depth + 1}
+                permissions={permissions}
+                onToggleChecklist={onToggleChecklist}
+              />
+            </div>
+          ))}
+        </div>
+      );
+    }
+    case 'tabs':
+      return (
+        <TabsBlockView
+          block={block as TabsBlock}
+          blockPath={blockPath}
+          depth={depth}
+          permissions={permissions}
+          onToggleChecklist={onToggleChecklist}
+        />
+      );
+    default:
+      return null;
+  }
+};
+
+const SchemaBlockList: React.FC<BlockRendererProps> = ({
+  blocks,
+  basePath,
+  depth,
+  permissions,
+  onToggleChecklist,
+}) => (
+  <div className="schema-block-stack">
+    {blocks.map((block, idx) => (
+      <SchemaBlockItem
+        key={isObjectRecord(block) && typeof block.id === 'string' ? block.id : `blk-${idx}`}
+        block={block}
+        blockPath={[...basePath, idx]}
+        depth={depth}
+        permissions={permissions}
+        onToggleChecklist={onToggleChecklist}
+      />
+    ))}
+  </div>
+);
+
+export const SchemaCard: React.FC<SchemaCardProps> = ({
+  title,
+  state,
+  permissions = EMPTY_PERMISSIONS,
+  onStateChange,
+}) => {
+  const [uncontrolledState, setUncontrolledState] = useState<Record<string, unknown>>(state);
+
+  useEffect(() => {
+    setUncontrolledState(state);
+  }, [state]);
+
+  const effectiveState = onStateChange ? state : uncontrolledState;
+
+  const handleToggleChecklist = (blockPath: BlockPath, itemIndex: number) => {
+    const nextState = toggleChecklistItemInState(effectiveState, blockPath, itemIndex);
+    if (nextState === effectiveState) return;
+    if (onStateChange) {
+      onStateChange(nextState);
+    } else {
+      setUncontrolledState(nextState);
+    }
+  };
+
+  const displayTitle = typeof effectiveState.title === 'string' ? effectiveState.title : title;
+  const subtitle = typeof effectiveState.subtitle === 'string' ? effectiveState.subtitle : null;
+  const hasExplicitBadge = typeof effectiveState.badge === 'string';
+  const badge = hasExplicitBadge ? (effectiveState.badge as string) : 'ready';
+  const badgeTone = normalizeTone(
+    effectiveState.badgeTone ?? (hasExplicitBadge ? badge : 'muted'),
+    'muted',
+  );
+  const footer = typeof effectiveState.footer === 'string' ? effectiveState.footer : null;
+
+  const rawBlocks = Array.isArray(effectiveState.blocks)
+    ? (effectiveState.blocks as SchemaBlock[])
+    : [];
+
+  const rawMetrics = Array.isArray(effectiveState.metrics)
+    ? effectiveState.metrics.filter(
         (m): m is MetricRow =>
           Boolean(m) &&
           typeof m === 'object' &&
@@ -65,8 +929,8 @@ export const SchemaCard: React.FC<SchemaCardProps> = ({ title, state }) => {
       )
     : [];
 
-  const rawItems = Array.isArray(state.items)
-    ? state.items.filter(
+  const rawItems = Array.isArray(effectiveState.items)
+    ? effectiveState.items.filter(
         (item): item is FeedItem =>
           Boolean(item) &&
           typeof item === 'object' &&
@@ -74,10 +938,10 @@ export const SchemaCard: React.FC<SchemaCardProps> = ({ title, state }) => {
       )
     : [];
 
-  const overrideBg = pickOverrideColor(state.overrideBg);
-  const overrideAccent = pickOverrideColor(state.overrideAccent);
-  const overrideBorder = pickOverrideColor(state.overrideBorder);
-  const overrideText = pickOverrideColor(state.overrideText);
+  const overrideBg = sanitizeOverrideColor(effectiveState.overrideBg);
+  const overrideAccent = sanitizeOverrideColor(effectiveState.overrideAccent);
+  const overrideBorder = sanitizeOverrideColor(effectiveState.overrideBorder);
+  const overrideText = sanitizeOverrideColor(effectiveState.overrideText);
 
   const styleVars: CssVarStyle = {};
   if (overrideBg) styleVars['--ph-card-bg'] = overrideBg;
@@ -85,8 +949,13 @@ export const SchemaCard: React.FC<SchemaCardProps> = ({ title, state }) => {
   if (overrideBorder) styleVars['--ph-card-border'] = overrideBorder;
   if (overrideText) styleVars['--ph-card-text'] = overrideText;
 
+  const hasContent = rawBlocks.length > 0 || rawMetrics.length > 0 || rawItems.length > 0;
+
   return (
-    <div className="schema-card" style={styleVars}>
+    <div
+      className={`schema-card ${overrideBorder ? 'has-override-border' : ''}`}
+      style={styleVars}
+    >
       <div className="schema-card-header">
         <div className="schema-card-heading">
           <span className="schema-card-title">{displayTitle}</span>
@@ -96,10 +965,20 @@ export const SchemaCard: React.FC<SchemaCardProps> = ({ title, state }) => {
       </div>
 
       <div className="schema-card-body">
-        {rawMetrics.length === 0 && rawItems.length === 0 ? (
+        {!hasContent ? (
           <div className="schema-empty">Waiting for Push / Pull events…</div>
         ) : (
           <>
+            {rawBlocks.length > 0 && (
+              <SchemaBlockList
+                blocks={rawBlocks}
+                basePath={[]}
+                depth={0}
+                permissions={permissions}
+                onToggleChecklist={handleToggleChecklist}
+              />
+            )}
+
             {rawMetrics.map((m, idx) => {
               const valTone = m.tone ? normalizeTone(m.tone, 'accent') : null;
               return (

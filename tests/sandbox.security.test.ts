@@ -622,6 +622,30 @@ describe('L2/L3: Built-in Example Widgets, Design Tokens & Idle 0 FPS', () => {
         expect(state.overrideBg).toBe('#101418');
         expect(state.overrideAccent).toBe('#22d3ee');
       }
+      if (entry.id === 'com.pulsehub.ops-cockpit') {
+        expect(Array.isArray(state.blocks)).toBe(true);
+        expect((state.blocks as unknown[]).length).toBeGreaterThanOrEqual(4);
+        expect(state.overrideBg).toBe('#101418');
+        expect(state.overrideAccent).toBe('#22d3ee');
+        // Toggle chk-canary to true in state and verify next telemetry event preserves it
+        const blocks = state.blocks as Array<{ type: string; tabs?: Array<{ id: string; blocks: Array<{ type: string; items?: Array<{ id: string; checked: boolean }> }> }> }>;
+        const tabsBlock = blocks.find((b) => b.type === 'tabs');
+        const opsTab = tabsBlock?.tabs?.find((t) => t.id === 'ops');
+        const checklist = opsTab?.blocks?.find((b) => b.type === 'checklist');
+        if (checklist?.items?.[1]) {
+          checklist.items[1].checked = true;
+        }
+        const followUp = await runLogicInNodeWorker(
+          logicJs ?? '',
+          { topic: 'ops.cockpit', payload: { cpuPercent: 44.2 }, ts: 1765000001000 },
+          state,
+          config,
+        );
+        expect(followUp.ok).toBe(true);
+        const nextTabs = (followUp.nextState?.blocks as typeof blocks).find((b) => b.type === 'tabs');
+        const nextChk = nextTabs?.tabs?.find((t) => t.id === 'ops')?.blocks?.find((b) => b.type === 'checklist');
+        expect(nextChk?.items?.[1]?.checked).toBe(true);
+      }
     }
   });
 

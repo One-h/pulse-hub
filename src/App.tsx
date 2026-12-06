@@ -223,6 +223,25 @@ export const App: React.FC = () => {
     [],
   );
 
+  const handleUpdateWidgetState = useCallback(
+    (widgetId: string, nextState: Record<string, unknown>) => {
+      statesRef.current = { ...statesRef.current, [widgetId]: nextState };
+      setStates((prev) => ({ ...prev, [widgetId]: nextState }));
+      setBundles((prev) =>
+        prev.map((b) =>
+          b.package.manifest.id === widgetId
+            ? {
+                ...b,
+                state: { widgetId, state: nextState, updatedAt: Date.now() },
+              }
+            : b,
+        ),
+      );
+      persistWidgetState(widgetId, nextState);
+    },
+    [persistWidgetState],
+  );
+
   const dispatchEventsToWidgets = useCallback(
     async (
       events: BusEvent[],
@@ -1107,6 +1126,18 @@ export const App: React.FC = () => {
           ts: now,
           source: 'preview:push',
         },
+        {
+          topic: 'ops.cockpit',
+          payload: {
+            cpuPercent: val,
+            memoryUsedMb: 10240 + Math.round(val * 40),
+            memoryTotalMb: 16384,
+            latencyMs: Math.floor(8 + Math.random() * 22),
+            rps: 400 + val * 6,
+          },
+          ts: now,
+          source: 'preview:push',
+        },
       ];
       await dispatchEventsToWidgets(events, bundles, false);
       showToast('已发送测试 Push 事件（预览模式）');
@@ -1211,6 +1242,7 @@ export const App: React.FC = () => {
         pulseSignal={pulseSignal}
         runningActionKey={runningActionKey}
         onLayoutChange={handleLayoutChange}
+        onUpdateWidgetState={handleUpdateWidgetState}
         onSwitchCanvas={(id) => void handleSwitchCanvas(id)}
         onCreateCanvas={(name) => void handleCreateCanvas(name)}
         onOpenConfig={(bundle) => setConfigTargetId(bundle.package.manifest.id)}
