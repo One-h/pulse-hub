@@ -42,6 +42,10 @@ import {
 } from './canvas-runtime/configSchema';
 import { verifyWidgetInSandbox } from './canvas-runtime/SandboxVerifier';
 import { runLogicInSandbox } from './canvas-runtime/WorkerHost';
+import {
+  loadPulseTopologyEnabled,
+  savePulseTopologyEnabled,
+} from './canvas-runtime/pulseTopology';
 import { AcpDrawer } from './components/AcpDrawer';
 import {
   ActionConfirmModal,
@@ -50,7 +54,7 @@ import {
 import { BottomDock } from './components/BottomDock';
 import { EdgeDrawerResizeHandle } from './components/EdgeDrawerResizeHandle';
 import { FramelessTitleBar } from './components/FramelessTitleBar';
-import { HybridCanvas, type PulseSignal } from './components/HybridCanvas';
+import { HybridCanvas, type PulseFeedItem } from './components/HybridCanvas';
 import { SettingsModal, type SettingsTab } from './components/SettingsModal';
 import { WidgetConfigModal } from './components/WidgetConfigModal';
 import type {
@@ -208,9 +212,17 @@ export const App: React.FC<AppProps> = ({
   );
   const [nativeWindowHidden, setNativeWindowHidden] = useState(false);
   const windowHidden = documentHidden || nativeWindowHidden;
+  const windowHiddenRef = useRef(windowHidden);
+  windowHiddenRef.current = windowHidden;
   const [lowPower, setLowPower] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
-  const [pulseSignal, setPulseSignal] = useState<PulseSignal | null>(null);
+  const [pulseTopologyEnabled, setPulseTopologyEnabled] = useState<boolean>(() =>
+    loadPulseTopologyEnabled(),
+  );
+  const pulseTopologyEnabledRef = useRef(pulseTopologyEnabled);
+  pulseTopologyEnabledRef.current = pulseTopologyEnabled;
+  const [pulseFeed, setPulseFeed] = useState<PulseFeedItem[]>([]);
+  const pulseSeqRef = useRef(0);
 
   const [agents, setAgents] = useState<DetectedAcpAgent[]>([]);
   const [agentPref, setAgentPref] = useState<AgentPreference>(() => loadAgentPreference());
@@ -341,8 +353,32 @@ export const App: React.FC<AppProps> = ({
   useEffect(() => {
     if (windowHidden) {
       globalCanvasWorkerPool.freezeAll();
+      setPulseFeed([]);
     }
   }, [windowHidden]);
+
+  const emitPulseEvents = useCallback((events: readonly BusEvent[]) => {
+    if (!pulseTopologyEnabledRef.current || windowHiddenRef.current || events.length === 0) {
+      return;
+    }
+    const items: PulseFeedItem[] = events.map((event) => {
+      pulseSeqRef.current += 1;
+      return { seq: pulseSeqRef.current, event };
+    });
+    setPulseFeed((prev) => {
+      const combined = [...prev, ...items];
+      return combined.length > 32 ? combined.slice(-32) : combined;
+    });
+  }, []);
+
+  const handleSetPulseTopologyEnabled = useCallback((enabled: boolean) => {
+    pulseTopologyEnabledRef.current = enabled;
+    setPulseTopologyEnabled(enabled);
+    savePulseTopologyEnabled(enabled);
+    if (!enabled) {
+      setPulseFeed([]);
+    }
+  }, []);
 
   useEffect(() => {
     globalHtmlSandboxPool.setMaxActive(desktopSettings.maxActiveHtmlSandboxes);
@@ -438,6 +474,8 @@ export const App: React.FC<AppProps> = ({
       targetBundles: WidgetBundleDto[],
       persistInTauri: boolean,
     ) => {
+      emitPulseEvents(events);
+
       await Promise.all(
         targetBundles.map(async (b) => {
           const id = b.package.manifest.id;
@@ -450,12 +488,6 @@ export const App: React.FC<AppProps> = ({
           for (const event of events) {
             if (!b.package.manifest.topics.includes(event.topic)) continue;
             lastEventsRef.current[id] = event;
-
-            setPulseSignal({
-              id: Date.now() + Math.random(),
-              widgetId: id,
-              color: THEMES[loadSavedThemeId()].colors.accent,
-            });
 
             if (!logicCode) continue;
 
@@ -474,7 +506,7 @@ export const App: React.FC<AppProps> = ({
         }),
       );
     },
-    [persistWidgetState],
+    [emitPulseEvents, persistWidgetState],
   );
 
   const refreshSecretKeys = useCallback(async () => {
@@ -866,16 +898,12 @@ export const App: React.FC<AppProps> = ({
             return;
           }
 
+          emitPulseEvents([event]);
+
           for (const b of bundlesRef.current) {
             const id = b.package.manifest.id;
             if (!b.package.manifest.topics.includes(event.topic)) continue;
             lastEventsRef.current[id] = event;
-
-            setPulseSignal({
-              id: Date.now() + Math.random(),
-              widgetId: id,
-              color: THEMES[loadSavedThemeId()].colors.accent,
-            });
 
             const logicCode = b.package.logicJs;
             if (!logicCode) continue;
@@ -913,6 +941,7 @@ export const App: React.FC<AppProps> = ({
   }, [
     applyDesktopSettings,
     commitDesktopSettingsState,
+    emitPulseEvents,
     loadCanvases,
     loadWidgets,
     persistWidgetState,
@@ -1589,6 +1618,34 @@ export const App: React.FC<AppProps> = ({
         status: result.status,
         response: result.response,
       });
+
+      if (!isTauriRuntime() && action.type === 'http_webhook') {
+        try {
+          const parsedUrl = new URL(action.url);
+          const pushMatch = /^\/api\/v1\/push\/([^/]+)$/.exec(parsedUrl.pathname);
+          if (
+            pushMatch &&
+            (parsedUrl.hostname === '127.0.0.1' || parsedUrl.hostname === 'localhost')
+          ) {
+            const topic = decodeURIComponent(pushMatch[1]);
+            await dispatchEventsToWidgets(
+              [
+                {
+                  topic,
+                  payload: action.body ?? result.response ?? {},
+                  ts: Date.now(),
+                  source: `widget:${widgetId}`,
+                },
+              ],
+              bundlesRef.current,
+              false,
+            );
+          }
+        } catch {
+          // Ignore malformed action URLs
+        }
+      }
+
       showToast(`操作「${result.label}」执行成功（HTTP ${result.status}）${summary}`, 'success');
     } catch (err) {
       const errMsg = err instanceof Error ? err.message : String(err);
@@ -1901,7 +1958,8 @@ export const App: React.FC<AppProps> = ({
         effectiveMode={effectiveMode}
         windowHidden={windowHidden}
         lowPower={lowPower}
-        pulseSignal={pulseSignal}
+        pulseEvents={pulseFeed}
+        pulseTopologyEnabled={pulseTopologyEnabled}
         runningActionKey={runningActionKey}
         lastActionOutcome={lastActionOutcome}
         onViewportChange={setViewport}
@@ -1974,10 +2032,14 @@ export const App: React.FC<AppProps> = ({
         edgeAutoAdapt={activeEdgeAutoAdapt}
         bundles={bundles}
         galleryBusyId={galleryBusyId}
+        pulseTopologyEnabled={pulseTopologyEnabled}
         onViewportChange={setViewport}
         onChangeToolMode={setToolMode}
         onResetViewport={() => setViewport({ offsetX: 0, offsetY: 0, scale: 1 })}
         onAutoLayout={(s) => void handleAutoLayout(s)}
+        onTogglePulseTopology={() =>
+          handleSetPulseTopologyEnabled(!pulseTopologyEnabledRef.current)
+        }
         onSelectCanvas={(id) => void handleSwitchCanvas(id)}
         onCreateCanvas={(name) => void handleCreateCanvas(name)}
         onRenameCanvas={(id, name) => void handleRenameCanvas(id, name)}
@@ -2019,8 +2081,10 @@ export const App: React.FC<AppProps> = ({
         agentPref={agentPref}
         installedWidgetIds={installedWidgetIds}
         galleryBusyId={galleryBusyId}
+        pulseTopologyEnabled={pulseTopologyEnabled}
         onSelectTab={setSettingsTab}
         onSelectTheme={setThemeId}
+        onTogglePulseTopology={handleSetPulseTopologyEnabled}
         onUpdateDesktopSettings={handleUpdateDesktopSettings}
         onSummonEdge={(edge) => void handleSummonEdge(edge)}
         onSwitchCanvas={(id) => void handleSwitchCanvas(id)}
