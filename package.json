@@ -10,7 +10,8 @@
     "lint": "eslint src tests scripts",
     "schema:check": "node scripts/check-schema-sync.mjs",
     "evidence:capture": "node scripts/capture-evidence.mjs",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:browser": "vitest run --config vitest.browser.config.ts"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.2.0",
