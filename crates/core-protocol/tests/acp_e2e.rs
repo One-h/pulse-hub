@@ -4,7 +4,7 @@ use core_bus::{
 };
 use core_protocol::{
     build_mcp_router, detect_available_agents, run_acp_prompt_once, AcpAgentConfig, AcpClient,
-    AcpEvent, AcpRunOutcome, McpServer,
+    AcpEvent, AcpRunOutcome, AcpSessionPool, AcpSessionSpec, McpServer,
 };
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
@@ -12,7 +12,8 @@ use std::sync::Arc;
 use tokio::time::{timeout, Duration};
 use tokio_tungstenite::{connect_async, tungstenite::Message as WsMsg};
 use widget_pkg::{
-    RendererKind, WidgetManifest, WidgetPackage, WidgetPermissions, WidgetSize, WidgetVerifyResult,
+    AcpPermissionDecision, AcpSessionStatus, RendererKind, WidgetManifest, WidgetPackage,
+    WidgetPermissions, WidgetSize, WidgetVerifyResult,
 };
 
 #[tokio::test]
@@ -698,6 +699,379 @@ async fn e2e_real_codex_acp_handshake_and_mcp_injection() {
 #[tokio::test]
 async fn e2e_real_opencode_acp_handshake_and_mcp_injection() {
     run_real_agent_handshake_test("opencode").await;
+}
+
+#[tokio::test]
+async fn e2e_acp_pool_runs_concurrent_multi_engine_sessions_with_permissions_and_bus_sync() {
+    let store = StateStore::open_in_memory().expect("store");
+    let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
+    let bus = EventBus::new(store, proxy);
+    let mut bus_rx = bus.subscribe();
+
+    let base_dir =
+        std::env::temp_dir().join(format!("pulse-hub-acp-pool-multi-{}", uuid::Uuid::new_v4()));
+    let dir_a = base_dir.join("repo-alpha");
+    let dir_b = base_dir.join("repo-beta");
+    std::fs::create_dir_all(&dir_a).expect("dir_a");
+    std::fs::create_dir_all(&dir_b).expect("dir_b");
+
+    let mock_agent_js = r#"
+const readline = require('readline');
+const rl = readline.createInterface({ input: process.stdin });
+let permCounter = 0;
+let pendingPerm = null;
+
+rl.on('line', (line) => {
+  const msg = JSON.parse(line);
+  if (msg.method === 'initialize') {
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: 1 } }) + '\n');
+    return;
+  }
+  if (msg.method === 'session/new') {
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { sessionId: 'remote-' + process.pid } }) + '\n');
+    return;
+  }
+  if (msg.method === 'session/prompt') {
+    const promptText = msg.params.prompt[0].text;
+    process.stdout.write(JSON.stringify({
+      jsonrpc: '2.0',
+      method: 'session/update',
+      params: { sessionId: msg.params.sessionId, update: { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'Inspecting ' + process.cwd() } } }
+    }) + '\n');
+    process.stdout.write(JSON.stringify({
+      jsonrpc: '2.0',
+      method: 'session/update',
+      params: { sessionId: msg.params.sessionId, update: { sessionUpdate: 'tool_call', toolCallId: 'tc-1', title: 'Read README.md', kind: 'read', status: 'completed' } }
+    }) + '\n');
+    permCounter += 1;
+    const permId = 100 + permCounter;
+    pendingPerm = { promptMsgId: msg.id, sessionId: msg.params.sessionId, promptText, step: 1 };
+    process.stdout.write(JSON.stringify({
+      jsonrpc: '2.0',
+      id: permId,
+      method: 'session/request_permission',
+      params: {
+        toolCall: { toolCallId: 'tc-run-1', title: 'Run tests in ' + process.cwd(), kind: 'execute' },
+        options: [
+          { optionId: 'allow_once', name: 'Allow once', kind: 'allow_once' },
+          { optionId: 'allow_always', name: 'Allow session', kind: 'allow_always' },
+          { optionId: 'reject_once', name: 'Reject', kind: 'reject_once' }
+        ]
+      }
+    }) + '\n');
+    return;
+  }
+  if (msg.id && pendingPerm && msg.result && msg.result.outcome) {
+    const outcome = msg.result.outcome;
+    if (pendingPerm.step === 1 && pendingPerm.promptText.includes('SESSION_ALLOW')) {
+      pendingPerm.step = 2;
+      process.stdout.write(JSON.stringify({
+        jsonrpc: '2.0',
+        id: 202,
+        method: 'session/request_permission',
+        params: {
+          toolCall: { toolCallId: 'tc-run-2', title: 'Second command', kind: 'execute' },
+          options: [{ optionId: 'allow_once', name: 'Allow once', kind: 'allow_once' }]
+        }
+      }) + '\n');
+      return;
+    }
+    const statusText = outcome.outcome === 'selected'
+      ? 'Completed in ' + process.cwd() + ' (' + outcome.optionId + ').'
+      : 'Permission rejected in ' + process.cwd() + '.';
+    process.stdout.write(JSON.stringify({
+      jsonrpc: '2.0',
+      method: 'session/update',
+      params: { sessionId: pendingPerm.sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: statusText } } }
+    }) + '\n');
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: pendingPerm.promptMsgId, result: { stopReason: 'end_turn' } }) + '\n');
+    pendingPerm = null;
+  }
+});
+"#;
+
+    let pool = Arc::new(AcpSessionPool::new(
+        bus.clone(),
+        "http://127.0.0.1:4820/mcp".into(),
+        "test-token".into(),
+    ));
+    let mut evt_rx = pool.subscribe();
+
+    pool.register_session(AcpSessionSpec {
+        session_id: "card-claude-a".into(),
+        engine: "claude".into(),
+        title: "Claude · repo-alpha".into(),
+        command: Some("node".into()),
+        args: vec!["-e".into(), mock_agent_js.into()],
+        cwd: dir_a.to_string_lossy().to_string(),
+        interactive_permissions: true,
+    })
+    .await;
+
+    pool.register_session(AcpSessionSpec {
+        session_id: "card-codex-b".into(),
+        engine: "codex".into(),
+        title: "Codex · repo-beta".into(),
+        command: Some("node".into()),
+        args: vec!["-e".into(), mock_agent_js.into()],
+        cwd: dir_b.to_string_lossy().to_string(),
+        interactive_permissions: true,
+    })
+    .await;
+
+    let p1_pool = pool.clone();
+    let p1 = tokio::spawn(async move {
+        p1_pool
+            .prompt_session("card-claude-a", "Run task A")
+            .await
+            .expect("prompt A")
+    });
+
+    let p2_pool = pool.clone();
+    let p2 = tokio::spawn(async move {
+        p2_pool
+            .prompt_session("card-codex-b", "Run SESSION_ALLOW task B")
+            .await
+            .expect("prompt B")
+    });
+
+    // Collect permission requests for both concurrent sessions and approve them independently
+    let mut perm_a = None;
+    let mut perm_b = None;
+    let mut seen_a_text = String::new();
+    let mut seen_b_text = String::new();
+    let mut auto_approved_b_second = false;
+
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    while tokio::time::Instant::now() < deadline {
+        if let Ok(Ok(ev)) = timeout(Duration::from_millis(200), evt_rx.recv()).await {
+            match (&ev.session_id[..], &ev.event) {
+                ("card-claude-a", AcpEvent::PermissionRequest { request_id, .. }) => {
+                    perm_a = Some(request_id.clone());
+                    pool.respond_permission(
+                        "card-claude-a",
+                        request_id,
+                        AcpPermissionDecision::AllowOnce,
+                    )
+                    .await
+                    .expect("approve once A");
+                }
+                ("card-codex-b", AcpEvent::PermissionRequest { request_id, .. }) => {
+                    perm_b = Some(request_id.clone());
+                    pool.respond_permission(
+                        "card-codex-b",
+                        request_id,
+                        AcpPermissionDecision::AllowSession,
+                    )
+                    .await
+                    .expect("approve session B");
+                }
+                ("card-codex-b", AcpEvent::PermissionApproved { .. }) => {
+                    auto_approved_b_second = true;
+                }
+                ("card-claude-a", AcpEvent::TextChunk { text }) => seen_a_text.push_str(text),
+                ("card-codex-b", AcpEvent::TextChunk { text }) => seen_b_text.push_str(text),
+                _ => {}
+            }
+        }
+        if p1.is_finished()
+            && p2.is_finished()
+            && !seen_a_text.is_empty()
+            && !seen_b_text.is_empty()
+        {
+            break;
+        }
+    }
+
+    assert!(
+        perm_a.is_some(),
+        "expected permission prompt for card-claude-a"
+    );
+    assert!(
+        perm_b.is_some(),
+        "expected permission prompt for card-codex-b"
+    );
+    assert!(
+        auto_approved_b_second,
+        "expected AllowSession on card-codex-b to auto-approve second permission request"
+    );
+
+    let r1 = p1.await.expect("join p1");
+    let r2 = p2.await.expect("join p2");
+    assert_eq!(r1["stopReason"], "end_turn");
+    assert_eq!(r2["stopReason"], "end_turn");
+
+    assert!(
+        seen_a_text.contains("repo-alpha"),
+        "card-claude-a must run directly in dir_a, got: {seen_a_text}"
+    );
+    assert!(
+        seen_b_text.contains("repo-beta"),
+        "card-codex-b must run directly in dir_b, got: {seen_b_text}"
+    );
+
+    // Verify core-bus published agent.acp.status transitions for both sessions
+    let mut bus_sessions_seen = std::collections::HashSet::new();
+    while let Ok(evt) = bus_rx.try_recv() {
+        if evt.topic == "agent.acp.status" {
+            if let Some(sid) = evt.payload.get("sessionId").and_then(Value::as_str) {
+                bus_sessions_seen.insert((
+                    sid.to_string(),
+                    evt.payload["status"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .to_string(),
+                ));
+            }
+        }
+    }
+    assert!(bus_sessions_seen.contains(&("card-claude-a".into(), "running".into())));
+    assert!(bus_sessions_seen.contains(&("card-claude-a".into(), "waiting".into())));
+    assert!(bus_sessions_seen.contains(&("card-claude-a".into(), "done".into())));
+    assert!(bus_sessions_seen.contains(&("card-codex-b".into(), "done".into())));
+
+    pool.shutdown_all().await;
+    let _ = std::fs::remove_dir_all(&base_dir);
+}
+
+#[tokio::test]
+async fn e2e_acp_pool_cancels_and_destroys_sessions_independently() {
+    let store = StateStore::open_in_memory().expect("store");
+    let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
+    let bus = EventBus::new(store, proxy);
+
+    let dir = std::env::temp_dir().join(format!("pulse-hub-acp-cancel-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).expect("dir");
+
+    let cancellable_agent_js = r#"
+const readline = require('readline');
+const rl = readline.createInterface({ input: process.stdin });
+let activePrompt = null;
+rl.on('line', (line) => {
+  const msg = JSON.parse(line);
+  if (msg.method === 'initialize') {
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: 1 } }) + '\n');
+  } else if (msg.method === 'session/new') {
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { sessionId: 's-' + process.pid } }) + '\n');
+  } else if (msg.method === 'session/prompt') {
+    const txt = msg.params.prompt[0].text;
+    if (txt.includes('HOLD')) {
+      activePrompt = setTimeout(() => {
+        process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { stopReason: 'end_turn' } }) + '\n');
+        activePrompt = null;
+      }, 15000);
+      activePrompt._msgId = msg.id;
+    } else {
+      setTimeout(() => {
+        process.stdout.write(JSON.stringify({
+          jsonrpc: '2.0',
+          method: 'session/update',
+          params: { sessionId: msg.params.sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Fast done.' } } }
+        }) + '\n');
+        process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { stopReason: 'end_turn' } }) + '\n');
+      }, 120);
+    }
+  } else if (msg.method === 'session/cancel') {
+    if (activePrompt) {
+      const id = activePrompt._msgId;
+      clearTimeout(activePrompt);
+      activePrompt = null;
+      process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result: { stopReason: 'cancelled' } }) + '\n');
+    }
+  }
+});
+"#;
+
+    let pool = Arc::new(AcpSessionPool::new(
+        bus,
+        "http://127.0.0.1:4820/mcp".into(),
+        "tok".into(),
+    ));
+
+    for (sid, engine) in [("sess-hold", "agy"), ("sess-fast", "opencode")] {
+        pool.register_session(AcpSessionSpec {
+            session_id: sid.into(),
+            engine: engine.into(),
+            title: sid.into(),
+            command: Some("node".into()),
+            args: vec!["-e".into(), cancellable_agent_js.into()],
+            cwd: dir.to_string_lossy().to_string(),
+            interactive_permissions: true,
+        })
+        .await;
+    }
+
+    let pool_hold = pool.clone();
+    let hold_task =
+        tokio::spawn(async move { pool_hold.prompt_session("sess-hold", "HOLD").await });
+    let pool_fast = pool.clone();
+    let fast_task =
+        tokio::spawn(async move { pool_fast.prompt_session("sess-fast", "FAST").await });
+
+    // Wait briefly until sess-hold has entered Running
+    for _ in 0..40 {
+        if let Some(st) = pool.session_status("sess-hold").await {
+            if st.status == AcpSessionStatus::Running {
+                break;
+            }
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+
+    assert!(pool.cancel_session("sess-hold").await.expect("cancel"));
+
+    let hold_res = timeout(Duration::from_secs(3), hold_task)
+        .await
+        .expect("cancel timeout")
+        .expect("join hold")
+        .expect("hold ok");
+    assert_eq!(hold_res["stopReason"], "cancelled");
+
+    let fast_res = timeout(Duration::from_secs(3), fast_task)
+        .await
+        .expect("fast timeout")
+        .expect("join fast")
+        .expect("fast ok");
+    assert_eq!(fast_res["stopReason"], "end_turn");
+
+    assert_eq!(
+        pool.session_status("sess-hold")
+            .await
+            .expect("st hold")
+            .status,
+        AcpSessionStatus::Idle
+    );
+    assert_eq!(
+        pool.session_status("sess-fast")
+            .await
+            .expect("st fast")
+            .status,
+        AcpSessionStatus::Done
+    );
+
+    // Destroy sess-hold without affecting sess-fast
+    assert!(pool.destroy_session("sess-hold").await.expect("destroy"));
+    assert!(pool.session_status("sess-hold").await.is_none());
+    assert!(
+        pool.session_status("sess-fast")
+            .await
+            .expect("still exists")
+            .connected
+    );
+
+    // Idle reaper cleans completed subprocess back to 0 MB
+    let reaped = pool.reap_idle_sessions(Duration::ZERO).await;
+    assert_eq!(reaped, 1);
+    assert!(
+        !pool
+            .session_status("sess-fast")
+            .await
+            .expect("exists")
+            .connected
+    );
+
+    pool.shutdown_all().await;
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[tokio::test]

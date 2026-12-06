@@ -1,3 +1,4 @@
+pub mod acp;
 pub mod config;
 pub mod desktop;
 pub mod error;
@@ -8,6 +9,7 @@ pub mod notifications;
 pub mod package;
 pub mod sources;
 
+pub use acp::*;
 pub use config::{
     collect_source_config_keys, contains_control_chars, is_color_config_field, is_safe_css_color,
     is_secret_config_field, is_valid_config_key, is_valid_secret_key, missing_required_config_keys,
