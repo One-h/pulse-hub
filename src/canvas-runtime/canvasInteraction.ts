@@ -1,10 +1,14 @@
 import type { CanvasLayoutItem } from '../generated/protocol';
 import { GRID_SIZE, snapToGrid, type ViewportState } from './Viewport';
+export {
+  WIDGET_ACTION_BAR_HEIGHT,
+  WIDGET_FRAME_BORDER_PX,
+  WIDGET_HEADER_HEIGHT,
+} from './cardGeometry';
 
 export type CanvasInteractionMode = 'select' | 'pan';
 
 export const DRAG_THRESHOLD_PX = 3;
-export const WIDGET_HEADER_HEIGHT = 30;
 
 export interface Point {
   x: number;

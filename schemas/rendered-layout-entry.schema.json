@@ -1,0 +1,85 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "RenderedLayoutEntry",
+  "type": "object",
+  "required": [
+    "canvasId",
+    "chrome",
+    "renderedBox",
+    "visible",
+    "widgetId",
+    "zIndex"
+  ],
+  "properties": {
+    "canvasId": {
+      "type": "string"
+    },
+    "chrome": {
+      "$ref": "#/definitions/CardChromeMetrics"
+    },
+    "renderedBox": {
+      "$ref": "#/definitions/RenderedBox"
+    },
+    "visible": {
+      "type": "boolean"
+    },
+    "widgetId": {
+      "type": "string"
+    },
+    "zIndex": {
+      "type": "integer",
+      "format": "int32"
+    }
+  },
+  "definitions": {
+    "CardChromeMetrics": {
+      "type": "object",
+      "required": [
+        "actionBarHeight",
+        "borderPx",
+        "headerHeight"
+      ],
+      "properties": {
+        "actionBarHeight": {
+          "type": "number",
+          "format": "double"
+        },
+        "borderPx": {
+          "type": "number",
+          "format": "double"
+        },
+        "headerHeight": {
+          "type": "number",
+          "format": "double"
+        }
+      }
+    },
+    "RenderedBox": {
+      "type": "object",
+      "required": [
+        "height",
+        "width",
+        "x",
+        "y"
+      ],
+      "properties": {
+        "height": {
+          "type": "number",
+          "format": "double"
+        },
+        "width": {
+          "type": "number",
+          "format": "double"
+        },
+        "x": {
+          "type": "number",
+          "format": "double"
+        },
+        "y": {
+          "type": "number",
+          "format": "double"
+        }
+      }
+    }
+  }
+}

@@ -259,13 +259,34 @@ export function render(ctx, state, dt, meta) {
 | :--- | :--- | :--- |
 | `topic.list` | Read | 列出当前存在的 Topic 及最近活跃时间 |
 | `topic.inspect` | Read | 获取指定 Topic 最近 N 条脱敏数据样本，供 Agent 理解数据结构 |
-| `widget.list` | Read | 列出画布上所有已安装卡片的元数据与运行状态 |
-| `widget.read` | Read | 读取指定卡片的 `manifest.json`、`logic.js`、`view.js` 与当前 `state` |
+| `widget.list` | Read | 列出已安装卡片、布局、`canvasGeometry` 画布间距常量与每张卡片外框 `renderedBoxes` |
+| `widget.read` | Read | 读取指定卡片的 `manifest.json`、`logic.js`、`view.js`/`view.html`、当前 `state` 与外框 `chrome` 高度元数据 |
 | `widget.write` | Write（新增权限需确认） | 创建或更新卡片包；自动触发 Schema 校验与静态扫描 |
 | `widget.verify` | Read / Sandbox | 将指定卡片放进前端沙箱喂样本数据试跑 1 帧，返回报错栈、单帧耗时及是否通过 |
 | `widget.export` | Read | 将卡片打包为可分享的 `.pulsewidget` 文件路径 |
 | `widget.delete` | High（需确认） | 删除指定卡片实例 |
-| `canvas.layout` | Write | 调整卡片坐标、尺寸、可见性或切换场景模式 |
+| `canvas.list` | Read | 列出所有画布及排序信息 |
+| `canvas.create` | Write | 创建新的自定义画布 |
+| `canvas.layout` | Write | 调整卡片坐标、内容区尺寸（`w`/`h`）与可见性，并返回更新后的外框 `renderedBoxes` |
+| `canvas.auto_layout` | Write | 按 `grid` / `masonry` / `focus` 自动排版卡片并返回 `items` 与外框 `renderedBoxes` |
+
+### 3.1 卡片外框几何与画布间距约定（`renderedBox` / `canvasGeometry`）
+
+`CanvasLayoutItem` 中的 `w` 与 `h` 仅表示卡片内部 **`.widget-content` 内容区尺寸**，而非最外层 `.widget-frame` 渲染包围盒：
+
+- `headerHeight`：顶部拖拽标题栏 `.widget-drag-bar` 高度，固定 `30px`（含底边框）。
+- `actionBarHeight`：底部操作栏 `.widget-actions-bar` 估算高度；当 `manifest.actions` 非空时为 `40px`（单行估计值，实际随换行约 `38–42px`），否则为 `0px`。
+- `borderPx`：外框 `.widget-frame` 双侧边框（`1px × 2`），固定 `2px`。
+- 外框真实几何：
+  - `renderedBox.width = w + borderPx`
+  - `renderedBox.height = h + headerHeight + actionBarHeight + borderPx`
+
+`widget.list` 除兼容保留 `widgets` 与 `layouts` 外，新增返回：
+- `canvasGeometry`：`{ safeOriginX: 60, safeOriginY: 80, recommendedGap: 24, gridSnap: 20, headerHeight: 30, defaultActionBarHeight: 40, frameBorderPx: 2 }`（`safeOriginY: 80` 用于避让顶部悬浮 Dock）。
+- `renderedBoxes`：每条布局对应的 `{ canvasId, widgetId, visible, zIndex, renderedBox, chrome }`。
+
+`widget.read` 额外返回 `chrome: { headerHeight, actionBarHeight, borderPx }`（卡片不存在时为 `null`）。
+`canvas.layout` 接收 `{ canvasId?, items }` 并返回 `{ ok, count, renderedBoxes }`，便于 Agent 单次往返核对边距；**画布仍允许有意叠放/重叠卡片，不会拒绝或强行推开重叠坐标**。当 Agent 希望避免重叠时，下一张卡片应放置在 `y >= renderedBox.y + renderedBox.height + recommendedGap`（首行 `y >= safeOriginY`）。
 
 ---
 

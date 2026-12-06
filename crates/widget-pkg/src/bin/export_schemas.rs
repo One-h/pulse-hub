@@ -2,8 +2,9 @@ use schemars::schema_for;
 use std::fs;
 use std::path::PathBuf;
 use widget_pkg::{
-    BusEvent, CanvasInfo, CanvasLayoutItem, DesktopSettings, SandboxVerifyRequest,
-    WidgetConfigRecord, WidgetManifest, WidgetPackage, WidgetStateRecord, WidgetVerifyResult,
+    BusEvent, CanvasGeometry, CanvasInfo, CanvasLayoutItem, CardChromeMetrics, DesktopSettings,
+    RenderedBox, RenderedLayoutEntry, SandboxVerifyRequest, WidgetConfigRecord, WidgetManifest,
+    WidgetPackage, WidgetStateRecord, WidgetVerifyResult,
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -34,6 +35,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (
             "canvas-layout-item.schema.json",
             serde_json::to_string_pretty(&schema_for!(CanvasLayoutItem))?,
+        ),
+        (
+            "card-chrome-metrics.schema.json",
+            serde_json::to_string_pretty(&schema_for!(CardChromeMetrics))?,
+        ),
+        (
+            "rendered-box.schema.json",
+            serde_json::to_string_pretty(&schema_for!(RenderedBox))?,
+        ),
+        (
+            "canvas-geometry.schema.json",
+            serde_json::to_string_pretty(&schema_for!(CanvasGeometry))?,
+        ),
+        (
+            "rendered-layout-entry.schema.json",
+            serde_json::to_string_pretty(&schema_for!(RenderedLayoutEntry))?,
         ),
         (
             "widget-state-record.schema.json",

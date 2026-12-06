@@ -6,7 +6,10 @@ pub use acp::{
     detect_available_agents, resolve_command_path, AcpAgentConfig, AcpClient, AcpError, AcpEvent,
     DetectedAcpAgent,
 };
-pub use layout::{compute_auto_layout, AutoLayoutStrategy};
+pub use layout::{
+    compute_auto_layout, compute_card_chrome, compute_rendered_box, compute_rendered_layout_entry,
+    AutoLayoutStrategy, CanvasGeometry, CardChromeMetrics, RenderedBox, RenderedLayoutEntry,
+};
 pub use mcp::{
     build_mcp_router, JsonRpcRequest, JsonRpcResponse, McpError, McpServer, SandboxVerifier,
 };
@@ -19,8 +22,8 @@ mod tests {
     use serde_json::json;
     use std::sync::{Arc, Mutex};
     use widget_pkg::{
-        RendererKind, SandboxVerifyRequest, WidgetManifest, WidgetPackage, WidgetPermissions,
-        WidgetSize, WidgetVerifyResult,
+        ActionSpec, RendererKind, SandboxVerifyRequest, WidgetManifest, WidgetPackage,
+        WidgetPermissions, WidgetSize, WidgetVerifyResult,
     };
 
     struct StubVerifier {
@@ -420,25 +423,286 @@ mod tests {
             let layouts = bus.store().list_layouts().expect("layouts");
             assert_eq!(layouts.len(), 4);
 
-            // Verify zero bounding-box overlap between any two cards
-            for a in 0..layouts.len() {
-                for b in (a + 1)..layouts.len() {
-                    let la = &layouts[a];
-                    let lb = &layouts[b];
-                    let overlap_x = la.x < lb.x + f64::from(lb.w) && lb.x < la.x + f64::from(la.w);
-                    let overlap_y = la.y < lb.y + f64::from(lb.h) + 30.0
-                        && lb.y < la.y + f64::from(la.h) + 30.0;
+            // Verify zero outer bounding-box overlap between any two cards
+            let boxes: Vec<_> = layouts
+                .iter()
+                .map(|l| compute_rendered_box(l, None))
+                .collect();
+            for a in 0..boxes.len() {
+                for b in (a + 1)..boxes.len() {
+                    let ba = &boxes[a];
+                    let bb = &boxes[b];
+                    let overlap_x = ba.x < bb.x + bb.width && bb.x < ba.x + ba.width;
+                    let overlap_y = ba.y < bb.y + bb.height && bb.y < ba.y + ba.height;
                     assert!(
                         !(overlap_x && overlap_y),
                         "overlap detected in {strategy} between {} and {}",
-                        la.widget_id,
-                        lb.widget_id
+                        layouts[a].widget_id,
+                        layouts[b].widget_id
                     );
                 }
             }
 
             let evt = rx.try_recv().expect("hub.layout.updated broadcast");
             assert_eq!(evt.topic, "hub.layout.updated");
+        }
+    }
+
+    #[tokio::test]
+    async fn mcp_exposes_outer_card_geometry_and_allows_overlapping_canvas_layout() {
+        let (mcp, bus) = test_mcp_server();
+
+        let pkg_plain = WidgetPackage {
+            manifest: WidgetManifest {
+                schema_version: "1.0".into(),
+                id: "com.pulsehub.plain".into(),
+                name: "Plain Card".into(),
+                version: "0.1.0".into(),
+                author: "test".into(),
+                renderer: RendererKind::Schema,
+                default_size: WidgetSize { w: 320, h: 180 },
+                topics: vec![],
+                sources: vec![],
+                permissions: WidgetPermissions::default(),
+                config_schema: json!({}),
+                actions: vec![],
+            },
+            logic_js: None,
+            view_js: "export function render() { return false; }".into(),
+            view_html: None,
+        };
+
+        let pkg_actions = WidgetPackage {
+            manifest: WidgetManifest {
+                schema_version: "1.0".into(),
+                id: "com.pulsehub.actioned".into(),
+                name: "Actioned Card".into(),
+                version: "0.1.0".into(),
+                author: "test".into(),
+                renderer: RendererKind::Schema,
+                default_size: WidgetSize { w: 300, h: 180 },
+                topics: vec![],
+                sources: vec![],
+                permissions: WidgetPermissions {
+                    network: vec!["127.0.0.1:4820".into()],
+                    commands: vec![],
+                },
+                config_schema: json!({}),
+                actions: vec![ActionSpec {
+                    id: "probe".into(),
+                    label: "探活".into(),
+                    action_type: "http_webhook".into(),
+                    url: "http://127.0.0.1:4820/api/v1/health".into(),
+                    method: "GET".into(),
+                    requires_confirm: false,
+                    headers: std::collections::HashMap::new(),
+                    body: None,
+                }],
+            },
+            logic_js: None,
+            view_js: "export function render() { return false; }".into(),
+            view_html: None,
+        };
+
+        bus.store()
+            .upsert_widget(&pkg_plain, EventBus::now_ms())
+            .expect("upsert plain");
+        bus.store()
+            .upsert_widget(&pkg_actions, EventBus::now_ms())
+            .expect("upsert actioned");
+
+        // 1. tools/list documents inner content w/h vs outer renderedBox and spacing rules
+        let tools_resp = mcp
+            .handle_rpc(JsonRpcRequest {
+                jsonrpc: "2.0".into(),
+                id: Some(json!(1)),
+                method: "tools/list".into(),
+                params: json!({}),
+            })
+            .await;
+        assert!(tools_resp.error.is_none());
+        let tools = tools_resp.result.expect("tools")["tools"]
+            .as_array()
+            .expect("tools arr")
+            .clone();
+        let list_tool = tools
+            .iter()
+            .find(|t| t["name"] == "widget.list")
+            .expect("widget.list tool");
+        let layout_tool = tools
+            .iter()
+            .find(|t| t["name"] == "canvas.layout")
+            .expect("canvas.layout tool");
+        assert!(list_tool["description"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("renderedBox"));
+        assert!(layout_tool["description"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("inner .widget-content"));
+        assert!(layout_tool["description"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("Overlapping"));
+
+        // 2. widget.read returns chrome metadata distinguishing actions vs no-actions
+        let read_plain = mcp
+            .handle_rpc(JsonRpcRequest {
+                jsonrpc: "2.0".into(),
+                id: Some(json!(2)),
+                method: "tools/call".into(),
+                params: json!({ "name": "widget.read", "arguments": { "id": "com.pulsehub.plain" } }),
+            })
+            .await;
+        let read_plain_sc = &read_plain.result.expect("plain read")["structuredContent"];
+        assert_eq!(read_plain_sc["chrome"]["headerHeight"], 30.0);
+        assert_eq!(read_plain_sc["chrome"]["actionBarHeight"], 0.0);
+        assert_eq!(read_plain_sc["chrome"]["borderPx"], 2.0);
+
+        let read_actions = mcp
+            .handle_rpc(JsonRpcRequest {
+                jsonrpc: "2.0".into(),
+                id: Some(json!(3)),
+                method: "tools/call".into(),
+                params: json!({ "name": "widget.read", "arguments": { "id": "com.pulsehub.actioned" } }),
+            })
+            .await;
+        let read_actions_sc = &read_actions.result.expect("actions read")["structuredContent"];
+        assert_eq!(read_actions_sc["chrome"]["headerHeight"], 30.0);
+        assert_eq!(read_actions_sc["chrome"]["actionBarHeight"], 40.0);
+        assert_eq!(read_actions_sc["chrome"]["borderPx"], 2.0);
+
+        // 3. canvas.layout returns computed renderedBoxes in a single round trip
+        let layout_resp = mcp
+            .handle_rpc(JsonRpcRequest {
+                jsonrpc: "2.0".into(),
+                id: Some(json!(4)),
+                method: "tools/call".into(),
+                params: json!({
+                    "name": "canvas.layout",
+                    "arguments": {
+                        "items": [
+                            { "widgetId": "com.pulsehub.actioned", "x": 60.0, "y": 80.0, "w": 300, "h": 180 },
+                            { "widgetId": "com.pulsehub.plain", "x": 60.0, "y": 360.0, "w": 320, "h": 180 }
+                        ]
+                    }
+                }),
+            })
+            .await;
+        assert!(layout_resp.error.is_none());
+        let layout_sc = &layout_resp.result.expect("layout res")["structuredContent"];
+        assert_eq!(layout_sc["ok"], true);
+        assert_eq!(layout_sc["count"], 2);
+        let boxes = layout_sc["renderedBoxes"]
+            .as_array()
+            .expect("renderedBoxes");
+        assert_eq!(boxes.len(), 2);
+        // Actioned card: w=300+2=302, h=180+30+40+2=252
+        assert_eq!(boxes[0]["renderedBox"]["width"], 302.0);
+        assert_eq!(boxes[0]["renderedBox"]["height"], 252.0);
+        assert_eq!(boxes[0]["chrome"]["actionBarHeight"], 40.0);
+        // Plain card: w=320+2=322, h=180+30+0+2=212
+        assert_eq!(boxes[1]["renderedBox"]["width"], 322.0);
+        assert_eq!(boxes[1]["renderedBox"]["height"], 212.0);
+        assert_eq!(boxes[1]["chrome"]["actionBarHeight"], 0.0);
+
+        // 4. widget.list exposes canvasGeometry + backward-compatible widgets/layouts + renderedBoxes
+        let list_resp = mcp
+            .handle_rpc(JsonRpcRequest {
+                jsonrpc: "2.0".into(),
+                id: Some(json!(5)),
+                method: "tools/call".into(),
+                params: json!({ "name": "widget.list", "arguments": { "canvasId": "default" } }),
+            })
+            .await;
+        assert!(list_resp.error.is_none());
+        let list_sc = &list_resp.result.expect("list res")["structuredContent"];
+        assert_eq!(list_sc["widgets"].as_array().expect("widgets").len(), 2);
+        assert_eq!(list_sc["layouts"].as_array().expect("layouts").len(), 2);
+        assert_eq!(list_sc["canvasGeometry"]["safeOriginX"], 60.0);
+        assert_eq!(list_sc["canvasGeometry"]["safeOriginY"], 80.0);
+        assert_eq!(list_sc["canvasGeometry"]["recommendedGap"], 24.0);
+        assert_eq!(list_sc["canvasGeometry"]["gridSnap"], 20.0);
+        assert_eq!(list_sc["canvasGeometry"]["headerHeight"], 30.0);
+        assert_eq!(list_sc["canvasGeometry"]["defaultActionBarHeight"], 40.0);
+        assert_eq!(list_sc["canvasGeometry"]["frameBorderPx"], 2.0);
+        let list_boxes = list_sc["renderedBoxes"]
+            .as_array()
+            .expect("list renderedBoxes");
+        assert_eq!(list_boxes.len(), 2);
+        assert_eq!(list_boxes[0]["renderedBox"]["height"], 252.0);
+        assert_eq!(list_boxes[1]["renderedBox"]["height"], 212.0);
+
+        // 5. Intentional overlapping placement in canvas.layout MUST succeed without coordinate mutation
+        let overlap_resp = mcp
+            .handle_rpc(JsonRpcRequest {
+                jsonrpc: "2.0".into(),
+                id: Some(json!(6)),
+                method: "tools/call".into(),
+                params: json!({
+                    "name": "canvas.layout",
+                    "arguments": {
+                        "items": [
+                            { "widgetId": "com.pulsehub.actioned", "x": 100.0, "y": 100.0, "w": 300, "h": 180 },
+                            { "widgetId": "com.pulsehub.plain", "x": 140.0, "y": 140.0, "w": 320, "h": 180 }
+                        ]
+                    }
+                }),
+            })
+            .await;
+        assert!(overlap_resp.error.is_none());
+        let overlap_sc = &overlap_resp.result.expect("overlap res")["structuredContent"];
+        assert_eq!(overlap_sc["renderedBoxes"][0]["renderedBox"]["x"], 100.0);
+        assert_eq!(overlap_sc["renderedBoxes"][0]["renderedBox"]["y"], 100.0);
+        assert_eq!(overlap_sc["renderedBoxes"][1]["renderedBox"]["x"], 140.0);
+        assert_eq!(overlap_sc["renderedBoxes"][1]["renderedBox"]["y"], 140.0);
+        let persisted = bus
+            .store()
+            .list_layouts_for_canvas("default")
+            .expect("persisted");
+        assert_eq!(
+            persisted
+                .iter()
+                .find(|l| l.widget_id == "com.pulsehub.plain")
+                .expect("plain")
+                .y,
+            140.0
+        );
+
+        // 6. compute_auto_layout accounts for actionBarHeight and frameBorderPx so actioned cards never overlap
+        for strategy in ["grid", "masonry", "focus"] {
+            let auto_resp = mcp
+                .handle_rpc(JsonRpcRequest {
+                    jsonrpc: "2.0".into(),
+                    id: Some(json!(7)),
+                    method: "tools/call".into(),
+                    params: json!({
+                        "name": "canvas.auto_layout",
+                        "arguments": { "strategy": strategy, "columns": 1 }
+                    }),
+                })
+                .await;
+            assert!(auto_resp.error.is_none());
+            let auto_sc = &auto_resp.result.expect("auto res")["structuredContent"];
+            let auto_boxes = auto_sc["renderedBoxes"].as_array().expect("auto boxes");
+            assert_eq!(auto_boxes.len(), 2);
+            let b0 = &auto_boxes[0]["renderedBox"];
+            let b1 = &auto_boxes[1]["renderedBox"];
+            let x0 = b0["x"].as_f64().expect("x0");
+            let y0 = b0["y"].as_f64().expect("y0");
+            let w0 = b0["width"].as_f64().expect("w0");
+            let h0 = b0["height"].as_f64().expect("h0");
+            let x1 = b1["x"].as_f64().expect("x1");
+            let y1 = b1["y"].as_f64().expect("y1");
+            let w1 = b1["width"].as_f64().expect("w1");
+            let h1 = b1["height"].as_f64().expect("h1");
+            let ox = x0 < x1 + w1 && x1 < x0 + w0;
+            let oy = y0 < y1 + h1 && y1 < y0 + h0;
+            assert!(
+                !(ox && oy),
+                "auto_layout {strategy} overlapped actioned cards: b0={b0}, b1={b1}"
+            );
         }
     }
 
