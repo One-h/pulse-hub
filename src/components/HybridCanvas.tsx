@@ -6,6 +6,7 @@ import {
   type ViewportState,
   zoomViewportAt,
 } from '../canvas-runtime/Viewport';
+import type { AutoLayoutStrategy } from '../canvas-runtime/AutoLayout';
 import type { CanvasLayoutItem, WidgetBundleDto } from '../generated/protocol';
 import type { DesignTokens } from '../theme/tokens';
 import { CanvasCard } from './CanvasCard';
@@ -25,6 +26,7 @@ interface HybridCanvasProps {
   lowPower: boolean;
   pulseSignal: PulseSignal | null;
   onLayoutChange: (item: CanvasLayoutItem) => void;
+  onAutoLayout: (strategy: AutoLayoutStrategy) => void;
   onExportWidget: (widgetId: string) => void;
   onDeleteWidget: (widgetId: string) => void;
 }
@@ -37,9 +39,11 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   lowPower,
   pulseSignal,
   onLayoutChange,
+  onAutoLayout,
   onExportWidget,
   onDeleteWidget,
 }) => {
+  const [layoutStrategy, setLayoutStrategy] = useState<AutoLayoutStrategy>('grid');
   const [viewport, setViewport] = useState<ViewportState>({
     offsetX: 0,
     offsetY: 0,
@@ -200,7 +204,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
           return (
             <div
               key={id}
-              className="widget-frame"
+              className={`widget-frame ${dragging?.id === id ? 'dragging' : ''}`}
               style={{
                 left: layout.x,
                 top: layout.y,
@@ -305,6 +309,30 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
         </button>
         <span className="zoom-sep" />
         <span className="zoom-count">{bundles.length} 张卡片</span>
+        <span className="zoom-sep" />
+        <div className="layout-pill-group">
+          {(
+            [
+              ['grid', '网格'],
+              ['masonry', '瀑布'],
+              ['focus', '聚焦'],
+            ] as const
+          ).map(([strat, label]) => (
+            <button
+              key={strat}
+              type="button"
+              className={`zoom-btn zoom-reset ${layoutStrategy === strat ? 'active' : ''}`}
+              title={`一键${label}布局`}
+              onClick={() => {
+                setLayoutStrategy(strat);
+                onAutoLayout(strat);
+                setViewport({ offsetX: 0, offsetY: 0, scale: 1 });
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
     </div>
   );

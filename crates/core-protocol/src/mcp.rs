@@ -1,3 +1,4 @@
+use crate::layout::{compute_auto_layout, AutoLayoutStrategy};
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -75,7 +76,8 @@ impl McpServer {
             { "name": "widget.verify", "description": "Validate a Widget Package schema, permissions, and sandbox static rules", "inputSchema": { "type": "object", "required": ["package"], "properties": { "package": { "type": "object" } } } },
             { "name": "widget.export", "description": "Export a widget to a shareable .pulsewidget ZIP file", "inputSchema": { "type": "object", "required": ["id"], "properties": { "id": { "type": "string" } } } },
             { "name": "widget.delete", "description": "Delete a widget (requires confirmed=true)", "inputSchema": { "type": "object", "required": ["id", "confirmed"], "properties": { "id": { "type": "string" }, "confirmed": { "type": "boolean" } } } },
-            { "name": "canvas.layout", "description": "Update canvas widget coordinates, sizes, and visibility", "inputSchema": { "type": "object", "required": ["items"], "properties": { "items": { "type": "array" } } } }
+            { "name": "canvas.layout", "description": "Update canvas widget coordinates, sizes, and visibility", "inputSchema": { "type": "object", "required": ["items"], "properties": { "items": { "type": "array" } } } },
+            { "name": "canvas.auto_layout", "description": "One-click auto layout for all canvas widgets (grid, masonry, or focus)", "inputSchema": { "type": "object", "properties": { "strategy": { "type": "string", "enum": ["grid", "masonry", "focus"], "default": "grid" }, "columns": { "type": "integer" }, "gap": { "type": "number" } } } }
         ])
     }
 
@@ -255,6 +257,31 @@ impl McpServer {
                     "mcp:canvas.layout",
                 );
                 Ok(json!({ "ok": true, "count": items.len() }))
+            }
+            "canvas.auto_layout" => {
+                let strategy =
+                    AutoLayoutStrategy::parse(args.get("strategy").and_then(Value::as_str));
+                let columns = args
+                    .get("columns")
+                    .and_then(Value::as_u64)
+                    .map(|v| v as usize);
+                let gap = args.get("gap").and_then(Value::as_f64);
+                let widgets = self.bus.store().list_widgets()?;
+                let items = compute_auto_layout(&widgets, strategy, columns, gap);
+                for item in &items {
+                    self.bus.store().upsert_layout(item)?;
+                }
+                self.bus.publish(
+                    "hub.layout.updated",
+                    json!({ "strategy": strategy.as_str(), "items": items }),
+                    "mcp:canvas.auto_layout",
+                );
+                Ok(json!({
+                    "ok": true,
+                    "strategy": strategy.as_str(),
+                    "count": items.len(),
+                    "items": items
+                }))
             }
             other => Err(McpError::InvalidParams(format!("unknown tool '{other}'"))),
         }

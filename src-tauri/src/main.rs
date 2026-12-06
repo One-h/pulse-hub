@@ -34,6 +34,7 @@ fn main() {
             commands::list_widgets_with_state,
             commands::save_widget_state,
             commands::save_layout,
+            commands::auto_layout_canvas,
             commands::install_widget_package,
             commands::export_widget_package,
             commands::set_window_hidden,
