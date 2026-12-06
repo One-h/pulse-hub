@@ -4,8 +4,17 @@ import {
   resolveActionKind,
 } from '../canvas-runtime/aiActionRuntime';
 import '../styles/context-sharing.css';
+import '../styles/pinned-cards.css';
 import { getVisibleBarActions } from '../canvas-runtime/AutoLayout';
-import { WIDGET_FRAME_BORDER_PX } from '../canvas-runtime/canvasInteraction';
+import {
+  WIDGET_FRAME_BORDER_PX,
+  WIDGET_HEADER_HEIGHT,
+} from '../canvas-runtime/canvasInteraction';
+import {
+  clampPinnedPosition,
+  type PinnedSafeInsets,
+  type ViewportDimensions,
+} from '../canvas-runtime/pinnedLayout';
 import {
   evaluateWidgetConfigReadiness,
   hasConfigSchemaFields,
@@ -31,6 +40,7 @@ import type { DesignTokens } from '../theme/tokens';
 import { CanvasCard } from './CanvasCard';
 import { CardAiResultPanel } from './CardAiResultPanel';
 import { HtmlSandboxCard } from './HtmlSandboxCard';
+import { PinToggleButton } from './PinToggleButton';
 import { SchemaCard } from './SchemaCard';
 import { SvgCard } from './SvgCard';
 import { WidgetSetupCard } from './WidgetSetupCard';
@@ -86,6 +96,11 @@ interface WidgetCardFrameProps {
   onRemoveFromCanvas: (widgetId: string) => void;
   onExportWidget: (widgetId: string) => void;
   onDeleteWidget: (widgetId: string) => void;
+  onTogglePin?: (widgetId: string) => void;
+  pinnedViewportBounds?: {
+    viewportSize: ViewportDimensions;
+    insets?: Partial<PinnedSafeInsets>;
+  };
   onRequestUnhide?: () => void;
   developerMode?: boolean;
 }
@@ -128,6 +143,8 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
   onRemoveFromCanvas,
   onExportWidget,
   onDeleteWidget,
+  onTogglePin,
+  pinnedViewportBounds,
   onRequestUnhide,
   developerMode,
 }) => {
@@ -154,11 +171,31 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
   const allowAiRead = bundle.allowAiRead ?? bundle.package.manifest.allowAiRead ?? true;
   const isDraggingThis = Boolean(dragPreview && dragPreview.ids.has(id));
   const isResizingThis = resizingPreview?.id === id;
+  const isPinned = Boolean(layout.pinned);
 
-  const displayX = isDraggingThis && dragPreview ? layout.x + dragPreview.dx : layout.x;
-  const displayY = isDraggingThis && dragPreview ? layout.y + dragPreview.dy : layout.y;
   const displayW = isResizingThis && resizingPreview ? resizingPreview.w : layout.w;
   const displayH = isResizingThis && resizingPreview ? resizingPreview.h : layout.h;
+  const baseOuterW = layout.w + WIDGET_FRAME_BORDER_PX;
+  const baseOuterH =
+    layout.h +
+    WIDGET_HEADER_HEIGHT +
+    (barActions.length > 0 ? 40 : 0) +
+    WIDGET_FRAME_BORDER_PX;
+  const clampedOrigin =
+    isPinned && pinnedViewportBounds
+      ? clampPinnedPosition(
+          layout.x,
+          layout.y,
+          baseOuterW,
+          baseOuterH,
+          pinnedViewportBounds.viewportSize,
+          pinnedViewportBounds.insets,
+        )
+      : { x: layout.x, y: layout.y };
+  const displayX =
+    isDraggingThis && dragPreview ? clampedOrigin.x + dragPreview.dx : clampedOrigin.x;
+  const displayY =
+    isDraggingThis && dragPreview ? clampedOrigin.y + dragPreview.dy : clampedOrigin.y;
   const isPulseArriving = Boolean(arrivingColor);
 
   return (
@@ -166,11 +203,13 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
       ref={(node) => registerFrameRef(id, node)}
       data-widget-id={id}
       data-selected={isSelected ? 'true' : 'false'}
+      data-pinned={isPinned ? 'true' : 'false'}
       data-alert-highlighted={alertHighlight ? 'true' : 'false'}
       data-pulse-arrival={isPulseArriving ? 'true' : undefined}
       className={[
         'widget-frame',
         isSelected ? 'widget-frame-selected' : '',
+        isPinned ? 'widget-frame-pinned' : '',
         alertHighlight ? 'widget-frame-alert' : '',
         isDraggingThis ? 'dragging' : '',
         isResizingThis ? 'widget-frame-resizing' : '',
@@ -184,7 +223,7 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
           left: displayX,
           top: displayY,
           width: displayW + WIDGET_FRAME_BORDER_PX,
-          zIndex: layout.zIndex,
+          zIndex: layout.zIndex + (isSelected ? 10 : 0) + (isDraggingThis || isResizingThis ? 20 : 0),
           ...(arrivingColor ? { '--ph-pulse-color': arrivingColor } : {}),
         } as React.CSSProperties
       }
@@ -272,6 +311,15 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
           >
             ✦ AI
           </button>
+          {onTogglePin && (
+            <PinToggleButton
+              cardId={id}
+              pinned={isPinned}
+              title={isPinned ? wf.unpinCardTitle : wf.pinCardTitle}
+              ariaLabel={isPinned ? wf.unpinCardAria(widgetTitle) : wf.pinCardAria(widgetTitle)}
+              onToggle={onTogglePin}
+            />
+          )}
           <button
             type="button"
             className="mini-btn"

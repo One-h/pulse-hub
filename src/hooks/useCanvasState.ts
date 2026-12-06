@@ -636,6 +636,7 @@ export function useCanvasState({
         bundle.package.manifest.defaultSize,
         cid,
         getVisibleBarActions(bundle.package.manifest).length > 0,
+        Boolean(bundle.layout?.pinned ?? bundle.package.manifest.defaultPinned),
       );
       if (!isTauriRuntime()) {
         applyLayoutsByCanvas((prev) => upsertCanvasLayoutMap(prev, item));
@@ -744,6 +745,7 @@ export function useCanvasState({
           pkg.manifest.defaultSize,
           cid,
           getVisibleBarActions(pkg.manifest).length > 0,
+          Boolean(pkg.manifest.defaultPinned),
         );
         if (isTauriRuntime()) {
           await invoke('install_widget_package', { package: pkg });
@@ -795,6 +797,7 @@ export function useCanvasState({
             pkg.manifest.defaultSize,
             cid,
             getVisibleBarActions(pkg.manifest).length > 0,
+            Boolean(pkg.manifest.defaultPinned),
           );
           if (isTauriRuntime()) {
             await invoke('install_widget_package', { package: pkg });
@@ -887,8 +890,11 @@ export function useCanvasState({
           ? !b.layout || isLayoutVisibleOnCanvas(b.layout, cid)
           : isLayoutVisibleOnCanvas(b.layout, cid),
       );
+      const pinnedItems = activeBundles
+        .map((b) => b.layout)
+        .filter((l): l is CanvasLayoutItem => Boolean(l && l.pinned));
       const items = computeAutoLayout(activeBundles, strategy, undefined, cid);
-      applyLayoutsByCanvas((prev) => ({ ...prev, [cid]: items }));
+      applyLayoutsByCanvas((prev) => ({ ...prev, [cid]: [...pinnedItems, ...items] }));
       applyBundles((prev) =>
         prev.map((b) => {
           const match = items.find((i) => i.widgetId === b.package.manifest.id);

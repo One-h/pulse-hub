@@ -2346,6 +2346,7 @@ impl AcpSessionPool {
             h: DEFAULT_ACP_CARD_HEIGHT,
             visible: true,
             z_index,
+            pinned: false,
             status: initial_status,
             last_error: None,
             created_at: now,

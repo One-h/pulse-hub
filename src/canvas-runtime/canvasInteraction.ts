@@ -34,6 +34,7 @@ export interface DragItemSnapshot {
   w: number;
   h: number;
   zIndex: number;
+  pinned?: boolean;
 }
 
 export type CanvasShortcutAction =
@@ -193,6 +194,7 @@ export function computeGroupDragLayouts(
     h: item.h,
     visible: true,
     zIndex: item.zIndex,
+    ...(item.pinned !== undefined ? { pinned: Boolean(item.pinned) } : {}),
   }));
 }
 

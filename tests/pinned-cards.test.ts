@@ -1,0 +1,387 @@
+import { describe, expect, it, vi } from 'vitest';
+import {
+  acpRecordToCanvasLayoutItem,
+  computeNextAcpCardLayout,
+} from '../src/canvas-runtime/acpSessionTimeline';
+import {
+  computeAutoLayout,
+  computeEdgeAdaptedLayout,
+} from '../src/canvas-runtime/AutoLayout';
+import { computeGroupDragLayouts } from '../src/canvas-runtime/canvasInteraction';
+import { computeRenderedLayoutEntry } from '../src/canvas-runtime/cardGeometry';
+import {
+  canvasToViewportPoint,
+  clampPinnedPosition,
+  clampPinnedSize,
+  computeNextPinnedViewportSlot,
+  PINNED_SAFE_INSETS,
+  toggleLayoutPinned,
+  viewportToCanvasPoint,
+} from '../src/canvas-runtime/pinnedLayout';
+import {
+  collectVisibleWidgetNodes,
+  renderPulseTopologyCanvas,
+  type ActivePulseAnimation,
+} from '../src/canvas-runtime/pulseTopology';
+import { THEMES } from '../src/theme/tokens';
+import { computeNextWidgetLayout } from '../src/widgets/builtinCatalog';
+import type {
+  AcpSessionCardRecord,
+  CanvasLayoutItem,
+  WidgetBundleDto,
+} from '../src/generated/protocol';
+
+function makeBundle(
+  id: string,
+  layoutOverrides: Partial<CanvasLayoutItem> = {},
+  options: { defaultPinned?: boolean; w?: number; h?: number; topics?: string[] } = {},
+): WidgetBundleDto {
+  const w = options.w ?? layoutOverrides.w ?? 320;
+  const h = options.h ?? layoutOverrides.h ?? 180;
+  return {
+    package: {
+      manifest: {
+        schemaVersion: '1.0',
+        id,
+        name: id,
+        version: '0.1.0',
+        author: 'test',
+        renderer: 'schema',
+        defaultSize: { w, h },
+        defaultPinned: options.defaultPinned ?? false,
+        topics: options.topics ?? ['system.cpu'],
+        sources: [],
+        permissions: { network: [], commands: [] },
+        configSchema: {},
+        actions: [],
+        notificationPresets: [],
+        allowAiRead: true,
+      },
+      viewJs: 'export default function render() { return false; }',
+      viewHtml: null,
+    },
+    state: null,
+    layout: {
+      canvasId: 'default',
+      widgetId: id,
+      x: 80,
+      y: 100,
+      w,
+      h,
+      visible: true,
+      zIndex: 1,
+      pinned: false,
+      ...layoutOverrides,
+    },
+  };
+}
+
+describe('L1: Pinned Floating Card Coordinate Conversion, Clamping, Auto-Layout & Topology (Issue #96)', () => {
+  it('converts bidirectionally between canvas coordinates and viewport coordinates without drift', () => {
+    const viewports = [
+      { offsetX: 0, offsetY: 0, scale: 1 },
+      { offsetX: 140, offsetY: -65, scale: 1.5 },
+      { offsetX: -220, offsetY: 90, scale: 0.5 },
+      { offsetX: 48, offsetY: 112, scale: 1.75 },
+    ];
+
+    for (const vp of viewports) {
+      const canvasPt = { x: 240, y: 180 };
+      const viewportPt = canvasToViewportPoint(canvasPt.x, canvasPt.y, vp);
+      expect(viewportPt.x).toBeCloseTo(vp.offsetX + canvasPt.x * vp.scale, 6);
+      expect(viewportPt.y).toBeCloseTo(vp.offsetY + canvasPt.y * vp.scale, 6);
+
+      const roundTripped = viewportToCanvasPoint(viewportPt.x, viewportPt.y, vp);
+      expect(roundTripped.x).toBeCloseTo(canvasPt.x, 6);
+      expect(roundTripped.y).toBeCloseTo(canvasPt.y, 6);
+    }
+  });
+
+  it('toggles pinned on and off smoothly at the same screen anchor without visual teleporting', () => {
+    const viewport = { offsetX: 120, offsetY: -40, scale: 1.5 };
+    const viewportSize = { width: 1440, height: 900 };
+    const initial: CanvasLayoutItem = {
+      canvasId: 'default',
+      widgetId: 'card.alpha',
+      x: 100,
+      y: 120,
+      w: 320,
+      h: 180,
+      visible: true,
+      zIndex: 2,
+      pinned: false,
+    };
+
+    const pinned = toggleLayoutPinned(initial, viewport, true, viewportSize);
+    expect(pinned.pinned).toBe(true);
+    // Screen x = 120 + 100*1.5 = 270, Screen y = -40 + 120*1.5 = 140 (already inside safe zone)
+    expect(pinned.x).toBeCloseTo(270, 2);
+    expect(pinned.y).toBeCloseTo(140, 2);
+
+    // Unpin at a different panned/zoomed canvas viewport -> lands under screen (270, 140)
+    const pannedViewport = { offsetX: -180, offsetY: 40, scale: 0.8 };
+    const unpinned = toggleLayoutPinned(pinned, pannedViewport, false, viewportSize);
+    expect(unpinned.pinned).toBe(false);
+    expect(unpinned.x).toBeCloseTo((270 - -180) / 0.8, 2);
+    expect(unpinned.y).toBeCloseTo((140 - 40) / 0.8, 2);
+  });
+
+  it('clamps pinned position and resize strictly within window safe zone clearing top and bottom docks', () => {
+    const viewportSize = { width: 1000, height: 700 };
+    const outerW = 322;
+    const outerH = 212;
+
+    const topLeftClamped = clampPinnedPosition(-50, 10, outerW, outerH, viewportSize);
+    expect(topLeftClamped).toEqual({ x: PINNED_SAFE_INSETS.left, y: PINNED_SAFE_INSETS.top });
+
+    const bottomRightClamped = clampPinnedPosition(950, 680, outerW, outerH, viewportSize);
+    expect(bottomRightClamped.x).toBe(viewportSize.width - PINNED_SAFE_INSETS.right - outerW);
+    expect(bottomRightClamped.y).toBe(viewportSize.height - PINNED_SAFE_INSETS.bottom - outerH);
+
+    // Window shrink clamping with custom measured dock insets
+    const shrunk = clampPinnedPosition(
+      850,
+      580,
+      outerW,
+      outerH,
+      { width: 640, height: 480 },
+      { top: 80, bottom: 76, left: 16, right: 16 },
+    );
+    expect(shrunk.x).toBe(640 - 16 - outerW);
+    expect(shrunk.y).toBe(480 - 76 - outerH);
+
+    // Resize clamp prevents growing behind bottom/right docks while obeying minimum card dimensions
+    const resized = clampPinnedSize(
+      600,
+      400,
+      500,
+      400,
+      viewportSize,
+      2,
+      32,
+      PINNED_SAFE_INSETS,
+    );
+    expect(600 + resized.w + 2).toBeLessThanOrEqual(viewportSize.width - PINNED_SAFE_INSETS.right);
+    expect(400 + resized.h + 32).toBeLessThanOrEqual(viewportSize.height - PINNED_SAFE_INSETS.bottom);
+  });
+
+  it('skips pinned cards across grid, masonry, focus auto-layout and edge-adapted layout', () => {
+    const pinnedBundle = makeBundle('card.pinned', {
+      x: 820,
+      y: 96,
+      pinned: true,
+      zIndex: 9,
+    });
+    const stageA = makeBundle('card.a', { x: 400, y: 300, pinned: false, zIndex: 1 });
+    const stageB = makeBundle('card.b', { x: 600, y: 400, pinned: false, zIndex: 2 });
+
+    for (const strategy of ['grid', 'masonry', 'focus'] as const) {
+      const out = computeAutoLayout([pinnedBundle, stageA, stageB], strategy, undefined, 'default');
+      expect(out.map((i) => i.widgetId)).toEqual(['card.a', 'card.b']);
+      expect(out.every((i) => i.pinned === false)).toBe(true);
+    }
+
+    const edgeOut = computeEdgeAdaptedLayout(
+      [pinnedBundle, stageA, stageB],
+      'right',
+      460,
+      800,
+      'default',
+    );
+    expect(edgeOut.map((i) => i.widgetId)).toEqual(['card.a', 'card.b']);
+    expect(edgeOut.every((i) => i.pinned === false)).toBe(true);
+  });
+
+  it('places defaultPinned widgets inside safe viewport slots and isolates stage vs pinned collisions', () => {
+    const existingStage = makeBundle('card.stage', { x: 60, y: 80, w: 340, h: 200, pinned: false });
+    const existingPinned = makeBundle('card.pinned.existing', {
+      x: 924,
+      y: 72,
+      w: 320,
+      h: 180,
+      pinned: true,
+      zIndex: 5,
+    });
+
+    const pinnedSlot = computeNextWidgetLayout(
+      [existingStage, existingPinned],
+      'card.pinned.new',
+      { w: 320, h: 180 },
+      'default',
+      false,
+      true,
+      { width: 1280, height: 800 },
+    );
+    expect(pinnedSlot.pinned).toBe(true);
+    expect(pinnedSlot.y).toBeGreaterThanOrEqual(PINNED_SAFE_INSETS.top);
+    expect(pinnedSlot.x + pinnedSlot.w + 2).toBeLessThanOrEqual(1280 - PINNED_SAFE_INSETS.right);
+    expect(pinnedSlot.zIndex).toBe(6);
+
+    // Stage card placement should still take origin (60, 80) when only a pinned card sits at (60, 80)
+    const pinnedAtOrigin = makeBundle('card.pinned.origin', {
+      x: 60,
+      y: 80,
+      w: 320,
+      h: 180,
+      pinned: true,
+    });
+    const nextStage = computeNextWidgetLayout([pinnedAtOrigin], 'card.stage.next', { w: 320, h: 180 });
+    expect(nextStage.pinned).toBe(false);
+    expect(nextStage.x).toBe(60);
+    expect(nextStage.y).toBe(80);
+
+    // Pinned viewport helper returns clamped non-overlapping slots
+    const extraSlot = computeNextPinnedViewportSlot(
+      [{ x: 942, y: 72, w: 320, h: 180, zIndex: 3 }],
+      320,
+      180,
+      { w: 2, h: 32 },
+      { width: 1280, height: 800 },
+    );
+    expect(extraSlot.y).toBeGreaterThanOrEqual(PINNED_SAFE_INSETS.top);
+    expect(extraSlot.zIndex).toBe(4);
+  });
+
+  it('preserves pinned across group drag, RenderedLayoutEntry, and ACP card conversion', () => {
+    const moved = computeGroupDragLayouts(
+      [
+        {
+          widgetId: 'card.stage',
+          origX: 60,
+          origY: 80,
+          w: 300,
+          h: 180,
+          zIndex: 1,
+          pinned: false,
+        },
+      ],
+      25,
+      -15,
+      'default',
+    );
+    expect(moved[0].pinned).toBe(false);
+
+    const acpPinned: AcpSessionCardRecord = {
+      sessionId: 'acp-pinned',
+      canvasId: 'default',
+      title: 'Claude Pinned',
+      engine: 'claude',
+      cwd: '/tmp/repo',
+      x: 420,
+      y: 120,
+      w: 360,
+      h: 280,
+      visible: true,
+      zIndex: 7,
+      pinned: true,
+      status: 'idle',
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    expect(acpRecordToCanvasLayoutItem(acpPinned).pinned).toBe(true);
+
+    // ACP stage slot ignores pinned ACP cards at stage origin
+    const nextAcpSlot = computeNextAcpCardLayout([], [{ ...acpPinned, x: 60, y: 80 }], 'default');
+    expect(nextAcpSlot.x).toBe(60);
+    expect(nextAcpSlot.y).toBe(80);
+
+    const rendered = computeRenderedLayoutEntry({
+      canvasId: 'default',
+      widgetId: 'card.x',
+      x: 100,
+      y: 120,
+      w: 320,
+      h: 180,
+      visible: true,
+      zIndex: 4,
+      pinned: true,
+    });
+    expect(rendered.pinned).toBe(true);
+  });
+
+  it('computes PulseOverlay anchors for pinned cards at fixed viewport coordinates with scale=1', () => {
+    const pinnedBundle = makeBundle(
+      'card.pinned.pulse',
+      { x: 900, y: 110, w: 300, h: 160, pinned: true },
+      { topics: ['system.alerts'] },
+    );
+    const stageBundle = makeBundle(
+      'card.stage.pulse',
+      { x: 100, y: 100, w: 300, h: 160, pinned: false },
+      { topics: ['system.cpu'] },
+    );
+
+    const viewport = { offsetX: 250, offsetY: -120, scale: 1.6 };
+    const nodes = collectVisibleWidgetNodes(
+      [pinnedBundle, stageBundle],
+      'default',
+      undefined,
+      { viewportSize: { width: 1280, height: 800 } },
+    );
+    expect(nodes.find((n) => n.widgetId === 'card.pinned.pulse')?.pinned).toBe(true);
+    expect(nodes.find((n) => n.widgetId === 'card.stage.pulse')?.pinned).toBe(false);
+
+    const drawnArcs: Array<{ x: number; y: number }> = [];
+    const movedTo: Array<{ x: number; y: number }> = [];
+    const mockCtx = {
+      setTransform: vi.fn(),
+      clearRect: vi.fn(),
+      save: vi.fn(),
+      restore: vi.fn(),
+      beginPath: vi.fn(),
+      moveTo: vi.fn((x: number, y: number) => movedTo.push({ x, y })),
+      bezierCurveTo: vi.fn(),
+      arc: vi.fn((x: number, y: number) => drawnArcs.push({ x, y })),
+      stroke: vi.fn(),
+      fill: vi.fn(),
+      setLineDash: vi.fn(),
+      strokeStyle: '',
+      fillStyle: '',
+      lineWidth: 1,
+      globalAlpha: 1,
+    } as unknown as CanvasRenderingContext2D;
+
+    const pulse: ActivePulseAnimation = {
+      id: 1,
+      key: 'hub->card.pinned.pulse',
+      kind: 'hub-to-widget',
+      topic: 'system.alerts',
+      sourceWidgetId: null,
+      targetWidgetId: 'card.pinned.pulse',
+      color: '#3b82f6',
+      startedAtMs: 100,
+      durationMs: 1200,
+    };
+
+    renderPulseTopologyCanvas({
+      ctx: mockCtx,
+      width: 1280,
+      height: 800,
+      dpr: 1,
+      visibleNodes: nodes,
+      activePulses: [pulse],
+      hoverEdges: [
+        {
+          key: 'hover',
+          kind: 'hub-to-widget',
+          topic: 'system.alerts',
+          sourceWidgetId: null,
+          targetWidgetId: 'card.pinned.pulse',
+        },
+      ],
+      viewport,
+      stageOrigin: { x: 0, y: 0 },
+      hubOrigin: { x: 640, y: 40 },
+      tokens: THEMES.obsidian,
+      nowMs: 250,
+      reducedMotion: true,
+    });
+
+    // Hover edge anchor must hit pinned viewport box x >= 900, NOT projected (250 + 900 * 1.6 = 1690)
+    expect(drawnArcs.length).toBe(1);
+    expect(drawnArcs[0].x).toBeGreaterThanOrEqual(900);
+    expect(drawnArcs[0].x).toBeLessThanOrEqual(1202);
+    expect(drawnArcs[0].y).toBeGreaterThanOrEqual(110);
+    expect(drawnArcs[0].y).toBeLessThanOrEqual(110 + 160 + 32);
+  });
+});

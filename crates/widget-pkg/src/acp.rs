@@ -117,6 +117,8 @@ pub struct AcpSessionCardRecord {
     #[serde(default)]
     pub z_index: i32,
     #[serde(default)]
+    pub pinned: bool,
+    #[serde(default)]
     pub status: AcpSessionStatus,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_error: Option<String>,
@@ -420,6 +422,22 @@ mod tests {
         assert!(acp_permission_mode_is_interactive(Some("ask")));
         assert!(acp_permission_mode_is_interactive(Some("plan")));
         assert!(!acp_permission_mode_is_interactive(Some("auto_allow")));
+    }
+
+    #[test]
+    fn acp_session_record_defaults_pinned_to_false_when_omitted() {
+        let parsed: AcpSessionCardRecord = serde_json::from_value(serde_json::json!({
+            "sessionId": "acp-1",
+            "title": "Claude · repo",
+            "engine": "claude",
+            "cwd": "/tmp/repo",
+            "x": 60.0,
+            "y": 80.0,
+            "w": 360,
+            "h": 280
+        }))
+        .expect("deserialize legacy acp record");
+        assert!(!parsed.pinned);
     }
 
     #[test]

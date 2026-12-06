@@ -1,7 +1,7 @@
 use crate::acp::{detect_available_agents, AcpError, AcpSessionPool, AcpSpawnParams};
 use crate::layout::{
-    compute_auto_layout, compute_card_chrome, compute_rendered_layout_entry, AutoLayoutStrategy,
-    CanvasGeometry, RenderedLayoutEntry,
+    compute_auto_layout_for_layouts, compute_card_chrome, compute_rendered_layout_entry,
+    AutoLayoutStrategy, CanvasGeometry, RenderedLayoutEntry,
 };
 use async_trait::async_trait;
 use axum::extract::State;
@@ -250,7 +250,7 @@ impl McpServer {
             json!({ "name": "topic.inspect", "description": "Inspect recent sanitized event samples for a topic", "inputSchema": { "type": "object", "required": ["topic"], "properties": { "topic": { "type": "string" }, "limit": { "type": "integer", "default": 5 } } } }),
             json!({
                 "name": "widget.list",
-                "description": "List all installed widget packages and canvas layouts (optionally scoped to canvasId), along with canvasGeometry constants (safeOriginX=60, safeOriginY=80, recommendedGap=24, gridSnap=20, headerHeight=30, defaultActionBarHeight=40, frameBorderPx=2) and per-card outer renderedBoxes. Note: layout w and h specify the inner .widget-content area, NOT the outer frame; outer rendered height = h + headerHeight (30px) + actionBarHeight (40px when manifest.actions is non-empty, else 0px) + frameBorderPx (2px), and outer width = w + frameBorderPx (2px). When non-overlapping placement is desired, stack below renderedBox.y + renderedBox.height + recommendedGap (starting at safeOriginY: 80 to clear the top floating dock).",
+                "description": "List all installed widget packages (including optional manifest.defaultPinned) and canvas layouts (including pinned?: boolean), along with canvasGeometry constants (safeOriginX=60, safeOriginY=80, recommendedGap=24, gridSnap=20, headerHeight=30, defaultActionBarHeight=40, frameBorderPx=2) and per-card outer renderedBoxes. Note: layout w and h specify the inner .widget-content area, NOT the outer frame; outer rendered height = h + headerHeight (30px) + actionBarHeight (40px when manifest.actions is non-empty, else 0px) + frameBorderPx (2px), and outer width = w + frameBorderPx (2px). When non-overlapping placement is desired, stack below renderedBox.y + renderedBox.height + recommendedGap (starting at safeOriginY: 80 to clear the top floating dock). When pinned=true, x/y are viewport-fixed logical coordinates above the canvas.",
                 "inputSchema": { "type": "object", "properties": { "canvasId": { "type": "string" } } }
             }),
             json!({
@@ -279,7 +279,7 @@ impl McpServer {
             json!({ "name": "canvas.create", "description": "Create a new customizable canvas", "inputSchema": { "type": "object", "required": ["name"], "properties": { "id": { "type": "string" }, "name": { "type": "string" } } } }),
             json!({
                 "name": "canvas.layout",
-                "description": "Update canvas widget coordinates, inner content sizes (w, h), and visibility (defaults to 'default' canvas unless canvasId is specified), returning computed outer renderedBoxes. Important: w and h specify the inner .widget-content area, NOT the outer card frame; outer rendered height equals h + headerHeight (30px) + actionBarHeight (40px when manifest.actions is non-empty, else 0px) + frameBorderPx (2px), and outer width equals w + frameBorderPx (2px). Overlapping placements are permitted; when non-overlapping spacing is desired, use renderedBox.y + renderedBox.height + recommendedGap (24px) and safeOriginY: 80 to clear the top floating dock.",
+                "description": "Update canvas widget coordinates, inner content sizes (w, h), visibility, and optional viewport pinning (pinned?: boolean, defaults to false; when true, x/y are fixed viewport coordinates that do not pan/zoom with the canvas stage). Defaults to 'default' canvas unless canvasId is specified, returning computed outer renderedBoxes. Important: w and h specify the inner .widget-content area, NOT the outer card frame; outer rendered height equals h + headerHeight (30px) + actionBarHeight (40px when manifest.actions is non-empty, else 0px) + frameBorderPx (2px), and outer width equals w + frameBorderPx (2px). Overlapping placements are permitted; when non-overlapping spacing is desired, use renderedBox.y + renderedBox.height + recommendedGap (24px) and safeOriginY: 80 to clear the top floating dock.",
                 "inputSchema": {
                     "type": "object",
                     "required": ["items"],
@@ -299,14 +299,15 @@ impl McpServer {
                                     "w": { "type": "integer", "description": "Inner .widget-content width (outer card width is w + 2px border)" },
                                     "h": { "type": "integer", "description": "Inner .widget-content height (outer card height is h + 30px header + 40px if manifest.actions non-empty + 2px border)" },
                                     "visible": { "type": "boolean" },
-                                    "zIndex": { "type": "integer" }
+                                    "zIndex": { "type": "integer" },
+                                    "pinned": { "type": "boolean", "description": "Optional. When true, pin the card to fixed viewport coordinates above the canvas stage (immune to canvas pan/zoom)" }
                                 }
                             }
                         }
                     }
                 }
             }),
-            json!({ "name": "canvas.auto_layout", "description": "One-click auto layout for all canvas widgets (grid, masonry, or focus)", "inputSchema": { "type": "object", "properties": { "canvasId": { "type": "string" }, "strategy": { "type": "string", "enum": ["grid", "masonry", "focus"], "default": "grid" }, "columns": { "type": "integer" }, "gap": { "type": "number" } } } }),
+            json!({ "name": "canvas.auto_layout", "description": "One-click auto layout for unpinned canvas widgets (grid, masonry, or focus); viewport-pinned cards are automatically skipped and preserved.", "inputSchema": { "type": "object", "properties": { "canvasId": { "type": "string" }, "strategy": { "type": "string", "enum": ["grid", "masonry", "focus"], "default": "grid" }, "columns": { "type": "integer" }, "gap": { "type": "number" } } } }),
             Self::ui_ask_tool_definition(),
             Self::ui_present_tool_definition(),
             Self::canvas_context_tool_definition(),
@@ -958,6 +959,12 @@ impl McpServer {
                 }))
             }
             "canvas.auto_layout" => {
+                let cid = args
+                    .get("canvasId")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or(DEFAULT_CANVAS_ID);
                 let strategy =
                     AutoLayoutStrategy::parse(args.get("strategy").and_then(Value::as_str));
                 let columns = args
@@ -965,25 +972,47 @@ impl McpServer {
                     .and_then(Value::as_u64)
                     .map(|v| v as usize);
                 let gap = args.get("gap").and_then(Value::as_f64);
-                let widgets = self.bus.store().list_widgets()?;
-                let items = compute_auto_layout(&widgets, strategy, columns, gap);
-                let widget_map: HashMap<&str, &WidgetPackage> = widgets
+                let all_widgets = self.bus.store().list_widgets()?;
+                let existing_layouts = self.bus.store().list_layouts_for_canvas(cid)?;
+                let target_widgets: Vec<WidgetPackage> = if cid == DEFAULT_CANVAS_ID {
+                    all_widgets.clone()
+                } else {
+                    all_widgets
+                        .iter()
+                        .filter(|w| {
+                            existing_layouts
+                                .iter()
+                                .any(|l| l.widget_id == w.manifest.id && l.visible)
+                        })
+                        .cloned()
+                        .collect()
+                };
+                let mut items = compute_auto_layout_for_layouts(
+                    &target_widgets,
+                    &existing_layouts,
+                    strategy,
+                    columns,
+                    gap,
+                );
+                let widget_map: HashMap<&str, &WidgetPackage> = all_widgets
                     .iter()
                     .map(|pkg| (pkg.manifest.id.as_str(), pkg))
                     .collect();
                 let mut rendered_boxes = Vec::with_capacity(items.len());
-                for item in &items {
+                for item in &mut items {
+                    item.canvas_id = cid.to_string();
                     self.bus.store().upsert_layout(item)?;
                     let pkg = widget_map.get(item.widget_id.as_str()).copied();
                     rendered_boxes.push(compute_rendered_layout_entry(item, pkg));
                 }
                 self.bus.publish(
                     "hub.layout.updated",
-                    json!({ "strategy": strategy.as_str(), "items": items }),
+                    json!({ "canvasId": cid, "strategy": strategy.as_str(), "items": items }),
                     "mcp:canvas.auto_layout",
                 );
                 Ok(json!({
                     "ok": true,
+                    "canvasId": cid,
                     "strategy": strategy.as_str(),
                     "count": items.len(),
                     "items": items,

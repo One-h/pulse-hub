@@ -13,9 +13,9 @@ pub use acp::{
 };
 pub use layout::{
     compute_acp_card_chrome, compute_acp_card_rendered_box, compute_auto_layout,
-    compute_card_chrome, compute_rendered_box, compute_rendered_layout_entry,
-    find_non_overlapping_card_slot, AutoLayoutStrategy, CanvasGeometry, CardChromeMetrics,
-    RenderedBox, RenderedLayoutEntry,
+    compute_auto_layout_for_layouts, compute_card_chrome, compute_rendered_box,
+    compute_rendered_layout_entry, find_non_overlapping_card_slot, AutoLayoutStrategy,
+    CanvasGeometry, CardChromeMetrics, RenderedBox, RenderedLayoutEntry,
 };
 pub use mcp::{
     build_mcp_router, ContextEvaluator, JsonRpcRequest, JsonRpcResponse, McpError, McpServer,
@@ -102,6 +102,7 @@ mod tests {
                 notification_presets: vec![],
                 i18n: None,
                 allow_ai_read: true,
+                default_pinned: false,
             },
             logic_js: Some(
                 "export function onEvent(e, s) { return { ...s, last: e.payload }; }".into(),
@@ -223,6 +224,7 @@ mod tests {
                 notification_presets: vec![],
                 i18n: None,
                 allow_ai_read: true,
+                default_pinned: false,
             },
             logic_js: Some("export function onEvent() { return eval('1+1'); }".into()),
             view_js: "export function render() { return false; }".into(),
@@ -264,6 +266,7 @@ mod tests {
                 notification_presets: vec![],
                 i18n: None,
                 allow_ai_read: true,
+                default_pinned: false,
             },
             logic_js: Some(
                 "export function onEvent(e, s) { return { ...s, build: e.payload.build }; }".into(),
@@ -419,6 +422,7 @@ mod tests {
                     notification_presets: vec![],
                     i18n: None,
                     allow_ai_read: true,
+                    default_pinned: false,
                 },
                 logic_js: None,
                 view_js: "export function render() { return false; }".into(),
@@ -496,6 +500,7 @@ mod tests {
                 notification_presets: vec![],
                 i18n: None,
                 allow_ai_read: true,
+                default_pinned: false,
             },
             logic_js: None,
             view_js: "export function render() { return false; }".into(),
@@ -531,6 +536,7 @@ mod tests {
                 notification_presets: vec![],
                 i18n: None,
                 allow_ai_read: true,
+                default_pinned: false,
             },
             logic_js: None,
             view_js: "export function render() { return false; }".into(),
@@ -759,6 +765,7 @@ mod tests {
                 notification_presets: vec![],
                 i18n: None,
                 allow_ai_read: true,
+                default_pinned: false,
             },
             logic_js: None,
             view_js: String::new(),
@@ -1155,6 +1162,7 @@ mod tests {
                 notification_presets: vec![],
                 i18n: None,
                 allow_ai_read,
+                default_pinned: false,
             },
             logic_js: logic_js.map(ToString::to_string),
             view_js: "export default function render() { return {}; }".into(),
@@ -1210,6 +1218,7 @@ mod tests {
                 h: 180,
                 visible: true,
                 z_index: 1,
+                pinned: false,
             })
             .expect("layout legacy");
 
@@ -1243,6 +1252,7 @@ mod tests {
                 h: 180,
                 visible: true,
                 z_index: 2,
+                pinned: false,
             })
             .expect("layout custom");
 
@@ -1276,6 +1286,7 @@ mod tests {
                 h: 180,
                 visible: true,
                 z_index: 3,
+                pinned: false,
             })
             .expect("layout private");
         bus.set_widget_ai_readable("com.test.private-notes", false)
@@ -1304,6 +1315,7 @@ mod tests {
                 h: 180,
                 visible: false,
                 z_index: 4,
+                pinned: false,
             })
             .expect("layout hidden");
 
@@ -1332,6 +1344,7 @@ mod tests {
                 h: 180,
                 visible: true,
                 z_index: 1,
+                pinned: false,
             })
             .expect("layout default");
 
@@ -1490,6 +1503,7 @@ mod tests {
                 h: 220,
                 visible: true,
                 z_index: 1,
+                pinned: false,
             })
             .expect("layout");
         bus.store()
@@ -1688,6 +1702,7 @@ mod tests {
                 h: 260,
                 visible: true,
                 z_index: 1,
+                pinned: false,
             })
             .expect("layout");
 
@@ -1869,6 +1884,146 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn mcp_layout_reads_writes_pinned_and_auto_layout_skips_pinned_cards() {
+        let (mcp, bus) = test_mcp_server();
+
+        for (id, default_pinned) in [
+            ("com.pulsehub.pinned-monitor", true),
+            ("com.pulsehub.stage-a", false),
+            ("com.pulsehub.stage-b", false),
+        ] {
+            let pkg = WidgetPackage {
+                manifest: WidgetManifest {
+                    schema_version: "1.0".into(),
+                    id: id.into(),
+                    name: id.into(),
+                    version: "0.1.0".into(),
+                    author: "test".into(),
+                    renderer: RendererKind::Schema,
+                    default_size: WidgetSize { w: 320, h: 180 },
+                    topics: vec![],
+                    sources: vec![],
+                    permissions: WidgetPermissions::default(),
+                    config_schema: json!({}),
+                    actions: vec![],
+                    notification_presets: vec![],
+                    i18n: None,
+                    allow_ai_read: true,
+                    default_pinned,
+                },
+                logic_js: None,
+                view_js: "export function render() { return false; }".into(),
+                view_html: None,
+            };
+            bus.store()
+                .upsert_widget(&pkg, EventBus::now_ms())
+                .expect("upsert widget");
+        }
+
+        // Pin com.pulsehub.pinned-monitor at custom viewport coordinates (24, 72)
+        let layout_resp = mcp
+            .handle_rpc(JsonRpcRequest {
+                jsonrpc: "2.0".into(),
+                id: Some(json!(101)),
+                method: "tools/call".into(),
+                params: json!({
+                    "name": "canvas.layout",
+                    "arguments": {
+                        "items": [
+                            {
+                                "widgetId": "com.pulsehub.pinned-monitor",
+                                "x": 24.0,
+                                "y": 72.0,
+                                "w": 320,
+                                "h": 180,
+                                "pinned": true
+                            },
+                            {
+                                "widgetId": "com.pulsehub.stage-a",
+                                "x": 500.0,
+                                "y": 400.0,
+                                "w": 320,
+                                "h": 180
+                            }
+                        ]
+                    }
+                }),
+            })
+            .await;
+        assert!(layout_resp.error.is_none());
+        let layout_sc = &layout_resp.result.expect("layout res")["structuredContent"];
+        assert_eq!(layout_sc["renderedBoxes"][0]["pinned"], true);
+        assert_eq!(layout_sc["renderedBoxes"][1]["pinned"], false);
+
+        // widget.list exposes defaultPinned on manifest and pinned on layouts & renderedBoxes
+        let list_resp = mcp
+            .handle_rpc(JsonRpcRequest {
+                jsonrpc: "2.0".into(),
+                id: Some(json!(102)),
+                method: "tools/call".into(),
+                params: json!({ "name": "widget.list", "arguments": { "canvasId": "default" } }),
+            })
+            .await;
+        assert!(list_resp.error.is_none());
+        let list_sc = &list_resp.result.expect("list res")["structuredContent"];
+        let pinned_widget = list_sc["widgets"]
+            .as_array()
+            .expect("widgets")
+            .iter()
+            .find(|w| w["manifest"]["id"] == "com.pulsehub.pinned-monitor")
+            .expect("pinned widget");
+        assert_eq!(pinned_widget["manifest"]["defaultPinned"], true);
+        let pinned_layout = list_sc["layouts"]
+            .as_array()
+            .expect("layouts")
+            .iter()
+            .find(|l| l["widgetId"] == "com.pulsehub.pinned-monitor")
+            .expect("pinned layout");
+        assert_eq!(pinned_layout["pinned"], true);
+        assert_eq!(pinned_layout["x"], 24.0);
+        assert_eq!(pinned_layout["y"], 72.0);
+
+        // canvas.auto_layout MUST skip the pinned card and only arrange unpinned cards
+        for strategy in ["grid", "masonry", "focus"] {
+            let auto_resp = mcp
+                .handle_rpc(JsonRpcRequest {
+                    jsonrpc: "2.0".into(),
+                    id: Some(json!(103)),
+                    method: "tools/call".into(),
+                    params: json!({
+                        "name": "canvas.auto_layout",
+                        "arguments": { "canvasId": "default", "strategy": strategy }
+                    }),
+                })
+                .await;
+            assert!(auto_resp.error.is_none());
+            let auto_sc = &auto_resp.result.expect("auto res")["structuredContent"];
+            assert_eq!(auto_sc["count"], 2);
+            let arranged_ids: Vec<&str> = auto_sc["items"]
+                .as_array()
+                .expect("items")
+                .iter()
+                .filter_map(|item| item["widgetId"].as_str())
+                .collect();
+            assert!(!arranged_ids.contains(&"com.pulsehub.pinned-monitor"));
+            assert!(arranged_ids.contains(&"com.pulsehub.stage-a"));
+            assert!(arranged_ids.contains(&"com.pulsehub.stage-b"));
+
+            let persisted = bus
+                .store()
+                .list_layouts_for_canvas("default")
+                .expect("layouts");
+            let still_pinned = persisted
+                .iter()
+                .find(|l| l.widget_id == "com.pulsehub.pinned-monitor")
+                .expect("pinned preserved");
+            assert!(still_pinned.pinned);
+            assert_eq!(still_pinned.x, 24.0);
+            assert_eq!(still_pinned.y, 72.0);
+        }
+    }
+
+    #[tokio::test]
     async fn mcp_acp_list_prioritizes_active_canvas_and_filters_sessions() {
         let store = StateStore::open_in_memory().expect("store");
         store
@@ -1914,6 +2069,7 @@ mod tests {
             h: 320,
             visible: true,
             z_index: 1,
+            pinned: false,
             status: AcpSessionStatus::Done,
             last_error: None,
             created_at: 1000,
@@ -1938,6 +2094,7 @@ mod tests {
             h: 320,
             visible: true,
             z_index: 2,
+            pinned: false,
             status: AcpSessionStatus::Running,
             last_error: None,
             created_at: 1000,
@@ -1962,6 +2119,7 @@ mod tests {
             h: 320,
             visible: true,
             z_index: 3,
+            pinned: false,
             status: AcpSessionStatus::Waiting,
             last_error: None,
             created_at: 1000,
@@ -1986,6 +2144,7 @@ mod tests {
             h: 320,
             visible: false,
             z_index: 4,
+            pinned: false,
             status: AcpSessionStatus::Done,
             last_error: None,
             created_at: 1000,
@@ -2010,6 +2169,7 @@ mod tests {
             h: 320,
             visible: true,
             z_index: 1,
+            pinned: false,
             status: AcpSessionStatus::Idle,
             last_error: None,
             created_at: 1000,
@@ -2214,6 +2374,7 @@ mod tests {
                 h: 340,
                 visible: true,
                 z_index: 1,
+                pinned: false,
                 status: AcpSessionStatus::Waiting,
                 last_error: None,
                 created_at: 1000,

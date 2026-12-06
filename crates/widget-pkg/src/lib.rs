@@ -54,3 +54,7 @@ pub use sources::{
 pub(crate) fn default_true() -> bool {
     true
 }
+
+pub(crate) fn is_false(value: &bool) -> bool {
+    !*value
+}

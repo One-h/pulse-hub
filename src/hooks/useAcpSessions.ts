@@ -550,6 +550,7 @@ export function useAcpSessions({
               w: slot.w,
               h: slot.h,
               zIndex: slot.zIndex,
+              pinned: false,
             },
           });
         } else {
@@ -571,6 +572,7 @@ export function useAcpSessions({
             h: slot.h,
             visible: true,
             zIndex: slot.zIndex,
+            pinned: false,
             status: 'idle',
             lastError: null,
             createdAt: now,
@@ -853,6 +855,7 @@ export function useAcpSessions({
             h: match.h,
             visible: match.visible,
             zIndex: match.zIndex,
+            pinned: Boolean(match.pinned),
             updatedAt: Date.now(),
           };
         });
@@ -875,6 +878,7 @@ export function useAcpSessions({
               h: item.h,
               visible: item.visible,
               zIndex: item.zIndex,
+              pinned: Boolean(item.pinned),
             },
           }).catch((err) => {
             console.warn('acp_update_session_layout failed:', err);
