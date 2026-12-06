@@ -43,6 +43,26 @@ import { SvgCard } from './SvgCard';
 
 const EMPTY_STATE: Record<string, unknown> = {};
 
+/**
+ * Determine whether a pointerdown target represents the empty canvas background
+ * rather than an interactive widget card or its controls.
+ */
+export function isCanvasPanTarget(
+  target: EventTarget | null,
+  currentTarget: EventTarget | null,
+): boolean {
+  if (!target) return false;
+  if (target === currentTarget) return true;
+  const candidate = target as { classList?: { contains?: (token: string) => boolean } };
+  if (typeof candidate.classList?.contains === 'function') {
+    return (
+      candidate.classList.contains('hybrid-canvas-root') ||
+      candidate.classList.contains('hybrid-canvas-stage')
+    );
+  }
+  return false;
+}
+
 export interface PulseSignal {
   id: number;
   widgetId: string;
@@ -292,7 +312,12 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
       typeof gesture.captureEl.releasePointerCapture === 'function'
     ) {
       try {
-        gesture.captureEl.releasePointerCapture(gesture.pointerId);
+        if (
+          typeof gesture.captureEl.hasPointerCapture !== 'function' ||
+          gesture.captureEl.hasPointerCapture(gesture.pointerId)
+        ) {
+          gesture.captureEl.releasePointerCapture(gesture.pointerId);
+        }
       } catch {
         // Ignore if pointer already released natively or element detached
       }
@@ -868,7 +893,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
       return;
     }
 
-    if (e.target === rootRef.current || e.target === stageRef.current) {
+    if (isCanvasPanTarget(e.target, e.currentTarget)) {
       beginGesture({
         kind: 'marquee',
         pointerId: e.pointerId,
@@ -920,6 +945,12 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
       data-canvas-mode={effectiveMode}
       onWheel={handleWheel}
       onPointerDown={handleRootPointerDown}
+      onLostPointerCapture={(e) => {
+        const g = gestureRef.current;
+        if (g?.activated && g.pointerId === e.pointerId && g.captureEl === e.currentTarget) {
+          cancelActiveGesture();
+        }
+      }}
     >
       <canvas ref={bgCanvasRef} className="global-pulse-canvas" />
 
