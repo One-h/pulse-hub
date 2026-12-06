@@ -10,6 +10,9 @@ import type { CanvasLayoutItem, WidgetBundleDto } from '../generated/protocol';
 import type { DesignTokens } from '../theme/tokens';
 import { CanvasCard } from './CanvasCard';
 import { SchemaCard } from './SchemaCard';
+import { SvgCard } from './SvgCard';
+
+const EMPTY_STATE: Record<string, unknown> = {};
 
 export interface PulseSignal {
   id: number;
@@ -27,6 +30,7 @@ interface HybridCanvasProps {
   onLayoutChange: (item: CanvasLayoutItem) => void;
   onExportWidget: (widgetId: string) => void;
   onDeleteWidget: (widgetId: string) => void;
+  onOpenGallery: () => void;
 }
 
 export const HybridCanvas: React.FC<HybridCanvasProps> = ({
@@ -39,6 +43,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   onLayoutChange,
   onExportWidget,
   onDeleteWidget,
+  onOpenGallery,
 }) => {
   const [viewport, setViewport] = useState<ViewportState>({
     offsetX: 0,
@@ -195,7 +200,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
             zIndex: idx + 1,
           };
           if (!layout.visible) return null;
-          const widgetState = states[id] ?? bundle.state?.state ?? {};
+          const widgetState = states[id] ?? bundle.state?.state ?? EMPTY_STATE;
 
           return (
             <div
@@ -205,7 +210,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
                 left: layout.x,
                 top: layout.y,
                 width: layout.w,
-                height: layout.h + 28,
+                height: layout.h + 32,
                 zIndex: layout.zIndex,
               }}
             >
@@ -259,15 +264,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
                     lowPower={lowPower}
                   />
                 ) : bundle.package.manifest.renderer === 'svg' ? (
-                  <div
-                    className="svg-card-wrap"
-                    dangerouslySetInnerHTML={{
-                      __html:
-                        typeof widgetState.svg === 'string'
-                          ? widgetState.svg
-                          : '<svg viewBox="0 0 200 100" width="100%" height="100%"><text x="16" y="54" fill="#94a3b8" font-size="13">SVG Widget Ready</text></svg>',
-                    }}
-                  />
+                  <SvgCard title={bundle.package.manifest.name} state={widgetState} />
                 ) : (
                   <SchemaCard title={bundle.package.manifest.name} state={widgetState} />
                 )}
@@ -305,6 +302,15 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
         </button>
         <span className="zoom-sep" />
         <span className="zoom-count">{bundles.length} 张卡片</span>
+        <span className="zoom-sep" />
+        <button
+          type="button"
+          className="zoom-btn zoom-btn-accent"
+          title="浏览并一键安装内置示例卡片"
+          onClick={onOpenGallery}
+        >
+          + 示例卡片
+        </button>
       </div>
     </div>
   );

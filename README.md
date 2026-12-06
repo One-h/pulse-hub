@@ -67,7 +67,7 @@ pulse-hub/
 │   └── core-protocol/    # Streamable HTTP MCP Server (9 tools) & multiplexed ACP Client
 ├── src-tauri/            # Tauri v2 desktop shell (bootstrap, commands, state, main)
 ├── src/                  # React + TypeScript hybrid canvas, Worker sandboxes, Design Tokens
-├── widgets/              # Built-in reference Widget Packages (CPU Pulse Radar, System Metrics)
+├── widgets/              # Built-in reference Widget Packages (Pulse Radar, Metrics, Focus Clock, Memory Gauge, Git Status, Webhook Feed)
 ├── schemas/              # Rust-exported JSON Schemas (single source of truth)
 ├── docs/                 # Architecture & Protocol Specs
 └── tests/                # L1/L2 sandbox security & preemption tests
