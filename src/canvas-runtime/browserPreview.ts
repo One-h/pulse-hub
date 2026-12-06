@@ -21,6 +21,8 @@ const PREVIEW_LAYOUTS_BY_CANVAS_KEY = 'pulse-hub:preview:layouts-by-canvas';
 const PREVIEW_LAYOUTS_KEY = 'pulse-hub:preview:layouts';
 const PREVIEW_CONFIGS_KEY = 'pulse-hub:preview:configs';
 const PREVIEW_STATES_KEY = 'pulse-hub:preview:states';
+const PREVIEW_SECRET_KEYS_KEY = 'pulse-hub:preview:secret-keys';
+const DEFAULT_PREVIEW_SECRET_KEYS = ['demo_github_token', 'ollama_local_key'];
 
 const STARTER_LAYOUTS: Record<string, CanvasLayoutItem> = {
   'com.pulsehub.pulse-radar': {
@@ -238,6 +240,45 @@ export function savePreviewState(widgetId: string, state: Record<string, unknown
   const current = readJsonMap<Record<string, unknown>>(PREVIEW_STATES_KEY);
   current[widgetId] = state;
   writeJsonMap(PREVIEW_STATES_KEY, current);
+}
+
+/**
+ * Browser preview stores ONLY secret key names (never plaintext secret values).
+ * Desktop runtime delegates encryption and storage exclusively to Rust AES-256-GCM SQLite.
+ */
+export function loadPreviewSecretKeys(): string[] {
+  if (typeof window === 'undefined') {
+    return [...DEFAULT_PREVIEW_SECRET_KEYS];
+  }
+  try {
+    const raw = window.localStorage.getItem(PREVIEW_SECRET_KEYS_KEY);
+    if (raw) {
+      const parsed: unknown = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        return Array.from(
+          new Set(
+            parsed.filter((item): item is string => typeof item === 'string' && item.trim().length > 0),
+          ),
+        ).sort();
+      }
+    }
+  } catch {
+    // Ignore malformed preview secret keys
+  }
+  return [...DEFAULT_PREVIEW_SECRET_KEYS];
+}
+
+export function savePreviewSecretKeyName(keyName: string): string[] {
+  const clean = keyName.trim();
+  const next = Array.from(new Set([...loadPreviewSecretKeys(), ...(clean ? [clean] : [])])).sort();
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(PREVIEW_SECRET_KEYS_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+  return next;
 }
 
 export function buildPreviewSeedInitialStates(): Record<string, Record<string, unknown>> {

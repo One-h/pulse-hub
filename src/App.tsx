@@ -18,10 +18,12 @@ import {
   loadPreviewBundles,
   loadPreviewCanvases,
   loadPreviewLayoutsByCanvas,
+  loadPreviewSecretKeys,
   savePreviewCanvases,
   savePreviewConfig,
   savePreviewLayout,
   savePreviewLayoutsByCanvas,
+  savePreviewSecretKeyName,
   savePreviewState,
 } from './canvas-runtime/browserPreview';
 import {
@@ -34,7 +36,10 @@ import {
   removeWidgetFromCanvasLayoutMap,
   upsertCanvasLayoutMap,
 } from './canvas-runtime/canvasSync';
-import { resolveWidgetConfig } from './canvas-runtime/configSchema';
+import {
+  evaluateWidgetConfigReadiness,
+  resolveWidgetConfig,
+} from './canvas-runtime/configSchema';
 import { verifyWidgetInSandbox } from './canvas-runtime/SandboxVerifier';
 import { runLogicInSandbox } from './canvas-runtime/WorkerHost';
 import { AcpDrawer } from './components/AcpDrawer';
@@ -94,6 +99,8 @@ interface ToastState {
   message: string;
   tone: 'info' | 'success' | 'error';
 }
+
+const EMPTY_WIDGET_CONFIG: Record<string, unknown> = {};
 
 interface EdgeDrawerResizeDto {
   edge: EdgeDirection;
@@ -190,6 +197,12 @@ export const App: React.FC<AppProps> = ({
   const [bundles, setBundles] = useState<WidgetBundleDto[]>([]);
   const [states, setStates] = useState<Record<string, Record<string, unknown>>>({});
   const [configs, setConfigs] = useState<Record<string, Record<string, unknown>>>({});
+  const [secretKeys, setSecretKeys] = useState<string[]>(() =>
+    isTauriRuntime() ? [] : loadPreviewSecretKeys(),
+  );
+  const secretKeySet = useMemo(() => new Set(secretKeys), [secretKeys]);
+  const secretKeySetRef = useRef<Set<string>>(secretKeySet);
+  secretKeySetRef.current = secretKeySet;
   const [documentHidden, setDocumentHidden] = useState(() =>
     typeof document !== 'undefined' ? document.hidden : false,
   );
@@ -462,6 +475,40 @@ export const App: React.FC<AppProps> = ({
       );
     },
     [persistWidgetState],
+  );
+
+  const refreshSecretKeys = useCallback(async () => {
+    if (!isTauriRuntime()) {
+      const keys = loadPreviewSecretKeys();
+      setSecretKeys(keys);
+      return keys;
+    }
+    try {
+      const list = await invoke<string[]>('list_secret_keys');
+      setSecretKeys(list);
+      return list;
+    } catch {
+      return [];
+    }
+  }, []);
+
+  const handleCreateSecret = useCallback(
+    async (key: string, plaintext: string) => {
+      const cleanKey = key.trim();
+      if (!cleanKey || !plaintext.trim()) {
+        throw new Error('密钥名与密钥内容不能为空');
+      }
+      if (!isTauriRuntime()) {
+        const next = savePreviewSecretKeyName(cleanKey);
+        setSecretKeys(next);
+        showToast(`已记录加密密钥名 {{secret:${cleanKey}}}（预览模式）`, 'success');
+        return;
+      }
+      await invoke('set_secret', { key: cleanKey, value: plaintext });
+      await refreshSecretKeys();
+      showToast(`已加密写入 {{secret:${cleanKey}}}`, 'success');
+    },
+    [refreshSecretKeys, showToast],
   );
 
   const loadCanvases = useCallback(async () => {
@@ -768,6 +815,7 @@ export const App: React.FC<AppProps> = ({
 
         const info = await invoke<RuntimeInfo>('get_runtime_info');
         setRuntime(info);
+        await refreshSecretKeys();
         await loadCanvases();
         const desktopDto = await refreshDesktopState();
         await loadWidgets(desktopDto?.settings.activeCanvasId ?? 'default');
@@ -869,6 +917,7 @@ export const App: React.FC<AppProps> = ({
     loadWidgets,
     persistWidgetState,
     refreshDesktopState,
+    refreshSecretKeys,
     showToast,
   ]);
 
@@ -1307,8 +1356,15 @@ export const App: React.FC<AppProps> = ({
         const nextBundle: WidgetBundleDto = { package: pkg, state: null, layout };
         applyBundles((prev) => [...prev.filter((b) => b.package.manifest.id !== id), nextBundle]);
         applyLayoutsByCanvas((prev) => upsertCanvasLayoutMap(prev, layout));
-        const samples = buildSampleEventsForWidget(id);
-        await dispatchEventsToWidgets(samples, [nextBundle], false);
+        const readiness = evaluateWidgetConfigReadiness(
+          pkg.manifest.configSchema,
+          configsRef.current[id] ?? null,
+          secretKeySetRef.current,
+        );
+        if (readiness.ready) {
+          const samples = buildSampleEventsForWidget(id);
+          await dispatchEventsToWidgets(samples, [nextBundle], false);
+        }
       }
       showToast(`已安装示例卡片「${pkg.manifest.name}」`);
     } catch (err) {
@@ -1360,10 +1416,17 @@ export const App: React.FC<AppProps> = ({
           }
           return next;
         });
-        const samples = addedBundles.flatMap((b) =>
+        const readyBundles = addedBundles.filter((b) =>
+          evaluateWidgetConfigReadiness(
+            b.package.manifest.configSchema,
+            configsRef.current[b.package.manifest.id] ?? null,
+            secretKeySetRef.current,
+          ).ready,
+        );
+        const samples = readyBundles.flatMap((b) =>
           buildSampleEventsForWidget(b.package.manifest.id),
         );
-        await dispatchEventsToWidgets(samples, addedBundles, false);
+        await dispatchEventsToWidgets(samples, readyBundles, false);
       }
       showToast(`已一键安装 ${pkgs.length} 张示例卡片`);
     } catch (err) {
@@ -1461,14 +1524,23 @@ export const App: React.FC<AppProps> = ({
       if (bundle?.package.logicJs) {
         const currentState = statesRef.current[widgetId] ?? bundle.state?.state ?? {};
         const prevEvent = lastEventsRef.current[widgetId];
+        const previewFallbackEvent = !isTauriRuntime()
+          ? buildSampleEventsForWidget(widgetId)[0]
+          : undefined;
         const eventToRun: BusEvent = prevEvent
           ? { ...prevEvent, ts: Date.now(), source: 'ui:config' }
-          : {
-              topic: bundle.package.manifest.topics[0] ?? 'hub.config.updated',
-              payload: currentState,
-              ts: Date.now(),
-              source: 'ui:config',
-            };
+          : previewFallbackEvent
+            ? { ...previewFallbackEvent, ts: Date.now(), source: 'ui:config' }
+            : {
+                topic: bundle.package.manifest.topics[0] ?? 'hub.config.updated',
+                payload: currentState,
+                ts: Date.now(),
+                source: 'ui:config',
+              };
+
+        if (previewFallbackEvent && !prevEvent) {
+          lastEventsRef.current[widgetId] = previewFallbackEvent;
+        }
 
         const nextState = await runLogicInSandbox(
           bundle.package.logicJs,
@@ -1476,6 +1548,7 @@ export const App: React.FC<AppProps> = ({
           currentState,
           nextConfig,
         );
+        statesRef.current = { ...statesRef.current, [widgetId]: nextState };
         setStates((prev) => ({ ...prev, [widgetId]: nextState }));
         persistWidgetState(widgetId, nextState);
       }
@@ -1819,6 +1892,8 @@ export const App: React.FC<AppProps> = ({
         edgeAutoAdapt={activeEdgeAutoAdapt}
         bundles={bundles}
         states={states}
+        configs={configs}
+        secretKeySet={secretKeySet}
         tokens={activeTheme}
         viewport={viewport}
         toolMode={toolMode}
@@ -1849,8 +1924,12 @@ export const App: React.FC<AppProps> = ({
 
       <WidgetConfigModal
         bundle={configBundle}
-        currentConfig={configBundle ? configs[configBundle.package.manifest.id] ?? {} : {}}
+        currentConfig={
+          configBundle ? configs[configBundle.package.manifest.id] ?? EMPTY_WIDGET_CONFIG : EMPTY_WIDGET_CONFIG
+        }
+        secretKeys={secretKeys}
         saving={savingConfig}
+        onCreateSecret={handleCreateSecret}
         onSave={handleSaveWidgetConfig}
         onClose={() => setConfigTargetId(null)}
       />
@@ -1958,6 +2037,7 @@ export const App: React.FC<AppProps> = ({
         onInstallAllBuiltinWidgets={handleInstallAllBuiltinWidgets}
         onRemoveBuiltinWidget={handleRemoveBuiltinWidget}
         onWidgetInstalled={() => void loadWidgets()}
+        onSecretsChanged={() => void refreshSecretKeys()}
         onSimulatePush={() => void simulatePush()}
         onNotify={(msg) => showToast(msg)}
         onClose={() => setSettingsOpen(false)}

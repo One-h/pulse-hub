@@ -61,6 +61,7 @@ interface SettingsModalProps {
   onInstallAllBuiltinWidgets: (pkgs: WidgetPackage[]) => Promise<void>;
   onRemoveBuiltinWidget: (widgetId: string) => Promise<void>;
   onWidgetInstalled: () => void;
+  onSecretsChanged?: () => void;
   onSimulatePush: () => void;
   onNotify: (msg: string) => void;
   onClose: () => void;
@@ -96,6 +97,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onInstallAllBuiltinWidgets,
   onRemoveBuiltinWidget,
   onWidgetInstalled,
+  onSecretsChanged,
   onSimulatePush,
   onNotify,
   onClose,
@@ -173,6 +175,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       setSecretValue('');
       onNotify(`已加密写入 {{secret:${k}}}`);
       await loadSecrets();
+      onSecretsChanged?.();
     } catch (err) {
       onNotify(`保存密钥失败：${err instanceof Error ? err.message : String(err)}`);
     }
@@ -183,6 +186,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     await invoke('delete_secret', { key: k });
     onNotify(`已删除密钥 ${k}`);
     await loadSecrets();
+    onSecretsChanged?.();
   };
 
   const handleFileChange: React.ChangeEventHandler<HTMLInputElement> = async (e) => {

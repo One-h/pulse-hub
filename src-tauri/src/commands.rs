@@ -243,19 +243,9 @@ pub fn save_widget_config(
     widget_id: String,
     config: Value,
 ) -> Result<WidgetConfigRecord, String> {
-    if !config.is_object() {
-        return Err("widget config must be a JSON object".into());
-    }
-    let now = EventBus::now_ms();
     ctx.bus
-        .store()
-        .save_widget_config(&widget_id, &config, now)
-        .map_err(|e| e.to_string())?;
-    Ok(WidgetConfigRecord {
-        widget_id,
-        config,
-        updated_at: now,
-    })
+        .update_widget_config(&widget_id, config)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -381,12 +371,18 @@ pub fn set_window_hidden(app: AppHandle, hidden: bool) {
 pub fn set_secret(ctx: State<'_, AppContext>, key: String, value: String) -> Result<(), String> {
     ctx.secrets
         .set_secret(&key, &value)
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    let _ = ctx.bus.refresh_secret_dependent_sources();
+    Ok(())
 }
 
 #[tauri::command]
 pub fn delete_secret(ctx: State<'_, AppContext>, key: String) -> Result<bool, String> {
-    ctx.secrets.delete_secret(&key).map_err(|e| e.to_string())
+    let deleted = ctx.secrets.delete_secret(&key).map_err(|e| e.to_string())?;
+    if deleted {
+        let _ = ctx.bus.refresh_secret_dependent_sources();
+    }
+    Ok(deleted)
 }
 
 #[tauri::command]
