@@ -1,10 +1,16 @@
 import React, { useMemo, useState } from 'react';
 import type { RendererKind, WidgetPackage } from '../generated/protocol';
+import { useDeveloperMode } from '../theme/developerMode';
+import {
+  formatWidgetPermissionNotice,
+  getRendererCategoryLabel,
+} from '../theme/uiCopy';
 import { BUILTIN_WIDGET_CATALOG, type BuiltinWidgetEntry } from '../widgets/builtinCatalog';
 
 interface WidgetGalleryProps {
   installedIds: Set<string>;
   busyId: string | null;
+  developerMode?: boolean;
   onInstallWidget: (pkg: WidgetPackage) => Promise<void>;
   onInstallAll: (pkgs: WidgetPackage[]) => Promise<void>;
   onRemoveWidget: (widgetId: string) => Promise<void>;
@@ -15,10 +21,12 @@ type RendererFilter = 'all' | RendererKind;
 export const WidgetGallery: React.FC<WidgetGalleryProps> = ({
   installedIds,
   busyId,
+  developerMode,
   onInstallWidget,
   onInstallAll,
   onRemoveWidget,
 }) => {
+  const isDevMode = useDeveloperMode(developerMode);
   const [filter, setFilter] = useState<RendererFilter>('all');
 
   const missingPackages = useMemo(
@@ -48,39 +56,43 @@ export const WidgetGallery: React.FC<WidgetGalleryProps> = ({
   }, [filter]);
 
   const renderPermissionNotice = (entry: BuiltinWidgetEntry) => {
-    const { network, commands = [] } = entry.package.manifest.permissions;
-    if (commands.length > 0) {
-      return (
-        <div className="gallery-perm gallery-perm-warn">
-          <span>⚠️ 本地命令白名单：{commands.join(', ')}</span>
-        </div>
-      );
-    }
-    if (network.length > 0) {
-      return (
-        <div className="gallery-perm gallery-perm-net">
-          <span>🌐 网络白名单：{network.join(', ')}</span>
-        </div>
-      );
-    }
+    const notice = formatWidgetPermissionNotice(
+      entry.package.manifest,
+      entry.permissionSummary,
+      isDevMode,
+    );
+    const toneClass =
+      notice.tone === 'command'
+        ? 'gallery-perm-warn'
+        : notice.tone === 'network'
+          ? 'gallery-perm-net'
+          : 'gallery-perm-safe';
     return (
-      <div className="gallery-perm gallery-perm-safe">
-        <span>🔒 零网络 / 零命令权限（纯本地沙箱）</span>
+      <div className={`gallery-perm ${toneClass}`}>
+        <span>
+          {notice.icon} {notice.text}
+        </span>
       </div>
     );
   };
 
   return (
-    <div className="settings-stack">
+    <div className="settings-stack" data-testid="widget-gallery">
       <div className="gallery-toolbar">
         <div className="gallery-filter-row">
           {(
             [
-              ['all', `全部 (${BUILTIN_WIDGET_CATALOG.length})`],
-              ['canvas-worker', `canvas-worker (${rendererCounts['canvas-worker']})`],
-              ['svg', `svg (${rendererCounts.svg})`],
-              ['schema', `schema (${rendererCounts.schema})`],
-              ['html-sandbox', `html-sandbox (${rendererCounts['html-sandbox']})`],
+              ['all', `${getRendererCategoryLabel('all', isDevMode)} (${BUILTIN_WIDGET_CATALOG.length})`],
+              [
+                'canvas-worker',
+                `${getRendererCategoryLabel('canvas-worker', isDevMode)} (${rendererCounts['canvas-worker']})`,
+              ],
+              ['svg', `${getRendererCategoryLabel('svg', isDevMode)} (${rendererCounts.svg})`],
+              ['schema', `${getRendererCategoryLabel('schema', isDevMode)} (${rendererCounts.schema})`],
+              [
+                'html-sandbox',
+                `${getRendererCategoryLabel('html-sandbox', isDevMode)} (${rendererCounts['html-sandbox']})`,
+              ],
             ] as const
           ).map(([key, label]) => (
             <button
@@ -101,9 +113,9 @@ export const WidgetGallery: React.FC<WidgetGalleryProps> = ({
           onClick={() => void onInstallAll(missingPackages)}
         >
           {missingPackages.length === 0
-            ? '全部示例已上墙'
+            ? '全部示例已添加'
             : busyId === '__all__'
-              ? '正在安装…'
+              ? '正在添加…'
               : `一键安装全部 (${missingPackages.length})`}
         </button>
       </div>
@@ -125,11 +137,13 @@ export const WidgetGallery: React.FC<WidgetGalleryProps> = ({
               <div className="gallery-card-top">
                 <div className="gallery-card-title-group">
                   <span className="gallery-card-name">{entry.title}</span>
-                  <span className="gallery-card-id">{manifest.id}</span>
+                  {isDevMode && <span className="gallery-card-id">{manifest.id}</span>}
                 </div>
-                <span className={`widget-kind-tag widget-kind-${manifest.renderer}`}>
-                  {manifest.renderer}
-                </span>
+                {isDevMode && (
+                  <span className={`widget-kind-tag widget-kind-${manifest.renderer}`}>
+                    {manifest.renderer}
+                  </span>
+                )}
               </div>
 
               <p className="gallery-card-desc">{entry.description}</p>
@@ -144,16 +158,20 @@ export const WidgetGallery: React.FC<WidgetGalleryProps> = ({
                 </div>
               )}
 
-              <div className="gallery-meta-row">
-                <span className="gallery-meta-chip">{entry.sourceSummary}</span>
-                <span className="gallery-meta-chip">
-                  {manifest.defaultSize.w}×{manifest.defaultSize.h}
-                </span>
-              </div>
+              {isDevMode && (
+                <>
+                  <div className="gallery-meta-row">
+                    <span className="gallery-meta-chip">{entry.sourceSummary}</span>
+                    <span className="gallery-meta-chip">
+                      {manifest.defaultSize.w}×{manifest.defaultSize.h}
+                    </span>
+                  </div>
 
-              <div className="gallery-token-note" title={entry.tokenNotes}>
-                {entry.tokenNotes}
-              </div>
+                  <div className="gallery-token-note" title={entry.tokenNotes}>
+                    {entry.tokenNotes}
+                  </div>
+                </>
+              )}
 
               {renderPermissionNotice(entry)}
 
@@ -180,7 +198,7 @@ export const WidgetGallery: React.FC<WidgetGalleryProps> = ({
                     {isBusy
                       ? '安装中…'
                       : requiresApproval
-                        ? '批准权限并安装'
+                        ? '授权并安装'
                         : '一键安装'}
                   </button>
                 )}

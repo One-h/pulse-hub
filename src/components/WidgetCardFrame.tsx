@@ -18,7 +18,9 @@ import type {
 } from '../generated/protocol';
 import type { ActionAdoptSignal, CardAiRunState } from '../hooks/useCardAiActions';
 import type { TargetWidgetContext } from '../theme/agentConfig';
+import { useDeveloperMode } from '../theme/developerMode';
 import type { DesignTokens } from '../theme/tokens';
+import { UI_COPY } from '../theme/uiCopy';
 import { CanvasCard } from './CanvasCard';
 import { CardAiResultPanel } from './CardAiResultPanel';
 import { HtmlSandboxCard } from './HtmlSandboxCard';
@@ -78,6 +80,7 @@ interface WidgetCardFrameProps {
   onExportWidget: (widgetId: string) => void;
   onDeleteWidget: (widgetId: string) => void;
   onRequestUnhide?: () => void;
+  developerMode?: boolean;
 }
 
 export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
@@ -119,7 +122,9 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
   onExportWidget,
   onDeleteWidget,
   onRequestUnhide,
+  developerMode,
 }) => {
+  const isDevMode = useDeveloperMode(developerMode);
   const id = bundle.package.manifest.id;
   const layout = bundle.layout;
   const readiness = evaluateWidgetConfigReadiness(
@@ -171,7 +176,10 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
       onPointerDown={(e) => onShiftSelectPointerDown(id, e)}
     >
       <div className="widget-drag-bar" onPointerDown={(e) => onDragStart(id, e)}>
-        <span className="widget-bar-title" title={bundle.package.manifest.name}>
+        <span
+          className="widget-bar-title"
+          title={isDevMode ? `${bundle.package.manifest.name} (${id})` : bundle.package.manifest.name}
+        >
           {bundle.package.manifest.name}
         </span>
         <div className="widget-bar-actions" onPointerDown={(e) => e.stopPropagation()}>
@@ -185,7 +193,9 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
               🔔 提醒 ×
             </button>
           )}
-          <span className="widget-kind-tag">{bundle.package.manifest.renderer}</span>
+          {isDevMode && (
+            <span className="widget-kind-tag">{bundle.package.manifest.renderer}</span>
+          )}
           {onOpenWidgetNotifications && bundle.package.manifest.topics.length > 0 && (
             <button
               type="button"
@@ -235,7 +245,7 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
           <button
             type="button"
             className="mini-btn"
-            title="导出 .pulsewidget 插件包"
+            title={UI_COPY.cards.exportPackageTitle}
             onClick={() => onExportWidget(id)}
           >
             ↗
@@ -256,6 +266,7 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
           <WidgetSetupCard
             bundle={bundle}
             readiness={readiness}
+            developerMode={isDevMode}
             onConfigure={() => onOpenConfig(bundle)}
           />
         ) : bundle.package.manifest.renderer === 'canvas-worker' ? (
@@ -269,6 +280,7 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
             windowHidden={windowHidden}
             lowPower={lowPower}
             pointerEventsEnabled={cardPointerEventsEnabled}
+            developerMode={isDevMode}
             onRequestUnhide={onRequestUnhide}
             onPointerAction={(actionId) => {
               const action = actions.find((a) => a.id === actionId);
@@ -291,6 +303,7 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
             lowPower={lowPower}
             lastActionOutcome={lastActionOutcome}
             lastAdoptedAiAction={lastAdoptedAiAction}
+            developerMode={isDevMode}
             onStateUpdate={onSandboxStateUpdate}
             onTriggerActionById={onTriggerActionById}
           />
@@ -312,6 +325,7 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
           <CardAiResultPanel
             run={aiRun}
             windowHidden={windowHidden}
+            developerMode={isDevMode}
             onCancel={(wid) => onCancelAiAction?.(wid)}
             onCopy={(wid) => onCopyAiResult?.(wid)}
             onAdopt={(wid) => onAdoptAiResult?.(wid)}
@@ -333,8 +347,12 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
               kind === 'bus_publish'
                 ? `BUS ${action.topic ?? ''}`
                 : isAiPrompt
-                  ? `ACP AI · ${action.cwd ?? '继承工作目录'}`
+                  ? `AI · ${action.cwd ?? '继承工作目录'}`
                   : `${(action.method ?? 'POST').toUpperCase()} ${action.url ?? ''}`;
+            const confirmSuffix = needsConfirm ? UI_COPY.cards.confirmRequiredSuffix : '';
+            const actionTitle = isDevMode
+              ? `${targetDesc}${confirmSuffix}`
+              : `${action.label}${confirmSuffix}`;
             return (
               <React.Fragment key={action.id}>
                 <button
@@ -349,7 +367,7 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
                     .filter(Boolean)
                     .join(' ')}
                   disabled={isPending}
-                  title={`${targetDesc}${needsConfirm ? '（需确认）' : ''}`}
+                  title={actionTitle}
                   onClick={() => onTriggerAction(bundle, action)}
                 >
                   {isAiRunning ? (
@@ -395,7 +413,7 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
       <div
         role="separator"
         aria-label={`调整 ${bundle.package.manifest.name} 尺寸`}
-        title="拖拽调整卡片尺寸（20px 网格吸附）"
+        title="拖拽调整卡片大小"
         className="widget-resize-handle"
         onPointerDown={(e) => onResizeStart(layout, e)}
       />

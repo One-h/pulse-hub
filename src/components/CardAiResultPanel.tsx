@@ -1,11 +1,13 @@
 import React from 'react';
 import type { CardAiRunState } from '../hooks/useCardAiActions';
 import '../styles/card-ai-action.css';
+import { useDeveloperMode } from '../theme/developerMode';
 import { MarkdownBlockView } from './SchemaCard';
 
 interface CardAiResultPanelProps {
   run: CardAiRunState;
   windowHidden: boolean;
+  developerMode?: boolean;
   onCancel: (widgetId: string) => void;
   onCopy: (widgetId: string) => void;
   onAdopt: (widgetId: string) => void;
@@ -23,11 +25,13 @@ function formatShortCwd(cwd: string): string {
 export const CardAiResultPanel: React.FC<CardAiResultPanelProps> = ({
   run,
   windowHidden,
+  developerMode,
   onCancel,
   onCopy,
   onAdopt,
   onDismiss,
 }) => {
+  const isDevMode = useDeveloperMode(developerMode);
   const isRunning = run.status === 'running';
   const statusLabel =
     run.status === 'running'
@@ -107,14 +111,20 @@ export const CardAiResultPanel: React.FC<CardAiResultPanelProps> = ({
         ) : run.text.trim().length > 0 ? (
           <MarkdownBlockView block={{ type: 'markdown', content: run.text }} />
         ) : (
-          <div className="card-ai-phase-hint">{run.phaseText || '正在调用 ACP 引擎…'}</div>
+          <div className="card-ai-phase-hint">
+            {run.phaseText || (isDevMode ? '正在调用 ACP 引擎…' : '正在调用 AI 助手…')}
+          </div>
         )}
       </div>
 
       {!isRunning && (
         <div className="card-ai-panel-footer">
           <span className="card-ai-footer-meta">
-            {run.resultTopic ? `Topic: ${run.resultTopic}` : `cwd: ${formatShortCwd(run.cwd)}`}
+            {isDevMode
+              ? run.resultTopic
+                ? `Topic: ${run.resultTopic}`
+                : `cwd: ${formatShortCwd(run.cwd)}`
+              : `目录: ${formatShortCwd(run.cwd)}`}
           </span>
           <div className="card-ai-footer-btns">
             {run.text.trim().length > 0 && (

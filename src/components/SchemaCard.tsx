@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { WidgetPermissions } from '../generated/protocol';
+import { UI_COPY } from '../theme/uiCopy';
 import {
   formatLogEntriesForCopy,
   inferLogLevelFromMessage,
@@ -974,7 +975,7 @@ export const SchemaCard: React.FC<SchemaCardProps> = ({
 
       <div className="schema-card-body">
         {!hasContent ? (
-          <div className="schema-empty">Waiting for Push / Pull events…</div>
+          <div className="schema-empty">{UI_COPY.cards.waitingForData}</div>
         ) : (
           <>
             {rawBlocks.length > 0 && (

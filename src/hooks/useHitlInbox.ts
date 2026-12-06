@@ -12,11 +12,11 @@ import type {
   HitlAskSubmission,
   HitlInboxSnapshot,
 } from '../generated/protocol';
-import type { ToastTone } from './useAgentSession';
 import { isTauriRuntime } from './useDesktopSettings';
+import type { ShowToastFn } from './useToast';
 
 export interface UseHitlInboxParams {
-  showToast: (message: string, tone?: ToastTone) => void;
+  showToast: ShowToastFn;
 }
 
 export function useHitlInbox({ showToast }: UseHitlInboxParams) {
@@ -72,7 +72,7 @@ export function useHitlInbox({ showToast }: UseHitlInboxParams) {
           'success',
         );
       } catch (err) {
-        showToast(`提交响应失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+        showToast('提交回复失败', 'error', { details: err });
       } finally {
         setHitlBusyId((cur) => (cur === submission.requestId ? null : cur));
       }
@@ -93,7 +93,7 @@ export function useHitlInbox({ showToast }: UseHitlInboxParams) {
         }
         showToast('已清除临时通知卡片');
       } catch (err) {
-        showToast(`清除失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+        showToast('清除提示失败', 'error', { details: err });
       } finally {
         setHitlBusyId((cur) => (cur === cardId ? null : cur));
       }

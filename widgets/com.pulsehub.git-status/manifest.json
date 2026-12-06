@@ -34,7 +34,7 @@
       "pollIntervalSec": {
         "type": "integer",
         "title": "刷新周期 (秒)",
-        "description": "执行 git status 检查的轮询间隔秒数",
+        "description": "自动刷新仓库状态的间隔秒数",
         "default": 15,
         "minimum": 2,
         "maximum": 3600

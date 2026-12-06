@@ -7,7 +7,9 @@ import {
 } from '../canvas-runtime/HtmlSandboxProtocol';
 import type { ActionExecutionOutcome, ActionSpec } from '../generated/protocol';
 import type { ActionAdoptSignal } from '../hooks/useCardAiActions';
+import { useDeveloperMode } from '../theme/developerMode';
 import { getThemeCssVariables, type DesignTokens } from '../theme/tokens';
+import { UI_COPY } from '../theme/uiCopy';
 
 interface HtmlSandboxCardProps {
   widgetId: string;
@@ -22,6 +24,7 @@ interface HtmlSandboxCardProps {
   lowPower: boolean;
   lastActionOutcome: ActionExecutionOutcome | null;
   lastAdoptedAiAction?: ActionAdoptSignal | null;
+  developerMode?: boolean;
   onStateUpdate: (widgetId: string, state: Record<string, unknown>, merge: boolean) => void;
   onTriggerActionById: (
     widgetId: string,
@@ -51,9 +54,11 @@ export const HtmlSandboxCard: React.FC<HtmlSandboxCardProps> = ({
   lowPower,
   lastActionOutcome,
   lastAdoptedAiAction = null,
+  developerMode,
   onStateUpdate,
   onTriggerActionById,
 }) => {
+  const isDevMode = useDeveloperMode(developerMode);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -306,7 +311,11 @@ export const HtmlSandboxCard: React.FC<HtmlSandboxCardProps> = ({
           onClick={() => setFrozen(false)}
         >
           <span className="html-sandbox-frozen-title">{title}</span>
-          <span className="html-sandbox-frozen-hint">HTML 沙箱已休眠（超出活跃上限）· 点击唤醒</span>
+          <span className="html-sandbox-frozen-hint">
+            {isDevMode
+              ? 'HTML 沙箱已休眠（超出活跃上限）· 点击唤醒'
+              : UI_COPY.cards.sandboxFrozenHint}
+          </span>
         </button>
       ) : (
         <iframe
@@ -321,11 +330,16 @@ export const HtmlSandboxCard: React.FC<HtmlSandboxCardProps> = ({
         />
       )}
       {runtimeError && (
-        <div className="html-sandbox-error-pill" title={runtimeError}>
-          ⚠ {runtimeError}
+        <div
+          className="html-sandbox-error-pill"
+          title={isDevMode ? runtimeError : UI_COPY.cards.sandboxRenderFallbackError}
+        >
+          ⚠ {isDevMode ? runtimeError : UI_COPY.cards.sandboxRenderFallbackError}
         </div>
       )}
-      {(frozen || windowHidden) && <span className="canvas-fps-pill">{statusLabel}</span>}
+      {isDevMode && (frozen || windowHidden) && (
+        <span className="canvas-fps-pill">{statusLabel}</span>
+      )}
     </div>
   );
 };

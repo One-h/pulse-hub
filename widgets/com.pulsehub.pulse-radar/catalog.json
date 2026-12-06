@@ -1,7 +1,8 @@
 {
   "order": 1,
-  "title": "CPU 脉冲波形雷达",
-  "description": "本地原生 CPU 占用趋势波形与阈值告警脉冲，基于 OffscreenCanvas 沙箱按需渲染。",
+  "title": "CPU 脉冲雷达",
+  "description": "实时查看 CPU 占用趋势与高负载波动。",
+  "permissionSummary": "仅读取本机 CPU 占用率",
   "sourceSummary": "system_metrics (cpu) + Push",
   "tokenNotes": "消费 meta.tokens (accent / danger / surface / fontMono)，支持 overrideBg / overrideAccent",
   "starter": true

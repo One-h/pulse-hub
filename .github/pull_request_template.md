@@ -1,6 +1,9 @@
 ## 变更摘要
 
-<!-- 简明说明本 PR 解决的问题、改动动机与核心方案 -->
+<!--
+协作语言规范：所有 Issue 与 PR 标题（保留 feat:/fix:/[feat]/[fix] 等标准前缀）及正文统一使用中文。
+简明说明本 PR 解决的问题、改动动机与核心方案
+-->
 
 - **关联 Issue**：Closes #
 - **所属模块**：`widget-pkg` / `core-bus` / `core-protocol` / `canvas-runtime` / `desktop-shell` / `widgets` / `docs` / `ci`
@@ -39,6 +42,16 @@
 - [ ] 未在主线程引入 `eval` / `new Function` 或放宽 Worker 沙箱 / CSP 限制
 - [ ] 如涉及网络代理或 `local_command`：所有目标主机/命令均在 `manifest.json` 声明，云元数据（`169.254.169.254`）与原始 Shell 解释器保持拦截
 - [ ] 如涉及 ACP/MCP 写操作或高敏动作，已走用户显式确认机制
+
+---
+
+## UI 文案与术语自检（[docs/ui-copy-guidelines.md](../docs/ui-copy-guidelines.md)）
+
+- [ ] 默认界面（开发者模式关闭）零内部黑话与调试噪音（无引擎代号、`com.pulsehub.*`、`--ph-*`、`iframe sandbox`、`postMessage`、`0 FPS`、`http_poll`、`local_command` 等）
+- [ ] 卡片/设置文案克制精简（标题 ≤ 8 字、简介 ≤ 1 句 / ≤ 24 字），补充说明已收进 `?` 提示或可折叠详情
+- [ ] 错误 Toast / 弹窗使用「人话摘要 + 建议操作 + 可折叠/复制技术详情」，无原始 Rust / Serde / JSON-RPC 报错裸露
+- [ ] 新增技术诊断信息已接入「开发者模式」开关并附带默认隐藏与开启可见的单测覆盖
+- [ ] 本 PR 标题（保留前缀）与正文统一使用中文
 
 ---
 

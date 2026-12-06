@@ -865,11 +865,12 @@ export function executePreviewAiPromptStream(params: {
 
   const stepDelay = typeof mockCfg?.chunkDelayMs === 'number' ? mockCfg.chunkDelayMs : 45;
   const thought =
-    mockCfg?.thought ?? `在 ${cwd} 连接默认 ACP 引擎并读取卡片上下文…`;
+    mockCfg?.thought ?? `正在基于 ${cwd} 分析当前卡片上下文…`;
   const toolCall = mockCfg?.toolCall ?? {
-    title: cwd.includes('git') || action.id.includes('git') || action.id.includes('summarize')
-      ? `git diff (${cwd})`
-      : `context.read (${pkg.manifest.id})`,
+    title:
+      pkg.manifest.id.includes('git-status') || action.id.includes('summarize')
+        ? `git diff (${cwd})`
+        : `读取卡片上下文 (${pkg.manifest.name})`,
     status: 'completed',
   };
 

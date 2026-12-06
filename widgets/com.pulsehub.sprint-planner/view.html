@@ -317,8 +317,8 @@
     </main>
 
     <footer class="footer">
-      <span id="actionStatus" class="action-status">sandbox · 0 FPS idle</span>
-      <span id="visBadge">visible</span>
+      <span id="actionStatus" class="action-status">就绪</span>
+      <span id="visBadge">在线</span>
     </footer>
   </div>
 
@@ -330,9 +330,9 @@
           { id: 't-4-2', text: 'Schema 导出校验', done: true },
         ],
         '6': [
-          { id: 't-6-1', text: '隔离 HTML 沙箱联调', done: true },
-          { id: 't-6-2', text: 'Design Tokens 主题同步', done: false },
-          { id: 't-6-3', text: 'Action postMessage 确认流', done: false },
+          { id: 't-6-1', text: '桌面组件联调与体验验收', done: true },
+          { id: 't-6-2', text: '多主题配色一致性检查', done: false },
+          { id: 't-6-3', text: '重要操作二次确认流程', done: false },
         ],
         '8': [
           { id: 't-8-1', text: '跨平台 CI 回归检查', done: false },
@@ -354,7 +354,7 @@
       const visBadge = document.getElementById('visBadge');
 
       let state = {};
-      let lastActionNotice = 'sandbox · 0 FPS idle';
+      let lastActionNotice = '就绪';
       let lastActionTone = '';
 
       function cloneTasksMap(raw) {
@@ -465,7 +465,7 @@
         actionStatus.textContent = lastActionNotice;
         actionStatus.className = 'action-status' + (lastActionTone ? ` ${lastActionTone}` : '');
         const hidden = window.pulseHub ? window.pulseHub.isHidden() : false;
-        visBadge.textContent = hidden ? 'hidden · 0 FPS' : 'visible';
+        visBadge.textContent = hidden ? '已暂停' : '在线';
       }
 
       addTaskForm.addEventListener('submit', (e) => {
@@ -484,7 +484,7 @@
       });
 
       syncActionBtn.addEventListener('click', () => {
-        lastActionNotice = 'awaiting action confirm…';
+        lastActionNotice = '等待确认…';
         lastActionTone = '';
         render();
         window.pulseHub?.triggerAction('sync-bus-health');
@@ -504,10 +504,10 @@
         });
         window.pulseHub.onActionResult((res) => {
           if (res && res.ok) {
-            lastActionNotice = `✓ ${res.actionId} (HTTP ${res.status || 200})`;
+            lastActionNotice = '✓ 已完成同步';
             lastActionTone = 'ok';
           } else {
-            lastActionNotice = `✕ ${res?.error || 'cancelled'}`;
+            lastActionNotice = `✕ ${res?.error === 'cancelled' ? '已取消' : res?.error || '已取消'}`;
             lastActionTone = 'err';
           }
           render();

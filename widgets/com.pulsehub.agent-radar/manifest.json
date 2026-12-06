@@ -33,7 +33,7 @@
       },
       "staleTtlSec": {
         "type": "integer",
-        "title": "Push 过期阈值 (秒)",
+        "title": "实时状态有效时长 (秒)",
         "default": 300,
         "minimum": 30,
         "maximum": 3600
