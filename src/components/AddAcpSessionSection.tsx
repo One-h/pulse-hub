@@ -83,6 +83,7 @@ export const AddAcpSessionSection: React.FC<AddAcpSessionSectionProps> = ({
       <div className="add-card-acp-fields">
         <input
           type="text"
+          data-testid="acp-cwd-input"
           className="add-card-acp-input"
           value={cwd}
           onChange={(e) => {

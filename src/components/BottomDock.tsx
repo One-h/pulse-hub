@@ -237,6 +237,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
 
         <button
           type="button"
+          data-testid="canvas-zoom-out-btn"
           className="zoom-btn"
           title={dk.zoomOut}
           aria-label={dk.zoomOutAria}
@@ -259,6 +260,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
         </button>
         <button
           type="button"
+          data-testid="canvas-zoom-in-btn"
           className="zoom-btn"
           title={dk.zoomIn}
           aria-label={dk.zoomInAria}

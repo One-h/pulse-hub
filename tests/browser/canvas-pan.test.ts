@@ -236,7 +236,11 @@ describe('L2: Real Browser Unified Default Canvas Pan, Card Interaction, Marquee
           await sleep(120);
           const installedBriefing = await page.evalJson<boolean>(`(() => {
             const rows = Array.from(document.querySelectorAll('.canvas-popover-row'));
-            const briefingBtn = rows.find((el) => el.textContent?.includes('每日工作简报'))?.querySelector('button');
+            const briefingBtn = rows
+              .find((el) =>
+                el.textContent?.includes('每日工作简报') || el.textContent?.includes('Daily Briefing'),
+              )
+              ?.querySelector('button');
             if (!briefingBtn) return false;
             briefingBtn.click();
             return true;
@@ -249,7 +253,11 @@ describe('L2: Real Browser Unified Default Canvas Pan, Card Interaction, Marquee
 
           const installedKanban = await page.evalJson<boolean>(`(() => {
             const rows = Array.from(document.querySelectorAll('.canvas-popover-row'));
-            const kanbanBtn = rows.find((el) => el.textContent?.includes('三列任务看板'))?.querySelector('button');
+            const kanbanBtn = rows
+              .find((el) =>
+                el.textContent?.includes('三列任务看板') || el.textContent?.includes('Mini Kanban Board'),
+              )
+              ?.querySelector('button');
             if (!kanbanBtn) return false;
             kanbanBtn.click();
             return true;
@@ -456,7 +464,7 @@ describe('L2: Real Browser Unified Default Canvas Pan, Card Interaction, Marquee
           const afterShiftMarquee = await getSnapshot();
           expect(afterShiftMarquee.frames[0].selected).toBe(true);
           expect(afterShiftMarquee.frames[1].selected).toBe(true);
-          expect(afterShiftMarquee.selectionStatusText).toContain('已选');
+          expect(afterShiftMarquee.selectionStatusText).toMatch(/已选|selected/i);
           expect(parseTransform(afterShiftMarquee.stageTransform).x).toBeCloseTo(0, 1);
 
           // Group drag selected cards via first card's titlebar

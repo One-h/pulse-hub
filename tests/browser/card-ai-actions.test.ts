@@ -13,9 +13,7 @@ describe('L3: Browser E2E One-Click Card AI Actions, Streaming, Cancel & Backfil
 
             // 1. Configure global default working directory via Settings -> Agent (ACP)
             await page.evalJson(`(() => {
-              const btn = Array.from(document.querySelectorAll('button')).find((b) =>
-                b.textContent && b.textContent.includes('设置')
-              );
+              const btn = document.querySelector('[data-testid="hud-settings-trigger"]');
               if (!btn) throw new Error('missing settings button');
               btn.click();
               return true;
@@ -23,17 +21,17 @@ describe('L3: Browser E2E One-Click Card AI Actions, Streaming, Cancel & Backfil
             await new Promise((r) => setTimeout(r, 150));
 
             await page.evalJson(`(() => {
-              const agentTab = Array.from(document.querySelectorAll('[role="tab"]')).find((b) =>
-                b.textContent && (b.textContent.includes('AI 助手') || b.textContent.includes('Agent'))
-              );
-              if (!agentTab) throw new Error('missing AI 助手 tab');
+              const agentTab = document.querySelector('[data-testid="settings-tab-agent"]');
+              if (!agentTab) throw new Error('missing agent settings tab');
               agentTab.click();
               return true;
             })()`);
             await new Promise((r) => setTimeout(r, 150));
 
             await page.evalJson(`(() => {
-              const input = document.querySelector('[aria-label="全局默认工作目录"]');
+              const input = document.querySelector(
+                '[data-testid="agent-default-cwd-input"], [aria-label="全局默认工作目录"], [aria-label="Global default working directory"]',
+              );
               if (!input) throw new Error('missing defaultCwd input');
               const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
               setter.call(input, '/Users/demo/pulse-hub');
@@ -128,7 +126,7 @@ describe('L3: Browser E2E One-Click Card AI Actions, Streaming, Cancel & Backfil
             expect(gitDone.status).toBe('completed');
             expect(gitDone.panelText).toContain('/Users/demo/pulse-hub');
             expect(gitDone.panelText).toContain('Commit');
-            expect(gitDone.cardMarkdown).toContain('改动总结');
+            expect(gitDone.cardMarkdown).toMatch(/改动总结|Change Summary/);
             expect(gitDone.hasCopy).toBe(true);
             expect(gitDone.hasAdopt).toBe(true);
 
@@ -163,7 +161,7 @@ describe('L3: Browser E2E One-Click Card AI Actions, Streaming, Cancel & Backfil
               const active = frame?.querySelector('[role="tab"][aria-selected="true"]');
               return active?.textContent ?? null;
             })()`);
-            expect(briefingActiveTab).toContain('AI 站会');
+            expect(briefingActiveTab).toMatch(/AI 站会|AI Standup/);
 
             // 6. Trigger on quick-scratchpad -> adopt -> verify panel closes and no runtime errors
             await page.evalJson(`(() => {
@@ -199,7 +197,7 @@ describe('L3: Browser E2E One-Click Card AI Actions, Streaming, Cancel & Backfil
               };
             })()`);
             expect(scratchAdopted.panelClosed).toBe(true);
-            expect(scratchAdopted.toastText).toContain('已采纳');
+            expect(scratchAdopted.toastText).toMatch(/已采纳|Adopted/);
             expect(scratchAdopted.scratchActiveNoteId).toBe('ai-todos');
             expect(page.errors).toEqual([]);
           },

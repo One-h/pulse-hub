@@ -742,6 +742,21 @@ export async function openHeadlessPage(
 
     await pageCdp.send('Page.enable');
     await pageCdp.send('Runtime.enable');
+    const overrideLocale = process.env.PULSE_HUB_BROWSER_TEST_LOCALE?.trim();
+    if (overrideLocale) {
+      await pageCdp.send('Page.addScriptToEvaluateOnNewDocument', {
+        source: `(() => {
+          Object.defineProperty(navigator, 'language', {
+            configurable: true,
+            get: () => ${JSON.stringify(overrideLocale)},
+          });
+          Object.defineProperty(navigator, 'languages', {
+            configurable: true,
+            get: () => [${JSON.stringify(overrideLocale)}],
+          });
+        })();`,
+      });
+    }
     await pageCdp.send('Emulation.setDeviceMetricsOverride', {
       width: viewport.width,
       height: viewport.height,

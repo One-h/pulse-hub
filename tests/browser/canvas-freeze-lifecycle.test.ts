@@ -94,11 +94,17 @@ describe('L2/L3: Real Browser CanvasWorker Freeze/Unfreeze & Snapshot E2E (Issue
               await waitFor(() => document.querySelector('[data-widget-id="com.pulsehub.pulse-radar"] canvas'));
               const defaultFpsPills = document.querySelectorAll('.canvas-fps-pill').length;
               const defaultKindTags = document.querySelectorAll('.widget-kind-tag').length;
-              const settingsBtn = await waitFor(() => document.querySelector('button[title="设置 (⌘,)"]'));
+              const settingsBtn = await waitFor(() =>
+                document.querySelector('[data-testid="hud-settings-trigger"]'),
+              );
               settingsBtn.click();
-              const devToggle = await waitFor(() => document.querySelector('[data-testid="developer-mode-toggle"]'));
+              const devToggle = await waitFor(() =>
+                document.querySelector('[data-testid="developer-mode-toggle"]'),
+              );
               devToggle.click();
-              const closeSettingsBtn = await waitFor(() => document.querySelector('button[aria-label="关闭设置"]'));
+              const closeSettingsBtn = await waitFor(() =>
+                document.querySelector('[data-testid="settings-close-btn"]'),
+              );
               closeSettingsBtn.click();
               await waitFor(() => document.querySelector('.canvas-fps-pill'));
               return { defaultFpsPills, defaultKindTags };

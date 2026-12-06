@@ -27,7 +27,9 @@ describe('L3: ACP Multi-Session Concurrent Cards Browser E2E', () => {
               document.querySelector('.canvas-add-card-btn').click();
               return new Promise((resolve) => {
                 setTimeout(() => {
-                  const cwdInput1 = document.querySelector('input[aria-label="会话工作目录"]');
+                  const cwdInput1 = document.querySelector(
+                    '[data-testid="acp-cwd-input"], input[aria-label="会话工作目录"], input[aria-label="Session working directory"]',
+                  );
                   setVal(cwdInput1, '/tmp/projects/api-server');
                   document.querySelector('.add-card-acp-section button[type="submit"]').click();
 
@@ -36,7 +38,9 @@ describe('L3: ACP Multi-Session Concurrent Cards Browser E2E', () => {
                     setTimeout(() => {
                       const chips = Array.from(document.querySelectorAll('.add-card-acp-engine-chip'));
                       chips.find((el) => el.textContent.includes('Codex')).click();
-                      const cwdInput2 = document.querySelector('input[aria-label="会话工作目录"]');
+                      const cwdInput2 = document.querySelector(
+                        '[data-testid="acp-cwd-input"], input[aria-label="会话工作目录"], input[aria-label="Session working directory"]',
+                      );
                       setVal(cwdInput2, '/tmp/projects/web-client');
                       document.querySelector('.add-card-acp-section button[type="submit"]').click();
 
@@ -158,7 +162,7 @@ describe('L3: ACP Multi-Session Concurrent Cards Browser E2E', () => {
 
             expect(streamResult.thoughtExpandedBefore).toBe('false');
             expect(streamResult.toolExpandedBefore).toBe('false');
-            expect(streamResult.toolSummary).toContain('已执行 2 步');
+            expect(streamResult.toolSummary).toMatch(/已执行 2 步|2 steps/);
             expect(streamResult.card1Status).toBe('waiting');
             expect(streamResult.permBtnCount).toBe(3);
             expect(streamResult.card2Status).toBe('running');
@@ -197,7 +201,7 @@ describe('L3: ACP Multi-Session Concurrent Cards Browser E2E', () => {
 
             expect(interactionResult.expandedSteps).toBe(2);
             expect(interactionResult.card1AfterApprove).toBe('done');
-            expect(interactionResult.resolvedText).toContain('已允许一次');
+            expect(interactionResult.resolvedText).toMatch(/已允许一次|Allowed once/);
             expect(interactionResult.focusOpen).toBe(true);
             expect(interactionResult.focusTitle).toContain('api-server');
 

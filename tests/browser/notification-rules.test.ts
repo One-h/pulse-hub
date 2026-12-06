@@ -115,7 +115,7 @@ describe('L2/L3: Real Browser Notification Rule CRUD, Test-Fire, Card Highlight 
               historyText: document.querySelector('[data-testid="notif-history-box"]')?.textContent ?? '',
               highlighted: document.querySelector('[data-widget-id="com.pulsehub.pulse-radar"]')?.getAttribute('data-alert-highlighted') ?? null,
             }))()`);
-            expect(afterClear.historyText).toMatch(/暂无通知触发记录|No notification triggers recorded yet/);
+            expect(afterClear.historyText).toMatch(/暂无通知触发记录|No notification trigger history yet/);
             expect(afterClear.highlighted).toBe('false');
 
             expect(page.errors).toEqual([]);

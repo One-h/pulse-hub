@@ -83,6 +83,7 @@ export const AgentTab: React.FC<SettingsTabContext> = ({
         </div>
         <div className="input-row">
           <input
+            data-testid="agent-default-cwd-input"
             aria-label={t.aiActions.agentDefaultCwdAria}
             value={desktopSettings.defaultCwd ?? ''}
             onChange={(e) =>

@@ -253,7 +253,9 @@ describe('L2/L3: Real Browser Fiber-Optic Pulse, Perimeter Spread, Reduced Motio
 
           // 2. Canvas pan + zoom alignment: zoom out (changes scale & offset), trigger pulse, verify perimeter alignment
           await page.evalJson(`(() => {
-            const zoomOut = document.querySelector('button[aria-label="缩小画布"]');
+            const zoomOut = document.querySelector(
+              '[data-testid="canvas-zoom-out-btn"], button[aria-label="缩小画布"], button[aria-label="Zoom out canvas"]',
+            );
             if (!zoomOut) throw new Error('Zoom out button not found');
             zoomOut.click();
             zoomOut.click();
