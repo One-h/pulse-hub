@@ -562,20 +562,35 @@ body,
   padding: var(--ph-space-sm);
 }
 
-/* Bottom-Left Zoom Controls */
-.canvas-zoom-dock {
+/* Unified Bottom Dock Controls (Left / Center / Right Capsules) */
+.bottom-dock {
   position: fixed;
   left: 16px;
+  right: 16px;
   bottom: 16px;
-  z-index: 90;
+  z-index: 95;
   display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  pointer-events: none;
+}
+
+.bottom-dock-left,
+.bottom-dock-right {
+  position: relative;
+  flex: 0 0 auto;
+  pointer-events: auto;
+  display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 5px 10px;
+  min-height: 36px;
+  padding: 4px 8px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--ph-surface) 88%, transparent);
   border: 1px solid var(--ph-border-strong);
-  backdrop-filter: blur(14px);
+  box-shadow: var(--ph-shadow-floating);
+  backdrop-filter: blur(16px) saturate(140%);
   font-size: var(--ph-text-xs);
   color: var(--ph-text-secondary);
 }
@@ -585,9 +600,11 @@ body,
   background: transparent;
   color: var(--ph-text-secondary);
   cursor: pointer;
-  padding: 2px 6px;
-  border-radius: 6px;
+  padding: 4px 7px;
+  border-radius: 999px;
   font-size: 13px;
+  line-height: 1.2;
+  transition: background-color 120ms ease, color 120ms ease;
 }
 
 .zoom-btn:hover {
@@ -600,28 +617,96 @@ body,
   color: var(--ph-text-primary);
 }
 
-.layout-pill-group {
+.zoom-readout-btn {
+  min-width: 44px;
+  text-align: center;
+  font-family: var(--ph-font-mono);
+  font-size: var(--ph-text-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--ph-text-primary);
+}
+
+.layout-menu-trigger {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-}
-
-.zoom-reset {
+  gap: 4px;
   font-size: var(--ph-text-xs);
+  font-weight: 500;
+  color: var(--ph-text-primary);
+  white-space: nowrap;
 }
 
-.zoom-readout,
-.zoom-count {
-  font-family: var(--ph-font-mono);
-  font-variant-numeric: tabular-nums;
-  padding: 0 4px;
+.layout-menu-caret {
+  font-size: 9px;
+  opacity: 0.72;
+}
+
+.layout-menu-popover {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 10px);
+  width: 178px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  border-radius: var(--ph-radius-md);
+  background: color-mix(in srgb, var(--ph-surface) 98%, transparent);
+  border: 1px solid var(--ph-border-strong);
+  box-shadow: var(--ph-shadow-floating);
+  backdrop-filter: blur(18px);
+}
+
+.layout-menu-header {
+  padding: 2px 6px 4px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--ph-text-muted);
+}
+
+.layout-menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: var(--ph-radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ph-text-secondary);
+  font-size: var(--ph-text-xs);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.layout-menu-item:hover {
+  background: var(--ph-surface-elevated);
+  color: var(--ph-text-primary);
+}
+
+.layout-menu-item.active {
+  background: var(--ph-accent-soft);
+  border-color: color-mix(in srgb, var(--ph-accent) 40%, transparent);
+  color: var(--ph-text-primary);
+}
+
+.layout-menu-label {
+  font-weight: 600;
+}
+
+.layout-menu-hint {
+  font-size: 10px;
+  color: var(--ph-text-muted);
 }
 
 .zoom-sep {
   width: 1px;
   height: 12px;
   background: var(--ph-border-strong);
-  margin: 0 4px;
+  margin: 0 3px;
+  flex-shrink: 0;
 }
 
 /* ACP Floating Drawer */
@@ -1533,109 +1618,6 @@ html.glass-mode #root {
     transition: none;
   }
 }
-
-/* Bottom-Left Canvas Switcher Pill & Popover */
-.canvas-pill-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: var(--ph-text-xs);
-  color: var(--ph-text-primary);
-  font-weight: 500;
-}
-
-.canvas-pill-btn.active {
-  background: var(--ph-accent-soft);
-  color: var(--ph-text-primary);
-}
-
-.canvas-pill-caret {
-  font-size: 9px;
-  opacity: 0.72;
-}
-
-.canvas-quick-popover {
-  position: absolute;
-  left: 0;
-  bottom: calc(100% + 10px);
-  width: 260px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px;
-  border-radius: var(--ph-radius-md);
-  background: color-mix(in srgb, var(--ph-surface) 95%, transparent);
-  border: 1px solid var(--ph-border-strong);
-  box-shadow: var(--ph-shadow-floating);
-  backdrop-filter: blur(18px);
-}
-
-.canvas-quick-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: var(--ph-text-xs);
-  font-weight: 600;
-  color: var(--ph-text-primary);
-}
-
-.canvas-quick-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  max-height: 180px;
-  overflow-y: auto;
-}
-
-.canvas-quick-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  padding: 6px 8px;
-  border-radius: var(--ph-radius-sm);
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--ph-text-secondary);
-  font-size: var(--ph-text-sm);
-  text-align: left;
-  cursor: pointer;
-}
-
-.canvas-quick-item:hover {
-  background: var(--ph-surface-elevated);
-  color: var(--ph-text-primary);
-}
-
-.canvas-quick-item.active {
-  background: var(--ph-accent-soft);
-  border-color: color-mix(in srgb, var(--ph-accent) 40%, transparent);
-  color: var(--ph-text-primary);
-}
-
-.canvas-quick-create {
-  display: flex;
-  gap: 6px;
-  padding-top: 6px;
-  border-top: 1px solid var(--ph-border);
-}
-
-.canvas-quick-create input {
-  flex: 1;
-  min-width: 0;
-  padding: 5px 8px;
-  border-radius: var(--ph-radius-sm);
-  border: 1px solid var(--ph-border-strong);
-  background: var(--ph-canvas-bg);
-  color: var(--ph-text-primary);
-  font-size: var(--ph-text-xs);
-}
-
-.canvas-quick-create input:focus {
-  outline: none;
-  border-color: var(--ph-accent);
-}
-
 /* Settings Window & Tray Controls */
 .setting-toggle-row {
   display: flex;
@@ -1991,36 +1973,52 @@ html.glass-mode #root {
   font-weight: 600;
 }
 
-/* Bottom-Center Floating Canvas Switcher Pill */
+/* Bottom-Center Responsive Canvas Switcher Capsule */
 .canvas-switcher-wrap {
-  position: fixed;
-  bottom: 16px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 95;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  pointer-events: auto;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 10px;
-  max-width: calc(100vw - 320px);
 }
 
 .canvas-switcher-pill {
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 5px 8px;
+  gap: 6px;
+  min-height: 36px;
+  padding: 4px 8px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--ph-surface) 88%, transparent);
   border: 1px solid var(--ph-border-strong);
   box-shadow: var(--ph-shadow-floating);
   backdrop-filter: blur(16px) saturate(140%);
   font-size: var(--ph-text-xs);
-  overflow-x: auto;
   max-width: 100%;
+  min-width: 0;
+}
+
+.canvas-tab-scroll {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-right: 2px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-behavior: smooth;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.canvas-tab-scroll::-webkit-scrollbar {
+  display: none;
 }
 
 .canvas-tab-group {
+  flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   gap: 2px;
@@ -2043,11 +2041,26 @@ html.glass-mode #root {
   background: transparent;
   color: var(--ph-text-secondary);
   cursor: pointer;
-  padding: 5px 11px;
+  padding: 5px 10px;
   border-radius: 999px;
   font-size: var(--ph-text-xs);
   font-weight: 500;
   white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.canvas-tab-index {
+  font-family: var(--ph-font-mono);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.56;
+}
+
+.canvas-tab-group.active .canvas-tab-index {
+  color: var(--ph-accent);
+  opacity: 0.95;
 }
 
 .canvas-tab-group.active .canvas-tab-btn {
@@ -2110,6 +2123,7 @@ html.glass-mode #root {
 }
 
 .canvas-inline-form {
+  flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -2142,39 +2156,122 @@ html.glass-mode #root {
   cursor: not-allowed;
 }
 
+/* Bottom-Right Add-Card Capsule & Two-Column Popover */
 .canvas-add-card-btn {
   border: 1px solid transparent;
   background: transparent;
-  color: var(--ph-text-secondary);
+  color: var(--ph-text-primary);
   cursor: pointer;
-  padding: 5px 10px;
+  padding: 4px 10px;
   border-radius: 999px;
   font-size: var(--ph-text-xs);
   font-weight: 500;
   white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
 }
 
 .canvas-add-card-btn:hover,
 .canvas-add-card-btn.active {
-  background: var(--ph-surface-elevated);
-  border-color: var(--ph-border-strong);
+  background: var(--ph-accent-soft);
+  border-color: color-mix(in srgb, var(--ph-accent) 45%, transparent);
   color: var(--ph-text-primary);
 }
 
-/* Add-Card Popover above Canvas Switcher */
-.canvas-widget-popover {
-  width: 300px;
-  max-width: calc(100vw - 32px);
+.add-card-count-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--ph-accent-soft);
+  color: var(--ph-accent);
+  font-family: var(--ph-font-mono);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.add-card-popover {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 10px);
+  width: min(580px, calc(100vw - 32px));
+  max-height: min(440px, calc(100vh - 140px));
   padding: 12px;
   border-radius: var(--ph-radius-md);
-  background: color-mix(in srgb, var(--ph-surface) 95%, transparent);
+  background: color-mix(in srgb, var(--ph-surface) 98%, transparent);
   border: 1px solid var(--ph-border-strong);
   box-shadow: var(--ph-shadow-floating);
   backdrop-filter: blur(18px);
   display: flex;
   flex-direction: column;
+  gap: 10px;
+}
+
+.add-card-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  min-height: 0;
+  flex: 1;
+}
+
+.add-card-column {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.add-card-col-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 8px;
+  padding: 0 2px;
+  font-size: var(--ph-text-xs);
+  font-weight: 600;
+  color: var(--ph-text-secondary);
+}
+
+.add-card-col-count {
+  font-family: var(--ph-font-mono);
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--ph-surface-elevated);
+  border: 1px solid var(--ph-border);
+  color: var(--ph-text-muted);
+}
+
+.add-card-install-all-btn {
+  border: 1px solid color-mix(in srgb, var(--ph-accent) 45%, transparent);
+  background: var(--ph-accent-soft);
+  color: var(--ph-text-primary);
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 10px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.add-card-install-all-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.add-card-installed-tag {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--ph-success);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .canvas-popover-header {
@@ -2196,8 +2293,9 @@ html.glass-mode #root {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-height: 220px;
+  max-height: 290px;
   overflow-y: auto;
+  padding-right: 2px;
 }
 
 .canvas-popover-row {
@@ -2231,6 +2329,9 @@ html.glass-mode #root {
   font-family: var(--ph-font-mono);
   font-size: 10px;
   color: var(--ph-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .canvas-popover-action {
@@ -2242,13 +2343,18 @@ html.glass-mode #root {
   flex-shrink: 0;
 }
 
+.canvas-popover-action:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .canvas-popover-action-add {
   border: 1px solid color-mix(in srgb, var(--ph-accent) 45%, transparent);
   background: var(--ph-accent-soft);
   color: var(--ph-text-primary);
 }
 
-.canvas-popover-action-add:hover {
+.canvas-popover-action-add:hover:not(:disabled) {
   border-color: var(--ph-accent);
   background: color-mix(in srgb, var(--ph-accent) 28%, transparent);
 }
@@ -2262,6 +2368,13 @@ html.glass-mode #root {
 .canvas-popover-action-remove:hover {
   border-color: color-mix(in srgb, var(--ph-danger) 48%, transparent);
   color: var(--ph-danger);
+}
+
+@media (max-width: 560px) {
+  .add-card-columns {
+    grid-template-columns: 1fr;
+    overflow-y: auto;
+  }
 }
 
 /* Built-in Example Widget Gallery */
