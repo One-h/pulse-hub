@@ -1,5 +1,7 @@
+import fs from 'node:fs';
 import http from 'node:http';
 import type net from 'node:net';
+import path from 'node:path';
 import { describe, expect } from 'vitest';
 import {
   buildHtmlSandboxSrcdoc,
@@ -33,13 +35,22 @@ describe('L2: Real Browser <iframe sandbox="allow-scripts"> Isolation & Bridge R
   browserIt(
     'blocks window.parent, localStorage, __TAURI__, and fetch inside iframe while syncing --ph-* tokens, visibility, and actions',
     async () => {
+      const tauriConf = JSON.parse(
+        fs.readFileSync(path.join(process.cwd(), 'src-tauri', 'tauri.conf.json'), 'utf8'),
+      ) as { app?: { security?: { csp?: string } } };
+      const productionCsp = tauriConf.app?.security?.csp;
+      expect(typeof productionCsp).toBe('string');
+
       const targetUrlServer = http.createServer((req, res) => {
         if (req.url === '/probe') {
           res.writeHead(200, { 'Content-Type': 'application/json' });
           res.end('{"leaked":true}');
           return;
         }
-        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.writeHead(200, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Content-Security-Policy': productionCsp!,
+        });
         res.end('<!doctype html><html><body><div id="host"></div></body></html>');
       });
 

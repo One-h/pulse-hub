@@ -9,7 +9,7 @@ use core_protocol::{
     AutoLayoutStrategy, DetectedAcpAgent,
 };
 use serde_json::{json, Value};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 use tauri::{AppHandle, Emitter, State};
 use uuid::Uuid;
@@ -542,6 +542,53 @@ fn infer_acp_engine(command: &str, args: &[String]) -> Option<&'static str> {
     None
 }
 
+fn is_non_project_gui_cwd(dir: &Path, exe_dir: Option<&Path>) -> bool {
+    if dir.parent().is_none() {
+        return true;
+    }
+    if exe_dir.is_some_and(|exe| exe == dir) {
+        return true;
+    }
+    let raw = dir.to_string_lossy();
+    let trimmed = raw.trim_end_matches(['/', '\\']);
+    trimmed
+        .rsplit(['/', '\\'])
+        .next()
+        .is_some_and(|n| n.eq_ignore_ascii_case("system32"))
+}
+
+fn resolve_acp_cwd(
+    requested: Option<String>,
+    current_dir: Option<PathBuf>,
+    exe_dir: Option<PathBuf>,
+    home_dir: Option<PathBuf>,
+) -> String {
+    if let Some(explicit) = requested.filter(|s| !s.trim().is_empty()) {
+        return explicit;
+    }
+    if let Some(cwd) = current_dir.as_ref() {
+        if !is_non_project_gui_cwd(cwd, exe_dir.as_deref()) {
+            return cwd.to_string_lossy().to_string();
+        }
+    }
+    home_dir
+        .or(current_dir)
+        .unwrap_or_else(|| PathBuf::from("."))
+        .to_string_lossy()
+        .to_string()
+}
+
+fn default_acp_cwd() -> String {
+    let current_dir = std::env::current_dir().ok();
+    let exe_dir = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(Path::to_path_buf));
+    let home_dir = std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(PathBuf::from);
+    resolve_acp_cwd(None, current_dir, exe_dir, home_dir)
+}
+
 #[tauri::command]
 pub async fn acp_connect(
     app: tauri::AppHandle,
@@ -555,12 +602,10 @@ pub async fn acp_connect(
     ctx.bus.clear_in_app_acp_sessions();
 
     let acp_engine = infer_acp_engine(&args.command, &args.args);
-    let cwd = args.cwd.unwrap_or_else(|| {
-        std::env::current_dir()
-            .unwrap_or_else(|_| PathBuf::from("."))
-            .to_string_lossy()
-            .to_string()
-    });
+    let cwd = args
+        .cwd
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(default_acp_cwd);
     let config = AcpAgentConfig {
         command: args.command.clone(),
         args: args.args,
@@ -820,4 +865,57 @@ pub fn dismiss_hitl_present_card(
         .hitl()
         .dismiss_present(&card_id)
         .map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::resolve_acp_cwd;
+    use std::path::PathBuf;
+
+    #[test]
+    fn acp_cwd_falls_back_to_home_for_packaged_gui_root_or_exe_dirs() {
+        let home = Some(PathBuf::from("/Users/tester"));
+        let exe_dir = Some(PathBuf::from("/Applications/Pulse Hub.app/Contents/MacOS"));
+
+        assert_eq!(
+            resolve_acp_cwd(
+                Some("/tmp/project".into()),
+                Some(PathBuf::from("/")),
+                exe_dir.clone(),
+                home.clone(),
+            ),
+            "/tmp/project"
+        );
+        assert_eq!(
+            resolve_acp_cwd(
+                None,
+                Some(PathBuf::from("/")),
+                exe_dir.clone(),
+                home.clone()
+            ),
+            "/Users/tester"
+        );
+        assert_eq!(
+            resolve_acp_cwd(None, exe_dir.clone(), exe_dir, home.clone()),
+            "/Users/tester"
+        );
+        assert_eq!(
+            resolve_acp_cwd(
+                None,
+                Some(PathBuf::from("C:\\Windows\\System32")),
+                None,
+                home.clone(),
+            ),
+            "/Users/tester"
+        );
+        assert_eq!(
+            resolve_acp_cwd(
+                None,
+                Some(PathBuf::from("/Users/tester/workspace")),
+                None,
+                home
+            ),
+            "/Users/tester/workspace"
+        );
+    }
 }
