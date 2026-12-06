@@ -853,3 +853,36 @@
   outline: none;
   border-color: var(--ph-accent);
 }
+
+.acp-awareness-hint-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--ph-text-secondary);
+}
+
+.acp-timeline-dev-coords {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  margin-top: 4px;
+  font-family: var(--ph-font-mono);
+  font-size: 10px;
+  color: var(--ph-text-muted);
+}
+
+.acp-timeline-dev-coords code,
+.acp-focus-coord-pill {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--ph-surface-elevated);
+  border: 1px solid var(--ph-border);
+  font-family: var(--ph-font-mono);
+  font-size: 10px;
+  color: var(--ph-text-secondary);
+}

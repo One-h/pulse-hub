@@ -113,6 +113,7 @@ fn main() {
             commands::acp_update_session_layout,
             commands::acp_update_session_config,
             commands::acp_prompt_session,
+            commands::acp_get_session_timeline,
             commands::acp_cancel_session,
             commands::acp_respond_permission,
             commands::acp_disconnect_session,

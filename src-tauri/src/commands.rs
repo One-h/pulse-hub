@@ -19,8 +19,8 @@ use tauri::{AppHandle, Emitter, State};
 use uuid::Uuid;
 use widget_pkg::{
     derive_default_acp_title, expand_tilde_path, render_ai_prompt_template, resolve_action_cwd,
-    AcpRoutingHistoryEntry, AcpSessionCardRecord, AcpSessionStatus, BusEvent, CanvasInfo,
-    CanvasLayoutItem, DesktopSettings, EdgeDirection, HitlAskResult, HitlAskSubmission,
+    AcpRoutingHistoryEntry, AcpSessionCardRecord, AcpSessionStatus, AcpTimelineEntry, BusEvent,
+    CanvasInfo, CanvasLayoutItem, DesktopSettings, EdgeDirection, HitlAskResult, HitlAskSubmission,
     HitlInboxSnapshot, NotificationHistoryEntry, NotificationRule, NotificationSettings,
     NotificationTriggerEvent, TopicSummary, WidgetConfigRecord, WidgetPackage,
     DEFAULT_ACP_CARD_HEIGHT, DEFAULT_ACP_CARD_WIDTH, DEFAULT_CANVAS_ID, MAX_ACP_ROUTING_HISTORY,
@@ -552,7 +552,19 @@ pub async fn acp_list_sessions(
         .store()
         .list_acp_sessions(canvas_id.as_deref())
         .map_err(|e| e.to_string())?;
+    records.retain(|rec| rec.session_id != DRAWER_SESSION_ID);
     for rec in &mut records {
+        if let Some(live_meta) = ctx.bus.acp_state().get_live_session(&rec.session_id) {
+            rec.status = live_meta.status;
+            rec.last_error = live_meta.last_error;
+            if live_meta.remote_session_id.is_some() {
+                rec.remote_session_id = live_meta.remote_session_id;
+            }
+            if live_meta.model.is_some() {
+                rec.model = live_meta.model;
+            }
+            rec.updated_at = rec.updated_at.max(live_meta.updated_at);
+        }
         if let Some(live) = ctx.acp_pool.session_status(&rec.session_id).await {
             rec.status = live.status;
             rec.last_error = live.last_error;
@@ -613,12 +625,15 @@ pub async fn acp_create_session(
     let now = EventBus::now_ms();
     let record = AcpSessionCardRecord {
         session_id: session_id.clone(),
-        canvas_id,
+        canvas_id: canvas_id.clone(),
         title: title.clone(),
         engine: engine.clone(),
         command: args.command.clone().filter(|s| !s.trim().is_empty()),
         args: args.args.clone(),
         cwd: cwd.clone(),
+        remote_session_id: None,
+        model: None,
+        archived: false,
         x: args.x.unwrap_or(60.0),
         y: args.y.unwrap_or(80.0),
         w: args.w.unwrap_or(DEFAULT_ACP_CARD_WIDTH).max(220),
@@ -638,15 +653,18 @@ pub async fn acp_create_session(
         .map_err(|e| e.to_string())?;
 
     ctx.acp_pool
-        .register_session(AcpSessionSpec {
-            session_id,
-            engine,
-            title,
-            command: record.command.clone(),
-            args: record.args.clone(),
-            cwd,
-            interactive_permissions: true,
-        })
+        .register_session_in_canvas(
+            AcpSessionSpec {
+                session_id,
+                engine,
+                title,
+                command: record.command.clone(),
+                args: record.args.clone(),
+                cwd,
+                interactive_permissions: true,
+            },
+            Some(&canvas_id),
+        )
         .await;
 
     Ok(record)
@@ -660,22 +678,31 @@ pub fn acp_update_session_layout(
     if args.w == 0 || args.h == 0 {
         return Err("ACP session card dimensions must be > 0".into());
     }
-    ctx.bus
+    let visible = args.visible.unwrap_or(true);
+    let updated = ctx
+        .bus
         .store()
         .update_acp_session_layout(
             &CanvasLayoutItem {
                 canvas_id: args.canvas_id,
-                widget_id: args.session_id,
+                widget_id: args.session_id.clone(),
                 x: args.x,
                 y: args.y,
                 w: args.w,
                 h: args.h,
-                visible: args.visible.unwrap_or(true),
+                visible,
                 z_index: args.z_index.unwrap_or(1),
             },
             EventBus::now_ms(),
         )
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    if updated {
+        if let Some(mut live_meta) = ctx.bus.acp_state().get_live_session(&args.session_id) {
+            live_meta.visible = visible;
+            ctx.bus.acp_state().register_session(live_meta);
+        }
+    }
+    Ok(updated)
 }
 
 #[tauri::command]
@@ -763,10 +790,22 @@ pub async fn acp_prompt_session(
     ctx: State<'_, AppContext>,
     session_id: String,
     text: String,
+    display_text: Option<String>,
 ) -> Result<Value, String> {
     ctx.acp_pool
-        .prompt_session(&session_id, &text)
+        .prompt_session_with_display(&session_id, &text, display_text.as_deref())
         .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn acp_get_session_timeline(
+    ctx: State<'_, AppContext>,
+    session_id: String,
+) -> Result<Vec<AcpTimelineEntry>, String> {
+    ctx.bus
+        .acp_state()
+        .get_timeline(&session_id)
         .map_err(|e| e.to_string())
 }
 
@@ -923,18 +962,22 @@ pub async fn acp_connect(
         resolve_agent_command_for_engine(&engine, Some(&args.command), Some(&args.args))
             .map_err(|e| e.to_string())?;
 
+    let active_canvas_id = desktop::load_or_default_settings(&ctx).active_canvas_id;
     let _ = ctx.acp_pool.disconnect_session(&sid).await;
     let info = ctx
         .acp_pool
-        .connect_session(AcpSessionSpec {
-            session_id: sid.clone(),
-            engine,
-            title: "ACP Drawer".into(),
-            command: Some(cmd),
-            args: resolved_args,
-            cwd,
-            interactive_permissions: false,
-        })
+        .connect_session_in_canvas(
+            AcpSessionSpec {
+                session_id: sid.clone(),
+                engine,
+                title: "ACP Drawer".into(),
+                command: Some(cmd),
+                args: resolved_args,
+                cwd,
+                interactive_permissions: false,
+            },
+            Some(&active_canvas_id),
+        )
         .await
         .map_err(|e| e.to_string())?;
 
@@ -951,14 +994,21 @@ pub async fn acp_prompt(
     ctx: State<'_, AppContext>,
     text: String,
     session_id: Option<String>,
+    display_text: Option<String>,
 ) -> Result<Value, String> {
     let sid = session_id
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .unwrap_or(DRAWER_SESSION_ID);
+    if sid == DRAWER_SESSION_ID {
+        let active_canvas_id = desktop::load_or_default_settings(&ctx).active_canvas_id;
+        ctx.acp_pool
+            .set_session_canvas(sid, &active_canvas_id)
+            .await;
+    }
     ctx.acp_pool
-        .prompt_session(sid, &text)
+        .prompt_session_with_display(sid, &text, display_text.as_deref())
         .await
         .map_err(|e| e.to_string())
 }
@@ -1194,6 +1244,7 @@ pub async fn start_widget_ai_action(
                     | AcpEvent::TurnFinished { .. }
                     | AcpEvent::PermissionRequest { .. }
                     | AcpEvent::PermissionResolved { .. }
+                    | AcpEvent::ModelUpdated { .. }
                     | AcpEvent::StatusChanged { .. } => continue,
                 }
                 let _ = app_for_stream.emit("widget-ai-event", payload);

@@ -2,9 +2,11 @@ use schemars::schema_for;
 use std::fs;
 use std::path::PathBuf;
 use widget_pkg::{
-    AcpPermissionDecision, AcpPermissionOption, AcpRouteDispatchEvent, AcpRouteStatus,
-    AcpRoutingHistoryEntry, AcpSessionCardRecord, AcpSessionStatus, BusEvent, CanvasGeometry,
-    CanvasInfo, CanvasLayoutItem, CardChromeMetrics, DesktopSettings, HitlAskCard, HitlAskRequest,
+    AcpListResult, AcpMcpSessionSummary, AcpPendingPermissionInfo, AcpPermissionDecision,
+    AcpPermissionOption, AcpReadResult, AcpReadTimelineMessage, AcpRouteDispatchEvent,
+    AcpRouteStatus, AcpRoutingHistoryEntry, AcpSessionCardRecord, AcpSessionStatus,
+    AcpTimelineEntry, AcpTimelineMessageKind, BusEvent, CanvasGeometry, CanvasInfo,
+    CanvasLayoutItem, CardChromeMetrics, DesktopSettings, HitlAskCard, HitlAskRequest,
     HitlAskResult, HitlAskSubmission, HitlInboxSnapshot, HitlPresentCard, HitlPresentRequest,
     NotificationHistoryEntry, NotificationRule, NotificationSettings, NotificationTriggerEvent,
     RenderedBox, RenderedLayoutEntry, RouteToAcpSessionAction, SandboxContextRequest,
@@ -164,6 +166,34 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (
             "acp-route-dispatch-event.schema.json",
             serde_json::to_string_pretty(&schema_for!(AcpRouteDispatchEvent))?,
+        ),
+        (
+            "acp-timeline-message-kind.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpTimelineMessageKind))?,
+        ),
+        (
+            "acp-timeline-entry.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpTimelineEntry))?,
+        ),
+        (
+            "acp-mcp-session-summary.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpMcpSessionSummary))?,
+        ),
+        (
+            "acp-list-result.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpListResult))?,
+        ),
+        (
+            "acp-pending-permission-info.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpPendingPermissionInfo))?,
+        ),
+        (
+            "acp-read-timeline-message.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpReadTimelineMessage))?,
+        ),
+        (
+            "acp-read-result.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpReadResult))?,
         ),
     ];
 

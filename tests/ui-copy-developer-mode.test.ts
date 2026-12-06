@@ -3,7 +3,10 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { I18nProvider } from '../src/i18n';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ActionConfirmModal } from '../src/components/ActionConfirmModal';
+import { AcpDrawer } from '../src/components/AcpDrawer';
+import { AcpTimelineView } from '../src/components/AcpTimelineView';
 import { CanvasCard } from '../src/components/CanvasCard';
+import { createInitialAcpRuntimeState } from '../src/canvas-runtime/acpSessionTimeline';
 import { HtmlSandboxCard } from '../src/components/HtmlSandboxCard';
 import { HudToast } from '../src/components/HudToast';
 import { SettingsModal, type SettingsModalProps } from '../src/components/SettingsModal';
@@ -504,5 +507,131 @@ describe('Issue #80: UI Copy Guidelines, Developer Mode Gating & Human Error Wra
       ),
     );
     expect(devHtml).toContain('autoRoutingPaused');
+  });
+
+  it('keeps ACP drawer and session timeline awareness free of raw jargon in default mode while exposing coordinates in developer mode', () => {
+    const emptyRuntime = createInitialAcpRuntimeState('idle');
+
+    for (const locale of ['zh-CN', 'en-US'] as const) {
+      const drawerDefault = renderToStaticMarkup(
+        React.createElement(
+          I18nProvider,
+          { locale },
+          React.createElement(
+            DeveloperModeContext.Provider,
+            { value: false },
+            React.createElement(AcpDrawer, {
+              open: true,
+              runtime: null,
+              agents: [],
+              agentPref: { selectedId: 'claude', customCommand: '', customArgs: '' },
+              targetWidget: null,
+              activeCanvasId: 'canvas-api',
+              activeCanvasName: 'Backend API',
+              acpSessions: [],
+              onClearTarget: vi.fn(),
+              onChangeAgentPref: vi.fn(),
+              onOpenSettings: vi.fn(),
+              onClose: vi.fn(),
+            }),
+          ),
+        ),
+      );
+      expect(drawerDefault).toContain('Backend API');
+      expect(drawerDefault).not.toContain('activeCanvasId:');
+      expect(drawerDefault).not.toContain('sessionId:');
+      expect(drawerDefault).not.toContain('acp.list');
+      expect(drawerDefault).not.toContain('acp.read');
+      if (locale === 'en-US') {
+        expect(drawerDefault).not.toMatch(/[\u4e00-\u9fff]/);
+      }
+
+      const drawerDev = renderToStaticMarkup(
+        React.createElement(
+          I18nProvider,
+          { locale },
+          React.createElement(
+            DeveloperModeContext.Provider,
+            { value: true },
+            React.createElement(AcpDrawer, {
+              open: true,
+              runtime: null,
+              agents: [],
+              agentPref: { selectedId: 'claude', customCommand: '', customArgs: '' },
+              targetWidget: null,
+              activeCanvasId: 'canvas-api',
+              activeCanvasName: 'Backend API',
+              acpSessions: [],
+              onClearTarget: vi.fn(),
+              onChangeAgentPref: vi.fn(),
+              onOpenSettings: vi.fn(),
+              onClose: vi.fn(),
+            }),
+          ),
+        ),
+      );
+      expect(drawerDev).toContain('activeCanvasId: canvas-api');
+      expect(drawerDev).toContain('sessionId: acp-drawer');
+      expect(drawerDev).toContain('acp.list / acp.read');
+
+      const cardDefault = renderToStaticMarkup(
+        React.createElement(
+          I18nProvider,
+          { locale },
+          React.createElement(
+            DeveloperModeContext.Provider,
+            { value: false },
+            React.createElement(AcpTimelineView, {
+              sessionId: 'sess-card-1',
+              canvasId: 'canvas-api',
+              activeCanvasId: 'canvas-api',
+              activeCanvasName: 'Backend API',
+              engine: 'codex',
+              cwd: '/tmp/repo',
+              runtime: emptyRuntime,
+              mode: 'card',
+              onSendPrompt: vi.fn(),
+              onCancelTurn: vi.fn(),
+              onRespondPermission: vi.fn(),
+              onRemoveQueuedPrompt: vi.fn(),
+            }),
+          ),
+        ),
+      );
+      expect(cardDefault).not.toContain('activeCanvasId:');
+      expect(cardDefault).not.toContain('sessionId:');
+      expect(cardDefault).not.toContain('acp.list');
+      if (locale === 'en-US') {
+        expect(cardDefault).not.toMatch(/[\u4e00-\u9fff]/);
+      }
+
+      const cardDev = renderToStaticMarkup(
+        React.createElement(
+          I18nProvider,
+          { locale },
+          React.createElement(
+            DeveloperModeContext.Provider,
+            { value: true },
+            React.createElement(AcpTimelineView, {
+              sessionId: 'sess-card-1',
+              canvasId: 'canvas-api',
+              activeCanvasId: 'canvas-api',
+              activeCanvasName: 'Backend API',
+              engine: 'codex',
+              cwd: '/tmp/repo',
+              runtime: emptyRuntime,
+              mode: 'card',
+              onSendPrompt: vi.fn(),
+              onCancelTurn: vi.fn(),
+              onRespondPermission: vi.fn(),
+              onRemoveQueuedPrompt: vi.fn(),
+            }),
+          ),
+        ),
+      );
+      expect(cardDev).toContain('activeCanvasId: canvas-api');
+      expect(cardDev).toContain('sessionId: sess-card-1');
+      expect(cardDev).toContain('acp.list / acp.read');
+    }
   });
 });

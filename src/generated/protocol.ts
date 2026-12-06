@@ -573,6 +573,9 @@ export interface AcpSessionCardRecord {
   command?: string | null;
   args?: string[];
   cwd: string;
+  remoteSessionId?: string | null;
+  model?: string | null;
+  archived?: boolean;
   x: number;
   y: number;
   w: number;
@@ -581,6 +584,112 @@ export interface AcpSessionCardRecord {
   zIndex: number;
   status: AcpSessionStatus;
   lastError?: string | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export type AcpTimelineMessageKind =
+  | 'user'
+  | 'assistant'
+  | 'thought'
+  | 'tool'
+  | 'permission'
+  | 'error';
+
+export interface AcpTimelineEntry {
+  id: string;
+  seq: number;
+  kind: AcpTimelineMessageKind;
+  text?: string | null;
+  toolCallId?: string | null;
+  title?: string | null;
+  status?: string | null;
+  toolKind?: string | null;
+  detail?: string | null;
+  rawInput?: unknown;
+  rawOutput?: unknown;
+  locations?: string[];
+  requestId?: string | null;
+  options?: AcpPermissionOption[];
+  decision?: AcpPermissionDecision | null;
+  errorSummary?: string | null;
+  ts: number;
+}
+
+export interface AcpMcpSessionSummary {
+  sessionId: string;
+  canvasId: string;
+  canvasName: string;
+  isCurrentCanvas: boolean;
+  title: string;
+  engine: string;
+  model: string | null;
+  cwd: string;
+  remoteSessionId: string | null;
+  status: AcpSessionStatus;
+  archived: boolean;
+  lastUserPrompt: string | null;
+  lastAssistantSummary: string | null;
+  messageCount: number;
+  updatedAt: number;
+}
+
+export interface AcpListResult {
+  activeCanvasId: string;
+  activeCanvasName: string;
+  count: number;
+  sessions: AcpMcpSessionSummary[];
+}
+
+export interface AcpPendingPermissionInfo {
+  requestId: string;
+  toolCallId?: string | null;
+  title: string;
+  toolKind?: string | null;
+  rawInput?: unknown;
+  options: AcpPermissionOption[];
+  ts: number;
+}
+
+export interface AcpReadTimelineMessage {
+  id: string;
+  seq: number;
+  kind: AcpTimelineMessageKind;
+  role: string;
+  text?: string | null;
+  toolCallId?: string | null;
+  toolKind?: string | null;
+  title?: string | null;
+  status?: string | null;
+  summary?: string | null;
+  input?: unknown;
+  output?: unknown;
+  detail?: string | null;
+  locations?: string[];
+  requestId?: string | null;
+  decision?: AcpPermissionDecision | null;
+  options?: AcpPermissionOption[];
+  ts: number;
+}
+
+export interface AcpReadResult {
+  sessionId: string;
+  canvasId: string;
+  canvasName: string;
+  isCurrentCanvas: boolean;
+  title: string;
+  engine: string;
+  model: string | null;
+  cwd: string;
+  remoteSessionId: string | null;
+  status: AcpSessionStatus;
+  lastError: string | null;
+  archived: boolean;
+  includeToolCalls: boolean;
+  totalMessages: number;
+  truncated: boolean;
+  pendingPermissions: AcpPendingPermissionInfo[];
+  messages: AcpReadTimelineMessage[];
   createdAt: number;
   updatedAt: number;
 }

@@ -1,3 +1,4 @@
+pub mod acp_state;
 pub mod agent_monitor;
 pub mod bus;
 pub mod error;
@@ -7,6 +8,8 @@ pub mod privacy;
 pub mod proxy;
 pub mod server;
 pub mod store;
+
+pub use acp_state::{AcpLiveSessionMeta, AcpLiveStore, AcpPermissionDelta, AcpToolCallDelta};
 
 pub use agent_monitor::{
     normalize_engine_id, AgentMonitorSnapshot, AgentTaskState, EngineStatusSummary, ProbeRoots,
