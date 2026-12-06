@@ -149,6 +149,21 @@ export function buildSampleEventsForWidget(widgetId: string, ts = Date.now()): B
         },
       ];
 
+    case 'com.pulsehub.sprint-planner':
+      return [
+        {
+          topic: 'focus.timer',
+          payload: {
+            mode: 'focus',
+            label: 'Deep Work',
+            remainingSec: 21 * 60,
+            totalSec: 25 * 60,
+          },
+          ts,
+          source: 'preview:push',
+        },
+      ];
+
     default:
       return [];
   }

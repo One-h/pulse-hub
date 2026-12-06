@@ -67,6 +67,7 @@ export const WidgetGallery: React.FC<WidgetGalleryProps> = ({
               ['canvas-worker', 'canvas-worker'],
               ['svg', 'svg'],
               ['schema', 'schema'],
+              ['html-sandbox', 'html-sandbox'],
             ] as const
           ).map(([key, label]) => (
             <button

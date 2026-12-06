@@ -174,7 +174,9 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
         ]
       : targetWidget.renderer === 'svg'
         ? ['添加渐变光环与平滑过渡动效', '增加状态趋势图标与峰值标注']
-        : ['补充峰值统计与告警状态徽章', '优化指标排版与可读性']
+        : targetWidget.renderer === 'html-sandbox'
+          ? ['增加快捷筛选标签并同步 --ph-* 主题变量', '添加自定义交互按钮并绑定 manifest action']
+          : ['补充峰值统计与告警状态徽章', '优化指标排版与可读性']
     : [
         '创建一个监控本地服务的动态脉冲卡片',
         '把 Pulse Radar 卡片改成圆环仪表盘动效',

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import { globalHtmlSandboxPool } from '../canvas-runtime/HtmlSandboxPool';
 import type {
   CanvasInfo,
   DesktopSettings,
@@ -328,6 +329,35 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     onChange={(e) => void applyDesktopPatch({ closeToTray: e.target.checked })}
                   />
                 </label>
+
+                <div className="setting-toggle-row">
+                  <div className="setting-toggle-copy">
+                    <div className="setting-toggle-title">
+                      HTML 沙箱活跃并发上限（全局池）
+                      <span className="theme-active-pill">
+                        活跃 {globalHtmlSandboxPool.activeCount()} / {desktopSettings.maxActiveHtmlSandboxes}
+                      </span>
+                    </div>
+                    <div className="setting-toggle-desc">
+                      限制同时存活的隔离 <code>html-sandbox</code> 微应用数量，超出后按 LRU 自动休眠释放内存。
+                    </div>
+                  </div>
+                  <div className="preset-row preset-row-nowrap">
+                    {[2, 4, 6, 8].map((limit) => (
+                      <button
+                        key={limit}
+                        type="button"
+                        className={`chip-btn ${
+                          desktopSettings.maxActiveHtmlSandboxes === limit ? 'chip-btn-active' : ''
+                        }`}
+                        disabled={savingDesktop}
+                        onClick={() => void applyDesktopPatch({ maxActiveHtmlSandboxes: limit })}
+                      >
+                        {limit}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
 
               <div className="theme-grid">

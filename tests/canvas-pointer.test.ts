@@ -446,7 +446,7 @@ describe('L2/L3: Canvas Worker Pointer Contract, Security & Idle 0 FPS', () => {
       },
     };
 
-    const workerRes = await simulateCanvasPointerSessionInWorker(bundle.package.viewJs, {}, [
+    const workerRes = await simulateCanvasPointerSessionInWorker(bundle.package.viewJs ?? '', {}, [
       { kind: 'move', x: 40, y: 40 },
       { kind: 'click', x: 40, y: 40 },
     ]);

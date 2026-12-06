@@ -27,6 +27,14 @@ export function buildTargetedAgentPrompt(
     target.topics && target.topics.length > 0
       ? `\n- topics: ${target.topics.join(', ')}`
       : '';
+  const inspectHint =
+    target.renderer === 'html-sandbox'
+      ? `1. Call MCP \`widget.read\` with \`{"id":"${target.widgetId}"}\` to inspect the current manifest, logicJs, viewHtml, and state.`
+      : `1. Call MCP \`widget.read\` with \`{"id":"${target.widgetId}"}\` to inspect the current manifest, logicJs, viewJs, and state.`;
+  const sandboxHint =
+    target.renderer === 'html-sandbox'
+      ? '2. Apply the requested modification cleanly inside `viewHtml` using `--ph-*` CSS variables and `window.pulseHub` while preserving strict sandbox rules (no network/localStorage/Tauri IPC).'
+      : '2. Apply the requested modification cleanly while preserving manifest permissions and design token styling.';
   return [
     '[Pulse Hub Target Widget Context]',
     `- widgetId: ${target.widgetId}`,
@@ -34,9 +42,9 @@ export function buildTargetedAgentPrompt(
     `- renderer: ${target.renderer}${topicsLine}`,
     '',
     'Modify ONLY this target widget unless asked otherwise:',
-    `1. Call MCP \`widget.read\` with \`{"id":"${target.widgetId}"}\` to inspect the current manifest, logicJs, viewJs, and state.`,
-    '2. Apply the requested modification cleanly while preserving manifest permissions and design token styling.',
-    '3. Call MCP `widget.verify` with the updated `package` to verify static rules and live 1-frame frontend sandbox execution (`passed: true`, `frameDurationMs <= 8`). If `runtimeError` is returned, fix the code and re-verify.',
+    inspectHint,
+    sandboxHint,
+    '3. Call MCP `widget.verify` with the updated `package` to verify static rules and live frontend sandbox execution (`passed: true`, `frameDurationMs <= 8`). If `runtimeError` is returned, fix the code and re-verify.',
     '4. Call MCP `widget.write` with the verified `package` to hot-update the widget on the canvas.',
     '',
     `User request: ${trimmed}`,

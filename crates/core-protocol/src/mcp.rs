@@ -123,11 +123,11 @@ impl McpServer {
             { "name": "topic.list", "description": "List active topics and recent timestamps", "inputSchema": { "type": "object", "properties": {} } },
             { "name": "topic.inspect", "description": "Inspect recent sanitized event samples for a topic", "inputSchema": { "type": "object", "required": ["topic"], "properties": { "topic": { "type": "string" }, "limit": { "type": "integer", "default": 5 } } } },
             { "name": "widget.list", "description": "List all installed widget packages and canvas layouts (optionally scoped to canvasId)", "inputSchema": { "type": "object", "properties": { "canvasId": { "type": "string" } } } },
-            { "name": "widget.read", "description": "Read a widget package and its current state", "inputSchema": { "type": "object", "required": ["id"], "properties": { "id": { "type": "string" } } } },
+            { "name": "widget.read", "description": "Read a widget package (manifest, logicJs, viewJs/viewHtml) and its current state", "inputSchema": { "type": "object", "required": ["id"], "properties": { "id": { "type": "string" } } } },
             { "name": "widget.write", "description": "Create or update a Widget Package after strict validation", "inputSchema": { "type": "object", "required": ["package"], "properties": { "package": { "type": "object" } } } },
             {
                 "name": "widget.verify",
-                "description": "Validate a Widget Package schema/permissions/static rules and execute a 1-frame live trial in the frontend Worker sandbox with sample data",
+                "description": "Validate a Widget Package schema/permissions/static rules and execute a live trial in the frontend Worker or html-sandbox iframe with sample data",
                 "inputSchema": {
                     "type": "object",
                     "required": ["package"],

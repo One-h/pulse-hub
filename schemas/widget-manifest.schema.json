@@ -184,7 +184,8 @@
       "enum": [
         "schema",
         "svg",
-        "canvas-worker"
+        "canvas-worker",
+        "html-sandbox"
       ]
     },
     "WidgetPermissions": {
