@@ -21,7 +21,7 @@ flowchart LR
     subgraph RustCore["Rust 底座 (Tauri v2)"]
         Bus["core-bus\nEvent Bus / Pull Scheduler / Proxy / SQLite"]
         Proto["core-protocol\nMCP Server + ACP Client"]
-        Shell["desktop-shell\n窗口 / 托盘 / Keychain / 可见性信号"]
+        Shell["desktop-shell\n窗口 / 托盘 / 可见性信号"]
     end
 
     subgraph Agent["按需外部 Agent (ACP)"]
@@ -52,7 +52,7 @@ flowchart LR
   2. Agent 调用 MCP Tools 查看数据样本、编写 `manifest` / `logic` / `view`、触发沙箱试跑并自愈修复。
   3. 验证通过后固化为标准 `Widget Package` 并热更新到画布；对话结束空闲超时后回收外部 Agent 子进程（空闲内存 `0 MB`）。
 - **日常运行路径（Fast Path · 确定性执行）**：
-  1. `core-bus` 接收 Push 事件或按 Manifest 声明定时 Pull 数据（通过 Rust 代理自动注入 Keychain 中的 Secret）。
+  1. `core-bus` 接收 Push 事件或按 Manifest 声明定时 Pull 数据（通过 Rust 代理自动解密本地加密 SQLite 中的 Secret 并注入 Header）。
   2. 事件经前端 `logic` Worker 清洗计算 `nextState` 并持久化至 SQLite。
   3. 仅推送变更后的 State 增量给对应卡片，唤醒按需渲染（`Schema/SVG` 或 `OffscreenCanvas` Worker）。
 
@@ -92,7 +92,7 @@ pulse-hub/
 │   ├── widget-pkg/                  # Manifest Schema、打包导入导出与静态校验
 │   ├── core-bus/                    # Axum Push 网关、Pull 调度、Event Bus、SQLite、代理
 │   └── core-protocol/               # MCP Server + ACP Client
-├── src-tauri/                       # desktop-shell（Tauri v2 入口、窗口、托盘、Keychain）
+├── src-tauri/                       # desktop-shell（Tauri v2 入口、窗口、托盘、可见性信号）
 ├── src/                             # 前端（React + TypeScript）
 │   ├── canvas-runtime/              # 视口引擎、混合画布、按需 RAF、Worker 池与熔断
 │   ├── workers/                     # logic-sandbox.worker.ts & canvas-sandbox.worker.ts

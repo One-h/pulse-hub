@@ -65,7 +65,7 @@ my-widget/
 **强制校验规则**：
 - `permissions.network` 必须精确覆盖 `sources` 与 `actions` 中出现的所有主机（含端口，禁止 `*` 通配符）。
 - 内网地址（`localhost`、`127.0.0.0/8`、`::1`、RFC1918 网段）只要在 `permissions.network` 声明即放行；云元数据地址（`169.254.169.254`）默认拒绝。
-- `{{secret:<key>}}` 仅由 Rust 代理层从 OS 密钥链替换注入，永不暴露给前端。
+- `{{secret:<key>}}` 仅由 Rust 代理层从本地 AES-256-GCM 加密的 SQLite 密钥表解密替换注入，永不暴露给前端。
 
 ### 1.2 `logic.js` 契约（前端 Logic Worker）
 

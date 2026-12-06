@@ -1,7 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use core_bus::{
-    bind_local_listener, build_bus_router, BusServerState, EventBus, MemorySecretResolver,
+    bind_local_listener, build_bus_router, BusServerState, EncryptedSqliteSecretResolver, EventBus,
     NetworkProxy, StateStore,
 };
 use core_protocol::{build_mcp_router, McpServer};
@@ -37,6 +37,7 @@ struct WidgetBundleDto {
 
 struct AppContext {
     bus: EventBus,
+    secrets: Arc<EncryptedSqliteSecretResolver>,
     runtime: RuntimeInfo,
     export_dir: PathBuf,
 }
@@ -124,6 +125,23 @@ fn export_widget_package(ctx: State<'_, AppContext>, widget_id: String) -> Resul
 #[tauri::command]
 fn set_window_hidden(ctx: State<'_, AppContext>, hidden: bool) {
     ctx.bus.set_window_hidden(hidden);
+}
+
+#[tauri::command]
+fn set_secret(ctx: State<'_, AppContext>, key: String, value: String) -> Result<(), String> {
+    ctx.secrets
+        .set_secret(&key, &value)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn delete_secret(ctx: State<'_, AppContext>, key: String) -> Result<bool, String> {
+    ctx.secrets.delete_secret(&key).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn list_secret_keys(ctx: State<'_, AppContext>) -> Result<Vec<String>, String> {
+    ctx.secrets.list_secret_keys().map_err(|e| e.to_string())
 }
 
 fn seed_default_widgets(bus: &EventBus) {
@@ -287,11 +305,17 @@ fn main() {
     let data_dir = std::env::temp_dir().join("pulse-hub-data");
     let _ = std::fs::create_dir_all(&data_dir);
     let db_path = data_dir.join("pulse-hub.sqlite");
+    let master_key_path = data_dir.join(".master.key");
     let export_dir = data_dir.join("exports");
 
     let store = StateStore::open_file(&db_path).expect("open sqlite store");
-    let secrets = Arc::new(MemorySecretResolver::default());
-    let proxy = NetworkProxy::new(secrets).expect("create network proxy");
+    let master_key = EncryptedSqliteSecretResolver::load_or_create_master_key(&master_key_path)
+        .expect("load or create master key");
+    let secrets = Arc::new(EncryptedSqliteSecretResolver::new(
+        store.clone(),
+        master_key,
+    ));
+    let proxy = NetworkProxy::new(secrets.clone()).expect("create network proxy");
     let bus = EventBus::new(store, proxy);
     seed_default_widgets(&bus);
 
@@ -341,6 +365,7 @@ fn main() {
 
     let ctx = AppContext {
         bus: bus.clone(),
+        secrets,
         runtime: RuntimeInfo {
             base_url,
             ws_url,
@@ -371,7 +396,10 @@ fn main() {
             save_layout,
             install_widget_package,
             export_widget_package,
-            set_window_hidden
+            set_window_hidden,
+            set_secret,
+            delete_secret,
+            list_secret_keys
         ])
         .run(tauri::generate_context!())
         .expect("error while running Pulse Hub");

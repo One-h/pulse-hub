@@ -13,6 +13,8 @@ pub enum BusError {
     Http(#[from] reqwest::Error),
     #[error("secret '{0}' not found")]
     SecretNotFound(String),
+    #[error("secret crypto error: {0}")]
+    Crypto(String),
     #[error("widget '{0}' not found")]
     WidgetNotFound(String),
     #[error("io error: {0}")]

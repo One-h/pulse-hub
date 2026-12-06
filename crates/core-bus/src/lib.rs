@@ -6,7 +6,9 @@ pub mod store;
 
 pub use bus::{EventBus, TopicSummary};
 pub use error::BusError;
-pub use proxy::{MemorySecretResolver, NetworkProxy, SecretResolver};
+pub use proxy::{
+    EncryptedSqliteSecretResolver, MemorySecretResolver, NetworkProxy, SecretResolver,
+};
 pub use server::{bind_local_listener, build_bus_router, BusServerState};
 pub use store::StateStore;
 
@@ -133,5 +135,40 @@ mod tests {
         assert_eq!(evt.payload["gpu"], 42);
         assert_eq!(evt.payload["authed"], true);
         bus.stop_widget_sources(&pkg.manifest.id);
+    }
+
+    #[test]
+    fn encrypted_sqlite_secret_resolver_never_stores_plaintext_and_rejects_wrong_key() {
+        let store = StateStore::open_in_memory().expect("store");
+        let resolver = EncryptedSqliteSecretResolver::new(store.clone(), [7u8; 32]);
+        resolver
+            .set_secret("github_token", "ghp_super_secret_value_123")
+            .expect("encrypt and store");
+
+        // Raw SQLite ciphertext must NOT contain plaintext
+        let (_, raw_ct) = store
+            .get_encrypted_secret("github_token")
+            .expect("read raw")
+            .expect("exists");
+        let raw_lossy = String::from_utf8_lossy(&raw_ct);
+        assert!(!raw_lossy.contains("ghp_super_secret_value_123"));
+
+        // Decryption with correct master key succeeds
+        let decrypted = resolver
+            .get_secret("github_token")
+            .expect("decrypt")
+            .expect("some");
+        assert_eq!(decrypted, "ghp_super_secret_value_123");
+        assert_eq!(
+            resolver.list_secret_keys().expect("list keys"),
+            vec!["github_token".to_string()]
+        );
+
+        // Decryption with wrong master key fails cleanly
+        let wrong_resolver = EncryptedSqliteSecretResolver::new(store, [9u8; 32]);
+        assert!(matches!(
+            wrong_resolver.get_secret("github_token"),
+            Err(BusError::Crypto(_))
+        ));
     }
 }

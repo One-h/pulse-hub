@@ -21,7 +21,7 @@
    - 负责：混合画布视口（平移/缩放/吸附/弹簧动效）、底层全局 Canvas、`Schema/SVG` 渲染器、前端双 **Web Worker 沙箱**（承载 `logic` 数据清洗与 `OffscreenCanvas` 渲染）及帧预算熔断。
    - **红线**：严禁在主线程 `eval` / `new Function` 执行插件代码；严禁常驻无条件 60fps `requestAnimationFrame` 空转；严禁插件直连外部第三方 API。
 5. **`desktop-shell`**（Tauri v2 跨平台壳）
-   - 负责：窗口管理（悬浮/置顶/穿透）、托盘、OS 密钥链（Keychain / Credential Manager）、窗口可见性与系统休眠信号。
+   - 负责：窗口管理（悬浮/置顶/穿透）、托盘、窗口可见性与系统休眠信号。
    - **红线**：严禁将明文 Secret 透传给 WebView 或插件脚本；严禁引入无跨平台抽象层的单 OS 硬编码逻辑。
 
 ---
@@ -54,7 +54,7 @@
    - 所有 Pull URL 与 Action Webhook 必须在 `manifest.json` 的 `permissions.network` 精确声明目标主机（禁止 `*` 通配符），安装时由用户显式确认。
    - **内网段全部放开**（`localhost`、`127.0.0.0/8`、`::1`、`10.0.0.0/8`、`172.16.0.0/12`、`192.168.0.0/16` 在 Manifest 声明后即由 Rust 底座代理放行）。
    - 默认拦截云主机元数据地址（`169.254.169.254`）。
-3. **密钥隔离**：API Key / Token 仅存 OS 原生密钥链，仅由 Rust 代理层在发请求时按模板注入 Header；前端与插件脚本永远不可见明文 Secret。
+3. **密钥隔离**：API Key / Token 使用 AES-256-GCM 加密存入本地 SQLite（主密钥单独存放于本地受限权限密钥文件，免系统密钥链频繁弹窗），仅由 Rust 代理层在发请求时按模板注入 Header；前端与插件脚本永远不可见明文 Secret（前端仅可读写密钥名，不可回读明文）。
 4. **双前端 Worker 沙箱 + CSP**：
    - `view`（Canvas）跑在 `Web Worker + OffscreenCanvas`，遮蔽 `fetch`、`XMLHttpRequest`、`WebSocket`、`EventSource`、`importScripts`。
    - `logic` 跑在前端无 I/O Web Worker，带 50ms 超时熔断与原型链冻结。

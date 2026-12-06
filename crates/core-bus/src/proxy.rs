@@ -1,8 +1,13 @@
+use crate::bus::EventBus;
 use crate::error::BusError;
+use crate::store::StateStore;
+use aes_gcm::aead::{Aead, AeadCore, KeyInit, OsRng};
+use aes_gcm::{Aes256Gcm, Key, Nonce};
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use reqwest::{Client, Method};
 use serde_json::Value;
 use std::collections::HashMap;
+use std::path::Path;
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 use widget_pkg::{validate_url_against_permissions, WidgetPermissions};
@@ -30,6 +35,86 @@ impl SecretResolver for MemorySecretResolver {
     fn get_secret(&self, key: &str) -> Result<Option<String>, BusError> {
         let guard = self.secrets.read().map_err(|_| BusError::LockPoisoned)?;
         Ok(guard.get(key).cloned())
+    }
+}
+
+/// Cross-platform AES-256-GCM encrypted secret resolver backed by local SQLite.
+/// Master key is kept in a separate restricted local key file so no OS keychain prompts occur.
+#[derive(Clone)]
+pub struct EncryptedSqliteSecretResolver {
+    store: StateStore,
+    master_key: [u8; 32],
+}
+
+impl EncryptedSqliteSecretResolver {
+    pub fn new(store: StateStore, master_key: [u8; 32]) -> Self {
+        Self { store, master_key }
+    }
+
+    pub fn load_or_create_master_key(path: impl AsRef<Path>) -> Result<[u8; 32], BusError> {
+        let path = path.as_ref();
+        if path.exists() {
+            let bytes = std::fs::read(path)?;
+            if bytes.len() != 32 {
+                return Err(BusError::Crypto("invalid master key length".into()));
+            }
+            let mut key = [0u8; 32];
+            key.copy_from_slice(&bytes);
+            return Ok(key);
+        }
+
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        let generated = Aes256Gcm::generate_key(&mut OsRng);
+        let mut key = [0u8; 32];
+        key.copy_from_slice(generated.as_slice());
+        std::fs::write(path, key)?;
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
+        }
+
+        Ok(key)
+    }
+
+    pub fn set_secret(&self, key: &str, plaintext: &str) -> Result<(), BusError> {
+        let cipher = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(&self.master_key));
+        let nonce = Aes256Gcm::generate_nonce(&mut OsRng);
+        let ciphertext = cipher
+            .encrypt(&nonce, plaintext.as_bytes())
+            .map_err(|e| BusError::Crypto(e.to_string()))?;
+        self.store
+            .upsert_encrypted_secret(key, nonce.as_slice(), &ciphertext, EventBus::now_ms())
+    }
+
+    pub fn delete_secret(&self, key: &str) -> Result<bool, BusError> {
+        self.store.delete_encrypted_secret(key)
+    }
+
+    pub fn list_secret_keys(&self) -> Result<Vec<String>, BusError> {
+        self.store.list_secret_keys()
+    }
+}
+
+impl SecretResolver for EncryptedSqliteSecretResolver {
+    fn get_secret(&self, key: &str) -> Result<Option<String>, BusError> {
+        let Some((nonce_bytes, ciphertext)) = self.store.get_encrypted_secret(key)? else {
+            return Ok(None);
+        };
+        if nonce_bytes.len() != 12 {
+            return Err(BusError::Crypto("invalid AES-GCM nonce length".into()));
+        }
+        let cipher = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(&self.master_key));
+        let nonce = Nonce::from_slice(&nonce_bytes);
+        let plaintext = cipher
+            .decrypt(nonce, ciphertext.as_ref())
+            .map_err(|_| BusError::Crypto("failed to decrypt secret".into()))?;
+        let text = String::from_utf8(plaintext)
+            .map_err(|e| BusError::Crypto(format!("invalid UTF-8 secret: {e}")))?;
+        Ok(Some(text))
     }
 }
 
