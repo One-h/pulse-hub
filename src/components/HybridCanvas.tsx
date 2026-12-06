@@ -10,6 +10,8 @@ import {
   normalizeRect,
   resolveCanvasShortcut,
   toggleWidgetSelection,
+  WIDGET_ACTION_BAR_HEIGHT,
+  WIDGET_FRAME_BORDER_PX,
   WIDGET_HEADER_HEIGHT,
   type CanvasInteractionMode,
   type DragItemSnapshot,
@@ -478,14 +480,23 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
     return visibleBundlesRef.current.map((bundle) => {
       const id = bundle.package.manifest.id;
       const layout = bundle.layout;
+      const hasActions = (bundle.package.manifest.actions?.length ?? 0) > 0;
       const el = cardFrameRefs.current.get(id);
-      const totalH = el && el.offsetHeight > 0 ? el.offsetHeight : layout.h + WIDGET_HEADER_HEIGHT;
+      const totalW =
+        el && el.offsetWidth > 0 ? el.offsetWidth : layout.w + WIDGET_FRAME_BORDER_PX;
+      const totalH =
+        el && el.offsetHeight > 0
+          ? el.offsetHeight
+          : layout.h +
+            WIDGET_HEADER_HEIGHT +
+            (hasActions ? WIDGET_ACTION_BAR_HEIGHT : 0) +
+            WIDGET_FRAME_BORDER_PX;
       return {
         id,
         rect: {
           x: layout.x,
           y: layout.y,
-          w: layout.w,
+          w: totalW,
           h: totalH,
         },
       };
@@ -999,7 +1010,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
               style={{
                 left: displayX,
                 top: displayY,
-                width: displayW,
+                width: displayW + WIDGET_FRAME_BORDER_PX,
                 zIndex: layout.zIndex,
               }}
               onPointerDown={(e) => {

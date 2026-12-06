@@ -1034,6 +1034,7 @@ export const App: React.FC = () => {
       widgetId,
       bundle.package.manifest.defaultSize,
       cid,
+      bundle.package.manifest.actions.length > 0,
     );
     if (!isTauriRuntime()) {
       applyLayoutsByCanvas((prev) => upsertCanvasLayoutMap(prev, item));
@@ -1125,7 +1126,13 @@ export const App: React.FC = () => {
     setGalleryBusyId(id);
     try {
       const placedOnCanvas = bundlesRef.current.filter((b) => isLayoutVisibleOnCanvas(b.layout, cid));
-      const layout = computeNextWidgetLayout(placedOnCanvas, id, pkg.manifest.defaultSize, cid);
+      const layout = computeNextWidgetLayout(
+        placedOnCanvas,
+        id,
+        pkg.manifest.defaultSize,
+        cid,
+        pkg.manifest.actions.length > 0,
+      );
       if (isTauriRuntime()) {
         await invoke('install_widget_package', { package: pkg });
         await invoke('save_layout', { item: layout });
@@ -1158,7 +1165,13 @@ export const App: React.FC = () => {
         const placedOnCanvas = workingBundles.filter((b) =>
           isLayoutVisibleOnCanvas(b.layout, cid),
         );
-        const layout = computeNextWidgetLayout(placedOnCanvas, id, pkg.manifest.defaultSize, cid);
+        const layout = computeNextWidgetLayout(
+        placedOnCanvas,
+        id,
+        pkg.manifest.defaultSize,
+        cid,
+        pkg.manifest.actions.length > 0,
+      );
         if (isTauriRuntime()) {
           await invoke('install_widget_package', { package: pkg });
           await invoke('save_layout', { item: layout });

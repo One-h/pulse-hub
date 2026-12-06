@@ -1,0 +1,24 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "CardChromeMetrics",
+  "type": "object",
+  "required": [
+    "actionBarHeight",
+    "borderPx",
+    "headerHeight"
+  ],
+  "properties": {
+    "actionBarHeight": {
+      "type": "number",
+      "format": "double"
+    },
+    "borderPx": {
+      "type": "number",
+      "format": "double"
+    },
+    "headerHeight": {
+      "type": "number",
+      "format": "double"
+    }
+  }
+}

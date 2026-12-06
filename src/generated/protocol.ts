@@ -83,6 +83,38 @@ export interface CanvasLayoutItem {
   zIndex: number;
 }
 
+export interface CardChromeMetrics {
+  headerHeight: number;
+  actionBarHeight: number;
+  borderPx: number;
+}
+
+export interface RenderedBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface CanvasGeometry {
+  safeOriginX: number;
+  safeOriginY: number;
+  recommendedGap: number;
+  gridSnap: number;
+  headerHeight: number;
+  defaultActionBarHeight: number;
+  frameBorderPx: number;
+}
+
+export interface RenderedLayoutEntry {
+  canvasId: string;
+  widgetId: string;
+  visible: boolean;
+  zIndex: number;
+  renderedBox: RenderedBox;
+  chrome: CardChromeMetrics;
+}
+
 export type EdgeDirection = 'left' | 'right' | 'top' | 'bottom';
 
 export interface EdgeSummonSlot {
