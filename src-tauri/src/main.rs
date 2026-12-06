@@ -4,7 +4,10 @@ use core_bus::{
     bind_local_listener, build_bus_router, BusServerState, EncryptedSqliteSecretResolver, EventBus,
     NetworkProxy, StateStore,
 };
-use core_protocol::{build_mcp_router, AcpAgentConfig, AcpClient, McpServer};
+use core_protocol::{
+    build_mcp_router, detect_available_agents, AcpAgentConfig, AcpClient, DetectedAcpAgent,
+    McpServer,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::path::PathBuf;
@@ -219,6 +222,11 @@ fn delete_widget(
 }
 
 #[tauri::command]
+fn acp_detect_agents() -> Vec<DetectedAcpAgent> {
+    detect_available_agents()
+}
+
+#[tauri::command]
 async fn acp_status(ctx: State<'_, AppContext>) -> Result<AcpStatusDto, String> {
     let guard = ctx.acp.lock().await;
     Ok(match guard.as_ref() {
@@ -239,6 +247,7 @@ async fn acp_status(ctx: State<'_, AppContext>) -> Result<AcpStatusDto, String> 
 
 #[tauri::command]
 async fn acp_connect(
+    app: tauri::AppHandle,
     ctx: State<'_, AppContext>,
     args: AcpConnectArgs,
 ) -> Result<AcpStatusDto, String> {
@@ -260,6 +269,14 @@ async fn acp_connect(
     };
 
     let mut client = AcpClient::spawn(&config).await.map_err(|e| e.to_string())?;
+    let mut evt_rx = client.subscribe();
+    let app_clone = app.clone();
+    tokio::spawn(async move {
+        while let Ok(evt) = evt_rx.recv().await {
+            let _ = app_clone.emit("acp-event", evt);
+        }
+    });
+
     client.initialize().await.map_err(|e| e.to_string())?;
     let session_id = client
         .start_session(&cwd, &ctx.runtime.mcp_url, &ctx.runtime.token)
@@ -580,6 +597,7 @@ fn main() {
             preview_widget_zip,
             import_widget_zip,
             delete_widget,
+            acp_detect_agents,
             acp_status,
             acp_connect,
             acp_prompt,

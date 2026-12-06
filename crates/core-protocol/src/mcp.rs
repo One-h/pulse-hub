@@ -1,5 +1,6 @@
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
+use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::{Json, Router};
 use core_bus::EventBus;
@@ -89,6 +90,12 @@ impl McpServer {
                     "serverInfo": { "name": "pulse-hub-mcp", "version": env!("CARGO_PKG_VERSION") },
                     "capabilities": { "tools": {} }
                 })),
+                error: None,
+            },
+            "ping" => JsonRpcResponse {
+                jsonrpc: "2.0",
+                id,
+                result: Some(json!({})),
                 error: None,
             },
             "tools/list" => JsonRpcResponse {
@@ -258,7 +265,7 @@ async fn handle_mcp_http(
     State(server): State<McpServer>,
     headers: HeaderMap,
     Json(req): Json<JsonRpcRequest>,
-) -> Result<Json<JsonRpcResponse>, StatusCode> {
+) -> Response {
     let authed = headers
         .get(axum::http::header::AUTHORIZATION)
         .and_then(|v| v.to_str().ok())
@@ -266,9 +273,18 @@ async fn handle_mcp_http(
         .is_some_and(|tok| tok == server.bearer_token);
 
     if !authed {
-        return Err(StatusCode::UNAUTHORIZED);
+        return StatusCode::UNAUTHORIZED.into_response();
     }
-    Ok(Json(server.handle_rpc(req)))
+
+    // Per MCP Streamable HTTP spec, JSON-RPC notifications (no id, e.g. notifications/initialized)
+    // MUST return 202 Accepted with an empty body.
+    if req.id.is_none() || req.method.starts_with("notifications/") {
+        tracing::debug!(method = %req.method, "received MCP notification");
+        return StatusCode::ACCEPTED.into_response();
+    }
+
+    tracing::info!(method = %req.method, "handling MCP JSON-RPC request");
+    Json(server.handle_rpc(req)).into_response()
 }
 
 pub fn build_mcp_router(server: McpServer) -> Router {

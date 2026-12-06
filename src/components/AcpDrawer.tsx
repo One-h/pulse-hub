@@ -1,6 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import type { RuntimeInfo } from '../generated/protocol';
+
+interface DetectedAcpAgent {
+  id: string;
+  label: string;
+  command: string;
+  args: string[];
+  installed: boolean;
+}
 
 interface AcpStatusDto {
   connected: boolean;
@@ -8,6 +17,14 @@ interface AcpStatusDto {
   sessionId: string | null;
   mcpUrl: string;
 }
+
+type AcpEventPayload =
+  | { kind: 'textChunk'; text: string }
+  | { kind: 'thoughtChunk'; text: string }
+  | { kind: 'toolCall'; title: string; status: string }
+  | { kind: 'permissionApproved'; title: string }
+  | { kind: 'turnFinished'; stop_reason: string }
+  | { kind: 'error'; message: string };
 
 interface ChatMessage {
   role: 'user' | 'agent' | 'system';
@@ -20,23 +37,18 @@ interface AcpDrawerProps {
   onClose: () => void;
 }
 
-const PRESETS = [
-  { label: 'Claude Code (ACP)', command: 'claude-code-acp', args: '' },
-  { label: 'Codex (ACP)', command: 'codex-acp', args: '' },
-  { label: 'OpenCode (ACP)', command: 'opencode', args: 'acp' },
-];
-
 export const AcpDrawer: React.FC<AcpDrawerProps> = ({ open, runtime, onClose }) => {
+  const [agents, setAgents] = useState<DetectedAcpAgent[]>([]);
   const [status, setStatus] = useState<AcpStatusDto | null>(null);
-  const [command, setCommand] = useState('claude-code-acp');
-  const [argsText, setArgsText] = useState('');
+  const [command, setCommand] = useState('opencode');
+  const [argsText, setArgsText] = useState('acp');
   const [promptText, setPromptText] = useState('');
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       role: 'system',
-      text: '连接本地 ACP Agent 后，Pulse Hub 会通过 session/new 自动注入本地 MCP Server，你可以直接让 Agent 创作或修改画布卡片。',
+      text: '已自动检测本机 ACP Agent。点击「按需启动并连接」后，Pulse Hub 会在 session/new 自动注入本地 MCP Server。',
     },
   ]);
 
@@ -50,10 +62,52 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({ open, runtime, onClose }) 
   };
 
   useEffect(() => {
-    if (open) {
-      void refreshStatus();
-    }
+    if (!open) return;
+    void refreshStatus();
+    void invoke<DetectedAcpAgent[]>('acp_detect_agents')
+      .then((detected) => {
+        setAgents(detected);
+        const firstInstalled = detected.find((a) => a.installed);
+        if (firstInstalled) {
+          setCommand(firstInstalled.command);
+          setArgsText(firstInstalled.args.join(' '));
+        }
+      })
+      .catch(() => {});
   }, [open]);
+
+  useEffect(() => {
+    let unlisten: (() => void) | null = null;
+    void listen<AcpEventPayload>('acp-event', (ev) => {
+      const payload = ev.payload;
+      if (payload.kind === 'textChunk') {
+        setMessages((prev) => {
+          const last = prev[prev.length - 1];
+          if (last && last.role === 'agent') {
+            return [...prev.slice(0, -1), { role: 'agent', text: last.text + payload.text }];
+          }
+          return [...prev, { role: 'agent', text: payload.text }];
+        });
+      } else if (payload.kind === 'toolCall') {
+        setMessages((prev) => [
+          ...prev,
+          { role: 'system', text: `🔧 工具调用：${payload.title} (${payload.status})` },
+        ]);
+      } else if (payload.kind === 'permissionApproved') {
+        setMessages((prev) => [
+          ...prev,
+          { role: 'system', text: `✓ 已授权工具：${payload.title}` },
+        ]);
+      } else if (payload.kind === 'error') {
+        setMessages((prev) => [...prev, { role: 'system', text: `错误：${payload.message}` }]);
+      }
+    }).then((fn) => {
+      unlisten = fn;
+    });
+    return () => {
+      unlisten?.();
+    };
+  }, []);
 
   if (!open) return null;
 
@@ -108,9 +162,7 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({ open, runtime, onClose }) 
     setPromptText('');
     setBusy(true);
     try {
-      const res = await invoke<unknown>('acp_prompt', { text: trimmed });
-      const formatted = typeof res === 'string' ? res : JSON.stringify(res, null, 2);
-      setMessages((prev) => [...prev, { role: 'agent', text: formatted }]);
+      await invoke<unknown>('acp_prompt', { text: trimmed });
     } catch (err) {
       setMessages((prev) => [
         ...prev,
@@ -157,17 +209,22 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({ open, runtime, onClose }) 
 
       <div className="acp-connect-panel">
         <div className="preset-row">
-          {PRESETS.map((p) => (
+          {agents.map((a) => (
             <button
-              key={p.label}
+              key={a.id}
               type="button"
               className="chip-btn"
+              style={{
+                borderColor: a.installed ? 'rgba(74, 222, 128, 0.5)' : undefined,
+                opacity: a.installed ? 1 : 0.55,
+              }}
               onClick={() => {
-                setCommand(p.command);
-                setArgsText(p.args);
+                setCommand(a.command);
+                setArgsText(a.args.join(' '));
               }}
             >
-              {p.label}
+              {a.installed ? '● ' : '○ '}
+              {a.label}
             </button>
           ))}
         </div>
@@ -175,13 +232,13 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({ open, runtime, onClose }) 
           <input
             value={command}
             onChange={(e) => setCommand(e.target.value)}
-            placeholder="ACP Agent 命令，如 claude-code-acp"
+            placeholder="ACP Agent 命令，如 opencode"
             disabled={busy || Boolean(status?.connected)}
           />
           <input
             value={argsText}
             onChange={(e) => setArgsText(e.target.value)}
-            placeholder="参数（可选）"
+            placeholder="参数（如 acp）"
             style={{ maxWidth: 110 }}
             disabled={busy || Boolean(status?.connected)}
           />
@@ -214,7 +271,7 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({ open, runtime, onClose }) 
         <input
           value={promptText}
           onChange={(e) => setPromptText(e.target.value)}
-          placeholder={status?.connected ? '例如：创建一个监控本地 Ollama 状态的动态卡片…' : '请先连接本地 ACP Agent'}
+          placeholder={status?.connected ? '例如：帮我创建一个展示当前状态的动态卡片…' : '请先连接本地 ACP Agent'}
           disabled={!status?.connected || busy}
         />
         <button type="submit" className="primary-btn" disabled={!status?.connected || busy || !promptText.trim()}>

@@ -1,7 +1,10 @@
 pub mod acp;
 pub mod mcp;
 
-pub use acp::{AcpAgentConfig, AcpClient, AcpError};
+pub use acp::{
+    detect_available_agents, resolve_command_path, AcpAgentConfig, AcpClient, AcpError, AcpEvent,
+    DetectedAcpAgent,
+};
 pub use mcp::{build_mcp_router, JsonRpcRequest, JsonRpcResponse, McpError, McpServer};
 
 #[cfg(test)]
