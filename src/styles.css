@@ -336,54 +336,71 @@ body.ph-canvas-interacting * {
   border-color: var(--ph-border-strong);
 }
 
-.widget-frame.widget-frame-pulse-odd {
-  animation: ph-widget-pulse-odd 640ms cubic-bezier(0.22, 1, 0.36, 1) 1;
+.widget-frame::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 10%;
+  right: 10%;
+  height: 2px;
+  border-radius: 999px;
+  pointer-events: none;
+  z-index: 8;
+  opacity: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--ph-pulse-color, var(--ph-accent)) 72%, transparent) 28%,
+    color-mix(in srgb, #ffffff 74%, var(--ph-pulse-color, var(--ph-accent))) 50%,
+    color-mix(in srgb, var(--ph-pulse-color, var(--ph-accent)) 72%, transparent) 72%,
+    transparent 100%
+  );
+  box-shadow: 0 0 10px color-mix(in srgb, var(--ph-pulse-color, var(--ph-accent)) 55%, transparent);
+  transform: scaleX(0.42);
+  transition: opacity 110ms ease, transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.widget-frame.widget-frame-pulse-even {
-  animation: ph-widget-pulse-even 640ms cubic-bezier(0.22, 1, 0.36, 1) 1;
+:root[data-theme='paper'] .widget-frame::after {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--ph-pulse-color, var(--ph-accent)) 84%, transparent) 28%,
+    color-mix(in srgb, #ffffff 28%, var(--ph-pulse-color, var(--ph-accent))) 50%,
+    color-mix(in srgb, var(--ph-pulse-color, var(--ph-accent)) 84%, transparent) 72%,
+    transparent 100%
+  );
+  box-shadow: 0 0 8px color-mix(in srgb, var(--ph-pulse-color, var(--ph-accent)) 36%, transparent);
 }
 
-@keyframes ph-widget-pulse-odd {
-  0% {
-    border-color: var(--ph-border);
-    box-shadow: var(--ph-shadow-card);
-  }
-  35% {
-    border-color: color-mix(in srgb, var(--ph-accent) 76%, var(--ph-border));
-    box-shadow:
-      0 0 0 1px color-mix(in srgb, var(--ph-accent) 45%, transparent),
-      0 0 18px color-mix(in srgb, var(--ph-accent) 26%, transparent),
-      var(--ph-shadow-card);
-  }
-  100% {
-    border-color: var(--ph-border);
-    box-shadow: var(--ph-shadow-card);
-  }
+.widget-frame.widget-frame-pulse-arrival {
+  border-color: color-mix(in srgb, var(--ph-pulse-color, var(--ph-accent)) 64%, var(--ph-border-strong));
+  box-shadow:
+    0 -2px 14px -3px color-mix(in srgb, var(--ph-pulse-color, var(--ph-accent)) 44%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--ph-pulse-color, var(--ph-accent)) 26%, transparent),
+    var(--ph-shadow-card);
 }
 
-@keyframes ph-widget-pulse-even {
-  0% {
-    border-color: var(--ph-border);
-    box-shadow: var(--ph-shadow-card);
-  }
-  35% {
-    border-color: color-mix(in srgb, var(--ph-accent) 76%, var(--ph-border));
-    box-shadow:
-      0 0 0 1px color-mix(in srgb, var(--ph-accent) 45%, transparent),
-      0 0 18px color-mix(in srgb, var(--ph-accent) 26%, transparent),
-      var(--ph-shadow-card);
-  }
-  100% {
-    border-color: var(--ph-border);
-    box-shadow: var(--ph-shadow-card);
-  }
+.widget-frame.widget-frame-pulse-arrival::after {
+  opacity: 1;
+  transform: scaleX(1);
+}
+
+.widget-frame.widget-frame-selected.widget-frame-pulse-arrival {
+  border-color: var(--ph-accent);
+  box-shadow:
+    0 -2px 14px -2px color-mix(in srgb, var(--ph-pulse-color, var(--ph-accent)) 48%, transparent),
+    0 0 0 1.5px var(--ph-accent),
+    0 0 0 4px var(--ph-accent-soft),
+    var(--ph-shadow-card);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .widget-frame.widget-frame-pulse-odd,
-  .widget-frame.widget-frame-pulse-even {
-    animation: none;
+  .widget-frame.widget-frame-pulse-arrival {
+    transition: none;
+  }
+
+  .widget-frame::after {
+    display: none;
   }
 }
 
