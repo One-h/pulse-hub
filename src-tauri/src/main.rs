@@ -82,11 +82,7 @@ fn main() {
 
     app.run(|_app_handle, _event| {
         #[cfg(target_os = "macos")]
-        if let RunEvent::Reopen {
-            has_visible_windows: false,
-            ..
-        } = _event
-        {
+        if let RunEvent::Reopen { .. } = _event {
             desktop::summon_edge_with_options(_app_handle, None, false);
         }
     });

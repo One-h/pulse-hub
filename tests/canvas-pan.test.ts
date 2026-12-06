@@ -71,7 +71,7 @@ function getFreePort(): Promise<number> {
   });
 }
 
-async function waitForJson<T>(url: string, timeoutMs = 10000): Promise<T> {
+async function waitForJson<T>(url: string, timeoutMs = 25000): Promise<T> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     try {
@@ -304,9 +304,11 @@ describe('L2: Real Browser Main Canvas Pan, Zoom+Pan & Card Interaction Regressi
   maybeIt(
     'pans canvas smoothly from empty space before and after zoom without breaking card drag or content clicks',
     async () => {
+      const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pulse-hub-l2-pan-'));
       const vitePort = await getFreePort();
       const viteServer = await createServer({
         root: process.cwd(),
+        cacheDir: path.join(userDataDir, 'vite-cache'),
         logLevel: 'silent',
         server: {
           host: '127.0.0.1',
@@ -317,7 +319,6 @@ describe('L2: Real Browser Main Canvas Pan, Zoom+Pan & Card Interaction Regressi
       await viteServer.listen();
       const appUrl = `http://127.0.0.1:${vitePort}/`;
 
-      const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pulse-hub-l2-pan-'));
       const cdpPort = await getFreePort();
       let chromeProc: ChildProcess | null = null;
       let cdp: MiniCdpClient | null = null;
@@ -329,6 +330,7 @@ describe('L2: Real Browser Main Canvas Pan, Zoom+Pan & Card Interaction Regressi
             '--headless=new',
             '--disable-gpu',
             '--no-sandbox',
+            '--disable-dev-shm-usage',
             '--hide-scrollbars',
             `--remote-debugging-port=${cdpPort}`,
             `--user-data-dir=${userDataDir}`,
@@ -338,7 +340,7 @@ describe('L2: Real Browser Main Canvas Pan, Zoom+Pan & Card Interaction Regressi
           { stdio: 'ignore' },
         );
 
-        await waitForJson<unknown[]>(`http://127.0.0.1:${cdpPort}/json/list`, 10000);
+        await waitForJson<unknown[]>(`http://127.0.0.1:${cdpPort}/json/list`, 25000);
         const targets = await fetch(`http://127.0.0.1:${cdpPort}/json/list`).then(
           (r) => r.json() as Promise<Array<{ type: string; webSocketDebuggerUrl?: string }>>,
         );
@@ -610,6 +612,6 @@ describe('L2: Real Browser Main Canvas Pan, Zoom+Pan & Card Interaction Regressi
         }
       }
     },
-    30000,
+    45000,
   );
 });

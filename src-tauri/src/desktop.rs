@@ -2,7 +2,7 @@ use crate::edge_geometry::{
     decide_edge_summon_action, should_auto_hide_on_blur, EdgeSummonAction, WindowPresentationMode,
 };
 use crate::platform;
-use crate::state::AppContext;
+use crate::state::{AppContext, DesktopStateDto};
 use core_bus::EventBus;
 use serde::Serialize;
 use std::sync::atomic::Ordering;
@@ -348,10 +348,57 @@ fn restore_standard_mode_if_needed(app: &AppHandle, settings: &DesktopSettings) 
     true
 }
 
+/// Determine whether gaining window focus guarantees the window is visible and should clear hidden freeze state.
+pub fn should_clear_hidden_on_focus(focused: bool, visible: bool, minimized: bool) -> bool {
+    focused && visible && !minimized
+}
+
+pub fn build_desktop_state(ctx: &AppContext) -> DesktopStateDto {
+    let settings = load_or_default_settings(ctx);
+    let (hotkey_registered, hotkey_error) = ctx
+        .hotkey_status
+        .lock()
+        .map(|g| (g.registered, g.error.clone()))
+        .unwrap_or((false, None));
+    let edge_hotkeys = ctx
+        .edge_hotkey_statuses
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_default();
+    let active_edge = ctx
+        .presentation
+        .lock()
+        .ok()
+        .and_then(|g| g.mode.active_edge());
+    DesktopStateDto {
+        settings,
+        hotkey_registered,
+        hotkey_error,
+        edge_hotkeys,
+        active_edge,
+        window_hidden: ctx.bus.is_window_hidden(),
+    }
+}
+
+pub fn sync_window_hidden(app: &AppHandle, hidden: bool, force_emit: bool) -> bool {
+    let ctx = app.state::<AppContext>();
+    let changed = ctx.bus.is_window_hidden() != hidden;
+    ctx.bus.set_window_hidden(hidden);
+    if changed || force_emit {
+        let state_dto = build_desktop_state(&ctx);
+        let _ = app.emit("window-visibility-changed", hidden);
+        let _ = app.emit("desktop-state-changed", state_dto);
+    }
+    if changed {
+        refresh_tray_menu(app);
+    }
+    changed
+}
+
 pub fn show_main_window(app: &AppHandle) {
     let ctx = app.state::<AppContext>();
     let settings = load_or_default_settings(&ctx);
-    ctx.bus.set_window_hidden(false);
+    let changed = sync_window_hidden(app, false, true);
 
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
@@ -360,20 +407,21 @@ pub fn show_main_window(app: &AppHandle) {
         let _ = window.set_focus();
     }
 
-    let _ = app.emit("window-visibility-changed", false);
-    refresh_tray_menu(app);
+    if !changed {
+        refresh_tray_menu(app);
+    }
 }
 
 pub fn hide_main_window(app: &AppHandle) {
-    let ctx = app.state::<AppContext>();
-    ctx.bus.set_window_hidden(true);
+    let changed = sync_window_hidden(app, true, true);
 
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.hide();
     }
 
-    let _ = app.emit("window-visibility-changed", true);
-    refresh_tray_menu(app);
+    if !changed {
+        refresh_tray_menu(app);
+    }
 }
 
 pub fn toggle_main_window(app: &AppHandle) {
@@ -504,6 +552,18 @@ pub fn summon_edge_with_options(
 }
 
 pub fn handle_window_focus_change(app: &AppHandle, focused: bool) {
+    if focused {
+        let (visible, minimized) = match app.get_webview_window("main") {
+            Some(win) => (
+                win.is_visible().unwrap_or(true),
+                win.is_minimized().unwrap_or(false),
+            ),
+            None => (true, false),
+        };
+        if should_clear_hidden_on_focus(true, visible, minimized) {
+            sync_window_hidden(app, false, false);
+        }
+    }
     let _ = app.emit("window-focus-changed", focused);
     if focused {
         return;
@@ -799,5 +859,13 @@ mod tests {
             decide_toggle_action(false, true, false, false, true),
             WindowToggleAction::Hide
         );
+    }
+
+    #[test]
+    fn focus_clears_stale_hidden_state_only_when_visible_and_unminimized() {
+        assert!(should_clear_hidden_on_focus(true, true, false));
+        assert!(!should_clear_hidden_on_focus(false, true, false));
+        assert!(!should_clear_hidden_on_focus(true, false, false));
+        assert!(!should_clear_hidden_on_focus(true, true, true));
     }
 }
