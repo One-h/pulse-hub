@@ -1,14 +1,22 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { computeAutoLayout, type AutoLayoutStrategy } from './canvas-runtime/AutoLayout';
 import { verifyWidgetInSandbox } from './canvas-runtime/SandboxVerifier';
 import { runLogicInSandbox } from './canvas-runtime/WorkerHost';
 import { AcpDrawer } from './components/AcpDrawer';
+import { CanvasSwitcher } from './components/CanvasSwitcher';
 import { HybridCanvas, type PulseSignal } from './components/HybridCanvas';
 import { SettingsModal } from './components/SettingsModal';
+import {
+  DEMO_CANVASES,
+  DEMO_LAYOUTS_BY_CANVAS,
+  DEMO_STATES,
+  DEMO_WIDGETS,
+} from './demo/previewData';
 import type {
   BusEvent,
+  CanvasInfo,
   CanvasLayoutItem,
   RuntimeInfo,
   SandboxVerifyRequest,
@@ -33,6 +41,23 @@ function isTauriRuntime(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 }
 
+function buildDemoBundles(
+  canvasId: string,
+  layoutsByCanvas: Record<string, CanvasLayoutItem[]>,
+): WidgetBundleDto[] {
+  const layouts = layoutsByCanvas[canvasId] ?? [];
+  return DEMO_WIDGETS.map((pkg) => {
+    const id = pkg.manifest.id;
+    const layout = layouts.find((l) => l.widgetId === id) ?? null;
+    const stateVal = DEMO_STATES[id];
+    return {
+      package: pkg,
+      state: stateVal ? { widgetId: id, state: stateVal, updatedAt: 0 } : null,
+      layout,
+    };
+  });
+}
+
 export const App: React.FC = () => {
   const [themeId, setThemeId] = useState<ThemeId>(() => loadSavedThemeId());
   const activeTheme = THEMES[themeId];
@@ -40,8 +65,25 @@ export const App: React.FC = () => {
   activeThemeRef.current = activeTheme;
 
   const [runtime, setRuntime] = useState<RuntimeInfo | null>(null);
-  const [bundles, setBundles] = useState<WidgetBundleDto[]>([]);
-  const [states, setStates] = useState<Record<string, Record<string, unknown>>>({});
+  const [canvases, setCanvases] = useState<CanvasInfo[]>(() =>
+    isTauriRuntime() ? [{ id: 'default', name: '默认画布', sortOrder: 0 }] : DEMO_CANVASES,
+  );
+  const [activeCanvasId, setActiveCanvasId] = useState<string>('default');
+  const activeCanvasIdRef = useRef<string>('default');
+  useEffect(() => {
+    activeCanvasIdRef.current = activeCanvasId;
+  }, [activeCanvasId]);
+
+  const [demoLayoutsByCanvas, setDemoLayoutsByCanvas] = useState<
+    Record<string, CanvasLayoutItem[]>
+  >(() => DEMO_LAYOUTS_BY_CANVAS);
+
+  const [bundles, setBundles] = useState<WidgetBundleDto[]>(() =>
+    isTauriRuntime() ? [] : buildDemoBundles('default', DEMO_LAYOUTS_BY_CANVAS),
+  );
+  const [states, setStates] = useState<Record<string, Record<string, unknown>>>(() =>
+    isTauriRuntime() ? {} : DEMO_STATES,
+  );
   const [windowHidden, setWindowHidden] = useState(false);
   const [lowPower, setLowPower] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -78,27 +120,57 @@ export const App: React.FC = () => {
     saveAgentPreference(next);
   };
 
-  const showToast = (msg: string) => {
+  const showToast = useCallback((msg: string) => {
     setToast(msg);
     window.setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 3200);
-  };
+  }, []);
 
-  const loadWidgets = async () => {
+  const loadCanvases = useCallback(async () => {
     if (!isTauriRuntime()) return;
     try {
-      const list = await invoke<WidgetBundleDto[]>('list_widgets_with_state');
-      setBundles(list);
-      const nextStates: Record<string, Record<string, unknown>> = {};
-      for (const b of list) {
-        if (b.state?.state) {
-          nextStates[b.package.manifest.id] = b.state.state;
-        }
+      const list = await invoke<CanvasInfo[]>('list_canvases');
+      setCanvases(list);
+      if (!list.some((c) => c.id === activeCanvasIdRef.current)) {
+        const fallback = list[0]?.id ?? 'default';
+        setActiveCanvasId(fallback);
       }
-      setStates((prev) => ({ ...nextStates, ...prev }));
     } catch (err) {
-      showToast(`加载卡片失败：${err instanceof Error ? err.message : String(err)}`);
+      showToast(`加载画布失败：${err instanceof Error ? err.message : String(err)}`);
     }
-  };
+  }, [showToast]);
+
+  const loadWidgets = useCallback(
+    async (canvasId?: string) => {
+      const targetCanvasId = canvasId ?? activeCanvasIdRef.current;
+      if (!isTauriRuntime()) {
+        setBundles(buildDemoBundles(targetCanvasId, demoLayoutsByCanvas));
+        return;
+      }
+      try {
+        const list = await invoke<WidgetBundleDto[]>('list_widgets_with_state', {
+          canvasId: targetCanvasId,
+        });
+        setBundles(list);
+        const nextStates: Record<string, Record<string, unknown>> = {};
+        for (const b of list) {
+          if (b.state?.state) {
+            nextStates[b.package.manifest.id] = b.state.state;
+          }
+        }
+        setStates((prev) => ({ ...nextStates, ...prev }));
+      } catch (err) {
+        showToast(`加载卡片失败：${err instanceof Error ? err.message : String(err)}`);
+      }
+    },
+    [demoLayoutsByCanvas, showToast],
+  );
+
+  // Sync demo preview bundles whenever activeCanvasId or demo layouts change
+  useEffect(() => {
+    if (!isTauriRuntime()) {
+      setBundles(buildDemoBundles(activeCanvasId, demoLayoutsByCanvas));
+    }
+  }, [activeCanvasId, demoLayoutsByCanvas]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -128,139 +200,6 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     if (!isTauriRuntime()) {
-      const demo: WidgetBundleDto[] = [
-        {
-          package: {
-            manifest: {
-              schemaVersion: '1.0',
-              id: 'com.pulsehub.pulse-radar',
-              name: 'CPU Pulse Radar',
-              version: '0.1.0',
-              author: 'pulse-hub',
-              renderer: 'canvas-worker',
-              defaultSize: { w: 340, h: 200 },
-              topics: ['system.pulse'],
-              sources: [],
-              permissions: { network: [] },
-              configSchema: {},
-              actions: [],
-            },
-            logicJs:
-              'export function onEvent(event, state) { const history = Array.isArray(state.history) ? state.history.slice(-16) : []; const v = typeof event.payload?.value === "number" ? event.payload.value : 0; history.push(v); return { title: "LOCAL CPU · NATIVE", value: v, history }; }',
-            viewJs: `
-export function render(ctx, state, dt, meta) {
-  const { width, height, tokens } = meta;
-  const c = tokens?.colors || {};
-  const pad = 14;
-  const bg = c.surface || '#13151a';
-  const accent = c.accent || '#7c8cf8';
-  const value = typeof state?.value === 'number' ? state.value : 42.6;
-  const history = Array.isArray(state?.history) ? state.history : [18, 26, 23, 35, 41, 38, 52, 46, 42.6];
-  ctx.clearRect(0, 0, width, height);
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, width, height);
-  ctx.strokeStyle = c.border || 'rgba(255,255,255,0.08)';
-  ctx.lineWidth = 1;
-  for (let i = 1; i <= 2; i++) {
-    const gy = height - pad - ((height - 84) * i) / 3;
-    ctx.beginPath(); ctx.moveTo(pad, gy); ctx.lineTo(width - pad, gy); ctx.stroke();
-  }
-  const plotLeft = pad, plotRight = width - pad, plotBottom = height - pad - 4, plotHeight = Math.max(40, height - 88);
-  const pts = history.map((v, i) => ({
-    x: plotLeft + (i / Math.max(1, history.length - 1)) * (plotRight - plotLeft),
-    y: plotBottom - (Math.min(100, Math.max(0, v)) / 100) * plotHeight,
-  }));
-  if (pts.length > 1) {
-    ctx.beginPath(); ctx.moveTo(pts[0].x, plotBottom); pts.forEach((p) => ctx.lineTo(p.x, p.y)); ctx.lineTo(pts[pts.length - 1].x, plotBottom); ctx.closePath();
-    ctx.fillStyle = accent; ctx.globalAlpha = 0.16; ctx.fill(); ctx.globalAlpha = 1;
-    ctx.strokeStyle = accent; ctx.lineWidth = 2; ctx.lineJoin = 'round';
-    ctx.beginPath(); pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y))); ctx.stroke();
-  }
-  ctx.fillStyle = c.textSecondary || '#9ca3af'; ctx.font = '500 11px ui-monospace, monospace';
-  ctx.fillText(String(state?.title || 'LOCAL CPU · NATIVE'), pad, pad + 11);
-  ctx.fillStyle = c.textPrimary || '#f3f4f6'; ctx.font = '700 26px system-ui, sans-serif';
-  ctx.fillText(value.toFixed(1) + '%', pad, pad + 42);
-  return false;
-}`,
-          },
-          state: {
-            widgetId: 'com.pulsehub.pulse-radar',
-            state: {
-              title: 'LOCAL CPU · NATIVE',
-              value: 42.6,
-              status: 'ok',
-              history: [18, 26, 23, 35, 41, 38, 52, 46, 42.6],
-            },
-            updatedAt: Date.now(),
-          },
-          layout: { widgetId: 'com.pulsehub.pulse-radar', x: 100, y: 120, w: 340, h: 200, visible: true, zIndex: 1 },
-        },
-        {
-          package: {
-            manifest: {
-              schemaVersion: '1.0',
-              id: 'com.pulsehub.preview-mem',
-              name: 'Memory',
-              version: '0.1.0',
-              author: 'pulse-hub',
-              renderer: 'schema',
-              defaultSize: { w: 280, h: 150 },
-              topics: [],
-              sources: [],
-              permissions: { network: [] },
-              configSchema: {},
-              actions: [],
-            },
-            viewJs: 'export function render() { return false; }',
-          },
-          state: {
-            widgetId: 'com.pulsehub.preview-mem',
-            state: {
-              title: 'Host Memory',
-              badge: 'ok',
-              metrics: [
-                { label: 'Used', value: '18.4 / 36 GB' },
-                { label: 'Pressure', value: '51%' },
-              ],
-            },
-            updatedAt: Date.now(),
-          },
-          layout: { widgetId: 'com.pulsehub.preview-mem', x: 460, y: 160, w: 280, h: 150, visible: true, zIndex: 2 },
-        },
-        {
-          package: {
-            manifest: {
-              schemaVersion: '1.0',
-              id: 'com.pulsehub.preview-ci',
-              name: 'CI Pipeline',
-              version: '0.1.0',
-              author: 'pulse-hub',
-              renderer: 'schema',
-              defaultSize: { w: 300, h: 160 },
-              topics: [],
-              sources: [],
-              permissions: { network: [] },
-              configSchema: {},
-              actions: [],
-            },
-            viewJs: 'export function render() { return false; }',
-          },
-          state: {
-            widgetId: 'com.pulsehub.preview-ci',
-            state: {
-              title: 'GitHub Actions',
-              badge: 'passing',
-              metrics: [
-                { label: 'Branch', value: 'main' },
-                { label: 'Checks', value: '19 / 19' },
-              ],
-            },
-            updatedAt: Date.now(),
-          },
-          layout: { widgetId: 'com.pulsehub.preview-ci', x: 240, y: 340, w: 300, h: 160, visible: true, zIndex: 3 },
-        },
-      ];
-      setBundles(demo);
       return;
     }
     let ws: WebSocket | null = null;
@@ -271,7 +210,8 @@ export function render(ctx, state, dt, meta) {
       try {
         const info = await invoke<RuntimeInfo>('get_runtime_info');
         setRuntime(info);
-        await loadWidgets();
+        await loadCanvases();
+        await loadWidgets('default');
 
         const detected = await invoke<DetectedAcpAgent[]>('acp_detect_agents');
         setAgents(detected);
@@ -302,6 +242,11 @@ export function render(ctx, state, dt, meta) {
           }
 
           const event = parsed as BusEvent;
+          if (event.topic === 'hub.canvas.updated') {
+            await loadCanvases();
+            await loadWidgets();
+            return;
+          }
           if (
             event.topic === 'hub.widget.updated' ||
             event.topic === 'hub.widget.deleted' ||
@@ -363,15 +308,156 @@ export function render(ctx, state, dt, meta) {
     };
   }, []);
 
+  const handleSelectCanvas = (canvasId: string) => {
+    setActiveCanvasId(canvasId);
+    if (isTauriRuntime()) {
+      void loadWidgets(canvasId);
+    }
+  };
+
+  const handleCreateCanvas = async (name: string) => {
+    if (!isTauriRuntime()) {
+      const id = `canvas-${Date.now().toString(36)}`;
+      const nextOrder = canvases.reduce((max, c) => Math.max(max, c.sortOrder), 0) + 1;
+      const created: CanvasInfo = { id, name, sortOrder: nextOrder };
+      setCanvases((prev) => [...prev, created]);
+      setDemoLayoutsByCanvas((prev) => ({ ...prev, [id]: [] }));
+      setActiveCanvasId(id);
+      showToast(`已创建画布「${name}」`);
+      return;
+    }
+    try {
+      const created = await invoke<CanvasInfo>('create_canvas', { name });
+      await loadCanvases();
+      setActiveCanvasId(created.id);
+      await loadWidgets(created.id);
+      showToast(`已创建画布「${created.name}」`);
+    } catch (err) {
+      showToast(`创建画布失败：${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
+
+  const handleRenameCanvas = async (canvasId: string, name: string) => {
+    if (!isTauriRuntime()) {
+      setCanvases((prev) => prev.map((c) => (c.id === canvasId ? { ...c, name } : c)));
+      showToast(`已重命名画布为「${name}」`);
+      return;
+    }
+    try {
+      await invoke('rename_canvas', { id: canvasId, name });
+      await loadCanvases();
+      showToast(`已重命名画布为「${name}」`);
+    } catch (err) {
+      showToast(`重命名失败：${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
+
+  const handleDeleteCanvas = async (canvasId: string) => {
+    if (canvasId === 'default') return;
+    const target = canvases.find((c) => c.id === canvasId);
+    if (!isTauriRuntime()) {
+      setCanvases((prev) => prev.filter((c) => c.id !== canvasId));
+      setDemoLayoutsByCanvas((prev) => {
+        const next = { ...prev };
+        delete next[canvasId];
+        return next;
+      });
+      if (activeCanvasId === canvasId) {
+        setActiveCanvasId('default');
+      }
+      showToast(`已删除画布「${target?.name ?? canvasId}」`);
+      return;
+    }
+    const ok = window.confirm(`确认删除画布「${target?.name ?? canvasId}」？（不会删除已安装的卡片插件）`);
+    if (!ok) return;
+    try {
+      await invoke('delete_canvas', { id: canvasId });
+      await loadCanvases();
+      if (activeCanvasId === canvasId) {
+        setActiveCanvasId('default');
+        await loadWidgets('default');
+      }
+      showToast(`已删除画布「${target?.name ?? canvasId}」`);
+    } catch (err) {
+      showToast(`删除画布失败：${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
+
+  const handleAddWidgetToCanvas = async (widgetId: string) => {
+    const bundle = bundles.find((b) => b.package.manifest.id === widgetId);
+    if (!bundle) return;
+    const placedCount = bundles.filter((b) => b.layout && b.layout.visible).length;
+    const maxZ = bundles.reduce((acc, b) => Math.max(acc, b.layout?.zIndex ?? 0), 0);
+    const item: CanvasLayoutItem = {
+      canvasId: activeCanvasId,
+      widgetId,
+      x: 80 + (placedCount % 3) * 360,
+      y: 110 + Math.floor(placedCount / 3) * 230,
+      w: bundle.package.manifest.defaultSize.w,
+      h: bundle.package.manifest.defaultSize.h,
+      visible: true,
+      zIndex: maxZ + 1,
+    };
+    if (!isTauriRuntime()) {
+      setDemoLayoutsByCanvas((prev) => {
+        const cur = prev[activeCanvasId] ?? [];
+        return {
+          ...prev,
+          [activeCanvasId]: [...cur.filter((l) => l.widgetId !== widgetId), item],
+        };
+      });
+      return;
+    }
+    setBundles((prev) =>
+      prev.map((b) => (b.package.manifest.id === widgetId ? { ...b, layout: item } : b)),
+    );
+    try {
+      await invoke('save_layout', { item });
+    } catch (err) {
+      showToast(`添加卡片失败：${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
+
+  const handleRemoveFromCanvas = async (widgetId: string) => {
+    if (!isTauriRuntime()) {
+      setDemoLayoutsByCanvas((prev) => ({
+        ...prev,
+        [activeCanvasId]: (prev[activeCanvasId] ?? []).filter((l) => l.widgetId !== widgetId),
+      }));
+      showToast('已从当前画布移出卡片');
+      return;
+    }
+    setBundles((prev) =>
+      prev.map((b) => (b.package.manifest.id === widgetId ? { ...b, layout: null } : b)),
+    );
+    try {
+      await invoke('remove_widget_from_canvas', { canvasId: activeCanvasId, widgetId });
+      showToast('已从当前画布移出卡片');
+    } catch (err) {
+      showToast(`移出失败：${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
+
   const handleLayoutChange = (item: CanvasLayoutItem) => {
     setBundles((prev) =>
       prev.map((b) =>
         b.package.manifest.id === item.widgetId ? { ...b, layout: item } : b,
       ),
     );
-    if (isTauriRuntime()) {
-      void invoke('save_layout', { item }).catch(() => {});
+    if (!isTauriRuntime()) {
+      setDemoLayoutsByCanvas((prev) => {
+        const cur = prev[item.canvasId] ?? [];
+        const exists = cur.some((l) => l.widgetId === item.widgetId);
+        return {
+          ...prev,
+          [item.canvasId]: exists
+            ? cur.map((l) => (l.widgetId === item.widgetId ? item : l))
+            : [...cur, item],
+        };
+      });
+      return;
     }
+    void invoke('save_layout', { item }).catch(() => {});
   };
 
   const handleAutoLayout = async (strategy: AutoLayoutStrategy) => {
@@ -485,6 +571,7 @@ export function render(ctx, state, dt, meta) {
       {toast && <div className="hud-toast">{toast}</div>}
 
       <HybridCanvas
+        activeCanvasId={activeCanvasId}
         bundles={bundles}
         states={states}
         tokens={activeTheme}
@@ -494,8 +581,21 @@ export function render(ctx, state, dt, meta) {
         onLayoutChange={handleLayoutChange}
         onAutoLayout={(s) => void handleAutoLayout(s)}
         onRemixWidget={handleRemixWidget}
+        onRemoveFromCanvas={(id) => void handleRemoveFromCanvas(id)}
         onExportWidget={(id) => void handleExportWidget(id)}
         onDeleteWidget={(id) => void handleDeleteWidget(id)}
+      />
+
+      <CanvasSwitcher
+        canvases={canvases}
+        activeCanvasId={activeCanvasId}
+        bundles={bundles}
+        onSelectCanvas={handleSelectCanvas}
+        onCreateCanvas={(name) => void handleCreateCanvas(name)}
+        onRenameCanvas={(id, name) => void handleRenameCanvas(id, name)}
+        onDeleteCanvas={(id) => void handleDeleteCanvas(id)}
+        onAddWidgetToCanvas={(id) => void handleAddWidgetToCanvas(id)}
+        onRemoveWidgetFromCanvas={(id) => void handleRemoveFromCanvas(id)}
       />
 
       <AcpDrawer

@@ -2,7 +2,7 @@ use schemars::schema_for;
 use std::fs;
 use std::path::PathBuf;
 use widget_pkg::{
-    BusEvent, CanvasLayoutItem, SandboxVerifyRequest, WidgetManifest, WidgetPackage,
+    BusEvent, CanvasInfo, CanvasLayoutItem, SandboxVerifyRequest, WidgetManifest, WidgetPackage,
     WidgetStateRecord, WidgetVerifyResult,
 };
 
@@ -28,6 +28,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             serde_json::to_string_pretty(&schema_for!(BusEvent))?,
         ),
         (
+            "canvas-info.schema.json",
+            serde_json::to_string_pretty(&schema_for!(CanvasInfo))?,
+        ),
+        (
             "canvas-layout-item.schema.json",
             serde_json::to_string_pretty(&schema_for!(CanvasLayoutItem))?,
         ),
@@ -50,6 +54,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         fs::write(out_dir.join(name), format!("{content}\n"))?;
     }
 
-    println!("Exported {} schemas to {}", count, out_dir.display());
+    println!("Exported {count} schemas to {}", out_dir.display());
     Ok(())
 }

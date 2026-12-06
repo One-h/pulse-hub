@@ -63,7 +63,14 @@ export interface BusEvent {
   source: string;
 }
 
+export interface CanvasInfo {
+  id: string;
+  name: string;
+  sortOrder: number;
+}
+
 export interface CanvasLayoutItem {
+  canvasId: string;
   widgetId: string;
   x: number;
   y: number;
