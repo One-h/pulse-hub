@@ -497,6 +497,7 @@ mod tests {
                     requires_confirm: false,
                     headers: std::collections::HashMap::new(),
                     body: None,
+                    topic: None,
                 }],
             },
             logic_js: None,

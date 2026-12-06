@@ -1,0 +1,44 @@
+{
+  "schemaVersion": "1.0",
+  "id": "com.pulsehub.daily-briefing",
+  "name": "Daily Dev Briefing",
+  "version": "0.1.0",
+  "author": "pulse-hub",
+  "renderer": "schema",
+  "defaultSize": { "w": 440, "h": 480 },
+  "topics": ["system.pulse", "focus.timer", "notes.updated", "kanban.updated"],
+  "sources": [
+    {
+      "id": "briefing-host-pulse",
+      "type": "system_metrics",
+      "intervalSec": 10,
+      "topic": "system.pulse",
+      "metrics": ["cpu", "memory"]
+    }
+  ],
+  "permissions": {
+    "network": [],
+    "commands": []
+  },
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "engineerName": {
+        "type": "string",
+        "title": "开发者名称",
+        "default": "Pulse Team"
+      },
+      "focusTargetMin": {
+        "type": "integer",
+        "title": "每日专注目标 (分钟)",
+        "default": 120,
+        "minimum": 15,
+        "maximum": 480
+      },
+      "overrideBg": { "type": "string", "title": "背景色覆盖" },
+      "overrideAccent": { "type": "string", "title": "强调色覆盖" },
+      "overrideBorder": { "type": "string", "title": "边框色覆盖" }
+    }
+  },
+  "actions": []
+}

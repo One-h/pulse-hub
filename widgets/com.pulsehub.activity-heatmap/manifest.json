@@ -1,0 +1,53 @@
+{
+  "schemaVersion": "1.0",
+  "id": "com.pulsehub.activity-heatmap",
+  "name": "Activity Heatmap",
+  "version": "0.1.0",
+  "author": "pulse-hub",
+  "renderer": "canvas-worker",
+  "defaultSize": { "w": 420, "h": 260 },
+  "topics": ["system.pulse", "system.metrics", "focus.timer"],
+  "sources": [
+    {
+      "id": "activity-host-metrics",
+      "type": "system_metrics",
+      "intervalSec": 5,
+      "topic": "system.pulse",
+      "metrics": ["cpu", "memory"]
+    }
+  ],
+  "permissions": {
+    "network": [],
+    "commands": []
+  },
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "title": {
+        "type": "string",
+        "title": "卡片标题",
+        "default": "ACTIVITY HEATMAP"
+      },
+      "defaultSeries": {
+        "type": "string",
+        "title": "默认指标系列",
+        "enum": ["cpu", "memory", "focus"],
+        "default": "cpu"
+      },
+      "showGrid": {
+        "type": "boolean",
+        "title": "显示背景参考线",
+        "default": true
+      },
+      "overrideBg": {
+        "type": "string",
+        "title": "背景色覆盖"
+      },
+      "overrideAccent": {
+        "type": "string",
+        "title": "强调色覆盖"
+      }
+    }
+  },
+  "actions": []
+}

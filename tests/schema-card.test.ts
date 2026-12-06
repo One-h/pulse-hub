@@ -422,4 +422,94 @@ describe('L2: Markdown & Image XSS / Network Permission Security', () => {
     expect(stylesCss).toContain('--ph-card-text');
     expect(stylesCss).toContain('user-select: text');
   });
+
+  it('renders Daily Dev Briefing Rich Block SchemaCard across all tabs and preserves checklist toggles', async () => {
+    const logicSrc = fs.readFileSync(
+      path.join(process.cwd(), 'widgets/com.pulsehub.daily-briefing/logic.js'),
+      'utf8',
+    );
+    const transformed = logicSrc.replace(/\bexport\s+function\s+onEvent\b/g, 'function onEvent');
+    const onEvent = new Function(
+      `"use strict";\n${transformed}\nreturn onEvent;`,
+    )() as (
+      ev: { topic: string; payload: Record<string, unknown>; ts: number; source: string },
+      state: Record<string, unknown>,
+      config: Record<string, unknown>,
+    ) => Record<string, unknown>;
+
+    const state1 = onEvent(
+      { topic: 'system.pulse', payload: { cpuPercent: 32.5 }, ts: 1765000000000, source: 'test' },
+      {},
+      { engineerName: 'Anson', focusTargetMin: 120 },
+    );
+    const state2 = onEvent(
+      {
+        topic: 'kanban.updated',
+        payload: { action: 'move_task', counts: { todo: 2, doing: 1, done: 6 } },
+        ts: 1765000001000,
+        source: 'action:kanban',
+      },
+      state1,
+      { engineerName: 'Anson', focusTargetMin: 120 },
+    );
+    const state3 = onEvent(
+      {
+        topic: 'notes.updated',
+        payload: { title: 'Release', snippet: 'All 12 Rich Blocks green' },
+        ts: 1765000002000,
+        source: 'action:scratchpad',
+      },
+      state2,
+      { engineerName: 'Anson', focusTargetMin: 120 },
+    );
+
+    const overviewHtml = renderCard(state3, { network: [] }, 'Daily Dev Briefing');
+    expect(overviewHtml).toContain('Daily Dev Briefing');
+    expect(overviewHtml).toContain('Anson · Deep Work');
+    expect(overviewHtml).toContain('schema-row-block');
+    expect(overviewHtml).toContain('schema-grid-block');
+    expect(overviewHtml).toContain('schema-kpi-value');
+    expect(overviewHtml).toContain('role="progressbar"');
+    expect(overviewHtml).toContain('<rect');
+    expect(overviewHtml).toContain('schema-status-grid');
+    expect(overviewHtml).toContain('schema-table-badge');
+    expect(overviewHtml).toContain('role="tablist"');
+
+    // Render Checklist tab & Notes tab by temporarily switching defaultTab
+    const blocks = state3.blocks as Array<Record<string, unknown>>;
+    const tabsBlock = blocks.find((b) => b.type === 'tabs') as {
+      type: 'tabs';
+      defaultTab: string;
+      tabs: Array<{ id: string }>;
+    };
+    const checklistHtml = renderCard({
+      ...state3,
+      blocks: blocks.map((b) => (b.type === 'tabs' ? { ...b, defaultTab: 'checklist' } : b)),
+    });
+    expect(checklistHtml).toContain('schema-checklist-item');
+    expect(checklistHtml).toContain('schema-log-stream');
+    expect(checklistHtml).toContain('notes.updated');
+
+    const notesHtml = renderCard({
+      ...state3,
+      blocks: blocks.map((b) => (b.type === 'tabs' ? { ...b, defaultTab: 'notes' } : b)),
+    });
+    expect(notesHtml).toContain('All 12 Rich Blocks green');
+    expect(notesHtml).toContain('<blockquote class="schema-md-quote">');
+    expect(notesHtml).toContain('<pre class="schema-md-pre">');
+    expect(notesHtml).toContain('schema-image-el');
+
+    // Toggle a checklist item and confirm subsequent onEvent preserves it
+    const toggled = toggleChecklistItemInState(state3, [2, 'checklist', 0], 2);
+    const afterEvent = onEvent(
+      { topic: 'system.pulse', payload: { cpuPercent: 40.0 }, ts: 1765000003000, source: 'test' },
+      toggled,
+      { engineerName: 'Anson', focusTargetMin: 120 },
+    );
+    const afterTabs = (afterEvent.blocks as Array<{ type: string; tabs?: Array<{ id: string; blocks: Array<{ items?: Array<{ checked: boolean }> }> }> }>).find(
+      (b) => b.type === 'tabs',
+    );
+    expect(tabsBlock.tabs.map((t) => t.id)).toEqual(['overview', 'checklist', 'notes']);
+    expect(afterTabs?.tabs?.find((t) => t.id === 'checklist')?.blocks[0]?.items?.[2]?.checked).toBe(true);
+  });
 });

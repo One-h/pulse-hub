@@ -4,10 +4,13 @@ import {
   CANVAS_SAFE_ORIGIN_X,
   CANVAS_SAFE_ORIGIN_Y,
   computeCardChrome,
+  getVisibleBarActions,
   totalChromeHeight,
   WIDGET_FRAME_BORDER_PX,
 } from './cardGeometry';
 import { GRID_SIZE, snapToGrid } from './Viewport';
+
+export { getVisibleBarActions };
 
 export type AutoLayoutStrategy = 'grid' | 'masonry' | 'focus';
 
