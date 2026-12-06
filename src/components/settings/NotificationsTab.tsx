@@ -336,7 +336,7 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
   );
 
   const activeAcpSessions = useMemo(
-    () => acpSessions.filter((s) => s.visible),
+    () => acpSessions.filter((s) => s.visible && !s.archived),
     [acpSessions],
   );
 

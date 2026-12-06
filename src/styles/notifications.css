@@ -205,10 +205,22 @@
 
 .notif-acp-route-fields textarea {
   width: 100%;
+  min-width: 0;
   resize: vertical;
   min-height: 54px;
+  padding: 7px 10px;
+  border-radius: var(--ph-radius-sm);
+  border: 1px solid var(--ph-border-strong);
+  background: var(--ph-canvas-bg);
+  color: var(--ph-text-primary);
   font-family: var(--ph-font-mono);
   font-size: var(--ph-text-xs);
+  line-height: 1.45;
+}
+
+.notif-acp-route-fields textarea:focus {
+  outline: none;
+  border-color: var(--ph-accent);
 }
 
 .routing-status-pill {
