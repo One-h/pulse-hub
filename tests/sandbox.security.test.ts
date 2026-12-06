@@ -617,7 +617,7 @@ describe('L2/L3: Built-in Example Widgets, Design Tokens & Idle 0 FPS', () => {
       }
     }
 
-    const galleryHtml = renderToStaticMarkup(
+    const defaultGalleryHtml = renderToStaticMarkup(
       React.createElement(WidgetGallery, {
         installedIds: new Set(['com.pulsehub.pulse-radar', 'com.pulsehub.activity-heatmap']),
         busyId: null,
@@ -626,13 +626,26 @@ describe('L2/L3: Built-in Example Widgets, Design Tokens & Idle 0 FPS', () => {
         onRemoveWidget: vi.fn().mockResolvedValue(undefined),
       }),
     );
-    expect(galleryHtml).toContain('com.pulsehub.activity-heatmap');
-    expect(galleryHtml).toContain('com.pulsehub.quick-scratchpad');
-    expect(galleryHtml).toContain('com.pulsehub.mini-kanban');
-    expect(galleryHtml).toContain('com.pulsehub.daily-briefing');
-    expect(galleryHtml).toContain('gallery-highlight-pill');
-    expect(galleryHtml).toContain('移出画布');
-    expect(galleryHtml).toContain('一键安装');
+    expect(defaultGalleryHtml).not.toContain('com.pulsehub.activity-heatmap');
+    expect(defaultGalleryHtml).toContain('活动热力时间轴');
+    expect(defaultGalleryHtml).toContain('gallery-highlight-pill');
+    expect(defaultGalleryHtml).toContain('移出画布');
+    expect(defaultGalleryHtml).toContain('一键安装');
+
+    const devGalleryHtml = renderToStaticMarkup(
+      React.createElement(WidgetGallery, {
+        installedIds: new Set(['com.pulsehub.pulse-radar', 'com.pulsehub.activity-heatmap']),
+        busyId: null,
+        developerMode: true,
+        onInstallWidget: vi.fn().mockResolvedValue(undefined),
+        onInstallAll: vi.fn().mockResolvedValue(undefined),
+        onRemoveWidget: vi.fn().mockResolvedValue(undefined),
+      }),
+    );
+    expect(devGalleryHtml).toContain('com.pulsehub.activity-heatmap');
+    expect(devGalleryHtml).toContain('com.pulsehub.quick-scratchpad');
+    expect(devGalleryHtml).toContain('com.pulsehub.mini-kanban');
+    expect(devGalleryHtml).toContain('com.pulsehub.daily-briefing');
   });
 
   it('executes every built-in widget logic.js safely in sandbox and honors token overrides', async () => {

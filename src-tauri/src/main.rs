@@ -224,4 +224,54 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn tauri_production_bundle_and_csp_support_standalone_sandboxes() {
+        let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let conf_raw =
+            std::fs::read_to_string(manifest_dir.join("tauri.conf.json")).expect("read tauri.conf");
+        let conf: Value = serde_json::from_str(&conf_raw).expect("parse tauri.conf.json");
+
+        assert_eq!(
+            conf.pointer("/bundle/active").and_then(Value::as_bool),
+            Some(true),
+            "production bundling must be active"
+        );
+        assert_eq!(
+            conf.pointer("/build/frontendDist").and_then(Value::as_str),
+            Some("../dist")
+        );
+
+        let targets: std::collections::HashSet<&str> = conf
+            .pointer("/bundle/targets")
+            .and_then(Value::as_array)
+            .expect("bundle.targets array")
+            .iter()
+            .filter_map(Value::as_str)
+            .collect();
+        for required_target in ["dmg", "app", "nsis", "msi"] {
+            assert!(
+                targets.contains(required_target),
+                "bundle.targets missing {required_target}"
+            );
+        }
+
+        let csp = conf
+            .pointer("/app/security/csp")
+            .and_then(Value::as_str)
+            .expect("app.security.csp string");
+        for required_directive in [
+            "frame-src 'self'",
+            "http://127.0.0.1:*",
+            "ws://127.0.0.1:*",
+            "worker-src 'self' blob:",
+            "script-src 'self' blob: 'unsafe-inline' 'unsafe-eval'",
+            "object-src 'none'",
+        ] {
+            assert!(
+                csp.contains(required_directive),
+                "production CSP missing required directive fragment: {required_directive}"
+            );
+        }
+    }
 }

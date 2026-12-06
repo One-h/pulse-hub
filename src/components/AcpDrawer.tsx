@@ -9,6 +9,8 @@ import {
   type DetectedAcpAgent,
   type TargetWidgetContext,
 } from '../theme/agentConfig';
+import { useDeveloperMode } from '../theme/developerMode';
+import { formatErrorFeedback } from '../theme/errorFeedback';
 
 interface AcpStatusDto {
   connected: boolean;
@@ -53,6 +55,7 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
   onOpenSettings,
   onClose,
 }) => {
+  const isDevMode = useDeveloperMode();
   const [connState, setConnState] = useState<'idle' | 'connecting' | 'ready' | 'error'>('idle');
   const [connectedAgentId, setConnectedAgentId] = useState<string | null>(null);
   const [promptText, setPromptText] = useState('');
@@ -96,7 +99,9 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
           ...prev,
           {
             role: 'system',
-            text: `无法连接 ${activeSpec.label}：${err instanceof Error ? err.message : String(err)}`,
+            text: isDevMode
+              ? `无法连接 ${activeSpec.label}：${err instanceof Error ? err.message : String(err)}`
+              : `${formatErrorFeedback(`未能连接 ${activeSpec.label}`, err).summary}。${formatErrorFeedback(`未能连接 ${activeSpec.label}`, err).suggestion}`,
           },
         ]);
         return false;
@@ -138,7 +143,10 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
           { role: 'system', text: `🔧 ${payload.title} (${payload.status})` },
         ]);
       } else if (payload.kind === 'error') {
-        setMessages((prev) => [...prev, { role: 'system', text: `错误：${payload.message}` }]);
+        const errorText = isDevMode
+          ? `错误：${payload.message}`
+          : `${formatErrorFeedback('AI 助手处理异常', payload.message).summary}，${formatErrorFeedback('AI 助手处理异常', payload.message).suggestion}`;
+        setMessages((prev) => [...prev, { role: 'system', text: errorText }]);
       }
     }).then((fn) => {
       if (disposed) {
@@ -175,7 +183,7 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
       : targetWidget.renderer === 'svg'
         ? ['添加渐变光环与平滑过渡动效', '增加状态趋势图标与峰值标注']
         : targetWidget.renderer === 'html-sandbox'
-          ? ['增加快捷筛选标签并同步 --ph-* 主题变量', '添加自定义交互按钮并绑定 manifest action']
+          ? ['增加快捷筛选标签并适配当前主题', '添加自定义快捷操作按钮']
           : ['补充峰值统计与告警状态徽章', '优化指标排版与可读性']
     : [
         '创建一个监控本地服务的动态脉冲卡片',
@@ -197,7 +205,7 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
     if (!runtime) {
       setMessages((prev) => [
         ...prev,
-        { role: 'system', text: '请在桌面端窗口内使用本地 ACP Agent 对话。' },
+        { role: 'system', text: '请在桌面端应用中使用 AI 助手对话。' },
       ]);
       return;
     }
@@ -209,9 +217,15 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
       await invoke<unknown>('acp_prompt', { text: wirePrompt });
     } catch (err) {
       setConnState('idle');
+      const feedback = formatErrorFeedback('消息发送失败', err);
       setMessages((prev) => [
         ...prev,
-        { role: 'system', text: `调用失败：${err instanceof Error ? err.message : String(err)}` },
+        {
+          role: 'system',
+          text: isDevMode
+            ? `调用失败：${err instanceof Error ? err.message : String(err)}`
+            : `${feedback.summary}，${feedback.suggestion}`,
+        },
       ]);
     } finally {
       setSending(false);
@@ -253,7 +267,7 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
           <button
             type="button"
             className="icon-btn"
-            title="Agent 设置"
+            title="AI 助手设置"
             onClick={onOpenSettings}
           >
             ⚙
@@ -269,14 +283,14 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
           <div className="acp-target-meta">
             <span className="acp-target-badge">定向修改</span>
             <strong className="acp-target-name">{targetWidget.name}</strong>
-            <span className="widget-kind-tag">{targetWidget.renderer}</span>
+            {isDevMode && <span className="widget-kind-tag">{targetWidget.renderer}</span>}
           </div>
           <div className="acp-target-row">
-            <code className="acp-target-id">{targetWidget.widgetId}</code>
+            {isDevMode && <code className="acp-target-id">{targetWidget.widgetId}</code>}
             <button
               type="button"
               className="icon-btn"
-              title="清除目标卡片上下文"
+              title="清除目标卡片"
               aria-label="清除目标卡片上下文"
               onClick={onClearTarget}
             >
@@ -292,12 +306,12 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
             <div className="acp-empty-title">
               {targetWidget
                 ? `正在修改「${targetWidget.name}」`
-                : '直接告诉 Agent 你想在画布上看到什么'}
+                : '直接说出你想在画布上看到的卡片'}
             </div>
             <div className="acp-empty-hint">
               {targetWidget
-                ? '已自动附带该卡片 ID 与渲染器上下文，并在写入前经过沙箱试跑校验。例如：'
-                : '已自动接入本地 MCP 工具，无需手动连接。例如：'}
+                ? '已选中当前卡片，改动前会自动完成安全检查。例如：'
+                : '描述用途或样式即可开始生成与调整。例如：'}
             </div>
             <div className="acp-suggestions">
               {suggestions.map((s) => (

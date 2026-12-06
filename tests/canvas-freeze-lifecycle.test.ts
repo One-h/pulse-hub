@@ -60,7 +60,7 @@ describe('L1: CanvasCard Freeze/Unfreeze & Teardown Snapshot State Machine', () 
     );
     expect(visibleMarkup).toContain('data-worker-frozen="false"');
 
-    const hiddenMarkup = renderToStaticMarkup(
+    const hiddenDefaultMarkup = renderToStaticMarkup(
       React.createElement(CanvasCard, {
         widgetId: radar.id,
         code: radar.package.viewJs ?? '',
@@ -72,8 +72,24 @@ describe('L1: CanvasCard Freeze/Unfreeze & Teardown Snapshot State Machine', () 
         lowPower: true,
       }),
     );
-    expect(hiddenMarkup).toContain('data-worker-frozen="true"');
-    expect(hiddenMarkup).toContain('FROZEN · 0 FPS');
+    expect(hiddenDefaultMarkup).toContain('data-worker-frozen="true"');
+    expect(hiddenDefaultMarkup).not.toContain('FROZEN · 0 FPS');
+
+    const hiddenDevMarkup = renderToStaticMarkup(
+      React.createElement(CanvasCard, {
+        widgetId: radar.id,
+        code: radar.package.viewJs ?? '',
+        width: 340,
+        height: 200,
+        state: {},
+        tokens: THEMES.obsidian,
+        windowHidden: true,
+        lowPower: true,
+        developerMode: true,
+      }),
+    );
+    expect(hiddenDevMarkup).toContain('data-worker-frozen="true"');
+    expect(hiddenDevMarkup).toContain('FROZEN · 0 FPS');
 
     const pool = new CanvasWorkerPool(MAX_ACTIVE_CANVAS_WORKERS);
     const budget = new FrameBudgetController();

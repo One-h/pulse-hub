@@ -46,7 +46,7 @@ export function onEvent(event, state, config) {
     }
     return {
       title: 'Webhook & Alert Stream',
-      subtitle: 'Gateway ' + gatewayStatus + ' · ' + gatewayVersion + ' (127.0.0.1:4820)',
+      subtitle: 'Gateway ' + gatewayStatus + ' · ' + gatewayVersion,
       badge: state?.badge || 'listening',
       badgeTone: state?.badgeTone || 'success',
       gatewayStatus,
@@ -57,7 +57,7 @@ export function onEvent(event, state, config) {
         { label: 'Feed Events', value: String(prevTotal) },
       ],
       items: prevItems,
-      footer: 'http_poll + push · ' + formatClock(event.ts),
+      footer: '已同步 · ' + formatClock(event.ts),
       ...overrides,
     };
   }
@@ -103,7 +103,7 @@ export function onEvent(event, state, config) {
       { label: 'Stream', value: String(nextTotal) + ' received', tone: badgeTone },
     ],
     items: nextItems,
-    footer: 'http_poll + push · ' + formatClock(event.ts),
+    footer: '已同步 · ' + formatClock(event.ts),
     ...overrides,
   };
 }

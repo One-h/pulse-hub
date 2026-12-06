@@ -1,7 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { computeAutoLayout, type AutoLayoutStrategy } from '../canvas-runtime/AutoLayout';
-import type { CanvasInteractionMode } from '../canvas-runtime/canvasInteraction';
 import {
   buildPreviewSeedEvents,
   buildPreviewSeedInitialStates,
@@ -50,7 +49,7 @@ import type {
 import type { DesktopStateDto } from '../theme/desktopConfig';
 import { computeNextWidgetLayout } from '../widgets/builtinCatalog';
 import { buildSampleEventsForWidget } from '../widgets/previewRuntime';
-import type { ToastTone } from './useAgentSession';
+import type { ShowToastFn } from './useToast';
 import { isTauriRuntime } from './useDesktopSettings';
 
 function formatActionResponseSummary(response: unknown): string {
@@ -86,7 +85,7 @@ export interface UseCanvasStateParams {
   >;
   lastEventsRef: React.MutableRefObject<Record<string, BusEvent>>;
   recentTopicEventsRef: React.MutableRefObject<Record<string, BusEvent>>;
-  showToast: (message: string, tone?: ToastTone) => void;
+  showToast: ShowToastFn;
 }
 
 export function useCanvasState({
@@ -113,10 +112,9 @@ export function useCanvasState({
     offsetY: 0,
     scale: 1,
   });
-  const [toolMode, setToolMode] = useState<CanvasInteractionMode>('select');
+  const [marqueeMode, setMarqueeMode] = useState(false);
   const [spaceHeld, setSpaceHeld] = useState(false);
   const [selectedCount, setSelectedCount] = useState(0);
-  const effectiveMode: CanvasInteractionMode = toolMode === 'pan' || spaceHeld ? 'pan' : 'select';
 
   const [bundles, setBundles] = useState<WidgetBundleDto[]>([]);
   const bundlesRef = useRef<WidgetBundleDto[]>([]);
@@ -256,12 +254,12 @@ export function useCanvasState({
       if (!isTauriRuntime()) {
         const next = savePreviewSecretKeyName(cleanKey);
         setSecretKeys(next);
-        showToast(`已记录加密密钥名 {{secret:${cleanKey}}}（预览模式）`, 'success');
+        showToast(`已记录密钥「${cleanKey}」（预览模式）`, 'success');
         return;
       }
       await invoke('set_secret', { key: cleanKey, value: plaintext });
       await refreshSecretKeys();
-      showToast(`已加密写入 {{secret:${cleanKey}}}`, 'success');
+      showToast(`已加密保存密钥「${cleanKey}」`, 'success');
     },
     [refreshSecretKeys, showToast],
   );
@@ -281,7 +279,7 @@ export function useCanvasState({
         applyDesktopSettings((prev) => ({ ...prev, activeCanvasId: fallback }));
       }
     } catch (err) {
-      showToast(`加载画布失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+      showToast('加载工作区失败', 'error', { details: err });
     }
   }, [applyCanvases, applyDesktopSettings, canvasSyncRef, showToast]);
 
@@ -423,7 +421,7 @@ export function useCanvasState({
         }
       } catch (err) {
         if (!sync || sync.shouldApplyWidgetsResult(reqSeq, targetCanvasId)) {
-          showToast(`加载卡片失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+          showToast('加载卡片列表失败', 'error', { details: err });
         }
       }
     },
@@ -473,7 +471,7 @@ export function useCanvasState({
         if (!sync || sync.rollbackSwitchCanvas(switchSeq, prevSettings.activeCanvasId)) {
           commitDesktopSettingsState(prevSettings, desktopSettingsRef.current.activeCanvasId);
           void loadWidgets(prevSettings.activeCanvasId);
-          showToast(`切换画布失败：${err instanceof Error ? err.message : String(err)}`);
+          showToast('切换画布失败', 'error', { details: err });
         }
       }
     },
@@ -519,7 +517,7 @@ export function useCanvasState({
           await handleSwitchCanvas(created.id);
         }
       } catch (err) {
-        showToast(`创建画布失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+        showToast('创建画布失败', 'error', { details: err });
       }
     },
     [
@@ -547,7 +545,7 @@ export function useCanvasState({
         await loadCanvases();
         showToast(`已重命名画布为「${clean}」`, 'success');
       } catch (err) {
-        showToast(`重命名失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+        showToast('重命名画布失败', 'error', { details: err });
       }
     },
     [applyCanvases, loadCanvases, showToast],
@@ -586,7 +584,7 @@ export function useCanvasState({
         );
         showToast(`已删除画布「${target?.name ?? canvasId}」`);
       } catch (err) {
-        showToast(`删除画布失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+        showToast('删除画布失败', 'error', { details: err });
       }
     },
     [
@@ -630,7 +628,7 @@ export function useCanvasState({
       try {
         await invoke('save_layout', { item });
       } catch (err) {
-        showToast(`添加卡片失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+        showToast('添加卡片失败', 'error', { details: err });
       }
     },
     [applyBundles, applyLayoutsByCanvas, desktopSettingsRef, showToast],
@@ -654,7 +652,7 @@ export function useCanvasState({
         await invoke('remove_widget_from_canvas', { canvasId: cid, widgetId });
         showToast('已从当前画布移出卡片');
       } catch (err) {
-        showToast(`移出失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+        showToast('移出卡片失败', 'error', { details: err });
       }
     },
     [applyBundles, applyLayoutsByCanvas, desktopSettingsRef, showToast],
@@ -743,9 +741,9 @@ export function useCanvasState({
             await dispatchEventsRef.current(samples, [nextBundle], false);
           }
         }
-        showToast(`已安装示例卡片「${pkg.manifest.name}」`);
+        showToast(`已添加卡片「${pkg.manifest.name}」`);
       } catch (err) {
-        showToast(`安装失败：${err instanceof Error ? err.message : String(err)}`);
+        showToast('添加卡片失败', 'error', { details: err });
       } finally {
         setGalleryBusyId(null);
       }
@@ -808,9 +806,9 @@ export function useCanvasState({
           );
           await dispatchEventsRef.current(samples, readyBundles, false);
         }
-        showToast(`已一键安装 ${pkgs.length} 张示例卡片`);
+        showToast(`已一键添加 ${pkgs.length} 张卡片`);
       } catch (err) {
-        showToast(`批量安装失败：${err instanceof Error ? err.message : String(err)}`);
+        showToast('批量添加卡片失败', 'error', { details: err });
       } finally {
         setGalleryBusyId(null);
       }
@@ -855,7 +853,7 @@ export function useCanvasState({
           }
           showToast(`已一键整理为 ${strategy} 布局`, 'success');
         } catch (err) {
-          showToast(`自动布局失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+          showToast('自动整理布局失败', 'error', { details: err });
         }
         return;
       }
@@ -942,7 +940,7 @@ export function useCanvasState({
         setConfigTargetId(null);
         showToast(`已保存「${bundle?.package.manifest.name ?? widgetId}」配置并立即生效`, 'success');
       } catch (err) {
-        showToast(`保存配置失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+        showToast('保存卡片设置失败', 'error', { details: err });
       } finally {
         setSavingConfig(false);
       }
@@ -975,7 +973,7 @@ export function useCanvasState({
         showToast(
           resolved
             ? `已允许外部 AI 读取「${name}」`
-            : `已屏蔽外部 AI 读取「${name}」（MCP canvas.context 不可见）`,
+            : `已屏蔽外部 AI 读取「${name}」`,
           'success',
         );
       } catch (err) {
@@ -1054,12 +1052,9 @@ export function useCanvasState({
           response: result.response,
         });
         if (action.type === 'bus_publish') {
-          showToast(`已发布到总线 ${action.topic ?? ''}（${result.label}）`, 'success');
+          showToast(`已发送「${result.label}」`, 'success');
         } else {
-          showToast(
-            `操作「${result.label}」执行成功（HTTP ${result.status}）${summary}`,
-            'success',
-          );
+          showToast(`操作「${result.label}」已完成${summary}`, 'success');
         }
       } catch (err) {
         const errMsg = err instanceof Error ? err.message : String(err);
@@ -1071,7 +1066,7 @@ export function useCanvasState({
           ok: false,
           error: errMsg,
         });
-        showToast(`操作「${action.label}」失败：${errMsg}`, 'error');
+        showToast(`操作「${action.label}」未能完成`, 'error', { details: errMsg });
       } finally {
         setRunningActionKey((cur) => (cur === actionKey ? null : cur));
         setPendingAction(null);
@@ -1126,14 +1121,14 @@ export function useCanvasState({
   const handleExportWidget = useCallback(
     async (widgetId: string) => {
       if (!isTauriRuntime()) {
-        showToast('浏览器预览模式不支持导出本地 .pulsewidget 文件');
+        showToast('浏览器预览模式暂不支持导出卡片包');
         return;
       }
       try {
         const exportedPath = await invoke<string>('export_widget_package', { widgetId });
-        showToast(`已导出分享包：${exportedPath}`, 'success');
+        showToast(`已导出卡片包：${exportedPath}`, 'success');
       } catch (err) {
-        showToast(`导出失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+        showToast('导出卡片包失败', 'error', { details: err });
       }
     },
     [showToast],
@@ -1141,13 +1136,16 @@ export function useCanvasState({
 
   const handleDeleteWidget = useCallback(
     async (widgetId: string) => {
-      const ok = window.confirm(`确认删除卡片 "${widgetId}" 及其本地状态？`);
+      const targetName =
+        bundlesRef.current.find((b) => b.package.manifest.id === widgetId)?.package.manifest.name ??
+        widgetId;
+      const ok = window.confirm(`确认删除卡片「${targetName}」及其本地数据？`);
       if (!ok) return;
       try {
         await removeWidgetCore(widgetId);
-        showToast(isTauriRuntime() ? `已删除卡片 ${widgetId}` : `已在预览视图移除卡片 ${widgetId}`);
+        showToast(isTauriRuntime() ? `已删除卡片「${targetName}」` : `已移除卡片「${targetName}」`);
       } catch (err) {
-        showToast(`删除失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+        showToast('删除卡片失败', 'error', { details: err });
       }
     },
     [removeWidgetCore, showToast],
@@ -1156,11 +1154,14 @@ export function useCanvasState({
   const handleRemoveBuiltinWidget = useCallback(
     async (widgetId: string) => {
       setGalleryBusyId(widgetId);
+      const targetName =
+        bundlesRef.current.find((b) => b.package.manifest.id === widgetId)?.package.manifest.name ??
+        widgetId;
       try {
         await removeWidgetCore(widgetId);
-        showToast(`已移出画布：${widgetId}`);
+        showToast(`已移出画布：${targetName}`);
       } catch (err) {
-        showToast(`移出失败：${err instanceof Error ? err.message : String(err)}`);
+        showToast('移出卡片失败', 'error', { details: err });
       } finally {
         setGalleryBusyId(null);
       }
@@ -1178,13 +1179,12 @@ export function useCanvasState({
     canvasesRef,
     viewport,
     setViewport,
-    toolMode,
-    setToolMode,
+    marqueeMode,
+    setMarqueeMode,
     spaceHeld,
     setSpaceHeld,
     selectedCount,
     setSelectedCount,
-    effectiveMode,
     bundles,
     bundlesRef,
     states,

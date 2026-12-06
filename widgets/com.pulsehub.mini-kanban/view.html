@@ -279,8 +279,8 @@
     <main class="board" id="boardEl"></main>
 
     <footer class="footer">
-      <span class="bus-status" id="busStatus">kanban.updated · ready</span>
-      <span id="visBadge">visible · 0 FPS</span>
+      <span class="bus-status" id="busStatus">看板已同步</span>
+      <span id="visBadge">活跃中</span>
     </footer>
   </div>
 
@@ -294,8 +294,8 @@
       const PRIOS = ['P0', 'P1', 'P2'];
       const FALLBACK_TASKS = [
         { id: 'kb-1', title: 'Pointer drag scrubber tests', stage: 'done', priority: 'P0', tag: 'Canvas' },
-        { id: 'kb-2', title: 'Markdown scratchpad preview', stage: 'doing', priority: 'P1', tag: 'Sandbox' },
-        { id: 'kb-3', title: 'Daily briefing SchemaCard', stage: 'doing', priority: 'P1', tag: 'Schema' },
+        { id: 'kb-2', title: '速记便签 Markdown 优化', stage: 'doing', priority: 'P1', tag: 'Docs' },
+        { id: 'kb-3', title: '每日工作简报视图梳理', stage: 'doing', priority: 'P1', tag: 'UI' },
         { id: 'kb-4', title: 'Capture multi-theme evidence', stage: 'todo', priority: 'P0', tag: 'QA' },
         { id: 'kb-5', title: 'Run cargo clippy & vitest', stage: 'todo', priority: 'P2', tag: 'CI' },
       ];
@@ -312,7 +312,7 @@
 
       let state = {};
       let selectedPriority = 'P1';
-      let lastBusText = 'kanban.updated · ready';
+      let lastBusText = '看板已同步';
       let lastBusTone = '';
 
       function normalizeTasks(raw) {
@@ -482,7 +482,7 @@
         busStatus.textContent = lastBusText;
         busStatus.className = 'bus-status' + (lastBusTone ? ' ' + lastBusTone : '');
         const hidden = window.pulseHub ? window.pulseHub.isHidden() : false;
-        visBadge.textContent = hidden ? 'hidden · 0 FPS' : 'visible · 0 FPS';
+        visBadge.textContent = hidden ? '已暂停' : '活跃中';
       }
 
       prioBtn.addEventListener('click', () => {
@@ -507,7 +507,7 @@
         const counts = countByStage(nextTasks);
         taskInput.value = '';
         state = { ...state, tasks: nextTasks };
-        lastBusText = `add_task → ${title}`;
+        lastBusText = `新建任务 · ${title}`;
         lastBusTone = '';
         render();
         window.pulseHub?.updateState({ tasks: nextTasks });
@@ -531,10 +531,10 @@
         window.pulseHub.onVisibility(() => render());
         window.pulseHub.onActionResult((res) => {
           if (res && res.ok) {
-            lastBusText = `✓ kanban.updated (${res.actionId})`;
+            lastBusText = '✓ 看板状态已同步';
             lastBusTone = 'ok';
           } else {
-            lastBusText = `✕ ${res?.error || 'cancelled'}`;
+            lastBusText = `✕ ${res?.error === 'cancelled' ? '已取消' : res?.error || '已取消'}`;
             lastBusTone = '';
           }
           render();

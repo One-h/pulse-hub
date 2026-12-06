@@ -30,7 +30,7 @@ import type {
   WidgetBundleDto,
 } from '../generated/protocol';
 import type { DesignTokens } from '../theme/tokens';
-import type { ToastTone } from './useAgentSession';
+import type { ShowToastFn } from './useToast';
 import { isTauriRuntime } from './useDesktopSettings';
 
 export interface UseNotificationsParams {
@@ -41,7 +41,7 @@ export interface UseNotificationsParams {
   setConfigTargetId: React.Dispatch<React.SetStateAction<string | null>>;
   setSettingsTab: React.Dispatch<React.SetStateAction<SettingsTab>>;
   setSettingsOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  showToast: (message: string, tone?: ToastTone) => void;
+  showToast: ShowToastFn;
 }
 
 /**
@@ -271,10 +271,7 @@ export function useNotifications({
         showToast(`已保存通知规则「${saved.name}」`, 'success');
         return saved;
       } catch (err) {
-        showToast(
-          `保存通知规则失败：${err instanceof Error ? err.message : String(err)}`,
-          'error',
-        );
+        showToast('保存提醒规则失败', 'error', { details: err });
         return null;
       }
     },
@@ -297,7 +294,7 @@ export function useNotifications({
         await invoke('set_notification_rule_enabled', { id, enabled });
         await refreshNotificationData();
       } catch (err) {
-        showToast(`切换规则失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+        showToast('切换提醒规则失败', 'error', { details: err });
       }
     },
     [refreshNotificationData, showToast],
@@ -319,7 +316,7 @@ export function useNotifications({
         await refreshNotificationData();
         showToast('已删除通知规则');
       } catch (err) {
-        showToast(`删除规则失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+        showToast('删除提醒规则失败', 'error', { details: err });
       }
     },
     [refreshNotificationData, showToast],
@@ -361,7 +358,7 @@ export function useNotifications({
         applyNotificationTrigger(trigger);
         showToast(`已测试触发「${trigger.ruleName}」`, 'success');
       } catch (err) {
-        showToast(`测试触发失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+        showToast('测试提醒失败', 'error', { details: err });
       }
     },
     [applyNotificationTrigger, recentTopicEventsRef, showToast],
@@ -385,10 +382,7 @@ export function useNotifications({
         setNotificationSettings(saved);
         showToast(saved.notificationsMuted ? '已开启通知全局静音' : '已更新通知全局设置');
       } catch (err) {
-        showToast(
-          `更新通知设置失败：${err instanceof Error ? err.message : String(err)}`,
-          'error',
-        );
+        showToast('更新通知设置失败', 'error', { details: err });
       }
     },
     [showToast],
@@ -459,7 +453,7 @@ export function useNotifications({
       setHighlightedWidgets({});
       showToast('已清空通知触发历史');
     } catch (err) {
-      showToast(`清空历史失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+      showToast('清空通知记录失败', 'error', { details: err });
     }
   }, [showToast]);
 

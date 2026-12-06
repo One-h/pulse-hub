@@ -1,9 +1,11 @@
 import React from 'react';
 import '../styles/context-sharing.css';
+import { InfoTip } from './ui/InfoTip';
 
 interface WidgetContextSharingBoxProps {
   widgetName: string;
   allowAiRead: boolean;
+  isDevMode?: boolean;
   busy?: boolean;
   onToggle: (nextValue: boolean) => void;
 }
@@ -11,12 +13,13 @@ interface WidgetContextSharingBoxProps {
 export const WidgetContextSharingBox: React.FC<WidgetContextSharingBoxProps> = ({
   widgetName,
   allowAiRead,
+  isDevMode = false,
   busy = false,
   onToggle,
 }) => {
   return (
     <div className="widget-context-sharing-box">
-      <label className="widget-context-sharing-row">
+      <div className="widget-context-sharing-row">
         <span className="widget-context-sharing-meta">
           <span className="widget-context-sharing-title-row">
             <span className="config-field-title">允许外部 AI 读取</span>
@@ -25,14 +28,20 @@ export const WidgetContextSharingBox: React.FC<WidgetContextSharingBoxProps> = (
             >
               {allowAiRead ? '已共享' : '已屏蔽'}
             </span>
+            <InfoTip text="关闭后，此卡片不会出现在外部 AI 的上下文摘要或详情读取中。" />
           </span>
           <span className="config-field-desc">
             {allowAiRead
-              ? `外部 Agent 可通过 MCP canvas.context 读取「${widgetName}」上下文摘要或按需详情（secret 字段与密钥永不暴露）。`
-              : `已关闭外部 AI 读取；「${widgetName}」不会出现在 MCP canvas.context 摘要或详情结果中。`}
+              ? '允许外部 AI 助手读取此卡片状态'
+              : '已屏蔽外部 AI 读取，内容不会对外暴露'}
           </span>
+          {isDevMode && (
+            <span className="config-field-desc">
+              通过 MCP <code>canvas.context</code> 读取时生效；<code>format: &quot;secret&quot;</code> 与密钥始终脱敏。
+            </span>
+          )}
         </span>
-        <span className="config-switch">
+        <label className="config-switch">
           <input
             type="checkbox"
             aria-label={`允许外部 AI 读取 ${widgetName}`}
@@ -41,8 +50,8 @@ export const WidgetContextSharingBox: React.FC<WidgetContextSharingBoxProps> = (
             onChange={(e) => onToggle(e.target.checked)}
           />
           <span className="config-switch-track" />
-        </span>
-      </label>
+        </label>
+      </div>
     </div>
   );
 };

@@ -35,7 +35,7 @@ describe('L1: SchemaCard Backward Compatibility & Theme Token Overrides', () => 
   it('renders empty fallback when neither blocks, metrics, nor items exist', () => {
     const html = renderCard({});
     expect(html).toContain('Test Schema Card');
-    expect(html).toContain('Waiting for Push / Pull events…');
+    expect(html).toContain('等待数据更新…');
     expect(html).toContain('schema-tone-muted');
   });
 
@@ -489,7 +489,7 @@ describe('L2: Markdown & Image XSS / Network Permission Security', () => {
     });
     expect(checklistHtml).toContain('schema-checklist-item');
     expect(checklistHtml).toContain('schema-log-stream');
-    expect(checklistHtml).toContain('notes.updated');
+    expect(checklistHtml).toContain('便签同步');
 
     const notesHtml = renderCard({
       ...state3,

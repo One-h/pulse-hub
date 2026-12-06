@@ -104,7 +104,7 @@ describe('L1: Edge Drawer Position Lock, Single Inward Resize Handle & Wheel Too
       renderToStaticMarkup(
         React.createElement(BottomDock, {
           viewport: { offsetX: 0, offsetY: 0, scale: 1 },
-          effectiveMode: 'select',
+          marqueeMode: false,
           selectedCount: 0,
           canvases: [{ id: 'default', name: '默认画布', sortOrder: 0 }],
           activeCanvasId: 'default',
@@ -113,7 +113,7 @@ describe('L1: Edge Drawer Position Lock, Single Inward Resize Handle & Wheel Too
           bundles: [],
           galleryBusyId: null,
           onViewportChange: vi.fn(),
-          onChangeToolMode: vi.fn(),
+          onToggleMarqueeMode: vi.fn(),
           onResetViewport: vi.fn(),
           onAutoLayout: vi.fn(),
           onSelectCanvas: vi.fn(),

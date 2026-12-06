@@ -43,6 +43,7 @@ const LRU_HARNESS_HTML = `<!doctype html>
                 tokens: THEMES.obsidian,
                 windowHidden: hidden,
                 lowPower: false,
+                developerMode: true,
               }),
             ),
           ),
@@ -66,7 +67,7 @@ describe('L2/L3: Real Browser CanvasWorker Freeze/Unfreeze & Snapshot E2E (Issue
             // --- Part A: Full App.tsx visibilitychange hide -> freeze -> unhide flow ---
             await page.navigate(`${baseUrl}/`);
 
-            await page.evalJson(`(async () => {
+            const appBoot = await page.evalJson<{ defaultFpsPills: number; defaultKindTags: number }>(`(async () => {
               const waitFor = async (fn, ms = 6000) => {
                 const end = Date.now() + ms;
                 while (Date.now() < end) {
@@ -80,14 +81,25 @@ describe('L2/L3: Real Browser CanvasWorker Freeze/Unfreeze & Snapshot E2E (Issue
               addBtn.click();
               const focusRowBtn = await waitFor(() => {
                 const rows = Array.from(document.querySelectorAll('.canvas-popover-row'));
-                const focusRow = rows.find((r) => r.textContent && r.textContent.includes('专注番茄钟与工作室时钟'));
+                const focusRow = rows.find((r) => r.textContent && r.textContent.includes('专注番茄钟'));
                 return focusRow ? focusRow.querySelector('button') : null;
               });
               focusRowBtn.click();
               await waitFor(() => document.querySelector('[data-widget-id="com.pulsehub.focus-clock"] canvas'));
               await waitFor(() => document.querySelector('[data-widget-id="com.pulsehub.pulse-radar"] canvas'));
-              return true;
+              const defaultFpsPills = document.querySelectorAll('.canvas-fps-pill').length;
+              const defaultKindTags = document.querySelectorAll('.widget-kind-tag').length;
+              const settingsBtn = await waitFor(() => document.querySelector('button[title="设置 (⌘,)"]'));
+              settingsBtn.click();
+              const devToggle = await waitFor(() => document.querySelector('[data-testid="developer-mode-toggle"]'));
+              devToggle.click();
+              const closeSettingsBtn = await waitFor(() => document.querySelector('button[aria-label="关闭设置"]'));
+              closeSettingsBtn.click();
+              await waitFor(() => document.querySelector('.canvas-fps-pill'));
+              return { defaultFpsPills, defaultKindTags };
             })()`);
+
+            expect(appBoot).toEqual({ defaultFpsPills: 0, defaultKindTags: 0 });
 
             const inspectScript = `(ids) => {
               const inspectCard = (selector) => {

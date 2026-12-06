@@ -385,7 +385,7 @@ export function onEvent(event, state, config) {
     subtitle: 'Claude Code · Codex · AGY · OpenCode',
     badge,
     badgeTone,
-    footer: 'agent_monitor · updated ' + formatClock(nowMs),
+    footer: '更新于 ' + formatClock(nowMs),
     history: nextHistory,
     baseEngines,
     baseWaiting,

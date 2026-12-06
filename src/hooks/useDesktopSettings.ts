@@ -21,7 +21,7 @@ import {
   THEMES,
   type ThemeId,
 } from '../theme/tokens';
-import type { ToastTone } from './useAgentSession';
+import type { ShowToastFn } from './useToast';
 
 export function isTauriRuntime(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
@@ -33,7 +33,7 @@ export interface UseDesktopSettingsParams {
   initialFramelessGlass?: boolean;
   onActiveCanvasChangeRef: React.MutableRefObject<((nextCanvasId: string) => void) | null>;
   onWindowHiddenRef: React.MutableRefObject<(() => void) | null>;
-  showToast: (message: string, tone?: ToastTone) => void;
+  showToast: ShowToastFn;
 }
 
 export function useDesktopSettings({
@@ -232,14 +232,14 @@ export function useDesktopSettings({
         }
 
         if (next.alwaysOnTop !== prevSnapshot.alwaysOnTop) {
-          showToast(next.alwaysOnTop ? '已开启窗口置顶（Always-on-Top）' : '已取消窗口置顶');
+          showToast(next.alwaysOnTop ? '已开启窗口置顶' : '已取消窗口置顶');
         } else if (next.framelessGlass !== prevSnapshot.framelessGlass) {
-          showToast(next.framelessGlass ? '已开启无边框半透明玻璃态' : '已恢复常规窗口边框');
+          showToast(next.framelessGlass ? '已开启无边框玻璃态' : '已恢复常规窗口边框');
         } else if (targetEdge) {
           const meta = EDGE_DIRECTION_META[targetEdge];
-          showToast(`已更新${meta.label}配置`, 'success');
+          showToast(`已更新${meta.label}设置`, 'success');
         } else if (next.globalHotkey !== prevSnapshot.globalHotkey) {
-          showToast(`已更新全局快捷键：${next.globalHotkey}`);
+          showToast('已更新全局快捷键');
         }
         return true;
       }
@@ -271,7 +271,7 @@ export function useDesktopSettings({
           setHotkeyError(msg);
         }
         await refreshDesktopState();
-        showToast(msg, 'error');
+        showToast('更新桌面设置失败', 'error', { details: msg });
         return false;
       }
     },

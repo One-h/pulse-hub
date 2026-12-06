@@ -16,6 +16,9 @@ import type {
   NotificationRule,
   WidgetBundleDto,
 } from '../generated/protocol';
+import { useDeveloperMode } from '../theme/developerMode';
+import { formatErrorFeedback } from '../theme/errorFeedback';
+import { CollapsibleDetails, InfoTip } from './ui/InfoTip';
 
 interface WidgetConfigModalProps {
   bundle: WidgetBundleDto | null;
@@ -24,6 +27,7 @@ interface WidgetConfigModalProps {
   secretKeys: string[];
   saving: boolean;
   notificationRules?: NotificationRule[];
+  developerMode?: boolean;
   onCreateSecret: (key: string, plaintext: string) => Promise<void>;
   onSave: (widgetId: string, nextConfig: Record<string, unknown>) => Promise<void> | void;
   onToggleAiRead?: (widgetId: string, allowAiRead: boolean) => Promise<void> | void;
@@ -39,6 +43,7 @@ export const WidgetConfigModal: React.FC<WidgetConfigModalProps> = ({
   secretKeys,
   saving,
   notificationRules = [],
+  developerMode,
   onCreateSecret,
   onSave,
   onToggleAiRead,
@@ -46,6 +51,7 @@ export const WidgetConfigModal: React.FC<WidgetConfigModalProps> = ({
   onEnableNotificationPreset,
   onClose,
 }) => {
+  const isDevMode = useDeveloperMode(developerMode);
   const schema = bundle?.package.manifest.configSchema;
   const fields = useMemo(() => parseConfigSchemaFields(schema), [schema]);
   const { coreFields, appearanceFields } = useMemo(
@@ -147,7 +153,9 @@ export const WidgetConfigModal: React.FC<WidgetConfigModalProps> = ({
     } catch (err) {
       setErrors((prev) => ({
         ...prev,
-        [fieldKey]: `写入密钥失败：${err instanceof Error ? err.message : String(err)}`,
+        [fieldKey]: isDevMode
+          ? `写入密钥失败：${err instanceof Error ? err.message : String(err)}`
+          : formatErrorFeedback('密钥保存失败', err).summary,
       }));
       return null;
     } finally {
@@ -199,7 +207,7 @@ export const WidgetConfigModal: React.FC<WidgetConfigModalProps> = ({
                 {field.title}
                 {field.required && <span className="config-required">*</span>}
               </span>
-              <code className="config-field-key">{field.key}</code>
+              {isDevMode && <code className="config-field-key">{field.key}</code>}
             </div>
             <span className="config-switch">
               <input
@@ -250,7 +258,7 @@ export const WidgetConfigModal: React.FC<WidgetConfigModalProps> = ({
                 {secretExists ? '🔒 已加密' : secretMissing ? '⚠ 密钥未录入' : '未绑定'}
               </span>
             )}
-            <code className="config-field-key">{field.key}</code>
+            {isDevMode && <code className="config-field-key">{field.key}</code>}
           </div>
         </div>
 
@@ -375,7 +383,7 @@ export const WidgetConfigModal: React.FC<WidgetConfigModalProps> = ({
                     autoComplete="new-password"
                     className="config-input"
                     aria-label={`${field.title} 新密钥明文`}
-                    placeholder="输入明文（AES-256-GCM 加密，不可回读）"
+                    placeholder="输入密钥内容（本地加密保存，不可回读）"
                     value={inlineSecret.value}
                     onChange={(e) =>
                       setNewSecretDrafts((prev) => ({
@@ -428,11 +436,14 @@ export const WidgetConfigModal: React.FC<WidgetConfigModalProps> = ({
       >
         <div className="drawer-header">
           <div>
-            <strong>参数配置 · {bundle.package.manifest.name}</strong>
+            <strong>设置 · {bundle.package.manifest.name}</strong>
             <div className="modal-subtitle">
-              {fields.length > 0
-                ? '基于 manifest.configSchema 生成，保存后持久化并热重启数据源立即生效'
-                : '当前卡片暂无自定义配置字段，可在下方管理外部 AI 上下文共享与提醒设置'}
+              {fields.length > 0 ? '保存后立即生效' : '管理 AI 共享与状态提醒'}
+              {isDevMode && fields.length > 0 && (
+                <>
+                  （基于 <code>manifest.configSchema</code> 生成）
+                </>
+              )}
             </div>
           </div>
           <button type="button" className="icon-btn" aria-label="关闭配置面板" onClick={onClose}>
@@ -443,7 +454,7 @@ export const WidgetConfigModal: React.FC<WidgetConfigModalProps> = ({
         <form className="config-form" onSubmit={(e) => void handleSubmit(e)}>
           {fields.length === 0 ? (
             <div className="config-empty-fields-note">
-              此卡片无需填写额外运行参数；下方开关可随时控制是否向外部 AI Agent 暴露状态上下文。
+              暂无额外参数设置，可在下方管理 AI 共享与提醒。
             </div>
           ) : (
             <div className="config-field-list">
@@ -480,28 +491,36 @@ export const WidgetConfigModal: React.FC<WidgetConfigModalProps> = ({
           )}
 
           {fields.length > 0 && (
-            <div className="modal-hint">
-              普通参数通过 <code>{'{{config:<key>}}'}</code> 安全注入数据源与 <code>logic.js</code>；<code>format: &quot;secret&quot;</code> 仅在后端 AES-256-GCM 解密注入 Header，前端不可回读明文。
+            <div className="modal-hint" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              <span>密钥类参数均在本地加密保存，不会明文读取。</span>
+              <InfoTip text="敏感凭证仅在发起授权请求时自动附加，修改后可随时覆盖。" />
             </div>
           )}
 
           <WidgetContextSharingBox
             widgetName={bundle.package.manifest.name}
             allowAiRead={localAllowAiRead}
+            isDevMode={isDevMode}
             busy={saving || savingAiRead}
             onToggle={(next) => void handleToggleAiSharing(next)}
           />
+
+          {isDevMode && (
+            <CollapsibleDetails summary="参数注入技术细节">
+              普通参数通过 <code>{'{{config:<key>}}'}</code> 安全注入数据源与 <code>logic.js</code>；
+              <code>format: &quot;secret&quot;</code> 仅在后端 AES-256-GCM 解密注入 Header。
+            </CollapsibleDetails>
+          )}
 
           {(onOpenNotificationsForWidget || (bundle.package.manifest.notificationPresets?.length ?? 0) > 0) && (
             <div className="widget-config-notif-box">
               <div className="setting-row-between">
                 <div>
-                  <div className="config-field-title">事件总线提醒规则</div>
+                  <div className="config-field-title">状态提醒规则</div>
                   <div className="config-field-desc">
-                    订阅主题：
-                    {bundle.package.manifest.topics.length > 0
-                      ? bundle.package.manifest.topics.join(', ')
-                      : '暂无声明主题'}
+                    {isDevMode
+                      ? `订阅主题：${bundle.package.manifest.topics.length > 0 ? bundle.package.manifest.topics.join(', ') : '暂无声明主题'}`
+                      : '当卡片出现异常或重要变化时自动提醒'}
                   </div>
                 </div>
                 {onOpenNotificationsForWidget && (

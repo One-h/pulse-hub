@@ -12,69 +12,122 @@ function parseTransform(transformStr: string): { x: number; y: number; scale: nu
   };
 }
 
+function snap20(val: number): number {
+  const snapped = Math.round(val / 20) * 20;
+  return snapped === 0 ? 0 : snapped;
+}
+
+interface FrameBounds {
+  id: string;
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+  styleLeft: number;
+  styleTop: number;
+  contentW: number;
+  contentH: number;
+  selected: boolean;
+}
+
 interface StageSnapshot {
+  canvasMode: string | null;
+  rootCursor: string;
   stageTransform: string;
   stagePointerEvents: string;
   framePointerEvents: string;
-  emptyPt: { x: number; y: number; hitClass: string } | null;
-  firstFrameStyle: { left: string; top: string } | null;
-  dragBarPt: { x: number; y: number } | null;
-  contentPt: { x: number; y: number } | null;
+  marqueeTogglePressed: string | null;
+  hasLegacyModeButtons: boolean;
+  selectionStatusText: string | null;
+  frames: FrameBounds[];
+  emptyPt: { x: number; y: number } | null;
+  firstDragBarPt: { x: number; y: number } | null;
+  firstResizeHandlePt: { x: number; y: number } | null;
+  secondContentPt: { x: number; y: number } | null;
 }
 
-describe('L2: Real Browser Main Canvas Pan, Zoom+Pan & Card Interaction Regression', () => {
+describe('L2: Real Browser Unified Default Canvas Pan, Card Interaction, Marquee & Override Pan', () => {
   browserIt(
-    'pans canvas smoothly from empty space before and after zoom without breaking card drag or content clicks',
+    'supports default empty-space pan, full card interactions, Shift/toggle marquee, Esc exit, and Space/middle card pan overrides',
     async () => {
       await withViteTestServer(async (baseUrl) => {
         await withHeadlessPage(async (page) => {
           await page.navigate(`${baseUrl}/`);
           const ready = await page.waitFor<boolean>(
-            `Boolean(document.querySelector('.hybrid-canvas-stage') && document.querySelector('.widget-frame'))`,
+            `Boolean(document.querySelector('.hybrid-canvas-stage') && document.querySelectorAll('.widget-frame').length >= 2)`,
           );
           expect(ready).toBe(true);
 
-          const getStageSnapshot = () =>
+          const getSnapshot = () =>
             page.evalJson<StageSnapshot>(`(() => {
               const stage = document.querySelector('.hybrid-canvas-stage');
               const root = document.querySelector('.hybrid-canvas-root');
               const frames = Array.from(document.querySelectorAll('.widget-frame'));
               const firstFrame = frames[0];
+              const secondFrame = frames[1];
               const dragBar = firstFrame?.querySelector('.widget-drag-bar');
-              const content = firstFrame?.querySelector('.widget-content');
-              const frameRects = frames.map((el) => {
+              const resizeHandle = firstFrame?.querySelector('.widget-resize-handle');
+              const secondContent = secondFrame?.querySelector('.widget-content');
+
+              const frameInfos = frames.map((el) => {
                 const r = el.getBoundingClientRect();
-                return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+                const contentEl = el.querySelector('.widget-content');
+                return {
+                  id: el.getAttribute('data-widget-id') ?? '',
+                  left: r.left,
+                  top: r.top,
+                  right: r.right,
+                  bottom: r.bottom,
+                  styleLeft: parseFloat(el.style.left || '0'),
+                  styleTop: parseFloat(el.style.top || '0'),
+                  contentW: contentEl ? parseFloat(contentEl.style.width || '0') : 0,
+                  contentH: contentEl ? parseFloat(contentEl.style.height || '0') : 0,
+                  selected: el.getAttribute('data-selected') === 'true',
+                };
               });
+
               const dockRects = Array.from(document.querySelectorAll('.hud-dock, .bottom-dock')).map((el) => {
                 const r = el.getBoundingClientRect();
                 return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
               });
+
               let emptyPt = null;
               for (let y = 120; y <= 620 && !emptyPt; y += 20) {
                 for (let x = 60; x <= 1220 && !emptyPt; x += 20) {
-                  const hits = [...frameRects, ...dockRects].some(
+                  const hits = [...frameInfos, ...dockRects].some(
                     (r) => x >= r.left - 8 && x <= r.right + 8 && y >= r.top - 8 && y <= r.bottom + 8,
                   );
-                  if (!hits) {
-                    const hitEl = document.elementFromPoint(x, y);
-                    if (hitEl === root) {
-                      emptyPt = { x, y, hitClass: hitEl.className };
-                    }
+                  if (!hits && document.elementFromPoint(x, y) === root) {
+                    emptyPt = { x, y };
                   }
                 }
               }
+
               const dbRect = dragBar?.getBoundingClientRect();
-              const contentRect = content?.getBoundingClientRect();
+              const rhRect = resizeHandle?.getBoundingClientRect();
+              const scRect = secondContent?.getBoundingClientRect();
+              const marqueeBtn = document.querySelector('[data-canvas-marquee-toggle="true"]');
+
               return {
+                canvasMode: root?.getAttribute('data-canvas-mode') ?? null,
+                rootCursor: root ? getComputedStyle(root).cursor : '',
                 stageTransform: stage?.style.transform ?? '',
                 stagePointerEvents: stage ? getComputedStyle(stage).pointerEvents : '',
                 framePointerEvents: firstFrame ? getComputedStyle(firstFrame).pointerEvents : '',
+                marqueeTogglePressed: marqueeBtn?.getAttribute('aria-pressed') ?? null,
+                hasLegacyModeButtons: Boolean(
+                  document.querySelector('[data-canvas-mode-btn="select"], [data-canvas-mode-btn="pan"]'),
+                ),
+                selectionStatusText:
+                  document.querySelector('[data-testid="selection-status"]')?.textContent ?? null,
+                frames: frameInfos,
                 emptyPt,
-                firstFrameStyle: firstFrame ? { left: firstFrame.style.left, top: firstFrame.style.top } : null,
-                dragBarPt: dbRect ? { x: dbRect.left + 40, y: dbRect.top + dbRect.height / 2 } : null,
-                contentPt: contentRect
-                  ? { x: contentRect.left + contentRect.width / 2, y: contentRect.top + contentRect.height / 2 }
+                firstDragBarPt: dbRect ? { x: dbRect.left + 40, y: dbRect.top + dbRect.height / 2 } : null,
+                firstResizeHandlePt: rhRect
+                  ? { x: rhRect.left + rhRect.width / 2, y: rhRect.top + rhRect.height / 2 }
+                  : null,
+                secondContentPt: scRect
+                  ? { x: scRect.left + scRect.width / 2, y: scRect.top + scRect.height / 2 }
                   : null,
               };
             })()`);
@@ -84,8 +137,10 @@ describe('L2: Real Browser Main Canvas Pan, Zoom+Pan & Card Interaction Regressi
             startY: number,
             dx: number,
             dy: number,
-            button: 'left' | 'middle' = 'left',
+            options?: { button?: 'left' | 'middle'; modifiers?: number },
           ) => {
+            const button = options?.button ?? 'left';
+            const modifiers = options?.modifiers ?? 0;
             const buttonsMask = button === 'middle' ? 4 : 1;
             await page.cdp.send('Input.dispatchMouseEvent', {
               type: 'mousePressed',
@@ -94,6 +149,7 @@ describe('L2: Real Browser Main Canvas Pan, Zoom+Pan & Card Interaction Regressi
               button,
               buttons: buttonsMask,
               clickCount: 1,
+              modifiers,
             });
             await page.cdp.send('Input.dispatchMouseEvent', {
               type: 'mouseMoved',
@@ -101,6 +157,7 @@ describe('L2: Real Browser Main Canvas Pan, Zoom+Pan & Card Interaction Regressi
               y: startY + dy / 2,
               button,
               buttons: buttonsMask,
+              modifiers,
             });
             await page.cdp.send('Input.dispatchMouseEvent', {
               type: 'mouseMoved',
@@ -108,6 +165,7 @@ describe('L2: Real Browser Main Canvas Pan, Zoom+Pan & Card Interaction Regressi
               y: startY + dy,
               button,
               buttons: buttonsMask,
+              modifiers,
             });
             await page.cdp.send('Input.dispatchMouseEvent', {
               type: 'mouseReleased',
@@ -116,50 +174,360 @@ describe('L2: Real Browser Main Canvas Pan, Zoom+Pan & Card Interaction Regressi
               button,
               buttons: 0,
               clickCount: 1,
+              modifiers,
             });
             await sleep(80);
           };
 
-          const initial = await getStageSnapshot();
+          const dispatchClick = async (x: number, y: number) => {
+            await page.cdp.send('Input.dispatchMouseEvent', {
+              type: 'mousePressed',
+              x,
+              y,
+              button: 'left',
+              buttons: 1,
+              clickCount: 1,
+            });
+            await page.cdp.send('Input.dispatchMouseEvent', {
+              type: 'mouseReleased',
+              x,
+              y,
+              button: 'left',
+              buttons: 0,
+              clickCount: 1,
+            });
+            await sleep(80);
+          };
+
+          // 0. Simplified bottom-left dock & natural default mode
+          const initial = await getSnapshot();
+          expect(initial.hasLegacyModeButtons).toBe(false);
+          expect(initial.marqueeTogglePressed).toBe('false');
+          expect(initial.canvasMode).toBe('default');
+          expect(initial.rootCursor).toBe('grab');
           expect(initial.stagePointerEvents).toBe('none');
           expect(initial.framePointerEvents).toBe('auto');
           expect(initial.emptyPt).not.toBeNull();
 
-          // 1. Select mode (default V): card drag moves card without panning canvas, and content drag does not pan
+          // 1. Default mode: card titlebar drag, resize handle drag, and content interaction work without switching modes
           const initialT = parseTransform(initial.stageTransform);
-          const dragPt = initial.dragBarPt!;
-          const frameBeforeDrag = initial.firstFrameStyle!;
-          await dispatchDrag(dragPt.x, dragPt.y, 40, 40);
+          await dispatchDrag(initial.firstDragBarPt!.x, initial.firstDragBarPt!.y, 40, 40);
 
-          const afterCardDrag = await getStageSnapshot();
+          const afterCardDrag = await getSnapshot();
           const afterCardDragT = parseTransform(afterCardDrag.stageTransform);
           expect(afterCardDragT.x).toBeCloseTo(initialT.x, 1);
           expect(afterCardDragT.y).toBeCloseTo(initialT.y, 1);
-          expect(afterCardDrag.firstFrameStyle).not.toEqual(frameBeforeDrag);
+          expect(afterCardDrag.frames[0].styleLeft).toBe(snap20(initial.frames[0].styleLeft + 40));
+          expect(afterCardDrag.frames[0].styleTop).toBe(snap20(initial.frames[0].styleTop + 40));
 
-          const contentPt = afterCardDrag.contentPt!;
-          await dispatchDrag(contentPt.x, contentPt.y, 60, 60);
-          const afterContentClick = await getStageSnapshot();
-          const afterContentClickT = parseTransform(afterContentClick.stageTransform);
-          expect(afterContentClickT.x).toBeCloseTo(afterCardDragT.x, 1);
-          expect(afterContentClickT.y).toBeCloseTo(afterCardDragT.y, 1);
+          await dispatchDrag(afterCardDrag.firstResizeHandlePt!.x, afterCardDrag.firstResizeHandlePt!.y, 40, 40);
+          const afterResize = await getSnapshot();
+          expect(afterResize.frames[0].contentW).toBe(snap20(afterCardDrag.frames[0].contentW + 40));
+          expect(afterResize.frames[0].contentH).toBe(snap20(afterCardDrag.frames[0].contentH + 40));
 
-          // 2. Select mode empty-space marquee does not pan canvas
-          const emptyPt = afterContentClick.emptyPt!;
-          await dispatchDrag(emptyPt.x, emptyPt.y, 80, 60);
-          const afterMarquee = await getStageSnapshot();
-          const afterMarqueeT = parseTransform(afterMarquee.stageTransform);
-          expect(afterMarqueeT.x).toBeCloseTo(afterContentClickT.x, 1);
-          expect(afterMarqueeT.y).toBeCloseTo(afterContentClickT.y, 1);
+          await dispatchDrag(afterResize.secondContentPt!.x, afterResize.secondContentPt!.y, 35, 25);
+          const afterContentDrag = await getSnapshot();
+          const afterContentDragT = parseTransform(afterContentDrag.stageTransform);
+          expect(afterContentDragT.x).toBeCloseTo(afterCardDragT.x, 1);
+          expect(afterContentDragT.y).toBeCloseTo(afterCardDragT.y, 1);
 
-          // 3. Middle-button pan in empty space works even in Select mode
-          await dispatchDrag(emptyPt.x, emptyPt.y, 60, 40, 'middle');
-          const afterMiddlePan = await getStageSnapshot();
-          const afterMiddlePanT = parseTransform(afterMiddlePan.stageTransform);
-          expect(afterMiddlePanT.x).toBeCloseTo(afterMarqueeT.x + 60, 1);
-          expect(afterMiddlePanT.y).toBeCloseTo(afterMarqueeT.y + 40, 1);
+          // Install 每日工作简报 (interactive tabs, checklist, scrollable body) + 三列任务看板 (input typing in iframe)
+          await page.evalJson(`document.querySelector('.canvas-add-card-btn')?.click()`);
+          await sleep(120);
+          const installedBriefing = await page.evalJson<boolean>(`(() => {
+            const rows = Array.from(document.querySelectorAll('.canvas-popover-row'));
+            const briefingBtn = rows.find((el) => el.textContent?.includes('每日工作简报'))?.querySelector('button');
+            if (!briefingBtn) return false;
+            briefingBtn.click();
+            return true;
+          })()`);
+          expect(installedBriefing).toBe(true);
+          const briefingReady = await page.waitFor<boolean>(
+            `Boolean(document.querySelector('[data-widget-id="com.pulsehub.daily-briefing"] .schema-card-body') && !document.querySelector('.add-card-popover button:disabled'))`,
+          );
+          expect(briefingReady).toBe(true);
 
-          // 4. Space temporary pan in empty space works in Select mode
+          const installedKanban = await page.evalJson<boolean>(`(() => {
+            const rows = Array.from(document.querySelectorAll('.canvas-popover-row'));
+            const kanbanBtn = rows.find((el) => el.textContent?.includes('三列任务看板'))?.querySelector('button');
+            if (!kanbanBtn) return false;
+            kanbanBtn.click();
+            return true;
+          })()`);
+          expect(installedKanban).toBe(true);
+          await page.evalJson(`document.querySelector('.canvas-add-card-btn')?.click()`);
+
+          const extraCardsReady = await page.waitFor<boolean>(
+            `Boolean(document.querySelector('[data-widget-id="com.pulsehub.daily-briefing"] .schema-card-body') && document.querySelector('[data-widget-id="com.pulsehub.mini-kanban"] iframe'))`,
+          );
+          expect(extraCardsReady).toBe(true);
+          await sleep(250);
+
+          // Test clicking tabs/checkboxes AND scrolling inside 每日研发简报 without zooming canvas
+          const briefingTabPt = await page.evalJson<{
+            tabPt: { x: number; y: number } | null;
+            tabSelectedBefore: string | null;
+          }>(`(() => {
+            const card = document.querySelector('[data-widget-id="com.pulsehub.daily-briefing"]');
+            const tabs = card ? Array.from(card.querySelectorAll('[role="tab"]')) : [];
+            const secondTab = tabs[1];
+            const tabRect = secondTab?.getBoundingClientRect();
+            return {
+              tabPt: tabRect ? { x: tabRect.left + tabRect.width / 2, y: tabRect.top + tabRect.height / 2 } : null,
+              tabSelectedBefore: secondTab?.getAttribute('aria-selected') ?? null,
+            };
+          })()`);
+          expect(briefingTabPt.tabPt).not.toBeNull();
+          expect(briefingTabPt.tabSelectedBefore).toBe('false');
+          await dispatchClick(briefingTabPt.tabPt!.x, briefingTabPt.tabPt!.y);
+          const tabSelectedAfter = await page.evalJson<string | null>(
+            `document.querySelectorAll('[data-widget-id="com.pulsehub.daily-briefing"] [role="tab"]')[1]?.getAttribute('aria-selected') ?? null`,
+          );
+          expect(tabSelectedAfter).toBe('true');
+
+          const briefingScrollInfo = await page.evalJson<{
+            bodyPt: { x: number; y: number } | null;
+            hasOverflow: boolean;
+          }>(`(() => {
+            const card = document.querySelector('[data-widget-id="com.pulsehub.daily-briefing"]');
+            const body = card?.querySelector('.schema-card-body');
+            if (body && body.scrollHeight <= body.clientHeight + 20) {
+              const content = card.querySelector('.widget-content');
+              if (content) content.style.height = '180px';
+            }
+            const bodyRect = body?.getBoundingClientRect();
+            return {
+              bodyPt: bodyRect ? { x: bodyRect.left + bodyRect.width / 2, y: bodyRect.top + bodyRect.height / 2 } : null,
+              hasOverflow: Boolean(body && body.scrollHeight > body.clientHeight + 1),
+            };
+          })()`);
+          expect(briefingScrollInfo.hasOverflow).toBe(true);
+          await page.cdp.send('Input.dispatchMouseEvent', {
+            type: 'mouseWheel',
+            x: briefingScrollInfo.bodyPt!.x,
+            y: briefingScrollInfo.bodyPt!.y,
+            deltaX: 0,
+            deltaY: 120,
+          });
+          await sleep(80);
+          const afterCardScroll = await page.evalJson<{ scrollTop: number; scale: string }>(`(() => {
+            const body = document.querySelector('[data-widget-id="com.pulsehub.daily-briefing"] .schema-card-body');
+            const stage = document.querySelector('.hybrid-canvas-stage');
+            return { scrollTop: body?.scrollTop ?? 0, scale: stage?.style.transform ?? '' };
+          })()`);
+          expect(afterCardScroll.scrollTop).toBeGreaterThan(0);
+          expect(parseTransform(afterCardScroll.scale).scale).toBeCloseTo(1, 3);
+
+          // Click & type inside Mini Kanban iframe input (including Space!) without triggering canvas space-pan
+          const kanbanRect = await page.evalJson<{
+            left: number;
+            top: number;
+            pointerEvents: string;
+          } | null>(`(() => {
+            const iframe = document.querySelector('[data-widget-id="com.pulsehub.mini-kanban"] iframe');
+            if (!iframe) return null;
+            const r = iframe.getBoundingClientRect();
+            return { left: r.left, top: r.top, pointerEvents: getComputedStyle(iframe).pointerEvents };
+          })()`);
+          expect(kanbanRect).not.toBeNull();
+          expect(kanbanRect!.pointerEvents).toBe('auto');
+          await dispatchClick(kanbanRect!.left + 140, kanbanRect!.top + 52);
+          await page.cdp.send('Input.insertText', { text: 'Ship Issue 75' });
+          await page.cdp.send('Input.dispatchKeyEvent', {
+            type: 'keyDown',
+            key: ' ',
+            code: 'Space',
+            windowsVirtualKeyCode: 32,
+            nativeVirtualKeyCode: 32,
+          });
+          await page.cdp.send('Input.dispatchKeyEvent', {
+            type: 'keyUp',
+            key: ' ',
+            code: 'Space',
+            windowsVirtualKeyCode: 32,
+            nativeVirtualKeyCode: 32,
+          });
+          await sleep(60);
+          // Focus back to canvas root via empty space check — mode remained default while typing Space in card input
+          const snapAfterTyping = await getSnapshot();
+          expect(snapAfterTyping.canvasMode).toBe('default');
+
+          // 2. Default mode: dragging empty canvas background directly pans (grabbing + anti-selection during drag)
+          const emptyPt = snapAfterTyping.emptyPt!;
+          await page.cdp.send('Input.dispatchMouseEvent', {
+            type: 'mousePressed',
+            x: emptyPt.x,
+            y: emptyPt.y,
+            button: 'left',
+            buttons: 1,
+            clickCount: 1,
+          });
+          await page.cdp.send('Input.dispatchMouseEvent', {
+            type: 'mouseMoved',
+            x: emptyPt.x + 70,
+            y: emptyPt.y + 40,
+            button: 'left',
+            buttons: 1,
+          });
+          await sleep(40);
+          const duringPan = await page.evalJson<{
+            isPanning: boolean;
+            bodyInteracting: boolean;
+            bodyUserSelect: string;
+            rootCursor: string;
+          }>(`(() => {
+            const root = document.querySelector('.hybrid-canvas-root');
+            return {
+              isPanning: root?.classList.contains('is-panning') ?? false,
+              bodyInteracting: document.body.classList.contains('ph-canvas-interacting'),
+              bodyUserSelect: getComputedStyle(document.body).userSelect,
+              rootCursor: root ? getComputedStyle(root).cursor : '',
+            };
+          })()`);
+          expect(duringPan.isPanning).toBe(true);
+          expect(duringPan.bodyInteracting).toBe(true);
+          expect(duringPan.bodyUserSelect).toBe('none');
+          expect(duringPan.rootCursor).toBe('grabbing');
+
+          await page.cdp.send('Input.dispatchMouseEvent', {
+            type: 'mouseMoved',
+            x: emptyPt.x + 130,
+            y: emptyPt.y + 75,
+            button: 'left',
+            buttons: 1,
+          });
+          await page.cdp.send('Input.dispatchMouseEvent', {
+            type: 'mouseReleased',
+            x: emptyPt.x + 130,
+            y: emptyPt.y + 75,
+            button: 'left',
+            buttons: 0,
+            clickCount: 1,
+          });
+          await sleep(80);
+
+          const afterDefaultPan = await getSnapshot();
+          const afterDefaultPanT = parseTransform(afterDefaultPan.stageTransform);
+          expect(afterDefaultPanT.x).toBeCloseTo(afterContentDragT.x + 130, 1);
+          expect(afterDefaultPanT.y).toBeCloseTo(afterContentDragT.y + 75, 1);
+          expect(afterDefaultPanT.scale).toBeCloseTo(1, 3);
+
+          // Zoom out with wheel over empty space and pan again at zoomed scale
+          await page.cdp.send('Input.dispatchMouseEvent', {
+            type: 'mouseWheel',
+            x: afterDefaultPan.emptyPt!.x,
+            y: afterDefaultPan.emptyPt!.y,
+            deltaX: 0,
+            deltaY: 120,
+          });
+          await sleep(80);
+          const afterZoom = await getSnapshot();
+          const afterZoomT = parseTransform(afterZoom.stageTransform);
+          expect(afterZoomT.scale).toBeLessThan(1);
+
+          await dispatchDrag(afterZoom.emptyPt!.x, afterZoom.emptyPt!.y, -90, 50);
+          const afterZoomPan = await getSnapshot();
+          const afterZoomPanT = parseTransform(afterZoomPan.stageTransform);
+          expect(afterZoomPanT.scale).toBeCloseTo(afterZoomT.scale, 4);
+          expect(afterZoomPanT.x).toBeCloseTo(afterZoomT.x - 90, 1);
+          expect(afterZoomPanT.y).toBeCloseTo(afterZoomT.y + 50, 1);
+
+          // Reset viewport for predictable card-bounding marquee coordinates
+          await page.evalJson(`document.querySelector('.zoom-readout-btn')?.click()`);
+          await sleep(100);
+
+          // 3. Shift + drag on empty background performs marquee multi-select and supports group drag; click clears
+          const beforeShiftMarquee = await getSnapshot();
+          const minLeft = Math.min(beforeShiftMarquee.frames[0].left, beforeShiftMarquee.frames[1].left);
+          const minTop = Math.min(beforeShiftMarquee.frames[0].top, beforeShiftMarquee.frames[1].top);
+          const maxRight = Math.max(beforeShiftMarquee.frames[0].right, beforeShiftMarquee.frames[1].right);
+          const maxBottom = Math.max(beforeShiftMarquee.frames[0].bottom, beforeShiftMarquee.frames[1].bottom);
+
+          const marqueeStartX = Math.max(20, minLeft - 24);
+          const marqueeStartY = Math.max(66, minTop - 14);
+          await dispatchDrag(
+            marqueeStartX,
+            marqueeStartY,
+            maxRight - marqueeStartX - 20,
+            maxBottom - marqueeStartY - 20,
+            { modifiers: 8 },
+          );
+
+          const afterShiftMarquee = await getSnapshot();
+          expect(afterShiftMarquee.frames[0].selected).toBe(true);
+          expect(afterShiftMarquee.frames[1].selected).toBe(true);
+          expect(afterShiftMarquee.selectionStatusText).toContain('已选');
+          expect(parseTransform(afterShiftMarquee.stageTransform).x).toBeCloseTo(0, 1);
+
+          // Group drag selected cards via first card's titlebar
+          const prev0 = afterShiftMarquee.frames[0];
+          const prev1 = afterShiftMarquee.frames[1];
+          await dispatchDrag(
+            afterShiftMarquee.firstDragBarPt!.x,
+            afterShiftMarquee.firstDragBarPt!.y,
+            40,
+            40,
+          );
+          const afterGroupDrag = await getSnapshot();
+          expect(afterGroupDrag.frames[0].styleLeft).toBe(snap20(prev0.styleLeft + 40));
+          expect(afterGroupDrag.frames[0].styleTop).toBe(snap20(prev0.styleTop + 40));
+          expect(afterGroupDrag.frames[1].styleLeft).toBe(snap20(prev1.styleLeft + 40));
+          expect(afterGroupDrag.frames[1].styleTop).toBe(snap20(prev1.styleTop + 40));
+
+          // Single click on empty canvas clears multi-card selection
+          await dispatchClick(afterGroupDrag.emptyPt!.x, afterGroupDrag.emptyPt!.y);
+          const afterEmptyClick = await getSnapshot();
+          expect(afterEmptyClick.frames.every((f) => !f.selected)).toBe(true);
+          expect(afterEmptyClick.selectionStatusText).toBeNull();
+
+          // 4. Optional "框选" toggle enables marquee without Shift; Esc exits marquee mode and clears selection
+          await page.evalJson(`document.querySelector('[data-canvas-marquee-toggle="true"]')?.click()`);
+          await sleep(60);
+          const marqueeModeSnap = await getSnapshot();
+          expect(marqueeModeSnap.marqueeTogglePressed).toBe('true');
+          expect(marqueeModeSnap.canvasMode).toBe('marquee');
+          expect(marqueeModeSnap.rootCursor).toBe('crosshair');
+
+          const m2Left = Math.min(marqueeModeSnap.frames[0].left, marqueeModeSnap.frames[1].left);
+          const m2Top = Math.min(marqueeModeSnap.frames[0].top, marqueeModeSnap.frames[1].top);
+          const m2Right = Math.max(marqueeModeSnap.frames[0].right, marqueeModeSnap.frames[1].right);
+          const m2Bottom = Math.max(marqueeModeSnap.frames[0].bottom, marqueeModeSnap.frames[1].bottom);
+          const m2StartX = Math.max(20, m2Left - 24);
+          const m2StartY = Math.max(66, m2Top - 14);
+          await dispatchDrag(
+            m2StartX,
+            m2StartY,
+            m2Right - m2StartX - 20,
+            m2Bottom - m2StartY - 20,
+          );
+
+          const afterToggleMarquee = await getSnapshot();
+          expect(afterToggleMarquee.frames[0].selected).toBe(true);
+          expect(afterToggleMarquee.frames[1].selected).toBe(true);
+
+          // Pressing Escape exits marquee mode AND clears selection
+          await page.cdp.send('Input.dispatchKeyEvent', {
+            type: 'keyDown',
+            key: 'Escape',
+            code: 'Escape',
+            windowsVirtualKeyCode: 27,
+            nativeVirtualKeyCode: 27,
+          });
+          await page.cdp.send('Input.dispatchKeyEvent', {
+            type: 'keyUp',
+            key: 'Escape',
+            code: 'Escape',
+            windowsVirtualKeyCode: 27,
+            nativeVirtualKeyCode: 27,
+          });
+          await sleep(60);
+
+          const afterEsc = await getSnapshot();
+          expect(afterEsc.marqueeTogglePressed).toBe('false');
+          expect(afterEsc.canvasMode).toBe('default');
+          expect(afterEsc.frames.every((f) => !f.selected)).toBe(true);
+
+          // 5. Space + drag (even started over an iframe card!) and middle-mouse drag over a card pan the canvas
           await page.cdp.send('Input.dispatchKeyEvent', {
             type: 'keyDown',
             key: ' ',
@@ -168,7 +536,12 @@ describe('L2: Real Browser Main Canvas Pan, Zoom+Pan & Card Interaction Regressi
             nativeVirtualKeyCode: 32,
           });
           await sleep(40);
-          await dispatchDrag(afterMiddlePan.emptyPt!.x, afterMiddlePan.emptyPt!.y, 50, 30);
+          const whileSpaceHeld = await getSnapshot();
+          expect(whileSpaceHeld.canvasMode).toBe('space-pan');
+          const beforeSpaceCardPanT = parseTransform(whileSpaceHeld.stageTransform);
+          const kanbanBeforeSpace = whileSpaceHeld.frames.find((f) => f.id === 'com.pulsehub.mini-kanban')!;
+
+          await dispatchDrag(kanbanBeforeSpace.left + 80, kanbanBeforeSpace.top + 80, 55, 35);
           await page.cdp.send('Input.dispatchKeyEvent', {
             type: 'keyUp',
             key: ' ',
@@ -178,45 +551,29 @@ describe('L2: Real Browser Main Canvas Pan, Zoom+Pan & Card Interaction Regressi
           });
           await sleep(40);
 
-          const afterSpacePan = await getStageSnapshot();
-          const afterSpacePanT = parseTransform(afterSpacePan.stageTransform);
-          expect(afterSpacePanT.x).toBeCloseTo(afterMiddlePanT.x + 50, 1);
-          expect(afterSpacePanT.y).toBeCloseTo(afterMiddlePanT.y + 30, 1);
+          const afterSpaceCardPan = await getSnapshot();
+          const afterSpaceCardPanT = parseTransform(afterSpaceCardPan.stageTransform);
+          const kanbanAfterSpace = afterSpaceCardPan.frames.find((f) => f.id === 'com.pulsehub.mini-kanban')!;
+          expect(afterSpaceCardPan.canvasMode).toBe('default');
+          expect(afterSpaceCardPanT.x).toBeCloseTo(beforeSpaceCardPanT.x + 55, 1);
+          expect(afterSpaceCardPanT.y).toBeCloseTo(beforeSpaceCardPanT.y + 35, 1);
+          expect(kanbanAfterSpace.styleLeft).toBe(kanbanBeforeSpace.styleLeft);
+          expect(kanbanAfterSpace.styleTop).toBe(kanbanBeforeSpace.styleTop);
 
-          // 5. Hand mode (H): pan empty canvas space at 100% zoom, then zoom & pan again
-          await page.evalJson(`document.querySelector('[data-canvas-mode-btn="pan"]')?.click()`);
-          await sleep(40);
-
-          const beforeHandPan = await getStageSnapshot();
-          const beforeHandPanT = parseTransform(beforeHandPan.stageTransform);
-          await dispatchDrag(beforeHandPan.emptyPt!.x, beforeHandPan.emptyPt!.y, 130, 75);
-
-          const afterPan = await getStageSnapshot();
-          const afterPanT = parseTransform(afterPan.stageTransform);
-          expect(afterPanT.x).toBeCloseTo(beforeHandPanT.x + 130, 1);
-          expect(afterPanT.y).toBeCloseTo(beforeHandPanT.y + 75, 1);
-          expect(afterPanT.scale).toBeCloseTo(1, 3);
-
-          await page.cdp.send('Input.dispatchMouseEvent', {
-            type: 'mouseWheel',
-            x: afterPan.emptyPt!.x,
-            y: afterPan.emptyPt!.y,
-            deltaX: 0,
-            deltaY: 120,
-          });
-          await sleep(80);
-
-          const afterZoom = await getStageSnapshot();
-          const afterZoomT = parseTransform(afterZoom.stageTransform);
-          expect(afterZoomT.scale).toBeLessThan(1);
-          expect(afterZoom.emptyPt).not.toBeNull();
-
-          await dispatchDrag(afterZoom.emptyPt!.x, afterZoom.emptyPt!.y, -90, 50);
-          const afterZoomPan = await getStageSnapshot();
-          const afterZoomPanT = parseTransform(afterZoomPan.stageTransform);
-          expect(afterZoomPanT.scale).toBeCloseTo(afterZoomT.scale, 4);
-          expect(afterZoomPanT.x).toBeCloseTo(afterZoomT.x - 90, 1);
-          expect(afterZoomPanT.y).toBeCloseTo(afterZoomT.y + 50, 1);
+          // Middle-mouse drag started directly over a card pans without moving the card
+          await dispatchDrag(
+            afterSpaceCardPan.firstDragBarPt!.x,
+            afterSpaceCardPan.firstDragBarPt!.y,
+            -45,
+            25,
+            { button: 'middle' },
+          );
+          const afterMiddleCardPan = await getSnapshot();
+          const afterMiddleCardPanT = parseTransform(afterMiddleCardPan.stageTransform);
+          expect(afterMiddleCardPanT.x).toBeCloseTo(afterSpaceCardPanT.x - 45, 1);
+          expect(afterMiddleCardPanT.y).toBeCloseTo(afterSpaceCardPanT.y + 25, 1);
+          expect(afterMiddleCardPan.frames[0].styleLeft).toBe(afterSpaceCardPan.frames[0].styleLeft);
+          expect(afterMiddleCardPan.frames[0].styleTop).toBe(afterSpaceCardPan.frames[0].styleTop);
 
           expect(page.errors).toEqual([]);
         });

@@ -37,7 +37,7 @@
   "actions": [
     {
       "id": "bus-health",
-      "label": "总线探活",
+      "label": "健康检查",
       "type": "http_webhook",
       "url": "http://127.0.0.1:4820/api/v1/health",
       "method": "GET",
