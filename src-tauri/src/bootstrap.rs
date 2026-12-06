@@ -1,17 +1,20 @@
-use crate::state::{write_widget_to_disk, ActiveAcpSession, AppContext, RuntimeInfo};
+use crate::state::{
+    write_widget_to_disk, ActiveAcpSession, AppContext, HotkeyRuntimeStatus, RuntimeInfo,
+};
 use core_bus::{
     bind_local_listener, build_bus_router, BusServerState, EncryptedSqliteSecretResolver, EventBus,
     NetworkProxy, StateStore,
 };
 use core_protocol::{build_mcp_router, McpServer};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Duration;
 use tokio::sync::Mutex as AsyncMutex;
 use tower_http::cors::{Any, CorsLayer};
 use tracing::{info, warn};
 use uuid::Uuid;
-use widget_pkg::{CanvasLayoutItem, WidgetManifest, WidgetPackage};
+use widget_pkg::{CanvasLayoutItem, WidgetManifest, WidgetPackage, DEFAULT_CANVAS_ID};
 
 /// Resolve the standard per-user persistent AppData directory on macOS, Windows, and Linux.
 pub fn resolve_app_data_dir() -> PathBuf {
@@ -67,7 +70,7 @@ fn bundled_starter_widgets() -> Vec<(WidgetPackage, CanvasLayoutItem)> {
         (
             radar_pkg,
             CanvasLayoutItem {
-                canvas_id: widget_pkg::DEFAULT_CANVAS_ID.into(),
+                canvas_id: DEFAULT_CANVAS_ID.into(),
                 widget_id: "com.pulsehub.pulse-radar".into(),
                 x: 60.0,
                 y: 120.0,
@@ -80,7 +83,7 @@ fn bundled_starter_widgets() -> Vec<(WidgetPackage, CanvasLayoutItem)> {
         (
             metrics_pkg,
             CanvasLayoutItem {
-                canvas_id: widget_pkg::DEFAULT_CANVAS_ID.into(),
+                canvas_id: DEFAULT_CANVAS_ID.into(),
                 widget_id: "com.pulsehub.service-metrics".into(),
                 x: 440.0,
                 y: 120.0,
@@ -114,6 +117,22 @@ fn seed_or_schedule_widgets(bus: &EventBus, widgets_dir: &Path) {
         let _ = bus.store().upsert_layout(&layout);
         if let Err(err) = bus.schedule_widget_sources(&pkg) {
             warn!(error = %err, "failed to schedule starter widget sources");
+        }
+    }
+
+    // Seed a lightweight second canvas so tray quick-switch works out of the box
+    if let Ok(canvases) = bus.store().list_canvases() {
+        if canvases.len() == 1 && bus.store().create_canvas("focus", "专注雷达").is_ok() {
+            let _ = bus.store().upsert_layout(&CanvasLayoutItem {
+                canvas_id: "focus".into(),
+                widget_id: "com.pulsehub.pulse-radar".into(),
+                x: 120.0,
+                y: 96.0,
+                w: 360,
+                h: 220,
+                visible: true,
+                z_index: 1,
+            });
         }
     }
 }
@@ -202,6 +221,13 @@ pub fn init_app_context() -> AppContext {
         });
     });
 
+    let initial_settings = bus.store().load_desktop_settings().unwrap_or_default();
+    let hotkey_status = Arc::new(StdMutex::new(HotkeyRuntimeStatus {
+        registered: false,
+        shortcut: initial_settings.global_hotkey,
+        error: None,
+    }));
+
     AppContext {
         bus,
         secrets,
@@ -214,6 +240,8 @@ pub fn init_app_context() -> AppContext {
         },
         widgets_dir,
         export_dir,
+        quitting: Arc::new(AtomicBool::new(false)),
+        hotkey_status,
     }
 }
 

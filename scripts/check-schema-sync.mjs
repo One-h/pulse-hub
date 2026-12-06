@@ -10,6 +10,7 @@ const requiredSchemas = [
   'canvas-info.schema.json',
   'canvas-layout-item.schema.json',
   'widget-state-record.schema.json',
+  'desktop-settings.schema.json',
   'widget-config-record.schema.json',
 ];
 
@@ -40,6 +41,7 @@ for (const iface of [
   'CanvasInfo',
   'CanvasLayoutItem',
   'WidgetStateRecord',
+  'DesktopSettings',
   'WidgetConfigRecord',
   'ActionExecutionResult',
 ]) {
@@ -49,4 +51,4 @@ for (const iface of [
   }
 }
 
-console.log('Schema sync check passed (6 schemas + TypeScript protocol types verified).');
+console.log(`Schema sync check passed (${requiredSchemas.length} schemas + TypeScript protocol types verified).`);

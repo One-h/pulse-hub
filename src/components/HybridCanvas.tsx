@@ -9,7 +9,12 @@ import {
   zoomViewportAt,
 } from '../canvas-runtime/Viewport';
 import type { AutoLayoutStrategy } from '../canvas-runtime/AutoLayout';
-import type { ActionSpec, CanvasLayoutItem, WidgetBundleDto } from '../generated/protocol';
+import type {
+  ActionSpec,
+  CanvasInfo,
+  CanvasLayoutItem,
+  WidgetBundleDto,
+} from '../generated/protocol';
 import type { DesignTokens } from '../theme/tokens';
 import { CanvasCard } from './CanvasCard';
 import { SchemaCard } from './SchemaCard';
@@ -26,6 +31,7 @@ export interface PulseSignal {
 interface HybridCanvasProps {
   activeCanvasId: string;
   bundles: WidgetBundleDto[];
+  canvases: CanvasInfo[];
   states: Record<string, Record<string, unknown>>;
   tokens: DesignTokens;
   windowHidden: boolean;
@@ -33,6 +39,8 @@ interface HybridCanvasProps {
   pulseSignal: PulseSignal | null;
   runningActionKey: string | null;
   onLayoutChange: (item: CanvasLayoutItem, options?: { persist?: boolean }) => void;
+  onSwitchCanvas: (canvasId: string) => void;
+  onCreateCanvas: (name: string) => void;
   onOpenConfig: (bundle: WidgetBundleDto) => void;
   onTriggerAction: (bundle: WidgetBundleDto, action: ActionSpec) => void;
   onAutoLayout: (strategy: AutoLayoutStrategy) => void;
@@ -45,6 +53,7 @@ interface HybridCanvasProps {
 export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   activeCanvasId,
   bundles,
+  canvases,
   states,
   tokens,
   windowHidden,
@@ -52,6 +61,8 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   pulseSignal,
   runningActionKey,
   onLayoutChange,
+  onSwitchCanvas,
+  onCreateCanvas,
   onOpenConfig,
   onTriggerAction,
   onAutoLayout,
@@ -60,6 +71,8 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   onDeleteWidget,
   onOpenGallery,
 }) => {
+  const [canvasMenuOpen, setCanvasMenuOpen] = useState(false);
+  const [newCanvasName, setNewCanvasName] = useState('');
   const [layoutStrategy, setLayoutStrategy] = useState<AutoLayoutStrategy>('grid');
   const [viewport, setViewport] = useState<ViewportState>({
     offsetX: 0,
@@ -250,6 +263,8 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
     setViewport((prev) => zoomViewportAt(prev, factor, e.clientX, e.clientY));
   };
 
+  const activeCanvasName =
+    canvases.find((c) => c.id === activeCanvasId)?.name ?? '默认画布';
   return (
     <div
       className="hybrid-canvas-root"
@@ -423,6 +438,63 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
       )}
 
       <div className="canvas-zoom-dock" onPointerDown={(e) => e.stopPropagation()}>
+        {canvasMenuOpen && (
+          <div className="canvas-quick-popover" role="menu" aria-label="快速切换画布">
+            <div className="canvas-quick-header">
+              <span>快速切换画布</span>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => setCanvasMenuOpen(false)}
+                title="关闭"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="canvas-quick-list">
+              {canvases.map((c) => {
+                const isSelected = c.id === activeCanvasId;
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={isSelected}
+                    className={`canvas-quick-item ${isSelected ? 'active' : ''}`}
+                    onClick={() => {
+                      onSwitchCanvas(c.id);
+                      setCanvasMenuOpen(false);
+                    }}
+                  >
+                    <span>{c.name}</span>
+                    {isSelected && <span className="theme-active-pill">当前</span>}
+                  </button>
+                );
+              })}
+            </div>
+            <form
+              className="canvas-quick-create"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const name = newCanvasName.trim();
+                if (!name) return;
+                onCreateCanvas(name);
+                setNewCanvasName('');
+                setCanvasMenuOpen(false);
+              }}
+            >
+              <input
+                value={newCanvasName}
+                onChange={(e) => setNewCanvasName(e.target.value)}
+                placeholder="新画布名称…"
+                aria-label="新画布名称"
+              />
+              <button type="submit" className="primary-btn" disabled={!newCanvasName.trim()}>
+                新建
+              </button>
+            </form>
+          </div>
+        )}
         <button
           type="button"
           className="zoom-btn"
@@ -447,6 +519,16 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
           onClick={() => setViewport({ offsetX: 0, offsetY: 0, scale: 1 })}
         >
           重置
+        </button>
+        <span className="zoom-sep" />
+        <button
+          type="button"
+          className={`zoom-btn canvas-pill-btn ${canvasMenuOpen ? 'active' : ''}`}
+          title="快速切换画布（托盘右键菜单亦可切换）"
+          onClick={() => setCanvasMenuOpen((prev) => !prev)}
+        >
+          <span>{activeCanvasName}</span>
+          <span className="canvas-pill-caret">▾</span>
         </button>
         <span className="zoom-sep" />
         <span className="zoom-count">{visibleBundles.length} 张卡片</span>

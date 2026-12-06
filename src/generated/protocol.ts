@@ -82,6 +82,15 @@ export interface CanvasLayoutItem {
   zIndex: number;
 }
 
+export interface DesktopSettings {
+  alwaysOnTop: boolean;
+  framelessGlass: boolean;
+  globalHotkeyEnabled: boolean;
+  globalHotkey: string;
+  closeToTray: boolean;
+  activeCanvasId: string;
+}
+
 export interface WidgetStateRecord {
   widgetId: string;
   state: Record<string, unknown>;
