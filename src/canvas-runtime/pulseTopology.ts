@@ -16,12 +16,14 @@ import {
   MAX_CONCURRENT_PULSES as BEAM_MAX_CONCURRENT_PULSES,
   PULSE_ARRIVAL_DURATION_MS,
   PULSE_TOTAL_DURATION_MS,
+  type PulseFrameState,
 } from './pulseBeam';
 
 export const PULSE_DURATION_MS = PULSE_TOTAL_DURATION_MS;
 export const REDUCED_MOTION_PULSE_DURATION_MS = PULSE_ARRIVAL_DURATION_MS;
 export const PULSE_COALESCE_WINDOW_MS = 250;
 export const MAX_CONCURRENT_PULSES = BEAM_MAX_CONCURRENT_PULSES;
+export const MAX_CONCURRENT_ARRIVALS_PER_CARD = 1;
 export const PULSE_TOPOLOGY_PREF_KEY = 'pulse-hub:pulse-topology-enabled';
 
 export type PulseEdgeKind = 'widget-to-widget' | 'hub-to-widget';
@@ -488,21 +490,29 @@ export function evaluateCubicBezier(geom: CubicBezierGeometry, t: number): Point
 }
 
 /**
- * Derive currently arriving target widget IDs and their pulse colors (`t -> 1` arrival window).
+ * Coalesce concurrent arrival sweeps targeting the same card so rapid multi-topic or multi-source
+ * bursts smoothly restart/extend from the newest contact point without stacking duplicate strokes.
  */
-export function collectArrivingWidgetColors(
+export function coalesceCardArrivalPulses(
   activePulses: readonly ActivePulseAnimation[],
   nowMs: number,
-): Map<string, string> {
-  const arriving = new Map<string, string>();
+): Map<string, { pulse: ActivePulseAnimation; frameState: PulseFrameState }> {
+  const winners = new Map<string, { pulse: ActivePulseAnimation; frameState: PulseFrameState }>();
   for (const pulse of activePulses) {
     const elapsedMs = Math.max(0, nowMs - pulse.startedAtMs);
     const frameState = computePulseFrameState(elapsedMs, { totalDurationMs: pulse.durationMs });
-    if (frameState.active && frameState.isArriving) {
-      arriving.set(pulse.targetWidgetId, pulse.color);
+    if (!frameState.active || !frameState.isArriving) continue;
+
+    const existing = winners.get(pulse.targetWidgetId);
+    if (
+      !existing ||
+      pulse.startedAtMs > existing.pulse.startedAtMs ||
+      (pulse.startedAtMs === existing.pulse.startedAtMs && pulse.id > existing.pulse.id)
+    ) {
+      winners.set(pulse.targetWidgetId, { pulse, frameState });
     }
   }
-  return arriving;
+  return winners;
 }
 
 function strokeBezierPath(ctx: CanvasRenderingContext2D, geom: CubicBezierGeometry): void {
@@ -526,6 +536,7 @@ export interface RenderPulseCanvasParams {
   tokens: DesignTokens;
   nowMs: number;
   reducedMotion: boolean;
+  screenBoxOverrides?: ReadonlyMap<string, RenderedBox>;
 }
 
 /**
@@ -546,6 +557,7 @@ export function renderPulseTopologyCanvas(params: RenderPulseCanvasParams): void
     tokens,
     nowMs,
     reducedMotion,
+    screenBoxOverrides,
   } = params;
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -559,7 +571,8 @@ export function renderPulseTopologyCanvas(params: RenderPulseCanvasParams): void
   for (const node of visibleNodes) {
     screenBoxById.set(
       node.widgetId,
-      projectRenderedBoxToScreen(node.box, viewport, stageOrigin),
+      screenBoxOverrides?.get(node.widgetId) ??
+        projectRenderedBoxToScreen(node.box, viewport, stageOrigin),
     );
   }
 
@@ -601,6 +614,10 @@ export function renderPulseTopologyCanvas(params: RenderPulseCanvasParams): void
     return;
   }
 
+  const safeScale = viewport.scale > 0 ? viewport.scale : 1;
+  const borderRadius = tokens.radii.md * safeScale;
+  const winningArrivals = coalesceCardArrivalPulses(activePulses, nowMs);
+
   for (const pulse of activePulses) {
     const elapsedMs = Math.max(0, nowMs - pulse.startedAtMs);
     const frameState = computePulseFrameState(elapsedMs, { totalDurationMs: pulse.durationMs });
@@ -612,6 +629,7 @@ export function renderPulseTopologyCanvas(params: RenderPulseCanvasParams): void
     if (pulse.kind === 'widget-to-widget' && !sourceBox) continue;
 
     const geom = computePulseBezierGeometry(pulse.kind, sourceBox, targetBox, hubOrigin);
+    const arrivalWinner = winningArrivals.get(pulse.targetWidgetId);
     drawFiberOpticPulseBeam(ctx, {
       curve: [geom.start, geom.cp1, geom.cp2, geom.end],
       frameState,
@@ -621,9 +639,11 @@ export function renderPulseTopologyCanvas(params: RenderPulseCanvasParams): void
         width: targetBox.width,
         height: targetBox.height,
       },
-      scale: viewport.scale,
+      scale: safeScale,
+      borderRadius,
       accentColor: pulse.color,
       mode: tokens.mode,
+      includePerimeterSpread: !frameState.isArriving || arrivalWinner?.pulse.id === pulse.id,
     });
   }
 }
