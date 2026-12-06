@@ -1,11 +1,27 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  clientRectToCanvasRect,
+  computeGroupDragLayouts,
+  exceedsDragThreshold,
+  findIntersectingWidgetIds,
+  isBlockedUiOverlayTarget,
+  isEditableEventTarget,
+  mergeMarqueeSelection,
+  normalizeRect,
+  resolveCanvasShortcut,
+  toggleWidgetSelection,
+  WIDGET_HEADER_HEIGHT,
+  type CanvasInteractionMode,
+  type DragItemSnapshot,
+  type Rect,
+  type WidgetBounds,
+} from '../canvas-runtime/canvasInteraction';
 import { isLayoutVisibleOnCanvas } from '../canvas-runtime/canvasSync';
 import { hasConfigSchemaFields } from '../canvas-runtime/configSchema';
 import { resolvePackageHtml } from '../canvas-runtime/HtmlSandboxProtocol';
 import {
   computeResizedSize,
   panViewport,
-  snapToGrid,
   toCssTransform,
   type ViewportState,
   zoomViewportAt,
@@ -41,13 +57,20 @@ interface HybridCanvasProps {
   states: Record<string, Record<string, unknown>>;
   tokens: DesignTokens;
   viewport: ViewportState;
+  toolMode: CanvasInteractionMode;
+  spaceHeld: boolean;
+  effectiveMode: CanvasInteractionMode;
   windowHidden: boolean;
   lowPower: boolean;
   pulseSignal: PulseSignal | null;
   runningActionKey: string | null;
   lastActionOutcome: ActionExecutionOutcome | null;
   onViewportChange: React.Dispatch<React.SetStateAction<ViewportState>>;
+  onChangeToolMode: (mode: CanvasInteractionMode) => void;
+  onSpaceHeldChange: (held: boolean) => void;
+  onSelectionCountChange?: (count: number) => void;
   onLayoutChange: (item: CanvasLayoutItem, options?: { persist?: boolean }) => void;
+  onBatchLayoutChange?: (items: CanvasLayoutItem[], options?: { persist?: boolean }) => void;
   onUpdateWidgetState?: (widgetId: string, nextState: Record<string, unknown>) => void;
   onOpenConfig: (bundle: WidgetBundleDto) => void;
   onTriggerAction: (bundle: WidgetBundleDto, action: ActionSpec) => void;
@@ -59,6 +82,69 @@ interface HybridCanvasProps {
   onDeleteWidget: (widgetId: string) => void;
 }
 
+type PointerGesture =
+  | {
+      kind: 'pan';
+      pointerId: number;
+      captureEl: Element | null;
+      startX: number;
+      startY: number;
+      lastX: number;
+      lastY: number;
+      pendingDx: number;
+      pendingDy: number;
+      activated: boolean;
+    }
+  | {
+      kind: 'drag';
+      pointerId: number;
+      captureEl: Element | null;
+      startX: number;
+      startY: number;
+      anchorId: string;
+      shiftKey: boolean;
+      wasSelectedAtDown: boolean;
+      items: DragItemSnapshot[];
+      dx: number;
+      dy: number;
+      activated: boolean;
+    }
+  | {
+      kind: 'resize';
+      pointerId: number;
+      captureEl: Element | null;
+      startX: number;
+      startY: number;
+      id: string;
+      origW: number;
+      origH: number;
+      x: number;
+      y: number;
+      zIndex: number;
+      w: number;
+      h: number;
+      activated: boolean;
+    }
+  | {
+      kind: 'marquee';
+      pointerId: number;
+      captureEl: Element | null;
+      startX: number;
+      startY: number;
+      curX: number;
+      curY: number;
+      shiftKey: boolean;
+      baseSelectedIds: Set<string>;
+      activated: boolean;
+    };
+
+function isInteractiveElement(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  return Boolean(
+    target.closest('button, a, input, textarea, select, [role="button"], [role="tab"]'),
+  );
+}
+
 export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   activeCanvasId,
   activeEdge = null,
@@ -67,13 +153,20 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   states,
   tokens,
   viewport,
+  toolMode,
+  spaceHeld,
+  effectiveMode,
   windowHidden,
   lowPower,
   pulseSignal,
   runningActionKey,
   lastActionOutcome,
   onViewportChange,
+  onChangeToolMode,
+  onSpaceHeldChange,
+  onSelectionCountChange,
   onLayoutChange,
+  onBatchLayoutChange,
   onUpdateWidgetState,
   onOpenConfig,
   onTriggerAction,
@@ -89,130 +182,20 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
       ? { width: window.innerWidth, height: window.innerHeight }
       : { width: 1280, height: 800 },
   );
-  const [panning, setPanning] = useState<{ x: number; y: number } | null>(null);
-  const [dragging, setDragging] = useState<{
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [isPanning, setIsPanning] = useState(false);
+  const [isMarquee, setIsMarquee] = useState(false);
+  const [marqueeBox, setMarqueeBox] = useState<Rect | null>(null);
+  const [dragPreview, setDragPreview] = useState<{
+    ids: Set<string>;
+    dx: number;
+    dy: number;
+  } | null>(null);
+  const [resizingPreview, setResizingPreview] = useState<{
     id: string;
-    startX: number;
-    startY: number;
-    origX: number;
-    origY: number;
     w: number;
     h: number;
-    zIndex: number;
   } | null>(null);
-  const [resizing, setResizing] = useState<{
-    id: string;
-    startX: number;
-    startY: number;
-    origW: number;
-    origH: number;
-    x: number;
-    y: number;
-    zIndex: number;
-  } | null>(null);
-
-  const bgCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const pendingLayoutRef = useRef<CanvasLayoutItem | null>(null);
-  const onLayoutChangeRef = useRef(onLayoutChange);
-  onLayoutChangeRef.current = onLayoutChange;
-  const scaleRef = useRef(viewport.scale);
-  scaleRef.current = viewport.scale;
-  const activeCanvasIdRef = useRef(activeCanvasId);
-  activeCanvasIdRef.current = activeCanvasId;
-
-  useEffect(() => {
-    const onResize = () => {
-      setViewportSize({ width: window.innerWidth, height: window.innerHeight });
-    };
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
-
-  useEffect(() => {
-    onViewportChange({ offsetX: 0, offsetY: 0, scale: 1 });
-  }, [activeEdge, edgeAutoAdapt, onViewportChange]);
-
-  useEffect(() => {
-    pendingLayoutRef.current = null;
-    setDragging(null);
-    setResizing(null);
-    setPanning(null);
-  }, [activeCanvasId]);
-
-  // Track active drag / resize / pan on window so fast pointer movements never lose capture
-  useEffect(() => {
-    if (!dragging && !resizing && !panning) return;
-
-    const handleMove = (e: PointerEvent) => {
-      const scale = scaleRef.current;
-      if (dragging) {
-        const dx = (e.clientX - dragging.startX) / scale;
-        const dy = (e.clientY - dragging.startY) / scale;
-        const nextItem: CanvasLayoutItem = {
-          canvasId: activeCanvasIdRef.current,
-          widgetId: dragging.id,
-          x: snapToGrid(dragging.origX + dx),
-          y: snapToGrid(dragging.origY + dy),
-          w: dragging.w,
-          h: dragging.h,
-          visible: true,
-          zIndex: dragging.zIndex,
-        };
-        const prev = pendingLayoutRef.current;
-        if (!prev || prev.x !== nextItem.x || prev.y !== nextItem.y) {
-          pendingLayoutRef.current = nextItem;
-          onLayoutChangeRef.current(nextItem, { persist: false });
-        }
-        return;
-      }
-
-      if (resizing) {
-        const dx = (e.clientX - resizing.startX) / scale;
-        const dy = (e.clientY - resizing.startY) / scale;
-        const { w, h } = computeResizedSize(resizing.origW, resizing.origH, dx, dy);
-        const nextItem: CanvasLayoutItem = {
-          canvasId: activeCanvasIdRef.current,
-          widgetId: resizing.id,
-          x: resizing.x,
-          y: resizing.y,
-          w,
-          h,
-          visible: true,
-          zIndex: resizing.zIndex,
-        };
-        const prev = pendingLayoutRef.current;
-        if (!prev || prev.w !== nextItem.w || prev.h !== nextItem.h) {
-          pendingLayoutRef.current = nextItem;
-          onLayoutChangeRef.current(nextItem, { persist: false });
-        }
-        return;
-      }
-
-      if (panning) {
-        onViewportChange((prev) => panViewport(prev, e.clientX - panning.x, e.clientY - panning.y));
-        setPanning({ x: e.clientX, y: e.clientY });
-      }
-    };
-
-    const handleUp = () => {
-      if (pendingLayoutRef.current) {
-        onLayoutChangeRef.current(pendingLayoutRef.current, { persist: true });
-        pendingLayoutRef.current = null;
-      }
-      setPanning(null);
-      setDragging(null);
-      setResizing(null);
-    };
-
-    window.addEventListener('pointermove', handleMove);
-    window.addEventListener('pointerup', handleUp);
-    window.addEventListener('pointercancel', handleUp);
-    return () => {
-      window.removeEventListener('pointermove', handleMove);
-      window.removeEventListener('pointerup', handleUp);
-      window.removeEventListener('pointercancel', handleUp);
-    };
-  }, [dragging, resizing, panning, onViewportChange]);
 
   const rawVisibleBundles = useMemo(
     () =>
@@ -248,6 +231,514 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
     viewportSize.height,
     activeCanvasId,
   ]);
+
+  const visibleIdSet = useMemo(
+    () => new Set(visibleBundles.map((b) => b.package.manifest.id)),
+    [visibleBundles],
+  );
+
+  const bgCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const cardFrameRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+
+  const gestureRef = useRef<PointerGesture | null>(null);
+  const detachListenersRef = useRef<(() => void) | null>(null);
+  const rafRef = useRef<number>(0);
+
+  const onViewportChangeRef = useRef(onViewportChange);
+  onViewportChangeRef.current = onViewportChange;
+  const onChangeToolModeRef = useRef(onChangeToolMode);
+  onChangeToolModeRef.current = onChangeToolMode;
+  const onSpaceHeldChangeRef = useRef(onSpaceHeldChange);
+  onSpaceHeldChangeRef.current = onSpaceHeldChange;
+  const onLayoutChangeRef = useRef(onLayoutChange);
+  onLayoutChangeRef.current = onLayoutChange;
+  const onBatchLayoutChangeRef = useRef(onBatchLayoutChange);
+  onBatchLayoutChangeRef.current = onBatchLayoutChange;
+
+  const viewportRef = useRef(viewport);
+  viewportRef.current = viewport;
+  const activeCanvasIdRef = useRef(activeCanvasId);
+  activeCanvasIdRef.current = activeCanvasId;
+  const visibleBundlesRef = useRef(visibleBundles);
+  visibleBundlesRef.current = visibleBundles;
+  const selectedIdsRef = useRef(selectedIds);
+  selectedIdsRef.current = selectedIds;
+  const toolModeRef = useRef(toolMode);
+  toolModeRef.current = toolMode;
+  const spaceHeldRef = useRef(spaceHeld);
+  spaceHeldRef.current = spaceHeld;
+
+  const commitBatchLayouts = useCallback(
+    (items: CanvasLayoutItem[], options?: { persist?: boolean }) => {
+      if (items.length === 0) return;
+      if (onBatchLayoutChangeRef.current) {
+        onBatchLayoutChangeRef.current(items, options);
+      } else {
+        for (const item of items) {
+          onLayoutChangeRef.current(item, options);
+        }
+      }
+    },
+    [],
+  );
+
+  const unlockInteractionUi = useCallback((gesture: PointerGesture | null) => {
+    document.body.classList.remove('ph-canvas-interacting');
+    if (
+      gesture?.activated &&
+      gesture.captureEl &&
+      typeof gesture.captureEl.releasePointerCapture === 'function'
+    ) {
+      try {
+        gesture.captureEl.releasePointerCapture(gesture.pointerId);
+      } catch {
+        // Ignore if pointer already released natively or element detached
+      }
+    }
+  }, []);
+
+  const clearGestureVisuals = useCallback(() => {
+    if (rafRef.current !== 0) {
+      window.cancelAnimationFrame(rafRef.current);
+      rafRef.current = 0;
+    }
+    setIsPanning(false);
+    setIsMarquee(false);
+    setMarqueeBox(null);
+    setDragPreview(null);
+    setResizingPreview(null);
+  }, []);
+
+  const cancelActiveGesture = useCallback(() => {
+    const g = gestureRef.current;
+    gestureRef.current = null;
+    detachListenersRef.current?.();
+    detachListenersRef.current = null;
+    unlockInteractionUi(g);
+    clearGestureVisuals();
+  }, [clearGestureVisuals, unlockInteractionUi]);
+
+  // Clear active gestures and selection when switching canvases
+  useEffect(() => {
+    cancelActiveGesture();
+    setSelectedIds(new Set());
+  }, [activeCanvasId, cancelActiveGesture]);
+
+  // Prune selection if a card is removed or hidden from the active canvas
+  useEffect(() => {
+    setSelectedIds((prev) => {
+      if (prev.size === 0) return prev;
+      let changed = false;
+      const next = new Set<string>();
+      for (const id of prev) {
+        if (visibleIdSet.has(id)) {
+          next.add(id);
+        } else {
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [visibleIdSet]);
+
+  useEffect(() => {
+    onSelectionCountChange?.(selectedIds.size);
+  }, [selectedIds, onSelectionCountChange]);
+
+  useEffect(() => {
+    const onResize = () => {
+      setViewportSize({ width: window.innerWidth, height: window.innerHeight });
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  useEffect(() => {
+    onViewportChangeRef.current({ offsetX: 0, offsetY: 0, scale: 1 });
+  }, [activeEdge, edgeAutoAdapt]);
+
+  // Release body lock and window listeners on unmount
+  useEffect(() => {
+    return () => {
+      detachListenersRef.current?.();
+      detachListenersRef.current = null;
+      document.body.classList.remove('ph-canvas-interacting');
+      if (rafRef.current !== 0) {
+        window.cancelAnimationFrame(rafRef.current);
+      }
+    };
+  }, []);
+
+  // Reset temporary Space-pan when window blurs or hides
+  useEffect(() => {
+    if (windowHidden && spaceHeldRef.current) {
+      spaceHeldRef.current = false;
+      onSpaceHeldChangeRef.current(false);
+    }
+  }, [windowHidden]);
+
+  useEffect(() => {
+    const releaseSpace = () => {
+      if (spaceHeldRef.current) {
+        spaceHeldRef.current = false;
+        onSpaceHeldChangeRef.current(false);
+      }
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (
+        isEditableEventTarget(e.target) ||
+        isEditableEventTarget(document.activeElement) ||
+        isBlockedUiOverlayTarget(e.target) ||
+        isBlockedUiOverlayTarget(document.activeElement) ||
+        Boolean(document.querySelector('.modal-backdrop'))
+      ) {
+        return;
+      }
+
+      const action = resolveCanvasShortcut(e, e.target);
+      if (!action) return;
+
+      if (action.type === 'space-pan') {
+        e.preventDefault();
+        if (!spaceHeldRef.current) {
+          spaceHeldRef.current = true;
+          onSpaceHeldChangeRef.current(true);
+        }
+        return;
+      }
+
+      if (action.type === 'mode') {
+        e.preventDefault();
+        if (toolModeRef.current !== action.mode) {
+          onChangeToolModeRef.current(action.mode);
+        }
+        return;
+      }
+
+      if (action.type === 'clear-selection') {
+        if (gestureRef.current) {
+          cancelActiveGesture();
+          return;
+        }
+        if (selectedIdsRef.current.size > 0) {
+          setSelectedIds(new Set());
+        }
+      }
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === 'Space' || e.key === ' ') {
+        if (spaceHeldRef.current) {
+          e.preventDefault();
+          spaceHeldRef.current = false;
+          onSpaceHeldChangeRef.current(false);
+        }
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', releaseSpace);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', releaseSpace);
+    };
+  }, [cancelActiveGesture]);
+
+  const computeWidgetBoundsList = useCallback((): WidgetBounds[] => {
+    return visibleBundlesRef.current.map((bundle) => {
+      const id = bundle.package.manifest.id;
+      const layout = bundle.layout;
+      const el = cardFrameRefs.current.get(id);
+      const totalH = el && el.offsetHeight > 0 ? el.offsetHeight : layout.h + WIDGET_HEADER_HEIGHT;
+      return {
+        id,
+        rect: {
+          x: layout.x,
+          y: layout.y,
+          w: layout.w,
+          h: totalH,
+        },
+      };
+    });
+  }, []);
+
+  const updateMarqueeSelectionForCoords = useCallback(
+    (startX: number, startY: number, curX: number, curY: number, baseIds: Set<string>, additive: boolean) => {
+      const rootRect = rootRef.current?.getBoundingClientRect();
+      const originX = rootRect?.left ?? 0;
+      const originY = rootRect?.top ?? 0;
+      const screenRect = normalizeRect(startX, startY, curX, curY);
+      const localBox: Rect = {
+        x: screenRect.x - originX,
+        y: screenRect.y - originY,
+        w: screenRect.w,
+        h: screenRect.h,
+      };
+      setMarqueeBox(localBox);
+
+      const canvasRect = clientRectToCanvasRect(
+        screenRect,
+        viewportRef.current,
+        originX,
+        originY,
+      );
+      const hitIds = findIntersectingWidgetIds(canvasRect, computeWidgetBoundsList());
+      setSelectedIds(mergeMarqueeSelection(baseIds, hitIds, additive));
+    },
+    [computeWidgetBoundsList],
+  );
+
+  // Synchronously attach window pointer listeners on gesture start so fast first-frame moves never drop
+  const beginGesture = useCallback(
+    (gesture: PointerGesture) => {
+      if (gestureRef.current) {
+        cancelActiveGesture();
+      }
+      gestureRef.current = gesture;
+
+      const flushFrame = () => {
+        rafRef.current = 0;
+        const g = gestureRef.current;
+        if (!g || !g.activated) return;
+
+        if (g.kind === 'pan') {
+          const dx = g.pendingDx;
+          const dy = g.pendingDy;
+          if (dx !== 0 || dy !== 0) {
+            g.pendingDx = 0;
+            g.pendingDy = 0;
+            onViewportChangeRef.current((prev) => panViewport(prev, dx, dy));
+          }
+          return;
+        }
+
+        if (g.kind === 'drag') {
+          setDragPreview({
+            ids: new Set(g.items.map((item) => item.widgetId)),
+            dx: g.dx,
+            dy: g.dy,
+          });
+          return;
+        }
+
+        if (g.kind === 'resize') {
+          setResizingPreview({ id: g.id, w: g.w, h: g.h });
+          return;
+        }
+
+        if (g.kind === 'marquee') {
+          updateMarqueeSelectionForCoords(
+            g.startX,
+            g.startY,
+            g.curX,
+            g.curY,
+            g.baseSelectedIds,
+            g.shiftKey,
+          );
+        }
+      };
+
+      const scheduleFrame = () => {
+        if (rafRef.current === 0) {
+          rafRef.current = window.requestAnimationFrame(flushFrame);
+        }
+      };
+
+      const activateGesture = (g: PointerGesture) => {
+        g.activated = true;
+        document.body.classList.add('ph-canvas-interacting');
+        window.getSelection()?.removeAllRanges();
+
+        if (g.captureEl && typeof g.captureEl.setPointerCapture === 'function') {
+          try {
+            g.captureEl.setPointerCapture(g.pointerId);
+          } catch {
+            // Ignore in synthetic environments without active pointer state
+          }
+        }
+
+        if (g.kind === 'pan') {
+          setIsPanning(true);
+        } else if (g.kind === 'marquee') {
+          setIsMarquee(true);
+        } else if (g.kind === 'drag') {
+          if (g.shiftKey && !g.wasSelectedAtDown) {
+            setSelectedIds((prev) => new Set([...prev, g.anchorId]));
+          } else if (!g.shiftKey && !g.wasSelectedAtDown) {
+            setSelectedIds(new Set([g.anchorId]));
+          }
+        }
+      };
+
+      const handleMove = (e: PointerEvent) => {
+        const g = gestureRef.current;
+        if (!g || e.pointerId !== g.pointerId) return;
+
+        if (!g.activated) {
+          if (!exceedsDragThreshold(e.clientX - g.startX, e.clientY - g.startY)) {
+            return;
+          }
+          activateGesture(g);
+        }
+
+        const scale = viewportRef.current.scale > 0 ? viewportRef.current.scale : 1;
+
+        if (g.kind === 'pan') {
+          g.pendingDx += e.clientX - g.lastX;
+          g.pendingDy += e.clientY - g.lastY;
+          g.lastX = e.clientX;
+          g.lastY = e.clientY;
+          scheduleFrame();
+          return;
+        }
+
+        if (g.kind === 'drag') {
+          g.dx = (e.clientX - g.startX) / scale;
+          g.dy = (e.clientY - g.startY) / scale;
+          scheduleFrame();
+          return;
+        }
+
+        if (g.kind === 'resize') {
+          const dx = (e.clientX - g.startX) / scale;
+          const dy = (e.clientY - g.startY) / scale;
+          const nextSize = computeResizedSize(g.origW, g.origH, dx, dy);
+          g.w = nextSize.w;
+          g.h = nextSize.h;
+          scheduleFrame();
+          return;
+        }
+
+        if (g.kind === 'marquee') {
+          g.curX = e.clientX;
+          g.curY = e.clientY;
+          scheduleFrame();
+        }
+      };
+
+      const handleUpOrCancel = (e: PointerEvent) => {
+        const g = gestureRef.current;
+        if (!g || e.pointerId !== g.pointerId) return;
+
+        gestureRef.current = null;
+        detachListenersRef.current?.();
+        detachListenersRef.current = null;
+        unlockInteractionUi(g);
+        if (rafRef.current !== 0) {
+          window.cancelAnimationFrame(rafRef.current);
+          rafRef.current = 0;
+        }
+
+        if (e.type === 'pointercancel') {
+          clearGestureVisuals();
+          return;
+        }
+
+        const scale = viewportRef.current.scale > 0 ? viewportRef.current.scale : 1;
+
+        if (g.kind === 'pan') {
+          if (g.activated) {
+            const finalDx = g.pendingDx + (e.clientX - g.lastX);
+            const finalDy = g.pendingDy + (e.clientY - g.lastY);
+            if (finalDx !== 0 || finalDy !== 0) {
+              onViewportChangeRef.current((prev) => panViewport(prev, finalDx, finalDy));
+            }
+          }
+          setIsPanning(false);
+          return;
+        }
+
+        if (g.kind === 'drag') {
+          setDragPreview(null);
+          if (g.activated) {
+            const finalDx = (e.clientX - g.startX) / scale;
+            const finalDy = (e.clientY - g.startY) / scale;
+            const snapped = computeGroupDragLayouts(
+              g.items,
+              finalDx,
+              finalDy,
+              activeCanvasIdRef.current,
+            );
+            const moved = snapped.some(
+              (item, idx) => item.x !== g.items[idx].origX || item.y !== g.items[idx].origY,
+            );
+            if (moved) {
+              commitBatchLayouts(snapped, { persist: true });
+            }
+          } else if (g.shiftKey) {
+            setSelectedIds((prev) => toggleWidgetSelection(prev, g.anchorId));
+          } else {
+            setSelectedIds(new Set([g.anchorId]));
+          }
+          return;
+        }
+
+        if (g.kind === 'resize') {
+          setResizingPreview(null);
+          if (g.activated) {
+            const finalDx = (e.clientX - g.startX) / scale;
+            const finalDy = (e.clientY - g.startY) / scale;
+            const { w, h } = computeResizedSize(g.origW, g.origH, finalDx, finalDy);
+            if (w !== g.origW || h !== g.origH) {
+              onLayoutChangeRef.current(
+                {
+                  canvasId: activeCanvasIdRef.current,
+                  widgetId: g.id,
+                  x: g.x,
+                  y: g.y,
+                  w,
+                  h,
+                  visible: true,
+                  zIndex: g.zIndex,
+                },
+                { persist: true },
+              );
+            }
+          }
+          return;
+        }
+
+        if (g.kind === 'marquee') {
+          setIsMarquee(false);
+          setMarqueeBox(null);
+          if (g.activated) {
+            updateMarqueeSelectionForCoords(
+              g.startX,
+              g.startY,
+              e.clientX,
+              e.clientY,
+              g.baseSelectedIds,
+              g.shiftKey,
+            );
+            setMarqueeBox(null);
+          } else if (!g.shiftKey && selectedIdsRef.current.size > 0) {
+            setSelectedIds(new Set());
+          }
+        }
+      };
+
+      window.addEventListener('pointermove', handleMove);
+      window.addEventListener('pointerup', handleUpOrCancel);
+      window.addEventListener('pointercancel', handleUpOrCancel);
+      detachListenersRef.current = () => {
+        window.removeEventListener('pointermove', handleMove);
+        window.removeEventListener('pointerup', handleUpOrCancel);
+        window.removeEventListener('pointercancel', handleUpOrCancel);
+      };
+    },
+    [
+      cancelActiveGesture,
+      clearGestureVisuals,
+      commitBatchLayouts,
+      unlockInteractionUi,
+      updateMarqueeSelectionForCoords,
+    ],
+  );
 
   // Layer 1: Global ambient & data-pulse beam Canvas (strictly On-Demand RAF -> 0 FPS when idle)
   useEffect(() => {
@@ -314,7 +805,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
       window.cancelAnimationFrame(rafId);
       ctx.clearRect(0, 0, w, h);
     };
-  }, [pulseSignal, windowHidden, bundles, viewport]);
+  }, [pulseSignal, windowHidden, visibleBundles, viewport]);
 
   const handleWheel: React.WheelEventHandler<HTMLDivElement> = (e) => {
     e.preventDefault();
@@ -349,23 +840,95 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
     onViewportChange((prev) => zoomViewportAt(prev, factor, e.clientX, e.clientY));
   };
 
-  const isInteracting = Boolean(dragging || resizing || panning);
+  const startPanGesture = (e: React.PointerEvent<Element>, captureEl: Element | null) => {
+    e.preventDefault();
+    beginGesture({
+      kind: 'pan',
+      pointerId: e.pointerId,
+      captureEl,
+      startX: e.clientX,
+      startY: e.clientY,
+      lastX: e.clientX,
+      lastY: e.clientY,
+      pendingDx: 0,
+      pendingDy: 0,
+      activated: false,
+    });
+  };
+
+  const handleRootPointerDown: React.PointerEventHandler<HTMLDivElement> = (e) => {
+    if (e.button === 1) {
+      startPanGesture(e, e.currentTarget);
+      return;
+    }
+    if (e.button !== 0) return;
+
+    if (effectiveMode === 'pan') {
+      startPanGesture(e, e.currentTarget);
+      return;
+    }
+
+    if (e.target === rootRef.current || e.target === stageRef.current) {
+      beginGesture({
+        kind: 'marquee',
+        pointerId: e.pointerId,
+        captureEl: rootRef.current,
+        startX: e.clientX,
+        startY: e.clientY,
+        curX: e.clientX,
+        curY: e.clientY,
+        shiftKey: e.shiftKey,
+        baseSelectedIds: new Set(selectedIdsRef.current),
+        activated: false,
+      });
+    }
+  };
+
+  const handleStagePointerDownCapture: React.PointerEventHandler<HTMLDivElement> = (e) => {
+    if (e.button === 1 || (effectiveMode === 'pan' && e.button === 0)) {
+      e.stopPropagation();
+      startPanGesture(e, rootRef.current);
+    }
+  };
+
+  const handleStageClickCapture: React.MouseEventHandler<HTMLDivElement> = (e) => {
+    if (effectiveMode === 'pan') {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  };
+
+  const isInteracting = Boolean(isPanning || isMarquee || dragPreview || resizingPreview);
+
+  const rootClassNames = [
+    'hybrid-canvas-root',
+    effectiveMode === 'pan' ? 'mode-pan' : 'mode-select',
+    isPanning ? 'is-panning' : '',
+    isMarquee ? 'is-marquee' : '',
+    spaceHeld ? 'is-space-pan' : '',
+    isInteracting ? 'canvas-interacting' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  const cardPointerEventsEnabled = effectiveMode === 'select' && !isInteracting;
 
   return (
     <div
-      className={`hybrid-canvas-root ${isInteracting ? 'canvas-interacting' : ''}`}
+      ref={rootRef}
+      className={rootClassNames}
+      data-canvas-mode={effectiveMode}
       onWheel={handleWheel}
-      onPointerDown={(e) => {
-        if (e.target === e.currentTarget) {
-          setPanning({ x: e.clientX, y: e.clientY });
-        }
-      }}
+      onPointerDown={handleRootPointerDown}
     >
       <canvas ref={bgCanvasRef} className="global-pulse-canvas" />
 
       <div
+        ref={stageRef}
         className="hybrid-canvas-stage"
         style={{ transform: toCssTransform(viewport) }}
+        onPointerDownCapture={handleStagePointerDownCapture}
+        onClickCapture={handleStageClickCapture}
       >
         {visibleBundles.map((bundle) => {
           const id = bundle.package.manifest.id;
@@ -373,34 +936,97 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
           const widgetState = states[id] ?? bundle.state?.state ?? EMPTY_STATE;
           const actions = bundle.package.manifest.actions ?? [];
           const hasConfig = hasConfigSchemaFields(bundle.package.manifest.configSchema);
-          const isResizingThis = resizing?.id === id;
+          const isSelected = selectedIds.has(id);
+          const isDraggingThis = Boolean(dragPreview && dragPreview.ids.has(id));
+          const isResizingThis = resizingPreview?.id === id;
+
+          const displayX = isDraggingThis && dragPreview ? layout.x + dragPreview.dx : layout.x;
+          const displayY = isDraggingThis && dragPreview ? layout.y + dragPreview.dy : layout.y;
+          const displayW = isResizingThis && resizingPreview ? resizingPreview.w : layout.w;
+          const displayH = isResizingThis && resizingPreview ? resizingPreview.h : layout.h;
 
           return (
             <div
               key={`${activeCanvasId}:${id}`}
+              ref={(node) => {
+                if (node) {
+                  cardFrameRefs.current.set(id, node);
+                } else {
+                  cardFrameRefs.current.delete(id);
+                }
+              }}
               data-widget-id={id}
-              className={`widget-frame ${dragging?.id === id ? 'dragging' : ''} ${isResizingThis ? 'widget-frame-resizing' : ''}`}
+              data-selected={isSelected ? 'true' : 'false'}
+              className={[
+                'widget-frame',
+                isSelected ? 'widget-frame-selected' : '',
+                isDraggingThis ? 'dragging' : '',
+                isResizingThis ? 'widget-frame-resizing' : '',
+              ]
+                .filter(Boolean)
+                .join(' ')}
               style={{
-                left: layout.x,
-                top: layout.y,
-                width: layout.w,
+                left: displayX,
+                top: displayY,
+                width: displayW,
                 zIndex: layout.zIndex,
+              }}
+              onPointerDown={(e) => {
+                if (
+                  effectiveMode === 'select' &&
+                  e.button === 0 &&
+                  e.shiftKey &&
+                  !isInteractiveElement(e.target)
+                ) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setSelectedIds((prev) => toggleWidgetSelection(prev, id));
+                }
               }}
             >
               <div
                 className="widget-drag-bar"
                 onPointerDown={(e) => {
+                  if (effectiveMode !== 'select' || e.button !== 0) return;
                   e.stopPropagation();
-                  pendingLayoutRef.current = layout;
-                  setDragging({
-                    id,
+
+                  const wasSelected = selectedIdsRef.current.has(id);
+                  if (!e.shiftKey && !wasSelected) {
+                    setSelectedIds(new Set([id]));
+                  }
+
+                  const dragIds = new Set<string>();
+                  if (wasSelected || e.shiftKey) {
+                    for (const sid of selectedIdsRef.current) {
+                      dragIds.add(sid);
+                    }
+                  }
+                  dragIds.add(id);
+
+                  const items: DragItemSnapshot[] = visibleBundlesRef.current
+                    .filter((b) => dragIds.has(b.package.manifest.id))
+                    .map((b) => ({
+                      widgetId: b.package.manifest.id,
+                      origX: b.layout.x,
+                      origY: b.layout.y,
+                      w: b.layout.w,
+                      h: b.layout.h,
+                      zIndex: b.layout.zIndex,
+                    }));
+
+                  beginGesture({
+                    kind: 'drag',
+                    pointerId: e.pointerId,
+                    captureEl: e.currentTarget,
                     startX: e.clientX,
                     startY: e.clientY,
-                    origX: layout.x,
-                    origY: layout.y,
-                    w: layout.w,
-                    h: layout.h,
-                    zIndex: layout.zIndex,
+                    anchorId: id,
+                    shiftKey: e.shiftKey,
+                    wasSelectedAtDown: wasSelected,
+                    items,
+                    dx: 0,
+                    dy: 0,
+                    activated: false,
                   });
                 }}
               >
@@ -463,17 +1089,18 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
                 </div>
               </div>
 
-              <div className="widget-content" style={{ width: layout.w, height: layout.h }}>
+              <div className="widget-content" style={{ width: displayW, height: displayH }}>
                 {bundle.package.manifest.renderer === 'canvas-worker' ? (
                   <CanvasCard
                     widgetId={id}
                     code={bundle.package.viewJs ?? ''}
-                    width={layout.w}
-                    height={layout.h}
+                    width={displayW}
+                    height={displayH}
                     state={widgetState}
                     tokens={tokens}
                     windowHidden={windowHidden}
                     lowPower={lowPower}
+                    pointerEventsEnabled={cardPointerEventsEnabled}
                     onPointerAction={(actionId) => {
                       const action = actions.find((a) => a.id === actionId);
                       if (action) {
@@ -486,8 +1113,8 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
                     widgetId={id}
                     title={bundle.package.manifest.name}
                     html={resolvePackageHtml(bundle.package)}
-                    width={layout.w}
-                    height={layout.h}
+                    width={displayW}
+                    height={displayH}
                     state={widgetState}
                     tokens={tokens}
                     actions={actions}
@@ -536,7 +1163,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
 
               {isResizingThis && (
                 <div className="widget-resize-pill">
-                  {layout.w} × {layout.h}
+                  {displayW} × {displayH}
                 </div>
               )}
 
@@ -546,18 +1173,24 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
                 title="拖拽调整卡片尺寸（20px 网格吸附）"
                 className="widget-resize-handle"
                 onPointerDown={(e) => {
+                  if (effectiveMode !== 'select' || e.button !== 0) return;
                   e.stopPropagation();
                   e.preventDefault();
-                  pendingLayoutRef.current = layout;
-                  setResizing({
-                    id,
+                  beginGesture({
+                    kind: 'resize',
+                    pointerId: e.pointerId,
+                    captureEl: e.currentTarget,
                     startX: e.clientX,
                     startY: e.clientY,
+                    id,
                     origW: layout.w,
                     origH: layout.h,
                     x: layout.x,
                     y: layout.y,
                     zIndex: layout.zIndex,
+                    w: layout.w,
+                    h: layout.h,
+                    activated: false,
                   });
                 }}
               />
@@ -565,6 +1198,19 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
           );
         })}
       </div>
+
+      {marqueeBox && (
+        <div
+          className="canvas-marquee-box"
+          aria-hidden="true"
+          style={{
+            left: marqueeBox.x,
+            top: marqueeBox.y,
+            width: marqueeBox.w,
+            height: marqueeBox.h,
+          }}
+        />
+      )}
 
       {visibleBundles.length === 0 && (
         <div className="canvas-empty-hint">

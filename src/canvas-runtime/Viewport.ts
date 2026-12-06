@@ -38,7 +38,8 @@ export function zoomViewportAt(
 }
 
 export function snapToGrid(value: number, grid = GRID_SIZE): number {
-  return Math.round(value / grid) * grid;
+  const snapped = Math.round(value / grid) * grid;
+  return snapped === 0 ? 0 : snapped;
 }
 
 export function computeResizedSize(
