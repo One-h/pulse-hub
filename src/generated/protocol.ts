@@ -12,10 +12,13 @@ export interface DataSourceSpec {
   type: string;
   url?: string;
   method?: string;
-  intervalSec: number;
+  intervalSec?: number;
+  intervalMs?: number | null;
   topic: string;
   headers?: Record<string, string>;
   metrics?: string[];
+  engines?: string[];
+  staleTtlSec?: number | null;
   command?: string | null;
   args?: string[];
   priority?: string | null;
