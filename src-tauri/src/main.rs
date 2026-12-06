@@ -60,6 +60,7 @@ fn main() {
             commands::save_layout,
             commands::auto_layout_canvas,
             commands::install_widget_package,
+            commands::get_recent_topic_events,
             commands::export_widget_package,
             commands::set_window_hidden,
             commands::set_secret,

@@ -160,7 +160,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     if (!pendingBytes || !runtime) return;
     setBusy(true);
     try {
-      await invoke('import_widget_zip', { bytes: pendingBytes });
+      await invoke('import_widget_zip', {
+        bytes: pendingBytes,
+        canvasId: desktopSettings.activeCanvasId,
+      });
       setPendingBytes(null);
       setPreviewPkg(null);
       onWidgetInstalled();
