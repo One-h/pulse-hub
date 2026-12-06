@@ -25,30 +25,7 @@ pub fn get_runtime_info(ctx: State<'_, AppContext>) -> RuntimeInfo {
 
 #[tauri::command]
 pub fn get_desktop_state(ctx: State<'_, AppContext>) -> DesktopStateDto {
-    let settings = desktop::load_or_default_settings(&ctx);
-    let (hotkey_registered, hotkey_error) = ctx
-        .hotkey_status
-        .lock()
-        .map(|g| (g.registered, g.error.clone()))
-        .unwrap_or((false, None));
-    let edge_hotkeys = ctx
-        .edge_hotkey_statuses
-        .lock()
-        .map(|g| g.clone())
-        .unwrap_or_default();
-    let active_edge = ctx
-        .presentation
-        .lock()
-        .ok()
-        .and_then(|g| g.mode.active_edge());
-    DesktopStateDto {
-        settings,
-        hotkey_registered,
-        hotkey_error,
-        edge_hotkeys,
-        active_edge,
-        window_hidden: ctx.bus.is_window_hidden(),
-    }
+    desktop::build_desktop_state(&ctx)
 }
 
 #[tauri::command]
@@ -67,6 +44,17 @@ pub fn toggle_window_visibility(app: AppHandle) {
 #[tauri::command]
 pub fn summon_edge(app: AppHandle, edge: Option<EdgeDirection>) {
     desktop::summon_edge_with_options(&app, edge, false);
+}
+
+#[tauri::command]
+pub fn resize_edge_drawer(
+    app: AppHandle,
+    edge: EdgeDirection,
+    size_px: Option<f64>,
+    size_percent: Option<u8>,
+    persist: Option<bool>,
+) -> Result<desktop::EdgeDrawerResizeDto, String> {
+    desktop::resize_active_edge_drawer(&app, edge, size_px, size_percent, persist.unwrap_or(false))
 }
 
 #[tauri::command]
@@ -375,12 +363,8 @@ pub fn export_widget_package(
 }
 
 #[tauri::command]
-pub fn set_window_hidden(app: AppHandle, ctx: State<'_, AppContext>, hidden: bool) {
-    let changed = ctx.bus.is_window_hidden() != hidden;
-    ctx.bus.set_window_hidden(hidden);
-    if changed {
-        desktop::refresh_tray_menu(&app);
-    }
+pub fn set_window_hidden(app: AppHandle, hidden: bool) {
+    desktop::sync_window_hidden(&app, hidden, false);
 }
 
 #[tauri::command]

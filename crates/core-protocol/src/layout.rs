@@ -1,10 +1,14 @@
+pub use widget_pkg::{
+    compute_card_chrome, compute_rendered_box, compute_rendered_layout_entry, CanvasGeometry,
+    CardChromeMetrics, RenderedBox, RenderedLayoutEntry, CARD_FRAME_BORDER_PX, CARD_HEADER_HEIGHT,
+    DEFAULT_ACTION_BAR_HEIGHT,
+};
 use widget_pkg::{CanvasLayoutItem, WidgetPackage, DEFAULT_CANVAS_ID};
 
-pub const DEFAULT_ORIGIN_X: f64 = 60.0;
-pub const DEFAULT_ORIGIN_Y: f64 = 80.0;
-pub const DEFAULT_GAP: f64 = 24.0;
-pub const CARD_HEADER_HEIGHT: f64 = 30.0;
-pub const GRID_SNAP: f64 = 20.0;
+pub const DEFAULT_ORIGIN_X: f64 = widget_pkg::CANVAS_DEFAULT_ORIGIN_X;
+pub const DEFAULT_ORIGIN_Y: f64 = widget_pkg::CANVAS_DEFAULT_ORIGIN_Y;
+pub const DEFAULT_GAP: f64 = widget_pkg::CANVAS_RECOMMENDED_GAP;
+pub const GRID_SNAP: f64 = widget_pkg::CANVAS_GRID_SNAP;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AutoLayoutStrategy {
@@ -33,6 +37,15 @@ impl AutoLayoutStrategy {
 
 fn snap(v: f64) -> f64 {
     (v / GRID_SNAP).round() * GRID_SNAP
+}
+
+fn snap_after(raw: f64, min_pos: f64) -> f64 {
+    let snapped = snap(raw);
+    if snapped < min_pos {
+        (min_pos / GRID_SNAP).ceil() * GRID_SNAP
+    } else {
+        snapped
+    }
 }
 
 /// Deterministically compute non-overlapping, grid-snapped canvas positions for all widgets.
@@ -72,22 +85,33 @@ fn layout_grid(widgets: &[WidgetPackage], cols: usize, gap: f64) -> Vec<CanvasLa
     for (idx, pkg) in widgets.iter().enumerate() {
         let c = idx % cols;
         let r = idx / cols;
-        col_widths[c] = col_widths[c].max(f64::from(pkg.manifest.default_size.w));
+        let chrome = compute_card_chrome(Some(pkg));
+        col_widths[c] =
+            col_widths[c].max(f64::from(pkg.manifest.default_size.w) + chrome.border_px);
         row_heights[r] =
-            row_heights[r].max(f64::from(pkg.manifest.default_size.h) + CARD_HEADER_HEIGHT);
+            row_heights[r].max(f64::from(pkg.manifest.default_size.h) + chrome.total_height());
+    }
+
+    let mut col_x = vec![DEFAULT_ORIGIN_X; cols];
+    for c in 1..cols {
+        let prev_end = col_x[c - 1] + col_widths[c - 1];
+        col_x[c] = snap_after(prev_end + gap, prev_end);
+    }
+
+    let mut row_y = vec![DEFAULT_ORIGIN_Y; rows];
+    for r in 1..rows {
+        let prev_end = row_y[r - 1] + row_heights[r - 1];
+        row_y[r] = snap_after(prev_end + gap, prev_end);
     }
 
     for (idx, pkg) in widgets.iter().enumerate() {
         let c = idx % cols;
         let r = idx / cols;
-        let x: f64 = DEFAULT_ORIGIN_X + col_widths[..c].iter().sum::<f64>() + (c as f64) * gap;
-        let y: f64 = DEFAULT_ORIGIN_Y + row_heights[..r].iter().sum::<f64>() + (r as f64) * gap;
-
         out.push(CanvasLayoutItem {
             canvas_id: DEFAULT_CANVAS_ID.into(),
             widget_id: pkg.manifest.id.clone(),
-            x: snap(x),
-            y: snap(y),
+            x: col_x[c],
+            y: row_y[r],
             w: pkg.manifest.default_size.w,
             h: pkg.manifest.default_size.h,
             visible: true,
@@ -101,20 +125,21 @@ fn layout_masonry(widgets: &[WidgetPackage], cols: usize, gap: f64) -> Vec<Canva
     let mut out = Vec::with_capacity(widgets.len());
     let max_w = widgets
         .iter()
-        .map(|p| f64::from(p.manifest.default_size.w))
-        .fold(320.0_f64, f64::max);
-    let col_step = snap(max_w + gap);
-    let mut col_y = vec![DEFAULT_ORIGIN_Y; cols];
+        .map(|p| f64::from(p.manifest.default_size.w) + CARD_FRAME_BORDER_PX)
+        .fold(320.0_f64 + CARD_FRAME_BORDER_PX, f64::max);
+    let col_step = snap_after(max_w + gap, max_w);
+    // Track (next_raw_y, min_non_overlapping_y) per column so grid snapping never overlaps.
+    let mut col_state = vec![(DEFAULT_ORIGIN_Y, DEFAULT_ORIGIN_Y); cols];
 
     for (idx, pkg) in widgets.iter().enumerate() {
-        let (target_col, &min_y) = col_y
+        let (target_col, &(next_raw_y, min_y)) = col_state
             .iter()
             .enumerate()
-            .min_by(|a, b| a.1.total_cmp(b.1))
-            .unwrap_or((0, &DEFAULT_ORIGIN_Y));
+            .min_by(|a, b| a.1 .0.total_cmp(&b.1 .0))
+            .unwrap_or((0, &(DEFAULT_ORIGIN_Y, DEFAULT_ORIGIN_Y)));
 
         let x = snap(DEFAULT_ORIGIN_X + (target_col as f64) * col_step);
-        let y = snap(min_y);
+        let y = snap_after(next_raw_y, min_y);
         out.push(CanvasLayoutItem {
             canvas_id: DEFAULT_CANVAS_ID.into(),
             widget_id: pkg.manifest.id.clone(),
@@ -125,7 +150,9 @@ fn layout_masonry(widgets: &[WidgetPackage], cols: usize, gap: f64) -> Vec<Canva
             visible: true,
             z_index: (idx + 1) as i32,
         });
-        col_y[target_col] = y + f64::from(pkg.manifest.default_size.h) + CARD_HEADER_HEIGHT + gap;
+        let chrome = compute_card_chrome(Some(pkg));
+        let outer_bottom = y + f64::from(pkg.manifest.default_size.h) + chrome.total_height();
+        col_state[target_col] = (outer_bottom + gap, outer_bottom);
     }
     out
 }
@@ -147,10 +174,12 @@ fn layout_focus(widgets: &[WidgetPackage], gap: f64) -> Vec<CanvasLayoutItem> {
         z_index: 1,
     });
 
-    let side_x = snap(DEFAULT_ORIGIN_X + f64::from(primary_w) + gap);
+    let primary_right = DEFAULT_ORIGIN_X + f64::from(primary_w) + CARD_FRAME_BORDER_PX;
+    let side_x = snap_after(primary_right + gap, primary_right);
     let mut cur_y = DEFAULT_ORIGIN_Y;
+    let mut min_y = DEFAULT_ORIGIN_Y;
     for (idx, pkg) in widgets.iter().enumerate().skip(1) {
-        let y = snap(cur_y);
+        let y = snap_after(cur_y, min_y);
         out.push(CanvasLayoutItem {
             canvas_id: DEFAULT_CANVAS_ID.into(),
             widget_id: pkg.manifest.id.clone(),
@@ -161,7 +190,10 @@ fn layout_focus(widgets: &[WidgetPackage], gap: f64) -> Vec<CanvasLayoutItem> {
             visible: true,
             z_index: (idx + 1) as i32,
         });
-        cur_y = y + f64::from(pkg.manifest.default_size.h) + CARD_HEADER_HEIGHT + gap;
+        let chrome = compute_card_chrome(Some(pkg));
+        let outer_bottom = y + f64::from(pkg.manifest.default_size.h) + chrome.total_height();
+        min_y = outer_bottom;
+        cur_y = outer_bottom + gap;
     }
     out
 }

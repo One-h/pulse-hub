@@ -23,6 +23,8 @@ interface InitMsg {
   dpr: number;
   state: Record<string, unknown>;
   tokens: DesignTokens;
+  hidden?: boolean;
+  lowPower?: boolean;
 }
 
 interface TokensMsg {
@@ -156,12 +158,41 @@ const budget = new FrameBudgetController();
 let rafHandle: number | null = null;
 let lastFrameTs = 0;
 let lowPowerMode = false;
+let hasRenderedFrame = false;
+let needsSnapshotRedraw = false;
 
 function scheduleLoop(): void {
   if (rafHandle !== null || !budget.shouldScheduleNextFrame()) {
     return;
   }
   rafHandle = self.requestAnimationFrame(tick);
+}
+
+function renderSingleFrame(elapsedMs: number): boolean {
+  if (!ctx || !renderFn) return false;
+  const t0 = performance.now();
+  let needsNext = false;
+  try {
+    needsNext = Boolean(renderFn(ctx, currentState, elapsedMs, snapshotMeta()));
+  } catch (err) {
+    self.postMessage({
+      type: 'error',
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return false;
+  }
+  hasRenderedFrame = true;
+  needsSnapshotRedraw = false;
+  const durationMs = performance.now() - t0;
+
+  const snap = budget.recordFrame(durationMs, needsNext);
+  self.postMessage({
+    type: 'metrics',
+    fps: snap.fpsTier,
+    durationMs,
+    warning: snap.performanceWarning,
+  });
+  return true;
 }
 
 function tick(now: number): void {
@@ -172,33 +203,16 @@ function tick(now: number): void {
 
   const baseMinInterval = budget.getMinFrameIntervalMs();
   const minInterval = lowPowerMode ? Math.max(baseMinInterval, 1000 / 15) : baseMinInterval;
-  const elapsed = lastFrameTs === 0 ? 16.6 : now - lastFrameTs;
+  const elapsed = lastFrameTs === 0 ? 16.6 : Math.max(1, now - lastFrameTs);
   if (lastFrameTs !== 0 && elapsed < minInterval * 0.9) {
     scheduleLoop();
     return;
   }
 
-  const t0 = performance.now();
-  let needsNext = false;
-  try {
-    needsNext = Boolean(renderFn(ctx, currentState, elapsed, snapshotMeta()));
-  } catch (err) {
-    self.postMessage({
-      type: 'error',
-      error: err instanceof Error ? err.message : String(err),
-    });
+  lastFrameTs = now;
+  if (!renderSingleFrame(elapsed)) {
     return;
   }
-  const durationMs = performance.now() - t0;
-  lastFrameTs = now;
-
-  const snap = budget.recordFrame(durationMs, needsNext);
-  self.postMessage({
-    type: 'metrics',
-    fps: snap.fpsTier,
-    durationMs,
-    warning: snap.performanceWarning,
-  });
 
   if (budget.shouldScheduleNextFrame()) {
     scheduleLoop();
@@ -214,8 +228,20 @@ self.onmessage = (ev: MessageEvent<InboundMsg>) => {
 
   if (msg.type === 'snapshot') {
     if (offscreenCanvas && typeof offscreenCanvas.transferToImageBitmap === 'function') {
-      const bitmap = offscreenCanvas.transferToImageBitmap();
-      self.postMessage({ type: 'snapshot', bitmap }, [bitmap]);
+      try {
+        if ((!hasRenderedFrame || needsSnapshotRedraw) && ctx && renderFn) {
+          renderFn(ctx, currentState, 16.6, snapshotMeta());
+          hasRenderedFrame = true;
+          needsSnapshotRedraw = false;
+        }
+        const bitmap = offscreenCanvas.transferToImageBitmap();
+        needsSnapshotRedraw = true;
+        self.postMessage({ type: 'snapshot', bitmap }, [bitmap]);
+      } catch {
+        self.postMessage({ type: 'snapshot-failed' });
+      }
+    } else {
+      self.postMessage({ type: 'snapshot-failed' });
     }
     return;
   }
@@ -268,6 +294,10 @@ self.onmessage = (ev: MessageEvent<InboundMsg>) => {
 
   if (msg.type === 'init') {
     try {
+      if (rafHandle !== null) {
+        self.cancelAnimationFrame(rafHandle);
+        rafHandle = null;
+      }
       offscreenCanvas = msg.canvas;
       meta = {
         ...meta,
@@ -285,9 +315,15 @@ self.onmessage = (ev: MessageEvent<InboundMsg>) => {
       renderFn = compiled.render;
       onPointerFn = compiled.onPointer;
       compiled.setup?.(ctx, currentState, snapshotMeta());
+      budget.setWindowHidden(Boolean(msg.hidden));
+      lowPowerMode = Boolean(msg.lowPower);
       budget.wake();
       lastFrameTs = 0;
-      scheduleLoop();
+      hasRenderedFrame = false;
+      needsSnapshotRedraw = false;
+      if (budget.shouldScheduleNextFrame() && renderSingleFrame(16.6) && budget.shouldScheduleNextFrame()) {
+        scheduleLoop();
+      }
     } catch (err) {
       self.postMessage({
         type: 'error',
@@ -385,11 +421,19 @@ self.onmessage = (ev: MessageEvent<InboundMsg>) => {
     if (typeof msg.lowPower === 'boolean') {
       lowPowerMode = msg.lowPower;
     }
-    if (msg.hidden && rafHandle !== null) {
-      self.cancelAnimationFrame(rafHandle);
-      rafHandle = null;
-    } else if (!msg.hidden && budget.shouldScheduleNextFrame()) {
-      scheduleLoop();
+    if (msg.hidden) {
+      if (rafHandle !== null) {
+        self.cancelAnimationFrame(rafHandle);
+        rafHandle = null;
+      }
+    } else if (ctx && renderFn) {
+      if (!hasRenderedFrame || needsSnapshotRedraw) {
+        budget.wake();
+      }
+      if (budget.shouldScheduleNextFrame()) {
+        lastFrameTs = 0;
+        scheduleLoop();
+      }
     }
   }
 };

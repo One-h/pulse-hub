@@ -28,7 +28,13 @@ export function buildPreviewStarterBundles(canvasId = 'default'): WidgetBundleDt
               visible: true,
               zIndex: 2,
             }
-          : computeNextWidgetLayout(bundles, entry.id, entry.package.manifest.defaultSize, canvasId);
+          : computeNextWidgetLayout(
+              bundles,
+              entry.id,
+              entry.package.manifest.defaultSize,
+              canvasId,
+              entry.package.manifest.actions.length > 0,
+            );
     bundles.push({
       package: entry.package,
       state: null,

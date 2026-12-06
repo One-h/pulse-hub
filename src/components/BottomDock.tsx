@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { AutoLayoutStrategy } from '../canvas-runtime/AutoLayout';
+import type { CanvasInteractionMode } from '../canvas-runtime/canvasInteraction';
 import { isLayoutVisibleOnCanvas } from '../canvas-runtime/canvasSync';
 import { zoomViewportAt, type ViewportState } from '../canvas-runtime/Viewport';
 import type {
@@ -23,8 +24,31 @@ const LAYOUT_OPTIONS: ReadonlyArray<{
   { id: 'focus', label: '聚焦', hint: '主卡突出展示' },
 ];
 
+const SelectIcon: React.FC = () => (
+  <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <path
+      d="M3.2 2.2L12.8 8.3L8.3 9.4L10.6 13.4L8.9 14.3L6.6 10.3L3.5 12.8L3.2 2.2Z"
+      fill="currentColor"
+    />
+  </svg>
+);
+
+const HandIcon: React.FC = () => (
+  <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <path
+      d="M6.2 7.5V3.1C6.2 2.5 6.7 2 7.2 2C7.8 2 8.2 2.5 8.2 3.1V6.8M8.2 6.8V2.5C8.2 1.9 8.7 1.5 9.2 1.5C9.8 1.5 10.2 1.9 10.2 2.5V6.8M10.2 6.8V3.4C10.2 2.8 10.7 2.4 11.2 2.4C11.8 2.4 12.2 2.8 12.2 3.4V8.9C12.2 11.8 10.2 14 7.5 14C5.4 14 4 12.7 3.1 10.7L2.2 8.5C1.9 7.9 2.2 7.2 2.8 7C3.3 6.8 3.9 7 4.2 7.5L5.2 9.1V4.5C5.2 3.9 5.7 3.5 6.2 3.5"
+      stroke="currentColor"
+      strokeWidth="1.35"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
 interface BottomDockProps {
   viewport: ViewportState;
+  effectiveMode: CanvasInteractionMode;
+  selectedCount: number;
   canvases: CanvasInfo[];
   activeCanvasId: string;
   activeEdge?: EdgeDirection | null;
@@ -32,6 +56,7 @@ interface BottomDockProps {
   bundles: WidgetBundleDto[];
   galleryBusyId: string | null;
   onViewportChange: React.Dispatch<React.SetStateAction<ViewportState>>;
+  onChangeToolMode: (mode: CanvasInteractionMode) => void;
   onResetViewport: () => void;
   onAutoLayout: (strategy: AutoLayoutStrategy) => void;
   onSelectCanvas: (canvasId: string) => void;
@@ -46,6 +71,8 @@ interface BottomDockProps {
 
 export const BottomDock: React.FC<BottomDockProps> = ({
   viewport,
+  effectiveMode,
+  selectedCount,
   canvases,
   activeCanvasId,
   activeEdge = null,
@@ -53,6 +80,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
   bundles,
   galleryBusyId,
   onViewportChange,
+  onChangeToolMode,
   onResetViewport,
   onAutoLayout,
   onSelectCanvas,
@@ -150,6 +178,41 @@ export const BottomDock: React.FC<BottomDockProps> = ({
           </div>
         )}
 
+        <div className="canvas-mode-group" role="group" aria-label="画布交互模式">
+          <button
+            type="button"
+            data-canvas-mode-btn="select"
+            aria-pressed={effectiveMode === 'select'}
+            className={`zoom-btn mode-btn ${effectiveMode === 'select' ? 'active' : ''}`}
+            title="选择模式 (V)：选择卡片文字、框选与成组拖动（按住 Space 临时平移）"
+            onClick={(e) => {
+              e.currentTarget.blur();
+              onChangeToolMode('select');
+            }}
+          >
+            <SelectIcon />
+            <span>选择</span>
+            <kbd>V</kbd>
+          </button>
+          <button
+            type="button"
+            data-canvas-mode-btn="pan"
+            aria-pressed={effectiveMode === 'pan'}
+            className={`zoom-btn mode-btn ${effectiveMode === 'pan' ? 'active' : ''}`}
+            title="抓手模式 (H)：点击画布或卡片任意位置直接平移"
+            onClick={(e) => {
+              e.currentTarget.blur();
+              onChangeToolMode('pan');
+            }}
+          >
+            <HandIcon />
+            <span>抓手</span>
+            <kbd>H</kbd>
+          </button>
+        </div>
+
+        <span className="zoom-sep" />
+
         <button
           type="button"
           className="zoom-btn"
@@ -199,10 +262,31 @@ export const BottomDock: React.FC<BottomDockProps> = ({
             ▾
           </span>
         </button>
+        {selectedCount > 0 && (
+          <>
+            <span className="zoom-sep" />
+            <span className="dock-selection-pill" data-testid="selection-status">
+              已选 {selectedCount}
+            </span>
+          </>
+        )}
         {activeEdge && edgeAutoAdapt && (
           <>
             <span className="zoom-sep" />
-            <span className="zoom-edge-badge">
+            <span
+              className="zoom-edge-badge"
+              data-testid="edge-adapted-badge"
+              title={
+                activeEdge === 'left' || activeEdge === 'right'
+                  ? '单列适配模式：直接滚轮上下滚动适配列表；按住 ⌘/Ctrl + 滚轮（或双指捏合）缩放画布'
+                  : '横排适配模式：直接滚轮左右滚动适配列表；按住 ⌘/Ctrl + 滚轮（或双指捏合）缩放画布'
+              }
+              aria-label={
+                activeEdge === 'left' || activeEdge === 'right'
+                  ? '单列适配模式：直接滚轮上下滚动适配列表；按住 ⌘/Ctrl + 滚轮（或双指捏合）缩放画布'
+                  : '横排适配模式：直接滚轮左右滚动适配列表；按住 ⌘/Ctrl + 滚轮（或双指捏合）缩放画布'
+              }
+            >
               {activeEdge === 'left' || activeEdge === 'right' ? '单列适配' : '横排适配'}
             </span>
           </>
