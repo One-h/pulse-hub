@@ -14,6 +14,12 @@ pub enum IntervalSpec {
     Template(String),
 }
 
+impl Default for IntervalSpec {
+    fn default() -> Self {
+        Self::Seconds(0)
+    }
+}
+
 impl From<u64> for IntervalSpec {
     fn from(value: u64) -> Self {
         Self::Seconds(value)
@@ -195,6 +201,33 @@ pub fn validate_single_config_template(input: &str) -> Result<String, WidgetPkgE
     Err(WidgetPkgError::InvalidManifest(format!(
         "expected a single {{{{config:<key>}}}} placeholder, got '{input}'"
     )))
+}
+
+/// Validate a declarative `intervalSec` (`Seconds` >= 1 or non-secret `{{config:<key>}}` template).
+pub fn validate_source_interval_spec(
+    schema: &Value,
+    source_id: &str,
+    interval: &IntervalSpec,
+) -> Result<(), WidgetPkgError> {
+    match interval {
+        IntervalSpec::Seconds(sec) => {
+            if *sec == 0 {
+                return Err(WidgetPkgError::InvalidManifest(format!(
+                    "source '{source_id}' intervalSec must be >= 1"
+                )));
+            }
+            Ok(())
+        }
+        IntervalSpec::Template(raw) => {
+            let key = validate_single_config_template(raw)?;
+            if is_secret_config_field(schema, &key) {
+                return Err(WidgetPkgError::InvalidManifest(format!(
+                    "source '{source_id}' intervalSec cannot reference secret field '{key}'"
+                )));
+            }
+            Ok(())
+        }
+    }
 }
 
 /// Statically validate that a URL (optionally containing `{{config:...}}` in path or query)

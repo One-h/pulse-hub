@@ -1742,6 +1742,18 @@ export const App: React.FC<AppProps> = ({
           ts: now,
           source: 'preview:push',
         },
+        {
+          topic: 'agent.tasks.push',
+          payload: {
+            engine: val >= 60 ? 'opencode' : 'claude',
+            sessionId: 'preview-sim-1',
+            status: val >= 55 ? 'waiting' : 'running',
+            label: val >= 55 ? 'Approve simulated diff' : 'Running preview check',
+            updatedAt: now,
+          },
+          ts: now,
+          source: 'preview:push',
+        },
       ];
       await dispatchEventsToWidgets(events, bundles, false);
       showToast('已发送测试 Push 事件（预览模式）');

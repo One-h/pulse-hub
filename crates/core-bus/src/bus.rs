@@ -1,3 +1,7 @@
+use crate::agent_monitor::{
+    collect_agent_snapshot, collect_process_snapshot, AgentMonitorRegistry, AgentMonitorSnapshot,
+    AgentTaskState, ProbeRoots, AGENT_PUSH_TOPIC,
+};
 use crate::error::BusError;
 use crate::proxy::NetworkProxy;
 use crate::store::StateStore;
@@ -18,8 +22,9 @@ use uuid::Uuid;
 use widget_pkg::{
     is_secret_config_field, missing_required_config_keys, parse_template_tokens,
     resolve_command_args, resolve_effective_config, resolve_source_interval_sec,
-    resolve_source_url, validate_config_values, validate_local_command, BusEvent,
+    resolve_source_url, validate_config_values, validate_local_command, BusEvent, DataSourceSpec,
     SandboxVerifyRequest, TemplateToken, WidgetConfigRecord, WidgetPackage, WidgetVerifyResult,
+    MIN_AGENT_MONITOR_INTERVAL_MS,
 };
 
 const MAX_SAMPLES_PER_TOPIC: usize = 20;
@@ -184,6 +189,9 @@ pub struct EventBus {
     poll_handles: Arc<RwLock<HashMap<String, Vec<JoinHandle<()>>>>>,
     runtime_handle: Arc<RwLock<Option<Handle>>>,
     verify_broker: Arc<SandboxVerifyBroker>,
+    agent_registry: Arc<RwLock<AgentMonitorRegistry>>,
+    agent_notify: Arc<Notify>,
+    probe_roots_override: Arc<RwLock<Option<ProbeRoots>>>,
 }
 
 impl EventBus {
@@ -211,6 +219,9 @@ impl EventBus {
             poll_handles: Arc::new(RwLock::new(HashMap::new())),
             runtime_handle: Arc::new(RwLock::new(handle)),
             verify_broker: Arc::new(SandboxVerifyBroker::new()),
+            agent_registry: Arc::new(RwLock::new(AgentMonitorRegistry::default())),
+            agent_notify: Arc::new(Notify::new()),
+            probe_roots_override: Arc::new(RwLock::new(None)),
         }
     }
 
@@ -243,6 +254,55 @@ impl EventBus {
 
     pub fn verify_broker(&self) -> &Arc<SandboxVerifyBroker> {
         &self.verify_broker
+    }
+
+    pub fn set_agent_probe_roots_for_test(&self, roots: Option<ProbeRoots>) {
+        if let Ok(mut guard) = self.probe_roots_override.write() {
+            *guard = roots;
+        }
+    }
+
+    pub fn update_in_app_acp_session(
+        &self,
+        engine_hint: &str,
+        session_id: &str,
+        status: AgentTaskState,
+        label: Option<&str>,
+    ) {
+        if let Ok(mut guard) = self.agent_registry.write() {
+            guard.update_in_app_acp(engine_hint, session_id, status, label, Self::now_ms());
+        }
+        self.agent_notify.notify_waiters();
+    }
+
+    pub fn clear_in_app_acp_sessions(&self) {
+        if let Ok(mut guard) = self.agent_registry.write() {
+            guard.clear_in_app_acp();
+        }
+        self.agent_notify.notify_waiters();
+    }
+
+    pub fn collect_agent_monitor_snapshot(
+        &self,
+        engines: &[String],
+        stale_ttl_sec: Option<u64>,
+    ) -> AgentMonitorSnapshot {
+        let custom_roots = self
+            .probe_roots_override
+            .read()
+            .ok()
+            .and_then(|g| g.clone());
+        let (roots, procs) = match custom_roots {
+            Some(r) => (r, Default::default()),
+            None => (ProbeRoots::detect_from_system(), collect_process_snapshot()),
+        };
+        let now_ms = Self::now_ms();
+        if let Ok(mut reg) = self.agent_registry.write() {
+            collect_agent_snapshot(&mut reg, engines, stale_ttl_sec, &roots, &procs, now_ms)
+        } else {
+            let mut empty = AgentMonitorRegistry::default();
+            collect_agent_snapshot(&mut empty, engines, stale_ttl_sec, &roots, &procs, now_ms)
+        }
     }
 
     pub async fn verify_in_frontend(
@@ -313,6 +373,14 @@ impl EventBus {
             ts: Self::now_ms(),
             source: source.into(),
         };
+
+        if event.topic == AGENT_PUSH_TOPIC {
+            if let Ok(mut reg) = self.agent_registry.write() {
+                if reg.ingest_push_value(&event.payload, event.ts) {
+                    self.agent_notify.notify_waiters();
+                }
+            }
+        }
 
         if let Ok(mut guard) = self.samples.write() {
             let queue = guard.entry(event.topic.clone()).or_default();
@@ -457,14 +525,13 @@ impl EventBus {
             return Ok(());
         }
 
-        let mut handles = Vec::new();
-        for src in &pkg.manifest.sources {
-            let interval_secs = match resolve_source_interval_sec(
+        let resolve_interval_secs = |src: &DataSourceSpec| -> Option<u64> {
+            match resolve_source_interval_sec(
                 &src.interval_sec,
                 &pkg.manifest.config_schema,
                 &effective_config,
             ) {
-                Ok(secs) => secs.max(1),
+                Ok(secs) => Some(secs.max(1)),
                 Err(err) => {
                     warn!(
                         widget_id = %pkg.manifest.id,
@@ -472,16 +539,22 @@ impl EventBus {
                         error = %err,
                         "skipping source because intervalSec template could not be resolved"
                     );
-                    continue;
+                    None
                 }
-            };
+            }
+        };
 
+        let mut handles = Vec::new();
+        for src in &pkg.manifest.sources {
             let bus = self.clone();
             let source = src.clone();
             let widget_id = pkg.manifest.id.clone();
 
             match src.source_type.as_str() {
                 "http_poll" => {
+                    let Some(interval_secs) = resolve_interval_secs(src) else {
+                        continue;
+                    };
                     let permissions = pkg.manifest.permissions.clone();
                     let config_schema = pkg.manifest.config_schema.clone();
                     let config_snapshot = effective_config.clone();
@@ -618,6 +691,9 @@ impl EventBus {
                     handles.push(handle);
                 }
                 "system_metrics" => {
+                    let Some(interval_secs) = resolve_interval_secs(src) else {
+                        continue;
+                    };
                     let handle = self.spawn_source(async move {
                         let base_interval = Duration::from_secs(interval_secs);
                         let mut sys = System::new();
@@ -664,6 +740,9 @@ impl EventBus {
                     handles.push(handle);
                 }
                 "local_command" => {
+                    let Some(interval_secs) = resolve_interval_secs(src) else {
+                        continue;
+                    };
                     let permissions = pkg.manifest.permissions.clone();
                     let Some(cmd_name) = source.command.clone() else {
                         continue;
@@ -729,6 +808,54 @@ impl EventBus {
 
                             bus.sleep_for_poll(base_interval, source.priority.as_deref())
                                 .await;
+                        }
+                    })?;
+                    handles.push(handle);
+                }
+                "agent_monitor" => {
+                    let base_ms = if let Some(ms) = src.interval_ms {
+                        ms
+                    } else {
+                        let Some(secs) = resolve_interval_secs(src) else {
+                            continue;
+                        };
+                        secs.saturating_mul(1000)
+                    }
+                    .max(MIN_AGENT_MONITOR_INTERVAL_MS);
+                    let handle = self.spawn_source(async move {
+                        let base_interval = Duration::from_millis(base_ms);
+                        loop {
+                            let collector_bus = bus.clone();
+                            let engines = source.engines.clone();
+                            let stale_ttl_sec = source.stale_ttl_sec;
+                            match tokio::task::spawn_blocking(move || {
+                                collector_bus.collect_agent_monitor_snapshot(&engines, stale_ttl_sec)
+                            })
+                            .await
+                            {
+                                Ok(snapshot) => {
+                                    if let Ok(payload) = serde_json::to_value(&snapshot) {
+                                        bus.publish(
+                                            source.topic.clone(),
+                                            payload,
+                                            format!("agent_monitor:{}:{}", widget_id, source.id),
+                                        );
+                                    }
+                                }
+                                Err(err) => {
+                                    warn!(
+                                        widget_id = %widget_id,
+                                        source_id = %source.id,
+                                        error = %err,
+                                        "agent_monitor collector task panicked"
+                                    );
+                                }
+                            }
+
+                            tokio::select! {
+                                _ = bus.sleep_for_poll(base_interval, source.priority.as_deref()) => {},
+                                _ = bus.agent_notify.notified() => {},
+                            }
                         }
                     })?;
                     handles.push(handle);

@@ -1,9 +1,14 @@
+pub mod agent_monitor;
 pub mod bus;
 pub mod error;
 pub mod proxy;
 pub mod server;
 pub mod store;
 
+pub use agent_monitor::{
+    normalize_engine_id, AgentMonitorSnapshot, AgentTaskState, EngineStatusSummary, ProbeRoots,
+    WaitingTaskItem, AGENT_PUSH_TOPIC, AGENT_STATUS_DEFAULT_TOPIC,
+};
 pub use bus::{
     effective_poll_interval, ActionExecutionResult, EventBus, SandboxVerifyBroker, TopicSummary,
 };
@@ -117,10 +122,8 @@ mod tests {
                     interval_sec: IntervalSpec::Seconds(1),
                     topic: "system.gpu".into(),
                     headers,
-                    metrics: vec![],
-                    command: None,
-                    args: vec![],
                     priority: Some("high".into()),
+                    ..DataSourceSpec::default()
                 }],
                 permissions: WidgetPermissions {
                     network: vec![mock_addr.to_string()],
@@ -200,15 +203,12 @@ mod tests {
                 sources: vec![DataSourceSpec {
                     id: "native-sys".into(),
                     source_type: "system_metrics".into(),
-                    url: String::new(),
                     method: "GET".into(),
                     interval_sec: IntervalSpec::Seconds(1),
                     topic: "system.cpu".into(),
-                    headers: HashMap::new(),
                     metrics: vec!["cpu".into(), "memory".into()],
-                    command: None,
-                    args: vec![],
                     priority: Some("high".into()),
+                    ..DataSourceSpec::default()
                 }],
                 permissions: WidgetPermissions::default(),
                 config_schema: json!({}),
@@ -251,15 +251,13 @@ mod tests {
                 sources: vec![DataSourceSpec {
                     id: "git-ver".into(),
                     source_type: "local_command".into(),
-                    url: String::new(),
                     method: "GET".into(),
                     interval_sec: IntervalSpec::Seconds(1),
                     topic: "dev.git".into(),
-                    headers: HashMap::new(),
-                    metrics: vec![],
                     command: Some("git".into()),
                     args: vec!["--version".into()],
                     priority: Some("high".into()),
+                    ..DataSourceSpec::default()
                 }],
                 permissions: WidgetPermissions {
                     network: vec![],
@@ -538,11 +536,7 @@ mod tests {
                     method: "GET".into(),
                     interval_sec: IntervalSpec::Seconds(10),
                     topic: "wake.ping".into(),
-                    headers: HashMap::new(),
-                    metrics: vec![],
-                    command: None,
-                    args: vec![],
-                    priority: None,
+                    ..DataSourceSpec::default()
                 }],
                 permissions: WidgetPermissions {
                     network: vec![mock_addr.to_string()],
@@ -784,37 +778,29 @@ mod tests {
                         method: "GET".into(),
                         interval_sec: IntervalSpec::Seconds(1),
                         topic: "reg.http".into(),
-                        headers: HashMap::new(),
-                        metrics: vec![],
-                        command: None,
-                        args: vec![],
                         priority: Some("high".into()),
+                        ..DataSourceSpec::default()
                     },
                     DataSourceSpec {
                         id: "sys".into(),
                         source_type: "system_metrics".into(),
-                        url: String::new(),
                         method: "GET".into(),
                         interval_sec: IntervalSpec::Seconds(1),
                         topic: "reg.sys".into(),
-                        headers: HashMap::new(),
                         metrics: vec!["memory".into()],
-                        command: None,
-                        args: vec![],
                         priority: Some("high".into()),
+                        ..DataSourceSpec::default()
                     },
                     DataSourceSpec {
                         id: "cmd".into(),
                         source_type: "local_command".into(),
-                        url: String::new(),
                         method: "GET".into(),
                         interval_sec: IntervalSpec::Seconds(1),
                         topic: "reg.git".into(),
-                        headers: HashMap::new(),
-                        metrics: vec![],
                         command: Some("git".into()),
                         args: vec!["--version".into()],
                         priority: Some("high".into()),
+                        ..DataSourceSpec::default()
                     },
                 ],
                 permissions: WidgetPermissions {
@@ -889,15 +875,12 @@ mod tests {
                     sources: vec![DataSourceSpec {
                         id: "git".into(),
                         source_type: "local_command".into(),
-                        url: String::new(),
                         method: "GET".into(),
                         interval_sec: IntervalSpec::Seconds(5),
                         topic: "dev.git".into(),
-                        headers: HashMap::new(),
-                        metrics: vec![],
                         command: Some("git".into()),
                         args: vec!["--version".into()],
-                        priority: None,
+                        ..DataSourceSpec::default()
                     }],
                     permissions: WidgetPermissions {
                         network: vec![],
@@ -1005,10 +988,8 @@ mod tests {
                         ("X-Env".into(), "{{config:env}}".into()),
                         ("X-Probe".into(), "{{config:probeText}}".into()),
                     ]),
-                    metrics: vec![],
-                    command: None,
-                    args: vec![],
                     priority: Some("high".into()),
+                    ..DataSourceSpec::default()
                 }],
                 permissions: WidgetPermissions {
                     network: vec![mock_addr.to_string()],
@@ -1150,8 +1131,6 @@ mod tests {
                     method: "GET".into(),
                     interval_sec: IntervalSpec::Template("{{config:pollSec}}".into()),
                     topic: "dev.git.tpl".into(),
-                    headers: HashMap::new(),
-                    metrics: vec![],
                     command: Some("git".into()),
                     args: vec![
                         "-C".into(),
@@ -1161,6 +1140,7 @@ mod tests {
                         "--branch".into(),
                     ],
                     priority: Some("high".into()),
+                    ..DataSourceSpec::default()
                 }],
                 permissions: WidgetPermissions {
                     network: vec![],
@@ -1245,5 +1225,106 @@ mod tests {
 
         bus.stop_widget_sources(&pkg.manifest.id);
         let _ = std::fs::remove_dir_all(&base_dir);
+    }
+
+    #[tokio::test]
+    async fn agent_monitor_source_schedules_and_merges_http_push_hooks_immediately() {
+        let store = StateStore::open_in_memory().expect("store");
+        let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
+        let bus = EventBus::new(store, proxy);
+        bus.set_agent_probe_roots_for_test(Some(ProbeRoots::empty()));
+        let mut rx = bus.subscribe();
+
+        let state = BusServerState {
+            bus: bus.clone(),
+            bearer_token: "agent-hook-token".into(),
+        };
+        let (listener, addr) = bind_local_listener(0).await.expect("bind");
+        let app = build_bus_router(state);
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+
+        let pkg = WidgetPackage {
+            manifest: WidgetManifest {
+                schema_version: "1.0".into(),
+                id: "com.pulsehub.agent-monitor-test".into(),
+                name: "Agent Monitor Test".into(),
+                version: "0.1.0".into(),
+                author: "test".into(),
+                renderer: RendererKind::Schema,
+                default_size: WidgetSize { w: 420, h: 420 },
+                topics: vec![AGENT_STATUS_DEFAULT_TOPIC.into(), AGENT_PUSH_TOPIC.into()],
+                sources: vec![DataSourceSpec {
+                    id: "agents".into(),
+                    source_type: "agent_monitor".into(),
+                    interval_ms: Some(15_000),
+                    topic: AGENT_STATUS_DEFAULT_TOPIC.into(),
+                    engines: vec![
+                        "claude".into(),
+                        "codex".into(),
+                        "agy".into(),
+                        "opencode".into(),
+                    ],
+                    stale_ttl_sec: Some(120),
+                    priority: Some("high".into()),
+                    ..DataSourceSpec::default()
+                }],
+                permissions: WidgetPermissions::default(),
+                config_schema: json!({}),
+                actions: vec![],
+            },
+            logic_js: None,
+            view_js: "export function render() { return false; }".into(),
+            view_html: None,
+        };
+
+        bus.schedule_widget_sources(&pkg)
+            .expect("schedule agent_monitor");
+
+        let first = loop {
+            let evt = timeout(Duration::from_secs(3), rx.recv())
+                .await
+                .expect("initial snapshot timeout")
+                .expect("recv");
+            if evt.topic == AGENT_STATUS_DEFAULT_TOPIC {
+                break evt;
+            }
+        };
+        assert_eq!(first.payload["totalRunning"], 0);
+        assert_eq!(first.payload["totalWaiting"], 0);
+
+        // Push a waiting event via real HTTP endpoint -> must immediately trigger new snapshot (< 2s despite 15s poll interval)
+        let client = reqwest::Client::new();
+        let push_resp = client
+            .post(format!("http://{addr}/api/v1/push/{AGENT_PUSH_TOPIC}"))
+            .bearer_auth("agent-hook-token")
+            .json(&json!({
+                "engine": "claude",
+                "sessionId": "hook-1",
+                "status": "waiting",
+                "label": "Approve Bash tool"
+            }))
+            .send()
+            .await
+            .expect("push request");
+        assert_eq!(push_resp.status(), reqwest::StatusCode::OK);
+
+        let updated = loop {
+            let evt = timeout(Duration::from_secs(2), rx.recv())
+                .await
+                .expect("instant hook refresh timeout")
+                .expect("recv");
+            if evt.topic == AGENT_STATUS_DEFAULT_TOPIC && evt.payload["totalWaiting"] == 1 {
+                break evt;
+            }
+        };
+        assert_eq!(updated.payload["waitingItems"][0]["engine"], "claude");
+        assert_eq!(
+            updated.payload["waitingItems"][0]["label"],
+            "Approve Bash tool"
+        );
+
+        bus.stop_widget_sources(&pkg.manifest.id);
     }
 }

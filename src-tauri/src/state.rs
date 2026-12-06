@@ -33,6 +33,7 @@ pub struct WidgetBundleDto {
 pub struct ActiveAcpSession {
     pub client: AcpClient,
     pub command: String,
+    pub engine: Option<&'static str>,
     pub session_id: String,
     pub last_active: Instant,
 }

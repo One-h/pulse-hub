@@ -86,10 +86,11 @@ my-widget/
 ```
 
 **强制校验规则**：
-- `sources` 支持三种声明式类型：
+- `sources` 支持四种声明式类型：
   1. `http_poll`：定时拉取外部或内网 HTTP API，目标主机必须在 `permissions.network` 精确声明（禁止 `*` 通配符；内网段声明即放行，云元数据 `169.254.169.254` 默认拦截）。
   2. `system_metrics`：底座原生跨平台采集（`metrics: ["cpu", "memory"]`），无需网络权限、零额外进程。
   3. `local_command`：静态声明固定 `command` + `args` 数组（不经 `sh -c`，禁止 `sh`/`bash`/`zsh`/`powershell` 等原始 Shell 解释器，单次执行 5 秒超时），必须在 `permissions.commands` 显式声明并在导入安装时高亮提示用户批准。
+  4. `agent_monitor`：只读本地 AI Agent 状态采集器（`engines: ["claude", "codex", "agy", "opencode"]`、可选 `intervalMs` 与 `staleTtlSec`），零网络权限、零 Shell 命令、禁止回读对话正文/Prompt/密钥，并自动融合 `agent.tasks.push` Hook 状态与内置 ACP 会话状态。
 - `{{secret:<key>}}` 仅由 Rust 代理层从本地 AES-256-GCM 加密的 SQLite 密钥表解密替换注入，永不暴露给前端。
 
 #### 1.1.1 `configSchema` 引擎与 `{{config:<key>}}` 数据源模板规范
