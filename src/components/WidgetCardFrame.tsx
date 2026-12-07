@@ -97,6 +97,8 @@ interface WidgetCardFrameProps {
   onExportWidget: (widgetId: string) => void;
   onDeleteWidget: (widgetId: string) => void;
   onTogglePin?: (widgetId: string) => void;
+  pinActive?: boolean;
+  edgePromotedFromPinned?: boolean;
   pinnedViewportBounds?: {
     viewportSize: ViewportDimensions;
     insets?: Partial<PinnedSafeInsets>;
@@ -144,6 +146,8 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
   onExportWidget,
   onDeleteWidget,
   onTogglePin,
+  pinActive,
+  edgePromotedFromPinned = false,
   pinnedViewportBounds,
   onRequestUnhide,
   developerMode,
@@ -172,6 +176,7 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
   const isDraggingThis = Boolean(dragPreview && dragPreview.ids.has(id));
   const isResizingThis = resizingPreview?.id === id;
   const isPinned = Boolean(layout.pinned);
+  const showPinActive = pinActive ?? isPinned;
 
   const displayW = isResizingThis && resizingPreview ? resizingPreview.w : layout.w;
   const displayH = isResizingThis && resizingPreview ? resizingPreview.h : layout.h;
@@ -204,6 +209,7 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
       data-widget-id={id}
       data-selected={isSelected ? 'true' : 'false'}
       data-pinned={isPinned ? 'true' : 'false'}
+      data-edge-pinned-promoted={edgePromotedFromPinned ? 'true' : undefined}
       data-alert-highlighted={alertHighlight ? 'true' : 'false'}
       data-pulse-arrival={isPulseArriving ? 'true' : undefined}
       className={[
@@ -314,9 +320,9 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
           {onTogglePin && (
             <PinToggleButton
               cardId={id}
-              pinned={isPinned}
-              title={isPinned ? wf.unpinCardTitle : wf.pinCardTitle}
-              ariaLabel={isPinned ? wf.unpinCardAria(widgetTitle) : wf.pinCardAria(widgetTitle)}
+              pinned={showPinActive}
+              title={showPinActive ? wf.unpinCardTitle : wf.pinCardTitle}
+              ariaLabel={showPinActive ? wf.unpinCardAria(widgetTitle) : wf.pinCardAria(widgetTitle)}
               onToggle={onTogglePin}
             />
           )}

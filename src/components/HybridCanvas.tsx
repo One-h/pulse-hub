@@ -10,7 +10,6 @@ import {
   WIDGET_FRAME_BORDER_PX,
   WIDGET_HEADER_HEIGHT,
 } from '../canvas-runtime/cardGeometry';
-import { computeEdgeAdaptedLayout } from '../canvas-runtime/AutoLayout';
 import { deriveEffectiveInteractionMode } from '../canvas-runtime/canvasInteraction';
 import { isLayoutVisibleOnCanvas } from '../canvas-runtime/canvasSync';
 import {
@@ -31,6 +30,7 @@ import type {
 } from '../generated/protocol';
 import { useCanvasGestures } from '../hooks/useCanvasGestures';
 import type { ActionAdoptSignal, CardAiRunState } from '../hooks/useCardAiActions';
+import { useEdgeAdaptedCanvas } from '../hooks/useEdgeAdaptedCanvas';
 import { useI18n } from '../i18n';
 import type { TargetWidgetContext } from '../theme/agentConfig';
 import type { DesignTokens } from '../theme/tokens';
@@ -60,6 +60,7 @@ interface HybridCanvasProps {
   activeCanvasName?: string;
   activeEdge?: EdgeDirection | null;
   edgeAutoAdapt?: boolean;
+  acpDrawerOpen?: boolean;
   bundles: WidgetBundleDto[];
   acpSessions?: AcpSessionCardRecord[];
   acpRuntimeById?: Record<string, AcpSessionRuntimeState>;
@@ -131,6 +132,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   activeCanvasName,
   activeEdge = null,
   edgeAutoAdapt = false,
+  acpDrawerOpen = false,
   bundles,
   acpSessions = EMPTY_ACP_SESSIONS,
   acpRuntimeById = EMPTY_ACP_RUNTIMES,
@@ -243,39 +245,29 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
     [bundles, activeCanvasId],
   );
 
-  const isEdgeAdapted = Boolean(activeEdge && edgeAutoAdapt);
-  const visibleBundles = useMemo(() => {
-    if (!activeEdge || !edgeAutoAdapt) {
-      return rawVisibleBundles;
-    }
-    const adapted = computeEdgeAdaptedLayout(
-      rawVisibleBundles,
-      activeEdge,
-      viewportSize.width,
-      viewportSize.height,
-      activeCanvasId,
-    );
-    const byId = new Map(adapted.map((item) => [item.widgetId, item]));
-    return rawVisibleBundles.map((b) => ({
-      ...b,
-      layout: byId.get(b.package.manifest.id) ?? b.layout,
-    }));
-  }, [
-    rawVisibleBundles,
-    activeEdge,
-    edgeAutoAdapt,
-    viewportSize.width,
-    viewportSize.height,
-    activeCanvasId,
-  ]);
-
-  const visibleAcpSessions = useMemo(
+  const rawVisibleAcpSessions = useMemo(
     () =>
       acpSessions.filter(
         (s) => s.visible && s.archivedAt == null && s.canvasId === activeCanvasId,
       ),
     [acpSessions, activeCanvasId],
   );
+
+  const {
+    isEdgeAdapted,
+    edgeRightReservedWidth,
+    visibleBundles,
+    visibleAcpSessions,
+    originallyPinnedIds,
+  } = useEdgeAdaptedCanvas({
+    activeEdge,
+    edgeAutoAdapt,
+    acpDrawerOpen,
+    activeCanvasId,
+    viewportSize,
+    rawVisibleBundles,
+    rawVisibleAcpSessions,
+  });
 
   const visibleAcpLayoutItems = useMemo(
     () => visibleAcpSessions.map(acpRecordToCanvasLayoutItem),
@@ -354,6 +346,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
     visibleIdSet,
     viewport,
     viewportSize,
+    rightReservedWidth: isEdgeAdapted ? edgeRightReservedWidth : 0,
     pinnedSafeInsets: safePinnedInsets,
     marqueeMode,
     spaceHeld,
@@ -397,19 +390,19 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   );
 
   const computeMaxPinnedZIndex = useCallback(() => {
-    const widgetMax = visibleBundles.reduce(
+    const widgetMax = rawVisibleBundles.reduce(
       (max, b) => (b.layout.pinned ? Math.max(max, b.layout.zIndex) : max),
       0,
     );
-    return visibleAcpSessions.reduce(
+    return rawVisibleAcpSessions.reduce(
       (max, s) => (s.pinned ? Math.max(max, s.zIndex) : max),
       widgetMax,
     );
-  }, [visibleBundles, visibleAcpSessions]);
+  }, [rawVisibleAcpSessions, rawVisibleBundles]);
 
   const handleTogglePinWidget = useCallback(
     (widgetId: string) => {
-      const target = visibleBundles.find((b) => b.package.manifest.id === widgetId);
+      const target = rawVisibleBundles.find((b) => b.package.manifest.id === widgetId);
       if (!target) return;
       const targetPinned = !target.layout.pinned;
       const hasActions = getVisibleBarActions(target.package.manifest).length > 0;
@@ -419,9 +412,10 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
         target.layout.h,
         hasActions,
       );
+      const effectiveViewport = isEdgeAdapted ? { offsetX: 0, offsetY: 0, scale: 1 } : viewport;
       const converted = toggleLayoutPinned(
         target.layout,
-        viewport,
+        effectiveViewport,
         targetPinned,
         viewportSize,
         outerSize,
@@ -434,24 +428,26 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
     },
     [
       computeMaxPinnedZIndex,
+      isEdgeAdapted,
       onLayoutChange,
+      rawVisibleBundles,
       resolveCardOuterSize,
       safePinnedInsets,
       viewport,
       viewportSize,
-      visibleBundles,
     ],
   );
 
   const handleTogglePinAcpSession = useCallback(
     (sessionId: string) => {
-      const target = visibleAcpSessions.find((s) => s.sessionId === sessionId);
+      const target = rawVisibleAcpSessions.find((s) => s.sessionId === sessionId);
       if (!target) return;
       const targetPinned = !target.pinned;
       const outerSize = resolveCardOuterSize(sessionId, target.w, target.h, false);
+      const effectiveViewport = isEdgeAdapted ? { offsetX: 0, offsetY: 0, scale: 1 } : viewport;
       const converted = toggleLayoutPinned(
         acpRecordToCanvasLayoutItem(target),
-        viewport,
+        effectiveViewport,
         targetPinned,
         viewportSize,
         outerSize,
@@ -464,12 +460,13 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
     },
     [
       computeMaxPinnedZIndex,
+      isEdgeAdapted,
       onAcpLayoutChange,
+      rawVisibleAcpSessions,
       resolveCardOuterSize,
       safePinnedInsets,
       viewport,
       viewportSize,
-      visibleAcpSessions,
     ],
   );
 
@@ -555,6 +552,8 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
         onExportWidget={onExportWidget}
         onDeleteWidget={onDeleteWidget}
         onTogglePin={handleTogglePinWidget}
+        pinActive={originallyPinnedIds.has(id) || Boolean(bundle.layout.pinned)}
+        edgePromotedFromPinned={isEdgeAdapted && originallyPinnedIds.has(id)}
         pinnedViewportBounds={pinnedViewportBounds}
         onRequestUnhide={onRequestUnhide}
       />
@@ -585,6 +584,8 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
       onDragStart={gestures.handleCardDragStart}
       onResizeStart={(rec, e) => gestures.handleCardResizeStart(acpRecordToCanvasLayoutItem(rec), e)}
       onTogglePin={onAcpLayoutChange ? handleTogglePinAcpSession : undefined}
+      pinActive={originallyPinnedIds.has(session.sessionId) || Boolean(session.pinned)}
+      edgePromotedFromPinned={isEdgeAdapted && originallyPinnedIds.has(session.sessionId)}
       pinnedViewportBounds={pinnedViewportBounds}
       onOpenFocus={(sid) => onOpenAcpFocus?.(sid)}
       onDelete={(sid) => onDeleteAcpSession?.(sid)}
@@ -605,6 +606,8 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
       ref={rootRef}
       className={rootClassNames}
       data-canvas-mode={effectiveMode}
+      data-edge-adapted={isEdgeAdapted ? 'true' : 'false'}
+      data-edge-right-reserve={isEdgeAdapted ? edgeRightReservedWidth : 0}
       onWheel={gestures.handleWheel}
       onPointerDown={gestures.handleRootPointerDown}
       onLostPointerCapture={gestures.handleLostPointerCapture}

@@ -1,5 +1,6 @@
 import type React from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { getVisibleBarActions } from '../canvas-runtime/cardGeometry';
 import {
   canElementConsumeWheel,
   clientRectToCanvasRect,
@@ -186,6 +187,7 @@ export interface UseCanvasGesturesParams {
   visibleIdSet: Set<string>;
   viewport: ViewportState;
   viewportSize: { width: number; height: number };
+  rightReservedWidth?: number;
   pinnedSafeInsets?: PinnedSafeInsets;
   marqueeMode: boolean;
   spaceHeld: boolean;
@@ -209,6 +211,7 @@ export function useCanvasGestures({
   visibleIdSet,
   viewport,
   viewportSize,
+  rightReservedWidth = 0,
   pinnedSafeInsets,
   marqueeMode,
   spaceHeld,
@@ -240,6 +243,8 @@ export function useCanvasGestures({
   pinnedSafeInsetsRef.current = pinnedSafeInsets;
   const activeCanvasIdRef = useRef(activeCanvasId);
   activeCanvasIdRef.current = activeCanvasId;
+  const isEdgeAdaptedRef = useRef(isEdgeAdapted);
+  isEdgeAdaptedRef.current = isEdgeAdapted;
   const visibleBundlesRef = useRef(visibleBundles);
   visibleBundlesRef.current = visibleBundles;
   const extraCardLayoutsRef = useRef(extraCardLayouts);
@@ -860,10 +865,21 @@ export function useCanvasGestures({
         ...extraCardLayoutsRef.current,
       ].filter((layout) => !layout.pinned);
       if (activeEdge === 'left' || activeEdge === 'right') {
-        const totalBottom = allLayouts.reduce(
-          (max, layout) => Math.max(max, layout.y + layout.h + 80),
-          viewportSize.height,
-        );
+        const bundleMap = new Map(visibleBundles.map((b) => [b.package.manifest.id, b]));
+        const totalBottom = allLayouts.reduce((max, layout) => {
+          const el = cardFrameRefs.current.get(layout.widgetId);
+          const measuredOuterH = el && el.offsetHeight > 0 ? el.offsetHeight : null;
+          const bundle = bundleMap.get(layout.widgetId);
+          const hasActions = bundle
+            ? getVisibleBarActions(bundle.package.manifest).length > 0
+            : false;
+          const fallbackOuterH =
+            layout.h +
+            WIDGET_HEADER_HEIGHT +
+            (hasActions ? WIDGET_ACTION_BAR_HEIGHT : 0) +
+            WIDGET_FRAME_BORDER_PX;
+          return Math.max(max, layout.y + (measuredOuterH ?? fallbackOuterH) + 84);
+        }, viewportSize.height);
         const minOffsetY = Math.min(0, viewportSize.height - totalBottom);
         onViewportChange((prev) => ({
           ...prev,
@@ -873,10 +889,11 @@ export function useCanvasGestures({
       } else {
         const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
         const totalRight = allLayouts.reduce(
-          (max, layout) => Math.max(max, layout.x + layout.w + 32),
+          (max, layout) => Math.max(max, layout.x + layout.w + WIDGET_FRAME_BORDER_PX + 32),
           viewportSize.width,
         );
-        const minOffsetX = Math.min(0, viewportSize.width - totalRight);
+        const visibleWidth = Math.max(240, viewportSize.width - Math.max(0, rightReservedWidth));
+        const minOffsetX = Math.min(0, visibleWidth - totalRight);
         onViewportChange((prev) => ({
           ...prev,
           offsetY: 0,
@@ -997,7 +1014,7 @@ export function useCanvasGestures({
 
   const handleCardDragStart = useCallback(
     (id: string, e: React.PointerEvent<HTMLDivElement>) => {
-      if (spaceHeldRef.current || e.button !== 0) return;
+      if (spaceHeldRef.current || e.button !== 0 || isEdgeAdaptedRef.current) return;
       e.stopPropagation();
 
       const matchedBundle = visibleBundlesRef.current.find((b) => b.package.manifest.id === id);
