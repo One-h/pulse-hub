@@ -1137,6 +1137,17 @@ export const zhCN: LocaleDictionary = {
     dispatchedExternally: '由外部助手派发',
     spawnedBySession: (source) => `由会话 ${source} 创建`,
   },
+  markdown: {
+    codeBlockFallbackLang: '代码',
+    codeCopyBtn: '复制',
+    codeCopiedBtn: '已复制',
+    codeCopyTitle: '复制代码',
+    codeCopiedTitle: '已复制代码',
+    codeCopyAria: (lang) => (lang ? `复制 ${lang} 代码` : '复制代码'),
+    codeCopiedAria: (lang) => (lang ? `已复制 ${lang} 代码` : '已复制代码'),
+    blockedLinkTitle: '已拦截不安全链接',
+    externalLinkTitle: (href) => `在浏览器中打开：${href}`,
+  },
   aiActions: {
     agentDefaultCwdDevTitle: '全局默认工作目录（Default CWD）',
     agentDefaultCwdTitle: '默认工作目录',
