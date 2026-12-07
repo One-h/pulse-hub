@@ -78,10 +78,12 @@
   - **Tier 1 快速单测（`pnpm test`，`tests/*.test.ts`）**：仅运行确定性单元测试与 Node Worker 沙箱测试，严禁直接拉起 Chrome 进程。
   - **Tier 2 真实浏览器冒烟（`pnpm test:browser`，`tests/browser/*.test.ts`）**：仅用于 `OffscreenCanvas` + Web Worker、`<iframe sandbox="allow-scripts">` 隔离、真实 CSS `pointer-events` / 画布拖拽等 jsdom 无法模拟的能力，串行复用单一共享无头 Chrome 实例。
   - **禁止私自启动 Chrome**：严禁在任何测试文件中重复编写 `spawn(chromeBin, ...)` / `MiniCdpClient` / 临时 `userDataDir` 清理逻辑；所有真实浏览器测试必须放在 `tests/browser/` 并统一复用 `tests/helpers/headlessChrome.ts`（及 `tests/helpers/browserTestHarness.ts`）。
+  - **按特性独立新增测试文件（防尾部冲突）**：新增功能或独立缺陷修复的单元/集成/浏览器测试，优先按特性新建独立测试文件（如 `tests/<feature>.test.ts`、`tests/browser/<feature>.test.ts`、`crates/core-protocol/tests/<feature>.rs`），避免持续向巨型老测试文件（如 `acp_e2e.rs`、`mcp_acp_tools.rs`、`store_tests.rs`、`acp-session-cards.test.ts`）尾部堆叠引发合并冲突；仅在修改既有测试逻辑本身时才编辑原测试文件。
 - **模块化放置规范（防热点冲突）**：
   - **样式隔离**：禁止向 `src/styles.css` 追加业务样式；新功能须创建独立的 `src/styles/<feature>.css` 并由所属组件直接 `import`（核心基础样式已拆分至 `src/styles/*.css`）。
   - **前端 Hook 与组件边界**：`src/App.tsx` 与 `src/components/HybridCanvas.tsx` 仅保留顶层编排；新增领域状态、手势或副作用须抽离为独立 `src/hooks/use<Domain>.ts` 与专注子组件。
   - **扩展点注册 / 自动发现**：新增内置示例卡片须置于 `widgets/<widget-id>/`（含 `manifest.json` 与可选 `catalog.json`）由 `src/widgets/builtinCatalog.ts` 自动发现；新增设置页签须在 `src/components/settings/` 新增独立组件并在 `tabRegistry.tsx` 声明注册。
+  - **多语言与协议契约按域放置**：新增 UI 文案与类型须按业务域放入 `src/i18n/types/<domain>.ts` 与 `src/i18n/locales/{zh-CN,en-US}/<domain>.ts`（保持 `src/i18n/{types,zh-CN,en-US}.ts` 为薄聚合入口）；新增前端协议类型须按子域放入 `src/generated/protocol/{widget,canvas,desktop,notifications,hitl,acp}.ts`（保持 `src/generated/protocol.ts` 仅作重导出根）。
   - **Rust 契约分层**：`crates/widget-pkg/src/lib.rs` 仅作为模块声明与 `pub use` 重导出根；新领域模型与校验逻辑须按域放入 `manifest.rs`、`sources.rs`、`layout.rs`、`desktop.rs`、`package.rs`、`config.rs`、`hitl.rs` 或 `error.rs`。
 
 ---

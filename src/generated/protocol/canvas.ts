@@ -1,0 +1,63 @@
+// Synced with schemas/*.schema.json exported from crates/widget-pkg
+
+export interface CanvasInfo {
+  id: string;
+  name: string;
+  sortOrder: number;
+}
+
+export interface CanvasLayoutItem {
+  canvasId: string;
+  widgetId: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  visible: boolean;
+  zIndex: number;
+  pinned?: boolean;
+}
+
+export interface CanvasViewport {
+  offsetX: number;
+  offsetY: number;
+  scale: number;
+}
+
+export interface CardChromeMetrics {
+  headerHeight: number;
+  actionBarHeight: number;
+  borderPx: number;
+}
+
+export interface RenderedBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface CanvasGeometry {
+  safeOriginX: number;
+  safeOriginY: number;
+  recommendedGap: number;
+  gridSnap: number;
+  headerHeight: number;
+  defaultActionBarHeight: number;
+  frameBorderPx: number;
+}
+
+export interface RenderedLayoutEntry {
+  canvasId: string;
+  widgetId: string;
+  visible: boolean;
+  zIndex: number;
+  pinned?: boolean;
+  renderedBox: RenderedBox;
+  chrome: CardChromeMetrics;
+}
+
+export interface AutoLayoutCanvasResult {
+  widgets: CanvasLayoutItem[];
+  acpSessions: CanvasLayoutItem[];
+}

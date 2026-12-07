@@ -1,0 +1,50 @@
+import type { HitlLocaleMessages } from '../../types/hitl';
+
+export const enUSHitl: HitlLocaleMessages = {
+  hitl: {
+    trayAria: 'Assistant Interaction Inbox',
+    title: 'Inbox',
+    summaryCounts: (pendingAsk, ephemeralCount) =>
+      `${pendingAsk} pending · ${ephemeralCount} cards`,
+    collapseAria: 'Collapse inbox',
+    filterTablistAria: 'Filter by source assistant',
+    filterAll: (count) => `All (${count})`,
+    emptyTitle: 'No pending items',
+    emptyDesc: 'When external AI assistants need your confirmation or input, items collect here without cluttering your canvas.',
+    emptyTip: 'Supports interactive prompts and ephemeral result cards from external AI tools (Claude Code, Codex, OpenCode).',
+    protocolMethodsLabel: 'Protocol methods:',
+    kindLabels: {
+      confirm: 'Confirm',
+      choice: 'Choice',
+      form: 'Form',
+    },
+    statusLabels: {
+      running: 'Running',
+      success: 'Done',
+      warning: 'Warning',
+      danger: 'Error',
+    },
+    requiredConfirmBadge: 'Confirm',
+    timeoutTooltip: (sec) => `Timeout in ${sec}s`,
+    timeoutPrefix: 'TTL',
+    dismissAskTitle: 'Dismiss request',
+    dismissAskAria: (title) => `Dismiss ${title}`,
+    notePlaceholder: 'Optional note…',
+    noteAria: 'Optional note',
+    defaultCancel: 'Dismiss',
+    defaultSubmit: 'Submit',
+    dismissCardTitle: 'Clear temporary card',
+    dismissCardAria: (title) => `Clear ${title}`,
+    inProgressTag: 'In Progress',
+    blockedImageBadge: 'Image blocked',
+    formErrors: {
+      numberRequired: 'This numeric field is required',
+      invalidNumber: 'Enter a valid number',
+      belowMin: (min) => `Must be ≥ ${min}`,
+      aboveMax: (max) => `Must be ≤ ${max}`,
+      choiceRequired: 'Please select an option',
+      invalidChoice: 'Selected value is not in allowed options',
+      required: 'This field is required',
+    },
+  },
+};

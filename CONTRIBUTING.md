@@ -42,6 +42,7 @@
 - **Tier 1 快速单测（`pnpm test`，`tests/*.test.ts`）**：覆盖纯逻辑、状态机、协议/Schema 校验、几何计算、轻量 DOM 与 Node Worker 沙箱测试，零浏览器进程启动，每次提交必跑。
 - **Tier 2 真实浏览器冒烟（`pnpm test:browser`，`tests/browser/*.test.ts`）**：仅用于真实浏览器能力验证（`OffscreenCanvas` + Web Worker 生命周期、`<iframe sandbox="allow-scripts">` 隔离与 `postMessage`、真实 CSS `pointer-events` 命中与画布拖拽）。通过 `vitest.browser.config.ts` **串行**执行并复用同一共享无头 Chrome 实例。
 - **强制复用共享 Helper**：禁止在测试文件中私自 `spawn` Chrome 或复制 CDP/临时目录清理样板代码；所有真实浏览器测试必须放在 `tests/browser/`，统一使用 `tests/helpers/headlessChrome.ts` 与 `tests/helpers/browserTestHarness.ts`。
+- **新特性独立新增测试文件（防并发合并冲突）**：新增功能或独立缺陷修复的单元、集成与浏览器测试，优先按特性新建独立测试文件（例如 `tests/<feature>.test.ts`、`tests/browser/<feature>.test.ts`、`crates/core-protocol/tests/<feature>.rs`、`crates/core-bus/tests/<feature>.rs`），避免持续向巨型老测试文件（如 `acp_e2e.rs`、`mcp_acp_tools.rs`、`store_tests.rs`、`acp-session-cards.test.ts`）尾部堆叠用例；仅在修改既有测试逻辑本身时才编辑原测试文件。
 ### L1 单元测试（每次提交 & CI 必跑）
 - **Rust (`cargo test`)**：Event Bus 路由、Pull 调度退避、网络域名白名单（含内网段放行与云元数据拦截）、MCP Tool 参数校验、ACP JSON-RPC 编解码、Manifest 校验。
 - **前端 (`vitest`)**：画布视口矩阵变换、按需 RAF 启停状态机、帧预算降档状态机、Schema 渲染器、Logic Worker 调度。
@@ -71,6 +72,8 @@
    - **CSS**：新功能须创建独立 `src/styles/<feature>.css` 并由对应组件直接导入，禁止向单一全局大样式表（`src/styles.css`）末尾追加规则。
    - **React 状态与画布层**：领域状态与副作用放入 `src/hooks/use<Domain>.ts`，卡片/覆盖层放入独立组件，避免向 `src/App.tsx` 与 `src/components/HybridCanvas.tsx` 堆砌非编排代码。
    - **扩展点**：内置卡片放于 `widgets/<id>/`（自动发现，含可选 `catalog.json`）；设置页签放于 `src/components/settings/` 并在 `tabRegistry.tsx` 注册。
+   - **i18n 与协议类型**：按业务域放入 `src/i18n/types/<domain>.ts`、`src/i18n/locales/{zh-CN,en-US}/<domain>.ts` 及 `src/generated/protocol/{widget,canvas,desktop,notifications,hitl,acp}.ts`，保持 `src/i18n/{types,zh-CN,en-US}.ts` 与 `src/generated/protocol.ts` 为薄聚合入口。
+   - **测试文件隔离**：新特性与独立缺陷修复优先按特性新建独立测试文件，避免向巨型老测试文件尾部追加用例。
    - **Rust `widget-pkg`**：按领域放入 `crates/widget-pkg/src/{manifest,sources,layout,desktop,package,config,hitl,error}.rs`，保持 `lib.rs` 仅作重导出根。
 3. **视觉与实测证据（必填，严禁提交进分支）**：
    - 凡涉及 UI、交互、动效、主题或卡片渲染的 PR，**必须在 PR 描述中附带真实截图、GIF 或录屏视频**；纯后端 / 协议 / 文档 PR 需附带对应的测试或检查输出证据。

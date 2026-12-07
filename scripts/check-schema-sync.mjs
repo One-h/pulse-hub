@@ -75,8 +75,31 @@ if (!fs.existsSync(tsTypesPath)) {
   process.exit(1);
 }
 
-const tsContent = fs.readFileSync(tsTypesPath, 'utf8');
-for (const iface of [
+const protocolDir = path.join(root, 'src', 'generated', 'protocol');
+const barrelContent = fs.readFileSync(tsTypesPath, 'utf8');
+const tsProtocolFiles = [tsTypesPath];
+
+if (fs.existsSync(protocolDir)) {
+  const domainFiles = fs
+    .readdirSync(protocolDir, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name.endsWith('.ts'))
+    .map((entry) => entry.name)
+    .sort();
+
+  for (const file of domainFiles) {
+    const stem = file.replace(/\.ts$/, '');
+    const reExportPattern = new RegExp(`export\\s+\\*\\s+from\\s+['"]\\.\\/protocol\\/${stem}['"]`);
+    if (!reExportPattern.test(barrelContent)) {
+      console.error(`src/generated/protocol.ts does not re-export ./protocol/${stem}`);
+      process.exit(1);
+    }
+    tsProtocolFiles.push(path.join(protocolDir, file));
+  }
+}
+
+const tsContent = tsProtocolFiles.map((file) => fs.readFileSync(file, 'utf8')).join('\n');
+
+const requiredInterfaces = [
   'WidgetManifest',
   'WidgetPackage',
   'BusEvent',
@@ -132,11 +155,36 @@ for (const iface of [
   'AcpPendingPermissionInfo',
   'AcpReadTimelineMessage',
   'AcpReadResult',
-]) {
+];
+
+for (const iface of requiredInterfaces) {
   if (!tsContent.includes(`export interface ${iface}`)) {
-    console.error(`src/generated/protocol.ts is missing interface ${iface}`);
+    console.error(`src/generated/protocol(.ts|/*.ts) is missing interface ${iface}`);
     process.exit(1);
   }
 }
 
-console.log(`Schema sync check passed (${requiredSchemas.length} schemas + TypeScript protocol types verified).`);
+const requiredTypes = [
+  'RendererKind',
+  'LocalePreference',
+  'ResolvedLocale',
+  'EdgeDirection',
+  'OsNotificationPermissionState',
+  'AcpSessionStatus',
+  'AcpPermissionMode',
+  'AcpPermissionDecision',
+  'AcpTimelineItem',
+  'AcpRouteStatus',
+  'AcpTimelineMessageKind',
+];
+
+for (const typeName of requiredTypes) {
+  if (!tsContent.includes(`export type ${typeName}`)) {
+    console.error(`src/generated/protocol(.ts|/*.ts) is missing type ${typeName}`);
+    process.exit(1);
+  }
+}
+
+console.log(
+  `Schema sync check passed (${requiredSchemas.length} schemas + ${tsProtocolFiles.length} TypeScript protocol files verified).`,
+);
