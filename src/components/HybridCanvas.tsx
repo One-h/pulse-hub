@@ -118,6 +118,7 @@ interface HybridCanvasProps {
   onAcpLayoutChange?: (item: CanvasLayoutItem, options?: { persist?: boolean }) => void;
   onAcpBatchLayoutChange?: (items: CanvasLayoutItem[], options?: { persist?: boolean }) => void;
   onOpenAcpFocus?: (sessionId: string) => void;
+  onOpenArtifactFocus?: (widgetId: string) => void;
   onFocusParentAcpSession?: (parentInfo: ParentCardResolution) => void;
   onFocusAcpFamily?: (sessionId: string) => void;
   focusSelectRequest?: FocusSelectRequest | null;
@@ -193,6 +194,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   onAcpLayoutChange,
   onAcpBatchLayoutChange,
   onOpenAcpFocus,
+  onOpenArtifactFocus,
   onFocusParentAcpSession,
   onFocusAcpFamily,
   focusSelectRequest = null,
@@ -412,6 +414,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
     acpLineageGraph,
     childCountByParentId,
     parentInfoBySessionId,
+    artifactSourceInfoByWidgetId,
     highlightedLineageSessionIds,
     isLineageSpotlightActive,
     spawningChildSessionIds,
@@ -420,6 +423,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
     activeCanvasId,
     acpSessions,
     visibleAcpSessions,
+    visibleBundles,
     canvases,
     resolvedLocale,
     hoveredCardId,
@@ -596,7 +600,14 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
         lowPower={lowPower}
         cardPointerEventsEnabled={cardPointerEventsEnabled}
         isSelected={gestures.selectedIds.has(id)}
-        isLineageDimmed={isLineageSpotlightActive && !gestures.selectedIds.has(id)}
+        isLineageHighlighted={highlightedLineageSessionIds.has(id)}
+        isLineageDimmed={
+          isLineageSpotlightActive &&
+          !highlightedLineageSessionIds.has(id) &&
+          !gestures.selectedIds.has(id)
+        }
+        isLineageSpawning={spawningChildSessionIds.has(id)}
+        artifactSourceInfo={artifactSourceInfoByWidgetId.get(id) ?? null}
         alertHighlight={highlightedWidgets?.[id]}
         dragPreview={gestures.dragPreview}
         resizingPreview={gestures.resizingPreview}
@@ -611,6 +622,8 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
         onDismissAiResult={onDismissAiResult}
         registerFrameRef={registerFrameRef}
         onHoverWidget={handleHoverWidget}
+        onFocusSourceSession={onFocusParentAcpSession}
+        onOpenArtifactFocus={onOpenArtifactFocus}
         onShiftSelectPointerDown={gestures.handleCardShiftSelectPointerDown}
         onDragStart={gestures.handleCardDragStart}
         onResizeStart={gestures.handleCardResizeStart}

@@ -147,4 +147,26 @@ export interface WidgetsLocaleMessages {
     previewLabel: string;
     metricFallbackLabel: string;
   };
+  artifactCard: {
+    kindLabels: Record<'markdown' | 'html' | 'pr' | 'rich', string>;
+    versionBadge: (version: number) => string;
+    sourceFrom: (title: string) => string;
+    sourceFromCrossCanvas: (title: string, canvasName: string) => string;
+    sourceFromArchived: string;
+    sourceFocusTitle: (title: string) => string;
+    sourceJumpCanvasTitle: (title: string, canvasName: string) => string;
+    sourceArchivedTitle: string;
+    focusBtnLabel: string;
+    focusBtnTitle: string;
+    focusBtnAria: (title: string) => string;
+    copyBtnLabel: string;
+    copiedBtnLabel: string;
+    copyBtnTitle: string;
+    copyBtnAria: (title: string) => string;
+    openLinkBtnLabel: string;
+    openLinkBtnTitle: string;
+    openLinkBtnAria: (title: string) => string;
+    exitFocusBtn: string;
+    focusModalAria: (title: string) => string;
+  };
 }

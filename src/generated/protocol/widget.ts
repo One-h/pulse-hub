@@ -5,6 +5,17 @@ import type { NotificationPreset } from './notifications';
 
 export type RendererKind = 'schema' | 'svg' | 'canvas-worker' | 'html-sandbox';
 
+export type WidgetArtifactKind = 'markdown' | 'html' | 'pr' | 'rich';
+
+export interface WidgetArtifactMeta {
+  kind: WidgetArtifactKind;
+  sourceSessionId?: string | null;
+  artifactId: string;
+  version: number;
+  sourceUrl?: string | null;
+  sourcePath?: string | null;
+}
+
 export interface WidgetSize {
   w: number;
   h: number;
@@ -90,6 +101,7 @@ export interface WidgetManifest {
   i18n?: Record<string, WidgetLocaleBundle>;
   allowAiRead?: boolean;
   defaultPinned?: boolean;
+  artifact?: WidgetArtifactMeta | null;
 }
 
 export interface WidgetPackage {

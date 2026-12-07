@@ -39,8 +39,9 @@ pub use layout::{
 };
 pub use manifest::{
     build_widget_context_summary, expand_tilde_path, render_ai_prompt_template, resolve_action_cwd,
-    sanitize_json_for_prompt, validate_ai_result_target, validate_bus_publish_topic, ActionSpec,
-    AiResultTarget, RendererKind, WidgetConfigFieldI18n, WidgetLocaleBundle, WidgetManifest,
+    sanitize_json_for_prompt, validate_ai_result_target, validate_artifact_source_url,
+    validate_bus_publish_topic, ActionSpec, AiResultTarget, RendererKind, WidgetArtifactKind,
+    WidgetArtifactMeta, WidgetConfigFieldI18n, WidgetLocaleBundle, WidgetManifest,
     WidgetNotificationPresetI18n, WidgetPermissions, WidgetSize,
 };
 pub use notifications::*;

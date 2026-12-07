@@ -1,8 +1,18 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { copyTextToClipboard } from '../canvas-runtime/acpSessionTimeline';
 import {
   actionRequiresConfirm,
   resolveActionKind,
 } from '../canvas-runtime/aiActionRuntime';
+import {
+  ARTIFACT_SOURCE_BAR_HEIGHT,
+  extractArtifactCopyText,
+  formatArtifactSourceCopy,
+  getArtifactKindBadgeLabel,
+  isSafeArtifactUrl,
+} from '../canvas-runtime/artifactDeliverables';
+import type { ParentCardResolution } from '../canvas-runtime/acpLineage';
+import '../styles/artifact-card.css';
 import '../styles/context-sharing.css';
 import '../styles/pinned-cards.css';
 import { getVisibleBarActions } from '../canvas-runtime/AutoLayout';
@@ -64,7 +74,10 @@ interface WidgetCardFrameProps {
   lowPower: boolean;
   cardPointerEventsEnabled: boolean;
   isSelected: boolean;
+  isLineageHighlighted?: boolean;
   isLineageDimmed?: boolean;
+  isLineageSpawning?: boolean;
+  artifactSourceInfo?: ParentCardResolution | null;
   alertHighlight?: WidgetAlertHighlight;
   dragPreview: { ids: Set<string>; dx: number; dy: number } | null;
   resizingPreview: { id: string; w: number; h: number } | null;
@@ -78,7 +91,9 @@ interface WidgetCardFrameProps {
   onAdoptAiResult?: (widgetId: string) => void;
   onDismissAiResult?: (widgetId: string) => void;
   registerFrameRef: (widgetId: string, node: HTMLDivElement | null) => void;
-  onHoverWidget: (widgetId: string | null) => void;
+  onHoverWidget: (widgetId: string | null, leftId?: string) => void;
+  onFocusSourceSession?: (info: ParentCardResolution) => void;
+  onOpenArtifactFocus?: (widgetId: string) => void;
   onShiftSelectPointerDown: (widgetId: string, e: React.PointerEvent<HTMLDivElement>) => void;
   onDragStart: (widgetId: string, e: React.PointerEvent<HTMLDivElement>) => void;
   onResizeStart: (layout: CanvasLayoutItem, e: React.PointerEvent<HTMLDivElement>) => void;
@@ -118,7 +133,10 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
   lowPower,
   cardPointerEventsEnabled,
   isSelected,
+  isLineageHighlighted = false,
   isLineageDimmed = false,
+  isLineageSpawning = false,
+  artifactSourceInfo = null,
   alertHighlight,
   dragPreview,
   resizingPreview,
@@ -133,6 +151,8 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
   onDismissAiResult,
   registerFrameRef,
   onHoverWidget,
+  onFocusSourceSession,
+  onOpenArtifactFocus,
   onShiftSelectPointerDown,
   onDragStart,
   onResizeStart,
@@ -156,8 +176,26 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
 }) => {
   const { resolvedLocale, t } = useI18n();
   const wf = t.widgetFrame;
+  const ac = t.artifactCard;
   const isDevMode = useDeveloperMode(developerMode);
+  const [artifactCopied, setArtifactCopied] = useState(false);
+  const artifactCopyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (artifactCopyTimerRef.current !== null) {
+        window.clearTimeout(artifactCopyTimerRef.current);
+      }
+    };
+  }, []);
+
   const id = bundle.package.manifest.id;
+  const artifact = bundle.package.manifest.artifact ?? null;
+  const safeArtifactUrl = artifact ? isSafeArtifactUrl(artifact.sourceUrl) : null;
+  const artifactSourceCopy =
+    artifact && artifactSourceInfo
+      ? formatArtifactSourceCopy(artifactSourceInfo, resolvedLocale)
+      : null;
   const layout = bundle.layout;
   const widgetTitle = resolveWidgetName(bundle.package.manifest, resolvedLocale);
   const localizedSchema = resolveWidgetConfigSchema(bundle.package.manifest, resolvedLocale);
@@ -186,6 +224,7 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
   const baseOuterH =
     layout.h +
     WIDGET_HEADER_HEIGHT +
+    (artifact ? ARTIFACT_SOURCE_BAR_HEIGHT : 0) +
     (barActions.length > 0 ? 40 : 0) +
     WIDGET_FRAME_BORDER_PX;
   const clampedOrigin =
@@ -205,21 +244,44 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
     isDraggingThis && dragPreview ? clampedOrigin.y + dragPreview.dy : clampedOrigin.y;
   const isPulseArriving = Boolean(arrivingColor);
 
+  const handleCopyArtifactContent = async () => {
+    const content = extractArtifactCopyText(bundle, widgetState);
+    if (!content) return;
+    const ok = await copyTextToClipboard(content);
+    if (!ok) return;
+    setArtifactCopied(true);
+    if (artifactCopyTimerRef.current !== null) {
+      window.clearTimeout(artifactCopyTimerRef.current);
+    }
+    artifactCopyTimerRef.current = window.setTimeout(() => {
+      artifactCopyTimerRef.current = null;
+      setArtifactCopied(false);
+    }, 1800);
+  };
+
   return (
     <div
       ref={(node) => registerFrameRef(id, node)}
       data-widget-id={id}
+      data-artifact-card={artifact ? 'true' : undefined}
+      data-artifact-kind={artifact ? artifact.kind : undefined}
+      data-artifact-version={artifact ? artifact.version : undefined}
       data-selected={isSelected ? 'true' : 'false'}
       data-pinned={isPinned ? 'true' : 'false'}
       data-edge-pinned-promoted={edgePromotedFromPinned ? 'true' : undefined}
       data-alert-highlighted={alertHighlight ? 'true' : 'false'}
+      data-lineage-highlighted={isLineageHighlighted ? 'true' : undefined}
       data-lineage-dimmed={isLineageDimmed ? 'true' : undefined}
+      data-lineage-spawning={isLineageSpawning ? 'true' : undefined}
       data-pulse-arrival={isPulseArriving ? 'true' : undefined}
       className={[
         'widget-frame',
+        artifact ? 'widget-frame-artifact' : '',
         isSelected ? 'widget-frame-selected' : '',
         isPinned ? 'widget-frame-pinned' : '',
+        isLineageHighlighted ? 'artifact-lineage-highlighted' : '',
         isLineageDimmed ? 'acp-lineage-dimmed' : '',
+        isLineageSpawning ? 'artifact-lineage-spawning' : '',
         alertHighlight ? 'widget-frame-alert' : '',
         isDraggingThis ? 'dragging' : '',
         isResizingThis ? 'widget-frame-resizing' : '',
@@ -238,10 +300,18 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
         } as React.CSSProperties
       }
       onMouseEnter={() => onHoverWidget(id)}
-      onMouseLeave={() => onHoverWidget(null)}
+      onMouseLeave={() => onHoverWidget(null, id)}
       onPointerDown={(e) => onShiftSelectPointerDown(id, e)}
     >
-      <div className="widget-drag-bar" onPointerDown={(e) => onDragStart(id, e)}>
+      <div
+        className="widget-drag-bar"
+        onPointerDown={(e) => onDragStart(id, e)}
+        onDoubleClick={() => {
+          if (artifact) {
+            onOpenArtifactFocus?.(id);
+          }
+        }}
+      >
         <span
           className="widget-bar-title"
           title={isDevMode ? `${widgetTitle} (${id})` : widgetTitle}
@@ -249,6 +319,89 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
           {widgetTitle}
         </span>
         <div className="widget-bar-actions" onPointerDown={(e) => e.stopPropagation()}>
+          {artifact && onOpenArtifactFocus && (
+            <button
+              type="button"
+              className="mini-btn artifact-mini-action-btn"
+              data-testid="artifact-focus-btn"
+              title={ac.focusBtnTitle}
+              aria-label={ac.focusBtnAria(widgetTitle)}
+              onClick={() => onOpenArtifactFocus(id)}
+            >
+              <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path
+                  d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5 9 7M2.5 13.5 7 9"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </button>
+          )}
+          {artifact && (
+            <button
+              type="button"
+              className={`mini-btn artifact-mini-action-btn ${artifactCopied ? 'is-copied' : ''}`}
+              data-testid="artifact-copy-btn"
+              data-copied={artifactCopied ? 'true' : 'false'}
+              title={artifactCopied ? ac.copiedBtnLabel : ac.copyBtnTitle}
+              aria-label={ac.copyBtnAria(widgetTitle)}
+              onClick={() => void handleCopyArtifactContent()}
+            >
+              {artifactCopied ? (
+                <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path
+                    d="M3.25 8.5 6.5 11.75 12.75 4.5"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              ) : (
+                <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <rect
+                    x="5.5"
+                    y="5.5"
+                    width="8"
+                    height="8"
+                    rx="1.25"
+                    stroke="currentColor"
+                    strokeWidth="1.35"
+                  />
+                  <path
+                    d="M3.5 10.5H3A1.25 1.25 0 0 1 1.75 9.25v-6A1.25 1.25 0 0 1 3 2h6A1.25 1.25 0 0 1 10.25 3.25v.5"
+                    stroke="currentColor"
+                    strokeWidth="1.35"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              )}
+            </button>
+          )}
+          {artifact && safeArtifactUrl && (
+            <a
+              className="mini-btn artifact-mini-action-btn"
+              data-testid="artifact-open-url-btn"
+              href={safeArtifactUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={ac.openLinkBtnTitle}
+              aria-label={ac.openLinkBtnAria(widgetTitle)}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path
+                  d="M6.5 3.5H3.75A1.25 1.25 0 0 0 2.5 4.75v7.5A1.25 1.25 0 0 0 3.75 13.5h7.5a1.25 1.25 0 0 0 1.25-1.25V9.5M9.5 2.5h4v4M13.5 2.5 7.5 8.5"
+                  stroke="currentColor"
+                  strokeWidth="1.4"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </a>
+          )}
           {alertHighlight && (
             <button
               type="button"
@@ -357,6 +510,52 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
           </button>
         </div>
       </div>
+
+      {artifact && (
+        <div
+          className="artifact-source-bar"
+          data-testid="artifact-source-bar"
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <span
+            className="artifact-kind-badge"
+            data-artifact-badge-kind={artifact.kind}
+            data-testid="artifact-kind-badge"
+          >
+            {getArtifactKindBadgeLabel(artifact.kind, resolvedLocale)}
+          </span>
+          <span
+            className="artifact-version-pill"
+            data-testid="artifact-version-pill"
+            title={isDevMode ? `${artifact.artifactId} · v${artifact.version}` : undefined}
+          >
+            {ac.versionBadge(artifact.version)}
+          </span>
+          {artifactSourceCopy &&
+            artifactSourceInfo &&
+            (artifactSourceInfo.clickable && onFocusSourceSession ? (
+              <button
+                type="button"
+                className="artifact-source-link artifact-source-link--clickable"
+                data-testid="artifact-source-session-link"
+                data-source-status={artifactSourceInfo.status}
+                title={artifactSourceCopy.tooltip}
+                onClick={() => onFocusSourceSession(artifactSourceInfo)}
+              >
+                {artifactSourceCopy.label}
+              </button>
+            ) : (
+              <span
+                className="artifact-source-link artifact-source-link--muted"
+                data-testid="artifact-source-session-link"
+                data-source-status={artifactSourceInfo.status}
+                title={artifactSourceCopy.tooltip}
+              >
+                {artifactSourceCopy.label}
+              </span>
+            ))}
+        </div>
+      )}
 
       <div className="widget-content" style={{ width: displayW, height: displayH }}>
         {!readiness.ready ? (

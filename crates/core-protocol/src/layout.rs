@@ -621,6 +621,7 @@ mod tests {
                 i18n: None,
                 allow_ai_read: true,
                 default_pinned: false,
+                artifact: None,
             },
             logic_js: None,
             view_js: "export function render() { return false; }".into(),

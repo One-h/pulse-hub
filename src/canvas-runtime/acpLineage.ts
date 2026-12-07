@@ -1,11 +1,23 @@
-import type { AcpSessionCardRecord, CanvasInfo, RenderedBox } from '../generated/protocol';
+import type {
+  AcpSessionCardRecord,
+  CanvasInfo,
+  CanvasLayoutItem,
+  RenderedBox,
+  WidgetArtifactKind,
+  WidgetBundleDto,
+} from '../generated/protocol';
 import { getCurrentLocale, getDictionary, resolveCanvasDisplayName, type ResolvedLocale } from '../i18n';
 import { deriveDefaultAcpCardTitle } from './acpSessionTimeline';
+import { isLayoutVisibleOnCanvas } from './canvasSync';
+
+export type LineageEdgeKind = 'session' | 'artifact';
 
 export interface AcpLineageEdge {
   key: string;
   parentSessionId: string;
   childSessionId: string;
+  edgeKind?: LineageEdgeKind;
+  artifactKind?: WidgetArtifactKind;
 }
 
 export interface AcpLineageGraph {
@@ -34,12 +46,14 @@ export function isActiveVisibleAcpSession(
 }
 
 /**
- * Derive same-canvas ACP parent-child lineage edges and connected family sets
- * from visible, non-archived sessions on `activeCanvasId`.
+ * Derive same-canvas ACP parent-child lineage edges, optional artifact delivery edges
+ * (`manifest.artifact.sourceSessionId -> widgetId`), and unified connected family sets
+ * from visible, non-archived sessions and visible artifact bundles on `activeCanvasId`.
  */
 export function deriveAcpLineageGraph(
   sessions: readonly AcpSessionCardRecord[],
   activeCanvasId: string,
+  visibleBundles?: readonly (WidgetBundleDto & { layout?: CanvasLayoutItem | null })[],
 ): AcpLineageGraph {
   const byId = new Map<string, AcpSessionCardRecord>();
   for (const session of sessions) {
@@ -71,6 +85,7 @@ export function deriveAcpLineageGraph(
       key: `lineage:${parentId}->${session.sessionId}`,
       parentSessionId: parentId,
       childSessionId: session.sessionId,
+      edgeKind: 'session',
     });
     parentByChild.set(session.sessionId, parentId);
     const siblings = childrenByParent.get(parentId) ?? [];
@@ -78,6 +93,31 @@ export function deriveAcpLineageGraph(
     childrenByParent.set(parentId, siblings);
     addNeighbor(parentId, session.sessionId);
     addNeighbor(session.sessionId, parentId);
+  }
+
+  if (visibleBundles && visibleBundles.length > 0) {
+    for (const bundle of visibleBundles) {
+      if (!isLayoutVisibleOnCanvas(bundle.layout, activeCanvasId)) continue;
+      const artifact = bundle.package.manifest.artifact;
+      const sourceId = artifact?.sourceSessionId?.trim();
+      const widgetId = bundle.package.manifest.id;
+      if (!artifact || !sourceId || sourceId === widgetId || !byId.has(sourceId)) {
+        continue;
+      }
+      edges.push({
+        key: `artifact:${sourceId}->${widgetId}`,
+        parentSessionId: sourceId,
+        childSessionId: widgetId,
+        edgeKind: 'artifact',
+        artifactKind: artifact.kind,
+      });
+      parentByChild.set(widgetId, sourceId);
+      const siblings = childrenByParent.get(sourceId) ?? [];
+      siblings.push(widgetId);
+      childrenByParent.set(sourceId, siblings);
+      addNeighbor(sourceId, widgetId);
+      addNeighbor(widgetId, sourceId);
+    }
   }
 
   const familyMembersBySessionId = new Map<string, ReadonlySet<string>>();

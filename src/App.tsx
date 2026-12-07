@@ -50,6 +50,7 @@ export const App: React.FC<AppProps> = ({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('appearance');
   const [developerMode, setDeveloperMode] = useState<boolean>(() => loadDeveloperMode());
+  const [focusArtifactWidgetId, setFocusArtifactWidgetId] = useState<string | null>(null);
 
   const handleToggleDeveloperMode = (enabled: boolean) => {
     setDeveloperMode(enabled);
@@ -339,6 +340,7 @@ export const App: React.FC<AppProps> = ({
             focusSelectRequest={acpFocus.focusSelectRequest}
             onFocusParentAcpSession={acpFocus.handleFocusParentAcpSession}
             onFocusAcpFamily={acpFocus.handleFocusAcpFamily}
+            onOpenArtifactFocus={setFocusArtifactWidgetId}
           />
 
           <AppModals
@@ -356,6 +358,8 @@ export const App: React.FC<AppProps> = ({
             focusAcpSession={acpFocus.focusAcpSession}
             focusAcpParentInfo={acpFocus.focusAcpParentInfo}
             focusAcpChildCount={acpFocus.focusAcpChildCount}
+            focusArtifactWidgetId={focusArtifactWidgetId}
+            onCloseArtifactFocus={() => setFocusArtifactWidgetId(null)}
             onFocusParentAcpSession={acpFocus.handleFocusParentAcpSession}
             settingsOpen={settingsOpen}
             settingsTab={settingsTab}

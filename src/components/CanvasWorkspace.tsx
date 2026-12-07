@@ -26,6 +26,7 @@ export interface CanvasWorkspaceProps {
   focusSelectRequest: FocusSelectRequest | null;
   onFocusParentAcpSession: (info: ParentCardResolution) => Promise<void>;
   onFocusAcpFamily: (parentSessionId: string) => void;
+  onOpenArtifactFocus: (widgetId: string) => void;
 }
 
 export const CanvasWorkspace: React.FC<CanvasWorkspaceProps> = ({
@@ -41,6 +42,7 @@ export const CanvasWorkspace: React.FC<CanvasWorkspaceProps> = ({
   focusSelectRequest,
   onFocusParentAcpSession,
   onFocusAcpFamily,
+  onOpenArtifactFocus,
 }) => {
   return (
     <>
@@ -101,6 +103,7 @@ export const CanvasWorkspace: React.FC<CanvasWorkspaceProps> = ({
           acpSessions.updateSessionLayoutsBatch(items, Boolean(opts?.persist))
         }
         onOpenAcpFocus={(sid) => acpSessions.setFocusSessionId(sid)}
+        onOpenArtifactFocus={onOpenArtifactFocus}
         onFocusParentAcpSession={(info) => void onFocusParentAcpSession(info)}
         onFocusAcpFamily={onFocusAcpFamily}
         focusSelectRequest={focusSelectRequest}

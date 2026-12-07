@@ -398,6 +398,7 @@ async fn e2e_widget_verify_captures_malicious_and_runtime_errors_then_passes_fix
             i18n: None,
             allow_ai_read: true,
             default_pinned: false,
+            artifact: None,
         },
         logic_js: Some(
             "export function onEvent(e, s) { const h = Array.isArray(s.history) ? s.history.slice(-10) : []; h.push(e.payload?.value ?? 0); return { value: e.payload?.value ?? 0, history: h }; }".into(),
@@ -1471,6 +1472,7 @@ async fn e2e_card_ai_action_acp_executes_in_cwd_streams_and_supports_cancel() {
         i18n: None,
         allow_ai_read: true,
         default_pinned: false,
+        artifact: None,
     };
     let pkg = WidgetPackage {
         manifest: manifest.clone(),

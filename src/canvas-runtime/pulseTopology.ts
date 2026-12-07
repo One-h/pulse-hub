@@ -7,7 +7,7 @@ import type {
   WidgetBundleDto,
 } from '../generated/protocol';
 import type { DesignTokens } from '../theme/tokens';
-import { isActiveVisibleAcpSession } from './acpLineage';
+import { isActiveVisibleAcpSession, type LineageEdgeKind } from './acpLineage';
 import {
   buildLineageLayoutPlan,
   compareLineageVisualPriority,
@@ -89,6 +89,7 @@ export interface StaticLineageEdge {
   key: string;
   parentSessionId: string;
   childSessionId: string;
+  edgeKind?: LineageEdgeKind;
   highlighted: boolean;
   /** Smooth 0..1 highlight intensity; defaults to 1 when highlighted is true and 0 otherwise. */
   highlightIntensity?: number;
@@ -691,6 +692,8 @@ export interface ResolvedLineageEdgeStyle {
   glowAlpha: number;
   glowWidth: number;
   endpointHaloAlpha: number;
+  lineDash: readonly number[];
+  portShape: 'circle' | 'diamond';
 }
 
 function mixRgb(
@@ -707,20 +710,42 @@ function mixRgb(
 }
 
 /**
- * Resolve theme-aware semantic color, opacity, line width, and subtle glow for an ACP lineage edge.
+ * Resolve theme-aware semantic color, opacity, line width, dash pattern, and port shape
+ * for an ACP session lineage edge or artifact delivery connector.
  */
 export function resolveLineageEdgeStyle(
   status: AcpSessionStatus,
   tokens: DesignTokens,
   highlightIntensity: number,
   spotlightDimmed = false,
+  edgeKind: LineageEdgeKind = 'session',
 ): ResolvedLineageEdgeStyle {
   const intensity = clamp01(highlightIntensity);
   const isLight = tokens.mode === 'light';
   const accentRgb = parseColorToRgb(tokens.colors.accent);
+  const successRgb = parseColorToRgb(tokens.colors.success);
   const secondaryRgb = parseColorToRgb(tokens.colors.textSecondary);
   const warningRgb = parseColorToRgb(tokens.colors.warning);
   const dangerRgb = parseColorToRgb(tokens.colors.danger);
+
+  if (edgeKind === 'artifact') {
+    const deliveryRgb = mixRgb(successRgb, accentRgb, 0.32);
+    const dimScale = spotlightDimmed && intensity < 0.05 ? 0.44 : 1;
+    const baseAlpha = isLight ? 0.56 : 0.52;
+    const hiAlpha = isLight ? 0.95 : 0.92;
+    const strokeAlpha = (baseAlpha + (hiAlpha - baseAlpha) * intensity) * dimScale;
+    const glowAlpha = (0.04 + 0.2 * intensity) * (dimScale < 1 ? 0 : 1);
+    return {
+      rgb: deliveryRgb,
+      strokeAlpha,
+      lineWidth: 1.65 + 0.7 * intensity,
+      glowAlpha,
+      glowWidth: 4.8 + 1.4 * intensity,
+      endpointHaloAlpha: 0,
+      lineDash: [6, 4],
+      portShape: 'diamond',
+    };
+  }
 
   let rgb: { r: number; g: number; b: number };
   let baseAlpha: number;
@@ -792,6 +817,8 @@ export function resolveLineageEdgeStyle(
     glowAlpha,
     glowWidth: 5.0 + 1.4 * intensity,
     endpointHaloAlpha: endpointHaloAlpha * dimScale,
+    lineDash: [],
+    portShape: 'circle',
   };
 }
 
@@ -806,12 +833,39 @@ function drawLineageParentPort(
   const scale = clamp01(revealProgress / 0.22);
   if (scale <= 0.01) return;
 
-  const { rgb, strokeAlpha } = style;
+  const { rgb, strokeAlpha, portShape } = style;
   const outerRadius = (3.6 + 0.75 * highlightIntensity) * scale;
   const innerRadius = (1.6 + 0.35 * highlightIntensity) * scale;
 
   ctx.save();
   ctx.setLineDash([]);
+  if (portShape === 'diamond') {
+    const rOuter = (4.3 + 0.85 * highlightIntensity) * scale;
+    const rInner = (1.85 + 0.35 * highlightIntensity) * scale;
+    ctx.beginPath();
+    ctx.moveTo(center.x, center.y - rOuter);
+    ctx.lineTo(center.x + rOuter, center.y);
+    ctx.lineTo(center.x, center.y + rOuter);
+    ctx.lineTo(center.x - rOuter, center.y);
+    ctx.closePath();
+    ctx.fillStyle = tokens.colors.canvasBg;
+    ctx.fill();
+    ctx.strokeStyle = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${Math.min(0.96, strokeAlpha + 0.22).toFixed(3)})`;
+    ctx.lineWidth = 1.45 + 0.3 * highlightIntensity;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(center.x, center.y - rInner);
+    ctx.lineTo(center.x + rInner, center.y);
+    ctx.lineTo(center.x, center.y + rInner);
+    ctx.lineTo(center.x - rInner, center.y);
+    ctx.closePath();
+    ctx.fillStyle = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${Math.min(0.98, strokeAlpha + 0.32).toFixed(3)})`;
+    ctx.fill();
+    ctx.restore();
+    return;
+  }
+
   ctx.beginPath();
   ctx.arc(center.x, center.y, outerRadius, 0, Math.PI * 2);
   ctx.fillStyle = tokens.colors.canvasBg;
@@ -965,6 +1019,7 @@ function drawStaticLineageEdges(
       key: edge.key,
       parentSessionId: edge.parentSessionId,
       childSessionId: edge.childSessionId,
+      edgeKind: edge.edgeKind ?? 'session',
       parentBox,
       childBox,
       childStatus: edge.childStatus ?? 'idle',
@@ -1013,9 +1068,11 @@ function drawStaticLineageEdges(
         tokens,
         piece.highlightIntensity,
         spotlightActive,
+        piece.edgeKind,
       );
       if (style.glowAlpha <= 0.005) continue;
       if (traceLineageSegments(ctx, piece.segments)) {
+        ctx.setLineDash([]);
         ctx.strokeStyle = `rgba(${style.rgb.r}, ${style.rgb.g}, ${style.rgb.b}, ${style.glowAlpha.toFixed(3)})`;
         ctx.lineWidth = style.glowWidth;
         ctx.stroke();
@@ -1029,8 +1086,10 @@ function drawStaticLineageEdges(
         tokens,
         piece.highlightIntensity,
         spotlightActive,
+        piece.edgeKind,
       );
       if (traceLineageSegments(ctx, piece.segments)) {
+        ctx.setLineDash([...style.lineDash]);
         ctx.strokeStyle = `rgba(${style.rgb.r}, ${style.rgb.g}, ${style.rgb.b}, ${style.strokeAlpha.toFixed(3)})`;
         ctx.lineWidth = style.lineWidth;
         ctx.stroke();
@@ -1045,25 +1104,29 @@ function drawStaticLineageEdges(
         tokens,
         edge.highlightIntensity,
         spotlightActive,
+        edge.edgeKind,
       );
       if (style.glowAlpha > 0.005 && traceLineagePathPartial(ctx, edge.path, edge.revealProgress)) {
+        ctx.setLineDash([]);
         ctx.strokeStyle = `rgba(${style.rgb.r}, ${style.rgb.g}, ${style.rgb.b}, ${style.glowAlpha.toFixed(3)})`;
         ctx.lineWidth = style.glowWidth;
         ctx.stroke();
       }
       if (traceLineagePathPartial(ctx, edge.path, edge.revealProgress)) {
+        ctx.setLineDash([...style.lineDash]);
         ctx.strokeStyle = `rgba(${style.rgb.r}, ${style.rgb.g}, ${style.rgb.b}, ${style.strokeAlpha.toFixed(3)})`;
         ctx.lineWidth = style.lineWidth;
         ctx.stroke();
       }
     }
 
-    // 1d. Parent output port dot (single unified port per parent+direction bus)
+    // 1d. Parent output port dot / diamond (single unified port per parent+direction+kind bus)
     const portStyle = resolveLineageEdgeStyle(
       group.topPriorityStatus,
       tokens,
       group.maxHighlightIntensity,
       spotlightActive,
+      group.edgeKind,
     );
     drawLineageParentPort(
       ctx,
@@ -1074,15 +1137,16 @@ function drawStaticLineageEdges(
       group.maxRevealProgress,
     );
 
-    // 1e. Child directional arrowheads + running flow comet
+    // 1e. Child directional arrowheads + running flow comet (session edges only; artifacts stay 0 FPS)
     for (const edge of group.edges) {
       const style = resolveLineageEdgeStyle(
         edge.childStatus,
         tokens,
         edge.highlightIntensity,
         spotlightActive,
+        edge.edgeKind,
       );
-      if (!reducedMotion && edge.childStatus === 'running') {
+      if (!reducedMotion && edge.edgeKind !== 'artifact' && edge.childStatus === 'running') {
         drawRunningLineageFlow(ctx, edge, style, nowMs, isLight);
       }
       drawLineageChildArrow(
@@ -1104,13 +1168,16 @@ function drawStaticLineageEdges(
       tokens,
       edge.highlightIntensity,
       spotlightActive,
+      edge.edgeKind,
     );
     if (style.glowAlpha > 0.005 && traceLineagePathPartial(ctx, edge.path, edge.revealProgress)) {
+      ctx.setLineDash([]);
       ctx.strokeStyle = `rgba(${style.rgb.r}, ${style.rgb.g}, ${style.rgb.b}, ${style.glowAlpha.toFixed(3)})`;
       ctx.lineWidth = style.glowWidth;
       ctx.stroke();
     }
     if (traceLineagePathPartial(ctx, edge.path, edge.revealProgress)) {
+      ctx.setLineDash([...style.lineDash]);
       ctx.strokeStyle = `rgba(${style.rgb.r}, ${style.rgb.g}, ${style.rgb.b}, ${style.strokeAlpha.toFixed(3)})`;
       ctx.lineWidth = style.lineWidth;
       ctx.stroke();
@@ -1123,7 +1190,7 @@ function drawStaticLineageEdges(
       edge.highlightIntensity,
       edge.revealProgress,
     );
-    if (!reducedMotion && edge.childStatus === 'running') {
+    if (!reducedMotion && edge.edgeKind !== 'artifact' && edge.childStatus === 'running') {
       drawRunningLineageFlow(ctx, edge, style, nowMs, isLight);
     }
     drawLineageChildArrow(
