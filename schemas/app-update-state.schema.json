@@ -1,0 +1,129 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "AppUpdateState",
+  "type": "object",
+  "required": [
+    "currentVersion",
+    "endpoint",
+    "status",
+    "updaterConfigured"
+  ],
+  "properties": {
+    "availableRelease": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/AppUpdateReleaseInfo"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "currentVersion": {
+      "type": "string"
+    },
+    "endpoint": {
+      "type": "string"
+    },
+    "error": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "lastCheckedAt": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "int64"
+    },
+    "progress": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/AppUpdateProgress"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "status": {
+      "$ref": "#/definitions/AppUpdateStatus"
+    },
+    "updaterConfigured": {
+      "type": "boolean"
+    }
+  },
+  "definitions": {
+    "AppUpdateProgress": {
+      "type": "object",
+      "required": [
+        "downloadedBytes"
+      ],
+      "properties": {
+        "downloadedBytes": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "percent": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "totalBytes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0.0
+        }
+      }
+    },
+    "AppUpdateReleaseInfo": {
+      "type": "object",
+      "required": [
+        "canInAppInstall",
+        "notes",
+        "releaseUrl",
+        "version"
+      ],
+      "properties": {
+        "canInAppInstall": {
+          "type": "boolean"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "pubDate": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "releaseUrl": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        }
+      }
+    },
+    "AppUpdateStatus": {
+      "type": "string",
+      "enum": [
+        "idle",
+        "checking",
+        "available",
+        "downloading",
+        "ready_to_restart",
+        "up_to_date",
+        "error"
+      ]
+    }
+  }
+}

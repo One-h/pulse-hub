@@ -6,6 +6,7 @@ import { zhCNHitl } from './locales/zh-CN/hitl';
 import { zhCNNotifications } from './locales/zh-CN/notifications';
 import { zhCNSettings } from './locales/zh-CN/settings';
 import { zhCNToasts } from './locales/zh-CN/toasts';
+import { zhCNUpdater } from './locales/zh-CN/updater';
 import { zhCNWidgets } from './locales/zh-CN/widgets';
 
 export const zhCN: LocaleDictionary = {
@@ -17,4 +18,5 @@ export const zhCN: LocaleDictionary = {
   ...zhCNAcp,
   ...zhCNHitl,
   ...zhCNToasts,
+  ...zhCNUpdater,
 };

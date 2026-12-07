@@ -1,5 +1,30 @@
 /* Event Bus Notification Rules Tab & Per-Widget Notification Presets */
 
+.notif-settings-center-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-radius: var(--ph-radius-md);
+  background: var(--ph-surface-elevated);
+  border: 1px solid var(--ph-border);
+}
+
+.notif-settings-center-strip-copy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--ph-text-xs);
+  color: var(--ph-text-secondary);
+}
+
+.notif-settings-center-strip-copy strong {
+  color: var(--ph-text-primary);
+  font-size: var(--ph-text-sm);
+}
+
 .notif-os-permission-bar {
   display: flex;
   align-items: center;
@@ -111,16 +136,14 @@
 }
 
 .notif-preset-list,
-.notif-rule-list,
-.notif-history-list {
+.notif-rule-list {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
 .notif-preset-row,
-.notif-rule-card,
-.notif-history-row {
+.notif-rule-card {
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -148,14 +171,7 @@
   opacity: 0.65;
 }
 
-.notif-history-row.unread {
-  border-color: color-mix(in srgb, var(--ph-warning) 50%, transparent);
-  background: color-mix(in srgb, var(--ph-warning) 7%, var(--ph-surface));
-}
-
-.notif-rule-header,
-.notif-history-top,
-.notif-history-footer {
+.notif-rule-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -176,19 +192,6 @@
   color: var(--ph-text-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.notif-history-body {
-  font-size: var(--ph-text-sm);
-  color: var(--ph-text-primary);
-}
-
-.notif-unread-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
-  background: var(--ph-warning);
-  flex-shrink: 0;
 }
 
 .notif-action-tags {
@@ -270,40 +273,6 @@
 .notif-acp-route-fields textarea:focus {
   outline: none;
   border-color: var(--ph-accent);
-}
-
-.routing-status-pill {
-  display: inline-flex;
-  align-items: center;
-  padding: 1px 7px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 600;
-  border: 1px solid transparent;
-}
-
-.routing-status-pill.is-delivered {
-  color: var(--ph-success);
-  background: color-mix(in srgb, var(--ph-success) 14%, transparent);
-  border-color: color-mix(in srgb, var(--ph-success) 32%, transparent);
-}
-
-.routing-status-pill.is-dedup_skipped {
-  color: var(--ph-warning);
-  background: color-mix(in srgb, var(--ph-warning) 14%, transparent);
-  border-color: color-mix(in srgb, var(--ph-warning) 32%, transparent);
-}
-
-.routing-status-pill.is-failed {
-  color: var(--ph-danger);
-  background: color-mix(in srgb, var(--ph-danger) 14%, transparent);
-  border-color: color-mix(in srgb, var(--ph-danger) 32%, transparent);
-}
-
-.routing-status-pill.is-pending {
-  color: var(--ph-accent);
-  background: var(--ph-accent-soft);
-  border-color: color-mix(in srgb, var(--ph-accent) 32%, transparent);
 }
 
 @media (max-width: 600px) {

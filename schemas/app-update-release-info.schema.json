@@ -1,0 +1,31 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "AppUpdateReleaseInfo",
+  "type": "object",
+  "required": [
+    "canInAppInstall",
+    "notes",
+    "releaseUrl",
+    "version"
+  ],
+  "properties": {
+    "canInAppInstall": {
+      "type": "boolean"
+    },
+    "notes": {
+      "type": "string"
+    },
+    "pubDate": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "releaseUrl": {
+      "type": "string"
+    },
+    "version": {
+      "type": "string"
+    }
+  }
+}

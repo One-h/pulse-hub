@@ -1,12 +1,11 @@
 import type React from 'react';
 import type {
-  AcpRoutingHistoryEntry,
   AcpSessionCardRecord,
+  AppUpdateState,
   CanvasInfo,
   DesktopSettings,
   EdgeDirection,
   EdgeSummonSlot,
-  NotificationHistoryEntry,
   NotificationRule,
   NotificationSettings,
   OsNotificationPermissionInfo,
@@ -51,8 +50,7 @@ export interface SettingsModalProps {
   acpSessions?: AcpSessionCardRecord[];
   notificationRules?: NotificationRule[];
   notificationSettings?: NotificationSettings;
-  notificationHistory?: NotificationHistoryEntry[];
-  acpRoutingHistory?: AcpRoutingHistoryEntry[];
+  unreadNotificationCount?: number;
   busTopics?: TopicSummary[];
   osNotificationPermission?: OsNotificationPermissionInfo | null;
   notificationTopicFilter?: NotificationTopicFilter | null;
@@ -64,13 +62,14 @@ export interface SettingsModalProps {
   onUpdateNotificationSettings?: (next: NotificationSettings) => Promise<void>;
   onRequestOsNotificationPermission?: () => Promise<void>;
   onSendTestOsNotification?: () => Promise<void>;
-  onMarkNotificationHistoryRead?: (id?: string) => Promise<void>;
-  onClearNotificationHistory?: () => Promise<void>;
-  onClearAcpRoutingHistory?: () => Promise<void>;
   onRefreshNotificationData?: () => Promise<void>;
-  onFocusHighlightedWidget?: (widgetId: string) => void;
+  onOpenNotificationCenter?: () => void;
   pulseTopologyEnabled?: boolean;
   developerMode?: boolean;
+  appUpdateState?: AppUpdateState;
+  onCheckAppUpdate?: () => Promise<unknown> | void;
+  onOpenAppUpdateModal?: () => void;
+  onClearSkippedUpdateVersion?: () => Promise<void> | void;
   onSelectTab: (tab: SettingsTab) => void;
   onSelectTheme: (id: ThemeId) => void;
   onTogglePulseTopology?: (enabled: boolean) => void;

@@ -279,6 +279,7 @@ describe('L1: Frontend Orchestrator Submodules & Contract Preservation (Issue #1
     );
     expect(html).toContain('data-edge-mode="standard"');
     expect(html).toContain('data-testid="hud-hitl-trigger"');
+    expect(html).toContain('data-testid="hud-notifications-trigger"');
     expect(html).toContain('data-testid="hud-agent-trigger"');
     expect(html).toContain('data-testid="hud-settings-trigger"');
     expect(html).toContain('data-testid="hud-pause-routing-btn"');

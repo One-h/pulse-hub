@@ -7,6 +7,9 @@ mod edge_geometry;
 mod os_notifications;
 mod platform;
 mod state;
+mod updater;
+#[cfg(test)]
+mod updater_tests;
 
 use state::AppContext;
 use std::sync::atomic::Ordering;
@@ -166,6 +169,11 @@ fn main() {
             commands::list_hitl_cards,
             commands::submit_hitl_response,
             commands::dismiss_hitl_present_card,
+            commands::get_app_update_state,
+            commands::check_app_update,
+            commands::download_and_install_app_update,
+            commands::restart_to_apply_update,
+            commands::skip_app_update_version,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Pulse Hub");

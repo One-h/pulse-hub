@@ -50,5 +50,13 @@
         "installMode": "currentUser"
       }
     }
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": [
+        "https://github.com/One-h/pulse-hub/releases/latest/download/latest.json"
+      ],
+      "pubkey": ""
+    }
   }
 }

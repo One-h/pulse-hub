@@ -230,7 +230,11 @@ export function isBlockedUiOverlayTarget(target: ShortcutTargetLike): boolean {
   }
   const el = target as EditableTargetLike;
   if (typeof el.closest === 'function') {
-    return Boolean(el.closest('.modal-backdrop, .acp-drawer, [role="dialog"], [role="menu"]'));
+    return Boolean(
+      el.closest(
+        '.modal-backdrop, .acp-drawer, .hitl-tray, .notif-center-drawer, [role="dialog"], [role="menu"]',
+      ),
+    );
   }
   return false;
 }

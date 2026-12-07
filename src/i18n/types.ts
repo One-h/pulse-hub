@@ -6,6 +6,7 @@ import type { HitlLocaleMessages } from './types/hitl';
 import type { NotificationsLocaleMessages } from './types/notifications';
 import type { SettingsLocaleMessages } from './types/settings';
 import type { ToastsLocaleMessages } from './types/toasts';
+import type { UpdaterLocaleMessages } from './types/updater';
 import type { WidgetsLocaleMessages } from './types/widgets';
 
 export type {
@@ -18,6 +19,7 @@ export type {
   ResolvedLocale,
   SettingsLocaleMessages,
   ToastsLocaleMessages,
+  UpdaterLocaleMessages,
   WidgetsLocaleMessages,
 };
 
@@ -29,4 +31,5 @@ export interface LocaleDictionary
     WidgetsLocaleMessages,
     AcpLocaleMessages,
     HitlLocaleMessages,
-    ToastsLocaleMessages {}
+    ToastsLocaleMessages,
+    UpdaterLocaleMessages {}

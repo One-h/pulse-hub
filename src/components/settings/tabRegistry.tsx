@@ -1,8 +1,6 @@
 import { DEFAULT_NOTIFICATION_SETTINGS } from '../../canvas-runtime/notificationRules';
 import type {
-  AcpRoutingHistoryEntry,
   AcpSessionCardRecord,
-  NotificationHistoryEntry,
   NotificationRule,
   TopicSummary,
   WidgetBundleDto,
@@ -24,8 +22,6 @@ import type { SettingsTab, SettingsTabDescriptor } from './types';
 const EMPTY_BUNDLES: WidgetBundleDto[] = [];
 const EMPTY_ACP_SESSIONS: AcpSessionCardRecord[] = [];
 const EMPTY_RULES: NotificationRule[] = [];
-const EMPTY_HISTORY: NotificationHistoryEntry[] = [];
-const EMPTY_ROUTING_HISTORY: AcpRoutingHistoryEntry[] = [];
 const EMPTY_TOPICS: TopicSummary[] = [];
 
 /** Declarative settings tab registry mapping tab IDs to dedicated tab views. */
@@ -43,25 +39,13 @@ export const SETTINGS_TAB_REGISTRY: readonly SettingsTabDescriptor[] = [
   {
     id: 'notifications',
     label: '通知规则',
-    getBadge: (props, locale) => {
-      const unreadCount = (props.notificationHistory ?? EMPTY_HISTORY).filter(
-        (item) => !item.read,
-      ).length;
-      return unreadCount > 0
-        ? {
-            count: unreadCount,
-            ariaLabel: getDictionary(locale).settingsModal.unreadBadgeAria(unreadCount),
-          }
-        : null;
-    },
     render: (ctx) => (
       <NotificationsSettingsTab
         bundles={ctx.bundles ?? EMPTY_BUNDLES}
         acpSessions={ctx.acpSessions ?? EMPTY_ACP_SESSIONS}
         rules={ctx.notificationRules ?? EMPTY_RULES}
         settings={ctx.notificationSettings ?? DEFAULT_NOTIFICATION_SETTINGS}
-        history={ctx.notificationHistory ?? EMPTY_HISTORY}
-        acpRoutingHistory={ctx.acpRoutingHistory ?? EMPTY_ROUTING_HISTORY}
+        unreadCount={ctx.unreadNotificationCount ?? 0}
         busTopics={ctx.busTopics ?? EMPTY_TOPICS}
         osNotificationPermission={ctx.osNotificationPermission ?? null}
         topicFilter={ctx.notificationTopicFilter ?? null}
@@ -93,19 +77,10 @@ export const SETTINGS_TAB_REGISTRY: readonly SettingsTabDescriptor[] = [
               }
             : undefined
         }
-        onMarkHistoryRead={async (id) => {
-          await ctx.onMarkNotificationHistoryRead?.(id);
-        }}
-        onClearHistory={async () => {
-          await ctx.onClearNotificationHistory?.();
-        }}
-        onClearRoutingHistory={async () => {
-          await ctx.onClearAcpRoutingHistory?.();
-        }}
         onRefreshData={async () => {
           await ctx.onRefreshNotificationData?.();
         }}
-        onFocusWidget={(widgetId) => ctx.onFocusHighlightedWidget?.(widgetId)}
+        onOpenNotificationCenter={ctx.onOpenNotificationCenter}
         developerMode={ctx.developerMode}
         onNotify={ctx.onNotify}
       />

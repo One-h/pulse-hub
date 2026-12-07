@@ -183,6 +183,29 @@ export interface NotificationsLocaleMessages {
     validationPathRequired: string;
     validationNumberRequired: (path: string) => string;
     validationAcpTargetRequired: string;
+    openCenterDesc: string;
+    openCenterUnreadDesc: (unread: number) => string;
+    openCenterBtn: string;
+  };
+  notificationCenter: {
+    drawerAria: string;
+    title: string;
+    summaryUnread: (unread: number, total: number) => string;
+    summaryAllRead: (total: number) => string;
+    summaryEmpty: string;
+    mutedPill: string;
+    routingPausedPill: string;
+    ruleSettingsBtn: string;
+    ruleSettingsTitle: string;
+    closeAria: string;
+    tabsAria: string;
+    tabHistory: string;
+    tabRouting: string;
+    filterAria: string;
+    filterAll: (count: number) => string;
+    filterUnread: (count: number) => string;
+    emptyUnread: string;
+    routingSummary: (count: number) => string;
   };
   notificationRules: {
     operators: Record<

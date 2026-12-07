@@ -7,6 +7,9 @@ export interface CanvasLocaleMessages {
     restoreHint: string;
     openHitlTitle: string;
     hitlLabel: string;
+    openNotificationsTitle: string;
+    notificationsMutedTitle: string;
+    notificationsLabel: string;
     summonAgentTitle: string;
     openSettingsTitle: string;
     settingsLabel: string;

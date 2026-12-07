@@ -17,6 +17,7 @@ import { useAcpFocusNavigation } from './hooks/acp/useAcpFocusNavigation';
 import { useAcpSessions } from './hooks/useAcpSessions';
 import { useAgentSession } from './hooks/useAgentSession';
 import { useAppKeyboardShortcuts } from './hooks/useAppKeyboardShortcuts';
+import { useAppUpdater } from './hooks/useAppUpdater';
 import { useBusEvents } from './hooks/useBusEvents';
 import { useCanvasState } from './hooks/useCanvasState';
 import { useCardAiActions } from './hooks/useCardAiActions';
@@ -128,7 +129,11 @@ export const App: React.FC<AppProps> = ({
     showToast,
   });
 
-  const hitl = useHitlInbox({ showToast });
+  const closeNotificationCenterRef = useRef<() => void>(() => {});
+  const hitl = useHitlInbox({
+    showToast,
+    onTrayOpen: () => closeNotificationCenterRef.current(),
+  });
 
   const notifications = useNotifications({
     activeThemeRef: desktop.activeThemeRef,
@@ -137,11 +142,13 @@ export const App: React.FC<AppProps> = ({
     emitPulseEventsRef,
     deliverPreviewAcpRouteRef,
     onSummonEdge: edgeSummon.handleSummonEdge,
+    onBeforeOpenCenter: () => hitl.setHitlTrayOpen(false),
     setConfigTargetId: canvas.setConfigTargetId,
     setSettingsTab,
     setSettingsOpen,
     showToast,
   });
+  closeNotificationCenterRef.current = notifications.closeNotificationCenter;
 
   const runtimeRef = useRef<ReturnType<typeof useBusEvents>['runtime']>(null);
   const agent = useAgentSession({
@@ -253,6 +260,16 @@ export const App: React.FC<AppProps> = ({
   runtimeRef.current = bus.runtime;
   emitPulseEventsRef.current = bus.emitPulseEvents;
 
+  const updater = useAppUpdater({
+    desktopSettings: desktop.desktopSettings,
+    resolvedLocale: desktop.resolvedLocale,
+    acpSessions: acpSessions.sessions,
+    acpRuntimeById: acpSessions.runtimeById,
+    drawerSession: acpSessions.drawerSession,
+    onUpdateDesktopSettings: desktop.handleUpdateDesktopSettings,
+    showToast,
+  });
+
   const toggleSettings = useCallback(() => {
     setSettingsOpen((prev) => !prev);
   }, []);
@@ -268,6 +285,7 @@ export const App: React.FC<AppProps> = ({
 
   const openSettingsAt = useCallback(
     (tab: SettingsTab) => {
+      notifications.closeNotificationCenter();
       setSettingsTab(tab);
       setSettingsOpen(true);
       if (tab === 'notifications') {
@@ -299,6 +317,7 @@ export const App: React.FC<AppProps> = ({
             hitl={hitl}
             agent={agent}
             notifications={notifications}
+            updater={updater}
             toast={toast}
             detailsExpanded={detailsExpanded}
             onToggleDetails={() => setDetailsExpanded((prev) => !prev)}
@@ -331,6 +350,7 @@ export const App: React.FC<AppProps> = ({
             agent={agent}
             acpSessions={acpSessions}
             bus={bus}
+            updater={updater}
             confirmDialog={confirmDialog}
             activeCanvasDisplayName={activeCanvasDisplayName}
             focusAcpSession={acpFocus.focusAcpSession}
