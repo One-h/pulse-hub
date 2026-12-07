@@ -553,3 +553,27 @@ pub enum AcpRunOutcome {
     Completed(AcpPromptRunOutput),
     Cancelled,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpDrawerEnsureParams {
+    pub canvas_id: Option<String>,
+    pub engine: Option<String>,
+    pub title: Option<String>,
+    pub cwd: Option<String>,
+    pub permission_mode: Option<AcpPermissionMode>,
+    pub model_id: Option<String>,
+    pub system_prompt: Option<String>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct AcpSessionConfigPatch {
+    pub title: Option<String>,
+    pub engine: Option<String>,
+    pub command: Option<String>,
+    pub args: Option<Vec<String>>,
+    pub cwd: Option<String>,
+    pub system_prompt: Option<String>,
+    pub clear_system_prompt: bool,
+    pub pinned: Option<bool>,
+}

@@ -1207,4 +1207,195 @@ describe('L3: ACP Multi-Session Concurrent Cards Browser E2E', () => {
     },
     60000,
   );
+
+  browserIt(
+    'supports unified drawer timeline, FIFO queue, cancel, inline permission, model/perm/cwd sync, persistence across reload, and New Chat reset',
+    async () => {
+      await withViteTestServer(async (baseUrl) => {
+        await withHeadlessPage(
+          async (page) => {
+            await page.navigate(baseUrl, { waitAfterLoadMs: 700 });
+
+            const firstPass = await page.evalJson<{
+              timelineMode: string | null;
+              canvasCardsBefore: number;
+              updatedCwd: string | null;
+              engineAfterSwitch: string;
+              modelCount: number;
+              switchedModel: string;
+              permAttr: string | null;
+              sawCancelWhileRunning: boolean;
+              sawQueueItem: boolean;
+              queueText: string;
+              historyTextAfterQueue: string;
+              cancelBtnGoneAfterCancel: boolean;
+              permResolved: boolean;
+              canvasCardsAfter: number;
+            }>(`(async () => {
+              const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+              const setVal = (el, val) => {
+                const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+                setter.call(el, val);
+                el.dispatchEvent(new Event('input', { bubbles: true }));
+              };
+              const setSelect = (el, val) => {
+                const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
+                setter.call(el, val);
+                el.dispatchEvent(new Event('change', { bubbles: true }));
+              };
+
+              document.querySelector('[data-testid="hud-agent-trigger"]').click();
+              await sleep(100);
+
+              const drawer = document.querySelector('.acp-drawer');
+              const messages = drawer.querySelector('[data-testid="acp-drawer-messages"]');
+              const timelineMode = messages?.getAttribute('data-timeline-mode') ?? null;
+              const canvasCardsBefore = document.querySelectorAll('.acp-session-card').length;
+
+              // Update working directory via drawer CWD editor
+              drawer.querySelector('[data-testid="acp-drawer-cwd-edit-btn"]').click();
+              await sleep(40);
+              setVal(drawer.querySelector('[data-testid="acp-drawer-cwd-input"]'), '/tmp/unified-drawer-repo');
+              drawer.querySelector('[data-testid="acp-drawer-cwd-apply-btn"]').click();
+              await sleep(60);
+              const updatedCwd =
+                drawer.querySelector('[data-testid="acp-cwd-copy-btn"]')?.getAttribute('data-cwd') ?? null;
+
+              // Switch engine & model & permission mode
+              const engineSel = drawer.querySelector('.agent-select');
+              setSelect(engineSel, 'codex');
+              await sleep(60);
+              const modelSel = drawer.querySelector('[data-testid="acp-model-select"]');
+              const modelOptions = Array.from(modelSel.options).map((o) => o.value);
+              const targetModel = modelOptions[1] ?? modelOptions[0] ?? '';
+              setSelect(modelSel, targetModel);
+              await sleep(40);
+              drawer.querySelector('[data-testid="drawer-acp-perm-mode-read_only"]').click();
+              await sleep(40);
+              const permAttrAfterReadOnly = drawer.getAttribute('data-permission-mode');
+
+              // Send Prompt 1 + immediate queued Prompt 2
+              const input = drawer.querySelector('.acp-composer-input');
+              const sendForm = drawer.querySelector('.acp-composer-form');
+              setVal(input, 'Check drawer timeline health');
+              sendForm.requestSubmit();
+              await sleep(25);
+              const sawCancelWhileRunning = Boolean(drawer.querySelector('.acp-cancel-btn'));
+              setVal(input, 'Second queued turn');
+              sendForm.requestSubmit();
+              await sleep(25);
+              const queueEl = drawer.querySelector('.acp-queue-item .acp-queue-text');
+              const sawQueueItem = Boolean(queueEl);
+              const queueText = queueEl?.textContent ?? '';
+
+              // Wait for both FIFO turns to finish
+              await sleep(950);
+              const historyTextAfterQueue = messages.textContent ?? '';
+
+              // Start Turn 3 then immediately Cancel
+              setVal(input, 'Long job to cancel');
+              sendForm.requestSubmit();
+              await sleep(30);
+              drawer.querySelector('.acp-cancel-btn')?.click();
+              await sleep(120);
+              const cancelBtnGoneAfterCancel = !drawer.querySelector('.acp-cancel-btn');
+
+              // Switch permission to ask & trigger inline permission approval
+              drawer.querySelector('[data-testid="drawer-acp-perm-mode-ask"]').click();
+              await sleep(40);
+              setVal(input, 'Please edit config file');
+              sendForm.requestSubmit();
+              await sleep(320);
+              drawer.querySelector('.acp-timeline-item[data-block-kind="permission"] .acp-perm-btn.is-once')?.click();
+              await sleep(250);
+              const permResolved = Boolean(
+                drawer.querySelector('.acp-timeline-item[data-block-kind="permission"] .acp-permission-box.is-resolved'),
+              );
+
+              return {
+                timelineMode,
+                canvasCardsBefore,
+                updatedCwd,
+                engineAfterSwitch: engineSel.value,
+                modelCount: modelOptions.length,
+                switchedModel: modelSel.value,
+                permAttr: permAttrAfterReadOnly,
+                sawCancelWhileRunning,
+                sawQueueItem,
+                queueText,
+                historyTextAfterQueue,
+                cancelBtnGoneAfterCancel,
+                permResolved,
+                canvasCardsAfter: document.querySelectorAll('.acp-session-card').length,
+              };
+            })()`);
+
+            expect(firstPass.timelineMode).toBe('drawer');
+            expect(firstPass.canvasCardsBefore).toBe(0);
+            expect(firstPass.updatedCwd).toBe('/tmp/unified-drawer-repo');
+            expect(firstPass.engineAfterSwitch).toBe('codex');
+            expect(firstPass.modelCount).toBeGreaterThan(1);
+            expect(firstPass.permAttr).toBe('read_only');
+            expect(firstPass.sawCancelWhileRunning).toBe(true);
+            expect(firstPass.sawQueueItem).toBe(true);
+            expect(firstPass.queueText).toContain('Second queued turn');
+            expect(firstPass.historyTextAfterQueue).toContain('Check drawer timeline health');
+            expect(firstPass.historyTextAfterQueue).toContain('Second queued turn');
+            expect(firstPass.cancelBtnGoneAfterCancel).toBe(true);
+            expect(firstPass.permResolved).toBe(true);
+            expect(firstPass.canvasCardsAfter).toBe(0);
+
+            // Reload browser page and verify drawer history, cwd, engine, model survive, then reset via New Chat
+            await page.reload({ waitAfterLoadMs: 700 });
+
+            const reloadAndReset = await page.evalJson<{
+              replayedHistory: string;
+              persistedCwd: string | null;
+              persistedEngine: string;
+              emptyStateAfterNewChat: boolean;
+              cwdPreservedAfterReset: string | null;
+              canvasCardsAfterReset: number;
+            }>(`(async () => {
+              const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+              document.querySelector('[data-testid="hud-agent-trigger"]').click();
+              await sleep(120);
+              const drawer = document.querySelector('.acp-drawer');
+              const messages = drawer.querySelector('[data-testid="acp-drawer-messages"]');
+              const replayedHistory = messages?.textContent ?? '';
+              const persistedCwd =
+                drawer.querySelector('[data-testid="acp-cwd-copy-btn"]')?.getAttribute('data-cwd') ?? null;
+              const persistedEngine = drawer.querySelector('.agent-select')?.value ?? '';
+
+              drawer.querySelector('[data-testid="acp-drawer-new-chat-btn"]').click();
+              await sleep(100);
+              const emptyStateAfterNewChat = Boolean(drawer.querySelector('.acp-empty-state'));
+              const cwdPreservedAfterReset =
+                drawer.querySelector('[data-testid="acp-cwd-copy-btn"]')?.getAttribute('data-cwd') ?? null;
+              const canvasCardsAfterReset = document.querySelectorAll('.acp-session-card').length;
+
+              return {
+                replayedHistory,
+                persistedCwd,
+                persistedEngine,
+                emptyStateAfterNewChat,
+                cwdPreservedAfterReset,
+                canvasCardsAfterReset,
+              };
+            })()`);
+
+            expect(reloadAndReset.replayedHistory).toContain('Check drawer timeline health');
+            expect(reloadAndReset.replayedHistory).toContain('Second queued turn');
+            expect(reloadAndReset.persistedCwd).toBe('/tmp/unified-drawer-repo');
+            expect(reloadAndReset.persistedEngine).toBe('codex');
+            expect(reloadAndReset.emptyStateAfterNewChat).toBe(true);
+            expect(reloadAndReset.cwdPreservedAfterReset).toBe('/tmp/unified-drawer-repo');
+            expect(reloadAndReset.canvasCardsAfterReset).toBe(0);
+            expect(page.errors).toEqual([]);
+          },
+          { viewport: { width: 1440, height: 900, deviceScaleFactor: 1 } },
+        );
+      });
+    },
+    60000,
+  );
 });

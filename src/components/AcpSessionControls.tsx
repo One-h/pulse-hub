@@ -6,7 +6,10 @@ import { AcpPermissionModeSegmented } from './AcpPermissionModeSegmented';
 
 export interface AcpSessionControlsProps {
   session: AcpSessionCardRecord;
-  variant: 'card' | 'focus';
+  variant: 'card' | 'focus' | 'drawer';
+  permissionGroupTestId?: string;
+  permissionTestIdPrefix?: string;
+  permissionAriaLabel?: string;
   onChangeModel: (sessionId: string, modelId: string) => void | Promise<void>;
   onChangePermissionMode: (sessionId: string, mode: AcpPermissionMode) => void | Promise<void>;
   onDoubleClickBlank?: () => void;
@@ -15,6 +18,9 @@ export interface AcpSessionControlsProps {
 export const AcpSessionControls: React.FC<AcpSessionControlsProps> = ({
   session,
   variant,
+  permissionGroupTestId,
+  permissionTestIdPrefix,
+  permissionAriaLabel,
   onChangeModel,
   onChangePermissionMode,
   onDoubleClickBlank,
@@ -75,6 +81,9 @@ export const AcpSessionControls: React.FC<AcpSessionControlsProps> = ({
       <AcpPermissionModeSegmented
         value={permissionMode}
         labelMode={variant === 'focus' ? 'full' : 'short'}
+        groupTestId={permissionGroupTestId}
+        testIdPrefix={permissionTestIdPrefix}
+        ariaLabel={permissionAriaLabel}
         onChange={(mode) => {
           void onChangePermissionMode(session.sessionId, mode);
         }}

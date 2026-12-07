@@ -4553,3 +4553,349 @@ rl.on('line', (line) => {
     pool.shutdown_all().await;
     let _ = std::fs::remove_dir_all(&tmp_root);
 }
+
+#[tokio::test]
+async fn e2e_drawer_session_persists_hydrates_on_restart_switches_canvas_and_config_and_resets() {
+    use core_protocol::{
+        compute_auto_layout_for_canvas, AcpDrawerEnsureParams, AcpError, AcpSessionConfigPatch,
+        AutoLayoutStrategy, ACP_DRAWER_SESSION_ID,
+    };
+    use widget_pkg::{DefaultAcpPermissionMode, DesktopSettings};
+
+    let tmp_root = std::env::temp_dir().join(format!(
+        "pulse-hub-e2e-drawer-unify-{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("time")
+            .as_nanos()
+    ));
+    let cwd_one = tmp_root.join("repo-one");
+    let cwd_two = tmp_root.join("repo-two");
+    std::fs::create_dir_all(&cwd_one).expect("mkdir one");
+    std::fs::create_dir_all(&cwd_two).expect("mkdir two");
+    let cwd_one_str = cwd_one.to_string_lossy().to_string();
+    let cwd_two_str = cwd_two.to_string_lossy().to_string();
+    let db_path = tmp_root.join("state.sqlite");
+    let spawn_marker = tmp_root.join("spawns.log");
+    let spawn_marker_str = spawn_marker.to_string_lossy().to_string();
+
+    let mock_agent_js = format!(
+        r#"
+const fs = require('fs');
+const readline = require('readline');
+fs.appendFileSync({marker:?}, 'spawn\n');
+const rl = readline.createInterface({{ input: process.stdin }});
+rl.on('line', (line) => {{
+  let msg;
+  try {{ msg = JSON.parse(line); }} catch {{ return; }}
+  if (msg.method === 'initialize') {{
+    process.stdout.write(JSON.stringify({{
+      jsonrpc: '2.0',
+      id: msg.id,
+      result: {{ protocolVersion: 1, agentCapabilities: {{ loadSession: true }} }}
+    }}) + '\n');
+  }} else if (msg.method === 'session/new') {{
+    process.stdout.write(JSON.stringify({{
+      jsonrpc: '2.0',
+      id: msg.id,
+      result: {{
+        sessionId: 'remote-drawer-' + process.pid,
+        models: {{
+          currentModelId: 'claude-sonnet-4',
+          availableModels: [
+            {{ modelId: 'claude-sonnet-4', name: 'Sonnet 4' }},
+            {{ modelId: 'claude-opus-4', name: 'Opus 4' }}
+          ]
+        }}
+      }}
+    }}) + '\n');
+  }} else if (msg.method === 'session/load') {{
+    process.stdout.write(JSON.stringify({{
+      jsonrpc: '2.0',
+      id: msg.id,
+      result: {{
+        models: {{
+          currentModelId: 'claude-opus-4',
+          availableModels: [
+            {{ modelId: 'claude-sonnet-4', name: 'Sonnet 4' }},
+            {{ modelId: 'claude-opus-4', name: 'Opus 4' }}
+          ]
+        }}
+      }}
+    }}) + '\n');
+  }} else if (msg.method === 'session/set_model') {{
+    process.stdout.write(JSON.stringify({{
+      jsonrpc: '2.0',
+      id: msg.id,
+      result: {{ modelId: msg.params.modelId }}
+    }}) + '\n');
+  }} else if (msg.method === 'session/prompt') {{
+    const text = (msg.params?.prompt || []).map((b) => b.text || '').join('');
+    process.stdout.write(JSON.stringify({{
+      jsonrpc: '2.0',
+      method: 'session/update',
+      params: {{
+        sessionId: msg.params.sessionId,
+        update: {{
+          sessionUpdate: 'agent_message_chunk',
+          content: {{ type: 'text', text: 'WIRE>>' + text + '<<WIRE' }}
+        }}
+      }}
+    }}) + '\n');
+    process.stdout.write(JSON.stringify({{ jsonrpc: '2.0', id: msg.id, result: {{ stopReason: 'end_turn' }} }}) + '\n');
+  }}
+}});
+"#,
+        marker = spawn_marker_str
+    );
+
+    let wait_for_reply = |pool: &AcpSessionPool, needle: &'static str| {
+        let pool = pool.clone();
+        async move {
+            let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+            loop {
+                let snap = pool
+                    .get_session_timeline(ACP_DRAWER_SESSION_ID)
+                    .await
+                    .expect("drawer timeline");
+                if matches!(snap.status, AcpSessionStatus::Done | AcpSessionStatus::Idle) {
+                    let assistants: Vec<String> = snap
+                        .items
+                        .iter()
+                        .filter_map(|item| match item {
+                            core_protocol::AcpTimelineItemRecord::Assistant { text, .. } => {
+                                Some(text.clone())
+                            }
+                            _ => None,
+                        })
+                        .collect();
+                    if let Some(found) = assistants.into_iter().rfind(|t| t.contains(needle)) {
+                        return found;
+                    }
+                }
+                assert!(
+                    tokio::time::Instant::now() < deadline,
+                    "timed out waiting for drawer reply containing '{needle}'"
+                );
+                tokio::time::sleep(Duration::from_millis(25)).await;
+            }
+        }
+    };
+
+    // Session 1: ensure drawer lazily (must NOT spawn subprocess yet)
+    {
+        let store = StateStore::open_file(&db_path).expect("open store");
+        store.create_canvas("focus", "Focus").expect("focus canvas");
+        store
+            .save_desktop_settings(
+                &DesktopSettings {
+                    active_canvas_id: "default".into(),
+                    default_acp_permission_mode: DefaultAcpPermissionMode::Ask,
+                    ..DesktopSettings::default()
+                },
+                100,
+            )
+            .expect("settings");
+        let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
+        let bus = EventBus::new(store.clone(), proxy);
+        let pool = AcpSessionPool::new(bus.clone(), String::new(), "tok-drawer".into());
+        pool.set_engine_command_override(
+            "claude",
+            "node",
+            vec!["-e".into(), mock_agent_js.clone()],
+        );
+        pool.set_engine_command_override("codex", "node", vec!["-e".into(), mock_agent_js.clone()]);
+
+        let ensured = pool
+            .ensure_drawer_session(AcpDrawerEnsureParams {
+                canvas_id: None,
+                engine: Some("claude".into()),
+                title: None,
+                cwd: Some(cwd_one_str.clone()),
+                permission_mode: None,
+                model_id: None,
+                system_prompt: None,
+            })
+            .await
+            .expect("ensure drawer");
+        assert_eq!(ensured.session_id, ACP_DRAWER_SESSION_ID);
+        assert_eq!(ensured.canvas_id, "default");
+        assert!(!ensured.visible);
+        assert!(
+            !spawn_marker.exists(),
+            "opening/ensuring drawer must not spawn external agent subprocess eagerly"
+        );
+
+        // First prompt spawns agent lazily and injects default context
+        pool.send_prompt(ACP_DRAWER_SESSION_ID, "Inspect workspace one", None)
+            .await
+            .expect("prompt 1");
+        let wire1 = wait_for_reply(&pool, "Inspect workspace one").await;
+        assert!(
+            wire1.contains("canvasId: default | activeCanvasId: default | sessionId: acp-drawer")
+        );
+
+        // Model switch updates persisted SQLite record
+        let model_res = pool
+            .set_session_model(ACP_DRAWER_SESSION_ID, "claude-opus-4")
+            .await
+            .expect("set model");
+        assert!(model_res.supported);
+
+        // Non-card boundaries: excluded from auto-layout, concurrency limit, and archive/restore
+        let layout_outcome = compute_auto_layout_for_canvas(
+            &[],
+            &[],
+            &store.list_acp_sessions(Some("default")).expect("list"),
+            AutoLayoutStrategy::Grid,
+            None,
+            None,
+        );
+        assert!(layout_outcome.acp_sessions.is_empty());
+        assert_eq!(pool.active_running_session_count().await, 0);
+        assert!(matches!(
+            pool.archive_session(ACP_DRAWER_SESSION_ID, None).await,
+            Err(AcpError::InvalidParams(_))
+        ));
+        assert!(matches!(
+            pool.restore_session(ACP_DRAWER_SESSION_ID, None).await,
+            Err(AcpError::InvalidParams(_))
+        ));
+
+        pool.shutdown_all().await;
+    }
+
+    // Session 2: Simulate restart with active canvas changed to "focus"
+    {
+        let store = StateStore::open_file(&db_path).expect("reopen store");
+        store
+            .save_desktop_settings(
+                &DesktopSettings {
+                    active_canvas_id: "focus".into(),
+                    ..DesktopSettings::default()
+                },
+                500,
+            )
+            .expect("switch active canvas in settings");
+        let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
+        let bus = EventBus::new(store.clone(), proxy);
+        let pool = AcpSessionPool::new(bus.clone(), String::new(), "tok-drawer".into());
+        pool.set_engine_command_override(
+            "claude",
+            "node",
+            vec!["-e".into(), mock_agent_js.clone()],
+        );
+        pool.set_engine_command_override("codex", "node", vec!["-e".into(), mock_agent_js.clone()]);
+
+        pool.hydrate_from_store().await;
+
+        let snap_after_restart = pool
+            .get_session_timeline(ACP_DRAWER_SESSION_ID)
+            .await
+            .expect("hydrated drawer timeline");
+        assert!(
+            snap_after_restart.items.len() >= 2,
+            "drawer history must survive restart: {:?}",
+            snap_after_restart.items
+        );
+        let live_meta = bus
+            .acp_state()
+            .get_live_session(ACP_DRAWER_SESSION_ID)
+            .expect("drawer hydrated in AcpLiveStore");
+        assert!(live_meta.is_drawer);
+        assert!(!live_meta.visible);
+        assert_eq!(live_meta.canvas_id, "focus");
+
+        // Switch canvas dynamically while live and verify prompt 2 carries updated activeCanvasId
+        store.create_canvas("ops", "Ops").expect("ops canvas");
+        store
+            .save_desktop_settings(
+                &DesktopSettings {
+                    active_canvas_id: "ops".into(),
+                    ..DesktopSettings::default()
+                },
+                600,
+            )
+            .expect("save ops settings");
+        pool.set_session_canvas(ACP_DRAWER_SESSION_ID, "ops").await;
+        pool.send_prompt(ACP_DRAWER_SESSION_ID, "Summarize ops canvas", None)
+            .await
+            .expect("prompt 2");
+        let wire2 = wait_for_reply(&pool, "Summarize ops canvas").await;
+        assert!(
+            wire2.contains("canvasId: ops | activeCanvasId: ops | sessionId: acp-drawer"),
+            "prompt after canvas switch should carry new canvasId: {wire2}"
+        );
+
+        // Live canvas switch AFTER turn 2 without restart still injects updated canvas context on turn 3
+        store
+            .save_desktop_settings(
+                &DesktopSettings {
+                    active_canvas_id: "focus".into(),
+                    ..DesktopSettings::default()
+                },
+                700,
+            )
+            .expect("save focus settings");
+        pool.set_session_canvas(ACP_DRAWER_SESSION_ID, "focus")
+            .await;
+        pool.send_prompt(ACP_DRAWER_SESSION_ID, "Now inspect focus", None)
+            .await
+            .expect("prompt 3");
+        let wire3 = wait_for_reply(&pool, "Now inspect focus").await;
+        assert!(
+            wire3.contains("canvasId: focus | activeCanvasId: focus | sessionId: acp-drawer"),
+            "live canvas switch between turns must re-inject updated canvas context: {wire3}"
+        );
+
+        // Config switch: cwd clears remote_session_id & preserves timeline; engine clears model fields
+        let cwd_updated = pool
+            .update_session_config(
+                ACP_DRAWER_SESSION_ID,
+                AcpSessionConfigPatch {
+                    cwd: Some(cwd_two_str.clone()),
+                    ..Default::default()
+                },
+            )
+            .await
+            .expect("update cwd");
+        assert_eq!(cwd_updated.cwd, cwd_two_str);
+        assert_eq!(cwd_updated.remote_session_id, None);
+        assert_eq!(cwd_updated.model_id.as_deref(), Some("claude-opus-4"));
+
+        let engine_updated = pool
+            .update_session_config(
+                ACP_DRAWER_SESSION_ID,
+                AcpSessionConfigPatch {
+                    engine: Some("codex".into()),
+                    ..Default::default()
+                },
+            )
+            .await
+            .expect("update engine");
+        assert_eq!(engine_updated.engine, "codex");
+        assert_eq!(engine_updated.model_id, None);
+        assert!(engine_updated.available_models.is_empty());
+
+        // Reset / New Chat clears timeline and remote binding while keeping engine + cwd
+        pool.reset_session(ACP_DRAWER_SESSION_ID)
+            .await
+            .expect("reset drawer");
+        let after_reset = pool
+            .get_session_timeline(ACP_DRAWER_SESSION_ID)
+            .await
+            .expect("after reset snap");
+        assert!(after_reset.items.is_empty());
+        assert_eq!(after_reset.status, AcpSessionStatus::Idle);
+        let persisted_after_reset = store
+            .get_acp_session(ACP_DRAWER_SESSION_ID)
+            .expect("store get")
+            .expect("still persisted");
+        assert_eq!(persisted_after_reset.engine, "codex");
+        assert_eq!(persisted_after_reset.cwd, cwd_two_str);
+
+        pool.shutdown_all().await;
+    }
+
+    let _ = std::fs::remove_dir_all(&tmp_root);
+}

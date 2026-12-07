@@ -171,6 +171,23 @@ pub struct AcpUpdateSessionConfigArgs {
     pub title: Option<String>,
     pub engine: Option<String>,
     pub cwd: Option<String>,
+    pub command: Option<String>,
+    pub args: Option<Vec<String>>,
+    pub system_prompt: Option<String>,
+    pub clear_system_prompt: Option<bool>,
+    pub pinned: Option<bool>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpEnsureDrawerArgs {
+    pub canvas_id: Option<String>,
+    pub engine: Option<String>,
+    pub title: Option<String>,
+    pub cwd: Option<String>,
+    pub permission_mode: Option<AcpPermissionMode>,
+    pub model_id: Option<String>,
+    pub system_prompt: Option<String>,
 }
 
 #[derive(Deserialize)]

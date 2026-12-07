@@ -435,6 +435,8 @@
   display: flex;
   flex-direction: column;
   gap: 5px;
+  min-width: 0;
+  max-width: 100%;
   padding: 8px 10px;
   border-radius: var(--ph-radius-sm);
   background: color-mix(in srgb, var(--ph-surface-elevated) 68%, transparent);

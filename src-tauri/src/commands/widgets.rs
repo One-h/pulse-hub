@@ -175,11 +175,12 @@ pub fn auto_layout_canvas(
         .store()
         .list_layouts_for_canvas(cid)
         .map_err(|e| e.to_string())?;
-    let acp_sessions = ctx
+    let mut acp_sessions = ctx
         .bus
         .store()
         .list_acp_sessions(Some(cid))
         .map_err(|e| e.to_string())?;
+    acp_sessions.retain(|s| s.session_id != core_protocol::ACP_DRAWER_SESSION_ID);
     let widgets = if cid == DEFAULT_CANVAS_ID {
         all_widgets
     } else {

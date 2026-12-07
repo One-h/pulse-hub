@@ -8,6 +8,7 @@ import {
 } from '../canvas-runtime/acpSessionTimeline';
 import type { LocaleDictionary, ResolvedLocale } from '../i18n';
 import { stripInjectedAcpPromptContext } from '../theme/agentConfig';
+import { SafeMarkdownView } from './MarkdownContent';
 
 type AcpSessionLabels = LocaleDictionary['acpSession'];
 
@@ -66,7 +67,11 @@ export const AcpUserMessageBlock = React.memo<{
 
 export const AcpAssistantMessageBlock = React.memo<{ text: string }>(
   function AcpAssistantMessageBlock({ text }) {
-    return <div className="acp-msg-assistant">{text}</div>;
+    return (
+      <div className="acp-msg-assistant">
+        <SafeMarkdownView content={text} variant="acp" />
+      </div>
+    );
   },
 );
 
@@ -160,7 +165,7 @@ export const AcpToolGroupBlock = React.memo<{
 export const AcpPermissionBlock = React.memo<{
   block: Extract<AcpDisplayBlock, { kind: 'permission' }>;
   sessionId: string;
-  mode: 'card' | 'focus';
+  mode: 'card' | 'focus' | 'drawer';
   labels: AcpSessionLabels;
   onRespondPermission: (
     sessionId: string,
@@ -177,7 +182,7 @@ export const AcpPermissionBlock = React.memo<{
         <span>{resolvedLabel ? `✓ ${resolvedLabel}` : labels.permissionRequired}</span>
       </div>
       <div className="acp-permission-title">{block.title}</div>
-      {!resolvedLabel && block.rawInputSummary && mode === 'focus' && (
+      {!resolvedLabel && block.rawInputSummary && mode !== 'card' && (
         <div className="acp-permission-raw">{block.rawInputSummary}</div>
       )}
       {!resolvedLabel && (
@@ -228,7 +233,7 @@ export const AcpErrorBlock = React.memo<{
 export interface AcpTimelineBlockProps {
   block: AcpDisplayBlock;
   sessionId: string;
-  mode: 'card' | 'focus';
+  mode: 'card' | 'focus' | 'drawer';
   expanded: boolean;
   isActiveStreaming?: boolean;
   blockIndex?: number;
@@ -316,7 +321,7 @@ export const AcpTimelineBlock = React.memo<AcpTimelineBlockProps>(function AcpTi
 export interface AcpTimelineHistoryListProps {
   blocks: readonly AcpDisplayBlock[];
   sessionId: string;
-  mode: 'card' | 'focus';
+  mode: 'card' | 'focus' | 'drawer';
   expandedIds: ReadonlySet<string>;
   labels: AcpSessionLabels;
   locale: ResolvedLocale;

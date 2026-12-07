@@ -18,9 +18,9 @@ pub use protocol::{
 };
 pub use types::{
     AcpAgentConfig, AcpAutoResumeCandidate, AcpAutoResumeNotice, AcpCancelOutcome,
-    AcpClientOptions, AcpError, AcpEvent, AcpModeOption, AcpModelSetResult, AcpPromptRunOutput,
-    AcpQueuedPromptItem, AcpRunOutcome, AcpSendOutcome, AcpSessionCapabilitiesSnapshot,
-    AcpSessionEvent, AcpSessionSpec, AcpSessionStatusInfo, AcpSessionTimelineSnapshot,
-    AcpSpawnLayout, AcpSpawnOutcome, AcpSpawnParams, AcpTimelineItemRecord, DetectedAcpAgent,
-    ACP_DRAWER_SESSION_ID,
+    AcpClientOptions, AcpDrawerEnsureParams, AcpError, AcpEvent, AcpModeOption, AcpModelSetResult,
+    AcpPromptRunOutput, AcpQueuedPromptItem, AcpRunOutcome, AcpSendOutcome,
+    AcpSessionCapabilitiesSnapshot, AcpSessionConfigPatch, AcpSessionEvent, AcpSessionSpec,
+    AcpSessionStatusInfo, AcpSessionTimelineSnapshot, AcpSpawnLayout, AcpSpawnOutcome,
+    AcpSpawnParams, AcpTimelineItemRecord, DetectedAcpAgent, ACP_DRAWER_SESSION_ID,
 };

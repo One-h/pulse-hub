@@ -665,6 +665,16 @@ export interface LocaleDictionary {
     sendFailed: (reason: string) => string;
     connectingTag: string;
     agentSettingsTitle: string;
+    newChatBtn: string;
+    newChatTitle: string;
+    newChatAria: string;
+    resettingTag: string;
+    engineSelectAria: string;
+    cwdChangeBtn: string;
+    cwdChangeTitle: string;
+    cwdApplyBtn: string;
+    cwdCancelBtn: string;
+    cwdUpdatedHint: string;
     targetedBadge: string;
     clearTargetTitle: string;
     clearTargetAria: string;
@@ -995,6 +1005,17 @@ export interface LocaleDictionary {
     dispatchedExternally: string;
     resumedOnRestartSource: string;
     spawnedBySession: (source: string) => string;
+  };
+  markdown: {
+    codeBlockFallbackLang: string;
+    codeCopyBtn: string;
+    codeCopiedBtn: string;
+    codeCopyTitle: string;
+    codeCopiedTitle: string;
+    codeCopyAria: (lang?: string) => string;
+    codeCopiedAria: (lang?: string) => string;
+    blockedLinkTitle: string;
+    externalLinkTitle: (href: string) => string;
   };
   aiActions: {
     agentDefaultCwdDevTitle: string;

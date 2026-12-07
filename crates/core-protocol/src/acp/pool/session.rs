@@ -62,6 +62,7 @@ pub(super) struct ManagedAcpSession {
     pub(super) remote_session_id: StdMutex<Option<String>>,
     pub(super) timeline: StdMutex<Vec<AcpTimelineItem>>,
     pub(super) parent_session_id: StdMutex<Option<String>>,
+    pub(super) last_sent_canvas_id: StdMutex<Option<String>>,
     pub(super) needs_context_bootstrap: AtomicBool,
     pub(super) needs_prompt_context: AtomicBool,
     pub(super) status: StdMutex<AcpSessionStatus>,
@@ -83,6 +84,12 @@ pub(super) struct ManagedAcpSession {
 
 impl ManagedAcpSession {
     pub(super) fn from_record(rec: widget_pkg::AcpSessionCardRecord) -> Self {
+        let has_history = !rec.timeline.is_empty();
+        let initial_sent_canvas = if has_history {
+            Some(rec.canvas_id.clone())
+        } else {
+            None
+        };
         let spec = AcpSessionSpec {
             session_id: rec.session_id,
             canvas_id: rec.canvas_id,
@@ -102,6 +109,7 @@ impl ManagedAcpSession {
             parent_session_id: rec.parent_session_id,
         };
         let sess = Self::new(spec);
+        sess.set_last_sent_canvas_id(initial_sent_canvas);
         sess.set_status_state(rec.status, rec.last_error);
         sess
     }
@@ -148,6 +156,7 @@ impl ManagedAcpSession {
             remote_session_id: StdMutex::new(spec.remote_session_id),
             timeline: StdMutex::new(spec.timeline),
             parent_session_id: StdMutex::new(spec.parent_session_id),
+            last_sent_canvas_id: StdMutex::new(None),
             needs_context_bootstrap: AtomicBool::new(false),
             needs_prompt_context: AtomicBool::new(false),
             status: StdMutex::new(AcpSessionStatus::Idle),
@@ -186,6 +195,16 @@ impl ManagedAcpSession {
 
     pub(super) fn snapshot_system_prompt(&self) -> Option<String> {
         self.system_prompt.lock().ok().and_then(|g| g.clone())
+    }
+
+    pub(super) fn snapshot_last_sent_canvas_id(&self) -> Option<String> {
+        self.last_sent_canvas_id.lock().ok().and_then(|g| g.clone())
+    }
+
+    pub(super) fn set_last_sent_canvas_id(&self, canvas_id: Option<String>) {
+        if let Ok(mut g) = self.last_sent_canvas_id.lock() {
+            *g = canvas_id;
+        }
     }
 
     pub(super) fn current_permission_mode(&self) -> AcpPermissionMode {
