@@ -391,6 +391,49 @@ pub async fn import_widget_zip(
 }
 
 #[tauri::command]
+pub fn widget_activate_artifact_live(
+    ctx: State<'_, AppContext>,
+    widget_id: String,
+) -> Result<WidgetPackage, String> {
+    ctx.bus
+        .activate_artifact_live(&widget_id)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn widget_pause_artifact_live(
+    ctx: State<'_, AppContext>,
+    widget_id: String,
+) -> Result<WidgetPackage, String> {
+    ctx.bus
+        .pause_artifact_live(&widget_id)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn widget_refresh_artifact_live(
+    ctx: State<'_, AppContext>,
+    widget_id: String,
+) -> Result<bool, String> {
+    ctx.bus
+        .refresh_artifact_live(&widget_id)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn widget_promote_artifact(
+    ctx: State<'_, AppContext>,
+    widget_id: String,
+) -> Result<WidgetPackage, String> {
+    let pkg = ctx
+        .bus
+        .promote_artifact(&widget_id)
+        .map_err(|e| e.to_string())?;
+    write_widget_to_disk(&ctx.widgets_dir, &pkg)?;
+    Ok(pkg)
+}
+
+#[tauri::command]
 pub fn delete_widget(
     ctx: State<'_, AppContext>,
     widget_id: String,

@@ -104,6 +104,12 @@ export const CanvasWorkspace: React.FC<CanvasWorkspaceProps> = ({
         }
         onOpenAcpFocus={(sid) => acpSessions.setFocusSessionId(sid)}
         onOpenArtifactFocus={onOpenArtifactFocus}
+        artifactLiveBusyWidgetId={canvas.liveBusyWidgetId}
+        artifactLivePulseByWidget={canvas.livePulseByWidget}
+        onRequestActivateArtifactLive={canvas.handleRequestActivateArtifactLive}
+        onPauseArtifactLive={(id) => void canvas.handlePauseArtifactLive(id)}
+        onRefreshArtifactLive={(id) => void canvas.handleRefreshArtifactLive(id)}
+        onPromoteArtifact={(id) => void canvas.handlePromoteArtifact(id)}
         onFocusParentAcpSession={(info) => void onFocusParentAcpSession(info)}
         onFocusAcpFamily={onFocusAcpFamily}
         focusSelectRequest={focusSelectRequest}

@@ -120,6 +120,12 @@ interface HybridCanvasProps {
   onAcpBatchLayoutChange?: (items: CanvasLayoutItem[], options?: { persist?: boolean }) => void;
   onOpenAcpFocus?: (sessionId: string) => void;
   onOpenArtifactFocus?: (widgetId: string) => void;
+  artifactLiveBusyWidgetId?: string | null;
+  artifactLivePulseByWidget?: Record<string, number>;
+  onRequestActivateArtifactLive?: (widgetId: string) => void;
+  onPauseArtifactLive?: (widgetId: string) => void;
+  onRefreshArtifactLive?: (widgetId: string) => void;
+  onPromoteArtifact?: (widgetId: string) => void;
   onFocusParentAcpSession?: (parentInfo: ParentCardResolution) => void;
   onFocusAcpFamily?: (sessionId: string) => void;
   focusSelectRequest?: FocusSelectRequest | null;
@@ -200,6 +206,12 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   onAcpBatchLayoutChange,
   onOpenAcpFocus,
   onOpenArtifactFocus,
+  artifactLiveBusyWidgetId = null,
+  artifactLivePulseByWidget,
+  onRequestActivateArtifactLive,
+  onPauseArtifactLive,
+  onRefreshArtifactLive,
+  onPromoteArtifact,
   onFocusParentAcpSession,
   onFocusAcpFamily,
   focusSelectRequest = null,
@@ -629,6 +641,12 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
         onHoverWidget={handleHoverWidget}
         onFocusSourceSession={onFocusParentAcpSession}
         onOpenArtifactFocus={onOpenArtifactFocus}
+        artifactLiveBusy={artifactLiveBusyWidgetId === id}
+        artifactLivePulseSeq={artifactLivePulseByWidget?.[id] ?? 0}
+        onRequestActivateArtifactLive={onRequestActivateArtifactLive}
+        onPauseArtifactLive={onPauseArtifactLive}
+        onRefreshArtifactLive={onRefreshArtifactLive}
+        onPromoteArtifact={onPromoteArtifact}
         onShiftSelectPointerDown={gestures.handleCardShiftSelectPointerDown}
         onDragStart={gestures.handleCardDragStart}
         onResizeStart={gestures.handleCardResizeStart}

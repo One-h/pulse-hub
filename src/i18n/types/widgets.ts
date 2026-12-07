@@ -168,5 +168,37 @@ export interface WidgetsLocaleMessages {
     openLinkBtnAria: (title: string) => string;
     exitFocusBtn: string;
     focusModalAria: (title: string) => string;
+    live: {
+      enableBtn: string;
+      resumeBtn: string;
+      enableBtnTitle: string;
+      resumeBtnTitle: string;
+      statusWithInterval: (seconds: number) => string;
+      statusPush: string;
+      statusActive: string;
+      refreshBtnTitle: string;
+      refreshBtnAria: (title: string) => string;
+      pauseBtn: string;
+      pauseBtnTitle: string;
+      promoteBtn: string;
+      promoteBtnTitle: string;
+      approvalDialogAria: (title: string) => string;
+      approvalTitle: string;
+      approvalSubtitle: (title: string) => string;
+      approvalSourcesHeading: string;
+      approvalActionsHeading: string;
+      approvalPermissionsHeading: string;
+      approvalCommandSource: (intervalSec: number, cmdLine: string) => string;
+      approvalHttpSource: (intervalSec: number, url: string) => string;
+      approvalPushSource: (topicLabel: string) => string;
+      approvalActionConfirmTag: string;
+      approvalPermZero: string;
+      approvalPermCommands: (cmds: string) => string;
+      approvalPermNetwork: (hosts: string) => string;
+      approvalWindowHiddenHint: string;
+      approvalConfirmBtn: string;
+      approvalEnablingBtn: string;
+      approvalCloseAria: string;
+    };
   };
 }

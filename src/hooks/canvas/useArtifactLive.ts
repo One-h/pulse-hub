@@ -1,0 +1,249 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { invoke } from '@tauri-apps/api/core';
+import {
+  applyPreviewArtifactLiveActivation,
+  applyPreviewArtifactLivePause,
+  applyPreviewArtifactPromote,
+  buildPreviewArtifactLiveEvent,
+} from '../../canvas-runtime/artifactDeliverables';
+import { upsertPreviewCustomPackage } from '../../canvas-runtime/browserPreview';
+import type { BusEvent, WidgetBundleDto, WidgetPackage } from '../../generated/protocol';
+import { getDictionary, resolveWidgetName } from '../../i18n';
+import { isTauriRuntime } from '../useDesktopSettings';
+import type { ShowToastFn } from '../useToast';
+
+const LIVE_PULSE_DURATION_MS = 700;
+
+export interface UseArtifactLiveParams {
+  bundles: WidgetBundleDto[];
+  bundlesRef: React.MutableRefObject<WidgetBundleDto[]>;
+  statesRef: React.MutableRefObject<Record<string, Record<string, unknown>>>;
+  applyBundles: (
+    nextOrUpdater: WidgetBundleDto[] | ((prev: WidgetBundleDto[]) => WidgetBundleDto[]),
+  ) => WidgetBundleDto[];
+  loadWidgets: (canvasId?: string) => Promise<void>;
+  dispatchEventsRef: React.MutableRefObject<
+    (events: BusEvent[], targetBundles: WidgetBundleDto[], persistInTauri: boolean) => Promise<void>
+  >;
+  showToast: ShowToastFn;
+}
+
+export function useArtifactLive({
+  bundles,
+  bundlesRef,
+  statesRef,
+  applyBundles,
+  loadWidgets,
+  dispatchEventsRef,
+  showToast,
+}: UseArtifactLiveParams) {
+  const [liveApprovalTargetId, setLiveApprovalTargetId] = useState<string | null>(null);
+  const [liveBusyWidgetId, setLiveBusyWidgetId] = useState<string | null>(null);
+  const [livePulseByWidget, setLivePulseByWidget] = useState<Record<string, number>>({});
+  const pulseSeqRef = useRef(0);
+  const pulseTimersRef = useRef<Map<string, number>>(new Map());
+  const previewRefreshSeqRef = useRef<Record<string, number>>({});
+
+  useEffect(() => {
+    const timers = pulseTimersRef.current;
+    return () => {
+      for (const timer of timers.values()) {
+        window.clearTimeout(timer);
+      }
+      timers.clear();
+    };
+  }, []);
+
+  const triggerLivePulse = useCallback((widgetId: string) => {
+    pulseSeqRef.current += 1;
+    const seq = pulseSeqRef.current;
+    setLivePulseByWidget((prev) => ({ ...prev, [widgetId]: seq }));
+    const existing = pulseTimersRef.current.get(widgetId);
+    if (existing !== undefined) {
+      window.clearTimeout(existing);
+    }
+    const timer = window.setTimeout(() => {
+      pulseTimersRef.current.delete(widgetId);
+      setLivePulseByWidget((prev) => {
+        if (prev[widgetId] !== seq) return prev;
+        const next = { ...prev };
+        delete next[widgetId];
+        return next;
+      });
+    }, LIVE_PULSE_DURATION_MS);
+    pulseTimersRef.current.set(widgetId, timer);
+  }, []);
+
+  const replaceBundlePackage = useCallback(
+    (widgetId: string, updatedPkg: WidgetPackage) => {
+      if (!isTauriRuntime()) {
+        upsertPreviewCustomPackage(updatedPkg);
+      }
+      return applyBundles((prev) =>
+        prev.map((item) =>
+          item.package.manifest.id === widgetId ? { ...item, package: updatedPkg } : item,
+        ),
+      );
+    },
+    [applyBundles],
+  );
+
+  const handleRequestActivateArtifactLive = useCallback((widgetId: string) => {
+    setLiveApprovalTargetId(widgetId);
+  }, []);
+
+  const handleCloseArtifactLiveApproval = useCallback(() => {
+    setLiveApprovalTargetId(null);
+  }, []);
+
+  const handleConfirmActivateArtifactLive = useCallback(
+    async (widgetId: string) => {
+      const target = bundlesRef.current.find((b) => b.package.manifest.id === widgetId);
+      if (!target) {
+        setLiveApprovalTargetId(null);
+        return;
+      }
+      const name = resolveWidgetName(target.package.manifest);
+      setLiveBusyWidgetId(widgetId);
+      try {
+        if (isTauriRuntime()) {
+          const updatedPkg = await invoke<WidgetPackage>('widget_activate_artifact_live', {
+            widgetId,
+          });
+          replaceBundlePackage(widgetId, updatedPkg);
+          await loadWidgets();
+        } else {
+          const updatedPkg = applyPreviewArtifactLiveActivation(target.package);
+          const nextBundles = replaceBundlePackage(widgetId, updatedPkg);
+          const nextBundle = nextBundles.find((b) => b.package.manifest.id === widgetId);
+          if (nextBundle && updatedPkg.manifest.sources.length > 0) {
+            const seq = (previewRefreshSeqRef.current[widgetId] ?? 0) + 1;
+            previewRefreshSeqRef.current[widgetId] = seq;
+            const currentState = statesRef.current[widgetId] ?? target.state?.state ?? {};
+            const sampleEvent = buildPreviewArtifactLiveEvent(nextBundle, currentState, seq);
+            await dispatchEventsRef.current([sampleEvent], [nextBundle], false);
+          }
+        }
+        triggerLivePulse(widgetId);
+        setLiveApprovalTargetId(null);
+        showToast(getDictionary().toasts.artifactLiveActivated(name), 'success');
+      } catch (err) {
+        showToast(getDictionary().toasts.artifactLiveActivateFailed, 'error', { details: err });
+      } finally {
+        setLiveBusyWidgetId((cur) => (cur === widgetId ? null : cur));
+      }
+    },
+    [
+      bundlesRef,
+      dispatchEventsRef,
+      loadWidgets,
+      replaceBundlePackage,
+      showToast,
+      statesRef,
+      triggerLivePulse,
+    ],
+  );
+
+  const handlePauseArtifactLive = useCallback(
+    async (widgetId: string) => {
+      const target = bundlesRef.current.find((b) => b.package.manifest.id === widgetId);
+      if (!target) return;
+      const name = resolveWidgetName(target.package.manifest);
+      setLiveBusyWidgetId(widgetId);
+      try {
+        if (isTauriRuntime()) {
+          const updatedPkg = await invoke<WidgetPackage>('widget_pause_artifact_live', {
+            widgetId,
+          });
+          replaceBundlePackage(widgetId, updatedPkg);
+          await loadWidgets();
+        } else {
+          const updatedPkg = applyPreviewArtifactLivePause(target.package);
+          replaceBundlePackage(widgetId, updatedPkg);
+        }
+        showToast(getDictionary().toasts.artifactLivePaused(name), 'info');
+      } catch (err) {
+        showToast(getDictionary().toasts.artifactLivePauseFailed, 'error', { details: err });
+      } finally {
+        setLiveBusyWidgetId((cur) => (cur === widgetId ? null : cur));
+      }
+    },
+    [bundlesRef, loadWidgets, replaceBundlePackage, showToast],
+  );
+
+  const handleRefreshArtifactLive = useCallback(
+    async (widgetId: string) => {
+      const target = bundlesRef.current.find((b) => b.package.manifest.id === widgetId);
+      if (!target) return;
+      const name = resolveWidgetName(target.package.manifest);
+      setLiveBusyWidgetId(widgetId);
+      try {
+        if (isTauriRuntime()) {
+          await invoke<boolean>('widget_refresh_artifact_live', { widgetId });
+        } else {
+          const seq = (previewRefreshSeqRef.current[widgetId] ?? 0) + 1;
+          previewRefreshSeqRef.current[widgetId] = seq;
+          const currentState = statesRef.current[widgetId] ?? target.state?.state ?? {};
+          const sampleEvent = buildPreviewArtifactLiveEvent(target, currentState, seq);
+          await dispatchEventsRef.current([sampleEvent], [target], false);
+        }
+        triggerLivePulse(widgetId);
+        showToast(getDictionary().toasts.artifactLiveRefreshed(name), 'success');
+      } catch (err) {
+        showToast(getDictionary().toasts.artifactLiveRefreshFailed, 'error', { details: err });
+      } finally {
+        setLiveBusyWidgetId((cur) => (cur === widgetId ? null : cur));
+      }
+    },
+    [bundlesRef, dispatchEventsRef, showToast, statesRef, triggerLivePulse],
+  );
+
+  const handlePromoteArtifact = useCallback(
+    async (widgetId: string) => {
+      const target = bundlesRef.current.find((b) => b.package.manifest.id === widgetId);
+      if (!target) return;
+      const name = resolveWidgetName(target.package.manifest);
+      setLiveBusyWidgetId(widgetId);
+      try {
+        if (isTauriRuntime()) {
+          const updatedPkg = await invoke<WidgetPackage>('widget_promote_artifact', { widgetId });
+          replaceBundlePackage(widgetId, updatedPkg);
+          await loadWidgets();
+        } else {
+          const updatedPkg = applyPreviewArtifactPromote(target.package);
+          replaceBundlePackage(widgetId, updatedPkg);
+        }
+        setLiveApprovalTargetId((cur) => (cur === widgetId ? null : cur));
+        showToast(getDictionary().toasts.artifactPromoted(name), 'success');
+      } catch (err) {
+        showToast(getDictionary().toasts.artifactPromoteFailed, 'error', { details: err });
+      } finally {
+        setLiveBusyWidgetId((cur) => (cur === widgetId ? null : cur));
+      }
+    },
+    [bundlesRef, loadWidgets, replaceBundlePackage, showToast],
+  );
+
+  const liveApprovalBundle =
+    liveApprovalTargetId !== null
+      ? bundles.find(
+          (b) =>
+            b.package.manifest.id === liveApprovalTargetId &&
+            Boolean(b.package.manifest.artifact?.liveProposal),
+        ) ?? null
+      : null;
+
+  return {
+    liveApprovalTargetId,
+    liveApprovalBundle,
+    liveBusyWidgetId,
+    livePulseByWidget,
+    triggerLivePulse,
+    handleRequestActivateArtifactLive,
+    handleCloseArtifactLiveApproval,
+    handleConfirmActivateArtifactLive,
+    handlePauseArtifactLive,
+    handleRefreshArtifactLive,
+    handlePromoteArtifact,
+  };
+}

@@ -8,9 +8,10 @@ use crate::layout::{
 use core_bus::EventBus;
 use serde_json::{json, Map, Value};
 use widget_pkg::{
-    contains_control_chars, validate_artifact_source_url, CanvasLayoutItem, RendererKind,
-    WidgetArtifactKind, WidgetArtifactMeta, WidgetManifest, WidgetPackage, WidgetPermissions,
-    WidgetSize,
+    build_artifact_live_logic_js, build_artifact_static_logic_js, contains_control_chars,
+    validate_artifact_source_url, ArtifactLiveProposal, ArtifactLiveStatus, CanvasLayoutItem,
+    RendererKind, WidgetArtifactKind, WidgetArtifactMeta, WidgetManifest, WidgetPackage,
+    WidgetPermissions, WidgetSize,
 };
 
 const ARTIFACT_WIDGET_ID_PREFIX: &str = "com.pulsehub.artifact.";
@@ -437,67 +438,11 @@ fn build_rich_state(
     Ok(Value::Object(state))
 }
 
-fn build_artifact_logic_js(
-    meta: &WidgetArtifactMeta,
-    title: &str,
-    summary: Option<&str>,
-) -> Result<String, McpError> {
-    let meta_json = serde_json::to_string(&json!({
-        "artifactId": meta.artifact_id,
-        "kind": meta.kind.as_str(),
-        "version": meta.version,
-        "title": title,
-        "sourceSessionId": meta.source_session_id,
-        "sourceUrl": meta.source_url,
-        "sourcePath": meta.source_path,
-        "summary": summary,
-    }))?;
-
-    Ok(format!(
-        r#"const ARTIFACT_META = {meta_json};
-
-export function onEvent(_event, state) {{
-  return state;
-}}
-
-export function toContext(state) {{
-  const safeState = state && typeof state === 'object' ? state : {{}};
-  const base = {{
-    artifactId: ARTIFACT_META.artifactId,
-    kind: ARTIFACT_META.kind,
-    version: ARTIFACT_META.version,
-    title: typeof safeState.title === 'string' && safeState.title.trim() ? safeState.title : ARTIFACT_META.title,
-    sourceSessionId: ARTIFACT_META.sourceSessionId ?? null,
-    sourceUrl: ARTIFACT_META.sourceUrl ?? null,
-    sourcePath: ARTIFACT_META.sourcePath ?? null,
-    summary: ARTIFACT_META.summary ?? (typeof safeState.subtitle === 'string' ? safeState.subtitle : null),
-  }};
-  if (ARTIFACT_META.kind === 'markdown') {{
-    const blocks = Array.isArray(safeState.blocks) ? safeState.blocks : [];
-    const mdBlock = blocks.find((b) => b && b.type === 'markdown' && typeof b.content === 'string');
-    return {{ ...base, markdown: mdBlock ? mdBlock.content : '' }};
-  }}
-  if (ARTIFACT_META.kind === 'pr') {{
-    return {{ ...base, pr: safeState.pr ?? null, badge: safeState.badge ?? null }};
-  }}
-  if (ARTIFACT_META.kind === 'html') {{
-    return {{ ...base, state: safeState }};
-  }}
-  return {{
-    ...base,
-    badge: safeState.badge ?? null,
-    blocks: Array.isArray(safeState.blocks) ? safeState.blocks : [],
-  }};
-}}
-"#
-    ))
-}
-
 impl McpServer {
     pub(super) fn canvas_deliver_tool_definition() -> Value {
         json!({
             "name": "canvas_deliver",
-            "description": "Deliver or update an independent artifact card (markdown, html, pr, or rich) on a Pulse Hub canvas as a standard sandboxed Widget Package, linked to an optional sourceSessionId with automatic parent-adjacent placement and in-place version updates by artifactId.",
+            "description": "Deliver or update an independent artifact card (markdown, html, pr, or rich) on a Pulse Hub canvas as a standard sandboxed Widget Package, linked to an optional sourceSessionId with automatic parent-adjacent placement and in-place version updates by artifactId. Optionally attach a liveProposal (local_command, http_poll, or push + optional controlled actions) which always lands in zero-permission pending_approval state until the user explicitly approves it on the desktop canvas.",
             "inputSchema": {
                 "type": "object",
                 "required": ["artifactId", "kind", "title", "content"],
@@ -537,6 +482,33 @@ impl McpServer {
                     "sourcePath": {
                         "type": "string",
                         "description": "Optional local source file path metadata"
+                    },
+                    "liveProposal": {
+                        "type": "object",
+                        "description": "Optional live refresh / control-plane proposal ({ topics?, sources?, permissions?, actions?, logicJs?, summary? }). Supports local_command (named CLI + args, no raw shells), http_poll (exact host, no wildcards/metadata IP), and push (zero-permission local topic). Always lands in zero-permission pending_approval until user confirms; expanding permissions on an already-active artifact automatically resets to pending_approval.",
+                        "properties": {
+                            "topics": {
+                                "type": "array",
+                                "items": { "type": "string" }
+                            },
+                            "sources": {
+                                "type": "array",
+                                "items": { "type": "object" }
+                            },
+                            "permissions": {
+                                "type": "object",
+                                "properties": {
+                                    "commands": { "type": "array", "items": { "type": "string" } },
+                                    "network": { "type": "array", "items": { "type": "string" } }
+                                }
+                            },
+                            "actions": {
+                                "type": "array",
+                                "items": { "type": "object" }
+                            },
+                            "logicJs": { "type": "string" },
+                            "summary": { "type": "string" }
+                        }
                     },
                     "w": {
                         "type": "integer",
@@ -605,6 +577,22 @@ impl McpServer {
             read_optional_dimension(&args, "w", MIN_ARTIFACT_WIDTH, MAX_ARTIFACT_WIDTH)?;
         let requested_h =
             read_optional_dimension(&args, "h", MIN_ARTIFACT_HEIGHT, MAX_ARTIFACT_HEIGHT)?;
+
+        let explicit_live_proposal: Option<ArtifactLiveProposal> = match args.get("liveProposal") {
+            None | Some(Value::Null) => None,
+            Some(raw_proposal) => {
+                if !raw_proposal.is_object() {
+                    return Err(McpError::InvalidParams(
+                        "'liveProposal' must be a JSON object".into(),
+                    ));
+                }
+                let parsed: ArtifactLiveProposal = serde_json::from_value(raw_proposal.clone())
+                    .map_err(|e| McpError::InvalidParams(format!("invalid 'liveProposal': {e}")))?;
+                // Strict widget-pkg static validation before anything touches SQLite or EventBus.
+                parsed.validate(&json!({}))?;
+                Some(parsed)
+            }
+        };
 
         let store = self.bus.store();
         let existing_widget = store.get_widget(&widget_id)?;
@@ -703,6 +691,113 @@ impl McpServer {
             }
         };
 
+        let existing_artifact = existing_widget
+            .as_ref()
+            .and_then(|pkg| pkg.manifest.artifact.as_ref());
+        let was_active =
+            existing_artifact.is_some_and(|meta| meta.live_status == ArtifactLiveStatus::Active);
+
+        let (
+            resolved_live_proposal,
+            resolved_live_status,
+            resolved_permissions,
+            resolved_sources,
+            resolved_topics,
+            resolved_actions,
+            permission_reset,
+            should_schedule_sources,
+        ) = match explicit_live_proposal {
+            Some(proposal) => {
+                if was_active {
+                    let granted = &existing_widget
+                        .as_ref()
+                        .expect("active artifact must exist")
+                        .manifest
+                        .permissions;
+                    if proposal.permissions.is_subset_of(granted) {
+                        let non_push = proposal.non_push_sources();
+                        let topics = proposal.resolved_topics();
+                        let perms = proposal.permissions.clone();
+                        let actions = proposal.actions.clone();
+                        (
+                            Some(proposal),
+                            ArtifactLiveStatus::Active,
+                            perms,
+                            non_push,
+                            topics,
+                            actions,
+                            false,
+                            true,
+                        )
+                    } else {
+                        // Privilege scope expanded: immediately revoke active sources and require re-approval.
+                        (
+                            Some(proposal),
+                            ArtifactLiveStatus::PendingApproval,
+                            WidgetPermissions::default(),
+                            vec![],
+                            vec![],
+                            vec![],
+                            true,
+                            false,
+                        )
+                    }
+                } else {
+                    // Always land new or inactive live proposals with zero permissions and no running sources.
+                    (
+                        Some(proposal),
+                        ArtifactLiveStatus::PendingApproval,
+                        WidgetPermissions::default(),
+                        vec![],
+                        vec![],
+                        vec![],
+                        false,
+                        false,
+                    )
+                }
+            }
+            None => {
+                if was_active {
+                    let prev_pkg = existing_widget
+                        .as_ref()
+                        .expect("active artifact must exist");
+                    let prev_art = existing_artifact.expect("active artifact metadata");
+                    (
+                        prev_art.live_proposal.clone(),
+                        ArtifactLiveStatus::Active,
+                        prev_pkg.manifest.permissions.clone(),
+                        prev_pkg.manifest.sources.clone(),
+                        prev_pkg.manifest.topics.clone(),
+                        prev_pkg.manifest.actions.clone(),
+                        false,
+                        true,
+                    )
+                } else if let Some(prev_art) = existing_artifact {
+                    (
+                        prev_art.live_proposal.clone(),
+                        prev_art.live_status,
+                        WidgetPermissions::default(),
+                        vec![],
+                        vec![],
+                        vec![],
+                        false,
+                        false,
+                    )
+                } else {
+                    (
+                        None,
+                        ArtifactLiveStatus::Static,
+                        WidgetPermissions::default(),
+                        vec![],
+                        vec![],
+                        vec![],
+                        false,
+                        false,
+                    )
+                }
+            }
+        };
+
         let artifact_meta = WidgetArtifactMeta {
             kind,
             source_session_id: source_session_id.clone(),
@@ -710,9 +805,24 @@ impl McpServer {
             version: next_version,
             source_url: resolved_source_url,
             source_path,
+            live_proposal: resolved_live_proposal,
+            live_status: resolved_live_status,
         };
 
-        let logic_js = build_artifact_logic_js(&artifact_meta, title, summary.as_deref())?;
+        let logic_js = if artifact_meta.live_status == ArtifactLiveStatus::Active {
+            if let Some(proposal) = artifact_meta.live_proposal.as_ref() {
+                build_artifact_live_logic_js(
+                    &artifact_meta,
+                    title,
+                    summary.as_deref().or(proposal.summary.as_deref()),
+                    proposal,
+                )?
+            } else {
+                build_artifact_static_logic_js(&artifact_meta, title, summary.as_deref())?
+            }
+        } else {
+            build_artifact_static_logic_js(&artifact_meta, title, summary.as_deref())?
+        };
         let manifest = WidgetManifest {
             schema_version: "1.0".into(),
             id: widget_id.clone(),
@@ -724,16 +834,16 @@ impl McpServer {
                 w: init_w,
                 h: init_h,
             },
-            topics: vec![],
-            sources: vec![],
-            permissions: WidgetPermissions::default(),
+            topics: resolved_topics,
+            sources: resolved_sources,
+            permissions: resolved_permissions,
             config_schema: json!({}),
-            actions: vec![],
+            actions: resolved_actions,
             notification_presets: vec![],
             i18n: None,
             allow_ai_read: true,
             default_pinned: false,
-            artifact: Some(artifact_meta),
+            artifact: Some(artifact_meta.clone()),
         };
 
         let pkg = WidgetPackage {
@@ -849,7 +959,18 @@ impl McpServer {
         store.save_widget_state(&widget_id, &initial_state, now_ms)?;
         store.upsert_layout(&layout_item)?;
 
+        if should_schedule_sources {
+            if pkg.manifest.sources.is_empty() {
+                self.bus.stop_widget_sources(&widget_id);
+            } else {
+                self.bus.schedule_widget_sources(&pkg)?;
+            }
+        } else {
+            self.bus.stop_widget_sources(&widget_id);
+        }
+
         let rendered_entry = compute_rendered_layout_entry(&layout_item, Some(&pkg));
+        let has_live_proposal = artifact_meta.live_proposal.is_some();
 
         self.bus.publish(
             "hub.widget.updated",
@@ -861,6 +982,9 @@ impl McpServer {
                 "sourceSessionId": source_session_id,
                 "canvasId": target_canvas.id,
                 "updated": updated,
+                "liveStatus": artifact_meta.live_status.as_str(),
+                "hasLiveProposal": has_live_proposal,
+                "permissionReset": permission_reset,
             }),
             "mcp:canvas_deliver",
         );
@@ -880,6 +1004,8 @@ impl McpServer {
             version = next_version,
             canvas_id = %target_canvas.id,
             updated,
+            live_status = %artifact_meta.live_status.as_str(),
+            permission_reset,
             "delivered canvas artifact card via MCP"
         );
 
@@ -891,6 +1017,9 @@ impl McpServer {
             "version": next_version,
             "canvasId": target_canvas.id,
             "updated": updated,
+            "liveStatus": artifact_meta.live_status.as_str(),
+            "hasLiveProposal": has_live_proposal,
+            "permissionReset": permission_reset,
             "layout": {
                 "canvasId": layout_item.canvas_id,
                 "widgetId": layout_item.widget_id,

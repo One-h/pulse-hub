@@ -90,6 +90,8 @@ fn rejects_unsafe_source_urls_and_invalid_artifact_metadata() {
         version: 0,
         source_url: None,
         source_path: None,
+        live_proposal: None,
+        live_status: widget_pkg::ArtifactLiveStatus::Static,
     };
     assert!(matches!(
         bad_version.validate(),
@@ -103,6 +105,8 @@ fn rejects_unsafe_source_urls_and_invalid_artifact_metadata() {
         version: 1,
         source_url: None,
         source_path: None,
+        live_proposal: None,
+        live_status: widget_pkg::ArtifactLiveStatus::Static,
     };
     assert!(matches!(
         empty_id.validate(),
@@ -116,6 +120,8 @@ fn rejects_unsafe_source_urls_and_invalid_artifact_metadata() {
         version: 1,
         source_url: None,
         source_path: None,
+        live_proposal: None,
+        live_status: widget_pkg::ArtifactLiveStatus::Static,
     };
     assert!(matches!(
         bad_session.validate(),

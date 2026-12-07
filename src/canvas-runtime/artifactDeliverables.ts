@@ -1,10 +1,18 @@
 import type {
   AcpSessionCardRecord,
+  ActionSpec,
+  ArtifactLiveProposal,
+  ArtifactLiveStatus,
+  BusEvent,
   CanvasInfo,
+  DataSourceSpec,
   WidgetArtifactKind,
   WidgetArtifactMeta,
   WidgetBundleDto,
+  WidgetManifest,
+  WidgetPackage,
 } from '../generated/protocol';
+import { actionRequiresConfirm, resolveActionKind } from './aiActionRuntime';
 import { getCurrentLocale, getDictionary, type ResolvedLocale } from '../i18n';
 import { resolveParentCardInfo, type ParentCardResolution } from './acpLineage';
 import { resolvePackageHtml } from './HtmlSandboxProtocol';
@@ -176,4 +184,367 @@ export function extractArtifactCopyText(
   } catch {
     return manifest.name;
   }
+}
+
+export function getArtifactLiveStatus(
+  artifact: WidgetArtifactMeta | null | undefined,
+): ArtifactLiveStatus {
+  if (!artifact) return 'static';
+  if (artifact.liveStatus === 'active' || artifact.liveStatus === 'pending_approval') {
+    return artifact.liveStatus;
+  }
+  return 'static';
+}
+
+export function hasArtifactLiveProposal(
+  artifact: WidgetArtifactMeta | null | undefined,
+): boolean {
+  return Boolean(artifact?.liveProposal);
+}
+
+function parseNumericIntervalSec(spec: DataSourceSpec['intervalSec']): number | null {
+  if (typeof spec === 'number' && Number.isFinite(spec) && spec > 0) {
+    return Math.max(1, Math.round(spec));
+  }
+  if (typeof spec === 'string') {
+    const parsed = Number(spec.trim());
+    if (Number.isFinite(parsed) && parsed > 0) {
+      return Math.max(1, Math.round(parsed));
+    }
+  }
+  return null;
+}
+
+export function extractArtifactLiveIntervalSec(manifest: WidgetManifest): number | null {
+  const activeSources = manifest.sources ?? [];
+  const candidateSources =
+    activeSources.length > 0
+      ? activeSources
+      : (manifest.artifact?.liveProposal?.sources ?? []).filter((s) => s.type !== 'push');
+  let minSec: number | null = null;
+  for (const src of candidateSources) {
+    if (src.type === 'push') continue;
+    const secs = parseNumericIntervalSec(src.intervalSec);
+    if (secs !== null && (minSec === null || secs < minSec)) {
+      minSec = secs;
+    }
+  }
+  return minSec;
+}
+
+export function formatArtifactLiveStatusLabel(
+  manifest: WidgetManifest,
+  locale: ResolvedLocale = getCurrentLocale(),
+): string {
+  const live = getDictionary(locale).artifactCard.live;
+  const intervalSec = extractArtifactLiveIntervalSec(manifest);
+  if (intervalSec !== null) {
+    return live.statusWithInterval(intervalSec);
+  }
+  if ((manifest.topics?.length ?? 0) > 0) {
+    return live.statusPush;
+  }
+  return live.statusActive;
+}
+
+export interface ArtifactLiveApprovalSourceItem {
+  id: string;
+  kind: 'command' | 'http' | 'push';
+  text: string;
+  devMeta: string;
+}
+
+export interface ArtifactLiveApprovalActionItem {
+  id: string;
+  label: string;
+  requiresConfirm: boolean;
+  devMeta: string;
+}
+
+export interface ArtifactLiveApprovalSummary {
+  sources: ArtifactLiveApprovalSourceItem[];
+  actions: ArtifactLiveApprovalActionItem[];
+  permissions: {
+    isZeroPermission: boolean;
+    lines: string[];
+    commands: string[];
+    network: string[];
+  };
+}
+
+export function resolveArtifactProposalTopics(proposal: ArtifactLiveProposal): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const topic of proposal.topics ?? []) {
+    const trimmed = topic.trim();
+    if (trimmed && !seen.has(trimmed)) {
+      seen.add(trimmed);
+      out.push(trimmed);
+    }
+  }
+  for (const src of proposal.sources ?? []) {
+    const trimmed = src.topic?.trim();
+    if (trimmed && !seen.has(trimmed)) {
+      seen.add(trimmed);
+      out.push(trimmed);
+    }
+  }
+  return out;
+}
+
+export function resolveArtifactProposalNonPushSources(
+  proposal: ArtifactLiveProposal,
+): DataSourceSpec[] {
+  return (proposal.sources ?? []).filter((src) => src.type !== 'push');
+}
+
+export function describeArtifactLiveProposal(
+  proposal: ArtifactLiveProposal,
+  locale: ResolvedLocale = getCurrentLocale(),
+): ArtifactLiveApprovalSummary {
+  const live = getDictionary(locale).artifactCard.live;
+  const sources: ArtifactLiveApprovalSourceItem[] = [];
+  const coveredTopics = new Set<string>();
+
+  for (const src of proposal.sources ?? []) {
+    if (src.topic) {
+      coveredTopics.add(src.topic.trim());
+    }
+    if (src.type === 'local_command') {
+      const interval = parseNumericIntervalSec(src.intervalSec) ?? 30;
+      const cmdParts = [src.command ?? '', ...(src.args ?? [])].filter(Boolean);
+      const cmdLine = cmdParts.join(' ').trim();
+      sources.push({
+        id: src.id,
+        kind: 'command',
+        text: live.approvalCommandSource(interval, cmdLine),
+        devMeta: `local_command · topic=${src.topic} · interval=${interval}s`,
+      });
+    } else if (src.type === 'http_poll') {
+      const interval = parseNumericIntervalSec(src.intervalSec) ?? 30;
+      sources.push({
+        id: src.id,
+        kind: 'http',
+        text: live.approvalHttpSource(interval, src.url ?? ''),
+        devMeta: `http_poll · ${(src.method ?? 'GET').toUpperCase()} · topic=${src.topic} · interval=${interval}s`,
+      });
+    } else if (src.type === 'push') {
+      sources.push({
+        id: src.id,
+        kind: 'push',
+        text: live.approvalPushSource(src.topic),
+        devMeta: `push · topic=${src.topic}`,
+      });
+    }
+  }
+
+  for (const topic of proposal.topics ?? []) {
+    const trimmed = topic.trim();
+    if (!trimmed || coveredTopics.has(trimmed)) continue;
+    coveredTopics.add(trimmed);
+    sources.push({
+      id: `push:${trimmed}`,
+      kind: 'push',
+      text: live.approvalPushSource(trimmed),
+      devMeta: `push · topic=${trimmed}`,
+    });
+  }
+
+  const actions: ArtifactLiveApprovalActionItem[] = (proposal.actions ?? []).map(
+    (action: ActionSpec) => {
+      const kind = resolveActionKind(action);
+      const devMeta =
+        kind === 'bus_publish'
+          ? `bus_publish · topic=${action.topic ?? ''}`
+          : kind === 'ai_prompt'
+            ? `ai_prompt · cwd=${action.cwd ?? 'default'}`
+            : `http_webhook · ${(action.method ?? 'POST').toUpperCase()} ${action.url ?? ''}`;
+      return {
+        id: action.id,
+        label: action.label,
+        requiresConfirm: actionRequiresConfirm(action),
+        devMeta,
+      };
+    },
+  );
+
+  const commands = (proposal.permissions?.commands ?? []).filter((c) => c.trim().length > 0);
+  const network = (proposal.permissions?.network ?? []).filter((h) => h.trim().length > 0);
+  const isZeroPermission = commands.length === 0 && network.length === 0;
+  const lines: string[] = [];
+  if (isZeroPermission) {
+    lines.push(live.approvalPermZero);
+  } else {
+    if (commands.length > 0) {
+      lines.push(live.approvalPermCommands(commands.join(', ')));
+    }
+    if (network.length > 0) {
+      lines.push(live.approvalPermNetwork(network.join(', ')));
+    }
+  }
+
+  return {
+    sources,
+    actions,
+    permissions: {
+      isZeroPermission,
+      lines,
+      commands,
+      network,
+    },
+  };
+}
+
+function buildPreviewLiveLogicJs(artifact: WidgetArtifactMeta, proposal: ArtifactLiveProposal): string {
+  const custom = proposal.logicJs?.trim();
+  if (custom) {
+    return custom;
+  }
+  return `export function onEvent(event, state) {
+  const safeState = state && typeof state === 'object' ? { ...state } : {};
+  const payload = event && event.payload !== undefined ? event.payload : null;
+  const ts = event && typeof event.ts === 'number' ? event.ts : Date.now();
+  safeState.lastUpdatedAt = ts;
+  safeState.livePulseTs = ts;
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    return { ...safeState, liveData: payload };
+  }
+  if (typeof payload.title === 'string' && payload.title.trim()) safeState.title = payload.title.trim();
+  if (typeof payload.subtitle === 'string' && payload.subtitle.trim()) safeState.subtitle = payload.subtitle.trim();
+  if (typeof payload.badge === 'string' && payload.badge.trim()) safeState.badge = payload.badge.trim();
+  if (typeof payload.badgeTone === 'string' && payload.badgeTone.trim()) safeState.badgeTone = payload.badgeTone.trim();
+  if (typeof payload.footer === 'string' && payload.footer.trim()) safeState.footer = payload.footer.trim();
+  if (Array.isArray(payload.blocks) && payload.blocks.length > 0) safeState.blocks = payload.blocks;
+  if (${JSON.stringify(artifact.kind)} === 'pr' && payload.pr && typeof payload.pr === 'object') {
+    safeState.pr = { ...(safeState.pr && typeof safeState.pr === 'object' ? safeState.pr : {}), ...payload.pr };
+  }
+  return { ...safeState, liveData: payload };
+}
+export function toContext(state) { return state; }`;
+}
+
+export function applyPreviewArtifactLiveActivation(pkg: WidgetPackage): WidgetPackage {
+  const artifact = pkg.manifest.artifact;
+  const proposal = artifact?.liveProposal;
+  if (!artifact || !proposal) {
+    throw new Error('Artifact does not declare a live proposal');
+  }
+  const nextArtifact: WidgetArtifactMeta = {
+    ...artifact,
+    liveStatus: 'active',
+  };
+  return {
+    ...pkg,
+    manifest: {
+      ...pkg.manifest,
+      permissions: {
+        network: [...(proposal.permissions?.network ?? [])],
+        commands: [...(proposal.permissions?.commands ?? [])],
+      },
+      sources: resolveArtifactProposalNonPushSources(proposal),
+      topics: resolveArtifactProposalTopics(proposal),
+      actions: [...(proposal.actions ?? [])],
+      artifact: nextArtifact,
+    },
+    logicJs: buildPreviewLiveLogicJs(nextArtifact, proposal),
+  };
+}
+
+export function applyPreviewArtifactLivePause(pkg: WidgetPackage): WidgetPackage {
+  const artifact = pkg.manifest.artifact;
+  if (!artifact) {
+    throw new Error('Widget is not a deliverable artifact');
+  }
+  return {
+    ...pkg,
+    manifest: {
+      ...pkg.manifest,
+      permissions: { network: [], commands: [] },
+      sources: [],
+      topics: [],
+      actions: [],
+      artifact: {
+        ...artifact,
+        liveStatus: 'static',
+      },
+    },
+    logicJs: 'export function onEvent(_event, state) { return state; }\nexport function toContext(state) { return state; }',
+  };
+}
+
+export function applyPreviewArtifactPromote(pkg: WidgetPackage): WidgetPackage {
+  const artifact = pkg.manifest.artifact;
+  if (!artifact) {
+    throw new Error('Widget is not a deliverable artifact');
+  }
+  const wasActive = artifact.liveStatus === 'active';
+  return {
+    ...pkg,
+    manifest: {
+      ...pkg.manifest,
+      permissions: wasActive ? pkg.manifest.permissions : { network: [], commands: [] },
+      sources: wasActive ? pkg.manifest.sources : [],
+      topics: wasActive ? pkg.manifest.topics : [],
+      actions: wasActive ? pkg.manifest.actions : [],
+      artifact: null,
+    },
+  };
+}
+
+export function buildPreviewArtifactLiveEvent(
+  bundle: WidgetBundleDto,
+  currentState: Record<string, unknown>,
+  seq: number,
+  now = Date.now(),
+): BusEvent {
+  const manifest = bundle.package.manifest;
+  const topic = manifest.topics[0] ?? 'artifact.live';
+  const kind = manifest.artifact?.kind ?? 'rich';
+  const timeLabel = new Date(now).toISOString().slice(11, 19);
+
+  if (kind === 'pr') {
+    const existingBlocks = Array.isArray(currentState.blocks) ? currentState.blocks : [];
+    const nextBlocks = existingBlocks.map((blk) => {
+      if (
+        blk &&
+        typeof blk === 'object' &&
+        (blk as Record<string, unknown>).type === 'row' &&
+        Array.isArray((blk as Record<string, unknown>).children)
+      ) {
+        return {
+          ...(blk as Record<string, unknown>),
+          children: ((blk as Record<string, unknown>).children as Array<Record<string, unknown>>).map(
+            (child) =>
+              child.label === 'CI'
+                ? { ...child, value: `passed #${seq}`, tone: 'success' }
+                : child,
+          ),
+        };
+      }
+      return blk;
+    });
+    return {
+      topic,
+      ts: now,
+      source: `preview:live:${manifest.id}`,
+      payload: {
+        badge: 'APPROVED',
+        badgeTone: 'success',
+        footer: `Synced · #${seq} (${timeLabel})`,
+        blocks: nextBlocks.length > 0 ? nextBlocks : undefined,
+        pr: { status: 'approved', ci: `passed #${seq}`, reviewDecision: 'APPROVED' },
+      },
+    };
+  }
+
+  return {
+    topic,
+    ts: now,
+    source: `preview:live:${manifest.id}`,
+    payload: {
+      badge: `LIVE #${seq}`,
+      badgeTone: 'success',
+      footer: `Synced · #${seq} (${timeLabel})`,
+    },
+  };
 }

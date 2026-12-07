@@ -19,6 +19,7 @@ import { AcpFocusModal } from './AcpFocusModal';
 import { ActionConfirmModal } from './ActionConfirmModal';
 import { AppUpdateModal } from './AppUpdateModal';
 import { ArtifactFocusModal } from './ArtifactFocusModal';
+import { ArtifactLiveApprovalModal } from './ArtifactLiveApprovalModal';
 import { ConfirmModal } from './ConfirmModal';
 import { HitlTray } from './HitlTray';
 import { NotificationCenterDrawer } from './NotificationCenterDrawer';
@@ -172,11 +173,30 @@ export const AppModals: React.FC<AppModalsProps> = ({
         lastActionOutcome={canvas.lastActionOutcome}
         lastAdoptedAiAction={null}
         developerMode={developerMode}
+        liveBusy={
+          focusArtifactBundle !== null &&
+          canvas.liveBusyWidgetId === focusArtifactBundle.package.manifest.id
+        }
+        onRequestActivateLive={canvas.handleRequestActivateArtifactLive}
+        onPauseLive={(id) => void canvas.handlePauseArtifactLive(id)}
+        onRefreshLive={(id) => void canvas.handleRefreshArtifactLive(id)}
+        onPromoteArtifact={(id) => void canvas.handlePromoteArtifact(id)}
         onClose={onCloseArtifactFocus}
         onFocusSourceSession={(info) => void onFocusParentAcpSession(info)}
         onUpdateWidgetState={canvas.handleUpdateWidgetState}
         onSandboxStateUpdate={canvas.handleSandboxStateUpdate}
         onTriggerActionById={canvas.handleTriggerActionById}
+      />
+
+      <ArtifactLiveApprovalModal
+        bundle={canvas.liveApprovalBundle}
+        busy={
+          canvas.liveApprovalBundle !== null &&
+          canvas.liveBusyWidgetId === canvas.liveApprovalBundle.package.manifest.id
+        }
+        developerMode={developerMode}
+        onConfirm={canvas.handleConfirmActivateArtifactLive}
+        onCancel={canvas.handleCloseArtifactLiveApproval}
       />
 
       <AcpFocusModal
