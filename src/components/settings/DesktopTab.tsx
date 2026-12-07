@@ -1,6 +1,11 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import type { EdgeDirection } from '../../generated/protocol';
+import {
+  useHotkeyRecorder,
+  type ActiveHotkeyRecordingTarget,
+} from '../../hooks/useHotkeyRecorder';
 import { resolveCanvasDisplayName, useI18n } from '../../i18n';
+import '../../styles/hotkey-recorder.css';
 import {
   EDGE_DIRECTIONS,
   EDGE_SIZE_MAX_PERCENT,
@@ -8,7 +13,6 @@ import {
   formatHotkeyDisplay,
   getEdgeDirectionMeta,
   getHotkeyPresets,
-  keyboardEventToHotkey,
 } from '../../theme/desktopConfig';
 import { useDeveloperMode } from '../../theme/developerMode';
 import { formatErrorFeedback } from '../../theme/errorFeedback';
@@ -39,16 +43,43 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
   const hotkeyPresets = getHotkeyPresets(resolvedLocale);
   const isDevMode = useDeveloperMode(developerMode);
   const [hotkeyDraft, setHotkeyDraft] = useState(desktopSettings.globalHotkey);
-  const [recordingHotkey, setRecordingHotkey] = useState(false);
   const [edgeHotkeyDrafts, setEdgeHotkeyDrafts] = useState<Record<EdgeDirection, string>>(() => ({
     left: desktopSettings.edgeSummon.left.hotkey,
     right: desktopSettings.edgeSummon.right.hotkey,
     top: desktopSettings.edgeSummon.top.hotkey,
     bottom: desktopSettings.edgeSummon.bottom.hotkey,
   }));
-  const [recordingEdge, setRecordingEdge] = useState<EdgeDirection | null>(null);
-  const edgeInputRefs = useRef<Partial<Record<EdgeDirection, HTMLInputElement | null>>>({});
   const [newCanvasName, setNewCanvasName] = useState('');
+
+  const handleCaptureHotkey = useCallback((target: ActiveHotkeyRecordingTarget, combo: string) => {
+    if (target === 'global') {
+      setHotkeyDraft(combo);
+    } else {
+      setEdgeHotkeyDrafts((prev) => ({ ...prev, [target]: combo }));
+    }
+  }, []);
+
+  const handleClearHotkey = useCallback((target: ActiveHotkeyRecordingTarget) => {
+    if (target === 'global') {
+      setHotkeyDraft('');
+    } else {
+      setEdgeHotkeyDrafts((prev) => ({ ...prev, [target]: '' }));
+    }
+  }, []);
+
+  const {
+    recordingHotkey,
+    recordingEdge,
+    heldModifiers,
+    globalInputRef,
+    edgeInputRefs,
+    startRecording,
+    stopRecording,
+    toggleRecording,
+  } = useHotkeyRecorder({
+    onCapture: handleCaptureHotkey,
+    onClear: handleClearHotkey,
+  });
 
   useEffect(() => {
     setHotkeyDraft(desktopSettings.globalHotkey);
@@ -62,29 +93,6 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
       bottom: desktopSettings.edgeSummon.bottom.hotkey,
     });
   }, [desktopSettings.edgeSummon]);
-
-  const handleHotkeyKeyDown: React.KeyboardEventHandler<HTMLInputElement> = (e) => {
-    if (!recordingHotkey) return;
-    e.preventDefault();
-    e.stopPropagation();
-    const combo = keyboardEventToHotkey(e);
-    if (!combo) return;
-    setHotkeyDraft(combo);
-    setRecordingHotkey(false);
-  };
-
-  const handleEdgeHotkeyKeyDown = (
-    dir: EdgeDirection,
-    e: React.KeyboardEvent<HTMLInputElement>,
-  ) => {
-    if (recordingEdge !== dir) return;
-    e.preventDefault();
-    e.stopPropagation();
-    const combo = keyboardEventToHotkey(e);
-    if (!combo) return;
-    setEdgeHotkeyDrafts((prev) => ({ ...prev, [dir]: combo }));
-    setRecordingEdge(null);
-  };
 
   return (
     <div className="settings-stack">
@@ -146,7 +154,7 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
               title={preset.description}
               onClick={() => {
                 setHotkeyDraft(preset.value);
-                setRecordingHotkey(false);
+                stopRecording();
                 void applyDesktopPatch({
                   globalHotkeyEnabled: true,
                   globalHotkey: preset.value,
@@ -160,10 +168,16 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
 
         <div className="input-row">
           <input
-            value={recordingHotkey ? dt.recordingPlaceholder : hotkeyDraft}
-            onFocus={() => setRecordingHotkey(true)}
-            onBlur={() => setRecordingHotkey(false)}
-            onKeyDown={handleHotkeyKeyDown}
+            ref={globalInputRef}
+            data-testid="global-hotkey-input"
+            data-recording={recordingHotkey ? 'true' : 'false'}
+            className={recordingHotkey ? 'hotkey-input-recording' : undefined}
+            readOnly={recordingHotkey}
+            value={
+              recordingHotkey ? (heldModifiers ?? dt.recordingPlaceholder) : hotkeyDraft
+            }
+            onFocus={() => startRecording('global')}
+            onBlur={() => stopRecording('global')}
             onChange={(e) => {
               if (!recordingHotkey) setHotkeyDraft(e.target.value);
             }}
@@ -172,25 +186,36 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
           />
           <button
             type="button"
-            className="ghost-btn"
-            onClick={() => setRecordingHotkey((prev) => !prev)}
+            data-testid="global-hotkey-record-btn"
+            className={`ghost-btn ${recordingHotkey ? 'hotkey-record-btn-active' : ''}`}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => toggleRecording('global')}
           >
             {recordingHotkey ? dt.cancelRecord : dt.recordKey}
           </button>
           <button
             type="button"
+            data-testid="global-hotkey-apply-btn"
             className="primary-btn"
             disabled={savingDesktop || !hotkeyDraft.trim()}
-            onClick={() =>
+            onClick={() => {
+              stopRecording();
               void applyDesktopPatch({
                 globalHotkeyEnabled: true,
                 globalHotkey: hotkeyDraft.trim(),
-              })
-            }
+              });
+            }}
           >
             {t.common.apply}
           </button>
         </div>
+
+        {recordingHotkey && (
+          <div className="hotkey-recording-hint" data-testid="hotkey-recording-hint" aria-live="polite">
+            <span className="hotkey-recording-dot" aria-hidden="true" />
+            <span>{heldModifiers ? `${heldModifiers} · ${dt.recordingHint}` : dt.recordingHint}</span>
+          </div>
+        )}
 
         {hotkeyError && (
           <div className="canvas-card-error" title={isDevMode ? hotkeyError : undefined}>
@@ -301,10 +326,17 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
                     ref={(el) => {
                       edgeInputRefs.current[dir] = el;
                     }}
-                    value={isRecording ? dt.recordingEdgePlaceholder : draft}
-                    onFocus={() => setRecordingEdge(dir)}
-                    onBlur={() => setRecordingEdge((cur) => (cur === dir ? null : cur))}
-                    onKeyDown={(e) => handleEdgeHotkeyKeyDown(dir, e)}
+                    data-testid={`edge-hotkey-input-${dir}`}
+                    data-recording={isRecording ? 'true' : 'false'}
+                    className={isRecording ? 'hotkey-input-recording' : undefined}
+                    readOnly={isRecording}
+                    value={
+                      isRecording
+                        ? (heldModifiers ?? dt.recordingEdgePlaceholder)
+                        : draft
+                    }
+                    onFocus={() => startRecording(dir)}
+                    onBlur={() => stopRecording(dir)}
                     onChange={(e) => {
                       if (!isRecording) {
                         const val = e.target.value;
@@ -316,32 +348,42 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
                   />
                   <button
                     type="button"
-                    className="ghost-btn"
-                    onClick={() => {
-                      if (isRecording) {
-                        setRecordingEdge(null);
-                      } else {
-                        setRecordingEdge(dir);
-                        edgeInputRefs.current[dir]?.focus();
-                      }
-                    }}
+                    data-testid={`edge-hotkey-record-btn-${dir}`}
+                    className={`ghost-btn ${isRecording ? 'hotkey-record-btn-active' : ''}`}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => toggleRecording(dir)}
                   >
                     {isRecording ? dt.cancelShort : dt.recordShort}
                   </button>
                   <button
                     type="button"
+                    data-testid={`edge-hotkey-apply-btn-${dir}`}
                     className="primary-btn"
                     disabled={savingDesktop || !draft.trim()}
-                    onClick={() =>
+                    onClick={() => {
+                      stopRecording(dir);
                       void applyEdgeSlotPatch(dir, {
                         enabled: true,
                         hotkey: draft.trim(),
-                      })
-                    }
+                      });
+                    }}
                   >
                     {t.common.apply}
                   </button>
                 </div>
+
+                {isRecording && (
+                  <div
+                    className="hotkey-recording-hint"
+                    data-testid={`edge-hotkey-recording-hint-${dir}`}
+                    aria-live="polite"
+                  >
+                    <span className="hotkey-recording-dot" aria-hidden="true" />
+                    <span>
+                      {heldModifiers ? `${heldModifiers} · ${dt.recordingHint}` : dt.recordingHint}
+                    </span>
+                  </div>
+                )}
 
                 <div className="edge-slot-controls">
                   <label className="edge-control-field">

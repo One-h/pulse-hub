@@ -12,6 +12,7 @@ import {
   DEFAULT_MAX_CONCURRENT_ACP_SESSIONS,
   defaultToAcpPermissionMode,
   findHotkeyConflict,
+  formatHeldModifiers,
   formatHotkeyDisplay,
   HOTKEY_PRESETS,
   keyboardEventToHotkey,
@@ -49,14 +50,31 @@ describe('L1: Desktop Polish, Tray Freeze & Global Hotkey Config', () => {
     ).toBe('Alt+Space');
 
     expect(
-      keyboardEventToHotkey({
-        key: 'p',
-        code: 'KeyP',
-        ctrlKey: false,
-        metaKey: true,
-        altKey: false,
-        shiftKey: true,
-      }),
+      keyboardEventToHotkey(
+        {
+          key: 'p',
+          code: 'KeyP',
+          ctrlKey: false,
+          metaKey: true,
+          altKey: false,
+          shiftKey: true,
+        },
+        'MacIntel',
+      ),
+    ).toBe('CommandOrControl+Shift+P');
+
+    expect(
+      keyboardEventToHotkey(
+        {
+          key: 'p',
+          code: 'KeyP',
+          ctrlKey: true,
+          metaKey: false,
+          altKey: false,
+          shiftKey: true,
+        },
+        'Win32',
+      ),
     ).toBe('CommandOrControl+Shift+P');
 
     expect(
@@ -91,6 +109,267 @@ describe('L1: Desktop Polish, Tray Freeze & Global Hotkey Config', () => {
         shiftKey: false,
       }),
     ).toBe('F12');
+  });
+
+  it('maps macOS Option dead/special chars, Chinese IME Process, Control vs Meta, symbols, numpad, and F1-F24', () => {
+    // macOS Option + letter produces special glyph (e.g. 'π') -> physical e.code wins
+    expect(
+      keyboardEventToHotkey(
+        {
+          key: 'π',
+          code: 'KeyP',
+          ctrlKey: false,
+          metaKey: false,
+          altKey: true,
+          shiftKey: false,
+        },
+        'MacIntel',
+      ),
+    ).toBe('Alt+P');
+
+    // macOS Option + Backquote / KeyE produces Dead key -> physical e.code wins
+    expect(
+      keyboardEventToHotkey(
+        {
+          key: 'Dead',
+          code: 'Backquote',
+          ctrlKey: false,
+          metaKey: false,
+          altKey: true,
+          shiftKey: false,
+        },
+        'MacIntel',
+      ),
+    ).toBe('Alt+Backquote');
+
+    expect(
+      keyboardEventToHotkey(
+        {
+          key: 'Dead',
+          code: 'KeyE',
+          ctrlKey: false,
+          metaKey: false,
+          altKey: true,
+          shiftKey: false,
+        },
+        'MacIntel',
+      ),
+    ).toBe('Alt+E');
+
+    // macOS Option + Minus produces en-dash '–' -> physical e.code wins
+    expect(
+      keyboardEventToHotkey(
+        {
+          key: '–',
+          code: 'Minus',
+          ctrlKey: false,
+          metaKey: false,
+          altKey: true,
+          shiftKey: false,
+        },
+        'MacIntel',
+      ),
+    ).toBe('Alt+Minus');
+
+    // Chinese IME active -> e.key is 'Process', physical e.code still resolves cleanly
+    expect(
+      keyboardEventToHotkey(
+        {
+          key: 'Process',
+          code: 'KeyK',
+          ctrlKey: false,
+          metaKey: true,
+          altKey: false,
+          shiftKey: false,
+        },
+        'MacIntel',
+      ),
+    ).toBe('CommandOrControl+K');
+
+    // Invalid Dead/Process/Unidentified without recognized physical code are ignored
+    for (const badKey of ['Dead', 'Process', 'Unidentified', 'π']) {
+      expect(
+        keyboardEventToHotkey(
+          {
+            key: badKey,
+            code: '',
+            ctrlKey: false,
+            metaKey: false,
+            altKey: true,
+            shiftKey: false,
+          },
+          'MacIntel',
+        ),
+      ).toBeNull();
+    }
+
+    // macOS differentiates Meta (CommandOrControl) vs Control (Control)
+    expect(
+      keyboardEventToHotkey(
+        {
+          key: ' ',
+          code: 'Space',
+          ctrlKey: true,
+          metaKey: false,
+          altKey: true,
+          shiftKey: false,
+        },
+        'MacIntel',
+      ),
+    ).toBe('Control+Alt+Space');
+
+    expect(
+      keyboardEventToHotkey(
+        {
+          key: 'k',
+          code: 'KeyK',
+          ctrlKey: true,
+          metaKey: true,
+          altKey: false,
+          shiftKey: false,
+        },
+        'MacIntel',
+      ),
+    ).toBe('CommandOrControl+Control+K');
+
+    // Non-macOS maps Control -> CommandOrControl and Meta -> Super
+    expect(
+      keyboardEventToHotkey(
+        {
+          key: 'k',
+          code: 'KeyK',
+          ctrlKey: false,
+          metaKey: true,
+          altKey: false,
+          shiftKey: true,
+        },
+        'Win32',
+      ),
+    ).toBe('Super+Shift+K');
+
+    // All standard symbol keys via e.code
+    const symbolCodes = [
+      'Backquote',
+      'Minus',
+      'Equal',
+      'BracketLeft',
+      'BracketRight',
+      'Backslash',
+      'Semicolon',
+      'Quote',
+      'Comma',
+      'Period',
+      'Slash',
+    ];
+    for (const code of symbolCodes) {
+      expect(
+        keyboardEventToHotkey(
+          {
+            key: 'Process',
+            code,
+            ctrlKey: false,
+            metaKey: true,
+            altKey: false,
+            shiftKey: false,
+          },
+          'MacIntel',
+        ),
+      ).toBe(`CommandOrControl+${code}`);
+    }
+
+    // Tab, Enter, Numpad, and F1-F24
+    expect(
+      keyboardEventToHotkey(
+        { key: 'Tab', code: 'Tab', ctrlKey: false, metaKey: false, altKey: true, shiftKey: false },
+        'MacIntel',
+      ),
+    ).toBe('Alt+Tab');
+    expect(
+      keyboardEventToHotkey(
+        {
+          key: 'Enter',
+          code: 'Enter',
+          ctrlKey: false,
+          metaKey: true,
+          altKey: false,
+          shiftKey: true,
+        },
+        'MacIntel',
+      ),
+    ).toBe('CommandOrControl+Shift+Enter');
+    expect(
+      keyboardEventToHotkey(
+        {
+          key: '0',
+          code: 'Numpad0',
+          ctrlKey: false,
+          metaKey: false,
+          altKey: true,
+          shiftKey: false,
+        },
+        'MacIntel',
+      ),
+    ).toBe('Alt+Numpad0');
+    expect(
+      keyboardEventToHotkey(
+        {
+          key: '+',
+          code: 'NumpadAdd',
+          ctrlKey: true,
+          metaKey: false,
+          altKey: false,
+          shiftKey: false,
+        },
+        'Win32',
+      ),
+    ).toBe('CommandOrControl+NumpadAdd');
+    expect(
+      keyboardEventToHotkey(
+        { key: 'F1', code: 'F1', ctrlKey: false, metaKey: false, altKey: false, shiftKey: false },
+        'MacIntel',
+      ),
+    ).toBe('F1');
+    expect(
+      keyboardEventToHotkey(
+        {
+          key: 'F24',
+          code: 'F24',
+          ctrlKey: true,
+          metaKey: false,
+          altKey: false,
+          shiftKey: true,
+        },
+        'MacIntel',
+      ),
+    ).toBe('Control+Shift+F24');
+
+    // Held modifier preview & symbol display formatting
+    expect(
+      formatHeldModifiers(
+        { metaKey: true, ctrlKey: false, altKey: false, shiftKey: true },
+        'MacIntel',
+      ),
+    ).toBe('⌘ + ⇧ + …');
+    expect(
+      formatHeldModifiers(
+        { metaKey: false, ctrlKey: true, altKey: true, shiftKey: false },
+        'MacIntel',
+      ),
+    ).toBe('⌃ + ⌥ + …');
+    expect(
+      formatHeldModifiers(
+        { metaKey: false, ctrlKey: true, altKey: true, shiftKey: false },
+        'Win32',
+      ),
+    ).toBe('Ctrl + Alt + …');
+    expect(
+      formatHeldModifiers(
+        { metaKey: false, ctrlKey: false, altKey: false, shiftKey: false },
+        'MacIntel',
+      ),
+    ).toBeNull();
+    expect(formatHotkeyDisplay('Control+Alt+Backquote', 'MacIntel')).toBe('⌃⌥`');
+    expect(formatHotkeyDisplay('CommandOrControl+BracketLeft', 'Win32')).toBe('Ctrl+[');
   });
 
   it('freezes all Canvas Workers to 0 FPS when hidden to tray and resumes cleanly on show', () => {
@@ -142,14 +421,17 @@ describe('L1: Desktop Polish, Tray Freeze & Global Hotkey Config', () => {
     expect(edges.bottom.sizePercent).toBe(35);
 
     expect(
-      keyboardEventToHotkey({
-        key: 'ArrowLeft',
-        code: 'ArrowLeft',
-        ctrlKey: false,
-        metaKey: true,
-        altKey: true,
-        shiftKey: false,
-      }),
+      keyboardEventToHotkey(
+        {
+          key: 'ArrowLeft',
+          code: 'ArrowLeft',
+          ctrlKey: false,
+          metaKey: true,
+          altKey: true,
+          shiftKey: false,
+        },
+        'MacIntel',
+      ),
     ).toBe('CommandOrControl+Alt+ArrowLeft');
 
     expect(formatHotkeyDisplay('CommandOrControl+Alt+ArrowLeft', 'MacIntel')).toBe('⌘⌥←');

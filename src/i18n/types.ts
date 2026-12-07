@@ -259,6 +259,7 @@ export interface LocaleDictionary {
     enableGlobalHotkeyTitle: string;
     currentConfigPrefix: string;
     recordingPlaceholder: string;
+    recordingHint: string;
     hotkeyPlaceholder: string;
     hotkeyInputAria: string;
     hotkeyErrorSummary: string;

@@ -26,6 +26,11 @@ pub fn update_desktop_settings(
 }
 
 #[tauri::command]
+pub fn set_hotkey_recording_mode(app: AppHandle, active: bool) -> Result<bool, String> {
+    desktop::set_hotkey_recording_mode(&app, active)
+}
+
+#[tauri::command]
 pub fn toggle_window_visibility(app: AppHandle) {
     desktop::toggle_main_window(&app);
 }

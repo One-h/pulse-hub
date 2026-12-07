@@ -43,6 +43,7 @@ import { useCanvasState } from './hooks/useCanvasState';
 import { useCardAiActions } from './hooks/useCardAiActions';
 import { isTauriRuntime, useDesktopSettings } from './hooks/useDesktopSettings';
 import { useEdgeSummon } from './hooks/useEdgeSummon';
+import { isHotkeyRecordingActive } from './hooks/useHotkeyRecorder';
 import { useHitlInbox } from './hooks/useHitlInbox';
 import { useNotifications, type PreviewAcpRouteDeliveryResult } from './hooks/useNotifications';
 import { getDictionary, I18nProvider, resolveCanvasDisplayName } from './i18n';
@@ -349,6 +350,9 @@ export const App: React.FC<AppProps> = ({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (isHotkeyRecordingActive()) {
+        return;
+      }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         toggleAcpDrawerRef.current();
