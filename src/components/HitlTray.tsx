@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import '../styles/hitl-tray.css';
 import type {
   HitlAskCard,
@@ -6,6 +6,7 @@ import type {
   HitlInboxSnapshot,
   HitlPresentCard,
 } from '../generated/protocol';
+import { useOutsideDismiss } from '../hooks/useOutsideDismiss';
 import { useI18n } from '../i18n';
 import { useDeveloperMode } from '../theme/developerMode';
 import { InfoTip } from './ui/InfoTip';
@@ -28,6 +29,10 @@ import {
 } from './hitlHelpers';
 
 const EMPTY_PERMISSIONS = { network: [] as string[] };
+const OUTSIDE_DISMISS_IGNORE_SELECTORS = [
+  '[data-testid="hud-hitl-trigger"]',
+  '[data-testid="hud-notifications-trigger"]',
+] as const;
 
 function formatTimeoutHint(timeoutSec: number): string {
   if (timeoutSec >= 60 && Math.round(timeoutSec) % 60 === 0) {
@@ -428,6 +433,15 @@ export const HitlTray: React.FC<HitlTrayProps> = ({
 }) => {
   const isDevMode = useDeveloperMode();
   const [agentFilter, setAgentFilter] = useState<string>('all');
+  const panelRef = useRef<HTMLElement | null>(null);
+
+  useOutsideDismiss({
+    open,
+    panelRef,
+    onClose,
+    ignoreSelectors: OUTSIDE_DISMISS_IGNORE_SELECTORS,
+    closeOnEscape: true,
+  });
 
   const agentCounts = useMemo(() => {
     const map = new Map<string, { raw: string; label: string; count: number }>();
@@ -483,6 +497,7 @@ export const HitlTray: React.FC<HitlTrayProps> = ({
 
   return (
     <aside
+      ref={panelRef}
       className={`hitl-tray ${acpOpen ? 'with-acp-open' : ''}`}
       role="region"
       aria-label={h.trayAria}
@@ -536,6 +551,7 @@ export const HitlTray: React.FC<HitlTrayProps> = ({
           <button
             type="button"
             className="icon-btn"
+            data-testid="hitl-tray-close-btn"
             aria-label={h.collapseAria}
             onClick={onClose}
           >

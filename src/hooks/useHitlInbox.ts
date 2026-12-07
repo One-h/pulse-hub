@@ -33,11 +33,16 @@ export function useHitlInbox({ showToast, onTrayOpen }: UseHitlInboxParams) {
   const hitlSnapshotRef = useRef<HitlInboxSnapshot>(hitlSnapshot);
   const onTrayOpenRef = useRef(onTrayOpen);
   onTrayOpenRef.current = onTrayOpen;
-  const [hitlTrayOpen, setHitlTrayOpen] = useState<boolean>(
+  const [hitlTrayOpen, setHitlTrayOpenState] = useState<boolean>(
     () => !isTauriRuntime() && hitlSnapshot.hasAttention,
   );
   const hitlTrayOpenRef = useRef(hitlTrayOpen);
   hitlTrayOpenRef.current = hitlTrayOpen;
+  const setHitlTrayOpen = useCallback((next: boolean | ((prev: boolean) => boolean)) => {
+    const resolved = typeof next === 'function' ? next(hitlTrayOpenRef.current) : next;
+    hitlTrayOpenRef.current = resolved;
+    setHitlTrayOpenState(resolved);
+  }, []);
   const [hitlBusyId, setHitlBusyId] = useState<string | null>(null);
 
   const applyHitlSnapshot = useCallback((next: HitlInboxSnapshot) => {
