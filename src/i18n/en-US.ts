@@ -6,6 +6,7 @@ import { enUSHitl } from './locales/en-US/hitl';
 import { enUSNotifications } from './locales/en-US/notifications';
 import { enUSSettings } from './locales/en-US/settings';
 import { enUSToasts } from './locales/en-US/toasts';
+import { enUSUpdater } from './locales/en-US/updater';
 import { enUSWidgets } from './locales/en-US/widgets';
 
 export const enUS: LocaleDictionary = {
@@ -17,4 +18,5 @@ export const enUS: LocaleDictionary = {
   ...enUSAcp,
   ...enUSHitl,
   ...enUSToasts,
+  ...enUSUpdater,
 };

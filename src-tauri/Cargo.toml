@@ -17,6 +17,11 @@ tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-global-shortcut = "2.4"
 tauri-plugin-notification = "2.8"
+tauri-plugin-process = "2"
+tauri-plugin-updater = "2"
+reqwest.workspace = true
+semver = "1"
+url.workspace = true
 tokio.workspace = true
 tower-http.workspace = true
 tracing.workspace = true

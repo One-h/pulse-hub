@@ -19,11 +19,13 @@ pub use config::{
     validate_url_template_against_permissions, IntervalSpec, TemplateToken,
 };
 pub use desktop::{
-    detect_system_locale, normalize_hotkey_spec, parse_locale_hint, DefaultAcpPermissionMode,
-    DesktopSettings, EdgeDirection, EdgeSummonConfig, EdgeSummonSlot, LocalePreference,
-    ResolvedLocale, DEFAULT_GLOBAL_HOTKEY, DEFAULT_HORIZONTAL_EDGE_SIZE_PERCENT,
+    detect_system_locale, normalize_app_version, normalize_hotkey_spec, parse_locale_hint,
+    AppUpdateProgress, AppUpdateReleaseInfo, AppUpdateState, AppUpdateStatus,
+    DefaultAcpPermissionMode, DesktopSettings, EdgeDirection, EdgeSummonConfig, EdgeSummonSlot,
+    LocalePreference, ResolvedLocale, DEFAULT_GLOBAL_HOTKEY, DEFAULT_HORIZONTAL_EDGE_SIZE_PERCENT,
     DEFAULT_MAX_ACTIVE_HTML_SANDBOXES, DEFAULT_MAX_CONCURRENT_ACP_SESSIONS,
-    DEFAULT_VERTICAL_EDGE_SIZE_PERCENT, EDGE_SIZE_PERCENT_MAX, EDGE_SIZE_PERCENT_MIN,
+    DEFAULT_RELEASES_PAGE_URL, DEFAULT_UPDATER_ENDPOINT, DEFAULT_VERTICAL_EDGE_SIZE_PERCENT,
+    EDGE_SIZE_PERCENT_MAX, EDGE_SIZE_PERCENT_MIN,
 };
 pub use error::WidgetPkgError;
 pub use hitl::*;

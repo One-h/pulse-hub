@@ -19,6 +19,73 @@ pub const DEFAULT_VERTICAL_EDGE_SIZE_PERCENT: u8 = 35;
 pub const DEFAULT_MAX_ACTIVE_HTML_SANDBOXES: u32 = 4;
 /// Default maximum concurrent running ACP session cards allowed when spawning via MCP.
 pub const DEFAULT_MAX_CONCURRENT_ACP_SESSIONS: u32 = 4;
+/// Official GitHub Releases static Tauri v2 updater endpoint.
+pub const DEFAULT_UPDATER_ENDPOINT: &str =
+    "https://github.com/One-h/pulse-hub/releases/latest/download/latest.json";
+/// Official GitHub Releases web page fallback URL for manual download.
+pub const DEFAULT_RELEASES_PAGE_URL: &str = "https://github.com/One-h/pulse-hub/releases/latest";
+
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum AppUpdateStatus {
+    #[default]
+    Idle,
+    Checking,
+    Available,
+    Downloading,
+    ReadyToRestart,
+    UpToDate,
+    Error,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AppUpdateReleaseInfo {
+    pub version: String,
+    pub notes: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pub_date: Option<String>,
+    pub release_url: String,
+    pub can_in_app_install: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct AppUpdateProgress {
+    pub downloaded_bytes: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total_bytes: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub percent: Option<f64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct AppUpdateState {
+    pub current_version: String,
+    pub status: AppUpdateStatus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub available_release: Option<AppUpdateReleaseInfo>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress: Option<AppUpdateProgress>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_checked_at: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub updater_configured: bool,
+    pub endpoint: String,
+}
+
+/// Normalize an app version string (trims whitespace and strips an optional leading `v`/`V`).
+pub fn normalize_app_version(raw: &str) -> String {
+    let trimmed = raw.trim();
+    trimmed
+        .strip_prefix('v')
+        .or_else(|| trimmed.strip_prefix('V'))
+        .unwrap_or(trimmed)
+        .trim()
+        .to_string()
+}
 
 fn default_global_hotkey() -> String {
     DEFAULT_GLOBAL_HOTKEY.to_string()
@@ -365,6 +432,10 @@ pub struct DesktopSettings {
     pub default_cwd: Option<String>,
     #[serde(default, deserialize_with = "deserialize_default_acp_permission_mode")]
     pub default_acp_permission_mode: DefaultAcpPermissionMode,
+    #[serde(default = "crate::default_true", alias = "checkUpdatesEnabled")]
+    pub check_updates_on_startup: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skipped_update_version: Option<String>,
 }
 
 impl Default for DesktopSettings {
@@ -383,6 +454,8 @@ impl Default for DesktopSettings {
             locale: LocalePreference::System,
             default_cwd: None,
             default_acp_permission_mode: DefaultAcpPermissionMode::Ask,
+            check_updates_on_startup: true,
+            skipped_update_version: None,
         }
     }
 }
@@ -568,6 +641,18 @@ impl DesktopSettings {
             }
             if !trimmed.is_empty() {
                 self.default_cwd = Some(trimmed.to_string());
+            }
+        }
+        if let Some(raw_skipped) = self.skipped_update_version.take() {
+            let trimmed = raw_skipped.trim();
+            if crate::config::contains_control_chars(trimmed) {
+                return Err(WidgetPkgError::InvalidManifest(
+                    "skippedUpdateVersion contains forbidden control characters".into(),
+                ));
+            }
+            let normalized_ver = normalize_app_version(trimmed);
+            if !normalized_ver.is_empty() {
+                self.skipped_update_version = Some(normalized_ver);
             }
         }
         Ok(self)

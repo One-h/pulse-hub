@@ -1,0 +1,14 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "AppUpdateStatus",
+  "type": "string",
+  "enum": [
+    "idle",
+    "checking",
+    "available",
+    "downloading",
+    "ready_to_restart",
+    "up_to_date",
+    "error"
+  ]
+}

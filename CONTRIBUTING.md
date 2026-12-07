@@ -121,3 +121,16 @@
 - **可选签名 Secrets（未配置时默认产出可用未签名安装包）**：
   - macOS：`APPLE_CERTIFICATE`、`APPLE_CERTIFICATE_PASSWORD`、`APPLE_SIGNING_IDENTITY`（及公证变量 `APPLE_ID` / `APPLE_PASSWORD` / `APPLE_TEAM_ID` 或 `APPLE_API_KEY` / `APPLE_API_ISSUER`）
   - Windows：`WINDOWS_CERTIFICATE`（Base64 `.pfx`）、`WINDOWS_CERTIFICATE_PASSWORD`（及可选 `WINDOWS_CERTIFICATE_THUMBPRINT`、`WINDOWS_TIMESTAMP_URL`）
+- **应用内更新（Tauri v2 Updater）一次性密钥生成与配置**：
+  Pulse Hub 采用「只提示、不自动下载/重启，用户点击后经 Ed25519 验签一键覆盖升级」方案（基于 GitHub Releases 静态 `latest.json`）。未配置私钥时日常 CI 与发版构建仍正常通过，客户端会自动降级为「仅提示新版本 + 引导前往 GitHub 手动下载」。启用完整应用内一键更新只需一次性配置：
+  1. 在本地生成 Ed25519 更新签名密钥对（**严禁将私钥提交至 Git**）：
+     ```bash
+     pnpm tauri signer generate -w ~/.tauri/pulse-hub.key
+     ```
+  2. 将私钥文件内容填入 GitHub 仓库 **Settings → Secrets and variables → Actions → Secrets**：
+     - `TAURI_SIGNING_PRIVATE_KEY`：`~/.tauri/pulse-hub.key` 完整内容
+     - `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`（若生成密钥时设置了密码）
+  3. 将对应的公钥（`~/.tauri/pulse-hub.key.pub` 的 Base64 内容）写入以下任一位置（二选一，或同时配置，环境变量优先）：
+     - GitHub 仓库 **Actions Variables** 中的 `TAURI_UPDATER_PUBKEY`（推荐，构建发版包时自动注入），或
+     - `src-tauri/tauri.conf.json` 中的 `plugins.updater.pubkey` 字段。
+  4. 配置完成后推送正式 `v*` 标签，工作流会自动产出按架构命名的 `Pulse-Hub_<ver>_aarch64.app.tar.gz(.sig)`、`Pulse-Hub_<ver>_x64.app.tar.gz(.sig)`、`Pulse-Hub_<ver>_x64-setup.exe.sig` 及标准 `latest.json` 并随 Release 发布。

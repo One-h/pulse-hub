@@ -15,6 +15,10 @@
       "default": true,
       "type": "boolean"
     },
+    "checkUpdatesOnStartup": {
+      "default": true,
+      "type": "boolean"
+    },
     "closeToTray": {
       "default": true,
       "type": "boolean"
@@ -105,6 +109,12 @@
       "type": "integer",
       "format": "uint32",
       "minimum": 0.0
+    },
+    "skippedUpdateVersion": {
+      "type": [
+        "string",
+        "null"
+      ]
     }
   },
   "definitions": {

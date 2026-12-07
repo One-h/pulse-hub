@@ -25,6 +25,7 @@ const MENU_TOGGLE_WINDOW: &str = "tray:toggle-window";
 const MENU_ALWAYS_ON_TOP: &str = "tray:always-on-top";
 const MENU_FRAMELESS_GLASS: &str = "tray:frameless-glass";
 const MENU_OPEN_SETTINGS: &str = "tray:open-settings";
+const MENU_CHECK_UPDATES: &str = "tray:check-updates";
 const MENU_QUIT: &str = "tray:quit";
 const MENU_CANVAS_PREFIX: &str = "tray:canvas:";
 
@@ -777,6 +778,7 @@ pub fn handle_window_focus_change(app: &AppHandle, focused: bool) {
         if should_clear_hidden_on_focus(true, visible, minimized) {
             sync_window_hidden(app, false, false);
         }
+        crate::updater::maybe_trigger_focus_check(app);
     }
     let _ = app.emit("window-focus-changed", focused);
     if focused {
@@ -984,6 +986,15 @@ pub fn build_tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         if is_zh { "设置…" } else { "Settings…" },
     )
     .build(app)?;
+    let check_updates_item = MenuItemBuilder::with_id(
+        MENU_CHECK_UPDATES,
+        if is_zh {
+            "检查更新…"
+        } else {
+            "Check for Updates…"
+        },
+    )
+    .build(app)?;
     let quit_item = MenuItemBuilder::with_id(
         MENU_QUIT,
         if is_zh {
@@ -1002,6 +1013,7 @@ pub fn build_tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         .item(&always_on_top_item)
         .item(&frameless_glass_item)
         .item(&open_settings_item)
+        .item(&check_updates_item)
         .separator()
         .item(&quit_item)
         .build()
@@ -1047,6 +1059,16 @@ fn handle_tray_menu_event(app: &AppHandle, id: &str) {
     if id == MENU_OPEN_SETTINGS {
         show_main_window(app);
         let _ = app.emit("open-settings", true);
+        return;
+    }
+    if id == MENU_CHECK_UPDATES {
+        show_main_window(app);
+        let _ = app.emit(crate::updater::APP_UPDATE_OPEN_MODAL_EVENT, true);
+        let ctx = app.state::<AppContext>();
+        let handle = app.clone();
+        let _ = ctx.bus.spawn_source(async move {
+            let _ = crate::updater::check_for_updates(&handle, false).await;
+        });
         return;
     }
     if id == MENU_QUIT {
@@ -1290,6 +1312,20 @@ pub fn setup_desktop(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>>
     if let Err(err) = handle.plugin(tauri_plugin_dialog::init()) {
         warn!(error = %err, "dialog plugin unavailable on this platform session");
     }
+    if let Err(err) = handle.plugin(tauri_plugin_process::init()) {
+        warn!(error = %err, "process plugin unavailable on this platform session");
+    }
+
+    let config_pubkey = crate::updater::read_config_pubkey(handle);
+    ctx.updater.apply_config_pubkey(config_pubkey.as_deref());
+    let mut updater_builder = tauri_plugin_updater::Builder::new();
+    if let Some(pubkey) = ctx.updater.pubkey() {
+        updater_builder = updater_builder.pubkey(pubkey);
+    }
+    if let Err(err) = handle.plugin(updater_builder.build()) {
+        warn!(error = %err, "updater plugin unavailable on this platform session; falling back to check-only mode");
+    }
+    crate::updater::spawn_background_updater(handle.clone());
 
     let mut notif_rx = ctx.bus.notifications().subscribe_triggers();
     let notif_app = handle.clone();

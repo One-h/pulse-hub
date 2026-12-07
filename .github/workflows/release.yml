@@ -94,6 +94,7 @@ jobs:
           APPLE_API_KEY_PATH: ${{ secrets.APPLE_API_KEY_PATH }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          TAURI_UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
         run: |
           set -euo pipefail
           for var in \
@@ -107,7 +108,8 @@ jobs:
             APPLE_API_ISSUER \
             APPLE_API_KEY_PATH \
             TAURI_SIGNING_PRIVATE_KEY \
-            TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+            TAURI_SIGNING_PRIVATE_KEY_PASSWORD \
+            TAURI_UPDATER_PUBKEY
           do
             if [ -z "${!var:-}" ]; then
               unset "$var"
@@ -118,7 +120,31 @@ jobs:
             echo "APPLE_CERTIFICATE not configured; building unsigned macOS bundle."
           fi
 
-          pnpm tauri build --target "$TARGET" --bundles "$BUNDLES" --ci
+          build_args=(tauri build --target "$TARGET" --bundles "$BUNDLES" --ci)
+          updater_config_path="${RUNNER_TEMP}/macos-updater.json"
+          trap 'rm -f "$updater_config_path"' EXIT
+
+          if [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ] || [ -n "${TAURI_UPDATER_PUBKEY:-}" ]; then
+            node -e '
+              const fs = require("node:fs");
+              const cfg = {};
+              if (process.env.TAURI_SIGNING_PRIVATE_KEY) {
+                cfg.bundle = { createUpdaterArtifacts: true };
+              }
+              if (process.env.TAURI_UPDATER_PUBKEY) {
+                cfg.plugins = { updater: { pubkey: process.env.TAURI_UPDATER_PUBKEY.trim() } };
+              }
+              fs.writeFileSync(process.argv[1], JSON.stringify(cfg, null, 2));
+            ' "$updater_config_path"
+            build_args+=(--config "$updater_config_path")
+            if [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
+              echo "TAURI_SIGNING_PRIVATE_KEY detected; enabling signed Tauri updater artifacts."
+            fi
+          else
+            echo "TAURI_SIGNING_PRIVATE_KEY not configured; building standard macOS installers without updater signatures."
+          fi
+
+          pnpm "${build_args[@]}"
 
       - name: Build Tauri installers (Windows)
         if: matrix.os_type == 'windows'
@@ -136,6 +162,7 @@ jobs:
           AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          TAURI_UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
         run: |
           $ErrorActionPreference = 'Stop'
 
@@ -145,7 +172,8 @@ jobs:
             'AZURE_TENANT_ID',
             'AZURE_CLIENT_SECRET',
             'TAURI_SIGNING_PRIVATE_KEY',
-            'TAURI_SIGNING_PRIVATE_KEY_PASSWORD'
+            'TAURI_SIGNING_PRIVATE_KEY_PASSWORD',
+            'TAURI_UPDATER_PUBKEY'
           )) {
             $val = [Environment]::GetEnvironmentVariable($var)
             if ([string]::IsNullOrWhiteSpace($val)) {
@@ -156,6 +184,7 @@ jobs:
           $pfxPath = Join-Path $env:RUNNER_TEMP 'pulse-hub-signing.pfx'
           $signConfigPath = Join-Path $env:RUNNER_TEMP 'windows-sign.json'
           $buildArgs = @('tauri', 'build', '--target', $env:TARGET, '--bundles', $env:BUNDLES, '--ci')
+          $extraConfig = @{}
 
           try {
             if (-not [string]::IsNullOrWhiteSpace($env:WINDOWS_CERTIFICATE) -and -not [string]::IsNullOrWhiteSpace($env:WINDOWS_CERTIFICATE_PASSWORD)) {
@@ -175,19 +204,39 @@ jobs:
                 'http://timestamp.digicert.com'
               }
 
-              $signConfig = @{
-                bundle = @{
-                  windows = @{
-                    certificateThumbprint = $thumbprint
-                    digestAlgorithm = 'sha256'
-                    timestampUrl = $timestampUrl
-                  }
+              $extraConfig['bundle'] = @{
+                windows = @{
+                  certificateThumbprint = $thumbprint
+                  digestAlgorithm = 'sha256'
+                  timestampUrl = $timestampUrl
                 }
-              } | ConvertTo-Json -Depth 4
-              [IO.File]::WriteAllText($signConfigPath, $signConfig)
-              $buildArgs += @('--config', $signConfigPath)
+              }
             } else {
               Write-Host 'WINDOWS_CERTIFICATE not configured; building unsigned Windows installers.'
+            }
+
+            if (-not [string]::IsNullOrWhiteSpace($env:TAURI_SIGNING_PRIVATE_KEY)) {
+              if (-not $extraConfig.ContainsKey('bundle')) {
+                $extraConfig['bundle'] = @{}
+              }
+              $extraConfig['bundle']['createUpdaterArtifacts'] = $true
+              Write-Host 'TAURI_SIGNING_PRIVATE_KEY detected; enabling signed Windows updater artifacts.'
+            } else {
+              Write-Host 'TAURI_SIGNING_PRIVATE_KEY not configured; building standard Windows installers without updater signatures.'
+            }
+
+            if (-not [string]::IsNullOrWhiteSpace($env:TAURI_UPDATER_PUBKEY)) {
+              $extraConfig['plugins'] = @{
+                updater = @{
+                  pubkey = $env:TAURI_UPDATER_PUBKEY.Trim()
+                }
+              }
+            }
+
+            if ($extraConfig.Count -gt 0) {
+              $configJson = $extraConfig | ConvertTo-Json -Depth 6
+              [IO.File]::WriteAllText($signConfigPath, $configJson)
+              $buildArgs += @('--config', $signConfigPath)
             }
 
             & pnpm @buildArgs
@@ -212,15 +261,32 @@ jobs:
 
           target_root="${CARGO_TARGET_DIR:-target}"
           bundle_dir="${target_root}/${TARGET}/release/bundle"
+          pkg_version="$(node -p "JSON.parse(require('fs').readFileSync('package.json', 'utf8')).version")"
           if [ "$OS_TYPE" = "macos" ]; then
+            case "$TARGET" in
+              aarch64-apple-darwin) arch_suffix="aarch64" ;;
+              x86_64-apple-darwin) arch_suffix="x64" ;;
+              *)
+                echo "::error::Unsupported macOS target for updater staging: ${TARGET}"
+                exit 1
+                ;;
+            esac
+
             for f in "${bundle_dir}"/dmg/*.dmg; do
               case "$(basename "$f")" in
                 rw.*) continue ;;
               esac
               cp "$f" "release-stage/$(basename "$f" | tr ' ' '-')"
             done
+
+            for f in "${bundle_dir}"/macos/*.app.tar.gz; do
+              cp "$f" "release-stage/Pulse-Hub_${pkg_version}_${arch_suffix}.app.tar.gz"
+            done
+            for f in "${bundle_dir}"/macos/*.app.tar.gz.sig; do
+              cp "$f" "release-stage/Pulse-Hub_${pkg_version}_${arch_suffix}.app.tar.gz.sig"
+            done
           else
-            for f in "${bundle_dir}"/nsis/*.exe "${bundle_dir}"/msi/*.msi; do
+            for f in "${bundle_dir}"/nsis/*.exe "${bundle_dir}"/nsis/*.exe.sig "${bundle_dir}"/msi/*.msi; do
               cp "$f" "release-stage/$(basename "$f" | tr ' ' '-')"
             done
           fi
@@ -258,7 +324,7 @@ jobs:
           path: release-assets
           merge-multiple: true
 
-      - name: Generate SHA256SUMS.txt and release notes
+      - name: Generate SHA256SUMS.txt, updater latest.json, and release notes
         id: meta
         shell: bash
         run: |
@@ -266,15 +332,18 @@ jobs:
           cd release-assets
           shopt -s nullglob
           installers=(*.dmg *.exe *.msi)
+          updater_archives=(*.app.tar.gz)
           if [ ${#installers[@]} -eq 0 ]; then
             echo "::error::No downloaded installer files found in release-assets"
             exit 1
           fi
 
-          LC_ALL=C sha256sum "${installers[@]}" > SHA256SUMS.txt
+          checksum_targets=("${installers[@]}" "${updater_archives[@]}")
+          LC_ALL=C sha256sum "${checksum_targets[@]}" > SHA256SUMS.txt
           cat SHA256SUMS.txt
           cd ..
 
+          pkg_version="$(node -p "JSON.parse(require('fs').readFileSync('package.json', 'utf8')).version")"
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             tag_name="${GITHUB_REF_NAME}"
             release_name="Pulse Hub ${tag_name}"
@@ -284,17 +353,10 @@ jobs:
               prerelease="false"
             fi
           else
-            pkg_version="$(node -p "JSON.parse(require('fs').readFileSync('package.json', 'utf8')).version")"
             tag_name="v${pkg_version}-preview.${GITHUB_RUN_NUMBER}"
             release_name="Pulse Hub ${tag_name}"
             prerelease="true"
           fi
-
-          {
-            echo "tag_name=${tag_name}"
-            echo "release_name=${release_name}"
-            echo "prerelease=${prerelease}"
-          } >> "$GITHUB_OUTPUT"
 
           cat > release-notes.md <<'EOF'
           ## Downloads
@@ -327,6 +389,36 @@ jobs:
           ---
           EOF
 
+          node scripts/generate-updater-latest.mjs \
+            --assets-dir release-assets \
+            --version "$pkg_version" \
+            --tag "$tag_name" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --notes-file release-notes.md \
+            --out release-assets/latest.json
+
+          shopt -s nullglob
+          upload_files=(
+            release-assets/*.dmg
+            release-assets/*.exe
+            release-assets/*.msi
+            release-assets/*.app.tar.gz
+            release-assets/*.sig
+            release-assets/SHA256SUMS.txt
+          )
+          if [ -f release-assets/latest.json ]; then
+            upload_files+=(release-assets/latest.json)
+          fi
+
+          {
+            echo "tag_name=${tag_name}"
+            echo "release_name=${release_name}"
+            echo "prerelease=${prerelease}"
+            echo "release_files<<EOF"
+            printf '%s\n' "${upload_files[@]}"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Create or update GitHub Release
         uses: softprops/action-gh-release@v3
         with:
@@ -338,8 +430,4 @@ jobs:
           generate_release_notes: true
           overwrite_files: true
           fail_on_unmatched_files: true
-          files: |
-            release-assets/*.dmg
-            release-assets/*.exe
-            release-assets/*.msi
-            release-assets/SHA256SUMS.txt
+          files: ${{ steps.meta.outputs.release_files }}

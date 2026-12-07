@@ -36,6 +36,42 @@ export interface DesktopSettings {
   defaultCwd?: string | null;
   defaultAcpPermissionMode: DefaultAcpPermissionMode;
   autoResumeAcpSessionsOnRestart: boolean;
+  checkUpdatesOnStartup: boolean;
+  skippedUpdateVersion?: string | null;
+}
+
+export type AppUpdateStatus =
+  | 'idle'
+  | 'checking'
+  | 'available'
+  | 'downloading'
+  | 'ready_to_restart'
+  | 'up_to_date'
+  | 'error';
+
+export interface AppUpdateReleaseInfo {
+  version: string;
+  notes: string;
+  pubDate?: string | null;
+  releaseUrl: string;
+  canInAppInstall: boolean;
+}
+
+export interface AppUpdateProgress {
+  downloadedBytes: number;
+  totalBytes?: number | null;
+  percent?: number | null;
+}
+
+export interface AppUpdateState {
+  currentVersion: string;
+  status: AppUpdateStatus;
+  availableRelease?: AppUpdateReleaseInfo | null;
+  progress?: AppUpdateProgress | null;
+  lastCheckedAt?: number | null;
+  error?: string | null;
+  updaterConfigured: boolean;
+  endpoint: string;
 }
 
 export interface RuntimeInfo {

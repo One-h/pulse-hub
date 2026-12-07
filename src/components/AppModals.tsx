@@ -4,6 +4,7 @@ import type { ParentCardResolution } from '../canvas-runtime/acpLineage';
 import type { AcpSessionCardRecord } from '../generated/protocol';
 import type { useAcpSessions } from '../hooks/useAcpSessions';
 import type { useAgentSession } from '../hooks/useAgentSession';
+import type { useAppUpdater } from '../hooks/useAppUpdater';
 import type { useBusEvents } from '../hooks/useBusEvents';
 import type { useCanvasState } from '../hooks/useCanvasState';
 import type { useConfirmDialog } from '../hooks/useConfirmDialog';
@@ -15,6 +16,7 @@ import type { ShowToastFn } from '../hooks/useToast';
 import { AcpDrawer } from './AcpDrawer';
 import { AcpFocusModal } from './AcpFocusModal';
 import { ActionConfirmModal } from './ActionConfirmModal';
+import { AppUpdateModal } from './AppUpdateModal';
 import { ConfirmModal } from './ConfirmModal';
 import { HitlTray } from './HitlTray';
 import { NotificationCenterDrawer } from './NotificationCenterDrawer';
@@ -32,6 +34,7 @@ export interface AppModalsProps {
   agent: ReturnType<typeof useAgentSession>;
   acpSessions: ReturnType<typeof useAcpSessions>;
   bus: ReturnType<typeof useBusEvents>;
+  updater: ReturnType<typeof useAppUpdater>;
   confirmDialog: ReturnType<typeof useConfirmDialog>;
   activeCanvasDisplayName: string;
   focusAcpSession: AcpSessionCardRecord | null;
@@ -57,6 +60,7 @@ export const AppModals: React.FC<AppModalsProps> = ({
   agent,
   acpSessions,
   bus,
+  updater,
   confirmDialog,
   activeCanvasDisplayName,
   focusAcpSession,
@@ -256,6 +260,12 @@ export const AppModals: React.FC<AppModalsProps> = ({
         onOpenNotificationCenter={notifications.openNotificationCenter}
         pulseTopologyEnabled={bus.pulseTopologyEnabled}
         developerMode={developerMode}
+        appUpdateState={updater.updateState}
+        onCheckAppUpdate={() =>
+          void updater.checkForUpdates({ openModal: true, notifyUpToDate: true })
+        }
+        onOpenAppUpdateModal={updater.openModal}
+        onClearSkippedUpdateVersion={updater.clearSkippedVersion}
         onToggleDeveloperMode={onToggleDeveloperMode}
         onSelectTab={(nextTab) => {
           onSetSettingsTab(nextTab);
@@ -287,6 +297,21 @@ export const AppModals: React.FC<AppModalsProps> = ({
         onSimulatePush={() => void bus.simulatePush()}
         onNotify={(msg) => onShowToast(msg)}
         onClose={() => onSetSettingsOpen(false)}
+      />
+
+      <AppUpdateModal
+        open={updater.modalOpen}
+        state={updater.updateState}
+        activeAcpSummary={updater.activeAcpSummary}
+        restarting={updater.restarting}
+        developerMode={developerMode}
+        onCheckAgain={() => void updater.checkForUpdates({ openModal: true, notifyUpToDate: true })}
+        onUpdateNow={updater.startDownloadAndInstall}
+        onRestartNow={updater.restartToApply}
+        onRemindLater={updater.remindLater}
+        onSkipVersion={updater.skipVersion}
+        onOpenReleasePage={updater.openReleasePage}
+        onClose={updater.closeModal}
       />
 
       <ConfirmModal

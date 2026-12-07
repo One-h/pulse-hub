@@ -3,6 +3,7 @@ use crate::state::{
     write_widget_to_disk, AppContext, EdgeHotkeysStatus, HotkeyRuntimeStatus, RuntimeInfo,
     WindowPresentationState,
 };
+use crate::updater::AppUpdaterManager;
 use core_bus::{
     bind_local_listener, build_bus_router, BusServerState, EncryptedSqliteSecretResolver, EventBus,
     NetworkProxy, StateStore,
@@ -294,6 +295,7 @@ pub fn init_app_context() -> AppContext {
         edge_hotkey_statuses,
         presentation,
         os_notification_policy: Arc::new(StdMutex::new(OsNotificationPolicyState::default())),
+        updater: Arc::new(AppUpdaterManager::new(env!("CARGO_PKG_VERSION"), None)),
     }
 }
 
