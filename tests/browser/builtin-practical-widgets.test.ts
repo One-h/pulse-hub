@@ -198,7 +198,24 @@ describe('L3: Built-in Practical Widget Library & Scenario Grouping Browser E2E 
               document.querySelector('[data-testid="canvas-fit-view-btn"]')?.click();
               return true;
             })()`);
-            await sleep(350);
+
+            // Wait for all 6 newly installed widget cards (workers, SVG, and iframe) to finish initial render on slower CI runners
+            try {
+              await page.waitFor(
+                `Boolean(
+                  document.querySelector('[data-widget-id="com.pulsehub.dev-ports"] .schema-table') &&
+                  document.querySelector('[data-widget-id="com.pulsehub.github-dev-watcher"] [role="tab"]') &&
+                  document.querySelector('[data-widget-id="com.pulsehub.disk-power"] svg') &&
+                  document.querySelector('[data-widget-id="com.pulsehub.endpoint-uptime"] .schema-sparkline-block') &&
+                  document.querySelector('[data-widget-id="com.pulsehub.action-deck"] iframe') &&
+                  document.querySelector('[data-widget-id="com.pulsehub.world-clock"] .schema-table')
+                )`,
+                10_000,
+                100,
+              );
+            } catch {
+              // Fall through to structured assertion below so failures clearly report which widget(s) did not render.
+            }
 
             const renderedCheck = await page.evalJson<{
               hasPorts: boolean;
