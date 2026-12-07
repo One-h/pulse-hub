@@ -188,6 +188,14 @@ export function buildSampleEventsForWidget(
           topic: 'dev.github.issues',
           payload: [
             {
+              number: 165,
+              title: 'Expose dependency-aware issue queue in watcher',
+              user: { login: 'One-h' },
+              labels: [{ name: 'enhancement' }],
+              body: 'Depends-on: #162\nWait until built-in practical widgets land before dispatching.',
+              comments: 3,
+            },
+            {
               number: 162,
               title: 'Add high-frequency built-in practical widgets',
               user: { login: 'One-h' },
@@ -199,6 +207,7 @@ export function buildSampleEventsForWidget(
               title: 'Support custom timeout threshold on endpoint probe',
               user: { login: 'dev-ops' },
               labels: [{ name: 'bug' }],
+              body: 'Depends-on: #140\nPrerequisite endpoint probe refactor is already closed.',
               comments: 2,
             },
           ],
