@@ -30,13 +30,13 @@ jobs:
       matrix:
         include:
           - label: macOS Apple Silicon (aarch64)
-            os: macos-14
+            os: macos-latest
             os_type: macos
             target: aarch64-apple-darwin
             bundles: dmg,app
             artifact_name: pulse-hub-macos-aarch64
           - label: macOS Intel (x86_64)
-            os: macos-14
+            os: macos-latest
             os_type: macos
             target: x86_64-apple-darwin
             bundles: dmg,app

@@ -99,7 +99,7 @@
 桌面安装包打包由独立工作流 [`.github/workflows/release.yml`](./.github/workflows/release.yml) 负责，**仅在推送 `v*` 标签或手动触发 `workflow_dispatch` 时运行**（不会在 PR 或 `main` 合入时自动执行，确保日常 CI 保持快速）：
 
 - **产生产物**：
-  - `macos-14`：`aarch64-apple-darwin`（Apple Silicon `.dmg`）与 `x86_64-apple-darwin`（Intel `.dmg`）
+  - `macos-latest`：`aarch64-apple-darwin`（Apple Silicon `.dmg`）与 `x86_64-apple-darwin`（Intel `.dmg`）
   - `windows-latest`：`x86_64-pc-windows-msvc`（NSIS `.exe` 与 WiX `.msi`）
   - 全平台统一校验文件 `SHA256SUMS.txt`
 - **本地实测打包**：
