@@ -2,15 +2,15 @@ use schemars::schema_for;
 use std::fs;
 use std::path::PathBuf;
 use widget_pkg::{
-    AcpDispatchSource, AcpListResult, AcpMcpSessionSummary, AcpModelOption,
+    AcpAttachmentKind, AcpDispatchSource, AcpListResult, AcpMcpSessionSummary, AcpModelOption,
     AcpPendingPermissionInfo, AcpPermissionDecision, AcpPermissionMode, AcpPermissionOption,
-    AcpReadResult, AcpReadTimelineMessage, AcpRouteDispatchEvent, AcpRouteStatus,
-    AcpRoutingHistoryEntry, AcpSessionCardRecord, AcpSessionStatus, AcpThoughtLevelOption,
-    AcpThoughtLevelSetResult, AcpTimelineEntry, AcpTimelineItem, AcpTimelineMessageKind,
-    AppUpdateProgress, AppUpdateReleaseInfo, AppUpdateState, AppUpdateStatus, BusEvent,
-    CanvasGeometry, CanvasInfo, CanvasLayoutItem, CanvasViewport, CardChromeMetrics,
-    DesktopSettings, HitlAskCard, HitlAskRequest, HitlAskResult, HitlAskSubmission,
-    HitlClearResult, HitlInboxSnapshot, HitlPresentCard, HitlPresentRequest,
+    AcpPromptAttachment, AcpPromptCapabilities, AcpReadResult, AcpReadTimelineMessage,
+    AcpRouteDispatchEvent, AcpRouteStatus, AcpRoutingHistoryEntry, AcpSessionCardRecord,
+    AcpSessionStatus, AcpThoughtLevelOption, AcpThoughtLevelSetResult, AcpTimelineEntry,
+    AcpTimelineItem, AcpTimelineMessageKind, AppUpdateProgress, AppUpdateReleaseInfo,
+    AppUpdateState, AppUpdateStatus, BusEvent, CanvasGeometry, CanvasInfo, CanvasLayoutItem,
+    CanvasViewport, CardChromeMetrics, DesktopSettings, HitlAskCard, HitlAskRequest, HitlAskResult,
+    HitlAskSubmission, HitlClearResult, HitlInboxSnapshot, HitlPresentCard, HitlPresentRequest,
     NotificationHistoryEntry, NotificationRule, NotificationSettings, NotificationTriggerEvent,
     OsNotificationPermissionInfo, OsNotificationTestResult, RenderedBox, RenderedLayoutEntry,
     RouteToAcpSessionAction, SandboxContextRequest, SandboxContextResult, SandboxVerifyRequest,
@@ -206,6 +206,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (
             "acp-thought-level-set-result.schema.json",
             serde_json::to_string_pretty(&schema_for!(AcpThoughtLevelSetResult))?,
+        ),
+        (
+            "acp-prompt-capabilities.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpPromptCapabilities))?,
+        ),
+        (
+            "acp-attachment-kind.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpAttachmentKind))?,
+        ),
+        (
+            "acp-prompt-attachment.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpPromptAttachment))?,
         ),
         (
             "acp-timeline-item.schema.json",

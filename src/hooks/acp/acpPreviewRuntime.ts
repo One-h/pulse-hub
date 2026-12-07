@@ -1,9 +1,11 @@
 import type {
   AcpPermissionDecision,
   AcpPermissionMode,
+  AcpPromptAttachment,
   AcpSessionCardRecord,
   BusEvent,
 } from '../../generated/protocol';
+import { getPreviewDefaultPromptCapabilities } from '../../canvas-runtime/acpAttachments';
 import {
   ACP_DRAWER_SESSION_ID,
   createInitialAcpRuntimeState,
@@ -86,6 +88,7 @@ export function buildDefaultPreviewDrawerRecord(
     availableThoughtLevels: preset.availableThoughtLevels,
     thoughtLevelSwitchSupported: preset.thoughtLevelSwitchSupported,
     permissionMode,
+    promptCapabilities: getPreviewDefaultPromptCapabilities(effectiveEngine),
     timeline: [],
     archivedAt: null,
     createdAt: now,
@@ -128,6 +131,10 @@ export function loadPreviewDrawerSession(
           thoughtLevelSwitchSupported:
             parsed.thoughtLevelSwitchSupported ?? preset.thoughtLevelSwitchSupported,
           permissionMode: parsed.permissionMode ?? fallbackPermissionMode,
+          promptCapabilities:
+            parsed.promptCapabilities !== undefined
+              ? parsed.promptCapabilities
+              : getPreviewDefaultPromptCapabilities(parsed.engine || fallbackEngine),
         };
       }
     }
@@ -201,6 +208,10 @@ export function hydratePreviewSessionDefaults(
       thoughtLevelSwitchSupported:
         rec.thoughtLevelSwitchSupported ?? preset.thoughtLevelSwitchSupported,
       permissionMode: rec.permissionMode ?? 'ask',
+      promptCapabilities:
+        rec.promptCapabilities !== undefined
+          ? rec.promptCapabilities
+          : getPreviewDefaultPromptCapabilities(rec.engine),
     };
   });
 }
@@ -280,6 +291,7 @@ export function buildPreviewSessionCardRecord(params: {
     availableThoughtLevels: preset.availableThoughtLevels,
     thoughtLevelSwitchSupported: preset.thoughtLevelSwitchSupported,
     permissionMode: params.initialPermissionMode,
+    promptCapabilities: getPreviewDefaultPromptCapabilities(params.effectiveEngine),
     timeline: [],
     archivedAt: null,
     createdAt: now,
@@ -318,6 +330,9 @@ export function applyPreviewConfigPatch(
     thoughtLevelSwitchSupported: engineChanged
       ? preset.thoughtLevelSwitchSupported
       : existing.thoughtLevelSwitchSupported,
+    promptCapabilities: engineChanged
+      ? getPreviewDefaultPromptCapabilities(normalizedEngine)
+      : existing.promptCapabilities ?? getPreviewDefaultPromptCapabilities(normalizedEngine),
     updatedAt: now,
   };
 }
@@ -369,11 +384,12 @@ export function toDispatchedPulseEvent(
 export function schedulePreviewAcpTurn(params: {
   sessionId: string;
   text: string;
+  attachments?: AcpPromptAttachment[];
   record: AcpSessionCardRecord | null;
   pushEvent: (ev: AcpStreamEventPayload) => void;
   isCancelled: () => boolean;
 }): number[] {
-  const { sessionId, text, record, pushEvent, isCancelled } = params;
+  const { sessionId, text, attachments = [], record, pushEvent, isCancelled } = params;
   const dirName = extractCwdName(record?.cwd ?? 'workspace');
   const permMode: AcpPermissionMode = record?.permissionMode ?? 'ask';
   const activeModel =
@@ -511,16 +527,24 @@ export function schedulePreviewAcpTurn(params: {
   }
 
   addTimer(340, () => {
+    const attachmentSummary =
+      attachments.length > 0
+        ? zh
+          ? `已接收 ${attachments.length} 个附件（${attachments.map((a) => a.name).join('、')}）并完成检查。`
+          : `Received ${attachments.length} attachment(s) (${attachments.map((a) => a.name).join(', ')}) and completed review.`
+        : null;
     pushEvent({
       sessionId,
       kind: 'textChunk',
-      text: asksQuestion
-        ? zh
-          ? `已定位 ${dirName} 中的关键模块。接下来直接应用最小改动并运行测试吗？`
-          : `Located key modules in ${dirName}. Apply the minimal fix and run tests next?`
-        : zh
-          ? `已在 ${dirName} 完成检查与整理（${activeModel}）：核心路径结构清晰，未发现阻塞问题。`
-          : `Completed inspection in ${dirName} (${activeModel}): core paths look healthy with no blockers.`,
+      text: attachmentSummary
+        ? attachmentSummary
+        : asksQuestion
+          ? zh
+            ? `已定位 ${dirName} 中的关键模块。接下来直接应用最小改动并运行测试吗？`
+            : `Located key modules in ${dirName}. Apply the minimal fix and run tests next?`
+          : zh
+            ? `已在 ${dirName} 完成检查与整理（${activeModel}）：核心路径结构清晰，未发现阻塞问题。`
+            : `Completed inspection in ${dirName} (${activeModel}): core paths look healthy with no blockers.`,
     });
     pushEvent({
       sessionId,

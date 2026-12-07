@@ -1,5 +1,9 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { AcpPermissionDecision } from '../generated/protocol';
+import type {
+  AcpPermissionDecision,
+  AcpPromptAttachment,
+  AcpPromptCapabilities,
+} from '../generated/protocol';
 import {
   ACP_COMPOSER_MAX_HEIGHT_PX,
   computeComposerTargetHeightPx,
@@ -19,12 +23,16 @@ import {
   partitionTimelineBlocks,
   stabilizeDisplayBlocks,
 } from '../canvas-runtime/acpTimelineWindow';
+import { useAcpComposerAttachments } from '../hooks/acp/useAcpComposerAttachments';
 import { useAcpTimelineScroll } from '../hooks/useAcpTimelineScroll';
 import { getDictionary, useI18n } from '../i18n';
 import { useDeveloperMode } from '../theme/developerMode';
 import { stripInjectedAcpPromptContext } from '../theme/agentConfig';
+import { AcpAttachmentPreviewBar } from './AcpAttachmentPreviewBar';
+import { AcpImageLightbox, type AcpImageLightboxState } from './AcpTimelineAttachments';
 import { AcpTimelineBlock, AcpTimelineHistoryList } from './AcpTimelineBlock';
 import { InfoTip } from './ui/InfoTip';
+import '../styles/acp-attachments.css';
 
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
@@ -35,6 +43,7 @@ export interface AcpTimelineViewProps {
   activeCanvasName?: string;
   engine: string;
   cwd: string;
+  promptCapabilities?: AcpPromptCapabilities | null;
   parentSessionId?: string | null;
   hideEmptySpawnSource?: boolean;
   runtime: AcpSessionRuntimeState;
@@ -49,7 +58,11 @@ export interface AcpTimelineViewProps {
   draftValue?: string;
   onDraftChange?: (next: string) => void;
   focusInputNonce?: number;
-  onSendPrompt: (sessionId: string, text: string) => void | Promise<void>;
+  onSendPrompt: (
+    sessionId: string,
+    text: string,
+    attachments?: AcpPromptAttachment[],
+  ) => void | Promise<void>;
   onCancelTurn: (sessionId: string) => void | Promise<void>;
   onRespondPermission: (
     sessionId: string,
@@ -68,6 +81,7 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
     activeCanvasName,
     engine,
     cwd,
+    promptCapabilities,
     parentSessionId,
     hideEmptySpawnSource = false,
     runtime,
@@ -104,10 +118,28 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
       [onDraftChange],
     );
     const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
+    const [lightbox, setLightbox] = useState<AcpImageLightboxState | null>(null);
+    const handleOpenImageLightbox = useCallback(
+      (attachment: AcpPromptAttachment, url: string) => {
+        setLightbox({ attachment, url });
+      },
+      [],
+    );
+    const handleCloseImageLightbox = useCallback(() => {
+      setLightbox(null);
+    }, []);
+    const containerRef = useRef<HTMLDivElement | null>(null);
     const inputRef = useRef<HTMLTextAreaElement | null>(null);
     const isComposingRef = useRef(false);
     const prevComposerSessionRef = useRef(sessionId);
     const lastComposerWidthRef = useRef(0);
+
+    const composerAttachments = useAcpComposerAttachments({
+      sessionId,
+      cwd,
+      locale: resolvedLocale,
+      containerRef,
+    });
 
     const prevBlocksSessionRef = useRef<string>(sessionId);
     const prevBlocksRef = useRef<readonly AcpDisplayBlock[]>([]);
@@ -254,11 +286,13 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
 
     const submitDraft = useCallback(() => {
       const clean = draft.trim();
-      if (!clean) return;
+      const pending = composerAttachments.attachments;
+      if (!clean && pending.length === 0) return;
       setDraft('');
+      composerAttachments.clearAttachments();
       scroll.scrollToBottom({ smooth: false });
-      void onSendPrompt(sessionId, clean);
-    }, [draft, onSendPrompt, scroll, sessionId, setDraft]);
+      void onSendPrompt(sessionId, clean, pending.length > 0 ? pending : undefined);
+    }, [composerAttachments, draft, onSendPrompt, scroll, sessionId, setDraft]);
 
     const handleSubmit = (e: React.FormEvent) => {
       e.preventDefault();
@@ -316,13 +350,25 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
 
     return (
       <div
-        className="acp-card-body"
+        ref={containerRef}
+        className={`acp-card-body ${composerAttachments.isDragOver ? 'is-file-drag-over' : ''}`}
+        data-acp-drop-session={sessionId}
+        data-drag-active={composerAttachments.isDragOver ? 'true' : 'false'}
+        onDragEnter={composerAttachments.handleDragEnter}
+        onDragOver={composerAttachments.handleDragOver}
+        onDragLeave={composerAttachments.handleDragLeave}
+        onDrop={composerAttachments.handleDrop}
         onPointerDown={(e) => {
           if (!e.shiftKey) {
             e.stopPropagation();
           }
         }}
       >
+        {composerAttachments.isDragOver && (
+          <div className="acp-drop-overlay" data-testid="acp-drop-overlay" aria-hidden="true">
+            <span className="acp-drop-overlay-pill">📎 {s.attachDropHint}</span>
+          </div>
+        )}
         <div className="acp-timeline-viewport">
           <div
             ref={scroll.scrollRef}
@@ -402,6 +448,7 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
                       locale={resolvedLocale}
                       onToggleGroup={toggleGroup}
                       onRespondPermission={handleRespondPermission}
+                      onOpenImageLightbox={handleOpenImageLightbox}
                     />
                   );
                 })}
@@ -433,6 +480,7 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
                   locale={resolvedLocale}
                   onToggleGroup={toggleGroup}
                   onRespondPermission={handleRespondPermission}
+                  onOpenImageLightbox={handleOpenImageLightbox}
                 />
 
                 {activeBlock && (
@@ -447,6 +495,7 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
                     locale={resolvedLocale}
                     onToggleGroup={toggleGroup}
                     onRespondPermission={handleRespondPermission}
+                    onOpenImageLightbox={handleOpenImageLightbox}
                   />
                 )}
               </>
@@ -474,8 +523,17 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
                 const cleanQueued = stripInjectedAcpPromptContext(queued);
                 const queuedSource = runtime.queuedPromptSources?.[idx] ?? null;
                 const queuedSourceLabel = formatDispatchSourceLabel(queuedSource, resolvedLocale);
+                const queuedAttachments = runtime.queuedPromptAttachments?.[idx] ?? null;
+                const queuedAttachmentCount = queuedAttachments?.length ?? 0;
+                const queueDisplayText =
+                  cleanQueued ||
+                  (queuedAttachments ? queuedAttachments.map((a) => a.name).join(', ') : '');
                 return (
-                  <div key={`${idx}-${cleanQueued.slice(0, 12)}`} className="acp-queue-item">
+                  <div
+                    key={`${idx}-${queueDisplayText.slice(0, 12)}`}
+                    className="acp-queue-item"
+                    data-testid="acp-queue-item"
+                  >
                     <span className="acp-queue-tag">{s.queueTag(idx + 1)}</span>
                     {queuedSourceLabel && (
                       <span
@@ -486,8 +544,17 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
                         {queuedSourceLabel}
                       </span>
                     )}
-                    <span className="acp-queue-text" title={cleanQueued}>
-                      {cleanQueued}
+                    {queuedAttachmentCount > 0 && (
+                      <span
+                        className="acp-queue-attachments"
+                        data-testid="acp-queue-attachments"
+                        data-attachment-count={queuedAttachmentCount}
+                      >
+                        📎 {s.attachQueueCount(queuedAttachmentCount)}
+                      </span>
+                    )}
+                    <span className="acp-queue-text" title={queueDisplayText}>
+                      {queueDisplayText}
                     </span>
                     {!isRunning && onRunQueuedPrompt && (
                       <button
@@ -513,7 +580,65 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
             </div>
           )}
 
+          <AcpAttachmentPreviewBar
+            attachments={composerAttachments.attachments}
+            promptCapabilities={promptCapabilities}
+            labels={s}
+            locale={resolvedLocale}
+            onRemove={composerAttachments.removeAttachment}
+          />
+
+          {composerAttachments.errorMessage && (
+            <div
+              className="acp-attachment-error-banner"
+              data-testid="acp-attachment-error"
+              role="alert"
+            >
+              <span>{composerAttachments.errorMessage}</span>
+              <button
+                type="button"
+                className="acp-attachment-error-dismiss"
+                data-testid="acp-attachment-error-dismiss"
+                onClick={composerAttachments.clearError}
+              >
+                ✕
+              </button>
+            </div>
+          )}
+
           <form className="acp-composer-form" onSubmit={handleSubmit}>
+            <input
+              ref={composerAttachments.fileInputRef}
+              type="file"
+              multiple
+              className="acp-attach-file-input"
+              data-testid="acp-attach-file-input"
+              tabIndex={-1}
+              aria-hidden="true"
+              onChange={composerAttachments.handleFileInputChange}
+            />
+            <button
+              type="button"
+              className="acp-attach-btn"
+              data-testid="acp-attach-btn"
+              title={s.attachBtnTitle}
+              aria-label={s.attachBtnAria}
+              onClick={() => void composerAttachments.handlePickAttachments()}
+            >
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M21.44 11.05 12.25 20.24a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" />
+              </svg>
+            </button>
             <textarea
               ref={inputRef}
               rows={1}
@@ -522,6 +647,7 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={handleComposerKeyDown}
+              onPaste={composerAttachments.handlePaste}
               onCompositionStart={() => {
                 isComposingRef.current = true;
               }}
@@ -544,12 +670,13 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
             <button
               type="submit"
               className={`acp-send-btn ${isWaiting ? 'is-waiting' : ''}`}
-              disabled={!draft.trim()}
+              disabled={!draft.trim() && composerAttachments.attachments.length === 0}
             >
               {submitLabel}
             </button>
           </form>
         </div>
+        <AcpImageLightbox state={lightbox} labels={s} onClose={handleCloseImageLightbox} />
       </div>
     );
   },

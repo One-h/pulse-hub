@@ -59,6 +59,7 @@ impl AcpSessionPool {
                     thought_level_switch_supported: None,
                     permission_mode: Some(AcpPermissionMode::AutoSession),
                     mode_id: client.capabilities_snapshot().current_mode_id,
+                    prompt_capabilities: None,
                 },
             );
         }
@@ -200,6 +201,7 @@ impl AcpSessionPool {
                 thought_level_switch_supported: emit_tl_sup,
                 permission_mode: Some(session.current_permission_mode()),
                 mode_id: None,
+                prompt_capabilities: None,
             },
         );
         Ok(AcpModelSetResult {
@@ -323,6 +325,7 @@ impl AcpSessionPool {
                 thought_level_switch_supported: Some(next_sup),
                 permission_mode: Some(session.current_permission_mode()),
                 mode_id: None,
+                prompt_capabilities: None,
             },
         );
         Ok(AcpThoughtLevelSetResult {
@@ -392,6 +395,7 @@ impl AcpSessionPool {
                 thought_level_switch_supported: None,
                 permission_mode: Some(mode),
                 mode_id: applied_mode_id,
+                prompt_capabilities: None,
             },
         );
         Ok(())
@@ -525,6 +529,7 @@ impl AcpSessionPool {
             updated.thought_level = None;
             updated.available_thought_levels = Vec::new();
             updated.thought_level_switch_supported = false;
+            updated.prompt_capabilities = None;
         }
 
         self.bus
@@ -556,6 +561,7 @@ impl AcpSessionPool {
                 available_thought_levels: updated.available_thought_levels.clone(),
                 thought_level_switch_supported: Some(updated.thought_level_switch_supported),
                 remote_session_id: updated.remote_session_id.clone(),
+                prompt_capabilities: updated.prompt_capabilities.clone(),
                 timeline: updated.timeline.clone(),
                 parent_session_id: updated.parent_session_id.clone(),
             });
@@ -587,6 +593,9 @@ impl AcpSessionPool {
                 }
                 if let Ok(mut g) = sess.thought_level_switch_supported.lock() {
                     *g = Some(false);
+                }
+                if let Ok(mut g) = sess.prompt_capabilities.lock() {
+                    *g = None;
                 }
             }
             let meta = self.build_live_meta(&sess, false, Some(&updated.canvas_id));
@@ -620,6 +629,7 @@ impl AcpSessionPool {
                 thought_level_switch_supported: Some(updated.thought_level_switch_supported),
                 permission_mode: Some(updated.permission_mode),
                 mode_id: None,
+                prompt_capabilities: updated.prompt_capabilities.clone(),
             },
         );
         if env_changed {

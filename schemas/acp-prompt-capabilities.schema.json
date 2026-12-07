@@ -1,0 +1,19 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "AcpPromptCapabilities",
+  "type": "object",
+  "properties": {
+    "audio": {
+      "default": false,
+      "type": "boolean"
+    },
+    "embeddedContext": {
+      "default": false,
+      "type": "boolean"
+    },
+    "image": {
+      "default": false,
+      "type": "boolean"
+    }
+  }
+}

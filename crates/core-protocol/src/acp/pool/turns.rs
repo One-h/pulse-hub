@@ -16,8 +16,8 @@ use tokio::sync::oneshot;
 use tracing::warn;
 use uuid::Uuid;
 use widget_pkg::{
-    strip_injected_acp_prompt_context, AcpDispatchSource, AcpRouteDispatchEvent, AcpSessionStatus,
-    AcpTimelineItem,
+    strip_injected_acp_prompt_context, validate_acp_prompt_attachments, AcpDispatchSource,
+    AcpPromptAttachment, AcpRouteDispatchEvent, AcpSessionStatus, AcpTimelineItem,
 };
 
 impl AcpSessionPool {
@@ -27,7 +27,7 @@ impl AcpSessionPool {
         text: &str,
         source: Option<AcpDispatchSource>,
     ) -> Result<AcpSendOutcome, AcpError> {
-        self.send_prompt_with_display(session_id, text, None, source)
+        self.send_prompt_with_attachments(session_id, text, None, Vec::new(), source)
             .await
     }
 
@@ -38,9 +38,25 @@ impl AcpSessionPool {
         display_text: Option<&str>,
         source: Option<AcpDispatchSource>,
     ) -> Result<AcpSendOutcome, AcpError> {
+        self.send_prompt_with_attachments(session_id, text, display_text, Vec::new(), source)
+            .await
+    }
+
+    pub async fn send_prompt_with_attachments(
+        &self,
+        session_id: &str,
+        text: &str,
+        display_text: Option<&str>,
+        attachments: Vec<AcpPromptAttachment>,
+        source: Option<AcpDispatchSource>,
+    ) -> Result<AcpSendOutcome, AcpError> {
         let clean = text.trim();
-        if clean.is_empty() {
+        if clean.is_empty() && attachments.is_empty() {
             return Err(AcpError::InvalidParams("prompt cannot be empty".into()));
+        }
+        if !attachments.is_empty() {
+            validate_acp_prompt_attachments(&attachments)
+                .map_err(|e| AcpError::InvalidParams(e.to_string()))?;
         }
         let stored_prompt = display_text
             .map(str::trim)
@@ -74,6 +90,7 @@ impl AcpSessionPool {
                 wire_text: clean.to_string(),
                 display_text: display_val,
                 source,
+                attachments,
             });
             let snapshot: Vec<AcpQueuedPromptItem> = ts
                 .queue
@@ -115,7 +132,14 @@ impl AcpSessionPool {
             .bus
             .store()
             .reset_acp_session_auto_resume_attempts(&session.session_id);
-        self.emit_user_prompt_recorded(&session, &engine, prompt_id.clone(), display_val, source);
+        self.emit_user_prompt_recorded(
+            &session,
+            &engine,
+            prompt_id.clone(),
+            display_val,
+            source,
+            attachments.clone(),
+        );
         Self::sync_status(
             &self.bus,
             &self.events_tx,
@@ -139,7 +163,8 @@ impl AcpSessionPool {
         let sess_clone = session.clone();
         let text_owned = clean.to_string();
         tokio::spawn(async move {
-            pool.run_turn_loop(sess_clone, text_owned).await;
+            pool.run_turn_loop(sess_clone, text_owned, attachments)
+                .await;
         });
 
         Ok(AcpSendOutcome {
@@ -222,6 +247,7 @@ impl AcpSessionPool {
             item.id.clone(),
             item.display_text,
             item.source,
+            item.attachments.clone(),
         );
         Self::sync_status(
             &self.bus,
@@ -237,8 +263,10 @@ impl AcpSessionPool {
         let sess_clone = session.clone();
         let prompt_id = item.id;
         let text_owned = item.wire_text;
+        let attachments_owned = item.attachments;
         tokio::spawn(async move {
-            pool.run_turn_loop(sess_clone, text_owned).await;
+            pool.run_turn_loop(sess_clone, text_owned, attachments_owned)
+                .await;
         });
 
         Ok(Some(AcpSendOutcome {
@@ -286,10 +314,14 @@ impl AcpSessionPool {
         &self,
         session: Arc<ManagedAcpSession>,
         initial_text: String,
+        initial_attachments: Vec<AcpPromptAttachment>,
     ) {
         let mut current_text = initial_text;
+        let mut current_attachments = initial_attachments;
         loop {
-            let _ = self.run_single_turn(&session, &current_text).await;
+            let _ = self
+                .run_single_turn(&session, &current_text, &current_attachments)
+                .await;
             let was_cancelled = session.turn_cancelled.load(Ordering::SeqCst);
             let status_now = session.current_status();
             let has_pending_perm = {
@@ -345,6 +377,7 @@ impl AcpSessionPool {
                     next_item.id,
                     next_item.display_text,
                     next_item.source,
+                    next_item.attachments.clone(),
                 );
                 Self::sync_status(
                     &self.bus,
@@ -356,6 +389,7 @@ impl AcpSessionPool {
                     true,
                 );
                 current_text = next_item.wire_text;
+                current_attachments = next_item.attachments;
             } else {
                 ts.active = false;
                 session.turn_idle_notify.notify_waiters();
@@ -369,6 +403,7 @@ impl AcpSessionPool {
         &self,
         session: &Arc<ManagedAcpSession>,
         text: &str,
+        attachments: &[AcpPromptAttachment],
     ) -> Result<Value, AcpError> {
         let _turn_guard = session.prompt_turn_lock.lock().await;
         if session.destroyed.load(Ordering::SeqCst) {
@@ -601,7 +636,7 @@ impl AcpSessionPool {
             clean_curr
         };
 
-        let prompt_fut = client.prompt(&actual_prompt);
+        let prompt_fut = client.prompt_with_attachments(&actual_prompt, attachments);
         tokio::pin!(prompt_fut);
 
         let result = tokio::select! {
@@ -724,7 +759,7 @@ impl AcpSessionPool {
     }
 
     pub async fn prompt_session(&self, session_id: &str, text: &str) -> Result<Value, AcpError> {
-        self.prompt_session_internal(session_id, text, None, None)
+        self.prompt_session_internal(session_id, text, None, Vec::new(), None)
             .await
     }
 
@@ -734,7 +769,18 @@ impl AcpSessionPool {
         text: &str,
         display_text: Option<&str>,
     ) -> Result<Value, AcpError> {
-        self.prompt_session_internal(session_id, text, display_text, None)
+        self.prompt_session_internal(session_id, text, display_text, Vec::new(), None)
+            .await
+    }
+
+    pub async fn prompt_session_with_attachments(
+        &self,
+        session_id: &str,
+        text: &str,
+        display_text: Option<&str>,
+        attachments: Vec<AcpPromptAttachment>,
+    ) -> Result<Value, AcpError> {
+        self.prompt_session_internal(session_id, text, display_text, attachments, None)
             .await
     }
 
@@ -743,8 +789,16 @@ impl AcpSessionPool {
         session_id: &str,
         text: &str,
         display_text: Option<&str>,
+        attachments: Vec<AcpPromptAttachment>,
         source_label: Option<&str>,
     ) -> Result<Value, AcpError> {
+        if text.trim().is_empty() && attachments.is_empty() {
+            return Err(AcpError::InvalidParams("prompt cannot be empty".into()));
+        }
+        if !attachments.is_empty() {
+            validate_acp_prompt_attachments(&attachments)
+                .map_err(|e| AcpError::InvalidParams(e.to_string()))?;
+        }
         let session = self.get_or_load_session(session_id).await?;
         if session.destroyed.load(Ordering::SeqCst) {
             return Err(AcpError::SessionNotFound(session_id.to_string()));
@@ -765,12 +819,17 @@ impl AcpSessionPool {
             .filter(|s| !s.is_empty())
             .map(ToString::to_string)
             .unwrap_or_else(|| strip_injected_acp_prompt_context(text));
-        if !stored_prompt.is_empty() {
+        if !stored_prompt.is_empty() || !attachments.is_empty() {
             let now_ms = EventBus::now_ms();
             let user_seq = self.event_seq.fetch_add(1, Ordering::Relaxed);
-            self.bus
-                .acp_state()
-                .append_user_prompt(&session.session_id, &stored_prompt, now_ms);
+            self.bus.acp_state().append_user_prompt_with_attachments(
+                &session.session_id,
+                &stored_prompt,
+                None,
+                None,
+                attachments.clone(),
+                now_ms,
+            );
             if let Some(label) = source_label {
                 let (engine, _, _) = session.snapshot_meta();
                 self.emit_event(
@@ -781,12 +840,14 @@ impl AcpSessionPool {
                         text: stored_prompt.clone(),
                         source: None,
                         source_label: Some(label.to_string()),
+                        attachments: attachments.clone(),
                     },
                 );
             }
             session.record_timeline_item(AcpTimelineItem::User {
                 id: format!("{}-user-{user_seq}", session.session_id),
                 text: stored_prompt,
+                attachments: attachments.clone(),
                 ts: now_ms,
             });
             let updated_tl = session.timeline_snapshot();
@@ -797,7 +858,7 @@ impl AcpSessionPool {
             );
         }
 
-        let res = self.run_single_turn(&session, text).await;
+        let res = self.run_single_turn(&session, text, &attachments).await;
 
         let was_cancelled = session.turn_cancelled.load(Ordering::SeqCst);
         let status_now = session.current_status();
@@ -860,6 +921,7 @@ impl AcpSessionPool {
                 item.id,
                 item.display_text,
                 item.source,
+                item.attachments.clone(),
             );
             Self::sync_status(
                 &self.bus,
@@ -873,7 +935,8 @@ impl AcpSessionPool {
             let pool = self.clone();
             let sess_clone = session.clone();
             tokio::spawn(async move {
-                pool.run_turn_loop(sess_clone, item.wire_text).await;
+                pool.run_turn_loop(sess_clone, item.wire_text, item.attachments)
+                    .await;
             });
         }
 
@@ -972,6 +1035,7 @@ impl AcpSessionPool {
                         &session_id,
                         &item.text,
                         None,
+                        Vec::new(),
                         item.source_label.as_deref(),
                     )
                     .await

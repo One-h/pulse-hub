@@ -2,6 +2,7 @@ import type React from 'react';
 import type {
   AcpPermissionDecision,
   AcpPermissionMode,
+  AcpPromptAttachment,
   AcpSessionCardRecord,
   AcpThoughtLevelSetResult,
   BusEvent,
@@ -43,6 +44,7 @@ export interface CreateAcpSessionCardInput {
 export interface SendAcpPromptOptions {
   sourceLabel?: string;
   wireText?: string;
+  attachments?: AcpPromptAttachment[];
 }
 
 export interface UpdateAcpSessionConfigPatch {
@@ -138,6 +140,7 @@ export type AcpRecordPatch = Partial<
     | 'availableThoughtLevels'
     | 'thoughtLevelSwitchSupported'
     | 'permissionMode'
+    | 'promptCapabilities'
     | 'archived'
     | 'remoteSessionId'
     | 'systemPrompt'
@@ -149,4 +152,5 @@ export type AcpDispatchBackendPromptFn = (
   wireText: string,
   displayText: string,
   pushEvent: (ev: AcpStreamEventPayload) => void,
+  attachments?: AcpPromptAttachment[],
 ) => Promise<void>;

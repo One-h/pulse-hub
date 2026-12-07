@@ -1,5 +1,9 @@
 import React from 'react';
-import type { AcpDispatchSource, AcpPermissionDecision } from '../generated/protocol';
+import type {
+  AcpDispatchSource,
+  AcpPermissionDecision,
+  AcpPromptAttachment,
+} from '../generated/protocol';
 import {
   formatDispatchSourceLabel,
   isToolFailedStatus,
@@ -8,6 +12,7 @@ import {
 } from '../canvas-runtime/acpSessionTimeline';
 import type { LocaleDictionary, ResolvedLocale } from '../i18n';
 import { stripInjectedAcpPromptContext } from '../theme/agentConfig';
+import { AcpTimelineAttachments } from './AcpTimelineAttachments';
 import { SafeMarkdownView } from './MarkdownContent';
 
 type AcpSessionLabels = LocaleDictionary['acpSession'];
@@ -29,8 +34,36 @@ export const AcpUserMessageBlock = React.memo<{
   source?: AcpDispatchSource | null;
   dispatchLabel?: string | null;
   sourceLabel?: string | null;
-}>(function AcpUserMessageBlock({ text, source, dispatchLabel, sourceLabel }) {
+  attachments?: readonly AcpPromptAttachment[];
+  labels: AcpSessionLabels;
+  onOpenImageLightbox?: (attachment: AcpPromptAttachment, url: string) => void;
+}>(function AcpUserMessageBlock({
+  text,
+  source,
+  dispatchLabel,
+  sourceLabel,
+  attachments,
+  labels,
+  onOpenImageLightbox,
+}) {
   const cleanText = stripInjectedAcpPromptContext(text);
+  const bubble = (
+    <div className="acp-msg-user">
+      {sourceLabel && (
+        <span className="acp-msg-user-source" title={sourceLabel}>
+          ⚡ {sourceLabel}
+        </span>
+      )}
+      {attachments && attachments.length > 0 && (
+        <AcpTimelineAttachments
+          attachments={attachments}
+          labels={labels}
+          onOpenLightbox={onOpenImageLightbox}
+        />
+      )}
+      {cleanText && <span>{cleanText}</span>}
+    </div>
+  );
   if (dispatchLabel) {
     return (
       <div className="acp-msg-user-wrap">
@@ -42,27 +75,11 @@ export const AcpUserMessageBlock = React.memo<{
         >
           ↳ {dispatchLabel}
         </span>
-        <div className="acp-msg-user">
-          {sourceLabel && (
-            <span className="acp-msg-user-source" title={sourceLabel}>
-              ⚡ {sourceLabel}
-            </span>
-          )}
-          <span>{cleanText}</span>
-        </div>
+        {bubble}
       </div>
     );
   }
-  return (
-    <div className="acp-msg-user">
-      {sourceLabel && (
-        <span className="acp-msg-user-source" title={sourceLabel}>
-          ⚡ {sourceLabel}
-        </span>
-      )}
-      <span>{cleanText}</span>
-    </div>
-  );
+  return bubble;
 });
 
 export const AcpAssistantMessageBlock = React.memo<{ text: string }>(
@@ -245,6 +262,7 @@ export interface AcpTimelineBlockProps {
     requestId: string,
     decision: AcpPermissionDecision,
   ) => void;
+  onOpenImageLightbox?: (attachment: AcpPromptAttachment, url: string) => void;
 }
 
 function renderInnerBlock({
@@ -256,6 +274,7 @@ function renderInnerBlock({
   locale,
   onToggleGroup,
   onRespondPermission,
+  onOpenImageLightbox,
 }: AcpTimelineBlockProps): React.ReactNode {
   switch (block.kind) {
     case 'user':
@@ -265,6 +284,9 @@ function renderInnerBlock({
           source={block.source}
           dispatchLabel={formatDispatchSourceLabel(block.source, locale)}
           sourceLabel={block.sourceLabel}
+          attachments={block.attachments}
+          labels={labels}
+          onOpenImageLightbox={onOpenImageLightbox}
         />
       );
     case 'assistant':
@@ -331,6 +353,7 @@ export interface AcpTimelineHistoryListProps {
     requestId: string,
     decision: AcpPermissionDecision,
   ) => void;
+  onOpenImageLightbox?: (attachment: AcpPromptAttachment, url: string) => void;
 }
 
 export const AcpTimelineHistoryList = React.memo<AcpTimelineHistoryListProps>(
@@ -343,6 +366,7 @@ export const AcpTimelineHistoryList = React.memo<AcpTimelineHistoryListProps>(
     locale,
     onToggleGroup,
     onRespondPermission,
+    onOpenImageLightbox,
   }) {
     if (blocks.length === 0) return null;
     return (
@@ -358,6 +382,7 @@ export const AcpTimelineHistoryList = React.memo<AcpTimelineHistoryListProps>(
             locale={locale}
             onToggleGroup={onToggleGroup}
             onRespondPermission={onRespondPermission}
+            onOpenImageLightbox={onOpenImageLightbox}
           />
         ))}
       </div>

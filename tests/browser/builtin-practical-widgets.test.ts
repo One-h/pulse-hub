@@ -176,15 +176,28 @@ describe('L3: Built-in Practical Widget Library & Scenario Grouping Browser E2E 
               'world-clock',
             ];
             for (const slug of slugsToInstall) {
+              await page.waitFor(
+                `(() => {
+                  const row = document.querySelector('.add-card-popover [data-catalog-slug="' + ${JSON.stringify(slug)} + '"]');
+                  const btn = row?.querySelector('button');
+                  return Boolean(btn && !btn.disabled);
+                })()`,
+                10_000,
+                50,
+              );
               const clicked = await page.evalJson<boolean>(`(() => {
                 const row = document.querySelector('.add-card-popover [data-catalog-slug="' + ${JSON.stringify(slug)} + '"]');
                 const btn = row?.querySelector('button');
-                if (!btn) return false;
+                if (!btn || btn.disabled) return false;
                 btn.click();
                 return true;
               })()`);
               expect(clicked, `failed to install widget slug ${slug}`).toBe(true);
-              await sleep(160);
+              await page.waitFor(
+                `Boolean(document.querySelector('[data-widget-id="com.pulsehub.' + ${JSON.stringify(slug)} + '"]'))`,
+                10_000,
+                50,
+              );
             }
 
             // Close add-card popover and fit-to-view so every new card is cleanly visible
