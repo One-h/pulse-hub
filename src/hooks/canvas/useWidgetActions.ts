@@ -372,7 +372,7 @@ export function useWidgetActions({
       const nextState = merge ? { ...prev, ...incomingState } : incomingState;
       statesRef.current = { ...statesRef.current, [widgetId]: nextState };
       setStates((s) => ({ ...s, [widgetId]: nextState }));
-      persistWidgetState(widgetId, nextState);
+      persistWidgetState(widgetId, nextState, { immediate: true });
     },
     [bundlesRef, persistWidgetState, setStates, statesRef],
   );
