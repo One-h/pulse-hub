@@ -17,15 +17,14 @@ pub fn encode_base64(input: &[u8]) -> String {
         return String::new();
     }
     let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
-    let mut chunks = input.chunks_exact(3);
-    for chunk in &mut chunks {
+    let (chunks, rem) = input.as_chunks::<3>();
+    for chunk in chunks {
         let n = ((chunk[0] as u32) << 16) | ((chunk[1] as u32) << 8) | (chunk[2] as u32);
         out.push(B64_ENCODE_TABLE[((n >> 18) & 0x3F) as usize] as char);
         out.push(B64_ENCODE_TABLE[((n >> 12) & 0x3F) as usize] as char);
         out.push(B64_ENCODE_TABLE[((n >> 6) & 0x3F) as usize] as char);
         out.push(B64_ENCODE_TABLE[(n & 0x3F) as usize] as char);
     }
-    let rem = chunks.remainder();
     match rem.len() {
         1 => {
             let n = (rem[0] as u32) << 16;
@@ -69,7 +68,7 @@ pub fn decode_base64(input: &str) -> Result<Vec<u8>, AcpError> {
         ));
     }
     let mut out = Vec::with_capacity((cleaned.len() / 4) * 3);
-    for (idx, chunk) in cleaned.chunks_exact(4).enumerate() {
+    for (idx, chunk) in cleaned.as_chunks::<4>().0.iter().enumerate() {
         let is_last = (idx + 1) * 4 == cleaned.len();
         let a = decode_b64_char(chunk[0])
             .ok_or_else(|| AcpError::InvalidParams("invalid base64 character".into()))?;
