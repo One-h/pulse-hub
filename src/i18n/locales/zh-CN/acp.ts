@@ -192,6 +192,7 @@ export const zhCNAcp: AcpLocaleMessages = {
     attachErrEmptyFile: (name) => `无法添加空文件「${name}」。`,
     attachErrPrepareFailed: '未能读取所选附件，请检查文件是否可用后重试。',
     loadEarlierBtn: (batchCount) => `加载更早 ${batchCount} 条`,
+    loadingEarlierBtn: '正在加载更早记录…',
     loadEarlierTitle: (remainingCount) => `展开更早对话记录（剩余 ${remainingCount} 条）`,
     scrollToBottomBtn: '↓ 回到底部',
     scrollToBottomTitle: '回到底部并继续跟随新输出',

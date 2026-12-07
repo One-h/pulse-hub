@@ -166,6 +166,7 @@ export interface AcpLocaleMessages {
     attachErrEmptyFile: (name: string) => string;
     attachErrPrepareFailed: string;
     loadEarlierBtn: (batchCount: number) => string;
+    loadingEarlierBtn: string;
     loadEarlierTitle: (remainingCount: number) => string;
     scrollToBottomBtn: string;
     scrollToBottomTitle: string;

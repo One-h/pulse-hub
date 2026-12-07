@@ -17,7 +17,8 @@ use tracing::warn;
 use uuid::Uuid;
 use widget_pkg::{
     strip_injected_acp_prompt_context, validate_acp_prompt_attachments, AcpDispatchSource,
-    AcpPromptAttachment, AcpRouteDispatchEvent, AcpSessionStatus, AcpTimelineItem,
+    AcpPromptAttachment, AcpRouteDispatchEvent, AcpSessionStatus, AcpTimelineItem, AcpTimelinePage,
+    DEFAULT_ACP_TIMELINE_WINDOW_LIMIT, MAX_ACP_TIMELINE_PAGE_LIMIT,
 };
 
 impl AcpSessionPool {
@@ -283,12 +284,13 @@ impl AcpSessionPool {
         session_id: &str,
     ) -> Result<AcpSessionTimelineSnapshot, AcpError> {
         let session = self.get_or_load_session(session_id).await?;
-        let entries = self
+        let page = self
             .bus
             .acp_state()
-            .get_timeline(&session.session_id)
+            .get_timeline_page(&session.session_id, None, DEFAULT_ACP_TIMELINE_WINDOW_LIMIT)
             .map_err(|e| AcpError::Rpc(e.to_string()))?;
-        let items = entries
+        let items = page
+            .entries
             .into_iter()
             .map(timeline_entry_to_snapshot_record)
             .collect();
@@ -307,7 +309,25 @@ impl AcpSessionPool {
             items,
             queued_prompts,
             last_seq: session.last_recorded_seq.load(Ordering::SeqCst),
+            total_timeline_count: page.total_count,
+            has_more_history: page.has_more,
+            oldest_timeline_seq: page.oldest_seq,
         })
+    }
+
+    pub async fn get_session_timeline_page(
+        &self,
+        session_id: &str,
+        before_seq: Option<u64>,
+        limit: Option<usize>,
+    ) -> Result<AcpTimelinePage, AcpError> {
+        let effective_limit = limit
+            .unwrap_or(DEFAULT_ACP_TIMELINE_WINDOW_LIMIT)
+            .clamp(1, MAX_ACP_TIMELINE_PAGE_LIMIT);
+        self.bus
+            .acp_state()
+            .get_timeline_page(session_id, before_seq, effective_limit)
+            .map_err(|e| AcpError::Rpc(e.to_string()))
     }
 
     pub(super) async fn run_turn_loop(
@@ -506,11 +526,6 @@ impl AcpSessionPool {
                 }
                 session.set_last_sent_canvas_id(None);
                 let now = EventBus::now_ms();
-                let tl = session.timeline_snapshot();
-                let _ = self
-                    .bus
-                    .store()
-                    .update_acp_session_timeline(&session.session_id, &tl, now);
                 self.bus.acp_state().set_connected(
                     &session.session_id,
                     false,
@@ -651,11 +666,6 @@ impl AcpSessionPool {
                         }
                         session.set_last_sent_canvas_id(None);
                         let now = EventBus::now_ms();
-                        let tl = session.timeline_snapshot();
-                        let _ = self
-                            .bus
-                            .store()
-                            .update_acp_session_timeline(&session.session_id, &tl, now);
                         self.bus.acp_state().set_connected(
                             &session.session_id,
                             false,
@@ -703,12 +713,6 @@ impl AcpSessionPool {
             Err(err) => {
                 let was_cancelled = session.turn_cancelled.load(Ordering::SeqCst);
                 if was_cancelled {
-                    let now = EventBus::now_ms();
-                    let tl = session.timeline_snapshot();
-                    let _ =
-                        self.bus
-                            .store()
-                            .update_acp_session_timeline(&session.session_id, &tl, now);
                     self.bus.acp_state().flush_session(&session.session_id);
                     let (engine, _, _) = session.snapshot_meta();
                     self.emit_event_recorded(
@@ -850,12 +854,6 @@ impl AcpSessionPool {
                 attachments: attachments.clone(),
                 ts: now_ms,
             });
-            let updated_tl = session.timeline_snapshot();
-            let _ = self.bus.store().update_acp_session_timeline(
-                &session.session_id,
-                &updated_tl,
-                now_ms,
-            );
         }
 
         let res = self.run_single_turn(&session, text, &attachments).await;
@@ -1066,7 +1064,11 @@ impl AcpRouteDeliverer for AcpSessionPool {
             ));
         }
 
-        if let Some(record) = self.bus.store().get_acp_session(target_id)? {
+        if let Some(record) = self
+            .bus
+            .store()
+            .get_acp_session_with_timeline_limit(target_id, 0)?
+        {
             if record.archived || record.archived_at.is_some() || !record.visible {
                 return Err(BusError::InvalidCanvas(format!(
                     "ACP session '{target_id}' is archived"

@@ -351,6 +351,7 @@ export function useAcpSessions({
     setFocusSessionId,
     creatingSession: sessionActions.creatingSession,
     loadSessions: loader.loadSessions,
+    loadEarlierHistory: loader.loadEarlierHistory,
     notifyAutoResumed: loader.notifyAutoResumed,
     createSessionCard: sessionActions.createSessionCard,
     sendPrompt: turnActions.sendPrompt,

@@ -1,12 +1,15 @@
 use crate::error::BusError;
-use crate::store::StateStore;
+use crate::store::{AcpTimelineSummary, StateStore};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::RwLock;
 use widget_pkg::{
     AcpDispatchSource, AcpPermissionDecision, AcpPermissionMode, AcpPermissionOption,
-    AcpPromptAttachment, AcpSessionStatus, AcpTimelineEntry, AcpTimelineMessageKind,
+    AcpPromptAttachment, AcpSessionStatus, AcpTimelineEntry, AcpTimelineItem,
+    AcpTimelineMessageKind, AcpTimelinePage,
 };
+
+const MAX_LIVE_TIMELINE_CACHE_LEN: usize = 200;
 
 #[derive(Debug, Clone)]
 pub struct AcpLiveSessionMeta {
@@ -214,7 +217,11 @@ impl AcpLiveStore {
         };
 
         if let Some(entry) = flush_entry {
-            let _ = self.store.upsert_acp_timeline_entry(session_id, &entry);
+            let _ = self.store.upsert_acp_timeline_items_batch(
+                session_id,
+                std::slice::from_ref(&entry),
+                updated_at,
+            );
         }
         let _ = self
             .store
@@ -272,7 +279,11 @@ impl AcpLiveStore {
                 }) {
                     if let Some(prev) = flushed {
                         drop(guard);
-                        let _ = self.store.upsert_acp_timeline_entry(session_id, &prev);
+                        let _ = self.store.upsert_acp_timeline_items_batch(
+                            session_id,
+                            std::slice::from_ref(&prev),
+                            prev.ts,
+                        );
                     }
                     return;
                 }
@@ -303,16 +314,21 @@ impl AcpLiveStore {
                 ts,
             };
             entries.push(entry.clone());
+            Self::trim_cached_tail(entries, None);
             if let Some(meta) = guard.sessions.get_mut(session_id) {
                 meta.updated_at = meta.updated_at.max(ts);
             }
             (flushed, entry)
         };
 
+        let mut batch = Vec::with_capacity(2);
         if let Some(prev) = flushed {
-            let _ = self.store.upsert_acp_timeline_entry(session_id, &prev);
+            batch.push(prev);
         }
-        let _ = self.store.upsert_acp_timeline_entry(session_id, &entry);
+        batch.push(entry);
+        let _ = self
+            .store
+            .upsert_acp_timeline_items_batch(session_id, &batch, ts);
     }
 
     pub fn append_thought_chunk(&self, session_id: &str, text: &str, ts: i64) {
@@ -391,6 +407,7 @@ impl AcpLiveStore {
                         attachments: Vec::new(),
                         ts,
                     });
+                    Self::trim_cached_tail(entries, Some(seq));
                     guard.dirty_tail.insert(session_id.to_string(), seq);
                 }
                 if let Some(meta) = guard.sessions.get_mut(session_id) {
@@ -401,7 +418,11 @@ impl AcpLiveStore {
         };
 
         if let Some(prev) = flushed {
-            let _ = self.store.upsert_acp_timeline_entry(session_id, &prev);
+            let _ = self.store.upsert_acp_timeline_items_batch(
+                session_id,
+                std::slice::from_ref(&prev),
+                prev.ts,
+            );
         }
     }
 
@@ -490,6 +511,7 @@ impl AcpLiveStore {
                     ts,
                 };
                 entries.push(created.clone());
+                Self::trim_cached_tail(entries, None);
                 created
             };
 
@@ -499,10 +521,14 @@ impl AcpLiveStore {
             (flushed, entry)
         };
 
+        let mut batch = Vec::with_capacity(2);
         if let Some(prev) = flushed {
-            let _ = self.store.upsert_acp_timeline_entry(session_id, &prev);
+            batch.push(prev);
         }
-        let _ = self.store.upsert_acp_timeline_entry(session_id, &entry);
+        batch.push(entry);
+        let _ = self
+            .store
+            .upsert_acp_timeline_items_batch(session_id, &batch, ts);
     }
 
     pub fn record_permission_request(&self, session_id: &str, delta: AcpPermissionDelta, ts: i64) {
@@ -543,6 +569,7 @@ impl AcpLiveStore {
                     ts,
                 };
                 entries.push(item.clone());
+                Self::trim_cached_tail(entries, None);
                 Some(item)
             };
             if let Some(meta) = guard.sessions.get_mut(session_id) {
@@ -551,11 +578,17 @@ impl AcpLiveStore {
             (flushed, created)
         };
 
+        let mut batch = Vec::with_capacity(2);
         if let Some(prev) = flushed {
-            let _ = self.store.upsert_acp_timeline_entry(session_id, &prev);
+            batch.push(prev);
         }
         if let Some(entry) = entry_opt {
-            let _ = self.store.upsert_acp_timeline_entry(session_id, &entry);
+            batch.push(entry);
+        }
+        if !batch.is_empty() {
+            let _ = self
+                .store
+                .upsert_acp_timeline_items_batch(session_id, &batch, ts);
         }
     }
 
@@ -566,7 +599,7 @@ impl AcpLiveStore {
         decision: AcpPermissionDecision,
         ts: i64,
     ) {
-        let updated = {
+        let mut updated = {
             let Ok(mut guard) = self.inner.write() else {
                 return;
             };
@@ -589,8 +622,26 @@ impl AcpLiveStore {
             found
         };
 
+        if updated.is_none() {
+            if let Ok(pending) = self.store.list_acp_timeline_pending_permissions(session_id) {
+                if let Some(mut item) = pending
+                    .into_iter()
+                    .find(|e| e.request_id.as_deref() == Some(request_id))
+                {
+                    item.decision = Some(decision);
+                    item.status = Some("resolved".into());
+                    item.ts = ts;
+                    updated = Some(item);
+                }
+            }
+        }
+
         if let Some(entry) = updated {
-            let _ = self.store.upsert_acp_timeline_entry(session_id, &entry);
+            let _ = self.store.upsert_acp_timeline_items_batch(
+                session_id,
+                std::slice::from_ref(&entry),
+                ts,
+            );
         }
     }
 
@@ -625,16 +676,21 @@ impl AcpLiveStore {
                 ts,
             };
             entries.push(entry.clone());
+            Self::trim_cached_tail(entries, None);
             if let Some(meta) = guard.sessions.get_mut(session_id) {
                 meta.updated_at = meta.updated_at.max(ts);
             }
             (flushed, entry)
         };
 
+        let mut batch = Vec::with_capacity(2);
         if let Some(prev) = flushed {
-            let _ = self.store.upsert_acp_timeline_entry(session_id, &prev);
+            batch.push(prev);
         }
-        let _ = self.store.upsert_acp_timeline_entry(session_id, &entry);
+        batch.push(entry);
+        let _ = self
+            .store
+            .upsert_acp_timeline_items_batch(session_id, &batch, ts);
     }
 
     pub fn flush_session(&self, session_id: &str) {
@@ -645,8 +701,66 @@ impl AcpLiveStore {
             Self::take_dirty_tail_entry(&mut guard, session_id)
         };
         if let Some(entry) = entry_opt {
-            let _ = self.store.upsert_acp_timeline_entry(session_id, &entry);
+            let _ = self.store.upsert_acp_timeline_items_batch(
+                session_id,
+                std::slice::from_ref(&entry),
+                entry.ts,
+            );
         }
+    }
+
+    /// Incrementally sync an external `AcpTimelineItem` slice into `acp_timeline_items`,
+    /// writing only new or changed entries and truncating any removed trailing rows.
+    pub fn sync_timeline_items(
+        &self,
+        session_id: &str,
+        items: &[AcpTimelineItem],
+        updated_at: i64,
+    ) -> Result<usize, BusError> {
+        self.flush_session(session_id);
+        let existing = self.store.list_acp_timeline_entries(session_id)?;
+        let prev_max_seq = existing.last().map(|e| e.seq).unwrap_or(0);
+        let existing_by_seq: HashMap<u64, &AcpTimelineEntry> =
+            existing.iter().map(|e| (e.seq, e)).collect();
+
+        let mut desired = Vec::with_capacity(items.len());
+        let mut dirty = Vec::new();
+        for (idx, item) in items.iter().enumerate() {
+            let seq = (idx + 1) as u64;
+            let candidate = AcpTimelineEntry::from_timeline_item(seq, item);
+            let is_unchanged = existing_by_seq
+                .get(&seq)
+                .is_some_and(|prev| prev.to_timeline_item() == *item);
+            if !is_unchanged {
+                dirty.push(candidate.clone());
+            }
+            desired.push(candidate);
+        }
+
+        let written = if !dirty.is_empty() {
+            self.store
+                .upsert_acp_timeline_items_batch(session_id, &dirty, updated_at)?
+        } else {
+            0
+        };
+        let new_max_seq = desired.len() as u64;
+        if prev_max_seq > new_max_seq {
+            let _ =
+                self.store
+                    .truncate_acp_timeline_after_seq(session_id, new_max_seq, updated_at)?;
+        }
+
+        if let Ok(mut guard) = self.inner.write() {
+            guard.dirty_tail.remove(session_id);
+            let tail_start = desired.len().saturating_sub(MAX_LIVE_TIMELINE_CACHE_LEN);
+            guard
+                .timelines
+                .insert(session_id.to_string(), desired[tail_start..].to_vec());
+            if let Some(meta) = guard.sessions.get_mut(session_id) {
+                meta.updated_at = meta.updated_at.max(updated_at);
+            }
+        }
+        Ok(written)
     }
 
     pub fn reset_session_timeline(&self, session_id: &str, updated_at: i64) {
@@ -660,19 +774,9 @@ impl AcpLiveStore {
                 meta.updated_at = meta.updated_at.max(updated_at);
             }
         }
-        let _ = self.store.clear_acp_timeline(session_id);
         let _ = self
             .store
-            .update_acp_session_timeline(session_id, &[], updated_at);
-        let _ = self
-            .store
-            .update_acp_session_remote_id(session_id, None, updated_at);
-        let _ = self.store.update_acp_session_status(
-            session_id,
-            AcpSessionStatus::Idle,
-            None,
-            updated_at,
-        );
+            .reset_acp_session_timeline_tx(session_id, updated_at);
     }
 
     pub fn set_canvas_id(&self, session_id: &str, canvas_id: &str, updated_at: i64) {
@@ -720,12 +824,31 @@ impl AcpLiveStore {
     }
 
     pub fn get_timeline(&self, session_id: &str) -> Result<Vec<AcpTimelineEntry>, BusError> {
-        if let Ok(guard) = self.inner.read() {
-            if let Some(entries) = guard.timelines.get(session_id) {
-                return Ok(entries.clone());
-            }
-        }
+        self.flush_session(session_id);
         self.store.list_acp_timeline_entries(session_id)
+    }
+
+    pub fn get_timeline_page(
+        &self,
+        session_id: &str,
+        before_seq: Option<u64>,
+        limit: usize,
+    ) -> Result<AcpTimelinePage, BusError> {
+        self.flush_session(session_id);
+        self.store
+            .list_acp_timeline_page(session_id, before_seq, limit)
+    }
+
+    pub fn get_pending_permissions(
+        &self,
+        session_id: &str,
+    ) -> Result<Vec<AcpTimelineEntry>, BusError> {
+        self.store.list_acp_timeline_pending_permissions(session_id)
+    }
+
+    pub fn get_timeline_summary(&self, session_id: &str) -> Result<AcpTimelineSummary, BusError> {
+        self.flush_session(session_id);
+        self.store.get_acp_timeline_summary(session_id)
     }
 
     pub fn list_live_sessions(&self) -> Vec<AcpLiveSessionMeta> {
@@ -742,6 +865,23 @@ impl AcpLiveStore {
             .and_then(|guard| guard.sessions.get(session_id).cloned())
     }
 
+    fn trim_cached_tail(entries: &mut Vec<AcpTimelineEntry>, protected_seq: Option<u64>) {
+        if entries.len() <= MAX_LIVE_TIMELINE_CACHE_LEN + 32 {
+            return;
+        }
+        let target_drain = entries.len().saturating_sub(MAX_LIVE_TIMELINE_CACHE_LEN);
+        let safe_drain = match protected_seq {
+            Some(seq) => entries
+                .iter()
+                .position(|e| e.seq == seq)
+                .map_or(target_drain, |pos| target_drain.min(pos)),
+            None => target_drain,
+        };
+        if safe_drain > 0 {
+            entries.drain(..safe_drain);
+        }
+    }
+
     fn ensure_loaded_mut<'a>(
         inner: &'a mut AcpLiveInner,
         store: &StateStore,
@@ -749,7 +889,8 @@ impl AcpLiveStore {
     ) -> &'a mut Vec<AcpTimelineEntry> {
         if !inner.timelines.contains_key(session_id) {
             let loaded = store
-                .list_acp_timeline_entries(session_id)
+                .list_acp_timeline_page(session_id, None, MAX_LIVE_TIMELINE_CACHE_LEN)
+                .map(|page| page.entries)
                 .unwrap_or_default();
             inner.timelines.insert(session_id.to_string(), loaded);
         }
@@ -813,6 +954,9 @@ mod tests {
                 permission_mode: AcpPermissionMode::Ask,
                 prompt_capabilities: None,
                 timeline: vec![],
+                total_timeline_count: None,
+                has_more_history: None,
+                oldest_timeline_seq: None,
                 archived_at: None,
                 created_at: 100,
                 updated_at: 100,

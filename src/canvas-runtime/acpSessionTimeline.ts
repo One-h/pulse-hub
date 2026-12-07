@@ -14,7 +14,9 @@ import type {
   AcpSessionCardRecord,
   AcpSessionStatus,
   AcpThoughtLevelOption,
+  AcpTimelineEntry,
   AcpTimelineItem as ProtocolAcpTimelineItem,
+  AcpTimelinePage,
   CanvasInfo,
   CanvasLayoutItem,
   RenderedBox,
@@ -38,6 +40,7 @@ export { ACP_DRAWER_SESSION_ID };
 
 export const DEFAULT_ACP_CARD_WIDTH = 360;
 export const DEFAULT_ACP_CARD_HEIGHT = 440;
+export const ACP_TIMELINE_PAGE_LIMIT = 80;
 
 export const ACP_ENGINE_IDS = ['claude', 'codex', 'agy', 'opencode', 'dsh'] as const;
 export type AcpEngineId = (typeof ACP_ENGINE_IDS)[number] | 'custom';
@@ -371,6 +374,9 @@ export interface AcpSessionTimelineSnapshot {
   items: AcpTimelineSnapshotItem[];
   queuedPrompts: AcpQueuedPromptItem[];
   lastSeq: number;
+  totalTimelineCount?: number;
+  hasMoreHistory?: boolean;
+  oldestTimelineSeq?: number | null;
 }
 
 export function formatDispatchSourceLabel(
@@ -517,19 +523,41 @@ export interface AcpSessionRuntimeState {
   queuedPromptAttachments?: Array<AcpPromptAttachment[] | null>;
   hydratedSeq?: number;
   nextSeq: number;
+  totalTimelineCount?: number;
+  hasMoreHistory?: boolean;
+  oldestTimelineSeq?: number | null;
+  loadingEarlierHistory?: boolean;
+}
+
+export interface AcpTimelineHistoryMeta {
+  totalTimelineCount?: number | null;
+  hasMoreHistory?: boolean | null;
+  oldestTimelineSeq?: number | null;
 }
 
 export function createInitialAcpRuntimeState(
   status: AcpSessionStatus = 'idle',
   lastError: string | null = null,
   initialItems: AcpTimelineItem[] = [],
+  historyMeta?: AcpTimelineHistoryMeta,
 ): AcpSessionRuntimeState {
+  const totalCount =
+    typeof historyMeta?.totalTimelineCount === 'number'
+      ? Math.max(historyMeta.totalTimelineCount, initialItems.length)
+      : undefined;
+  const hasMore =
+    typeof historyMeta?.hasMoreHistory === 'boolean' ? historyMeta.hasMoreHistory : undefined;
+  const oldestSeq =
+    historyMeta?.oldestTimelineSeq !== undefined ? historyMeta.oldestTimelineSeq : undefined;
   return {
     status,
     lastError,
     items: initialItems,
     queuedPrompts: [],
     nextSeq: initialItems.length + 1,
+    ...(totalCount !== undefined ? { totalTimelineCount: totalCount } : {}),
+    ...(hasMore !== undefined ? { hasMoreHistory: hasMore } : {}),
+    ...(oldestSeq !== undefined ? { oldestTimelineSeq: oldestSeq } : {}),
   };
 }
 
@@ -771,6 +799,115 @@ export function hydrateRuntimeFromSnapshot(
     ...(queuedAttachments.some(Boolean) ? { queuedPromptAttachments: queuedAttachments } : {}),
     hydratedSeq: snapshot.lastSeq,
     nextSeq: items.length + 1,
+    totalTimelineCount:
+      typeof snapshot.totalTimelineCount === 'number'
+        ? Math.max(snapshot.totalTimelineCount, items.length)
+        : items.length,
+    hasMoreHistory: Boolean(snapshot.hasMoreHistory),
+    oldestTimelineSeq: snapshot.oldestTimelineSeq ?? null,
+    loadingEarlierHistory: false,
+  };
+}
+
+export function timelineEntryToUiItem(
+  entry: AcpTimelineEntry,
+  locale: ResolvedLocale = getCurrentLocale(),
+): AcpTimelineItem {
+  switch (entry.kind) {
+    case 'user':
+      return {
+        id: entry.id,
+        kind: 'user',
+        ...(entry.promptId ? { promptId: entry.promptId } : {}),
+        text: entry.text ?? '',
+        ...(entry.source ? { source: entry.source } : {}),
+        ...(entry.attachments && entry.attachments.length > 0
+          ? { attachments: entry.attachments }
+          : {}),
+        ts: entry.ts,
+      };
+    case 'thought':
+      return {
+        id: entry.id,
+        kind: 'thought',
+        text: entry.text ?? '',
+        ts: entry.ts,
+      };
+    case 'tool':
+      return {
+        id: entry.id,
+        kind: 'tool',
+        ...(entry.toolCallId ? { toolCallId: entry.toolCallId } : {}),
+        title: entry.title ?? 'tool',
+        status: entry.status ?? 'completed',
+        ...(entry.toolKind ? { toolKind: entry.toolKind } : {}),
+        ...(entry.detail ? { detail: entry.detail } : {}),
+        ...(entry.rawInput !== undefined ? { rawInput: entry.rawInput } : {}),
+        ...(entry.rawOutput !== undefined ? { rawOutput: entry.rawOutput } : {}),
+        ...(entry.locations && entry.locations.length > 0 ? { locations: entry.locations } : {}),
+        ts: entry.ts,
+      };
+    case 'assistant':
+      return {
+        id: entry.id,
+        kind: 'assistant',
+        text: entry.text ?? '',
+        ts: entry.ts,
+      };
+    case 'permission':
+      return {
+        id: entry.id,
+        kind: 'permission',
+        requestId: entry.requestId ?? entry.id,
+        ...(entry.toolCallId ? { toolCallId: entry.toolCallId } : {}),
+        title: entry.title ?? '',
+        ...(entry.toolKind ? { toolKind: entry.toolKind } : {}),
+        ...(entry.rawInput !== undefined
+          ? { rawInput: entry.rawInput, rawInputSummary: summarizeRawInput(entry.rawInput) }
+          : {}),
+        options: entry.options ?? [],
+        ...(entry.decision ? { resolution: entry.decision } : {}),
+        ts: entry.ts,
+      };
+    case 'error': {
+      const rawMessage = entry.detail ?? entry.text ?? entry.errorSummary ?? '';
+      const friendly = formatFriendlyAcpError(rawMessage, locale);
+      return {
+        id: entry.id,
+        kind: 'error',
+        summary: friendly.summary,
+        hint: friendly.hint,
+        detail: friendly.technicalDetail,
+        ts: entry.ts,
+      };
+    }
+  }
+}
+
+export function prependEarlierTimelinePage(
+  prev: AcpSessionRuntimeState,
+  page: AcpTimelinePage,
+  locale: ResolvedLocale = getCurrentLocale(),
+): AcpSessionRuntimeState {
+  const existingIds = new Set(prev.items.map((item) => item.id));
+  const prepended: AcpTimelineItem[] = [];
+  for (const entry of page.entries) {
+    const uiItem = timelineEntryToUiItem(entry, locale);
+    if (!existingIds.has(uiItem.id)) {
+      existingIds.add(uiItem.id);
+      prepended.push(uiItem);
+    }
+  }
+  const mergedItems = prepended.length > 0 ? [...prepended, ...prev.items] : prev.items;
+  const nextTotal = Math.max(page.totalCount, mergedItems.length);
+  return {
+    ...prev,
+    items: mergedItems,
+    nextSeq: Math.max(prev.nextSeq, mergedItems.length + 1),
+    totalTimelineCount: nextTotal,
+    hasMoreHistory: page.hasMore,
+    oldestTimelineSeq: page.oldestSeq ?? prev.oldestTimelineSeq ?? null,
+    loadingEarlierHistory: false,
   };
 }
 

@@ -68,6 +68,12 @@
       "format": "uint32",
       "minimum": 0.0
     },
+    "hasMoreHistory": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
     "lastError": {
       "type": [
         "string",
@@ -89,6 +95,14 @@
     "modelSwitchSupported": {
       "default": true,
       "type": "boolean"
+    },
+    "oldestTimelineSeq": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint64",
+      "minimum": 0.0
     },
     "parentSessionId": {
       "type": [
@@ -159,6 +173,14 @@
     },
     "title": {
       "type": "string"
+    },
+    "totalTimelineCount": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint",
+      "minimum": 0.0
     },
     "updatedAt": {
       "default": 0,

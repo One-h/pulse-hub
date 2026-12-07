@@ -21,8 +21,9 @@ use tracing::debug;
 use uuid::Uuid;
 use widget_pkg::{
     acp_permission_mode_is_interactive, derive_default_acp_title, AcpDispatchSource,
-    AcpPermissionMode, AcpSessionCardRecord, AcpSessionStatus, AcpTimelineItem, RenderedBox,
-    DEFAULT_ACP_CARD_HEIGHT, DEFAULT_ACP_CARD_WIDTH, DEFAULT_CANVAS_ID,
+    AcpPermissionMode, AcpSessionCardRecord, AcpSessionStatus, AcpTimelineEntry, AcpTimelineItem,
+    RenderedBox, DEFAULT_ACP_CARD_HEIGHT, DEFAULT_ACP_CARD_WIDTH,
+    DEFAULT_ACP_TIMELINE_WINDOW_LIMIT, DEFAULT_CANVAS_ID,
 };
 
 impl AcpSessionPool {
@@ -670,12 +671,7 @@ impl AcpSessionPool {
                 }
 
                 if should_flush_timeline {
-                    let tl = fwd_session.timeline_snapshot();
-                    let _ = fwd_bus.store().update_acp_session_timeline(
-                        &fwd_session.session_id,
-                        &tl,
-                        now_ms,
-                    );
+                    fwd_bus.acp_state().flush_session(&fwd_session.session_id);
                 }
             }
             fwd_bus
@@ -749,7 +745,11 @@ impl AcpSessionPool {
                 }
             }
         }
-        if let Ok(records) = self.bus.store().list_acp_sessions(None) {
+        if let Ok(records) = self
+            .bus
+            .store()
+            .list_acp_sessions_with_timeline_limit(None, 0)
+        {
             let live_guard = self.sessions.lock().await;
             for rec in records {
                 if rec.session_id == ACP_DRAWER_SESSION_ID
@@ -802,7 +802,9 @@ impl AcpSessionPool {
         let mut parent_anchor: Option<(RenderedBox, bool)> = None;
         let mut sibling_boxes: Vec<RenderedBox> = Vec::new();
 
-        if let Ok(acp_cards) = store.list_acp_sessions(Some(&params.canvas_id)) {
+        if let Ok(acp_cards) =
+            store.list_acp_sessions_with_timeline_limit(Some(&params.canvas_id), 0)
+        {
             for card in acp_cards {
                 if !card.visible
                     || card.archived
@@ -903,6 +905,9 @@ impl AcpSessionPool {
             permission_mode: perm_mode,
             prompt_capabilities: None,
             timeline: Vec::new(),
+            total_timeline_count: Some(0),
+            has_more_history: Some(false),
+            oldest_timeline_seq: None,
             archived_at: None,
             created_at: now,
             updated_at: now,
@@ -1056,6 +1061,7 @@ impl AcpSessionPool {
             })
             .unwrap_or_else(|| DEFAULT_CANVAS_ID.to_string());
 
+        self.bus.acp_state().flush_session(ACP_DRAWER_SESSION_ID);
         let mut record = match store
             .get_acp_session(ACP_DRAWER_SESSION_ID)
             .map_err(|e| AcpError::Rpc(e.to_string()))?
@@ -1152,6 +1158,9 @@ impl AcpSessionPool {
                     status: AcpSessionStatus::Idle,
                     last_error: None,
                     timeline: Vec::new(),
+                    total_timeline_count: Some(0),
+                    has_more_history: Some(false),
+                    oldest_timeline_seq: None,
                     parent_session_id: None,
                     x: 0.0,
                     y: 0.0,
@@ -1195,9 +1204,19 @@ impl AcpSessionPool {
         let meta = self.build_live_meta(&session, connected, Some(&record.canvas_id));
         self.bus.acp_state().register_session(meta);
 
-        let live_tl = session.timeline_snapshot();
-        if live_tl.len() >= record.timeline.len() && !live_tl.is_empty() {
-            record.timeline = live_tl;
+        if let Ok(page) = self.bus.acp_state().get_timeline_page(
+            ACP_DRAWER_SESSION_ID,
+            None,
+            DEFAULT_ACP_TIMELINE_WINDOW_LIMIT,
+        ) {
+            record.total_timeline_count = Some(page.total_count);
+            record.has_more_history = Some(page.has_more);
+            record.oldest_timeline_seq = page.oldest_seq;
+            record.timeline = page
+                .entries
+                .into_iter()
+                .map(AcpTimelineEntry::into_timeline_item)
+                .collect();
         }
         record.status = session.current_status();
         record.last_error = session.current_error();

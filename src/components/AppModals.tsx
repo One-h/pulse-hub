@@ -197,6 +197,7 @@ export const AppModals: React.FC = React.memo(function AppModals() {
         }
         onRunQueuedPrompt={(sid, idx) => void acpSessions.runQueuedPrompt(sid, idx)}
         onRemoveQueuedPrompt={acpSessions.removeQueuedPrompt}
+        onLoadEarlierHistory={(sid) => void acpSessions.loadEarlierHistory(sid)}
       />
 
       <HitlTray
@@ -256,6 +257,7 @@ export const AppModals: React.FC = React.memo(function AppModals() {
         onRemoveRecentCwd={acpSessions.removeRecentCwd}
         onRunQueuedPrompt={acpSessions.runQueuedPrompt}
         onRemoveQueuedPrompt={acpSessions.removeQueuedPrompt}
+        onLoadEarlierHistory={(sid) => void acpSessions.loadEarlierHistory(sid)}
         onResetSession={acpSessions.resetSession}
         onOpenSettings={() => onOpenSettingsAt('agent')}
         onClose={() => {
