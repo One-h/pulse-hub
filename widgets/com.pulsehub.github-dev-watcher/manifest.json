@@ -42,7 +42,7 @@
     {
       "id": "gh-open-issues",
       "type": "http_poll",
-      "url": "https://api.github.com/repos/{{config:repoSlug}}/issues?state=open&per_page=8",
+      "url": "https://api.github.com/repos/{{config:repoSlug}}/issues?state=open&per_page=50",
       "method": "GET",
       "intervalSec": "{{config:pollIntervalSec}}",
       "topic": "dev.github.issues",

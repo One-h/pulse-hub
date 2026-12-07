@@ -45,20 +45,174 @@ function normalizePrList(rawList) {
     }));
 }
 
+const MANUAL_BLOCKED_LABELS = new Set(['blocked', 'on-hold']);
+const DEPENDENCY_LINE_RE =
+  /^\s*(?:>\s*)*(?:[-*+]\s+)?(?:\*\*|__)?(?:depends[\s-]+on|blocked[\s-]+by|前置依赖|依赖)(?:\*\*|__)?\s*[:：]\s*(?:\*\*|__)?(.*)$/i;
+
+function parseIssueDependsOn(body, selfNumber) {
+  if (typeof body !== 'string' || !body.trim()) return [];
+  const deps = new Set();
+  const lines = body.split(/\r?\n/);
+  let inCodeFence = false;
+  for (const line of lines) {
+    if (/^\s*(?:`{3,}|~{3,})/.test(line)) {
+      inCodeFence = !inCodeFence;
+      continue;
+    }
+    if (inCodeFence) continue;
+    const match = DEPENDENCY_LINE_RE.exec(line);
+    if (!match) continue;
+    const rest = match[1] || '';
+    const refRe = /#(\d+)\b/g;
+    let ref;
+    while ((ref = refRe.exec(rest)) !== null) {
+      const num = Number(ref[1]);
+      if (Number.isInteger(num) && num > 0 && num !== selfNumber) {
+        deps.add(num);
+      }
+    }
+  }
+  return Array.from(deps).sort((a, b) => a - b);
+}
+
+function hydrateIssue(iss) {
+  const number = Number(iss?.number) || 0;
+  const labels = Array.isArray(iss?.labels)
+    ? iss.labels
+        .map((l) => (typeof l === 'string' ? l : String(l?.name || '')))
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .slice(0, 6)
+    : [];
+  const dependsOn = Array.isArray(iss?.dependsOn)
+    ? Array.from(
+        new Set(
+          iss.dependsOn
+            .map((n) => Number(n))
+            .filter((n) => Number.isInteger(n) && n > 0 && n !== number),
+        ),
+      ).sort((a, b) => a - b)
+    : [];
+  const blockedBy = Array.isArray(iss?.blockedBy)
+    ? Array.from(
+        new Set(
+          iss.blockedBy
+            .map((n) => Number(n))
+            .filter((n) => Number.isInteger(n) && n > 0 && n !== number),
+        ),
+      ).sort((a, b) => a - b)
+    : [];
+  const manualBlocked =
+    Boolean(iss?.manualBlocked) ||
+    labels.some((l) => MANUAL_BLOCKED_LABELS.has(l.toLowerCase()));
+  const isBlocked =
+    typeof iss?.isBlocked === 'boolean'
+      ? iss.isBlocked || blockedBy.length > 0 || manualBlocked
+      : blockedBy.length > 0 || manualBlocked;
+  return {
+    number,
+    title: String(iss?.title || 'Untitled Issue'),
+    author: String(iss?.author || iss?.user?.login || 'user'),
+    labels,
+    comments: Number(iss?.comments) || 0,
+    dependsOn,
+    blockedBy,
+    manualBlocked,
+    isBlocked,
+  };
+}
+
 function normalizeIssueList(rawList) {
   if (!Array.isArray(rawList)) return [];
-  return rawList
-    .filter((item) => item && typeof item === 'object' && !item.pull_request)
-    .slice(0, 8)
-    .map((iss) => ({
-      number: Number(iss.number) || 0,
+  const rawIssues = rawList
+    .filter(
+      (item) =>
+        item &&
+        typeof item === 'object' &&
+        !item.pull_request &&
+        String(item.state || 'open').toLowerCase() !== 'closed',
+    )
+    .slice(0, 50);
+
+  const openIssueNumbers = new Set();
+  for (const iss of rawIssues) {
+    const num = Number(iss.number) || 0;
+    if (num > 0) openIssueNumbers.add(num);
+  }
+
+  const normalized = rawIssues.map((iss) => {
+    const number = Number(iss.number) || 0;
+    const rawLabels = Array.isArray(iss.labels)
+      ? iss.labels
+          .map((l) => (typeof l === 'string' ? l : String(l?.name || '')))
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : [];
+    const depSet = new Set(parseIssueDependsOn(iss.body, number));
+    if (Array.isArray(iss.dependsOn)) {
+      for (const dep of iss.dependsOn) {
+        const n = Number(dep);
+        if (Number.isInteger(n) && n > 0 && n !== number) {
+          depSet.add(n);
+        }
+      }
+    }
+    const dependsOn = Array.from(depSet).sort((a, b) => a - b);
+    const blockedBy = dependsOn.filter((dep) => openIssueNumbers.has(dep));
+    const manualBlocked =
+      Boolean(iss.manualBlocked) ||
+      rawLabels.some((l) => MANUAL_BLOCKED_LABELS.has(l.toLowerCase()));
+    const isBlocked = blockedBy.length > 0 || manualBlocked;
+    return {
+      number,
       title: String(iss.title || 'Untitled Issue'),
       author: String(iss.user?.login || iss.author || 'user'),
-      labels: Array.isArray(iss.labels)
-        ? iss.labels.map((l) => (typeof l === 'string' ? l : String(l?.name || ''))).filter(Boolean).slice(0, 2)
-        : [],
+      labels: rawLabels.slice(0, 6),
       comments: Number(iss.comments) || 0,
-    }));
+      dependsOn,
+      blockedBy,
+      manualBlocked,
+      isBlocked,
+    };
+  });
+
+  normalized.sort((a, b) => Number(a.isBlocked) - Number(b.isBlocked));
+  return normalized;
+}
+
+function issueStatusMeta(iss, isZh) {
+  if (Array.isArray(iss.blockedBy) && iss.blockedBy.length > 0) {
+    const shown = iss.blockedBy
+      .slice(0, 2)
+      .map((n) => '#' + n)
+      .join(', ');
+    const suffix = iss.blockedBy.length > 2 ? '…' : '';
+    return {
+      text: isZh ? `等 ${shown}${suffix}` : `Waits ${shown}${suffix}`,
+      tone: 'warning',
+    };
+  }
+  if (iss.manualBlocked) {
+    return {
+      text: isZh ? '已阻塞' : 'Blocked',
+      tone: 'warning',
+    };
+  }
+  if (Array.isArray(iss.dependsOn) && iss.dependsOn.length > 0) {
+    return {
+      text: isZh ? '已解锁' : 'Unblocked',
+      tone: 'success',
+    };
+  }
+  const primaryLabel = Array.isArray(iss.labels)
+    ? iss.labels.find((l) => !MANUAL_BLOCKED_LABELS.has(String(l).toLowerCase())) || iss.labels[0]
+    : '';
+  const isBug =
+    Array.isArray(iss.labels) && iss.labels.some((l) => String(l).toLowerCase() === 'bug');
+  return {
+    text: primaryLabel || (isZh ? '可派发' : 'Ready'),
+    tone: isBug ? 'danger' : 'accent',
+  };
 }
 
 function normalizeRunList(raw) {
@@ -116,7 +270,7 @@ export function onEvent(event, state, config, meta = {}) {
   let forks = typeof state?.forks === 'number' ? state.forks : 0;
   let defaultBranch = typeof state?.defaultBranch === 'string' ? state.defaultBranch : 'main';
   let prs = Array.isArray(state?.prs) ? state.prs : [];
-  let issues = Array.isArray(state?.issues) ? state.issues : [];
+  let issues = Array.isArray(state?.issues) ? state.issues.map(hydrateIssue) : [];
   let runs = Array.isArray(state?.runs) ? state.runs : [];
   let activityLog = Array.isArray(state?.activityLog) ? state.activityLog.slice(0, 6) : [];
   let aiReview = typeof state?.aiReview === 'string' ? state.aiReview : '';
@@ -166,6 +320,8 @@ export function onEvent(event, state, config, meta = {}) {
   const prRiskCount = enrichedPrs.filter((pr) => pr.hasConflict || pr.ciStatus === 'failure').length;
   const passingRuns = runs.filter((r) => r.conclusion === 'success').length;
   const ciPassRate = runs.length > 0 ? Math.round((passingRuns / runs.length) * 100) : 100;
+  const readyIssueCount = issues.filter((iss) => !iss.isBlocked).length;
+  const blockedIssueCount = issues.filter((iss) => iss.isBlocked).length;
 
   if (activityLog.length === 0) {
     activityLog = runs.slice(0, 4).map((r) => ({
@@ -189,10 +345,22 @@ export function onEvent(event, state, config, meta = {}) {
     },
     {
       id: 'chk-triage',
-      label: isZh ? '分拣最新 Open Issue 并补充标签' : 'Triage new open issues and add labels',
+      label:
+        blockedIssueCount > 0
+          ? isZh
+            ? '优先派发就绪 Issue 并跟进阻塞依赖'
+            : 'Dispatch ready issues and track blocked dependencies'
+          : isZh
+            ? '分拣最新 Open Issue 并补充标签'
+            : 'Triage new open issues and add labels',
       checked: checkedMap['chk-triage'] ?? false,
-      meta: `${issues.length}`,
-      tone: 'accent',
+      meta:
+        issues.length > 0
+          ? isZh
+            ? `${readyIssueCount}/${issues.length} 可派发`
+            : `${readyIssueCount}/${issues.length} ready`
+          : '0',
+      tone: blockedIssueCount > 0 && readyIssueCount === 0 ? 'warning' : 'accent',
     },
     {
       id: 'chk-release',
@@ -287,21 +455,24 @@ export function onEvent(event, state, config, meta = {}) {
           id: 'gh-issues-table',
           compact: true,
           columns: [
-            { key: 'num', label: '#', align: 'left' },
+            { key: 'num', label: '#', align: 'left', width: '54px' },
             { key: 'title', label: isZh ? '问题标题' : 'Issue', align: 'left' },
-            { key: 'tag', label: isZh ? '标签' : 'Label', align: 'right' },
+            { key: 'tag', label: isZh ? '状态' : 'Status', align: 'right', width: '116px' },
           ],
           rows:
             issues.length > 0
-              ? issues.slice(0, 5).map((iss) => ({
-                  num: '#' + iss.number,
-                  title: iss.title,
-                  tag: {
-                    text: iss.labels[0] || (isZh ? '待分类' : 'open'),
-                    tone: iss.labels.includes('bug') ? 'danger' : 'accent',
-                    badge: true,
-                  },
-                }))
+              ? issues.slice(0, 5).map((iss) => {
+                  const st = issueStatusMeta(iss, isZh);
+                  return {
+                    num: '#' + iss.number,
+                    title: iss.title,
+                    tag: {
+                      text: st.text,
+                      tone: st.tone,
+                      badge: true,
+                    },
+                  };
+                })
               : [
                   {
                     num: '—',
@@ -378,8 +549,13 @@ export function onEvent(event, state, config, meta = {}) {
           id: 'gh-kpi-issues',
           label: isZh ? '未闭 Issue' : 'OPEN ISSUES',
           value: issues.length,
-          tone: issues.length > 0 ? 'accent' : 'success',
-          hint: `★ ${stars}`,
+          tone: blockedIssueCount > 0 ? 'warning' : issues.length > 0 ? 'accent' : 'success',
+          hint:
+            blockedIssueCount > 0
+              ? isZh
+                ? `${readyIssueCount} 可派发 · ${blockedIssueCount} 等依赖`
+                : `${readyIssueCount} ready · ${blockedIssueCount} blocked`
+              : `★ ${stars}`,
         },
         {
           type: 'kpi',
@@ -430,6 +606,8 @@ export function onEvent(event, state, config, meta = {}) {
     defaultBranch,
     prs: enrichedPrs,
     issues,
+    readyIssueCount,
+    blockedIssueCount,
     runs,
     ciFailedCount,
     conflictCount,
@@ -443,12 +621,40 @@ export function onEvent(event, state, config, meta = {}) {
 }
 
 export function toContext(state = {}, config = {}) {
+  const rawIssues = Array.isArray(state?.issues) ? state.issues.map(hydrateIssue) : [];
+  const readyList = rawIssues.filter((iss) => !iss.isBlocked);
+  const blockedList = rawIssues.filter((iss) => iss.isBlocked);
+  const readyIssueCount =
+    rawIssues.length === 0 && typeof state?.readyIssueCount === 'number'
+      ? state.readyIssueCount
+      : readyList.length;
+  const blockedIssueCount =
+    rawIssues.length === 0 && typeof state?.blockedIssueCount === 'number'
+      ? state.blockedIssueCount
+      : blockedList.length;
+
   return {
     repoSlug: config?.repoSlug || state?.repoSlug || 'One-h/pulse-hub',
     defaultBranch: state?.defaultBranch || 'main',
     stars: typeof state?.stars === 'number' ? state.stars : 0,
     openPrs: Array.isArray(state?.prs) ? state.prs.slice(0, 6) : [],
-    openIssues: Array.isArray(state?.issues) ? state.issues.slice(0, 6) : [],
+    openIssues: rawIssues.slice(0, 12),
+    readyIssueCount,
+    blockedIssueCount,
+    readyIssues: readyList.slice(0, 20).map((iss) => ({
+      number: iss.number,
+      title: iss.title,
+      dependsOn: iss.dependsOn,
+      labels: iss.labels,
+    })),
+    blockedIssues: blockedList.slice(0, 20).map((iss) => ({
+      number: iss.number,
+      title: iss.title,
+      dependsOn: iss.dependsOn,
+      blockedBy: iss.blockedBy,
+      manualBlocked: iss.manualBlocked,
+      labels: iss.labels,
+    })),
     recentRuns: Array.isArray(state?.runs) ? state.runs.slice(0, 5) : [],
     ciFailedCount: typeof state?.ciFailedCount === 'number' ? state.ciFailedCount : 0,
     conflictCount: typeof state?.conflictCount === 'number' ? state.conflictCount : 0,
