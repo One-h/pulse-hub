@@ -118,6 +118,9 @@
   git tag v0.1.0 && git push origin v0.1.0
   ```
   工作流会自动构建全部平台安装包、生成 `SHA256SUMS.txt` 并发布/更新对应 GitHub Release（附未签名构建的 macOS Gatekeeper / Windows SmartScreen 安装提示）。
+- **Release 编译缓存预热（`release-cache-warm.yml`）**：
+  - 独立工作流 [`.github/workflows/release-cache-warm.yml`](./.github/workflows/release-cache-warm.yml) 会在 `Cargo.lock`、`Cargo.toml`、`crates/*/Cargo.toml`、`src-tauri/Cargo.toml` 或工作流自身变更合入 `main` 时（也支持手动 `workflow_dispatch`）后台预热三端 `--release` 依赖编译缓存及对应平台 pnpm 缓存并写入 `refs/heads/main`；不阻塞 PR CI、不在普通前端改动时触发，也不打包安装包或发布 Release。
+  - 正式 `v*` 标签构建时，`release.yml` 直接读取 `refs/heads/main` 的预热缓存，并通过 `save-if` 禁止向一次性 `refs/tags/v*` 上传死缓存；普通发版步骤不变，首次大依赖变更合入 `main` 后会自动在后台完成预热（必要时也可手动运行 `gh workflow run release-cache-warm.yml`）。
 - **可选签名 Secrets（未配置时默认产出可用未签名安装包）**：
   - macOS：`APPLE_CERTIFICATE`、`APPLE_CERTIFICATE_PASSWORD`、`APPLE_SIGNING_IDENTITY`（及公证变量 `APPLE_ID` / `APPLE_PASSWORD` / `APPLE_TEAM_ID` 或 `APPLE_API_KEY` / `APPLE_API_ISSUER`）
   - Windows：`WINDOWS_CERTIFICATE`（Base64 `.pfx`）、`WINDOWS_CERTIFICATE_PASSWORD`（及可选 `WINDOWS_CERTIFICATE_THUMBPRINT`、`WINDOWS_TIMESTAMP_URL`）
