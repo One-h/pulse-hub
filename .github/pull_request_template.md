@@ -15,17 +15,20 @@
 
 <!--
 严禁将临时 PR 验收截图、GIF 或录屏提交进代码分支或 main！
-请使用以下任一方式附带视觉证据：
-1. GitHub 网页端直接拖拽图片/视频至本区域（由 GitHub user-attachments 托管）。
-2. Agent / CLI 先按 `issue-<id>-<desc>.png`（或 .gif/.mp4）命名上传至 pr-evidence Release：
-   gh release upload pr-evidence issue-<id>-<desc>.png --repo One-h/pulse-hub --clobber
-   再在下方内联引用：
-   ![desc](https://github.com/One-h/pulse-hub/releases/download/pr-evidence/issue-<id>-<desc>.png)
+请使用以下任一方式附带视觉证据（均由 GitHub user-attachments 托管，不进入 Git 历史）：
+1. Agent / CLI（需 gh v2.106+）：先输出至已忽略目录（如 ./test-results/issue-<id>-<desc>.png），使用原生 --attach 上传；
+   若正文（--body / --body-file）中已引用对应相对路径（如 ![说明](./test-results/issue-<id>-<desc>.png)），gh 会自动重写为 user-attachments 托管链接（单次最多 50 个附件）；未在正文引用的附件会自动追加至末尾。
+   # 创建 PR 时直接附带截图/视频（正文内引用 ./test-results/xxx.png 会自动重写）
+   gh pr create --body-file pr.md --attach './test-results/issue-<id>-<desc>.png#说明'
+   # 或给已有 PR 补充截图
+   gh pr edit <pr-number> --attach './test-results/issue-<id>-<desc>.png#说明'
+   gh pr comment <pr-number> --attach './test-results/issue-<id>-<desc>.png#说明'
+2. GitHub 网页端直接拖拽图片/视频至本区域（由 GitHub user-attachments 托管）。
 若为纯后端 / 协议 / 文档 PR，请说明并附测试或检查输出。
 -->
 
 - [ ] 已附带真实截图 / GIF / 录屏（或明确标注「纯后端/文档变更，无 UI 改动」）
-- [ ] 未将临时验收截图 / GIF / 录屏提交进代码分支或 `main`（已托管于 `pr-evidence` Release 或 GitHub `user-attachments`）
+- [ ] 未将临时验收截图 / GIF / 录屏提交进代码分支或 `main`（已通过 `gh pr --attach` 或网页拖拽托管于 GitHub `user-attachments`）
 
 ---
 

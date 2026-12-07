@@ -20,8 +20,11 @@ Options:
   --allow-errors        Do not exit non-zero if console/page errors occur
   --help                Show this help
 
-Upload captured evidence to the pr-evidence Release (never commit to git):
-  gh release upload pr-evidence <filename> --repo One-h/pulse-hub --clobber
+Attach captured evidence to a PR with native gh --attach (requires gh v2.106+; never commit to git;
+relative references like ![alt](./test-results/issue-25-overview.png) in --body-file are rewritten to user-attachments URLs):
+  gh pr create --body-file pr.md --attach './test-results/issue-25-overview.png#Overview'
+  gh pr edit <pr-number> --attach './test-results/issue-25-overview.png#Overview'
+  gh pr comment <pr-number> --attach './test-results/issue-25-overview.png#Overview'
 `;
 
 function parseArgs(argv) {
