@@ -103,6 +103,7 @@ export const WidgetGallery: React.FC<WidgetGalleryProps> = ({
       <div
         key={entry.id}
         data-widget-gallery-card={isDevMode ? entry.id : undefined}
+        data-catalog-slug={entry.id.replace(/^com\.pulsehub\./, '')}
         data-widget-category={entry.category}
         className={`gallery-card ${isInstalled ? 'gallery-card-installed' : ''}`}
       >

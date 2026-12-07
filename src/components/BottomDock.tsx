@@ -542,7 +542,12 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                         const isBusy = galleryBusyId === entry.id || galleryBusyId === '__all__';
 
                         return (
-                          <div key={entry.id} className="canvas-popover-row">
+                          <div
+                            key={entry.id}
+                            className="canvas-popover-row"
+                            data-catalog-slug={entry.id.replace(/^com\.pulsehub\./, '')}
+                            data-catalog-category={entry.category}
+                          >
                             <div className="canvas-popover-meta">
                               <span className="canvas-popover-name">{entry.title}</span>
                               <span

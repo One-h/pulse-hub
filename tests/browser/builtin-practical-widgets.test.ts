@@ -4,6 +4,8 @@ import { describe, expect } from 'vitest';
 import { browserIt } from '../helpers/browserTestHarness';
 import { sleep, withHeadlessPage, withViteTestServer } from '../helpers/headlessChrome';
 
+const CJK_RE = /[\u4e00-\u9fff]/;
+
 async function capturePng(
   cdp: { send<T = Record<string, unknown>>(method: string, params?: Record<string, unknown>): Promise<T> },
   filePath: string,
@@ -15,7 +17,7 @@ async function capturePng(
 
 describe('L3: Built-in Practical Widget Library & Scenario Grouping Browser E2E (Issue #162)', () => {
   browserIt(
-    'displays scenario-grouped gallery and dock catalog, filters categories, and renders new practical widgets with 0 console errors',
+    'displays scenario-grouped gallery and dock catalog across en-US and zh-CN, filters categories, and renders new practical widgets with 0 console errors',
     async () => {
       const captureEvidence = process.env.PULSE_HUB_CAPTURE_EVIDENCE === '1';
 
@@ -24,16 +26,15 @@ describe('L3: Built-in Practical Widget Library & Scenario Grouping Browser E2E 
           async (page) => {
             await page.navigate(baseUrl, { waitAfterLoadMs: 800 });
 
-            // Ensure zh-CN locale for consistent Chinese UI verification
-            await page.evalJson(`(() => {
-              localStorage.setItem('pulse-hub:locale', 'zh-CN');
-              return true;
-            })()`);
-            await page.reload({ waitAfterLoadMs: 800 });
-
-            // 1. Open Settings -> WidgetGallery and verify 3 scenario groups + filter chips
+            // 1. Open Settings -> Appearance and verify explicit en-US locale first (matches Ubuntu CI Chrome)
             await page.evalJson(`(() => {
               document.querySelector('[data-testid="hud-settings-trigger"]')?.click();
+              return true;
+            })()`);
+            await sleep(180);
+
+            await page.evalJson(`(() => {
+              document.querySelector('[data-testid="locale-option-en-US"]')?.click();
               return true;
             })()`);
             await sleep(180);
@@ -44,7 +45,49 @@ describe('L3: Built-in Practical Widget Library & Scenario Grouping Browser E2E 
             })()`);
             await sleep(220);
 
-            const galleryCheck = await page.evalJson<{
+            const galleryEnCheck = await page.evalJson<{
+              sections: string[];
+              cardCount: number;
+              hasJargon: boolean;
+              text: string;
+            }>(`(() => {
+              const root = document.querySelector('[data-testid="widget-gallery"]');
+              const sections = Array.from(root?.querySelectorAll('[data-gallery-category-section]') ?? []).map(
+                (el) => el.getAttribute('data-gallery-category-section') || '',
+              );
+              const cards = root?.querySelectorAll('.gallery-card') ?? [];
+              const text = root?.textContent ?? '';
+              const hasJargon = ['local_command', 'http_poll', 'html-sandbox', 'canvas-worker', 'com.pulsehub.'].some((j) =>
+                text.includes(j),
+              );
+              return { sections, cardCount: cards.length, hasJargon, text };
+            })()`);
+
+            expect(galleryEnCheck.sections).toEqual(['dev', 'monitoring', 'productivity']);
+            expect(galleryEnCheck.cardCount).toBe(18);
+            expect(galleryEnCheck.hasJargon).toBe(false);
+            expect(galleryEnCheck.text).not.toMatch(CJK_RE);
+
+            // Switch live to zh-CN and verify grouped gallery renders cleanly with zero jargon
+            await page.evalJson(`(() => {
+              document.querySelector('[data-testid="settings-tab-appearance"]')?.click();
+              return true;
+            })()`);
+            await sleep(150);
+
+            await page.evalJson(`(() => {
+              document.querySelector('[data-testid="locale-option-zh-CN"]')?.click();
+              return true;
+            })()`);
+            await sleep(180);
+
+            await page.evalJson(`(() => {
+              document.querySelector('[data-testid="settings-tab-examples"]')?.click();
+              return true;
+            })()`);
+            await sleep(220);
+
+            const galleryZhCheck = await page.evalJson<{
               sections: string[];
               cardCount: number;
               hasJargon: boolean;
@@ -61,9 +104,9 @@ describe('L3: Built-in Practical Widget Library & Scenario Grouping Browser E2E 
               return { sections, cardCount: cards.length, hasJargon };
             })()`);
 
-            expect(galleryCheck.sections).toEqual(['dev', 'monitoring', 'productivity']);
-            expect(galleryCheck.cardCount).toBe(18);
-            expect(galleryCheck.hasJargon).toBe(false);
+            expect(galleryZhCheck.sections).toEqual(['dev', 'monitoring', 'productivity']);
+            expect(galleryZhCheck.cardCount).toBe(18);
+            expect(galleryZhCheck.hasJargon).toBe(false);
 
             if (captureEvidence) {
               await capturePng(
@@ -72,7 +115,7 @@ describe('L3: Built-in Practical Widget Library & Scenario Grouping Browser E2E 
               );
             }
 
-            // Test clicking "监控与告警" filter chip
+            // Test clicking monitoring category filter chip via locale-independent attribute
             await page.evalJson(`(() => {
               document.querySelector('[data-gallery-category-filter="monitoring"]')?.click();
               return true;
@@ -83,6 +126,20 @@ describe('L3: Built-in Practical Widget Library & Scenario Grouping Browser E2E 
             );
             expect(filteredSections).toEqual(['monitoring']);
 
+            // Switch back to en-US before testing BottomDock installation so we prove locale-independence end-to-end
+            if (!captureEvidence) {
+              await page.evalJson(`(() => {
+                document.querySelector('[data-testid="settings-tab-appearance"]')?.click();
+                return true;
+              })()`);
+              await sleep(120);
+              await page.evalJson(`(() => {
+                document.querySelector('[data-testid="locale-option-en-US"]')?.click();
+                return true;
+              })()`);
+              await sleep(150);
+            }
+
             // Close Settings modal
             await page.evalJson(`(() => {
               document.querySelector('.modal-card-settings .icon-btn')?.click();
@@ -90,7 +147,7 @@ describe('L3: Built-in Practical Widget Library & Scenario Grouping Browser E2E 
             })()`);
             await sleep(150);
 
-            // 2. Open BottomDock "+ 添加卡片" and verify 3 scenario groups
+            // 2. Open BottomDock "+ Add Card" and verify 3 scenario groups
             await page.evalJson(`(() => {
               document.querySelector('[data-testid="dock-add-card-btn"]')?.click();
               return true;
@@ -109,28 +166,28 @@ describe('L3: Built-in Practical Widget Library & Scenario Grouping Browser E2E 
               );
             }
 
-            // 3. Install representative new practical widgets across all 3 categories & renderers
-            const widgetsToInstall = [
-              '本机端口监听',
-              'GitHub 研发巡检',
-              '磁盘与电池',
-              '接口存活监控',
-              '快捷指令台',
-              '多时区与倒计时',
+            // 3. Install representative new practical widgets using locale-independent data-catalog-slug selectors
+            const slugsToInstall = [
+              'dev-ports',
+              'github-dev-watcher',
+              'disk-power',
+              'endpoint-uptime',
+              'action-deck',
+              'world-clock',
             ];
-            for (const title of widgetsToInstall) {
+            for (const slug of slugsToInstall) {
               const clicked = await page.evalJson<boolean>(`(() => {
-                const rows = Array.from(document.querySelectorAll('.canvas-popover-row'));
-                const btn = rows.find((el) => el.textContent?.includes(${JSON.stringify(title)}))?.querySelector('button');
+                const row = document.querySelector('.add-card-popover [data-catalog-slug="' + ${JSON.stringify(slug)} + '"]');
+                const btn = row?.querySelector('button');
                 if (!btn) return false;
                 btn.click();
                 return true;
               })()`);
-              expect(clicked, `failed to install ${title}`).toBe(true);
+              expect(clicked, `failed to install widget slug ${slug}`).toBe(true);
               await sleep(160);
             }
 
-            // Close add-card popover and auto-layout + fit-to-view so every new card is cleanly visible
+            // Close add-card popover and fit-to-view so every new card is cleanly visible
             await page.evalJson(`(() => {
               document.querySelector('.add-card-popover .icon-btn')?.click();
               return true;
