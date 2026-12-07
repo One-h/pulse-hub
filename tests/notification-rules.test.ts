@@ -17,6 +17,7 @@ import {
 import { HybridCanvas } from '../src/components/HybridCanvas';
 import { SettingsModal } from '../src/components/SettingsModal';
 import { WidgetConfigModal } from '../src/components/WidgetConfigModal';
+import { dispatchHubSystemEvent } from '../src/hooks/useBusEvents';
 import { I18nProvider } from '../src/i18n';
 import type {
   AcpRoutingHistoryEntry,
@@ -527,5 +528,51 @@ describe('L1: Notification Rule Engine Helpers, Presets & UI State Sync', () => 
         value: prevWindow,
       });
     }
+  });
+
+  it('refreshes notification rules immediately on hub.notification.rules.updated bus sync events', async () => {
+    const refreshNotificationData = vi.fn().mockResolvedValue(undefined);
+    const loadCanvases = vi.fn().mockResolvedValue(undefined);
+    const loadWidgets = vi.fn().mockResolvedValue(undefined);
+    const loadAcpSessions = vi.fn().mockResolvedValue(undefined);
+    const applyHitlSnapshot = vi.fn();
+
+    const handled = await dispatchHubSystemEvent(
+      {
+        topic: 'hub.notification.rules.updated',
+        payload: { action: 'upsert', ruleId: 'rule-123' },
+        ts: 1765000000000,
+        source: 'mcp:rule_upsert',
+      },
+      {
+        applyHitlSnapshot,
+        loadCanvases,
+        loadWidgets,
+        loadAcpSessions,
+        refreshNotificationData,
+      },
+    );
+
+    expect(handled).toBe(true);
+    expect(refreshNotificationData).toHaveBeenCalledTimes(1);
+    expect(loadWidgets).not.toHaveBeenCalled();
+
+    const regularHandled = await dispatchHubSystemEvent(
+      {
+        topic: 'system.pulse',
+        payload: { cpuPercent: 45 },
+        ts: 1765000001000,
+        source: 'system:pulse',
+      },
+      {
+        applyHitlSnapshot,
+        loadCanvases,
+        loadWidgets,
+        loadAcpSessions,
+        refreshNotificationData,
+      },
+    );
+    expect(regularHandled).toBe(false);
+    expect(refreshNotificationData).toHaveBeenCalledTimes(1);
   });
 });

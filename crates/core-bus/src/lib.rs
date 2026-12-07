@@ -18,6 +18,7 @@ pub use agent_monitor::{
 pub use bus::{
     effective_poll_interval, ActionExecutionResult, AiActionBackfillOutcome, EventBus,
     SandboxContextBroker, SandboxVerifyBroker, TopicSummary, HUB_NOTIFICATION_ROUTED_TOPIC,
+    HUB_NOTIFICATION_RULES_UPDATED_TOPIC,
 };
 pub use error::BusError;
 pub use hitl::HitlCoordinator;

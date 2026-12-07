@@ -1,6 +1,7 @@
 mod tools_acp;
 mod tools_canvas;
 mod tools_hitl;
+mod tools_rule;
 mod tools_widget;
 
 use crate::acp::{AcpError, AcpSessionPool};
@@ -241,6 +242,7 @@ impl McpServer {
         defs.push(Self::acp_spawn_tool_definition());
         defs.push(Self::acp_send_tool_definition());
         defs.push(Self::acp_cancel_tool_definition());
+        defs.extend(Self::rule_tool_definitions());
         Value::Array(defs)
     }
 
@@ -346,6 +348,9 @@ impl McpServer {
             "acp.spawn" => self.tool_acp_spawn(args).await,
             "acp.send" => self.tool_acp_send(args).await,
             "acp.cancel" => self.tool_acp_cancel(args).await,
+            "rule_list" | "rule.list" => self.tool_rule_list(args),
+            "rule_upsert" | "rule.upsert" => self.tool_rule_upsert(args),
+            "rule_delete" | "rule.delete" => self.tool_rule_delete(args),
             other => Err(McpError::InvalidParams(format!("unknown tool '{other}'"))),
         }
     }
