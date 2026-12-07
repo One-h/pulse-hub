@@ -1,0 +1,460 @@
+use super::EventBus;
+use crate::agent_monitor::{
+    collect_agent_snapshot, collect_process_snapshot, AgentMonitorRegistry, AgentMonitorSnapshot,
+    ProbeRoots,
+};
+use crate::error::BusError;
+use serde_json::{json, Map, Value};
+use std::time::Duration;
+use sysinfo::System;
+use tokio::task::JoinHandle;
+use tracing::{debug, info, warn};
+use widget_pkg::{
+    is_secret_config_field, parse_template_tokens, resolve_source_interval_sec, resolve_source_url,
+    ArtifactLiveStatus, DataSourceSpec, TemplateToken, WidgetPackage,
+    MIN_AGENT_MONITOR_INTERVAL_MS,
+};
+
+const HIDDEN_THROTTLE_MULTIPLIER: u32 = 4;
+
+/// Compute the effective poll interval: throttles non-high-priority sources 4x when hidden in tray.
+pub fn effective_poll_interval(
+    base_interval: Duration,
+    window_hidden: bool,
+    priority: Option<&str>,
+) -> Duration {
+    let is_high = priority == Some("high");
+    if window_hidden && !is_high {
+        base_interval * HIDDEN_THROTTLE_MULTIPLIER
+    } else {
+        base_interval
+    }
+}
+
+impl EventBus {
+    pub fn set_agent_probe_roots_for_test(&self, roots: Option<ProbeRoots>) {
+        if let Ok(mut guard) = self.probe_roots_override.write() {
+            *guard = roots;
+        }
+    }
+
+    pub fn collect_agent_monitor_snapshot(
+        &self,
+        engines: &[String],
+        stale_ttl_sec: Option<u64>,
+    ) -> AgentMonitorSnapshot {
+        let custom_roots = self
+            .probe_roots_override
+            .read()
+            .ok()
+            .and_then(|g| g.clone());
+        let (roots, procs) = match custom_roots {
+            Some(r) => (r, Default::default()),
+            None => (ProbeRoots::detect_from_system(), collect_process_snapshot()),
+        };
+        let now_ms = Self::now_ms();
+        if let Ok(mut reg) = self.agent_registry.write() {
+            collect_agent_snapshot(&mut reg, engines, stale_ttl_sec, &roots, &procs, now_ms)
+        } else {
+            let mut empty = AgentMonitorRegistry::default();
+            collect_agent_snapshot(&mut empty, engines, stale_ttl_sec, &roots, &procs, now_ms)
+        }
+    }
+
+    pub(super) async fn sleep_for_poll(&self, base_interval: Duration, priority: Option<&str>) {
+        self.sleep_for_poll_with_pause(base_interval, priority, false)
+            .await;
+    }
+
+    pub(super) async fn sleep_for_poll_with_pause(
+        &self,
+        base_interval: Duration,
+        priority: Option<&str>,
+        pause_when_hidden: bool,
+    ) {
+        if pause_when_hidden && priority != Some("high") {
+            if self.is_window_hidden() {
+                while self.is_window_hidden() {
+                    self.visibility_notify.notified().await;
+                }
+                return;
+            }
+            tokio::select! {
+                _ = tokio::time::sleep(base_interval) => {},
+                _ = self.visibility_notify.notified() => {},
+            }
+            while self.is_window_hidden() {
+                self.visibility_notify.notified().await;
+            }
+            return;
+        }
+        let interval = effective_poll_interval(base_interval, self.is_window_hidden(), priority);
+        if self.is_window_hidden() && priority != Some("high") {
+            tokio::select! {
+                _ = tokio::time::sleep(interval) => {},
+                _ = self.visibility_notify.notified() => {},
+            }
+        } else {
+            tokio::time::sleep(interval).await;
+        }
+    }
+
+    /// Register or refresh all declarative `http_poll`, `system_metrics`, and `local_command` sources for a widget.
+    pub fn schedule_widget_sources(&self, pkg: &WidgetPackage) -> Result<(), BusError> {
+        pkg.validate()?;
+        // Defense in depth: never start background sources for static or pending_approval artifacts.
+        if pkg
+            .manifest
+            .artifact
+            .as_ref()
+            .is_some_and(|a| a.live_status != ArtifactLiveStatus::Active)
+        {
+            self.stop_widget_sources(&pkg.manifest.id);
+            return Ok(());
+        }
+        let pause_when_hidden = pkg.manifest.artifact.is_some();
+        if !pkg.manifest.sources.is_empty() {
+            let _ = self.resolve_runtime_handle()?;
+        }
+        self.stop_widget_sources(&pkg.manifest.id);
+
+        let effective_config = self.load_effective_config(pkg)?;
+        let missing_required = self.has_missing_required_config(pkg, &effective_config)?;
+        if !missing_required.is_empty() {
+            info!(
+                widget_id = %pkg.manifest.id,
+                missing = ?missing_required,
+                "widget has unconfigured required fields; data sources paused until setup completes"
+            );
+            return Ok(());
+        }
+
+        let mut handles = Vec::new();
+        for src in &pkg.manifest.sources {
+            let maybe_handle = match src.source_type.as_str() {
+                "http_poll" => {
+                    self.spawn_http_poll_source(pkg, src, &effective_config, pause_when_hidden)?
+                }
+                "system_metrics" => {
+                    self.spawn_system_metrics_source(pkg, src, &effective_config)?
+                }
+                "local_command" => {
+                    self.spawn_local_command_source(pkg, src, &effective_config, pause_when_hidden)?
+                }
+                "agent_monitor" => self.spawn_agent_monitor_source(pkg, src, &effective_config)?,
+                _ => None,
+            };
+            if let Some(handle) = maybe_handle {
+                handles.push(handle);
+            }
+        }
+
+        if let Ok(mut guard) = self.poll_handles.write() {
+            guard.insert(pkg.manifest.id.clone(), handles);
+        }
+        Ok(())
+    }
+
+    pub(super) fn resolve_source_interval(
+        pkg: &WidgetPackage,
+        src: &DataSourceSpec,
+        effective_config: &Map<String, Value>,
+    ) -> Option<u64> {
+        match resolve_source_interval_sec(
+            &src.interval_sec,
+            &pkg.manifest.config_schema,
+            effective_config,
+        ) {
+            Ok(secs) => Some(secs.max(1)),
+            Err(err) => {
+                warn!(
+                    widget_id = %pkg.manifest.id,
+                    source_id = %src.id,
+                    error = %err,
+                    "skipping source because intervalSec template could not be resolved"
+                );
+                None
+            }
+        }
+    }
+
+    fn check_http_poll_headers(
+        &self,
+        widget_id: &str,
+        source: &DataSourceSpec,
+        config_schema: &Value,
+        config_snapshot: &Map<String, Value>,
+    ) -> Result<bool, BusError> {
+        for hdr_val in source.headers.values() {
+            let tokens = match parse_template_tokens(hdr_val) {
+                Ok(tokens) => tokens,
+                Err(err) => {
+                    warn!(widget_id = %widget_id, source_id = %source.id, error = %err, "invalid header template");
+                    return Ok(false);
+                }
+            };
+            for tok in tokens {
+                match tok {
+                    TemplateToken::Config(k) => {
+                        if !config_snapshot.contains_key(&k) {
+                            warn!(
+                                widget_id = %widget_id,
+                                source_id = %source.id,
+                                config_key = %k,
+                                "skipping http_poll source due to missing header config key"
+                            );
+                            return Ok(false);
+                        }
+                        if is_secret_config_field(config_schema, &k) {
+                            let secret_name = config_snapshot
+                                .get(&k)
+                                .and_then(Value::as_str)
+                                .map(str::trim)
+                                .unwrap_or_default();
+                            if secret_name.is_empty()
+                                || self.proxy.secrets().get_secret(secret_name)?.is_none()
+                            {
+                                warn!(
+                                    widget_id = %widget_id,
+                                    source_id = %source.id,
+                                    config_key = %k,
+                                    "skipping http_poll source because bound secret is not present"
+                                );
+                                return Ok(false);
+                            }
+                        }
+                    }
+                    TemplateToken::SecretFromConfig(k) => {
+                        let secret_name = config_snapshot
+                            .get(&k)
+                            .and_then(Value::as_str)
+                            .map(str::trim)
+                            .unwrap_or_default();
+                        if secret_name.is_empty()
+                            || self.proxy.secrets().get_secret(secret_name)?.is_none()
+                        {
+                            warn!(
+                                widget_id = %widget_id,
+                                source_id = %source.id,
+                                config_key = %k,
+                                "skipping http_poll source because nested secret config is missing"
+                            );
+                            return Ok(false);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        Ok(true)
+    }
+
+    fn spawn_http_poll_source(
+        &self,
+        pkg: &WidgetPackage,
+        src: &DataSourceSpec,
+        effective_config: &Map<String, Value>,
+        pause_when_hidden: bool,
+    ) -> Result<Option<JoinHandle<()>>, BusError> {
+        let Some(interval_secs) = Self::resolve_source_interval(pkg, src, effective_config) else {
+            return Ok(None);
+        };
+        let widget_id = pkg.manifest.id.clone();
+        let source = src.clone();
+        let permissions = pkg.manifest.permissions.clone();
+        let config_schema = pkg.manifest.config_schema.clone();
+        let config_snapshot = effective_config.clone();
+
+        if let Err(err) =
+            resolve_source_url(&source.url, &permissions, &config_schema, &config_snapshot)
+        {
+            warn!(
+                widget_id = %widget_id,
+                source_id = %source.id,
+                error = %err,
+                "skipping http_poll source due to unresolved or disallowed URL config"
+            );
+            return Ok(None);
+        }
+
+        if !self.check_http_poll_headers(&widget_id, &source, &config_schema, &config_snapshot)? {
+            return Ok(None);
+        }
+
+        let bus = self.clone();
+        let handle = self.spawn_source(async move {
+            let base_interval = Duration::from_secs(interval_secs);
+            loop {
+                match bus
+                    .proxy
+                    .fetch_json_with_config(
+                        &source.url,
+                        &source.method,
+                        &source.headers,
+                        None,
+                        &permissions,
+                        &config_schema,
+                        &config_snapshot,
+                    )
+                    .await
+                {
+                    Ok(payload) => {
+                        debug!(widget_id = %widget_id, source_id = %source.id, topic = %source.topic, "pull source succeeded");
+                        bus.publish(
+                            source.topic.clone(),
+                            payload,
+                            format!("pull:{}:{}", widget_id, source.id),
+                        );
+                    }
+                    Err(err) => {
+                        warn!(widget_id = %widget_id, source_id = %source.id, error = %err, "pull source failed");
+                    }
+                }
+
+                bus.sleep_for_poll_with_pause(
+                    base_interval,
+                    source.priority.as_deref(),
+                    pause_when_hidden,
+                )
+                .await;
+            }
+        })?;
+        Ok(Some(handle))
+    }
+
+    fn spawn_system_metrics_source(
+        &self,
+        pkg: &WidgetPackage,
+        src: &DataSourceSpec,
+        effective_config: &Map<String, Value>,
+    ) -> Result<Option<JoinHandle<()>>, BusError> {
+        let Some(interval_secs) = Self::resolve_source_interval(pkg, src, effective_config) else {
+            return Ok(None);
+        };
+        let bus = self.clone();
+        let source = src.clone();
+        let widget_id = pkg.manifest.id.clone();
+
+        let handle = self.spawn_source(async move {
+            let base_interval = Duration::from_secs(interval_secs);
+            let mut sys = System::new();
+            let want_cpu = source.metrics.iter().any(|m| m == "cpu");
+            let want_mem = source.metrics.iter().any(|m| m == "memory");
+            if want_cpu {
+                sys.refresh_cpu_usage();
+                tokio::time::sleep(Duration::from_millis(200)).await;
+            }
+            loop {
+                let mut map = serde_json::Map::new();
+                if want_cpu {
+                    sys.refresh_cpu_usage();
+                    let cpu = (sys.global_cpu_usage() * 10.0).round() / 10.0;
+                    map.insert("cpuPercent".into(), json!(cpu));
+                    map.insert("value".into(), json!(cpu));
+                    map.insert("cpuCores".into(), json!(sys.cpus().len()));
+                }
+                if want_mem {
+                    sys.refresh_memory();
+                    let total_mb = sys.total_memory() / (1024 * 1024);
+                    let used_mb = sys.used_memory() / (1024 * 1024);
+                    let mem_pct = if total_mb > 0 {
+                        ((used_mb as f64 / total_mb as f64) * 1000.0).round() / 10.0
+                    } else {
+                        0.0
+                    };
+                    map.insert("memoryUsedMb".into(), json!(used_mb));
+                    map.insert("memoryTotalMb".into(), json!(total_mb));
+                    map.insert("memoryPercent".into(), json!(mem_pct));
+                }
+                map.insert("status".into(), json!("ok"));
+
+                bus.publish(
+                    source.topic.clone(),
+                    Value::Object(map),
+                    format!("system:{}:{}", widget_id, source.id),
+                );
+
+                bus.sleep_for_poll(base_interval, source.priority.as_deref())
+                    .await;
+            }
+        })?;
+        Ok(Some(handle))
+    }
+
+    fn spawn_agent_monitor_source(
+        &self,
+        pkg: &WidgetPackage,
+        src: &DataSourceSpec,
+        effective_config: &Map<String, Value>,
+    ) -> Result<Option<JoinHandle<()>>, BusError> {
+        let base_ms = if let Some(ms) = src.interval_ms {
+            ms
+        } else {
+            let Some(secs) = Self::resolve_source_interval(pkg, src, effective_config) else {
+                return Ok(None);
+            };
+            secs.saturating_mul(1000)
+        }
+        .max(MIN_AGENT_MONITOR_INTERVAL_MS);
+
+        let bus = self.clone();
+        let source = src.clone();
+        let widget_id = pkg.manifest.id.clone();
+
+        let handle = self.spawn_source(async move {
+            let base_interval = Duration::from_millis(base_ms);
+            loop {
+                let collector_bus = bus.clone();
+                let engines = source.engines.clone();
+                let stale_ttl_sec = source.stale_ttl_sec;
+                match tokio::task::spawn_blocking(move || {
+                    collector_bus.collect_agent_monitor_snapshot(&engines, stale_ttl_sec)
+                })
+                .await
+                {
+                    Ok(snapshot) => {
+                        if let Ok(payload) = serde_json::to_value(&snapshot) {
+                            bus.publish(
+                                source.topic.clone(),
+                                payload,
+                                format!("agent_monitor:{}:{}", widget_id, source.id),
+                            );
+                        }
+                    }
+                    Err(err) => {
+                        warn!(
+                            widget_id = %widget_id,
+                            source_id = %source.id,
+                            error = %err,
+                            "agent_monitor collector task panicked"
+                        );
+                    }
+                }
+
+                tokio::select! {
+                    _ = bus.sleep_for_poll(base_interval, source.priority.as_deref()) => {},
+                    _ = bus.agent_notify.notified() => {},
+                }
+            }
+        })?;
+        Ok(Some(handle))
+    }
+
+    pub fn stop_widget_sources(&self, widget_id: &str) {
+        if let Ok(mut guard) = self.poll_handles.write() {
+            if let Some(handles) = guard.remove(widget_id) {
+                for handle in handles {
+                    handle.abort();
+                }
+            }
+        }
+    }
+
+    pub fn active_source_task_count(&self, widget_id: &str) -> usize {
+        self.poll_handles
+            .read()
+            .ok()
+            .and_then(|guard| guard.get(widget_id).map(Vec::len))
+            .unwrap_or(0)
+    }
+}
