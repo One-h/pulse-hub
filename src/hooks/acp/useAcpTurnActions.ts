@@ -17,6 +17,7 @@ import {
   type AcpStreamEventPayload,
 } from '../../canvas-runtime/acpSessionTimeline';
 import { getDictionary } from '../../i18n';
+import type { AcpRuntimeStore } from '../../state/acpRuntimeStore';
 import {
   emitPreviewPermissionDecision,
   emitPreviewPermissionModeChange,
@@ -33,7 +34,7 @@ import type {
 export interface UseAcpTurnActionsParams {
   sessionsRef: React.MutableRefObject<AcpSessionCardRecord[]>;
   runtimeRef: React.MutableRefObject<Record<string, AcpSessionRuntimeState>>;
-  setRuntimeById: React.Dispatch<React.SetStateAction<Record<string, AcpSessionRuntimeState>>>;
+  acpRuntimeStore: AcpRuntimeStore;
   drawerPermOverriddenRef: React.MutableRefObject<boolean>;
   cancelledPreviewRef: React.MutableRefObject<Set<string>>;
   suppressAutoQueueRef: React.MutableRefObject<Set<string>>;
@@ -49,7 +50,7 @@ export interface UseAcpTurnActionsParams {
 export function useAcpTurnActions({
   sessionsRef,
   runtimeRef,
-  setRuntimeById,
+  acpRuntimeStore,
   drawerPermOverriddenRef,
   cancelledPreviewRef,
   suppressAutoQueueRef,
@@ -90,9 +91,8 @@ export function useAcpTurnActions({
       const cur = runtimeRef.current[sessionId] ?? createInitialAcpRuntimeState();
       if (cur.status === 'running') {
         const queued = enqueuePrompt(cur, clean, null, attachments);
-        const nextMap = { ...runtimeRef.current, [sessionId]: queued };
-        runtimeRef.current = nextMap;
-        setRuntimeById(nextMap);
+        runtimeRef.current = { ...runtimeRef.current, [sessionId]: queued };
+        acpRuntimeStore.set(sessionId, queued);
         return;
       }
 
@@ -101,9 +101,8 @@ export function useAcpTurnActions({
         sourceLabel,
         attachments,
       });
-      const nextMap = { ...runtimeRef.current, [sessionId]: nextState };
-      runtimeRef.current = nextMap;
-      setRuntimeById(nextMap);
+      runtimeRef.current = { ...runtimeRef.current, [sessionId]: nextState };
+      acpRuntimeStore.set(sessionId, nextState);
       syncRecordState(sessionId, {
         status: 'running',
         lastError: null,
@@ -119,11 +118,11 @@ export function useAcpTurnActions({
       );
     },
     [
+      acpRuntimeStore,
       buildCardWirePrompt,
       dispatchBackendPromptRef,
       handleStreamEvent,
       runtimeRef,
-      setRuntimeById,
       suppressAutoQueueRef,
       syncRecordState,
     ],
@@ -354,9 +353,8 @@ export function useAcpTurnActions({
         source: targetSource,
         attachments: targetAttachments,
       });
-      const nextMap = { ...runtimeRef.current, [sessionId]: nextState };
-      runtimeRef.current = nextMap;
-      setRuntimeById(nextMap);
+      runtimeRef.current = { ...runtimeRef.current, [sessionId]: nextState };
+      acpRuntimeStore.set(sessionId, nextState);
       syncRecordState(sessionId, {
         status: 'running',
         lastError: null,
@@ -371,11 +369,11 @@ export function useAcpTurnActions({
       );
     },
     [
+      acpRuntimeStore,
       buildCardWirePrompt,
       dispatchBackendPromptRef,
       handleStreamEvent,
       runtimeRef,
-      setRuntimeById,
       suppressAutoQueueRef,
       syncRecordState,
     ],
@@ -392,11 +390,10 @@ export function useAcpTurnActions({
       const cur = runtimeRef.current[sessionId];
       if (!cur) return;
       const nextState = dequeuePromptAt(cur, index);
-      const nextMap = { ...runtimeRef.current, [sessionId]: nextState };
-      runtimeRef.current = nextMap;
-      setRuntimeById(nextMap);
+      runtimeRef.current = { ...runtimeRef.current, [sessionId]: nextState };
+      acpRuntimeStore.set(sessionId, nextState);
     },
-    [runtimeRef, setRuntimeById, showToast],
+    [acpRuntimeStore, runtimeRef, showToast],
   );
 
   return {

@@ -45,25 +45,21 @@ import type {
 } from '../generated/protocol';
 import type { DesignTokens } from '../theme/tokens';
 import { getDictionary, getCurrentLocale, resolveWidgetName } from '../i18n';
+import {
+  useCoordinatorEvent,
+  type AppCoordinator,
+  type PreviewAcpRouteDeliveryResult,
+} from '../state/appCoordinator';
 import type { ShowToastFn } from './useToast';
 import { isTauriRuntime } from './useDesktopSettings';
 
-export interface PreviewAcpRouteDeliveryResult {
-  ok: boolean;
-  sessionLabel?: string;
-  error?: string;
-}
+export type { PreviewAcpRouteDeliveryResult };
 
 export interface UseNotificationsParams {
   activeThemeRef: React.MutableRefObject<DesignTokens>;
   bundlesRef: React.MutableRefObject<WidgetBundleDto[]>;
-  recentTopicEventsRef: React.MutableRefObject<Record<string, BusEvent>>;
-  emitPulseEventsRef?: React.MutableRefObject<(events: readonly BusEvent[]) => void>;
-  deliverPreviewAcpRouteRef?: React.MutableRefObject<
-    (dispatch: AcpRouteDispatchEvent) => Promise<PreviewAcpRouteDeliveryResult>
-  >;
+  coordinator: AppCoordinator;
   onSummonEdge: (edge: EdgeDirection | null) => Promise<void>;
-  onBeforeOpenCenter?: () => void;
   setConfigTargetId: React.Dispatch<React.SetStateAction<string | null>>;
   setSettingsTab: React.Dispatch<React.SetStateAction<SettingsTab>>;
   setSettingsOpen: React.Dispatch<React.SetStateAction<boolean>>;
@@ -77,11 +73,8 @@ export interface UseNotificationsParams {
 export function useNotifications({
   activeThemeRef,
   bundlesRef,
-  recentTopicEventsRef,
-  emitPulseEventsRef,
-  deliverPreviewAcpRouteRef,
+  coordinator,
   onSummonEdge,
-  onBeforeOpenCenter,
   setConfigTargetId,
   setSettingsTab,
   setSettingsOpen,
@@ -124,8 +117,6 @@ export function useNotifications({
   const previewRuleRuntimeRef = useRef(createEmptyPreviewRuleRuntime());
   const onSummonEdgeRef = useRef(onSummonEdge);
   onSummonEdgeRef.current = onSummonEdge;
-  const onBeforeOpenCenterRef = useRef(onBeforeOpenCenter);
-  onBeforeOpenCenterRef.current = onBeforeOpenCenter;
 
   const refreshOsNotificationPermission = useCallback(async () => {
     const info = await checkOsNotificationPermission();
@@ -149,13 +140,11 @@ export function useNotifications({
       setNotificationSettings(normalizedSettings);
       setNotificationHistory(history);
       setAcpRoutingHistory(routingHistory);
-      const previewTopics: TopicSummary[] = Object.values(recentTopicEventsRef.current).map(
-        (evt) => ({
-          topic: evt.topic,
-          sampleCount: 1,
-          lastTs: evt.ts,
-        }),
-      );
+      const previewTopics: TopicSummary[] = coordinator.getAllRecentTopicEvents().map((evt) => ({
+        topic: evt.topic,
+        sampleCount: 1,
+        lastTs: evt.ts,
+      }));
       setBusTopics(collectDiscoveredTopics(previewTopics, bundlesRef.current));
       return;
     }
@@ -200,7 +189,7 @@ export function useNotifications({
     } catch {
       // Ignore outside initialized backend
     }
-  }, [bundlesRef, recentTopicEventsRef]);
+  }, [bundlesRef, coordinator, refreshOsNotificationPermission]);
 
   const applyNotificationSettings = useCallback((next: NotificationSettings) => {
     const normalized = normalizeNotificationSettings(next);
@@ -245,7 +234,7 @@ export function useNotifications({
 
       for (const dispatch of dispatches) {
         const entry = pendingEntries.find((item) => item.id === dispatch.historyId);
-        if (!deliverPreviewAcpRouteRef?.current) {
+        if (!coordinator.hasHandler('deliverPreviewAcpRoute')) {
           if (entry) {
             applyAcpRoutingHistoryUpdate({
               ...entry,
@@ -255,7 +244,7 @@ export function useNotifications({
           }
           continue;
         }
-        void deliverPreviewAcpRouteRef.current(dispatch).then((res) => {
+        void coordinator.deliverPreviewAcpRoute(dispatch).then((res) => {
           if (res.ok) {
             if (entry) {
               applyAcpRoutingHistoryUpdate({
@@ -265,7 +254,7 @@ export function useNotifications({
                 errorMessage: null,
               });
             }
-            emitPulseEventsRef?.current?.([
+            coordinator.emitPulseEvents([
               {
                 topic: 'hub.notification.routed',
                 payload: {
@@ -294,7 +283,7 @@ export function useNotifications({
         });
       }
     },
-    [applyAcpRoutingHistoryUpdate, deliverPreviewAcpRouteRef, emitPulseEventsRef],
+    [applyAcpRoutingHistoryUpdate, coordinator],
   );
 
   const applyNotificationTrigger = useCallback(
@@ -485,7 +474,7 @@ export function useNotifications({
           target.rule ?? notificationRulesRef.current.find((r) => r.id === target.id) ?? null;
         if (!rule) return;
         const dict = getDictionary();
-        const sampleEvt: BusEvent = recentTopicEventsRef.current[rule.topic] ?? {
+        const sampleEvt: BusEvent = coordinator.getRecentTopicEvent(rule.topic) ?? {
           topic: rule.topic.includes('*') ? rule.topic.replace('*', 'sample') : rule.topic,
           payload: {
             cpuPercent: 94.2,
@@ -542,8 +531,8 @@ export function useNotifications({
     },
     [
       applyNotificationTrigger,
+      coordinator,
       dispatchPreviewAcpRoutes,
-      recentTopicEventsRef,
       refreshNotificationData,
       showToast,
     ],
@@ -776,28 +765,32 @@ export function useNotifications({
   );
 
   const openNotificationCenter = useCallback(() => {
-    onBeforeOpenCenterRef.current?.();
+    coordinator.emit('notificationCenterOpened');
     setSettingsOpen(false);
     notificationCenterOpenRef.current = true;
     setNotificationCenterOpen(true);
     void refreshNotificationData();
-  }, [refreshNotificationData, setSettingsOpen]);
+  }, [coordinator, refreshNotificationData, setSettingsOpen]);
 
   const closeNotificationCenter = useCallback(() => {
     notificationCenterOpenRef.current = false;
     setNotificationCenterOpen(false);
   }, []);
 
+  useCoordinatorEvent(coordinator, 'hitlTrayOpened', () => {
+    closeNotificationCenter();
+  });
+
   const toggleNotificationCenter = useCallback(() => {
     const next = !notificationCenterOpenRef.current;
     if (next) {
-      onBeforeOpenCenterRef.current?.();
+      coordinator.emit('notificationCenterOpened');
       setSettingsOpen(false);
       void refreshNotificationData();
     }
     notificationCenterOpenRef.current = next;
     setNotificationCenterOpen(next);
-  }, [refreshNotificationData, setSettingsOpen]);
+  }, [coordinator, refreshNotificationData, setSettingsOpen]);
 
   const handleFocusHighlightedWidget = useCallback(
     (widgetId: string) => {

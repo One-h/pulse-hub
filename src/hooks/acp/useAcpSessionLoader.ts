@@ -16,6 +16,7 @@ import {
   type AcpSessionTimelineSnapshot,
 } from '../../canvas-runtime/acpSessionTimeline';
 import { getDictionary } from '../../i18n';
+import type { AcpRuntimeStore } from '../../state/acpRuntimeStore';
 import {
   hasSavedPreviewDrawerSession,
   hydratePreviewSessionDefaults,
@@ -53,10 +54,10 @@ export interface UseAcpSessionLoaderParams {
   drawerSessionRef: React.MutableRefObject<AcpSessionCardRecord | null>;
   drawerPermOverriddenRef: React.MutableRefObject<boolean>;
   runtimeRef: React.MutableRefObject<Record<string, AcpSessionRuntimeState>>;
+  acpRuntimeStore: AcpRuntimeStore;
   loadSessionsRef: React.MutableRefObject<() => Promise<void>>;
   setSessions: React.Dispatch<React.SetStateAction<AcpSessionCardRecord[]>>;
   setDrawerSession: React.Dispatch<React.SetStateAction<AcpSessionCardRecord | null>>;
-  setRuntimeById: React.Dispatch<React.SetStateAction<Record<string, AcpSessionRuntimeState>>>;
   setDefaultCwd: React.Dispatch<React.SetStateAction<string>>;
   setRecentCwds: React.Dispatch<React.SetStateAction<string[]>>;
   showToast: (text: string, variant?: 'info' | 'success' | 'error') => void;
@@ -71,10 +72,10 @@ export function useAcpSessionLoader({
   drawerSessionRef,
   drawerPermOverriddenRef,
   runtimeRef,
+  acpRuntimeStore,
   loadSessionsRef,
   setSessions,
   setDrawerSession,
-  setRuntimeById,
   setDefaultCwd,
   setRecentCwds,
   showToast,
@@ -114,34 +115,33 @@ export function useAcpSessionLoader({
       drawerSessionRef.current = localDrawer;
       setSessions(local);
       setRecentCwds(loadPreviewRecentCwds());
-      setRuntimeById((prev) => {
-        const next: Record<string, AcpSessionRuntimeState> = {
-          [ACP_DRAWER_SESSION_ID]:
-            prev[ACP_DRAWER_SESSION_ID] ??
-            createInitialAcpRuntimeState(
-              localDrawer.status,
-              localDrawer.lastError ?? null,
-              localDrawer.timeline ?? [],
-              {
-                totalTimelineCount: localDrawer.totalTimelineCount,
-                hasMoreHistory: localDrawer.hasMoreHistory,
-                oldestTimelineSeq: localDrawer.oldestTimelineSeq,
-              },
-            ),
-        };
-        for (const rec of local) {
-          if (!rec.visible || rec.archivedAt != null) continue;
-          next[rec.sessionId] =
-            prev[rec.sessionId] ??
-            createInitialAcpRuntimeState(rec.status, rec.lastError ?? null, rec.timeline ?? [], {
-              totalTimelineCount: rec.totalTimelineCount,
-              hasMoreHistory: rec.hasMoreHistory,
-              oldestTimelineSeq: rec.oldestTimelineSeq,
-            });
-        }
-        runtimeRef.current = next;
-        return next;
-      });
+      const prevMap = runtimeRef.current;
+      const nextMap: Record<string, AcpSessionRuntimeState> = {
+        [ACP_DRAWER_SESSION_ID]:
+          prevMap[ACP_DRAWER_SESSION_ID] ??
+          createInitialAcpRuntimeState(
+            localDrawer.status,
+            localDrawer.lastError ?? null,
+            localDrawer.timeline ?? [],
+            {
+              totalTimelineCount: localDrawer.totalTimelineCount,
+              hasMoreHistory: localDrawer.hasMoreHistory,
+              oldestTimelineSeq: localDrawer.oldestTimelineSeq,
+            },
+          ),
+      };
+      for (const rec of local) {
+        if (!rec.visible || rec.archivedAt != null) continue;
+        nextMap[rec.sessionId] =
+          prevMap[rec.sessionId] ??
+          createInitialAcpRuntimeState(rec.status, rec.lastError ?? null, rec.timeline ?? [], {
+            totalTimelineCount: rec.totalTimelineCount,
+            hasMoreHistory: rec.hasMoreHistory,
+            oldestTimelineSeq: rec.oldestTimelineSeq,
+          });
+      }
+      runtimeRef.current = nextMap;
+      acpRuntimeStore.replaceAll(nextMap);
       return;
     }
 
@@ -182,59 +182,56 @@ export function useAcpSessionLoader({
         drawerSessionRef.current = resolvedDrawer;
       }
 
-      setRuntimeById((prev) => {
-        const next: Record<string, AcpSessionRuntimeState> = {};
-        if (resolvedDrawer) {
-          const existingDrawer =
-            runtimeRef.current[ACP_DRAWER_SESSION_ID] ?? prev[ACP_DRAWER_SESSION_ID];
-          if (existingDrawer) {
-            const nextError = resolvedDrawer.lastError ?? existingDrawer.lastError;
-            next[ACP_DRAWER_SESSION_ID] =
-              existingDrawer.status === resolvedDrawer.status &&
-              existingDrawer.lastError === nextError
-                ? existingDrawer
-                : { ...existingDrawer, status: resolvedDrawer.status, lastError: nextError };
-          } else {
-            next[ACP_DRAWER_SESSION_ID] = createInitialAcpRuntimeState(
-              resolvedDrawer.status,
-              resolvedDrawer.lastError ?? null,
-              resolvedDrawer.timeline ?? [],
-              {
-                totalTimelineCount: resolvedDrawer.totalTimelineCount,
-                hasMoreHistory: resolvedDrawer.hasMoreHistory,
-                oldestTimelineSeq: resolvedDrawer.oldestTimelineSeq,
-              },
-            );
-          }
-        } else if (runtimeRef.current[ACP_DRAWER_SESSION_ID] ?? prev[ACP_DRAWER_SESSION_ID]) {
-          next[ACP_DRAWER_SESSION_ID] =
-            runtimeRef.current[ACP_DRAWER_SESSION_ID] ?? prev[ACP_DRAWER_SESSION_ID];
+      const prevRuntime = runtimeRef.current;
+      const nextRuntime: Record<string, AcpSessionRuntimeState> = {};
+      if (resolvedDrawer) {
+        const existingDrawer = prevRuntime[ACP_DRAWER_SESSION_ID];
+        if (existingDrawer) {
+          const nextError = resolvedDrawer.lastError ?? existingDrawer.lastError;
+          nextRuntime[ACP_DRAWER_SESSION_ID] =
+            existingDrawer.status === resolvedDrawer.status &&
+            existingDrawer.lastError === nextError
+              ? existingDrawer
+              : { ...existingDrawer, status: resolvedDrawer.status, lastError: nextError };
+        } else {
+          nextRuntime[ACP_DRAWER_SESSION_ID] = createInitialAcpRuntimeState(
+            resolvedDrawer.status,
+            resolvedDrawer.lastError ?? null,
+            resolvedDrawer.timeline ?? [],
+            {
+              totalTimelineCount: resolvedDrawer.totalTimelineCount,
+              hasMoreHistory: resolvedDrawer.hasMoreHistory,
+              oldestTimelineSeq: resolvedDrawer.oldestTimelineSeq,
+            },
+          );
         }
-        for (const rec of records) {
-          if (!rec.visible || rec.archivedAt != null) continue;
-          const existing = runtimeRef.current[rec.sessionId] ?? prev[rec.sessionId];
-          if (existing) {
-            const nextError = rec.lastError ?? existing.lastError;
-            next[rec.sessionId] =
-              existing.status === rec.status && existing.lastError === nextError
-                ? existing
-                : { ...existing, status: rec.status, lastError: nextError };
-          } else {
-            next[rec.sessionId] = createInitialAcpRuntimeState(
-              rec.status,
-              rec.lastError ?? null,
-              rec.timeline ?? [],
-              {
-                totalTimelineCount: rec.totalTimelineCount,
-                hasMoreHistory: rec.hasMoreHistory,
-                oldestTimelineSeq: rec.oldestTimelineSeq,
-              },
-            );
-          }
+      } else if (prevRuntime[ACP_DRAWER_SESSION_ID]) {
+        nextRuntime[ACP_DRAWER_SESSION_ID] = prevRuntime[ACP_DRAWER_SESSION_ID];
+      }
+      for (const rec of records) {
+        if (!rec.visible || rec.archivedAt != null) continue;
+        const existing = prevRuntime[rec.sessionId];
+        if (existing) {
+          const nextError = rec.lastError ?? existing.lastError;
+          nextRuntime[rec.sessionId] =
+            existing.status === rec.status && existing.lastError === nextError
+              ? existing
+              : { ...existing, status: rec.status, lastError: nextError };
+        } else {
+          nextRuntime[rec.sessionId] = createInitialAcpRuntimeState(
+            rec.status,
+            rec.lastError ?? null,
+            rec.timeline ?? [],
+            {
+              totalTimelineCount: rec.totalTimelineCount,
+              hasMoreHistory: rec.hasMoreHistory,
+              oldestTimelineSeq: rec.oldestTimelineSeq,
+            },
+          );
         }
-        runtimeRef.current = next;
-        return next;
-      });
+      }
+      runtimeRef.current = nextRuntime;
+      acpRuntimeStore.replaceAll(nextRuntime);
 
       const hydrateTargets = [...records, ...(resolvedDrawer ? [resolvedDrawer] : [])];
       const needHydrate = hydrateTargets.filter((rec) => {
@@ -256,21 +253,20 @@ export function useAcpSessionLoader({
           }),
         );
         if (snapshots.some(Boolean)) {
-          setRuntimeById((prev) => {
-            let changed = false;
-            const next = { ...prev };
-            for (const snap of snapshots) {
-              if (!snap) continue;
-              const hydrated = hydrateRuntimeFromSnapshot(snap);
-              if (shouldApplyHydratedSnapshot(next[snap.sessionId], hydrated)) {
-                next[snap.sessionId] = hydrated;
-                changed = true;
-              }
+          const hydratedEntries: Array<[string, AcpSessionRuntimeState]> = [];
+          const nextHydratedMap = { ...runtimeRef.current };
+          for (const snap of snapshots) {
+            if (!snap) continue;
+            const hydrated = hydrateRuntimeFromSnapshot(snap);
+            if (shouldApplyHydratedSnapshot(nextHydratedMap[snap.sessionId], hydrated)) {
+              nextHydratedMap[snap.sessionId] = hydrated;
+              hydratedEntries.push([snap.sessionId, hydrated]);
             }
-            if (!changed) return prev;
-            runtimeRef.current = next;
-            return next;
-          });
+          }
+          if (hydratedEntries.length > 0) {
+            runtimeRef.current = nextHydratedMap;
+            acpRuntimeStore.batchSet(hydratedEntries);
+          }
         }
       }
     } catch (err) {
@@ -280,6 +276,7 @@ export function useAcpSessionLoader({
       );
     }
   }, [
+    acpRuntimeStore,
     activeCanvasIdRef,
     defaultEngineRef,
     defaultPermissionModeRef,
@@ -290,7 +287,6 @@ export function useAcpSessionLoader({
     setDefaultCwd,
     setDrawerSession,
     setRecentCwds,
-    setRuntimeById,
     setSessions,
     showToast,
   ]);
@@ -351,16 +347,9 @@ export function useAcpSessionLoader({
         return false;
       }
       const beforeSeq = cur.oldestTimelineSeq;
-      setRuntimeById((prev) => {
-        const target = runtimeRef.current[sessionId] ?? prev[sessionId];
-        if (!target || target.loadingEarlierHistory) return prev;
-        const next = {
-          ...prev,
-          [sessionId]: { ...target, loadingEarlierHistory: true },
-        };
-        runtimeRef.current = next;
-        return next;
-      });
+      const loadingState: AcpSessionRuntimeState = { ...cur, loadingEarlierHistory: true };
+      runtimeRef.current = { ...runtimeRef.current, [sessionId]: loadingState };
+      acpRuntimeStore.set(sessionId, loadingState);
       try {
         const page = await invoke<AcpTimelinePage>('acp_get_session_timeline_page', {
           args: {
@@ -369,32 +358,24 @@ export function useAcpSessionLoader({
             limit: ACP_TIMELINE_PAGE_LIMIT,
           },
         });
-        setRuntimeById((prev) => {
-          const target = runtimeRef.current[sessionId] ?? prev[sessionId];
-          if (!target) return prev;
-          const next = {
-            ...prev,
-            [sessionId]: prependEarlierTimelinePage(target, page),
-          };
-          runtimeRef.current = next;
-          return next;
-        });
+        const target = runtimeRef.current[sessionId];
+        if (target) {
+          const mergedState = prependEarlierTimelinePage(target, page);
+          runtimeRef.current = { ...runtimeRef.current, [sessionId]: mergedState };
+          acpRuntimeStore.set(sessionId, mergedState);
+        }
         return page.entries.length > 0;
       } catch {
-        setRuntimeById((prev) => {
-          const target = runtimeRef.current[sessionId] ?? prev[sessionId];
-          if (!target || !target.loadingEarlierHistory) return prev;
-          const next = {
-            ...prev,
-            [sessionId]: { ...target, loadingEarlierHistory: false },
-          };
-          runtimeRef.current = next;
-          return next;
-        });
+        const target = runtimeRef.current[sessionId];
+        if (target && target.loadingEarlierHistory) {
+          const recoveredState = { ...target, loadingEarlierHistory: false };
+          runtimeRef.current = { ...runtimeRef.current, [sessionId]: recoveredState };
+          acpRuntimeStore.set(sessionId, recoveredState);
+        }
         return false;
       }
     },
-    [runtimeRef, setRuntimeById],
+    [acpRuntimeStore, runtimeRef],
   );
 
   return {

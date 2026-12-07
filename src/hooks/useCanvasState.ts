@@ -5,14 +5,12 @@ import {
   projectBundlesForCanvas,
 } from '../canvas-runtime/canvasSync';
 import type {
-  AcpSessionCardRecord,
-  ActionSpec,
-  BusEvent,
   CanvasInfo,
   CanvasLayoutItem,
   DesktopSettings,
-  WidgetBundleDto,
 } from '../generated/protocol';
+import { useCoordinatorEvent, type AppCoordinator } from '../state/appCoordinator';
+import type { WidgetRuntimeStore } from '../state/widgetRuntimeStore';
 import type { DesktopStateDto } from '../theme/desktopConfig';
 import type { RequestConfirmFn } from './useConfirmDialog';
 import { isTauriRuntime } from './useDesktopSettings';
@@ -37,25 +35,8 @@ export interface UseCanvasStateParams {
   ) => DesktopSettings;
   commitDesktopSettingsState: (next: DesktopSettings, prevCanvasId: string) => void;
   refreshDesktopState: () => Promise<DesktopStateDto | undefined>;
-  onActiveCanvasChangeRef: React.MutableRefObject<((nextCanvasId: string) => void) | null>;
-  dispatchEventsRef: React.MutableRefObject<
-    (events: BusEvent[], targetBundles: WidgetBundleDto[], persistInTauri: boolean) => Promise<void>
-  >;
-  lastEventsRef: React.MutableRefObject<Record<string, BusEvent>>;
-  recentTopicEventsRef: React.MutableRefObject<Record<string, BusEvent>>;
-  onExecuteAiActionRef?: React.MutableRefObject<
-    (
-      bundle: WidgetBundleDto,
-      action: ActionSpec,
-      confirmed: boolean,
-      payload?: Record<string, unknown>,
-    ) => Promise<void>
-  >;
-  acpSessionsRef?: React.MutableRefObject<readonly AcpSessionCardRecord[]>;
-  onApplyAcpLayoutsRef?: React.MutableRefObject<
-    ((items: CanvasLayoutItem[], persist: boolean) => void) | null
-  >;
-  onCanvasDeletedRef?: React.MutableRefObject<((canvasId: string) => void) | null>;
+  widgetRuntimeStore: WidgetRuntimeStore;
+  coordinator: AppCoordinator;
   requestConfirm: RequestConfirmFn;
   showToast: ShowToastFn;
 }
@@ -67,14 +48,8 @@ export function useCanvasState({
   applyDesktopSettings,
   commitDesktopSettingsState,
   refreshDesktopState,
-  onActiveCanvasChangeRef,
-  dispatchEventsRef,
-  lastEventsRef,
-  recentTopicEventsRef,
-  onExecuteAiActionRef,
-  acpSessionsRef,
-  onApplyAcpLayoutsRef,
-  onCanvasDeletedRef,
+  widgetRuntimeStore,
+  coordinator,
   requestConfirm,
   showToast,
 }: UseCanvasStateParams) {
@@ -109,19 +84,18 @@ export function useCanvasState({
     desktopSettingsRef,
     canvasSyncRef,
     demoLayoutsByCanvasRef,
-    dispatchEventsRef,
-    lastEventsRef,
-    recentTopicEventsRef,
+    widgetRuntimeStore,
+    coordinator,
     showToast,
   });
 
   const viewportState = useCanvasViewport({
     desktopSettingsRef,
     bundlesRef: widgetStore.bundlesRef,
-    acpSessionsRef,
+    coordinator,
   });
 
-  onActiveCanvasChangeRef.current = (nextCanvasId: string) => {
+  useCoordinatorEvent(coordinator, 'activeCanvasChanged', ({ nextCanvasId }) => {
     widgetStore.flushPendingWidgetStates();
     viewportState.syncViewportOnCanvasSwitch(nextCanvasId);
     widgetStore.applyBundles((cur) =>
@@ -129,7 +103,7 @@ export function useCanvasState({
         ? clearStaleCanvasLayouts(cur, nextCanvasId)
         : projectBundlesForCanvas(cur, demoLayoutsByCanvasRef.current, nextCanvasId),
     );
-  };
+  });
 
   const canvasCrud = useCanvasCrud({
     initialCanvases,
@@ -141,7 +115,7 @@ export function useCanvasState({
     applyLayoutsByCanvas,
     removeCanvasViewport: viewportState.removeCanvasViewport,
     loadWidgets: widgetStore.loadWidgets,
-    onCanvasDeletedRef,
+    coordinator,
     requestConfirm,
     showToast,
   });
@@ -149,26 +123,22 @@ export function useCanvasState({
   const widgetActions = useWidgetActions({
     bundles: widgetStore.bundles,
     bundlesRef: widgetStore.bundlesRef,
-    statesRef: widgetStore.statesRef,
+    widgetRuntimeStore,
     configsRef: widgetStore.configsRef,
-    setStates: widgetStore.setStates,
     setConfigs: widgetStore.setConfigs,
     applyBundles: widgetStore.applyBundles,
     persistWidgetState: widgetStore.persistWidgetState,
-    dispatchEventsRef,
-    lastEventsRef,
-    recentTopicEventsRef,
-    onExecuteAiActionRef,
+    coordinator,
     showToast,
   });
 
   const artifactLive = useArtifactLive({
     bundles: widgetStore.bundles,
     bundlesRef: widgetStore.bundlesRef,
-    statesRef: widgetStore.statesRef,
+    widgetRuntimeStore,
     applyBundles: widgetStore.applyBundles,
     loadWidgets: widgetStore.loadWidgets,
-    dispatchEventsRef,
+    coordinator,
     showToast,
   });
 
@@ -180,12 +150,10 @@ export function useCanvasState({
     secretKeySetRef: widgetActions.secretKeySetRef,
     applyBundles: widgetStore.applyBundles,
     applyLayoutsByCanvas,
-    setStates: widgetStore.setStates,
+    widgetRuntimeStore,
     cancelPendingWidgetState: widgetStore.cancelPendingWidgetState,
     loadWidgets: widgetStore.loadWidgets,
-    dispatchEventsRef,
-    acpSessionsRef,
-    onApplyAcpLayoutsRef,
+    coordinator,
     requestConfirm,
     showToast,
   });
@@ -210,9 +178,7 @@ export function useCanvasState({
     setSelectedCount,
     bundles: widgetStore.bundles,
     bundlesRef: widgetStore.bundlesRef,
-    states: widgetStore.states,
-    statesRef: widgetStore.statesRef,
-    setStates: widgetStore.setStates,
+    widgetRuntimeStore,
     configs: widgetStore.configs,
     configsRef: widgetStore.configsRef,
     secretKeys: widgetActions.secretKeys,

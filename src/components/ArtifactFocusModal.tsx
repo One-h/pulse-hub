@@ -20,6 +20,7 @@ import type { ActionAdoptSignal } from '../hooks/useCardAiActions';
 import { resolveWidgetActions, resolveWidgetName, useI18n } from '../i18n';
 import { useDeveloperMode } from '../theme/developerMode';
 import type { DesignTokens } from '../theme/tokens';
+import { EMPTY_WIDGET_STATE, useWidgetState } from '../state/widgetRuntimeStore';
 import { ArtifactGraphCard } from './ArtifactGraphCard';
 import { HtmlSandboxCard } from './HtmlSandboxCard';
 import { SchemaCard } from './SchemaCard';
@@ -27,7 +28,7 @@ import '../styles/artifact-card.css';
 
 export interface ArtifactFocusModalProps {
   bundle: WidgetBundleDto | null;
-  widgetState: Record<string, unknown>;
+  widgetState?: Record<string, unknown>;
   sourceInfo?: ParentCardResolution | null;
   tokens: DesignTokens;
   windowHidden: boolean;
@@ -56,7 +57,7 @@ const COPY_FEEDBACK_MS = 1800;
 
 export const ArtifactFocusModal: React.FC<ArtifactFocusModalProps> = ({
   bundle,
-  widgetState,
+  widgetState: widgetStateProp,
   sourceInfo = null,
   tokens,
   windowHidden,
@@ -79,6 +80,11 @@ export const ArtifactFocusModal: React.FC<ArtifactFocusModalProps> = ({
   const { resolvedLocale, t } = useI18n();
   const isDevMode = useDeveloperMode(developerMode);
   const ac = t.artifactCard;
+  const subscribedWidgetState = useWidgetState(
+    widgetStateProp === undefined ? bundle?.package.manifest.id ?? null : null,
+  );
+  const widgetState =
+    widgetStateProp ?? subscribedWidgetState ?? bundle?.state?.state ?? EMPTY_WIDGET_STATE;
 
   const [copied, setCopied] = useState(false);
   const copyTimerRef = useRef<number | null>(null);

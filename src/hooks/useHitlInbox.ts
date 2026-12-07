@@ -18,15 +18,17 @@ import type {
   HitlInboxSnapshot,
 } from '../generated/protocol';
 import { getDictionary } from '../i18n';
+import { useCoordinatorEvent, type AppCoordinator } from '../state/appCoordinator';
 import { isTauriRuntime } from './useDesktopSettings';
 import type { ShowToastFn } from './useToast';
 
 export interface UseHitlInboxParams {
   showToast: ShowToastFn;
+  coordinator?: AppCoordinator;
   onTrayOpen?: () => void;
 }
 
-export function useHitlInbox({ showToast, onTrayOpen }: UseHitlInboxParams) {
+export function useHitlInbox({ showToast, coordinator, onTrayOpen }: UseHitlInboxParams) {
   const [hitlSnapshot, setHitlSnapshot] = useState<HitlInboxSnapshot>(() =>
     isTauriRuntime() ? EMPTY_HITL_SNAPSHOT : loadPreviewHitlSnapshot(),
   );
@@ -45,16 +47,24 @@ export function useHitlInbox({ showToast, onTrayOpen }: UseHitlInboxParams) {
   }, []);
   const [hitlBusyId, setHitlBusyId] = useState<string | null>(null);
 
-  const applyHitlSnapshot = useCallback((next: HitlInboxSnapshot) => {
-    const prev = hitlSnapshotRef.current;
-    if (detectNewAttentionCard(prev, next)) {
-      onTrayOpenRef.current?.();
-      hitlTrayOpenRef.current = true;
-      setHitlTrayOpen(true);
-    }
-    hitlSnapshotRef.current = next;
-    setHitlSnapshot(next);
-  }, []);
+  const applyHitlSnapshot = useCallback(
+    (next: HitlInboxSnapshot) => {
+      const prev = hitlSnapshotRef.current;
+      if (detectNewAttentionCard(prev, next)) {
+        onTrayOpenRef.current?.();
+        coordinator?.emit('hitlTrayOpened');
+        hitlTrayOpenRef.current = true;
+        setHitlTrayOpen(true);
+      }
+      hitlSnapshotRef.current = next;
+      setHitlSnapshot(next);
+    },
+    [coordinator, setHitlTrayOpen],
+  );
+
+  useCoordinatorEvent(coordinator, 'notificationCenterOpened', () => {
+    setHitlTrayOpen(false);
+  });
 
   const refreshHitlSnapshot = useCallback(async () => {
     if (!isTauriRuntime()) return;
@@ -70,11 +80,12 @@ export function useHitlInbox({ showToast, onTrayOpen }: UseHitlInboxParams) {
     const next = !hitlTrayOpenRef.current;
     if (next) {
       onTrayOpenRef.current?.();
+      coordinator?.emit('hitlTrayOpened');
       void refreshHitlSnapshot();
     }
     hitlTrayOpenRef.current = next;
     setHitlTrayOpen(next);
-  }, [refreshHitlSnapshot]);
+  }, [coordinator, refreshHitlSnapshot, setHitlTrayOpen]);
 
   useEffect(() => {
     if (isTauriRuntime()) return;

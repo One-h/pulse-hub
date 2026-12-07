@@ -24,6 +24,7 @@ import {
 } from '../../canvas-runtime/acpSessionTimeline';
 import type { DetectedAcpAgent } from '../../theme/agentConfig';
 import { getDictionary } from '../../i18n';
+import type { AcpRuntimeStore } from '../../state/acpRuntimeStore';
 import {
   applyPreviewConfigPatch,
   buildPreviewRestoredSession,
@@ -45,6 +46,7 @@ export interface UseAcpSessionActionsParams {
   sessionsRef: React.MutableRefObject<AcpSessionCardRecord[]>;
   drawerSessionRef: React.MutableRefObject<AcpSessionCardRecord | null>;
   runtimeRef: React.MutableRefObject<Record<string, AcpSessionRuntimeState>>;
+  acpRuntimeStore: AcpRuntimeStore;
   bundlesRef: React.MutableRefObject<readonly WidgetBundleDto[]>;
   agentsRef: React.MutableRefObject<readonly DetectedAcpAgent[]>;
   activeCanvasIdRef: React.MutableRefObject<string>;
@@ -54,7 +56,6 @@ export interface UseAcpSessionActionsParams {
   suppressAutoQueueRef: React.MutableRefObject<Set<string>>;
   setSessions: React.Dispatch<React.SetStateAction<AcpSessionCardRecord[]>>;
   setDrawerSession: React.Dispatch<React.SetStateAction<AcpSessionCardRecord | null>>;
-  setRuntimeById: React.Dispatch<React.SetStateAction<Record<string, AcpSessionRuntimeState>>>;
   setRecentCwds: React.Dispatch<React.SetStateAction<string[]>>;
   setFocusSessionId: React.Dispatch<React.SetStateAction<string | null>>;
   findSessionRecord: (sessionId: string) => AcpSessionCardRecord | null;
@@ -68,6 +69,7 @@ export function useAcpSessionActions({
   sessionsRef,
   drawerSessionRef,
   runtimeRef,
+  acpRuntimeStore,
   bundlesRef,
   agentsRef,
   activeCanvasIdRef,
@@ -77,7 +79,6 @@ export function useAcpSessionActions({
   suppressAutoQueueRef,
   setSessions,
   setDrawerSession,
-  setRuntimeById,
   setRecentCwds,
   setFocusSessionId,
   findSessionRecord,
@@ -219,18 +220,13 @@ export function useAcpSessionActions({
           ]);
         }
         recordRecentCwd(created.cwd);
-        setRuntimeById((prev) => {
-          const next = {
-            ...prev,
-            [created.sessionId]: createInitialAcpRuntimeState(
-              created.status,
-              created.lastError ?? null,
-              created.timeline ?? [],
-            ),
-          };
-          runtimeRef.current = next;
-          return next;
-        });
+        const createdRuntime = createInitialAcpRuntimeState(
+          created.status,
+          created.lastError ?? null,
+          created.timeline ?? [],
+        );
+        runtimeRef.current = { ...runtimeRef.current, [created.sessionId]: createdRuntime };
+        acpRuntimeStore.set(created.sessionId, createdRuntime);
 
         const meta = getAcpEngineMeta(created.engine);
         showToast(
@@ -249,6 +245,7 @@ export function useAcpSessionActions({
       }
     },
     [
+      acpRuntimeStore,
       activeCanvasIdRef,
       agentsRef,
       bundlesRef,
@@ -258,7 +255,6 @@ export function useAcpSessionActions({
       recordRecentCwd,
       runtimeRef,
       sessionsRef,
-      setRuntimeById,
       setSessions,
       showToast,
     ],
@@ -320,21 +316,20 @@ export function useAcpSessionActions({
           return next;
         });
       }
-      setRuntimeById((prev) => {
-        const cur = prev[sessionId];
-        if (!cur) return prev;
+      const curRuntime = runtimeRef.current[sessionId];
+      if (curRuntime) {
         const nextState = {
-          ...cur,
+          ...curRuntime,
           status: finalRecord.status,
           lastError: finalRecord.lastError ?? null,
         };
-        const nextMap = { ...prev, [sessionId]: nextState };
-        runtimeRef.current = nextMap;
-        return nextMap;
-      });
+        runtimeRef.current = { ...runtimeRef.current, [sessionId]: nextState };
+        acpRuntimeStore.set(sessionId, nextState);
+      }
       return finalRecord;
     },
     [
+      acpRuntimeStore,
       agentsRef,
       defaultCwd,
       drawerSessionRef,
@@ -342,7 +337,6 @@ export function useAcpSessionActions({
       recordRecentCwd,
       runtimeRef,
       setDrawerSession,
-      setRuntimeById,
       setSessions,
       showToast,
     ],
@@ -364,9 +358,8 @@ export function useAcpSessionActions({
       }
 
       const freshRuntime = createInitialAcpRuntimeState('idle');
-      const nextMap = { ...runtimeRef.current, [sessionId]: freshRuntime };
-      runtimeRef.current = nextMap;
-      setRuntimeById(nextMap);
+      runtimeRef.current = { ...runtimeRef.current, [sessionId]: freshRuntime };
+      acpRuntimeStore.set(sessionId, freshRuntime);
       syncRecordState(sessionId, {
         status: 'idle',
         lastError: null,
@@ -375,10 +368,10 @@ export function useAcpSessionActions({
       });
     },
     [
+      acpRuntimeStore,
       cancelledPreviewRef,
       clearPreviewTimers,
       runtimeRef,
-      setRuntimeById,
       showToast,
       suppressAutoQueueRef,
       syncRecordState,
@@ -416,15 +409,13 @@ export function useAcpSessionActions({
         if (!isAcpTauriRuntime()) savePreviewSessions(next);
         return next;
       });
-      setRuntimeById((prev) => {
-        const next = { ...prev };
-        delete next[sessionId];
-        runtimeRef.current = next;
-        return next;
-      });
+      const nextMapAfterDelete = { ...runtimeRef.current };
+      delete nextMapAfterDelete[sessionId];
+      runtimeRef.current = nextMapAfterDelete;
+      acpRuntimeStore.delete(sessionId);
       setFocusSessionId((cur) => (cur === sessionId ? null : cur));
     },
-    [clearPreviewTimers, runtimeRef, setFocusSessionId, setRuntimeById, setSessions, showToast],
+    [acpRuntimeStore, clearPreviewTimers, runtimeRef, setFocusSessionId, setSessions, showToast],
   );
 
   const archiveSessionCard = useCallback(
@@ -467,23 +458,21 @@ export function useAcpSessionActions({
         if (!isAcpTauriRuntime()) savePreviewSessions(next);
         return next;
       });
-      setRuntimeById((prev) => {
-        const next = { ...prev };
-        delete next[sessionId];
-        runtimeRef.current = next;
-        return next;
-      });
+      const nextMapAfterArchive = { ...runtimeRef.current };
+      delete nextMapAfterArchive[sessionId];
+      runtimeRef.current = nextMapAfterArchive;
+      acpRuntimeStore.delete(sessionId);
       setFocusSessionId((cur) => (cur === sessionId ? null : cur));
       if (target) {
         showToast(getDictionary().toasts.acpSessionArchived(target.title), 'info');
       }
     },
     [
+      acpRuntimeStore,
       clearPreviewTimers,
       runtimeRef,
       sessionsRef,
       setFocusSessionId,
-      setRuntimeById,
       setSessions,
       showToast,
     ],
@@ -529,22 +518,17 @@ export function useAcpSessionActions({
         if (!isAcpTauriRuntime()) savePreviewSessions(next);
         return next;
       });
-      setRuntimeById((prev) => {
-        const next = {
-          ...prev,
-          [finalRestored.sessionId]: createInitialAcpRuntimeState(
-            finalRestored.status,
-            finalRestored.lastError ?? null,
-            finalRestored.timeline ?? [],
-          ),
-        };
-        runtimeRef.current = next;
-        return next;
-      });
+      const restoredRuntime = createInitialAcpRuntimeState(
+        finalRestored.status,
+        finalRestored.lastError ?? null,
+        finalRestored.timeline ?? [],
+      );
+      runtimeRef.current = { ...runtimeRef.current, [finalRestored.sessionId]: restoredRuntime };
+      acpRuntimeStore.set(finalRestored.sessionId, restoredRuntime);
       showToast(getDictionary().toasts.acpSessionRestored(finalRestored.title), 'success');
       return finalRestored;
     },
-    [activeCanvasIdRef, runtimeRef, sessionsRef, setRuntimeById, setSessions, showToast],
+    [acpRuntimeStore, activeCanvasIdRef, runtimeRef, sessionsRef, setSessions, showToast],
   );
 
   const updateSessionLayoutsBatch = useCallback(
@@ -700,17 +684,15 @@ export function useAcpSessionActions({
         if (!isAcpTauriRuntime()) savePreviewSessions(next);
         return next;
       });
-      setRuntimeById((prev) => {
-        const next = { ...prev };
-        for (const sid of removedIds) {
-          delete next[sid];
-        }
-        runtimeRef.current = next;
-        return next;
-      });
+      const nextMapAfterCanvasDelete = { ...runtimeRef.current };
+      for (const sid of removedIds) {
+        delete nextMapAfterCanvasDelete[sid];
+      }
+      runtimeRef.current = nextMapAfterCanvasDelete;
+      acpRuntimeStore.deleteMany(removedIds);
       setFocusSessionId((cur) => (cur && removedIds.includes(cur) ? null : cur));
     },
-    [clearPreviewTimers, runtimeRef, sessionsRef, setFocusSessionId, setRuntimeById, setSessions],
+    [acpRuntimeStore, clearPreviewTimers, runtimeRef, sessionsRef, setFocusSessionId, setSessions],
   );
 
   return {

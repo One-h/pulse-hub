@@ -25,6 +25,7 @@ import type {
   UpdateAcpSessionConfigPatch,
 } from '../hooks/useAcpSessions';
 import { useI18n } from '../i18n';
+import { useAcpSessionRuntime } from '../state/acpRuntimeStore';
 import {
   buildTargetedAgentPrompt,
   resolveActiveAgentSpec,
@@ -189,9 +190,14 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
     fallbackPermMode,
   ]);
 
+  const subscribedDrawerRuntime = useAcpSessionRuntime(
+    drawerRuntime === undefined && open ? ACP_DRAWER_SESSION_ID : null,
+  );
+  const resolvedDrawerRuntime = drawerRuntime ?? subscribedDrawerRuntime;
+
   const effectiveRuntime: AcpSessionRuntimeState = useMemo(
-    () => drawerRuntime ?? createInitialAcpRuntimeState('idle'),
-    [drawerRuntime],
+    () => resolvedDrawerRuntime ?? createInitialAcpRuntimeState('idle'),
+    [resolvedDrawerRuntime],
   );
 
   const engineOptions = useMemo(() => {

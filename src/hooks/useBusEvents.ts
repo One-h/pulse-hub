@@ -9,7 +9,6 @@ import {
 } from '../canvas-runtime/pulseTopology';
 import { verifyWidgetInSandbox } from '../canvas-runtime/SandboxVerifier';
 import { runLogicInSandbox, runToContextInSandbox } from '../canvas-runtime/WorkerHost';
-import type { PulseFeedItem } from '../components/HybridCanvas';
 import type {
   AcpRoutingHistoryEntry,
   BusEvent,
@@ -27,6 +26,14 @@ import type {
   WidgetBundleDto,
 } from '../generated/protocol';
 import { getDictionary } from '../i18n';
+import {
+  useCoordinatorEvent,
+  useCoordinatorHandler,
+  useIsomorphicLayoutEffect,
+  type AppCoordinator,
+} from '../state/appCoordinator';
+import type { PulseFeedStore } from '../state/pulseFeedStore';
+import type { WidgetRuntimeStore } from '../state/widgetRuntimeStore';
 import type { DetectedAcpAgent } from '../theme/agentConfig';
 import type { DesktopStateDto, EdgeHotkeysStatus } from '../theme/desktopConfig';
 import type { DesignTokens } from '../theme/tokens';
@@ -393,11 +400,11 @@ export interface UseBusEventsParams {
   activeThemeRef: React.MutableRefObject<DesignTokens>;
   resolvedLocale: ResolvedLocale;
   windowHiddenRef: React.MutableRefObject<boolean>;
-  onWindowHiddenRef: React.MutableRefObject<(() => void) | null>;
   bundlesRef: React.MutableRefObject<WidgetBundleDto[]>;
-  statesRef: React.MutableRefObject<Record<string, Record<string, unknown>>>;
+  widgetRuntimeStore: WidgetRuntimeStore;
+  pulseFeedStore: PulseFeedStore;
+  coordinator: AppCoordinator;
   configsRef: React.MutableRefObject<Record<string, Record<string, unknown>>>;
-  setStates: React.Dispatch<React.SetStateAction<Record<string, Record<string, unknown>>>>;
   persistWidgetState: PersistWidgetStateFn;
   cancelPendingWidgetState?: (widgetId: string) => boolean;
   desktopSettingsRef: React.MutableRefObject<DesktopSettings>;
@@ -434,11 +441,6 @@ export interface UseBusEventsParams {
   setEdgeHotkeys: React.Dispatch<React.SetStateAction<EdgeHotkeysStatus | null>>;
   setActiveEdge: React.Dispatch<React.SetStateAction<EdgeDirection | null>>;
   setSettingsOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  dispatchEventsRef: React.MutableRefObject<
-    (events: BusEvent[], targetBundles: WidgetBundleDto[], persistInTauri: boolean) => Promise<void>
-  >;
-  lastEventsRef: React.MutableRefObject<Record<string, BusEvent>>;
-  recentTopicEventsRef: React.MutableRefObject<Record<string, BusEvent>>;
   showToast: ShowToastFn;
 }
 
@@ -446,11 +448,11 @@ export function useBusEvents({
   activeThemeRef,
   resolvedLocale,
   windowHiddenRef,
-  onWindowHiddenRef,
   bundlesRef,
-  statesRef,
+  widgetRuntimeStore,
+  pulseFeedStore,
+  coordinator,
   configsRef,
-  setStates,
   persistWidgetState,
   cancelPendingWidgetState,
   desktopSettingsRef,
@@ -482,12 +484,11 @@ export function useBusEvents({
   setEdgeHotkeys,
   setActiveEdge,
   setSettingsOpen,
-  dispatchEventsRef,
-  lastEventsRef,
-  recentTopicEventsRef,
   showToast,
 }: UseBusEventsParams) {
   const [runtime, setRuntime] = useState<RuntimeInfo | null>(null);
+  const runtimeRef = useRef<RuntimeInfo | null>(runtime);
+  runtimeRef.current = runtime;
   const [pulseTopologyEnabled, setPulseTopologyEnabled] = useState<boolean>(() =>
     loadPulseTopologyEnabled(),
   );
@@ -506,38 +507,39 @@ export function useBusEvents({
   applyLayoutRemovalRef.current = applyLayoutRemoval;
   const applyAcpLayoutPatchRef = useRef(applyAcpLayoutPatch);
   applyAcpLayoutPatchRef.current = applyAcpLayoutPatch;
-  const [pulseFeed, setPulseFeed] = useState<PulseFeedItem[]>([]);
-  const pulseSeqRef = useRef(0);
 
-  onWindowHiddenRef.current = () => {
-    setPulseFeed([]);
-  };
+  useIsomorphicLayoutEffect(
+    () => coordinator.registerRuntimeInfoReader(() => runtimeRef.current),
+    [coordinator],
+  );
+
+  useCoordinatorEvent(coordinator, 'windowHidden', () => {
+    pulseFeedStore.clear();
+  });
 
   const emitPulseEvents = useCallback(
     (events: readonly BusEvent[]) => {
       if (!pulseTopologyEnabledRef.current || windowHiddenRef.current || events.length === 0) {
         return;
       }
-      const items: PulseFeedItem[] = events.map((event) => {
-        pulseSeqRef.current += 1;
-        return { seq: pulseSeqRef.current, event };
-      });
-      setPulseFeed((prev) => {
-        const combined = [...prev, ...items];
-        return combined.length > 32 ? combined.slice(-32) : combined;
-      });
+      pulseFeedStore.emit(events);
     },
-    [windowHiddenRef],
+    [pulseFeedStore, windowHiddenRef],
   );
 
-  const handleSetPulseTopologyEnabled = useCallback((enabled: boolean) => {
-    pulseTopologyEnabledRef.current = enabled;
-    setPulseTopologyEnabled(enabled);
-    savePulseTopologyEnabled(enabled);
-    if (!enabled) {
-      setPulseFeed([]);
-    }
-  }, []);
+  useCoordinatorHandler(coordinator, 'emitPulseEvents', emitPulseEvents);
+
+  const handleSetPulseTopologyEnabled = useCallback(
+    (enabled: boolean) => {
+      pulseTopologyEnabledRef.current = enabled;
+      setPulseTopologyEnabled(enabled);
+      savePulseTopologyEnabled(enabled);
+      if (!enabled) {
+        pulseFeedStore.clear();
+      }
+    },
+    [pulseFeedStore],
+  );
 
   const dispatchEventsToWidgets = useCallback(
     async (
@@ -558,11 +560,11 @@ export function useBusEvents({
 
           for (const event of events) {
             if (!b.package.manifest.topics.includes(event.topic)) continue;
-            lastEventsRef.current[id] = event;
+            coordinator.setLastWidgetEvent(id, event);
 
             if (!logicCode) continue;
 
-            const prevState = statesRef.current[id] ?? b.state?.state ?? {};
+            const prevState = widgetRuntimeStore.getState(id) ?? b.state?.state ?? {};
             try {
               const nextState = await runLogicInSandbox(
                 logicCode,
@@ -571,8 +573,7 @@ export function useBusEvents({
                 resolvedConfig,
                 { locale: resolvedLocaleRef.current },
               );
-              statesRef.current = { ...statesRef.current, [id]: nextState };
-              setStates((s) => ({ ...s, [id]: nextState }));
+              widgetRuntimeStore.setState(id, nextState);
               if (persistInTauri) {
                 persistWidgetState(id, nextState);
               }
@@ -583,10 +584,10 @@ export function useBusEvents({
         }),
       );
     },
-    [configsRef, emitPulseEvents, lastEventsRef, persistWidgetState, setStates, statesRef],
+    [configsRef, coordinator, emitPulseEvents, persistWidgetState, widgetRuntimeStore],
   );
 
-  dispatchEventsRef.current = dispatchEventsToWidgets;
+  useCoordinatorHandler(coordinator, 'dispatchEventsToWidgets', dispatchEventsToWidgets);
 
   useEffect(() => {
     let disposed = false;
@@ -605,10 +606,7 @@ export function useBusEvents({
       applyGraphPatch: (widgetId, nextState) => {
         const exists = bundlesRef.current.some((b) => b.package.manifest.id === widgetId);
         if (!exists) return false;
-        setStates((prev) => ({
-          ...prev,
-          [widgetId]: nextState,
-        }));
+        widgetRuntimeStore.setState(widgetId, nextState);
         return true;
       },
       applyLayoutPatch: (items, canvasId) =>
@@ -787,7 +785,7 @@ export function useBusEvents({
 
           const event = parsed as BusEvent;
           if (!event.topic.startsWith('hub.')) {
-            recentTopicEventsRef.current[event.topic] = event;
+            coordinator.setRecentTopicEvent(event.topic, event);
           }
           if (await hubDispatcher.dispatch(event)) {
             return;
@@ -798,12 +796,12 @@ export function useBusEvents({
           for (const b of bundlesRef.current) {
             const id = b.package.manifest.id;
             if (!b.package.manifest.topics.includes(event.topic)) continue;
-            lastEventsRef.current[id] = event;
+            coordinator.setLastWidgetEvent(id, event);
 
             const logicCode = b.package.logicJs;
             if (!logicCode) continue;
 
-            const prevState = statesRef.current[id] ?? b.state?.state ?? {};
+            const prevState = widgetRuntimeStore.getState(id) ?? b.state?.state ?? {};
             const resolvedConfig = resolveWidgetConfig(
               b.package.manifest.configSchema,
               configsRef.current[id],
@@ -813,8 +811,7 @@ export function useBusEvents({
               locale: resolvedLocaleRef.current,
             })
               .then((nextState) => {
-                statesRef.current = { ...statesRef.current, [id]: nextState };
-                setStates((s) => ({ ...s, [id]: nextState }));
+                widgetRuntimeStore.setState(id, nextState);
                 persistWidgetState(id, nextState);
               })
               .catch(() => {
@@ -850,14 +847,13 @@ export function useBusEvents({
     canvasSyncRef,
     commitDesktopSettingsState,
     configsRef,
+    coordinator,
     desktopSettingsRef,
     emitPulseEvents,
-    lastEventsRef,
     loadCanvases,
     loadWidgets,
     persistWidgetState,
     cancelPendingWidgetState,
-    recentTopicEventsRef,
     refreshDesktopState,
     refreshNotificationData,
     refreshSecretKeys,
@@ -869,9 +865,8 @@ export function useBusEvents({
     setLowPower,
     setNativeWindowHidden,
     setSettingsOpen,
-    setStates,
     showToast,
-    statesRef,
+    widgetRuntimeStore,
   ]);
 
   const simulatePush = useCallback(async () => {
@@ -945,7 +940,7 @@ export function useBusEvents({
         },
       ];
       for (const evt of events) {
-        recentTopicEventsRef.current[evt.topic] = evt;
+        coordinator.setRecentTopicEvent(evt.topic, evt);
       }
       await dispatchEventsToWidgets(events, bundlesRef.current, false);
       const firedCount = evaluatePreviewNotificationEvents(events);
@@ -998,9 +993,9 @@ export function useBusEvents({
     showToast(getDictionary(resolvedLocaleRef.current).toasts.sentTestPush);
   }, [
     bundlesRef,
+    coordinator,
     dispatchEventsToWidgets,
     evaluatePreviewNotificationEvents,
-    recentTopicEventsRef,
     runtime,
     showToast,
   ]);
@@ -1020,12 +1015,12 @@ export function useBusEvents({
         const id = b.package.manifest.id;
         const logicCode = b.package.logicJs;
         if (!logicCode) return;
-        const prevState = statesRef.current[id] ?? b.state?.state ?? {};
+        const prevState = widgetRuntimeStore.getState(id) ?? b.state?.state ?? {};
         const resolvedConfig = resolveWidgetConfig(
           b.package.manifest.configSchema,
           configsRef.current[id] ?? b.config?.config ?? null,
         );
-        const prevEvent = lastEventsRef.current[id];
+        const prevEvent = coordinator.getLastWidgetEvent(id);
         const previewFallback = !isTauriRuntime()
           ? buildSampleEventsForWidget(id, now, resolvedLocale)[0]
           : undefined;
@@ -1047,8 +1042,7 @@ export function useBusEvents({
             resolvedConfig,
             { locale: resolvedLocale },
           );
-          statesRef.current = { ...statesRef.current, [id]: nextState };
-          setStates((s) => ({ ...s, [id]: nextState }));
+          widgetRuntimeStore.setState(id, nextState);
           if (isTauriRuntime()) {
             persistWidgetState(id, nextState);
           }
@@ -1060,18 +1054,17 @@ export function useBusEvents({
   }, [
     bundlesRef,
     configsRef,
-    lastEventsRef,
+    coordinator,
     persistWidgetState,
     resolvedLocale,
-    setStates,
-    statesRef,
+    widgetRuntimeStore,
   ]);
 
   return {
     runtime,
     pulseTopologyEnabled,
     pulseTopologyEnabledRef,
-    pulseFeed,
+    pulseFeedStore,
     emitPulseEvents,
     handleSetPulseTopologyEnabled,
     dispatchEventsToWidgets,

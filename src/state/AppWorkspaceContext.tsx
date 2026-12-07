@@ -1,0 +1,400 @@
+import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import { loadPreviewCanvases } from '../canvas-runtime/browserPreview';
+import type { SettingsTab } from '../components/SettingsModal';
+import type { EdgeDirection, LocalePreference } from '../generated/protocol';
+import { useAcpFocusNavigation } from '../hooks/acp/useAcpFocusNavigation';
+import { useAcpSessions } from '../hooks/useAcpSessions';
+import { useAgentSession } from '../hooks/useAgentSession';
+import { useAppKeyboardShortcuts } from '../hooks/useAppKeyboardShortcuts';
+import { useAppUpdater } from '../hooks/useAppUpdater';
+import { useArtifactGraphFork } from '../hooks/useArtifactGraphFork';
+import { useBusEvents } from '../hooks/useBusEvents';
+import { useCanvasState } from '../hooks/useCanvasState';
+import { useCardAiActions } from '../hooks/useCardAiActions';
+import { useConfirmDialog } from '../hooks/useConfirmDialog';
+import { isTauriRuntime, useDesktopSettings } from '../hooks/useDesktopSettings';
+import { useEdgeSummon } from '../hooks/useEdgeSummon';
+import { useHitlInbox } from '../hooks/useHitlInbox';
+import { useNotifications } from '../hooks/useNotifications';
+import { useToast, type ShowToastFn, type ToastState } from '../hooks/useToast';
+import { getDictionary, resolveCanvasDisplayName } from '../i18n';
+import { loadDeveloperMode, saveDeveloperMode } from '../theme/developerMode';
+import { useAppRuntimeStores } from './AppRuntimeProvider';
+
+export interface AppShellOverlaysState {
+  toast: ToastState | null;
+  detailsExpanded: boolean;
+  toggleToastDetails: () => void;
+  dismissToast: () => void;
+  showToast: ShowToastFn;
+  settingsOpen: boolean;
+  settingsTab: SettingsTab;
+  setSettingsOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  setSettingsTab: React.Dispatch<React.SetStateAction<SettingsTab>>;
+  openSettingsAt: (tab: SettingsTab) => void;
+  developerMode: boolean;
+  toggleDeveloperMode: (enabled: boolean) => void;
+  focusArtifactWidgetId: string | null;
+  setFocusArtifactWidgetId: React.Dispatch<React.SetStateAction<string | null>>;
+  closeArtifactFocus: () => void;
+}
+
+export interface AppWorkspaceValue {
+  desktop: ReturnType<typeof useDesktopSettings>;
+  canvas: ReturnType<typeof useCanvasState>;
+  edgeSummon: ReturnType<typeof useEdgeSummon>;
+  hitl: ReturnType<typeof useHitlInbox>;
+  notifications: ReturnType<typeof useNotifications>;
+  agent: ReturnType<typeof useAgentSession>;
+  cardAi: ReturnType<typeof useCardAiActions>;
+  acpSessions: ReturnType<typeof useAcpSessions>;
+  acpFocus: ReturnType<typeof useAcpFocusNavigation>;
+  bus: ReturnType<typeof useBusEvents>;
+  updater: ReturnType<typeof useAppUpdater>;
+  graphFork: ReturnType<typeof useArtifactGraphFork>;
+  confirmDialog: ReturnType<typeof useConfirmDialog>;
+  overlays: AppShellOverlaysState;
+  activeCanvasDisplayName: string;
+  handleChangeLocalePreference: (locale: LocalePreference) => void;
+}
+
+export const AppWorkspaceContext = createContext<AppWorkspaceValue | null>(null);
+
+export function useOptionalAppWorkspace(): AppWorkspaceValue | null {
+  return useContext(AppWorkspaceContext);
+}
+
+export function useAppWorkspace(): AppWorkspaceValue {
+  const ctx = useContext(AppWorkspaceContext);
+  if (!ctx) {
+    throw new Error('useAppWorkspace must be used inside <AppWorkspaceProvider>');
+  }
+  return ctx;
+}
+
+export interface AppWorkspaceProviderProps {
+  initialActiveEdge?: EdgeDirection | null;
+  initialFramelessGlass?: boolean;
+  children: React.ReactNode;
+}
+
+/**
+ * Coordinates domain hooks via the external stores (`widgetRuntimeStore`,
+ * `acpRuntimeStore`, `pulseFeedStore`) and `AppCoordinator`, exposing grouped
+ * workspace controllers via context without circular `MutableRefObject` bridges.
+ */
+export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
+  initialActiveEdge = null,
+  initialFramelessGlass,
+  children,
+}) => {
+  const { widgetRuntimeStore, acpRuntimeStore, pulseFeedStore, coordinator } =
+    useAppRuntimeStores();
+  const { toast, detailsExpanded, setDetailsExpanded, showToast, dismissToast } = useToast();
+  const confirmDialog = useConfirmDialog();
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('appearance');
+  const [developerMode, setDeveloperMode] = useState<boolean>(() => loadDeveloperMode());
+  const [focusArtifactWidgetId, setFocusArtifactWidgetId] = useState<string | null>(null);
+
+  const toggleDeveloperMode = useCallback(
+    (enabled: boolean) => {
+      setDeveloperMode(enabled);
+      saveDeveloperMode(enabled);
+      const toasts = getDictionary().toasts;
+      showToast(enabled ? toasts.developerModeOn : toasts.developerModeOff);
+    },
+    [showToast],
+  );
+
+  const toggleToastDetails = useCallback(() => {
+    setDetailsExpanded((prev) => !prev);
+  }, [setDetailsExpanded]);
+
+  const closeArtifactFocus = useCallback(() => {
+    setFocusArtifactWidgetId(null);
+  }, []);
+
+  const initialCanvases = useMemo(
+    () =>
+      isTauriRuntime() ? [{ id: 'default', name: '默认画布', sortOrder: 0 }] : loadPreviewCanvases(),
+    [],
+  );
+
+  const desktop = useDesktopSettings({
+    initialCanvases,
+    initialActiveEdge,
+    initialFramelessGlass,
+    coordinator,
+    showToast,
+  });
+
+  const canvas = useCanvasState({
+    initialCanvases,
+    desktopSettingsRef: desktop.desktopSettingsRef,
+    canvasSyncRef: desktop.canvasSyncRef,
+    applyDesktopSettings: desktop.applyDesktopSettings,
+    commitDesktopSettingsState: desktop.commitDesktopSettingsState,
+    refreshDesktopState: desktop.refreshDesktopState,
+    widgetRuntimeStore,
+    coordinator,
+    requestConfirm: confirmDialog.requestConfirm,
+    showToast,
+  });
+
+  const edgeSummon = useEdgeSummon({
+    activeEdge: desktop.activeEdge,
+    desktopSettings: desktop.desktopSettings,
+    desktopSettingsRef: desktop.desktopSettingsRef,
+    canvasesRef: canvas.canvasesRef,
+    applyDesktopSettings: desktop.applyDesktopSettings,
+    refreshDesktopState: desktop.refreshDesktopState,
+    setActiveEdge: desktop.setActiveEdge,
+    setSettingsOpen,
+    showToast,
+  });
+
+  const hitl = useHitlInbox({
+    coordinator,
+    showToast,
+  });
+
+  const notifications = useNotifications({
+    activeThemeRef: desktop.activeThemeRef,
+    bundlesRef: canvas.bundlesRef,
+    coordinator,
+    onSummonEdge: edgeSummon.handleSummonEdge,
+    setConfigTargetId: canvas.setConfigTargetId,
+    setSettingsTab,
+    setSettingsOpen,
+    showToast,
+  });
+
+  const agent = useAgentSession({
+    coordinator,
+    showToast,
+  });
+
+  const cardAi = useCardAiActions({
+    bundlesRef: canvas.bundlesRef,
+    widgetRuntimeStore,
+    configsRef: canvas.configsRef,
+    desktopSettingsRef: desktop.desktopSettingsRef,
+    agents: agent.agents,
+    agentPref: agent.agentPref,
+    persistWidgetState: canvas.persistWidgetState,
+    coordinator,
+    actionOutcomeSeqRef: canvas.actionOutcomeSeqRef,
+    setLastActionOutcome: canvas.setLastActionOutcome,
+    setPendingAction: canvas.setPendingAction,
+    showToast,
+  });
+
+  const activeCanvasDisplayName = useMemo(() => {
+    const active = canvas.canvases.find((c) => c.id === desktop.activeCanvasId) ?? {
+      id: desktop.activeCanvasId,
+      name: desktop.activeCanvasId,
+      sortOrder: 0,
+    };
+    return resolveCanvasDisplayName(active, desktop.resolvedLocale);
+  }, [canvas.canvases, desktop.activeCanvasId, desktop.resolvedLocale]);
+
+  const acpSessions = useAcpSessions({
+    activeCanvasId: desktop.activeCanvasId,
+    activeCanvasName: activeCanvasDisplayName,
+    defaultPermissionMode: desktop.desktopSettings.defaultAcpPermissionMode,
+    defaultEngine: agent.agentPref.selectedId,
+    bundles: canvas.bundles,
+    agents: agent.agents,
+    acpRuntimeStore,
+    coordinator,
+    showToast,
+  });
+
+  const acpFocus = useAcpFocusNavigation({
+    sessions: acpSessions.sessions,
+    focusSessionId: acpSessions.focusSessionId,
+    setFocusSessionId: acpSessions.setFocusSessionId,
+    removeSessionsForCanvas: acpSessions.removeSessionsForCanvas,
+    canvases: canvas.canvases,
+    activeCanvasId: desktop.activeCanvasId,
+    resolvedLocale: desktop.resolvedLocale,
+    onSwitchCanvas: canvas.handleSwitchCanvas,
+    onCenterOnBox: canvas.handleCenterOnBox,
+    onFitBoxesToView: canvas.handleFitBoxesToView,
+  });
+
+  const bus = useBusEvents({
+    activeThemeRef: desktop.activeThemeRef,
+    resolvedLocale: desktop.resolvedLocale,
+    windowHiddenRef: desktop.windowHiddenRef,
+    bundlesRef: canvas.bundlesRef,
+    widgetRuntimeStore,
+    pulseFeedStore,
+    coordinator,
+    configsRef: canvas.configsRef,
+    persistWidgetState: canvas.persistWidgetState,
+    cancelPendingWidgetState: canvas.cancelPendingWidgetState,
+    desktopSettingsRef: desktop.desktopSettingsRef,
+    canvasSyncRef: desktop.canvasSyncRef,
+    applyDesktopSettings: desktop.applyDesktopSettings,
+    commitDesktopSettingsState: desktop.commitDesktopSettingsState,
+    refreshDesktopState: desktop.refreshDesktopState,
+    hydrateCanvasViewports: canvas.hydrateCanvasViewports,
+    refreshSecretKeys: canvas.refreshSecretKeys,
+    loadCanvases: canvas.loadCanvases,
+    loadWidgets: canvas.loadWidgets,
+    loadAcpSessions: acpSessions.loadSessions,
+    applyLayoutPatch: canvas.applyHubLayoutPatch,
+    applyLayoutRemoval: canvas.applyHubLayoutRemoval,
+    applyAcpLayoutPatch: acpSessions.applyHubAcpLayoutPatch,
+    onAcpAutoResumed: acpSessions.notifyAutoResumed,
+    applyDetectedAgents: agent.applyDetectedAgents,
+    applyHitlSnapshot: hitl.applyHitlSnapshot,
+    applyNotificationTrigger: notifications.applyNotificationTrigger,
+    applyNotificationSettings: notifications.applyNotificationSettings,
+    applyAcpRoutingHistoryUpdate: notifications.applyAcpRoutingHistoryUpdate,
+    refreshNotificationData: notifications.refreshNotificationData,
+    evaluatePreviewNotificationEvents: notifications.evaluatePreviewEvents,
+    setNativeWindowHidden: desktop.setNativeWindowHidden,
+    setDocumentHidden: desktop.setDocumentHidden,
+    setLowPower: desktop.setLowPower,
+    setHotkeyRegistered: desktop.setHotkeyRegistered,
+    setHotkeyError: desktop.setHotkeyError,
+    setEdgeHotkeys: desktop.setEdgeHotkeys,
+    setActiveEdge: desktop.setActiveEdge,
+    setSettingsOpen,
+    showToast,
+  });
+
+  const updater = useAppUpdater({
+    desktopSettings: desktop.desktopSettings,
+    resolvedLocale: desktop.resolvedLocale,
+    acpSessions: acpSessions.sessions,
+    acpRuntimeStore,
+    drawerSession: acpSessions.drawerSession,
+    onUpdateDesktopSettings: desktop.handleUpdateDesktopSettings,
+    showToast,
+  });
+
+  const graphFork = useArtifactGraphFork({
+    activeCanvasId: desktop.activeCanvasId,
+    defaultEngine: agent.agentPref.selectedId,
+    defaultCwd: acpSessions.defaultCwd,
+    bundlesRef: canvas.bundlesRef,
+    widgetRuntimeStore,
+    onUpdateWidgetState: canvas.handleUpdateWidgetState,
+    onCreateAcpSessionCard: acpSessions.createSessionCard,
+    onSendAcpPrompt: (sid, text) => acpSessions.sendPrompt(sid, text),
+    onReloadWidgets: () => canvas.loadWidgets(),
+    onReloadAcpSessions: acpSessions.loadSessions,
+    showToast,
+  });
+
+  const toggleSettings = useCallback(() => {
+    setSettingsOpen((prev) => !prev);
+  }, []);
+
+  useAppKeyboardShortcuts({
+    canvasesRef: canvas.canvasesRef,
+    activeCanvasIdRef: desktop.activeCanvasIdRef,
+    onSwitchCanvas: canvas.handleSwitchCanvas,
+    onFitToView: canvas.handleFitToView,
+    onToggleAcpDrawer: agent.toggleAcpDrawer,
+    onToggleSettings: toggleSettings,
+  });
+
+  const openSettingsAt = useCallback(
+    (tab: SettingsTab) => {
+      notifications.closeNotificationCenter();
+      setSettingsTab(tab);
+      setSettingsOpen(true);
+      if (tab === 'notifications') {
+        void notifications.refreshNotificationData();
+      }
+    },
+    [notifications],
+  );
+
+  const handleChangeLocalePreference = useCallback(
+    (locale: LocalePreference) => {
+      void desktop.handleUpdateDesktopSettings((prev) => ({ ...prev, locale }));
+    },
+    [desktop.handleUpdateDesktopSettings],
+  );
+
+  const overlays = useMemo<AppShellOverlaysState>(
+    () => ({
+      toast,
+      detailsExpanded,
+      toggleToastDetails,
+      dismissToast,
+      showToast,
+      settingsOpen,
+      settingsTab,
+      setSettingsOpen,
+      setSettingsTab,
+      openSettingsAt,
+      developerMode,
+      toggleDeveloperMode,
+      focusArtifactWidgetId,
+      setFocusArtifactWidgetId,
+      closeArtifactFocus,
+    }),
+    [
+      closeArtifactFocus,
+      detailsExpanded,
+      developerMode,
+      dismissToast,
+      focusArtifactWidgetId,
+      openSettingsAt,
+      settingsOpen,
+      settingsTab,
+      showToast,
+      toast,
+      toggleDeveloperMode,
+      toggleToastDetails,
+    ],
+  );
+
+  const value = useMemo<AppWorkspaceValue>(
+    () => ({
+      desktop,
+      canvas,
+      edgeSummon,
+      hitl,
+      notifications,
+      agent,
+      cardAi,
+      acpSessions,
+      acpFocus,
+      bus,
+      updater,
+      graphFork,
+      confirmDialog,
+      overlays,
+      activeCanvasDisplayName,
+      handleChangeLocalePreference,
+    }),
+    [
+      acpFocus,
+      acpSessions,
+      activeCanvasDisplayName,
+      agent,
+      bus,
+      canvas,
+      cardAi,
+      confirmDialog,
+      desktop,
+      edgeSummon,
+      graphFork,
+      handleChangeLocalePreference,
+      hitl,
+      notifications,
+      overlays,
+      updater,
+    ],
+  );
+
+  return <AppWorkspaceContext.Provider value={value}>{children}</AppWorkspaceContext.Provider>;
+};

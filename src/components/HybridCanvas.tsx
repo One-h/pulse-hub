@@ -56,11 +56,9 @@ export type { PulseFeedItem, PulseSignal } from './PulseOverlayCanvas';
 export type { WidgetAlertHighlight } from './WidgetCardFrame';
 
 const EMPTY_STATE: Record<string, unknown> = {};
-const EMPTY_PULSE_FEED: readonly PulseFeedItem[] = [];
 const EMPTY_CONFIGS: Record<string, Record<string, unknown>> = {};
 const EMPTY_SECRET_KEYS = new Set<string>();
 const EMPTY_ACP_SESSIONS: AcpSessionCardRecord[] = [];
-const EMPTY_ACP_RUNTIMES: Record<string, AcpSessionRuntimeState> = {};
 const EMPTY_CANVASES: CanvasInfo[] = [];
 const NOOP_ACP_SESSION_ID = () => {};
 const NOOP_ACP_SEND_PROMPT = () => {};
@@ -92,7 +90,7 @@ interface HybridCanvasProps {
   bundles: WidgetBundleDto[];
   acpSessions?: AcpSessionCardRecord[];
   acpRuntimeById?: Record<string, AcpSessionRuntimeState>;
-  states: Record<string, Record<string, unknown>>;
+  states?: Record<string, Record<string, unknown>>;
   configs?: Record<string, Record<string, unknown>>;
   secretKeySet?: Set<string>;
   tokens: DesignTokens;
@@ -182,7 +180,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
   acpDrawerOpen = false,
   bundles,
   acpSessions = EMPTY_ACP_SESSIONS,
-  acpRuntimeById = EMPTY_ACP_RUNTIMES,
+  acpRuntimeById,
   states,
   configs = EMPTY_CONFIGS,
   secretKeySet = EMPTY_SECRET_KEYS,
@@ -195,7 +193,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
   lowPower,
   pulseSignal = null,
   highlightedWidgets,
-  pulseEvents = EMPTY_PULSE_FEED,
+  pulseEvents,
   pulseTopologyEnabled = true,
   runningActionKey,
   lastActionOutcome,
@@ -637,7 +635,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
       <WidgetCardFrame
         key={`${activeCanvasId}:${id}`}
         bundle={bundle}
-        widgetState={states[id] ?? bundle.state?.state ?? EMPTY_STATE}
+        widgetState={states ? (states[id] ?? bundle.state?.state ?? EMPTY_STATE) : undefined}
         widgetConfig={configs[id] ?? bundle.config?.config ?? null}
         secretKeySet={secretKeySet}
         tokens={tokens}
@@ -705,7 +703,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
       <AcpSessionCard
         key={`${activeCanvasId}:acp:${sid}`}
         session={session}
-        runtime={acpRuntimeById[sid] ?? getFallbackAcpRuntime(session)}
+        runtime={acpRuntimeById ? (acpRuntimeById[sid] ?? getFallbackAcpRuntime(session)) : undefined}
         activeCanvasId={activeCanvasId}
         activeCanvasName={activeCanvasName}
         windowHidden={windowHidden}

@@ -13,6 +13,7 @@ import {
   type AcpStreamEventPayload,
 } from '../../canvas-runtime/acpSessionTimeline';
 import { buildAcpSessionCardPrompt } from '../../theme/agentConfig';
+import type { AcpRuntimeStore } from '../../state/acpRuntimeStore';
 import {
   isAcpTauriRuntime,
   PREVIEW_ACP_EVENT_NAME,
@@ -181,7 +182,8 @@ export class AcpStreamRuntimeBatcher {
 export interface UseAcpEventStreamParams {
   sessionsRef: React.MutableRefObject<AcpSessionCardRecord[]>;
   runtimeRef: React.MutableRefObject<Record<string, AcpSessionRuntimeState>>;
-  setRuntimeById: React.Dispatch<React.SetStateAction<Record<string, AcpSessionRuntimeState>>>;
+  acpRuntimeStore?: AcpRuntimeStore;
+  setRuntimeById?: React.Dispatch<React.SetStateAction<Record<string, AcpSessionRuntimeState>>>;
   activeCanvasIdRef: React.MutableRefObject<string>;
   activeCanvasNameRef: React.MutableRefObject<string | undefined>;
   onEmitPulseEventsRef: React.MutableRefObject<((events: readonly BusEvent[]) => void) | undefined>;
@@ -196,6 +198,7 @@ export interface UseAcpEventStreamParams {
 export function useAcpEventStream({
   sessionsRef,
   runtimeRef,
+  acpRuntimeStore,
   setRuntimeById,
   activeCanvasIdRef,
   activeCanvasNameRef,
@@ -223,19 +226,24 @@ export function useAcpEventStream({
         }
       }
       if (activeEntries.length === 0) return;
-      setRuntimeById((prev) => {
-        let changed = false;
-        const next: Record<string, AcpSessionRuntimeState> = { ...prev };
-        for (const [sid, state] of activeEntries) {
-          if (next[sid] !== state) {
-            next[sid] = state;
-            changed = true;
+      if (acpRuntimeStore) {
+        acpRuntimeStore.batchSet(activeEntries);
+      }
+      if (setRuntimeById) {
+        setRuntimeById((prev) => {
+          let changed = false;
+          const next: Record<string, AcpSessionRuntimeState> = { ...prev };
+          for (const [sid, state] of activeEntries) {
+            if (next[sid] !== state) {
+              next[sid] = state;
+              changed = true;
+            }
           }
-        }
-        return changed ? next : prev;
-      });
+          return changed ? next : prev;
+        });
+      }
     },
-    [runtimeRef, setRuntimeById],
+    [acpRuntimeStore, runtimeRef, setRuntimeById],
   );
 
   const getBatcher = useCallback(() => {

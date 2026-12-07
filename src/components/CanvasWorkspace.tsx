@@ -1,6 +1,5 @@
 import React, { useCallback } from 'react';
 import type { ParentCardResolution } from '../canvas-runtime/acpLineage';
-import type { GraphForkRequestPayload } from '../canvas-runtime/artifactGraph';
 import type {
   AcpPermissionDecision,
   AcpPermissionMode,
@@ -8,52 +7,32 @@ import type {
   CanvasLayoutItem,
   WidgetBundleDto,
 } from '../generated/protocol';
-import type { useAcpSessions } from '../hooks/useAcpSessions';
-import type { useAgentSession } from '../hooks/useAgentSession';
-import type { useBusEvents } from '../hooks/useBusEvents';
-import type { FocusSelectRequest } from '../hooks/useCanvasGestures';
-import type { useCanvasState } from '../hooks/useCanvasState';
-import type { useCardAiActions } from '../hooks/useCardAiActions';
-import type { useDesktopSettings } from '../hooks/useDesktopSettings';
-import type { useEdgeSummon } from '../hooks/useEdgeSummon';
-import type { useNotifications } from '../hooks/useNotifications';
+import { useAppWorkspace } from '../state/AppWorkspaceContext';
 import { BottomDock } from './BottomDock';
 import { EdgeDrawerResizeHandle } from './EdgeDrawerResizeHandle';
 import { HybridCanvas } from './HybridCanvas';
 
-export interface CanvasWorkspaceProps {
-  desktop: ReturnType<typeof useDesktopSettings>;
-  canvas: ReturnType<typeof useCanvasState>;
-  edgeSummon: ReturnType<typeof useEdgeSummon>;
-  agent: ReturnType<typeof useAgentSession>;
-  notifications: ReturnType<typeof useNotifications>;
-  bus: ReturnType<typeof useBusEvents>;
-  cardAi: ReturnType<typeof useCardAiActions>;
-  acpSessions: ReturnType<typeof useAcpSessions>;
-  activeCanvasDisplayName: string;
-  focusSelectRequest: FocusSelectRequest | null;
-  onFocusParentAcpSession: (info: ParentCardResolution) => Promise<void>;
-  onFocusAcpFamily: (parentSessionId: string) => void;
-  onOpenArtifactFocus: (widgetId: string) => void;
-  onRequestGraphFork: (payload: GraphForkRequestPayload) => void;
-}
+export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
+  const {
+    desktop,
+    canvas,
+    edgeSummon,
+    agent,
+    notifications,
+    bus,
+    cardAi,
+    acpSessions,
+    acpFocus,
+    graphFork,
+    overlays,
+    activeCanvasDisplayName,
+  } = useAppWorkspace();
 
-export const CanvasWorkspace: React.FC<CanvasWorkspaceProps> = ({
-  desktop,
-  canvas,
-  edgeSummon,
-  agent,
-  notifications,
-  bus,
-  cardAi,
-  acpSessions,
-  activeCanvasDisplayName,
-  focusSelectRequest,
-  onFocusParentAcpSession,
-  onFocusAcpFamily,
-  onOpenArtifactFocus,
-  onRequestGraphFork,
-}) => {
+  const onFocusParentAcpSession = acpFocus.handleFocusParentAcpSession;
+  const onFocusAcpFamily = acpFocus.handleFocusAcpFamily;
+  const focusSelectRequest = acpFocus.focusSelectRequest;
+  const onOpenArtifactFocus = overlays.setFocusArtifactWidgetId;
+  const onRequestGraphFork = graphFork.openForkModal;
   const { cancelAiAction, copyAiResult, adoptAiResult } = cardAi;
   const {
     setConfigTargetId,
@@ -222,8 +201,6 @@ export const CanvasWorkspace: React.FC<CanvasWorkspaceProps> = ({
         acpDrawerOpen={agent.acpOpen}
         bundles={canvas.bundles}
         acpSessions={acpSessions.sessions}
-        acpRuntimeById={acpSessions.runtimeById}
-        states={canvas.states}
         configs={canvas.configs}
         secretKeySet={canvas.secretKeySet}
         tokens={desktop.activeTheme}
@@ -235,7 +212,6 @@ export const CanvasWorkspace: React.FC<CanvasWorkspaceProps> = ({
         lowPower={desktop.lowPower}
         pulseSignal={notifications.pulseSignal}
         highlightedWidgets={notifications.highlightedWidgets}
-        pulseEvents={bus.pulseFeed}
         pulseTopologyEnabled={bus.pulseTopologyEnabled}
         runningActionKey={canvas.runningActionKey}
         lastActionOutcome={canvas.lastActionOutcome}
@@ -347,4 +323,4 @@ export const CanvasWorkspace: React.FC<CanvasWorkspaceProps> = ({
       />
     </>
   );
-};
+});

@@ -9,17 +9,18 @@ import {
   type TargetWidgetContext,
 } from '../theme/agentConfig';
 import { getDictionary } from '../i18n';
-
+import type { AppCoordinator } from '../state/appCoordinator';
 import type { ToastOptions } from './useToast';
 
 export type ToastTone = 'info' | 'success' | 'error';
 
 export interface UseAgentSessionParams {
-  runtime: RuntimeInfo | null;
+  runtime?: RuntimeInfo | null;
+  coordinator?: AppCoordinator;
   showToast: (message: string, tone?: ToastTone, options?: ToastOptions) => void;
 }
 
-export function useAgentSession({ runtime, showToast }: UseAgentSessionParams) {
+export function useAgentSession({ runtime, coordinator, showToast }: UseAgentSessionParams) {
   const [agents, setAgents] = useState<DetectedAcpAgent[]>([]);
   const [agentPref, setAgentPref] = useState<AgentPreference>(() => loadAgentPreference());
   const [acpOpen, setAcpOpen] = useState(false);
@@ -58,10 +59,11 @@ export function useAgentSession({ runtime, showToast }: UseAgentSessionParams) {
   );
 
   const handleDisconnectAgent = useCallback(async () => {
-    if (!runtime) return;
+    const activeRuntime = runtime ?? coordinator?.getRuntimeInfo() ?? null;
+    if (!activeRuntime) return;
     await invoke<boolean>('acp_disconnect_session', { sessionId: 'acp-drawer' });
     showToast(getDictionary().toasts.agentRecycled);
-  }, [runtime, showToast]);
+  }, [coordinator, runtime, showToast]);
 
   return {
     agents,
