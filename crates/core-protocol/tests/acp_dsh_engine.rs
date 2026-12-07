@@ -537,13 +537,12 @@ async fn mock_dsh_acp_supports_config_options_model_and_effort_switch_cancel_and
             }
             match ev.event {
                 AcpEvent::ThoughtChunk { .. } => saw_thought = true,
-                AcpEvent::TextChunk { text } => {
+                AcpEvent::TextChunk { text }
                     if text.contains("DSH_OK")
                         && text.contains("deepseek-v4-pro")
-                        && text.contains("effort=low")
-                    {
-                        saw_reply = true;
-                    }
+                        && text.contains("effort=low") =>
+                {
+                    saw_reply = true;
                 }
                 AcpEvent::TurnFinished { .. } => break,
                 _ => {}
