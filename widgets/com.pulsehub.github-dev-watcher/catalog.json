@@ -2,37 +2,37 @@
   "order": 4,
   "category": "dev",
   "title": "GitHub 研发巡检",
-  "description": "一屏盯住仓库 PR、冲突/CI 状态与最新 Issue。",
+  "description": "一屏盯住仓库 PR、CI 与 Issue 依赖阻塞。",
   "permissionSummary": "仅联网读取 GitHub 公开仓库动态",
   "sourceSummary": "http_poll (api.github.com) + notificationPresets + ai_prompt",
   "tokenNotes": "Rich Block 多页签布局消费 --ph-* Tokens 与 --ph-card-* 卡片级覆盖，静止 0 FPS",
   "highlights": [
     "PR 冲突与 CI 标记",
-    "新 Issue 提醒",
+    "Issue 依赖与阻塞",
     "AI 辅助 Review"
   ],
   "i18n": {
     "zh-CN": {
       "title": "GitHub 研发巡检",
-      "description": "一屏盯住仓库 PR、冲突/CI 状态与最新 Issue。",
+      "description": "一屏盯住仓库 PR、CI 与 Issue 依赖阻塞。",
       "permissionSummary": "仅联网读取 GitHub 公开仓库动态",
       "sourceSummary": "定时拉取 http_poll (api.github.com) + 规则提醒 + AI Review",
       "tokenNotes": "Rich Block 多页签布局消费 --ph-* Tokens 与 --ph-card-* 卡片级覆盖，静止 0 FPS",
       "highlights": [
         "PR 冲突与 CI 标记",
-        "新 Issue 提醒",
+        "Issue 依赖与阻塞",
         "AI 辅助 Review"
       ]
     },
     "en-US": {
       "title": "GitHub Dev Watcher",
-      "description": "Track open PRs, CI failures, and issues in one card.",
+      "description": "Track PRs, CI health, and issue dependencies.",
       "permissionSummary": "Reads public GitHub repo data only",
       "sourceSummary": "http_poll (api.github.com) + notificationPresets + ai_prompt",
       "tokenNotes": "Multi-tab Rich Block layout consuming --ph-* tokens and --ph-card-* overrides at 0 FPS",
       "highlights": [
         "PR & CI Flags",
-        "Issue Alerts",
+        "Issue Dependencies",
         "AI PR Review"
       ]
     }
