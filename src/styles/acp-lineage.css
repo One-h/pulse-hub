@@ -1,0 +1,125 @@
+/* ACP 父子谱系关联栏与联动高亮样式 */
+
+.acp-lineage-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 24px;
+  padding: 2px 10px;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--ph-border);
+  background: color-mix(in srgb, var(--ph-surface-elevated) 72%, var(--ph-surface));
+  font-size: 11px;
+  line-height: 1.25;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease;
+}
+
+.acp-lineage-parent-link {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 2px 6px;
+  margin-left: -6px;
+  border-radius: 5px;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--ph-text-secondary);
+  text-align: left;
+  transition:
+    color 150ms ease,
+    background-color 150ms ease;
+}
+
+.acp-lineage-parent-link--clickable {
+  cursor: pointer;
+}
+
+.acp-lineage-parent-link--clickable:hover,
+.acp-lineage-parent-link--clickable:focus-visible {
+  color: var(--ph-accent);
+  background: var(--ph-accent-soft);
+  outline: none;
+}
+
+.acp-lineage-parent-link--muted {
+  cursor: default;
+  color: var(--ph-text-muted);
+}
+
+.acp-lineage-children-badge {
+  appearance: none;
+  flex-shrink: 0;
+  margin-left: auto;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--ph-accent) 28%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-accent-soft) 55%, var(--ph-surface-elevated));
+  color: var(--ph-accent);
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+  padding: 3px 8px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease,
+    color 150ms ease;
+}
+
+.acp-lineage-children-badge:hover,
+.acp-lineage-children-badge:focus-visible {
+  border-color: color-mix(in srgb, var(--ph-accent) 60%, var(--ph-border-strong));
+  background: var(--ph-accent-soft);
+  outline: none;
+}
+
+/* Hover / Select 触发的父↔子卡片轻亮呼应 */
+.acp-session-card.acp-lineage-highlighted:not(.acp-status-waiting):not(.acp-status-error):not(.widget-frame-selected) {
+  border-color: color-mix(in srgb, var(--ph-accent) 58%, var(--ph-border-strong));
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--ph-accent) 32%, transparent),
+    0 0 0 3px color-mix(in srgb, var(--ph-accent-soft) 72%, transparent),
+    var(--ph-shadow-card);
+}
+
+.acp-session-card.acp-lineage-highlighted:not(.acp-status-waiting):not(.widget-frame-selected)
+  .acp-card-header {
+  background: color-mix(in srgb, var(--ph-accent-soft) 45%, var(--ph-surface-elevated));
+  border-bottom-color: color-mix(in srgb, var(--ph-accent) 30%, var(--ph-border));
+}
+
+.acp-session-card.acp-lineage-highlighted .acp-lineage-bar {
+  background: color-mix(in srgb, var(--ph-accent-soft) 48%, var(--ph-surface));
+  border-bottom-color: color-mix(in srgb, var(--ph-accent) 28%, var(--ph-border));
+}
+
+.acp-focus-lineage-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 6px 18px;
+  border-bottom: 1px solid var(--ph-border);
+  background: var(--ph-surface);
+  font-size: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .acp-lineage-bar,
+  .acp-lineage-parent-link,
+  .acp-lineage-children-badge {
+    transition: none;
+  }
+}

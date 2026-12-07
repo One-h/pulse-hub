@@ -1,6 +1,7 @@
 pub mod acp_state;
 pub mod agent_monitor;
 pub mod bus;
+pub mod command_path;
 pub mod error;
 pub mod hitl;
 pub mod notifications;
@@ -19,6 +20,10 @@ pub use bus::{
     effective_poll_interval, ActionExecutionResult, AiActionBackfillOutcome, EventBus,
     SandboxContextBroker, SandboxVerifyBroker, TopicSummary, HUB_NOTIFICATION_ROUTED_TOPIC,
     HUB_NOTIFICATION_RULES_UPDATED_TOPIC,
+};
+pub use command_path::{
+    default_extra_bin_dirs, is_resolved_command_forbidden_shell, LocalCommandEnv,
+    ResolvedLocalCommand,
 };
 pub use error::BusError;
 pub use hitl::HitlCoordinator;

@@ -1208,6 +1208,21 @@ export const enUS: LocaleDictionary = {
     dispatchedExternally: 'Dispatched externally',
     resumedOnRestartSource: 'Auto-resumed on restart',
     spawnedBySession: (source) => `Created by session ${source}`,
+    parentFromLabel: (title) => `↳ From · ${title}`,
+    parentFromCrossCanvas: (title, canvasName) => `↳ From · ${title} (${canvasName})`,
+    parentFromArchived: (title) => `↳ From · ${title} (Archived)`,
+    parentFromMissing: (title) => `↳ From · ${title} (Removed)`,
+    parentUnknownTitle: 'Parent session',
+    focusParentTitle: (title) => `Click to center on parent session: ${title}`,
+    jumpParentCanvasTitle: (title, canvasName) =>
+      `Click to switch to "${canvasName}" and focus: ${title}`,
+    archivedParentTitle: (title) => `Parent session "${title}" has been archived`,
+    missingParentTitle: 'Original parent session is no longer available',
+    childSessionsCount: (count) => (count === 1 ? '1 sub-session' : `${count} sub-sessions`),
+    childSessionsTitle: (count) =>
+      count === 1
+        ? '1 sub-session spawned · Click to frame family'
+        : `${count} sub-sessions spawned · Click to frame family`,
   },
   markdown: {
     codeBlockFallbackLang: 'Code',

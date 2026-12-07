@@ -176,6 +176,11 @@ export interface ResizingPreviewState {
   h: number;
 }
 
+export interface FocusSelectRequest {
+  cardId: string;
+  seq: number;
+}
+
 export interface UseCanvasGesturesParams {
   rootRef: React.RefObject<HTMLDivElement | null>;
   cardFrameRefs: React.RefObject<Map<string, HTMLDivElement>>;
@@ -192,6 +197,7 @@ export interface UseCanvasGesturesParams {
   marqueeMode: boolean;
   spaceHeld: boolean;
   windowHidden: boolean;
+  focusSelectRequest?: FocusSelectRequest | null;
   onViewportChange: React.Dispatch<React.SetStateAction<ViewportState>>;
   onChangeMarqueeMode: (enabled: boolean) => void;
   onSpaceHeldChange: (held: boolean) => void;
@@ -216,6 +222,7 @@ export function useCanvasGestures({
   marqueeMode,
   spaceHeld,
   windowHidden,
+  focusSelectRequest,
   onViewportChange,
   onChangeMarqueeMode,
   onSpaceHeldChange,
@@ -328,6 +335,20 @@ export function useCanvasGestures({
     cancelActiveGesture();
     setSelectedIds(new Set());
   }, [activeCanvasId, cancelActiveGesture]);
+
+  const lastAppliedFocusSeqRef = useRef<number>(0);
+
+  // Programmatic card selection (e.g. clicking a lineage parent jump link)
+  useEffect(() => {
+    if (!focusSelectRequest || focusSelectRequest.seq === lastAppliedFocusSeqRef.current) {
+      return;
+    }
+    if (!visibleIdSet.has(focusSelectRequest.cardId)) {
+      return;
+    }
+    lastAppliedFocusSeqRef.current = focusSelectRequest.seq;
+    setSelectedIds(new Set([focusSelectRequest.cardId]));
+  }, [focusSelectRequest, visibleIdSet]);
 
   // Prune selection if a card is removed or hidden from the active canvas
   useEffect(() => {

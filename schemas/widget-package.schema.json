@@ -205,6 +205,14 @@
           "format": "uint64",
           "minimum": 0.0
         },
+        "timeoutSec": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0.0
+        },
         "topic": {
           "type": "string"
         },

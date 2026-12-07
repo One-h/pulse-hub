@@ -21,6 +21,10 @@ pub const SUPPORTED_AGENT_MONITOR_ENGINES: &[&str] = &["claude", "codex", "agy",
 pub const DEFAULT_AGENT_STALE_TTL_SEC: u64 = 300;
 /// Minimum allowed polling interval (milliseconds) for `agent_monitor` sources.
 pub const MIN_AGENT_MONITOR_INTERVAL_MS: u64 = 500;
+/// Default execution timeout (seconds) for `local_command` sources (accommodates network CLIs like `gh`).
+pub const DEFAULT_LOCAL_COMMAND_TIMEOUT_SEC: u64 = 15;
+/// Maximum allowed execution timeout (seconds) for `local_command` sources.
+pub const MAX_LOCAL_COMMAND_TIMEOUT_SEC: u64 = 60;
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -49,6 +53,8 @@ pub struct DataSourceSpec {
     pub command: Option<String>,
     #[serde(default)]
     pub args: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timeout_sec: Option<u64>,
     #[serde(default)]
     pub priority: Option<String>,
 }
@@ -69,6 +75,7 @@ impl Default for DataSourceSpec {
             stale_ttl_sec: None,
             command: None,
             args: Vec::new(),
+            timeout_sec: None,
             priority: None,
         }
     }
@@ -272,6 +279,14 @@ fn validate_local_command_source(
     config_schema: &Value,
 ) -> Result<(), WidgetPkgError> {
     validate_source_interval_spec(config_schema, &src.id, &src.interval_sec)?;
+    if let Some(timeout_sec) = src.timeout_sec {
+        if timeout_sec == 0 || timeout_sec > MAX_LOCAL_COMMAND_TIMEOUT_SEC {
+            return Err(WidgetPkgError::InvalidManifest(format!(
+                "local_command source '{}' timeoutSec must be between 1 and {MAX_LOCAL_COMMAND_TIMEOUT_SEC}",
+                src.id
+            )));
+        }
+    }
     let cmd = src
         .command
         .as_deref()
@@ -474,6 +489,24 @@ mod tests {
         assert!(matches!(
             m.validate(),
             Err(WidgetPkgError::ShellCommandForbidden(_))
+        ));
+
+        // timeoutSec bounds validation for local_command
+        m.permissions.commands.retain(|c| c != "sh");
+        m.sources.last_mut().expect("src").command = Some("git".into());
+        m.sources.last_mut().expect("src").timeout_sec = Some(15);
+        assert!(m.validate().is_ok());
+
+        m.sources.last_mut().expect("src").timeout_sec = Some(0);
+        assert!(matches!(
+            m.validate(),
+            Err(WidgetPkgError::InvalidManifest(_))
+        ));
+
+        m.sources.last_mut().expect("src").timeout_sec = Some(MAX_LOCAL_COMMAND_TIMEOUT_SEC + 1);
+        assert!(matches!(
+            m.validate(),
+            Err(WidgetPkgError::InvalidManifest(_))
         ));
     }
 
