@@ -1,7 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import type { AcpSessionCardRecord, RuntimeInfo } from '../generated/protocol';
+import type {
+  AcpPermissionDecision,
+  AcpPermissionMode,
+  AcpPermissionOption,
+  AcpSessionCardRecord,
+  DefaultAcpPermissionMode,
+  RuntimeInfo,
+} from '../generated/protocol';
 import { getDictionary, useI18n } from '../i18n';
 import {
   buildTargetedAgentPrompt,
@@ -10,8 +17,10 @@ import {
   type DetectedAcpAgent,
   type TargetWidgetContext,
 } from '../theme/agentConfig';
+import { defaultToAcpPermissionMode } from '../theme/desktopConfig';
 import { useDeveloperMode } from '../theme/developerMode';
 import { formatErrorFeedback } from '../theme/errorFeedback';
+import { AcpPermissionModeSegmented } from './AcpPermissionModeSegmented';
 import { InfoTip } from './ui/InfoTip';
 
 interface AcpStatusDto {
@@ -19,6 +28,7 @@ interface AcpStatusDto {
   command: string | null;
   sessionId: string | null;
   mcpUrl: string;
+  permissionMode?: AcpPermissionMode;
 }
 
 const DRAWER_SESSION_ID = 'acp-drawer';
@@ -27,21 +37,42 @@ type AcpEventPayload = { sessionId?: string } & (
   | { kind: 'textChunk'; text: string }
   | { kind: 'thoughtChunk'; text: string }
   | { kind: 'toolCall'; title: string; status: string }
+  | {
+      kind: 'permissionRequest';
+      requestId: string;
+      title: string;
+      toolKind?: string | null;
+      options?: AcpPermissionOption[];
+    }
   | { kind: 'permissionApproved'; title: string }
+  | {
+      kind: 'permissionResolved';
+      requestId: string;
+      decision: AcpPermissionDecision;
+      title: string;
+    }
+  | { kind: 'sessionMetaUpdated'; permissionMode?: AcpPermissionMode | null }
   | { kind: 'turnFinished'; stop_reason?: string; stopReason?: string }
   | { kind: 'error'; message: string }
 );
 
-interface ChatMessage {
-  role: 'user' | 'agent' | 'system';
-  text: string;
-}
+type ChatMessage =
+  | { role: 'user' | 'agent' | 'system'; text: string }
+  | {
+      role: 'permission';
+      requestId: string;
+      title: string;
+      toolKind?: string | null;
+      resolution?: AcpPermissionDecision | null;
+    };
 
 interface AcpDrawerProps {
   open: boolean;
   runtime: RuntimeInfo | null;
   agents: DetectedAcpAgent[];
   agentPref: AgentPreference;
+  defaultPermissionMode?: DefaultAcpPermissionMode;
+  sessionResetSeq?: number;
   targetWidget: TargetWidgetContext | null;
   activeCanvasId?: string;
   activeCanvasName?: string;
@@ -57,6 +88,8 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
   runtime,
   agents,
   agentPref,
+  defaultPermissionMode = 'ask',
+  sessionResetSeq = 0,
   targetWidget,
   activeCanvasId = 'default',
   activeCanvasName,
@@ -68,9 +101,19 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
 }) => {
   const { resolvedLocale, t } = useI18n();
   const acp = t.acpDrawer;
+  const sessionLabels = t.acpSession;
   const isDevMode = useDeveloperMode();
+  const isDevModeRef = useRef(isDevMode);
+  isDevModeRef.current = isDevMode;
+  const globalDefaultPerm = defaultToAcpPermissionMode(defaultPermissionMode);
   const [connState, setConnState] = useState<'idle' | 'connecting' | 'ready' | 'error'>('idle');
   const [connectedAgentId, setConnectedAgentId] = useState<string | null>(null);
+  const [permissionMode, setPermissionMode] = useState<AcpPermissionMode>(() => globalDefaultPerm);
+  const [permissionOverride, setPermissionOverride] = useState(false);
+  const permissionModeRef = useRef(permissionMode);
+  permissionModeRef.current = permissionMode;
+  const permissionOverrideRef = useRef(permissionOverride);
+  permissionOverrideRef.current = permissionOverride;
   const [promptText, setPromptText] = useState('');
   const [sending, setSending] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -81,6 +124,20 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
   const activeSpec = resolveActiveAgentSpec(agents, agentPref);
   const installedAgents = agents.filter((a) => a.installed);
 
+  useEffect(() => {
+    if (!permissionOverride) {
+      setPermissionMode(globalDefaultPerm);
+    }
+  }, [globalDefaultPerm, permissionOverride]);
+
+  useEffect(() => {
+    if (!sessionResetSeq) return;
+    setConnState('idle');
+    setConnectedAgentId(null);
+    setPermissionOverride(false);
+    setPermissionMode(globalDefaultPerm);
+  }, [sessionResetSeq]);
+
   const ensureConnected = async (forceReconnect = false): Promise<boolean> => {
     if (!runtime || !activeSpec) return false;
 
@@ -88,6 +145,9 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
       try {
         const s = await invoke<AcpStatusDto>('acp_status', { sessionId: DRAWER_SESSION_ID });
         if (s.connected) return true;
+        if (!permissionOverrideRef.current) {
+          setPermissionMode(globalDefaultPerm);
+        }
       } catch {
         // Fall through to reconnect
       }
@@ -97,18 +157,36 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
       return connectPromiseRef.current;
     }
 
+    const requestedOverride = permissionOverrideRef.current;
+    const requestedMode = permissionModeRef.current;
+
     const p = (async () => {
       setConnState('connecting');
       try {
-        await invoke<AcpStatusDto>('acp_connect', {
+        const dto = await invoke<AcpStatusDto>('acp_connect', {
           args: {
             sessionId: DRAWER_SESSION_ID,
             command: activeSpec.command,
             args: activeSpec.args,
+            permissionMode: requestedOverride ? requestedMode : undefined,
           },
         });
         setConnectedAgentId(activeSpec.id);
         setConnState('ready');
+        if (
+          permissionOverrideRef.current &&
+          dto.permissionMode &&
+          permissionModeRef.current !== dto.permissionMode
+        ) {
+          await invoke<boolean>('acp_set_session_permission_mode', {
+            args: {
+              sessionId: DRAWER_SESSION_ID,
+              permissionMode: permissionModeRef.current,
+            },
+          }).catch(() => {});
+        } else if (!permissionOverrideRef.current && dto.permissionMode) {
+          setPermissionMode(dto.permissionMode);
+        }
         return true;
       } catch (err) {
         setConnState('error');
@@ -173,9 +251,43 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
           ...prev,
           { role: 'system', text: `🔧 ${payload.title} (${payload.status})` },
         ]);
+      } else if (payload.kind === 'permissionRequest') {
+        setMessages((prev) => {
+          if (prev.some((m) => m.role === 'permission' && m.requestId === payload.requestId)) {
+            return prev;
+          }
+          return [
+            ...prev,
+            {
+              role: 'permission',
+              requestId: payload.requestId,
+              title: payload.title,
+              toolKind: payload.toolKind ?? null,
+              resolution: null,
+            },
+          ];
+        });
+      } else if (payload.kind === 'permissionResolved') {
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.role === 'permission' && m.requestId === payload.requestId
+              ? { ...m, resolution: payload.decision }
+              : m,
+          ),
+        );
+      } else if (payload.kind === 'permissionApproved') {
+        const curAcp = getDictionary().acpDrawer;
+        setMessages((prev) => [
+          ...prev,
+          { role: 'system', text: curAcp.permissionApprovedNote(payload.title) },
+        ]);
+      } else if (payload.kind === 'sessionMetaUpdated') {
+        if (payload.permissionMode) {
+          setPermissionMode(payload.permissionMode);
+        }
       } else if (payload.kind === 'error') {
         const curAcp = getDictionary().acpDrawer;
-        const errorText = isDevMode
+        const errorText = isDevModeRef.current
           ? curAcp.streamError(payload.message)
           : (() => {
               const fb = formatErrorFeedback(curAcp.streamErrorSummary, payload.message);
@@ -274,11 +386,95 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
     }
   };
 
+  const handleChangePermissionMode = async (nextMode: AcpPermissionMode) => {
+    setPermissionMode(nextMode);
+    setPermissionOverride(true);
+
+    if (!runtime) {
+      if (nextMode !== 'ask') {
+        const decision: AcpPermissionDecision =
+          nextMode === 'auto_session' ? 'allow_session' : 'reject';
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.role === 'permission' && !m.resolution ? { ...m, resolution: decision } : m,
+          ),
+        );
+      }
+      return;
+    }
+
+    if (connState === 'ready') {
+      try {
+        await invoke<boolean>('acp_set_session_permission_mode', {
+          args: { sessionId: DRAWER_SESSION_ID, permissionMode: nextMode },
+        });
+      } catch (err) {
+        const feedback = formatErrorFeedback(
+          acp.sendFailedSummary,
+          err,
+          undefined,
+          resolvedLocale,
+        );
+        setMessages((prev) => [
+          ...prev,
+          {
+            role: 'system',
+            text: isDevMode
+              ? acp.sendFailed(err instanceof Error ? err.message : String(err))
+              : `${feedback.summary} · ${feedback.suggestion}`,
+          },
+        ]);
+      }
+    }
+  };
+
+  const handleRespondPermission = async (
+    requestId: string,
+    decision: AcpPermissionDecision,
+  ) => {
+    if (decision === 'allow_session') {
+      setPermissionMode('auto_session');
+      setPermissionOverride(true);
+    }
+    if (!runtime) {
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.role === 'permission' && m.requestId === requestId
+            ? { ...m, resolution: decision }
+            : m,
+        ),
+      );
+      return;
+    }
+    try {
+      await invoke<void>('acp_respond_permission', {
+        args: { sessionId: DRAWER_SESSION_ID, requestId, decision },
+      });
+    } catch (err) {
+      const feedback = formatErrorFeedback(
+        acp.sendFailedSummary,
+        err,
+        undefined,
+        resolvedLocale,
+      );
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: 'system',
+          text: isDevMode
+            ? acp.sendFailed(err instanceof Error ? err.message : String(err))
+            : `${feedback.summary} · ${feedback.suggestion}`,
+        },
+      ]);
+    }
+  };
+
   return (
     <aside
       className="acp-drawer"
       data-active-canvas-id={effectiveCanvasId}
       data-session-id={DRAWER_SESSION_ID}
+      data-permission-mode={permissionMode}
     >
       <div className="drawer-header">
         <div className="acp-header-left">
@@ -322,6 +518,17 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
             ✕
           </button>
         </div>
+      </div>
+
+      <div className="acp-drawer-perm-bar" data-testid="drawer-acp-perm-bar">
+        <span className="acp-drawer-perm-label">{acp.permissionModeLabel}</span>
+        <AcpPermissionModeSegmented
+          value={permissionMode}
+          labelMode="short"
+          groupTestId="drawer-acp-perm-segmented"
+          testIdPrefix="drawer-acp-perm-mode"
+          onChange={(mode) => void handleChangePermissionMode(mode)}
+        />
       </div>
 
       <div className="acp-context-strip" data-testid="acp-drawer-context-strip">
@@ -399,11 +606,54 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
             </div>
           </div>
         ) : (
-          messages.map((m, i) => (
-            <div key={i} className={`acp-msg acp-msg-${m.role}`}>
-              <pre>{m.text}</pre>
-            </div>
-          ))
+          messages.map((m, i) => {
+            if (m.role === 'permission') {
+              const resolvedLabel = m.resolution
+                ? sessionLabels.permissionDecisions[m.resolution]
+                : null;
+              return (
+                <div
+                  key={m.requestId}
+                  className={`acp-permission-box ${resolvedLabel ? 'is-resolved' : ''}`}
+                >
+                  <div className="acp-permission-head">
+                    <span>{resolvedLabel ? `✓ ${resolvedLabel}` : sessionLabels.permissionRequired}</span>
+                  </div>
+                  <div className="acp-permission-title">{m.title}</div>
+                  {!resolvedLabel && (
+                    <div className="acp-permission-actions">
+                      <button
+                        type="button"
+                        className="acp-perm-btn is-once"
+                        onClick={() => void handleRespondPermission(m.requestId, 'allow_once')}
+                      >
+                        {sessionLabels.allowOnce}
+                      </button>
+                      <button
+                        type="button"
+                        className="acp-perm-btn is-session"
+                        onClick={() => void handleRespondPermission(m.requestId, 'allow_session')}
+                      >
+                        {sessionLabels.allowSession}
+                      </button>
+                      <button
+                        type="button"
+                        className="acp-perm-btn is-reject"
+                        onClick={() => void handleRespondPermission(m.requestId, 'reject')}
+                      >
+                        {sessionLabels.reject}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            }
+            return (
+              <div key={i} className={`acp-msg acp-msg-${m.role}`}>
+                <pre>{m.text}</pre>
+              </div>
+            );
+          })
         )}
         <div ref={messagesEndRef} />
       </div>

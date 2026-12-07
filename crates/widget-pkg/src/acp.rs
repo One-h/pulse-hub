@@ -46,7 +46,9 @@ impl AcpSessionStatus {
 pub enum AcpPermissionMode {
     #[default]
     Ask,
+    #[serde(alias = "auto_allow")]
     AutoSession,
+    #[serde(alias = "plan")]
     ReadOnly,
 }
 

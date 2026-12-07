@@ -24,6 +24,7 @@ export function useAgentSession({ runtime, showToast }: UseAgentSessionParams) {
   const [agentPref, setAgentPref] = useState<AgentPreference>(() => loadAgentPreference());
   const [acpOpen, setAcpOpen] = useState(false);
   const [targetWidget, setTargetWidget] = useState<TargetWidgetContext | null>(null);
+  const [drawerSessionSeq, setDrawerSessionSeq] = useState(0);
 
   const toggleAcpDrawer = useCallback(() => {
     setAcpOpen((prev) => {
@@ -60,6 +61,7 @@ export function useAgentSession({ runtime, showToast }: UseAgentSessionParams) {
   const handleDisconnectAgent = useCallback(async () => {
     if (!runtime) return;
     await invoke('acp_disconnect');
+    setDrawerSessionSeq((seq) => seq + 1);
     showToast(getDictionary().toasts.agentRecycled);
   }, [runtime, showToast]);
 
@@ -70,6 +72,7 @@ export function useAgentSession({ runtime, showToast }: UseAgentSessionParams) {
     setAcpOpen,
     targetWidget,
     setTargetWidget,
+    drawerSessionSeq,
     toggleAcpDrawer,
     handleRemixWidget,
     handleUpdateAgentPref,

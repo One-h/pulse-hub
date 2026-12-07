@@ -5,13 +5,18 @@ import { FrameBudgetController } from '../src/canvas-runtime/FrameBudgetControll
 import { DEMO_WIDGETS } from '../src/demo/previewData';
 import type { WidgetBundleDto } from '../src/generated/protocol';
 import {
+  acpToDefaultPermissionMode,
   createDefaultEdgeSummonConfig,
+  DEFAULT_ACP_PERMISSION_MODE,
   DEFAULT_DESKTOP_SETTINGS,
   DEFAULT_MAX_CONCURRENT_ACP_SESSIONS,
+  defaultToAcpPermissionMode,
   findHotkeyConflict,
   formatHotkeyDisplay,
   HOTKEY_PRESETS,
   keyboardEventToHotkey,
+  loadPreviewDesktopSettings,
+  normalizeDefaultAcpPermissionMode,
   normalizeMaxConcurrentAcpSessions,
   sanitizeEdgeSummonConfig,
 } from '../src/theme/desktopConfig';
@@ -248,5 +253,66 @@ describe('L1: Desktop Polish, Tray Freeze & Global Hotkey Config', () => {
     expect(normalizeMaxConcurrentAcpSessions(-5)).toBe(1);
     expect(normalizeMaxConcurrentAcpSessions(6.6)).toBe(7);
     expect(normalizeMaxConcurrentAcpSessions(99)).toBe(32);
+  });
+
+  it('normalizes defaultAcpPermissionMode, maps to/from AcpPermissionMode, and upgrades legacy preview settings', () => {
+    expect(DEFAULT_ACP_PERMISSION_MODE).toBe('ask');
+    expect(DEFAULT_DESKTOP_SETTINGS.defaultAcpPermissionMode).toBe('ask');
+
+    expect(normalizeDefaultAcpPermissionMode(undefined)).toBe('ask');
+    expect(normalizeDefaultAcpPermissionMode(null)).toBe('ask');
+    expect(normalizeDefaultAcpPermissionMode('bogus')).toBe('ask');
+    expect(normalizeDefaultAcpPermissionMode('ask')).toBe('ask');
+    expect(normalizeDefaultAcpPermissionMode('auto_allow')).toBe('auto_allow');
+    expect(normalizeDefaultAcpPermissionMode('auto_session')).toBe('auto_allow');
+    expect(normalizeDefaultAcpPermissionMode('plan')).toBe('plan');
+    expect(normalizeDefaultAcpPermissionMode('read_only')).toBe('plan');
+
+    expect(defaultToAcpPermissionMode('ask')).toBe('ask');
+    expect(defaultToAcpPermissionMode('auto_allow')).toBe('auto_session');
+    expect(defaultToAcpPermissionMode('plan')).toBe('read_only');
+
+    expect(acpToDefaultPermissionMode('ask')).toBe('ask');
+    expect(acpToDefaultPermissionMode('auto_session')).toBe('auto_allow');
+    expect(acpToDefaultPermissionMode('read_only')).toBe('plan');
+
+    const store = new Map<string, string>();
+    const prevWin = (globalThis as { window?: unknown }).window;
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      value: {
+        localStorage: {
+          getItem: (k: string) => store.get(k) ?? null,
+          setItem: (k: string, v: string) => {
+            store.set(k, v);
+          },
+        },
+      },
+    });
+    try {
+      store.set(
+        'pulse-hub:desktop-settings-preview',
+        JSON.stringify({ alwaysOnTop: true, activeCanvasId: 'default' }),
+      );
+      expect(loadPreviewDesktopSettings().defaultAcpPermissionMode).toBe('ask');
+
+      store.set(
+        'pulse-hub:desktop-settings-preview',
+        JSON.stringify({ defaultAcpPermissionMode: 'plan' }),
+      );
+      expect(loadPreviewDesktopSettings().defaultAcpPermissionMode).toBe('plan');
+
+      store.set(
+        'pulse-hub:desktop-settings-preview',
+        JSON.stringify({ defaultAcpPermissionMode: 'auto_session' }),
+      );
+      expect(loadPreviewDesktopSettings().defaultAcpPermissionMode).toBe('auto_allow');
+    } finally {
+      if (prevWin === undefined) {
+        delete (globalThis as { window?: unknown }).window;
+      } else {
+        Object.defineProperty(globalThis, 'window', { configurable: true, value: prevWin });
+      }
+    }
   });
 });

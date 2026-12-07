@@ -996,3 +996,189 @@ async fn mcp_acp_read_returns_summary_vs_expanded_tools_and_permissions() {
         .await;
     assert!(missing_resp.error.is_some());
 }
+
+#[tokio::test]
+async fn mcp_acp_spawn_inherits_global_default_permission_mode_and_allows_explicit_override() {
+    use widget_pkg::{AcpPermissionMode, DefaultAcpPermissionMode};
+
+    let (mcp, bus) = test_mcp_server();
+    let tmp_dir = std::env::temp_dir().join(format!(
+        "pulse-hub-test-acp-spawn-perm-{}",
+        EventBus::now_ms()
+    ));
+    std::fs::create_dir_all(&tmp_dir).expect("mkdir");
+    let cwd_str = tmp_dir.to_string_lossy().to_string();
+
+    // 1. Out-of-the-box default is Ask
+    let default_resp = mcp
+        .handle_rpc(JsonRpcRequest {
+            jsonrpc: "2.0".into(),
+            id: Some(json!(20)),
+            method: "tools/call".into(),
+            params: json!({
+                "name": "acp.spawn",
+                "arguments": {
+                    "title": "Default Ask",
+                    "engine": "claude",
+                    "cwd": cwd_str
+                }
+            }),
+        })
+        .await;
+    assert!(default_resp.error.is_none());
+    let sid_default = default_resp.result.expect("res")["structuredContent"]["sessionId"]
+        .as_str()
+        .expect("sid")
+        .to_string();
+    assert_eq!(
+        bus.store()
+            .get_acp_session(&sid_default)
+            .expect("get")
+            .expect("some")
+            .permission_mode,
+        AcpPermissionMode::Ask
+    );
+
+    // 2. Global default = Plan -> omitted permissionMode inherits ReadOnly
+    bus.store()
+        .save_desktop_settings(
+            &DesktopSettings {
+                default_acp_permission_mode: DefaultAcpPermissionMode::Plan,
+                ..DesktopSettings::default()
+            },
+            EventBus::now_ms(),
+        )
+        .expect("save Plan default");
+
+    let plan_inherited_resp = mcp
+        .handle_rpc(JsonRpcRequest {
+            jsonrpc: "2.0".into(),
+            id: Some(json!(21)),
+            method: "tools/call".into(),
+            params: json!({
+                "name": "acp.spawn",
+                "arguments": {
+                    "title": "Inherited Plan",
+                    "engine": "codex",
+                    "cwd": cwd_str
+                }
+            }),
+        })
+        .await;
+    assert!(plan_inherited_resp.error.is_none());
+    let sid_plan = plan_inherited_resp.result.expect("res")["structuredContent"]["sessionId"]
+        .as_str()
+        .expect("sid")
+        .to_string();
+    assert_eq!(
+        bus.store()
+            .get_acp_session(&sid_plan)
+            .expect("get")
+            .expect("some")
+            .permission_mode,
+        AcpPermissionMode::ReadOnly
+    );
+
+    // 3. Explicit permissionMode="auto_allow" overrides global Plan default
+    let override_auto_resp = mcp
+        .handle_rpc(JsonRpcRequest {
+            jsonrpc: "2.0".into(),
+            id: Some(json!(22)),
+            method: "tools/call".into(),
+            params: json!({
+                "name": "acp.spawn",
+                "arguments": {
+                    "title": "Explicit Auto",
+                    "engine": "claude",
+                    "cwd": cwd_str,
+                    "permissionMode": "auto_allow"
+                }
+            }),
+        })
+        .await;
+    assert!(override_auto_resp.error.is_none());
+    let sid_auto = override_auto_resp.result.expect("res")["structuredContent"]["sessionId"]
+        .as_str()
+        .expect("sid")
+        .to_string();
+    assert_eq!(
+        bus.store()
+            .get_acp_session(&sid_auto)
+            .expect("get")
+            .expect("some")
+            .permission_mode,
+        AcpPermissionMode::AutoSession
+    );
+
+    // 4. Global default = AutoAllow -> omitted inherits AutoSession; explicit "ask" overrides
+    bus.store()
+        .save_desktop_settings(
+            &DesktopSettings {
+                default_acp_permission_mode: DefaultAcpPermissionMode::AutoAllow,
+                ..DesktopSettings::default()
+            },
+            EventBus::now_ms(),
+        )
+        .expect("save AutoAllow default");
+
+    let auto_inherited_resp = mcp
+        .handle_rpc(JsonRpcRequest {
+            jsonrpc: "2.0".into(),
+            id: Some(json!(23)),
+            method: "tools/call".into(),
+            params: json!({
+                "name": "acp.spawn",
+                "arguments": {
+                    "title": "Inherited Auto",
+                    "engine": "opencode",
+                    "cwd": cwd_str
+                }
+            }),
+        })
+        .await;
+    assert!(auto_inherited_resp.error.is_none());
+    let sid_auto_inh = auto_inherited_resp.result.expect("res")["structuredContent"]["sessionId"]
+        .as_str()
+        .expect("sid")
+        .to_string();
+    assert_eq!(
+        bus.store()
+            .get_acp_session(&sid_auto_inh)
+            .expect("get")
+            .expect("some")
+            .permission_mode,
+        AcpPermissionMode::AutoSession
+    );
+
+    let override_ask_resp = mcp
+        .handle_rpc(JsonRpcRequest {
+            jsonrpc: "2.0".into(),
+            id: Some(json!(24)),
+            method: "tools/call".into(),
+            params: json!({
+                "name": "acp.spawn",
+                "arguments": {
+                    "title": "Explicit Ask",
+                    "engine": "claude",
+                    "cwd": cwd_str,
+                    "permissionMode": "ask"
+                }
+            }),
+        })
+        .await;
+    assert!(override_ask_resp.error.is_none());
+    let sid_ask = override_ask_resp.result.expect("res")["structuredContent"]["sessionId"]
+        .as_str()
+        .expect("sid")
+        .to_string();
+    assert_eq!(
+        bus.store()
+            .get_acp_session(&sid_ask)
+            .expect("get")
+            .expect("some")
+            .permission_mode,
+        AcpPermissionMode::Ask
+    );
+
+    let _ = std::fs::remove_dir_all(&tmp_dir);
+}

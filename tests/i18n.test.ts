@@ -278,6 +278,20 @@ describe('L1: Core i18n Locale Resolution, Manifest Fallbacks & HTML Bridge', ()
     expect(enDict.agentTab.concurrencyTip).not.toMatch(CJK_RE);
     expect(enDict.agentTab.concurrencyDevTip).not.toMatch(CJK_RE);
     expect(enDict.agentTab.concurrencyInputAria).not.toMatch(CJK_RE);
+    expect(enDict.agentTab.defaultPermissionTitle).not.toMatch(CJK_RE);
+    expect(enDict.agentTab.defaultPermissionTitleDev).not.toMatch(CJK_RE);
+    expect(enDict.agentTab.defaultPermissionDesc).not.toMatch(CJK_RE);
+    expect(enDict.agentTab.defaultPermissionTip).not.toMatch(CJK_RE);
+    expect(enDict.agentTab.defaultPermissionDevTip).not.toMatch(CJK_RE);
+    expect(enDict.agentTab.defaultPermissionAria).not.toMatch(CJK_RE);
+    for (const opt of Object.values(enDict.agentTab.defaultPermissionOptions)) {
+      expect(opt.label).not.toMatch(CJK_RE);
+      expect(opt.desc).not.toMatch(CJK_RE);
+      expect(opt.title).not.toMatch(CJK_RE);
+    }
+    expect(enDict.acpSession.permissionModeLabel).not.toMatch(CJK_RE);
+    expect(enDict.acpDrawer.permissionModeLabel).not.toMatch(CJK_RE);
+    expect(enDict.acpDrawer.permissionApprovedNote('Edit file')).not.toMatch(CJK_RE);
     expect(enDict.acpSession.spawnedBySession('acp-parent')).not.toMatch(CJK_RE);
     for (const enEntry of getBuiltinWidgetCatalog('en-US')) {
       expect(enEntry.permissionSummary ?? '').not.toMatch(CJK_RE);

@@ -182,6 +182,7 @@ export const App: React.FC<AppProps> = ({
   const acpSessions = useAcpSessions({
     activeCanvasId: desktop.activeCanvasId,
     activeCanvasName: activeCanvasDisplayName,
+    defaultPermissionMode: desktop.desktopSettings.defaultAcpPermissionMode,
     bundles: canvas.bundles,
     agents: agent.agents,
     showToast,
@@ -599,6 +600,7 @@ export const App: React.FC<AppProps> = ({
         onInstallAllBuiltinWidgets={canvas.handleInstallAllBuiltinWidgets}
         agents={agent.agents}
         defaultAcpCwd={acpSessions.defaultCwd}
+        defaultAcpPermissionMode={desktop.desktopSettings.defaultAcpPermissionMode}
         recentAcpCwds={acpSessions.recentCwds}
         archivedAcpSessions={acpSessions.archivedSessions}
         creatingAcpSession={acpSessions.creatingSession}
@@ -656,6 +658,8 @@ export const App: React.FC<AppProps> = ({
         runtime={bus.runtime}
         agents={agent.agents}
         agentPref={agent.agentPref}
+        defaultPermissionMode={desktop.desktopSettings.defaultAcpPermissionMode}
+        sessionResetSeq={agent.drawerSessionSeq}
         targetWidget={agent.targetWidget}
         activeCanvasId={desktop.activeCanvasId}
         activeCanvasName={activeCanvasDisplayName}

@@ -1088,6 +1088,21 @@
   align-items: center;
 }
 
+.add-card-acp-perm-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.add-card-acp-perm-label {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ph-text-secondary);
+  white-space: nowrap;
+}
+
 .add-card-acp-input {
   min-width: 0;
   padding: 5px 8px;
