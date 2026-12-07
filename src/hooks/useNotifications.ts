@@ -802,6 +802,7 @@ export function useNotifications({
   const handleFocusHighlightedWidget = useCallback(
     (widgetId: string) => {
       setSettingsOpen(false);
+      notificationCenterOpenRef.current = false;
       setNotificationCenterOpen(false);
       setPulseSignal({
         id: Date.now() + Math.random(),

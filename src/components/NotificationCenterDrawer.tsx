@@ -12,7 +12,13 @@ import type {
   NotificationSettings,
 } from '../generated/protocol';
 import { useI18n, type ResolvedLocale } from '../i18n';
+import { useOutsideDismiss } from '../hooks/useOutsideDismiss';
 import { useDeveloperMode } from '../theme/developerMode';
+
+const OUTSIDE_DISMISS_IGNORE_SELECTORS = [
+  '[data-testid="hud-notifications-trigger"]',
+  '[data-testid="hud-hitl-trigger"]',
+] as const;
 
 export type NotificationCenterView = 'history' | 'routing';
 export type NotificationHistoryFilter = 'all' | 'unread';
@@ -73,6 +79,7 @@ export const NotificationCenterDrawer: React.FC<NotificationCenterDrawerProps> =
   const [activeTab, setActiveTab] = useState<NotificationCenterView>(initialTab);
   const [historyFilter, setHistoryFilter] = useState<NotificationHistoryFilter>(initialFilter);
   const prevOpenRef = useRef(open);
+  const panelRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (open && !prevOpenRef.current) {
@@ -81,19 +88,13 @@ export const NotificationCenterDrawer: React.FC<NotificationCenterDrawerProps> =
     prevOpenRef.current = open;
   }, [open, initialTab]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      if (typeof document !== 'undefined' && document.querySelector('.modal-backdrop')) {
-        return;
-      }
-      e.stopPropagation();
-      onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose]);
+  useOutsideDismiss({
+    open,
+    panelRef,
+    onClose,
+    ignoreSelectors: OUTSIDE_DISMISS_IGNORE_SELECTORS,
+    closeOnEscape: true,
+  });
 
   const localizedHistory = useMemo(
     () => history.map((entry) => localizePreviewSeedHistoryEntry(entry, resolvedLocale)),
@@ -139,6 +140,7 @@ export const NotificationCenterDrawer: React.FC<NotificationCenterDrawerProps> =
 
   return (
     <aside
+      ref={panelRef}
       className={`notif-center-drawer ${acpOpen ? 'with-acp-open' : ''}`}
       role="region"
       aria-label={nc.drawerAria}
