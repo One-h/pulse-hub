@@ -1,0 +1,181 @@
+import React from 'react';
+import type { EdgeDirection } from '../generated/protocol';
+import type { useAgentSession } from '../hooks/useAgentSession';
+import type { useDesktopSettings } from '../hooks/useDesktopSettings';
+import type { useEdgeSummon } from '../hooks/useEdgeSummon';
+import type { useHitlInbox } from '../hooks/useHitlInbox';
+import type { useNotifications } from '../hooks/useNotifications';
+import type { ShowToastFn, ToastState } from '../hooks/useToast';
+import { getDictionary } from '../i18n';
+import { getEdgeDirectionMeta } from '../theme/desktopConfig';
+import { FramelessTitleBar } from './FramelessTitleBar';
+import { HudToast } from './HudToast';
+import type { SettingsTab } from './SettingsModal';
+
+export function getHudDragRegion(activeEdge: EdgeDirection | null): 'deep' | 'false' {
+  return activeEdge ? 'false' : 'deep';
+}
+
+export interface AppHudHeaderProps {
+  desktop: ReturnType<typeof useDesktopSettings>;
+  edgeSummon: ReturnType<typeof useEdgeSummon>;
+  hitl: ReturnType<typeof useHitlInbox>;
+  agent: ReturnType<typeof useAgentSession>;
+  notifications: ReturnType<typeof useNotifications>;
+  toast: ToastState | null;
+  detailsExpanded: boolean;
+  onToggleDetails: () => void;
+  onDismissToast: () => void;
+  onOpenSettings: (tab: SettingsTab) => void;
+  onShowToast: ShowToastFn;
+}
+
+export const AppHudHeader: React.FC<AppHudHeaderProps> = ({
+  desktop,
+  edgeSummon,
+  hitl,
+  agent,
+  notifications,
+  toast,
+  detailsExpanded,
+  onToggleDetails,
+  onDismissToast,
+  onOpenSettings,
+  onShowToast,
+}) => {
+  const hudDragRegion = getHudDragRegion(desktop.activeEdge);
+  const dict = getDictionary(desktop.resolvedLocale);
+  const activeEdgeMeta = desktop.activeEdge
+    ? getEdgeDirectionMeta(desktop.activeEdge, desktop.resolvedLocale)
+    : null;
+
+  return (
+    <>
+      {desktop.desktopSettings.framelessGlass && (
+        <FramelessTitleBar
+          closeToTray={desktop.desktopSettings.closeToTray}
+          edgeLocked={desktop.activeEdge !== null}
+          onExitFrameless={() =>
+            void desktop.handleUpdateDesktopSettings((prev) => ({
+              ...prev,
+              framelessGlass: false,
+            }))
+          }
+          onFeedback={(message) => onShowToast(message)}
+        />
+      )}
+
+      <header className="hud-dock hud-dock-minimal" data-tauri-drag-region={hudDragRegion}>
+        <div className="hud-left" data-tauri-drag-region={hudDragRegion}>
+          <span className="hud-brand-mark" />
+          <span className="hud-brand">Pulse Hub</span>
+          {desktop.activeEdge && activeEdgeMeta && (
+            <button
+              type="button"
+              className="hud-status-pill"
+              data-tauri-drag-region="false"
+              onClick={() => void edgeSummon.handleSummonEdge(null)}
+              title={dict.hud.restoreFromEdgeTitle}
+            >
+              <span>{activeEdgeMeta.glyph}</span>
+              <span>
+                {desktop.resolvedLocale === 'zh-CN'
+                  ? `${activeEdgeMeta.shortLabel}${dict.hud.edgeSuffix}`
+                  : `${activeEdgeMeta.shortLabel} ${dict.hud.edgeSuffix}`}
+              </span>
+              <span>{dict.hud.restoreHint}</span>
+            </button>
+          )}
+        </div>
+
+        <nav className="hud-actions">
+          <button
+            type="button"
+            data-testid="hud-hitl-trigger"
+            className={`dock-btn hitl-hud-btn ${hitl.hitlTrayOpen ? 'active' : ''} ${
+              hitl.hitlSnapshot.hasAttention
+                ? 'is-attention'
+                : hitl.hitlSnapshot.pendingAskCount > 0
+                  ? 'has-pending'
+                  : ''
+            }`}
+            data-tauri-drag-region="false"
+            onClick={() => hitl.setHitlTrayOpen((prev) => !prev)}
+            title={dict.hud.openHitlTitle}
+          >
+            {hitl.hitlSnapshot.hasAttention && (
+              <span className="hitl-hud-pulse-dot" aria-hidden="true" />
+            )}
+            <span>{dict.hud.hitlLabel}</span>
+            {hitl.hitlSnapshot.totalCount > 0 && (
+              <span className="hitl-hud-count" data-testid="hud-hitl-count">
+                {hitl.hitlSnapshot.pendingAskCount > 0
+                  ? hitl.hitlSnapshot.pendingAskCount
+                  : hitl.hitlSnapshot.ephemeralCards.length}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            data-testid="hud-agent-trigger"
+            className={`dock-btn dock-btn-primary ${agent.acpOpen ? 'active' : ''}`}
+            data-tauri-drag-region="false"
+            onClick={agent.toggleAcpDrawer}
+            title={dict.hud.summonAgentTitle}
+          >
+            Agent <kbd>⌘K</kbd>
+          </button>
+          <button
+            type="button"
+            data-testid="hud-settings-trigger"
+            className="dock-btn"
+            data-tauri-drag-region="false"
+            onClick={() => onOpenSettings('appearance')}
+            title={dict.hud.openSettingsTitle}
+          >
+            {dict.hud.settingsLabel}
+            {notifications.unreadNotificationCount > 0 && (
+              <span
+                className="dock-alert-badge"
+                title={dict.hud.unreadRemindersTitle(notifications.unreadNotificationCount)}
+              >
+                {notifications.unreadNotificationCount}
+              </span>
+            )}
+          </button>
+        </nav>
+      </header>
+
+      <div className="hud-top-status-strip">
+        <button
+          type="button"
+          data-testid="hud-pause-routing-btn"
+          className={`hud-status-pill hud-routing-pill ${
+            notifications.notificationSettings.autoRoutingPaused ? 'is-paused' : ''
+          }`}
+          aria-pressed={Boolean(notifications.notificationSettings.autoRoutingPaused)}
+          onClick={() => void notifications.handleToggleAutoRoutingPaused()}
+          title={
+            notifications.notificationSettings.autoRoutingPaused
+              ? dict.hud.routingPausedTitle
+              : dict.hud.routingPauseTitle
+          }
+        >
+          <span>{notifications.notificationSettings.autoRoutingPaused ? '⏸' : '⚡'}</span>
+          <span className="hud-routing-pill-label">
+            {notifications.notificationSettings.autoRoutingPaused
+              ? dict.hud.routingPausedLabel
+              : dict.hud.routingPauseLabel}
+          </span>
+        </button>
+      </div>
+
+      <HudToast
+        toast={toast}
+        detailsExpanded={detailsExpanded}
+        onToggleDetails={onToggleDetails}
+        onDismiss={onDismissToast}
+      />
+    </>
+  );
+};
