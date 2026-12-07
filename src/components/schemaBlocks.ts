@@ -1,6 +1,18 @@
 import { validateActionUrlPermissions } from '../canvas-runtime/browserPreview';
 import { sanitizeCssColor } from '../canvas-runtime/configSchema';
 import type { WidgetPermissions } from '../generated/protocol';
+export {
+  parseSafeMarkdown,
+  sanitizeMarkdownUrl,
+  tokenizeMarkdownInline,
+  type MarkdownBlockNode,
+  type MarkdownInlineNode,
+  type MarkdownListBlock,
+  type MarkdownListItem,
+  type MarkdownTableAlign,
+  type MarkdownTableBlock,
+  type ParseSafeMarkdownOptions,
+} from './safeMarkdown';
 
 export type SchemaTone = 'success' | 'warning' | 'danger' | 'accent' | 'muted';
 
@@ -261,31 +273,6 @@ function hasControlChars(text: string): boolean {
   return false;
 }
 
-/**
- * Allow strictly `http:` and `https:` external links in Markdown.
- * Rejects `javascript:`, `vbscript:`, `data:`, `file:`, and control-character bypasses.
- */
-export function sanitizeMarkdownUrl(rawUrl: string): string | null {
-  const trimmed = rawUrl.trim();
-  if (!trimmed || hasControlChars(trimmed)) {
-    return null;
-  }
-  // Reject schemes with embedded whitespace tricks before URL parsing
-  if (/^[a-zA-Z][a-zA-Z0-9+.-]*\s*:/.test(trimmed) && !/^https?:/i.test(trimmed)) {
-    return null;
-  }
-  let parsed: URL;
-  try {
-    parsed = new URL(trimmed);
-  } catch {
-    return null;
-  }
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-    return null;
-  }
-  return parsed.toString();
-}
-
 const SAFE_RASTER_DATA_IMAGE_RE =
   /^data:image\/(png|jpeg|jpg|gif|webp|avif|bmp|x-icon|vnd\.microsoft\.icon)(?:;[a-z0-9=+-]+)*(;base64)?,(.*)$/i;
 
@@ -342,237 +329,6 @@ export function validateImageSource(
     return { ok: false, reason: permCheck.error };
   }
   return { ok: true, src: trimmed };
-}
-
-export type MarkdownInlineNode =
-  | { kind: 'text'; text: string }
-  | { kind: 'bold'; children: MarkdownInlineNode[] }
-  | { kind: 'italic'; children: MarkdownInlineNode[] }
-  | { kind: 'code'; text: string }
-  | { kind: 'link'; label: string; href: string }
-  | { kind: 'blocked-link'; label: string };
-
-export type MarkdownBlockNode =
-  | { kind: 'heading'; level: 1 | 2 | 3; children: MarkdownInlineNode[] }
-  | { kind: 'paragraph'; children: MarkdownInlineNode[] }
-  | { kind: 'list'; ordered: boolean; items: MarkdownInlineNode[][] }
-  | { kind: 'blockquote'; children: MarkdownInlineNode[] }
-  | { kind: 'codeblock'; text: string };
-
-export function tokenizeMarkdownInline(input: string, depth = 0): MarkdownInlineNode[] {
-  const nodes: MarkdownInlineNode[] = [];
-  let plain = '';
-  let i = 0;
-
-  const flushPlain = () => {
-    if (plain.length > 0) {
-      nodes.push({ kind: 'text', text: plain });
-      plain = '';
-    }
-  };
-
-  while (i < input.length) {
-    const ch = input[i];
-
-    // Inline code `...`
-    if (ch === '`') {
-      const end = input.indexOf('`', i + 1);
-      if (end > i + 1) {
-        flushPlain();
-        nodes.push({ kind: 'code', text: input.slice(i + 1, end) });
-        i = end + 1;
-        continue;
-      }
-    }
-
-    // Markdown link [label](url) with balanced parenthesis matching
-    if (ch === '[') {
-      const closeBracket = input.indexOf(']', i + 1);
-      if (closeBracket > i + 1 && input[closeBracket + 1] === '(') {
-        let depthParen = 1;
-        let closeParen = -1;
-        for (let k = closeBracket + 2; k < input.length; k += 1) {
-          if (input[k] === '\n') break;
-          if (input[k] === '(') depthParen += 1;
-          else if (input[k] === ')') {
-            depthParen -= 1;
-            if (depthParen === 0) {
-              closeParen = k;
-              break;
-            }
-          }
-        }
-        if (closeParen > closeBracket + 2) {
-          const label = input.slice(i + 1, closeBracket);
-          const rawUrl = input.slice(closeBracket + 2, closeParen);
-          const safeHref = sanitizeMarkdownUrl(rawUrl);
-          flushPlain();
-          if (safeHref) {
-            nodes.push({ kind: 'link', label, href: safeHref });
-          } else {
-            nodes.push({ kind: 'blocked-link', label });
-          }
-          i = closeParen + 1;
-          continue;
-        }
-      }
-    }
-
-    // Bold **...** or __...__
-    if (
-      depth < 3 &&
-      ((ch === '*' && input[i + 1] === '*') || (ch === '_' && input[i + 1] === '_'))
-    ) {
-      const delim = input.slice(i, i + 2);
-      const end = input.indexOf(delim, i + 2);
-      if (end > i + 2) {
-        flushPlain();
-        nodes.push({
-          kind: 'bold',
-          children: tokenizeMarkdownInline(input.slice(i + 2, end), depth + 1),
-        });
-        i = end + 2;
-        continue;
-      }
-    }
-
-    // Italic *...*
-    if (depth < 3 && ch === '*' && input[i + 1] !== '*' && input[i + 1] !== ' ') {
-      const end = input.indexOf('*', i + 1);
-      if (end > i + 1 && input[end - 1] !== ' ') {
-        flushPlain();
-        nodes.push({
-          kind: 'italic',
-          children: tokenizeMarkdownInline(input.slice(i + 1, end), depth + 1),
-        });
-        i = end + 1;
-        continue;
-      }
-    }
-
-    plain += ch;
-    i += 1;
-  }
-
-  flushPlain();
-  return nodes;
-}
-
-/**
- * Parse a safe subset of Markdown into AST nodes (headings, bold/italic, lists,
- * blockquotes, inline/fenced code, and strictly http/https links).
- * Never produces raw HTML strings.
- */
-export function parseSafeMarkdown(content: string): MarkdownBlockNode[] {
-  const lines = content.split(/\r?\n/);
-  const blocks: MarkdownBlockNode[] = [];
-  let i = 0;
-
-  while (i < lines.length) {
-    const line = lines[i];
-    const trimmed = line.trim();
-
-    if (!trimmed) {
-      i += 1;
-      continue;
-    }
-
-    // Fenced code block
-    if (trimmed.startsWith('```')) {
-      const codeLines: string[] = [];
-      i += 1;
-      while (i < lines.length && !lines[i].trim().startsWith('```')) {
-        codeLines.push(lines[i]);
-        i += 1;
-      }
-      if (i < lines.length && lines[i].trim().startsWith('```')) {
-        i += 1;
-      }
-      blocks.push({ kind: 'codeblock', text: codeLines.join('\n') });
-      continue;
-    }
-
-    // Heading (#, ##, ###)
-    const headingMatch = /^(#{1,3})\s+(.+)$/.exec(trimmed);
-    if (headingMatch) {
-      const level = headingMatch[1].length as 1 | 2 | 3;
-      blocks.push({
-        kind: 'heading',
-        level,
-        children: tokenizeMarkdownInline(headingMatch[2].trim()),
-      });
-      i += 1;
-      continue;
-    }
-
-    // Blockquote
-    if (trimmed.startsWith('> ')) {
-      const quoteLines: string[] = [];
-      while (i < lines.length && lines[i].trim().startsWith('> ')) {
-        quoteLines.push(lines[i].trim().slice(2));
-        i += 1;
-      }
-      blocks.push({
-        kind: 'blockquote',
-        children: tokenizeMarkdownInline(quoteLines.join(' ')),
-      });
-      continue;
-    }
-
-    // Unordered list
-    if (/^[-*]\s+/.test(trimmed)) {
-      const items: MarkdownInlineNode[][] = [];
-      while (i < lines.length) {
-        const cur = lines[i].trim();
-        const m = /^[-*]\s+(.+)$/.exec(cur);
-        if (!m) break;
-        items.push(tokenizeMarkdownInline(m[1]));
-        i += 1;
-      }
-      blocks.push({ kind: 'list', ordered: false, items });
-      continue;
-    }
-
-    // Ordered list
-    if (/^\d+\.\s+/.test(trimmed)) {
-      const items: MarkdownInlineNode[][] = [];
-      while (i < lines.length) {
-        const cur = lines[i].trim();
-        const m = /^\d+\.\s+(.+)$/.exec(cur);
-        if (!m) break;
-        items.push(tokenizeMarkdownInline(m[1]));
-        i += 1;
-      }
-      blocks.push({ kind: 'list', ordered: true, items });
-      continue;
-    }
-
-    // Paragraph
-    const paraLines: string[] = [];
-    while (i < lines.length) {
-      const cur = lines[i].trim();
-      if (
-        !cur ||
-        cur.startsWith('```') ||
-        /^#{1,3}\s+/.test(cur) ||
-        cur.startsWith('> ') ||
-        /^[-*]\s+/.test(cur) ||
-        /^\d+\.\s+/.test(cur)
-      ) {
-        break;
-      }
-      paraLines.push(cur);
-      i += 1;
-    }
-    if (paraLines.length > 0) {
-      blocks.push({
-        kind: 'paragraph',
-        children: tokenizeMarkdownInline(paraLines.join(' ')),
-      });
-    }
-  }
-
-  return blocks;
 }
 
 export function inferLogLevelFromMessage(message: string): SchemaTone {

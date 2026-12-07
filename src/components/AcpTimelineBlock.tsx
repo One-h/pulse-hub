@@ -8,6 +8,7 @@ import {
 } from '../canvas-runtime/acpSessionTimeline';
 import type { LocaleDictionary, ResolvedLocale } from '../i18n';
 import { stripInjectedAcpPromptContext } from '../theme/agentConfig';
+import { SafeMarkdownView } from './MarkdownContent';
 
 type AcpSessionLabels = LocaleDictionary['acpSession'];
 
@@ -66,7 +67,11 @@ export const AcpUserMessageBlock = React.memo<{
 
 export const AcpAssistantMessageBlock = React.memo<{ text: string }>(
   function AcpAssistantMessageBlock({ text }) {
-    return <div className="acp-msg-assistant">{text}</div>;
+    return (
+      <div className="acp-msg-assistant">
+        <SafeMarkdownView content={text} variant="acp" />
+      </div>
+    );
   },
 );
 
