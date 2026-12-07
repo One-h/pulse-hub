@@ -298,19 +298,198 @@ fn normalize_topic_pattern(raw: &str) -> Result<String, WidgetPkgError> {
     Ok(clean.to_string())
 }
 
+fn validate_notification_json_path_inner(
+    raw: &str,
+    allow_template_hint: bool,
+) -> Result<(), WidgetPkgError> {
+    let clean = raw.trim();
+    if clean.is_empty() {
+        return Err(WidgetPkgError::InvalidManifest(
+            "notification condition path cannot be empty".into(),
+        ));
+    }
+    if clean.chars().any(char::is_control) {
+        return Err(WidgetPkgError::InvalidManifest(format!(
+            "notification path '{clean}' cannot contain control characters"
+        )));
+    }
+    if allow_template_hint && (clean.contains("{{") || clean.contains("}}")) {
+        return Err(WidgetPkgError::InvalidManifest(format!(
+            "notification condition path '{clean}' must be a dot/bracket JSON path (e.g. 'cpuPercent'), not a '{{{{...}}}}' template"
+        )));
+    }
+    if matches!(clean, "$topic" | "$source" | "$ts") {
+        return Ok(());
+    }
+
+    let mut s = clean;
+    if let Some(rest) = s.strip_prefix("$.") {
+        s = rest;
+    } else if let Some(rest) = s.strip_prefix('$') {
+        s = rest.trim_start_matches('.');
+    }
+    if s.is_empty() {
+        return Err(WidgetPkgError::InvalidManifest(format!(
+            "notification path '{clean}' is incomplete"
+        )));
+    }
+
+    for dot_part in s.split('.') {
+        if dot_part.is_empty() {
+            return Err(WidgetPkgError::InvalidManifest(format!(
+                "notification path '{clean}' contains an empty segment"
+            )));
+        }
+        let mut rem = dot_part;
+        while !rem.is_empty() {
+            if let Some(open) = rem.find('[') {
+                let prefix = &rem[..open];
+                if prefix.contains(']') {
+                    return Err(WidgetPkgError::InvalidManifest(format!(
+                        "notification path '{clean}' contains an unmatched ']'"
+                    )));
+                }
+                let after_open = &rem[open + 1..];
+                let Some(close) = after_open.find(']') else {
+                    return Err(WidgetPkgError::InvalidManifest(format!(
+                        "notification path '{clean}' contains an unclosed '['"
+                    )));
+                };
+                let idx_str = after_open[..close].trim();
+                if idx_str.is_empty() || idx_str.parse::<usize>().is_err() {
+                    return Err(WidgetPkgError::InvalidManifest(format!(
+                        "notification path '{clean}' has invalid array index '[{idx_str}]'"
+                    )));
+                }
+                rem = &after_open[close + 1..];
+            } else {
+                if rem.contains(']') {
+                    return Err(WidgetPkgError::InvalidManifest(format!(
+                        "notification path '{clean}' contains an unmatched ']'"
+                    )));
+                }
+                break;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Validate a condition JSON path (`$topic`, `$source`, `$ts`, or `a.b[0].c` / `$.a.b`).
+pub fn validate_notification_json_path(raw: &str) -> Result<(), WidgetPkgError> {
+    validate_notification_json_path_inner(raw, true)
+}
+
+/// Validate and normalize an optional `dedupKeyTemplate` string.
+pub fn validate_dedup_key_template(raw: &str) -> Result<Option<String>, WidgetPkgError> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    if trimmed.chars().any(char::is_control) {
+        return Err(WidgetPkgError::InvalidManifest(
+            "dedupKeyTemplate cannot contain control characters or newlines".into(),
+        ));
+    }
+    if trimmed.chars().count() > 512 {
+        return Err(WidgetPkgError::InvalidManifest(
+            "dedupKeyTemplate exceeds maximum length of 512 characters".into(),
+        ));
+    }
+
+    let reject_stray_single_braces = |literal: &str| -> Result<(), WidgetPkgError> {
+        if literal.contains('{') || literal.contains('}') {
+            return Err(WidgetPkgError::InvalidManifest(format!(
+                "invalid dedupKeyTemplate '{trimmed}': placeholders must use double braces '{{{{field}}}}'"
+            )));
+        }
+        Ok(())
+    };
+
+    let mut rest = trimmed;
+    while let Some(open_idx) = rest.find("{{") {
+        let before = &rest[..open_idx];
+        if before.contains("}}") {
+            return Err(WidgetPkgError::InvalidManifest(format!(
+                "invalid dedupKeyTemplate '{trimmed}': unmatched '}}}}'"
+            )));
+        }
+        reject_stray_single_braces(before)?;
+
+        let after_open = &rest[open_idx + 2..];
+        let Some(close_idx) = after_open.find("}}") else {
+            return Err(WidgetPkgError::InvalidManifest(format!(
+                "invalid dedupKeyTemplate '{trimmed}': unclosed '{{{{'"
+            )));
+        };
+        let inner = &after_open[..close_idx];
+        if inner.contains("{{") {
+            return Err(WidgetPkgError::InvalidManifest(format!(
+                "invalid dedupKeyTemplate '{trimmed}': nested '{{{{' inside placeholder"
+            )));
+        }
+        if inner.contains('{') || inner.contains('}') {
+            return Err(WidgetPkgError::InvalidManifest(format!(
+                "invalid dedupKeyTemplate '{trimmed}': unexpected brace inside placeholder"
+            )));
+        }
+        let key = inner.trim();
+        if key.is_empty() {
+            return Err(WidgetPkgError::InvalidManifest(format!(
+                "invalid dedupKeyTemplate '{trimmed}': empty placeholder '{{{{}}}}'"
+            )));
+        }
+        if key.starts_with("secret:") {
+            return Err(WidgetPkgError::InvalidManifest(
+                "dedupKeyTemplate cannot reference secret placeholders".into(),
+            ));
+        }
+        if key.chars().any(char::is_whitespace) {
+            return Err(WidgetPkgError::InvalidManifest(format!(
+                "invalid dedupKeyTemplate '{trimmed}': placeholder '{{{{{key}}}}}' cannot contain whitespace"
+            )));
+        }
+        if !matches!(
+            key,
+            "topic" | "$topic" | "source" | "$source" | "ts" | "$ts" | "payload" | "$payload"
+        ) {
+            validate_notification_json_path_inner(key, false).map_err(|_| {
+                WidgetPkgError::InvalidManifest(format!(
+                    "invalid dedupKeyTemplate '{trimmed}': invalid placeholder path '{key}'"
+                ))
+            })?;
+        }
+        rest = &after_open[close_idx + 2..];
+    }
+
+    if rest.contains("}}") {
+        return Err(WidgetPkgError::InvalidManifest(format!(
+            "invalid dedupKeyTemplate '{trimmed}': unmatched '}}}}'"
+        )));
+    }
+    reject_stray_single_braces(rest)?;
+
+    Ok(Some(trimmed.to_string()))
+}
+
 fn normalize_conditions(
     conditions: Vec<NotificationCondition>,
 ) -> Result<Vec<NotificationCondition>, WidgetPkgError> {
     let mut out = Vec::with_capacity(conditions.len());
     for mut cond in conditions {
         cond.path = cond.path.trim().to_string();
-        if cond.path.is_empty() {
-            return Err(WidgetPkgError::InvalidManifest(
-                "notification condition path cannot be empty".into(),
-            ));
-        }
+        validate_notification_json_path(&cond.path)?;
         match cond.op {
-            ConditionOperator::Exists => {}
+            ConditionOperator::Exists => {
+                if let Some(ref val) = cond.value {
+                    if !val.is_boolean() {
+                        return Err(WidgetPkgError::InvalidManifest(format!(
+                            "condition on '{}' with 'exists' operator only accepts a boolean or omitted value",
+                            cond.path
+                        )));
+                    }
+                }
+            }
             ConditionOperator::Gt
             | ConditionOperator::Gte
             | ConditionOperator::Lt
@@ -428,8 +607,10 @@ impl NotificationPreset {
         self.conditions = normalize_conditions(self.conditions)?;
         self.dedup_key_template = self
             .dedup_key_template
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty());
+            .as_deref()
+            .map(validate_dedup_key_template)
+            .transpose()?
+            .flatten();
         self.actions = normalize_actions(self.actions, &self.name)?;
         Ok(self)
     }
@@ -443,6 +624,11 @@ impl NotificationPreset {
 impl NotificationRule {
     pub fn normalized(mut self) -> Result<Self, WidgetPkgError> {
         self.id = self.id.trim().to_string();
+        if self.id.chars().any(char::is_control) {
+            return Err(WidgetPkgError::InvalidManifest(
+                "notification rule id cannot contain control characters".into(),
+            ));
+        }
         self.name = self.name.trim().to_string();
         if self.name.is_empty() {
             return Err(WidgetPkgError::InvalidManifest(
@@ -453,8 +639,10 @@ impl NotificationRule {
         self.conditions = normalize_conditions(self.conditions)?;
         self.dedup_key_template = self
             .dedup_key_template
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty());
+            .as_deref()
+            .map(validate_dedup_key_template)
+            .transpose()?
+            .flatten();
         self.actions = normalize_actions(self.actions, &self.name)?;
         self.source_widget_id = self
             .source_widget_id
@@ -484,5 +672,106 @@ impl NotificationSettings {
             None => None,
         };
         Ok(self)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn validates_condition_paths_exists_and_dedup_templates() {
+        for ok_path in [
+            "cpuPercent",
+            "summary.totalWaiting",
+            "engines[0].status",
+            "$.meta.owner",
+            "$topic",
+            "$source",
+            "$ts",
+        ] {
+            assert!(
+                validate_notification_json_path(ok_path).is_ok(),
+                "expected valid path: {ok_path}"
+            );
+        }
+
+        for bad_path in [
+            "",
+            "   ",
+            "$",
+            "$.",
+            "foo..bar",
+            ".foo",
+            "foo.",
+            "items[]",
+            "items[abc]",
+            "items[-1]",
+            "items[",
+            "items]",
+            "{{cpuPercent}}",
+        ] {
+            assert!(
+                validate_notification_json_path(bad_path).is_err(),
+                "expected invalid path: {bad_path}"
+            );
+        }
+
+        for ok_tmpl in [
+            "{{item.id}}",
+            " {{topic}}-{{status}} ",
+            "alert-{{engines[0].name}}",
+            "{{source}}",
+            "static-key",
+        ] {
+            assert!(
+                validate_dedup_key_template(ok_tmpl).is_ok(),
+                "expected valid dedup template: {ok_tmpl}"
+            );
+        }
+
+        assert_eq!(validate_dedup_key_template("   ").unwrap(), None);
+
+        for bad_tmpl in [
+            "{{unclosed",
+            "unmatched}}",
+            "{{}}",
+            "{{   }}",
+            "{{a{{b}}}}",
+            "{single}",
+            "{{foo..bar}}",
+            "{{items[abc]}}",
+            "{{foo bar}}",
+            "{{secret:api_token}}",
+            "line1\n{{id}}",
+        ] {
+            assert!(
+                validate_dedup_key_template(bad_tmpl).is_err(),
+                "expected invalid dedup template: {bad_tmpl}"
+            );
+        }
+
+        let bad_exists = NotificationRule {
+            id: String::new(),
+            name: "Bad exists".into(),
+            enabled: true,
+            topic: "alerts.*".into(),
+            match_mode: ConditionMatchMode::All,
+            conditions: vec![NotificationCondition {
+                path: "error".into(),
+                op: ConditionOperator::Exists,
+                value: Some(json!("yes")),
+            }],
+            for_sec: 0,
+            cooldown_sec: 0,
+            dedup_key_template: None,
+            dedup_ttl_sec: 0,
+            actions: NotificationActions::default(),
+            source_widget_id: None,
+            created_at: 0,
+            updated_at: 0,
+        };
+        assert!(bad_exists.normalized().is_err());
     }
 }

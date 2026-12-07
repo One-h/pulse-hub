@@ -1,12 +1,20 @@
 import React from 'react';
+import type { DefaultAcpPermissionMode } from '../../generated/protocol';
 import { useI18n } from '../../i18n';
 import {
   DEFAULT_MAX_CONCURRENT_ACP_SESSIONS,
+  normalizeDefaultAcpPermissionMode,
   normalizeMaxConcurrentAcpSessions,
 } from '../../theme/desktopConfig';
 import { useDeveloperMode } from '../../theme/developerMode';
 import { CollapsibleDetails, InfoTip } from '../ui/InfoTip';
 import { copyMcpConfigToClipboard, type SettingsTabContext } from './types';
+
+const DEFAULT_ACP_PERMISSION_OPTIONS: readonly DefaultAcpPermissionMode[] = [
+  'ask',
+  'auto_allow',
+  'plan',
+];
 
 export const AgentTab: React.FC<SettingsTabContext> = ({
   runtime,
@@ -24,6 +32,9 @@ export const AgentTab: React.FC<SettingsTabContext> = ({
   const isDevMode = useDeveloperMode(developerMode);
   const currentMaxConcurrent = normalizeMaxConcurrentAcpSessions(
     desktopSettings.maxConcurrentAcpSessions ?? DEFAULT_MAX_CONCURRENT_ACP_SESSIONS,
+  );
+  const currentDefaultPermission = normalizeDefaultAcpPermissionMode(
+    desktopSettings.defaultAcpPermissionMode,
   );
 
   const customCommandSection = (
@@ -115,6 +126,57 @@ export const AgentTab: React.FC<SettingsTabContext> = ({
               {t.aiActions.clearBtn}
             </button>
           )}
+        </div>
+      </div>
+
+      <div className="settings-section-box" data-testid="default-acp-permission-setting">
+        <div
+          className="token-inspector-title"
+          style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}
+        >
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <span>{isDevMode ? ag.defaultPermissionTitleDev : ag.defaultPermissionTitle}</span>
+            <InfoTip text={isDevMode ? ag.defaultPermissionDevTip : ag.defaultPermissionTip} />
+          </span>
+          <span className="theme-active-pill" data-testid="default-acp-permission-pill">
+            {ag.defaultPermissionOptions[currentDefaultPermission].label}
+          </span>
+        </div>
+        <div className="setting-toggle-desc">{ag.defaultPermissionDesc}</div>
+        <div
+          className="acp-default-perm-grid"
+          role="radiogroup"
+          aria-label={ag.defaultPermissionAria}
+          data-testid="default-acp-permission-radiogroup"
+        >
+          {DEFAULT_ACP_PERMISSION_OPTIONS.map((mode) => {
+            const opt = ag.defaultPermissionOptions[mode];
+            const isSelected = currentDefaultPermission === mode;
+            return (
+              <button
+                key={mode}
+                type="button"
+                role="radio"
+                aria-checked={isSelected}
+                title={opt.title}
+                data-testid={`default-acp-permission-option-${mode}`}
+                data-permission-mode={mode}
+                data-active={isSelected ? 'true' : 'false'}
+                className={`acp-default-perm-card mode-${mode} ${isSelected ? 'is-active' : ''}`}
+                onClick={() => {
+                  if (!isSelected) {
+                    void onUpdateDesktopSettings((prev) => ({
+                      ...prev,
+                      defaultAcpPermissionMode: mode,
+                    }));
+                  }
+                }}
+              >
+                <span className="acp-default-perm-card-label">{opt.label}</span>
+                <span className="acp-default-perm-card-desc">{opt.desc}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 

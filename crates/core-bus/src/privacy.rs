@@ -279,7 +279,7 @@ fn sanitize_value_inner(
 }
 
 /// Remove all `format: "secret"` fields and sensitive keys from effective widget config before
-/// passing to `toContext(state, config)` or returning via `canvas.context`.
+/// passing to `toContext(state, config)` or returning via `canvas_context`.
 pub fn sanitize_non_secret_config(
     config_schema: &Value,
     effective: &Map<String, Value>,

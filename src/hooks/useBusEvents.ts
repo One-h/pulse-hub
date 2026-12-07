@@ -33,6 +33,57 @@ import { buildSampleEventsForWidget } from '../widgets/previewRuntime';
 import type { ShowToastFn } from './useToast';
 import { isTauriRuntime } from './useDesktopSettings';
 
+export interface HubSystemEventHandlers {
+  applyHitlSnapshot: (next: HitlInboxSnapshot) => void;
+  loadCanvases: () => Promise<void>;
+  loadWidgets: (canvasId?: string) => Promise<void>;
+  loadAcpSessions?: () => Promise<void>;
+  refreshNotificationData: () => Promise<void>;
+}
+
+/**
+ * Route internal `hub.*` bus sync events to the matching frontend state loaders.
+ * Returns `true` when the event was handled as a host sync event and should not trigger widget logic.
+ */
+export async function dispatchHubSystemEvent(
+  event: BusEvent,
+  handlers: HubSystemEventHandlers,
+): Promise<boolean> {
+  if (event.topic === 'hub.hitl.updated') {
+    handlers.applyHitlSnapshot(event.payload as HitlInboxSnapshot);
+    return true;
+  }
+  if (event.topic === 'hub.canvas.updated') {
+    await handlers.loadCanvases();
+    await handlers.loadWidgets();
+    await handlers.loadAcpSessions?.();
+    return true;
+  }
+  if (event.topic === 'hub.acp.updated') {
+    await handlers.loadAcpSessions?.();
+    return true;
+  }
+  if (event.topic === 'hub.notification.rules.updated') {
+    await handlers.refreshNotificationData();
+    return true;
+  }
+  if (
+    event.topic === 'hub.widget.updated' ||
+    event.topic === 'hub.widget.deleted' ||
+    event.topic === 'hub.layout.updated'
+  ) {
+    await handlers.loadWidgets();
+    if (event.topic === 'hub.layout.updated') {
+      const payload = event.payload as { acpItems?: unknown[] } | undefined;
+      if (Array.isArray(payload?.acpItems) && payload.acpItems.length > 0) {
+        await handlers.loadAcpSessions?.();
+      }
+    }
+    return true;
+  }
+  return false;
+}
+
 export interface UseBusEventsParams {
   activeThemeRef: React.MutableRefObject<DesignTokens>;
   resolvedLocale: ResolvedLocale;
@@ -389,32 +440,15 @@ export function useBusEvents({
           if (!event.topic.startsWith('hub.')) {
             recentTopicEventsRef.current[event.topic] = event;
           }
-          if (event.topic === 'hub.hitl.updated') {
-            applyHitlSnapshot(event.payload as HitlInboxSnapshot);
-            return;
-          }
-          if (event.topic === 'hub.canvas.updated') {
-            await loadCanvases();
-            await loadWidgets();
-            await loadAcpSessions?.();
-            return;
-          }
-          if (event.topic === 'hub.acp.updated') {
-            await loadAcpSessions?.();
-            return;
-          }
           if (
-            event.topic === 'hub.widget.updated' ||
-            event.topic === 'hub.widget.deleted' ||
-            event.topic === 'hub.layout.updated'
+            await dispatchHubSystemEvent(event, {
+              applyHitlSnapshot,
+              loadCanvases,
+              loadWidgets,
+              loadAcpSessions,
+              refreshNotificationData,
+            })
           ) {
-            await loadWidgets();
-            if (event.topic === 'hub.layout.updated') {
-              const payload = event.payload as { acpItems?: unknown[] } | undefined;
-              if (Array.isArray(payload?.acpItems) && payload.acpItems.length > 0) {
-                await loadAcpSessions?.();
-              }
-            }
             return;
           }
 

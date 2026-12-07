@@ -355,18 +355,22 @@ describe('Issue #80: UI Copy Guidelines, Developer Mode Gating & Human Error Wra
     );
     expect(agentDefault).toContain('data-testid="max-concurrent-acp-sessions-setting"');
     expect(agentDefault).toContain('data-testid="max-concurrent-acp-input"');
+    expect(agentDefault).toContain('data-testid="default-acp-permission-setting"');
+    expect(agentDefault).toContain('data-testid="default-acp-permission-radiogroup"');
     const agentDefaultVisible = agentDefault.replace(/<[^>]+>/g, ' ');
     for (const banned of BANNED_DEFAULT_JARGON) {
       expect(agentDefaultVisible).not.toContain(banned);
     }
     expect(agentDefaultVisible).not.toContain('CONCURRENCY_LIMIT_REACHED');
     expect(agentDefaultVisible).not.toContain('maxConcurrentAcpSessions');
+    expect(agentDefaultVisible).not.toContain('defaultAcpPermissionMode');
 
     const agentDev = renderToStaticMarkup(
       React.createElement(SettingsModal, createSettingsProps({ tab: 'agent', developerMode: true })),
     );
     expect(agentDev).toContain('ACP');
     expect(agentDev).toContain('maxConcurrentAcpSessions');
+    expect(agentDev).toContain('defaultAcpPermissionMode');
   });
 
   it('keeps default Config/Confirm modals clean of field keys and technical implementation jargon', () => {
@@ -558,8 +562,8 @@ describe('Issue #80: UI Copy Guidelines, Developer Mode Gating & Human Error Wra
       expect(drawerDefault).toContain('Backend API');
       expect(drawerDefault).not.toContain('activeCanvasId:');
       expect(drawerDefault).not.toContain('sessionId:');
-      expect(drawerDefault).not.toContain('acp.list');
-      expect(drawerDefault).not.toContain('acp.read');
+      expect(drawerDefault).not.toContain('acp_list');
+      expect(drawerDefault).not.toContain('acp_read');
       if (locale === 'en-US') {
         expect(drawerDefault).not.toMatch(/[\u4e00-\u9fff]/);
       }
@@ -590,7 +594,7 @@ describe('Issue #80: UI Copy Guidelines, Developer Mode Gating & Human Error Wra
       );
       expect(drawerDev).toContain('activeCanvasId: canvas-api');
       expect(drawerDev).toContain('sessionId: acp-drawer');
-      expect(drawerDev).toContain('acp.list / acp.read');
+      expect(drawerDev).toContain('acp_list / acp_read');
 
       const cardDefault = renderToStaticMarkup(
         React.createElement(
@@ -618,7 +622,7 @@ describe('Issue #80: UI Copy Guidelines, Developer Mode Gating & Human Error Wra
       );
       expect(cardDefault).not.toContain('activeCanvasId:');
       expect(cardDefault).not.toContain('sessionId:');
-      expect(cardDefault).not.toContain('acp.list');
+      expect(cardDefault).not.toContain('acp_list');
       if (locale === 'en-US') {
         expect(cardDefault).not.toMatch(/[\u4e00-\u9fff]/);
       }
@@ -649,7 +653,7 @@ describe('Issue #80: UI Copy Guidelines, Developer Mode Gating & Human Error Wra
       );
       expect(cardDev).toContain('activeCanvasId: canvas-api');
       expect(cardDev).toContain('sessionId: sess-card-1');
-      expect(cardDev).toContain('acp.list / acp.read');
+      expect(cardDev).toContain('acp_list / acp_read');
     }
   });
 });

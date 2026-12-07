@@ -8,12 +8,11 @@ use widget_pkg::{
     AcpRoutingHistoryEntry, AcpSessionCardRecord, AcpSessionStatus, AcpTimelineEntry,
     AcpTimelineItem, AcpTimelineMessageKind, BusEvent, CanvasGeometry, CanvasInfo,
     CanvasLayoutItem, CanvasViewport, CardChromeMetrics, DesktopSettings, HitlAskCard,
-    HitlAskRequest,
-    HitlAskResult, HitlAskSubmission, HitlInboxSnapshot, HitlPresentCard, HitlPresentRequest,
-    NotificationHistoryEntry, NotificationRule, NotificationSettings, NotificationTriggerEvent,
-    RenderedBox, RenderedLayoutEntry, RouteToAcpSessionAction, SandboxContextRequest,
-    SandboxContextResult, SandboxVerifyRequest, TopicSummary, WidgetConfigRecord, WidgetManifest,
-    WidgetPackage, WidgetStateRecord, WidgetVerifyResult,
+    HitlAskRequest, HitlAskResult, HitlAskSubmission, HitlInboxSnapshot, HitlPresentCard,
+    HitlPresentRequest, NotificationHistoryEntry, NotificationRule, NotificationSettings,
+    NotificationTriggerEvent, RenderedBox, RenderedLayoutEntry, RouteToAcpSessionAction,
+    SandboxContextRequest, SandboxContextResult, SandboxVerifyRequest, TopicSummary,
+    WidgetConfigRecord, WidgetManifest, WidgetPackage, WidgetStateRecord, WidgetVerifyResult,
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {

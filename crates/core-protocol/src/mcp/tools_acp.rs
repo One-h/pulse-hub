@@ -14,7 +14,7 @@ use widget_pkg::{
 impl McpServer {
     pub(super) fn acp_spawn_tool_definition() -> Value {
         json!({
-            "name": "acp.spawn",
+            "name": "acp_spawn",
             "description": "Spawn a new ACP session card on the target canvas (defaults to active canvas), automatically finding a non-overlapping slot using card outer renderedBox geometry. Protected by maxConcurrentAcpSessions guardrail (returns CONCURRENCY_LIMIT_REACHED when active running sessions reach limit). Returns { sessionId, canvasId, status, layout }.",
             "inputSchema": {
                 "type": "object",
@@ -26,7 +26,7 @@ impl McpServer {
                     "cwd": { "type": "string", "description": "Existing local working directory for the session" },
                     "initialPrompt": { "type": "string", "description": "Optional initial prompt to start running immediately (non-blocking)" },
                     "systemPrompt": { "type": "string", "description": "Optional persistent system prompt merged with platform default context on the first turn (and after session reset/reopen)" },
-                    "permissionMode": { "type": "string", "enum": ["ask", "auto_allow", "plan"], "description": "Optional permission mode ('ask' | 'auto_allow' | 'plan')" },
+                    "permissionMode": { "type": "string", "enum": ["ask", "auto_allow", "plan"], "description": "Optional permission mode ('ask' | 'auto_allow' | 'plan'); defaults to DesktopSettings.defaultAcpPermissionMode when omitted" },
                     "model": { "type": "string", "description": "Optional model identifier" },
                     "parentSessionId": { "type": "string", "description": "Optional parent/caller session ID for timeline dispatch attribution" }
                 }
@@ -36,7 +36,7 @@ impl McpServer {
 
     pub(super) fn acp_send_tool_definition() -> Value {
         json!({
-            "name": "acp.send",
+            "name": "acp_send",
             "description": "Send a new prompt or reply to an existing ACP session card by sessionId. Non-blocking: if the target session is currently running, the prompt is queued FIFO and executed automatically when ready. Returns { ok, sessionId, queued, status }.",
             "inputSchema": {
                 "type": "object",
@@ -65,7 +65,7 @@ impl McpServer {
 
     pub(super) fn acp_cancel_tool_definition() -> Value {
         json!({
-            "name": "acp.cancel",
+            "name": "acp_cancel",
             "description": "Gracefully cancel the currently running turn for an ACP session card without destroying the card or clearing its historical timeline messages. Returns { ok, sessionId, cancelled, status }.",
             "inputSchema": {
                 "type": "object",
@@ -79,7 +79,7 @@ impl McpServer {
 
     pub(super) fn acp_list_tool_definition() -> Value {
         json!({
-            "name": "acp.list",
+            "name": "acp_list",
             "description": "List ACP agent sessions across canvases with active canvas prioritization (isCurrentCanvas: true sessions pinned first, then updatedAt descending). Omit canvasId for cross-canvas awareness; pass excludeSessionId to filter out the caller's own session.",
             "inputSchema": {
                 "type": "object",
@@ -104,7 +104,7 @@ impl McpServer {
 
     pub(super) fn acp_read_tool_definition() -> Value {
         json!({
-            "name": "acp.read",
+            "name": "acp_read",
             "description": "Read structured timeline content, pending permission requests, and metadata for any ACP session across engines (Claude, Codex, AGY, OpenCode). Returns concise single-line tool summaries by default, or full tool inputs/outputs when includeToolCalls is true.",
             "inputSchema": {
                 "type": "object",
@@ -112,7 +112,7 @@ impl McpServer {
                 "properties": {
                     "sessionId": {
                         "type": "string",
-                        "description": "Target ACP sessionId returned by acp.list"
+                        "description": "Target ACP sessionId returned by acp_list"
                     },
                     "limit": {
                         "type": "integer",
@@ -182,7 +182,13 @@ impl McpServer {
             Some(raw_mode) => Some(normalize_acp_permission_mode(raw_mode).ok_or_else(|| {
                 McpError::InvalidParams(format!("unsupported permissionMode '{raw_mode}'"))
             })?),
-            None => None,
+            None => Some(
+                self.bus
+                    .store()
+                    .load_desktop_settings()?
+                    .default_acp_permission_mode
+                    .to_acp_permission_mode(),
+            ),
         };
 
         let model = args
@@ -327,7 +333,7 @@ impl McpServer {
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .ok_or_else(|| McpError::InvalidParams("missing 'prompt'".into()))?;
-        let source = self.resolve_dispatch_source(args.get("source"), "acp.send")?;
+        let source = self.resolve_dispatch_source(args.get("source"), "acp_send")?;
 
         let out = self
             .acp_pool

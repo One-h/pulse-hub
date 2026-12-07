@@ -21,10 +21,10 @@ const CONTEXT_EVAL_TIMEOUT: Duration = Duration::from_millis(800);
 impl McpServer {
     pub(super) fn canvas_tool_definitions() -> Vec<Value> {
         vec![
-            json!({ "name": "canvas.list", "description": "List all user canvases", "inputSchema": { "type": "object", "properties": {} } }),
-            json!({ "name": "canvas.create", "description": "Create a new customizable canvas", "inputSchema": { "type": "object", "required": ["name"], "properties": { "id": { "type": "string" }, "name": { "type": "string" } } } }),
+            json!({ "name": "canvas_list", "description": "List all user canvases", "inputSchema": { "type": "object", "properties": {} } }),
+            json!({ "name": "canvas_create", "description": "Create a new customizable canvas", "inputSchema": { "type": "object", "required": ["name"], "properties": { "id": { "type": "string" }, "name": { "type": "string" } } } }),
             json!({
-                "name": "canvas.layout",
+                "name": "canvas_layout",
                 "description": "Update canvas widget coordinates, inner content sizes (w, h), visibility, and optional viewport pinning (pinned?: boolean, defaults to false; when true, x/y are fixed viewport coordinates that do not pan/zoom with the canvas stage). Defaults to 'default' canvas unless canvasId is specified, returning computed outer renderedBoxes. Important: w and h specify the inner .widget-content area, NOT the outer card frame; outer rendered height equals h + headerHeight (30px) + actionBarHeight (40px when manifest.actions is non-empty, else 0px) + frameBorderPx (2px), and outer width equals w + frameBorderPx (2px). Overlapping placements are permitted; when non-overlapping spacing is desired, use renderedBox.y + renderedBox.height + recommendedGap (24px) and safeOriginY: 80 to clear the top floating dock.",
                 "inputSchema": {
                     "type": "object",
@@ -53,13 +53,13 @@ impl McpServer {
                     }
                 }
             }),
-            json!({ "name": "canvas.auto_layout", "description": "One-click auto layout for all visible, unpinned canvas widgets and active ACP session cards (grid, masonry, or focus); viewport-pinned, hidden, and archived cards are automatically skipped and preserved.", "inputSchema": { "type": "object", "properties": { "canvasId": { "type": "string" }, "strategy": { "type": "string", "enum": ["grid", "masonry", "focus"], "default": "grid" }, "columns": { "type": "integer" }, "gap": { "type": "number" } } } }),
+            json!({ "name": "canvas_auto_layout", "description": "One-click auto layout for all visible, unpinned canvas widgets and active ACP session cards (grid, masonry, or focus); viewport-pinned, hidden, and archived cards are automatically skipped and preserved.", "inputSchema": { "type": "object", "properties": { "canvasId": { "type": "string" }, "strategy": { "type": "string", "enum": ["grid", "masonry", "focus"], "default": "grid" }, "columns": { "type": "integer" }, "gap": { "type": "number" } } } }),
         ]
     }
 
     pub(super) fn canvas_context_tool_definition() -> Value {
         json!({
-            "name": "canvas.context",
+            "name": "canvas_context",
             "description": "Read Pulse Hub canvas context for external agents. Omit widgetId for a summary of all AI-shared widgets on the target canvas (defaults to active canvas); pass widgetId for full sanitized widget detail, optional toContext(state, config) output, subscribed topics, and optional recent bus events.",
             "inputSchema": {
                 "type": "object",
@@ -110,7 +110,7 @@ impl McpServer {
         self.bus.publish(
             "hub.canvas.updated",
             json!({ "canvas": canvas }),
-            "mcp:canvas.create",
+            "mcp:canvas_create",
         );
         Ok(json!({ "ok": true, "canvas": canvas }))
     }
@@ -150,7 +150,7 @@ impl McpServer {
         self.bus.publish(
             "hub.layout.updated",
             json!({ "items": items }),
-            "mcp:canvas.layout",
+            "mcp:canvas_layout",
         );
         Ok(json!({
             "ok": true,
@@ -236,7 +236,7 @@ impl McpServer {
                 "items": outcome.widgets,
                 "acpItems": outcome.acp_sessions,
             }),
-            "mcp:canvas.auto_layout",
+            "mcp:canvas_auto_layout",
         );
         if !outcome.acp_sessions.is_empty() {
             self.bus.publish(
@@ -246,7 +246,7 @@ impl McpServer {
                     "action": "auto_layout",
                     "items": outcome.acp_sessions,
                 }),
-                "mcp:canvas.auto_layout",
+                "mcp:canvas_auto_layout",
             );
         }
         let count = outcome.widgets.len() + outcome.acp_sessions.len();

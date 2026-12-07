@@ -23,7 +23,7 @@ fn mcp_registers_acp_control_tools() {
         .filter_map(|tool| Some((tool.get("name")?.as_str()?, tool)))
         .collect();
 
-    let spawn = by_name.get("acp.spawn").expect("acp.spawn registered");
+    let spawn = by_name.get("acp_spawn").expect("acp_spawn registered");
     let spawn_req = spawn["inputSchema"]["required"]
         .as_array()
         .expect("required");
@@ -34,14 +34,14 @@ fn mcp_registers_acp_control_tools() {
         json!("string")
     );
 
-    let send = by_name.get("acp.send").expect("acp.send registered");
+    let send = by_name.get("acp_send").expect("acp_send registered");
     let send_req = send["inputSchema"]["required"]
         .as_array()
         .expect("required");
     assert!(send_req.contains(&json!("sessionId")));
     assert!(send_req.contains(&json!("prompt")));
 
-    let cancel = by_name.get("acp.cancel").expect("acp.cancel registered");
+    let cancel = by_name.get("acp_cancel").expect("acp_cancel registered");
     let cancel_req = cancel["inputSchema"]["required"]
         .as_array()
         .expect("required");
@@ -111,7 +111,7 @@ async fn mcp_acp_spawn_places_cards_without_overlap_and_validates_inputs() {
             id: Some(json!(10)),
             method: "tools/call".into(),
             params: json!({
-                "name": "acp.spawn",
+                "name": "acp_spawn",
                 "arguments": {
                     "title": "Bad",
                     "cwd": "/definitely/does/not/exist/pulse-hub-nope"
@@ -127,7 +127,7 @@ async fn mcp_acp_spawn_places_cards_without_overlap_and_validates_inputs() {
             id: Some(json!(11)),
             method: "tools/call".into(),
             params: json!({
-                "name": "acp.spawn",
+                "name": "acp_spawn",
                 "arguments": {
                     "title": "Bad Engine",
                     "engine": "unknown-agent-xyz",
@@ -145,7 +145,7 @@ async fn mcp_acp_spawn_places_cards_without_overlap_and_validates_inputs() {
             id: Some(json!(1)),
             method: "tools/call".into(),
             params: json!({
-                "name": "acp.spawn",
+                "name": "acp_spawn",
                 "arguments": {
                     "title": "Planner Agent",
                     "engine": "claude",
@@ -187,7 +187,7 @@ async fn mcp_acp_spawn_places_cards_without_overlap_and_validates_inputs() {
             id: Some(json!(2)),
             method: "tools/call".into(),
             params: json!({
-                "name": "acp.spawn",
+                "name": "acp_spawn",
                 "arguments": {
                     "title": "Worker Agent",
                     "engine": "codex",
@@ -249,7 +249,7 @@ async fn mcp_acp_spawn_places_cards_without_overlap_and_validates_inputs() {
     }
     assert!(
         saw_acp_updated,
-        "expected hub.acp.updated broadcast on acp.spawn"
+        "expected hub.acp.updated broadcast on acp_spawn"
     );
 
     let unknown_send = mcp
@@ -258,7 +258,7 @@ async fn mcp_acp_spawn_places_cards_without_overlap_and_validates_inputs() {
             id: Some(json!(3)),
             method: "tools/call".into(),
             params: json!({
-                "name": "acp.send",
+                "name": "acp_send",
                 "arguments": { "sessionId": "non-existent", "prompt": "hi" }
             }),
         })
@@ -271,7 +271,7 @@ async fn mcp_acp_spawn_places_cards_without_overlap_and_validates_inputs() {
             id: Some(json!(4)),
             method: "tools/call".into(),
             params: json!({
-                "name": "acp.cancel",
+                "name": "acp_cancel",
                 "arguments": { "sessionId": "non-existent" }
             }),
         })
@@ -325,7 +325,7 @@ async fn mcp_layout_reads_writes_pinned_and_auto_layout_skips_pinned_cards() {
             id: Some(json!(101)),
             method: "tools/call".into(),
             params: json!({
-                "name": "canvas.layout",
+                "name": "canvas_layout",
                 "arguments": {
                     "items": [
                         {
@@ -353,13 +353,13 @@ async fn mcp_layout_reads_writes_pinned_and_auto_layout_skips_pinned_cards() {
     assert_eq!(layout_sc["renderedBoxes"][0]["pinned"], true);
     assert_eq!(layout_sc["renderedBoxes"][1]["pinned"], false);
 
-    // widget.list exposes defaultPinned on manifest and pinned on layouts & renderedBoxes
+    // widget_list exposes defaultPinned on manifest and pinned on layouts & renderedBoxes
     let list_resp = mcp
         .handle_rpc(JsonRpcRequest {
             jsonrpc: "2.0".into(),
             id: Some(json!(102)),
             method: "tools/call".into(),
-            params: json!({ "name": "widget.list", "arguments": { "canvasId": "default" } }),
+            params: json!({ "name": "widget_list", "arguments": { "canvasId": "default" } }),
         })
         .await;
     assert!(list_resp.error.is_none());
@@ -381,7 +381,7 @@ async fn mcp_layout_reads_writes_pinned_and_auto_layout_skips_pinned_cards() {
     assert_eq!(pinned_layout["x"], 24.0);
     assert_eq!(pinned_layout["y"], 72.0);
 
-    // canvas.auto_layout MUST skip the pinned card and only arrange unpinned cards
+    // canvas_auto_layout MUST skip the pinned card and only arrange unpinned cards
     for strategy in ["grid", "masonry", "focus"] {
         let auto_resp = mcp
             .handle_rpc(JsonRpcRequest {
@@ -389,7 +389,7 @@ async fn mcp_layout_reads_writes_pinned_and_auto_layout_skips_pinned_cards() {
                 id: Some(json!(103)),
                 method: "tools/call".into(),
                 params: json!({
-                    "name": "canvas.auto_layout",
+                    "name": "canvas_auto_layout",
                     "arguments": { "canvasId": "default", "strategy": strategy }
                 }),
             })
@@ -624,7 +624,7 @@ async fn mcp_acp_list_prioritizes_active_canvas_and_filters_sessions() {
         .append_text_chunk("sess-b-old", "Auth check passed.\nAll good.", 2200);
     bus.acp_state().flush_session("sess-b-old");
 
-    // Unused drawer session (disconnected + empty timeline) must stay out of acp.list
+    // Unused drawer session (disconnected + empty timeline) must stay out of acp_list
     bus.acp_state().register_session(AcpLiveSessionMeta {
         session_id: ACP_DRAWER_SESSION_ID.into(),
         canvas_id: "canvas-b".into(),
@@ -650,7 +650,7 @@ async fn mcp_acp_list_prioritizes_active_canvas_and_filters_sessions() {
         "tok".into(),
     );
 
-    // Verify tools/list includes acp.list and acp.read
+    // Verify tools/list includes acp_list and acp_read
     let tools_resp = mcp
         .handle_rpc(JsonRpcRequest {
             jsonrpc: "2.0".into(),
@@ -664,17 +664,17 @@ async fn mcp_acp_list_prioritizes_active_canvas_and_filters_sessions() {
         .expect("tools array")
         .clone();
     let names: Vec<&str> = tools.iter().filter_map(|t| t["name"].as_str()).collect();
-    assert!(names.contains(&"acp.list"));
-    assert!(names.contains(&"acp.read"));
+    assert!(names.contains(&"acp_list"));
+    assert!(names.contains(&"acp_read"));
 
-    // Default acp.list: current canvas pinned first, sorted by updatedAt desc, archived & unused drawer excluded
+    // Default acp_list: current canvas pinned first, sorted by updatedAt desc, archived & unused drawer excluded
     let list_resp = mcp
         .handle_rpc(JsonRpcRequest {
             jsonrpc: "2.0".into(),
             id: Some(json!(2)),
             method: "tools/call".into(),
             params: json!({
-                "name": "acp.list",
+                "name": "acp_list",
                 "arguments": {}
             }),
         })
@@ -715,7 +715,7 @@ async fn mcp_acp_list_prioritizes_active_canvas_and_filters_sessions() {
             id: Some(json!(3)),
             method: "tools/call".into(),
             params: json!({
-                "name": "acp.list",
+                "name": "acp_list",
                 "arguments": {
                     "excludeSessionId": "sess-b-new",
                     "includeArchived": true
@@ -752,7 +752,7 @@ async fn mcp_acp_list_prioritizes_active_canvas_and_filters_sessions() {
             id: Some(json!(4)),
             method: "tools/call".into(),
             params: json!({
-                "name": "acp.list",
+                "name": "acp_list",
                 "arguments": {
                     "canvasId": "canvas-b",
                     "excludeSessionId": "sess-b-new"
@@ -838,7 +838,7 @@ async fn mcp_acp_read_returns_summary_vs_expanded_tools_and_permissions() {
 
     bus.acp_state().append_user_prompt(
         "sess-read",
-        "[Pulse Hub Context]\ncanvasId: canvas-a | activeCanvasId: canvas-a | sessionId: sess-read\nMCP tools: acp.list, acp.read, acp.spawn, acp.send, canvas.context, ui.ask.\n\n[System Prompt]\nAlways check git diff first.\n\nUser request: Inspect git diff",
+        "[Pulse Hub Context]\ncanvasId: canvas-a | activeCanvasId: canvas-a | sessionId: sess-read\nMCP tools: acp_list, acp_read, acp_spawn, acp_send, canvas_context, ui_ask.\n\n[System Prompt]\nAlways check git diff first.\n\nUser request: Inspect git diff",
         2000,
     );
     bus.acp_state()
@@ -890,7 +890,7 @@ async fn mcp_acp_read_returns_summary_vs_expanded_tools_and_permissions() {
             id: Some(json!(10)),
             method: "tools/call".into(),
             params: json!({
-                "name": "acp.read",
+                "name": "acp_read",
                 "arguments": {
                     "sessionId": "sess-read"
                 }
@@ -931,7 +931,7 @@ async fn mcp_acp_read_returns_summary_vs_expanded_tools_and_permissions() {
             id: Some(json!(11)),
             method: "tools/call".into(),
             params: json!({
-                "name": "acp.read",
+                "name": "acp_read",
                 "arguments": {
                     "sessionId": "sess-read",
                     "limit": 3,
@@ -968,7 +968,7 @@ async fn mcp_acp_read_returns_summary_vs_expanded_tools_and_permissions() {
             id: Some(json!(12)),
             method: "tools/call".into(),
             params: json!({
-                "name": "acp.read",
+                "name": "acp_read",
                 "arguments": { "sessionId": "sess-read" }
             }),
         })
@@ -989,7 +989,7 @@ async fn mcp_acp_read_returns_summary_vs_expanded_tools_and_permissions() {
             id: Some(json!(13)),
             method: "tools/call".into(),
             params: json!({
-                "name": "acp.read",
+                "name": "acp_read",
                 "arguments": { "sessionId": "does-not-exist" }
             }),
         })
@@ -1080,7 +1080,7 @@ async fn mcp_canvas_auto_layout_arranges_unpinned_acp_cards_with_widgets_and_pre
                 id: Some(json!(201)),
                 method: "tools/call".into(),
                 params: json!({
-                    "name": "canvas.auto_layout",
+                    "name": "canvas_auto_layout",
                     "arguments": { "canvasId": "default", "strategy": strategy, "columns": 2 }
                 }),
             })
@@ -1139,4 +1139,190 @@ async fn mcp_canvas_auto_layout_arranges_unpinned_acp_cards_with_widgets_and_pre
         let evt2 = rx.try_recv().expect("hub.acp.updated");
         assert_eq!(evt2.topic, "hub.acp.updated");
     }
+}
+
+#[tokio::test]
+async fn mcp_acp_spawn_inherits_global_default_permission_mode_and_allows_explicit_override() {
+    use widget_pkg::{AcpPermissionMode, DefaultAcpPermissionMode};
+
+    let (mcp, bus) = test_mcp_server();
+    let tmp_dir = std::env::temp_dir().join(format!(
+        "pulse-hub-test-acp-spawn-perm-{}",
+        EventBus::now_ms()
+    ));
+    std::fs::create_dir_all(&tmp_dir).expect("mkdir");
+    let cwd_str = tmp_dir.to_string_lossy().to_string();
+
+    // 1. Out-of-the-box default is Ask
+    let default_resp = mcp
+        .handle_rpc(JsonRpcRequest {
+            jsonrpc: "2.0".into(),
+            id: Some(json!(20)),
+            method: "tools/call".into(),
+            params: json!({
+                "name": "acp.spawn",
+                "arguments": {
+                    "title": "Default Ask",
+                    "engine": "claude",
+                    "cwd": cwd_str
+                }
+            }),
+        })
+        .await;
+    assert!(default_resp.error.is_none());
+    let sid_default = default_resp.result.expect("res")["structuredContent"]["sessionId"]
+        .as_str()
+        .expect("sid")
+        .to_string();
+    assert_eq!(
+        bus.store()
+            .get_acp_session(&sid_default)
+            .expect("get")
+            .expect("some")
+            .permission_mode,
+        AcpPermissionMode::Ask
+    );
+
+    // 2. Global default = Plan -> omitted permissionMode inherits ReadOnly
+    bus.store()
+        .save_desktop_settings(
+            &DesktopSettings {
+                default_acp_permission_mode: DefaultAcpPermissionMode::Plan,
+                ..DesktopSettings::default()
+            },
+            EventBus::now_ms(),
+        )
+        .expect("save Plan default");
+
+    let plan_inherited_resp = mcp
+        .handle_rpc(JsonRpcRequest {
+            jsonrpc: "2.0".into(),
+            id: Some(json!(21)),
+            method: "tools/call".into(),
+            params: json!({
+                "name": "acp.spawn",
+                "arguments": {
+                    "title": "Inherited Plan",
+                    "engine": "codex",
+                    "cwd": cwd_str
+                }
+            }),
+        })
+        .await;
+    assert!(plan_inherited_resp.error.is_none());
+    let sid_plan = plan_inherited_resp.result.expect("res")["structuredContent"]["sessionId"]
+        .as_str()
+        .expect("sid")
+        .to_string();
+    assert_eq!(
+        bus.store()
+            .get_acp_session(&sid_plan)
+            .expect("get")
+            .expect("some")
+            .permission_mode,
+        AcpPermissionMode::ReadOnly
+    );
+
+    // 3. Explicit permissionMode="auto_allow" overrides global Plan default
+    let override_auto_resp = mcp
+        .handle_rpc(JsonRpcRequest {
+            jsonrpc: "2.0".into(),
+            id: Some(json!(22)),
+            method: "tools/call".into(),
+            params: json!({
+                "name": "acp.spawn",
+                "arguments": {
+                    "title": "Explicit Auto",
+                    "engine": "claude",
+                    "cwd": cwd_str,
+                    "permissionMode": "auto_allow"
+                }
+            }),
+        })
+        .await;
+    assert!(override_auto_resp.error.is_none());
+    let sid_auto = override_auto_resp.result.expect("res")["structuredContent"]["sessionId"]
+        .as_str()
+        .expect("sid")
+        .to_string();
+    assert_eq!(
+        bus.store()
+            .get_acp_session(&sid_auto)
+            .expect("get")
+            .expect("some")
+            .permission_mode,
+        AcpPermissionMode::AutoSession
+    );
+
+    // 4. Global default = AutoAllow -> omitted inherits AutoSession; explicit "ask" overrides
+    bus.store()
+        .save_desktop_settings(
+            &DesktopSettings {
+                default_acp_permission_mode: DefaultAcpPermissionMode::AutoAllow,
+                ..DesktopSettings::default()
+            },
+            EventBus::now_ms(),
+        )
+        .expect("save AutoAllow default");
+
+    let auto_inherited_resp = mcp
+        .handle_rpc(JsonRpcRequest {
+            jsonrpc: "2.0".into(),
+            id: Some(json!(23)),
+            method: "tools/call".into(),
+            params: json!({
+                "name": "acp.spawn",
+                "arguments": {
+                    "title": "Inherited Auto",
+                    "engine": "opencode",
+                    "cwd": cwd_str
+                }
+            }),
+        })
+        .await;
+    assert!(auto_inherited_resp.error.is_none());
+    let sid_auto_inh = auto_inherited_resp.result.expect("res")["structuredContent"]["sessionId"]
+        .as_str()
+        .expect("sid")
+        .to_string();
+    assert_eq!(
+        bus.store()
+            .get_acp_session(&sid_auto_inh)
+            .expect("get")
+            .expect("some")
+            .permission_mode,
+        AcpPermissionMode::AutoSession
+    );
+
+    let override_ask_resp = mcp
+        .handle_rpc(JsonRpcRequest {
+            jsonrpc: "2.0".into(),
+            id: Some(json!(24)),
+            method: "tools/call".into(),
+            params: json!({
+                "name": "acp.spawn",
+                "arguments": {
+                    "title": "Explicit Ask",
+                    "engine": "claude",
+                    "cwd": cwd_str,
+                    "permissionMode": "ask"
+                }
+            }),
+        })
+        .await;
+    assert!(override_ask_resp.error.is_none());
+    let sid_ask = override_ask_resp.result.expect("res")["structuredContent"]["sessionId"]
+        .as_str()
+        .expect("sid")
+        .to_string();
+    assert_eq!(
+        bus.store()
+            .get_acp_session(&sid_ask)
+            .expect("get")
+            .expect("some")
+            .permission_mode,
+        AcpPermissionMode::Ask
+    );
+
+    let _ = std::fs::remove_dir_all(&tmp_dir);
 }

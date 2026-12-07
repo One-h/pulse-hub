@@ -411,7 +411,7 @@ export const zhCN: LocaleDictionary = {
     topicInputAria: '订阅主题',
     wildcardAlertOption: 'alerts.* (通配告警)',
     discoveredTopicsLabel: '已发现主题：',
-    sampledCount: (count) => `topic.list 已采样 ${count} 条`,
+    sampledCount: (count) => `topic_list 已采样 ${count} 条`,
     fromManifestTopics: '来自已安装卡片 manifest.topics',
     conditionsLabel: '触发条件',
     conditionsLabelDev: '触发条件（确定性 JSON Path 谓词）',
@@ -534,8 +534,32 @@ export const zhCN: LocaleDictionary = {
     concurrencyDesc: '限制同时运行的 AI 会话数量，防止后台任务失控。',
     concurrencyTip: '当运行中的会话达到此上限时，外部助手将无法继续新建并发会话。',
     concurrencyDevTip:
-      '当活跃 running 会话达到 maxConcurrentAcpSessions 时，MCP acp.spawn 将返回 CONCURRENCY_LIMIT_REACHED。',
+      '当活跃 running 会话达到 maxConcurrentAcpSessions 时，MCP acp_spawn 将返回 CONCURRENCY_LIMIT_REACHED。',
     concurrencyInputAria: '最大并发运行会话数',
+    defaultPermissionTitle: '新会话默认权限',
+    defaultPermissionTitleDev: '新会话默认权限（defaultAcpPermissionMode）',
+    defaultPermissionDesc: '新建或唤起对话时默认使用，也可在启动前单独调整。',
+    defaultPermissionTip: '选择新对话的默认授权方式；已有运行中的对话不受影响。',
+    defaultPermissionDevTip:
+      '持久化为 DesktopSettings.defaultAcpPermissionMode（ask | auto_allow | plan）；acp.spawn 未传 permissionMode 时自动继承。',
+    defaultPermissionAria: '新会话默认权限模式',
+    defaultPermissionOptions: {
+      ask: {
+        label: '每次询问',
+        desc: '高风险操作先确认',
+        title: '执行文件修改或命令前先弹窗询问授权',
+      },
+      auto_allow: {
+        label: '自动允许',
+        desc: '自动执行不逐次打断',
+        title: '自动允许工具调用与命令执行',
+      },
+      plan: {
+        label: '只读规划',
+        desc: '仅分析规划不改动文件',
+        title: '仅读取分析，拒绝文件修改与命令执行',
+      },
+    },
   },
   extensionsTab: {
     importTitle: '导入本地卡片包',
@@ -753,8 +777,10 @@ export const zhCN: LocaleDictionary = {
     contextSessionsCount: (count) => `${count} 个会话`,
     contextSimpleTip: '发送指令时会自动携带当前所在画布上下文，帮助 AI 助手协同了解其他会话进展。',
     contextDevTip:
-      '发送时会自动注入 activeCanvasId、sessionId 与 MCP acp.list / acp.read 提示，支持跨画布与跨引擎互相读取。',
+      '发送时会自动注入 activeCanvasId、sessionId 与 MCP acp_list / acp_read 提示，支持跨画布与跨引擎互相读取。',
     crossSessionSuggestion: '汇总当前及跨画布所有 AI 会话的最新进展',
+    permissionModeLabel: '权限',
+    permissionApprovedNote: (title) => `已自动允许：${title}`,
     targetedSuggestions: {
       canvas: ['把波形改成柱状图', '增加阈值告警呼吸光效', '改成圆环仪表盘动效'],
       svg: ['添加渐变光环与平滑过渡动效', '增加状态趋势图标与峰值标注'],
@@ -1003,6 +1029,7 @@ export const zhCN: LocaleDictionary = {
     modelLabel: '模型',
     modelSelectAria: '选择会话模型',
     modelFixedTitle: '当前引擎暂不支持动态切换模型',
+    permissionModeLabel: '权限模式',
     permissionModeAria: '选择会话权限模式',
     permissionModes: {
       ask: {
@@ -1059,7 +1086,7 @@ export const zhCN: LocaleDictionary = {
     emptyHint: '工作区已就绪，在下方输入指令即可并发执行。',
     awarenessHint: '已同步当前画布坐标与跨会话感知能力，可直接协作引用。',
     awarenessDevHint:
-      '已注入 activeCanvasId / canvasId / sessionId，可调用 MCP acp.list 与 acp.read 跨引擎读取。',
+      '已注入 activeCanvasId / canvasId / sessionId，可调用 MCP acp_list 与 acp_read 跨引擎读取。',
     canvasBadge: (name) => `画布：${name}`,
     thoughtGroupPrefix: (preview) => `思考过程 · ${preview}`,
     thoughtLinesCount: (count) => `${count} 行`,
@@ -1125,7 +1152,7 @@ export const zhCN: LocaleDictionary = {
     contextSharingDevSuffix: ' 与密钥始终脱敏。',
     contextSharingToggleAria: (name) => `允许外部 AI 读取 ${name}`,
     privacyTagAria: 'AI 屏蔽 · 已关闭外部 AI 读取',
-    privacyTagDevTitle: 'AI 屏蔽：MCP canvas.context 不会读取该卡（点击调整）',
+    privacyTagDevTitle: 'AI 屏蔽：MCP canvas_context 不会读取该卡（点击调整）',
     privacyTagTitle: '已屏蔽外部 AI 读取（点击开启）',
     configBtnBothTitle: '配置参数与 AI 共享',
     configBtnAiOnlyTitle: '外部 AI 共享设置',

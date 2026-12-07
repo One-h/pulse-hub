@@ -542,8 +542,25 @@ impl AcpSessionPool {
         spec: AcpSessionSpec,
         canvas_id: Option<&str>,
     ) -> Result<AcpSessionStatusInfo, AcpError> {
+        let desired_mode =
+            if !spec.interactive_permissions && spec.permission_mode == AcpPermissionMode::Ask {
+                AcpPermissionMode::AutoSession
+            } else {
+                spec.permission_mode
+            };
         let info = self.register_session_in_canvas(spec, canvas_id).await;
         let session = self.get_or_load_session(&info.session_id).await?;
+        if let Ok(mut g) = session.permission_mode.lock() {
+            *g = desired_mode;
+        }
+        if let Ok(mut g) = session.interactive_permissions.lock() {
+            *g = acp_permission_mode_is_interactive(desired_mode);
+        }
+        self.bus.acp_state().set_permission_mode(
+            &info.session_id,
+            desired_mode,
+            EventBus::now_ms(),
+        );
         let _ = self.ensure_started(&session).await?;
         Self::sync_status(
             &self.bus,
@@ -654,7 +671,11 @@ impl AcpSessionPool {
 
         let session_id = format!("acp-{}", &Uuid::new_v4().simple().to_string()[..8]);
         let now = EventBus::now_ms();
-        let perm_mode = params.permission_mode.unwrap_or_default();
+        let perm_mode = params.permission_mode.unwrap_or_else(|| {
+            settings
+                .default_acp_permission_mode
+                .to_acp_permission_mode()
+        });
         let record = widget_pkg::AcpSessionCardRecord {
             session_id: session_id.clone(),
             canvas_id: params.canvas_id.clone(),
@@ -722,7 +743,7 @@ impl AcpSessionPool {
             ts.active = true;
             drop(ts);
             let source = AcpDispatchSource {
-                kind: "acp.spawn".to_string(),
+                kind: "acp_spawn".to_string(),
                 session_id: params.parent_session_id.clone(),
                 label: params.parent_label.clone(),
             };
@@ -764,7 +785,7 @@ impl AcpSessionPool {
                 "sessionId": session_id,
                 "canvasId": params.canvas_id,
             }),
-            "mcp:acp.spawn",
+            "mcp:acp_spawn",
         );
 
         let rendered_box = compute_acp_card_rendered_box(&record);

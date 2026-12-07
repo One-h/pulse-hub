@@ -1,3 +1,4 @@
+use crate::acp::{normalize_acp_permission_mode, AcpPermissionMode};
 use crate::error::WidgetPkgError;
 use crate::layout::default_canvas_id;
 use schemars::JsonSchema;
@@ -267,6 +268,77 @@ impl LocalePreference {
     }
 }
 
+#[derive(Debug, Clone, Copy, Default, Serialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum DefaultAcpPermissionMode {
+    #[default]
+    Ask,
+    AutoAllow,
+    Plan,
+}
+
+impl DefaultAcpPermissionMode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Ask => "ask",
+            Self::AutoAllow => "auto_allow",
+            Self::Plan => "plan",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        normalize_acp_permission_mode(raw).map(Self::from_acp_permission_mode)
+    }
+
+    pub fn to_acp_permission_mode(self) -> AcpPermissionMode {
+        match self {
+            Self::Ask => AcpPermissionMode::Ask,
+            Self::AutoAllow => AcpPermissionMode::AutoSession,
+            Self::Plan => AcpPermissionMode::ReadOnly,
+        }
+    }
+
+    pub fn from_acp_permission_mode(mode: AcpPermissionMode) -> Self {
+        match mode {
+            AcpPermissionMode::Ask => Self::Ask,
+            AcpPermissionMode::AutoSession => Self::AutoAllow,
+            AcpPermissionMode::ReadOnly => Self::Plan,
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for DefaultAcpPermissionMode {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let raw = String::deserialize(deserializer)?;
+        Self::parse(&raw).ok_or_else(|| {
+            serde::de::Error::custom(format!(
+                "unsupported defaultAcpPermissionMode '{raw}'; expected 'ask', 'auto_allow', or 'plan'"
+            ))
+        })
+    }
+}
+
+fn deserialize_default_acp_permission_mode<'de, D>(
+    deserializer: D,
+) -> Result<DefaultAcpPermissionMode, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let opt = Option::<String>::deserialize(deserializer)?;
+    match opt {
+        None => Ok(DefaultAcpPermissionMode::Ask),
+        Some(raw) if raw.trim().is_empty() => Ok(DefaultAcpPermissionMode::Ask),
+        Some(raw) => DefaultAcpPermissionMode::parse(&raw).ok_or_else(|| {
+            serde::de::Error::custom(format!(
+                "unsupported defaultAcpPermissionMode '{raw}'; expected 'ask', 'auto_allow', or 'plan'"
+            ))
+        }),
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct DesktopSettings {
@@ -289,6 +361,8 @@ pub struct DesktopSettings {
     pub locale: LocalePreference,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub default_cwd: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_default_acp_permission_mode")]
+    pub default_acp_permission_mode: DefaultAcpPermissionMode,
 }
 
 impl Default for DesktopSettings {
@@ -305,6 +379,7 @@ impl Default for DesktopSettings {
             max_concurrent_acp_sessions: default_max_concurrent_acp_sessions(),
             locale: LocalePreference::System,
             default_cwd: None,
+            default_acp_permission_mode: DefaultAcpPermissionMode::Ask,
         }
     }
 }
@@ -602,5 +677,100 @@ mod tests {
         .normalized()
         .expect("normalize high");
         assert_eq!(high.max_concurrent_acp_sessions, 32);
+    }
+
+    #[test]
+    fn defaults_and_normalizes_default_acp_permission_mode_with_legacy_compat() {
+        let legacy: DesktopSettings = serde_json::from_value(json!({
+            "activeCanvasId": "default"
+        }))
+        .expect("legacy settings without defaultAcpPermissionMode");
+        assert_eq!(
+            legacy.default_acp_permission_mode,
+            DefaultAcpPermissionMode::Ask
+        );
+        assert_eq!(legacy.default_acp_permission_mode.as_str(), "ask");
+        assert_eq!(
+            legacy.default_acp_permission_mode.to_acp_permission_mode(),
+            AcpPermissionMode::Ask
+        );
+
+        let null_val: DesktopSettings = serde_json::from_value(json!({
+            "defaultAcpPermissionMode": null
+        }))
+        .expect("null defaultAcpPermissionMode falls back to ask");
+        assert_eq!(
+            null_val.default_acp_permission_mode,
+            DefaultAcpPermissionMode::Ask
+        );
+
+        let auto_allow: DesktopSettings = serde_json::from_value(json!({
+            "defaultAcpPermissionMode": "auto_allow"
+        }))
+        .expect("auto_allow");
+        assert_eq!(
+            auto_allow.default_acp_permission_mode,
+            DefaultAcpPermissionMode::AutoAllow
+        );
+        assert_eq!(
+            auto_allow.default_acp_permission_mode.as_str(),
+            "auto_allow"
+        );
+        assert_eq!(
+            auto_allow
+                .default_acp_permission_mode
+                .to_acp_permission_mode(),
+            AcpPermissionMode::AutoSession
+        );
+
+        let plan: DesktopSettings = serde_json::from_value(json!({
+            "defaultAcpPermissionMode": "plan"
+        }))
+        .expect("plan");
+        assert_eq!(
+            plan.default_acp_permission_mode,
+            DefaultAcpPermissionMode::Plan
+        );
+        assert_eq!(plan.default_acp_permission_mode.as_str(), "plan");
+        assert_eq!(
+            plan.default_acp_permission_mode.to_acp_permission_mode(),
+            AcpPermissionMode::ReadOnly
+        );
+
+        let legacy_alias_auto: DesktopSettings = serde_json::from_value(json!({
+            "defaultAcpPermissionMode": "auto_session"
+        }))
+        .expect("legacy auto_session alias");
+        assert_eq!(
+            legacy_alias_auto.default_acp_permission_mode,
+            DefaultAcpPermissionMode::AutoAllow
+        );
+
+        let legacy_alias_plan: DesktopSettings = serde_json::from_value(json!({
+            "defaultAcpPermissionMode": "read_only"
+        }))
+        .expect("legacy read_only alias");
+        assert_eq!(
+            legacy_alias_plan.default_acp_permission_mode,
+            DefaultAcpPermissionMode::Plan
+        );
+
+        assert!(serde_json::from_value::<DesktopSettings>(json!({
+            "defaultAcpPermissionMode": "invalid_mode"
+        }))
+        .is_err());
+
+        for mode in [
+            DefaultAcpPermissionMode::Ask,
+            DefaultAcpPermissionMode::AutoAllow,
+            DefaultAcpPermissionMode::Plan,
+        ] {
+            let acp_mode = mode.to_acp_permission_mode();
+            assert_eq!(
+                DefaultAcpPermissionMode::from_acp_permission_mode(acp_mode),
+                mode
+            );
+            assert_eq!(DefaultAcpPermissionMode::parse(mode.as_str()), Some(mode));
+        }
     }
 }

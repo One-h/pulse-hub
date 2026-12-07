@@ -3,7 +3,7 @@ import { browserIt } from '../helpers/browserTestHarness';
 import { withHeadlessPage, withViteTestServer } from '../helpers/headlessChrome';
 import { buildSampleHitlSnapshot } from '../helpers/hitlSampleSnapshot';
 
-describe('L3: Browser E2E Interactive Flow (confirm / choice / form + ui.present)', () => {
+describe('L3: Browser E2E Interactive Flow (confirm / choice / form + ui_present)', () => {
   browserIt(
     'auto-reveals on urgency=attention and completes choice, form, and present dismissal with 0 errors',
     async () => {
@@ -61,11 +61,11 @@ describe('L3: Browser E2E Interactive Flow (confirm / choice / form + ui.present
                 }, 120);
               });
             })()`);
-            // 1 ephemeral ui.present card remains
+            // 1 ephemeral ui_present card remains
             expect(formRes.remainingBadge).toBe('1');
             expect(formRes.toast).toMatch(/Form|表单/i);
 
-            // 3. Dismiss ephemeral ui.present card
+            // 3. Dismiss ephemeral ui_present card
             const presentRes = await page.evalJson<{ hasBadge: boolean; emptyVisible: boolean }>(`(() => {
               const presentCard = document.querySelector('[data-testid="hitl-present-opencode-build-1"]');
               presentCard.querySelector('.hitl-dismiss-btn').click();

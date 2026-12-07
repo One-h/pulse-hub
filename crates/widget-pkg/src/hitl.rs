@@ -357,7 +357,7 @@ impl HitlAskRequest {
         let clean_title = self.title.trim().to_string();
         if clean_title.is_empty() {
             return Err(WidgetPkgError::InvalidHitl(
-                "ui.ask title cannot be empty".into(),
+                "ui_ask title cannot be empty".into(),
             ));
         }
         self.title = clean_title;
@@ -419,14 +419,14 @@ impl HitlAskRequest {
             HitlResponseKind::Choice => {
                 if options.is_empty() {
                     return Err(WidgetPkgError::InvalidHitl(
-                        "ui.ask with response.kind='choice' requires at least one option".into(),
+                        "ui_ask with response.kind='choice' requires at least one option".into(),
                     ));
                 }
             }
             HitlResponseKind::Form => {
                 if fields.is_empty() {
                     return Err(WidgetPkgError::InvalidHitl(
-                        "ui.ask with response.kind='form' requires at least one field".into(),
+                        "ui_ask with response.kind='form' requires at least one field".into(),
                     ));
                 }
             }
@@ -446,7 +446,7 @@ impl HitlPresentRequest {
         let clean_title = self.title.trim().to_string();
         if clean_title.is_empty() {
             return Err(WidgetPkgError::InvalidHitl(
-                "ui.present title cannot be empty".into(),
+                "ui_present title cannot be empty".into(),
             ));
         }
         self.title = clean_title;

@@ -7,8 +7,8 @@ use crate::state::{
 };
 use core_bus::{ActionExecutionResult, AgentTaskState, AiActionBackfillOutcome, EventBus};
 use core_protocol::{
-    compute_auto_layout_for_canvas, detect_available_agents, infer_acp_engine,
-    run_acp_prompt_once, AcpAgentConfig, AcpEvent, AcpRunOutcome, AutoLayoutStrategy,
+    compute_auto_layout_for_canvas, detect_available_agents, infer_acp_engine, run_acp_prompt_once,
+    AcpAgentConfig, AcpEvent, AcpRunOutcome, AutoLayoutStrategy,
 };
 use serde_json::{json, Value};
 use std::path::Path;

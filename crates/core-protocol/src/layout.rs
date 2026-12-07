@@ -537,7 +537,10 @@ mod tests {
                     let b = &boxes[j];
                     let ox = a.x < b.x + b.width && b.x < a.x + a.width;
                     let oy = a.y < b.y + b.height && b.y < a.y + a.height;
-                    assert!(!(ox && oy), "overlap detected in {strategy:?}: {a:?} vs {b:?}");
+                    assert!(
+                        !(ox && oy),
+                        "overlap detected in {strategy:?}: {a:?} vs {b:?}"
+                    );
                 }
             }
         }

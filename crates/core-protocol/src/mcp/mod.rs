@@ -1,6 +1,7 @@
 mod tools_acp;
 mod tools_canvas;
 mod tools_hitl;
+mod tools_rule;
 mod tools_widget;
 
 use crate::acp::{AcpError, AcpSessionPool};
@@ -241,6 +242,7 @@ impl McpServer {
         defs.push(Self::acp_spawn_tool_definition());
         defs.push(Self::acp_send_tool_definition());
         defs.push(Self::acp_cancel_tool_definition());
+        defs.extend(Self::rule_tool_definitions());
         Value::Array(defs)
     }
 
@@ -278,6 +280,7 @@ impl McpServer {
                 let args = req
                     .params
                     .get("arguments")
+                    .filter(|v| !v.is_null())
                     .cloned()
                     .unwrap_or_else(|| json!({}));
 
@@ -325,28 +328,33 @@ impl McpServer {
     }
 
     async fn dispatch_tool(&self, name: &str, args: Value) -> Result<Value, McpError> {
-        match name {
-            "topic.list" => self.tool_topic_list(),
-            "topic.inspect" => self.tool_topic_inspect(args),
-            "widget.list" => self.tool_widget_list(args),
-            "widget.read" => self.tool_widget_read(args),
-            "widget.verify" => self.tool_widget_verify(args).await,
-            "widget.write" => self.tool_widget_write(args),
-            "widget.export" => self.tool_widget_export(args),
-            "widget.delete" => self.tool_widget_delete(args),
-            "canvas.list" => self.tool_canvas_list(),
-            "canvas.create" => self.tool_canvas_create(args),
-            "canvas.layout" => self.tool_canvas_layout(args),
-            "canvas.auto_layout" => self.tool_canvas_auto_layout(args),
-            "ui.ask" => self.tool_ui_ask(args).await,
-            "ui.present" => self.tool_ui_present(args),
-            "canvas.context" => self.tool_canvas_context(args).await,
-            "acp.list" => self.tool_acp_list(args).await,
-            "acp.read" => self.tool_acp_read(args).await,
-            "acp.spawn" => self.tool_acp_spawn(args).await,
-            "acp.send" => self.tool_acp_send(args).await,
-            "acp.cancel" => self.tool_acp_cancel(args).await,
-            other => Err(McpError::InvalidParams(format!("unknown tool '{other}'"))),
+        // Backward-compatible alias mapping for legacy dotted tool names (e.g. `acp.list` -> `acp_list`).
+        let canonical = name.replace('.', "_");
+        match canonical.as_str() {
+            "topic_list" => self.tool_topic_list(),
+            "topic_inspect" => self.tool_topic_inspect(args),
+            "widget_list" => self.tool_widget_list(args),
+            "widget_read" => self.tool_widget_read(args),
+            "widget_verify" => self.tool_widget_verify(args).await,
+            "widget_write" => self.tool_widget_write(args),
+            "widget_export" => self.tool_widget_export(args),
+            "widget_delete" => self.tool_widget_delete(args),
+            "canvas_list" => self.tool_canvas_list(),
+            "canvas_create" => self.tool_canvas_create(args),
+            "canvas_layout" => self.tool_canvas_layout(args),
+            "canvas_auto_layout" => self.tool_canvas_auto_layout(args),
+            "ui_ask" => self.tool_ui_ask(args).await,
+            "ui_present" => self.tool_ui_present(args),
+            "canvas_context" => self.tool_canvas_context(args).await,
+            "acp_list" => self.tool_acp_list(args).await,
+            "acp_read" => self.tool_acp_read(args).await,
+            "acp_spawn" => self.tool_acp_spawn(args).await,
+            "acp_send" => self.tool_acp_send(args).await,
+            "acp_cancel" => self.tool_acp_cancel(args).await,
+            "rule_list" => self.tool_rule_list(args),
+            "rule_upsert" => self.tool_rule_upsert(args),
+            "rule_delete" => self.tool_rule_delete(args),
+            _ => Err(McpError::InvalidParams(format!("unknown tool '{name}'"))),
         }
     }
 }

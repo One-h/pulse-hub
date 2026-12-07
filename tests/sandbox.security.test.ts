@@ -401,9 +401,9 @@ describe('L1/L2: Targeted Agent Prompt & Live Sandbox Verifier (Issue #14)', () 
     expect(targeted).toContain('com.pulsehub.pulse-radar');
     expect(targeted).toContain('CPU Pulse Radar');
     expect(targeted).toContain('canvas-worker');
-    expect(targeted).toContain('widget.read');
-    expect(targeted).toContain('widget.verify');
-    expect(targeted).toContain('widget.write');
+    expect(targeted).toContain('widget_read');
+    expect(targeted).toContain('widget_verify');
+    expect(targeted).toContain('widget_write');
     expect(targeted).toContain('把波形改成柱状图');
   });
 

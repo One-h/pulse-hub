@@ -5,9 +5,7 @@ use serde_json::json;
 use std::collections::HashMap;
 use tauri::{AppHandle, Emitter, State};
 use uuid::Uuid;
-use widget_pkg::{
-    CanvasInfo, CanvasViewport, DesktopSettings, EdgeDirection, DEFAULT_CANVAS_ID,
-};
+use widget_pkg::{CanvasInfo, CanvasViewport, DesktopSettings, EdgeDirection, DEFAULT_CANVAS_ID};
 
 #[tauri::command]
 pub fn get_runtime_info(ctx: State<'_, AppContext>) -> RuntimeInfo {

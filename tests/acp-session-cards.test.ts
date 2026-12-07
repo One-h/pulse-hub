@@ -29,10 +29,14 @@ import {
   removeRecentCwdList,
   sortAcpSessionsByCanvasPriority,
 } from '../src/canvas-runtime/acpSessionTimeline';
+import { AcpDrawer } from '../src/components/AcpDrawer';
 import { AcpSessionControls } from '../src/components/AcpSessionControls';
 import { AddAcpSessionSection } from '../src/components/AddAcpSessionSection';
 import { ArchivedAcpSessionsSection } from '../src/components/ArchivedAcpSessionsSection';
+import { SettingsModal } from '../src/components/SettingsModal';
 import { I18nProvider } from '../src/i18n';
+import { DEFAULT_DESKTOP_SETTINGS } from '../src/theme/desktopConfig';
+import { THEMES } from '../src/theme/tokens';
 import {
   buildAcpSessionCardPrompt,
   buildDefaultAcpContextPrompt,
@@ -271,7 +275,7 @@ describe('L1: ACP Multi-Session Timeline, Collapsing, Queueing & Layout', () => 
             kind: 'user',
             promptId: 'p1',
             text: 'Run audit',
-            source: { kind: 'acp.spawn', sessionId: 'acp-coord', label: 'Coordinator' },
+            source: { kind: 'acp_spawn', sessionId: 'acp-coord', label: 'Coordinator' },
             ts: 100,
           },
         ],
@@ -279,7 +283,7 @@ describe('L1: ACP Multi-Session Timeline, Collapsing, Queueing & Layout', () => 
           {
             id: 'p2',
             text: 'Follow-up verification',
-            source: { kind: 'acp.send', sessionId: 'acp-coord', label: 'Coordinator' },
+            source: { kind: 'acp_send', sessionId: 'acp-coord', label: 'Coordinator' },
           },
         ],
         lastSeq: 5,
@@ -290,7 +294,7 @@ describe('L1: ACP Multi-Session Timeline, Collapsing, Queueing & Layout', () => 
     expect(hydrated.items).toHaveLength(1);
     expect(hydrated.queuedPrompts).toEqual(['Follow-up verification']);
     expect(hydrated.queuedPromptSources).toEqual([
-      { kind: 'acp.send', sessionId: 'acp-coord', label: 'Coordinator' },
+      { kind: 'acp_send', sessionId: 'acp-coord', label: 'Coordinator' },
     ]);
 
     // Events at or below lastSeq are deduplicated
@@ -310,7 +314,7 @@ describe('L1: ACP Multi-Session Timeline, Collapsing, Queueing & Layout', () => 
       kind: 'userPrompt',
       promptId: 'p3',
       text: 'Second command',
-      source: { kind: 'acp.send', sessionId: 'acp-coord', label: 'Coordinator' },
+      source: { kind: 'acp_send', sessionId: 'acp-coord', label: 'Coordinator' },
     });
     expect(withNewPrompt.items).toHaveLength(2);
     const secondBlock = groupTimelineItems(withNewPrompt.items, 'en-US')[1];
@@ -333,11 +337,11 @@ describe('L1: ACP Multi-Session Timeline, Collapsing, Queueing & Layout', () => 
     expect(updatedQueue.queuedPrompts).toEqual([]);
     expect(updatedQueue.queuedPromptSources).toBeUndefined();
 
-    expect(formatDispatchSourceLabel({ kind: 'acp.send', label: 'Scheduler' }, 'en-US')).toBe(
+    expect(formatDispatchSourceLabel({ kind: 'acp_send', label: 'Scheduler' }, 'en-US')).toBe(
       'Dispatched by Scheduler',
     );
-    expect(formatDispatchSourceLabel({ kind: 'acp.send' }, 'zh-CN')).toBe('由外部助手派发');
-    expect(formatDispatchSourceLabel({ kind: 'acp.send' }, 'en-US')).toContain('Dispatched');
+    expect(formatDispatchSourceLabel({ kind: 'acp_send' }, 'zh-CN')).toBe('由外部助手派发');
+    expect(formatDispatchSourceLabel({ kind: 'acp_send' }, 'en-US')).toContain('Dispatched');
   });
 
   it('reduces routed userPrompt events with sourceLabel attribution and supports pulse arrival highlight', () => {
@@ -564,7 +568,7 @@ describe('L1: ACP Multi-Session Timeline, Collapsing, Queueing & Layout', () => 
     expect(injectedWirePrompt).toContain('canvasId: canvas-api');
     expect(injectedWirePrompt).toContain('activeCanvasId: canvas-api');
     expect(injectedWirePrompt).toContain('sessionId: sess-api-older');
-    for (const tool of ['acp.list', 'acp.read', 'acp.spawn', 'acp.send', 'canvas.context', 'ui.ask']) {
+    for (const tool of ['acp_list', 'acp_read', 'acp_spawn', 'acp_send', 'canvas_context', 'ui_ask']) {
       expect(defaultCtx).toContain(tool);
       expect(injectedWirePrompt).toContain(tool);
     }
@@ -648,7 +652,7 @@ describe('L1: ACP Multi-Session Timeline, Collapsing, Queueing & Layout', () => 
       'sess-ui-mid',
     ]);
 
-    // acp.read summary mode vs expanded tool calls + limit truncation
+    // acp_read summary mode vs expanded tool calls + limit truncation
     const compactRead = buildAcpReadSnapshot({
       session: sessions[1],
       runtime: apiOlderRt,
@@ -703,7 +707,7 @@ describe('L1: ACP Multi-Session Timeline, Collapsing, Queueing & Layout', () => 
     expect(defaultPrefix).toContain('canvasId: canvas-ops');
     expect(defaultPrefix).toContain('activeCanvasId: canvas-main newline');
     expect(defaultPrefix).toContain('sessionId: acp-patrol');
-    for (const tool of ['acp.list', 'acp.read', 'acp.spawn', 'acp.send', 'canvas.context', 'ui.ask']) {
+    for (const tool of ['acp_list', 'acp_read', 'acp_spawn', 'acp_send', 'canvas_context', 'ui_ask']) {
       expect(defaultPrefix).toContain(tool);
     }
 
@@ -773,5 +777,117 @@ describe('L1: ACP Multi-Session Timeline, Collapsing, Queueing & Layout', () => 
       locale: 'en-US',
     });
     expect(readSnap.messages[0]).toMatchObject({ kind: 'user', text: 'Check PR #106' });
+  });
+
+  it('pre-selects global defaultAcpPermissionMode in Settings -> Agent, AddAcpSessionSection, and AcpDrawer across zh-CN and en-US', () => {
+    for (const [defaultMode, expectedAcpMode] of [
+      ['ask', 'ask'],
+      ['auto_allow', 'auto_session'],
+      ['plan', 'read_only'],
+    ] as const) {
+      const zhHtml = renderToStaticMarkup(
+        React.createElement(
+          I18nProvider,
+          { locale: 'zh-CN' },
+          React.createElement(SettingsModal, {
+            open: true,
+            tab: 'agent',
+            runtime: null,
+            activeTheme: THEMES.obsidian,
+            desktopSettings: {
+              ...DEFAULT_DESKTOP_SETTINGS,
+              defaultAcpPermissionMode: defaultMode,
+            },
+            hotkeyRegistered: true,
+            hotkeyError: null,
+            canvases: [{ id: 'default', name: '默认画布', sortOrder: 0 }],
+            agents: [],
+            agentPref: { selectedId: 'claude', customCommand: '', customArgs: '' },
+            installedWidgetIds: new Set<string>(),
+            galleryBusyId: null,
+            onSelectTab: vi.fn(),
+            onSelectTheme: vi.fn(),
+            onUpdateDesktopSettings: vi.fn().mockResolvedValue(true),
+            onSwitchCanvas: vi.fn(),
+            onCreateCanvas: vi.fn(),
+            onDeleteCanvas: vi.fn(),
+            onToggleWindowVisibility: vi.fn(),
+            onChangeAgentPref: vi.fn(),
+            onDisconnectAgent: vi.fn(),
+            onInstallBuiltinWidget: vi.fn().mockResolvedValue(undefined),
+            onInstallAllBuiltinWidgets: vi.fn().mockResolvedValue(undefined),
+            onRemoveBuiltinWidget: vi.fn().mockResolvedValue(undefined),
+            onWidgetInstalled: vi.fn(),
+            onSimulatePush: vi.fn(),
+            onNotify: vi.fn(),
+            onClose: vi.fn(),
+          }),
+          React.createElement(AddAcpSessionSection, {
+            agents: [],
+            defaultCwd: '/tmp/repo',
+            defaultPermissionMode: defaultMode,
+            onCreateSessionCard: vi.fn(),
+          }),
+          React.createElement(AcpDrawer, {
+            open: true,
+            runtime: null,
+            agents: [],
+            agentPref: { selectedId: 'claude', customCommand: '', customArgs: '' },
+            defaultPermissionMode: defaultMode,
+            targetWidget: null,
+            onClearTarget: vi.fn(),
+            onChangeAgentPref: vi.fn(),
+            onOpenSettings: vi.fn(),
+            onClose: vi.fn(),
+          }),
+        ),
+      );
+      expect(zhHtml).toContain(
+        `data-testid="default-acp-permission-option-${defaultMode}" data-permission-mode="${defaultMode}" data-active="true"`,
+      );
+      expect(zhHtml).toContain(
+        `data-testid="add-acp-perm-mode-${expectedAcpMode}" data-permission-mode="${expectedAcpMode}" data-active="true"`,
+      );
+      expect(zhHtml).toContain(
+        `data-testid="drawer-acp-perm-mode-${expectedAcpMode}" data-permission-mode="${expectedAcpMode}" data-active="true"`,
+      );
+      expect(zhHtml).toContain(`data-permission-mode="${expectedAcpMode}"`);
+      expect(zhHtml).toContain('新会话默认权限');
+      expect(zhHtml).toContain('每次询问');
+      expect(zhHtml).toContain('自动允许');
+      expect(zhHtml).toContain('只读规划');
+
+      const enHtml = renderToStaticMarkup(
+        React.createElement(
+          I18nProvider,
+          { locale: 'en-US' },
+          React.createElement(AddAcpSessionSection, {
+            agents: [],
+            defaultCwd: '/tmp/repo',
+            defaultPermissionMode: defaultMode,
+            onCreateSessionCard: vi.fn(),
+          }),
+          React.createElement(AcpDrawer, {
+            open: true,
+            runtime: null,
+            agents: [],
+            agentPref: { selectedId: 'claude', customCommand: '', customArgs: '' },
+            defaultPermissionMode: defaultMode,
+            targetWidget: null,
+            onClearTarget: vi.fn(),
+            onChangeAgentPref: vi.fn(),
+            onOpenSettings: vi.fn(),
+            onClose: vi.fn(),
+          }),
+        ),
+      );
+      expect(enHtml).toContain(
+        `data-testid="add-acp-perm-mode-${expectedAcpMode}" data-permission-mode="${expectedAcpMode}" data-active="true"`,
+      );
+      expect(enHtml).toContain(
+        `data-testid="drawer-acp-perm-mode-${expectedAcpMode}" data-permission-mode="${expectedAcpMode}" data-active="true"`,
+      );
+      expect(enHtml).not.toMatch(/[\u4e00-\u9fff]/);
+    }
   });
 });

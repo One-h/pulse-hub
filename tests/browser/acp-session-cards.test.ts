@@ -266,7 +266,7 @@ describe('L3: ACP Multi-Session Concurrent Cards Browser E2E', () => {
             expect(drawerDefault.hasCardCanvasAttr).toBe(true);
             expect(drawerDefault.stripText).toMatch(/2 个会话|2 sessions/);
             expect(drawerDefault.devCoordsVisible).toBe(false);
-            expect(drawerDefault.stripText).not.toContain('acp.list');
+            expect(drawerDefault.stripText).not.toContain('acp_list');
 
             expect(page.errors).toEqual([]);
           },
@@ -382,7 +382,7 @@ describe('L3: ACP Multi-Session Concurrent Cards Browser E2E', () => {
                     kind: 'userPrompt',
                     promptId: 'p-1',
                     text: 'Initial spawned task',
-                    source: { kind: 'acp.spawn', sessionId: coordId, label: 'Coordinator' }
+                    source: { kind: 'acp_spawn', sessionId: coordId, label: 'Coordinator' }
                   },
                   {
                     sessionId: workerId,
@@ -404,7 +404,7 @@ describe('L3: ACP Multi-Session Concurrent Cards Browser E2E', () => {
                     kind: 'userPrompt',
                     promptId: 'p-2',
                     text: 'Follow-up command',
-                    source: { kind: 'acp.send', sessionId: coordId, label: 'Coordinator' }
+                    source: { kind: 'acp_send', sessionId: coordId, label: 'Coordinator' }
                   },
                   {
                     sessionId: workerId,
@@ -413,7 +413,7 @@ describe('L3: ACP Multi-Session Concurrent Cards Browser E2E', () => {
                       {
                         id: 'q-1',
                         text: 'Queued follow-up',
-                        source: { kind: 'acp.send', sessionId: coordId, label: 'Coordinator' },
+                        source: { kind: 'acp_send', sessionId: coordId, label: 'Coordinator' },
                       }
                     ]
                   }
@@ -440,7 +440,7 @@ describe('L3: ACP Multi-Session Concurrent Cards Browser E2E', () => {
               };
             })()`);
 
-            expect(dispatchOutcome.spawnSourceKind).toBe('acp.spawn');
+            expect(dispatchOutcome.spawnSourceKind).toBe('acp_spawn');
             expect(dispatchOutcome.spawnSourceSession).toBeTruthy();
             expect(dispatchOutcome.sendSourceText).toContain('Coordinator');
             expect(dispatchOutcome.queuedSourceText).toContain('Coordinator');
@@ -773,6 +773,163 @@ describe('L3: ACP Multi-Session Concurrent Cards Browser E2E', () => {
             expect(archiveAndRestore.restoredModel).toBe('claude-opus-4-1');
             expect(archiveAndRestore.archivedAfterCancel).toBe(1);
             expect(archiveAndRestore.archivedAfterConfirm).toBe(0);
+            expect(page.errors).toEqual([]);
+          },
+          { viewport: { width: 1440, height: 900, deviceScaleFactor: 1 } },
+        );
+      });
+    },
+    60000,
+  );
+
+  browserIt(
+    'configures global defaultAcpPermissionMode, pre-selects in Add Card and AcpDrawer, and supports manual override before launch',
+    async () => {
+      await withViteTestServer(async (baseUrl) => {
+        await withHeadlessPage(
+          async (page) => {
+            await page.navigate(baseUrl, { waitAfterLoadMs: 700 });
+
+            // 1. Open Settings -> Agent tab, check default 'ask', switch to 'plan', verify persisted
+            const settingsFlow = await page.evalJson<{
+              initialAskActive: string | null;
+              planActiveAfterClick: string | null;
+              persistedDefaultMode: string | null;
+            }>(`(async () => {
+              const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+              document.querySelector('[data-testid="hud-settings-trigger"]').click();
+              await sleep(60);
+              document.querySelector('[data-testid="settings-tab-agent"]').click();
+              await sleep(60);
+
+              const initialAskActive =
+                document.querySelector('[data-testid="default-acp-permission-option-ask"]')?.getAttribute('data-active') ?? null;
+
+              document.querySelector('[data-testid="default-acp-permission-option-plan"]').click();
+              await sleep(60);
+
+              const planActiveAfterClick =
+                document.querySelector('[data-testid="default-acp-permission-option-plan"]')?.getAttribute('data-active') ?? null;
+              const persisted = JSON.parse(localStorage.getItem('pulse-hub:desktop-settings-preview') || '{}');
+              document.querySelector('[data-testid="settings-close-btn"]').click();
+              await sleep(50);
+
+              return {
+                initialAskActive,
+                planActiveAfterClick,
+                persistedDefaultMode: persisted?.defaultAcpPermissionMode ?? null,
+              };
+            })()`);
+
+            expect(settingsFlow.initialAskActive).toBe('true');
+            expect(settingsFlow.planActiveAfterClick).toBe('true');
+            expect(settingsFlow.persistedDefaultMode).toBe('plan');
+
+            // 2. Reload page, verify Settings -> Agent keeps 'plan', Add Card pre-selects read_only, and AcpDrawer inherits read_only
+            await page.reload({ waitAfterLoadMs: 600 });
+
+            const inheritAndOverride = await page.evalJson<{
+              reloadedPlanActive: string | null;
+              addPreselectedReadOnly: string | null;
+              card1ReadOnlyActive: string | null;
+              card2OverrideAutoActive: string | null;
+              drawerInitialReadOnly: string | null;
+              drawerSwitchedAsk: string | null;
+              drawerAttrAfterSwitch: string | null;
+              addPreselectedAfterAutoDefault: string | null;
+              drawerKeptOverrideAsk: string | null;
+            }>(`(async () => {
+              const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+              const setVal = (el, val) => {
+                const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+                setter.call(el, val);
+                el.dispatchEvent(new Event('input', { bubbles: true }));
+              };
+
+              document.querySelector('[data-testid="hud-settings-trigger"]').click();
+              await sleep(60);
+              document.querySelector('[data-testid="settings-tab-agent"]').click();
+              await sleep(60);
+              const reloadedPlanActive =
+                document.querySelector('[data-testid="default-acp-permission-option-plan"]')?.getAttribute('data-active') ?? null;
+              document.querySelector('[data-testid="settings-close-btn"]').click();
+              await sleep(50);
+
+              // Open Add Card -> verify read_only pre-selected and create Card 1 with default
+              document.querySelector('.canvas-add-card-btn').click();
+              await sleep(80);
+              const addPreselectedReadOnly =
+                document.querySelector('[data-testid="add-acp-perm-mode-read_only"]')?.getAttribute('data-active') ?? null;
+              setVal(document.querySelector('[data-testid="acp-cwd-input"]'), '/tmp/default-plan-card');
+              document.querySelector('.add-card-acp-section button[type="submit"]').click();
+              await sleep(120);
+
+              // Re-open Add Card -> override to auto_session before creation -> Card 2 gets auto_session
+              document.querySelector('.canvas-add-card-btn').click();
+              await sleep(80);
+              document.querySelector('[data-testid="add-acp-perm-mode-auto_session"]').click();
+              await sleep(40);
+              setVal(document.querySelector('[data-testid="acp-cwd-input"]'), '/tmp/override-auto-card');
+              document.querySelector('.add-card-acp-section button[type="submit"]').click();
+              await sleep(120);
+
+              const cards = Array.from(document.querySelectorAll('.acp-session-card'));
+              const card1ReadOnlyActive =
+                cards[0]?.querySelector('[data-testid="acp-perm-mode-read_only"]')?.getAttribute('data-active') ?? null;
+              const card2OverrideAutoActive =
+                cards[1]?.querySelector('[data-testid="acp-perm-mode-auto_session"]')?.getAttribute('data-active') ?? null;
+
+              // Open AcpDrawer -> verify inherited read_only, then switch to ask in drawer top bar
+              document.querySelector('[data-testid="hud-agent-trigger"]').click();
+              await sleep(80);
+              const drawerInitialReadOnly =
+                document.querySelector('[data-testid="drawer-acp-perm-mode-read_only"]')?.getAttribute('data-active') ?? null;
+              document.querySelector('[data-testid="drawer-acp-perm-mode-ask"]').click();
+              await sleep(50);
+              const drawerSwitchedAsk =
+                document.querySelector('[data-testid="drawer-acp-perm-mode-ask"]')?.getAttribute('data-active') ?? null;
+              const drawerAttrAfterSwitch =
+                document.querySelector('.acp-drawer')?.getAttribute('data-permission-mode') ?? null;
+
+              // Change Settings -> Agent default to auto_allow -> verify Add Card syncs immediately while manually overridden drawer stays ask
+              document.querySelector('[data-testid="hud-settings-trigger"]').click();
+              await sleep(60);
+              document.querySelector('[data-testid="settings-tab-agent"]').click();
+              await sleep(60);
+              document.querySelector('[data-testid="default-acp-permission-option-auto_allow"]').click();
+              await sleep(60);
+              document.querySelector('[data-testid="settings-close-btn"]').click();
+              await sleep(50);
+
+              document.querySelector('.canvas-add-card-btn').click();
+              await sleep(80);
+              const addPreselectedAfterAutoDefault =
+                document.querySelector('[data-testid="add-acp-perm-mode-auto_session"]')?.getAttribute('data-active') ?? null;
+              const drawerKeptOverrideAsk =
+                document.querySelector('[data-testid="drawer-acp-perm-mode-ask"]')?.getAttribute('data-active') ?? null;
+
+              return {
+                reloadedPlanActive,
+                addPreselectedReadOnly,
+                card1ReadOnlyActive,
+                card2OverrideAutoActive,
+                drawerInitialReadOnly,
+                drawerSwitchedAsk,
+                drawerAttrAfterSwitch,
+                addPreselectedAfterAutoDefault,
+                drawerKeptOverrideAsk,
+              };
+            })()`);
+
+            expect(inheritAndOverride.reloadedPlanActive).toBe('true');
+            expect(inheritAndOverride.addPreselectedReadOnly).toBe('true');
+            expect(inheritAndOverride.card1ReadOnlyActive).toBe('true');
+            expect(inheritAndOverride.card2OverrideAutoActive).toBe('true');
+            expect(inheritAndOverride.drawerInitialReadOnly).toBe('true');
+            expect(inheritAndOverride.drawerSwitchedAsk).toBe('true');
+            expect(inheritAndOverride.drawerAttrAfterSwitch).toBe('ask');
+            expect(inheritAndOverride.addPreselectedAfterAutoDefault).toBe('true');
+            expect(inheritAndOverride.drawerKeptOverrideAsk).toBe('true');
             expect(page.errors).toEqual([]);
           },
           { viewport: { width: 1440, height: 900, deviceScaleFactor: 1 } },

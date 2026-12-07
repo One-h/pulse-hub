@@ -6,8 +6,10 @@ import type {
   AcpPermissionMode,
   AcpSessionCardRecord,
   CanvasLayoutItem,
+  DefaultAcpPermissionMode,
   WidgetBundleDto,
 } from '../generated/protocol';
+import { defaultToAcpPermissionMode } from '../theme/desktopConfig';
 import {
   acpRecordToCanvasLayoutItem,
   appendUserPrompt,
@@ -98,6 +100,7 @@ export interface CreateAcpSessionCardInput {
 export interface UseAcpSessionsParams {
   activeCanvasId: string;
   activeCanvasName?: string;
+  defaultPermissionMode?: DefaultAcpPermissionMode;
   bundles: readonly WidgetBundleDto[];
   agents: readonly DetectedAcpAgent[];
   showToast: (text: string, variant?: 'info' | 'success' | 'error') => void;
@@ -149,6 +152,7 @@ export interface UseAcpSessionsResult {
 export function useAcpSessions({
   activeCanvasId,
   activeCanvasName,
+  defaultPermissionMode = 'ask',
   bundles,
   agents,
   showToast,
@@ -190,6 +194,8 @@ export function useAcpSessions({
   activeCanvasIdRef.current = activeCanvasId;
   const activeCanvasNameRef = useRef(activeCanvasName);
   activeCanvasNameRef.current = activeCanvasName;
+  const defaultPermissionModeRef = useRef(defaultPermissionMode);
+  defaultPermissionModeRef.current = defaultPermissionMode;
 
   const previewTimersRef = useRef<Map<string, number[]>>(new Map());
   const cancelledPreviewRef = useRef<Set<string>>(new Set());
@@ -722,6 +728,8 @@ export function useAcpSessions({
       );
 
       const systemPrompt = input.systemPrompt?.trim() || null;
+      const initialPermissionMode =
+        input.permissionMode ?? defaultToAcpPermissionMode(defaultPermissionModeRef.current);
       setCreatingSession(true);
       try {
         let created: AcpSessionCardRecord;
@@ -736,7 +744,7 @@ export function useAcpSessions({
               cwd,
               systemPrompt,
               modelId: input.modelId ?? null,
-              permissionMode: input.permissionMode ?? 'ask',
+              permissionMode: initialPermissionMode,
               x: slot.x,
               y: slot.y,
               w: slot.w,
@@ -773,7 +781,7 @@ export function useAcpSessions({
             modelId: initialModelId,
             availableModels: preset.availableModels,
             modelSwitchSupported: preset.modelSwitchSupported,
-            permissionMode: input.permissionMode ?? 'ask',
+            permissionMode: initialPermissionMode,
             timeline: [],
             archivedAt: null,
             createdAt: now,

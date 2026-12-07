@@ -421,7 +421,7 @@ export const enUS: LocaleDictionary = {
     topicInputAria: 'Topic filter',
     wildcardAlertOption: 'alerts.* (Wildcard alerts)',
     discoveredTopicsLabel: 'Discovered Topics:',
-    sampledCount: (count) => `topic.list sampled ${count}`,
+    sampledCount: (count) => `topic_list sampled ${count}`,
     fromManifestTopics: 'From installed widget manifest.topics',
     conditionsLabel: 'Trigger Conditions',
     conditionsLabelDev: 'Conditions (Deterministic JSON Path Predicates)',
@@ -548,8 +548,32 @@ export const enUS: LocaleDictionary = {
     concurrencyTip:
       'Once active sessions reach this cap, external assistants cannot spawn more until one finishes.',
     concurrencyDevTip:
-      'When active running sessions reach maxConcurrentAcpSessions, MCP acp.spawn returns CONCURRENCY_LIMIT_REACHED.',
+      'When active running sessions reach maxConcurrentAcpSessions, MCP acp_spawn returns CONCURRENCY_LIMIT_REACHED.',
     concurrencyInputAria: 'Max concurrent running sessions',
+    defaultPermissionTitle: 'Default Session Permission',
+    defaultPermissionTitleDev: 'Default Session Permission (defaultAcpPermissionMode)',
+    defaultPermissionDesc: 'Used for new or resumed sessions; overridable per session.',
+    defaultPermissionTip: 'Sets the default approval mode for new sessions; active ones stay unchanged.',
+    defaultPermissionDevTip:
+      'Persisted as DesktopSettings.defaultAcpPermissionMode (ask | auto_allow | plan); inherited by acp.spawn when permissionMode is omitted.',
+    defaultPermissionAria: 'Default permission mode for new sessions',
+    defaultPermissionOptions: {
+      ask: {
+        label: 'Ask Every Time',
+        desc: 'Confirm risky actions',
+        title: 'Prompt before running mutating tools or commands',
+      },
+      auto_allow: {
+        label: 'Auto-Allow',
+        desc: 'Run without prompting',
+        title: 'Automatically allow tool calls and commands',
+      },
+      plan: {
+        label: 'Read-Only Plan',
+        desc: 'Plan only, no edits',
+        title: 'Plan & read files only; deny edits and shell execution',
+      },
+    },
   },
   extensionsTab: {
     importTitle: 'Import Local Widget Package',
@@ -768,8 +792,10 @@ export const enUS: LocaleDictionary = {
     contextSimpleTip:
       'Automatically includes your active canvas context so the assistant can stay aware of other sessions.',
     contextDevTip:
-      'Automatically injects activeCanvasId, sessionId, and MCP acp.list / acp.read guidance for cross-canvas, cross-engine reads.',
+      'Automatically injects activeCanvasId, sessionId, and MCP acp_list / acp_read guidance for cross-canvas, cross-engine reads.',
     crossSessionSuggestion: 'Summarize recent progress across AI sessions on this and other canvases',
+    permissionModeLabel: 'Permission',
+    permissionApprovedNote: (title) => `Auto-allowed: ${title}`,
     targetedSuggestions: {
       canvas: [
         'Switch the waveform into a crisp bar chart',
@@ -1033,6 +1059,7 @@ export const enUS: LocaleDictionary = {
     modelLabel: 'Model',
     modelSelectAria: 'Select session model',
     modelFixedTitle: 'Live model switching is not supported by this assistant',
+    permissionModeLabel: 'Permission',
     permissionModeAria: 'Select session permission mode',
     permissionModes: {
       ask: {
@@ -1091,7 +1118,7 @@ export const enUS: LocaleDictionary = {
     emptyHint: 'Workspace ready — send a prompt below to run concurrently.',
     awarenessHint: 'Synced with active canvas context and cross-session awareness for multi-agent handoffs.',
     awarenessDevHint:
-      'Injects activeCanvasId, canvasId & sessionId; agents can call MCP acp.list and acp.read across engines.',
+      'Injects activeCanvasId, canvasId & sessionId; agents can call MCP acp_list and acp_read across engines.',
     canvasBadge: (name) => `Canvas: ${name}`,
     thoughtGroupPrefix: (preview) => `Thinking · ${preview}`,
     thoughtLinesCount: (count) => `${count} lines`,
@@ -1159,7 +1186,7 @@ export const enUS: LocaleDictionary = {
     contextSharingDevSuffix: ' and secrets are always redacted.',
     contextSharingToggleAria: (name) => `Allow external AI read for ${name}`,
     privacyTagAria: 'AI Blocked · External AI read disabled',
-    privacyTagDevTitle: 'AI Blocked: MCP canvas.context skips this widget (click to adjust)',
+    privacyTagDevTitle: 'AI Blocked: MCP canvas_context skips this widget (click to adjust)',
     privacyTagTitle: 'External AI read blocked (click to enable)',
     configBtnBothTitle: 'Configure settings & AI sharing',
     configBtnAiOnlyTitle: 'External AI sharing settings',
