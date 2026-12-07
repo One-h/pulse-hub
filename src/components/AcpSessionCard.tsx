@@ -57,6 +57,8 @@ export interface AcpSessionCardProps {
   onRunQueuedPrompt?: (sessionId: string, index: number) => void | Promise<void>;
   onRemoveQueuedPrompt: (sessionId: string, index: number) => void;
   onTogglePin?: (sessionId: string) => void;
+  pinActive?: boolean;
+  edgePromotedFromPinned?: boolean;
   pinnedViewportBounds?: {
     viewportSize: ViewportDimensions;
     insets?: Partial<PinnedSafeInsets>;
@@ -87,12 +89,15 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = ({
   onRunQueuedPrompt,
   onRemoveQueuedPrompt,
   onTogglePin,
+  pinActive,
+  edgePromotedFromPinned = false,
   pinnedViewportBounds,
   cardRefCallback,
 }) => {
   const isDragged = Boolean(dragPreview?.ids.has(session.sessionId));
   const isResizing = resizingPreview?.id === session.sessionId;
   const isPinned = Boolean(session.pinned);
+  const showPinActive = pinActive ?? isPinned;
   const displayW = isResizing && resizingPreview ? resizingPreview.w : session.w;
   const displayH = isResizing && resizingPreview ? resizingPreview.h : session.h;
   const isPulseArriving = Boolean(arrivingColor);
@@ -101,7 +106,7 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = ({
       ? clampPinnedPosition(
           session.x,
           session.y,
-          session.w,
+          session.w + WIDGET_FRAME_BORDER_PX,
           session.h + WIDGET_HEADER_HEIGHT + WIDGET_FRAME_BORDER_PX,
           pinnedViewportBounds.viewportSize,
           pinnedViewportBounds.insets,
@@ -140,6 +145,7 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = ({
       data-session-id={session.sessionId}
       data-pulse-arrival={isPulseArriving ? 'true' : undefined}
       data-pinned={isPinned ? 'true' : 'false'}
+      data-edge-pinned-promoted={edgePromotedFromPinned ? 'true' : undefined}
       data-canvas-id={session.canvasId}
       data-active-canvas-id={activeCanvasId ?? session.canvasId}
       data-acp-status={effectiveStatus}
@@ -149,7 +155,7 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = ({
         {
           left: displayX,
           top: displayY,
-          width: displayW,
+          width: displayW + WIDGET_FRAME_BORDER_PX,
           zIndex: session.zIndex + (isSelected ? 10 : 0) + (isDragged || isResizing ? 20 : 0),
           ...(arrivingColor ? { '--ph-pulse-color': arrivingColor } : {}),
         } as React.CSSProperties
@@ -199,9 +205,11 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = ({
           {onTogglePin && (
             <PinToggleButton
               cardId={session.sessionId}
-              pinned={isPinned}
-              title={isPinned ? s.unpinCardTitle : s.pinCardTitle}
-              ariaLabel={isPinned ? s.unpinCardAria(cardAriaTitle) : s.pinCardAria(cardAriaTitle)}
+              pinned={showPinActive}
+              title={showPinActive ? s.unpinCardTitle : s.pinCardTitle}
+              ariaLabel={
+                showPinActive ? s.unpinCardAria(cardAriaTitle) : s.pinCardAria(cardAriaTitle)
+              }
               onToggle={onTogglePin}
             />
           )}

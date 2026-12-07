@@ -1,10 +1,25 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import {
+  appendDrawerFriendlyError,
+  appendDrawerNotice,
+  appendDrawerUserPrompt,
+  createInitialAcpDrawerTimelineState,
+  groupDrawerDisplayBlocks,
+  reduceAcpDrawerEvent,
+  stabilizeDrawerDisplayBlocks,
+  type AcpDrawerDisplayBlock,
+  type AcpDrawerTimelineState,
+} from '../canvas-runtime/acpDrawerTimeline';
+import type { AcpStreamEventPayload } from '../canvas-runtime/acpSessionTimeline';
+import {
+  ACP_STICKY_BOTTOM_THRESHOLD_PX,
+  isNearTimelineBottom,
+} from '../canvas-runtime/acpTimelineWindow';
 import type {
   AcpPermissionDecision,
   AcpPermissionMode,
-  AcpPermissionOption,
   AcpSessionCardRecord,
   DefaultAcpPermissionMode,
   RuntimeInfo,
@@ -21,7 +36,10 @@ import { defaultToAcpPermissionMode } from '../theme/desktopConfig';
 import { useDeveloperMode } from '../theme/developerMode';
 import { formatErrorFeedback } from '../theme/errorFeedback';
 import { AcpPermissionModeSegmented } from './AcpPermissionModeSegmented';
+import { AcpTimelineBlock } from './AcpTimelineBlock';
 import { InfoTip } from './ui/InfoTip';
+import '../styles/acp-session-card.css';
+import '../styles/acp-drawer-timeline.css';
 
 interface AcpStatusDto {
   connected: boolean;
@@ -32,39 +50,8 @@ interface AcpStatusDto {
 }
 
 const DRAWER_SESSION_ID = 'acp-drawer';
-
-type AcpEventPayload = { sessionId?: string } & (
-  | { kind: 'textChunk'; text: string }
-  | { kind: 'thoughtChunk'; text: string }
-  | { kind: 'toolCall'; title: string; status: string }
-  | {
-      kind: 'permissionRequest';
-      requestId: string;
-      title: string;
-      toolKind?: string | null;
-      options?: AcpPermissionOption[];
-    }
-  | { kind: 'permissionApproved'; title: string }
-  | {
-      kind: 'permissionResolved';
-      requestId: string;
-      decision: AcpPermissionDecision;
-      title: string;
-    }
-  | { kind: 'sessionMetaUpdated'; permissionMode?: AcpPermissionMode | null }
-  | { kind: 'turnFinished'; stop_reason?: string; stopReason?: string }
-  | { kind: 'error'; message: string }
-);
-
-type ChatMessage =
-  | { role: 'user' | 'agent' | 'system'; text: string }
-  | {
-      role: 'permission';
-      requestId: string;
-      title: string;
-      toolKind?: string | null;
-      resolution?: AcpPermissionDecision | null;
-    };
+const PREVIEW_ACP_EVENT_NAME = 'pulse-hub:preview-acp-event';
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
 interface AcpDrawerProps {
   open: boolean;
@@ -103,8 +90,6 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
   const acp = t.acpDrawer;
   const sessionLabels = t.acpSession;
   const isDevMode = useDeveloperMode();
-  const isDevModeRef = useRef(isDevMode);
-  isDevModeRef.current = isDevMode;
   const globalDefaultPerm = defaultToAcpPermissionMode(defaultPermissionMode);
   const [connState, setConnState] = useState<'idle' | 'connecting' | 'ready' | 'error'>('idle');
   const [connectedAgentId, setConnectedAgentId] = useState<string | null>(null);
@@ -116,13 +101,46 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
   permissionOverrideRef.current = permissionOverride;
   const [promptText, setPromptText] = useState('');
   const [sending, setSending] = useState(false);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [timelineState, setTimelineState] = useState<AcpDrawerTimelineState>(() =>
+    createInitialAcpDrawerTimelineState(),
+  );
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
+  const [isStickyBottom, setIsStickyBottom] = useState(true);
+  const [hasUnreadBelow, setHasUnreadBelow] = useState(false);
+
   const connectPromiseRef = useRef<Promise<boolean> | null>(null);
-  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const messagesScrollRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const prevBlocksRef = useRef<readonly AcpDrawerDisplayBlock[]>([]);
+  const isStickyBottomRef = useRef(isStickyBottom);
+  isStickyBottomRef.current = isStickyBottom;
+  const lastScrollTopRef = useRef(0);
+  const prevTailSigRef = useRef('');
 
   const activeSpec = resolveActiveAgentSpec(agents, agentPref);
   const installedAgents = agents.filter((a) => a.installed);
+
+  const blocks = useMemo(() => {
+    const grouped = groupDrawerDisplayBlocks(timelineState, resolvedLocale);
+    const stabilized = stabilizeDrawerDisplayBlocks(prevBlocksRef.current, grouped);
+    prevBlocksRef.current = stabilized;
+    return stabilized;
+  }, [resolvedLocale, timelineState]);
+
+  const lastBlock = blocks[blocks.length - 1];
+  const tailSignature = lastBlock
+    ? `${blocks.length}:${lastBlock.id}:${
+        lastBlock.kind === 'assistant' ||
+        lastBlock.kind === 'thought_group' ||
+        lastBlock.kind === 'notice'
+          ? lastBlock.text.length
+          : lastBlock.kind === 'tool_group'
+            ? `${lastBlock.steps.length}:${lastBlock.summaryText}:${lastBlock.isRunning}:${lastBlock.hasFailure}`
+            : lastBlock.kind === 'permission'
+              ? (lastBlock.resolution ?? 'pending')
+              : lastBlock.ts
+      }:${timelineState.runtime.status}`
+    : `0:${timelineState.runtime.status}`;
 
   useEffect(() => {
     if (!permissionOverride) {
@@ -190,28 +208,16 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
         return true;
       } catch (err) {
         setConnState('error');
-        setMessages((prev) => [
-          ...prev,
-          {
-            role: 'system',
-            text: isDevMode
-              ? acp.connectError(
-                  activeSpec.label,
-                  err instanceof Error ? err.message : String(err),
-                )
-              : (() => {
-                  const fb = formatErrorFeedback(
-                    acp.connectErrorSummary(activeSpec.label),
-                    err,
-                    undefined,
-                    resolvedLocale,
-                  );
-                  return resolvedLocale === 'zh-CN'
-                    ? `${fb.summary}。${fb.suggestion}`
-                    : `${fb.summary}. ${fb.suggestion}`;
-                })(),
-          },
-        ]);
+        const detail = err instanceof Error ? err.message : String(err);
+        const fb = formatErrorFeedback(
+          acp.connectErrorSummary(activeSpec.label),
+          err,
+          undefined,
+          resolvedLocale,
+        );
+        setTimelineState((prev) =>
+          appendDrawerFriendlyError(prev, fb.summary, fb.suggestion, detail),
+        );
         return false;
       } finally {
         connectPromiseRef.current = null;
@@ -232,69 +238,48 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
   }, [open, runtime, activeSpec?.id]);
 
   useEffect(() => {
-    if (!('__TAURI_INTERNALS__' in window)) return;
-    let disposed = false;
-    let unlisten: (() => void) | null = null;
-    void listen<AcpEventPayload>('acp-event', (ev) => {
-      const payload = ev.payload;
+    const handleEvent = (payload: AcpStreamEventPayload | null | undefined) => {
+      if (!payload) return;
       if (payload.sessionId && payload.sessionId !== DRAWER_SESSION_ID) return;
-      if (payload.kind === 'textChunk') {
-        setMessages((prev) => {
-          const last = prev[prev.length - 1];
-          if (last && last.role === 'agent') {
-            return [...prev.slice(0, -1), { role: 'agent', text: last.text + payload.text }];
-          }
-          return [...prev, { role: 'agent', text: payload.text }];
-        });
-      } else if (payload.kind === 'toolCall') {
-        setMessages((prev) => [
-          ...prev,
-          { role: 'system', text: `🔧 ${payload.title} (${payload.status})` },
-        ]);
-      } else if (payload.kind === 'permissionRequest') {
-        setMessages((prev) => {
-          if (prev.some((m) => m.role === 'permission' && m.requestId === payload.requestId)) {
-            return prev;
-          }
-          return [
-            ...prev,
-            {
-              role: 'permission',
-              requestId: payload.requestId,
-              title: payload.title,
-              toolKind: payload.toolKind ?? null,
-              resolution: null,
-            },
-          ];
-        });
-      } else if (payload.kind === 'permissionResolved') {
-        setMessages((prev) =>
-          prev.map((m) =>
-            m.role === 'permission' && m.requestId === payload.requestId
-              ? { ...m, resolution: payload.decision }
-              : m,
-          ),
-        );
-      } else if (payload.kind === 'permissionApproved') {
-        const curAcp = getDictionary().acpDrawer;
-        setMessages((prev) => [
-          ...prev,
-          { role: 'system', text: curAcp.permissionApprovedNote(payload.title) },
-        ]);
-      } else if (payload.kind === 'sessionMetaUpdated') {
+      if (payload.kind === 'sessionMetaUpdated') {
         if (payload.permissionMode) {
           setPermissionMode(payload.permissionMode);
         }
-      } else if (payload.kind === 'error') {
-        const curAcp = getDictionary().acpDrawer;
-        const errorText = isDevModeRef.current
-          ? curAcp.streamError(payload.message)
-          : (() => {
-              const fb = formatErrorFeedback(curAcp.streamErrorSummary, payload.message);
-              return `${fb.summary} · ${fb.suggestion}`;
-            })();
-        setMessages((prev) => [...prev, { role: 'system', text: errorText }]);
+        return;
       }
+      if (payload.kind === 'permissionApproved') {
+        const curAcp = getDictionary().acpDrawer;
+        setTimelineState((prev) =>
+          appendDrawerNotice(prev, curAcp.permissionApprovedNote(payload.title)),
+        );
+        return;
+      }
+      setTimelineState((prev) => reduceAcpDrawerEvent(prev, payload));
+    };
+
+    if (!('__TAURI_INTERNALS__' in window)) {
+      const onPreviewEvent = (event: Event) => {
+        const detail = (
+          event as CustomEvent<AcpStreamEventPayload | AcpStreamEventPayload[] | undefined>
+        ).detail;
+        if (!detail) return;
+        const list = Array.isArray(detail) ? detail : [detail];
+        for (const item of list) {
+          if (item.sessionId !== DRAWER_SESSION_ID) continue;
+          handleEvent(item);
+        }
+      };
+      window.addEventListener(PREVIEW_ACP_EVENT_NAME, onPreviewEvent);
+      return () => {
+        window.removeEventListener(PREVIEW_ACP_EVENT_NAME, onPreviewEvent);
+      };
+    }
+
+    let disposed = false;
+    let unlisten: (() => void) | null = null;
+    void listen<AcpStreamEventPayload>('acp-event', (ev) => {
+      if (disposed) return;
+      handleEvent(ev.payload);
     }).then((fn) => {
       if (disposed) {
         fn();
@@ -308,9 +293,23 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
     };
   }, []);
 
+  useIsomorphicLayoutEffect(() => {
+    const el = messagesScrollRef.current;
+    if (!el) return;
+    if (isStickyBottomRef.current) {
+      el.scrollTop = el.scrollHeight;
+      lastScrollTopRef.current = el.scrollTop;
+    }
+  }, [tailSignature]);
+
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
+    if (prevTailSigRef.current === tailSignature) return;
+    const hadPrevious = prevTailSigRef.current !== '';
+    prevTailSigRef.current = tailSignature;
+    if (hadPrevious && !isStickyBottomRef.current && blocks.length > 0) {
+      setHasUnreadBelow(true);
+    }
+  }, [blocks.length, tailSignature]);
 
   useEffect(() => {
     if (open) {
@@ -318,11 +317,131 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
     }
   }, [open, targetWidget?.widgetId]);
 
+  const toggleGroup = useCallback((blockId: string) => {
+    setExpandedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(blockId)) {
+        next.delete(blockId);
+      } else {
+        next.add(blockId);
+      }
+      return next;
+    });
+  }, []);
+
+  const handleChangePermissionMode = async (nextMode: AcpPermissionMode) => {
+    setPermissionMode(nextMode);
+    setPermissionOverride(true);
+
+    if (!runtime) {
+      if (nextMode !== 'ask') {
+        const decision: AcpPermissionDecision =
+          nextMode === 'auto_session' ? 'allow_session' : 'reject';
+        setTimelineState((prev) => {
+          let next = prev;
+          for (const item of prev.runtime.items) {
+            if (item.kind === 'permission' && !item.resolution) {
+              next = reduceAcpDrawerEvent(next, {
+                sessionId: DRAWER_SESSION_ID,
+                kind: 'permissionResolved',
+                requestId: item.requestId,
+                decision,
+                title: item.title,
+              });
+            }
+          }
+          return next;
+        });
+      }
+      return;
+    }
+
+    if (connState === 'ready') {
+      try {
+        await invoke<boolean>('acp_set_session_permission_mode', {
+          args: { sessionId: DRAWER_SESSION_ID, permissionMode: nextMode },
+        });
+      } catch (err) {
+        const detail = err instanceof Error ? err.message : String(err);
+        const feedback = formatErrorFeedback(
+          acp.sendFailedSummary,
+          err,
+          undefined,
+          resolvedLocale,
+        );
+        setTimelineState((prev) =>
+          appendDrawerFriendlyError(prev, feedback.summary, feedback.suggestion, detail),
+        );
+      }
+    }
+  };
+
+  const handleRespondPermission = useCallback(
+    (_sessionId: string, requestId: string, decision: AcpPermissionDecision) => {
+      if (decision === 'allow_session') {
+        setPermissionMode('auto_session');
+        setPermissionOverride(true);
+      }
+      if (!runtime) {
+        setTimelineState((prev) =>
+          reduceAcpDrawerEvent(prev, {
+            sessionId: DRAWER_SESSION_ID,
+            kind: 'permissionResolved',
+            requestId,
+            decision,
+            title: '',
+          }),
+        );
+        return;
+      }
+      void invoke<void>('acp_respond_permission', {
+        args: { sessionId: DRAWER_SESSION_ID, requestId, decision },
+      }).catch((err) => {
+        const detail = err instanceof Error ? err.message : String(err);
+        const fb = formatErrorFeedback(acp.sendFailedSummary, err, undefined, resolvedLocale);
+        setTimelineState((prev) =>
+          appendDrawerFriendlyError(prev, fb.summary, fb.suggestion, detail),
+        );
+      });
+    },
+    [acp.sendFailedSummary, resolvedLocale, runtime],
+  );
+
+  const handleMessagesScroll = useCallback(() => {
+    const el = messagesScrollRef.current;
+    if (!el) return;
+    const { scrollTop, scrollHeight, clientHeight } = el;
+    const nearBottom = isNearTimelineBottom(
+      { scrollTop, scrollHeight, clientHeight },
+      ACP_STICKY_BOTTOM_THRESHOLD_PX,
+    );
+    const scrolledUp = scrollTop < lastScrollTopRef.current - 2;
+    lastScrollTopRef.current = scrollTop;
+
+    if (scrolledUp && !nearBottom) {
+      setIsStickyBottom(false);
+    } else if (nearBottom) {
+      setIsStickyBottom(true);
+      setHasUnreadBelow(false);
+    }
+  }, []);
+
+  const scrollToBottom = useCallback(() => {
+    const el = messagesScrollRef.current;
+    isStickyBottomRef.current = true;
+    setIsStickyBottom(true);
+    setHasUnreadBelow(false);
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+    lastScrollTopRef.current = el.scrollTop;
+  }, []);
+
   if (!open) return null;
 
   const effectiveCanvasId = activeCanvasId.trim() || 'default';
   const resolvedCanvasName = activeCanvasName?.trim() || effectiveCanvasId;
   const activeCardSessionsCount = acpSessions.filter((s) => !s.archived).length;
+  const isRunning = sending || timelineState.runtime.status === 'running';
 
   const suggestions = targetWidget
     ? targetWidget.renderer === 'canvas-worker'
@@ -347,11 +466,14 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
       sessionId: DRAWER_SESSION_ID,
     });
 
-    setMessages((prev) => [...prev, { role: 'user', text: displayPrompt }]);
+    scrollToBottom();
+    setTimelineState((prev) =>
+      appendDrawerUserPrompt(prev, displayPrompt, Date.now(), { keepStatus: !runtime }),
+    );
     setPromptText('');
 
     if (!runtime) {
-      setMessages((prev) => [...prev, { role: 'system', text: acp.desktopOnlyNotice }]);
+      setTimelineState((prev) => appendDrawerNotice(prev, acp.desktopOnlyNotice));
       return;
     }
 
@@ -366,106 +488,18 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
       });
     } catch (err) {
       setConnState('idle');
+      const detail = err instanceof Error ? err.message : String(err);
       const feedback = formatErrorFeedback(
         acp.sendFailedSummary,
         err,
         undefined,
         resolvedLocale,
       );
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: 'system',
-          text: isDevMode
-            ? acp.sendFailed(err instanceof Error ? err.message : String(err))
-            : `${feedback.summary} · ${feedback.suggestion}`,
-        },
-      ]);
+      setTimelineState((prev) =>
+        appendDrawerFriendlyError(prev, feedback.summary, feedback.suggestion, detail),
+      );
     } finally {
       setSending(false);
-    }
-  };
-
-  const handleChangePermissionMode = async (nextMode: AcpPermissionMode) => {
-    setPermissionMode(nextMode);
-    setPermissionOverride(true);
-
-    if (!runtime) {
-      if (nextMode !== 'ask') {
-        const decision: AcpPermissionDecision =
-          nextMode === 'auto_session' ? 'allow_session' : 'reject';
-        setMessages((prev) =>
-          prev.map((m) =>
-            m.role === 'permission' && !m.resolution ? { ...m, resolution: decision } : m,
-          ),
-        );
-      }
-      return;
-    }
-
-    if (connState === 'ready') {
-      try {
-        await invoke<boolean>('acp_set_session_permission_mode', {
-          args: { sessionId: DRAWER_SESSION_ID, permissionMode: nextMode },
-        });
-      } catch (err) {
-        const feedback = formatErrorFeedback(
-          acp.sendFailedSummary,
-          err,
-          undefined,
-          resolvedLocale,
-        );
-        setMessages((prev) => [
-          ...prev,
-          {
-            role: 'system',
-            text: isDevMode
-              ? acp.sendFailed(err instanceof Error ? err.message : String(err))
-              : `${feedback.summary} · ${feedback.suggestion}`,
-          },
-        ]);
-      }
-    }
-  };
-
-  const handleRespondPermission = async (
-    requestId: string,
-    decision: AcpPermissionDecision,
-  ) => {
-    if (decision === 'allow_session') {
-      setPermissionMode('auto_session');
-      setPermissionOverride(true);
-    }
-    if (!runtime) {
-      setMessages((prev) =>
-        prev.map((m) =>
-          m.role === 'permission' && m.requestId === requestId
-            ? { ...m, resolution: decision }
-            : m,
-        ),
-      );
-      return;
-    }
-    try {
-      await invoke<void>('acp_respond_permission', {
-        args: { sessionId: DRAWER_SESSION_ID, requestId, decision },
-      });
-    } catch (err) {
-      const feedback = formatErrorFeedback(
-        acp.sendFailedSummary,
-        err,
-        undefined,
-        resolvedLocale,
-      );
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: 'system',
-          text: isDevMode
-            ? acp.sendFailed(err instanceof Error ? err.message : String(err))
-            : `${feedback.summary} · ${feedback.suggestion}`,
-        },
-      ]);
     }
   };
 
@@ -578,84 +612,74 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
         </div>
       )}
 
-      <div className="acp-messages">
-        {messages.length === 0 ? (
-          <div className="acp-empty-state">
-            <div className="acp-empty-title">
-              {targetWidget
-                ? acp.editingTargetHeading(targetWidget.name)
-                : acp.defaultHeading}
-            </div>
-            <div className="acp-empty-hint">
-              {targetWidget ? acp.editingTargetSubheading : acp.defaultSubheading}
-            </div>
-            <div className="acp-suggestions">
-              {suggestions.map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  className="chip-btn"
-                  onClick={() => {
-                    setPromptText(s);
-                    inputRef.current?.focus();
-                  }}
-                >
-                  {s}
-                </button>
-              ))}
-            </div>
-          </div>
-        ) : (
-          messages.map((m, i) => {
-            if (m.role === 'permission') {
-              const resolvedLabel = m.resolution
-                ? sessionLabels.permissionDecisions[m.resolution]
-                : null;
-              return (
-                <div
-                  key={m.requestId}
-                  className={`acp-permission-box ${resolvedLabel ? 'is-resolved' : ''}`}
-                >
-                  <div className="acp-permission-head">
-                    <span>{resolvedLabel ? `✓ ${resolvedLabel}` : sessionLabels.permissionRequired}</span>
-                  </div>
-                  <div className="acp-permission-title">{m.title}</div>
-                  {!resolvedLabel && (
-                    <div className="acp-permission-actions">
-                      <button
-                        type="button"
-                        className="acp-perm-btn is-once"
-                        onClick={() => void handleRespondPermission(m.requestId, 'allow_once')}
-                      >
-                        {sessionLabels.allowOnce}
-                      </button>
-                      <button
-                        type="button"
-                        className="acp-perm-btn is-session"
-                        onClick={() => void handleRespondPermission(m.requestId, 'allow_session')}
-                      >
-                        {sessionLabels.allowSession}
-                      </button>
-                      <button
-                        type="button"
-                        className="acp-perm-btn is-reject"
-                        onClick={() => void handleRespondPermission(m.requestId, 'reject')}
-                      >
-                        {sessionLabels.reject}
-                      </button>
-                    </div>
-                  )}
-                </div>
-              );
-            }
-            return (
-              <div key={i} className={`acp-msg acp-msg-${m.role}`}>
-                <pre>{m.text}</pre>
+      <div className="acp-messages-viewport">
+        <div
+          ref={messagesScrollRef}
+          className="acp-messages"
+          data-testid="acp-drawer-messages"
+          onScroll={handleMessagesScroll}
+        >
+          {blocks.length === 0 ? (
+            <div className="acp-empty-state">
+              <div className="acp-empty-title">
+                {targetWidget
+                  ? acp.editingTargetHeading(targetWidget.name)
+                  : acp.defaultHeading}
               </div>
-            );
-          })
+              <div className="acp-empty-hint">
+                {targetWidget ? acp.editingTargetSubheading : acp.defaultSubheading}
+              </div>
+              <div className="acp-suggestions">
+                {suggestions.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    className="chip-btn"
+                    onClick={() => {
+                      setPromptText(s);
+                      inputRef.current?.focus();
+                    }}
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            blocks.map((block, idx) =>
+              block.kind === 'notice' ? (
+                <div key={block.id} className="acp-msg acp-msg-system">
+                  <pre>{block.text}</pre>
+                </div>
+              ) : (
+                <AcpTimelineBlock
+                  key={block.id}
+                  block={block}
+                  sessionId={DRAWER_SESSION_ID}
+                  mode="focus"
+                  expanded={expandedIds.has(block.id)}
+                  isActiveStreaming={isRunning && idx === blocks.length - 1}
+                  labels={sessionLabels}
+                  locale={resolvedLocale}
+                  onToggleGroup={toggleGroup}
+                  onRespondPermission={handleRespondPermission}
+                />
+              ),
+            )
+          )}
+        </div>
+
+        {!isStickyBottom && blocks.length > 0 && (
+          <button
+            type="button"
+            className={`acp-scroll-bottom-btn ${hasUnreadBelow ? 'has-unread' : ''}`}
+            data-testid="acp-drawer-scroll-bottom-btn"
+            title={sessionLabels.scrollToBottomTitle}
+            onClick={scrollToBottom}
+          >
+            {sessionLabels.scrollToBottomBtn}
+          </button>
         )}
-        <div ref={messagesEndRef} />
       </div>
 
       <form className="acp-input-form" onSubmit={(e) => void handleSend(e)}>

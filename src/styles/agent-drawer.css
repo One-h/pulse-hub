@@ -49,19 +49,19 @@
   margin: 0;
 }
 
-.acp-msg-system {
+.acp-msg.acp-msg-system {
   background: var(--ph-surface-elevated);
   color: var(--ph-text-secondary);
   border: 1px solid var(--ph-border);
 }
 
-.acp-msg-user {
+.acp-msg.acp-msg-user {
   background: var(--ph-accent-soft);
   color: var(--ph-text-primary);
   align-self: flex-end;
 }
 
-.acp-msg-agent {
+.acp-msg.acp-msg-agent {
   background: var(--ph-surface-elevated);
   color: var(--ph-text-primary);
 }

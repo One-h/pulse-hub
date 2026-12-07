@@ -1,3 +1,5 @@
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import {
   acpRecordToCanvasLayoutItem,
@@ -23,6 +25,8 @@ import {
   renderPulseTopologyCanvas,
   type ActivePulseAnimation,
 } from '../src/canvas-runtime/pulseTopology';
+import { HybridCanvas } from '../src/components/HybridCanvas';
+import { I18nProvider } from '../src/i18n';
 import { THEMES } from '../src/theme/tokens';
 import { computeNextWidgetLayout } from '../src/widgets/builtinCatalog';
 import type {
@@ -165,15 +169,17 @@ describe('L1: Pinned Floating Card Coordinate Conversion, Clamping, Auto-Layout 
     expect(400 + resized.h + 32).toBeLessThanOrEqual(viewportSize.height - PINNED_SAFE_INSETS.bottom);
   });
 
-  it('skips pinned cards across grid, masonry, focus auto-layout and edge-adapted layout', () => {
+  it('skips pinned cards in standard auto-layout while promoting pinned and ACP cards in edge-adapted layout without overlap (Issue #108)', () => {
     const pinnedBundle = makeBundle('card.pinned', {
       x: 820,
       y: 96,
+      w: 440,
+      h: 240,
       pinned: true,
       zIndex: 9,
     });
-    const stageA = makeBundle('card.a', { x: 400, y: 300, pinned: false, zIndex: 1 });
-    const stageB = makeBundle('card.b', { x: 600, y: 400, pinned: false, zIndex: 2 });
+    const stageA = makeBundle('card.a', { x: 400, y: 300, w: 340, h: 180, pinned: false, zIndex: 1 });
+    const stageB = makeBundle('card.b', { x: 600, y: 400, w: 300, h: 180, pinned: false, zIndex: 2 });
 
     for (const strategy of ['grid', 'masonry', 'focus'] as const) {
       const out = computeAutoLayout([pinnedBundle, stageA, stageB], strategy, undefined, 'default');
@@ -181,15 +187,193 @@ describe('L1: Pinned Floating Card Coordinate Conversion, Clamping, Auto-Layout 
       expect(out.every((i) => i.pinned === false)).toBe(true);
     }
 
+    const acpPinned: AcpSessionCardRecord = {
+      sessionId: 'acp-pinned',
+      canvasId: 'default',
+      title: 'Pinned Session',
+      engine: 'claude',
+      cwd: '/tmp/pinned',
+      x: 500,
+      y: 220,
+      w: 360,
+      h: 280,
+      visible: true,
+      zIndex: 8,
+      pinned: true,
+      status: 'idle',
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    const acpStage: AcpSessionCardRecord = {
+      sessionId: 'acp-stage',
+      canvasId: 'default',
+      title: 'Stage Session',
+      engine: 'codex',
+      cwd: '/tmp/stage',
+      x: 200,
+      y: 350,
+      w: 360,
+      h: 260,
+      visible: true,
+      zIndex: 3,
+      pinned: false,
+      status: 'running',
+      createdAt: 2,
+      updatedAt: 2,
+    };
+
     const edgeOut = computeEdgeAdaptedLayout(
       [pinnedBundle, stageA, stageB],
       'right',
-      460,
+      480,
       800,
       'default',
+      { acpSessions: [acpStage, acpPinned] },
     );
-    expect(edgeOut.map((i) => i.widgetId)).toEqual(['card.a', 'card.b']);
+    expect(edgeOut.map((i) => i.widgetId)).toEqual([
+      'card.pinned',
+      'acp-pinned',
+      'card.a',
+      'acp-stage',
+      'card.b',
+    ]);
     expect(edgeOut.every((i) => i.pinned === false)).toBe(true);
+    expect(pinnedBundle.layout?.pinned).toBe(true);
+    expect(acpPinned.pinned).toBe(true);
+    expect(new Set(edgeOut.map((i) => i.w)).size).toBe(1);
+    for (let i = 1; i < edgeOut.length; i += 1) {
+      expect(edgeOut[i].y).toBeGreaterThan(edgeOut[i - 1].y + edgeOut[i - 1].h + 32);
+    }
+
+    // Deducts open right Agent drawer footprint so cards stay clear of the drawer
+    const withDrawer = computeEdgeAdaptedLayout(
+      [pinnedBundle, stageA, stageB],
+      'right',
+      900,
+      800,
+      'default',
+      { acpSessions: [acpStage], rightReservedWidth: 426 },
+    );
+    for (const item of withDrawer) {
+      expect(item.x).toBe(16);
+      expect(item.x + item.w + 2).toBeLessThanOrEqual(900 - 426 - 16);
+    }
+
+    // Horizontal edge (top/bottom) also promotes pinned cards first and includes ACP cards side-by-side
+    const topOut = computeEdgeAdaptedLayout(
+      [pinnedBundle, stageA],
+      'top',
+      1000,
+      360,
+      'default',
+      { acpSessions: [acpStage], rightReservedWidth: 426 },
+    );
+    expect(topOut.map((i) => i.widgetId)).toEqual(['card.pinned', 'acp-stage', 'card.a']);
+    expect(topOut.every((i) => i.pinned === false)).toBe(true);
+    expect(topOut[1].x).toBeGreaterThan(topOut[0].x + topOut[0].w);
+    expect(topOut[2].x).toBeGreaterThan(topOut[1].x + topOut[1].w);
+  });
+
+  it('moves pinned widgets and ACP sessions between pinned-cards-layer and stage when toggling edge-adapted mode', () => {
+    const pinnedWidget = makeBundle('card.monitor', {
+      x: 24,
+      y: 76,
+      w: 440,
+      h: 320,
+      pinned: true,
+      zIndex: 5,
+    });
+    const stageWidget = makeBundle('card.metrics', {
+      x: 64,
+      y: 120,
+      w: 320,
+      h: 180,
+      pinned: false,
+      zIndex: 1,
+    });
+    const acpCard: AcpSessionCardRecord = {
+      sessionId: 'acp-edge-1',
+      canvasId: 'default',
+      title: 'Codex · repo',
+      engine: 'codex',
+      cwd: '/tmp/repo',
+      x: 420,
+      y: 160,
+      w: 360,
+      h: 260,
+      visible: true,
+      zIndex: 2,
+      pinned: false,
+      status: 'idle',
+      createdAt: 1,
+      updatedAt: 1,
+    };
+
+    const commonProps = {
+      activeCanvasId: 'default',
+      activeCanvasName: 'Default',
+      bundles: [pinnedWidget, stageWidget],
+      acpSessions: [acpCard],
+      states: {},
+      tokens: THEMES.obsidian,
+      viewport: { offsetX: 0, offsetY: 0, scale: 1 },
+      spaceHeld: false,
+      windowHidden: false,
+      lowPower: false,
+      runningActionKey: null,
+      lastActionOutcome: null,
+      onViewportChange: vi.fn(),
+      onChangeMarqueeMode: vi.fn(),
+      onSpaceHeldChange: vi.fn(),
+      onLayoutChange: vi.fn(),
+      onOpenConfig: vi.fn(),
+      onTriggerAction: vi.fn(),
+      onTriggerActionById: vi.fn(() => ({ ok: true })),
+      onSandboxStateUpdate: vi.fn(),
+      onRemixWidget: vi.fn(),
+      onRemoveFromCanvas: vi.fn(),
+      onExportWidget: vi.fn(),
+      onDeleteWidget: vi.fn(),
+    };
+
+    const renderMode = (activeEdge: 'right' | null, edgeAutoAdapt: boolean, acpDrawerOpen: boolean) =>
+      renderToStaticMarkup(
+        React.createElement(
+          I18nProvider,
+          { locale: 'en-US' },
+          React.createElement(HybridCanvas, {
+            ...commonProps,
+            activeEdge,
+            edgeAutoAdapt,
+            acpDrawerOpen,
+          }),
+        ),
+      );
+
+    const standardHtml = renderMode(null, false, false);
+    const pinnedLayerStart = standardHtml.indexOf('class="pinned-cards-layer"');
+    expect(pinnedLayerStart).toBeGreaterThan(-1);
+    const standardStageHtml = standardHtml.slice(0, pinnedLayerStart);
+    const standardPinnedHtml = standardHtml.slice(pinnedLayerStart);
+    expect(standardPinnedHtml).toContain('data-widget-id="card.monitor"');
+    expect(standardPinnedHtml).toContain('data-pinned="true"');
+    expect(standardStageHtml).not.toContain('data-widget-id="card.monitor"');
+    expect(standardStageHtml).toContain('data-session-id="acp-edge-1"');
+
+    const adaptedHtml = renderMode('right', true, true);
+    const adaptedPinnedStart = adaptedHtml.indexOf('class="pinned-cards-layer"');
+    const adaptedStageHtml = adaptedHtml.slice(0, adaptedPinnedStart);
+    const adaptedPinnedHtml = adaptedHtml.slice(adaptedPinnedStart);
+    expect(adaptedHtml).toContain('data-edge-adapted="true"');
+    expect(adaptedHtml).toContain('data-edge-right-reserve="426"');
+    expect(adaptedPinnedHtml).not.toContain('data-widget-id=');
+    expect(adaptedPinnedHtml).not.toContain('data-session-id=');
+    expect(adaptedStageHtml).toContain('data-widget-id="card.monitor"');
+    expect(adaptedStageHtml).toContain('data-edge-pinned-promoted="true"');
+    expect(adaptedStageHtml).toContain('data-session-id="acp-edge-1"');
+    expect(adaptedStageHtml.indexOf('data-widget-id="card.monitor"')).toBeLessThan(
+      adaptedStageHtml.indexOf('data-widget-id="card.metrics"'),
+    );
   });
 
   it('places defaultPinned widgets inside safe viewport slots and isolates stage vs pinned collisions', () => {
