@@ -23,6 +23,7 @@ export interface DataSourceSpec {
   staleTtlSec?: number | null;
   command?: string | null;
   args?: string[];
+  timeoutSec?: number | null;
   priority?: string | null;
 }
 
