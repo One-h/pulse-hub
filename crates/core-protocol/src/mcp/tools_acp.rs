@@ -26,7 +26,7 @@ impl McpServer {
                     "cwd": { "type": "string", "description": "Existing local working directory for the session" },
                     "initialPrompt": { "type": "string", "description": "Optional initial prompt to start running immediately (non-blocking)" },
                     "systemPrompt": { "type": "string", "description": "Optional persistent system prompt merged with platform default context on the first turn (and after session reset/reopen)" },
-                    "permissionMode": { "type": "string", "enum": ["ask", "auto_allow", "plan"], "description": "Optional permission mode ('ask' | 'auto_allow' | 'plan')" },
+                    "permissionMode": { "type": "string", "enum": ["ask", "auto_allow", "plan"], "description": "Optional permission mode ('ask' | 'auto_allow' | 'plan'); defaults to DesktopSettings.defaultAcpPermissionMode when omitted" },
                     "model": { "type": "string", "description": "Optional model identifier" },
                     "parentSessionId": { "type": "string", "description": "Optional parent/caller session ID for timeline dispatch attribution" }
                 }
@@ -182,7 +182,13 @@ impl McpServer {
             Some(raw_mode) => Some(normalize_acp_permission_mode(raw_mode).ok_or_else(|| {
                 McpError::InvalidParams(format!("unsupported permissionMode '{raw_mode}'"))
             })?),
-            None => None,
+            None => Some(
+                self.bus
+                    .store()
+                    .load_desktop_settings()?
+                    .default_acp_permission_mode
+                    .to_acp_permission_mode(),
+            ),
         };
 
         let model = args

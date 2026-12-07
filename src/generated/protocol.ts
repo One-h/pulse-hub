@@ -50,6 +50,7 @@ export interface WidgetPermissions {
 
 export type LocalePreference = 'system' | 'zh-CN' | 'en-US';
 export type ResolvedLocale = 'zh-CN' | 'en-US';
+export type DefaultAcpPermissionMode = 'ask' | 'auto_allow' | 'plan';
 
 export interface WidgetConfigFieldI18n {
   label?: string;
@@ -186,6 +187,7 @@ export interface DesktopSettings {
   maxConcurrentAcpSessions: number;
   locale: LocalePreference;
   defaultCwd?: string | null;
+  defaultAcpPermissionMode: DefaultAcpPermissionMode;
 }
 
 export interface WidgetStateRecord {

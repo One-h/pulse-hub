@@ -3426,3 +3426,168 @@ rl.on('line', (line) => {
     reopened_pool.shutdown_all().await;
     let _ = std::fs::remove_dir_all(&tmp_root);
 }
+
+#[tokio::test]
+async fn e2e_acp_drawer_connect_applies_and_switches_permission_modes_including_back_to_ask() {
+    use core_bus::{EventBus, MemorySecretResolver, NetworkProxy, StateStore};
+    use core_protocol::{AcpSessionPool, AcpSessionSpec, AcpSpawnParams, ACP_DRAWER_SESSION_ID};
+    use std::sync::Arc;
+    use widget_pkg::{AcpPermissionMode, DefaultAcpPermissionMode, DesktopSettings};
+
+    let tmp_root =
+        std::env::temp_dir().join(format!("pulse-hub-test-drawer-perm-{}", EventBus::now_ms()));
+    std::fs::create_dir_all(&tmp_root).expect("mkdir");
+    let cwd = tmp_root.to_string_lossy().to_string();
+
+    let mock_agent_js = r#"
+const readline = require('readline');
+const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+let currentMode = 'ask';
+function send(obj) { process.stdout.write(JSON.stringify(obj) + '\n'); }
+rl.on('line', (line) => {
+  if (!line.trim()) return;
+  let msg;
+  try { msg = JSON.parse(line); } catch { return; }
+  if (msg.method === 'initialize') {
+    send({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: 1, capabilities: { loadSession: false } } });
+  } else if (msg.method === 'session/new') {
+    send({
+      jsonrpc: '2.0',
+      id: msg.id,
+      result: {
+        sessionId: 'remote-drawer-1',
+        modes: {
+          currentModeId: 'ask',
+          availableModes: [
+            { modeId: 'ask', name: 'Ask' },
+            { modeId: 'acceptEdits', name: 'Auto' },
+            { modeId: 'plan', name: 'Plan' }
+          ]
+        }
+      }
+    });
+  } else if (msg.method === 'session/set_mode') {
+    currentMode = msg.params?.modeId || 'ask';
+    send({ jsonrpc: '2.0', id: msg.id, result: {} });
+  } else if (msg.method === 'session/prompt') {
+    send({
+      jsonrpc: '2.0',
+      method: 'session/update',
+      params: {
+        sessionId: 'remote-drawer-1',
+        update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'drawer_mode=' + currentMode } }
+      }
+    });
+    send({ jsonrpc: '2.0', id: msg.id, result: { stopReason: 'end_turn' } });
+  }
+});
+"#;
+
+    let store = StateStore::open_in_memory().expect("store");
+    let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
+    let bus = EventBus::new(store.clone(), proxy);
+    let pool = Arc::new(AcpSessionPool::new(
+        bus.clone(),
+        "http://127.0.0.1:4820/mcp".into(),
+        "tok".into(),
+    ));
+
+    // 1. Connect drawer in AutoSession
+    let info_auto = pool
+        .connect_session_in_canvas(
+            AcpSessionSpec {
+                session_id: ACP_DRAWER_SESSION_ID.into(),
+                canvas_id: "default".into(),
+                engine: "claude".into(),
+                title: "ACP Drawer".into(),
+                command: Some("node".into()),
+                args: vec!["-e".into(), mock_agent_js.into()],
+                cwd: cwd.clone(),
+                interactive_permissions: false,
+                permission_mode: AcpPermissionMode::AutoSession,
+                ..AcpSessionSpec::default()
+            },
+            Some("default"),
+        )
+        .await
+        .expect("connect auto");
+    assert_eq!(info_auto.permission_mode, AcpPermissionMode::AutoSession);
+
+    // Live switch to Plan (ReadOnly)
+    pool.set_session_permission_mode(ACP_DRAWER_SESSION_ID, AcpPermissionMode::ReadOnly)
+        .await
+        .expect("switch to readonly");
+    let live_plan = bus
+        .acp_state()
+        .get_live_session(ACP_DRAWER_SESSION_ID)
+        .expect("live drawer");
+    assert_eq!(live_plan.permission_mode, AcpPermissionMode::ReadOnly);
+
+    // 2. Disconnect & reconnect drawer back in Ask (must NOT stay stuck in AutoSession/ReadOnly)
+    pool.disconnect_session(ACP_DRAWER_SESSION_ID)
+        .await
+        .expect("disconnect");
+    let info_ask = pool
+        .connect_session_in_canvas(
+            AcpSessionSpec {
+                session_id: ACP_DRAWER_SESSION_ID.into(),
+                canvas_id: "default".into(),
+                engine: "claude".into(),
+                title: "ACP Drawer".into(),
+                command: Some("node".into()),
+                args: vec!["-e".into(), mock_agent_js.into()],
+                cwd: cwd.clone(),
+                interactive_permissions: true,
+                permission_mode: AcpPermissionMode::Ask,
+                ..AcpSessionSpec::default()
+            },
+            Some("default"),
+        )
+        .await
+        .expect("reconnect ask");
+    assert_eq!(info_ask.permission_mode, AcpPermissionMode::Ask);
+    assert_eq!(
+        bus.acp_state()
+            .get_live_session(ACP_DRAWER_SESSION_ID)
+            .expect("live after ask")
+            .permission_mode,
+        AcpPermissionMode::Ask
+    );
+
+    // 3. Direct AcpSessionPool::spawn_session_card with permission_mode: None inherits DesktopSettings.defaultAcpPermissionMode
+    store
+        .save_desktop_settings(
+            &DesktopSettings {
+                default_acp_permission_mode: DefaultAcpPermissionMode::Plan,
+                ..DesktopSettings::default()
+            },
+            EventBus::now_ms(),
+        )
+        .expect("save settings");
+    let spawned = pool
+        .spawn_session_card(AcpSpawnParams {
+            canvas_id: "default".into(),
+            title: "Pool Inherited Plan".into(),
+            engine: "claude".into(),
+            cwd: cwd.clone(),
+            initial_prompt: None,
+            system_prompt: None,
+            permission_mode: None,
+            model: None,
+            parent_session_id: None,
+            parent_label: None,
+        })
+        .await
+        .expect("spawn inherited");
+    assert_eq!(
+        store
+            .get_acp_session(&spawned.session_id)
+            .expect("get")
+            .expect("some")
+            .permission_mode,
+        AcpPermissionMode::ReadOnly
+    );
+
+    pool.shutdown_all().await;
+    let _ = std::fs::remove_dir_all(&tmp_root);
+}

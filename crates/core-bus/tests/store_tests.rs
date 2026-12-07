@@ -3,8 +3,8 @@ use rusqlite::Connection;
 use serde_json::json;
 use widget_pkg::{
     AcpModelOption, AcpPermissionMode, AcpSessionCardRecord, AcpSessionStatus, AcpTimelineEntry,
-    AcpTimelineItem, CanvasLayoutItem, DesktopSettings, RendererKind, WidgetManifest,
-    WidgetPackage, WidgetPermissions, WidgetSize, DEFAULT_CANVAS_ID,
+    AcpTimelineItem, CanvasLayoutItem, DefaultAcpPermissionMode, DesktopSettings, RendererKind,
+    WidgetManifest, WidgetPackage, WidgetPermissions, WidgetSize, DEFAULT_CANVAS_ID,
 };
 
 fn sample_widget(id: &str, name: &str) -> WidgetPackage {
@@ -226,6 +226,7 @@ fn persists_desktop_settings_and_active_canvas_across_reopen() {
         settings.edge_summon.right.size_percent = 40;
         settings.edge_summon.top.auto_adapt_layout = false;
         settings.max_active_html_sandboxes = 6;
+        settings.default_acp_permission_mode = DefaultAcpPermissionMode::Plan;
 
         let saved = store
             .save_desktop_settings(&settings, 9999)
@@ -270,6 +271,28 @@ fn persists_desktop_settings_and_active_canvas_across_reopen() {
     assert_eq!(loaded.edge_summon.right.size_percent, 40);
     assert!(!loaded.edge_summon.top.auto_adapt_layout);
     assert_eq!(loaded.max_active_html_sandboxes, 6);
+    assert_eq!(
+        loaded.default_acp_permission_mode,
+        DefaultAcpPermissionMode::Plan
+    );
+
+    // Legacy desktop_settings JSON without defaultAcpPermissionMode falls back to Ask
+    {
+        let raw_conn = Connection::open(&db_path).expect("open raw sqlite");
+        raw_conn
+            .execute(
+                "UPDATE app_settings SET value_json = ?1 WHERE key = 'desktop_settings'",
+                [r#"{"alwaysOnTop":true,"activeCanvasId":"focus"}"#],
+            )
+            .expect("seed legacy settings json");
+    }
+    let legacy_loaded = reopened
+        .load_desktop_settings()
+        .expect("load legacy desktop settings");
+    assert_eq!(
+        legacy_loaded.default_acp_permission_mode,
+        DefaultAcpPermissionMode::Ask
+    );
 
     let _ = std::fs::remove_dir_all(&dir);
 }

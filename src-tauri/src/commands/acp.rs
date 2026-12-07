@@ -16,9 +16,9 @@ use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 use uuid::Uuid;
 use widget_pkg::{
-    derive_default_acp_title, expand_tilde_path, AcpPermissionMode, AcpSessionCardRecord,
-    AcpSessionStatus, AcpTimelineEntry, CanvasLayoutItem, DEFAULT_ACP_CARD_HEIGHT,
-    DEFAULT_ACP_CARD_WIDTH, DEFAULT_CANVAS_ID,
+    acp_permission_mode_is_interactive, derive_default_acp_title, expand_tilde_path,
+    AcpPermissionMode, AcpSessionCardRecord, AcpSessionStatus, AcpTimelineEntry, CanvasLayoutItem,
+    DEFAULT_ACP_CARD_HEIGHT, DEFAULT_ACP_CARD_WIDTH, DEFAULT_CANVAS_ID,
 };
 
 const DRAWER_SESSION_ID: &str = "acp-drawer";
@@ -133,7 +133,11 @@ pub async fn acp_create_session(
         .z_index
         .unwrap_or_else(|| existing.iter().map(|s| s.z_index).max().unwrap_or(0) + 1);
     let now = EventBus::now_ms();
-    let perm_mode = args.permission_mode.unwrap_or_default();
+    let perm_mode = args.permission_mode.unwrap_or_else(|| {
+        desktop::load_or_default_settings(&ctx)
+            .default_acp_permission_mode
+            .to_acp_permission_mode()
+    });
     let initial_model = args.model_id.clone().filter(|s| !s.trim().is_empty());
     let system_prompt = args
         .system_prompt
@@ -191,7 +195,7 @@ pub async fn acp_create_session(
                 args: record.args.clone(),
                 cwd,
                 system_prompt,
-                interactive_permissions: perm_mode != AcpPermissionMode::AutoSession,
+                interactive_permissions: acp_permission_mode_is_interactive(perm_mode),
                 permission_mode: perm_mode,
                 model_id: record.model_id.clone(),
                 ..AcpSessionSpec::default()
@@ -603,12 +607,16 @@ pub async fn acp_status(
             command: Some(info.engine),
             session_id: Some(info.session_id),
             mcp_url: info.mcp_url,
+            permission_mode: info.permission_mode,
         },
         None => AcpStatusDto {
             connected: false,
             command: None,
             session_id: None,
             mcp_url: ctx.runtime.mcp_url.clone(),
+            permission_mode: desktop::load_or_default_settings(&ctx)
+                .default_acp_permission_mode
+                .to_acp_permission_mode(),
         },
     })
 }
@@ -676,7 +684,8 @@ pub async fn acp_connect(
     let engine = infer_acp_engine(&args.command, &args.args)
         .unwrap_or("custom")
         .to_string();
-    let default_settings_cwd = desktop::load_or_default_settings(&ctx).default_cwd;
+    let settings = desktop::load_or_default_settings(&ctx);
+    let default_settings_cwd = settings.default_cwd;
     let cwd = args
         .cwd
         .as_deref()
@@ -695,7 +704,12 @@ pub async fn acp_connect(
         resolve_agent_command_for_engine(&engine, Some(&args.command), Some(&args.args))
             .map_err(|e| e.to_string())?;
 
-    let active_canvas_id = desktop::load_or_default_settings(&ctx).active_canvas_id;
+    let active_canvas_id = settings.active_canvas_id;
+    let perm_mode = args.permission_mode.unwrap_or_else(|| {
+        settings
+            .default_acp_permission_mode
+            .to_acp_permission_mode()
+    });
     let _ = ctx.acp_pool.disconnect_session(&sid).await;
     let info = ctx
         .acp_pool
@@ -708,8 +722,8 @@ pub async fn acp_connect(
                 command: Some(cmd),
                 args: resolved_args,
                 cwd,
-                interactive_permissions: false,
-                permission_mode: AcpPermissionMode::AutoSession,
+                interactive_permissions: acp_permission_mode_is_interactive(perm_mode),
+                permission_mode: perm_mode,
                 ..AcpSessionSpec::default()
             },
             Some(&active_canvas_id),
@@ -722,6 +736,7 @@ pub async fn acp_connect(
         command: Some(args.command),
         session_id: Some(info.session_id),
         mcp_url: info.mcp_url,
+        permission_mode: info.permission_mode,
     })
 }
 

@@ -454,6 +454,16 @@ export interface LocaleDictionary {
     concurrencyTip: string;
     concurrencyDevTip: string;
     concurrencyInputAria: string;
+    defaultPermissionTitle: string;
+    defaultPermissionTitleDev: string;
+    defaultPermissionDesc: string;
+    defaultPermissionTip: string;
+    defaultPermissionDevTip: string;
+    defaultPermissionAria: string;
+    defaultPermissionOptions: Record<
+      'ask' | 'auto_allow' | 'plan',
+      { label: string; desc: string; title: string }
+    >;
   };
   extensionsTab: {
     importTitle: string;
@@ -660,6 +670,8 @@ export interface LocaleDictionary {
     contextSimpleTip: string;
     contextDevTip: string;
     crossSessionSuggestion: string;
+    permissionModeLabel: string;
+    permissionApprovedNote: (title: string) => string;
     targetedSuggestions: {
       canvas: string[];
       svg: string[];
@@ -893,6 +905,7 @@ export interface LocaleDictionary {
     modelLabel: string;
     modelSelectAria: string;
     modelFixedTitle: string;
+    permissionModeLabel: string;
     permissionModeAria: string;
     permissionModes: Record<
       'ask' | 'auto_session' | 'read_only',

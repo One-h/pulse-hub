@@ -1,4 +1,6 @@
 import type {
+  AcpPermissionMode,
+  DefaultAcpPermissionMode,
   DesktopSettings,
   EdgeDirection,
   EdgeSummonConfig,
@@ -42,6 +44,44 @@ export interface HotkeyPreset {
 
 export const DEFAULT_MAX_ACTIVE_HTML_SANDBOXES = 4;
 export const DEFAULT_MAX_CONCURRENT_ACP_SESSIONS = 4;
+export const DEFAULT_ACP_PERMISSION_MODE: DefaultAcpPermissionMode = 'ask';
+
+export function normalizeDefaultAcpPermissionMode(raw: unknown): DefaultAcpPermissionMode {
+  if (typeof raw !== 'string') return DEFAULT_ACP_PERMISSION_MODE;
+  const norm = raw.trim().toLowerCase();
+  if (
+    norm === 'auto_allow' ||
+    norm === 'auto-allow' ||
+    norm === 'auto_session' ||
+    norm === 'auto-session' ||
+    norm === 'autosession' ||
+    norm === 'auto' ||
+    norm === 'allow_session' ||
+    norm === 'allow-session'
+  ) {
+    return 'auto_allow';
+  }
+  if (norm === 'plan' || norm === 'read_only' || norm === 'read-only' || norm === 'readonly') {
+    return 'plan';
+  }
+  return 'ask';
+}
+
+export function defaultToAcpPermissionMode(raw: unknown): AcpPermissionMode {
+  switch (normalizeDefaultAcpPermissionMode(raw)) {
+    case 'auto_allow':
+      return 'auto_session';
+    case 'plan':
+      return 'read_only';
+    case 'ask':
+    default:
+      return 'ask';
+  }
+}
+
+export function acpToDefaultPermissionMode(raw: unknown): DefaultAcpPermissionMode {
+  return normalizeDefaultAcpPermissionMode(raw);
+}
 
 export function normalizeMaxActiveHtmlSandboxes(raw: unknown): number {
   const num = typeof raw === 'number' ? raw : Number(raw);
@@ -164,6 +204,7 @@ export const DEFAULT_DESKTOP_SETTINGS: DesktopSettings = {
   maxActiveHtmlSandboxes: DEFAULT_MAX_ACTIVE_HTML_SANDBOXES,
   maxConcurrentAcpSessions: DEFAULT_MAX_CONCURRENT_ACP_SESSIONS,
   locale: DEFAULT_LOCALE_PREFERENCE,
+  defaultAcpPermissionMode: DEFAULT_ACP_PERMISSION_MODE,
 };
 
 export const HOTKEY_PRESETS: HotkeyPreset[] = [
@@ -295,6 +336,9 @@ export function loadPreviewDesktopSettings(): DesktopSettings {
           typeof parsed.defaultCwd === 'string' && parsed.defaultCwd.trim()
             ? parsed.defaultCwd.trim()
             : null,
+        defaultAcpPermissionMode: normalizeDefaultAcpPermissionMode(
+          parsed.defaultAcpPermissionMode,
+        ),
       };
     }
   } catch {

@@ -2,12 +2,7 @@ import React from 'react';
 import type { AcpPermissionMode, AcpSessionCardRecord } from '../generated/protocol';
 import { isDblClickInteractiveTarget } from '../canvas-runtime/acpSessionTimeline';
 import { useI18n } from '../i18n';
-
-const PERMISSION_MODE_ORDER: readonly AcpPermissionMode[] = [
-  'ask',
-  'auto_session',
-  'read_only',
-];
+import { AcpPermissionModeSegmented } from './AcpPermissionModeSegmented';
 
 export interface AcpSessionControlsProps {
   session: AcpSessionCardRecord;
@@ -77,38 +72,13 @@ export const AcpSessionControls: React.FC<AcpSessionControlsProps> = ({
         )}
       </div>
 
-      <div
-        className="acp-perm-mode-segmented"
-        role="radiogroup"
-        aria-label={s.permissionModeAria}
-        data-testid="acp-perm-segmented"
-      >
-        {PERMISSION_MODE_ORDER.map((mode) => {
-          const entry = s.permissionModes[mode];
-          const isActive = permissionMode === mode;
-          const label = variant === 'focus' ? entry.label : entry.shortLabel;
-          return (
-            <button
-              key={mode}
-              type="button"
-              role="radio"
-              aria-checked={isActive}
-              aria-label={entry.label}
-              title={entry.title}
-              data-testid={`acp-perm-mode-${mode}`}
-              data-active={isActive ? 'true' : 'false'}
-              className={`acp-perm-mode-btn mode-${mode} ${isActive ? 'is-active' : ''}`}
-              onClick={() => {
-                if (!isActive) {
-                  void onChangePermissionMode(session.sessionId, mode);
-                }
-              }}
-            >
-              {label}
-            </button>
-          );
-        })}
-      </div>
+      <AcpPermissionModeSegmented
+        value={permissionMode}
+        labelMode={variant === 'focus' ? 'full' : 'short'}
+        onChange={(mode) => {
+          void onChangePermissionMode(session.sessionId, mode);
+        }}
+      />
     </div>
   );
 };
