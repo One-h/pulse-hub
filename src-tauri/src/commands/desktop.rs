@@ -195,3 +195,11 @@ pub fn save_canvas_viewport(
 pub fn set_window_hidden(app: AppHandle, hidden: bool) {
     desktop::sync_window_hidden(&app, hidden, false);
 }
+
+#[tauri::command]
+pub async fn open_external_url(url: String) -> Result<(), String> {
+    let validated = crate::platform::validate_external_url(&url)?;
+    tokio::task::spawn_blocking(move || crate::platform::open_external_url(&validated))
+        .await
+        .map_err(|e| format!("Failed to run external URL launcher task: {e}"))?
+}
