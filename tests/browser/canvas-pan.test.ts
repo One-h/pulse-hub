@@ -420,11 +420,12 @@ describe('L2: Real Browser Unified Default Canvas Pan, Card Interaction, Marquee
           expect(afterDefaultPanT.y).toBeCloseTo(afterContentDragT.y + 75, 1);
           expect(afterDefaultPanT.scale).toBeCloseTo(1, 3);
 
-          // Zoom out with wheel over empty space and pan again at zoomed scale
+          // Zoom out with Ctrl+wheel (or trackpad pinch) over empty space and pan again at zoomed scale
           await page.cdp.send('Input.dispatchMouseEvent', {
             type: 'mouseWheel',
             x: afterDefaultPan.emptyPt!.x,
             y: afterDefaultPan.emptyPt!.y,
+            modifiers: 2,
             deltaX: 0,
             deltaY: 120,
           });

@@ -4,13 +4,11 @@ use crate::edge_geometry::{
     sanitize_scale_factor, select_monitor_index, EdgeResizePlacement, EdgeWindowPlacement,
     MonitorGeometryInput, RectPx, WindowGeometrySnapshot,
 };
-#[cfg(target_os = "macos")]
-use tauri::Manager;
 use tauri::{
-    AppHandle, LogicalPosition, LogicalSize, Monitor, PhysicalPosition, PhysicalSize, Position,
-    Size, WebviewWindow,
+    AppHandle, LogicalPosition, LogicalSize, Manager, Monitor, PhysicalPosition, PhysicalSize,
+    Position, Size, WebviewWindow,
 };
-use widget_pkg::EdgeDirection;
+use widget_pkg::{EdgeDirection, OsNotificationPermissionInfo, OsNotificationPermissionState};
 
 const MAX_REASONABLE_FRAME_INSET: u32 = 96;
 
@@ -380,5 +378,228 @@ pub fn configure_edge_workspace_behavior(window: &WebviewWindow, edge_active: bo
                 }
             }
         });
+    }
+}
+
+fn current_platform_name() -> String {
+    std::env::consts::OS.to_string()
+}
+
+#[cfg(not(target_os = "macos"))]
+fn map_tauri_permission_state(
+    state: tauri::plugin::PermissionState,
+) -> OsNotificationPermissionState {
+    match state {
+        tauri::plugin::PermissionState::Granted => OsNotificationPermissionState::Granted,
+        tauri::plugin::PermissionState::Denied => OsNotificationPermissionState::Denied,
+        tauri::plugin::PermissionState::Prompt
+        | tauri::plugin::PermissionState::PromptWithRationale => {
+            OsNotificationPermissionState::Prompt
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn is_macos_app_bundle() -> bool {
+    let Ok(exe) = std::env::current_exe() else {
+        return false;
+    };
+    let path_str = exe.to_string_lossy();
+    path_str.contains(".app/Contents/MacOS/")
+}
+
+#[cfg(target_os = "macos")]
+async fn macos_bundle_check_notification_permission() -> Option<OsNotificationPermissionState> {
+    use block2::RcBlock;
+    use objc2_user_notifications::{
+        UNAuthorizationStatus, UNNotificationSettings, UNUserNotificationCenter,
+    };
+    use std::ptr::NonNull;
+    use std::sync::{Arc, Mutex as StdMutex};
+    use std::time::Duration;
+    use tokio::sync::oneshot;
+
+    if !is_macos_app_bundle() {
+        return None;
+    }
+
+    let (tx, rx) = oneshot::channel::<OsNotificationPermissionState>();
+    {
+        let tx_slot = Arc::new(StdMutex::new(Some(tx)));
+        let block = RcBlock::new(move |settings_ptr: NonNull<UNNotificationSettings>| {
+            // SAFETY: macOS UserNotifications passes a valid non-null UNNotificationSettings pointer
+            // for the duration of the completion handler invocation.
+            let status = unsafe { settings_ptr.as_ref().authorizationStatus() };
+            let mapped = match status {
+                UNAuthorizationStatus::Authorized
+                | UNAuthorizationStatus::Provisional
+                | UNAuthorizationStatus::Ephemeral => OsNotificationPermissionState::Granted,
+                UNAuthorizationStatus::Denied => OsNotificationPermissionState::Denied,
+                UNAuthorizationStatus::NotDetermined => OsNotificationPermissionState::Prompt,
+                _ => OsNotificationPermissionState::Unknown,
+            };
+            if let Ok(mut guard) = tx_slot.lock() {
+                if let Some(sender) = guard.take() {
+                    let _ = sender.send(mapped);
+                }
+            }
+        });
+
+        let center = UNUserNotificationCenter::currentNotificationCenter();
+        center.getNotificationSettingsWithCompletionHandler(&block);
+    }
+
+    tokio::time::timeout(Duration::from_secs(3), rx)
+        .await
+        .ok()
+        .and_then(Result::ok)
+}
+
+#[cfg(target_os = "macos")]
+async fn macos_bundle_request_notification_permission() -> Option<OsNotificationPermissionState> {
+    use block2::RcBlock;
+    use objc2::runtime::Bool;
+    use objc2_foundation::NSError;
+    use objc2_user_notifications::{UNAuthorizationOptions, UNUserNotificationCenter};
+    use std::sync::{Arc, Mutex as StdMutex};
+    use std::time::Duration;
+    use tokio::sync::oneshot;
+
+    if !is_macos_app_bundle() {
+        return None;
+    }
+
+    let (tx, rx) = oneshot::channel::<bool>();
+    {
+        let tx_slot = Arc::new(StdMutex::new(Some(tx)));
+        let block = RcBlock::new(move |granted: Bool, _err: *mut NSError| {
+            if let Ok(mut guard) = tx_slot.lock() {
+                if let Some(sender) = guard.take() {
+                    let _ = sender.send(granted.as_bool());
+                }
+            }
+        });
+
+        let center = UNUserNotificationCenter::currentNotificationCenter();
+        let options = UNAuthorizationOptions::Alert
+            | UNAuthorizationOptions::Sound
+            | UNAuthorizationOptions::Badge;
+        center.requestAuthorizationWithOptions_completionHandler(options, &block);
+    }
+
+    match tokio::time::timeout(Duration::from_secs(30), rx).await {
+        Ok(Ok(true)) => Some(OsNotificationPermissionState::Granted),
+        Ok(Ok(false)) => macos_bundle_check_notification_permission()
+            .await
+            .or(Some(OsNotificationPermissionState::Denied)),
+        _ => macos_bundle_check_notification_permission().await,
+    }
+}
+
+/// Cross-platform OS notification permission check.
+pub async fn check_os_notification_permission(app: &AppHandle) -> OsNotificationPermissionInfo {
+    let platform = current_platform_name();
+    let plugin_available = app
+        .try_state::<tauri_plugin_notification::Notification<tauri::Wry>>()
+        .is_some();
+
+    if !plugin_available {
+        return OsNotificationPermissionInfo {
+            state: OsNotificationPermissionState::Unknown,
+            plugin_available: false,
+            platform,
+            detail: Some("notification_plugin_unavailable".into()),
+        };
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        if let Some(bundle_state) = macos_bundle_check_notification_permission().await {
+            return OsNotificationPermissionInfo {
+                state: bundle_state,
+                plugin_available: true,
+                platform,
+                detail: None,
+            };
+        }
+        OsNotificationPermissionInfo {
+            state: OsNotificationPermissionState::Unknown,
+            plugin_available: true,
+            platform,
+            detail: Some("macos_unbundled_dev".into()),
+        }
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    {
+        use tauri_plugin_notification::NotificationExt;
+        match app.notification().permission_state() {
+            Ok(state) => OsNotificationPermissionInfo {
+                state: map_tauri_permission_state(state),
+                plugin_available: true,
+                platform,
+                detail: None,
+            },
+            Err(err) => OsNotificationPermissionInfo {
+                state: OsNotificationPermissionState::Unknown,
+                plugin_available: true,
+                platform,
+                detail: Some(err.to_string()),
+            },
+        }
+    }
+}
+
+/// Cross-platform OS notification permission request.
+pub async fn request_os_notification_permission(app: &AppHandle) -> OsNotificationPermissionInfo {
+    let platform = current_platform_name();
+    let plugin_available = app
+        .try_state::<tauri_plugin_notification::Notification<tauri::Wry>>()
+        .is_some();
+
+    if !plugin_available {
+        return OsNotificationPermissionInfo {
+            state: OsNotificationPermissionState::Unknown,
+            plugin_available: false,
+            platform,
+            detail: Some("notification_plugin_unavailable".into()),
+        };
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        if let Some(bundle_state) = macos_bundle_request_notification_permission().await {
+            return OsNotificationPermissionInfo {
+                state: bundle_state,
+                plugin_available: true,
+                platform,
+                detail: None,
+            };
+        }
+        OsNotificationPermissionInfo {
+            state: OsNotificationPermissionState::Unknown,
+            plugin_available: true,
+            platform,
+            detail: Some("macos_unbundled_dev".into()),
+        }
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    {
+        use tauri_plugin_notification::NotificationExt;
+        match app.notification().request_permission() {
+            Ok(state) => OsNotificationPermissionInfo {
+                state: map_tauri_permission_state(state),
+                plugin_available: true,
+                platform,
+                detail: None,
+            },
+            Err(err) => OsNotificationPermissionInfo {
+                state: OsNotificationPermissionState::Unknown,
+                plugin_available: true,
+                platform,
+                detail: Some(err.to_string()),
+            },
+        }
     }
 }

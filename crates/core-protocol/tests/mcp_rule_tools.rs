@@ -511,6 +511,7 @@ async fn mcp_rule_upsert_respects_global_auto_routing_paused_and_rejects_invalid
             notifications_muted: false,
             quiet_hours: None,
             auto_routing_paused: true,
+            ..NotificationSettings::default()
         })
         .expect("pause global auto routing");
 
@@ -573,6 +574,7 @@ async fn mcp_rule_upsert_respects_global_auto_routing_paused_and_rejects_invalid
             notifications_muted: false,
             quiet_hours: None,
             auto_routing_paused: false,
+            ..NotificationSettings::default()
         })
         .expect("resume global auto routing");
 

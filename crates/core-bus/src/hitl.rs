@@ -12,6 +12,12 @@ use widget_pkg::{
     HitlPresentStatus, HitlUrgency,
 };
 
+#[derive(Debug, Clone)]
+pub enum HitlEvent {
+    AskCreated(HitlAskCard),
+    PresentUpserted(HitlPresentCard),
+}
+
 struct PendingAskEntry {
     card: HitlAskCard,
     tx: oneshot::Sender<HitlAskResult>,
@@ -27,6 +33,7 @@ struct HitlInner {
 pub struct HitlCoordinator {
     store: StateStore,
     event_tx: broadcast::Sender<BusEvent>,
+    hitl_event_tx: broadcast::Sender<HitlEvent>,
     inner: StdMutex<HitlInner>,
 }
 
@@ -103,14 +110,21 @@ impl HitlCoordinator {
             .map(|c| (c.card_id.clone(), c))
             .collect();
 
+        let (hitl_event_tx, _) = broadcast::channel(128);
+
         Self {
             store,
             event_tx,
+            hitl_event_tx,
             inner: StdMutex::new(HitlInner {
                 pending_asks: HashMap::new(),
                 ephemeral_cards,
             }),
         }
+    }
+
+    pub fn subscribe_events(&self) -> broadcast::Receiver<HitlEvent> {
+        self.hitl_event_tx.subscribe()
     }
 
     pub fn snapshot(&self) -> HitlInboxSnapshot {
@@ -162,6 +176,7 @@ impl HitlCoordinator {
             build_snapshot(&guard)
         };
         self.publish_snapshot(&snapshot, "hitl:ask");
+        let _ = self.hitl_event_tx.send(HitlEvent::AskCreated(card.clone()));
 
         let mut guard = PendingAskGuard {
             coordinator: Arc::clone(self),
@@ -317,6 +332,9 @@ impl HitlCoordinator {
         };
 
         self.publish_snapshot(&snap, "hitl:present");
+        let _ = self
+            .hitl_event_tx
+            .send(HitlEvent::PresentUpserted(card.clone()));
         Ok(card)
     }
 

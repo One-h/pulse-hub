@@ -223,6 +223,7 @@ export const AppModals: React.FC<AppModalsProps> = ({
         notificationHistory={notifications.notificationHistory}
         acpRoutingHistory={notifications.acpRoutingHistory}
         busTopics={notifications.busTopics}
+        osNotificationPermission={notifications.osNotificationPermission}
         notificationTopicFilter={notifications.notificationTopicFilter}
         onClearNotificationTopicFilter={() => notifications.setNotificationTopicFilter(null)}
         onSaveNotificationRule={notifications.handleSaveNotificationRule}
@@ -230,6 +231,8 @@ export const AppModals: React.FC<AppModalsProps> = ({
         onDeleteNotificationRule={notifications.handleDeleteNotificationRule}
         onTestFireNotificationRule={notifications.handleTestFireNotificationRule}
         onUpdateNotificationSettings={notifications.handleUpdateNotificationSettings}
+        onRequestOsNotificationPermission={notifications.handleRequestOsNotificationPermission}
+        onSendTestOsNotification={notifications.handleSendTestOsNotification}
         onMarkNotificationHistoryRead={notifications.handleMarkNotificationHistoryRead}
         onClearNotificationHistory={notifications.handleClearNotificationHistory}
         onClearAcpRoutingHistory={notifications.handleClearAcpRoutingHistory}

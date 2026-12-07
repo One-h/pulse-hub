@@ -375,6 +375,49 @@ export const enUS: LocaleDictionary = {
     createCanvasBtn: 'New Canvas',
   },
   notificationsTab: {
+    osSectionTitle: 'Desktop Notifications',
+    osSectionTitleDev: 'Desktop Notifications (OS · HITL & ACP)',
+    osSectionInfoTip:
+      'Delivers native OS alerts while hidden or unfocused. On macOS, if previously denied, enable under System Settings → Notifications → Pulse Hub.',
+    osPermissionLabels: {
+      granted: 'Authorized',
+      denied: 'Denied',
+      prompt: 'Not Authorized',
+      unknown: 'Unknown',
+    },
+    osPermissionHints: {
+      granted: 'System notifications are ready for background alerts.',
+      denied: 'Permission denied. Open System Settings → Notifications → Pulse Hub to enable.',
+      prompt: 'Notification permission not granted yet. Click Request Permission to enable.',
+      unknown: 'Permission status cannot be read directly. Send a test notification to verify.',
+      browserPreview: 'Browser preview mode: native OS alerts run in the desktop app.',
+    },
+    osMacosHint:
+      'On macOS, if banners do not appear, allow notifications in System Settings → Notifications → Pulse Hub.',
+    osRequestPermissionBtn: 'Request Permission',
+    osRequestingBtn: 'Requesting…',
+    osSendTestBtn: 'Send Test Notification',
+    osTestingBtn: 'Sending…',
+    osHitlAskTitle: 'Inbox Decision Alerts',
+    osHitlAskTitleDev: 'Inbox Alerts (osNotifyOnHitlAsk · ui_ask / ui_present)',
+    osHitlAskDesc: 'Notify when an assistant requests a decision or posts an urgent card.',
+    osHitlAskAria: 'Inbox decision desktop notifications',
+    osAcpPermTitle: 'Permission Approval Alerts',
+    osAcpPermTitleDev: 'Permission Alerts (osNotifyOnAcpPermission · permissionRequired)',
+    osAcpPermDesc: 'Notify immediately when any AI session awaits tool permission approval.',
+    osAcpPermAria: 'Assistant permission approval notifications',
+    osAcpCompleteTitle: 'Task Complete & Error',
+    osAcpCompleteTitleDev: 'Task Complete & Error (osNotifyOnAcpComplete)',
+    osAcpCompleteDesc: 'Notify when an AI session completes a turn or stops with an error.',
+    osAcpCompleteAria: 'Task complete and error notifications',
+    osUnfocusedOnlyTitle: 'Unfocused Only for Results',
+    osUnfocusedOnlyTitleDev: 'Unfocused Only (osNotifyOnlyWhenUnfocused)',
+    osUnfocusedOnlyDesc:
+      'Only send completion or error alerts while hidden or unfocused; approvals still alert.',
+    osUnfocusedOnlyAria: 'Only notify completion when window is hidden or unfocused',
+    osTestDefaultTitle: 'Pulse Hub Test Notification',
+    osTestDefaultBody:
+      'Desktop notifications are working. You will be alerted when Pulse Hub is hidden or unfocused.',
     sectionTitle: 'Alerts & Notification Rules',
     sectionTitleDev: 'Event Bus Notification Rules (core-bus · Deterministic Evaluation)',
     sectionInfoTip:
@@ -982,6 +1025,16 @@ export const enUS: LocaleDictionary = {
     notifClearedHistory: 'Cleared notification history',
     notifClearedRoutingHistory: 'Cleared event routing history',
     notifClearHistoryFailed: 'Failed to clear alert history',
+    osNotifPermGranted: 'Desktop notification permission granted',
+    osNotifPermDenied:
+      'Notification permission denied. Enable it in System Settings → Notifications → Pulse Hub',
+    osNotifPermUnknown:
+      'Could not verify permission directly; click Send Test Notification to confirm',
+    osNotifTestSent: 'Test desktop notification sent',
+    osNotifTestSentMuted: 'Test notification sent (global mute is active for live events)',
+    osNotifTestPreview:
+      'Simulated test alert in browser preview; native OS banners run in the desktop app',
+    osNotifTestFailed: 'Failed to send test desktop notification',
     agentRecycled: 'Released background AI assistant resources',
     alwaysOnTopEnabled: 'Enabled Always on Top',
     alwaysOnTopDisabled: 'Disabled Always on Top',
