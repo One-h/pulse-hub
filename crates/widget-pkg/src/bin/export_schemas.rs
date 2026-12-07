@@ -5,11 +5,12 @@ use widget_pkg::{
     AcpDispatchSource, AcpListResult, AcpMcpSessionSummary, AcpModelOption,
     AcpPendingPermissionInfo, AcpPermissionDecision, AcpPermissionMode, AcpPermissionOption,
     AcpReadResult, AcpReadTimelineMessage, AcpRouteDispatchEvent, AcpRouteStatus,
-    AcpRoutingHistoryEntry, AcpSessionCardRecord, AcpSessionStatus, AcpTimelineEntry,
-    AcpTimelineItem, AcpTimelineMessageKind, AppUpdateProgress, AppUpdateReleaseInfo,
-    AppUpdateState, AppUpdateStatus, BusEvent, CanvasGeometry, CanvasInfo, CanvasLayoutItem,
-    CanvasViewport, CardChromeMetrics, DesktopSettings, HitlAskCard, HitlAskRequest, HitlAskResult,
-    HitlAskSubmission, HitlClearResult, HitlInboxSnapshot, HitlPresentCard, HitlPresentRequest,
+    AcpRoutingHistoryEntry, AcpSessionCardRecord, AcpSessionStatus, AcpThoughtLevelOption,
+    AcpThoughtLevelSetResult, AcpTimelineEntry, AcpTimelineItem, AcpTimelineMessageKind,
+    AppUpdateProgress, AppUpdateReleaseInfo, AppUpdateState, AppUpdateStatus, BusEvent,
+    CanvasGeometry, CanvasInfo, CanvasLayoutItem, CanvasViewport, CardChromeMetrics,
+    DesktopSettings, HitlAskCard, HitlAskRequest, HitlAskResult, HitlAskSubmission,
+    HitlClearResult, HitlInboxSnapshot, HitlPresentCard, HitlPresentRequest,
     NotificationHistoryEntry, NotificationRule, NotificationSettings, NotificationTriggerEvent,
     OsNotificationPermissionInfo, OsNotificationTestResult, RenderedBox, RenderedLayoutEntry,
     RouteToAcpSessionAction, SandboxContextRequest, SandboxContextResult, SandboxVerifyRequest,
@@ -189,6 +190,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (
             "acp-model-option.schema.json",
             serde_json::to_string_pretty(&schema_for!(AcpModelOption))?,
+        ),
+        (
+            "acp-thought-level-option.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpThoughtLevelOption))?,
+        ),
+        (
+            "acp-thought-level-set-result.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpThoughtLevelSetResult))?,
         ),
         (
             "acp-timeline-item.schema.json",

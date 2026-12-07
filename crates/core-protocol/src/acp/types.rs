@@ -3,8 +3,8 @@ use serde_json::Value;
 use thiserror::Error;
 use widget_pkg::{
     AcpDispatchSource, AcpModelOption, AcpPermissionDecision, AcpPermissionMode,
-    AcpPermissionOption, AcpSessionStatus, AcpTimelineEntry, AcpTimelineItem,
-    AcpTimelineMessageKind, RenderedBox,
+    AcpPermissionOption, AcpSessionStatus, AcpThoughtLevelOption, AcpTimelineEntry,
+    AcpTimelineItem, AcpTimelineMessageKind, RenderedBox,
 };
 
 pub const ACP_DRAWER_SESSION_ID: &str = "acp-drawer";
@@ -81,6 +81,12 @@ pub struct AcpSessionCapabilitiesSnapshot {
     pub model_config_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mode_config_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current_thought_level: Option<String>,
+    #[serde(default)]
+    pub available_thought_levels: Vec<AcpThoughtLevelOption>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thought_level_config_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -203,6 +209,24 @@ pub enum AcpEvent {
         model_switch_supported: Option<bool>,
         #[serde(
             default,
+            rename = "thoughtLevel",
+            skip_serializing_if = "Option::is_none"
+        )]
+        thought_level: Option<String>,
+        #[serde(
+            default,
+            rename = "availableThoughtLevels",
+            skip_serializing_if = "Option::is_none"
+        )]
+        available_thought_levels: Option<Vec<AcpThoughtLevelOption>>,
+        #[serde(
+            default,
+            rename = "thoughtLevelSwitchSupported",
+            skip_serializing_if = "Option::is_none"
+        )]
+        thought_level_switch_supported: Option<bool>,
+        #[serde(
+            default,
             rename = "permissionMode",
             skip_serializing_if = "Option::is_none"
         )]
@@ -246,6 +270,9 @@ pub struct AcpSessionSpec {
     pub model_id: Option<String>,
     pub available_models: Vec<AcpModelOption>,
     pub model_switch_supported: Option<bool>,
+    pub thought_level: Option<String>,
+    pub available_thought_levels: Vec<AcpThoughtLevelOption>,
+    pub thought_level_switch_supported: Option<bool>,
     pub remote_session_id: Option<String>,
     pub timeline: Vec<AcpTimelineItem>,
     pub parent_session_id: Option<String>,
@@ -267,6 +294,9 @@ impl Default for AcpSessionSpec {
             model_id: None,
             available_models: Vec::new(),
             model_switch_supported: None,
+            thought_level: None,
+            available_thought_levels: Vec::new(),
+            thought_level_switch_supported: None,
             remote_session_id: None,
             timeline: Vec::new(),
             parent_session_id: None,
@@ -291,6 +321,12 @@ pub struct AcpSessionStatusInfo {
     pub available_models: Vec<AcpModelOption>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model_switch_supported: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thought_level: Option<String>,
+    #[serde(default)]
+    pub available_thought_levels: Vec<AcpThoughtLevelOption>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thought_level_switch_supported: Option<bool>,
     #[serde(default)]
     pub permission_mode: AcpPermissionMode,
     #[serde(default, skip_serializing_if = "Option::is_none")]

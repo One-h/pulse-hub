@@ -1,15 +1,57 @@
 use super::StateStore;
 use crate::error::BusError;
-use rusqlite::{params, OptionalExtension};
+use rusqlite::{params, Connection, OptionalExtension};
+use std::collections::HashSet;
 use widget_pkg::{
     record_recent_cwd_list, remove_recent_cwd_list, AcpModelOption, AcpPermissionMode,
-    AcpSessionCardRecord, AcpSessionStatus, AcpTimelineEntry, AcpTimelineItem, CanvasLayoutItem,
-    DEFAULT_CANVAS_ID, MAX_RECENT_ACP_CWDS,
+    AcpSessionCardRecord, AcpSessionStatus, AcpThoughtLevelOption, AcpTimelineEntry,
+    AcpTimelineItem, CanvasLayoutItem, DEFAULT_CANVAS_ID, MAX_RECENT_ACP_CWDS,
 };
 
 const ACP_RECENT_CWDS_KEY: &str = "acp_recent_cwds";
 
 impl StateStore {
+    pub(super) fn migrate_acp_sessions_columns(conn: &Connection) -> Result<(), BusError> {
+        let mut existing_cols = HashSet::new();
+        let mut stmt = conn.prepare("PRAGMA table_info(acp_sessions)")?;
+        let cols = stmt.query_map([], |r| r.get::<_, String>(1))?;
+        for col in cols {
+            existing_cols.insert(col?);
+        }
+        for (col_name, col_def) in [
+            ("remote_session_id", "TEXT"),
+            ("model", "TEXT"),
+            ("archived", "INTEGER NOT NULL DEFAULT 0"),
+            ("pinned", "INTEGER NOT NULL DEFAULT 0"),
+            ("model_id", "TEXT"),
+            ("available_models_json", "TEXT NOT NULL DEFAULT '[]'"),
+            ("model_switch_supported", "INTEGER NOT NULL DEFAULT 1"),
+            ("thought_level", "TEXT"),
+            (
+                "available_thought_levels_json",
+                "TEXT NOT NULL DEFAULT '[]'",
+            ),
+            (
+                "thought_level_switch_supported",
+                "INTEGER NOT NULL DEFAULT 0",
+            ),
+            ("permission_mode", "TEXT NOT NULL DEFAULT 'ask'"),
+            ("timeline_json", "TEXT NOT NULL DEFAULT '[]'"),
+            ("archived_at", "INTEGER"),
+            ("parent_session_id", "TEXT"),
+            ("system_prompt", "TEXT"),
+            ("auto_resume_attempts", "INTEGER NOT NULL DEFAULT 0"),
+        ] {
+            if !existing_cols.contains(col_name) {
+                conn.execute(
+                    &format!("ALTER TABLE acp_sessions ADD COLUMN {col_name} {col_def}"),
+                    [],
+                )?;
+            }
+        }
+        Ok(())
+    }
+
     fn row_to_acp_session(r: &rusqlite::Row<'_>) -> rusqlite::Result<AcpSessionCardRecord> {
         let args_raw: String = r.get(5)?;
         let args = serde_json::from_str::<Vec<String>>(&args_raw).unwrap_or_default();
@@ -29,6 +71,12 @@ impl StateStore {
         let timeline_raw: String = r.get(22)?;
         let timeline =
             serde_json::from_str::<Vec<AcpTimelineItem>>(&timeline_raw).unwrap_or_default();
+        let thought_level: Option<String> = r.get(29)?;
+        let thought_levels_raw: String = r.get(30)?;
+        let available_thought_levels =
+            serde_json::from_str::<Vec<AcpThoughtLevelOption>>(&thought_levels_raw)
+                .unwrap_or_default();
+        let thought_level_switch_supported = r.get::<_, i32>(31)? != 0;
         Ok(AcpSessionCardRecord {
             session_id: r.get(0)?,
             canvas_id: r.get(1)?,
@@ -53,6 +101,9 @@ impl StateStore {
             model_id: effective_model_id,
             available_models,
             model_switch_supported: r.get::<_, i32>(20)? != 0,
+            thought_level,
+            available_thought_levels,
+            thought_level_switch_supported,
             permission_mode,
             timeline,
             archived_at,
@@ -62,7 +113,7 @@ impl StateStore {
         })
     }
 
-    const ACP_SESSION_COLUMNS: &'static str = "session_id, canvas_id, title, engine, command, args_json, cwd, remote_session_id, model, archived, x, y, w, h, visible, z_index, status, last_error, model_id, available_models_json, model_switch_supported, permission_mode, timeline_json, archived_at, created_at, updated_at, pinned, parent_session_id, system_prompt";
+    const ACP_SESSION_COLUMNS: &'static str = "session_id, canvas_id, title, engine, command, args_json, cwd, remote_session_id, model, archived, x, y, w, h, visible, z_index, status, last_error, model_id, available_models_json, model_switch_supported, permission_mode, timeline_json, archived_at, created_at, updated_at, pinned, parent_session_id, system_prompt, thought_level, available_thought_levels_json, thought_level_switch_supported";
 
     pub fn upsert_acp_session(&self, record: &AcpSessionCardRecord) -> Result<(), BusError> {
         record.validate()?;
@@ -73,6 +124,8 @@ impl StateStore {
         };
         let args_json = serde_json::to_string(&record.args)?;
         let available_models_json = serde_json::to_string(&record.available_models)?;
+        let available_thought_levels_json =
+            serde_json::to_string(&record.available_thought_levels)?;
         let timeline_json = serde_json::to_string(&record.timeline)?;
         let effective_model_id = record.model_id.as_deref().or(record.model.as_deref());
         let effective_model = record.model.as_deref().or(record.model_id.as_deref());
@@ -85,8 +138,9 @@ impl StateStore {
                 x, y, w, h, visible, z_index, status, last_error,
                 model_id, available_models_json, model_switch_supported,
                 permission_mode, timeline_json, archived_at,
-                created_at, updated_at, pinned, parent_session_id, system_prompt
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29)
+                created_at, updated_at, pinned, parent_session_id, system_prompt,
+                thought_level, available_thought_levels_json, thought_level_switch_supported
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32)
              ON CONFLICT(session_id) DO UPDATE SET
                canvas_id = excluded.canvas_id,
                title = excluded.title,
@@ -111,6 +165,9 @@ impl StateStore {
                model_id = excluded.model_id,
                available_models_json = excluded.available_models_json,
                model_switch_supported = excluded.model_switch_supported,
+               thought_level = excluded.thought_level,
+               available_thought_levels_json = excluded.available_thought_levels_json,
+               thought_level_switch_supported = excluded.thought_level_switch_supported,
                permission_mode = excluded.permission_mode,
                timeline_json = excluded.timeline_json,
                archived_at = excluded.archived_at,
@@ -144,7 +201,10 @@ impl StateStore {
                 record.updated_at,
                 i32::from(record.pinned),
                 record.parent_session_id,
-                record.system_prompt
+                record.system_prompt,
+                record.thought_level,
+                available_thought_levels_json,
+                i32::from(record.thought_level_switch_supported)
             ],
         )?;
         Ok(())
@@ -471,6 +531,31 @@ impl StateStore {
                 model_id,
                 models_json,
                 i32::from(model_switch_supported),
+                updated_at,
+                session_id
+            ],
+        )?;
+        Ok(affected > 0)
+    }
+
+    pub fn update_acp_session_thought_level(
+        &self,
+        session_id: &str,
+        thought_level: Option<&str>,
+        available_thought_levels: &[AcpThoughtLevelOption],
+        thought_level_switch_supported: bool,
+        updated_at: i64,
+    ) -> Result<bool, BusError> {
+        let levels_json = serde_json::to_string(available_thought_levels)?;
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let affected = conn.execute(
+            "UPDATE acp_sessions
+             SET thought_level = ?1, available_thought_levels_json = ?2, thought_level_switch_supported = ?3, updated_at = ?4
+             WHERE session_id = ?5",
+            params![
+                thought_level,
+                levels_json,
+                i32::from(thought_level_switch_supported),
                 updated_at,
                 session_id
             ],

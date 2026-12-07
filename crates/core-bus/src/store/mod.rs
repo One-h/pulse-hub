@@ -9,7 +9,6 @@ pub use secrets::EncryptedSecretRow;
 use crate::error::BusError;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::Value;
-use std::collections::HashSet;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use widget_pkg::{HitlAskCard, HitlAskResult, HitlPresentCard};
@@ -188,6 +187,9 @@ impl StateStore {
                 model_id TEXT,
                 available_models_json TEXT NOT NULL DEFAULT '[]',
                 model_switch_supported INTEGER NOT NULL DEFAULT 1,
+                thought_level TEXT,
+                available_thought_levels_json TEXT NOT NULL DEFAULT '[]',
+                thought_level_switch_supported INTEGER NOT NULL DEFAULT 0,
                 permission_mode TEXT NOT NULL DEFAULT 'ask',
                 timeline_json TEXT NOT NULL DEFAULT '[]',
                 archived_at INTEGER,
@@ -213,37 +215,8 @@ impl StateStore {
             ",
         )?;
 
-        // Migration-safe upgrade of acp_sessions table for runtime metadata, model/permission, archive, timeline, parentage & pinned fields
-        {
-            let mut existing_cols = HashSet::new();
-            let mut stmt = conn.prepare("PRAGMA table_info(acp_sessions)")?;
-            let cols = stmt.query_map([], |r| r.get::<_, String>(1))?;
-            for col in cols {
-                existing_cols.insert(col?);
-            }
-            for (col_name, col_def) in [
-                ("remote_session_id", "TEXT"),
-                ("model", "TEXT"),
-                ("archived", "INTEGER NOT NULL DEFAULT 0"),
-                ("pinned", "INTEGER NOT NULL DEFAULT 0"),
-                ("model_id", "TEXT"),
-                ("available_models_json", "TEXT NOT NULL DEFAULT '[]'"),
-                ("model_switch_supported", "INTEGER NOT NULL DEFAULT 1"),
-                ("permission_mode", "TEXT NOT NULL DEFAULT 'ask'"),
-                ("timeline_json", "TEXT NOT NULL DEFAULT '[]'"),
-                ("archived_at", "INTEGER"),
-                ("parent_session_id", "TEXT"),
-                ("system_prompt", "TEXT"),
-                ("auto_resume_attempts", "INTEGER NOT NULL DEFAULT 0"),
-            ] {
-                if !existing_cols.contains(col_name) {
-                    conn.execute(
-                        &format!("ALTER TABLE acp_sessions ADD COLUMN {col_name} {col_def}"),
-                        [],
-                    )?;
-                }
-            }
-        }
+        // Migration-safe upgrade of acp_sessions table for runtime metadata, model/thought-level/permission, archive, timeline, parentage & pinned fields
+        Self::migrate_acp_sessions_columns(&conn)?;
 
         // Migration-safe upgrade of widgets table to add view_html for html-sandbox packages
         let mut has_view_html = false;

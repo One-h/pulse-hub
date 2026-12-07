@@ -26,6 +26,7 @@ import type {
   AcpDispatchBackendPromptFn,
   AcpModelSetResult,
   AcpRecordPatch,
+  AcpThoughtLevelSetResult,
   SendAcpPromptOptions,
 } from './acpTypes';
 
@@ -239,6 +240,43 @@ export function useAcpTurnActions({
     [findSessionRecord, showToast, syncRecordState],
   );
 
+  const setSessionThoughtLevel = useCallback(
+    async (sessionId: string, thoughtLevel: string) => {
+      const cleanLevel = thoughtLevel.trim();
+      if (!cleanLevel) return;
+      const currentRec = findSessionRecord(sessionId);
+      if (currentRec?.thoughtLevelSwitchSupported === false) {
+        showToast(getDictionary().toasts.acpSessionThoughtLevelUnsupported, 'info');
+        return;
+      }
+
+      if (!isAcpTauriRuntime()) {
+        syncRecordState(sessionId, { thoughtLevel: cleanLevel });
+        return;
+      }
+
+      try {
+        const res = await invoke<AcpThoughtLevelSetResult>('acp_set_session_thought_level', {
+          args: { sessionId, thoughtLevel: cleanLevel },
+        });
+        const nextLevel =
+          res.currentThoughtLevel ??
+          (res.supported ? cleanLevel : currentRec?.thoughtLevel ?? null);
+        syncRecordState(sessionId, {
+          thoughtLevel: nextLevel,
+          thoughtLevelSwitchSupported: res.supported,
+        });
+        if (!res.supported) {
+          showToast(getDictionary().toasts.acpSessionThoughtLevelUnsupported, 'info');
+        }
+      } catch {
+        syncRecordState(sessionId, { thoughtLevelSwitchSupported: false });
+        showToast(getDictionary().toasts.acpSessionThoughtLevelUnsupported, 'info');
+      }
+    },
+    [findSessionRecord, showToast, syncRecordState],
+  );
+
   const setSessionPermissionMode = useCallback(
     async (sessionId: string, permissionMode: AcpPermissionMode) => {
       if (sessionId === ACP_DRAWER_SESSION_ID) {
@@ -340,6 +378,7 @@ export function useAcpTurnActions({
     cancelTurn,
     respondPermission,
     setSessionModel,
+    setSessionThoughtLevel,
     setSessionPermissionMode,
     runQueuedPrompt,
     removeQueuedPrompt,

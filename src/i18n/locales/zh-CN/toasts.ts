@@ -119,6 +119,7 @@ export const zhCNToasts: ToastsLocaleMessages = {
     acpSessionArchived: (title) => `已将「${title}」归档至历史会话`,
     acpSessionRestored: (title) => `已将「${title}」还原到画布`,
     acpSessionModelUnsupported: '当前助手不支持动态切换模型，已改为只读显示',
+    acpSessionThoughtLevelUnsupported: '当前助手不支持动态调整思考强度，已改为只读显示',
     acpBrowsePreviewUnsupported: '浏览器预览模式下请直接输入目录，或使用桌面端选择系统文件夹',
     cardAiCompleted: (label) => `「${label}」已完成并回填卡片`,
     cardAiFailed: (label) => `「${label}」执行失败`,

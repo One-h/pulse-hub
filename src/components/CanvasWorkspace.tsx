@@ -111,6 +111,9 @@ export const CanvasWorkspace: React.FC<CanvasWorkspaceProps> = ({
           void acpSessions.respondPermission(sid, reqId, decision)
         }
         onChangeAcpModel={(sid, modelId) => void acpSessions.setSessionModel(sid, modelId)}
+        onChangeAcpThoughtLevel={(sid, thoughtLevel) =>
+          void acpSessions.setSessionThoughtLevel(sid, thoughtLevel)
+        }
         onChangeAcpPermissionMode={(sid, mode) =>
           void acpSessions.setSessionPermissionMode(sid, mode)
         }

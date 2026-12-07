@@ -113,6 +113,7 @@ export interface ToastsLocaleMessages {
     acpSessionArchived: (title: string) => string;
     acpSessionRestored: (title: string) => string;
     acpSessionModelUnsupported: string;
+    acpSessionThoughtLevelUnsupported: string;
     acpBrowsePreviewUnsupported: string;
     cardAiCompleted: (label: string) => string;
     cardAiFailed: (label: string) => string;

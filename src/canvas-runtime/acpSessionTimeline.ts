@@ -11,6 +11,7 @@ import type {
   AcpReadTimelineMessage,
   AcpSessionCardRecord,
   AcpSessionStatus,
+  AcpThoughtLevelOption,
   AcpTimelineItem as ProtocolAcpTimelineItem,
   CanvasInfo,
   CanvasLayoutItem,
@@ -436,6 +437,9 @@ export type AcpStreamEventPayload = {
       modelId?: string;
       availableModels?: AcpModelOption[];
       modelSwitchSupported?: boolean;
+      thoughtLevel?: string | null;
+      availableThoughtLevels?: AcpThoughtLevelOption[];
+      thoughtLevelSwitchSupported?: boolean;
       permissionMode?: AcpPermissionMode;
       modeId?: string;
     }
@@ -1467,6 +1471,9 @@ export function getPreviewEngineModelPreset(engine: string): {
   defaultModelId: string;
   availableModels: AcpModelOption[];
   modelSwitchSupported: boolean;
+  defaultThoughtLevel: string | null;
+  availableThoughtLevels: AcpThoughtLevelOption[];
+  thoughtLevelSwitchSupported: boolean;
 } {
   switch (normalizeAcpEngineId(engine)) {
     case 'claude':
@@ -1478,6 +1485,14 @@ export function getPreviewEngineModelPreset(engine: string): {
           { modelId: 'claude-haiku-3-5', name: 'Claude Haiku 3.5' },
         ],
         modelSwitchSupported: true,
+        defaultThoughtLevel: 'medium',
+        availableThoughtLevels: [
+          { value: 'low', name: 'Low' },
+          { value: 'medium', name: 'Medium' },
+          { value: 'high', name: 'High' },
+          { value: 'max', name: 'Max' },
+        ],
+        thoughtLevelSwitchSupported: true,
       };
     case 'codex':
       return {
@@ -1487,6 +1502,14 @@ export function getPreviewEngineModelPreset(engine: string): {
           { modelId: 'gpt-5.4-mini', name: 'GPT-5.4 Mini' },
         ],
         modelSwitchSupported: true,
+        defaultThoughtLevel: 'medium',
+        availableThoughtLevels: [
+          { value: 'low', name: 'Low' },
+          { value: 'medium', name: 'Medium' },
+          { value: 'high', name: 'High' },
+          { value: 'xhigh', name: 'Extra High' },
+        ],
+        thoughtLevelSwitchSupported: true,
       };
     case 'opencode':
       return {
@@ -1496,6 +1519,13 @@ export function getPreviewEngineModelPreset(engine: string): {
           { modelId: 'opencode/glm-4.7-free', name: 'GLM-4.7' },
         ],
         modelSwitchSupported: true,
+        defaultThoughtLevel: 'medium',
+        availableThoughtLevels: [
+          { value: 'low', name: 'Low' },
+          { value: 'medium', name: 'Medium' },
+          { value: 'high', name: 'High' },
+        ],
+        thoughtLevelSwitchSupported: true,
       };
     case 'agy':
     default:
@@ -1503,6 +1533,9 @@ export function getPreviewEngineModelPreset(engine: string): {
         defaultModelId: 'agy-default',
         availableModels: [{ modelId: 'agy-default', name: 'AGY Default' }],
         modelSwitchSupported: false,
+        defaultThoughtLevel: null,
+        availableThoughtLevels: [],
+        thoughtLevelSwitchSupported: false,
       };
   }
 }
@@ -1513,7 +1546,7 @@ export function isDblClickInteractiveTarget(target: EventTarget | null): boolean
   if (typeof el.closest !== 'function') return false;
   return Boolean(
     el.closest(
-      'button, a, input, textarea, select, option, label, [role="button"], [role="radio"], [role="combobox"], [role="option"], [contenteditable="true"], .acp-model-readonly',
+      'button, a, input, textarea, select, option, label, [role="button"], [role="radio"], [role="combobox"], [role="option"], [contenteditable="true"], .acp-model-readonly, .acp-thought-level-readonly',
     ),
   );
 }

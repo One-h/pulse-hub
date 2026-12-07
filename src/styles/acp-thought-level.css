@@ -1,0 +1,60 @@
+/* ACP Thought Level (Thinking Intensity) Control — shared across card, focus modal & drawer */
+
+.acp-card-controls .acp-control-model-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 8px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.acp-card-controls .acp-perm-mode-segmented {
+  flex-shrink: 0;
+}
+
+.acp-thought-level-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+.acp-thought-level-select {
+  max-width: 108px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: var(--ph-radius-xs);
+  border: 1px solid var(--ph-border-strong);
+  background: var(--ph-canvas-bg);
+  color: var(--ph-text-primary);
+  font-size: 11px;
+  font-family: var(--ph-font-sans);
+  cursor: pointer;
+}
+
+.acp-card-controls.variant-focus .acp-thought-level-select,
+.acp-card-controls.variant-drawer .acp-thought-level-select {
+  max-width: 132px;
+}
+
+.acp-thought-level-select:focus {
+  outline: none;
+  border-color: var(--ph-accent);
+}
+
+.acp-thought-level-readonly {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: var(--ph-radius-xs);
+  border: 1px dashed var(--ph-border);
+  color: var(--ph-text-muted);
+  font-size: 10.5px;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

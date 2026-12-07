@@ -5,7 +5,8 @@ use super::permissions::{
 };
 use super::protocol::{
     extract_model_from_value, format_tool_detail, is_method_unsupported_error,
-    parse_models_snapshot, parse_modes_snapshot, resolve_command_path,
+    parse_models_snapshot, parse_modes_snapshot, parse_thought_level_snapshot,
+    resolve_command_path,
 };
 use super::types::{
     AcpAgentConfig, AcpClientOptions, AcpError, AcpEvent, AcpModelSetResult,
@@ -22,7 +23,7 @@ use tokio::sync::{broadcast, oneshot, Mutex};
 use tokio::task::JoinHandle;
 use tracing::{debug, info, warn};
 use uuid::Uuid;
-use widget_pkg::{AcpPermissionDecision, AcpPermissionMode};
+use widget_pkg::{AcpPermissionDecision, AcpPermissionMode, AcpThoughtLevelSetResult};
 
 type PendingMap = Arc<Mutex<HashMap<u64, oneshot::Sender<Result<Value, AcpError>>>>>;
 
@@ -337,6 +338,11 @@ impl AcpClient {
                             | "session_info_update" => {
                                 let parsed_models = parse_models_snapshot(update);
                                 let parsed_modes = parse_modes_snapshot(update);
+                                let parsed_thought = parse_thought_level_snapshot(update);
+                                let has_config_options_array = update
+                                    .get("configOptions")
+                                    .and_then(Value::as_array)
+                                    .is_some();
                                 let fallback_model = extract_model_from_value(update);
                                 if let Some(ref detected_model) = parsed_models
                                     .as_ref()
@@ -354,17 +360,38 @@ impl AcpClient {
                                             }
                                         })
                                         .unwrap_or(false);
-                                    if changed && parsed_models.is_none() && parsed_modes.is_none()
+                                    if changed
+                                        && parsed_models.is_none()
+                                        && parsed_modes.is_none()
+                                        && parsed_thought.is_none()
                                     {
                                         let _ = reader_events.send(AcpEvent::ModelUpdated {
                                             model: detected_model.clone(),
                                         });
                                     }
                                 }
-                                if parsed_models.is_some() || parsed_modes.is_some() {
+                                let had_thought_caps = reader_caps
+                                    .lock()
+                                    .map(|c| {
+                                        !c.available_thought_levels.is_empty()
+                                            || c.thought_level_config_id.is_some()
+                                            || c.current_thought_level.is_some()
+                                    })
+                                    .unwrap_or(false);
+                                let thought_cleared = parsed_thought.is_none()
+                                    && has_config_options_array
+                                    && had_thought_caps;
+                                if parsed_models.is_some()
+                                    || parsed_modes.is_some()
+                                    || parsed_thought.is_some()
+                                    || thought_cleared
+                                {
                                     let mut emit_models = Vec::new();
                                     let mut emit_model_id = None;
                                     let mut emit_switch_supported = None;
+                                    let mut emit_thought_level = None;
+                                    let mut emit_thought_levels = None;
+                                    let mut emit_thought_supported = None;
                                     let mut emit_mode_id = None;
                                     let mut emit_perm_mode = None;
                                     let mut emit_remote_id = None;
@@ -400,6 +427,32 @@ impl AcpClient {
                                                 caps.mode_config_id = Some(cid);
                                             }
                                         }
+                                        if let Some(tl) = parsed_thought {
+                                            if let Some(cur) = tl.current_thought_level {
+                                                caps.current_thought_level = Some(cur);
+                                            }
+                                            if let Some(avail) = tl.available_thought_levels {
+                                                caps.available_thought_levels = avail;
+                                            }
+                                            if let Some(cid) = tl.thought_level_config_id {
+                                                caps.thought_level_config_id = Some(cid);
+                                            }
+                                            emit_thought_level = caps.current_thought_level.clone();
+                                            emit_thought_levels =
+                                                Some(caps.available_thought_levels.clone());
+                                            emit_thought_supported = Some(
+                                                !caps.available_thought_levels.is_empty()
+                                                    && (caps.thought_level_config_id.is_some()
+                                                        || caps.available_thought_levels.len() > 1),
+                                            );
+                                        } else if thought_cleared {
+                                            caps.current_thought_level = None;
+                                            caps.available_thought_levels.clear();
+                                            caps.thought_level_config_id = None;
+                                            emit_thought_level = None;
+                                            emit_thought_levels = Some(Vec::new());
+                                            emit_thought_supported = Some(false);
+                                        }
                                         if !caps.remote_session_id.is_empty() {
                                             emit_remote_id = Some(caps.remote_session_id.clone());
                                         }
@@ -418,6 +471,9 @@ impl AcpClient {
                                         model_id: emit_model_id,
                                         available_models: emit_models,
                                         model_switch_supported: emit_switch_supported,
+                                        thought_level: emit_thought_level,
+                                        available_thought_levels: emit_thought_levels,
+                                        thought_level_switch_supported: emit_thought_supported,
                                         permission_mode: emit_perm_mode,
                                         mode_id: emit_mode_id,
                                     });
@@ -525,19 +581,17 @@ impl AcpClient {
             .unwrap_or_default()
     }
 
-    fn record_session_response(&self, sid: &str, result: &Value) -> AcpSessionCapabilitiesSnapshot {
-        if let Ok(mut guard) = self.session_id.lock() {
-            *guard = Some(sid.to_string());
-        }
+    fn apply_capabilities_payload(&self, result: &Value) -> AcpSessionCapabilitiesSnapshot {
         let parsed_models = parse_models_snapshot(result);
         let parsed_modes = parse_modes_snapshot(result);
+        let parsed_thought = parse_thought_level_snapshot(result);
+        let has_config_options_array = result
+            .get("configOptions")
+            .and_then(Value::as_array)
+            .is_some();
         let fallback_model = extract_model_from_value(result);
-        let mut snapshot = AcpSessionCapabilitiesSnapshot {
-            remote_session_id: sid.to_string(),
-            ..AcpSessionCapabilitiesSnapshot::default()
-        };
+        let mut snapshot = AcpSessionCapabilitiesSnapshot::default();
         if let Ok(mut caps) = self.capabilities.lock() {
-            caps.remote_session_id = sid.to_string();
             if let Some(ms) = parsed_models {
                 if let Some(cur) = ms.current_model_id {
                     caps.current_model_id = Some(cur);
@@ -563,6 +617,21 @@ impl AcpClient {
                     caps.mode_config_id = Some(cid);
                 }
             }
+            if let Some(tl) = parsed_thought {
+                if let Some(cur) = tl.current_thought_level {
+                    caps.current_thought_level = Some(cur);
+                }
+                if let Some(avail) = tl.available_thought_levels {
+                    caps.available_thought_levels = avail;
+                }
+                if let Some(cid) = tl.thought_level_config_id {
+                    caps.thought_level_config_id = Some(cid);
+                }
+            } else if has_config_options_array {
+                caps.current_thought_level = None;
+                caps.available_thought_levels.clear();
+                caps.thought_level_config_id = None;
+            }
             snapshot = caps.clone();
         }
         if let Some(ref cur_model) = snapshot.current_model_id {
@@ -571,6 +640,16 @@ impl AcpClient {
             }
         }
         snapshot
+    }
+
+    fn record_session_response(&self, sid: &str, result: &Value) -> AcpSessionCapabilitiesSnapshot {
+        if let Ok(mut guard) = self.session_id.lock() {
+            *guard = Some(sid.to_string());
+        }
+        if let Ok(mut caps) = self.capabilities.lock() {
+            caps.remote_session_id = sid.to_string();
+        }
+        self.apply_capabilities_payload(result)
     }
 
     pub async fn start_session_with_snapshot(
@@ -641,7 +720,8 @@ impl AcpClient {
             )
             .await
         {
-            Ok(_) => {
+            Ok(res_val) => {
+                self.apply_capabilities_payload(&res_val);
                 if let Ok(mut guard) = self.capabilities.lock() {
                     guard.current_model_id = Some(clean_model.to_string());
                 }
@@ -668,7 +748,8 @@ impl AcpClient {
                         )
                         .await
                     {
-                        Ok(_) => {
+                        Ok(res_val) => {
+                            self.apply_capabilities_payload(&res_val);
                             if let Ok(mut guard) = self.capabilities.lock() {
                                 guard.current_model_id = Some(clean_model.to_string());
                             }
@@ -693,6 +774,68 @@ impl AcpClient {
                     message: Some(err.to_string()),
                 })
             }
+            Err(err) => Err(err),
+        }
+    }
+
+    pub async fn set_thought_level(
+        &self,
+        thought_level: &str,
+    ) -> Result<AcpThoughtLevelSetResult, AcpError> {
+        let clean_level = thought_level.trim();
+        if clean_level.is_empty() {
+            return Err(AcpError::Rpc("thoughtLevel must not be empty".into()));
+        }
+        let sid = self
+            .remote_session_id()
+            .ok_or_else(|| AcpError::Rpc("session not started".into()))?;
+        let caps = self.capabilities_snapshot();
+        let config_id = match caps.thought_level_config_id.clone() {
+            Some(cid) => cid,
+            None if !caps.available_thought_levels.is_empty() => "thought_level".to_string(),
+            None => {
+                return Ok(AcpThoughtLevelSetResult {
+                    supported: false,
+                    applied_live: false,
+                    current_thought_level: caps.current_thought_level,
+                    message: Some("thought level option is not advertised by this session".into()),
+                });
+            }
+        };
+
+        match self
+            .call(
+                "session/set_config_option",
+                json!({
+                    "sessionId": sid,
+                    "configId": config_id,
+                    "value": clean_level
+                }),
+            )
+            .await
+        {
+            Ok(res_val) => {
+                let parsed_resp = parse_thought_level_snapshot(&res_val);
+                let _ = self.apply_capabilities_payload(&res_val);
+                let final_level = parsed_resp
+                    .and_then(|s| s.current_thought_level)
+                    .unwrap_or_else(|| clean_level.to_string());
+                if let Ok(mut guard) = self.capabilities.lock() {
+                    guard.current_thought_level = Some(final_level.clone());
+                }
+                Ok(AcpThoughtLevelSetResult {
+                    supported: true,
+                    applied_live: true,
+                    current_thought_level: Some(final_level),
+                    message: None,
+                })
+            }
+            Err(err) if is_method_unsupported_error(&err) => Ok(AcpThoughtLevelSetResult {
+                supported: false,
+                applied_live: false,
+                current_thought_level: caps.current_thought_level,
+                message: Some(err.to_string()),
+            }),
             Err(err) => Err(err),
         }
     }

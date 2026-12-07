@@ -134,6 +134,7 @@ interface HybridCanvasProps {
     decision: AcpPermissionDecision,
   ) => void | Promise<void>;
   onChangeAcpModel?: (sessionId: string, modelId: string) => void | Promise<void>;
+  onChangeAcpThoughtLevel?: (sessionId: string, thoughtLevel: string) => void | Promise<void>;
   onChangeAcpPermissionMode?: (
     sessionId: string,
     mode: AcpPermissionMode,
@@ -204,6 +205,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   onCancelAcpTurn,
   onRespondAcpPermission,
   onChangeAcpModel,
+  onChangeAcpThoughtLevel,
   onChangeAcpPermissionMode,
   onRunAcpQueuedPrompt,
   onRemoveAcpQueuedPrompt,
@@ -697,6 +699,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
         onRespondAcpPermission?.(sid, reqId, decision)
       }
       onChangeModel={(sid, modelId) => onChangeAcpModel?.(sid, modelId)}
+      onChangeThoughtLevel={(sid, level) => onChangeAcpThoughtLevel?.(sid, level)}
       onChangePermissionMode={(sid, mode) => onChangeAcpPermissionMode?.(sid, mode)}
       onRunQueuedPrompt={(sid, idx) => onRunAcpQueuedPrompt?.(sid, idx)}
       onRemoveQueuedPrompt={(sid, idx) => onRemoveAcpQueuedPrompt?.(sid, idx)}

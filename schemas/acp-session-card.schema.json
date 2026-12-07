@@ -36,6 +36,12 @@
         "$ref": "#/definitions/AcpModelOption"
       }
     },
+    "availableThoughtLevels": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/AcpThoughtLevelOption"
+      }
+    },
     "canvasId": {
       "default": "default",
       "type": "string"
@@ -124,6 +130,16 @@
         "string",
         "null"
       ]
+    },
+    "thoughtLevel": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "thoughtLevelSwitchSupported": {
+      "default": false,
+      "type": "boolean"
     },
     "timeline": {
       "type": "array",
@@ -228,6 +244,27 @@
         "done",
         "error"
       ]
+    },
+    "AcpThoughtLevelOption": {
+      "type": "object",
+      "required": [
+        "name",
+        "value"
+      ],
+      "properties": {
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      }
     },
     "AcpTimelineItem": {
       "oneOf": [
