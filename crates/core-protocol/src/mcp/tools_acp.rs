@@ -25,6 +25,7 @@ impl McpServer {
                     "engine": { "type": "string", "enum": ["claude", "codex", "agy", "opencode"], "description": "Optional ACP engine ID (defaults to an installed local engine, or 'claude')" },
                     "cwd": { "type": "string", "description": "Existing local working directory for the session" },
                     "initialPrompt": { "type": "string", "description": "Optional initial prompt to start running immediately (non-blocking)" },
+                    "systemPrompt": { "type": "string", "description": "Optional persistent system prompt merged with platform default context on the first turn (and after session reset/reopen)" },
                     "permissionMode": { "type": "string", "enum": ["ask", "auto_allow", "plan"], "description": "Optional permission mode ('ask' | 'auto_allow' | 'plan')" },
                     "model": { "type": "string", "description": "Optional model identifier" },
                     "parentSessionId": { "type": "string", "description": "Optional parent/caller session ID for timeline dispatch attribution" }
@@ -198,6 +199,13 @@ impl McpServer {
             .filter(|s| !s.is_empty())
             .map(ToString::to_string);
 
+        let system_prompt = args
+            .get("systemPrompt")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string);
+
         let parent_session_id = args
             .get("parentSessionId")
             .and_then(Value::as_str)
@@ -218,6 +226,7 @@ impl McpServer {
                 engine,
                 cwd,
                 initial_prompt,
+                system_prompt,
                 permission_mode,
                 model,
                 parent_session_id,

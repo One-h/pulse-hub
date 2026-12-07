@@ -457,18 +457,20 @@ Pulse Hub 维护全画布 ACP 多会话卡片（及活跃使用中的侧边抽�
    - 返回（`AcpReadResult`）：包含会话元数据（`sessionId`, `canvasId`, `canvasName`, `isCurrentCanvas`, `title`, `engine`, `model`, `cwd`, `remoteSessionId`, `status`, `lastError`, `archived`）、全部未决权限请求 `pendingPermissions[]` 以及最近 `limit` 条按时间正序排列的统一时间线消息 `messages[]`（`user` / `assistant` / `thought` / `tool` / `permission` / `error`）。
    - **两级工具详略控制**：`includeToolCalls: false`（默认）时，`tool` 消息仅返回单行 `summary`（如 `[execute] Run git diff (completed) — ...`），节省上下文 Token；`includeToolCalls: true` 时额外展开二次脱敏后的完整 `input`、`output`、`detail` 与 `locations`。
 
-3. **轻量坐标上下文注入**：
-   - 侧边 Agent 抽屉与画布 ACP 卡片发往子进程的 Wire Prompt 会轻量附带 `[Pulse Hub ...]` 坐标头（`activeCanvasId`、`canvasId`、`sessionId` 及 `acp.list` / `acp.read` 提示），同时将用户原始输入作为 `displayText` 独立持久化，保证 UI 时间线展示及 `acp.list` / `acp.read` 摘要纯净无噪声。
+3. **极简平台上下文与 `systemPrompt` 首轮注入**：
+   - 无论是 `acp.spawn` 还是手动新建画布 ACP 会话卡片，在向新会话发送首轮消息（及重置清空 / 重开新轮次且未通过 `session/load` 恢复时的首条消息）时，底座自动注入严格 **≤ 3 行**的极简平台默认上下文前缀 `[Pulse Hub Context]`（仅传递 `canvasId` / `activeCanvasId` / `sessionId` 坐标及一句核心 MCP 协作提示：`acp.list` / `acp.read` / `acp.spawn` / `acp.send` / `canvas.context` / `ui.ask`），并在存在持久化 `systemPrompt` 时自动合并下发 `[System Prompt]` 段，避免在后续轮次重复消耗 Token。
+   - 用户原始输入作为 `displayText` 独立持久化，且前端时间线气泡、队列展示及 `acp.list` / `acp.read` 摘要均通过 `strip_injected_acp_prompt_context` / `stripInjectedAcpPromptContext` 自动剥离注入的系统与上下文前缀，保证界面展示纯净无噪声。
 
 ### 3.5 通用 ACP 会话控制原语与平台并发护栏（`acp.spawn` / `acp.send` / `acp.cancel`）
 
 Pulse Hub 平台层遵循 [架构边界红线](./architecture.md#2-平台与-agent-能力边界platform-vs-agent-boundary)，仅提供与具体业务无关的通用会话控制与安全护栏能力：
 
 1. **`acp.spawn`（自动落位新建并启动会话卡片）**：
-   - 输入参数：`{ canvasId?, title, engine?, cwd, initialPrompt?, permissionMode?, model?, parentSessionId? }`。
+   - 输入参数：`{ canvasId?, title, engine?, cwd, initialPrompt?, systemPrompt?, permissionMode?, model?, parentSessionId? }`。
      - `canvasId` 省略时默认使用 `DesktopSettings.activeCanvasId`（回退 `"default"`）；
      - `engine` 支持 `"claude"` / `"codex"` / `"agy"` / `"opencode"`（省略时优先选择本机已检测到的引擎，默认 `"claude"`）；
      - `cwd` 必须为本机已存在的目录；
+     - `systemPrompt` 可选持久化系统提示词，写入会话模型（`AcpSessionCardRecord.systemPrompt` 与 SQLite `acp_sessions.system_prompt`），首次发消息及重置/重开新轮次首条消息时自动与 ≤ 3 行平台默认上下文合并下发，不会污染时间线用户气泡；
      - `permissionMode` 支持 `"ask"`（默认交互审批）/ `"auto_allow"` / `"plan"`。
    - 自动避让排布：结合目标画布上所有可见 Widget 卡片外框几何（`renderedBox`，含 30px 标题栏、40px 操作栏与 2px 边框）与已有 ACP 会话卡片几何，按 `canvasGeometry`（`safeOriginX = 60`、`safeOriginY = 80`、`recommendedGap = 24`、`gridSnap = 20`）寻找不遮挡的合理空位建卡。
    - 返回：`{ sessionId, canvasId, status, layout }`（其中 `layout` 含 `x`、`y`、`w`、`h`、`visible`、`zIndex` 与外框 `renderedBox`）。若提供 `initialPrompt`，将在后台非阻塞启动首轮执行并写入统一时间线与派发来源（若提供 `parentSessionId` 则标注「由会话 X 派发」），同时通过 `hub.acp.updated` 实时同步前端画布。

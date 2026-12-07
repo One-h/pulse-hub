@@ -206,6 +206,10 @@ impl AcpSessionPool {
         session_id: &str,
         timeline: Vec<AcpTimelineItem>,
     ) -> Result<(), AcpError> {
+        if timeline.is_empty() {
+            self.reset_session(session_id).await?;
+            return Ok(());
+        }
         let bounded: Vec<AcpTimelineItem> = if timeline.len() > MAX_TIMELINE_ITEMS {
             timeline[timeline.len() - MAX_TIMELINE_ITEMS..].to_vec()
         } else {
@@ -220,6 +224,25 @@ impl AcpSessionPool {
             self.bus
                 .store()
                 .update_acp_session_timeline(session_id, &bounded, EventBus::now_ms());
+        Ok(())
+    }
+
+    /// Clear conversation timeline and remote session binding so the next message starts
+    /// a fresh round while preserving persisted session configuration such as `system_prompt`.
+    pub async fn reset_session(&self, session_id: &str) -> Result<(), AcpError> {
+        let _ = self.disconnect_session(session_id).await?;
+        let now = EventBus::now_ms();
+        if let Some(sess) = self.sessions.lock().await.get(session_id).cloned() {
+            if let Ok(mut g) = sess.timeline.lock() {
+                g.clear();
+            }
+            if let Ok(mut g) = sess.remote_session_id.lock() {
+                *g = None;
+            }
+            sess.needs_context_bootstrap.store(false, Ordering::SeqCst);
+            sess.needs_prompt_context.store(true, Ordering::SeqCst);
+        }
+        self.bus.acp_state().reset_session_timeline(session_id, now);
         Ok(())
     }
 

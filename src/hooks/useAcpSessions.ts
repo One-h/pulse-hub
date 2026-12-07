@@ -90,6 +90,7 @@ export interface CreateAcpSessionCardInput {
   cwd: string;
   title?: string;
   canvasId?: string;
+  systemPrompt?: string | null;
   modelId?: string;
   permissionMode?: AcpPermissionMode;
 }
@@ -235,6 +236,7 @@ export function useAcpSessions({
           | 'permissionMode'
           | 'archived'
           | 'remoteSessionId'
+          | 'systemPrompt'
         >
       >,
     ) => {
@@ -422,6 +424,22 @@ export function useAcpSessions({
     [clearPreviewTimers],
   );
 
+  const buildCardWirePrompt = useCallback((sessionId: string, cleanText: string): string => {
+    const rec = sessionsRef.current.find((s) => s.sessionId === sessionId);
+    const runtimeItems = runtimeRef.current[sessionId]?.items ?? rec?.timeline ?? [];
+    const hasPriorUserTurn = runtimeItems.some((item) => item.kind === 'user');
+    if (hasPriorUserTurn) {
+      return cleanText;
+    }
+    return buildAcpSessionCardPrompt(cleanText, {
+      activeCanvasId: activeCanvasIdRef.current,
+      canvasId: rec?.canvasId ?? activeCanvasIdRef.current,
+      activeCanvasName: activeCanvasNameRef.current,
+      sessionId,
+      systemPrompt: rec?.systemPrompt ?? null,
+    });
+  }, []);
+
   const dispatchBackendPromptRef = useRef<
     (
       sessionId: string,
@@ -510,17 +528,11 @@ export function useAcpSessions({
       });
 
       if (queuedToRun) {
-        const rec = sessionsRef.current.find((s) => s.sessionId === sid);
-        const wirePrompt = buildAcpSessionCardPrompt(queuedToRun, {
-          activeCanvasId: activeCanvasIdRef.current,
-          canvasId: rec?.canvasId ?? activeCanvasIdRef.current,
-          activeCanvasName: activeCanvasNameRef.current,
-          sessionId: sid,
-        });
+        const wirePrompt = buildCardWirePrompt(sid, queuedToRun);
         void dispatchBackendPromptRef.current(sid, wirePrompt, queuedToRun, handleStreamEvent);
       }
     },
-    [syncRecordState],
+    [buildCardWirePrompt, syncRecordState],
   );
 
   dispatchBackendPromptRef.current = async (
@@ -709,6 +721,7 @@ export function useAcpSessions({
         targetCanvasId,
       );
 
+      const systemPrompt = input.systemPrompt?.trim() || null;
       setCreatingSession(true);
       try {
         let created: AcpSessionCardRecord;
@@ -721,6 +734,7 @@ export function useAcpSessions({
               command: matchedAgent?.command ?? null,
               args: matchedAgent?.args ?? [],
               cwd,
+              systemPrompt,
               modelId: input.modelId ?? null,
               permissionMode: input.permissionMode ?? 'ask',
               x: slot.x,
@@ -745,6 +759,7 @@ export function useAcpSessions({
             cwd,
             remoteSessionId: null,
             model: initialModelId,
+            systemPrompt,
             archived: false,
             x: slot.x,
             y: slot.y,
@@ -814,13 +829,7 @@ export function useAcpSessions({
       if (!clean) return;
       if (isTauriRuntime()) {
         suppressAutoQueueRef.current.delete(sessionId);
-        const rec = sessionsRef.current.find((s) => s.sessionId === sessionId);
-        const wirePrompt = buildAcpSessionCardPrompt(clean, {
-          activeCanvasId: activeCanvasIdRef.current,
-          canvasId: rec?.canvasId ?? activeCanvasIdRef.current,
-          activeCanvasName: activeCanvasNameRef.current,
-          sessionId,
-        });
+        const wirePrompt = buildCardWirePrompt(sessionId, clean);
         await dispatchBackendPromptRef.current(sessionId, wirePrompt, clean, handleStreamEvent);
         return;
       }
@@ -833,6 +842,7 @@ export function useAcpSessions({
         return;
       }
 
+      const wirePrompt = buildCardWirePrompt(sessionId, clean);
       suppressAutoQueueRef.current.delete(sessionId);
       const nextState = appendUserPrompt(cur, clean, Date.now(), sourceLabel);
       const nextMap = { ...runtimeRef.current, [sessionId]: nextState };
@@ -844,16 +854,9 @@ export function useAcpSessions({
         ...(isTauriRuntime() ? {} : { timeline: nextState.items }),
       });
 
-      const rec = sessionsRef.current.find((s) => s.sessionId === sessionId);
-      const wirePrompt = buildAcpSessionCardPrompt(clean, {
-        activeCanvasId: activeCanvasIdRef.current,
-        canvasId: rec?.canvasId ?? activeCanvasIdRef.current,
-        activeCanvasName: activeCanvasNameRef.current,
-        sessionId,
-      });
       await dispatchBackendPromptRef.current(sessionId, wirePrompt, clean, handleStreamEvent);
     },
-    [handleStreamEvent, syncRecordState],
+    [buildCardWirePrompt, handleStreamEvent, syncRecordState],
   );
 
   const sendRoutedPrompt = useCallback(
@@ -1137,6 +1140,7 @@ export function useAcpSessions({
       const targetText = cur.queuedPrompts[index];
       if (!targetText) return;
       const targetSource = cur.queuedPromptSources?.[index] ?? null;
+      const wirePrompt = buildCardWirePrompt(sessionId, targetText);
       suppressAutoQueueRef.current.delete(sessionId);
       const nextState = appendUserPrompt(dequeuePromptAt(cur, index), targetText, Date.now(), {
         source: targetSource,
@@ -1149,16 +1153,9 @@ export function useAcpSessions({
         lastError: null,
         ...(isTauriRuntime() ? {} : { timeline: nextState.items }),
       });
-      const rec = sessionsRef.current.find((s) => s.sessionId === sessionId);
-      const wirePrompt = buildAcpSessionCardPrompt(targetText, {
-        activeCanvasId: activeCanvasIdRef.current,
-        canvasId: rec?.canvasId ?? activeCanvasIdRef.current,
-        activeCanvasName: activeCanvasNameRef.current,
-        sessionId,
-      });
       await dispatchBackendPromptRef.current(sessionId, wirePrompt, targetText, handleStreamEvent);
     },
-    [handleStreamEvent, syncRecordState],
+    [buildCardWirePrompt, handleStreamEvent, syncRecordState],
   );
 
   const removeQueuedPrompt = useCallback(

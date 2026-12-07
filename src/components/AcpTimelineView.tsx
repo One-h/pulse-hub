@@ -16,6 +16,7 @@ import {
 import { useAcpTimelineScroll } from '../hooks/useAcpTimelineScroll';
 import { getDictionary, useI18n } from '../i18n';
 import { useDeveloperMode } from '../theme/developerMode';
+import { stripInjectedAcpPromptContext } from '../theme/agentConfig';
 import { AcpTimelineBlock, AcpTimelineHistoryList } from './AcpTimelineBlock';
 import { InfoTip } from './ui/InfoTip';
 
@@ -322,10 +323,11 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
           {runtime.queuedPrompts.length > 0 && (
             <div className="acp-queue-list" aria-label={s.queueAria}>
               {runtime.queuedPrompts.map((queued, idx) => {
+                const cleanQueued = stripInjectedAcpPromptContext(queued);
                 const queuedSource = runtime.queuedPromptSources?.[idx] ?? null;
                 const queuedSourceLabel = formatDispatchSourceLabel(queuedSource, resolvedLocale);
                 return (
-                  <div key={`${idx}-${queued.slice(0, 12)}`} className="acp-queue-item">
+                  <div key={`${idx}-${cleanQueued.slice(0, 12)}`} className="acp-queue-item">
                     <span className="acp-queue-tag">{s.queueTag(idx + 1)}</span>
                     {queuedSourceLabel && (
                       <span
@@ -336,8 +338,8 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
                         {queuedSourceLabel}
                       </span>
                     )}
-                    <span className="acp-queue-text" title={queued}>
-                      {queued}
+                    <span className="acp-queue-text" title={cleanQueued}>
+                      {cleanQueued}
                     </span>
                     {!isRunning && onRunQueuedPrompt && (
                       <button

@@ -1,4 +1,4 @@
-use super::super::prompts::build_restored_context_prompt;
+use super::super::prompts::{build_acp_initial_wire_prompt, build_restored_context_prompt};
 use super::super::types::{
     timeline_entry_to_snapshot_record, AcpCancelOutcome, AcpError, AcpEvent, AcpQueuedPromptItem,
     AcpSendOutcome, AcpSessionTimelineSnapshot,
@@ -466,25 +466,60 @@ impl AcpSessionPool {
             true,
         );
 
-        let actual_prompt = if session
+        let inject_prompt_context = session.needs_prompt_context.swap(false, Ordering::SeqCst);
+        let inject_resumed_history = session
             .needs_context_bootstrap
-            .swap(false, Ordering::SeqCst)
-        {
+            .swap(false, Ordering::SeqCst);
+        let clean_curr = strip_injected_acp_prompt_context(text);
+        let prior_opt = if inject_resumed_history {
             let mut prior = session.timeline_snapshot();
-            let clean_curr = strip_injected_acp_prompt_context(text);
             if matches!(
                 prior.last(),
-                Some(AcpTimelineItem::User { text: last_txt, .. }) if last_txt.trim() == clean_curr
+                Some(AcpTimelineItem::User { text: last_txt, .. })
+                    if strip_injected_acp_prompt_context(last_txt).trim() == clean_curr
             ) {
                 prior.pop();
             }
-            if prior.is_empty() {
-                text.to_string()
-            } else {
-                build_restored_context_prompt(&prior, text)
-            }
+            (!prior.is_empty()).then_some(prior)
         } else {
-            text.to_string()
+            None
+        };
+        let actual_prompt = if text
+            .trim_start()
+            .starts_with("[Pulse Hub Target Widget Context]")
+        {
+            match prior_opt {
+                Some(prior) => build_restored_context_prompt(&prior, text),
+                None => text.to_string(),
+            }
+        } else if inject_prompt_context {
+            let canvas_id = self
+                .bus
+                .acp_state()
+                .get_live_session(&session.session_id)
+                .map(|m| m.canvas_id)
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or_else(|| session.snapshot_canvas_id());
+            let active_canvas_id = self
+                .bus
+                .store()
+                .load_desktop_settings()
+                .ok()
+                .map(|s| s.active_canvas_id)
+                .filter(|s| !s.trim().is_empty());
+            let system_prompt = session.snapshot_system_prompt();
+            build_acp_initial_wire_prompt(
+                &canvas_id,
+                active_canvas_id.as_deref(),
+                &session.session_id,
+                system_prompt.as_deref(),
+                prior_opt.as_deref(),
+                &clean_curr,
+            )
+        } else if let Some(prior) = prior_opt {
+            build_restored_context_prompt(&prior, &clean_curr)
+        } else {
+            clean_curr
         };
 
         let prompt_fut = client.prompt(&actual_prompt);

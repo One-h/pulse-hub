@@ -29,6 +29,10 @@ fn mcp_registers_acp_control_tools() {
         .expect("required");
     assert!(spawn_req.contains(&json!("title")));
     assert!(spawn_req.contains(&json!("cwd")));
+    assert_eq!(
+        spawn["inputSchema"]["properties"]["systemPrompt"]["type"],
+        json!("string")
+    );
 
     let send = by_name.get("acp.send").expect("acp.send registered");
     let send_req = send["inputSchema"]["required"]
@@ -188,6 +192,7 @@ async fn mcp_acp_spawn_places_cards_without_overlap_and_validates_inputs() {
                     "title": "Worker Agent",
                     "engine": "codex",
                     "cwd": cwd_str,
+                    "systemPrompt": "Monitor CI pipelines.\nSummarize failures concisely.",
                     "parentSessionId": sid1
                 }
             }),
@@ -229,6 +234,11 @@ async fn mcp_acp_spawn_places_cards_without_overlap_and_validates_inputs() {
         .expect("get2")
         .expect("some2");
     assert_eq!(saved2.parent_session_id.as_deref(), Some(sid1.as_str()));
+    assert_eq!(
+        saved2.system_prompt.as_deref(),
+        Some("Monitor CI pipelines.\nSummarize failures concisely.")
+    );
+    assert_eq!(saved1.system_prompt, None);
 
     let mut saw_acp_updated = false;
     while let Ok(Ok(evt)) = tokio::time::timeout(Duration::from_millis(100), bus_rx.recv()).await {
@@ -448,6 +458,7 @@ async fn mcp_acp_list_prioritizes_active_canvas_and_filters_sessions() {
         cwd: "/workspace/default".into(),
         remote_session_id: Some("remote-claude-1".into()),
         model: Some("claude-sonnet-4".into()),
+        system_prompt: None,
         parent_session_id: None,
         model_id: Some("claude-sonnet-4".into()),
         available_models: Vec::new(),
@@ -478,6 +489,7 @@ async fn mcp_acp_list_prioritizes_active_canvas_and_filters_sessions() {
         cwd: "/workspace/api".into(),
         remote_session_id: Some("remote-codex-1".into()),
         model: Some("gpt-5-codex".into()),
+        system_prompt: None,
         parent_session_id: None,
         model_id: Some("gpt-5-codex".into()),
         available_models: Vec::new(),
@@ -508,6 +520,7 @@ async fn mcp_acp_list_prioritizes_active_canvas_and_filters_sessions() {
         cwd: "/workspace/auth".into(),
         remote_session_id: Some("remote-oc-1".into()),
         model: Some("deepseek-r1".into()),
+        system_prompt: None,
         parent_session_id: None,
         model_id: Some("deepseek-r1".into()),
         available_models: Vec::new(),
@@ -538,6 +551,7 @@ async fn mcp_acp_list_prioritizes_active_canvas_and_filters_sessions() {
         cwd: "/workspace/old".into(),
         remote_session_id: None,
         model: None,
+        system_prompt: None,
         parent_session_id: None,
         model_id: None,
         available_models: Vec::new(),
@@ -568,6 +582,7 @@ async fn mcp_acp_list_prioritizes_active_canvas_and_filters_sessions() {
         cwd: "/workspace/mobile".into(),
         remote_session_id: None,
         model: None,
+        system_prompt: None,
         parent_session_id: None,
         model_id: None,
         available_models: Vec::new(),
@@ -779,6 +794,7 @@ async fn mcp_acp_read_returns_summary_vs_expanded_tools_and_permissions() {
             cwd: "/workspace/ui".into(),
             remote_session_id: Some("remote-99".into()),
             model: Some("gpt-5-codex".into()),
+            system_prompt: None,
             parent_session_id: None,
             model_id: Some("gpt-5-codex".into()),
             available_models: Vec::new(),
@@ -820,8 +836,11 @@ async fn mcp_acp_read_returns_summary_vs_expanded_tools_and_permissions() {
         updated_at: 1000,
     });
 
-    bus.acp_state()
-        .append_user_prompt("sess-read", "Inspect git diff", 2000);
+    bus.acp_state().append_user_prompt(
+        "sess-read",
+        "[Pulse Hub Context]\ncanvasId: canvas-a | activeCanvasId: canvas-a | sessionId: sess-read\nMCP tools: acp.list, acp.read, acp.spawn, acp.send, canvas.context, ui.ask.\n\n[System Prompt]\nAlways check git diff first.\n\nUser request: Inspect git diff",
+        2000,
+    );
     bus.acp_state()
         .append_thought_chunk("sess-read", "Checking changed files", 2100);
     bus.acp_state().record_tool_call(
@@ -894,6 +913,8 @@ async fn mcp_acp_read_returns_summary_vs_expanded_tools_and_permissions() {
     assert_eq!(perms[0]["requestId"], "perm-write-1");
     let msgs = compact["messages"].as_array().expect("messages");
     assert_eq!(msgs.len(), 5);
+    assert_eq!(msgs[0]["kind"], "user");
+    assert_eq!(msgs[0]["text"], "Inspect git diff");
     assert_eq!(msgs[2]["kind"], "tool");
     assert!(msgs[2]["summary"]
         .as_str()

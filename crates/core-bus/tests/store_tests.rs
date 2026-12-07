@@ -487,6 +487,7 @@ fn acp_session_cards_persist_per_canvas_and_clean_on_canvas_delete() {
         cwd: "/tmp/pulse-hub".into(),
         remote_session_id: None,
         model: Some("claude-sonnet-4-5".into()),
+        system_prompt: None,
         parent_session_id: None,
         archived: false,
         x: 60.0,
@@ -517,6 +518,7 @@ fn acp_session_cards_persist_per_canvas_and_clean_on_canvas_delete() {
         cwd: "/tmp/api".into(),
         remote_session_id: Some("remote-codex-1".into()),
         model: Some("gpt-5-codex".into()),
+        system_prompt: Some("Watch build logs carefully.".into()),
         parent_session_id: Some("acp-a".into()),
         archived: false,
         x: 120.0,
@@ -718,6 +720,42 @@ fn migrates_legacy_acp_sessions_and_persists_archive_restore_and_recent_cwds() {
     assert_eq!(loaded.permission_mode, AcpPermissionMode::Ask);
     assert!(loaded.model_switch_supported);
     assert!(loaded.timeline.is_empty());
+    assert_eq!(loaded.system_prompt, None);
+
+    // Persisting system_prompt survives SQLite reopen, archive, and restore
+    let mut with_sys = loaded.clone();
+    with_sys.session_id = "with-sys-1".into();
+    with_sys.system_prompt = Some("Role: Nightly sentinel.\nKeep reports concise.".into());
+    store
+        .upsert_acp_session(&with_sys)
+        .expect("upsert with system_prompt");
+    drop(store);
+
+    let store = StateStore::open_file(&db_path).expect("reopen migrated store");
+    let reloaded_sys = store
+        .get_acp_session("with-sys-1")
+        .expect("get with-sys-1")
+        .expect("with-sys-1 exists");
+    assert_eq!(
+        reloaded_sys.system_prompt.as_deref(),
+        Some("Role: Nightly sentinel.\nKeep reports concise.")
+    );
+    let archived_sys = store
+        .archive_acp_session("with-sys-1", None, 250)
+        .expect("archive with-sys-1")
+        .expect("archived with-sys-1");
+    assert_eq!(
+        archived_sys.system_prompt.as_deref(),
+        Some("Role: Nightly sentinel.\nKeep reports concise.")
+    );
+    let restored_sys = store
+        .restore_acp_session("with-sys-1", None, 260)
+        .expect("restore with-sys-1")
+        .expect("restored with-sys-1");
+    assert_eq!(
+        restored_sys.system_prompt.as_deref(),
+        Some("Role: Nightly sentinel.\nKeep reports concise.")
+    );
 
     let models = vec![AcpModelOption {
         model_id: "sonnet-4".into(),

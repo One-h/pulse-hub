@@ -953,7 +953,12 @@ export function groupTimelineItems(
       continue;
     }
 
-    blocks.push(cur);
+    if (cur.kind === 'user') {
+      const cleanText = stripInjectedAcpPromptContext(cur.text);
+      blocks.push(cleanText === cur.text ? cur : { ...cur, text: cleanText });
+    } else {
+      blocks.push(cur);
+    }
     i += 1;
   }
 

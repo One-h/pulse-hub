@@ -39,6 +39,7 @@ impl StateStore {
             cwd: r.get(6)?,
             remote_session_id: r.get(7)?,
             model: effective_model,
+            system_prompt: r.get(28)?,
             parent_session_id: r.get(27)?,
             archived,
             x: r.get(10)?,
@@ -61,7 +62,7 @@ impl StateStore {
         })
     }
 
-    const ACP_SESSION_COLUMNS: &'static str = "session_id, canvas_id, title, engine, command, args_json, cwd, remote_session_id, model, archived, x, y, w, h, visible, z_index, status, last_error, model_id, available_models_json, model_switch_supported, permission_mode, timeline_json, archived_at, created_at, updated_at, pinned, parent_session_id";
+    const ACP_SESSION_COLUMNS: &'static str = "session_id, canvas_id, title, engine, command, args_json, cwd, remote_session_id, model, archived, x, y, w, h, visible, z_index, status, last_error, model_id, available_models_json, model_switch_supported, permission_mode, timeline_json, archived_at, created_at, updated_at, pinned, parent_session_id, system_prompt";
 
     pub fn upsert_acp_session(&self, record: &AcpSessionCardRecord) -> Result<(), BusError> {
         record.validate()?;
@@ -84,8 +85,8 @@ impl StateStore {
                 x, y, w, h, visible, z_index, status, last_error,
                 model_id, available_models_json, model_switch_supported,
                 permission_mode, timeline_json, archived_at,
-                created_at, updated_at, pinned, parent_session_id
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28)
+                created_at, updated_at, pinned, parent_session_id, system_prompt
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29)
              ON CONFLICT(session_id) DO UPDATE SET
                canvas_id = excluded.canvas_id,
                title = excluded.title,
@@ -96,6 +97,7 @@ impl StateStore {
                remote_session_id = excluded.remote_session_id,
                model = excluded.model,
                parent_session_id = excluded.parent_session_id,
+               system_prompt = excluded.system_prompt,
                archived = excluded.archived,
                x = excluded.x,
                y = excluded.y,
@@ -141,7 +143,8 @@ impl StateStore {
                 record.created_at,
                 record.updated_at,
                 i32::from(record.pinned),
-                record.parent_session_id
+                record.parent_session_id,
+                record.system_prompt
             ],
         )?;
         Ok(())

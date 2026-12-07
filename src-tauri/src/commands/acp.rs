@@ -135,6 +135,12 @@ pub async fn acp_create_session(
     let now = EventBus::now_ms();
     let perm_mode = args.permission_mode.unwrap_or_default();
     let initial_model = args.model_id.clone().filter(|s| !s.trim().is_empty());
+    let system_prompt = args
+        .system_prompt
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string);
     let record = AcpSessionCardRecord {
         session_id: session_id.clone(),
         canvas_id: canvas_id.clone(),
@@ -145,6 +151,7 @@ pub async fn acp_create_session(
         cwd: cwd.clone(),
         remote_session_id: None,
         model: initial_model.clone(),
+        system_prompt: system_prompt.clone(),
         parent_session_id: None,
         archived: false,
         x: args.x.unwrap_or(60.0),
@@ -177,11 +184,13 @@ pub async fn acp_create_session(
         .register_session_in_canvas(
             AcpSessionSpec {
                 session_id,
+                canvas_id: canvas_id.clone(),
                 engine,
                 title,
                 command: record.command.clone(),
                 args: record.args.clone(),
                 cwd,
+                system_prompt,
                 interactive_permissions: perm_mode != AcpPermissionMode::AutoSession,
                 permission_mode: perm_mode,
                 model_id: record.model_id.clone(),
@@ -309,11 +318,13 @@ pub async fn acp_update_session_config(
         .register_session_in_canvas(
             AcpSessionSpec {
                 session_id: args.session_id.clone(),
+                canvas_id: updated.canvas_id.clone(),
                 engine: next_engine,
                 title: next_title,
                 command: next_cmd,
                 args: next_args,
                 cwd: next_cwd,
+                system_prompt: updated.system_prompt.clone(),
                 interactive_permissions: updated.permission_mode != AcpPermissionMode::AutoSession,
                 permission_mode: updated.permission_mode,
                 model_id: updated.model_id.clone(),
@@ -691,6 +702,7 @@ pub async fn acp_connect(
         .connect_session_in_canvas(
             AcpSessionSpec {
                 session_id: sid.clone(),
+                canvas_id: active_canvas_id.clone(),
                 engine,
                 title: "ACP Drawer".into(),
                 command: Some(cmd),

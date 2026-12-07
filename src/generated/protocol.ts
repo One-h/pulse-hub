@@ -625,6 +625,7 @@ export interface AcpSessionCardRecord {
   cwd: string;
   remoteSessionId?: string | null;
   model?: string | null;
+  systemPrompt?: string | null;
   parentSessionId?: string | null;
   archived?: boolean;
   x: number;

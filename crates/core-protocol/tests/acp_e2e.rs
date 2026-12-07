@@ -2090,6 +2090,7 @@ async fn e2e_acp_pool_switches_models_gracefully_and_enforces_permission_modes()
             status: AcpSessionStatus::Idle,
             last_error: None,
             model: None,
+            system_prompt: None,
             parent_session_id: None,
             model_id: None,
             available_models: vec![],
@@ -2123,6 +2124,7 @@ async fn e2e_acp_pool_switches_models_gracefully_and_enforces_permission_modes()
             status: AcpSessionStatus::Idle,
             last_error: None,
             model: Some("agy-default".into()),
+            system_prompt: None,
             parent_session_id: None,
             model_id: Some("agy-default".into()),
             available_models: vec![],
@@ -2416,6 +2418,7 @@ rl.on('line', (line) => {
                 status: AcpSessionStatus::Idle,
                 last_error: None,
                 model: None,
+                system_prompt: None,
                 parent_session_id: None,
                 model_id: None,
                 available_models: vec![],
@@ -2735,6 +2738,7 @@ rl.on('line', async (line) => {
                 cwd: dir.to_string_lossy().to_string(),
                 remote_session_id: None,
                 model: None,
+                system_prompt: None,
                 parent_session_id: None,
                 model_id: None,
                 available_models: vec![],
@@ -2903,6 +2907,7 @@ rl.on('line', (line) => {
         last_error: None,
         remote_session_id: None,
         model: None,
+        system_prompt: None,
         parent_session_id: None,
         model_id: None,
         available_models: vec![],
@@ -2999,7 +3004,8 @@ rl.on('line', (line) => {
                         saw_user_prompt = true;
                     }
                     AcpEvent::TextChunk { text }
-                        if text.contains("Handled: Diagnose FP-101 in payments") =>
+                        if text.starts_with("Handled:")
+                            && text.contains("Diagnose FP-101 in payments") =>
                     {
                         saw_handled_chunk = true;
                     }
@@ -3102,5 +3108,321 @@ rl.on('line', (line) => {
     assert_eq!(after_count, before_count);
 
     pool.shutdown_all().await;
+    let _ = std::fs::remove_dir_all(&tmp_root);
+}
+
+#[tokio::test]
+async fn e2e_acp_spawn_system_prompt_persists_injects_first_turn_and_reapplies_on_reset_and_reopen()
+{
+    use core_protocol::JsonRpcRequest;
+    use widget_pkg::DesktopSettings;
+
+    let tmp_root = std::env::temp_dir().join(format!(
+        "pulse-hub-e2e-sys-prompt-{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("time")
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&tmp_root).expect("mkdir");
+    let cwd = tmp_root.to_string_lossy().to_string();
+    let db_path = tmp_root.join("state.sqlite");
+
+    let mock_agent_js = r#"
+const readline = require('readline');
+const rl = readline.createInterface({ input: process.stdin });
+rl.on('line', (line) => {
+  let msg;
+  try { msg = JSON.parse(line); } catch { return; }
+  if (msg.method === 'initialize') {
+    process.stdout.write(JSON.stringify({
+      jsonrpc: '2.0',
+      id: msg.id,
+      result: { protocolVersion: 1, agentCapabilities: { loadSession: false } }
+    }) + '\n');
+  } else if (msg.method === 'session/new') {
+    process.stdout.write(JSON.stringify({
+      jsonrpc: '2.0',
+      id: msg.id,
+      result: { sessionId: 'remote-sys-' + process.pid }
+    }) + '\n');
+  } else if (msg.method === 'session/prompt') {
+    const text = (msg.params?.prompt || []).map((b) => b.text || '').join('');
+    process.stdout.write(JSON.stringify({
+      jsonrpc: '2.0',
+      method: 'session/update',
+      params: {
+        sessionId: msg.params.sessionId,
+        update: {
+          sessionUpdate: 'agent_message_chunk',
+          content: { type: 'text', text: 'WIRE>>' + text + '<<WIRE' }
+        }
+      }
+    }) + '\n');
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { stopReason: 'end_turn' } }) + '\n');
+  }
+});
+"#;
+
+    let wait_for_reply_containing = |pool: &AcpSessionPool, sid: String, needle: &'static str| {
+        let pool = pool.clone();
+        async move {
+            let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+            loop {
+                let snap = pool.get_session_timeline(&sid).await.expect("timeline");
+                if snap.status == AcpSessionStatus::Done {
+                    let assistants: Vec<String> = snap
+                        .items
+                        .iter()
+                        .filter_map(|item| match item {
+                            core_protocol::AcpTimelineItemRecord::Assistant { text, .. } => {
+                                Some(text.clone())
+                            }
+                            _ => None,
+                        })
+                        .collect();
+                    if let Some(found) = assistants.into_iter().rfind(|t| t.contains(needle)) {
+                        return found;
+                    }
+                }
+                assert!(
+                    tokio::time::Instant::now() < deadline,
+                    "timed out waiting for assistant reply containing '{needle}'"
+                );
+                tokio::time::sleep(Duration::from_millis(25)).await;
+            }
+        }
+    };
+
+    let store = StateStore::open_file(&db_path).expect("open sqlite");
+    store
+        .create_canvas("canvas-ops", "Ops Patrol")
+        .expect("create canvas");
+    store
+        .save_desktop_settings(
+            &DesktopSettings {
+                active_canvas_id: "canvas-ops".into(),
+                ..DesktopSettings::default()
+            },
+            100,
+        )
+        .expect("settings");
+
+    let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
+    let bus = EventBus::new(store.clone(), proxy);
+    let pool = Arc::new(AcpSessionPool::new(
+        bus.clone(),
+        String::new(),
+        "tok-sys".into(),
+    ));
+    pool.set_engine_command_override("claude", "node", vec!["-e".into(), mock_agent_js.into()]);
+    let mcp = McpServer::new(bus.clone(), tmp_root.join("exports"), "tok-sys".into())
+        .with_acp_pool(pool.clone());
+
+    // 1. acp.spawn with systemPrompt + initialPrompt injects <=3-line default context + systemPrompt on Turn 1
+    let spawn_resp = mcp
+        .handle_rpc(JsonRpcRequest {
+            jsonrpc: "2.0".into(),
+            id: Some(json!(1)),
+            method: "tools/call".into(),
+            params: json!({
+                "name": "acp.spawn",
+                "arguments": {
+                    "canvasId": "canvas-ops",
+                    "title": "CI Watcher",
+                    "engine": "claude",
+                    "cwd": cwd,
+                    "systemPrompt": "Role: Release Guard.\nAlways verify CI logs before approving.",
+                    "initialPrompt": "Check CI status"
+                }
+            }),
+        })
+        .await;
+    assert!(
+        spawn_resp.error.is_none(),
+        "spawn err: {:?}",
+        spawn_resp.error
+    );
+    let sid = spawn_resp.result.as_ref().unwrap()["structuredContent"]["sessionId"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    let turn1_wire = wait_for_reply_containing(&pool, sid.clone(), "Check CI status").await;
+    assert!(turn1_wire.contains("[Pulse Hub Context]"));
+    assert!(turn1_wire.contains(&format!(
+        "canvasId: canvas-ops | activeCanvasId: canvas-ops | sessionId: {sid}"
+    )));
+    for tool in [
+        "acp.list",
+        "acp.read",
+        "acp.spawn",
+        "acp.send",
+        "canvas.context",
+        "ui.ask",
+    ] {
+        assert!(
+            turn1_wire.contains(tool),
+            "missing MCP tool {tool} in Turn 1 wire"
+        );
+    }
+    assert!(turn1_wire.contains(
+        "[System Prompt]\nRole: Release Guard.\nAlways verify CI logs before approving."
+    ));
+    assert!(turn1_wire.contains("User request: Check CI status"));
+    let ctx_block = turn1_wire
+        .split("WIRE>>")
+        .nth(1)
+        .unwrap()
+        .split("\n\n[System Prompt]")
+        .next()
+        .unwrap();
+    assert!(
+        ctx_block.lines().count() <= 3,
+        "default context block must be <= 3 lines, got:\n{ctx_block}"
+    );
+
+    // acp.read strips injected system & context prefixes cleanly
+    let read_resp = mcp
+        .handle_rpc(JsonRpcRequest {
+            jsonrpc: "2.0".into(),
+            id: Some(json!(2)),
+            method: "tools/call".into(),
+            params: json!({ "name": "acp.read", "arguments": { "sessionId": sid } }),
+        })
+        .await;
+    let read_msgs = read_resp.result.as_ref().unwrap()["structuredContent"]["messages"]
+        .as_array()
+        .unwrap();
+    assert_eq!(read_msgs[0]["kind"], "user");
+    assert_eq!(read_msgs[0]["text"], "Check CI status");
+
+    // 2. Turn 2 on live process sends user prompt without repeating systemPrompt or context header
+    mcp.handle_rpc(JsonRpcRequest {
+        jsonrpc: "2.0".into(),
+        id: Some(json!(3)),
+        method: "tools/call".into(),
+        params: json!({
+            "name": "acp.send",
+            "arguments": { "sessionId": sid, "prompt": "Follow up build" }
+        }),
+    })
+    .await;
+    let turn2_wire = wait_for_reply_containing(&pool, sid.clone(), "Follow up build").await;
+    assert_eq!(turn2_wire, "WIRE>>Follow up build<<WIRE");
+
+    // 3. Reset session clears timeline while preserving persisted systemPrompt; next prompt re-injects both
+    pool.reset_session(&sid).await.expect("reset session");
+    let saved_after_reset = store
+        .get_acp_session(&sid)
+        .expect("get after reset")
+        .expect("exists");
+    assert_eq!(
+        saved_after_reset.system_prompt.as_deref(),
+        Some("Role: Release Guard.\nAlways verify CI logs before approving.")
+    );
+    assert!(saved_after_reset.timeline.is_empty());
+
+    mcp.handle_rpc(JsonRpcRequest {
+        jsonrpc: "2.0".into(),
+        id: Some(json!(4)),
+        method: "tools/call".into(),
+        params: json!({
+            "name": "acp.send",
+            "arguments": { "sessionId": sid, "prompt": "Fresh round task" }
+        }),
+    })
+    .await;
+    let reset_turn_wire = wait_for_reply_containing(&pool, sid.clone(), "Fresh round task").await;
+    assert!(reset_turn_wire.contains("[Pulse Hub Context]"));
+    assert!(reset_turn_wire.contains(
+        "[System Prompt]\nRole: Release Guard.\nAlways verify CI logs before approving."
+    ));
+    assert!(reset_turn_wire.contains("User request: Fresh round task"));
+
+    // 4. Archive + reopen via fresh SQLite StateStore & hydrated pool preserves systemPrompt and re-injects on reopen
+    pool.archive_session(&sid, None).await.expect("archive");
+    pool.shutdown_all().await;
+    drop(pool);
+    drop(mcp);
+    drop(bus);
+    drop(store);
+
+    let reopened_store = StateStore::open_file(&db_path).expect("reopen sqlite");
+    let reopened_proxy =
+        NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
+    let reopened_bus = EventBus::new(reopened_store.clone(), reopened_proxy);
+    let reopened_pool = Arc::new(AcpSessionPool::new(
+        reopened_bus.clone(),
+        String::new(),
+        "tok-sys".into(),
+    ));
+    reopened_pool.set_engine_command_override(
+        "claude",
+        "node",
+        vec!["-e".into(), mock_agent_js.into()],
+    );
+    reopened_pool.hydrate_from_store().await;
+    let restored = reopened_pool
+        .restore_session(&sid, None)
+        .await
+        .expect("restore")
+        .expect("restored card");
+    assert_eq!(
+        restored.system_prompt.as_deref(),
+        Some("Role: Release Guard.\nAlways verify CI logs before approving.")
+    );
+
+    reopened_pool
+        .send_prompt(&sid, "After reopen turn", None)
+        .await
+        .expect("send after reopen");
+    let reopen_wire =
+        wait_for_reply_containing(&reopened_pool, sid.clone(), "After reopen turn").await;
+    assert!(reopen_wire.contains("[Pulse Hub Context]"));
+    assert!(reopen_wire.contains(
+        "[System Prompt]\nRole: Release Guard.\nAlways verify CI logs before approving."
+    ));
+    assert!(reopen_wire.contains("[Resumed session context from earlier messages]"));
+    assert!(reopen_wire.contains("Fresh round task"));
+    assert!(reopen_wire.contains("After reopen turn"));
+
+    // 5. Manually created card (no systemPrompt) with pre-wrapped frontend first-turn prompt avoids double-injection and keeps timeline clean
+    reopened_pool
+        .register_session_in_canvas(
+            AcpSessionSpec {
+                session_id: "manual-card-1".into(),
+                canvas_id: "canvas-ops".into(),
+                engine: "claude".into(),
+                title: "Manual Card".into(),
+                command: Some("node".into()),
+                args: vec!["-e".into(), mock_agent_js.into()],
+                cwd: cwd.clone(),
+                interactive_permissions: true,
+                ..AcpSessionSpec::default()
+            },
+            Some("canvas-ops"),
+        )
+        .await;
+    let fe_wrapped = "[Pulse Hub Context]\ncanvasId: canvas-ops | activeCanvasId: canvas-ops | sessionId: manual-card-1\nMCP tools: acp.list, acp.read, acp.spawn, acp.send, canvas.context, ui.ask.\n\nUser request: Inspect manually";
+    reopened_pool
+        .send_prompt_with_display("manual-card-1", fe_wrapped, Some("Inspect manually"), None)
+        .await
+        .expect("manual turn 1");
+    let manual_wire =
+        wait_for_reply_containing(&reopened_pool, "manual-card-1".into(), "Inspect manually").await;
+    assert_eq!(manual_wire.matches("[Pulse Hub Context]").count(), 1);
+    assert!(!manual_wire.contains("[System Prompt]"));
+    assert!(manual_wire.contains("User request: Inspect manually"));
+    let manual_snap = reopened_pool
+        .get_session_timeline("manual-card-1")
+        .await
+        .expect("manual snap");
+    assert!(matches!(
+        &manual_snap.items[0],
+        core_protocol::AcpTimelineItemRecord::User { text, .. } if text == "Inspect manually"
+    ));
+
+    reopened_pool.shutdown_all().await;
     let _ = std::fs::remove_dir_all(&tmp_root);
 }

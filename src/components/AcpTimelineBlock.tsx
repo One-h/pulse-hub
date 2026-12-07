@@ -7,6 +7,7 @@ import {
   type AcpDisplayBlock,
 } from '../canvas-runtime/acpSessionTimeline';
 import type { LocaleDictionary, ResolvedLocale } from '../i18n';
+import { stripInjectedAcpPromptContext } from '../theme/agentConfig';
 
 type AcpSessionLabels = LocaleDictionary['acpSession'];
 
@@ -28,6 +29,7 @@ export const AcpUserMessageBlock = React.memo<{
   dispatchLabel?: string | null;
   sourceLabel?: string | null;
 }>(function AcpUserMessageBlock({ text, source, dispatchLabel, sourceLabel }) {
+  const cleanText = stripInjectedAcpPromptContext(text);
   if (dispatchLabel) {
     return (
       <div className="acp-msg-user-wrap">
@@ -45,7 +47,7 @@ export const AcpUserMessageBlock = React.memo<{
               ⚡ {sourceLabel}
             </span>
           )}
-          <span>{text}</span>
+          <span>{cleanText}</span>
         </div>
       </div>
     );
@@ -57,7 +59,7 @@ export const AcpUserMessageBlock = React.memo<{
           ⚡ {sourceLabel}
         </span>
       )}
-      <span>{text}</span>
+      <span>{cleanText}</span>
     </div>
   );
 });
