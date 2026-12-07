@@ -57,7 +57,8 @@ describe('L2/L3: Real Browser Fiber-Optic Pulse, Perimeter Spread, Reduced Motio
             })();`,
           });
 
-          // Place pulse-radar lower on the canvas so its HUD-to-card Bezier curve bows widely off the straight chord,
+          // Place pulse-radar lower-right on the canvas (opposite the left-aligned .hud-brand-mark) so its
+          // HUD-to-card Bezier curve bows widely off the straight chord across all locales/HUD widths and zoom-out levels,
           // and disable random preview alert badges so simulatePush() cannot shift .hud-brand-mark mid-pulse.
           await page.navigate(`${baseUrl}/`, { waitAfterLoadMs: 400 });
           await page.evalJson(`(() => {
@@ -65,8 +66,8 @@ describe('L2/L3: Real Browser Fiber-Optic Pulse, Perimeter Spread, Reduced Motio
             localStorage.setItem('pulse-hub:preview:notification-rules', '[]');
             localStorage.setItem('pulse-hub:preview:layouts-by-canvas', JSON.stringify({
               default: [
-                { canvasId: 'default', widgetId: 'com.pulsehub.pulse-radar', x: 60, y: 380, w: 340, h: 200, visible: true, zIndex: 1 },
-                { canvasId: 'default', widgetId: 'com.pulsehub.service-metrics', x: 820, y: 360, w: 300, h: 180, visible: true, zIndex: 2 }
+                { canvasId: 'default', widgetId: 'com.pulsehub.pulse-radar', x: 760, y: 380, w: 340, h: 200, visible: true, zIndex: 1 },
+                { canvasId: 'default', widgetId: 'com.pulsehub.service-metrics', x: 60, y: 360, w: 300, h: 180, visible: true, zIndex: 2 }
               ]
             }));
           })()`);
@@ -262,6 +263,7 @@ describe('L2/L3: Real Browser Fiber-Optic Pulse, Perimeter Spread, Reduced Motio
           })()`);
           await sleep(120);
           const zoomedRun = await triggerAndObservePulse();
+          expect(zoomedRun.chordSeparationPx).toBeGreaterThan(20);
           expectCurvedSignalSeparation(zoomedRun);
           expectPerimeterSpreadVisible(zoomedRun);
           expect(zoomedRun.afterSettlePixels).toBe(0);

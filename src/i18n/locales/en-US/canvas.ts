@@ -10,7 +10,7 @@ export const enUSCanvas: CanvasLocaleMessages = {
     hitlLabel: 'Inbox',
     openNotificationsTitle: 'Open Notification Center',
     notificationsMutedTitle: 'Open Notification Center (Muted)',
-    notificationsLabel: 'Notifications',
+    notificationsLabel: 'Alerts',
     summonAgentTitle: 'Open AI Assistant (⌘K)',
     openSettingsTitle: 'Settings (⌘,)',
     settingsLabel: '⚙ Settings',
