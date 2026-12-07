@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import type { CanvasSyncCoordinator } from '../../canvas-runtime/canvasSync';
 import { runLogicInSandbox } from '../../canvas-runtime/WorkerHost';
@@ -18,6 +18,219 @@ import {
   persistPreviewWidgetState,
   resolvePreviewBundlesForCanvas,
 } from './canvasPreviewStorage';
+
+export const DEFAULT_WIDGET_STATE_PERSIST_DEBOUNCE_MS = 2500;
+export const DEFAULT_WIDGET_STATE_PERSIST_MAX_WAIT_MS = 10_000;
+
+export interface PersistWidgetStateOptions {
+  immediate?: boolean;
+}
+
+export type PersistWidgetStateFn = (
+  widgetId: string,
+  nextState: Record<string, unknown>,
+  options?: PersistWidgetStateOptions,
+) => void;
+
+export interface WidgetStatePersistenceQueueOptions {
+  debounceMs?: number;
+  maxWaitMs?: number;
+  now?: () => number;
+}
+
+type TimerHandle = ReturnType<typeof globalThis.setTimeout>;
+
+interface PendingWidgetStateEntry {
+  state: Record<string, unknown>;
+  firstScheduledAt: number;
+  timer: TimerHandle | null;
+}
+
+/**
+ * Per-widgetId debounced state persistence queue.
+ * - Coalesces rapid `onEvent` state updates per widget within `debounceMs` (default 2500ms),
+ *   retaining only the latest state snapshot.
+ * - Enforces an upper `maxWaitMs` bound so continuous high-frequency streams (e.g. 2s ticks)
+ *   still checkpoint periodically rather than starving indefinitely.
+ * - Supports `{ immediate: true }` for explicit user actions, `flush()` for lifecycle
+ *   boundaries (unmount / visibilitychange hidden / beforeunload / canvas switch), and
+ *   `cancel(widgetId)` when deleting a widget so stale writes can never resurrect it.
+ */
+export class WidgetStatePersistenceQueue {
+  private readonly writeFn: (widgetId: string, state: Record<string, unknown>) => void;
+  private readonly debounceMs: number;
+  private readonly maxWaitMs: number;
+  private readonly now: () => number;
+  private readonly pending = new Map<string, PendingWidgetStateEntry>();
+
+  constructor(
+    writeFn: (widgetId: string, state: Record<string, unknown>) => void,
+    options: WidgetStatePersistenceQueueOptions = {},
+  ) {
+    this.writeFn = writeFn;
+    this.debounceMs = Math.max(
+      0,
+      Math.floor(options.debounceMs ?? DEFAULT_WIDGET_STATE_PERSIST_DEBOUNCE_MS),
+    );
+    this.maxWaitMs = Math.max(
+      0,
+      Math.floor(options.maxWaitMs ?? DEFAULT_WIDGET_STATE_PERSIST_MAX_WAIT_MS),
+    );
+    this.now = options.now ?? (() => Date.now());
+  }
+
+  schedule(
+    widgetId: string,
+    nextState: Record<string, unknown>,
+    options?: PersistWidgetStateOptions,
+  ): void {
+    if (options?.immediate || this.debounceMs <= 0) {
+      this.cancel(widgetId);
+      this.writeFn(widgetId, nextState);
+      return;
+    }
+
+    const currentNow = this.now();
+    const existing = this.pending.get(widgetId);
+    const firstScheduledAt = existing ? existing.firstScheduledAt : currentNow;
+    if (existing?.timer !== null && existing?.timer !== undefined) {
+      globalThis.clearTimeout(existing.timer);
+    }
+
+    const delayMs =
+      this.maxWaitMs > 0
+        ? Math.min(this.debounceMs, Math.max(0, firstScheduledAt + this.maxWaitMs - currentNow))
+        : this.debounceMs;
+
+    if (delayMs === 0) {
+      this.pending.delete(widgetId);
+      this.writeFn(widgetId, nextState);
+      return;
+    }
+
+    const entry: PendingWidgetStateEntry = {
+      state: nextState,
+      firstScheduledAt,
+      timer: null,
+    };
+    entry.timer = globalThis.setTimeout(() => {
+      this.flush(widgetId);
+    }, delayMs);
+    this.pending.set(widgetId, entry);
+  }
+
+  cancel(widgetId: string): boolean {
+    const existing = this.pending.get(widgetId);
+    if (!existing) return false;
+    if (existing.timer !== null) {
+      globalThis.clearTimeout(existing.timer);
+    }
+    this.pending.delete(widgetId);
+    return true;
+  }
+
+  pruneNotIn(validWidgetIds: ReadonlySet<string>): number {
+    let cancelled = 0;
+    for (const widgetId of Array.from(this.pending.keys())) {
+      if (!validWidgetIds.has(widgetId)) {
+        if (this.cancel(widgetId)) {
+          cancelled += 1;
+        }
+      }
+    }
+    return cancelled;
+  }
+
+  flush(widgetId?: string): number {
+    if (widgetId !== undefined) {
+      const existing = this.pending.get(widgetId);
+      if (!existing) return 0;
+      if (existing.timer !== null) {
+        globalThis.clearTimeout(existing.timer);
+      }
+      this.pending.delete(widgetId);
+      this.writeFn(widgetId, existing.state);
+      return 1;
+    }
+
+    if (this.pending.size === 0) return 0;
+    const entries = Array.from(this.pending.entries());
+    this.pending.clear();
+    for (const [, entry] of entries) {
+      if (entry.timer !== null) {
+        globalThis.clearTimeout(entry.timer);
+      }
+    }
+    for (const [id, entry] of entries) {
+      this.writeFn(id, entry.state);
+    }
+    return entries.length;
+  }
+
+  hasPending(widgetId: string): boolean {
+    return this.pending.has(widgetId);
+  }
+
+  pendingCount(): number {
+    return this.pending.size;
+  }
+}
+
+export interface FlushLifecycleDocumentLike {
+  visibilityState?: string;
+  addEventListener: (type: string, listener: () => void) => void;
+  removeEventListener: (type: string, listener: () => void) => void;
+}
+
+export interface FlushLifecycleWindowLike {
+  addEventListener: (type: string, listener: () => void) => void;
+  removeEventListener: (type: string, listener: () => void) => void;
+}
+
+/**
+ * Bind automatic flush triggers (`visibilitychange` -> hidden, `beforeunload`, `pagehide`)
+ * and return an unmount cleanup that detaches listeners and flushes remaining pending writes.
+ */
+export function bindWidgetStateFlushLifecycle(
+  flush: () => void,
+  targets?: {
+    doc?: FlushLifecycleDocumentLike | null;
+    win?: FlushLifecycleWindowLike | null;
+  },
+): () => void {
+  const doc =
+    targets && 'doc' in targets
+      ? targets.doc
+      : typeof document !== 'undefined'
+        ? document
+        : null;
+  const win =
+    targets && 'win' in targets
+      ? targets.win
+      : typeof window !== 'undefined'
+        ? window
+        : null;
+
+  const handleVisibilityChange = () => {
+    if (doc && doc.visibilityState === 'hidden') {
+      flush();
+    }
+  };
+  const handlePageExit = () => {
+    flush();
+  };
+
+  doc?.addEventListener('visibilitychange', handleVisibilityChange);
+  win?.addEventListener('beforeunload', handlePageExit);
+  win?.addEventListener('pagehide', handlePageExit);
+
+  return () => {
+    doc?.removeEventListener('visibilitychange', handleVisibilityChange);
+    win?.removeEventListener('beforeunload', handlePageExit);
+    win?.removeEventListener('pagehide', handlePageExit);
+    flush();
+  };
+}
 
 export interface UseWidgetStoreParams {
   desktopSettingsRef: React.MutableRefObject<DesktopSettings>;
@@ -68,7 +281,7 @@ export function useWidgetStore({
     [],
   );
 
-  const persistWidgetState = useCallback(
+  const writeWidgetStateNow = useCallback(
     (widgetId: string, nextState: Record<string, unknown>) => {
       if (isTauriRuntime()) {
         void invoke('save_widget_state', { widgetId, state: nextState }).catch(() => {});
@@ -79,8 +292,41 @@ export function useWidgetStore({
     [],
   );
 
+  const persisterRef = useRef<WidgetStatePersistenceQueue | null>(null);
+  const getPersister = useCallback(() => {
+    if (!persisterRef.current) {
+      persisterRef.current = new WidgetStatePersistenceQueue(writeWidgetStateNow);
+    }
+    return persisterRef.current;
+  }, [writeWidgetStateNow]);
+
+  const persistWidgetState = useCallback<PersistWidgetStateFn>(
+    (widgetId, nextState, options) => {
+      getPersister().schedule(widgetId, nextState, options);
+    },
+    [getPersister],
+  );
+
+  const flushPendingWidgetStates = useCallback(
+    (widgetId?: string) => getPersister().flush(widgetId),
+    [getPersister],
+  );
+
+  const cancelPendingWidgetState = useCallback(
+    (widgetId: string) => getPersister().cancel(widgetId),
+    [getPersister],
+  );
+
+  useEffect(() => bindWidgetStateFlushLifecycle(flushPendingWidgetStates), [
+    flushPendingWidgetStates,
+  ]);
+
   const handleUpdateWidgetState = useCallback(
-    (widgetId: string, nextState: Record<string, unknown>) => {
+    (
+      widgetId: string,
+      nextState: Record<string, unknown>,
+      options?: PersistWidgetStateOptions,
+    ) => {
       statesRef.current = { ...statesRef.current, [widgetId]: nextState };
       setStates((prev) => ({ ...prev, [widgetId]: nextState }));
       applyBundles((prev) =>
@@ -93,7 +339,7 @@ export function useWidgetStore({
             : b,
         ),
       );
-      persistWidgetState(widgetId, nextState);
+      persistWidgetState(widgetId, nextState, { immediate: true, ...options });
     },
     [applyBundles, persistWidgetState],
   );
@@ -153,6 +399,7 @@ export function useWidgetStore({
         if (sync && !sync.shouldApplyWidgetsResult(reqSeq, targetCanvasId)) {
           return;
         }
+        getPersister().pruneNotIn(new Set(list.map((b) => b.package.manifest.id)));
         applyBundles(list);
         const { states: nextStates, configs: nextConfigs } = extractBundleStatesAndConfigs(list);
         setConfigs(nextConfigs);
@@ -214,6 +461,7 @@ export function useWidgetStore({
       demoLayoutsByCanvasRef,
       desktopSettingsRef,
       dispatchEventsRef,
+      getPersister,
       lastEventsRef,
       recentTopicEventsRef,
       showToast,
@@ -232,6 +480,8 @@ export function useWidgetStore({
     configsRef,
     setConfigs,
     persistWidgetState,
+    flushPendingWidgetStates,
+    cancelPendingWidgetState,
     handleUpdateWidgetState,
     loadWidgets,
   };

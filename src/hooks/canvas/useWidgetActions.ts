@@ -19,6 +19,7 @@ import {
 } from '../../i18n';
 import { isTauriRuntime } from '../useDesktopSettings';
 import type { ShowToastFn } from '../useToast';
+import type { PersistWidgetStateFn } from './useWidgetStore';
 import {
   buildConfigReevalEvent,
   formatActionResponseSummary,
@@ -39,7 +40,7 @@ export interface UseWidgetActionsParams {
   applyBundles: (
     nextOrUpdater: WidgetBundleDto[] | ((prev: WidgetBundleDto[]) => WidgetBundleDto[]),
   ) => WidgetBundleDto[];
-  persistWidgetState: (widgetId: string, nextState: Record<string, unknown>) => void;
+  persistWidgetState: PersistWidgetStateFn;
   dispatchEventsRef: React.MutableRefObject<
     (events: BusEvent[], targetBundles: WidgetBundleDto[], persistInTauri: boolean) => Promise<void>
   >;
@@ -169,7 +170,7 @@ export function useWidgetActions({
           );
           statesRef.current = { ...statesRef.current, [widgetId]: nextState };
           setStates((prev) => ({ ...prev, [widgetId]: nextState }));
-          persistWidgetState(widgetId, nextState);
+          persistWidgetState(widgetId, nextState, { immediate: true });
         }
 
         setConfigTargetId(null);
@@ -371,7 +372,7 @@ export function useWidgetActions({
       const nextState = merge ? { ...prev, ...incomingState } : incomingState;
       statesRef.current = { ...statesRef.current, [widgetId]: nextState };
       setStates((s) => ({ ...s, [widgetId]: nextState }));
-      persistWidgetState(widgetId, nextState);
+      persistWidgetState(widgetId, nextState, { immediate: true });
     },
     [bundlesRef, persistWidgetState, setStates, statesRef],
   );

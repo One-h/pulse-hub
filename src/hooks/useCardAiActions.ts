@@ -26,6 +26,7 @@ import {
 } from '../theme/agentConfig';
 import { getDictionary, resolveWidgetActionLabel } from '../i18n';
 import type { ToastTone } from './useAgentSession';
+import type { PersistWidgetStateFn } from './canvas/useWidgetStore';
 import { isTauriRuntime } from './useDesktopSettings';
 
 export interface CardAiRunState {
@@ -66,7 +67,7 @@ export interface UseCardAiActionsParams {
   agents: DetectedAcpAgent[];
   agentPref: AgentPreference;
   setStates: React.Dispatch<React.SetStateAction<Record<string, Record<string, unknown>>>>;
-  persistWidgetState: (widgetId: string, nextState: Record<string, unknown>) => void;
+  persistWidgetState: PersistWidgetStateFn;
   dispatchEventsRef: React.MutableRefObject<
     (events: BusEvent[], targetBundles: WidgetBundleDto[], persistInTauri: boolean) => Promise<void>
   >;
@@ -169,7 +170,7 @@ export function useCardAiActions({
       statesRef.current = { ...statesRef.current, [widgetId]: nextState };
       setStates((prev) => ({ ...prev, [widgetId]: nextState }));
       if (persistInTauri || !isTauriRuntime()) {
-        persistWidgetState(widgetId, nextState);
+        persistWidgetState(widgetId, nextState, { immediate: true });
       }
       return nextState;
     },
@@ -632,7 +633,7 @@ export function useCardAiActions({
         ) {
           await refreshWidgetLogicAfterBackfill(bundle, updatedBase, publishedEvent, false);
         } else if (backfill.writtenToState) {
-          persistWidgetState(widgetId, updatedBase);
+          persistWidgetState(widgetId, updatedBase, { immediate: true });
         }
 
         setRunsByWidget((prev) => {

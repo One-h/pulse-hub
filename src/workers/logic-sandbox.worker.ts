@@ -6,7 +6,10 @@ export interface LogicRequestMeta {
   locale?: string;
 }
 
-import { compileLogicModule } from '../canvas-runtime/logicCompiler';
+import {
+  CompiledLogicCache,
+  DEFAULT_COMPILED_LOGIC_CACHE_MAX,
+} from '../canvas-runtime/logicCompiler';
 
 interface LogicRequest {
   requestId: string;
@@ -43,12 +46,14 @@ for (const name of blockedGlobals) {
 Object.freeze(Object.prototype);
 Object.freeze(Array.prototype);
 
+const compiledLogicCache = new CompiledLogicCache(DEFAULT_COMPILED_LOGIC_CACHE_MAX);
+
 self.onmessage = (msg: MessageEvent<LogicRequest>) => {
   const { requestId, mode = 'onEvent', code, event, state, config, meta } = msg.data;
   self.postMessage({ requestId, type: 'started' });
   const t0 = performance.now();
   try {
-    const mod = compileLogicModule(code);
+    const { module: mod, cacheHit } = compiledLogicCache.getOrCompile(code);
     const resolvedMeta: LogicRequestMeta = meta ?? {};
     if (mode === 'toContext') {
       if (typeof mod.toContext !== 'function') {
@@ -58,6 +63,7 @@ self.onmessage = (msg: MessageEvent<LogicRequest>) => {
           type: 'result',
           ok: true,
           hasToContext: false,
+          cacheHit,
           durationMs,
         });
         return;
@@ -72,6 +78,7 @@ self.onmessage = (msg: MessageEvent<LogicRequest>) => {
         ok: true,
         hasToContext: true,
         context: serializedContext,
+        cacheHit,
         durationMs,
       });
       return;
@@ -85,7 +92,7 @@ self.onmessage = (msg: MessageEvent<LogicRequest>) => {
     if (nextState === null || typeof nextState !== 'object' || Array.isArray(nextState)) {
       throw new Error('logic.js onEvent(event, state, config) must return a plain state object');
     }
-    self.postMessage({ requestId, type: 'result', ok: true, nextState, durationMs });
+    self.postMessage({ requestId, type: 'result', ok: true, nextState, cacheHit, durationMs });
   } catch (err) {
     const durationMs = performance.now() - t0;
     self.postMessage({

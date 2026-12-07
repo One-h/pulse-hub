@@ -31,11 +31,13 @@ import type { DesktopStateDto, EdgeHotkeysStatus } from '../theme/desktopConfig'
 import type { DesignTokens } from '../theme/tokens';
 import { buildSampleEventsForWidget } from '../widgets/previewRuntime';
 import type { ShowToastFn } from './useToast';
+import type { PersistWidgetStateFn } from './canvas/useWidgetStore';
 import { isTauriRuntime } from './useDesktopSettings';
 
 export interface HubSystemEventHandlers {
   applyHitlSnapshot: (next: HitlInboxSnapshot) => void;
   applyGraphPatch?: (widgetId: string, nextState: Record<string, unknown>) => boolean;
+  cancelPendingWidgetState?: (widgetId: string) => boolean;
   loadCanvases: () => Promise<void>;
   loadWidgets: (canvasId?: string) => Promise<void>;
   loadAcpSessions?: () => Promise<void>;
@@ -108,6 +110,18 @@ export async function dispatchHubSystemEvent(
     event.topic === 'hub.widget.deleted' ||
     event.topic === 'hub.layout.updated'
   ) {
+    if (event.topic === 'hub.widget.deleted') {
+      const payload = event.payload as { widgetId?: unknown; id?: unknown } | undefined;
+      const deletedId =
+        typeof payload?.widgetId === 'string'
+          ? payload.widgetId
+          : typeof payload?.id === 'string'
+            ? payload.id
+            : '';
+      if (deletedId) {
+        handlers.cancelPendingWidgetState?.(deletedId);
+      }
+    }
     await handlers.loadWidgets();
     if (event.topic === 'hub.layout.updated') {
       const payload = event.payload as { acpItems?: unknown[] } | undefined;
@@ -129,7 +143,8 @@ export interface UseBusEventsParams {
   statesRef: React.MutableRefObject<Record<string, Record<string, unknown>>>;
   configsRef: React.MutableRefObject<Record<string, Record<string, unknown>>>;
   setStates: React.Dispatch<React.SetStateAction<Record<string, Record<string, unknown>>>>;
-  persistWidgetState: (widgetId: string, nextState: Record<string, unknown>) => void;
+  persistWidgetState: PersistWidgetStateFn;
+  cancelPendingWidgetState?: (widgetId: string) => boolean;
   desktopSettingsRef: React.MutableRefObject<DesktopSettings>;
   canvasSyncRef: React.MutableRefObject<CanvasSyncCoordinator | null>;
   applyDesktopSettings: (
@@ -179,6 +194,7 @@ export function useBusEvents({
   configsRef,
   setStates,
   persistWidgetState,
+  cancelPendingWidgetState,
   desktopSettingsRef,
   canvasSyncRef,
   applyDesktopSettings,
@@ -492,6 +508,7 @@ export function useBusEvents({
                 }));
                 return true;
               },
+              cancelPendingWidgetState,
               loadCanvases,
               loadWidgets,
               loadAcpSessions,
@@ -564,6 +581,7 @@ export function useBusEvents({
     loadCanvases,
     loadWidgets,
     persistWidgetState,
+    cancelPendingWidgetState,
     recentTopicEventsRef,
     refreshDesktopState,
     refreshNotificationData,
