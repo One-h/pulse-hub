@@ -307,6 +307,24 @@ describe('L1: Desktop Polish, Tray Freeze & Global Hotkey Config', () => {
         JSON.stringify({ defaultAcpPermissionMode: 'auto_session' }),
       );
       expect(loadPreviewDesktopSettings().defaultAcpPermissionMode).toBe('auto_allow');
+
+      // autoResumeAcpSessionsOnRestart defaults to true for legacy payloads and honors boolean overrides.
+      expect(DEFAULT_DESKTOP_SETTINGS.autoResumeAcpSessionsOnRestart).toBe(true);
+      store.set(
+        'pulse-hub:desktop-settings-preview',
+        JSON.stringify({ alwaysOnTop: false, activeCanvasId: 'default' }),
+      );
+      expect(loadPreviewDesktopSettings().autoResumeAcpSessionsOnRestart).toBe(true);
+      store.set(
+        'pulse-hub:desktop-settings-preview',
+        JSON.stringify({ autoResumeAcpSessionsOnRestart: false }),
+      );
+      expect(loadPreviewDesktopSettings().autoResumeAcpSessionsOnRestart).toBe(false);
+      store.set(
+        'pulse-hub:desktop-settings-preview',
+        JSON.stringify({ autoResumeAcpSessionsOnRestart: 'invalid' }),
+      );
+      expect(loadPreviewDesktopSettings().autoResumeAcpSessionsOnRestart).toBe(true);
     } finally {
       if (prevWin === undefined) {
         delete (globalThis as { window?: unknown }).window;

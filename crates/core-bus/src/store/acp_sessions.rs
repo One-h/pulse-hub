@@ -299,6 +299,86 @@ impl StateStore {
         Ok(affected > 0)
     }
 
+    pub fn get_acp_session_auto_resume_attempts(&self, session_id: &str) -> Result<u32, BusError> {
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let attempts: Option<i64> = conn
+            .query_row(
+                "SELECT auto_resume_attempts FROM acp_sessions WHERE session_id = ?1",
+                params![session_id],
+                |r| r.get(0),
+            )
+            .optional()?;
+        Ok(attempts.unwrap_or(0).max(0) as u32)
+    }
+
+    pub fn list_acp_session_auto_resume_attempts(
+        &self,
+    ) -> Result<std::collections::HashMap<String, u32>, BusError> {
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let mut stmt = conn.prepare("SELECT session_id, auto_resume_attempts FROM acp_sessions")?;
+        let rows = stmt.query_map([], |r| {
+            let sid: String = r.get(0)?;
+            let attempts: i64 = r.get(1)?;
+            Ok((sid, attempts.max(0) as u32))
+        })?;
+        let mut out = std::collections::HashMap::new();
+        for row in rows {
+            let (sid, attempts) = row?;
+            out.insert(sid, attempts);
+        }
+        Ok(out)
+    }
+
+    pub fn try_claim_acp_session_auto_resume(
+        &self,
+        session_id: &str,
+        max_attempts: u32,
+    ) -> Result<bool, BusError> {
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let affected = conn.execute(
+            "UPDATE acp_sessions
+             SET auto_resume_attempts = auto_resume_attempts + 1
+             WHERE session_id = ?1 AND auto_resume_attempts < ?2",
+            params![session_id, i64::from(max_attempts)],
+        )?;
+        Ok(affected > 0)
+    }
+
+    pub fn reset_acp_session_auto_resume_attempts(
+        &self,
+        session_id: &str,
+    ) -> Result<bool, BusError> {
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let affected = conn.execute(
+            "UPDATE acp_sessions
+             SET auto_resume_attempts = 0
+             WHERE session_id = ?1 AND auto_resume_attempts != 0",
+            params![session_id],
+        )?;
+        Ok(affected > 0)
+    }
+
+    pub fn update_acp_session_canvas(
+        &self,
+        session_id: &str,
+        canvas_id: &str,
+        updated_at: i64,
+    ) -> Result<bool, BusError> {
+        let clean = canvas_id.trim();
+        if clean.is_empty() {
+            return Ok(false);
+        }
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let affected = conn.execute(
+            "UPDATE acp_sessions
+             SET canvas_id = ?1,
+                 updated_at = MAX(updated_at, ?2)
+             WHERE session_id = ?3",
+            params![clean, updated_at, session_id],
+        )?;
+        Ok(affected > 0)
+    }
+
     pub fn upsert_acp_timeline_entry(
         &self,
         session_id: &str,

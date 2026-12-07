@@ -550,6 +550,17 @@ export const enUS: LocaleDictionary = {
     concurrencyDevTip:
       'When active running sessions reach maxConcurrentAcpSessions, MCP acp_spawn returns CONCURRENCY_LIMIT_REACHED.',
     concurrencyInputAria: 'Max concurrent running sessions',
+    autoResumeTitle: 'Auto-Resume Interrupted Sessions on Restart',
+    autoResumeTitleDev: 'Auto-Resume ACP Sessions on Restart (autoResumeAcpSessionsOnRestart)',
+    autoResumeOnPill: 'Enabled',
+    autoResumeOffPill: 'Disabled',
+    autoResumeDesc:
+      'Automatically continue visible canvas sessions that were running before app restart; approval-pending tasks remain paused.',
+    autoResumeTip:
+      'Prioritizes the active canvas and most recently active sessions within your concurrency limit, retrying at most once per interrupted run.',
+    autoResumeDevTip:
+      'Persists DesktopSettings.autoResumeAcpSessionsOnRestart (default true); resumes visible unarchived Running canvas ACP cards only (excluding Waiting and acp-drawer) with SQLite auto_resume_attempts loop guard.',
+    autoResumeAria: 'Auto-resume interrupted running AI sessions on restart',
     defaultPermissionTitle: 'Default Session Permission',
     defaultPermissionTitleDev: 'Default Session Permission (defaultAcpPermissionMode)',
     defaultPermissionDesc: 'Used for new or resumed sessions; overridable per session.',
@@ -790,6 +801,16 @@ export const enUS: LocaleDictionary = {
     sendFailed: (reason) => `Request failed: ${reason}`,
     connectingTag: 'Connecting…',
     agentSettingsTitle: 'AI Assistant Settings',
+    newChatBtn: 'New Chat',
+    newChatTitle: 'Clear current conversation and start fresh',
+    newChatAria: 'Start new conversation',
+    resettingTag: 'Resetting…',
+    engineSelectAria: 'Select AI Assistant engine',
+    cwdChangeBtn: 'Change Folder',
+    cwdChangeTitle: 'Change working directory for this conversation',
+    cwdApplyBtn: 'Apply',
+    cwdCancelBtn: 'Cancel',
+    cwdUpdatedHint: 'Folder updated; takes effect on your next message',
     targetedBadge: 'Targeted Edit',
     clearTargetTitle: 'Clear target widget',
     clearTargetAria: 'Clear target widget context',
@@ -1014,6 +1035,10 @@ export const enUS: LocaleDictionary = {
     edgeSummonFailed: 'Failed to summon edge drawer',
     edgeResizeFailed: 'Failed to resize edge drawer',
     acpSessionsLoadFailed: 'Failed to load session cards',
+    acpSessionsAutoResumed: (count) =>
+      count === 1
+        ? 'Auto-resumed 1 interrupted AI session'
+        : `Auto-resumed ${count} interrupted AI sessions`,
     acpSessionCreated: (engineLabel, dirName) =>
       `Created ${engineLabel} session card (${dirName})`,
     acpSessionCreateFailed: 'Failed to create session card',
@@ -1181,6 +1206,7 @@ export const enUS: LocaleDictionary = {
     dispatchedBySession: (source) => `Dispatched by session ${source}`,
     dispatchedByLabel: (source) => `Dispatched by ${source}`,
     dispatchedExternally: 'Dispatched externally',
+    resumedOnRestartSource: 'Auto-resumed on restart',
     spawnedBySession: (source) => `Created by session ${source}`,
   },
   markdown: {

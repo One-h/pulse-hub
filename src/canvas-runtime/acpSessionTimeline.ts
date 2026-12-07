@@ -19,6 +19,7 @@ import type {
 import { getCurrentLocale, getDictionary, resolveCanvasDisplayName, type ResolvedLocale } from '../i18n';
 import { stripInjectedAcpPromptContext } from '../theme/agentConfig';
 import {
+  ACP_DRAWER_SESSION_ID,
   CANVAS_SAFE_ORIGIN_X,
   CANVAS_SAFE_ORIGIN_Y,
   computeRenderedBox,
@@ -28,6 +29,8 @@ import {
 } from './cardGeometry';
 import { isLayoutVisibleOnCanvas } from './canvasSync';
 import { snapToGrid } from './Viewport';
+
+export { ACP_DRAWER_SESSION_ID };
 
 export const DEFAULT_ACP_CARD_WIDTH = 360;
 export const DEFAULT_ACP_CARD_HEIGHT = 280;
@@ -365,6 +368,9 @@ export function formatDispatchSourceLabel(
 ): string | null {
   if (!source) return null;
   const s = getDictionary(locale).acpSession;
+  if (source.kind === 'app_restart' || source.kind === 'app_restart_resume') {
+    return s.resumedOnRestartSource;
+  }
   const sid = source.sessionId?.trim();
   const label = source.label?.trim();
   if (sid) {

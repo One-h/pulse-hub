@@ -1,14 +1,15 @@
 use crate::desktop;
 use crate::state::{
-    AcpArchiveSessionArgs, AcpConnectArgs, AcpCreateSessionArgs, AcpPickDirectoryArgs,
-    AcpRecentCwdArgs, AcpRespondPermissionArgs, AcpRestoreSessionArgs, AcpSetPermissionModeArgs,
-    AcpSetSessionModelArgs, AcpStatusDto, AcpSyncSessionTimelineArgs, AcpUpdateSessionConfigArgs,
-    AcpUpdateSessionLayoutArgs, AppContext,
+    AcpArchiveSessionArgs, AcpConnectArgs, AcpCreateSessionArgs, AcpEnsureDrawerArgs,
+    AcpPickDirectoryArgs, AcpRecentCwdArgs, AcpRespondPermissionArgs, AcpRestoreSessionArgs,
+    AcpSetPermissionModeArgs, AcpSetSessionModelArgs, AcpStatusDto, AcpSyncSessionTimelineArgs,
+    AcpUpdateSessionConfigArgs, AcpUpdateSessionLayoutArgs, AppContext,
 };
 use core_bus::{normalize_engine_id, EventBus};
 use core_protocol::{
-    detect_available_agents, infer_acp_engine, resolve_agent_command_for_engine, AcpModelSetResult,
-    AcpSendOutcome, AcpSessionSpec, AcpSessionTimelineSnapshot, DetectedAcpAgent,
+    detect_available_agents, infer_acp_engine, resolve_agent_command_for_engine,
+    AcpDrawerEnsureParams, AcpError, AcpModelSetResult, AcpSendOutcome, AcpSessionConfigPatch,
+    AcpSessionSpec, AcpSessionTimelineSnapshot, DetectedAcpAgent, ACP_DRAWER_SESSION_ID,
 };
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -17,11 +18,92 @@ use tauri_plugin_dialog::DialogExt;
 use uuid::Uuid;
 use widget_pkg::{
     acp_permission_mode_is_interactive, derive_default_acp_title, expand_tilde_path,
-    AcpPermissionMode, AcpSessionCardRecord, AcpSessionStatus, AcpTimelineEntry, CanvasLayoutItem,
+    AcpSessionCardRecord, AcpSessionStatus, AcpTimelineEntry, CanvasLayoutItem,
     DEFAULT_ACP_CARD_HEIGHT, DEFAULT_ACP_CARD_WIDTH, DEFAULT_CANVAS_ID,
 };
 
-const DRAWER_SESSION_ID: &str = "acp-drawer";
+const DRAWER_SESSION_ID: &str = ACP_DRAWER_SESSION_ID;
+
+async fn merge_record_with_live_state(ctx: &AppContext, rec: &mut AcpSessionCardRecord) {
+    if let Some(live_meta) = ctx.bus.acp_state().get_live_session(&rec.session_id) {
+        rec.status = live_meta.status;
+        rec.last_error = live_meta.last_error;
+        if live_meta.remote_session_id.is_some() {
+            rec.remote_session_id = live_meta.remote_session_id;
+        }
+        if live_meta.model.is_some() {
+            rec.model = live_meta.model.clone();
+            if rec.model_id.is_none() {
+                rec.model_id = live_meta.model;
+            }
+        }
+        rec.permission_mode = live_meta.permission_mode;
+        rec.archived = live_meta.archived;
+        rec.updated_at = rec.updated_at.max(live_meta.updated_at);
+    }
+    if let Some(live) = ctx.acp_pool.session_status(&rec.session_id).await {
+        rec.status = live.status;
+        rec.last_error = live.last_error;
+        if live.model_id.is_some() {
+            rec.model = live.model_id.clone();
+            rec.model_id = live.model_id;
+        }
+        if !live.available_models.is_empty() {
+            rec.available_models = live.available_models;
+        }
+        if let Some(sup) = live.model_switch_supported {
+            rec.model_switch_supported = sup;
+        }
+        rec.permission_mode = live.permission_mode;
+        if live.remote_session_id.is_some() {
+            rec.remote_session_id = live.remote_session_id;
+        }
+    }
+}
+
+async fn ensure_drawer_with_defaults(
+    ctx: &AppContext,
+    args: AcpDrawerEnsureParams,
+) -> Result<AcpSessionCardRecord, String> {
+    let settings = desktop::load_or_default_settings(ctx);
+    let cwd = args
+        .cwd
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(expand_tilde_path)
+        .or_else(|| {
+            settings
+                .default_cwd
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(expand_tilde_path)
+        })
+        .unwrap_or_else(default_acp_cwd);
+    let canvas_id = args
+        .canvas_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string)
+        .unwrap_or_else(|| settings.active_canvas_id.clone());
+    let mut rec = ctx
+        .acp_pool
+        .ensure_drawer_session(AcpDrawerEnsureParams {
+            canvas_id: Some(canvas_id),
+            engine: args.engine,
+            title: args.title,
+            cwd: Some(cwd),
+            permission_mode: args.permission_mode,
+            model_id: args.model_id,
+            system_prompt: args.system_prompt,
+        })
+        .await
+        .map_err(|e| e.to_string())?;
+    merge_record_with_live_state(ctx, &mut rec).await;
+    Ok(rec)
+}
 
 #[tauri::command]
 pub fn acp_detect_agents() -> Vec<DetectedAcpAgent> {
@@ -45,42 +127,30 @@ pub async fn acp_list_sessions(
         .map_err(|e| e.to_string())?;
     records.retain(|rec| rec.session_id != DRAWER_SESSION_ID);
     for rec in &mut records {
-        if let Some(live_meta) = ctx.bus.acp_state().get_live_session(&rec.session_id) {
-            rec.status = live_meta.status;
-            rec.last_error = live_meta.last_error;
-            if live_meta.remote_session_id.is_some() {
-                rec.remote_session_id = live_meta.remote_session_id;
-            }
-            if live_meta.model.is_some() {
-                rec.model = live_meta.model.clone();
-                if rec.model_id.is_none() {
-                    rec.model_id = live_meta.model;
-                }
-            }
-            rec.permission_mode = live_meta.permission_mode;
-            rec.archived = live_meta.archived;
-            rec.updated_at = rec.updated_at.max(live_meta.updated_at);
-        }
-        if let Some(live) = ctx.acp_pool.session_status(&rec.session_id).await {
-            rec.status = live.status;
-            rec.last_error = live.last_error;
-            if live.model_id.is_some() {
-                rec.model = live.model_id.clone();
-                rec.model_id = live.model_id;
-            }
-            if !live.available_models.is_empty() {
-                rec.available_models = live.available_models;
-            }
-            if let Some(sup) = live.model_switch_supported {
-                rec.model_switch_supported = sup;
-            }
-            rec.permission_mode = live.permission_mode;
-            if live.remote_session_id.is_some() {
-                rec.remote_session_id = live.remote_session_id;
-            }
-        }
+        merge_record_with_live_state(&ctx, rec).await;
     }
     Ok(records)
+}
+
+#[tauri::command]
+pub async fn acp_get_drawer_session(
+    ctx: State<'_, AppContext>,
+    args: Option<AcpEnsureDrawerArgs>,
+) -> Result<AcpSessionCardRecord, String> {
+    let opts = args.unwrap_or_default();
+    ensure_drawer_with_defaults(
+        &ctx,
+        AcpDrawerEnsureParams {
+            canvas_id: opts.canvas_id,
+            engine: opts.engine,
+            title: opts.title,
+            cwd: opts.cwd,
+            permission_mode: opts.permission_mode,
+            model_id: opts.model_id,
+            system_prompt: opts.system_prompt,
+        },
+    )
+    .await
 }
 
 #[tauri::command]
@@ -115,6 +185,9 @@ pub async fn acp_create_session(
         .filter(|s| !s.is_empty())
         .map(ToString::to_string)
         .unwrap_or_else(|| format!("acp-{}", &Uuid::new_v4().simple().to_string()[..8]));
+    if session_id == DRAWER_SESSION_ID {
+        return Err("acp-drawer is reserved for the built-in sidebar drawer".to_string());
+    }
 
     let title = args
         .title
@@ -129,9 +202,15 @@ pub async fn acp_create_session(
         .store()
         .list_acp_sessions(Some(&canvas_id))
         .unwrap_or_default();
-    let next_z = args
-        .z_index
-        .unwrap_or_else(|| existing.iter().map(|s| s.z_index).max().unwrap_or(0) + 1);
+    let next_z = args.z_index.unwrap_or_else(|| {
+        existing
+            .iter()
+            .filter(|s| s.session_id != DRAWER_SESSION_ID)
+            .map(|s| s.z_index)
+            .max()
+            .unwrap_or(0)
+            + 1
+    });
     let now = EventBus::now_ms();
     let perm_mode = args.permission_mode.unwrap_or_else(|| {
         desktop::load_or_default_settings(&ctx)
@@ -212,6 +291,9 @@ pub fn acp_update_session_layout(
     ctx: State<'_, AppContext>,
     args: AcpUpdateSessionLayoutArgs,
 ) -> Result<bool, String> {
+    if args.session_id == DRAWER_SESSION_ID {
+        return Ok(false);
+    }
     if args.w == 0 || args.h == 0 {
         return Err("ACP session card dimensions must be > 0".into());
     }
@@ -258,91 +340,26 @@ pub async fn acp_update_session_config(
     ctx: State<'_, AppContext>,
     args: AcpUpdateSessionConfigArgs,
 ) -> Result<AcpSessionCardRecord, String> {
-    let existing = ctx
-        .bus
-        .store()
-        .get_acp_session(&args.session_id)
-        .map_err(|e| e.to_string())?
-        .ok_or_else(|| format!("ACP session '{}' not found", args.session_id))?;
-
-    let next_engine = args
-        .engine
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(|raw| normalize_engine_id(raw).unwrap_or(raw).to_string())
-        .unwrap_or_else(|| existing.engine.clone());
-    let next_cwd = args
-        .cwd
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(ToString::to_string)
-        .unwrap_or_else(|| existing.cwd.clone());
-    if !Path::new(&next_cwd).is_dir() {
-        return Err(format!("工作目录不存在或不可访问：{next_cwd}"));
+    if args.session_id == DRAWER_SESSION_ID {
+        let _ = ensure_drawer_with_defaults(&ctx, AcpDrawerEnsureParams::default()).await?;
     }
-    let next_title = args
-        .title
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(ToString::to_string)
-        .unwrap_or_else(|| derive_default_acp_title(&next_engine, &next_cwd));
-
-    let env_changed = next_engine != existing.engine || next_cwd != existing.cwd;
-    if env_changed {
-        let _ = ctx.acp_pool.disconnect_session(&args.session_id).await;
-    }
-
-    let (next_cmd, next_args) = if next_engine == existing.engine {
-        (existing.command.clone(), existing.args.clone())
-    } else {
-        (None, Vec::new())
+    let patch = AcpSessionConfigPatch {
+        title: args.title,
+        engine: args.engine,
+        command: args.command,
+        args: args.args,
+        cwd: args.cwd,
+        system_prompt: args.system_prompt,
+        clear_system_prompt: args.clear_system_prompt.unwrap_or(false),
+        pinned: args.pinned,
     };
-
-    let mut updated = existing.clone();
-    updated.title = next_title.clone();
-    updated.engine = next_engine.clone();
-    updated.cwd = next_cwd.clone();
-    updated.command = next_cmd.clone();
-    updated.args = next_args.clone();
-    updated.updated_at = EventBus::now_ms();
-    if env_changed {
-        updated.status = AcpSessionStatus::Idle;
-        updated.last_error = None;
-    }
-
-    ctx.bus
-        .store()
-        .upsert_acp_session(&updated)
-        .map_err(|e| e.to_string())?;
-
     ctx.acp_pool
-        .register_session_in_canvas(
-            AcpSessionSpec {
-                session_id: args.session_id.clone(),
-                canvas_id: updated.canvas_id.clone(),
-                engine: next_engine,
-                title: next_title,
-                command: next_cmd,
-                args: next_args,
-                cwd: next_cwd,
-                system_prompt: updated.system_prompt.clone(),
-                interactive_permissions: updated.permission_mode != AcpPermissionMode::AutoSession,
-                permission_mode: updated.permission_mode,
-                model_id: updated.model_id.clone(),
-                available_models: updated.available_models.clone(),
-                model_switch_supported: Some(updated.model_switch_supported),
-                remote_session_id: updated.remote_session_id.clone(),
-                timeline: updated.timeline.clone(),
-                parent_session_id: updated.parent_session_id.clone(),
-            },
-            Some(&updated.canvas_id),
-        )
-        .await;
-
-    Ok(updated)
+        .update_session_config(&args.session_id, patch)
+        .await
+        .map_err(|err| match err {
+            AcpError::InvalidCwd(cwd) => format!("工作目录不存在或不可访问：{cwd}"),
+            other => other.to_string(),
+        })
 }
 
 #[tauri::command]
@@ -352,6 +369,9 @@ pub async fn acp_prompt_session(
     text: String,
     display_text: Option<String>,
 ) -> Result<Value, String> {
+    if session_id == DRAWER_SESSION_ID {
+        let _ = ensure_drawer_with_defaults(&ctx, AcpDrawerEnsureParams::default()).await?;
+    }
     ctx.acp_pool
         .prompt_session_with_display(&session_id, &text, display_text.as_deref())
         .await
@@ -365,6 +385,9 @@ pub async fn acp_send_session_prompt(
     text: String,
     display_text: Option<String>,
 ) -> Result<AcpSendOutcome, String> {
+    if session_id == DRAWER_SESSION_ID {
+        let _ = ensure_drawer_with_defaults(&ctx, AcpDrawerEnsureParams::default()).await?;
+    }
     ctx.acp_pool
         .send_prompt_with_display(&session_id, &text, display_text.as_deref(), None)
         .await
@@ -400,6 +423,9 @@ pub async fn acp_get_session_snapshot(
     ctx: State<'_, AppContext>,
     session_id: String,
 ) -> Result<AcpSessionTimelineSnapshot, String> {
+    if session_id == DRAWER_SESSION_ID {
+        let _ = ensure_drawer_with_defaults(&ctx, AcpDrawerEnsureParams::default()).await?;
+    }
     ctx.acp_pool
         .get_session_timeline(&session_id)
         .await
@@ -451,6 +477,21 @@ pub async fn acp_disconnect_session(
 }
 
 #[tauri::command]
+pub async fn acp_reset_session(
+    ctx: State<'_, AppContext>,
+    session_id: String,
+) -> Result<bool, String> {
+    if session_id == DRAWER_SESSION_ID {
+        let _ = ensure_drawer_with_defaults(&ctx, AcpDrawerEnsureParams::default()).await?;
+    }
+    ctx.acp_pool
+        .reset_session(&session_id)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
+#[tauri::command]
 pub async fn acp_destroy_session(
     ctx: State<'_, AppContext>,
     session_id: String,
@@ -467,6 +508,9 @@ pub async fn acp_set_session_model(
     ctx: State<'_, AppContext>,
     args: AcpSetSessionModelArgs,
 ) -> Result<AcpModelSetResult, String> {
+    if args.session_id == DRAWER_SESSION_ID {
+        let _ = ensure_drawer_with_defaults(&ctx, AcpDrawerEnsureParams::default()).await?;
+    }
     ctx.acp_pool
         .set_session_model(&args.session_id, &args.model_id)
         .await
@@ -478,6 +522,9 @@ pub async fn acp_set_session_permission_mode(
     ctx: State<'_, AppContext>,
     args: AcpSetPermissionModeArgs,
 ) -> Result<bool, String> {
+    if args.session_id == DRAWER_SESSION_ID {
+        let _ = ensure_drawer_with_defaults(&ctx, AcpDrawerEnsureParams::default()).await?;
+    }
     ctx.acp_pool
         .set_session_permission_mode(&args.session_id, args.permission_mode)
         .await
@@ -710,7 +757,36 @@ pub async fn acp_connect(
             .default_acp_permission_mode
             .to_acp_permission_mode()
     });
-    let _ = ctx.acp_pool.disconnect_session(&sid).await;
+    if sid == DRAWER_SESSION_ID {
+        let _ = ensure_drawer_with_defaults(
+            &ctx,
+            AcpDrawerEnsureParams {
+                canvas_id: Some(active_canvas_id.clone()),
+                engine: Some(engine.clone()),
+                cwd: Some(cwd.clone()),
+                permission_mode: Some(perm_mode),
+                ..Default::default()
+            },
+        )
+        .await?;
+        let _ = ctx
+            .acp_pool
+            .update_session_config(
+                &sid,
+                AcpSessionConfigPatch {
+                    title: None,
+                    engine: Some(engine.clone()),
+                    command: Some(cmd.clone()),
+                    args: Some(resolved_args.clone()),
+                    cwd: Some(cwd.clone()),
+                    ..Default::default()
+                },
+            )
+            .await
+            .map_err(|e| e.to_string())?;
+    } else {
+        let _ = ctx.acp_pool.disconnect_session(&sid).await;
+    }
     let info = ctx
         .acp_pool
         .connect_session_in_canvas(
@@ -753,10 +829,7 @@ pub async fn acp_prompt(
         .filter(|s| !s.is_empty())
         .unwrap_or(DRAWER_SESSION_ID);
     if sid == DRAWER_SESSION_ID {
-        let active_canvas_id = desktop::load_or_default_settings(&ctx).active_canvas_id;
-        ctx.acp_pool
-            .set_session_canvas(sid, &active_canvas_id)
-            .await;
+        let _ = ensure_drawer_with_defaults(&ctx, AcpDrawerEnsureParams::default()).await?;
     }
     ctx.acp_pool
         .prompt_session_with_display(sid, &text, display_text.as_deref())
@@ -776,6 +849,13 @@ pub async fn acp_disconnect(
         .unwrap_or(DRAWER_SESSION_ID);
     let _ = ctx.acp_pool.disconnect_session(sid).await;
     Ok(())
+}
+
+#[tauri::command]
+pub fn acp_take_auto_resume_notice(
+    ctx: State<'_, AppContext>,
+) -> Option<core_protocol::AcpAutoResumeNotice> {
+    ctx.acp_pool.take_auto_resume_notice()
 }
 
 #[cfg(test)]

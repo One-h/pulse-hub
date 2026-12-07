@@ -422,6 +422,74 @@ pub struct AcpCancelOutcome {
     pub status: AcpSessionStatus,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpAutoResumeCandidate {
+    pub session_id: String,
+    pub canvas_id: String,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpAutoResumeNotice {
+    pub count: usize,
+    pub session_ids: Vec<String>,
+}
+
+pub(super) fn timeline_entry_to_item(entry: AcpTimelineEntry) -> AcpTimelineItem {
+    match entry.kind {
+        AcpTimelineMessageKind::User => AcpTimelineItem::User {
+            id: entry.id,
+            text: entry.text.unwrap_or_default(),
+            ts: entry.ts,
+        },
+        AcpTimelineMessageKind::Thought => AcpTimelineItem::Thought {
+            id: entry.id,
+            text: entry.text.unwrap_or_default(),
+            ts: entry.ts,
+        },
+        AcpTimelineMessageKind::Tool => AcpTimelineItem::Tool {
+            id: entry.id,
+            tool_call_id: entry.tool_call_id,
+            title: entry.title.unwrap_or_else(|| "tool".to_string()),
+            status: entry.status.unwrap_or_else(|| "completed".to_string()),
+            tool_kind: entry.tool_kind,
+            detail: entry.detail,
+            ts: entry.ts,
+        },
+        AcpTimelineMessageKind::Assistant => AcpTimelineItem::Assistant {
+            id: entry.id,
+            text: entry.text.unwrap_or_default(),
+            ts: entry.ts,
+        },
+        AcpTimelineMessageKind::Permission => AcpTimelineItem::Permission {
+            id: entry.id,
+            request_id: entry.request_id.unwrap_or_default(),
+            title: entry.title.unwrap_or_default(),
+            tool_kind: entry.tool_kind,
+            raw_input_summary: entry.raw_input.map(|v| v.to_string()),
+            options: entry.options,
+            resolution: entry.decision,
+            ts: entry.ts,
+        },
+        AcpTimelineMessageKind::Error => {
+            let detail = entry.detail.unwrap_or_default();
+            let summary = entry
+                .error_summary
+                .or(entry.text)
+                .unwrap_or_else(|| detail.clone());
+            AcpTimelineItem::Error {
+                id: entry.id,
+                summary,
+                hint: String::new(),
+                detail,
+                ts: entry.ts,
+            }
+        }
+    }
+}
+
 pub(super) fn timeline_entry_to_snapshot_record(entry: AcpTimelineEntry) -> AcpTimelineItemRecord {
     match entry.kind {
         AcpTimelineMessageKind::User => AcpTimelineItemRecord::User {
@@ -484,4 +552,28 @@ pub struct AcpPromptRunOutput {
 pub enum AcpRunOutcome {
     Completed(AcpPromptRunOutput),
     Cancelled,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpDrawerEnsureParams {
+    pub canvas_id: Option<String>,
+    pub engine: Option<String>,
+    pub title: Option<String>,
+    pub cwd: Option<String>,
+    pub permission_mode: Option<AcpPermissionMode>,
+    pub model_id: Option<String>,
+    pub system_prompt: Option<String>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct AcpSessionConfigPatch {
+    pub title: Option<String>,
+    pub engine: Option<String>,
+    pub command: Option<String>,
+    pub args: Option<Vec<String>>,
+    pub cwd: Option<String>,
+    pub system_prompt: Option<String>,
+    pub clear_system_prompt: bool,
+    pub pinned: Option<bool>,
 }

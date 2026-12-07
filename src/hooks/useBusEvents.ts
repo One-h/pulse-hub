@@ -38,6 +38,7 @@ export interface HubSystemEventHandlers {
   loadCanvases: () => Promise<void>;
   loadWidgets: (canvasId?: string) => Promise<void>;
   loadAcpSessions?: () => Promise<void>;
+  onAcpAutoResumed?: (sessionIds: string[]) => void;
   refreshNotificationData: () => Promise<void>;
 }
 
@@ -56,6 +57,17 @@ export async function dispatchHubSystemEvent(
   if (event.topic === 'hub.canvas.updated') {
     await handlers.loadCanvases();
     await handlers.loadWidgets();
+    await handlers.loadAcpSessions?.();
+    return true;
+  }
+  if (event.topic === 'hub.acp.auto_resumed') {
+    const payload = event.payload as { sessionIds?: unknown[] } | undefined;
+    const ids = Array.isArray(payload?.sessionIds)
+      ? payload.sessionIds.filter((id): id is string => typeof id === 'string')
+      : [];
+    if (ids.length > 0) {
+      handlers.onAcpAutoResumed?.(ids);
+    }
     await handlers.loadAcpSessions?.();
     return true;
   }
@@ -109,6 +121,7 @@ export interface UseBusEventsParams {
   loadCanvases: () => Promise<void>;
   loadWidgets: (canvasId?: string) => Promise<void>;
   loadAcpSessions?: () => Promise<void>;
+  onAcpAutoResumed?: (sessionIds: string[]) => void;
   applyDetectedAgents: (detected: DetectedAcpAgent[]) => void;
   applyHitlSnapshot: (next: HitlInboxSnapshot) => void;
   applyNotificationTrigger: (trigger: NotificationTriggerEvent, skipHistoryAppend?: boolean) => void;
@@ -152,6 +165,7 @@ export function useBusEvents({
   loadCanvases,
   loadWidgets,
   loadAcpSessions,
+  onAcpAutoResumed,
   applyDetectedAgents,
   applyHitlSnapshot,
   applyNotificationTrigger,
@@ -181,6 +195,8 @@ export function useBusEvents({
   const resolvedLocaleRef = useRef<ResolvedLocale>(resolvedLocale);
   resolvedLocaleRef.current = resolvedLocale;
   const lastLogicLocaleRef = useRef<ResolvedLocale>(resolvedLocale);
+  const onAcpAutoResumedRef = useRef(onAcpAutoResumed);
+  onAcpAutoResumedRef.current = onAcpAutoResumed;
   const [pulseFeed, setPulseFeed] = useState<PulseFeedItem[]>([]);
   const pulseSeqRef = useRef(0);
 
@@ -446,6 +462,7 @@ export function useBusEvents({
               loadCanvases,
               loadWidgets,
               loadAcpSessions,
+              onAcpAutoResumed: (ids) => onAcpAutoResumedRef.current?.(ids),
               refreshNotificationData,
             })
           ) {

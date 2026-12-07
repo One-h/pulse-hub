@@ -199,6 +199,7 @@ export interface DesktopSettings {
   locale: LocalePreference;
   defaultCwd?: string | null;
   defaultAcpPermissionMode: DefaultAcpPermissionMode;
+  autoResumeAcpSessionsOnRestart: boolean;
 }
 
 export interface WidgetStateRecord {

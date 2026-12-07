@@ -1028,5 +1028,138 @@ fn migrates_legacy_acp_sessions_table_and_persists_timeline_items() {
         .expect("list timeline");
     assert_eq!(timeline, vec![entry]);
 
+    // Legacy migrated table also gets auto_resume_attempts defaulted to 0 and atomic claim/reset works.
+    assert_eq!(
+        store
+            .get_acp_session_auto_resume_attempts("acp-legacy")
+            .expect("get initial auto_resume_attempts"),
+        0
+    );
+    assert!(store
+        .try_claim_acp_session_auto_resume("acp-legacy", 1)
+        .expect("first claim succeeds"));
+    assert!(!store
+        .try_claim_acp_session_auto_resume("acp-legacy", 1)
+        .expect("second claim blocked by max_attempts=1"));
+    assert_eq!(
+        store
+            .list_acp_session_auto_resume_attempts()
+            .expect("list attempts")
+            .get("acp-legacy")
+            .copied(),
+        Some(1)
+    );
+    assert!(store
+        .reset_acp_session_auto_resume_attempts("acp-legacy")
+        .expect("reset attempts"));
+    assert!(store
+        .try_claim_acp_session_auto_resume("acp-legacy", 1)
+        .expect("claim succeeds again after reset"));
+
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn delete_canvas_preserves_acp_drawer_and_reassigns_canvas_id() {
+    let store = StateStore::open_in_memory().expect("in memory store");
+    store.create_canvas("ops", "Ops").expect("create ops");
+
+    let mk_session = |sid: &str, canvas_id: &str, visible: bool| AcpSessionCardRecord {
+        session_id: sid.into(),
+        canvas_id: canvas_id.into(),
+        title: format!("Title {sid}"),
+        engine: "claude".into(),
+        command: None,
+        args: Vec::new(),
+        cwd: "/tmp".into(),
+        remote_session_id: Some(format!("remote-{sid}")),
+        model: None,
+        system_prompt: None,
+        parent_session_id: None,
+        model_id: None,
+        available_models: Vec::new(),
+        model_switch_supported: true,
+        permission_mode: AcpPermissionMode::Ask,
+        timeline: vec![AcpTimelineItem::User {
+            id: format!("u-{sid}"),
+            text: format!("Prompt {sid}"),
+            ts: 100,
+        }],
+        archived_at: None,
+        archived: false,
+        x: 0.0,
+        y: 0.0,
+        w: 360,
+        h: 280,
+        visible,
+        z_index: 1,
+        pinned: false,
+        status: AcpSessionStatus::Idle,
+        last_error: None,
+        created_at: 100,
+        updated_at: 100,
+    };
+
+    store
+        .upsert_acp_session(&mk_session("acp-drawer", "ops", false))
+        .expect("upsert drawer");
+    store
+        .upsert_acp_session(&mk_session("acp-card-ops", "ops", true))
+        .expect("upsert ops card");
+    for sid in ["acp-drawer", "acp-card-ops"] {
+        store
+            .upsert_acp_timeline_entry(
+                sid,
+                &AcpTimelineEntry {
+                    id: format!("entry-{sid}"),
+                    seq: 1,
+                    kind: widget_pkg::AcpTimelineMessageKind::User,
+                    text: Some(format!("Prompt {sid}")),
+                    tool_call_id: None,
+                    title: None,
+                    status: None,
+                    tool_kind: None,
+                    detail: None,
+                    raw_input: None,
+                    raw_output: None,
+                    locations: vec![],
+                    request_id: None,
+                    options: vec![],
+                    decision: None,
+                    error_summary: None,
+                    prompt_id: None,
+                    source: None,
+                    ts: 100,
+                },
+            )
+            .expect("upsert timeline");
+    }
+
+    assert!(store
+        .update_acp_session_canvas("acp-drawer", "ops", 200)
+        .expect("update canvas"));
+    assert!(store.delete_canvas("ops").expect("delete ops"));
+
+    assert!(store
+        .get_acp_session("acp-card-ops")
+        .expect("get card")
+        .is_none());
+    assert!(store
+        .list_acp_timeline_entries("acp-card-ops")
+        .expect("card timeline")
+        .is_empty());
+
+    let drawer = store
+        .get_acp_session("acp-drawer")
+        .expect("get drawer")
+        .expect("drawer must survive canvas deletion");
+    assert_eq!(drawer.canvas_id, DEFAULT_CANVAS_ID);
+    assert!(!drawer.visible);
+    assert_eq!(
+        store
+            .list_acp_timeline_entries("acp-drawer")
+            .expect("drawer timeline")
+            .len(),
+        1
+    );
 }

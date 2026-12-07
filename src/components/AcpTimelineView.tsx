@@ -29,8 +29,17 @@ export interface AcpTimelineViewProps {
   cwd: string;
   parentSessionId?: string | null;
   runtime: AcpSessionRuntimeState;
-  mode: 'card' | 'focus';
+  mode: 'card' | 'focus' | 'drawer';
   autoFocusInput?: boolean;
+  scrollTestId?: string;
+  scrollClassName?: string;
+  inputPlaceholderOverride?: string;
+  sendBtnLabelOverride?: string;
+  emptyStateContent?: React.ReactNode;
+  composerPrefix?: React.ReactNode;
+  draftValue?: string;
+  onDraftChange?: (next: string) => void;
+  focusInputNonce?: number;
   onSendPrompt: (sessionId: string, text: string) => void | Promise<void>;
   onCancelTurn: (sessionId: string) => void | Promise<void>;
   onRespondPermission: (
@@ -54,6 +63,15 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
     runtime,
     mode,
     autoFocusInput = false,
+    scrollTestId,
+    scrollClassName,
+    inputPlaceholderOverride,
+    sendBtnLabelOverride,
+    emptyStateContent,
+    composerPrefix,
+    draftValue,
+    onDraftChange,
+    focusInputNonce = 0,
     onSendPrompt,
     onCancelTurn,
     onRespondPermission,
@@ -63,7 +81,18 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
     const { resolvedLocale, t } = useI18n();
     const isDevMode = useDeveloperMode();
     const s = (t ?? getDictionary()).acpSession;
-    const [draft, setDraft] = useState('');
+    const [internalDraft, setInternalDraft] = useState('');
+    const draft = draftValue !== undefined ? draftValue : internalDraft;
+    const setDraft = useCallback(
+      (next: string) => {
+        if (onDraftChange) {
+          onDraftChange(next);
+        } else {
+          setInternalDraft(next);
+        }
+      },
+      [onDraftChange],
+    );
     const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
     const inputRef = useRef<HTMLInputElement | null>(null);
 
@@ -127,10 +156,10 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
     }, [scroll.isVirtualized, scroll.renderedBlocks]);
 
     useEffect(() => {
-      if (autoFocusInput) {
+      if (autoFocusInput || focusInputNonce > 0) {
         inputRef.current?.focus();
       }
-    }, [autoFocusInput]);
+    }, [autoFocusInput, focusInputNonce]);
 
     const toggleGroup = useCallback((blockId: string) => {
       setExpandedIds((prev) => {
@@ -162,15 +191,32 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
 
     const isRunning = runtime.status === 'running';
     const isWaiting = runtime.status === 'waiting';
-    const inputPlaceholder = isRunning
-      ? s.placeholderRunning
-      : isWaiting
-        ? hasPendingPermission
-          ? s.placeholderPermission
-          : s.placeholderWaiting
-        : s.placeholderIdle(engineMeta.shortLabel);
+    const inputPlaceholder =
+      inputPlaceholderOverride ??
+      (isRunning
+        ? s.placeholderRunning
+        : isWaiting
+          ? hasPendingPermission
+            ? s.placeholderPermission
+            : s.placeholderWaiting
+          : s.placeholderIdle(engineMeta.shortLabel));
 
-    const submitLabel = isRunning ? s.submitQueue : isWaiting ? s.submitReply : s.submitSend;
+    const submitLabel =
+      sendBtnLabelOverride && !isRunning && !isWaiting
+        ? sendBtnLabelOverride
+        : isRunning
+          ? s.submitQueue
+          : isWaiting
+            ? s.submitReply
+            : s.submitSend;
+
+    const scrollClassNames = [
+      'acp-timeline-scroll',
+      `is-${mode}-mode`,
+      scrollClassName ?? '',
+    ]
+      .filter(Boolean)
+      .join(' ');
 
     return (
       <div
@@ -184,7 +230,8 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
         <div className="acp-timeline-viewport">
           <div
             ref={scroll.scrollRef}
-            className={`acp-timeline-scroll ${scroll.isCardMode ? 'is-card-mode' : 'is-focus-mode'}`}
+            className={scrollClassNames}
+            data-testid={scrollTestId}
             data-timeline-mode={mode}
             data-virtualized={scroll.isVirtualized ? 'true' : 'false'}
             data-sticky-bottom={scroll.isStickyBottom ? 'true' : 'false'}
@@ -198,39 +245,43 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
             }}
           >
             {blocks.length === 0 ? (
-              <div className="acp-timeline-empty">
-                <strong>
-                  {engineMeta.label} · {dirName}
-                </strong>
-                <span>{s.emptyHint}</span>
-                {parentSessionId && (
-                  <span className="acp-spawn-source" data-spawn-parent={parentSessionId}>
-                    ↳ {s.spawnedBySession(parentSessionId)}
-                  </span>
-                )}
-                <div className="acp-awareness-hint-row" data-testid={`acp-awareness-${sessionId}`}>
-                  <span>{isDevMode ? s.awarenessDevHint : s.awarenessHint}</span>
-                  <InfoTip
-                    text={isDevMode ? s.awarenessDevHint : s.awarenessHint}
-                    label={s.emptyHint}
-                    align="right"
-                  />
-                </div>
-                {isDevMode && (
-                  <div
-                    className="acp-timeline-dev-coords"
-                    data-testid={`acp-dev-coords-${sessionId}`}
-                  >
-                    {activeCanvasName && <span>{s.canvasBadge(activeCanvasName)}</span>}
-                    <code>activeCanvasId: {activeCanvasId ?? canvasId ?? 'default'}</code>
-                    {canvasId && activeCanvasId && canvasId !== activeCanvasId && (
-                      <code>canvasId: {canvasId}</code>
-                    )}
-                    <code>sessionId: {sessionId}</code>
-                    <code>acp_list / acp_read</code>
+              emptyStateContent ? (
+                <>{emptyStateContent}</>
+              ) : (
+                <div className="acp-timeline-empty">
+                  <strong>
+                    {engineMeta.label} · {dirName}
+                  </strong>
+                  <span>{s.emptyHint}</span>
+                  {parentSessionId && (
+                    <span className="acp-spawn-source" data-spawn-parent={parentSessionId}>
+                      ↳ {s.spawnedBySession(parentSessionId)}
+                    </span>
+                  )}
+                  <div className="acp-awareness-hint-row" data-testid={`acp-awareness-${sessionId}`}>
+                    <span>{isDevMode ? s.awarenessDevHint : s.awarenessHint}</span>
+                    <InfoTip
+                      text={isDevMode ? s.awarenessDevHint : s.awarenessHint}
+                      label={s.emptyHint}
+                      align="right"
+                    />
                   </div>
-                )}
-              </div>
+                  {isDevMode && (
+                    <div
+                      className="acp-timeline-dev-coords"
+                      data-testid={`acp-dev-coords-${sessionId}`}
+                    >
+                      {activeCanvasName && <span>{s.canvasBadge(activeCanvasName)}</span>}
+                      <code>activeCanvasId: {activeCanvasId ?? canvasId ?? 'default'}</code>
+                      {canvasId && activeCanvasId && canvasId !== activeCanvasId && (
+                        <code>canvasId: {canvasId}</code>
+                      )}
+                      <code>sessionId: {sessionId}</code>
+                      <code>acp_list / acp_read</code>
+                    </div>
+                  )}
+                </div>
+              )
             ) : scroll.isVirtualized ? (
               <div
                 ref={scroll.virtualListRef}
@@ -320,6 +371,7 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
         </div>
 
         <div className="acp-composer-wrap">
+          {composerPrefix}
           {runtime.queuedPrompts.length > 0 && (
             <div className="acp-queue-list" aria-label={s.queueAria}>
               {runtime.queuedPrompts.map((queued, idx) => {

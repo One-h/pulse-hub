@@ -1,7 +1,9 @@
-use super::super::prompts::{build_acp_initial_wire_prompt, build_restored_context_prompt};
+use super::super::prompts::{
+    build_acp_initial_wire_prompt, build_default_acp_context_prompt, build_restored_context_prompt,
+};
 use super::super::types::{
     timeline_entry_to_snapshot_record, AcpCancelOutcome, AcpError, AcpEvent, AcpQueuedPromptItem,
-    AcpSendOutcome, AcpSessionTimelineSnapshot,
+    AcpSendOutcome, AcpSessionTimelineSnapshot, ACP_DRAWER_SESSION_ID,
 };
 use super::session::{ManagedAcpSession, QueuedRoutedPrompt, QueuedTurnEntry};
 use super::AcpSessionPool;
@@ -55,6 +57,7 @@ impl AcpSessionPool {
         if session.destroyed.load(Ordering::SeqCst) {
             return Err(AcpError::SessionNotFound(session_id.to_string()));
         }
+        session.auto_resume_suppressed.store(true, Ordering::SeqCst);
 
         let prompt_id = format!("prompt-{}", &Uuid::new_v4().simple().to_string()[..12]);
         let (engine, _, _) = session.snapshot_meta();
@@ -96,6 +99,10 @@ impl AcpSessionPool {
 
         session.touch_active();
         session.turn_cancelled.store(false, Ordering::SeqCst);
+        let _ = self
+            .bus
+            .store()
+            .reset_acp_session_auto_resume_attempts(&session.session_id);
         self.emit_user_prompt_recorded(&session, &engine, prompt_id.clone(), display_val, source);
         Self::sync_status(
             &self.bus,
@@ -129,6 +136,7 @@ impl AcpSessionPool {
         index: usize,
     ) -> Result<bool, AcpError> {
         let session = self.get_or_load_session(session_id).await?;
+        session.auto_resume_suppressed.store(true, Ordering::SeqCst);
         let (engine, _, _) = session.snapshot_meta();
         let mut ts = session.turn_state.lock().await;
         if index >= ts.queue.len() {
@@ -157,6 +165,7 @@ impl AcpSessionPool {
         index: usize,
     ) -> Result<Option<AcpSendOutcome>, AcpError> {
         let session = self.get_or_load_session(session_id).await?;
+        session.auto_resume_suppressed.store(true, Ordering::SeqCst);
         let (engine, _, _) = session.snapshot_meta();
         let mut ts = session.turn_state.lock().await;
         if ts.active || index >= ts.queue.len() {
@@ -182,6 +191,10 @@ impl AcpSessionPool {
         );
         session.touch_active();
         session.turn_cancelled.store(false, Ordering::SeqCst);
+        let _ = self
+            .bus
+            .store()
+            .reset_acp_session_auto_resume_attempts(&session.session_id);
         self.emit_user_prompt_recorded(
             &session,
             &engine,
@@ -279,6 +292,7 @@ impl AcpSessionPool {
             {
                 ts.active = false;
                 session.turn_idle_notify.notify_waiters();
+                self.session_settled_notify.notify_waiters();
                 break;
             }
 
@@ -300,6 +314,10 @@ impl AcpSessionPool {
                 );
                 session.touch_active();
                 session.turn_cancelled.store(false, Ordering::SeqCst);
+                let _ = self
+                    .bus
+                    .store()
+                    .reset_acp_session_auto_resume_attempts(&session.session_id);
                 self.emit_user_prompt_recorded(
                     &session,
                     &engine,
@@ -320,6 +338,7 @@ impl AcpSessionPool {
             } else {
                 ts.active = false;
                 session.turn_idle_notify.notify_waiters();
+                self.session_settled_notify.notify_waiters();
                 break;
             }
         }
@@ -429,10 +448,17 @@ impl AcpSessionPool {
                     handle.forwarder.abort();
                     let _ = handle.client.shutdown_ref().await;
                 }
+                session.set_last_sent_canvas_id(None);
+                let now = EventBus::now_ms();
+                let tl = session.timeline_snapshot();
+                let _ = self
+                    .bus
+                    .store()
+                    .update_acp_session_timeline(&session.session_id, &tl, now);
                 self.bus.acp_state().set_connected(
                     &session.session_id,
                     false,
-                    EventBus::now_ms(),
+                    now,
                 );
                 self.bus.acp_state().flush_session(&session.session_id);
                 let (engine, _, _) = session.snapshot_meta();
@@ -470,6 +496,31 @@ impl AcpSessionPool {
         let inject_resumed_history = session
             .needs_context_bootstrap
             .swap(false, Ordering::SeqCst);
+        let canvas_id = self
+            .bus
+            .acp_state()
+            .get_live_session(&session.session_id)
+            .map(|m| m.canvas_id)
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| session.snapshot_canvas_id());
+        let active_canvas_id = self
+            .bus
+            .store()
+            .load_desktop_settings()
+            .ok()
+            .map(|s| s.active_canvas_id)
+            .filter(|s| !s.trim().is_empty());
+        let tracking_canvas = if session.session_id == ACP_DRAWER_SESSION_ID {
+            active_canvas_id.as_deref().unwrap_or(&canvas_id)
+        } else {
+            &canvas_id
+        };
+        let prev_sent_canvas = session.snapshot_last_sent_canvas_id();
+        let canvas_changed_live = prev_sent_canvas
+            .as_deref()
+            .is_some_and(|prev| prev != tracking_canvas);
+        session.set_last_sent_canvas_id(Some(tracking_canvas.to_string()));
+
         let clean_curr = strip_injected_acp_prompt_context(text);
         let prior_opt = if inject_resumed_history {
             let mut prior = session.timeline_snapshot();
@@ -488,25 +539,21 @@ impl AcpSessionPool {
             .trim_start()
             .starts_with("[Pulse Hub Target Widget Context]")
         {
-            match prior_opt {
+            let body = match prior_opt {
                 Some(prior) => build_restored_context_prompt(&prior, text),
                 None => text.to_string(),
+            };
+            if inject_prompt_context || canvas_changed_live {
+                let ctx_prefix = build_default_acp_context_prompt(
+                    &canvas_id,
+                    active_canvas_id.as_deref(),
+                    &session.session_id,
+                );
+                format!("{ctx_prefix}\n\n{body}")
+            } else {
+                body
             }
         } else if inject_prompt_context {
-            let canvas_id = self
-                .bus
-                .acp_state()
-                .get_live_session(&session.session_id)
-                .map(|m| m.canvas_id)
-                .filter(|s| !s.trim().is_empty())
-                .unwrap_or_else(|| session.snapshot_canvas_id());
-            let active_canvas_id = self
-                .bus
-                .store()
-                .load_desktop_settings()
-                .ok()
-                .map(|s| s.active_canvas_id)
-                .filter(|s| !s.trim().is_empty());
             let system_prompt = session.snapshot_system_prompt();
             build_acp_initial_wire_prompt(
                 &canvas_id,
@@ -516,6 +563,17 @@ impl AcpSessionPool {
                 prior_opt.as_deref(),
                 &clean_curr,
             )
+        } else if canvas_changed_live {
+            let ctx_prefix = build_default_acp_context_prompt(
+                &canvas_id,
+                active_canvas_id.as_deref(),
+                &session.session_id,
+            );
+            let body = match prior_opt {
+                Some(prior) => build_restored_context_prompt(&prior, &clean_curr),
+                None => format!("User request: {clean_curr}"),
+            };
+            format!("{ctx_prefix}\n\n{body}")
         } else if let Some(prior) = prior_opt {
             build_restored_context_prompt(&prior, &clean_curr)
         } else {
@@ -535,10 +593,17 @@ impl AcpSessionPool {
                             handle.forwarder.abort();
                             let _ = handle.client.shutdown_ref().await;
                         }
+                        session.set_last_sent_canvas_id(None);
+                        let now = EventBus::now_ms();
+                        let tl = session.timeline_snapshot();
+                        let _ = self
+                            .bus
+                            .store()
+                            .update_acp_session_timeline(&session.session_id, &tl, now);
                         self.bus.acp_state().set_connected(
                             &session.session_id,
                             false,
-                            EventBus::now_ms(),
+                            now,
                         );
                         self.bus.acp_state().flush_session(&session.session_id);
                         let (engine, _, _) = session.snapshot_meta();
@@ -582,6 +647,12 @@ impl AcpSessionPool {
             Err(err) => {
                 let was_cancelled = session.turn_cancelled.load(Ordering::SeqCst);
                 if was_cancelled {
+                    let now = EventBus::now_ms();
+                    let tl = session.timeline_snapshot();
+                    let _ =
+                        self.bus
+                            .store()
+                            .update_acp_session_timeline(&session.session_id, &tl, now);
                     self.bus.acp_state().flush_session(&session.session_id);
                     let (engine, _, _) = session.snapshot_meta();
                     self.emit_event_recorded(
@@ -657,11 +728,16 @@ impl AcpSessionPool {
         if session.destroyed.load(Ordering::SeqCst) {
             return Err(AcpError::SessionNotFound(session_id.to_string()));
         }
+        session.auto_resume_suppressed.store(true, Ordering::SeqCst);
         {
             let mut ts = session.turn_state.lock().await;
             ts.active = true;
         }
         session.turn_cancelled.store(false, Ordering::SeqCst);
+        let _ = self
+            .bus
+            .store()
+            .reset_acp_session_auto_resume_attempts(&session.session_id);
 
         let stored_prompt = display_text
             .map(str::trim)
@@ -737,10 +813,12 @@ impl AcpSessionPool {
                 } else {
                     ts.active = false;
                     session.turn_idle_notify.notify_waiters();
+                    self.session_settled_notify.notify_waiters();
                 }
             } else {
                 ts.active = false;
                 session.turn_idle_notify.notify_waiters();
+                self.session_settled_notify.notify_waiters();
             }
         }
 
@@ -786,6 +864,7 @@ impl AcpSessionPool {
         session_id: &str,
     ) -> Result<AcpCancelOutcome, AcpError> {
         let session = self.get_or_load_session(session_id).await?;
+        session.auto_resume_suppressed.store(true, Ordering::SeqCst);
         let was_active = session.current_status() == AcpSessionStatus::Running
             || session.turn_state.lock().await.active;
         session.turn_cancelled.store(true, Ordering::SeqCst);
@@ -831,6 +910,7 @@ impl AcpSessionPool {
                     true,
                 );
             }
+            self.session_settled_notify.notify_waiters();
         }
 
         Ok(AcpCancelOutcome {
@@ -919,6 +999,7 @@ impl AcpRouteDeliverer for AcpSessionPool {
                 "ACP session '{target_id}' has been destroyed"
             )));
         }
+        session.auto_resume_suppressed.store(true, Ordering::SeqCst);
 
         self.ensure_started(&session)
             .await

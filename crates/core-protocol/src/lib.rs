@@ -3,15 +3,17 @@ pub mod layout;
 pub mod mcp;
 
 pub use acp::{
-    build_acp_initial_wire_prompt, build_default_acp_context_prompt, build_restored_context_prompt,
-    detect_available_agents, extract_structured_json, infer_acp_engine, infer_turn_finished_status,
-    permission_mode_for_acp_mode_id, resolve_acp_mode_id_for_permission,
-    resolve_agent_command_for_engine, resolve_command_path, run_acp_prompt_once, AcpAgentConfig,
-    AcpCancelOutcome, AcpClient, AcpClientOptions, AcpError, AcpEvent, AcpModeOption,
-    AcpModelSetResult, AcpPromptRunOutput, AcpQueuedPromptItem, AcpRunOutcome, AcpSendOutcome,
-    AcpSessionCapabilitiesSnapshot, AcpSessionEvent, AcpSessionPool, AcpSessionSpec,
-    AcpSessionStatusInfo, AcpSessionTimelineSnapshot, AcpSpawnLayout, AcpSpawnOutcome,
-    AcpSpawnParams, AcpTimelineItemRecord, DetectedAcpAgent, ACP_DRAWER_SESSION_ID,
+    build_acp_initial_wire_prompt, build_auto_resume_prompt, build_default_acp_context_prompt,
+    build_restored_context_prompt, detect_available_agents, extract_structured_json,
+    infer_acp_engine, infer_turn_finished_status, permission_mode_for_acp_mode_id,
+    resolve_acp_mode_id_for_permission, resolve_agent_command_for_engine, resolve_command_path,
+    run_acp_prompt_once, AcpAgentConfig, AcpAutoResumeCandidate, AcpAutoResumeNotice,
+    AcpCancelOutcome, AcpClient, AcpClientOptions, AcpDrawerEnsureParams, AcpError, AcpEvent,
+    AcpModeOption, AcpModelSetResult, AcpPromptRunOutput, AcpQueuedPromptItem, AcpRunOutcome,
+    AcpSendOutcome, AcpSessionCapabilitiesSnapshot, AcpSessionConfigPatch, AcpSessionEvent,
+    AcpSessionPool, AcpSessionSpec, AcpSessionStatusInfo, AcpSessionTimelineSnapshot,
+    AcpSpawnLayout, AcpSpawnOutcome, AcpSpawnParams, AcpTimelineItemRecord, DetectedAcpAgent,
+    ACP_DRAWER_SESSION_ID, AUTO_RESUME_DISPATCH_KIND, MAX_AUTO_RESUME_ATTEMPTS,
 };
 pub use layout::{
     compute_acp_card_chrome, compute_acp_card_rendered_box, compute_auto_layout,

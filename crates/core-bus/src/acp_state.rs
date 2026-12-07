@@ -630,6 +630,8 @@ impl AcpLiveStore {
             guard.dirty_tail.remove(session_id);
             if let Some(meta) = guard.sessions.get_mut(session_id) {
                 meta.remote_session_id = None;
+                meta.status = AcpSessionStatus::Idle;
+                meta.last_error = None;
                 meta.updated_at = meta.updated_at.max(updated_at);
             }
         }
@@ -640,6 +642,48 @@ impl AcpLiveStore {
         let _ = self
             .store
             .update_acp_session_remote_id(session_id, None, updated_at);
+        let _ = self.store.update_acp_session_status(
+            session_id,
+            AcpSessionStatus::Idle,
+            None,
+            updated_at,
+        );
+    }
+
+    pub fn set_canvas_id(&self, session_id: &str, canvas_id: &str, updated_at: i64) {
+        let clean = canvas_id.trim();
+        if clean.is_empty() {
+            return;
+        }
+        if let Ok(mut guard) = self.inner.write() {
+            if let Some(meta) = guard.sessions.get_mut(session_id) {
+                meta.canvas_id = clean.to_string();
+                meta.updated_at = meta.updated_at.max(updated_at);
+            }
+        }
+        let _ = self
+            .store
+            .update_acp_session_canvas(session_id, clean, updated_at);
+    }
+
+    pub fn clear_session_runtime_meta(
+        &self,
+        session_id: &str,
+        clear_remote_id: bool,
+        clear_model: bool,
+        updated_at: i64,
+    ) {
+        if let Ok(mut guard) = self.inner.write() {
+            if let Some(meta) = guard.sessions.get_mut(session_id) {
+                if clear_remote_id {
+                    meta.remote_session_id = None;
+                }
+                if clear_model {
+                    meta.model = None;
+                }
+                meta.updated_at = meta.updated_at.max(updated_at);
+            }
+        }
     }
 
     pub fn remove_session(&self, session_id: &str) {
