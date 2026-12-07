@@ -72,7 +72,7 @@ pub struct AiActionBackfillOutcome {
     pub published_event: Option<BusEvent>,
 }
 
-/// Bridges live `widget.verify` execution requests from Rust to connected frontend WebSocket
+/// Bridges live `widget_verify` execution requests from Rust to connected frontend WebSocket
 /// clients and awaits their 1-frame Worker sandbox result.
 pub struct SandboxVerifyBroker {
     req_tx: broadcast::Sender<SandboxVerifyRequest>,

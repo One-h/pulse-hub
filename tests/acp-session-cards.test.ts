@@ -275,7 +275,7 @@ describe('L1: ACP Multi-Session Timeline, Collapsing, Queueing & Layout', () => 
             kind: 'user',
             promptId: 'p1',
             text: 'Run audit',
-            source: { kind: 'acp.spawn', sessionId: 'acp-coord', label: 'Coordinator' },
+            source: { kind: 'acp_spawn', sessionId: 'acp-coord', label: 'Coordinator' },
             ts: 100,
           },
         ],
@@ -283,7 +283,7 @@ describe('L1: ACP Multi-Session Timeline, Collapsing, Queueing & Layout', () => 
           {
             id: 'p2',
             text: 'Follow-up verification',
-            source: { kind: 'acp.send', sessionId: 'acp-coord', label: 'Coordinator' },
+            source: { kind: 'acp_send', sessionId: 'acp-coord', label: 'Coordinator' },
           },
         ],
         lastSeq: 5,
@@ -294,7 +294,7 @@ describe('L1: ACP Multi-Session Timeline, Collapsing, Queueing & Layout', () => 
     expect(hydrated.items).toHaveLength(1);
     expect(hydrated.queuedPrompts).toEqual(['Follow-up verification']);
     expect(hydrated.queuedPromptSources).toEqual([
-      { kind: 'acp.send', sessionId: 'acp-coord', label: 'Coordinator' },
+      { kind: 'acp_send', sessionId: 'acp-coord', label: 'Coordinator' },
     ]);
 
     // Events at or below lastSeq are deduplicated
@@ -314,7 +314,7 @@ describe('L1: ACP Multi-Session Timeline, Collapsing, Queueing & Layout', () => 
       kind: 'userPrompt',
       promptId: 'p3',
       text: 'Second command',
-      source: { kind: 'acp.send', sessionId: 'acp-coord', label: 'Coordinator' },
+      source: { kind: 'acp_send', sessionId: 'acp-coord', label: 'Coordinator' },
     });
     expect(withNewPrompt.items).toHaveLength(2);
     const secondBlock = groupTimelineItems(withNewPrompt.items, 'en-US')[1];
@@ -337,11 +337,11 @@ describe('L1: ACP Multi-Session Timeline, Collapsing, Queueing & Layout', () => 
     expect(updatedQueue.queuedPrompts).toEqual([]);
     expect(updatedQueue.queuedPromptSources).toBeUndefined();
 
-    expect(formatDispatchSourceLabel({ kind: 'acp.send', label: 'Scheduler' }, 'en-US')).toBe(
+    expect(formatDispatchSourceLabel({ kind: 'acp_send', label: 'Scheduler' }, 'en-US')).toBe(
       'Dispatched by Scheduler',
     );
-    expect(formatDispatchSourceLabel({ kind: 'acp.send' }, 'zh-CN')).toBe('由外部助手派发');
-    expect(formatDispatchSourceLabel({ kind: 'acp.send' }, 'en-US')).toContain('Dispatched');
+    expect(formatDispatchSourceLabel({ kind: 'acp_send' }, 'zh-CN')).toBe('由外部助手派发');
+    expect(formatDispatchSourceLabel({ kind: 'acp_send' }, 'en-US')).toContain('Dispatched');
   });
 
   it('reduces routed userPrompt events with sourceLabel attribution and supports pulse arrival highlight', () => {
@@ -568,7 +568,7 @@ describe('L1: ACP Multi-Session Timeline, Collapsing, Queueing & Layout', () => 
     expect(injectedWirePrompt).toContain('canvasId: canvas-api');
     expect(injectedWirePrompt).toContain('activeCanvasId: canvas-api');
     expect(injectedWirePrompt).toContain('sessionId: sess-api-older');
-    for (const tool of ['acp.list', 'acp.read', 'acp.spawn', 'acp.send', 'canvas.context', 'ui.ask']) {
+    for (const tool of ['acp_list', 'acp_read', 'acp_spawn', 'acp_send', 'canvas_context', 'ui_ask']) {
       expect(defaultCtx).toContain(tool);
       expect(injectedWirePrompt).toContain(tool);
     }
@@ -652,7 +652,7 @@ describe('L1: ACP Multi-Session Timeline, Collapsing, Queueing & Layout', () => 
       'sess-ui-mid',
     ]);
 
-    // acp.read summary mode vs expanded tool calls + limit truncation
+    // acp_read summary mode vs expanded tool calls + limit truncation
     const compactRead = buildAcpReadSnapshot({
       session: sessions[1],
       runtime: apiOlderRt,
@@ -707,7 +707,7 @@ describe('L1: ACP Multi-Session Timeline, Collapsing, Queueing & Layout', () => 
     expect(defaultPrefix).toContain('canvasId: canvas-ops');
     expect(defaultPrefix).toContain('activeCanvasId: canvas-main newline');
     expect(defaultPrefix).toContain('sessionId: acp-patrol');
-    for (const tool of ['acp.list', 'acp.read', 'acp.spawn', 'acp.send', 'canvas.context', 'ui.ask']) {
+    for (const tool of ['acp_list', 'acp_read', 'acp_spawn', 'acp_send', 'canvas_context', 'ui_ask']) {
       expect(defaultPrefix).toContain(tool);
     }
 

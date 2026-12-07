@@ -86,12 +86,12 @@ fn builds_concise_default_context_prompt_within_3_lines_and_merges_system_prompt
     assert!(default_ctx.contains("activeCanvasId: default"));
     assert!(default_ctx.contains("sessionId: acp-1"));
     for tool in [
-        "acp.list",
-        "acp.read",
-        "acp.spawn",
-        "acp.send",
-        "canvas.context",
-        "ui.ask",
+        "acp_list",
+        "acp_read",
+        "acp_spawn",
+        "acp_send",
+        "canvas_context",
+        "ui_ask",
     ] {
         assert!(
             default_ctx.contains(tool),

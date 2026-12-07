@@ -177,7 +177,7 @@ export function onEvent(event, state, config, meta) {
  * 可选（无破坏扩展）：为外部 Agent 生成面向语义理解的精简/结构化上下文。
  * 运行于无网络、无 DOM 的前端 Web Worker（单次限时 <= 50ms）；
  * 传入的 config 已完全剔除 format: "secret" 敏感字段，state 也经过密钥/凭据脱敏。
- * 未导出 toContext 时，MCP canvas.context 直接返回完整的脱敏后 state（不做 4KB 截断）。
+ * 未导出 toContext 时，MCP `canvas_context` 直接返回完整的脱敏后 state（不做 4KB 截断）。
  * @param {object} state  - 脱敏后的卡片持久化状态
  * @param {object} config - 已剔除 secret 字段的卡片配置
  * @param {object} [meta] - 可选运行时元信息（当前含 { locale }）
@@ -364,30 +364,30 @@ export function render(ctx, state, dt, meta) {
 
 ## 3. MCP Server Tools 清单（底座暴露给 Agent）
 
-`core-protocol` 通过本地 Streamable HTTP / stdio 暴露标准 MCP Server，核心 Tools 如下：
+`core-protocol` 通过本地 Streamable HTTP / stdio 暴露标准 MCP Server。为兼容 Gemini / AGY / OpenAI 等模型对函数名仅允许 `[a-zA-Z0-9_-]` 的规范，`tools/list` 对外统一声明下划线命名（`tools/call` 仍对旧 `.` 名称保留向后兼容别名映射）：
 
 | Tool 名称 | 权限等级 | 说明 |
 | :--- | :--- | :--- |
-| `topic.list` | Read | 列出当前存在的 Topic 及最近活跃时间 |
-| `topic.inspect` | Read | 获取指定 Topic 最近 N 条脱敏数据样本，供 Agent 理解数据结构 |
-| `widget.list` | Read | 列出已安装卡片、布局（含可选 `pinned`）、`canvasGeometry` 画布间距常量与每张卡片外框 `renderedBoxes` |
-| `widget.read` | Read | 读取指定卡片的 `manifest.json`、`logic.js`、`view.js`/`view.html`、当前 `state` 与外框 `chrome` 高度元数据 |
-| `widget.write` | Write（新增权限需确认） | 创建或更新卡片包；自动触发 Schema 校验与静态扫描 |
-| `widget.verify` | Read / Sandbox | 将指定卡片放进前端沙箱喂样本数据试跑 1 帧，返回报错栈、单帧耗时及是否通过 |
-| `widget.export` | Read | 将卡片打包为可分享的 `.pulsewidget` 文件路径 |
-| `widget.delete` | High（需确认） | 删除指定卡片实例 |
-| `canvas.list` | Read | 列出所有画布及排序信息 |
-| `canvas.create` | Write | 创建新的自定义画布 |
-| `canvas.layout` | Write | 调整卡片坐标、内容区尺寸（`w`/`h`）、可见性与视口固定 `pinned`，并返回更新后的外框 `renderedBoxes` |
-| `canvas.auto_layout` | Write | 按 `grid` / `masonry` / `focus` 自动排版未固定卡片（自动跳过 `pinned: true` 悬浮卡）并返回 `items` 与外框 `renderedBoxes` |
-| `canvas.context` | Read | 读取目标画布（默认当前活跃画布）所有开启 AI 共享的卡片摘要，或按 `widgetId` 获取单卡完整脱敏详情、Topic 与最近 N 条总线事件 |
-| `acp.list` | Read | 跨画布列出 ACP 会话（自动识别 `activeCanvasId`，将当前画布会话始终置顶，其余按 `updatedAt` 倒序），返回高密度摘要元数据 |
-| `acp.read` | Read | 按 `sessionId` 读取指定 ACP 会话的基础元数据、待审批权限列表与统一结构化时间线（支持摘要模式与完整工具输入/输出展开），实现跨引擎可读 |
-| `ui.ask` | Interactive (HITL) | 在独立交互收件箱中向用户呈现阻塞式确认 / 单选 / 表单卡片（复用 Rich Block `SchemaCard`）并等待人工响应或超时 |
-| `ui.present` | Interactive (HITL) | 按 `cardId` 幂等创建或更新非阻塞临时状态/进度/摘要卡片，不污染持久画布布局 |
-| `acp.spawn` | Write | 在目标画布自动寻找不遮挡空位新建并启动 ACP 会话卡片（受 `maxConcurrentAcpSessions` 并发护栏保护） |
-| `acp.send` | Write | 向指定 `sessionId` 投递新指令或回复（运行中非阻塞入队并标注调度来源） |
-| `acp.cancel` | Write | 优雅终止指定 `sessionId` 当前正在执行的轮次并保留历史消息与卡片 |
+| `topic_list` | Read | 列出当前存在的 Topic 及最近活跃时间 |
+| `topic_inspect` | Read | 获取指定 Topic 最近 N 条脱敏数据样本，供 Agent 理解数据结构 |
+| `widget_list` | Read | 列出已安装卡片、布局（含可选 `pinned`）、`canvasGeometry` 画布间距常量与每张卡片外框 `renderedBoxes` |
+| `widget_read` | Read | 读取指定卡片的 `manifest.json`、`logic.js`、`view.js`/`view.html`、当前 `state` 与外框 `chrome` 高度元数据 |
+| `widget_write` | Write（新增权限需确认） | 创建或更新卡片包；自动触发 Schema 校验与静态扫描 |
+| `widget_verify` | Read / Sandbox | 将指定卡片放进前端沙箱喂样本数据试跑 1 帧，返回报错栈、单帧耗时及是否通过 |
+| `widget_export` | Read | 将卡片打包为可分享的 `.pulsewidget` 文件路径 |
+| `widget_delete` | High（需确认） | 删除指定卡片实例 |
+| `canvas_list` | Read | 列出所有画布及排序信息 |
+| `canvas_create` | Write | 创建新的自定义画布 |
+| `canvas_layout` | Write | 调整卡片坐标、内容区尺寸（`w`/`h`）、可见性与视口固定 `pinned`，并返回更新后的外框 `renderedBoxes` |
+| `canvas_auto_layout` | Write | 按 `grid` / `masonry` / `focus` 自动排版未固定卡片（自动跳过 `pinned: true` 悬浮卡）并返回 `items` 与外框 `renderedBoxes` |
+| `canvas_context` | Read | 读取目标画布（默认当前活跃画布）所有开启 AI 共享的卡片摘要，或按 `widgetId` 获取单卡完整脱敏详情、Topic 与最近 N 条总线事件 |
+| `acp_list` | Read | 跨画布列出 ACP 会话（自动识别 `activeCanvasId`，将当前画布会话始终置顶，其余按 `updatedAt` 倒序），返回高密度摘要元数据 |
+| `acp_read` | Read | 按 `sessionId` 读取指定 ACP 会话的基础元数据、待审批权限列表与统一结构化时间线（支持摘要模式与完整工具输入/输出展开），实现跨引擎可读 |
+| `ui_ask` | Interactive (HITL) | 在独立交互收件箱中向用户呈现阻塞式确认 / 单选 / 表单卡片（复用 Rich Block `SchemaCard`）并等待人工响应或超时 |
+| `ui_present` | Interactive (HITL) | 按 `cardId` 幂等创建或更新非阻塞临时状态/进度/摘要卡片，不污染持久画布布局 |
+| `acp_spawn` | Write | 在目标画布自动寻找不遮挡空位新建并启动 ACP 会话卡片（受 `maxConcurrentAcpSessions` 并发护栏保护） |
+| `acp_send` | Write | 向指定 `sessionId` 投递新指令或回复（运行中非阻塞入队并标注调度来源） |
+| `acp_cancel` | Write | 优雅终止指定 `sessionId` 当前正在执行的轮次并保留历史消息与卡片 |
 | `rule_list` | Read | 列出通知与事件路由规则（含全局 `notificationsMuted` / `autoRoutingPaused` 状态），支持按 `topic` 或 `targetSessionId` 过滤（兼容 `rule.list` 别名） |
 | `rule_upsert` | Write | 新建或按 `id` 更新确定性通知/路由规则，写库后立即热刷新 `NotificationRuleEngine` 并广播 `hub.notification.rules.updated`（兼容 `rule.upsert` 别名） |
 | `rule_delete` | High（需确认） | 按 `id` 删除通知/路由规则（强制要求 `confirmed: true`），立即热刷新引擎并广播变更（兼容 `rule.delete` 别名） |
@@ -403,24 +403,24 @@ export function render(ctx, state, dt, meta) {
   - `renderedBox.width = w + borderPx`
   - `renderedBox.height = h + headerHeight + actionBarHeight + borderPx`
 
-`widget.list` 除兼容保留 `widgets` 与 `layouts` 外，新增返回：
+`widget_list` 除兼容保留 `widgets` 与 `layouts` 外，新增返回：
 - `canvasGeometry`：`{ safeOriginX: 60, safeOriginY: 80, recommendedGap: 24, gridSnap: 20, headerHeight: 30, defaultActionBarHeight: 40, frameBorderPx: 2 }`（`safeOriginY: 80` 用于避让顶部悬浮 Dock）。
 - `renderedBoxes`：每条布局对应的 `{ canvasId, widgetId, visible, zIndex, pinned, renderedBox, chrome }`。
 
-`widget.read` 额外返回 `chrome: { headerHeight, actionBarHeight, borderPx }`（卡片不存在时为 `null`）。
-`canvas.layout` 接收 `{ canvasId?, items }`（其中每项支持可选 `pinned?: boolean`，缺省为 `false`；当 `pinned: true` 时，`x` / `y` 表示相对画布视口左上角的固定坐标且渲染缩放恒为 `1`，`canvas.auto_layout` 会自动跳过所有已固定卡片）并返回 `{ ok, count, renderedBoxes }`，便于 Agent 单次往返核对边距；**画布仍允许有意叠放/重叠卡片，不会拒绝或强行推开重叠坐标**。当 Agent 希望避免重叠时，下一张卡片应放置在 `y >= renderedBox.y + renderedBox.height + recommendedGap`（首行 `y >= safeOriginY`）。
+`widget_read` 额外返回 `chrome: { headerHeight, actionBarHeight, borderPx }`（卡片不存在时为 `null`）。
+`canvas_layout` 接收 `{ canvasId?, items }`（其中每项支持可选 `pinned?: boolean`，缺省为 `false`；当 `pinned: true` 时，`x` / `y` 表示相对画布视口左上角的固定坐标且渲染缩放恒为 `1`，`canvas_auto_layout` 会自动跳过所有已固定卡片）并返回 `{ ok, count, renderedBoxes }`，便于 Agent 单次往返核对边距；**画布仍允许有意叠放/重叠卡片，不会拒绝或强行推开重叠坐标**。当 Agent 希望避免重叠时，下一张卡片应放置在 `y >= renderedBox.y + renderedBox.height + recommendedGap`（首行 `y >= safeOriginY`）。
 
-### 3.2 Human-in-the-Loop 交互卡片契约（`ui.ask` & `ui.present`）
+### 3.2 Human-in-the-Loop 交互卡片契约（`ui_ask` & `ui_present`）
 
-外部 CLI / ACP Agent（如 `Claude Code`、`Codex`、`AGY`、`OpenCode`）可通过 `ui.ask` 与 `ui.present` 在独立于持久画布的**交互收件箱抽屉（Inbox Tray）**中呈现交互卡片：
+外部 CLI / ACP Agent（如 `Claude Code`、`Codex`、`AGY`、`OpenCode`）可通过 `ui_ask` 与 `ui_present` 在独立于持久画布的**交互收件箱抽屉（Inbox Tray）**中呈现交互卡片：
 
-1. **`ui.ask`（阻塞式人工决策 / 表单）**：
+1. **`ui_ask`（阻塞式人工决策 / 表单）**：
    - 请求字段：`title`（必填）、`sourceAgent`、`urgency`（`silent` | `normal` | `attention`）、`timeoutSec`（默认 `300`，范围 `0.05..86400`）、`body`（直接复用 1.4 节 `SchemaCard` Rich Block 结构）、`response`（`kind: "confirm" | "choice" | "form"`、`options`、`fields`、`allowComment`）。
    - 每个请求分配独立 `requestId` 与 Tokio `oneshot` 通道并记入 SQLite `hitl_ask_requests` 日志；支持多 Agent 并发排队互不阻塞。
    - 返回：`{ requestId, status: "answered" | "dismissed" | "timeout", choice?, values, comment?, answeredAt }`。
    - **断连自清理**：若 MCP HTTP 客户端在用户响应前断开，服务端 `Drop` 守卫立即移除过期卡片并将 SQLite 状态标记为 `cancelled`。
 
-2. **`ui.present`（非阻塞临时进度 / 摘要卡片）**：
+2. **`ui_present`（非阻塞临时进度 / 摘要卡片）**：
    - 请求字段：`cardId`（幂等键，缺省自动生成）、`title`、`sourceAgent`、`status`（`running` | `success` | `warning` | `error`）、`urgency`、`dismissible`（默认 `true`）、`body`（复用 `SchemaCard` Rich Block）。
    - 相同 `cardId` 重复调用原地更新状态并保留原始 `createdAt`，`dismissible: true` 时用户可随时清理。
 
@@ -428,9 +428,9 @@ export function render(ctx, state, dt, meta) {
    - WebSocket `/api/v1/ws` 实时广播 `hub.hitl.updated`（负载为 `HitlInboxSnapshot`）。
    - HTTP：`GET /api/v1/hitl/cards`、`POST /api/v1/hitl/ask/:requestId/respond`、`POST /api/v1/hitl/present/:cardId/dismiss`。
 
-### 3.3 画布上下文读取契约（`canvas.context`）
+### 3.3 画布上下文读取契约（`canvas_context`）
 
-外部 Agent 通过 `canvas.context` 以两段式（摘要浏览 + 按需取详）读取 Pulse Hub 当前桌面上下文：
+外部 Agent 通过 `canvas_context` 以两段式（摘要浏览 + 按需取详）读取 Pulse Hub 当前桌面上下文：
 
 1. **画布摘要模式**（不传 `widgetId`）：
    - 参数：`{ canvasId?: string }`；未指定 `canvasId` 时读取当前活跃画布（`DesktopSettings.activeCanvasId`，缺省为 `default`）。
@@ -445,30 +445,30 @@ export function render(ctx, state, dt, meta) {
    - `config` 中所有声明 `format: "secret"` 的字段、敏感键名（`token`/`secret`/`password`/`apiKey`/`authorization` 等）以及真实密钥明文在进入 `toContext` 前及返回外部 Agent 前均被彻底移除或脱敏为 `[REDACTED]`；凭据模式（`Bearer ...`、`ghp_...`、`github_pat_...`、`xoxb-...`、Token 边界 `sk-...`、`AKIA...`、`AIza...`、PEM 私钥等）同步脱敏。
    - 卡片支持轻量「允许外部 AI 读取」开关（SQLite `widget_context_permissions` + `manifest.allowAiRead`，默认开启兼容老卡片）；关闭时该卡绝不出现在摘要列表中，且按 `widgetId` 请求详情时直接拒绝并不返回任何数据。
 
-### 3.4 跨画布 ACP 会话感知与读取契约（`acp.list` & `acp.read`）
+### 3.4 跨画布 ACP 会话感知与读取契约（`acp_list` & `acp_read`）
 
 Pulse Hub 维护全画布 ACP 多会话卡片（及活跃使用中的侧边抽屉会话 `acp-drawer`）的实时状态与统一结构化时间线缓存（并发写穿持久化至 SQLite `acp_sessions` 与 `acp_timeline_items`），通过以下两个只读 MCP 工具使 Claude Code / Codex / AGY / OpenCode 彼此可见、可发现、可跨引擎互相读取：
 
-1. **`acp.list`（跨画布全局会话索引）**：
+1. **`acp_list`（跨画布全局会话索引）**：
    - 参数：`{ canvasId?: string, includeArchived?: boolean, excludeSessionId?: string }`（均为可选；省略 `canvasId` 时扫描全部画布，`includeArchived` 默认 `false`）。
    - 排序优先级：自动从桌面配置解析当前活跃画布 `activeCanvasId`，**始终将 `isCurrentCanvas: true` 的会话置顶排列**，并在「当前画布组」与「其余画布组」内部严格按 `updatedAt` 倒序（`sessionId` 升序作为平局兜底）。
    - 返回（`AcpListResult`）：`{ activeCanvasId, activeCanvasName, count, sessions: [{ sessionId, canvasId, canvasName, isCurrentCanvas, title, engine, model, cwd, remoteSessionId, status, archived, lastUserPrompt, lastAssistantSummary, messageCount, updatedAt }] }`。
    - **纯净与脱敏**：未激活且无历史消息的抽屉会话（`acp-drawer`）默认不污染列表；`lastUserPrompt` 自动剥离内部注入的画布坐标前缀并经过 Vault 密钥明文与凭据模式脱敏。
 
-2. **`acp.read`（跨引擎结构化内容读取）**：
+2. **`acp_read`（跨引擎结构化内容读取）**：
    - 参数：`{ sessionId: string, limit?: number, includeToolCalls?: boolean }`（`sessionId` 必填；`limit` 默认 `30`，合法范围 `1..=200`；`includeToolCalls` 默认 `false`）。
    - 返回（`AcpReadResult`）：包含会话元数据（`sessionId`, `canvasId`, `canvasName`, `isCurrentCanvas`, `title`, `engine`, `model`, `cwd`, `remoteSessionId`, `status`, `lastError`, `archived`）、全部未决权限请求 `pendingPermissions[]` 以及最近 `limit` 条按时间正序排列的统一时间线消息 `messages[]`（`user` / `assistant` / `thought` / `tool` / `permission` / `error`）。
    - **两级工具详略控制**：`includeToolCalls: false`（默认）时，`tool` 消息仅返回单行 `summary`（如 `[execute] Run git diff (completed) — ...`），节省上下文 Token；`includeToolCalls: true` 时额外展开二次脱敏后的完整 `input`、`output`、`detail` 与 `locations`。
 
 3. **极简平台上下文与 `systemPrompt` 首轮注入**：
-   - 无论是 `acp.spawn` 还是手动新建画布 ACP 会话卡片，在向新会话发送首轮消息（及重置清空 / 重开新轮次且未通过 `session/load` 恢复时的首条消息）时，底座自动注入严格 **≤ 3 行**的极简平台默认上下文前缀 `[Pulse Hub Context]`（仅传递 `canvasId` / `activeCanvasId` / `sessionId` 坐标及一句核心 MCP 协作提示：`acp.list` / `acp.read` / `acp.spawn` / `acp.send` / `canvas.context` / `ui.ask`），并在存在持久化 `systemPrompt` 时自动合并下发 `[System Prompt]` 段，避免在后续轮次重复消耗 Token。
-   - 用户原始输入作为 `displayText` 独立持久化，且前端时间线气泡、队列展示及 `acp.list` / `acp.read` 摘要均通过 `strip_injected_acp_prompt_context` / `stripInjectedAcpPromptContext` 自动剥离注入的系统与上下文前缀，保证界面展示纯净无噪声。
+   - 无论是 `acp_spawn` 还是手动新建画布 ACP 会话卡片，在向新会话发送首轮消息（及重置清空 / 重开新轮次且未通过 `session/load` 恢复时的首条消息）时，底座自动注入严格 **≤ 3 行**的极简平台默认上下文前缀 `[Pulse Hub Context]`（仅传递 `canvasId` / `activeCanvasId` / `sessionId` 坐标及一句核心 MCP 协作提示：`acp_list` / `acp_read` / `acp_spawn` / `acp_send` / `canvas_context` / `ui_ask`），并在存在持久化 `systemPrompt` 时自动合并下发 `[System Prompt]` 段，避免在后续轮次重复消耗 Token。
+   - 用户原始输入作为 `displayText` 独立持久化，且前端时间线气泡、队列展示及 `acp_list` / `acp_read` 摘要均通过 `strip_injected_acp_prompt_context` / `stripInjectedAcpPromptContext` 自动剥离注入的系统与上下文前缀，保证界面展示纯净无噪声。
 
-### 3.5 通用 ACP 会话控制原语与平台并发护栏（`acp.spawn` / `acp.send` / `acp.cancel`）
+### 3.5 通用 ACP 会话控制原语与平台并发护栏（`acp_spawn` / `acp_send` / `acp_cancel`）
 
 Pulse Hub 平台层遵循 [架构边界红线](./architecture.md#2-平台与-agent-能力边界platform-vs-agent-boundary)，仅提供与具体业务无关的通用会话控制与安全护栏能力：
 
-1. **`acp.spawn`（自动落位新建并启动会话卡片）**：
+1. **`acp_spawn`（自动落位新建并启动会话卡片）**：
    - 输入参数：`{ canvasId?, title, engine?, cwd, initialPrompt?, systemPrompt?, permissionMode?, model?, parentSessionId? }`。
      - `canvasId` 省略时默认使用 `DesktopSettings.activeCanvasId`（回退 `"default"`）；
      - `engine` 支持 `"claude"` / `"codex"` / `"agy"` / `"opencode"`（省略时优先选择本机已检测到的引擎，默认 `"claude"`）；
@@ -477,15 +477,15 @@ Pulse Hub 平台层遵循 [架构边界红线](./architecture.md#2-平台与-age
      - `permissionMode` 支持 `"ask"`（交互审批）/ `"auto_allow"` / `"plan"`；省略时自动继承全局 `DesktopSettings.defaultAcpPermissionMode`（默认 `"ask"`）。
    - 自动避让排布：结合目标画布上所有可见 Widget 卡片外框几何（`renderedBox`，含 30px 标题栏、40px 操作栏与 2px 边框）与已有 ACP 会话卡片几何，按 `canvasGeometry`（`safeOriginX = 60`、`safeOriginY = 80`、`recommendedGap = 24`、`gridSnap = 20`）寻找不遮挡的合理空位建卡。
    - 返回：`{ sessionId, canvasId, status, layout }`（其中 `layout` 含 `x`、`y`、`w`、`h`、`visible`、`zIndex` 与外框 `renderedBox`）。若提供 `initialPrompt`，将在后台非阻塞启动首轮执行并写入统一时间线与派发来源（若提供 `parentSessionId` 则标注「由会话 X 派发」），同时通过 `hub.acp.updated` 实时同步前端画布。
-   - **并发护栏（`CONCURRENCY_LIMIT_REACHED`）**：`DesktopSettings.maxConcurrentAcpSessions` 默认为 `4`（合法范围 `1..=32`）。当活跃 `running` 会话数达到上限时，`acp.spawn` 立即拒绝建卡并返回包含 `CONCURRENCY_LIMIT_REACHED` 的明确错误。
+   - **并发护栏（`CONCURRENCY_LIMIT_REACHED`）**：`DesktopSettings.maxConcurrentAcpSessions` 默认为 `4`（合法范围 `1..=32`）。当活跃 `running` 会话数达到上限时，`acp_spawn` 立即拒绝建卡并返回包含 `CONCURRENCY_LIMIT_REACHED` 的明确错误。
 
-2. **`acp.send`（非阻塞投递指令 / 运行中排队）**：
+2. **`acp_send`（非阻塞投递指令 / 运行中排队）**：
    - 输入参数：`{ sessionId, prompt, source? }`（`source` 可为调用方会话 ID 字符串或 `{ sessionId?, label?, kind? }` 结构）。
    - 行为：若目标会话当前处于空闲 / 等待回复 / 完成 / 异常状态，则非阻塞立即启动执行；若目标会话正处于 `running` 状态，则按 FIFO 队列排队并在当前轮次自然完成后自动依次执行。
-   - 来源留痕：消息写入时间线时携带结构化 `AcpDispatchSource`（持久化于统一 `acp_timeline_items` 并同步供 `acp.read` 读取），前端卡片时间线与专注弹窗以轻量标识展示派发来源（如「由会话 X 派发」/「Dispatched by session X」）。
+   - 来源留痕：消息写入时间线时携带结构化 `AcpDispatchSource`（持久化于统一 `acp_timeline_items` 并同步供 `acp_read` 读取），前端卡片时间线与专注弹窗以轻量标识展示派发来源（如「由会话 X 派发」/「Dispatched by session X」）。
    - 返回：`{ ok, sessionId, queued, status }`。
 
-3. **`acp.cancel`（优雅终止当前轮次并保留历史）**：
+3. **`acp_cancel`（优雅终止当前轮次并保留历史）**：
    - 输入参数：`{ sessionId }`。
    - 行为：向目标会话发送 ACP `session/cancel` 通知并取消当前挂起的权限请求，将当前轮次收敛为 `idle`；完整保留会话卡片、已有历史消息时间线与尚未消费的排队指令（不会因取消而自动触发后续排队指令）。
    - 返回：`{ ok, sessionId, cancelled, status }`。
@@ -523,6 +523,6 @@ Pulse Hub 作为 **ACP（Agent Client Protocol）Client** 管理本地外部 Age
 
 1. **按需拉起**：用户打开画布 ACP 浮层时，Rust `core-protocol` 以子进程方式启动用户选定的 ACP Agent（stdio JSON-RPC 2.0）。
 2. **注入 MCP Server**：在 ACP `session/new` 握手中，通过 `params.mcpServers` 自动注入 Pulse Hub 本地 MCP Server 配置（携带本次会话临时 Token）。
-3. **权限确认桥接**：当 Agent 通过 ACP 请求高敏操作（如 `widget.write` 新增外部网络域名、或执行 `widget.delete`）时，Hub 弹出原生确认框，用户批准后才放行。
+3. **权限确认桥接**：当 Agent 通过 ACP 请求高敏操作（如 `widget_write` 新增外部网络域名、或执行 `widget_delete`）时，Hub 弹出原生确认框，用户批准后才放行。
 4. **空闲回收**：关闭对话浮层或空闲超过 10 分钟后，优雅终止外部 Agent 子进程，保证日常运行期 Agent 侧 `0 MB` 内存与 `0 Token` 消耗。
 5. **卡片一键 AI 动作执行（`ai_prompt`）**：点击卡片底部的 `ai_prompt` 按钮后，宿主直接基于解析后的 `cwd` 按需拉起默认 ACP Agent（同样注入本地 MCP Server），通过 `widget-ai-event` 通道流式推送进度至当前卡片并支持随时取消；完成后按 `resultTarget` / `resultTopic` 自动回填卡片状态与总线并立即回收临时子进程（维持 `0 MB` 空闲占用与静止 `0 FPS`）。

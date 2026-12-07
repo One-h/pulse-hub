@@ -68,9 +68,9 @@ rl.on('line', async (line) => {
       jsonrpc: '2.0',
       id: 99,
       method: 'session/request_permission',
-      params: { toolCall: { title: 'pulse-hub/widget.write' }, options: [{ optionId: 'allow_once', kind: 'allow_once' }] }
+      params: { toolCall: { title: 'pulse-hub/widget_write' }, options: [{ optionId: 'allow_once', kind: 'allow_once' }] }
     }) + '\n');
-    // 3. Call real local MCP HTTP server: initialize -> notifications/initialized -> widget.write
+    // 3. Call real local MCP HTTP server: initialize -> notifications/initialized -> widget_write
     const headers = { 'Content-Type': 'application/json', 'Authorization': mcpAuth };
     await fetch(mcpUrl, { method: 'POST', headers, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }) });
     const notif = await fetch(mcpUrl, { method: 'POST', headers, body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized', params: {} }) });
@@ -83,7 +83,7 @@ rl.on('line', async (line) => {
         id: 2,
         method: 'tools/call',
         params: {
-          name: 'widget.write',
+          name: 'widget_write',
           arguments: {
             package: {
               manifest: {
@@ -465,7 +465,7 @@ async fn e2e_widget_verify_captures_malicious_and_runtime_errors_then_passes_fix
         }
     });
 
-    // Real ACP Agent calling MCP widget.read -> widget.verify (failing scripts -> fixed script) -> widget.write
+    // Real ACP Agent calling MCP widget_read -> widget_verify (failing scripts -> fixed script) -> widget_write
     let mock_agent_js = r#"
 const readline = require('readline');
 let mcpUrl = '';
@@ -504,11 +504,11 @@ rl.on('line', async (line) => {
       throw new Error('Targeted prompt missing widgetId');
     }
 
-    const readRes = await callMcp(2, 'widget.read', { id: 'com.pulsehub.pulse-radar' });
+    const readRes = await callMcp(2, 'widget_read', { id: 'com.pulsehub.pulse-radar' });
     const basePkg = readRes.widget;
 
     // 1. Static malicious API (eval) -> rejected cleanly
-    const evalRes = await callMcp(3, 'widget.verify', {
+    const evalRes = await callMcp(3, 'widget_verify', {
       package: { ...basePkg, logicJs: 'export function onEvent() { return eval("1+1"); }' }
     });
     if (evalRes.passed !== false || !evalRes.runtimeError.includes('eval()')) {
@@ -516,7 +516,7 @@ rl.on('line', async (line) => {
     }
 
     // 2. Runtime error in logic.js -> returns [logic.js] ReferenceError + stack
-    const logicErrRes = await callMcp(4, 'widget.verify', {
+    const logicErrRes = await callMcp(4, 'widget_verify', {
       package: { ...basePkg, logicJs: 'export function onEvent(e, s) { return missingHelper(e, s); }' }
     });
     if (
@@ -529,7 +529,7 @@ rl.on('line', async (line) => {
     }
 
     // 3. Prototype pollution attempt in logic.js -> blocked and returns TypeError stack
-    const protoRes = await callMcp(5, 'widget.verify', {
+    const protoRes = await callMcp(5, 'widget_verify', {
       package: { ...basePkg, logicJs: 'export function onEvent() { Object.prototype.polluted = true; return {}; }' }
     });
     if (protoRes.passed !== false || !protoRes.runtimeError.includes('TypeError')) {
@@ -537,7 +537,7 @@ rl.on('line', async (line) => {
     }
 
     // 4. Runtime error in view.js render() -> returns [view.js] TypeError + stack
-    const viewErrRes = await callMcp(6, 'widget.verify', {
+    const viewErrRes = await callMcp(6, 'widget_verify', {
       package: { ...basePkg, viewJs: 'export function render(ctx, state) { const x = undefined; return x.boom(); }' }
     });
     if (
@@ -550,7 +550,7 @@ rl.on('line', async (line) => {
     }
 
     // 5. Infinite loop in view.js -> preempted within 500ms timeout
-    const loopRes = await callMcp(7, 'widget.verify', {
+    const loopRes = await callMcp(7, 'widget_verify', {
       package: { ...basePkg, viewJs: 'export function render() { while (true) {} }' }
     });
     if (loopRes.passed !== false || !loopRes.runtimeError.includes('timeout')) {
@@ -562,7 +562,7 @@ rl.on('line', async (line) => {
       ...basePkg,
       viewJs: 'export function render(ctx, state) { ctx.clearRect(0, 0, 340, 200); const hist = Array.isArray(state.history) ? state.history : [40]; hist.forEach((v, i) => ctx.fillRect(14 + i * 16, 150 - v, 10, v)); return false; }'
     };
-    const okRes = await callMcp(8, 'widget.verify', { package: fixedPkg });
+    const okRes = await callMcp(8, 'widget_verify', { package: fixedPkg });
     if (
       okRes.passed !== true ||
       okRes.sandboxExecuted !== true ||
@@ -573,7 +573,7 @@ rl.on('line', async (line) => {
     }
 
     // 7. Write verified package -> hot-updates wall
-    await callMcp(9, 'widget.write', { package: fixedPkg });
+    await callMcp(9, 'widget_write', { package: fixedPkg });
 
     process.stdout.write(JSON.stringify({
       jsonrpc: '2.0',
@@ -848,7 +848,7 @@ async fn e2e_mcp_canvas_context_executes_builtin_to_context_over_ws_worker_bridg
     }
     assert_eq!(bus.context_broker().connected_client_count(), 1);
 
-    // Call MCP HTTP endpoint for canvas.context summary across all 5 built-in widgets.
+    // Call MCP HTTP endpoint for canvas_context summary across all 5 built-in widgets.
     let summary_out = tokio::process::Command::new("node")
         .arg("-e")
         .arg(
@@ -857,7 +857,7 @@ async fn e2e_mcp_canvas_context_executes_builtin_to_context_over_ws_worker_bridg
               const res = await fetch(process.env.MCP_URL, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + process.env.TOKEN },
-                body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'canvas.context', arguments: {} } }),
+                body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'canvas_context', arguments: {} } }),
               });
               process.stdout.write(await res.text());
             })();
@@ -918,6 +918,115 @@ async fn e2e_real_codex_acp_handshake_and_mcp_injection() {
 #[tokio::test]
 async fn e2e_real_opencode_acp_handshake_and_mcp_injection() {
     run_real_agent_handshake_test("opencode").await;
+}
+
+#[tokio::test]
+#[ignore = "requires local authenticated agy CLI"]
+async fn e2e_real_agy_mcp_discovers_and_invokes_underscore_tools() {
+    let agents = detect_available_agents();
+    let Some(agent) = agents.into_iter().find(|a| a.id == "agy" && a.installed) else {
+        return;
+    };
+
+    let store = StateStore::open_in_memory().expect("store");
+    store
+        .create_canvas("ops-probe", "Ops Probe Canvas")
+        .expect("create canvas");
+    store
+        .upsert_acp_session(&AcpSessionCardRecord {
+            session_id: "sess-agy-probe-1".into(),
+            canvas_id: "ops-probe".into(),
+            title: "AGY Probe Target".into(),
+            engine: "codex".into(),
+            command: None,
+            args: Vec::new(),
+            cwd: std::env::temp_dir().to_string_lossy().to_string(),
+            remote_session_id: None,
+            model: None,
+            system_prompt: None,
+            parent_session_id: None,
+            model_id: None,
+            available_models: Vec::new(),
+            model_switch_supported: false,
+            permission_mode: AcpPermissionMode::Ask,
+            timeline: Vec::new(),
+            archived_at: None,
+            archived: false,
+            x: 60.0,
+            y: 80.0,
+            w: 360,
+            h: 280,
+            visible: true,
+            z_index: 1,
+            pinned: false,
+            status: AcpSessionStatus::Idle,
+            last_error: None,
+            created_at: 1000,
+            updated_at: 1000,
+        })
+        .expect("upsert session");
+
+    let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
+    let bus = EventBus::new(store, proxy);
+    let token = "real-agy-tool-tok".to_string();
+    let (listener, addr) = bind_local_listener(0).await.expect("bind loopback");
+    let export_dir = std::env::temp_dir().join("pulse-hub-agy-tool-exports");
+    let app = build_mcp_router(McpServer::new(bus, export_dir, token.clone()));
+    let server_task = tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+
+    let mut client = AcpClient::spawn(&AcpAgentConfig {
+        command: agent.command,
+        args: agent.args,
+        cwd: std::env::temp_dir().to_string_lossy().to_string(),
+    })
+    .await
+    .expect("spawn agy acp");
+    let mut evt_rx = client.subscribe();
+
+    timeout(Duration::from_secs(20), client.initialize())
+        .await
+        .expect("agy initialize timeout")
+        .expect("agy initialize");
+
+    let mcp_url = format!("http://{addr}/mcp");
+    let sid = timeout(
+        Duration::from_secs(25),
+        client.start_session(&std::env::temp_dir().to_string_lossy(), &mcp_url, &token),
+    )
+    .await
+    .expect("agy session/new timeout")
+    .expect("agy session/new");
+    assert!(!sid.is_empty());
+
+    let prompt_res = timeout(
+        Duration::from_secs(60),
+        client.prompt(
+            "Call the pulse-hub MCP tools acp_list and canvas_list directly (do not use shell commands) and output the exact sessionId and custom canvas id you found.",
+        ),
+    )
+    .await
+    .expect("agy prompt timeout")
+    .expect("agy prompt");
+    assert!(prompt_res.get("stopReason").is_some());
+
+    let mut streamed = String::new();
+    let mut called_tools = Vec::new();
+    while let Ok(evt) = evt_rx.try_recv() {
+        match evt {
+            AcpEvent::TextChunk { text } => streamed.push_str(&text),
+            AcpEvent::ToolCall { title, .. } => called_tools.push(title),
+            _ => {}
+        }
+    }
+    assert!(
+        streamed.contains("sess-agy-probe-1") && streamed.contains("ops-probe"),
+        "expected agy reply to contain real MCP tool results (called_tools={called_tools:?}), got:\n{streamed}"
+    );
+
+    let _ = client.shutdown().await;
+    server_task.abort();
 }
 
 #[tokio::test]
@@ -1580,7 +1689,7 @@ rl.on('line', (line) => {
 
     let spawn_args = |title: &str| {
         json!({
-            "name": "acp.spawn",
+            "name": "acp_spawn",
             "arguments": {
                 "title": title,
                 "engine": "claude",
@@ -1642,7 +1751,7 @@ rl.on('line', (line) => {
             jsonrpc: "2.0".into(),
             id: Some(json!(4)),
             method: "tools/call".into(),
-            params: json!({ "name": "acp.cancel", "arguments": { "sessionId": sid1 } }),
+            params: json!({ "name": "acp_cancel", "arguments": { "sessionId": sid1 } }),
         })
         .await;
     assert!(c1.error.is_none(), "cancel 1 failed: {:?}", c1.error);
@@ -1670,7 +1779,7 @@ rl.on('line', (line) => {
         let _ = pool.destroy_session(sid).await;
     }
 
-    // Parallel TOCTOU race check: with limit = 1, two concurrent acp.spawn calls must yield 1 ok + 1 CONCURRENCY_LIMIT_REACHED
+    // Parallel TOCTOU race check: with limit = 1, two concurrent acp_spawn calls must yield 1 ok + 1 CONCURRENCY_LIMIT_REACHED
     let store2 = StateStore::open_in_memory().expect("store2");
     let settings2 = DesktopSettings {
         max_concurrent_acp_sessions: 1,
@@ -1814,7 +1923,7 @@ rl.on('line', (line) => {{
             id: Some(json!(1)),
             method: "tools/call".into(),
             params: json!({
-                "name": "acp.spawn",
+                "name": "acp_spawn",
                 "arguments": {
                     "title": "Coordinator",
                     "engine": "claude",
@@ -1836,7 +1945,7 @@ rl.on('line', (line) => {{
             id: Some(json!(2)),
             method: "tools/call".into(),
             params: json!({
-                "name": "acp.spawn",
+                "name": "acp_spawn",
                 "arguments": {
                     "title": "Worker",
                     "engine": "claude",
@@ -1857,7 +1966,7 @@ rl.on('line', (line) => {{
         .unwrap()
         .to_string();
 
-    // 3. Immediately queue a follow-up command via acp.send while running
+    // 3. Immediately queue a follow-up command via acp_send while running
     let queued_send = timeout(
         Duration::from_millis(500),
         mcp.handle_rpc(JsonRpcRequest {
@@ -1865,7 +1974,7 @@ rl.on('line', (line) => {{
             id: Some(json!(3)),
             method: "tools/call".into(),
             params: json!({
-                "name": "acp.send",
+                "name": "acp_send",
                 "arguments": {
                     "sessionId": child_id,
                     "prompt": "FAST step-2",
@@ -1875,7 +1984,7 @@ rl.on('line', (line) => {{
         }),
     )
     .await
-    .expect("acp.send should be non-blocking");
+    .expect("acp_send should be non-blocking");
     assert!(queued_send.error.is_none());
     let send_out = &queued_send.result.as_ref().unwrap()["structuredContent"];
     assert_eq!(send_out["ok"], true);
@@ -1929,25 +2038,25 @@ rl.on('line', (line) => {{
         vec![
             (
                 "SHORT_HOLD step-1".into(),
-                Some("acp.spawn".into()),
+                Some("acp_spawn".into()),
                 Some("Coordinator".into())
             ),
             (
                 "FAST step-2".into(),
-                Some("acp.send".into()),
+                Some("acp_send".into()),
                 Some("Coordinator".into())
             ),
         ]
     );
 
-    // 5. Trigger a slow turn + queued step-4, wait until started, then cancel via acp.cancel
+    // 5. Trigger a slow turn + queued step-4, wait until started, then cancel via acp_cancel
     let long_send = mcp
         .handle_rpc(JsonRpcRequest {
             jsonrpc: "2.0".into(),
             id: Some(json!(4)),
             method: "tools/call".into(),
             params: json!({
-                "name": "acp.send",
+                "name": "acp_send",
                 "arguments": {
                     "sessionId": child_id,
                     "prompt": "LONG_HOLD step-3",
@@ -1968,7 +2077,7 @@ rl.on('line', (line) => {{
             id: Some(json!(5)),
             method: "tools/call".into(),
             params: json!({
-                "name": "acp.send",
+                "name": "acp_send",
                 "arguments": {
                     "sessionId": child_id,
                     "prompt": "PENDING step-4"
@@ -2006,14 +2115,14 @@ rl.on('line', (line) => {{
             id: Some(json!(6)),
             method: "tools/call".into(),
             params: json!({
-                "name": "acp.cancel",
+                "name": "acp_cancel",
                 "arguments": { "sessionId": child_id }
             }),
         })
         .await;
     assert!(
         cancel_resp.error.is_none(),
-        "acp.cancel error: {:?}",
+        "acp_cancel error: {:?}",
         cancel_resp.error
     );
     let cancel_out = &cancel_resp.result.as_ref().unwrap()["structuredContent"];
@@ -2650,11 +2759,11 @@ rl.on('line', async (line) => {
   if (msg.method === 'session/prompt') {
     const promptText = msg.params?.prompt?.[0]?.text || '';
     if (promptText.includes('PEER_AWARE_AUDIT')) {
-      const listRpc = await callMcp('acp.list', { excludeSessionId: 'card-agy-c' });
+      const listRpc = await callMcp('acp_list', { excludeSessionId: 'card-agy-c' });
       const listData = listRpc.result.structuredContent;
       const firstId = listData.sessions[0].sessionId;
-      const readCompactRpc = await callMcp('acp.read', { sessionId: firstId, includeToolCalls: false });
-      const readFullRpc = await callMcp('acp.read', { sessionId: firstId, includeToolCalls: true });
+      const readCompactRpc = await callMcp('acp_read', { sessionId: firstId, includeToolCalls: false });
+      const readFullRpc = await callMcp('acp_read', { sessionId: firstId, includeToolCalls: true });
       const summary = JSON.stringify({
         activeCanvasId: listData.activeCanvasId,
         orderedIds: listData.sessions.map(s => ({ id: s.sessionId, cur: s.isCurrentCanvas, model: s.model, prompt: s.lastUserPrompt })),
@@ -3219,14 +3328,14 @@ rl.on('line', (line) => {
     let mcp = McpServer::new(bus.clone(), tmp_root.join("exports"), "tok-sys".into())
         .with_acp_pool(pool.clone());
 
-    // 1. acp.spawn with systemPrompt + initialPrompt injects <=3-line default context + systemPrompt on Turn 1
+    // 1. acp_spawn with systemPrompt + initialPrompt injects <=3-line default context + systemPrompt on Turn 1
     let spawn_resp = mcp
         .handle_rpc(JsonRpcRequest {
             jsonrpc: "2.0".into(),
             id: Some(json!(1)),
             method: "tools/call".into(),
             params: json!({
-                "name": "acp.spawn",
+                "name": "acp_spawn",
                 "arguments": {
                     "canvasId": "canvas-ops",
                     "title": "CI Watcher",
@@ -3254,12 +3363,12 @@ rl.on('line', (line) => {
         "canvasId: canvas-ops | activeCanvasId: canvas-ops | sessionId: {sid}"
     )));
     for tool in [
-        "acp.list",
-        "acp.read",
-        "acp.spawn",
-        "acp.send",
-        "canvas.context",
-        "ui.ask",
+        "acp_list",
+        "acp_read",
+        "acp_spawn",
+        "acp_send",
+        "canvas_context",
+        "ui_ask",
     ] {
         assert!(
             turn1_wire.contains(tool),
@@ -3282,13 +3391,13 @@ rl.on('line', (line) => {
         "default context block must be <= 3 lines, got:\n{ctx_block}"
     );
 
-    // acp.read strips injected system & context prefixes cleanly
+    // acp_read strips injected system & context prefixes cleanly
     let read_resp = mcp
         .handle_rpc(JsonRpcRequest {
             jsonrpc: "2.0".into(),
             id: Some(json!(2)),
             method: "tools/call".into(),
-            params: json!({ "name": "acp.read", "arguments": { "sessionId": sid } }),
+            params: json!({ "name": "acp_read", "arguments": { "sessionId": sid } }),
         })
         .await;
     let read_msgs = read_resp.result.as_ref().unwrap()["structuredContent"]["messages"]
@@ -3303,7 +3412,7 @@ rl.on('line', (line) => {
         id: Some(json!(3)),
         method: "tools/call".into(),
         params: json!({
-            "name": "acp.send",
+            "name": "acp_send",
             "arguments": { "sessionId": sid, "prompt": "Follow up build" }
         }),
     })
@@ -3328,7 +3437,7 @@ rl.on('line', (line) => {
         id: Some(json!(4)),
         method: "tools/call".into(),
         params: json!({
-            "name": "acp.send",
+            "name": "acp_send",
             "arguments": { "sessionId": sid, "prompt": "Fresh round task" }
         }),
     })
@@ -3404,7 +3513,7 @@ rl.on('line', (line) => {
             Some("canvas-ops"),
         )
         .await;
-    let fe_wrapped = "[Pulse Hub Context]\ncanvasId: canvas-ops | activeCanvasId: canvas-ops | sessionId: manual-card-1\nMCP tools: acp.list, acp.read, acp.spawn, acp.send, canvas.context, ui.ask.\n\nUser request: Inspect manually";
+    let fe_wrapped = "[Pulse Hub Context]\ncanvasId: canvas-ops | activeCanvasId: canvas-ops | sessionId: manual-card-1\nMCP tools: acp_list, acp_read, acp_spawn, acp_send, canvas_context, ui_ask.\n\nUser request: Inspect manually";
     reopened_pool
         .send_prompt_with_display("manual-card-1", fe_wrapped, Some("Inspect manually"), None)
         .await

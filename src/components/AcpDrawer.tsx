@@ -551,7 +551,7 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
             <span>·</span>
             <code>sessionId: {DRAWER_SESSION_ID}</code>
             <span>·</span>
-            <code>acp.list / acp.read</code>
+            <code>acp_list / acp_read</code>
           </div>
         )}
       </div>

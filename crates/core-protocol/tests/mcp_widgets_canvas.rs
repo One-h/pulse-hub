@@ -45,7 +45,7 @@ async fn mcp_write_verify_list_export_and_delete_guardrail() {
             jsonrpc: "2.0".into(),
             id: Some(json!(1)),
             method: "tools/call".into(),
-            params: json!({ "name": "widget.verify", "arguments": { "package": pkg } }),
+            params: json!({ "name": "widget_verify", "arguments": { "package": pkg } }),
         })
         .await;
     assert!(verify_resp.error.is_none());
@@ -59,7 +59,7 @@ async fn mcp_write_verify_list_export_and_delete_guardrail() {
             jsonrpc: "2.0".into(),
             id: Some(json!(2)),
             method: "tools/call".into(),
-            params: json!({ "name": "widget.write", "arguments": { "package": pkg } }),
+            params: json!({ "name": "widget_write", "arguments": { "package": pkg } }),
         })
         .await;
     assert!(write_resp.error.is_none());
@@ -71,7 +71,7 @@ async fn mcp_write_verify_list_export_and_delete_guardrail() {
             jsonrpc: "2.0".into(),
             id: Some(json!(3)),
             method: "tools/call".into(),
-            params: json!({ "name": "widget.export", "arguments": { "id": "com.pulsehub.radar" } }),
+            params: json!({ "name": "widget_export", "arguments": { "id": "com.pulsehub.radar" } }),
         })
         .await;
     assert!(export_resp.error.is_none());
@@ -82,7 +82,7 @@ async fn mcp_write_verify_list_export_and_delete_guardrail() {
             jsonrpc: "2.0".into(),
             id: Some(json!(4)),
             method: "tools/call".into(),
-            params: json!({ "name": "widget.delete", "arguments": { "id": "com.pulsehub.radar", "confirmed": false } }),
+            params: json!({ "name": "widget_delete", "arguments": { "id": "com.pulsehub.radar", "confirmed": false } }),
         })
         .await;
     assert!(delete_unconfirmed.error.is_some());
@@ -93,7 +93,7 @@ async fn mcp_write_verify_list_export_and_delete_guardrail() {
             jsonrpc: "2.0".into(),
             id: Some(json!(5)),
             method: "tools/call".into(),
-            params: json!({ "name": "widget.delete", "arguments": { "id": "com.pulsehub.radar", "confirmed": true } }),
+            params: json!({ "name": "widget_delete", "arguments": { "id": "com.pulsehub.radar", "confirmed": true } }),
         })
         .await;
     assert!(delete_ok.error.is_none());
@@ -163,7 +163,7 @@ async fn mcp_widget_verify_returns_structured_error_for_static_violation_and_fee
             jsonrpc: "2.0".into(),
             id: Some(json!(11)),
             method: "tools/call".into(),
-            params: json!({ "name": "widget.verify", "arguments": { "package": unsafe_pkg } }),
+            params: json!({ "name": "widget_verify", "arguments": { "package": unsafe_pkg } }),
         })
         .await;
     assert!(unsafe_resp.error.is_none());
@@ -207,7 +207,7 @@ async fn mcp_widget_verify_returns_structured_error_for_static_violation_and_fee
             jsonrpc: "2.0".into(),
             id: Some(json!(12)),
             method: "tools/call".into(),
-            params: json!({ "name": "widget.verify", "arguments": { "package": valid_pkg } }),
+            params: json!({ "name": "widget_verify", "arguments": { "package": valid_pkg } }),
         })
         .await;
     assert!(valid_resp.error.is_none());
@@ -243,7 +243,7 @@ async fn mcp_canvas_list_create_and_scoped_layout() {
             jsonrpc: "2.0".into(),
             id: Some(json!(10)),
             method: "tools/call".into(),
-            params: json!({ "name": "canvas.list", "arguments": {} }),
+            params: json!({ "name": "canvas_list", "arguments": {} }),
         })
         .await;
     assert!(list_resp.error.is_none());
@@ -257,7 +257,7 @@ async fn mcp_canvas_list_create_and_scoped_layout() {
             jsonrpc: "2.0".into(),
             id: Some(json!(11)),
             method: "tools/call".into(),
-            params: json!({ "name": "canvas.create", "arguments": { "id": "ops", "name": "运维监控" } }),
+            params: json!({ "name": "canvas_create", "arguments": { "id": "ops", "name": "运维监控" } }),
         })
         .await;
     assert!(create_resp.error.is_none());
@@ -273,7 +273,7 @@ async fn mcp_canvas_list_create_and_scoped_layout() {
             id: Some(json!(12)),
             method: "tools/call".into(),
             params: json!({
-                "name": "canvas.layout",
+                "name": "canvas_layout",
                 "arguments": {
                     "canvasId": "ops",
                     "items": [{
@@ -289,13 +289,13 @@ async fn mcp_canvas_list_create_and_scoped_layout() {
         .await;
     assert!(layout_resp.error.is_none());
 
-    // Scoped widget.list on 'ops' returns 1 layout, 'default' returns 0
+    // Scoped widget_list on 'ops' returns 1 layout, 'default' returns 0
     let ops_list = mcp
         .handle_rpc(JsonRpcRequest {
             jsonrpc: "2.0".into(),
             id: Some(json!(13)),
             method: "tools/call".into(),
-            params: json!({ "name": "widget.list", "arguments": { "canvasId": "ops" } }),
+            params: json!({ "name": "widget_list", "arguments": { "canvasId": "ops" } }),
         })
         .await;
     assert_eq!(
@@ -311,7 +311,7 @@ async fn mcp_canvas_list_create_and_scoped_layout() {
             jsonrpc: "2.0".into(),
             id: Some(json!(14)),
             method: "tools/call".into(),
-            params: json!({ "name": "widget.list", "arguments": { "canvasId": "default" } }),
+            params: json!({ "name": "widget_list", "arguments": { "canvasId": "default" } }),
         })
         .await;
     assert_eq!(
@@ -367,7 +367,7 @@ async fn mcp_auto_layout_arranges_widgets_without_overlap_and_broadcasts() {
                 id: Some(json!(10)),
                 method: "tools/call".into(),
                 params: json!({
-                    "name": "canvas.auto_layout",
+                    "name": "canvas_auto_layout",
                     "arguments": { "strategy": strategy, "columns": 2 }
                 }),
             })
@@ -493,12 +493,12 @@ async fn mcp_exposes_outer_card_geometry_and_allows_overlapping_canvas_layout() 
         .clone();
     let list_tool = tools
         .iter()
-        .find(|t| t["name"] == "widget.list")
-        .expect("widget.list tool");
+        .find(|t| t["name"] == "widget_list")
+        .expect("widget_list tool");
     let layout_tool = tools
         .iter()
-        .find(|t| t["name"] == "canvas.layout")
-        .expect("canvas.layout tool");
+        .find(|t| t["name"] == "canvas_layout")
+        .expect("canvas_layout tool");
     assert!(list_tool["description"]
         .as_str()
         .unwrap_or_default()
@@ -512,13 +512,13 @@ async fn mcp_exposes_outer_card_geometry_and_allows_overlapping_canvas_layout() 
         .unwrap_or_default()
         .contains("Overlapping"));
 
-    // 2. widget.read returns chrome metadata distinguishing actions vs no-actions
+    // 2. widget_read returns chrome metadata distinguishing actions vs no-actions
     let read_plain = mcp
         .handle_rpc(JsonRpcRequest {
             jsonrpc: "2.0".into(),
             id: Some(json!(2)),
             method: "tools/call".into(),
-            params: json!({ "name": "widget.read", "arguments": { "id": "com.pulsehub.plain" } }),
+            params: json!({ "name": "widget_read", "arguments": { "id": "com.pulsehub.plain" } }),
         })
         .await;
     let read_plain_sc = &read_plain.result.expect("plain read")["structuredContent"];
@@ -531,7 +531,7 @@ async fn mcp_exposes_outer_card_geometry_and_allows_overlapping_canvas_layout() 
             jsonrpc: "2.0".into(),
             id: Some(json!(3)),
             method: "tools/call".into(),
-            params: json!({ "name": "widget.read", "arguments": { "id": "com.pulsehub.actioned" } }),
+            params: json!({ "name": "widget_read", "arguments": { "id": "com.pulsehub.actioned" } }),
         })
         .await;
     let read_actions_sc = &read_actions.result.expect("actions read")["structuredContent"];
@@ -539,14 +539,14 @@ async fn mcp_exposes_outer_card_geometry_and_allows_overlapping_canvas_layout() 
     assert_eq!(read_actions_sc["chrome"]["actionBarHeight"], 40.0);
     assert_eq!(read_actions_sc["chrome"]["borderPx"], 2.0);
 
-    // 3. canvas.layout returns computed renderedBoxes in a single round trip
+    // 3. canvas_layout returns computed renderedBoxes in a single round trip
     let layout_resp = mcp
         .handle_rpc(JsonRpcRequest {
             jsonrpc: "2.0".into(),
             id: Some(json!(4)),
             method: "tools/call".into(),
             params: json!({
-                "name": "canvas.layout",
+                "name": "canvas_layout",
                 "arguments": {
                     "items": [
                         { "widgetId": "com.pulsehub.actioned", "x": 60.0, "y": 80.0, "w": 300, "h": 180 },
@@ -573,13 +573,13 @@ async fn mcp_exposes_outer_card_geometry_and_allows_overlapping_canvas_layout() 
     assert_eq!(boxes[1]["renderedBox"]["height"], 212.0);
     assert_eq!(boxes[1]["chrome"]["actionBarHeight"], 0.0);
 
-    // 4. widget.list exposes canvasGeometry + backward-compatible widgets/layouts + renderedBoxes
+    // 4. widget_list exposes canvasGeometry + backward-compatible widgets/layouts + renderedBoxes
     let list_resp = mcp
         .handle_rpc(JsonRpcRequest {
             jsonrpc: "2.0".into(),
             id: Some(json!(5)),
             method: "tools/call".into(),
-            params: json!({ "name": "widget.list", "arguments": { "canvasId": "default" } }),
+            params: json!({ "name": "widget_list", "arguments": { "canvasId": "default" } }),
         })
         .await;
     assert!(list_resp.error.is_none());
@@ -600,14 +600,14 @@ async fn mcp_exposes_outer_card_geometry_and_allows_overlapping_canvas_layout() 
     assert_eq!(list_boxes[0]["renderedBox"]["height"], 252.0);
     assert_eq!(list_boxes[1]["renderedBox"]["height"], 212.0);
 
-    // 5. Intentional overlapping placement in canvas.layout MUST succeed without coordinate mutation
+    // 5. Intentional overlapping placement in canvas_layout MUST succeed without coordinate mutation
     let overlap_resp = mcp
         .handle_rpc(JsonRpcRequest {
             jsonrpc: "2.0".into(),
             id: Some(json!(6)),
             method: "tools/call".into(),
             params: json!({
-                "name": "canvas.layout",
+                "name": "canvas_layout",
                 "arguments": {
                     "items": [
                         { "widgetId": "com.pulsehub.actioned", "x": 100.0, "y": 100.0, "w": 300, "h": 180 },
@@ -644,7 +644,7 @@ async fn mcp_exposes_outer_card_geometry_and_allows_overlapping_canvas_layout() 
                 id: Some(json!(7)),
                 method: "tools/call".into(),
                 params: json!({
-                    "name": "canvas.auto_layout",
+                    "name": "canvas_auto_layout",
                     "arguments": { "strategy": strategy, "columns": 1 }
                 }),
             })
@@ -704,7 +704,7 @@ async fn mcp_supports_html_sandbox_write_read_verify_and_export() {
             jsonrpc: "2.0".into(),
             id: Some(json!(20)),
             method: "tools/call".into(),
-            params: json!({ "name": "widget.verify", "arguments": { "package": pkg } }),
+            params: json!({ "name": "widget_verify", "arguments": { "package": pkg } }),
         })
         .await;
     assert!(verify_resp.error.is_none());
@@ -718,7 +718,7 @@ async fn mcp_supports_html_sandbox_write_read_verify_and_export() {
             jsonrpc: "2.0".into(),
             id: Some(json!(21)),
             method: "tools/call".into(),
-            params: json!({ "name": "widget.write", "arguments": { "package": pkg } }),
+            params: json!({ "name": "widget_write", "arguments": { "package": pkg } }),
         })
         .await;
     assert!(write_resp.error.is_none());
@@ -728,7 +728,7 @@ async fn mcp_supports_html_sandbox_write_read_verify_and_export() {
             jsonrpc: "2.0".into(),
             id: Some(json!(22)),
             method: "tools/call".into(),
-            params: json!({ "name": "widget.read", "arguments": { "id": "com.pulsehub.html-mcp" } }),
+            params: json!({ "name": "widget_read", "arguments": { "id": "com.pulsehub.html-mcp" } }),
         })
         .await;
     let read_pkg: WidgetPackage = serde_json::from_value(
@@ -742,7 +742,7 @@ async fn mcp_supports_html_sandbox_write_read_verify_and_export() {
             jsonrpc: "2.0".into(),
             id: Some(json!(23)),
             method: "tools/call".into(),
-            params: json!({ "name": "widget.export", "arguments": { "id": "com.pulsehub.html-mcp" } }),
+            params: json!({ "name": "widget_export", "arguments": { "id": "com.pulsehub.html-mcp" } }),
         })
         .await;
     let zip_path = export_resp.result.expect("export")["structuredContent"]["path"]
@@ -757,4 +757,147 @@ async fn mcp_supports_html_sandbox_write_read_verify_and_export() {
         .get_widget("com.pulsehub.html-mcp")
         .expect("db")
         .is_some());
+}
+
+#[tokio::test]
+async fn mcp_tools_list_uses_canonical_underscore_names_and_valid_schemas() {
+    let (mcp, _bus) = test_mcp_server();
+
+    let list_resp = mcp
+        .handle_rpc(JsonRpcRequest {
+            jsonrpc: "2.0".into(),
+            id: Some(json!(1)),
+            method: "tools/list".into(),
+            params: json!({}),
+        })
+        .await;
+    assert!(list_resp.error.is_none());
+    let tools = list_resp.result.expect("tools/list")["tools"]
+        .as_array()
+        .expect("tools array")
+        .clone();
+
+    let expected_names = [
+        "topic_list",
+        "topic_inspect",
+        "widget_list",
+        "widget_read",
+        "widget_write",
+        "widget_verify",
+        "widget_export",
+        "widget_delete",
+        "canvas_list",
+        "canvas_create",
+        "canvas_layout",
+        "canvas_auto_layout",
+        "canvas_context",
+        "ui_ask",
+        "ui_present",
+        "acp_list",
+        "acp_read",
+        "acp_spawn",
+        "acp_send",
+        "acp_cancel",
+        "rule_list",
+        "rule_upsert",
+        "rule_delete",
+    ];
+
+    let actual_names: Vec<&str> = tools
+        .iter()
+        .map(|t| t["name"].as_str().expect("tool name string"))
+        .collect();
+    assert_eq!(actual_names.len(), expected_names.len());
+    for expected in expected_names {
+        assert!(
+            actual_names.contains(&expected),
+            "missing canonical tool '{expected}' in tools/list"
+        );
+    }
+
+    for tool in &tools {
+        let name = tool["name"].as_str().expect("name");
+        assert!(
+            !name.contains('.'),
+            "tools/list must not advertise dotted name: {name}"
+        );
+        let agy_prefixed = format!("mcp_pulse-hub_{name}");
+        assert!(
+            agy_prefixed.len() <= 64
+                && agy_prefixed
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-'),
+            "tool name '{agy_prefixed}' violates AGY regex ^[a-zA-Z0-9_-]{{1,64}}$"
+        );
+        let schema = tool["inputSchema"]
+            .as_object()
+            .unwrap_or_else(|| panic!("inputSchema for '{name}' must be an object"));
+        assert_eq!(
+            schema.get("type").and_then(|v| v.as_str()),
+            Some("object"),
+            "inputSchema.type for '{name}' must be 'object'"
+        );
+        assert!(
+            schema.get("properties").is_some_and(|v| v.is_object()),
+            "inputSchema.properties for '{name}' must be an object"
+        );
+    }
+}
+
+#[tokio::test]
+async fn mcp_dispatch_tool_supports_legacy_dotted_aliases_and_null_arguments() {
+    let (mcp, _bus) = test_mcp_server();
+
+    for dotted in [
+        "topic.list",
+        "widget.list",
+        "canvas.list",
+        "canvas.context",
+        "acp.list",
+    ] {
+        let resp = mcp
+            .handle_rpc(JsonRpcRequest {
+                jsonrpc: "2.0".into(),
+                id: Some(json!(100)),
+                method: "tools/call".into(),
+                params: json!({ "name": dotted, "arguments": null }),
+            })
+            .await;
+        assert!(
+            resp.error.is_none(),
+            "legacy alias '{dotted}' should still dispatch cleanly, got: {:?}",
+            resp.error
+        );
+    }
+
+    let present_alias = mcp
+        .handle_rpc(JsonRpcRequest {
+            jsonrpc: "2.0".into(),
+            id: Some(json!(101)),
+            method: "tools/call".into(),
+            params: json!({
+                "name": "ui.present",
+                "arguments": {
+                    "cardId": "alias-present-1",
+                    "title": "Legacy alias check"
+                }
+            }),
+        })
+        .await;
+    assert!(
+        present_alias.error.is_none(),
+        "ui.present alias failed: {:?}",
+        present_alias.error
+    );
+
+    let unknown_alias = mcp
+        .handle_rpc(JsonRpcRequest {
+            jsonrpc: "2.0".into(),
+            id: Some(json!(102)),
+            method: "tools/call".into(),
+            params: json!({ "name": "unknown.tool", "arguments": {} }),
+        })
+        .await;
+    let err = unknown_alias.error.expect("unknown dotted tool must fail");
+    assert!(err.message.contains("unknown.tool"));
 }

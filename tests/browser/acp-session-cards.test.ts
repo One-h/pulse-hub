@@ -266,7 +266,7 @@ describe('L3: ACP Multi-Session Concurrent Cards Browser E2E', () => {
             expect(drawerDefault.hasCardCanvasAttr).toBe(true);
             expect(drawerDefault.stripText).toMatch(/2 个会话|2 sessions/);
             expect(drawerDefault.devCoordsVisible).toBe(false);
-            expect(drawerDefault.stripText).not.toContain('acp.list');
+            expect(drawerDefault.stripText).not.toContain('acp_list');
 
             expect(page.errors).toEqual([]);
           },
@@ -382,7 +382,7 @@ describe('L3: ACP Multi-Session Concurrent Cards Browser E2E', () => {
                     kind: 'userPrompt',
                     promptId: 'p-1',
                     text: 'Initial spawned task',
-                    source: { kind: 'acp.spawn', sessionId: coordId, label: 'Coordinator' }
+                    source: { kind: 'acp_spawn', sessionId: coordId, label: 'Coordinator' }
                   },
                   {
                     sessionId: workerId,
@@ -404,7 +404,7 @@ describe('L3: ACP Multi-Session Concurrent Cards Browser E2E', () => {
                     kind: 'userPrompt',
                     promptId: 'p-2',
                     text: 'Follow-up command',
-                    source: { kind: 'acp.send', sessionId: coordId, label: 'Coordinator' }
+                    source: { kind: 'acp_send', sessionId: coordId, label: 'Coordinator' }
                   },
                   {
                     sessionId: workerId,
@@ -413,7 +413,7 @@ describe('L3: ACP Multi-Session Concurrent Cards Browser E2E', () => {
                       {
                         id: 'q-1',
                         text: 'Queued follow-up',
-                        source: { kind: 'acp.send', sessionId: coordId, label: 'Coordinator' },
+                        source: { kind: 'acp_send', sessionId: coordId, label: 'Coordinator' },
                       }
                     ]
                   }
@@ -440,7 +440,7 @@ describe('L3: ACP Multi-Session Concurrent Cards Browser E2E', () => {
               };
             })()`);
 
-            expect(dispatchOutcome.spawnSourceKind).toBe('acp.spawn');
+            expect(dispatchOutcome.spawnSourceKind).toBe('acp_spawn');
             expect(dispatchOutcome.spawnSourceSession).toBeTruthy();
             expect(dispatchOutcome.sendSourceText).toContain('Coordinator');
             expect(dispatchOutcome.queuedSourceText).toContain('Coordinator');

@@ -540,7 +540,7 @@ export const HitlTray: React.FC<HitlTrayProps> = ({
               <InfoTip text={h.emptyTip} />
               {isDevMode && (
                 <div style={{ marginTop: 6 }}>
-                  {h.protocolMethodsLabel} <code>ui.ask</code> / <code>ui.present</code>
+                  {h.protocolMethodsLabel} <code>ui_ask</code> / <code>ui_present</code>
                 </div>
               )}
             </div>

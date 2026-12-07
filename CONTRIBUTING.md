@@ -55,7 +55,7 @@
 
 ### L3 协议与端到端集成测试（每次 PR 必跑）
 1. **Push + Pull 闭环**：HTTP Push & Mock Pull → 前端 `logic` Worker 清洗 → SQLite 持久化 → 画布收到 State 增量。
-2. **ACP + MCP 闭环**：Mock ACP Agent 通过 `session/new` 接入本地 MCP → 调用 `widget.write` 与 `widget.verify` → 画布热更新。
+2. **ACP + MCP 闭环**：Mock ACP Agent 通过 `session/new` 接入本地 MCP → 调用 `widget_write` 与 `widget_verify` → 画布热更新。
 3. **分享闭环**：导出 `Widget Package` → 在干净状态导入安装并正常运行。
 
 ### L4 性能与跨平台冒烟（合入主干 / 发版前必跑）

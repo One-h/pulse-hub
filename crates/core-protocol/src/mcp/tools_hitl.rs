@@ -88,7 +88,7 @@ impl McpServer {
         });
 
         json!({
-            "name": "ui.ask",
+            "name": "ui_ask",
             "description": "Present a blocking Human-in-the-Loop interactive card (confirm, choice, or form) in Pulse Hub's dedicated inbox tray using SchemaCard Rich Blocks, and await the user's decision or timeout without cluttering persistent canvas layouts. Returns { requestId, status: 'answered' | 'dismissed' | 'timeout', choice?, values, comment?, answeredAt }.",
             "inputSchema": {
                 "type": "object",
@@ -110,7 +110,7 @@ impl McpServer {
 
     pub(super) fn ui_present_tool_definition() -> Value {
         json!({
-            "name": "ui.present",
+            "name": "ui_present",
             "description": "Push or idempotently update a non-blocking ephemeral status/progress/summary card by cardId in the dedicated inbox tray without modifying persistent canvas widgets.",
             "inputSchema": {
                 "type": "object",

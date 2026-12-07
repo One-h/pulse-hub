@@ -10,21 +10,21 @@ use widget_pkg::{BusEvent, SandboxVerifyRequest, WidgetPackage, WidgetVerifyResu
 impl McpServer {
     pub(super) fn widget_tool_definitions() -> Vec<Value> {
         vec![
-            json!({ "name": "topic.list", "description": "List active topics and recent timestamps", "inputSchema": { "type": "object", "properties": {} } }),
-            json!({ "name": "topic.inspect", "description": "Inspect recent sanitized event samples for a topic", "inputSchema": { "type": "object", "required": ["topic"], "properties": { "topic": { "type": "string" }, "limit": { "type": "integer", "default": 5 } } } }),
+            json!({ "name": "topic_list", "description": "List active topics and recent timestamps", "inputSchema": { "type": "object", "properties": {} } }),
+            json!({ "name": "topic_inspect", "description": "Inspect recent sanitized event samples for a topic", "inputSchema": { "type": "object", "required": ["topic"], "properties": { "topic": { "type": "string" }, "limit": { "type": "integer", "default": 5 } } } }),
             json!({
-                "name": "widget.list",
+                "name": "widget_list",
                 "description": "List all installed widget packages (including optional manifest.defaultPinned) and canvas layouts (including pinned?: boolean), along with canvasGeometry constants (safeOriginX=60, safeOriginY=80, recommendedGap=24, gridSnap=20, headerHeight=30, defaultActionBarHeight=40, frameBorderPx=2) and per-card outer renderedBoxes. Note: layout w and h specify the inner .widget-content area, NOT the outer frame; outer rendered height = h + headerHeight (30px) + actionBarHeight (40px when manifest.actions is non-empty, else 0px) + frameBorderPx (2px), and outer width = w + frameBorderPx (2px). When non-overlapping placement is desired, stack below renderedBox.y + renderedBox.height + recommendedGap (starting at safeOriginY: 80 to clear the top floating dock). When pinned=true, x/y are viewport-fixed logical coordinates above the canvas.",
                 "inputSchema": { "type": "object", "properties": { "canvasId": { "type": "string" } } }
             }),
             json!({
-                "name": "widget.read",
+                "name": "widget_read",
                 "description": "Read a widget package (manifest, logicJs, viewJs/viewHtml), its current state, and outer chrome height metadata (headerHeight, actionBarHeight, borderPx)",
                 "inputSchema": { "type": "object", "required": ["id"], "properties": { "id": { "type": "string" } } }
             }),
-            json!({ "name": "widget.write", "description": "Create or update a Widget Package after strict validation", "inputSchema": { "type": "object", "required": ["package"], "properties": { "package": { "type": "object" } } } }),
+            json!({ "name": "widget_write", "description": "Create or update a Widget Package after strict validation", "inputSchema": { "type": "object", "required": ["package"], "properties": { "package": { "type": "object" } } } }),
             json!({
-                "name": "widget.verify",
+                "name": "widget_verify",
                 "description": "Validate a Widget Package schema/permissions/static rules and execute a live trial in the frontend Worker or html-sandbox iframe with sample data",
                 "inputSchema": {
                     "type": "object",
@@ -37,8 +37,8 @@ impl McpServer {
                     }
                 }
             }),
-            json!({ "name": "widget.export", "description": "Export a widget to a shareable .pulsewidget ZIP file", "inputSchema": { "type": "object", "required": ["id"], "properties": { "id": { "type": "string" } } } }),
-            json!({ "name": "widget.delete", "description": "Delete a widget (requires confirmed=true)", "inputSchema": { "type": "object", "required": ["id", "confirmed"], "properties": { "id": { "type": "string" }, "confirmed": { "type": "boolean" } } } }),
+            json!({ "name": "widget_export", "description": "Export a widget to a shareable .pulsewidget ZIP file", "inputSchema": { "type": "object", "required": ["id"], "properties": { "id": { "type": "string" } } } }),
+            json!({ "name": "widget_delete", "description": "Delete a widget (requires confirmed=true)", "inputSchema": { "type": "object", "required": ["id", "confirmed"], "properties": { "id": { "type": "string" }, "confirmed": { "type": "boolean" } } } }),
         ]
     }
 
@@ -66,7 +66,7 @@ impl McpServer {
                 let source = obj
                     .get("source")
                     .and_then(Value::as_str)
-                    .unwrap_or("mcp:widget.verify")
+                    .unwrap_or("mcp:widget_verify")
                     .to_string();
                 return Ok(BusEvent {
                     topic,
@@ -106,7 +106,7 @@ impl McpServer {
                 "latencyMs": 12
             }),
             ts: EventBus::now_ms(),
-            source: "mcp:widget.verify".into(),
+            source: "mcp:widget_verify".into(),
         })
     }
 
@@ -241,7 +241,7 @@ impl McpServer {
         self.bus.publish(
             "hub.widget.updated",
             json!({ "widgetId": pkg.manifest.id }),
-            "mcp:widget.write",
+            "mcp:widget_write",
         );
         Ok(json!({ "ok": true, "id": pkg.manifest.id }))
     }
@@ -274,7 +274,7 @@ impl McpServer {
             .unwrap_or(false);
         if !confirmed {
             return Err(McpError::ConfirmationRequired(format!(
-                "widget.delete('{id}') requires explicit user confirmation"
+                "widget_delete('{id}') requires explicit user confirmation"
             )));
         }
         self.bus.stop_widget_sources(id);
@@ -282,7 +282,7 @@ impl McpServer {
         self.bus.publish(
             "hub.widget.deleted",
             json!({ "widgetId": id }),
-            "mcp:widget.delete",
+            "mcp:widget_delete",
         );
         Ok(json!({ "ok": true, "deleted": deleted }))
     }

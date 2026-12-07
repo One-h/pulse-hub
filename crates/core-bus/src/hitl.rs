@@ -22,8 +22,8 @@ struct HitlInner {
     ephemeral_cards: HashMap<String, HitlPresentCard>,
 }
 
-/// Coordinates blocking `ui.ask` HITL requests (via independent oneshot channels) and
-/// non-blocking `ui.present` ephemeral cards, backed by SQLite audit logging.
+/// Coordinates blocking `ui_ask` HITL requests (via independent oneshot channels) and
+/// non-blocking `ui_present` ephemeral cards, backed by SQLite audit logging.
 pub struct HitlCoordinator {
     store: StateStore,
     event_tx: broadcast::Sender<BusEvent>,
