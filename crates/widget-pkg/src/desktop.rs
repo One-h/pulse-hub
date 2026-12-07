@@ -434,10 +434,41 @@ pub fn normalize_hotkey_spec(raw: &str) -> Result<String, WidgetPkgError> {
                 "enter" | "return" => "Enter".to_string(),
                 "tab" => "Tab".to_string(),
                 "backspace" => "Backspace".to_string(),
+                "delete" | "del" => "Delete".to_string(),
+                "insert" | "ins" => "Insert".to_string(),
+                "home" => "Home".to_string(),
+                "end" => "End".to_string(),
+                "pageup" => "PageUp".to_string(),
+                "pagedown" => "PageDown".to_string(),
                 "up" | "arrowup" => "ArrowUp".to_string(),
                 "down" | "arrowdown" => "ArrowDown".to_string(),
                 "left" | "arrowleft" => "ArrowLeft".to_string(),
                 "right" | "arrowright" => "ArrowRight".to_string(),
+                "backquote" | "`" => "Backquote".to_string(),
+                "minus" | "-" => "Minus".to_string(),
+                "equal" | "=" => "Equal".to_string(),
+                "bracketleft" | "[" => "BracketLeft".to_string(),
+                "bracketright" | "]" => "BracketRight".to_string(),
+                "backslash" | "\\" => "Backslash".to_string(),
+                "semicolon" | ";" => "Semicolon".to_string(),
+                "quote" | "'" => "Quote".to_string(),
+                "comma" | "," => "Comma".to_string(),
+                "period" | "." => "Period".to_string(),
+                "slash" | "/" => "Slash".to_string(),
+                "numpadadd" | "numadd" | "numpadplus" | "numplus" => "NumpadAdd".to_string(),
+                "numpadsubtract" | "numsubtract" => "NumpadSubtract".to_string(),
+                "numpadmultiply" | "nummultiply" => "NumpadMultiply".to_string(),
+                "numpaddivide" | "numdivide" => "NumpadDivide".to_string(),
+                "numpaddecimal" | "numdecimal" => "NumpadDecimal".to_string(),
+                "numpadenter" | "numenter" => "NumpadEnter".to_string(),
+                "numpadequal" | "numequal" => "NumpadEqual".to_string(),
+                _ if (lower.starts_with("numpad") && lower.len() == 7
+                    || lower.starts_with("num") && lower.len() == 4)
+                    && lower.as_bytes().last().is_some_and(u8::is_ascii_digit) =>
+                {
+                    let digit = lower.chars().last().unwrap_or('0');
+                    format!("Numpad{digit}")
+                }
                 _ if token.len() == 1 && token.chars().all(|c| c.is_ascii_alphanumeric()) => {
                     token.to_ascii_uppercase()
                 }
@@ -563,6 +594,27 @@ mod tests {
         assert!(normalize_hotkey_spec("").is_err());
         assert!(normalize_hotkey_spec("CommandOrControl+Shift").is_err());
         assert_eq!(normalize_hotkey_spec("F12").expect("fn key"), "F12");
+        assert_eq!(
+            normalize_hotkey_spec("control + alt + `").expect("norm ctrl+alt+backquote"),
+            "Control+Alt+Backquote"
+        );
+        assert_eq!(
+            normalize_hotkey_spec("CommandOrControl+Control+BracketLeft")
+                .expect("norm cmd+ctrl+bracketleft"),
+            "CommandOrControl+Control+BracketLeft"
+        );
+        assert_eq!(
+            normalize_hotkey_spec("alt + num0").expect("norm alt+numpad0"),
+            "Alt+Numpad0"
+        );
+        assert_eq!(
+            normalize_hotkey_spec("alt + minus").expect("norm alt+minus"),
+            "Alt+Minus"
+        );
+        assert_eq!(
+            normalize_hotkey_spec("alt + ,").expect("norm alt+comma"),
+            "Alt+Comma"
+        );
     }
 
     #[test]
