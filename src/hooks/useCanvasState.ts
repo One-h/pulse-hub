@@ -122,6 +122,7 @@ export function useCanvasState({
   });
 
   onActiveCanvasChangeRef.current = (nextCanvasId: string) => {
+    widgetStore.flushPendingWidgetStates();
     viewportState.syncViewportOnCanvasSwitch(nextCanvasId);
     widgetStore.applyBundles((cur) =>
       isTauriRuntime()
@@ -180,6 +181,7 @@ export function useCanvasState({
     applyBundles: widgetStore.applyBundles,
     applyLayoutsByCanvas,
     setStates: widgetStore.setStates,
+    cancelPendingWidgetState: widgetStore.cancelPendingWidgetState,
     loadWidgets: widgetStore.loadWidgets,
     dispatchEventsRef,
     acpSessionsRef,
@@ -228,6 +230,8 @@ export function useCanvasState({
     setLastActionOutcome: widgetActions.setLastActionOutcome,
     actionOutcomeSeqRef: widgetActions.actionOutcomeSeqRef,
     persistWidgetState: widgetStore.persistWidgetState,
+    flushPendingWidgetStates: widgetStore.flushPendingWidgetStates,
+    cancelPendingWidgetState: widgetStore.cancelPendingWidgetState,
     handleUpdateWidgetState: widgetStore.handleUpdateWidgetState,
     refreshSecretKeys: widgetActions.refreshSecretKeys,
     handleCreateSecret: widgetActions.handleCreateSecret,

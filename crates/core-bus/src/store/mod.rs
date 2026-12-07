@@ -14,6 +14,15 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use widget_pkg::{HitlAskCard, HitlAskResult, HitlPresentCard};
 
+pub const SQLITE_BUSY_TIMEOUT_MS: i64 = 3000;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SqlitePragmaState {
+    pub journal_mode: String,
+    pub synchronous: i64,
+    pub busy_timeout_ms: i64,
+}
+
 #[derive(Clone)]
 pub struct StateStore {
     conn: Arc<Mutex<Connection>>,
@@ -42,7 +51,9 @@ impl StateStore {
         let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
         conn.execute_batch(
             "
+            PRAGMA busy_timeout = 3000;
             PRAGMA journal_mode = WAL;
+            PRAGMA synchronous = NORMAL;
             CREATE TABLE IF NOT EXISTS widgets (
                 id TEXT PRIMARY KEY,
                 manifest_json TEXT NOT NULL,
@@ -327,6 +338,18 @@ impl StateStore {
         }
 
         Ok(())
+    }
+
+    pub fn sqlite_pragma_state(&self) -> Result<SqlitePragmaState, BusError> {
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let journal_mode: String = conn.query_row("PRAGMA journal_mode;", [], |row| row.get(0))?;
+        let synchronous: i64 = conn.query_row("PRAGMA synchronous;", [], |row| row.get(0))?;
+        let busy_timeout_ms: i64 = conn.query_row("PRAGMA busy_timeout;", [], |row| row.get(0))?;
+        Ok(SqlitePragmaState {
+            journal_mode: journal_mode.to_ascii_lowercase(),
+            synchronous,
+            busy_timeout_ms,
+        })
     }
 
     pub fn insert_hitl_ask(

@@ -228,6 +228,7 @@ export const App: React.FC<AppProps> = ({
     configsRef: canvas.configsRef,
     setStates: canvas.setStates,
     persistWidgetState: canvas.persistWidgetState,
+    cancelPendingWidgetState: canvas.cancelPendingWidgetState,
     desktopSettingsRef: desktop.desktopSettingsRef,
     canvasSyncRef: desktop.canvasSyncRef,
     applyDesktopSettings: desktop.applyDesktopSettings,

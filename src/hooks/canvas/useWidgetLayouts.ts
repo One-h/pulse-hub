@@ -42,6 +42,7 @@ export interface UseWidgetLayoutsParams {
       | ((prev: Record<string, CanvasLayoutItem[]>) => Record<string, CanvasLayoutItem[]>),
   ) => Record<string, CanvasLayoutItem[]>;
   setStates: React.Dispatch<React.SetStateAction<Record<string, Record<string, unknown>>>>;
+  cancelPendingWidgetState?: (widgetId: string) => boolean;
   loadWidgets: (canvasId?: string) => Promise<void>;
   dispatchEventsRef: React.MutableRefObject<
     (events: BusEvent[], targetBundles: WidgetBundleDto[], persistInTauri: boolean) => Promise<void>
@@ -63,6 +64,7 @@ export function useWidgetLayouts({
   applyBundles,
   applyLayoutsByCanvas,
   setStates,
+  cancelPendingWidgetState,
   loadWidgets,
   dispatchEventsRef,
   acpSessionsRef,
@@ -311,8 +313,10 @@ export function useWidgetLayouts({
 
   const removeWidgetCore = useCallback(
     async (widgetId: string) => {
+      cancelPendingWidgetState?.(widgetId);
       if (isTauriRuntime()) {
         await invoke('delete_widget', { widgetId, confirmed: true });
+        cancelPendingWidgetState?.(widgetId);
         await loadWidgets();
       } else {
         applyBundles((prev) => prev.filter((b) => b.package.manifest.id !== widgetId));
@@ -324,7 +328,7 @@ export function useWidgetLayouts({
         });
       }
     },
-    [applyBundles, applyLayoutsByCanvas, loadWidgets, setStates],
+    [applyBundles, applyLayoutsByCanvas, cancelPendingWidgetState, loadWidgets, setStates],
   );
 
   const handleAutoLayout = useCallback(
