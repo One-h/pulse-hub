@@ -1,11 +1,22 @@
 use async_trait::async_trait;
-use core_bus::{EventBus, MemorySecretResolver, NetworkProxy, StateStore};
-use core_protocol::{McpServer, SandboxVerifier};
-use serde_json::Value;
+use core_bus::{
+    bind_local_listener, build_bus_router, BusServerState, EventBus, MemorySecretResolver,
+    NetworkProxy, StateStore,
+};
+use core_protocol::{
+    build_mcp_router, AcpAgentConfig, AcpSessionPool, AcpSessionSpec, AcpTimelineItemRecord,
+    JsonRpcRequest, JsonRpcResponse, McpServer, SandboxVerifier,
+};
+use serde_json::{json, Value};
+use std::future::Future;
+use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use tokio::task::JoinHandle;
+use tokio::time::Duration;
 use widget_pkg::{
-    RendererKind, SandboxVerifyRequest, WidgetManifest, WidgetPackage, WidgetPermissions,
-    WidgetSize, WidgetVerifyResult,
+    AcpPermissionMode, AcpSessionCardRecord, AcpSessionStatus, RendererKind, SandboxVerifyRequest,
+    WidgetManifest, WidgetPackage, WidgetPermissions, WidgetSize, WidgetVerifyResult,
 };
 
 #[allow(dead_code)]
@@ -26,10 +37,457 @@ impl SandboxVerifier for StubVerifier {
 }
 
 #[allow(dead_code)]
-pub fn test_mcp_server() -> (McpServer, EventBus) {
+pub fn in_memory_bus() -> (StateStore, EventBus) {
     let store = StateStore::open_in_memory().expect("store");
     let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
-    let bus = EventBus::new(store, proxy);
+    let bus = EventBus::new(store.clone(), proxy);
+    (store, bus)
+}
+
+#[allow(dead_code)]
+pub fn file_bus(db_path: &Path) -> (StateStore, EventBus) {
+    let store = StateStore::open_file(db_path).expect("open sqlite");
+    let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
+    let bus = EventBus::new(store.clone(), proxy);
+    (store, bus)
+}
+
+#[allow(dead_code)]
+pub fn create_temp_dir(prefix: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("{prefix}-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).expect("create temp dir");
+    dir
+}
+
+#[allow(dead_code)]
+pub async fn spawn_mcp_http_server(
+    bus: EventBus,
+    export_dir: PathBuf,
+    token: String,
+) -> (SocketAddr, JoinHandle<()>) {
+    let (listener, addr) = bind_local_listener(0).await.expect("bind loopback");
+    let app = build_mcp_router(McpServer::new(bus, export_dir, token));
+    let handle = tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    (addr, handle)
+}
+
+#[allow(dead_code)]
+pub async fn spawn_bus_and_mcp_http_server(
+    bus: EventBus,
+    export_dir: PathBuf,
+    token: String,
+) -> (SocketAddr, JoinHandle<()>) {
+    let (listener, addr) = bind_local_listener(0).await.expect("bind loopback");
+    let app = build_bus_router(BusServerState {
+        bus: bus.clone(),
+        bearer_token: token.clone(),
+    })
+    .merge(build_mcp_router(McpServer::new(bus, export_dir, token)));
+    let handle = tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    (addr, handle)
+}
+
+#[allow(dead_code)]
+pub async fn call_mcp_tool(
+    mcp: &McpServer,
+    id: u64,
+    name: &str,
+    arguments: Value,
+) -> JsonRpcResponse {
+    mcp.handle_rpc(JsonRpcRequest {
+        jsonrpc: "2.0".into(),
+        id: Some(json!(id)),
+        method: "tools/call".into(),
+        params: json!({
+            "name": name,
+            "arguments": arguments,
+        }),
+    })
+    .await
+}
+
+#[allow(dead_code)]
+pub fn structured_content(resp: &JsonRpcResponse) -> &Value {
+    &resp.result.as_ref().expect("rpc result")["structuredContent"]
+}
+
+#[allow(dead_code)]
+pub fn spawned_session_id(resp: &JsonRpcResponse) -> String {
+    structured_content(resp)["sessionId"]
+        .as_str()
+        .expect("sessionId")
+        .to_string()
+}
+
+#[allow(dead_code)]
+pub fn pool_with_node_mock(
+    bus: EventBus,
+    token: &str,
+    engine: &str,
+    script: &str,
+) -> Arc<AcpSessionPool> {
+    let pool = Arc::new(AcpSessionPool::new(bus, String::new(), token.into()));
+    pool.set_engine_command_override(engine, "node", vec!["-e".into(), script.into()]);
+    pool
+}
+
+#[allow(dead_code)]
+pub fn assistant_texts(items: &[AcpTimelineItemRecord]) -> Vec<String> {
+    items
+        .iter()
+        .filter_map(|item| match item {
+            AcpTimelineItemRecord::Assistant { text, .. } => Some(text.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[allow(dead_code)]
+pub fn node_agent_config(script: &str, cwd: impl Into<String>) -> AcpAgentConfig {
+    AcpAgentConfig {
+        command: "node".into(),
+        args: vec!["-e".into(), script.into()],
+        cwd: cwd.into(),
+    }
+}
+
+#[allow(dead_code)]
+pub fn make_node_session_spec(
+    session_id: &str,
+    engine: &str,
+    title: &str,
+    cwd: &str,
+    script: &str,
+) -> AcpSessionSpec {
+    AcpSessionSpec {
+        session_id: session_id.into(),
+        engine: engine.into(),
+        title: title.into(),
+        command: Some("node".into()),
+        args: vec!["-e".into(), script.into()],
+        cwd: cwd.into(),
+        interactive_permissions: true,
+        ..AcpSessionSpec::default()
+    }
+}
+
+#[allow(dead_code)]
+pub fn make_acp_card(
+    session_id: &str,
+    canvas_id: &str,
+    title: &str,
+    engine: &str,
+    cwd: &str,
+) -> AcpSessionCardRecord {
+    AcpSessionCardRecord {
+        session_id: session_id.into(),
+        canvas_id: canvas_id.into(),
+        title: title.into(),
+        engine: engine.into(),
+        command: Some("node".into()),
+        args: Vec::new(),
+        cwd: cwd.into(),
+        remote_session_id: None,
+        model: None,
+        system_prompt: None,
+        parent_session_id: None,
+        model_id: None,
+        available_models: Vec::new(),
+        model_switch_supported: false,
+        thought_level: None,
+        available_thought_levels: Vec::new(),
+        thought_level_switch_supported: false,
+        permission_mode: AcpPermissionMode::Ask,
+        prompt_capabilities: None,
+        timeline: Vec::new(),
+        total_timeline_count: None,
+        has_more_history: None,
+        oldest_timeline_seq: None,
+        archived_at: None,
+        archived: false,
+        x: 40.0,
+        y: 40.0,
+        w: 440,
+        h: 520,
+        visible: true,
+        z_index: 1,
+        pinned: false,
+        status: AcpSessionStatus::Idle,
+        last_error: None,
+        created_at: 1000,
+        updated_at: 1000,
+    }
+}
+
+#[allow(dead_code)]
+pub async fn wait_until<F, Fut>(
+    timeout_dur: Duration,
+    poll_interval: Duration,
+    desc: &str,
+    mut cond: F,
+) where
+    F: FnMut() -> Fut,
+    Fut: Future<Output = bool>,
+{
+    let deadline = tokio::time::Instant::now() + timeout_dur;
+    loop {
+        if cond().await {
+            return;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "timed out waiting for: {desc}"
+        );
+        tokio::time::sleep(poll_interval).await;
+    }
+}
+
+#[allow(dead_code)]
+pub async fn wait_for_assistant_reply_containing(
+    pool: &AcpSessionPool,
+    session_id: &str,
+    needle: &str,
+    timeout_dur: Duration,
+    accept_idle: bool,
+) -> String {
+    let deadline = tokio::time::Instant::now() + timeout_dur;
+    loop {
+        let snap = pool
+            .get_session_timeline(session_id)
+            .await
+            .expect("timeline");
+        let ready = if accept_idle {
+            matches!(snap.status, AcpSessionStatus::Done | AcpSessionStatus::Idle)
+        } else {
+            snap.status == AcpSessionStatus::Done
+        };
+        if ready {
+            let assistants: Vec<String> = snap
+                .items
+                .iter()
+                .filter_map(|item| match item {
+                    AcpTimelineItemRecord::Assistant { text, .. } => Some(text.clone()),
+                    _ => None,
+                })
+                .collect();
+            if let Some(found) = assistants.into_iter().rfind(|t| t.contains(needle)) {
+                return found;
+            }
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "timed out waiting for assistant reply containing '{needle}' in session '{session_id}'"
+        );
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+}
+
+#[allow(dead_code)]
+pub async fn run_js_sandbox_in_node_worker(req: &Value) -> WidgetVerifyResult {
+    let payload_json = serde_json::to_string(req).expect("serialize req");
+    let runner_js = r#"
+const { Worker } = require('node:worker_threads');
+const req = JSON.parse(process.argv[1]);
+
+function execInWorker(kind, code, payload, timeoutMs) {
+  return new Promise((resolve) => {
+    const workerCode = `
+      const { parentPort, workerData } = require('node:worker_threads');
+      const { performance } = require('node:perf_hooks');
+      for (const g of ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'importScripts', 'indexedDB', 'caches']) {
+        try {
+          Object.defineProperty(globalThis, g, { value: undefined, writable: false, configurable: false });
+        } catch {}
+      }
+      Object.freeze(Object.prototype);
+      Object.freeze(Array.prototype);
+      parentPort.postMessage({ type: 'started' });
+
+      function formatErr(phase, err) {
+        const msg = err && err.message ? err.message : String(err);
+        const name = err && err.name ? err.name : 'Error';
+        const header = msg.startsWith(name) ? msg : name + ': ' + msg;
+        const st = err && err.stack ? String(err.stack).trim() : '';
+        if (!st) return '[' + phase + '] ' + header;
+        return '[' + phase + '] ' + (st.includes(msg) ? st : header + '\\n' + st);
+      }
+
+      try {
+        if (workerData.kind === 'logic') {
+          const transformed = workerData.code
+            .replace(/\\bexport\\s+default\\s+function\\s+(onEvent|toContext)\\b/g, 'function $1')
+            .replace(/\\bexport\\s+function\\s+(onEvent|toContext)\\b/g, 'function $1')
+            .replace(/\\bexport\\s+(?:const|let|var)\\s+(onEvent|toContext)\\s*=/g, 'var $1 =');
+          const factory = new Function(
+            'fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'importScripts', 'self', 'globalThis',
+            '"use strict";\\n' + transformed + '\\nreturn typeof onEvent === "function" ? onEvent : null;'
+          );
+          const fn = factory(undefined, undefined, undefined, undefined, undefined, undefined, undefined);
+          if (!fn) throw new Error('logic.js must export function onEvent(event, state, config)');
+          const t0 = performance.now();
+          const nextState = fn(workerData.payload.event, workerData.payload.state, workerData.payload.config);
+          const durationMs = performance.now() - t0;
+          parentPort.postMessage({ ok: true, nextState, durationMs });
+        } else {
+          const transformed = workerData.code
+            .replace(/\\bexport\\s+default\\s+function\\s+(setup|render)\\b/g, 'function $1')
+            .replace(/\\bexport\\s+function\\s+(setup|render)\\b/g, 'function $1')
+            .replace(/\\bexport\\s+(?:const|let|var)\\s+(setup|render)\\s*=/g, 'var $1 =');
+          const factory = new Function(
+            'fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'importScripts', 'self', 'globalThis',
+            '"use strict";\\n' + transformed + '\\nreturn { setup: typeof setup === "function" ? setup : undefined, render: typeof render === "function" ? render : null };'
+          );
+          const compiled = factory(undefined, undefined, undefined, undefined, undefined, undefined, undefined);
+          if (!compiled.render) throw new Error('view.js must export function render(ctx, state, dt, meta)');
+          const noop = () => {};
+          const ctx = {
+            clearRect: noop, fillRect: noop, strokeRect: noop, beginPath: noop, closePath: noop,
+            moveTo: noop, lineTo: noop, arc: noop, fill: noop, stroke: noop, fillText: noop,
+            save: noop, restore: noop, scale: noop, translate: noop,
+            fillStyle: '', strokeStyle: '', lineWidth: 1, lineJoin: 'round', globalAlpha: 1, font: ''
+          };
+          const meta = { width: 340, height: 200, dpr: 1, theme: 'obsidian', tokens: {} };
+          if (compiled.setup) compiled.setup(ctx, workerData.payload.state, meta);
+          const t0 = performance.now();
+          const needsNextFrame = Boolean(compiled.render(ctx, workerData.payload.state, 16.6, meta));
+          const durationMs = performance.now() - t0;
+          parentPort.postMessage({ ok: true, needsNextFrame, durationMs });
+        }
+      } catch (err) {
+        parentPort.postMessage({
+          ok: false,
+          error: formatErr(workerData.kind === 'logic' ? 'logic.js' : 'view.js', err)
+        });
+      }
+    `;
+    const worker = new Worker(workerCode, { eval: true, workerData: { kind, code, payload } });
+    let settled = false;
+    let execTimer = null;
+    const clearTimers = () => {
+      clearTimeout(startupTimer);
+      if (execTimer !== null) {
+        clearTimeout(execTimer);
+        execTimer = null;
+      }
+    };
+    const startupTimer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      clearTimers();
+      void worker.terminate();
+      resolve({ ok: false, durationMs: 2000, error: '[' + kind + '.js] worker failed to start within 2000ms' });
+    }, 2000);
+    worker.on('message', (msg) => {
+      if (settled) return;
+      if (msg && msg.type === 'started') {
+        clearTimeout(startupTimer);
+        if (execTimer === null) {
+          execTimer = setTimeout(() => {
+            if (settled) return;
+            settled = true;
+            clearTimers();
+            void worker.terminate();
+            resolve({ ok: false, durationMs: timeoutMs, error: '[' + kind + '.js] execution exceeded ' + timeoutMs + 'ms timeout' });
+          }, timeoutMs);
+        }
+        return;
+      }
+      settled = true;
+      clearTimers();
+      void worker.terminate();
+      resolve(msg);
+    });
+    worker.on('error', (err) => {
+      if (settled) return;
+      settled = true;
+      clearTimers();
+      void worker.terminate();
+      resolve({ ok: false, durationMs: 0, error: '[' + kind + '.js] ' + (err.stack || err.message) });
+    });
+  });
+}
+
+(async () => {
+  const pkg = req.package;
+  let state = req.sampleState || {};
+  let logicDurationMs;
+  if (pkg.logicJs && pkg.logicJs.trim()) {
+    const logicRes = await execInWorker('logic', pkg.logicJs, {
+      event: req.sampleEvent,
+      state,
+      config: req.sampleConfig || {}
+    }, 50);
+    logicDurationMs = logicRes.durationMs || 0;
+    if (!logicRes.ok) {
+      process.stdout.write(JSON.stringify({
+        passed: false,
+        valid: false,
+        id: pkg.manifest.id,
+        frameDurationMs: 0,
+        withinFrameBudget: true,
+        runtimeError: logicRes.error,
+        staticPassed: true,
+        sandboxExecuted: true,
+        logicDurationMs
+      }));
+      return;
+    }
+    state = logicRes.nextState || state;
+  }
+
+  const viewRes = await execInWorker('view', pkg.viewJs, { state }, 500);
+  const frameDurationMs = viewRes.durationMs || 0;
+  if (!viewRes.ok) {
+    process.stdout.write(JSON.stringify({
+      passed: false,
+      valid: false,
+      id: pkg.manifest.id,
+      frameDurationMs,
+      withinFrameBudget: frameDurationMs <= 8,
+      runtimeError: viewRes.error,
+      staticPassed: true,
+      sandboxExecuted: true,
+      logicDurationMs
+    }));
+    return;
+  }
+
+  process.stdout.write(JSON.stringify({
+    passed: true,
+    valid: true,
+    id: pkg.manifest.id,
+    frameDurationMs,
+    withinFrameBudget: frameDurationMs <= 8,
+    staticPassed: true,
+    sandboxExecuted: true,
+    logicDurationMs,
+    needsNextFrame: Boolean(viewRes.needsNextFrame)
+  }));
+})();
+"#;
+
+    let output = tokio::process::Command::new("node")
+        .arg("-e")
+        .arg(runner_js)
+        .arg(payload_json)
+        .output()
+        .await
+        .expect("run node worker sandbox");
+    assert!(
+        output.status.success(),
+        "node sandbox harness failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    serde_json::from_slice(&output.stdout).expect("parse sandbox result")
+}
+
+#[allow(dead_code)]
+pub fn test_mcp_server() -> (McpServer, EventBus) {
+    let (_, bus) = in_memory_bus();
     let export_dir = std::env::temp_dir().join("pulse-hub-test-exports");
     let verifier = Arc::new(StubVerifier {
         captured: Mutex::new(Vec::new()),

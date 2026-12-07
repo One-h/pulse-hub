@@ -1,9 +1,14 @@
+mod common;
+
 use axum::routing::get;
 use axum::{Json, Router};
+use common::{
+    in_memory_bus, in_memory_bus_with_secrets, in_memory_store, sample_widget,
+    sample_widget_manifest,
+};
 use core_bus::*;
 use serde_json::json;
 use std::collections::HashMap;
-use std::sync::Arc;
 use tokio::time::{timeout, Duration};
 use widget_pkg::{
     ActionSpec, CanvasLayoutItem, DataSourceSpec, DesktopSettings, IntervalSpec, RendererKind,
@@ -12,10 +17,7 @@ use widget_pkg::{
 
 #[tokio::test]
 async fn push_endpoint_requires_bearer_and_broadcasts_event() {
-    let store = StateStore::open_in_memory().expect("in-memory sqlite");
-    let secrets = Arc::new(MemorySecretResolver::default());
-    let proxy = NetworkProxy::new(secrets).expect("proxy");
-    let bus = EventBus::new(store, proxy);
+    let (_, bus) = in_memory_bus();
     let mut rx = bus.subscribe();
 
     let state = BusServerState {
@@ -71,11 +73,7 @@ async fn pull_scheduler_injects_secret_and_publishes_to_bus() {
         let _ = axum::serve(mock_listener, mock_app).await;
     });
 
-    let store = StateStore::open_in_memory().expect("store");
-    let secrets = Arc::new(MemorySecretResolver::default());
-    secrets.set("gpu_tok", "super-secret");
-    let proxy = NetworkProxy::new(secrets).expect("proxy");
-    let bus = EventBus::new(store, proxy);
+    let (_, bus) = in_memory_bus_with_secrets(&[("gpu_tok", "super-secret")]);
     let mut rx = bus.subscribe();
 
     let mut headers = HashMap::new();
@@ -83,12 +81,6 @@ async fn pull_scheduler_injects_secret_and_publishes_to_bus() {
 
     let pkg = WidgetPackage {
         manifest: WidgetManifest {
-            schema_version: "1.0".into(),
-            id: "com.pulsehub.mock-pull".into(),
-            name: "Mock Pull".into(),
-            version: "0.1.0".into(),
-            author: "test".into(),
-            renderer: RendererKind::Schema,
             default_size: WidgetSize { w: 200, h: 120 },
             topics: vec!["system.gpu".into()],
             sources: vec![DataSourceSpec {
@@ -106,17 +98,9 @@ async fn pull_scheduler_injects_secret_and_publishes_to_bus() {
                 network: vec![mock_addr.to_string()],
                 commands: vec![],
             },
-            config_schema: json!({}),
-            actions: vec![],
-            notification_presets: vec![],
-            i18n: None,
-            allow_ai_read: true,
-            default_pinned: false,
-            artifact: None,
+            ..sample_widget_manifest("com.pulsehub.mock-pull", "Mock Pull")
         },
-        logic_js: None,
-        view_js: "export function render() { return false; }".into(),
-        view_html: None,
+        ..sample_widget("com.pulsehub.mock-pull", "Mock Pull")
     };
 
     bus.schedule_widget_sources(&pkg).expect("schedule pull");
@@ -132,7 +116,7 @@ async fn pull_scheduler_injects_secret_and_publishes_to_bus() {
 
 #[test]
 fn encrypted_sqlite_secret_resolver_never_stores_plaintext_and_rejects_wrong_key() {
-    let store = StateStore::open_in_memory().expect("store");
+    let store = in_memory_store();
     let resolver = EncryptedSqliteSecretResolver::new(store.clone(), [7u8; 32]);
     resolver
         .set_secret("github_token", "ghp_super_secret_value_123")
@@ -167,20 +151,12 @@ fn encrypted_sqlite_secret_resolver_never_stores_plaintext_and_rejects_wrong_key
 
 #[tokio::test]
 async fn system_metrics_source_emits_real_cpu_and_memory_without_http_server() {
-    let store = StateStore::open_in_memory().expect("store");
-    let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
-    let bus = EventBus::new(store, proxy);
+    let (_, bus) = in_memory_bus();
     let mut rx = bus.subscribe();
 
     let pkg = WidgetPackage {
         manifest: WidgetManifest {
-            schema_version: "1.0".into(),
-            id: "com.pulsehub.sys-test".into(),
-            name: "Sys Test".into(),
-            version: "0.1.0".into(),
-            author: "test".into(),
             renderer: RendererKind::CanvasWorker,
-            default_size: WidgetSize { w: 280, h: 160 },
             topics: vec!["system.cpu".into()],
             sources: vec![DataSourceSpec {
                 id: "native-sys".into(),
@@ -192,18 +168,9 @@ async fn system_metrics_source_emits_real_cpu_and_memory_without_http_server() {
                 priority: Some("high".into()),
                 ..DataSourceSpec::default()
             }],
-            permissions: WidgetPermissions::default(),
-            config_schema: json!({}),
-            actions: vec![],
-            notification_presets: vec![],
-            i18n: None,
-            allow_ai_read: true,
-            default_pinned: false,
-            artifact: None,
+            ..sample_widget_manifest("com.pulsehub.sys-test", "Sys Test")
         },
-        logic_js: None,
-        view_js: "export function render() { return false; }".into(),
-        view_html: None,
+        ..sample_widget("com.pulsehub.sys-test", "Sys Test")
     };
 
     bus.schedule_widget_sources(&pkg)
@@ -220,20 +187,11 @@ async fn system_metrics_source_emits_real_cpu_and_memory_without_http_server() {
 
 #[tokio::test]
 async fn local_command_source_executes_whitelisted_binary_without_shell() {
-    let store = StateStore::open_in_memory().expect("store");
-    let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
-    let bus = EventBus::new(store, proxy);
+    let (_, bus) = in_memory_bus();
     let mut rx = bus.subscribe();
 
     let pkg = WidgetPackage {
         manifest: WidgetManifest {
-            schema_version: "1.0".into(),
-            id: "com.pulsehub.cmd-test".into(),
-            name: "Cmd Test".into(),
-            version: "0.1.0".into(),
-            author: "test".into(),
-            renderer: RendererKind::Schema,
-            default_size: WidgetSize { w: 280, h: 160 },
             topics: vec!["dev.git".into()],
             sources: vec![DataSourceSpec {
                 id: "git-ver".into(),
@@ -250,17 +208,9 @@ async fn local_command_source_executes_whitelisted_binary_without_shell() {
                 network: vec![],
                 commands: vec!["git".into()],
             },
-            config_schema: json!({}),
-            actions: vec![],
-            notification_presets: vec![],
-            i18n: None,
-            allow_ai_read: true,
-            default_pinned: false,
-            artifact: None,
+            ..sample_widget_manifest("com.pulsehub.cmd-test", "Cmd Test")
         },
-        logic_js: None,
-        view_js: "export function render() { return false; }".into(),
-        view_html: None,
+        ..sample_widget("com.pulsehub.cmd-test", "Cmd Test")
     };
 
     bus.schedule_widget_sources(&pkg)
@@ -284,34 +234,13 @@ async fn ws_verify_bridge_roundtrips_sandbox_result_and_handles_disconnect() {
     use tokio_tungstenite::{connect_async, tungstenite::Message as WsMsg};
     use widget_pkg::{BusEvent, WidgetVerifyResult};
 
-    let store = StateStore::open_in_memory().expect("store");
-    let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
-    let bus = EventBus::new(store, proxy);
+    let (_, bus) = in_memory_bus();
 
-    let pkg = WidgetPackage {
-        manifest: WidgetManifest {
-            schema_version: "1.0".into(),
-            id: "com.pulsehub.ws-verify".into(),
-            name: "WS Verify".into(),
-            version: "0.1.0".into(),
-            author: "test".into(),
-            renderer: RendererKind::CanvasWorker,
-            default_size: WidgetSize { w: 300, h: 160 },
-            topics: vec!["system.pulse".into()],
-            sources: vec![],
-            permissions: WidgetPermissions::default(),
-            config_schema: json!({}),
-            actions: vec![],
-            notification_presets: vec![],
-            i18n: None,
-            allow_ai_read: true,
-            default_pinned: false,
-            artifact: None,
-        },
-        logic_js: Some("export function onEvent(e, s) { return { ...s, v: 1 }; }".into()),
-        view_js: "export function render() { return false; }".into(),
-        view_html: None,
-    };
+    let mut pkg = sample_widget("com.pulsehub.ws-verify", "WS Verify");
+    pkg.manifest.renderer = RendererKind::CanvasWorker;
+    pkg.manifest.default_size = WidgetSize { w: 300, h: 160 };
+    pkg.manifest.topics = vec!["system.pulse".into()];
+    pkg.logic_js = Some("export function onEvent(e, s) { return { ...s, v: 1 }; }".into());
 
     let sample_event = BusEvent {
         topic: "system.pulse".into(),
@@ -430,7 +359,7 @@ fn throttles_non_high_priority_sources_when_hidden_and_persists_desktop_settings
         Duration::from_secs(2)
     );
 
-    let store = StateStore::open_in_memory().expect("store");
+    let store = in_memory_store();
     assert_eq!(
         store.load_desktop_settings().expect("default settings"),
         DesktopSettings::default()
@@ -512,20 +441,12 @@ async fn unhiding_window_immediately_wakes_throttled_pull_source() {
         let _ = axum::serve(mock_listener, mock_app).await;
     });
 
-    let store = StateStore::open_in_memory().expect("store");
-    let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
-    let bus = EventBus::new(store, proxy);
+    let (_, bus) = in_memory_bus();
     bus.set_window_hidden(true);
     let mut rx = bus.subscribe();
 
     let pkg = WidgetPackage {
         manifest: WidgetManifest {
-            schema_version: "1.0".into(),
-            id: "com.pulsehub.wake-test".into(),
-            name: "Wake Test".into(),
-            version: "0.1.0".into(),
-            author: "test".into(),
-            renderer: RendererKind::Schema,
             default_size: WidgetSize { w: 200, h: 120 },
             topics: vec!["wake.ping".into()],
             sources: vec![DataSourceSpec {
@@ -541,17 +462,9 @@ async fn unhiding_window_immediately_wakes_throttled_pull_source() {
                 network: vec![mock_addr.to_string()],
                 commands: vec![],
             },
-            config_schema: json!({}),
-            actions: vec![],
-            notification_presets: vec![],
-            i18n: None,
-            allow_ai_read: true,
-            default_pinned: false,
-            artifact: None,
+            ..sample_widget_manifest("com.pulsehub.wake-test", "Wake Test")
         },
-        logic_js: None,
-        view_js: "export function render() { return false; }".into(),
-        view_html: None,
+        ..sample_widget("com.pulsehub.wake-test", "Wake Test")
     };
 
     bus.schedule_widget_sources(&pkg).expect("schedule");
@@ -573,34 +486,12 @@ async fn unhiding_window_immediately_wakes_throttled_pull_source() {
 
 #[test]
 fn saves_reads_and_deletes_widget_config_in_sqlite() {
-    let store = StateStore::open_in_memory().expect("store");
-    let pkg = WidgetPackage {
-        manifest: WidgetManifest {
-            schema_version: "1.0".into(),
-            id: "com.pulsehub.cfg-test".into(),
-            name: "Cfg Test".into(),
-            version: "0.1.0".into(),
-            author: "test".into(),
-            renderer: RendererKind::Schema,
-            default_size: WidgetSize { w: 280, h: 160 },
-            topics: vec![],
-            sources: vec![],
-            permissions: WidgetPermissions::default(),
-            config_schema: json!({
-                "type": "object",
-                "properties": { "warnThreshold": { "type": "number", "default": 80 } }
-            }),
-            actions: vec![],
-            notification_presets: vec![],
-            i18n: None,
-            allow_ai_read: true,
-            default_pinned: false,
-            artifact: None,
-        },
-        logic_js: None,
-        view_js: "export function render() { return false; }".into(),
-        view_html: None,
-    };
+    let store = in_memory_store();
+    let mut pkg = sample_widget("com.pulsehub.cfg-test", "Cfg Test");
+    pkg.manifest.config_schema = json!({
+        "type": "object",
+        "properties": { "warnThreshold": { "type": "number", "default": 80 } }
+    });
     store.upsert_widget(&pkg, 1000).expect("upsert widget");
     assert!(store
         .get_widget_config("com.pulsehub.cfg-test")
@@ -655,28 +546,14 @@ async fn execute_widget_action_enforces_confirm_whitelist_and_injects_secret() {
         let _ = axum::serve(mock_listener, mock_app).await;
     });
 
-    let store = StateStore::open_in_memory().expect("store");
-    let secrets = Arc::new(MemorySecretResolver::default());
-    secrets.set("webhook_tok", "hook-secret-99");
-    let proxy = NetworkProxy::new(secrets).expect("proxy");
-    let bus = EventBus::new(store.clone(), proxy);
+    let (store, bus) = in_memory_bus_with_secrets(&[("webhook_tok", "hook-secret-99")]);
 
     let pkg = WidgetPackage {
         manifest: WidgetManifest {
-            schema_version: "1.0".into(),
-            id: "com.pulsehub.action-test".into(),
-            name: "Action Test".into(),
-            version: "0.1.0".into(),
-            author: "test".into(),
-            renderer: RendererKind::Schema,
-            default_size: WidgetSize { w: 280, h: 160 },
-            topics: vec![],
-            sources: vec![],
             permissions: WidgetPermissions {
                 network: vec![mock_addr.to_string()],
                 commands: vec![],
             },
-            config_schema: json!({}),
             actions: vec![ActionSpec {
                 id: "restart-svc".into(),
                 label: "重启服务".into(),
@@ -691,15 +568,9 @@ async fn execute_widget_action_enforces_confirm_whitelist_and_injects_secret() {
                 body: Some(json!({ "force": true })),
                 ..ActionSpec::default()
             }],
-            notification_presets: vec![],
-            i18n: None,
-            allow_ai_read: true,
-            default_pinned: false,
-            artifact: None,
+            ..sample_widget_manifest("com.pulsehub.action-test", "Action Test")
         },
-        logic_js: None,
-        view_js: "export function render() { return false; }".into(),
-        view_html: None,
+        ..sample_widget("com.pulsehub.action-test", "Action Test")
     };
     store.upsert_widget(&pkg, 1000).expect("upsert widget");
 
@@ -768,21 +639,13 @@ fn schedule_widget_sources_from_non_tokio_thread_uses_runtime_handle_without_pan
         let _ = axum::serve(mock_listener, mock_app).await;
     });
 
-    let store = StateStore::open_in_memory().expect("store");
-    let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
     // Intentionally construct EventBus OUTSIDE any Tokio runtime and attach handle afterward
-    let bus = EventBus::new(store, proxy);
+    let (_, bus) = in_memory_bus();
     bus.set_runtime_handle(rt.handle().clone());
     let mut rx = bus.subscribe();
 
     let pkg = WidgetPackage {
         manifest: WidgetManifest {
-            schema_version: "1.0".into(),
-            id: "com.pulsehub.non-tokio-regression".into(),
-            name: "Non-Tokio Regression".into(),
-            version: "0.1.0".into(),
-            author: "test".into(),
-            renderer: RendererKind::Schema,
             default_size: WidgetSize { w: 300, h: 180 },
             topics: vec!["reg.http".into(), "reg.sys".into(), "reg.git".into()],
             sources: vec![
@@ -822,17 +685,9 @@ fn schedule_widget_sources_from_non_tokio_thread_uses_runtime_handle_without_pan
                 network: vec![mock_addr.to_string()],
                 commands: vec!["git".into()],
             },
-            config_schema: json!({}),
-            actions: vec![],
-            notification_presets: vec![],
-            i18n: None,
-            allow_ai_read: true,
-            default_pinned: false,
-            artifact: None,
+            ..sample_widget_manifest("com.pulsehub.non-tokio-regression", "Non-Tokio Regression")
         },
-        logic_js: None,
-        view_js: "export function render() { return false; }".into(),
-        view_html: None,
+        ..sample_widget("com.pulsehub.non-tokio-regression", "Non-Tokio Regression")
     };
 
     let bus_for_thread = bus.clone();
@@ -877,18 +732,10 @@ fn schedule_widget_sources_from_non_tokio_thread_uses_runtime_handle_without_pan
 fn schedule_widget_sources_without_any_runtime_returns_error_instead_of_panicking() {
     std::thread::spawn(|| {
         assert!(tokio::runtime::Handle::try_current().is_err());
-        let store = StateStore::open_in_memory().expect("store");
-        let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
-        let bus = EventBus::new(store, proxy);
+        let (_, bus) = in_memory_bus();
 
         let pkg_with_source = WidgetPackage {
             manifest: WidgetManifest {
-                schema_version: "1.0".into(),
-                id: "com.pulsehub.no-rt-source".into(),
-                name: "No Runtime".into(),
-                version: "0.1.0".into(),
-                author: "test".into(),
-                renderer: RendererKind::Schema,
                 default_size: WidgetSize { w: 240, h: 140 },
                 topics: vec!["dev.git".into()],
                 sources: vec![DataSourceSpec {
@@ -905,17 +752,9 @@ fn schedule_widget_sources_without_any_runtime_returns_error_instead_of_panickin
                     network: vec![],
                     commands: vec!["git".into()],
                 },
-                config_schema: json!({}),
-                actions: vec![],
-                notification_presets: vec![],
-                i18n: None,
-                allow_ai_read: true,
-                default_pinned: false,
-                artifact: None,
+                ..sample_widget_manifest("com.pulsehub.no-rt-source", "No Runtime")
             },
-            logic_js: None,
-            view_js: "export function render() { return false; }".into(),
-            view_html: None,
+            ..sample_widget("com.pulsehub.no-rt-source", "No Runtime")
         };
 
         let err = bus
