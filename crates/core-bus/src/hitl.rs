@@ -8,8 +8,8 @@ use tokio::sync::{broadcast, oneshot};
 use uuid::Uuid;
 use widget_pkg::{
     format_utc_timestamp_iso, now_epoch_ms, BusEvent, HitlAskCard, HitlAskRequest, HitlAskResult,
-    HitlAskStatus, HitlAskSubmission, HitlInboxSnapshot, HitlPresentCard, HitlPresentRequest,
-    HitlPresentStatus, HitlUrgency,
+    HitlAskStatus, HitlAskSubmission, HitlClearResult, HitlInboxSnapshot, HitlPresentCard,
+    HitlPresentRequest, HitlPresentStatus, HitlUrgency,
 };
 
 #[derive(Debug, Clone)]
@@ -90,7 +90,7 @@ fn build_snapshot(inner: &HitlInner) -> HitlInboxSnapshot {
         .any(|c| c.urgency == HitlUrgency::Attention)
         || ephemeral_cards
             .iter()
-            .any(|c| c.urgency == HitlUrgency::Attention);
+            .any(|c| c.status == HitlPresentStatus::Running && c.urgency == HitlUrgency::Attention);
 
     HitlInboxSnapshot {
         pending_asks,
@@ -103,12 +103,27 @@ fn build_snapshot(inner: &HitlInner) -> HitlInboxSnapshot {
 
 impl HitlCoordinator {
     pub fn new(store: StateStore, event_tx: broadcast::Sender<BusEvent>) -> Self {
-        let _ = store.cancel_orphaned_hitl_asks(now_epoch_ms());
+        let now = now_epoch_ms();
+        let _ = store.cancel_orphaned_hitl_asks(now);
         let active_cards = store.list_active_hitl_present_cards().unwrap_or_default();
-        let ephemeral_cards = active_cards
-            .into_iter()
-            .map(|c| (c.card_id.clone(), c))
-            .collect();
+        let mut ephemeral_cards = HashMap::with_capacity(active_cards.len());
+        for mut card in active_cards {
+            let mut changed = false;
+            if card.status == HitlPresentStatus::Running {
+                card.status = HitlPresentStatus::Warning;
+                card.dismissible = true;
+                card.updated_at = now;
+                changed = true;
+            } else if !card.dismissible {
+                card.dismissible = true;
+                card.updated_at = now;
+                changed = true;
+            }
+            if changed {
+                let _ = store.upsert_hitl_present_card(&card);
+            }
+            ephemeral_cards.insert(card.card_id.clone(), card);
+        }
 
         let (hitl_event_tx, _) = broadcast::channel(128);
 
@@ -317,7 +332,8 @@ impl HitlCoordinator {
                 source_agent: normalized.source_agent,
                 status: normalized.status,
                 urgency: normalized.urgency,
-                dismissible: normalized.dismissible,
+                dismissible: normalized.dismissible
+                    || normalized.status != HitlPresentStatus::Running,
                 body: normalized.body,
                 created_at,
                 updated_at: now,
@@ -345,7 +361,7 @@ impl HitlCoordinator {
             let Some(existing) = inner.ephemeral_cards.get(card_id) else {
                 return Ok(false);
             };
-            if !existing.dismissible {
+            if existing.status == HitlPresentStatus::Running && !existing.dismissible {
                 return Err(BusError::HitlConflict(format!(
                     "card '{card_id}' is marked dismissible=false"
                 )));
@@ -359,5 +375,51 @@ impl HitlCoordinator {
             self.publish_snapshot(&snap, "hitl:dismiss");
         }
         Ok(dismissed)
+    }
+
+    /// Clear all finished (`status != Running`) ephemeral present cards from memory and SQLite.
+    pub fn clear_completed_present_cards(&self) -> Result<HitlClearResult, BusError> {
+        let now = now_epoch_ms();
+        let (cleared_count, snapshot) = {
+            let mut inner = self.inner.lock().map_err(|_| BusError::LockPoisoned)?;
+            let before = inner.ephemeral_cards.len();
+            inner
+                .ephemeral_cards
+                .retain(|_, card| card.status == HitlPresentStatus::Running);
+            let removed_mem = before.saturating_sub(inner.ephemeral_cards.len());
+            let removed_db = self.store.dismiss_completed_hitl_present_cards(now)?;
+            let cleared_count = removed_mem.max(removed_db);
+            (cleared_count, build_snapshot(&inner))
+        };
+
+        if cleared_count > 0 {
+            self.publish_snapshot(&snapshot, "hitl:clear_completed");
+        }
+        Ok(HitlClearResult {
+            cleared_count,
+            snapshot,
+        })
+    }
+
+    /// Clear all ephemeral present cards (including stuck `running` / `dismissible=false` cards)
+    /// while preserving blocking `pending_asks` so users never silently reject active approvals.
+    pub fn clear_all_present_cards(&self) -> Result<HitlClearResult, BusError> {
+        let now = now_epoch_ms();
+        let (cleared_count, snapshot) = {
+            let mut inner = self.inner.lock().map_err(|_| BusError::LockPoisoned)?;
+            let removed_mem = inner.ephemeral_cards.len();
+            inner.ephemeral_cards.clear();
+            let removed_db = self.store.dismiss_all_hitl_present_cards(now)?;
+            let cleared_count = removed_mem.max(removed_db);
+            (cleared_count, build_snapshot(&inner))
+        };
+
+        if cleared_count > 0 {
+            self.publish_snapshot(&snapshot, "hitl:clear_all");
+        }
+        Ok(HitlClearResult {
+            cleared_count,
+            snapshot,
+        })
     }
 }

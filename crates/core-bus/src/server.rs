@@ -179,6 +179,60 @@ async fn dismiss_hitl_present_card(
     }
 }
 
+async fn clear_completed_hitl_present_cards(
+    State(state): State<BusServerState>,
+    headers: HeaderMap,
+) -> impl IntoResponse {
+    if !verify_bearer(&headers, &state.bearer_token) {
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(json!({ "error": "unauthorized" })),
+        );
+    }
+
+    match state.bus.hitl().clear_completed_present_cards() {
+        Ok(result) => (
+            StatusCode::OK,
+            Json(json!({
+                "ok": true,
+                "clearedCount": result.cleared_count,
+                "snapshot": result.snapshot,
+            })),
+        ),
+        Err(err) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "ok": false, "error": err.to_string() })),
+        ),
+    }
+}
+
+async fn clear_all_hitl_present_cards(
+    State(state): State<BusServerState>,
+    headers: HeaderMap,
+) -> impl IntoResponse {
+    if !verify_bearer(&headers, &state.bearer_token) {
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(json!({ "error": "unauthorized" })),
+        );
+    }
+
+    match state.bus.hitl().clear_all_present_cards() {
+        Ok(result) => (
+            StatusCode::OK,
+            Json(json!({
+                "ok": true,
+                "clearedCount": result.cleared_count,
+                "snapshot": result.snapshot,
+            })),
+        ),
+        Err(err) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "ok": false, "error": err.to_string() })),
+        ),
+    }
+}
+
 async fn ws_handler(
     ws: WebSocketUpgrade,
     State(state): State<BusServerState>,
@@ -343,6 +397,14 @@ pub fn build_bus_router(state: BusServerState) -> Router {
         .route(
             "/api/v1/hitl/present/{card_id}/dismiss",
             post(dismiss_hitl_present_card),
+        )
+        .route(
+            "/api/v1/hitl/present/clear-completed",
+            post(clear_completed_hitl_present_cards),
+        )
+        .route(
+            "/api/v1/hitl/present/clear-all",
+            post(clear_all_hitl_present_cards),
         )
         .route("/api/v1/ws", get(ws_handler))
         .with_state(state)

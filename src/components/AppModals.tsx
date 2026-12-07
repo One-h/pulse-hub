@@ -171,6 +171,8 @@ export const AppModals: React.FC<AppModalsProps> = ({
         busyId={hitl.hitlBusyId}
         onSubmitAsk={hitl.handleSubmitHitlAsk}
         onDismissPresent={hitl.handleDismissHitlPresent}
+        onClearCompleted={hitl.handleClearCompletedHitlPresents}
+        onClearAll={hitl.handleClearAllHitlPresents}
         onClose={() => hitl.setHitlTrayOpen(false)}
       />
 

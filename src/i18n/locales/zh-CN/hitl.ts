@@ -6,6 +6,11 @@ export const zhCNHitl: HitlLocaleMessages = {
     title: '交互收件箱',
     summaryCounts: (pendingAsk, ephemeralCount) =>
       `待处理 ${pendingAsk} · 临时卡片 ${ephemeralCount}`,
+    clearCompletedBtn: '清理已完成',
+    clearCompletedTitle: '清理所有已结束的临时卡片',
+    clearAllBtn: '一键清空',
+    clearAllTitle: '清空全部临时卡片（保留待确认事项）',
+    clearAllPendingOnlyTitle: '待确认事项需逐项响应，无法一键清空',
     collapseAria: '收起交互收件箱',
     filterTablistAria: '按来源 Agent 筛选',
     filterAll: (count) => `全部 (${count})`,

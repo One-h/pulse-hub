@@ -3,6 +3,11 @@ export interface HitlLocaleMessages {
     trayAria: string;
     title: string;
     summaryCounts: (pendingAsk: number, ephemeralCount: number) => string;
+    clearCompletedBtn: string;
+    clearCompletedTitle: string;
+    clearAllBtn: string;
+    clearAllTitle: string;
+    clearAllPendingOnlyTitle: string;
     collapseAria: string;
     filterTablistAria: string;
     filterAll: (count: number) => string;

@@ -25,7 +25,20 @@ export const enUSToasts: ToastsLocaleMessages = {
     hitlSubmittedChoice: (choice) => `Submitted response: ${choice}`,
     hitlSubmittedForm: 'Submitted form response',
     hitlSubmitFailed: 'Failed to submit response',
+    hitlAlreadyResolved: 'This item was already handled or expired; inbox refreshed',
     hitlClearedCard: 'Cleared temporary card',
+    hitlClearedCompleted: (count) =>
+      count === 1 ? 'Cleared 1 completed card' : `Cleared ${count} completed cards`,
+    hitlClearedAll: (count, keptPending) => {
+      const cardText = count === 1 ? '1 temporary card' : `${count} temporary cards`;
+      if (keptPending > 0) {
+        const pendingText =
+          keptPending === 1 ? '1 pending request kept' : `${keptPending} pending requests kept`;
+        return `Cleared ${cardText} (${pendingText})`;
+      }
+      return `Cleared ${cardText}`;
+    },
+    hitlNothingToClear: 'No temporary cards to clear',
     hitlClearFailed: 'Failed to clear alert card',
     notifSavedRule: (name) => `Saved notification rule "${name}"`,
     notifSaveFailed: 'Failed to save alert rule',

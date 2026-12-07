@@ -53,7 +53,7 @@ export function loadPreviewHitlSnapshot(): HitlInboxSnapshot {
     const totalCount = pendingAskCount + ephemeralCards.length;
     const hasAttention =
       pendingAsks.some((a) => a.urgency === 'attention') ||
-      ephemeralCards.some((c) => c.urgency === 'attention');
+      ephemeralCards.some((c) => c.status === 'running' && c.urgency === 'attention');
     return { pendingAsks, ephemeralCards, pendingAskCount, totalCount, hasAttention };
   } catch {
     return empty;

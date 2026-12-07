@@ -431,6 +431,28 @@ impl StateStore {
         Ok(affected > 0)
     }
 
+    pub fn dismiss_completed_hitl_present_cards(&self, updated_at: i64) -> Result<usize, BusError> {
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let affected = conn.execute(
+            "UPDATE hitl_present_cards
+             SET dismissed = 1, updated_at = ?1
+             WHERE dismissed = 0 AND status != 'running'",
+            params![updated_at],
+        )?;
+        Ok(affected)
+    }
+
+    pub fn dismiss_all_hitl_present_cards(&self, updated_at: i64) -> Result<usize, BusError> {
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let affected = conn.execute(
+            "UPDATE hitl_present_cards
+             SET dismissed = 1, updated_at = ?1
+             WHERE dismissed = 0",
+            params![updated_at],
+        )?;
+        Ok(affected)
+    }
+
     pub fn list_active_hitl_present_cards(&self) -> Result<Vec<HitlPresentCard>, BusError> {
         let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
         let mut stmt = conn.prepare(

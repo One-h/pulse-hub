@@ -104,3 +104,8 @@ export interface HitlInboxSnapshot {
   totalCount: number;
   hasAttention: boolean;
 }
+
+export interface HitlClearResult {
+  clearedCount: number;
+  snapshot: HitlInboxSnapshot;
+}

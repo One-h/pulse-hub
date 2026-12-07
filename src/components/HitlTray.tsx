@@ -20,6 +20,9 @@ import {
   formatPresentStatusMeta,
   getSourceAgentMeta,
   hasRichBodyContent,
+  HITL_BULK_BUSY_ID,
+  isAttentionPresentCard,
+  isPresentCardDismissible,
   resolveEffectiveAskOptions,
   validateAndNormalizeFormDraft,
 } from './hitlHelpers';
@@ -348,7 +351,7 @@ const HitlPresentCardItem: React.FC<HitlPresentCardItemProps> = ({ card, busy, o
   return (
     <article
       className={`hitl-card hitl-present-card hitl-present-${card.status} ${
-        card.urgency === 'attention' ? 'is-attention' : ''
+        isAttentionPresentCard(card) ? 'is-attention' : ''
       }`}
       data-testid={`hitl-present-${card.cardId}`}
       data-status={card.status}
@@ -362,7 +365,7 @@ const HitlPresentCardItem: React.FC<HitlPresentCardItemProps> = ({ card, busy, o
           </span>
         </div>
         <div className="hitl-card-meta-right">
-          {card.dismissible ? (
+          {isPresentCardDismissible(card) ? (
             <button
               type="button"
               className="icon-btn hitl-dismiss-btn"
@@ -407,6 +410,8 @@ interface HitlTrayProps {
   busyId: string | null;
   onSubmitAsk: (submission: HitlAskSubmission) => Promise<void> | void;
   onDismissPresent: (cardId: string) => Promise<void> | void;
+  onClearCompleted?: () => Promise<void> | void;
+  onClearAll?: () => Promise<void> | void;
   onClose: () => void;
 }
 
@@ -417,6 +422,8 @@ export const HitlTray: React.FC<HitlTrayProps> = ({
   busyId,
   onSubmitAsk,
   onDismissPresent,
+  onClearCompleted,
+  onClearAll,
   onClose,
 }) => {
   const isDevMode = useDeveloperMode();
@@ -468,6 +475,12 @@ export const HitlTray: React.FC<HitlTrayProps> = ({
           (c) => getSourceAgentMeta(c.sourceAgent).label === agentFilter,
         );
 
+  const completedPresentCount = snapshot.ephemeralCards.filter(
+    (card) => card.status !== 'running',
+  ).length;
+  const ephemeralCount = snapshot.ephemeralCards.length;
+  const isBulkBusy = busyId === HITL_BULK_BUSY_ID;
+
   return (
     <aside
       className={`hitl-tray ${acpOpen ? 'with-acp-open' : ''}`}
@@ -488,21 +501,47 @@ export const HitlTray: React.FC<HitlTrayProps> = ({
                   : 'is-idle'
             }`}
           />
-          <div>
+          <div className="hitl-tray-title-copy">
             <strong>{h.title}</strong>
             <div className="modal-subtitle">
               {h.summaryCounts(snapshot.pendingAskCount, snapshot.ephemeralCards.length)}
             </div>
           </div>
         </div>
-        <button
-          type="button"
-          className="icon-btn"
-          aria-label={h.collapseAria}
-          onClick={onClose}
-        >
-          ✕
-        </button>
+        <div className="hitl-tray-header-actions">
+          <button
+            type="button"
+            className="ghost-btn hitl-header-action-btn"
+            data-testid="hitl-clear-completed-btn"
+            disabled={completedPresentCount === 0 || isBulkBusy}
+            title={h.clearCompletedTitle}
+            onClick={() => void onClearCompleted?.()}
+          >
+            {h.clearCompletedBtn}
+          </button>
+          <button
+            type="button"
+            className="ghost-btn hitl-header-action-btn hitl-header-action-danger"
+            data-testid="hitl-clear-all-btn"
+            disabled={ephemeralCount === 0 || isBulkBusy}
+            title={
+              ephemeralCount === 0 && snapshot.pendingAskCount > 0
+                ? h.clearAllPendingOnlyTitle
+                : h.clearAllTitle
+            }
+            onClick={() => void onClearAll?.()}
+          >
+            {h.clearAllBtn}
+          </button>
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label={h.collapseAria}
+            onClick={onClose}
+          >
+            ✕
+          </button>
+        </div>
       </div>
 
       {agentCounts.length > 1 && (

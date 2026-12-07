@@ -6,6 +6,11 @@ export const enUSHitl: HitlLocaleMessages = {
     title: 'Inbox',
     summaryCounts: (pendingAsk, ephemeralCount) =>
       `${pendingAsk} pending · ${ephemeralCount} cards`,
+    clearCompletedBtn: 'Clear Done',
+    clearCompletedTitle: 'Clear all finished temporary cards',
+    clearAllBtn: 'Clear All',
+    clearAllTitle: 'Clear all temporary cards (keeps pending requests)',
+    clearAllPendingOnlyTitle: 'Pending requests must be answered individually',
     collapseAria: 'Collapse inbox',
     filterTablistAria: 'Filter by source assistant',
     filterAll: (count) => `All (${count})`,
