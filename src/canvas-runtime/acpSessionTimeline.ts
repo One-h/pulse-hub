@@ -91,6 +91,135 @@ export function extractCwdName(cwd: string): string {
   return parts[parts.length - 1] ?? cleaned;
 }
 
+export interface FormatCompactCwdOptions {
+  maxLength?: number;
+  preferFullWhenFits?: boolean;
+}
+
+export interface CompactCwdDisplay {
+  full: string;
+  compact: string;
+  prefix: string;
+  leaf: string;
+}
+
+function tailChars(text: string, maxChars: number): string {
+  if (maxChars <= 0) return '';
+  const chars = Array.from(text);
+  if (chars.length <= maxChars) return text;
+  return chars.slice(chars.length - maxChars).join('');
+}
+
+/**
+ * Formats a working directory path into a compact display string that
+ * prioritizes preserving the trailing directory segment(s), eliding from the left.
+ */
+export function formatCompactCwdPath(
+  cwd: string,
+  options: FormatCompactCwdOptions = {},
+): string {
+  const maxLength = Math.max(8, Math.floor(options.maxLength ?? 34));
+  const preferFullWhenFits = Boolean(options.preferFullWhenFits);
+  const trimmed = cwd.trim();
+  if (!trimmed) return '.';
+
+  const isRootSlash = trimmed === '/' || trimmed === '\\';
+  const isDriveRoot = /^[A-Za-z]:[\\/]$/.test(trimmed);
+  const isTildeRoot = trimmed === '~' || trimmed === '~/' || trimmed === '~\\';
+  if (isRootSlash || isDriveRoot) return trimmed;
+  if (isTildeRoot) return '~';
+
+  const cleaned = trimmed.replace(/[\\/]+$/, '') || trimmed;
+  const cleanedLen = Array.from(cleaned).length;
+  const usesBackslash =
+    /^[A-Za-z]:\\/.test(cleaned) || (cleaned.includes('\\') && !cleaned.includes('/'));
+  const sep = usesBackslash ? '\\' : '/';
+  const parts = cleaned.split(/[\\/]/).filter(Boolean);
+
+  if (parts.length === 0) return cleaned;
+
+  if (parts.length === 1) {
+    if (cleanedLen <= maxLength) return cleaned;
+    return `…${tailChars(parts[0], maxLength - 1)}`;
+  }
+
+  if ((preferFullWhenFits || parts.length <= 3) && cleanedLen <= maxLength) {
+    return cleaned;
+  }
+
+  if (parts.length >= 2) {
+    const twoSeg = `…${sep}${parts[parts.length - 2]}${sep}${parts[parts.length - 1]}`;
+    if (Array.from(twoSeg).length <= maxLength) {
+      return twoSeg;
+    }
+  }
+
+  const leaf = parts[parts.length - 1];
+  const oneSeg = `…${sep}${leaf}`;
+  if (Array.from(oneSeg).length <= maxLength) {
+    return oneSeg;
+  }
+
+  return `…${tailChars(leaf, maxLength - 1)}`;
+}
+
+/**
+ * Splits a compact cwd path into prefix + trailing leaf so CSS flexbox can
+ * shrink/elide the prefix before ever clipping the trailing directory name.
+ */
+export function splitCompactCwdDisplay(
+  cwd: string,
+  options: FormatCompactCwdOptions = {},
+): CompactCwdDisplay {
+  const full = cwd.trim() || '.';
+  const compact = formatCompactCwdPath(cwd, options);
+  const lastSep = Math.max(compact.lastIndexOf('/'), compact.lastIndexOf('\\'));
+  if (lastSep >= 0 && lastSep < compact.length - 1) {
+    return {
+      full,
+      compact,
+      prefix: compact.slice(0, lastSep + 1),
+      leaf: compact.slice(lastSep + 1),
+    };
+  }
+  return {
+    full,
+    compact,
+    prefix: '',
+    leaf: compact,
+  };
+}
+
+export async function copyTextToClipboard(text: string): Promise<boolean> {
+  if (!text) return false;
+  try {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fall through to execCommand fallback
+  }
+  if (typeof document !== 'undefined') {
+    try {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.setAttribute('readonly', '');
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      textarea.style.pointerEvents = 'none';
+      document.body.appendChild(textarea);
+      textarea.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(textarea);
+      return ok;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
 export function deriveDefaultAcpCardTitle(
   engine: string,
   cwd: string,

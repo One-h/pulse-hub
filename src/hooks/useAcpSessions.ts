@@ -159,6 +159,7 @@ export interface UseAcpSessionsResult {
   setSessionModel: (sessionId: string, modelId: string) => Promise<void>;
   setSessionPermissionMode: (sessionId: string, permissionMode: AcpPermissionMode) => Promise<void>;
   pickDirectory: (defaultPath?: string) => Promise<string | null>;
+  recordRecentCwd: (cwd: string) => void;
   removeRecentCwd: (cwd: string) => Promise<void>;
   runQueuedPrompt: (sessionId: string, index: number) => Promise<void>;
   removeQueuedPrompt: (sessionId: string, index: number) => void;
@@ -859,17 +860,12 @@ export function useAcpSessions({
           if (!isTauriRuntime()) savePreviewSessions(next);
           return next;
         });
-
         if (!isTauriRuntime() && parentSessionId && onEmitPulseEventsRef.current) {
           onEmitPulseEventsRef.current([
             toDispatchedPulseEvent(created.sessionId, targetCanvasId, 'acp_spawn', parentSessionId),
           ]);
         }
-        setRecentCwds((prev) => {
-          const next = recordRecentCwdList(prev, created.cwd);
-          if (!isTauriRuntime()) savePreviewRecentCwds(next);
-          return next;
-        });
+        recordRecentCwd(created.cwd);
         setRuntimeById((prev) => {
           const next = {
             ...prev,
@@ -1175,6 +1171,16 @@ export function useAcpSessions({
     },
     [defaultCwd, showToast],
   );
+
+  const recordRecentCwd = useCallback((cwd: string) => {
+    const clean = cwd.trim();
+    if (!clean) return;
+    setRecentCwds((prev) => {
+      const next = recordRecentCwdList(prev, clean);
+      if (!isTauriRuntime()) savePreviewRecentCwds(next);
+      return next;
+    });
+  }, []);
 
   const removeRecentCwd = useCallback(
     async (cwd: string) => {
@@ -1534,6 +1540,7 @@ export function useAcpSessions({
     setSessionModel,
     setSessionPermissionMode,
     pickDirectory,
+    recordRecentCwd,
     removeRecentCwd,
     runQueuedPrompt,
     removeQueuedPrompt,

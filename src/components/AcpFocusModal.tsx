@@ -5,6 +5,7 @@ import type {
   AcpSessionCardRecord,
 } from '../generated/protocol';
 import {
+  deriveDefaultAcpCardTitle,
   extractCwdName,
   getAcpEngineMeta,
   getAcpStatusMeta,
@@ -16,6 +17,7 @@ import {
   formatParentLineageBadgeCopy,
   type ParentCardResolution,
 } from '../canvas-runtime/acpLineage';
+import { AcpCwdBadge } from './AcpCwdBadge';
 import { AcpSessionControls } from './AcpSessionControls';
 import { useDeveloperMode } from '../theme/developerMode';
 import { AcpTimelineView } from './AcpTimelineView';
@@ -82,6 +84,8 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
 
   const engineMeta = getAcpEngineMeta(session.engine, resolvedLocale);
   const dirName = extractCwdName(session.cwd);
+  const defaultTitle = deriveDefaultAcpCardTitle(session.engine, session.cwd, resolvedLocale);
+  const customTitle = session.title && session.title !== defaultTitle ? session.title : null;
   const hasPendingPermission = getPendingPermissions(runtime).length > 0;
   const statusMeta = getAcpStatusMeta(runtime.status, hasPendingPermission, resolvedLocale);
   const parentBadge = parentInfo ? formatParentLineageBadgeCopy(parentInfo, resolvedLocale) : null;
@@ -104,33 +108,41 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
         aria-label={s.focusModalAria(engineMeta.label)}
       >
         <div className="acp-focus-header">
-          <div className="acp-header-meta">
-            <span className={`acp-status-dot status-${runtime.status}`} />
-            <span className={`acp-engine-badge engine-${engineMeta.toneClass}`}>
-              {engineMeta.label}
-            </span>
-            <strong>{dirName}</strong>
-            <span className="acp-focus-cwd-full" title={session.cwd}>
-              {session.cwd}
-            </span>
-            {isDevMode && (
-              <code className="acp-focus-coord-pill" data-testid="acp-focus-dev-coords">
-                canvasId: {session.canvasId} · sessionId: {session.sessionId}
-              </code>
-            )}
+          <div className="acp-focus-header-top">
+            <div className="acp-header-meta">
+              <span className={`acp-status-dot status-${runtime.status}`} />
+              <span className={`acp-engine-badge engine-${engineMeta.toneClass}`}>
+                {engineMeta.label}
+              </span>
+              <strong>{dirName}</strong>
+              {customTitle && (
+                <span className="acp-custom-title" title={customTitle}>
+                  · {customTitle}
+                </span>
+              )}
+              {isDevMode && (
+                <code className="acp-focus-coord-pill" data-testid="acp-focus-dev-coords">
+                  canvasId: {session.canvasId} · sessionId: {session.sessionId}
+                </code>
+              )}
+            </div>
+
+            <div className="widget-bar-actions">
+              <span className={`acp-status-pill status-${runtime.status}`}>
+                {runtime.status === 'done' ? `✓ ${statusMeta.label}` : statusMeta.label}
+              </span>
+              <button
+                type="button"
+                className="ghost-btn"
+                onClick={onClose}
+              >
+                {s.exitFocusBtn}
+              </button>
+            </div>
           </div>
 
-          <div className="widget-bar-actions">
-            <span className={`acp-status-pill status-${runtime.status}`}>
-              {runtime.status === 'done' ? `✓ ${statusMeta.label}` : statusMeta.label}
-            </span>
-            <button
-              type="button"
-              className="ghost-btn"
-              onClick={onClose}
-            >
-              {s.exitFocusBtn}
-            </button>
+          <div className="acp-focus-cwd-row" data-testid="acp-focus-cwd-row">
+            <AcpCwdBadge cwd={session.cwd} variant="focus" />
           </div>
         </div>
 
