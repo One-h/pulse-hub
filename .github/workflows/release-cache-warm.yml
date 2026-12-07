@@ -22,8 +22,41 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  check:
+    name: Check Release Cache Warm Trigger
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      should_warm: ${{ steps.decide.outputs.should_warm }}
+    steps:
+      - name: Checkout repository (push only)
+        if: github.event_name != 'workflow_dispatch'
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Decide whether release cache warm is needed
+        id: decide
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+          AFTER_SHA: ${{ github.sha }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            echo "should_warm=true" >> "$GITHUB_OUTPUT"
+            echo "Manual workflow_dispatch: warming release cache."
+            exit 0
+          fi
+          node scripts/check-release-cache-warm.mjs \
+            --event "$EVENT_NAME" \
+            --before "$BEFORE_SHA" \
+            --after "$AFTER_SHA" \
+            --github-output "$GITHUB_OUTPUT"
+
   warm:
     name: Warm Release Cache (${{ matrix.label }})
+    needs: [check]
+    if: needs.check.outputs.should_warm == 'true'
     strategy:
       fail-fast: false
       matrix:

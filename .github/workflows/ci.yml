@@ -12,7 +12,7 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
@@ -23,6 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       rust: ${{ steps.filter.outputs.rust }}
+      tauri_build: ${{ steps.filter.outputs.tauri_build }}
       web: ${{ steps.filter.outputs.web }}
       browser: ${{ steps.filter.outputs.browser }}
     steps:
@@ -48,6 +49,23 @@ jobs:
               - '!src-tauri/**/*.md'
               - 'widgets/**'
               - '!widgets/**/*.md'
+              - '.github/workflows/**'
+              - '.github/actions/**'
+            tauri_build:
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - 'rust-toolchain*'
+              - '.cargo/**'
+              - 'crates/**'
+              - '!crates/**/*.md'
+              - 'src-tauri/**'
+              - '!src-tauri/**/*.md'
+              - 'widgets/com.pulsehub.pulse-radar/**'
+              - '!widgets/com.pulsehub.pulse-radar/**/*.md'
+              - 'widgets/com.pulsehub.service-metrics/**'
+              - '!widgets/com.pulsehub.service-metrics/**/*.md'
+              - 'widgets/com.pulsehub.git-status/**'
+              - '!widgets/com.pulsehub.git-status/**/*.md'
               - '.github/workflows/**'
               - '.github/actions/**'
             web:
@@ -191,9 +209,13 @@ jobs:
         run: pnpm build
 
   browser-smoke:
-    name: Real Browser Smoke Tests (Serial Chrome)
+    name: Real Browser Smoke Tests (Shard ${{ matrix.shard }}/4)
     needs: [changes]
     if: needs.changes.outputs.browser == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -233,16 +255,16 @@ jobs:
             exit 1
           fi
 
-      - name: Real-browser smoke tests (L2/L3 serial)
+      - name: Real-browser smoke tests (L2/L3 serial shard ${{ matrix.shard }}/4)
         if: steps.has-web.outputs.exists == 'true'
         env:
           PULSE_HUB_REQUIRE_CHROME: '1'
-        run: pnpm test:browser
+        run: pnpm test:browser --shard=${{ matrix.shard }}/4
 
   build-matrix:
     name: Cross-Platform Build (${{ matrix.os }})
     needs: [changes]
-    if: needs.changes.outputs.rust == 'true'
+    if: needs.changes.outputs.tauri_build == 'true'
     strategy:
       fail-fast: false
       matrix:
