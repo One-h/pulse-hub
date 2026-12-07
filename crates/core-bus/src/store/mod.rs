@@ -5,6 +5,7 @@ mod notifications;
 mod secrets;
 mod widgets;
 
+pub use acp_sessions::AcpTimelineSummary;
 pub use secrets::EncryptedSecretRow;
 
 use crate::error::BusError;
@@ -225,6 +226,8 @@ impl StateStore {
             );
             CREATE INDEX IF NOT EXISTS idx_acp_timeline_session_seq
                 ON acp_timeline_items(session_id, seq);
+            CREATE INDEX IF NOT EXISTS idx_acp_timeline_session_kind_seq
+                ON acp_timeline_items(session_id, kind, seq DESC);
             CREATE TABLE IF NOT EXISTS artifact_graph_branches (
                 artifact_id TEXT NOT NULL,
                 branch_id TEXT NOT NULL,
@@ -257,6 +260,8 @@ impl StateStore {
 
         // Migration-safe upgrade of acp_sessions table for runtime metadata, model/thought-level/permission, archive, timeline, parentage & pinned fields
         Self::migrate_acp_sessions_columns(&conn)?;
+        // Automatically migrate legacy acp_sessions.timeline_json rows into acp_timeline_items
+        Self::migrate_legacy_acp_timelines(&conn)?;
 
         // Migration-safe upgrade of widgets table to add view_html for html-sandbox packages
         let mut has_view_html = false;

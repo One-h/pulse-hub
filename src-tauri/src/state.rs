@@ -231,6 +231,16 @@ pub struct AcpSyncSessionTimelineArgs {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct AcpListTimelinePageArgs {
+    pub session_id: String,
+    #[serde(default)]
+    pub before_seq: Option<u64>,
+    #[serde(default)]
+    pub limit: Option<usize>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct AcpArchiveSessionArgs {
     pub session_id: String,
     #[serde(default)]

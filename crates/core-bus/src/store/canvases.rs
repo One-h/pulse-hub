@@ -94,30 +94,32 @@ impl StateStore {
             ));
         }
         let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
-        conn.execute(
+        let tx = conn.unchecked_transaction()?;
+        tx.execute(
             "DELETE FROM canvas_layout WHERE canvas_id = ?1",
             params![id],
         )?;
-        conn.execute(
+        tx.execute(
             "DELETE FROM acp_timeline_items
              WHERE session_id IN (
                  SELECT session_id FROM acp_sessions WHERE canvas_id = ?1 AND session_id != 'acp-drawer'
              )",
             params![id],
         )?;
-        conn.execute(
+        tx.execute(
             "DELETE FROM acp_sessions WHERE canvas_id = ?1 AND session_id != 'acp-drawer'",
             params![id],
         )?;
-        conn.execute(
+        tx.execute(
             "UPDATE acp_sessions SET canvas_id = ?1 WHERE canvas_id = ?2 AND session_id = 'acp-drawer'",
             params![DEFAULT_CANVAS_ID, id],
         )?;
-        conn.execute(
+        tx.execute(
             "DELETE FROM canvas_viewports WHERE canvas_id = ?1",
             params![id],
         )?;
-        let affected = conn.execute("DELETE FROM canvases WHERE id = ?1", params![id])?;
+        let affected = tx.execute("DELETE FROM canvases WHERE id = ?1", params![id])?;
+        tx.commit()?;
         Ok(affected > 0)
     }
 

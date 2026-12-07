@@ -1,11 +1,17 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import type { AcpSessionCardRecord, DefaultAcpPermissionMode } from '../../generated/protocol';
+import type {
+  AcpSessionCardRecord,
+  AcpTimelinePage,
+  DefaultAcpPermissionMode,
+} from '../../generated/protocol';
 import { defaultToAcpPermissionMode } from '../../theme/desktopConfig';
 import {
   ACP_DRAWER_SESSION_ID,
+  ACP_TIMELINE_PAGE_LIMIT,
   createInitialAcpRuntimeState,
   hydrateRuntimeFromSnapshot,
+  prependEarlierTimelinePage,
   type AcpSessionRuntimeState,
   type AcpSessionTimelineSnapshot,
 } from '../../canvas-runtime/acpSessionTimeline';
@@ -116,13 +122,22 @@ export function useAcpSessionLoader({
               localDrawer.status,
               localDrawer.lastError ?? null,
               localDrawer.timeline ?? [],
+              {
+                totalTimelineCount: localDrawer.totalTimelineCount,
+                hasMoreHistory: localDrawer.hasMoreHistory,
+                oldestTimelineSeq: localDrawer.oldestTimelineSeq,
+              },
             ),
         };
         for (const rec of local) {
           if (!rec.visible || rec.archivedAt != null) continue;
           next[rec.sessionId] =
             prev[rec.sessionId] ??
-            createInitialAcpRuntimeState(rec.status, rec.lastError ?? null, rec.timeline ?? []);
+            createInitialAcpRuntimeState(rec.status, rec.lastError ?? null, rec.timeline ?? [], {
+              totalTimelineCount: rec.totalTimelineCount,
+              hasMoreHistory: rec.hasMoreHistory,
+              oldestTimelineSeq: rec.oldestTimelineSeq,
+            });
         }
         runtimeRef.current = next;
         return next;
@@ -184,6 +199,11 @@ export function useAcpSessionLoader({
               resolvedDrawer.status,
               resolvedDrawer.lastError ?? null,
               resolvedDrawer.timeline ?? [],
+              {
+                totalTimelineCount: resolvedDrawer.totalTimelineCount,
+                hasMoreHistory: resolvedDrawer.hasMoreHistory,
+                oldestTimelineSeq: resolvedDrawer.oldestTimelineSeq,
+              },
             );
           }
         } else if (runtimeRef.current[ACP_DRAWER_SESSION_ID] ?? prev[ACP_DRAWER_SESSION_ID]) {
@@ -204,6 +224,11 @@ export function useAcpSessionLoader({
               rec.status,
               rec.lastError ?? null,
               rec.timeline ?? [],
+              {
+                totalTimelineCount: rec.totalTimelineCount,
+                hasMoreHistory: rec.hasMoreHistory,
+                oldestTimelineSeq: rec.oldestTimelineSeq,
+              },
             );
           }
         }
@@ -316,8 +341,65 @@ export function useAcpSessionLoader({
     });
   }, [activeCanvasId, defaultPermissionMode, drawerPermOverriddenRef, drawerSessionRef, setDrawerSession]);
 
+  const loadEarlierHistory = useCallback(
+    async (sessionId: string): Promise<boolean> => {
+      const cur = runtimeRef.current[sessionId];
+      if (!cur || !cur.hasMoreHistory || cur.loadingEarlierHistory || cur.oldestTimelineSeq == null) {
+        return false;
+      }
+      if (!isAcpTauriRuntime()) {
+        return false;
+      }
+      const beforeSeq = cur.oldestTimelineSeq;
+      setRuntimeById((prev) => {
+        const target = runtimeRef.current[sessionId] ?? prev[sessionId];
+        if (!target || target.loadingEarlierHistory) return prev;
+        const next = {
+          ...prev,
+          [sessionId]: { ...target, loadingEarlierHistory: true },
+        };
+        runtimeRef.current = next;
+        return next;
+      });
+      try {
+        const page = await invoke<AcpTimelinePage>('acp_get_session_timeline_page', {
+          args: {
+            sessionId,
+            beforeSeq,
+            limit: ACP_TIMELINE_PAGE_LIMIT,
+          },
+        });
+        setRuntimeById((prev) => {
+          const target = runtimeRef.current[sessionId] ?? prev[sessionId];
+          if (!target) return prev;
+          const next = {
+            ...prev,
+            [sessionId]: prependEarlierTimelinePage(target, page),
+          };
+          runtimeRef.current = next;
+          return next;
+        });
+        return page.entries.length > 0;
+      } catch {
+        setRuntimeById((prev) => {
+          const target = runtimeRef.current[sessionId] ?? prev[sessionId];
+          if (!target || !target.loadingEarlierHistory) return prev;
+          const next = {
+            ...prev,
+            [sessionId]: { ...target, loadingEarlierHistory: false },
+          };
+          runtimeRef.current = next;
+          return next;
+        });
+        return false;
+      }
+    },
+    [runtimeRef, setRuntimeById],
+  );
+
   return {
     notifyAutoResumed,
     loadSessions,
+    loadEarlierHistory,
   };
 }

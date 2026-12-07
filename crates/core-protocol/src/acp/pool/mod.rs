@@ -9,8 +9,8 @@ pub use self::auto_resume::{AUTO_RESUME_DISPATCH_KIND, MAX_AUTO_RESUME_ATTEMPTS}
 use self::session::ManagedAcpSession;
 use super::protocol::resolve_agent_command_for_engine;
 use super::types::{
-    timeline_entry_to_item, AcpAutoResumeCandidate, AcpAutoResumeNotice, AcpError, AcpEvent,
-    AcpSessionEvent, AcpSessionSpec, AcpSessionStatusInfo, ACP_DRAWER_SESSION_ID,
+    AcpAutoResumeCandidate, AcpAutoResumeNotice, AcpError, AcpEvent, AcpSessionEvent,
+    AcpSessionSpec, AcpSessionStatusInfo, ACP_DRAWER_SESSION_ID,
 };
 use core_bus::{normalize_engine_id, AcpLiveSessionMeta, EventBus};
 use std::collections::HashMap;
@@ -116,11 +116,6 @@ impl AcpSessionPool {
             attachments: attachments.clone(),
             ts,
         });
-        let updated_tl = session.timeline_snapshot();
-        let _ = self
-            .bus
-            .store()
-            .update_acp_session_timeline(&session.session_id, &updated_tl, ts);
         self.emit_event_recorded(
             session,
             engine,
@@ -236,7 +231,12 @@ impl AcpSessionPool {
         let status = session.current_status();
         let last_error = session.current_error();
         let now_ms = EventBus::now_ms();
-        let stored = self.bus.store().get_acp_session(session_id).ok().flatten();
+        let stored = self
+            .bus
+            .store()
+            .get_acp_session_with_timeline_limit(session_id, 0)
+            .ok()
+            .flatten();
         let existing = self.bus.acp_state().get_live_session(session_id);
         let active_canvas = self
             .bus
@@ -378,11 +378,6 @@ impl AcpSessionPool {
             let is_drawer = rec.session_id == ACP_DRAWER_SESSION_ID;
             let pre_restart_status = rec.status;
             let pre_restart_updated_at = rec.updated_at;
-            if let Ok(entries) = self.bus.store().list_acp_timeline_entries(&rec.session_id) {
-                if !entries.is_empty() && entries.len() > rec.timeline.len() {
-                    rec.timeline = entries.into_iter().map(timeline_entry_to_item).collect();
-                }
-            }
             if is_drawer {
                 if let Some(ref active_cid) = active_canvas {
                     if rec.canvas_id != *active_cid {

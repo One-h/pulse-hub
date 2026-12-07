@@ -210,6 +210,7 @@ export const enUSAcp: AcpLocaleMessages = {
     attachErrPrepareFailed:
       'Could not read the selected attachment. Check that the file is accessible and try again.',
     loadEarlierBtn: (batchCount) => `Load ${batchCount} earlier`,
+    loadingEarlierBtn: 'Loading earlier history…',
     loadEarlierTitle: (remainingCount) => `Show earlier history (${remainingCount} remaining)`,
     scrollToBottomBtn: '↓ Back to bottom',
     scrollToBottomTitle: 'Scroll to bottom and follow output',

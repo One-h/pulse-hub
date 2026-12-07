@@ -419,6 +419,12 @@ pub struct AcpSessionTimelineSnapshot {
     pub items: Vec<AcpTimelineItemRecord>,
     pub queued_prompts: Vec<AcpQueuedPromptItem>,
     pub last_seq: u64,
+    #[serde(default)]
+    pub total_timeline_count: usize,
+    #[serde(default)]
+    pub has_more_history: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub oldest_timeline_seq: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -489,60 +495,6 @@ pub struct AcpAutoResumeCandidate {
 pub struct AcpAutoResumeNotice {
     pub count: usize,
     pub session_ids: Vec<String>,
-}
-
-pub(super) fn timeline_entry_to_item(entry: AcpTimelineEntry) -> AcpTimelineItem {
-    match entry.kind {
-        AcpTimelineMessageKind::User => AcpTimelineItem::User {
-            id: entry.id,
-            text: entry.text.unwrap_or_default(),
-            attachments: entry.attachments,
-            ts: entry.ts,
-        },
-        AcpTimelineMessageKind::Thought => AcpTimelineItem::Thought {
-            id: entry.id,
-            text: entry.text.unwrap_or_default(),
-            ts: entry.ts,
-        },
-        AcpTimelineMessageKind::Tool => AcpTimelineItem::Tool {
-            id: entry.id,
-            tool_call_id: entry.tool_call_id,
-            title: entry.title.unwrap_or_else(|| "tool".to_string()),
-            status: entry.status.unwrap_or_else(|| "completed".to_string()),
-            tool_kind: entry.tool_kind,
-            detail: entry.detail,
-            ts: entry.ts,
-        },
-        AcpTimelineMessageKind::Assistant => AcpTimelineItem::Assistant {
-            id: entry.id,
-            text: entry.text.unwrap_or_default(),
-            ts: entry.ts,
-        },
-        AcpTimelineMessageKind::Permission => AcpTimelineItem::Permission {
-            id: entry.id,
-            request_id: entry.request_id.unwrap_or_default(),
-            title: entry.title.unwrap_or_default(),
-            tool_kind: entry.tool_kind,
-            raw_input_summary: entry.raw_input.map(|v| v.to_string()),
-            options: entry.options,
-            resolution: entry.decision,
-            ts: entry.ts,
-        },
-        AcpTimelineMessageKind::Error => {
-            let detail = entry.detail.unwrap_or_default();
-            let summary = entry
-                .error_summary
-                .or(entry.text)
-                .unwrap_or_else(|| detail.clone());
-            AcpTimelineItem::Error {
-                id: entry.id,
-                summary,
-                hint: String::new(),
-                detail,
-                ts: entry.ts,
-            }
-        }
-    }
 }
 
 pub(super) fn timeline_entry_to_snapshot_record(entry: AcpTimelineEntry) -> AcpTimelineItemRecord {

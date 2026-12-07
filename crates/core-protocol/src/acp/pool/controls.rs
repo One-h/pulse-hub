@@ -420,10 +420,10 @@ impl AcpSessionPool {
                 *g = bounded.clone();
             }
         }
-        let _ =
-            self.bus
-                .store()
-                .update_acp_session_timeline(session_id, &bounded, EventBus::now_ms());
+        self.bus
+            .acp_state()
+            .sync_timeline_items(session_id, &bounded, EventBus::now_ms())
+            .map_err(|e| AcpError::Rpc(e.to_string()))?;
         Ok(())
     }
 
@@ -726,8 +726,7 @@ impl AcpSessionPool {
         if let Some(ref session) = removed {
             session.destroyed.store(true, Ordering::SeqCst);
         }
-        let fallback_tl = removed.as_ref().map(|s| s.timeline_snapshot());
-        let final_tl = timeline_override.or(fallback_tl).map(|tl| {
+        let final_tl = timeline_override.map(|tl| {
             if tl.len() > MAX_TIMELINE_ITEMS {
                 tl[tl.len() - MAX_TIMELINE_ITEMS..].to_vec()
             } else {
@@ -810,11 +809,6 @@ impl AcpSessionPool {
             false
         };
         let now = EventBus::now_ms();
-        let tl = session.timeline_snapshot();
-        let _ = self
-            .bus
-            .store()
-            .update_acp_session_timeline(session_id, &tl, now);
         let _ = self.bus.store().update_acp_session_remote_id(
             session_id,
             session.current_remote_session_id().as_deref(),
@@ -911,11 +905,6 @@ impl AcpSessionPool {
                 handle.forwarder.abort();
                 let _ = handle.client.shutdown_ref().await;
                 let now = EventBus::now_ms();
-                let tl = session.timeline_snapshot();
-                let _ = self
-                    .bus
-                    .store()
-                    .update_acp_session_timeline(&session.session_id, &tl, now);
                 let _ = self.bus.store().update_acp_session_remote_id(
                     &session.session_id,
                     session.current_remote_session_id().as_deref(),
@@ -956,13 +945,6 @@ impl AcpSessionPool {
                 let _ = handle.client.shutdown_ref().await;
             }
             let now = EventBus::now_ms();
-            let tl = session.timeline_snapshot();
-            if !tl.is_empty() {
-                let _ = self
-                    .bus
-                    .store()
-                    .update_acp_session_timeline(&session.session_id, &tl, now);
-            }
             if let Some(rid) = session.current_remote_session_id() {
                 let _ = self.bus.store().update_acp_session_remote_id(
                     &session.session_id,

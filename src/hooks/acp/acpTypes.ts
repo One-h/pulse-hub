@@ -78,6 +78,7 @@ export interface UseAcpSessionsResult {
   setFocusSessionId: React.Dispatch<React.SetStateAction<string | null>>;
   creatingSession: boolean;
   loadSessions: () => Promise<void>;
+  loadEarlierHistory: (sessionId: string) => Promise<boolean>;
   notifyAutoResumed: (sessionIds: readonly string[]) => void;
   createSessionCard: (input: CreateAcpSessionCardInput) => Promise<AcpSessionCardRecord | null>;
   sendPrompt: (
