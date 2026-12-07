@@ -182,11 +182,12 @@ fn has_valid_minisign_lines(text: &str) -> bool {
 
 fn decode_base64_ascii(input: &str) -> Option<Vec<u8>> {
     let clean: Vec<u8> = input.bytes().filter(|b| !b.is_ascii_whitespace()).collect();
-    if clean.is_empty() || !clean.len().is_multiple_of(4) {
+    let (chunks, remainder) = clean.as_chunks::<4>();
+    if chunks.is_empty() || !remainder.is_empty() {
         return None;
     }
-    let mut out = Vec::with_capacity((clean.len() / 4) * 3);
-    for chunk in clean.chunks_exact(4) {
+    let mut out = Vec::with_capacity(chunks.len() * 3);
+    for chunk in chunks {
         let mut vals = [0u8; 4];
         let mut pad = 0usize;
         for (idx, &byte) in chunk.iter().enumerate() {
