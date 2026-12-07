@@ -1,5 +1,11 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { AcpPermissionDecision } from '../generated/protocol';
+import {
+  ACP_COMPOSER_MAX_HEIGHT_PX,
+  computeComposerTargetHeightPx,
+  shouldStopComposerWheelPropagation,
+  shouldSubmitComposerKeyDown,
+} from '../canvas-runtime/acpComposer';
 import {
   extractCwdName,
   formatDispatchSourceLabel,
@@ -19,6 +25,8 @@ import { useDeveloperMode } from '../theme/developerMode';
 import { stripInjectedAcpPromptContext } from '../theme/agentConfig';
 import { AcpTimelineBlock, AcpTimelineHistoryList } from './AcpTimelineBlock';
 import { InfoTip } from './ui/InfoTip';
+
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
 export interface AcpTimelineViewProps {
   sessionId: string;
@@ -96,7 +104,10 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
       [onDraftChange],
     );
     const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
-    const inputRef = useRef<HTMLInputElement | null>(null);
+    const inputRef = useRef<HTMLTextAreaElement | null>(null);
+    const isComposingRef = useRef(false);
+    const prevComposerSessionRef = useRef(sessionId);
+    const lastComposerWidthRef = useRef(0);
 
     const prevBlocksSessionRef = useRef<string>(sessionId);
     const prevBlocksRef = useRef<readonly AcpDisplayBlock[]>([]);
@@ -163,6 +174,65 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
       }
     }, [autoFocusInput, focusInputNonce]);
 
+    useEffect(() => {
+      if (prevComposerSessionRef.current !== sessionId) {
+        prevComposerSessionRef.current = sessionId;
+        isComposingRef.current = false;
+        if (draftValue === undefined) {
+          setInternalDraft('');
+        }
+      }
+    }, [draftValue, sessionId]);
+
+    const syncComposerHeight = useCallback(() => {
+      const el = inputRef.current;
+      if (!el) return;
+      if (!el.value) {
+        el.style.height = '';
+        el.scrollTop = 0;
+        return;
+      }
+      const prevScrollTop = el.scrollTop;
+      el.style.height = 'auto';
+      const computed = typeof window !== 'undefined' ? window.getComputedStyle(el) : null;
+      const borderTopPx = computed ? Number.parseFloat(computed.borderTopWidth) || 0 : 0;
+      const borderBottomPx = computed ? Number.parseFloat(computed.borderBottomWidth) || 0 : 0;
+      const cssMaxHeight = computed ? Number.parseFloat(computed.maxHeight) : Number.NaN;
+      const maxHeightPx =
+        Number.isFinite(cssMaxHeight) && cssMaxHeight > 0
+          ? cssMaxHeight
+          : ACP_COMPOSER_MAX_HEIGHT_PX[mode];
+      el.style.height = computeComposerTargetHeightPx({
+        value: el.value,
+        scrollHeight: el.scrollHeight,
+        borderTopPx,
+        borderBottomPx,
+        maxHeightPx,
+      });
+      if (el.scrollHeight > el.clientHeight && el.scrollTop !== prevScrollTop) {
+        el.scrollTop = prevScrollTop;
+      }
+    }, [mode]);
+
+    useIsomorphicLayoutEffect(() => {
+      syncComposerHeight();
+    }, [draft, mode, sessionId, syncComposerHeight]);
+
+    useEffect(() => {
+      const el = inputRef.current;
+      if (!el || typeof ResizeObserver === 'undefined') return;
+      lastComposerWidthRef.current = el.clientWidth;
+      const observer = new ResizeObserver(() => {
+        const nextWidth = el.clientWidth;
+        if (nextWidth > 0 && nextWidth !== lastComposerWidthRef.current) {
+          lastComposerWidthRef.current = nextWidth;
+          syncComposerHeight();
+        }
+      });
+      observer.observe(el);
+      return () => observer.disconnect();
+    }, [syncComposerHeight]);
+
     const toggleGroup = useCallback((blockId: string) => {
       setExpandedIds((prev) => {
         const next = new Set(prev);
@@ -182,13 +252,37 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
       [],
     );
 
-    const handleSubmit = (e: React.FormEvent) => {
-      e.preventDefault();
+    const submitDraft = useCallback(() => {
       const clean = draft.trim();
       if (!clean) return;
       setDraft('');
       scroll.scrollToBottom({ smooth: false });
       void onSendPrompt(sessionId, clean);
+    }, [draft, onSendPrompt, scroll, sessionId, setDraft]);
+
+    const handleSubmit = (e: React.FormEvent) => {
+      e.preventDefault();
+      submitDraft();
+    };
+
+    const handleComposerKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+      if (shouldSubmitComposerKeyDown(e, isComposingRef.current)) {
+        e.preventDefault();
+        submitDraft();
+      }
+    };
+
+    const handleComposerWheel = (e: React.WheelEvent<HTMLTextAreaElement>) => {
+      if (
+        shouldStopComposerWheelPropagation({
+          ctrlKey: e.ctrlKey,
+          metaKey: e.metaKey,
+          scrollHeight: e.currentTarget.scrollHeight,
+          clientHeight: e.currentTarget.clientHeight,
+        })
+      ) {
+        e.stopPropagation();
+      }
     };
 
     const isRunning = runtime.status === 'running';
@@ -420,11 +514,21 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
           )}
 
           <form className="acp-composer-form" onSubmit={handleSubmit}>
-            <input
+            <textarea
               ref={inputRef}
+              rows={1}
               className="acp-composer-input"
+              data-composer-mode={mode}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={handleComposerKeyDown}
+              onCompositionStart={() => {
+                isComposingRef.current = true;
+              }}
+              onCompositionEnd={() => {
+                isComposingRef.current = false;
+              }}
+              onWheel={handleComposerWheel}
               placeholder={inputPlaceholder}
               aria-label={s.inputAria(engineMeta.label)}
             />

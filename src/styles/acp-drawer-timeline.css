@@ -135,6 +135,10 @@
   font-size: var(--ph-text-sm);
 }
 
+.acp-drawer .acp-composer-input {
+  max-height: 180px;
+}
+
 .acp-drawer .acp-tool-step-list {
   max-height: 240px;
   overflow-y: auto;
