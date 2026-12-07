@@ -624,6 +624,24 @@ impl AcpLiveStore {
         }
     }
 
+    pub fn reset_session_timeline(&self, session_id: &str, updated_at: i64) {
+        if let Ok(mut guard) = self.inner.write() {
+            guard.timelines.insert(session_id.to_string(), Vec::new());
+            guard.dirty_tail.remove(session_id);
+            if let Some(meta) = guard.sessions.get_mut(session_id) {
+                meta.remote_session_id = None;
+                meta.updated_at = meta.updated_at.max(updated_at);
+            }
+        }
+        let _ = self.store.clear_acp_timeline(session_id);
+        let _ = self
+            .store
+            .update_acp_session_timeline(session_id, &[], updated_at);
+        let _ = self
+            .store
+            .update_acp_session_remote_id(session_id, None, updated_at);
+    }
+
     pub fn remove_session(&self, session_id: &str) {
         if let Ok(mut guard) = self.inner.write() {
             guard.sessions.remove(session_id);
@@ -705,6 +723,7 @@ mod tests {
                 cwd: "/tmp/repo".into(),
                 remote_session_id: None,
                 model: None,
+                system_prompt: None,
                 parent_session_id: None,
                 archived: false,
                 x: 0.0,

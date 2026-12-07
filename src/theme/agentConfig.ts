@@ -20,15 +20,33 @@ export interface AcpPromptContext {
   canvasId?: string;
   activeCanvasName?: string;
   sessionId: string;
+  systemPrompt?: string | null;
+}
+
+function collapseSingleLineCoord(raw: string | undefined, fallback: string): string {
+  const collapsed = (raw ?? '').trim().replace(/\s+/g, ' ');
+  return collapsed || fallback;
 }
 
 export function stripInjectedAcpPromptContext(raw: string): string {
   const trimmed = raw.trim();
-  if (trimmed.startsWith('[Pulse Hub ')) {
-    const marker = '\nUser request:';
-    const idx = trimmed.lastIndexOf(marker);
-    if (idx >= 0) {
-      const tail = trimmed.slice(idx + marker.length).trim();
+  if (
+    trimmed.startsWith('[Pulse Hub ') ||
+    trimmed.startsWith('[System Prompt]') ||
+    trimmed.startsWith('[Resumed session context')
+  ) {
+    const markers = ['\n[Current user request]', '\nUser request:'];
+    let bestIdx = -1;
+    let bestLen = 0;
+    for (const marker of markers) {
+      const idx = trimmed.lastIndexOf(marker);
+      if (idx > bestIdx) {
+        bestIdx = idx;
+        bestLen = marker.length;
+      }
+    }
+    if (bestIdx >= 0) {
+      const tail = trimmed.slice(bestIdx + bestLen).trim();
       if (tail.length > 0) {
         return tail;
       }
@@ -37,24 +55,32 @@ export function stripInjectedAcpPromptContext(raw: string): string {
   return trimmed;
 }
 
+export function buildDefaultAcpContextPrompt(acpContext: AcpPromptContext): string {
+  const cardCanvasId = collapseSingleLineCoord(
+    acpContext.canvasId?.trim() ? acpContext.canvasId : acpContext.activeCanvasId,
+    'default',
+  );
+  const activeCanvasId = collapseSingleLineCoord(acpContext.activeCanvasId, cardCanvasId);
+  const sessionId = collapseSingleLineCoord(acpContext.sessionId, 'acp-session');
+  return [
+    '[Pulse Hub Context]',
+    `canvasId: ${cardCanvasId} | activeCanvasId: ${activeCanvasId} | sessionId: ${sessionId}`,
+    'MCP tools: acp.list, acp.read, acp.spawn, acp.send, canvas.context, ui.ask (for canvas/session coordination & user prompts).',
+  ].join('\n');
+}
+
 export function buildAcpSessionCardPrompt(
   instruction: string,
   acpContext: AcpPromptContext,
 ): string {
   const trimmed = instruction.trim();
-  const cardCanvasId = acpContext.canvasId?.trim() || acpContext.activeCanvasId;
-  const activeCanvasNameLine = acpContext.activeCanvasName?.trim()
-    ? `\n- activeCanvasName: ${acpContext.activeCanvasName.trim()}`
-    : '';
-  return [
-    '[Pulse Hub ACP Session Context]',
-    `- activeCanvasId: ${acpContext.activeCanvasId}${activeCanvasNameLine}`,
-    `- canvasId: ${cardCanvasId}`,
-    `- sessionId: ${acpContext.sessionId}`,
-    `- Cross-session awareness: When referencing peer sessions or work on any canvas, call MCP \`acp.list\` with \`{"excludeSessionId":"${acpContext.sessionId}"}\` (current canvas sessions appear first) and \`acp.read\` with \`{"sessionId":"..."}\` (pass \`includeToolCalls: true\` only when full tool logs are needed).`,
-    '',
-    `User request: ${trimmed}`,
-  ].join('\n');
+  const parts = [buildDefaultAcpContextPrompt(acpContext)];
+  const systemPrompt = acpContext.systemPrompt?.trim();
+  if (systemPrompt) {
+    parts.push(`[System Prompt]\n${systemPrompt}`);
+  }
+  parts.push(`User request: ${trimmed}`);
+  return parts.join('\n\n');
 }
 
 export function buildTargetedAgentPrompt(
@@ -67,19 +93,7 @@ export function buildTargetedAgentPrompt(
     if (!acpContext) {
       return trimmed;
     }
-    const canvasId = acpContext.canvasId?.trim() || acpContext.activeCanvasId;
-    const activeCanvasNameLine = acpContext.activeCanvasName?.trim()
-      ? `\n- activeCanvasName: ${acpContext.activeCanvasName.trim()}`
-      : '';
-    return [
-      '[Pulse Hub Workspace Context]',
-      `- activeCanvasId: ${acpContext.activeCanvasId}${activeCanvasNameLine}`,
-      `- canvasId: ${canvasId}`,
-      `- sessionId: ${acpContext.sessionId}`,
-      `- Awareness guide: Call MCP \`canvas.context\` for current widgets, \`acp.list\` with \`{"excludeSessionId":"${acpContext.sessionId}"}\` to list ACP sessions across canvases (current canvas pinned first), and \`acp.read\` with \`{"sessionId":"..."}\` to inspect another session transcript.`,
-      '',
-      `User request: ${trimmed}`,
-    ].join('\n');
+    return buildAcpSessionCardPrompt(trimmed, acpContext);
   }
   const topicsLine =
     target.topics && target.topics.length > 0

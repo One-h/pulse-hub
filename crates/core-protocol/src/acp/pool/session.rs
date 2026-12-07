@@ -47,11 +47,13 @@ pub(super) struct QueuedRoutedPrompt {
 
 pub(super) struct ManagedAcpSession {
     pub(super) session_id: String,
+    pub(super) canvas_id: StdMutex<String>,
     pub(super) engine: StdMutex<String>,
     pub(super) title: StdMutex<String>,
     pub(super) command: StdMutex<Option<String>>,
     pub(super) args: StdMutex<Vec<String>>,
     pub(super) cwd: StdMutex<String>,
+    pub(super) system_prompt: StdMutex<Option<String>>,
     pub(super) interactive_permissions: StdMutex<bool>,
     pub(super) permission_mode: StdMutex<AcpPermissionMode>,
     pub(super) model_id: StdMutex<Option<String>>,
@@ -61,6 +63,7 @@ pub(super) struct ManagedAcpSession {
     pub(super) timeline: StdMutex<Vec<AcpTimelineItem>>,
     pub(super) parent_session_id: StdMutex<Option<String>>,
     pub(super) needs_context_bootstrap: AtomicBool,
+    pub(super) needs_prompt_context: AtomicBool,
     pub(super) status: StdMutex<AcpSessionStatus>,
     pub(super) last_error: StdMutex<Option<String>>,
     pub(super) last_active: StdMutex<Instant>,
@@ -81,11 +84,13 @@ impl ManagedAcpSession {
     pub(super) fn from_record(rec: widget_pkg::AcpSessionCardRecord) -> Self {
         let spec = AcpSessionSpec {
             session_id: rec.session_id,
+            canvas_id: rec.canvas_id,
             engine: rec.engine,
             title: rec.title,
             command: rec.command,
             args: rec.args,
             cwd: rec.cwd,
+            system_prompt: rec.system_prompt,
             interactive_permissions: rec.permission_mode != AcpPermissionMode::AutoSession,
             permission_mode: rec.permission_mode,
             model_id: rec.model_id.or(rec.model),
@@ -106,6 +111,17 @@ impl ManagedAcpSession {
         } else {
             spec.title.trim().to_string()
         };
+        let clean_canvas_id = if spec.canvas_id.trim().is_empty() {
+            widget_pkg::DEFAULT_CANVAS_ID.to_string()
+        } else {
+            spec.canvas_id.trim().to_string()
+        };
+        let clean_system_prompt = spec
+            .system_prompt
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string);
         let initial_perm_mode =
             if !spec.interactive_permissions && spec.permission_mode == AcpPermissionMode::Ask {
                 AcpPermissionMode::AutoSession
@@ -114,11 +130,13 @@ impl ManagedAcpSession {
             };
         Self {
             session_id: spec.session_id,
+            canvas_id: StdMutex::new(clean_canvas_id),
             engine: StdMutex::new(spec.engine),
             title: StdMutex::new(clean_title),
             command: StdMutex::new(spec.command),
             args: StdMutex::new(spec.args),
             cwd: StdMutex::new(spec.cwd),
+            system_prompt: StdMutex::new(clean_system_prompt),
             interactive_permissions: StdMutex::new(acp_permission_mode_is_interactive(
                 initial_perm_mode,
             )),
@@ -130,6 +148,7 @@ impl ManagedAcpSession {
             timeline: StdMutex::new(spec.timeline),
             parent_session_id: StdMutex::new(spec.parent_session_id),
             needs_context_bootstrap: AtomicBool::new(false),
+            needs_prompt_context: AtomicBool::new(false),
             status: StdMutex::new(AcpSessionStatus::Idle),
             last_error: StdMutex::new(None),
             last_active: StdMutex::new(Instant::now()),
@@ -152,6 +171,19 @@ impl ManagedAcpSession {
         let title = self.title.lock().map(|g| g.clone()).unwrap_or_default();
         let cwd = self.cwd.lock().map(|g| g.clone()).unwrap_or_default();
         (engine, title, cwd)
+    }
+
+    pub(super) fn snapshot_canvas_id(&self) -> String {
+        self.canvas_id
+            .lock()
+            .map(|g| g.clone())
+            .ok()
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| widget_pkg::DEFAULT_CANVAS_ID.to_string())
+    }
+
+    pub(super) fn snapshot_system_prompt(&self) -> Option<String> {
+        self.system_prompt.lock().ok().and_then(|g| g.clone())
     }
 
     pub(super) fn current_permission_mode(&self) -> AcpPermissionMode {
@@ -221,6 +253,11 @@ impl ManagedAcpSession {
     }
 
     pub(super) fn update_config(&self, spec: &AcpSessionSpec) {
+        if !spec.canvas_id.trim().is_empty() {
+            if let Ok(mut g) = self.canvas_id.lock() {
+                *g = spec.canvas_id.trim().to_string();
+            }
+        }
         if let Ok(mut g) = self.engine.lock() {
             *g = spec.engine.clone();
         }
@@ -239,6 +276,16 @@ impl ManagedAcpSession {
         }
         if let Ok(mut g) = self.cwd.lock() {
             *g = spec.cwd.clone();
+        }
+        if spec.system_prompt.is_some() {
+            if let Ok(mut g) = self.system_prompt.lock() {
+                *g = spec
+                    .system_prompt
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(ToString::to_string);
+            }
         }
         if spec.parent_session_id.is_some() {
             if let Ok(mut g) = self.parent_session_id.lock() {

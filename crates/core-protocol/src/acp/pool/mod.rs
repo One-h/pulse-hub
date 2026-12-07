@@ -213,6 +213,10 @@ impl AcpSessionPool {
             .map(ToString::to_string)
             .or_else(|| stored.as_ref().map(|r| r.canvas_id.clone()))
             .or_else(|| existing.as_ref().map(|m| m.canvas_id.clone()))
+            .or_else(|| {
+                let cid = session.snapshot_canvas_id();
+                (!cid.trim().is_empty()).then_some(cid)
+            })
             .unwrap_or(active_canvas);
         AcpLiveSessionMeta {
             session_id: session_id.to_string(),
@@ -262,9 +266,12 @@ impl AcpSessionPool {
 
     pub async fn register_session_in_canvas(
         &self,
-        spec: AcpSessionSpec,
+        mut spec: AcpSessionSpec,
         canvas_id: Option<&str>,
     ) -> AcpSessionStatusInfo {
+        if let Some(cid) = canvas_id.map(str::trim).filter(|s| !s.is_empty()) {
+            spec.canvas_id = cid.to_string();
+        }
         let mut guard = self.sessions.lock().await;
         let session = if let Some(existing) = guard.get(&spec.session_id) {
             existing.update_config(&spec);
@@ -286,6 +293,12 @@ impl AcpSessionPool {
         let Some(sess) = self.sessions.lock().await.get(session_id).cloned() else {
             return;
         };
+        let clean = canvas_id.trim();
+        if !clean.is_empty() {
+            if let Ok(mut g) = sess.canvas_id.lock() {
+                *g = clean.to_string();
+            }
+        }
         let connected = sess.client.lock().await.is_some();
         let meta = self.build_live_meta(&sess, connected, Some(canvas_id));
         self.bus.acp_state().register_session(meta);

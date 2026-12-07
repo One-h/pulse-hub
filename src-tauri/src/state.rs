@@ -128,6 +128,8 @@ pub struct AcpCreateSessionArgs {
     #[serde(default)]
     pub args: Vec<String>,
     pub cwd: String,
+    #[serde(default)]
+    pub system_prompt: Option<String>,
     pub model_id: Option<String>,
     pub permission_mode: Option<AcpPermissionMode>,
     pub x: Option<f64>,

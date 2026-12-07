@@ -210,6 +210,8 @@ pub struct AcpSessionCardRecord {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub system_prompt: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent_session_id: Option<String>,
     #[serde(default)]
     pub archived: bool,
@@ -479,9 +481,21 @@ pub struct AcpReadResult {
 /// Strip Pulse Hub injected prompt preamble when deriving clean user prompt previews.
 pub fn strip_injected_acp_prompt_context(raw: &str) -> String {
     let trimmed = raw.trim();
-    if trimmed.starts_with("[Pulse Hub ") {
-        if let Some((_, tail)) = trimmed.rsplit_once("\nUser request:") {
-            let clean = tail.trim();
+    if trimmed.starts_with("[Pulse Hub ")
+        || trimmed.starts_with("[System Prompt]")
+        || trimmed.starts_with("[Resumed session context")
+    {
+        let markers = ["\n[Current user request]", "\nUser request:"];
+        let mut best: Option<(usize, usize)> = None;
+        for marker in markers {
+            if let Some(idx) = trimmed.rfind(marker) {
+                if best.is_none_or(|(best_idx, _)| idx > best_idx) {
+                    best = Some((idx, marker.len()));
+                }
+            }
+        }
+        if let Some((idx, len)) = best {
+            let clean = trimmed[idx + len..].trim();
             if !clean.is_empty() {
                 return clean.to_string();
             }
@@ -685,12 +699,45 @@ mod tests {
         }))
         .expect("deserialize legacy acp record");
         assert!(!parsed.pinned);
+        assert_eq!(parsed.system_prompt, None);
+
+        let with_sys: AcpSessionCardRecord = serde_json::from_value(serde_json::json!({
+            "sessionId": "acp-2",
+            "title": "Codex · repo",
+            "engine": "codex",
+            "cwd": "/tmp/repo",
+            "systemPrompt": "Act as a careful reviewer.",
+            "x": 60.0,
+            "y": 80.0,
+            "w": 360,
+            "h": 280
+        }))
+        .expect("deserialize acp record with systemPrompt");
+        assert_eq!(
+            with_sys.system_prompt.as_deref(),
+            Some("Act as a careful reviewer.")
+        );
     }
 
     #[test]
     fn strips_injected_context_and_summarizes_previews_safely() {
         let wrapped = "[Pulse Hub ACP Session Context]\n- activeCanvasId: focus\n- sessionId: acp-1\n\nUser request:   检查 PR 状态  ";
         assert_eq!(strip_injected_acp_prompt_context(wrapped), "检查 PR 状态");
+        let with_system = "[Pulse Hub Context]\ncanvasId: c1 | activeCanvasId: c1 | sessionId: acp-2\nMCP tools: acp.list, acp.read, acp.spawn, acp.send, canvas.context, ui.ask.\n\n[System Prompt]\nAlways check tests first.\n\nUser request: Run CI check";
+        assert_eq!(
+            strip_injected_acp_prompt_context(with_system),
+            "Run CI check"
+        );
+        let with_resumed = "[Pulse Hub Context]\ncanvasId: c1 | activeCanvasId: c1 | sessionId: acp-2\nMCP tools: acp.list, acp.read, acp.spawn, acp.send, canvas.context, ui.ask.\n\n[System Prompt]\nAlways check tests first.\n\n[Resumed session context from earlier messages]\nUser: hi\n\n[Current user request]\nCheck logs again";
+        assert_eq!(
+            strip_injected_acp_prompt_context(with_resumed),
+            "Check logs again"
+        );
+        let system_only = "[System Prompt]\nBe concise.\n\nUser request: Summarize diff";
+        assert_eq!(
+            strip_injected_acp_prompt_context(system_only),
+            "Summarize diff"
+        );
         assert_eq!(strip_injected_acp_prompt_context("普通问题"), "普通问题");
         assert_eq!(
             summarize_acp_preview("   hello \n\t world  ", 32).as_deref(),

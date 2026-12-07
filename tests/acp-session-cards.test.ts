@@ -35,6 +35,7 @@ import { ArchivedAcpSessionsSection } from '../src/components/ArchivedAcpSession
 import { I18nProvider } from '../src/i18n';
 import {
   buildAcpSessionCardPrompt,
+  buildDefaultAcpContextPrompt,
   buildTargetedAgentPrompt,
   stripInjectedAcpPromptContext,
 } from '../src/theme/agentConfig';
@@ -554,10 +555,19 @@ describe('L1: ACP Multi-Session Timeline, Collapsing, Queueing & Layout', () => 
       activeCanvasName: 'Backend API',
       sessionId: 'sess-api-older',
     });
+    const defaultCtx = buildDefaultAcpContextPrompt({
+      activeCanvasId: 'canvas-api',
+      canvasId: 'canvas-api',
+      sessionId: 'sess-api-older',
+    });
+    expect(defaultCtx.split('\n').length).toBeLessThanOrEqual(3);
+    expect(injectedWirePrompt).toContain('canvasId: canvas-api');
     expect(injectedWirePrompt).toContain('activeCanvasId: canvas-api');
     expect(injectedWirePrompt).toContain('sessionId: sess-api-older');
-    expect(injectedWirePrompt).toContain('acp.list');
-    expect(injectedWirePrompt).toContain('acp.read');
+    for (const tool of ['acp.list', 'acp.read', 'acp.spawn', 'acp.send', 'canvas.context', 'ui.ask']) {
+      expect(defaultCtx).toContain(tool);
+      expect(injectedWirePrompt).toContain(tool);
+    }
     expect(stripInjectedAcpPromptContext(injectedWirePrompt)).toBe('Audit token validation');
 
     let apiOlderRt = createInitialAcpRuntimeState('running');
@@ -680,5 +690,88 @@ describe('L1: ACP Multi-Session Timeline, Collapsing, Queueing & Layout', () => 
     expect(drawerPrompt).toContain('activeCanvasId: canvas-api');
     expect(drawerPrompt).toContain('sessionId: acp-drawer');
     expect(stripInjectedAcpPromptContext(drawerPrompt)).toBe('Summarize sibling cards');
+  });
+
+  it('keeps platform default context <= 3 lines, merges systemPrompt, and strips injected headers from card timeline bubbles', () => {
+    const defaultPrefix = buildDefaultAcpContextPrompt({
+      activeCanvasId: 'canvas-main\nnewline',
+      canvasId: 'canvas-ops',
+      sessionId: 'acp-patrol',
+    });
+    const lines = defaultPrefix.split('\n');
+    expect(lines.length).toBeLessThanOrEqual(3);
+    expect(defaultPrefix).toContain('canvasId: canvas-ops');
+    expect(defaultPrefix).toContain('activeCanvasId: canvas-main newline');
+    expect(defaultPrefix).toContain('sessionId: acp-patrol');
+    for (const tool of ['acp.list', 'acp.read', 'acp.spawn', 'acp.send', 'canvas.context', 'ui.ask']) {
+      expect(defaultPrefix).toContain(tool);
+    }
+
+    const withSys = buildAcpSessionCardPrompt('Check PR #106', {
+      activeCanvasId: 'canvas-main',
+      canvasId: 'canvas-ops',
+      sessionId: 'acp-patrol',
+      systemPrompt: 'Role: Release Guard.\nAlways verify tests.',
+    });
+    expect(withSys).toContain('[Pulse Hub Context]');
+    expect(withSys).toContain('[System Prompt]\nRole: Release Guard.\nAlways verify tests.');
+    expect(withSys.endsWith('User request: Check PR #106')).toBe(true);
+    expect(stripInjectedAcpPromptContext(withSys)).toBe('Check PR #106');
+    expect(
+      stripInjectedAcpPromptContext(
+        `${withSys.replace(/\n\nUser request: Check PR #106$/, '')}\n\n[Resumed session context from earlier messages]\nUser: prev\n\n[Current user request]\nResume check`,
+      ),
+    ).toBe('Resume check');
+    expect(
+      stripInjectedAcpPromptContext('[System Prompt]\nStay brief.\n\nUser request: Ping'),
+    ).toBe('Ping');
+
+    // Timeline bubble & groupTimelineItems & queued prompt strip injected prefixes cleanly
+    let rt = createInitialAcpRuntimeState('running');
+    rt = appendUserPrompt(rt, withSys, 100);
+    rt = enqueuePrompt(rt, withSys);
+    const grouped = groupTimelineItems(rt.items, 'en-US');
+    expect(grouped[0]).toMatchObject({ kind: 'user', text: 'Check PR #106' });
+
+    const card: AcpSessionCardRecord = {
+      ...makeAcpRecord('acp-patrol'),
+      canvasId: 'canvas-ops',
+      systemPrompt: 'Role: Release Guard.\nAlways verify tests.',
+    };
+    const html = renderToStaticMarkup(
+      React.createElement(
+        I18nProvider,
+        { locale: 'en-US' },
+        React.createElement(AcpSessionCard, {
+          session: card,
+          runtime: rt,
+          isSelected: false,
+          dragPreview: null,
+          resizingPreview: null,
+          onShiftSelectPointerDown: vi.fn(),
+          onDragStart: vi.fn(),
+          onResizeStart: vi.fn(),
+          onOpenFocus: vi.fn(),
+          onDelete: vi.fn(),
+          onSendPrompt: vi.fn(),
+          onCancelTurn: vi.fn(),
+          onRespondPermission: vi.fn(),
+          onRemoveQueuedPrompt: vi.fn(),
+        }),
+      ),
+    );
+    expect(html).toContain('Check PR #106');
+    expect(html).not.toContain('[Pulse Hub Context]');
+    expect(html).not.toContain('[System Prompt]');
+    expect(html).not.toContain('Role: Release Guard');
+
+    const readSnap = buildAcpReadSnapshot({
+      session: card,
+      runtime: rt,
+      canvases: [{ id: 'canvas-ops', name: 'Ops', sortOrder: 1 }],
+      activeCanvasId: 'canvas-ops',
+      locale: 'en-US',
+    });
+    expect(readSnap.messages[0]).toMatchObject({ kind: 'user', text: 'Check PR #106' });
   });
 });

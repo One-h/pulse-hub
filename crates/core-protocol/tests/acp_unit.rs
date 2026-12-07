@@ -1,8 +1,8 @@
 use core_protocol::{
-    build_restored_context_prompt, infer_acp_engine, infer_turn_finished_status,
-    resolve_agent_command_for_engine,
+    build_acp_initial_wire_prompt, build_default_acp_context_prompt, build_restored_context_prompt,
+    infer_acp_engine, infer_turn_finished_status, resolve_agent_command_for_engine,
 };
-use widget_pkg::{AcpSessionStatus, AcpTimelineItem};
+use widget_pkg::{strip_injected_acp_prompt_context, AcpSessionStatus, AcpTimelineItem};
 
 #[test]
 fn infers_waiting_vs_done_from_turn_output() {
@@ -70,4 +70,53 @@ fn restores_context_prompt_from_timeline() {
     assert!(prompt.contains("Find bugs in parser"));
     assert!(prompt.contains("Found off-by-one in line 42."));
     assert!(prompt.contains("Fix it now"));
+}
+
+#[test]
+fn builds_concise_default_context_prompt_within_3_lines_and_merges_system_prompt() {
+    let default_ctx =
+        build_default_acp_context_prompt("canvas-ops\nextra", Some("default"), "acp-1");
+    let lines: Vec<&str> = default_ctx.lines().collect();
+    assert!(
+        lines.len() <= 3,
+        "default context prompt must be <= 3 lines, got {}:\n{default_ctx}",
+        lines.len()
+    );
+    assert!(default_ctx.contains("canvasId: canvas-ops extra"));
+    assert!(default_ctx.contains("activeCanvasId: default"));
+    assert!(default_ctx.contains("sessionId: acp-1"));
+    for tool in [
+        "acp.list",
+        "acp.read",
+        "acp.spawn",
+        "acp.send",
+        "canvas.context",
+        "ui.ask",
+    ] {
+        assert!(
+            default_ctx.contains(tool),
+            "default context missing MCP tool {tool}"
+        );
+    }
+
+    let merged = build_acp_initial_wire_prompt(
+        "canvas-ops",
+        Some("canvas-ops"),
+        "acp-1",
+        Some("  You are a CI monitor.\nReport concise diffs. "),
+        None,
+        "Check failed workflows",
+    );
+    assert!(merged.contains("[Pulse Hub Context]"));
+    assert!(merged.contains("[System Prompt]\nYou are a CI monitor.\nReport concise diffs."));
+    assert!(merged.ends_with("User request: Check failed workflows"));
+    assert_eq!(
+        strip_injected_acp_prompt_context(&merged),
+        "Check failed workflows"
+    );
+
+    let without_sys =
+        build_acp_initial_wire_prompt("canvas-ops", None, "acp-2", Some("   "), None, "Run lint");
+    assert!(!without_sys.contains("[System Prompt]"));
+    assert_eq!(strip_injected_acp_prompt_context(&without_sys), "Run lint");
 }

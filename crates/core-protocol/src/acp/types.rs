@@ -234,11 +234,13 @@ pub struct AcpSessionEvent {
 #[derive(Debug, Clone)]
 pub struct AcpSessionSpec {
     pub session_id: String,
+    pub canvas_id: String,
     pub engine: String,
     pub title: String,
     pub command: Option<String>,
     pub args: Vec<String>,
     pub cwd: String,
+    pub system_prompt: Option<String>,
     pub interactive_permissions: bool,
     pub permission_mode: AcpPermissionMode,
     pub model_id: Option<String>,
@@ -253,11 +255,13 @@ impl Default for AcpSessionSpec {
     fn default() -> Self {
         Self {
             session_id: String::new(),
+            canvas_id: widget_pkg::DEFAULT_CANVAS_ID.to_string(),
             engine: String::new(),
             title: String::new(),
             command: None,
             args: Vec::new(),
             cwd: String::new(),
+            system_prompt: None,
             interactive_permissions: true,
             permission_mode: AcpPermissionMode::Ask,
             model_id: None,
@@ -380,6 +384,7 @@ pub struct AcpSpawnParams {
     pub engine: String,
     pub cwd: String,
     pub initial_prompt: Option<String>,
+    pub system_prompt: Option<String>,
     pub permission_mode: Option<AcpPermissionMode>,
     pub model: Option<String>,
     pub parent_session_id: Option<String>,

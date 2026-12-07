@@ -119,6 +119,12 @@
         }
       ]
     },
+    "systemPrompt": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "timeline": {
       "type": "array",
       "items": {

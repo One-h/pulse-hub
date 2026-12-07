@@ -108,6 +108,11 @@ impl AcpSessionPool {
                 .needs_context_bootstrap
                 .store(false, Ordering::SeqCst);
         }
+        if !used_load || !has_timeline {
+            session.needs_prompt_context.store(true, Ordering::SeqCst);
+        } else {
+            session.needs_prompt_context.store(false, Ordering::SeqCst);
+        }
 
         // Apply previously persisted/chosen model preference if the agent supports it.
         let desired_model = session.model_id.lock().ok().and_then(|g| g.clone());
@@ -635,6 +640,12 @@ impl AcpSessionPool {
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(ToString::to_string);
+        let system_prompt = params
+            .system_prompt
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string);
         let initial_status = if initial_prompt.is_some() {
             AcpSessionStatus::Running
         } else {
@@ -654,6 +665,7 @@ impl AcpSessionPool {
             cwd: params.cwd.clone(),
             remote_session_id: None,
             model: params.model.clone(),
+            system_prompt: system_prompt.clone(),
             parent_session_id: params.parent_session_id.clone(),
             archived: false,
             x,
@@ -684,11 +696,13 @@ impl AcpSessionPool {
         let interactive = acp_permission_mode_is_interactive(perm_mode);
         let session = Arc::new(ManagedAcpSession::new(AcpSessionSpec {
             session_id: session_id.clone(),
+            canvas_id: params.canvas_id.clone(),
             engine: params.engine.clone(),
             title: params.title.clone(),
             command: None,
             args: Vec::new(),
             cwd: params.cwd.clone(),
+            system_prompt,
             interactive_permissions: interactive,
             permission_mode: perm_mode,
             model_id: params.model.clone(),

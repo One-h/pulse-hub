@@ -185,6 +185,7 @@ impl StateStore {
                 timeline_json TEXT NOT NULL DEFAULT '[]',
                 archived_at INTEGER,
                 parent_session_id TEXT,
+                system_prompt TEXT,
                 created_at INTEGER NOT NULL,
                 updated_at INTEGER NOT NULL
             );
@@ -224,6 +225,7 @@ impl StateStore {
                 ("timeline_json", "TEXT NOT NULL DEFAULT '[]'"),
                 ("archived_at", "INTEGER"),
                 ("parent_session_id", "TEXT"),
+                ("system_prompt", "TEXT"),
             ] {
                 if !existing_cols.contains(col_name) {
                     conn.execute(

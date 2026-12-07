@@ -3,15 +3,72 @@ use super::types::{AcpAgentConfig, AcpError, AcpEvent, AcpPromptRunOutput, AcpRu
 use serde_json::Value;
 use std::path::Path;
 use tokio::sync::{broadcast, oneshot};
-use widget_pkg::AcpTimelineItem;
+use widget_pkg::{strip_injected_acp_prompt_context, AcpTimelineItem, DEFAULT_CANVAS_ID};
+
+fn clean_single_line_coord(raw: &str, fallback: &str) -> String {
+    let collapsed = raw.split_whitespace().collect::<Vec<_>>().join(" ");
+    if collapsed.is_empty() {
+        fallback.to_string()
+    } else {
+        collapsed
+    }
+}
+
+/// Build the concise (<= 3 lines) platform default context prefix injected on the first
+/// prompt of an ACP session (and on the first prompt after reset or reopen without `session/load`).
+pub fn build_default_acp_context_prompt(
+    canvas_id: &str,
+    active_canvas_id: Option<&str>,
+    session_id: &str,
+) -> String {
+    let cid = clean_single_line_coord(canvas_id, DEFAULT_CANVAS_ID);
+    let aid = active_canvas_id
+        .map(|s| clean_single_line_coord(s, &cid))
+        .unwrap_or_else(|| cid.clone());
+    let sid = clean_single_line_coord(session_id, "acp-session");
+    format!(
+        "[Pulse Hub Context]\ncanvasId: {cid} | activeCanvasId: {aid} | sessionId: {sid}\nMCP tools: acp.list, acp.read, acp.spawn, acp.send, canvas.context, ui.ask (for canvas/session coordination & user prompts)."
+    )
+}
+
+/// Merge the <= 3-line platform default context prefix, optional persisted `systemPrompt`,
+/// optional restored timeline context, and the current user prompt for wire delivery.
+pub fn build_acp_initial_wire_prompt(
+    canvas_id: &str,
+    active_canvas_id: Option<&str>,
+    session_id: &str,
+    system_prompt: Option<&str>,
+    prior_timeline: Option<&[AcpTimelineItem]>,
+    user_prompt: &str,
+) -> String {
+    let clean_user = user_prompt.trim();
+    let mut sections = vec![build_default_acp_context_prompt(
+        canvas_id,
+        active_canvas_id,
+        session_id,
+    )];
+    if let Some(sp) = system_prompt.map(str::trim).filter(|s| !s.is_empty()) {
+        sections.push(format!("[System Prompt]\n{sp}"));
+    }
+    if let Some(tl) = prior_timeline.filter(|items| !items.is_empty()) {
+        let resumed = build_restored_context_prompt(tl, clean_user);
+        if resumed != clean_user {
+            sections.push(resumed);
+            return sections.join("\n\n");
+        }
+    }
+    sections.push(format!("User request: {clean_user}"));
+    sections.join("\n\n")
+}
 
 pub fn build_restored_context_prompt(timeline: &[AcpTimelineItem], user_prompt: &str) -> String {
     let entries: Vec<String> = timeline
         .iter()
         .filter_map(|item| match item {
             AcpTimelineItem::User { text, .. } => {
-                let clean = text.trim();
-                (!clean.is_empty()).then(|| format!("User: {clean}"))
+                let clean = strip_injected_acp_prompt_context(text);
+                let trimmed = clean.trim();
+                (!trimmed.is_empty()).then(|| format!("User: {trimmed}"))
             }
             AcpTimelineItem::Assistant { text, .. } => {
                 let clean = text.trim();
