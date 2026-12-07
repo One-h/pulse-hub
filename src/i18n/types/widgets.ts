@@ -4,6 +4,7 @@ export interface WidgetsLocaleMessages {
     netWhitelistPrefix: (hosts: string) => string;
     zeroPerms: string;
     allCategory: (count: number) => string;
+    categories: Record<'all' | 'dev' | 'monitoring' | 'productivity', string>;
     allInstalled: string;
     installAll: (count: number) => string;
     addingBusy: string;

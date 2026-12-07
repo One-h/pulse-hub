@@ -1,5 +1,6 @@
 {
-  "order": 11,
+  "order": 16,
+  "category": "productivity",
   "title": "速记便签本",
   "description": "随手记录灵感与待办，支持分段查看与复制。",
   "permissionSummary": "纯本地运行，无需联网权限",

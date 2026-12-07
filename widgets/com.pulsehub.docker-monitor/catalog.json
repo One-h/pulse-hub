@@ -1,0 +1,41 @@
+{
+  "order": 6,
+  "category": "dev",
+  "title": "Docker 容器",
+  "description": "一览本地容器运行状态、镜像与端口映射，异常自动提醒。",
+  "permissionSummary": "仅只读查看本机 Docker 容器状态",
+  "sourceSummary": "local_command (docker) + notificationPresets + ai_prompt",
+  "tokenNotes": "Rich Block Schema 消费 --ph-* Tokens 与容器健康状态色，静止 0 FPS",
+  "highlights": [
+    "镜像与端口映射",
+    "异常退出提醒",
+    "AI 排查日志"
+  ],
+  "i18n": {
+    "zh-CN": {
+      "title": "Docker 容器",
+      "description": "一览本地容器运行状态、镜像与端口映射，异常自动提醒。",
+      "permissionSummary": "仅只读查看本机 Docker 容器状态",
+      "sourceSummary": "本地命令 local_command (docker) + 异常退出提醒 + AI 诊断",
+      "tokenNotes": "Rich Block Schema 消费 --ph-* Tokens 与容器健康状态色，静止 0 FPS",
+      "highlights": [
+        "镜像与端口映射",
+        "异常退出提醒",
+        "AI 排查日志"
+      ]
+    },
+    "en-US": {
+      "title": "Docker Containers",
+      "description": "Track local containers, images, ports, and exits.",
+      "permissionSummary": "Read-only local Docker status check",
+      "sourceSummary": "local_command (docker) + notificationPresets + ai_prompt",
+      "tokenNotes": "Rich Block Schema consuming --ph-* tokens and semantic container states at 0 FPS",
+      "highlights": [
+        "Ports & Images",
+        "Exit Alerts",
+        "AI Log Triage"
+      ]
+    }
+  },
+  "starter": false
+}

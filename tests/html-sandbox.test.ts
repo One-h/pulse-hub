@@ -163,8 +163,8 @@ describe('L1/L2: html-sandbox Contract, Strict CSP, Pool & Bridge Protocol', () 
   it('renders HtmlSandboxCard iframe strictly with sandbox="allow-scripts" and no unsafe flags', () => {
     const markup = renderToStaticMarkup(
       React.createElement(HtmlSandboxCard, {
-        widgetId: 'com.pulsehub.sprint-planner',
-        title: 'Sprint 日程微应用',
+        widgetId: 'com.pulsehub.action-deck',
+        title: '快捷指令台',
         html: '<div>Hello Sandbox</div>',
         width: 360,
         height: 260,

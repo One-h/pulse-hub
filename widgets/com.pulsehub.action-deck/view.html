@@ -1,0 +1,541 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <style>
+    :root { color-scheme: dark light; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    [hidden] { display: none !important; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--card-bg, var(--ph-surface));
+      color: var(--ph-text-primary);
+      font-family: var(--ph-font-sans);
+      font-size: 12px;
+    }
+    .deck-root {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      padding: 10px 12px;
+      gap: 8px;
+      background: var(--card-bg, var(--ph-surface));
+    }
+    .deck-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .deck-badge {
+      font-family: var(--ph-font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--ph-accent-soft);
+      color: var(--card-accent, var(--ph-accent));
+      border: 1px solid color-mix(in srgb, var(--card-accent, var(--ph-accent)) 38%, transparent);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .deck-head-btns {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .mini-btn {
+      border: 1px solid var(--ph-border-strong);
+      background: var(--ph-surface-elevated);
+      color: var(--ph-text-primary);
+      font-family: var(--ph-font-sans);
+      font-size: 10px;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 7px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: border-color 120ms ease, background-color 120ms ease;
+    }
+    .mini-btn:hover {
+      border-color: var(--card-accent, var(--ph-accent));
+      background: var(--ph-accent-soft);
+    }
+    .deck-grid {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 7px;
+      align-content: start;
+    }
+    .deck-grid.cols-3 {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .tile {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 4px;
+      min-height: 64px;
+      padding: 9px 10px;
+      border-radius: 9px;
+      border: 1px solid var(--ph-border);
+      background: var(--ph-surface-elevated);
+      color: var(--ph-text-primary);
+      text-align: left;
+      cursor: pointer;
+      transition: border-color 120ms ease, transform 100ms ease, background-color 120ms ease;
+    }
+    .tile:hover {
+      border-color: var(--card-accent, var(--ph-accent));
+      background: color-mix(in srgb, var(--ph-accent-soft) 55%, var(--ph-surface-elevated));
+    }
+    .tile:active {
+      transform: translateY(1px);
+    }
+    .tile-top {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+    }
+    .tile-tag {
+      font-family: var(--ph-font-mono);
+      font-size: 9px;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 999px;
+      background: var(--ph-accent-soft);
+      color: var(--card-accent, var(--ph-accent));
+    }
+    .tile-tag.webhook {
+      background: color-mix(in srgb, var(--ph-success, #34d399) 18%, transparent);
+      color: var(--ph-success, #34d399);
+    }
+    .tile-tag.bus {
+      background: color-mix(in srgb, var(--ph-warning, #fbbf24) 18%, transparent);
+      color: var(--ph-warning, #fbbf24);
+    }
+    .tile-del {
+      border: 0;
+      background: transparent;
+      color: var(--ph-text-muted);
+      font-size: 11px;
+      cursor: pointer;
+      padding: 0 3px;
+      line-height: 1;
+    }
+    .tile-del:hover {
+      color: var(--ph-danger, #fb7185);
+    }
+    .tile-title {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--ph-text-primary);
+      line-height: 1.25;
+      word-break: break-word;
+    }
+    .tile-sub {
+      font-size: 10px;
+      color: var(--ph-text-secondary);
+      line-height: 1.25;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+    }
+    .add-form {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      padding: 8px;
+      border-radius: 9px;
+      background: var(--ph-surface-elevated);
+      border: 1px solid var(--ph-border-strong);
+    }
+    .add-row {
+      display: flex;
+      gap: 5px;
+    }
+    .input {
+      flex: 1;
+      min-width: 0;
+      padding: 5px 7px;
+      border-radius: 6px;
+      border: 1px solid var(--ph-border);
+      background: var(--ph-surface);
+      color: var(--ph-text-primary);
+      font-family: var(--ph-font-sans);
+      font-size: 11px;
+      outline: none;
+    }
+    .input:focus {
+      border-color: var(--card-accent, var(--ph-accent));
+    }
+    .deck-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-family: var(--ph-font-mono);
+      font-size: 10px;
+      color: var(--ph-text-muted);
+    }
+    .status-line {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: var(--ph-text-secondary);
+    }
+    .status-line.ok {
+      color: var(--ph-success, #34d399);
+    }
+  </style>
+</head>
+<body>
+  <div class="deck-root" id="deckRoot">
+    <header class="deck-head">
+      <span class="deck-badge" id="deckBadge">ACTION DECK</span>
+      <div class="deck-head-btns">
+        <button type="button" class="mini-btn" id="toggleEditBtn">+ 新增</button>
+      </div>
+    </header>
+
+    <div class="add-form" id="addForm" hidden>
+      <div class="add-row">
+        <input type="text" class="input" id="newTitleInput" maxlength="28" placeholder="按钮名称" />
+        <select class="input" id="newKindSelect" style="flex: 0 0 92px;">
+          <option value="ai">AI 指令</option>
+          <option value="webhook">本地探针</option>
+          <option value="bus">卡片联动</option>
+        </select>
+      </div>
+      <div class="add-row">
+        <input type="text" class="input" id="newInstrInput" maxlength="240" placeholder="输入 AI 指令内容或备注" />
+        <button type="button" class="mini-btn" id="saveTileBtn">保存</button>
+      </div>
+    </div>
+
+    <main class="deck-grid" id="deckGrid" role="list"></main>
+
+    <footer class="deck-footer">
+      <span class="status-line" id="statusLine">点击按键一键执行</span>
+      <span id="countLabel">4</span>
+    </footer>
+  </div>
+
+  <script>
+    (() => {
+      const api = window.pulseHub;
+      let locale = (api && typeof api.getLocale === 'function' ? api.getLocale() : 'en-US') || 'en-US';
+      let isZh = locale.toLowerCase().startsWith('zh');
+      let currentState = {};
+      let editOpen = false;
+
+      const rootEl = document.getElementById('deckRoot');
+      const badgeEl = document.getElementById('deckBadge');
+      const gridEl = document.getElementById('deckGrid');
+      const toggleEditBtn = document.getElementById('toggleEditBtn');
+      const addForm = document.getElementById('addForm');
+      const newTitleInput = document.getElementById('newTitleInput');
+      const newKindSelect = document.getElementById('newKindSelect');
+      const newInstrInput = document.getElementById('newInstrInput');
+      const saveTileBtn = document.getElementById('saveTileBtn');
+      const statusLine = document.getElementById('statusLine');
+      const countLabel = document.getElementById('countLabel');
+
+      function copy() {
+        return isZh
+          ? {
+              defaultBadge: '快捷指令台',
+              addBtn: editOpen ? '收起' : '+ 自定义',
+              titlePlaceholder: '按钮名称（如：查今日报错）',
+              instrPlaceholder: '输入要发送给 AI 的指令内容',
+              save: '添加',
+              optAi: 'AI 指令',
+              optWebhook: '本地探针',
+              optBus: '卡片联动',
+              idleStatus: '点击按钮一键触发',
+              triggered: (t) => '已触发：' + t,
+              count: (n) => n + ' 个按键',
+              aiTag: 'AI',
+              webhookTag: '探针',
+              busTag: '联动',
+              delAria: '删除按键',
+            }
+          : {
+              defaultBadge: 'ACTION DECK',
+              addBtn: editOpen ? 'Close' : '+ Add Tile',
+              titlePlaceholder: 'Button label (e.g. Triage Errors)',
+              instrPlaceholder: 'Prompt instruction for AI or note',
+              save: 'Add',
+              optAi: 'AI Prompt',
+              optWebhook: 'Local Probe',
+              optBus: 'Card Sync',
+              idleStatus: 'Click any tile to run',
+              triggered: (t) => 'Triggered: ' + t,
+              count: (n) => n + ' tiles',
+              aiTag: 'AI',
+              webhookTag: 'HTTP',
+              busTag: 'SYNC',
+              delAria: 'Remove tile',
+            };
+      }
+
+      function defaultTiles() {
+        return isZh
+          ? [
+              {
+                id: 'btn-daily-summary',
+                title: '今日工作复盘',
+                subtitle: 'AI 汇总代码与进展',
+                kind: 'ai',
+                actionId: 'ai_quick_prompt',
+                instruction: '请结合当前工作区状态，用 3–5 条要点总结今日已完成进展、待处理阻塞与下一步计划。',
+              },
+              {
+                id: 'btn-code-review',
+                title: '自检待提交改动',
+                subtitle: 'AI 查漏与测试建议',
+                kind: 'ai',
+                actionId: 'ai_quick_prompt',
+                instruction: '请审查当前工作区改动，重点指出潜在边界 bug、类型安全隐患与缺失的回归测试用例。',
+              },
+              {
+                id: 'btn-release-notes',
+                title: '生成发版说明',
+                subtitle: 'AI 提炼变更清单',
+                kind: 'ai',
+                actionId: 'ai_quick_prompt',
+                instruction: '请整理最近的提交记录，按「新增功能 / 问题修复 / 体验优化」生成简洁的发版说明。',
+              },
+              {
+                id: 'btn-ping-local',
+                title: '本地服务探活',
+                subtitle: '检查本地接口状态',
+                kind: 'webhook',
+                actionId: 'ping_local_service',
+                instruction: '',
+              },
+            ]
+          : [
+              {
+                id: 'btn-daily-summary',
+                title: 'Daily Recap',
+                subtitle: 'AI progress digest',
+                kind: 'ai',
+                actionId: 'ai_quick_prompt',
+                instruction: 'Summarize today’s completed work, active blockers, and next steps in 3–5 concise bullets.',
+              },
+              {
+                id: 'btn-code-review',
+                title: 'Pre-Commit Check',
+                subtitle: 'AI diff & test review',
+                kind: 'ai',
+                actionId: 'ai_quick_prompt',
+                instruction: 'Review current workspace changes for edge-case bugs, type safety risks, and missing tests.',
+              },
+              {
+                id: 'btn-release-notes',
+                title: 'Draft Changelog',
+                subtitle: 'AI release notes',
+                kind: 'ai',
+                actionId: 'ai_quick_prompt',
+                instruction: 'Organize recent commits into concise release notes grouped by Features, Fixes, and Improvements.',
+              },
+              {
+                id: 'btn-ping-local',
+                title: 'Ping Local API',
+                subtitle: 'Check local health',
+                kind: 'webhook',
+                actionId: 'ping_local_service',
+                instruction: '',
+              },
+            ];
+      }
+
+      function activeTiles() {
+        if (Array.isArray(currentState.buttons) && currentState.buttons.length > 0) {
+          return currentState.buttons;
+        }
+        return defaultTiles();
+      }
+
+      function applyOverrides() {
+        if (currentState.overrideBg) {
+          rootEl.style.setProperty('--card-bg', currentState.overrideBg);
+          document.body.style.setProperty('--card-bg', currentState.overrideBg);
+        } else {
+          rootEl.style.removeProperty('--card-bg');
+          document.body.style.removeProperty('--card-bg');
+        }
+        if (currentState.overrideAccent) {
+          rootEl.style.setProperty('--card-accent', currentState.overrideAccent);
+        } else {
+          rootEl.style.removeProperty('--card-accent');
+        }
+      }
+
+      function persistTiles(nextTiles) {
+        currentState = { ...currentState, buttons: nextTiles, customized: true };
+        if (api && typeof api.updateState === 'function') {
+          api.updateState({ buttons: nextTiles, customized: true }, true);
+        }
+        render();
+      }
+
+      function triggerTile(tile) {
+        const c = copy();
+        statusLine.textContent = c.triggered(tile.title);
+        statusLine.classList.add('ok');
+        if (api && typeof api.triggerAction === 'function') {
+          api.triggerAction(tile.actionId || 'ai_quick_prompt', {
+            id: tile.id,
+            title: tile.title,
+            instruction: tile.instruction || tile.title,
+          });
+        }
+      }
+
+      function render() {
+        applyOverrides();
+        const c = copy();
+        const tiles = activeTiles();
+
+        badgeEl.textContent =
+          typeof currentState.deckTitle === 'string' && currentState.deckTitle.trim()
+            ? currentState.deckTitle.trim()
+            : c.defaultBadge;
+        toggleEditBtn.textContent = c.addBtn;
+        newTitleInput.placeholder = c.titlePlaceholder;
+        newInstrInput.placeholder = c.instrPlaceholder;
+        saveTileBtn.textContent = c.save;
+        newKindSelect.options[0].textContent = c.optAi;
+        newKindSelect.options[1].textContent = c.optWebhook;
+        newKindSelect.options[2].textContent = c.optBus;
+        addForm.hidden = !editOpen;
+
+        gridEl.classList.toggle('cols-3', currentState.columns === 3);
+        gridEl.textContent = '';
+
+        tiles.forEach((tile) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'tile';
+          btn.setAttribute('data-tile-id', tile.id);
+
+          const top = document.createElement('div');
+          top.className = 'tile-top';
+
+          const tag = document.createElement('span');
+          tag.className = 'tile-tag ' + (tile.kind === 'webhook' ? 'webhook' : tile.kind === 'bus' ? 'bus' : 'ai');
+          tag.textContent =
+            tile.kind === 'webhook' ? c.webhookTag : tile.kind === 'bus' ? c.busTag : c.aiTag;
+          top.appendChild(tag);
+
+          if (editOpen && tiles.length > 1) {
+            const del = document.createElement('span');
+            del.className = 'tile-del';
+            del.textContent = '×';
+            del.setAttribute('aria-label', c.delAria);
+            del.addEventListener('click', (ev) => {
+              ev.stopPropagation();
+              persistTiles(tiles.filter((t) => t.id !== tile.id));
+            });
+            top.appendChild(del);
+          }
+
+          const title = document.createElement('div');
+          title.className = 'tile-title';
+          title.textContent = tile.title;
+
+          const sub = document.createElement('div');
+          sub.className = 'tile-sub';
+          sub.textContent = tile.subtitle || tile.instruction || '';
+
+          btn.appendChild(top);
+          btn.appendChild(title);
+          if (sub.textContent) btn.appendChild(sub);
+
+          btn.addEventListener('click', () => triggerTile(tile));
+          gridEl.appendChild(btn);
+        });
+
+        countLabel.textContent = c.count(tiles.length);
+        if (!statusLine.classList.contains('ok')) {
+          statusLine.textContent = currentState.lastTriggerLabel
+            ? c.triggered(currentState.lastTriggerLabel)
+            : c.idleStatus;
+        }
+      }
+
+      toggleEditBtn.addEventListener('click', () => {
+        editOpen = !editOpen;
+        render();
+        if (editOpen) newTitleInput.focus();
+      });
+
+      saveTileBtn.addEventListener('click', () => {
+        const title = newTitleInput.value.trim();
+        if (!title) return;
+        const kind = newKindSelect.value;
+        const instruction = newInstrInput.value.trim();
+        const actionId =
+          kind === 'webhook'
+            ? 'ping_local_service'
+            : kind === 'bus'
+              ? 'emit_deck_event'
+              : 'ai_quick_prompt';
+        const next = activeTiles().concat([
+          {
+            id: 'custom-' + Date.now(),
+            title,
+            subtitle: instruction || (kind === 'ai' ? title : ''),
+            kind,
+            actionId,
+            instruction: instruction || title,
+          },
+        ]).slice(0, 9);
+        newTitleInput.value = '';
+        newInstrInput.value = '';
+        editOpen = false;
+        persistTiles(next);
+      });
+
+      if (api) {
+        if (typeof api.onState === 'function') {
+          api.onState((st) => {
+            if (st && typeof st === 'object') {
+              currentState = st;
+              render();
+            }
+          });
+        }
+        if (typeof api.onLocale === 'function') {
+          api.onLocale((nextLocale) => {
+            locale = String(nextLocale || 'en-US');
+            isZh = locale.toLowerCase().startsWith('zh');
+            statusLine.classList.remove('ok');
+            render();
+          });
+        }
+        if (typeof api.getState === 'function') {
+          const initial = api.getState();
+          if (initial && typeof initial === 'object') currentState = initial;
+        }
+      }
+
+      render();
+    })();
+  </script>
+</body>
+</html>

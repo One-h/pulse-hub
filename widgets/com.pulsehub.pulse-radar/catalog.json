@@ -1,5 +1,6 @@
 {
-  "order": 1,
+  "order": 10,
+  "category": "monitoring",
   "title": "CPU 脉冲雷达",
   "description": "实时查看 CPU 占用趋势与高负载波动。",
   "permissionSummary": "仅读取本机 CPU 占用率",

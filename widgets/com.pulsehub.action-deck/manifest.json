@@ -1,0 +1,126 @@
+{
+  "schemaVersion": "1.0",
+  "id": "com.pulsehub.action-deck",
+  "name": "Quick Action Deck",
+  "version": "0.1.0",
+  "author": "pulse-hub",
+  "renderer": "html-sandbox",
+  "defaultSize": { "w": 380, "h": 280 },
+  "topics": ["deck.trigger", "deck.ai.result"],
+  "sources": [],
+  "permissions": {
+    "network": ["127.0.0.1:4820"],
+    "commands": []
+  },
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "deckTitle": {
+        "type": "string",
+        "title": "启动台标题",
+        "description": "自定义顶部徽章名称（留空使用默认名称）",
+        "default": ""
+      },
+      "columns": {
+        "type": "integer",
+        "title": "按钮列数",
+        "description": "按钮矩阵每行展示的快捷按键数量（2 或 3）",
+        "default": 2,
+        "minimum": 2,
+        "maximum": 3
+      },
+      "webhookPath": {
+        "type": "string",
+        "title": "本地接口路径",
+        "description": "点击本地服务探针按钮时请求的相对路径",
+        "placeholder": "api/v1/health",
+        "default": "api/v1/health"
+      },
+      "overrideBg": { "type": "string", "format": "color", "title": "背景色覆盖" },
+      "overrideAccent": { "type": "string", "format": "color", "title": "强调色覆盖" }
+    }
+  },
+  "actions": [
+    {
+      "id": "ai_quick_prompt",
+      "label": "运行快捷指令",
+      "kind": "ai_prompt",
+      "promptTemplate": "你在工作目录 {{cwd}} 中运行。请执行快捷启动台触发的任务：\n任务名称：{{payload.title}}\n任务指令：{{payload.instruction}}\n\n卡片上下文：\n{{toContext}}\n\n请用清晰简洁的 Markdown 格式输出结果。",
+      "resultTopic": "deck.ai.result",
+      "resultTarget": "state.lastAiOutput",
+      "requiresConfirm": false
+    },
+    {
+      "id": "ping_local_service",
+      "label": "检测本地服务",
+      "type": "http_webhook",
+      "url": "http://127.0.0.1:4820/{{config:webhookPath}}",
+      "method": "GET",
+      "requiresConfirm": false
+    },
+    {
+      "id": "emit_deck_event",
+      "label": "广播快捷事件",
+      "type": "bus_publish",
+      "topic": "deck.trigger",
+      "requiresConfirm": false,
+      "body": { "source": "action-deck" }
+    }
+  ],
+  "i18n": {
+    "zh-CN": {
+      "name": "快捷指令台",
+      "description": "可配置按钮矩阵，一键触发常用 AI 提示词、本地接口检查或卡片联动操作。",
+      "actions": {
+        "ai_quick_prompt": "运行快捷指令",
+        "ping_local_service": "检测本地服务",
+        "emit_deck_event": "广播快捷事件"
+      },
+      "configSchema": {
+        "deckTitle": {
+          "label": "启动台标题",
+          "description": "自定义顶部徽章名称（留空使用默认名称）",
+          "placeholder": "快捷指令台"
+        },
+        "columns": {
+          "label": "按钮列数",
+          "description": "按钮矩阵每行展示的快捷按键数量（2 或 3）"
+        },
+        "webhookPath": {
+          "label": "本地接口路径",
+          "description": "点击本地服务探针按钮时请求的相对路径",
+          "placeholder": "api/v1/health"
+        },
+        "overrideBg": { "label": "背景色覆盖" },
+        "overrideAccent": { "label": "强调色覆盖" }
+      }
+    },
+    "en-US": {
+      "name": "Quick Action Deck",
+      "description": "Configurable button matrix to launch frequent AI prompts, local probes, and card syncs in one click.",
+      "actions": {
+        "ai_quick_prompt": "Run Quick Prompt",
+        "ping_local_service": "Ping Local Service",
+        "emit_deck_event": "Broadcast Sync Event"
+      },
+      "configSchema": {
+        "deckTitle": {
+          "label": "Deck Title",
+          "description": "Custom header badge label (leave blank for default)",
+          "placeholder": "ACTION DECK"
+        },
+        "columns": {
+          "label": "Grid Columns",
+          "description": "Number of buttons per row (2 or 3)"
+        },
+        "webhookPath": {
+          "label": "Local Webhook Path",
+          "description": "Relative path called by the local service check button",
+          "placeholder": "api/v1/health"
+        },
+        "overrideBg": { "label": "Background Color Override" },
+        "overrideAccent": { "label": "Accent Color Override" }
+      }
+    }
+  }
+}

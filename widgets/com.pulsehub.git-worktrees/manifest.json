@@ -1,0 +1,121 @@
+{
+  "schemaVersion": "1.0",
+  "id": "com.pulsehub.git-worktrees",
+  "name": "Git Worktrees",
+  "version": "0.1.0",
+  "author": "pulse-hub",
+  "renderer": "schema",
+  "defaultSize": { "w": 390, "h": 270 },
+  "topics": ["dev.git.worktrees", "dev.git.worktrees.ai"],
+  "sources": [
+    {
+      "id": "git-worktree-list",
+      "type": "local_command",
+      "intervalSec": "{{config:pollIntervalSec}}",
+      "topic": "dev.git.worktrees",
+      "command": "git",
+      "args": ["-C", "{{config:repoPath}}", "worktree", "list", "--porcelain"],
+      "timeoutSec": 10
+    }
+  ],
+  "permissions": {
+    "network": [],
+    "commands": ["git"]
+  },
+  "configSchema": {
+    "type": "object",
+    "required": ["repoPath"],
+    "properties": {
+      "repoPath": {
+        "type": "string",
+        "title": "本地仓库路径",
+        "description": "要检查 worktree 的 Git 仓库路径（`.` 表示当前目录）",
+        "default": "."
+      },
+      "maxRows": {
+        "type": "integer",
+        "title": "最多显示条数",
+        "description": "表格中最多展示的 worktree 数量",
+        "default": 8,
+        "minimum": 3,
+        "maximum": 20
+      },
+      "pollIntervalSec": {
+        "type": "integer",
+        "title": "刷新周期 (秒)",
+        "description": "自动同步 worktree 与分支列表的时间间隔",
+        "default": 30,
+        "minimum": 5,
+        "maximum": 600
+      },
+      "overrideBg": { "type": "string", "format": "color", "title": "背景色覆盖" },
+      "overrideAccent": { "type": "string", "format": "color", "title": "强调色覆盖" },
+      "overrideBorder": { "type": "string", "format": "color", "title": "边框色覆盖" },
+      "overrideText": { "type": "string", "format": "color", "title": "文字色覆盖" }
+    }
+  },
+  "actions": [
+    {
+      "id": "review_worktrees",
+      "label": "梳理待清理分支",
+      "kind": "ai_prompt",
+      "promptTemplate": "你在工作目录 {{cwd}} 中运行。请结合当前仓库的 Git Worktree 总览上下文：\n{{toContext}}\n\n请帮我梳理：\n1. 哪些 worktree 处于游离 HEAD、可清理（prunable）或已合并状态\n2. 建议优先清理的 worktree 与对应安全命令（仅给出建议命令，不要擅自删除未确认分支）",
+      "cwd": "{{config:repoPath}}",
+      "resultTopic": "dev.git.worktrees.ai",
+      "resultTarget": "state.aiAdvice",
+      "requiresConfirm": false
+    }
+  ],
+  "i18n": {
+    "zh-CN": {
+      "name": "Git Worktree 总览",
+      "description": "一览仓库下全部 worktree 路径、分支与游离状态，辅助识别待清理分支。",
+      "actions": {
+        "review_worktrees": "梳理待清理分支"
+      },
+      "configSchema": {
+        "repoPath": {
+          "label": "本地仓库路径",
+          "description": "要检查 worktree 的 Git 仓库路径（`.` 表示当前目录）"
+        },
+        "maxRows": {
+          "label": "最多显示条数",
+          "description": "表格中最多展示的 worktree 数量"
+        },
+        "pollIntervalSec": {
+          "label": "刷新周期 (秒)",
+          "description": "自动同步 worktree 与分支列表的时间间隔"
+        },
+        "overrideBg": { "label": "背景色覆盖" },
+        "overrideAccent": { "label": "强调色覆盖" },
+        "overrideBorder": { "label": "边框色覆盖" },
+        "overrideText": { "label": "文字色覆盖" }
+      }
+    },
+    "en-US": {
+      "name": "Git Worktrees",
+      "description": "Lists all active worktree directories, branches, and prunable states to spot stale branches.",
+      "actions": {
+        "review_worktrees": "Audit Stale Worktrees"
+      },
+      "configSchema": {
+        "repoPath": {
+          "label": "Repository Path",
+          "description": "Local Git repository path to inspect (`.` uses current workspace)"
+        },
+        "maxRows": {
+          "label": "Max Visible Rows",
+          "description": "Maximum number of worktrees displayed in the table"
+        },
+        "pollIntervalSec": {
+          "label": "Refresh Interval (sec)",
+          "description": "Auto-refresh interval for worktree listing"
+        },
+        "overrideBg": { "label": "Background Color Override" },
+        "overrideAccent": { "label": "Accent Color Override" },
+        "overrideBorder": { "label": "Border Color Override" },
+        "overrideText": { "label": "Text Color Override" }
+      }
+    }
+  }
+}

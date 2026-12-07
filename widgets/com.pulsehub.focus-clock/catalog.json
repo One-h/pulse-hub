@@ -1,5 +1,6 @@
 {
-  "order": 3,
+  "order": 18,
+  "category": "productivity",
   "title": "专注番茄钟",
   "description": "高对比专注计时表盘，切换专注与休息一目了然。",
   "permissionSummary": "纯本地运行，无需联网权限",

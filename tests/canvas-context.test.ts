@@ -60,7 +60,7 @@ function readBuiltinWidget(id: string): { manifest: WidgetManifest; logicJs: str
 }
 
 describe('canvas_context toContext hooks & AI sharing UI', () => {
-  it('runs toContext(state, config) in isolated Worker for mini-kanban, quick-scratchpad, sprint-planner, git-status, and agent-radar', async () => {
+  it('runs toContext(state, config) in isolated Worker for mini-kanban, quick-scratchpad, action-deck, git-status, and agent-radar', async () => {
     const kanban = readBuiltinWidget('com.pulsehub.mini-kanban');
     const kanbanRes = await runToContextInNodeWorker(
       kanban.logicJs,
@@ -104,32 +104,25 @@ describe('canvas_context toContext hooks & AI sharing UI', () => {
     expect((scratchRes.context as { activeNote: { title: string } }).activeNote.title).toBe('Note 2');
     expect((scratchRes.context as Record<string, unknown>).overrideBg).toBeUndefined();
 
-    const planner = readBuiltinWidget('com.pulsehub.sprint-planner');
-    const plannerRes = await runToContextInNodeWorker(
-      planner.logicJs,
+    const deck = readBuiltinWidget('com.pulsehub.action-deck');
+    const deckRes = await runToContextInNodeWorker(
+      deck.logicJs,
       {
-        sprintLabel: 'SPRINT W50',
-        selectedDay: 6,
-        focusLabel: 'Deep Work',
-        pulseStatus: 'cpu 28%',
-        tasksByDay: {
-          '6': [
-            { id: 'a', text: 'Done task', done: true },
-            { id: 'b', text: 'Open task', done: false },
-          ],
-        },
+        deckTitle: 'OPS DECK',
+        lastTriggerLabel: 'Daily Recap',
+        buttons: [
+          { id: 'b1', title: 'Daily Recap', kind: 'ai', actionId: 'ai_quick_prompt' },
+          { id: 'b2', title: 'Ping API', kind: 'webhook', actionId: 'ping_local_service' },
+        ],
       },
-      {},
+      { columns: 2 },
     );
-    expect(plannerRes.hasToContext).toBe(true);
-    expect(plannerRes.context).toMatchObject({
-      sprintLabel: 'SPRINT W50',
-      selectedDay: 6,
-      progress: { total: 2, done: 1, remaining: 1 },
-      selectedDayTasks: [
-        { id: 'a', text: 'Done task', done: true },
-        { id: 'b', text: 'Open task', done: false },
-      ],
+    expect(deckRes.hasToContext).toBe(true);
+    expect(deckRes.context).toMatchObject({
+      deckTitle: 'OPS DECK',
+      columns: 2,
+      buttonCount: 2,
+      lastTriggerLabel: 'Daily Recap',
     });
 
     const git = readBuiltinWidget('com.pulsehub.git-status');

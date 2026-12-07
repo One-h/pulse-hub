@@ -4,7 +4,7 @@ import { withHeadlessPage, withViteTestServer } from '../helpers/headlessChrome'
 
 describe('L3: Browser E2E One-Click Card AI Actions, Streaming, Cancel & Backfill (Issue #85)', () => {
   browserIt(
-    'installs git-status, quick-scratchpad, and daily-briefing, supports streaming/cancel, copy, and result backfill/adopt with 0 console errors',
+    'installs git-status, quick-scratchpad, and github-dev-watcher, supports streaming/cancel, copy, and result backfill/adopt with 0 console errors',
     async () => {
       await withViteTestServer(async (baseUrl) => {
         await withHeadlessPage(
@@ -141,27 +141,27 @@ describe('L3: Browser E2E One-Click Card AI Actions, Streaming, Cancel & Backfil
             );
             expect(gitPanelGone).toBe(true);
 
-            // 5. Trigger on daily-briefing -> adopt -> verify "AI 站会" tab appears & activates
+            // 5. Trigger on github-dev-watcher -> adopt -> verify "AI 巡检" tab appears & activates
             await page.evalJson(`(() => {
-              const btn = document.querySelector('[data-testid="widget-action-com.pulsehub.daily-briefing-generate_standup"]');
-              if (!btn) throw new Error('missing daily-briefing AI button');
+              const btn = document.querySelector('[data-testid="widget-action-com.pulsehub.github-dev-watcher-review_latest_pr"]');
+              if (!btn) throw new Error('missing github-dev-watcher AI button');
               btn.click();
               return true;
             })()`);
             await new Promise((r) => setTimeout(r, 450));
 
             await page.evalJson(`(() => {
-              document.querySelector('[data-testid="card-ai-adopt-com.pulsehub.daily-briefing"]')?.click();
+              document.querySelector('[data-testid="card-ai-adopt-com.pulsehub.github-dev-watcher"]')?.click();
               return true;
             })()`);
             await new Promise((r) => setTimeout(r, 250));
 
-            const briefingActiveTab = await page.evalJson<string | null>(`(() => {
-              const frame = document.querySelector('[data-widget-id="com.pulsehub.daily-briefing"]');
+            const watcherActiveTab = await page.evalJson<string | null>(`(() => {
+              const frame = document.querySelector('[data-widget-id="com.pulsehub.github-dev-watcher"]');
               const active = frame?.querySelector('[role="tab"][aria-selected="true"]');
               return active?.textContent ?? null;
             })()`);
-            expect(briefingActiveTab).toMatch(/AI 站会|AI Standup/);
+            expect(watcherActiveTab).toMatch(/AI 巡检|AI Review/);
 
             // 6. Trigger on quick-scratchpad -> adopt -> verify panel closes and no runtime errors
             await page.evalJson(`(() => {

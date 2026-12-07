@@ -6,6 +6,12 @@ export const zhCNWidgets: WidgetsLocaleMessages = {
     netWhitelistPrefix: (hosts) => `🌐 网络白名单：${hosts}`,
     zeroPerms: '🔒 零网络 / 零命令权限（纯本地沙箱）',
     allCategory: (count) => `全部 (${count})`,
+    categories: {
+      all: '全部',
+      dev: '开发与调试',
+      monitoring: '监控与告警',
+      productivity: '效率工具',
+    },
     allInstalled: '全部示例已添加',
     installAll: (count) => `一键安装全部 (${count})`,
     addingBusy: '添加中…',

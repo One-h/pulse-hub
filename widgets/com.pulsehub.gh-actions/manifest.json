@@ -1,0 +1,193 @@
+{
+  "schemaVersion": "1.0",
+  "id": "com.pulsehub.gh-actions",
+  "name": "GitHub Actions",
+  "version": "0.1.0",
+  "author": "pulse-hub",
+  "renderer": "schema",
+  "defaultSize": { "w": 390, "h": 290 },
+  "topics": ["dev.gh.actions", "dev.gh.actions.ai"],
+  "sources": [
+    {
+      "id": "gh-run-list",
+      "type": "local_command",
+      "intervalSec": "{{config:pollIntervalSec}}",
+      "topic": "dev.gh.actions",
+      "command": "gh",
+      "args": [
+        "run",
+        "list",
+        "--repo",
+        "{{config:repoSlug}}",
+        "--limit",
+        "{{config:limit}}",
+        "--json",
+        "databaseId,workflowName,displayTitle,headBranch,status,conclusion,createdAt,updatedAt,event"
+      ],
+      "timeoutSec": 20
+    }
+  ],
+  "permissions": {
+    "network": [],
+    "commands": ["gh"]
+  },
+  "configSchema": {
+    "type": "object",
+    "required": ["repoSlug"],
+    "properties": {
+      "repoSlug": {
+        "type": "string",
+        "title": "GitHub 仓库 (owner/repo)",
+        "description": "要追踪工作流构建状态的仓库名",
+        "placeholder": "One-h/pulse-hub",
+        "default": "One-h/pulse-hub"
+      },
+      "limit": {
+        "type": "integer",
+        "title": "展示最近运行数",
+        "description": "拉取最近几条 Workflow 运行记录（3–15）",
+        "default": 5,
+        "minimum": 3,
+        "maximum": 15
+      },
+      "branchFilter": {
+        "type": "string",
+        "title": "分支过滤",
+        "description": "仅展示包含该关键词的分支构建（留空显示全部）",
+        "placeholder": "main",
+        "default": ""
+      },
+      "pollIntervalSec": {
+        "type": "integer",
+        "title": "刷新周期 (秒)",
+        "description": "自动同步构建记录的时间间隔（15–3600 秒）",
+        "default": 60,
+        "minimum": 15,
+        "maximum": 3600
+      },
+      "overrideBg": { "type": "string", "format": "color", "title": "背景色覆盖" },
+      "overrideAccent": { "type": "string", "format": "color", "title": "强调色覆盖" },
+      "overrideBorder": { "type": "string", "format": "color", "title": "边框色覆盖" },
+      "overrideText": { "type": "string", "format": "color", "title": "文字色覆盖" }
+    }
+  },
+  "actions": [
+    {
+      "id": "analyze_failed_run",
+      "label": "分析失败构建日志",
+      "kind": "ai_prompt",
+      "promptTemplate": "你在工作目录 {{cwd}} 中运行。请结合仓库 {{config:repoSlug}} 的 GitHub Actions 构建记录：\n{{toContext}}\n\n如果存在失败构建（或最近运行异常），请使用 `gh run view <id> --log-failed --repo {{config:repoSlug}}` 思路协助定位根因，给出：\n1. **失败步骤与可能原因**\n2. **本地复现命令**\n3. **修复建议**",
+      "resultTopic": "dev.gh.actions.ai",
+      "resultTarget": "state.aiAnalysis",
+      "requiresConfirm": false
+    }
+  ],
+  "notificationPresets": [
+    {
+      "id": "gh-actions-build-failed",
+      "name": "构建失败提醒",
+      "description": "当最新一条 GitHub Actions 运行结果为失败时自动提醒",
+      "topic": "dev.gh.actions",
+      "matchMode": "all",
+      "conditions": [
+        {
+          "path": "[0].conclusion",
+          "op": "eq",
+          "value": "failure"
+        }
+      ],
+      "forSec": 0,
+      "cooldownSec": 300,
+      "dedupKeyTemplate": "gh-run-{{[0].databaseId}}",
+      "dedupTtlSec": 86400,
+      "actions": {
+        "osNotification": {
+          "enabled": true,
+          "title": "构建失败：{{[0].workflowName}}",
+          "body": "分支 {{[0].headBranch}} · {{[0].displayTitle}}"
+        },
+        "highlightWidgetId": "com.pulsehub.gh-actions"
+      }
+    }
+  ],
+  "i18n": {
+    "zh-CN": {
+      "name": "GitHub Actions 构建",
+      "description": "实时盯住仓库最近 5 条 Workflow / Release 运行状态、分支与耗时，失败即时提醒。",
+      "actions": {
+        "analyze_failed_run": "分析失败构建日志"
+      },
+      "configSchema": {
+        "repoSlug": {
+          "label": "GitHub 仓库 (owner/repo)",
+          "description": "要追踪工作流构建状态的仓库名",
+          "placeholder": "One-h/pulse-hub"
+        },
+        "limit": {
+          "label": "展示最近运行数",
+          "description": "拉取最近几条 Workflow 运行记录（3–15）"
+        },
+        "branchFilter": {
+          "label": "分支过滤",
+          "description": "仅展示包含该关键词的分支构建（留空显示全部）",
+          "placeholder": "main"
+        },
+        "pollIntervalSec": {
+          "label": "刷新周期 (秒)",
+          "description": "自动同步构建记录的时间间隔（15–3600 秒）"
+        },
+        "overrideBg": { "label": "背景色覆盖" },
+        "overrideAccent": { "label": "强调色覆盖" },
+        "overrideBorder": { "label": "边框色覆盖" },
+        "overrideText": { "label": "文字色覆盖" }
+      },
+      "notificationPresets": {
+        "gh-actions-build-failed": {
+          "name": "构建失败提醒",
+          "description": "当最新一条 GitHub Actions 运行结果为失败时自动提醒",
+          "title": "构建失败：{{[0].workflowName}}",
+          "body": "分支 {{[0].headBranch}} · {{[0].displayTitle}}"
+        }
+      }
+    },
+    "en-US": {
+      "name": "GitHub Actions",
+      "description": "Watch recent workflow and release runs, branches, and durations with instant failure alerts.",
+      "actions": {
+        "analyze_failed_run": "Analyze Failed Build"
+      },
+      "configSchema": {
+        "repoSlug": {
+          "label": "GitHub Repository (owner/repo)",
+          "description": "Repository slug whose workflows to monitor",
+          "placeholder": "One-h/pulse-hub"
+        },
+        "limit": {
+          "label": "Recent Runs Limit",
+          "description": "Number of recent workflow runs to display (3–15)"
+        },
+        "branchFilter": {
+          "label": "Branch Filter",
+          "description": "Show only runs matching this branch keyword (optional)",
+          "placeholder": "main"
+        },
+        "pollIntervalSec": {
+          "label": "Refresh Interval (sec)",
+          "description": "Interval between workflow status checks (15–3600s)"
+        },
+        "overrideBg": { "label": "Background Color Override" },
+        "overrideAccent": { "label": "Accent Color Override" },
+        "overrideBorder": { "label": "Border Color Override" },
+        "overrideText": { "label": "Text Color Override" }
+      },
+      "notificationPresets": {
+        "gh-actions-build-failed": {
+          "name": "Build Failure Alert",
+          "description": "Notify when the latest GitHub Actions workflow run fails",
+          "title": "Build Failed: {{[0].workflowName}}",
+          "body": "Branch {{[0].headBranch}} · {{[0].displayTitle}}"
+        }
+      }
+    }
+  }
+}

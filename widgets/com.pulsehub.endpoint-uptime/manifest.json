@@ -1,0 +1,221 @@
+{
+  "schemaVersion": "1.0",
+  "id": "com.pulsehub.endpoint-uptime",
+  "name": "Endpoint Uptime",
+  "version": "0.1.0",
+  "author": "pulse-hub",
+  "renderer": "schema",
+  "defaultSize": { "w": 370, "h": 280 },
+  "topics": ["monitor.uptime", "monitor.uptime.ai"],
+  "sources": [
+    {
+      "id": "endpoint-health-poll",
+      "type": "http_poll",
+      "url": "http://127.0.0.1:4820/{{config:endpointPath}}",
+      "method": "GET",
+      "intervalSec": "{{config:pollIntervalSec}}",
+      "topic": "monitor.uptime",
+      "headers": {
+        "Accept": "application/json"
+      }
+    }
+  ],
+  "permissions": {
+    "network": ["127.0.0.1:4820"],
+    "commands": []
+  },
+  "configSchema": {
+    "type": "object",
+    "required": ["endpointPath"],
+    "properties": {
+      "serviceName": {
+        "type": "string",
+        "title": "服务名称",
+        "description": "在卡片顶部显示的服务或接口标识",
+        "default": "Local API Gateway"
+      },
+      "endpointPath": {
+        "type": "string",
+        "title": "探测路径",
+        "description": "目标接口相对路径（如 api/v1/health，默认探测本地授权服务）",
+        "placeholder": "api/v1/health",
+        "default": "api/v1/health"
+      },
+      "authToken": {
+        "type": "string",
+        "format": "secret",
+        "title": "可选认证密钥",
+        "description": "可选：关联本地加密密钥，配合授权接口或自定义探测脚本使用"
+      },
+      "warnLatencyMs": {
+        "type": "integer",
+        "title": "慢响应告警阈值 (ms)",
+        "description": "超过该延迟时状态切换为偏慢预警",
+        "default": 300,
+        "minimum": 20,
+        "maximum": 10000
+      },
+      "timeoutMs": {
+        "type": "integer",
+        "title": "超时判定阈值 (ms)",
+        "description": "响应耗时达到该值时视为超时异常",
+        "default": 2000,
+        "minimum": 100,
+        "maximum": 30000
+      },
+      "pollIntervalSec": {
+        "type": "integer",
+        "title": "探测周期 (秒)",
+        "description": "定时检查接口存活状态的时间间隔",
+        "default": 15,
+        "minimum": 5,
+        "maximum": 600
+      },
+      "overrideBg": { "type": "string", "format": "color", "title": "背景色覆盖" },
+      "overrideAccent": { "type": "string", "format": "color", "title": "强调色覆盖" },
+      "overrideBorder": { "type": "string", "format": "color", "title": "边框色覆盖" },
+      "overrideText": { "type": "string", "format": "color", "title": "文字色覆盖" }
+    }
+  },
+  "actions": [
+    {
+      "id": "diagnose_endpoint",
+      "label": "排查接口不可用",
+      "kind": "ai_prompt",
+      "promptTemplate": "你在工作目录 {{cwd}} 中运行。请结合接口存活监控卡片的状态上下文：\n{{toContext}}\n\n请帮我排查该服务/接口的状态异常或延迟波动：\n1. **可能根因**（进程未启动、端口占用、超时、鉴权失败或依赖异常）\n2. **快速自查命令**（如 `curl -i` / 本地日志排查）\n3. **恢复与告警阈值建议**",
+      "resultTopic": "monitor.uptime.ai",
+      "resultTarget": "state.aiDiagnosis",
+      "requiresConfirm": false
+    }
+  ],
+  "notificationPresets": [
+    {
+      "id": "endpoint-service-down",
+      "name": "服务异常提醒",
+      "description": "当接口返回 5xx、状态为 error 或连续失败达到 2 次时自动提醒",
+      "topic": "monitor.uptime",
+      "matchMode": "any",
+      "conditions": [
+        {
+          "path": "statusCode",
+          "op": "gte",
+          "value": 500
+        },
+        {
+          "path": "consecutiveFailures",
+          "op": "gte",
+          "value": 2
+        },
+        {
+          "path": "status",
+          "op": "eq",
+          "value": "error"
+        }
+      ],
+      "forSec": 0,
+      "cooldownSec": 180,
+      "actions": {
+        "osNotification": {
+          "enabled": true,
+          "title": "接口存活告警",
+          "body": "检测到服务响应异常（状态码 {{statusCode}} / 连续失败 {{consecutiveFailures}}），请立即排查"
+        },
+        "highlightWidgetId": "com.pulsehub.endpoint-uptime"
+      }
+    }
+  ],
+  "i18n": {
+    "zh-CN": {
+      "name": "接口存活监控",
+      "description": "定时探测本地或内网接口，展示状态码、响应耗时趋势与连续失败次数，异常自动提醒。",
+      "actions": {
+        "diagnose_endpoint": "排查接口不可用"
+      },
+      "configSchema": {
+        "serviceName": {
+          "label": "服务名称",
+          "description": "在卡片顶部显示的服务或接口标识"
+        },
+        "endpointPath": {
+          "label": "探测路径",
+          "description": "目标接口相对路径（如 api/v1/health，默认探测本地授权服务）",
+          "placeholder": "api/v1/health"
+        },
+        "authToken": {
+          "label": "可选认证密钥",
+          "description": "可选：关联本地加密密钥，配合授权接口或自定义探测脚本使用"
+        },
+        "warnLatencyMs": {
+          "label": "慢响应告警阈值 (ms)",
+          "description": "超过该延迟时状态切换为偏慢预警"
+        },
+        "timeoutMs": {
+          "label": "超时判定阈值 (ms)",
+          "description": "响应耗时达到该值时视为超时异常"
+        },
+        "pollIntervalSec": {
+          "label": "探测周期 (秒)",
+          "description": "定时检查接口存活状态的时间间隔"
+        },
+        "overrideBg": { "label": "背景色覆盖" },
+        "overrideAccent": { "label": "强调色覆盖" },
+        "overrideBorder": { "label": "边框色覆盖" },
+        "overrideText": { "label": "文字色覆盖" }
+      },
+      "notificationPresets": {
+        "endpoint-service-down": {
+          "name": "服务异常提醒",
+          "description": "当接口返回 5xx、状态为 error 或连续失败达到 2 次时自动提醒",
+          "title": "接口存活告警",
+          "body": "检测到服务响应异常（状态码 {{statusCode}} / 连续失败 {{consecutiveFailures}}），请立即排查"
+        }
+      }
+    },
+    "en-US": {
+      "name": "Endpoint Uptime",
+      "description": "Monitors HTTP endpoints with status codes, latency sparkline, consecutive failure count, and alerts.",
+      "actions": {
+        "diagnose_endpoint": "Diagnose Endpoint"
+      },
+      "configSchema": {
+        "serviceName": {
+          "label": "Service Name",
+          "description": "Display label for the monitored API or service"
+        },
+        "endpointPath": {
+          "label": "Health Check Path",
+          "description": "Relative endpoint path (e.g. api/v1/health on the authorized host)",
+          "placeholder": "api/v1/health"
+        },
+        "authToken": {
+          "label": "Optional Auth Secret",
+          "description": "Optional encrypted credential key for authenticated endpoints"
+        },
+        "warnLatencyMs": {
+          "label": "Slow Latency Threshold (ms)",
+          "description": "Mark service as degraded when latency exceeds this value"
+        },
+        "timeoutMs": {
+          "label": "Timeout Threshold (ms)",
+          "description": "Treat responses slower than this threshold as timed out"
+        },
+        "pollIntervalSec": {
+          "label": "Probe Interval (sec)",
+          "description": "Interval between automated endpoint checks"
+        },
+        "overrideBg": { "label": "Background Color Override" },
+        "overrideAccent": { "label": "Accent Color Override" },
+        "overrideBorder": { "label": "Border Color Override" },
+        "overrideText": { "label": "Text Color Override" }
+      },
+      "notificationPresets": {
+        "endpoint-service-down": {
+          "name": "Endpoint Down Alert",
+          "description": "Notify on 5xx responses, error status, or 2+ consecutive failures",
+          "title": "Endpoint Alert",
+          "body": "Service probe failed (HTTP {{statusCode}} / streak {{consecutiveFailures}})"
+        }
+      }
+    }
+  }
+}

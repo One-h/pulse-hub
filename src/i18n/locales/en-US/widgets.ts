@@ -6,6 +6,12 @@ export const enUSWidgets: WidgetsLocaleMessages = {
     netWhitelistPrefix: (hosts) => `🌐 Network allowlist: ${hosts}`,
     zeroPerms: '🔒 Zero network / zero command permissions (pure sandbox)',
     allCategory: (count) => `All (${count})`,
+    categories: {
+      all: 'All',
+      dev: 'Dev & Debug',
+      monitoring: 'Monitoring & Alerts',
+      productivity: 'Productivity',
+    },
     allInstalled: 'All examples added',
     installAll: (count) => `Install All (${count})`,
     addingBusy: 'Adding…',

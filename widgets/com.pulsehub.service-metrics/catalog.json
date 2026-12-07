@@ -1,5 +1,6 @@
 {
-  "order": 2,
+  "order": 11,
+  "category": "monitoring",
   "title": "系统与延迟指标",
   "description": "一眼掌握核心负载、内存占用与响应延迟。",
   "permissionSummary": "纯本地读取系统指标，无需联网",

@@ -25,6 +25,14 @@ import {
   type ResolvedLocale,
 } from '../i18n';
 
+export type BuiltinWidgetCategory = 'dev' | 'monitoring' | 'productivity';
+
+export const BUILTIN_WIDGET_CATEGORIES: readonly BuiltinWidgetCategory[] = [
+  'dev',
+  'monitoring',
+  'productivity',
+] as const;
+
 export interface BuiltinCatalogLocaleMeta {
   title?: string;
   description?: string;
@@ -36,6 +44,7 @@ export interface BuiltinCatalogLocaleMeta {
 
 export interface BuiltinWidgetEntry {
   id: string;
+  category: BuiltinWidgetCategory;
   title: string;
   description: string;
   permissionSummary?: string;
@@ -49,6 +58,7 @@ export interface BuiltinWidgetEntry {
 
 interface WidgetCatalogMeta {
   order?: number;
+  category?: BuiltinWidgetCategory;
   title?: string;
   description?: string;
   permissionSummary?: string;
@@ -94,6 +104,13 @@ function deriveSourceSummary(manifest: WidgetManifest): string {
   return types.length > 0 ? types.join(' + ') : 'Push';
 }
 
+function normalizeCatalogCategory(raw: unknown): BuiltinWidgetCategory {
+  if (raw === 'dev' || raw === 'monitoring' || raw === 'productivity') {
+    return raw;
+  }
+  return 'productivity';
+}
+
 function discoverBuiltinWidgets(): BuiltinWidgetEntry[] {
   const discovered: Array<{ order: number; entry: BuiltinWidgetEntry }> = [];
 
@@ -117,6 +134,7 @@ function discoverBuiltinWidgets(): BuiltinWidgetEntry[] {
       order: typeof meta.order === 'number' ? meta.order : Number.MAX_SAFE_INTEGER,
       entry: {
         id: manifest.id,
+        category: normalizeCatalogCategory(meta.category),
         title: meta.title ?? manifest.name,
         description: meta.description ?? `${manifest.name}卡片`,
         ...(meta.permissionSummary ? { permissionSummary: meta.permissionSummary } : {}),
@@ -173,6 +191,29 @@ export function getBuiltinWidgetCatalog(
   locale: ResolvedLocale = getCurrentLocale(),
 ): BuiltinWidgetEntry[] {
   return BUILTIN_WIDGET_CATALOG.map((entry) => resolveCatalogEntry(entry, locale));
+}
+
+export interface BuiltinWidgetCategoryGroup {
+  category: BuiltinWidgetCategory;
+  entries: BuiltinWidgetEntry[];
+}
+
+/** Group catalog entries by practical scenario category in canonical display order. */
+export function groupCatalogByCategory(
+  entries: readonly BuiltinWidgetEntry[],
+): BuiltinWidgetCategoryGroup[] {
+  const buckets = new Map<BuiltinWidgetCategory, BuiltinWidgetEntry[]>();
+  for (const cat of BUILTIN_WIDGET_CATEGORIES) {
+    buckets.set(cat, []);
+  }
+  for (const entry of entries) {
+    const list = buckets.get(entry.category);
+    if (list) list.push(entry);
+  }
+  return BUILTIN_WIDGET_CATEGORIES.map((category) => ({
+    category,
+    entries: buckets.get(category) ?? [],
+  })).filter((group) => group.entries.length > 0);
 }
 
 export function extractConfigDefaults(
@@ -251,12 +292,12 @@ export function computeNextWidgetLayout(
     .filter((box): box is NonNullable<typeof box> => box !== null);
 
   const maxZ = occupied.reduce((acc, box) => Math.max(acc, box.zIndex), 0);
-  const candidateCols = [CANVAS_SAFE_ORIGIN_X, 420, 780];
+  const candidateCols = [CANVAS_SAFE_ORIGIN_X, 540, 1020];
   const candidateW = defaultSize.w + WIDGET_FRAME_BORDER_PX;
   const candidateH = defaultSize.h + candidateChromeH;
 
-  for (let row = 0; row < 12; row++) {
-    const y = snapToGrid(CANVAS_SAFE_ORIGIN_Y + row * 280);
+  for (let row = 0; row < 40; row++) {
+    const y = snapToGrid(CANVAS_SAFE_ORIGIN_Y + row * 160);
     for (const rawX of candidateCols) {
       const x = snapToGrid(rawX);
       const overlaps = occupied.some(

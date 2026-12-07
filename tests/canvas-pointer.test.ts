@@ -501,7 +501,7 @@ describe('L2/L3: Canvas Worker Pointer Contract, Security & Idle 0 FPS', () => {
     expect(sanitizePointerEffect({ actionId: 'should-block', cursor: 'pointer' }, 'up').actionId).toBeUndefined();
 
     const heatmapView = fs.readFileSync(
-      path.join(process.cwd(), 'widgets/com.pulsehub.activity-heatmap/view.js'),
+      path.join(process.cwd(), 'tests/fixtures/activity-heatmap-view.js'),
       'utf8',
     );
 

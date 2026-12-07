@@ -1,0 +1,183 @@
+{
+  "schemaVersion": "1.0",
+  "id": "com.pulsehub.docker-monitor",
+  "name": "Docker Containers",
+  "version": "0.1.0",
+  "author": "pulse-hub",
+  "renderer": "schema",
+  "defaultSize": { "w": 390, "h": 280 },
+  "topics": ["dev.docker", "dev.docker.ai"],
+  "sources": [
+    {
+      "id": "docker-ps-all",
+      "type": "local_command",
+      "intervalSec": "{{config:pollIntervalSec}}",
+      "topic": "dev.docker",
+      "command": "docker",
+      "args": ["ps", "-a", "--format", "json"],
+      "timeoutSec": 15
+    }
+  ],
+  "permissions": {
+    "network": [],
+    "commands": ["docker"]
+  },
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "showStopped": {
+        "type": "boolean",
+        "title": "显示已停止容器",
+        "description": "关闭后仅展示运行中与异常退出的容器",
+        "default": true
+      },
+      "nameFilter": {
+        "type": "string",
+        "title": "容器名 / 镜像过滤",
+        "description": "按容器名称或镜像关键字筛选（留空显示全部）",
+        "placeholder": "postgres",
+        "default": ""
+      },
+      "maxRows": {
+        "type": "integer",
+        "title": "最多显示条数",
+        "description": "列表最多展示的容器数量",
+        "default": 8,
+        "minimum": 3,
+        "maximum": 20
+      },
+      "pollIntervalSec": {
+        "type": "integer",
+        "title": "刷新周期 (秒)",
+        "description": "自动检查本地容器状态的时间间隔",
+        "default": 15,
+        "minimum": 5,
+        "maximum": 300
+      },
+      "overrideBg": { "type": "string", "format": "color", "title": "背景色覆盖" },
+      "overrideAccent": { "type": "string", "format": "color", "title": "强调色覆盖" },
+      "overrideBorder": { "type": "string", "format": "color", "title": "边框色覆盖" },
+      "overrideText": { "type": "string", "format": "color", "title": "文字色覆盖" }
+    }
+  },
+  "actions": [
+    {
+      "id": "diagnose_container",
+      "label": "排查异常容器日志",
+      "kind": "ai_prompt",
+      "promptTemplate": "你在工作目录 {{cwd}} 中运行。请结合本机 Docker 容器状态上下文：\n{{toContext}}\n\n请重点关注异常退出或重启中的容器，给出：\n1. **异常容器分析与常见根因**\n2. **推荐执行的只读排查命令（如 `docker logs --tail 80 <name>` / `docker inspect`）**\n3. **恢复与端口冲突检查建议**",
+      "resultTopic": "dev.docker.ai",
+      "resultTarget": "state.aiDiagnosis",
+      "requiresConfirm": false
+    }
+  ],
+  "notificationPresets": [
+    {
+      "id": "docker-container-exited",
+      "name": "容器异常退出提醒",
+      "description": "当检测到本地容器处于非零退出或 restarting 状态时提醒",
+      "topic": "dev.docker",
+      "matchMode": "any",
+      "conditions": [
+        {
+          "path": "stdout",
+          "op": "contains",
+          "value": "Exited ("
+        },
+        {
+          "path": "State",
+          "op": "eq",
+          "value": "exited"
+        }
+      ],
+      "forSec": 0,
+      "cooldownSec": 300,
+      "actions": {
+        "osNotification": {
+          "enabled": true,
+          "title": "Docker 容器异常退出",
+          "body": "检测到本机存在已退出容器，请打开卡片排查容器日志"
+        },
+        "highlightWidgetId": "com.pulsehub.docker-monitor"
+      }
+    }
+  ],
+  "i18n": {
+    "zh-CN": {
+      "name": "Docker 容器状态",
+      "description": "实时查看本地 Docker 容器运行状态、镜像、端口映射与异常退出。",
+      "actions": {
+        "diagnose_container": "排查异常容器日志"
+      },
+      "configSchema": {
+        "showStopped": {
+          "label": "显示已停止容器",
+          "description": "关闭后仅展示运行中与异常退出的容器"
+        },
+        "nameFilter": {
+          "label": "容器名 / 镜像过滤",
+          "description": "按容器名称或镜像关键字筛选（留空显示全部）",
+          "placeholder": "postgres"
+        },
+        "maxRows": {
+          "label": "最多显示条数",
+          "description": "列表最多展示的容器数量"
+        },
+        "pollIntervalSec": {
+          "label": "刷新周期 (秒)",
+          "description": "自动检查本地容器状态的时间间隔"
+        },
+        "overrideBg": { "label": "背景色覆盖" },
+        "overrideAccent": { "label": "强调色覆盖" },
+        "overrideBorder": { "label": "边框色覆盖" },
+        "overrideText": { "label": "文字色覆盖" }
+      },
+      "notificationPresets": {
+        "docker-container-exited": {
+          "name": "容器异常退出提醒",
+          "description": "当检测到本地容器处于非零退出或 restarting 状态时提醒",
+          "title": "Docker 容器异常退出",
+          "body": "检测到本机存在已退出容器，请打开卡片排查容器日志"
+        }
+      }
+    },
+    "en-US": {
+      "name": "Docker Containers",
+      "description": "Monitor local Docker containers, images, port mappings, and unexpected exits.",
+      "actions": {
+        "diagnose_container": "Diagnose Container Logs"
+      },
+      "configSchema": {
+        "showStopped": {
+          "label": "Show Stopped Containers",
+          "description": "Disable to display only running and failed containers"
+        },
+        "nameFilter": {
+          "label": "Name / Image Filter",
+          "description": "Filter by container name or image keyword (optional)",
+          "placeholder": "postgres"
+        },
+        "maxRows": {
+          "label": "Max Visible Rows",
+          "description": "Maximum number of containers listed on the card"
+        },
+        "pollIntervalSec": {
+          "label": "Refresh Interval (sec)",
+          "description": "Interval between local Docker status checks"
+        },
+        "overrideBg": { "label": "Background Color Override" },
+        "overrideAccent": { "label": "Accent Color Override" },
+        "overrideBorder": { "label": "Border Color Override" },
+        "overrideText": { "label": "Text Color Override" }
+      },
+      "notificationPresets": {
+        "docker-container-exited": {
+          "name": "Container Exited Alert",
+          "description": "Notify when a local Docker container exits unexpectedly",
+          "title": "Docker Container Exited",
+          "body": "A local container exited. Open the widget to inspect logs."
+        }
+      }
+    }
+  }
+}
