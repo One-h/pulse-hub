@@ -1,71 +1,59 @@
+mod common;
+
 use axum::routing::get;
 use axum::{Json, Router};
+use common::{
+    in_memory_bus, in_memory_bus_with_secrets, sample_html_widget, sample_widget,
+    sample_widget_manifest,
+};
 use core_bus::*;
 use serde_json::json;
 use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::time::{timeout, Duration};
 use widget_pkg::{
-    ActionSpec, DataSourceSpec, IntervalSpec, RendererKind, WidgetManifest, WidgetPackage,
-    WidgetPermissions, WidgetSize,
+    ActionSpec, DataSourceSpec, IntervalSpec, WidgetManifest, WidgetPackage, WidgetPermissions,
+    WidgetSize,
 };
 
 #[tokio::test]
 async fn execute_bus_publish_action_merges_payload_and_blocks_reserved_topics() {
-    let store = StateStore::open_in_memory().expect("in-memory sqlite");
-    let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
-    let bus = EventBus::new(store.clone(), proxy);
+    let (store, bus) = in_memory_bus();
     let mut rx = bus.subscribe();
 
-    let pkg = WidgetPackage {
-        manifest: WidgetManifest {
-            schema_version: "1.0".into(),
-            id: "com.pulsehub.kanban-test".into(),
-            name: "Kanban Test".into(),
-            version: "0.1.0".into(),
-            author: "test".into(),
-            renderer: RendererKind::HtmlSandbox,
-            default_size: WidgetSize { w: 420, h: 280 },
-            topics: vec!["kanban.updated".into()],
-            sources: vec![],
-            permissions: WidgetPermissions::default(),
-            config_schema: json!({}),
-            actions: vec![
-                ActionSpec {
-                    id: "move_task".into(),
-                    label: "Move Task".into(),
-                    action_type: "bus_publish".into(),
-                    url: String::new(),
-                    method: "POST".into(),
-                    requires_confirm: false,
-                    headers: HashMap::new(),
-                    body: Some(json!({ "action": "move_task" })),
-                    topic: Some("kanban.updated".into()),
-                    ..ActionSpec::default()
-                },
-                ActionSpec {
-                    id: "confirm_publish".into(),
-                    label: "Confirmed Publish".into(),
-                    action_type: "bus_publish".into(),
-                    url: String::new(),
-                    method: "POST".into(),
-                    requires_confirm: true,
-                    headers: HashMap::new(),
-                    body: Some(json!({ "action": "confirm_publish" })),
-                    topic: Some("kanban.updated".into()),
-                    ..ActionSpec::default()
-                },
-            ],
-            notification_presets: vec![],
-            i18n: None,
-            allow_ai_read: true,
-            default_pinned: false,
-            artifact: None,
+    let mut pkg = sample_html_widget(
+        "com.pulsehub.kanban-test",
+        "Kanban Test",
+        "<div>kanban</div>",
+    );
+    pkg.manifest.default_size = WidgetSize { w: 420, h: 280 };
+    pkg.manifest.topics = vec!["kanban.updated".into()];
+    pkg.manifest.actions = vec![
+        ActionSpec {
+            id: "move_task".into(),
+            label: "Move Task".into(),
+            action_type: "bus_publish".into(),
+            url: String::new(),
+            method: "POST".into(),
+            requires_confirm: false,
+            headers: HashMap::new(),
+            body: Some(json!({ "action": "move_task" })),
+            topic: Some("kanban.updated".into()),
+            ..ActionSpec::default()
         },
-        logic_js: None,
-        view_js: String::new(),
-        view_html: Some("<div>kanban</div>".into()),
-    };
+        ActionSpec {
+            id: "confirm_publish".into(),
+            label: "Confirmed Publish".into(),
+            action_type: "bus_publish".into(),
+            url: String::new(),
+            method: "POST".into(),
+            requires_confirm: true,
+            headers: HashMap::new(),
+            body: Some(json!({ "action": "confirm_publish" })),
+            topic: Some("kanban.updated".into()),
+            ..ActionSpec::default()
+        },
+    ];
     store.upsert_widget(&pkg, 1000).expect("upsert");
 
     let res = bus
@@ -158,22 +146,14 @@ async fn config_templates_pause_when_required_missing_and_hot_restart_http_poll_
         let _ = axum::serve(mock_listener, mock_app).await;
     });
 
-    let store = StateStore::open_in_memory().expect("store");
-    let secrets = Arc::new(MemorySecretResolver::default());
-    secrets.set("admin_tok", "MUST_NOT_LEAK");
-    secrets.set("repo_tok", "tok-alpha-123");
-    let proxy = NetworkProxy::new(secrets).expect("proxy");
-    let bus = EventBus::new(store, proxy);
+    let (_, bus) = in_memory_bus_with_secrets(&[
+        ("admin_tok", "MUST_NOT_LEAK"),
+        ("repo_tok", "tok-alpha-123"),
+    ]);
     let mut rx = bus.subscribe();
 
     let pkg = WidgetPackage {
         manifest: WidgetManifest {
-            schema_version: "1.0".into(),
-            id: "com.pulsehub.tpl-http".into(),
-            name: "Templated HTTP".into(),
-            version: "0.1.0".into(),
-            author: "test".into(),
-            renderer: RendererKind::Schema,
             default_size: WidgetSize { w: 320, h: 180 },
             topics: vec!["dev.tpl".into()],
             sources: vec![DataSourceSpec {
@@ -208,16 +188,9 @@ async fn config_templates_pause_when_required_missing_and_hot_restart_http_poll_
                     "probeText": { "type": "string", "default": "ok" }
                 }
             }),
-            actions: vec![],
-            notification_presets: vec![],
-            i18n: None,
-            allow_ai_read: true,
-            default_pinned: false,
-            artifact: None,
+            ..sample_widget_manifest("com.pulsehub.tpl-http", "Templated HTTP")
         },
-        logic_js: None,
-        view_js: "export function render() { return false; }".into(),
-        view_html: None,
+        ..sample_widget("com.pulsehub.tpl-http", "Templated HTTP")
     };
 
     bus.store()
@@ -316,19 +289,11 @@ async fn local_command_config_templating_and_hot_restart_switches_repo_path() {
         assert!(status.success(), "git init failed in {}", dir.display());
     }
 
-    let store = StateStore::open_in_memory().expect("store");
-    let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
-    let bus = EventBus::new(store, proxy);
+    let (_, bus) = in_memory_bus();
     let mut rx = bus.subscribe();
 
     let pkg = WidgetPackage {
         manifest: WidgetManifest {
-            schema_version: "1.0".into(),
-            id: "com.pulsehub.git-tpl".into(),
-            name: "Git Template Test".into(),
-            version: "0.1.0".into(),
-            author: "test".into(),
-            renderer: RendererKind::Schema,
             default_size: WidgetSize { w: 320, h: 200 },
             topics: vec!["dev.git.tpl".into()],
             sources: vec![DataSourceSpec {
@@ -361,16 +326,9 @@ async fn local_command_config_templating_and_hot_restart_switches_repo_path() {
                     "pollSec": { "type": "integer", "default": 1, "minimum": 1, "maximum": 60 }
                 }
             }),
-            actions: vec![],
-            notification_presets: vec![],
-            i18n: None,
-            allow_ai_read: true,
-            default_pinned: false,
-            artifact: None,
+            ..sample_widget_manifest("com.pulsehub.git-tpl", "Git Template Test")
         },
-        logic_js: None,
-        view_js: "export function render() { return false; }".into(),
-        view_html: None,
+        ..sample_widget("com.pulsehub.git-tpl", "Git Template Test")
     };
 
     bus.store()
@@ -441,9 +399,7 @@ async fn local_command_config_templating_and_hot_restart_switches_repo_path() {
 
 #[tokio::test]
 async fn agent_monitor_source_schedules_and_merges_http_push_hooks_immediately() {
-    let store = StateStore::open_in_memory().expect("store");
-    let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
-    let bus = EventBus::new(store, proxy);
+    let (_, bus) = in_memory_bus();
     bus.set_agent_probe_roots_for_test(Some(ProbeRoots::empty()));
     let mut rx = bus.subscribe();
 
@@ -459,12 +415,6 @@ async fn agent_monitor_source_schedules_and_merges_http_push_hooks_immediately()
 
     let pkg = WidgetPackage {
         manifest: WidgetManifest {
-            schema_version: "1.0".into(),
-            id: "com.pulsehub.agent-monitor-test".into(),
-            name: "Agent Monitor Test".into(),
-            version: "0.1.0".into(),
-            author: "test".into(),
-            renderer: RendererKind::Schema,
             default_size: WidgetSize { w: 420, h: 420 },
             topics: vec![AGENT_STATUS_DEFAULT_TOPIC.into(), AGENT_PUSH_TOPIC.into()],
             sources: vec![DataSourceSpec {
@@ -482,18 +432,9 @@ async fn agent_monitor_source_schedules_and_merges_http_push_hooks_immediately()
                 priority: Some("high".into()),
                 ..DataSourceSpec::default()
             }],
-            permissions: WidgetPermissions::default(),
-            config_schema: json!({}),
-            actions: vec![],
-            notification_presets: vec![],
-            i18n: None,
-            allow_ai_read: true,
-            default_pinned: false,
-            artifact: None,
+            ..sample_widget_manifest("com.pulsehub.agent-monitor-test", "Agent Monitor Test")
         },
-        logic_js: None,
-        view_js: "export function render() { return false; }".into(),
-        view_html: None,
+        ..sample_widget("com.pulsehub.agent-monitor-test", "Agent Monitor Test")
     };
 
     bus.schedule_widget_sources(&pkg)
@@ -547,10 +488,7 @@ async fn agent_monitor_source_schedules_and_merges_http_push_hooks_immediately()
 
 #[test]
 fn ai_action_backfill_persists_state_path_and_publishes_result_topic() {
-    let store = StateStore::open_in_memory().expect("store");
-    let secrets = Arc::new(MemorySecretResolver::default());
-    let proxy = NetworkProxy::new(secrets).expect("proxy");
-    let bus = EventBus::new(store.clone(), proxy);
+    let (store, bus) = in_memory_bus();
     let mut rx = bus.subscribe();
 
     let action: ActionSpec = serde_json::from_value(json!({
@@ -563,30 +501,10 @@ fn ai_action_backfill_persists_state_path_and_publishes_result_topic() {
     }))
     .expect("parse ai_prompt action");
 
-    let pkg = WidgetPackage {
-        manifest: WidgetManifest {
-            schema_version: "1.0".into(),
-            id: "com.pulsehub.ai-backfill-test".into(),
-            name: "AI Backfill Test".into(),
-            version: "0.1.0".into(),
-            author: "test".into(),
-            renderer: RendererKind::Schema,
-            default_size: WidgetSize { w: 320, h: 200 },
-            topics: vec!["dev.git.summary".into()],
-            sources: vec![],
-            permissions: WidgetPermissions::default(),
-            config_schema: json!({}),
-            actions: vec![action.clone()],
-            notification_presets: vec![],
-            i18n: None,
-            allow_ai_read: true,
-            default_pinned: false,
-            artifact: None,
-        },
-        logic_js: None,
-        view_js: "export function render() { return false; }".into(),
-        view_html: None,
-    };
+    let mut pkg = sample_widget("com.pulsehub.ai-backfill-test", "AI Backfill Test");
+    pkg.manifest.default_size = WidgetSize { w: 320, h: 200 };
+    pkg.manifest.topics = vec!["dev.git.summary".into()];
+    pkg.manifest.actions = vec![action.clone()];
     store.upsert_widget(&pkg, 1000).expect("upsert");
 
     let outcome = bus
@@ -629,34 +547,15 @@ async fn widget_context_permissions_and_ws_context_bridge_roundtrip() {
     use serde_json::Value;
     use tokio_tungstenite::{connect_async, tungstenite::Message as WsMsg};
 
-    let store = StateStore::open_in_memory().expect("store");
-    let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
-    let bus = EventBus::new(store, proxy);
+    let (_, bus) = in_memory_bus();
 
-    let pkg = WidgetPackage {
-        manifest: WidgetManifest {
-            schema_version: "1.0".into(),
-            id: "com.pulsehub.ws-context".into(),
-            name: "WS Context".into(),
-            version: "0.1.0".into(),
-            author: "test".into(),
-            renderer: RendererKind::Schema,
-            default_size: WidgetSize { w: 300, h: 160 },
-            topics: vec!["notes.updated".into()],
-            sources: vec![],
-            permissions: WidgetPermissions::default(),
-            config_schema: json!({}),
-            actions: vec![],
-            notification_presets: vec![],
-            i18n: None,
-            allow_ai_read: true,
-            default_pinned: false,
-            artifact: None,
-        },
-        logic_js: Some("export function onEvent(e, s) { return s; } export function toContext(s) { return { sum: s.n }; }".into()),
-        view_js: "export default function render() { return {}; }".into(),
-        view_html: None,
-    };
+    let mut pkg = sample_widget("com.pulsehub.ws-context", "WS Context");
+    pkg.manifest.default_size = WidgetSize { w: 300, h: 160 };
+    pkg.manifest.topics = vec!["notes.updated".into()];
+    pkg.logic_js = Some(
+        "export function onEvent(e, s) { return s; } export function toContext(s) { return { sum: s.n }; }".into(),
+    );
+    pkg.view_js = "export default function render() { return {}; }".into();
     bus.store()
         .upsert_widget(&pkg, EventBus::now_ms())
         .expect("seed widget");
@@ -813,9 +712,7 @@ async fn local_command_resolves_binary_under_restricted_path_and_enriches_child_
     std::fs::set_permissions(&fake_gh, std::fs::Permissions::from_mode(0o755))
         .expect("chmod fake-gh");
 
-    let store = StateStore::open_in_memory().expect("store");
-    let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
-    let bus = EventBus::new(store, proxy);
+    let (_, bus) = in_memory_bus();
     // Simulate a macOS Finder/Dock .app launch whose inherited PATH only contains /usr/bin:/bin
     bus.set_local_command_env_for_test(Some(LocalCommandEnv::custom(
         Some(OsString::from("/usr/bin:/bin")),
@@ -827,12 +724,6 @@ async fn local_command_resolves_binary_under_restricted_path_and_enriches_child_
 
     let pkg = WidgetPackage {
         manifest: WidgetManifest {
-            schema_version: "1.0".into(),
-            id: "com.pulsehub.issue135-gh".into(),
-            name: "Restricted PATH CLI".into(),
-            version: "0.1.0".into(),
-            author: "test".into(),
-            renderer: RendererKind::Schema,
             default_size: WidgetSize { w: 320, h: 180 },
             topics: vec!["dev.gh.issues".into()],
             sources: vec![DataSourceSpec {
@@ -850,17 +741,9 @@ async fn local_command_resolves_binary_under_restricted_path_and_enriches_child_
                 network: vec![],
                 commands: vec!["fake-gh".into()],
             },
-            config_schema: json!({}),
-            actions: vec![],
-            notification_presets: vec![],
-            i18n: None,
-            allow_ai_read: true,
-            default_pinned: false,
-            artifact: None,
+            ..sample_widget_manifest("com.pulsehub.issue135-gh", "Restricted PATH CLI")
         },
-        logic_js: None,
-        view_js: "export function render() { return false; }".into(),
-        view_html: None,
+        ..sample_widget("com.pulsehub.issue135-gh", "Restricted PATH CLI")
     };
 
     bus.schedule_widget_sources(&pkg)
@@ -887,9 +770,7 @@ async fn local_command_resolves_binary_under_restricted_path_and_enriches_child_
 async fn local_command_enforces_permissions_and_publishes_structured_errors_on_not_found() {
     use std::ffi::OsString;
 
-    let store = StateStore::open_in_memory().expect("store");
-    let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
-    let bus = EventBus::new(store, proxy);
+    let (_, bus) = in_memory_bus();
     bus.set_local_command_env_for_test(Some(LocalCommandEnv::custom(
         Some(OsString::from("/usr/bin:/bin")),
         None,
@@ -900,12 +781,6 @@ async fn local_command_enforces_permissions_and_publishes_structured_errors_on_n
 
     let make_pkg = |id: &str, cmd: &str, allowed: Vec<String>| WidgetPackage {
         manifest: WidgetManifest {
-            schema_version: "1.0".into(),
-            id: id.into(),
-            name: "Local Cmd Security".into(),
-            version: "0.1.0".into(),
-            author: "test".into(),
-            renderer: RendererKind::Schema,
             default_size: WidgetSize { w: 320, h: 180 },
             topics: vec!["dev.cmd.err".into()],
             sources: vec![DataSourceSpec {
@@ -922,17 +797,9 @@ async fn local_command_enforces_permissions_and_publishes_structured_errors_on_n
                 network: vec![],
                 commands: allowed,
             },
-            config_schema: json!({}),
-            actions: vec![],
-            notification_presets: vec![],
-            i18n: None,
-            allow_ai_read: true,
-            default_pinned: false,
-            artifact: None,
+            ..sample_widget_manifest(id, "Local Cmd Security")
         },
-        logic_js: None,
-        view_js: "export function render() { return false; }".into(),
-        view_html: None,
+        ..sample_widget(id, "Local Cmd Security")
     };
 
     // 1. Command not in permissions.commands is rejected
@@ -1019,9 +886,7 @@ async fn local_command_publishes_structured_error_on_timeout_symlink_shell_and_r
     let sneaky_link = bin_dir.join("sneaky-cli");
     std::os::unix::fs::symlink("/bin/sh", &sneaky_link).expect("symlink /bin/sh");
 
-    let store = StateStore::open_in_memory().expect("store");
-    let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
-    let bus = EventBus::new(store, proxy);
+    let (_, bus) = in_memory_bus();
     bus.set_local_command_env_for_test(Some(LocalCommandEnv::custom(
         Some(OsString::from("/usr/bin:/bin")),
         None,
@@ -1033,12 +898,6 @@ async fn local_command_publishes_structured_error_on_timeout_symlink_shell_and_r
 
     let make_pkg = |id: &str, topic: &str, cmd: &str| WidgetPackage {
         manifest: WidgetManifest {
-            schema_version: "1.0".into(),
-            id: id.into(),
-            name: id.into(),
-            version: "0.1.0".into(),
-            author: "test".into(),
-            renderer: RendererKind::Schema,
             default_size: WidgetSize { w: 320, h: 180 },
             topics: vec![topic.into()],
             sources: vec![DataSourceSpec {
@@ -1055,17 +914,9 @@ async fn local_command_publishes_structured_error_on_timeout_symlink_shell_and_r
                 network: vec![],
                 commands: vec![cmd.into()],
             },
-            config_schema: json!({}),
-            actions: vec![],
-            notification_presets: vec![],
-            i18n: None,
-            allow_ai_read: true,
-            default_pinned: false,
-            artifact: None,
+            ..sample_widget_manifest(id, id)
         },
-        logic_js: None,
-        view_js: "export function render() { return false; }".into(),
-        view_html: None,
+        ..sample_widget(id, id)
     };
 
     // 1. Timeout event
