@@ -1,0 +1,221 @@
+// Synced with schemas/*.schema.json exported from crates/widget-pkg
+
+import type { CanvasLayoutItem } from './canvas';
+import type { NotificationPreset } from './notifications';
+
+export type RendererKind = 'schema' | 'svg' | 'canvas-worker' | 'html-sandbox';
+
+export interface WidgetSize {
+  w: number;
+  h: number;
+}
+
+export type IntervalSpec = number | string;
+
+export interface DataSourceSpec {
+  id: string;
+  type: string;
+  url?: string;
+  method?: string;
+  intervalSec?: IntervalSpec;
+  intervalMs?: number | null;
+  topic: string;
+  headers?: Record<string, string>;
+  metrics?: string[];
+  engines?: string[];
+  staleTtlSec?: number | null;
+  command?: string | null;
+  args?: string[];
+  timeoutSec?: number | null;
+  priority?: string | null;
+}
+
+export interface ActionSpec {
+  id: string;
+  label: string;
+  type?: string;
+  kind?: string | null;
+  url?: string;
+  method?: string;
+  requiresConfirm?: boolean;
+  headers?: Record<string, string>;
+  body?: unknown;
+  topic?: string | null;
+  promptTemplate?: string | null;
+  cwd?: string | null;
+  resultTopic?: string | null;
+  resultTarget?: string | null;
+}
+
+export interface WidgetPermissions {
+  network: string[];
+  commands?: string[];
+}
+
+export interface WidgetConfigFieldI18n {
+  label?: string;
+  description?: string;
+  placeholder?: string;
+}
+
+export interface WidgetNotificationPresetI18n {
+  name?: string;
+  description?: string;
+  title?: string;
+  body?: string;
+}
+
+export interface WidgetLocaleBundle {
+  name?: string;
+  description?: string;
+  actions?: Record<string, string>;
+  configSchema?: Record<string, WidgetConfigFieldI18n>;
+  notificationPresets?: Record<string, WidgetNotificationPresetI18n>;
+}
+
+export interface WidgetManifest {
+  schemaVersion: string;
+  id: string;
+  name: string;
+  version: string;
+  author: string;
+  renderer: RendererKind;
+  defaultSize: WidgetSize;
+  topics: string[];
+  sources: DataSourceSpec[];
+  permissions: WidgetPermissions;
+  configSchema: Record<string, unknown>;
+  actions: ActionSpec[];
+  notificationPresets?: NotificationPreset[];
+  i18n?: Record<string, WidgetLocaleBundle>;
+  allowAiRead?: boolean;
+  defaultPinned?: boolean;
+}
+
+export interface WidgetPackage {
+  manifest: WidgetManifest;
+  logicJs?: string | null;
+  viewJs?: string;
+  viewHtml?: string | null;
+}
+
+export interface BusEvent {
+  topic: string;
+  payload: unknown;
+  ts: number;
+  source: string;
+}
+
+export interface WidgetStateRecord {
+  widgetId: string;
+  state: Record<string, unknown>;
+  updatedAt: number;
+}
+
+export interface WidgetConfigRecord {
+  widgetId: string;
+  config: Record<string, unknown>;
+  updatedAt: number;
+}
+
+export interface ActionExecutionResult {
+  widgetId: string;
+  actionId: string;
+  label: string;
+  status: number;
+  ok: boolean;
+  response: unknown;
+}
+
+export interface ActionExecutionOutcome {
+  seq: number;
+  widgetId: string;
+  actionId: string;
+  ok: boolean;
+  status?: number;
+  response?: unknown;
+  error?: string;
+}
+
+export interface SandboxVerifyRequest {
+  requestId: string;
+  package: WidgetPackage;
+  sampleEvent: BusEvent;
+  sampleState?: Record<string, unknown>;
+  sampleConfig?: Record<string, unknown>;
+}
+
+export interface SandboxContextRequest {
+  requestId: string;
+  widgetId: string;
+  logicJs: string;
+  state?: Record<string, unknown>;
+  config?: Record<string, unknown>;
+}
+
+export interface SandboxContextResult {
+  ok: boolean;
+  hasToContext: boolean;
+  context?: unknown;
+  error?: string;
+  durationMs: number;
+}
+
+export interface WidgetVerifyResult {
+  passed: boolean;
+  valid: boolean;
+  id: string;
+  frameDurationMs: number;
+  withinFrameBudget: boolean;
+  runtimeError?: string;
+  warning?: string;
+  staticPassed?: boolean;
+  sandboxExecuted?: boolean;
+  logicDurationMs?: number;
+  needsNextFrame?: boolean;
+}
+
+export interface WidgetBundleDto {
+  package: WidgetPackage;
+  state?: WidgetStateRecord | null;
+  layout?: CanvasLayoutItem | null;
+  config?: WidgetConfigRecord | null;
+  allowAiRead?: boolean;
+}
+
+export type CardAiStreamEventKind =
+  | 'started'
+  | 'thoughtChunk'
+  | 'textChunk'
+  | 'toolCall'
+  | 'permissionApproved'
+  | 'completed'
+  | 'cancelled'
+  | 'error';
+
+export interface WidgetAiStreamEvent {
+  runId: string;
+  widgetId: string;
+  actionId: string;
+  label: string;
+  cwd: string;
+  kind: CardAiStreamEventKind;
+  text?: string;
+  title?: string;
+  status?: string;
+  structured?: unknown;
+  stopReason?: string;
+  resultTopic?: string | null;
+  resultTarget?: string | null;
+  backfilledState?: Record<string, unknown> | null;
+  publishedEvent?: BusEvent | null;
+  message?: string;
+}
+
+export interface StartWidgetAiActionResp {
+  runId: string;
+  widgetId: string;
+  actionId: string;
+  label: string;
+  cwd: string;
+}

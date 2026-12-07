@@ -1,0 +1,50 @@
+import type { HitlLocaleMessages } from '../../types/hitl';
+
+export const zhCNHitl: HitlLocaleMessages = {
+  hitl: {
+    trayAria: 'Agent 交互收件箱',
+    title: '交互收件箱',
+    summaryCounts: (pendingAsk, ephemeralCount) =>
+      `待处理 ${pendingAsk} · 临时卡片 ${ephemeralCount}`,
+    collapseAria: '收起交互收件箱',
+    filterTablistAria: '按来源 Agent 筛选',
+    filterAll: (count) => `全部 (${count})`,
+    emptyTitle: '暂无待确认事项',
+    emptyDesc: '外部 AI 助手需要你确认操作或补充信息时，会集中显示在这里，不打扰画布。',
+    emptyTip: '支持来自外部 AI 工具（如 Claude Code、Codex、OpenCode）的交互请求与临时结果卡片。',
+    protocolMethodsLabel: '协议方法：',
+    kindLabels: {
+      confirm: '确认',
+      choice: '单选',
+      form: '表单',
+    },
+    statusLabels: {
+      running: '运行中',
+      success: '完成',
+      warning: '警告',
+      danger: '异常',
+    },
+    requiredConfirmBadge: '需确认',
+    timeoutTooltip: (sec) => `超时时间 ${sec} 秒`,
+    timeoutPrefix: '限时',
+    dismissAskTitle: '忽略此请求',
+    dismissAskAria: (title) => `忽略 ${title}`,
+    notePlaceholder: '附言说明（可选）…',
+    noteAria: '附言说明',
+    defaultCancel: '忽略',
+    defaultSubmit: '提交',
+    dismissCardTitle: '清除此临时卡片',
+    dismissCardAria: (title) => `清除 ${title}`,
+    inProgressTag: '进行中',
+    blockedImageBadge: '已拦截图片',
+    formErrors: {
+      numberRequired: '此数值项为必填',
+      invalidNumber: '请输入有效数字',
+      belowMin: (min) => `不能小于 ${min}`,
+      aboveMax: (max) => `不能大于 ${max}`,
+      choiceRequired: '请选择一项',
+      invalidChoice: '不在允许的选项范围内',
+      required: '此项为必填',
+    },
+  },
+};

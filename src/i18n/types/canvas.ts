@@ -1,0 +1,157 @@
+import type { EdgeDirection, RendererKind } from '../../generated/protocol';
+
+export interface CanvasLocaleMessages {
+  hud: {
+    restoreFromEdgeTitle: string;
+    edgeSuffix: string;
+    restoreHint: string;
+    openHitlTitle: string;
+    hitlLabel: string;
+    summonAgentTitle: string;
+    openSettingsTitle: string;
+    settingsLabel: string;
+    unreadRemindersTitle: (count: number) => string;
+    routingPauseLabel: string;
+    routingPausedLabel: string;
+    routingPauseTitle: string;
+    routingPausedTitle: string;
+  };
+  titleBar: {
+    framelessToolbarAria: string;
+    edgeLockedHint: string;
+    dragHint: string;
+    dockEdgeTitle: string;
+    pinTop: string;
+    unpinTop: string;
+    exitFramelessTitle: string;
+    exitFramelessLabel: string;
+    pinDrawer: string;
+    unpinDrawer: string;
+    pinDrawerTitle: string;
+    unpinDrawerTitle: string;
+    expandLayout: string;
+    lockLayout: string;
+    expandLayoutTitle: string;
+    lockLayoutTitle: string;
+    openSettings: string;
+    minimize: string;
+    maximize: string;
+    restoreWindow: string;
+    edgeMaximizeDisabled: string;
+    hideToTray: string;
+    closeWindow: string;
+    desktopOnlyMinimizeToast: string;
+    windowActionFailed: (reason: string) => string;
+  };
+  dock: {
+    openCanvasListTitle: string;
+    switchCanvasTitle: (name: string) => string;
+    edgeCanvasHint: (dirLabel: string, canvasName: string) => string;
+    edgeModeLabel: string;
+    edgeBadge: (edgeLabel: string) => string;
+    mainBadge: string;
+    autoLayoutTooltip: (layoutMode: string, edgeLabel?: string) => string;
+    autoLayoutShort: string;
+    quickSettingsTitle: string;
+    selectCanvasAria: string;
+    marqueeToggleAria: string;
+    marqueeToggleLabel: string;
+    marqueeOnTitle: string;
+    marqueeOffTitle: string;
+    zoomOut: string;
+    zoomOutAria: string;
+    resetZoomTitle: string;
+    resetZoomAria: string;
+    zoomIn: string;
+    zoomInAria: string;
+    fitToViewLabel: string;
+    fitToViewTitle: string;
+    fitToViewAria: string;
+    arrangeMenuTitle: string;
+    arrangeMenuAria: string;
+    arrangeMenuHeader: string;
+    arrangeLabel: string;
+    layouts: {
+      grid: { label: string; hint: string };
+      masonry: { label: string; hint: string };
+      focus: { label: string; hint: string };
+    };
+    pulseOnTitle: string;
+    pulseOffTitle: string;
+    pulseLabel: string;
+    selectedCount: (count: number) => string;
+    edgeAdaptVertical: string;
+    edgeAdaptHorizontal: string;
+    edgeAdaptTooltipVertical: string;
+    edgeAdaptTooltipHorizontal: string;
+    addCardDialogAria: string;
+    addCardHeader: (canvasName: string) => string;
+    closeAddCardAria: string;
+    installedSectionAria: string;
+    installedSectionTitle: string;
+    noInstalledCards: string;
+    removeFromCanvas: string;
+    addToCanvas: string;
+    builtinSectionAria: string;
+    builtinSectionTitle: string;
+    installAllMissing: (count: number) => string;
+    allInstalledHint: string;
+    approveInstall: string;
+    install: string;
+    addingBusy: string;
+    installedOnWall: string;
+    addCardBtn: string;
+    rendererLabels: Record<'all' | RendererKind, string>;
+    rendererDevLabels: Record<'all' | RendererKind, string>;
+  };
+  canvasSwitcher: {
+    ariaLabel: string;
+    title: string;
+    newCanvasTitle: string;
+    closeTitle: string;
+    renameInputAria: string;
+    switchToTitle: (name: string, shortcutHint?: string) => string;
+    edgePinTooltip: (dirLabel: string) => string;
+    edgePinShort: (dirLabel: string) => string;
+    cardCount: (count: number) => string;
+    renameTitle: string;
+    renameAria: (name: string) => string;
+    deleteTitle: string;
+    deleteAria: (name: string) => string;
+    minOneCanvasTitle: string;
+    newPlaceholder: string;
+    newInputAria: string;
+    cancelNewAria: string;
+    confirmDeletePrompt: (name: string) => string;
+    confirmYes: string;
+    defaultCanvasName: string;
+    focusCanvasName: string;
+  };
+  edgeDrawer: {
+    resizeTitle: (edge: EdgeDirection, percent: number) => string;
+    ariaLabel: (edge: EdgeDirection) => string;
+    dragOrScroll: string;
+    restoreCenter: string;
+  };
+  edgeDirections: Record<
+    EdgeDirection,
+    {
+      label: string;
+      shortLabel: string;
+      axisLabel: string;
+      description: string;
+      hotkeyInputAria: string;
+      enableAria: string;
+      canvasAria: string;
+      testTitle: string;
+    }
+  >;
+  hotkeys: {
+    primaryLabel: string;
+    primaryEmptyError: string;
+    edgeEmptyError: (edgeLabel: string) => string;
+    conflictError: (edgeLabel: string, existingLabel: string, hotkey: string) => string;
+    presets: Record<'cmd-shift-p' | 'alt-space' | 'cmd-shift-space', string>;
+  };
+  themes: Record<'obsidian' | 'paper' | 'slate' | 'amber', { label: string; description: string }>;
+}
