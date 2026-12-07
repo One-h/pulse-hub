@@ -19,6 +19,7 @@ import { AcpDrawer } from './components/AcpDrawer';
 import { AcpFocusModal } from './components/AcpFocusModal';
 import { ActionConfirmModal } from './components/ActionConfirmModal';
 import { BottomDock } from './components/BottomDock';
+import { ConfirmModal } from './components/ConfirmModal';
 import { EdgeDrawerResizeHandle } from './components/EdgeDrawerResizeHandle';
 import { FramelessTitleBar } from './components/FramelessTitleBar';
 import { HitlTray } from './components/HitlTray';
@@ -41,6 +42,7 @@ import { useBusEvents } from './hooks/useBusEvents';
 import type { FocusSelectRequest } from './hooks/useCanvasGestures';
 import { useCanvasState } from './hooks/useCanvasState';
 import { useCardAiActions } from './hooks/useCardAiActions';
+import { useConfirmDialog } from './hooks/useConfirmDialog';
 import { isTauriRuntime, useDesktopSettings } from './hooks/useDesktopSettings';
 import { useEdgeSummon } from './hooks/useEdgeSummon';
 import { useHitlInbox } from './hooks/useHitlInbox';
@@ -70,6 +72,7 @@ export const App: React.FC<AppProps> = ({
   initialFramelessGlass,
 }) => {
   const { toast, detailsExpanded, setDetailsExpanded, showToast, dismissToast } = useToast();
+  const confirmDialog = useConfirmDialog();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('appearance');
   const [developerMode, setDeveloperMode] = useState<boolean>(() => loadDeveloperMode());
@@ -110,6 +113,7 @@ export const App: React.FC<AppProps> = ({
   const onApplyAcpLayoutsRef = useRef<((items: CanvasLayoutItem[], persist: boolean) => void) | null>(
     null,
   );
+  const onCanvasDeletedRef = useRef<((canvasId: string) => void) | null>(null);
   const focusSelectSeqRef = useRef(0);
   const [focusSelectRequest, setFocusSelectRequest] = useState<FocusSelectRequest | null>(null);
 
@@ -136,6 +140,8 @@ export const App: React.FC<AppProps> = ({
     onExecuteAiActionRef,
     acpSessionsRef,
     onApplyAcpLayoutsRef,
+    onCanvasDeletedRef,
+    requestConfirm: confirmDialog.requestConfirm,
     showToast,
   });
 
@@ -211,6 +217,7 @@ export const App: React.FC<AppProps> = ({
   });
   acpSessionsRef.current = acpSessions.sessions;
   onApplyAcpLayoutsRef.current = acpSessions.updateSessionLayoutsBatch;
+  onCanvasDeletedRef.current = acpSessions.removeSessionsForCanvas;
   deliverPreviewAcpRouteRef.current = async (dispatch) =>
     acpSessions.sendRoutedPrompt(
       dispatch.targetSessionId,
@@ -879,6 +886,13 @@ export const App: React.FC<AppProps> = ({
         onSimulatePush={() => void bus.simulatePush()}
         onNotify={(msg) => showToast(msg)}
         onClose={() => setSettingsOpen(false)}
+      />
+
+      <ConfirmModal
+        dialog={confirmDialog.dialog}
+        busy={confirmDialog.busy}
+        onConfirm={confirmDialog.handleConfirm}
+        onCancel={confirmDialog.handleCancel}
       />
         </div>
       </DeveloperModeContext.Provider>

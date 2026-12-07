@@ -467,6 +467,7 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
                   <button
                     type="button"
                     className="danger-btn"
+                    data-testid={`settings-canvas-delete-${c.id}`}
                     onClick={() => onDeleteCanvas(c.id)}
                   >
                     {t.common.delete}
