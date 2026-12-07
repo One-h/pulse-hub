@@ -245,6 +245,8 @@ export function useCanvasState({
     handleRemoveFromCanvas: widgetLayouts.handleRemoveFromCanvas,
     handleBatchLayoutChange: widgetLayouts.handleBatchLayoutChange,
     handleLayoutChange: widgetLayouts.handleLayoutChange,
+    applyHubLayoutPatch: widgetLayouts.applyHubLayoutPatch,
+    applyHubLayoutRemoval: widgetLayouts.applyHubLayoutRemoval,
     handleInstallBuiltinWidget: widgetLayouts.handleInstallBuiltinWidget,
     handleInstallAllBuiltinWidgets: widgetLayouts.handleInstallAllBuiltinWidgets,
     handleAutoLayout: widgetLayouts.handleAutoLayout,

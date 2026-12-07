@@ -239,6 +239,9 @@ export const App: React.FC<AppProps> = ({
     loadCanvases: canvas.loadCanvases,
     loadWidgets: canvas.loadWidgets,
     loadAcpSessions: acpSessions.loadSessions,
+    applyLayoutPatch: canvas.applyHubLayoutPatch,
+    applyLayoutRemoval: canvas.applyHubLayoutRemoval,
+    applyAcpLayoutPatch: acpSessions.applyHubAcpLayoutPatch,
     onAcpAutoResumed: acpSessions.notifyAutoResumed,
     applyDetectedAgents: agent.applyDetectedAgents,
     applyHitlSnapshot: hitl.applyHitlSnapshot,
@@ -312,13 +315,18 @@ export const App: React.FC<AppProps> = ({
     [notifications],
   );
 
+  const handleChangeLocalePreference = useCallback(
+    (locale: typeof desktop.localePreference) => {
+      void desktop.handleUpdateDesktopSettings((prev) => ({ ...prev, locale }));
+    },
+    [desktop.handleUpdateDesktopSettings],
+  );
+
   return (
     <I18nProvider
       localePreference={desktop.localePreference}
       resolvedLocale={desktop.resolvedLocale}
-      onChangeLocalePreference={(locale) =>
-        void desktop.handleUpdateDesktopSettings((prev) => ({ ...prev, locale }))
-      }
+      onChangeLocalePreference={handleChangeLocalePreference}
     >
       <DeveloperModeContext.Provider value={developerMode}>
         <div

@@ -120,6 +120,7 @@ export interface UseAcpSessionsResult {
   removeSessionCard: (sessionId: string) => Promise<void>;
   updateSessionLayout: (layout: CanvasLayoutItem, persist?: boolean) => void;
   updateSessionLayoutsBatch: (items: readonly CanvasLayoutItem[], persist?: boolean) => void;
+  applyHubAcpLayoutPatch: (items: readonly CanvasLayoutItem[], canvasId?: string) => boolean;
   removeSessionsForCanvas: (canvasId: string) => void;
 }
 

@@ -1,6 +1,13 @@
-import React from 'react';
+import React, { useCallback } from 'react';
 import type { ParentCardResolution } from '../canvas-runtime/acpLineage';
 import type { GraphForkRequestPayload } from '../canvas-runtime/artifactGraph';
+import type {
+  AcpPermissionDecision,
+  AcpPermissionMode,
+  AcpPromptAttachment,
+  CanvasLayoutItem,
+  WidgetBundleDto,
+} from '../generated/protocol';
 import type { useAcpSessions } from '../hooks/useAcpSessions';
 import type { useAgentSession } from '../hooks/useAgentSession';
 import type { useBusEvents } from '../hooks/useBusEvents';
@@ -47,6 +54,163 @@ export const CanvasWorkspace: React.FC<CanvasWorkspaceProps> = ({
   onOpenArtifactFocus,
   onRequestGraphFork,
 }) => {
+  const { cancelAiAction, copyAiResult, adoptAiResult } = cardAi;
+  const {
+    setConfigTargetId,
+    handleRemoveFromCanvas,
+    handleExportWidget,
+    handleDeleteWidget,
+    handlePauseArtifactLive,
+    handleRefreshArtifactLive,
+    handlePromoteArtifact,
+  } = canvas;
+  const {
+    updateSessionLayout,
+    updateSessionLayoutsBatch,
+    setFocusSessionId,
+    archiveSessionCard,
+    sendPrompt,
+    cancelTurn,
+    respondPermission,
+    setSessionModel,
+    setSessionThoughtLevel,
+    setSessionPermissionMode,
+    runQueuedPrompt,
+  } = acpSessions;
+
+  const handleCancelAiAction = useCallback(
+    (id: string) => {
+      void cancelAiAction(id);
+    },
+    [cancelAiAction],
+  );
+  const handleCopyAiResult = useCallback(
+    (id: string) => {
+      void copyAiResult(id);
+    },
+    [copyAiResult],
+  );
+  const handleAdoptAiResult = useCallback(
+    (id: string) => {
+      void adoptAiResult(id);
+    },
+    [adoptAiResult],
+  );
+  const handleOpenConfig = useCallback(
+    (bundle: WidgetBundleDto) => {
+      setConfigTargetId(bundle.package.manifest.id);
+    },
+    [setConfigTargetId],
+  );
+  const handleRemoveWidget = useCallback(
+    (id: string) => {
+      void handleRemoveFromCanvas(id);
+    },
+    [handleRemoveFromCanvas],
+  );
+  const handleExportWidgetSync = useCallback(
+    (id: string) => {
+      void handleExportWidget(id);
+    },
+    [handleExportWidget],
+  );
+  const handleDeleteWidgetSync = useCallback(
+    (id: string) => {
+      void handleDeleteWidget(id);
+    },
+    [handleDeleteWidget],
+  );
+  const handleAcpLayoutChange = useCallback(
+    (item: CanvasLayoutItem, opts?: { persist?: boolean }) => {
+      updateSessionLayout(item, Boolean(opts?.persist));
+    },
+    [updateSessionLayout],
+  );
+  const handleAcpBatchLayoutChange = useCallback(
+    (items: CanvasLayoutItem[], opts?: { persist?: boolean }) => {
+      updateSessionLayoutsBatch(items, Boolean(opts?.persist));
+    },
+    [updateSessionLayoutsBatch],
+  );
+  const handleOpenAcpFocus = useCallback(
+    (sid: string) => {
+      setFocusSessionId(sid);
+    },
+    [setFocusSessionId],
+  );
+  const handlePauseLive = useCallback(
+    (id: string) => {
+      void handlePauseArtifactLive(id);
+    },
+    [handlePauseArtifactLive],
+  );
+  const handleRefreshLive = useCallback(
+    (id: string) => {
+      void handleRefreshArtifactLive(id);
+    },
+    [handleRefreshArtifactLive],
+  );
+  const handlePromoteLive = useCallback(
+    (id: string) => {
+      void handlePromoteArtifact(id);
+    },
+    [handlePromoteArtifact],
+  );
+  const handleFocusParentAcp = useCallback(
+    (info: ParentCardResolution) => {
+      void onFocusParentAcpSession(info);
+    },
+    [onFocusParentAcpSession],
+  );
+  const handleArchiveAcpSession = useCallback(
+    (sid: string) => {
+      void archiveSessionCard(sid);
+    },
+    [archiveSessionCard],
+  );
+  const handleSendAcpPrompt = useCallback(
+    (sid: string, text: string, attachments?: AcpPromptAttachment[]) => {
+      void sendPrompt(sid, text, attachments ? { attachments } : undefined);
+    },
+    [sendPrompt],
+  );
+  const handleCancelAcpTurn = useCallback(
+    (sid: string) => {
+      void cancelTurn(sid);
+    },
+    [cancelTurn],
+  );
+  const handleRespondAcpPermission = useCallback(
+    (sid: string, reqId: string, decision: AcpPermissionDecision) => {
+      void respondPermission(sid, reqId, decision);
+    },
+    [respondPermission],
+  );
+  const handleChangeAcpModel = useCallback(
+    (sid: string, modelId: string) => {
+      void setSessionModel(sid, modelId);
+    },
+    [setSessionModel],
+  );
+  const handleChangeAcpThoughtLevel = useCallback(
+    (sid: string, thoughtLevel: string) => {
+      void setSessionThoughtLevel(sid, thoughtLevel);
+    },
+    [setSessionThoughtLevel],
+  );
+  const handleChangeAcpPermissionMode = useCallback(
+    (sid: string, mode: AcpPermissionMode) => {
+      void setSessionPermissionMode(sid, mode);
+    },
+    [setSessionPermissionMode],
+  );
+  const handleRunAcpQueuedPrompt = useCallback(
+    (sid: string, idx: number) => {
+      void runQueuedPrompt(sid, idx);
+    },
+    [runQueuedPrompt],
+  );
+
   return (
     <>
       <HybridCanvas
@@ -77,9 +241,9 @@ export const CanvasWorkspace: React.FC<CanvasWorkspaceProps> = ({
         lastActionOutcome={canvas.lastActionOutcome}
         aiRunsByWidget={cardAi.runsByWidget}
         lastAdoptedAiAction={cardAi.lastAdoptedAiAction}
-        onCancelAiAction={(id) => void cardAi.cancelAiAction(id)}
-        onCopyAiResult={(id) => void cardAi.copyAiResult(id)}
-        onAdoptAiResult={(id) => void cardAi.adoptAiResult(id)}
+        onCancelAiAction={handleCancelAiAction}
+        onCopyAiResult={handleCopyAiResult}
+        onAdoptAiResult={handleAdoptAiResult}
         onDismissAiResult={cardAi.dismissAiResult}
         onViewportChange={canvas.setViewport}
         onEdgeAdaptViewportSync={canvas.handleEdgeAdaptViewportSync}
@@ -89,50 +253,38 @@ export const CanvasWorkspace: React.FC<CanvasWorkspaceProps> = ({
         onLayoutChange={canvas.handleLayoutChange}
         onBatchLayoutChange={canvas.handleBatchLayoutChange}
         onUpdateWidgetState={canvas.handleUpdateWidgetState}
-        onOpenConfig={(bundle) => canvas.setConfigTargetId(bundle.package.manifest.id)}
+        onOpenConfig={handleOpenConfig}
         onOpenWidgetNotifications={notifications.handleOpenNotificationsForWidget}
         onDismissWidgetHighlight={notifications.handleDismissWidgetHighlight}
         onTriggerAction={canvas.handleTriggerAction}
         onTriggerActionById={canvas.handleTriggerActionById}
         onSandboxStateUpdate={canvas.handleSandboxStateUpdate}
         onRemixWidget={agent.handleRemixWidget}
-        onRemoveFromCanvas={(id) => void canvas.handleRemoveFromCanvas(id)}
-        onExportWidget={(id) => void canvas.handleExportWidget(id)}
-        onDeleteWidget={(id) => void canvas.handleDeleteWidget(id)}
-        onAcpLayoutChange={(item, opts) =>
-          acpSessions.updateSessionLayout(item, Boolean(opts?.persist))
-        }
-        onAcpBatchLayoutChange={(items, opts) =>
-          acpSessions.updateSessionLayoutsBatch(items, Boolean(opts?.persist))
-        }
-        onOpenAcpFocus={(sid) => acpSessions.setFocusSessionId(sid)}
+        onRemoveFromCanvas={handleRemoveWidget}
+        onExportWidget={handleExportWidgetSync}
+        onDeleteWidget={handleDeleteWidgetSync}
+        onAcpLayoutChange={handleAcpLayoutChange}
+        onAcpBatchLayoutChange={handleAcpBatchLayoutChange}
+        onOpenAcpFocus={handleOpenAcpFocus}
         onOpenArtifactFocus={onOpenArtifactFocus}
         onRequestGraphFork={onRequestGraphFork}
         artifactLiveBusyWidgetId={canvas.liveBusyWidgetId}
         artifactLivePulseByWidget={canvas.livePulseByWidget}
         onRequestActivateArtifactLive={canvas.handleRequestActivateArtifactLive}
-        onPauseArtifactLive={(id) => void canvas.handlePauseArtifactLive(id)}
-        onRefreshArtifactLive={(id) => void canvas.handleRefreshArtifactLive(id)}
-        onPromoteArtifact={(id) => void canvas.handlePromoteArtifact(id)}
-        onFocusParentAcpSession={(info) => void onFocusParentAcpSession(info)}
+        onPauseArtifactLive={handlePauseLive}
+        onRefreshArtifactLive={handleRefreshLive}
+        onPromoteArtifact={handlePromoteLive}
+        onFocusParentAcpSession={handleFocusParentAcp}
         onFocusAcpFamily={onFocusAcpFamily}
         focusSelectRequest={focusSelectRequest}
-        onDeleteAcpSession={(sid) => void acpSessions.archiveSessionCard(sid)}
-        onSendAcpPrompt={(sid, text, attachments) =>
-          void acpSessions.sendPrompt(sid, text, attachments ? { attachments } : undefined)
-        }
-        onCancelAcpTurn={(sid) => void acpSessions.cancelTurn(sid)}
-        onRespondAcpPermission={(sid, reqId, decision) =>
-          void acpSessions.respondPermission(sid, reqId, decision)
-        }
-        onChangeAcpModel={(sid, modelId) => void acpSessions.setSessionModel(sid, modelId)}
-        onChangeAcpThoughtLevel={(sid, thoughtLevel) =>
-          void acpSessions.setSessionThoughtLevel(sid, thoughtLevel)
-        }
-        onChangeAcpPermissionMode={(sid, mode) =>
-          void acpSessions.setSessionPermissionMode(sid, mode)
-        }
-        onRunAcpQueuedPrompt={(sid, idx) => void acpSessions.runQueuedPrompt(sid, idx)}
+        onDeleteAcpSession={handleArchiveAcpSession}
+        onSendAcpPrompt={handleSendAcpPrompt}
+        onCancelAcpTurn={handleCancelAcpTurn}
+        onRespondAcpPermission={handleRespondAcpPermission}
+        onChangeAcpModel={handleChangeAcpModel}
+        onChangeAcpThoughtLevel={handleChangeAcpThoughtLevel}
+        onChangeAcpPermissionMode={handleChangeAcpPermissionMode}
+        onRunAcpQueuedPrompt={handleRunAcpQueuedPrompt}
         onRemoveAcpQueuedPrompt={acpSessions.removeQueuedPrompt}
         onRequestUnhide={desktop.markWindowVisibleFromFrontend}
       />
