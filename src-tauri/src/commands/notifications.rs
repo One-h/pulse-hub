@@ -1,8 +1,12 @@
+use crate::desktop;
+use crate::os_notifications::default_test_notification_copy;
+use crate::platform;
 use crate::state::AppContext;
 use tauri::{AppHandle, Emitter, State};
 use widget_pkg::{
     AcpRoutingHistoryEntry, NotificationHistoryEntry, NotificationRule, NotificationSettings,
-    NotificationTriggerEvent, TopicSummary, MAX_ACP_ROUTING_HISTORY, MAX_NOTIFICATION_HISTORY,
+    NotificationTriggerEvent, OsNotificationPermissionInfo, OsNotificationTestResult, TopicSummary,
+    MAX_ACP_ROUTING_HISTORY, MAX_NOTIFICATION_HISTORY,
 };
 
 #[tauri::command]
@@ -147,4 +151,49 @@ pub fn clear_acp_routing_history(ctx: State<'_, AppContext>) -> Result<usize, St
         .notifications()
         .clear_acp_routing_history()
         .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn get_os_notification_permission(app: AppHandle) -> OsNotificationPermissionInfo {
+    platform::check_os_notification_permission(&app).await
+}
+
+#[tauri::command]
+pub async fn request_os_notification_permission(app: AppHandle) -> OsNotificationPermissionInfo {
+    platform::request_os_notification_permission(&app).await
+}
+
+#[tauri::command]
+pub async fn send_test_os_notification(
+    app: AppHandle,
+    ctx: State<'_, AppContext>,
+    title: Option<String>,
+    body: Option<String>,
+) -> Result<OsNotificationTestResult, String> {
+    let locale = desktop::load_or_default_settings(&ctx).locale.resolve();
+    let (default_title, default_body) = default_test_notification_copy(locale);
+    let final_title = title
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(default_title);
+    let final_body = body
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(default_body);
+
+    let permission = platform::check_os_notification_permission(&app).await;
+    match desktop::send_native_os_notification(&app, final_title, final_body) {
+        Ok(()) => Ok(OsNotificationTestResult {
+            sent: true,
+            permission_state: permission.state,
+            error: None,
+        }),
+        Err(err) => Ok(OsNotificationTestResult {
+            sent: false,
+            permission_state: permission.state,
+            error: Some(err),
+        }),
+    }
 }

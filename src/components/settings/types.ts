@@ -9,6 +9,7 @@ import type {
   NotificationHistoryEntry,
   NotificationRule,
   NotificationSettings,
+  OsNotificationPermissionInfo,
   ResolvedLocale,
   RuntimeInfo,
   TopicSummary,
@@ -53,6 +54,7 @@ export interface SettingsModalProps {
   notificationHistory?: NotificationHistoryEntry[];
   acpRoutingHistory?: AcpRoutingHistoryEntry[];
   busTopics?: TopicSummary[];
+  osNotificationPermission?: OsNotificationPermissionInfo | null;
   notificationTopicFilter?: NotificationTopicFilter | null;
   onClearNotificationTopicFilter?: () => void;
   onSaveNotificationRule?: (rule: NotificationRule) => Promise<NotificationRule | null>;
@@ -60,6 +62,8 @@ export interface SettingsModalProps {
   onDeleteNotificationRule?: (id: string) => Promise<void>;
   onTestFireNotificationRule?: (target: { id?: string; rule?: NotificationRule }) => Promise<void>;
   onUpdateNotificationSettings?: (next: NotificationSettings) => Promise<void>;
+  onRequestOsNotificationPermission?: () => Promise<void>;
+  onSendTestOsNotification?: () => Promise<void>;
   onMarkNotificationHistoryRead?: (id?: string) => Promise<void>;
   onClearNotificationHistory?: () => Promise<void>;
   onClearAcpRoutingHistory?: () => Promise<void>;

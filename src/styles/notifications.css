@@ -1,5 +1,54 @@
 /* Event Bus Notification Rules Tab & Per-Widget Notification Presets */
 
+.notif-os-permission-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: var(--ph-radius-sm);
+  background: var(--ph-surface);
+  border: 1px solid var(--ph-border);
+}
+
+.notif-os-permission-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1 1 240px;
+}
+
+.notif-os-permission-hint {
+  font-size: var(--ph-text-sm);
+  color: var(--ph-text-primary);
+  line-height: 1.45;
+}
+
+.notif-os-macos-hint {
+  font-size: var(--ph-text-xs);
+  color: var(--ph-text-secondary);
+  line-height: 1.4;
+}
+
+.notif-os-toggles {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.notif-os-subtoggle {
+  margin-left: 14px;
+  padding-left: 12px;
+  border-left: 2px solid var(--ph-border);
+}
+
+.notif-os-subtoggle.is-disabled {
+  opacity: 0.55;
+}
+
 .widget-config-notif-box {
   display: flex;
   flex-direction: column;

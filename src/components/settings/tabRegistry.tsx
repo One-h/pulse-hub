@@ -63,6 +63,7 @@ export const SETTINGS_TAB_REGISTRY: readonly SettingsTabDescriptor[] = [
         history={ctx.notificationHistory ?? EMPTY_HISTORY}
         acpRoutingHistory={ctx.acpRoutingHistory ?? EMPTY_ROUTING_HISTORY}
         busTopics={ctx.busTopics ?? EMPTY_TOPICS}
+        osNotificationPermission={ctx.osNotificationPermission ?? null}
         topicFilter={ctx.notificationTopicFilter ?? null}
         onClearTopicFilter={() => ctx.onClearNotificationTopicFilter?.()}
         onSaveRule={async (rule) => (ctx.onSaveNotificationRule ? ctx.onSaveNotificationRule(rule) : null)}
@@ -78,6 +79,20 @@ export const SETTINGS_TAB_REGISTRY: readonly SettingsTabDescriptor[] = [
         onUpdateSettings={async (next) => {
           await ctx.onUpdateNotificationSettings?.(next);
         }}
+        onRequestOsPermission={
+          ctx.onRequestOsNotificationPermission
+            ? async () => {
+                await ctx.onRequestOsNotificationPermission?.();
+              }
+            : undefined
+        }
+        onSendTestOsNotification={
+          ctx.onSendTestOsNotification
+            ? async () => {
+                await ctx.onSendTestOsNotification?.();
+              }
+            : undefined
+        }
         onMarkHistoryRead={async (id) => {
           await ctx.onMarkNotificationHistoryRead?.(id);
         }}

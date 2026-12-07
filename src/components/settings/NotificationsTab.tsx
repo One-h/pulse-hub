@@ -27,6 +27,7 @@ import type {
   NotificationHistoryEntry,
   NotificationRule,
   NotificationSettings,
+  OsNotificationPermissionInfo,
   TopicSummary,
   WidgetBundleDto,
 } from '../../generated/protocol';
@@ -40,6 +41,7 @@ import {
 import { EDGE_DIRECTIONS, getEdgeDirectionMeta } from '../../theme/desktopConfig';
 import { useDeveloperMode } from '../../theme/developerMode';
 import { InfoTip } from '../ui/InfoTip';
+import { OsNotificationsSection } from './OsNotificationsSection';
 
 export interface NotificationTopicFilter {
   widgetId: string;
@@ -83,6 +85,7 @@ interface NotificationsSettingsTabProps {
   history: NotificationHistoryEntry[];
   acpRoutingHistory?: AcpRoutingHistoryEntry[];
   busTopics: TopicSummary[];
+  osNotificationPermission?: OsNotificationPermissionInfo | null;
   topicFilter: NotificationTopicFilter | null;
   onClearTopicFilter: () => void;
   onSaveRule: (rule: NotificationRule) => Promise<NotificationRule | null>;
@@ -90,6 +93,8 @@ interface NotificationsSettingsTabProps {
   onDeleteRule: (id: string) => Promise<void>;
   onTestFireRule: (target: { id?: string; rule?: NotificationRule }) => Promise<void>;
   onUpdateSettings: (next: NotificationSettings) => Promise<void>;
+  onRequestOsPermission?: () => Promise<void>;
+  onSendTestOsNotification?: () => Promise<void>;
   onMarkHistoryRead: (id?: string) => Promise<void>;
   onClearHistory: () => Promise<void>;
   onClearRoutingHistory?: () => Promise<void>;
@@ -260,6 +265,7 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
   history,
   acpRoutingHistory = [],
   busTopics,
+  osNotificationPermission = null,
   topicFilter,
   onClearTopicFilter,
   onSaveRule,
@@ -267,6 +273,8 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
   onDeleteRule,
   onTestFireRule,
   onUpdateSettings,
+  onRequestOsPermission,
+  onSendTestOsNotification,
   onMarkHistoryRead,
   onClearHistory,
   onClearRoutingHistory,
@@ -439,6 +447,15 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
 
   return (
     <div className="settings-stack" data-testid="notifications-settings-tab">
+      <OsNotificationsSection
+        settings={settings}
+        permissionInfo={osNotificationPermission}
+        onUpdateSettings={onUpdateSettings}
+        onRequestPermission={onRequestOsPermission}
+        onSendTestNotification={onSendTestOsNotification}
+        developerMode={isDevMode}
+      />
+
       <div className="settings-section-box">
         <div className="setting-row-between">
           <div className="token-inspector-title" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>

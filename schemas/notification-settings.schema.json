@@ -11,6 +11,22 @@
       "default": false,
       "type": "boolean"
     },
+    "osNotifyOnAcpComplete": {
+      "default": true,
+      "type": "boolean"
+    },
+    "osNotifyOnAcpPermission": {
+      "default": true,
+      "type": "boolean"
+    },
+    "osNotifyOnHitlAsk": {
+      "default": true,
+      "type": "boolean"
+    },
+    "osNotifyOnlyWhenUnfocused": {
+      "default": true,
+      "type": "boolean"
+    },
     "quietHours": {
       "anyOf": [
         {

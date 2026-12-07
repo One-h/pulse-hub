@@ -94,6 +94,7 @@ async fn acp_routing_pause_decouples_from_mute_handles_missing_session_and_emits
             notifications_muted: false,
             quiet_hours: None,
             auto_routing_paused: true,
+            ..NotificationSettings::default()
         })
         .expect("pause auto routing");
 
@@ -116,6 +117,7 @@ async fn acp_routing_pause_decouples_from_mute_handles_missing_session_and_emits
             notifications_muted: true,
             quiet_hours: None,
             auto_routing_paused: false,
+            ..NotificationSettings::default()
         })
         .expect("mute alerts only");
 
@@ -174,6 +176,7 @@ async fn acp_routing_pause_decouples_from_mute_handles_missing_session_and_emits
             notifications_muted: false,
             quiet_hours: None,
             auto_routing_paused: false,
+            ..NotificationSettings::default()
         })
         .expect("unmute all");
 
@@ -477,4 +480,95 @@ async fn hitl_coordinator_resolves_concurrent_asks_timeout_dismiss_cancel_and_ht
         .expect("dismiss present");
     assert_eq!(dismiss_resp.status(), reqwest::StatusCode::OK);
     assert!(bus.hitl().snapshot().ephemeral_cards.is_empty());
+}
+
+#[tokio::test]
+async fn hitl_coordinator_broadcasts_typed_events_and_settings_persist_os_notify_flags() {
+    use widget_pkg::{
+        HitlAskRequest, HitlPresentRequest, HitlPresentStatus, HitlUrgency, NotificationSettings,
+    };
+    let store = StateStore::open_in_memory().expect("sqlite");
+    let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
+    let bus = EventBus::new(store.clone(), proxy);
+
+    // 1. Typed HitlEvent broadcast for AskCreated and PresentUpserted
+    let mut hitl_rx = bus.hitl().subscribe_events();
+    let hitl = bus.hitl().clone();
+    let ask_task = tokio::spawn(async move {
+        let req: HitlAskRequest = serde_json::from_value(json!({
+            "title": "Approve release",
+            "sourceAgent": "claude-code",
+            "urgency": "attention",
+            "timeoutSec": 0.1
+        }))
+        .expect("ask req");
+        hitl.ask(req).await
+    });
+
+    let ask_evt = timeout(Duration::from_secs(2), hitl_rx.recv())
+        .await
+        .expect("ask event timeout")
+        .expect("ask event recv");
+    match ask_evt {
+        core_bus::HitlEvent::AskCreated(card) => {
+            assert_eq!(card.title, "Approve release");
+            assert_eq!(card.source_agent, "claude-code");
+            assert_eq!(card.urgency, HitlUrgency::Attention);
+        }
+        other => panic!("expected AskCreated, got {other:?}"),
+    }
+    let _ = ask_task.await;
+
+    let _ = bus
+        .hitl()
+        .present(HitlPresentRequest {
+            card_id: "card-os-1".into(),
+            title: "Deploy failed".into(),
+            source_agent: "codex".into(),
+            status: HitlPresentStatus::Error,
+            urgency: HitlUrgency::Normal,
+            dismissible: true,
+            body: json!({ "subtitle": "Exit code 1", "blocks": [] }),
+        })
+        .expect("present card");
+
+    let present_evt = timeout(Duration::from_secs(2), hitl_rx.recv())
+        .await
+        .expect("present event timeout")
+        .expect("present event recv");
+    match present_evt {
+        core_bus::HitlEvent::PresentUpserted(card) => {
+            assert_eq!(card.card_id, "card-os-1");
+            assert_eq!(card.status, HitlPresentStatus::Error);
+        }
+        other => panic!("expected PresentUpserted, got {other:?}"),
+    }
+
+    // 2. NotificationSettings default + persistence roundtrip
+    let initial = bus
+        .notifications()
+        .get_settings()
+        .expect("default settings");
+    assert!(initial.os_notify_on_hitl_ask);
+    assert!(initial.os_notify_on_acp_permission);
+    assert!(initial.os_notify_on_acp_complete);
+    assert!(initial.os_notify_only_when_unfocused);
+
+    let updated = NotificationSettings {
+        notifications_muted: false,
+        quiet_hours: None,
+        auto_routing_paused: false,
+        os_notify_on_hitl_ask: false,
+        os_notify_on_acp_permission: true,
+        os_notify_on_acp_complete: false,
+        os_notify_only_when_unfocused: false,
+    };
+    let saved = bus
+        .notifications()
+        .update_settings(&updated)
+        .expect("save settings");
+    assert_eq!(saved, updated);
+
+    let reloaded = store.load_notification_settings().expect("reload settings");
+    assert_eq!(reloaded, updated);
 }

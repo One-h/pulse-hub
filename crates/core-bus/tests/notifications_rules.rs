@@ -284,6 +284,7 @@ fn notification_engine_enforces_for_sec_cooldown_mute_quiet_hours_and_sqlite_per
                 notifications_muted: true,
                 quiet_hours: None,
                 auto_routing_paused: false,
+                ..NotificationSettings::default()
             })
             .expect("mute");
         assert!(engine
@@ -300,6 +301,7 @@ fn notification_engine_enforces_for_sec_cooldown_mute_quiet_hours_and_sqlite_per
                     end_hhmm: "08:00".into(),
                 }),
                 auto_routing_paused: false,
+                ..NotificationSettings::default()
             })
             .expect("quiet hours");
         assert!(engine

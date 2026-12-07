@@ -1,3 +1,4 @@
+use crate::os_notifications::OsNotificationPolicyState;
 use crate::state::{
     write_widget_to_disk, AppContext, EdgeHotkeysStatus, HotkeyRuntimeStatus, RuntimeInfo,
     WindowPresentationState,
@@ -287,10 +288,12 @@ pub fn init_app_context() -> AppContext {
         widgets_dir,
         export_dir,
         quitting: Arc::new(AtomicBool::new(false)),
+        window_focused: Arc::new(AtomicBool::new(true)),
         hotkey_recording_mode: Arc::new(AtomicBool::new(false)),
         hotkey_status,
         edge_hotkey_statuses,
         presentation,
+        os_notification_policy: Arc::new(StdMutex::new(OsNotificationPolicyState::default())),
     }
 }
 
