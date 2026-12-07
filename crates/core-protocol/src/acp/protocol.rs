@@ -2,7 +2,7 @@ use super::types::{AcpError, AcpEvent, AcpModeOption, DetectedAcpAgent};
 use core_bus::normalize_engine_id;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
-use widget_pkg::{AcpModelOption, AcpSessionStatus, AcpTimelineItem};
+use widget_pkg::{AcpModelOption, AcpSessionStatus, AcpThoughtLevelOption, AcpTimelineItem};
 
 /// Resolve a CLI binary across standard user bin directories (critical for macOS/Windows GUI apps).
 pub fn resolve_command_path(cmd: &str) -> String {
@@ -584,6 +584,147 @@ pub(super) fn parse_modes_snapshot(val: &Value) -> Option<ParsedModeSnapshot> {
                 }
                 snapshot.available_modes = Some(parsed);
             }
+        }
+    }
+
+    found.then_some(snapshot)
+}
+
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct ParsedThoughtLevelSnapshot {
+    pub current_thought_level: Option<String>,
+    pub available_thought_levels: Option<Vec<AcpThoughtLevelOption>>,
+    pub thought_level_config_id: Option<String>,
+}
+
+fn parse_thought_level_option_value(item: &Value) -> Option<AcpThoughtLevelOption> {
+    let value = item
+        .get("value")
+        .or_else(|| item.get("id"))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())?
+        .to_string();
+    let name = item
+        .get("name")
+        .or_else(|| item.get("label"))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(&value)
+        .to_string();
+    let description = item
+        .get("description")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string);
+    Some(AcpThoughtLevelOption {
+        value,
+        name,
+        description,
+    })
+}
+
+fn is_thought_level_alias_id(id: &str) -> bool {
+    matches!(
+        id.trim().to_ascii_lowercase().as_str(),
+        "thought_level" | "reasoning_effort" | "reasoningeffort" | "thinking_effort" | "thinking"
+    )
+}
+
+fn find_thought_level_config_option<'a>(root: &'a Value) -> Option<&'a Value> {
+    let candidates: Vec<&'a Value> =
+        if let Some(arr) = root.get("configOptions").and_then(Value::as_array) {
+            arr.iter().collect()
+        } else if let Some(single) = root.get("configOption") {
+            vec![single]
+        } else if root.get("id").is_some()
+            && (root.get("category").is_some()
+                || root.get("options").is_some()
+                || root.get("currentValue").is_some()
+                || root.get("value").is_some())
+        {
+            vec![root]
+        } else {
+            Vec::new()
+        };
+
+    if let Some(exact) = candidates.iter().copied().find(|opt| {
+        opt.get("category")
+            .and_then(Value::as_str)
+            .is_some_and(|c| c.trim().eq_ignore_ascii_case("thought_level"))
+    }) {
+        return Some(exact);
+    }
+
+    candidates.into_iter().find(|opt| {
+        let category = opt
+            .get("category")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        if category
+            .is_some_and(|c| c.eq_ignore_ascii_case("model") || c.eq_ignore_ascii_case("mode"))
+        {
+            return false;
+        }
+        opt.get("id")
+            .and_then(Value::as_str)
+            .is_some_and(is_thought_level_alias_id)
+    })
+}
+
+pub fn parse_thought_level_snapshot(val: &Value) -> Option<ParsedThoughtLevelSnapshot> {
+    let mut snapshot = ParsedThoughtLevelSnapshot::default();
+    let mut found = false;
+
+    if let Some(cfg) = find_thought_level_config_option(val) {
+        found = true;
+        if let Some(id) = cfg
+            .get("id")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            snapshot.thought_level_config_id = Some(id.to_string());
+        }
+        if let Some(cur) = cfg
+            .get("currentValue")
+            .or_else(|| cfg.get("value"))
+            .or_else(|| cfg.get("current"))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            snapshot.current_thought_level = Some(cur.to_string());
+        }
+        if let Some(opts) = cfg.get("options") {
+            let mut parsed = Vec::new();
+            for item in flatten_config_option_entries(opts) {
+                if let Some(opt) = parse_thought_level_option_value(item) {
+                    if !parsed
+                        .iter()
+                        .any(|existing: &AcpThoughtLevelOption| existing.value == opt.value)
+                    {
+                        parsed.push(opt);
+                    }
+                }
+            }
+            snapshot.available_thought_levels = Some(parsed);
+        }
+    }
+
+    if snapshot.current_thought_level.is_none() {
+        if let Some(cur) = val
+            .get("currentThoughtLevel")
+            .or_else(|| val.get("thoughtLevel"))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            snapshot.current_thought_level = Some(cur.to_string());
+            found = true;
         }
     }
 

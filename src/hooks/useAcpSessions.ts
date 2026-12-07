@@ -25,6 +25,7 @@ import { useAcpTurnActions } from './acp/useAcpTurnActions';
 export type {
   AcpAutoResumeNotice,
   AcpModelSetResult,
+  AcpThoughtLevelSetResult,
   CreateAcpSessionCardInput,
   SendAcpPromptOptions,
   UpdateAcpSessionConfigPatch,
@@ -255,6 +256,7 @@ export function useAcpSessions({
     cancelTurn: turnActions.cancelTurn,
     respondPermission: turnActions.respondPermission,
     setSessionModel: turnActions.setSessionModel,
+    setSessionThoughtLevel: turnActions.setSessionThoughtLevel,
     setSessionPermissionMode: turnActions.setSessionPermissionMode,
     updateSessionConfig: sessionActions.updateSessionConfig,
     resetSession: sessionActions.resetSession,

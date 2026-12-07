@@ -131,6 +131,7 @@ fn main() {
             commands::acp_reset_session,
             commands::acp_destroy_session,
             commands::acp_set_session_model,
+            commands::acp_set_session_thought_level,
             commands::acp_set_session_permission_mode,
             commands::acp_sync_session_timeline,
             commands::acp_archive_session,

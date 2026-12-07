@@ -93,6 +93,9 @@ export const zhCNAcp: AcpLocaleMessages = {
     modelLabel: '模型',
     modelSelectAria: '选择会话模型',
     modelFixedTitle: '当前引擎暂不支持动态切换模型',
+    thoughtLevelLabel: '思考',
+    thoughtLevelSelectAria: '选择模型思考强度',
+    thoughtLevelFixedTitle: '当前助手暂不支持动态调整思考强度',
     permissionModeLabel: '权限模式',
     permissionModeAria: '选择会话权限模式',
     permissionModes: {

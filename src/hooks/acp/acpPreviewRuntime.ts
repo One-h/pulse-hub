@@ -80,6 +80,9 @@ export function buildDefaultPreviewDrawerRecord(
     modelId: preset.defaultModelId,
     availableModels: preset.availableModels,
     modelSwitchSupported: preset.modelSwitchSupported,
+    thoughtLevel: preset.defaultThoughtLevel,
+    availableThoughtLevels: preset.availableThoughtLevels,
+    thoughtLevelSwitchSupported: preset.thoughtLevelSwitchSupported,
     permissionMode,
     timeline: [],
     archivedAt: null,
@@ -114,6 +117,14 @@ export function loadPreviewDrawerSession(
               ? parsed.availableModels
               : preset.availableModels,
           modelSwitchSupported: parsed.modelSwitchSupported ?? preset.modelSwitchSupported,
+          thoughtLevel:
+            parsed.thoughtLevel !== undefined ? parsed.thoughtLevel : preset.defaultThoughtLevel,
+          availableThoughtLevels:
+            parsed.availableThoughtLevels !== undefined
+              ? parsed.availableThoughtLevels
+              : preset.availableThoughtLevels,
+          thoughtLevelSwitchSupported:
+            parsed.thoughtLevelSwitchSupported ?? preset.thoughtLevelSwitchSupported,
           permissionMode: parsed.permissionMode ?? fallbackPermissionMode,
         };
       }
@@ -180,6 +191,13 @@ export function hydratePreviewSessionDefaults(
           ? rec.availableModels
           : preset.availableModels,
       modelSwitchSupported: rec.modelSwitchSupported ?? preset.modelSwitchSupported,
+      thoughtLevel: rec.thoughtLevel !== undefined ? rec.thoughtLevel : preset.defaultThoughtLevel,
+      availableThoughtLevels:
+        rec.availableThoughtLevels !== undefined
+          ? rec.availableThoughtLevels
+          : preset.availableThoughtLevels,
+      thoughtLevelSwitchSupported:
+        rec.thoughtLevelSwitchSupported ?? preset.thoughtLevelSwitchSupported,
       permissionMode: rec.permissionMode ?? 'ask',
     };
   });
@@ -256,6 +274,9 @@ export function buildPreviewSessionCardRecord(params: {
     modelId: initialModelId,
     availableModels: preset.availableModels,
     modelSwitchSupported: preset.modelSwitchSupported,
+    thoughtLevel: preset.defaultThoughtLevel,
+    availableThoughtLevels: preset.availableThoughtLevels,
+    thoughtLevelSwitchSupported: preset.thoughtLevelSwitchSupported,
     permissionMode: params.initialPermissionMode,
     timeline: [],
     archivedAt: null,
@@ -288,6 +309,13 @@ export function applyPreviewConfigPatch(
     modelSwitchSupported: engineChanged
       ? preset.modelSwitchSupported
       : existing.modelSwitchSupported,
+    thoughtLevel: engineChanged ? preset.defaultThoughtLevel : existing.thoughtLevel,
+    availableThoughtLevels: engineChanged
+      ? preset.availableThoughtLevels
+      : existing.availableThoughtLevels,
+    thoughtLevelSwitchSupported: engineChanged
+      ? preset.thoughtLevelSwitchSupported
+      : existing.thoughtLevelSwitchSupported,
     updatedAt: now,
   };
 }

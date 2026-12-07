@@ -14,7 +14,8 @@ pub use prompts::{
 };
 pub use protocol::{
     detect_available_agents, infer_acp_engine, infer_turn_finished_status,
-    resolve_agent_command_for_engine, resolve_command_path,
+    parse_thought_level_snapshot, resolve_agent_command_for_engine, resolve_command_path,
+    ParsedThoughtLevelSnapshot,
 };
 pub use types::{
     AcpAgentConfig, AcpAutoResumeCandidate, AcpAutoResumeNotice, AcpCancelOutcome,

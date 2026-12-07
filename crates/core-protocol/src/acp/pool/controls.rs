@@ -14,7 +14,7 @@ use tracing::info;
 use widget_pkg::{
     acp_permission_mode_is_interactive, derive_default_acp_title, expand_tilde_path,
     AcpPermissionDecision, AcpPermissionMode, AcpSessionCardRecord, AcpSessionStatus,
-    AcpTimelineItem,
+    AcpThoughtLevelSetResult, AcpTimelineItem,
 };
 
 impl AcpSessionPool {
@@ -54,6 +54,9 @@ impl AcpSessionPool {
                     model_id: mid,
                     available_models: avail,
                     model_switch_supported: sup,
+                    thought_level: None,
+                    available_thought_levels: None,
+                    thought_level_switch_supported: None,
                     permission_mode: Some(AcpPermissionMode::AutoSession),
                     mode_id: client.capabilities_snapshot().current_mode_id,
                 },
@@ -73,7 +76,7 @@ impl AcpSessionPool {
         }
         let session = self.get_or_load_session(session_id).await?;
         let (engine, _, _) = session.snapshot_meta();
-        let (_, avail, existing_sup) = session.current_model_state();
+        let (_, mut avail, existing_sup) = session.current_model_state();
         let client_opt = session
             .client
             .lock()
@@ -81,9 +84,48 @@ impl AcpSessionPool {
             .as_ref()
             .map(|h| h.client.clone());
 
+        let mut refreshed_thought_meta: Option<(
+            Option<String>,
+            Vec<widget_pkg::AcpThoughtLevelOption>,
+            bool,
+        )> = None;
+
         let result = if let Some(client) = client_opt {
             match client.set_model(&clean_model).await {
-                Ok(res) => res,
+                Ok(res) => {
+                    let caps = client.capabilities_snapshot();
+                    if !caps.available_models.is_empty() {
+                        avail = caps.available_models.clone();
+                        if let Ok(mut g) = session.available_models.lock() {
+                            *g = avail.clone();
+                        }
+                    }
+                    let (prev_tl, prev_tl_avail, prev_tl_sup) =
+                        session.current_thought_level_state();
+                    let next_tl_sup = !caps.available_thought_levels.is_empty()
+                        && (caps.thought_level_config_id.is_some()
+                            || caps.available_thought_levels.len() > 1);
+                    let tl_changed = caps.current_thought_level != prev_tl
+                        || caps.available_thought_levels != prev_tl_avail
+                        || Some(next_tl_sup) != prev_tl_sup;
+                    if tl_changed {
+                        if let Ok(mut g) = session.thought_level.lock() {
+                            *g = caps.current_thought_level.clone();
+                        }
+                        if let Ok(mut g) = session.available_thought_levels.lock() {
+                            *g = caps.available_thought_levels.clone();
+                        }
+                        if let Ok(mut g) = session.thought_level_switch_supported.lock() {
+                            *g = Some(next_tl_sup);
+                        }
+                        refreshed_thought_meta = Some((
+                            caps.current_thought_level,
+                            caps.available_thought_levels,
+                            next_tl_sup,
+                        ));
+                    }
+                    res
+                }
                 Err(err) => AcpModelSetResult {
                     supported: false,
                     applied_live: false,
@@ -129,6 +171,19 @@ impl AcpSessionPool {
             next_sup.unwrap_or(true),
             now,
         );
+        let (emit_tl, emit_tl_avail, emit_tl_sup) =
+            if let Some((tl, tl_avail, tl_sup)) = refreshed_thought_meta {
+                let _ = self.bus.store().update_acp_session_thought_level(
+                    session_id,
+                    tl.as_deref(),
+                    &tl_avail,
+                    tl_sup,
+                    now,
+                );
+                (tl, Some(tl_avail), Some(tl_sup))
+            } else {
+                (None, None, None)
+            };
         self.bus
             .acp_state()
             .update_remote_meta(session_id, None, next_model.as_deref(), now);
@@ -140,12 +195,138 @@ impl AcpSessionPool {
                 model_id: next_model.clone(),
                 available_models: avail,
                 model_switch_supported: next_sup,
+                thought_level: emit_tl,
+                available_thought_levels: emit_tl_avail,
+                thought_level_switch_supported: emit_tl_sup,
                 permission_mode: Some(session.current_permission_mode()),
                 mode_id: None,
             },
         );
         Ok(AcpModelSetResult {
             current_model_id: next_model,
+            ..result
+        })
+    }
+
+    pub async fn set_session_thought_level(
+        &self,
+        session_id: &str,
+        thought_level: &str,
+    ) -> Result<AcpThoughtLevelSetResult, AcpError> {
+        let clean_level = thought_level.trim().to_string();
+        if clean_level.is_empty() {
+            return Err(AcpError::Rpc("thoughtLevel must not be empty".into()));
+        }
+        let session = self.get_or_load_session(session_id).await?;
+        let (engine, _, _) = session.snapshot_meta();
+        let (existing_level, mut avail_levels, existing_sup) =
+            session.current_thought_level_state();
+        let client_opt = session
+            .client
+            .lock()
+            .await
+            .as_ref()
+            .map(|h| h.client.clone());
+
+        let (result, next_sup) = if let Some(client) = client_opt {
+            match client.set_thought_level(&clean_level).await {
+                Ok(res) => {
+                    let caps = client.capabilities_snapshot();
+                    if !caps.available_thought_levels.is_empty() {
+                        avail_levels = caps.available_thought_levels.clone();
+                    }
+                    let supported = if res.supported {
+                        !avail_levels.is_empty()
+                            && (caps.thought_level_config_id.is_some() || avail_levels.len() > 1)
+                    } else {
+                        false
+                    };
+                    (res, supported)
+                }
+                Err(err) => (
+                    AcpThoughtLevelSetResult {
+                        supported: false,
+                        applied_live: false,
+                        current_thought_level: existing_level.clone(),
+                        message: Some(err.to_string()),
+                    },
+                    false,
+                ),
+            }
+        } else if !avail_levels.is_empty() && existing_sup == Some(false) {
+            (
+                AcpThoughtLevelSetResult {
+                    supported: false,
+                    applied_live: false,
+                    current_thought_level: existing_level.clone(),
+                    message: Some(
+                        "thought level switching is not supported by this session".into(),
+                    ),
+                },
+                false,
+            )
+        } else {
+            let sup_flag = if !avail_levels.is_empty() {
+                existing_sup.unwrap_or(avail_levels.len() > 1)
+            } else {
+                existing_sup.unwrap_or(false)
+            };
+            (
+                AcpThoughtLevelSetResult {
+                    supported: true,
+                    applied_live: false,
+                    current_thought_level: Some(clean_level.clone()),
+                    message: None,
+                },
+                sup_flag,
+            )
+        };
+
+        let now = EventBus::now_ms();
+        let next_level = if result.supported {
+            Some(
+                result
+                    .current_thought_level
+                    .clone()
+                    .unwrap_or_else(|| clean_level.clone()),
+            )
+        } else {
+            result.current_thought_level.clone()
+        };
+        if let Ok(mut g) = session.thought_level.lock() {
+            *g = next_level.clone();
+        }
+        if let Ok(mut g) = session.available_thought_levels.lock() {
+            *g = avail_levels.clone();
+        }
+        if let Ok(mut g) = session.thought_level_switch_supported.lock() {
+            *g = Some(next_sup);
+        }
+        let _ = self.bus.store().update_acp_session_thought_level(
+            session_id,
+            next_level.as_deref(),
+            &avail_levels,
+            next_sup,
+            now,
+        );
+        let (mid, models, model_sup) = session.current_model_state();
+        self.emit_event(
+            session_id,
+            &engine,
+            AcpEvent::SessionMetaUpdated {
+                remote_session_id: session.current_remote_session_id(),
+                model_id: mid,
+                available_models: models,
+                model_switch_supported: model_sup,
+                thought_level: next_level.clone(),
+                available_thought_levels: Some(avail_levels),
+                thought_level_switch_supported: Some(next_sup),
+                permission_mode: Some(session.current_permission_mode()),
+                mode_id: None,
+            },
+        );
+        Ok(AcpThoughtLevelSetResult {
+            current_thought_level: next_level,
             ..result
         })
     }
@@ -206,6 +387,9 @@ impl AcpSessionPool {
                 model_id: mid,
                 available_models: avail,
                 model_switch_supported: sup,
+                thought_level: None,
+                available_thought_levels: None,
+                thought_level_switch_supported: None,
                 permission_mode: Some(mode),
                 mode_id: applied_mode_id,
             },
@@ -338,6 +522,9 @@ impl AcpSessionPool {
             updated.model_id = None;
             updated.available_models = Vec::new();
             updated.model_switch_supported = true;
+            updated.thought_level = None;
+            updated.available_thought_levels = Vec::new();
+            updated.thought_level_switch_supported = false;
         }
 
         self.bus
@@ -365,6 +552,9 @@ impl AcpSessionPool {
                 model_id: updated.model_id.clone(),
                 available_models: updated.available_models.clone(),
                 model_switch_supported: Some(updated.model_switch_supported),
+                thought_level: updated.thought_level.clone(),
+                available_thought_levels: updated.available_thought_levels.clone(),
+                thought_level_switch_supported: Some(updated.thought_level_switch_supported),
                 remote_session_id: updated.remote_session_id.clone(),
                 timeline: updated.timeline.clone(),
                 parent_session_id: updated.parent_session_id.clone(),
@@ -388,6 +578,15 @@ impl AcpSessionPool {
                 }
                 if let Ok(mut g) = sess.model_switch_supported.lock() {
                     *g = Some(true);
+                }
+                if let Ok(mut g) = sess.thought_level.lock() {
+                    *g = None;
+                }
+                if let Ok(mut g) = sess.available_thought_levels.lock() {
+                    g.clear();
+                }
+                if let Ok(mut g) = sess.thought_level_switch_supported.lock() {
+                    *g = Some(false);
                 }
             }
             let meta = self.build_live_meta(&sess, false, Some(&updated.canvas_id));
@@ -416,6 +615,9 @@ impl AcpSessionPool {
                 model_id: updated.model_id.clone(),
                 available_models: updated.available_models.clone(),
                 model_switch_supported: Some(updated.model_switch_supported),
+                thought_level: updated.thought_level.clone(),
+                available_thought_levels: Some(updated.available_thought_levels.clone()),
+                thought_level_switch_supported: Some(updated.thought_level_switch_supported),
                 permission_mode: Some(updated.permission_mode),
                 mode_id: None,
             },

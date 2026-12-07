@@ -132,6 +132,26 @@ pub struct AcpModelOption {
     pub description: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpThoughtLevelOption {
+    pub value: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpThoughtLevelSetResult {
+    pub supported: bool,
+    pub applied_live: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current_thought_level: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum AcpTimelineItem {
@@ -237,6 +257,12 @@ pub struct AcpSessionCardRecord {
     pub available_models: Vec<AcpModelOption>,
     #[serde(default = "crate::default_true")]
     pub model_switch_supported: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thought_level: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub available_thought_levels: Vec<AcpThoughtLevelOption>,
+    #[serde(default)]
+    pub thought_level_switch_supported: bool,
     #[serde(default)]
     pub permission_mode: AcpPermissionMode,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

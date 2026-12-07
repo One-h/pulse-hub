@@ -9,7 +9,7 @@ use tokio::sync::{oneshot, Mutex, Notify};
 use tokio::task::JoinHandle;
 use widget_pkg::{
     acp_permission_mode_is_interactive, derive_default_acp_title, AcpDispatchSource,
-    AcpModelOption, AcpPermissionMode, AcpSessionStatus, AcpTimelineItem,
+    AcpModelOption, AcpPermissionMode, AcpSessionStatus, AcpThoughtLevelOption, AcpTimelineItem,
 };
 
 pub(super) struct QueuedTurnEntry {
@@ -59,6 +59,9 @@ pub(super) struct ManagedAcpSession {
     pub(super) model_id: StdMutex<Option<String>>,
     pub(super) available_models: StdMutex<Vec<AcpModelOption>>,
     pub(super) model_switch_supported: StdMutex<Option<bool>>,
+    pub(super) thought_level: StdMutex<Option<String>>,
+    pub(super) available_thought_levels: StdMutex<Vec<AcpThoughtLevelOption>>,
+    pub(super) thought_level_switch_supported: StdMutex<Option<bool>>,
     pub(super) remote_session_id: StdMutex<Option<String>>,
     pub(super) timeline: StdMutex<Vec<AcpTimelineItem>>,
     pub(super) parent_session_id: StdMutex<Option<String>>,
@@ -104,6 +107,9 @@ impl ManagedAcpSession {
             model_id: rec.model_id.or(rec.model),
             available_models: rec.available_models,
             model_switch_supported: Some(rec.model_switch_supported),
+            thought_level: rec.thought_level,
+            available_thought_levels: rec.available_thought_levels,
+            thought_level_switch_supported: Some(rec.thought_level_switch_supported),
             remote_session_id: rec.remote_session_id,
             timeline: rec.timeline,
             parent_session_id: rec.parent_session_id,
@@ -153,6 +159,9 @@ impl ManagedAcpSession {
             model_id: StdMutex::new(spec.model_id),
             available_models: StdMutex::new(spec.available_models),
             model_switch_supported: StdMutex::new(spec.model_switch_supported),
+            thought_level: StdMutex::new(spec.thought_level),
+            available_thought_levels: StdMutex::new(spec.available_thought_levels),
+            thought_level_switch_supported: StdMutex::new(spec.thought_level_switch_supported),
             remote_session_id: StdMutex::new(spec.remote_session_id),
             timeline: StdMutex::new(spec.timeline),
             parent_session_id: StdMutex::new(spec.parent_session_id),
@@ -225,6 +234,23 @@ impl ManagedAcpSession {
             .unwrap_or_default();
         let supported = self.model_switch_supported.lock().ok().and_then(|g| *g);
         (model_id, avail, supported)
+    }
+
+    pub(super) fn current_thought_level_state(
+        &self,
+    ) -> (Option<String>, Vec<AcpThoughtLevelOption>, Option<bool>) {
+        let thought_level = self.thought_level.lock().ok().and_then(|g| g.clone());
+        let avail = self
+            .available_thought_levels
+            .lock()
+            .map(|g| g.clone())
+            .unwrap_or_default();
+        let supported = self
+            .thought_level_switch_supported
+            .lock()
+            .ok()
+            .and_then(|g| *g);
+        (thought_level, avail, supported)
     }
 
     pub(super) fn current_remote_session_id(&self) -> Option<String> {
@@ -328,6 +354,21 @@ impl ManagedAcpSession {
                 *g = spec.model_switch_supported;
             }
         }
+        if spec.thought_level.is_some() {
+            if let Ok(mut g) = self.thought_level.lock() {
+                *g = spec.thought_level.clone();
+            }
+        }
+        if !spec.available_thought_levels.is_empty() {
+            if let Ok(mut g) = self.available_thought_levels.lock() {
+                *g = spec.available_thought_levels.clone();
+            }
+        }
+        if spec.thought_level_switch_supported.is_some() {
+            if let Ok(mut g) = self.thought_level_switch_supported.lock() {
+                *g = spec.thought_level_switch_supported;
+            }
+        }
         if spec.permission_mode != AcpPermissionMode::Ask || !spec.interactive_permissions {
             let mode = if !spec.interactive_permissions
                 && spec.permission_mode == AcpPermissionMode::Ask
@@ -358,6 +399,8 @@ impl ManagedAcpSession {
     pub(super) fn to_status_info(&self, connected: bool, mcp_url: &str) -> AcpSessionStatusInfo {
         let (engine, title, cwd) = self.snapshot_meta();
         let (model_id, available_models, model_switch_supported) = self.current_model_state();
+        let (thought_level, available_thought_levels, thought_level_switch_supported) =
+            self.current_thought_level_state();
         AcpSessionStatusInfo {
             session_id: self.session_id.clone(),
             engine,
@@ -370,6 +413,9 @@ impl ManagedAcpSession {
             model_id,
             available_models,
             model_switch_supported,
+            thought_level,
+            available_thought_levels,
+            thought_level_switch_supported,
             permission_mode: self.current_permission_mode(),
             remote_session_id: self.current_remote_session_id(),
         }

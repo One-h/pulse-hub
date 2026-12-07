@@ -208,6 +208,13 @@ pub struct AcpSetSessionModelArgs {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct AcpSetSessionThoughtLevelArgs {
+    pub session_id: String,
+    pub thought_level: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct AcpSetPermissionModeArgs {
     pub session_id: String,
     pub permission_mode: AcpPermissionMode,

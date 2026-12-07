@@ -119,6 +119,8 @@ export const enUSToasts: ToastsLocaleMessages = {
     acpSessionArchived: (title) => `Archived "${title}" to session history`,
     acpSessionRestored: (title) => `Restored "${title}" to canvas`,
     acpSessionModelUnsupported: 'Live model switching is unavailable for this assistant',
+    acpSessionThoughtLevelUnsupported:
+      'Live thinking intensity switching is unavailable for this assistant',
     acpBrowsePreviewUnsupported:
       'Enter a folder path directly in browser preview, or use the desktop app for the native folder picker',
     cardAiCompleted: (label) => `"${label}" completed and applied to card`,

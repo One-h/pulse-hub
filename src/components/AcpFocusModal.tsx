@@ -41,6 +41,7 @@ export interface AcpFocusModalProps {
     decision: AcpPermissionDecision,
   ) => void | Promise<void>;
   onChangeModel?: (sessionId: string, modelId: string) => void | Promise<void>;
+  onChangeThoughtLevel?: (sessionId: string, thoughtLevel: string) => void | Promise<void>;
   onChangePermissionMode?: (sessionId: string, mode: AcpPermissionMode) => void | Promise<void>;
   onRunQueuedPrompt?: (sessionId: string, index: number) => void | Promise<void>;
   onRemoveQueuedPrompt: (sessionId: string, index: number) => void;
@@ -59,6 +60,7 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
   onCancelTurn,
   onRespondPermission,
   onChangeModel,
+  onChangeThoughtLevel,
   onChangePermissionMode,
   onRunQueuedPrompt,
   onRemoveQueuedPrompt,
@@ -177,11 +179,12 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
           </div>
         )}
 
-        {(onChangeModel || onChangePermissionMode) && (
+        {(onChangeModel || onChangeThoughtLevel || onChangePermissionMode) && (
           <AcpSessionControls
             session={session}
             variant="focus"
             onChangeModel={onChangeModel ?? (() => undefined)}
+            onChangeThoughtLevel={onChangeThoughtLevel}
             onChangePermissionMode={onChangePermissionMode ?? (() => undefined)}
           />
         )}

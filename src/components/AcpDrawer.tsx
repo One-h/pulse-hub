@@ -66,6 +66,7 @@ interface AcpDrawerProps {
     decision: AcpPermissionDecision,
   ) => void | Promise<void>;
   onChangeModel?: (sessionId: string, modelId: string) => void | Promise<void>;
+  onChangeThoughtLevel?: (sessionId: string, thoughtLevel: string) => void | Promise<void>;
   onChangePermissionMode?: (sessionId: string, mode: AcpPermissionMode) => void | Promise<void>;
   onUpdateConfig?: (
     sessionId: string,
@@ -99,6 +100,7 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
   onCancelTurn,
   onRespondPermission,
   onChangeModel,
+  onChangeThoughtLevel,
   onChangePermissionMode,
   onUpdateConfig,
   onPickDirectory,
@@ -164,6 +166,9 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
       modelId: null,
       availableModels: [],
       modelSwitchSupported: true,
+      thoughtLevel: null,
+      availableThoughtLevels: [],
+      thoughtLevelSwitchSupported: false,
       permissionMode: fallbackPermMode,
       timeline: [],
       archivedAt: null,
@@ -234,6 +239,15 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
       }
     },
     [onChangeModel],
+  );
+
+  const handleChangeThoughtLevel = useCallback(
+    (sessionId: string, thoughtLevel: string) => {
+      if (onChangeThoughtLevel) {
+        void onChangeThoughtLevel(sessionId, thoughtLevel);
+      }
+    },
+    [onChangeThoughtLevel],
   );
 
   const handleChangePermissionMode = useCallback(
@@ -552,6 +566,7 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
         permissionGroupTestId="drawer-acp-perm-segmented"
         permissionTestIdPrefix="drawer-acp-perm-mode"
         onChangeModel={handleChangeModel}
+        onChangeThoughtLevel={handleChangeThoughtLevel}
         onChangePermissionMode={handleChangePermissionMode}
       />
 

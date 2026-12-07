@@ -107,6 +107,9 @@ export const enUSAcp: AcpLocaleMessages = {
     modelLabel: 'Model',
     modelSelectAria: 'Select session model',
     modelFixedTitle: 'Live model switching is not supported by this assistant',
+    thoughtLevelLabel: 'Thinking',
+    thoughtLevelSelectAria: 'Select thinking intensity',
+    thoughtLevelFixedTitle: 'Live thinking intensity switching is not supported by this assistant',
     permissionModeLabel: 'Permission',
     permissionModeAria: 'Select session permission mode',
     permissionModes: {
