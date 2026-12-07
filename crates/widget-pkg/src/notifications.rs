@@ -158,7 +158,7 @@ impl Default for QuietHoursConfig {
     }
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct NotificationSettings {
     pub notifications_muted: bool,
@@ -166,6 +166,57 @@ pub struct NotificationSettings {
     pub quiet_hours: Option<QuietHoursConfig>,
     #[serde(default)]
     pub auto_routing_paused: bool,
+    #[serde(default = "default_true")]
+    pub os_notify_on_hitl_ask: bool,
+    #[serde(default = "default_true")]
+    pub os_notify_on_acp_permission: bool,
+    #[serde(default = "default_true")]
+    pub os_notify_on_acp_complete: bool,
+    #[serde(default = "default_true")]
+    pub os_notify_only_when_unfocused: bool,
+}
+
+impl Default for NotificationSettings {
+    fn default() -> Self {
+        Self {
+            notifications_muted: false,
+            quiet_hours: None,
+            auto_routing_paused: false,
+            os_notify_on_hitl_ask: true,
+            os_notify_on_acp_permission: true,
+            os_notify_on_acp_complete: true,
+            os_notify_only_when_unfocused: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum OsNotificationPermissionState {
+    Granted,
+    Denied,
+    Prompt,
+    #[default]
+    Unknown,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct OsNotificationPermissionInfo {
+    pub state: OsNotificationPermissionState,
+    pub plugin_available: bool,
+    pub platform: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct OsNotificationTestResult {
+    pub sent: bool,
+    pub permission_state: OsNotificationPermissionState,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
@@ -773,5 +824,33 @@ mod tests {
             updated_at: 0,
         };
         assert!(bad_exists.normalized().is_err());
+    }
+
+    #[test]
+    fn notification_settings_defaults_new_os_notify_flags_to_true_for_legacy_json() {
+        let legacy: NotificationSettings =
+            serde_json::from_str(r#"{"notificationsMuted":true,"autoRoutingPaused":false}"#)
+                .expect("legacy json deserializes");
+        assert!(legacy.notifications_muted);
+        assert!(!legacy.auto_routing_paused);
+        assert!(legacy.os_notify_on_hitl_ask);
+        assert!(legacy.os_notify_on_acp_permission);
+        assert!(legacy.os_notify_on_acp_complete);
+        assert!(legacy.os_notify_only_when_unfocused);
+
+        let explicit: NotificationSettings = serde_json::from_str(
+            r#"{
+                "notificationsMuted": false,
+                "osNotifyOnHitlAsk": false,
+                "osNotifyOnAcpPermission": true,
+                "osNotifyOnAcpComplete": false,
+                "osNotifyOnlyWhenUnfocused": false
+            }"#,
+        )
+        .expect("explicit json deserializes");
+        assert!(!explicit.os_notify_on_hitl_ask);
+        assert!(explicit.os_notify_on_acp_permission);
+        assert!(!explicit.os_notify_on_acp_complete);
+        assert!(!explicit.os_notify_only_when_unfocused);
     }
 }

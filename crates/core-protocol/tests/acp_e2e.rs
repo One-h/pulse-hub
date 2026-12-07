@@ -3196,6 +3196,7 @@ rl.on('line', (line) => {
             notifications_muted: false,
             quiet_hours: None,
             auto_routing_paused: true,
+            ..NotificationSettings::default()
         })
         .expect("pause routing");
     let before_count = bus

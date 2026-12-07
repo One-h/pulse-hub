@@ -21,8 +21,11 @@ pub use bus::{
     HUB_NOTIFICATION_RULES_UPDATED_TOPIC,
 };
 pub use error::BusError;
-pub use hitl::HitlCoordinator;
-pub use notifications::{AcpRouteDeliverer, AcpRouteDeliveryOutcome, NotificationRuleEngine};
+pub use hitl::{HitlCoordinator, HitlEvent};
+pub use notifications::{
+    is_in_quiet_hours_for_minute, AcpRouteDeliverer, AcpRouteDeliveryOutcome,
+    NotificationRuleEngine,
+};
 pub use privacy::{
     collect_secret_field_names, is_sensitive_key, redact_sensitive_string, sanitize_context_value,
     sanitize_non_secret_config,

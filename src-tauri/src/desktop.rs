@@ -1,9 +1,11 @@
 use crate::edge_geometry::{
     decide_edge_summon_action, should_auto_hide_on_blur, EdgeSummonAction, WindowPresentationMode,
 };
+use crate::os_notifications::OsNotificationEvalContext;
 use crate::platform;
 use crate::state::{AppContext, DesktopStateDto};
-use core_bus::EventBus;
+use core_bus::{EventBus, HitlEvent, NotificationRuleEngine};
+use core_protocol::{AcpEvent, AcpSessionEvent};
 use serde::Serialize;
 use std::sync::atomic::Ordering;
 use std::time::Instant;
@@ -439,6 +441,7 @@ pub fn show_main_window(app: &AppHandle) {
     let ctx = app.state::<AppContext>();
     let settings = load_or_default_settings(&ctx);
     let changed = sync_window_hidden(app, false, true);
+    ctx.window_focused.store(true, Ordering::SeqCst);
 
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
@@ -453,6 +456,8 @@ pub fn show_main_window(app: &AppHandle) {
 }
 
 pub fn hide_main_window(app: &AppHandle) {
+    let ctx = app.state::<AppContext>();
+    ctx.window_focused.store(false, Ordering::SeqCst);
     let changed = sync_window_hidden(app, true, true);
 
     if let Some(window) = app.get_webview_window("main") {
@@ -704,6 +709,8 @@ pub fn handle_window_geometry_drift(app: &AppHandle) {
 }
 
 pub fn handle_window_focus_change(app: &AppHandle, focused: bool) {
+    let ctx = app.state::<AppContext>();
+    ctx.window_focused.store(focused, Ordering::SeqCst);
     if focused {
         let (visible, minimized) = match app.get_webview_window("main") {
             Some(win) => (
@@ -720,7 +727,6 @@ pub fn handle_window_focus_change(app: &AppHandle, focused: bool) {
     if focused {
         return;
     }
-    let ctx = app.state::<AppContext>();
     let settings = load_or_default_settings(&ctx);
     let bus_hidden = ctx.bus.is_window_hidden();
     let (mode, elapsed_ms) = match ctx.presentation.lock() {
@@ -1003,20 +1009,194 @@ pub fn should_dispatch_os_notification(trigger: &NotificationTriggerEvent) -> bo
         .is_some_and(|os| os.enabled)
 }
 
-pub fn dispatch_notification_actions(app: &AppHandle, trigger: NotificationTriggerEvent) {
-    if should_dispatch_os_notification(&trigger)
-        && app
-            .try_state::<tauri_plugin_notification::Notification<tauri::Wry>>()
-            .is_some()
+/// Unified native OS notification sender shared by custom rules, HITL inbox, ACP sessions,
+/// and manual test notifications.
+pub fn send_native_os_notification(app: &AppHandle, title: &str, body: &str) -> Result<(), String> {
+    if app
+        .try_state::<tauri_plugin_notification::Notification<tauri::Wry>>()
+        .is_none()
     {
-        use tauri_plugin_notification::NotificationExt;
-        if let Err(err) = app
-            .notification()
-            .builder()
-            .title(&trigger.title)
-            .body(&trigger.body)
-            .show()
-        {
+        return Err("notification plugin is unavailable in this environment".into());
+    }
+    use tauri_plugin_notification::NotificationExt;
+    app.notification()
+        .builder()
+        .title(title)
+        .body(body)
+        .show()
+        .map_err(|err| err.to_string())
+}
+
+fn snapshot_window_activity(app: &AppHandle, ctx: &AppContext) -> (bool, bool) {
+    let bus_hidden = ctx.bus.is_window_hidden();
+    let tracked_focused = ctx.window_focused.load(Ordering::SeqCst);
+    match app.get_webview_window("main") {
+        Some(win) => {
+            let visible = win.is_visible().unwrap_or(!bus_hidden);
+            let minimized = win.is_minimized().unwrap_or(false);
+            let focused = win.is_focused().unwrap_or(tracked_focused);
+            (bus_hidden || !visible || minimized, focused)
+        }
+        None => (bus_hidden, tracked_focused),
+    }
+}
+
+fn resolve_acp_session_display_title(ctx: &AppContext, session_id: &str, engine: &str) -> String {
+    if let Some(meta) = ctx.bus.acp_state().get_live_session(session_id) {
+        let trimmed = meta.title.trim();
+        if !trimmed.is_empty() {
+            return trimmed.to_string();
+        }
+    }
+    if let Ok(Some(record)) = ctx.bus.store().get_acp_session(session_id) {
+        let trimmed = record.title.trim();
+        if !trimmed.is_empty() {
+            return trimmed.to_string();
+        }
+    }
+    let eng = engine.trim();
+    if !eng.is_empty() {
+        eng.to_string()
+    } else {
+        session_id.to_string()
+    }
+}
+
+pub fn handle_hitl_event_os_notification(app: &AppHandle, event: HitlEvent) {
+    let ctx = app.state::<AppContext>();
+    let notif_settings = match ctx.bus.notifications().get_settings() {
+        Ok(s) => s,
+        Err(_) => return,
+    };
+    let locale = load_or_default_settings(&ctx).locale.resolve();
+    let (window_hidden, window_focused) = snapshot_window_activity(app, &ctx);
+    let eval_ctx = OsNotificationEvalContext {
+        settings: &notif_settings,
+        locale,
+        now_ms: EventBus::now_ms(),
+        local_minute_of_day: NotificationRuleEngine::current_local_minute_of_day(),
+        window_hidden,
+        window_focused,
+    };
+
+    let payload = {
+        let Ok(mut policy) = ctx.os_notification_policy.lock() else {
+            return;
+        };
+        match &event {
+            HitlEvent::AskCreated(card) => policy.evaluate_hitl_ask(card, &eval_ctx),
+            HitlEvent::PresentUpserted(card) => policy.evaluate_hitl_present(card, &eval_ctx),
+        }
+    };
+
+    if let Some(notif) = payload {
+        if let Err(err) = send_native_os_notification(app, &notif.title, &notif.body) {
+            warn!(
+                dedup_key = %notif.dedup_key,
+                error = %err,
+                "failed to dispatch HITL native OS notification"
+            );
+        }
+    }
+}
+
+pub fn handle_acp_event_os_notification(app: &AppHandle, event: &AcpSessionEvent) {
+    match &event.event {
+        AcpEvent::PermissionRequest {
+            request_id,
+            title,
+            tool_kind,
+            ..
+        } => {
+            let ctx = app.state::<AppContext>();
+            let notif_settings = match ctx.bus.notifications().get_settings() {
+                Ok(s) => s,
+                Err(_) => return,
+            };
+            let locale = load_or_default_settings(&ctx).locale.resolve();
+            let (window_hidden, window_focused) = snapshot_window_activity(app, &ctx);
+            let session_title =
+                resolve_acp_session_display_title(&ctx, &event.session_id, &event.engine);
+            let eval_ctx = OsNotificationEvalContext {
+                settings: &notif_settings,
+                locale,
+                now_ms: EventBus::now_ms(),
+                local_minute_of_day: NotificationRuleEngine::current_local_minute_of_day(),
+                window_hidden,
+                window_focused,
+            };
+            let payload = ctx
+                .os_notification_policy
+                .lock()
+                .ok()
+                .and_then(|mut policy| {
+                    policy.evaluate_acp_permission(
+                        &event.session_id,
+                        &session_title,
+                        request_id,
+                        title,
+                        tool_kind.as_deref(),
+                        &eval_ctx,
+                    )
+                });
+            if let Some(notif) = payload {
+                if let Err(err) = send_native_os_notification(app, &notif.title, &notif.body) {
+                    warn!(
+                        dedup_key = %notif.dedup_key,
+                        error = %err,
+                        "failed to dispatch ACP permission OS notification"
+                    );
+                }
+            }
+        }
+        AcpEvent::StatusChanged { status, message } => {
+            let ctx = app.state::<AppContext>();
+            let notif_settings = match ctx.bus.notifications().get_settings() {
+                Ok(s) => s,
+                Err(_) => return,
+            };
+            let locale = load_or_default_settings(&ctx).locale.resolve();
+            let (window_hidden, window_focused) = snapshot_window_activity(app, &ctx);
+            let session_title =
+                resolve_acp_session_display_title(&ctx, &event.session_id, &event.engine);
+            let eval_ctx = OsNotificationEvalContext {
+                settings: &notif_settings,
+                locale,
+                now_ms: EventBus::now_ms(),
+                local_minute_of_day: NotificationRuleEngine::current_local_minute_of_day(),
+                window_hidden,
+                window_focused,
+            };
+            let payload = ctx
+                .os_notification_policy
+                .lock()
+                .ok()
+                .and_then(|mut policy| {
+                    policy.evaluate_acp_status_change(
+                        &event.session_id,
+                        &session_title,
+                        *status,
+                        message.as_deref(),
+                        &eval_ctx,
+                    )
+                });
+            if let Some(notif) = payload {
+                if let Err(err) = send_native_os_notification(app, &notif.title, &notif.body) {
+                    warn!(
+                        dedup_key = %notif.dedup_key,
+                        error = %err,
+                        "failed to dispatch ACP status OS notification"
+                    );
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+pub fn dispatch_notification_actions(app: &AppHandle, trigger: NotificationTriggerEvent) {
+    if should_dispatch_os_notification(&trigger) {
+        if let Err(err) = send_native_os_notification(app, &trigger.title, &trigger.body) {
             warn!(
                 rule_id = %trigger.rule_id,
                 error = %err,
@@ -1065,6 +1245,22 @@ pub fn setup_desktop(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>>
         }
     }) {
         warn!(error = %err, "failed to start notification action dispatcher");
+    }
+
+    let mut hitl_rx = ctx.bus.hitl().subscribe_events();
+    let hitl_app = handle.clone();
+    if let Err(err) = ctx.bus.spawn_source(async move {
+        loop {
+            match hitl_rx.recv().await {
+                Ok(event) => {
+                    handle_hitl_event_os_notification(&hitl_app, event);
+                }
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+            }
+        }
+    }) {
+        warn!(error = %err, "failed to start HITL OS notification dispatcher");
     }
 
     let gs_plugin = tauri_plugin_global_shortcut::Builder::new().build();

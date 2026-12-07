@@ -1,4 +1,5 @@
 use crate::edge_geometry::{EdgeWindowPlacement, WindowGeometrySnapshot, WindowPresentationMode};
+use crate::os_notifications::OsNotificationPolicyState;
 use core_bus::{EncryptedSqliteSecretResolver, EventBus};
 use core_protocol::AcpSessionPool;
 use serde::{Deserialize, Serialize};
@@ -304,9 +305,11 @@ pub struct AppContext {
     pub widgets_dir: PathBuf,
     pub export_dir: PathBuf,
     pub quitting: Arc<AtomicBool>,
+    pub window_focused: Arc<AtomicBool>,
     pub hotkey_status: Arc<StdMutex<HotkeyRuntimeStatus>>,
     pub edge_hotkey_statuses: Arc<StdMutex<EdgeHotkeysStatus>>,
     pub presentation: Arc<StdMutex<WindowPresentationState>>,
+    pub os_notification_policy: Arc<StdMutex<OsNotificationPolicyState>>,
 }
 
 /// Mirror a validated WidgetPackage onto disk at `<AppData>/widgets/<id>/` so plugins are

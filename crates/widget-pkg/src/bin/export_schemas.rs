@@ -10,9 +10,10 @@ use widget_pkg::{
     CanvasLayoutItem, CanvasViewport, CardChromeMetrics, DesktopSettings, HitlAskCard,
     HitlAskRequest, HitlAskResult, HitlAskSubmission, HitlInboxSnapshot, HitlPresentCard,
     HitlPresentRequest, NotificationHistoryEntry, NotificationRule, NotificationSettings,
-    NotificationTriggerEvent, RenderedBox, RenderedLayoutEntry, RouteToAcpSessionAction,
-    SandboxContextRequest, SandboxContextResult, SandboxVerifyRequest, TopicSummary,
-    WidgetConfigRecord, WidgetManifest, WidgetPackage, WidgetStateRecord, WidgetVerifyResult,
+    NotificationTriggerEvent, OsNotificationPermissionInfo, OsNotificationTestResult, RenderedBox,
+    RenderedLayoutEntry, RouteToAcpSessionAction, SandboxContextRequest, SandboxContextResult,
+    SandboxVerifyRequest, TopicSummary, WidgetConfigRecord, WidgetManifest, WidgetPackage,
+    WidgetStateRecord, WidgetVerifyResult,
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -99,6 +100,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (
             "notification-settings.schema.json",
             serde_json::to_string_pretty(&schema_for!(NotificationSettings))?,
+        ),
+        (
+            "os-notification-permission-info.schema.json",
+            serde_json::to_string_pretty(&schema_for!(OsNotificationPermissionInfo))?,
+        ),
+        (
+            "os-notification-test-result.schema.json",
+            serde_json::to_string_pretty(&schema_for!(OsNotificationTestResult))?,
         ),
         (
             "notification-history-entry.schema.json",

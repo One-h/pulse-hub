@@ -4,6 +4,7 @@ mod bootstrap;
 mod commands;
 mod desktop;
 mod edge_geometry;
+mod os_notifications;
 mod platform;
 mod state;
 
@@ -34,6 +35,7 @@ fn main() {
                     match acp_rx.recv().await {
                         Ok(evt) => {
                             let _ = acp_handle.emit("acp-event", &evt);
+                            desktop::handle_acp_event_os_notification(&acp_handle, &evt);
                         }
                         Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
                         Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
@@ -68,6 +70,7 @@ fn main() {
             }
             WindowEvent::Destroyed => {
                 let state = window.state::<AppContext>();
+                state.window_focused.store(false, Ordering::SeqCst);
                 state.bus.set_window_hidden(true);
             }
             #[cfg(not(target_os = "macos"))]
@@ -149,6 +152,9 @@ fn main() {
             commands::test_fire_notification_rule,
             commands::get_notification_settings,
             commands::update_notification_settings,
+            commands::get_os_notification_permission,
+            commands::request_os_notification_permission,
+            commands::send_test_os_notification,
             commands::list_notification_history,
             commands::mark_notification_history_read,
             commands::clear_notification_history,
