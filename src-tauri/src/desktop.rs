@@ -7,7 +7,7 @@ use crate::state::{AppContext, DesktopStateDto};
 use core_bus::{EventBus, HitlEvent, NotificationRuleEngine};
 use core_protocol::{AcpEvent, AcpSessionEvent};
 use serde::Serialize;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 use tauri::menu::{CheckMenuItemBuilder, Menu, MenuBuilder, MenuItemBuilder, SubmenuBuilder};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -346,6 +346,56 @@ pub fn sync_global_shortcut(
     }
 }
 
+/// Pure transition helper for pausing/resuming global shortcuts while the user records a hotkey.
+pub fn transition_hotkey_recording_mode<FUnreg, FRestore>(
+    recording_flag: &AtomicBool,
+    active: bool,
+    unregister_all: FUnreg,
+    restore_all: FRestore,
+) -> Result<bool, String>
+where
+    FUnreg: FnOnce() -> Result<(), String>,
+    FRestore: FnOnce() -> Result<(), String>,
+{
+    if active {
+        if recording_flag.swap(true, Ordering::SeqCst) {
+            return Ok(true);
+        }
+        if let Err(err) = unregister_all() {
+            recording_flag.store(false, Ordering::SeqCst);
+            return Err(err);
+        }
+        Ok(true)
+    } else {
+        if !recording_flag.swap(false, Ordering::SeqCst) {
+            return Ok(false);
+        }
+        restore_all()?;
+        Ok(false)
+    }
+}
+
+pub fn set_hotkey_recording_mode(app: &AppHandle, active: bool) -> Result<bool, String> {
+    let ctx = app.state::<AppContext>();
+    transition_hotkey_recording_mode(
+        &ctx.hotkey_recording_mode,
+        active,
+        || {
+            if let Some(gs) = app.try_state::<GlobalShortcut<tauri::Wry>>() {
+                gs.unregister_all().map_err(|err| err.to_string())?;
+                info!("paused global shortcuts while recording hotkey");
+            }
+            Ok(())
+        },
+        || {
+            let settings = load_or_default_settings(&ctx);
+            sync_global_shortcut(app, None, &settings, false)?;
+            info!("restored global shortcuts after hotkey recording");
+            Ok(())
+        },
+    )
+}
+
 pub fn emit_edge_mode_changed(
     app: &AppHandle,
     settings: &DesktopSettings,
@@ -458,6 +508,11 @@ pub fn show_main_window(app: &AppHandle) {
 pub fn hide_main_window(app: &AppHandle) {
     let ctx = app.state::<AppContext>();
     ctx.window_focused.store(false, Ordering::SeqCst);
+    if ctx.hotkey_recording_mode.load(Ordering::SeqCst) {
+        if let Err(err) = set_hotkey_recording_mode(app, false) {
+            warn!(error = %err, "failed to restore global shortcuts while hiding window");
+        }
+    }
     let changed = sync_window_hidden(app, true, true);
 
     if let Some(window) = app.get_webview_window("main") {
@@ -763,8 +818,13 @@ pub fn persist_and_apply_settings(
         || prev.edge_summon.bottom.enabled != normalized.edge_summon.bottom.enabled
         || prev.edge_summon.bottom.hotkey != normalized.edge_summon.bottom.hotkey;
 
+    let was_recording = ctx.hotkey_recording_mode.swap(false, Ordering::SeqCst);
     if hotkeys_changed {
         sync_global_shortcut(app, Some(&prev), &normalized, true)?;
+    } else if was_recording {
+        if let Err(err) = sync_global_shortcut(app, None, &normalized, false) {
+            warn!(error = %err, "failed to restore global shortcuts after settings save");
+        }
     }
 
     let saved = ctx
@@ -1377,5 +1437,137 @@ mod tests {
             ..base
         };
         assert!(should_dispatch_os_notification(&enabled));
+    }
+
+    #[test]
+    fn hotkey_recording_mode_pauses_resumes_idempotently_and_rolls_back_on_error() {
+        use std::sync::atomic::AtomicUsize;
+
+        let flag = AtomicBool::new(false);
+        let unreg_calls = AtomicUsize::new(0);
+        let restore_calls = AtomicUsize::new(0);
+
+        // Entering recording mode pauses once
+        let active = transition_hotkey_recording_mode(
+            &flag,
+            true,
+            || {
+                unreg_calls.fetch_add(1, Ordering::SeqCst);
+                Ok(())
+            },
+            || {
+                restore_calls.fetch_add(1, Ordering::SeqCst);
+                Ok(())
+            },
+        )
+        .expect("enter recording mode");
+        assert!(active);
+        assert!(flag.load(Ordering::SeqCst));
+        assert_eq!(unreg_calls.load(Ordering::SeqCst), 1);
+        assert_eq!(restore_calls.load(Ordering::SeqCst), 0);
+
+        // Repeated enter is idempotent
+        let still_active = transition_hotkey_recording_mode(
+            &flag,
+            true,
+            || {
+                unreg_calls.fetch_add(1, Ordering::SeqCst);
+                Ok(())
+            },
+            || {
+                restore_calls.fetch_add(1, Ordering::SeqCst);
+                Ok(())
+            },
+        )
+        .expect("idempotent enter");
+        assert!(still_active);
+        assert_eq!(unreg_calls.load(Ordering::SeqCst), 1);
+
+        // Exiting recording mode restores once
+        let inactive = transition_hotkey_recording_mode(
+            &flag,
+            false,
+            || {
+                unreg_calls.fetch_add(1, Ordering::SeqCst);
+                Ok(())
+            },
+            || {
+                restore_calls.fetch_add(1, Ordering::SeqCst);
+                Ok(())
+            },
+        )
+        .expect("exit recording mode");
+        assert!(!inactive);
+        assert!(!flag.load(Ordering::SeqCst));
+        assert_eq!(restore_calls.load(Ordering::SeqCst), 1);
+
+        // Repeated exit is an idempotent no-op
+        let still_inactive = transition_hotkey_recording_mode(
+            &flag,
+            false,
+            || {
+                unreg_calls.fetch_add(1, Ordering::SeqCst);
+                Ok(())
+            },
+            || {
+                restore_calls.fetch_add(1, Ordering::SeqCst);
+                Ok(())
+            },
+        )
+        .expect("idempotent exit");
+        assert!(!still_inactive);
+        assert_eq!(restore_calls.load(Ordering::SeqCst), 1);
+
+        // Failure while unregistering rolls flag back to false
+        let err = transition_hotkey_recording_mode(
+            &flag,
+            true,
+            || Err("unregister failed".to_string()),
+            || Ok(()),
+        )
+        .expect_err("unregister error should propagate");
+        assert_eq!(err, "unregister failed");
+        assert!(!flag.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn normalized_hotkeys_parse_cleanly_in_tauri_global_shortcut() {
+        use std::str::FromStr;
+        use tauri_plugin_global_shortcut::Shortcut;
+
+        let samples = [
+            "CommandOrControl+Shift+P",
+            "Control+Alt+Space",
+            "CommandOrControl+Control+K",
+            "Super+Shift+K",
+            "Alt+Backquote",
+            "Alt+Minus",
+            "Alt+Equal",
+            "CommandOrControl+BracketLeft",
+            "CommandOrControl+BracketRight",
+            "Alt+Backslash",
+            "Alt+Semicolon",
+            "Alt+Quote",
+            "CommandOrControl+Comma",
+            "Alt+Period",
+            "Alt+Slash",
+            "CommandOrControl+Alt+ArrowLeft",
+            "Alt+Tab",
+            "CommandOrControl+Shift+Enter",
+            "Alt+Backspace",
+            "Alt+Delete",
+            "Alt+Numpad0",
+            "CommandOrControl+NumpadAdd",
+            "F1",
+            "F12",
+            "Control+Shift+F24",
+        ];
+
+        for raw in samples {
+            let normalized =
+                normalize_hotkey_spec(raw).unwrap_or_else(|e| panic!("normalize {raw}: {e}"));
+            Shortcut::from_str(&normalized)
+                .unwrap_or_else(|e| panic!("tauri shortcut parse {normalized}: {e}"));
+        }
     }
 }

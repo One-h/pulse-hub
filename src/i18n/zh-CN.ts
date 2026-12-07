@@ -335,6 +335,7 @@ export const zhCN: LocaleDictionary = {
     enableGlobalHotkeyTitle: '启用全局快捷键',
     currentConfigPrefix: '当前快捷键：',
     recordingPlaceholder: '请按下组合键（如 Alt+Space）…',
+    recordingHint: '录制中 · 按组合键确认，Esc 取消，退格清空',
     hotkeyPlaceholder: '如 ⌘⇧P 或 Alt+Space',
     hotkeyInputAria: '全局快捷键输入',
     hotkeyErrorSummary: '快捷键设置失败',
