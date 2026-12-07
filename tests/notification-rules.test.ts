@@ -21,6 +21,7 @@ import {
   sendTestOsNotification,
 } from '../src/canvas-runtime/osNotifications';
 import { HybridCanvas } from '../src/components/HybridCanvas';
+import { NotificationCenterDrawer } from '../src/components/NotificationCenterDrawer';
 import { SettingsModal } from '../src/components/SettingsModal';
 import { WidgetConfigModal } from '../src/components/WidgetConfigModal';
 import { dispatchHubSystemEvent } from '../src/hooks/useBusEvents';
@@ -210,13 +211,14 @@ describe('L1: Notification Rule Engine Helpers, Presets & UI State Sync', () => 
           bundles,
           notificationRules: rules,
           notificationSettings: DEFAULT_NOTIFICATION_SETTINGS,
-          notificationHistory: history,
+          unreadNotificationCount: history.filter((item) => !item.read).length,
           busTopics: liveTopics,
           notificationTopicFilter: {
             widgetId: radarEntry.id,
             widgetName: radarEntry.package.manifest.name,
             topics: radarEntry.package.manifest.topics,
           },
+          onOpenNotificationCenter: vi.fn(),
           onSelectTab: vi.fn(),
           onSelectTheme: vi.fn(),
           onUpdateDesktopSettings: vi.fn().mockResolvedValue(true),
@@ -238,8 +240,11 @@ describe('L1: Notification Rule Engine Helpers, Presets & UI State Sync', () => 
     );
     expect(settingsHtml).toContain('data-testid="notifications-settings-tab"');
     expect(settingsHtml).toContain('CPU High');
-    expect(settingsHtml).toContain('未读 1');
     expect(settingsHtml).toContain('data-testid="notif-topic-filter-banner"');
+    expect(settingsHtml).toContain('data-testid="notif-open-center-btn"');
+    expect(settingsHtml).not.toContain('data-testid="notif-history-box"');
+    expect(settingsHtml).not.toContain('data-testid="notif-routing-history-box"');
+    expect(settingsHtml).not.toContain('class="settings-tab-badge"');
 
     const configHtml = renderToStaticMarkup(
       React.createElement(
@@ -502,8 +507,6 @@ describe('L1: Notification Rule Engine Helpers, Presets & UI State Sync', () => 
             acpSessions: [acpSession],
             notificationRules: [rule],
             notificationSettings: { notificationsMuted: false, autoRoutingPaused: true },
-            notificationHistory: [],
-            acpRoutingHistory: routingLog,
             busTopics: [],
             onSelectTab: vi.fn(),
             onSelectTheme: vi.fn(),
@@ -525,9 +528,32 @@ describe('L1: Notification Rule Engine Helpers, Presets & UI State Sync', () => 
         ),
       );
       expect(html).toContain('data-testid="notif-auto-routing-pause-switch"');
-      expect(html).toContain('data-testid="notif-routing-history-box"');
       expect(html).toContain('Ops Triage');
-      expect(html).toContain('去重跳过');
+      expect(html).not.toContain('data-testid="notif-routing-history-box"');
+
+      const centerHtml = renderToStaticMarkup(
+        React.createElement(
+          I18nProvider,
+          { locale: 'zh-CN' },
+          React.createElement(NotificationCenterDrawer, {
+            open: true,
+            initialTab: 'routing',
+            settings: { notificationsMuted: false, autoRoutingPaused: true },
+            history: [],
+            acpRoutingHistory: routingLog,
+            acpSessions: [acpSession],
+            onMarkHistoryRead: vi.fn().mockResolvedValue(undefined),
+            onClearHistory: vi.fn().mockResolvedValue(undefined),
+            onClearRoutingHistory: vi.fn().mockResolvedValue(undefined),
+            onFocusWidget: vi.fn(),
+            onOpenRuleSettings: vi.fn(),
+            onClose: vi.fn(),
+          }),
+        ),
+      );
+      expect(centerHtml).toContain('data-testid="notif-routing-history-box"');
+      expect(centerHtml).toContain('Ops Triage');
+      expect(centerHtml).toContain('去重跳过');
     } finally {
       Object.defineProperty(globalThis, 'window', {
         configurable: true,
@@ -691,8 +717,6 @@ describe('L1: Notification Rule Engine Helpers, Presets & UI State Sync', () => 
         platform: 'macos',
         detail: null,
       },
-      notificationHistory: [],
-      acpRoutingHistory: [],
       busTopics: [],
       onRequestOsNotificationPermission: vi.fn().mockResolvedValue(undefined),
       onSendTestOsNotification: vi.fn().mockResolvedValue(undefined),

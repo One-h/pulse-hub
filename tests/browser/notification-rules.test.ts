@@ -68,7 +68,7 @@ describe('L2/L3: Real Browser Notification Rule CRUD, Test-Fire, Card Highlight 
             );
             expect(ruleListText).toContain('E2E CPU Alert');
 
-            // 3. Test-fire the newly created rule & verify history + card highlight
+            // 3. Test-fire the newly created rule & verify card highlight + notification center history
             await page.evalJson(`(() => {
               const cards = Array.from(document.querySelectorAll('.notif-rule-card'));
               const card = cards.find((c) => c.textContent?.includes('E2E CPU Alert'));
@@ -79,17 +79,7 @@ describe('L2/L3: Real Browser Notification Rule CRUD, Test-Fire, Card Highlight 
             })()`);
             await new Promise((r) => setTimeout(r, 250));
 
-            const afterTestFire = await page.evalJson<{
-              historyText: string;
-              highlighted: string | null;
-            }>(`(() => ({
-              historyText: document.querySelector('[data-testid="notif-history-box"]')?.textContent ?? '',
-              highlighted: document.querySelector('[data-widget-id="com.pulsehub.pulse-radar"]')?.getAttribute('data-alert-highlighted') ?? null,
-            }))()`);
-            expect(afterTestFire.historyText).toContain('E2E Alert');
-            expect(afterTestFire.highlighted).toBe('true');
-
-            // 4. Toggle global mute on & clear history
+            // 4. Toggle global mute on in Settings, then jump to Notification Center to verify history & clear
             await page.evalJson(`(() => {
               document.querySelector('[data-testid="notif-global-mute-switch"]')?.click();
               return true;
@@ -100,6 +90,29 @@ describe('L2/L3: Real Browser Notification Rule CRUD, Test-Fire, Card Highlight 
               `Boolean(JSON.parse(localStorage.getItem('pulse-hub:preview:notification-settings') || '{}').notificationsMuted)`,
             );
             expect(mutedState).toBe(true);
+
+            // Settings tab must no longer embed history or routing log
+            const settingsHasHistory = await page.evalJson<boolean>(
+              `Boolean(document.querySelector('[data-testid="notif-history-box"]') || document.querySelector('[data-testid="notif-routing-history-box"]'))`,
+            );
+            expect(settingsHasHistory).toBe(false);
+
+            // Open Notification Center via Settings shortcut
+            await page.evalJson(`(() => {
+              document.querySelector('[data-testid="notif-open-center-btn"]')?.click();
+              return true;
+            })()`);
+            await new Promise((r) => setTimeout(r, 200));
+
+            const afterTestFire = await page.evalJson<{
+              historyText: string;
+              highlighted: string | null;
+            }>(`(() => ({
+              historyText: document.querySelector('[data-testid="notif-history-box"]')?.textContent ?? '',
+              highlighted: document.querySelector('[data-widget-id="com.pulsehub.pulse-radar"]')?.getAttribute('data-alert-highlighted') ?? null,
+            }))()`);
+            expect(afterTestFire.historyText).toContain('E2E Alert');
+            expect(afterTestFire.highlighted).toBe('true');
 
             await page.evalJson(`(() => {
               const clearBtn = document.querySelector('[data-testid="notif-clear-history-btn"]');
@@ -228,7 +241,7 @@ describe('L2/L3: Real Browser Notification Rule CRUD, Test-Fire, Card Highlight 
             })()`);
             await new Promise((r) => setTimeout(r, 250));
 
-            // 3. Test-fire rule & inspect routing history + target ACP card timeline
+            // 3. Test-fire rule & inspect routing history in Notification Center + target ACP card timeline
             await page.evalJson(`(() => {
               const cards = Array.from(document.querySelectorAll('.notif-rule-card'));
               const targetCard = cards.find((c) => c.textContent?.includes('Route Critical to ACP'));
@@ -241,6 +254,19 @@ describe('L2/L3: Real Browser Notification Rule CRUD, Test-Fire, Card Highlight 
             })()`);
             await new Promise((r) => setTimeout(r, 350));
 
+            // Jump to Notification Center -> Event Delivery tab
+            await page.evalJson(`(() => {
+              document.querySelector('[data-testid="notif-open-center-btn"]')?.click();
+              return true;
+            })()`);
+            await new Promise((r) => setTimeout(r, 150));
+
+            await page.evalJson(`(() => {
+              document.querySelector('[data-testid="notif-center-tab-routing"]')?.click();
+              return true;
+            })()`);
+            await new Promise((r) => setTimeout(r, 150));
+
             const routingBoxText = await page.evalJson<string>(
               `document.querySelector('[data-testid="notif-routing-history-box"]')?.textContent ?? ''`,
             );
@@ -248,9 +274,9 @@ describe('L2/L3: Real Browser Notification Rule CRUD, Test-Fire, Card Highlight 
             expect(routingBoxText).toContain('Triage system.pulse');
             expect(routingBoxText).toMatch(/已投递|Delivered/);
 
-            // Close settings and verify prompt arrived in target ACP session card with attribution
+            // Close Notification Center and verify prompt arrived in target ACP session card with attribution
             await page.evalJson(`(() => {
-              document.querySelector('[data-testid="settings-close-btn"]')?.click();
+              document.querySelector('[data-testid="notif-center-close-btn"]')?.click();
               return true;
             })()`);
             await new Promise((r) => setTimeout(r, 250));

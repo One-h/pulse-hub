@@ -63,6 +63,7 @@ export interface UseNotificationsParams {
     (dispatch: AcpRouteDispatchEvent) => Promise<PreviewAcpRouteDeliveryResult>
   >;
   onSummonEdge: (edge: EdgeDirection | null) => Promise<void>;
+  onBeforeOpenCenter?: () => void;
   setConfigTargetId: React.Dispatch<React.SetStateAction<string | null>>;
   setSettingsTab: React.Dispatch<React.SetStateAction<SettingsTab>>;
   setSettingsOpen: React.Dispatch<React.SetStateAction<boolean>>;
@@ -80,11 +81,15 @@ export function useNotifications({
   emitPulseEventsRef,
   deliverPreviewAcpRouteRef,
   onSummonEdge,
+  onBeforeOpenCenter,
   setConfigTargetId,
   setSettingsTab,
   setSettingsOpen,
   showToast,
 }: UseNotificationsParams) {
+  const [notificationCenterOpen, setNotificationCenterOpen] = useState(false);
+  const notificationCenterOpenRef = useRef(notificationCenterOpen);
+  notificationCenterOpenRef.current = notificationCenterOpen;
   const [pulseSignal, setPulseSignal] = useState<PulseSignal | null>(null);
   const [notificationRules, setNotificationRules] = useState<NotificationRule[]>(() =>
     isTauriRuntime() ? [] : loadPreviewNotificationRules(),
@@ -119,6 +124,8 @@ export function useNotifications({
   const previewRuleRuntimeRef = useRef(createEmptyPreviewRuleRuntime());
   const onSummonEdgeRef = useRef(onSummonEdge);
   onSummonEdgeRef.current = onSummonEdge;
+  const onBeforeOpenCenterRef = useRef(onBeforeOpenCenter);
+  onBeforeOpenCenterRef.current = onBeforeOpenCenter;
 
   const refreshOsNotificationPermission = useCallback(async () => {
     const info = await checkOsNotificationPermission();
@@ -768,9 +775,34 @@ export function useNotifications({
     [handleMarkNotificationHistoryRead, highlightedWidgets],
   );
 
+  const openNotificationCenter = useCallback(() => {
+    onBeforeOpenCenterRef.current?.();
+    setSettingsOpen(false);
+    notificationCenterOpenRef.current = true;
+    setNotificationCenterOpen(true);
+    void refreshNotificationData();
+  }, [refreshNotificationData, setSettingsOpen]);
+
+  const closeNotificationCenter = useCallback(() => {
+    notificationCenterOpenRef.current = false;
+    setNotificationCenterOpen(false);
+  }, []);
+
+  const toggleNotificationCenter = useCallback(() => {
+    const next = !notificationCenterOpenRef.current;
+    if (next) {
+      onBeforeOpenCenterRef.current?.();
+      setSettingsOpen(false);
+      void refreshNotificationData();
+    }
+    notificationCenterOpenRef.current = next;
+    setNotificationCenterOpen(next);
+  }, [refreshNotificationData, setSettingsOpen]);
+
   const handleFocusHighlightedWidget = useCallback(
     (widgetId: string) => {
       setSettingsOpen(false);
+      setNotificationCenterOpen(false);
       setPulseSignal({
         id: Date.now() + Math.random(),
         widgetId,
@@ -786,6 +818,11 @@ export function useNotifications({
   );
 
   return {
+    notificationCenterOpen,
+    setNotificationCenterOpen,
+    openNotificationCenter,
+    closeNotificationCenter,
+    toggleNotificationCenter,
     pulseSignal,
     highlightedWidgets,
     notificationRules,

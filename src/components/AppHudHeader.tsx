@@ -100,7 +100,7 @@ export const AppHudHeader: React.FC<AppHudHeaderProps> = ({
                   : ''
             }`}
             data-tauri-drag-region="false"
-            onClick={() => hitl.setHitlTrayOpen((prev) => !prev)}
+            onClick={hitl.toggleHitlTray}
             title={dict.hud.openHitlTitle}
           >
             {hitl.hitlSnapshot.hasAttention && (
@@ -112,6 +112,33 @@ export const AppHudHeader: React.FC<AppHudHeaderProps> = ({
                 {hitl.hitlSnapshot.pendingAskCount > 0
                   ? hitl.hitlSnapshot.pendingAskCount
                   : hitl.hitlSnapshot.ephemeralCards.length}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            data-testid="hud-notifications-trigger"
+            className={`dock-btn notif-hud-btn ${notifications.notificationCenterOpen ? 'active' : ''} ${
+              notifications.unreadNotificationCount > 0 ? 'has-unread' : ''
+            } ${notifications.notificationSettings.notificationsMuted ? 'is-muted' : ''}`}
+            data-tauri-drag-region="false"
+            onClick={notifications.toggleNotificationCenter}
+            title={
+              notifications.notificationSettings.notificationsMuted
+                ? dict.hud.notificationsMutedTitle
+                : notifications.unreadNotificationCount > 0
+                  ? dict.hud.unreadRemindersTitle(notifications.unreadNotificationCount)
+                  : dict.hud.openNotificationsTitle
+            }
+          >
+            <span>{dict.hud.notificationsLabel}</span>
+            {notifications.unreadNotificationCount > 0 && (
+              <span
+                className="dock-alert-badge"
+                data-testid="hud-notifications-count"
+                title={dict.hud.unreadRemindersTitle(notifications.unreadNotificationCount)}
+              >
+                {notifications.unreadNotificationCount}
               </span>
             )}
           </button>
@@ -134,14 +161,6 @@ export const AppHudHeader: React.FC<AppHudHeaderProps> = ({
             title={dict.hud.openSettingsTitle}
           >
             {dict.hud.settingsLabel}
-            {notifications.unreadNotificationCount > 0 && (
-              <span
-                className="dock-alert-badge"
-                title={dict.hud.unreadRemindersTitle(notifications.unreadNotificationCount)}
-              >
-                {notifications.unreadNotificationCount}
-              </span>
-            )}
           </button>
         </nav>
       </header>
