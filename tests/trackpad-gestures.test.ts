@@ -192,7 +192,7 @@ describe('L1: macOS Trackpad Two-Finger Pan, Smooth Pinch Zoom & WebKit Gesture 
 
   it('registers native non-passive wheel & WebKit gesture listeners without JSX onWheel duplication and blocks overscroll in CSS', () => {
     const gesturesSrc = fs.readFileSync(
-      path.join(process.cwd(), 'src/hooks/useCanvasGestures.ts'),
+      path.join(process.cwd(), 'src/hooks/canvas-gestures/panZoom.ts'),
       'utf8',
     );
     const hybridCanvasSrc = fs.readFileSync(

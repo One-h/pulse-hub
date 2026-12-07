@@ -1,0 +1,139 @@
+import React from 'react';
+import { formatConditionSummary } from '../../../canvas-runtime/notificationRules';
+import type { NotificationRule, NotificationSettings } from '../../../generated/protocol';
+import { useI18n } from '../../../i18n';
+import { getEdgeDirectionMeta } from '../../../theme/desktopConfig';
+import type { NotificationTopicFilter } from './ruleDraft';
+
+export interface RuleListSectionProps {
+  visibleRules: readonly NotificationRule[];
+  settings: NotificationSettings;
+  topicFilter: NotificationTopicFilter | null;
+  filteredWidgetName: string;
+  widgetNameById: ReadonlyMap<string, string>;
+  acpSessionLabelById: ReadonlyMap<string, string>;
+  isDevMode: boolean;
+  busy: boolean;
+  onToggleRule: (id: string, enabled: boolean) => Promise<void>;
+  onTestFireRule: (target: { id?: string; rule?: NotificationRule }) => Promise<void>;
+  onEditRule: (rule: NotificationRule) => void;
+  onDeleteRule: (id: string) => Promise<void>;
+  onNotify: (msg: string) => void;
+}
+
+export const RuleListSection: React.FC<RuleListSectionProps> = ({
+  visibleRules,
+  settings,
+  topicFilter,
+  filteredWidgetName,
+  widgetNameById,
+  acpSessionLabelById,
+  isDevMode,
+  busy,
+  onToggleRule,
+  onTestFireRule,
+  onEditRule,
+  onDeleteRule,
+  onNotify,
+}) => {
+  const { resolvedLocale, t } = useI18n();
+  const nt = t.notificationsTab;
+
+  if (visibleRules.length === 0) {
+    return (
+      <div className="schema-empty">
+        {topicFilter ? nt.emptyFilteredRules(filteredWidgetName) : nt.emptyAllRules}
+      </div>
+    );
+  }
+
+  return (
+    <div className="notif-rule-list">
+      {visibleRules.map((rule) => {
+        const targetWidgetName = rule.actions.highlightWidgetId
+          ? widgetNameById.get(rule.actions.highlightWidgetId) ?? rule.actions.highlightWidgetId
+          : null;
+        return (
+          <div
+            key={rule.id}
+            className={`notif-rule-card ${rule.enabled ? 'enabled' : 'disabled'}`}
+            data-rule-id={rule.id}
+          >
+            <div className="notif-rule-header">
+              <div className="notif-rule-title-row">
+                <input
+                  type="checkbox"
+                  className="setting-switch"
+                  aria-label={nt.enableRuleAria(rule.name)}
+                  checked={rule.enabled}
+                  onChange={(e) => void onToggleRule(rule.id, e.target.checked)}
+                />
+                <strong>{rule.name}</strong>
+                {isDevMode && <code className="canvas-row-id">{rule.topic}</code>}
+              </div>
+              <div className="btn-row">
+                <button
+                  type="button"
+                  data-testid="notif-rule-test-btn"
+                  className="ghost-btn"
+                  disabled={busy}
+                  onClick={() => {
+                    if (settings.autoRoutingPaused && rule.actions.routeToAcpSession?.enabled) {
+                      onNotify(nt.pausedTestWarnToast);
+                    } else if (settings.notificationsMuted) {
+                      onNotify(nt.mutedTestWarnToast);
+                    }
+                    void onTestFireRule({ id: rule.id });
+                  }}
+                >
+                  {nt.testTriggerBtn}
+                </button>
+                <button type="button" className="ghost-btn" onClick={() => onEditRule(rule)}>
+                  {t.common.edit}
+                </button>
+                <button
+                  type="button"
+                  className="danger-btn"
+                  disabled={busy}
+                  onClick={() => void onDeleteRule(rule.id)}
+                >
+                  {t.common.delete}
+                </button>
+              </div>
+            </div>
+
+            <div className="notif-rule-meta">
+              <span>{formatConditionSummary(rule.conditions, rule.matchMode, resolvedLocale)}</span>
+              <span>{nt.durationSuffix(rule.forSec)}</span>
+              <span>{nt.cooldownSuffix(rule.cooldownSec)}</span>
+              {rule.dedupKeyTemplate && <span>{nt.dedupSuffix(rule.dedupTtlSec ?? 0)}</span>}
+            </div>
+
+            <div className="notif-action-tags">
+              {rule.actions.osNotification?.enabled && (
+                <span className="gallery-meta-chip">{nt.osNotifyChip}</span>
+              )}
+              {rule.actions.routeToAcpSession?.enabled && (
+                <span className="gallery-meta-chip">
+                  {nt.acpRouteChip(
+                    acpSessionLabelById.get(rule.actions.routeToAcpSession.targetSessionId) ??
+                      nt.routeTargetMissingLabel(rule.actions.routeToAcpSession.targetSessionId),
+                  )}
+                </span>
+              )}
+              {targetWidgetName && (
+                <span className="gallery-meta-chip">{nt.highlightChip(targetWidgetName)}</span>
+              )}
+              {rule.actions.summonEdge && (
+                <span className="gallery-meta-chip">
+                  {getEdgeDirectionMeta(rule.actions.summonEdge, resolvedLocale).glyph}{' '}
+                  {getEdgeDirectionMeta(rule.actions.summonEdge, resolvedLocale).label}
+                </span>
+              )}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+};
