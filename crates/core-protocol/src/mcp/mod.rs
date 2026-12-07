@@ -242,6 +242,8 @@ impl McpServer {
         defs.push(Self::acp_spawn_tool_definition());
         defs.push(Self::acp_send_tool_definition());
         defs.push(Self::acp_cancel_tool_definition());
+        defs.push(Self::acp_archive_tool_definition());
+        defs.push(Self::acp_delete_tool_definition());
         defs.extend(Self::rule_tool_definitions());
         Value::Array(defs)
     }
@@ -351,6 +353,8 @@ impl McpServer {
             "acp_spawn" => self.tool_acp_spawn(args).await,
             "acp_send" => self.tool_acp_send(args).await,
             "acp_cancel" => self.tool_acp_cancel(args).await,
+            "acp_archive" => self.tool_acp_archive(args).await,
+            "acp_delete" => self.tool_acp_delete(args).await,
             "rule_list" => self.tool_rule_list(args),
             "rule_upsert" => self.tool_rule_upsert(args),
             "rule_delete" => self.tool_rule_delete(args),

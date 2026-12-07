@@ -77,6 +77,37 @@ impl McpServer {
         })
     }
 
+    pub(super) fn acp_archive_tool_definition() -> Value {
+        json!({
+            "name": "acp_archive",
+            "description": "Archive an ACP session card and remove it from the canvas while preserving its timeline history in SQLite (recoverable later). Refuses sessions currently in 'running' or 'waiting' status unless force=true. Refuses built-in 'acp-drawer'. Idempotent when already archived. Returns { ok, sessionId, canvasId, archived, alreadyArchived }.",
+            "inputSchema": {
+                "type": "object",
+                "required": ["sessionId"],
+                "properties": {
+                    "sessionId": { "type": "string", "description": "Target ACP session card ID to archive" },
+                    "force": { "type": "boolean", "default": false, "description": "Optional. When false (default), refuses to archive a session currently in 'running' or 'waiting' status; pass true to disconnect and archive anyway" }
+                }
+            }
+        })
+    }
+
+    pub(super) fn acp_delete_tool_definition() -> Value {
+        json!({
+            "name": "acp_delete",
+            "description": "Permanently delete an ACP session card (active or archived), terminate any running subprocess, clean up in-memory state, and remove SQLite records. Requires confirmed=true. Refuses sessions currently in 'running' or 'waiting' status unless force=true. Refuses built-in 'acp-drawer'. Returns { ok, sessionId, deleted }.",
+            "inputSchema": {
+                "type": "object",
+                "required": ["sessionId", "confirmed"],
+                "properties": {
+                    "sessionId": { "type": "string", "description": "Target ACP session card ID to permanently delete" },
+                    "confirmed": { "type": "boolean", "description": "Must be explicitly set to true to confirm permanent deletion" },
+                    "force": { "type": "boolean", "default": false, "description": "Optional. When false (default), refuses to delete a session currently in 'running' or 'waiting' status; pass true to forcefully terminate and delete" }
+                }
+            }
+        })
+    }
+
     pub(super) fn acp_list_tool_definition() -> Value {
         json!({
             "name": "acp_list",
@@ -360,6 +391,216 @@ impl McpServer {
             .cancel_session_with_outcome(session_id)
             .await?;
         Ok(serde_json::to_value(out)?)
+    }
+
+    pub(super) async fn tool_acp_archive(&self, args: Value) -> Result<Value, McpError> {
+        let session_id = args
+            .get("sessionId")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| McpError::InvalidParams("missing 'sessionId'".into()))?;
+
+        if session_id == crate::acp::ACP_DRAWER_SESSION_ID {
+            return Err(McpError::InvalidParams(
+                "acp-drawer cannot be archived".into(),
+            ));
+        }
+
+        let force = match args.get("force") {
+            None | Some(Value::Null) => false,
+            Some(val) => val
+                .as_bool()
+                .ok_or_else(|| McpError::InvalidParams("'force' must be a boolean".into()))?,
+        };
+
+        let store = self.bus.store();
+        let Some(stored) = store.get_acp_session(session_id)? else {
+            return Err(McpError::InvalidParams(format!(
+                "unknown sessionId '{session_id}'"
+            )));
+        };
+
+        if stored.archived || stored.archived_at.is_some() {
+            return Ok(json!({
+                "ok": true,
+                "sessionId": stored.session_id,
+                "canvasId": stored.canvas_id,
+                "archived": true,
+                "alreadyArchived": true,
+            }));
+        }
+
+        let pool_status = self
+            .acp_pool
+            .session_status(session_id)
+            .await
+            .map(|info| info.status);
+        let live_status = self
+            .bus
+            .acp_state()
+            .get_live_session(session_id)
+            .map(|meta| meta.status);
+        let effective_status = pool_status.or(live_status).unwrap_or(stored.status);
+
+        if matches!(
+            effective_status,
+            AcpSessionStatus::Running | AcpSessionStatus::Waiting
+        ) && !force
+        {
+            let status_label = match effective_status {
+                AcpSessionStatus::Running => "running",
+                AcpSessionStatus::Waiting => "waiting",
+                _ => "active",
+            };
+            return Err(McpError::InvalidParams(format!(
+                "cannot archive active ACP session '{session_id}' while status is '{status_label}'; call acp_cancel first or pass force: true"
+            )));
+        }
+
+        let archived = self
+            .acp_pool
+            .archive_session(session_id, None)
+            .await?
+            .ok_or_else(|| McpError::InvalidParams(format!("unknown sessionId '{session_id}'")))?;
+
+        self.bus.publish(
+            "hub.acp.updated",
+            json!({
+                "action": "archived",
+                "sessionId": archived.session_id,
+                "canvasId": archived.canvas_id,
+            }),
+            "mcp:acp_archive",
+        );
+
+        tracing::info!(
+            session_id = %archived.session_id,
+            canvas_id = %archived.canvas_id,
+            force,
+            "archived ACP session via MCP"
+        );
+
+        Ok(json!({
+            "ok": true,
+            "sessionId": archived.session_id,
+            "canvasId": archived.canvas_id,
+            "archived": true,
+            "alreadyArchived": false,
+        }))
+    }
+
+    pub(super) async fn tool_acp_delete(&self, args: Value) -> Result<Value, McpError> {
+        let session_id = args
+            .get("sessionId")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| McpError::InvalidParams("missing 'sessionId'".into()))?;
+
+        if session_id == crate::acp::ACP_DRAWER_SESSION_ID {
+            return Err(McpError::InvalidParams(
+                "acp-drawer cannot be deleted".into(),
+            ));
+        }
+
+        let confirmed = match args.get("confirmed") {
+            None | Some(Value::Null) => false,
+            Some(val) => val
+                .as_bool()
+                .ok_or_else(|| McpError::InvalidParams("'confirmed' must be a boolean".into()))?,
+        };
+        if !confirmed {
+            return Err(McpError::ConfirmationRequired(format!(
+                "acp_delete('{session_id}') requires explicit confirmed: true"
+            )));
+        }
+
+        let force = match args.get("force") {
+            None | Some(Value::Null) => false,
+            Some(val) => val
+                .as_bool()
+                .ok_or_else(|| McpError::InvalidParams("'force' must be a boolean".into()))?,
+        };
+
+        let store = self.bus.store();
+        let stored = store.get_acp_session(session_id)?;
+        let live = self.bus.acp_state().get_live_session(session_id);
+        let pool_status = self
+            .acp_pool
+            .session_status(session_id)
+            .await
+            .map(|info| info.status);
+
+        if stored.is_none() && live.is_none() && pool_status.is_none() {
+            return Ok(json!({
+                "ok": true,
+                "sessionId": session_id,
+                "deleted": false,
+            }));
+        }
+
+        let effective_status = pool_status
+            .or_else(|| live.as_ref().map(|meta| meta.status))
+            .or_else(|| stored.as_ref().map(|rec| rec.status));
+        if matches!(
+            effective_status,
+            Some(AcpSessionStatus::Running | AcpSessionStatus::Waiting)
+        ) && !force
+        {
+            let status_label = match effective_status {
+                Some(AcpSessionStatus::Running) => "running",
+                Some(AcpSessionStatus::Waiting) => "waiting",
+                _ => "active",
+            };
+            return Err(McpError::InvalidParams(format!(
+                "cannot delete active ACP session '{session_id}' while status is '{status_label}'; call acp_cancel first or pass force: true"
+            )));
+        }
+
+        let canvas_id = live
+            .as_ref()
+            .map(|meta| meta.canvas_id.clone())
+            .or_else(|| stored.as_ref().map(|rec| rec.canvas_id.clone()))
+            .unwrap_or_else(|| widget_pkg::DEFAULT_CANVAS_ID.to_string());
+
+        let engine_hint = live
+            .as_ref()
+            .map(|meta| meta.engine.clone())
+            .or_else(|| stored.as_ref().map(|rec| rec.engine.clone()));
+
+        let had_live = self.acp_pool.destroy_session(session_id).await?;
+        if !had_live {
+            if let Some(ref engine) = engine_hint {
+                self.bus.remove_in_app_acp_session(engine, session_id);
+            }
+        }
+        let deleted_store = store.delete_acp_session(session_id)?;
+        let deleted = deleted_store || had_live || live.is_some();
+
+        if deleted {
+            self.bus.publish(
+                "hub.acp.updated",
+                json!({
+                    "action": "deleted",
+                    "sessionId": session_id,
+                    "canvasId": canvas_id,
+                }),
+                "mcp:acp_delete",
+            );
+            tracing::info!(
+                session_id = %session_id,
+                canvas_id = %canvas_id,
+                force,
+                "deleted ACP session via MCP"
+            );
+        }
+
+        Ok(json!({
+            "ok": true,
+            "sessionId": session_id,
+            "deleted": deleted,
+        }))
     }
 
     pub(super) async fn tool_acp_list(&self, args: Value) -> Result<Value, McpError> {

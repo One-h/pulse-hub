@@ -388,6 +388,8 @@ export function render(ctx, state, dt, meta) {
 | `acp_spawn` | Write | 在目标画布自动寻找不遮挡空位新建并启动 ACP 会话卡片（受 `maxConcurrentAcpSessions` 并发护栏保护） |
 | `acp_send` | Write | 向指定 `sessionId` 投递新指令或回复（运行中非阻塞入队并标注调度来源） |
 | `acp_cancel` | Write | 优雅终止指定 `sessionId` 当前正在执行的轮次并保留历史消息与卡片 |
+| `acp_archive` | Write | 归档指定 `sessionId` 会话卡片并移出画布（保留 SQLite 历史可找回；默认拦截 `running`/`waiting` 态，支持 `force: true`；拒绝 `acp-drawer`） |
+| `acp_delete` | High（需确认） | 彻底删除指定 `sessionId` 会话卡片（活动或已归档）、销毁进程/内存态并清理 SQLite 记录（强制 `confirmed: true`；默认拦截 `running`/`waiting` 态；拒绝 `acp-drawer`） |
 | `rule_list` | Read | 列出通知与事件路由规则（含全局 `notificationsMuted` / `autoRoutingPaused` 状态），支持按 `topic` 或 `targetSessionId` 过滤（兼容 `rule.list` 别名） |
 | `rule_upsert` | Write | 新建或按 `id` 更新确定性通知/路由规则，写库后立即热刷新 `NotificationRuleEngine` 并广播 `hub.notification.rules.updated`（兼容 `rule.upsert` 别名） |
 | `rule_delete` | High（需确认） | 按 `id` 删除通知/路由规则（强制要求 `confirmed: true`），立即热刷新引擎并广播变更（兼容 `rule.delete` 别名） |
@@ -464,7 +466,7 @@ Pulse Hub 维护全画布 ACP 多会话卡片（及活跃使用中的侧边抽�
    - 无论是 `acp_spawn` 还是手动新建画布 ACP 会话卡片，在向新会话发送首轮消息（及重置清空 / 重开新轮次且未通过 `session/load` 恢复时的首条消息）时，底座自动注入严格 **≤ 3 行**的极简平台默认上下文前缀 `[Pulse Hub Context]`（仅传递 `canvasId` / `activeCanvasId` / `sessionId` 坐标及一句核心 MCP 协作提示：`acp_list` / `acp_read` / `acp_spawn` / `acp_send` / `canvas_context` / `ui_ask`），并在存在持久化 `systemPrompt` 时自动合并下发 `[System Prompt]` 段，避免在后续轮次重复消耗 Token。
    - 用户原始输入作为 `displayText` 独立持久化，且前端时间线气泡、队列展示及 `acp_list` / `acp_read` 摘要均通过 `strip_injected_acp_prompt_context` / `stripInjectedAcpPromptContext` 自动剥离注入的系统与上下文前缀，保证界面展示纯净无噪声。
 
-### 3.5 通用 ACP 会话控制原语与平台并发护栏（`acp_spawn` / `acp_send` / `acp_cancel`）
+### 3.5 通用 ACP 会话控制原语与平台并发护栏（`acp_spawn` / `acp_send` / `acp_cancel` / `acp_archive` / `acp_delete`）
 
 Pulse Hub 平台层遵循 [架构边界红线](./architecture.md#2-平台与-agent-能力边界platform-vs-agent-boundary)，仅提供与具体业务无关的通用会话控制与安全护栏能力：
 
@@ -489,6 +491,18 @@ Pulse Hub 平台层遵循 [架构边界红线](./architecture.md#2-平台与-age
    - 输入参数：`{ sessionId }`。
    - 行为：向目标会话发送 ACP `session/cancel` 通知并取消当前挂起的权限请求，将当前轮次收敛为 `idle`；完整保留会话卡片、已有历史消息时间线与尚未消费的排队指令（不会因取消而自动触发后续排队指令）。
    - 返回：`{ ok, sessionId, cancelled, status }`。
+
+4. **`acp_archive`（归档并移出画布，历史可找回）**：
+   - 输入参数：`{ sessionId, force? }`（`sessionId` 必填；`force` 可选，默认 `false`）。
+   - 安全边界：严禁归档内置抽屉会话 `acp-drawer`（返回 `InvalidParams`）；当目标会话正处于 `running` 或 `waiting` 活跃态且 `force != true` 时拒绝并返回明确错误（提示先 `acp_cancel` 或传 `force: true`）；目标不存在时返回 `InvalidParams`。
+   - 行为：复用 `AcpSessionPool::archive_session` 安全断开子进程、落盘时间线并在 SQLite 标记 `archived = true`、`visible = false`；若目标已处于归档态则幂等返回 `{ ok: true, sessionId, canvasId, archived: true, alreadyArchived: true }`；归档成功后通过 Event Bus 广播 `hub.acp.updated`（`{ action: "archived", sessionId, canvasId }`）实时同步前端画布移除卡片。
+   - 返回：`{ ok, sessionId, canvasId, archived, alreadyArchived }`。
+
+5. **`acp_delete`（彻底删除 ACP 会话卡片与持久化记录）**：
+   - 输入参数：`{ sessionId, confirmed, force? }`（`sessionId` 与 `confirmed` 必填，**必须显式传入 `confirmed: true`**，缺失或 `false` 时返回 `ConfirmationRequired`；`force` 可选，默认 `false`）。
+   - 安全边界：严禁删除内置抽屉会话 `acp-drawer`（返回 `InvalidParams`）；当目标会话处于 `running` 或 `waiting` 活跃态且 `force != true` 时拒绝并返回明确错误（传 `force: true` 时强制销毁进程后删除）。
+   - 行为：支持删除画布活动卡片与已归档会话；调用 `AcpSessionPool::destroy_session` 终止进程、清理内存态与 `agent_monitor` 登记，并调用 `delete_acp_session` 删除 SQLite `acp_sessions` 与 `acp_timeline_items` 记录；目标会话不存在时与 `widget_delete` / `rule_delete` 语义对齐，幂等返回 `{ ok: true, sessionId, deleted: false }` 且不广播事件；删除成功后通过 Event Bus 广播 `hub.acp.updated`（`{ action: "deleted", sessionId, canvasId }`）实时同步前端画布与已归档列表，且其子会话的 `parentSessionId` 在 `acp_list` / `acp_read` 与前端谱系链路中自动安全降级。
+   - 返回：`{ ok, sessionId, deleted }`。
 
 ### 3.6 通知与事件路由规则管理契约（`rule_list` / `rule_upsert` / `rule_delete`）
 

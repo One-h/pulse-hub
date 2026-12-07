@@ -65,7 +65,7 @@ export function buildDefaultAcpContextPrompt(acpContext: AcpPromptContext): stri
   return [
     '[Pulse Hub Context]',
     `canvasId: ${cardCanvasId} | activeCanvasId: ${activeCanvasId} | sessionId: ${sessionId}`,
-    'MCP tools: acp_list, acp_read, acp_spawn, acp_send, canvas_context, ui_ask (for canvas/session coordination & user prompts).',
+    'MCP tools: acp_list, acp_read, acp_spawn, acp_send, acp_archive, acp_delete, canvas_context, ui_ask (canvas/session coordination & user prompts).',
   ].join('\n');
 }
 
