@@ -228,7 +228,7 @@ describe('L1: Artifact Live Promotion Helpers, Copy Guidelines, Modal & State Tr
             bundle,
             widgetState: bundle.state?.state ?? {},
             widgetConfig: null,
-            secretKeySet: new Set(),
+            secretKeySet: new Set<string>(),
             tokens: THEMES.obsidian,
             windowHidden: false,
             lowPower: false,
