@@ -1,0 +1,145 @@
+import type React from 'react';
+import type {
+  AcpPermissionDecision,
+  AcpPermissionMode,
+  AcpSessionCardRecord,
+  BusEvent,
+  CanvasLayoutItem,
+  DefaultAcpPermissionMode,
+  WidgetBundleDto,
+} from '../../generated/protocol';
+import type {
+  AcpSessionRuntimeState,
+  AcpStreamEventPayload,
+} from '../../canvas-runtime/acpSessionTimeline';
+import type { DetectedAcpAgent } from '../../theme/agentConfig';
+
+export interface AcpModelSetResult {
+  supported: boolean;
+  appliedLive: boolean;
+  currentModelId?: string | null;
+  message?: string | null;
+}
+
+export interface AcpAutoResumeNotice {
+  count: number;
+  sessionIds: string[];
+}
+
+export interface CreateAcpSessionCardInput {
+  engine: string;
+  cwd: string;
+  title?: string;
+  canvasId?: string;
+  systemPrompt?: string | null;
+  modelId?: string;
+  permissionMode?: AcpPermissionMode;
+  parentSessionId?: string | null;
+}
+
+export interface SendAcpPromptOptions {
+  sourceLabel?: string;
+  wireText?: string;
+}
+
+export interface UpdateAcpSessionConfigPatch {
+  title?: string;
+  engine?: string;
+  cwd?: string;
+}
+
+export interface UseAcpSessionsParams {
+  activeCanvasId: string;
+  activeCanvasName?: string;
+  defaultPermissionMode?: DefaultAcpPermissionMode;
+  defaultEngine?: string;
+  bundles: readonly WidgetBundleDto[];
+  agents: readonly DetectedAcpAgent[];
+  showToast: (text: string, variant?: 'info' | 'success' | 'error') => void;
+  onEmitPulseEvents?: (events: readonly BusEvent[]) => void;
+}
+
+export interface UseAcpSessionsResult {
+  sessions: AcpSessionCardRecord[];
+  drawerSession: AcpSessionCardRecord | null;
+  drawerRuntime: AcpSessionRuntimeState;
+  visibleSessions: AcpSessionCardRecord[];
+  archivedSessions: AcpSessionCardRecord[];
+  visibleLayoutItems: CanvasLayoutItem[];
+  defaultCwd: string;
+  recentCwds: string[];
+  runtimeById: Record<string, AcpSessionRuntimeState>;
+  focusSessionId: string | null;
+  setFocusSessionId: React.Dispatch<React.SetStateAction<string | null>>;
+  creatingSession: boolean;
+  loadSessions: () => Promise<void>;
+  notifyAutoResumed: (sessionIds: readonly string[]) => void;
+  createSessionCard: (input: CreateAcpSessionCardInput) => Promise<AcpSessionCardRecord | null>;
+  sendPrompt: (
+    sessionId: string,
+    text: string,
+    options?: string | SendAcpPromptOptions,
+  ) => Promise<void>;
+  sendRoutedPrompt: (
+    sessionId: string,
+    text: string,
+    sourceLabel?: string,
+  ) => Promise<{ ok: boolean; sessionLabel?: string; error?: string }>;
+  cancelTurn: (sessionId: string) => Promise<void>;
+  respondPermission: (
+    sessionId: string,
+    requestId: string,
+    decision: AcpPermissionDecision,
+  ) => Promise<void>;
+  setSessionModel: (sessionId: string, modelId: string) => Promise<void>;
+  setSessionPermissionMode: (sessionId: string, permissionMode: AcpPermissionMode) => Promise<void>;
+  updateSessionConfig: (
+    sessionId: string,
+    patch: UpdateAcpSessionConfigPatch,
+  ) => Promise<AcpSessionCardRecord | null>;
+  resetSession: (sessionId: string) => Promise<void>;
+  disconnectSession: (sessionId: string) => Promise<void>;
+  pickDirectory: (defaultPath?: string) => Promise<string | null>;
+  recordRecentCwd: (cwd: string) => void;
+  removeRecentCwd: (cwd: string) => Promise<void>;
+  runQueuedPrompt: (sessionId: string, index: number) => Promise<void>;
+  removeQueuedPrompt: (sessionId: string, index: number) => void;
+  archiveSessionCard: (sessionId: string) => Promise<void>;
+  restoreSessionCard: (
+    sessionId: string,
+    availableCanvasIds?: readonly string[],
+  ) => Promise<AcpSessionCardRecord | null>;
+  deleteArchivedSession: (sessionId: string) => Promise<void>;
+  removeSessionCard: (sessionId: string) => Promise<void>;
+  updateSessionLayout: (layout: CanvasLayoutItem, persist?: boolean) => void;
+  updateSessionLayoutsBatch: (items: readonly CanvasLayoutItem[], persist?: boolean) => void;
+  removeSessionsForCanvas: (canvasId: string) => void;
+}
+
+export type AcpRecordPatch = Partial<
+  Pick<
+    AcpSessionCardRecord,
+    | 'canvasId'
+    | 'title'
+    | 'engine'
+    | 'cwd'
+    | 'status'
+    | 'lastError'
+    | 'timeline'
+    | 'model'
+    | 'modelId'
+    | 'availableModels'
+    | 'modelSwitchSupported'
+    | 'permissionMode'
+    | 'archived'
+    | 'remoteSessionId'
+    | 'systemPrompt'
+  >
+>;
+
+export type AcpDispatchBackendPromptFn = (
+  sessionId: string,
+  wireText: string,
+  displayText: string,
+  pushEvent: (ev: AcpStreamEventPayload) => void,
+) => Promise<void>;

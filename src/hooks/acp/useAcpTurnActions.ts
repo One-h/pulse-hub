@@ -1,0 +1,347 @@
+import { useCallback } from 'react';
+import { invoke } from '@tauri-apps/api/core';
+import type {
+  AcpPermissionDecision,
+  AcpPermissionMode,
+  AcpSessionCardRecord,
+} from '../../generated/protocol';
+import {
+  ACP_DRAWER_SESSION_ID,
+  appendUserPrompt,
+  createInitialAcpRuntimeState,
+  dequeuePromptAt,
+  deriveDefaultAcpCardTitle,
+  enqueuePrompt,
+  getPendingPermissions,
+  type AcpSessionRuntimeState,
+  type AcpStreamEventPayload,
+} from '../../canvas-runtime/acpSessionTimeline';
+import { getDictionary } from '../../i18n';
+import {
+  emitPreviewPermissionDecision,
+  emitPreviewPermissionModeChange,
+  isAcpTauriRuntime,
+} from './acpPreviewRuntime';
+import type {
+  AcpDispatchBackendPromptFn,
+  AcpModelSetResult,
+  AcpRecordPatch,
+  SendAcpPromptOptions,
+} from './acpTypes';
+
+export interface UseAcpTurnActionsParams {
+  sessionsRef: React.MutableRefObject<AcpSessionCardRecord[]>;
+  runtimeRef: React.MutableRefObject<Record<string, AcpSessionRuntimeState>>;
+  setRuntimeById: React.Dispatch<React.SetStateAction<Record<string, AcpSessionRuntimeState>>>;
+  drawerPermOverriddenRef: React.MutableRefObject<boolean>;
+  cancelledPreviewRef: React.MutableRefObject<Set<string>>;
+  suppressAutoQueueRef: React.MutableRefObject<Set<string>>;
+  dispatchBackendPromptRef: React.MutableRefObject<AcpDispatchBackendPromptFn>;
+  findSessionRecord: (sessionId: string) => AcpSessionCardRecord | null;
+  syncRecordState: (sessionId: string, patch: AcpRecordPatch) => void;
+  clearPreviewTimers: (sessionId: string) => void;
+  buildCardWirePrompt: (sessionId: string, cleanText: string) => string;
+  handleStreamEvent: (payload: AcpStreamEventPayload) => void;
+  showToast: (text: string, variant?: 'info' | 'success' | 'error') => void;
+}
+
+export function useAcpTurnActions({
+  sessionsRef,
+  runtimeRef,
+  setRuntimeById,
+  drawerPermOverriddenRef,
+  cancelledPreviewRef,
+  suppressAutoQueueRef,
+  dispatchBackendPromptRef,
+  findSessionRecord,
+  syncRecordState,
+  clearPreviewTimers,
+  buildCardWirePrompt,
+  handleStreamEvent,
+  showToast,
+}: UseAcpTurnActionsParams) {
+  const sendPrompt = useCallback(
+    async (
+      sessionId: string,
+      text: string,
+      options?: string | SendAcpPromptOptions,
+    ) => {
+      const clean = text.trim();
+      if (!clean) return;
+      const opts: SendAcpPromptOptions =
+        typeof options === 'string' ? { sourceLabel: options } : options ?? {};
+      const sourceLabel = opts.sourceLabel;
+      const wirePrompt = opts.wireText?.trim() || buildCardWirePrompt(sessionId, clean);
+      if (isAcpTauriRuntime()) {
+        suppressAutoQueueRef.current.delete(sessionId);
+        await dispatchBackendPromptRef.current(sessionId, wirePrompt, clean, handleStreamEvent);
+        return;
+      }
+      const cur = runtimeRef.current[sessionId] ?? createInitialAcpRuntimeState();
+      if (cur.status === 'running') {
+        const queued = enqueuePrompt(cur, clean);
+        const nextMap = { ...runtimeRef.current, [sessionId]: queued };
+        runtimeRef.current = nextMap;
+        setRuntimeById(nextMap);
+        return;
+      }
+
+      suppressAutoQueueRef.current.delete(sessionId);
+      const nextState = appendUserPrompt(cur, clean, Date.now(), sourceLabel);
+      const nextMap = { ...runtimeRef.current, [sessionId]: nextState };
+      runtimeRef.current = nextMap;
+      setRuntimeById(nextMap);
+      syncRecordState(sessionId, {
+        status: 'running',
+        lastError: null,
+        ...(isAcpTauriRuntime() ? {} : { timeline: nextState.items }),
+      });
+
+      await dispatchBackendPromptRef.current(sessionId, wirePrompt, clean, handleStreamEvent);
+    },
+    [
+      buildCardWirePrompt,
+      dispatchBackendPromptRef,
+      handleStreamEvent,
+      runtimeRef,
+      setRuntimeById,
+      suppressAutoQueueRef,
+      syncRecordState,
+    ],
+  );
+
+  const sendRoutedPrompt = useCallback(
+    async (
+      sessionId: string,
+      text: string,
+      sourceLabel?: string,
+    ): Promise<{ ok: boolean; sessionLabel?: string; error?: string }> => {
+      const clean = text.trim();
+      const targetId = sessionId.trim();
+      if (!targetId || !clean) {
+        return {
+          ok: false,
+          error: getDictionary().notificationRules.routeFailedMissingTarget,
+        };
+      }
+      const record = sessionsRef.current.find((s) => s.sessionId === targetId);
+      if (!record || !record.visible) {
+        return {
+          ok: false,
+          error: getDictionary().notificationRules.routeFailedMissingTarget,
+        };
+      }
+      const sessionLabel =
+        record.title?.trim() || deriveDefaultAcpCardTitle(record.engine, record.cwd);
+      await sendPrompt(targetId, clean, sourceLabel);
+      return { ok: true, sessionLabel };
+    },
+    [sendPrompt, sessionsRef],
+  );
+
+  const cancelTurn = useCallback(
+    async (sessionId: string) => {
+      suppressAutoQueueRef.current.add(sessionId);
+      if (!isAcpTauriRuntime()) {
+        cancelledPreviewRef.current.add(sessionId);
+        clearPreviewTimers(sessionId);
+        handleStreamEvent({
+          sessionId,
+          kind: 'statusChanged',
+          status: 'idle',
+          message: null,
+        });
+        return;
+      }
+
+      try {
+        await invoke<boolean>('acp_cancel_session', { sessionId });
+      } catch (err) {
+        showToast(
+          `${getDictionary().toasts.acpCancelFailed}：${err instanceof Error ? err.message : String(err)}`,
+          'error',
+        );
+      }
+    },
+    [cancelledPreviewRef, clearPreviewTimers, handleStreamEvent, showToast, suppressAutoQueueRef],
+  );
+
+  const respondPermission = useCallback(
+    async (sessionId: string, requestId: string, decision: AcpPermissionDecision) => {
+      if (!isAcpTauriRuntime()) {
+        if (decision === 'allow_session') {
+          if (sessionId === ACP_DRAWER_SESSION_ID) {
+            drawerPermOverriddenRef.current = true;
+          }
+          syncRecordState(sessionId, { permissionMode: 'auto_session' });
+        }
+        const record = findSessionRecord(sessionId);
+        emitPreviewPermissionDecision(
+          sessionId,
+          requestId,
+          decision,
+          record?.cwd,
+          handleStreamEvent,
+        );
+        return;
+      }
+
+      try {
+        await invoke<void>('acp_respond_permission', {
+          args: { sessionId, requestId, decision },
+        });
+      } catch (err) {
+        showToast(
+          `${getDictionary().toasts.acpPermissionFailed}：${err instanceof Error ? err.message : String(err)}`,
+          'error',
+        );
+      }
+    },
+    [drawerPermOverriddenRef, findSessionRecord, handleStreamEvent, showToast, syncRecordState],
+  );
+
+  const setSessionModel = useCallback(
+    async (sessionId: string, modelId: string) => {
+      const cleanModel = modelId.trim();
+      if (!cleanModel) return;
+      const currentRec = findSessionRecord(sessionId);
+      if (currentRec?.modelSwitchSupported === false) {
+        showToast(getDictionary().toasts.acpSessionModelUnsupported, 'info');
+        return;
+      }
+
+      if (!isAcpTauriRuntime()) {
+        syncRecordState(sessionId, { modelId: cleanModel, model: cleanModel });
+        return;
+      }
+
+      try {
+        const res = await invoke<AcpModelSetResult>('acp_set_session_model', {
+          args: { sessionId, modelId: cleanModel },
+        });
+        const nextModel = res.currentModelId ?? (res.supported ? cleanModel : currentRec?.modelId);
+        syncRecordState(sessionId, {
+          modelId: nextModel,
+          model: nextModel,
+          modelSwitchSupported: res.supported,
+        });
+        if (!res.supported) {
+          showToast(getDictionary().toasts.acpSessionModelUnsupported, 'info');
+        }
+      } catch (err) {
+        syncRecordState(sessionId, { modelSwitchSupported: false });
+        showToast(
+          `${getDictionary().toasts.acpSessionModelUnsupported}${err instanceof Error && err.message ? ` (${err.message})` : ''}`,
+          'info',
+        );
+      }
+    },
+    [findSessionRecord, showToast, syncRecordState],
+  );
+
+  const setSessionPermissionMode = useCallback(
+    async (sessionId: string, permissionMode: AcpPermissionMode) => {
+      if (sessionId === ACP_DRAWER_SESSION_ID) {
+        drawerPermOverriddenRef.current = true;
+      }
+      syncRecordState(sessionId, { permissionMode });
+
+      if (!isAcpTauriRuntime()) {
+        const cur = runtimeRef.current[sessionId];
+        const pending = getPendingPermissions(cur);
+        if (pending.length > 0 && permissionMode !== 'ask') {
+          emitPreviewPermissionModeChange(sessionId, permissionMode, pending, handleStreamEvent);
+        }
+        return;
+      }
+
+      try {
+        await invoke<boolean>('acp_set_session_permission_mode', {
+          args: { sessionId, permissionMode },
+        });
+      } catch (err) {
+        showToast(
+          `${getDictionary().toasts.acpPermissionFailed}：${err instanceof Error ? err.message : String(err)}`,
+          'error',
+        );
+      }
+    },
+    [drawerPermOverriddenRef, handleStreamEvent, runtimeRef, showToast, syncRecordState],
+  );
+
+  const runQueuedPrompt = useCallback(
+    async (sessionId: string, index: number) => {
+      if (isAcpTauriRuntime()) {
+        suppressAutoQueueRef.current.delete(sessionId);
+        try {
+          await invoke<unknown>('acp_run_queued_prompt', { sessionId, index });
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          handleStreamEvent({
+            sessionId,
+            kind: 'error',
+            message,
+          });
+        }
+        return;
+      }
+      const cur = runtimeRef.current[sessionId];
+      if (!cur || cur.status === 'running') return;
+      const targetText = cur.queuedPrompts[index];
+      if (!targetText) return;
+      const targetSource = cur.queuedPromptSources?.[index] ?? null;
+      const wirePrompt = buildCardWirePrompt(sessionId, targetText);
+      suppressAutoQueueRef.current.delete(sessionId);
+      const nextState = appendUserPrompt(dequeuePromptAt(cur, index), targetText, Date.now(), {
+        source: targetSource,
+      });
+      const nextMap = { ...runtimeRef.current, [sessionId]: nextState };
+      runtimeRef.current = nextMap;
+      setRuntimeById(nextMap);
+      syncRecordState(sessionId, {
+        status: 'running',
+        lastError: null,
+        ...(isAcpTauriRuntime() ? {} : { timeline: nextState.items }),
+      });
+      await dispatchBackendPromptRef.current(sessionId, wirePrompt, targetText, handleStreamEvent);
+    },
+    [
+      buildCardWirePrompt,
+      dispatchBackendPromptRef,
+      handleStreamEvent,
+      runtimeRef,
+      setRuntimeById,
+      suppressAutoQueueRef,
+      syncRecordState,
+    ],
+  );
+
+  const removeQueuedPrompt = useCallback(
+    (sessionId: string, index: number) => {
+      if (isAcpTauriRuntime()) {
+        void invoke<unknown>('acp_remove_queued_prompt', { sessionId, index }).catch((err) => {
+          showToast(err instanceof Error ? err.message : String(err), 'error');
+        });
+        return;
+      }
+      const cur = runtimeRef.current[sessionId];
+      if (!cur) return;
+      const nextState = dequeuePromptAt(cur, index);
+      const nextMap = { ...runtimeRef.current, [sessionId]: nextState };
+      runtimeRef.current = nextMap;
+      setRuntimeById(nextMap);
+    },
+    [runtimeRef, setRuntimeById, showToast],
+  );
+
+  return {
+    sendPrompt,
+    sendRoutedPrompt,
+    cancelTurn,
+    respondPermission,
+    setSessionModel,
+    setSessionPermissionMode,
+    runQueuedPrompt,
+    removeQueuedPrompt,
+  };
+}

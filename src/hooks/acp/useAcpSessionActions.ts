@@ -1,0 +1,653 @@
+import { useCallback, useState } from 'react';
+import { invoke } from '@tauri-apps/api/core';
+import type {
+  AcpSessionCardRecord,
+  BusEvent,
+  CanvasLayoutItem,
+  DefaultAcpPermissionMode,
+  WidgetBundleDto,
+} from '../../generated/protocol';
+import { defaultToAcpPermissionMode } from '../../theme/desktopConfig';
+import {
+  ACP_DRAWER_SESSION_ID,
+  computeNextAcpCardLayout,
+  createInitialAcpRuntimeState,
+  DEFAULT_ACP_CARD_HEIGHT,
+  DEFAULT_ACP_CARD_WIDTH,
+  deriveDefaultAcpCardTitle,
+  extractCwdName,
+  getAcpEngineMeta,
+  normalizeAcpEngineId,
+  recordRecentCwdList,
+  removeRecentCwdList,
+  type AcpSessionRuntimeState,
+} from '../../canvas-runtime/acpSessionTimeline';
+import type { DetectedAcpAgent } from '../../theme/agentConfig';
+import { getDictionary } from '../../i18n';
+import {
+  applyPreviewConfigPatch,
+  buildPreviewRestoredSession,
+  buildPreviewSessionCardRecord,
+  isAcpTauriRuntime,
+  savePreviewDrawerSession,
+  savePreviewRecentCwds,
+  savePreviewSessions,
+  toDispatchedPulseEvent,
+} from './acpPreviewRuntime';
+import type {
+  AcpRecordPatch,
+  CreateAcpSessionCardInput,
+  UpdateAcpSessionConfigPatch,
+} from './acpTypes';
+
+export interface UseAcpSessionActionsParams {
+  defaultCwd: string;
+  sessionsRef: React.MutableRefObject<AcpSessionCardRecord[]>;
+  drawerSessionRef: React.MutableRefObject<AcpSessionCardRecord | null>;
+  runtimeRef: React.MutableRefObject<Record<string, AcpSessionRuntimeState>>;
+  bundlesRef: React.MutableRefObject<readonly WidgetBundleDto[]>;
+  agentsRef: React.MutableRefObject<readonly DetectedAcpAgent[]>;
+  activeCanvasIdRef: React.MutableRefObject<string>;
+  defaultPermissionModeRef: React.MutableRefObject<DefaultAcpPermissionMode>;
+  onEmitPulseEventsRef: React.MutableRefObject<((events: readonly BusEvent[]) => void) | undefined>;
+  cancelledPreviewRef: React.MutableRefObject<Set<string>>;
+  suppressAutoQueueRef: React.MutableRefObject<Set<string>>;
+  setSessions: React.Dispatch<React.SetStateAction<AcpSessionCardRecord[]>>;
+  setDrawerSession: React.Dispatch<React.SetStateAction<AcpSessionCardRecord | null>>;
+  setRuntimeById: React.Dispatch<React.SetStateAction<Record<string, AcpSessionRuntimeState>>>;
+  setRecentCwds: React.Dispatch<React.SetStateAction<string[]>>;
+  setFocusSessionId: React.Dispatch<React.SetStateAction<string | null>>;
+  findSessionRecord: (sessionId: string) => AcpSessionCardRecord | null;
+  syncRecordState: (sessionId: string, patch: AcpRecordPatch) => void;
+  clearPreviewTimers: (sessionId: string) => void;
+  showToast: (text: string, variant?: 'info' | 'success' | 'error') => void;
+}
+
+export function useAcpSessionActions({
+  defaultCwd,
+  sessionsRef,
+  drawerSessionRef,
+  runtimeRef,
+  bundlesRef,
+  agentsRef,
+  activeCanvasIdRef,
+  defaultPermissionModeRef,
+  onEmitPulseEventsRef,
+  cancelledPreviewRef,
+  suppressAutoQueueRef,
+  setSessions,
+  setDrawerSession,
+  setRuntimeById,
+  setRecentCwds,
+  setFocusSessionId,
+  findSessionRecord,
+  syncRecordState,
+  clearPreviewTimers,
+  showToast,
+}: UseAcpSessionActionsParams) {
+  const [creatingSession, setCreatingSession] = useState(false);
+
+  const pickDirectory = useCallback(
+    async (defaultPath?: string): Promise<string | null> => {
+      if (!isAcpTauriRuntime()) {
+        showToast(getDictionary().toasts.acpBrowsePreviewUnsupported, 'info');
+        return null;
+      }
+      try {
+        const picked = await invoke<string | null>('acp_pick_directory', {
+          args: {
+            defaultPath: defaultPath?.trim() || defaultCwd || undefined,
+            title: getDictionary().acpSession.browseCwdTitle,
+          },
+        });
+        return picked && picked.trim() ? picked.trim() : null;
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : String(err), 'error');
+        return null;
+      }
+    },
+    [defaultCwd, showToast],
+  );
+
+  const recordRecentCwd = useCallback(
+    (cwd: string) => {
+      const clean = cwd.trim();
+      if (!clean) return;
+      setRecentCwds((prev) => {
+        const next = recordRecentCwdList(prev, clean);
+        if (!isAcpTauriRuntime()) savePreviewRecentCwds(next);
+        return next;
+      });
+    },
+    [setRecentCwds],
+  );
+
+  const removeRecentCwd = useCallback(
+    async (cwd: string) => {
+      if (!isAcpTauriRuntime()) {
+        setRecentCwds((prev) => {
+          const next = removeRecentCwdList(prev, cwd);
+          savePreviewRecentCwds(next);
+          return next;
+        });
+        return;
+      }
+      try {
+        const next = await invoke<string[]>('acp_remove_recent_cwd', {
+          args: { cwd },
+        });
+        setRecentCwds(next);
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : String(err), 'error');
+      }
+    },
+    [setRecentCwds, showToast],
+  );
+
+  const createSessionCard = useCallback(
+    async (input: CreateAcpSessionCardInput): Promise<AcpSessionCardRecord | null> => {
+      const targetCanvasId = input.canvasId?.trim() || activeCanvasIdRef.current;
+      const engineId = normalizeAcpEngineId(input.engine);
+      const effectiveEngine = engineId === 'custom' ? input.engine.trim() || 'claude' : engineId;
+      const cwd = input.cwd.trim() || defaultCwd || '~/workspace/pulse-hub';
+      const title = input.title?.trim() || deriveDefaultAcpCardTitle(effectiveEngine, cwd);
+      const matchedAgent = agentsRef.current.find(
+        (a) => normalizeAcpEngineId(a.id) === normalizeAcpEngineId(effectiveEngine),
+      );
+      const parentSessionId = input.parentSessionId?.trim() || null;
+      const slot = computeNextAcpCardLayout(
+        bundlesRef.current,
+        sessionsRef.current.filter((s) => s.visible && s.archivedAt == null),
+        targetCanvasId,
+        DEFAULT_ACP_CARD_WIDTH,
+        DEFAULT_ACP_CARD_HEIGHT,
+        parentSessionId,
+      );
+
+      const systemPrompt = input.systemPrompt?.trim() || null;
+      const initialPermissionMode =
+        input.permissionMode ?? defaultToAcpPermissionMode(defaultPermissionModeRef.current);
+      setCreatingSession(true);
+      try {
+        let created: AcpSessionCardRecord;
+        if (isAcpTauriRuntime()) {
+          created = await invoke<AcpSessionCardRecord>('acp_create_session', {
+            args: {
+              canvasId: targetCanvasId,
+              title,
+              engine: effectiveEngine,
+              command: matchedAgent?.command ?? null,
+              args: matchedAgent?.args ?? [],
+              cwd,
+              systemPrompt,
+              modelId: input.modelId ?? null,
+              permissionMode: initialPermissionMode,
+              x: slot.x,
+              y: slot.y,
+              w: slot.w,
+              h: slot.h,
+              zIndex: slot.zIndex,
+              pinned: false,
+            },
+          });
+        } else {
+          created = buildPreviewSessionCardRecord({
+            targetCanvasId,
+            title,
+            effectiveEngine,
+            matchedAgent,
+            cwd,
+            systemPrompt,
+            parentSessionId,
+            modelId: input.modelId,
+            initialPermissionMode,
+            slot,
+          });
+        }
+
+        const nextSessionsSnapshot = [...sessionsRef.current, created];
+        sessionsRef.current = nextSessionsSnapshot;
+        setSessions((prev) => {
+          const next = [...prev, created];
+          sessionsRef.current = next;
+          if (!isAcpTauriRuntime()) savePreviewSessions(next);
+          return next;
+        });
+        if (!isAcpTauriRuntime() && parentSessionId && onEmitPulseEventsRef.current) {
+          onEmitPulseEventsRef.current([
+            toDispatchedPulseEvent(created.sessionId, targetCanvasId, 'acp_spawn', parentSessionId),
+          ]);
+        }
+        recordRecentCwd(created.cwd);
+        setRuntimeById((prev) => {
+          const next = {
+            ...prev,
+            [created.sessionId]: createInitialAcpRuntimeState(
+              created.status,
+              created.lastError ?? null,
+              created.timeline ?? [],
+            ),
+          };
+          runtimeRef.current = next;
+          return next;
+        });
+
+        const meta = getAcpEngineMeta(created.engine);
+        showToast(
+          getDictionary().toasts.acpSessionCreated(meta.label, extractCwdName(created.cwd)),
+          'success',
+        );
+        return created;
+      } catch (err) {
+        showToast(
+          `${getDictionary().toasts.acpSessionCreateFailed}：${err instanceof Error ? err.message : String(err)}`,
+          'error',
+        );
+        return null;
+      } finally {
+        setCreatingSession(false);
+      }
+    },
+    [
+      activeCanvasIdRef,
+      agentsRef,
+      bundlesRef,
+      defaultCwd,
+      defaultPermissionModeRef,
+      onEmitPulseEventsRef,
+      recordRecentCwd,
+      runtimeRef,
+      sessionsRef,
+      setRuntimeById,
+      setSessions,
+      showToast,
+    ],
+  );
+
+  const updateSessionConfig = useCallback(
+    async (
+      sessionId: string,
+      patch: UpdateAcpSessionConfigPatch,
+    ): Promise<AcpSessionCardRecord | null> => {
+      const existing = findSessionRecord(sessionId);
+      const nextEngineRaw = patch.engine?.trim();
+      const normalizedEngine = nextEngineRaw
+        ? normalizeAcpEngineId(nextEngineRaw) === 'custom'
+          ? nextEngineRaw
+          : normalizeAcpEngineId(nextEngineRaw)
+        : existing?.engine ?? 'claude';
+      const nextCwd = patch.cwd?.trim() || existing?.cwd || defaultCwd || '~/workspace/pulse-hub';
+      const nextTitle = patch.title?.trim() || deriveDefaultAcpCardTitle(normalizedEngine, nextCwd);
+
+      let updated: AcpSessionCardRecord | null = null;
+      if (isAcpTauriRuntime()) {
+        try {
+          const matchedAgent = agentsRef.current.find(
+            (a) => normalizeAcpEngineId(a.id) === normalizeAcpEngineId(normalizedEngine),
+          );
+          updated = await invoke<AcpSessionCardRecord>('acp_update_session_config', {
+            args: {
+              sessionId,
+              title: patch.title ?? null,
+              engine: patch.engine ? normalizedEngine : null,
+              cwd: patch.cwd ? nextCwd : null,
+              command: patch.engine ? matchedAgent?.command ?? null : null,
+              args: patch.engine ? matchedAgent?.args ?? [] : null,
+            },
+          });
+        } catch (err) {
+          showToast(err instanceof Error ? err.message : String(err), 'error');
+          return null;
+        }
+      } else if (existing) {
+        updated = applyPreviewConfigPatch(existing, normalizedEngine, nextCwd, nextTitle);
+      }
+
+      if (!updated) return null;
+      const finalRecord = updated;
+      if (finalRecord.cwd) {
+        recordRecentCwd(finalRecord.cwd);
+      }
+      if (sessionId === ACP_DRAWER_SESSION_ID) {
+        const finalUpdated = { ...finalRecord, visible: false, archived: false };
+        setDrawerSession(finalUpdated);
+        drawerSessionRef.current = finalUpdated;
+        if (!isAcpTauriRuntime()) savePreviewDrawerSession(finalUpdated);
+      } else {
+        setSessions((prev) => {
+          const next = prev.map((rec) => (rec.sessionId === sessionId ? finalRecord : rec));
+          if (!isAcpTauriRuntime()) savePreviewSessions(next);
+          return next;
+        });
+      }
+      setRuntimeById((prev) => {
+        const cur = prev[sessionId];
+        if (!cur) return prev;
+        const nextState = {
+          ...cur,
+          status: finalRecord.status,
+          lastError: finalRecord.lastError ?? null,
+        };
+        const nextMap = { ...prev, [sessionId]: nextState };
+        runtimeRef.current = nextMap;
+        return nextMap;
+      });
+      return finalRecord;
+    },
+    [
+      agentsRef,
+      defaultCwd,
+      drawerSessionRef,
+      findSessionRecord,
+      recordRecentCwd,
+      runtimeRef,
+      setDrawerSession,
+      setRuntimeById,
+      setSessions,
+      showToast,
+    ],
+  );
+
+  const resetSession = useCallback(
+    async (sessionId: string) => {
+      clearPreviewTimers(sessionId);
+      cancelledPreviewRef.current.add(sessionId);
+      suppressAutoQueueRef.current.add(sessionId);
+
+      if (isAcpTauriRuntime()) {
+        try {
+          await invoke<boolean>('acp_reset_session', { sessionId });
+        } catch (err) {
+          showToast(err instanceof Error ? err.message : String(err), 'error');
+          return;
+        }
+      }
+
+      const freshRuntime = createInitialAcpRuntimeState('idle');
+      const nextMap = { ...runtimeRef.current, [sessionId]: freshRuntime };
+      runtimeRef.current = nextMap;
+      setRuntimeById(nextMap);
+      syncRecordState(sessionId, {
+        status: 'idle',
+        lastError: null,
+        remoteSessionId: null,
+        timeline: [],
+      });
+    },
+    [
+      cancelledPreviewRef,
+      clearPreviewTimers,
+      runtimeRef,
+      setRuntimeById,
+      showToast,
+      suppressAutoQueueRef,
+      syncRecordState,
+    ],
+  );
+
+  const disconnectSession = useCallback(
+    async (sessionId: string) => {
+      clearPreviewTimers(sessionId);
+      if (isAcpTauriRuntime()) {
+        await invoke<boolean>('acp_disconnect_session', { sessionId }).catch(() => false);
+      }
+      syncRecordState(sessionId, { status: 'idle' });
+    },
+    [clearPreviewTimers, syncRecordState],
+  );
+
+  const deleteArchivedSession = useCallback(
+    async (sessionId: string) => {
+      clearPreviewTimers(sessionId);
+      if (isAcpTauriRuntime()) {
+        try {
+          await invoke<boolean>('acp_destroy_session', { sessionId });
+        } catch (err) {
+          showToast(
+            `${getDictionary().toasts.acpDeleteFailed}：${err instanceof Error ? err.message : String(err)}`,
+            'error',
+          );
+          return;
+        }
+      }
+
+      setSessions((prev) => {
+        const next = prev.filter((s) => s.sessionId !== sessionId);
+        if (!isAcpTauriRuntime()) savePreviewSessions(next);
+        return next;
+      });
+      setRuntimeById((prev) => {
+        const next = { ...prev };
+        delete next[sessionId];
+        runtimeRef.current = next;
+        return next;
+      });
+      setFocusSessionId((cur) => (cur === sessionId ? null : cur));
+    },
+    [clearPreviewTimers, runtimeRef, setFocusSessionId, setRuntimeById, setSessions, showToast],
+  );
+
+  const archiveSessionCard = useCallback(
+    async (sessionId: string) => {
+      clearPreviewTimers(sessionId);
+      const target = sessionsRef.current.find((s) => s.sessionId === sessionId);
+      const timeline = runtimeRef.current[sessionId]?.items ?? target?.timeline ?? [];
+
+      let archivedRecord: AcpSessionCardRecord | null = null;
+      if (isAcpTauriRuntime()) {
+        try {
+          archivedRecord = await invoke<AcpSessionCardRecord | null>('acp_archive_session', {
+            args: { sessionId, timeline },
+          });
+        } catch (err) {
+          showToast(
+            `${getDictionary().toasts.acpDeleteFailed}：${err instanceof Error ? err.message : String(err)}`,
+            'error',
+          );
+          return;
+        }
+      }
+
+      const archivedAt = archivedRecord?.archivedAt ?? Date.now();
+      setSessions((prev) => {
+        const next = prev.map((rec) => {
+          if (rec.sessionId !== sessionId) return rec;
+          return (
+            archivedRecord ?? {
+              ...rec,
+              visible: false,
+              archived: true,
+              status: 'idle' as const,
+              archivedAt,
+              timeline,
+              updatedAt: archivedAt,
+            }
+          );
+        });
+        if (!isAcpTauriRuntime()) savePreviewSessions(next);
+        return next;
+      });
+      setRuntimeById((prev) => {
+        const next = { ...prev };
+        delete next[sessionId];
+        runtimeRef.current = next;
+        return next;
+      });
+      setFocusSessionId((cur) => (cur === sessionId ? null : cur));
+      if (target) {
+        showToast(getDictionary().toasts.acpSessionArchived(target.title), 'info');
+      }
+    },
+    [
+      clearPreviewTimers,
+      runtimeRef,
+      sessionsRef,
+      setFocusSessionId,
+      setRuntimeById,
+      setSessions,
+      showToast,
+    ],
+  );
+
+  const restoreSessionCard = useCallback(
+    async (
+      sessionId: string,
+      availableCanvasIds?: readonly string[],
+    ): Promise<AcpSessionCardRecord | null> => {
+      const target = sessionsRef.current.find((s) => s.sessionId === sessionId);
+      if (!target) return null;
+
+      let restored: AcpSessionCardRecord | null = null;
+      if (isAcpTauriRuntime()) {
+        try {
+          restored = await invoke<AcpSessionCardRecord | null>('acp_restore_session', {
+            args: {
+              sessionId,
+              fallbackCanvasId: activeCanvasIdRef.current,
+            },
+          });
+        } catch (err) {
+          showToast(err instanceof Error ? err.message : String(err), 'error');
+          return null;
+        }
+      } else {
+        restored = buildPreviewRestoredSession(
+          target,
+          sessionsRef.current,
+          activeCanvasIdRef.current,
+          availableCanvasIds,
+        );
+      }
+
+      if (!restored) return null;
+      const finalRestored = restored;
+      setSessions((prev) => {
+        const exists = prev.some((s) => s.sessionId === finalRestored.sessionId);
+        const next = exists
+          ? prev.map((s) => (s.sessionId === finalRestored.sessionId ? finalRestored : s))
+          : [...prev, finalRestored];
+        if (!isAcpTauriRuntime()) savePreviewSessions(next);
+        return next;
+      });
+      setRuntimeById((prev) => {
+        const next = {
+          ...prev,
+          [finalRestored.sessionId]: createInitialAcpRuntimeState(
+            finalRestored.status,
+            finalRestored.lastError ?? null,
+            finalRestored.timeline ?? [],
+          ),
+        };
+        runtimeRef.current = next;
+        return next;
+      });
+      showToast(getDictionary().toasts.acpSessionRestored(finalRestored.title), 'success');
+      return finalRestored;
+    },
+    [activeCanvasIdRef, runtimeRef, sessionsRef, setRuntimeById, setSessions, showToast],
+  );
+
+  const updateSessionLayoutsBatch = useCallback(
+    (items: readonly CanvasLayoutItem[], persist = false) => {
+      if (items.length === 0) return;
+      const byId = new Map(items.map((item) => [item.widgetId, item]));
+      setSessions((prev) => {
+        let changed = false;
+        const next = prev.map((rec) => {
+          const match = byId.get(rec.sessionId);
+          if (!match) return rec;
+          changed = true;
+          return {
+            ...rec,
+            canvasId: match.canvasId,
+            x: match.x,
+            y: match.y,
+            w: match.w,
+            h: match.h,
+            visible: match.visible,
+            zIndex: match.zIndex,
+            pinned: Boolean(match.pinned),
+            updatedAt: Date.now(),
+          };
+        });
+        if (changed && !isAcpTauriRuntime()) {
+          savePreviewSessions(next);
+        }
+        return changed ? next : prev;
+      });
+
+      if (persist && isAcpTauriRuntime()) {
+        for (const item of items) {
+          if (!sessionsRef.current.some((s) => s.sessionId === item.widgetId)) continue;
+          void invoke<boolean>('acp_update_session_layout', {
+            args: {
+              sessionId: item.widgetId,
+              canvasId: item.canvasId,
+              x: item.x,
+              y: item.y,
+              w: item.w,
+              h: item.h,
+              visible: item.visible,
+              zIndex: item.zIndex,
+              pinned: Boolean(item.pinned),
+            },
+          }).catch((err) => {
+            console.warn('acp_update_session_layout failed:', err);
+          });
+        }
+      }
+    },
+    [sessionsRef, setSessions],
+  );
+
+  const updateSessionLayout = useCallback(
+    (layout: CanvasLayoutItem, persist = false) => {
+      updateSessionLayoutsBatch([layout], persist);
+    },
+    [updateSessionLayoutsBatch],
+  );
+
+  const removeSessionsForCanvas = useCallback(
+    (canvasId: string) => {
+      const removedIds = sessionsRef.current
+        .filter((s) => s.canvasId === canvasId)
+        .map((s) => s.sessionId);
+      for (const sid of removedIds) {
+        clearPreviewTimers(sid);
+      }
+      setSessions((prev) => {
+        const next = prev.filter((s) => s.canvasId !== canvasId);
+        if (!isAcpTauriRuntime()) savePreviewSessions(next);
+        return next;
+      });
+      setRuntimeById((prev) => {
+        const next = { ...prev };
+        for (const sid of removedIds) {
+          delete next[sid];
+        }
+        runtimeRef.current = next;
+        return next;
+      });
+      setFocusSessionId((cur) => (cur && removedIds.includes(cur) ? null : cur));
+    },
+    [clearPreviewTimers, runtimeRef, sessionsRef, setFocusSessionId, setRuntimeById, setSessions],
+  );
+
+  return {
+    creatingSession,
+    createSessionCard,
+    updateSessionConfig,
+    resetSession,
+    disconnectSession,
+    pickDirectory,
+    recordRecentCwd,
+    removeRecentCwd,
+    archiveSessionCard,
+    restoreSessionCard,
+    deleteArchivedSession,
+    removeSessionCard: deleteArchivedSession,
+    updateSessionLayout,
+    updateSessionLayoutsBatch,
+    removeSessionsForCanvas,
+  };
+}
