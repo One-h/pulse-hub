@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { copyTextToClipboard } from '../canvas-runtime/acpSessionTimeline';
 import {
   actionRequiresConfirm,
@@ -135,7 +135,7 @@ interface WidgetCardFrameProps {
   developerMode?: boolean;
 }
 
-export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
+export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = React.memo(function WidgetCardFrame({
   bundle,
   widgetState,
   widgetConfig,
@@ -192,7 +192,7 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
   pinnedViewportBounds,
   onRequestUnhide,
   developerMode,
-}) => {
+}) {
   const { resolvedLocale, t } = useI18n();
   const wf = t.widgetFrame;
   const ac = t.artifactCard;
@@ -263,7 +263,6 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
     resolvedLocale,
   );
   const localizedActions = resolveWidgetActions(bundle.package.manifest, resolvedLocale);
-  const actions = bundle.package.manifest.actions ?? [];
   const barActions = getVisibleBarActions({
     ...bundle.package.manifest,
     actions: localizedActions,
@@ -316,9 +315,33 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
     }, 1800);
   };
 
+  const handleFrameRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      registerFrameRef(id, node);
+    },
+    [id, registerFrameRef],
+  );
+
+  const handleSchemaStateChange = useCallback(
+    (nextState: Record<string, unknown>) => {
+      onUpdateWidgetState?.(id, nextState);
+    },
+    [id, onUpdateWidgetState],
+  );
+
+  const handleCanvasPointerAction = useCallback(
+    (actionId: string) => {
+      const action = (bundle.package.manifest.actions ?? []).find((a) => a.id === actionId);
+      if (action) {
+        onTriggerAction(bundle, action);
+      }
+    },
+    [bundle, onTriggerAction],
+  );
+
   return (
     <div
-      ref={(node) => registerFrameRef(id, node)}
+      ref={handleFrameRef}
       data-widget-id={id}
       data-artifact-card={artifact ? 'true' : undefined}
       data-artifact-kind={artifact ? artifact.kind : undefined}
@@ -716,12 +739,7 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
             pointerEventsEnabled={cardPointerEventsEnabled}
             developerMode={isDevMode}
             onRequestUnhide={onRequestUnhide}
-            onPointerAction={(actionId) => {
-              const action = actions.find((a) => a.id === actionId);
-              if (action) {
-                onTriggerAction(bundle, action);
-              }
-            }}
+            onPointerAction={handleCanvasPointerAction}
           />
         ) : bundle.package.manifest.renderer === 'html-sandbox' ? (
           <HtmlSandboxCard
@@ -760,11 +778,7 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
             title={widgetTitle}
             state={widgetState}
             permissions={bundle.package.manifest.permissions}
-            onStateChange={
-              onUpdateWidgetState
-                ? (nextState) => onUpdateWidgetState(id, nextState)
-                : undefined
-            }
+            onStateChange={onUpdateWidgetState ? handleSchemaStateChange : undefined}
           />
         )}
         {readiness.ready && aiRun && (
@@ -870,4 +884,4 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
       />
     </div>
   );
-};
+});

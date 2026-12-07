@@ -170,31 +170,42 @@ export function useAcpSessionLoader({
       setRuntimeById((prev) => {
         const next: Record<string, AcpSessionRuntimeState> = {};
         if (resolvedDrawer) {
-          const existingDrawer = prev[ACP_DRAWER_SESSION_ID];
-          next[ACP_DRAWER_SESSION_ID] = existingDrawer
-            ? {
-                ...existingDrawer,
-                status: resolvedDrawer.status,
-                lastError: resolvedDrawer.lastError ?? existingDrawer.lastError,
-              }
-            : createInitialAcpRuntimeState(
-                resolvedDrawer.status,
-                resolvedDrawer.lastError ?? null,
-                resolvedDrawer.timeline ?? [],
-              );
-        } else if (prev[ACP_DRAWER_SESSION_ID]) {
-          next[ACP_DRAWER_SESSION_ID] = prev[ACP_DRAWER_SESSION_ID];
+          const existingDrawer =
+            runtimeRef.current[ACP_DRAWER_SESSION_ID] ?? prev[ACP_DRAWER_SESSION_ID];
+          if (existingDrawer) {
+            const nextError = resolvedDrawer.lastError ?? existingDrawer.lastError;
+            next[ACP_DRAWER_SESSION_ID] =
+              existingDrawer.status === resolvedDrawer.status &&
+              existingDrawer.lastError === nextError
+                ? existingDrawer
+                : { ...existingDrawer, status: resolvedDrawer.status, lastError: nextError };
+          } else {
+            next[ACP_DRAWER_SESSION_ID] = createInitialAcpRuntimeState(
+              resolvedDrawer.status,
+              resolvedDrawer.lastError ?? null,
+              resolvedDrawer.timeline ?? [],
+            );
+          }
+        } else if (runtimeRef.current[ACP_DRAWER_SESSION_ID] ?? prev[ACP_DRAWER_SESSION_ID]) {
+          next[ACP_DRAWER_SESSION_ID] =
+            runtimeRef.current[ACP_DRAWER_SESSION_ID] ?? prev[ACP_DRAWER_SESSION_ID];
         }
         for (const rec of records) {
           if (!rec.visible || rec.archivedAt != null) continue;
-          const existing = prev[rec.sessionId];
-          next[rec.sessionId] = existing
-            ? { ...existing, status: rec.status, lastError: rec.lastError ?? existing.lastError }
-            : createInitialAcpRuntimeState(
-                rec.status,
-                rec.lastError ?? null,
-                rec.timeline ?? [],
-              );
+          const existing = runtimeRef.current[rec.sessionId] ?? prev[rec.sessionId];
+          if (existing) {
+            const nextError = rec.lastError ?? existing.lastError;
+            next[rec.sessionId] =
+              existing.status === rec.status && existing.lastError === nextError
+                ? existing
+                : { ...existing, status: rec.status, lastError: nextError };
+          } else {
+            next[rec.sessionId] = createInitialAcpRuntimeState(
+              rec.status,
+              rec.lastError ?? null,
+              rec.timeline ?? [],
+            );
+          }
         }
         runtimeRef.current = next;
         return next;

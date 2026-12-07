@@ -1,4 +1,13 @@
-import { createContext, createElement, useContext, useEffect, type ReactNode } from 'react';
+import {
+  createContext,
+  createElement,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  type ReactNode,
+} from 'react';
 import type {
   ActionSpec,
   LocalePreference,
@@ -132,12 +141,22 @@ export function I18nProvider({
     setCurrentLocale(effectiveResolved);
   }, [effectiveResolved]);
 
-  const value: I18nContextValue = {
-    localePreference: effectivePref,
-    resolvedLocale: effectiveResolved,
-    t: getDictionary(effectiveResolved),
-    setLocalePreference: onChangeLocalePreference ?? (() => undefined),
-  };
+  const onChangeRef = useRef(onChangeLocalePreference);
+  onChangeRef.current = onChangeLocalePreference;
+
+  const setLocalePreference = useCallback((next: LocalePreference) => {
+    onChangeRef.current?.(next);
+  }, []);
+
+  const value = useMemo<I18nContextValue>(
+    () => ({
+      localePreference: effectivePref,
+      resolvedLocale: effectiveResolved,
+      t: getDictionary(effectiveResolved),
+      setLocalePreference,
+    }),
+    [effectivePref, effectiveResolved, setLocalePreference],
+  );
 
   return createElement(I18nContext.Provider, { value }, children);
 }

@@ -607,6 +607,86 @@ export function useAcpSessionActions({
     [updateSessionLayoutsBatch],
   );
 
+  const applyHubAcpLayoutPatch = useCallback(
+    (items: readonly CanvasLayoutItem[], payloadCanvasId?: string): boolean => {
+      if (items.length === 0) return true;
+      const current = sessionsRef.current;
+      const knownIds = new Set(current.map((s) => s.sessionId));
+      for (const item of items) {
+        if (!knownIds.has(item.widgetId)) {
+          return false;
+        }
+      }
+      const byId = new Map<string, CanvasLayoutItem>();
+      for (const item of items) {
+        byId.set(item.widgetId, {
+          ...item,
+          canvasId: item.canvasId?.trim() || payloadCanvasId || activeCanvasIdRef.current,
+        });
+      }
+      const hasDiff = current.some((rec) => {
+        const match = byId.get(rec.sessionId);
+        if (!match) return false;
+        const nextPinned = Boolean(match.pinned);
+        return (
+          rec.canvasId !== match.canvasId ||
+          rec.x !== match.x ||
+          rec.y !== match.y ||
+          rec.w !== match.w ||
+          rec.h !== match.h ||
+          rec.visible !== match.visible ||
+          rec.zIndex !== match.zIndex ||
+          Boolean(rec.pinned) !== nextPinned
+        );
+      });
+      if (!hasDiff) {
+        return true;
+      }
+      setSessions((prev) => {
+        let changed = false;
+        const next = prev.map((rec) => {
+          const match = byId.get(rec.sessionId);
+          if (!match) return rec;
+          const nextPinned = Boolean(match.pinned);
+          if (
+            rec.canvasId === match.canvasId &&
+            rec.x === match.x &&
+            rec.y === match.y &&
+            rec.w === match.w &&
+            rec.h === match.h &&
+            rec.visible === match.visible &&
+            rec.zIndex === match.zIndex &&
+            Boolean(rec.pinned) === nextPinned
+          ) {
+            return rec;
+          }
+          changed = true;
+          return {
+            ...rec,
+            canvasId: match.canvasId,
+            x: match.x,
+            y: match.y,
+            w: match.w,
+            h: match.h,
+            visible: match.visible,
+            zIndex: match.zIndex,
+            pinned: nextPinned,
+            updatedAt: Date.now(),
+          };
+        });
+        if (changed) {
+          sessionsRef.current = next;
+          if (!isAcpTauriRuntime()) {
+            savePreviewSessions(next);
+          }
+        }
+        return changed ? next : prev;
+      });
+      return true;
+    },
+    [activeCanvasIdRef, sessionsRef, setSessions],
+  );
+
   const removeSessionsForCanvas = useCallback(
     (canvasId: string) => {
       const removedIds = sessionsRef.current
@@ -648,6 +728,7 @@ export function useAcpSessionActions({
     removeSessionCard: deleteArchivedSession,
     updateSessionLayout,
     updateSessionLayoutsBatch,
+    applyHubAcpLayoutPatch,
     removeSessionsForCanvas,
   };
 }

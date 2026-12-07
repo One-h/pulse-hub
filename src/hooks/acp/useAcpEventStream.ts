@@ -21,6 +21,163 @@ import {
 } from './acpPreviewRuntime';
 import type { AcpDispatchBackendPromptFn, AcpRecordPatch } from './acpTypes';
 
+/**
+ * Minimum window between consecutive batched React commits for high-frequency
+ * ACP streaming deltas (`textChunk`, `thoughtChunk`, `toolCall`).
+ * Aligns with `requestAnimationFrame` when visible and caps burst frequency to ~25Hz.
+ */
+export const ACP_STREAM_BATCH_WINDOW_MS = 40;
+
+type TimerHandle = ReturnType<typeof globalThis.setTimeout>;
+
+export interface AcpStreamBatcherOptions {
+  batchWindowMs?: number;
+  now?: () => number;
+  requestFrame?: (cb: () => void) => number;
+  cancelFrame?: (id: number) => void;
+  scheduleTimer?: (cb: () => void, ms: number) => TimerHandle;
+  clearTimer?: (id: TimerHandle) => void;
+  isHidden?: () => boolean;
+}
+
+/**
+ * Returns `true` when an ACP stream event represents a high-frequency incremental
+ * delta that can safely be coalesced into a frame/window commit without delaying
+ * state transitions (`status`, `lastError`, `queuedPrompts`, permissions, turn finish).
+ */
+export function isBatchableAcpStreamEvent(
+  payload: AcpStreamEventPayload,
+  prevState: AcpSessionRuntimeState,
+  finalState: AcpSessionRuntimeState,
+  hasQueuedToRun: boolean,
+): boolean {
+  if (hasQueuedToRun) return false;
+  if (
+    finalState.status !== prevState.status ||
+    finalState.lastError !== prevState.lastError ||
+    finalState.queuedPrompts !== prevState.queuedPrompts
+  ) {
+    return false;
+  }
+  return (
+    payload.kind === 'textChunk' ||
+    payload.kind === 'thoughtChunk' ||
+    payload.kind === 'toolCall'
+  );
+}
+
+/**
+ * Coalesces per-session ACP runtime delta commits onto a single animation frame
+ * (or ~40ms window during sustained bursts) while supporting synchronous immediate
+ * flush on critical state transitions (`userPrompt`, `turnFinished`, `permissionRequest`,
+ * `error`, `statusChanged`, `queueUpdated`).
+ */
+export class AcpStreamRuntimeBatcher {
+  private readonly commitFn: (entries: ReadonlyMap<string, AcpSessionRuntimeState>) => void;
+  private readonly batchWindowMs: number;
+  private readonly now: () => number;
+  private readonly requestFrame: ((cb: () => void) => number) | null;
+  private readonly cancelFrame: ((id: number) => void) | null;
+  private readonly scheduleTimer: (cb: () => void, ms: number) => TimerHandle;
+  private readonly clearTimer: (id: TimerHandle) => void;
+  private readonly isHidden: () => boolean;
+
+  private readonly pending = new Map<string, AcpSessionRuntimeState>();
+  private rafId: number | null = null;
+  private timerId: TimerHandle | null = null;
+  private lastCommitAt = -Infinity;
+  private disposed = false;
+
+  constructor(
+    commitFn: (entries: ReadonlyMap<string, AcpSessionRuntimeState>) => void,
+    options: AcpStreamBatcherOptions = {},
+  ) {
+    this.commitFn = commitFn;
+    this.batchWindowMs = Math.max(0, Math.floor(options.batchWindowMs ?? ACP_STREAM_BATCH_WINDOW_MS));
+    this.now = options.now ?? (() => Date.now());
+    this.requestFrame =
+      options.requestFrame ??
+      (typeof globalThis.requestAnimationFrame === 'function'
+        ? (cb) => globalThis.requestAnimationFrame(cb)
+        : null);
+    this.cancelFrame =
+      options.cancelFrame ??
+      (typeof globalThis.cancelAnimationFrame === 'function'
+        ? (id) => globalThis.cancelAnimationFrame(id)
+        : null);
+    this.scheduleTimer = options.scheduleTimer ?? ((cb, ms) => globalThis.setTimeout(cb, ms));
+    this.clearTimer = options.clearTimer ?? ((id) => globalThis.clearTimeout(id));
+    this.isHidden =
+      options.isHidden ?? (() => typeof document !== 'undefined' && Boolean(document.hidden));
+  }
+
+  enqueue(sessionId: string, state: AcpSessionRuntimeState): void {
+    if (this.disposed) return;
+    this.pending.set(sessionId, state);
+    if (this.rafId !== null || this.timerId !== null) {
+      return;
+    }
+    const elapsed = this.now() - this.lastCommitAt;
+    const remaining = this.batchWindowMs - elapsed;
+    if (remaining > 0) {
+      this.timerId = this.scheduleTimer(() => {
+        this.timerId = null;
+        this.flush();
+      }, remaining);
+      return;
+    }
+    if (this.requestFrame && !this.isHidden()) {
+      this.rafId = this.requestFrame(() => {
+        this.rafId = null;
+        this.flush();
+      });
+      return;
+    }
+    this.timerId = this.scheduleTimer(() => {
+      this.timerId = null;
+      this.flush();
+    }, this.batchWindowMs > 0 ? Math.min(16, this.batchWindowMs) : 0);
+  }
+
+  flushNow(sessionId?: string, state?: AcpSessionRuntimeState): void {
+    if (this.disposed) return;
+    if (sessionId !== undefined && state !== undefined) {
+      this.pending.set(sessionId, state);
+    }
+    this.cancelScheduled();
+    this.flush();
+  }
+
+  pendingCount(): number {
+    return this.pending.size;
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    this.cancelScheduled();
+    this.pending.clear();
+  }
+
+  private cancelScheduled(): void {
+    if (this.rafId !== null) {
+      this.cancelFrame?.(this.rafId);
+      this.rafId = null;
+    }
+    if (this.timerId !== null) {
+      this.clearTimer(this.timerId);
+      this.timerId = null;
+    }
+  }
+
+  private flush(): void {
+    if (this.disposed || this.pending.size === 0) return;
+    const snapshot = new Map(this.pending);
+    this.pending.clear();
+    this.lastCommitAt = this.now();
+    this.commitFn(snapshot);
+  }
+}
+
 export interface UseAcpEventStreamParams {
   sessionsRef: React.MutableRefObject<AcpSessionCardRecord[]>;
   runtimeRef: React.MutableRefObject<Record<string, AcpSessionRuntimeState>>;
@@ -33,6 +190,7 @@ export interface UseAcpEventStreamParams {
   suppressAutoQueueRef: React.MutableRefObject<Set<string>>;
   findSessionRecord: (sessionId: string) => AcpSessionCardRecord | null;
   syncRecordState: (sessionId: string, patch: AcpRecordPatch) => void;
+  batchWindowMs?: number;
 }
 
 export function useAcpEventStream({
@@ -47,10 +205,57 @@ export function useAcpEventStream({
   suppressAutoQueueRef,
   findSessionRecord,
   syncRecordState,
+  batchWindowMs = ACP_STREAM_BATCH_WINDOW_MS,
 }: UseAcpEventStreamParams) {
   const previewTimersRef = useRef<Map<string, number[]>>(new Map());
   const unknownRefreshInFlightRef = useRef<Set<string>>(new Set());
   const dispatchBackendPromptRef = useRef<AcpDispatchBackendPromptFn>(async () => {});
+  const batcherRef = useRef<AcpStreamRuntimeBatcher | null>(null);
+
+  const commitBatchedRuntime = useCallback(
+    (entries: ReadonlyMap<string, AcpSessionRuntimeState>) => {
+      if (entries.size === 0) return;
+      // Filter out any session whose runtimeRef was superseded (e.g. reset/archived)
+      const activeEntries: Array<[string, AcpSessionRuntimeState]> = [];
+      for (const [sid, state] of entries) {
+        if (runtimeRef.current[sid] === state) {
+          activeEntries.push([sid, state]);
+        }
+      }
+      if (activeEntries.length === 0) return;
+      setRuntimeById((prev) => {
+        let changed = false;
+        const next: Record<string, AcpSessionRuntimeState> = { ...prev };
+        for (const [sid, state] of activeEntries) {
+          if (next[sid] !== state) {
+            next[sid] = state;
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
+      });
+    },
+    [runtimeRef, setRuntimeById],
+  );
+
+  const getBatcher = useCallback(() => {
+    if (!batcherRef.current) {
+      batcherRef.current = new AcpStreamRuntimeBatcher(commitBatchedRuntime, {
+        batchWindowMs,
+      });
+    }
+    return batcherRef.current;
+  }, [batchWindowMs, commitBatchedRuntime]);
+
+  useEffect(() => {
+    batcherRef.current = new AcpStreamRuntimeBatcher(commitBatchedRuntime, {
+      batchWindowMs,
+    });
+    return () => {
+      batcherRef.current?.dispose();
+      batcherRef.current = null;
+    };
+  }, [batchWindowMs, commitBatchedRuntime]);
 
   const clearPreviewTimers = useCallback((sessionId: string) => {
     const timers = previewTimersRef.current.get(sessionId);
@@ -202,15 +407,24 @@ export function useAcpEventStream({
         });
       }
 
+      if (finalState === prevState && !queuedToRun) {
+        return;
+      }
+
       const nextRuntimeMap = { ...runtimeRef.current, [sid]: finalState };
       runtimeRef.current = nextRuntimeMap;
-      setRuntimeById(nextRuntimeMap);
 
-      syncRecordState(sid, {
-        status: finalState.status,
-        lastError: finalState.lastError,
-        ...(isAcpTauriRuntime() ? {} : { timeline: finalState.items }),
-      });
+      const batcher = getBatcher();
+      if (isBatchableAcpStreamEvent(payload, prevState, finalState, Boolean(queuedToRun))) {
+        batcher.enqueue(sid, finalState);
+      } else {
+        batcher.flushNow(sid, finalState);
+        syncRecordState(sid, {
+          status: finalState.status,
+          lastError: finalState.lastError,
+          ...(isAcpTauriRuntime() ? {} : { timeline: finalState.items }),
+        });
+      }
 
       if (queuedToRun) {
         const wirePrompt = queuedToRun.text ? buildCardWirePrompt(sid, queuedToRun.text) : '';
@@ -255,11 +469,11 @@ export function useAcpEventStream({
     [
       activeCanvasIdRef,
       buildCardWirePrompt,
+      getBatcher,
       loadSessionsRef,
       onEmitPulseEventsRef,
       runtimeRef,
       sessionsRef,
-      setRuntimeById,
       suppressAutoQueueRef,
       syncRecordState,
     ],
