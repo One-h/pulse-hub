@@ -18,11 +18,11 @@ Pulse Hub 是一个跨平台（macOS / Windows）悬浮动态信息画布，核�
 Pulse Hub 核心模块（`widget-pkg`、`core-bus`、`core-protocol`、`canvas-runtime`、`desktop-shell`）仅负责领域无关的通用能力：
 
 1. **通用 Event Bus 与调度机制**：提供 Push 网关（HTTP Webhook / WebSocket）、声明式 Pull / `local_command` / `agent_monitor` 调度、条件规则匹配、冷却与去重（`forSec` / `cooldownSec`），不内置特定第三方系统的业务语义或字段解析。
-2. **通用会话生命周期与 MCP 控制原语**：通过 `acp.list` / `acp.read` / `acp.spawn` / `acp.send` / `acp.cancel`（以及 `canvas.*`、`widget.*`、`topic.*`、`ui.*`）暴露标准化的画布排布、跨引擎子进程托管、非阻塞指令排队与状态可视化能力。
+2. **通用会话生命周期与 MCP 控制原语**：通过 `acp_list` / `acp_read` / `acp_spawn` / `acp_send` / `acp_cancel`（以及 `canvas_*`、`widget_*`、`topic_*`、`ui_*`）暴露标准化的画布排布、跨引擎子进程托管、非阻塞指令排队与状态可视化能力。
 3. **平台级防失控与安全护栏**：
    - 并发运行上限控制（`maxConcurrentAcpSessions`，达上限时拒绝派发并明确报错）；
    - 调度来源留痕（在时间线标注消息派发来源，便于人类追溯、暂停或接管）；
-   - ACP 权限审批、声明式网络/命令白名单、敏感凭据隔离与脱敏、`ui.ask` 人类介入（HITL）及一键取消/回收。
+   - ACP 权限审批、声明式网络/命令白名单、敏感凭据隔离与脱敏、`ui_ask` 人类介入（HITL）及一键取消/回收。
 
 ### 2.2 具体业务决策与工作流完全归属 Agent 与上层卡片
 

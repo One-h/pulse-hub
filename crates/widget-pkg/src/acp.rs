@@ -723,12 +723,12 @@ mod tests {
     fn strips_injected_context_and_summarizes_previews_safely() {
         let wrapped = "[Pulse Hub ACP Session Context]\n- activeCanvasId: focus\n- sessionId: acp-1\n\nUser request:   检查 PR 状态  ";
         assert_eq!(strip_injected_acp_prompt_context(wrapped), "检查 PR 状态");
-        let with_system = "[Pulse Hub Context]\ncanvasId: c1 | activeCanvasId: c1 | sessionId: acp-2\nMCP tools: acp.list, acp.read, acp.spawn, acp.send, canvas.context, ui.ask.\n\n[System Prompt]\nAlways check tests first.\n\nUser request: Run CI check";
+        let with_system = "[Pulse Hub Context]\ncanvasId: c1 | activeCanvasId: c1 | sessionId: acp-2\nMCP tools: acp_list, acp_read, acp_spawn, acp_send, canvas_context, ui_ask.\n\n[System Prompt]\nAlways check tests first.\n\nUser request: Run CI check";
         assert_eq!(
             strip_injected_acp_prompt_context(with_system),
             "Run CI check"
         );
-        let with_resumed = "[Pulse Hub Context]\ncanvasId: c1 | activeCanvasId: c1 | sessionId: acp-2\nMCP tools: acp.list, acp.read, acp.spawn, acp.send, canvas.context, ui.ask.\n\n[System Prompt]\nAlways check tests first.\n\n[Resumed session context from earlier messages]\nUser: hi\n\n[Current user request]\nCheck logs again";
+        let with_resumed = "[Pulse Hub Context]\ncanvasId: c1 | activeCanvasId: c1 | sessionId: acp-2\nMCP tools: acp_list, acp_read, acp_spawn, acp_send, canvas_context, ui_ask.\n\n[System Prompt]\nAlways check tests first.\n\n[Resumed session context from earlier messages]\nUser: hi\n\n[Current user request]\nCheck logs again";
         assert_eq!(
             strip_injected_acp_prompt_context(with_resumed),
             "Check logs again"

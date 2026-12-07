@@ -227,7 +227,7 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
                       <code>canvasId: {canvasId}</code>
                     )}
                     <code>sessionId: {sessionId}</code>
-                    <code>acp.list / acp.read</code>
+                    <code>acp_list / acp_read</code>
                   </div>
                 )}
               </div>

@@ -65,7 +65,7 @@ export function buildDefaultAcpContextPrompt(acpContext: AcpPromptContext): stri
   return [
     '[Pulse Hub Context]',
     `canvasId: ${cardCanvasId} | activeCanvasId: ${activeCanvasId} | sessionId: ${sessionId}`,
-    'MCP tools: acp.list, acp.read, acp.spawn, acp.send, canvas.context, ui.ask (for canvas/session coordination & user prompts).',
+    'MCP tools: acp_list, acp_read, acp_spawn, acp_send, canvas_context, ui_ask (for canvas/session coordination & user prompts).',
   ].join('\n');
 }
 
@@ -104,8 +104,8 @@ export function buildTargetedAgentPrompt(
     : '';
   const inspectHint =
     target.renderer === 'html-sandbox'
-      ? `1. Call MCP \`widget.read\` with \`{"id":"${target.widgetId}"}\` to inspect the current manifest, logicJs, viewHtml, and state.`
-      : `1. Call MCP \`widget.read\` with \`{"id":"${target.widgetId}"}\` to inspect the current manifest, logicJs, viewJs, and state.`;
+      ? `1. Call MCP \`widget_read\` with \`{"id":"${target.widgetId}"}\` to inspect the current manifest, logicJs, viewHtml, and state.`
+      : `1. Call MCP \`widget_read\` with \`{"id":"${target.widgetId}"}\` to inspect the current manifest, logicJs, viewJs, and state.`;
   const sandboxHint =
     target.renderer === 'html-sandbox'
       ? '2. Apply the requested modification cleanly inside `viewHtml` using `--ph-*` CSS variables and `window.pulseHub` while preserving strict sandbox rules (no network/localStorage/Tauri IPC).'
@@ -119,8 +119,8 @@ export function buildTargetedAgentPrompt(
     'Modify ONLY this target widget unless asked otherwise:',
     inspectHint,
     sandboxHint,
-    '3. Call MCP `widget.verify` with the updated `package` to verify static rules and live frontend sandbox execution (`passed: true`, `frameDurationMs <= 8`). If `runtimeError` is returned, fix the code and re-verify.',
-    '4. Call MCP `widget.write` with the verified `package` to hot-update the widget on the canvas.',
+    '3. Call MCP `widget_verify` with the updated `package` to verify static rules and live frontend sandbox execution (`passed: true`, `frameDurationMs <= 8`). If `runtimeError` is returned, fix the code and re-verify.',
+    '4. Call MCP `widget_write` with the verified `package` to hot-update the widget on the canvas.',
     '',
     `User request: ${trimmed}`,
   ].join('\n');

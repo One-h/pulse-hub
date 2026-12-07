@@ -170,7 +170,7 @@ describe('L1: Event Bus Topology Edge Derivation, Filtering & Burst Coalescing (
       'pull:com.pulsehub.beta:local-bus-health',
       'cmd:com.pulsehub.git-status:git-porcelain',
       'push:http',
-      'mcp:widget.verify',
+      'mcp:widget_verify',
     ]) {
       const busEdges = derivePulseEdges(
         { topic: 'system.pulse', payload: {}, ts: 1001, source: busSource },
@@ -190,7 +190,7 @@ describe('L1: Event Bus Topology Edge Derivation, Filtering & Burst Coalescing (
     // Internal hub.* control topics never produce canvas pulse edges
     expect(
       derivePulseEdges(
-        { topic: 'hub.layout.updated', payload: {}, ts: 1002, source: 'mcp:canvas.layout' },
+        { topic: 'hub.layout.updated', payload: {}, ts: 1002, source: 'mcp:canvas_layout' },
         visibleNodes,
         knownIds,
       ),

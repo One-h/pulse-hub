@@ -41,7 +41,7 @@ export const WidgetContextSharingBox: React.FC<WidgetContextSharingBoxProps> = (
           {isDevMode && (
             <span className="config-field-desc">
               {ai.contextSharingDevPrefix}
-              <code>canvas.context</code>
+              <code>canvas_context</code>
               {ai.contextSharingDevMiddle}
               <code>format: &quot;secret&quot;</code>
               {ai.contextSharingDevSuffix}

@@ -267,7 +267,7 @@ async fn hitl_coordinator_resolves_concurrent_asks_timeout_dismiss_cancel_and_ht
         .await
         .expect("connect ws");
 
-    // 1. Concurrent ui.ask calls from two agents
+    // 1. Concurrent ui_ask calls from two agents
     let hitl1 = bus.hitl().clone();
     let ask1 = tokio::spawn(async move {
         let req: HitlAskRequest = serde_json::from_value(json!({
@@ -435,7 +435,7 @@ async fn hitl_coordinator_resolves_concurrent_asks_timeout_dismiss_cancel_and_ht
         .expect("exists");
     assert_eq!(c_status, "cancelled");
 
-    // 4. ui.present idempotent create/update + dismissal
+    // 4. ui_present idempotent create/update + dismissal
     let card_v1 = bus
         .hitl()
         .present(HitlPresentRequest {

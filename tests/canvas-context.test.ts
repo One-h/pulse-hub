@@ -59,7 +59,7 @@ function readBuiltinWidget(id: string): { manifest: WidgetManifest; logicJs: str
   };
 }
 
-describe('canvas.context toContext hooks & AI sharing UI', () => {
+describe('canvas_context toContext hooks & AI sharing UI', () => {
   it('runs toContext(state, config) in isolated Worker for mini-kanban, quick-scratchpad, sprint-planner, git-status, and agent-radar', async () => {
     const kanban = readBuiltinWidget('com.pulsehub.mini-kanban');
     const kanbanRes = await runToContextInNodeWorker(

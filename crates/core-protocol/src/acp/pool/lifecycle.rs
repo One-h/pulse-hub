@@ -722,7 +722,7 @@ impl AcpSessionPool {
             ts.active = true;
             drop(ts);
             let source = AcpDispatchSource {
-                kind: "acp.spawn".to_string(),
+                kind: "acp_spawn".to_string(),
                 session_id: params.parent_session_id.clone(),
                 label: params.parent_label.clone(),
             };
@@ -764,7 +764,7 @@ impl AcpSessionPool {
                 "sessionId": session_id,
                 "canvasId": params.canvas_id,
             }),
-            "mcp:acp.spawn",
+            "mcp:acp_spawn",
         );
 
         let rendered_box = compute_acp_card_rendered_box(&record);

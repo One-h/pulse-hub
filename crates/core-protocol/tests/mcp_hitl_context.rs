@@ -18,7 +18,7 @@ use widget_pkg::{
 async fn mcp_exposes_ui_ask_and_ui_present_and_handles_concurrent_timeout_dismiss_and_upsert() {
     let (mcp, bus) = test_mcp_server();
 
-    // 1. tools/list exposes ui.ask and ui.present schemas
+    // 1. tools/list exposes ui_ask and ui_present schemas
     let tools_resp = mcp
         .handle_rpc(JsonRpcRequest {
             jsonrpc: "2.0".into(),
@@ -34,16 +34,16 @@ async fn mcp_exposes_ui_ask_and_ui_present_and_handles_concurrent_timeout_dismis
         .clone();
     let ask_tool = tools
         .iter()
-        .find(|t| t["name"] == "ui.ask")
-        .expect("ui.ask schema");
+        .find(|t| t["name"] == "ui_ask")
+        .expect("ui_ask schema");
     let present_tool = tools
         .iter()
-        .find(|t| t["name"] == "ui.present")
-        .expect("ui.present schema");
+        .find(|t| t["name"] == "ui_present")
+        .expect("ui_present schema");
     assert!(ask_tool["inputSchema"]["properties"]["response"].is_object());
     assert!(present_tool["inputSchema"]["properties"]["cardId"].is_object());
 
-    // 2. Concurrent ui.ask calls (choice + form) resolve independently
+    // 2. Concurrent ui_ask calls (choice + form) resolve independently
     let mcp_a = mcp.clone();
     let ask_a = tokio::spawn(async move {
         mcp_a
@@ -52,7 +52,7 @@ async fn mcp_exposes_ui_ask_and_ui_present_and_handles_concurrent_timeout_dismis
                 id: Some(json!(101)),
                 method: "tools/call".into(),
                 params: json!({
-                    "name": "ui.ask",
+                    "name": "ui_ask",
                     "arguments": {
                         "title": "Confirm production replica change",
                         "sourceAgent": "codex",
@@ -81,7 +81,7 @@ async fn mcp_exposes_ui_ask_and_ui_present_and_handles_concurrent_timeout_dismis
                 id: Some(json!(102)),
                 method: "tools/call".into(),
                 params: json!({
-                    "name": "ui.ask",
+                    "name": "ui_ask",
                     "arguments": {
                         "title": "Rollback parameters",
                         "sourceAgent": "claude-code",
@@ -159,7 +159,7 @@ async fn mcp_exposes_ui_ask_and_ui_present_and_handles_concurrent_timeout_dismis
             id: Some(json!(103)),
             method: "tools/call".into(),
             params: json!({
-                "name": "ui.ask",
+                "name": "ui_ask",
                 "arguments": {
                     "title": "Ephemeral timeout test",
                     "timeoutSec": 0.08
@@ -173,14 +173,14 @@ async fn mcp_exposes_ui_ask_and_ui_present_and_handles_concurrent_timeout_dismis
         "timeout"
     );
 
-    // 4. ui.present idempotent create/update & dismissal
+    // 4. ui_present idempotent create/update & dismissal
     let p1 = mcp
         .handle_rpc(JsonRpcRequest {
             jsonrpc: "2.0".into(),
             id: Some(json!(104)),
             method: "tools/call".into(),
             params: json!({
-                "name": "ui.present",
+                "name": "ui_present",
                 "arguments": {
                     "cardId": "ci-pipeline-88",
                     "title": "Running Cargo Workspace Suite",
@@ -199,7 +199,7 @@ async fn mcp_exposes_ui_ask_and_ui_present_and_handles_concurrent_timeout_dismis
             id: Some(json!(105)),
             method: "tools/call".into(),
             params: json!({
-                "name": "ui.present",
+                "name": "ui_present",
                 "arguments": {
                     "cardId": "ci-pipeline-88",
                     "title": "Cargo Suite Passed",
@@ -238,7 +238,7 @@ async fn mcp_http_client_disconnect_removes_stale_ui_ask_card_from_tray() {
         "id": 999,
         "method": "tools/call",
         "params": {
-            "name": "ui.ask",
+            "name": "ui_ask",
             "arguments": {
                 "title": "Stale disconnected prompt",
                 "sourceAgent": "opencode",
@@ -525,7 +525,7 @@ async fn mcp_canvas_context_summary_defaults_to_active_canvas_respects_sharing_a
         .as_array()
         .cloned()
         .expect("array");
-    assert!(tools.iter().any(|t| t["name"] == "canvas.context"));
+    assert!(tools.iter().any(|t| t["name"] == "canvas_context"));
 
     // Active canvas summary (omitting canvasId & widgetId).
     let summary_resp = mcp
@@ -533,7 +533,7 @@ async fn mcp_canvas_context_summary_defaults_to_active_canvas_respects_sharing_a
             jsonrpc: "2.0".into(),
             id: Some(json!(2)),
             method: "tools/call".into(),
-            params: json!({ "name": "canvas.context", "arguments": {} }),
+            params: json!({ "name": "canvas_context", "arguments": {} }),
         })
         .await;
     assert!(summary_resp.error.is_none());
@@ -582,7 +582,7 @@ async fn mcp_canvas_context_summary_defaults_to_active_canvas_respects_sharing_a
             id: Some(json!(3)),
             method: "tools/call".into(),
             params: json!({
-                "name": "canvas.context",
+                "name": "canvas_context",
                 "arguments": { "canvasId": "default" }
             }),
         })
@@ -602,7 +602,7 @@ async fn mcp_canvas_context_summary_defaults_to_active_canvas_respects_sharing_a
             id: Some(json!(4)),
             method: "tools/call".into(),
             params: json!({
-                "name": "canvas.context",
+                "name": "canvas_context",
                 "arguments": { "widgetId": "com.test.private-notes" }
             }),
         })
@@ -722,7 +722,7 @@ async fn mcp_canvas_context_detail_and_strict_privacy_redaction() {
             id: Some(json!(10)),
             method: "tools/call".into(),
             params: json!({
-                "name": "canvas.context",
+                "name": "canvas_context",
                 "arguments": {
                     "widgetId": "com.test.repo-card",
                     "includeRecentEvents": true,
