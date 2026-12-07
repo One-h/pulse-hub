@@ -8,6 +8,17 @@ export type RendererKind = 'schema' | 'svg' | 'canvas-worker' | 'html-sandbox';
 
 export type WidgetArtifactKind = 'markdown' | 'html' | 'pr' | 'rich' | 'graph';
 
+export type ArtifactLiveStatus = 'static' | 'pending_approval' | 'active';
+
+export interface ArtifactLiveProposal {
+  topics?: string[];
+  sources?: DataSourceSpec[];
+  permissions?: WidgetPermissions;
+  actions?: ActionSpec[];
+  logicJs?: string | null;
+  summary?: string | null;
+}
+
 export interface WidgetArtifactMeta {
   kind: WidgetArtifactKind;
   sourceSessionId?: string | null;
@@ -15,6 +26,8 @@ export interface WidgetArtifactMeta {
   version: number;
   sourceUrl?: string | null;
   sourcePath?: string | null;
+  liveProposal?: ArtifactLiveProposal | null;
+  liveStatus?: ArtifactLiveStatus;
 }
 
 export interface WidgetSize {

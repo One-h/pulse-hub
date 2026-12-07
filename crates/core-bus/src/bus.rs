@@ -31,9 +31,9 @@ use widget_pkg::{
     resolve_effective_config, resolve_source_interval_sec, resolve_source_url,
     validate_ai_result_target, validate_bus_publish_topic, validate_config_values,
     validate_local_command, AcpRouteDispatchEvent, AcpRouteStatus, AcpSessionStatus, ActionSpec,
-    AiResultTarget, BusEvent, DataSourceSpec, SandboxContextRequest, SandboxContextResult,
-    SandboxVerifyRequest, TemplateToken, WidgetConfigRecord, WidgetPackage, WidgetVerifyResult,
-    DEFAULT_LOCAL_COMMAND_TIMEOUT_SEC, MAX_LOCAL_COMMAND_TIMEOUT_SEC,
+    AiResultTarget, ArtifactLiveStatus, BusEvent, DataSourceSpec, SandboxContextRequest,
+    SandboxContextResult, SandboxVerifyRequest, TemplateToken, WidgetConfigRecord, WidgetPackage,
+    WidgetVerifyResult, DEFAULT_LOCAL_COMMAND_TIMEOUT_SEC, MAX_LOCAL_COMMAND_TIMEOUT_SEC,
     MIN_AGENT_MONITOR_INTERVAL_MS,
 };
 
@@ -475,7 +475,7 @@ impl EventBus {
         &self.notifications
     }
 
-    fn resolve_runtime_handle(&self) -> Result<Handle, BusError> {
+    pub(crate) fn resolve_runtime_handle(&self) -> Result<Handle, BusError> {
         if let Ok(guard) = self.runtime_handle.read() {
             if let Some(handle) = guard.as_ref() {
                 return Ok(handle.clone());
@@ -796,6 +796,32 @@ impl EventBus {
     }
 
     async fn sleep_for_poll(&self, base_interval: Duration, priority: Option<&str>) {
+        self.sleep_for_poll_with_pause(base_interval, priority, false)
+            .await;
+    }
+
+    async fn sleep_for_poll_with_pause(
+        &self,
+        base_interval: Duration,
+        priority: Option<&str>,
+        pause_when_hidden: bool,
+    ) {
+        if pause_when_hidden && priority != Some("high") {
+            if self.is_window_hidden() {
+                while self.is_window_hidden() {
+                    self.visibility_notify.notified().await;
+                }
+                return;
+            }
+            tokio::select! {
+                _ = tokio::time::sleep(base_interval) => {},
+                _ = self.visibility_notify.notified() => {},
+            }
+            while self.is_window_hidden() {
+                self.visibility_notify.notified().await;
+            }
+            return;
+        }
         let interval = effective_poll_interval(base_interval, self.is_window_hidden(), priority);
         if self.is_window_hidden() && priority != Some("high") {
             tokio::select! {
@@ -981,6 +1007,17 @@ impl EventBus {
     /// Register or refresh all declarative `http_poll`, `system_metrics`, and `local_command` sources for a widget.
     pub fn schedule_widget_sources(&self, pkg: &WidgetPackage) -> Result<(), BusError> {
         pkg.validate()?;
+        // Defense in depth: never start background sources for static or pending_approval artifacts.
+        if pkg
+            .manifest
+            .artifact
+            .as_ref()
+            .is_some_and(|a| a.live_status != ArtifactLiveStatus::Active)
+        {
+            self.stop_widget_sources(&pkg.manifest.id);
+            return Ok(());
+        }
+        let pause_when_hidden = pkg.manifest.artifact.is_some();
         if !pkg.manifest.sources.is_empty() {
             let _ = self.resolve_runtime_handle()?;
         }
@@ -1156,8 +1193,12 @@ impl EventBus {
                                 }
                             }
 
-                            bus.sleep_for_poll(base_interval, source.priority.as_deref())
-                                .await;
+                            bus.sleep_for_poll_with_pause(
+                                base_interval,
+                                source.priority.as_deref(),
+                                pause_when_hidden,
+                            )
+                            .await;
                         }
                     })?;
                     handles.push(handle);
@@ -1405,8 +1446,12 @@ impl EventBus {
                                 }
                             }
 
-                            bus.sleep_for_poll(base_interval, source.priority.as_deref())
-                                .await;
+                            bus.sleep_for_poll_with_pause(
+                                base_interval,
+                                source.priority.as_deref(),
+                                pause_when_hidden,
+                            )
+                            .await;
                         }
                     })?;
                     handles.push(handle);
@@ -1504,6 +1549,14 @@ impl EventBus {
                 }
             }
         }
+    }
+
+    pub fn active_source_task_count(&self, widget_id: &str) -> usize {
+        self.poll_handles
+            .read()
+            .ok()
+            .and_then(|guard| guard.get(widget_id).map(Vec::len))
+            .unwrap_or(0)
     }
 
     /// Execute a declared widget action (`http_webhook` or `bus_publish`) through the controlled

@@ -149,5 +149,13 @@ export const enUSToasts: ToastsLocaleMessages = {
     aiReadBlocked: (name) => `Blocked external AI read for "${name}"`,
     aiReadUpdateFailed: 'Failed to update AI sharing setting',
     aiRunnerNotReady: 'AI action executor is not ready yet',
+    artifactLiveActivated: (name) => `Enabled live refresh for "${name}"`,
+    artifactLiveActivateFailed: 'Failed to enable live refresh',
+    artifactLivePaused: (name) => `Paused live refresh for "${name}"`,
+    artifactLivePauseFailed: 'Failed to pause live refresh',
+    artifactLiveRefreshed: (name) => `Refreshed "${name}"`,
+    artifactLiveRefreshFailed: 'Failed to refresh card',
+    artifactPromoted: (name) => `Promoted "${name}" to a permanent widget`,
+    artifactPromoteFailed: 'Failed to promote to permanent widget',
   },
 };

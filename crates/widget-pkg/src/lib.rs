@@ -40,11 +40,12 @@ pub use layout::{
     DEFAULT_CANVAS_ID, VIEWPORT_MAX_PERSISTED_SCALE, VIEWPORT_MIN_PERSISTED_SCALE,
 };
 pub use manifest::{
-    build_widget_context_summary, expand_tilde_path, render_ai_prompt_template, resolve_action_cwd,
-    sanitize_json_for_prompt, validate_ai_result_target, validate_artifact_source_url,
-    validate_bus_publish_topic, ActionSpec, AiResultTarget, RendererKind, WidgetArtifactKind,
-    WidgetArtifactMeta, WidgetConfigFieldI18n, WidgetLocaleBundle, WidgetManifest,
-    WidgetNotificationPresetI18n, WidgetPermissions, WidgetSize,
+    build_artifact_live_logic_js, build_artifact_static_logic_js, build_widget_context_summary,
+    expand_tilde_path, render_ai_prompt_template, resolve_action_cwd, sanitize_json_for_prompt,
+    validate_ai_result_target, validate_artifact_source_url, validate_bus_publish_topic,
+    ActionSpec, AiResultTarget, ArtifactLiveProposal, ArtifactLiveStatus, RendererKind,
+    WidgetArtifactKind, WidgetArtifactMeta, WidgetConfigFieldI18n, WidgetLocaleBundle,
+    WidgetManifest, WidgetNotificationPresetI18n, WidgetPermissions, WidgetSize,
 };
 pub use notifications::*;
 pub use package::{

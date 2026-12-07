@@ -2,8 +2,11 @@ import React, { useEffect, useRef, useState } from 'react';
 import { copyTextToClipboard } from '../canvas-runtime/acpSessionTimeline';
 import {
   extractArtifactCopyText,
+  formatArtifactLiveStatusLabel,
   formatArtifactSourceCopy,
   getArtifactKindBadgeLabel,
+  getArtifactLiveStatus,
+  hasArtifactLiveProposal,
   isSafeArtifactUrl,
 } from '../canvas-runtime/artifactDeliverables';
 import type { ParentCardResolution } from '../canvas-runtime/acpLineage';
@@ -32,6 +35,11 @@ export interface ArtifactFocusModalProps {
   lastActionOutcome: ActionExecutionOutcome | null;
   lastAdoptedAiAction?: ActionAdoptSignal | null;
   developerMode?: boolean;
+  liveBusy?: boolean;
+  onRequestActivateLive?: (widgetId: string) => void;
+  onPauseLive?: (widgetId: string) => void;
+  onRefreshLive?: (widgetId: string) => void;
+  onPromoteArtifact?: (widgetId: string) => void;
   onClose: () => void;
   onFocusSourceSession?: (info: ParentCardResolution) => void;
   onRequestGraphFork?: (payload: GraphForkRequestPayload) => void;
@@ -56,6 +64,11 @@ export const ArtifactFocusModal: React.FC<ArtifactFocusModalProps> = ({
   lastActionOutcome,
   lastAdoptedAiAction = null,
   developerMode,
+  liveBusy = false,
+  onRequestActivateLive,
+  onPauseLive,
+  onRefreshLive,
+  onPromoteArtifact,
   onClose,
   onFocusSourceSession,
   onRequestGraphFork,
@@ -139,6 +152,11 @@ export const ArtifactFocusModal: React.FC<ArtifactFocusModalProps> = ({
   const safeSourceUrl = isSafeArtifactUrl(artifact.sourceUrl);
   const sourceCopy = sourceInfo ? formatArtifactSourceCopy(sourceInfo, resolvedLocale) : null;
   const localizedActions = resolveWidgetActions(manifest, resolvedLocale);
+  const liveStatus = getArtifactLiveStatus(artifact);
+  const hasLiveProposal = hasArtifactLiveProposal(artifact);
+  const liveLabel =
+    liveStatus === 'active' ? formatArtifactLiveStatusLabel(manifest, resolvedLocale) : null;
+  const hasPullSources = (manifest.sources?.length ?? 0) > 0;
 
   const handleCopy = async () => {
     const content = extractArtifactCopyText(bundle, widgetState);
@@ -239,31 +257,105 @@ export const ArtifactFocusModal: React.FC<ArtifactFocusModalProps> = ({
           </div>
         </div>
 
-        {sourceCopy && sourceInfo && (
+        {(sourceCopy || hasLiveProposal || liveStatus === 'active') && (
           <div className="artifact-focus-lineage-row" data-testid="artifact-focus-lineage-row">
-            {sourceInfo.clickable && onFocusSourceSession ? (
-              <button
-                type="button"
-                className="artifact-source-link artifact-source-link--clickable"
-                data-testid="artifact-focus-source-link"
-                data-source-status={sourceInfo.status}
-                title={sourceCopy.tooltip}
-                onClick={() => {
-                  onClose();
-                  onFocusSourceSession(sourceInfo);
-                }}
-              >
-                {sourceCopy.label}
-              </button>
+            {sourceCopy && sourceInfo ? (
+              sourceInfo.clickable && onFocusSourceSession ? (
+                <button
+                  type="button"
+                  className="artifact-source-link artifact-source-link--clickable"
+                  data-testid="artifact-focus-source-link"
+                  data-source-status={sourceInfo.status}
+                  title={sourceCopy.tooltip}
+                  onClick={() => {
+                    onClose();
+                    onFocusSourceSession(sourceInfo);
+                  }}
+                >
+                  {sourceCopy.label}
+                </button>
+              ) : (
+                <span
+                  className="artifact-source-link artifact-source-link--muted"
+                  data-testid="artifact-focus-source-link"
+                  data-source-status={sourceInfo.status}
+                  title={sourceCopy.tooltip}
+                >
+                  {sourceCopy.label}
+                </span>
+              )
             ) : (
-              <span
-                className="artifact-source-link artifact-source-link--muted"
-                data-testid="artifact-focus-source-link"
-                data-source-status={sourceInfo.status}
-                title={sourceCopy.tooltip}
-              >
-                {sourceCopy.label}
-              </span>
+              <span />
+            )}
+
+            {hasLiveProposal && liveStatus !== 'active' && onRequestActivateLive && (
+              <div className="artifact-live-controls">
+                <button
+                  type="button"
+                  className="artifact-live-btn artifact-live-btn--enable"
+                  data-testid="artifact-focus-live-enable-btn"
+                  disabled={liveBusy}
+                  onClick={() => onRequestActivateLive(widgetId)}
+                >
+                  <span className="artifact-live-spark" aria-hidden="true">
+                    ●
+                  </span>
+                  <span>
+                    {liveStatus === 'pending_approval'
+                      ? ac.live.enableBtn
+                      : ac.live.resumeBtn}
+                  </span>
+                </button>
+              </div>
+            )}
+
+            {liveStatus === 'active' && (
+              <div className="artifact-live-controls">
+                <span className="artifact-live-status-chip" data-testid="artifact-focus-live-chip">
+                  <span className="artifact-live-dot" aria-hidden="true" />
+                  <span>{liveLabel}</span>
+                </span>
+                {hasPullSources && onRefreshLive && (
+                  <button
+                    type="button"
+                    className="artifact-live-btn artifact-live-btn--icon"
+                    data-testid="artifact-focus-live-refresh-btn"
+                    disabled={liveBusy}
+                    title={ac.live.refreshBtnTitle}
+                    aria-label={ac.live.refreshBtnAria(title)}
+                    onClick={() => onRefreshLive(widgetId)}
+                  >
+                    ↻
+                  </button>
+                )}
+                {onPauseLive && (
+                  <button
+                    type="button"
+                    className="artifact-live-btn"
+                    data-testid="artifact-focus-live-pause-btn"
+                    disabled={liveBusy}
+                    title={ac.live.pauseBtnTitle}
+                    onClick={() => onPauseLive(widgetId)}
+                  >
+                    {ac.live.pauseBtn}
+                  </button>
+                )}
+                {onPromoteArtifact && (
+                  <button
+                    type="button"
+                    className="artifact-live-btn artifact-live-btn--promote"
+                    data-testid="artifact-focus-live-promote-btn"
+                    disabled={liveBusy}
+                    title={ac.live.promoteBtnTitle}
+                    onClick={() => {
+                      onPromoteArtifact(widgetId);
+                      onClose();
+                    }}
+                  >
+                    {ac.live.promoteBtn}
+                  </button>
+                )}
+              </div>
             )}
           </div>
         )}

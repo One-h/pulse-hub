@@ -178,6 +178,63 @@
         }
       }
     },
+    "ArtifactLiveProposal": {
+      "type": "object",
+      "properties": {
+        "actions": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ActionSpec"
+          }
+        },
+        "logicJs": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "permissions": {
+          "default": {
+            "commands": [],
+            "network": []
+          },
+          "allOf": [
+            {
+              "$ref": "#/definitions/WidgetPermissions"
+            }
+          ]
+        },
+        "sources": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/DataSourceSpec"
+          }
+        },
+        "summary": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "topics": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "ArtifactLiveStatus": {
+      "type": "string",
+      "enum": [
+        "static",
+        "pending_approval",
+        "active"
+      ]
+    },
     "ConditionMatchMode": {
       "type": "string",
       "enum": [
@@ -517,6 +574,19 @@
         },
         "kind": {
           "$ref": "#/definitions/WidgetArtifactKind"
+        },
+        "liveProposal": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/ArtifactLiveProposal"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "liveStatus": {
+          "$ref": "#/definitions/ArtifactLiveStatus"
         },
         "sourcePath": {
           "type": [
