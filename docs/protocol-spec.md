@@ -474,7 +474,7 @@ Pulse Hub 平台层遵循 [架构边界红线](./architecture.md#2-平台与-age
      - `engine` 支持 `"claude"` / `"codex"` / `"agy"` / `"opencode"`（省略时优先选择本机已检测到的引擎，默认 `"claude"`）；
      - `cwd` 必须为本机已存在的目录；
      - `systemPrompt` 可选持久化系统提示词，写入会话模型（`AcpSessionCardRecord.systemPrompt` 与 SQLite `acp_sessions.system_prompt`），首次发消息及重置/重开新轮次首条消息时自动与 ≤ 3 行平台默认上下文合并下发，不会污染时间线用户气泡；
-     - `permissionMode` 支持 `"ask"`（默认交互审批）/ `"auto_allow"` / `"plan"`。
+     - `permissionMode` 支持 `"ask"`（交互审批）/ `"auto_allow"` / `"plan"`；省略时自动继承全局 `DesktopSettings.defaultAcpPermissionMode`（默认 `"ask"`）。
    - 自动避让排布：结合目标画布上所有可见 Widget 卡片外框几何（`renderedBox`，含 30px 标题栏、40px 操作栏与 2px 边框）与已有 ACP 会话卡片几何，按 `canvasGeometry`（`safeOriginX = 60`、`safeOriginY = 80`、`recommendedGap = 24`、`gridSnap = 20`）寻找不遮挡的合理空位建卡。
    - 返回：`{ sessionId, canvasId, status, layout }`（其中 `layout` 含 `x`、`y`、`w`、`h`、`visible`、`zIndex` 与外框 `renderedBox`）。若提供 `initialPrompt`，将在后台非阻塞启动首轮执行并写入统一时间线与派发来源（若提供 `parentSessionId` 则标注「由会话 X 派发」），同时通过 `hub.acp.updated` 实时同步前端画布。
    - **并发护栏（`CONCURRENCY_LIMIT_REACHED`）**：`DesktopSettings.maxConcurrentAcpSessions` 默认为 `4`（合法范围 `1..=32`）。当活跃 `running` 会话数达到上限时，`acp.spawn` 立即拒绝建卡并返回包含 `CONCURRENCY_LIMIT_REACHED` 的明确错误。

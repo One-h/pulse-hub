@@ -547,6 +547,30 @@ export const enUS: LocaleDictionary = {
     concurrencyDevTip:
       'When active running sessions reach maxConcurrentAcpSessions, MCP acp.spawn returns CONCURRENCY_LIMIT_REACHED.',
     concurrencyInputAria: 'Max concurrent running sessions',
+    defaultPermissionTitle: 'Default Session Permission',
+    defaultPermissionTitleDev: 'Default Session Permission (defaultAcpPermissionMode)',
+    defaultPermissionDesc: 'Used for new or resumed sessions; overridable per session.',
+    defaultPermissionTip: 'Sets the default approval mode for new sessions; active ones stay unchanged.',
+    defaultPermissionDevTip:
+      'Persisted as DesktopSettings.defaultAcpPermissionMode (ask | auto_allow | plan); inherited by acp.spawn when permissionMode is omitted.',
+    defaultPermissionAria: 'Default permission mode for new sessions',
+    defaultPermissionOptions: {
+      ask: {
+        label: 'Ask Every Time',
+        desc: 'Confirm risky actions',
+        title: 'Prompt before running mutating tools or commands',
+      },
+      auto_allow: {
+        label: 'Auto-Allow',
+        desc: 'Run without prompting',
+        title: 'Automatically allow tool calls and commands',
+      },
+      plan: {
+        label: 'Read-Only Plan',
+        desc: 'Plan only, no edits',
+        title: 'Plan & read files only; deny edits and shell execution',
+      },
+    },
   },
   extensionsTab: {
     importTitle: 'Import Local Widget Package',
@@ -767,6 +791,8 @@ export const enUS: LocaleDictionary = {
     contextDevTip:
       'Automatically injects activeCanvasId, sessionId, and MCP acp.list / acp.read guidance for cross-canvas, cross-engine reads.',
     crossSessionSuggestion: 'Summarize recent progress across AI sessions on this and other canvases',
+    permissionModeLabel: 'Permission',
+    permissionApprovedNote: (title) => `Auto-allowed: ${title}`,
     targetedSuggestions: {
       canvas: [
         'Switch the waveform into a crisp bar chart',
@@ -1030,6 +1056,7 @@ export const enUS: LocaleDictionary = {
     modelLabel: 'Model',
     modelSelectAria: 'Select session model',
     modelFixedTitle: 'Live model switching is not supported by this assistant',
+    permissionModeLabel: 'Permission',
     permissionModeAria: 'Select session permission mode',
     permissionModes: {
       ask: {

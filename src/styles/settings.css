@@ -677,3 +677,72 @@
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
+
+.acp-default-perm-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 6px;
+}
+
+@media (max-width: 560px) {
+  .acp-default-perm-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.acp-default-perm-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 8px 10px;
+  border-radius: var(--ph-radius-sm);
+  border: 1px solid var(--ph-border);
+  background: var(--ph-surface);
+  color: var(--ph-text-secondary);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease, color 120ms ease;
+}
+
+.acp-default-perm-card:hover {
+  border-color: var(--ph-border-strong);
+  color: var(--ph-text-primary);
+}
+
+.acp-default-perm-card.is-active {
+  border-color: var(--ph-accent);
+  background: var(--ph-accent-soft);
+  color: var(--ph-text-primary);
+}
+
+.acp-default-perm-card.mode-auto_allow.is-active {
+  border-color: color-mix(in srgb, var(--ph-success) 55%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-success) 14%, transparent);
+}
+
+.acp-default-perm-card.mode-plan.is-active {
+  border-color: color-mix(in srgb, var(--ph-warning) 55%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-warning) 14%, transparent);
+}
+
+.acp-default-perm-card-label {
+  font-size: var(--ph-text-sm);
+  font-weight: 600;
+  color: var(--ph-text-primary);
+}
+
+.acp-default-perm-card.mode-auto_allow.is-active .acp-default-perm-card-label {
+  color: var(--ph-success);
+}
+
+.acp-default-perm-card.mode-plan.is-active .acp-default-perm-card-label {
+  color: var(--ph-warning);
+}
+
+.acp-default-perm-card-desc {
+  font-size: var(--ph-text-xs);
+  color: var(--ph-text-secondary);
+  line-height: 1.35;
+}

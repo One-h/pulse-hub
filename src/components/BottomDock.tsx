@@ -5,6 +5,7 @@ import { zoomViewportAt, type ViewportState } from '../canvas-runtime/Viewport';
 import type {
   AcpSessionCardRecord,
   CanvasInfo,
+  DefaultAcpPermissionMode,
   EdgeDirection,
   WidgetBundleDto,
   WidgetPackage,
@@ -89,6 +90,7 @@ interface BottomDockProps {
   onInstallAllBuiltinWidgets: (pkgs: WidgetPackage[]) => Promise<void>;
   agents?: DetectedAcpAgent[];
   defaultAcpCwd?: string;
+  defaultAcpPermissionMode?: DefaultAcpPermissionMode;
   recentAcpCwds?: readonly string[];
   archivedAcpSessions?: readonly AcpSessionCardRecord[];
   creatingAcpSession?: boolean;
@@ -125,6 +127,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
   onInstallAllBuiltinWidgets,
   agents = [],
   defaultAcpCwd = '~/workspace/pulse-hub',
+  defaultAcpPermissionMode = 'ask',
   recentAcpCwds = [],
   archivedAcpSessions = [],
   creatingAcpSession = false,
@@ -388,6 +391,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
               <AddAcpSessionSection
                 agents={agents}
                 defaultCwd={defaultAcpCwd}
+                defaultPermissionMode={defaultAcpPermissionMode}
                 recentCwds={recentAcpCwds}
                 creating={creatingAcpSession}
                 onCreateSessionCard={onCreateAcpSessionCard}

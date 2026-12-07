@@ -231,7 +231,6 @@ impl AcpSessionPool {
             permission_mode: stored
                 .as_ref()
                 .map(|r| r.permission_mode)
-                .or_else(|| existing.as_ref().map(|m| m.permission_mode))
                 .unwrap_or_else(|| session.current_permission_mode()),
             cwd,
             remote_session_id: stored

@@ -40,6 +40,7 @@ pub struct AcpStatusDto {
     pub command: Option<String>,
     pub session_id: Option<String>,
     pub mcp_url: String,
+    pub permission_mode: AcpPermissionMode,
 }
 
 #[derive(Deserialize)]
@@ -50,6 +51,8 @@ pub struct AcpConnectArgs {
     #[serde(default)]
     pub args: Vec<String>,
     pub cwd: Option<String>,
+    #[serde(default)]
+    pub permission_mode: Option<AcpPermissionMode>,
 }
 
 #[derive(Deserialize)]

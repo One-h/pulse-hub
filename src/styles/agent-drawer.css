@@ -238,3 +238,21 @@
   font-size: 10px;
   color: var(--ph-text-muted);
 }
+
+.acp-drawer-perm-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: var(--ph-radius-sm);
+  background: var(--ph-surface-elevated);
+  border: 1px solid var(--ph-border);
+}
+
+.acp-drawer-perm-label {
+  font-size: var(--ph-text-xs);
+  font-weight: 500;
+  color: var(--ph-text-secondary);
+  white-space: nowrap;
+}

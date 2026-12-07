@@ -355,18 +355,22 @@ describe('Issue #80: UI Copy Guidelines, Developer Mode Gating & Human Error Wra
     );
     expect(agentDefault).toContain('data-testid="max-concurrent-acp-sessions-setting"');
     expect(agentDefault).toContain('data-testid="max-concurrent-acp-input"');
+    expect(agentDefault).toContain('data-testid="default-acp-permission-setting"');
+    expect(agentDefault).toContain('data-testid="default-acp-permission-radiogroup"');
     const agentDefaultVisible = agentDefault.replace(/<[^>]+>/g, ' ');
     for (const banned of BANNED_DEFAULT_JARGON) {
       expect(agentDefaultVisible).not.toContain(banned);
     }
     expect(agentDefaultVisible).not.toContain('CONCURRENCY_LIMIT_REACHED');
     expect(agentDefaultVisible).not.toContain('maxConcurrentAcpSessions');
+    expect(agentDefaultVisible).not.toContain('defaultAcpPermissionMode');
 
     const agentDev = renderToStaticMarkup(
       React.createElement(SettingsModal, createSettingsProps({ tab: 'agent', developerMode: true })),
     );
     expect(agentDev).toContain('ACP');
     expect(agentDev).toContain('maxConcurrentAcpSessions');
+    expect(agentDev).toContain('defaultAcpPermissionMode');
   });
 
   it('keeps default Config/Confirm modals clean of field keys and technical implementation jargon', () => {

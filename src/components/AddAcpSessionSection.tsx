@@ -5,14 +5,21 @@ import {
   getAcpEngineMeta,
   normalizeAcpEngineId,
 } from '../canvas-runtime/acpSessionTimeline';
+import type {
+  AcpPermissionMode,
+  DefaultAcpPermissionMode,
+} from '../generated/protocol';
 import type { CreateAcpSessionCardInput } from '../hooks/useAcpSessions';
 import { useI18n } from '../i18n';
 import type { DetectedAcpAgent } from '../theme/agentConfig';
+import { defaultToAcpPermissionMode } from '../theme/desktopConfig';
+import { AcpPermissionModeSegmented } from './AcpPermissionModeSegmented';
 import '../styles/acp-session-card.css';
 
 export interface AddAcpSessionSectionProps {
   agents: readonly DetectedAcpAgent[];
   defaultCwd: string;
+  defaultPermissionMode?: DefaultAcpPermissionMode;
   recentCwds?: readonly string[];
   creating?: boolean;
   onCreateSessionCard: (input: CreateAcpSessionCardInput) => Promise<unknown>;
@@ -24,6 +31,7 @@ export interface AddAcpSessionSectionProps {
 export const AddAcpSessionSection: React.FC<AddAcpSessionSectionProps> = ({
   agents,
   defaultCwd,
+  defaultPermissionMode = 'ask',
   recentCwds = [],
   creating = false,
   onCreateSessionCard,
@@ -33,9 +41,12 @@ export const AddAcpSessionSection: React.FC<AddAcpSessionSectionProps> = ({
 }) => {
   const { resolvedLocale, t } = useI18n();
   const s = t.acpSession;
+  const resolvedDefaultPerm = defaultToAcpPermissionMode(defaultPermissionMode);
   const [selectedEngine, setSelectedEngine] = useState<string>('claude');
   const [cwd, setCwd] = useState<string>(defaultCwd || '~/workspace/pulse-hub');
   const [cwdDirty, setCwdDirty] = useState(false);
+  const [permissionMode, setPermissionMode] = useState<AcpPermissionMode>(resolvedDefaultPerm);
+  const [permissionDirty, setPermissionDirty] = useState(false);
   const [title, setTitle] = useState<string>('');
   const [recentOpen, setRecentOpen] = useState(false);
   const [pickingDir, setPickingDir] = useState(false);
@@ -46,6 +57,12 @@ export const AddAcpSessionSection: React.FC<AddAcpSessionSectionProps> = ({
       setCwd(defaultCwd);
     }
   }, [cwdDirty, defaultCwd]);
+
+  useEffect(() => {
+    if (!permissionDirty) {
+      setPermissionMode(resolvedDefaultPerm);
+    }
+  }, [permissionDirty, resolvedDefaultPerm]);
 
   useEffect(() => {
     if (!recentOpen) return;
@@ -81,9 +98,12 @@ export const AddAcpSessionSection: React.FC<AddAcpSessionSectionProps> = ({
       engine: selectedEngine,
       cwd: cleanCwd,
       title: title.trim() || undefined,
+      permissionMode,
     });
     if (created) {
       setTitle('');
+      setPermissionDirty(false);
+      setPermissionMode(resolvedDefaultPerm);
       onCreated?.();
     }
   };
@@ -206,6 +226,20 @@ export const AddAcpSessionSection: React.FC<AddAcpSessionSectionProps> = ({
             )}
           </div>
         )}
+      </div>
+
+      <div className="add-card-acp-perm-row" data-testid="add-acp-perm-row">
+        <span className="add-card-acp-perm-label">{s.permissionModeLabel}</span>
+        <AcpPermissionModeSegmented
+          value={permissionMode}
+          labelMode="short"
+          groupTestId="add-acp-perm-segmented"
+          testIdPrefix="add-acp-perm-mode"
+          onChange={(mode) => {
+            setPermissionMode(mode);
+            setPermissionDirty(true);
+          }}
+        />
       </div>
 
       <div className="add-card-acp-fields">

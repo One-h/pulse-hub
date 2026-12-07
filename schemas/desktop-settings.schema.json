@@ -15,6 +15,14 @@
       "default": true,
       "type": "boolean"
     },
+    "defaultAcpPermissionMode": {
+      "default": "ask",
+      "allOf": [
+        {
+          "$ref": "#/definitions/DefaultAcpPermissionMode"
+        }
+      ]
+    },
     "defaultCwd": {
       "type": [
         "string",
@@ -96,6 +104,14 @@
     }
   },
   "definitions": {
+    "DefaultAcpPermissionMode": {
+      "type": "string",
+      "enum": [
+        "ask",
+        "auto_allow",
+        "plan"
+      ]
+    },
     "EdgeSummonConfig": {
       "type": "object",
       "properties": {
