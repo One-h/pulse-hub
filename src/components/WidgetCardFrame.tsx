@@ -64,6 +64,7 @@ interface WidgetCardFrameProps {
   lowPower: boolean;
   cardPointerEventsEnabled: boolean;
   isSelected: boolean;
+  isLineageDimmed?: boolean;
   alertHighlight?: WidgetAlertHighlight;
   dragPreview: { ids: Set<string>; dx: number; dy: number } | null;
   resizingPreview: { id: string; w: number; h: number } | null;
@@ -117,6 +118,7 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
   lowPower,
   cardPointerEventsEnabled,
   isSelected,
+  isLineageDimmed = false,
   alertHighlight,
   dragPreview,
   resizingPreview,
@@ -211,11 +213,13 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
       data-pinned={isPinned ? 'true' : 'false'}
       data-edge-pinned-promoted={edgePromotedFromPinned ? 'true' : undefined}
       data-alert-highlighted={alertHighlight ? 'true' : 'false'}
+      data-lineage-dimmed={isLineageDimmed ? 'true' : undefined}
       data-pulse-arrival={isPulseArriving ? 'true' : undefined}
       className={[
         'widget-frame',
         isSelected ? 'widget-frame-selected' : '',
         isPinned ? 'widget-frame-pinned' : '',
+        isLineageDimmed ? 'acp-lineage-dimmed' : '',
         alertHighlight ? 'widget-frame-alert' : '',
         isDraggingThis ? 'dragging' : '',
         isResizingThis ? 'widget-frame-resizing' : '',

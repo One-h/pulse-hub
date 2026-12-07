@@ -1,5 +1,6 @@
 import type {
   AcpSessionCardRecord,
+  AcpSessionStatus,
   BusEvent,
   CanvasLayoutItem,
   RenderedBox,
@@ -7,6 +8,18 @@ import type {
 } from '../generated/protocol';
 import type { DesignTokens } from '../theme/tokens';
 import { isActiveVisibleAcpSession } from './acpLineage';
+import {
+  buildLineageLayoutPlan,
+  compareLineageVisualPriority,
+  computeLineageFlowPhaseOffset,
+  computeLineageRevealProgress,
+  LINEAGE_FLOW_CYCLE_MS,
+  sampleLineagePath,
+  traceLineagePathPartial,
+  traceLineageSegments,
+  type LineageEdgeInput,
+  type RoutedLineageEdge,
+} from './acpLineageGeometry';
 import {
   ACP_DRAWER_SESSION_ID,
   computeAcpCardRenderedBox,
@@ -79,6 +92,12 @@ export interface StaticLineageEdge {
   highlighted: boolean;
   /** Smooth 0..1 highlight intensity; defaults to 1 when highlighted is true and 0 otherwise. */
   highlightIntensity?: number;
+  /** Live child ACP session status driving semantic stroke color and running flow overlay. */
+  childStatus?: AcpSessionStatus;
+  /** Timestamp (`performance.now()` ms) when a newly spawned child began its reveal animation. */
+  spawnedAtMs?: number;
+  /** Precomputed 0..1 reveal progress (overrides `spawnedAtMs` when explicitly provided). */
+  revealProgress?: number;
 }
 
 export interface LayoutOverride {
@@ -665,82 +684,456 @@ function strokeBezierPath(ctx: CanvasRenderingContext2D, geom: CubicBezierGeomet
   ctx.stroke();
 }
 
-function drawStaticLineageEdges(
-  ctx: CanvasRenderingContext2D,
-  lineageEdges: readonly StaticLineageEdge[],
-  screenBoxById: ReadonlyMap<string, RenderedBox>,
-  hubOrigin: Point2D,
+export interface ResolvedLineageEdgeStyle {
+  rgb: { r: number; g: number; b: number };
+  strokeAlpha: number;
+  lineWidth: number;
+  glowAlpha: number;
+  glowWidth: number;
+  endpointHaloAlpha: number;
+}
+
+function mixRgb(
+  a: { r: number; g: number; b: number },
+  b: { r: number; g: number; b: number },
+  t: number,
+): { r: number; g: number; b: number } {
+  const k = clamp01(t);
+  return {
+    r: Math.round(a.r + (b.r - a.r) * k),
+    g: Math.round(a.g + (b.g - a.g) * k),
+    b: Math.round(a.b + (b.b - a.b) * k),
+  };
+}
+
+/**
+ * Resolve theme-aware semantic color, opacity, line width, and subtle glow for an ACP lineage edge.
+ */
+export function resolveLineageEdgeStyle(
+  status: AcpSessionStatus,
   tokens: DesignTokens,
-): void {
-  if (lineageEdges.length === 0) {
-    return;
+  highlightIntensity: number,
+  spotlightDimmed = false,
+): ResolvedLineageEdgeStyle {
+  const intensity = clamp01(highlightIntensity);
+  const isLight = tokens.mode === 'light';
+  const accentRgb = parseColorToRgb(tokens.colors.accent);
+  const secondaryRgb = parseColorToRgb(tokens.colors.textSecondary);
+  const warningRgb = parseColorToRgb(tokens.colors.warning);
+  const dangerRgb = parseColorToRgb(tokens.colors.danger);
+
+  let rgb: { r: number; g: number; b: number };
+  let baseAlpha: number;
+  let hiAlpha: number;
+  let baseWidth: number;
+  let hiWidthBoost: number;
+  let baseGlow: number;
+  let hiGlowBoost: number;
+  let endpointHaloAlpha = 0;
+
+  switch (status) {
+    case 'running':
+      rgb = accentRgb;
+      baseAlpha = isLight ? 0.68 : 0.62;
+      hiAlpha = isLight ? 0.96 : 0.94;
+      baseWidth = 1.8;
+      hiWidthBoost = 0.7;
+      baseGlow = 0.12;
+      hiGlowBoost = 0.16;
+      break;
+    case 'waiting':
+      rgb = warningRgb;
+      baseAlpha = isLight ? 0.78 : 0.72;
+      hiAlpha = isLight ? 0.98 : 0.96;
+      baseWidth = 1.85;
+      hiWidthBoost = 0.65;
+      baseGlow = 0.12;
+      hiGlowBoost = 0.16;
+      endpointHaloAlpha = isLight ? 0.28 + 0.14 * intensity : 0.24 + 0.14 * intensity;
+      break;
+    case 'error':
+      rgb = dangerRgb;
+      baseAlpha = isLight ? 0.74 : 0.68;
+      hiAlpha = isLight ? 0.96 : 0.95;
+      baseWidth = 1.8;
+      hiWidthBoost = 0.65;
+      baseGlow = 0.08;
+      hiGlowBoost = 0.16;
+      break;
+    case 'done':
+      rgb = mixRgb(mixRgb(secondaryRgb, accentRgb, 0.35), accentRgb, intensity);
+      baseAlpha = isLight ? 0.36 : 0.32;
+      hiAlpha = isLight ? 0.88 : 0.84;
+      baseWidth = 1.6;
+      hiWidthBoost = 0.75;
+      baseGlow = 0;
+      hiGlowBoost = 0.22;
+      break;
+    case 'idle':
+    default:
+      rgb = mixRgb(mixRgb(secondaryRgb, accentRgb, 0.48), accentRgb, intensity);
+      baseAlpha = isLight ? 0.4 : 0.35;
+      hiAlpha = isLight ? 0.92 : 0.88;
+      baseWidth = 1.65;
+      hiWidthBoost = 0.75;
+      baseGlow = 0;
+      hiGlowBoost = 0.22;
+      break;
   }
 
-  const rgb = parseColorToRgb(tokens.colors.accent);
-  const isLight = tokens.mode === 'light';
-  const baseStrokeAlpha = isLight ? 0.18 : 0.15;
-  const highlightStrokeAlpha = isLight ? 0.76 : 0.68;
+  const dimScale = spotlightDimmed && intensity < 0.05 ? 0.48 : 1;
+  const strokeAlpha = (baseAlpha + (hiAlpha - baseAlpha) * intensity) * dimScale;
+  const glowAlpha = (baseGlow + hiGlowBoost * intensity) * (dimScale < 1 ? 0 : 1);
 
-  // Draw resting edges first so highlighted lineage paths render cleanly above them.
-  const orderedEdges = [...lineageEdges].sort((a, b) => {
-    const ia = clamp01(a.highlightIntensity ?? (a.highlighted ? 1 : 0));
-    const ib = clamp01(b.highlightIntensity ?? (b.highlighted ? 1 : 0));
-    return ia - ib;
-  });
+  return {
+    rgb,
+    strokeAlpha,
+    lineWidth: baseWidth + hiWidthBoost * intensity,
+    glowAlpha,
+    glowWidth: 5.0 + 1.4 * intensity,
+    endpointHaloAlpha: endpointHaloAlpha * dimScale,
+  };
+}
+
+function drawLineageParentPort(
+  ctx: CanvasRenderingContext2D,
+  center: Point2D,
+  style: ResolvedLineageEdgeStyle,
+  tokens: DesignTokens,
+  highlightIntensity: number,
+  revealProgress: number,
+): void {
+  const scale = clamp01(revealProgress / 0.22);
+  if (scale <= 0.01) return;
+
+  const { rgb, strokeAlpha } = style;
+  const outerRadius = (3.6 + 0.75 * highlightIntensity) * scale;
+  const innerRadius = (1.6 + 0.35 * highlightIntensity) * scale;
+
+  ctx.save();
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.arc(center.x, center.y, outerRadius, 0, Math.PI * 2);
+  ctx.fillStyle = tokens.colors.canvasBg;
+  ctx.fill();
+  ctx.strokeStyle = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${Math.min(0.96, strokeAlpha + 0.22).toFixed(3)})`;
+  ctx.lineWidth = 1.45 + 0.3 * highlightIntensity;
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(center.x, center.y, innerRadius, 0, Math.PI * 2);
+  ctx.fillStyle = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${Math.min(0.98, strokeAlpha + 0.32).toFixed(3)})`;
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawLineageChildArrow(
+  ctx: CanvasRenderingContext2D,
+  tip: Point2D,
+  angle: number,
+  style: ResolvedLineageEdgeStyle,
+  highlightIntensity: number,
+  revealProgress: number,
+): void {
+  const arrowScale = clamp01((revealProgress - 0.76) / 0.24);
+  if (arrowScale <= 0.01) return;
+
+  const { rgb, strokeAlpha, endpointHaloAlpha } = style;
+  const tipLen = (6.8 + 1.8 * highlightIntensity) * arrowScale;
+  const spread = 0.5;
+  const notchLen = tipLen * 0.74;
+
+  ctx.save();
+  ctx.setLineDash([]);
+
+  if (endpointHaloAlpha > 0.01) {
+    const haloCenter = {
+      x: tip.x - Math.cos(angle) * (tipLen * 0.45),
+      y: tip.y - Math.sin(angle) * (tipLen * 0.45),
+    };
+    const haloRadius = (7.0 + 1.6 * highlightIntensity) * arrowScale;
+    ctx.beginPath();
+    ctx.arc(haloCenter.x, haloCenter.y, haloRadius, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${endpointHaloAlpha.toFixed(3)})`;
+    ctx.fill();
+  }
+
+  ctx.fillStyle = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${Math.min(0.98, strokeAlpha + 0.22).toFixed(3)})`;
+  ctx.beginPath();
+  ctx.moveTo(tip.x, tip.y);
+  ctx.lineTo(
+    tip.x - Math.cos(angle - spread) * tipLen,
+    tip.y - Math.sin(angle - spread) * tipLen,
+  );
+  ctx.lineTo(tip.x - Math.cos(angle) * notchLen, tip.y - Math.sin(angle) * notchLen);
+  ctx.lineTo(
+    tip.x - Math.cos(angle + spread) * tipLen,
+    tip.y - Math.sin(angle + spread) * tipLen,
+  );
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawRunningLineageFlow(
+  ctx: CanvasRenderingContext2D,
+  edge: RoutedLineageEdge,
+  style: ResolvedLineageEdgeStyle,
+  nowMs: number,
+  isLight: boolean,
+): void {
+  if (edge.path.totalLength < 10 || edge.revealProgress < 0.96) return;
+
+  const phaseOffset = computeLineageFlowPhaseOffset(edge.key);
+  const headU = ((nowMs / LINEAGE_FLOW_CYCLE_MS) + phaseOffset) % 1;
+  const edgeFade = Math.min(1, headU / 0.1, (1 - headU) / 0.1);
+  if (edgeFade <= 0.01) return;
+
+  const { rgb } = style;
+  const tailSpan = Math.min(0.24, Math.max(0.08, 46 / Math.max(46, edge.path.totalLength)));
+  const tailStart = Math.max(0, headU - tailSpan);
+  const steps = 6;
 
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   ctx.setLineDash([]);
 
-  for (const edge of orderedEdges) {
+  let prev = sampleLineagePath(edge.path, tailStart).point;
+  for (let i = 1; i <= steps; i += 1) {
+    const frac = i / steps;
+    const sampleU = tailStart + (headU - tailStart) * frac;
+    const cur = sampleLineagePath(edge.path, sampleU).point;
+    const alpha = (isLight ? 0.65 : 0.72) * frac * frac * edgeFade;
+    ctx.strokeStyle = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${alpha.toFixed(3)})`;
+    ctx.lineWidth = (1.6 + 1.4 * frac) + 0.5 * edge.highlightIntensity;
+    ctx.beginPath();
+    ctx.moveTo(prev.x, prev.y);
+    ctx.lineTo(cur.x, cur.y);
+    ctx.stroke();
+    prev = cur;
+  }
+
+  const head = sampleLineagePath(edge.path, headU).point;
+  const haloRadius = 5.4 + 1.4 * edge.highlightIntensity;
+  ctx.beginPath();
+  ctx.arc(head.x, head.y, haloRadius, 0, Math.PI * 2);
+  ctx.fillStyle = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${((isLight ? 0.24 : 0.3) * edgeFade).toFixed(3)})`;
+  ctx.fill();
+
+  const coreRadius = 2.4 + 0.6 * edge.highlightIntensity;
+  ctx.beginPath();
+  ctx.arc(head.x, head.y, coreRadius, 0, Math.PI * 2);
+  ctx.fillStyle = isLight
+    ? `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${(0.95 * edgeFade).toFixed(3)})`
+    : `rgba(255, 255, 255, ${(0.92 * edgeFade).toFixed(3)})`;
+  ctx.fill();
+
+  ctx.restore();
+}
+
+function drawStaticLineageEdges(
+  ctx: CanvasRenderingContext2D,
+  lineageEdges: readonly StaticLineageEdge[],
+  screenBoxById: ReadonlyMap<string, RenderedBox>,
+  tokens: DesignTokens,
+  nowMs: number,
+  reducedMotion: boolean,
+): void {
+  if (lineageEdges.length === 0) {
+    return;
+  }
+
+  const inputs: LineageEdgeInput[] = [];
+  let spotlightActive = false;
+
+  for (const edge of lineageEdges) {
     const parentBox = screenBoxById.get(edge.parentSessionId);
     const childBox = screenBoxById.get(edge.childSessionId);
     if (!parentBox || !childBox) continue;
 
-    const intensity = clamp01(edge.highlightIntensity ?? (edge.highlighted ? 1 : 0));
-    const geom = computePulseBezierGeometry('widget-to-widget', parentBox, childBox, hubOrigin);
+    const highlightIntensity = clamp01(edge.highlightIntensity ?? (edge.highlighted ? 1 : 0));
+    if (highlightIntensity > 0.05) {
+      spotlightActive = true;
+    }
+    const revealProgress =
+      edge.revealProgress !== undefined
+        ? clamp01(edge.revealProgress)
+        : computeLineageRevealProgress(edge.spawnedAtMs, nowMs, reducedMotion);
 
-    if (intensity > 0.02) {
-      ctx.strokeStyle = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${(0.14 * intensity).toFixed(3)})`;
-      ctx.lineWidth = 4.6 + 1.2 * intensity;
-      strokeBezierPath(ctx, geom);
+    inputs.push({
+      key: edge.key,
+      parentSessionId: edge.parentSessionId,
+      childSessionId: edge.childSessionId,
+      parentBox,
+      childBox,
+      childStatus: edge.childStatus ?? 'idle',
+      highlightIntensity,
+      revealProgress,
+    });
+  }
+
+  if (inputs.length === 0) {
+    return;
+  }
+
+  const plan = buildLineageLayoutPlan(inputs);
+  const isLight = tokens.mode === 'light';
+
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.setLineDash([]);
+
+  // 1. Orthogonal rounded bus groups (draw low-priority groups before highlighted groups)
+  const orderedGroups = [...plan.busGroups].sort(
+    (a, b) => a.maxHighlightIntensity - b.maxHighlightIntensity,
+  );
+
+  for (const group of orderedGroups) {
+    const orderedPieces = [...group.staticPieces].sort((a, b) =>
+      compareLineageVisualPriority(
+        {
+          key: a.winnerEdgeKey,
+          childStatus: a.childStatus,
+          highlightIntensity: a.highlightIntensity,
+        },
+        {
+          key: b.winnerEdgeKey,
+          childStatus: b.childStatus,
+          highlightIntensity: b.highlightIntensity,
+        },
+      ),
+    );
+
+    // 1a. Soft glow layer underneath main bus strokes
+    for (const piece of orderedPieces) {
+      const style = resolveLineageEdgeStyle(
+        piece.childStatus,
+        tokens,
+        piece.highlightIntensity,
+        spotlightActive,
+      );
+      if (style.glowAlpha <= 0.005) continue;
+      if (traceLineageSegments(ctx, piece.segments)) {
+        ctx.strokeStyle = `rgba(${style.rgb.r}, ${style.rgb.g}, ${style.rgb.b}, ${style.glowAlpha.toFixed(3)})`;
+        ctx.lineWidth = style.glowWidth;
+        ctx.stroke();
+      }
     }
 
-    const strokeAlpha = baseStrokeAlpha + (highlightStrokeAlpha - baseStrokeAlpha) * intensity;
-    ctx.strokeStyle = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${strokeAlpha.toFixed(3)})`;
-    ctx.fillStyle = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${Math.min(0.88, strokeAlpha + 0.1).toFixed(3)})`;
-    ctx.lineWidth = 1.35 + 0.85 * intensity;
-    strokeBezierPath(ctx, geom);
-
-    // Subtle endpoint anchor dots flush against renderedBox
-    const dotRadius = 2.0 + 1.1 * intensity;
-    ctx.beginPath();
-    ctx.arc(geom.start.x, geom.start.y, dotRadius, 0, Math.PI * 2);
-    ctx.fill();
-
-    if (intensity > 0.05) {
-      const tail = evaluateCubicBezier(geom, 0.96);
-      const angle = Math.atan2(geom.end.y - tail.y, geom.end.x - tail.x);
-      const tipLen = 6.5;
-      const spread = 0.48;
-      ctx.beginPath();
-      ctx.moveTo(geom.end.x, geom.end.y);
-      ctx.lineTo(
-        geom.end.x - Math.cos(angle - spread) * tipLen,
-        geom.end.y - Math.sin(angle - spread) * tipLen,
+    // 1b. Crisp static bus strokes (zero alpha-stacking on shared trunk)
+    for (const piece of orderedPieces) {
+      const style = resolveLineageEdgeStyle(
+        piece.childStatus,
+        tokens,
+        piece.highlightIntensity,
+        spotlightActive,
       );
-      ctx.lineTo(
-        geom.end.x - Math.cos(angle + spread) * tipLen,
-        geom.end.y - Math.sin(angle + spread) * tipLen,
-      );
-      ctx.closePath();
-      ctx.fill();
-    } else {
-      ctx.beginPath();
-      ctx.arc(geom.end.x, geom.end.y, dotRadius, 0, Math.PI * 2);
-      ctx.fill();
+      if (traceLineageSegments(ctx, piece.segments)) {
+        ctx.strokeStyle = `rgba(${style.rgb.r}, ${style.rgb.g}, ${style.rgb.b}, ${style.strokeAlpha.toFixed(3)})`;
+        ctx.lineWidth = style.lineWidth;
+        ctx.stroke();
+      }
     }
+
+    // 1c. Mid-spawn growing edges (progress 0 -> 1 along orthogonal smooth-step path)
+    for (const edge of group.edges) {
+      if (edge.revealProgress >= 0.999 || edge.revealProgress <= 0.001) continue;
+      const style = resolveLineageEdgeStyle(
+        edge.childStatus,
+        tokens,
+        edge.highlightIntensity,
+        spotlightActive,
+      );
+      if (style.glowAlpha > 0.005 && traceLineagePathPartial(ctx, edge.path, edge.revealProgress)) {
+        ctx.strokeStyle = `rgba(${style.rgb.r}, ${style.rgb.g}, ${style.rgb.b}, ${style.glowAlpha.toFixed(3)})`;
+        ctx.lineWidth = style.glowWidth;
+        ctx.stroke();
+      }
+      if (traceLineagePathPartial(ctx, edge.path, edge.revealProgress)) {
+        ctx.strokeStyle = `rgba(${style.rgb.r}, ${style.rgb.g}, ${style.rgb.b}, ${style.strokeAlpha.toFixed(3)})`;
+        ctx.lineWidth = style.lineWidth;
+        ctx.stroke();
+      }
+    }
+
+    // 1d. Parent output port dot (single unified port per parent+direction bus)
+    const portStyle = resolveLineageEdgeStyle(
+      group.topPriorityStatus,
+      tokens,
+      group.maxHighlightIntensity,
+      spotlightActive,
+    );
+    drawLineageParentPort(
+      ctx,
+      group.parentPort,
+      portStyle,
+      tokens,
+      group.maxHighlightIntensity,
+      group.maxRevealProgress,
+    );
+
+    // 1e. Child directional arrowheads + running flow comet
+    for (const edge of group.edges) {
+      const style = resolveLineageEdgeStyle(
+        edge.childStatus,
+        tokens,
+        edge.highlightIntensity,
+        spotlightActive,
+      );
+      if (!reducedMotion && edge.childStatus === 'running') {
+        drawRunningLineageFlow(ctx, edge, style, nowMs, isLight);
+      }
+      drawLineageChildArrow(
+        ctx,
+        edge.childAnchor,
+        edge.endAngle,
+        style,
+        edge.highlightIntensity,
+        edge.revealProgress,
+      );
+    }
+  }
+
+  // 2. Graceful fallback Bezier edges (overlapping or tight-contact cards without channel gap)
+  const orderedFallbacks = [...plan.fallbackEdges].sort(compareLineageVisualPriority);
+  for (const edge of orderedFallbacks) {
+    const style = resolveLineageEdgeStyle(
+      edge.childStatus,
+      tokens,
+      edge.highlightIntensity,
+      spotlightActive,
+    );
+    if (style.glowAlpha > 0.005 && traceLineagePathPartial(ctx, edge.path, edge.revealProgress)) {
+      ctx.strokeStyle = `rgba(${style.rgb.r}, ${style.rgb.g}, ${style.rgb.b}, ${style.glowAlpha.toFixed(3)})`;
+      ctx.lineWidth = style.glowWidth;
+      ctx.stroke();
+    }
+    if (traceLineagePathPartial(ctx, edge.path, edge.revealProgress)) {
+      ctx.strokeStyle = `rgba(${style.rgb.r}, ${style.rgb.g}, ${style.rgb.b}, ${style.strokeAlpha.toFixed(3)})`;
+      ctx.lineWidth = style.lineWidth;
+      ctx.stroke();
+    }
+    drawLineageParentPort(
+      ctx,
+      edge.parentPort,
+      style,
+      tokens,
+      edge.highlightIntensity,
+      edge.revealProgress,
+    );
+    if (!reducedMotion && edge.childStatus === 'running') {
+      drawRunningLineageFlow(ctx, edge, style, nowMs, isLight);
+    }
+    drawLineageChildArrow(
+      ctx,
+      edge.childAnchor,
+      edge.endAngle,
+      style,
+      edge.highlightIntensity,
+      edge.revealProgress,
+    );
   }
 
   ctx.restore();
@@ -815,8 +1208,8 @@ export function renderPulseTopologyCanvas(params: RenderPulseCanvasParams): void
   const isLight = tokens.mode === 'light';
   const lightBoost = isLight ? 1.25 : 1;
 
-  // 0. Subtle parent-child ACP lineage Bezier curves (smoothly highlighted on family hover/select)
-  drawStaticLineageEdges(ctx, lineageEdges, screenBoxById, hubOrigin, tokens);
+  // 0. Orthogonal rounded-corner parent-child ACP lineage tree with status semantics & flow
+  drawStaticLineageEdges(ctx, lineageEdges, screenBoxById, tokens, nowMs, reducedMotion);
 
   // 1. Optional ultra-faint static topology lines on card hover
   if (hoverEdges.length > 0) {

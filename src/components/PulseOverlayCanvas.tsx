@@ -3,6 +3,12 @@ import {
   deriveAcpLineageGraph,
   resolveHighlightedLineage,
 } from '../canvas-runtime/acpLineage';
+import {
+  computeLineageRevealProgress,
+  LINEAGE_FLOW_FRAME_INTERVAL_MS,
+  LINEAGE_SPAWN_REVEAL_MS,
+} from '../canvas-runtime/acpLineageGeometry';
+import type { AcpSessionRuntimeState } from '../canvas-runtime/acpSessionTimeline';
 import type { PinnedSafeInsets } from '../canvas-runtime/pinnedLayout';
 import {
   collectVisibleAcpNodes,
@@ -51,6 +57,11 @@ export interface PulseOverlayCanvasHandle {
   setHoveredWidgetId: (widgetId: string | null) => void;
 }
 
+interface FrameScheduleNeed {
+  highFreq: boolean;
+  runningFlow: boolean;
+}
+
 interface PulseOverlayCanvasProps {
   rootRef: React.RefObject<HTMLDivElement | null>;
   cardFrameRefs?: React.RefObject<Map<string, HTMLDivElement>>;
@@ -58,6 +69,8 @@ interface PulseOverlayCanvasProps {
   bundles: WidgetBundleDto[];
   visibleBundles: Array<WidgetBundleDto & { layout: CanvasLayoutItem }>;
   visibleAcpSessions?: AcpSessionCardRecord[];
+  acpRuntimeById?: Record<string, AcpSessionRuntimeState>;
+  lineageSpawnedAtByKey?: ReadonlyMap<string, number>;
   selectedCardIds?: ReadonlySet<string>;
   viewport: ViewportState;
   viewportAnimating?: boolean;
@@ -111,6 +124,8 @@ export const PulseOverlayCanvas = React.forwardRef<
       bundles,
       visibleBundles,
       visibleAcpSessions = [],
+      acpRuntimeById,
+      lineageSpawnedAtByKey,
       selectedCardIds,
       viewport,
       viewportAnimating = false,
@@ -147,6 +162,14 @@ export const PulseOverlayCanvas = React.forwardRef<
     visibleBundlesRef.current = visibleBundles;
     const visibleAcpSessionsRef = useRef(visibleAcpSessions);
     visibleAcpSessionsRef.current = visibleAcpSessions;
+    const acpRuntimeByIdRef = useRef<Record<string, AcpSessionRuntimeState> | undefined>(
+      acpRuntimeById,
+    );
+    acpRuntimeByIdRef.current = acpRuntimeById;
+    const lineageSpawnedAtByKeyRef = useRef<ReadonlyMap<string, number> | undefined>(
+      lineageSpawnedAtByKey,
+    );
+    lineageSpawnedAtByKeyRef.current = lineageSpawnedAtByKey;
     const selectedCardIdsRef = useRef<ReadonlySet<string>>(selectedCardIds ?? new Set());
     selectedCardIdsRef.current = selectedCardIds ?? new Set();
     const tokensRef = useRef(tokens);
@@ -172,6 +195,7 @@ export const PulseOverlayCanvas = React.forwardRef<
     const hadLineageEdgesRef = useRef<boolean>(false);
     const pulseCoalescerRef = useRef<PulseBurstCoalescer>(new PulseBurstCoalescer());
     const pulseRafRef = useRef<number>(0);
+    const flowThrottleTimerRef = useRef<number | null>(null);
     const reducedMotionClearTimerRef = useRef<number | null>(null);
     const reducedMotionTimersRef = useRef<Map<string, number>>(new Map());
     const reducedMotionArrivingRef = useRef<Map<string, string>>(new Map());
@@ -232,11 +256,11 @@ export const PulseOverlayCanvas = React.forwardRef<
     }, []);
 
     const drawTopologyFrame = useCallback(
-      (nowMs: number): boolean => {
+      (nowMs: number): FrameScheduleNeed => {
         const canvas = bgCanvasRef.current;
-        if (!canvas) return false;
+        if (!canvas) return { highFreq: false, runningFlow: false };
         const ctx = canvas.getContext('2d');
-        if (!ctx) return false;
+        if (!ctx) return { highFreq: false, runningFlow: false };
 
         const rect = canvas.getBoundingClientRect();
         const cssW = rect.width > 0 ? rect.width : window.innerWidth;
@@ -252,7 +276,7 @@ export const PulseOverlayCanvas = React.forwardRef<
           ctx.setTransform(backing.dpr, 0, 0, backing.dpr, 0, 0);
           ctx.clearRect(0, 0, backing.cssWidth, backing.cssHeight);
           syncArrivingWidgets(new Map());
-          return false;
+          return { highFreq: false, runningFlow: false };
         }
 
         const livePulses = activePulsesRef.current.filter(
@@ -267,10 +291,15 @@ export const PulseOverlayCanvas = React.forwardRef<
             ? deriveStaticHoverEdges(hoveredId, visibleNodes)
             : [];
 
-        const lineageGraph = deriveAcpLineageGraph(
-          visibleAcpSessionsRef.current,
-          activeCanvasIdRef.current,
-        );
+        const visibleSessions = visibleAcpSessionsRef.current;
+        const sessionById = new Map<string, AcpSessionCardRecord>();
+        for (const session of visibleSessions) {
+          sessionById.set(session.sessionId, session);
+        }
+        const runtimeMap = acpRuntimeByIdRef.current;
+        const spawnedMap = lineageSpawnedAtByKeyRef.current;
+
+        const lineageGraph = deriveAcpLineageGraph(visibleSessions, activeCanvasIdRef.current);
         const focusIds: string[] = [];
         if (hoveredId) {
           focusIds.push(hoveredId);
@@ -287,6 +316,8 @@ export const PulseOverlayCanvas = React.forwardRef<
 
         const activeEdgeKeys = new Set<string>();
         let hasTransitioningHighlight = false;
+        let hasActiveSpawnReveal = false;
+        let hasRunningLineageEdge = false;
         const lineageEdges: StaticLineageEdge[] = lineageGraph.edges.map((edge) => {
           activeEdgeKeys.add(edge.key);
           const desired = targetHighlightedEdgeKeys.has(edge.key) ? 1 : 0;
@@ -322,12 +353,34 @@ export const PulseOverlayCanvas = React.forwardRef<
             entry.current = entry.target;
           }
 
+          const childStatus =
+            runtimeMap?.[edge.childSessionId]?.status ??
+            sessionById.get(edge.childSessionId)?.status ??
+            'idle';
+          if (childStatus === 'running') {
+            hasRunningLineageEdge = true;
+          }
+
+          const spawnedAtMs = spawnedMap?.get(edge.key);
+          const revealProgress = computeLineageRevealProgress(
+            spawnedAtMs,
+            nowMs,
+            prefersReducedMotionRef.current,
+            LINEAGE_SPAWN_REVEAL_MS,
+          );
+          if (!prefersReducedMotionRef.current && revealProgress < 0.999) {
+            hasActiveSpawnReveal = true;
+          }
+
           return {
             key: edge.key,
             parentSessionId: edge.parentSessionId,
             childSessionId: edge.childSessionId,
             highlighted: desired > 0.5,
             highlightIntensity: entry.current,
+            childStatus,
+            spawnedAtMs,
+            revealProgress,
           };
         });
 
@@ -423,7 +476,18 @@ export const PulseOverlayCanvas = React.forwardRef<
           lineageEdges.length > 0 &&
           viewportAnimatingRef.current &&
           nowMs - viewportAnimStartedAtRef.current < MAX_VIEWPORT_TRACK_MS;
-        return livePulses.length > 0 || hasTransitioningHighlight || trackingViewport;
+        return {
+          highFreq:
+            livePulses.length > 0 ||
+            hasTransitioningHighlight ||
+            hasActiveSpawnReveal ||
+            trackingViewport,
+          runningFlow:
+            !prefersReducedMotionRef.current &&
+            !windowHiddenRef.current &&
+            pulseTopologyEnabledRef.current &&
+            hasRunningLineageEdge,
+        };
       },
       [cardFrameRefs, getVisibleNodesWithOverrides, rootRef, syncArrivingWidgets],
     );
@@ -432,6 +496,10 @@ export const PulseOverlayCanvas = React.forwardRef<
       if (pulseRafRef.current !== 0) {
         window.cancelAnimationFrame(pulseRafRef.current);
         pulseRafRef.current = 0;
+      }
+      if (flowThrottleTimerRef.current !== null) {
+        window.clearTimeout(flowThrottleTimerRef.current);
+        flowThrottleTimerRef.current = null;
       }
       if (reducedMotionClearTimerRef.current !== null) {
         window.clearTimeout(reducedMotionClearTimerRef.current);
@@ -445,6 +513,112 @@ export const PulseOverlayCanvas = React.forwardRef<
       syncArrivingWidgets(new Map());
     }, [syncArrivingWidgets]);
 
+    const scheduleAnimationNeed = useCallback(
+      (need: FrameScheduleNeed) => {
+        if (windowHiddenRef.current || !pulseTopologyEnabledRef.current) {
+          stopPulseAnimations();
+          activePulsesRef.current = [];
+          drawTopologyFrame(performance.now());
+          return;
+        }
+
+        if (prefersReducedMotionRef.current) {
+          if (pulseRafRef.current !== 0) {
+            window.cancelAnimationFrame(pulseRafRef.current);
+            pulseRafRef.current = 0;
+          }
+          if (flowThrottleTimerRef.current !== null) {
+            window.clearTimeout(flowThrottleTimerRef.current);
+            flowThrottleTimerRef.current = null;
+          }
+          if (reducedMotionClearTimerRef.current !== null) {
+            window.clearTimeout(reducedMotionClearTimerRef.current);
+            reducedMotionClearTimerRef.current = null;
+          }
+          if (need.highFreq) {
+            reducedMotionClearTimerRef.current = window.setTimeout(() => {
+              reducedMotionClearTimerRef.current = null;
+              drawTopologyFrame(performance.now());
+            }, REDUCED_MOTION_PULSE_DURATION_MS + 16);
+          }
+          return;
+        }
+
+        if (!need.highFreq && !need.runningFlow) {
+          if (flowThrottleTimerRef.current !== null) {
+            window.clearTimeout(flowThrottleTimerRef.current);
+            flowThrottleTimerRef.current = null;
+          }
+          if (pulseRafRef.current !== 0) {
+            window.cancelAnimationFrame(pulseRafRef.current);
+            pulseRafRef.current = 0;
+          }
+          return;
+        }
+
+        const step = (now: number) => {
+          pulseRafRef.current = 0;
+          if (
+            windowHiddenRef.current ||
+            !pulseTopologyEnabledRef.current ||
+            prefersReducedMotionRef.current
+          ) {
+            if (flowThrottleTimerRef.current !== null) {
+              window.clearTimeout(flowThrottleTimerRef.current);
+              flowThrottleTimerRef.current = null;
+            }
+            drawTopologyFrame(now);
+            return;
+          }
+          const nextNeed = drawTopologyFrame(now);
+          if (nextNeed.highFreq) {
+            if (flowThrottleTimerRef.current !== null) {
+              window.clearTimeout(flowThrottleTimerRef.current);
+              flowThrottleTimerRef.current = null;
+            }
+            pulseRafRef.current = window.requestAnimationFrame(step);
+          } else if (nextNeed.runningFlow) {
+            if (flowThrottleTimerRef.current === null) {
+              flowThrottleTimerRef.current = window.setTimeout(() => {
+                flowThrottleTimerRef.current = null;
+                if (
+                  pulseRafRef.current === 0 &&
+                  !windowHiddenRef.current &&
+                  pulseTopologyEnabledRef.current &&
+                  !prefersReducedMotionRef.current
+                ) {
+                  pulseRafRef.current = window.requestAnimationFrame(step);
+                }
+              }, LINEAGE_FLOW_FRAME_INTERVAL_MS);
+            }
+          }
+        };
+
+        if (need.highFreq) {
+          if (flowThrottleTimerRef.current !== null) {
+            window.clearTimeout(flowThrottleTimerRef.current);
+            flowThrottleTimerRef.current = null;
+          }
+          if (pulseRafRef.current === 0) {
+            pulseRafRef.current = window.requestAnimationFrame(step);
+          }
+        } else if (need.runningFlow && pulseRafRef.current === 0 && flowThrottleTimerRef.current === null) {
+          flowThrottleTimerRef.current = window.setTimeout(() => {
+            flowThrottleTimerRef.current = null;
+            if (
+              pulseRafRef.current === 0 &&
+              !windowHiddenRef.current &&
+              pulseTopologyEnabledRef.current &&
+              !prefersReducedMotionRef.current
+            ) {
+              pulseRafRef.current = window.requestAnimationFrame(step);
+            }
+          }, LINEAGE_FLOW_FRAME_INTERVAL_MS);
+        }
+      },
+      [drawTopologyFrame, stopPulseAnimations],
+    );
+
     const startPulseLoopIfNeeded = useCallback(() => {
       if (windowHiddenRef.current || !pulseTopologyEnabledRef.current) {
         stopPulseAnimations();
@@ -454,46 +628,13 @@ export const PulseOverlayCanvas = React.forwardRef<
       }
 
       if (prefersReducedMotionRef.current) {
-        if (pulseRafRef.current !== 0) {
-          window.cancelAnimationFrame(pulseRafRef.current);
-          pulseRafRef.current = 0;
-        }
-        const hasLive = drawTopologyFrame(performance.now());
-        if (reducedMotionClearTimerRef.current !== null) {
-          window.clearTimeout(reducedMotionClearTimerRef.current);
-          reducedMotionClearTimerRef.current = null;
-        }
-        if (hasLive) {
-          reducedMotionClearTimerRef.current = window.setTimeout(() => {
-            reducedMotionClearTimerRef.current = null;
-            drawTopologyFrame(performance.now());
-          }, REDUCED_MOTION_PULSE_DURATION_MS + 16);
-        }
+        const need = drawTopologyFrame(performance.now());
+        scheduleAnimationNeed(need);
         return;
       }
 
-      if (pulseRafRef.current !== 0) return;
-
-      const step = (now: number) => {
-        if (
-          windowHiddenRef.current ||
-          !pulseTopologyEnabledRef.current ||
-          prefersReducedMotionRef.current
-        ) {
-          pulseRafRef.current = 0;
-          drawTopologyFrame(now);
-          return;
-        }
-        const hasMore = drawTopologyFrame(now);
-        if (hasMore) {
-          pulseRafRef.current = window.requestAnimationFrame(step);
-        } else {
-          pulseRafRef.current = 0;
-        }
-      };
-
-      pulseRafRef.current = window.requestAnimationFrame(step);
-    }, [drawTopologyFrame, stopPulseAnimations]);
+      scheduleAnimationNeed({ highFreq: true, runningFlow: false });
+    }, [drawTopologyFrame, scheduleAnimationNeed, stopPulseAnimations]);
 
     useImperativeHandle(
       ref,
@@ -512,14 +653,12 @@ export const PulseOverlayCanvas = React.forwardRef<
             return;
           }
           if (pulseRafRef.current === 0) {
-            const hasMore = drawTopologyFrame(performance.now());
-            if (hasMore) {
-              startPulseLoopIfNeeded();
-            }
+            const need = drawTopologyFrame(performance.now());
+            scheduleAnimationNeed(need);
           }
         },
       }),
-      [drawTopologyFrame, startPulseLoopIfNeeded],
+      [drawTopologyFrame, scheduleAnimationNeed],
     );
 
     // Clear active pulse trails when switching canvases
@@ -752,7 +891,7 @@ export const PulseOverlayCanvas = React.forwardRef<
       triggerPulseCandidates([], null);
     }, [pulseTopologyEnabled, triggerPulseCandidates, visibleAcpSessions, visibleBundles, windowHidden]);
 
-    // Keep persistent lineage curves & hover/selected guides aligned during pan/zoom/drag/resize/theme/selection
+    // Keep persistent lineage trees & hover/selected guides aligned during pan/zoom/drag/resize/theme/status/spawn
     useEffect(() => {
       if (viewportAnimating) {
         viewportAnimStartedAtRef.current = performance.now();
@@ -769,21 +908,31 @@ export const PulseOverlayCanvas = React.forwardRef<
       if (!hasActiveContent) {
         return;
       }
+      if (windowHidden || !pulseTopologyEnabled) {
+        stopPulseAnimations();
+        drawTopologyFrame(performance.now());
+        return;
+      }
       if (pulseRafRef.current === 0) {
-        const hasMore = drawTopologyFrame(performance.now());
-        if (hasMore && !prefersReducedMotion && !windowHidden && pulseTopologyEnabled) {
-          startPulseLoopIfNeeded();
+        if (flowThrottleTimerRef.current !== null) {
+          window.clearTimeout(flowThrottleTimerRef.current);
+          flowThrottleTimerRef.current = null;
         }
+        const need = drawTopologyFrame(performance.now());
+        scheduleAnimationNeed(need);
       }
     }, [
+      acpRuntimeById,
       activeCanvasId,
       dragPreview,
       drawTopologyFrame,
+      lineageSpawnedAtByKey,
       prefersReducedMotion,
       pulseTopologyEnabled,
       resizingPreview,
+      scheduleAnimationNeed,
       selectedCardIds,
-      startPulseLoopIfNeeded,
+      stopPulseAnimations,
       tokens,
       viewport,
       viewportAnimating,
