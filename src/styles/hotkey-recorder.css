@@ -1,0 +1,59 @@
+/* Hotkey recording input highlight, active cancel button & live modifier feedback */
+
+.settings-section-box input.hotkey-input-recording {
+  border-color: var(--ph-accent);
+  background: color-mix(in srgb, var(--ph-accent) 10%, var(--ph-canvas-bg));
+  color: var(--ph-accent);
+  font-family: var(--ph-font-mono);
+  font-weight: 500;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ph-accent) 26%, transparent);
+  caret-color: transparent;
+}
+
+.hotkey-record-btn-active {
+  border-color: color-mix(in srgb, var(--ph-accent) 55%, var(--ph-border));
+  background: var(--ph-accent-soft);
+  color: var(--ph-text-primary);
+}
+
+.hotkey-record-btn-active:hover:not(:disabled) {
+  border-color: var(--ph-accent);
+  background: color-mix(in srgb, var(--ph-accent) 24%, transparent);
+  color: var(--ph-text-primary);
+}
+
+.hotkey-recording-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--ph-text-xs);
+  color: var(--ph-accent);
+  line-height: 1.4;
+}
+
+.hotkey-recording-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--ph-accent);
+  flex-shrink: 0;
+  animation: ph-hotkey-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes ph-hotkey-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.35;
+    transform: scale(0.8);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hotkey-recording-dot {
+    animation: none;
+  }
+}

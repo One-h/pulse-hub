@@ -342,6 +342,7 @@ export const enUS: LocaleDictionary = {
     enableGlobalHotkeyTitle: 'Enable Global Shortcut',
     currentConfigPrefix: 'Active shortcut: ',
     recordingPlaceholder: 'Press key combination (e.g. Alt+Space)…',
+    recordingHint: 'Recording · Press combo, Esc to cancel, Backspace to clear',
     hotkeyPlaceholder: 'e.g. ⌘⇧P or Alt+Space',
     hotkeyInputAria: 'Global shortcut input',
     hotkeyErrorSummary: 'Failed to set shortcut',

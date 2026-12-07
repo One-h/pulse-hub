@@ -80,6 +80,7 @@ fn main() {
             commands::get_runtime_info,
             commands::get_desktop_state,
             commands::update_desktop_settings,
+            commands::set_hotkey_recording_mode,
             commands::toggle_window_visibility,
             commands::summon_edge,
             commands::resize_edge_drawer,

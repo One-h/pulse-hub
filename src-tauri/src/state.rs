@@ -304,6 +304,7 @@ pub struct AppContext {
     pub widgets_dir: PathBuf,
     pub export_dir: PathBuf,
     pub quitting: Arc<AtomicBool>,
+    pub hotkey_recording_mode: Arc<AtomicBool>,
     pub hotkey_status: Arc<StdMutex<HotkeyRuntimeStatus>>,
     pub edge_hotkey_statuses: Arc<StdMutex<EdgeHotkeysStatus>>,
     pub presentation: Arc<StdMutex<WindowPresentationState>>,

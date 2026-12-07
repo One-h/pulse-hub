@@ -287,6 +287,7 @@ pub fn init_app_context() -> AppContext {
         widgets_dir,
         export_dir,
         quitting: Arc::new(AtomicBool::new(false)),
+        hotkey_recording_mode: Arc::new(AtomicBool::new(false)),
         hotkey_status,
         edge_hotkey_statuses,
         presentation,

@@ -379,6 +379,27 @@ export function isMacPlatform(platformHint?: string): boolean {
   return false;
 }
 
+const DISPLAY_SYMBOL_MAP: Record<string, string> = {
+  backquote: '`',
+  minus: '-',
+  equal: '=',
+  bracketleft: '[',
+  bracketright: ']',
+  backslash: '\\',
+  semicolon: ';',
+  quote: "'",
+  comma: ',',
+  period: '.',
+  slash: '/',
+  numpadadd: 'Num+',
+  numpadsubtract: 'Num-',
+  numpadmultiply: 'Num*',
+  numpaddivide: 'Num/',
+  numpaddecimal: 'Num.',
+  numpadenter: 'NumEnter',
+  numpadequal: 'Num=',
+};
+
 export function formatHotkeyDisplay(shortcut: string, platformHint?: string): string {
   const mac = isMacPlatform(platformHint);
   return shortcut
@@ -405,28 +426,216 @@ export function formatHotkeyDisplay(shortcut: string, platformHint?: string): st
       if (lower === 'arrowright' || lower === 'right') return '→';
       if (lower === 'arrowup' || lower === 'up') return '↑';
       if (lower === 'arrowdown' || lower === 'down') return '↓';
+      if (lower in DISPLAY_SYMBOL_MAP) return DISPLAY_SYMBOL_MAP[lower];
+      if (/^numpad([0-9])$/.test(lower)) return `Num${lower.slice(6)}`;
       return clean;
     })
     .join(mac ? '' : '+');
 }
 
-const MODIFIER_KEYS = new Set(['Control', 'Shift', 'Alt', 'Meta', 'OS']);
-
-export function keyboardEventToHotkey(e: {
+export interface HotkeyKeyboardEventLike {
   key: string;
   code?: string;
   ctrlKey: boolean;
   metaKey: boolean;
   altKey: boolean;
   shiftKey: boolean;
-}): string | null {
-  if (MODIFIER_KEYS.has(e.key)) {
+}
+
+const MODIFIER_KEYS = new Set([
+  'Control',
+  'Shift',
+  'Alt',
+  'Meta',
+  'OS',
+  'AltGraph',
+  'Super',
+  'Hyper',
+  'CapsLock',
+  'NumLock',
+  'ScrollLock',
+  'Fn',
+  'FnLock',
+  'Symbol',
+  'SymbolLock',
+]);
+
+const MODIFIER_CODES = new Set([
+  'ControlLeft',
+  'ControlRight',
+  'ShiftLeft',
+  'ShiftRight',
+  'AltLeft',
+  'AltRight',
+  'MetaLeft',
+  'MetaRight',
+  'OSLeft',
+  'OSRight',
+  'CapsLock',
+  'NumLock',
+  'ScrollLock',
+  'Fn',
+  'FnLock',
+]);
+
+const IGNORED_KEYS = new Set(['', 'Dead', 'Unidentified', 'Process', 'Compose']);
+
+const CODE_TO_HOTKEY_KEY: Record<string, string> = {
+  Space: 'Space',
+  Tab: 'Tab',
+  Enter: 'Enter',
+  Backspace: 'Backspace',
+  Delete: 'Delete',
+  Escape: 'Escape',
+  Insert: 'Insert',
+  Home: 'Home',
+  End: 'End',
+  PageUp: 'PageUp',
+  PageDown: 'PageDown',
+  ArrowUp: 'ArrowUp',
+  ArrowDown: 'ArrowDown',
+  ArrowLeft: 'ArrowLeft',
+  ArrowRight: 'ArrowRight',
+  Backquote: 'Backquote',
+  Minus: 'Minus',
+  Equal: 'Equal',
+  BracketLeft: 'BracketLeft',
+  BracketRight: 'BracketRight',
+  Backslash: 'Backslash',
+  Semicolon: 'Semicolon',
+  Quote: 'Quote',
+  Comma: 'Comma',
+  Period: 'Period',
+  Slash: 'Slash',
+  NumpadAdd: 'NumpadAdd',
+  NumpadSubtract: 'NumpadSubtract',
+  NumpadMultiply: 'NumpadMultiply',
+  NumpadDivide: 'NumpadDivide',
+  NumpadDecimal: 'NumpadDecimal',
+  NumpadEnter: 'NumpadEnter',
+  NumpadEqual: 'NumpadEqual',
+};
+
+const KEY_TO_HOTKEY_KEY: Record<string, string> = {
+  ' ': 'Space',
+  Spacebar: 'Space',
+  Space: 'Space',
+  Tab: 'Tab',
+  Enter: 'Enter',
+  Backspace: 'Backspace',
+  Delete: 'Delete',
+  Escape: 'Escape',
+  Esc: 'Escape',
+  Insert: 'Insert',
+  Home: 'Home',
+  End: 'End',
+  PageUp: 'PageUp',
+  PageDown: 'PageDown',
+  ArrowUp: 'ArrowUp',
+  ArrowDown: 'ArrowDown',
+  ArrowLeft: 'ArrowLeft',
+  ArrowRight: 'ArrowRight',
+  '`': 'Backquote',
+  '~': 'Backquote',
+  '-': 'Minus',
+  _: 'Minus',
+  '=': 'Equal',
+  '+': 'Equal',
+  '[': 'BracketLeft',
+  '{': 'BracketLeft',
+  ']': 'BracketRight',
+  '}': 'BracketRight',
+  '\\': 'Backslash',
+  '|': 'Backslash',
+  ';': 'Semicolon',
+  ':': 'Semicolon',
+  "'": 'Quote',
+  '"': 'Quote',
+  ',': 'Comma',
+  '<': 'Comma',
+  '.': 'Period',
+  '>': 'Period',
+  '/': 'Slash',
+  '?': 'Slash',
+};
+
+function resolveMainKeyFromCode(code?: string): string | null {
+  if (!code) return null;
+  if (/^Key([A-Z])$/.test(code)) {
+    return code.slice(3);
+  }
+  if (/^Digit([0-9])$/.test(code)) {
+    return code.slice(5);
+  }
+  if (/^Numpad([0-9])$/.test(code)) {
+    return code;
+  }
+  if (/^F([1-9]|1\d|2[0-4])$/.test(code)) {
+    return code;
+  }
+  return CODE_TO_HOTKEY_KEY[code] ?? null;
+}
+
+function resolveMainKeyFromKey(key: string): string | null {
+  if (IGNORED_KEYS.has(key)) {
+    return null;
+  }
+  if (key in KEY_TO_HOTKEY_KEY) {
+    return KEY_TO_HOTKEY_KEY[key];
+  }
+  if (key.length === 1 && /^[a-z0-9]$/i.test(key)) {
+    return key.toUpperCase();
+  }
+  if (/^F([1-9]|1\d|2[0-4])$/i.test(key)) {
+    return key.toUpperCase();
+  }
+  return null;
+}
+
+export function formatHeldModifiers(
+  e: Pick<HotkeyKeyboardEventLike, 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>,
+  platformHint?: string,
+): string | null {
+  const mac = isMacPlatform(platformHint);
+  const tokens: string[] = [];
+  if (mac) {
+    if (e.metaKey) tokens.push('⌘');
+    if (e.ctrlKey) tokens.push('⌃');
+    if (e.altKey) tokens.push('⌥');
+    if (e.shiftKey) tokens.push('⇧');
+  } else {
+    if (e.ctrlKey) tokens.push('Ctrl');
+    if (e.metaKey) tokens.push('Win');
+    if (e.altKey) tokens.push('Alt');
+    if (e.shiftKey) tokens.push('Shift');
+  }
+  return tokens.length > 0 ? `${tokens.join(' + ')} + …` : null;
+}
+
+export function keyboardEventToHotkey(
+  e: HotkeyKeyboardEventLike,
+  platformHint?: string,
+): string | null {
+  if ((e.code && MODIFIER_CODES.has(e.code)) || MODIFIER_KEYS.has(e.key)) {
     return null;
   }
 
+  const mac = isMacPlatform(platformHint);
   const parts: string[] = [];
-  if (e.metaKey || e.ctrlKey) {
-    parts.push('CommandOrControl');
+  if (mac) {
+    if (e.metaKey) {
+      parts.push('CommandOrControl');
+    }
+    if (e.ctrlKey) {
+      parts.push('Control');
+    }
+  } else {
+    if (e.ctrlKey) {
+      parts.push('CommandOrControl');
+    }
+    if (e.metaKey) {
+      parts.push('Super');
+    }
   }
   if (e.altKey) {
     parts.push('Alt');
@@ -435,24 +644,16 @@ export function keyboardEventToHotkey(e: {
     parts.push('Shift');
   }
 
-  let mainKey = e.key;
-  if (e.code === 'Space' || e.key === ' ') {
-    mainKey = 'Space';
-  } else if (e.code && /^Key([A-Z])$/.test(e.code)) {
-    mainKey = e.code.slice(3);
-  } else if (e.code && /^Digit([0-9])$/.test(e.code)) {
-    mainKey = e.code.slice(5);
-  } else if (mainKey.length === 1 && /^[a-z0-9]$/i.test(mainKey)) {
-    mainKey = mainKey.toUpperCase();
-  } else if (mainKey === 'Escape') {
-    mainKey = 'Escape';
+  const mainKey = resolveMainKeyFromCode(e.code) ?? resolveMainKeyFromKey(e.key);
+  if (!mainKey) {
+    return null;
   }
 
-  const isFunctionKey = /^F([1-9]|1\d|2[0-4])$/i.test(mainKey);
+  const isFunctionKey = /^F([1-9]|1\d|2[0-4])$/.test(mainKey);
   if (parts.length === 0 && !isFunctionKey) {
     return null;
   }
 
-  parts.push(isFunctionKey ? mainKey.toUpperCase() : mainKey);
+  parts.push(mainKey);
   return parts.join('+');
 }

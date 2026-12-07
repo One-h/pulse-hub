@@ -7,6 +7,7 @@ import {
   resolveCanvasFromShortcut,
 } from '../canvas-runtime/canvasShortcuts';
 import type { CanvasInfo } from '../generated/protocol';
+import { isHotkeyRecordingActive } from './useHotkeyRecorder';
 
 export interface UseAppKeyboardShortcutsParams {
   canvasesRef: React.MutableRefObject<CanvasInfo[]>;
@@ -36,6 +37,9 @@ export function useAppKeyboardShortcuts({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (isHotkeyRecordingActive()) {
+        return;
+      }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         onToggleAcpDrawerRef.current();
