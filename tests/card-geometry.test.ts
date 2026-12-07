@@ -142,7 +142,7 @@ describe('L1: Outer Card Geometry, Chrome Overhead & Non-Overlapping AutoLayout 
     const box0 = computeRenderedBox(adapted[0], actionedA.package);
     expect(adapted[1].y).toBeGreaterThan(box0.y + box0.height);
 
-    // Placing all builtin widgets (including service-metrics & sprint-planner with action bars)
+    // Placing all builtin widgets (including service-metrics & action-deck with action bars)
     // produces zero outer renderedBox overlap.
     const installed: WidgetBundleDto[] = [];
     for (const entry of BUILTIN_WIDGET_CATALOG) {

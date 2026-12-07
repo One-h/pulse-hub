@@ -1,12 +1,16 @@
 import React, { useMemo, useState } from 'react';
-import type { RendererKind, WidgetPackage } from '../generated/protocol';
+import type { WidgetPackage } from '../generated/protocol';
 import { useI18n } from '../i18n';
 import { useDeveloperMode } from '../theme/developerMode';
+import { formatWidgetPermissionNotice } from '../theme/uiCopy';
 import {
-  formatWidgetPermissionNotice,
-  getRendererCategoryLabel,
-} from '../theme/uiCopy';
-import { getBuiltinWidgetCatalog, type BuiltinWidgetEntry } from '../widgets/builtinCatalog';
+  BUILTIN_WIDGET_CATEGORIES,
+  getBuiltinWidgetCatalog,
+  groupCatalogByCategory,
+  type BuiltinWidgetCategory,
+  type BuiltinWidgetEntry,
+} from '../widgets/builtinCatalog';
+import '../styles/widget-catalog-groups.css';
 
 interface WidgetGalleryProps {
   installedIds: Set<string>;
@@ -17,7 +21,7 @@ interface WidgetGalleryProps {
   onRemoveWidget: (widgetId: string) => Promise<void>;
 }
 
-type RendererFilter = 'all' | RendererKind;
+type CategoryFilter = 'all' | BuiltinWidgetCategory;
 
 export const WidgetGallery: React.FC<WidgetGalleryProps> = ({
   installedIds,
@@ -30,7 +34,7 @@ export const WidgetGallery: React.FC<WidgetGalleryProps> = ({
   const { resolvedLocale, t } = useI18n();
   const wg = t.widgetGallery;
   const isDevMode = useDeveloperMode(developerMode);
-  const [filter, setFilter] = useState<RendererFilter>('all');
+  const [filter, setFilter] = useState<CategoryFilter>('all');
 
   const catalogEntries = useMemo(
     () => getBuiltinWidgetCatalog(resolvedLocale),
@@ -45,22 +49,24 @@ export const WidgetGallery: React.FC<WidgetGalleryProps> = ({
     [catalogEntries, installedIds],
   );
 
-  const rendererCounts = useMemo(() => {
-    const counts: Record<RendererKind, number> = {
-      'canvas-worker': 0,
-      svg: 0,
-      schema: 0,
-      'html-sandbox': 0,
+  const categoryCounts = useMemo(() => {
+    const counts: Record<BuiltinWidgetCategory, number> = {
+      dev: 0,
+      monitoring: 0,
+      productivity: 0,
     };
     for (const entry of catalogEntries) {
-      counts[entry.package.manifest.renderer] += 1;
+      counts[entry.category] += 1;
     }
     return counts;
   }, [catalogEntries]);
 
-  const visibleEntries = useMemo(() => {
-    if (filter === 'all') return catalogEntries;
-    return catalogEntries.filter((entry) => entry.package.manifest.renderer === filter);
+  const visibleGroups = useMemo(() => {
+    if (filter === 'all') {
+      return groupCatalogByCategory(catalogEntries);
+    }
+    const matching = catalogEntries.filter((entry) => entry.category === filter);
+    return matching.length > 0 ? [{ category: filter, entries: matching }] : [];
   }, [catalogEntries, filter]);
 
   const renderPermissionNotice = (entry: BuiltinWidgetEntry) => {
@@ -85,38 +91,118 @@ export const WidgetGallery: React.FC<WidgetGalleryProps> = ({
     );
   };
 
+  const renderGalleryCard = (entry: BuiltinWidgetEntry) => {
+    const isInstalled = installedIds.has(entry.id);
+    const { manifest } = entry.package;
+    const requiresApproval =
+      manifest.permissions.network.length > 0 ||
+      (manifest.permissions.commands?.length ?? 0) > 0;
+    const isBusy = busyId === entry.id || busyId === '__all__';
+
+    return (
+      <div
+        key={entry.id}
+        data-widget-gallery-card={isDevMode ? entry.id : undefined}
+        data-catalog-slug={entry.id.replace(/^com\.pulsehub\./, '')}
+        data-widget-category={entry.category}
+        className={`gallery-card ${isInstalled ? 'gallery-card-installed' : ''}`}
+      >
+        <div className="gallery-card-top">
+          <div className="gallery-card-title-group">
+            <span className="gallery-card-name">{entry.title}</span>
+            {isDevMode && <span className="gallery-card-id">{manifest.id}</span>}
+          </div>
+          {isDevMode && (
+            <span className={`widget-kind-tag widget-kind-${manifest.renderer}`}>
+              {manifest.renderer}
+            </span>
+          )}
+        </div>
+
+        <p className="gallery-card-desc">{entry.description}</p>
+
+        {entry.highlights && entry.highlights.length > 0 && (
+          <div className="gallery-highlights-row">
+            {entry.highlights.map((item) => (
+              <span key={item} className="gallery-highlight-pill">
+                {item}
+              </span>
+            ))}
+          </div>
+        )}
+
+        {isDevMode && (
+          <>
+            <div className="gallery-meta-row">
+              <span className="gallery-meta-chip">{entry.sourceSummary}</span>
+              <span className="gallery-meta-chip">
+                {manifest.defaultSize.w}×{manifest.defaultSize.h}
+              </span>
+            </div>
+
+            <div className="gallery-token-note" title={entry.tokenNotes}>
+              {entry.tokenNotes}
+            </div>
+          </>
+        )}
+
+        {renderPermissionNotice(entry)}
+
+        <div className="gallery-card-footer">
+          {isInstalled ? (
+            <>
+              <span className="gallery-installed-pill">{wg.onCanvasPill}</span>
+              <button
+                type="button"
+                className="ghost-btn gallery-action-btn"
+                disabled={isBusy}
+                onClick={() => void onRemoveWidget(entry.id)}
+              >
+                {wg.removeFromCanvas}
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              className="primary-btn gallery-action-btn"
+              disabled={isBusy}
+              onClick={() => void onInstallWidget(entry.package)}
+            >
+              {isBusy
+                ? wg.addingBusy
+                : requiresApproval
+                  ? wg.approveAndInstall
+                  : wg.quickInstall}
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div className="settings-stack" data-testid="widget-gallery">
       <div className="gallery-toolbar">
-        <div className="gallery-filter-row">
-          {(
-            [
-              ['all', `${getRendererCategoryLabel('all', isDevMode, resolvedLocale)} (${catalogEntries.length})`],
-              [
-                'canvas-worker',
-                `${getRendererCategoryLabel('canvas-worker', isDevMode, resolvedLocale)} (${rendererCounts['canvas-worker']})`,
-              ],
-              [
-                'svg',
-                `${getRendererCategoryLabel('svg', isDevMode, resolvedLocale)} (${rendererCounts.svg})`,
-              ],
-              [
-                'schema',
-                `${getRendererCategoryLabel('schema', isDevMode, resolvedLocale)} (${rendererCounts.schema})`,
-              ],
-              [
-                'html-sandbox',
-                `${getRendererCategoryLabel('html-sandbox', isDevMode, resolvedLocale)} (${rendererCounts['html-sandbox']})`,
-              ],
-            ] as const
-          ).map(([key, label]) => (
+        <div className="gallery-filter-row" role="group" aria-label={wg.categories.all}>
+          <button
+            type="button"
+            aria-pressed={filter === 'all'}
+            data-gallery-category-filter="all"
+            className={`chip-btn ${filter === 'all' ? 'chip-btn-active' : ''}`}
+            onClick={() => setFilter('all')}
+          >
+            {`${wg.categories.all} (${catalogEntries.length})`}
+          </button>
+          {BUILTIN_WIDGET_CATEGORIES.map((category) => (
             <button
-              key={key}
+              key={category}
               type="button"
-              className={`chip-btn ${filter === key ? 'chip-btn-active' : ''}`}
-              onClick={() => setFilter(key)}
+              aria-pressed={filter === category}
+              data-gallery-category-filter={category}
+              className={`chip-btn ${filter === category ? 'chip-btn-active' : ''}`}
+              onClick={() => setFilter(category)}
             >
-              {label}
+              {`${wg.categories[category]} (${categoryCounts[category]})`}
             </button>
           ))}
         </div>
@@ -136,93 +222,21 @@ export const WidgetGallery: React.FC<WidgetGalleryProps> = ({
         </button>
       </div>
 
-      <div className="gallery-grid">
-        {visibleEntries.map((entry) => {
-          const isInstalled = installedIds.has(entry.id);
-          const { manifest } = entry.package;
-          const requiresApproval =
-            manifest.permissions.network.length > 0 ||
-            (manifest.permissions.commands?.length ?? 0) > 0;
-          const isBusy = busyId === entry.id || busyId === '__all__';
-
-          return (
-            <div
-              key={entry.id}
-              data-widget-gallery-card={isDevMode ? entry.id : undefined}
-              className={`gallery-card ${isInstalled ? 'gallery-card-installed' : ''}`}
-            >
-              <div className="gallery-card-top">
-                <div className="gallery-card-title-group">
-                  <span className="gallery-card-name">{entry.title}</span>
-                  {isDevMode && <span className="gallery-card-id">{manifest.id}</span>}
-                </div>
-                {isDevMode && (
-                  <span className={`widget-kind-tag widget-kind-${manifest.renderer}`}>
-                    {manifest.renderer}
-                  </span>
-                )}
-              </div>
-
-              <p className="gallery-card-desc">{entry.description}</p>
-
-              {entry.highlights && entry.highlights.length > 0 && (
-                <div className="gallery-highlights-row">
-                  {entry.highlights.map((item) => (
-                    <span key={item} className="gallery-highlight-pill">
-                      {item}
-                    </span>
-                  ))}
-                </div>
-              )}
-
-              {isDevMode && (
-                <>
-                  <div className="gallery-meta-row">
-                    <span className="gallery-meta-chip">{entry.sourceSummary}</span>
-                    <span className="gallery-meta-chip">
-                      {manifest.defaultSize.w}×{manifest.defaultSize.h}
-                    </span>
-                  </div>
-
-                  <div className="gallery-token-note" title={entry.tokenNotes}>
-                    {entry.tokenNotes}
-                  </div>
-                </>
-              )}
-
-              {renderPermissionNotice(entry)}
-
-              <div className="gallery-card-footer">
-                {isInstalled ? (
-                  <>
-                    <span className="gallery-installed-pill">{wg.onCanvasPill}</span>
-                    <button
-                      type="button"
-                      className="ghost-btn gallery-action-btn"
-                      disabled={isBusy}
-                      onClick={() => void onRemoveWidget(entry.id)}
-                    >
-                      {wg.removeFromCanvas}
-                    </button>
-                  </>
-                ) : (
-                  <button
-                    type="button"
-                    className="primary-btn gallery-action-btn"
-                    disabled={isBusy}
-                    onClick={() => void onInstallWidget(entry.package)}
-                  >
-                    {isBusy
-                      ? wg.addingBusy
-                      : requiresApproval
-                        ? wg.approveAndInstall
-                        : wg.quickInstall}
-                  </button>
-                )}
-              </div>
+      <div className="gallery-sections">
+        {visibleGroups.map((group) => (
+          <section
+            key={group.category}
+            className="gallery-category-section"
+            data-gallery-category-section={group.category}
+            aria-label={wg.categories[group.category]}
+          >
+            <div className="gallery-category-header">
+              <span className="gallery-category-title">{wg.categories[group.category]}</span>
+              <span className="gallery-category-count">{group.entries.length}</span>
             </div>
-          );
-        })}
+            <div className="gallery-grid">{group.entries.map(renderGalleryCard)}</div>
+          </section>
+        ))}
       </div>
     </div>
   );

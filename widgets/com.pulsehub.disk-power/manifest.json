@@ -1,0 +1,188 @@
+{
+  "schemaVersion": "1.0",
+  "id": "com.pulsehub.disk-power",
+  "name": "Disk & Battery",
+  "version": "0.1.0",
+  "author": "pulse-hub",
+  "renderer": "svg",
+  "defaultSize": { "w": 320, "h": 200 },
+  "topics": ["system.disk", "system.power"],
+  "sources": [
+    {
+      "id": "disk-usage-df",
+      "type": "local_command",
+      "intervalSec": "{{config:pollIntervalSec}}",
+      "topic": "system.disk",
+      "command": "df",
+      "args": ["-k", "{{config:mountPath}}"],
+      "timeoutSec": 10
+    },
+    {
+      "id": "battery-pmset",
+      "type": "local_command",
+      "intervalSec": "{{config:pollIntervalSec}}",
+      "topic": "system.power",
+      "command": "pmset",
+      "args": ["-g", "batt"],
+      "timeoutSec": 10
+    }
+  ],
+  "permissions": {
+    "network": [],
+    "commands": ["df", "pmset"]
+  },
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "mountPath": {
+        "type": "string",
+        "title": "监控磁盘挂载点",
+        "description": "检查可用空间的挂载目录（默认根目录 `/`）",
+        "default": "/"
+      },
+      "diskWarnPct": {
+        "type": "integer",
+        "title": "磁盘偏高预警 (%)",
+        "description": "已用比例达到此值时切换为预警色",
+        "default": 80,
+        "minimum": 50,
+        "maximum": 98
+      },
+      "diskDangerPct": {
+        "type": "integer",
+        "title": "磁盘告警阈值 (%)",
+        "description": "已用比例达到此值时切换为告警色",
+        "default": 90,
+        "minimum": 60,
+        "maximum": 99
+      },
+      "lowBatteryPct": {
+        "type": "integer",
+        "title": "低电量提醒阈值 (%)",
+        "description": "未充电时电量低于该值切换为低电预警色",
+        "default": 20,
+        "minimum": 5,
+        "maximum": 50
+      },
+      "pollIntervalSec": {
+        "type": "integer",
+        "title": "刷新周期 (秒)",
+        "description": "定时采样磁盘空间与电源状态的时间间隔",
+        "default": 60,
+        "minimum": 15,
+        "maximum": 3600
+      },
+      "overrideAccent": { "type": "string", "format": "color", "title": "强调色覆盖" },
+      "overrideBg": { "type": "string", "format": "color", "title": "背景色覆盖" },
+      "overrideTrack": { "type": "string", "format": "color", "title": "轨道底色覆盖" }
+    }
+  },
+  "actions": [],
+  "notificationPresets": [
+    {
+      "id": "disk-space-low",
+      "name": "磁盘空间不足预警",
+      "description": "当监控分区磁盘占用率达到或超过 90% 时立即提醒",
+      "topic": "system.disk",
+      "matchMode": "any",
+      "conditions": [
+        {
+          "path": "diskPercent",
+          "op": "gte",
+          "value": 90
+        },
+        {
+          "path": "stdout",
+          "op": "contains",
+          "value": "95%"
+        }
+      ],
+      "forSec": 0,
+      "cooldownSec": 600,
+      "actions": {
+        "osNotification": {
+          "enabled": true,
+          "title": "磁盘空间不足预警",
+          "body": "检测到主磁盘剩余空间偏低，请及时清理缓存或构建产物"
+        },
+        "highlightWidgetId": "com.pulsehub.disk-power"
+      }
+    }
+  ],
+  "i18n": {
+    "zh-CN": {
+      "name": "磁盘与电池",
+      "description": "矢量仪表环实时展示磁盘剩余空间与电池电量/充电状态，支持空间不足预警。",
+      "configSchema": {
+        "mountPath": {
+          "label": "监控磁盘挂载点",
+          "description": "检查可用空间的挂载目录（默认根目录 `/`）"
+        },
+        "diskWarnPct": {
+          "label": "磁盘偏高预警 (%)",
+          "description": "已用比例达到此值时切换为预警色"
+        },
+        "diskDangerPct": {
+          "label": "磁盘告警阈值 (%)",
+          "description": "已用比例达到此值时切换为告警色"
+        },
+        "lowBatteryPct": {
+          "label": "低电量提醒阈值 (%)",
+          "description": "未充电时电量低于该值切换为低电预警色"
+        },
+        "pollIntervalSec": {
+          "label": "刷新周期 (秒)",
+          "description": "定时采样磁盘空间与电源状态的时间间隔"
+        },
+        "overrideAccent": { "label": "强调色覆盖" },
+        "overrideBg": { "label": "背景色覆盖" },
+        "overrideTrack": { "label": "轨道底色覆盖" }
+      },
+      "notificationPresets": {
+        "disk-space-low": {
+          "name": "磁盘空间不足预警",
+          "description": "当监控分区磁盘占用率达到或超过 90% 时立即提醒",
+          "title": "磁盘空间不足预警",
+          "body": "检测到主磁盘剩余空间偏低，请及时清理缓存或构建产物"
+        }
+      }
+    },
+    "en-US": {
+      "name": "Disk & Battery",
+      "description": "Vector ring and power gauge tracking free disk capacity, battery charge, and low-disk alerts.",
+      "configSchema": {
+        "mountPath": {
+          "label": "Mount Path",
+          "description": "Mounted filesystem path to monitor (defaults to `/`)"
+        },
+        "diskWarnPct": {
+          "label": "Disk Warning (%)",
+          "description": "Switch ring to warning tone at this disk usage percentage"
+        },
+        "diskDangerPct": {
+          "label": "Disk Critical (%)",
+          "description": "Switch ring to danger tone at this disk usage percentage"
+        },
+        "lowBatteryPct": {
+          "label": "Low Battery Warning (%)",
+          "description": "Highlight battery bar when discharging below this level"
+        },
+        "pollIntervalSec": {
+          "label": "Refresh Interval (sec)",
+          "description": "Interval between disk and battery checks"
+        },
+        "overrideAccent": { "label": "Accent Color Override" },
+        "overrideBg": { "label": "Background Color Override" },
+        "overrideTrack": { "label": "Track Color Override" }
+      },
+      "notificationPresets": {
+        "disk-space-low": {
+          "name": "Low Disk Space Alert",
+          "description": "Notify when monitored disk utilization reaches 90% or higher",
+          "title": "Low Disk Space Warning",
+          "body": "Primary disk free space is running low. Consider cleaning build artifacts."
+        }
+      }
+    }
+  }
+}

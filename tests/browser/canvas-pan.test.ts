@@ -234,22 +234,22 @@ describe('L2: Real Browser Unified Default Canvas Pan, Card Interaction, Marquee
           // Install 每日工作简报 (interactive tabs, checklist, scrollable body) + 三列任务看板 (input typing in iframe)
           await page.evalJson(`document.querySelector('.canvas-add-card-btn')?.click()`);
           await sleep(120);
-          const installedBriefing = await page.evalJson<boolean>(`(() => {
+          const installedWatcher = await page.evalJson<boolean>(`(() => {
             const rows = Array.from(document.querySelectorAll('.canvas-popover-row'));
-            const briefingBtn = rows
+            const watcherBtn = rows
               .find((el) =>
-                el.textContent?.includes('每日工作简报') || el.textContent?.includes('Daily Briefing'),
+                el.textContent?.includes('GitHub 研发巡检') || el.textContent?.includes('GitHub Dev Watcher'),
               )
               ?.querySelector('button');
-            if (!briefingBtn) return false;
-            briefingBtn.click();
+            if (!watcherBtn) return false;
+            watcherBtn.click();
             return true;
           })()`);
-          expect(installedBriefing).toBe(true);
-          const briefingReady = await page.waitFor<boolean>(
-            `Boolean(document.querySelector('[data-widget-id="com.pulsehub.daily-briefing"] .schema-card-body') && !document.querySelector('.add-card-popover button:disabled'))`,
+          expect(installedWatcher).toBe(true);
+          const watcherReady = await page.waitFor<boolean>(
+            `Boolean(document.querySelector('[data-widget-id="com.pulsehub.github-dev-watcher"] .schema-card-body') && !document.querySelector('.add-card-popover button:disabled'))`,
           );
-          expect(briefingReady).toBe(true);
+          expect(watcherReady).toBe(true);
 
           const installedKanban = await page.evalJson<boolean>(`(() => {
             const rows = Array.from(document.querySelectorAll('.canvas-popover-row'));
@@ -266,17 +266,17 @@ describe('L2: Real Browser Unified Default Canvas Pan, Card Interaction, Marquee
           await page.evalJson(`document.querySelector('.canvas-add-card-btn')?.click()`);
 
           const extraCardsReady = await page.waitFor<boolean>(
-            `Boolean(document.querySelector('[data-widget-id="com.pulsehub.daily-briefing"] .schema-card-body') && document.querySelector('[data-widget-id="com.pulsehub.mini-kanban"] iframe'))`,
+            `Boolean(document.querySelector('[data-widget-id="com.pulsehub.github-dev-watcher"] .schema-card-body') && document.querySelector('[data-widget-id="com.pulsehub.mini-kanban"] iframe'))`,
           );
           expect(extraCardsReady).toBe(true);
           await sleep(250);
 
-          // Test clicking tabs/checkboxes AND scrolling inside 每日研发简报 without zooming canvas
-          const briefingTabPt = await page.evalJson<{
+          // Test clicking tabs AND scrolling inside GitHub Dev Watcher without zooming canvas
+          const watcherTabPt = await page.evalJson<{
             tabPt: { x: number; y: number } | null;
             tabSelectedBefore: string | null;
           }>(`(() => {
-            const card = document.querySelector('[data-widget-id="com.pulsehub.daily-briefing"]');
+            const card = document.querySelector('[data-widget-id="com.pulsehub.github-dev-watcher"]');
             const tabs = card ? Array.from(card.querySelectorAll('[role="tab"]')) : [];
             const secondTab = tabs[1];
             const tabRect = secondTab?.getBoundingClientRect();
@@ -285,19 +285,19 @@ describe('L2: Real Browser Unified Default Canvas Pan, Card Interaction, Marquee
               tabSelectedBefore: secondTab?.getAttribute('aria-selected') ?? null,
             };
           })()`);
-          expect(briefingTabPt.tabPt).not.toBeNull();
-          expect(briefingTabPt.tabSelectedBefore).toBe('false');
-          await dispatchClick(briefingTabPt.tabPt!.x, briefingTabPt.tabPt!.y);
+          expect(watcherTabPt.tabPt).not.toBeNull();
+          expect(watcherTabPt.tabSelectedBefore).toBe('false');
+          await dispatchClick(watcherTabPt.tabPt!.x, watcherTabPt.tabPt!.y);
           const tabSelectedAfter = await page.evalJson<string | null>(
-            `document.querySelectorAll('[data-widget-id="com.pulsehub.daily-briefing"] [role="tab"]')[1]?.getAttribute('aria-selected') ?? null`,
+            `document.querySelectorAll('[data-widget-id="com.pulsehub.github-dev-watcher"] [role="tab"]')[1]?.getAttribute('aria-selected') ?? null`,
           );
           expect(tabSelectedAfter).toBe('true');
 
-          const briefingScrollInfo = await page.evalJson<{
+          const watcherScrollInfo = await page.evalJson<{
             bodyPt: { x: number; y: number } | null;
             hasOverflow: boolean;
           }>(`(() => {
-            const card = document.querySelector('[data-widget-id="com.pulsehub.daily-briefing"]');
+            const card = document.querySelector('[data-widget-id="com.pulsehub.github-dev-watcher"]');
             const body = card?.querySelector('.schema-card-body');
             if (body && body.scrollHeight <= body.clientHeight + 20) {
               const content = card.querySelector('.widget-content');
@@ -309,17 +309,17 @@ describe('L2: Real Browser Unified Default Canvas Pan, Card Interaction, Marquee
               hasOverflow: Boolean(body && body.scrollHeight > body.clientHeight + 1),
             };
           })()`);
-          expect(briefingScrollInfo.hasOverflow).toBe(true);
+          expect(watcherScrollInfo.hasOverflow).toBe(true);
           await page.cdp.send('Input.dispatchMouseEvent', {
             type: 'mouseWheel',
-            x: briefingScrollInfo.bodyPt!.x,
-            y: briefingScrollInfo.bodyPt!.y,
+            x: watcherScrollInfo.bodyPt!.x,
+            y: watcherScrollInfo.bodyPt!.y,
             deltaX: 0,
             deltaY: 120,
           });
           await sleep(80);
           const afterCardScroll = await page.evalJson<{ scrollTop: number; scale: string }>(`(() => {
-            const body = document.querySelector('[data-widget-id="com.pulsehub.daily-briefing"] .schema-card-body');
+            const body = document.querySelector('[data-widget-id="com.pulsehub.github-dev-watcher"] .schema-card-body');
             const stage = document.querySelector('.hybrid-canvas-stage');
             return { scrollTop: body?.scrollTop ?? 0, scale: stage?.style.transform ?? '' };
           })()`);

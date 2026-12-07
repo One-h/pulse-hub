@@ -1,0 +1,41 @@
+{
+  "order": 7,
+  "category": "dev",
+  "title": "Worktree 总览",
+  "description": "一览仓库下全部 worktree 路径与分支，识别待清理目录。",
+  "permissionSummary": "仅只读查看本地 Git Worktree 列表",
+  "sourceSummary": "local_command (git) + ai_prompt",
+  "tokenNotes": "Rich Block Schema 消费 --ph-* Tokens 与分支状态色，静止 0 FPS",
+  "highlights": [
+    "多工作区路径",
+    "识别待清理分支",
+    "AI 清理建议"
+  ],
+  "i18n": {
+    "zh-CN": {
+      "title": "Worktree 总览",
+      "description": "一览仓库下全部 worktree 路径与分支，识别待清理目录。",
+      "permissionSummary": "仅只读查看本地 Git Worktree 列表",
+      "sourceSummary": "本地命令 local_command (git) + AI 清理建议",
+      "tokenNotes": "Rich Block Schema 消费 --ph-* Tokens 与分支状态色，静止 0 FPS",
+      "highlights": [
+        "多工作区路径",
+        "识别待清理分支",
+        "AI 清理建议"
+      ]
+    },
+    "en-US": {
+      "title": "Git Worktrees",
+      "description": "Inspect all worktree paths and branches to spot stale ones.",
+      "permissionSummary": "Read-only local Git worktree check",
+      "sourceSummary": "local_command (git) + ai_prompt",
+      "tokenNotes": "Rich Block Schema consuming --ph-* tokens and branch status tones at 0 FPS",
+      "highlights": [
+        "Active Worktrees",
+        "Prunable Flags",
+        "AI Cleanup Tips"
+      ]
+    }
+  },
+  "starter": false
+}

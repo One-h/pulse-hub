@@ -1,0 +1,41 @@
+{
+  "order": 14,
+  "category": "productivity",
+  "title": "多时区与倒计时",
+  "description": "本地时间、UTC 换算与协作时区对照，加发版倒计时。",
+  "permissionSummary": "纯本地运行，无需联网权限",
+  "sourceSummary": "system_metrics (30s tick) + Intl.DateTimeFormat",
+  "tokenNotes": "Rich Block Schema 消费 --ph-* Tokens 与卡片级颜色覆盖，静止 0 FPS",
+  "highlights": [
+    "UTC 日志换算",
+    "协作时区对照",
+    "发版倒计时"
+  ],
+  "i18n": {
+    "zh-CN": {
+      "title": "多时区与倒计时",
+      "description": "本地时间、UTC 换算与协作时区对照，加发版倒计时。",
+      "permissionSummary": "纯本地运行，无需联网权限",
+      "sourceSummary": "本地定时心跳 (30s) + 时区换算",
+      "tokenNotes": "Rich Block Schema 消费 --ph-* Tokens 与卡片级颜色覆盖，静止 0 FPS",
+      "highlights": [
+        "UTC 日志换算",
+        "协作时区对照",
+        "发版倒计时"
+      ]
+    },
+    "en-US": {
+      "title": "World Clock",
+      "description": "Compare Local, UTC, team zones, and release countdown.",
+      "permissionSummary": "Runs locally without network access",
+      "sourceSummary": "system_metrics (30s tick) + Intl.DateTimeFormat",
+      "tokenNotes": "Rich Block Schema consuming --ph-* tokens and per-card overrides at 0 FPS",
+      "highlights": [
+        "UTC Lookup",
+        "Team Timezones",
+        "Countdown"
+      ]
+    }
+  },
+  "starter": false
+}

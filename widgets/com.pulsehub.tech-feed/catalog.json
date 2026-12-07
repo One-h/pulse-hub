@@ -1,0 +1,41 @@
+{
+  "order": 15,
+  "category": "productivity",
+  "title": "技术资讯速览",
+  "description": "定时抓取 Hacker News 热门技术动态，配 AI 三条速读。",
+  "permissionSummary": "仅联网读取 Hacker News 公开资讯",
+  "sourceSummary": "http_poll (hn.algolia.com) + ai_prompt",
+  "tokenNotes": "Rich Block Schema 消费 --ph-* Tokens 与卡片级覆盖，静止 0 FPS",
+  "highlights": [
+    "热门技术头条",
+    "兼容 JSON/RSS",
+    "AI 提炼 3 条"
+  ],
+  "i18n": {
+    "zh-CN": {
+      "title": "技术资讯速览",
+      "description": "定时抓取 Hacker News 热门技术动态，配 AI 三条速读。",
+      "permissionSummary": "仅联网读取 Hacker News 公开资讯",
+      "sourceSummary": "定时拉取 http_poll (hn.algolia.com) + AI 摘要",
+      "tokenNotes": "Rich Block Schema 消费 --ph-* Tokens 与卡片级覆盖，静止 0 FPS",
+      "highlights": [
+        "热门技术头条",
+        "兼容 JSON/RSS",
+        "AI 提炼 3 条"
+      ]
+    },
+    "en-US": {
+      "title": "Tech News Feed",
+      "description": "Top Hacker News stories with one-click AI top-3 summary.",
+      "permissionSummary": "Reads public Hacker News feed only",
+      "sourceSummary": "http_poll (hn.algolia.com) + ai_prompt",
+      "tokenNotes": "Rich Block Schema consuming --ph-* tokens and per-card overrides at 0 FPS",
+      "highlights": [
+        "Top Tech Stories",
+        "JSON / RSS Ready",
+        "AI Top-3 Digest"
+      ]
+    }
+  },
+  "starter": false
+}

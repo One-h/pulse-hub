@@ -31,13 +31,15 @@ import { THEMES } from '../src/theme/tokens';
 
 const CJK_RE = /[\u4e00-\u9fff]/;
 
-function runWidgetLogic(
+function runWidgetLogicSteps(
   logicCode: string,
-  event: BusEvent,
-  state: Record<string, unknown>,
-  config: Record<string, unknown>,
-  locale: 'zh-CN' | 'en-US',
-): Promise<Record<string, unknown>> {
+  steps: Array<{
+    event: BusEvent;
+    initialState?: Record<string, unknown>;
+    config: Record<string, unknown>;
+    locale: 'zh-CN' | 'en-US';
+  }>,
+): Promise<Record<string, unknown>[]> {
   return new Promise((resolve, reject) => {
     const transformed = transformLogicSource(logicCode);
     const script = `
@@ -50,22 +52,26 @@ function runWidgetLogic(
           '"use strict";\\n' + ${JSON.stringify(transformed)} + '\\nreturn onEvent;'
         );
         const onEvent = factory(undefined, undefined, undefined, undefined, undefined, undefined, undefined);
-        const nextState = onEvent(
-          ${JSON.stringify(event)},
-          ${JSON.stringify(state)},
-          ${JSON.stringify(config)},
-          { locale: ${JSON.stringify(locale)} }
-        );
-        parentPort.postMessage({ ok: true, nextState });
+        const steps = ${JSON.stringify(steps)};
+        const results = [];
+        let state = {};
+        for (const step of steps) {
+          if (step.initialState !== undefined) {
+            state = step.initialState;
+          }
+          state = onEvent(step.event, state, step.config, { locale: step.locale });
+          results.push(state);
+        }
+        parentPort.postMessage({ ok: true, results });
       } catch (err) {
         parentPort.postMessage({ ok: false, error: err && err.message ? err.message : String(err) });
       }
     `;
     const worker = new NodeWorker(script, { eval: true });
-    worker.on('message', (msg: { ok: boolean; nextState?: Record<string, unknown>; error?: string }) => {
+    worker.on('message', (msg: { ok: boolean; results?: Record<string, unknown>[]; error?: string }) => {
       void worker.terminate();
-      if (msg.ok && msg.nextState) {
-        resolve(msg.nextState);
+      if (msg.ok && msg.results) {
+        resolve(msg.results);
       } else {
         reject(new Error(msg.error ?? 'worker failed'));
       }
@@ -299,9 +305,9 @@ describe('L1: Core i18n Locale Resolution, Manifest Fallbacks & HTML Bridge', ()
   });
 });
 
-describe('L1/L2: All 14 Built-in Widgets Full Bilingual Completeness & Live Locale Switch', () => {
+describe('L1/L2: All 18 Built-in Widgets Full Bilingual Completeness & Live Locale Switch', () => {
   it('provides localized catalog metadata, manifests, and zero Chinese characters in en-US mode', () => {
-    expect(BUILTIN_WIDGET_CATALOG).toHaveLength(14);
+    expect(BUILTIN_WIDGET_CATALOG).toHaveLength(18);
     const zhCatalog = getBuiltinWidgetCatalog('zh-CN');
     const enCatalog = getBuiltinWidgetCatalog('en-US');
 
@@ -354,42 +360,56 @@ describe('L1/L2: All 14 Built-in Widgets Full Bilingual Completeness & Live Loca
     }
   });
 
-  it('executes all 14 built-in widgets in zh-CN, switches live via ui:locale to en-US, and emits zero CJK characters', async () => {
-    const baseTs = 1_765_000_000_000;
-    for (const entry of BUILTIN_WIDGET_CATALOG) {
-      const logicJs = entry.package.logicJs ?? '';
-      const defaults = extractConfigDefaults(entry.package.manifest.configSchema);
-      const eventsZh = buildSampleEventsForWidget(entry.id, baseTs, 'zh-CN');
+  it(
+    'executes all 18 built-in widgets in zh-CN, switches live via ui:locale to en-US, and emits zero CJK characters',
+    async () => {
+      const baseTs = 1_765_000_000_000;
+      for (const entry of BUILTIN_WIDGET_CATALOG) {
+        const logicJs = entry.package.logicJs ?? '';
+        const defaults = extractConfigDefaults(entry.package.manifest.configSchema);
+        const eventsZh = buildSampleEventsForWidget(entry.id, baseTs, 'zh-CN');
+        const eventsEn = buildSampleEventsForWidget(entry.id, baseTs, 'en-US');
+        const topic = entry.package.manifest.topics[0] ?? 'system.pulse';
 
-      let stateZh: Record<string, unknown> = {};
-      for (const ev of eventsZh) {
-        stateZh = await runWidgetLogic(logicJs, ev, stateZh, defaults, 'zh-CN');
+        const steps = [
+          ...eventsZh.map((ev, idx) => ({
+            event: ev,
+            ...(idx === 0 ? { initialState: {} } : {}),
+            config: defaults,
+            locale: 'zh-CN' as const,
+          })),
+          {
+            event: { topic, payload: {}, ts: baseTs + 10_000, source: 'ui:locale' },
+            config: defaults,
+            locale: 'en-US' as const,
+          },
+          ...eventsEn.map((ev, idx) => ({
+            event: ev,
+            ...(idx === 0 ? { initialState: {} } : {}),
+            config: defaults,
+            locale: 'en-US' as const,
+          })),
+        ];
+
+        const results = await runWidgetLogicSteps(logicJs, steps);
+        const stateZh = results[eventsZh.length - 1]!;
+        const switchedToEn = results[eventsZh.length]!;
+        const stateEn = results[results.length - 1]!;
+
+        expect(JSON.stringify(stateZh)).not.toContain('执行中 (Running)');
+        expect(JSON.stringify(stateZh)).not.toContain('待回复 (Waiting)');
+
+        expect(
+          JSON.stringify(switchedToEn),
+          `${entry.id} leaked CJK characters after switching from zh-CN to en-US`,
+        ).not.toMatch(CJK_RE);
+
+        expect(
+          JSON.stringify(stateEn),
+          `${entry.id} emitted CJK characters in en-US mode`,
+        ).not.toMatch(CJK_RE);
       }
-      expect(JSON.stringify(stateZh)).not.toContain('执行中 (Running)');
-      expect(JSON.stringify(stateZh)).not.toContain('待回复 (Waiting)');
-
-      const topic = entry.package.manifest.topics[0] ?? 'system.pulse';
-      const switchedToEn = await runWidgetLogic(
-        logicJs,
-        { topic, payload: {}, ts: baseTs + 10_000, source: 'ui:locale' },
-        stateZh,
-        defaults,
-        'en-US',
-      );
-      expect(
-        JSON.stringify(switchedToEn),
-        `${entry.id} leaked CJK characters after switching from zh-CN to en-US`,
-      ).not.toMatch(CJK_RE);
-
-      const eventsEn = buildSampleEventsForWidget(entry.id, baseTs, 'en-US');
-      let stateEn: Record<string, unknown> = {};
-      for (const ev of eventsEn) {
-        stateEn = await runWidgetLogic(logicJs, ev, stateEn, defaults, 'en-US');
-      }
-      expect(
-        JSON.stringify(stateEn),
-        `${entry.id} emitted CJK characters in en-US mode`,
-      ).not.toMatch(CJK_RE);
-    }
-  });
+    },
+    20_000,
+  );
 });

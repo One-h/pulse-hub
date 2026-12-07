@@ -1,0 +1,41 @@
+{
+  "order": 8,
+  "category": "monitoring",
+  "title": "接口存活监控",
+  "description": "盯住服务状态码、耗时趋势与连续失败次数，异常即提醒。",
+  "permissionSummary": "仅探测已授权的本地或内网接口",
+  "sourceSummary": "http_poll (127.0.0.1:4820) + notificationPresets + ai_prompt",
+  "tokenNotes": "Rich Block Schema（KPI + Sparkline + 日志）消费 --ph-* Tokens，静止 0 FPS",
+  "highlights": [
+    "耗时趋势图",
+    "连续失败计数",
+    "异常自动提醒"
+  ],
+  "i18n": {
+    "zh-CN": {
+      "title": "接口存活监控",
+      "description": "盯住服务状态码、耗时趋势与连续失败次数，异常即提醒。",
+      "permissionSummary": "仅探测已授权的本地或内网接口",
+      "sourceSummary": "定时探测 http_poll (127.0.0.1:4820) + 异常提醒 + AI 排查",
+      "tokenNotes": "Rich Block Schema（KPI + Sparkline + 日志）消费 --ph-* Tokens，静止 0 FPS",
+      "highlights": [
+        "耗时趋势图",
+        "连续失败计数",
+        "异常自动提醒"
+      ]
+    },
+    "en-US": {
+      "title": "Endpoint Uptime",
+      "description": "Track HTTP status, latency sparkline, and failure streaks.",
+      "permissionSummary": "Probes authorized local endpoint only",
+      "sourceSummary": "http_poll (127.0.0.1:4820) + notificationPresets + ai_prompt",
+      "tokenNotes": "Rich Block Schema (KPI + Sparkline + Log) consuming --ph-* tokens at 0 FPS",
+      "highlights": [
+        "Latency Sparkline",
+        "Failure Streak",
+        "Outage Alerts"
+      ]
+    }
+  },
+  "starter": false
+}

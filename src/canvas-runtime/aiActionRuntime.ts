@@ -751,10 +751,33 @@ function buildPreviewResponseText(
   }
 
   if (
-    widgetId.includes('daily-briefing') ||
-    actionMeta.includes('站会') ||
-    actionMeta.includes('standup')
+    widgetId.includes('github-dev-watcher') ||
+    actionMeta.includes('review_latest_pr') ||
+    actionMeta.includes('diagnose_ci')
   ) {
+    const repo = typeof state.repoSlug === 'string' ? state.repoSlug : 'One-h/pulse-hub';
+    const prs = Array.isArray(state.prs)
+      ? (state.prs as Array<{ number?: number; title?: string; hasConflict?: boolean; ciStatus?: string }>)
+      : [];
+    const topPr = prs[0];
+    const prLabel = topPr ? `#${topPr.number ?? 1} ${topPr.title ?? ''}` : repo;
+    if (locale === 'zh-CN') {
+      return [
+        `### AI 巡检结论（${repo}）`,
+        `- **重点关注 PR**：${prLabel}`,
+        `- **工作目录**：\`${cwd}\``,
+        '- **合并前建议**：确认冲突分支已同步 `origin/main`，并复核失败 CI 的日志输出。',
+      ].join('\n');
+    }
+    return [
+      `### AI Review Summary (${repo})`,
+      `- **Top PR**: ${prLabel}`,
+      `- **Working Dir**: \`${cwd}\``,
+      '- **Pre-Merge Check**: Rebase conflicting branches onto `origin/main` and inspect failed CI logs.',
+    ].join('\n');
+  }
+
+  if (actionMeta.includes('站会') || actionMeta.includes('standup')) {
     const focusMin = typeof state.focusMin === 'number' ? state.focusMin : 86;
     const openTasks = typeof state.openTasks === 'number' ? state.openTasks : 4;
     const doneTasks = typeof state.doneTasks === 'number' ? state.doneTasks : 5;

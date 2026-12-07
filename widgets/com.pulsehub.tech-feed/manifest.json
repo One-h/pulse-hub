@@ -1,0 +1,122 @@
+{
+  "schemaVersion": "1.0",
+  "id": "com.pulsehub.tech-feed",
+  "name": "Tech News Feed",
+  "version": "0.1.0",
+  "author": "pulse-hub",
+  "renderer": "schema",
+  "defaultSize": { "w": 390, "h": 300 },
+  "topics": ["feed.tech", "feed.tech.summary"],
+  "sources": [
+    {
+      "id": "hn-top-stories",
+      "type": "http_poll",
+      "url": "https://hn.algolia.com/api/v1/search?tags={{config:feedTag}}&hitsPerPage={{config:maxItems}}",
+      "method": "GET",
+      "intervalSec": "{{config:pollIntervalSec}}",
+      "topic": "feed.tech",
+      "headers": {
+        "Accept": "application/json"
+      }
+    }
+  ],
+  "permissions": {
+    "network": ["hn.algolia.com"],
+    "commands": []
+  },
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "feedTag": {
+        "type": "string",
+        "title": "资讯频道",
+        "description": "切换 Hacker News 热门头条、Show HN 或 Ask HN",
+        "enum": ["front_page", "show_hn", "ask_hn"],
+        "default": "front_page"
+      },
+      "maxItems": {
+        "type": "integer",
+        "title": "展示条数",
+        "description": "单屏最多展示的技术资讯条目数（3–12）",
+        "default": 6,
+        "minimum": 3,
+        "maximum": 12
+      },
+      "pollIntervalSec": {
+        "type": "integer",
+        "title": "刷新周期 (秒)",
+        "description": "定时同步最新技术资讯的时间间隔（60–3600 秒）",
+        "default": 300,
+        "minimum": 60,
+        "maximum": 3600
+      },
+      "overrideBg": { "type": "string", "format": "color", "title": "背景色覆盖" },
+      "overrideAccent": { "type": "string", "format": "color", "title": "强调色覆盖" },
+      "overrideBorder": { "type": "string", "format": "color", "title": "边框色覆盖" },
+      "overrideText": { "type": "string", "format": "color", "title": "文字色覆盖" }
+    }
+  },
+  "actions": [
+    {
+      "id": "summarize_top3",
+      "label": "总结最值得关注的 3 条",
+      "kind": "ai_prompt",
+      "promptTemplate": "请阅读以下技术资讯速览列表：\n{{toContext}}\n\n请用中文筛选并总结今日最值得开发者关注的 3 条技术动态，每条包含：\n- **核心看点**（1–2 句话）\n- **为什么值得关注**（工程实践 / 架构趋势 / 工具效率角度）",
+      "resultTopic": "feed.tech.summary",
+      "resultTarget": "state.aiSummary",
+      "requiresConfirm": false
+    }
+  ],
+  "i18n": {
+    "zh-CN": {
+      "name": "技术资讯速览",
+      "description": "定时汇聚 Hacker News 精选技术动态（兼容自定义 JSON/RSS 推送），支持一键 AI 提炼 3 条看点。",
+      "actions": {
+        "summarize_top3": "总结最值得关注的 3 条"
+      },
+      "configSchema": {
+        "feedTag": {
+          "label": "资讯频道",
+          "description": "切换 Hacker News 热门头条、Show HN 或 Ask HN"
+        },
+        "maxItems": {
+          "label": "展示条数",
+          "description": "单屏最多展示的技术资讯条目数（3–12）"
+        },
+        "pollIntervalSec": {
+          "label": "刷新周期 (秒)",
+          "description": "定时同步最新技术资讯的时间间隔（60–3600 秒）"
+        },
+        "overrideBg": { "label": "背景色覆盖" },
+        "overrideAccent": { "label": "强调色覆盖" },
+        "overrideBorder": { "label": "边框色覆盖" },
+        "overrideText": { "label": "文字色覆盖" }
+      }
+    },
+    "en-US": {
+      "name": "Tech News Feed",
+      "description": "Curated Hacker News stories (also accepts JSON/RSS pushes) with one-click AI top-3 digest.",
+      "actions": {
+        "summarize_top3": "Summarize Top 3 Stories"
+      },
+      "configSchema": {
+        "feedTag": {
+          "label": "Feed Channel",
+          "description": "Switch between Front Page, Show HN, or Ask HN"
+        },
+        "maxItems": {
+          "label": "Visible Stories",
+          "description": "Number of stories displayed on the card (3–12)"
+        },
+        "pollIntervalSec": {
+          "label": "Refresh Interval (sec)",
+          "description": "How often to refresh tech stories (60–3600s)"
+        },
+        "overrideBg": { "label": "Background Color Override" },
+        "overrideAccent": { "label": "Accent Color Override" },
+        "overrideBorder": { "label": "Border Color Override" },
+        "overrideText": { "label": "Text Color Override" }
+      }
+    }
+  }
+}

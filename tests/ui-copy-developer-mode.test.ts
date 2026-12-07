@@ -249,8 +249,8 @@ describe('Issue #80: UI Copy Guidelines, Developer Mode Gating & Human Error Wra
 
     const sandboxDefault = renderToStaticMarkup(
       React.createElement(HtmlSandboxCard, {
-        widgetId: 'com.pulsehub.sprint-planner',
-        title: '日程计划助手',
+        widgetId: 'com.pulsehub.action-deck',
+        title: '快捷指令台',
         html: '<html><body>hi</body></html>',
         width: 320,
         height: 180,
@@ -271,8 +271,8 @@ describe('Issue #80: UI Copy Guidelines, Developer Mode Gating & Human Error Wra
 
     const sandboxDev = renderToStaticMarkup(
       React.createElement(HtmlSandboxCard, {
-        widgetId: 'com.pulsehub.sprint-planner',
-        title: '日程计划助手',
+        widgetId: 'com.pulsehub.action-deck',
+        title: '快捷指令台',
         html: '<html><body>hi</body></html>',
         width: 320,
         height: 180,
@@ -374,7 +374,7 @@ describe('Issue #80: UI Copy Guidelines, Developer Mode Gating & Human Error Wra
   });
 
   it('keeps default Config/Confirm modals clean of field keys and technical implementation jargon', () => {
-    const githubWidget = BUILTIN_WIDGET_CATALOG.find((w) => w.id === 'com.pulsehub.github-repo')!;
+    const githubWidget = BUILTIN_WIDGET_CATALOG.find((w) => w.id === 'com.pulsehub.github-dev-watcher')!;
     const bundle = {
       package: githubWidget.package,
       state: null,

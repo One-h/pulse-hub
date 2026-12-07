@@ -19,11 +19,12 @@ import {
 import type { DetectedAcpAgent } from '../theme/agentConfig';
 import { useDeveloperMode } from '../theme/developerMode';
 import { getRendererCategoryLabel } from '../theme/uiCopy';
-import { getBuiltinWidgetCatalog } from '../widgets/builtinCatalog';
+import { getBuiltinWidgetCatalog, groupCatalogByCategory } from '../widgets/builtinCatalog';
 import { AddAcpSessionSection } from './AddAcpSessionSection';
 import { ArchivedAcpSessionsSection } from './ArchivedAcpSessionsSection';
 import { CanvasSwitcher } from './CanvasSwitcher';
 import '../styles/viewport-fit.css';
+import '../styles/widget-catalog-groups.css';
 
 type BottomPopover = 'layout' | 'add-card' | null;
 
@@ -171,6 +172,10 @@ export const BottomDock: React.FC<BottomDockProps> = ({
   const catalogEntries = useMemo(
     () => getBuiltinWidgetCatalog(resolvedLocale),
     [resolvedLocale],
+  );
+  const catalogGroups = useMemo(
+    () => groupCatalogByCategory(catalogEntries),
+    [catalogEntries],
   );
 
   useEffect(() => {
@@ -517,55 +522,72 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                   )}
                 </div>
                 <div className="canvas-popover-list">
-                  {catalogEntries.map((entry) => {
-                    const installed = bundleById.get(entry.id);
-                    const onCanvas = isLayoutVisibleOnCanvas(installed?.layout, activeCanvasId);
-                    const { manifest } = entry.package;
-                    const requiresApproval =
-                      manifest.permissions.network.length > 0 ||
-                      (manifest.permissions.commands?.length ?? 0) > 0;
-                    const isBusy = galleryBusyId === entry.id || galleryBusyId === '__all__';
-
-                    return (
-                      <div key={entry.id} className="canvas-popover-row">
-                        <div className="canvas-popover-meta">
-                          <span className="canvas-popover-name">{entry.title}</span>
-                          <span
-                            className="canvas-popover-kind"
-                            title={isDevMode ? entry.sourceSummary : entry.description}
-                          >
-                            {isDevMode
-                              ? `${manifest.renderer} · ${entry.sourceSummary}`
-                              : `${getRendererCategoryLabel(manifest.renderer, false, resolvedLocale)} · ${entry.description}`}
-                          </span>
-                        </div>
-                        {!installed ? (
-                          <button
-                            type="button"
-                            className="canvas-popover-action canvas-popover-action-add"
-                            disabled={galleryBusyId !== null}
-                            onClick={() => void onInstallBuiltinWidget(entry.package)}
-                          >
-                            {isBusy
-                              ? dk.addingBusy
-                              : requiresApproval
-                                ? dk.approveInstall
-                                : dk.install}
-                          </button>
-                        ) : !onCanvas ? (
-                          <button
-                            type="button"
-                            className="canvas-popover-action canvas-popover-action-add"
-                            onClick={() => onAddWidgetToCanvas(entry.id)}
-                          >
-                            {dk.addToCanvas}
-                          </button>
-                        ) : (
-                          <span className="add-card-installed-tag">{dk.installedOnWall}</span>
-                        )}
+                  {catalogGroups.map((group) => (
+                    <div
+                      key={group.category}
+                      className="dock-category-group"
+                      data-dock-category-group={group.category}
+                    >
+                      <div className="dock-category-header">
+                        <span>{t.widgetGallery.categories[group.category]}</span>
+                        <span className="dock-category-count">{group.entries.length}</span>
                       </div>
-                    );
-                  })}
+                      {group.entries.map((entry) => {
+                        const installed = bundleById.get(entry.id);
+                        const onCanvas = isLayoutVisibleOnCanvas(installed?.layout, activeCanvasId);
+                        const { manifest } = entry.package;
+                        const requiresApproval =
+                          manifest.permissions.network.length > 0 ||
+                          (manifest.permissions.commands?.length ?? 0) > 0;
+                        const isBusy = galleryBusyId === entry.id || galleryBusyId === '__all__';
+
+                        return (
+                          <div
+                            key={entry.id}
+                            className="canvas-popover-row"
+                            data-catalog-slug={entry.id.replace(/^com\.pulsehub\./, '')}
+                            data-catalog-category={entry.category}
+                          >
+                            <div className="canvas-popover-meta">
+                              <span className="canvas-popover-name">{entry.title}</span>
+                              <span
+                                className="canvas-popover-kind"
+                                title={isDevMode ? entry.sourceSummary : entry.description}
+                              >
+                                {isDevMode
+                                  ? `${manifest.renderer} · ${entry.sourceSummary}`
+                                  : entry.description}
+                              </span>
+                            </div>
+                            {!installed ? (
+                              <button
+                                type="button"
+                                className="canvas-popover-action canvas-popover-action-add"
+                                disabled={galleryBusyId !== null}
+                                onClick={() => void onInstallBuiltinWidget(entry.package)}
+                              >
+                                {isBusy
+                                  ? dk.addingBusy
+                                  : requiresApproval
+                                    ? dk.approveInstall
+                                    : dk.install}
+                              </button>
+                            ) : !onCanvas ? (
+                              <button
+                                type="button"
+                                className="canvas-popover-action canvas-popover-action-add"
+                                onClick={() => onAddWidgetToCanvas(entry.id)}
+                              >
+                                {dk.addToCanvas}
+                              </button>
+                            ) : (
+                              <span className="add-card-installed-tag">{dk.installedOnWall}</span>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ))}
                 </div>
               </section>
             </div>

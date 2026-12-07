@@ -1,0 +1,41 @@
+{
+  "order": 13,
+  "category": "productivity",
+  "title": "快捷指令台",
+  "description": "可自定义按钮矩阵，一键运行常用 AI 指令与本地操作。",
+  "permissionSummary": "本地运行，可触发已授权本地接口",
+  "sourceSummary": "Interactive HTML + ai_prompt + http_webhook + bus_publish",
+  "tokenNotes": "单文件交互沙箱消费 --ph-* Tokens 并支持 overrideBg / overrideAccent，零外部依赖",
+  "highlights": [
+    "按钮矩阵",
+    "自定义按键",
+    "一键 AI 指令"
+  ],
+  "i18n": {
+    "zh-CN": {
+      "title": "快捷指令台",
+      "description": "可自定义按钮矩阵，一键运行常用 AI 指令与本地操作。",
+      "permissionSummary": "本地运行，可触发已授权本地接口",
+      "sourceSummary": "交互按钮矩阵 + AI 快捷指令 + 本地服务探针",
+      "tokenNotes": "单文件交互沙箱消费 --ph-* Tokens 并支持背景色与强调色覆盖，零外部依赖",
+      "highlights": [
+        "按钮矩阵",
+        "自定义按键",
+        "一键 AI 指令"
+      ]
+    },
+    "en-US": {
+      "title": "Quick Action Deck",
+      "description": "Button matrix for one-click AI prompts and local triggers.",
+      "permissionSummary": "Runs locally; optional local endpoint",
+      "sourceSummary": "Interactive HTML + ai_prompt + http_webhook + bus_publish",
+      "tokenNotes": "Single-file interactive sandbox consuming --ph-* tokens with overrideBg / overrideAccent",
+      "highlights": [
+        "Button Matrix",
+        "Custom Tiles",
+        "One-Click AI"
+      ]
+    }
+  },
+  "starter": false
+}
