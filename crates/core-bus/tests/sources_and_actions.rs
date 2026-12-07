@@ -779,3 +779,352 @@ async fn widget_context_permissions_and_ws_context_bridge_roundtrip() {
         None
     );
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn local_command_resolves_binary_under_restricted_path_and_enriches_child_path() {
+    use std::ffi::OsString;
+    use std::os::unix::fs::PermissionsExt;
+
+    let base_dir = std::env::temp_dir().join(format!(
+        "pulse-hub-issue135-path-{}",
+        uuid::Uuid::new_v4().simple()
+    ));
+    let fake_homebrew_bin = base_dir.join("opt-homebrew-bin");
+    std::fs::create_dir_all(&fake_homebrew_bin).expect("mkdir fake homebrew bin");
+
+    let helper_bin = fake_homebrew_bin.join("fake-helper");
+    std::fs::write(&helper_bin, "#!/bin/sh\nprintf 'helper-ok'\n").expect("write helper");
+    std::fs::set_permissions(&helper_bin, std::fs::Permissions::from_mode(0o755))
+        .expect("chmod helper");
+
+    let fake_gh = fake_homebrew_bin.join("fake-gh");
+    std::fs::write(
+        &fake_gh,
+        "#!/bin/sh\nhelper_out=$(fake-helper)\nprintf '{\"ok\":true,\"helper\":\"%s\",\"childPath\":\"%s\"}' \"$helper_out\" \"$PATH\"\n",
+    )
+    .expect("write fake-gh");
+    std::fs::set_permissions(&fake_gh, std::fs::Permissions::from_mode(0o755))
+        .expect("chmod fake-gh");
+
+    let store = StateStore::open_in_memory().expect("store");
+    let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
+    let bus = EventBus::new(store, proxy);
+    // Simulate a macOS Finder/Dock .app launch whose inherited PATH only contains /usr/bin:/bin
+    bus.set_local_command_env_for_test(Some(LocalCommandEnv::custom(
+        Some(OsString::from("/usr/bin:/bin")),
+        None,
+        vec![fake_homebrew_bin.clone()],
+        None,
+    )));
+    let mut rx = bus.subscribe();
+
+    let pkg = WidgetPackage {
+        manifest: WidgetManifest {
+            schema_version: "1.0".into(),
+            id: "com.pulsehub.issue135-gh".into(),
+            name: "Restricted PATH CLI".into(),
+            version: "0.1.0".into(),
+            author: "test".into(),
+            renderer: RendererKind::Schema,
+            default_size: WidgetSize { w: 320, h: 180 },
+            topics: vec!["dev.gh.issues".into()],
+            sources: vec![DataSourceSpec {
+                id: "gh-cli".into(),
+                source_type: "local_command".into(),
+                interval_sec: IntervalSpec::Seconds(5),
+                topic: "dev.gh.issues".into(),
+                command: Some("fake-gh".into()),
+                args: vec![],
+                timeout_sec: Some(10),
+                priority: Some("high".into()),
+                ..DataSourceSpec::default()
+            }],
+            permissions: WidgetPermissions {
+                network: vec![],
+                commands: vec!["fake-gh".into()],
+            },
+            config_schema: json!({}),
+            actions: vec![],
+            notification_presets: vec![],
+            i18n: None,
+            allow_ai_read: true,
+            default_pinned: false,
+        },
+        logic_js: None,
+        view_js: "export function render() { return false; }".into(),
+        view_html: None,
+    };
+
+    bus.schedule_widget_sources(&pkg)
+        .expect("schedule local_command");
+
+    let evt = timeout(Duration::from_secs(3), rx.recv())
+        .await
+        .expect("restricted PATH command timeout")
+        .expect("recv event");
+    assert_eq!(evt.topic, "dev.gh.issues");
+    assert_eq!(evt.payload["ok"], true);
+    assert_eq!(evt.payload["helper"], "helper-ok");
+    let child_path = evt.payload["childPath"].as_str().unwrap_or_default();
+    assert!(
+        child_path.contains(&fake_homebrew_bin.to_string_lossy().to_string()),
+        "expected child PATH to contain enriched bin dir, got: {child_path}"
+    );
+
+    bus.stop_widget_sources(&pkg.manifest.id);
+    let _ = std::fs::remove_dir_all(&base_dir);
+}
+
+#[tokio::test]
+async fn local_command_enforces_permissions_and_publishes_structured_errors_on_not_found() {
+    use std::ffi::OsString;
+
+    let store = StateStore::open_in_memory().expect("store");
+    let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
+    let bus = EventBus::new(store, proxy);
+    bus.set_local_command_env_for_test(Some(LocalCommandEnv::custom(
+        Some(OsString::from("/usr/bin:/bin")),
+        None,
+        vec![],
+        None,
+    )));
+    let mut rx = bus.subscribe();
+
+    let make_pkg = |id: &str, cmd: &str, allowed: Vec<String>| WidgetPackage {
+        manifest: WidgetManifest {
+            schema_version: "1.0".into(),
+            id: id.into(),
+            name: "Local Cmd Security".into(),
+            version: "0.1.0".into(),
+            author: "test".into(),
+            renderer: RendererKind::Schema,
+            default_size: WidgetSize { w: 320, h: 180 },
+            topics: vec!["dev.cmd.err".into()],
+            sources: vec![DataSourceSpec {
+                id: "cli".into(),
+                source_type: "local_command".into(),
+                interval_sec: IntervalSpec::Seconds(5),
+                topic: "dev.cmd.err".into(),
+                command: Some(cmd.into()),
+                args: vec![],
+                priority: Some("high".into()),
+                ..DataSourceSpec::default()
+            }],
+            permissions: WidgetPermissions {
+                network: vec![],
+                commands: allowed,
+            },
+            config_schema: json!({}),
+            actions: vec![],
+            notification_presets: vec![],
+            i18n: None,
+            allow_ai_read: true,
+            default_pinned: false,
+        },
+        logic_js: None,
+        view_js: "export function render() { return false; }".into(),
+        view_html: None,
+    };
+
+    // 1. Command not in permissions.commands is rejected
+    let unwhitelisted = make_pkg("com.pulsehub.cmd-denied", "gh", vec![]);
+    assert!(matches!(
+        bus.schedule_widget_sources(&unwhitelisted),
+        Err(BusError::WidgetPkg(
+            widget_pkg::WidgetPkgError::CommandPermissionDenied(_)
+        ))
+    ));
+
+    // 2. Forbidden raw shell interpreter is rejected even if listed in permissions.commands
+    let forbidden_shell = make_pkg("com.pulsehub.cmd-shell", "sh", vec!["sh".into()]);
+    assert!(matches!(
+        bus.schedule_widget_sources(&forbidden_shell),
+        Err(BusError::WidgetPkg(
+            widget_pkg::WidgetPkgError::ShellCommandForbidden(_)
+        ))
+    ));
+
+    // 3. Whitelisted missing command publishes structured error event (no silent failure)
+    let missing_cmd = "nonexistent-pulse-hub-cli-135";
+    let missing_pkg = make_pkg(
+        "com.pulsehub.cmd-missing",
+        missing_cmd,
+        vec![missing_cmd.into()],
+    );
+    bus.schedule_widget_sources(&missing_pkg)
+        .expect("schedule missing cli");
+
+    let evt = timeout(Duration::from_secs(3), rx.recv())
+        .await
+        .expect("missing command error event timeout")
+        .expect("recv error event");
+    assert_eq!(evt.topic, "dev.cmd.err");
+    assert_eq!(evt.payload["status"], "error");
+    assert_eq!(evt.payload["exitCode"], -1);
+    assert_eq!(evt.payload["timedOut"], false);
+    assert_eq!(evt.payload["errorKind"], "not_found");
+    assert_eq!(evt.payload["command"], missing_cmd);
+    assert_eq!(evt.payload["stdout"], "");
+    assert!(
+        evt.payload["error"]
+            .as_str()
+            .unwrap_or_default()
+            .contains(missing_cmd),
+        "expected error message to mention command name: {:?}",
+        evt.payload
+    );
+
+    bus.stop_widget_sources(&missing_pkg.manifest.id);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn local_command_publishes_structured_error_on_timeout_symlink_shell_and_redacts_stderr() {
+    use std::ffi::OsString;
+    use std::os::unix::fs::PermissionsExt;
+
+    let base_dir = std::env::temp_dir().join(format!(
+        "pulse-hub-issue135-err-{}",
+        uuid::Uuid::new_v4().simple()
+    ));
+    let bin_dir = base_dir.join("bin");
+    std::fs::create_dir_all(&bin_dir).expect("mkdir bin");
+
+    // Slow command to trigger deterministic timeout
+    let slow_bin = bin_dir.join("slow-cli");
+    std::fs::write(&slow_bin, "#!/bin/sh\nsleep 5\n").expect("write slow-cli");
+    std::fs::set_permissions(&slow_bin, std::fs::Permissions::from_mode(0o755))
+        .expect("chmod slow-cli");
+
+    // Failing command emitting a token on stderr to verify secret redaction
+    let failing_bin = bin_dir.join("fail-cli");
+    std::fs::write(
+        &failing_bin,
+        "#!/bin/sh\necho 'auth failed for token ghp_secretToken1234567890' >&2\nexit 2\n",
+    )
+    .expect("write fail-cli");
+    std::fs::set_permissions(&failing_bin, std::fs::Permissions::from_mode(0o755))
+        .expect("chmod fail-cli");
+
+    // Symlink pointing directly to /bin/sh to verify symlink-to-shell defense
+    let sneaky_link = bin_dir.join("sneaky-cli");
+    std::os::unix::fs::symlink("/bin/sh", &sneaky_link).expect("symlink /bin/sh");
+
+    let store = StateStore::open_in_memory().expect("store");
+    let proxy = NetworkProxy::new(Arc::new(MemorySecretResolver::default())).expect("proxy");
+    let bus = EventBus::new(store, proxy);
+    bus.set_local_command_env_for_test(Some(LocalCommandEnv::custom(
+        Some(OsString::from("/usr/bin:/bin")),
+        None,
+        vec![bin_dir.clone()],
+        None,
+    )));
+    bus.set_local_command_timeout_for_test(Some(Duration::from_millis(200)));
+    let mut rx = bus.subscribe();
+
+    let make_pkg = |id: &str, topic: &str, cmd: &str| WidgetPackage {
+        manifest: WidgetManifest {
+            schema_version: "1.0".into(),
+            id: id.into(),
+            name: id.into(),
+            version: "0.1.0".into(),
+            author: "test".into(),
+            renderer: RendererKind::Schema,
+            default_size: WidgetSize { w: 320, h: 180 },
+            topics: vec![topic.into()],
+            sources: vec![DataSourceSpec {
+                id: "cli".into(),
+                source_type: "local_command".into(),
+                interval_sec: IntervalSpec::Seconds(5),
+                topic: topic.into(),
+                command: Some(cmd.into()),
+                args: vec![],
+                priority: Some("high".into()),
+                ..DataSourceSpec::default()
+            }],
+            permissions: WidgetPermissions {
+                network: vec![],
+                commands: vec![cmd.into()],
+            },
+            config_schema: json!({}),
+            actions: vec![],
+            notification_presets: vec![],
+            i18n: None,
+            allow_ai_read: true,
+            default_pinned: false,
+        },
+        logic_js: None,
+        view_js: "export function render() { return false; }".into(),
+        view_html: None,
+    };
+
+    // 1. Timeout event
+    let slow_pkg = make_pkg("com.pulsehub.slow-cli", "dev.cmd.timeout", "slow-cli");
+    bus.schedule_widget_sources(&slow_pkg)
+        .expect("schedule slow-cli");
+    let timeout_evt = loop {
+        let evt = timeout(Duration::from_secs(3), rx.recv())
+            .await
+            .expect("timeout event wait")
+            .expect("recv");
+        if evt.topic == "dev.cmd.timeout" {
+            break evt;
+        }
+    };
+    assert_eq!(timeout_evt.payload["status"], "error");
+    assert_eq!(timeout_evt.payload["exitCode"], -1);
+    assert_eq!(timeout_evt.payload["timedOut"], true);
+    assert_eq!(timeout_evt.payload["errorKind"], "timeout");
+    assert_eq!(timeout_evt.payload["command"], "slow-cli");
+    assert!(timeout_evt.payload["error"]
+        .as_str()
+        .unwrap_or_default()
+        .contains("timed out"));
+    bus.stop_widget_sources(&slow_pkg.manifest.id);
+
+    // 2. Non-zero exit code with stderr redaction
+    bus.set_local_command_timeout_for_test(Some(Duration::from_secs(5)));
+    let fail_pkg = make_pkg("com.pulsehub.fail-cli", "dev.cmd.fail", "fail-cli");
+    bus.schedule_widget_sources(&fail_pkg)
+        .expect("schedule fail-cli");
+    let fail_evt = loop {
+        let evt = timeout(Duration::from_secs(3), rx.recv())
+            .await
+            .expect("fail event wait")
+            .expect("recv");
+        if evt.topic == "dev.cmd.fail" {
+            break evt;
+        }
+    };
+    assert_eq!(fail_evt.payload["status"], "error");
+    assert_eq!(fail_evt.payload["exitCode"], 2);
+    assert_eq!(fail_evt.payload["timedOut"], false);
+    let err_text = fail_evt.payload["error"].as_str().unwrap_or_default();
+    assert!(
+        err_text.contains("[REDACTED]") && !err_text.contains("ghp_secretToken1234567890"),
+        "expected stderr secret to be redacted, got: {err_text}"
+    );
+    bus.stop_widget_sources(&fail_pkg.manifest.id);
+
+    // 3. Symlink resolving to forbidden shell is blocked with structured permission_denied error
+    let sneaky_pkg = make_pkg("com.pulsehub.sneaky-cli", "dev.cmd.sneaky", "sneaky-cli");
+    bus.schedule_widget_sources(&sneaky_pkg)
+        .expect("schedule sneaky-cli");
+    let sneaky_evt = loop {
+        let evt = timeout(Duration::from_secs(3), rx.recv())
+            .await
+            .expect("sneaky event wait")
+            .expect("recv");
+        if evt.topic == "dev.cmd.sneaky" {
+            break evt;
+        }
+    };
+    assert_eq!(sneaky_evt.payload["status"], "error");
+    assert_eq!(sneaky_evt.payload["errorKind"], "permission_denied");
+    assert_eq!(sneaky_evt.payload["exitCode"], -1);
+    assert_eq!(sneaky_evt.payload["timedOut"], false);
+    bus.stop_widget_sources(&sneaky_pkg.manifest.id);
+
+    let _ = std::fs::remove_dir_all(&base_dir);
+}
