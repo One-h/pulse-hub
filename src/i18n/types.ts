@@ -996,6 +996,17 @@ export interface LocaleDictionary {
     dispatchedExternally: string;
     spawnedBySession: (source: string) => string;
   };
+  markdown: {
+    codeBlockFallbackLang: string;
+    codeCopyBtn: string;
+    codeCopiedBtn: string;
+    codeCopyTitle: string;
+    codeCopiedTitle: string;
+    codeCopyAria: (lang?: string) => string;
+    codeCopiedAria: (lang?: string) => string;
+    blockedLinkTitle: string;
+    externalLinkTitle: (href: string) => string;
+  };
   aiActions: {
     agentDefaultCwdDevTitle: string;
     agentDefaultCwdTitle: string;

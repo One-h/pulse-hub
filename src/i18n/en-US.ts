@@ -1179,6 +1179,17 @@ export const enUS: LocaleDictionary = {
     dispatchedExternally: 'Dispatched externally',
     spawnedBySession: (source) => `Created by session ${source}`,
   },
+  markdown: {
+    codeBlockFallbackLang: 'Code',
+    codeCopyBtn: 'Copy',
+    codeCopiedBtn: 'Copied',
+    codeCopyTitle: 'Copy code',
+    codeCopiedTitle: 'Code copied',
+    codeCopyAria: (lang) => (lang ? `Copy ${lang} code` : 'Copy code'),
+    codeCopiedAria: (lang) => (lang ? `Copied ${lang} code` : 'Code copied'),
+    blockedLinkTitle: 'Unsafe link blocked',
+    externalLinkTitle: (href) => `Open in browser: ${href}`,
+  },
   aiActions: {
     agentDefaultCwdDevTitle: 'Global Default Working Directory (Default CWD)',
     agentDefaultCwdTitle: 'Default Working Directory',
