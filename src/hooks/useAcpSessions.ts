@@ -1,5 +1,11 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
-import type { AcpSessionCardRecord } from '../generated/protocol';
+import type { AcpSessionCardRecord, BusEvent } from '../generated/protocol';
+import { createAcpRuntimeStore } from '../state/acpRuntimeStore';
+import {
+  useCoordinatorEvent,
+  useCoordinatorHandler,
+  useIsomorphicLayoutEffect,
+} from '../state/appCoordinator';
 import { defaultToAcpPermissionMode } from '../theme/desktopConfig';
 import {
   ACP_DRAWER_SESSION_ID,
@@ -83,6 +89,8 @@ export function useAcpSessions({
   defaultEngine = 'claude',
   bundles,
   agents,
+  acpRuntimeStore: providedStore,
+  coordinator,
   showToast,
   onEmitPulseEvents,
 }: UseAcpSessionsParams): UseAcpSessionsResult {
@@ -102,16 +110,23 @@ export function useAcpSessions({
           activeCanvasId,
         ),
   );
-  const [runtimeById, setRuntimeById] = useState<Record<string, AcpSessionRuntimeState>>(() =>
-    isAcpTauriRuntime()
+  const [acpRuntimeStore] = useState(() => {
+    const initialMap = isAcpTauriRuntime()
       ? { [ACP_DRAWER_SESSION_ID]: createInitialAcpRuntimeState('idle') }
       : buildInitialPreviewRuntimeMap(
           defaultEngine,
           initialDefaultCwd,
           initialDefaultPermMode,
           activeCanvasId,
-        ),
-  );
+        );
+    if (providedStore) {
+      if (Object.keys(providedStore.getSnapshot()).length === 0) {
+        providedStore.replaceAll(initialMap);
+      }
+      return providedStore;
+    }
+    return createAcpRuntimeStore(initialMap);
+  });
   const [defaultCwd, setDefaultCwd] = useState<string>(initialDefaultCwd);
   const [recentCwds, setRecentCwds] = useState<string[]>(() =>
     isAcpTauriRuntime() ? [] : loadPreviewRecentCwds(),
@@ -124,8 +139,10 @@ export function useAcpSessions({
   drawerSessionRef.current = drawerSession;
   const drawerPermOverriddenRef = useRef(false);
   // runtimeRef is updated synchronously by every runtime mutator (including batched stream deltas)
-  // so it must NOT be overwritten with potentially older React state on unrelated renders.
-  const runtimeRef = useRef(runtimeById);
+  // so rapid streaming chunks reduce sequentially before frame commits into acpRuntimeStore.
+  const runtimeRef = useRef<Record<string, AcpSessionRuntimeState>>({
+    ...acpRuntimeStore.getSnapshot(),
+  });
   const bundlesRef = useRef(bundles);
   bundlesRef.current = bundles;
   const agentsRef = useRef(agents);
@@ -136,8 +153,20 @@ export function useAcpSessions({
   activeCanvasNameRef.current = activeCanvasName;
   const defaultPermissionModeRef = useRef(defaultPermissionMode);
   defaultPermissionModeRef.current = defaultPermissionMode;
-  const onEmitPulseEventsRef = useRef(onEmitPulseEvents);
-  onEmitPulseEventsRef.current = onEmitPulseEvents;
+  const emitPulseEventsViaCoordinator = useCallback(
+    (events: readonly BusEvent[]) => {
+      if (onEmitPulseEvents) {
+        onEmitPulseEvents(events);
+      } else {
+        coordinator?.emitPulseEvents(events);
+      }
+    },
+    [coordinator, onEmitPulseEvents],
+  );
+  const onEmitPulseEventsRef = useRef<((events: readonly BusEvent[]) => void) | undefined>(
+    emitPulseEventsViaCoordinator,
+  );
+  onEmitPulseEventsRef.current = emitPulseEventsViaCoordinator;
   const defaultEngineRef = useRef(defaultEngine);
   defaultEngineRef.current = defaultEngine;
 
@@ -198,7 +227,7 @@ export function useAcpSessions({
   const stream = useAcpEventStream({
     sessionsRef,
     runtimeRef,
-    setRuntimeById,
+    acpRuntimeStore,
     activeCanvasIdRef,
     activeCanvasNameRef,
     onEmitPulseEventsRef,
@@ -218,10 +247,10 @@ export function useAcpSessions({
     drawerSessionRef,
     drawerPermOverriddenRef,
     runtimeRef,
+    acpRuntimeStore,
     loadSessionsRef,
     setSessions,
     setDrawerSession,
-    setRuntimeById,
     setDefaultCwd,
     setRecentCwds,
     showToast,
@@ -230,7 +259,7 @@ export function useAcpSessions({
   const turnActions = useAcpTurnActions({
     sessionsRef,
     runtimeRef,
-    setRuntimeById,
+    acpRuntimeStore,
     drawerPermOverriddenRef,
     cancelledPreviewRef,
     suppressAutoQueueRef,
@@ -248,6 +277,7 @@ export function useAcpSessions({
     sessionsRef,
     drawerSessionRef,
     runtimeRef,
+    acpRuntimeStore,
     bundlesRef,
     agentsRef,
     activeCanvasIdRef,
@@ -257,13 +287,31 @@ export function useAcpSessions({
     suppressAutoQueueRef,
     setSessions,
     setDrawerSession,
-    setRuntimeById,
     setRecentCwds,
     setFocusSessionId,
     findSessionRecord,
     syncRecordState,
     clearPreviewTimers: stream.clearPreviewTimers,
     showToast,
+  });
+
+  useIsomorphicLayoutEffect(
+    () => coordinator?.registerAcpSessionsReader(() => sessionsRef.current),
+    [coordinator],
+  );
+
+  useCoordinatorHandler(coordinator, 'applyAcpLayouts', sessionActions.updateSessionLayoutsBatch);
+
+  useCoordinatorHandler(coordinator, 'deliverPreviewAcpRoute', async (dispatch) =>
+    turnActions.sendRoutedPrompt(
+      dispatch.targetSessionId,
+      dispatch.renderedPrompt,
+      dispatch.ruleName,
+    ),
+  );
+
+  useCoordinatorEvent(coordinator, 'canvasDeleted', ({ canvasId }) => {
+    sessionActions.removeSessionsForCanvas(canvasId);
   });
 
   const visibleSessions = useMemo(
@@ -284,21 +332,21 @@ export function useAcpSessions({
     [visibleSessions],
   );
 
-  const drawerRuntime = useMemo(
-    () => runtimeById[ACP_DRAWER_SESSION_ID] ?? createInitialAcpRuntimeState('idle'),
-    [runtimeById],
+  const getRuntimeSnapshot = useCallback(
+    () => acpRuntimeStore.getSnapshot(),
+    [acpRuntimeStore],
   );
 
   return {
     sessions,
     drawerSession,
-    drawerRuntime,
+    acpRuntimeStore,
+    getRuntimeSnapshot,
     visibleSessions,
     archivedSessions,
     visibleLayoutItems,
     defaultCwd,
     recentCwds,
-    runtimeById,
     focusSessionId,
     setFocusSessionId,
     creatingSession: sessionActions.creatingSession,

@@ -51,6 +51,7 @@ import {
 import type { TargetWidgetContext } from '../theme/agentConfig';
 import { useDeveloperMode } from '../theme/developerMode';
 import type { DesignTokens } from '../theme/tokens';
+import { EMPTY_WIDGET_STATE, useWidgetState } from '../state/widgetRuntimeStore';
 import { ArtifactGraphCard } from './ArtifactGraphCard';
 import { CanvasCard } from './CanvasCard';
 import { CardAiResultPanel } from './CardAiResultPanel';
@@ -71,7 +72,7 @@ export interface WidgetAlertHighlight {
 
 interface WidgetCardFrameProps {
   bundle: WidgetBundleDto & { layout: CanvasLayoutItem };
-  widgetState: Record<string, unknown>;
+  widgetState?: Record<string, unknown>;
   widgetConfig: Record<string, unknown> | null;
   secretKeySet: Set<string>;
   tokens: DesignTokens;
@@ -137,7 +138,7 @@ interface WidgetCardFrameProps {
 
 export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = React.memo(function WidgetCardFrame({
   bundle,
-  widgetState,
+  widgetState: widgetStateProp,
   widgetConfig,
   secretKeySet,
   tokens,
@@ -215,6 +216,8 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = React.memo(functi
   }, []);
 
   const id = bundle.package.manifest.id;
+  const subscribedWidgetState = useWidgetState(widgetStateProp === undefined ? id : null);
+  const widgetState = widgetStateProp ?? subscribedWidgetState ?? bundle.state?.state ?? EMPTY_WIDGET_STATE;
   const artifact = bundle.package.manifest.artifact ?? null;
   const artifactLiveStatus = getArtifactLiveStatus(artifact);
   const artifactHasLiveProposal = hasArtifactLiveProposal(artifact);

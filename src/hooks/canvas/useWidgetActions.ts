@@ -17,6 +17,8 @@ import {
   resolveWidgetActionLabel,
   resolveWidgetName,
 } from '../../i18n';
+import type { AppCoordinator } from '../../state/appCoordinator';
+import type { WidgetRuntimeStore } from '../../state/widgetRuntimeStore';
 import { isTauriRuntime } from '../useDesktopSettings';
 import type { ShowToastFn } from '../useToast';
 import type { PersistWidgetStateFn } from './useWidgetStore';
@@ -33,43 +35,26 @@ import {
 export interface UseWidgetActionsParams {
   bundles: WidgetBundleDto[];
   bundlesRef: React.MutableRefObject<WidgetBundleDto[]>;
-  statesRef: React.MutableRefObject<Record<string, Record<string, unknown>>>;
+  widgetRuntimeStore: WidgetRuntimeStore;
   configsRef: React.MutableRefObject<Record<string, Record<string, unknown>>>;
-  setStates: React.Dispatch<React.SetStateAction<Record<string, Record<string, unknown>>>>;
   setConfigs: React.Dispatch<React.SetStateAction<Record<string, Record<string, unknown>>>>;
   applyBundles: (
     nextOrUpdater: WidgetBundleDto[] | ((prev: WidgetBundleDto[]) => WidgetBundleDto[]),
   ) => WidgetBundleDto[];
   persistWidgetState: PersistWidgetStateFn;
-  dispatchEventsRef: React.MutableRefObject<
-    (events: BusEvent[], targetBundles: WidgetBundleDto[], persistInTauri: boolean) => Promise<void>
-  >;
-  lastEventsRef: React.MutableRefObject<Record<string, BusEvent>>;
-  recentTopicEventsRef: React.MutableRefObject<Record<string, BusEvent>>;
-  onExecuteAiActionRef?: React.MutableRefObject<
-    (
-      bundle: WidgetBundleDto,
-      action: ActionSpec,
-      confirmed: boolean,
-      payload?: Record<string, unknown>,
-    ) => Promise<void>
-  >;
+  coordinator: AppCoordinator;
   showToast: ShowToastFn;
 }
 
 export function useWidgetActions({
   bundles,
   bundlesRef,
-  statesRef,
+  widgetRuntimeStore,
   configsRef,
-  setStates,
   setConfigs,
   applyBundles,
   persistWidgetState,
-  dispatchEventsRef,
-  lastEventsRef,
-  recentTopicEventsRef,
-  onExecuteAiActionRef,
+  coordinator,
   showToast,
 }: UseWidgetActionsParams) {
   const [secretKeys, setSecretKeys] = useState<string[]>(loadInitialPreviewSecretKeys);
@@ -148,8 +133,8 @@ export function useWidgetActions({
 
         const bundle = bundlesRef.current.find((b) => b.package.manifest.id === widgetId);
         if (bundle?.package.logicJs) {
-          const currentState = statesRef.current[widgetId] ?? bundle.state?.state ?? {};
-          const prevEvent = lastEventsRef.current[widgetId];
+          const currentState = widgetRuntimeStore.getState(widgetId) ?? bundle.state?.state ?? {};
+          const prevEvent = coordinator.getLastWidgetEvent(widgetId);
           const { eventToRun, previewFallbackEvent } = buildConfigReevalEvent(
             bundle,
             currentState,
@@ -158,7 +143,7 @@ export function useWidgetActions({
           );
 
           if (previewFallbackEvent && !prevEvent) {
-            lastEventsRef.current[widgetId] = previewFallbackEvent;
+            coordinator.setLastWidgetEvent(widgetId, previewFallbackEvent);
           }
 
           const nextState = await runLogicInSandbox(
@@ -168,8 +153,7 @@ export function useWidgetActions({
             nextConfig,
             { locale: getCurrentLocale() },
           );
-          statesRef.current = { ...statesRef.current, [widgetId]: nextState };
-          setStates((prev) => ({ ...prev, [widgetId]: nextState }));
+          widgetRuntimeStore.setState(widgetId, nextState);
           persistWidgetState(widgetId, nextState, { immediate: true });
         }
 
@@ -186,12 +170,11 @@ export function useWidgetActions({
       applyBundles,
       bundlesRef,
       configsRef,
-      lastEventsRef,
+      coordinator,
       persistWidgetState,
       setConfigs,
-      setStates,
       showToast,
-      statesRef,
+      widgetRuntimeStore,
     ],
   );
 
@@ -242,9 +225,8 @@ export function useWidgetActions({
     ) => {
       const kind = resolveActionKind(action);
       if (kind === 'ai_prompt') {
-        if (onExecuteAiActionRef?.current) {
-          await onExecuteAiActionRef.current(bundle, action, confirmed, payload);
-        } else {
+        const executed = await coordinator.executeAiAction(bundle, action, confirmed, payload);
+        if (!executed) {
           showToast(getDictionary().toasts.aiRunnerNotReady, 'error');
         }
         return;
@@ -266,8 +248,8 @@ export function useWidgetActions({
         if (!isTauriRuntime() && kind === 'bus_publish' && result.response) {
           const respRec = result.response as { event?: BusEvent };
           if (respRec.event && typeof respRec.event.topic === 'string') {
-            recentTopicEventsRef.current[respRec.event.topic] = respRec.event;
-            void dispatchEventsRef.current([respRec.event], bundlesRef.current, false);
+            coordinator.setRecentTopicEvent(respRec.event.topic, respRec.event);
+            void coordinator.dispatchEventsToWidgets([respRec.event], bundlesRef.current, false);
           }
         }
 
@@ -280,7 +262,7 @@ export function useWidgetActions({
               (parsedUrl.hostname === '127.0.0.1' || parsedUrl.hostname === 'localhost')
             ) {
               const topic = decodeURIComponent(pushMatch[1]);
-              await dispatchEventsRef.current(
+              await coordinator.dispatchEventsToWidgets(
                 [
                   {
                     topic,
@@ -331,7 +313,7 @@ export function useWidgetActions({
         setPendingAction(null);
       }
     },
-    [bundlesRef, dispatchEventsRef, onExecuteAiActionRef, recentTopicEventsRef, showToast],
+    [bundlesRef, coordinator, showToast],
   );
 
   const handleTriggerAction = useCallback(
@@ -368,13 +350,12 @@ export function useWidgetActions({
   const handleSandboxStateUpdate = useCallback(
     (widgetId: string, incomingState: Record<string, unknown>, merge: boolean) => {
       const bundle = bundlesRef.current.find((b) => b.package.manifest.id === widgetId);
-      const prev = statesRef.current[widgetId] ?? bundle?.state?.state ?? {};
+      const prev = widgetRuntimeStore.getState(widgetId) ?? bundle?.state?.state ?? {};
       const nextState = merge ? { ...prev, ...incomingState } : incomingState;
-      statesRef.current = { ...statesRef.current, [widgetId]: nextState };
-      setStates((s) => ({ ...s, [widgetId]: nextState }));
+      widgetRuntimeStore.setState(widgetId, nextState);
       persistWidgetState(widgetId, nextState, { immediate: true });
     },
-    [bundlesRef, persistWidgetState, setStates, statesRef],
+    [bundlesRef, persistWidgetState, widgetRuntimeStore],
   );
 
   const configBundle =

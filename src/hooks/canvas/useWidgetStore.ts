@@ -9,6 +9,8 @@ import type {
   WidgetBundleDto,
 } from '../../generated/protocol';
 import { getCurrentLocale, getDictionary } from '../../i18n';
+import type { AppCoordinator } from '../../state/appCoordinator';
+import type { WidgetRuntimeStore } from '../../state/widgetRuntimeStore';
 import { isTauriRuntime } from '../useDesktopSettings';
 import type { ShowToastFn } from '../useToast';
 import {
@@ -236,11 +238,8 @@ export interface UseWidgetStoreParams {
   desktopSettingsRef: React.MutableRefObject<DesktopSettings>;
   canvasSyncRef: React.MutableRefObject<CanvasSyncCoordinator | null>;
   demoLayoutsByCanvasRef: React.MutableRefObject<Record<string, CanvasLayoutItem[]>>;
-  dispatchEventsRef: React.MutableRefObject<
-    (events: BusEvent[], targetBundles: WidgetBundleDto[], persistInTauri: boolean) => Promise<void>
-  >;
-  lastEventsRef: React.MutableRefObject<Record<string, BusEvent>>;
-  recentTopicEventsRef: React.MutableRefObject<Record<string, BusEvent>>;
+  widgetRuntimeStore: WidgetRuntimeStore;
+  coordinator: AppCoordinator;
   showToast: ShowToastFn;
 }
 
@@ -248,18 +247,13 @@ export function useWidgetStore({
   desktopSettingsRef,
   canvasSyncRef,
   demoLayoutsByCanvasRef,
-  dispatchEventsRef,
-  lastEventsRef,
-  recentTopicEventsRef,
+  widgetRuntimeStore,
+  coordinator,
   showToast,
 }: UseWidgetStoreParams) {
   const [bundles, setBundles] = useState<WidgetBundleDto[]>([]);
   const bundlesRef = useRef<WidgetBundleDto[]>([]);
   bundlesRef.current = bundles;
-
-  const [states, setStates] = useState<Record<string, Record<string, unknown>>>({});
-  const statesRef = useRef<Record<string, Record<string, unknown>>>({});
-  statesRef.current = states;
 
   const [configs, setConfigs] = useState<Record<string, Record<string, unknown>>>({});
   const configsRef = useRef<Record<string, Record<string, unknown>>>({});
@@ -327,8 +321,7 @@ export function useWidgetStore({
       nextState: Record<string, unknown>,
       options?: PersistWidgetStateOptions,
     ) => {
-      statesRef.current = { ...statesRef.current, [widgetId]: nextState };
-      setStates((prev) => ({ ...prev, [widgetId]: nextState }));
+      widgetRuntimeStore.setState(widgetId, nextState);
       applyBundles((prev) =>
         prev.map((b) =>
           b.package.manifest.id === widgetId
@@ -341,7 +334,7 @@ export function useWidgetStore({
       );
       persistWidgetState(widgetId, nextState, { immediate: true, ...options });
     },
-    [applyBundles, persistWidgetState],
+    [applyBundles, persistWidgetState, widgetRuntimeStore],
   );
 
   const loadWidgets = useCallback(
@@ -365,7 +358,7 @@ export function useWidgetStore({
         applyBundles(previewList);
         setConfigs(nextConfigs);
         configsRef.current = nextConfigs;
-        setStates((prev) => ({ ...nextStates, ...prev }));
+        widgetRuntimeStore.mergeStates(nextStates);
 
         const seeds = buildPreviewSeedEvents();
         const seedInitialStates = buildPreviewSeedInitialStates();
@@ -373,8 +366,8 @@ export function useWidgetStore({
           const id = b.package.manifest.id;
           const seedEvent = seeds[id];
           if (!seedEvent) continue;
-          if (!lastEventsRef.current[id]) {
-            lastEventsRef.current[id] = seedEvent;
+          if (!coordinator.getLastWidgetEvent(id)) {
+            coordinator.setLastWidgetEvent(id, seedEvent);
           }
           if (!b.state?.state && b.package.logicJs) {
             const resolvedCfg = nextConfigs[id] ?? {};
@@ -383,7 +376,7 @@ export function useWidgetStore({
               locale: getCurrentLocale(),
             })
               .then((nextState) => {
-                setStates((prev) => ({ ...prev, [id]: nextState }));
+                widgetRuntimeStore.setState(id, nextState);
                 persistPreviewWidgetState(id, nextState);
               })
               .catch(() => {});
@@ -404,18 +397,22 @@ export function useWidgetStore({
         const { states: nextStates, configs: nextConfigs } = extractBundleStatesAndConfigs(list);
         setConfigs(nextConfigs);
         configsRef.current = nextConfigs;
-        setStates((prev) => ({ ...nextStates, ...prev }));
+        widgetRuntimeStore.mergeStates(nextStates);
 
         const missingStateBundles = list.filter((b) => {
           const id = b.package.manifest.id;
-          return !nextStates[id] && !statesRef.current[id] && b.package.manifest.topics.length > 0;
+          return (
+            !nextStates[id] &&
+            !widgetRuntimeStore.getState(id) &&
+            b.package.manifest.topics.length > 0
+          );
         });
         if (missingStateBundles.length > 0) {
           const replayMap = new Map<string, BusEvent>();
           const missingTopics = new Set<string>();
           for (const b of missingStateBundles) {
             for (const topic of b.package.manifest.topics) {
-              const cached = recentTopicEventsRef.current[topic];
+              const cached = coordinator.getRecentTopicEvent(topic);
               if (cached) {
                 replayMap.set(topic, cached);
               } else {
@@ -429,7 +426,7 @@ export function useWidgetStore({
                 topics: Array.from(missingTopics),
               });
               for (const evt of fetched) {
-                recentTopicEventsRef.current[evt.topic] = evt;
+                coordinator.setRecentTopicEvent(evt.topic, evt);
                 const prev = replayMap.get(evt.topic);
                 if (!prev || evt.ts >= prev.ts) {
                   replayMap.set(evt.topic, evt);
@@ -443,10 +440,14 @@ export function useWidgetStore({
             return;
           }
           const freshBundles = missingStateBundles.filter(
-            (b) => !statesRef.current[b.package.manifest.id],
+            (b) => !widgetRuntimeStore.getState(b.package.manifest.id),
           );
           if (replayMap.size > 0 && freshBundles.length > 0) {
-            await dispatchEventsRef.current(Array.from(replayMap.values()), freshBundles, true);
+            await coordinator.dispatchEventsToWidgets(
+              Array.from(replayMap.values()),
+              freshBundles,
+              true,
+            );
           }
         }
       } catch (err) {
@@ -458,13 +459,12 @@ export function useWidgetStore({
     [
       applyBundles,
       canvasSyncRef,
+      coordinator,
       demoLayoutsByCanvasRef,
       desktopSettingsRef,
-      dispatchEventsRef,
       getPersister,
-      lastEventsRef,
-      recentTopicEventsRef,
       showToast,
+      widgetRuntimeStore,
     ],
   );
 
@@ -473,9 +473,7 @@ export function useWidgetStore({
     bundlesRef,
     applyBundles,
     installedWidgetIds,
-    states,
-    statesRef,
-    setStates,
+    widgetRuntimeStore,
     configs,
     configsRef,
     setConfigs,

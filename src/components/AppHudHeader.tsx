@@ -8,6 +8,7 @@ import type { useHitlInbox } from '../hooks/useHitlInbox';
 import type { useNotifications } from '../hooks/useNotifications';
 import type { ShowToastFn, ToastState } from '../hooks/useToast';
 import { getDictionary } from '../i18n';
+import { useOptionalAppWorkspace } from '../state/AppWorkspaceContext';
 import { getEdgeDirectionMeta } from '../theme/desktopConfig';
 import { FramelessTitleBar } from './FramelessTitleBar';
 import { HudToast } from './HudToast';
@@ -19,34 +20,42 @@ export function getHudDragRegion(activeEdge: EdgeDirection | null): 'deep' | 'fa
 }
 
 export interface AppHudHeaderProps {
-  desktop: ReturnType<typeof useDesktopSettings>;
-  edgeSummon: ReturnType<typeof useEdgeSummon>;
-  hitl: ReturnType<typeof useHitlInbox>;
-  agent: ReturnType<typeof useAgentSession>;
-  notifications: ReturnType<typeof useNotifications>;
+  desktop?: ReturnType<typeof useDesktopSettings>;
+  edgeSummon?: ReturnType<typeof useEdgeSummon>;
+  hitl?: ReturnType<typeof useHitlInbox>;
+  agent?: ReturnType<typeof useAgentSession>;
+  notifications?: ReturnType<typeof useNotifications>;
   updater?: ReturnType<typeof useAppUpdater>;
-  toast: ToastState | null;
-  detailsExpanded: boolean;
-  onToggleDetails: () => void;
-  onDismissToast: () => void;
-  onOpenSettings: (tab: SettingsTab) => void;
-  onShowToast: ShowToastFn;
+  toast?: ToastState | null;
+  detailsExpanded?: boolean;
+  onToggleDetails?: () => void;
+  onDismissToast?: () => void;
+  onOpenSettings?: (tab: SettingsTab) => void;
+  onShowToast?: ShowToastFn;
 }
 
-export const AppHudHeader: React.FC<AppHudHeaderProps> = ({
-  desktop,
-  edgeSummon,
-  hitl,
-  agent,
-  notifications,
-  updater,
-  toast,
-  detailsExpanded,
-  onToggleDetails,
-  onDismissToast,
-  onOpenSettings,
-  onShowToast,
-}) => {
+export const AppHudHeader: React.FC<AppHudHeaderProps> = (props) => {
+  const workspace = useOptionalAppWorkspace();
+  const desktop = props.desktop ?? workspace?.desktop;
+  const edgeSummon = props.edgeSummon ?? workspace?.edgeSummon;
+  const hitl = props.hitl ?? workspace?.hitl;
+  const agent = props.agent ?? workspace?.agent;
+  const notifications = props.notifications ?? workspace?.notifications;
+  const updater = props.updater ?? workspace?.updater;
+  const toast = props.toast !== undefined ? props.toast : workspace?.overlays.toast ?? null;
+  const detailsExpanded =
+    props.detailsExpanded !== undefined
+      ? props.detailsExpanded
+      : workspace?.overlays.detailsExpanded ?? false;
+  const onToggleDetails =
+    props.onToggleDetails ?? workspace?.overlays.toggleToastDetails ?? (() => {});
+  const onDismissToast = props.onDismissToast ?? workspace?.overlays.dismissToast ?? (() => {});
+  const onOpenSettings = props.onOpenSettings ?? workspace?.overlays.openSettingsAt ?? (() => {});
+  const onShowToast = props.onShowToast ?? workspace?.overlays.showToast ?? (() => {});
+
+  if (!desktop || !edgeSummon || !hitl || !agent || !notifications) {
+    throw new Error('AppHudHeader requires either AppWorkspaceProvider or explicit controller props');
+  }
   const hudDragRegion = getHudDragRegion(desktop.activeEdge);
   const dict = getDictionary(desktop.resolvedLocale);
   const activeEdgeMeta = desktop.activeEdge

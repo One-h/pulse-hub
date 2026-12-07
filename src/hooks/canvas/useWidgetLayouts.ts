@@ -11,15 +11,15 @@ import {
 import { getVisibleBarActions } from '../../canvas-runtime/cardGeometry';
 import { evaluateWidgetConfigReadiness } from '../../canvas-runtime/configSchema';
 import type {
-  AcpSessionCardRecord,
   AutoLayoutCanvasResult,
-  BusEvent,
   CanvasLayoutItem,
   DesktopSettings,
   WidgetBundleDto,
   WidgetPackage,
 } from '../../generated/protocol';
 import { getCurrentLocale, getDictionary, resolveWidgetName } from '../../i18n';
+import type { AppCoordinator } from '../../state/appCoordinator';
+import type { WidgetRuntimeStore } from '../../state/widgetRuntimeStore';
 import { computeNextWidgetLayout } from '../../widgets/builtinCatalog';
 import { buildSampleEventsForWidget } from '../../widgets/previewRuntime';
 import type { RequestConfirmFn } from '../useConfirmDialog';
@@ -41,16 +41,10 @@ export interface UseWidgetLayoutsParams {
       | Record<string, CanvasLayoutItem[]>
       | ((prev: Record<string, CanvasLayoutItem[]>) => Record<string, CanvasLayoutItem[]>),
   ) => Record<string, CanvasLayoutItem[]>;
-  setStates: React.Dispatch<React.SetStateAction<Record<string, Record<string, unknown>>>>;
+  widgetRuntimeStore: WidgetRuntimeStore;
   cancelPendingWidgetState?: (widgetId: string) => boolean;
   loadWidgets: (canvasId?: string) => Promise<void>;
-  dispatchEventsRef: React.MutableRefObject<
-    (events: BusEvent[], targetBundles: WidgetBundleDto[], persistInTauri: boolean) => Promise<void>
-  >;
-  acpSessionsRef?: React.MutableRefObject<readonly AcpSessionCardRecord[]>;
-  onApplyAcpLayoutsRef?: React.MutableRefObject<
-    ((items: CanvasLayoutItem[], persist: boolean) => void) | null
-  >;
+  coordinator: AppCoordinator;
   requestConfirm: RequestConfirmFn;
   showToast: ShowToastFn;
 }
@@ -81,12 +75,10 @@ export function useWidgetLayouts({
   secretKeySetRef,
   applyBundles,
   applyLayoutsByCanvas,
-  setStates,
+  widgetRuntimeStore,
   cancelPendingWidgetState,
   loadWidgets,
-  dispatchEventsRef,
-  acpSessionsRef,
-  onApplyAcpLayoutsRef,
+  coordinator,
   requestConfirm,
   showToast,
 }: UseWidgetLayoutsParams) {
@@ -291,7 +283,7 @@ export function useWidgetLayouts({
           );
           if (readiness.ready) {
             const samples = buildSampleEventsForWidget(id, Date.now(), getCurrentLocale());
-            await dispatchEventsRef.current(samples, [nextBundle], false);
+            await coordinator.dispatchEventsToWidgets(samples, [nextBundle], false);
           }
         }
         showToast(getDictionary().toasts.installedExampleCard(resolveWidgetName(pkg.manifest)));
@@ -306,8 +298,8 @@ export function useWidgetLayouts({
       applyLayoutsByCanvas,
       bundlesRef,
       configsRef,
+      coordinator,
       desktopSettingsRef,
-      dispatchEventsRef,
       loadWidgets,
       secretKeySetRef,
       showToast,
@@ -368,7 +360,7 @@ export function useWidgetLayouts({
           const samples = readyBundles.flatMap((b) =>
             buildSampleEventsForWidget(b.package.manifest.id, Date.now(), getCurrentLocale()),
           );
-          await dispatchEventsRef.current(samples, readyBundles, false);
+          await coordinator.dispatchEventsToWidgets(samples, readyBundles, false);
         }
         showToast(getDictionary().toasts.installedBatchCards(pkgs.length));
       } catch (err) {
@@ -382,8 +374,8 @@ export function useWidgetLayouts({
       applyLayoutsByCanvas,
       bundlesRef,
       configsRef,
+      coordinator,
       desktopSettingsRef,
-      dispatchEventsRef,
       loadWidgets,
       secretKeySetRef,
       showToast,
@@ -400,14 +392,10 @@ export function useWidgetLayouts({
       } else {
         applyBundles((prev) => prev.filter((b) => b.package.manifest.id !== widgetId));
         applyLayoutsByCanvas((prev) => removeWidgetFromAllCanvases(prev, widgetId));
-        setStates((prev) => {
-          const next = { ...prev };
-          delete next[widgetId];
-          return next;
-        });
+        widgetRuntimeStore.deleteState(widgetId);
       }
     },
-    [applyBundles, applyLayoutsByCanvas, cancelPendingWidgetState, loadWidgets, setStates],
+    [applyBundles, applyLayoutsByCanvas, cancelPendingWidgetState, loadWidgets, widgetRuntimeStore],
   );
 
   const handleAutoLayout = useCallback(
@@ -427,7 +415,7 @@ export function useWidgetLayouts({
               }),
             );
             if (result.acpSessions.length > 0) {
-              onApplyAcpLayoutsRef?.current?.(result.acpSessions, false);
+              coordinator.applyAcpLayouts(result.acpSessions, false);
             }
           }
           showToast(getDictionary().toasts.arrangedLayout(strategy), 'success');
@@ -447,7 +435,7 @@ export function useWidgetLayouts({
         .filter((l): l is CanvasLayoutItem => Boolean(l && l.pinned));
       const outcome = computeUnifiedAutoLayout(
         activeBundles,
-        acpSessionsRef?.current ?? [],
+        coordinator.getAcpSessions(),
         strategy,
         undefined,
         cid,
@@ -460,18 +448,17 @@ export function useWidgetLayouts({
         }),
       );
       if (outcome.acpSessions.length > 0) {
-        onApplyAcpLayoutsRef?.current?.(outcome.acpSessions, true);
+        coordinator.applyAcpLayouts(outcome.acpSessions, true);
       }
       showToast(getDictionary().toasts.arrangedLayout(strategy), 'success');
     },
     [
-      acpSessionsRef,
       applyBundles,
       applyLayoutsByCanvas,
       bundlesRef,
       canvasSyncRef,
+      coordinator,
       desktopSettingsRef,
-      onApplyAcpLayoutsRef,
       showToast,
     ],
   );

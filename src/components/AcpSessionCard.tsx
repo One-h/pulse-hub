@@ -7,6 +7,7 @@ import type {
 } from '../generated/protocol';
 import type { DragPreviewState, ResizingPreviewState } from '../hooks/useCanvasGestures';
 import {
+  createInitialAcpRuntimeState,
   deriveDefaultAcpCardTitle,
   extractCwdName,
   getAcpEngineMeta,
@@ -30,6 +31,7 @@ import {
   type ViewportDimensions,
 } from '../canvas-runtime/pinnedLayout';
 import { useI18n } from '../i18n';
+import { useAcpSessionRuntime } from '../state/acpRuntimeStore';
 import { AcpCwdBadge } from './AcpCwdBadge';
 import { AcpSessionControls } from './AcpSessionControls';
 import { AcpTimelineView } from './AcpTimelineView';
@@ -40,7 +42,7 @@ import '../styles/pinned-cards.css';
 
 export interface AcpSessionCardProps {
   session: AcpSessionCardRecord;
-  runtime: AcpSessionRuntimeState;
+  runtime?: AcpSessionRuntimeState;
   activeCanvasId?: string;
   activeCanvasName?: string;
   windowHidden?: boolean;
@@ -89,10 +91,24 @@ export interface AcpSessionCardProps {
 
 const NOOP_CHANGE_MODEL = () => undefined;
 const NOOP_CHANGE_PERMISSION_MODE = () => undefined;
+const fallbackCardRuntimeCache = new WeakMap<AcpSessionCardRecord, AcpSessionRuntimeState>();
+
+function getFallbackCardRuntime(session: AcpSessionCardRecord): AcpSessionRuntimeState {
+  let cached = fallbackCardRuntimeCache.get(session);
+  if (!cached) {
+    cached = createInitialAcpRuntimeState(
+      session.status,
+      session.lastError ?? null,
+      session.timeline ?? [],
+    );
+    fallbackCardRuntimeCache.set(session, cached);
+  }
+  return cached;
+}
 
 export const AcpSessionCard: React.FC<AcpSessionCardProps> = React.memo(function AcpSessionCard({
   session,
-  runtime,
+  runtime: runtimeProp,
   activeCanvasId,
   activeCanvasName,
   windowHidden = false,
@@ -127,6 +143,11 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = React.memo(function
   pinnedViewportBounds,
   cardRefCallback,
 }) {
+  const subscribedRuntime = useAcpSessionRuntime(
+    runtimeProp === undefined ? session.sessionId : null,
+  );
+  const runtime = runtimeProp ?? subscribedRuntime ?? getFallbackCardRuntime(session);
+
   const isDragged = Boolean(dragPreview?.ids.has(session.sessionId));
   const isResizing = resizingPreview?.id === session.sessionId;
   const isPinned = Boolean(session.pinned);

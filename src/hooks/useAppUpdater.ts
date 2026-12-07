@@ -11,6 +11,7 @@ import type {
   ResolvedLocale,
 } from '../generated/protocol';
 import { getDictionary } from '../i18n';
+import { useAcpStatusVersion, type AcpRuntimeStore } from '../state/acpRuntimeStore';
 import { isTauriRuntime } from './useDesktopSettings';
 import type { ShowToastFn } from './useToast';
 
@@ -156,7 +157,8 @@ export interface UseAppUpdaterParams {
   desktopSettings: DesktopSettings;
   resolvedLocale: ResolvedLocale;
   acpSessions: readonly AcpSessionCardRecord[];
-  acpRuntimeById: Readonly<Record<string, AcpSessionRuntimeState | undefined>>;
+  acpRuntimeStore?: AcpRuntimeStore;
+  acpRuntimeById?: Readonly<Record<string, AcpSessionRuntimeState | undefined>>;
   drawerSession: AcpSessionCardRecord | null;
   onUpdateDesktopSettings: (
     next: DesktopSettings | ((prev: DesktopSettings) => DesktopSettings),
@@ -180,6 +182,7 @@ export function useAppUpdater({
   desktopSettings,
   resolvedLocale,
   acpSessions,
+  acpRuntimeStore,
   acpRuntimeById,
   drawerSession,
   onUpdateDesktopSettings,
@@ -278,12 +281,25 @@ export function useAppUpdater({
     };
   }, [tauriMode]);
 
+  // Subscribe only to ACP status transitions (never streaming text chunks), and only while modal is open.
+  const acpStatusVersion = useAcpStatusVersion(modalOpen, acpRuntimeStore);
+
   const activeAcpSummary = useMemo(() => {
+    void acpStatusVersion;
     if (!tauriMode && previewAcpOverride) {
       return previewAcpOverride;
     }
-    return countActiveAcpSessions(acpSessions, acpRuntimeById, drawerSession);
-  }, [acpRuntimeById, acpSessions, drawerSession, previewAcpOverride, tauriMode]);
+    const runtimeSnapshot = acpRuntimeById ?? acpRuntimeStore?.getSnapshot() ?? {};
+    return countActiveAcpSessions(acpSessions, runtimeSnapshot, drawerSession);
+  }, [
+    acpRuntimeById,
+    acpRuntimeStore,
+    acpSessions,
+    acpStatusVersion,
+    drawerSession,
+    previewAcpOverride,
+    tauriMode,
+  ]);
 
   const showHudPill = useMemo(
     () =>

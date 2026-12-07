@@ -25,6 +25,8 @@ import {
   type DetectedAcpAgent,
 } from '../theme/agentConfig';
 import { getDictionary, resolveWidgetActionLabel } from '../i18n';
+import { useCoordinatorHandler, type AppCoordinator } from '../state/appCoordinator';
+import type { WidgetRuntimeStore } from '../state/widgetRuntimeStore';
 import type { ToastTone } from './useAgentSession';
 import type { PersistWidgetStateFn } from './canvas/useWidgetStore';
 import { isTauriRuntime } from './useDesktopSettings';
@@ -61,17 +63,13 @@ export interface ActionAdoptSignal {
 
 export interface UseCardAiActionsParams {
   bundlesRef: React.MutableRefObject<WidgetBundleDto[]>;
-  statesRef: React.MutableRefObject<Record<string, Record<string, unknown>>>;
+  widgetRuntimeStore: WidgetRuntimeStore;
   configsRef: React.MutableRefObject<Record<string, Record<string, unknown>>>;
   desktopSettingsRef: React.MutableRefObject<DesktopSettings>;
   agents: DetectedAcpAgent[];
   agentPref: AgentPreference;
-  setStates: React.Dispatch<React.SetStateAction<Record<string, Record<string, unknown>>>>;
   persistWidgetState: PersistWidgetStateFn;
-  dispatchEventsRef: React.MutableRefObject<
-    (events: BusEvent[], targetBundles: WidgetBundleDto[], persistInTauri: boolean) => Promise<void>
-  >;
-  recentTopicEventsRef: React.MutableRefObject<Record<string, BusEvent>>;
+  coordinator: AppCoordinator;
   actionOutcomeSeqRef: React.MutableRefObject<number>;
   setLastActionOutcome: React.Dispatch<React.SetStateAction<ActionExecutionOutcome | null>>;
   setPendingAction: React.Dispatch<
@@ -114,15 +112,13 @@ async function copyTextToClipboard(text: string): Promise<boolean> {
 
 export function useCardAiActions({
   bundlesRef,
-  statesRef,
+  widgetRuntimeStore,
   configsRef,
   desktopSettingsRef,
   agents,
   agentPref,
-  setStates,
   persistWidgetState,
-  dispatchEventsRef,
-  recentTopicEventsRef,
+  coordinator,
   actionOutcomeSeqRef,
   setLastActionOutcome,
   setPendingAction,
@@ -167,14 +163,13 @@ export function useCardAiActions({
           nextState = baseState;
         }
       }
-      statesRef.current = { ...statesRef.current, [widgetId]: nextState };
-      setStates((prev) => ({ ...prev, [widgetId]: nextState }));
+      widgetRuntimeStore.setState(widgetId, nextState);
       if (persistInTauri || !isTauriRuntime()) {
         persistWidgetState(widgetId, nextState, { immediate: true });
       }
       return nextState;
     },
-    [configsRef, persistWidgetState, setStates, statesRef],
+    [configsRef, persistWidgetState, widgetRuntimeStore],
   );
 
   useEffect(() => {
@@ -321,7 +316,7 @@ export function useCardAiActions({
       if (payload.kind === 'completed') {
         const currentState =
           payload.backfilledState ??
-          statesRef.current[payload.widgetId] ??
+          widgetRuntimeStore.getState(payload.widgetId) ??
           eventBundle?.state?.state ??
           {};
         if (eventBundle) {
@@ -379,7 +374,7 @@ export function useCardAiActions({
     refreshWidgetLogicAfterBackfill,
     setLastActionOutcome,
     showToast,
-    statesRef,
+    widgetRuntimeStore,
   ]);
 
   const cancelAiAction = useCallback(
@@ -439,7 +434,7 @@ export function useCardAiActions({
         await cancelAiAction(widgetId);
       }
 
-      const currentState = statesRef.current[widgetId] ?? bundle.state?.state ?? {};
+      const currentState = widgetRuntimeStore.getState(widgetId) ?? bundle.state?.state ?? {};
       const currentConfig = configsRef.current[widgetId] ?? bundle.config?.config ?? {};
 
       if (isTauriRuntime()) {
@@ -594,7 +589,7 @@ export function useCardAiActions({
           return;
         }
 
-        const latestState = statesRef.current[widgetId] ?? currentState;
+        const latestState = widgetRuntimeStore.getState(widgetId) ?? currentState;
         const backfill = applyAiResultToWidgetState({
           currentState: latestState,
           action,
@@ -620,13 +615,13 @@ export function useCardAiActions({
             ts: Date.now(),
             source: `action:${widgetId}:${action.id}`,
           };
-          recentTopicEventsRef.current[publishedEvent.topic] = publishedEvent;
-          await dispatchEventsRef.current([publishedEvent], bundlesRef.current, false);
+          coordinator.setRecentTopicEvent(publishedEvent.topic, publishedEvent);
+          await coordinator.dispatchEventsToWidgets([publishedEvent], bundlesRef.current, false);
         }
 
         const updatedBase = backfill.writtenToState
-          ? { ...(statesRef.current[widgetId] ?? latestState), ...backfill.nextState }
-          : (statesRef.current[widgetId] ?? latestState);
+          ? { ...(widgetRuntimeStore.getState(widgetId) ?? latestState), ...backfill.nextState }
+          : (widgetRuntimeStore.getState(widgetId) ?? latestState);
         if (
           backfill.writtenToState &&
           (!publishedEvent || !bundle.package.manifest.topics.includes(publishedEvent.topic))
@@ -702,17 +697,18 @@ export function useCardAiActions({
       bundlesRef,
       cancelAiAction,
       configsRef,
+      coordinator,
       desktopSettingsRef,
-      dispatchEventsRef,
       persistWidgetState,
-      recentTopicEventsRef,
       refreshWidgetLogicAfterBackfill,
       setLastActionOutcome,
       setPendingAction,
       showToast,
-      statesRef,
+      widgetRuntimeStore,
     ],
   );
+
+  useCoordinatorHandler(coordinator, 'executeAiAction', startAiAction);
 
   const copyAiResult = useCallback(
     async (widgetId: string) => {
@@ -733,7 +729,7 @@ export function useCardAiActions({
       const action = bundle?.package.manifest.actions.find((a) => a.id === run.actionId);
       if (!bundle || !action) return;
 
-      const latestState = statesRef.current[widgetId] ?? bundle.state?.state ?? {};
+      const latestState = widgetRuntimeStore.getState(widgetId) ?? bundle.state?.state ?? {};
 
       if (isTauriRuntime()) {
         try {
@@ -790,8 +786,8 @@ export function useCardAiActions({
             ts: Date.now(),
             source: `action:${widgetId}:${action.id}`,
           };
-          recentTopicEventsRef.current[publishedEvent.topic] = publishedEvent;
-          await dispatchEventsRef.current([publishedEvent], bundlesRef.current, false);
+          coordinator.setRecentTopicEvent(publishedEvent.topic, publishedEvent);
+          await coordinator.dispatchEventsToWidgets([publishedEvent], bundlesRef.current, false);
         }
         await refreshWidgetLogicAfterBackfill(bundle, backfill.nextState, publishedEvent, false);
       }
@@ -818,11 +814,10 @@ export function useCardAiActions({
     },
     [
       bundlesRef,
-      dispatchEventsRef,
-      recentTopicEventsRef,
+      coordinator,
       refreshWidgetLogicAfterBackfill,
       showToast,
-      statesRef,
+      widgetRuntimeStore,
     ],
   );
 

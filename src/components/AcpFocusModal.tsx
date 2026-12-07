@@ -14,6 +14,7 @@ import {
   type AcpSessionRuntimeState,
 } from '../canvas-runtime/acpSessionTimeline';
 import { useI18n } from '../i18n';
+import { useAcpSessionRuntime } from '../state/acpRuntimeStore';
 import {
   formatParentLineageBadgeCopy,
   type ParentCardResolution,
@@ -27,7 +28,7 @@ import '../styles/acp-lineage.css';
 
 export interface AcpFocusModalProps {
   session: AcpSessionCardRecord | null;
-  runtime: AcpSessionRuntimeState | null;
+  runtime?: AcpSessionRuntimeState | null;
   activeCanvasId?: string;
   activeCanvasName?: string;
   parentInfo?: ParentCardResolution | null;
@@ -54,7 +55,7 @@ export interface AcpFocusModalProps {
 
 export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
   session,
-  runtime,
+  runtime: runtimeProp,
   activeCanvasId,
   activeCanvasName,
   parentInfo = null,
@@ -73,6 +74,10 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
   const { resolvedLocale, t } = useI18n();
   const isDevMode = useDeveloperMode();
   const s = t.acpSession;
+  const subscribedRuntime = useAcpSessionRuntime(
+    runtimeProp === undefined ? session?.sessionId ?? null : null,
+  );
+  const runtime = runtimeProp !== undefined ? runtimeProp : subscribedRuntime ?? null;
 
   useEffect(() => {
     if (!session) return;

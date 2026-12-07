@@ -36,21 +36,20 @@ import type {
   WidgetBundleDto,
 } from '../generated/protocol';
 import type { DesignTokens } from '../theme/tokens';
+import { useAcpRuntimeStore } from '../state/acpRuntimeStore';
+import { usePulseFeedStore, type PulseFeedItem } from '../state/pulseFeedStore';
 
 const LINEAGE_HIGHLIGHT_TRANSITION_MS = 140;
 const PENDING_DISPATCH_TTL_MS = 3000;
 const MAX_VIEWPORT_TRACK_MS = 600;
+
+export type { PulseFeedItem };
 
 export interface PulseSignal {
   id: number;
   widgetId: string;
   color: string;
   widgetIds?: string[];
-}
-
-export interface PulseFeedItem {
-  seq: number;
-  event: BusEvent;
 }
 
 export interface PulseOverlayCanvasHandle {
@@ -80,7 +79,7 @@ interface PulseOverlayCanvasProps {
   windowHidden: boolean;
   pulseTopologyEnabled: boolean;
   pulseSignal: PulseSignal | null;
-  pulseEvents: readonly PulseFeedItem[];
+  pulseEvents?: readonly PulseFeedItem[];
   dragPreview: { ids: Set<string>; dx: number; dy: number } | null;
   resizingPreview: { id: string; w: number; h: number } | null;
   onArrivingWidgetsChange: (next: ReadonlyMap<string, string>) => void;
@@ -144,6 +143,8 @@ export const PulseOverlayCanvas = React.forwardRef<
   ) => {
     const bgCanvasRef = useRef<HTMLCanvasElement | null>(null);
     const prefersReducedMotion = usePrefersReducedMotion();
+    const acpRuntimeStore = useAcpRuntimeStore();
+    const pulseFeedStore = usePulseFeedStore();
 
     const viewportRef = useRef(viewport);
     viewportRef.current = viewport;
@@ -296,7 +297,7 @@ export const PulseOverlayCanvas = React.forwardRef<
         for (const session of visibleSessions) {
           sessionById.set(session.sessionId, session);
         }
-        const runtimeMap = acpRuntimeByIdRef.current;
+        const runtimeMap = acpRuntimeByIdRef.current ?? acpRuntimeStore?.getSnapshot();
         const spawnedMap = lineageSpawnedAtByKeyRef.current;
 
         const lineageGraph = deriveAcpLineageGraph(
@@ -496,7 +497,7 @@ export const PulseOverlayCanvas = React.forwardRef<
             hasRunningLineageEdge,
         };
       },
-      [cardFrameRefs, getVisibleNodesWithOverrides, rootRef, syncArrivingWidgets],
+      [acpRuntimeStore, cardFrameRefs, getVisibleNodesWithOverrides, rootRef, syncArrivingWidgets],
     );
 
     const stopPulseAnimations = useCallback(() => {
@@ -842,53 +843,93 @@ export const PulseOverlayCanvas = React.forwardRef<
     );
 
     // Layer 1: Event Bus topology & data-pulse canvas (strictly On-Demand RAF -> 0 FPS when idle)
-    useEffect(() => {
-      if (windowHidden || !pulseTopologyEnabled) {
-        for (const item of pulseEvents) {
+    const consumePulseItems = useCallback(
+      (items: readonly PulseFeedItem[], incomingLegacySignal: PulseSignal | null) => {
+        if (windowHiddenRef.current || !pulseTopologyEnabledRef.current) {
+          for (const item of items) {
+            if (item.seq > lastProcessedPulseSeqRef.current) {
+              lastProcessedPulseSeqRef.current = item.seq;
+            }
+          }
+          if (incomingLegacySignal) {
+            lastProcessedLegacyPulseIdRef.current = incomingLegacySignal.id;
+          }
+          stopPulseAnimations();
+          activePulsesRef.current = [];
+          pendingDispatchesRef.current = [];
+          pulseCoalescerRef.current.reset();
+          drawTopologyFrame(performance.now());
+          return;
+        }
+
+        const unseenEvents: BusEvent[] = [];
+        for (const item of items) {
           if (item.seq > lastProcessedPulseSeqRef.current) {
             lastProcessedPulseSeqRef.current = item.seq;
+            unseenEvents.push(item.event);
           }
         }
-        if (pulseSignal) {
-          lastProcessedLegacyPulseIdRef.current = pulseSignal.id;
+
+        const legacySignal =
+          incomingLegacySignal && incomingLegacySignal.id !== lastProcessedLegacyPulseIdRef.current
+            ? incomingLegacySignal
+            : null;
+        if (legacySignal) {
+          lastProcessedLegacyPulseIdRef.current = legacySignal.id;
         }
-        stopPulseAnimations();
-        activePulsesRef.current = [];
-        pendingDispatchesRef.current = [];
-        pulseCoalescerRef.current.reset();
-        drawTopologyFrame(performance.now());
-        return;
-      }
 
-      const unseenEvents: BusEvent[] = [];
-      for (const item of pulseEvents) {
-        if (item.seq > lastProcessedPulseSeqRef.current) {
-          lastProcessedPulseSeqRef.current = item.seq;
-          unseenEvents.push(item.event);
+        if (
+          unseenEvents.length === 0 &&
+          !legacySignal &&
+          pendingDispatchesRef.current.length === 0
+        ) {
+          return;
         }
-      }
 
-      const legacySignal =
-        pulseSignal && pulseSignal.id !== lastProcessedLegacyPulseIdRef.current ? pulseSignal : null;
-      if (legacySignal) {
-        lastProcessedLegacyPulseIdRef.current = legacySignal.id;
-      }
+        triggerPulseCandidates(unseenEvents, legacySignal);
+      },
+      [drawTopologyFrame, stopPulseAnimations, triggerPulseCandidates],
+    );
 
-      if (unseenEvents.length === 0 && !legacySignal && pendingDispatchesRef.current.length === 0) {
-        return;
-      }
+    useEffect(() => {
+      const items = pulseEvents ?? pulseFeedStore?.getSnapshot() ?? [];
+      consumePulseItems(items, pulseSignal);
+    }, [activeCanvasId, consumePulseItems, pulseEvents, pulseFeedStore, pulseSignal, pulseTopologyEnabled, windowHidden]);
 
-      triggerPulseCandidates(unseenEvents, legacySignal);
-    }, [
-      activeCanvasId,
-      drawTopologyFrame,
-      pulseEvents,
-      pulseSignal,
-      pulseTopologyEnabled,
-      stopPulseAnimations,
-      triggerPulseCandidates,
-      windowHidden,
-    ]);
+    // Imperatively subscribe to external pulseFeedStore when pulseEvents prop is omitted -> 0 React re-renders
+    useEffect(() => {
+      if (pulseEvents !== undefined || !pulseFeedStore) return;
+      return pulseFeedStore.subscribe(() => {
+        consumePulseItems(pulseFeedStore.getSnapshot(), null);
+      });
+    }, [consumePulseItems, pulseEvents, pulseFeedStore]);
+
+    // Imperatively subscribe to ACP status-only changes (ignores streaming deltas) -> 0 React re-renders
+    useEffect(() => {
+      if (acpRuntimeById !== undefined || !acpRuntimeStore) return;
+      return acpRuntimeStore.subscribeStatus(() => {
+        if (windowHiddenRef.current || !pulseTopologyEnabledRef.current) {
+          return;
+        }
+        const hasLineageNow =
+          deriveAcpLineageGraph(
+            visibleAcpSessionsRef.current,
+            activeCanvasIdRef.current,
+            visibleBundlesRef.current,
+          ).edges.length > 0;
+        if (!hasLineageNow && !hadLineageEdgesRef.current) {
+          return;
+        }
+        if (pulseRafRef.current === 0) {
+          if (flowThrottleTimerRef.current !== null) {
+            window.clearTimeout(flowThrottleTimerRef.current);
+            flowThrottleTimerRef.current = null;
+          }
+          const need = drawTopologyFrame(performance.now());
+          scheduleAnimationNeed(need);
+        }
+      });
+    }, [acpRuntimeById, acpRuntimeStore, drawTopologyFrame, scheduleAnimationNeed]);
 
     // Flush deferred dispatch pulses once a newly spawned child ACP card commits into visibleAcpSessions
     useEffect(() => {

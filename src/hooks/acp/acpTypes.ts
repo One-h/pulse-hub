@@ -14,6 +14,8 @@ import type {
   AcpSessionRuntimeState,
   AcpStreamEventPayload,
 } from '../../canvas-runtime/acpSessionTimeline';
+import type { AcpRuntimeStore } from '../../state/acpRuntimeStore';
+import type { AppCoordinator } from '../../state/appCoordinator';
 import type { DetectedAcpAgent } from '../../theme/agentConfig';
 
 export type { AcpThoughtLevelSetResult };
@@ -60,6 +62,8 @@ export interface UseAcpSessionsParams {
   defaultEngine?: string;
   bundles: readonly WidgetBundleDto[];
   agents: readonly DetectedAcpAgent[];
+  acpRuntimeStore?: AcpRuntimeStore;
+  coordinator?: AppCoordinator;
   showToast: (text: string, variant?: 'info' | 'success' | 'error') => void;
   onEmitPulseEvents?: (events: readonly BusEvent[]) => void;
 }
@@ -67,13 +71,13 @@ export interface UseAcpSessionsParams {
 export interface UseAcpSessionsResult {
   sessions: AcpSessionCardRecord[];
   drawerSession: AcpSessionCardRecord | null;
-  drawerRuntime: AcpSessionRuntimeState;
+  acpRuntimeStore: AcpRuntimeStore;
+  getRuntimeSnapshot: () => Readonly<Record<string, AcpSessionRuntimeState>>;
   visibleSessions: AcpSessionCardRecord[];
   archivedSessions: AcpSessionCardRecord[];
   visibleLayoutItems: CanvasLayoutItem[];
   defaultCwd: string;
   recentCwds: string[];
-  runtimeById: Record<string, AcpSessionRuntimeState>;
   focusSessionId: string | null;
   setFocusSessionId: React.Dispatch<React.SetStateAction<string | null>>;
   creatingSession: boolean;

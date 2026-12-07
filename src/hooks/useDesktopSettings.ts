@@ -27,6 +27,7 @@ import {
   THEMES,
   type ThemeId,
 } from '../theme/tokens';
+import type { AppCoordinator } from '../state/appCoordinator';
 import type { ShowToastFn } from './useToast';
 
 export function isTauriRuntime(): boolean {
@@ -37,8 +38,7 @@ export interface UseDesktopSettingsParams {
   initialCanvases: CanvasInfo[];
   initialActiveEdge?: EdgeDirection | null;
   initialFramelessGlass?: boolean;
-  onActiveCanvasChangeRef: React.MutableRefObject<((nextCanvasId: string) => void) | null>;
-  onWindowHiddenRef: React.MutableRefObject<(() => void) | null>;
+  coordinator: AppCoordinator;
   showToast: ShowToastFn;
 }
 
@@ -46,8 +46,7 @@ export function useDesktopSettings({
   initialCanvases,
   initialActiveEdge = null,
   initialFramelessGlass,
-  onActiveCanvasChangeRef,
-  onWindowHiddenRef,
+  coordinator,
   showToast,
 }: UseDesktopSettingsParams) {
   const [themeId, setThemeId] = useState<ThemeId>(() => loadSavedThemeId());
@@ -102,10 +101,10 @@ export function useDesktopSettings({
       desktopSettingsRef.current = next;
       setDesktopSettings(next);
       if (next.activeCanvasId !== prevCanvasId) {
-        onActiveCanvasChangeRef.current?.(next.activeCanvasId);
+        coordinator.emit('activeCanvasChanged', { nextCanvasId: next.activeCanvasId });
       }
     },
-    [onActiveCanvasChangeRef],
+    [coordinator],
   );
 
   const applyDesktopSettings = useCallback(
@@ -138,9 +137,9 @@ export function useDesktopSettings({
   useEffect(() => {
     if (windowHidden) {
       globalCanvasWorkerPool.freezeAll();
-      onWindowHiddenRef.current?.();
+      coordinator.emit('windowHidden');
     }
-  }, [onWindowHiddenRef, windowHidden]);
+  }, [coordinator, windowHidden]);
 
   useEffect(() => {
     globalHtmlSandboxPool.setMaxActive(desktopSettings.maxActiveHtmlSandboxes);

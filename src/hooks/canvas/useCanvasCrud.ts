@@ -6,6 +6,7 @@ import {
 } from '../../canvas-runtime/canvasSync';
 import type { CanvasInfo, CanvasLayoutItem, DesktopSettings } from '../../generated/protocol';
 import { getDictionary, resolveCanvasDisplayName } from '../../i18n';
+import type { AppCoordinator } from '../../state/appCoordinator';
 import type { DesktopStateDto } from '../../theme/desktopConfig';
 import type { RequestConfirmFn } from '../useConfirmDialog';
 import { isTauriRuntime } from '../useDesktopSettings';
@@ -28,7 +29,7 @@ export interface UseCanvasCrudParams {
   ) => Record<string, CanvasLayoutItem[]>;
   removeCanvasViewport: (canvasId: string, persistPreview?: boolean) => void;
   loadWidgets: (canvasId?: string) => Promise<void>;
-  onCanvasDeletedRef?: React.MutableRefObject<((canvasId: string) => void) | null>;
+  coordinator: AppCoordinator;
   requestConfirm: RequestConfirmFn;
   showToast: ShowToastFn;
 }
@@ -43,7 +44,7 @@ export function useCanvasCrud({
   applyLayoutsByCanvas,
   removeCanvasViewport,
   loadWidgets,
-  onCanvasDeletedRef,
+  coordinator,
   requestConfirm,
   showToast,
 }: UseCanvasCrudParams) {
@@ -221,7 +222,7 @@ export function useCanvasCrud({
               return next;
             });
             removeCanvasViewport(canvasId, true);
-            onCanvasDeletedRef?.current?.(canvasId);
+            coordinator.emit('canvasDeleted', { canvasId });
             applyDesktopSettings((prev) => cleanupDeletedCanvasSettings(prev, canvasId));
             showToast(getDictionary().toasts.deletedCanvas(targetName), 'success');
             return;
@@ -231,7 +232,7 @@ export function useCanvasCrud({
             const deleted = await invoke<boolean>('delete_canvas', { id: canvasId });
             if (deleted) {
               removeCanvasViewport(canvasId, false);
-              onCanvasDeletedRef?.current?.(canvasId);
+              coordinator.emit('canvasDeleted', { canvasId });
               if (desktopSettingsRef.current.activeCanvasId === canvasId) {
                 applyDesktopSettings((prev) => ({ ...prev, activeCanvasId: 'default' }));
               }
@@ -255,10 +256,10 @@ export function useCanvasCrud({
       applyDesktopSettings,
       applyLayoutsByCanvas,
       canvasSyncRef,
+      coordinator,
       desktopSettingsRef,
       loadCanvases,
       loadWidgets,
-      onCanvasDeletedRef,
       refreshDesktopState,
       removeCanvasViewport,
       requestConfirm,

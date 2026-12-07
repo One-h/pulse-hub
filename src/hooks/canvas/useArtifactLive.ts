@@ -7,8 +7,10 @@ import {
   buildPreviewArtifactLiveEvent,
 } from '../../canvas-runtime/artifactDeliverables';
 import { upsertPreviewCustomPackage } from '../../canvas-runtime/browserPreview';
-import type { BusEvent, WidgetBundleDto, WidgetPackage } from '../../generated/protocol';
+import type { WidgetBundleDto, WidgetPackage } from '../../generated/protocol';
 import { getDictionary, resolveWidgetName } from '../../i18n';
+import type { AppCoordinator } from '../../state/appCoordinator';
+import type { WidgetRuntimeStore } from '../../state/widgetRuntimeStore';
 import { isTauriRuntime } from '../useDesktopSettings';
 import type { ShowToastFn } from '../useToast';
 
@@ -17,24 +19,22 @@ const LIVE_PULSE_DURATION_MS = 700;
 export interface UseArtifactLiveParams {
   bundles: WidgetBundleDto[];
   bundlesRef: React.MutableRefObject<WidgetBundleDto[]>;
-  statesRef: React.MutableRefObject<Record<string, Record<string, unknown>>>;
+  widgetRuntimeStore: WidgetRuntimeStore;
   applyBundles: (
     nextOrUpdater: WidgetBundleDto[] | ((prev: WidgetBundleDto[]) => WidgetBundleDto[]),
   ) => WidgetBundleDto[];
   loadWidgets: (canvasId?: string) => Promise<void>;
-  dispatchEventsRef: React.MutableRefObject<
-    (events: BusEvent[], targetBundles: WidgetBundleDto[], persistInTauri: boolean) => Promise<void>
-  >;
+  coordinator: AppCoordinator;
   showToast: ShowToastFn;
 }
 
 export function useArtifactLive({
   bundles,
   bundlesRef,
-  statesRef,
+  widgetRuntimeStore,
   applyBundles,
   loadWidgets,
-  dispatchEventsRef,
+  coordinator,
   showToast,
 }: UseArtifactLiveParams) {
   const [liveApprovalTargetId, setLiveApprovalTargetId] = useState<string | null>(null);
@@ -119,9 +119,9 @@ export function useArtifactLive({
           if (nextBundle && updatedPkg.manifest.sources.length > 0) {
             const seq = (previewRefreshSeqRef.current[widgetId] ?? 0) + 1;
             previewRefreshSeqRef.current[widgetId] = seq;
-            const currentState = statesRef.current[widgetId] ?? target.state?.state ?? {};
+            const currentState = widgetRuntimeStore.getState(widgetId) ?? target.state?.state ?? {};
             const sampleEvent = buildPreviewArtifactLiveEvent(nextBundle, currentState, seq);
-            await dispatchEventsRef.current([sampleEvent], [nextBundle], false);
+            await coordinator.dispatchEventsToWidgets([sampleEvent], [nextBundle], false);
           }
         }
         triggerLivePulse(widgetId);
@@ -135,12 +135,12 @@ export function useArtifactLive({
     },
     [
       bundlesRef,
-      dispatchEventsRef,
+      coordinator,
       loadWidgets,
       replaceBundlePackage,
       showToast,
-      statesRef,
       triggerLivePulse,
+      widgetRuntimeStore,
     ],
   );
 
@@ -183,9 +183,9 @@ export function useArtifactLive({
         } else {
           const seq = (previewRefreshSeqRef.current[widgetId] ?? 0) + 1;
           previewRefreshSeqRef.current[widgetId] = seq;
-          const currentState = statesRef.current[widgetId] ?? target.state?.state ?? {};
+          const currentState = widgetRuntimeStore.getState(widgetId) ?? target.state?.state ?? {};
           const sampleEvent = buildPreviewArtifactLiveEvent(target, currentState, seq);
-          await dispatchEventsRef.current([sampleEvent], [target], false);
+          await coordinator.dispatchEventsToWidgets([sampleEvent], [target], false);
         }
         triggerLivePulse(widgetId);
         showToast(getDictionary().toasts.artifactLiveRefreshed(name), 'success');
@@ -195,7 +195,7 @@ export function useArtifactLive({
         setLiveBusyWidgetId((cur) => (cur === widgetId ? null : cur));
       }
     },
-    [bundlesRef, dispatchEventsRef, showToast, statesRef, triggerLivePulse],
+    [bundlesRef, coordinator, showToast, triggerLivePulse, widgetRuntimeStore],
   );
 
   const handlePromoteArtifact = useCallback(

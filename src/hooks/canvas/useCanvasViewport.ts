@@ -13,12 +13,12 @@ import {
   type ViewportState,
 } from '../../canvas-runtime/Viewport';
 import type {
-  AcpSessionCardRecord,
   CanvasViewport,
   DesktopSettings,
   RenderedBox,
   WidgetBundleDto,
 } from '../../generated/protocol';
+import type { AppCoordinator } from '../../state/appCoordinator';
 import { isTauriRuntime } from '../useDesktopSettings';
 import {
   loadInitialPreviewViewports,
@@ -83,13 +83,13 @@ export function measureViewportSafeMetrics(container?: ViewportContainerMetricsI
 export interface UseCanvasViewportParams {
   desktopSettingsRef: React.MutableRefObject<DesktopSettings>;
   bundlesRef: React.MutableRefObject<WidgetBundleDto[]>;
-  acpSessionsRef?: React.MutableRefObject<readonly AcpSessionCardRecord[]>;
+  coordinator: AppCoordinator;
 }
 
 export function useCanvasViewport({
   desktopSettingsRef,
   bundlesRef,
-  acpSessionsRef,
+  coordinator,
 }: UseCanvasViewportParams) {
   const viewportsByCanvasRef = useRef<Record<string, ViewportState>>(
     loadInitialPreviewViewports(),
@@ -291,7 +291,7 @@ export function useCanvasViewport({
           boxes.push(computeRenderedBox(b.layout, b.package));
         }
       }
-      for (const session of acpSessionsRef?.current ?? []) {
+      for (const session of coordinator.getAcpSessions()) {
         if (isEligibleAcpAutoLayoutCard(session, cid)) {
           boxes.push(computeAcpCardRenderedBox(session));
         }
@@ -304,7 +304,7 @@ export function useCanvasViewport({
         };
       applyAnimatedViewport(next, cid);
     },
-    [acpSessionsRef, applyAnimatedViewport, bundlesRef, desktopSettingsRef],
+    [applyAnimatedViewport, bundlesRef, coordinator, desktopSettingsRef],
   );
 
   const handleCenterOnBox = useCallback(
