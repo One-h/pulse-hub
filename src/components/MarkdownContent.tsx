@@ -1,5 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { copyTextToClipboard } from '../canvas-runtime/acpSessionTimeline';
+import {
+  isSafeExternalUrl,
+  isTauriDesktopRuntime,
+  openExternalUrl,
+} from '../canvas-runtime/externalLinks';
 import { useI18n, type LocaleDictionary } from '../i18n';
 import {
   parseSafeMarkdown,
@@ -216,13 +221,24 @@ function renderInlineNodes(
           <a
             key={key}
             className={cls.link}
+            data-testid="md-external-link"
             href={node.href}
             target="_blank"
             rel="noopener noreferrer"
             title={variant === 'acp' ? labels.externalLinkTitle(node.href) : undefined}
             onPointerDown={(e) => e.stopPropagation()}
             onDoubleClick={(e) => e.stopPropagation()}
-            onClick={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (!isSafeExternalUrl(node.href)) {
+                e.preventDefault();
+                return;
+              }
+              if (isTauriDesktopRuntime()) {
+                e.preventDefault();
+                void openExternalUrl(node.href);
+              }
+            }}
           >
             {renderInlineNodes(labelNodes, `${key}-lbl`, variant, cls, labels)}
           </a>

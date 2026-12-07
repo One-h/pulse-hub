@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { AcpSessionRuntimeState } from '../canvas-runtime/acpSessionTimeline';
+import { openExternalUrl, sanitizeExternalUrl } from '../canvas-runtime/externalLinks';
 import type {
   AcpSessionCardRecord,
   AppUpdateProgress,
@@ -452,10 +453,10 @@ export function useAppUpdater({
   }, [onUpdateDesktopSettings, showToast, tauriMode]);
 
   const openReleasePage = useCallback((url?: string | null) => {
-    const target = url && /^https:\/\//i.test(url) ? url : DEFAULT_GITHUB_RELEASES_URL;
-    if (typeof window !== 'undefined') {
-      window.open(target, '_blank', 'noopener,noreferrer');
-    }
+    const candidate = url ? sanitizeExternalUrl(url) : null;
+    const target =
+      candidate && candidate.startsWith('https://') ? candidate : DEFAULT_GITHUB_RELEASES_URL;
+    void openExternalUrl(target);
   }, []);
 
   return {

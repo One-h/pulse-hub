@@ -4,6 +4,8 @@ mod bootstrap;
 mod commands;
 mod desktop;
 mod edge_geometry;
+#[cfg(test)]
+mod external_links_tests;
 mod os_notifications;
 mod platform;
 mod state;
@@ -109,6 +111,7 @@ fn main() {
             commands::get_recent_topic_events,
             commands::export_widget_package,
             commands::set_window_hidden,
+            commands::open_external_url,
             commands::set_secret,
             commands::delete_secret,
             commands::list_secret_keys,

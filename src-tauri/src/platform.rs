@@ -603,3 +603,148 @@ pub async fn request_os_notification_permission(app: &AppHandle) -> OsNotificati
         }
     }
 }
+
+const MAX_EXTERNAL_URL_BYTES: usize = 8192;
+
+/// Validate and normalize an external URL against the strict scheme whitelist
+/// (`http`, `https`, `mailto`), rejecting empty values, control characters, and unsafe schemes.
+pub fn validate_external_url(raw: &str) -> Result<String, String> {
+    if raw.chars().any(char::is_control) {
+        return Err("External URL must not contain control characters".to_string());
+    }
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err("External URL must not be empty".to_string());
+    }
+    if trimmed.len() > MAX_EXTERNAL_URL_BYTES {
+        return Err("External URL exceeds maximum allowed length".to_string());
+    }
+
+    let parsed = url::Url::parse(trimmed).map_err(|e| format!("Invalid external URL: {e}"))?;
+    match parsed.scheme() {
+        "http" | "https" => {
+            let prefix = format!("{}://", parsed.scheme());
+            let rest = trimmed
+                .get(..prefix.len())
+                .filter(|head| head.eq_ignore_ascii_case(&prefix))
+                .map(|_| &trimmed[prefix.len()..]);
+            if rest.is_none_or(|r| r.starts_with('/') || r.starts_with('\\')) {
+                return Err("External HTTP(S) URL must use explicit :// authority".to_string());
+            }
+            if parsed.host_str().is_none_or(str::is_empty) {
+                return Err("External HTTP(S) URL must include a valid host".to_string());
+            }
+        }
+        "mailto" => {
+            if parsed.path().trim().is_empty() {
+                return Err("External mailto URL must include a recipient".to_string());
+            }
+        }
+        scheme => {
+            return Err(format!("Disallowed external URL scheme: {scheme}"));
+        }
+    }
+
+    let normalized = parsed.to_string();
+    if normalized.chars().any(char::is_control) {
+        return Err("Normalized external URL contains control characters".to_string());
+    }
+    Ok(normalized)
+}
+
+#[cfg(target_os = "windows")]
+fn open_external_url_windows(url: &str) -> Result<(), String> {
+    use std::ffi::{c_void, OsStr};
+    use std::os::windows::ffi::OsStrExt;
+    use std::ptr;
+
+    #[link(name = "shell32")]
+    extern "system" {
+        fn ShellExecuteW(
+            hwnd: *mut c_void,
+            lp_operation: *const u16,
+            lp_file: *const u16,
+            lp_parameters: *const u16,
+            lp_directory: *const u16,
+            n_show_cmd: i32,
+        ) -> isize;
+    }
+
+    const SW_SHOWNORMAL: i32 = 1;
+    let operation: Vec<u16> = OsStr::new("open").encode_wide().chain(Some(0)).collect();
+    let target: Vec<u16> = OsStr::new(url).encode_wide().chain(Some(0)).collect();
+
+    // SAFETY: `operation` and `target` are valid NUL-terminated UTF-16 buffers that outlive
+    // the ShellExecuteW call, and null pointers are valid for optional parameters.
+    let result = unsafe {
+        ShellExecuteW(
+            ptr::null_mut(),
+            operation.as_ptr(),
+            target.as_ptr(),
+            ptr::null(),
+            ptr::null(),
+            SW_SHOWNORMAL,
+        )
+    };
+
+    if result <= 32 {
+        return Err(format!(
+            "Failed to open external URL via ShellExecuteW (code {result})"
+        ));
+    }
+    Ok(())
+}
+
+/// Open a validated external URL (`http`, `https`, or `mailto`) in the system default handler
+/// without invoking any command shell.
+pub fn open_external_url(raw: &str) -> Result<(), String> {
+    let validated = validate_external_url(raw)?;
+
+    #[cfg(target_os = "macos")]
+    {
+        use std::process::{Command, Stdio};
+        let status = Command::new("open")
+            .arg("--")
+            .arg(&validated)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .map_err(|e| format!("Failed to launch system browser: {e}"))?;
+        if !status.success() {
+            return Err(format!(
+                "System browser launcher exited with status {status}"
+            ));
+        }
+        Ok(())
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        open_external_url_windows(&validated)
+    }
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        use std::process::{Command, Stdio};
+        let mut child = Command::new("xdg-open")
+            .arg(&validated)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|e| format!("Failed to launch system browser via xdg-open: {e}"))?;
+        let _ = std::thread::Builder::new()
+            .name("pulse-hub-xdg-open-reap".into())
+            .spawn(move || {
+                let _ = child.wait();
+            });
+        Ok(())
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows", unix)))]
+    {
+        let _ = validated;
+        Err("Opening external URLs is not supported on this platform".to_string())
+    }
+}
