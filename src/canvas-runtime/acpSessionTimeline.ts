@@ -34,7 +34,7 @@ import { snapToGrid } from './Viewport';
 export { ACP_DRAWER_SESSION_ID };
 
 export const DEFAULT_ACP_CARD_WIDTH = 360;
-export const DEFAULT_ACP_CARD_HEIGHT = 280;
+export const DEFAULT_ACP_CARD_HEIGHT = 440;
 
 export const ACP_ENGINE_IDS = ['claude', 'codex', 'agy', 'opencode'] as const;
 export type AcpEngineId = (typeof ACP_ENGINE_IDS)[number] | 'custom';
@@ -1111,8 +1111,6 @@ export function getPendingPermissions(
   );
 }
 
-const SLOT_GAP_PX = 20;
-
 function snapAfter(target: number, minExclusiveOrEqual: number): number {
   const step = CANVAS_GRID_SNAP;
   let snapped = Math.round(target / step) * step;
@@ -1372,31 +1370,35 @@ export function computeNextAcpCardLayout(
     }
   }
 
+  const gap = CANVAS_RECOMMENDED_GAP;
   const candidateCols = [CANVAS_SAFE_ORIGIN_X, 460, 860];
   const candBox = computeAcpCardRenderedBox({ x: 0, y: 0, w, h });
   const candidateW = candBox.width;
   const candidateH = candBox.height;
 
-  for (let row = 0; row < 12; row++) {
-    const y = snapToGrid(CANVAS_SAFE_ORIGIN_Y + row * 340);
+  const candidateYs = [CANVAS_SAFE_ORIGIN_Y];
+  for (const box of occupied) {
+    const bottom = box.y + box.height;
+    const nextY = snapAfter(bottom + gap, bottom + gap);
+    if (nextY >= CANVAS_SAFE_ORIGIN_Y) {
+      candidateYs.push(nextY);
+    }
+  }
+  const sortedCandidateYs = dedupSortedCoords(candidateYs);
+
+  for (const y of sortedCandidateYs) {
     for (const rawX of candidateCols) {
       const x = snapToGrid(rawX);
-      const overlaps = occupied.some(
-        (box) =>
-          x < box.x + box.width + SLOT_GAP_PX &&
-          x + candidateW + SLOT_GAP_PX > box.x &&
-          y < box.y + box.height + SLOT_GAP_PX &&
-          y + candidateH + SLOT_GAP_PX > box.y,
-      );
-      if (!overlaps) {
+      if (!findOverlappingBox(x, y, candidateW, candidateH, occupied, gap)) {
         return { x, y, w, h, zIndex: maxZ + 1 };
       }
     }
   }
 
+  const fallbackStep = snapAfter(candidateH + gap, candidateH + gap);
   return {
     x: CANVAS_SAFE_ORIGIN_X,
-    y: snapToGrid(CANVAS_SAFE_ORIGIN_Y + occupied.length * 40),
+    y: snapAfter(CANVAS_SAFE_ORIGIN_Y + occupied.length * fallbackStep, CANVAS_SAFE_ORIGIN_Y),
     w,
     h,
     zIndex: maxZ + 1,
