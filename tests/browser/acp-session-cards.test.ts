@@ -215,7 +215,8 @@ describe('L3: ACP Multi-Session Concurrent Cards Browser E2E', () => {
               document.querySelector('.acp-focus-modal button.ghost-btn').click();
               const c2 = document.querySelector('[data-session-id="' + ${JSON.stringify(sid2)} + '"]');
               const input = c2.querySelector('.acp-composer-input');
-              const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+              const proto = input instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+              const setter = Object.getOwnPropertyDescriptor(proto, 'value').set;
               setter.call(input, '补充一条回归用例');
               input.dispatchEvent(new Event('input', { bubbles: true }));
               c2.querySelector('.acp-composer-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
@@ -542,7 +543,8 @@ describe('L3: ACP Multi-Session Concurrent Cards Browser E2E', () => {
             }>(`(() => {
               const delay = (ms) => new Promise((r) => setTimeout(r, ms));
               const setInput = (el, val) => {
-                const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+                const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+                const setter = Object.getOwnPropertyDescriptor(proto, 'value').set;
                 setter.call(el, val);
                 el.dispatchEvent(new Event('input', { bubbles: true }));
               };
@@ -1234,7 +1236,8 @@ describe('L3: ACP Multi-Session Concurrent Cards Browser E2E', () => {
             }>(`(async () => {
               const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
               const setVal = (el, val) => {
-                const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+                const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+                const setter = Object.getOwnPropertyDescriptor(proto, 'value').set;
                 setter.call(el, val);
                 el.dispatchEvent(new Event('input', { bubbles: true }));
               };
