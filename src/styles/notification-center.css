@@ -1,0 +1,379 @@
+/* Independent Top-Bar Notification Center Trigger & Floating Drawer */
+
+.notif-hud-btn {
+  gap: 5px;
+}
+
+.notif-hud-btn.active {
+  background: var(--ph-surface-elevated);
+  color: var(--ph-text-primary);
+  border-color: var(--ph-border-strong);
+}
+
+.notif-hud-btn.has-unread {
+  color: var(--ph-text-primary);
+  border-color: color-mix(in srgb, var(--ph-warning) 48%, transparent);
+  background: color-mix(in srgb, var(--ph-warning) 13%, transparent);
+}
+
+.notif-hud-btn.is-muted {
+  color: var(--ph-text-muted);
+}
+
+.notif-hud-btn .dock-alert-badge {
+  margin-left: 1px;
+}
+
+.notif-center-drawer {
+  position: fixed;
+  top: 66px;
+  right: 16px;
+  width: 432px;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 144px);
+  z-index: 155;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: var(--ph-radius-lg);
+  background: color-mix(in srgb, var(--ph-surface) 95%, transparent);
+  border: 1px solid var(--ph-border-strong);
+  box-shadow: var(--ph-shadow-floating);
+  backdrop-filter: blur(18px) saturate(140%);
+}
+
+@media (min-width: 940px) {
+  .notif-center-drawer.with-acp-open {
+    right: 442px;
+  }
+}
+
+.notif-center-header {
+  align-items: center;
+  gap: 10px;
+}
+
+.notif-center-title-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.notif-center-title-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.notif-center-title-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.notif-center-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.notif-center-dot.is-idle {
+  background: var(--ph-text-muted);
+}
+
+.notif-center-dot.is-unread {
+  background: var(--ph-warning);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--ph-warning) 65%, transparent);
+}
+
+.notif-center-dot.is-muted {
+  background: var(--ph-text-muted);
+  opacity: 0.65;
+}
+
+.notif-center-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.notif-center-settings-btn {
+  padding: 4px 10px;
+  font-size: var(--ph-text-xs);
+  white-space: nowrap;
+}
+
+.notif-center-status-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.notif-center-status-pill.is-warn {
+  color: var(--ph-warning);
+  background: color-mix(in srgb, var(--ph-warning) 14%, transparent);
+  border-color: color-mix(in srgb, var(--ph-warning) 35%, transparent);
+}
+
+.notif-center-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding: 4px;
+  border-radius: var(--ph-radius-md);
+  background: var(--ph-surface-elevated);
+  border: 1px solid var(--ph-border);
+}
+
+.notif-center-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: var(--ph-radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ph-text-secondary);
+  font-size: var(--ph-text-xs);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.notif-center-tab-btn:hover {
+  color: var(--ph-text-primary);
+}
+
+.notif-center-tab-btn.active {
+  background: var(--ph-surface);
+  color: var(--ph-text-primary);
+  border-color: var(--ph-border-strong);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
+}
+
+.notif-center-tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--ph-border);
+  color: var(--ph-text-secondary);
+  font-family: var(--ph-font-mono);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.notif-center-tab-count.has-unread {
+  background: color-mix(in srgb, var(--ph-warning) 22%, transparent);
+  color: var(--ph-warning);
+}
+
+.notif-center-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  flex: 1;
+}
+
+.notif-center-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.notif-center-filter-group,
+.notif-center-routing-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.notif-center-filter-chip.active {
+  background: var(--ph-accent-soft);
+  border-color: color-mix(in srgb, var(--ph-accent) 48%, transparent);
+  color: var(--ph-text-primary);
+}
+
+.notif-center-toolbar-summary {
+  font-size: var(--ph-text-xs);
+  color: var(--ph-text-secondary);
+}
+
+.notif-center-toolbar-actions {
+  gap: 6px;
+}
+
+.notif-center-toolbar-actions button {
+  padding: 4px 9px;
+  font-size: var(--ph-text-xs);
+}
+
+.notif-center-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.notif-center-empty {
+  padding: 24px 14px;
+  border-radius: var(--ph-radius-md);
+  border: 1px dashed var(--ph-border-strong);
+  background: var(--ph-surface-elevated);
+  color: var(--ph-text-secondary);
+  font-size: var(--ph-text-xs);
+  text-align: center;
+  line-height: 1.5;
+}
+
+.notif-center-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.notif-center-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: var(--ph-radius-md);
+  background: var(--ph-surface-elevated);
+  border: 1px solid var(--ph-border);
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.notif-center-item.unread {
+  border-color: color-mix(in srgb, var(--ph-warning) 50%, transparent);
+  background: color-mix(in srgb, var(--ph-warning) 8%, var(--ph-surface-elevated));
+}
+
+.notif-center-item-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+
+.notif-center-item-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.notif-center-item-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex-wrap: wrap;
+  flex: 1 1 auto;
+}
+
+.notif-center-item-title {
+  font-size: var(--ph-text-sm);
+  color: var(--ph-text-primary);
+  line-height: 1.35;
+}
+
+.notif-center-unread-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--ph-warning);
+  flex-shrink: 0;
+}
+
+.notif-center-time {
+  font-family: var(--ph-font-mono);
+  font-size: 10px;
+  color: var(--ph-text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.notif-center-item-body {
+  font-size: var(--ph-text-sm);
+  color: var(--ph-text-primary);
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.notif-center-item-meta {
+  font-size: var(--ph-text-xs);
+  color: var(--ph-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+.notif-center-item-actions {
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.notif-center-item-actions button {
+  padding: 3px 9px;
+  font-size: var(--ph-text-xs);
+}
+
+.notif-routing-status-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.notif-routing-status-pill.is-delivered {
+  color: var(--ph-success);
+  background: color-mix(in srgb, var(--ph-success) 14%, transparent);
+  border-color: color-mix(in srgb, var(--ph-success) 32%, transparent);
+}
+
+.notif-routing-status-pill.is-dedup_skipped {
+  color: var(--ph-warning);
+  background: color-mix(in srgb, var(--ph-warning) 14%, transparent);
+  border-color: color-mix(in srgb, var(--ph-warning) 32%, transparent);
+}
+
+.notif-routing-status-pill.is-failed {
+  color: var(--ph-danger);
+  background: color-mix(in srgb, var(--ph-danger) 14%, transparent);
+  border-color: color-mix(in srgb, var(--ph-danger) 32%, transparent);
+}
+
+.notif-routing-status-pill.is-pending {
+  color: var(--ph-accent);
+  background: var(--ph-accent-soft);
+  border-color: color-mix(in srgb, var(--ph-accent) 32%, transparent);
+}

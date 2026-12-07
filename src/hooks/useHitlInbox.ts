@@ -18,21 +18,36 @@ import type { ShowToastFn } from './useToast';
 
 export interface UseHitlInboxParams {
   showToast: ShowToastFn;
+  onTrayOpen?: () => void;
 }
 
-export function useHitlInbox({ showToast }: UseHitlInboxParams) {
+export function useHitlInbox({ showToast, onTrayOpen }: UseHitlInboxParams) {
   const [hitlSnapshot, setHitlSnapshot] = useState<HitlInboxSnapshot>(() =>
     isTauriRuntime() ? EMPTY_HITL_SNAPSHOT : loadPreviewHitlSnapshot(),
   );
   const hitlSnapshotRef = useRef<HitlInboxSnapshot>(hitlSnapshot);
+  const onTrayOpenRef = useRef(onTrayOpen);
+  onTrayOpenRef.current = onTrayOpen;
   const [hitlTrayOpen, setHitlTrayOpen] = useState<boolean>(
     () => !isTauriRuntime() && hitlSnapshot.hasAttention,
   );
+  const hitlTrayOpenRef = useRef(hitlTrayOpen);
+  hitlTrayOpenRef.current = hitlTrayOpen;
   const [hitlBusyId, setHitlBusyId] = useState<string | null>(null);
+
+  const toggleHitlTray = useCallback(() => {
+    const next = !hitlTrayOpenRef.current;
+    if (next) {
+      onTrayOpenRef.current?.();
+    }
+    hitlTrayOpenRef.current = next;
+    setHitlTrayOpen(next);
+  }, []);
 
   const applyHitlSnapshot = useCallback((next: HitlInboxSnapshot) => {
     const prev = hitlSnapshotRef.current;
     if (detectNewAttentionCard(prev, next)) {
+      onTrayOpenRef.current?.();
       setHitlTrayOpen(true);
     }
     hitlSnapshotRef.current = next;
@@ -107,6 +122,7 @@ export function useHitlInbox({ showToast }: UseHitlInboxParams) {
     hitlSnapshot,
     hitlTrayOpen,
     setHitlTrayOpen,
+    toggleHitlTray,
     hitlBusyId,
     applyHitlSnapshot,
     handleSubmitHitlAsk,

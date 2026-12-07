@@ -12,19 +12,16 @@ import {
   formatConditionSummary,
   getConditionOperatorOptions,
   isPresetInstalled,
-  localizePreviewSeedHistoryEntry,
   localizePreviewSeedRule,
   parseConditionInputValue,
   presetToNotificationRule,
 } from '../../canvas-runtime/notificationRules';
 import type {
-  AcpRoutingHistoryEntry,
   AcpSessionCardRecord,
   ConditionMatchMode,
   ConditionOperator,
   EdgeDirection,
   NotificationCondition,
-  NotificationHistoryEntry,
   NotificationRule,
   NotificationSettings,
   OsNotificationPermissionInfo,
@@ -82,8 +79,7 @@ interface NotificationsSettingsTabProps {
   acpSessions?: AcpSessionCardRecord[];
   rules: NotificationRule[];
   settings: NotificationSettings;
-  history: NotificationHistoryEntry[];
-  acpRoutingHistory?: AcpRoutingHistoryEntry[];
+  unreadCount?: number;
   busTopics: TopicSummary[];
   osNotificationPermission?: OsNotificationPermissionInfo | null;
   topicFilter: NotificationTopicFilter | null;
@@ -95,11 +91,8 @@ interface NotificationsSettingsTabProps {
   onUpdateSettings: (next: NotificationSettings) => Promise<void>;
   onRequestOsPermission?: () => Promise<void>;
   onSendTestOsNotification?: () => Promise<void>;
-  onMarkHistoryRead: (id?: string) => Promise<void>;
-  onClearHistory: () => Promise<void>;
-  onClearRoutingHistory?: () => Promise<void>;
   onRefreshData: () => Promise<void>;
-  onFocusWidget: (widgetId: string) => void;
+  onOpenNotificationCenter?: () => void;
   developerMode?: boolean;
   onNotify: (msg: string) => void;
 }
@@ -244,26 +237,12 @@ function draftToRule(
   };
 }
 
-function formatHistoryTime(ts: number, locale?: ResolvedLocale): string {
-  if (!ts) return '--:--:--';
-  try {
-    return new Date(ts).toLocaleTimeString(locale ?? [], {
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-    });
-  } catch {
-    return String(ts);
-  }
-}
-
 export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> = ({
   bundles,
   acpSessions = [],
   rules,
   settings,
-  history,
-  acpRoutingHistory = [],
+  unreadCount = 0,
   busTopics,
   osNotificationPermission = null,
   topicFilter,
@@ -275,11 +254,8 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
   onUpdateSettings,
   onRequestOsPermission,
   onSendTestOsNotification,
-  onMarkHistoryRead,
-  onClearHistory,
-  onClearRoutingHistory,
   onRefreshData,
-  onFocusWidget,
+  onOpenNotificationCenter,
   developerMode,
   onNotify,
 }) => {
@@ -307,11 +283,6 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
   const visibleRules = useMemo(
     () => filterRulesForTopics(localizedRules, topicFilter?.topics ?? null),
     [localizedRules, topicFilter],
-  );
-
-  const localizedHistory = useMemo(
-    () => history.map((h) => localizePreviewSeedHistoryEntry(h, resolvedLocale)),
-    [history, resolvedLocale],
   );
 
   const widgetPresets = useMemo(() => {
@@ -368,10 +339,6 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
     return widgetNameById.get(topicFilter.widgetId) ?? topicFilter.widgetName;
   }, [topicFilter, widgetNameById]);
 
-  const unreadCount = useMemo(
-    () => localizedHistory.filter((h) => !h.read).length,
-    [localizedHistory],
-  );
   const enabledCount = useMemo(
     () => localizedRules.filter((r) => r.enabled).length,
     [localizedRules],
@@ -447,6 +414,25 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
 
   return (
     <div className="settings-stack" data-testid="notifications-settings-tab">
+      {onOpenNotificationCenter && (
+        <div className="notif-settings-center-strip" data-testid="notif-settings-center-strip">
+          <div className="notif-settings-center-strip-copy">
+            <strong>{t.notificationCenter.title}</strong>
+            <span>
+              {unreadCount > 0 ? nt.openCenterUnreadDesc(unreadCount) : nt.openCenterDesc}
+            </span>
+          </div>
+          <button
+            type="button"
+            className="ghost-btn"
+            data-testid="notif-open-center-btn"
+            onClick={onOpenNotificationCenter}
+          >
+            {nt.openCenterBtn}
+          </button>
+        </div>
+      )}
+
       <OsNotificationsSection
         settings={settings}
         permissionInfo={osNotificationPermission}
@@ -1282,157 +1268,6 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
                       </span>
                     )}
                   </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
-      <div className="settings-section-box" data-testid="notif-history-box">
-        <div className="setting-row-between">
-          <div className="token-inspector-title">
-            {nt.historyTitle(localizedHistory.length)}
-            {unreadCount > 0 && (
-              <span className="theme-active-pill">{nt.unreadCountPill(unreadCount)}</span>
-            )}
-          </div>
-          <div className="btn-row">
-            <button
-              type="button"
-              data-testid="notif-mark-all-read-btn"
-              className="ghost-btn"
-              disabled={unreadCount === 0}
-              onClick={() => void onMarkHistoryRead(undefined)}
-            >
-              {nt.markAllReadBtn}
-            </button>
-            <button
-              type="button"
-              data-testid="notif-clear-history-btn"
-              className="danger-btn"
-              disabled={localizedHistory.length === 0}
-              onClick={() => void onClearHistory()}
-            >
-              {nt.clearHistoryBtn}
-            </button>
-          </div>
-        </div>
-
-        {localizedHistory.length === 0 ? (
-          <div className="schema-empty">{nt.emptyHistory}</div>
-        ) : (
-          <div className="notif-history-list">
-            {localizedHistory.map((entry) => (
-              <div
-                key={entry.id}
-                className={`notif-history-row ${entry.read ? 'read' : 'unread'}`}
-              >
-                <div className="notif-history-top">
-                  <div className="notif-rule-title-row">
-                    {!entry.read && (
-                      <span className="notif-unread-dot" aria-label={nt.unreadDotAria} />
-                    )}
-                    <strong>{entry.title}</strong>
-                    {entry.isTest && <span className="theme-active-pill">{nt.testBadge}</span>}
-                    {isDevMode && <code className="canvas-row-id">{entry.topic}</code>}
-                  </div>
-                  <span className="schema-feed-meta">
-                    {formatHistoryTime(entry.firedAt, resolvedLocale)}
-                  </span>
-                </div>
-
-                <div className="notif-history-body">{entry.body}</div>
-
-                <div className="notif-history-footer">
-                  <span className="notif-rule-meta">
-                    {nt.rulePrefix(entry.ruleName)}
-                    {entry.payloadPreview ? ` · ${entry.payloadPreview}` : ''}
-                  </span>
-                  <div className="btn-row">
-                    {!entry.read && (
-                      <button
-                        type="button"
-                        className="ghost-btn"
-                        onClick={() => void onMarkHistoryRead(entry.id)}
-                      >
-                        {nt.markReadBtn}
-                      </button>
-                    )}
-                    {entry.highlightWidgetId && (
-                      <button
-                        type="button"
-                        className="ghost-btn"
-                        onClick={() => onFocusWidget(entry.highlightWidgetId!)}
-                      >
-                        {nt.focusWidgetBtn}
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      <div className="settings-section-box" data-testid="notif-routing-history-box">
-        <div className="setting-row-between">
-          <div className="token-inspector-title">
-            {nt.routingHistoryTitle(acpRoutingHistory.length)}
-          </div>
-          <div className="btn-row">
-            <button
-              type="button"
-              data-testid="notif-clear-routing-history-btn"
-              className="danger-btn"
-              disabled={acpRoutingHistory.length === 0}
-              onClick={() => void onClearRoutingHistory?.()}
-            >
-              {nt.clearRoutingHistoryBtn}
-            </button>
-          </div>
-        </div>
-
-        {acpRoutingHistory.length === 0 ? (
-          <div className="schema-empty">{nt.emptyRoutingHistory}</div>
-        ) : (
-          <div className="notif-history-list">
-            {acpRoutingHistory.map((entry) => {
-              const targetLabel =
-                entry.targetSessionLabel ||
-                acpSessionLabelById.get(entry.targetSessionId) ||
-                nt.routeTargetMissingLabel(entry.targetSessionId);
-              return (
-                <div
-                  key={entry.id}
-                  className={`notif-history-row notif-routing-row status-${entry.status}`}
-                  data-routing-status={entry.status}
-                >
-                  <div className="notif-history-top">
-                    <div className="notif-rule-title-row">
-                      <span className={`routing-status-pill is-${entry.status}`}>
-                        {nt.routingStatusLabels[entry.status]}
-                      </span>
-                      <strong>{entry.ruleName}</strong>
-                      <span className="gallery-meta-chip">{targetLabel}</span>
-                      {entry.dedupKey && (
-                        <span className="gallery-meta-chip">{nt.dedupKeyChip(entry.dedupKey)}</span>
-                      )}
-                      {isDevMode && <code className="canvas-row-id">{entry.topic}</code>}
-                    </div>
-                    <span className="schema-feed-meta">
-                      {formatHistoryTime(entry.routedAt, resolvedLocale)}
-                    </span>
-                  </div>
-
-                  {entry.renderedPromptPreview && (
-                    <div className="notif-history-body">{entry.renderedPromptPreview}</div>
-                  )}
-
-                  {entry.errorMessage && (
-                    <div className="canvas-card-error">{entry.errorMessage}</div>
-                  )}
                 </div>
               );
             })}

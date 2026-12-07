@@ -17,6 +17,7 @@ import { AcpFocusModal } from './AcpFocusModal';
 import { ActionConfirmModal } from './ActionConfirmModal';
 import { ConfirmModal } from './ConfirmModal';
 import { HitlTray } from './HitlTray';
+import { NotificationCenterDrawer } from './NotificationCenterDrawer';
 import { SettingsModal, type SettingsTab } from './SettingsModal';
 import { WidgetConfigModal } from './WidgetConfigModal';
 
@@ -166,6 +167,25 @@ export const AppModals: React.FC<AppModalsProps> = ({
         onClose={() => hitl.setHitlTrayOpen(false)}
       />
 
+      <NotificationCenterDrawer
+        open={notifications.notificationCenterOpen}
+        acpOpen={agent.acpOpen}
+        settings={notifications.notificationSettings}
+        history={notifications.notificationHistory}
+        acpRoutingHistory={notifications.acpRoutingHistory}
+        acpSessions={acpSessions.sessions}
+        developerMode={developerMode}
+        onMarkHistoryRead={notifications.handleMarkNotificationHistoryRead}
+        onClearHistory={notifications.handleClearNotificationHistory}
+        onClearRoutingHistory={notifications.handleClearAcpRoutingHistory}
+        onFocusWidget={notifications.handleFocusHighlightedWidget}
+        onOpenRuleSettings={() => {
+          notifications.closeNotificationCenter();
+          onOpenSettingsAt('notifications');
+        }}
+        onClose={notifications.closeNotificationCenter}
+      />
+
       <AcpDrawer
         open={agent.acpOpen}
         runtime={bus.runtime}
@@ -220,8 +240,7 @@ export const AppModals: React.FC<AppModalsProps> = ({
         acpSessions={acpSessions.sessions}
         notificationRules={notifications.notificationRules}
         notificationSettings={notifications.notificationSettings}
-        notificationHistory={notifications.notificationHistory}
-        acpRoutingHistory={notifications.acpRoutingHistory}
+        unreadNotificationCount={notifications.unreadNotificationCount}
         busTopics={notifications.busTopics}
         osNotificationPermission={notifications.osNotificationPermission}
         notificationTopicFilter={notifications.notificationTopicFilter}
@@ -233,11 +252,8 @@ export const AppModals: React.FC<AppModalsProps> = ({
         onUpdateNotificationSettings={notifications.handleUpdateNotificationSettings}
         onRequestOsNotificationPermission={notifications.handleRequestOsNotificationPermission}
         onSendTestOsNotification={notifications.handleSendTestOsNotification}
-        onMarkNotificationHistoryRead={notifications.handleMarkNotificationHistoryRead}
-        onClearNotificationHistory={notifications.handleClearNotificationHistory}
-        onClearAcpRoutingHistory={notifications.handleClearAcpRoutingHistory}
         onRefreshNotificationData={notifications.refreshNotificationData}
-        onFocusHighlightedWidget={notifications.handleFocusHighlightedWidget}
+        onOpenNotificationCenter={notifications.openNotificationCenter}
         pulseTopologyEnabled={bus.pulseTopologyEnabled}
         developerMode={developerMode}
         onToggleDeveloperMode={onToggleDeveloperMode}

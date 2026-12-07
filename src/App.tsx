@@ -128,7 +128,11 @@ export const App: React.FC<AppProps> = ({
     showToast,
   });
 
-  const hitl = useHitlInbox({ showToast });
+  const closeNotificationCenterRef = useRef<() => void>(() => {});
+  const hitl = useHitlInbox({
+    showToast,
+    onTrayOpen: () => closeNotificationCenterRef.current(),
+  });
 
   const notifications = useNotifications({
     activeThemeRef: desktop.activeThemeRef,
@@ -137,11 +141,13 @@ export const App: React.FC<AppProps> = ({
     emitPulseEventsRef,
     deliverPreviewAcpRouteRef,
     onSummonEdge: edgeSummon.handleSummonEdge,
+    onBeforeOpenCenter: () => hitl.setHitlTrayOpen(false),
     setConfigTargetId: canvas.setConfigTargetId,
     setSettingsTab,
     setSettingsOpen,
     showToast,
   });
+  closeNotificationCenterRef.current = notifications.closeNotificationCenter;
 
   const runtimeRef = useRef<ReturnType<typeof useBusEvents>['runtime']>(null);
   const agent = useAgentSession({
@@ -268,6 +274,7 @@ export const App: React.FC<AppProps> = ({
 
   const openSettingsAt = useCallback(
     (tab: SettingsTab) => {
+      notifications.closeNotificationCenter();
       setSettingsTab(tab);
       setSettingsOpen(true);
       if (tab === 'notifications') {
