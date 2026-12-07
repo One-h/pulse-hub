@@ -1,5 +1,6 @@
 import React from 'react';
 import type { ParentCardResolution } from '../canvas-runtime/acpLineage';
+import type { GraphForkRequestPayload } from '../canvas-runtime/artifactGraph';
 import type { useAcpSessions } from '../hooks/useAcpSessions';
 import type { useAgentSession } from '../hooks/useAgentSession';
 import type { useBusEvents } from '../hooks/useBusEvents';
@@ -27,6 +28,7 @@ export interface CanvasWorkspaceProps {
   onFocusParentAcpSession: (info: ParentCardResolution) => Promise<void>;
   onFocusAcpFamily: (parentSessionId: string) => void;
   onOpenArtifactFocus: (widgetId: string) => void;
+  onRequestGraphFork: (payload: GraphForkRequestPayload) => void;
 }
 
 export const CanvasWorkspace: React.FC<CanvasWorkspaceProps> = ({
@@ -43,6 +45,7 @@ export const CanvasWorkspace: React.FC<CanvasWorkspaceProps> = ({
   onFocusParentAcpSession,
   onFocusAcpFamily,
   onOpenArtifactFocus,
+  onRequestGraphFork,
 }) => {
   return (
     <>
@@ -104,6 +107,7 @@ export const CanvasWorkspace: React.FC<CanvasWorkspaceProps> = ({
         }
         onOpenAcpFocus={(sid) => acpSessions.setFocusSessionId(sid)}
         onOpenArtifactFocus={onOpenArtifactFocus}
+        onRequestGraphFork={onRequestGraphFork}
         artifactLiveBusyWidgetId={canvas.liveBusyWidgetId}
         artifactLivePulseByWidget={canvas.livePulseByWidget}
         onRequestActivateArtifactLive={canvas.handleRequestActivateArtifactLive}

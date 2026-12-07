@@ -1,0 +1,649 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "GraphProjection",
+  "type": "object",
+  "required": [
+    "artifactId",
+    "branchId",
+    "stepSeq",
+    "totalSteps"
+  ],
+  "properties": {
+    "artifactId": {
+      "type": "string"
+    },
+    "branchId": {
+      "type": "string"
+    },
+    "changedEdgeIds": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "changedGroupIds": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "changedNodeIds": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "edges": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/GraphEdge"
+      }
+    },
+    "groups": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/GraphGroup"
+      }
+    },
+    "lastStep": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/GraphOpRecord"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "milestones": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/GraphMilestone"
+      }
+    },
+    "nodes": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/GraphNode"
+      }
+    },
+    "stepSeq": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "totalSteps": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    }
+  },
+  "definitions": {
+    "GraphEdge": {
+      "type": "object",
+      "required": [
+        "createdSeq",
+        "from",
+        "id",
+        "kind",
+        "to"
+      ],
+      "properties": {
+        "createdSeq": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "from": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/definitions/GraphEdgeKind"
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "to": {
+          "type": "string"
+        }
+      }
+    },
+    "GraphEdgeKind": {
+      "type": "string",
+      "enum": [
+        "leads_to",
+        "supports",
+        "refutes",
+        "evolves_to",
+        "spawns"
+      ]
+    },
+    "GraphGroup": {
+      "type": "object",
+      "required": [
+        "createdSeq",
+        "id",
+        "title",
+        "updatedSeq"
+      ],
+      "properties": {
+        "createdSeq": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "tone": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "updatedSeq": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        }
+      }
+    },
+    "GraphMilestone": {
+      "type": "object",
+      "required": [
+        "branchId",
+        "seq",
+        "title",
+        "ts"
+      ],
+      "properties": {
+        "actor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "branchId": {
+          "type": "string"
+        },
+        "seq": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "summary": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "ts": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    },
+    "GraphNode": {
+      "type": "object",
+      "required": [
+        "createdSeq",
+        "id",
+        "status",
+        "title",
+        "updatedSeq"
+      ],
+      "properties": {
+        "createdSeq": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "evidence": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "fileRef": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "groupId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "history": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/GraphNodeHistoryEntry"
+          }
+        },
+        "id": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "status": {
+          "$ref": "#/definitions/GraphNodeStatus"
+        },
+        "summary": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "title": {
+          "type": "string"
+        },
+        "updatedSeq": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "GraphNodeHistoryEntry": {
+      "type": "object",
+      "required": [
+        "branchId",
+        "seq",
+        "ts"
+      ],
+      "properties": {
+        "actor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "branchId": {
+          "type": "string"
+        },
+        "evidence": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "seq": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "status": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/GraphNodeStatus"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "summary": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ts": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    },
+    "GraphNodeStatus": {
+      "type": "string",
+      "enum": [
+        "exploring",
+        "active",
+        "verified",
+        "rejected",
+        "blocked",
+        "decided"
+      ]
+    },
+    "GraphOp": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "id",
+            "op",
+            "title"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "op": {
+              "type": "string",
+              "enum": [
+                "upsert_group"
+              ]
+            },
+            "title": {
+              "type": "string"
+            },
+            "tone": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "id",
+            "op",
+            "title"
+          ],
+          "properties": {
+            "evidence": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "fileRef": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "groupId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "id": {
+              "type": "string"
+            },
+            "op": {
+              "type": "string",
+              "enum": [
+                "add_node"
+              ]
+            },
+            "sessionId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "status": {
+              "default": "exploring",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/GraphNodeStatus"
+                }
+              ]
+            },
+            "summary": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "tags": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "title": {
+              "type": "string"
+            },
+            "url": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "id",
+            "op"
+          ],
+          "properties": {
+            "evidence": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "fileRef": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "groupId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "id": {
+              "type": "string"
+            },
+            "op": {
+              "type": "string",
+              "enum": [
+                "update_node"
+              ]
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "status": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/GraphNodeStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "summary": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "title": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "url": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "from",
+            "kind",
+            "op",
+            "to"
+          ],
+          "properties": {
+            "from": {
+              "type": "string"
+            },
+            "id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "kind": {
+              "$ref": "#/definitions/GraphEdgeKind"
+            },
+            "label": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "op": {
+              "type": "string",
+              "enum": [
+                "add_edge"
+              ]
+            },
+            "to": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "op",
+            "title"
+          ],
+          "properties": {
+            "op": {
+              "type": "string",
+              "enum": [
+                "mark_milestone"
+              ]
+            },
+            "summary": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "title": {
+              "type": "string"
+            }
+          }
+        }
+      ]
+    },
+    "GraphOpRecord": {
+      "type": "object",
+      "required": [
+        "branchId",
+        "op",
+        "seq",
+        "ts"
+      ],
+      "properties": {
+        "actor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "branchId": {
+          "type": "string"
+        },
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "op": {
+          "$ref": "#/definitions/GraphOp"
+        },
+        "parentSeq": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "seq": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "sessionId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ts": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    }
+  }
+}

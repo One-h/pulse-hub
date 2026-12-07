@@ -1,4 +1,5 @@
 mod acp_sessions;
+mod artifact_graph;
 mod canvases;
 mod notifications;
 mod secrets;
@@ -213,6 +214,33 @@ impl StateStore {
             );
             CREATE INDEX IF NOT EXISTS idx_acp_timeline_session_seq
                 ON acp_timeline_items(session_id, seq);
+            CREATE TABLE IF NOT EXISTS artifact_graph_branches (
+                artifact_id TEXT NOT NULL,
+                branch_id TEXT NOT NULL,
+                title TEXT NOT NULL,
+                forked_from_branch TEXT,
+                forked_from_seq INTEGER,
+                forked_from_node_id TEXT,
+                source_session_id TEXT,
+                created_at INTEGER NOT NULL,
+                PRIMARY KEY (artifact_id, branch_id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_artifact_graph_branches_artifact
+                ON artifact_graph_branches(artifact_id, created_at ASC);
+            CREATE TABLE IF NOT EXISTS artifact_graph_ops (
+                artifact_id TEXT NOT NULL,
+                branch_id TEXT NOT NULL,
+                seq INTEGER NOT NULL,
+                parent_seq INTEGER,
+                ts INTEGER NOT NULL,
+                session_id TEXT,
+                actor TEXT,
+                note TEXT,
+                op_json TEXT NOT NULL,
+                PRIMARY KEY (artifact_id, branch_id, seq)
+            );
+            CREATE INDEX IF NOT EXISTS idx_artifact_graph_ops_lookup
+                ON artifact_graph_ops(artifact_id, branch_id, seq ASC);
             ",
         )?;
 

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ParentCardResolution } from '../canvas-runtime/acpLineage';
+import type { GraphForkRequestPayload } from '../canvas-runtime/artifactGraph';
 import {
   acpRecordToCanvasLayoutItem,
   createInitialAcpRuntimeState,
@@ -120,6 +121,7 @@ interface HybridCanvasProps {
   onAcpBatchLayoutChange?: (items: CanvasLayoutItem[], options?: { persist?: boolean }) => void;
   onOpenAcpFocus?: (sessionId: string) => void;
   onOpenArtifactFocus?: (widgetId: string) => void;
+  onRequestGraphFork?: (payload: GraphForkRequestPayload) => void;
   artifactLiveBusyWidgetId?: string | null;
   artifactLivePulseByWidget?: Record<string, number>;
   onRequestActivateArtifactLive?: (widgetId: string) => void;
@@ -206,6 +208,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   onAcpBatchLayoutChange,
   onOpenAcpFocus,
   onOpenArtifactFocus,
+  onRequestGraphFork,
   artifactLiveBusyWidgetId = null,
   artifactLivePulseByWidget,
   onRequestActivateArtifactLive,
@@ -641,6 +644,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
         onHoverWidget={handleHoverWidget}
         onFocusSourceSession={onFocusParentAcpSession}
         onOpenArtifactFocus={onOpenArtifactFocus}
+        onRequestGraphFork={onRequestGraphFork}
         artifactLiveBusy={artifactLiveBusyWidgetId === id}
         artifactLivePulseSeq={artifactLivePulseByWidget?.[id] ?? 0}
         onRequestActivateArtifactLive={onRequestActivateArtifactLive}

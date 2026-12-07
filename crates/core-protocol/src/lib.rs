@@ -29,6 +29,6 @@ pub use layout::{
     CardChromeMetrics, ChildSlotParentAnchor, RenderedBox, RenderedLayoutEntry,
 };
 pub use mcp::{
-    build_mcp_router, ContextEvaluator, JsonRpcRequest, JsonRpcResponse, McpError, McpServer,
-    SandboxVerifier,
+    build_mcp_router, fork_artifact_graph, resolve_graph_artifact_widget, ArtifactGraphForkParams,
+    ContextEvaluator, JsonRpcRequest, JsonRpcResponse, McpError, McpServer, SandboxVerifier,
 };

@@ -166,6 +166,7 @@ export const zhCNWidgets: WidgetsLocaleMessages = {
       html: 'HTML',
       pr: 'PR',
       rich: '报告',
+      graph: '图谱',
     },
     versionBadge: (version) => `v${version}`,
     sourceFrom: (title) => `↳ 产自：${title}`,

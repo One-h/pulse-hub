@@ -68,6 +68,19 @@ const requiredSchemas = [
   'acp-pending-permission-info.schema.json',
   'acp-read-timeline-message.schema.json',
   'acp-read-result.schema.json',
+  'graph-node-status.schema.json',
+  'graph-edge-kind.schema.json',
+  'graph-op.schema.json',
+  'graph-op-record.schema.json',
+  'graph-branch-meta.schema.json',
+  'graph-group.schema.json',
+  'graph-node-history-entry.schema.json',
+  'graph-node.schema.json',
+  'graph-edge.schema.json',
+  'graph-milestone.schema.json',
+  'graph-projection.schema.json',
+  'graph-artifact-snapshot.schema.json',
+  'graph-fork-result.schema.json',
 ];
 
 for (const file of requiredSchemas) {
@@ -179,6 +192,16 @@ const requiredInterfaces = [
   'AcpPendingPermissionInfo',
   'AcpReadTimelineMessage',
   'AcpReadResult',
+  'GraphOpRecord',
+  'GraphBranchMeta',
+  'GraphGroup',
+  'GraphNodeHistoryEntry',
+  'GraphNode',
+  'GraphEdge',
+  'GraphMilestone',
+  'GraphProjection',
+  'GraphArtifactSnapshot',
+  'GraphForkResult',
 ];
 
 for (const iface of requiredInterfaces) {
@@ -204,6 +227,9 @@ const requiredTypes = [
   'AcpTimelineItem',
   'AcpRouteStatus',
   'AcpTimelineMessageKind',
+  'GraphNodeStatus',
+  'GraphEdgeKind',
+  'GraphOp',
 ];
 
 for (const typeName of requiredTypes) {

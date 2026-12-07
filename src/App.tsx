@@ -18,6 +18,7 @@ import { useAcpSessions } from './hooks/useAcpSessions';
 import { useAgentSession } from './hooks/useAgentSession';
 import { useAppKeyboardShortcuts } from './hooks/useAppKeyboardShortcuts';
 import { useAppUpdater } from './hooks/useAppUpdater';
+import { useArtifactGraphFork } from './hooks/useArtifactGraphFork';
 import { useBusEvents } from './hooks/useBusEvents';
 import { useCanvasState } from './hooks/useCanvasState';
 import { useCardAiActions } from './hooks/useCardAiActions';
@@ -271,6 +272,20 @@ export const App: React.FC<AppProps> = ({
     showToast,
   });
 
+  const graphFork = useArtifactGraphFork({
+    activeCanvasId: desktop.activeCanvasId,
+    defaultEngine: agent.agentPref.selectedId,
+    defaultCwd: acpSessions.defaultCwd,
+    bundlesRef: canvas.bundlesRef,
+    statesRef: canvas.statesRef,
+    onUpdateWidgetState: canvas.handleUpdateWidgetState,
+    onCreateAcpSessionCard: acpSessions.createSessionCard,
+    onSendAcpPrompt: (sid, text) => acpSessions.sendPrompt(sid, text),
+    onReloadWidgets: () => canvas.loadWidgets(),
+    onReloadAcpSessions: acpSessions.loadSessions,
+    showToast,
+  });
+
   const toggleSettings = useCallback(() => {
     setSettingsOpen((prev) => !prev);
   }, []);
@@ -341,6 +356,7 @@ export const App: React.FC<AppProps> = ({
             onFocusParentAcpSession={acpFocus.handleFocusParentAcpSession}
             onFocusAcpFamily={acpFocus.handleFocusAcpFamily}
             onOpenArtifactFocus={setFocusArtifactWidgetId}
+            onRequestGraphFork={graphFork.openForkModal}
           />
 
           <AppModals
@@ -360,6 +376,8 @@ export const App: React.FC<AppProps> = ({
             focusAcpChildCount={acpFocus.focusAcpChildCount}
             focusArtifactWidgetId={focusArtifactWidgetId}
             onCloseArtifactFocus={() => setFocusArtifactWidgetId(null)}
+            graphFork={graphFork}
+            onRequestGraphFork={graphFork.openForkModal}
             onFocusParentAcpSession={acpFocus.handleFocusParentAcpSession}
             settingsOpen={settingsOpen}
             settingsTab={settingsTab}

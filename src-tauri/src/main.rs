@@ -160,6 +160,8 @@ fn main() {
             commands::acp_prompt,
             commands::acp_disconnect,
             commands::acp_take_auto_resume_notice,
+            commands::artifact_graph_read,
+            commands::artifact_graph_fork,
             commands::start_widget_ai_action,
             commands::cancel_widget_ai_action,
             commands::adopt_widget_ai_action,

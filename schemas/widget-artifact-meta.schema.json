@@ -305,7 +305,8 @@
         "markdown",
         "html",
         "pr",
-        "rich"
+        "rich",
+        "graph"
       ]
     },
     "WidgetPermissions": {

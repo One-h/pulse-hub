@@ -2,10 +2,12 @@ import React from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import type { ParentCardResolution } from '../canvas-runtime/acpLineage';
 import { resolveArtifactSourceInfo } from '../canvas-runtime/artifactDeliverables';
+import type { GraphForkRequestPayload } from '../canvas-runtime/artifactGraph';
 import type { AcpSessionCardRecord } from '../generated/protocol';
 import type { useAcpSessions } from '../hooks/useAcpSessions';
 import type { useAgentSession } from '../hooks/useAgentSession';
 import type { useAppUpdater } from '../hooks/useAppUpdater';
+import type { useArtifactGraphFork } from '../hooks/useArtifactGraphFork';
 import type { useBusEvents } from '../hooks/useBusEvents';
 import type { useCanvasState } from '../hooks/useCanvasState';
 import type { useConfirmDialog } from '../hooks/useConfirmDialog';
@@ -19,6 +21,7 @@ import { AcpFocusModal } from './AcpFocusModal';
 import { ActionConfirmModal } from './ActionConfirmModal';
 import { AppUpdateModal } from './AppUpdateModal';
 import { ArtifactFocusModal } from './ArtifactFocusModal';
+import { ArtifactGraphForkModal } from './ArtifactGraphForkModal';
 import { ArtifactLiveApprovalModal } from './ArtifactLiveApprovalModal';
 import { ConfirmModal } from './ConfirmModal';
 import { HitlTray } from './HitlTray';
@@ -45,6 +48,8 @@ export interface AppModalsProps {
   focusAcpChildCount: number;
   focusArtifactWidgetId: string | null;
   onCloseArtifactFocus: () => void;
+  graphFork: ReturnType<typeof useArtifactGraphFork>;
+  onRequestGraphFork: (payload: GraphForkRequestPayload) => void;
   onFocusParentAcpSession: (info: ParentCardResolution) => Promise<void>;
   settingsOpen: boolean;
   settingsTab: SettingsTab;
@@ -73,6 +78,8 @@ export const AppModals: React.FC<AppModalsProps> = ({
   focusAcpChildCount,
   focusArtifactWidgetId,
   onCloseArtifactFocus,
+  graphFork,
+  onRequestGraphFork,
   onFocusParentAcpSession,
   settingsOpen,
   settingsTab,
@@ -183,9 +190,18 @@ export const AppModals: React.FC<AppModalsProps> = ({
         onPromoteArtifact={(id) => void canvas.handlePromoteArtifact(id)}
         onClose={onCloseArtifactFocus}
         onFocusSourceSession={(info) => void onFocusParentAcpSession(info)}
+        onRequestGraphFork={onRequestGraphFork}
         onUpdateWidgetState={canvas.handleUpdateWidgetState}
         onSandboxStateUpdate={canvas.handleSandboxStateUpdate}
         onTriggerActionById={canvas.handleTriggerActionById}
+      />
+
+      <ArtifactGraphForkModal
+        request={graphFork.forkRequest}
+        agents={agent.agents}
+        submitting={graphFork.submitting}
+        onSubmit={graphFork.submitFork}
+        onClose={graphFork.closeForkModal}
       />
 
       <ArtifactLiveApprovalModal

@@ -1,0 +1,49 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "GraphEdge",
+  "type": "object",
+  "required": [
+    "createdSeq",
+    "from",
+    "id",
+    "kind",
+    "to"
+  ],
+  "properties": {
+    "createdSeq": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "from": {
+      "type": "string"
+    },
+    "id": {
+      "type": "string"
+    },
+    "kind": {
+      "$ref": "#/definitions/GraphEdgeKind"
+    },
+    "label": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "to": {
+      "type": "string"
+    }
+  },
+  "definitions": {
+    "GraphEdgeKind": {
+      "type": "string",
+      "enum": [
+        "leads_to",
+        "supports",
+        "refutes",
+        "evolves_to",
+        "spawns"
+      ]
+    }
+  }
+}

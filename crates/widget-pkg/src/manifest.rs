@@ -852,6 +852,7 @@ pub enum WidgetArtifactKind {
     Html,
     Pr,
     Rich,
+    Graph,
 }
 
 impl WidgetArtifactKind {
@@ -861,6 +862,7 @@ impl WidgetArtifactKind {
             Self::Html => "html",
             Self::Pr => "pr",
             Self::Rich => "rich",
+            Self::Graph => "graph",
         }
     }
 
@@ -870,6 +872,7 @@ impl WidgetArtifactKind {
             "html" => Some(Self::Html),
             "pr" => Some(Self::Pr),
             "rich" => Some(Self::Rich),
+            "graph" => Some(Self::Graph),
             _ => None,
         }
     }
@@ -1211,6 +1214,21 @@ export function toContext(state) {{
   }}
   if (ARTIFACT_META.kind === 'html') {{
     return {{ ...base, state: safeState }};
+  }}
+  if (ARTIFACT_META.kind === 'graph') {{
+    const g = safeState.graph && typeof safeState.graph === 'object' ? safeState.graph : null;
+    const proj = g && g.projection && typeof g.projection === 'object' ? g.projection : null;
+    return {{
+      ...base,
+      activeBranchId: g ? g.activeBranchId ?? 'main' : 'main',
+      branches: g && Array.isArray(g.branches) ? g.branches.map((b) => ({{ branchId: b.branchId, title: b.title, forkedFromBranch: b.forkedFromBranch ?? null, forkedFromSeq: b.forkedFromSeq ?? null }})) : [],
+      stepSeq: proj ? proj.stepSeq ?? 0 : 0,
+      totalSteps: proj ? proj.totalSteps ?? 0 : 0,
+      groups: proj && Array.isArray(proj.groups) ? proj.groups.map((grp) => ({{ id: grp.id, title: grp.title }})) : [],
+      nodes: proj && Array.isArray(proj.nodes) ? proj.nodes.map((n) => ({{ id: n.id, title: n.title, status: n.status, groupId: n.groupId ?? null, summary: n.summary ?? null, evidence: n.evidence ?? null, fileRef: n.fileRef ?? null }})) : [],
+      edges: proj && Array.isArray(proj.edges) ? proj.edges.map((e) => ({{ from: e.from, to: e.to, kind: e.kind, label: e.label ?? null }})) : [],
+      milestones: proj && Array.isArray(proj.milestones) ? proj.milestones.map((m) => ({{ seq: m.seq, title: m.title }})) : [],
+    }};
   }}
   return {{
     ...base,

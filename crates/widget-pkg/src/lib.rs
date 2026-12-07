@@ -2,6 +2,7 @@ pub mod acp;
 pub mod config;
 pub mod desktop;
 pub mod error;
+pub mod graph;
 pub mod hitl;
 pub mod layout;
 pub mod manifest;
@@ -28,6 +29,7 @@ pub use desktop::{
     EDGE_SIZE_PERCENT_MAX, EDGE_SIZE_PERCENT_MIN,
 };
 pub use error::WidgetPkgError;
+pub use graph::*;
 pub use hitl::*;
 pub use layout::{
     compute_acp_card_chrome, compute_acp_card_rendered_box, compute_card_chrome,

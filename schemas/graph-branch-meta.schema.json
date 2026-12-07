@@ -1,0 +1,48 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "GraphBranchMeta",
+  "type": "object",
+  "required": [
+    "branchId",
+    "createdAt",
+    "title"
+  ],
+  "properties": {
+    "branchId": {
+      "type": "string"
+    },
+    "createdAt": {
+      "type": "integer",
+      "format": "int64"
+    },
+    "forkedFromBranch": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "forkedFromNodeId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "forkedFromSeq": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "sourceSessionId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "title": {
+      "type": "string"
+    }
+  }
+}

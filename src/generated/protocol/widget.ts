@@ -1,11 +1,12 @@
 // Synced with schemas/*.schema.json exported from crates/widget-pkg
 
+import type { AcpSessionCardRecord } from './acp';
 import type { CanvasLayoutItem } from './canvas';
 import type { NotificationPreset } from './notifications';
 
 export type RendererKind = 'schema' | 'svg' | 'canvas-worker' | 'html-sandbox';
 
-export type WidgetArtifactKind = 'markdown' | 'html' | 'pr' | 'rich';
+export type WidgetArtifactKind = 'markdown' | 'html' | 'pr' | 'rich' | 'graph';
 
 export type ArtifactLiveStatus = 'static' | 'pending_approval' | 'active';
 
@@ -243,4 +244,173 @@ export interface StartWidgetAiActionResp {
   actionId: string;
   label: string;
   cwd: string;
+}
+
+export type GraphNodeStatus =
+  | 'exploring'
+  | 'active'
+  | 'verified'
+  | 'rejected'
+  | 'blocked'
+  | 'decided';
+
+export type GraphEdgeKind =
+  | 'leads_to'
+  | 'supports'
+  | 'refutes'
+  | 'evolves_to'
+  | 'spawns';
+
+export type GraphOp =
+  | {
+      op: 'upsert_group';
+      id: string;
+      title: string;
+      tone?: string | null;
+    }
+  | {
+      op: 'add_node';
+      id: string;
+      title: string;
+      summary?: string | null;
+      status: GraphNodeStatus;
+      groupId?: string | null;
+      evidence?: string | null;
+      fileRef?: string | null;
+      url?: string | null;
+      sessionId?: string | null;
+      tags?: string[];
+    }
+  | {
+      op: 'update_node';
+      id: string;
+      title?: string | null;
+      summary?: string | null;
+      status?: GraphNodeStatus | null;
+      groupId?: string | null;
+      evidence?: string | null;
+      fileRef?: string | null;
+      url?: string | null;
+      reason?: string | null;
+    }
+  | {
+      op: 'add_edge';
+      id?: string | null;
+      from: string;
+      to: string;
+      kind: GraphEdgeKind;
+      label?: string | null;
+    }
+  | {
+      op: 'mark_milestone';
+      title: string;
+      summary?: string | null;
+    };
+
+export interface GraphOpRecord {
+  seq: number;
+  branchId: string;
+  parentSeq?: number | null;
+  ts: number;
+  sessionId?: string | null;
+  actor?: string | null;
+  note?: string | null;
+  op: GraphOp;
+}
+
+export interface GraphBranchMeta {
+  branchId: string;
+  title: string;
+  forkedFromBranch?: string | null;
+  forkedFromSeq?: number | null;
+  forkedFromNodeId?: string | null;
+  sourceSessionId?: string | null;
+  createdAt: number;
+}
+
+export interface GraphGroup {
+  id: string;
+  title: string;
+  tone?: string | null;
+  createdSeq: number;
+  updatedSeq: number;
+}
+
+export interface GraphNodeHistoryEntry {
+  seq: number;
+  branchId: string;
+  ts: number;
+  status?: GraphNodeStatus | null;
+  title?: string | null;
+  summary?: string | null;
+  evidence?: string | null;
+  reason?: string | null;
+  actor?: string | null;
+  note?: string | null;
+}
+
+export interface GraphNode {
+  id: string;
+  title: string;
+  summary?: string | null;
+  status: GraphNodeStatus;
+  groupId?: string | null;
+  evidence?: string | null;
+  fileRef?: string | null;
+  url?: string | null;
+  sessionId?: string | null;
+  tags: string[];
+  createdSeq: number;
+  updatedSeq: number;
+  history: GraphNodeHistoryEntry[];
+}
+
+export interface GraphEdge {
+  id: string;
+  from: string;
+  to: string;
+  kind: GraphEdgeKind;
+  label?: string | null;
+  createdSeq: number;
+}
+
+export interface GraphMilestone {
+  seq: number;
+  branchId: string;
+  ts: number;
+  title: string;
+  summary?: string | null;
+  actor?: string | null;
+}
+
+export interface GraphProjection {
+  artifactId: string;
+  branchId: string;
+  stepSeq: number;
+  totalSteps: number;
+  groups: GraphGroup[];
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+  milestones: GraphMilestone[];
+  lastStep?: GraphOpRecord | null;
+  changedNodeIds: string[];
+  changedEdgeIds: string[];
+  changedGroupIds: string[];
+}
+
+export interface GraphArtifactSnapshot {
+  artifactId: string;
+  activeBranchId: string;
+  branches: GraphBranchMeta[];
+  opsByBranch: Record<string, GraphOpRecord[]>;
+  projection: GraphProjection;
+}
+
+export interface GraphForkResult {
+  ok: boolean;
+  artifactId: string;
+  widgetId: string;
+  branch: GraphBranchMeta;
+  session: AcpSessionCardRecord;
+  truncatedContext: string;
 }

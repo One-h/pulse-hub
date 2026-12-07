@@ -10,6 +10,7 @@ import {
   isSafeArtifactUrl,
 } from '../canvas-runtime/artifactDeliverables';
 import type { ParentCardResolution } from '../canvas-runtime/acpLineage';
+import type { GraphForkRequestPayload } from '../canvas-runtime/artifactGraph';
 import { resolvePackageHtml } from '../canvas-runtime/HtmlSandboxProtocol';
 import type {
   ActionExecutionOutcome,
@@ -19,6 +20,7 @@ import type { ActionAdoptSignal } from '../hooks/useCardAiActions';
 import { resolveWidgetActions, resolveWidgetName, useI18n } from '../i18n';
 import { useDeveloperMode } from '../theme/developerMode';
 import type { DesignTokens } from '../theme/tokens';
+import { ArtifactGraphCard } from './ArtifactGraphCard';
 import { HtmlSandboxCard } from './HtmlSandboxCard';
 import { SchemaCard } from './SchemaCard';
 import '../styles/artifact-card.css';
@@ -40,6 +42,7 @@ export interface ArtifactFocusModalProps {
   onPromoteArtifact?: (widgetId: string) => void;
   onClose: () => void;
   onFocusSourceSession?: (info: ParentCardResolution) => void;
+  onRequestGraphFork?: (payload: GraphForkRequestPayload) => void;
   onUpdateWidgetState?: (widgetId: string, nextState: Record<string, unknown>) => void;
   onSandboxStateUpdate: (widgetId: string, state: Record<string, unknown>, merge: boolean) => void;
   onTriggerActionById: (
@@ -68,6 +71,7 @@ export const ArtifactFocusModal: React.FC<ArtifactFocusModalProps> = ({
   onPromoteArtifact,
   onClose,
   onFocusSourceSession,
+  onRequestGraphFork,
   onUpdateWidgetState,
   onSandboxStateUpdate,
   onTriggerActionById,
@@ -357,7 +361,7 @@ export const ArtifactFocusModal: React.FC<ArtifactFocusModalProps> = ({
         )}
 
         <div
-          className={`artifact-focus-body ${isHtmlRenderer ? 'artifact-focus-body--html' : ''}`}
+          className={`artifact-focus-body ${isHtmlRenderer ? 'artifact-focus-body--html' : artifact.kind === 'graph' ? 'artifact-focus-body--graph' : ''}`}
           data-testid="artifact-focus-body"
         >
           {isHtmlRenderer ? (
@@ -385,6 +389,17 @@ export const ArtifactFocusModal: React.FC<ArtifactFocusModalProps> = ({
                 }
               />
             </div>
+          ) : artifact.kind === 'graph' ? (
+            <ArtifactGraphCard
+              widgetId={widgetId}
+              artifactId={artifact.artifactId}
+              title={title}
+              sourceSessionId={artifact.sourceSessionId ?? null}
+              widgetState={widgetState}
+              mode="focus"
+              windowHidden={windowHidden}
+              onRequestFork={onRequestGraphFork}
+            />
           ) : (
             <div className="artifact-focus-reader">
               <SchemaCard

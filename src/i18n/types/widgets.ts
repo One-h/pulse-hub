@@ -148,7 +148,7 @@ export interface WidgetsLocaleMessages {
     metricFallbackLabel: string;
   };
   artifactCard: {
-    kindLabels: Record<'markdown' | 'html' | 'pr' | 'rich', string>;
+    kindLabels: Record<'markdown' | 'html' | 'pr' | 'rich' | 'graph', string>;
     versionBadge: (version: number) => string;
     sourceFrom: (title: string) => string;
     sourceFromCrossCanvas: (title: string, canvasName: string) => string;

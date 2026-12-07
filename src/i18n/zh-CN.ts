@@ -2,6 +2,7 @@ import type { LocaleDictionary } from './types';
 import { zhCNAcp } from './locales/zh-CN/acp';
 import { zhCNCanvas } from './locales/zh-CN/canvas';
 import { zhCNCommon } from './locales/zh-CN/common';
+import { zhCNGraph } from './locales/zh-CN/graph';
 import { zhCNHitl } from './locales/zh-CN/hitl';
 import { zhCNNotifications } from './locales/zh-CN/notifications';
 import { zhCNSettings } from './locales/zh-CN/settings';
@@ -15,6 +16,7 @@ export const zhCN: LocaleDictionary = {
   ...zhCNSettings,
   ...zhCNNotifications,
   ...zhCNWidgets,
+  ...zhCNGraph,
   ...zhCNAcp,
   ...zhCNHitl,
   ...zhCNToasts,

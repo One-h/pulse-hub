@@ -15,6 +15,7 @@ import {
   isSafeArtifactUrl,
 } from '../canvas-runtime/artifactDeliverables';
 import type { ParentCardResolution } from '../canvas-runtime/acpLineage';
+import type { GraphForkRequestPayload } from '../canvas-runtime/artifactGraph';
 import '../styles/artifact-card.css';
 import '../styles/context-sharing.css';
 import '../styles/pinned-cards.css';
@@ -50,6 +51,7 @@ import {
 import type { TargetWidgetContext } from '../theme/agentConfig';
 import { useDeveloperMode } from '../theme/developerMode';
 import type { DesignTokens } from '../theme/tokens';
+import { ArtifactGraphCard } from './ArtifactGraphCard';
 import { CanvasCard } from './CanvasCard';
 import { CardAiResultPanel } from './CardAiResultPanel';
 import { HtmlSandboxCard } from './HtmlSandboxCard';
@@ -97,6 +99,7 @@ interface WidgetCardFrameProps {
   onHoverWidget: (widgetId: string | null, leftId?: string) => void;
   onFocusSourceSession?: (info: ParentCardResolution) => void;
   onOpenArtifactFocus?: (widgetId: string) => void;
+  onRequestGraphFork?: (payload: GraphForkRequestPayload) => void;
   artifactLiveBusy?: boolean;
   artifactLivePulseSeq?: number;
   onRequestActivateArtifactLive?: (widgetId: string) => void;
@@ -162,6 +165,7 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
   onHoverWidget,
   onFocusSourceSession,
   onOpenArtifactFocus,
+  onRequestGraphFork,
   artifactLiveBusy = false,
   artifactLivePulseSeq = 0,
   onRequestActivateArtifactLive,
@@ -737,6 +741,17 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
             developerMode={isDevMode}
             onStateUpdate={onSandboxStateUpdate}
             onTriggerActionById={onTriggerActionById}
+          />
+        ) : artifact?.kind === 'graph' ? (
+          <ArtifactGraphCard
+            widgetId={id}
+            artifactId={artifact.artifactId}
+            title={widgetTitle}
+            sourceSessionId={artifact.sourceSessionId ?? null}
+            widgetState={widgetState}
+            mode="card"
+            windowHidden={windowHidden}
+            onRequestFork={onRequestGraphFork}
           />
         ) : bundle.package.manifest.renderer === 'svg' ? (
           <SvgCard title={widgetTitle} state={widgetState} />

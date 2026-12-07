@@ -35,6 +35,7 @@ import { isTauriRuntime } from './useDesktopSettings';
 
 export interface HubSystemEventHandlers {
   applyHitlSnapshot: (next: HitlInboxSnapshot) => void;
+  applyGraphPatch?: (widgetId: string, nextState: Record<string, unknown>) => boolean;
   loadCanvases: () => Promise<void>;
   loadWidgets: (canvasId?: string) => Promise<void>;
   loadAcpSessions?: () => Promise<void>;
@@ -77,6 +78,29 @@ export async function dispatchHubSystemEvent(
   }
   if (event.topic === 'hub.notification.rules.updated') {
     await handlers.refreshNotificationData();
+    return true;
+  }
+  if (event.topic === 'hub.graph.patched') {
+    const payload = event.payload as
+      | {
+          action?: string;
+          widgetId?: string;
+          state?: Record<string, unknown>;
+        }
+      | undefined;
+    const wid = typeof payload?.widgetId === 'string' ? payload.widgetId : '';
+    const nextState =
+      payload?.state && typeof payload.state === 'object' && !Array.isArray(payload.state)
+        ? payload.state
+        : null;
+    const appliedInPlace =
+      Boolean(wid) && nextState !== null && Boolean(handlers.applyGraphPatch?.(wid, nextState));
+    if (!appliedInPlace) {
+      await handlers.loadWidgets();
+    }
+    if (payload?.action === 'forked') {
+      await handlers.loadAcpSessions?.();
+    }
     return true;
   }
   if (
@@ -459,6 +483,15 @@ export function useBusEvents({
           if (
             await dispatchHubSystemEvent(event, {
               applyHitlSnapshot,
+              applyGraphPatch: (widgetId, nextState) => {
+                const exists = bundlesRef.current.some((b) => b.package.manifest.id === widgetId);
+                if (!exists) return false;
+                setStates((prev) => ({
+                  ...prev,
+                  [widgetId]: nextState,
+                }));
+                return true;
+              },
               loadCanvases,
               loadWidgets,
               loadAcpSessions,
