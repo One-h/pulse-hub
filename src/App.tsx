@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { loadPreviewCanvases } from './canvas-runtime/browserPreview';
+import { isBlockedUiOverlayTarget } from './canvas-runtime/canvasInteraction';
 import {
   isEditableTarget,
+  isFitToViewShortcut,
   parseCanvasShortcut,
   resolveCanvasFromShortcut,
 } from './canvas-runtime/canvasShortcuts';
@@ -19,8 +21,10 @@ import { SettingsModal, type SettingsTab } from './components/SettingsModal';
 import { WidgetConfigModal } from './components/WidgetConfigModal';
 import type {
   AcpRouteDispatchEvent,
+  AcpSessionCardRecord,
   ActionSpec,
   BusEvent,
+  CanvasLayoutItem,
   EdgeDirection,
   WidgetBundleDto,
 } from './generated/protocol';
@@ -94,6 +98,10 @@ export const App: React.FC<AppProps> = ({
       payload?: Record<string, unknown>,
     ) => Promise<void>
   >(async () => {});
+  const acpSessionsRef = useRef<readonly AcpSessionCardRecord[]>([]);
+  const onApplyAcpLayoutsRef = useRef<((items: CanvasLayoutItem[], persist: boolean) => void) | null>(
+    null,
+  );
 
   const desktop = useDesktopSettings({
     initialCanvases,
@@ -116,6 +124,8 @@ export const App: React.FC<AppProps> = ({
     lastEventsRef,
     recentTopicEventsRef,
     onExecuteAiActionRef,
+    acpSessionsRef,
+    onApplyAcpLayoutsRef,
     showToast,
   });
 
@@ -187,6 +197,8 @@ export const App: React.FC<AppProps> = ({
     agents: agent.agents,
     showToast,
   });
+  acpSessionsRef.current = acpSessions.sessions;
+  onApplyAcpLayoutsRef.current = acpSessions.updateSessionLayoutsBatch;
   deliverPreviewAcpRouteRef.current = async (dispatch) =>
     acpSessions.sendRoutedPrompt(
       dispatch.targetSessionId,
@@ -227,6 +239,7 @@ export const App: React.FC<AppProps> = ({
     applyDesktopSettings: desktop.applyDesktopSettings,
     commitDesktopSettingsState: desktop.commitDesktopSettingsState,
     refreshDesktopState: desktop.refreshDesktopState,
+    hydrateCanvasViewports: canvas.hydrateCanvasViewports,
     refreshSecretKeys: canvas.refreshSecretKeys,
     loadCanvases: canvas.loadCanvases,
     loadWidgets: canvas.loadWidgets,
@@ -256,6 +269,8 @@ export const App: React.FC<AppProps> = ({
 
   const handleSwitchCanvasRef = useRef(canvas.handleSwitchCanvas);
   handleSwitchCanvasRef.current = canvas.handleSwitchCanvas;
+  const handleFitToViewRef = useRef(canvas.handleFitToView);
+  handleFitToViewRef.current = canvas.handleFitToView;
   const toggleAcpDrawerRef = useRef(agent.toggleAcpDrawer);
   toggleAcpDrawerRef.current = agent.toggleAcpDrawer;
 
@@ -269,6 +284,21 @@ export const App: React.FC<AppProps> = ({
       if ((e.metaKey || e.ctrlKey) && e.key === ',') {
         e.preventDefault();
         setSettingsOpen((prev) => !prev);
+        return;
+      }
+
+      if (isFitToViewShortcut(e)) {
+        const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
+        if (
+          isEditableTarget(e.target) ||
+          isEditableTarget(activeEl) ||
+          isBlockedUiOverlayTarget(e.target) ||
+          (typeof document !== 'undefined' && document.querySelector('.modal-backdrop') !== null)
+        ) {
+          return;
+        }
+        e.preventDefault();
+        handleFitToViewRef.current();
         return;
       }
 
@@ -460,6 +490,7 @@ export const App: React.FC<AppProps> = ({
         secretKeySet={canvas.secretKeySet}
         tokens={desktop.activeTheme}
         viewport={canvas.viewport}
+        viewportAnimating={canvas.viewportAnimating}
         marqueeMode={canvas.marqueeMode}
         spaceHeld={canvas.spaceHeld}
         windowHidden={desktop.windowHidden}
@@ -477,6 +508,7 @@ export const App: React.FC<AppProps> = ({
         onAdoptAiResult={(id) => void cardAi.adoptAiResult(id)}
         onDismissAiResult={cardAi.dismissAiResult}
         onViewportChange={canvas.setViewport}
+        onEdgeAdaptViewportSync={canvas.handleEdgeAdaptViewportSync}
         onChangeMarqueeMode={canvas.setMarqueeMode}
         onSpaceHeldChange={canvas.setSpaceHeld}
         onSelectionCountChange={canvas.setSelectedCount}
@@ -586,7 +618,8 @@ export const App: React.FC<AppProps> = ({
         pulseTopologyEnabled={bus.pulseTopologyEnabled}
         onViewportChange={canvas.setViewport}
         onToggleMarqueeMode={() => canvas.setMarqueeMode((prev) => !prev)}
-        onResetViewport={() => canvas.setViewport({ offsetX: 0, offsetY: 0, scale: 1 })}
+        onResetViewport={canvas.handleResetViewport}
+        onFitToView={() => canvas.handleFitToView()}
         onAutoLayout={(s) => void canvas.handleAutoLayout(s)}
         onTogglePulseTopology={() =>
           bus.handleSetPulseTopologyEnabled(!bus.pulseTopologyEnabledRef.current)

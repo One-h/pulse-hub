@@ -30,9 +30,10 @@ pub use hitl::*;
 pub use layout::{
     compute_acp_card_chrome, compute_acp_card_rendered_box, compute_card_chrome,
     compute_rendered_box, compute_rendered_layout_entry, default_canvas_id, CanvasGeometry,
-    CanvasInfo, CanvasLayoutItem, CardChromeMetrics, RenderedBox, RenderedLayoutEntry,
-    CANVAS_DEFAULT_ORIGIN_X, CANVAS_DEFAULT_ORIGIN_Y, CANVAS_GRID_SNAP, CANVAS_RECOMMENDED_GAP,
-    CARD_FRAME_BORDER_PX, CARD_HEADER_HEIGHT, DEFAULT_ACTION_BAR_HEIGHT, DEFAULT_CANVAS_ID,
+    CanvasInfo, CanvasLayoutItem, CanvasViewport, CardChromeMetrics, RenderedBox,
+    RenderedLayoutEntry, CANVAS_DEFAULT_ORIGIN_X, CANVAS_DEFAULT_ORIGIN_Y, CANVAS_GRID_SNAP,
+    CANVAS_RECOMMENDED_GAP, CARD_FRAME_BORDER_PX, CARD_HEADER_HEIGHT, DEFAULT_ACTION_BAR_HEIGHT,
+    DEFAULT_CANVAS_ID, VIEWPORT_MAX_PERSISTED_SCALE, VIEWPORT_MIN_PERSISTED_SCALE,
 };
 pub use manifest::{
     build_widget_context_summary, expand_tilde_path, render_ai_prompt_template, resolve_action_cwd,

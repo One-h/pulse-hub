@@ -298,6 +298,74 @@ fn persists_desktop_settings_and_active_canvas_across_reopen() {
 }
 
 #[test]
+fn persists_canvas_viewports_and_cleans_up_on_canvas_delete() {
+    let dir =
+        std::env::temp_dir().join(format!("pulse-hub-viewports-reopen-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    let db_path = dir.join("viewports.sqlite");
+    let _ = std::fs::remove_file(&db_path);
+
+    {
+        let store = StateStore::open_file(&db_path).expect("open store");
+        store
+            .create_canvas("focus", "专注雷达")
+            .expect("create focus canvas");
+        store
+            .save_canvas_viewport(
+                DEFAULT_CANVAS_ID,
+                widget_pkg::CanvasViewport {
+                    offset_x: -140.0,
+                    offset_y: 88.0,
+                    scale: 0.72,
+                },
+                10001,
+            )
+            .expect("save default viewport");
+        store
+            .save_canvas_viewport(
+                "focus",
+                widget_pkg::CanvasViewport {
+                    offset_x: 320.0,
+                    offset_y: -480.0,
+                    scale: 1.25,
+                },
+                10002,
+            )
+            .expect("save focus viewport");
+    }
+
+    let reopened = StateStore::open_file(&db_path).expect("reopen store");
+    let viewports = reopened
+        .load_canvas_viewports()
+        .expect("load canvas viewports");
+    assert_eq!(
+        viewports.get(DEFAULT_CANVAS_ID),
+        Some(&widget_pkg::CanvasViewport {
+            offset_x: -140.0,
+            offset_y: 88.0,
+            scale: 0.72,
+        })
+    );
+    assert_eq!(
+        viewports.get("focus"),
+        Some(&widget_pkg::CanvasViewport {
+            offset_x: 320.0,
+            offset_y: -480.0,
+            scale: 1.25,
+        })
+    );
+    assert!(reopened
+        .delete_canvas("focus")
+        .expect("delete focus canvas"));
+    assert!(reopened
+        .get_canvas_viewport("focus")
+        .expect("query deleted canvas viewport")
+        .is_none());
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn multi_canvas_holds_independent_card_sets_and_delete_preserves_widgets() {
     let store = StateStore::open_in_memory().expect("in-memory store");
 

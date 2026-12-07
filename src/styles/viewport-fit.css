@@ -1,0 +1,26 @@
+.zoom-fit-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--ph-text-xs);
+  font-weight: 500;
+  color: var(--ph-text-primary);
+  white-space: nowrap;
+}
+
+.hybrid-canvas-stage.is-viewport-animating {
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+@media (max-width: 760px) {
+  .zoom-fit-label {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hybrid-canvas-stage.is-viewport-animating {
+    transition: none;
+  }
+}

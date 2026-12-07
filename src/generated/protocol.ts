@@ -124,6 +124,12 @@ export interface CanvasLayoutItem {
   pinned?: boolean;
 }
 
+export interface CanvasViewport {
+  offsetX: number;
+  offsetY: number;
+  scale: number;
+}
+
 export interface CardChromeMetrics {
   headerHeight: number;
   actionBarHeight: number;
@@ -155,6 +161,11 @@ export interface RenderedLayoutEntry {
   pinned?: boolean;
   renderedBox: RenderedBox;
   chrome: CardChromeMetrics;
+}
+
+export interface AutoLayoutCanvasResult {
+  widgets: CanvasLayoutItem[];
+  acpSessions: CanvasLayoutItem[];
 }
 
 export type EdgeDirection = 'left' | 'right' | 'top' | 'bottom';

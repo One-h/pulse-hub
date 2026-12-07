@@ -7,12 +7,12 @@ use widget_pkg::{
     AcpReadResult, AcpReadTimelineMessage, AcpRouteDispatchEvent, AcpRouteStatus,
     AcpRoutingHistoryEntry, AcpSessionCardRecord, AcpSessionStatus, AcpTimelineEntry,
     AcpTimelineItem, AcpTimelineMessageKind, BusEvent, CanvasGeometry, CanvasInfo,
-    CanvasLayoutItem, CardChromeMetrics, DesktopSettings, HitlAskCard, HitlAskRequest,
-    HitlAskResult, HitlAskSubmission, HitlInboxSnapshot, HitlPresentCard, HitlPresentRequest,
-    NotificationHistoryEntry, NotificationRule, NotificationSettings, NotificationTriggerEvent,
-    RenderedBox, RenderedLayoutEntry, RouteToAcpSessionAction, SandboxContextRequest,
-    SandboxContextResult, SandboxVerifyRequest, TopicSummary, WidgetConfigRecord, WidgetManifest,
-    WidgetPackage, WidgetStateRecord, WidgetVerifyResult,
+    CanvasLayoutItem, CanvasViewport, CardChromeMetrics, DesktopSettings, HitlAskCard,
+    HitlAskRequest, HitlAskResult, HitlAskSubmission, HitlInboxSnapshot, HitlPresentCard,
+    HitlPresentRequest, NotificationHistoryEntry, NotificationRule, NotificationSettings,
+    NotificationTriggerEvent, RenderedBox, RenderedLayoutEntry, RouteToAcpSessionAction,
+    SandboxContextRequest, SandboxContextResult, SandboxVerifyRequest, TopicSummary,
+    WidgetConfigRecord, WidgetManifest, WidgetPackage, WidgetStateRecord, WidgetVerifyResult,
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -43,6 +43,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (
             "canvas-layout-item.schema.json",
             serde_json::to_string_pretty(&schema_for!(CanvasLayoutItem))?,
+        ),
+        (
+            "canvas-viewport.schema.json",
+            serde_json::to_string_pretty(&schema_for!(CanvasViewport))?,
         ),
         (
             "card-chrome-metrics.schema.json",

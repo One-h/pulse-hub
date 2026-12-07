@@ -33,6 +33,13 @@ pub struct WidgetBundleDto {
     pub allow_ai_read: bool,
 }
 
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AutoLayoutCanvasResult {
+    pub widgets: Vec<CanvasLayoutItem>,
+    pub acp_sessions: Vec<CanvasLayoutItem>,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AcpStatusDto {

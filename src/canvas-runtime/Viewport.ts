@@ -1,3 +1,5 @@
+import type { RenderedBox } from '../generated/protocol';
+
 export interface ViewportState {
   offsetX: number;
   offsetY: number;
@@ -6,12 +8,47 @@ export interface ViewportState {
 
 export const MIN_SCALE = 0.4;
 export const MAX_SCALE = 2.0;
+export const FIT_MIN_SCALE = 0.1;
+export const FIT_MAX_SCALE = 1.0;
+export const VIEWPORT_PERSIST_MIN_SCALE = 0.05;
+export const VIEWPORT_PERSIST_MAX_SCALE = 5.0;
+export const DEFAULT_FIT_PADDING_PX = 48;
+export const DEFAULT_FIT_TOP_INSET_PX = 64;
+export const DEFAULT_FIT_BOTTOM_INSET_PX = 76;
 export const GRID_SIZE = 20;
 export const MIN_WIDGET_WIDTH = 220;
 export const MIN_WIDGET_HEIGHT = 140;
 
-export function clampScale(scale: number): number {
-  return Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale));
+export const DEFAULT_VIEWPORT: ViewportState = {
+  offsetX: 0,
+  offsetY: 0,
+  scale: 1,
+};
+
+export function clampScale(scale: number, minScale = MIN_SCALE, maxScale = MAX_SCALE): number {
+  return Math.min(maxScale, Math.max(minScale, scale));
+}
+
+export function sanitizeViewportState(raw: unknown): ViewportState {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ...DEFAULT_VIEWPORT };
+  }
+  const obj = raw as Partial<ViewportState>;
+  const offsetX = typeof obj.offsetX === 'number' && Number.isFinite(obj.offsetX) ? obj.offsetX : 0;
+  const offsetY = typeof obj.offsetY === 'number' && Number.isFinite(obj.offsetY) ? obj.offsetY : 0;
+  const scale =
+    typeof obj.scale === 'number' && Number.isFinite(obj.scale)
+      ? clampScale(obj.scale, VIEWPORT_PERSIST_MIN_SCALE, VIEWPORT_PERSIST_MAX_SCALE)
+      : 1;
+  return { offsetX, offsetY, scale };
+}
+
+export function areViewportsEqual(a: ViewportState, b: ViewportState, eps = 1e-4): boolean {
+  return (
+    Math.abs(a.offsetX - b.offsetX) <= eps &&
+    Math.abs(a.offsetY - b.offsetY) <= eps &&
+    Math.abs(a.scale - b.scale) <= eps
+  );
 }
 
 export function panViewport(state: ViewportState, dx: number, dy: number): ViewportState {
@@ -28,13 +65,102 @@ export function zoomViewportAt(
   cursorX: number,
   cursorY: number,
 ): ViewportState {
-  const nextScale = clampScale(state.scale * deltaScale);
+  const effectiveMin = Math.min(MIN_SCALE, state.scale);
+  const nextScale = clampScale(state.scale * deltaScale, effectiveMin, MAX_SCALE);
   const ratio = nextScale / state.scale;
   return {
     offsetX: cursorX - (cursorX - state.offsetX) * ratio,
     offsetY: cursorY - (cursorY - state.offsetY) * ratio,
     scale: nextScale,
   };
+}
+
+export interface FitToViewOptions {
+  padding?: number;
+  topInset?: number;
+  rightInset?: number;
+  bottomInset?: number;
+  leftInset?: number;
+  minScale?: number;
+  maxScale?: number;
+}
+
+export function computeCardsUnionBounds(boxes: readonly RenderedBox[]): RenderedBox | null {
+  let minX = Number.POSITIVE_INFINITY;
+  let minY = Number.POSITIVE_INFINITY;
+  let maxX = Number.NEGATIVE_INFINITY;
+  let maxY = Number.NEGATIVE_INFINITY;
+  let count = 0;
+
+  for (const box of boxes) {
+    if (
+      !Number.isFinite(box.x) ||
+      !Number.isFinite(box.y) ||
+      !Number.isFinite(box.width) ||
+      !Number.isFinite(box.height) ||
+      box.width <= 0 ||
+      box.height <= 0
+    ) {
+      continue;
+    }
+    minX = Math.min(minX, box.x);
+    minY = Math.min(minY, box.y);
+    maxX = Math.max(maxX, box.x + box.width);
+    maxY = Math.max(maxY, box.y + box.height);
+    count += 1;
+  }
+
+  if (count === 0) {
+    return null;
+  }
+
+  return {
+    x: minX,
+    y: minY,
+    width: maxX - minX,
+    height: maxY - minY,
+  };
+}
+
+/**
+ * Compute a centered, scale-clamped viewport framing the union bounding box of all visible cards
+ * (including negative coordinates) inside the current container's dock-free safe area.
+ */
+export function computeFitToViewViewport(
+  boxes: readonly RenderedBox[],
+  containerSize: { width: number; height: number },
+  options: FitToViewOptions = {},
+): ViewportState | null {
+  const bounds = computeCardsUnionBounds(boxes);
+  if (!bounds) {
+    return null;
+  }
+  const width = Number.isFinite(containerSize.width) && containerSize.width > 0 ? containerSize.width : 1280;
+  const height =
+    Number.isFinite(containerSize.height) && containerSize.height > 0 ? containerSize.height : 800;
+
+  const padding = options.padding ?? DEFAULT_FIT_PADDING_PX;
+  const topInset = options.topInset ?? DEFAULT_FIT_TOP_INSET_PX;
+  const rightInset = options.rightInset ?? 0;
+  const bottomInset = options.bottomInset ?? DEFAULT_FIT_BOTTOM_INSET_PX;
+  const leftInset = options.leftInset ?? 0;
+  const minScale = options.minScale ?? FIT_MIN_SCALE;
+  const maxScale = options.maxScale ?? FIT_MAX_SCALE;
+
+  const safeWidth = Math.max(120, width - leftInset - rightInset - padding * 2);
+  const safeHeight = Math.max(120, height - topInset - bottomInset - padding * 2);
+  const rawScale = Math.min(safeWidth / bounds.width, safeHeight / bounds.height);
+  const scale = Math.round(clampScale(rawScale, minScale, maxScale) * 10000) / 10000;
+
+  const safeCenterX = leftInset + (width - leftInset - rightInset) / 2;
+  const safeCenterY = topInset + (height - topInset - bottomInset) / 2;
+  const boundsCenterX = bounds.x + bounds.width / 2;
+  const boundsCenterY = bounds.y + bounds.height / 2;
+
+  const offsetX = Math.round((safeCenterX - boundsCenterX * scale) * 100) / 100;
+  const offsetY = Math.round((safeCenterY - boundsCenterY * scale) * 100) / 100;
+
+  return { offsetX, offsetY, scale };
 }
 
 export function snapToGrid(value: number, grid = GRID_SIZE): number {

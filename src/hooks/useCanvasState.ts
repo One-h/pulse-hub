@@ -1,6 +1,10 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { computeAutoLayout, type AutoLayoutStrategy } from '../canvas-runtime/AutoLayout';
+import {
+  computeUnifiedAutoLayout,
+  type AutoLayoutStrategy,
+  isEligibleAcpAutoLayoutCard,
+} from '../canvas-runtime/AutoLayout';
 import {
   buildPreviewSeedEvents,
   buildPreviewSeedInitialStates,
@@ -9,12 +13,15 @@ import {
   loadPreviewBundles,
   loadPreviewLayoutsByCanvas,
   loadPreviewSecretKeys,
+  loadPreviewViewportsByCanvas,
+  removePreviewViewport,
   savePreviewCanvases,
   savePreviewConfig,
   savePreviewLayout,
   savePreviewLayoutsByCanvas,
   savePreviewSecretKeyName,
   savePreviewState,
+  savePreviewViewport,
   savePreviewWidgetAiRead,
 } from '../canvas-runtime/browserPreview';
 import {
@@ -27,7 +34,11 @@ import {
   removeWidgetFromCanvasLayoutMap,
   upsertCanvasLayoutMap,
 } from '../canvas-runtime/canvasSync';
-import { getVisibleBarActions } from '../canvas-runtime/cardGeometry';
+import {
+  computeAcpCardRenderedBox,
+  computeRenderedBox,
+  getVisibleBarActions,
+} from '../canvas-runtime/cardGeometry';
 import {
   actionRequiresConfirm,
   resolveActionKind,
@@ -36,7 +47,14 @@ import {
   evaluateWidgetConfigReadiness,
   resolveWidgetConfig,
 } from '../canvas-runtime/configSchema';
-import type { ViewportState } from '../canvas-runtime/Viewport';
+import {
+  computeFitToViewViewport,
+  DEFAULT_FIT_BOTTOM_INSET_PX,
+  DEFAULT_FIT_TOP_INSET_PX,
+  DEFAULT_VIEWPORT,
+  sanitizeViewportState,
+  type ViewportState,
+} from '../canvas-runtime/Viewport';
 import { runLogicInSandbox } from '../canvas-runtime/WorkerHost';
 import {
   getCurrentLocale,
@@ -47,13 +65,17 @@ import {
 } from '../i18n';
 import type { PendingActionConfirm } from '../components/ActionConfirmModal';
 import type {
+  AcpSessionCardRecord,
   ActionExecutionOutcome,
   ActionExecutionResult,
   ActionSpec,
+  AutoLayoutCanvasResult,
   BusEvent,
   CanvasInfo,
   CanvasLayoutItem,
+  CanvasViewport,
   DesktopSettings,
+  RenderedBox,
   WidgetBundleDto,
   WidgetPackage,
 } from '../generated/protocol';
@@ -104,6 +126,10 @@ export interface UseCanvasStateParams {
       payload?: Record<string, unknown>,
     ) => Promise<void>
   >;
+  acpSessionsRef?: React.MutableRefObject<readonly AcpSessionCardRecord[]>;
+  onApplyAcpLayoutsRef?: React.MutableRefObject<
+    ((items: CanvasLayoutItem[], persist: boolean) => void) | null
+  >;
   showToast: ShowToastFn;
 }
 
@@ -119,6 +145,8 @@ export function useCanvasState({
   lastEventsRef,
   recentTopicEventsRef,
   onExecuteAiActionRef,
+  acpSessionsRef,
+  onApplyAcpLayoutsRef,
   showToast,
 }: UseCanvasStateParams) {
   const [canvases, setCanvases] = useState<CanvasInfo[]>(initialCanvases);
@@ -127,11 +155,241 @@ export function useCanvasState({
   const demoLayoutsByCanvasRef = useRef<Record<string, CanvasLayoutItem[]>>(
     isTauriRuntime() ? {} : loadPreviewLayoutsByCanvas(),
   );
-  const [viewport, setViewport] = useState<ViewportState>({
-    offsetX: 0,
-    offsetY: 0,
-    scale: 1,
+  const viewportsByCanvasRef = useRef<Record<string, ViewportState>>(
+    isTauriRuntime() ? {} : loadPreviewViewportsByCanvas(),
+  );
+  const [viewport, setViewportState] = useState<ViewportState>(() => {
+    const initialCid = desktopSettingsRef.current.activeCanvasId;
+    return viewportsByCanvasRef.current[initialCid]
+      ? { ...viewportsByCanvasRef.current[initialCid] }
+      : { ...DEFAULT_VIEWPORT };
   });
+  const viewportRef = useRef<ViewportState>(viewport);
+  const [viewportAnimating, setViewportAnimating] = useState(false);
+  const viewportAnimTimerRef = useRef<number | null>(null);
+  const viewportPersistTimerRef = useRef<number | null>(null);
+  const pendingTauriViewportRef = useRef<{ canvasId: string; viewport: ViewportState } | null>(null);
+
+  const clearViewportAnimation = useCallback(() => {
+    if (viewportAnimTimerRef.current !== null && typeof window !== 'undefined') {
+      window.clearTimeout(viewportAnimTimerRef.current);
+      viewportAnimTimerRef.current = null;
+    }
+    setViewportAnimating(false);
+  }, []);
+
+  const triggerViewportAnimation = useCallback(() => {
+    if (typeof window === 'undefined') return;
+    if (viewportAnimTimerRef.current !== null) {
+      window.clearTimeout(viewportAnimTimerRef.current);
+    }
+    setViewportAnimating(true);
+    viewportAnimTimerRef.current = window.setTimeout(() => {
+      viewportAnimTimerRef.current = null;
+      setViewportAnimating(false);
+    }, 250);
+  }, []);
+
+  const flushPendingViewportSave = useCallback(() => {
+    if (viewportPersistTimerRef.current !== null && typeof window !== 'undefined') {
+      window.clearTimeout(viewportPersistTimerRef.current);
+      viewportPersistTimerRef.current = null;
+    }
+    const pending = pendingTauriViewportRef.current;
+    if (pending && isTauriRuntime()) {
+      pendingTauriViewportRef.current = null;
+      void invoke<CanvasViewport>('save_canvas_viewport', {
+        canvasId: pending.canvasId,
+        viewport: pending.viewport,
+      }).catch(() => undefined);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleUnload = () => {
+      flushPendingViewportSave();
+    };
+    window.addEventListener('beforeunload', handleUnload);
+    window.addEventListener('pagehide', handleUnload);
+    return () => {
+      window.removeEventListener('beforeunload', handleUnload);
+      window.removeEventListener('pagehide', handleUnload);
+      if (viewportAnimTimerRef.current !== null) {
+        window.clearTimeout(viewportAnimTimerRef.current);
+        viewportAnimTimerRef.current = null;
+      }
+      flushPendingViewportSave();
+    };
+  }, [flushPendingViewportSave]);
+
+  const persistViewportForCanvas = useCallback(
+    (cid: string, nextViewport: ViewportState, immediate = false) => {
+      const sanitized = sanitizeViewportState(nextViewport);
+      viewportsByCanvasRef.current = {
+        ...viewportsByCanvasRef.current,
+        [cid]: sanitized,
+      };
+      if (!isTauriRuntime()) {
+        savePreviewViewport(cid, sanitized);
+        return;
+      }
+      if (viewportPersistTimerRef.current !== null && typeof window !== 'undefined') {
+        window.clearTimeout(viewportPersistTimerRef.current);
+        viewportPersistTimerRef.current = null;
+      }
+      if (immediate || typeof window === 'undefined') {
+        pendingTauriViewportRef.current = null;
+        void invoke<CanvasViewport>('save_canvas_viewport', {
+          canvasId: cid,
+          viewport: sanitized,
+        }).catch(() => undefined);
+        return;
+      }
+      pendingTauriViewportRef.current = { canvasId: cid, viewport: sanitized };
+      viewportPersistTimerRef.current = window.setTimeout(() => {
+        viewportPersistTimerRef.current = null;
+        flushPendingViewportSave();
+      }, 180);
+    },
+    [flushPendingViewportSave],
+  );
+
+  const setViewport = useCallback(
+    (nextOrUpdater: React.SetStateAction<ViewportState>) => {
+      clearViewportAnimation();
+      const rawNext =
+        typeof nextOrUpdater === 'function' ? nextOrUpdater(viewportRef.current) : nextOrUpdater;
+      const sanitized = sanitizeViewportState(rawNext);
+      viewportRef.current = sanitized;
+      setViewportState(sanitized);
+      persistViewportForCanvas(desktopSettingsRef.current.activeCanvasId, sanitized, false);
+    },
+    [clearViewportAnimation, desktopSettingsRef, persistViewportForCanvas],
+  );
+
+  const hydrateCanvasViewports = useCallback(
+    (saved: Record<string, CanvasViewport>, targetCanvasId?: string) => {
+      const normalized: Record<string, ViewportState> = {};
+      for (const [cid, vp] of Object.entries(saved)) {
+        const cleanId = cid.trim();
+        if (!cleanId) continue;
+        normalized[cleanId] = sanitizeViewportState(vp);
+      }
+      viewportsByCanvasRef.current = normalized;
+      const cid = targetCanvasId ?? desktopSettingsRef.current.activeCanvasId;
+      const next = normalized[cid] ? { ...normalized[cid] } : { ...DEFAULT_VIEWPORT };
+      viewportRef.current = next;
+      setViewportState(next);
+    },
+    [desktopSettingsRef],
+  );
+
+  const handleEdgeAdaptViewportSync = useCallback(
+    (isEdgeAdapted: boolean) => {
+      clearViewportAnimation();
+      if (isEdgeAdapted) {
+        const zero = { ...DEFAULT_VIEWPORT };
+        viewportRef.current = zero;
+        setViewportState(zero);
+        return;
+      }
+      const cid = desktopSettingsRef.current.activeCanvasId;
+      const restored = viewportsByCanvasRef.current[cid]
+        ? { ...viewportsByCanvasRef.current[cid] }
+        : { ...DEFAULT_VIEWPORT };
+      viewportRef.current = restored;
+      setViewportState(restored);
+    },
+    [clearViewportAnimation, desktopSettingsRef],
+  );
+
+  const handleResetViewport = useCallback(() => {
+    triggerViewportAnimation();
+    const zero = { ...DEFAULT_VIEWPORT };
+    viewportRef.current = zero;
+    setViewportState(zero);
+    persistViewportForCanvas(desktopSettingsRef.current.activeCanvasId, zero, true);
+  }, [desktopSettingsRef, persistViewportForCanvas, triggerViewportAnimation]);
+
+  const handleFitToView = useCallback(
+    (container?: {
+      width?: number;
+      height?: number;
+      topInset?: number;
+      bottomInset?: number;
+    }) => {
+      const cid = desktopSettingsRef.current.activeCanvasId;
+      const boxes: RenderedBox[] = [];
+      for (const b of bundlesRef.current) {
+        if (b.layout && isLayoutVisibleOnCanvas(b.layout, cid) && !b.layout.pinned) {
+          boxes.push(computeRenderedBox(b.layout, b.package));
+        }
+      }
+      for (const session of acpSessionsRef?.current ?? []) {
+        if (isEligibleAcpAutoLayoutCard(session, cid)) {
+          boxes.push(computeAcpCardRenderedBox(session));
+        }
+      }
+
+      const rootRect =
+        typeof document !== 'undefined'
+          ? document.querySelector('.hybrid-canvas-root')?.getBoundingClientRect()
+          : undefined;
+      const measuredW =
+        container?.width ??
+        (rootRect && rootRect.width > 0
+          ? rootRect.width
+          : typeof window !== 'undefined'
+            ? window.innerWidth
+            : 1280);
+      const measuredH =
+        container?.height ??
+        (rootRect && rootRect.height > 0
+          ? rootRect.height
+          : typeof window !== 'undefined'
+            ? window.innerHeight
+            : 800);
+
+      let topInset = container?.topInset ?? DEFAULT_FIT_TOP_INSET_PX;
+      let bottomInset = container?.bottomInset ?? DEFAULT_FIT_BOTTOM_INSET_PX;
+      if (typeof document !== 'undefined') {
+        if (container?.topInset === undefined) {
+          const hudRect = document.querySelector('.hud-dock')?.getBoundingClientRect();
+          if (hudRect && hudRect.height > 0) {
+            topInset = Math.max(DEFAULT_FIT_TOP_INSET_PX, Math.ceil(hudRect.bottom + 8));
+          }
+        }
+        if (container?.bottomInset === undefined) {
+          const bottomRect = document.querySelector('.bottom-dock')?.getBoundingClientRect();
+          if (bottomRect && bottomRect.height > 0) {
+            bottomInset = Math.max(
+              DEFAULT_FIT_BOTTOM_INSET_PX,
+              Math.ceil(measuredH - bottomRect.top + 8),
+            );
+          }
+        }
+      }
+
+      const next =
+        computeFitToViewViewport(
+          boxes,
+          { width: measuredW, height: measuredH },
+          { topInset, bottomInset },
+        ) ?? { ...DEFAULT_VIEWPORT };
+
+      triggerViewportAnimation();
+      viewportRef.current = next;
+      setViewportState(next);
+      persistViewportForCanvas(cid, next, true);
+    },
+    [
+      acpSessionsRef,
+      desktopSettingsRef,
+      persistViewportForCanvas,
+      triggerViewportAnimation,
+    ],
+  );
   const [marqueeMode, setMarqueeMode] = useState(false);
   const [spaceHeld, setSpaceHeld] = useState(false);
   const [selectedCount, setSelectedCount] = useState(0);
@@ -180,11 +438,17 @@ export function useCanvasState({
   );
 
   onActiveCanvasChangeRef.current = (nextCanvasId: string) => {
+    clearViewportAnimation();
+    flushPendingViewportSave();
     applyBundles((cur) =>
       isTauriRuntime()
         ? clearStaleCanvasLayouts(cur, nextCanvasId)
         : projectBundlesForCanvas(cur, demoLayoutsByCanvasRef.current, nextCanvasId),
     );
+    const saved = viewportsByCanvasRef.current[nextCanvasId];
+    const nextViewport = saved ? { ...saved } : { ...DEFAULT_VIEWPORT };
+    viewportRef.current = nextViewport;
+    setViewportState(nextViewport);
   };
 
   const applyCanvases = useCallback(
@@ -584,6 +848,10 @@ export function useCanvasState({
           delete next[canvasId];
           return next;
         });
+        const nextViewports = { ...viewportsByCanvasRef.current };
+        delete nextViewports[canvasId];
+        viewportsByCanvasRef.current = nextViewports;
+        removePreviewViewport(canvasId);
         if (desktopSettingsRef.current.activeCanvasId === canvasId) {
           applyDesktopSettings((prev) => ({ ...prev, activeCanvasId: 'default' }));
         }
@@ -596,8 +864,13 @@ export function useCanvasState({
       if (!ok) return;
       try {
         const deleted = await invoke<boolean>('delete_canvas', { id: canvasId });
-        if (deleted && desktopSettingsRef.current.activeCanvasId === canvasId) {
-          applyDesktopSettings((prev) => ({ ...prev, activeCanvasId: 'default' }));
+        if (deleted) {
+          const nextViewports = { ...viewportsByCanvasRef.current };
+          delete nextViewports[canvasId];
+          viewportsByCanvasRef.current = nextViewports;
+          if (desktopSettingsRef.current.activeCanvasId === canvasId) {
+            applyDesktopSettings((prev) => ({ ...prev, activeCanvasId: 'default' }));
+          }
         }
         await loadCanvases();
         const dto = await refreshDesktopState();
@@ -866,17 +1139,20 @@ export function useCanvasState({
       const cid = desktopSettingsRef.current.activeCanvasId;
       if (isTauriRuntime()) {
         try {
-          const items = await invoke<CanvasLayoutItem[]>('auto_layout_canvas', {
+          const result = await invoke<AutoLayoutCanvasResult>('auto_layout_canvas', {
             strategy,
             canvasId: cid,
           });
           if (cid === canvasSyncRef.current?.getActiveCanvasId()) {
             applyBundles((prev) =>
               prev.map((b) => {
-                const match = items.find((i) => i.widgetId === b.package.manifest.id);
+                const match = result.widgets.find((i) => i.widgetId === b.package.manifest.id);
                 return match ? { ...b, layout: match } : b;
               }),
             );
+            if (result.acpSessions.length > 0) {
+              onApplyAcpLayoutsRef?.current?.(result.acpSessions, false);
+            }
           }
           showToast(getDictionary().toasts.arrangedLayout(strategy), 'success');
         } catch (err) {
@@ -893,17 +1169,34 @@ export function useCanvasState({
       const pinnedItems = activeBundles
         .map((b) => b.layout)
         .filter((l): l is CanvasLayoutItem => Boolean(l && l.pinned));
-      const items = computeAutoLayout(activeBundles, strategy, undefined, cid);
-      applyLayoutsByCanvas((prev) => ({ ...prev, [cid]: [...pinnedItems, ...items] }));
+      const outcome = computeUnifiedAutoLayout(
+        activeBundles,
+        acpSessionsRef?.current ?? [],
+        strategy,
+        undefined,
+        cid,
+      );
+      applyLayoutsByCanvas((prev) => ({ ...prev, [cid]: [...pinnedItems, ...outcome.widgets] }));
       applyBundles((prev) =>
         prev.map((b) => {
-          const match = items.find((i) => i.widgetId === b.package.manifest.id);
+          const match = outcome.widgets.find((i) => i.widgetId === b.package.manifest.id);
           return match ? { ...b, layout: match } : b;
         }),
       );
+      if (outcome.acpSessions.length > 0) {
+        onApplyAcpLayoutsRef?.current?.(outcome.acpSessions, true);
+      }
       showToast(getDictionary().toasts.arrangedLayout(strategy), 'success');
     },
-    [applyBundles, applyLayoutsByCanvas, canvasSyncRef, desktopSettingsRef, showToast],
+    [
+      acpSessionsRef,
+      applyBundles,
+      applyLayoutsByCanvas,
+      canvasSyncRef,
+      desktopSettingsRef,
+      onApplyAcpLayoutsRef,
+      showToast,
+    ],
   );
 
   const handleSaveWidgetConfig = useCallback(
@@ -1225,7 +1518,12 @@ export function useCanvasState({
     canvases,
     canvasesRef,
     viewport,
+    viewportAnimating,
     setViewport,
+    hydrateCanvasViewports,
+    handleResetViewport,
+    handleFitToView,
+    handleEdgeAdaptViewportSync,
     marqueeMode,
     setMarqueeMode,
     spaceHeld,

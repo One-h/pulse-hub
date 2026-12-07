@@ -998,6 +998,150 @@ async fn mcp_acp_read_returns_summary_vs_expanded_tools_and_permissions() {
 }
 
 #[tokio::test]
+async fn mcp_canvas_auto_layout_arranges_unpinned_acp_cards_with_widgets_and_preserves_pinned_and_archived(
+) {
+    let (mcp, bus) = test_mcp_server();
+
+    let pkg = make_context_test_widget(
+        "com.pulsehub.widget-a",
+        "Widget A",
+        RendererKind::Schema,
+        vec![],
+        json!({}),
+        None,
+        true,
+    );
+    bus.store()
+        .upsert_widget(&pkg, 1000)
+        .expect("upsert widget");
+
+    let mut active_acp = AcpSessionCardRecord {
+        session_id: "acp-unpinned".into(),
+        canvas_id: DEFAULT_CANVAS_ID.into(),
+        title: "Offscreen ACP".into(),
+        engine: "codex".into(),
+        command: None,
+        args: vec![],
+        cwd: "/tmp".into(),
+        remote_session_id: None,
+        model: None,
+        system_prompt: None,
+        parent_session_id: None,
+        archived: false,
+        x: -360.0,
+        y: -1020.0,
+        w: 360,
+        h: 280,
+        visible: true,
+        z_index: 1,
+        pinned: false,
+        status: AcpSessionStatus::Idle,
+        last_error: None,
+        model_id: None,
+        available_models: vec![],
+        model_switch_supported: true,
+        permission_mode: Default::default(),
+        timeline: vec![],
+        archived_at: None,
+        created_at: 1000,
+        updated_at: 1000,
+    };
+    let mut pinned_acp = active_acp.clone();
+    pinned_acp.session_id = "acp-pinned".into();
+    pinned_acp.pinned = true;
+    pinned_acp.x = 24.0;
+    pinned_acp.y = 64.0;
+
+    let mut archived_acp = active_acp.clone();
+    archived_acp.session_id = "acp-archived".into();
+    archived_acp.archived = true;
+    archived_acp.archived_at = Some(2000);
+    archived_acp.visible = false;
+    archived_acp.x = 900.0;
+    archived_acp.y = 900.0;
+
+    bus.store()
+        .upsert_acp_session(&active_acp)
+        .expect("upsert active acp");
+    bus.store()
+        .upsert_acp_session(&pinned_acp)
+        .expect("upsert pinned acp");
+    bus.store()
+        .upsert_acp_session(&archived_acp)
+        .expect("upsert archived acp");
+
+    active_acp.x = -360.0;
+
+    for strategy in ["grid", "masonry", "focus"] {
+        let mut rx = bus.subscribe();
+        let resp = mcp
+            .handle_rpc(JsonRpcRequest {
+                jsonrpc: "2.0".into(),
+                id: Some(json!(201)),
+                method: "tools/call".into(),
+                params: json!({
+                    "name": "canvas_auto_layout",
+                    "arguments": { "canvasId": "default", "strategy": strategy, "columns": 2 }
+                }),
+            })
+            .await;
+        assert!(resp.error.is_none(), "strategy {strategy} failed");
+        let sc = &resp.result.expect("auto layout result")["structuredContent"];
+        assert_eq!(sc["count"], 2);
+        assert_eq!(sc["items"].as_array().expect("items").len(), 1);
+        assert_eq!(sc["acpItems"].as_array().expect("acpItems").len(), 1);
+        assert_eq!(sc["acpItems"][0]["widgetId"], "acp-unpinned");
+
+        let boxes: Vec<RenderedBox> = sc["renderedBoxes"]
+            .as_array()
+            .expect("renderedBoxes")
+            .iter()
+            .map(|entry| {
+                serde_json::from_value::<RenderedLayoutEntry>(entry.clone())
+                    .expect("rendered layout entry")
+                    .rendered_box
+            })
+            .collect();
+        assert_eq!(boxes.len(), 2);
+        let a = &boxes[0];
+        let b = &boxes[1];
+        let overlap_x = a.x < b.x + b.width && b.x < a.x + a.width;
+        let overlap_y = a.y < b.y + b.height && b.y < a.y + a.height;
+        assert!(!(overlap_x && overlap_y), "cards overlapped in {strategy}");
+
+        let updated_active = bus
+            .store()
+            .get_acp_session("acp-unpinned")
+            .expect("get active")
+            .expect("exists");
+        assert!(updated_active.x >= 60.0 && updated_active.y >= 80.0);
+
+        let untouched_pinned = bus
+            .store()
+            .get_acp_session("acp-pinned")
+            .expect("get pinned")
+            .expect("exists");
+        assert!(untouched_pinned.pinned);
+        assert_eq!(untouched_pinned.x, 24.0);
+        assert_eq!(untouched_pinned.y, 64.0);
+
+        let untouched_archived = bus
+            .store()
+            .get_acp_session("acp-archived")
+            .expect("get archived")
+            .expect("exists");
+        assert!(untouched_archived.archived);
+        assert_eq!(untouched_archived.x, 900.0);
+        assert_eq!(untouched_archived.y, 900.0);
+
+        let evt1 = rx.try_recv().expect("hub.layout.updated");
+        assert_eq!(evt1.topic, "hub.layout.updated");
+        let evt2 = rx.try_recv().expect("hub.acp.updated");
+        assert_eq!(evt2.topic, "hub.acp.updated");
+    }
+}
+
+#[tokio::test]
 async fn mcp_acp_spawn_inherits_global_default_permission_mode_and_allows_explicit_override() {
     use widget_pkg::{AcpPermissionMode, DefaultAcpPermissionMode};
 

@@ -1,7 +1,10 @@
 use super::StateStore;
 use crate::error::BusError;
 use rusqlite::{params, OptionalExtension};
-use widget_pkg::{CanvasInfo, CanvasLayoutItem, DesktopSettings, EdgeDirection, DEFAULT_CANVAS_ID};
+use std::collections::HashMap;
+use widget_pkg::{
+    CanvasInfo, CanvasLayoutItem, CanvasViewport, DesktopSettings, EdgeDirection, DEFAULT_CANVAS_ID,
+};
 
 const DESKTOP_SETTINGS_KEY: &str = "desktop_settings";
 
@@ -101,6 +104,10 @@ impl StateStore {
             params![id],
         )?;
         conn.execute("DELETE FROM acp_sessions WHERE canvas_id = ?1", params![id])?;
+        conn.execute(
+            "DELETE FROM canvas_viewports WHERE canvas_id = ?1",
+            params![id],
+        )?;
         let affected = conn.execute("DELETE FROM canvases WHERE id = ?1", params![id])?;
         Ok(affected > 0)
     }
@@ -265,5 +272,89 @@ impl StateStore {
             params![DESKTOP_SETTINGS_KEY, value_json, now_ms],
         )?;
         Ok(normalized)
+    }
+
+    pub fn get_canvas_viewport(&self, canvas_id: &str) -> Result<Option<CanvasViewport>, BusError> {
+        let clean_id = if canvas_id.trim().is_empty() {
+            DEFAULT_CANVAS_ID
+        } else {
+            canvas_id.trim()
+        };
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let row: Option<(f64, f64, f64)> = conn
+            .query_row(
+                "SELECT offset_x, offset_y, scale FROM canvas_viewports WHERE canvas_id = ?1",
+                params![clean_id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()?;
+        Ok(row.map(|(offset_x, offset_y, scale)| {
+            CanvasViewport {
+                offset_x,
+                offset_y,
+                scale,
+            }
+            .sanitized()
+        }))
+    }
+
+    pub fn load_canvas_viewports(&self) -> Result<HashMap<String, CanvasViewport>, BusError> {
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let mut stmt =
+            conn.prepare("SELECT canvas_id, offset_x, offset_y, scale FROM canvas_viewports")?;
+        let rows = stmt.query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                CanvasViewport {
+                    offset_x: r.get(1)?,
+                    offset_y: r.get(2)?,
+                    scale: r.get(3)?,
+                }
+                .sanitized(),
+            ))
+        })?;
+        let mut out = HashMap::new();
+        for row in rows {
+            let (canvas_id, viewport) = row?;
+            out.insert(canvas_id, viewport);
+        }
+        Ok(out)
+    }
+
+    pub fn save_canvas_viewport(
+        &self,
+        canvas_id: &str,
+        viewport: CanvasViewport,
+        now_ms: i64,
+    ) -> Result<CanvasViewport, BusError> {
+        let clean_id = if canvas_id.trim().is_empty() {
+            DEFAULT_CANVAS_ID
+        } else {
+            canvas_id.trim()
+        };
+        if self.get_canvas(clean_id)?.is_none() {
+            return Err(BusError::InvalidCanvas(format!(
+                "canvas '{clean_id}' does not exist"
+            )));
+        }
+        let sanitized = viewport.sanitized();
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        conn.execute(
+            "INSERT INTO canvas_viewports (canvas_id, offset_x, offset_y, scale, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT(canvas_id) DO UPDATE SET
+               offset_x = excluded.offset_x,
+               offset_y = excluded.offset_y,
+               scale = excluded.scale,
+               updated_at = excluded.updated_at",
+            params![
+                clean_id,
+                sanitized.offset_x,
+                sanitized.offset_y,
+                sanitized.scale,
+                now_ms
+            ],
+        )?;
+        Ok(sanitized)
     }
 }

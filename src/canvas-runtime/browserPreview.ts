@@ -17,9 +17,11 @@ import type {
 } from '../generated/protocol';
 import { actionRequiresConfirm, resolveActionKind } from './aiActionRuntime';
 import { upsertCanvasLayoutMap } from './canvasSync';
+import { sanitizeViewportState, type ViewportState } from './Viewport';
 
 const PREVIEW_CANVASES_KEY = 'pulse-hub:preview:canvases';
 const PREVIEW_LAYOUTS_BY_CANVAS_KEY = 'pulse-hub:preview:layouts-by-canvas';
+const PREVIEW_VIEWPORTS_BY_CANVAS_KEY = 'pulse-hub:preview:viewports-by-canvas';
 const PREVIEW_LAYOUTS_KEY = 'pulse-hub:preview:layouts';
 const PREVIEW_CONFIGS_KEY = 'pulse-hub:preview:configs';
 const PREVIEW_STATES_KEY = 'pulse-hub:preview:states';
@@ -198,6 +200,44 @@ export function savePreviewLayoutsByCanvas(
   layoutsByCanvas: Record<string, CanvasLayoutItem[]>,
 ): void {
   writeJsonMap(PREVIEW_LAYOUTS_BY_CANVAS_KEY, layoutsByCanvas);
+}
+
+export function loadPreviewViewportsByCanvas(): Record<string, ViewportState> {
+  const raw = readJsonMap<unknown>(PREVIEW_VIEWPORTS_BY_CANVAS_KEY);
+  const out: Record<string, ViewportState> = {};
+  for (const [cid, value] of Object.entries(raw)) {
+    const cleanId = cid.trim();
+    if (!cleanId) continue;
+    out[cleanId] = sanitizeViewportState(value);
+  }
+  return out;
+}
+
+export function savePreviewViewportsByCanvas(byCanvas: Record<string, ViewportState>): void {
+  writeJsonMap(PREVIEW_VIEWPORTS_BY_CANVAS_KEY, byCanvas);
+}
+
+export function loadPreviewViewport(canvasId = 'default'): ViewportState {
+  const cleanId = canvasId.trim() || 'default';
+  const all = loadPreviewViewportsByCanvas();
+  return all[cleanId] ? { ...all[cleanId] } : sanitizeViewportState(null);
+}
+
+export function savePreviewViewport(canvasId: string, viewport: ViewportState): void {
+  const cleanId = canvasId.trim() || 'default';
+  const all = loadPreviewViewportsByCanvas();
+  all[cleanId] = sanitizeViewportState(viewport);
+  savePreviewViewportsByCanvas(all);
+}
+
+export function removePreviewViewport(canvasId: string): void {
+  const cleanId = canvasId.trim();
+  if (!cleanId || cleanId === 'default') return;
+  const all = loadPreviewViewportsByCanvas();
+  if (cleanId in all) {
+    delete all[cleanId];
+    savePreviewViewportsByCanvas(all);
+  }
 }
 
 export function loadPreviewBundles(): WidgetBundleDto[] {
