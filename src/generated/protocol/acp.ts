@@ -58,6 +58,19 @@ export interface AcpModelOption {
   description?: string | null;
 }
 
+export interface AcpThoughtLevelOption {
+  value: string;
+  name: string;
+  description?: string | null;
+}
+
+export interface AcpThoughtLevelSetResult {
+  supported: boolean;
+  appliedLive: boolean;
+  currentThoughtLevel?: string | null;
+  message?: string | null;
+}
+
 export type AcpTimelineItem =
   | { id: string; kind: 'user'; text: string; ts: number }
   | { id: string; kind: 'thought'; text: string; ts: number }
@@ -117,6 +130,9 @@ export interface AcpSessionCardRecord {
   modelId?: string | null;
   availableModels?: AcpModelOption[];
   modelSwitchSupported?: boolean;
+  thoughtLevel?: string | null;
+  availableThoughtLevels?: AcpThoughtLevelOption[];
+  thoughtLevelSwitchSupported?: boolean;
   permissionMode?: AcpPermissionMode;
   timeline?: AcpTimelineItem[];
   archivedAt?: number | null;

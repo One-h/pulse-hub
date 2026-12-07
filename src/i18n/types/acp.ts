@@ -86,6 +86,9 @@ export interface AcpLocaleMessages {
     modelLabel: string;
     modelSelectAria: string;
     modelFixedTitle: string;
+    thoughtLevelLabel: string;
+    thoughtLevelSelectAria: string;
+    thoughtLevelFixedTitle: string;
     permissionModeLabel: string;
     permissionModeAria: string;
     permissionModes: Record<

@@ -2,8 +2,8 @@ use crate::desktop;
 use crate::state::{
     AcpArchiveSessionArgs, AcpConnectArgs, AcpCreateSessionArgs, AcpEnsureDrawerArgs,
     AcpPickDirectoryArgs, AcpRecentCwdArgs, AcpRespondPermissionArgs, AcpRestoreSessionArgs,
-    AcpSetPermissionModeArgs, AcpSetSessionModelArgs, AcpStatusDto, AcpSyncSessionTimelineArgs,
-    AcpUpdateSessionConfigArgs, AcpUpdateSessionLayoutArgs, AppContext,
+    AcpSetPermissionModeArgs, AcpSetSessionModelArgs, AcpSetSessionThoughtLevelArgs, AcpStatusDto,
+    AcpSyncSessionTimelineArgs, AcpUpdateSessionConfigArgs, AcpUpdateSessionLayoutArgs, AppContext,
 };
 use core_bus::{normalize_engine_id, EventBus};
 use core_protocol::{
@@ -18,8 +18,8 @@ use tauri_plugin_dialog::DialogExt;
 use uuid::Uuid;
 use widget_pkg::{
     acp_permission_mode_is_interactive, derive_default_acp_title, expand_tilde_path,
-    AcpSessionCardRecord, AcpSessionStatus, AcpTimelineEntry, CanvasLayoutItem,
-    DEFAULT_ACP_CARD_HEIGHT, DEFAULT_ACP_CARD_WIDTH, DEFAULT_CANVAS_ID,
+    AcpSessionCardRecord, AcpSessionStatus, AcpThoughtLevelSetResult, AcpTimelineEntry,
+    CanvasLayoutItem, DEFAULT_ACP_CARD_HEIGHT, DEFAULT_ACP_CARD_WIDTH, DEFAULT_CANVAS_ID,
 };
 
 const DRAWER_SESSION_ID: &str = ACP_DRAWER_SESSION_ID;
@@ -53,6 +53,15 @@ async fn merge_record_with_live_state(ctx: &AppContext, rec: &mut AcpSessionCard
         }
         if let Some(sup) = live.model_switch_supported {
             rec.model_switch_supported = sup;
+        }
+        if live.thought_level.is_some() {
+            rec.thought_level = live.thought_level;
+        }
+        if !live.available_thought_levels.is_empty() {
+            rec.available_thought_levels = live.available_thought_levels;
+        }
+        if let Some(sup) = live.thought_level_switch_supported {
+            rec.thought_level_switch_supported = sup;
         }
         rec.permission_mode = live.permission_mode;
         if live.remote_session_id.is_some() {
@@ -249,6 +258,9 @@ pub async fn acp_create_session(
         model_id: initial_model,
         available_models: Vec::new(),
         model_switch_supported: true,
+        thought_level: None,
+        available_thought_levels: Vec::new(),
+        thought_level_switch_supported: false,
         permission_mode: perm_mode,
         timeline: Vec::new(),
         archived_at: None,
@@ -513,6 +525,20 @@ pub async fn acp_set_session_model(
     }
     ctx.acp_pool
         .set_session_model(&args.session_id, &args.model_id)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn acp_set_session_thought_level(
+    ctx: State<'_, AppContext>,
+    args: AcpSetSessionThoughtLevelArgs,
+) -> Result<AcpThoughtLevelSetResult, String> {
+    if args.session_id == DRAWER_SESSION_ID {
+        let _ = ensure_drawer_with_defaults(&ctx, AcpDrawerEnsureParams::default()).await?;
+    }
+    ctx.acp_pool
+        .set_session_thought_level(&args.session_id, &args.thought_level)
         .await
         .map_err(|e| e.to_string())
 }

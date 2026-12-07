@@ -154,6 +154,9 @@ export const AppModals: React.FC<AppModalsProps> = ({
           void acpSessions.respondPermission(sid, reqId, decision)
         }
         onChangeModel={(sid, modelId) => void acpSessions.setSessionModel(sid, modelId)}
+        onChangeThoughtLevel={(sid, thoughtLevel) =>
+          void acpSessions.setSessionThoughtLevel(sid, thoughtLevel)
+        }
         onChangePermissionMode={(sid, mode) =>
           void acpSessions.setSessionPermissionMode(sid, mode)
         }
@@ -210,6 +213,7 @@ export const AppModals: React.FC<AppModalsProps> = ({
         onCancelTurn={acpSessions.cancelTurn}
         onRespondPermission={acpSessions.respondPermission}
         onChangeModel={acpSessions.setSessionModel}
+        onChangeThoughtLevel={acpSessions.setSessionThoughtLevel}
         onChangePermissionMode={acpSessions.setSessionPermissionMode}
         onUpdateConfig={acpSessions.updateSessionConfig}
         onPickDirectory={acpSessions.pickDirectory}

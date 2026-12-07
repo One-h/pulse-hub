@@ -66,6 +66,7 @@ export interface AcpSessionCardProps {
     decision: AcpPermissionDecision,
   ) => void | Promise<void>;
   onChangeModel?: (sessionId: string, modelId: string) => void | Promise<void>;
+  onChangeThoughtLevel?: (sessionId: string, thoughtLevel: string) => void | Promise<void>;
   onChangePermissionMode?: (sessionId: string, mode: AcpPermissionMode) => void | Promise<void>;
   onRunQueuedPrompt?: (sessionId: string, index: number) => void | Promise<void>;
   onRemoveQueuedPrompt: (sessionId: string, index: number) => void;
@@ -104,6 +105,7 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = ({
   onCancelTurn,
   onRespondPermission,
   onChangeModel,
+  onChangeThoughtLevel,
   onChangePermissionMode,
   onRunQueuedPrompt,
   onRemoveQueuedPrompt,
@@ -325,11 +327,12 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = ({
         >
           <AcpCwdBadge cwd={session.cwd} variant="card" />
         </div>
-        {(onChangeModel || onChangePermissionMode) && (
+        {(onChangeModel || onChangeThoughtLevel || onChangePermissionMode) && (
           <AcpSessionControls
             session={session}
             variant="card"
             onChangeModel={onChangeModel ?? (() => undefined)}
+            onChangeThoughtLevel={onChangeThoughtLevel}
             onChangePermissionMode={onChangePermissionMode ?? (() => undefined)}
             onDoubleClickBlank={() => onOpenFocus(session.sessionId)}
           />

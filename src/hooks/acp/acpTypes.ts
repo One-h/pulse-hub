@@ -3,6 +3,7 @@ import type {
   AcpPermissionDecision,
   AcpPermissionMode,
   AcpSessionCardRecord,
+  AcpThoughtLevelSetResult,
   BusEvent,
   CanvasLayoutItem,
   DefaultAcpPermissionMode,
@@ -13,6 +14,8 @@ import type {
   AcpStreamEventPayload,
 } from '../../canvas-runtime/acpSessionTimeline';
 import type { DetectedAcpAgent } from '../../theme/agentConfig';
+
+export type { AcpThoughtLevelSetResult };
 
 export interface AcpModelSetResult {
   supported: boolean;
@@ -92,6 +95,7 @@ export interface UseAcpSessionsResult {
     decision: AcpPermissionDecision,
   ) => Promise<void>;
   setSessionModel: (sessionId: string, modelId: string) => Promise<void>;
+  setSessionThoughtLevel: (sessionId: string, thoughtLevel: string) => Promise<void>;
   setSessionPermissionMode: (sessionId: string, permissionMode: AcpPermissionMode) => Promise<void>;
   updateSessionConfig: (
     sessionId: string,
@@ -130,6 +134,9 @@ export type AcpRecordPatch = Partial<
     | 'modelId'
     | 'availableModels'
     | 'modelSwitchSupported'
+    | 'thoughtLevel'
+    | 'availableThoughtLevels'
+    | 'thoughtLevelSwitchSupported'
     | 'permissionMode'
     | 'archived'
     | 'remoteSessionId'

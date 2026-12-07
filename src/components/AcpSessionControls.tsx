@@ -3,6 +3,7 @@ import type { AcpPermissionMode, AcpSessionCardRecord } from '../generated/proto
 import { isDblClickInteractiveTarget } from '../canvas-runtime/acpSessionTimeline';
 import { useI18n } from '../i18n';
 import { AcpPermissionModeSegmented } from './AcpPermissionModeSegmented';
+import '../styles/acp-thought-level.css';
 
 export interface AcpSessionControlsProps {
   session: AcpSessionCardRecord;
@@ -11,6 +12,7 @@ export interface AcpSessionControlsProps {
   permissionTestIdPrefix?: string;
   permissionAriaLabel?: string;
   onChangeModel: (sessionId: string, modelId: string) => void | Promise<void>;
+  onChangeThoughtLevel?: (sessionId: string, thoughtLevel: string) => void | Promise<void>;
   onChangePermissionMode: (sessionId: string, mode: AcpPermissionMode) => void | Promise<void>;
   onDoubleClickBlank?: () => void;
 }
@@ -22,6 +24,7 @@ export const AcpSessionControls: React.FC<AcpSessionControlsProps> = ({
   permissionTestIdPrefix,
   permissionAriaLabel,
   onChangeModel,
+  onChangeThoughtLevel,
   onChangePermissionMode,
   onDoubleClickBlank,
 }) => {
@@ -33,6 +36,14 @@ export const AcpSessionControls: React.FC<AcpSessionControlsProps> = ({
   const displayModelLabel = activeModelOption?.name ?? activeModelId;
   const canSwitchModel =
     session.modelSwitchSupported !== false && availableModels.length > 1;
+  const availableThoughtLevels = session.availableThoughtLevels ?? [];
+  const activeThoughtLevel = session.thoughtLevel ?? availableThoughtLevels[0]?.value ?? '';
+  const activeThoughtOption = availableThoughtLevels.find(
+    (opt) => opt.value === activeThoughtLevel,
+  );
+  const displayThoughtLabel = activeThoughtOption?.name ?? activeThoughtLevel;
+  const canSwitchThoughtLevel =
+    session.thoughtLevelSwitchSupported !== false && availableThoughtLevels.length > 1;
   const permissionMode: AcpPermissionMode = session.permissionMode ?? 'ask';
 
   return (
@@ -76,6 +87,40 @@ export const AcpSessionControls: React.FC<AcpSessionControlsProps> = ({
             </span>
           )
         )}
+
+        {availableThoughtLevels.length > 0 &&
+          (canSwitchThoughtLevel ? (
+            <label className="acp-thought-level-picker">
+              <span className="acp-control-label">{s.thoughtLevelLabel}</span>
+              <select
+                className="acp-thought-level-select"
+                data-testid="acp-thought-level-select"
+                aria-label={s.thoughtLevelSelectAria}
+                value={activeThoughtLevel}
+                onChange={(e) => void onChangeThoughtLevel?.(session.sessionId, e.target.value)}
+              >
+                {availableThoughtLevels.map((opt) => (
+                  <option
+                    key={opt.value}
+                    value={opt.value}
+                    title={opt.description ?? undefined}
+                  >
+                    {opt.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            displayThoughtLabel && (
+              <span
+                className="acp-thought-level-readonly"
+                data-testid="acp-thought-level-readonly"
+                title={s.thoughtLevelFixedTitle}
+              >
+                {s.thoughtLevelLabel} · {displayThoughtLabel}
+              </span>
+            )
+          ))}
       </div>
 
       <AcpPermissionModeSegmented

@@ -140,6 +140,18 @@ export function useAcpEventStream({
         if (payload.modelSwitchSupported !== undefined) {
           metaPatch.modelSwitchSupported = payload.modelSwitchSupported;
         }
+        if (payload.availableThoughtLevels !== undefined) {
+          metaPatch.availableThoughtLevels = payload.availableThoughtLevels;
+          if (payload.availableThoughtLevels.length === 0) {
+            metaPatch.thoughtLevel = null;
+          }
+        }
+        if (payload.thoughtLevel !== undefined) {
+          metaPatch.thoughtLevel = payload.thoughtLevel;
+        }
+        if (payload.thoughtLevelSwitchSupported !== undefined) {
+          metaPatch.thoughtLevelSwitchSupported = payload.thoughtLevelSwitchSupported;
+        }
         if (payload.permissionMode !== undefined) {
           metaPatch.permissionMode = payload.permissionMode;
         }
