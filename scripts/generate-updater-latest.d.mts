@@ -34,6 +34,19 @@ export interface BuildLatestManifestResult {
   missingPlatforms: UpdaterPlatformKey[];
 }
 
+export type UpdaterReleaseMode = 'signed-in-app' | 'check-only-fallback';
+
+export interface FormatUpdaterModeSummaryOptions {
+  manifest: TauriLatestManifest | null;
+  foundPlatforms?: UpdaterPlatformKey[];
+  missingPlatforms?: UpdaterPlatformKey[];
+  tag?: string;
+  repo?: string;
+}
+
+export declare function formatUpdaterModeSummary(
+  options: FormatUpdaterModeSummaryOptions,
+): string;
 export declare function normalizeVersion(raw: string): string;
 export declare function resolvePlatformAssetNames(
   version: string,
@@ -49,4 +62,8 @@ export declare function buildLatestManifest(
 export declare function runGenerateLatestCli(
   argv?: string[],
   cwd?: string,
-): BuildLatestManifestResult & { outPath: string | null };
+): BuildLatestManifestResult & {
+  outPath: string | null;
+  updaterMode: UpdaterReleaseMode;
+  summaryMarkdown: string;
+};

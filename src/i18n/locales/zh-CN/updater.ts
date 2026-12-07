@@ -32,7 +32,7 @@ export const zhCNUpdater: UpdaterLocaleMessages = {
     downloadingHint: '下载完成后需由你手动确认才会重启应用。',
     hideWhileDownloadingBtn: '后台下载',
 
-    manualDownloadNotice: '当前版本未启用一键安装，请前往 GitHub 下载最新版手动覆盖安装。',
+    manualDownloadNotice: '本次更新暂不支持一键安装，请前往 GitHub 下载最新版手动更新。',
     updateNowBtn: '立即更新',
     downloadOnGithubBtn: '前往 GitHub 下载',
     remindLaterBtn: '稍后提醒',
@@ -60,7 +60,8 @@ export const zhCNUpdater: UpdaterLocaleMessages = {
     devEndpointLabel: '更新源地址',
     devSignatureStatusLabel: '签名校验状态',
     devSignatureConfigured: '已启用签名校验与一键覆盖安装',
-    devSignatureFallback: '未配置签名公钥（仅检查版本）',
+    devSignatureFallback: '未配置签名公钥（GitHub Releases 只读检查）',
+    devSignatureReleaseFallback: '已配置签名公钥（该发版无更新清单，已回退只读检查）',
 
     settingsSectionTitle: '版本与更新',
     settingsCurrentVersion: (version) => `当前版本 v${version}`,

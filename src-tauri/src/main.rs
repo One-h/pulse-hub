@@ -11,6 +11,8 @@ mod platform;
 mod state;
 mod updater;
 #[cfg(test)]
+mod updater_fallback_tests;
+#[cfg(test)]
 mod updater_tests;
 
 use state::AppContext;
