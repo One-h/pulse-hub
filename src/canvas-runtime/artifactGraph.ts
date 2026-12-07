@@ -504,15 +504,15 @@ export function computeGraphLayout(
 ): GraphSceneLayout {
   const hideRejected = Boolean(options.hideRejected);
   const compact = Boolean(options.compact);
-  const nodeW = compact ? 186 : 216;
-  const nodeH = compact ? 74 : 88;
+  const nodeW = compact ? 192 : 218;
+  const nodeH = compact ? 86 : 96;
   const stagePad = compact ? 18 : 28;
   const groupPadX = compact ? 14 : 18;
   const groupHeaderH = compact ? 30 : 34;
   const groupPadBottom = compact ? 14 : 18;
-  const colGap = compact ? 42 : 56;
-  const rowGap = compact ? 14 : 18;
-  const groupGap = compact ? 28 : 40;
+  const colGap = compact ? 58 : 74;
+  const rowGap = compact ? 16 : 20;
+  const groupGap = compact ? 52 : 68;
 
   const rejectedTotalCount = projection.nodes.filter((n) => n.status === 'rejected').length;
   const visibleNodes = hideRejected
@@ -654,7 +654,7 @@ export function computeGraphLayout(
     }
 
     const subColCount = Math.max(1, maxLocalCol + 1);
-    const innerColGap = compact ? 22 : 28;
+    const innerColGap = compact ? 56 : 72;
     const groupW = groupPadX * 2 + subColCount * nodeW + (subColCount - 1) * innerColGap;
 
     let maxRowsInGroup = 1;

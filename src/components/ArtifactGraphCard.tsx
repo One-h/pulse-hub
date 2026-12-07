@@ -68,6 +68,7 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
       setSelectedBranchId(snapshotActiveBranch);
       setReplaySeq(null);
       setIsPlaying(false);
+      setSelectedNodeId(null);
     }
   }, [snapshotActiveBranch]);
 

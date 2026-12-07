@@ -281,11 +281,13 @@
 .artifact-graph-node {
   position: absolute;
   appearance: none;
+  box-sizing: border-box;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 4px;
-  padding: 8px 10px;
+  justify-content: flex-start;
+  gap: 5px;
+  padding: 9px 11px;
   border-radius: 10px;
   border: 1.5px solid var(--ph-border);
   background: color-mix(in srgb, var(--ph-surface-elevated) 92%, var(--ph-surface));
