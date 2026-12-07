@@ -1,5 +1,6 @@
 {
-  "order": 12,
+  "order": 17,
+  "category": "productivity",
   "title": "三列任务看板",
   "description": "用待办、进行中、已完成三列直观管理日常任务。",
   "permissionSummary": "纯本地运行，不发送网络请求",

@@ -326,13 +326,13 @@ describe('L1: Card One-Click AI Actions Protocol, Validation, CWD & Backfill (Is
     expect(topicPayload.text).toBe('feat: summary');
   });
 
-  it('integrates ai_prompt actions cleanly into git-status, quick-scratchpad, and daily-briefing and preserves state across polls', async () => {
+  it('integrates ai_prompt actions cleanly into git-status, quick-scratchpad, and github-dev-watcher and preserves state across polls', async () => {
     const byId = new Map(BUILTIN_WIDGET_CATALOG.map((w) => [w.id, w]));
 
     const expectedConfigs = [
       { id: 'com.pulsehub.git-status', actionId: 'summarize_changes', label: '总结改动 / 起草 Commit' },
       { id: 'com.pulsehub.quick-scratchpad', actionId: 'organize_todos', label: '整理为待办清单' },
-      { id: 'com.pulsehub.daily-briefing', actionId: 'generate_standup', label: '生成今日站会播报' },
+      { id: 'com.pulsehub.github-dev-watcher', actionId: 'review_latest_pr', label: 'Review 最新 PR' },
     ];
 
     for (const exp of expectedConfigs) {
@@ -381,43 +381,43 @@ describe('L1: Card One-Click AI Actions Protocol, Validation, CWD & Backfill (Is
     expect(gitNextPoll.nextState?.aiSummary).toBe('### 改动总结\n- 更新画布 AI 动作');
     expect(Array.isArray(gitNextPoll.nextState?.blocks)).toBe(true);
 
-    // 2. daily-briefing keeps 3 top-level blocks and preserves AI 站会 tab across system.pulse polls
-    const briefingPkg = byId.get('com.pulsehub.daily-briefing')!.package;
-    const briefingCfg = extractConfigDefaults(briefingPkg.manifest.configSchema);
-    const briefingSamples = buildSampleEventsForWidget(briefingPkg.manifest.id, 1765000000000);
-    let briefingState: Record<string, unknown> = {};
-    for (const ev of briefingSamples) {
-      const r = await runLogicInNodeWorker(briefingPkg.logicJs ?? '', ev, briefingState, briefingCfg);
+    // 2. github-dev-watcher keeps 3 top-level blocks and preserves AI 巡检 tab across subsequent repo polls
+    const ghPkg = byId.get('com.pulsehub.github-dev-watcher')!.package;
+    const ghCfg = extractConfigDefaults(ghPkg.manifest.configSchema);
+    const ghSamples = buildSampleEventsForWidget(ghPkg.manifest.id, 1765000000000);
+    let ghState: Record<string, unknown> = {};
+    for (const ev of ghSamples) {
+      const r = await runLogicInNodeWorker(ghPkg.logicJs ?? '', ev, ghState, ghCfg);
       expect(r.ok).toBe(true);
-      briefingState = r.nextState ?? briefingState;
+      ghState = r.nextState ?? ghState;
     }
-    expect((briefingState.blocks as unknown[]).length).toBe(3);
+    expect((ghState.blocks as unknown[]).length).toBe(3);
 
-    const standupRes = await runLogicInNodeWorker(
-      briefingPkg.logicJs ?? '',
+    const reviewRes = await runLogicInNodeWorker(
+      ghPkg.logicJs ?? '',
       {
-        topic: 'briefing.standup',
-        payload: { text: '### 今日站会播报\n- 已完成 Issue #85' },
+        topic: 'dev.github.ai',
+        payload: { text: '### AI 巡检结论\n- 优先处理 PR #161 冲突' },
         ts: 1765000005000,
-        source: 'action:com.pulsehub.daily-briefing:generate_standup',
+        source: 'action:com.pulsehub.github-dev-watcher:review_latest_pr',
       },
-      briefingState,
-      briefingCfg,
+      ghState,
+      ghCfg,
     );
-    expect(standupRes.ok).toBe(true);
-    expect((standupRes.nextState?.blocks as unknown[]).length).toBe(3);
-    const tabsBlock = (standupRes.nextState?.blocks as Array<{ id?: string; activeTab?: string; tabs?: Array<{ id: string }> }>)[2];
-    expect(tabsBlock.activeTab).toBe('standup');
-    expect(tabsBlock.tabs?.some((t) => t.id === 'standup')).toBe(true);
+    expect(reviewRes.ok).toBe(true);
+    expect((reviewRes.nextState?.blocks as unknown[]).length).toBe(3);
+    const tabsBlock = (reviewRes.nextState?.blocks as Array<{ id?: string; activeTab?: string; tabs?: Array<{ id: string }> }>)[2];
+    expect(tabsBlock.activeTab).toBe('ai');
+    expect(tabsBlock.tabs?.some((t) => t.id === 'ai')).toBe(true);
 
-    const briefingPollAfter = await runLogicInNodeWorker(
-      briefingPkg.logicJs ?? '',
-      { topic: 'system.pulse', payload: { cpuPercent: 41.2 }, ts: 1765000015000, source: 'system' },
-      standupRes.nextState ?? {},
-      briefingCfg,
+    const ghPollAfter = await runLogicInNodeWorker(
+      ghPkg.logicJs ?? '',
+      { topic: 'dev.github.repo', payload: { stargazers_count: 1425 }, ts: 1765000015000, source: 'http_poll' },
+      reviewRes.nextState ?? {},
+      ghCfg,
     );
-    expect(briefingPollAfter.ok).toBe(true);
-    expect(briefingPollAfter.nextState?.standupDraft).toBe('### 今日站会播报\n- 已完成 Issue #85');
+    expect(ghPollAfter.ok).toBe(true);
+    expect(ghPollAfter.nextState?.aiReview).toBe('### AI 巡检结论\n- 优先处理 PR #161 冲突');
 
     // 3. quick-scratchpad passes static sandbox check with onActionAdopt
     const scratchHtml = fs.readFileSync(

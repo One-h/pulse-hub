@@ -1,0 +1,41 @@
+{
+  "order": 5,
+  "category": "dev",
+  "title": "Actions 构建",
+  "description": "盯住仓库最近构建状态、分支与耗时，失败自动提醒。",
+  "permissionSummary": "仅通过本机 gh 工具只读查询构建",
+  "sourceSummary": "local_command (gh) + notificationPresets + ai_prompt",
+  "tokenNotes": "Rich Block Schema 消费 --ph-* Tokens 与语义构建状态色，静止 0 FPS",
+  "highlights": [
+    "最近 5 条构建",
+    "失败自动提醒",
+    "AI 查失败日志"
+  ],
+  "i18n": {
+    "zh-CN": {
+      "title": "Actions 构建",
+      "description": "盯住仓库最近构建状态、分支与耗时，失败自动提醒。",
+      "permissionSummary": "仅通过本机 gh 工具只读查询构建",
+      "sourceSummary": "本地命令 local_command (gh) + 构建失败提醒 + AI 分析",
+      "tokenNotes": "Rich Block Schema 消费 --ph-* Tokens 与语义构建状态色，静止 0 FPS",
+      "highlights": [
+        "最近 5 条构建",
+        "失败自动提醒",
+        "AI 查失败日志"
+      ]
+    },
+    "en-US": {
+      "title": "GitHub Actions",
+      "description": "Watch recent workflow runs, branches, and durations.",
+      "permissionSummary": "Read-only build query via local gh CLI",
+      "sourceSummary": "local_command (gh) + notificationPresets + ai_prompt",
+      "tokenNotes": "Rich Block Schema consuming --ph-* tokens and semantic CI status tones at 0 FPS",
+      "highlights": [
+        "Recent 5 Runs",
+        "Failure Alerts",
+        "AI Log Analysis"
+      ]
+    }
+  },
+  "starter": false
+}

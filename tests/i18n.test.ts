@@ -299,9 +299,9 @@ describe('L1: Core i18n Locale Resolution, Manifest Fallbacks & HTML Bridge', ()
   });
 });
 
-describe('L1/L2: All 14 Built-in Widgets Full Bilingual Completeness & Live Locale Switch', () => {
+describe('L1/L2: All 18 Built-in Widgets Full Bilingual Completeness & Live Locale Switch', () => {
   it('provides localized catalog metadata, manifests, and zero Chinese characters in en-US mode', () => {
-    expect(BUILTIN_WIDGET_CATALOG).toHaveLength(14);
+    expect(BUILTIN_WIDGET_CATALOG).toHaveLength(18);
     const zhCatalog = getBuiltinWidgetCatalog('zh-CN');
     const enCatalog = getBuiltinWidgetCatalog('en-US');
 
@@ -354,7 +354,7 @@ describe('L1/L2: All 14 Built-in Widgets Full Bilingual Completeness & Live Loca
     }
   });
 
-  it('executes all 14 built-in widgets in zh-CN, switches live via ui:locale to en-US, and emits zero CJK characters', async () => {
+  it('executes all 18 built-in widgets in zh-CN, switches live via ui:locale to en-US, and emits zero CJK characters', async () => {
     const baseTs = 1_765_000_000_000;
     for (const entry of BUILTIN_WIDGET_CATALOG) {
       const logicJs = entry.package.logicJs ?? '';

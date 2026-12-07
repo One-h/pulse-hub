@@ -270,30 +270,30 @@ describe('L2: Real Browser macOS Trackpad Two-Finger Pan, Smooth Pinch Zoom & We
           // 7. Scrollable card content takes wheel priority over canvas pan
           await page.evalJson(`document.querySelector('.canvas-add-card-btn')?.click()`);
           await sleep(120);
-          const installedBriefing = await page.evalJson<boolean>(`(() => {
+          const installedWatcher = await page.evalJson<boolean>(`(() => {
             const rows = Array.from(document.querySelectorAll('.canvas-popover-row'));
             const btn = rows
               .find((el) =>
-                el.textContent?.includes('每日工作简报') || el.textContent?.includes('Daily Briefing'),
+                el.textContent?.includes('GitHub 研发巡检') || el.textContent?.includes('GitHub Dev Watcher'),
               )
               ?.querySelector('button');
             if (!btn) return false;
             btn.click();
             return true;
           })()`);
-          expect(installedBriefing).toBe(true);
-          const briefingReady = await page.waitFor<boolean>(
-            `Boolean(document.querySelector('[data-widget-id="com.pulsehub.daily-briefing"] .schema-card-body'))`,
+          expect(installedWatcher).toBe(true);
+          const watcherReady = await page.waitFor<boolean>(
+            `Boolean(document.querySelector('[data-widget-id="com.pulsehub.github-dev-watcher"] .schema-card-body'))`,
           );
-          expect(briefingReady).toBe(true);
+          expect(watcherReady).toBe(true);
           await page.evalJson(`document.querySelector('.canvas-add-card-btn')?.click()`);
           await sleep(100);
 
-          const briefingInfo = await page.evalJson<{
+          const watcherInfo = await page.evalJson<{
             pt: { x: number; y: number } | null;
             hasOverflow: boolean;
           }>(`(() => {
-            const card = document.querySelector('[data-widget-id="com.pulsehub.daily-briefing"]');
+            const card = document.querySelector('[data-widget-id="com.pulsehub.github-dev-watcher"]');
             const body = card?.querySelector('.schema-card-body');
             if (body && body.scrollHeight <= body.clientHeight + 20) {
               const content = card.querySelector('.widget-content');
@@ -305,18 +305,18 @@ describe('L2: Real Browser macOS Trackpad Two-Finger Pan, Smooth Pinch Zoom & We
               hasOverflow: Boolean(body && body.scrollHeight > body.clientHeight + 1),
             };
           })()`);
-          expect(briefingInfo.hasOverflow).toBe(true);
+          expect(watcherInfo.hasOverflow).toBe(true);
           const beforeCardScrollT = await getStageTransform();
           await page.cdp.send('Input.dispatchMouseEvent', {
             type: 'mouseWheel',
-            x: briefingInfo.pt!.x,
-            y: briefingInfo.pt!.y,
+            x: watcherInfo.pt!.x,
+            y: watcherInfo.pt!.y,
             deltaX: 0,
             deltaY: 120,
           });
           await sleep(80);
           const cardScrollAfter = await page.evalJson<{ scrollTop: number; transform: string }>(`(() => {
-            const body = document.querySelector('[data-widget-id="com.pulsehub.daily-briefing"] .schema-card-body');
+            const body = document.querySelector('[data-widget-id="com.pulsehub.github-dev-watcher"] .schema-card-body');
             const stage = document.querySelector('.hybrid-canvas-stage');
             return { scrollTop: body?.scrollTop ?? 0, transform: stage?.style.transform ?? '' };
           })()`);

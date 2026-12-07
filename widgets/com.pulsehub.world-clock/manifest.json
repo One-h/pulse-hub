@@ -1,0 +1,114 @@
+{
+  "schemaVersion": "1.0",
+  "id": "com.pulsehub.world-clock",
+  "name": "World Clock & Countdown",
+  "version": "0.1.0",
+  "author": "pulse-hub",
+  "renderer": "schema",
+  "defaultSize": { "w": 380, "h": 270 },
+  "topics": ["clock.world"],
+  "sources": [
+    {
+      "id": "world-clock-tick",
+      "type": "system_metrics",
+      "intervalSec": 30,
+      "topic": "clock.world",
+      "metrics": ["cpu"]
+    }
+  ],
+  "permissions": {
+    "network": [],
+    "commands": []
+  },
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "zones": {
+        "type": "string",
+        "title": "协作时区列表",
+        "description": "逗号分隔的 IANA 时区名（如 America/Los_Angeles,Europe/London,Asia/Tokyo）",
+        "default": "America/Los_Angeles,America/New_York,Europe/London,Asia/Tokyo"
+      },
+      "milestoneLabel": {
+        "type": "string",
+        "title": "发版 / 里程碑名称",
+        "description": "倒计时目标说明（如 v1.0 发版或截止日期）",
+        "default": "Release Window"
+      },
+      "milestoneIso": {
+        "type": "string",
+        "title": "倒计时目标时间 (UTC)",
+        "description": "ISO-8601 格式时间，如 2026-12-31T16:00:00Z",
+        "placeholder": "2026-12-31T16:00:00Z",
+        "default": "2026-12-31T16:00:00Z"
+      },
+      "use24Hour": {
+        "type": "boolean",
+        "title": "24 小时制",
+        "description": "关闭后使用 12 小时 AM/PM 格式",
+        "default": true
+      },
+      "overrideBg": { "type": "string", "format": "color", "title": "背景色覆盖" },
+      "overrideAccent": { "type": "string", "format": "color", "title": "强调色覆盖" },
+      "overrideBorder": { "type": "string", "format": "color", "title": "边框色覆盖" },
+      "overrideText": { "type": "string", "format": "color", "title": "文字色覆盖" }
+    }
+  },
+  "actions": [],
+  "i18n": {
+    "zh-CN": {
+      "name": "多时区与倒计时",
+      "description": "实时对照本地时间、UTC 日志时间与跨国协作时区，并附带发版里程碑倒计时。",
+      "configSchema": {
+        "zones": {
+          "label": "协作时区列表",
+          "description": "逗号分隔的 IANA 时区名（如 America/Los_Angeles,Europe/London,Asia/Tokyo）"
+        },
+        "milestoneLabel": {
+          "label": "发版 / 里程碑名称",
+          "description": "倒计时目标说明（如 v1.0 发版或截止日期）"
+        },
+        "milestoneIso": {
+          "label": "倒计时目标时间 (UTC)",
+          "description": "ISO-8601 格式时间，如 2026-12-31T16:00:00Z",
+          "placeholder": "2026-12-31T16:00:00Z"
+        },
+        "use24Hour": {
+          "label": "24 小时制",
+          "description": "关闭后使用 12 小时 AM/PM 格式"
+        },
+        "overrideBg": { "label": "背景色覆盖" },
+        "overrideAccent": { "label": "强调色覆盖" },
+        "overrideBorder": { "label": "边框色覆盖" },
+        "overrideText": { "label": "文字色覆盖" }
+      }
+    },
+    "en-US": {
+      "name": "World Clock & Countdown",
+      "description": "Live Local, UTC, and global team timezone comparison with a release milestone countdown.",
+      "configSchema": {
+        "zones": {
+          "label": "Team Timezones",
+          "description": "Comma-separated IANA timezones (e.g. America/Los_Angeles,Europe/London,Asia/Tokyo)"
+        },
+        "milestoneLabel": {
+          "label": "Milestone Label",
+          "description": "Label for the release or deadline countdown"
+        },
+        "milestoneIso": {
+          "label": "Target Timestamp (UTC)",
+          "description": "ISO-8601 UTC timestamp such as 2026-12-31T16:00:00Z",
+          "placeholder": "2026-12-31T16:00:00Z"
+        },
+        "use24Hour": {
+          "label": "24-Hour Format",
+          "description": "Disable to display 12-hour AM/PM clocks"
+        },
+        "overrideBg": { "label": "Background Color Override" },
+        "overrideAccent": { "label": "Accent Color Override" },
+        "overrideBorder": { "label": "Border Color Override" },
+        "overrideText": { "label": "Text Color Override" }
+      }
+    }
+  }
+}

@@ -1,0 +1,259 @@
+{
+  "schemaVersion": "1.0",
+  "id": "com.pulsehub.github-dev-watcher",
+  "name": "GitHub Dev Watcher",
+  "version": "0.1.0",
+  "author": "pulse-hub",
+  "renderer": "schema",
+  "defaultSize": { "w": 430, "h": 410 },
+  "topics": [
+    "dev.github.repo",
+    "dev.github.prs",
+    "dev.github.issues",
+    "dev.github.runs",
+    "dev.github.watcher",
+    "dev.github.ai"
+  ],
+  "sources": [
+    {
+      "id": "gh-repo-info",
+      "type": "http_poll",
+      "url": "https://api.github.com/repos/{{config:repoSlug}}",
+      "method": "GET",
+      "intervalSec": "{{config:pollIntervalSec}}",
+      "topic": "dev.github.repo",
+      "headers": {
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "PulseHub/1.0"
+      }
+    },
+    {
+      "id": "gh-open-prs",
+      "type": "http_poll",
+      "url": "https://api.github.com/repos/{{config:repoSlug}}/pulls?state=open&per_page=8",
+      "method": "GET",
+      "intervalSec": "{{config:pollIntervalSec}}",
+      "topic": "dev.github.prs",
+      "headers": {
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "PulseHub/1.0"
+      }
+    },
+    {
+      "id": "gh-open-issues",
+      "type": "http_poll",
+      "url": "https://api.github.com/repos/{{config:repoSlug}}/issues?state=open&per_page=8",
+      "method": "GET",
+      "intervalSec": "{{config:pollIntervalSec}}",
+      "topic": "dev.github.issues",
+      "headers": {
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "PulseHub/1.0"
+      }
+    },
+    {
+      "id": "gh-recent-runs",
+      "type": "http_poll",
+      "url": "https://api.github.com/repos/{{config:repoSlug}}/actions/runs?per_page=5",
+      "method": "GET",
+      "intervalSec": "{{config:pollIntervalSec}}",
+      "topic": "dev.github.runs",
+      "headers": {
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "PulseHub/1.0"
+      }
+    }
+  ],
+  "permissions": {
+    "network": ["api.github.com"],
+    "commands": []
+  },
+  "configSchema": {
+    "type": "object",
+    "required": ["repoSlug"],
+    "properties": {
+      "repoSlug": {
+        "type": "string",
+        "title": "GitHub 仓库 (owner/repo)",
+        "description": "填写要巡检的公开仓库名（仅访问 GitHub 官方接口）",
+        "placeholder": "One-h/pulse-hub",
+        "default": "One-h/pulse-hub"
+      },
+      "defaultTab": {
+        "type": "string",
+        "title": "默认展示页签",
+        "description": "切换优先查看 PR 列表、Issue 动态或巡检清单",
+        "enum": ["prs", "issues", "checklist"],
+        "default": "prs"
+      },
+      "pollIntervalSec": {
+        "type": "integer",
+        "title": "刷新周期 (秒)",
+        "description": "自动同步 PR、Issue 与构建状态的间隔（60–3600 秒）",
+        "default": 180,
+        "minimum": 60,
+        "maximum": 3600
+      },
+      "overrideBg": { "type": "string", "format": "color", "title": "背景色覆盖" },
+      "overrideAccent": { "type": "string", "format": "color", "title": "强调色覆盖" },
+      "overrideBorder": { "type": "string", "format": "color", "title": "边框色覆盖" },
+      "overrideText": { "type": "string", "format": "color", "title": "文字色覆盖" }
+    }
+  },
+  "actions": [
+    {
+      "id": "review_latest_pr",
+      "label": "Review 最新 PR",
+      "kind": "ai_prompt",
+      "promptTemplate": "你在工作目录 {{cwd}} 中运行。请结合仓库 {{config:repoSlug}} 的研发巡检上下文：\n{{toContext}}\n\n请针对当前最新的 Open PR 输出简洁的 Review 清单：\n1. **变更关注点与潜在风险**\n2. **冲突 / CI 状态检查建议**\n3. **合并前必查项**",
+      "resultTopic": "dev.github.ai",
+      "resultTarget": "state.aiReview",
+      "requiresConfirm": false
+    },
+    {
+      "id": "diagnose_ci",
+      "label": "排查失败 CI",
+      "kind": "ai_prompt",
+      "promptTemplate": "你在工作目录 {{cwd}} 中运行。请结合仓库 {{config:repoSlug}} 的最近 CI 与 PR 状态：\n{{toContext}}\n\n请定位当前失败或阻塞的 CI 任务，给出根因排查步骤与修复建议。",
+      "resultTopic": "dev.github.ai",
+      "resultTarget": "state.aiReview",
+      "requiresConfirm": false
+    }
+  ],
+  "notificationPresets": [
+    {
+      "id": "github-ci-failed",
+      "name": "CI 构建失败提醒",
+      "description": "当仓库最新一次 Workflow 运行失败时立即提醒",
+      "topic": "dev.github.runs",
+      "matchMode": "all",
+      "conditions": [
+        {
+          "path": "workflow_runs[0].conclusion",
+          "op": "eq",
+          "value": "failure"
+        }
+      ],
+      "forSec": 0,
+      "cooldownSec": 300,
+      "actions": {
+        "osNotification": {
+          "enabled": true,
+          "title": "GitHub CI 失败",
+          "body": "{{workflow_runs[0].name}}（{{workflow_runs[0].head_branch}}）执行失败，请尽快排查"
+        },
+        "highlightWidgetId": "com.pulsehub.github-dev-watcher"
+      }
+    },
+    {
+      "id": "github-new-issue",
+      "name": "新 Issue 待处理提醒",
+      "description": "当仓库存在未处理的新建 Issue 时自动提醒",
+      "topic": "dev.github.issues",
+      "matchMode": "all",
+      "conditions": [
+        {
+          "path": "[0].state",
+          "op": "eq",
+          "value": "open"
+        }
+      ],
+      "forSec": 0,
+      "cooldownSec": 600,
+      "dedupKeyTemplate": "gh-issue-{{[0].number}}",
+      "dedupTtlSec": 86400,
+      "actions": {
+        "osNotification": {
+          "enabled": true,
+          "title": "收到新 Issue #{{[0].number}}",
+          "body": "{{[0].title}}"
+        },
+        "highlightWidgetId": "com.pulsehub.github-dev-watcher"
+      }
+    }
+  ],
+  "i18n": {
+    "zh-CN": {
+      "name": "GitHub 研发巡检",
+      "description": "一屏掌握仓库 Open PR（含冲突与 CI 失败标记）、Open Issue 与最新构建动态。",
+      "actions": {
+        "review_latest_pr": "Review 最新 PR",
+        "diagnose_ci": "排查失败 CI"
+      },
+      "configSchema": {
+        "repoSlug": {
+          "label": "GitHub 仓库 (owner/repo)",
+          "description": "填写要巡检的公开仓库名（仅访问 GitHub 官方接口）",
+          "placeholder": "One-h/pulse-hub"
+        },
+        "defaultTab": {
+          "label": "默认展示页签",
+          "description": "切换优先查看 PR 列表、Issue 动态或巡检清单"
+        },
+        "pollIntervalSec": {
+          "label": "刷新周期 (秒)",
+          "description": "自动同步 PR、Issue 与构建状态的间隔（60–3600 秒）"
+        },
+        "overrideBg": { "label": "背景色覆盖" },
+        "overrideAccent": { "label": "强调色覆盖" },
+        "overrideBorder": { "label": "边框色覆盖" },
+        "overrideText": { "label": "文字色覆盖" }
+      },
+      "notificationPresets": {
+        "github-ci-failed": {
+          "name": "CI 构建失败提醒",
+          "description": "当仓库最新一次 Workflow 运行失败时立即提醒",
+          "title": "GitHub CI 失败",
+          "body": "{{workflow_runs[0].name}}（{{workflow_runs[0].head_branch}}）执行失败，请尽快排查"
+        },
+        "github-new-issue": {
+          "name": "新 Issue 待处理提醒",
+          "description": "当仓库存在未处理的新建 Issue 时自动提醒",
+          "title": "收到新 Issue #{{[0].number}}",
+          "body": "{{[0].title}}"
+        }
+      }
+    },
+    "en-US": {
+      "name": "GitHub Dev Watcher",
+      "description": "Track open PRs with conflict and CI flags, open issues, and latest workflow status in one view.",
+      "actions": {
+        "review_latest_pr": "Review Latest PR",
+        "diagnose_ci": "Diagnose Failed CI"
+      },
+      "configSchema": {
+        "repoSlug": {
+          "label": "GitHub Repository (owner/repo)",
+          "description": "Public repository slug to watch (official GitHub API only)",
+          "placeholder": "One-h/pulse-hub"
+        },
+        "defaultTab": {
+          "label": "Default Tab",
+          "description": "Choose whether to open PRs, Issues, or Checklist first"
+        },
+        "pollIntervalSec": {
+          "label": "Refresh Interval (sec)",
+          "description": "Auto-sync interval for PRs, issues, and CI runs (60–3600s)"
+        },
+        "overrideBg": { "label": "Background Color Override" },
+        "overrideAccent": { "label": "Accent Color Override" },
+        "overrideBorder": { "label": "Border Color Override" },
+        "overrideText": { "label": "Text Color Override" }
+      },
+      "notificationPresets": {
+        "github-ci-failed": {
+          "name": "CI Failure Alert",
+          "description": "Notify immediately when the latest workflow run fails",
+          "title": "GitHub CI Failed",
+          "body": "{{workflow_runs[0].name}} on {{workflow_runs[0].head_branch}} failed"
+        },
+        "github-new-issue": {
+          "name": "New Open Issue Alert",
+          "description": "Notify once per newly opened issue on the watched repository",
+          "title": "New Issue #{{[0].number}}",
+          "body": "{{[0].title}}"
+        }
+      }
+    }
+  }
+}

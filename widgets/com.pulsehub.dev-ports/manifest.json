@@ -1,0 +1,139 @@
+{
+  "schemaVersion": "1.0",
+  "id": "com.pulsehub.dev-ports",
+  "name": "Local Dev Ports",
+  "version": "0.1.0",
+  "author": "pulse-hub",
+  "renderer": "schema",
+  "defaultSize": { "w": 380, "h": 280 },
+  "topics": ["dev.ports", "dev.ports.diagnose"],
+  "sources": [
+    {
+      "id": "lsof-listen-ports",
+      "type": "local_command",
+      "intervalSec": "{{config:pollIntervalSec}}",
+      "topic": "dev.ports",
+      "command": "lsof",
+      "args": ["-iTCP", "-sTCP:LISTEN", "-P", "-n"],
+      "timeoutSec": 10
+    }
+  ],
+  "permissions": {
+    "network": [],
+    "commands": ["lsof"]
+  },
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "portFilter": {
+        "type": "string",
+        "title": "关注端口范围",
+        "description": "留空查看全部；支持范围或逗号分隔，如 3000-9999,5173",
+        "placeholder": "3000-9999",
+        "default": "3000-9999"
+      },
+      "keyword": {
+        "type": "string",
+        "title": "进程关键字过滤",
+        "description": "按进程名、端口或地址筛选（留空不过滤）",
+        "placeholder": "node",
+        "default": ""
+      },
+      "maxRows": {
+        "type": "integer",
+        "title": "最多显示条数",
+        "description": "表格中最多展示的监听端口数量",
+        "default": 8,
+        "minimum": 3,
+        "maximum": 20
+      },
+      "pollIntervalSec": {
+        "type": "integer",
+        "title": "刷新周期 (秒)",
+        "description": "自动扫描本机监听端口的时间间隔",
+        "default": 10,
+        "minimum": 3,
+        "maximum": 300
+      },
+      "overrideBg": { "type": "string", "format": "color", "title": "背景色覆盖" },
+      "overrideAccent": { "type": "string", "format": "color", "title": "强调色覆盖" },
+      "overrideBorder": { "type": "string", "format": "color", "title": "边框色覆盖" },
+      "overrideText": { "type": "string", "format": "color", "title": "文字色覆盖" }
+    }
+  },
+  "actions": [
+    {
+      "id": "diagnose_ports",
+      "label": "排查端口占用",
+      "kind": "ai_prompt",
+      "promptTemplate": "你在工作目录 {{cwd}} 中运行。请结合本机开发端口监听卡片的实时上下文：\n{{toContext}}\n\n请用清晰条目帮我分析：\n1. 当前监听端口对应的服务与可能启动来源\n2. 是否存在疑似冲突或残留进程\n3. 如需释放端口，给出安全的检查与停止命令（不要直接强杀未知系统进程）",
+      "resultTopic": "dev.ports.diagnose",
+      "resultTarget": "state.aiDiagnosis",
+      "requiresConfirm": false
+    }
+  ],
+  "i18n": {
+    "zh-CN": {
+      "name": "本机端口监听",
+      "description": "实时查看本机监听端口、进程名、PID 与绑定地址，支持一键排查端口占用。",
+      "actions": {
+        "diagnose_ports": "排查端口占用"
+      },
+      "configSchema": {
+        "portFilter": {
+          "label": "关注端口范围",
+          "description": "留空查看全部；支持范围或逗号分隔，如 3000-9999,5173",
+          "placeholder": "3000-9999"
+        },
+        "keyword": {
+          "label": "进程关键字过滤",
+          "description": "按进程名、端口或地址筛选（留空不过滤）",
+          "placeholder": "node"
+        },
+        "maxRows": {
+          "label": "最多显示条数",
+          "description": "表格中最多展示的监听端口数量"
+        },
+        "pollIntervalSec": {
+          "label": "刷新周期 (秒)",
+          "description": "自动扫描本机监听端口的时间间隔"
+        },
+        "overrideBg": { "label": "背景色覆盖" },
+        "overrideAccent": { "label": "强调色覆盖" },
+        "overrideBorder": { "label": "边框色覆盖" },
+        "overrideText": { "label": "文字色覆盖" }
+      }
+    },
+    "en-US": {
+      "name": "Local Dev Ports",
+      "description": "Lists active local TCP listening ports, processes, PIDs, and bind addresses with AI troubleshooting.",
+      "actions": {
+        "diagnose_ports": "Diagnose Port Usage"
+      },
+      "configSchema": {
+        "portFilter": {
+          "label": "Port Range Filter",
+          "description": "Leave blank for all; supports ranges or comma list like 3000-9999,5173",
+          "placeholder": "3000-9999"
+        },
+        "keyword": {
+          "label": "Process Filter",
+          "description": "Filter by process name, port, or bind address (optional)",
+          "placeholder": "node"
+        },
+        "maxRows": {
+          "label": "Max Visible Rows",
+          "description": "Maximum number of listening ports shown in the table"
+        },
+        "pollIntervalSec": {
+          "label": "Refresh Interval (sec)",
+          "description": "How often to scan local listening ports"
+        },
+        "overrideBg": { "label": "Background Color Override" },
+        "overrideAccent": { "label": "Accent Color Override" },
+        "overrideBorder": { "label": "Border Color Override" },
+        "overrideText": { "label": "Text Color Override" }
+      }
+    }
+  }
+}

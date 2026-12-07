@@ -1,0 +1,41 @@
+{
+  "order": 9,
+  "category": "monitoring",
+  "title": "磁盘与电池",
+  "description": "矢量仪表环呈现磁盘剩余空间与电池电量，空间不足提前预警。",
+  "permissionSummary": "仅只读获取本机磁盘与电源状态",
+  "sourceSummary": "local_command (df + pmset) + notificationPresets",
+  "tokenNotes": "纯声明式 SVG 消费 --ph-* Tokens（支持 overrideBg / overrideAccent / overrideTrack），静止 0 FPS",
+  "highlights": [
+    "磁盘空间环",
+    "电池充电状态",
+    "空间不足预警"
+  ],
+  "i18n": {
+    "zh-CN": {
+      "title": "磁盘与电池",
+      "description": "矢量仪表环呈现磁盘剩余空间与电池电量，空间不足提前预警。",
+      "permissionSummary": "仅只读获取本机磁盘与电源状态",
+      "sourceSummary": "本地命令 local_command (df + pmset) + 磁盘不足预警",
+      "tokenNotes": "纯声明式 SVG 消费 --ph-* Tokens（支持背景色 / 强调色 / 轨道色覆盖），静止 0 FPS",
+      "highlights": [
+        "磁盘空间环",
+        "电池充电状态",
+        "空间不足预警"
+      ]
+    },
+    "en-US": {
+      "title": "Disk & Battery",
+      "description": "Vector gauges for free disk space and battery status.",
+      "permissionSummary": "Read-only local disk and power check",
+      "sourceSummary": "local_command (df + pmset) + notificationPresets",
+      "tokenNotes": "Pure declarative SVG consuming --ph-* tokens (overrideBg / overrideAccent / overrideTrack) at 0 FPS",
+      "highlights": [
+        "Disk Usage Ring",
+        "Battery Status",
+        "Low-Disk Alert"
+      ]
+    }
+  },
+  "starter": false
+}

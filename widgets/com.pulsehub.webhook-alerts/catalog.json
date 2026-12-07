@@ -1,5 +1,6 @@
 {
-  "order": 7,
+  "order": 12,
+  "category": "monitoring",
   "title": "构建与告警动态",
   "description": "汇总构建进度与重要系统告警的时间线。",
   "permissionSummary": "接收推送并检查本地服务状态",

@@ -1,0 +1,41 @@
+{
+  "order": 3,
+  "category": "dev",
+  "title": "本机端口监听",
+  "description": "一眼看清正在监听的开发端口、进程与 PID。",
+  "permissionSummary": "仅只读扫描本机监听端口",
+  "sourceSummary": "local_command (lsof) + ai_prompt",
+  "tokenNotes": "Rich Block Schema 消费 --ph-* Tokens 与卡片级颜色覆盖，静止 0 FPS",
+  "highlights": [
+    "端口范围筛选",
+    "进程与 PID",
+    "AI 排查占用"
+  ],
+  "i18n": {
+    "zh-CN": {
+      "title": "本机端口监听",
+      "description": "一眼看清正在监听的开发端口、进程与 PID。",
+      "permissionSummary": "仅只读扫描本机监听端口",
+      "sourceSummary": "本地命令 local_command (lsof) + AI 排查",
+      "tokenNotes": "Rich Block Schema 消费 --ph-* Tokens 与卡片级颜色覆盖，静止 0 FPS",
+      "highlights": [
+        "端口范围筛选",
+        "进程与 PID",
+        "AI 排查占用"
+      ]
+    },
+    "en-US": {
+      "title": "Local Dev Ports",
+      "description": "See active dev ports, processes, and PIDs at a glance.",
+      "permissionSummary": "Read-only local port inspection",
+      "sourceSummary": "local_command (lsof) + ai_prompt",
+      "tokenNotes": "Rich Block Schema consuming --ph-* tokens with per-card color overrides at 0 FPS idle",
+      "highlights": [
+        "Port Filtering",
+        "Process & PID",
+        "AI Diagnose"
+      ]
+    }
+  },
+  "starter": false
+}

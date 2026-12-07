@@ -1,5 +1,6 @@
 {
-  "order": 5,
+  "order": 2,
+  "category": "dev",
   "title": "Git 仓库状态",
   "description": "快速查看本地项目当前分支与未提交改动。",
   "permissionSummary": "仅只读查看本地 Git 状态",

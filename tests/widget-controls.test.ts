@@ -342,7 +342,7 @@ describe('L1: configSchema Form Generation, Validation & logic.js Config Propaga
     }
   });
 
-  it('runs updated git-status and github-repo example widgets with new configSchema options', async () => {
+  it('runs updated git-status and github-dev-watcher / endpoint-uptime example widgets with new configSchema options', async () => {
     const gitManifest = JSON.parse(
       fs.readFileSync(path.join(process.cwd(), 'widgets/com.pulsehub.git-status/manifest.json'), 'utf8'),
     ) as { sources: Array<{ intervalSec: unknown; args: string[] }>; configSchema: Record<string, unknown> };
@@ -379,14 +379,24 @@ describe('L1: configSchema Form Generation, Validation & logic.js Config Propaga
     expect(trackedOnlyState.overrideText).toBe('#e2e8f0');
 
     const ghManifest = JSON.parse(
-      fs.readFileSync(path.join(process.cwd(), 'widgets/com.pulsehub.github-repo/manifest.json'), 'utf8'),
+      fs.readFileSync(path.join(process.cwd(), 'widgets/com.pulsehub.github-dev-watcher/manifest.json'), 'utf8'),
     ) as { configSchema: Record<string, unknown> };
-    expect(evaluateWidgetConfigReadiness(ghManifest.configSchema, null).ready).toBe(false);
+    expect(evaluateWidgetConfigReadiness(ghManifest.configSchema, { repoSlug: '' }).ready).toBe(false);
+    expect(
+      evaluateWidgetConfigReadiness(ghManifest.configSchema, {
+        repoSlug: 'One-h/pulse-hub',
+        pollIntervalSec: 180,
+      }).ready,
+    ).toBe(true);
+
+    const uptimeManifest = JSON.parse(
+      fs.readFileSync(path.join(process.cwd(), 'widgets/com.pulsehub.endpoint-uptime/manifest.json'), 'utf8'),
+    ) as { configSchema: Record<string, unknown> };
     expect(
       evaluateWidgetConfigReadiness(
-        ghManifest.configSchema,
-        { repoSlug: 'One-h/pulse-hub', apiToken: 'demo_github_token' },
-        new Set(['demo_github_token']),
+        uptimeManifest.configSchema,
+        { endpointPath: 'api/v1/health', authToken: 'demo_api_token' },
+        new Set(['demo_api_token']),
       ).ready,
     ).toBe(true);
   });

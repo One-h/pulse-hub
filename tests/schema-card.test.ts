@@ -446,124 +446,109 @@ describe('L2: Markdown & Image XSS / Network Permission Security', () => {
     expect(stylesCss).toContain('user-select: text');
   });
 
-  it('renders Daily Dev Briefing Rich Block SchemaCard across all tabs and preserves checklist toggles', async () => {
+  it('renders GitHub Dev Watcher Rich Block SchemaCard across all tabs and preserves checklist toggles', async () => {
     const logicSrc = fs.readFileSync(
-      path.join(process.cwd(), 'widgets/com.pulsehub.daily-briefing/logic.js'),
+      path.join(process.cwd(), 'widgets/com.pulsehub.github-dev-watcher/logic.js'),
       'utf8',
     );
     const transformed = transformLogicSource(logicSrc);
     const onEvent = new Function(
       `"use strict";\n${transformed}\nreturn onEvent;`,
     )() as (
-      ev: { topic: string; payload: Record<string, unknown>; ts: number; source: string },
+      ev: { topic: string; payload: unknown; ts: number; source: string },
       state: Record<string, unknown>,
       config: Record<string, unknown>,
       meta?: { locale?: 'zh-CN' | 'en-US' },
     ) => Record<string, unknown>;
 
     const state1 = onEvent(
-      { topic: 'system.pulse', payload: { cpuPercent: 32.5 }, ts: 1765000000000, source: 'test' },
+      {
+        topic: 'dev.github.repo',
+        payload: { stargazers_count: 1420, forks_count: 108, default_branch: 'main' },
+        ts: 1765000000000,
+        source: 'test',
+      },
       {},
-      { engineerName: 'Anson', focusTargetMin: 120 },
+      { repoSlug: 'One-h/pulse-hub' },
       { locale: 'zh-CN' },
     );
     const state2 = onEvent(
       {
-        topic: 'kanban.updated',
-        payload: { action: 'move_task', counts: { todo: 2, doing: 1, done: 6 } },
+        topic: 'dev.github.prs',
+        payload: [
+          { number: 164, title: 'Practical widgets', user: { login: 'One-h' }, head: { ref: 'feat/162' }, mergeable: true },
+          { number: 161, title: 'Fix queue sync', user: { login: 'dev' }, head: { ref: 'fix/queue' }, mergeable: false },
+        ],
         ts: 1765000001000,
-        source: 'action:kanban',
+        source: 'test',
       },
       state1,
-      { engineerName: 'Anson', focusTargetMin: 120 },
+      { repoSlug: 'One-h/pulse-hub' },
       { locale: 'zh-CN' },
     );
     const state3 = onEvent(
       {
-        topic: 'notes.updated',
-        payload: { title: 'Release', snippet: 'All 12 Rich Blocks green' },
+        topic: 'dev.github.runs',
+        payload: {
+          workflow_runs: [
+            { id: 1, name: 'CI', head_branch: 'main', status: 'completed', conclusion: 'success' },
+            { id: 2, name: 'CI', head_branch: 'fix/queue', status: 'completed', conclusion: 'failure' },
+          ],
+        },
         ts: 1765000002000,
-        source: 'action:scratchpad',
+        source: 'test',
       },
       state2,
-      { engineerName: 'Anson', focusTargetMin: 120 },
+      { repoSlug: 'One-h/pulse-hub' },
       { locale: 'zh-CN' },
     );
 
-    const overviewHtml = renderCard(state3, { network: [] }, '每日研发简报');
-    expect(overviewHtml).toContain('每日研发简报');
-    expect(overviewHtml).toContain('Anson · 深度专注');
+    const overviewHtml = renderCard(state3, { network: ['api.github.com'] }, 'GitHub 研发巡检');
+    expect(overviewHtml).toContain('One-h/pulse-hub');
     expect(overviewHtml).toContain('schema-row-block');
-    expect(overviewHtml).toContain('schema-grid-block');
     expect(overviewHtml).toContain('schema-kpi-value');
     expect(overviewHtml).toContain('role="progressbar"');
-    expect(overviewHtml).toContain('<rect');
     expect(overviewHtml).toContain('schema-status-grid');
     expect(overviewHtml).toContain('schema-table-badge');
     expect(overviewHtml).toContain('role="tablist"');
 
-    // Render Checklist tab & Notes tab by temporarily switching defaultTab
     const blocks = state3.blocks as Array<Record<string, unknown>>;
     const tabsBlock = blocks.find((b) => b.type === 'tabs') as {
       type: 'tabs';
       defaultTab: string;
       tabs: Array<{ id: string }>;
     };
+    const issuesHtml = renderCard({
+      ...state3,
+      blocks: blocks.map((b) => (b.type === 'tabs' ? { ...b, defaultTab: 'issues', activeTab: 'issues' } : b)),
+    });
+    expect(issuesHtml).toContain('schema-log-stream');
+
     const checklistHtml = renderCard({
       ...state3,
-      blocks: blocks.map((b) => (b.type === 'tabs' ? { ...b, defaultTab: 'checklist' } : b)),
+      blocks: blocks.map((b) => (b.type === 'tabs' ? { ...b, defaultTab: 'checklist', activeTab: 'checklist' } : b)),
     });
     expect(checklistHtml).toContain('schema-checklist-item');
-    expect(checklistHtml).toContain('schema-log-stream');
-    expect(checklistHtml).toContain('便签同步');
-
-    const notesHtml = renderCard({
-      ...state3,
-      blocks: blocks.map((b) => (b.type === 'tabs' ? { ...b, defaultTab: 'notes' } : b)),
-    });
-    expect(notesHtml).toContain('All 12 Rich Blocks green');
-    expect(notesHtml).toContain('<blockquote class="schema-md-quote">');
-    expect(notesHtml).toContain('<pre class="schema-md-pre">');
-    expect(notesHtml).toContain('schema-image-el');
 
     // Toggle a checklist item and confirm subsequent onEvent preserves it
-    const toggled = toggleChecklistItemInState(state3, [2, 'checklist', 0], 2);
+    const toggled = toggleChecklistItemInState(state3, [2, 'checklist', 0], 1);
     const afterEvent = onEvent(
-      { topic: 'system.pulse', payload: { cpuPercent: 40.0 }, ts: 1765000003000, source: 'test' },
+      { topic: 'dev.github.repo', payload: { stargazers_count: 1425 }, ts: 1765000003000, source: 'test' },
       toggled,
-      { engineerName: 'Anson', focusTargetMin: 120 },
+      { repoSlug: 'One-h/pulse-hub' },
       { locale: 'zh-CN' },
     );
-    const enState1 = onEvent(
-      { topic: 'system.pulse', payload: { cpuPercent: 32.5 }, ts: 1765000000000, source: 'test' },
-      {},
-      { engineerName: 'Anson', focusTargetMin: 120 },
+    const enState = onEvent(
+      { topic: 'dev.github.repo', payload: { stargazers_count: 1425 }, ts: 1765000003000, source: 'ui:locale' },
+      afterEvent,
+      { repoSlug: 'One-h/pulse-hub' },
       { locale: 'en-US' },
     );
-    const enState3 = onEvent(
-      {
-        topic: 'notes.updated',
-        payload: { title: 'Release', snippet: 'All 12 Rich Blocks green' },
-        ts: 1765000002000,
-        source: 'action:scratchpad',
-      },
-      enState1,
-      { engineerName: 'Anson', focusTargetMin: 120 },
-      { locale: 'en-US' },
-    );
-    expect(renderCard(enState3, { network: [] }, 'Daily Dev Briefing')).toContain('Daily Dev Briefing');
-    expect(
-      renderCard({
-        ...enState3,
-        blocks: (enState3.blocks as Array<Record<string, unknown>>).map((b) =>
-          b.type === 'tabs' ? { ...b, defaultTab: 'checklist' } : b,
-        ),
-      }),
-    ).toContain('Note Sync');
+    expect(renderCard(enState, { network: ['api.github.com'] }, 'GitHub Dev Watcher')).toContain('Open PRs');
     const afterTabs = (afterEvent.blocks as Array<{ type: string; tabs?: Array<{ id: string; blocks: Array<{ items?: Array<{ checked: boolean }> }> }> }>).find(
       (b) => b.type === 'tabs',
     );
-    expect(tabsBlock.tabs.map((t) => t.id)).toEqual(['overview', 'checklist', 'notes']);
-    expect(afterTabs?.tabs?.find((t) => t.id === 'checklist')?.blocks[0]?.items?.[2]?.checked).toBe(true);
+    expect(tabsBlock.tabs.map((t) => t.id)).toEqual(['prs', 'issues', 'checklist']);
+    expect(afterTabs?.tabs?.find((t) => t.id === 'checklist')?.blocks[0]?.items?.[1]?.checked).toBe(true);
   });
 });

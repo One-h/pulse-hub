@@ -581,15 +581,16 @@ function runCanvasViewInNodeWorker(
 }
 
 describe('L2/L3: Built-in Example Widgets, Design Tokens & Idle 0 FPS', () => {
-  it('covers canvas-worker, svg, schema, html-sandbox renderers and registers all 4 Issue #55 showcase cards as non-starter gallery items', () => {
-    expect(BUILTIN_WIDGET_CATALOG.length).toBeGreaterThanOrEqual(12);
+  it('covers canvas-worker, svg, schema, html-sandbox renderers and registers practical showcase cards as non-starter gallery items', () => {
+    expect(BUILTIN_WIDGET_CATALOG.length).toBe(18);
 
     const byId = new Map(BUILTIN_WIDGET_CATALOG.map((w) => [w.id, w]));
     for (const showcaseId of [
-      'com.pulsehub.activity-heatmap',
+      'com.pulsehub.github-dev-watcher',
+      'com.pulsehub.disk-power',
+      'com.pulsehub.action-deck',
       'com.pulsehub.quick-scratchpad',
       'com.pulsehub.mini-kanban',
-      'com.pulsehub.daily-briefing',
     ]) {
       const entry = byId.get(showcaseId);
       expect(entry, `missing showcase widget ${showcaseId}`).toBeDefined();
@@ -623,7 +624,7 @@ describe('L2/L3: Built-in Example Widgets, Design Tokens & Idle 0 FPS', () => {
         I18nProvider,
         { locale: 'zh-CN' },
         React.createElement(WidgetGallery, {
-          installedIds: new Set(['com.pulsehub.pulse-radar', 'com.pulsehub.activity-heatmap']),
+          installedIds: new Set(['com.pulsehub.pulse-radar', 'com.pulsehub.disk-power']),
           busyId: null,
           onInstallWidget: vi.fn().mockResolvedValue(undefined),
           onInstallAll: vi.fn().mockResolvedValue(undefined),
@@ -631,8 +632,11 @@ describe('L2/L3: Built-in Example Widgets, Design Tokens & Idle 0 FPS', () => {
         }),
       ),
     );
-    expect(defaultGalleryHtml).not.toContain('com.pulsehub.activity-heatmap');
-    expect(defaultGalleryHtml).toContain('活动热力时间轴');
+    expect(defaultGalleryHtml).not.toContain('com.pulsehub.disk-power');
+    expect(defaultGalleryHtml).toContain('磁盘与电池');
+    expect(defaultGalleryHtml).toContain('开发与调试');
+    expect(defaultGalleryHtml).toContain('监控与告警');
+    expect(defaultGalleryHtml).toContain('效率工具');
     expect(defaultGalleryHtml).toContain('gallery-highlight-pill');
     expect(defaultGalleryHtml).toContain('移出画布');
     expect(defaultGalleryHtml).toContain('一键安装');
@@ -642,7 +646,7 @@ describe('L2/L3: Built-in Example Widgets, Design Tokens & Idle 0 FPS', () => {
         I18nProvider,
         { locale: 'zh-CN' },
         React.createElement(WidgetGallery, {
-          installedIds: new Set(['com.pulsehub.pulse-radar', 'com.pulsehub.activity-heatmap']),
+          installedIds: new Set(['com.pulsehub.pulse-radar', 'com.pulsehub.disk-power']),
           busyId: null,
           developerMode: true,
           onInstallWidget: vi.fn().mockResolvedValue(undefined),
@@ -651,17 +655,18 @@ describe('L2/L3: Built-in Example Widgets, Design Tokens & Idle 0 FPS', () => {
         }),
       ),
     );
-    expect(devGalleryHtml).toContain('com.pulsehub.activity-heatmap');
+    expect(devGalleryHtml).toContain('com.pulsehub.disk-power');
     expect(devGalleryHtml).toContain('com.pulsehub.quick-scratchpad');
     expect(devGalleryHtml).toContain('com.pulsehub.mini-kanban');
-    expect(devGalleryHtml).toContain('com.pulsehub.daily-briefing');
+    expect(devGalleryHtml).toContain('com.pulsehub.github-dev-watcher');
+    expect(devGalleryHtml).toContain('com.pulsehub.action-deck');
 
     const enGalleryHtml = renderToStaticMarkup(
       React.createElement(
         I18nProvider,
         { locale: 'en-US' },
         React.createElement(WidgetGallery, {
-          installedIds: new Set(['com.pulsehub.pulse-radar', 'com.pulsehub.activity-heatmap']),
+          installedIds: new Set(['com.pulsehub.pulse-radar', 'com.pulsehub.disk-power']),
           busyId: null,
           onInstallWidget: vi.fn().mockResolvedValue(undefined),
           onInstallAll: vi.fn().mockResolvedValue(undefined),
@@ -676,7 +681,7 @@ describe('L2/L3: Built-in Example Widgets, Design Tokens & Idle 0 FPS', () => {
         I18nProvider,
         { locale: 'en-US' },
         React.createElement(WidgetGallery, {
-          installedIds: new Set(['com.pulsehub.pulse-radar', 'com.pulsehub.activity-heatmap']),
+          installedIds: new Set(['com.pulsehub.pulse-radar', 'com.pulsehub.disk-power']),
           busyId: null,
           developerMode: true,
           onInstallWidget: vi.fn().mockResolvedValue(undefined),
@@ -709,19 +714,13 @@ describe('L2/L3: Built-in Example Widgets, Design Tokens & Idle 0 FPS', () => {
         state = res.nextState ?? state;
       }
 
-      if (entry.id === 'com.pulsehub.memory-gauge') {
+      if (entry.id === 'com.pulsehub.disk-power') {
         expect(typeof state.svg).toBe('string');
         expect(String(state.svg)).toContain('#101418');
         expect(String(state.svg)).toContain('#22d3ee');
         expect(String(state.svg)).toContain('--ph-font-mono');
-        const followUp = await runLogicInNodeWorker(
-          logicJs ?? '',
-          { topic: 'system.metrics', payload: { service: 'Pulse Core', latencyMs: 8 }, ts: 1765000001000 },
-          state,
-          config,
-        );
-        expect(followUp.ok).toBe(true);
-        expect(followUp.nextState?.memoryPercent).toBe(68.8);
+        expect(state.diskPercent).toBe(64);
+        expect(state.batteryPercent).toBe(84);
       }
       if (entry.id === 'com.pulsehub.git-status') {
         expect(state.badge).toBe('3 dirty');
@@ -736,38 +735,21 @@ describe('L2/L3: Built-in Example Widgets, Design Tokens & Idle 0 FPS', () => {
         expect(state.overrideBg).toBe('#101418');
         expect(state.overrideAccent).toBe('#22d3ee');
       }
-      if (entry.id === 'com.pulsehub.ops-cockpit') {
+      if (entry.id === 'com.pulsehub.github-dev-watcher') {
         expect(Array.isArray(state.blocks)).toBe(true);
-        expect((state.blocks as unknown[]).length).toBeGreaterThanOrEqual(4);
-        expect(state.overrideBg).toBe('#101418');
-        expect(state.overrideAccent).toBe('#22d3ee');
-        // Toggle chk-canary to true in state and verify next telemetry event preserves it
-        const blocks = state.blocks as Array<{ type: string; tabs?: Array<{ id: string; blocks: Array<{ type: string; items?: Array<{ id: string; checked: boolean }> }> }> }>;
-        const tabsBlock = blocks.find((b) => b.type === 'tabs');
-        const opsTab = tabsBlock?.tabs?.find((t) => t.id === 'ops');
-        const checklist = opsTab?.blocks?.find((b) => b.type === 'checklist');
-        if (checklist?.items?.[1]) {
-          checklist.items[1].checked = true;
-        }
-        const followUp = await runLogicInNodeWorker(
-          logicJs ?? '',
-          { topic: 'ops.cockpit', payload: { cpuPercent: 44.2 }, ts: 1765000001000 },
-          state,
-          config,
-        );
-        expect(followUp.ok).toBe(true);
-        const nextTabs = (followUp.nextState?.blocks as typeof blocks).find((b) => b.type === 'tabs');
-        const nextChk = nextTabs?.tabs?.find((t) => t.id === 'ops')?.blocks?.find((b) => b.type === 'checklist');
-        expect(nextChk?.items?.[1]?.checked).toBe(true);
-      }
-      if (entry.id === 'com.pulsehub.sprint-planner') {
-        expect(state.pulseStatus).toBe('focus');
+        expect((state.blocks as unknown[]).length).toBe(3);
         expect(state.overrideBg).toBe('#101418');
         expect(state.overrideAccent).toBe('#22d3ee');
       }
-      if (entry.id === 'com.pulsehub.activity-heatmap') {
-        expect(Array.isArray(state.buckets)).toBe(true);
-        expect((state.buckets as unknown[]).length).toBe(28);
+      if (entry.id === 'com.pulsehub.action-deck') {
+        expect(Array.isArray(state.buttons)).toBe(true);
+        expect((state.buttons as unknown[]).length).toBeGreaterThanOrEqual(4);
+        expect(state.overrideBg).toBe('#101418');
+        expect(state.overrideAccent).toBe('#22d3ee');
+      }
+      if (entry.id === 'com.pulsehub.endpoint-uptime') {
+        expect(Array.isArray(state.blocks)).toBe(true);
+        expect(state.statusCode).toBe(200);
         expect(state.overrideBg).toBe('#101418');
         expect(state.overrideAccent).toBe('#22d3ee');
       }
@@ -780,12 +762,6 @@ describe('L2/L3: Built-in Example Widgets, Design Tokens & Idle 0 FPS', () => {
       if (entry.id === 'com.pulsehub.mini-kanban') {
         expect(Array.isArray(state.tasks)).toBe(true);
         expect((state.tasks as unknown[]).length).toBeGreaterThanOrEqual(3);
-        expect(state.overrideBg).toBe('#101418');
-        expect(state.overrideAccent).toBe('#22d3ee');
-      }
-      if (entry.id === 'com.pulsehub.daily-briefing') {
-        expect(Array.isArray(state.blocks)).toBe(true);
-        expect((state.blocks as unknown[]).length).toBe(3);
         expect(state.overrideBg).toBe('#101418');
         expect(state.overrideAccent).toBe('#22d3ee');
       }

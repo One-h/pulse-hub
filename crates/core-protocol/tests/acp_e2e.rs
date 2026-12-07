@@ -703,8 +703,8 @@ async fn e2e_mcp_canvas_context_executes_builtin_to_context_over_ws_worker_bridg
             json!({ "badgeLabel": "NOTES" }),
         ),
         (
-            "com.pulsehub.sprint-planner",
-            json!({ "sprintLabel": "W49" }),
+            "com.pulsehub.action-deck",
+            json!({ "deckTitle": "OPS DECK", "buttons": [{ "id": "b1", "title": "Recap", "kind": "ai", "actionId": "ai_quick_prompt" }] }),
         ),
         (
             "com.pulsehub.git-status",

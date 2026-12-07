@@ -465,11 +465,20 @@ mod tests {
         for expected_id in [
             "com.pulsehub.pulse-radar",
             "com.pulsehub.service-metrics",
-            "com.pulsehub.activity-heatmap",
+            "com.pulsehub.git-status",
+            "com.pulsehub.agent-radar",
             "com.pulsehub.quick-scratchpad",
             "com.pulsehub.mini-kanban",
-            "com.pulsehub.daily-briefing",
-            "com.pulsehub.agent-radar",
+            "com.pulsehub.dev-ports",
+            "com.pulsehub.github-dev-watcher",
+            "com.pulsehub.gh-actions",
+            "com.pulsehub.docker-monitor",
+            "com.pulsehub.git-worktrees",
+            "com.pulsehub.endpoint-uptime",
+            "com.pulsehub.disk-power",
+            "com.pulsehub.action-deck",
+            "com.pulsehub.world-clock",
+            "com.pulsehub.tech-feed",
         ] {
             assert!(
                 widget_ids.contains(expected_id),
