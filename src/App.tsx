@@ -481,6 +481,7 @@ export const App: React.FC<AppProps> = ({
         activeCanvasName={activeCanvasDisplayName}
         activeEdge={desktop.activeEdge}
         edgeAutoAdapt={edgeSummon.activeEdgeAutoAdapt}
+        acpDrawerOpen={agent.acpOpen}
         bundles={canvas.bundles}
         acpSessions={acpSessions.sessions}
         acpRuntimeById={acpSessions.runtimeById}

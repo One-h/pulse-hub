@@ -5,6 +5,7 @@ import type {
   EdgeDirection,
   WidgetBundleDto,
 } from '../generated/protocol';
+import { isLayoutVisibleOnCanvas } from './canvasSync';
 import {
   ACP_CARD_MIN_CONTENT_HEIGHT,
   ACP_DRAWER_SESSION_ID,
@@ -16,6 +17,7 @@ import {
   getVisibleBarActions,
   totalChromeHeight,
   WIDGET_FRAME_BORDER_PX,
+  WIDGET_HEADER_HEIGHT,
 } from './cardGeometry';
 import { GRID_SIZE, snapToGrid } from './Viewport';
 
@@ -239,9 +241,30 @@ export function computeAutoLayout(
   return [...outcome.widgets, ...outcome.acpSessions];
 }
 
+export interface EdgeAdaptedLayoutOptions {
+  acpSessions?: readonly AcpSessionCardRecord[];
+  /** Horizontal viewport width in px reserved on the right (e.g. open Agent drawer). */
+  rightReservedWidth?: number;
+}
+
+interface EdgeAdaptedCandidate {
+  id: string;
+  pinned: boolean;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  zIndex: number;
+  chromeHeight: number;
+}
+
 /**
  * Compute a non-destructive viewport-adapted layout when the single window is docked to a
  * vertical (left/right) or horizontal (top/bottom) screen edge drawer.
+ *
+ * Pinned cards are temporarily unpinned (`pinned: false`) and promoted to the start of the
+ * adapted stream so they scroll cleanly without floating over other cards, and visible ACP
+ * session cards are laid out uniformly alongside widget cards.
  */
 export function computeEdgeAdaptedLayout(
   bundles: WidgetBundleDto[],
@@ -249,45 +272,83 @@ export function computeEdgeAdaptedLayout(
   viewportWidth: number,
   viewportHeight: number,
   canvasId = 'default',
+  options?: EdgeAdaptedLayoutOptions,
 ): CanvasLayoutItem[] {
-  const visible = bundles
-    .filter((b): b is WidgetBundleDto & { layout: CanvasLayoutItem } =>
-      Boolean(b.layout && b.layout.visible && !b.layout.pinned),
-    )
-    .slice()
-    .sort((a, b) => {
-      if (edge === 'left' || edge === 'right') {
-        return a.layout.y - b.layout.y || a.layout.x - b.layout.x || a.layout.zIndex - b.layout.zIndex;
-      }
-      return a.layout.x - b.layout.x || a.layout.y - b.layout.y || a.layout.zIndex - b.layout.zIndex;
-    });
+  const candidates: EdgeAdaptedCandidate[] = [];
 
-  if (visible.length === 0) return [];
+  for (const b of bundles) {
+    if (!isLayoutVisibleOnCanvas(b.layout, canvasId)) continue;
+    candidates.push({
+      id: b.package.manifest.id,
+      pinned: Boolean(b.layout.pinned),
+      x: b.layout.x,
+      y: b.layout.y,
+      w: b.layout.w,
+      h: b.layout.h,
+      zIndex: b.layout.zIndex,
+      chromeHeight: totalChromeHeight(computeCardChrome(b.package)),
+    });
+  }
+
+  const acpChromeHeight = totalChromeHeight({
+    headerHeight: WIDGET_HEADER_HEIGHT,
+    actionBarHeight: 0,
+    borderPx: WIDGET_FRAME_BORDER_PX,
+  });
+
+  for (const session of options?.acpSessions ?? []) {
+    if (!session.visible || session.archivedAt != null) continue;
+    if ((session.canvasId || 'default') !== canvasId) continue;
+    candidates.push({
+      id: session.sessionId,
+      pinned: Boolean(session.pinned),
+      x: session.x,
+      y: session.y,
+      w: session.w,
+      h: Math.max(140, session.h),
+      zIndex: session.zIndex,
+      chromeHeight: acpChromeHeight,
+    });
+  }
+
+  if (candidates.length === 0) return [];
+
+  candidates.sort((a, b) => {
+    if (a.pinned !== b.pinned) {
+      return a.pinned ? -1 : 1;
+    }
+    if (edge === 'left' || edge === 'right') {
+      return a.y - b.y || a.x - b.x || a.zIndex - b.zIndex;
+    }
+    return a.x - b.x || a.y - b.y || a.zIndex - b.zIndex;
+  });
 
   const padX = 16;
   const gap = 14;
   const safeW = Math.max(260, Math.round(viewportWidth));
   const safeH = Math.max(200, Math.round(viewportHeight));
+  const rawReserve = options?.rightReservedWidth ?? 0;
+  const safeRightReserve = Number.isFinite(rawReserve) && rawReserve > 0 ? Math.round(rawReserve) : 0;
+  const effectiveW = Math.max(260, safeW - safeRightReserve);
 
   if (edge === 'left' || edge === 'right') {
-    const usableW = Math.max(220, safeW - padX * 2 - WIDGET_FRAME_BORDER_PX);
+    const usableW = Math.max(220, effectiveW - padX * 2 - WIDGET_FRAME_BORDER_PX);
+    const maxPreferredW = Math.max(440, ...candidates.map((c) => c.w));
+    const unifiedW = usableW <= 540 ? usableW : Math.min(usableW, maxPreferredW);
     let curY = 66;
-    return visible.map((b, idx) => {
-      const chromeHeight = totalChromeHeight(computeCardChrome(b.package));
-      const w = usableW <= 540 ? usableW : Math.min(usableW, Math.max(b.layout.w, 440));
-      const h = b.layout.h;
+    return candidates.map((c, idx) => {
       const item: CanvasLayoutItem = {
         canvasId,
-        widgetId: b.package.manifest.id,
+        widgetId: c.id,
         x: padX,
         y: curY,
-        w,
-        h,
+        w: unifiedW,
+        h: c.h,
         visible: true,
         zIndex: idx + 1,
         pinned: false,
       };
-      curY += h + chromeHeight + gap;
+      curY += c.h + c.chromeHeight + gap;
       return item;
     });
   }
@@ -295,15 +356,15 @@ export function computeEdgeAdaptedLayout(
   // Horizontal edge (top / bottom): lay cards out in a single horizontal strip fitted to drawer height
   const topY = 58;
   const bottomReserve = 62;
+  const usableStripW = Math.max(220, effectiveW - padX * 2 - WIDGET_FRAME_BORDER_PX);
   let curX = padX;
-  return visible.map((b, idx) => {
-    const chromeHeight = totalChromeHeight(computeCardChrome(b.package));
-    const maxContentH = Math.max(104, safeH - topY - bottomReserve - chromeHeight);
-    const w = Math.min(b.layout.w, Math.max(220, safeW - padX * 2 - WIDGET_FRAME_BORDER_PX));
-    const h = Math.min(b.layout.h, maxContentH);
+  return candidates.map((c, idx) => {
+    const maxContentH = Math.max(104, safeH - topY - bottomReserve - c.chromeHeight);
+    const w = Math.min(c.w, usableStripW);
+    const h = Math.min(c.h, maxContentH);
     const item: CanvasLayoutItem = {
       canvasId,
-      widgetId: b.package.manifest.id,
+      widgetId: c.id,
       x: curX,
       y: topY,
       w,

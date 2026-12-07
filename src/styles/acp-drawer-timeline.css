@@ -1,0 +1,36 @@
+/* AcpDrawer Timeline Reuse & Collapsible Group Styling (0 FPS idle safe) */
+.acp-drawer .acp-messages-viewport {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.acp-drawer .acp-messages {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-right: 4px;
+  scrollbar-width: thin;
+}
+
+.acp-drawer .acp-msg-user {
+  font-size: var(--ph-text-sm);
+}
+
+.acp-drawer .acp-tool-step-list {
+  max-height: 240px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.acp-drawer .acp-thought-body {
+  max-height: 200px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
