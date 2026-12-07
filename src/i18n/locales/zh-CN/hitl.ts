@@ -16,7 +16,7 @@ export const zhCNHitl: HitlLocaleMessages = {
     filterAll: (count) => `全部 (${count})`,
     emptyTitle: '暂无待确认事项',
     emptyDesc: '外部 AI 助手需要你确认操作或补充信息时，会集中显示在这里，不打扰画布。',
-    emptyTip: '支持来自外部 AI 工具（如 Claude Code、Codex、OpenCode）的交互请求与临时结果卡片。',
+    emptyTip: '支持来自外部 AI 工具（如 Claude Code、Codex、OpenCode、DSH）的交互请求与临时结果卡片。',
     protocolMethodsLabel: '协议方法：',
     kindLabels: {
       confirm: '确认',

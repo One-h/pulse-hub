@@ -62,7 +62,7 @@ describe('L1/L2: com.pulsehub.agent-radar Widget Package, Logic Reduction & Rich
     expect(entry).toBeTruthy();
     expect(manifest.renderer).toBe('schema');
     expect(manifest.sources[0]?.type).toBe('agent_monitor');
-    expect(manifest.sources[0]?.engines).toEqual(['claude', 'codex', 'agy', 'opencode']);
+    expect(manifest.sources[0]?.engines).toEqual(['claude', 'codex', 'agy', 'opencode', 'dsh']);
     expect(manifest.permissions.network).toEqual([]);
     expect(manifest.permissions.commands).toEqual([]);
     expect(viewJs).toContain('return false');

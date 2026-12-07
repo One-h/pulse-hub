@@ -3,6 +3,7 @@ const ENGINE_META = [
   { id: 'codex', name: 'Codex' },
   { id: 'agy', name: 'AGY' },
   { id: 'opencode', name: 'OpenCode' },
+  { id: 'dsh', name: 'DSH' },
 ];
 
 function normalizeEngine(raw) {
@@ -12,6 +13,7 @@ function normalizeEngine(raw) {
   if (s === 'codex' || s === 'codex-cli') return 'codex';
   if (s === 'agy' || s === 'antigravity') return 'agy';
   if (s === 'opencode' || s === 'open-code') return 'opencode';
+  if (s === 'dsh' || s === 'deepseek-harness' || s === 'dsh-cli') return 'dsh';
   return null;
 }
 
@@ -246,6 +248,23 @@ export function onEvent(event, state, config, meta = {}) {
       lastUpdated: Math.max(eng.lastUpdated, extra.lastUpdated),
     };
   });
+  for (const engId of Object.keys(overlayByEngine)) {
+    if (!engines.some((eng) => eng.id === engId)) {
+      const extra = overlayByEngine[engId];
+      const status = extra.waiting > 0 ? 'waiting' : extra.running > 0 ? 'running' : 'idle';
+      engines.push({
+        id: engId,
+        name: engineDisplayName(engId),
+        installed: true,
+        running: extra.running,
+        waiting: extra.waiting,
+        activeProcesses: 0,
+        status,
+        source: 'push',
+        lastUpdated: extra.lastUpdated,
+      });
+    }
+  }
 
   const mergedWaitingMap = {};
   for (let i = 0; i < baseWaiting.length; i++) {
@@ -383,7 +402,7 @@ export function onEvent(event, state, config, meta = {}) {
   const hookGuideMd = isZh
     ? [
         '### Push Hook 实时接入',
-        '在 Claude Code (`Stop` / `Notification`)、Codex notify 或 OpenCode 插件中推送状态，可获得即时等待回复提醒：',
+        '在 Claude Code (`Stop` / `Notification`)、Codex notify、OpenCode 或 DSH 钩子中推送状态，可获得即时等待回复提醒：',
         '- **接口**：`POST http://127.0.0.1:4820/api/v1/push/agent.tasks.push`',
         '- **鉴权**：`Authorization: Bearer <local_token>`',
         '```json',
@@ -398,7 +417,7 @@ export function onEvent(event, state, config, meta = {}) {
       ].join('\n')
     : [
         '### Live Push Hook Integration',
-        'Push status updates from Claude Code (`Stop` / `Notification`), Codex notify, or OpenCode plugins for instant waiting alerts:',
+        'Push status updates from Claude Code (`Stop` / `Notification`), Codex notify, OpenCode, or DSH hooks for instant waiting alerts:',
         '- **Endpoint**: `POST http://127.0.0.1:4820/api/v1/push/agent.tasks.push`',
         '- **Auth**: `Authorization: Bearer <local_token>`',
         '```json',
@@ -423,7 +442,7 @@ export function onEvent(event, state, config, meta = {}) {
 
   return {
     title: isZh ? '本地 AI Agent 任务雷达' : 'Local AI Agent Monitor',
-    subtitle: 'Claude Code · Codex · AGY · OpenCode',
+    subtitle: 'Claude Code · Codex · AGY · OpenCode · DSH',
     badge,
     badgeTone,
     footer: (isZh ? '更新于 ' : 'Updated ') + formatClock(nowMs),

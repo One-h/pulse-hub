@@ -14,7 +14,7 @@
       "intervalSec": 3,
       "intervalMs": 3000,
       "topic": "agent.tasks.status",
-      "engines": ["claude", "codex", "agy", "opencode"],
+      "engines": ["claude", "codex", "agy", "opencode", "dsh"],
       "staleTtlSec": 300,
       "priority": "high"
     }
@@ -47,7 +47,7 @@
   "i18n": {
     "zh-CN": {
       "name": "本地 AI Agent 任务雷达",
-      "description": "只读查看 Claude Code、Codex、AGY 与 OpenCode 的执行中与待回复任务数，即时汇聚最新进展。",
+      "description": "只读查看 Claude Code、Codex、AGY、OpenCode 与 DSH 的执行中与待回复任务数，即时汇聚最新进展。",
       "configSchema": {
         "showAllEngines": { "label": "显示未安装引擎" },
         "staleTtlSec": { "label": "实时状态有效时长 (秒)" },
@@ -58,7 +58,7 @@
     },
     "en-US": {
       "name": "Local AI Agent Monitor",
-      "description": "Read-only radar monitoring running and waiting tasks across Claude Code, Codex, AGY, and OpenCode with instant updates.",
+      "description": "Read-only radar monitoring running and waiting tasks across Claude Code, Codex, AGY, OpenCode, and DSH with instant updates.",
       "configSchema": {
         "showAllEngines": { "label": "Show Uninstalled Engines" },
         "staleTtlSec": { "label": "Live Status TTL (sec)" },

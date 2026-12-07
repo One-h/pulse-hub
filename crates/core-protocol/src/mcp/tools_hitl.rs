@@ -95,7 +95,7 @@ impl McpServer {
                 "required": ["title"],
                 "properties": {
                     "title": { "type": "string", "description": "Concise card title explaining the requested decision or input." },
-                    "sourceAgent": { "type": "string", "default": "external-agent", "description": "Originating agent name (e.g. 'claude-code', 'codex', 'agy', 'opencode')." },
+                    "sourceAgent": { "type": "string", "default": "external-agent", "description": "Originating agent name (e.g. 'claude-code', 'codex', 'agy', 'opencode', 'dsh')." },
                     "urgency": { "type": "string", "enum": ["silent", "normal", "attention"], "default": "normal", "description": "Attention level; 'attention' auto-reveals the inbox tray with a gentle pulse." },
                     "timeoutSec": { "type": "number", "default": 300, "minimum": 0.05, "maximum": 86400, "description": "Seconds to wait before returning { status: 'timeout' }." },
                     "body": {
@@ -118,7 +118,7 @@ impl McpServer {
                 "properties": {
                     "cardId": { "type": "string", "description": "Stable card identifier for idempotent create/update (auto-generated if omitted)." },
                     "title": { "type": "string", "description": "Card title." },
-                    "sourceAgent": { "type": "string", "default": "external-agent", "description": "Originating agent name (e.g. 'claude-code', 'codex', 'agy', 'opencode')." },
+                    "sourceAgent": { "type": "string", "default": "external-agent", "description": "Originating agent name (e.g. 'claude-code', 'codex', 'agy', 'opencode', 'dsh')." },
                     "status": { "type": "string", "enum": ["running", "success", "warning", "error"], "default": "running" },
                     "urgency": { "type": "string", "enum": ["silent", "normal", "attention"], "default": "normal" },
                     "dismissible": { "type": "boolean", "default": true, "description": "Whether the user can manually dismiss this card." },

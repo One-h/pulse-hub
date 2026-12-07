@@ -94,6 +94,7 @@ pub fn normalize_engine_id(raw: &str) -> Option<&'static str> {
         "codex" | "codex-cli" | "codex-acp" => Some("codex"),
         "agy" | "antigravity" => Some("agy"),
         "opencode" | "open-code" | "opencode-cli" => Some("opencode"),
+        "dsh" | "deepseek-harness" | "dsh-cli" => Some("dsh"),
         _ => None,
     }
 }
@@ -104,6 +105,7 @@ pub fn engine_display_name(engine: &str) -> &'static str {
         "codex" => "Codex",
         "agy" => "AGY",
         "opencode" => "OpenCode",
+        "dsh" => "DSH",
         _ => "Unknown",
     }
 }
@@ -358,6 +360,7 @@ pub struct ProbeRoots {
     pub codex_dir: Option<PathBuf>,
     pub agy_dir: Option<PathBuf>,
     pub opencode_data_dir: Option<PathBuf>,
+    pub dsh_dir: Option<PathBuf>,
     pub installed_engines: HashMap<String, bool>,
 }
 
@@ -368,6 +371,7 @@ impl ProbeRoots {
             codex_dir: None,
             agy_dir: None,
             opencode_data_dir: None,
+            dsh_dir: None,
             installed_engines: HashMap::new(),
         }
     }
@@ -385,6 +389,7 @@ impl ProbeRoots {
             home.as_ref()
                 .map(|h| h.join(".local").join("share").join("opencode"))
         });
+        let dsh_dir = home.as_ref().map(|h| h.join(".dsh"));
 
         let bin_dirs = collect_standard_bin_dirs(home.as_deref());
         let mut installed = HashMap::new();
@@ -402,17 +407,21 @@ impl ProbeRoots {
         let opencode_installed = has_binary_in_dirs(&bin_dirs, &["opencode", "opencode-cli"])
             || opencode_data_dir.as_ref().is_some_and(|p| p.is_dir())
             || has_macos_app("OpenCode.app");
+        let dsh_installed = has_binary_in_dirs(&bin_dirs, &["dsh", "dsh-cli"])
+            || dsh_dir.as_ref().is_some_and(|p| p.is_dir());
 
         installed.insert("claude".into(), claude_installed);
         installed.insert("codex".into(), codex_installed);
         installed.insert("agy".into(), agy_installed);
         installed.insert("opencode".into(), opencode_installed);
+        installed.insert("dsh".into(), dsh_installed);
 
         Self {
             claude_dir,
             codex_dir,
             agy_dir,
             opencode_data_dir,
+            dsh_dir,
             installed_engines: installed,
         }
     }
@@ -577,6 +586,10 @@ pub fn classify_process(
         return Some("opencode");
     }
 
+    if matches!(base, "dsh" | "dsh-cli") || matches!(short_name, "dsh" | "dsh-cli") {
+        return Some("dsh");
+    }
+
     if matches!(base, "agy" | "antigravity" | "language_server")
         || matches!(short_name, "agy" | "antigravity")
         || (exe_str.contains("antigravity") && base == "electron")
@@ -596,6 +609,20 @@ pub fn classify_process(
         }
         if cmd_joined.contains("opencode") && !cmd_joined.contains("opencode-pty") {
             return Some("opencode");
+        }
+        if cmd_joined.contains("@deepseek-ai/dsh")
+            || cmd_joined.contains("deepseek-harness")
+            || cmd_joined.split_whitespace().any(|tok| {
+                let cleaned = strip_exe_suffix(tok);
+                cleaned == "dsh"
+                    || cleaned == "dsh-cli"
+                    || cleaned.ends_with("/dsh")
+                    || cleaned.ends_with("\\dsh")
+                    || cleaned.ends_with("/dsh-cli")
+                    || cleaned.ends_with("\\dsh-cli")
+            })
+        {
+            return Some("dsh");
         }
     }
 
@@ -1506,11 +1533,13 @@ mod tests {
             codex_dir: Some(codex_dir),
             agy_dir: Some(agy_dir),
             opencode_data_dir: Some(opencode_dir),
+            dsh_dir: None,
             installed_engines: HashMap::from([
                 ("claude".into(), true),
                 ("codex".into(), true),
                 ("agy".into(), true),
                 ("opencode".into(), true),
+                ("dsh".into(), false),
             ]),
         };
 

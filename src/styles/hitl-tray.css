@@ -265,6 +265,12 @@
   color: var(--ph-text-primary);
 }
 
+.hitl-agent-dsh {
+  border-color: color-mix(in srgb, #4d6bfe 46%, transparent);
+  background: color-mix(in srgb, #4d6bfe 15%, transparent);
+  color: color-mix(in srgb, #4d6bfe 82%, var(--ph-text-primary));
+}
+
 .hitl-kind-pill,
 .hitl-status-pill {
   display: inline-flex;

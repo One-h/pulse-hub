@@ -12,8 +12,10 @@ use super::types::{
     AcpAgentConfig, AcpClientOptions, AcpError, AcpEvent, AcpModelSetResult,
     AcpSessionCapabilitiesSnapshot,
 };
+use core_bus::LocalCommandEnv;
 use serde_json::{json, Value};
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
@@ -41,6 +43,7 @@ pub struct AcpClient {
     next_id: AtomicU64,
     session_id: StdMutex<Option<String>>,
     supports_load_session: AtomicBool,
+    supports_resume_session: AtomicBool,
     model: Arc<StdMutex<Option<String>>>,
 }
 
@@ -82,6 +85,9 @@ impl AcpClient {
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .kill_on_drop(true);
+        if let Some(path_env) = build_acp_child_path_env(&resolved_cmd) {
+            cmd.env("PATH", path_env);
+        }
 
         let mut child = cmd
             .spawn()
@@ -509,6 +515,7 @@ impl AcpClient {
             next_id: AtomicU64::new(1),
             session_id: StdMutex::new(None),
             supports_load_session: AtomicBool::new(false),
+            supports_resume_session: AtomicBool::new(false),
             model,
         })
     }
@@ -557,6 +564,11 @@ impl AcpClient {
             .unwrap_or(false);
         self.supports_load_session
             .store(supports_load, Ordering::SeqCst);
+        let supports_resume = result
+            .pointer("/agentCapabilities/sessionCapabilities/resume")
+            .is_some_and(|v| !v.is_null() && v.as_bool() != Some(false));
+        self.supports_resume_session
+            .store(supports_resume, Ordering::SeqCst);
         if let Some(detected_model) = extract_model_from_value(&result) {
             if let Ok(mut guard) = self.model.lock() {
                 *guard = Some(detected_model);
@@ -567,6 +579,10 @@ impl AcpClient {
 
     pub fn supports_load_session(&self) -> bool {
         self.supports_load_session.load(Ordering::SeqCst)
+    }
+
+    pub fn supports_resume_session(&self) -> bool {
+        self.supports_resume_session.load(Ordering::SeqCst)
     }
 
     pub fn set_suppress_replay_updates(&self, suppress: bool) {
@@ -692,6 +708,26 @@ impl AcpClient {
             obj.insert("sessionId".into(), json!(remote_session_id));
         }
         let result = self.call("session/load", params).await?;
+        let sid = result
+            .get("sessionId")
+            .and_then(Value::as_str)
+            .unwrap_or(remote_session_id)
+            .to_string();
+        Ok(self.record_session_response(&sid, &result))
+    }
+
+    pub async fn resume_session(
+        &mut self,
+        remote_session_id: &str,
+        cwd: &str,
+        mcp_url: &str,
+        mcp_token: &str,
+    ) -> Result<AcpSessionCapabilitiesSnapshot, AcpError> {
+        let mut params = Self::build_session_new_params(cwd, mcp_url, mcp_token);
+        if let Some(obj) = params.as_object_mut() {
+            obj.insert("sessionId".into(), json!(remote_session_id));
+        }
+        let result = self.call("session/resume", params).await?;
         let sid = result
             .get("sessionId")
             .and_then(Value::as_str)
@@ -1079,5 +1115,27 @@ impl AcpClient {
     /// Gracefully terminate external ACP agent subprocess so idle footprint returns to 0 MB.
     pub async fn shutdown(self) -> Result<(), AcpError> {
         self.shutdown_ref().await
+    }
+}
+
+/// Build an enriched `PATH` for spawned ACP subprocesses, prioritizing the resolved binary's
+/// own directory so `#!/usr/bin/env node` shims (such as nvm-installed `dsh` or ACP adapters)
+/// always resolve their sibling runtime even when launched from a minimal macOS/Windows GUI `PATH`.
+fn build_acp_child_path_env(resolved_cmd: &str) -> Option<std::ffi::OsString> {
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    if let Some(parent) = Path::new(resolved_cmd).parent() {
+        if parent.is_absolute() && !parent.as_os_str().is_empty() {
+            dirs.push(parent.to_path_buf());
+        }
+    }
+    for dir in LocalCommandEnv::from_system().search_dirs() {
+        if !dirs.iter().any(|existing| existing == &dir) {
+            dirs.push(dir);
+        }
+    }
+    if dirs.is_empty() {
+        None
+    } else {
+        std::env::join_paths(dirs).ok()
     }
 }

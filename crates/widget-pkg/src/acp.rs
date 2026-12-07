@@ -565,6 +565,7 @@ pub fn acp_engine_display_label(engine: &str) -> &'static str {
         "codex" | "codex-cli" | "codex-acp" => "Codex",
         "agy" | "antigravity" => "AGY",
         "opencode" | "open-code" | "opencode-cli" => "OpenCode",
+        "dsh" | "deepseek-harness" | "dsh-cli" => "DSH",
         _ => "Agent",
     }
 }

@@ -68,6 +68,7 @@ impl AcpSessionPool {
                 .any(|item| !matches!(item, AcpTimelineItem::User { .. }));
         let mut used_load = false;
         let snap = if let Some(ref rid) = existing_remote {
+            let mut restored: Option<crate::acp::AcpSessionCapabilitiesSnapshot> = None;
             if client.supports_load_session() {
                 client.set_suppress_replay_updates(has_timeline);
                 let loaded = client
@@ -77,24 +78,46 @@ impl AcpSessionPool {
                 match loaded {
                     Ok(s) => {
                         used_load = true;
-                        s
+                        restored = Some(s);
                     }
                     Err(err) => {
                         debug!(
                             session_id = %session.session_id,
                             remote_session_id = %rid,
                             error = %err,
-                            "session/load unavailable or rejected; starting fresh remote session with context"
+                            "session/load unavailable or rejected"
                         );
-                        client
-                            .start_session_with_snapshot(&cwd, &self.mcp_url, &self.mcp_token)
-                            .await?
                     }
                 }
-            } else {
-                client
-                    .start_session_with_snapshot(&cwd, &self.mcp_url, &self.mcp_token)
-                    .await?
+            }
+            if restored.is_none() && client.supports_resume_session() {
+                client.set_suppress_replay_updates(has_timeline);
+                let resumed = client
+                    .resume_session(rid, &cwd, &self.mcp_url, &self.mcp_token)
+                    .await;
+                client.set_suppress_replay_updates(false);
+                match resumed {
+                    Ok(s) => {
+                        used_load = true;
+                        restored = Some(s);
+                    }
+                    Err(err) => {
+                        debug!(
+                            session_id = %session.session_id,
+                            remote_session_id = %rid,
+                            error = %err,
+                            "session/resume unavailable or rejected; starting fresh remote session with context"
+                        );
+                    }
+                }
+            }
+            match restored {
+                Some(s) => s,
+                None => {
+                    client
+                        .start_session_with_snapshot(&cwd, &self.mcp_url, &self.mcp_token)
+                        .await?
+                }
             }
         } else {
             client

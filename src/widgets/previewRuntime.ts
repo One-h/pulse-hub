@@ -566,7 +566,7 @@ export function buildSampleEventsForWidget(
             totalRunning: pt.claudeR + pt.codexR + pt.agyR,
             totalWaiting: pt.claudeW + pt.codexW,
             activeEngines: pt.agyR > 0 ? 3 : 2,
-            installedEngines: 4,
+            installedEngines: 5,
             engines: [
               {
                 id: 'claude',
@@ -612,6 +612,17 @@ export function buildSampleEventsForWidget(
                 source: 'none',
                 lastUpdated: ts - pt.offsetMs,
               },
+              {
+                id: 'dsh',
+                name: 'DSH',
+                installed: true,
+                running: 0,
+                waiting: 0,
+                activeProcesses: 0,
+                status: 'idle',
+                source: 'none',
+                lastUpdated: ts - pt.offsetMs,
+              },
             ],
             waitingItems: [],
             updatedAt: ts - pt.offsetMs,
@@ -625,7 +636,7 @@ export function buildSampleEventsForWidget(
             totalRunning: 3,
             totalWaiting: 2,
             activeEngines: 4,
-            installedEngines: 4,
+            installedEngines: 5,
             engines: [
               {
                 id: 'claude',
@@ -670,6 +681,17 @@ export function buildSampleEventsForWidget(
                 status: 'detected',
                 source: 'process_only',
                 lastUpdated: ts - 3000,
+              },
+              {
+                id: 'dsh',
+                name: 'DSH',
+                installed: true,
+                running: 0,
+                waiting: 0,
+                activeProcesses: 0,
+                status: 'idle',
+                source: 'none',
+                lastUpdated: ts - 2500,
               },
             ],
             waitingItems: [
