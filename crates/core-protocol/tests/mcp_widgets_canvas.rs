@@ -798,6 +798,9 @@ async fn mcp_tools_list_uses_canonical_underscore_names_and_valid_schemas() {
         "acp_spawn",
         "acp_send",
         "acp_cancel",
+        "rule_list",
+        "rule_upsert",
+        "rule_delete",
     ];
 
     let actual_names: Vec<&str> = tools
