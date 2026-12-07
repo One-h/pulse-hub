@@ -136,6 +136,7 @@ export const enUSToasts: ToastsLocaleMessages = {
       'Live thinking intensity switching is unavailable for this assistant',
     acpBrowsePreviewUnsupported:
       'Enter a folder path directly in browser preview, or use the desktop app for the native folder picker',
+    acpAttachmentFailed: 'Failed to add attachment',
     cardAiCompleted: (label) => `"${label}" completed and applied to card`,
     cardAiFailed: (label) => `"${label}" failed`,
     cardAiCancelled: (label) => `Cancelled "${label}"`,

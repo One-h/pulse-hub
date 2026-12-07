@@ -9,7 +9,8 @@ use tokio::sync::{oneshot, Mutex, Notify};
 use tokio::task::JoinHandle;
 use widget_pkg::{
     acp_permission_mode_is_interactive, derive_default_acp_title, AcpDispatchSource,
-    AcpModelOption, AcpPermissionMode, AcpSessionStatus, AcpThoughtLevelOption, AcpTimelineItem,
+    AcpModelOption, AcpPermissionMode, AcpPromptAttachment, AcpPromptCapabilities,
+    AcpSessionStatus, AcpThoughtLevelOption, AcpTimelineItem,
 };
 
 pub(super) struct QueuedTurnEntry {
@@ -17,6 +18,7 @@ pub(super) struct QueuedTurnEntry {
     pub(super) wire_text: String,
     pub(super) display_text: String,
     pub(super) source: Option<AcpDispatchSource>,
+    pub(super) attachments: Vec<AcpPromptAttachment>,
 }
 
 impl QueuedTurnEntry {
@@ -25,6 +27,7 @@ impl QueuedTurnEntry {
             id: self.id.clone(),
             text: self.display_text.clone(),
             source: self.source.clone(),
+            attachments: self.attachments.clone(),
         }
     }
 }
@@ -63,6 +66,7 @@ pub(super) struct ManagedAcpSession {
     pub(super) available_thought_levels: StdMutex<Vec<AcpThoughtLevelOption>>,
     pub(super) thought_level_switch_supported: StdMutex<Option<bool>>,
     pub(super) remote_session_id: StdMutex<Option<String>>,
+    pub(super) prompt_capabilities: StdMutex<Option<AcpPromptCapabilities>>,
     pub(super) timeline: StdMutex<Vec<AcpTimelineItem>>,
     pub(super) parent_session_id: StdMutex<Option<String>>,
     pub(super) last_sent_canvas_id: StdMutex<Option<String>>,
@@ -111,6 +115,7 @@ impl ManagedAcpSession {
             available_thought_levels: rec.available_thought_levels,
             thought_level_switch_supported: Some(rec.thought_level_switch_supported),
             remote_session_id: rec.remote_session_id,
+            prompt_capabilities: rec.prompt_capabilities,
             timeline: rec.timeline,
             parent_session_id: rec.parent_session_id,
         };
@@ -163,6 +168,7 @@ impl ManagedAcpSession {
             available_thought_levels: StdMutex::new(spec.available_thought_levels),
             thought_level_switch_supported: StdMutex::new(spec.thought_level_switch_supported),
             remote_session_id: StdMutex::new(spec.remote_session_id),
+            prompt_capabilities: StdMutex::new(spec.prompt_capabilities),
             timeline: StdMutex::new(spec.timeline),
             parent_session_id: StdMutex::new(spec.parent_session_id),
             last_sent_canvas_id: StdMutex::new(None),
@@ -255,6 +261,10 @@ impl ManagedAcpSession {
 
     pub(super) fn current_remote_session_id(&self) -> Option<String> {
         self.remote_session_id.lock().ok().and_then(|g| g.clone())
+    }
+
+    pub(super) fn current_prompt_capabilities(&self) -> Option<AcpPromptCapabilities> {
+        self.prompt_capabilities.lock().ok().and_then(|g| g.clone())
     }
 
     pub(super) fn timeline_snapshot(&self) -> Vec<AcpTimelineItem> {
@@ -389,6 +399,11 @@ impl ManagedAcpSession {
                 *g = spec.remote_session_id.clone();
             }
         }
+        if spec.prompt_capabilities.is_some() {
+            if let Ok(mut g) = self.prompt_capabilities.lock() {
+                *g = spec.prompt_capabilities.clone();
+            }
+        }
         if !spec.timeline.is_empty() {
             if let Ok(mut g) = self.timeline.lock() {
                 *g = spec.timeline.clone();
@@ -418,6 +433,7 @@ impl ManagedAcpSession {
             thought_level_switch_supported,
             permission_mode: self.current_permission_mode(),
             remote_session_id: self.current_remote_session_id(),
+            prompt_capabilities: self.current_prompt_capabilities(),
         }
     }
 }

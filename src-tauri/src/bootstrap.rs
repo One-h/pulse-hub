@@ -149,8 +149,10 @@ pub fn init_app_context() -> AppContext {
     let data_dir = resolve_app_data_dir();
     let widgets_dir = data_dir.join("widgets");
     let export_dir = data_dir.join("exports");
+    let acp_attachments_dir = data_dir.join("acp-attachments");
     let _ = std::fs::create_dir_all(&widgets_dir);
     let _ = std::fs::create_dir_all(&export_dir);
+    let _ = std::fs::create_dir_all(&acp_attachments_dir);
 
     let db_path = data_dir.join("pulse-hub.sqlite");
     let master_key_path = data_dir.join(".master.key");
@@ -288,6 +290,7 @@ pub fn init_app_context() -> AppContext {
         },
         widgets_dir,
         export_dir,
+        acp_attachments_dir,
         quitting: Arc::new(AtomicBool::new(false)),
         window_focused: Arc::new(AtomicBool::new(true)),
         hotkey_recording_mode: Arc::new(AtomicBool::new(false)),

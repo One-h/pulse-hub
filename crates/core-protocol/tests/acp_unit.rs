@@ -61,6 +61,7 @@ fn restores_context_prompt_from_timeline() {
         AcpTimelineItem::User {
             id: "1".into(),
             text: "Find bugs in parser".into(),
+            attachments: Vec::new(),
             ts: 1,
         },
         AcpTimelineItem::Assistant {

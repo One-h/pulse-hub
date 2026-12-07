@@ -222,6 +222,7 @@ impl AcpSessionPool {
                         session_id: None,
                         label: None,
                     }),
+                    Vec::new(),
                 );
                 Self::sync_status(
                     &self.bus,
@@ -237,7 +238,8 @@ impl AcpSessionPool {
                 let pool = self.clone();
                 let sess_clone = session.clone();
                 tokio::spawn(async move {
-                    pool.run_turn_loop(sess_clone, resume_prompt).await;
+                    pool.run_turn_loop(sess_clone, resume_prompt, Vec::new())
+                        .await;
                 });
 
                 started_count += 1;

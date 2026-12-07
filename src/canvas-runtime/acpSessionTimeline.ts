@@ -7,6 +7,8 @@ import type {
   AcpPermissionDecision,
   AcpPermissionMode,
   AcpPermissionOption,
+  AcpPromptAttachment,
+  AcpPromptCapabilities,
   AcpReadResult,
   AcpReadTimelineMessage,
   AcpSessionCardRecord,
@@ -324,6 +326,7 @@ export interface AcpQueuedPromptItem {
   id: string;
   text: string;
   source?: AcpDispatchSource | null;
+  attachments?: AcpPromptAttachment[];
 }
 
 export type AcpTimelineSnapshotItem =
@@ -333,6 +336,7 @@ export type AcpTimelineSnapshotItem =
       promptId?: string | null;
       text: string;
       source?: AcpDispatchSource | null;
+      attachments?: AcpPromptAttachment[];
       ts: number;
     }
   | { id: string; kind: 'thought'; text: string; ts: number }
@@ -403,6 +407,7 @@ export type AcpStreamEventPayload = {
       source?: AcpDispatchSource | null;
       sourceLabel?: string | null;
       source_label?: string | null;
+      attachments?: AcpPromptAttachment[];
     }
   | { kind: 'queueUpdated'; queuedPrompts: AcpQueuedPromptItem[] }
   | { kind: 'textChunk'; text: string }
@@ -447,6 +452,7 @@ export type AcpStreamEventPayload = {
       thoughtLevelSwitchSupported?: boolean;
       permissionMode?: AcpPermissionMode;
       modeId?: string;
+      promptCapabilities?: AcpPromptCapabilities | null;
     }
   | { kind: 'statusChanged'; status: AcpSessionStatus; message?: string | null }
   | { kind: 'error'; message: string }
@@ -460,6 +466,7 @@ export type AcpTimelineItem =
       text: string;
       source?: AcpDispatchSource | null;
       sourceLabel?: string;
+      attachments?: AcpPromptAttachment[];
       ts: number;
     }
   | { id: string; kind: 'thought'; text: string; ts: number }
@@ -507,6 +514,7 @@ export interface AcpSessionRuntimeState {
   items: AcpTimelineItem[];
   queuedPrompts: string[];
   queuedPromptSources?: Array<AcpDispatchSource | null>;
+  queuedPromptAttachments?: Array<AcpPromptAttachment[] | null>;
   hydratedSeq?: number;
   nextSeq: number;
 }
@@ -602,15 +610,17 @@ export function appendUserPrompt(
         promptId?: string;
         source?: AcpDispatchSource | null;
         sourceLabel?: string | null;
+        attachments?: AcpPromptAttachment[];
         keepStatus?: boolean;
       },
 ): AcpSessionRuntimeState {
   const clean = text.trim();
-  if (!clean) return prev;
   const opts =
     typeof optionsOrLabel === 'string'
       ? { sourceLabel: optionsOrLabel }
       : (optionsOrLabel ?? {});
+  const attachments = opts.attachments && opts.attachments.length > 0 ? opts.attachments : undefined;
+  if (!clean && !attachments) return prev;
   if (
     opts.promptId &&
     prev.items.some((item) => item.kind === 'user' && item.promptId === opts.promptId)
@@ -633,6 +643,7 @@ export function appendUserPrompt(
         text: clean,
         ...(opts.source ? { source: opts.source } : {}),
         ...(cleanSourceLabel ? { sourceLabel: cleanSourceLabel } : {}),
+        ...(attachments ? { attachments } : {}),
         ts,
       },
     ],
@@ -643,17 +654,24 @@ export function enqueuePrompt(
   prev: AcpSessionRuntimeState,
   text: string,
   source: AcpDispatchSource | null = null,
+  attachments?: AcpPromptAttachment[],
 ): AcpSessionRuntimeState {
   const clean = text.trim();
-  if (!clean) return prev;
+  const validAttachments = attachments && attachments.length > 0 ? attachments : null;
+  if (!clean && !validAttachments) return prev;
   const nextSources = [
     ...(prev.queuedPromptSources ?? prev.queuedPrompts.map(() => null)),
     source,
+  ];
+  const nextAttachments = [
+    ...(prev.queuedPromptAttachments ?? prev.queuedPrompts.map(() => null)),
+    validAttachments,
   ];
   return {
     ...prev,
     queuedPrompts: [...prev.queuedPrompts, clean],
     ...(nextSources.some(Boolean) ? { queuedPromptSources: nextSources } : {}),
+    ...(nextAttachments.some(Boolean) ? { queuedPromptAttachments: nextAttachments } : {}),
   };
 }
 
@@ -666,12 +684,18 @@ export function dequeuePromptAt(
   const nextSources = prev.queuedPromptSources
     ? prev.queuedPromptSources.filter((_, i) => i !== index)
     : undefined;
+  const nextAttachments = prev.queuedPromptAttachments
+    ? prev.queuedPromptAttachments.filter((_, i) => i !== index)
+    : undefined;
   return {
     ...prev,
     queuedPrompts: nextPrompts,
     ...(nextSources && nextSources.some(Boolean)
       ? { queuedPromptSources: nextSources }
       : { queuedPromptSources: undefined }),
+    ...(nextAttachments && nextAttachments.some(Boolean)
+      ? { queuedPromptAttachments: nextAttachments }
+      : { queuedPromptAttachments: undefined }),
   };
 }
 
@@ -688,6 +712,9 @@ export function hydrateRuntimeFromSnapshot(
           ...(item.promptId ? { promptId: item.promptId } : {}),
           text: item.text,
           ...(item.source ? { source: item.source } : {}),
+          ...(item.attachments && item.attachments.length > 0
+            ? { attachments: item.attachments }
+            : {}),
           ts: item.ts,
         };
       case 'thought':
@@ -732,12 +759,16 @@ export function hydrateRuntimeFromSnapshot(
   });
   const queuedPrompts = snapshot.queuedPrompts.map((q) => q.text);
   const queuedSources = snapshot.queuedPrompts.map((q) => q.source ?? null);
+  const queuedAttachments = snapshot.queuedPrompts.map((q) =>
+    q.attachments && q.attachments.length > 0 ? q.attachments : null,
+  );
   return {
     status: snapshot.status,
     lastError: snapshot.lastError ?? null,
     items,
     queuedPrompts,
     ...(queuedSources.some(Boolean) ? { queuedPromptSources: queuedSources } : {}),
+    ...(queuedAttachments.some(Boolean) ? { queuedPromptAttachments: queuedAttachments } : {}),
     hydratedSeq: snapshot.lastSeq,
     nextSeq: items.length + 1,
   };
@@ -760,16 +791,21 @@ export function reduceAcpEvent(
         promptId: ev.promptId,
         source: ev.source ?? null,
         sourceLabel,
+        attachments: ev.attachments,
       });
     }
 
     case 'queueUpdated': {
       const nextPrompts = ev.queuedPrompts.map((q) => q.text);
       const nextSources = ev.queuedPrompts.map((q) => q.source ?? null);
+      const nextAttachments = ev.queuedPrompts.map((q) =>
+        q.attachments && q.attachments.length > 0 ? q.attachments : null,
+      );
       return {
         ...prev,
         queuedPrompts: nextPrompts,
         queuedPromptSources: nextSources.some(Boolean) ? nextSources : undefined,
+        queuedPromptAttachments: nextAttachments.some(Boolean) ? nextAttachments : undefined,
       };
     }
 

@@ -212,7 +212,9 @@ export const AppModals: React.FC<AppModalsProps> = ({
         childCount={focusAcpChildCount}
         onFocusParentSession={(info) => void onFocusParentAcpSession(info)}
         onClose={() => acpSessions.setFocusSessionId(null)}
-        onSendPrompt={(sid, text) => void acpSessions.sendPrompt(sid, text)}
+        onSendPrompt={(sid, text, attachments) =>
+          void acpSessions.sendPrompt(sid, text, attachments ? { attachments } : undefined)
+        }
         onCancelTurn={(sid) => void acpSessions.cancelTurn(sid)}
         onRespondPermission={(sid, reqId, decision) =>
           void acpSessions.respondPermission(sid, reqId, decision)

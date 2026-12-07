@@ -6,6 +6,12 @@ use serde::{Deserialize, Serialize};
 pub const DEFAULT_ACP_CARD_WIDTH: u32 = 360;
 pub const DEFAULT_ACP_CARD_HEIGHT: u32 = 440;
 pub const MAX_RECENT_ACP_CWDS: usize = 15;
+pub const ACP_MAX_ATTACHMENTS_PER_PROMPT: usize = 8;
+pub const ACP_MAX_IMAGE_ATTACHMENT_BYTES: u64 = 10 * 1024 * 1024;
+pub const ACP_MAX_FILE_ATTACHMENT_BYTES: u64 = 20 * 1024 * 1024;
+pub const ACP_MAX_INLINE_TEXT_FILE_BYTES: u64 = 256 * 1024;
+pub const ACP_SAFE_IMAGE_MIME_TYPES: &[&str] =
+    &["image/png", "image/jpeg", "image/webp", "image/gif"];
 
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -152,12 +158,181 @@ pub struct AcpThoughtLevelSetResult {
     pub message: Option<String>,
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpPromptCapabilities {
+    #[serde(default)]
+    pub image: bool,
+    #[serde(default)]
+    pub audio: bool,
+    #[serde(default)]
+    pub embedded_context: bool,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum AcpAttachmentKind {
+    Image,
+    File,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpPromptAttachment {
+    pub id: String,
+    pub kind: AcpAttachmentKind,
+    pub name: String,
+    pub mime_type: String,
+    pub size_bytes: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<u32>,
+}
+
+/// Returns whether a MIME type is a safe raster image format allowed for thumbnail rendering
+/// and ACP image content blocks (strictly excludes SVG/HTML to prevent XSS).
+pub fn is_safe_raster_image_mime(mime: &str) -> bool {
+    let normalized = mime
+        .split(';')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
+    ACP_SAFE_IMAGE_MIME_TYPES.contains(&normalized.as_str())
+}
+
+/// Returns whether a MIME type or filename corresponds to SVG or HTML content that must never
+/// be rendered as an `<img>` thumbnail or classified as a safe raster image.
+pub fn is_dangerous_image_type(mime: &str, name: &str) -> bool {
+    let norm_mime = mime
+        .split(';')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
+    if matches!(
+        norm_mime.as_str(),
+        "image/svg+xml" | "text/html" | "application/xhtml+xml"
+    ) {
+        return true;
+    }
+    let lower_name = name.trim().to_ascii_lowercase();
+    lower_name.ends_with(".svg")
+        || lower_name.ends_with(".svgz")
+        || lower_name.ends_with(".html")
+        || lower_name.ends_with(".htm")
+        || lower_name.ends_with(".xhtml")
+}
+
+/// Infer a canonical MIME type from a filename extension.
+pub fn infer_attachment_mime_from_name(name: &str) -> String {
+    let ext = name
+        .rsplit('.')
+        .next()
+        .filter(|e| e.len() < name.len())
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_default();
+    match ext.as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "webp" => "image/webp",
+        "gif" => "image/gif",
+        "svg" | "svgz" => "image/svg+xml",
+        "html" | "htm" => "text/html",
+        "pdf" => "application/pdf",
+        "json" => "application/json",
+        "md" | "markdown" => "text/markdown",
+        "txt" | "log" | "env" | "gitignore" => "text/plain",
+        "csv" => "text/csv",
+        "xml" => "application/xml",
+        "yaml" | "yml" => "text/yaml",
+        "toml" => "text/plain",
+        "ts" | "tsx" => "text/typescript",
+        "js" | "jsx" | "mjs" | "cjs" => "text/javascript",
+        "css" => "text/css",
+        "rs" | "py" | "go" | "java" | "kt" | "swift" | "c" | "cc" | "cpp" | "h" | "hpp" | "sh"
+        | "zsh" | "bash" | "sql" => "text/plain",
+        "zip" => "application/zip",
+        _ => "application/octet-stream",
+    }
+    .to_string()
+}
+
+/// Validate a batch of ACP prompt attachments against count, size, and safe raster image rules.
+pub fn validate_acp_prompt_attachments(
+    attachments: &[AcpPromptAttachment],
+) -> Result<(), WidgetPkgError> {
+    if attachments.len() > ACP_MAX_ATTACHMENTS_PER_PROMPT {
+        return Err(WidgetPkgError::InvalidManifest(format!(
+            "too many attachments: {} exceeds maximum of {}",
+            attachments.len(),
+            ACP_MAX_ATTACHMENTS_PER_PROMPT
+        )));
+    }
+    for att in attachments {
+        if att.id.trim().is_empty() {
+            return Err(WidgetPkgError::InvalidManifest(
+                "attachment id cannot be empty".into(),
+            ));
+        }
+        if att.name.trim().is_empty() {
+            return Err(WidgetPkgError::InvalidManifest(
+                "attachment name cannot be empty".into(),
+            ));
+        }
+        if att.mime_type.trim().is_empty() {
+            return Err(WidgetPkgError::InvalidManifest(format!(
+                "attachment '{}' mimeType cannot be empty",
+                att.name
+            )));
+        }
+        if att.size_bytes == 0 {
+            return Err(WidgetPkgError::InvalidManifest(format!(
+                "attachment '{}' cannot be empty",
+                att.name
+            )));
+        }
+        match att.kind {
+            AcpAttachmentKind::Image => {
+                if !is_safe_raster_image_mime(&att.mime_type)
+                    || is_dangerous_image_type(&att.mime_type, &att.name)
+                {
+                    return Err(WidgetPkgError::InvalidManifest(format!(
+                        "unsupported or unsafe image attachment '{}' ({})",
+                        att.name, att.mime_type
+                    )));
+                }
+                if att.size_bytes > ACP_MAX_IMAGE_ATTACHMENT_BYTES {
+                    return Err(WidgetPkgError::InvalidManifest(format!(
+                        "image attachment '{}' ({} bytes) exceeds {} byte limit",
+                        att.name, att.size_bytes, ACP_MAX_IMAGE_ATTACHMENT_BYTES
+                    )));
+                }
+            }
+            AcpAttachmentKind::File => {
+                if att.size_bytes > ACP_MAX_FILE_ATTACHMENT_BYTES {
+                    return Err(WidgetPkgError::InvalidManifest(format!(
+                        "file attachment '{}' ({} bytes) exceeds {} byte limit",
+                        att.name, att.size_bytes, ACP_MAX_FILE_ATTACHMENT_BYTES
+                    )));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum AcpTimelineItem {
     User {
         id: String,
         text: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        attachments: Vec<AcpPromptAttachment>,
         ts: i64,
     },
     Thought {
@@ -265,6 +440,8 @@ pub struct AcpSessionCardRecord {
     pub thought_level_switch_supported: bool,
     #[serde(default)]
     pub permission_mode: AcpPermissionMode,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt_capabilities: Option<AcpPromptCapabilities>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub timeline: Vec<AcpTimelineItem>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -396,6 +573,8 @@ pub struct AcpTimelineEntry {
     pub prompt_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<AcpDispatchSource>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub attachments: Vec<AcpPromptAttachment>,
     pub ts: i64,
 }
 
@@ -479,6 +658,8 @@ pub struct AcpReadTimelineMessage {
     pub options: Vec<AcpPermissionOption>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<AcpDispatchSource>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub attachments: Vec<AcpPromptAttachment>,
     pub ts: i64,
 }
 

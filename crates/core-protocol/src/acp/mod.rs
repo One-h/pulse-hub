@@ -1,3 +1,4 @@
+mod attachments;
 mod client;
 mod permissions;
 mod pool;
@@ -5,6 +6,12 @@ mod prompts;
 mod protocol;
 mod types;
 
+pub use attachments::{
+    build_acp_prompt_content_blocks, decode_base64, detect_safe_raster_image_mime, encode_base64,
+    extract_raster_image_dimensions, parse_prompt_capabilities, prepare_attachment_from_local_path,
+    read_managed_image_preview_data_url, remove_managed_session_attachments,
+    sanitize_managed_segment, save_managed_attachment_bytes, BuiltAcpPromptBlocks,
+};
 pub use client::AcpClient;
 pub use permissions::{permission_mode_for_acp_mode_id, resolve_acp_mode_id_for_permission};
 pub use pool::{AcpSessionPool, AUTO_RESUME_DISPATCH_KIND, MAX_AUTO_RESUME_ATTEMPTS};

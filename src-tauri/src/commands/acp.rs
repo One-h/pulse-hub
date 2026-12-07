@@ -1,15 +1,19 @@
 use crate::desktop;
 use crate::state::{
     AcpArchiveSessionArgs, AcpConnectArgs, AcpCreateSessionArgs, AcpEnsureDrawerArgs,
-    AcpPickDirectoryArgs, AcpRecentCwdArgs, AcpRespondPermissionArgs, AcpRestoreSessionArgs,
-    AcpSetPermissionModeArgs, AcpSetSessionModelArgs, AcpSetSessionThoughtLevelArgs, AcpStatusDto,
+    AcpPickAttachmentsArgs, AcpPickDirectoryArgs, AcpPrepareAttachmentPathsArgs,
+    AcpReadAttachmentPreviewArgs, AcpRecentCwdArgs, AcpRespondPermissionArgs,
+    AcpRestoreSessionArgs, AcpSaveInlineAttachmentArgs, AcpSetPermissionModeArgs,
+    AcpSetSessionModelArgs, AcpSetSessionThoughtLevelArgs, AcpStatusDto,
     AcpSyncSessionTimelineArgs, AcpUpdateSessionConfigArgs, AcpUpdateSessionLayoutArgs, AppContext,
 };
 use core_bus::{normalize_engine_id, EventBus};
 use core_protocol::{
-    detect_available_agents, infer_acp_engine, resolve_agent_command_for_engine,
-    AcpDrawerEnsureParams, AcpError, AcpModelSetResult, AcpSendOutcome, AcpSessionConfigPatch,
-    AcpSessionSpec, AcpSessionTimelineSnapshot, DetectedAcpAgent, ACP_DRAWER_SESSION_ID,
+    decode_base64, detect_available_agents, infer_acp_engine, prepare_attachment_from_local_path,
+    read_managed_image_preview_data_url, remove_managed_session_attachments,
+    resolve_agent_command_for_engine, save_managed_attachment_bytes, AcpDrawerEnsureParams,
+    AcpError, AcpModelSetResult, AcpSendOutcome, AcpSessionConfigPatch, AcpSessionSpec,
+    AcpSessionTimelineSnapshot, DetectedAcpAgent, ACP_DRAWER_SESSION_ID,
 };
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -18,8 +22,10 @@ use tauri_plugin_dialog::DialogExt;
 use uuid::Uuid;
 use widget_pkg::{
     acp_permission_mode_is_interactive, derive_default_acp_title, expand_tilde_path,
-    AcpSessionCardRecord, AcpSessionStatus, AcpThoughtLevelSetResult, AcpTimelineEntry,
-    CanvasLayoutItem, DEFAULT_ACP_CARD_HEIGHT, DEFAULT_ACP_CARD_WIDTH, DEFAULT_CANVAS_ID,
+    AcpPromptAttachment, AcpSessionCardRecord, AcpSessionStatus, AcpThoughtLevelSetResult,
+    AcpTimelineEntry, CanvasLayoutItem, ACP_MAX_ATTACHMENTS_PER_PROMPT,
+    ACP_MAX_FILE_ATTACHMENT_BYTES, DEFAULT_ACP_CARD_HEIGHT, DEFAULT_ACP_CARD_WIDTH,
+    DEFAULT_CANVAS_ID,
 };
 
 const DRAWER_SESSION_ID: &str = ACP_DRAWER_SESSION_ID;
@@ -66,6 +72,9 @@ async fn merge_record_with_live_state(ctx: &AppContext, rec: &mut AcpSessionCard
         rec.permission_mode = live.permission_mode;
         if live.remote_session_id.is_some() {
             rec.remote_session_id = live.remote_session_id;
+        }
+        if live.prompt_capabilities.is_some() {
+            rec.prompt_capabilities = live.prompt_capabilities;
         }
     }
 }
@@ -262,6 +271,7 @@ pub async fn acp_create_session(
         available_thought_levels: Vec::new(),
         thought_level_switch_supported: false,
         permission_mode: perm_mode,
+        prompt_capabilities: None,
         timeline: Vec::new(),
         archived_at: None,
         created_at: now,
@@ -380,12 +390,18 @@ pub async fn acp_prompt_session(
     session_id: String,
     text: String,
     display_text: Option<String>,
+    attachments: Option<Vec<AcpPromptAttachment>>,
 ) -> Result<Value, String> {
     if session_id == DRAWER_SESSION_ID {
         let _ = ensure_drawer_with_defaults(&ctx, AcpDrawerEnsureParams::default()).await?;
     }
     ctx.acp_pool
-        .prompt_session_with_display(&session_id, &text, display_text.as_deref())
+        .prompt_session_with_attachments(
+            &session_id,
+            &text,
+            display_text.as_deref(),
+            attachments.unwrap_or_default(),
+        )
         .await
         .map_err(|e| e.to_string())
 }
@@ -396,12 +412,19 @@ pub async fn acp_send_session_prompt(
     session_id: String,
     text: String,
     display_text: Option<String>,
+    attachments: Option<Vec<AcpPromptAttachment>>,
 ) -> Result<AcpSendOutcome, String> {
     if session_id == DRAWER_SESSION_ID {
         let _ = ensure_drawer_with_defaults(&ctx, AcpDrawerEnsureParams::default()).await?;
     }
     ctx.acp_pool
-        .send_prompt_with_display(&session_id, &text, display_text.as_deref(), None)
+        .send_prompt_with_attachments(
+            &session_id,
+            &text,
+            display_text.as_deref(),
+            attachments.unwrap_or_default(),
+            None,
+        )
         .await
         .map_err(|e| e.to_string())
 }
@@ -509,6 +532,7 @@ pub async fn acp_destroy_session(
     session_id: String,
 ) -> Result<bool, String> {
     let _ = ctx.acp_pool.destroy_session(&session_id).await;
+    remove_managed_session_attachments(&ctx.acp_attachments_dir, &session_id);
     ctx.bus
         .store()
         .delete_acp_session(&session_id)
@@ -662,6 +686,138 @@ pub async fn acp_pick_directory(
     });
     rx.await
         .map_err(|_| "folder picker closed unexpectedly".to_string())
+}
+
+#[tauri::command]
+pub async fn acp_pick_attachments(
+    app: AppHandle,
+    ctx: State<'_, AppContext>,
+    args: AcpPickAttachmentsArgs,
+) -> Result<Vec<AcpPromptAttachment>, String> {
+    if app
+        .try_state::<tauri_plugin_dialog::Dialog<tauri::Wry>>()
+        .is_none()
+    {
+        return Err("system file picker is unavailable".to_string());
+    }
+    let mut builder = app.dialog().file();
+    if let Some(title) = args
+        .title
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        builder = builder.set_title(title);
+    }
+    if let Some(raw_dir) = args
+        .default_path
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        let expanded = expand_tilde_path(raw_dir);
+        let p = PathBuf::from(&expanded);
+        if p.is_dir() {
+            builder = builder.set_directory(p);
+        }
+    }
+    if let Some(window) = app.get_webview_window("main") {
+        builder = builder.set_parent(&window);
+    }
+
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    builder.pick_files(move |selected| {
+        let resolved: Vec<PathBuf> = selected
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|fp| fp.into_path().ok())
+            .collect();
+        let _ = tx.send(resolved);
+    });
+    let paths = rx
+        .await
+        .map_err(|_| "file picker closed unexpectedly".to_string())?;
+    if paths.len() > ACP_MAX_ATTACHMENTS_PER_PROMPT {
+        return Err(format!(
+            "too many attachments: {} exceeds maximum of {}",
+            paths.len(),
+            ACP_MAX_ATTACHMENTS_PER_PROMPT
+        ));
+    }
+    let mut prepared = Vec::with_capacity(paths.len());
+    for path in paths {
+        let att =
+            prepare_attachment_from_local_path(&ctx.acp_attachments_dir, &args.session_id, &path)
+                .map_err(|e| e.to_string())?;
+        prepared.push(att);
+    }
+    Ok(prepared)
+}
+
+#[tauri::command]
+pub fn acp_prepare_attachment_paths(
+    ctx: State<'_, AppContext>,
+    args: AcpPrepareAttachmentPathsArgs,
+) -> Result<Vec<AcpPromptAttachment>, String> {
+    if args.paths.len() > ACP_MAX_ATTACHMENTS_PER_PROMPT {
+        return Err(format!(
+            "too many attachments: {} exceeds maximum of {}",
+            args.paths.len(),
+            ACP_MAX_ATTACHMENTS_PER_PROMPT
+        ));
+    }
+    let mut prepared = Vec::with_capacity(args.paths.len());
+    for raw in args.paths {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let att = prepare_attachment_from_local_path(
+            &ctx.acp_attachments_dir,
+            &args.session_id,
+            Path::new(trimmed),
+        )
+        .map_err(|e| e.to_string())?;
+        prepared.push(att);
+    }
+    Ok(prepared)
+}
+
+#[tauri::command]
+pub fn acp_save_inline_attachment(
+    ctx: State<'_, AppContext>,
+    args: AcpSaveInlineAttachmentArgs,
+) -> Result<AcpPromptAttachment, String> {
+    // Reject absurdly oversized base64 strings before allocating decoded bytes.
+    let max_b64_len = (ACP_MAX_FILE_ATTACHMENT_BYTES as usize)
+        .saturating_mul(4)
+        .div_ceil(3)
+        .saturating_add(1024);
+    if args.base64_data.len() > max_b64_len {
+        return Err(format!(
+            "attachment payload exceeds maximum size of {} bytes",
+            ACP_MAX_FILE_ATTACHMENT_BYTES
+        ));
+    }
+    let bytes = decode_base64(&args.base64_data).map_err(|e| e.to_string())?;
+    save_managed_attachment_bytes(
+        &ctx.acp_attachments_dir,
+        &args.session_id,
+        &args.name,
+        &args.mime_type,
+        &bytes,
+        args.kind,
+    )
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn acp_read_attachment_preview(
+    ctx: State<'_, AppContext>,
+    args: AcpReadAttachmentPreviewArgs,
+) -> Result<String, String> {
+    read_managed_image_preview_data_url(&ctx.acp_attachments_dir, Path::new(&args.path))
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]

@@ -666,6 +666,7 @@ mod tests {
             available_thought_levels: vec![],
             thought_level_switch_supported: false,
             permission_mode: AcpPermissionMode::default(),
+            prompt_capabilities: None,
             timeline: vec![],
             archived_at: if archived { Some(100) } else { None },
             created_at: 100,

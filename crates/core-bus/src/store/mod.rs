@@ -191,6 +191,7 @@ impl StateStore {
                 available_thought_levels_json TEXT NOT NULL DEFAULT '[]',
                 thought_level_switch_supported INTEGER NOT NULL DEFAULT 0,
                 permission_mode TEXT NOT NULL DEFAULT 'ask',
+                prompt_capabilities_json TEXT,
                 timeline_json TEXT NOT NULL DEFAULT '[]',
                 archived_at INTEGER,
                 parent_session_id TEXT,

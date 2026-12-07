@@ -68,19 +68,28 @@ export function useAcpTurnActions({
       options?: string | SendAcpPromptOptions,
     ) => {
       const clean = text.trim();
-      if (!clean) return;
       const opts: SendAcpPromptOptions =
         typeof options === 'string' ? { sourceLabel: options } : options ?? {};
+      const attachments =
+        opts.attachments && opts.attachments.length > 0 ? opts.attachments : undefined;
+      if (!clean && !attachments) return;
       const sourceLabel = opts.sourceLabel;
-      const wirePrompt = opts.wireText?.trim() || buildCardWirePrompt(sessionId, clean);
+      const wirePrompt =
+        opts.wireText?.trim() || (clean ? buildCardWirePrompt(sessionId, clean) : '');
       if (isAcpTauriRuntime()) {
         suppressAutoQueueRef.current.delete(sessionId);
-        await dispatchBackendPromptRef.current(sessionId, wirePrompt, clean, handleStreamEvent);
+        await dispatchBackendPromptRef.current(
+          sessionId,
+          wirePrompt,
+          clean,
+          handleStreamEvent,
+          attachments,
+        );
         return;
       }
       const cur = runtimeRef.current[sessionId] ?? createInitialAcpRuntimeState();
       if (cur.status === 'running') {
-        const queued = enqueuePrompt(cur, clean);
+        const queued = enqueuePrompt(cur, clean, null, attachments);
         const nextMap = { ...runtimeRef.current, [sessionId]: queued };
         runtimeRef.current = nextMap;
         setRuntimeById(nextMap);
@@ -88,7 +97,10 @@ export function useAcpTurnActions({
       }
 
       suppressAutoQueueRef.current.delete(sessionId);
-      const nextState = appendUserPrompt(cur, clean, Date.now(), sourceLabel);
+      const nextState = appendUserPrompt(cur, clean, Date.now(), {
+        sourceLabel,
+        attachments,
+      });
       const nextMap = { ...runtimeRef.current, [sessionId]: nextState };
       runtimeRef.current = nextMap;
       setRuntimeById(nextMap);
@@ -98,7 +110,13 @@ export function useAcpTurnActions({
         ...(isAcpTauriRuntime() ? {} : { timeline: nextState.items }),
       });
 
-      await dispatchBackendPromptRef.current(sessionId, wirePrompt, clean, handleStreamEvent);
+      await dispatchBackendPromptRef.current(
+        sessionId,
+        wirePrompt,
+        clean,
+        handleStreamEvent,
+        attachments,
+      );
     },
     [
       buildCardWirePrompt,
@@ -325,13 +343,16 @@ export function useAcpTurnActions({
       }
       const cur = runtimeRef.current[sessionId];
       if (!cur || cur.status === 'running') return;
-      const targetText = cur.queuedPrompts[index];
-      if (!targetText) return;
+      if (index < 0 || index >= cur.queuedPrompts.length) return;
+      const targetText = cur.queuedPrompts[index] ?? '';
+      const targetAttachments = cur.queuedPromptAttachments?.[index] ?? undefined;
+      if (!targetText && (!targetAttachments || targetAttachments.length === 0)) return;
       const targetSource = cur.queuedPromptSources?.[index] ?? null;
-      const wirePrompt = buildCardWirePrompt(sessionId, targetText);
+      const wirePrompt = targetText ? buildCardWirePrompt(sessionId, targetText) : '';
       suppressAutoQueueRef.current.delete(sessionId);
       const nextState = appendUserPrompt(dequeuePromptAt(cur, index), targetText, Date.now(), {
         source: targetSource,
+        attachments: targetAttachments,
       });
       const nextMap = { ...runtimeRef.current, [sessionId]: nextState };
       runtimeRef.current = nextMap;
@@ -341,7 +362,13 @@ export function useAcpTurnActions({
         lastError: null,
         ...(isAcpTauriRuntime() ? {} : { timeline: nextState.items }),
       });
-      await dispatchBackendPromptRef.current(sessionId, wirePrompt, targetText, handleStreamEvent);
+      await dispatchBackendPromptRef.current(
+        sessionId,
+        wirePrompt,
+        targetText,
+        handleStreamEvent,
+        targetAttachments,
+      );
     },
     [
       buildCardWirePrompt,

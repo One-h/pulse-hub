@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
   AcpPermissionDecision,
   AcpPermissionMode,
+  AcpPromptAttachment,
   AcpSessionCardRecord,
   DefaultAcpPermissionMode,
   RuntimeInfo,
@@ -314,20 +315,29 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
   }, [onResetSession, resetting]);
 
   const handleSendPrompt = useCallback(
-    async (sessionId: string, text: string) => {
+    async (sessionId: string, text: string, attachments?: AcpPromptAttachment[]) => {
       const clean = text.trim();
-      if (!clean || !onSendPrompt) return;
+      const validAttachments = attachments && attachments.length > 0 ? attachments : undefined;
+      if ((!clean && !validAttachments) || !onSendPrompt) return;
       setDraft('');
-      const displayText = targetWidget ? `[@${targetWidget.name}] ${clean}` : clean;
-      const wireText = targetWidget
-        ? buildTargetedAgentPrompt(clean, targetWidget, {
-            activeCanvasId: effectiveCanvasId,
-            canvasId: effectiveCanvasId,
-            activeCanvasName: resolvedCanvasName,
-            sessionId: ACP_DRAWER_SESSION_ID,
-          })
-        : undefined;
-      await onSendPrompt(sessionId, displayText, wireText ? { wireText } : undefined);
+      const displayText =
+        targetWidget && clean ? `[@${targetWidget.name}] ${clean}` : clean;
+      const wireText =
+        targetWidget && clean
+          ? buildTargetedAgentPrompt(clean, targetWidget, {
+              activeCanvasId: effectiveCanvasId,
+              canvasId: effectiveCanvasId,
+              activeCanvasName: resolvedCanvasName,
+              sessionId: ACP_DRAWER_SESSION_ID,
+            })
+          : undefined;
+      await onSendPrompt(
+        sessionId,
+        displayText,
+        wireText || validAttachments
+          ? { ...(wireText ? { wireText } : {}), ...(validAttachments ? { attachments: validAttachments } : {}) }
+          : undefined,
+      );
     },
     [effectiveCanvasId, onSendPrompt, resolvedCanvasName, targetWidget],
   );
@@ -626,6 +636,7 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
         activeCanvasName={resolvedCanvasName}
         engine={effectiveSession.engine}
         cwd={effectiveSession.cwd}
+        promptCapabilities={effectiveSession.promptCapabilities}
         parentSessionId={effectiveSession.parentSessionId}
         runtime={effectiveRuntime}
         mode="drawer"

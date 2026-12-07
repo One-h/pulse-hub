@@ -238,7 +238,11 @@ impl AcpSessionPool {
             }
         }
 
+        let prompt_caps = client.prompt_capabilities();
         let now = EventBus::now_ms();
+        if let Ok(mut g) = session.prompt_capabilities.lock() {
+            *g = Some(prompt_caps.clone());
+        }
         if let Ok(mut g) = session.remote_session_id.lock() {
             *g = Some(snap.remote_session_id.clone());
         }
@@ -293,6 +297,11 @@ impl AcpSessionPool {
             final_thought_supported,
             now,
         );
+        let _ = self.bus.store().update_acp_session_prompt_capabilities(
+            &session.session_id,
+            Some(&prompt_caps),
+            now,
+        );
         self.emit_event(
             &session.session_id,
             &engine,
@@ -306,6 +315,7 @@ impl AcpSessionPool {
                 thought_level_switch_supported: Some(final_thought_supported),
                 permission_mode: Some(perm_mode),
                 mode_id: active_mode_id,
+                prompt_capabilities: Some(prompt_caps),
             },
         );
 
@@ -472,8 +482,19 @@ impl AcpSessionPool {
                         available_thought_levels,
                         thought_level_switch_supported,
                         permission_mode,
+                        prompt_capabilities,
                         ..
                     } => {
+                        if let Some(pc) = prompt_capabilities {
+                            if let Ok(mut g) = fwd_session.prompt_capabilities.lock() {
+                                *g = Some(pc.clone());
+                            }
+                            let _ = fwd_bus.store().update_acp_session_prompt_capabilities(
+                                &fwd_session.session_id,
+                                Some(pc),
+                                now_ms,
+                            );
+                        }
                         if let Some(rid) = remote_session_id {
                             if let Ok(mut g) = fwd_session.remote_session_id.lock() {
                                 *g = Some(rid.clone());
@@ -880,6 +901,7 @@ impl AcpSessionPool {
             available_thought_levels: Vec::new(),
             thought_level_switch_supported: false,
             permission_mode: perm_mode,
+            prompt_capabilities: None,
             timeline: Vec::new(),
             archived_at: None,
             created_at: now,
@@ -911,6 +933,7 @@ impl AcpSessionPool {
             available_thought_levels: Vec::new(),
             thought_level_switch_supported: None,
             remote_session_id: None,
+            prompt_capabilities: None,
             timeline: Vec::new(),
             parent_session_id: params.parent_session_id.clone(),
         }));
@@ -939,6 +962,7 @@ impl AcpSessionPool {
                 prompt_id,
                 prompt_text.clone(),
                 Some(source),
+                Vec::new(),
             );
             self.bus.publish_acp_session_status(
                 &session_id,
@@ -987,7 +1011,7 @@ impl AcpSessionPool {
         if let Some(prompt_text) = initial_prompt {
             let pool = self.clone();
             tokio::spawn(async move {
-                pool.run_turn_loop(session, prompt_text).await;
+                pool.run_turn_loop(session, prompt_text, Vec::new()).await;
             });
         }
 
@@ -1123,6 +1147,7 @@ impl AcpSessionPool {
                     cwd: raw_cwd,
                     system_prompt,
                     permission_mode: perm,
+                    prompt_capabilities: None,
                     remote_session_id: None,
                     status: AcpSessionStatus::Idle,
                     last_error: None,
@@ -1178,6 +1203,9 @@ impl AcpSessionPool {
         record.last_error = session.current_error();
         if let Some(live_remote) = session.current_remote_session_id() {
             record.remote_session_id = Some(live_remote);
+        }
+        if let Some(live_prompt_caps) = session.current_prompt_capabilities() {
+            record.prompt_capabilities = Some(live_prompt_caps);
         }
         Ok(record)
     }

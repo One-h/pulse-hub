@@ -1,3 +1,4 @@
+use super::attachments::{build_acp_prompt_content_blocks, parse_prompt_capabilities};
 use super::permissions::{
     drain_and_resolve_pending_permissions, is_readonly_safe_tool, parse_permission_options,
     permission_mode_for_acp_mode_id, resolve_acp_mode_id_for_permission, select_permission_outcome,
@@ -25,7 +26,10 @@ use tokio::sync::{broadcast, oneshot, Mutex};
 use tokio::task::JoinHandle;
 use tracing::{debug, info, warn};
 use uuid::Uuid;
-use widget_pkg::{AcpPermissionDecision, AcpPermissionMode, AcpThoughtLevelSetResult};
+use widget_pkg::{
+    AcpPermissionDecision, AcpPermissionMode, AcpPromptAttachment, AcpPromptCapabilities,
+    AcpThoughtLevelSetResult,
+};
 
 type PendingMap = Arc<Mutex<HashMap<u64, oneshot::Sender<Result<Value, AcpError>>>>>;
 
@@ -44,6 +48,7 @@ pub struct AcpClient {
     session_id: StdMutex<Option<String>>,
     supports_load_session: AtomicBool,
     supports_resume_session: AtomicBool,
+    prompt_capabilities: Arc<StdMutex<AcpPromptCapabilities>>,
     model: Arc<StdMutex<Option<String>>>,
 }
 
@@ -482,6 +487,7 @@ impl AcpClient {
                                         thought_level_switch_supported: emit_thought_supported,
                                         permission_mode: emit_perm_mode,
                                         mode_id: emit_mode_id,
+                                        prompt_capabilities: None,
                                     });
                                 }
                             }
@@ -516,6 +522,7 @@ impl AcpClient {
             session_id: StdMutex::new(None),
             supports_load_session: AtomicBool::new(false),
             supports_resume_session: AtomicBool::new(false),
+            prompt_capabilities: Arc::new(StdMutex::new(AcpPromptCapabilities::default())),
             model,
         })
     }
@@ -569,6 +576,13 @@ impl AcpClient {
             .is_some_and(|v| !v.is_null() && v.as_bool() != Some(false));
         self.supports_resume_session
             .store(supports_resume, Ordering::SeqCst);
+        let prompt_caps = parse_prompt_capabilities(&result);
+        if let Ok(mut guard) = self.prompt_capabilities.lock() {
+            *guard = prompt_caps.clone();
+        }
+        if let Ok(mut caps) = self.capabilities.lock() {
+            caps.prompt_capabilities = Some(prompt_caps);
+        }
         if let Some(detected_model) = extract_model_from_value(&result) {
             if let Ok(mut guard) = self.model.lock() {
                 *guard = Some(detected_model);
@@ -583,6 +597,13 @@ impl AcpClient {
 
     pub fn supports_resume_session(&self) -> bool {
         self.supports_resume_session.load(Ordering::SeqCst)
+    }
+
+    pub fn prompt_capabilities(&self) -> AcpPromptCapabilities {
+        self.prompt_capabilities
+            .lock()
+            .map(|g| g.clone())
+            .unwrap_or_default()
     }
 
     pub fn set_suppress_replay_updates(&self, suppress: bool) {
@@ -999,6 +1020,31 @@ impl AcpClient {
     }
 
     pub async fn prompt(&self, text: &str) -> Result<Value, AcpError> {
+        self.prompt_blocks(vec![json!({ "type": "text", "text": text })])
+            .await
+    }
+
+    pub async fn prompt_with_attachments(
+        &self,
+        text: &str,
+        attachments: &[AcpPromptAttachment],
+    ) -> Result<Value, AcpError> {
+        if attachments.is_empty() {
+            return self.prompt(text).await;
+        }
+        let caps = self.prompt_capabilities();
+        let built = build_acp_prompt_content_blocks(text, attachments, &caps)?;
+        debug!(
+            attachment_count = attachments.len(),
+            block_count = built.blocks.len(),
+            degraded_images = built.degraded_images,
+            degraded_files = built.degraded_files,
+            "dispatching multimodal ACP prompt"
+        );
+        self.prompt_blocks(built.blocks).await
+    }
+
+    pub async fn prompt_blocks(&self, blocks: Vec<Value>) -> Result<Value, AcpError> {
         let sid = self
             .remote_session_id()
             .ok_or_else(|| AcpError::Rpc("session not started".into()))?;
@@ -1007,7 +1053,7 @@ impl AcpClient {
                 "session/prompt",
                 json!({
                     "sessionId": sid,
-                    "prompt": [{ "type": "text", "text": text }]
+                    "prompt": blocks
                 }),
             )
             .await?;
