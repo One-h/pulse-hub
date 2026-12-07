@@ -3,6 +3,7 @@ import path from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
+import { AcpFocusModal } from '../src/components/AcpFocusModal';
 import { AcpSessionCard } from '../src/components/AcpSessionCard';
 import {
   appendUserPrompt,
@@ -14,6 +15,7 @@ import {
   deriveDefaultAcpCardTitle,
   enqueuePrompt,
   extractCwdName,
+  formatCompactCwdPath,
   formatDispatchSourceLabel,
   formatFriendlyAcpError,
   getAcpEngineMeta,
@@ -28,6 +30,7 @@ import {
   reduceAcpEvent,
   removeRecentCwdList,
   sortAcpSessionsByCanvasPriority,
+  splitCompactCwdDisplay,
 } from '../src/canvas-runtime/acpSessionTimeline';
 import { AcpDrawer } from '../src/components/AcpDrawer';
 import { AcpSessionControls } from '../src/components/AcpSessionControls';
@@ -889,5 +892,109 @@ describe('L1: ACP Multi-Session Timeline, Collapsing, Queueing & Layout', () => 
       );
       expect(enHtml).not.toMatch(/[\u4e00-\u9fff]/);
     }
+  });
+
+  it('formats compact cwd paths preserving trailing segments and renders copyable cwd bars on AcpSessionCard and AcpFocusModal', () => {
+    expect(formatCompactCwdPath('')).toBe('.');
+    expect(formatCompactCwdPath('/')).toBe('/');
+    expect(formatCompactCwdPath('C:\\')).toBe('C:\\');
+    expect(formatCompactCwdPath('pulse-hub')).toBe('pulse-hub');
+    expect(formatCompactCwdPath('/tmp/repo')).toBe('/tmp/repo');
+    expect(formatCompactCwdPath('~/workspace/pulse-hub')).toBe('~/workspace/pulse-hub');
+    expect(
+      formatCompactCwdPath('/Users/hongan/Documents/super/runtimes/worktrees/issue-120/'),
+    ).toBe('…/worktrees/issue-120');
+    expect(
+      formatCompactCwdPath('/Users/dev/extremely-long-intermediate-directory-name/issue-120'),
+    ).toBe('…/issue-120');
+    expect(
+      formatCompactCwdPath('/a/b/super-extremely-long-worktree-directory-name-issue-122', {
+        maxLength: 24,
+      }),
+    ).toBe('…irectory-name-issue-122');
+    expect(
+      formatCompactCwdPath('C:\\Users\\dev\\worktrees\\pulse-hub\\issue-120'),
+    ).toBe('…\\pulse-hub\\issue-120');
+    expect(
+      formatCompactCwdPath(
+        '/Users/hongan/Documents/super/runtimes/worktrees/pulse-hub/issue-120',
+        { maxLength: 96, preferFullWhenFits: true },
+      ),
+    ).toBe('/Users/hongan/Documents/super/runtimes/worktrees/pulse-hub/issue-120');
+
+    const split = splitCompactCwdDisplay(
+      '/Users/hongan/Documents/super/runtimes/worktrees/pulse-hub/issue-120',
+    );
+    expect(split).toEqual({
+      full: '/Users/hongan/Documents/super/runtimes/worktrees/pulse-hub/issue-120',
+      compact: '…/pulse-hub/issue-120',
+      prefix: '…/pulse-hub/',
+      leaf: 'issue-120',
+    });
+
+    const deepCwd = '/Users/hongan/Documents/super/runtimes/worktrees/pulse-hub/issue-122-acp-card-cwd';
+    const session: AcpSessionCardRecord = {
+      ...makeAcpRecord('acp-cwd-1', 60, 80, 280, 260),
+      cwd: deepCwd,
+      title: 'Worker',
+    };
+    const rt = createInitialAcpRuntimeState('idle');
+
+    for (const locale of ['zh-CN', 'en-US'] as const) {
+      const cardAndFocusHtml = renderToStaticMarkup(
+        React.createElement(
+          I18nProvider,
+          { locale },
+          React.createElement(AcpSessionCard, {
+            session,
+            runtime: rt,
+            isSelected: false,
+            dragPreview: null,
+            resizingPreview: null,
+            onShiftSelectPointerDown: vi.fn(),
+            onDragStart: vi.fn(),
+            onResizeStart: vi.fn(),
+            onOpenFocus: vi.fn(),
+            onDelete: vi.fn(),
+            onSendPrompt: vi.fn(),
+            onCancelTurn: vi.fn(),
+            onRespondPermission: vi.fn(),
+            onRemoveQueuedPrompt: vi.fn(),
+          }),
+          React.createElement(AcpFocusModal, {
+            session,
+            runtime: rt,
+            onClose: vi.fn(),
+            onSendPrompt: vi.fn(),
+            onCancelTurn: vi.fn(),
+            onRespondPermission: vi.fn(),
+            onRemoveQueuedPrompt: vi.fn(),
+          }),
+        ),
+      );
+
+      expect(cardAndFocusHtml).toContain('data-testid="acp-card-cwd-bar"');
+      expect(cardAndFocusHtml).toContain('data-testid="acp-focus-cwd-row"');
+      expect(cardAndFocusHtml).toContain(`data-cwd="${deepCwd}"`);
+      expect(cardAndFocusHtml).toContain('…/pulse-hub/');
+      expect(cardAndFocusHtml).toContain('issue-122-acp-card-cwd');
+      expect(cardAndFocusHtml).toContain('acp-cwd-icon');
+
+      if (locale === 'zh-CN') {
+        expect(cardAndFocusHtml).toContain(`工作目录：${deepCwd}`);
+        expect(cardAndFocusHtml).toContain('复制');
+      } else {
+        expect(cardAndFocusHtml).toContain(`Working directory: ${deepCwd}`);
+        expect(cardAndFocusHtml).toContain('Copy');
+        expect(cardAndFocusHtml).not.toMatch(/[\u4e00-\u9fff]/);
+      }
+    }
+
+    const cardCss = fs.readFileSync(
+      path.join(process.cwd(), 'src/styles/acp-session-card.css'),
+      'utf8',
+    );
+    expect(cardCss).toContain('.acp-cwd-copy-btn');
+    expect(cardCss).not.toContain('.acp-cwd-copy-btn {\n  animation');
   });
 });

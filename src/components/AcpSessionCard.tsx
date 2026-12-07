@@ -24,6 +24,7 @@ import {
   type ViewportDimensions,
 } from '../canvas-runtime/pinnedLayout';
 import { useI18n } from '../i18n';
+import { AcpCwdBadge } from './AcpCwdBadge';
 import { AcpSessionControls } from './AcpSessionControls';
 import { AcpTimelineView } from './AcpTimelineView';
 import { PinToggleButton } from './PinToggleButton';
@@ -234,6 +235,14 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = ({
           flexDirection: 'column',
         }}
       >
+        <div
+          className="acp-cwd-bar"
+          data-testid="acp-card-cwd-bar"
+          onPointerDown={(e) => e.stopPropagation()}
+          onDoubleClick={(e) => e.stopPropagation()}
+        >
+          <AcpCwdBadge cwd={session.cwd} variant="card" />
+        </div>
         {(onChangeModel || onChangePermissionMode) && (
           <AcpSessionControls
             session={session}
