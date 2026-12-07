@@ -914,6 +914,12 @@ export interface LocaleDictionary {
     closeCardAria: string;
     closeCardTitle: string;
     headerDoubleClickTitle: string;
+    cwdCopyBtn: string;
+    cwdCopiedBtn: string;
+    cwdCopyTitle: (cwd: string) => string;
+    cwdCopiedTitle: (cwd: string) => string;
+    cwdCopyAria: (cwd: string) => string;
+    cwdCopiedAria: (cwd: string) => string;
     modelLabel: string;
     modelSelectAria: string;
     modelFixedTitle: string;
@@ -997,6 +1003,10 @@ export interface LocaleDictionary {
     agentDefaultCwdTip: string;
     agentDefaultCwdAria: string;
     agentDefaultCwdPlaceholder: string;
+    agentDefaultCwdPickBtn: string;
+    agentDefaultCwdPickingBtn: string;
+    agentDefaultCwdPickTitle: string;
+    agentDefaultCwdPreviewHint: string;
     clearBtn: string;
     contextSharingTitle: string;
     contextSharingAllowedPill: string;

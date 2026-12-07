@@ -65,6 +65,7 @@
   gap: 6px;
   min-width: 0;
   flex: 1;
+  overflow: hidden;
 }
 
 .acp-status-dot {
@@ -158,7 +159,7 @@
 
 .acp-cwd-pill {
   flex: 0 1 auto;
-  min-width: 48px;
+  min-width: 0;
   max-width: 140px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -167,6 +168,146 @@
   font-size: 11px;
   font-weight: 500;
   color: var(--ph-text-primary);
+}
+
+/* Compact Working Directory Strip & Copyable Path Badge */
+.acp-cwd-bar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: 4px 9px;
+  border-bottom: 1px solid var(--ph-border);
+  background: color-mix(in srgb, var(--ph-surface-elevated) 54%, var(--ph-surface));
+}
+
+.acp-cwd-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 2px 7px 2px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--ph-border);
+  background: color-mix(in srgb, var(--ph-canvas-bg) 72%, var(--ph-surface));
+  color: var(--ph-text-secondary);
+  font-family: var(--ph-font-mono);
+  font-size: 10.5px;
+  line-height: 1.35;
+  cursor: pointer;
+  text-align: left;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.acp-cwd-copy-btn.variant-card {
+  width: 100%;
+}
+
+.acp-cwd-copy-btn.variant-focus {
+  font-size: 11px;
+  padding: 3px 9px 3px 8px;
+}
+
+.acp-cwd-copy-btn:hover {
+  border-color: var(--ph-border-strong);
+  background: var(--ph-surface-elevated);
+  color: var(--ph-text-primary);
+}
+
+.acp-cwd-copy-btn:focus-visible {
+  outline: 2px solid var(--ph-accent);
+  outline-offset: 1px;
+}
+
+.acp-cwd-copy-btn.is-copied {
+  border-color: color-mix(in srgb, var(--ph-success) 48%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-success) 12%, var(--ph-surface));
+  color: var(--ph-success);
+}
+
+.acp-cwd-icon {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  color: var(--ph-text-muted);
+}
+
+.acp-cwd-copy-btn:hover .acp-cwd-icon {
+  color: var(--ph-accent);
+}
+
+.acp-cwd-copy-btn.is-copied .acp-cwd-icon {
+  color: var(--ph-success);
+}
+
+.acp-cwd-path {
+  display: inline-flex;
+  align-items: center;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.acp-cwd-prefix {
+  flex: 0 1000 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ph-text-muted);
+}
+
+.acp-cwd-leaf {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ph-text-primary);
+  font-weight: 600;
+}
+
+.acp-cwd-copy-btn.is-copied .acp-cwd-prefix,
+.acp-cwd-copy-btn.is-copied .acp-cwd-leaf {
+  color: var(--ph-success);
+}
+
+.acp-cwd-copy-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+  margin-left: auto;
+  padding-left: 4px;
+  font-family: var(--ph-font-sans);
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--ph-text-muted);
+  opacity: 0.78;
+}
+
+.acp-cwd-copy-btn:hover .acp-cwd-copy-chip,
+.acp-cwd-copy-btn.is-copied .acp-cwd-copy-chip {
+  opacity: 1;
+}
+
+.acp-cwd-copy-btn.is-copied .acp-cwd-copy-chip {
+  color: var(--ph-success);
+}
+
+.acp-cwd-chip-icon {
+  width: 11px;
+  height: 11px;
+  flex-shrink: 0;
+}
+
+.acp-cwd-chip-label {
+  white-space: nowrap;
 }
 
 .acp-custom-title {
@@ -826,12 +967,25 @@
 
 .acp-focus-header {
   display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 11px 16px 10px;
+  background: var(--ph-surface-elevated);
+  border-bottom: 1px solid var(--ph-border);
+}
+
+.acp-focus-header-top {
+  display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 12px 16px;
-  background: var(--ph-surface-elevated);
-  border-bottom: 1px solid var(--ph-border);
+  min-width: 0;
+}
+
+.acp-focus-cwd-row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
 }
 
 .acp-focus-cwd-full {
@@ -1394,7 +1548,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .add-card-acp-engine-chip,
-  .acp-perm-mode-btn {
+  .acp-perm-mode-btn,
+  .acp-cwd-copy-btn {
     transition: none;
   }
 }

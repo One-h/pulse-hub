@@ -977,4 +977,234 @@ describe('L3: ACP Multi-Session Concurrent Cards Browser E2E', () => {
     },
     60000,
   );
+
+  browserIt(
+    'displays compact & full cwd with copy feedback on AcpSessionCard and AcpFocusModal, and fits narrow/edge layouts across themes and locales',
+    async () => {
+      await withViteTestServer(async (baseUrl) => {
+        await withHeadlessPage(
+          async (page) => {
+            await page.navigate(baseUrl, { waitAfterLoadMs: 700 });
+
+            const path1 = '/Users/dev/repos/pulse-hub/worktrees/issue-120';
+            const path2 = '/Users/dev/repos/agent-hub/worktrees/issue-120';
+
+            const cardAndFocusCheck = await page.evalJson<{
+              card1Compact: string;
+              card2Compact: string;
+              card1Title: string;
+              card1DataCwd: string | null;
+              copiedOnCardAttr: string | null;
+              copiedOnCardText: string;
+              copiedValue: string;
+              focusOpenAfterCopyClick: boolean;
+              focusCwdText: string;
+              focusCwdTitle: string;
+              copiedOnFocusAttr: string | null;
+              copiedOnFocusText: string;
+              focusCopiedValue: string;
+            }>(`(async () => {
+              const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+              const setVal = (el, val) => {
+                const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+                setter.call(el, val);
+                el.dispatchEvent(new Event('input', { bubbles: true }));
+              };
+
+              const copiedLog = [];
+              try {
+                Object.defineProperty(navigator, 'clipboard', {
+                  configurable: true,
+                  value: {
+                    writeText: async (txt) => {
+                      copiedLog.push(txt);
+                    },
+                  },
+                });
+              } catch {
+                // fallback if navigator.clipboard is non-configurable
+              }
+
+              document.querySelector('.canvas-add-card-btn').click();
+              await sleep(80);
+              setVal(document.querySelector('[data-testid="acp-cwd-input"]'), ${JSON.stringify(path1)});
+              document.querySelector('.add-card-acp-section button[type="submit"]').click();
+              await sleep(120);
+
+              document.querySelector('.canvas-add-card-btn').click();
+              await sleep(80);
+              setVal(document.querySelector('[data-testid="acp-cwd-input"]'), ${JSON.stringify(path2)});
+              document.querySelector('.add-card-acp-section button[type="submit"]').click();
+              await sleep(120);
+
+              const cards = Array.from(document.querySelectorAll('.acp-session-card'));
+              const btn1 = cards[0].querySelector('[data-testid="acp-card-cwd-bar"] [data-testid="acp-cwd-copy-btn"]');
+              const btn2 = cards[1].querySelector('[data-testid="acp-card-cwd-bar"] [data-testid="acp-cwd-copy-btn"]');
+              const card1Compact = btn1.querySelector('[data-testid="acp-cwd-display"]')?.textContent ?? '';
+              const card2Compact = btn2.querySelector('[data-testid="acp-cwd-display"]')?.textContent ?? '';
+              const card1Title = btn1.getAttribute('title') ?? '';
+              const card1DataCwd = btn1.getAttribute('data-cwd');
+
+              btn1.click();
+              await sleep(60);
+              const copiedOnCardAttr = btn1.getAttribute('data-copied');
+              const copiedOnCardText = btn1.textContent ?? '';
+              const copiedValue = copiedLog[0] ?? '';
+              const focusOpenAfterCopyClick = Boolean(document.querySelector('.acp-focus-modal'));
+
+              cards[0].querySelector('.acp-focus-btn').click();
+              await sleep(80);
+              const focusBtn = document.querySelector('[data-testid="acp-focus-cwd-row"] [data-testid="acp-cwd-copy-btn"]');
+              const focusCwdText = focusBtn.querySelector('[data-testid="acp-cwd-display"]')?.textContent ?? '';
+              const focusCwdTitle = focusBtn.getAttribute('title') ?? '';
+              focusBtn.click();
+              await sleep(60);
+              const copiedOnFocusAttr = focusBtn.getAttribute('data-copied');
+              const copiedOnFocusText = focusBtn.textContent ?? '';
+              const focusCopiedValue = copiedLog[1] ?? '';
+
+              document.querySelector('.acp-focus-modal button.ghost-btn').click();
+              await sleep(60);
+
+              return {
+                card1Compact,
+                card2Compact,
+                card1Title,
+                card1DataCwd,
+                copiedOnCardAttr,
+                copiedOnCardText,
+                copiedValue,
+                focusOpenAfterCopyClick,
+                focusCwdText,
+                focusCwdTitle,
+                copiedOnFocusAttr,
+                copiedOnFocusText,
+                focusCopiedValue,
+              };
+            })()`);
+
+            expect(cardAndFocusCheck.card1Compact).toBe('…/worktrees/issue-120');
+            expect(cardAndFocusCheck.card2Compact).toBe('…/worktrees/issue-120');
+            expect(cardAndFocusCheck.card1Title).toContain(path1);
+            expect(cardAndFocusCheck.card1DataCwd).toBe(path1);
+            expect(cardAndFocusCheck.copiedOnCardAttr).toBe('true');
+            expect(cardAndFocusCheck.copiedOnCardText).toMatch(/已复制|Copied/);
+            expect(cardAndFocusCheck.copiedValue).toBe(path1);
+            expect(cardAndFocusCheck.focusOpenAfterCopyClick).toBe(false);
+            expect(cardAndFocusCheck.focusCwdText).toBe(path1);
+            expect(cardAndFocusCheck.focusCwdTitle).toContain(path1);
+            expect(cardAndFocusCheck.copiedOnFocusAttr).toBe('true');
+            expect(cardAndFocusCheck.copiedOnFocusText).toMatch(/已复制|Copied/);
+            expect(cardAndFocusCheck.focusCopiedValue).toBe(path1);
+
+            // Verify narrow / edge-adapted single-column layout across all 4 themes & both locales (0 overlap/overflow)
+            await page.evalJson(`(async () => {
+              const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+              document.querySelector('[data-testid="hud-settings-trigger"]').click();
+              await sleep(70);
+              document.querySelector('[data-testid="settings-tab-desktop"]').click();
+              await sleep(70);
+              document.querySelector('[data-edge-slot="left"] .edge-test-btn').click();
+              await sleep(220);
+              return true;
+            })()`);
+
+            await page.cdp.send('Emulation.setDeviceMetricsOverride', {
+              width: 340,
+              height: 760,
+              deviceScaleFactor: 1,
+              mobile: false,
+            });
+            await page.evalJson(`new Promise((r) => setTimeout(r, 150))`);
+
+            const layoutAudit = await page.evalJson<{
+              edgeAdapted: string | null;
+              themeChecks: Array<{
+                idx: number;
+                withinCard: boolean;
+                noHeaderOverlap: boolean;
+                leafVisible: boolean;
+              }>;
+              zhTitle: string;
+              enTitle: string;
+            }>(`(async () => {
+              const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+              const edgeAdapted =
+                document.querySelector('.hybrid-canvas-root')?.getAttribute('data-edge-adapted') ?? null;
+
+              const themeChecks = [];
+              for (let idx = 0; idx < 4; idx++) {
+                document.querySelector('[data-testid="hud-settings-trigger"]').click();
+                await sleep(60);
+                document.querySelector('[data-testid="settings-tab-appearance"]').click();
+                await sleep(60);
+                document.querySelectorAll('.theme-option')[idx].click();
+                await sleep(50);
+                document.querySelector('[data-testid="settings-close-btn"]').click();
+                await sleep(60);
+
+                const card = document.querySelector('.acp-session-card');
+                const cardRect = card.getBoundingClientRect();
+                const headerMeta = card.querySelector('.acp-header-meta').getBoundingClientRect();
+                const headerActions = card.querySelector('.widget-bar-actions').getBoundingClientRect();
+                const cwdBar = card.querySelector('[data-testid="acp-card-cwd-bar"]').getBoundingClientRect();
+                const leaf = card.querySelector('.acp-cwd-leaf').getBoundingClientRect();
+                themeChecks.push({
+                  idx,
+                  withinCard:
+                    cwdBar.right <= cardRect.right + 1 &&
+                    headerActions.right <= cardRect.right + 1 &&
+                    cwdBar.top >= headerMeta.bottom - 1,
+                  noHeaderOverlap: headerMeta.right <= headerActions.left + 1,
+                  leafVisible: leaf.width > 12 && leaf.height > 6,
+                });
+              }
+
+              // Switch zh-CN and en-US via Settings -> Appearance
+              document.querySelector('[data-testid="hud-settings-trigger"]').click();
+              await sleep(60);
+              document.querySelector('[data-testid="settings-tab-appearance"]').click();
+              await sleep(60);
+              document.querySelector('[data-testid="locale-option-zh-CN"]').click();
+              await sleep(60);
+              document.querySelector('[data-testid="settings-close-btn"]').click();
+              await sleep(60);
+              const zhTitle =
+                document
+                  .querySelector('[data-testid="acp-card-cwd-bar"] [data-testid="acp-cwd-copy-btn"]')
+                  ?.getAttribute('title') ?? '';
+
+              document.querySelector('[data-testid="hud-settings-trigger"]').click();
+              await sleep(60);
+              document.querySelector('[data-testid="settings-tab-appearance"]').click();
+              await sleep(60);
+              document.querySelector('[data-testid="locale-option-en-US"]').click();
+              await sleep(60);
+              document.querySelector('[data-testid="settings-close-btn"]').click();
+              await sleep(60);
+              const enTitle =
+                document
+                  .querySelector('[data-testid="acp-card-cwd-bar"] [data-testid="acp-cwd-copy-btn"]')
+                  ?.getAttribute('title') ?? '';
+
+              return { edgeAdapted, themeChecks, zhTitle, enTitle };
+            })()`);
+
+            expect(layoutAudit.edgeAdapted).toBe('true');
+            expect(layoutAudit.themeChecks).toHaveLength(4);
+            for (const chk of layoutAudit.themeChecks) {
+              expect(chk.withinCard, `theme #${chk.idx} overflowed card`).toBe(true);
+              expect(chk.noHeaderOverlap, `theme #${chk.idx} header overlapped actions`).toBe(true);
+              expect(chk.leafVisible, `theme #${chk.idx} cwd leaf collapsed`).toBe(true);
+            }
+            expect(layoutAudit.zhTitle).toContain(`工作目录：${path1}`);
+            expect(layoutAudit.enTitle).toContain(`Working directory: ${path1}`);
+            expect(page.errors).toEqual([]);
+          },
+          { viewport: { width: 1440, height: 900, deviceScaleFactor: 1 } },
+        );
+      });
+    },
+    60000,
+  );
 });
