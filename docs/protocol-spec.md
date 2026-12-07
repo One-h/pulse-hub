@@ -388,6 +388,9 @@ export function render(ctx, state, dt, meta) {
 | `acp.spawn` | Write | 在目标画布自动寻找不遮挡空位新建并启动 ACP 会话卡片（受 `maxConcurrentAcpSessions` 并发护栏保护） |
 | `acp.send` | Write | 向指定 `sessionId` 投递新指令或回复（运行中非阻塞入队并标注调度来源） |
 | `acp.cancel` | Write | 优雅终止指定 `sessionId` 当前正在执行的轮次并保留历史消息与卡片 |
+| `rule_list` | Read | 列出通知与事件路由规则（含全局 `notificationsMuted` / `autoRoutingPaused` 状态），支持按 `topic` 或 `targetSessionId` 过滤（兼容 `rule.list` 别名） |
+| `rule_upsert` | Write | 新建或按 `id` 更新确定性通知/路由规则，写库后立即热刷新 `NotificationRuleEngine` 并广播 `hub.notification.rules.updated`（兼容 `rule.upsert` 别名） |
+| `rule_delete` | High（需确认） | 按 `id` 删除通知/路由规则（强制要求 `confirmed: true`），立即热刷新引擎并广播变更（兼容 `rule.delete` 别名） |
 
 ### 3.1 卡片外框几何与画布间距约定（`renderedBox` / `canvasGeometry`）
 
@@ -486,6 +489,31 @@ Pulse Hub 平台层遵循 [架构边界红线](./architecture.md#2-平台与-age
    - 输入参数：`{ sessionId }`。
    - 行为：向目标会话发送 ACP `session/cancel` 通知并取消当前挂起的权限请求，将当前轮次收敛为 `idle`；完整保留会话卡片、已有历史消息时间线与尚未消费的排队指令（不会因取消而自动触发后续排队指令）。
    - 返回：`{ ok, sessionId, cancelled, status }`。
+
+### 3.6 通知与事件路由规则管理契约（`rule_list` / `rule_upsert` / `rule_delete`）
+
+`core-protocol` 通过以下 3 个平台通用 MCP 工具向 Agent 开放 Event Bus 通知与 ACP 自动路由规则管理能力（`tools/list` 对外标准名为下划线形式 `rule_list`、`rule_upsert`、`rule_delete`，`dispatch_tool` 同时向后兼容 `rule.list`、`rule.upsert`、`rule.delete` 点号别名）：
+
+1. **`rule_list`（列出规则与全局开关状态）**：
+   - 输入参数：`{ topic?: string, targetSessionId?: string }`（均可选；拒绝未定义字段）。
+     - `topic`：支持精确匹配或与规则通配模式互匹配（如传入 `"alerts.ci"` 可命中 `"alerts.*"`）。
+     - `targetSessionId`：仅返回 `actions.routeToAcpSession.targetSessionId` 匹配的规则。
+   - 返回：`{ count, rules, settings, notificationsMuted, autoRoutingPaused }`。
+
+2. **`rule_upsert`（新建或更新规则并热生效）**：
+   - 输入参数：`{ id?, name, enabled?, topic, matchMode?, conditions?, forSec?, cooldownSec?, dedupKeyTemplate?, dedupTtlSec?, actions?, sourceWidgetId? }`。
+     - `conditions[]`：`{ path, op, value? }`，复用 `NotificationRule` 校验逻辑，严格检查 `op`（`eq` / `neq` / `gt` / `gte` / `lt` / `lte` / `contains` / `exists`）、合法 JSON Path（`$topic` / `$source` / `$ts` 或点/下标路径）与比较操作数。
+     - `dedupKeyTemplate`：严格校验 `{{field}}` 占位符语法与路径，拒绝未闭合括号、空占位符、非法路径、控制字符及密钥占位符。
+     - `actions`：支持 `osNotification`、`highlightWidgetId`、`summonEdge`（`left` / `right` / `top` / `bottom`）与 `routeToAcpSession`（启用时必填 `targetSessionId`，缺省 `promptTemplate` 自动回退为 `"[{{topic}}] {{payload}}"`）。
+     - **严格字段白名单**：拒绝不存在的异常字段（如误传 `dedupKey`、`conditions[*].operator` 或企图绕过全局开关的 `autoRoutingPaused`），返回明确错误提示。
+   - 实时热更新与同步：持久化至 SQLite `notification_rules` 后，立即热刷新内存中的 `NotificationRuleEngine`（无需重启）并清理对应规则的旧 `forSec` 挂起状态，同时向总线发布 `hub.notification.rules.updated`（`hub.notification.*` 不会再次触发规则引擎），前端通过 `/api/v1/ws` 收到事件后实时刷新「设置 → 通知规则」。
+   - **全局暂停约束**：Agent 不可通过 MCP 修改 `NotificationSettings.autoRoutingPaused` 或 `notificationsMuted`；当人类开启全局「暂停自动事件投递」时，通过 `rule_upsert` 创建/更新的 `routeToAcpSession` 规则同样被严格阻断。
+   - 返回：`{ ok, created, id, rule, notificationsMuted, autoRoutingPaused }`。
+
+3. **`rule_delete`（安全删除规则并热生效）**：
+   - 输入参数：`{ id, confirmed }`（`id` 必填，**必须显式传入 `confirmed: true`**，缺失或 `false` 时返回 `confirmation required` 错误）。
+   - 行为：从 SQLite `notification_rules` 与 `notification_rule_dedup` 删除指定规则并立即热刷新内存中的 `NotificationRuleEngine`；若删除成功，向总线发布 `hub.notification.rules.updated` 通知前端实时刷新。
+   - 返回：`{ ok, id, deleted }`。
 
 ---
 

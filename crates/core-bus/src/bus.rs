@@ -35,6 +35,7 @@ use widget_pkg::{
 };
 
 pub const HUB_NOTIFICATION_ROUTED_TOPIC: &str = "hub.notification.routed";
+pub const HUB_NOTIFICATION_RULES_UPDATED_TOPIC: &str = "hub.notification.rules.updated";
 
 const MAX_SAMPLES_PER_TOPIC: usize = 20;
 const HIDDEN_THROTTLE_MULTIPLIER: u32 = 4;
