@@ -987,6 +987,10 @@ export interface LocaleDictionary {
     agentDefaultCwdTip: string;
     agentDefaultCwdAria: string;
     agentDefaultCwdPlaceholder: string;
+    agentDefaultCwdPickBtn: string;
+    agentDefaultCwdPickingBtn: string;
+    agentDefaultCwdPickTitle: string;
+    agentDefaultCwdPreviewHint: string;
     clearBtn: string;
     contextSharingTitle: string;
     contextSharingAllowedPill: string;

@@ -1173,6 +1173,11 @@ export const enUS: LocaleDictionary = {
     agentDefaultCwdAria: 'Global default working directory',
     agentDefaultCwdPlaceholder:
       'e.g. /Users/you/workspace/project (leave blank to inherit app directory)',
+    agentDefaultCwdPickBtn: 'Choose Folder',
+    agentDefaultCwdPickingBtn: 'Choosing…',
+    agentDefaultCwdPickTitle: 'Open system folder picker',
+    agentDefaultCwdPreviewHint:
+      'Browser preview does not support native folder picking — enter a path directly or use the desktop app.',
     clearBtn: 'Clear',
     contextSharingTitle: 'Allow External AI Read',
     contextSharingAllowedPill: 'Shared',

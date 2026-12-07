@@ -765,6 +765,8 @@ export const App: React.FC<AppProps> = ({
         }}
         onChangeAgentPref={agent.handleUpdateAgentPref}
         onDisconnectAgent={() => void agent.handleDisconnectAgent()}
+        onPickDirectory={acpSessions.pickDirectory}
+        onRecordRecentCwd={acpSessions.recordRecentCwd}
         onInstallBuiltinWidget={canvas.handleInstallBuiltinWidget}
         onInstallAllBuiltinWidgets={canvas.handleInstallAllBuiltinWidgets}
         onRemoveBuiltinWidget={canvas.handleRemoveBuiltinWidget}
