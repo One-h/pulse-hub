@@ -43,6 +43,7 @@ import {
 } from './PulseOverlayCanvas';
 import { WidgetCardFrame, type WidgetAlertHighlight } from './WidgetCardFrame';
 import '../styles/pinned-cards.css';
+import '../styles/viewport-fit.css';
 
 export { isCanvasPanTarget } from '../hooks/useCanvasGestures';
 export type { PulseFeedItem, PulseSignal } from './PulseOverlayCanvas';
@@ -68,6 +69,7 @@ interface HybridCanvasProps {
   secretKeySet?: Set<string>;
   tokens: DesignTokens;
   viewport: ViewportState;
+  viewportAnimating?: boolean;
   marqueeMode?: boolean;
   spaceHeld: boolean;
   windowHidden: boolean;
@@ -85,6 +87,7 @@ interface HybridCanvasProps {
   onAdoptAiResult?: (widgetId: string) => void;
   onDismissAiResult?: (widgetId: string) => void;
   onViewportChange: React.Dispatch<React.SetStateAction<ViewportState>>;
+  onEdgeAdaptViewportSync?: (isEdgeAdapted: boolean) => void;
   onChangeMarqueeMode: (enabled: boolean) => void;
   onSpaceHeldChange: (held: boolean) => void;
   onSelectionCountChange?: (count: number) => void;
@@ -139,6 +142,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   secretKeySet = EMPTY_SECRET_KEYS,
   tokens,
   viewport,
+  viewportAnimating = false,
   marqueeMode = false,
   spaceHeld,
   windowHidden,
@@ -156,6 +160,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   onAdoptAiResult,
   onDismissAiResult,
   onViewportChange,
+  onEdgeAdaptViewportSync,
   onChangeMarqueeMode,
   onSpaceHeldChange,
   onSelectionCountChange,
@@ -202,6 +207,10 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
 
   const onViewportChangeRef = useRef(onViewportChange);
   onViewportChangeRef.current = onViewportChange;
+  const onEdgeAdaptViewportSyncRef = useRef(onEdgeAdaptViewportSync);
+  onEdgeAdaptViewportSyncRef.current = onEdgeAdaptViewportSync;
+  const isEdgeAdapted = Boolean(activeEdge && edgeAutoAdapt);
+  const wasEdgeAdaptedRef = useRef(isEdgeAdapted);
 
   useEffect(() => {
     const onResize = () => {
@@ -231,8 +240,19 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   }, [viewportSize.height, viewportSize.width, activeCanvasId]);
 
   useEffect(() => {
-    onViewportChangeRef.current({ offsetX: 0, offsetY: 0, scale: 1 });
-  }, [activeEdge, edgeAutoAdapt]);
+    const wasAdapted = wasEdgeAdaptedRef.current;
+    wasEdgeAdaptedRef.current = isEdgeAdapted;
+    if (!wasAdapted && !isEdgeAdapted) {
+      return;
+    }
+    if (onEdgeAdaptViewportSyncRef.current) {
+      onEdgeAdaptViewportSyncRef.current(isEdgeAdapted);
+      return;
+    }
+    if (isEdgeAdapted) {
+      onViewportChangeRef.current({ offsetX: 0, offsetY: 0, scale: 1 });
+    }
+  }, [activeEdge, isEdgeAdapted]);
 
   const rawVisibleBundles = useMemo(
     () =>
@@ -243,7 +263,6 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
     [bundles, activeCanvasId],
   );
 
-  const isEdgeAdapted = Boolean(activeEdge && edgeAutoAdapt);
   const visibleBundles = useMemo(() => {
     if (!activeEdge || !edgeAutoAdapt) {
       return rawVisibleBundles;
@@ -632,7 +651,9 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
 
       <div
         ref={stageRef}
-        className="hybrid-canvas-stage"
+        className={
+          viewportAnimating ? 'hybrid-canvas-stage is-viewport-animating' : 'hybrid-canvas-stage'
+        }
         style={{ transform: toCssTransform(viewport) }}
         onPointerDownCapture={gestures.handleStagePointerDownCapture}
         onClickCapture={gestures.handleStageClickCapture}

@@ -34,6 +34,61 @@ pub struct CanvasInfo {
     pub sort_order: i32,
 }
 
+pub const VIEWPORT_MIN_PERSISTED_SCALE: f64 = 0.05;
+pub const VIEWPORT_MAX_PERSISTED_SCALE: f64 = 5.0;
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CanvasViewport {
+    #[serde(default)]
+    pub offset_x: f64,
+    #[serde(default)]
+    pub offset_y: f64,
+    #[serde(default = "default_viewport_scale")]
+    pub scale: f64,
+}
+
+fn default_viewport_scale() -> f64 {
+    1.0
+}
+
+impl Default for CanvasViewport {
+    fn default() -> Self {
+        Self {
+            offset_x: 0.0,
+            offset_y: 0.0,
+            scale: 1.0,
+        }
+    }
+}
+
+impl CanvasViewport {
+    /// Normalize persisted or user-supplied viewport coordinates into safe finite bounds.
+    pub fn sanitized(self) -> Self {
+        let offset_x = if self.offset_x.is_finite() {
+            self.offset_x
+        } else {
+            0.0
+        };
+        let offset_y = if self.offset_y.is_finite() {
+            self.offset_y
+        } else {
+            0.0
+        };
+        let scale = if self.scale.is_finite() {
+            self.scale
+                .clamp(VIEWPORT_MIN_PERSISTED_SCALE, VIEWPORT_MAX_PERSISTED_SCALE)
+        } else {
+            1.0
+        };
+        Self {
+            offset_x,
+            offset_y,
+            scale,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct CanvasLayoutItem {
@@ -165,7 +220,7 @@ pub fn compute_acp_card_rendered_box(record: &AcpSessionCardRecord) -> RenderedB
         x: record.x,
         y: record.y,
         width: f64::from(record.w) + chrome.border_px,
-        height: f64::from(record.h) + chrome.total_height(),
+        height: f64::from(record.h.max(140)) + chrome.total_height(),
     }
 }
 
@@ -316,5 +371,37 @@ mod tests {
 
         let entry_missing = compute_rendered_layout_entry(&layout, None);
         assert_eq!(entry_missing.rendered_box, entry_plain.rendered_box);
+    }
+
+    #[test]
+    fn sanitizes_canvas_viewport_defaults_and_bounds() {
+        assert_eq!(
+            CanvasViewport::default(),
+            CanvasViewport {
+                offset_x: 0.0,
+                offset_y: 0.0,
+                scale: 1.0,
+            }
+        );
+
+        let sanitized = CanvasViewport {
+            offset_x: f64::NAN,
+            offset_y: -420.5,
+            scale: 0.001,
+        }
+        .sanitized();
+        assert_eq!(sanitized.offset_x, 0.0);
+        assert_eq!(sanitized.offset_y, -420.5);
+        assert_eq!(sanitized.scale, VIEWPORT_MIN_PERSISTED_SCALE);
+
+        let upper = CanvasViewport {
+            offset_x: 120.0,
+            offset_y: f64::INFINITY,
+            scale: 12.0,
+        }
+        .sanitized();
+        assert_eq!(upper.offset_x, 120.0);
+        assert_eq!(upper.offset_y, 0.0);
+        assert_eq!(upper.scale, VIEWPORT_MAX_PERSISTED_SCALE);
     }
 }

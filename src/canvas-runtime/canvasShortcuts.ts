@@ -59,6 +59,19 @@ export function isEditableTarget(target: unknown): boolean {
 }
 
 /**
+ * Returns true for `Shift+1` when no Ctrl/Cmd/Alt modifier or IME composition is active.
+ */
+export function isFitToViewShortcut(e: ShortcutKeyLike): boolean {
+  if (e.isComposing) {
+    return false;
+  }
+  if (!e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) {
+    return false;
+  }
+  return e.code === 'Digit1' || e.key === '!' || e.key === '1';
+}
+
+/**
  * Parses Cmd/Ctrl+1..9 and Cmd/Ctrl+[ or ] canvas-switching shortcuts.
  */
 export function parseCanvasShortcut(e: ShortcutKeyLike): CanvasShortcutAction | null {

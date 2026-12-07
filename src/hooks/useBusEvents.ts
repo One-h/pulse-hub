@@ -13,6 +13,7 @@ import type { PulseFeedItem } from '../components/HybridCanvas';
 import type {
   AcpRoutingHistoryEntry,
   BusEvent,
+  CanvasViewport,
   DesktopSettings,
   EdgeDirection,
   HitlInboxSnapshot,
@@ -49,6 +50,10 @@ export interface UseBusEventsParams {
   ) => DesktopSettings;
   commitDesktopSettingsState: (next: DesktopSettings, prevCanvasId: string) => void;
   refreshDesktopState: () => Promise<DesktopStateDto | undefined>;
+  hydrateCanvasViewports?: (
+    viewports: Record<string, CanvasViewport>,
+    targetCanvasId?: string,
+  ) => void;
   refreshSecretKeys: () => Promise<string[]>;
   loadCanvases: () => Promise<void>;
   loadWidgets: (canvasId?: string) => Promise<void>;
@@ -91,6 +96,7 @@ export function useBusEvents({
   applyDesktopSettings,
   commitDesktopSettingsState,
   refreshDesktopState,
+  hydrateCanvasViewports,
   refreshSecretKeys,
   loadCanvases,
   loadWidgets,
@@ -304,7 +310,13 @@ export function useBusEvents({
         setRuntime(info);
         await refreshSecretKeys();
         await loadCanvases();
-        const desktopDto = await refreshDesktopState();
+        const [desktopDto, savedViewports] = await Promise.all([
+          refreshDesktopState(),
+          invoke<Record<string, CanvasViewport>>('list_canvas_viewports').catch(
+            () => ({} as Record<string, CanvasViewport>),
+          ),
+        ]);
+        hydrateCanvasViewports?.(savedViewports, desktopDto?.settings.activeCanvasId ?? 'default');
         await loadWidgets(desktopDto?.settings.activeCanvasId ?? 'default');
         await refreshNotificationData();
         try {
@@ -397,6 +409,12 @@ export function useBusEvents({
             event.topic === 'hub.layout.updated'
           ) {
             await loadWidgets();
+            if (event.topic === 'hub.layout.updated') {
+              const payload = event.payload as { acpItems?: unknown[] } | undefined;
+              if (Array.isArray(payload?.acpItems) && payload.acpItems.length > 0) {
+                await loadAcpSessions?.();
+              }
+            }
             return;
           }
 

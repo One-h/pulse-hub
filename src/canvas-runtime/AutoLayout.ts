@@ -1,8 +1,17 @@
-import type { CanvasLayoutItem, EdgeDirection, WidgetBundleDto } from '../generated/protocol';
+import type {
+  AcpSessionCardRecord,
+  CanvasLayoutItem,
+  CardChromeMetrics,
+  EdgeDirection,
+  WidgetBundleDto,
+} from '../generated/protocol';
 import {
+  ACP_CARD_MIN_CONTENT_HEIGHT,
+  ACP_DRAWER_SESSION_ID,
   CANVAS_RECOMMENDED_GAP,
   CANVAS_SAFE_ORIGIN_X,
   CANVAS_SAFE_ORIGIN_Y,
+  computeAcpCardChrome,
   computeCardChrome,
   getVisibleBarActions,
   totalChromeHeight,
@@ -14,6 +23,20 @@ export { getVisibleBarActions };
 
 export type AutoLayoutStrategy = 'grid' | 'masonry' | 'focus';
 
+export interface AutoLayoutCanvasOutcome {
+  widgets: CanvasLayoutItem[];
+  acpSessions: CanvasLayoutItem[];
+}
+
+interface AutoLayoutCandidate {
+  kind: 'widget' | 'acp';
+  id: string;
+  w: number;
+  h: number;
+  boxH: number;
+  chrome: CardChromeMetrics;
+}
+
 function snapAfter(raw: number, minPos: number): number {
   const snapped = snapToGrid(raw);
   if (snapped < minPos) {
@@ -22,22 +45,71 @@ function snapAfter(raw: number, minPos: number): number {
   return snapped;
 }
 
-export function computeAutoLayout(
-  bundles: WidgetBundleDto[],
+export function isEligibleAcpAutoLayoutCard(
+  session: AcpSessionCardRecord,
+  canvasId = 'default',
+): boolean {
+  return (
+    session.sessionId !== ACP_DRAWER_SESSION_ID &&
+    (session.canvasId || 'default') === canvasId &&
+    session.visible &&
+    !session.archived &&
+    session.archivedAt == null &&
+    !session.pinned
+  );
+}
+
+export function computeUnifiedAutoLayout(
+  bundles: readonly WidgetBundleDto[],
+  acpSessions: readonly AcpSessionCardRecord[],
   strategy: AutoLayoutStrategy,
   columns?: number,
   canvasId = 'default',
-): CanvasLayoutItem[] {
-  const unpinned = bundles.filter((b) => !b.layout?.pinned);
-  if (unpinned.length === 0) return [];
-  const cols = Math.max(1, columns ?? (unpinned.length <= 2 ? unpinned.length : 3));
+): AutoLayoutCanvasOutcome {
+  const candidates: AutoLayoutCandidate[] = [];
+
+  for (const b of bundles) {
+    if (b.layout?.pinned || b.layout?.visible === false) {
+      continue;
+    }
+    const m = b.package.manifest;
+    candidates.push({
+      kind: 'widget',
+      id: m.id,
+      w: m.defaultSize.w,
+      h: m.defaultSize.h,
+      boxH: m.defaultSize.h,
+      chrome: computeCardChrome(b.package),
+    });
+  }
+
+  for (const session of acpSessions) {
+    if (!isEligibleAcpAutoLayoutCard(session, canvasId)) {
+      continue;
+    }
+    candidates.push({
+      kind: 'acp',
+      id: session.sessionId,
+      w: session.w,
+      h: session.h,
+      boxH: Math.max(ACP_CARD_MIN_CONTENT_HEIGHT, session.h),
+      chrome: computeAcpCardChrome(),
+    });
+  }
+
+  if (candidates.length === 0) {
+    return { widgets: [], acpSessions: [] };
+  }
+
+  const cols = Math.max(1, columns ?? (candidates.length <= 2 ? candidates.length : 3));
+  let placed: CanvasLayoutItem[];
 
   if (strategy === 'focus') {
-    const out: CanvasLayoutItem[] = [];
-    const primary = unpinned[0].package.manifest;
-    const pw = Math.max(primary.defaultSize.w, 460);
-    const ph = Math.max(primary.defaultSize.h, 280);
-    out.push({
+    placed = [];
+    const primary = candidates[0];
+    const pw = Math.max(primary.w, 460);
+    const ph = Math.max(primary.h, 280);
+    placed.push({
       canvasId,
       widgetId: primary.id,
       x: CANVAS_SAFE_ORIGIN_X,
@@ -48,61 +120,95 @@ export function computeAutoLayout(
       zIndex: 1,
       pinned: false,
     });
-    const primaryRight = CANVAS_SAFE_ORIGIN_X + pw + WIDGET_FRAME_BORDER_PX;
+    const primaryRight = CANVAS_SAFE_ORIGIN_X + pw + primary.chrome.borderPx;
     const sideX = snapAfter(primaryRight + CANVAS_RECOMMENDED_GAP, primaryRight);
     let curY = CANVAS_SAFE_ORIGIN_Y;
     let minY = CANVAS_SAFE_ORIGIN_Y;
-    for (let i = 1; i < unpinned.length; i++) {
-      const m = unpinned[i].package.manifest;
+    for (let i = 1; i < candidates.length; i++) {
+      const cand = candidates[i];
       const y = snapAfter(curY, minY);
-      out.push({
+      placed.push({
         canvasId,
-        widgetId: m.id,
+        widgetId: cand.id,
         x: sideX,
         y,
-        w: m.defaultSize.w,
-        h: m.defaultSize.h,
+        w: cand.w,
+        h: cand.h,
         visible: true,
         zIndex: i + 1,
         pinned: false,
       });
-      const outerBottom = y + m.defaultSize.h + totalChromeHeight(computeCardChrome(unpinned[i].package));
+      const outerBottom = y + cand.boxH + totalChromeHeight(cand.chrome);
       minY = outerBottom;
       curY = outerBottom + CANVAS_RECOMMENDED_GAP;
     }
-    return out;
-  }
-
-  if (strategy === 'masonry') {
+  } else if (strategy === 'masonry') {
     const maxW = Math.max(
       320 + WIDGET_FRAME_BORDER_PX,
-      ...unpinned.map((b) => b.package.manifest.defaultSize.w + WIDGET_FRAME_BORDER_PX),
+      ...candidates.map((cand) => cand.w + cand.chrome.borderPx),
     );
     const colStep = snapAfter(maxW + CANVAS_RECOMMENDED_GAP, maxW);
     const colState = Array.from({ length: cols }, () => ({
       nextY: CANVAS_SAFE_ORIGIN_Y,
       minY: CANVAS_SAFE_ORIGIN_Y,
     }));
-    return unpinned.map((b, idx) => {
-      const m = b.package.manifest;
+    placed = candidates.map((cand, idx) => {
       let targetCol = 0;
       for (let c = 1; c < cols; c++) {
         if (colState[c].nextY < colState[targetCol].nextY) targetCol = c;
       }
       const x = snapToGrid(CANVAS_SAFE_ORIGIN_X + targetCol * colStep);
       const y = snapAfter(colState[targetCol].nextY, colState[targetCol].minY);
-      const outerBottom = y + m.defaultSize.h + totalChromeHeight(computeCardChrome(b.package));
+      const outerBottom = y + cand.boxH + totalChromeHeight(cand.chrome);
       colState[targetCol] = {
         nextY: outerBottom + CANVAS_RECOMMENDED_GAP,
         minY: outerBottom,
       };
       return {
         canvasId,
-        widgetId: m.id,
+        widgetId: cand.id,
         x,
         y,
-        w: m.defaultSize.w,
-        h: m.defaultSize.h,
+        w: cand.w,
+        h: cand.h,
+        visible: true,
+        zIndex: idx + 1,
+        pinned: false,
+      };
+    });
+  } else {
+    // Default: grid
+    const rows = Math.ceil(candidates.length / cols);
+    const colWidths = new Array<number>(cols).fill(0);
+    const rowHeights = new Array<number>(rows).fill(0);
+    candidates.forEach((cand, idx) => {
+      const c = idx % cols;
+      const r = Math.floor(idx / cols);
+      colWidths[c] = Math.max(colWidths[c], cand.w + cand.chrome.borderPx);
+      rowHeights[r] = Math.max(rowHeights[r], cand.boxH + totalChromeHeight(cand.chrome));
+    });
+
+    const colX = new Array<number>(cols).fill(CANVAS_SAFE_ORIGIN_X);
+    for (let c = 1; c < cols; c++) {
+      const prevEnd = colX[c - 1] + colWidths[c - 1];
+      colX[c] = snapAfter(prevEnd + CANVAS_RECOMMENDED_GAP, prevEnd);
+    }
+    const rowY = new Array<number>(rows).fill(CANVAS_SAFE_ORIGIN_Y);
+    for (let r = 1; r < rows; r++) {
+      const prevEnd = rowY[r - 1] + rowHeights[r - 1];
+      rowY[r] = snapAfter(prevEnd + CANVAS_RECOMMENDED_GAP, prevEnd);
+    }
+
+    placed = candidates.map((cand, idx) => {
+      const c = idx % cols;
+      const r = Math.floor(idx / cols);
+      return {
+        canvasId,
+        widgetId: cand.id,
+        x: colX[c],
+        y: rowY[r],
+        w: cand.w,
+        h: cand.h,
         visible: true,
         zIndex: idx + 1,
         pinned: false,
@@ -110,45 +216,27 @@ export function computeAutoLayout(
     });
   }
 
-  // Default: grid
-  const rows = Math.ceil(unpinned.length / cols);
-  const colWidths = new Array<number>(cols).fill(0);
-  const rowHeights = new Array<number>(rows).fill(0);
-  unpinned.forEach((b, idx) => {
-    const c = idx % cols;
-    const r = Math.floor(idx / cols);
-    const chrome = computeCardChrome(b.package);
-    colWidths[c] = Math.max(colWidths[c], b.package.manifest.defaultSize.w + chrome.borderPx);
-    rowHeights[r] = Math.max(rowHeights[r], b.package.manifest.defaultSize.h + totalChromeHeight(chrome));
+  const widgets: CanvasLayoutItem[] = [];
+  const acpLayouts: CanvasLayoutItem[] = [];
+  placed.forEach((item, idx) => {
+    if (candidates[idx].kind === 'acp') {
+      acpLayouts.push(item);
+    } else {
+      widgets.push(item);
+    }
   });
+  return { widgets, acpSessions: acpLayouts };
+}
 
-  const colX = new Array<number>(cols).fill(CANVAS_SAFE_ORIGIN_X);
-  for (let c = 1; c < cols; c++) {
-    const prevEnd = colX[c - 1] + colWidths[c - 1];
-    colX[c] = snapAfter(prevEnd + CANVAS_RECOMMENDED_GAP, prevEnd);
-  }
-  const rowY = new Array<number>(rows).fill(CANVAS_SAFE_ORIGIN_Y);
-  for (let r = 1; r < rows; r++) {
-    const prevEnd = rowY[r - 1] + rowHeights[r - 1];
-    rowY[r] = snapAfter(prevEnd + CANVAS_RECOMMENDED_GAP, prevEnd);
-  }
-
-  return unpinned.map((b, idx) => {
-    const m = b.package.manifest;
-    const c = idx % cols;
-    const r = Math.floor(idx / cols);
-    return {
-      canvasId,
-      widgetId: m.id,
-      x: colX[c],
-      y: rowY[r],
-      w: m.defaultSize.w,
-      h: m.defaultSize.h,
-      visible: true,
-      zIndex: idx + 1,
-      pinned: false,
-    };
-  });
+export function computeAutoLayout(
+  bundles: WidgetBundleDto[],
+  strategy: AutoLayoutStrategy,
+  columns?: number,
+  canvasId = 'default',
+  acpSessions: readonly AcpSessionCardRecord[] = [],
+): CanvasLayoutItem[] {
+  const outcome = computeUnifiedAutoLayout(bundles, acpSessions, strategy, columns, canvasId);
+  return [...outcome.widgets, ...outcome.acpSessions];
 }
 
 /**

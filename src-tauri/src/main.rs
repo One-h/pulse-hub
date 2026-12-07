@@ -88,6 +88,8 @@ fn main() {
             commands::rename_canvas,
             commands::delete_canvas,
             commands::switch_canvas,
+            commands::list_canvas_viewports,
+            commands::save_canvas_viewport,
             commands::remove_widget_from_canvas,
             commands::list_widgets_with_state,
             commands::save_widget_state,

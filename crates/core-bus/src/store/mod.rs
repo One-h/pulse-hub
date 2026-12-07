@@ -73,6 +73,13 @@ impl StateStore {
             );
             INSERT OR IGNORE INTO canvases (id, name, sort_order)
             VALUES ('default', '默认画布', 0);
+            CREATE TABLE IF NOT EXISTS canvas_viewports (
+                canvas_id TEXT PRIMARY KEY,
+                offset_x REAL NOT NULL DEFAULT 0,
+                offset_y REAL NOT NULL DEFAULT 0,
+                scale REAL NOT NULL DEFAULT 1,
+                updated_at INTEGER NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS app_settings (
                 key TEXT PRIMARY KEY,
                 value_json TEXT NOT NULL,

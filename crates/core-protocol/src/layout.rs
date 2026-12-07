@@ -1,10 +1,11 @@
+use crate::acp::ACP_DRAWER_SESSION_ID;
 pub use widget_pkg::{
     compute_acp_card_chrome, compute_acp_card_rendered_box, compute_card_chrome,
     compute_rendered_box, compute_rendered_layout_entry, CanvasGeometry, CardChromeMetrics,
     RenderedBox, RenderedLayoutEntry, CARD_FRAME_BORDER_PX, CARD_HEADER_HEIGHT,
     DEFAULT_ACTION_BAR_HEIGHT,
 };
-use widget_pkg::{CanvasLayoutItem, WidgetPackage, DEFAULT_CANVAS_ID};
+use widget_pkg::{AcpSessionCardRecord, CanvasLayoutItem, WidgetPackage, DEFAULT_CANVAS_ID};
 
 pub const DEFAULT_ORIGIN_X: f64 = widget_pkg::CANVAS_DEFAULT_ORIGIN_X;
 pub const DEFAULT_ORIGIN_Y: f64 = widget_pkg::CANVAS_DEFAULT_ORIGIN_Y;
@@ -49,6 +50,28 @@ fn snap_after(raw: f64, min_pos: f64) -> f64 {
     }
 }
 
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct AutoLayoutOutcome {
+    pub widgets: Vec<CanvasLayoutItem>,
+    pub acp_sessions: Vec<CanvasLayoutItem>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AutoLayoutCandidateKind {
+    Widget,
+    AcpSession,
+}
+
+#[derive(Debug, Clone)]
+struct AutoLayoutCandidate {
+    kind: AutoLayoutCandidateKind,
+    id: String,
+    w: u32,
+    h: u32,
+    box_h: u32,
+    chrome: CardChromeMetrics,
+}
+
 /// Deterministically compute non-overlapping, grid-snapped canvas positions for all unpinned widgets.
 pub fn compute_auto_layout_for_layouts(
     widgets: &[WidgetPackage],
@@ -57,16 +80,57 @@ pub fn compute_auto_layout_for_layouts(
     columns: Option<usize>,
     gap: Option<f64>,
 ) -> Vec<CanvasLayoutItem> {
-    let filtered: Vec<WidgetPackage> = widgets
-        .iter()
-        .filter(|pkg| {
-            !existing_layouts
-                .iter()
-                .any(|l| l.widget_id == pkg.manifest.id && l.pinned)
-        })
-        .cloned()
-        .collect();
-    compute_auto_layout(&filtered, strategy, columns, gap)
+    compute_auto_layout_for_canvas(widgets, existing_layouts, &[], strategy, columns, gap).widgets
+}
+
+/// Deterministically compute non-overlapping, grid-snapped canvas positions across
+/// all visible, unpinned widgets and active unpinned ACP session cards on a canvas.
+pub fn compute_auto_layout_for_canvas(
+    widgets: &[WidgetPackage],
+    existing_layouts: &[CanvasLayoutItem],
+    acp_sessions: &[AcpSessionCardRecord],
+    strategy: AutoLayoutStrategy,
+    columns: Option<usize>,
+    gap: Option<f64>,
+) -> AutoLayoutOutcome {
+    let mut candidates = Vec::new();
+    for pkg in widgets {
+        let skipped = existing_layouts
+            .iter()
+            .any(|l| l.widget_id == pkg.manifest.id && (l.pinned || !l.visible));
+        if skipped {
+            continue;
+        }
+        candidates.push(AutoLayoutCandidate {
+            kind: AutoLayoutCandidateKind::Widget,
+            id: pkg.manifest.id.clone(),
+            w: pkg.manifest.default_size.w,
+            h: pkg.manifest.default_size.h,
+            box_h: pkg.manifest.default_size.h,
+            chrome: compute_card_chrome(Some(pkg)),
+        });
+    }
+
+    for session in acp_sessions {
+        if session.session_id == ACP_DRAWER_SESSION_ID
+            || !session.visible
+            || session.archived
+            || session.archived_at.is_some()
+            || session.pinned
+        {
+            continue;
+        }
+        candidates.push(AutoLayoutCandidate {
+            kind: AutoLayoutCandidateKind::AcpSession,
+            id: session.session_id.clone(),
+            w: session.w,
+            h: session.h,
+            box_h: session.h.max(140),
+            chrome: compute_acp_card_chrome(),
+        });
+    }
+
+    layout_candidates(&candidates, strategy, columns, gap)
 }
 
 /// Deterministically compute non-overlapping, grid-snapped canvas positions for all widgets.
@@ -76,41 +140,67 @@ pub fn compute_auto_layout(
     columns: Option<usize>,
     gap: Option<f64>,
 ) -> Vec<CanvasLayoutItem> {
-    if widgets.is_empty() {
-        return Vec::new();
+    let candidates: Vec<AutoLayoutCandidate> = widgets
+        .iter()
+        .map(|pkg| AutoLayoutCandidate {
+            kind: AutoLayoutCandidateKind::Widget,
+            id: pkg.manifest.id.clone(),
+            w: pkg.manifest.default_size.w,
+            h: pkg.manifest.default_size.h,
+            box_h: pkg.manifest.default_size.h,
+            chrome: compute_card_chrome(Some(pkg)),
+        })
+        .collect();
+    layout_candidates(&candidates, strategy, columns, gap).widgets
+}
+
+fn layout_candidates(
+    candidates: &[AutoLayoutCandidate],
+    strategy: AutoLayoutStrategy,
+    columns: Option<usize>,
+    gap: Option<f64>,
+) -> AutoLayoutOutcome {
+    if candidates.is_empty() {
+        return AutoLayoutOutcome::default();
     }
 
     let gap = gap.unwrap_or(DEFAULT_GAP).max(8.0);
     let cols = columns.unwrap_or_else(|| {
-        if widgets.len() <= 2 {
-            widgets.len().max(1)
+        if candidates.len() <= 2 {
+            candidates.len().max(1)
         } else {
             3
         }
     });
     let cols = cols.max(1);
 
-    match strategy {
-        AutoLayoutStrategy::Grid => layout_grid(widgets, cols, gap),
-        AutoLayoutStrategy::Masonry => layout_masonry(widgets, cols, gap),
-        AutoLayoutStrategy::Focus => layout_focus(widgets, gap),
+    let placed = match strategy {
+        AutoLayoutStrategy::Grid => layout_grid(candidates, cols, gap),
+        AutoLayoutStrategy::Masonry => layout_masonry(candidates, cols, gap),
+        AutoLayoutStrategy::Focus => layout_focus(candidates, gap),
+    };
+
+    let mut outcome = AutoLayoutOutcome::default();
+    for (candidate, item) in candidates.iter().zip(placed) {
+        match candidate.kind {
+            AutoLayoutCandidateKind::Widget => outcome.widgets.push(item),
+            AutoLayoutCandidateKind::AcpSession => outcome.acp_sessions.push(item),
+        }
     }
+    outcome
 }
 
-fn layout_grid(widgets: &[WidgetPackage], cols: usize, gap: f64) -> Vec<CanvasLayoutItem> {
-    let mut out = Vec::with_capacity(widgets.len());
+fn layout_grid(candidates: &[AutoLayoutCandidate], cols: usize, gap: f64) -> Vec<CanvasLayoutItem> {
+    let mut out = Vec::with_capacity(candidates.len());
     let mut col_widths = vec![0.0_f64; cols];
-    let rows = widgets.len().div_ceil(cols);
+    let rows = candidates.len().div_ceil(cols);
     let mut row_heights = vec![0.0_f64; rows];
 
-    for (idx, pkg) in widgets.iter().enumerate() {
+    for (idx, cand) in candidates.iter().enumerate() {
         let c = idx % cols;
         let r = idx / cols;
-        let chrome = compute_card_chrome(Some(pkg));
-        col_widths[c] =
-            col_widths[c].max(f64::from(pkg.manifest.default_size.w) + chrome.border_px);
-        row_heights[r] =
-            row_heights[r].max(f64::from(pkg.manifest.default_size.h) + chrome.total_height());
+        col_widths[c] = col_widths[c].max(f64::from(cand.w) + cand.chrome.border_px);
+        row_heights[r] = row_heights[r].max(f64::from(cand.box_h) + cand.chrome.total_height());
     }
 
     let mut col_x = vec![DEFAULT_ORIGIN_X; cols];
@@ -125,16 +215,16 @@ fn layout_grid(widgets: &[WidgetPackage], cols: usize, gap: f64) -> Vec<CanvasLa
         row_y[r] = snap_after(prev_end + gap, prev_end);
     }
 
-    for (idx, pkg) in widgets.iter().enumerate() {
+    for (idx, cand) in candidates.iter().enumerate() {
         let c = idx % cols;
         let r = idx / cols;
         out.push(CanvasLayoutItem {
             canvas_id: DEFAULT_CANVAS_ID.into(),
-            widget_id: pkg.manifest.id.clone(),
+            widget_id: cand.id.clone(),
             x: col_x[c],
             y: row_y[r],
-            w: pkg.manifest.default_size.w,
-            h: pkg.manifest.default_size.h,
+            w: cand.w,
+            h: cand.h,
             visible: true,
             z_index: (idx + 1) as i32,
             pinned: false,
@@ -143,17 +233,21 @@ fn layout_grid(widgets: &[WidgetPackage], cols: usize, gap: f64) -> Vec<CanvasLa
     out
 }
 
-fn layout_masonry(widgets: &[WidgetPackage], cols: usize, gap: f64) -> Vec<CanvasLayoutItem> {
-    let mut out = Vec::with_capacity(widgets.len());
-    let max_w = widgets
+fn layout_masonry(
+    candidates: &[AutoLayoutCandidate],
+    cols: usize,
+    gap: f64,
+) -> Vec<CanvasLayoutItem> {
+    let mut out = Vec::with_capacity(candidates.len());
+    let max_w = candidates
         .iter()
-        .map(|p| f64::from(p.manifest.default_size.w) + CARD_FRAME_BORDER_PX)
+        .map(|cand| f64::from(cand.w) + cand.chrome.border_px)
         .fold(320.0_f64 + CARD_FRAME_BORDER_PX, f64::max);
     let col_step = snap_after(max_w + gap, max_w);
     // Track (next_raw_y, min_non_overlapping_y) per column so grid snapping never overlaps.
     let mut col_state = vec![(DEFAULT_ORIGIN_Y, DEFAULT_ORIGIN_Y); cols];
 
-    for (idx, pkg) in widgets.iter().enumerate() {
+    for (idx, cand) in candidates.iter().enumerate() {
         let (target_col, &(next_raw_y, min_y)) = col_state
             .iter()
             .enumerate()
@@ -164,31 +258,30 @@ fn layout_masonry(widgets: &[WidgetPackage], cols: usize, gap: f64) -> Vec<Canva
         let y = snap_after(next_raw_y, min_y);
         out.push(CanvasLayoutItem {
             canvas_id: DEFAULT_CANVAS_ID.into(),
-            widget_id: pkg.manifest.id.clone(),
+            widget_id: cand.id.clone(),
             x,
             y,
-            w: pkg.manifest.default_size.w,
-            h: pkg.manifest.default_size.h,
+            w: cand.w,
+            h: cand.h,
             visible: true,
             z_index: (idx + 1) as i32,
             pinned: false,
         });
-        let chrome = compute_card_chrome(Some(pkg));
-        let outer_bottom = y + f64::from(pkg.manifest.default_size.h) + chrome.total_height();
+        let outer_bottom = y + f64::from(cand.box_h) + cand.chrome.total_height();
         col_state[target_col] = (outer_bottom + gap, outer_bottom);
     }
     out
 }
 
-fn layout_focus(widgets: &[WidgetPackage], gap: f64) -> Vec<CanvasLayoutItem> {
-    let mut out = Vec::with_capacity(widgets.len());
-    let primary = &widgets[0];
-    let primary_w = primary.manifest.default_size.w.max(460);
-    let primary_h = primary.manifest.default_size.h.max(280);
+fn layout_focus(candidates: &[AutoLayoutCandidate], gap: f64) -> Vec<CanvasLayoutItem> {
+    let mut out = Vec::with_capacity(candidates.len());
+    let primary = &candidates[0];
+    let primary_w = primary.w.max(460);
+    let primary_h = primary.h.max(280);
 
     out.push(CanvasLayoutItem {
         canvas_id: DEFAULT_CANVAS_ID.into(),
-        widget_id: primary.manifest.id.clone(),
+        widget_id: primary.id.clone(),
         x: DEFAULT_ORIGIN_X,
         y: DEFAULT_ORIGIN_Y,
         w: primary_w,
@@ -198,25 +291,24 @@ fn layout_focus(widgets: &[WidgetPackage], gap: f64) -> Vec<CanvasLayoutItem> {
         pinned: false,
     });
 
-    let primary_right = DEFAULT_ORIGIN_X + f64::from(primary_w) + CARD_FRAME_BORDER_PX;
+    let primary_right = DEFAULT_ORIGIN_X + f64::from(primary_w) + primary.chrome.border_px;
     let side_x = snap_after(primary_right + gap, primary_right);
     let mut cur_y = DEFAULT_ORIGIN_Y;
     let mut min_y = DEFAULT_ORIGIN_Y;
-    for (idx, pkg) in widgets.iter().enumerate().skip(1) {
+    for (idx, cand) in candidates.iter().enumerate().skip(1) {
         let y = snap_after(cur_y, min_y);
         out.push(CanvasLayoutItem {
             canvas_id: DEFAULT_CANVAS_ID.into(),
-            widget_id: pkg.manifest.id.clone(),
+            widget_id: cand.id.clone(),
             x: side_x,
             y,
-            w: pkg.manifest.default_size.w,
-            h: pkg.manifest.default_size.h,
+            w: cand.w,
+            h: cand.h,
             visible: true,
             z_index: (idx + 1) as i32,
             pinned: false,
         });
-        let chrome = compute_card_chrome(Some(pkg));
-        let outer_bottom = y + f64::from(pkg.manifest.default_size.h) + chrome.total_height();
+        let outer_bottom = y + f64::from(cand.box_h) + cand.chrome.total_height();
         min_y = outer_bottom;
         cur_y = outer_bottom + gap;
     }
@@ -278,7 +370,178 @@ pub fn find_non_overlapping_card_slot(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use widget_pkg::{DEFAULT_ACP_CARD_HEIGHT, DEFAULT_ACP_CARD_WIDTH};
+    use serde_json::json;
+    use widget_pkg::{
+        AcpPermissionMode, AcpSessionStatus, RendererKind, WidgetManifest, WidgetPermissions,
+        WidgetSize, DEFAULT_ACP_CARD_HEIGHT, DEFAULT_ACP_CARD_WIDTH,
+    };
+
+    fn sample_widget(id: &str, w: u32, h: u32) -> WidgetPackage {
+        WidgetPackage {
+            manifest: WidgetManifest {
+                schema_version: "1.0".into(),
+                id: id.into(),
+                name: id.into(),
+                version: "0.1.0".into(),
+                author: "test".into(),
+                renderer: RendererKind::Schema,
+                default_size: WidgetSize { w, h },
+                topics: vec![],
+                sources: vec![],
+                permissions: WidgetPermissions::default(),
+                config_schema: json!({}),
+                actions: vec![],
+                notification_presets: vec![],
+                i18n: None,
+                allow_ai_read: true,
+                default_pinned: false,
+            },
+            logic_js: None,
+            view_js: "export function render() { return false; }".into(),
+            view_html: None,
+        }
+    }
+
+    fn sample_acp(
+        session_id: &str,
+        x: f64,
+        y: f64,
+        pinned: bool,
+        visible: bool,
+        archived: bool,
+    ) -> AcpSessionCardRecord {
+        AcpSessionCardRecord {
+            session_id: session_id.into(),
+            canvas_id: DEFAULT_CANVAS_ID.into(),
+            title: session_id.into(),
+            engine: "codex".into(),
+            command: None,
+            args: vec![],
+            cwd: "/tmp".into(),
+            remote_session_id: None,
+            model: None,
+            system_prompt: None,
+            parent_session_id: None,
+            archived,
+            x,
+            y,
+            w: DEFAULT_ACP_CARD_WIDTH,
+            h: DEFAULT_ACP_CARD_HEIGHT,
+            visible,
+            z_index: 1,
+            pinned,
+            status: AcpSessionStatus::Idle,
+            last_error: None,
+            model_id: None,
+            available_models: vec![],
+            model_switch_supported: true,
+            permission_mode: AcpPermissionMode::default(),
+            timeline: vec![],
+            archived_at: if archived { Some(100) } else { None },
+            created_at: 100,
+            updated_at: 100,
+        }
+    }
+
+    #[test]
+    fn unifies_widgets_and_acp_cards_across_all_strategies_and_skips_pinned_hidden_archived() {
+        let widgets = vec![
+            sample_widget("w.one", 320, 180),
+            sample_widget("w.pinned", 320, 180),
+            sample_widget("w.hidden", 320, 180),
+        ];
+        let existing_layouts = vec![
+            CanvasLayoutItem {
+                canvas_id: DEFAULT_CANVAS_ID.into(),
+                widget_id: "w.pinned".into(),
+                x: 12.0,
+                y: 24.0,
+                w: 320,
+                h: 180,
+                visible: true,
+                z_index: 9,
+                pinned: true,
+            },
+            CanvasLayoutItem {
+                canvas_id: DEFAULT_CANVAS_ID.into(),
+                widget_id: "w.hidden".into(),
+                x: 200.0,
+                y: 200.0,
+                w: 320,
+                h: 180,
+                visible: false,
+                z_index: 1,
+                pinned: false,
+            },
+        ];
+        let acp_sessions = vec![
+            sample_acp(ACP_DRAWER_SESSION_ID, -500.0, -500.0, false, true, false),
+            sample_acp("acp-active-1", -420.0, -1020.0, false, true, false),
+            sample_acp("acp-active-2", 1800.0, 900.0, false, true, false),
+            sample_acp("acp-pinned", 40.0, 50.0, true, true, false),
+            sample_acp("acp-hidden", 300.0, 300.0, false, false, false),
+            sample_acp("acp-archived", 400.0, 400.0, false, true, true),
+        ];
+
+        let widget_map: std::collections::HashMap<&str, &WidgetPackage> = widgets
+            .iter()
+            .map(|pkg| (pkg.manifest.id.as_str(), pkg))
+            .collect();
+
+        for strategy in [
+            AutoLayoutStrategy::Grid,
+            AutoLayoutStrategy::Masonry,
+            AutoLayoutStrategy::Focus,
+        ] {
+            let outcome = compute_auto_layout_for_canvas(
+                &widgets,
+                &existing_layouts,
+                &acp_sessions,
+                strategy,
+                Some(2),
+                None,
+            );
+
+            assert_eq!(outcome.widgets.len(), 1);
+            assert_eq!(outcome.widgets[0].widget_id, "w.one");
+
+            assert_eq!(outcome.acp_sessions.len(), 2);
+            let acp_ids: Vec<&str> = outcome
+                .acp_sessions
+                .iter()
+                .map(|s| s.widget_id.as_str())
+                .collect();
+            assert_eq!(acp_ids, vec!["acp-active-1", "acp-active-2"]);
+
+            let mut boxes: Vec<RenderedBox> = outcome
+                .widgets
+                .iter()
+                .map(|item| {
+                    compute_rendered_box(item, widget_map.get(item.widget_id.as_str()).copied())
+                })
+                .collect();
+            let acp_chrome = compute_acp_card_chrome();
+            for item in &outcome.acp_sessions {
+                assert!(item.x >= DEFAULT_ORIGIN_X && item.y >= DEFAULT_ORIGIN_Y);
+                boxes.push(RenderedBox {
+                    x: item.x,
+                    y: item.y,
+                    width: f64::from(item.w) + acp_chrome.border_px,
+                    height: f64::from(item.h.max(140)) + acp_chrome.total_height(),
+                });
+            }
+
+            for i in 0..boxes.len() {
+                for j in (i + 1)..boxes.len() {
+                    let a = &boxes[i];
+                    let b = &boxes[j];
+                    let ox = a.x < b.x + b.width && b.x < a.x + a.width;
+                    let oy = a.y < b.y + b.height && b.y < a.y + a.height;
+                    assert!(!(ox && oy), "overlap detected in {strategy:?}: {a:?} vs {b:?}");
+                }
+            }
+        }
+    }
 
     #[test]
     fn finds_non_overlapping_slot_respecting_outer_chrome_and_tall_cards() {

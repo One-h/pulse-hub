@@ -22,10 +22,32 @@ import { getBuiltinWidgetCatalog } from '../widgets/builtinCatalog';
 import { AddAcpSessionSection } from './AddAcpSessionSection';
 import { ArchivedAcpSessionsSection } from './ArchivedAcpSessionsSection';
 import { CanvasSwitcher } from './CanvasSwitcher';
+import '../styles/viewport-fit.css';
 
 type BottomPopover = 'layout' | 'add-card' | null;
 
 const LAYOUT_STRATEGIES: readonly AutoLayoutStrategy[] = ['grid', 'masonry', 'focus'];
+
+const FitToViewIcon: React.FC = () => (
+  <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <path
+      d="M2.5 5.5V3C2.5 2.72 2.72 2.5 3 2.5H5.5M10.5 2.5H13C13.28 2.5 13.5 2.72 13.5 3V5.5M13.5 10.5V13C13.5 13.28 13.28 13.5 13 13.5H10.5M5.5 13.5H3C2.72 13.5 2.5 13.28 2.5 13V10.5"
+      stroke="currentColor"
+      strokeWidth="1.4"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <rect
+      x="5"
+      y="5"
+      width="6"
+      height="6"
+      rx="1"
+      stroke="currentColor"
+      strokeWidth="1.3"
+    />
+  </svg>
+);
 
 const MarqueeIcon: React.FC = () => (
   <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -77,6 +99,7 @@ interface BottomDockProps {
   onViewportChange: React.Dispatch<React.SetStateAction<ViewportState>>;
   onToggleMarqueeMode: () => void;
   onResetViewport: () => void;
+  onFitToView?: () => void;
   onAutoLayout: (strategy: AutoLayoutStrategy) => void;
   onTogglePulseTopology?: () => void;
   onSelectCanvas: (canvasId: string) => void;
@@ -113,6 +136,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
   onViewportChange,
   onToggleMarqueeMode,
   onResetViewport,
+  onFitToView,
   onAutoLayout,
   onTogglePulseTopology,
   onSelectCanvas,
@@ -269,6 +293,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
           title={dk.resetZoomTitle}
           aria-label={dk.resetZoomAria}
           onClick={onResetViewport}
+          onDoubleClick={() => onFitToView?.()}
         >
           {Math.round(viewport.scale * 100)}%
         </button>
@@ -285,6 +310,17 @@ export const BottomDock: React.FC<BottomDockProps> = ({
           }
         >
           +
+        </button>
+        <button
+          type="button"
+          data-testid="canvas-fit-view-btn"
+          className="zoom-btn zoom-fit-btn"
+          title={dk.fitToViewTitle}
+          aria-label={dk.fitToViewAria}
+          onClick={() => onFitToView?.()}
+        >
+          <FitToViewIcon />
+          <span className="zoom-fit-label">{dk.fitToViewLabel}</span>
         </button>
         <span className="zoom-sep" />
         <button

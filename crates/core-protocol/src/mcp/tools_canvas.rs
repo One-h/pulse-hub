@@ -1,6 +1,7 @@
 use super::{McpError, McpServer};
 use crate::layout::{
-    compute_auto_layout_for_layouts, compute_rendered_layout_entry, AutoLayoutStrategy,
+    compute_acp_card_chrome, compute_auto_layout_for_canvas, compute_rendered_layout_entry,
+    AutoLayoutStrategy, RenderedBox, RenderedLayoutEntry,
 };
 use core_bus::{
     notifications::topic_matches, redact_sensitive_string, sanitize_context_value,
@@ -52,7 +53,7 @@ impl McpServer {
                     }
                 }
             }),
-            json!({ "name": "canvas.auto_layout", "description": "One-click auto layout for unpinned canvas widgets (grid, masonry, or focus); viewport-pinned cards are automatically skipped and preserved.", "inputSchema": { "type": "object", "properties": { "canvasId": { "type": "string" }, "strategy": { "type": "string", "enum": ["grid", "masonry", "focus"], "default": "grid" }, "columns": { "type": "integer" }, "gap": { "type": "number" } } } }),
+            json!({ "name": "canvas.auto_layout", "description": "One-click auto layout for all visible, unpinned canvas widgets and active ACP session cards (grid, masonry, or focus); viewport-pinned, hidden, and archived cards are automatically skipped and preserved.", "inputSchema": { "type": "object", "properties": { "canvasId": { "type": "string" }, "strategy": { "type": "string", "enum": ["grid", "masonry", "focus"], "default": "grid" }, "columns": { "type": "integer" }, "gap": { "type": "number" } } } }),
         ]
     }
 
@@ -173,6 +174,7 @@ impl McpServer {
         let gap = args.get("gap").and_then(Value::as_f64);
         let all_widgets = self.bus.store().list_widgets()?;
         let existing_layouts = self.bus.store().list_layouts_for_canvas(cid)?;
+        let acp_sessions = self.bus.store().list_acp_sessions(Some(cid))?;
         let target_widgets: Vec<WidgetPackage> = if cid == DEFAULT_CANVAS_ID {
             all_widgets.clone()
         } else {
@@ -186,9 +188,10 @@ impl McpServer {
                 .cloned()
                 .collect()
         };
-        let mut items = compute_auto_layout_for_layouts(
+        let mut outcome = compute_auto_layout_for_canvas(
             &target_widgets,
             &existing_layouts,
+            &acp_sessions,
             strategy,
             columns,
             gap,
@@ -197,24 +200,63 @@ impl McpServer {
             .iter()
             .map(|pkg| (pkg.manifest.id.as_str(), pkg))
             .collect();
-        let mut rendered_boxes = Vec::with_capacity(items.len());
-        for item in &mut items {
+        let mut rendered_boxes =
+            Vec::with_capacity(outcome.widgets.len() + outcome.acp_sessions.len());
+        for item in &mut outcome.widgets {
             item.canvas_id = cid.to_string();
             self.bus.store().upsert_layout(item)?;
             let pkg = widget_map.get(item.widget_id.as_str()).copied();
             rendered_boxes.push(compute_rendered_layout_entry(item, pkg));
         }
+        let now_ms = EventBus::now_ms();
+        let acp_chrome = compute_acp_card_chrome();
+        for item in &mut outcome.acp_sessions {
+            item.canvas_id = cid.to_string();
+            self.bus.store().update_acp_session_layout(item, now_ms)?;
+            rendered_boxes.push(RenderedLayoutEntry {
+                canvas_id: cid.to_string(),
+                widget_id: item.widget_id.clone(),
+                visible: item.visible,
+                z_index: item.z_index,
+                pinned: item.pinned,
+                rendered_box: RenderedBox {
+                    x: item.x,
+                    y: item.y,
+                    width: f64::from(item.w) + acp_chrome.border_px,
+                    height: f64::from(item.h.max(140)) + acp_chrome.total_height(),
+                },
+                chrome: acp_chrome,
+            });
+        }
         self.bus.publish(
             "hub.layout.updated",
-            json!({ "canvasId": cid, "strategy": strategy.as_str(), "items": items }),
+            json!({
+                "canvasId": cid,
+                "strategy": strategy.as_str(),
+                "items": outcome.widgets,
+                "acpItems": outcome.acp_sessions,
+            }),
             "mcp:canvas.auto_layout",
         );
+        if !outcome.acp_sessions.is_empty() {
+            self.bus.publish(
+                "hub.acp.updated",
+                json!({
+                    "canvasId": cid,
+                    "action": "auto_layout",
+                    "items": outcome.acp_sessions,
+                }),
+                "mcp:canvas.auto_layout",
+            );
+        }
+        let count = outcome.widgets.len() + outcome.acp_sessions.len();
         Ok(json!({
             "ok": true,
             "canvasId": cid,
             "strategy": strategy.as_str(),
-            "count": items.len(),
-            "items": items,
+            "count": count,
+            "items": outcome.widgets,
+            "acpItems": outcome.acp_sessions,
             "renderedBoxes": rendered_boxes
         }))
     }

@@ -2,11 +2,12 @@ use super::acp::default_acp_cwd;
 use crate::desktop;
 use crate::state::{
     remove_widget_from_disk, write_widget_to_disk, AdoptWidgetAiActionArgs, AppContext,
-    StartWidgetAiActionArgs, StartWidgetAiActionResp, WidgetAiStreamEvent, WidgetBundleDto,
+    AutoLayoutCanvasResult, StartWidgetAiActionArgs, StartWidgetAiActionResp, WidgetAiStreamEvent,
+    WidgetBundleDto,
 };
 use core_bus::{ActionExecutionResult, AgentTaskState, AiActionBackfillOutcome, EventBus};
 use core_protocol::{
-    compute_auto_layout_for_layouts, detect_available_agents, infer_acp_engine,
+    compute_auto_layout_for_canvas, detect_available_agents, infer_acp_engine,
     run_acp_prompt_once, AcpAgentConfig, AcpEvent, AcpRunOutcome, AutoLayoutStrategy,
 };
 use serde_json::{json, Value};
@@ -161,7 +162,7 @@ pub fn auto_layout_canvas(
     strategy: String,
     columns: Option<usize>,
     canvas_id: Option<String>,
-) -> Result<Vec<CanvasLayoutItem>, String> {
+) -> Result<AutoLayoutCanvasResult, String> {
     let cid = canvas_id
         .as_deref()
         .map(str::trim)
@@ -173,6 +174,11 @@ pub fn auto_layout_canvas(
         .bus
         .store()
         .list_layouts_for_canvas(cid)
+        .map_err(|e| e.to_string())?;
+    let acp_sessions = ctx
+        .bus
+        .store()
+        .list_acp_sessions(Some(cid))
         .map_err(|e| e.to_string())?;
     let widgets = if cid == DEFAULT_CANVAS_ID {
         all_widgets
@@ -186,21 +192,54 @@ pub fn auto_layout_canvas(
             })
             .collect()
     };
-    let mut items =
-        compute_auto_layout_for_layouts(&widgets, &existing_layouts, strat, columns, None);
-    for item in &mut items {
+    let mut outcome = compute_auto_layout_for_canvas(
+        &widgets,
+        &existing_layouts,
+        &acp_sessions,
+        strat,
+        columns,
+        None,
+    );
+    for item in &mut outcome.widgets {
         item.canvas_id = cid.to_string();
         ctx.bus
             .store()
             .upsert_layout(item)
             .map_err(|e| e.to_string())?;
     }
+    let now_ms = EventBus::now_ms();
+    for item in &mut outcome.acp_sessions {
+        item.canvas_id = cid.to_string();
+        ctx.bus
+            .store()
+            .update_acp_session_layout(item, now_ms)
+            .map_err(|e| e.to_string())?;
+    }
     ctx.bus.publish(
         "hub.layout.updated",
-        json!({ "canvasId": cid, "strategy": strat.as_str(), "items": items }),
+        json!({
+            "canvasId": cid,
+            "strategy": strat.as_str(),
+            "items": outcome.widgets,
+            "acpItems": outcome.acp_sessions,
+        }),
         "ui:auto_layout",
     );
-    Ok(items)
+    if !outcome.acp_sessions.is_empty() {
+        ctx.bus.publish(
+            "hub.acp.updated",
+            json!({
+                "canvasId": cid,
+                "action": "auto_layout",
+                "items": outcome.acp_sessions,
+            }),
+            "ui:auto_layout",
+        );
+    }
+    Ok(AutoLayoutCanvasResult {
+        widgets: outcome.widgets,
+        acp_sessions: outcome.acp_sessions,
+    })
 }
 
 #[tauri::command]

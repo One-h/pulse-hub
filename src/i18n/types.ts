@@ -106,6 +106,9 @@ export interface LocaleDictionary {
     resetZoomAria: string;
     zoomIn: string;
     zoomInAria: string;
+    fitToViewLabel: string;
+    fitToViewTitle: string;
+    fitToViewAria: string;
     arrangeMenuTitle: string;
     arrangeMenuAria: string;
     arrangeMenuHeader: string;

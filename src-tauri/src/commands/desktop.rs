@@ -2,9 +2,12 @@ use crate::desktop;
 use crate::state::{AppContext, DesktopStateDto, RuntimeInfo};
 use core_bus::EventBus;
 use serde_json::json;
+use std::collections::HashMap;
 use tauri::{AppHandle, Emitter, State};
 use uuid::Uuid;
-use widget_pkg::{CanvasInfo, DesktopSettings, EdgeDirection, DEFAULT_CANVAS_ID};
+use widget_pkg::{
+    CanvasInfo, CanvasViewport, DesktopSettings, EdgeDirection, DEFAULT_CANVAS_ID,
+};
 
 #[tauri::command]
 pub fn get_runtime_info(ctx: State<'_, AppContext>) -> RuntimeInfo {
@@ -156,6 +159,28 @@ pub async fn delete_canvas(
 #[tauri::command]
 pub fn switch_canvas(app: AppHandle, canvas_id: String) -> Result<DesktopSettings, String> {
     desktop::switch_active_canvas(&app, &canvas_id)
+}
+
+#[tauri::command]
+pub fn list_canvas_viewports(
+    ctx: State<'_, AppContext>,
+) -> Result<HashMap<String, CanvasViewport>, String> {
+    ctx.bus
+        .store()
+        .load_canvas_viewports()
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn save_canvas_viewport(
+    ctx: State<'_, AppContext>,
+    canvas_id: String,
+    viewport: CanvasViewport,
+) -> Result<CanvasViewport, String> {
+    ctx.bus
+        .store()
+        .save_canvas_viewport(&canvas_id, viewport, EventBus::now_ms())
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]

@@ -1,5 +1,6 @@
 import type {
   ActionSpec,
+  AcpSessionCardRecord,
   CanvasGeometry,
   CanvasLayoutItem,
   CardChromeMetrics,
@@ -9,6 +10,9 @@ import type {
   WidgetPackage,
 } from '../generated/protocol';
 import { actionRequiresConfirm, resolveActionKind } from './aiActionRuntime';
+
+export const ACP_DRAWER_SESSION_ID = 'acp-drawer';
+export const ACP_CARD_MIN_CONTENT_HEIGHT = 140;
 
 /** Return actions rendered in the widget card footer bar (excludes silent html-sandbox bus_publish triggers). */
 export function getVisibleBarActions(
@@ -56,6 +60,26 @@ export function computeCardChrome(
 
 export function totalChromeHeight(chrome: CardChromeMetrics): number {
   return chrome.headerHeight + chrome.actionBarHeight + chrome.borderPx;
+}
+
+export function computeAcpCardChrome(): CardChromeMetrics {
+  return {
+    headerHeight: WIDGET_HEADER_HEIGHT,
+    actionBarHeight: 0,
+    borderPx: WIDGET_FRAME_BORDER_PX,
+  };
+}
+
+export function computeAcpCardRenderedBox(
+  session: Pick<AcpSessionCardRecord, 'x' | 'y' | 'w' | 'h'>,
+): RenderedBox {
+  const chrome = computeAcpCardChrome();
+  return {
+    x: session.x,
+    y: session.y,
+    width: session.w + chrome.borderPx,
+    height: Math.max(ACP_CARD_MIN_CONTENT_HEIGHT, session.h) + totalChromeHeight(chrome),
+  };
 }
 
 export function computeRenderedBox(
