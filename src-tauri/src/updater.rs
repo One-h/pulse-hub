@@ -28,6 +28,11 @@ pub const BACKGROUND_POLL_TICK_SECS: u64 = 15 * 60;
 const PROGRESS_EMIT_MIN_INTERVAL_MS: u128 = 120;
 const PROGRESS_EMIT_MIN_BYTES: u64 = 64 * 1024;
 const CHECK_ONLY_TIMEOUT_SECS: u64 = 15;
+pub const DEFAULT_GITHUB_RELEASES_API_URL: &str =
+    "https://api.github.com/repos/One-h/pulse-hub/releases/latest";
+const GITHUB_API_ACCEPT_HEADER: &str = "application/vnd.github+json";
+const GITHUB_API_VERSION_HEADER: &str = "X-GitHub-Api-Version";
+const GITHUB_API_VERSION_VALUE: &str = "2022-11-28";
 
 #[derive(Debug, Deserialize)]
 struct StaticLatestManifest {
@@ -36,6 +41,27 @@ struct StaticLatestManifest {
     notes: Option<String>,
     #[serde(default)]
     pub_date: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct GitHubLatestRelease {
+    #[serde(default)]
+    tag_name: String,
+    #[serde(default)]
+    body: Option<String>,
+    #[serde(default)]
+    published_at: Option<String>,
+    #[serde(default)]
+    html_url: Option<String>,
+    #[serde(default)]
+    draft: bool,
+    #[serde(default)]
+    prerelease: bool,
+}
+
+enum StaticManifestOutcome {
+    Release(Option<AppUpdateReleaseInfo>),
+    NotFound,
 }
 
 struct PendingInstallHandle {
@@ -50,12 +76,14 @@ pub struct AppUpdaterManager {
     operation_lock: AsyncMutex<()>,
     pubkey: StdMutex<Option<String>>,
     endpoint: String,
+    github_api_url: String,
 }
 
 impl AppUpdaterManager {
     pub fn new(current_version: impl Into<String>, config_pubkey: Option<&str>) -> Self {
         let pubkey = resolve_effective_pubkey(option_env!("TAURI_UPDATER_PUBKEY"), config_pubkey);
         let endpoint = DEFAULT_UPDATER_ENDPOINT.to_string();
+        let github_api_url = derive_github_releases_api_url(&endpoint);
         let initial_state = AppUpdateState {
             current_version: normalize_app_version(&current_version.into()),
             status: AppUpdateStatus::Idle,
@@ -72,6 +100,7 @@ impl AppUpdaterManager {
             operation_lock: AsyncMutex::new(()),
             pubkey: StdMutex::new(pubkey),
             endpoint,
+            github_api_url,
         }
     }
 
@@ -232,12 +261,98 @@ pub fn is_remote_version_newer(current: &str, remote: &str) -> bool {
     }
 }
 
+/// Returns `true` when `version` parses as a SemVer pre-release (e.g. `0.2.0-rc.1`).
+pub fn is_semver_prerelease(version: &str) -> bool {
+    let normalized = normalize_app_version(version);
+    semver::Version::parse(&normalized).is_ok_and(|ver| !ver.pre.is_empty())
+}
+
 pub fn build_release_page_url(version: &str) -> String {
     let normalized = normalize_app_version(version);
     if normalized.is_empty() {
         DEFAULT_RELEASES_PAGE_URL.to_string()
     } else {
         format!("https://github.com/One-h/pulse-hub/releases/tag/v{normalized}")
+    }
+}
+
+fn is_valid_github_slug_segment(segment: &str) -> bool {
+    !segment.is_empty()
+        && segment != "."
+        && segment != ".."
+        && segment
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+}
+
+/// Derive the GitHub Releases API latest endpoint from a standard GitHub Releases
+/// download URL (`https://github.com/<owner>/<repo>/releases/...`), falling back
+/// to the official Pulse Hub Releases API URL otherwise.
+pub fn derive_github_releases_api_url(endpoint: &str) -> String {
+    if let Ok(parsed) = Url::parse(endpoint) {
+        let host = parsed.host_str().unwrap_or_default();
+        if parsed.scheme() == "https"
+            && (host.eq_ignore_ascii_case("github.com")
+                || host.eq_ignore_ascii_case("www.github.com"))
+        {
+            let segments: Vec<&str> = parsed
+                .path_segments()
+                .map(|s| s.filter(|seg| !seg.is_empty()).collect())
+                .unwrap_or_default();
+            if segments.len() >= 3
+                && segments[2].eq_ignore_ascii_case("releases")
+                && is_valid_github_slug_segment(segments[0])
+                && is_valid_github_slug_segment(segments[1])
+            {
+                return format!(
+                    "https://api.github.com/repos/{}/{}/releases/latest",
+                    segments[0], segments[1]
+                );
+            }
+        }
+    }
+    DEFAULT_GITHUB_RELEASES_API_URL.to_string()
+}
+
+/// Validate that a release page URL from GitHub API is a safe `https://github.com/...` URL.
+pub fn is_safe_github_release_url(raw: &str) -> bool {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.chars().any(char::is_control) {
+        return false;
+    }
+    let Ok(parsed) = Url::parse(trimmed) else {
+        return false;
+    };
+    if parsed.scheme() != "https" || !parsed.username().is_empty() || parsed.password().is_some() {
+        return false;
+    }
+    parsed.host_str().is_some_and(|host| {
+        host.eq_ignore_ascii_case("github.com") || host.eq_ignore_ascii_case("www.github.com")
+    })
+}
+
+/// Return a validated safe `https://` GitHub release page URL, falling back to the
+/// canonical tag URL when the API response omits or supplies an unsafe `html_url`.
+pub fn sanitize_github_release_url(raw: Option<&str>, version: &str) -> String {
+    if let Some(candidate) = raw {
+        let trimmed = candidate.trim();
+        if is_safe_github_release_url(trimmed) {
+            return trimmed.to_string();
+        }
+    }
+    build_release_page_url(version)
+}
+
+/// Determine whether a Tauri native updater check error indicates a missing manifest
+/// (e.g. HTTP 404 when a release did not publish `latest.json`) and should fall back
+/// to read-only GitHub Releases API detection without bypassing signature verification.
+pub(crate) fn should_fallback_after_tauri_updater_error(err: &tauri_plugin_updater::Error) -> bool {
+    match err {
+        tauri_plugin_updater::Error::ReleaseNotFound => true,
+        tauri_plugin_updater::Error::Reqwest(req_err) => {
+            req_err.status() == Some(reqwest::StatusCode::NOT_FOUND)
+        }
+        _ => false,
     }
 }
 
@@ -284,24 +399,29 @@ pub fn read_config_pubkey(app: &AppHandle) -> Option<String> {
         .map(ToString::to_string)
 }
 
-/// Check `latest.json` in check-only degraded mode (when no signing pubkey is configured).
-/// Uses `reqwest` with system/environment proxy support and never downloads binaries.
-pub async fn check_latest_manifest_only(
-    endpoint: &str,
-    current_version: &str,
-) -> Result<Option<AppUpdateReleaseInfo>, String> {
-    let client = reqwest::Client::builder()
+fn build_check_only_http_client() -> Result<reqwest::Client, String> {
+    reqwest::Client::builder()
         .timeout(Duration::from_secs(CHECK_ONLY_TIMEOUT_SECS))
         .user_agent(format!("pulse-hub/{}", env!("CARGO_PKG_VERSION")))
         .build()
-        .map_err(|err| format!("failed to build update HTTP client: {err}"))?;
+        .map_err(|err| format!("failed to build update HTTP client: {err}"))
+}
 
+async fn fetch_static_latest_manifest(
+    client: &reqwest::Client,
+    endpoint: &str,
+    current_version: &str,
+) -> Result<StaticManifestOutcome, String> {
     let resp = client
         .get(endpoint)
         .header(reqwest::header::ACCEPT, "application/json")
         .send()
         .await
         .map_err(|err| format!("failed to reach update endpoint: {err}"))?;
+
+    if resp.status() == reqwest::StatusCode::NOT_FOUND {
+        return Ok(StaticManifestOutcome::NotFound);
+    }
 
     if !resp.status().is_success() {
         return Err(format!("update endpoint returned HTTP {}", resp.status()));
@@ -314,16 +434,116 @@ pub async fn check_latest_manifest_only(
 
     let normalized_remote = normalize_app_version(&manifest.version);
     if !is_remote_version_newer(current_version, &normalized_remote) {
-        return Ok(None);
+        return Ok(StaticManifestOutcome::Release(None));
     }
 
-    Ok(Some(AppUpdateReleaseInfo {
+    Ok(StaticManifestOutcome::Release(Some(AppUpdateReleaseInfo {
         release_url: build_release_page_url(&normalized_remote),
         version: normalized_remote,
         notes: manifest.notes.unwrap_or_default(),
         pub_date: manifest.pub_date,
         can_in_app_install: false,
+    })))
+}
+
+async fn fetch_github_latest_release(
+    client: &reqwest::Client,
+    api_url: &str,
+    current_version: &str,
+) -> Result<Option<AppUpdateReleaseInfo>, String> {
+    let resp = client
+        .get(api_url)
+        .header(reqwest::header::ACCEPT, GITHUB_API_ACCEPT_HEADER)
+        .header(GITHUB_API_VERSION_HEADER, GITHUB_API_VERSION_VALUE)
+        .send()
+        .await
+        .map_err(|err| format!("failed to reach GitHub Releases API: {err}"))?;
+
+    if !resp.status().is_success() {
+        return Err(format!(
+            "GitHub Releases API returned HTTP {}",
+            resp.status()
+        ));
+    }
+
+    let release: GitHubLatestRelease = resp
+        .json()
+        .await
+        .map_err(|err| format!("failed to parse GitHub Releases API response: {err}"))?;
+
+    if release.draft || release.prerelease {
+        return Ok(None);
+    }
+
+    let normalized_remote = normalize_app_version(&release.tag_name);
+    if is_semver_prerelease(&normalized_remote)
+        || !is_remote_version_newer(current_version, &normalized_remote)
+    {
+        return Ok(None);
+    }
+
+    let pub_date = release
+        .published_at
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+
+    Ok(Some(AppUpdateReleaseInfo {
+        release_url: sanitize_github_release_url(release.html_url.as_deref(), &normalized_remote),
+        version: normalized_remote,
+        notes: release.body.unwrap_or_default(),
+        pub_date,
+        can_in_app_install: false,
     }))
+}
+
+/// Check `latest.json` in check-only degraded mode (single-endpoint static manifest fetch).
+/// Uses `reqwest` with system/environment proxy support and never downloads binaries.
+#[cfg(test)]
+pub async fn check_latest_manifest_only(
+    endpoint: &str,
+    current_version: &str,
+) -> Result<Option<AppUpdateReleaseInfo>, String> {
+    let client = build_check_only_http_client()?;
+    match fetch_static_latest_manifest(&client, endpoint, current_version).await? {
+        StaticManifestOutcome::Release(release) => Ok(release),
+        StaticManifestOutcome::NotFound => Err(format!(
+            "update endpoint returned HTTP {}",
+            reqwest::StatusCode::NOT_FOUND
+        )),
+    }
+}
+
+/// Check the latest stable release directly from GitHub Releases API in read-only mode.
+/// Always sets `can_in_app_install = false` and filters out draft/pre-release entries.
+#[cfg(test)]
+pub async fn check_github_latest_release(
+    api_url: &str,
+    current_version: &str,
+) -> Result<Option<AppUpdateReleaseInfo>, String> {
+    let client = build_check_only_http_client()?;
+    fetch_github_latest_release(&client, api_url, current_version).await
+}
+
+/// Check `latest.json` read-only and automatically fall back to GitHub Releases API
+/// when `latest.json` returns HTTP 404 (e.g. unsigned releases without updater artifacts).
+/// Never downloads binaries and always returns `can_in_app_install = false`.
+pub async fn check_latest_manifest_with_fallback(
+    endpoint: &str,
+    github_api_url: &str,
+    current_version: &str,
+) -> Result<Option<AppUpdateReleaseInfo>, String> {
+    let client = build_check_only_http_client()?;
+    match fetch_static_latest_manifest(&client, endpoint, current_version).await? {
+        StaticManifestOutcome::Release(release) => Ok(release),
+        StaticManifestOutcome::NotFound => {
+            info!(
+                endpoint = %endpoint,
+                fallback_api = %github_api_url,
+                "latest.json returned HTTP 404; falling back to GitHub Releases API"
+            );
+            fetch_github_latest_release(&client, github_api_url, current_version).await
+        }
+    }
 }
 
 fn emit_state(app: &AppHandle, state: &AppUpdateState) {
@@ -428,30 +648,57 @@ pub async fn check_for_updates(app: &AppHandle, silent: bool) -> Result<AppUpdat
                 }
                 Err(err) => {
                     let err_msg = err.to_string();
-                    warn!(error = %err_msg, silent, "in-app updater check failed");
-                    if silent {
+                    if should_fallback_after_tauri_updater_error(&err) {
+                        {
+                            let mut pending = updater.pending.lock().await;
+                            *pending = None;
+                        }
+                        warn!(
+                            error = %err_msg,
+                            silent,
+                            "signed updater manifest unavailable; falling back to read-only release check"
+                        );
+                    } else {
+                        warn!(error = %err_msg, silent, "in-app updater check failed");
+                        if silent {
+                            let next = updater.update_state(|s| {
+                                s.last_checked_at = Some(now_ms);
+                            });
+                            return Ok(next);
+                        }
                         let next = updater.update_state(|s| {
+                            s.status = AppUpdateStatus::Error;
                             s.last_checked_at = Some(now_ms);
+                            s.error = Some(err_msg);
                         });
+                        emit_state(app, &next);
                         return Ok(next);
                     }
-                    let next = updater.update_state(|s| {
-                        s.status = AppUpdateStatus::Error;
-                        s.last_checked_at = Some(now_ms);
-                        s.error = Some(err_msg);
-                    });
-                    emit_state(app, &next);
-                    return Ok(next);
                 }
             },
             Err(err) => {
+                {
+                    let mut pending = updater.pending.lock().await;
+                    *pending = None;
+                }
                 warn!(error = %err, "updater builder failed; falling back to check-only manifest fetch");
             }
         }
     }
 
-    // Graceful degradation: check latest.json read-only without in-app install capability.
-    match check_latest_manifest_only(&updater.endpoint, &current_snapshot.current_version).await {
+    // Graceful degradation: check latest.json read-only and fall back to GitHub Releases API
+    // on HTTP 404. Never enables in-app install without verified Tauri signature metadata.
+    {
+        let mut pending = updater.pending.lock().await;
+        *pending = None;
+    }
+    match check_latest_manifest_with_fallback(
+        &updater.endpoint,
+        &updater.github_api_url,
+        &current_snapshot.current_version,
+    )
+    .await
+    {
         Ok(Some(release)) => {
             let next = updater.update_state(|s| {
                 s.status = AppUpdateStatus::Available;
@@ -508,6 +755,17 @@ pub async fn download_and_install_update(app: &AppHandle) -> Result<AppUpdateSta
     let Some(pubkey) = updater.pubkey() else {
         return Err("In-app update installation is not configured for this build. Please download the latest release from GitHub.".to_string());
     };
+
+    if current
+        .available_release
+        .as_ref()
+        .is_some_and(|release| !release.can_in_app_install)
+    {
+        return Err(
+            "In-app update installation is unavailable for this release because signed updater artifacts were not found. Please download the latest release from GitHub."
+                .to_string(),
+        );
+    }
 
     // Ensure we have a live `Update` handle.
     let pending_handle = {

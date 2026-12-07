@@ -164,6 +164,7 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
         className="modal-card app-update-modal"
         data-testid="app-update-modal"
         data-update-status={state.status}
+        data-can-in-app-install={release ? String(release.canInAppInstall) : undefined}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -345,7 +346,11 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
               <div>
                 {u.devSignatureStatusLabel}:{' '}
                 <code>
-                  {state.updaterConfigured ? u.devSignatureConfigured : u.devSignatureFallback}
+                  {state.updaterConfigured
+                    ? release && !release.canInAppInstall
+                      ? u.devSignatureReleaseFallback
+                      : u.devSignatureConfigured
+                    : u.devSignatureFallback}
                 </code>
               </div>
             </div>
@@ -364,14 +369,16 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
                 >
                   {u.skipVersionBtn}
                 </button>
-                <button
-                  type="button"
-                  className="app-update-link-btn"
-                  data-testid="app-update-github-link"
-                  onClick={() => onOpenReleasePage(releaseUrl)}
-                >
-                  {u.downloadOnGithubBtn}
-                </button>
+                {release.canInAppInstall && (
+                  <button
+                    type="button"
+                    className="app-update-link-btn"
+                    data-testid="app-update-github-link"
+                    onClick={() => onOpenReleasePage(releaseUrl)}
+                  >
+                    {u.downloadOnGithubBtn}
+                  </button>
+                )}
               </>
             )}
 

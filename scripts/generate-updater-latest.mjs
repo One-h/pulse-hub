@@ -108,6 +108,41 @@ export function buildLatestManifest({
   };
 }
 
+export function formatUpdaterModeSummary({
+  manifest,
+  foundPlatforms = [],
+  missingPlatforms = [],
+  tag = '',
+  repo = DEFAULT_GITHUB_REPO,
+}) {
+  if (!manifest) {
+    return [
+      '### App Updater Status (`check-only-fallback`)',
+      '',
+      '- **Current Release Tier (Active)**: Read-only update detection via GitHub Releases API (`latest.json` skipped because `TAURI_SIGNING_PRIVATE_KEY` is not configured). Desktop clients automatically detect new releases and guide users to download installers manually from GitHub.',
+      '- **Signed One-Click In-App Upgrade (Not Enabled)**: Configure repository Secret `TAURI_SIGNING_PRIVATE_KEY` and repository Variable `TAURI_UPDATER_PUBKEY` to publish signed `.sig` updater artifacts + `latest.json` and enable signature-verified one-click in-app upgrades.',
+      '',
+    ].join('\n');
+  }
+
+  const lines = [
+    '### App Updater Status (`signed-in-app`)',
+    '',
+    `- **Current Release Tier (Active)**: Signed Tauri v2 updater \`latest.json\` generated for \`${tag || `v${manifest.version}`}\` (\`${repo}\`).`,
+    `- **Signed Platforms**: ${foundPlatforms.map((p) => `\`${p}\``).join(', ')}`,
+  ];
+  if (missingPlatforms.length > 0) {
+    lines.push(
+      `- **Missing Platforms**: ${missingPlatforms.map((p) => `\`${p}\``).join(', ')} (these targets will fall back to manual GitHub download)`,
+    );
+  }
+  lines.push(
+    '- **Client Behavior**: Builds embedded with matching `TAURI_UPDATER_PUBKEY` verify Ed25519 signatures and support one-click in-app upgrades; keyless builds remain in read-only manual download mode.',
+    '',
+  );
+  return lines.join('\n');
+}
+
 function parseCliArgs(argv) {
   const opts = {
     assetsDir: 'release-assets',
@@ -118,6 +153,7 @@ function parseCliArgs(argv) {
     notesFile: '',
     pubDate: new Date().toISOString(),
     out: 'release-assets/latest.json',
+    summaryFile: '',
     strict: false,
   };
 
@@ -131,6 +167,7 @@ function parseCliArgs(argv) {
     else if (arg === '--notes-file') opts.notesFile = argv[++i] ?? '';
     else if (arg === '--pub-date') opts.pubDate = argv[++i] ?? opts.pubDate;
     else if (arg === '--out') opts.out = argv[++i] ?? opts.out;
+    else if (arg === '--summary-file') opts.summaryFile = argv[++i] ?? '';
     else if (arg === '--strict') opts.strict = true;
     else throw new Error(`Unknown argument: ${arg}`);
   }
@@ -156,14 +193,40 @@ export function runGenerateLatestCli(argv = process.argv.slice(2), cwd = process
     pubDate: opts.pubDate,
   });
 
+  const summaryMarkdown = formatUpdaterModeSummary({
+    manifest,
+    foundPlatforms,
+    missingPlatforms,
+    tag,
+    repo: opts.repo,
+  });
+
+  const appendSummary = () => {
+    if (!opts.summaryFile) return;
+    const summaryPath = path.resolve(cwd, opts.summaryFile);
+    fs.mkdirSync(path.dirname(summaryPath), { recursive: true });
+    fs.appendFileSync(summaryPath, `${summaryMarkdown}\n`, 'utf8');
+  };
+
   if (!manifest) {
-    const msg =
-      'No signed updater artifacts (.sig) found; skipping latest.json generation (TAURI_SIGNING_PRIVATE_KEY not configured).';
+    const msg = [
+      'No signed updater artifacts (.sig) found; skipping latest.json generation (TAURI_SIGNING_PRIVATE_KEY not configured).',
+      '  -> Tier 1 (Active): Desktop clients fall back to GitHub Releases API for read-only update checks and manual download.',
+      '  -> Tier 2 (Optional): Configure TAURI_SIGNING_PRIVATE_KEY (Secret) + TAURI_UPDATER_PUBKEY (Variable) to enable signed one-click in-app upgrades.',
+    ].join('\n');
     if (opts.strict) {
       throw new Error(msg);
     }
     console.log(msg);
-    return { manifest: null, outPath: null, foundPlatforms, missingPlatforms };
+    appendSummary();
+    return {
+      manifest: null,
+      outPath: null,
+      foundPlatforms,
+      missingPlatforms,
+      updaterMode: 'check-only-fallback',
+      summaryMarkdown,
+    };
   }
 
   if (missingPlatforms.length > 0 && opts.strict) {
@@ -175,9 +238,18 @@ export function runGenerateLatestCli(argv = process.argv.slice(2), cwd = process
   fs.writeFileSync(outPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
   console.log(
     `Generated ${opts.out} for v${manifest.version} (${foundPlatforms.join(', ')})` +
-      (missingPlatforms.length > 0 ? `; missing: ${missingPlatforms.join(', ')}` : ''),
+      (missingPlatforms.length > 0 ? `; missing: ${missingPlatforms.join(', ')}` : '') +
+      ' [signed one-click in-app upgrades enabled]',
   );
-  return { manifest, outPath, foundPlatforms, missingPlatforms };
+  appendSummary();
+  return {
+    manifest,
+    outPath,
+    foundPlatforms,
+    missingPlatforms,
+    updaterMode: 'signed-in-app',
+    summaryMarkdown,
+  };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {

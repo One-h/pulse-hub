@@ -142,7 +142,7 @@ jobs:
               echo "TAURI_SIGNING_PRIVATE_KEY detected; enabling signed Tauri updater artifacts."
             fi
           else
-            echo "TAURI_SIGNING_PRIVATE_KEY not configured; building standard macOS installers without updater signatures."
+            echo "TAURI_SIGNING_PRIVATE_KEY not configured; building standard macOS installers without updater signatures (clients will use read-only GitHub Releases API fallback; configure TAURI_SIGNING_PRIVATE_KEY + TAURI_UPDATER_PUBKEY for signed one-click upgrades)."
           fi
 
           pnpm "${build_args[@]}"
@@ -223,7 +223,7 @@ jobs:
               $extraConfig['bundle']['createUpdaterArtifacts'] = $true
               Write-Host 'TAURI_SIGNING_PRIVATE_KEY detected; enabling signed Windows updater artifacts.'
             } else {
-              Write-Host 'TAURI_SIGNING_PRIVATE_KEY not configured; building standard Windows installers without updater signatures.'
+              Write-Host 'TAURI_SIGNING_PRIVATE_KEY not configured; building standard Windows installers without updater signatures (clients will use read-only GitHub Releases API fallback; configure TAURI_SIGNING_PRIVATE_KEY + TAURI_UPDATER_PUBKEY for signed one-click upgrades).'
             }
 
             if (-not [string]::IsNullOrWhiteSpace($env:TAURI_UPDATER_PUBKEY)) {
@@ -390,13 +390,19 @@ jobs:
           ---
           EOF
 
-          node scripts/generate-updater-latest.mjs \
-            --assets-dir release-assets \
-            --version "$pkg_version" \
-            --tag "$tag_name" \
-            --repo "${GITHUB_REPOSITORY}" \
-            --notes-file release-notes.md \
+          generate_latest_args=(
+            scripts/generate-updater-latest.mjs
+            --assets-dir release-assets
+            --version "$pkg_version"
+            --tag "$tag_name"
+            --repo "${GITHUB_REPOSITORY}"
+            --notes-file release-notes.md
             --out release-assets/latest.json
+          )
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            generate_latest_args+=(--summary-file "${GITHUB_STEP_SUMMARY}")
+          fi
+          node "${generate_latest_args[@]}"
 
           shopt -s nullglob
           upload_files=(
@@ -409,12 +415,17 @@ jobs:
           )
           if [ -f release-assets/latest.json ]; then
             upload_files+=(release-assets/latest.json)
+            updater_mode="signed-in-app"
+          else
+            updater_mode="check-only-fallback"
+            echo "::notice::Updater mode is check-only-fallback (latest.json skipped without TAURI_SIGNING_PRIVATE_KEY). Desktop clients will query GitHub Releases API and guide users to manual download. Configure TAURI_SIGNING_PRIVATE_KEY + TAURI_UPDATER_PUBKEY to enable signed one-click in-app upgrades."
           fi
 
           {
             echo "tag_name=${tag_name}"
             echo "release_name=${release_name}"
             echo "prerelease=${prerelease}"
+            echo "updater_mode=${updater_mode}"
             echo "release_files<<EOF"
             printf '%s\n' "${upload_files[@]}"
             echo "EOF"
