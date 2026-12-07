@@ -67,10 +67,29 @@ pub fn build_restored_context_prompt(timeline: &[AcpTimelineItem], user_prompt: 
     let entries: Vec<String> = timeline
         .iter()
         .filter_map(|item| match item {
-            AcpTimelineItem::User { text, .. } => {
+            AcpTimelineItem::User {
+                text, attachments, ..
+            } => {
                 let clean = strip_injected_acp_prompt_context(text);
                 let trimmed = clean.trim();
-                (!trimmed.is_empty()).then(|| format!("User: {trimmed}"))
+                let att_summary = if attachments.is_empty() {
+                    String::new()
+                } else {
+                    let names: Vec<String> = attachments
+                        .iter()
+                        .map(|a| match a.path.as_deref() {
+                            Some(p) => format!("{} ({p})", a.name),
+                            None => a.name.clone(),
+                        })
+                        .collect();
+                    format!("[Attachments: {}]", names.join(", "))
+                };
+                match (trimmed.is_empty(), att_summary.is_empty()) {
+                    (true, true) => None,
+                    (false, true) => Some(format!("User: {trimmed}")),
+                    (true, false) => Some(format!("User: {att_summary}")),
+                    (false, false) => Some(format!("User: {trimmed}\n{att_summary}")),
+                }
             }
             AcpTimelineItem::Assistant { text, .. } => {
                 let clean = text.trim();

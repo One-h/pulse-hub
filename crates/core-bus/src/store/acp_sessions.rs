@@ -4,8 +4,8 @@ use rusqlite::{params, Connection, OptionalExtension};
 use std::collections::HashSet;
 use widget_pkg::{
     record_recent_cwd_list, remove_recent_cwd_list, AcpModelOption, AcpPermissionMode,
-    AcpSessionCardRecord, AcpSessionStatus, AcpThoughtLevelOption, AcpTimelineEntry,
-    AcpTimelineItem, CanvasLayoutItem, DEFAULT_CANVAS_ID, MAX_RECENT_ACP_CWDS,
+    AcpPromptCapabilities, AcpSessionCardRecord, AcpSessionStatus, AcpThoughtLevelOption,
+    AcpTimelineEntry, AcpTimelineItem, CanvasLayoutItem, DEFAULT_CANVAS_ID, MAX_RECENT_ACP_CWDS,
 };
 
 const ACP_RECENT_CWDS_KEY: &str = "acp_recent_cwds";
@@ -36,6 +36,7 @@ impl StateStore {
                 "INTEGER NOT NULL DEFAULT 0",
             ),
             ("permission_mode", "TEXT NOT NULL DEFAULT 'ask'"),
+            ("prompt_capabilities_json", "TEXT"),
             ("timeline_json", "TEXT NOT NULL DEFAULT '[]'"),
             ("archived_at", "INTEGER"),
             ("parent_session_id", "TEXT"),
@@ -77,6 +78,9 @@ impl StateStore {
             serde_json::from_str::<Vec<AcpThoughtLevelOption>>(&thought_levels_raw)
                 .unwrap_or_default();
         let thought_level_switch_supported = r.get::<_, i32>(31)? != 0;
+        let prompt_capabilities: Option<AcpPromptCapabilities> = r
+            .get::<_, Option<String>>(32)?
+            .and_then(|raw| serde_json::from_str::<AcpPromptCapabilities>(&raw).ok());
         Ok(AcpSessionCardRecord {
             session_id: r.get(0)?,
             canvas_id: r.get(1)?,
@@ -105,6 +109,7 @@ impl StateStore {
             available_thought_levels,
             thought_level_switch_supported,
             permission_mode,
+            prompt_capabilities,
             timeline,
             archived_at,
             created_at: r.get(24)?,
@@ -113,7 +118,7 @@ impl StateStore {
         })
     }
 
-    const ACP_SESSION_COLUMNS: &'static str = "session_id, canvas_id, title, engine, command, args_json, cwd, remote_session_id, model, archived, x, y, w, h, visible, z_index, status, last_error, model_id, available_models_json, model_switch_supported, permission_mode, timeline_json, archived_at, created_at, updated_at, pinned, parent_session_id, system_prompt, thought_level, available_thought_levels_json, thought_level_switch_supported";
+    const ACP_SESSION_COLUMNS: &'static str = "session_id, canvas_id, title, engine, command, args_json, cwd, remote_session_id, model, archived, x, y, w, h, visible, z_index, status, last_error, model_id, available_models_json, model_switch_supported, permission_mode, timeline_json, archived_at, created_at, updated_at, pinned, parent_session_id, system_prompt, thought_level, available_thought_levels_json, thought_level_switch_supported, prompt_capabilities_json";
 
     pub fn upsert_acp_session(&self, record: &AcpSessionCardRecord) -> Result<(), BusError> {
         record.validate()?;
@@ -126,6 +131,11 @@ impl StateStore {
         let available_models_json = serde_json::to_string(&record.available_models)?;
         let available_thought_levels_json =
             serde_json::to_string(&record.available_thought_levels)?;
+        let prompt_capabilities_json = record
+            .prompt_capabilities
+            .as_ref()
+            .map(serde_json::to_string)
+            .transpose()?;
         let timeline_json = serde_json::to_string(&record.timeline)?;
         let effective_model_id = record.model_id.as_deref().or(record.model.as_deref());
         let effective_model = record.model.as_deref().or(record.model_id.as_deref());
@@ -139,8 +149,9 @@ impl StateStore {
                 model_id, available_models_json, model_switch_supported,
                 permission_mode, timeline_json, archived_at,
                 created_at, updated_at, pinned, parent_session_id, system_prompt,
-                thought_level, available_thought_levels_json, thought_level_switch_supported
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32)
+                thought_level, available_thought_levels_json, thought_level_switch_supported,
+                prompt_capabilities_json
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33)
              ON CONFLICT(session_id) DO UPDATE SET
                canvas_id = excluded.canvas_id,
                title = excluded.title,
@@ -169,6 +180,7 @@ impl StateStore {
                available_thought_levels_json = excluded.available_thought_levels_json,
                thought_level_switch_supported = excluded.thought_level_switch_supported,
                permission_mode = excluded.permission_mode,
+               prompt_capabilities_json = excluded.prompt_capabilities_json,
                timeline_json = excluded.timeline_json,
                archived_at = excluded.archived_at,
                updated_at = excluded.updated_at",
@@ -204,7 +216,8 @@ impl StateStore {
                 record.system_prompt,
                 record.thought_level,
                 available_thought_levels_json,
-                i32::from(record.thought_level_switch_supported)
+                i32::from(record.thought_level_switch_supported),
+                prompt_capabilities_json
             ],
         )?;
         Ok(())
@@ -575,6 +588,23 @@ impl StateStore {
              SET permission_mode = ?1, updated_at = ?2
              WHERE session_id = ?3",
             params![permission_mode.as_str(), updated_at, session_id],
+        )?;
+        Ok(affected > 0)
+    }
+
+    pub fn update_acp_session_prompt_capabilities(
+        &self,
+        session_id: &str,
+        prompt_capabilities: Option<&AcpPromptCapabilities>,
+        updated_at: i64,
+    ) -> Result<bool, BusError> {
+        let caps_json = prompt_capabilities.map(serde_json::to_string).transpose()?;
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let affected = conn.execute(
+            "UPDATE acp_sessions
+             SET prompt_capabilities_json = ?1, updated_at = ?2
+             WHERE session_id = ?3",
+            params![caps_json, updated_at, session_id],
         )?;
         Ok(affected > 0)
     }

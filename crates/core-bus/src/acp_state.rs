@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::sync::RwLock;
 use widget_pkg::{
     AcpDispatchSource, AcpPermissionDecision, AcpPermissionMode, AcpPermissionOption,
-    AcpSessionStatus, AcpTimelineEntry, AcpTimelineMessageKind,
+    AcpPromptAttachment, AcpSessionStatus, AcpTimelineEntry, AcpTimelineMessageKind,
 };
 
 #[derive(Debug, Clone)]
@@ -222,7 +222,7 @@ impl AcpLiveStore {
     }
 
     pub fn append_user_prompt(&self, session_id: &str, text: &str, ts: i64) {
-        self.append_user_prompt_with_source(session_id, text, None, None, ts);
+        self.append_user_prompt_with_attachments(session_id, text, None, None, Vec::new(), ts);
     }
 
     pub fn append_user_prompt_with_source(
@@ -233,8 +233,27 @@ impl AcpLiveStore {
         source: Option<AcpDispatchSource>,
         ts: i64,
     ) {
+        self.append_user_prompt_with_attachments(
+            session_id,
+            text,
+            prompt_id,
+            source,
+            Vec::new(),
+            ts,
+        );
+    }
+
+    pub fn append_user_prompt_with_attachments(
+        &self,
+        session_id: &str,
+        text: &str,
+        prompt_id: Option<&str>,
+        source: Option<AcpDispatchSource>,
+        attachments: Vec<AcpPromptAttachment>,
+        ts: i64,
+    ) {
         let clean = text.trim();
-        if clean.is_empty() {
+        if clean.is_empty() && attachments.is_empty() {
             return;
         }
         let clean_prompt_id = prompt_id
@@ -280,6 +299,7 @@ impl AcpLiveStore {
                 error_summary: None,
                 prompt_id: clean_prompt_id,
                 source,
+                attachments,
                 ts,
             };
             entries.push(entry.clone());
@@ -368,6 +388,7 @@ impl AcpLiveStore {
                         error_summary: None,
                         prompt_id: None,
                         source: None,
+                        attachments: Vec::new(),
                         ts,
                     });
                     guard.dirty_tail.insert(session_id.to_string(), seq);
@@ -465,6 +486,7 @@ impl AcpLiveStore {
                     error_summary: None,
                     prompt_id: None,
                     source: None,
+                    attachments: Vec::new(),
                     ts,
                 };
                 entries.push(created.clone());
@@ -517,6 +539,7 @@ impl AcpLiveStore {
                     error_summary: None,
                     prompt_id: None,
                     source: None,
+                    attachments: Vec::new(),
                     ts,
                 };
                 entries.push(item.clone());
@@ -598,6 +621,7 @@ impl AcpLiveStore {
                 error_summary: Some(summary.to_string()),
                 prompt_id: None,
                 source: None,
+                attachments: Vec::new(),
                 ts,
             };
             entries.push(entry.clone());
@@ -787,6 +811,7 @@ mod tests {
                 available_thought_levels: vec![],
                 thought_level_switch_supported: false,
                 permission_mode: AcpPermissionMode::Ask,
+                prompt_capabilities: None,
                 timeline: vec![],
                 archived_at: None,
                 created_at: 100,

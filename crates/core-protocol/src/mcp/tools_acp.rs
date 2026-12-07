@@ -1065,6 +1065,7 @@ fn format_acp_read_message(
         decision: None,
         options: Vec::new(),
         source: None,
+        attachments: Vec::new(),
         ts: entry.ts,
     };
 
@@ -1076,6 +1077,7 @@ fn format_acp_read_message(
                 .map(strip_injected_acp_prompt_context)
                 .map(|t| redact_sensitive_string(&t, secret_plaintexts));
             msg.source = entry.source.clone();
+            msg.attachments = entry.attachments.clone();
         }
         AcpTimelineMessageKind::Assistant | AcpTimelineMessageKind::Thought => {
             msg.text = entry

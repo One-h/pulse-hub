@@ -599,6 +599,7 @@ fn acp_session_cards_persist_per_canvas_and_clean_on_canvas_delete() {
         available_thought_levels: vec![],
         thought_level_switch_supported: false,
         permission_mode: AcpPermissionMode::Ask,
+        prompt_capabilities: None,
         timeline: vec![],
         archived_at: None,
         created_at: 1000,
@@ -633,6 +634,7 @@ fn acp_session_cards_persist_per_canvas_and_clean_on_canvas_delete() {
         available_thought_levels: vec![],
         thought_level_switch_supported: false,
         permission_mode: AcpPermissionMode::Ask,
+        prompt_capabilities: None,
         timeline: vec![],
         archived_at: None,
         created_at: 1100,
@@ -724,6 +726,7 @@ fn acp_session_cards_persist_per_canvas_and_clean_on_canvas_delete() {
                     session_id: Some("acp-parent".into()),
                     label: None,
                 }),
+                attachments: vec![],
                 ts: 1000,
             },
         )
@@ -750,6 +753,7 @@ fn acp_session_cards_persist_per_canvas_and_clean_on_canvas_delete() {
                 error_summary: None,
                 prompt_id: None,
                 source: None,
+                attachments: vec![],
                 ts: 1005,
             },
         )
@@ -875,6 +879,7 @@ fn migrates_legacy_acp_sessions_and_persists_archive_restore_and_recent_cwds() {
         AcpTimelineItem::User {
             id: "u-1".into(),
             text: "Check tests".into(),
+            attachments: vec![],
             ts: 221,
         },
         AcpTimelineItem::Assistant {
@@ -1026,6 +1031,7 @@ fn migrates_legacy_acp_sessions_table_and_persists_timeline_items() {
         error_summary: None,
         prompt_id: None,
         source: None,
+        attachments: vec![],
         ts: 2200,
     };
     store
@@ -1091,9 +1097,11 @@ fn delete_canvas_preserves_acp_drawer_and_reassigns_canvas_id() {
         available_thought_levels: Vec::new(),
         thought_level_switch_supported: false,
         permission_mode: AcpPermissionMode::Ask,
+        prompt_capabilities: None,
         timeline: vec![AcpTimelineItem::User {
             id: format!("u-{sid}"),
             text: format!("Prompt {sid}"),
+            attachments: vec![],
             ts: 100,
         }],
         archived_at: None,
@@ -1140,6 +1148,7 @@ fn delete_canvas_preserves_acp_drawer_and_reassigns_canvas_id() {
                     error_summary: None,
                     prompt_id: None,
                     source: None,
+                    attachments: vec![],
                     ts: 100,
                 },
             )

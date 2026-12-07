@@ -22,6 +22,7 @@ import { toCssTransform, type ViewportState } from '../canvas-runtime/Viewport';
 import type {
   AcpPermissionDecision,
   AcpPermissionMode,
+  AcpPromptAttachment,
   AcpSessionCardRecord,
   ActionExecutionOutcome,
   ActionSpec,
@@ -123,7 +124,11 @@ interface HybridCanvasProps {
   onFocusAcpFamily?: (sessionId: string) => void;
   focusSelectRequest?: FocusSelectRequest | null;
   onDeleteAcpSession?: (sessionId: string) => void | Promise<void>;
-  onSendAcpPrompt?: (sessionId: string, text: string) => void | Promise<void>;
+  onSendAcpPrompt?: (
+    sessionId: string,
+    text: string,
+    attachments?: AcpPromptAttachment[],
+  ) => void | Promise<void>;
   onCancelAcpTurn?: (sessionId: string) => void | Promise<void>;
   onRespondAcpPermission?: (
     sessionId: string,
@@ -688,7 +693,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
       pinnedViewportBounds={pinnedViewportBounds}
       onOpenFocus={(sid) => onOpenAcpFocus?.(sid)}
       onDelete={(sid) => onDeleteAcpSession?.(sid)}
-      onSendPrompt={(sid, text) => onSendAcpPrompt?.(sid, text)}
+      onSendPrompt={(sid, text, attachments) => onSendAcpPrompt?.(sid, text, attachments)}
       onCancelTurn={(sid) => onCancelAcpTurn?.(sid)}
       onRespondPermission={(sid, reqId, decision) =>
         onRespondAcpPermission?.(sid, reqId, decision)

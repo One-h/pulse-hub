@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import type { AcpSessionCardRecord, BusEvent } from '../../generated/protocol';
+import type { AcpPromptAttachment, AcpSessionCardRecord, BusEvent } from '../../generated/protocol';
 import {
   ACP_DRAWER_SESSION_ID,
   appendUserPrompt,
@@ -75,12 +75,18 @@ export function useAcpEventStream({
   }, []);
 
   const schedulePreviewTurn = useCallback(
-    (sessionId: string, text: string, pushEvent: (ev: AcpStreamEventPayload) => void) => {
+    (
+      sessionId: string,
+      text: string,
+      pushEvent: (ev: AcpStreamEventPayload) => void,
+      attachments?: AcpPromptAttachment[],
+    ) => {
       clearPreviewTimers(sessionId);
       cancelledPreviewRef.current.delete(sessionId);
       const timers = schedulePreviewAcpTurn({
         sessionId,
         text,
+        attachments,
         record: findSessionRecord(sessionId),
         pushEvent,
         isCancelled: () => cancelledPreviewRef.current.has(sessionId),
@@ -155,13 +161,16 @@ export function useAcpEventStream({
         if (payload.permissionMode !== undefined) {
           metaPatch.permissionMode = payload.permissionMode;
         }
+        if (payload.promptCapabilities !== undefined) {
+          metaPatch.promptCapabilities = payload.promptCapabilities;
+        }
         syncRecordState(sid, metaPatch);
         return;
       }
       const prevState = runtimeRef.current[sid] ?? createInitialAcpRuntimeState();
       const nextState = reduceAcpEvent(prevState, payload);
 
-      let queuedToRun: string | null = null;
+      let queuedToRun: { text: string; attachments?: AcpPromptAttachment[] } | null = null;
       let finalState = nextState;
 
       const cancelledReason =
@@ -183,10 +192,13 @@ export function useAcpEventStream({
       }
 
       if (leftRunningNaturally) {
-        queuedToRun = nextState.queuedPrompts[0];
+        const queuedText = nextState.queuedPrompts[0];
         const queuedSource = nextState.queuedPromptSources?.[0] ?? null;
-        finalState = appendUserPrompt(dequeuePromptAt(nextState, 0), queuedToRun, Date.now(), {
+        const queuedAttachments = nextState.queuedPromptAttachments?.[0] ?? undefined;
+        queuedToRun = { text: queuedText, attachments: queuedAttachments };
+        finalState = appendUserPrompt(dequeuePromptAt(nextState, 0), queuedText, Date.now(), {
           source: queuedSource,
+          attachments: queuedAttachments,
         });
       }
 
@@ -201,8 +213,14 @@ export function useAcpEventStream({
       });
 
       if (queuedToRun) {
-        const wirePrompt = buildCardWirePrompt(sid, queuedToRun);
-        void dispatchBackendPromptRef.current(sid, wirePrompt, queuedToRun, handleStreamEvent);
+        const wirePrompt = queuedToRun.text ? buildCardWirePrompt(sid, queuedToRun.text) : '';
+        void dispatchBackendPromptRef.current(
+          sid,
+          wirePrompt,
+          queuedToRun.text,
+          handleStreamEvent,
+          queuedToRun.attachments,
+        );
       }
 
       if (!isAcpTauriRuntime() && onEmitPulseEventsRef.current) {
@@ -252,9 +270,10 @@ export function useAcpEventStream({
     wireText: string,
     displayText: string,
     pushEvent: (ev: AcpStreamEventPayload) => void,
+    attachments?: AcpPromptAttachment[],
   ) => {
     if (!isAcpTauriRuntime()) {
-      schedulePreviewTurn(sessionId, displayText, pushEvent);
+      schedulePreviewTurn(sessionId, displayText, pushEvent, attachments);
       return;
     }
 
@@ -263,6 +282,7 @@ export function useAcpEventStream({
         sessionId,
         text: wireText,
         displayText,
+        ...(attachments && attachments.length > 0 ? { attachments } : {}),
       });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);

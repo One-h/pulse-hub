@@ -12,8 +12,9 @@ use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Instant;
 use tokio::sync::{oneshot, Mutex as AsyncMutex};
 use widget_pkg::{
-    AcpPermissionDecision, AcpPermissionMode, AcpTimelineItem, BusEvent, CanvasLayoutItem,
-    DesktopSettings, EdgeDirection, WidgetConfigRecord, WidgetPackage, WidgetStateRecord,
+    AcpAttachmentKind, AcpPermissionDecision, AcpPermissionMode, AcpTimelineItem, BusEvent,
+    CanvasLayoutItem, DesktopSettings, EdgeDirection, WidgetConfigRecord, WidgetPackage,
+    WidgetStateRecord,
 };
 
 #[derive(Clone, Serialize)]
@@ -250,6 +251,38 @@ pub struct AcpPickDirectoryArgs {
     pub title: Option<String>,
 }
 
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpPickAttachmentsArgs {
+    pub session_id: String,
+    pub default_path: Option<String>,
+    pub title: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpPrepareAttachmentPathsArgs {
+    pub session_id: String,
+    pub paths: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpSaveInlineAttachmentArgs {
+    pub session_id: String,
+    pub name: String,
+    pub mime_type: String,
+    pub base64_data: String,
+    #[serde(default)]
+    pub kind: Option<AcpAttachmentKind>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpReadAttachmentPreviewArgs {
+    pub path: String,
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AcpRecentCwdArgs {
@@ -312,6 +345,7 @@ pub struct AppContext {
     pub runtime: RuntimeInfo,
     pub widgets_dir: PathBuf,
     pub export_dir: PathBuf,
+    pub acp_attachments_dir: PathBuf,
     pub quitting: Arc<AtomicBool>,
     pub window_focused: Arc<AtomicBool>,
     pub hotkey_recording_mode: Arc<AtomicBool>,

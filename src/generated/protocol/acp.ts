@@ -71,8 +71,27 @@ export interface AcpThoughtLevelSetResult {
   message?: string | null;
 }
 
+export interface AcpPromptCapabilities {
+  image: boolean;
+  audio: boolean;
+  embeddedContext: boolean;
+}
+
+export type AcpAttachmentKind = 'image' | 'file';
+
+export interface AcpPromptAttachment {
+  id: string;
+  kind: AcpAttachmentKind;
+  name: string;
+  mimeType: string;
+  sizeBytes: number;
+  path?: string | null;
+  width?: number | null;
+  height?: number | null;
+}
+
 export type AcpTimelineItem =
-  | { id: string; kind: 'user'; text: string; ts: number }
+  | { id: string; kind: 'user'; text: string; attachments?: AcpPromptAttachment[]; ts: number }
   | { id: string; kind: 'thought'; text: string; ts: number }
   | {
       id: string;
@@ -134,6 +153,7 @@ export interface AcpSessionCardRecord {
   availableThoughtLevels?: AcpThoughtLevelOption[];
   thoughtLevelSwitchSupported?: boolean;
   permissionMode?: AcpPermissionMode;
+  promptCapabilities?: AcpPromptCapabilities | null;
   timeline?: AcpTimelineItem[];
   archivedAt?: number | null;
   createdAt: number;
@@ -167,6 +187,7 @@ export interface AcpTimelineEntry {
   errorSummary?: string | null;
   promptId?: string | null;
   source?: AcpDispatchSource | null;
+  attachments?: AcpPromptAttachment[];
   ts: number;
 }
 
@@ -224,6 +245,7 @@ export interface AcpReadTimelineMessage {
   decision?: AcpPermissionDecision | null;
   options?: AcpPermissionOption[];
   source?: AcpDispatchSource | null;
+  attachments?: AcpPromptAttachment[];
   ts: number;
 }
 

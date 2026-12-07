@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import type {
   AcpPermissionDecision,
   AcpPermissionMode,
+  AcpPromptAttachment,
   AcpSessionCardRecord,
 } from '../generated/protocol';
 import {
@@ -33,7 +34,11 @@ export interface AcpFocusModalProps {
   childCount?: number;
   onFocusParentSession?: (parentInfo: ParentCardResolution) => void;
   onClose: () => void;
-  onSendPrompt: (sessionId: string, text: string) => void | Promise<void>;
+  onSendPrompt: (
+    sessionId: string,
+    text: string,
+    attachments?: AcpPromptAttachment[],
+  ) => void | Promise<void>;
   onCancelTurn: (sessionId: string) => void | Promise<void>;
   onRespondPermission: (
     sessionId: string,
@@ -73,6 +78,9 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
     if (!session) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (document.querySelector('[data-testid="acp-image-lightbox"]')) {
+          return;
+        }
         e.preventDefault();
         e.stopPropagation();
         onClose();
@@ -196,6 +204,7 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
           activeCanvasName={activeCanvasName}
           engine={session.engine}
           cwd={session.cwd}
+          promptCapabilities={session.promptCapabilities}
           parentSessionId={session.parentSessionId}
           runtime={runtime}
           mode="focus"
