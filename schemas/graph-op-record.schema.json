@@ -1,0 +1,313 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "GraphOpRecord",
+  "type": "object",
+  "required": [
+    "branchId",
+    "op",
+    "seq",
+    "ts"
+  ],
+  "properties": {
+    "actor": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "branchId": {
+      "type": "string"
+    },
+    "note": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "op": {
+      "$ref": "#/definitions/GraphOp"
+    },
+    "parentSeq": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "seq": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "sessionId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "ts": {
+      "type": "integer",
+      "format": "int64"
+    }
+  },
+  "definitions": {
+    "GraphEdgeKind": {
+      "type": "string",
+      "enum": [
+        "leads_to",
+        "supports",
+        "refutes",
+        "evolves_to",
+        "spawns"
+      ]
+    },
+    "GraphNodeStatus": {
+      "type": "string",
+      "enum": [
+        "exploring",
+        "active",
+        "verified",
+        "rejected",
+        "blocked",
+        "decided"
+      ]
+    },
+    "GraphOp": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "id",
+            "op",
+            "title"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "op": {
+              "type": "string",
+              "enum": [
+                "upsert_group"
+              ]
+            },
+            "title": {
+              "type": "string"
+            },
+            "tone": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "id",
+            "op",
+            "title"
+          ],
+          "properties": {
+            "evidence": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "fileRef": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "groupId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "id": {
+              "type": "string"
+            },
+            "op": {
+              "type": "string",
+              "enum": [
+                "add_node"
+              ]
+            },
+            "sessionId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "status": {
+              "default": "exploring",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/GraphNodeStatus"
+                }
+              ]
+            },
+            "summary": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "tags": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "title": {
+              "type": "string"
+            },
+            "url": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "id",
+            "op"
+          ],
+          "properties": {
+            "evidence": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "fileRef": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "groupId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "id": {
+              "type": "string"
+            },
+            "op": {
+              "type": "string",
+              "enum": [
+                "update_node"
+              ]
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "status": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/GraphNodeStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "summary": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "title": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "url": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "from",
+            "kind",
+            "op",
+            "to"
+          ],
+          "properties": {
+            "from": {
+              "type": "string"
+            },
+            "id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "kind": {
+              "$ref": "#/definitions/GraphEdgeKind"
+            },
+            "label": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "op": {
+              "type": "string",
+              "enum": [
+                "add_edge"
+              ]
+            },
+            "to": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "op",
+            "title"
+          ],
+          "properties": {
+            "op": {
+              "type": "string",
+              "enum": [
+                "mark_milestone"
+              ]
+            },
+            "summary": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "title": {
+              "type": "string"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

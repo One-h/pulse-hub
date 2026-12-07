@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ParentCardResolution } from '../canvas-runtime/acpLineage';
+import type { GraphForkRequestPayload } from '../canvas-runtime/artifactGraph';
 import {
   acpRecordToCanvasLayoutItem,
   createInitialAcpRuntimeState,
@@ -119,6 +120,7 @@ interface HybridCanvasProps {
   onAcpBatchLayoutChange?: (items: CanvasLayoutItem[], options?: { persist?: boolean }) => void;
   onOpenAcpFocus?: (sessionId: string) => void;
   onOpenArtifactFocus?: (widgetId: string) => void;
+  onRequestGraphFork?: (payload: GraphForkRequestPayload) => void;
   onFocusParentAcpSession?: (parentInfo: ParentCardResolution) => void;
   onFocusAcpFamily?: (sessionId: string) => void;
   focusSelectRequest?: FocusSelectRequest | null;
@@ -195,6 +197,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   onAcpBatchLayoutChange,
   onOpenAcpFocus,
   onOpenArtifactFocus,
+  onRequestGraphFork,
   onFocusParentAcpSession,
   onFocusAcpFamily,
   focusSelectRequest = null,
@@ -624,6 +627,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
         onHoverWidget={handleHoverWidget}
         onFocusSourceSession={onFocusParentAcpSession}
         onOpenArtifactFocus={onOpenArtifactFocus}
+        onRequestGraphFork={onRequestGraphFork}
         onShiftSelectPointerDown={gestures.handleCardShiftSelectPointerDown}
         onDragStart={gestures.handleCardDragStart}
         onResizeStart={gestures.handleCardResizeStart}

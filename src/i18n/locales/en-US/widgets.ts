@@ -166,6 +166,7 @@ export const enUSWidgets: WidgetsLocaleMessages = {
       html: 'HTML',
       pr: 'PR',
       rich: 'Report',
+      graph: 'Graph',
     },
     versionBadge: (version) => `v${version}`,
     sourceFrom: (title) => `↳ From: ${title}`,

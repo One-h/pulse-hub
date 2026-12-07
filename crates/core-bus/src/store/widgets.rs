@@ -92,6 +92,16 @@ impl StateStore {
 
     pub fn delete_widget(&self, id: &str) -> Result<bool, BusError> {
         let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let artifact_id: Option<String> = conn
+            .query_row(
+                "SELECT manifest_json FROM widgets WHERE id = ?1",
+                params![id],
+                |r| r.get::<_, String>(0),
+            )
+            .optional()?
+            .and_then(|raw| serde_json::from_str::<widget_pkg::WidgetManifest>(&raw).ok())
+            .and_then(|m| m.artifact)
+            .map(|a| a.artifact_id);
         let affected = conn.execute("DELETE FROM widgets WHERE id = ?1", params![id])?;
         conn.execute(
             "DELETE FROM widget_states WHERE widget_id = ?1",
@@ -109,6 +119,16 @@ impl StateStore {
             "DELETE FROM canvas_layout WHERE widget_id = ?1",
             params![id],
         )?;
+        if let Some(aid) = artifact_id {
+            conn.execute(
+                "DELETE FROM artifact_graph_ops WHERE artifact_id = ?1",
+                params![aid],
+            )?;
+            conn.execute(
+                "DELETE FROM artifact_graph_branches WHERE artifact_id = ?1",
+                params![aid],
+            )?;
+        }
         Ok(affected > 0)
     }
 

@@ -9,8 +9,10 @@ use widget_pkg::{
     AcpThoughtLevelSetResult, AcpTimelineEntry, AcpTimelineItem, AcpTimelineMessageKind,
     AppUpdateProgress, AppUpdateReleaseInfo, AppUpdateState, AppUpdateStatus, BusEvent,
     CanvasGeometry, CanvasInfo, CanvasLayoutItem, CanvasViewport, CardChromeMetrics,
-    DesktopSettings, HitlAskCard, HitlAskRequest, HitlAskResult, HitlAskSubmission,
-    HitlClearResult, HitlInboxSnapshot, HitlPresentCard, HitlPresentRequest,
+    DesktopSettings, GraphArtifactSnapshot, GraphBranchMeta, GraphEdge, GraphEdgeKind,
+    GraphForkResult, GraphGroup, GraphMilestone, GraphNode, GraphNodeHistoryEntry, GraphNodeStatus,
+    GraphOp, GraphOpRecord, GraphProjection, HitlAskCard, HitlAskRequest, HitlAskResult,
+    HitlAskSubmission, HitlClearResult, HitlInboxSnapshot, HitlPresentCard, HitlPresentRequest,
     NotificationHistoryEntry, NotificationRule, NotificationSettings, NotificationTriggerEvent,
     OsNotificationPermissionInfo, OsNotificationTestResult, RenderedBox, RenderedLayoutEntry,
     RouteToAcpSessionAction, SandboxContextRequest, SandboxContextResult, SandboxVerifyRequest,
@@ -262,6 +264,58 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (
             "acp-read-result.schema.json",
             serde_json::to_string_pretty(&schema_for!(AcpReadResult))?,
+        ),
+        (
+            "graph-node-status.schema.json",
+            serde_json::to_string_pretty(&schema_for!(GraphNodeStatus))?,
+        ),
+        (
+            "graph-edge-kind.schema.json",
+            serde_json::to_string_pretty(&schema_for!(GraphEdgeKind))?,
+        ),
+        (
+            "graph-op.schema.json",
+            serde_json::to_string_pretty(&schema_for!(GraphOp))?,
+        ),
+        (
+            "graph-op-record.schema.json",
+            serde_json::to_string_pretty(&schema_for!(GraphOpRecord))?,
+        ),
+        (
+            "graph-branch-meta.schema.json",
+            serde_json::to_string_pretty(&schema_for!(GraphBranchMeta))?,
+        ),
+        (
+            "graph-group.schema.json",
+            serde_json::to_string_pretty(&schema_for!(GraphGroup))?,
+        ),
+        (
+            "graph-node-history-entry.schema.json",
+            serde_json::to_string_pretty(&schema_for!(GraphNodeHistoryEntry))?,
+        ),
+        (
+            "graph-node.schema.json",
+            serde_json::to_string_pretty(&schema_for!(GraphNode))?,
+        ),
+        (
+            "graph-edge.schema.json",
+            serde_json::to_string_pretty(&schema_for!(GraphEdge))?,
+        ),
+        (
+            "graph-milestone.schema.json",
+            serde_json::to_string_pretty(&schema_for!(GraphMilestone))?,
+        ),
+        (
+            "graph-projection.schema.json",
+            serde_json::to_string_pretty(&schema_for!(GraphProjection))?,
+        ),
+        (
+            "graph-artifact-snapshot.schema.json",
+            serde_json::to_string_pretty(&schema_for!(GraphArtifactSnapshot))?,
+        ),
+        (
+            "graph-fork-result.schema.json",
+            serde_json::to_string_pretty(&schema_for!(GraphForkResult))?,
         ),
     ];
 

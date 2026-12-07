@@ -1,0 +1,35 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "GraphGroup",
+  "type": "object",
+  "required": [
+    "createdSeq",
+    "id",
+    "title",
+    "updatedSeq"
+  ],
+  "properties": {
+    "createdSeq": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "id": {
+      "type": "string"
+    },
+    "title": {
+      "type": "string"
+    },
+    "tone": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "updatedSeq": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    }
+  }
+}

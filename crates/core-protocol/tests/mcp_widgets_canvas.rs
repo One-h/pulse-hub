@@ -799,6 +799,8 @@ async fn mcp_tools_list_uses_canonical_underscore_names_and_valid_schemas() {
         "canvas_auto_layout",
         "canvas_context",
         "canvas_deliver",
+        "canvas_graph_patch",
+        "canvas_graph_read",
         "ui_ask",
         "ui_present",
         "acp_list",

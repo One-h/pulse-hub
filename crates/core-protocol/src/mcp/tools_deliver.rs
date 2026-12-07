@@ -1,3 +1,4 @@
+use super::tools_graph::parse_initial_graph_ops;
 use super::{McpError, McpServer};
 use crate::acp::ACP_DRAWER_SESSION_ID;
 use crate::layout::{
@@ -8,12 +9,12 @@ use crate::layout::{
 use core_bus::EventBus;
 use serde_json::{json, Map, Value};
 use widget_pkg::{
-    contains_control_chars, validate_artifact_source_url, CanvasLayoutItem, RendererKind,
-    WidgetArtifactKind, WidgetArtifactMeta, WidgetManifest, WidgetPackage, WidgetPermissions,
-    WidgetSize,
+    build_graph_widget_state, contains_control_chars, validate_artifact_source_url,
+    CanvasLayoutItem, RendererKind, WidgetArtifactKind, WidgetArtifactMeta, WidgetManifest,
+    WidgetPackage, WidgetPermissions, WidgetSize, DEFAULT_GRAPH_BRANCH_ID,
 };
 
-const ARTIFACT_WIDGET_ID_PREFIX: &str = "com.pulsehub.artifact.";
+pub(super) const ARTIFACT_WIDGET_ID_PREFIX: &str = "com.pulsehub.artifact.";
 const ARTIFACT_SOURCE_BAR_CHROME_HEIGHT: f64 = 26.0;
 const MIN_ARTIFACT_WIDTH: u32 = 240;
 const MAX_ARTIFACT_WIDTH: u32 = 1600;
@@ -26,6 +27,7 @@ fn default_artifact_size(kind: WidgetArtifactKind) -> (u32, u32) {
         WidgetArtifactKind::Html => (480, 380),
         WidgetArtifactKind::Pr => (440, 340),
         WidgetArtifactKind::Rich => (420, 320),
+        WidgetArtifactKind::Graph => (560, 420),
     }
 }
 
@@ -483,6 +485,21 @@ export function toContext(state) {{
   if (ARTIFACT_META.kind === 'html') {{
     return {{ ...base, state: safeState }};
   }}
+  if (ARTIFACT_META.kind === 'graph') {{
+    const g = safeState.graph && typeof safeState.graph === 'object' ? safeState.graph : null;
+    const proj = g && g.projection && typeof g.projection === 'object' ? g.projection : null;
+    return {{
+      ...base,
+      activeBranchId: g ? g.activeBranchId ?? 'main' : 'main',
+      branches: g && Array.isArray(g.branches) ? g.branches.map((b) => ({{ branchId: b.branchId, title: b.title, forkedFromBranch: b.forkedFromBranch ?? null, forkedFromSeq: b.forkedFromSeq ?? null }})) : [],
+      stepSeq: proj ? proj.stepSeq ?? 0 : 0,
+      totalSteps: proj ? proj.totalSteps ?? 0 : 0,
+      groups: proj && Array.isArray(proj.groups) ? proj.groups.map((grp) => ({{ id: grp.id, title: grp.title }})) : [],
+      nodes: proj && Array.isArray(proj.nodes) ? proj.nodes.map((n) => ({{ id: n.id, title: n.title, status: n.status, groupId: n.groupId ?? null, summary: n.summary ?? null, evidence: n.evidence ?? null, fileRef: n.fileRef ?? null }})) : [],
+      edges: proj && Array.isArray(proj.edges) ? proj.edges.map((e) => ({{ from: e.from, to: e.to, kind: e.kind, label: e.label ?? null }})) : [],
+      milestones: proj && Array.isArray(proj.milestones) ? proj.milestones.map((m) => ({{ seq: m.seq, title: m.title }})) : [],
+    }};
+  }}
   return {{
     ...base,
     badge: safeState.badge ?? null,
@@ -497,7 +514,7 @@ impl McpServer {
     pub(super) fn canvas_deliver_tool_definition() -> Value {
         json!({
             "name": "canvas_deliver",
-            "description": "Deliver or update an independent artifact card (markdown, html, pr, or rich) on a Pulse Hub canvas as a standard sandboxed Widget Package, linked to an optional sourceSessionId with automatic parent-adjacent placement and in-place version updates by artifactId.",
+            "description": "Deliver or update an independent artifact card (markdown, html, pr, rich, or graph) on a Pulse Hub canvas as a standard sandboxed Widget Package, linked to an optional sourceSessionId with automatic parent-adjacent placement and in-place version updates by artifactId.",
             "inputSchema": {
                 "type": "object",
                 "required": ["artifactId", "kind", "title", "content"],
@@ -508,15 +525,15 @@ impl McpServer {
                     },
                     "kind": {
                         "type": "string",
-                        "enum": ["markdown", "html", "pr", "rich"],
-                        "description": "Artifact payload type: markdown string, single-file html-sandbox string, structured pr object, or SchemaCard rich body"
+                        "enum": ["markdown", "html", "pr", "rich", "graph"],
+                        "description": "Artifact payload type: markdown string, single-file html-sandbox string, structured pr object, SchemaCard rich body, or Living Graph object (empty {} or initial { groups?, nodes?, edges?, milestones?, ops? })"
                     },
                     "title": {
                         "type": "string",
                         "description": "Display title for the delivered artifact card"
                     },
                     "content": {
-                        "description": "Payload matching kind: string for markdown/html; { url, number?, title?, status?, branch?, base?, ci?, summary?, filesChanged?, additions?, deletions?, checklist? } for pr; { blocks, subtitle?, badge?, badgeTone?, footer? } for rich"
+                        "description": "Payload matching kind: string for markdown/html; { url, number?, title?, status?, branch?, base?, ci?, summary?, filesChanged?, additions?, deletions?, checklist? } for pr; { blocks, subtitle?, badge?, badgeTone?, footer? } for rich; {} or { groups?, nodes?, edges?, milestones?, ops? } for graph"
                     },
                     "sourceSessionId": {
                         "type": "string",
@@ -571,7 +588,7 @@ impl McpServer {
             .ok_or_else(|| McpError::InvalidParams("missing 'kind'".into()))?;
         let kind = WidgetArtifactKind::parse(raw_kind).ok_or_else(|| {
             McpError::InvalidParams(format!(
-                "unsupported artifact kind '{raw_kind}' (expected markdown, html, pr, or rich)"
+                "unsupported artifact kind '{raw_kind}' (expected markdown, html, pr, rich, or graph)"
             ))
         })?;
 
@@ -587,10 +604,12 @@ impl McpServer {
             ));
         }
 
-        let content = args
-            .get("content")
-            .filter(|v| !v.is_null())
-            .ok_or_else(|| McpError::InvalidParams("missing 'content'".into()))?;
+        let fallback_empty_graph = json!({});
+        let content = match args.get("content").filter(|v| !v.is_null()) {
+            Some(v) => v,
+            None if kind == WidgetArtifactKind::Graph => &fallback_empty_graph,
+            None => return Err(McpError::InvalidParams("missing 'content'".into())),
+        };
 
         let explicit_source_session_id =
             read_optional_trimmed_string(&args, "sourceSessionId", 128)?;
@@ -641,67 +660,88 @@ impl McpServer {
         let init_w = requested_w.unwrap_or(default_w);
         let init_h = requested_h.unwrap_or(default_h);
 
-        let (renderer, view_js, view_html, initial_state, resolved_source_url) = match kind {
-            WidgetArtifactKind::Markdown => {
-                let state = build_markdown_state(
-                    title,
-                    content,
-                    summary.as_deref(),
-                    source_path.as_deref(),
-                )?;
-                (
-                    RendererKind::Schema,
-                    "export function render() { return false; }".to_string(),
-                    None,
-                    state,
-                    explicit_source_url,
-                )
-            }
-            WidgetArtifactKind::Html => {
-                let (html, state) = build_html_view_and_state(
-                    title,
-                    raw_artifact_id,
-                    next_version,
-                    content,
-                    summary.as_deref(),
-                    explicit_source_url.as_deref(),
-                    source_path.as_deref(),
-                )?;
-                (
-                    RendererKind::HtmlSandbox,
-                    String::new(),
-                    Some(html),
-                    state,
-                    explicit_source_url,
-                )
-            }
-            WidgetArtifactKind::Pr => {
-                let (state, pr_url) = build_pr_state(
-                    title,
-                    content,
-                    summary.as_deref(),
-                    explicit_source_url.as_deref(),
-                )?;
-                (
-                    RendererKind::Schema,
-                    "export function render() { return false; }".to_string(),
-                    None,
-                    state,
-                    explicit_source_url.or(pr_url),
-                )
-            }
-            WidgetArtifactKind::Rich => {
-                let state =
-                    build_rich_state(title, content, summary.as_deref(), source_path.as_deref())?;
-                (
-                    RendererKind::Schema,
-                    "export function render() { return false; }".to_string(),
-                    None,
-                    state,
-                    explicit_source_url,
-                )
-            }
-        };
+        let now_ms = EventBus::now_ms();
+        let (renderer, view_js, view_html, initial_state, resolved_source_url, pending_graph_ops) =
+            match kind {
+                WidgetArtifactKind::Markdown => {
+                    let state = build_markdown_state(
+                        title,
+                        content,
+                        summary.as_deref(),
+                        source_path.as_deref(),
+                    )?;
+                    (
+                        RendererKind::Schema,
+                        "export function render() { return false; }".to_string(),
+                        None,
+                        state,
+                        explicit_source_url,
+                        None,
+                    )
+                }
+                WidgetArtifactKind::Html => {
+                    let (html, state) = build_html_view_and_state(
+                        title,
+                        raw_artifact_id,
+                        next_version,
+                        content,
+                        summary.as_deref(),
+                        explicit_source_url.as_deref(),
+                        source_path.as_deref(),
+                    )?;
+                    (
+                        RendererKind::HtmlSandbox,
+                        String::new(),
+                        Some(html),
+                        state,
+                        explicit_source_url,
+                        None,
+                    )
+                }
+                WidgetArtifactKind::Pr => {
+                    let (state, pr_url) = build_pr_state(
+                        title,
+                        content,
+                        summary.as_deref(),
+                        explicit_source_url.as_deref(),
+                    )?;
+                    (
+                        RendererKind::Schema,
+                        "export function render() { return false; }".to_string(),
+                        None,
+                        state,
+                        explicit_source_url.or(pr_url),
+                        None,
+                    )
+                }
+                WidgetArtifactKind::Rich => {
+                    let state = build_rich_state(
+                        title,
+                        content,
+                        summary.as_deref(),
+                        source_path.as_deref(),
+                    )?;
+                    (
+                        RendererKind::Schema,
+                        "export function render() { return false; }".to_string(),
+                        None,
+                        state,
+                        explicit_source_url,
+                        None,
+                    )
+                }
+                WidgetArtifactKind::Graph => {
+                    let initial_ops = parse_initial_graph_ops(content)?;
+                    (
+                        RendererKind::Schema,
+                        "export function render() { return false; }".to_string(),
+                        None,
+                        json!({}),
+                        explicit_source_url,
+                        Some(initial_ops),
+                    )
+                }
+            };
 
         let artifact_meta = WidgetArtifactMeta {
             kind,
@@ -844,9 +884,51 @@ impl McpServer {
             }
         };
 
-        let now_ms = EventBus::now_ms();
+        let final_state = if let Some(initial_ops) = pending_graph_ops {
+            let actor = match source_session_id.as_deref() {
+                Some(sid) => store.get_acp_session(sid)?.map(|rec| rec.title),
+                None => None,
+            };
+            store.ensure_graph_branch(
+                raw_artifact_id,
+                DEFAULT_GRAPH_BRANCH_ID,
+                DEFAULT_GRAPH_BRANCH_ID,
+                source_session_id.as_deref(),
+                now_ms,
+            )?;
+            if !initial_ops.is_empty() {
+                let initial_note = content
+                    .get("note")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty());
+                store.append_graph_ops(
+                    raw_artifact_id,
+                    DEFAULT_GRAPH_BRANCH_ID,
+                    source_session_id.as_deref(),
+                    actor.as_deref(),
+                    initial_note,
+                    &initial_ops,
+                    now_ms,
+                )?;
+            }
+            let snapshot =
+                store.get_graph_snapshot(raw_artifact_id, Some(DEFAULT_GRAPH_BRANCH_ID))?;
+            build_graph_widget_state(
+                title,
+                summary.as_deref(),
+                pkg.manifest
+                    .artifact
+                    .as_ref()
+                    .and_then(|a| a.source_path.as_deref()),
+                &snapshot,
+            )
+        } else {
+            initial_state
+        };
+
         store.upsert_widget(&pkg, now_ms)?;
-        store.save_widget_state(&widget_id, &initial_state, now_ms)?;
+        store.save_widget_state(&widget_id, &final_state, now_ms)?;
         store.upsert_layout(&layout_item)?;
 
         let rendered_entry = compute_rendered_layout_entry(&layout_item, Some(&pkg));

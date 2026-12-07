@@ -1,0 +1,71 @@
+import type { GraphEdgeKind, GraphNodeStatus } from '../../generated/protocol';
+
+export interface GraphLocaleMessages {
+  artifactGraph: {
+    emptyTitle: string;
+    emptySubtitle: string;
+    defaultGroupTitle: string;
+    branchSelectLabel: string;
+    branchMainLabel: string;
+    branchForkTag: (fromBranch: string, fromSeq: number) => string;
+    showRejectedLabel: (count: number) => string;
+    hideRejectedLabel: (count: number) => string;
+    rejectedHiddenSummary: (count: number) => string;
+    fitViewBtn: string;
+    statusLabels: Record<GraphNodeStatus, string>;
+    edgeLabels: Record<GraphEdgeKind, string>;
+    stepCounter: (current: number, total: number) => string;
+    stepPrefix: (seq: number) => string;
+    replayPlayAria: string;
+    replayPauseAria: string;
+    replayPrevAria: string;
+    replayNextAria: string;
+    replaySliderAria: string;
+    replaySpeedTitle: (speed: string) => string;
+    replayingBadge: string;
+    jumpToLatestBtn: string;
+    forkFromStepBtn: (seq: number) => string;
+    forkFromStepShortBtn: string;
+    forkFromNodeBtn: string;
+    nodeDetailCloseAria: string;
+    nodeSummaryLabel: string;
+    nodeEvidenceLabel: string;
+    nodeFileRefLabel: string;
+    nodeLinkLabel: string;
+    nodeOpenLinkBtn: string;
+    nodeCopyRefBtn: string;
+    nodeCopiedRefBtn: string;
+    nodeHistoryLabel: string;
+    nodeHistoryStep: (seq: number) => string;
+    nodeReasonPrefix: string;
+    milestoneBadge: string;
+    opCaptions: {
+      upsertGroup: (title: string) => string;
+      addNode: (title: string, status: string) => string;
+      updateNode: (id: string, status?: string | null, reason?: string | null) => string;
+      addEdge: (from: string, to: string, kind: string) => string;
+      markMilestone: (title: string) => string;
+    };
+    forkModal: {
+      dialogAria: string;
+      title: string;
+      subtitle: (branchLabel: string, seq: number) => string;
+      focusNodeBadge: (nodeTitle: string) => string;
+      isolationHint: string;
+      branchTitleLabel: string;
+      branchTitlePlaceholder: string;
+      directionLabel: string;
+      directionPlaceholder: string;
+      engineLabel: string;
+      engineAutoOption: string;
+      cancelBtn: string;
+      submitBtn: string;
+      submittingBtn: string;
+      titleRequiredError: string;
+      directionRequiredError: string;
+      forkFailedSummary: string;
+      forkFailedSuggestion: string;
+      forkSuccessToast: (branchTitle: string) => string;
+    };
+  };
+}

@@ -7,6 +7,7 @@ import type {
 } from '../generated/protocol';
 import { getCurrentLocale, getDictionary, type ResolvedLocale } from '../i18n';
 import { resolveParentCardInfo, type ParentCardResolution } from './acpLineage';
+import { extractGraphSnapshotFromState, formatGraphCopyMarkdown } from './artifactGraph';
 import { resolvePackageHtml } from './HtmlSandboxProtocol';
 
 export const ARTIFACT_SOURCE_BAR_HEIGHT = 26;
@@ -123,6 +124,13 @@ export function extractArtifactCopyText(
     }
     if (mdParts.length > 0) {
       return mdParts.join('\n\n');
+    }
+  }
+
+  if (kind === 'graph') {
+    const snapshot = extractGraphSnapshotFromState(widgetState, artifact?.artifactId ?? manifest.id);
+    if (snapshot) {
+      return formatGraphCopyMarkdown(snapshot, manifest.name);
     }
   }
 

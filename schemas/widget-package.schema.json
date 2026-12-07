@@ -427,7 +427,8 @@
         "markdown",
         "html",
         "pr",
-        "rich"
+        "rich",
+        "graph"
       ]
     },
     "WidgetArtifactMeta": {

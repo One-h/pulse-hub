@@ -795,6 +795,7 @@ pub enum WidgetArtifactKind {
     Html,
     Pr,
     Rich,
+    Graph,
 }
 
 impl WidgetArtifactKind {
@@ -804,6 +805,7 @@ impl WidgetArtifactKind {
             Self::Html => "html",
             Self::Pr => "pr",
             Self::Rich => "rich",
+            Self::Graph => "graph",
         }
     }
 
@@ -813,6 +815,7 @@ impl WidgetArtifactKind {
             "html" => Some(Self::Html),
             "pr" => Some(Self::Pr),
             "rich" => Some(Self::Rich),
+            "graph" => Some(Self::Graph),
             _ => None,
         }
     }
