@@ -4,7 +4,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 pub const DEFAULT_ACP_CARD_WIDTH: u32 = 360;
-pub const DEFAULT_ACP_CARD_HEIGHT: u32 = 280;
+pub const DEFAULT_ACP_CARD_HEIGHT: u32 = 440;
 pub const MAX_RECENT_ACP_CWDS: usize = 15;
 
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]

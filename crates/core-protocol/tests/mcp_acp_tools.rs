@@ -1339,7 +1339,7 @@ async fn mcp_acp_spawn_places_children_adjacent_to_parent_and_emits_dispatch_pul
     std::fs::create_dir_all(&tmp_dir).expect("mkdir");
     let cwd_str = tmp_dir.to_string_lossy().to_string();
 
-    // Create parent card at (60, 80) -> outer renderedBox (60, 80, 362x312)
+    // Create parent card at (60, 80) -> outer renderedBox (60, 80, 362x472)
     let parent_resp = mcp
         .handle_rpc(JsonRpcRequest {
             jsonrpc: "2.0".into(),
@@ -1402,7 +1402,7 @@ async fn mcp_acp_spawn_places_children_adjacent_to_parent_and_emits_dispatch_pul
     assert_eq!(c1_out["layout"]["x"], 520.0);
     assert_eq!(c1_out["layout"]["y"], 140.0);
 
-    // Child 2 -> stacks below Child 1 along right column: 140 + 312 + 24 = 476 -> snapped 480
+    // Child 2 -> stacks below Child 1 along right column: 140 + 472 + 24 = 636 -> snapped 640
     let c2_resp = mcp
         .handle_rpc(JsonRpcRequest {
             jsonrpc: "2.0".into(),
@@ -1422,7 +1422,7 @@ async fn mcp_acp_spawn_places_children_adjacent_to_parent_and_emits_dispatch_pul
     assert!(c2_resp.error.is_none());
     let c2_out = &c2_resp.result.expect("c2 res")["structuredContent"];
     assert_eq!(c2_out["layout"]["x"], 520.0);
-    assert_eq!(c2_out["layout"]["y"], 480.0);
+    assert_eq!(c2_out["layout"]["y"], 640.0);
 
     // Verify hub.acp.dispatched event was emitted on acp_spawn with parentSessionId
     let mut saw_spawn_dispatch = false;
@@ -1543,7 +1543,7 @@ async fn mcp_acp_spawn_places_children_adjacent_to_parent_and_emits_dispatch_pul
         })
         .expect("upsert blocker layout");
 
-    // Spawn child on ops canvas -> right slot is blocked by ops-blocker -> falls back directly below parent (60, 420)
+    // Spawn child on ops canvas -> right slot is blocked by ops-blocker -> falls back directly below parent (60, 580)
     let ops_child_resp = mcp
         .handle_rpc(JsonRpcRequest {
             jsonrpc: "2.0".into(),
@@ -1564,7 +1564,7 @@ async fn mcp_acp_spawn_places_children_adjacent_to_parent_and_emits_dispatch_pul
     assert!(ops_child_resp.error.is_none());
     let ops_child_out = &ops_child_resp.result.expect("ops child")["structuredContent"];
     assert_eq!(ops_child_out["layout"]["x"], 60.0);
-    assert_eq!(ops_child_out["layout"]["y"], 420.0);
+    assert_eq!(ops_child_out["layout"]["y"], 580.0);
 
     // Cross-canvas parent falls back to standard non-overlapping slot on target canvas (does not use default canvas parent coords)
     let cross_resp = mcp
@@ -1591,11 +1591,11 @@ async fn mcp_acp_spawn_places_children_adjacent_to_parent_and_emits_dispatch_pul
     let cy = cross_box["y"].as_f64().expect("cy");
     let cw = cross_box["width"].as_f64().expect("cw");
     let ch = cross_box["height"].as_f64().expect("ch");
-    // Must not overlap ops-blocker (460, 80, 322x252), ops_parent (60, 80, 362x312), or ops_child (60, 420, 362x312)
+    // Must not overlap ops-blocker (460, 80, 322x252), ops_parent (60, 80, 362x472), or ops_child (60, 580, 362x472)
     for (ox, oy, ow, oh) in [
-        (60.0_f64, 80.0_f64, 362.0_f64, 312.0_f64),
+        (60.0_f64, 80.0_f64, 362.0_f64, 472.0_f64),
         (460.0_f64, 80.0_f64, 322.0_f64, 252.0_f64),
-        (60.0_f64, 420.0_f64, 362.0_f64, 312.0_f64),
+        (60.0_f64, 580.0_f64, 362.0_f64, 472.0_f64),
     ] {
         let overlap_x = cx < ox + ow && cx + cw > ox;
         let overlap_y = cy < oy + oh && cy + ch > oy;
