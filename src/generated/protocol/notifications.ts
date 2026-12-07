@@ -75,6 +75,25 @@ export interface NotificationSettings {
   notificationsMuted: boolean;
   quietHours?: QuietHoursConfig | null;
   autoRoutingPaused?: boolean;
+  osNotifyOnHitlAsk?: boolean;
+  osNotifyOnAcpPermission?: boolean;
+  osNotifyOnAcpComplete?: boolean;
+  osNotifyOnlyWhenUnfocused?: boolean;
+}
+
+export type OsNotificationPermissionState = 'granted' | 'denied' | 'prompt' | 'unknown';
+
+export interface OsNotificationPermissionInfo {
+  state: OsNotificationPermissionState;
+  pluginAvailable: boolean;
+  platform: string;
+  detail?: string | null;
+}
+
+export interface OsNotificationTestResult {
+  sent: boolean;
+  permissionState: OsNotificationPermissionState;
+  error?: string | null;
 }
 
 export interface NotificationHistoryEntry {

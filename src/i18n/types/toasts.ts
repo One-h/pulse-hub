@@ -40,6 +40,13 @@ export interface ToastsLocaleMessages {
     notifClearedHistory: string;
     notifClearedRoutingHistory: string;
     notifClearHistoryFailed: string;
+    osNotifPermGranted: string;
+    osNotifPermDenied: string;
+    osNotifPermUnknown: string;
+    osNotifTestSent: string;
+    osNotifTestSentMuted: string;
+    osNotifTestPreview: string;
+    osNotifTestFailed: string;
     agentRecycled: string;
     alwaysOnTopEnabled: string;
     alwaysOnTopDisabled: string;

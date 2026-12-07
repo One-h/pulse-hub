@@ -14,6 +14,12 @@ import {
   presetToNotificationRule,
   topicMatchesPattern,
 } from '../src/canvas-runtime/notificationRules';
+import {
+  checkOsNotificationPermission,
+  normalizeNotificationSettings,
+  requestOsNotificationPermission,
+  sendTestOsNotification,
+} from '../src/canvas-runtime/osNotifications';
 import { HybridCanvas } from '../src/components/HybridCanvas';
 import { SettingsModal } from '../src/components/SettingsModal';
 import { WidgetConfigModal } from '../src/components/WidgetConfigModal';
@@ -574,5 +580,183 @@ describe('L1: Notification Rule Engine Helpers, Presets & UI State Sync', () => 
     );
     expect(regularHandled).toBe(false);
     expect(refreshNotificationData).toHaveBeenCalledTimes(1);
+  });
+
+  it('normalizes legacy OS notification settings and handles Tauri vs browser preview adapters', async () => {
+    // Legacy settings without OS notification flags default all 4 toggles to true
+    const legacy = normalizeNotificationSettings({
+      notificationsMuted: false,
+      autoRoutingPaused: true,
+    });
+    expect(legacy.osNotifyOnHitlAsk).toBe(true);
+    expect(legacy.osNotifyOnAcpPermission).toBe(true);
+    expect(legacy.osNotifyOnAcpComplete).toBe(true);
+    expect(legacy.osNotifyOnlyWhenUnfocused).toBe(true);
+
+    const explicit = normalizeNotificationSettings({
+      notificationsMuted: true,
+      osNotifyOnHitlAsk: false,
+      osNotifyOnAcpPermission: false,
+      osNotifyOnAcpComplete: true,
+      osNotifyOnlyWhenUnfocused: false,
+    });
+    expect(explicit.osNotifyOnHitlAsk).toBe(false);
+    expect(explicit.osNotifyOnAcpPermission).toBe(false);
+    expect(explicit.osNotifyOnAcpComplete).toBe(true);
+    expect(explicit.osNotifyOnlyWhenUnfocused).toBe(false);
+
+    // Tauri runtime delegates to Rust commands
+    const invokeSpy = vi.fn(async (cmd: string, args?: Record<string, unknown>): Promise<unknown> => {
+      void args;
+      if (cmd === 'get_os_notification_permission') {
+        return { state: 'denied', pluginAvailable: true, platform: 'macos', detail: null };
+      }
+      if (cmd === 'request_os_notification_permission') {
+        return { state: 'granted', pluginAvailable: true, platform: 'macos', detail: null };
+      }
+      if (cmd === 'send_test_os_notification') {
+        return { sent: true, permissionState: 'granted', error: null };
+      }
+      throw new Error(`unexpected command ${cmd}`);
+    });
+    const tauriDeps = {
+      isTauri: () => true,
+      invokeFn: <T,>(cmd: string, args?: Record<string, unknown>) => invokeSpy(cmd, args) as Promise<T>,
+    };
+
+    expect((await checkOsNotificationPermission(tauriDeps)).state).toBe('denied');
+    expect((await requestOsNotificationPermission(tauriDeps)).state).toBe('granted');
+    const testRes = await sendTestOsNotification({ title: 'Test', body: 'Hello' }, tauriDeps);
+    expect(testRes.sent).toBe(true);
+    expect(invokeSpy).toHaveBeenCalledWith('send_test_os_notification', {
+      title: 'Test',
+      body: 'Hello',
+    });
+
+    // Browser preview without Notification API degrades gracefully
+    const unsupportedDeps = {
+      isTauri: () => false,
+      getBrowserNotification: () => null,
+    };
+    const unsupportedPerm = await checkOsNotificationPermission(unsupportedDeps);
+    expect(unsupportedPerm.state).toBe('unknown');
+    expect(unsupportedPerm.platform).toBe('browser');
+    const unsupportedTest = await sendTestOsNotification({ title: 'T', body: 'B' }, unsupportedDeps);
+    expect(unsupportedTest.sent).toBe(false);
+    expect(unsupportedTest.error).toBe('browser_preview_fallback');
+
+    // Browser preview with granted Notification API dispatches browser notification
+    const createSpy = vi.fn();
+    const browserGrantedDeps = {
+      isTauri: () => false,
+      getBrowserNotification: () => ({
+        permission: 'granted' as const,
+        requestPermission: async () => 'granted' as const,
+        create: createSpy,
+      }),
+    };
+    expect((await checkOsNotificationPermission(browserGrantedDeps)).state).toBe('granted');
+    const browserSent = await sendTestOsNotification(
+      { title: 'Pulse Hub', body: 'Preview OK' },
+      browserGrantedDeps,
+    );
+    expect(browserSent.sent).toBe(true);
+    expect(createSpy).toHaveBeenCalledWith('Pulse Hub', { body: 'Preview OK' });
+  });
+
+  it('renders OS notifications permission status, macOS hint, buttons, and developer-mode gating in SettingsModal', () => {
+    const baseProps = {
+      open: true,
+      tab: 'notifications' as const,
+      runtime: null,
+      activeTheme: THEMES.obsidian,
+      desktopSettings: DEFAULT_DESKTOP_SETTINGS,
+      hotkeyRegistered: true,
+      hotkeyError: null,
+      canvases: [{ id: 'default', name: '默认画布', sortOrder: 0 }],
+      agents: [],
+      agentPref: { selectedId: 'claude-code', customCommand: '', customArgs: '' },
+      installedWidgetIds: new Set<string>(),
+      galleryBusyId: null,
+      bundles: [],
+      acpSessions: [],
+      notificationRules: [],
+      notificationSettings: {
+        ...DEFAULT_NOTIFICATION_SETTINGS,
+        osNotifyOnAcpComplete: false,
+      },
+      osNotificationPermission: {
+        state: 'denied' as const,
+        pluginAvailable: true,
+        platform: 'macos',
+        detail: null,
+      },
+      notificationHistory: [],
+      acpRoutingHistory: [],
+      busTopics: [],
+      onRequestOsNotificationPermission: vi.fn().mockResolvedValue(undefined),
+      onSendTestOsNotification: vi.fn().mockResolvedValue(undefined),
+      onSelectTab: vi.fn(),
+      onSelectTheme: vi.fn(),
+      onUpdateDesktopSettings: vi.fn().mockResolvedValue(true),
+      onSwitchCanvas: vi.fn(),
+      onCreateCanvas: vi.fn(),
+      onDeleteCanvas: vi.fn(),
+      onToggleWindowVisibility: vi.fn(),
+      onChangeAgentPref: vi.fn(),
+      onDisconnectAgent: vi.fn(),
+      onInstallBuiltinWidget: vi.fn().mockResolvedValue(undefined),
+      onInstallAllBuiltinWidgets: vi.fn().mockResolvedValue(undefined),
+      onRemoveBuiltinWidget: vi.fn().mockResolvedValue(undefined),
+      onWidgetInstalled: vi.fn(),
+      onSimulatePush: vi.fn(),
+      onNotify: vi.fn(),
+      onClose: vi.fn(),
+    };
+
+    // Default user mode (zh-CN): clean jargon-free copy, macOS System Settings hint, disabled sub-toggle
+    const zhDefaultHtml = renderToStaticMarkup(
+      React.createElement(
+        I18nProvider,
+        { locale: 'zh-CN' },
+        React.createElement(SettingsModal, { ...baseProps, developerMode: false }),
+      ),
+    );
+    expect(zhDefaultHtml).toContain('data-testid="notif-os-panel"');
+    expect(zhDefaultHtml).toContain('data-testid="notif-os-permission-pill"');
+    expect(zhDefaultHtml).toContain('未授权');
+    expect(zhDefaultHtml).toContain('系统设置 → 通知 → Pulse Hub');
+    expect(zhDefaultHtml).toContain('申请通知权限');
+    expect(zhDefaultHtml).toContain('发送测试系统通知');
+    expect(zhDefaultHtml).toContain('data-testid="notif-os-hitl-ask-switch"');
+    expect(zhDefaultHtml).toContain('data-testid="notif-os-acp-perm-switch"');
+    expect(zhDefaultHtml).toContain('data-testid="notif-os-acp-complete-switch"');
+    expect(zhDefaultHtml).toContain('data-testid="notif-os-unfocused-only-switch"');
+    expect(zhDefaultHtml).not.toContain('osNotifyOnHitlAsk');
+    expect(zhDefaultHtml).not.toContain('permissionRequired');
+    expect(zhDefaultHtml).not.toContain('ui_ask');
+
+    // Developer mode (en-US): surfaces protocol field names
+    const enDevHtml = renderToStaticMarkup(
+      React.createElement(
+        I18nProvider,
+        { locale: 'en-US' },
+        React.createElement(SettingsModal, {
+          ...baseProps,
+          developerMode: true,
+          osNotificationPermission: {
+            state: 'granted',
+            pluginAvailable: true,
+            platform: 'macos',
+            detail: null,
+          },
+        }),
+      ),
+    );
+    expect(enDevHtml).toContain('Authorized');
+    expect(enDevHtml).toContain('Request Permission');
+    expect(enDevHtml).toContain('Send Test Notification');
+    expect(enDevHtml).toContain('osNotifyOnHitlAsk');
+    expect(enDevHtml).toContain('permissionRequired');
   });
 });

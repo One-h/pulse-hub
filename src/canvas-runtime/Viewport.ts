@@ -18,6 +18,12 @@ export const DEFAULT_FIT_BOTTOM_INSET_PX = 76;
 export const GRID_SIZE = 20;
 export const MIN_WIDGET_WIDTH = 220;
 export const MIN_WIDGET_HEIGHT = 140;
+export const WHEEL_LINE_HEIGHT_PX = 32;
+export const WHEEL_DEFAULT_PAGE_SIZE_PX = 800;
+export const WHEEL_ZOOM_SENSITIVITY = 0.0065;
+export const WHEEL_ZOOM_MAX_ABS_DELTA = 32;
+export const GESTURE_MIN_STEP_RATIO = 0.5;
+export const GESTURE_MAX_STEP_RATIO = 2.0;
 
 export const DEFAULT_VIEWPORT: ViewportState = {
   offsetX: 0,
@@ -27,6 +33,107 @@ export const DEFAULT_VIEWPORT: ViewportState = {
 
 export function clampScale(scale: number, minScale = MIN_SCALE, maxScale = MAX_SCALE): number {
   return Math.min(maxScale, Math.max(minScale, scale));
+}
+
+function normalizeZero(value: number): number {
+  return value === 0 ? 0 : value;
+}
+
+export interface WheelPageSize {
+  width?: number;
+  height?: number;
+}
+
+/**
+ * Normalize DOM WheelEvent deltas across pixel (0), line (1), and page (2) deltaMode units
+ * into CSS pixels so macOS trackpads, mice, and cross-browser scroll events behave consistently.
+ */
+export function normalizeWheelDelta(
+  deltaX: number,
+  deltaY: number,
+  deltaMode = 0,
+  pageSize?: WheelPageSize,
+): { dx: number; dy: number } {
+  const rawX = Number.isFinite(deltaX) ? deltaX : 0;
+  const rawY = Number.isFinite(deltaY) ? deltaY : 0;
+
+  if (deltaMode === 1) {
+    return {
+      dx: normalizeZero(rawX * WHEEL_LINE_HEIGHT_PX),
+      dy: normalizeZero(rawY * WHEEL_LINE_HEIGHT_PX),
+    };
+  }
+
+  if (deltaMode === 2) {
+    const pageW =
+      typeof pageSize?.width === 'number' && Number.isFinite(pageSize.width) && pageSize.width > 0
+        ? pageSize.width
+        : WHEEL_DEFAULT_PAGE_SIZE_PX;
+    const pageH =
+      typeof pageSize?.height === 'number' &&
+      Number.isFinite(pageSize.height) &&
+      pageSize.height > 0
+        ? pageSize.height
+        : WHEEL_DEFAULT_PAGE_SIZE_PX;
+    return {
+      dx: normalizeZero(rawX * pageW),
+      dy: normalizeZero(rawY * pageH),
+    };
+  }
+
+  return {
+    dx: normalizeZero(rawX),
+    dy: normalizeZero(rawY),
+  };
+}
+
+export interface WheelZoomFactorOptions {
+  sensitivity?: number;
+  maxAbsDelta?: number;
+}
+
+/**
+ * Compute a smooth, continuous exponential zoom factor from normalized vertical wheel delta.
+ * Returns 1 for zero or non-finite deltaY so horizontal-only swipes never shrink the canvas.
+ */
+export function computeWheelZoomFactor(
+  normalizedDeltaY: number,
+  options?: WheelZoomFactorOptions,
+): number {
+  if (!Number.isFinite(normalizedDeltaY) || normalizedDeltaY === 0) {
+    return 1;
+  }
+  const sensitivity =
+    typeof options?.sensitivity === 'number' &&
+    Number.isFinite(options.sensitivity) &&
+    options.sensitivity > 0
+      ? options.sensitivity
+      : WHEEL_ZOOM_SENSITIVITY;
+  const maxAbsDelta =
+    typeof options?.maxAbsDelta === 'number' &&
+    Number.isFinite(options.maxAbsDelta) &&
+    options.maxAbsDelta > 0
+      ? options.maxAbsDelta
+      : WHEEL_ZOOM_MAX_ABS_DELTA;
+  const clampedDeltaY = Math.max(-maxAbsDelta, Math.min(maxAbsDelta, normalizedDeltaY));
+  return Math.exp(-clampedDeltaY * sensitivity);
+}
+
+/**
+ * Compute an incremental zoom multiplier from WebKit GestureEvent scale values
+ * (macOS WKWebView gesturestart / gesturechange).
+ */
+export function computeGestureZoomFactor(currentScale: number, previousScale = 1): number {
+  if (!Number.isFinite(currentScale) || currentScale <= 0) {
+    return 1;
+  }
+  const safePrev = Number.isFinite(previousScale) && previousScale > 0 ? previousScale : 1;
+  const rawRatio = currentScale / safePrev;
+  if (!Number.isFinite(rawRatio) || rawRatio <= 0) {
+    return 1;
+  }
+  const clamped = Math.min(GESTURE_MAX_STEP_RATIO, Math.max(GESTURE_MIN_STEP_RATIO, rawRatio));
+  return Math.abs(clamped - 1) < 1e-4 ? 1 : clamped;
 }
 
 export function sanitizeViewportState(raw: unknown): ViewportState {
@@ -52,10 +159,15 @@ export function areViewportsEqual(a: ViewportState, b: ViewportState, eps = 1e-4
 }
 
 export function panViewport(state: ViewportState, dx: number, dy: number): ViewportState {
+  const safeDx = Number.isFinite(dx) ? dx : 0;
+  const safeDy = Number.isFinite(dy) ? dy : 0;
+  if (safeDx === 0 && safeDy === 0) {
+    return state;
+  }
   return {
     ...state,
-    offsetX: state.offsetX + dx,
-    offsetY: state.offsetY + dy,
+    offsetX: state.offsetX + safeDx,
+    offsetY: state.offsetY + safeDy,
   };
 }
 
@@ -65,14 +177,59 @@ export function zoomViewportAt(
   cursorX: number,
   cursorY: number,
 ): ViewportState {
+  if (!Number.isFinite(deltaScale) || deltaScale <= 0 || deltaScale === 1) {
+    return state;
+  }
   const effectiveMin = Math.min(MIN_SCALE, state.scale);
   const nextScale = clampScale(state.scale * deltaScale, effectiveMin, MAX_SCALE);
+  if (nextScale === state.scale) {
+    return state;
+  }
   const ratio = nextScale / state.scale;
   return {
     offsetX: cursorX - (cursorX - state.offsetX) * ratio,
     offsetY: cursorY - (cursorY - state.offsetY) * ratio,
     scale: nextScale,
   };
+}
+
+export interface CanvasWheelInput {
+  deltaX: number;
+  deltaY: number;
+  deltaMode?: number;
+  ctrlKey?: boolean;
+  metaKey?: boolean;
+  cursorX: number;
+  cursorY: number;
+  pageSize?: WheelPageSize;
+}
+
+/**
+ * Apply a free-canvas wheel event to viewport state:
+ * - `ctrlKey || metaKey` (trackpad pinch or Cmd/Ctrl + wheel): smooth cursor-anchored zoom
+ * - plain wheel (two-finger trackpad scroll): smooth 2D viewport pan (`offset -= delta`)
+ */
+export function applyCanvasWheelToViewport(
+  state: ViewportState,
+  input: CanvasWheelInput,
+): ViewportState {
+  const { dx, dy } = normalizeWheelDelta(
+    input.deltaX,
+    input.deltaY,
+    input.deltaMode,
+    input.pageSize,
+  );
+  if (input.ctrlKey || input.metaKey) {
+    if (dy === 0) {
+      return state;
+    }
+    const factor = computeWheelZoomFactor(dy);
+    return zoomViewportAt(state, factor, input.cursorX, input.cursorY);
+  }
+  if (dx === 0 && dy === 0) {
+    return state;
+  }
+  return panViewport(state, -dx, -dy);
 }
 
 export interface FitToViewOptions {

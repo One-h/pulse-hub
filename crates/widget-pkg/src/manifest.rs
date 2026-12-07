@@ -1329,6 +1329,7 @@ mod tests {
                 end_hhmm: "7:30".into(),
             }),
             auto_routing_paused: true,
+            ..NotificationSettings::default()
         }
         .normalized()
         .expect("valid settings");
@@ -1345,6 +1346,7 @@ mod tests {
                 end_hhmm: "08:00".into(),
             }),
             auto_routing_paused: false,
+            ..NotificationSettings::default()
         };
         assert!(bad_settings.normalized().is_err());
 

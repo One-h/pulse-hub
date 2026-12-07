@@ -323,4 +323,140 @@ describe('L2/L3: Real Browser Notification Rule CRUD, Test-Fire, Card Highlight 
     },
     45000,
   );
+
+  browserIt(
+    'displays OS notification permission status, graceful preview buttons, and persists HITL/ACP OS notification switches across reload',
+    async () => {
+      await withViteTestServer(async (baseUrl) => {
+        await withHeadlessPage(
+          async (page) => {
+            await page.navigate(baseUrl, { waitAfterLoadMs: 800 });
+
+            // Open Settings -> Notifications tab
+            await page.evalJson(`(() => {
+              document.querySelector('[data-testid="hud-settings-trigger"]')?.click();
+              return true;
+            })()`);
+            await new Promise((r) => setTimeout(r, 150));
+            await page.evalJson(`(() => {
+              document.querySelector('[data-testid="settings-tab-notifications"]')?.click();
+              return true;
+            })()`);
+            await new Promise((r) => setTimeout(r, 250));
+
+            const initial = await page.evalJson<{
+              hasPanel: boolean;
+              permState: string | null;
+              panelText: string;
+              hitlChecked: boolean;
+              acpPermChecked: boolean;
+              acpCompleteChecked: boolean;
+              unfocusedChecked: boolean;
+              unfocusedDisabled: boolean;
+            }>(`(() => {
+              const panel = document.querySelector('[data-testid="notif-os-panel"]');
+              const pill = document.querySelector('[data-testid="notif-os-permission-pill"]');
+              const hitl = document.querySelector('[data-testid="notif-os-hitl-ask-switch"]');
+              const acpPerm = document.querySelector('[data-testid="notif-os-acp-perm-switch"]');
+              const acpDone = document.querySelector('[data-testid="notif-os-acp-complete-switch"]');
+              const unfocused = document.querySelector('[data-testid="notif-os-unfocused-only-switch"]');
+              return {
+                hasPanel: Boolean(panel),
+                permState: pill?.getAttribute('data-permission-state') ?? null,
+                panelText: panel?.textContent ?? '',
+                hitlChecked: Boolean(hitl?.checked),
+                acpPermChecked: Boolean(acpPerm?.checked),
+                acpCompleteChecked: Boolean(acpDone?.checked),
+                unfocusedChecked: Boolean(unfocused?.checked),
+                unfocusedDisabled: Boolean(unfocused?.disabled),
+              };
+            })()`);
+
+            expect(initial.hasPanel).toBe(true);
+            expect(['granted', 'denied', 'prompt', 'unknown']).toContain(initial.permState);
+            expect(initial.panelText).toMatch(/系统设置 → 通知 → Pulse Hub|System Settings → Notifications → Pulse Hub/);
+            expect(initial.hitlChecked).toBe(true);
+            expect(initial.acpPermChecked).toBe(true);
+            expect(initial.acpCompleteChecked).toBe(true);
+            expect(initial.unfocusedChecked).toBe(true);
+            expect(initial.unfocusedDisabled).toBe(false);
+
+            // Toggle HITL Ask & Unfocused-only off, then toggle ACP Complete off to verify sub-toggle disables
+            await page.evalJson(`(() => {
+              document.querySelector('[data-testid="notif-os-hitl-ask-switch"]')?.click();
+              document.querySelector('[data-testid="notif-os-unfocused-only-switch"]')?.click();
+              return true;
+            })()`);
+            await new Promise((r) => setTimeout(r, 150));
+
+            await page.evalJson(`(() => {
+              document.querySelector('[data-testid="notif-os-acp-complete-switch"]')?.click();
+              return true;
+            })()`);
+            await new Promise((r) => setTimeout(r, 150));
+
+            const afterToggle = await page.evalJson<{
+              unfocusedDisabled: boolean;
+              persisted: Record<string, unknown>;
+            }>(`(() => ({
+              unfocusedDisabled: Boolean(document.querySelector('[data-testid="notif-os-unfocused-only-switch"]')?.disabled),
+              persisted: JSON.parse(localStorage.getItem('pulse-hub:preview:notification-settings') || '{}'),
+            }))()`);
+
+            expect(afterToggle.unfocusedDisabled).toBe(true);
+            expect(afterToggle.persisted.osNotifyOnHitlAsk).toBe(false);
+            expect(afterToggle.persisted.osNotifyOnAcpPermission).toBe(true);
+            expect(afterToggle.persisted.osNotifyOnAcpComplete).toBe(false);
+            expect(afterToggle.persisted.osNotifyOnlyWhenUnfocused).toBe(false);
+
+            // Click Send Test Notification & Request Permission in browser preview -> graceful degradation without errors
+            await page.evalJson(`(() => {
+              document.querySelector('[data-testid="notif-os-test-btn"]')?.click();
+              return true;
+            })()`);
+            await new Promise((r) => setTimeout(r, 200));
+
+            const toastAfterTest = await page.evalJson<string>(
+              `document.querySelector('.hud-toast')?.textContent ?? ''`,
+            );
+            expect(toastAfterTest.length).toBeGreaterThan(0);
+
+            // Reload page and confirm persisted switches are restored
+            await page.navigate(baseUrl, { waitAfterLoadMs: 700 });
+            await page.evalJson(`(() => {
+              document.querySelector('[data-testid="hud-settings-trigger"]')?.click();
+              return true;
+            })()`);
+            await new Promise((r) => setTimeout(r, 150));
+            await page.evalJson(`(() => {
+              document.querySelector('[data-testid="settings-tab-notifications"]')?.click();
+              return true;
+            })()`);
+            await new Promise((r) => setTimeout(r, 200));
+
+            const restored = await page.evalJson<{
+              hitlChecked: boolean;
+              acpPermChecked: boolean;
+              acpCompleteChecked: boolean;
+              unfocusedDisabled: boolean;
+            }>(`(() => ({
+              hitlChecked: Boolean(document.querySelector('[data-testid="notif-os-hitl-ask-switch"]')?.checked),
+              acpPermChecked: Boolean(document.querySelector('[data-testid="notif-os-acp-perm-switch"]')?.checked),
+              acpCompleteChecked: Boolean(document.querySelector('[data-testid="notif-os-acp-complete-switch"]')?.checked),
+              unfocusedDisabled: Boolean(document.querySelector('[data-testid="notif-os-unfocused-only-switch"]')?.disabled),
+            }))()`);
+
+            expect(restored.hitlChecked).toBe(false);
+            expect(restored.acpPermChecked).toBe(true);
+            expect(restored.acpCompleteChecked).toBe(false);
+            expect(restored.unfocusedDisabled).toBe(true);
+
+            expect(page.errors).toEqual([]);
+          },
+          { viewport: { width: 1280, height: 800, deviceScaleFactor: 1 } },
+        );
+      });
+    },
+    45000,
+  );
 });

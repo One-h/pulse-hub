@@ -42,6 +42,16 @@ export const enUSToasts: ToastsLocaleMessages = {
     notifClearedHistory: 'Cleared notification history',
     notifClearedRoutingHistory: 'Cleared event routing history',
     notifClearHistoryFailed: 'Failed to clear alert history',
+    osNotifPermGranted: 'Desktop notification permission granted',
+    osNotifPermDenied:
+      'Notification permission denied. Enable it in System Settings → Notifications → Pulse Hub',
+    osNotifPermUnknown:
+      'Could not verify permission directly; click Send Test Notification to confirm',
+    osNotifTestSent: 'Test desktop notification sent',
+    osNotifTestSentMuted: 'Test notification sent (global mute is active for live events)',
+    osNotifTestPreview:
+      'Simulated test alert in browser preview; native OS banners run in the desktop app',
+    osNotifTestFailed: 'Failed to send test desktop notification',
     agentRecycled: 'Released background AI assistant resources',
     alwaysOnTopEnabled: 'Enabled Always on Top',
     alwaysOnTopDisabled: 'Disabled Always on Top',

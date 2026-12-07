@@ -27,6 +27,10 @@ export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
     endHhmm: '08:00',
   },
   autoRoutingPaused: false,
+  osNotifyOnHitlAsk: true,
+  osNotifyOnAcpPermission: true,
+  osNotifyOnAcpComplete: true,
+  osNotifyOnlyWhenUnfocused: true,
 };
 
 export const CONDITION_OPERATOR_OPTIONS: Array<{
@@ -990,6 +994,10 @@ export function loadPreviewNotificationSettings(): NotificationSettings {
         notificationsMuted: Boolean(parsed.notificationsMuted),
         quietHours: parsed.quietHours ?? DEFAULT_NOTIFICATION_SETTINGS.quietHours,
         autoRoutingPaused: Boolean(parsed.autoRoutingPaused),
+        osNotifyOnHitlAsk: parsed.osNotifyOnHitlAsk ?? true,
+        osNotifyOnAcpPermission: parsed.osNotifyOnAcpPermission ?? true,
+        osNotifyOnAcpComplete: parsed.osNotifyOnAcpComplete ?? true,
+        osNotifyOnlyWhenUnfocused: parsed.osNotifyOnlyWhenUnfocused ?? true,
       };
     }
   } catch {

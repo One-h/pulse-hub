@@ -1,5 +1,44 @@
 export interface NotificationsLocaleMessages {
   notificationsTab: {
+    osSectionTitle: string;
+    osSectionTitleDev: string;
+    osSectionInfoTip: string;
+    osPermissionLabels: {
+      granted: string;
+      denied: string;
+      prompt: string;
+      unknown: string;
+    };
+    osPermissionHints: {
+      granted: string;
+      denied: string;
+      prompt: string;
+      unknown: string;
+      browserPreview: string;
+    };
+    osMacosHint: string;
+    osRequestPermissionBtn: string;
+    osRequestingBtn: string;
+    osSendTestBtn: string;
+    osTestingBtn: string;
+    osHitlAskTitle: string;
+    osHitlAskTitleDev: string;
+    osHitlAskDesc: string;
+    osHitlAskAria: string;
+    osAcpPermTitle: string;
+    osAcpPermTitleDev: string;
+    osAcpPermDesc: string;
+    osAcpPermAria: string;
+    osAcpCompleteTitle: string;
+    osAcpCompleteTitleDev: string;
+    osAcpCompleteDesc: string;
+    osAcpCompleteAria: string;
+    osUnfocusedOnlyTitle: string;
+    osUnfocusedOnlyTitleDev: string;
+    osUnfocusedOnlyDesc: string;
+    osUnfocusedOnlyAria: string;
+    osTestDefaultTitle: string;
+    osTestDefaultBody: string;
     sectionTitle: string;
     sectionTitleDev: string;
     sectionInfoTip: string;

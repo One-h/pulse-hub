@@ -19,6 +19,13 @@ import {
   savePreviewNotificationRules,
   savePreviewNotificationSettings,
 } from '../canvas-runtime/notificationRules';
+import {
+  checkOsNotificationPermission,
+  DEFAULT_OS_NOTIFICATION_PERMISSION,
+  normalizeNotificationSettings,
+  requestOsNotificationPermission,
+  sendTestOsNotification,
+} from '../canvas-runtime/osNotifications';
 import type { PulseSignal, WidgetAlertHighlight } from '../components/HybridCanvas';
 import type { NotificationTopicFilter } from '../components/settings/NotificationsTab';
 import type { SettingsTab } from '../components/SettingsModal';
@@ -32,6 +39,7 @@ import type {
   NotificationRule,
   NotificationSettings,
   NotificationTriggerEvent,
+  OsNotificationPermissionInfo,
   TopicSummary,
   WidgetBundleDto,
 } from '../generated/protocol';
@@ -91,6 +99,8 @@ export function useNotifications({
     isTauriRuntime() ? [] : loadPreviewAcpRoutingHistory(),
   );
   const [busTopics, setBusTopics] = useState<TopicSummary[]>([]);
+  const [osNotificationPermission, setOsNotificationPermission] =
+    useState<OsNotificationPermissionInfo>(DEFAULT_OS_NOTIFICATION_PERMISSION);
   const [notificationTopicFilter, setNotificationTopicFilter] =
     useState<NotificationTopicFilter | null>(null);
   const [highlightedWidgets, setHighlightedWidgets] = useState<
@@ -110,18 +120,26 @@ export function useNotifications({
   const onSummonEdgeRef = useRef(onSummonEdge);
   onSummonEdgeRef.current = onSummonEdge;
 
+  const refreshOsNotificationPermission = useCallback(async () => {
+    const info = await checkOsNotificationPermission();
+    setOsNotificationPermission(info);
+    return info;
+  }, []);
+
   const refreshNotificationData = useCallback(async () => {
+    void refreshOsNotificationPermission();
     if (!isTauriRuntime()) {
       const rules = loadPreviewNotificationRules();
-      const nSettings = loadPreviewNotificationSettings();
+      const nSettings = normalizeNotificationSettings(loadPreviewNotificationSettings());
       const history = loadPreviewNotificationHistory();
       const routingHistory = loadPreviewAcpRoutingHistory();
+      const normalizedSettings = normalizeNotificationSettings(nSettings);
       notificationRulesRef.current = rules;
-      notificationSettingsRef.current = nSettings;
+      notificationSettingsRef.current = normalizedSettings;
       notificationHistoryRef.current = history;
       acpRoutingHistoryRef.current = routingHistory;
       setNotificationRules(rules);
-      setNotificationSettings(nSettings);
+      setNotificationSettings(normalizedSettings);
       setNotificationHistory(history);
       setAcpRoutingHistory(routingHistory);
       const previewTopics: TopicSummary[] = Object.values(recentTopicEventsRef.current).map(
@@ -145,12 +163,13 @@ export function useNotifications({
         ),
         invoke<TopicSummary[]>('list_bus_topics'),
       ]);
+      const normalizedSettings = normalizeNotificationSettings(nSettings);
       notificationRulesRef.current = rules;
-      notificationSettingsRef.current = nSettings;
+      notificationSettingsRef.current = normalizedSettings;
       notificationHistoryRef.current = history;
       acpRoutingHistoryRef.current = routingHistory;
       setNotificationRules(rules);
-      setNotificationSettings(nSettings);
+      setNotificationSettings(normalizedSettings);
       setNotificationHistory(history);
       setAcpRoutingHistory(routingHistory);
       setBusTopics(topics);
@@ -177,8 +196,9 @@ export function useNotifications({
   }, [bundlesRef, recentTopicEventsRef]);
 
   const applyNotificationSettings = useCallback((next: NotificationSettings) => {
-    notificationSettingsRef.current = next;
-    setNotificationSettings(next);
+    const normalized = normalizeNotificationSettings(next);
+    notificationSettingsRef.current = normalized;
+    setNotificationSettings(normalized);
   }, []);
 
   const applyAcpRoutingHistoryUpdate = useCallback((entry: AcpRoutingHistoryEntry) => {
@@ -524,26 +544,32 @@ export function useNotifications({
 
   const handleUpdateNotificationSettings = useCallback(
     async (next: NotificationSettings) => {
+      const normalizedNext = normalizeNotificationSettings(next);
       const prevPaused = Boolean(notificationSettingsRef.current.autoRoutingPaused);
-      const nextPaused = Boolean(next.autoRoutingPaused);
+      const nextPaused = Boolean(normalizedNext.autoRoutingPaused);
       const pauseChanged = prevPaused !== nextPaused;
+      const prevMuted = Boolean(notificationSettingsRef.current.notificationsMuted);
+      const nextMuted = Boolean(normalizedNext.notificationsMuted);
+      const muteTurnedOn = !prevMuted && nextMuted;
       if (!isTauriRuntime()) {
-        notificationSettingsRef.current = next;
-        setNotificationSettings(next);
-        savePreviewNotificationSettings(next);
+        notificationSettingsRef.current = normalizedNext;
+        setNotificationSettings(normalizedNext);
+        savePreviewNotificationSettings(normalizedNext);
         const { toasts } = getDictionary();
         if (pauseChanged) {
           showToast(nextPaused ? toasts.notifRoutingPaused : toasts.notifRoutingResumed);
         } else {
-          showToast(next.notificationsMuted ? toasts.notifMutedOn : toasts.notifSettingsUpdated);
+          showToast(muteTurnedOn ? toasts.notifMutedOn : toasts.notifSettingsUpdated);
         }
         return;
       }
 
       try {
-        const saved = await invoke<NotificationSettings>('update_notification_settings', {
-          settings: next,
-        });
+        const saved = normalizeNotificationSettings(
+          await invoke<NotificationSettings>('update_notification_settings', {
+            settings: normalizedNext,
+          }),
+        );
         notificationSettingsRef.current = saved;
         setNotificationSettings(saved);
         const { toasts } = getDictionary();
@@ -552,7 +578,7 @@ export function useNotifications({
             saved.autoRoutingPaused ? toasts.notifRoutingPaused : toasts.notifRoutingResumed,
           );
         } else {
-          showToast(saved.notificationsMuted ? toasts.notifMutedOn : toasts.notifSettingsUpdated);
+          showToast(muteTurnedOn ? toasts.notifMutedOn : toasts.notifSettingsUpdated);
         }
       } catch (err) {
         showToast(getDictionary().toasts.notifSettingsFailed, 'error', { details: err });
@@ -560,6 +586,49 @@ export function useNotifications({
     },
     [showToast],
   );
+
+  const handleRequestOsNotificationPermission = useCallback(async () => {
+    const info = await requestOsNotificationPermission();
+    setOsNotificationPermission(info);
+    const { toasts } = getDictionary();
+    if (info.state === 'granted') {
+      showToast(toasts.osNotifPermGranted, 'success');
+    } else if (info.state === 'denied') {
+      showToast(toasts.osNotifPermDenied, 'error');
+    } else {
+      showToast(toasts.osNotifPermUnknown);
+    }
+  }, [showToast]);
+
+  const handleSendTestOsNotification = useCallback(async () => {
+    const dict = getDictionary();
+    try {
+      const res = await sendTestOsNotification({
+        title: dict.notificationsTab.osTestDefaultTitle,
+        body: dict.notificationsTab.osTestDefaultBody,
+      });
+      setOsNotificationPermission((prev) => ({
+        ...prev,
+        state: res.permissionState,
+      }));
+      if (res.sent) {
+        showToast(
+          notificationSettingsRef.current.notificationsMuted
+            ? dict.toasts.osNotifTestSentMuted
+            : dict.toasts.osNotifTestSent,
+          'success',
+        );
+      } else if (res.error === 'browser_preview_fallback') {
+        showToast(dict.toasts.osNotifTestPreview);
+      } else {
+        showToast(dict.toasts.osNotifTestFailed, 'error', {
+          details: res.error ?? undefined,
+        });
+      }
+    } catch (err) {
+      showToast(dict.toasts.osNotifTestFailed, 'error', { details: err });
+    }
+  }, [showToast]);
 
   const handleToggleAutoRoutingPaused = useCallback(
     async (paused?: boolean) => {
@@ -724,10 +793,12 @@ export function useNotifications({
     notificationHistory,
     acpRoutingHistory,
     busTopics,
+    osNotificationPermission,
     notificationTopicFilter,
     unreadNotificationCount,
     setNotificationTopicFilter,
     refreshNotificationData,
+    refreshOsNotificationPermission,
     applyNotificationSettings,
     applyNotificationTrigger,
     applyAcpRoutingHistoryUpdate,
@@ -737,6 +808,8 @@ export function useNotifications({
     handleDeleteNotificationRule,
     handleTestFireNotificationRule,
     handleUpdateNotificationSettings,
+    handleRequestOsNotificationPermission,
+    handleSendTestOsNotification,
     handleToggleAutoRoutingPaused,
     handleMarkNotificationHistoryRead,
     handleClearNotificationHistory,
