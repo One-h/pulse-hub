@@ -1,0 +1,91 @@
+import type { UpdaterLocaleMessages } from '../../types/updater';
+
+export const zhCNUpdater: UpdaterLocaleMessages = {
+  updater: {
+    hudNewVersionPill: (version) => `发现 v${version}`,
+    hudNewVersionTitle: (version) => `发现新版本 v${version}，点击查看更新内容`,
+    hudDownloadingPill: (percent) =>
+      percent !== null ? `正在更新 ${Math.round(percent)}%` : '正在下载更新…',
+    hudDownloadingTitle: '正在下载新版本安装包，点击查看进度',
+    hudReadyPill: '更新就绪',
+    hudReadyTitle: (version) => `v${version} 已准备就绪，点击重启生效`,
+
+    modalTitleAvailable: '发现新版本',
+    modalTitleDownloading: '正在下载更新',
+    modalTitleReady: '更新已就绪',
+    modalTitleUpToDate: '已是最新版本',
+    modalTitleChecking: '正在检查更新',
+    modalTitleError: '检查更新未完成',
+    modalCloseAria: '关闭更新窗口',
+    versionTransition: (current, next) => `v${current} → v${next}`,
+    currentVersionLabel: (version) => `当前版本 v${version}`,
+    publishedAtLabel: (dateText) => `发布于 ${dateText}`,
+    notesSectionTitle: '更新内容',
+    notesFallback: '本次更新包含体验优化与稳定性改进。',
+    checkingMessage: '正在连接发布源获取最新版本信息…',
+    upToDateMessage: (version) => `当前已是最新版本（v${version}），无需更新。`,
+
+    downloadingLabel: '正在下载并校验安装包…',
+    downloadingUnknownSize: (downloadedText) => `已下载 ${downloadedText}`,
+    downloadingProgressText: (downloadedText, totalText, percent) =>
+      `${downloadedText} / ${totalText} · ${Math.round(percent)}%`,
+    downloadingHint: '下载完成后需由你手动确认才会重启应用。',
+    hideWhileDownloadingBtn: '后台下载',
+
+    manualDownloadNotice: '当前版本未启用一键安装，请前往 GitHub 下载最新版手动覆盖安装。',
+    updateNowBtn: '立即更新',
+    downloadOnGithubBtn: '前往 GitHub 下载',
+    remindLaterBtn: '稍后提醒',
+    skipVersionBtn: '跳过此版本',
+    retryCheckBtn: '重新检查',
+    recheckBtn: '检查更新',
+
+    readyBannerTitle: '新版本已准备就绪',
+    readyBannerDesc: '安装包已完成校验，重启应用即可切换至新版本。',
+    activeSessionsWarningTitle: '有正在运行的 AI 会话',
+    activeSessionsWarningBody: (count) =>
+      `当前有 ${count} 个 AI 会话正在运行，重启后将尝试自动恢复。`,
+    activeSessionsConfirmPrompt: (count) =>
+      `确认现在重启吗？这会暂时中断 ${count} 个进行中的 AI 会话，并在重新打开后尝试恢复。`,
+    restartNowBtn: '立即重启生效',
+    confirmRestartBtn: '确认立即重启',
+    restartLaterBtn: '稍后手动重启',
+
+    errorCheckSummary: '暂时无法获取最新版本',
+    errorDownloadSummary: '下载或安装更新失败',
+    errorFallbackSuggestion: '请检查网络连接后重试，或前往 GitHub 手动下载最新版本。',
+    technicalDetailsSummary: '查看技术详情',
+    copyDetailsBtn: '复制详情',
+    copiedDetailsBtn: '已复制',
+    devEndpointLabel: '更新源地址',
+    devSignatureStatusLabel: '签名校验状态',
+    devSignatureConfigured: '已启用签名校验与一键覆盖安装',
+    devSignatureFallback: '未配置签名公钥（仅检查版本）',
+
+    settingsSectionTitle: '版本与更新',
+    settingsCurrentVersion: (version) => `当前版本 v${version}`,
+    settingsStatusUpToDate: '已是最新',
+    settingsStatusChecking: '检查中…',
+    settingsStatusAvailable: (version) => `发现 v${version}`,
+    settingsStatusDownloading: (percent) =>
+      percent !== null ? `下载中 ${Math.round(percent)}%` : '下载中…',
+    settingsStatusReady: '待重启生效',
+    settingsStatusError: '检查失败',
+    settingsStatusPreview: '桌面端可用',
+    settingsCheckBtn: '检查更新',
+    settingsViewUpdateBtn: '查看更新',
+    settingsStartupToggleTitle: '启动时提示新版本',
+    settingsStartupToggleDesc: '启动后静默检查并轻提示，绝不自动下载或重启。',
+    settingsSkippedNote: (version) => `已跳过 v${version} 的顶栏提示`,
+    settingsClearSkipBtn: '恢复提示',
+    settingsPreviewHint: '浏览器预览模式下仅展示版本信息，请在桌面客户端内检查与安装更新。',
+
+    toastUpToDate: (version) => `当前已是最新版本 v${version}`,
+    toastVersionSkipped: (version) => `已跳过 v${version} 的更新提示`,
+    toastSkipCleared: '已恢复新版本提示',
+    toastPreviewUnavailable: '请在 Pulse Hub 桌面客户端内检查和安装更新',
+    toastCheckFailed: '检查更新失败',
+    toastDownloadFailed: '下载更新失败',
+    toastRestartFailed: '重启应用失败',
+  },
+};

@@ -206,6 +206,8 @@ export const DEFAULT_DESKTOP_SETTINGS: DesktopSettings = {
   locale: DEFAULT_LOCALE_PREFERENCE,
   defaultAcpPermissionMode: DEFAULT_ACP_PERMISSION_MODE,
   autoResumeAcpSessionsOnRestart: true,
+  checkUpdatesOnStartup: true,
+  skippedUpdateVersion: null,
 };
 
 export const HOTKEY_PRESETS: HotkeyPreset[] = [
@@ -344,6 +346,16 @@ export function loadPreviewDesktopSettings(): DesktopSettings {
           typeof parsed.autoResumeAcpSessionsOnRestart === 'boolean'
             ? parsed.autoResumeAcpSessionsOnRestart
             : true,
+        checkUpdatesOnStartup:
+          typeof parsed.checkUpdatesOnStartup === 'boolean'
+            ? parsed.checkUpdatesOnStartup
+            : typeof (parsed as { checkUpdatesEnabled?: unknown }).checkUpdatesEnabled === 'boolean'
+              ? Boolean((parsed as { checkUpdatesEnabled?: boolean }).checkUpdatesEnabled)
+              : true,
+        skippedUpdateVersion:
+          typeof parsed.skippedUpdateVersion === 'string' && parsed.skippedUpdateVersion.trim()
+            ? parsed.skippedUpdateVersion.trim().replace(/^v/i, '')
+            : null,
       };
     }
   } catch {

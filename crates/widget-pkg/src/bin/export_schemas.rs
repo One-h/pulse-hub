@@ -6,14 +6,15 @@ use widget_pkg::{
     AcpPendingPermissionInfo, AcpPermissionDecision, AcpPermissionMode, AcpPermissionOption,
     AcpReadResult, AcpReadTimelineMessage, AcpRouteDispatchEvent, AcpRouteStatus,
     AcpRoutingHistoryEntry, AcpSessionCardRecord, AcpSessionStatus, AcpTimelineEntry,
-    AcpTimelineItem, AcpTimelineMessageKind, BusEvent, CanvasGeometry, CanvasInfo,
-    CanvasLayoutItem, CanvasViewport, CardChromeMetrics, DesktopSettings, HitlAskCard,
-    HitlAskRequest, HitlAskResult, HitlAskSubmission, HitlInboxSnapshot, HitlPresentCard,
-    HitlPresentRequest, NotificationHistoryEntry, NotificationRule, NotificationSettings,
-    NotificationTriggerEvent, OsNotificationPermissionInfo, OsNotificationTestResult, RenderedBox,
-    RenderedLayoutEntry, RouteToAcpSessionAction, SandboxContextRequest, SandboxContextResult,
-    SandboxVerifyRequest, TopicSummary, WidgetConfigRecord, WidgetManifest, WidgetPackage,
-    WidgetStateRecord, WidgetVerifyResult,
+    AcpTimelineItem, AcpTimelineMessageKind, AppUpdateProgress, AppUpdateReleaseInfo,
+    AppUpdateState, AppUpdateStatus, BusEvent, CanvasGeometry, CanvasInfo, CanvasLayoutItem,
+    CanvasViewport, CardChromeMetrics, DesktopSettings, HitlAskCard, HitlAskRequest, HitlAskResult,
+    HitlAskSubmission, HitlInboxSnapshot, HitlPresentCard, HitlPresentRequest,
+    NotificationHistoryEntry, NotificationRule, NotificationSettings, NotificationTriggerEvent,
+    OsNotificationPermissionInfo, OsNotificationTestResult, RenderedBox, RenderedLayoutEntry,
+    RouteToAcpSessionAction, SandboxContextRequest, SandboxContextResult, SandboxVerifyRequest,
+    TopicSummary, WidgetConfigRecord, WidgetManifest, WidgetPackage, WidgetStateRecord,
+    WidgetVerifyResult,
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -72,6 +73,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (
             "desktop-settings.schema.json",
             serde_json::to_string_pretty(&schema_for!(DesktopSettings))?,
+        ),
+        (
+            "app-update-status.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AppUpdateStatus))?,
+        ),
+        (
+            "app-update-release-info.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AppUpdateReleaseInfo))?,
+        ),
+        (
+            "app-update-progress.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AppUpdateProgress))?,
+        ),
+        (
+            "app-update-state.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AppUpdateState))?,
         ),
         (
             "widget-config-record.schema.json",

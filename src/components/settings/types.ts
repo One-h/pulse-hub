@@ -2,6 +2,7 @@ import type React from 'react';
 import type {
   AcpRoutingHistoryEntry,
   AcpSessionCardRecord,
+  AppUpdateState,
   CanvasInfo,
   DesktopSettings,
   EdgeDirection,
@@ -71,6 +72,10 @@ export interface SettingsModalProps {
   onFocusHighlightedWidget?: (widgetId: string) => void;
   pulseTopologyEnabled?: boolean;
   developerMode?: boolean;
+  appUpdateState?: AppUpdateState;
+  onCheckAppUpdate?: () => Promise<unknown> | void;
+  onOpenAppUpdateModal?: () => void;
+  onClearSkippedUpdateVersion?: () => Promise<void> | void;
   onSelectTab: (tab: SettingsTab) => void;
   onSelectTheme: (id: ThemeId) => void;
   onTogglePulseTopology?: (enabled: boolean) => void;

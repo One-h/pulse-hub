@@ -1,6 +1,7 @@
 import React from 'react';
 import type { EdgeDirection } from '../generated/protocol';
 import type { useAgentSession } from '../hooks/useAgentSession';
+import type { useAppUpdater } from '../hooks/useAppUpdater';
 import type { useDesktopSettings } from '../hooks/useDesktopSettings';
 import type { useEdgeSummon } from '../hooks/useEdgeSummon';
 import type { useHitlInbox } from '../hooks/useHitlInbox';
@@ -11,6 +12,7 @@ import { getEdgeDirectionMeta } from '../theme/desktopConfig';
 import { FramelessTitleBar } from './FramelessTitleBar';
 import { HudToast } from './HudToast';
 import type { SettingsTab } from './SettingsModal';
+import '../styles/app-update.css';
 
 export function getHudDragRegion(activeEdge: EdgeDirection | null): 'deep' | 'false' {
   return activeEdge ? 'false' : 'deep';
@@ -22,6 +24,7 @@ export interface AppHudHeaderProps {
   hitl: ReturnType<typeof useHitlInbox>;
   agent: ReturnType<typeof useAgentSession>;
   notifications: ReturnType<typeof useNotifications>;
+  updater?: ReturnType<typeof useAppUpdater>;
   toast: ToastState | null;
   detailsExpanded: boolean;
   onToggleDetails: () => void;
@@ -36,6 +39,7 @@ export const AppHudHeader: React.FC<AppHudHeaderProps> = ({
   hitl,
   agent,
   notifications,
+  updater,
   toast,
   detailsExpanded,
   onToggleDetails,
@@ -48,6 +52,37 @@ export const AppHudHeader: React.FC<AppHudHeaderProps> = ({
   const activeEdgeMeta = desktop.activeEdge
     ? getEdgeDirectionMeta(desktop.activeEdge, desktop.resolvedLocale)
     : null;
+  const updatePill = (() => {
+    if (!updater || !updater.showHudPill) return null;
+    const st = updater.updateState;
+    const version = st.availableRelease?.version ?? '';
+    if (st.status === 'ready_to_restart') {
+      return {
+        label: dict.updater.hudReadyPill,
+        title: dict.updater.hudReadyTitle(version || st.currentVersion),
+        ready: true,
+      };
+    }
+    if (st.status === 'downloading') {
+      const pct =
+        st.progress?.percent !== undefined && st.progress?.percent !== null
+          ? st.progress.percent
+          : null;
+      return {
+        label: dict.updater.hudDownloadingPill(pct),
+        title: dict.updater.hudDownloadingTitle,
+        ready: false,
+      };
+    }
+    if (st.status === 'available' && version) {
+      return {
+        label: dict.updater.hudNewVersionPill(version),
+        title: dict.updater.hudNewVersionTitle(version),
+        ready: false,
+      };
+    }
+    return null;
+  })();
 
   return (
     <>
@@ -89,6 +124,20 @@ export const AppHudHeader: React.FC<AppHudHeaderProps> = ({
         </div>
 
         <nav className="hud-actions">
+          {updatePill && updater && (
+            <button
+              type="button"
+              data-testid="hud-update-pill"
+              data-update-status={updater.updateState.status}
+              className={`hud-update-pill ${updatePill.ready ? 'is-ready' : ''}`}
+              data-tauri-drag-region="false"
+              onClick={updater.openModal}
+              title={updatePill.title}
+            >
+              <span className="hud-update-pill-dot" aria-hidden="true" />
+              <span>{updatePill.label}</span>
+            </button>
+          )}
           <button
             type="button"
             data-testid="hud-hitl-trigger"
