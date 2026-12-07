@@ -16,7 +16,7 @@ use url::Url;
 pub const CLOUD_METADATA_HOST: &str = "169.254.169.254";
 
 /// Supported local AI agent engines for declarative `agent_monitor` sources.
-pub const SUPPORTED_AGENT_MONITOR_ENGINES: &[&str] = &["claude", "codex", "agy", "opencode"];
+pub const SUPPORTED_AGENT_MONITOR_ENGINES: &[&str] = &["claude", "codex", "agy", "opencode", "dsh"];
 /// Default stale TTL (seconds) for pushed agent task updates (`agent.tasks.push`).
 pub const DEFAULT_AGENT_STALE_TTL_SEC: u64 = 300;
 /// Minimum allowed polling interval (milliseconds) for `agent_monitor` sources.

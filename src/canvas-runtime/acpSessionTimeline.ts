@@ -37,7 +37,7 @@ export { ACP_DRAWER_SESSION_ID };
 export const DEFAULT_ACP_CARD_WIDTH = 360;
 export const DEFAULT_ACP_CARD_HEIGHT = 440;
 
-export const ACP_ENGINE_IDS = ['claude', 'codex', 'agy', 'opencode'] as const;
+export const ACP_ENGINE_IDS = ['claude', 'codex', 'agy', 'opencode', 'dsh'] as const;
 export type AcpEngineId = (typeof ACP_ENGINE_IDS)[number] | 'custom';
 
 export interface AcpEngineMeta {
@@ -61,6 +61,9 @@ export function normalizeAcpEngineId(raw: string): AcpEngineId {
   if (s === 'opencode' || s === 'open-code' || s === 'opencode-cli') {
     return 'opencode';
   }
+  if (s === 'dsh' || s === 'deepseek-harness' || s === 'dsh-cli') {
+    return 'dsh';
+  }
   return 'custom';
 }
 
@@ -77,6 +80,8 @@ export function getAcpEngineMeta(
       return { id: 'agy', label: 'AGY', shortLabel: 'AGY', toneClass: 'agy' };
     case 'opencode':
       return { id: 'opencode', label: 'OpenCode', shortLabel: 'OpenCode', toneClass: 'opencode' };
+    case 'dsh':
+      return { id: 'dsh', label: 'DSH', shortLabel: 'DSH', toneClass: 'dsh' };
     default:
       return {
         id: 'custom',
@@ -1524,6 +1529,24 @@ export function getPreviewEngineModelPreset(engine: string): {
           { value: 'low', name: 'Low' },
           { value: 'medium', name: 'Medium' },
           { value: 'high', name: 'High' },
+        ],
+        thoughtLevelSwitchSupported: true,
+      };
+    case 'dsh':
+      return {
+        defaultModelId: '["deepseek-official","deepseek-v4-flash"]',
+        availableModels: [
+          { modelId: '["deepseek-official","deepseek-v4-flash"]', name: 'DeepSeek-V4-Flash' },
+          { modelId: '["deepseek-official","deepseek-flash"]', name: 'DeepSeek-V4.1-Flash' },
+          { modelId: '["deepseek-official","deepseek-v4-pro"]', name: 'DeepSeek-V4-Pro' },
+        ],
+        modelSwitchSupported: true,
+        defaultThoughtLevel: 'high',
+        availableThoughtLevels: [
+          { value: 'off', name: 'Off' },
+          { value: 'low', name: 'Low' },
+          { value: 'high', name: 'High' },
+          { value: 'max', name: 'Max' },
         ],
         thoughtLevelSwitchSupported: true,
       };

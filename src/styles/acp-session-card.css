@@ -151,6 +151,12 @@
   border-color: rgba(52, 211, 153, 0.34);
 }
 
+.acp-engine-badge.engine-dsh {
+  color: color-mix(in srgb, #4d6bfe 82%, var(--ph-text-primary));
+  background: rgba(77, 107, 254, 0.14);
+  border-color: rgba(77, 107, 254, 0.36);
+}
+
 .acp-engine-badge.engine-custom {
   color: var(--ph-accent);
   background: var(--ph-accent-soft);

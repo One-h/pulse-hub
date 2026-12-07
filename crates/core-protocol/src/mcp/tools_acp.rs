@@ -22,7 +22,7 @@ impl McpServer {
                 "properties": {
                     "canvasId": { "type": "string", "description": "Optional target canvas ID (defaults to active canvas from desktop settings, or 'default')" },
                     "title": { "type": "string", "description": "Display title for the new ACP session card" },
-                    "engine": { "type": "string", "enum": ["claude", "codex", "agy", "opencode"], "description": "Optional ACP engine ID (defaults to an installed local engine, or 'claude')" },
+                    "engine": { "type": "string", "enum": ["claude", "codex", "agy", "opencode", "dsh"], "description": "Optional ACP engine ID (defaults to an installed local engine, or 'claude')" },
                     "cwd": { "type": "string", "description": "Existing local working directory for the session" },
                     "initialPrompt": { "type": "string", "description": "Optional initial prompt to start running immediately (non-blocking)" },
                     "systemPrompt": { "type": "string", "description": "Optional persistent system prompt merged with platform default context on the first turn (and after session reset/reopen)" },
@@ -136,7 +136,7 @@ impl McpServer {
     pub(super) fn acp_read_tool_definition() -> Value {
         json!({
             "name": "acp_read",
-            "description": "Read structured timeline content, pending permission requests, and metadata for any ACP session across engines (Claude, Codex, AGY, OpenCode). Returns concise single-line tool summaries by default, or full tool inputs/outputs when includeToolCalls is true.",
+            "description": "Read structured timeline content, pending permission requests, and metadata for any ACP session across engines (Claude, Codex, AGY, OpenCode, DSH). Returns concise single-line tool summaries by default, or full tool inputs/outputs when includeToolCalls is true.",
             "inputSchema": {
                 "type": "object",
                 "required": ["sessionId"],

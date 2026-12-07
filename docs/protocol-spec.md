@@ -91,7 +91,7 @@ my-widget/
   1. `http_poll`：定时拉取外部或内网 HTTP API，目标主机必须在 `permissions.network` 精确声明（禁止 `*` 通配符；内网段声明即放行，云元数据 `169.254.169.254` 默认拦截）。
   2. `system_metrics`：底座原生跨平台采集（`metrics: ["cpu", "memory"]`），无需网络权限、零额外进程。
   3. `local_command`：静态声明固定 `command` + `args` 数组（不经 `sh -c`，禁止 `sh`/`bash`/`zsh`/`powershell` 等原始 Shell 解释器，单次执行 5 秒超时），必须在 `permissions.commands` 显式声明并在导入安装时高亮提示用户批准。
-  4. `agent_monitor`：只读本地 AI Agent 状态采集器（`engines: ["claude", "codex", "agy", "opencode"]`、可选 `intervalMs` 与 `staleTtlSec`），零网络权限、零 Shell 命令、禁止回读对话正文/Prompt/密钥，并自动融合 `agent.tasks.push` Hook 状态与内置 ACP 会话状态。
+  4. `agent_monitor`：只读本地 AI Agent 状态采集器（`engines: ["claude", "codex", "agy", "opencode", "dsh"]`、可选 `intervalMs` 与 `staleTtlSec`），零网络权限、零 Shell 命令、禁止回读对话正文/Prompt/密钥，并自动融合 `agent.tasks.push` Hook 状态与内置 ACP 会话状态。
 - `actions` 支持三种声明式类型（支持 `kind` 或向后兼容的 `type` 字段）：
   1. `http_webhook`：通过 Rust 代理执行外发或内网 HTTP 请求，目标主机须声明在 `permissions.network`，支持 `requiresConfirm` 人工确认（默认 `true`）与 `{{secret:<key>}}` 注入。
   2. `bus_publish`：无需网络权限，向本地 Event Bus 指定 `topic` 发布结构化事件（强制拦截空 topic 与 `hub.*` 系统保留前缀，`requiresConfirm` 默认 `true`）。
@@ -414,7 +414,7 @@ export function render(ctx, state, dt, meta) {
 
 ### 3.2 Human-in-the-Loop 交互卡片契约（`ui_ask` & `ui_present`）
 
-外部 CLI / ACP Agent（如 `Claude Code`、`Codex`、`AGY`、`OpenCode`）可通过 `ui_ask` 与 `ui_present` 在独立于持久画布的**交互收件箱抽屉（Inbox Tray）**中呈现交互卡片：
+外部 CLI / ACP Agent（如 `Claude Code`、`Codex`、`AGY`、`OpenCode`、`DSH`）可通过 `ui_ask` 与 `ui_present` 在独立于持久画布的**交互收件箱抽屉（Inbox Tray）**中呈现交互卡片：
 
 1. **`ui_ask`（阻塞式人工决策 / 表单）**：
    - 请求字段：`title`（必填）、`sourceAgent`、`urgency`（`silent` | `normal` | `attention`）、`timeoutSec`（默认 `300`，范围 `0.05..86400`）、`body`（直接复用 1.4 节 `SchemaCard` Rich Block 结构）、`response`（`kind: "confirm" | "choice" | "form"`、`options`、`fields`、`allowComment`）。
@@ -449,7 +449,7 @@ export function render(ctx, state, dt, meta) {
 
 ### 3.4 跨画布 ACP 会话感知与读取契约（`acp_list` & `acp_read`）
 
-Pulse Hub 维护全画布 ACP 多会话卡片（及活跃使用中的侧边抽屉会话 `acp-drawer`）的实时状态与统一结构化时间线缓存（并发写穿持久化至 SQLite `acp_sessions` 与 `acp_timeline_items`），通过以下两个只读 MCP 工具使 Claude Code / Codex / AGY / OpenCode 彼此可见、可发现、可跨引擎互相读取：
+Pulse Hub 维护全画布 ACP 多会话卡片（及活跃使用中的侧边抽屉会话 `acp-drawer`）的实时状态与统一结构化时间线缓存（并发写穿持久化至 SQLite `acp_sessions` 与 `acp_timeline_items`），通过以下两个只读 MCP 工具使 Claude Code / Codex / AGY / OpenCode / DSH 彼此可见、可发现、可跨引擎互相读取：
 
 1. **`acp_list`（跨画布全局会话索引）**：
    - 参数：`{ canvasId?: string, includeArchived?: boolean, excludeSessionId?: string }`（均为可选；省略 `canvasId` 时扫描全部画布，`includeArchived` 默认 `false`）。
@@ -473,7 +473,7 @@ Pulse Hub 平台层遵循 [架构边界红线](./architecture.md#2-平台与-age
 1. **`acp_spawn`（自动落位新建并启动会话卡片）**：
    - 输入参数：`{ canvasId?, title, engine?, cwd, initialPrompt?, systemPrompt?, permissionMode?, model?, parentSessionId? }`。
      - `canvasId` 省略时默认使用 `DesktopSettings.activeCanvasId`（回退 `"default"`）；
-     - `engine` 支持 `"claude"` / `"codex"` / `"agy"` / `"opencode"`（省略时优先选择本机已检测到的引擎，默认 `"claude"`）；
+     - `engine` 支持 `"claude"` / `"codex"` / `"agy"` / `"opencode"` / `"dsh"`（省略时优先选择本机已检测到的引擎，默认 `"claude"`）；
      - `cwd` 必须为本机已存在的目录；
      - `systemPrompt` 可选持久化系统提示词，写入会话模型（`AcpSessionCardRecord.systemPrompt` 与 SQLite `acp_sessions.system_prompt`），首次发消息及重置/重开新轮次首条消息时自动与 ≤ 3 行平台默认上下文合并下发，不会污染时间线用户气泡；
      - `permissionMode` 支持 `"ask"`（交互审批）/ `"auto_allow"` / `"plan"`；省略时自动继承全局 `DesktopSettings.defaultAcpPermissionMode`（默认 `"ask"`）。
@@ -533,7 +533,7 @@ Pulse Hub 平台层遵循 [架构边界红线](./architecture.md#2-平台与-age
 
 ## 4. ACP Client 接入流程
 
-Pulse Hub 作为 **ACP（Agent Client Protocol）Client** 管理本地外部 Agent（如 Claude Code、Codex、OpenCode）：
+Pulse Hub 作为 **ACP（Agent Client Protocol）Client** 管理本地外部 Agent（如 Claude Code、Codex、OpenCode、DSH）：
 
 1. **按需拉起**：用户打开画布 ACP 浮层时，Rust `core-protocol` 以子进程方式启动用户选定的 ACP Agent（stdio JSON-RPC 2.0）。
 2. **注入 MCP Server**：在 ACP `session/new` 握手中，通过 `params.mcpServers` 自动注入 Pulse Hub 本地 MCP Server 配置（携带本次会话临时 Token）。

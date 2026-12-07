@@ -26,7 +26,7 @@ export const EMPTY_HITL_SNAPSHOT: HitlInboxSnapshot = {
 
 export interface SourceAgentMeta {
   label: string;
-  key: 'claude' | 'codex' | 'agy' | 'opencode' | 'default';
+  key: 'claude' | 'codex' | 'agy' | 'opencode' | 'dsh' | 'default';
 }
 
 export function getSourceAgentMeta(raw: string): SourceAgentMeta {
@@ -43,6 +43,14 @@ export function getSourceAgentMeta(raw: string): SourceAgentMeta {
   }
   if (lower === 'opencode' || lower === 'open-code') {
     return { label: 'OpenCode', key: 'opencode' };
+  }
+  if (
+    lower === 'dsh' ||
+    lower === 'dsh-cli' ||
+    lower === 'deepseek-harness' ||
+    lower.includes('deepseek-harness')
+  ) {
+    return { label: 'DSH', key: 'dsh' };
   }
   if (!clean || lower === 'external-agent') {
     return { label: 'External Agent', key: 'default' };

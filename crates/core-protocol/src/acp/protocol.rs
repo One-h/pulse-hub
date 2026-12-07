@@ -56,7 +56,7 @@ pub fn resolve_command_path(cmd: &str) -> String {
     cmd.to_string()
 }
 
-/// Detect installed local ACP-compatible agents (agy, claude, codex, opencode)
+/// Detect installed local ACP-compatible agents (agy, claude, codex, opencode, dsh)
 /// so the UI offers working presets out of the box.
 pub fn detect_available_agents() -> Vec<DetectedAcpAgent> {
     let mut out = Vec::new();
@@ -125,6 +125,16 @@ pub fn detect_available_agents() -> Vec<DetectedAcpAgent> {
         args: vec!["acp".into()],
     });
 
+    // 5. DeepSeek Harness (dsh --profile acp)
+    let dsh_cmd = resolve_command_path("dsh");
+    out.push(DetectedAcpAgent {
+        id: "dsh".into(),
+        label: "DeepSeek Harness (dsh)".into(),
+        installed: Path::new(&dsh_cmd).is_file(),
+        command: dsh_cmd,
+        args: vec!["--profile".into(), "acp".into()],
+    });
+
     out
 }
 
@@ -133,7 +143,12 @@ pub fn infer_acp_engine(command: &str, args: &[String]) -> Option<&'static str> 
         .file_name()
         .and_then(|s| s.to_str())
         .unwrap_or(command);
-    if let Some(engine) = normalize_engine_id(base) {
+    let base_stem = base
+        .strip_suffix(".exe")
+        .or_else(|| base.strip_suffix(".cmd"))
+        .or_else(|| base.strip_suffix(".bat"))
+        .unwrap_or(base);
+    if let Some(engine) = normalize_engine_id(base_stem) {
         return Some(engine);
     }
     for arg in args {
@@ -149,6 +164,15 @@ pub fn infer_acp_engine(command: &str, args: &[String]) -> Option<&'static str> 
         }
         if lower.contains("agy") || lower.contains("antigravity") {
             return Some("agy");
+        }
+        if lower.contains("@deepseek-ai/dsh")
+            || lower.contains("deepseek-harness")
+            || lower == "dsh"
+            || lower == "dsh-cli"
+            || lower.ends_with("/dsh")
+            || lower.ends_with("\\dsh")
+        {
+            return Some("dsh");
         }
     }
     None

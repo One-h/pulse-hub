@@ -16,7 +16,7 @@ export const enUSHitl: HitlLocaleMessages = {
     filterAll: (count) => `All (${count})`,
     emptyTitle: 'No pending items',
     emptyDesc: 'When external AI assistants need your confirmation or input, items collect here without cluttering your canvas.',
-    emptyTip: 'Supports interactive prompts and ephemeral result cards from external AI tools (Claude Code, Codex, OpenCode).',
+    emptyTip: 'Supports interactive prompts and ephemeral result cards from external AI tools (Claude Code, Codex, OpenCode, DSH).',
     protocolMethodsLabel: 'Protocol methods:',
     kindLabels: {
       confirm: 'Confirm',
