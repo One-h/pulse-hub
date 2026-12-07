@@ -2,6 +2,7 @@ import type {
   HitlAskCard,
   HitlAskStatus,
   HitlAskSubmission,
+  HitlClearResult,
   HitlFormField,
   HitlInboxSnapshot,
   HitlOption,
@@ -12,6 +13,8 @@ import type {
   HitlSelectOption,
 } from '../generated/protocol';
 import { getDictionary, type ResolvedLocale } from '../i18n';
+
+export const HITL_BULK_BUSY_ID = '__hitl_bulk__';
 
 export const EMPTY_HITL_SNAPSHOT: HitlInboxSnapshot = {
   pendingAsks: [],
@@ -212,6 +215,30 @@ export function validateAndNormalizeFormDraft(
   return { ok: true, values };
 }
 
+export function isAttentionPresentCard(card: HitlPresentCard): boolean {
+  return card.status === 'running' && card.urgency === 'attention';
+}
+
+export function isPresentCardDismissible(card: HitlPresentCard): boolean {
+  return card.dismissible || card.status !== 'running';
+}
+
+export function computeHitlHasAttention(
+  pendingAsks: readonly HitlAskCard[],
+  ephemeralCards: readonly HitlPresentCard[],
+): boolean {
+  return (
+    pendingAsks.some((a) => a.urgency === 'attention') ||
+    ephemeralCards.some((c) => isAttentionPresentCard(c))
+  );
+}
+
+export function isHitlStaleError(err: unknown): boolean {
+  const message =
+    err instanceof Error ? err.message : typeof err === 'string' ? err : String(err ?? '');
+  return /not found|already resolved|hitlnotfound|already dismissed|expired/i.test(message);
+}
+
 export function detectNewAttentionCard(
   prev: HitlInboxSnapshot,
   next: HitlInboxSnapshot,
@@ -221,7 +248,7 @@ export function detectNewAttentionCard(
     if (ask.urgency === 'attention') prevAttentionIds.add(`ask:${ask.requestId}`);
   }
   for (const card of prev.ephemeralCards) {
-    if (card.urgency === 'attention') prevAttentionIds.add(`present:${card.cardId}`);
+    if (isAttentionPresentCard(card)) prevAttentionIds.add(`present:${card.cardId}`);
   }
 
   for (const ask of next.pendingAsks) {
@@ -230,7 +257,7 @@ export function detectNewAttentionCard(
     }
   }
   for (const card of next.ephemeralCards) {
-    if (card.urgency === 'attention' && !prevAttentionIds.has(`present:${card.cardId}`)) {
+    if (isAttentionPresentCard(card) && !prevAttentionIds.has(`present:${card.cardId}`)) {
       return true;
     }
   }
@@ -244,9 +271,7 @@ export function applyPreviewAskSubmission(
   const pendingAsks = snapshot.pendingAsks.filter((a) => a.requestId !== submission.requestId);
   const pendingAskCount = pendingAsks.length;
   const totalCount = pendingAskCount + snapshot.ephemeralCards.length;
-  const hasAttention =
-    pendingAsks.some((a) => a.urgency === 'attention') ||
-    snapshot.ephemeralCards.some((c) => c.urgency === 'attention');
+  const hasAttention = computeHitlHasAttention(pendingAsks, snapshot.ephemeralCards);
   return {
     pendingAsks,
     ephemeralCards: snapshot.ephemeralCards,
@@ -261,19 +286,51 @@ export function applyPreviewDismissPresent(
   cardId: string,
 ): HitlInboxSnapshot {
   const ephemeralCards = snapshot.ephemeralCards.filter(
-    (c) => !(c.cardId === cardId && c.dismissible),
+    (c) => !(c.cardId === cardId && isPresentCardDismissible(c)),
   );
   const pendingAskCount = snapshot.pendingAsks.length;
   const totalCount = pendingAskCount + ephemeralCards.length;
-  const hasAttention =
-    snapshot.pendingAsks.some((a) => a.urgency === 'attention') ||
-    ephemeralCards.some((c) => c.urgency === 'attention');
+  const hasAttention = computeHitlHasAttention(snapshot.pendingAsks, ephemeralCards);
   return {
     pendingAsks: snapshot.pendingAsks,
     ephemeralCards,
     pendingAskCount,
     totalCount,
     hasAttention,
+  };
+}
+
+export function applyPreviewClearCompletedPresents(snapshot: HitlInboxSnapshot): HitlClearResult {
+  const ephemeralCards = snapshot.ephemeralCards.filter((c) => c.status === 'running');
+  const clearedCount = snapshot.ephemeralCards.length - ephemeralCards.length;
+  const pendingAskCount = snapshot.pendingAsks.length;
+  const totalCount = pendingAskCount + ephemeralCards.length;
+  const hasAttention = computeHitlHasAttention(snapshot.pendingAsks, ephemeralCards);
+  return {
+    clearedCount,
+    snapshot: {
+      pendingAsks: snapshot.pendingAsks,
+      ephemeralCards,
+      pendingAskCount,
+      totalCount,
+      hasAttention,
+    },
+  };
+}
+
+export function applyPreviewClearAllPresents(snapshot: HitlInboxSnapshot): HitlClearResult {
+  const clearedCount = snapshot.ephemeralCards.length;
+  const pendingAskCount = snapshot.pendingAsks.length;
+  const hasAttention = computeHitlHasAttention(snapshot.pendingAsks, []);
+  return {
+    clearedCount,
+    snapshot: {
+      pendingAsks: snapshot.pendingAsks,
+      ephemeralCards: [],
+      pendingAskCount,
+      totalCount: pendingAskCount,
+      hasAttention,
+    },
   };
 }
 

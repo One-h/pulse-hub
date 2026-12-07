@@ -254,6 +254,13 @@ pub struct HitlInboxSnapshot {
     pub has_attention: bool,
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct HitlClearResult {
+    pub cleared_count: usize,
+    pub snapshot: HitlInboxSnapshot,
+}
+
 fn normalize_body_value(body: Value) -> Result<Value, WidgetPkgError> {
     if body.is_null() {
         return Ok(default_empty_object());
@@ -466,6 +473,9 @@ impl HitlPresentRequest {
         };
 
         self.body = normalize_body_value(self.body)?;
+        if self.status != HitlPresentStatus::Running {
+            self.dismissible = true;
+        }
         Ok(self)
     }
 }

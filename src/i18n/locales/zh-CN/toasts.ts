@@ -25,7 +25,14 @@ export const zhCNToasts: ToastsLocaleMessages = {
     hitlSubmittedChoice: (choice) => `已提交响应：${choice}`,
     hitlSubmittedForm: '已提交交互表单响应',
     hitlSubmitFailed: '提交回复失败',
+    hitlAlreadyResolved: '该事项已处理或已过期，已同步最新状态',
     hitlClearedCard: '已清除临时通知卡片',
+    hitlClearedCompleted: (count) => `已清理 ${count} 张已完成卡片`,
+    hitlClearedAll: (count, keptPending) =>
+      keptPending > 0
+        ? `已清空 ${count} 张临时卡片（保留 ${keptPending} 项待确认）`
+        : `已清空 ${count} 张临时卡片`,
+    hitlNothingToClear: '当前没有可清理的临时卡片',
     hitlClearFailed: '清除提示失败',
     notifSavedRule: (name) => `已保存通知规则「${name}」`,
     notifSaveFailed: '保存提醒规则失败',

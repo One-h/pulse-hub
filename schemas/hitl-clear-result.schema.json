@@ -1,0 +1,342 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "HitlClearResult",
+  "type": "object",
+  "required": [
+    "clearedCount",
+    "snapshot"
+  ],
+  "properties": {
+    "clearedCount": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0.0
+    },
+    "snapshot": {
+      "$ref": "#/definitions/HitlInboxSnapshot"
+    }
+  },
+  "definitions": {
+    "HitlAskCard": {
+      "type": "object",
+      "required": [
+        "body",
+        "createdAt",
+        "expiresAt",
+        "requestId",
+        "response",
+        "sourceAgent",
+        "timeoutSec",
+        "title",
+        "urgency"
+      ],
+      "properties": {
+        "body": true,
+        "createdAt": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "expiresAt": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "requestId": {
+          "type": "string"
+        },
+        "response": {
+          "$ref": "#/definitions/HitlResponseSpec"
+        },
+        "sourceAgent": {
+          "type": "string"
+        },
+        "timeoutSec": {
+          "type": "number",
+          "format": "double"
+        },
+        "title": {
+          "type": "string"
+        },
+        "urgency": {
+          "$ref": "#/definitions/HitlUrgency"
+        }
+      }
+    },
+    "HitlFormField": {
+      "type": "object",
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "defaultValue": true,
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "label": {
+          "default": "",
+          "type": "string"
+        },
+        "max": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "min": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/HitlSelectOption"
+          }
+        },
+        "placeholder": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "required": {
+          "default": false,
+          "type": "boolean"
+        },
+        "step": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "type": {
+          "default": "text",
+          "allOf": [
+            {
+              "$ref": "#/definitions/HitlFormFieldKind"
+            }
+          ]
+        }
+      }
+    },
+    "HitlFormFieldKind": {
+      "type": "string",
+      "enum": [
+        "text",
+        "select",
+        "boolean",
+        "number"
+      ]
+    },
+    "HitlInboxSnapshot": {
+      "type": "object",
+      "required": [
+        "hasAttention",
+        "pendingAskCount",
+        "totalCount"
+      ],
+      "properties": {
+        "ephemeralCards": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/HitlPresentCard"
+          }
+        },
+        "hasAttention": {
+          "type": "boolean"
+        },
+        "pendingAskCount": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0.0
+        },
+        "pendingAsks": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/HitlAskCard"
+          }
+        },
+        "totalCount": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0.0
+        }
+      }
+    },
+    "HitlOption": {
+      "type": "object",
+      "required": [
+        "id",
+        "label"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "tone": {
+          "default": "default",
+          "allOf": [
+            {
+              "$ref": "#/definitions/HitlOptionTone"
+            }
+          ]
+        }
+      }
+    },
+    "HitlOptionTone": {
+      "type": "string",
+      "enum": [
+        "primary",
+        "default",
+        "danger"
+      ]
+    },
+    "HitlPresentCard": {
+      "type": "object",
+      "required": [
+        "body",
+        "cardId",
+        "createdAt",
+        "dismissible",
+        "sourceAgent",
+        "status",
+        "title",
+        "updatedAt",
+        "urgency"
+      ],
+      "properties": {
+        "body": true,
+        "cardId": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "dismissible": {
+          "type": "boolean"
+        },
+        "sourceAgent": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/definitions/HitlPresentStatus"
+        },
+        "title": {
+          "type": "string"
+        },
+        "updatedAt": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "urgency": {
+          "$ref": "#/definitions/HitlUrgency"
+        }
+      }
+    },
+    "HitlPresentStatus": {
+      "type": "string",
+      "enum": [
+        "running",
+        "success",
+        "warning",
+        "error"
+      ]
+    },
+    "HitlResponseKind": {
+      "type": "string",
+      "enum": [
+        "confirm",
+        "choice",
+        "form"
+      ]
+    },
+    "HitlResponseSpec": {
+      "type": "object",
+      "properties": {
+        "allowComment": {
+          "default": false,
+          "type": "boolean"
+        },
+        "cancelLabel": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "fields": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/HitlFormField"
+          }
+        },
+        "kind": {
+          "default": "confirm",
+          "allOf": [
+            {
+              "$ref": "#/definitions/HitlResponseKind"
+            }
+          ]
+        },
+        "options": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/HitlOption"
+          }
+        },
+        "submitLabel": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "HitlSelectOption": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "object",
+          "required": [
+            "label",
+            "value"
+          ],
+          "properties": {
+            "label": {
+              "type": "string"
+            },
+            "value": {
+              "type": "string"
+            }
+          }
+        }
+      ]
+    },
+    "HitlUrgency": {
+      "type": "string",
+      "enum": [
+        "silent",
+        "normal",
+        "attention"
+      ]
+    }
+  }
+}

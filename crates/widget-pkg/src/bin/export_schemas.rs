@@ -9,7 +9,7 @@ use widget_pkg::{
     AcpTimelineItem, AcpTimelineMessageKind, AppUpdateProgress, AppUpdateReleaseInfo,
     AppUpdateState, AppUpdateStatus, BusEvent, CanvasGeometry, CanvasInfo, CanvasLayoutItem,
     CanvasViewport, CardChromeMetrics, DesktopSettings, HitlAskCard, HitlAskRequest, HitlAskResult,
-    HitlAskSubmission, HitlInboxSnapshot, HitlPresentCard, HitlPresentRequest,
+    HitlAskSubmission, HitlClearResult, HitlInboxSnapshot, HitlPresentCard, HitlPresentRequest,
     NotificationHistoryEntry, NotificationRule, NotificationSettings, NotificationTriggerEvent,
     OsNotificationPermissionInfo, OsNotificationTestResult, RenderedBox, RenderedLayoutEntry,
     RouteToAcpSessionAction, SandboxContextRequest, SandboxContextResult, SandboxVerifyRequest,
@@ -165,6 +165,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (
             "hitl-inbox-snapshot.schema.json",
             serde_json::to_string_pretty(&schema_for!(HitlInboxSnapshot))?,
+        ),
+        (
+            "hitl-clear-result.schema.json",
+            serde_json::to_string_pretty(&schema_for!(HitlClearResult))?,
         ),
         (
             "acp-session-status.schema.json",

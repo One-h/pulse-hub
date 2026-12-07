@@ -3,13 +3,18 @@ import { invoke } from '@tauri-apps/api/core';
 import { loadPreviewHitlSnapshot } from '../canvas-runtime/browserPreview';
 import {
   applyPreviewAskSubmission,
+  applyPreviewClearAllPresents,
+  applyPreviewClearCompletedPresents,
   applyPreviewDismissPresent,
   detectNewAttentionCard,
   EMPTY_HITL_SNAPSHOT,
+  HITL_BULK_BUSY_ID,
+  isHitlStaleError,
 } from '../components/hitlHelpers';
 import type {
   HitlAskResult,
   HitlAskSubmission,
+  HitlClearResult,
   HitlInboxSnapshot,
 } from '../generated/protocol';
 import { getDictionary } from '../i18n';
@@ -35,24 +40,36 @@ export function useHitlInbox({ showToast, onTrayOpen }: UseHitlInboxParams) {
   hitlTrayOpenRef.current = hitlTrayOpen;
   const [hitlBusyId, setHitlBusyId] = useState<string | null>(null);
 
-  const toggleHitlTray = useCallback(() => {
-    const next = !hitlTrayOpenRef.current;
-    if (next) {
-      onTrayOpenRef.current?.();
-    }
-    hitlTrayOpenRef.current = next;
-    setHitlTrayOpen(next);
-  }, []);
-
   const applyHitlSnapshot = useCallback((next: HitlInboxSnapshot) => {
     const prev = hitlSnapshotRef.current;
     if (detectNewAttentionCard(prev, next)) {
       onTrayOpenRef.current?.();
+      hitlTrayOpenRef.current = true;
       setHitlTrayOpen(true);
     }
     hitlSnapshotRef.current = next;
     setHitlSnapshot(next);
   }, []);
+
+  const refreshHitlSnapshot = useCallback(async () => {
+    if (!isTauriRuntime()) return;
+    try {
+      const latest = await invoke<HitlInboxSnapshot>('list_hitl_cards');
+      applyHitlSnapshot(latest);
+    } catch {
+      // Ignore transient refresh errors; live bus updates will reconcile.
+    }
+  }, [applyHitlSnapshot]);
+
+  const toggleHitlTray = useCallback(() => {
+    const next = !hitlTrayOpenRef.current;
+    if (next) {
+      onTrayOpenRef.current?.();
+      void refreshHitlSnapshot();
+    }
+    hitlTrayOpenRef.current = next;
+    setHitlTrayOpen(next);
+  }, [refreshHitlSnapshot]);
 
   useEffect(() => {
     if (isTauriRuntime()) return;
@@ -89,12 +106,17 @@ export function useHitlInbox({ showToast, onTrayOpen }: UseHitlInboxParams) {
           'success',
         );
       } catch (err) {
-        showToast(getDictionary().toasts.hitlSubmitFailed, 'error', { details: err });
+        if (isTauriRuntime() && isHitlStaleError(err)) {
+          await refreshHitlSnapshot();
+          showToast(getDictionary().toasts.hitlAlreadyResolved);
+        } else {
+          showToast(getDictionary().toasts.hitlSubmitFailed, 'error', { details: err });
+        }
       } finally {
         setHitlBusyId((cur) => (cur === submission.requestId ? null : cur));
       }
     },
-    [applyHitlSnapshot, showToast],
+    [applyHitlSnapshot, refreshHitlSnapshot, showToast],
   );
 
   const handleDismissHitlPresent = useCallback(
@@ -110,13 +132,69 @@ export function useHitlInbox({ showToast, onTrayOpen }: UseHitlInboxParams) {
         }
         showToast(getDictionary().toasts.hitlClearedCard);
       } catch (err) {
-        showToast(getDictionary().toasts.hitlClearFailed, 'error', { details: err });
+        if (isTauriRuntime()) {
+          await refreshHitlSnapshot();
+        }
+        if (isHitlStaleError(err)) {
+          showToast(getDictionary().toasts.hitlAlreadyResolved);
+        } else {
+          showToast(getDictionary().toasts.hitlClearFailed, 'error', { details: err });
+        }
       } finally {
         setHitlBusyId((cur) => (cur === cardId ? null : cur));
       }
     },
-    [applyHitlSnapshot, showToast],
+    [applyHitlSnapshot, refreshHitlSnapshot, showToast],
   );
+
+  const handleClearCompletedHitlPresents = useCallback(async () => {
+    setHitlBusyId(HITL_BULK_BUSY_ID);
+    try {
+      const result = isTauriRuntime()
+        ? await invoke<HitlClearResult>('clear_completed_present_cards')
+        : applyPreviewClearCompletedPresents(hitlSnapshotRef.current);
+      applyHitlSnapshot(result.snapshot);
+      const { toasts } = getDictionary();
+      if (result.clearedCount > 0) {
+        showToast(toasts.hitlClearedCompleted(result.clearedCount), 'success');
+      } else {
+        showToast(toasts.hitlNothingToClear);
+      }
+    } catch (err) {
+      if (isTauriRuntime()) {
+        await refreshHitlSnapshot();
+      }
+      showToast(getDictionary().toasts.hitlClearFailed, 'error', { details: err });
+    } finally {
+      setHitlBusyId((cur) => (cur === HITL_BULK_BUSY_ID ? null : cur));
+    }
+  }, [applyHitlSnapshot, refreshHitlSnapshot, showToast]);
+
+  const handleClearAllHitlPresents = useCallback(async () => {
+    setHitlBusyId(HITL_BULK_BUSY_ID);
+    try {
+      const result = isTauriRuntime()
+        ? await invoke<HitlClearResult>('clear_all_present_cards')
+        : applyPreviewClearAllPresents(hitlSnapshotRef.current);
+      applyHitlSnapshot(result.snapshot);
+      const { toasts } = getDictionary();
+      if (result.clearedCount > 0) {
+        showToast(
+          toasts.hitlClearedAll(result.clearedCount, result.snapshot.pendingAskCount),
+          'success',
+        );
+      } else {
+        showToast(toasts.hitlNothingToClear);
+      }
+    } catch (err) {
+      if (isTauriRuntime()) {
+        await refreshHitlSnapshot();
+      }
+      showToast(getDictionary().toasts.hitlClearFailed, 'error', { details: err });
+    } finally {
+      setHitlBusyId((cur) => (cur === HITL_BULK_BUSY_ID ? null : cur));
+    }
+  }, [applyHitlSnapshot, refreshHitlSnapshot, showToast]);
 
   return {
     hitlSnapshot,
@@ -125,7 +203,10 @@ export function useHitlInbox({ showToast, onTrayOpen }: UseHitlInboxParams) {
     toggleHitlTray,
     hitlBusyId,
     applyHitlSnapshot,
+    refreshHitlSnapshot,
     handleSubmitHitlAsk,
     handleDismissHitlPresent,
+    handleClearCompletedHitlPresents,
+    handleClearAllHitlPresents,
   };
 }

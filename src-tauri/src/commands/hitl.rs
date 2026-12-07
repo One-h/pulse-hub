@@ -1,6 +1,6 @@
 use crate::state::AppContext;
 use tauri::State;
-use widget_pkg::{HitlAskResult, HitlAskSubmission, HitlInboxSnapshot};
+use widget_pkg::{HitlAskResult, HitlAskSubmission, HitlClearResult, HitlInboxSnapshot};
 
 #[tauri::command]
 pub fn list_hitl_cards(ctx: State<'_, AppContext>) -> HitlInboxSnapshot {
@@ -26,5 +26,23 @@ pub fn dismiss_hitl_present_card(
     ctx.bus
         .hitl()
         .dismiss_present(&card_id)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn clear_completed_present_cards(
+    ctx: State<'_, AppContext>,
+) -> Result<HitlClearResult, String> {
+    ctx.bus
+        .hitl()
+        .clear_completed_present_cards()
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn clear_all_present_cards(ctx: State<'_, AppContext>) -> Result<HitlClearResult, String> {
+    ctx.bus
+        .hitl()
+        .clear_all_present_cards()
         .map_err(|e| e.to_string())
 }

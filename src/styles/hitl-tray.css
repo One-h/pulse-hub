@@ -78,12 +78,44 @@
 
 .hitl-tray-header {
   align-items: center;
+  gap: 8px;
 }
 
 .hitl-tray-title-group {
   display: flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
+}
+
+.hitl-tray-title-copy {
+  min-width: 0;
+}
+
+.hitl-tray-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.hitl-header-action-btn {
+  padding: 4px 8px;
+  font-size: 11px;
+  line-height: 1.25;
+  white-space: nowrap;
+  border-radius: var(--ph-radius-sm);
+}
+
+.hitl-header-action-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.hitl-header-action-danger:hover:not(:disabled) {
+  color: var(--ph-danger);
+  border-color: color-mix(in srgb, var(--ph-danger) 45%, transparent);
+  background: color-mix(in srgb, var(--ph-danger) 10%, transparent);
 }
 
 .hitl-tray-dot {

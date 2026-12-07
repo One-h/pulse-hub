@@ -23,7 +23,11 @@ export interface ToastsLocaleMessages {
     hitlSubmittedChoice: (choice: string) => string;
     hitlSubmittedForm: string;
     hitlSubmitFailed: string;
+    hitlAlreadyResolved: string;
     hitlClearedCard: string;
+    hitlClearedCompleted: (count: number) => string;
+    hitlClearedAll: (count: number, keptPending: number) => string;
+    hitlNothingToClear: string;
     hitlClearFailed: string;
     notifSavedRule: (name: string) => string;
     notifSaveFailed: string;

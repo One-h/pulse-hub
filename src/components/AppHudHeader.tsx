@@ -156,11 +156,9 @@ export const AppHudHeader: React.FC<AppHudHeaderProps> = ({
               <span className="hitl-hud-pulse-dot" aria-hidden="true" />
             )}
             <span>{dict.hud.hitlLabel}</span>
-            {hitl.hitlSnapshot.totalCount > 0 && (
+            {hitl.hitlSnapshot.pendingAskCount > 0 && (
               <span className="hitl-hud-count" data-testid="hud-hitl-count">
-                {hitl.hitlSnapshot.pendingAskCount > 0
-                  ? hitl.hitlSnapshot.pendingAskCount
-                  : hitl.hitlSnapshot.ephemeralCards.length}
+                {hitl.hitlSnapshot.pendingAskCount}
               </span>
             )}
           </button>

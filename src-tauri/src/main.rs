@@ -168,6 +168,8 @@ fn main() {
             commands::list_hitl_cards,
             commands::submit_hitl_response,
             commands::dismiss_hitl_present_card,
+            commands::clear_completed_present_cards,
+            commands::clear_all_present_cards,
             commands::get_app_update_state,
             commands::check_app_update,
             commands::download_and_install_app_update,

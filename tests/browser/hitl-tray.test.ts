@@ -48,21 +48,27 @@ describe('L3: Browser E2E Interactive Flow (confirm / choice / form + ui_present
             expect(choiceRes.remainingBadge).toBe('1');
             expect(choiceRes.toast).toContain('approve');
 
-            // 2. Submit form card
-            const formRes = await page.evalJson<{ remainingBadge: string; toast: string }>(`(() => {
+            // 2. Submit form card -> all pending asks resolved, so top-bar numeric badge disappears immediately
+            // even while the 1 ephemeral ui_present card remains in the inbox tray
+            const formRes = await page.evalJson<{
+              hasBadge: boolean;
+              hasPresentCard: boolean;
+              toast: string;
+            }>(`(() => {
               const formCard = document.querySelector('[data-testid="hitl-ask-ask-form-2"]');
               formCard.querySelector('button[type="submit"]').click();
               return new Promise((resolve) => {
                 setTimeout(() => {
                   resolve({
-                    remainingBadge: document.querySelector('[data-testid="hud-hitl-count"]')?.textContent ?? '',
+                    hasBadge: Boolean(document.querySelector('[data-testid="hud-hitl-count"]')),
+                    hasPresentCard: Boolean(document.querySelector('[data-testid="hitl-present-opencode-build-1"]')),
                     toast: document.querySelector('.hud-toast')?.textContent ?? '',
                   });
                 }, 120);
               });
             })()`);
-            // 1 ephemeral ui_present card remains
-            expect(formRes.remainingBadge).toBe('1');
+            expect(formRes.hasBadge).toBe(false);
+            expect(formRes.hasPresentCard).toBe(true);
             expect(formRes.toast).toMatch(/Form|表单/i);
 
             // 3. Dismiss ephemeral ui_present card
