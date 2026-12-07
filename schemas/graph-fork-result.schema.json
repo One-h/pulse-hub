@@ -31,6 +31,13 @@
     }
   },
   "definitions": {
+    "AcpAttachmentKind": {
+      "type": "string",
+      "enum": [
+        "image",
+        "file"
+      ]
+    },
     "AcpModelOption": {
       "type": "object",
       "required": [
@@ -84,6 +91,74 @@
         },
         "optionId": {
           "type": "string"
+        }
+      }
+    },
+    "AcpPromptAttachment": {
+      "type": "object",
+      "required": [
+        "id",
+        "kind",
+        "mimeType",
+        "name",
+        "sizeBytes"
+      ],
+      "properties": {
+        "height": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/definitions/AcpAttachmentKind"
+        },
+        "mimeType": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "path": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sizeBytes": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "width": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0.0
+        }
+      }
+    },
+    "AcpPromptCapabilities": {
+      "type": "object",
+      "properties": {
+        "audio": {
+          "default": false,
+          "type": "boolean"
+        },
+        "embeddedContext": {
+          "default": false,
+          "type": "boolean"
+        },
+        "image": {
+          "default": false,
+          "type": "boolean"
         }
       }
     },
@@ -194,6 +269,16 @@
         "pinned": {
           "default": false,
           "type": "boolean"
+        },
+        "promptCapabilities": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/AcpPromptCapabilities"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "remoteSessionId": {
           "type": [
@@ -308,6 +393,12 @@
             "ts"
           ],
           "properties": {
+            "attachments": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/AcpPromptAttachment"
+              }
+            },
             "id": {
               "type": "string"
             },

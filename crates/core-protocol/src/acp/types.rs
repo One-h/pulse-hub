@@ -3,8 +3,8 @@ use serde_json::Value;
 use thiserror::Error;
 use widget_pkg::{
     AcpDispatchSource, AcpModelOption, AcpPermissionDecision, AcpPermissionMode,
-    AcpPermissionOption, AcpSessionStatus, AcpThoughtLevelOption, AcpTimelineEntry,
-    AcpTimelineItem, AcpTimelineMessageKind, RenderedBox,
+    AcpPermissionOption, AcpPromptAttachment, AcpPromptCapabilities, AcpSessionStatus,
+    AcpThoughtLevelOption, AcpTimelineEntry, AcpTimelineItem, AcpTimelineMessageKind, RenderedBox,
 };
 
 pub const ACP_DRAWER_SESSION_ID: &str = "acp-drawer";
@@ -87,6 +87,8 @@ pub struct AcpSessionCapabilitiesSnapshot {
     pub available_thought_levels: Vec<AcpThoughtLevelOption>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thought_level_config_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt_capabilities: Option<AcpPromptCapabilities>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -107,6 +109,8 @@ pub struct AcpQueuedPromptItem {
     pub text: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<AcpDispatchSource>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub attachments: Vec<AcpPromptAttachment>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -124,6 +128,8 @@ pub enum AcpEvent {
             skip_serializing_if = "Option::is_none"
         )]
         source_label: Option<String>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        attachments: Vec<AcpPromptAttachment>,
     },
     QueueUpdated {
         #[serde(rename = "queuedPrompts")]
@@ -233,6 +239,12 @@ pub enum AcpEvent {
         permission_mode: Option<AcpPermissionMode>,
         #[serde(default, rename = "modeId", skip_serializing_if = "Option::is_none")]
         mode_id: Option<String>,
+        #[serde(
+            default,
+            rename = "promptCapabilities",
+            skip_serializing_if = "Option::is_none"
+        )]
+        prompt_capabilities: Option<AcpPromptCapabilities>,
     },
     StatusChanged {
         status: AcpSessionStatus,
@@ -274,6 +286,7 @@ pub struct AcpSessionSpec {
     pub available_thought_levels: Vec<AcpThoughtLevelOption>,
     pub thought_level_switch_supported: Option<bool>,
     pub remote_session_id: Option<String>,
+    pub prompt_capabilities: Option<AcpPromptCapabilities>,
     pub timeline: Vec<AcpTimelineItem>,
     pub parent_session_id: Option<String>,
 }
@@ -298,6 +311,7 @@ impl Default for AcpSessionSpec {
             available_thought_levels: Vec::new(),
             thought_level_switch_supported: None,
             remote_session_id: None,
+            prompt_capabilities: None,
             timeline: Vec::new(),
             parent_session_id: None,
         }
@@ -331,6 +345,8 @@ pub struct AcpSessionStatusInfo {
     pub permission_mode: AcpPermissionMode,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remote_session_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt_capabilities: Option<AcpPromptCapabilities>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -343,6 +359,8 @@ pub enum AcpTimelineItemRecord {
         text: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         source: Option<AcpDispatchSource>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        attachments: Vec<AcpPromptAttachment>,
         ts: i64,
     },
     Thought {
@@ -478,6 +496,7 @@ pub(super) fn timeline_entry_to_item(entry: AcpTimelineEntry) -> AcpTimelineItem
         AcpTimelineMessageKind::User => AcpTimelineItem::User {
             id: entry.id,
             text: entry.text.unwrap_or_default(),
+            attachments: entry.attachments,
             ts: entry.ts,
         },
         AcpTimelineMessageKind::Thought => AcpTimelineItem::Thought {
@@ -533,6 +552,7 @@ pub(super) fn timeline_entry_to_snapshot_record(entry: AcpTimelineEntry) -> AcpT
             prompt_id: entry.prompt_id,
             text: entry.text.unwrap_or_default(),
             source: entry.source,
+            attachments: entry.attachments,
             ts: entry.ts,
         },
         AcpTimelineMessageKind::Thought => AcpTimelineItemRecord::Thought {

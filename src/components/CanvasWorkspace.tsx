@@ -112,7 +112,9 @@ export const CanvasWorkspace: React.FC<CanvasWorkspaceProps> = ({
         onFocusAcpFamily={onFocusAcpFamily}
         focusSelectRequest={focusSelectRequest}
         onDeleteAcpSession={(sid) => void acpSessions.archiveSessionCard(sid)}
-        onSendAcpPrompt={(sid, text) => void acpSessions.sendPrompt(sid, text)}
+        onSendAcpPrompt={(sid, text, attachments) =>
+          void acpSessions.sendPrompt(sid, text, attachments ? { attachments } : undefined)
+        }
         onCancelAcpTurn={(sid) => void acpSessions.cancelTurn(sid)}
         onRespondAcpPermission={(sid, reqId, decision) =>
           void acpSessions.respondPermission(sid, reqId, decision)

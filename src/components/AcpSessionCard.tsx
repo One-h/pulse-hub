@@ -2,6 +2,7 @@ import React from 'react';
 import type {
   AcpPermissionDecision,
   AcpPermissionMode,
+  AcpPromptAttachment,
   AcpSessionCardRecord,
 } from '../generated/protocol';
 import type { DragPreviewState, ResizingPreviewState } from '../hooks/useCanvasGestures';
@@ -60,7 +61,11 @@ export interface AcpSessionCardProps {
   onResizeStart: (session: AcpSessionCardRecord, e: React.PointerEvent<HTMLDivElement>) => void;
   onOpenFocus: (sessionId: string) => void;
   onDelete: (sessionId: string) => void | Promise<void>;
-  onSendPrompt: (sessionId: string, text: string) => void | Promise<void>;
+  onSendPrompt: (
+    sessionId: string,
+    text: string,
+    attachments?: AcpPromptAttachment[],
+  ) => void | Promise<void>;
   onCancelTurn: (sessionId: string) => void | Promise<void>;
   onRespondPermission: (
     sessionId: string,
@@ -352,6 +357,7 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = ({
           activeCanvasName={activeCanvasName}
           engine={session.engine}
           cwd={session.cwd}
+          promptCapabilities={session.promptCapabilities}
           parentSessionId={session.parentSessionId}
           hideEmptySpawnSource={Boolean(parentBadge)}
           runtime={runtime}

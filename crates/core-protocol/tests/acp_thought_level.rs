@@ -48,6 +48,7 @@ fn make_session_record(session_id: &str, engine: &str, cwd: &str) -> AcpSessionC
         available_thought_levels: Vec::new(),
         thought_level_switch_supported: false,
         permission_mode: AcpPermissionMode::Ask,
+        prompt_capabilities: None,
         timeline: Vec::new(),
         archived_at: None,
         created_at: 1000,

@@ -77,6 +77,7 @@ fn seed_acp_session(bus: &EventBus, session_id: &str, title: &str, cwd: &str) {
         thought_level: None,
         available_thought_levels: vec![],
         thought_level_switch_supported: false,
+        prompt_capabilities: Default::default(),
         permission_mode: AcpPermissionMode::Ask,
         timeline: vec![],
         archived_at: None,

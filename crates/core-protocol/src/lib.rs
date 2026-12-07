@@ -3,17 +3,21 @@ pub mod layout;
 pub mod mcp;
 
 pub use acp::{
-    build_acp_initial_wire_prompt, build_auto_resume_prompt, build_default_acp_context_prompt,
-    build_restored_context_prompt, detect_available_agents, extract_structured_json,
-    infer_acp_engine, infer_turn_finished_status, parse_thought_level_snapshot,
-    permission_mode_for_acp_mode_id, resolve_acp_mode_id_for_permission,
-    resolve_agent_command_for_engine, resolve_command_path, run_acp_prompt_once, AcpAgentConfig,
+    build_acp_initial_wire_prompt, build_acp_prompt_content_blocks, build_auto_resume_prompt,
+    build_default_acp_context_prompt, build_restored_context_prompt, decode_base64,
+    detect_available_agents, detect_safe_raster_image_mime, encode_base64,
+    extract_raster_image_dimensions, extract_structured_json, infer_acp_engine,
+    infer_turn_finished_status, parse_prompt_capabilities, parse_thought_level_snapshot,
+    permission_mode_for_acp_mode_id, prepare_attachment_from_local_path,
+    read_managed_image_preview_data_url, remove_managed_session_attachments,
+    resolve_acp_mode_id_for_permission, resolve_agent_command_for_engine, resolve_command_path,
+    run_acp_prompt_once, sanitize_managed_segment, save_managed_attachment_bytes, AcpAgentConfig,
     AcpAutoResumeCandidate, AcpAutoResumeNotice, AcpCancelOutcome, AcpClient, AcpClientOptions,
     AcpDrawerEnsureParams, AcpError, AcpEvent, AcpModeOption, AcpModelSetResult,
     AcpPromptRunOutput, AcpQueuedPromptItem, AcpRunOutcome, AcpSendOutcome,
     AcpSessionCapabilitiesSnapshot, AcpSessionConfigPatch, AcpSessionEvent, AcpSessionPool,
     AcpSessionSpec, AcpSessionStatusInfo, AcpSessionTimelineSnapshot, AcpSpawnLayout,
-    AcpSpawnOutcome, AcpSpawnParams, AcpTimelineItemRecord, DetectedAcpAgent,
+    AcpSpawnOutcome, AcpSpawnParams, AcpTimelineItemRecord, BuiltAcpPromptBlocks, DetectedAcpAgent,
     ParsedThoughtLevelSnapshot, ACP_DRAWER_SESSION_ID, AUTO_RESUME_DISPATCH_KIND,
     MAX_AUTO_RESUME_ATTEMPTS,
 };

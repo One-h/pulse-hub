@@ -17,7 +17,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
 use tokio::sync::{broadcast, Mutex, Notify};
-use widget_pkg::{AcpDispatchSource, AcpSessionStatus, AcpTimelineItem};
+use widget_pkg::{AcpDispatchSource, AcpPromptAttachment, AcpSessionStatus, AcpTimelineItem};
 
 type EngineCommandOverrides = Arc<StdMutex<HashMap<String, (String, Vec<String>)>>>;
 
@@ -99,18 +99,21 @@ impl AcpSessionPool {
         prompt_id: String,
         display_text: String,
         source: Option<AcpDispatchSource>,
+        attachments: Vec<AcpPromptAttachment>,
     ) {
         let ts = EventBus::now_ms();
-        self.bus.acp_state().append_user_prompt_with_source(
+        self.bus.acp_state().append_user_prompt_with_attachments(
             &session.session_id,
             &display_text,
             Some(&prompt_id),
             source.clone(),
+            attachments.clone(),
             ts,
         );
         session.record_timeline_item(AcpTimelineItem::User {
             id: prompt_id.clone(),
             text: display_text.clone(),
+            attachments: attachments.clone(),
             ts,
         });
         let updated_tl = session.timeline_snapshot();
@@ -126,6 +129,7 @@ impl AcpSessionPool {
                 text: display_text,
                 source,
                 source_label: None,
+                attachments,
             },
         );
     }
