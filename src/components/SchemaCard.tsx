@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { WidgetPermissions } from '../generated/protocol';
 import { useI18n } from '../i18n';
 import { SafeMarkdownView } from './MarkdownContent';
@@ -798,13 +798,13 @@ const SchemaBlockList: React.FC<BlockRendererProps> = ({
   </div>
 );
 
-export const SchemaCard: React.FC<SchemaCardProps> = ({
+export const SchemaCard: React.FC<SchemaCardProps> = React.memo(function SchemaCard({
   title,
   state,
   permissions = EMPTY_PERMISSIONS,
   hideDefaultBadge = false,
   onStateChange,
-}) => {
+}) {
   const { t } = useI18n();
   const [uncontrolledState, setUncontrolledState] = useState<Record<string, unknown>>(state);
 
@@ -814,15 +814,18 @@ export const SchemaCard: React.FC<SchemaCardProps> = ({
 
   const effectiveState = onStateChange ? state : uncontrolledState;
 
-  const handleToggleChecklist = (blockPath: BlockPath, itemIndex: number) => {
-    const nextState = toggleChecklistItemInState(effectiveState, blockPath, itemIndex);
-    if (nextState === effectiveState) return;
-    if (onStateChange) {
-      onStateChange(nextState);
-    } else {
-      setUncontrolledState(nextState);
-    }
-  };
+  const handleToggleChecklist = useCallback(
+    (blockPath: BlockPath, itemIndex: number) => {
+      const nextState = toggleChecklistItemInState(effectiveState, blockPath, itemIndex);
+      if (nextState === effectiveState) return;
+      if (onStateChange) {
+        onStateChange(nextState);
+      } else {
+        setUncontrolledState(nextState);
+      }
+    },
+    [effectiveState, onStateChange],
+  );
 
   const displayTitle = typeof effectiveState.title === 'string' ? effectiveState.title : title;
   const subtitle = typeof effectiveState.subtitle === 'string' ? effectiveState.subtitle : null;
@@ -947,4 +950,4 @@ export const SchemaCard: React.FC<SchemaCardProps> = ({
       {footer && <div className="schema-card-footer">{footer}</div>}
     </div>
   );
-};
+});

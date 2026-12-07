@@ -55,6 +55,24 @@ export interface UseWidgetLayoutsParams {
   showToast: ShowToastFn;
 }
 
+function areLayoutItemsEqual(
+  a: CanvasLayoutItem | null | undefined,
+  b: CanvasLayoutItem,
+): boolean {
+  if (!a) return false;
+  return (
+    a.canvasId === b.canvasId &&
+    a.widgetId === b.widgetId &&
+    a.x === b.x &&
+    a.y === b.y &&
+    a.w === b.w &&
+    a.h === b.h &&
+    a.visible === b.visible &&
+    a.zIndex === b.zIndex &&
+    Boolean(a.pinned) === Boolean(b.pinned)
+  );
+}
+
 export function useWidgetLayouts({
   desktopSettingsRef,
   canvasSyncRef,
@@ -178,6 +196,67 @@ export function useWidgetLayouts({
       handleBatchLayoutChange([item], options);
     },
     [handleBatchLayoutChange],
+  );
+
+  const applyHubLayoutPatch = useCallback(
+    (items: readonly CanvasLayoutItem[], payloadCanvasId?: string): boolean => {
+      if (items.length === 0) return true;
+      const currentBundles = bundlesRef.current;
+      const knownIds = new Set(currentBundles.map((b) => b.package.manifest.id));
+      for (const item of items) {
+        if (!knownIds.has(item.widgetId)) {
+          return false;
+        }
+      }
+      const activeCanvasId = desktopSettingsRef.current.activeCanvasId;
+      const patchByWidget = new Map<string, CanvasLayoutItem>();
+      for (const item of items) {
+        const resolvedCanvasId = item.canvasId?.trim() || payloadCanvasId || activeCanvasId;
+        if (resolvedCanvasId === activeCanvasId) {
+          patchByWidget.set(item.widgetId, {
+            ...item,
+            canvasId: resolvedCanvasId,
+          });
+        }
+      }
+      if (patchByWidget.size === 0) {
+        return true;
+      }
+      let anyChanged = false;
+      const nextBundles = currentBundles.map((b) => {
+        const match = patchByWidget.get(b.package.manifest.id);
+        if (!match || areLayoutItemsEqual(b.layout, match)) return b;
+        anyChanged = true;
+        return { ...b, layout: match };
+      });
+      if (anyChanged) {
+        applyBundles(nextBundles);
+      }
+      return true;
+    },
+    [applyBundles, bundlesRef, desktopSettingsRef],
+  );
+
+  const applyHubLayoutRemoval = useCallback(
+    (widgetId: string, payloadCanvasId?: string): boolean => {
+      const currentBundles = bundlesRef.current;
+      const target = currentBundles.find((b) => b.package.manifest.id === widgetId);
+      if (!target) return false;
+      const activeCanvasId = desktopSettingsRef.current.activeCanvasId;
+      if (payloadCanvasId && payloadCanvasId !== activeCanvasId) {
+        return true;
+      }
+      if (target.layout === null) {
+        return true;
+      }
+      applyBundles(
+        currentBundles.map((b) =>
+          b.package.manifest.id === widgetId ? { ...b, layout: null } : b,
+        ),
+      );
+      return true;
+    },
+    [applyBundles, bundlesRef, desktopSettingsRef],
   );
 
   const handleInstallBuiltinWidget = useCallback(
@@ -468,6 +547,8 @@ export function useWidgetLayouts({
     handleRemoveFromCanvas,
     handleBatchLayoutChange,
     handleLayoutChange,
+    applyHubLayoutPatch,
+    applyHubLayoutRemoval,
     handleInstallBuiltinWidget,
     handleInstallAllBuiltinWidgets,
     handleAutoLayout,

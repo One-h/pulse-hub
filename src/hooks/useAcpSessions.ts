@@ -33,6 +33,49 @@ export type {
   UseAcpSessionsResult,
 } from './acp/acpTypes';
 
+function arePatchValuesEqual(prevVal: unknown, nextVal: unknown): boolean {
+  if (Object.is(prevVal, nextVal)) return true;
+  if (prevVal == null && nextVal == null) return true;
+  if (
+    prevVal != null &&
+    nextVal != null &&
+    typeof prevVal === 'object' &&
+    typeof nextVal === 'object'
+  ) {
+    try {
+      return JSON.stringify(prevVal) === JSON.stringify(nextVal);
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+/**
+ * Pure dirty-check helper determining whether applying `patch` to `record`
+ * would modify any field. Prevents redundant `setSessions` / `setDrawerSession`
+ * state transitions and canvas-wide re-renders during streaming updates.
+ */
+export function hasAcpRecordPatchChanges(
+  record: AcpSessionCardRecord,
+  patch: AcpRecordPatch,
+): boolean {
+  const keys = Object.keys(patch) as Array<keyof AcpRecordPatch>;
+  for (const key of keys) {
+    const nextVal = patch[key];
+    if (nextVal === undefined) continue;
+    const prevVal = record[key];
+    if (key === 'timeline') {
+      if (prevVal !== nextVal) return true;
+      continue;
+    }
+    if (!arePatchValuesEqual(prevVal, nextVal)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function useAcpSessions({
   activeCanvasId,
   activeCanvasName,
@@ -80,8 +123,9 @@ export function useAcpSessions({
   const drawerSessionRef = useRef(drawerSession);
   drawerSessionRef.current = drawerSession;
   const drawerPermOverriddenRef = useRef(false);
+  // runtimeRef is updated synchronously by every runtime mutator (including batched stream deltas)
+  // so it must NOT be overwritten with potentially older React state on unrelated renders.
   const runtimeRef = useRef(runtimeById);
-  runtimeRef.current = runtimeById;
   const bundlesRef = useRef(bundles);
   bundlesRef.current = bundles;
   const agentsRef = useRef(agents);
@@ -108,38 +152,48 @@ export function useAcpSessions({
     return sessionsRef.current.find((s) => s.sessionId === sessionId) ?? null;
   }, []);
 
-  const syncRecordState = useCallback((sessionId: string, patch: AcpRecordPatch) => {
-    if (sessionId === ACP_DRAWER_SESSION_ID) {
-      setDrawerSession((prev) => {
-        if (!prev) return prev;
-        const next: AcpSessionCardRecord = {
-          ...prev,
-          ...patch,
-          sessionId: ACP_DRAWER_SESSION_ID,
-          visible: false,
-          updatedAt: Date.now(),
-        };
-        drawerSessionRef.current = next;
+  const syncRecordState = useCallback(
+    (sessionId: string, patch: AcpRecordPatch) => {
+      const current = findSessionRecord(sessionId);
+      if (!current || !hasAcpRecordPatchChanges(current, patch)) {
+        return;
+      }
+      if (sessionId === ACP_DRAWER_SESSION_ID) {
+        setDrawerSession((prev) => {
+          if (!prev || !hasAcpRecordPatchChanges(prev, patch)) return prev;
+          const next: AcpSessionCardRecord = {
+            ...prev,
+            ...patch,
+            sessionId: ACP_DRAWER_SESSION_ID,
+            visible: false,
+            updatedAt: Date.now(),
+          };
+          drawerSessionRef.current = next;
+          if (!isAcpTauriRuntime()) {
+            savePreviewDrawerSession(next);
+          }
+          return next;
+        });
+        return;
+      }
+      setSessions((prev) => {
+        let changed = false;
+        const next = prev.map((rec) => {
+          if (rec.sessionId !== sessionId) return rec;
+          if (!hasAcpRecordPatchChanges(rec, patch)) return rec;
+          changed = true;
+          return { ...rec, ...patch, updatedAt: Date.now() };
+        });
+        if (!changed) return prev;
+        sessionsRef.current = next;
         if (!isAcpTauriRuntime()) {
-          savePreviewDrawerSession(next);
+          savePreviewSessions(next);
         }
         return next;
       });
-      return;
-    }
-    setSessions((prev) => {
-      let changed = false;
-      const next = prev.map((rec) => {
-        if (rec.sessionId !== sessionId) return rec;
-        changed = true;
-        return { ...rec, ...patch, updatedAt: Date.now() };
-      });
-      if (changed && !isAcpTauriRuntime()) {
-        savePreviewSessions(next);
-      }
-      return changed ? next : prev;
-    });
-  }, []);
+    },
+    [findSessionRecord],
+  );
 
   const stream = useAcpEventStream({
     sessionsRef,
@@ -272,6 +326,7 @@ export function useAcpSessions({
     removeSessionCard: sessionActions.removeSessionCard,
     updateSessionLayout: sessionActions.updateSessionLayout,
     updateSessionLayoutsBatch: sessionActions.updateSessionLayoutsBatch,
+    applyHubAcpLayoutPatch: sessionActions.applyHubAcpLayoutPatch,
     removeSessionsForCanvas: sessionActions.removeSessionsForCanvas,
   };
 }

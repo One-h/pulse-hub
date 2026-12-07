@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useCallback } from 'react';
 import type {
   AcpPermissionDecision,
   AcpPermissionMode,
@@ -87,7 +87,10 @@ export interface AcpSessionCardProps {
   cardRefCallback?: (id: string, el: HTMLDivElement | null) => void;
 }
 
-export const AcpSessionCard: React.FC<AcpSessionCardProps> = ({
+const NOOP_CHANGE_MODEL = () => undefined;
+const NOOP_CHANGE_PERMISSION_MODE = () => undefined;
+
+export const AcpSessionCard: React.FC<AcpSessionCardProps> = React.memo(function AcpSessionCard({
   session,
   runtime,
   activeCanvasId,
@@ -123,7 +126,7 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = ({
   edgePromotedFromPinned = false,
   pinnedViewportBounds,
   cardRefCallback,
-}) => {
+}) {
   const isDragged = Boolean(dragPreview?.ids.has(session.sessionId));
   const isResizing = resizingPreview?.id === session.sessionId;
   const isPinned = Boolean(session.pinned);
@@ -164,9 +167,20 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = ({
   const parentBadge = parentInfo ? formatParentLineageBadgeCopy(parentInfo, resolvedLocale) : null;
   const hasLineageBar = Boolean(parentBadge) || childCount > 0;
 
+  const handleCardRef = useCallback(
+    (el: HTMLDivElement | null) => {
+      cardRefCallback?.(session.sessionId, el);
+    },
+    [cardRefCallback, session.sessionId],
+  );
+
+  const handleDoubleClickBlank = useCallback(() => {
+    onOpenFocus(session.sessionId);
+  }, [onOpenFocus, session.sessionId]);
+
   return (
     <div
-      ref={(el) => cardRefCallback?.(session.sessionId, el)}
+      ref={handleCardRef}
       className={[
         'widget-frame',
         'acp-session-card',
@@ -344,10 +358,10 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = ({
           <AcpSessionControls
             session={session}
             variant="card"
-            onChangeModel={onChangeModel ?? (() => undefined)}
+            onChangeModel={onChangeModel ?? NOOP_CHANGE_MODEL}
             onChangeThoughtLevel={onChangeThoughtLevel}
-            onChangePermissionMode={onChangePermissionMode ?? (() => undefined)}
-            onDoubleClickBlank={() => onOpenFocus(session.sessionId)}
+            onChangePermissionMode={onChangePermissionMode ?? NOOP_CHANGE_PERMISSION_MODE}
+            onDoubleClickBlank={handleDoubleClickBlank}
           />
         )}
         <AcpTimelineView
@@ -382,4 +396,4 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = ({
       </div>
     </div>
   );
-};
+});

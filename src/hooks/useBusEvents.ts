@@ -13,6 +13,7 @@ import type { PulseFeedItem } from '../components/HybridCanvas';
 import type {
   AcpRoutingHistoryEntry,
   BusEvent,
+  CanvasLayoutItem,
   CanvasViewport,
   DesktopSettings,
   EdgeDirection,
@@ -34,9 +35,168 @@ import type { ShowToastFn } from './useToast';
 import type { PersistWidgetStateFn } from './canvas/useWidgetStore';
 import { isTauriRuntime } from './useDesktopSettings';
 
+export const DEFAULT_HUB_SYNC_COALESCE_MS = 120;
+
+type TimerHandle = ReturnType<typeof globalThis.setTimeout>;
+
+export interface CoalescedAsyncLoaderOptions {
+  debounceMs?: number;
+  now?: () => number;
+}
+
+/**
+ * Coalesces rapid bursts and overlapping in-flight executions of an async reload
+ * function (`loadAcpSessions` / `loadWidgets`).
+ *
+ * - Multiple calls arriving within `debounceMs` (default 120ms) merge into a single
+ *   trailing invocation.
+ * - Calls arriving while an execution is already in flight never spawn concurrent
+ *   requests; instead a single follow-up execution is scheduled once the in-flight
+ *   request settles.
+ * - `flush()` cancels any pending timer and triggers immediate execution (coalescing
+ *   with an in-flight call if one is active).
+ */
+export class CoalescedAsyncLoader {
+  private readonly fn: () => Promise<void>;
+  private readonly debounceMs: number;
+  private readonly now: () => number;
+
+  private timerId: TimerHandle | null = null;
+  private inFlight = false;
+  private rerunRequested = false;
+  private lastRequestedAt = 0;
+  private disposed = false;
+  private pendingWaiters: Array<() => void> = [];
+  private activeRunWaiters: Array<() => void> = [];
+
+  constructor(fn: () => Promise<void>, options: CoalescedAsyncLoaderOptions = {}) {
+    this.fn = fn;
+    this.debounceMs = Math.max(0, Math.floor(options.debounceMs ?? DEFAULT_HUB_SYNC_COALESCE_MS));
+    this.now = options.now ?? (() => Date.now());
+  }
+
+  schedule(): Promise<void> {
+    if (this.disposed) return Promise.resolve();
+    this.lastRequestedAt = this.now();
+    return new Promise<void>((resolve) => {
+      this.pendingWaiters.push(resolve);
+      if (this.inFlight) {
+        this.rerunRequested = true;
+        return;
+      }
+      if (this.timerId !== null) {
+        globalThis.clearTimeout(this.timerId);
+        this.timerId = null;
+      }
+      if (this.debounceMs <= 0) {
+        void this.execute();
+        return;
+      }
+      this.timerId = globalThis.setTimeout(() => {
+        this.timerId = null;
+        void this.execute();
+      }, this.debounceMs);
+    });
+  }
+
+  flush(): Promise<void> {
+    if (this.disposed) return Promise.resolve();
+    if (this.timerId !== null) {
+      globalThis.clearTimeout(this.timerId);
+      this.timerId = null;
+    }
+    return new Promise<void>((resolve) => {
+      this.pendingWaiters.push(resolve);
+      if (this.inFlight) {
+        this.rerunRequested = true;
+        return;
+      }
+      void this.execute();
+    });
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    if (this.timerId !== null) {
+      globalThis.clearTimeout(this.timerId);
+      this.timerId = null;
+    }
+    this.rerunRequested = false;
+    this.resolveAll(this.pendingWaiters);
+    this.resolveAll(this.activeRunWaiters);
+  }
+
+  private resolveAll(list: Array<() => void>): void {
+    if (list.length === 0) return;
+    const copy = list.splice(0, list.length);
+    for (const resolve of copy) {
+      resolve();
+    }
+  }
+
+  private async execute(): Promise<void> {
+    if (this.disposed || this.inFlight) return;
+    this.inFlight = true;
+    const waiters = this.pendingWaiters.splice(0, this.pendingWaiters.length);
+    this.activeRunWaiters.push(...waiters);
+    try {
+      await this.fn();
+    } catch {
+      // Errors are surfaced by the underlying loader's own toast/error handling
+    } finally {
+      this.inFlight = false;
+      this.resolveAll(this.activeRunWaiters);
+      if (!this.disposed && this.rerunRequested) {
+        this.rerunRequested = false;
+        const elapsed = this.now() - this.lastRequestedAt;
+        const delay = Math.max(0, this.debounceMs - elapsed);
+        if (delay <= 0) {
+          void this.execute();
+        } else {
+          this.timerId = globalThis.setTimeout(() => {
+            this.timerId = null;
+            void this.execute();
+          }, delay);
+        }
+      }
+    }
+  }
+}
+
+function isValidLayoutItem(raw: unknown): raw is CanvasLayoutItem {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
+  const item = raw as Record<string, unknown>;
+  return (
+    typeof item.widgetId === 'string' &&
+    item.widgetId.length > 0 &&
+    typeof item.x === 'number' &&
+    Number.isFinite(item.x) &&
+    typeof item.y === 'number' &&
+    Number.isFinite(item.y) &&
+    typeof item.w === 'number' &&
+    Number.isFinite(item.w) &&
+    typeof item.h === 'number' &&
+    Number.isFinite(item.h)
+  );
+}
+
 export interface HubSystemEventHandlers {
   applyHitlSnapshot: (next: HitlInboxSnapshot) => void;
   applyGraphPatch?: (widgetId: string, nextState: Record<string, unknown>) => boolean;
+  /**
+   * Incrementally patch layouts of known widgets without full `loadWidgets()`.
+   * Returns `true` when every widgetId is already known; `false` triggers fallback reload.
+   */
+  applyLayoutPatch?: (items: readonly CanvasLayoutItem[], canvasId?: string) => boolean;
+  /**
+   * Incrementally remove a known widget's layout from a canvas without full `loadWidgets()`.
+   */
+  applyLayoutRemoval?: (widgetId: string, canvasId?: string) => boolean;
+  /**
+   * Incrementally patch layouts of known ACP sessions without full `loadAcpSessions()`.
+   * Returns `true` when every sessionId is already known; `false` triggers fallback reload.
+   */
+  applyAcpLayoutPatch?: (items: readonly CanvasLayoutItem[], canvasId?: string) => boolean;
   cancelPendingWidgetState?: (widgetId: string) => boolean;
   loadCanvases: () => Promise<void>;
   loadWidgets: (canvasId?: string) => Promise<void>;
@@ -105,11 +265,62 @@ export async function dispatchHubSystemEvent(
     }
     return true;
   }
-  if (
-    event.topic === 'hub.widget.updated' ||
-    event.topic === 'hub.widget.deleted' ||
-    event.topic === 'hub.layout.updated'
-  ) {
+  if (event.topic === 'hub.layout.updated') {
+    const payload = event.payload as
+      | {
+          canvasId?: unknown;
+          widgetId?: unknown;
+          removed?: unknown;
+          items?: unknown;
+          acpItems?: unknown;
+        }
+      | undefined;
+    const payloadCanvasId =
+      typeof payload?.canvasId === 'string' && payload.canvasId.trim().length > 0
+        ? payload.canvasId.trim()
+        : undefined;
+
+    if (payload?.removed === true) {
+      const removedId = typeof payload.widgetId === 'string' ? payload.widgetId : '';
+      const patchedRemoval =
+        Boolean(removedId) && Boolean(handlers.applyLayoutRemoval?.(removedId, payloadCanvasId));
+      if (!patchedRemoval) {
+        await handlers.loadWidgets();
+      }
+      return true;
+    }
+
+    const hasItemsField = Array.isArray(payload?.items);
+    const hasAcpItemsField = Array.isArray(payload?.acpItems);
+
+    let widgetsHandled = false;
+    if (hasItemsField && handlers.applyLayoutPatch) {
+      const rawItems = payload.items as unknown[];
+      if (rawItems.every(isValidLayoutItem)) {
+        widgetsHandled =
+          rawItems.length === 0 ? true : handlers.applyLayoutPatch(rawItems, payloadCanvasId);
+      }
+    } else if (!hasItemsField && hasAcpItemsField && handlers.applyLayoutPatch) {
+      widgetsHandled = true;
+    }
+
+    if (!widgetsHandled) {
+      await handlers.loadWidgets();
+    }
+
+    if (hasAcpItemsField && (payload.acpItems as unknown[]).length > 0) {
+      const rawAcpItems = payload.acpItems as unknown[];
+      const acpHandled =
+        rawAcpItems.every(isValidLayoutItem) && handlers.applyAcpLayoutPatch
+          ? handlers.applyAcpLayoutPatch(rawAcpItems, payloadCanvasId)
+          : false;
+      if (!acpHandled) {
+        await handlers.loadAcpSessions?.();
+      }
+    }
+    return true;
+  }
+  if (event.topic === 'hub.widget.updated' || event.topic === 'hub.widget.deleted') {
     if (event.topic === 'hub.widget.deleted') {
       const payload = event.payload as { widgetId?: unknown; id?: unknown } | undefined;
       const deletedId =
@@ -123,15 +334,59 @@ export async function dispatchHubSystemEvent(
       }
     }
     await handlers.loadWidgets();
-    if (event.topic === 'hub.layout.updated') {
-      const payload = event.payload as { acpItems?: unknown[] } | undefined;
-      if (Array.isArray(payload?.acpItems) && payload.acpItems.length > 0) {
-        await handlers.loadAcpSessions?.();
-      }
-    }
     return true;
   }
   return false;
+}
+
+export interface HubSystemEventDispatcher {
+  dispatch: (event: BusEvent) => Promise<boolean>;
+  dispose: () => void;
+}
+
+/**
+ * Wraps `dispatchHubSystemEvent` with trailing debounce + in-flight coalescing
+ * for high-frequency `hub.acp.updated` and `hub.widget.updated` bursts while
+ * keeping incremental `hub.layout.updated` patches synchronous and zero-IPC.
+ */
+export function createHubSystemEventDispatcher(
+  handlers: HubSystemEventHandlers,
+  options: CoalescedAsyncLoaderOptions = {},
+): HubSystemEventDispatcher {
+  const widgetLoader = new CoalescedAsyncLoader(() => handlers.loadWidgets(), options);
+  const acpLoader = new CoalescedAsyncLoader(
+    () => handlers.loadAcpSessions?.() ?? Promise.resolve(),
+    options,
+  );
+
+  const coalescedHandlers: HubSystemEventHandlers = {
+    ...handlers,
+    loadWidgets: () => widgetLoader.schedule(),
+    loadAcpSessions: handlers.loadAcpSessions ? () => acpLoader.schedule() : undefined,
+  };
+
+  const immediateHandlers: HubSystemEventHandlers = {
+    ...handlers,
+    loadWidgets: () => widgetLoader.flush(),
+    loadAcpSessions: handlers.loadAcpSessions ? () => acpLoader.flush() : undefined,
+  };
+
+  return {
+    dispatch: (event: BusEvent) => {
+      if (
+        event.topic === 'hub.acp.updated' ||
+        event.topic === 'hub.widget.updated' ||
+        event.topic === 'hub.layout.updated'
+      ) {
+        return dispatchHubSystemEvent(event, coalescedHandlers);
+      }
+      return dispatchHubSystemEvent(event, immediateHandlers);
+    },
+    dispose: () => {
+      widgetLoader.dispose();
+      acpLoader.dispose();
+    },
+  };
 }
 
 export interface UseBusEventsParams {
@@ -160,6 +415,9 @@ export interface UseBusEventsParams {
   loadCanvases: () => Promise<void>;
   loadWidgets: (canvasId?: string) => Promise<void>;
   loadAcpSessions?: () => Promise<void>;
+  applyLayoutPatch?: (items: readonly CanvasLayoutItem[], canvasId?: string) => boolean;
+  applyLayoutRemoval?: (widgetId: string, canvasId?: string) => boolean;
+  applyAcpLayoutPatch?: (items: readonly CanvasLayoutItem[], canvasId?: string) => boolean;
   onAcpAutoResumed?: (sessionIds: string[]) => void;
   applyDetectedAgents: (detected: DetectedAcpAgent[]) => void;
   applyHitlSnapshot: (next: HitlInboxSnapshot) => void;
@@ -205,6 +463,9 @@ export function useBusEvents({
   loadCanvases,
   loadWidgets,
   loadAcpSessions,
+  applyLayoutPatch,
+  applyLayoutRemoval,
+  applyAcpLayoutPatch,
   onAcpAutoResumed,
   applyDetectedAgents,
   applyHitlSnapshot,
@@ -237,6 +498,14 @@ export function useBusEvents({
   const lastLogicLocaleRef = useRef<ResolvedLocale>(resolvedLocale);
   const onAcpAutoResumedRef = useRef(onAcpAutoResumed);
   onAcpAutoResumedRef.current = onAcpAutoResumed;
+  const loadAcpSessionsRef = useRef(loadAcpSessions);
+  loadAcpSessionsRef.current = loadAcpSessions;
+  const applyLayoutPatchRef = useRef(applyLayoutPatch);
+  applyLayoutPatchRef.current = applyLayoutPatch;
+  const applyLayoutRemovalRef = useRef(applyLayoutRemoval);
+  applyLayoutRemovalRef.current = applyLayoutRemoval;
+  const applyAcpLayoutPatchRef = useRef(applyAcpLayoutPatch);
+  applyAcpLayoutPatchRef.current = applyAcpLayoutPatch;
   const [pulseFeed, setPulseFeed] = useState<PulseFeedItem[]>([]);
   const pulseSeqRef = useRef(0);
 
@@ -331,6 +600,30 @@ export function useBusEvents({
 
     let ws: WebSocket | null = null;
     const unlisteners: Array<() => void> = [];
+    const hubDispatcher = createHubSystemEventDispatcher({
+      applyHitlSnapshot,
+      applyGraphPatch: (widgetId, nextState) => {
+        const exists = bundlesRef.current.some((b) => b.package.manifest.id === widgetId);
+        if (!exists) return false;
+        setStates((prev) => ({
+          ...prev,
+          [widgetId]: nextState,
+        }));
+        return true;
+      },
+      applyLayoutPatch: (items, canvasId) =>
+        Boolean(applyLayoutPatchRef.current?.(items, canvasId)),
+      applyLayoutRemoval: (widgetId, canvasId) =>
+        Boolean(applyLayoutRemovalRef.current?.(widgetId, canvasId)),
+      applyAcpLayoutPatch: (items, canvasId) =>
+        Boolean(applyAcpLayoutPatchRef.current?.(items, canvasId)),
+      cancelPendingWidgetState,
+      loadCanvases,
+      loadWidgets,
+      loadAcpSessions: () => loadAcpSessionsRef.current?.() ?? Promise.resolve(),
+      onAcpAutoResumed: (ids) => onAcpAutoResumedRef.current?.(ids),
+      refreshNotificationData,
+    });
 
     const registerListener = async <T,>(
       eventName: string,
@@ -496,26 +789,7 @@ export function useBusEvents({
           if (!event.topic.startsWith('hub.')) {
             recentTopicEventsRef.current[event.topic] = event;
           }
-          if (
-            await dispatchHubSystemEvent(event, {
-              applyHitlSnapshot,
-              applyGraphPatch: (widgetId, nextState) => {
-                const exists = bundlesRef.current.some((b) => b.package.manifest.id === widgetId);
-                if (!exists) return false;
-                setStates((prev) => ({
-                  ...prev,
-                  [widgetId]: nextState,
-                }));
-                return true;
-              },
-              cancelPendingWidgetState,
-              loadCanvases,
-              loadWidgets,
-              loadAcpSessions,
-              onAcpAutoResumed: (ids) => onAcpAutoResumedRef.current?.(ids),
-              refreshNotificationData,
-            })
-          ) {
+          if (await hubDispatcher.dispatch(event)) {
             return;
           }
 
@@ -558,6 +832,7 @@ export function useBusEvents({
     void bootstrap();
     return () => {
       disposed = true;
+      hubDispatcher.dispose();
       ws?.close();
       for (const fn of unlisteners) {
         fn();
