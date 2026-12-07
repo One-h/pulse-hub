@@ -7,7 +7,7 @@ import { useI18n } from '../i18n';
 
 export interface AcpCwdBadgeProps {
   cwd: string;
-  variant: 'card' | 'focus';
+  variant: 'card' | 'focus' | 'drawer';
   onCopy?: (cwd: string) => Promise<boolean> | boolean;
 }
 
@@ -39,7 +39,9 @@ export const AcpCwdBadge: React.FC<AcpCwdBadgeProps> = ({
     cwd,
     variant === 'focus'
       ? { maxLength: 96, preferFullWhenFits: true }
-      : { maxLength: 34, preferFullWhenFits: false },
+      : variant === 'drawer'
+        ? { maxLength: 40, preferFullWhenFits: false }
+        : { maxLength: 34, preferFullWhenFits: false },
   );
 
   const handleCopy = async (e: React.MouseEvent<HTMLButtonElement>) => {

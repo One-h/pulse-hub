@@ -657,6 +657,16 @@ export interface LocaleDictionary {
     sendFailed: (reason: string) => string;
     connectingTag: string;
     agentSettingsTitle: string;
+    newChatBtn: string;
+    newChatTitle: string;
+    newChatAria: string;
+    resettingTag: string;
+    engineSelectAria: string;
+    cwdChangeBtn: string;
+    cwdChangeTitle: string;
+    cwdApplyBtn: string;
+    cwdCancelBtn: string;
+    cwdUpdatedHint: string;
     targetedBadge: string;
     clearTargetTitle: string;
     clearTargetAria: string;

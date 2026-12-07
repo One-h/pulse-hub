@@ -393,6 +393,7 @@ impl McpServer {
 
         let mut merged: HashMap<String, MergedAcpSession> = HashMap::new();
         for rec in store.list_acp_sessions(None)? {
+            let is_drawer = rec.session_id == crate::acp::ACP_DRAWER_SESSION_ID;
             merged.insert(
                 rec.session_id.clone(),
                 MergedAcpSession {
@@ -407,7 +408,7 @@ impl McpServer {
                     last_error: rec.last_error,
                     archived: rec.archived,
                     connected: false,
-                    is_drawer: false,
+                    is_drawer,
                     created_at: rec.created_at,
                     updated_at: rec.updated_at,
                 },
@@ -722,22 +723,25 @@ fn merge_single_acp_session(
             created_at: rec.created_at,
             updated_at: rec.updated_at.max(live.updated_at),
         }),
-        (Some(rec), None) => Some(MergedAcpSession {
-            session_id: rec.session_id,
-            canvas_id: rec.canvas_id,
-            title: rec.title,
-            engine: rec.engine,
-            model: rec.model,
-            cwd: rec.cwd,
-            remote_session_id: rec.remote_session_id,
-            status: rec.status,
-            last_error: rec.last_error,
-            archived: rec.archived,
-            connected: false,
-            is_drawer: false,
-            created_at: rec.created_at,
-            updated_at: rec.updated_at,
-        }),
+        (Some(rec), None) => {
+            let is_drawer = rec.session_id == crate::acp::ACP_DRAWER_SESSION_ID;
+            Some(MergedAcpSession {
+                session_id: rec.session_id,
+                canvas_id: rec.canvas_id,
+                title: rec.title,
+                engine: rec.engine,
+                model: rec.model,
+                cwd: rec.cwd,
+                remote_session_id: rec.remote_session_id,
+                status: rec.status,
+                last_error: rec.last_error,
+                archived: rec.archived,
+                connected: false,
+                is_drawer,
+                created_at: rec.created_at,
+                updated_at: rec.updated_at,
+            })
+        }
         (None, Some(live)) => Some(MergedAcpSession {
             session_id: live.session_id,
             canvas_id: live.canvas_id,

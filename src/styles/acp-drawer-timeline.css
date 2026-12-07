@@ -1,11 +1,15 @@
-/* AcpDrawer Timeline Reuse & Collapsible Group Styling (0 FPS idle safe) */
-.acp-drawer .acp-messages-viewport {
-  position: relative;
-  display: flex;
-  flex-direction: column;
+/* AcpDrawer Unified Timeline, Controls, CWD Switcher & New Chat Styling (0 FPS idle safe) */
+.acp-drawer .acp-card-body {
   flex: 1;
   min-height: 0;
-  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.acp-drawer .acp-timeline-viewport {
+  flex: 1;
+  min-height: 0;
 }
 
 .acp-drawer .acp-messages {
@@ -17,6 +21,112 @@
   gap: 8px;
   padding-right: 4px;
   scrollbar-width: thin;
+}
+
+.acp-drawer-new-chat-btn {
+  padding: 4px 9px;
+  border-radius: var(--ph-radius-sm);
+  border: 1px solid var(--ph-border);
+  background: var(--ph-surface-elevated);
+  color: var(--ph-text-primary);
+  font-size: var(--ph-text-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.acp-drawer-new-chat-btn:hover:not(:disabled) {
+  border-color: var(--ph-accent);
+  color: var(--ph-accent);
+}
+
+.acp-drawer-new-chat-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.acp-drawer-cwd-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.acp-drawer-cwd-row .acp-cwd-copy-btn {
+  flex: 1;
+  min-width: 0;
+}
+
+.acp-drawer-cwd-toggle,
+.acp-drawer-cwd-tool-btn,
+.acp-drawer-cwd-apply-btn {
+  flex-shrink: 0;
+  padding: 3px 8px;
+  border-radius: var(--ph-radius-sm);
+  border: 1px solid var(--ph-border);
+  background: var(--ph-surface-elevated);
+  color: var(--ph-text-secondary);
+  font-size: var(--ph-text-xs);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.acp-drawer-cwd-toggle:hover:not(:disabled),
+.acp-drawer-cwd-toggle.is-active,
+.acp-drawer-cwd-tool-btn:hover:not(:disabled),
+.acp-drawer-cwd-tool-btn.is-active {
+  border-color: var(--ph-accent);
+  color: var(--ph-text-primary);
+}
+
+.acp-drawer-cwd-apply-btn {
+  background: var(--ph-accent);
+  border-color: var(--ph-accent);
+  color: var(--ph-on-accent, #ffffff);
+}
+
+.acp-drawer-cwd-apply-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.acp-drawer-cwd-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: var(--ph-radius-sm);
+  border: 1px solid var(--ph-border);
+  background: var(--ph-surface-elevated);
+}
+
+.acp-drawer-cwd-editor-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.acp-drawer-cwd-input {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 8px;
+  border-radius: var(--ph-radius-sm);
+  border: 1px solid var(--ph-border);
+  background: var(--ph-surface);
+  color: var(--ph-text-primary);
+  font-size: var(--ph-text-xs);
+  font-family: var(--ph-font-mono);
+}
+
+.acp-drawer .acp-card-controls.variant-drawer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 4px 0;
+  border-top: none;
+  border-bottom: 1px solid var(--ph-border);
 }
 
 .acp-drawer .acp-msg-user {
