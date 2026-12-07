@@ -244,6 +244,7 @@ export const App: React.FC<AppProps> = ({
     loadCanvases: canvas.loadCanvases,
     loadWidgets: canvas.loadWidgets,
     loadAcpSessions: acpSessions.loadSessions,
+    onAcpAutoResumed: acpSessions.notifyAutoResumed,
     applyDetectedAgents: agent.applyDetectedAgents,
     applyHitlSnapshot: hitl.applyHitlSnapshot,
     applyNotificationTrigger: notifications.applyNotificationTrigger,

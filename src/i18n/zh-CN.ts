@@ -536,6 +536,16 @@ export const zhCN: LocaleDictionary = {
     concurrencyDevTip:
       '当活跃 running 会话达到 maxConcurrentAcpSessions 时，MCP acp_spawn 将返回 CONCURRENCY_LIMIT_REACHED。',
     concurrencyInputAria: '最大并发运行会话数',
+    autoResumeTitle: '应用重启后自动恢复运行中的会话',
+    autoResumeTitleDev: '重启自动恢复运行中 ACP 会话（autoResumeAcpSessionsOnRestart）',
+    autoResumeOnPill: '已开启',
+    autoResumeOffPill: '已关闭',
+    autoResumeDesc: '重启后自动延续此前仍在执行的可见画布对话；等待确认中的任务保持待命不自动放行。',
+    autoResumeTip:
+      '按当前画布与最近活跃时间依次恢复并续跑任务；受最大并发数限制，同一中断轮次仅自动恢复一次以防循环重启。',
+    autoResumeDevTip:
+      '对应 DesktopSettings.autoResumeAcpSessionsOnRestart（默认 true）；仅恢复可见未归档且重启前为 Running 的画布 ACP 卡片（排除 Waiting 与 acp-drawer），并受 auto_resume_attempts=1 防重入保护。',
+    autoResumeAria: '应用重启后自动恢复运行中的 AI 会话',
     defaultPermissionTitle: '新会话默认权限',
     defaultPermissionTitleDev: '新会话默认权限（defaultAcpPermissionMode）',
     defaultPermissionDesc: '新建或唤起对话时默认使用，也可在启动前单独调整。',
@@ -972,6 +982,7 @@ export const zhCN: LocaleDictionary = {
     edgeSummonFailed: '贴边展开失败',
     edgeResizeFailed: '调整贴边尺寸失败',
     acpSessionsLoadFailed: '加载会话卡片失败',
+    acpSessionsAutoResumed: (count) => `已自动恢复 ${count} 个中断的 AI 会话`,
     acpSessionCreated: (engineLabel, dirName) => `已创建 ${engineLabel} 会话卡片（${dirName}）`,
     acpSessionCreateFailed: '创建会话卡片失败',
     acpCancelFailed: '取消执行失败',
@@ -1129,6 +1140,7 @@ export const zhCN: LocaleDictionary = {
     dispatchedBySession: (source) => `由会话 ${source} 派发`,
     dispatchedByLabel: (source) => `由 ${source} 派发`,
     dispatchedExternally: '由外部助手派发',
+    resumedOnRestartSource: '应用重启自动恢复',
     spawnedBySession: (source) => `由会话 ${source} 创建`,
   },
   aiActions: {

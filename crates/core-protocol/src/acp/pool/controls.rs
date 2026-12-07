@@ -243,6 +243,10 @@ impl AcpSessionPool {
             sess.needs_prompt_context.store(true, Ordering::SeqCst);
         }
         self.bus.acp_state().reset_session_timeline(session_id, now);
+        let _ = self
+            .bus
+            .store()
+            .reset_acp_session_auto_resume_attempts(session_id);
         Ok(())
     }
 
@@ -287,6 +291,10 @@ impl AcpSessionPool {
             .restore_acp_session(session_id, fallback_canvas_id, now)
             .map_err(|e| AcpError::Rpc(e.to_string()))?;
         if let Some(ref rec) = restored {
+            let _ = self
+                .bus
+                .store()
+                .reset_acp_session_auto_resume_attempts(&rec.session_id);
             self.bus.acp_state().set_archived_state(
                 session_id,
                 Some(&rec.canvas_id),
@@ -308,6 +316,7 @@ impl AcpSessionPool {
             Some(s) => s,
             None => return Ok(false),
         };
+        session.auto_resume_suppressed.store(true, Ordering::SeqCst);
         if let Ok(mut g) = session.cancel_tx.lock() {
             if let Some(tx) = g.take() {
                 let _ = tx.send(());
@@ -352,6 +361,7 @@ impl AcpSessionPool {
             None,
             true,
         );
+        self.session_settled_notify.notify_waiters();
         Ok(was_connected)
     }
 
@@ -363,6 +373,7 @@ impl AcpSessionPool {
         };
         session.destroyed.store(true, Ordering::SeqCst);
         session.turn_cancelled.store(true, Ordering::SeqCst);
+        session.auto_resume_suppressed.store(true, Ordering::SeqCst);
         if let Ok(mut g) = session.route_tx.lock() {
             *g = None;
         }
@@ -386,6 +397,7 @@ impl AcpSessionPool {
         );
         self.bus.remove_in_app_acp_session(&engine, session_id);
         self.bus.acp_state().remove_session(session_id);
+        self.session_settled_notify.notify_waiters();
         Ok(true)
     }
 
@@ -447,12 +459,15 @@ impl AcpSessionPool {
     }
 
     pub async fn shutdown_all(&self) {
+        self.shutdown_requested.store(true, Ordering::SeqCst);
+        self.session_settled_notify.notify_waiters();
         let sessions: Vec<Arc<ManagedAcpSession>> = {
             let mut guard = self.sessions.lock().await;
             guard.drain().map(|(_, v)| v).collect()
         };
         for session in sessions {
             session.destroyed.store(true, Ordering::SeqCst);
+            session.auto_resume_suppressed.store(true, Ordering::SeqCst);
             if let Ok(mut g) = session.route_tx.lock() {
                 *g = None;
             }
@@ -460,9 +475,17 @@ impl AcpSessionPool {
                 handle.forwarder.abort();
                 let _ = handle.client.shutdown_ref().await;
             }
+            let now = EventBus::now_ms();
+            let tl = session.timeline_snapshot();
+            if !tl.is_empty() {
+                let _ = self
+                    .bus
+                    .store()
+                    .update_acp_session_timeline(&session.session_id, &tl, now);
+            }
             self.bus
                 .acp_state()
-                .set_connected(&session.session_id, false, EventBus::now_ms());
+                .set_connected(&session.session_id, false, now);
             self.bus.acp_state().flush_session(&session.session_id);
         }
         self.bus.clear_in_app_acp_sessions();

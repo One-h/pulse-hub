@@ -457,6 +457,14 @@ export interface LocaleDictionary {
     concurrencyTip: string;
     concurrencyDevTip: string;
     concurrencyInputAria: string;
+    autoResumeTitle: string;
+    autoResumeTitleDev: string;
+    autoResumeOnPill: string;
+    autoResumeOffPill: string;
+    autoResumeDesc: string;
+    autoResumeTip: string;
+    autoResumeDevTip: string;
+    autoResumeAria: string;
     defaultPermissionTitle: string;
     defaultPermissionTitleDev: string;
     defaultPermissionDesc: string;
@@ -851,6 +859,7 @@ export interface LocaleDictionary {
     edgeSummonFailed: string;
     edgeResizeFailed: string;
     acpSessionsLoadFailed: string;
+    acpSessionsAutoResumed: (count: number) => string;
     acpSessionCreated: (engineLabel: string, dirName: string) => string;
     acpSessionCreateFailed: string;
     acpCancelFailed: string;
@@ -978,6 +987,7 @@ export interface LocaleDictionary {
     dispatchedBySession: (source: string) => string;
     dispatchedByLabel: (source: string) => string;
     dispatchedExternally: string;
+    resumedOnRestartSource: string;
     spawnedBySession: (source: string) => string;
   };
   aiActions: {

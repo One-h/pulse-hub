@@ -236,6 +236,9 @@ export function formatDispatchSourceLabel(
 ): string | null {
   if (!source) return null;
   const s = getDictionary(locale).acpSession;
+  if (source.kind === 'app_restart' || source.kind === 'app_restart_resume') {
+    return s.resumedOnRestartSource;
+  }
   const sid = source.sessionId?.trim();
   const label = source.label?.trim();
   if (sid) {

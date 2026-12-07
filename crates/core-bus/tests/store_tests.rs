@@ -1028,5 +1028,33 @@ fn migrates_legacy_acp_sessions_table_and_persists_timeline_items() {
         .expect("list timeline");
     assert_eq!(timeline, vec![entry]);
 
+    // Legacy migrated table also gets auto_resume_attempts defaulted to 0 and atomic claim/reset works.
+    assert_eq!(
+        store
+            .get_acp_session_auto_resume_attempts("acp-legacy")
+            .expect("get initial auto_resume_attempts"),
+        0
+    );
+    assert!(store
+        .try_claim_acp_session_auto_resume("acp-legacy", 1)
+        .expect("first claim succeeds"));
+    assert!(!store
+        .try_claim_acp_session_auto_resume("acp-legacy", 1)
+        .expect("second claim blocked by max_attempts=1"));
+    assert_eq!(
+        store
+            .list_acp_session_auto_resume_attempts()
+            .expect("list attempts")
+            .get("acp-legacy")
+            .copied(),
+        Some(1)
+    );
+    assert!(store
+        .reset_acp_session_auto_resume_attempts("acp-legacy")
+        .expect("reset attempts"));
+    assert!(store
+        .try_claim_acp_session_auto_resume("acp-legacy", 1)
+        .expect("claim succeeds again after reset"));
+
     let _ = std::fs::remove_dir_all(&dir);
 }

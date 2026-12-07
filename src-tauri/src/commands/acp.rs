@@ -778,6 +778,13 @@ pub async fn acp_disconnect(
     Ok(())
 }
 
+#[tauri::command]
+pub fn acp_take_auto_resume_notice(
+    ctx: State<'_, AppContext>,
+) -> Option<core_protocol::AcpAutoResumeNotice> {
+    ctx.acp_pool.take_auto_resume_notice()
+}
+
 #[cfg(test)]
 mod tests {
     use super::resolve_acp_cwd;
