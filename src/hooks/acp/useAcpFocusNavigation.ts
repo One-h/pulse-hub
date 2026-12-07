@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   collectFamilyRenderedBoxes,
   countActiveChildSessions,
+  isActiveVisibleAcpSession,
   resolveParentCardInfo,
   type ParentCardResolution,
 } from '../../canvas-runtime/acpLineage';
@@ -41,7 +42,8 @@ export function useAcpFocusNavigation({
   const focusAcpSession = useMemo(
     () =>
       focusSessionId
-        ? sessions.find((s) => s.sessionId === focusSessionId) ?? null
+        ? sessions.find((s) => s.sessionId === focusSessionId && isActiveVisibleAcpSession(s)) ??
+          null
         : null,
     [focusSessionId, sessions],
   );

@@ -174,13 +174,14 @@ impl AcpLiveStore {
                 }
                 meta.visible = visible;
                 meta.archived = archived;
-                if archived
-                    && matches!(
+                if archived {
+                    meta.connected = false;
+                    if matches!(
                         meta.status,
                         AcpSessionStatus::Running | AcpSessionStatus::Waiting
-                    )
-                {
-                    meta.status = AcpSessionStatus::Idle;
+                    ) {
+                        meta.status = AcpSessionStatus::Idle;
+                    }
                 }
                 meta.updated_at = meta.updated_at.max(updated_at);
             }

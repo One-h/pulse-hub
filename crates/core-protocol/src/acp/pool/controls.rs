@@ -504,8 +504,16 @@ impl AcpSessionPool {
                 "acp-drawer cannot be archived as a canvas card".into(),
             ));
         }
+        if let Some(session) = self.sessions.lock().await.get(session_id).cloned() {
+            session.turn_cancelled.store(true, Ordering::SeqCst);
+            session.auto_resume_suppressed.store(true, Ordering::SeqCst);
+            session.turn_state.lock().await.queue.clear();
+        }
         let _ = self.disconnect_session(session_id).await?;
         let removed = self.sessions.lock().await.remove(session_id);
+        if let Some(ref session) = removed {
+            session.destroyed.store(true, Ordering::SeqCst);
+        }
         let fallback_tl = removed.as_ref().map(|s| s.timeline_snapshot());
         let final_tl = timeline_override.or(fallback_tl).map(|tl| {
             if tl.len() > MAX_TIMELINE_ITEMS {
@@ -628,6 +636,7 @@ impl AcpSessionPool {
         session.destroyed.store(true, Ordering::SeqCst);
         session.turn_cancelled.store(true, Ordering::SeqCst);
         session.auto_resume_suppressed.store(true, Ordering::SeqCst);
+        session.turn_state.lock().await.queue.clear();
         if let Ok(mut g) = session.route_tx.lock() {
             *g = None;
         }

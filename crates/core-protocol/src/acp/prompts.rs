@@ -29,7 +29,7 @@ pub fn build_default_acp_context_prompt(
         .unwrap_or_else(|| cid.clone());
     let sid = clean_single_line_coord(session_id, "acp-session");
     format!(
-        "[Pulse Hub Context]\ncanvasId: {cid} | activeCanvasId: {aid} | sessionId: {sid}\nMCP tools: acp_list, acp_read, acp_spawn, acp_send, canvas_context, ui_ask (for canvas/session coordination & user prompts)."
+        "[Pulse Hub Context]\ncanvasId: {cid} | activeCanvasId: {aid} | sessionId: {sid}\nMCP tools: acp_list, acp_read, acp_spawn, acp_send, acp_archive, acp_delete, canvas_context, ui_ask (canvas/session coordination & user prompts)."
     )
 }
 
