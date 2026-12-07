@@ -205,6 +205,7 @@ export const DEFAULT_DESKTOP_SETTINGS: DesktopSettings = {
   maxConcurrentAcpSessions: DEFAULT_MAX_CONCURRENT_ACP_SESSIONS,
   locale: DEFAULT_LOCALE_PREFERENCE,
   defaultAcpPermissionMode: DEFAULT_ACP_PERMISSION_MODE,
+  autoResumeAcpSessionsOnRestart: true,
 };
 
 export const HOTKEY_PRESETS: HotkeyPreset[] = [
@@ -339,6 +340,10 @@ export function loadPreviewDesktopSettings(): DesktopSettings {
         defaultAcpPermissionMode: normalizeDefaultAcpPermissionMode(
           parsed.defaultAcpPermissionMode,
         ),
+        autoResumeAcpSessionsOnRestart:
+          typeof parsed.autoResumeAcpSessionsOnRestart === 'boolean'
+            ? parsed.autoResumeAcpSessionsOnRestart
+            : true,
       };
     }
   } catch {

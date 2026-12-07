@@ -1,19 +1,22 @@
+mod auto_resume;
 mod controls;
 mod lifecycle;
 mod session;
 mod turns;
 
+pub use self::auto_resume::{AUTO_RESUME_DISPATCH_KIND, MAX_AUTO_RESUME_ATTEMPTS};
+
 use self::session::ManagedAcpSession;
 use super::protocol::resolve_agent_command_for_engine;
 use super::types::{
-    AcpError, AcpEvent, AcpSessionEvent, AcpSessionSpec, AcpSessionStatusInfo,
-    ACP_DRAWER_SESSION_ID,
+    timeline_entry_to_item, AcpAutoResumeCandidate, AcpAutoResumeNotice, AcpError, AcpEvent,
+    AcpSessionEvent, AcpSessionSpec, AcpSessionStatusInfo, ACP_DRAWER_SESSION_ID,
 };
 use core_bus::{normalize_engine_id, AcpLiveSessionMeta, EventBus};
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
-use tokio::sync::{broadcast, Mutex};
+use tokio::sync::{broadcast, Mutex, Notify};
 use widget_pkg::{AcpDispatchSource, AcpSessionStatus, AcpTimelineItem};
 
 type EngineCommandOverrides = Arc<StdMutex<HashMap<String, (String, Vec<String>)>>>;
@@ -25,6 +28,10 @@ pub struct AcpSessionPool {
     spawn_gate: Arc<Mutex<()>>,
     events_tx: broadcast::Sender<AcpSessionEvent>,
     event_seq: Arc<AtomicU64>,
+    pending_auto_resumes: Arc<Mutex<Vec<AcpAutoResumeCandidate>>>,
+    auto_resume_notice: Arc<StdMutex<Option<AcpAutoResumeNotice>>>,
+    session_settled_notify: Arc<Notify>,
+    shutdown_requested: Arc<AtomicBool>,
     bus: EventBus,
     mcp_url: String,
     mcp_token: String,
@@ -39,6 +46,10 @@ impl AcpSessionPool {
             spawn_gate: Arc::new(Mutex::new(())),
             events_tx,
             event_seq: Arc::new(AtomicU64::new(1)),
+            pending_auto_resumes: Arc::new(Mutex::new(Vec::new())),
+            auto_resume_notice: Arc::new(StdMutex::new(None)),
+            session_settled_notify: Arc::new(Notify::new()),
+            shutdown_requested: Arc::new(AtomicBool::new(false)),
             bus,
             mcp_url,
             mcp_token,
@@ -129,6 +140,29 @@ impl AcpSessionPool {
             ts,
             event,
         });
+    }
+
+    pub(super) fn publish_dispatch_bus_event(
+        &self,
+        canvas_id: &str,
+        target_session_id: &str,
+        action: &str,
+        source_session_id: Option<&str>,
+    ) {
+        let clean_source = source_session_id.map(str::trim).filter(|s| !s.is_empty());
+        let bus_source = clean_source
+            .map(|sid| format!("acp:{sid}"))
+            .unwrap_or_else(|| format!("mcp:{action}"));
+        self.bus.publish(
+            "hub.acp.dispatched",
+            serde_json::json!({
+                "action": action,
+                "sourceSessionId": clean_source,
+                "targetSessionId": target_session_id,
+                "canvasId": canvas_id,
+            }),
+            bus_source,
+        );
     }
 
     fn sync_status(
@@ -335,8 +369,16 @@ impl AcpSessionPool {
             .ok()
             .map(|s| s.active_canvas_id)
             .filter(|s| !s.trim().is_empty());
+        let mut candidates: Vec<AcpAutoResumeCandidate> = Vec::new();
         for mut rec in records {
             let is_drawer = rec.session_id == ACP_DRAWER_SESSION_ID;
+            let pre_restart_status = rec.status;
+            let pre_restart_updated_at = rec.updated_at;
+            if let Ok(entries) = self.bus.store().list_acp_timeline_entries(&rec.session_id) {
+                if !entries.is_empty() && entries.len() > rec.timeline.len() {
+                    rec.timeline = entries.into_iter().map(timeline_entry_to_item).collect();
+                }
+            }
             if is_drawer {
                 if let Some(ref active_cid) = active_canvas {
                     if rec.canvas_id != *active_cid {
@@ -355,6 +397,18 @@ impl AcpSessionPool {
                     rec.archived_at = None;
                     let _ = self.bus.store().upsert_acp_session(&rec);
                 }
+            }
+            if !is_drawer
+                && pre_restart_status == AcpSessionStatus::Running
+                && rec.visible
+                && !rec.archived
+                && rec.archived_at.is_none()
+            {
+                candidates.push(AcpAutoResumeCandidate {
+                    session_id: rec.session_id.clone(),
+                    canvas_id: rec.canvas_id.clone(),
+                    updated_at: pre_restart_updated_at,
+                });
             }
             if matches!(
                 rec.status,
@@ -395,6 +449,7 @@ impl AcpSessionPool {
             let session = Arc::new(ManagedAcpSession::from_record(rec));
             self.sessions.lock().await.insert(sid, session);
         }
+        *self.pending_auto_resumes.lock().await = candidates;
     }
 
     async fn get_or_load_session(

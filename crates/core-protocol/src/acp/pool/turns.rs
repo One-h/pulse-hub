@@ -57,9 +57,13 @@ impl AcpSessionPool {
         if session.destroyed.load(Ordering::SeqCst) {
             return Err(AcpError::SessionNotFound(session_id.to_string()));
         }
+        session.auto_resume_suppressed.store(true, Ordering::SeqCst);
 
         let prompt_id = format!("prompt-{}", &Uuid::new_v4().simple().to_string()[..12]);
         let (engine, _, _) = session.snapshot_meta();
+        let dispatch_bus_info = source
+            .as_ref()
+            .map(|src| (src.kind.clone(), src.session_id.clone()));
         let mut ts = session.turn_state.lock().await;
         if session.destroyed.load(Ordering::SeqCst) {
             return Err(AcpError::SessionNotFound(session_id.to_string()));
@@ -84,6 +88,15 @@ impl AcpSessionPool {
                     queued_prompts: snapshot,
                 },
             );
+            if let Some((action, src_sid)) = dispatch_bus_info {
+                let canvas_id = session.snapshot_canvas_id();
+                self.publish_dispatch_bus_event(
+                    &canvas_id,
+                    &session.session_id,
+                    &action,
+                    src_sid.as_deref(),
+                );
+            }
             return Ok(AcpSendOutcome {
                 ok: true,
                 session_id: session.session_id.clone(),
@@ -98,6 +111,10 @@ impl AcpSessionPool {
 
         session.touch_active();
         session.turn_cancelled.store(false, Ordering::SeqCst);
+        let _ = self
+            .bus
+            .store()
+            .reset_acp_session_auto_resume_attempts(&session.session_id);
         self.emit_user_prompt_recorded(&session, &engine, prompt_id.clone(), display_val, source);
         Self::sync_status(
             &self.bus,
@@ -108,6 +125,15 @@ impl AcpSessionPool {
             None,
             true,
         );
+        if let Some((action, src_sid)) = dispatch_bus_info {
+            let canvas_id = session.snapshot_canvas_id();
+            self.publish_dispatch_bus_event(
+                &canvas_id,
+                &session.session_id,
+                &action,
+                src_sid.as_deref(),
+            );
+        }
 
         let pool = self.clone();
         let sess_clone = session.clone();
@@ -131,6 +157,7 @@ impl AcpSessionPool {
         index: usize,
     ) -> Result<bool, AcpError> {
         let session = self.get_or_load_session(session_id).await?;
+        session.auto_resume_suppressed.store(true, Ordering::SeqCst);
         let (engine, _, _) = session.snapshot_meta();
         let mut ts = session.turn_state.lock().await;
         if index >= ts.queue.len() {
@@ -159,6 +186,7 @@ impl AcpSessionPool {
         index: usize,
     ) -> Result<Option<AcpSendOutcome>, AcpError> {
         let session = self.get_or_load_session(session_id).await?;
+        session.auto_resume_suppressed.store(true, Ordering::SeqCst);
         let (engine, _, _) = session.snapshot_meta();
         let mut ts = session.turn_state.lock().await;
         if ts.active || index >= ts.queue.len() {
@@ -184,6 +212,10 @@ impl AcpSessionPool {
         );
         session.touch_active();
         session.turn_cancelled.store(false, Ordering::SeqCst);
+        let _ = self
+            .bus
+            .store()
+            .reset_acp_session_auto_resume_attempts(&session.session_id);
         self.emit_user_prompt_recorded(
             &session,
             &engine,
@@ -281,6 +313,7 @@ impl AcpSessionPool {
             {
                 ts.active = false;
                 session.turn_idle_notify.notify_waiters();
+                self.session_settled_notify.notify_waiters();
                 break;
             }
 
@@ -302,6 +335,10 @@ impl AcpSessionPool {
                 );
                 session.touch_active();
                 session.turn_cancelled.store(false, Ordering::SeqCst);
+                let _ = self
+                    .bus
+                    .store()
+                    .reset_acp_session_auto_resume_attempts(&session.session_id);
                 self.emit_user_prompt_recorded(
                     &session,
                     &engine,
@@ -322,6 +359,7 @@ impl AcpSessionPool {
             } else {
                 ts.active = false;
                 session.turn_idle_notify.notify_waiters();
+                self.session_settled_notify.notify_waiters();
                 break;
             }
         }
@@ -711,11 +749,16 @@ impl AcpSessionPool {
         if session.destroyed.load(Ordering::SeqCst) {
             return Err(AcpError::SessionNotFound(session_id.to_string()));
         }
+        session.auto_resume_suppressed.store(true, Ordering::SeqCst);
         {
             let mut ts = session.turn_state.lock().await;
             ts.active = true;
         }
         session.turn_cancelled.store(false, Ordering::SeqCst);
+        let _ = self
+            .bus
+            .store()
+            .reset_acp_session_auto_resume_attempts(&session.session_id);
 
         let stored_prompt = display_text
             .map(str::trim)
@@ -791,10 +834,12 @@ impl AcpSessionPool {
                 } else {
                     ts.active = false;
                     session.turn_idle_notify.notify_waiters();
+                    self.session_settled_notify.notify_waiters();
                 }
             } else {
                 ts.active = false;
                 session.turn_idle_notify.notify_waiters();
+                self.session_settled_notify.notify_waiters();
             }
         }
 
@@ -840,6 +885,7 @@ impl AcpSessionPool {
         session_id: &str,
     ) -> Result<AcpCancelOutcome, AcpError> {
         let session = self.get_or_load_session(session_id).await?;
+        session.auto_resume_suppressed.store(true, Ordering::SeqCst);
         let was_active = session.current_status() == AcpSessionStatus::Running
             || session.turn_state.lock().await.active;
         session.turn_cancelled.store(true, Ordering::SeqCst);
@@ -885,6 +931,7 @@ impl AcpSessionPool {
                     true,
                 );
             }
+            self.session_settled_notify.notify_waiters();
         }
 
         Ok(AcpCancelOutcome {
@@ -973,6 +1020,7 @@ impl AcpRouteDeliverer for AcpSessionPool {
                 "ACP session '{target_id}' has been destroyed"
             )));
         }
+        session.auto_resume_suppressed.store(true, Ordering::SeqCst);
 
         self.ensure_started(&session)
             .await

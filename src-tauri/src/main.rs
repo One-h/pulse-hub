@@ -141,6 +141,7 @@ fn main() {
             commands::acp_connect,
             commands::acp_prompt,
             commands::acp_disconnect,
+            commands::acp_take_auto_resume_notice,
             commands::start_widget_ai_action,
             commands::cancel_widget_ai_action,
             commands::adopt_widget_ai_action,

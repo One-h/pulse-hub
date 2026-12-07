@@ -193,6 +193,7 @@ impl StateStore {
                 archived_at INTEGER,
                 parent_session_id TEXT,
                 system_prompt TEXT,
+                auto_resume_attempts INTEGER NOT NULL DEFAULT 0,
                 created_at INTEGER NOT NULL,
                 updated_at INTEGER NOT NULL
             );
@@ -233,6 +234,7 @@ impl StateStore {
                 ("archived_at", "INTEGER"),
                 ("parent_session_id", "TEXT"),
                 ("system_prompt", "TEXT"),
+                ("auto_resume_attempts", "INTEGER NOT NULL DEFAULT 0"),
             ] {
                 if !existing_cols.contains(col_name) {
                     conn.execute(

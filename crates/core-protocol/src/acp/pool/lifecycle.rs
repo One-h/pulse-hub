@@ -9,6 +9,7 @@ use super::session::{ActiveClientHandle, ManagedAcpSession};
 use super::AcpSessionPool;
 use crate::layout::{
     compute_acp_card_rendered_box, compute_rendered_box, find_non_overlapping_card_slot,
+    find_non_overlapping_child_card_slot, ChildSlotParentAnchor,
 };
 use core_bus::{normalize_engine_id, AcpPermissionDelta, AcpToolCallDelta, EventBus};
 use serde_json::json;
@@ -248,6 +249,7 @@ impl AcpSessionPool {
         let fwd_bus = self.bus.clone();
         let pool_events_tx = self.events_tx.clone();
         let seq_counter = self.event_seq.clone();
+        let fwd_settled_notify = self.session_settled_notify.clone();
 
         let forwarder = tokio::spawn(async move {
             while let Ok(evt) = rx.recv().await {
@@ -334,6 +336,7 @@ impl AcpSessionPool {
                             None,
                             true,
                         );
+                        fwd_settled_notify.notify_waiters();
                     }
                     AcpEvent::PermissionResolved {
                         request_id,
@@ -506,7 +509,13 @@ impl AcpSessionPool {
                         None,
                         true,
                     );
+                    if !was_cancelled && next_status != AcpSessionStatus::Error {
+                        let _ = fwd_bus
+                            .store()
+                            .reset_acp_session_auto_resume_attempts(&fwd_session.session_id);
+                    }
                     fwd_session.turn_settled_notify.notify_waiters();
+                    fwd_settled_notify.notify_waiters();
                 }
 
                 if should_flush_timeline {
@@ -634,23 +643,57 @@ impl AcpSessionPool {
                 max_z = max_z.max(layout.z_index);
             }
         }
+        let parent_id_trimmed = params
+            .parent_session_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty() && *s != ACP_DRAWER_SESSION_ID);
+        let mut parent_anchor: Option<(RenderedBox, bool)> = None;
+        let mut sibling_boxes: Vec<RenderedBox> = Vec::new();
+
         if let Ok(acp_cards) = store.list_acp_sessions(Some(&params.canvas_id)) {
             for card in acp_cards {
-                if !card.visible || card.archived || card.session_id == ACP_DRAWER_SESSION_ID {
+                if !card.visible
+                    || card.archived
+                    || card.archived_at.is_some()
+                    || card.session_id == ACP_DRAWER_SESSION_ID
+                {
                     continue;
                 }
-                occupied.push(compute_acp_card_rendered_box(&card));
+                let card_box = compute_acp_card_rendered_box(&card);
+                if let Some(pid) = parent_id_trimmed {
+                    if card.session_id == pid {
+                        parent_anchor = Some((card_box, card.pinned));
+                    } else if card.parent_session_id.as_deref() == Some(pid) {
+                        sibling_boxes.push(card_box);
+                    }
+                }
+                occupied.push(card_box);
                 max_z = max_z.max(card.z_index);
             }
         }
 
-        let (x, y) = find_non_overlapping_card_slot(
-            &occupied,
-            DEFAULT_ACP_CARD_WIDTH,
-            DEFAULT_ACP_CARD_HEIGHT,
-            0.0,
-            None,
-        );
+        let (x, y) = match parent_anchor {
+            Some((parent_box, parent_pinned)) => find_non_overlapping_child_card_slot(
+                &occupied,
+                ChildSlotParentAnchor {
+                    rendered_box: parent_box,
+                    pinned: parent_pinned,
+                    sibling_boxes: &sibling_boxes,
+                },
+                DEFAULT_ACP_CARD_WIDTH,
+                DEFAULT_ACP_CARD_HEIGHT,
+                0.0,
+                None,
+            ),
+            None => find_non_overlapping_card_slot(
+                &occupied,
+                DEFAULT_ACP_CARD_WIDTH,
+                DEFAULT_ACP_CARD_HEIGHT,
+                0.0,
+                None,
+            ),
+        };
         let z_index = max_z + 1;
 
         let initial_prompt = params
@@ -744,6 +787,10 @@ impl AcpSessionPool {
             let mut ts = session.turn_state.lock().await;
             ts.active = true;
             drop(ts);
+            let _ = self
+                .bus
+                .store()
+                .reset_acp_session_auto_resume_attempts(&session_id);
             let source = AcpDispatchSource {
                 kind: "acp_spawn".to_string(),
                 session_id: params.parent_session_id.clone(),
@@ -786,9 +833,18 @@ impl AcpSessionPool {
                 "action": "spawned",
                 "sessionId": session_id,
                 "canvasId": params.canvas_id,
+                "parentSessionId": params.parent_session_id,
             }),
             "mcp:acp_spawn",
         );
+        if let Some(ref parent_id) = params.parent_session_id {
+            self.publish_dispatch_bus_event(
+                &params.canvas_id,
+                &session_id,
+                "acp_spawn",
+                Some(parent_id),
+            );
+        }
 
         let rendered_box = compute_acp_card_rendered_box(&record);
 

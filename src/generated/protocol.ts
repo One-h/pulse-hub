@@ -23,6 +23,7 @@ export interface DataSourceSpec {
   staleTtlSec?: number | null;
   command?: string | null;
   args?: string[];
+  timeoutSec?: number | null;
   priority?: string | null;
 }
 
@@ -199,6 +200,7 @@ export interface DesktopSettings {
   locale: LocalePreference;
   defaultCwd?: string | null;
   defaultAcpPermissionMode: DefaultAcpPermissionMode;
+  autoResumeAcpSessionsOnRestart: boolean;
 }
 
 export interface WidgetStateRecord {

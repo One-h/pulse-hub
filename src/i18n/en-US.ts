@@ -593,6 +593,17 @@ export const enUS: LocaleDictionary = {
     concurrencyDevTip:
       'When active running sessions reach maxConcurrentAcpSessions, MCP acp_spawn returns CONCURRENCY_LIMIT_REACHED.',
     concurrencyInputAria: 'Max concurrent running sessions',
+    autoResumeTitle: 'Auto-Resume Interrupted Sessions on Restart',
+    autoResumeTitleDev: 'Auto-Resume ACP Sessions on Restart (autoResumeAcpSessionsOnRestart)',
+    autoResumeOnPill: 'Enabled',
+    autoResumeOffPill: 'Disabled',
+    autoResumeDesc:
+      'Automatically continue visible canvas sessions that were running before app restart; approval-pending tasks remain paused.',
+    autoResumeTip:
+      'Prioritizes the active canvas and most recently active sessions within your concurrency limit, retrying at most once per interrupted run.',
+    autoResumeDevTip:
+      'Persists DesktopSettings.autoResumeAcpSessionsOnRestart (default true); resumes visible unarchived Running canvas ACP cards only (excluding Waiting and acp-drawer) with SQLite auto_resume_attempts loop guard.',
+    autoResumeAria: 'Auto-resume interrupted running AI sessions on restart',
     defaultPermissionTitle: 'Default Session Permission',
     defaultPermissionTitleDev: 'Default Session Permission (defaultAcpPermissionMode)',
     defaultPermissionDesc: 'Used for new or resumed sessions; overridable per session.',
@@ -808,6 +819,20 @@ export const enUS: LocaleDictionary = {
     httpDevTargetMiddle: ', target ',
     httpDevTargetSuffix: ' (proxied via Rust backend allowlist with encrypted secret injection).',
     confirmBtn: 'Confirm & Run',
+  },
+  confirmModal: {
+    closeAria: 'Close confirmation dialog',
+    deleting: 'Deleting…',
+    escHint: 'Esc Cancel',
+    enterHint: 'Enter Confirm',
+    deleteCanvasTitle: 'Delete Canvas',
+    deleteCanvasMessage: (name) => `Delete canvas "${name}"?`,
+    deleteCanvasDetail: 'Layouts and sessions on this canvas will be removed. Installed widgets are preserved.',
+    deleteCanvasConfirmBtn: 'Delete Canvas',
+    deleteWidgetTitle: 'Delete Widget',
+    deleteWidgetMessage: (name) => `Permanently delete "${name}"?`,
+    deleteWidgetDetail: 'Local data saved by this widget will also be cleared. This cannot be undone.',
+    deleteWidgetConfirmBtn: 'Delete Widget',
   },
   acpDrawer: {
     connectErrorSummary: (agentLabel) => `Unable to connect ${agentLabel}`,
@@ -1063,6 +1088,10 @@ export const enUS: LocaleDictionary = {
     edgeSummonFailed: 'Failed to summon edge drawer',
     edgeResizeFailed: 'Failed to resize edge drawer',
     acpSessionsLoadFailed: 'Failed to load session cards',
+    acpSessionsAutoResumed: (count) =>
+      count === 1
+        ? 'Auto-resumed 1 interrupted AI session'
+        : `Auto-resumed ${count} interrupted AI sessions`,
     acpSessionCreated: (engineLabel, dirName) =>
       `Created ${engineLabel} session card (${dirName})`,
     acpSessionCreateFailed: 'Failed to create session card',
@@ -1230,7 +1259,23 @@ export const enUS: LocaleDictionary = {
     dispatchedBySession: (source) => `Dispatched by session ${source}`,
     dispatchedByLabel: (source) => `Dispatched by ${source}`,
     dispatchedExternally: 'Dispatched externally',
+    resumedOnRestartSource: 'Auto-resumed on restart',
     spawnedBySession: (source) => `Created by session ${source}`,
+    parentFromLabel: (title) => `↳ From · ${title}`,
+    parentFromCrossCanvas: (title, canvasName) => `↳ From · ${title} (${canvasName})`,
+    parentFromArchived: (title) => `↳ From · ${title} (Archived)`,
+    parentFromMissing: (title) => `↳ From · ${title} (Removed)`,
+    parentUnknownTitle: 'Parent session',
+    focusParentTitle: (title) => `Click to center on parent session: ${title}`,
+    jumpParentCanvasTitle: (title, canvasName) =>
+      `Click to switch to "${canvasName}" and focus: ${title}`,
+    archivedParentTitle: (title) => `Parent session "${title}" has been archived`,
+    missingParentTitle: 'Original parent session is no longer available',
+    childSessionsCount: (count) => (count === 1 ? '1 sub-session' : `${count} sub-sessions`),
+    childSessionsTitle: (count) =>
+      count === 1
+        ? '1 sub-session spawned · Click to frame family'
+        : `${count} sub-sessions spawned · Click to frame family`,
   },
   markdown: {
     codeBlockFallbackLang: 'Code',

@@ -163,6 +163,60 @@ export function computeFitToViewViewport(
   return { offsetX, offsetY, scale };
 }
 
+export interface CenterOnBoxOptions extends FitToViewOptions {
+  minComfortScale?: number;
+  maxComfortScale?: number;
+}
+
+/**
+ * Compute a viewport centered smoothly on a single card's outer `RenderedBox` inside the
+ * dock-free safe area, preserving comfortable readability zoom when already near 100%.
+ */
+export function computeCenterOnBoxViewport(
+  box: RenderedBox,
+  containerSize: { width: number; height: number },
+  currentViewport: ViewportState = DEFAULT_VIEWPORT,
+  options: CenterOnBoxOptions = {},
+): ViewportState {
+  const width = Number.isFinite(containerSize.width) && containerSize.width > 0 ? containerSize.width : 1280;
+  const height =
+    Number.isFinite(containerSize.height) && containerSize.height > 0 ? containerSize.height : 800;
+
+  const padding = options.padding ?? DEFAULT_FIT_PADDING_PX;
+  const topInset = options.topInset ?? DEFAULT_FIT_TOP_INSET_PX;
+  const rightInset = options.rightInset ?? 0;
+  const bottomInset = options.bottomInset ?? DEFAULT_FIT_BOTTOM_INSET_PX;
+  const leftInset = options.leftInset ?? 0;
+  const minComfort = options.minComfortScale ?? 0.85;
+  const maxComfort = options.maxComfortScale ?? 1.25;
+
+  const safeWidth = Math.max(120, width - leftInset - rightInset - padding * 2);
+  const safeHeight = Math.max(120, height - topInset - bottomInset - padding * 2);
+  const fitScale = Math.min(
+    safeWidth / Math.max(1, box.width),
+    safeHeight / Math.max(1, box.height),
+  );
+  const desiredScale = clampScale(
+    Number.isFinite(currentViewport.scale) && currentViewport.scale > 0 ? currentViewport.scale : 1,
+    minComfort,
+    maxComfort,
+  );
+  const scale =
+    Math.round(
+      clampScale(Math.min(desiredScale, fitScale), FIT_MIN_SCALE, MAX_SCALE) * 10000,
+    ) / 10000;
+
+  const safeCenterX = leftInset + (width - leftInset - rightInset) / 2;
+  const safeCenterY = topInset + (height - topInset - bottomInset) / 2;
+  const boxCenterX = box.x + box.width / 2;
+  const boxCenterY = box.y + box.height / 2;
+
+  const offsetX = Math.round((safeCenterX - boxCenterX * scale) * 100) / 100;
+  const offsetY = Math.round((safeCenterY - boxCenterY * scale) * 100) / 100;
+
+  return { offsetX, offsetY, scale };
+}
+
 export function snapToGrid(value: number, grid = GRID_SIZE): number {
   const snapped = Math.round(value / grid) * grid;
   return snapped === 0 ? 0 : snapped;

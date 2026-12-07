@@ -1,5 +1,12 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import {
+  collectFamilyRenderedBoxes,
+  countActiveChildSessions,
+  resolveParentCardInfo,
+  type ParentCardResolution,
+} from './canvas-runtime/acpLineage';
+import { computeAcpCardRenderedBox } from './canvas-runtime/cardGeometry';
 import { loadPreviewCanvases } from './canvas-runtime/browserPreview';
 import { isBlockedUiOverlayTarget } from './canvas-runtime/canvasInteraction';
 import {
@@ -12,6 +19,7 @@ import { AcpDrawer } from './components/AcpDrawer';
 import { AcpFocusModal } from './components/AcpFocusModal';
 import { ActionConfirmModal } from './components/ActionConfirmModal';
 import { BottomDock } from './components/BottomDock';
+import { ConfirmModal } from './components/ConfirmModal';
 import { EdgeDrawerResizeHandle } from './components/EdgeDrawerResizeHandle';
 import { FramelessTitleBar } from './components/FramelessTitleBar';
 import { HitlTray } from './components/HitlTray';
@@ -31,8 +39,10 @@ import type {
 import { useAgentSession } from './hooks/useAgentSession';
 import { useAcpSessions } from './hooks/useAcpSessions';
 import { useBusEvents } from './hooks/useBusEvents';
+import type { FocusSelectRequest } from './hooks/useCanvasGestures';
 import { useCanvasState } from './hooks/useCanvasState';
 import { useCardAiActions } from './hooks/useCardAiActions';
+import { useConfirmDialog } from './hooks/useConfirmDialog';
 import { isTauriRuntime, useDesktopSettings } from './hooks/useDesktopSettings';
 import { useEdgeSummon } from './hooks/useEdgeSummon';
 import { useHitlInbox } from './hooks/useHitlInbox';
@@ -62,6 +72,7 @@ export const App: React.FC<AppProps> = ({
   initialFramelessGlass,
 }) => {
   const { toast, detailsExpanded, setDetailsExpanded, showToast, dismissToast } = useToast();
+  const confirmDialog = useConfirmDialog();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('appearance');
   const [developerMode, setDeveloperMode] = useState<boolean>(() => loadDeveloperMode());
@@ -102,6 +113,9 @@ export const App: React.FC<AppProps> = ({
   const onApplyAcpLayoutsRef = useRef<((items: CanvasLayoutItem[], persist: boolean) => void) | null>(
     null,
   );
+  const onCanvasDeletedRef = useRef<((canvasId: string) => void) | null>(null);
+  const focusSelectSeqRef = useRef(0);
+  const [focusSelectRequest, setFocusSelectRequest] = useState<FocusSelectRequest | null>(null);
 
   const desktop = useDesktopSettings({
     initialCanvases,
@@ -126,6 +140,8 @@ export const App: React.FC<AppProps> = ({
     onExecuteAiActionRef,
     acpSessionsRef,
     onApplyAcpLayoutsRef,
+    onCanvasDeletedRef,
+    requestConfirm: confirmDialog.requestConfirm,
     showToast,
   });
 
@@ -197,9 +213,11 @@ export const App: React.FC<AppProps> = ({
     bundles: canvas.bundles,
     agents: agent.agents,
     showToast,
+    onEmitPulseEvents: (events) => emitPulseEventsRef.current(events),
   });
   acpSessionsRef.current = acpSessions.sessions;
   onApplyAcpLayoutsRef.current = acpSessions.updateSessionLayoutsBatch;
+  onCanvasDeletedRef.current = acpSessions.removeSessionsForCanvas;
   deliverPreviewAcpRouteRef.current = async (dispatch) =>
     acpSessions.sendRoutedPrompt(
       dispatch.targetSessionId,
@@ -213,6 +231,66 @@ export const App: React.FC<AppProps> = ({
         ? acpSessions.sessions.find((s) => s.sessionId === acpSessions.focusSessionId) ?? null
         : null,
     [acpSessions.focusSessionId, acpSessions.sessions],
+  );
+
+  const focusAcpParentInfo = useMemo(
+    () =>
+      focusAcpSession
+        ? resolveParentCardInfo(
+            focusAcpSession,
+            acpSessions.sessions,
+            canvas.canvases,
+            desktop.activeCanvasId,
+            desktop.resolvedLocale,
+          )
+        : null,
+    [
+      acpSessions.sessions,
+      canvas.canvases,
+      desktop.activeCanvasId,
+      desktop.resolvedLocale,
+      focusAcpSession,
+    ],
+  );
+
+  const focusAcpChildCount = useMemo(() => {
+    if (!focusAcpSession) return 0;
+    return countActiveChildSessions(acpSessions.sessions).get(focusAcpSession.sessionId) ?? 0;
+  }, [acpSessions.sessions, focusAcpSession]);
+
+  const handleFocusParentAcpSession = useCallback(
+    async (info: ParentCardResolution) => {
+      if (!info.clickable || !info.parentSession) return;
+      const target = info.parentSession;
+      if (acpSessions.focusSessionId) {
+        acpSessions.setFocusSessionId(null);
+      }
+      const targetCanvasId = target.canvasId || 'default';
+      if (targetCanvasId !== desktop.activeCanvasId) {
+        await canvas.handleSwitchCanvas(targetCanvasId);
+      }
+      canvas.handleCenterOnBox(computeAcpCardRenderedBox(target), undefined, targetCanvasId);
+      focusSelectSeqRef.current += 1;
+      setFocusSelectRequest({ cardId: target.sessionId, seq: focusSelectSeqRef.current });
+    },
+    [acpSessions, canvas, desktop.activeCanvasId],
+  );
+
+  const handleFocusAcpFamily = useCallback(
+    (parentSessionId: string) => {
+      const familyBoxes = collectFamilyRenderedBoxes(
+        parentSessionId,
+        acpSessions.sessions,
+        desktop.activeCanvasId,
+        computeAcpCardRenderedBox,
+      );
+      if (familyBoxes.length > 0) {
+        canvas.handleFitBoxesToView(familyBoxes, undefined, desktop.activeCanvasId);
+        focusSelectSeqRef.current += 1;
+        setFocusSelectRequest({ cardId: parentSessionId, seq: focusSelectSeqRef.current });
+      }
+    },
+    [acpSessions.sessions, canvas, desktop.activeCanvasId],
   );
 
   useEffect(() => {
@@ -245,6 +323,7 @@ export const App: React.FC<AppProps> = ({
     loadCanvases: canvas.loadCanvases,
     loadWidgets: canvas.loadWidgets,
     loadAcpSessions: acpSessions.loadSessions,
+    onAcpAutoResumed: acpSessions.notifyAutoResumed,
     applyDetectedAgents: agent.applyDetectedAgents,
     applyHitlSnapshot: hitl.applyHitlSnapshot,
     applyNotificationTrigger: notifications.applyNotificationTrigger,
@@ -480,6 +559,7 @@ export const App: React.FC<AppProps> = ({
       <HybridCanvas
         activeCanvasId={desktop.activeCanvasId}
         activeCanvasName={activeCanvasDisplayName}
+        canvases={canvas.canvases}
         activeEdge={desktop.activeEdge}
         edgeAutoAdapt={edgeSummon.activeEdgeAutoAdapt}
         acpDrawerOpen={agent.acpOpen}
@@ -533,6 +613,9 @@ export const App: React.FC<AppProps> = ({
           acpSessions.updateSessionLayoutsBatch(items, Boolean(opts?.persist))
         }
         onOpenAcpFocus={(sid) => acpSessions.setFocusSessionId(sid)}
+        onFocusParentAcpSession={(info) => void handleFocusParentAcpSession(info)}
+        onFocusAcpFamily={handleFocusAcpFamily}
+        focusSelectRequest={focusSelectRequest}
         onDeleteAcpSession={(sid) => void acpSessions.archiveSessionCard(sid)}
         onSendAcpPrompt={(sid, text) => void acpSessions.sendPrompt(sid, text)}
         onCancelAcpTurn={(sid) => void acpSessions.cancelTurn(sid)}
@@ -664,6 +747,9 @@ export const App: React.FC<AppProps> = ({
         }
         activeCanvasId={desktop.activeCanvasId}
         activeCanvasName={activeCanvasDisplayName}
+        parentInfo={focusAcpParentInfo}
+        childCount={focusAcpChildCount}
+        onFocusParentSession={(info) => void handleFocusParentAcpSession(info)}
         onClose={() => acpSessions.setFocusSessionId(null)}
         onSendPrompt={(sid, text) => void acpSessions.sendPrompt(sid, text)}
         onCancelTurn={(sid) => void acpSessions.cancelTurn(sid)}
@@ -803,6 +889,13 @@ export const App: React.FC<AppProps> = ({
         onSimulatePush={() => void bus.simulatePush()}
         onNotify={(msg) => showToast(msg)}
         onClose={() => setSettingsOpen(false)}
+      />
+
+      <ConfirmModal
+        dialog={confirmDialog.dialog}
+        busy={confirmDialog.busy}
+        onConfirm={confirmDialog.handleConfirm}
+        onCancel={confirmDialog.handleCancel}
       />
         </div>
       </DeveloperModeContext.Provider>

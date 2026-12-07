@@ -795,6 +795,11 @@ describe('L3: ACP Multi-Session Concurrent Cards Browser E2E', () => {
               initialAskActive: string | null;
               planActiveAfterClick: string | null;
               persistedDefaultMode: string | null;
+              initialAutoResumeChecked: boolean | null;
+              initialAutoResumePill: string | null;
+              afterToggleAutoResumeChecked: boolean | null;
+              afterToggleAutoResumePill: string | null;
+              persistedAutoResume: boolean | null;
             }>(`(async () => {
               const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
               document.querySelector('[data-testid="hud-settings-trigger"]').click();
@@ -804,6 +809,16 @@ describe('L3: ACP Multi-Session Concurrent Cards Browser E2E', () => {
 
               const initialAskActive =
                 document.querySelector('[data-testid="default-acp-permission-option-ask"]')?.getAttribute('data-active') ?? null;
+
+              const autoToggle = document.querySelector('[data-testid="auto-resume-acp-toggle"]');
+              const initialAutoResumeChecked = autoToggle ? Boolean(autoToggle.checked) : null;
+              const initialAutoResumePill =
+                document.querySelector('[data-testid="auto-resume-acp-pill"]')?.textContent?.trim() ?? null;
+              autoToggle?.click();
+              await sleep(50);
+              const afterToggleAutoResumeChecked = autoToggle ? Boolean(autoToggle.checked) : null;
+              const afterToggleAutoResumePill =
+                document.querySelector('[data-testid="auto-resume-acp-pill"]')?.textContent?.trim() ?? null;
 
               document.querySelector('[data-testid="default-acp-permission-option-plan"]').click();
               await sleep(60);
@@ -818,18 +833,33 @@ describe('L3: ACP Multi-Session Concurrent Cards Browser E2E', () => {
                 initialAskActive,
                 planActiveAfterClick,
                 persistedDefaultMode: persisted?.defaultAcpPermissionMode ?? null,
+                initialAutoResumeChecked,
+                initialAutoResumePill,
+                afterToggleAutoResumeChecked,
+                afterToggleAutoResumePill,
+                persistedAutoResume:
+                  typeof persisted?.autoResumeAcpSessionsOnRestart === 'boolean'
+                    ? persisted.autoResumeAcpSessionsOnRestart
+                    : null,
               };
             })()`);
 
             expect(settingsFlow.initialAskActive).toBe('true');
             expect(settingsFlow.planActiveAfterClick).toBe('true');
             expect(settingsFlow.persistedDefaultMode).toBe('plan');
+            expect(settingsFlow.initialAutoResumeChecked).toBe(true);
+            expect(settingsFlow.initialAutoResumePill).toMatch(/^(已开启|Enabled)$/);
+            expect(settingsFlow.afterToggleAutoResumeChecked).toBe(false);
+            expect(settingsFlow.afterToggleAutoResumePill).toMatch(/^(已关闭|Disabled)$/);
+            expect(settingsFlow.persistedAutoResume).toBe(false);
 
-            // 2. Reload page, verify Settings -> Agent keeps 'plan', Add Card pre-selects read_only, and AcpDrawer inherits read_only
+            // 2. Reload page, verify Settings -> Agent keeps 'plan' and autoResume=false, then restore autoResume=true
             await page.reload({ waitAfterLoadMs: 600 });
 
             const inheritAndOverride = await page.evalJson<{
               reloadedPlanActive: string | null;
+              reloadedAutoResumeChecked: boolean | null;
+              restoredAutoResumeChecked: boolean | null;
               addPreselectedReadOnly: string | null;
               card1ReadOnlyActive: string | null;
               card2OverrideAutoActive: string | null;
@@ -852,6 +882,11 @@ describe('L3: ACP Multi-Session Concurrent Cards Browser E2E', () => {
               await sleep(60);
               const reloadedPlanActive =
                 document.querySelector('[data-testid="default-acp-permission-option-plan"]')?.getAttribute('data-active') ?? null;
+              const autoToggleReloaded = document.querySelector('[data-testid="auto-resume-acp-toggle"]');
+              const reloadedAutoResumeChecked = autoToggleReloaded ? Boolean(autoToggleReloaded.checked) : null;
+              autoToggleReloaded?.click();
+              await sleep(50);
+              const restoredAutoResumeChecked = autoToggleReloaded ? Boolean(autoToggleReloaded.checked) : null;
               document.querySelector('[data-testid="settings-close-btn"]').click();
               await sleep(50);
 
@@ -910,6 +945,8 @@ describe('L3: ACP Multi-Session Concurrent Cards Browser E2E', () => {
 
               return {
                 reloadedPlanActive,
+                reloadedAutoResumeChecked,
+                restoredAutoResumeChecked,
                 addPreselectedReadOnly,
                 card1ReadOnlyActive,
                 card2OverrideAutoActive,
@@ -922,6 +959,8 @@ describe('L3: ACP Multi-Session Concurrent Cards Browser E2E', () => {
             })()`);
 
             expect(inheritAndOverride.reloadedPlanActive).toBe('true');
+            expect(inheritAndOverride.reloadedAutoResumeChecked).toBe(false);
+            expect(inheritAndOverride.restoredAutoResumeChecked).toBe(true);
             expect(inheritAndOverride.addPreselectedReadOnly).toBe('true');
             expect(inheritAndOverride.card1ReadOnlyActive).toBe('true');
             expect(inheritAndOverride.card2OverrideAutoActive).toBe('true');

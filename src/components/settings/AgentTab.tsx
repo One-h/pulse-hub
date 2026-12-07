@@ -24,6 +24,7 @@ export const AgentTab: React.FC<SettingsTabContext> = ({
   desktopSettings,
   agents,
   agentPref,
+  savingDesktop,
   onUpdateDesktopSettings,
   developerMode,
   onChangeAgentPref,
@@ -44,6 +45,7 @@ export const AgentTab: React.FC<SettingsTabContext> = ({
   const currentDefaultPermission = normalizeDefaultAcpPermissionMode(
     desktopSettings.defaultAcpPermissionMode,
   );
+  const autoResumeEnabled = desktopSettings.autoResumeAcpSessionsOnRestart ?? true;
 
   const handlePickDefaultCwd = async () => {
     if (pickingDir) return;
@@ -288,6 +290,38 @@ export const AgentTab: React.FC<SettingsTabContext> = ({
             style={{ width: 72, flex: '0 0 auto' }}
           />
         </div>
+      </div>
+
+      <div className="settings-section-box" data-testid="auto-resume-acp-setting">
+        <label className="setting-toggle-row" style={{ marginTop: 0 }}>
+          <div className="setting-toggle-copy">
+            <div className="setting-toggle-title">
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <span>{isDevMode ? ag.autoResumeTitleDev : ag.autoResumeTitle}</span>
+                <InfoTip text={isDevMode ? ag.autoResumeDevTip : ag.autoResumeTip} />
+                <span className="theme-active-pill" data-testid="auto-resume-acp-pill">
+                  {autoResumeEnabled ? ag.autoResumeOnPill : ag.autoResumeOffPill}
+                </span>
+              </span>
+            </div>
+            <div className="setting-toggle-desc">{ag.autoResumeDesc}</div>
+          </div>
+          <input
+            type="checkbox"
+            className="setting-switch"
+            data-testid="auto-resume-acp-toggle"
+            aria-label={ag.autoResumeAria}
+            checked={autoResumeEnabled}
+            disabled={savingDesktop}
+            onChange={(e) => {
+              const checked = e.target.checked;
+              void onUpdateDesktopSettings((prev) => ({
+                ...prev,
+                autoResumeAcpSessionsOnRestart: checked,
+              }));
+            }}
+          />
+        </label>
       </div>
 
       <div className="agent-option-list">

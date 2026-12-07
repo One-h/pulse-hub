@@ -496,6 +496,14 @@ export interface LocaleDictionary {
     concurrencyTip: string;
     concurrencyDevTip: string;
     concurrencyInputAria: string;
+    autoResumeTitle: string;
+    autoResumeTitleDev: string;
+    autoResumeOnPill: string;
+    autoResumeOffPill: string;
+    autoResumeDesc: string;
+    autoResumeTip: string;
+    autoResumeDevTip: string;
+    autoResumeAria: string;
     defaultPermissionTitle: string;
     defaultPermissionTitleDev: string;
     defaultPermissionDesc: string;
@@ -685,6 +693,20 @@ export interface LocaleDictionary {
     httpDevTargetMiddle: string;
     httpDevTargetSuffix: string;
     confirmBtn: string;
+  };
+  confirmModal: {
+    closeAria: string;
+    deleting: string;
+    escHint: string;
+    enterHint: string;
+    deleteCanvasTitle: string;
+    deleteCanvasMessage: (name: string) => string;
+    deleteCanvasDetail: string;
+    deleteCanvasConfirmBtn: string;
+    deleteWidgetTitle: string;
+    deleteWidgetMessage: (name: string) => string;
+    deleteWidgetDetail: string;
+    deleteWidgetConfirmBtn: string;
   };
   acpDrawer: {
     connectErrorSummary: (agentLabel: string) => string;
@@ -907,6 +929,7 @@ export interface LocaleDictionary {
     edgeSummonFailed: string;
     edgeResizeFailed: string;
     acpSessionsLoadFailed: string;
+    acpSessionsAutoResumed: (count: number) => string;
     acpSessionCreated: (engineLabel: string, dirName: string) => string;
     acpSessionCreateFailed: string;
     acpCancelFailed: string;
@@ -1040,7 +1063,19 @@ export interface LocaleDictionary {
     dispatchedBySession: (source: string) => string;
     dispatchedByLabel: (source: string) => string;
     dispatchedExternally: string;
+    resumedOnRestartSource: string;
     spawnedBySession: (source: string) => string;
+    parentFromLabel: (title: string) => string;
+    parentFromCrossCanvas: (title: string, canvasName: string) => string;
+    parentFromArchived: (title: string) => string;
+    parentFromMissing: (title: string) => string;
+    parentUnknownTitle: string;
+    focusParentTitle: (title: string) => string;
+    jumpParentCanvasTitle: (title: string, canvasName: string) => string;
+    archivedParentTitle: (title: string) => string;
+    missingParentTitle: string;
+    childSessionsCount: (count: number) => string;
+    childSessionsTitle: (count: number) => string;
   };
   markdown: {
     codeBlockFallbackLang: string;
