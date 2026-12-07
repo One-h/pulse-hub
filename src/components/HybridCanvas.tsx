@@ -710,7 +710,6 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
       data-canvas-mode={effectiveMode}
       data-edge-adapted={isEdgeAdapted ? 'true' : 'false'}
       data-edge-right-reserve={isEdgeAdapted ? edgeRightReservedWidth : 0}
-      onWheel={gestures.handleWheel}
       onPointerDown={gestures.handleRootPointerDown}
       onLostPointerCapture={gestures.handleLostPointerCapture}
     >
