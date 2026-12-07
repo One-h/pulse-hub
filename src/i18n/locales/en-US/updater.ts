@@ -33,7 +33,7 @@ export const enUSUpdater: UpdaterLocaleMessages = {
     hideWhileDownloadingBtn: 'Hide',
 
     manualDownloadNotice:
-      'One-click install is not enabled for this build. Download the installer from GitHub to update.',
+      'One-click install is unavailable for this release. Download the latest installer from GitHub.',
     updateNowBtn: 'Update Now',
     downloadOnGithubBtn: 'Download on GitHub',
     remindLaterBtn: 'Remind Later',
@@ -62,7 +62,9 @@ export const enUSUpdater: UpdaterLocaleMessages = {
     devEndpointLabel: 'Update endpoint',
     devSignatureStatusLabel: 'Signature verification',
     devSignatureConfigured: 'Signed in-app install enabled',
-    devSignatureFallback: 'No signing key configured (check-only fallback)',
+    devSignatureFallback: 'No signing key configured (GitHub Releases read-only check)',
+    devSignatureReleaseFallback:
+      'Signing key configured (release manifest unavailable; read-only fallback)',
 
     settingsSectionTitle: 'Version & Updates',
     settingsCurrentVersion: (version) => `Current version v${version}`,

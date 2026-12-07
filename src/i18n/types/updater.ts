@@ -55,6 +55,7 @@ export interface UpdaterLocaleMessages {
     devSignatureStatusLabel: string;
     devSignatureConfigured: string;
     devSignatureFallback: string;
+    devSignatureReleaseFallback: string;
 
     settingsSectionTitle: string;
     settingsCurrentVersion: (version: string) => string;
