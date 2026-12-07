@@ -1,5 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  countActiveChildSessions,
+  deriveAcpLineageGraph,
+  resolveHighlightedLineage,
+  resolveParentCardInfo,
+  type ParentCardResolution,
+} from '../canvas-runtime/acpLineage';
+import {
   acpRecordToCanvasLayoutItem,
   createInitialAcpRuntimeState,
   type AcpSessionRuntimeState,
@@ -24,11 +31,12 @@ import type {
   AcpSessionCardRecord,
   ActionExecutionOutcome,
   ActionSpec,
+  CanvasInfo,
   CanvasLayoutItem,
   EdgeDirection,
   WidgetBundleDto,
 } from '../generated/protocol';
-import { useCanvasGestures } from '../hooks/useCanvasGestures';
+import { useCanvasGestures, type FocusSelectRequest } from '../hooks/useCanvasGestures';
 import type { ActionAdoptSignal, CardAiRunState } from '../hooks/useCardAiActions';
 import { useEdgeAdaptedCanvas } from '../hooks/useEdgeAdaptedCanvas';
 import { useI18n } from '../i18n';
@@ -55,10 +63,12 @@ const EMPTY_CONFIGS: Record<string, Record<string, unknown>> = {};
 const EMPTY_SECRET_KEYS = new Set<string>();
 const EMPTY_ACP_SESSIONS: AcpSessionCardRecord[] = [];
 const EMPTY_ACP_RUNTIMES: Record<string, AcpSessionRuntimeState> = {};
+const EMPTY_CANVASES: CanvasInfo[] = [];
 
 interface HybridCanvasProps {
   activeCanvasId: string;
   activeCanvasName?: string;
+  canvases?: readonly CanvasInfo[];
   activeEdge?: EdgeDirection | null;
   edgeAutoAdapt?: boolean;
   acpDrawerOpen?: boolean;
@@ -112,6 +122,9 @@ interface HybridCanvasProps {
   onAcpLayoutChange?: (item: CanvasLayoutItem, options?: { persist?: boolean }) => void;
   onAcpBatchLayoutChange?: (items: CanvasLayoutItem[], options?: { persist?: boolean }) => void;
   onOpenAcpFocus?: (sessionId: string) => void;
+  onFocusParentAcpSession?: (parentInfo: ParentCardResolution) => void;
+  onFocusAcpFamily?: (sessionId: string) => void;
+  focusSelectRequest?: FocusSelectRequest | null;
   onDeleteAcpSession?: (sessionId: string) => void | Promise<void>;
   onSendAcpPrompt?: (sessionId: string, text: string) => void | Promise<void>;
   onCancelAcpTurn?: (sessionId: string) => void | Promise<void>;
@@ -133,6 +146,7 @@ interface HybridCanvasProps {
 export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   activeCanvasId,
   activeCanvasName,
+  canvases = EMPTY_CANVASES,
   activeEdge = null,
   edgeAutoAdapt = false,
   acpDrawerOpen = false,
@@ -182,6 +196,9 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
   onAcpLayoutChange,
   onAcpBatchLayoutChange,
   onOpenAcpFocus,
+  onFocusParentAcpSession,
+  onFocusAcpFamily,
+  focusSelectRequest = null,
   onDeleteAcpSession,
   onSendAcpPrompt,
   onCancelAcpTurn,
@@ -197,10 +214,16 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
       ? { width: window.innerWidth, height: window.innerHeight }
       : { width: 1280, height: 800 },
   );
+  const { resolvedLocale } = useI18n();
   const [safePinnedInsets, setSafePinnedInsets] = useState<PinnedSafeInsets>(PINNED_SAFE_INSETS);
   const [arrivingWidgets, setArrivingWidgets] = useState<ReadonlyMap<string, string>>(
     () => new Map(),
   );
+  const [hoveredCardId, setHoveredCardId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setHoveredCardId(null);
+  }, [activeCanvasId]);
 
   const rootRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -370,6 +393,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
     marqueeMode,
     spaceHeld,
     windowHidden,
+    focusSelectRequest,
     onViewportChange,
     onChangeMarqueeMode,
     onSpaceHeldChange,
@@ -386,9 +410,62 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
     }
   }, []);
 
-  const handleHoverWidget = useCallback((widgetId: string | null) => {
-    pulseOverlayRef.current?.setHoveredWidgetId(widgetId);
-  }, []);
+  const acpLineageGraph = useMemo(
+    () => deriveAcpLineageGraph(visibleAcpSessions, activeCanvasId),
+    [visibleAcpSessions, activeCanvasId],
+  );
+
+  const childCountByParentId = useMemo(
+    () => countActiveChildSessions(acpSessions),
+    [acpSessions],
+  );
+
+  const parentInfoBySessionId = useMemo(() => {
+    const map = new Map<string, ParentCardResolution>();
+    for (const session of visibleAcpSessions) {
+      const info = resolveParentCardInfo(
+        session,
+        acpSessions,
+        canvases,
+        activeCanvasId,
+        resolvedLocale,
+      );
+      if (info) {
+        map.set(session.sessionId, info);
+      }
+    }
+    return map;
+  }, [acpSessions, activeCanvasId, canvases, resolvedLocale, visibleAcpSessions]);
+
+  const highlightedLineageSessionIds = useMemo(() => {
+    const focusIds: string[] = [];
+    if (hoveredCardId) {
+      focusIds.push(hoveredCardId);
+    }
+    for (const selectedId of gestures.selectedIds) {
+      if (selectedId !== hoveredCardId) {
+        focusIds.push(selectedId);
+      }
+    }
+    return resolveHighlightedLineage(acpLineageGraph, focusIds).highlightedSessionIds;
+  }, [acpLineageGraph, gestures.selectedIds, hoveredCardId]);
+
+  const handleHoverWidget = useCallback(
+    (widgetId: string | null, leftId?: string) => {
+      pulseOverlayRef.current?.setHoveredWidgetId(widgetId);
+      setHoveredCardId((prev) => {
+        if (widgetId === null) {
+          if (leftId && prev !== leftId) return prev;
+          return null;
+        }
+        if (!acpLineageGraph.familyMembersBySessionId.has(widgetId)) {
+          return prev === null ? prev : null;
+        }
+        return widgetId;
+      });
+    },
+    [acpLineageGraph],
+  );
 
   const resolveCardOuterSize = useCallback(
     (cardId: string, w: number, h: number, hasActions: boolean) => {
@@ -595,10 +672,16 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
       activeCanvasName={activeCanvasName}
       windowHidden={windowHidden}
       isSelected={gestures.selectedIds.has(session.sessionId)}
+      isLineageHighlighted={highlightedLineageSessionIds.has(session.sessionId)}
+      parentInfo={parentInfoBySessionId.get(session.sessionId) ?? null}
+      childCount={childCountByParentId.get(session.sessionId) ?? 0}
       arrivingColor={pulseTopologyEnabled ? arrivingWidgets.get(session.sessionId) : undefined}
       dragPreview={gestures.dragPreview}
       resizingPreview={gestures.resizingPreview}
       cardRefCallback={registerFrameRef}
+      onHoverCard={handleHoverWidget}
+      onFocusParentSession={onFocusParentAcpSession}
+      onFocusFamily={onFocusAcpFamily}
       onShiftSelectPointerDown={gestures.handleCardShiftSelectPointerDown}
       onDragStart={gestures.handleCardDragStart}
       onResizeStart={(rec, e) => gestures.handleCardResizeStart(acpRecordToCanvasLayoutItem(rec), e)}
@@ -639,7 +722,9 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
         bundles={bundles}
         visibleBundles={visibleBundles}
         visibleAcpSessions={visibleAcpSessions}
+        selectedCardIds={gestures.selectedIds}
         viewport={viewport}
+        viewportAnimating={viewportAnimating}
         viewportSize={viewportSize}
         pinnedSafeInsets={safePinnedInsets}
         tokens={tokens}

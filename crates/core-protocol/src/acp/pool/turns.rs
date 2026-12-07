@@ -61,6 +61,9 @@ impl AcpSessionPool {
 
         let prompt_id = format!("prompt-{}", &Uuid::new_v4().simple().to_string()[..12]);
         let (engine, _, _) = session.snapshot_meta();
+        let dispatch_bus_info = source
+            .as_ref()
+            .map(|src| (src.kind.clone(), src.session_id.clone()));
         let mut ts = session.turn_state.lock().await;
         if session.destroyed.load(Ordering::SeqCst) {
             return Err(AcpError::SessionNotFound(session_id.to_string()));
@@ -85,6 +88,15 @@ impl AcpSessionPool {
                     queued_prompts: snapshot,
                 },
             );
+            if let Some((action, src_sid)) = dispatch_bus_info {
+                let canvas_id = session.snapshot_canvas_id();
+                self.publish_dispatch_bus_event(
+                    &canvas_id,
+                    &session.session_id,
+                    &action,
+                    src_sid.as_deref(),
+                );
+            }
             return Ok(AcpSendOutcome {
                 ok: true,
                 session_id: session.session_id.clone(),
@@ -113,6 +125,15 @@ impl AcpSessionPool {
             None,
             true,
         );
+        if let Some((action, src_sid)) = dispatch_bus_info {
+            let canvas_id = session.snapshot_canvas_id();
+            self.publish_dispatch_bus_event(
+                &canvas_id,
+                &session.session_id,
+                &action,
+                src_sid.as_deref(),
+            );
+        }
 
         let pool = self.clone();
         let sess_clone = session.clone();

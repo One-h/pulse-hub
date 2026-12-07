@@ -15,7 +15,7 @@ impl McpServer {
     pub(super) fn acp_spawn_tool_definition() -> Value {
         json!({
             "name": "acp_spawn",
-            "description": "Spawn a new ACP session card on the target canvas (defaults to active canvas), automatically finding a non-overlapping slot using card outer renderedBox geometry. Protected by maxConcurrentAcpSessions guardrail (returns CONCURRENCY_LIMIT_REACHED when active running sessions reach limit). Returns { sessionId, canvasId, status, layout }.",
+            "description": "Spawn a new ACP session card on the target canvas (defaults to active canvas), automatically finding a non-overlapping slot using card outer renderedBox geometry (and placing child cards adjacent to their parent card when parentSessionId is on the same canvas). Protected by maxConcurrentAcpSessions guardrail (returns CONCURRENCY_LIMIT_REACHED when active running sessions reach limit). Returns { sessionId, canvasId, status, layout }.",
             "inputSchema": {
                 "type": "object",
                 "required": ["title", "cwd"],
@@ -28,7 +28,7 @@ impl McpServer {
                     "systemPrompt": { "type": "string", "description": "Optional persistent system prompt merged with platform default context on the first turn (and after session reset/reopen)" },
                     "permissionMode": { "type": "string", "enum": ["ask", "auto_allow", "plan"], "description": "Optional permission mode ('ask' | 'auto_allow' | 'plan'); defaults to DesktopSettings.defaultAcpPermissionMode when omitted" },
                     "model": { "type": "string", "description": "Optional model identifier" },
-                    "parentSessionId": { "type": "string", "description": "Optional parent/caller session ID for timeline dispatch attribution" }
+                    "parentSessionId": { "type": "string", "description": "Optional parent/caller session ID for timeline dispatch attribution, visual lineage connection, and parent-adjacent card placement" }
                 }
             }
         })

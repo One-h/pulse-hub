@@ -19,8 +19,8 @@ pub use layout::{
     compute_acp_card_chrome, compute_acp_card_rendered_box, compute_auto_layout,
     compute_auto_layout_for_canvas, compute_auto_layout_for_layouts, compute_card_chrome,
     compute_rendered_box, compute_rendered_layout_entry, find_non_overlapping_card_slot,
-    AutoLayoutOutcome, AutoLayoutStrategy, CanvasGeometry, CardChromeMetrics, RenderedBox,
-    RenderedLayoutEntry,
+    find_non_overlapping_child_card_slot, AutoLayoutOutcome, AutoLayoutStrategy, CanvasGeometry,
+    CardChromeMetrics, ChildSlotParentAnchor, RenderedBox, RenderedLayoutEntry,
 };
 pub use mcp::{
     build_mcp_router, ContextEvaluator, JsonRpcRequest, JsonRpcResponse, McpError, McpServer,

@@ -1328,6 +1328,287 @@ async fn mcp_acp_spawn_inherits_global_default_permission_mode_and_allows_explic
 }
 
 #[tokio::test]
+async fn mcp_acp_spawn_places_children_adjacent_to_parent_and_emits_dispatch_pulses() {
+    use std::time::Duration;
+    use widget_pkg::{ActionSpec, CanvasLayoutItem, WidgetSize};
+
+    let (mcp, bus) = test_mcp_server();
+    let mut rx = bus.subscribe();
+    let tmp_dir =
+        std::env::temp_dir().join(format!("pulse-hub-test-acp-lineage-{}", EventBus::now_ms()));
+    std::fs::create_dir_all(&tmp_dir).expect("mkdir");
+    let cwd_str = tmp_dir.to_string_lossy().to_string();
+
+    // Create parent card at (60, 80) -> outer renderedBox (60, 80, 362x312)
+    let parent_resp = mcp
+        .handle_rpc(JsonRpcRequest {
+            jsonrpc: "2.0".into(),
+            id: Some(json!(101)),
+            method: "tools/call".into(),
+            params: json!({
+                "name": "acp_spawn",
+                "arguments": {
+                    "title": "Coordinator",
+                    "engine": "claude",
+                    "cwd": cwd_str
+                }
+            }),
+        })
+        .await;
+    assert!(parent_resp.error.is_none());
+    let parent_out = &parent_resp.result.expect("parent res")["structuredContent"];
+    let parent_id = parent_out["sessionId"].as_str().expect("pid").to_string();
+    assert_eq!(parent_out["layout"]["x"], 60.0);
+    assert_eq!(parent_out["layout"]["y"], 80.0);
+
+    // Move parent to custom coordinates (120, 140) to prove children anchor to parent's real position
+    bus.store()
+        .update_acp_session_layout(
+            &CanvasLayoutItem {
+                canvas_id: DEFAULT_CANVAS_ID.into(),
+                widget_id: parent_id.clone(),
+                x: 120.0,
+                y: 140.0,
+                w: 360,
+                h: 280,
+                visible: true,
+                z_index: 1,
+                pinned: false,
+            },
+            EventBus::now_ms(),
+        )
+        .expect("move parent");
+
+    // Child 1 -> right of parent: 120 + 362 + 24 = 506 -> snapped 520, y = 140
+    let c1_resp = mcp
+        .handle_rpc(JsonRpcRequest {
+            jsonrpc: "2.0".into(),
+            id: Some(json!(102)),
+            method: "tools/call".into(),
+            params: json!({
+                "name": "acp_spawn",
+                "arguments": {
+                    "title": "Worker 1",
+                    "engine": "codex",
+                    "cwd": cwd_str,
+                    "parentSessionId": parent_id
+                }
+            }),
+        })
+        .await;
+    assert!(c1_resp.error.is_none());
+    let c1_out = &c1_resp.result.expect("c1 res")["structuredContent"];
+    let c1_id = c1_out["sessionId"].as_str().expect("c1 id").to_string();
+    assert_eq!(c1_out["layout"]["x"], 520.0);
+    assert_eq!(c1_out["layout"]["y"], 140.0);
+
+    // Child 2 -> stacks below Child 1 along right column: 140 + 312 + 24 = 476 -> snapped 480
+    let c2_resp = mcp
+        .handle_rpc(JsonRpcRequest {
+            jsonrpc: "2.0".into(),
+            id: Some(json!(103)),
+            method: "tools/call".into(),
+            params: json!({
+                "name": "acp_spawn",
+                "arguments": {
+                    "title": "Worker 2",
+                    "engine": "codex",
+                    "cwd": cwd_str,
+                    "parentSessionId": parent_id
+                }
+            }),
+        })
+        .await;
+    assert!(c2_resp.error.is_none());
+    let c2_out = &c2_resp.result.expect("c2 res")["structuredContent"];
+    assert_eq!(c2_out["layout"]["x"], 520.0);
+    assert_eq!(c2_out["layout"]["y"], 480.0);
+
+    // Verify hub.acp.dispatched event was emitted on acp_spawn with parentSessionId
+    let mut saw_spawn_dispatch = false;
+    while let Ok(Ok(evt)) = tokio::time::timeout(Duration::from_millis(80), rx.recv()).await {
+        if evt.topic == "hub.acp.dispatched"
+            && evt.payload["action"] == "acp_spawn"
+            && evt.payload["sourceSessionId"] == parent_id
+            && evt.payload["targetSessionId"] == c1_id
+        {
+            saw_spawn_dispatch = true;
+            break;
+        }
+    }
+    assert!(
+        saw_spawn_dispatch,
+        "expected hub.acp.dispatched on acp_spawn with parentSessionId"
+    );
+
+    // Test acp_send emits hub.acp.dispatched from parent -> child
+    let pool_cfg_resp = mcp
+        .handle_rpc(JsonRpcRequest {
+            jsonrpc: "2.0".into(),
+            id: Some(json!(104)),
+            method: "tools/call".into(),
+            params: json!({
+                "name": "acp_send",
+                "arguments": {
+                    "sessionId": c1_id,
+                    "prompt": "Run checks",
+                    "source": parent_id
+                }
+            }),
+        })
+        .await;
+    assert!(pool_cfg_resp.error.is_none());
+
+    let mut saw_send_dispatch = false;
+    while let Ok(Ok(evt)) = tokio::time::timeout(Duration::from_millis(80), rx.recv()).await {
+        if evt.topic == "hub.acp.dispatched"
+            && evt.payload["action"] == "acp_send"
+            && evt.payload["sourceSessionId"] == parent_id
+            && evt.payload["targetSessionId"] == c1_id
+        {
+            saw_send_dispatch = true;
+            break;
+        }
+    }
+    assert!(
+        saw_send_dispatch,
+        "expected hub.acp.dispatched on acp_send with source"
+    );
+
+    // Test right-blocked fallback on a separate canvas with an unrelated widget occupying parent's right slot
+    bus.store()
+        .create_canvas("ops", "Ops")
+        .expect("create ops canvas");
+    let ops_parent_resp = mcp
+        .handle_rpc(JsonRpcRequest {
+            jsonrpc: "2.0".into(),
+            id: Some(json!(105)),
+            method: "tools/call".into(),
+            params: json!({
+                "name": "acp_spawn",
+                "arguments": {
+                    "canvasId": "ops",
+                    "title": "Ops Lead",
+                    "engine": "claude",
+                    "cwd": cwd_str
+                }
+            }),
+        })
+        .await;
+    assert!(ops_parent_resp.error.is_none());
+    let ops_parent_id = ops_parent_resp.result.expect("ops parent")["structuredContent"]
+        ["sessionId"]
+        .as_str()
+        .expect("ops pid")
+        .to_string();
+
+    // Place a widget with actions right beside ops_parent at (460, 80)
+    let mut blocker_widget = make_context_test_widget(
+        "ops-blocker",
+        "Blocker",
+        RendererKind::Schema,
+        vec![],
+        json!({}),
+        None,
+        true,
+    );
+    blocker_widget.manifest.default_size = WidgetSize { w: 320, h: 180 };
+    blocker_widget
+        .manifest
+        .permissions
+        .network
+        .push("127.0.0.1:4820".into());
+    blocker_widget.manifest.actions.push(ActionSpec {
+        id: "ping".into(),
+        label: "Ping".into(),
+        action_type: "http_webhook".into(),
+        url: "http://127.0.0.1:4820/api/v1/health".into(),
+        method: "GET".into(),
+        ..ActionSpec::default()
+    });
+    bus.store()
+        .upsert_widget(&blocker_widget, 100)
+        .expect("upsert widget");
+    bus.store()
+        .upsert_layout(&CanvasLayoutItem {
+            canvas_id: "ops".into(),
+            widget_id: "ops-blocker".into(),
+            x: 460.0,
+            y: 80.0,
+            w: 320,
+            h: 180,
+            visible: true,
+            z_index: 1,
+            pinned: false,
+        })
+        .expect("upsert blocker layout");
+
+    // Spawn child on ops canvas -> right slot is blocked by ops-blocker -> falls back directly below parent (60, 420)
+    let ops_child_resp = mcp
+        .handle_rpc(JsonRpcRequest {
+            jsonrpc: "2.0".into(),
+            id: Some(json!(106)),
+            method: "tools/call".into(),
+            params: json!({
+                "name": "acp_spawn",
+                "arguments": {
+                    "canvasId": "ops",
+                    "title": "Ops Worker",
+                    "engine": "codex",
+                    "cwd": cwd_str,
+                    "parentSessionId": ops_parent_id
+                }
+            }),
+        })
+        .await;
+    assert!(ops_child_resp.error.is_none());
+    let ops_child_out = &ops_child_resp.result.expect("ops child")["structuredContent"];
+    assert_eq!(ops_child_out["layout"]["x"], 60.0);
+    assert_eq!(ops_child_out["layout"]["y"], 420.0);
+
+    // Cross-canvas parent falls back to standard non-overlapping slot on target canvas (does not use default canvas parent coords)
+    let cross_resp = mcp
+        .handle_rpc(JsonRpcRequest {
+            jsonrpc: "2.0".into(),
+            id: Some(json!(107)),
+            method: "tools/call".into(),
+            params: json!({
+                "name": "acp_spawn",
+                "arguments": {
+                    "canvasId": "ops",
+                    "title": "Cross Worker",
+                    "engine": "codex",
+                    "cwd": cwd_str,
+                    "parentSessionId": parent_id
+                }
+            }),
+        })
+        .await;
+    assert!(cross_resp.error.is_none());
+    let cross_box =
+        &cross_resp.result.expect("cross")["structuredContent"]["layout"]["renderedBox"];
+    let cx = cross_box["x"].as_f64().expect("cx");
+    let cy = cross_box["y"].as_f64().expect("cy");
+    let cw = cross_box["width"].as_f64().expect("cw");
+    let ch = cross_box["height"].as_f64().expect("ch");
+    // Must not overlap ops-blocker (460, 80, 322x252), ops_parent (60, 80, 362x312), or ops_child (60, 420, 362x312)
+    for (ox, oy, ow, oh) in [
+        (60.0_f64, 80.0_f64, 362.0_f64, 312.0_f64),
+        (460.0_f64, 80.0_f64, 322.0_f64, 252.0_f64),
+        (60.0_f64, 420.0_f64, 362.0_f64, 312.0_f64),
+    ] {
+        let overlap_x = cx < ox + ow && cx + cw > ox;
+        let overlap_y = cy < oy + oh && cy + ch > oy;
+        assert!(
+            !(overlap_x && overlap_y),
+            "cross child overlapped existing card"
+        );
+    }
+
+    let _ = std::fs::remove_dir_all(&tmp_dir);
+}
+
+#[tokio::test]
 async fn mcp_acp_list_hides_persisted_empty_drawer_without_live_cache() {
     let store = StateStore::open_in_memory().expect("store");
     let resolver = Arc::new(EncryptedSqliteSecretResolver::new(store.clone(), [9u8; 32]));

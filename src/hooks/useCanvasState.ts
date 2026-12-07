@@ -48,6 +48,7 @@ import {
   resolveWidgetConfig,
 } from '../canvas-runtime/configSchema';
 import {
+  computeCenterOnBoxViewport,
   computeFitToViewViewport,
   DEFAULT_FIT_BOTTOM_INSET_PX,
   DEFAULT_FIT_TOP_INSET_PX,
@@ -312,26 +313,13 @@ export function useCanvasState({
     persistViewportForCanvas(desktopSettingsRef.current.activeCanvasId, zero, true);
   }, [desktopSettingsRef, persistViewportForCanvas, triggerViewportAnimation]);
 
-  const handleFitToView = useCallback(
+  const measureViewportSafeMetrics = useCallback(
     (container?: {
       width?: number;
       height?: number;
       topInset?: number;
       bottomInset?: number;
     }) => {
-      const cid = desktopSettingsRef.current.activeCanvasId;
-      const boxes: RenderedBox[] = [];
-      for (const b of bundlesRef.current) {
-        if (b.layout && isLayoutVisibleOnCanvas(b.layout, cid) && !b.layout.pinned) {
-          boxes.push(computeRenderedBox(b.layout, b.package));
-        }
-      }
-      for (const session of acpSessionsRef?.current ?? []) {
-        if (isEligibleAcpAutoLayoutCard(session, cid)) {
-          boxes.push(computeAcpCardRenderedBox(session));
-        }
-      }
-
       const rootRect =
         typeof document !== 'undefined'
           ? document.querySelector('.hybrid-canvas-root')?.getBoundingClientRect()
@@ -370,25 +358,101 @@ export function useCanvasState({
           }
         }
       }
+      return { width: measuredW, height: measuredH, topInset, bottomInset };
+    },
+    [],
+  );
 
-      const next =
-        computeFitToViewViewport(
-          boxes,
-          { width: measuredW, height: measuredH },
-          { topInset, bottomInset },
-        ) ?? { ...DEFAULT_VIEWPORT };
-
+  const applyAnimatedViewport = useCallback(
+    (next: ViewportState, canvasId?: string) => {
+      const cid = canvasId ?? desktopSettingsRef.current.activeCanvasId;
       triggerViewportAnimation();
       viewportRef.current = next;
       setViewportState(next);
       persistViewportForCanvas(cid, next, true);
     },
-    [
-      acpSessionsRef,
-      desktopSettingsRef,
-      persistViewportForCanvas,
-      triggerViewportAnimation,
-    ],
+    [desktopSettingsRef, persistViewportForCanvas, triggerViewportAnimation],
+  );
+
+  const handleFitToView = useCallback(
+    (container?: {
+      width?: number;
+      height?: number;
+      topInset?: number;
+      bottomInset?: number;
+    }) => {
+      const cid = desktopSettingsRef.current.activeCanvasId;
+      const boxes: RenderedBox[] = [];
+      for (const b of bundlesRef.current) {
+        if (b.layout && isLayoutVisibleOnCanvas(b.layout, cid) && !b.layout.pinned) {
+          boxes.push(computeRenderedBox(b.layout, b.package));
+        }
+      }
+      for (const session of acpSessionsRef?.current ?? []) {
+        if (isEligibleAcpAutoLayoutCard(session, cid)) {
+          boxes.push(computeAcpCardRenderedBox(session));
+        }
+      }
+
+      const { width, height, topInset, bottomInset } = measureViewportSafeMetrics(container);
+      const next =
+        computeFitToViewViewport(boxes, { width, height }, { topInset, bottomInset }) ?? {
+          ...DEFAULT_VIEWPORT,
+        };
+      applyAnimatedViewport(next, cid);
+    },
+    [acpSessionsRef, applyAnimatedViewport, desktopSettingsRef, measureViewportSafeMetrics],
+  );
+
+  const handleCenterOnBox = useCallback(
+    (
+      box: RenderedBox,
+      container?: {
+        width?: number;
+        height?: number;
+        topInset?: number;
+        bottomInset?: number;
+      },
+      canvasId?: string,
+    ) => {
+      const cid = canvasId ?? desktopSettingsRef.current.activeCanvasId;
+      const { width, height, topInset, bottomInset } = measureViewportSafeMetrics(container);
+      const baseViewport =
+        viewportsByCanvasRef.current[cid] ?? viewportRef.current ?? DEFAULT_VIEWPORT;
+      const next = computeCenterOnBoxViewport(
+        box,
+        { width, height },
+        baseViewport,
+        { topInset, bottomInset },
+      );
+      applyAnimatedViewport(next, cid);
+    },
+    [applyAnimatedViewport, desktopSettingsRef, measureViewportSafeMetrics],
+  );
+
+  const handleFitBoxesToView = useCallback(
+    (
+      boxes: readonly RenderedBox[],
+      container?: {
+        width?: number;
+        height?: number;
+        topInset?: number;
+        bottomInset?: number;
+      },
+      canvasId?: string,
+    ) => {
+      if (boxes.length === 0) return;
+      const cid = canvasId ?? desktopSettingsRef.current.activeCanvasId;
+      const { width, height, topInset, bottomInset } = measureViewportSafeMetrics(container);
+      const next =
+        computeFitToViewViewport([...boxes], { width, height }, { topInset, bottomInset }) ??
+        computeCenterOnBoxViewport(boxes[0], { width, height }, viewportRef.current, {
+          topInset,
+          bottomInset,
+        });
+      applyAnimatedViewport(next, cid);
+    },
+    [applyAnimatedViewport, desktopSettingsRef, measureViewportSafeMetrics],
   );
   const [marqueeMode, setMarqueeMode] = useState(false);
   const [spaceHeld, setSpaceHeld] = useState(false);
@@ -1523,6 +1587,8 @@ export function useCanvasState({
     hydrateCanvasViewports,
     handleResetViewport,
     handleFitToView,
+    handleCenterOnBox,
+    handleFitBoxesToView,
     handleEdgeAdaptViewportSync,
     marqueeMode,
     setMarqueeMode,
