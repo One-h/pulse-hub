@@ -299,6 +299,27 @@ impl StateStore {
         Ok(affected > 0)
     }
 
+    pub fn update_acp_session_canvas(
+        &self,
+        session_id: &str,
+        canvas_id: &str,
+        updated_at: i64,
+    ) -> Result<bool, BusError> {
+        let clean = canvas_id.trim();
+        if clean.is_empty() {
+            return Ok(false);
+        }
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let affected = conn.execute(
+            "UPDATE acp_sessions
+             SET canvas_id = ?1,
+                 updated_at = MAX(updated_at, ?2)
+             WHERE session_id = ?3",
+            params![clean, updated_at, session_id],
+        )?;
+        Ok(affected > 0)
+    }
+
     pub fn upsert_acp_timeline_entry(
         &self,
         session_id: &str,

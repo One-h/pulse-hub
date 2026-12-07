@@ -193,6 +193,7 @@ export const App: React.FC<AppProps> = ({
     activeCanvasId: desktop.activeCanvasId,
     activeCanvasName: activeCanvasDisplayName,
     defaultPermissionMode: desktop.desktopSettings.defaultAcpPermissionMode,
+    defaultEngine: agent.agentPref.selectedId,
     bundles: canvas.bundles,
     agents: agent.agents,
     showToast,
@@ -693,13 +694,32 @@ export const App: React.FC<AppProps> = ({
         agents={agent.agents}
         agentPref={agent.agentPref}
         defaultPermissionMode={desktop.desktopSettings.defaultAcpPermissionMode}
-        sessionResetSeq={agent.drawerSessionSeq}
+        drawerSession={acpSessions.drawerSession}
+        drawerRuntime={acpSessions.drawerRuntime}
+        defaultCwd={acpSessions.defaultCwd}
+        recentCwds={acpSessions.recentCwds}
         targetWidget={agent.targetWidget}
         activeCanvasId={desktop.activeCanvasId}
         activeCanvasName={activeCanvasDisplayName}
         acpSessions={acpSessions.sessions}
         onClearTarget={() => agent.setTargetWidget(null)}
-        onChangeAgentPref={agent.handleUpdateAgentPref}
+        onChangeAgentPref={(next) => {
+          agent.handleUpdateAgentPref(next);
+          if (next.selectedId && next.selectedId !== agent.agentPref.selectedId) {
+            void acpSessions.updateSessionConfig('acp-drawer', { engine: next.selectedId });
+          }
+        }}
+        onSendPrompt={acpSessions.sendPrompt}
+        onCancelTurn={acpSessions.cancelTurn}
+        onRespondPermission={acpSessions.respondPermission}
+        onChangeModel={acpSessions.setSessionModel}
+        onChangePermissionMode={acpSessions.setSessionPermissionMode}
+        onUpdateConfig={acpSessions.updateSessionConfig}
+        onPickDirectory={acpSessions.pickDirectory}
+        onRemoveRecentCwd={acpSessions.removeRecentCwd}
+        onRunQueuedPrompt={acpSessions.runQueuedPrompt}
+        onRemoveQueuedPrompt={acpSessions.removeQueuedPrompt}
+        onResetSession={acpSessions.resetSession}
         onOpenSettings={() => openSettingsAt('agent')}
         onClose={() => {
           agent.setAcpOpen(false);
@@ -763,7 +783,12 @@ export const App: React.FC<AppProps> = ({
             void invoke('toggle_window_visibility');
           }
         }}
-        onChangeAgentPref={agent.handleUpdateAgentPref}
+        onChangeAgentPref={(next) => {
+          agent.handleUpdateAgentPref(next);
+          if (next.selectedId && next.selectedId !== agent.agentPref.selectedId) {
+            void acpSessions.updateSessionConfig('acp-drawer', { engine: next.selectedId });
+          }
+        }}
         onDisconnectAgent={() => void agent.handleDisconnectAgent()}
         onPickDirectory={acpSessions.pickDirectory}
         onRecordRecentCwd={acpSessions.recordRecentCwd}

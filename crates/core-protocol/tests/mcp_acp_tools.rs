@@ -1326,3 +1326,70 @@ async fn mcp_acp_spawn_inherits_global_default_permission_mode_and_allows_explic
 
     let _ = std::fs::remove_dir_all(&tmp_dir);
 }
+
+#[tokio::test]
+async fn mcp_acp_list_hides_persisted_empty_drawer_without_live_cache() {
+    let store = StateStore::open_in_memory().expect("store");
+    let resolver = Arc::new(EncryptedSqliteSecretResolver::new(store.clone(), [9u8; 32]));
+    let proxy = NetworkProxy::new(resolver).expect("proxy");
+    let bus = EventBus::new(store.clone(), proxy);
+
+    // Persisted idle drawer row only in SQLite (not registered in AcpLiveStore yet)
+    store
+        .upsert_acp_session(&AcpSessionCardRecord {
+            session_id: ACP_DRAWER_SESSION_ID.into(),
+            canvas_id: "default".into(),
+            title: "Claude Code · repo".into(),
+            engine: "claude".into(),
+            command: None,
+            args: Vec::new(),
+            cwd: "/tmp".into(),
+            remote_session_id: None,
+            model: None,
+            system_prompt: None,
+            parent_session_id: None,
+            model_id: None,
+            available_models: Vec::new(),
+            model_switch_supported: true,
+            permission_mode: widget_pkg::AcpPermissionMode::Ask,
+            timeline: Vec::new(),
+            archived_at: None,
+            archived: false,
+            x: 0.0,
+            y: 0.0,
+            w: 360,
+            h: 280,
+            visible: false,
+            z_index: 0,
+            pinned: false,
+            status: AcpSessionStatus::Idle,
+            last_error: None,
+            created_at: 1000,
+            updated_at: 1000,
+        })
+        .expect("persist empty drawer");
+
+    let mcp = McpServer::new(bus, std::env::temp_dir(), "tok-drawer-sqlite".into());
+    let resp = mcp
+        .handle_rpc(JsonRpcRequest {
+            jsonrpc: "2.0".into(),
+            id: Some(json!(1)),
+            method: "tools/call".into(),
+            params: json!({
+                "name": "acp_list",
+                "arguments": {}
+            }),
+        })
+        .await;
+    assert!(resp.error.is_none());
+    let sessions = resp.result.expect("res")["structuredContent"]["sessions"]
+        .as_array()
+        .expect("sessions array")
+        .clone();
+    assert!(
+        sessions
+            .iter()
+            .all(|s| s["sessionId"].as_str() != Some(ACP_DRAWER_SESSION_ID)),
+        "empty idle persisted acp-drawer must remain hidden when not loaded into live cache: {sessions:?}"
+    );
+}

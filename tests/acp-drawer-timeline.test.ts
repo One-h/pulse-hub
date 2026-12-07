@@ -3,35 +3,78 @@ import path from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
+import type { AcpSessionCardRecord } from '../src/generated/protocol';
 import {
-  appendDrawerFriendlyError,
-  appendDrawerNotice,
-  appendDrawerUserPrompt,
-  createInitialAcpDrawerTimelineState,
-  groupDrawerDisplayBlocks,
-  reduceAcpDrawerEvent,
-  stabilizeDrawerDisplayBlocks,
-} from '../src/canvas-runtime/acpDrawerTimeline';
+  ACP_DRAWER_SESSION_ID,
+  createInitialAcpRuntimeState,
+  groupTimelineItems,
+  hydrateRuntimeFromSnapshot,
+  reduceAcpEvent,
+} from '../src/canvas-runtime/acpSessionTimeline';
+import { stabilizeDisplayBlocks } from '../src/canvas-runtime/acpTimelineWindow';
 import { AcpDrawer } from '../src/components/AcpDrawer';
 import { AcpTimelineBlock } from '../src/components/AcpTimelineBlock';
 import { I18nProvider, getDictionary } from '../src/i18n';
 
 const CJK_RE = /[\u4e00-\u9fff]/;
 
-describe('L1: AcpDrawer Tool-Call Grouping, Reasoning Collapse, Notices & 0 FPS Safety (Issue #108)', () => {
-  it('groups 20+ consecutive toolCall events (with in-place toolCallId updates) and thought chunks into compact collapsible blocks', () => {
-    let state = createInitialAcpDrawerTimelineState();
-    state = appendDrawerUserPrompt(state, 'Audit repository health', 100);
-    state = reduceAcpDrawerEvent(state, {
-      sessionId: 'acp-drawer',
+function makeDrawerSession(overrides: Partial<AcpSessionCardRecord> = {}): AcpSessionCardRecord {
+  return {
+    sessionId: ACP_DRAWER_SESSION_ID,
+    canvasId: 'default',
+    title: 'Claude Code · pulse-hub',
+    engine: 'claude',
+    command: null,
+    args: [],
+    cwd: '/tmp/pulse-hub',
+    remoteSessionId: 'remote-drawer-1',
+    model: 'claude-sonnet-4',
+    systemPrompt: null,
+    parentSessionId: null,
+    archived: false,
+    x: 0,
+    y: 0,
+    w: 360,
+    h: 280,
+    visible: false,
+    zIndex: 0,
+    pinned: false,
+    status: 'idle',
+    lastError: null,
+    modelId: 'claude-sonnet-4',
+    availableModels: [
+      { modelId: 'claude-sonnet-4', name: 'Claude Sonnet 4', description: null },
+      { modelId: 'claude-opus-4', name: 'Claude Opus 4', description: null },
+    ],
+    modelSwitchSupported: true,
+    permissionMode: 'ask',
+    timeline: [],
+    archivedAt: null,
+    createdAt: 100,
+    updatedAt: 100,
+    ...overrides,
+  };
+}
+
+describe('L1: Unified AcpDrawer Timeline, Controls, Snapshot Hydration & 0 FPS Safety (Issue #128)', () => {
+  it('groups 20+ consecutive toolCall events and thought chunks for acp-drawer via shared acpSessionTimeline', () => {
+    let state = createInitialAcpRuntimeState('running');
+    state = reduceAcpEvent(state, {
+      sessionId: ACP_DRAWER_SESSION_ID,
+      kind: 'userPrompt',
+      text: 'Audit repository health',
+      ts: 100,
+    });
+    state = reduceAcpEvent(state, {
+      sessionId: ACP_DRAWER_SESSION_ID,
       kind: 'thoughtChunk',
       text: 'Scanning files\nChecking configs',
       ts: 101,
     });
 
     for (let i = 1; i <= 22; i += 1) {
-      state = reduceAcpDrawerEvent(state, {
-        sessionId: 'acp-drawer',
+      state = reduceAcpEvent(state, {
+        sessionId: ACP_DRAWER_SESSION_ID,
         kind: 'toolCall',
         toolCallId: `tool-${i}`,
         title: `Inspect file_${i}.ts`,
@@ -39,8 +82,8 @@ describe('L1: AcpDrawer Tool-Call Grouping, Reasoning Collapse, Notices & 0 FPS 
         toolKind: 'read',
         ts: 200 + i * 2,
       });
-      state = reduceAcpDrawerEvent(state, {
-        sessionId: 'acp-drawer',
+      state = reduceAcpEvent(state, {
+        sessionId: ACP_DRAWER_SESSION_ID,
         kind: 'toolCall',
         toolCallId: `tool-${i}`,
         title: `Inspect file_${i}.ts`,
@@ -50,20 +93,20 @@ describe('L1: AcpDrawer Tool-Call Grouping, Reasoning Collapse, Notices & 0 FPS 
       });
     }
 
-    state = reduceAcpDrawerEvent(state, {
-      sessionId: 'acp-drawer',
+    state = reduceAcpEvent(state, {
+      sessionId: ACP_DRAWER_SESSION_ID,
       kind: 'textChunk',
       text: 'All 22 checks passed with zero regressions.',
       ts: 300,
     });
-    state = reduceAcpDrawerEvent(state, {
-      sessionId: 'acp-drawer',
+    state = reduceAcpEvent(state, {
+      sessionId: ACP_DRAWER_SESSION_ID,
       kind: 'turnFinished',
       stopReason: 'end_turn',
       ts: 301,
     });
 
-    const zhBlocks = groupDrawerDisplayBlocks(state, 'zh-CN');
+    const zhBlocks = groupTimelineItems(state.items, 'zh-CN');
     expect(zhBlocks.map((b) => b.kind)).toEqual([
       'user',
       'thought_group',
@@ -75,14 +118,13 @@ describe('L1: AcpDrawer Tool-Call Grouping, Reasoning Collapse, Notices & 0 FPS 
     expect(zhTools.steps).toHaveLength(22);
     expect(zhTools.summaryText).toContain('22');
 
-    const enBlocks = groupDrawerDisplayBlocks(state, 'en-US');
+    const enBlocks = groupTimelineItems(state.items, 'en-US');
     const enTools = enBlocks[2];
     if (enTools.kind !== 'tool_group') throw new Error('expected tool_group');
     expect(enTools.steps).toHaveLength(22);
     expect(enTools.summaryText).toContain('22 steps');
     expect(enTools.summaryText).not.toMatch(CJK_RE);
 
-    // Collapsed by default -> renders single-line trigger with aria-expanded="false" and 0 step rows
     const enDict = getDictionary('en-US').acpSession;
     const collapsedHtml = renderToStaticMarkup(
       React.createElement(
@@ -92,19 +134,17 @@ describe('L1: AcpDrawer Tool-Call Grouping, Reasoning Collapse, Notices & 0 FPS 
           'div',
           null,
           enBlocks.map((block) =>
-            block.kind === 'notice'
-              ? null
-              : React.createElement(AcpTimelineBlock, {
-                  key: block.id,
-                  block,
-                  sessionId: 'acp-drawer',
-                  mode: 'focus',
-                  expanded: false,
-                  labels: enDict,
-                  locale: 'en-US',
-                  onToggleGroup: vi.fn(),
-                  onRespondPermission: vi.fn(),
-                }),
+            React.createElement(AcpTimelineBlock, {
+              key: block.id,
+              block,
+              sessionId: ACP_DRAWER_SESSION_ID,
+              mode: 'drawer',
+              expanded: false,
+              labels: enDict,
+              locale: 'en-US',
+              onToggleGroup: vi.fn(),
+              onRespondPermission: vi.fn(),
+            }),
           ),
         ),
       ),
@@ -120,8 +160,8 @@ describe('L1: AcpDrawer Tool-Call Grouping, Reasoning Collapse, Notices & 0 FPS 
         { locale: 'en-US' },
         React.createElement(AcpTimelineBlock, {
           block: enTools,
-          sessionId: 'acp-drawer',
-          mode: 'focus',
+          sessionId: ACP_DRAWER_SESSION_ID,
+          mode: 'drawer',
           expanded: true,
           labels: enDict,
           locale: 'en-US',
@@ -134,45 +174,124 @@ describe('L1: AcpDrawer Tool-Call Grouping, Reasoning Collapse, Notices & 0 FPS 
     expect((expandedHtml.match(/class="acp-tool-step-row"/g) ?? []).length).toBe(22);
   });
 
-  it('preserves chronological notices, friendly errors, and block reference stability during streaming', () => {
-    let state = createInitialAcpDrawerTimelineState();
-    state = appendDrawerUserPrompt(state, 'First prompt', 10, { keepStatus: true });
-    state = appendDrawerNotice(state, 'Desktop required notice', 11);
-    state = appendDrawerUserPrompt(state, 'Second prompt', 12);
-    state = reduceAcpDrawerEvent(state, {
-      sessionId: 'acp-drawer',
-      kind: 'toolCall',
-      toolCallId: 't1',
-      title: 'Read state',
-      status: 'completed',
-      ts: 13,
-    });
-    state = reduceAcpDrawerEvent(state, {
-      sessionId: 'acp-drawer',
-      kind: 'textChunk',
-      text: 'Initial',
-      ts: 14,
+  it('hydrates drawer history snapshot, renders unified controls (model, permission, cwd, cancel, FIFO queue, new chat), and maintains reference stability', () => {
+    const hydratedRuntime = hydrateRuntimeFromSnapshot({
+      sessionId: ACP_DRAWER_SESSION_ID,
+      status: 'running',
+      lastError: null,
+      queuedPrompts: [
+        {
+          id: 'q-1',
+          text: 'Queued follow-up check',
+          source: null,
+        },
+      ],
+      items: [
+        {
+          kind: 'user',
+          id: 'u-1',
+          text: 'Initial audit prompt',
+          ts: 100,
+        },
+        {
+          kind: 'permission',
+          id: 'perm-1',
+          requestId: 'req-drawer-1',
+          title: 'Write updated dashboard layout',
+          toolKind: 'edit',
+          rawInput: { file: 'layout.json' },
+          options: [
+            { optionId: 'allow_once', name: 'Allow Once', kind: 'allow_once' },
+            { optionId: 'allow_session', name: 'Auto-Allow Session', kind: 'allow_session' },
+            { optionId: 'reject', name: 'Reject', kind: 'reject' },
+          ],
+          resolution: null,
+          ts: 120,
+        },
+      ],
+      lastSeq: 8,
     });
 
-    const blocks1 = stabilizeDrawerDisplayBlocks([], groupDrawerDisplayBlocks(state, 'en-US'));
-    expect(blocks1.map((b) => b.kind)).toEqual(['user', 'notice', 'user', 'tool_group', 'assistant']);
+    const blocks1 = stabilizeDisplayBlocks([], groupTimelineItems(hydratedRuntime.items, 'en-US'));
+    expect(blocks1.map((b) => b.kind)).toEqual(['user', 'permission']);
 
-    state = reduceAcpDrawerEvent(state, {
-      sessionId: 'acp-drawer',
+    const streamed = reduceAcpEvent(hydratedRuntime, {
+      sessionId: ACP_DRAWER_SESSION_ID,
       kind: 'textChunk',
-      text: ' stream',
-      ts: 15,
+      text: 'Applying change now…',
+      ts: 130,
     });
-    const blocks2 = stabilizeDrawerDisplayBlocks(blocks1, groupDrawerDisplayBlocks(state, 'en-US'));
+    const blocks2 = stabilizeDisplayBlocks(blocks1, groupTimelineItems(streamed.items, 'en-US'));
+    expect(blocks2[0]).toBe(blocks1[0]);
     expect(blocks2[1]).toBe(blocks1[1]);
-    expect(blocks2[3]).toBe(blocks1[3]);
 
-    state = appendDrawerFriendlyError(state, 'Send failed', 'Try again', 'ENOENT detail', 16);
-    const blocks3 = groupDrawerDisplayBlocks(state, 'en-US');
-    expect(blocks3[blocks3.length - 1]?.kind).toBe('error');
+    const drawerSession = makeDrawerSession({ status: 'running' });
+    for (const locale of ['zh-CN', 'en-US'] as const) {
+      const html = renderToStaticMarkup(
+        React.createElement(
+          I18nProvider,
+          { locale },
+          React.createElement(AcpDrawer, {
+            open: true,
+            runtime: null,
+            agents: [
+              { id: 'claude', label: 'Claude Code', command: 'claude', args: [], installed: true },
+              { id: 'codex', label: 'Codex', command: 'codex', args: [], installed: true },
+            ],
+            agentPref: { selectedId: 'claude', customCommand: '', customArgs: '' },
+            drawerSession,
+            drawerRuntime: streamed,
+            recentCwds: ['/tmp/pulse-hub'],
+            targetWidget: {
+              widgetId: 'w-radar',
+              name: 'Pulse Radar',
+              renderer: 'canvas-worker',
+            },
+            activeCanvasId: 'ops',
+            activeCanvasName: 'Ops Canvas',
+            acpSessions: [],
+            onClearTarget: vi.fn(),
+            onChangeAgentPref: vi.fn(),
+            onSendPrompt: vi.fn(),
+            onCancelTurn: vi.fn(),
+            onRespondPermission: vi.fn(),
+            onChangeModel: vi.fn(),
+            onChangePermissionMode: vi.fn(),
+            onUpdateConfig: vi.fn(),
+            onPickDirectory: vi.fn(),
+            onRemoveRecentCwd: vi.fn(),
+            onRemoveQueuedPrompt: vi.fn(),
+            onResetSession: vi.fn(),
+            onOpenSettings: vi.fn(),
+            onClose: vi.fn(),
+          }),
+        ),
+      );
+      expect(html).toContain('data-timeline-mode="drawer"');
+      expect(html).toContain('data-testid="acp-drawer-messages"');
+      expect(html).toContain('data-testid="acp-model-select"');
+      expect(html).toContain('data-testid="acp-cwd-copy-btn"');
+      expect(html).toContain('data-testid="acp-drawer-cwd-edit-btn"');
+      expect(html).toContain('data-testid="acp-drawer-new-chat-btn"');
+      expect(html).toContain('data-testid="drawer-acp-perm-segmented"');
+      expect(html).toContain('class="acp-cancel-btn"');
+      expect(html).toContain('class="acp-queue-list"');
+      expect(html).toContain('Queued follow-up check');
+      expect(html).toContain('Write updated dashboard layout');
+      expect(html).toContain('class="acp-permission-raw"');
+      expect(html).toContain('data-testid="acp-target-banner"');
+      expect(html).toContain('Pulse Radar');
+      if (locale === 'en-US') {
+        expect(html).not.toMatch(CJK_RE);
+      }
+    }
   });
 
-  it('keeps AcpDrawer timeline CSS modular and 0 FPS idle safe without index keys', () => {
+  it('removes standalone acpDrawerTimeline module and keeps CSS modular and 0 FPS idle safe without index keys', () => {
+    expect(
+      fs.existsSync(path.join(process.cwd(), 'src/canvas-runtime/acpDrawerTimeline.ts')),
+    ).toBe(false);
+
     const drawerCss = fs.readFileSync(
       path.join(process.cwd(), 'src/styles/acp-drawer-timeline.css'),
       'utf8',
@@ -186,7 +305,8 @@ describe('L1: AcpDrawer Tool-Call Grouping, Reasoning Collapse, Notices & 0 FPS 
       path.join(process.cwd(), 'src/components/AcpDrawer.tsx'),
       'utf8',
     );
-    expect(drawerTsx).toContain('key={block.id}');
+    expect(drawerTsx).toContain('AcpTimelineView');
+    expect(drawerTsx).not.toContain('acpDrawerTimeline');
     expect(drawerTsx).not.toMatch(/key=\{(?:idx|index|i)\}/);
 
     const emptyHtml = renderToStaticMarkup(

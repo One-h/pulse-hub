@@ -17,9 +17,10 @@ pub use protocol::{
     resolve_agent_command_for_engine, resolve_command_path,
 };
 pub use types::{
-    AcpAgentConfig, AcpCancelOutcome, AcpClientOptions, AcpError, AcpEvent, AcpModeOption,
-    AcpModelSetResult, AcpPromptRunOutput, AcpQueuedPromptItem, AcpRunOutcome, AcpSendOutcome,
-    AcpSessionCapabilitiesSnapshot, AcpSessionEvent, AcpSessionSpec, AcpSessionStatusInfo,
-    AcpSessionTimelineSnapshot, AcpSpawnLayout, AcpSpawnOutcome, AcpSpawnParams,
-    AcpTimelineItemRecord, DetectedAcpAgent, ACP_DRAWER_SESSION_ID,
+    AcpAgentConfig, AcpCancelOutcome, AcpClientOptions, AcpDrawerEnsureParams, AcpError, AcpEvent,
+    AcpModeOption, AcpModelSetResult, AcpPromptRunOutput, AcpQueuedPromptItem, AcpRunOutcome,
+    AcpSendOutcome, AcpSessionCapabilitiesSnapshot, AcpSessionConfigPatch, AcpSessionEvent,
+    AcpSessionSpec, AcpSessionStatusInfo, AcpSessionTimelineSnapshot, AcpSpawnLayout,
+    AcpSpawnOutcome, AcpSpawnParams, AcpTimelineItemRecord, DetectedAcpAgent,
+    ACP_DRAWER_SESSION_ID,
 };

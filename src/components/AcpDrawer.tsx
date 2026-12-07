@@ -1,22 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
-import { listen } from '@tauri-apps/api/event';
-import {
-  appendDrawerFriendlyError,
-  appendDrawerNotice,
-  appendDrawerUserPrompt,
-  createInitialAcpDrawerTimelineState,
-  groupDrawerDisplayBlocks,
-  reduceAcpDrawerEvent,
-  stabilizeDrawerDisplayBlocks,
-  type AcpDrawerDisplayBlock,
-  type AcpDrawerTimelineState,
-} from '../canvas-runtime/acpDrawerTimeline';
-import type { AcpStreamEventPayload } from '../canvas-runtime/acpSessionTimeline';
-import {
-  ACP_STICKY_BOTTOM_THRESHOLD_PX,
-  isNearTimelineBottom,
-} from '../canvas-runtime/acpTimelineWindow';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
   AcpPermissionDecision,
   AcpPermissionMode,
@@ -24,7 +6,22 @@ import type {
   DefaultAcpPermissionMode,
   RuntimeInfo,
 } from '../generated/protocol';
-import { getDictionary, useI18n } from '../i18n';
+import {
+  ACP_DRAWER_SESSION_ID,
+  ACP_ENGINE_IDS,
+  createInitialAcpRuntimeState,
+  deriveDefaultAcpCardTitle,
+  getAcpEngineMeta,
+  getAcpStatusMeta,
+  getPendingPermissions,
+  normalizeAcpEngineId,
+  type AcpSessionRuntimeState,
+} from '../canvas-runtime/acpSessionTimeline';
+import type {
+  SendAcpPromptOptions,
+  UpdateAcpSessionConfigPatch,
+} from '../hooks/useAcpSessions';
+import { useI18n } from '../i18n';
 import {
   buildTargetedAgentPrompt,
   resolveActiveAgentSpec,
@@ -34,24 +31,12 @@ import {
 } from '../theme/agentConfig';
 import { defaultToAcpPermissionMode } from '../theme/desktopConfig';
 import { useDeveloperMode } from '../theme/developerMode';
-import { formatErrorFeedback } from '../theme/errorFeedback';
-import { AcpPermissionModeSegmented } from './AcpPermissionModeSegmented';
-import { AcpTimelineBlock } from './AcpTimelineBlock';
+import { AcpCwdBadge } from './AcpCwdBadge';
+import { AcpSessionControls } from './AcpSessionControls';
+import { AcpTimelineView } from './AcpTimelineView';
 import { InfoTip } from './ui/InfoTip';
 import '../styles/acp-session-card.css';
 import '../styles/acp-drawer-timeline.css';
-
-interface AcpStatusDto {
-  connected: boolean;
-  command: string | null;
-  sessionId: string | null;
-  mcpUrl: string;
-  permissionMode?: AcpPermissionMode;
-}
-
-const DRAWER_SESSION_ID = 'acp-drawer';
-const PREVIEW_ACP_EVENT_NAME = 'pulse-hub:preview-acp-event';
-const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
 interface AcpDrawerProps {
   open: boolean;
@@ -59,30 +44,68 @@ interface AcpDrawerProps {
   agents: DetectedAcpAgent[];
   agentPref: AgentPreference;
   defaultPermissionMode?: DefaultAcpPermissionMode;
-  sessionResetSeq?: number;
+  drawerSession?: AcpSessionCardRecord | null;
+  drawerRuntime?: AcpSessionRuntimeState | null;
+  defaultCwd?: string;
+  recentCwds?: readonly string[];
   targetWidget: TargetWidgetContext | null;
   activeCanvasId?: string;
   activeCanvasName?: string;
   acpSessions?: readonly AcpSessionCardRecord[];
   onClearTarget: () => void;
   onChangeAgentPref: (pref: AgentPreference) => void;
+  onSendPrompt?: (
+    sessionId: string,
+    text: string,
+    options?: string | SendAcpPromptOptions,
+  ) => void | Promise<void>;
+  onCancelTurn?: (sessionId: string) => void | Promise<void>;
+  onRespondPermission?: (
+    sessionId: string,
+    requestId: string,
+    decision: AcpPermissionDecision,
+  ) => void | Promise<void>;
+  onChangeModel?: (sessionId: string, modelId: string) => void | Promise<void>;
+  onChangePermissionMode?: (sessionId: string, mode: AcpPermissionMode) => void | Promise<void>;
+  onUpdateConfig?: (
+    sessionId: string,
+    patch: UpdateAcpSessionConfigPatch,
+  ) => Promise<AcpSessionCardRecord | null>;
+  onPickDirectory?: (defaultPath?: string) => Promise<string | null>;
+  onRemoveRecentCwd?: (cwd: string) => void | Promise<void>;
+  onRunQueuedPrompt?: (sessionId: string, index: number) => void | Promise<void>;
+  onRemoveQueuedPrompt?: (sessionId: string, index: number) => void;
+  onResetSession?: (sessionId: string) => void | Promise<void>;
   onOpenSettings: () => void;
   onClose: () => void;
 }
 
 export const AcpDrawer: React.FC<AcpDrawerProps> = ({
   open,
-  runtime,
   agents,
   agentPref,
   defaultPermissionMode = 'ask',
-  sessionResetSeq = 0,
+  drawerSession,
+  drawerRuntime,
+  defaultCwd = '',
+  recentCwds = [],
   targetWidget,
   activeCanvasId = 'default',
   activeCanvasName,
   acpSessions = [],
   onClearTarget,
   onChangeAgentPref,
+  onSendPrompt,
+  onCancelTurn,
+  onRespondPermission,
+  onChangeModel,
+  onChangePermissionMode,
+  onUpdateConfig,
+  onPickDirectory,
+  onRemoveRecentCwd,
+  onRunQueuedPrompt,
+  onRemoveQueuedPrompt,
+  onResetSession,
   onOpenSettings,
   onClose,
 }) => {
@@ -91,358 +114,236 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
   const sessionLabels = t.acpSession;
   const isDevMode = useDeveloperMode();
   const globalDefaultPerm = defaultToAcpPermissionMode(defaultPermissionMode);
-  const [connState, setConnState] = useState<'idle' | 'connecting' | 'ready' | 'error'>('idle');
-  const [connectedAgentId, setConnectedAgentId] = useState<string | null>(null);
-  const [permissionMode, setPermissionMode] = useState<AcpPermissionMode>(() => globalDefaultPerm);
-  const [permissionOverride, setPermissionOverride] = useState(false);
-  const permissionModeRef = useRef(permissionMode);
-  permissionModeRef.current = permissionMode;
-  const permissionOverrideRef = useRef(permissionOverride);
-  permissionOverrideRef.current = permissionOverride;
-  const [promptText, setPromptText] = useState('');
-  const [sending, setSending] = useState(false);
-  const [timelineState, setTimelineState] = useState<AcpDrawerTimelineState>(() =>
-    createInitialAcpDrawerTimelineState(),
-  );
-  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
-  const [isStickyBottom, setIsStickyBottom] = useState(true);
-  const [hasUnreadBelow, setHasUnreadBelow] = useState(false);
 
-  const connectPromiseRef = useRef<Promise<boolean> | null>(null);
-  const messagesScrollRef = useRef<HTMLDivElement | null>(null);
-  const inputRef = useRef<HTMLInputElement | null>(null);
-  const prevBlocksRef = useRef<readonly AcpDrawerDisplayBlock[]>([]);
-  const isStickyBottomRef = useRef(isStickyBottom);
-  isStickyBottomRef.current = isStickyBottom;
-  const lastScrollTopRef = useRef(0);
-  const prevTailSigRef = useRef('');
-
-  const activeSpec = resolveActiveAgentSpec(agents, agentPref);
-  const installedAgents = agents.filter((a) => a.installed);
-
-  const blocks = useMemo(() => {
-    const grouped = groupDrawerDisplayBlocks(timelineState, resolvedLocale);
-    const stabilized = stabilizeDrawerDisplayBlocks(prevBlocksRef.current, grouped);
-    prevBlocksRef.current = stabilized;
-    return stabilized;
-  }, [resolvedLocale, timelineState]);
-
-  const lastBlock = blocks[blocks.length - 1];
-  const tailSignature = lastBlock
-    ? `${blocks.length}:${lastBlock.id}:${
-        lastBlock.kind === 'assistant' ||
-        lastBlock.kind === 'thought_group' ||
-        lastBlock.kind === 'notice'
-          ? lastBlock.text.length
-          : lastBlock.kind === 'tool_group'
-            ? `${lastBlock.steps.length}:${lastBlock.summaryText}:${lastBlock.isRunning}:${lastBlock.hasFailure}`
-            : lastBlock.kind === 'permission'
-              ? (lastBlock.resolution ?? 'pending')
-              : lastBlock.ts
-      }:${timelineState.runtime.status}`
-    : `0:${timelineState.runtime.status}`;
+  const [fallbackPermMode, setFallbackPermMode] = useState<AcpPermissionMode>(() => globalDefaultPerm);
+  const [fallbackPermOverridden, setFallbackPermOverridden] = useState(false);
+  const [draft, setDraft] = useState('');
+  const [focusInputNonce, setFocusInputNonce] = useState(0);
+  const [editingCwd, setEditingCwd] = useState(false);
+  const [cwdDraft, setCwdDraft] = useState('');
+  const [showRecentCwds, setShowRecentCwds] = useState(false);
+  const [resetting, setResetting] = useState(false);
 
   useEffect(() => {
-    if (!permissionOverride) {
-      setPermissionMode(globalDefaultPerm);
+    if (!drawerSession && !fallbackPermOverridden) {
+      setFallbackPermMode(globalDefaultPerm);
     }
-  }, [globalDefaultPerm, permissionOverride]);
-
-  useEffect(() => {
-    if (!sessionResetSeq) return;
-    setConnState('idle');
-    setConnectedAgentId(null);
-    setPermissionOverride(false);
-    setPermissionMode(globalDefaultPerm);
-  }, [sessionResetSeq]);
-
-  const ensureConnected = async (forceReconnect = false): Promise<boolean> => {
-    if (!runtime || !activeSpec) return false;
-
-    if (!forceReconnect && connState === 'ready' && connectedAgentId === activeSpec.id) {
-      try {
-        const s = await invoke<AcpStatusDto>('acp_status', { sessionId: DRAWER_SESSION_ID });
-        if (s.connected) return true;
-        if (!permissionOverrideRef.current) {
-          setPermissionMode(globalDefaultPerm);
-        }
-      } catch {
-        // Fall through to reconnect
-      }
-    }
-
-    if (connectPromiseRef.current && !forceReconnect) {
-      return connectPromiseRef.current;
-    }
-
-    const requestedOverride = permissionOverrideRef.current;
-    const requestedMode = permissionModeRef.current;
-
-    const p = (async () => {
-      setConnState('connecting');
-      try {
-        const dto = await invoke<AcpStatusDto>('acp_connect', {
-          args: {
-            sessionId: DRAWER_SESSION_ID,
-            command: activeSpec.command,
-            args: activeSpec.args,
-            permissionMode: requestedOverride ? requestedMode : undefined,
-          },
-        });
-        setConnectedAgentId(activeSpec.id);
-        setConnState('ready');
-        if (
-          permissionOverrideRef.current &&
-          dto.permissionMode &&
-          permissionModeRef.current !== dto.permissionMode
-        ) {
-          await invoke<boolean>('acp_set_session_permission_mode', {
-            args: {
-              sessionId: DRAWER_SESSION_ID,
-              permissionMode: permissionModeRef.current,
-            },
-          }).catch(() => {});
-        } else if (!permissionOverrideRef.current && dto.permissionMode) {
-          setPermissionMode(dto.permissionMode);
-        }
-        return true;
-      } catch (err) {
-        setConnState('error');
-        const detail = err instanceof Error ? err.message : String(err);
-        const fb = formatErrorFeedback(
-          acp.connectErrorSummary(activeSpec.label),
-          err,
-          undefined,
-          resolvedLocale,
-        );
-        setTimelineState((prev) =>
-          appendDrawerFriendlyError(prev, fb.summary, fb.suggestion, detail),
-        );
-        return false;
-      } finally {
-        connectPromiseRef.current = null;
-      }
-    })();
-
-    connectPromiseRef.current = p;
-    return p;
-  };
-
-  // Seamless auto-connect when opening drawer or switching active agent
-  useEffect(() => {
-    if (!open || !runtime || !activeSpec) return;
-    const needsSwitch = connectedAgentId !== null && connectedAgentId !== activeSpec.id;
-    if (connState === 'idle' || needsSwitch) {
-      void ensureConnected(needsSwitch);
-    }
-  }, [open, runtime, activeSpec?.id]);
-
-  useEffect(() => {
-    const handleEvent = (payload: AcpStreamEventPayload | null | undefined) => {
-      if (!payload) return;
-      if (payload.sessionId && payload.sessionId !== DRAWER_SESSION_ID) return;
-      if (payload.kind === 'sessionMetaUpdated') {
-        if (payload.permissionMode) {
-          setPermissionMode(payload.permissionMode);
-        }
-        return;
-      }
-      if (payload.kind === 'permissionApproved') {
-        const curAcp = getDictionary().acpDrawer;
-        setTimelineState((prev) =>
-          appendDrawerNotice(prev, curAcp.permissionApprovedNote(payload.title)),
-        );
-        return;
-      }
-      setTimelineState((prev) => reduceAcpDrawerEvent(prev, payload));
-    };
-
-    if (!('__TAURI_INTERNALS__' in window)) {
-      const onPreviewEvent = (event: Event) => {
-        const detail = (
-          event as CustomEvent<AcpStreamEventPayload | AcpStreamEventPayload[] | undefined>
-        ).detail;
-        if (!detail) return;
-        const list = Array.isArray(detail) ? detail : [detail];
-        for (const item of list) {
-          if (item.sessionId !== DRAWER_SESSION_ID) continue;
-          handleEvent(item);
-        }
-      };
-      window.addEventListener(PREVIEW_ACP_EVENT_NAME, onPreviewEvent);
-      return () => {
-        window.removeEventListener(PREVIEW_ACP_EVENT_NAME, onPreviewEvent);
-      };
-    }
-
-    let disposed = false;
-    let unlisten: (() => void) | null = null;
-    void listen<AcpStreamEventPayload>('acp-event', (ev) => {
-      if (disposed) return;
-      handleEvent(ev.payload);
-    }).then((fn) => {
-      if (disposed) {
-        fn();
-      } else {
-        unlisten = fn;
-      }
-    });
-    return () => {
-      disposed = true;
-      unlisten?.();
-    };
-  }, []);
-
-  useIsomorphicLayoutEffect(() => {
-    const el = messagesScrollRef.current;
-    if (!el) return;
-    if (isStickyBottomRef.current) {
-      el.scrollTop = el.scrollHeight;
-      lastScrollTopRef.current = el.scrollTop;
-    }
-  }, [tailSignature]);
-
-  useEffect(() => {
-    if (prevTailSigRef.current === tailSignature) return;
-    const hadPrevious = prevTailSigRef.current !== '';
-    prevTailSigRef.current = tailSignature;
-    if (hadPrevious && !isStickyBottomRef.current && blocks.length > 0) {
-      setHasUnreadBelow(true);
-    }
-  }, [blocks.length, tailSignature]);
-
-  useEffect(() => {
-    if (open) {
-      window.requestAnimationFrame(() => inputRef.current?.focus());
-    }
-  }, [open, targetWidget?.widgetId]);
-
-  const toggleGroup = useCallback((blockId: string) => {
-    setExpandedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(blockId)) {
-        next.delete(blockId);
-      } else {
-        next.add(blockId);
-      }
-      return next;
-    });
-  }, []);
-
-  const handleChangePermissionMode = async (nextMode: AcpPermissionMode) => {
-    setPermissionMode(nextMode);
-    setPermissionOverride(true);
-
-    if (!runtime) {
-      if (nextMode !== 'ask') {
-        const decision: AcpPermissionDecision =
-          nextMode === 'auto_session' ? 'allow_session' : 'reject';
-        setTimelineState((prev) => {
-          let next = prev;
-          for (const item of prev.runtime.items) {
-            if (item.kind === 'permission' && !item.resolution) {
-              next = reduceAcpDrawerEvent(next, {
-                sessionId: DRAWER_SESSION_ID,
-                kind: 'permissionResolved',
-                requestId: item.requestId,
-                decision,
-                title: item.title,
-              });
-            }
-          }
-          return next;
-        });
-      }
-      return;
-    }
-
-    if (connState === 'ready') {
-      try {
-        await invoke<boolean>('acp_set_session_permission_mode', {
-          args: { sessionId: DRAWER_SESSION_ID, permissionMode: nextMode },
-        });
-      } catch (err) {
-        const detail = err instanceof Error ? err.message : String(err);
-        const feedback = formatErrorFeedback(
-          acp.sendFailedSummary,
-          err,
-          undefined,
-          resolvedLocale,
-        );
-        setTimelineState((prev) =>
-          appendDrawerFriendlyError(prev, feedback.summary, feedback.suggestion, detail),
-        );
-      }
-    }
-  };
-
-  const handleRespondPermission = useCallback(
-    (_sessionId: string, requestId: string, decision: AcpPermissionDecision) => {
-      if (decision === 'allow_session') {
-        setPermissionMode('auto_session');
-        setPermissionOverride(true);
-      }
-      if (!runtime) {
-        setTimelineState((prev) =>
-          reduceAcpDrawerEvent(prev, {
-            sessionId: DRAWER_SESSION_ID,
-            kind: 'permissionResolved',
-            requestId,
-            decision,
-            title: '',
-          }),
-        );
-        return;
-      }
-      void invoke<void>('acp_respond_permission', {
-        args: { sessionId: DRAWER_SESSION_ID, requestId, decision },
-      }).catch((err) => {
-        const detail = err instanceof Error ? err.message : String(err);
-        const fb = formatErrorFeedback(acp.sendFailedSummary, err, undefined, resolvedLocale);
-        setTimelineState((prev) =>
-          appendDrawerFriendlyError(prev, fb.summary, fb.suggestion, detail),
-        );
-      });
-    },
-    [acp.sendFailedSummary, resolvedLocale, runtime],
-  );
-
-  const handleMessagesScroll = useCallback(() => {
-    const el = messagesScrollRef.current;
-    if (!el) return;
-    const { scrollTop, scrollHeight, clientHeight } = el;
-    const nearBottom = isNearTimelineBottom(
-      { scrollTop, scrollHeight, clientHeight },
-      ACP_STICKY_BOTTOM_THRESHOLD_PX,
-    );
-    const scrolledUp = scrollTop < lastScrollTopRef.current - 2;
-    lastScrollTopRef.current = scrollTop;
-
-    if (scrolledUp && !nearBottom) {
-      setIsStickyBottom(false);
-    } else if (nearBottom) {
-      setIsStickyBottom(true);
-      setHasUnreadBelow(false);
-    }
-  }, []);
-
-  const scrollToBottom = useCallback(() => {
-    const el = messagesScrollRef.current;
-    isStickyBottomRef.current = true;
-    setIsStickyBottom(true);
-    setHasUnreadBelow(false);
-    if (!el) return;
-    el.scrollTop = el.scrollHeight;
-    lastScrollTopRef.current = el.scrollTop;
-  }, []);
-
-  if (!open) return null;
+  }, [drawerSession, fallbackPermOverridden, globalDefaultPerm]);
 
   const effectiveCanvasId = activeCanvasId.trim() || 'default';
   const resolvedCanvasName = activeCanvasName?.trim() || effectiveCanvasId;
-  const activeCardSessionsCount = acpSessions.filter((s) => !s.archived).length;
-  const isRunning = sending || timelineState.runtime.status === 'running';
+  const activeSpec = resolveActiveAgentSpec(agents, agentPref);
+  const installedAgents = agents.filter((a) => a.installed);
 
+  const effectiveSession: AcpSessionCardRecord = useMemo(() => {
+    if (drawerSession) return drawerSession;
+    const engine = activeSpec?.id || agentPref.selectedId || 'claude';
+    const cwd = defaultCwd || '~/workspace/pulse-hub';
+    return {
+      sessionId: ACP_DRAWER_SESSION_ID,
+      canvasId: effectiveCanvasId,
+      title: deriveDefaultAcpCardTitle(engine, cwd),
+      engine,
+      command: null,
+      args: [],
+      cwd,
+      remoteSessionId: null,
+      model: null,
+      systemPrompt: null,
+      parentSessionId: null,
+      archived: false,
+      x: 0,
+      y: 0,
+      w: 360,
+      h: 280,
+      visible: false,
+      zIndex: 0,
+      pinned: false,
+      status: 'idle',
+      lastError: null,
+      modelId: null,
+      availableModels: [],
+      modelSwitchSupported: true,
+      permissionMode: fallbackPermMode,
+      timeline: [],
+      archivedAt: null,
+      createdAt: 0,
+      updatedAt: 0,
+    };
+  }, [
+    activeSpec?.id,
+    agentPref.selectedId,
+    defaultCwd,
+    drawerSession,
+    effectiveCanvasId,
+    fallbackPermMode,
+  ]);
+
+  const effectiveRuntime: AcpSessionRuntimeState = useMemo(
+    () => drawerRuntime ?? createInitialAcpRuntimeState('idle'),
+    [drawerRuntime],
+  );
+
+  const engineOptions = useMemo(() => {
+    if (installedAgents.length > 0) {
+      return installedAgents.map((a) => ({ id: a.id, label: a.label }));
+    }
+    if (agents.length === 0) {
+      return ACP_ENGINE_IDS.map((id) => ({
+        id,
+        label: getAcpEngineMeta(id, resolvedLocale).label,
+      }));
+    }
+    return [];
+  }, [agents.length, installedAgents, resolvedLocale]);
+
+  const selectedEngineId = useMemo(() => {
+    const normalized = normalizeAcpEngineId(effectiveSession.engine);
+    if (engineOptions.some((opt) => normalizeAcpEngineId(opt.id) === normalized)) {
+      return engineOptions.find((opt) => normalizeAcpEngineId(opt.id) === normalized)!.id;
+    }
+    return activeSpec?.id ?? engineOptions[0]?.id ?? effectiveSession.engine;
+  }, [activeSpec?.id, effectiveSession.engine, engineOptions]);
+
+  const isRunning = effectiveRuntime.status === 'running';
+  const hasPendingPermission = getPendingPermissions(effectiveRuntime).length > 0;
+  const statusMeta = getAcpStatusMeta(
+    effectiveRuntime.status,
+    hasPendingPermission,
+    resolvedLocale,
+  );
+  const statusDotClass =
+    effectiveRuntime.status === 'running'
+      ? 'connecting'
+      : effectiveRuntime.status === 'error'
+        ? 'offline'
+        : 'online';
+
+  const handleEngineChange = useCallback(
+    (nextEngineId: string) => {
+      onChangeAgentPref({ ...agentPref, selectedId: nextEngineId });
+      setEditingCwd(false);
+    },
+    [agentPref, onChangeAgentPref],
+  );
+
+  const handleChangeModel = useCallback(
+    (sessionId: string, modelId: string) => {
+      if (onChangeModel) {
+        void onChangeModel(sessionId, modelId);
+      }
+    },
+    [onChangeModel],
+  );
+
+  const handleChangePermissionMode = useCallback(
+    (sessionId: string, mode: AcpPermissionMode) => {
+      setFallbackPermMode(mode);
+      setFallbackPermOverridden(true);
+      if (onChangePermissionMode) {
+        void onChangePermissionMode(sessionId, mode);
+      }
+    },
+    [onChangePermissionMode],
+  );
+
+  const handleOpenCwdEditor = useCallback(() => {
+    setCwdDraft(effectiveSession.cwd);
+    setShowRecentCwds(false);
+    setEditingCwd((prev) => !prev);
+  }, [effectiveSession.cwd]);
+
+  const handleApplyCwd = useCallback(
+    async (e?: React.FormEvent) => {
+      e?.preventDefault();
+      const next = cwdDraft.trim();
+      if (!next) return;
+      if (onUpdateConfig) {
+        const res = await onUpdateConfig(ACP_DRAWER_SESSION_ID, { cwd: next });
+        if (res) {
+          setEditingCwd(false);
+          setShowRecentCwds(false);
+        }
+      } else {
+        setEditingCwd(false);
+      }
+    },
+    [cwdDraft, onUpdateConfig],
+  );
+
+  const handleBrowseCwd = useCallback(async () => {
+    if (!onPickDirectory) return;
+    const picked = await onPickDirectory(cwdDraft.trim() || effectiveSession.cwd);
+    if (!picked) return;
+    setCwdDraft(picked);
+    setShowRecentCwds(false);
+    if (onUpdateConfig) {
+      const res = await onUpdateConfig(ACP_DRAWER_SESSION_ID, { cwd: picked });
+      if (res) {
+        setEditingCwd(false);
+      }
+    }
+  }, [cwdDraft, effectiveSession.cwd, onPickDirectory, onUpdateConfig]);
+
+  const handleReset = useCallback(async () => {
+    if (!onResetSession || resetting) return;
+    setResetting(true);
+    try {
+      await onResetSession(ACP_DRAWER_SESSION_ID);
+      setDraft('');
+      setFocusInputNonce((n) => n + 1);
+    } finally {
+      setResetting(false);
+    }
+  }, [onResetSession, resetting]);
+
+  const handleSendPrompt = useCallback(
+    async (sessionId: string, text: string) => {
+      const clean = text.trim();
+      if (!clean || !onSendPrompt) return;
+      setDraft('');
+      const displayText = targetWidget ? `[@${targetWidget.name}] ${clean}` : clean;
+      const wireText = targetWidget
+        ? buildTargetedAgentPrompt(clean, targetWidget, {
+            activeCanvasId: effectiveCanvasId,
+            canvasId: effectiveCanvasId,
+            activeCanvasName: resolvedCanvasName,
+            sessionId: ACP_DRAWER_SESSION_ID,
+          })
+        : undefined;
+      await onSendPrompt(sessionId, displayText, wireText ? { wireText } : undefined);
+    },
+    [effectiveCanvasId, onSendPrompt, resolvedCanvasName, targetWidget],
+  );
+
+  const handleCancelTurn = useCallback(
+    async (sessionId: string) => {
+      if (onCancelTurn) {
+        await onCancelTurn(sessionId);
+      }
+    },
+    [onCancelTurn],
+  );
+
+  const handleRespondPermission = useCallback(
+    async (sessionId: string, requestId: string, decision: AcpPermissionDecision) => {
+      if (onRespondPermission) {
+        await onRespondPermission(sessionId, requestId, decision);
+      }
+    },
+    [onRespondPermission],
+  );
+
+  const handleRemoveQueued = useCallback(
+    (sessionId: string, index: number) => {
+      onRemoveQueuedPrompt?.(sessionId, index);
+    },
+    [onRemoveQueuedPrompt],
+  );
+
+  if (!open) return null;
+
+  const activeCardSessionsCount = acpSessions.filter((s) => !s.archived).length;
   const suggestions = targetWidget
     ? targetWidget.renderer === 'canvas-worker'
       ? acp.targetedSuggestions.canvas
@@ -453,82 +354,60 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
           : acp.targetedSuggestions.schema
     : [...acp.generalSuggestions, acp.crossSessionSuggestion];
 
-  const handleSend = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = promptText.trim();
-    if (!trimmed || sending) return;
+  const drawerPlaceholder =
+    effectiveRuntime.status === 'idle' ||
+    effectiveRuntime.status === 'done' ||
+    effectiveRuntime.status === 'error'
+      ? targetWidget
+        ? acp.targetPlaceholder(targetWidget.name)
+        : acp.defaultPlaceholder
+      : undefined;
 
-    const displayPrompt = targetWidget ? `[@${targetWidget.name}] ${trimmed}` : trimmed;
-    const wirePrompt = buildTargetedAgentPrompt(trimmed, targetWidget, {
-      activeCanvasId: effectiveCanvasId,
-      canvasId: effectiveCanvasId,
-      activeCanvasName: resolvedCanvasName,
-      sessionId: DRAWER_SESSION_ID,
-    });
-
-    scrollToBottom();
-    setTimelineState((prev) =>
-      appendDrawerUserPrompt(prev, displayPrompt, Date.now(), { keepStatus: !runtime }),
-    );
-    setPromptText('');
-
-    if (!runtime) {
-      setTimelineState((prev) => appendDrawerNotice(prev, acp.desktopOnlyNotice));
-      return;
-    }
-
-    setSending(true);
-    try {
-      const ok = await ensureConnected(false);
-      if (!ok) return;
-      await invoke<unknown>('acp_prompt', {
-        sessionId: DRAWER_SESSION_ID,
-        text: wirePrompt,
-        displayText: trimmed,
-      });
-    } catch (err) {
-      setConnState('idle');
-      const detail = err instanceof Error ? err.message : String(err);
-      const feedback = formatErrorFeedback(
-        acp.sendFailedSummary,
-        err,
-        undefined,
-        resolvedLocale,
-      );
-      setTimelineState((prev) =>
-        appendDrawerFriendlyError(prev, feedback.summary, feedback.suggestion, detail),
-      );
-    } finally {
-      setSending(false);
-    }
-  };
+  const emptyStateContent = (
+    <div className="acp-empty-state">
+      <div className="acp-empty-title">
+        {targetWidget ? acp.editingTargetHeading(targetWidget.name) : acp.defaultHeading}
+      </div>
+      <div className="acp-empty-hint">
+        {targetWidget ? acp.editingTargetSubheading : acp.defaultSubheading}
+      </div>
+      <div className="acp-suggestions">
+        {suggestions.map((suggestion) => (
+          <button
+            key={suggestion}
+            type="button"
+            className="chip-btn"
+            onClick={() => {
+              setDraft(suggestion);
+              setFocusInputNonce((n) => n + 1);
+            }}
+          >
+            {suggestion}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
 
   return (
     <aside
       className="acp-drawer"
       data-active-canvas-id={effectiveCanvasId}
-      data-session-id={DRAWER_SESSION_ID}
-      data-permission-mode={permissionMode}
+      data-session-id={ACP_DRAWER_SESSION_ID}
+      data-permission-mode={effectiveSession.permissionMode}
     >
       <div className="drawer-header">
         <div className="acp-header-left">
-          <span
-            className={`status-dot ${
-              connState === 'ready'
-                ? 'online'
-                : connState === 'connecting'
-                  ? 'connecting'
-                  : 'offline'
-            }`}
-          />
-          {installedAgents.length > 0 ? (
+          <span className={`status-dot ${statusDotClass}`} />
+          {engineOptions.length > 0 ? (
             <select
               className="agent-select"
-              value={activeSpec?.id ?? ''}
-              onChange={(e) => onChangeAgentPref({ ...agentPref, selectedId: e.target.value })}
-              disabled={sending}
+              aria-label={acp.engineSelectAria}
+              value={selectedEngineId}
+              onChange={(e) => handleEngineChange(e.target.value)}
+              disabled={isRunning || resetting}
             >
-              {installedAgents.map((a) => (
+              {engineOptions.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.label}
                 </option>
@@ -537,9 +416,27 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
           ) : (
             <strong>Agent</strong>
           )}
-          {connState === 'connecting' && <span className="acp-state-tag">{acp.connectingTag}</span>}
+          <span
+            className={`acp-status-badge status-${statusMeta.status}${statusMeta.isAttention ? ' is-attention' : ''}`}
+            data-testid="acp-drawer-status-badge"
+          >
+            {resetting ? acp.resettingTag : statusMeta.label}
+          </span>
         </div>
         <div className="acp-header-right">
+          {onResetSession && (
+            <button
+              type="button"
+              className="acp-drawer-new-chat-btn"
+              data-testid="acp-drawer-new-chat-btn"
+              title={acp.newChatTitle}
+              aria-label={acp.newChatAria}
+              disabled={resetting}
+              onClick={() => void handleReset()}
+            >
+              {acp.newChatBtn}
+            </button>
+          )}
           <button
             type="button"
             className="icon-btn"
@@ -554,16 +451,109 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
         </div>
       </div>
 
-      <div className="acp-drawer-perm-bar" data-testid="drawer-acp-perm-bar">
-        <span className="acp-drawer-perm-label">{acp.permissionModeLabel}</span>
-        <AcpPermissionModeSegmented
-          value={permissionMode}
-          labelMode="short"
-          groupTestId="drawer-acp-perm-segmented"
-          testIdPrefix="drawer-acp-perm-mode"
-          onChange={(mode) => void handleChangePermissionMode(mode)}
-        />
+      <div className="acp-drawer-cwd-row" data-testid="acp-drawer-cwd-row">
+        <AcpCwdBadge cwd={effectiveSession.cwd} variant="drawer" />
+        {onUpdateConfig && (
+          <button
+            type="button"
+            className={`acp-drawer-cwd-toggle ${editingCwd ? 'is-active' : ''}`}
+            data-testid="acp-drawer-cwd-edit-btn"
+            title={acp.cwdChangeTitle}
+            disabled={isRunning}
+            onClick={handleOpenCwdEditor}
+          >
+            {editingCwd ? acp.cwdCancelBtn : acp.cwdChangeBtn}
+          </button>
+        )}
       </div>
+
+      {editingCwd && onUpdateConfig && (
+        <form
+          className="acp-drawer-cwd-editor"
+          data-testid="acp-drawer-cwd-editor"
+          onSubmit={(e) => void handleApplyCwd(e)}
+        >
+          <div className="acp-drawer-cwd-editor-row">
+            <input
+              className="acp-drawer-cwd-input"
+              data-testid="acp-drawer-cwd-input"
+              aria-label={sessionLabels.cwdAria}
+              placeholder={sessionLabels.cwdPlaceholder}
+              value={cwdDraft}
+              onChange={(e) => setCwdDraft(e.target.value)}
+            />
+            {onPickDirectory && (
+              <button
+                type="button"
+                className="acp-drawer-cwd-tool-btn"
+                data-testid="acp-drawer-cwd-browse-btn"
+                title={sessionLabels.browseCwdTitle}
+                onClick={() => void handleBrowseCwd()}
+              >
+                {sessionLabels.browseCwdBtn}
+              </button>
+            )}
+            {recentCwds.length > 0 && (
+              <button
+                type="button"
+                className={`acp-drawer-cwd-tool-btn ${showRecentCwds ? 'is-active' : ''}`}
+                aria-label={sessionLabels.recentCwdsToggleAria}
+                aria-expanded={showRecentCwds}
+                onClick={() => setShowRecentCwds((prev) => !prev)}
+              >
+                {sessionLabels.recentCwdsToggleBtn}
+              </button>
+            )}
+            <button
+              type="submit"
+              className="acp-drawer-cwd-apply-btn"
+              data-testid="acp-drawer-cwd-apply-btn"
+              disabled={!cwdDraft.trim()}
+            >
+              {acp.cwdApplyBtn}
+            </button>
+          </div>
+          {showRecentCwds && recentCwds.length > 0 && (
+            <div className="acp-recent-cwd-list">
+              {recentCwds.map((dir) => (
+                <div key={dir} className="acp-recent-cwd-item">
+                  <button
+                    type="button"
+                    className="acp-recent-cwd-pick"
+                    title={dir}
+                    onClick={() => {
+                      setCwdDraft(dir);
+                      setShowRecentCwds(false);
+                    }}
+                  >
+                    {dir}
+                  </button>
+                  {onRemoveRecentCwd && (
+                    <button
+                      type="button"
+                      className="acp-recent-cwd-remove"
+                      aria-label={sessionLabels.recentCwdRemoveAria(dir)}
+                      title={sessionLabels.recentCwdRemoveTitle}
+                      onClick={() => void onRemoveRecentCwd(dir)}
+                    >
+                      ×
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </form>
+      )}
+
+      <AcpSessionControls
+        session={effectiveSession}
+        variant="drawer"
+        permissionGroupTestId="drawer-acp-perm-segmented"
+        permissionTestIdPrefix="drawer-acp-perm-mode"
+        onChangeModel={handleChangeModel}
+        onChangePermissionMode={handleChangePermissionMode}
+      />
 
       <div className="acp-context-strip" data-testid="acp-drawer-context-strip">
         <div className="acp-context-primary">
@@ -583,7 +573,7 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
           <div className="acp-context-dev" data-testid="acp-drawer-dev-coords">
             <code>activeCanvasId: {effectiveCanvasId}</code>
             <span>·</span>
-            <code>sessionId: {DRAWER_SESSION_ID}</code>
+            <code>sessionId: {ACP_DRAWER_SESSION_ID}</code>
             <span>·</span>
             <code>acp_list / acp_read</code>
           </div>
@@ -612,94 +602,31 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
         </div>
       )}
 
-      <div className="acp-messages-viewport">
-        <div
-          ref={messagesScrollRef}
-          className="acp-messages"
-          data-testid="acp-drawer-messages"
-          onScroll={handleMessagesScroll}
-        >
-          {blocks.length === 0 ? (
-            <div className="acp-empty-state">
-              <div className="acp-empty-title">
-                {targetWidget
-                  ? acp.editingTargetHeading(targetWidget.name)
-                  : acp.defaultHeading}
-              </div>
-              <div className="acp-empty-hint">
-                {targetWidget ? acp.editingTargetSubheading : acp.defaultSubheading}
-              </div>
-              <div className="acp-suggestions">
-                {suggestions.map((s) => (
-                  <button
-                    key={s}
-                    type="button"
-                    className="chip-btn"
-                    onClick={() => {
-                      setPromptText(s);
-                      inputRef.current?.focus();
-                    }}
-                  >
-                    {s}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : (
-            blocks.map((block, idx) =>
-              block.kind === 'notice' ? (
-                <div key={block.id} className="acp-msg acp-msg-system">
-                  <pre>{block.text}</pre>
-                </div>
-              ) : (
-                <AcpTimelineBlock
-                  key={block.id}
-                  block={block}
-                  sessionId={DRAWER_SESSION_ID}
-                  mode="focus"
-                  expanded={expandedIds.has(block.id)}
-                  isActiveStreaming={isRunning && idx === blocks.length - 1}
-                  labels={sessionLabels}
-                  locale={resolvedLocale}
-                  onToggleGroup={toggleGroup}
-                  onRespondPermission={handleRespondPermission}
-                />
-              ),
-            )
-          )}
-        </div>
-
-        {!isStickyBottom && blocks.length > 0 && (
-          <button
-            type="button"
-            className={`acp-scroll-bottom-btn ${hasUnreadBelow ? 'has-unread' : ''}`}
-            data-testid="acp-drawer-scroll-bottom-btn"
-            title={sessionLabels.scrollToBottomTitle}
-            onClick={scrollToBottom}
-          >
-            {sessionLabels.scrollToBottomBtn}
-          </button>
-        )}
-      </div>
-
-      <form className="acp-input-form" onSubmit={(e) => void handleSend(e)}>
-        <input
-          ref={inputRef}
-          value={promptText}
-          onChange={(e) => setPromptText(e.target.value)}
-          placeholder={
-            sending
-              ? acp.processingPlaceholder
-              : targetWidget
-                ? acp.targetPlaceholder(targetWidget.name)
-                : acp.defaultPlaceholder
-          }
-          disabled={sending}
-        />
-        <button type="submit" className="primary-btn" disabled={sending || !promptText.trim()}>
-          {sending ? '…' : acp.sendBtn}
-        </button>
-      </form>
+      <AcpTimelineView
+        sessionId={ACP_DRAWER_SESSION_ID}
+        canvasId={effectiveSession.canvasId}
+        activeCanvasId={effectiveCanvasId}
+        activeCanvasName={resolvedCanvasName}
+        engine={effectiveSession.engine}
+        cwd={effectiveSession.cwd}
+        parentSessionId={effectiveSession.parentSessionId}
+        runtime={effectiveRuntime}
+        mode="drawer"
+        autoFocusInput={open}
+        scrollTestId="acp-drawer-messages"
+        scrollClassName="acp-messages"
+        inputPlaceholderOverride={drawerPlaceholder}
+        sendBtnLabelOverride={acp.sendBtn}
+        emptyStateContent={emptyStateContent}
+        draftValue={draft}
+        onDraftChange={setDraft}
+        focusInputNonce={focusInputNonce}
+        onSendPrompt={handleSendPrompt}
+        onCancelTurn={handleCancelTurn}
+        onRespondPermission={handleRespondPermission}
+        onRunQueuedPrompt={onRunQueuedPrompt}
+        onRemoveQueuedPrompt={handleRemoveQueued}
+      />
     </aside>
   );
 };
