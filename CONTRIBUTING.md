@@ -75,13 +75,13 @@
 3. **视觉与实测证据（必填，严禁提交进分支）**：
    - 凡涉及 UI、交互、动效、主题或卡片渲染的 PR，**必须在 PR 描述中附带真实截图、GIF 或录屏视频**；纯后端 / 协议 / 文档 PR 需附带对应的测试或检查输出证据。
    - **禁止将临时 PR 验收截图、GIF 或录屏提交进代码分支或 `main`**（禁止向仓库提交 `docs/pr-evidence/` 等临时验收文件）：
-     - **Agent / CLI 上传**：先输出至已忽略目录（如 `test-results/issue-<id>-<desc>.png`）或 `/tmp/`，遵循 `issue-<id>-<desc>.png`（或 `.gif` / `.mp4`）命名约定，通过专用 `pr-evidence` Release 上传：
+     - **Agent / CLI 上传（需 `gh v2.106+`）**：先输出至已忽略目录（如 `test-results/issue-<id>-<desc>.png`）或 `/tmp/`，通过原生 `gh pr create` / `edit` / `comment` 的 `--attach <file>#<alt>` 参数直接上传图片/视频到 GitHub `user-attachments`（单次最多 50 个附件；正文内引用的相对路径如 `![说明](./test-results/issue-<id>-<desc>.png)` 会自动重写为托管链接，未在正文引用的附件会自动追加至末尾；视频渲染为播放器，不附带 `#alt`）：
        ```bash
-       gh release upload pr-evidence issue-<id>-<desc>.png --repo One-h/pulse-hub --clobber
-       ```
-       然后在 PR 正文中内联引用：
-       ```markdown
-       ![desc](https://github.com/One-h/pulse-hub/releases/download/pr-evidence/issue-<id>-<desc>.png)
+       # 创建 PR 时直接附带截图/视频（正文内引用 ./test-results/xxx.png 会自动重写）
+       gh pr create --body-file pr.md --attach './test-results/issue-<id>-<desc>.png#说明'
+       # 或给已有 PR 补充截图
+       gh pr edit <pr-number> --attach './test-results/issue-<id>-<desc>.png#说明'
+       gh pr comment <pr-number> --attach './test-results/issue-<id>-<desc>.png#说明'
        ```
      - **GitHub 网页拖拽**：人工在 GitHub 网页编辑 PR 时可直接拖拽上传（由 GitHub `user-attachments` 托管，不会写入 Git 历史）。
 4. **契约变更说明**：修改 `Widget Package` Schema、MCP Tool 签名或 SQLite 表结构的 PR，必须同步更新自动生成类型并说明兼容性/迁移方式。
