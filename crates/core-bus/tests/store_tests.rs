@@ -1,38 +1,13 @@
+mod common;
+
+use common::{in_memory_store, sample_html_widget, sample_widget};
 use core_bus::{BusError, StateStore};
 use rusqlite::Connection;
-use serde_json::json;
 use widget_pkg::{
     AcpModelOption, AcpPermissionMode, AcpSessionCardRecord, AcpSessionStatus, AcpTimelineEntry,
-    AcpTimelineItem, CanvasLayoutItem, DefaultAcpPermissionMode, DesktopSettings, RendererKind,
-    WidgetManifest, WidgetPackage, WidgetPermissions, WidgetSize, DEFAULT_CANVAS_ID,
+    AcpTimelineItem, CanvasLayoutItem, DefaultAcpPermissionMode, DesktopSettings, WidgetSize,
+    DEFAULT_CANVAS_ID,
 };
-
-fn sample_widget(id: &str, name: &str) -> WidgetPackage {
-    WidgetPackage {
-        manifest: WidgetManifest {
-            schema_version: "1.0".into(),
-            id: id.into(),
-            name: name.into(),
-            version: "0.1.0".into(),
-            author: "test".into(),
-            renderer: RendererKind::Schema,
-            default_size: WidgetSize { w: 280, h: 160 },
-            topics: vec![],
-            sources: vec![],
-            permissions: WidgetPermissions::default(),
-            config_schema: json!({}),
-            actions: vec![],
-            notification_presets: vec![],
-            i18n: None,
-            allow_ai_read: true,
-            default_pinned: false,
-            artifact: None,
-        },
-        logic_js: None,
-        view_js: "export function render() { return false; }".into(),
-        view_html: None,
-    }
-}
 
 #[test]
 fn migrates_legacy_canvas_layout_without_canvas_id_to_default_canvas() {
@@ -368,7 +343,7 @@ fn persists_canvas_viewports_and_cleans_up_on_canvas_delete() {
 
 #[test]
 fn multi_canvas_holds_independent_card_sets_and_delete_preserves_widgets() {
-    let store = StateStore::open_in_memory().expect("in-memory store");
+    let store = in_memory_store();
 
     // Default canvas is auto-seeded
     let canvases = store.list_canvases().expect("list canvases");
@@ -529,30 +504,12 @@ fn migrates_legacy_widgets_table_without_view_html_column() {
     }
 
     let store = StateStore::open_file(&db_path).expect("open migrated store");
-    let html_pkg = WidgetPackage {
-        manifest: WidgetManifest {
-            schema_version: "1.0".into(),
-            id: "com.pulsehub.html-migrated".into(),
-            name: "HTML Migrated".into(),
-            version: "0.1.0".into(),
-            author: "test".into(),
-            renderer: RendererKind::HtmlSandbox,
-            default_size: WidgetSize { w: 340, h: 220 },
-            topics: vec![],
-            sources: vec![],
-            permissions: WidgetPermissions::default(),
-            config_schema: json!({}),
-            actions: vec![],
-            notification_presets: vec![],
-            i18n: None,
-            allow_ai_read: true,
-            default_pinned: false,
-            artifact: None,
-        },
-        logic_js: None,
-        view_js: String::new(),
-        view_html: Some("<div>Migrated HTML Sandbox</div>".into()),
-    };
+    let mut html_pkg = sample_html_widget(
+        "com.pulsehub.html-migrated",
+        "HTML Migrated",
+        "<div>Migrated HTML Sandbox</div>",
+    );
+    html_pkg.manifest.default_size = WidgetSize { w: 340, h: 220 };
     store
         .upsert_widget(&html_pkg, 4242)
         .expect("upsert html-sandbox package");
@@ -567,7 +524,7 @@ fn migrates_legacy_widgets_table_without_view_html_column() {
 
 #[test]
 fn acp_session_cards_persist_per_canvas_and_clean_on_canvas_delete() {
-    let store = StateStore::open_in_memory().expect("store");
+    let store = in_memory_store();
     store.create_canvas("proj-b", "Project B").expect("canvas");
 
     let card_a = AcpSessionCardRecord {
@@ -1081,7 +1038,7 @@ fn migrates_legacy_acp_sessions_table_and_persists_timeline_items() {
 
 #[test]
 fn delete_canvas_preserves_acp_drawer_and_reassigns_canvas_id() {
-    let store = StateStore::open_in_memory().expect("in memory store");
+    let store = in_memory_store();
     store.create_canvas("ops", "Ops").expect("create ops");
 
     let mk_session = |sid: &str, canvas_id: &str, visible: bool| AcpSessionCardRecord {
