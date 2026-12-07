@@ -1,0 +1,287 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "AcpTimelinePage",
+  "type": "object",
+  "required": [
+    "hasMore",
+    "sessionId",
+    "totalCount"
+  ],
+  "properties": {
+    "entries": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/AcpTimelineEntry"
+      }
+    },
+    "hasMore": {
+      "type": "boolean"
+    },
+    "newestSeq": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "oldestSeq": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "sessionId": {
+      "type": "string"
+    },
+    "totalCount": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0.0
+    }
+  },
+  "definitions": {
+    "AcpAttachmentKind": {
+      "type": "string",
+      "enum": [
+        "image",
+        "file"
+      ]
+    },
+    "AcpDispatchSource": {
+      "type": "object",
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sessionId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "AcpPermissionDecision": {
+      "type": "string",
+      "enum": [
+        "allow_once",
+        "allow_session",
+        "reject"
+      ]
+    },
+    "AcpPermissionOption": {
+      "type": "object",
+      "required": [
+        "kind",
+        "name",
+        "optionId"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "optionId": {
+          "type": "string"
+        }
+      }
+    },
+    "AcpPromptAttachment": {
+      "type": "object",
+      "required": [
+        "id",
+        "kind",
+        "mimeType",
+        "name",
+        "sizeBytes"
+      ],
+      "properties": {
+        "height": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/definitions/AcpAttachmentKind"
+        },
+        "mimeType": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "path": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sizeBytes": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "width": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0.0
+        }
+      }
+    },
+    "AcpTimelineEntry": {
+      "type": "object",
+      "required": [
+        "id",
+        "kind",
+        "seq",
+        "ts"
+      ],
+      "properties": {
+        "attachments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/AcpPromptAttachment"
+          }
+        },
+        "decision": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/AcpPermissionDecision"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "detail": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "errorSummary": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/definitions/AcpTimelineMessageKind"
+        },
+        "locations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/AcpPermissionOption"
+          }
+        },
+        "promptId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "rawInput": true,
+        "rawOutput": true,
+        "requestId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "seq": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/AcpDispatchSource"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "text": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "toolCallId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "toolKind": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ts": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    },
+    "AcpTimelineMessageKind": {
+      "type": "string",
+      "enum": [
+        "user",
+        "assistant",
+        "thought",
+        "tool",
+        "permission",
+        "error"
+      ]
+    }
+  }
+}

@@ -1,10 +1,10 @@
 use crate::desktop;
 use crate::state::{
     AcpArchiveSessionArgs, AcpConnectArgs, AcpCreateSessionArgs, AcpEnsureDrawerArgs,
-    AcpPickAttachmentsArgs, AcpPickDirectoryArgs, AcpPrepareAttachmentPathsArgs,
-    AcpReadAttachmentPreviewArgs, AcpRecentCwdArgs, AcpRespondPermissionArgs,
-    AcpRestoreSessionArgs, AcpSaveInlineAttachmentArgs, AcpSetPermissionModeArgs,
-    AcpSetSessionModelArgs, AcpSetSessionThoughtLevelArgs, AcpStatusDto,
+    AcpListTimelinePageArgs, AcpPickAttachmentsArgs, AcpPickDirectoryArgs,
+    AcpPrepareAttachmentPathsArgs, AcpReadAttachmentPreviewArgs, AcpRecentCwdArgs,
+    AcpRespondPermissionArgs, AcpRestoreSessionArgs, AcpSaveInlineAttachmentArgs,
+    AcpSetPermissionModeArgs, AcpSetSessionModelArgs, AcpSetSessionThoughtLevelArgs, AcpStatusDto,
     AcpSyncSessionTimelineArgs, AcpUpdateSessionConfigArgs, AcpUpdateSessionLayoutArgs, AppContext,
 };
 use core_bus::{normalize_engine_id, EventBus};
@@ -23,9 +23,9 @@ use uuid::Uuid;
 use widget_pkg::{
     acp_permission_mode_is_interactive, derive_default_acp_title, expand_tilde_path,
     AcpPromptAttachment, AcpSessionCardRecord, AcpSessionStatus, AcpThoughtLevelSetResult,
-    AcpTimelineEntry, CanvasLayoutItem, ACP_MAX_ATTACHMENTS_PER_PROMPT,
+    AcpTimelineEntry, AcpTimelinePage, CanvasLayoutItem, ACP_MAX_ATTACHMENTS_PER_PROMPT,
     ACP_MAX_FILE_ATTACHMENT_BYTES, DEFAULT_ACP_CARD_HEIGHT, DEFAULT_ACP_CARD_WIDTH,
-    DEFAULT_CANVAS_ID,
+    DEFAULT_ACP_TIMELINE_WINDOW_LIMIT, DEFAULT_CANVAS_ID, MAX_ACP_TIMELINE_PAGE_LIMIT,
 };
 
 const DRAWER_SESSION_ID: &str = ACP_DRAWER_SESSION_ID;
@@ -218,7 +218,7 @@ pub async fn acp_create_session(
     let existing = ctx
         .bus
         .store()
-        .list_acp_sessions(Some(&canvas_id))
+        .list_acp_sessions_with_timeline_limit(Some(&canvas_id), 0)
         .unwrap_or_default();
     let next_z = args.z_index.unwrap_or_else(|| {
         existing
@@ -273,6 +273,9 @@ pub async fn acp_create_session(
         permission_mode: perm_mode,
         prompt_capabilities: None,
         timeline: Vec::new(),
+        total_timeline_count: Some(0),
+        has_more_history: Some(false),
+        oldest_timeline_seq: None,
         archived_at: None,
         created_at: now,
         updated_at: now,
@@ -325,7 +328,7 @@ pub fn acp_update_session_layout(
         None => ctx
             .bus
             .store()
-            .get_acp_session(&args.session_id)
+            .get_acp_session_with_timeline_limit(&args.session_id, 0)
             .ok()
             .flatten()
             .is_some_and(|s| s.pinned),
@@ -475,6 +478,21 @@ pub fn acp_get_session_timeline(
     ctx.bus
         .acp_state()
         .get_timeline(&session_id)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn acp_get_session_timeline_page(
+    ctx: State<'_, AppContext>,
+    args: AcpListTimelinePageArgs,
+) -> Result<AcpTimelinePage, String> {
+    let limit = args
+        .limit
+        .unwrap_or(DEFAULT_ACP_TIMELINE_WINDOW_LIMIT)
+        .clamp(1, MAX_ACP_TIMELINE_PAGE_LIMIT);
+    ctx.bus
+        .acp_state()
+        .get_timeline_page(&args.session_id, args.before_seq, limit)
         .map_err(|e| e.to_string())
 }
 

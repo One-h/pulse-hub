@@ -5,6 +5,8 @@ use serde::{Deserialize, Serialize};
 
 pub const DEFAULT_ACP_CARD_WIDTH: u32 = 360;
 pub const DEFAULT_ACP_CARD_HEIGHT: u32 = 440;
+pub const DEFAULT_ACP_TIMELINE_WINDOW_LIMIT: usize = 80;
+pub const MAX_ACP_TIMELINE_PAGE_LIMIT: usize = 200;
 pub const MAX_RECENT_ACP_CWDS: usize = 15;
 pub const ACP_MAX_ATTACHMENTS_PER_PROMPT: usize = 8;
 pub const ACP_MAX_IMAGE_ATTACHMENT_BYTES: u64 = 10 * 1024 * 1024;
@@ -445,6 +447,12 @@ pub struct AcpSessionCardRecord {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub timeline: Vec<AcpTimelineItem>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total_timeline_count: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub has_more_history: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub oldest_timeline_seq: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub archived_at: Option<i64>,
     #[serde(default)]
     pub created_at: i64,
@@ -576,6 +584,258 @@ pub struct AcpTimelineEntry {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub attachments: Vec<AcpPromptAttachment>,
     pub ts: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct AcpTimelinePage {
+    pub session_id: String,
+    #[serde(default)]
+    pub entries: Vec<AcpTimelineEntry>,
+    pub total_count: usize,
+    pub has_more: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub oldest_seq: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub newest_seq: Option<u64>,
+}
+
+impl AcpTimelineEntry {
+    pub fn from_timeline_item(seq: u64, item: &AcpTimelineItem) -> Self {
+        match item {
+            AcpTimelineItem::User {
+                id,
+                text,
+                attachments,
+                ts,
+            } => Self {
+                id: id.clone(),
+                seq,
+                kind: AcpTimelineMessageKind::User,
+                text: Some(text.clone()),
+                tool_call_id: None,
+                title: None,
+                status: None,
+                tool_kind: None,
+                detail: None,
+                raw_input: None,
+                raw_output: None,
+                locations: Vec::new(),
+                request_id: None,
+                options: Vec::new(),
+                decision: None,
+                error_summary: None,
+                prompt_id: None,
+                source: None,
+                attachments: attachments.clone(),
+                ts: *ts,
+            },
+            AcpTimelineItem::Thought { id, text, ts } => Self {
+                id: id.clone(),
+                seq,
+                kind: AcpTimelineMessageKind::Thought,
+                text: Some(text.clone()),
+                tool_call_id: None,
+                title: None,
+                status: None,
+                tool_kind: None,
+                detail: None,
+                raw_input: None,
+                raw_output: None,
+                locations: Vec::new(),
+                request_id: None,
+                options: Vec::new(),
+                decision: None,
+                error_summary: None,
+                prompt_id: None,
+                source: None,
+                attachments: Vec::new(),
+                ts: *ts,
+            },
+            AcpTimelineItem::Tool {
+                id,
+                tool_call_id,
+                title,
+                status,
+                tool_kind,
+                detail,
+                ts,
+            } => Self {
+                id: id.clone(),
+                seq,
+                kind: AcpTimelineMessageKind::Tool,
+                text: None,
+                tool_call_id: tool_call_id.clone(),
+                title: Some(title.clone()),
+                status: Some(status.clone()),
+                tool_kind: tool_kind.clone(),
+                detail: detail.clone(),
+                raw_input: None,
+                raw_output: None,
+                locations: Vec::new(),
+                request_id: None,
+                options: Vec::new(),
+                decision: None,
+                error_summary: None,
+                prompt_id: None,
+                source: None,
+                attachments: Vec::new(),
+                ts: *ts,
+            },
+            AcpTimelineItem::Assistant { id, text, ts } => Self {
+                id: id.clone(),
+                seq,
+                kind: AcpTimelineMessageKind::Assistant,
+                text: Some(text.clone()),
+                tool_call_id: None,
+                title: None,
+                status: None,
+                tool_kind: None,
+                detail: None,
+                raw_input: None,
+                raw_output: None,
+                locations: Vec::new(),
+                request_id: None,
+                options: Vec::new(),
+                decision: None,
+                error_summary: None,
+                prompt_id: None,
+                source: None,
+                attachments: Vec::new(),
+                ts: *ts,
+            },
+            AcpTimelineItem::Permission {
+                id,
+                request_id,
+                title,
+                tool_kind,
+                raw_input_summary,
+                options,
+                resolution,
+                ts,
+            } => Self {
+                id: id.clone(),
+                seq,
+                kind: AcpTimelineMessageKind::Permission,
+                text: None,
+                tool_call_id: None,
+                title: Some(title.clone()),
+                status: Some(if resolution.is_some() {
+                    "resolved".to_string()
+                } else {
+                    "pending".to_string()
+                }),
+                tool_kind: tool_kind.clone(),
+                detail: None,
+                raw_input: raw_input_summary
+                    .as_ref()
+                    .map(|s| serde_json::Value::String(s.clone())),
+                raw_output: None,
+                locations: Vec::new(),
+                request_id: Some(request_id.clone()),
+                options: options.clone(),
+                decision: *resolution,
+                error_summary: None,
+                prompt_id: None,
+                source: None,
+                attachments: Vec::new(),
+                ts: *ts,
+            },
+            AcpTimelineItem::Error {
+                id,
+                summary,
+                detail,
+                ts,
+                ..
+            } => Self {
+                id: id.clone(),
+                seq,
+                kind: AcpTimelineMessageKind::Error,
+                text: Some(if detail.is_empty() {
+                    summary.clone()
+                } else {
+                    detail.clone()
+                }),
+                tool_call_id: None,
+                title: None,
+                status: Some("error".to_string()),
+                tool_kind: None,
+                detail: Some(detail.clone()),
+                raw_input: None,
+                raw_output: None,
+                locations: Vec::new(),
+                request_id: None,
+                options: Vec::new(),
+                decision: None,
+                error_summary: Some(summary.clone()),
+                prompt_id: None,
+                source: None,
+                attachments: Vec::new(),
+                ts: *ts,
+            },
+        }
+    }
+
+    pub fn into_timeline_item(self) -> AcpTimelineItem {
+        match self.kind {
+            AcpTimelineMessageKind::User => AcpTimelineItem::User {
+                id: self.id,
+                text: self.text.unwrap_or_default(),
+                attachments: self.attachments,
+                ts: self.ts,
+            },
+            AcpTimelineMessageKind::Thought => AcpTimelineItem::Thought {
+                id: self.id,
+                text: self.text.unwrap_or_default(),
+                ts: self.ts,
+            },
+            AcpTimelineMessageKind::Tool => AcpTimelineItem::Tool {
+                id: self.id,
+                tool_call_id: self.tool_call_id,
+                title: self.title.unwrap_or_else(|| "tool".to_string()),
+                status: self.status.unwrap_or_else(|| "completed".to_string()),
+                tool_kind: self.tool_kind,
+                detail: self.detail,
+                ts: self.ts,
+            },
+            AcpTimelineMessageKind::Assistant => AcpTimelineItem::Assistant {
+                id: self.id,
+                text: self.text.unwrap_or_default(),
+                ts: self.ts,
+            },
+            AcpTimelineMessageKind::Permission => AcpTimelineItem::Permission {
+                id: self.id,
+                request_id: self.request_id.unwrap_or_default(),
+                title: self.title.unwrap_or_default(),
+                tool_kind: self.tool_kind,
+                raw_input_summary: self.raw_input.map(|v| match v {
+                    serde_json::Value::String(s) => s,
+                    other => other.to_string(),
+                }),
+                options: self.options,
+                resolution: self.decision,
+                ts: self.ts,
+            },
+            AcpTimelineMessageKind::Error => {
+                let detail = self.detail.unwrap_or_default();
+                let summary = self
+                    .error_summary
+                    .or(self.text)
+                    .unwrap_or_else(|| detail.clone());
+                AcpTimelineItem::Error {
+                    id: self.id,
+                    summary,
+                    hint: String::new(),
+                    detail,
+                    ts: self.ts,
+                }
+            }
+        }
+    }
+
+    pub fn to_timeline_item(&self) -> AcpTimelineItem {
+        self.clone().into_timeline_item()
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]

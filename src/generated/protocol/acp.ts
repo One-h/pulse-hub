@@ -155,6 +155,9 @@ export interface AcpSessionCardRecord {
   permissionMode?: AcpPermissionMode;
   promptCapabilities?: AcpPromptCapabilities | null;
   timeline?: AcpTimelineItem[];
+  totalTimelineCount?: number | null;
+  hasMoreHistory?: boolean | null;
+  oldestTimelineSeq?: number | null;
   archivedAt?: number | null;
   createdAt: number;
   updatedAt: number;
@@ -189,6 +192,15 @@ export interface AcpTimelineEntry {
   source?: AcpDispatchSource | null;
   attachments?: AcpPromptAttachment[];
   ts: number;
+}
+
+export interface AcpTimelinePage {
+  sessionId: string;
+  entries: AcpTimelineEntry[];
+  totalCount: number;
+  hasMore: boolean;
+  oldestSeq?: number | null;
+  newestSeq?: number | null;
 }
 
 export interface AcpMcpSessionSummary {

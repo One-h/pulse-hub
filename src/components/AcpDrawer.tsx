@@ -79,6 +79,7 @@ interface AcpDrawerProps {
   onRemoveRecentCwd?: (cwd: string) => void | Promise<void>;
   onRunQueuedPrompt?: (sessionId: string, index: number) => void | Promise<void>;
   onRemoveQueuedPrompt?: (sessionId: string, index: number) => void;
+  onLoadEarlierHistory?: (sessionId: string) => void | Promise<void>;
   onResetSession?: (sessionId: string) => void | Promise<void>;
   onOpenSettings: () => void;
   onClose: () => void;
@@ -110,6 +111,7 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
   onRemoveRecentCwd,
   onRunQueuedPrompt,
   onRemoveQueuedPrompt,
+  onLoadEarlierHistory,
   onResetSession,
   onOpenSettings,
   onClose,
@@ -654,6 +656,7 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
         onRespondPermission={handleRespondPermission}
         onRunQueuedPrompt={onRunQueuedPrompt}
         onRemoveQueuedPrompt={handleRemoveQueued}
+        onLoadEarlierHistory={onLoadEarlierHistory}
       />
     </aside>
   );

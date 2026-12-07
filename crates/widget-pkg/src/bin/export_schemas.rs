@@ -7,18 +7,18 @@ use widget_pkg::{
     AcpPromptAttachment, AcpPromptCapabilities, AcpReadResult, AcpReadTimelineMessage,
     AcpRouteDispatchEvent, AcpRouteStatus, AcpRoutingHistoryEntry, AcpSessionCardRecord,
     AcpSessionStatus, AcpThoughtLevelOption, AcpThoughtLevelSetResult, AcpTimelineEntry,
-    AcpTimelineItem, AcpTimelineMessageKind, AppUpdateProgress, AppUpdateReleaseInfo,
-    AppUpdateState, AppUpdateStatus, ArtifactLiveProposal, ArtifactLiveStatus, BusEvent,
-    CanvasGeometry, CanvasInfo, CanvasLayoutItem, CanvasViewport, CardChromeMetrics,
-    DesktopSettings, GraphArtifactSnapshot, GraphBranchMeta, GraphEdge, GraphEdgeKind,
-    GraphForkResult, GraphGroup, GraphMilestone, GraphNode, GraphNodeHistoryEntry, GraphNodeStatus,
-    GraphOp, GraphOpRecord, GraphProjection, HitlAskCard, HitlAskRequest, HitlAskResult,
-    HitlAskSubmission, HitlClearResult, HitlInboxSnapshot, HitlPresentCard, HitlPresentRequest,
-    NotificationHistoryEntry, NotificationRule, NotificationSettings, NotificationTriggerEvent,
-    OsNotificationPermissionInfo, OsNotificationTestResult, RenderedBox, RenderedLayoutEntry,
-    RouteToAcpSessionAction, SandboxContextRequest, SandboxContextResult, SandboxVerifyRequest,
-    TopicSummary, WidgetArtifactKind, WidgetArtifactMeta, WidgetConfigRecord, WidgetManifest,
-    WidgetPackage, WidgetStateRecord, WidgetVerifyResult,
+    AcpTimelineItem, AcpTimelineMessageKind, AcpTimelinePage, AppUpdateProgress,
+    AppUpdateReleaseInfo, AppUpdateState, AppUpdateStatus, ArtifactLiveProposal,
+    ArtifactLiveStatus, BusEvent, CanvasGeometry, CanvasInfo, CanvasLayoutItem, CanvasViewport,
+    CardChromeMetrics, DesktopSettings, GraphArtifactSnapshot, GraphBranchMeta, GraphEdge,
+    GraphEdgeKind, GraphForkResult, GraphGroup, GraphMilestone, GraphNode, GraphNodeHistoryEntry,
+    GraphNodeStatus, GraphOp, GraphOpRecord, GraphProjection, HitlAskCard, HitlAskRequest,
+    HitlAskResult, HitlAskSubmission, HitlClearResult, HitlInboxSnapshot, HitlPresentCard,
+    HitlPresentRequest, NotificationHistoryEntry, NotificationRule, NotificationSettings,
+    NotificationTriggerEvent, OsNotificationPermissionInfo, OsNotificationTestResult, RenderedBox,
+    RenderedLayoutEntry, RouteToAcpSessionAction, SandboxContextRequest, SandboxContextResult,
+    SandboxVerifyRequest, TopicSummary, WidgetArtifactKind, WidgetArtifactMeta, WidgetConfigRecord,
+    WidgetManifest, WidgetPackage, WidgetStateRecord, WidgetVerifyResult,
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -265,6 +265,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (
             "acp-timeline-entry.schema.json",
             serde_json::to_string_pretty(&schema_for!(AcpTimelineEntry))?,
+        ),
+        (
+            "acp-timeline-page.schema.json",
+            serde_json::to_string_pretty(&schema_for!(AcpTimelinePage))?,
         ),
         (
             "acp-mcp-session-summary.schema.json",

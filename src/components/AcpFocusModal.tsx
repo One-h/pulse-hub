@@ -50,6 +50,7 @@ export interface AcpFocusModalProps {
   onChangePermissionMode?: (sessionId: string, mode: AcpPermissionMode) => void | Promise<void>;
   onRunQueuedPrompt?: (sessionId: string, index: number) => void | Promise<void>;
   onRemoveQueuedPrompt: (sessionId: string, index: number) => void;
+  onLoadEarlierHistory?: (sessionId: string) => void | Promise<void>;
 }
 
 export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
@@ -69,6 +70,7 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
   onChangePermissionMode,
   onRunQueuedPrompt,
   onRemoveQueuedPrompt,
+  onLoadEarlierHistory,
 }) => {
   const { resolvedLocale, t } = useI18n();
   const isDevMode = useDeveloperMode();
@@ -214,6 +216,7 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
           onRespondPermission={onRespondPermission}
           onRunQueuedPrompt={onRunQueuedPrompt}
           onRemoveQueuedPrompt={onRemoveQueuedPrompt}
+          onLoadEarlierHistory={onLoadEarlierHistory}
         />
       </div>
     </div>

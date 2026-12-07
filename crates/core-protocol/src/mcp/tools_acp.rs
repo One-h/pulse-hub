@@ -251,7 +251,11 @@ impl McpServer {
             .map(ToString::to_string);
 
         let parent_label = match parent_session_id.as_deref() {
-            Some(pid) => self.bus.store().get_acp_session(pid)?.map(|rec| rec.title),
+            Some(pid) => self
+                .bus
+                .store()
+                .get_acp_session_with_timeline_limit(pid, 0)?
+                .map(|rec| rec.title),
             None => None,
         };
 
@@ -292,7 +296,7 @@ impl McpServer {
                 }
                 let stripped = trimmed.strip_prefix("session:").map(str::trim);
                 let candidate = stripped.unwrap_or(trimmed);
-                if let Some(rec) = store.get_acp_session(candidate)? {
+                if let Some(rec) = store.get_acp_session_with_timeline_limit(candidate, 0)? {
                     return Ok(AcpDispatchSource {
                         kind: default_kind.to_string(),
                         session_id: Some(rec.session_id),
@@ -334,7 +338,9 @@ impl McpServer {
                     .map(ToString::to_string);
                 let label = match (explicit_label, session_id.as_deref()) {
                     (Some(lbl), _) => Some(lbl),
-                    (None, Some(sid)) => store.get_acp_session(sid)?.map(|rec| rec.title),
+                    (None, Some(sid)) => store
+                        .get_acp_session_with_timeline_limit(sid, 0)?
+                        .map(|rec| rec.title),
                     (None, None) => None,
                 };
                 Ok(AcpDispatchSource {
@@ -415,7 +421,7 @@ impl McpServer {
         };
 
         let store = self.bus.store();
-        let Some(stored) = store.get_acp_session(session_id)? else {
+        let Some(stored) = store.get_acp_session_with_timeline_limit(session_id, 0)? else {
             return Err(McpError::InvalidParams(format!(
                 "unknown sessionId '{session_id}'"
             )));
@@ -524,7 +530,7 @@ impl McpServer {
         };
 
         let store = self.bus.store();
-        let stored = store.get_acp_session(session_id)?;
+        let stored = store.get_acp_session_with_timeline_limit(session_id, 0)?;
         let live = self.bus.acp_state().get_live_session(session_id);
         let pool_status = self
             .acp_pool
@@ -633,7 +639,7 @@ impl McpServer {
             .collect();
 
         let mut merged: HashMap<String, MergedAcpSession> = HashMap::new();
-        for rec in store.list_acp_sessions(None)? {
+        for rec in store.list_acp_sessions_with_timeline_limit(None, 0)? {
             let is_drawer = rec.session_id == crate::acp::ACP_DRAWER_SESSION_ID;
             merged.insert(
                 rec.session_id.clone(),
@@ -719,8 +725,10 @@ impl McpServer {
                 }
             }
 
-            let timeline = acp_state.get_timeline(&item.session_id).unwrap_or_default();
-            if item.is_drawer && !item.connected && timeline.is_empty() {
+            let summary = acp_state
+                .get_timeline_summary(&item.session_id)
+                .unwrap_or_default();
+            if item.is_drawer && !item.connected && summary.message_count == 0 {
                 continue;
             }
 
@@ -736,24 +744,17 @@ impl McpServer {
                 });
             let is_current_canvas = item.canvas_id == active_canvas.id;
 
-            let last_user_prompt = timeline
-                .iter()
-                .rev()
-                .find(|e| e.kind == AcpTimelineMessageKind::User)
+            let last_user_prompt = summary
+                .last_user_entry
+                .as_ref()
                 .and_then(|e| e.text.as_deref())
                 .map(strip_injected_acp_prompt_context)
                 .map(|t| redact_sensitive_string(&t, &secret_plaintexts))
                 .and_then(|t| summarize_acp_preview(&t, 160));
 
-            let last_assistant_summary = timeline
-                .iter()
-                .rev()
-                .find(|e| {
-                    matches!(
-                        e.kind,
-                        AcpTimelineMessageKind::Assistant | AcpTimelineMessageKind::Error
-                    )
-                })
+            let last_assistant_summary = summary
+                .last_assistant_or_error_entry
+                .as_ref()
                 .and_then(|e| match e.kind {
                     AcpTimelineMessageKind::Assistant => e.text.as_deref(),
                     AcpTimelineMessageKind::Error => e
@@ -766,9 +767,7 @@ impl McpServer {
                 .map(|t| redact_sensitive_string(t, &secret_plaintexts))
                 .and_then(|t| summarize_acp_preview(&t, 200));
 
-            let updated_at = item
-                .updated_at
-                .max(timeline.last().map_or(0, |entry| entry.ts));
+            let updated_at = item.updated_at.max(summary.last_ts.unwrap_or(0));
 
             summaries.push(AcpMcpSessionSummary {
                 session_id: item.session_id,
@@ -784,7 +783,7 @@ impl McpServer {
                 archived: item.archived,
                 last_user_prompt,
                 last_assistant_summary,
-                message_count: timeline.len(),
+                message_count: summary.message_count,
                 updated_at,
             });
         }
@@ -817,13 +816,14 @@ impl McpServer {
             .and_then(Value::as_u64)
             .unwrap_or(30)
             .clamp(1, 200) as usize;
+        let before_seq = args.get("beforeSeq").and_then(Value::as_u64);
         let include_tool_calls = args
             .get("includeToolCalls")
             .and_then(Value::as_bool)
             .unwrap_or(false);
 
         let store = self.bus.store();
-        let stored_opt = store.get_acp_session(session_id)?;
+        let stored_opt = store.get_acp_session_with_timeline_limit(session_id, 0)?;
         let live_opt = self.bus.acp_state().get_live_session(session_id);
         let merged = merge_single_acp_session(stored_opt, live_opt)
             .ok_or_else(|| McpError::InvalidParams(format!("unknown sessionId '{session_id}'")))?;
@@ -843,19 +843,16 @@ impl McpServer {
 
         let secret_plaintexts = self.bus.collect_all_secret_plaintexts();
         let empty_schema = json!({});
-        let entries = self.bus.acp_state().get_timeline(session_id)?;
-        let total_messages = entries.len();
-        let truncated = total_messages > limit;
-        let start_idx = total_messages.saturating_sub(limit);
-        let tail = &entries[start_idx..];
+        let page = self
+            .bus
+            .acp_state()
+            .get_timeline_page(session_id, before_seq, limit)?;
+        let total_messages = page.total_count;
+        let truncated = page.has_more;
 
-        let pending_permissions: Vec<AcpPendingPermissionInfo> = entries
+        let pending_entries = self.bus.acp_state().get_pending_permissions(session_id)?;
+        let pending_permissions: Vec<AcpPendingPermissionInfo> = pending_entries
             .iter()
-            .filter(|entry| {
-                entry.kind == AcpTimelineMessageKind::Permission
-                    && entry.decision.is_none()
-                    && entry.status.as_deref() != Some("resolved")
-            })
             .map(|entry| AcpPendingPermissionInfo {
                 request_id: entry.request_id.clone().unwrap_or_else(|| entry.id.clone()),
                 tool_call_id: entry.tool_call_id.clone(),
@@ -881,7 +878,8 @@ impl McpServer {
             })
             .collect();
 
-        let messages: Vec<AcpReadTimelineMessage> = tail
+        let messages: Vec<AcpReadTimelineMessage> = page
+            .entries
             .iter()
             .map(|entry| {
                 format_acp_read_message(
@@ -895,7 +893,7 @@ impl McpServer {
 
         let updated_at = merged
             .updated_at
-            .max(entries.last().map_or(0, |entry| entry.ts));
+            .max(page.entries.last().map_or(0, |entry| entry.ts));
         let last_error = merged
             .last_error
             .as_deref()
