@@ -3,7 +3,9 @@ use super::types::{AcpAgentConfig, AcpError, AcpEvent, AcpPromptRunOutput, AcpRu
 use serde_json::Value;
 use std::path::Path;
 use tokio::sync::{broadcast, oneshot};
-use widget_pkg::{strip_injected_acp_prompt_context, AcpTimelineItem, DEFAULT_CANVAS_ID};
+use widget_pkg::{
+    strip_injected_acp_prompt_context, AcpTimelineItem, ResolvedLocale, DEFAULT_CANVAS_ID,
+};
 
 fn clean_single_line_coord(raw: &str, fallback: &str) -> String {
     let collapsed = raw.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -99,6 +101,15 @@ pub fn build_restored_context_prompt(timeline: &[AcpTimelineItem], user_prompt: 
     format!(
         "[Resumed session context from earlier messages]\n{history}\n\n[Current user request]\n{user_prompt}"
     )
+}
+
+/// Build a localized prompt that asks an auto-resumed ACP session to inspect workspace
+/// progress and avoid repeating completed external side effects before continuing its task.
+pub fn build_auto_resume_prompt(locale: ResolvedLocale) -> String {
+    match locale {
+        ResolvedLocale::ZhCn => "应用刚刚重启恢复：上一轮任务在执行过程中被中断。请先核对当前工作区状态、文件改动与既有进度，确认哪些步骤已完成、避免重复执行外部写操作或已落地的提交，然后继续完成原任务。".to_string(),
+        ResolvedLocale::EnUs => "App restarted and auto-resumed: the previous turn was interrupted mid-run. Please check the current workspace state, recent changes, and existing progress first, avoid repeating already-completed external write operations, and continue completing the original task.".to_string(),
+    }
 }
 
 /// Extract a structured JSON object or array from raw agent text (direct JSON or fenced ````json` block).

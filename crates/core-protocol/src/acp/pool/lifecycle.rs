@@ -248,6 +248,7 @@ impl AcpSessionPool {
         let fwd_bus = self.bus.clone();
         let pool_events_tx = self.events_tx.clone();
         let seq_counter = self.event_seq.clone();
+        let fwd_settled_notify = self.session_settled_notify.clone();
 
         let forwarder = tokio::spawn(async move {
             while let Ok(evt) = rx.recv().await {
@@ -334,6 +335,7 @@ impl AcpSessionPool {
                             None,
                             true,
                         );
+                        fwd_settled_notify.notify_waiters();
                     }
                     AcpEvent::PermissionResolved {
                         request_id,
@@ -506,7 +508,13 @@ impl AcpSessionPool {
                         None,
                         true,
                     );
+                    if !was_cancelled && next_status != AcpSessionStatus::Error {
+                        let _ = fwd_bus
+                            .store()
+                            .reset_acp_session_auto_resume_attempts(&fwd_session.session_id);
+                    }
                     fwd_session.turn_settled_notify.notify_waiters();
+                    fwd_settled_notify.notify_waiters();
                 }
 
                 if should_flush_timeline {
@@ -744,6 +752,10 @@ impl AcpSessionPool {
             let mut ts = session.turn_state.lock().await;
             ts.active = true;
             drop(ts);
+            let _ = self
+                .bus
+                .store()
+                .reset_acp_session_auto_resume_attempts(&session_id);
             let source = AcpDispatchSource {
                 kind: "acp_spawn".to_string(),
                 session_id: params.parent_session_id.clone(),

@@ -47,6 +47,11 @@ export interface AcpModelSetResult {
   message?: string | null;
 }
 
+export interface AcpAutoResumeNotice {
+  count: number;
+  sessionIds: string[];
+}
+
 function isTauriRuntime(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 }
@@ -229,6 +234,7 @@ export interface UseAcpSessionsResult {
   setFocusSessionId: React.Dispatch<React.SetStateAction<string | null>>;
   creatingSession: boolean;
   loadSessions: () => Promise<void>;
+  notifyAutoResumed: (sessionIds: readonly string[]) => void;
   createSessionCard: (input: CreateAcpSessionCardInput) => Promise<AcpSessionCardRecord | null>;
   sendPrompt: (
     sessionId: string,
@@ -355,8 +361,23 @@ export function useAcpSessions({
   const cancelledPreviewRef = useRef<Set<string>>(new Set());
   const suppressAutoQueueRef = useRef<Set<string>>(new Set());
   const hydratedOnceRef = useRef<Set<string>>(new Set());
+  const notifiedAutoResumeIdsRef = useRef<Set<string>>(new Set());
   const unknownRefreshInFlightRef = useRef<Set<string>>(new Set());
   const loadSessionsRef = useRef<() => Promise<void>>(async () => {});
+
+  const notifyAutoResumed = useCallback(
+    (sessionIds: readonly string[]) => {
+      const fresh = sessionIds
+        .map((id) => id.trim())
+        .filter((id) => id.length > 0 && !notifiedAutoResumeIdsRef.current.has(id));
+      if (fresh.length === 0) return;
+      for (const id of fresh) {
+        notifiedAutoResumeIdsRef.current.add(id);
+      }
+      showToast(getDictionary().toasts.acpSessionsAutoResumed(fresh.length), 'info');
+    },
+    [showToast],
+  );
 
   const clearPreviewTimers = useCallback((sessionId: string) => {
     const timers = previewTimersRef.current.get(sessionId);
@@ -808,7 +829,7 @@ export function useAcpSessions({
     }
 
     try {
-      const [records, cwd, recents, rawDrawerRec] = await Promise.all([
+      const [records, cwd, recents, rawDrawerRec, autoResumeNotice] = await Promise.all([
         invoke<AcpSessionCardRecord[]>('acp_list_sessions'),
         invoke<string>('acp_default_cwd').catch(() => ''),
         invoke<string[]>('acp_list_recent_cwds').catch(() => []),
@@ -819,7 +840,11 @@ export function useAcpSessions({
             permissionMode: inheritedPermMode,
           },
         }).catch(() => null),
+        invoke<AcpAutoResumeNotice | null>('acp_take_auto_resume_notice').catch(() => null),
       ]);
+      if (autoResumeNotice && Array.isArray(autoResumeNotice.sessionIds) && autoResumeNotice.sessionIds.length > 0) {
+        notifyAutoResumed(autoResumeNotice.sessionIds);
+      }
       if (cwd) setDefaultCwd(cwd);
       setRecentCwds(recents);
       setSessions(records);
@@ -869,7 +894,11 @@ export function useAcpSessions({
         return next;
       });
       const hydrateTargets = [...records, ...(resolvedDrawer ? [resolvedDrawer] : [])];
-      const needHydrate = hydrateTargets.filter((rec) => !hydratedOnceRef.current.has(rec.sessionId));
+      const needHydrate = hydrateTargets.filter((rec) => {
+        if (!hydratedOnceRef.current.has(rec.sessionId)) return true;
+        const cur = runtimeRef.current[rec.sessionId];
+        return (rec.timeline?.length ?? 0) > (cur?.items.length ?? 0);
+      });
       if (needHydrate.length > 0) {
         const snapshots = await Promise.all(
           needHydrate.map(async (rec) => {
@@ -897,6 +926,9 @@ export function useAcpSessions({
                   cur.queuedPrompts.length === 0 &&
                   (hydrated.items.length > 0 || hydrated.queuedPrompts.length > 0)) ||
                 hydrated.items.length > cur.items.length ||
+                (cur.hydratedSeq === undefined &&
+                  hydrated.items.length >= cur.items.length &&
+                  (hydrated.items.length > 0 || hydrated.queuedPrompts.length > 0)) ||
                 (cur.queuedPrompts.length === 0 && hydrated.queuedPrompts.length > 0)
               ) {
                 next[snap.sessionId] = hydrated;
@@ -915,7 +947,7 @@ export function useAcpSessions({
         'error',
       );
     }
-  }, [showToast]);
+  }, [notifyAutoResumed, showToast]);
   loadSessionsRef.current = loadSessions;
 
   useEffect(() => {
@@ -1881,6 +1913,7 @@ export function useAcpSessions({
     setFocusSessionId,
     creatingSession,
     loadSessions,
+    notifyAutoResumed,
     createSessionCard,
     sendPrompt,
     sendRoutedPrompt,

@@ -1,8 +1,11 @@
 use core_protocol::{
-    build_acp_initial_wire_prompt, build_default_acp_context_prompt, build_restored_context_prompt,
-    infer_acp_engine, infer_turn_finished_status, resolve_agent_command_for_engine,
+    build_acp_initial_wire_prompt, build_auto_resume_prompt, build_default_acp_context_prompt,
+    build_restored_context_prompt, infer_acp_engine, infer_turn_finished_status,
+    resolve_agent_command_for_engine,
 };
-use widget_pkg::{strip_injected_acp_prompt_context, AcpSessionStatus, AcpTimelineItem};
+use widget_pkg::{
+    strip_injected_acp_prompt_context, AcpSessionStatus, AcpTimelineItem, ResolvedLocale,
+};
 
 #[test]
 fn infers_waiting_vs_done_from_turn_output() {
@@ -119,4 +122,19 @@ fn builds_concise_default_context_prompt_within_3_lines_and_merges_system_prompt
         build_acp_initial_wire_prompt("canvas-ops", None, "acp-2", Some("   "), None, "Run lint");
     assert!(!without_sys.contains("[System Prompt]"));
     assert_eq!(strip_injected_acp_prompt_context(&without_sys), "Run lint");
+}
+
+#[test]
+fn builds_localized_auto_resume_prompts_with_safety_guidance() {
+    let zh = build_auto_resume_prompt(ResolvedLocale::ZhCn);
+    assert!(zh.contains("重启"));
+    assert!(zh.contains("工作区"));
+    assert!(zh.contains("避免重复"));
+    assert_eq!(strip_injected_acp_prompt_context(&zh), zh);
+
+    let en = build_auto_resume_prompt(ResolvedLocale::EnUs);
+    assert!(en.contains("restarted"));
+    assert!(en.contains("workspace"));
+    assert!(en.contains("avoid repeating"));
+    assert_eq!(strip_injected_acp_prompt_context(&en), en);
 }

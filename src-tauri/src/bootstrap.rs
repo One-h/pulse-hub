@@ -211,6 +211,7 @@ pub fn init_app_context() -> AppContext {
 
     info!(%base_url, %mcp_url, data_dir = %data_dir.display(), "Pulse Hub local Push + MCP server ready");
     let acp_reaper = acp_pool.clone();
+    let acp_resumer = acp_pool.clone();
 
     std::thread::spawn(move || {
         rt.block_on(async move {
@@ -224,9 +225,21 @@ pub fn init_app_context() -> AppContext {
                 }
             });
 
-            if let Err(err) = axum::serve(listener, app_router).await {
-                warn!(error = %err, "local axum server exited");
-            }
+            let server_handle = tokio::spawn(async move {
+                if let Err(err) = axum::serve(listener, app_router).await {
+                    warn!(error = %err, "local axum server exited");
+                }
+            });
+
+            tokio::task::yield_now().await;
+            tokio::spawn(async move {
+                let resumed = acp_resumer.resume_interrupted_sessions().await;
+                if resumed > 0 {
+                    info!(resumed, "background ACP restart auto-resume completed");
+                }
+            });
+
+            let _ = server_handle.await;
         });
     });
 

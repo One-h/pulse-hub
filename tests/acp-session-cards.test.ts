@@ -38,6 +38,8 @@ import { AddAcpSessionSection } from '../src/components/AddAcpSessionSection';
 import { ArchivedAcpSessionsSection } from '../src/components/ArchivedAcpSessionsSection';
 import { SettingsModal } from '../src/components/SettingsModal';
 import { I18nProvider } from '../src/i18n';
+import { DeveloperModeContext } from '../src/theme/developerMode';
+import { dispatchHubSystemEvent } from '../src/hooks/useBusEvents';
 import { DEFAULT_DESKTOP_SETTINGS } from '../src/theme/desktopConfig';
 import { THEMES } from '../src/theme/tokens';
 import {
@@ -892,6 +894,134 @@ describe('L1: ACP Multi-Session Timeline, Collapsing, Queueing & Layout', () => 
       );
       expect(enHtml).not.toMatch(/[\u4e00-\u9fff]/);
     }
+  });
+
+  it('renders autoResumeAcpSessionsOnRestart setting, formats restart source badge, and dispatches hub.acp.auto_resumed', async () => {
+    for (const [locale, enabledPill, disabledPill, sourceText] of [
+      ['zh-CN', '已开启', '已关闭', '应用重启自动恢复'],
+      ['en-US', 'Enabled', 'Disabled', 'Auto-resumed on restart'],
+    ] as const) {
+      for (const enabled of [true, false]) {
+        const html = renderToStaticMarkup(
+          React.createElement(
+            I18nProvider,
+            { locale },
+            React.createElement(
+              DeveloperModeContext.Provider,
+              { value: false },
+              React.createElement(SettingsModal, {
+                open: true,
+                tab: 'agent',
+                runtime: null,
+                activeTheme: THEMES.obsidian,
+                desktopSettings: {
+                  ...DEFAULT_DESKTOP_SETTINGS,
+                  autoResumeAcpSessionsOnRestart: enabled,
+                },
+                hotkeyRegistered: true,
+                hotkeyError: null,
+                canvases: [{ id: 'default', name: 'Default', sortOrder: 0 }],
+                agents: [],
+                agentPref: { selectedId: 'claude', customCommand: '', customArgs: '' },
+                installedWidgetIds: new Set<string>(),
+                galleryBusyId: null,
+                onSelectTab: vi.fn(),
+                onSelectTheme: vi.fn(),
+                onUpdateDesktopSettings: vi.fn().mockResolvedValue(true),
+                onSwitchCanvas: vi.fn(),
+                onCreateCanvas: vi.fn(),
+                onDeleteCanvas: vi.fn(),
+                onToggleWindowVisibility: vi.fn(),
+                onChangeAgentPref: vi.fn(),
+                onDisconnectAgent: vi.fn(),
+                onInstallBuiltinWidget: vi.fn().mockResolvedValue(undefined),
+                onInstallAllBuiltinWidgets: vi.fn().mockResolvedValue(undefined),
+                onRemoveBuiltinWidget: vi.fn().mockResolvedValue(undefined),
+                onWidgetInstalled: vi.fn(),
+                onSimulatePush: vi.fn(),
+                onNotify: vi.fn(),
+                onClose: vi.fn(),
+              }),
+            ),
+          ),
+        );
+        expect(html).toContain('data-testid="auto-resume-acp-setting"');
+        expect(html).toContain('data-testid="auto-resume-acp-toggle"');
+        expect(html).toContain(enabled ? enabledPill : disabledPill);
+        if (enabled) {
+          expect(html).toContain('checked=""');
+        }
+        if (locale === 'en-US') {
+          expect(html).not.toMatch(/[\u4e00-\u9fff]/);
+        }
+      }
+
+      const devHtml = renderToStaticMarkup(
+        React.createElement(
+          I18nProvider,
+          { locale },
+          React.createElement(
+            DeveloperModeContext.Provider,
+            { value: true },
+            React.createElement(SettingsModal, {
+              open: true,
+              tab: 'agent',
+              runtime: null,
+              activeTheme: THEMES.obsidian,
+              desktopSettings: DEFAULT_DESKTOP_SETTINGS,
+              hotkeyRegistered: true,
+              hotkeyError: null,
+              canvases: [{ id: 'default', name: 'Default', sortOrder: 0 }],
+              agents: [],
+              agentPref: { selectedId: 'claude', customCommand: '', customArgs: '' },
+              installedWidgetIds: new Set<string>(),
+              galleryBusyId: null,
+              onSelectTab: vi.fn(),
+              onSelectTheme: vi.fn(),
+              onUpdateDesktopSettings: vi.fn().mockResolvedValue(true),
+              onSwitchCanvas: vi.fn(),
+              onCreateCanvas: vi.fn(),
+              onDeleteCanvas: vi.fn(),
+              onToggleWindowVisibility: vi.fn(),
+              onChangeAgentPref: vi.fn(),
+              onDisconnectAgent: vi.fn(),
+              onInstallBuiltinWidget: vi.fn().mockResolvedValue(undefined),
+              onInstallAllBuiltinWidgets: vi.fn().mockResolvedValue(undefined),
+              onRemoveBuiltinWidget: vi.fn().mockResolvedValue(undefined),
+              onWidgetInstalled: vi.fn(),
+              onSimulatePush: vi.fn(),
+              onNotify: vi.fn(),
+              onClose: vi.fn(),
+            }),
+          ),
+        ),
+      );
+      expect(devHtml).toContain('autoResumeAcpSessionsOnRestart');
+
+      expect(formatDispatchSourceLabel({ kind: 'app_restart' }, locale)).toBe(sourceText);
+    }
+
+    const onAcpAutoResumed = vi.fn();
+    const loadAcpSessions = vi.fn().mockResolvedValue(undefined);
+    const handled = await dispatchHubSystemEvent(
+      {
+        topic: 'hub.acp.auto_resumed',
+        payload: { count: 2, sessionIds: ['acp-1', 'acp-2'] },
+        source: 'acp:auto_resume',
+        ts: 1234,
+      },
+      {
+        applyHitlSnapshot: vi.fn(),
+        loadCanvases: vi.fn().mockResolvedValue(undefined),
+        loadWidgets: vi.fn().mockResolvedValue(undefined),
+        loadAcpSessions,
+        onAcpAutoResumed,
+        refreshNotificationData: vi.fn().mockResolvedValue(undefined),
+      },
+    );
+    expect(handled).toBe(true);
+    expect(onAcpAutoResumed).toHaveBeenCalledWith(['acp-1', 'acp-2']);
+    expect(loadAcpSessions).toHaveBeenCalledTimes(1);
   });
 
   it('formats compact cwd paths preserving trailing segments and renders copyable cwd bars on AcpSessionCard and AcpFocusModal', () => {

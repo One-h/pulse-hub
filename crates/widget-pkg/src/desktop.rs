@@ -349,6 +349,8 @@ pub struct DesktopSettings {
     pub global_hotkey: String,
     #[serde(default = "crate::default_true")]
     pub close_to_tray: bool,
+    #[serde(default = "crate::default_true")]
+    pub auto_resume_acp_sessions_on_restart: bool,
     #[serde(default = "default_canvas_id")]
     pub active_canvas_id: String,
     #[serde(default)]
@@ -373,6 +375,7 @@ impl Default for DesktopSettings {
             global_hotkey_enabled: true,
             global_hotkey: default_global_hotkey(),
             close_to_tray: true,
+            auto_resume_acp_sessions_on_restart: true,
             active_canvas_id: default_canvas_id(),
             edge_summon: EdgeSummonConfig::default(),
             max_active_html_sandboxes: default_max_active_html_sandboxes(),
@@ -772,5 +775,24 @@ mod tests {
             );
             assert_eq!(DefaultAcpPermissionMode::parse(mode.as_str()), Some(mode));
         }
+    }
+
+    #[test]
+    fn defaults_and_roundtrips_auto_resume_acp_sessions_on_restart() {
+        let legacy: DesktopSettings = serde_json::from_value(json!({
+            "activeCanvasId": "default"
+        }))
+        .expect("legacy desktop settings without autoResumeAcpSessionsOnRestart");
+        assert!(legacy.auto_resume_acp_sessions_on_restart);
+
+        let disabled: DesktopSettings = serde_json::from_value(json!({
+            "autoResumeAcpSessionsOnRestart": false
+        }))
+        .expect("deserialize autoResumeAcpSessionsOnRestart=false");
+        assert!(!disabled.auto_resume_acp_sessions_on_restart);
+        let normalized = disabled.normalized().expect("normalize disabled");
+        assert!(!normalized.auto_resume_acp_sessions_on_restart);
+        let serialized = serde_json::to_value(&normalized).expect("serialize");
+        assert_eq!(serialized["autoResumeAcpSessionsOnRestart"], json!(false));
     }
 }
