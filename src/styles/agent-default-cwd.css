@@ -1,0 +1,27 @@
+.agent-cwd-input-row {
+  align-items: center;
+  flex-wrap: nowrap;
+}
+
+.agent-cwd-action-btn {
+  flex-shrink: 0;
+  border-radius: var(--ph-radius-sm);
+  border: 1px solid var(--ph-border-strong);
+  background: var(--ph-surface);
+  color: var(--ph-text-primary);
+  padding: 6px 10px;
+  font-size: var(--ph-text-xs);
+  line-height: 1.2;
+}
+
+.agent-cwd-action-btn:hover:not(:disabled) {
+  border-color: var(--ph-accent);
+  background: var(--ph-accent-soft);
+  color: var(--ph-text-primary);
+}
+
+.agent-cwd-preview-hint {
+  font-size: var(--ph-text-xs);
+  color: var(--ph-text-muted);
+  line-height: 1.4;
+}

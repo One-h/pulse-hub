@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import type { DefaultAcpPermissionMode } from '../../generated/protocol';
+import { isTauriRuntime } from '../../hooks/useDesktopSettings';
 import { useI18n } from '../../i18n';
 import {
   DEFAULT_MAX_CONCURRENT_ACP_SESSIONS,
@@ -7,7 +8,9 @@ import {
   normalizeMaxConcurrentAcpSessions,
 } from '../../theme/desktopConfig';
 import { useDeveloperMode } from '../../theme/developerMode';
+import '../../styles/agent-default-cwd.css';
 import { CollapsibleDetails, InfoTip } from '../ui/InfoTip';
+import { clearDefaultCwd, pickAndApplyDefaultCwd } from './defaultCwdPicker';
 import { copyMcpConfigToClipboard, type SettingsTabContext } from './types';
 
 const DEFAULT_ACP_PERMISSION_OPTIONS: readonly DefaultAcpPermissionMode[] = [
@@ -25,17 +28,44 @@ export const AgentTab: React.FC<SettingsTabContext> = ({
   developerMode,
   onChangeAgentPref,
   onDisconnectAgent,
+  onPickDirectory,
+  onRecordRecentCwd,
   onNotify,
 }) => {
   const { t } = useI18n();
   const ag = t.agentTab;
   const isDevMode = useDeveloperMode(developerMode);
+  const [pickingDir, setPickingDir] = useState(false);
+  const tauriAvailable = isTauriRuntime();
+  const canPickNativeDir = tauriAvailable && Boolean(onPickDirectory);
   const currentMaxConcurrent = normalizeMaxConcurrentAcpSessions(
     desktopSettings.maxConcurrentAcpSessions ?? DEFAULT_MAX_CONCURRENT_ACP_SESSIONS,
   );
   const currentDefaultPermission = normalizeDefaultAcpPermissionMode(
     desktopSettings.defaultAcpPermissionMode,
   );
+
+  const handlePickDefaultCwd = async () => {
+    if (pickingDir) return;
+    if (!tauriAvailable) {
+      onNotify(t.toasts.acpBrowsePreviewUnsupported);
+      return;
+    }
+    if (!onPickDirectory) return;
+    setPickingDir(true);
+    try {
+      await pickAndApplyDefaultCwd({
+        currentCwd: desktopSettings.defaultCwd,
+        onPickDirectory,
+        onUpdateDesktopSettings,
+        onRecordRecentCwd,
+        onNotify,
+        tauriRuntime: tauriAvailable,
+      });
+    } finally {
+      setPickingDir(false);
+    }
+  };
 
   const customCommandSection = (
     <div className="settings-section-box">
@@ -99,7 +129,7 @@ export const AgentTab: React.FC<SettingsTabContext> = ({
             }
           />
         </div>
-        <div className="input-row">
+        <div className="input-row agent-cwd-input-row">
           <input
             data-testid="agent-default-cwd-input"
             aria-label={t.aiActions.agentDefaultCwdAria}
@@ -112,21 +142,38 @@ export const AgentTab: React.FC<SettingsTabContext> = ({
             }
             placeholder={t.aiActions.agentDefaultCwdPlaceholder}
           />
+          <button
+            type="button"
+            data-testid="agent-default-cwd-pick-btn"
+            className="ghost-btn agent-cwd-action-btn"
+            title={
+              tauriAvailable
+                ? t.aiActions.agentDefaultCwdPickTitle
+                : t.toasts.acpBrowsePreviewUnsupported
+            }
+            disabled={pickingDir || !canPickNativeDir}
+            onClick={() => void handlePickDefaultCwd()}
+          >
+            {pickingDir
+              ? t.aiActions.agentDefaultCwdPickingBtn
+              : t.aiActions.agentDefaultCwdPickBtn}
+          </button>
           {Boolean(desktopSettings.defaultCwd?.trim()) && (
             <button
               type="button"
-              className="ghost-btn"
-              onClick={() =>
-                void onUpdateDesktopSettings((prev) => ({
-                  ...prev,
-                  defaultCwd: null,
-                }))
-              }
+              data-testid="agent-default-cwd-clear-btn"
+              className="ghost-btn agent-cwd-action-btn"
+              onClick={() => void clearDefaultCwd(onUpdateDesktopSettings)}
             >
               {t.aiActions.clearBtn}
             </button>
           )}
         </div>
+        {!tauriAvailable && (
+          <div className="agent-cwd-preview-hint" data-testid="agent-default-cwd-preview-hint">
+            {t.aiActions.agentDefaultCwdPreviewHint}
+          </div>
+        )}
       </div>
 
       <div className="settings-section-box" data-testid="default-acp-permission-setting">

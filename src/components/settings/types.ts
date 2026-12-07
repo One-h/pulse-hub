@@ -82,6 +82,8 @@ export interface SettingsModalProps {
   onToggleWindowVisibility: () => void;
   onChangeAgentPref: (pref: AgentPreference) => void;
   onDisconnectAgent: () => void;
+  onPickDirectory?: (defaultPath?: string) => Promise<string | null>;
+  onRecordRecentCwd?: (cwd: string) => void;
   onInstallBuiltinWidget: (pkg: WidgetPackage) => Promise<void>;
   onInstallAllBuiltinWidgets: (pkgs: WidgetPackage[]) => Promise<void>;
   onRemoveBuiltinWidget: (widgetId: string) => Promise<void>;
