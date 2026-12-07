@@ -606,7 +606,8 @@ describe('L1: Notification Rule Engine Helpers, Presets & UI State Sync', () => 
     expect(explicit.osNotifyOnlyWhenUnfocused).toBe(false);
 
     // Tauri runtime delegates to Rust commands
-    const invokeSpy = vi.fn(async (cmd: string, _args?: Record<string, unknown>): Promise<unknown> => {
+    const invokeSpy = vi.fn(async (cmd: string, args?: Record<string, unknown>): Promise<unknown> => {
+      void args;
       if (cmd === 'get_os_notification_permission') {
         return { state: 'denied', pluginAvailable: true, platform: 'macos', detail: null };
       }
