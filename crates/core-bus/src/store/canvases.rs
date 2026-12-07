@@ -100,10 +100,19 @@ impl StateStore {
         )?;
         conn.execute(
             "DELETE FROM acp_timeline_items
-             WHERE session_id IN (SELECT session_id FROM acp_sessions WHERE canvas_id = ?1)",
+             WHERE session_id IN (
+                 SELECT session_id FROM acp_sessions WHERE canvas_id = ?1 AND session_id != 'acp-drawer'
+             )",
             params![id],
         )?;
-        conn.execute("DELETE FROM acp_sessions WHERE canvas_id = ?1", params![id])?;
+        conn.execute(
+            "DELETE FROM acp_sessions WHERE canvas_id = ?1 AND session_id != 'acp-drawer'",
+            params![id],
+        )?;
+        conn.execute(
+            "UPDATE acp_sessions SET canvas_id = ?1 WHERE canvas_id = ?2 AND session_id = 'acp-drawer'",
+            params![DEFAULT_CANVAS_ID, id],
+        )?;
         conn.execute(
             "DELETE FROM canvas_viewports WHERE canvas_id = ?1",
             params![id],

@@ -1,8 +1,9 @@
 use super::super::client::AcpClient;
 use super::super::protocol::infer_turn_finished_status;
 use super::super::types::{
-    AcpAgentConfig, AcpClientOptions, AcpError, AcpEvent, AcpSessionEvent, AcpSessionSpec,
-    AcpSessionStatusInfo, AcpSpawnLayout, AcpSpawnOutcome, AcpSpawnParams, ACP_DRAWER_SESSION_ID,
+    AcpAgentConfig, AcpClientOptions, AcpDrawerEnsureParams, AcpError, AcpEvent, AcpSessionEvent,
+    AcpSessionSpec, AcpSessionStatusInfo, AcpSpawnLayout, AcpSpawnOutcome, AcpSpawnParams,
+    ACP_DRAWER_SESSION_ID,
 };
 use super::session::{ActiveClientHandle, ManagedAcpSession};
 use super::AcpSessionPool;
@@ -10,7 +11,7 @@ use crate::layout::{
     compute_acp_card_rendered_box, compute_rendered_box, find_non_overlapping_card_slot,
     find_non_overlapping_child_card_slot, ChildSlotParentAnchor,
 };
-use core_bus::{AcpPermissionDelta, AcpToolCallDelta, EventBus};
+use core_bus::{normalize_engine_id, AcpPermissionDelta, AcpToolCallDelta, EventBus};
 use serde_json::json;
 use std::collections::HashSet;
 use std::path::Path;
@@ -19,8 +20,9 @@ use std::sync::Arc;
 use tracing::debug;
 use uuid::Uuid;
 use widget_pkg::{
-    acp_permission_mode_is_interactive, AcpDispatchSource, AcpPermissionMode, AcpSessionStatus,
-    AcpTimelineItem, RenderedBox, DEFAULT_ACP_CARD_HEIGHT, DEFAULT_ACP_CARD_WIDTH,
+    acp_permission_mode_is_interactive, derive_default_acp_title, AcpDispatchSource,
+    AcpPermissionMode, AcpSessionCardRecord, AcpSessionStatus, AcpTimelineItem, RenderedBox,
+    DEFAULT_ACP_CARD_HEIGHT, DEFAULT_ACP_CARD_WIDTH, DEFAULT_CANVAS_ID,
 };
 
 impl AcpSessionPool {
@@ -109,7 +111,7 @@ impl AcpSessionPool {
                 .needs_context_bootstrap
                 .store(false, Ordering::SeqCst);
         }
-        if !used_load || !has_timeline {
+        if !used_load || !has_timeline || session.session_id == ACP_DRAWER_SESSION_ID {
             session.needs_prompt_context.store(true, Ordering::SeqCst);
         } else {
             session.needs_prompt_context.store(false, Ordering::SeqCst);
@@ -643,7 +645,11 @@ impl AcpSessionPool {
 
         if let Ok(acp_cards) = store.list_acp_sessions(Some(&params.canvas_id)) {
             for card in acp_cards {
-                if !card.visible || card.archived || card.archived_at.is_some() {
+                if !card.visible
+                    || card.archived
+                    || card.archived_at.is_some()
+                    || card.session_id == ACP_DRAWER_SESSION_ID
+                {
                     continue;
                 }
                 let card_box = compute_acp_card_rendered_box(&card);
@@ -852,5 +858,176 @@ impl AcpSessionPool {
                 rendered_box,
             },
         })
+    }
+
+    /// Ensure the built-in sidebar drawer ACP session (`acp-drawer`) exists in SQLite,
+    /// `AcpLiveStore`, and `AcpSessionPool` without eagerly spawning an agent subprocess.
+    /// Existing persisted configuration/timeline are preserved while `canvas_id` stays
+    /// synced to the active canvas.
+    pub async fn ensure_drawer_session(
+        &self,
+        params: AcpDrawerEnsureParams,
+    ) -> Result<AcpSessionCardRecord, AcpError> {
+        let store = self.bus.store();
+        let settings = store.load_desktop_settings().unwrap_or_default();
+        let now = EventBus::now_ms();
+
+        let requested_canvas = params
+            .canvas_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string)
+            .or_else(|| {
+                let active = settings.active_canvas_id.trim();
+                (!active.is_empty()).then(|| active.to_string())
+            })
+            .unwrap_or_else(|| DEFAULT_CANVAS_ID.to_string());
+
+        let mut record = match store
+            .get_acp_session(ACP_DRAWER_SESSION_ID)
+            .map_err(|e| AcpError::Rpc(e.to_string()))?
+        {
+            Some(mut existing) => {
+                let mut changed = false;
+                if existing.canvas_id != requested_canvas {
+                    existing.canvas_id = requested_canvas.clone();
+                    changed = true;
+                }
+                if existing.visible {
+                    existing.visible = false;
+                    changed = true;
+                }
+                if existing.archived {
+                    existing.archived = false;
+                    existing.archived_at = None;
+                    changed = true;
+                }
+                if changed {
+                    existing.updated_at = now;
+                    store
+                        .upsert_acp_session(&existing)
+                        .map_err(|e| AcpError::Rpc(e.to_string()))?;
+                }
+                existing
+            }
+            None => {
+                let engine = params
+                    .engine
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(|e| normalize_engine_id(e).unwrap_or(e).to_string())
+                    .unwrap_or_else(|| "claude".to_string());
+                let raw_cwd = params
+                    .cwd
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(ToString::to_string)
+                    .or_else(|| {
+                        settings
+                            .default_cwd
+                            .as_deref()
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty())
+                            .map(ToString::to_string)
+                    })
+                    .unwrap_or_else(|| ".".to_string());
+                let title = params
+                    .title
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(ToString::to_string)
+                    .unwrap_or_else(|| derive_default_acp_title(&engine, &raw_cwd));
+                let perm = params.permission_mode.unwrap_or_else(|| {
+                    settings
+                        .default_acp_permission_mode
+                        .to_acp_permission_mode()
+                });
+                let model_id = params
+                    .model_id
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(ToString::to_string);
+                let system_prompt = params
+                    .system_prompt
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(ToString::to_string);
+                let fresh = AcpSessionCardRecord {
+                    session_id: ACP_DRAWER_SESSION_ID.to_string(),
+                    canvas_id: requested_canvas.clone(),
+                    title,
+                    engine,
+                    model: model_id.clone(),
+                    model_id,
+                    available_models: Vec::new(),
+                    model_switch_supported: true,
+                    command: None,
+                    args: Vec::new(),
+                    cwd: raw_cwd,
+                    system_prompt,
+                    permission_mode: perm,
+                    remote_session_id: None,
+                    status: AcpSessionStatus::Idle,
+                    last_error: None,
+                    timeline: Vec::new(),
+                    parent_session_id: None,
+                    x: 0.0,
+                    y: 0.0,
+                    w: DEFAULT_ACP_CARD_WIDTH,
+                    h: DEFAULT_ACP_CARD_HEIGHT,
+                    visible: false,
+                    pinned: false,
+                    archived: false,
+                    archived_at: None,
+                    z_index: 0,
+                    created_at: now,
+                    updated_at: now,
+                };
+                fresh
+                    .validate()
+                    .map_err(|e| AcpError::InvalidParams(e.to_string()))?;
+                store
+                    .upsert_acp_session(&fresh)
+                    .map_err(|e| AcpError::Rpc(e.to_string()))?;
+                fresh
+            }
+        };
+
+        let mut sessions_guard = self.sessions.lock().await;
+        let session = match sessions_guard.get(ACP_DRAWER_SESSION_ID).cloned() {
+            Some(existing_sess) => {
+                if let Ok(mut g) = existing_sess.canvas_id.lock() {
+                    *g = record.canvas_id.clone();
+                }
+                existing_sess
+            }
+            None => {
+                let created = Arc::new(ManagedAcpSession::from_record(record.clone()));
+                sessions_guard.insert(ACP_DRAWER_SESSION_ID.to_string(), created.clone());
+                created
+            }
+        };
+        drop(sessions_guard);
+
+        let connected = session.client.lock().await.is_some();
+        let meta = self.build_live_meta(&session, connected, Some(&record.canvas_id));
+        self.bus.acp_state().register_session(meta);
+
+        let live_tl = session.timeline_snapshot();
+        if live_tl.len() >= record.timeline.len() && !live_tl.is_empty() {
+            record.timeline = live_tl;
+        }
+        record.status = session.current_status();
+        record.last_error = session.current_error();
+        if let Some(live_remote) = session.current_remote_session_id() {
+            record.remote_session_id = Some(live_remote);
+        }
+        Ok(record)
     }
 }

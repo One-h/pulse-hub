@@ -42,7 +42,7 @@ const EMPTY_VIRTUAL_RANGE: VirtualTimelineRange = {
 
 export interface UseAcpTimelineScrollParams {
   sessionId: string;
-  mode: 'card' | 'focus';
+  mode: 'card' | 'focus' | 'drawer';
   blocks: readonly AcpDisplayBlock[];
   tailContentSignature: string;
 }
@@ -129,7 +129,8 @@ export function useAcpTimelineScroll({
   }, [sessionId, mode]);
 
   const isCardMode = mode === 'card';
-  const isVirtualized = mode === 'focus' && blocks.length > ACP_FOCUS_VIRTUALIZE_THRESHOLD;
+  const isVirtualized =
+    (mode === 'focus' || mode === 'drawer') && blocks.length > ACP_FOCUS_VIRTUALIZE_THRESHOLD;
   const isVirtualizedRef = useRef(isVirtualized);
   isVirtualizedRef.current = isVirtualized;
 

@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { WidgetPermissions } from '../generated/protocol';
 import { useI18n } from '../i18n';
+import { SafeMarkdownView } from './MarkdownContent';
 import {
   formatLogEntriesForCopy,
   inferLogLevelFromMessage,
   normalizeTone,
-  parseSafeMarkdown,
   sanitizeOverrideColor,
   toggleChecklistItemInState,
   validateImageSource,
@@ -19,7 +19,6 @@ import {
   type LogBlock,
   type LogEntry,
   type MarkdownBlock,
-  type MarkdownInlineNode,
   type MetricRow,
   type ProgressBlock,
   type RowBlock,
@@ -314,98 +313,12 @@ const StatusGridBlockView: React.FC<{ block: StatusGridBlock }> = ({ block }) =>
   );
 };
 
-function renderMarkdownInline(nodes: MarkdownInlineNode[], keyPrefix: string): React.ReactNode[] {
-  return nodes.map((node, idx) => {
-    const key = `${keyPrefix}-${idx}`;
-    switch (node.kind) {
-      case 'text':
-        return <React.Fragment key={key}>{node.text}</React.Fragment>;
-      case 'bold':
-        return <strong key={key}>{renderMarkdownInline(node.children, key)}</strong>;
-      case 'italic':
-        return <em key={key}>{renderMarkdownInline(node.children, key)}</em>;
-      case 'code':
-        return (
-          <code key={key} className="schema-md-code">
-            {node.text}
-          </code>
-        );
-      case 'link':
-        return (
-          <a
-            key={key}
-            className="schema-md-link"
-            href={node.href}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            {node.label}
-          </a>
-        );
-      case 'blocked-link':
-        return (
-          <span key={key} className="schema-md-blocked-link" title="Unsafe URL blocked">
-            {node.label}
-          </span>
-        );
-    }
-  });
-}
-
-export const MarkdownBlockView: React.FC<{ block: MarkdownBlock }> = ({ block }) => {
-  const nodes = useMemo(
-    () => parseSafeMarkdown(typeof block.content === 'string' ? block.content : ''),
-    [block.content],
-  );
-
-  return (
-    <div className="schema-markdown-block">
-      {nodes.map((node, idx) => {
-        const key = `md-${idx}`;
-        switch (node.kind) {
-          case 'heading': {
-            const cls = `schema-md-h${node.level}`;
-            if (node.level === 1) return <h1 key={key} className={cls}>{renderMarkdownInline(node.children, key)}</h1>;
-            if (node.level === 2) return <h2 key={key} className={cls}>{renderMarkdownInline(node.children, key)}</h2>;
-            return <h3 key={key} className={cls}>{renderMarkdownInline(node.children, key)}</h3>;
-          }
-          case 'paragraph':
-            return (
-              <p key={key} className="schema-md-p">
-                {renderMarkdownInline(node.children, key)}
-              </p>
-            );
-          case 'blockquote':
-            return (
-              <blockquote key={key} className="schema-md-quote">
-                {renderMarkdownInline(node.children, key)}
-              </blockquote>
-            );
-          case 'codeblock':
-            return (
-              <pre key={key} className="schema-md-pre">
-                <code>{node.text}</code>
-              </pre>
-            );
-          case 'list':
-            return node.ordered ? (
-              <ol key={key} className="schema-md-list schema-md-ol">
-                {node.items.map((item, itemIdx) => (
-                  <li key={`${key}-${itemIdx}`}>{renderMarkdownInline(item, `${key}-${itemIdx}`)}</li>
-                ))}
-              </ol>
-            ) : (
-              <ul key={key} className="schema-md-list schema-md-ul">
-                {node.items.map((item, itemIdx) => (
-                  <li key={`${key}-${itemIdx}`}>{renderMarkdownInline(item, `${key}-${itemIdx}`)}</li>
-                ))}
-              </ul>
-            );
-        }
-      })}
-    </div>
-  );
-};
+export const MarkdownBlockView: React.FC<{ block: MarkdownBlock }> = ({ block }) => (
+  <SafeMarkdownView
+    content={typeof block.content === 'string' ? block.content : ''}
+    variant="schema"
+  />
+);
 
 function isTableCellObject(val: unknown): val is TableCellObject {
   return isObjectRecord(val) && ('text' in val);

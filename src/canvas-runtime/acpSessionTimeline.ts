@@ -31,6 +31,8 @@ import {
 import { isLayoutVisibleOnCanvas } from './canvasSync';
 import { snapToGrid } from './Viewport';
 
+export { ACP_DRAWER_SESSION_ID };
+
 export const DEFAULT_ACP_CARD_WIDTH = 360;
 export const DEFAULT_ACP_CARD_HEIGHT = 280;
 

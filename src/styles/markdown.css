@@ -1,0 +1,408 @@
+/* Shared Safe AST Markdown Typography & Layout (0 FPS when idle, 4-theme adaptive) */
+
+.ph-md-root {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  color: var(--ph-text-primary);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.ph-md-h1,
+.ph-md-h2,
+.ph-md-h3,
+.ph-md-h4 {
+  margin: 2px 0 0;
+  color: var(--ph-text-primary);
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  overflow-wrap: break-word;
+}
+
+.ph-md-h1 {
+  font-size: 14px;
+  font-weight: 700;
+  padding-bottom: 3px;
+  border-bottom: 1px solid var(--ph-border);
+}
+
+.ph-md-h2 {
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.ph-md-h3 {
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.ph-md-h4,
+.schema-md-h4 {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ph-text-secondary);
+}
+
+.ph-md-p {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+
+.ph-md-root strong {
+  font-weight: 650;
+  color: var(--ph-text-primary);
+}
+
+.ph-md-root em {
+  font-style: italic;
+}
+
+.ph-md-del,
+.schema-md-del {
+  text-decoration: line-through;
+  color: var(--ph-text-secondary);
+  opacity: 0.85;
+}
+
+.ph-md-code {
+  font-family: var(--ph-font-mono);
+  font-size: 0.9em;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--ph-canvas-bg) 78%, var(--ph-surface));
+  border: 1px solid color-mix(in srgb, var(--ph-border-strong) 78%, transparent);
+  color: var(--ph-text-primary);
+  overflow-wrap: anywhere;
+}
+
+.ph-md-link {
+  color: var(--ph-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.ph-md-link:hover {
+  opacity: 0.84;
+}
+
+.ph-md-blocked-link {
+  color: var(--ph-text-secondary);
+  text-decoration: line-through;
+  cursor: not-allowed;
+  overflow-wrap: anywhere;
+}
+
+.ph-md-list {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.ph-md-list.is-nested,
+.schema-md-list.is-nested {
+  margin-top: 3px;
+  padding-left: 18px;
+}
+
+.ph-md-li {
+  min-width: 0;
+  white-space: pre-line;
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+
+.ph-md-li.is-task,
+.schema-md-li.is-task {
+  list-style: none;
+}
+
+.ph-md-task-row {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-left: -14px;
+  max-width: calc(100% + 14px);
+}
+
+.ph-md-task-checkbox {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  flex-shrink: 0;
+  width: 13px;
+  height: 13px;
+  margin-top: 0.25em;
+  border-radius: 3.5px;
+  border: 1.25px solid var(--ph-border-strong);
+  background: var(--ph-surface);
+  pointer-events: none;
+}
+
+.ph-md-task-checkbox:checked {
+  border-color: var(--ph-accent);
+  background: var(--ph-accent);
+}
+
+.ph-md-task-checkbox:checked::after {
+  content: '';
+  position: absolute;
+  left: 3.5px;
+  top: 1px;
+  width: 3.5px;
+  height: 7px;
+  border: solid var(--ph-canvas-bg);
+  border-width: 0 1.6px 1.6px 0;
+  transform: rotate(45deg);
+}
+
+.ph-md-task-text {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.ph-md-task-text.is-checked {
+  color: var(--ph-text-secondary);
+}
+
+.ph-md-quote {
+  margin: 0;
+  padding: 4px 9px;
+  border-left: 3px solid var(--ph-accent);
+  border-radius: 0 5px 5px 0;
+  background: color-mix(in srgb, var(--ph-accent-soft) 34%, var(--ph-surface));
+  color: var(--ph-text-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.schema-md-quote {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ph-md-hr,
+.schema-md-hr {
+  border: none;
+  border-top: 1px solid var(--ph-border-strong);
+  margin: 3px 0;
+  width: 100%;
+}
+
+/* Fenced Code Block with Compact Language Badge & Copy Button */
+.ph-md-codeblock,
+.schema-md-codeblock {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  max-width: 100%;
+  border-radius: 6px;
+  border: 1px solid var(--ph-border-strong);
+  background: color-mix(in srgb, var(--ph-canvas-bg) 82%, var(--ph-surface));
+  overflow: hidden;
+}
+
+.ph-md-code-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 24px;
+  padding: 2px 6px 2px 9px;
+  background: color-mix(in srgb, var(--ph-surface) 74%, var(--ph-canvas-bg));
+  border-bottom: 1px solid var(--ph-border);
+  user-select: none;
+}
+
+.ph-md-code-lang {
+  font-family: var(--ph-font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--ph-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-transform: lowercase;
+}
+
+.ph-md-code-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--ph-border-strong);
+  background: var(--ph-surface);
+  color: var(--ph-text-secondary);
+  font-family: var(--ph-font-sans);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.25;
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.ph-md-code-copy-btn:hover:not(:disabled) {
+  color: var(--ph-text-primary);
+  border-color: var(--ph-accent);
+  background: var(--ph-accent-soft);
+}
+
+.ph-md-code-copy-btn:focus-visible {
+  outline: 2px solid var(--ph-accent);
+  outline-offset: 1px;
+}
+
+.ph-md-code-copy-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ph-md-code-copy-btn.is-copied {
+  color: var(--ph-success);
+  border-color: color-mix(in srgb, var(--ph-success) 50%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-success) 14%, var(--ph-surface));
+}
+
+.ph-md-code-copy-icon {
+  width: 11px;
+  height: 11px;
+  flex-shrink: 0;
+}
+
+.ph-md-pre {
+  margin: 0;
+  padding: 7px 9px;
+  overflow-x: auto;
+  max-width: 100%;
+  font-family: var(--ph-font-mono);
+  font-size: 11px;
+  line-height: 1.48;
+  color: var(--ph-text-primary);
+  white-space: pre;
+  scrollbar-width: thin;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.schema-md-codeblock .schema-md-pre {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+
+/* GFM Tables with Horizontal Scroll Containment */
+.ph-md-table-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  border-radius: 6px;
+  border: 1px solid var(--ph-border-strong);
+  background: color-mix(in srgb, var(--ph-surface) 78%, var(--ph-canvas-bg));
+  scrollbar-width: thin;
+}
+
+.ph-md-table {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+  line-height: 1.42;
+}
+
+.ph-md-table th,
+.ph-md-table td {
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--ph-border);
+  border-right: 1px solid color-mix(in srgb, var(--ph-border) 72%, transparent);
+  vertical-align: top;
+  max-width: 240px;
+  overflow-wrap: break-word;
+}
+
+.ph-md-table th:last-child,
+.ph-md-table td:last-child {
+  border-right: none;
+}
+
+.ph-md-table thead th {
+  background: color-mix(in srgb, var(--ph-surface-elevated) 92%, var(--ph-canvas-bg));
+  color: var(--ph-text-primary);
+  font-weight: 600;
+  border-bottom: 1px solid var(--ph-border-strong);
+  white-space: nowrap;
+}
+
+.ph-md-table tbody td {
+  color: var(--ph-text-primary);
+}
+
+.ph-md-table tbody tr:nth-child(even) td {
+  background: color-mix(in srgb, var(--ph-surface-elevated) 38%, transparent);
+}
+
+.ph-md-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+/* Focus Modal & Drawer Spacing Refinements */
+.acp-focus-modal .ph-md-root {
+  gap: 8px;
+}
+
+.acp-focus-modal .ph-md-h1 {
+  font-size: 17px;
+}
+
+.acp-focus-modal .ph-md-h2 {
+  font-size: 15px;
+}
+
+.acp-focus-modal .ph-md-h3 {
+  font-size: 13.5px;
+}
+
+.acp-focus-modal .ph-md-h4 {
+  font-size: 12.5px;
+}
+
+.acp-focus-modal .ph-md-pre {
+  padding: 9px 12px;
+  font-size: 12px;
+  line-height: 1.54;
+}
+
+.acp-focus-modal .ph-md-table {
+  font-size: 12px;
+}
+
+.acp-focus-modal .ph-md-table th,
+.acp-focus-modal .ph-md-table td {
+  padding: 6px 10px;
+  max-width: 340px;
+}
+
+.acp-drawer .acp-msg-assistant {
+  padding: 8px 10px;
+  font-size: var(--ph-text-sm);
+  line-height: 1.54;
+}

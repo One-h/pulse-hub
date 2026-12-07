@@ -312,25 +312,73 @@ impl AcpSessionPool {
     }
 
     pub async fn set_session_canvas(&self, session_id: &str, canvas_id: &str) {
+        let clean = canvas_id.trim();
+        if clean.is_empty() {
+            return;
+        }
+        let now = EventBus::now_ms();
+        self.bus.acp_state().set_canvas_id(session_id, clean, now);
         let Some(sess) = self.sessions.lock().await.get(session_id).cloned() else {
             return;
         };
-        let clean = canvas_id.trim();
-        if !clean.is_empty() {
-            if let Ok(mut g) = sess.canvas_id.lock() {
-                *g = clean.to_string();
-            }
+        if let Ok(mut g) = sess.canvas_id.lock() {
+            *g = clean.to_string();
         }
         let connected = sess.client.lock().await.is_some();
-        let meta = self.build_live_meta(&sess, connected, Some(canvas_id));
+        let meta = self.build_live_meta(&sess, connected, Some(clean));
         self.bus.acp_state().register_session(meta);
+    }
+
+    pub fn sync_drawer_canvas_id_sync(&self, canvas_id: &str) {
+        let clean = canvas_id.trim();
+        if clean.is_empty() {
+            return;
+        }
+        let now = EventBus::now_ms();
+        self.bus
+            .acp_state()
+            .set_canvas_id(ACP_DRAWER_SESSION_ID, clean, now);
+        if let Ok(guard) = self.sessions.try_lock() {
+            if let Some(sess) = guard.get(ACP_DRAWER_SESSION_ID) {
+                if let Ok(mut g) = sess.canvas_id.lock() {
+                    *g = clean.to_string();
+                }
+            }
+        }
     }
 
     pub async fn hydrate_from_store(&self) {
         let Ok(records) = self.bus.store().list_acp_sessions(None) else {
             return;
         };
+        let active_canvas = self
+            .bus
+            .store()
+            .load_desktop_settings()
+            .ok()
+            .map(|s| s.active_canvas_id)
+            .filter(|s| !s.trim().is_empty());
         for mut rec in records {
+            let is_drawer = rec.session_id == ACP_DRAWER_SESSION_ID;
+            if is_drawer {
+                if let Some(ref active_cid) = active_canvas {
+                    if rec.canvas_id != *active_cid {
+                        let now = EventBus::now_ms();
+                        rec.canvas_id = active_cid.clone();
+                        let _ = self.bus.store().update_acp_session_canvas(
+                            &rec.session_id,
+                            active_cid,
+                            now,
+                        );
+                    }
+                }
+                if rec.visible || rec.archived {
+                    rec.visible = false;
+                    rec.archived = false;
+                    rec.archived_at = None;
+                    let _ = self.bus.store().upsert_acp_session(&rec);
+                }
+            }
             if matches!(
                 rec.status,
                 AcpSessionStatus::Running | AcpSessionStatus::Waiting
@@ -357,13 +405,13 @@ impl AcpSessionPool {
                 archived: rec.archived || rec.archived_at.is_some(),
                 visible: rec.visible,
                 connected: false,
-                is_drawer: rec.session_id == ACP_DRAWER_SESSION_ID,
+                is_drawer,
                 created_at: rec.created_at,
                 updated_at: rec.updated_at,
             };
             self.bus.acp_state().register_session(live_meta);
 
-            if !rec.visible || rec.archived || rec.archived_at.is_some() {
+            if (!rec.visible && !is_drawer) || rec.archived || rec.archived_at.is_some() {
                 continue;
             }
             let sid = rec.session_id.clone();

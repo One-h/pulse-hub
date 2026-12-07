@@ -121,6 +121,9 @@ pub async fn delete_canvas(
         .map_err(|e| e.to_string())?;
     if deleted {
         for sess in canvas_acp_sessions {
+            if sess.session_id == core_protocol::ACP_DRAWER_SESSION_ID {
+                continue;
+            }
             let _ = ctx.acp_pool.destroy_session(&sess.session_id).await;
         }
         let mut settings = desktop::load_or_default_settings(&ctx);
@@ -129,6 +132,8 @@ pub async fn delete_canvas(
             settings.active_canvas_id = DEFAULT_CANVAS_ID.to_string();
             settings_dirty = true;
         }
+        ctx.acp_pool
+            .sync_drawer_canvas_id_sync(&settings.active_canvas_id);
         for dir in EdgeDirection::ALL {
             let slot = settings.edge_summon.slot_mut(dir);
             if slot.canvas_id == id {
