@@ -127,5 +127,13 @@ export interface ToastsLocaleMessages {
     aiReadBlocked: (name: string) => string;
     aiReadUpdateFailed: string;
     aiRunnerNotReady: string;
+    artifactLiveActivated: (name: string) => string;
+    artifactLiveActivateFailed: string;
+    artifactLivePaused: (name: string) => string;
+    artifactLivePauseFailed: string;
+    artifactLiveRefreshed: (name: string) => string;
+    artifactLiveRefreshFailed: string;
+    artifactPromoted: (name: string) => string;
+    artifactPromoteFailed: string;
   };
 }

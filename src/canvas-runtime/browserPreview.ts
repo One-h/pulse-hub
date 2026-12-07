@@ -262,6 +262,19 @@ function loadPreviewCustomPackages(): WidgetPackage[] {
   }
 }
 
+export function upsertPreviewCustomPackage(pkg: WidgetPackage): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const existing = loadPreviewCustomPackages();
+    const idx = existing.findIndex((item) => item.manifest.id === pkg.manifest.id);
+    const next =
+      idx >= 0 ? existing.map((item, i) => (i === idx ? pkg : item)) : [...existing, pkg];
+    window.localStorage.setItem(PREVIEW_CUSTOM_WIDGETS_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 export function loadPreviewBundles(): WidgetBundleDto[] {
   const layoutsByCanvas = loadPreviewLayoutsByCanvas();
   const hasExplicitDefault = Object.prototype.hasOwnProperty.call(layoutsByCanvas, 'default');

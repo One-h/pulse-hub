@@ -133,5 +133,13 @@ export const zhCNToasts: ToastsLocaleMessages = {
     aiReadBlocked: (name) => `已屏蔽外部 AI 读取「${name}」`,
     aiReadUpdateFailed: '更新 AI 共享开关失败',
     aiRunnerNotReady: 'AI 动作执行器尚未就绪',
+    artifactLiveActivated: (name) => `已启用「${name}」实时刷新`,
+    artifactLiveActivateFailed: '启用实时刷新失败',
+    artifactLivePaused: (name) => `已暂停「${name}」实时刷新`,
+    artifactLivePauseFailed: '暂停实时刷新失败',
+    artifactLiveRefreshed: (name) => `已触发「${name}」立即刷新`,
+    artifactLiveRefreshFailed: '立即刷新失败',
+    artifactPromoted: (name) => `已将「${name}」转正为常驻组件`,
+    artifactPromoteFailed: '转正为常驻组件失败',
   },
 };

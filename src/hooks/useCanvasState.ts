@@ -21,6 +21,7 @@ import {
   loadInitialPreviewLayouts,
   persistPreviewLayouts,
 } from './canvas/canvasPreviewStorage';
+import { useArtifactLive } from './canvas/useArtifactLive';
 import { useCanvasCrud } from './canvas/useCanvasCrud';
 import { useCanvasViewport } from './canvas/useCanvasViewport';
 import { useWidgetActions } from './canvas/useWidgetActions';
@@ -160,6 +161,16 @@ export function useCanvasState({
     showToast,
   });
 
+  const artifactLive = useArtifactLive({
+    bundles: widgetStore.bundles,
+    bundlesRef: widgetStore.bundlesRef,
+    statesRef: widgetStore.statesRef,
+    applyBundles: widgetStore.applyBundles,
+    loadWidgets: widgetStore.loadWidgets,
+    dispatchEventsRef,
+    showToast,
+  });
+
   const widgetLayouts = useWidgetLayouts({
     desktopSettingsRef,
     canvasSyncRef,
@@ -242,5 +253,14 @@ export function useCanvasState({
     handleExportWidget: widgetLayouts.handleExportWidget,
     handleDeleteWidget: widgetLayouts.handleDeleteWidget,
     handleRemoveBuiltinWidget: widgetLayouts.handleRemoveBuiltinWidget,
+    liveApprovalBundle: artifactLive.liveApprovalBundle,
+    liveBusyWidgetId: artifactLive.liveBusyWidgetId,
+    livePulseByWidget: artifactLive.livePulseByWidget,
+    handleRequestActivateArtifactLive: artifactLive.handleRequestActivateArtifactLive,
+    handleCloseArtifactLiveApproval: artifactLive.handleCloseArtifactLiveApproval,
+    handleConfirmActivateArtifactLive: artifactLive.handleConfirmActivateArtifactLive,
+    handlePauseArtifactLive: artifactLive.handlePauseArtifactLive,
+    handleRefreshArtifactLive: artifactLive.handleRefreshArtifactLive,
+    handlePromoteArtifact: artifactLive.handlePromoteArtifact,
   };
 }

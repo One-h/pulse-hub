@@ -749,6 +749,63 @@ pub struct WidgetPermissions {
     pub commands: Vec<String>,
 }
 
+impl WidgetPermissions {
+    /// Returns true when every network host and command requested by `self` is already
+    /// present in `granted`. Used to block silent privilege escalation on artifact updates.
+    pub fn is_subset_of(&self, granted: &WidgetPermissions) -> bool {
+        let granted_net: HashSet<&str> = granted.network.iter().map(String::as_str).collect();
+        let granted_cmd: HashSet<&str> = granted.commands.iter().map(String::as_str).collect();
+        self.network
+            .iter()
+            .all(|host| granted_net.contains(host.as_str()))
+            && self
+                .commands
+                .iter()
+                .all(|cmd| granted_cmd.contains(cmd.as_str()))
+    }
+}
+
+pub(crate) fn validate_permissions(permissions: &WidgetPermissions) -> Result<(), WidgetPkgError> {
+    for entry in &permissions.network {
+        if entry.trim().is_empty()
+            || entry.contains('*')
+            || entry.contains("{{")
+            || entry.contains("}}")
+            || contains_control_chars(entry)
+            || entry.chars().any(char::is_whitespace)
+        {
+            return Err(WidgetPkgError::NetworkPermissionDenied(format!(
+                "wildcard, invalid, or templated host '{entry}' is forbidden in permissions.network"
+            )));
+        }
+        let host_part = entry.split(':').next().unwrap_or(entry);
+        if is_cloud_metadata_host(host_part) {
+            return Err(WidgetPkgError::BlockedCloudMetadata(entry.clone()));
+        }
+    }
+
+    for entry in &permissions.commands {
+        if entry.contains('*')
+            || entry.contains("{{")
+            || entry.contains("}}")
+            || entry.trim().is_empty()
+            || contains_control_chars(entry)
+            || entry
+                .chars()
+                .any(|c| c.is_whitespace() || ";|&$`><".contains(c))
+        {
+            return Err(WidgetPkgError::CommandPermissionDenied(format!(
+                "invalid, wildcard, or templated command '{entry}' in permissions.commands"
+            )));
+        }
+        if is_forbidden_shell(entry) {
+            return Err(WidgetPkgError::ShellCommandForbidden(entry.clone()));
+        }
+    }
+
+    Ok(())
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct WidgetConfigFieldI18n {
@@ -851,7 +908,195 @@ pub fn validate_artifact_source_url(raw: &str) -> Result<String, WidgetPkgError>
     Ok(trimmed.to_string())
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ArtifactLiveStatus {
+    #[default]
+    Static,
+    PendingApproval,
+    Active,
+}
+
+impl ArtifactLiveStatus {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Static => "static",
+            Self::PendingApproval => "pending_approval",
+            Self::Active => "active",
+        }
+    }
+
+    pub fn is_static(&self) -> bool {
+        matches!(self, Self::Static)
+    }
+}
+
+fn validate_live_proposal_topic(raw: &str, context: &str) -> Result<(), WidgetPkgError> {
+    let topic = raw.trim();
+    if topic.is_empty() || topic != raw || contains_control_chars(topic) {
+        return Err(WidgetPkgError::InvalidManifest(format!(
+            "{context} contains empty or malformed topic '{raw}'"
+        )));
+    }
+    if topic.starts_with("hub.") {
+        return Err(WidgetPkgError::InvalidManifest(format!(
+            "{context} cannot target reserved system topic '{topic}'"
+        )));
+    }
+    if topic.len() > 128
+        || !topic
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+    {
+        return Err(WidgetPkgError::InvalidManifest(format!(
+            "{context} has invalid topic '{topic}'"
+        )));
+    }
+    Ok(())
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ArtifactLiveProposal {
+    #[serde(default)]
+    pub topics: Vec<String>,
+    #[serde(default)]
+    pub sources: Vec<DataSourceSpec>,
+    #[serde(default)]
+    pub permissions: WidgetPermissions,
+    #[serde(default)]
+    pub actions: Vec<ActionSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub logic_js: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary: Option<String>,
+}
+
+impl ArtifactLiveProposal {
+    /// Validate proposed live data sources, permissions, controlled actions, and optional logicJs
+    /// against the exact same static security rules as standard Widget Packages.
+    pub fn validate(&self, config_schema: &Value) -> Result<(), WidgetPkgError> {
+        if self.sources.is_empty() && self.topics.is_empty() && self.actions.is_empty() {
+            return Err(WidgetPkgError::InvalidManifest(
+                "artifact.liveProposal must declare at least one source, topic, or action".into(),
+            ));
+        }
+
+        validate_permissions(&self.permissions)?;
+
+        for topic in &self.topics {
+            validate_live_proposal_topic(topic, "artifact.liveProposal.topics")?;
+        }
+
+        let mut seen_source_ids = HashSet::new();
+        for src in &self.sources {
+            let sid = src.id.trim();
+            if sid.is_empty() || sid.len() > 64 || contains_control_chars(sid) {
+                return Err(WidgetPkgError::InvalidManifest(format!(
+                    "artifact.liveProposal source id '{}' is invalid",
+                    src.id
+                )));
+            }
+            if !seen_source_ids.insert(sid) {
+                return Err(WidgetPkgError::InvalidManifest(format!(
+                    "duplicate source id '{sid}' in artifact.liveProposal"
+                )));
+            }
+            validate_live_proposal_topic(
+                &src.topic,
+                &format!("artifact.liveProposal source '{sid}'"),
+            )?;
+
+            match src.source_type.as_str() {
+                "local_command" | "http_poll" => {
+                    validate_data_source(src, &self.permissions, config_schema)?;
+                }
+                "push" => {
+                    if !src.url.trim().is_empty()
+                        || src.command.as_deref().is_some_and(|c| !c.trim().is_empty())
+                        || !src.args.is_empty()
+                    {
+                        return Err(WidgetPkgError::InvalidManifest(format!(
+                            "push source '{sid}' in artifact.liveProposal must not declare 'url', 'command', or 'args'"
+                        )));
+                    }
+                }
+                other => {
+                    return Err(WidgetPkgError::InvalidManifest(format!(
+                        "unsupported source type '{other}' in artifact.liveProposal (expected local_command, http_poll, or push)"
+                    )));
+                }
+            }
+        }
+
+        let mut seen_action_ids = HashSet::new();
+        for action in &self.actions {
+            if action.id.trim().is_empty() || action.label.trim().is_empty() {
+                return Err(WidgetPkgError::InvalidManifest(
+                    "artifact.liveProposal action id and label cannot be empty".into(),
+                ));
+            }
+            if !seen_action_ids.insert(action.id.as_str()) {
+                return Err(WidgetPkgError::InvalidManifest(format!(
+                    "duplicate action id '{}' in artifact.liveProposal",
+                    action.id
+                )));
+            }
+            validate_action(action, &self.permissions, config_schema)?;
+        }
+
+        if let Some(code) = &self.logic_js {
+            if !code.trim().is_empty() {
+                if code.len() > crate::package::MAX_PACKAGE_BYTES / 2 {
+                    return Err(WidgetPkgError::PackageTooLarge(code.len()));
+                }
+                crate::package::scan_sandbox_code("liveProposal.logicJs", code)?;
+            }
+        }
+
+        if let Some(summary) = &self.summary {
+            if summary.trim().len() > 400 || contains_control_chars(summary) {
+                return Err(WidgetPkgError::InvalidManifest(
+                    "artifact.liveProposal.summary exceeds 400 chars or contains control characters"
+                        .into(),
+                ));
+            }
+        }
+
+        Ok(())
+    }
+
+    /// Return the deduplicated list of Event Bus topics subscribed by this live proposal.
+    pub fn resolved_topics(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut seen = HashSet::new();
+        for topic in &self.topics {
+            let trimmed = topic.trim();
+            if !trimmed.is_empty() && seen.insert(trimmed.to_string()) {
+                out.push(trimmed.to_string());
+            }
+        }
+        for src in &self.sources {
+            let trimmed = src.topic.trim();
+            if !trimmed.is_empty() && seen.insert(trimmed.to_string()) {
+                out.push(trimmed.to_string());
+            }
+        }
+        out
+    }
+
+    /// Return only pull/command sources that must be scheduled by the Rust EventBus
+    /// (`push` sources are represented solely as subscribed topics).
+    pub fn non_push_sources(&self) -> Vec<DataSourceSpec> {
+        self.sources
+            .iter()
+            .filter(|src| src.source_type != "push")
+            .cloned()
+            .collect()
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct WidgetArtifactMeta {
     pub kind: WidgetArtifactKind,
@@ -864,10 +1109,18 @@ pub struct WidgetArtifactMeta {
     pub source_url: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub live_proposal: Option<ArtifactLiveProposal>,
+    #[serde(default, skip_serializing_if = "ArtifactLiveStatus::is_static")]
+    pub live_status: ArtifactLiveStatus,
 }
 
 impl WidgetArtifactMeta {
     pub fn validate(&self) -> Result<(), WidgetPkgError> {
+        self.validate_with_config_schema(&serde_json::json!({}))
+    }
+
+    pub fn validate_with_config_schema(&self, config_schema: &Value) -> Result<(), WidgetPkgError> {
         let aid = self.artifact_id.trim();
         if aid.is_empty()
             || aid.len() > 128
@@ -903,8 +1156,196 @@ impl WidgetArtifactMeta {
                 ));
             }
         }
+        if self.live_status == ArtifactLiveStatus::PendingApproval && self.live_proposal.is_none() {
+            return Err(WidgetPkgError::InvalidManifest(
+                "artifact with liveStatus 'pending_approval' must include a liveProposal".into(),
+            ));
+        }
+        if let Some(proposal) = &self.live_proposal {
+            proposal.validate(config_schema)?;
+        }
         Ok(())
     }
+}
+
+fn artifact_meta_context_snippet(
+    meta: &WidgetArtifactMeta,
+    title: &str,
+    summary: Option<&str>,
+) -> Result<String, WidgetPkgError> {
+    let meta_json = serde_json::to_string(&serde_json::json!({
+        "artifactId": meta.artifact_id,
+        "kind": meta.kind.as_str(),
+        "version": meta.version,
+        "title": title,
+        "sourceSessionId": meta.source_session_id,
+        "sourceUrl": meta.source_url,
+        "sourcePath": meta.source_path,
+        "summary": summary,
+        "liveStatus": meta.live_status.as_str(),
+    }))?;
+
+    Ok(format!(
+        r#"const ARTIFACT_META = {meta_json};
+
+export function toContext(state) {{
+  const safeState = state && typeof state === 'object' ? state : {{}};
+  const base = {{
+    artifactId: ARTIFACT_META.artifactId,
+    kind: ARTIFACT_META.kind,
+    version: ARTIFACT_META.version,
+    liveStatus: ARTIFACT_META.liveStatus,
+    title: typeof safeState.title === 'string' && safeState.title.trim() ? safeState.title : ARTIFACT_META.title,
+    sourceSessionId: ARTIFACT_META.sourceSessionId ?? null,
+    sourceUrl: ARTIFACT_META.sourceUrl ?? null,
+    sourcePath: ARTIFACT_META.sourcePath ?? null,
+    summary: ARTIFACT_META.summary ?? (typeof safeState.subtitle === 'string' ? safeState.subtitle : null),
+  }};
+  if (ARTIFACT_META.kind === 'markdown') {{
+    const blocks = Array.isArray(safeState.blocks) ? safeState.blocks : [];
+    const mdBlock = blocks.find((b) => b && b.type === 'markdown' && typeof b.content === 'string');
+    return {{ ...base, markdown: mdBlock ? mdBlock.content : '' }};
+  }}
+  if (ARTIFACT_META.kind === 'pr') {{
+    return {{ ...base, pr: safeState.pr ?? null, badge: safeState.badge ?? null }};
+  }}
+  if (ARTIFACT_META.kind === 'html') {{
+    return {{ ...base, state: safeState }};
+  }}
+  return {{
+    ...base,
+    badge: safeState.badge ?? null,
+    blocks: Array.isArray(safeState.blocks) ? safeState.blocks : [],
+  }};
+}}"#
+    ))
+}
+
+/// Build the default inert `logic.js` for a static or pending-approval artifact card.
+pub fn build_artifact_static_logic_js(
+    meta: &WidgetArtifactMeta,
+    title: &str,
+    summary: Option<&str>,
+) -> Result<String, WidgetPkgError> {
+    let ctx_snippet = artifact_meta_context_snippet(meta, title, summary)?;
+    Ok(format!(
+        r#"export function onEvent(_event, state) {{
+  return state;
+}}
+
+{ctx_snippet}
+"#
+    ))
+}
+
+/// Build the sandboxed `logic.js` for an activated live artifact card.
+/// Uses `proposal.logic_js` when supplied (after static scanning), otherwise falls back
+/// to a safe general-purpose mapper that updates SchemaCard/PR/Markdown/HTML state on events.
+pub fn build_artifact_live_logic_js(
+    meta: &WidgetArtifactMeta,
+    title: &str,
+    summary: Option<&str>,
+    proposal: &ArtifactLiveProposal,
+) -> Result<String, WidgetPkgError> {
+    if let Some(custom) = proposal
+        .logic_js
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        crate::package::scan_sandbox_code("liveProposal.logicJs", custom)?;
+        if custom.contains("toContext") {
+            return Ok(custom.to_string());
+        }
+        let ctx_snippet = artifact_meta_context_snippet(meta, title, summary)?;
+        return Ok(format!("{custom}\n\n{ctx_snippet}\n"));
+    }
+
+    let ctx_snippet = artifact_meta_context_snippet(meta, title, summary)?;
+    Ok(format!(
+        r#"function mapLiveTone(raw) {{
+  const key = String(raw || '').trim().toLowerCase();
+  if (['merged', 'approved', 'pass', 'passed', 'passing', 'success', 'ok', 'healthy', 'done'].includes(key)) return 'success';
+  if (['fail', 'failed', 'failing', 'failure', 'error', 'closed', 'rejected', 'changes_requested', 'down'].includes(key)) return 'danger';
+  if (['running', 'pending', 'queued', 'in_progress', 'review', 'warning', 'degraded'].includes(key)) return 'warning';
+  if (['draft', 'wip', 'idle'].includes(key)) return 'muted';
+  return 'accent';
+}}
+
+export function onEvent(event, state) {{
+  const safeState = state && typeof state === 'object' ? {{ ...state }} : {{}};
+  const payload = event && event.payload !== undefined ? event.payload : null;
+  const ts = event && typeof event.ts === 'number' ? event.ts : Date.now();
+  safeState.lastUpdatedAt = ts;
+  safeState.livePulseTs = ts;
+
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {{
+    safeState.liveData = payload;
+    return safeState;
+  }}
+
+  if (ARTIFACT_META.kind === 'html') {{
+    return {{ ...safeState, ...payload, liveData: payload, lastUpdatedAt: ts, livePulseTs: ts }};
+  }}
+
+  if (typeof payload.title === 'string' && payload.title.trim()) {{
+    safeState.title = payload.title.trim();
+  }}
+  if (typeof payload.subtitle === 'string' && payload.subtitle.trim()) {{
+    safeState.subtitle = payload.subtitle.trim();
+  }}
+  if (typeof payload.badge === 'string' && payload.badge.trim()) {{
+    safeState.badge = payload.badge.trim();
+  }}
+  if (typeof payload.badgeTone === 'string' && payload.badgeTone.trim()) {{
+    safeState.badgeTone = payload.badgeTone.trim();
+  }}
+  if (typeof payload.footer === 'string' && payload.footer.trim()) {{
+    safeState.footer = payload.footer.trim();
+  }}
+  if (Array.isArray(payload.blocks) && payload.blocks.length > 0) {{
+    safeState.blocks = payload.blocks;
+  }}
+
+  if (ARTIFACT_META.kind === 'markdown' && typeof payload.markdown === 'string' && payload.markdown.trim()) {{
+    safeState.blocks = [{{ type: 'markdown', content: payload.markdown }}];
+  }}
+
+  if (ARTIFACT_META.kind === 'pr') {{
+    const prevPr = safeState.pr && typeof safeState.pr === 'object' ? {{ ...safeState.pr }} : {{}};
+    const nextStateRaw = typeof payload.state === 'string' ? payload.state : (typeof payload.status === 'string' ? payload.status : null);
+    if (nextStateRaw) {{
+      prevPr.status = nextStateRaw;
+      if (!payload.badge) {{
+        safeState.badge = nextStateRaw.toUpperCase();
+        safeState.badgeTone = mapLiveTone(nextStateRaw);
+      }}
+    }}
+    if (typeof payload.ci === 'string' && payload.ci.trim()) {{
+      prevPr.ci = payload.ci.trim();
+    }}
+    if (typeof payload.reviewDecision === 'string' && payload.reviewDecision.trim()) {{
+      prevPr.reviewDecision = payload.reviewDecision.trim();
+    }}
+    safeState.pr = prevPr;
+  }}
+
+  if (payload.status === 'error' && typeof payload.error === 'string' && payload.error.trim()) {{
+    safeState.badge = 'ERROR';
+    safeState.badgeTone = 'danger';
+    safeState.footer = payload.error.trim();
+  }} else if (!payload.badge && typeof payload.status === 'string' && payload.status.trim()) {{
+    safeState.badge = payload.status.trim().toUpperCase();
+    safeState.badgeTone = mapLiveTone(payload.status);
+  }}
+
+  safeState.liveData = payload;
+  return safeState;
+}}
+
+{ctx_snippet}
+"#
+    ))
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
@@ -1000,32 +1441,7 @@ impl WidgetManifest {
             ));
         }
 
-        for entry in &self.permissions.network {
-            if entry.contains('*') || entry.contains("{{") || entry.contains("}}") {
-                return Err(WidgetPkgError::NetworkPermissionDenied(format!(
-                    "wildcard or templated host '{entry}' is forbidden in permissions.network"
-                )));
-            }
-            let host_part = entry.split(':').next().unwrap_or(entry);
-            if is_cloud_metadata_host(host_part) {
-                return Err(WidgetPkgError::BlockedCloudMetadata(entry.clone()));
-            }
-        }
-
-        for entry in &self.permissions.commands {
-            if entry.contains('*')
-                || entry.contains("{{")
-                || entry.contains("}}")
-                || entry.trim().is_empty()
-            {
-                return Err(WidgetPkgError::CommandPermissionDenied(format!(
-                    "invalid, wildcard, or templated command '{entry}' in permissions.commands"
-                )));
-            }
-            if is_forbidden_shell(entry) {
-                return Err(WidgetPkgError::ShellCommandForbidden(entry.clone()));
-            }
-        }
+        validate_permissions(&self.permissions)?;
 
         validate_config_schema_definition(&self.config_schema)?;
 
@@ -1116,7 +1532,18 @@ impl WidgetManifest {
         }
 
         if let Some(artifact) = &self.artifact {
-            artifact.validate()?;
+            artifact.validate_with_config_schema(&self.config_schema)?;
+            if artifact.live_status == ArtifactLiveStatus::PendingApproval
+                && (!self.permissions.network.is_empty()
+                    || !self.permissions.commands.is_empty()
+                    || !self.sources.is_empty()
+                    || !self.actions.is_empty())
+            {
+                return Err(WidgetPkgError::InvalidManifest(
+                    "pending_approval artifact cannot declare active permissions, sources, or actions prior to user approval"
+                        .into(),
+                ));
+            }
         }
 
         Ok(())

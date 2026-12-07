@@ -7,10 +7,10 @@ use widget_pkg::{
     AcpReadResult, AcpReadTimelineMessage, AcpRouteDispatchEvent, AcpRouteStatus,
     AcpRoutingHistoryEntry, AcpSessionCardRecord, AcpSessionStatus, AcpThoughtLevelOption,
     AcpThoughtLevelSetResult, AcpTimelineEntry, AcpTimelineItem, AcpTimelineMessageKind,
-    AppUpdateProgress, AppUpdateReleaseInfo, AppUpdateState, AppUpdateStatus, BusEvent,
-    CanvasGeometry, CanvasInfo, CanvasLayoutItem, CanvasViewport, CardChromeMetrics,
-    DesktopSettings, HitlAskCard, HitlAskRequest, HitlAskResult, HitlAskSubmission,
-    HitlClearResult, HitlInboxSnapshot, HitlPresentCard, HitlPresentRequest,
+    AppUpdateProgress, AppUpdateReleaseInfo, AppUpdateState, AppUpdateStatus, ArtifactLiveProposal,
+    ArtifactLiveStatus, BusEvent, CanvasGeometry, CanvasInfo, CanvasLayoutItem, CanvasViewport,
+    CardChromeMetrics, DesktopSettings, HitlAskCard, HitlAskRequest, HitlAskResult,
+    HitlAskSubmission, HitlClearResult, HitlInboxSnapshot, HitlPresentCard, HitlPresentRequest,
     NotificationHistoryEntry, NotificationRule, NotificationSettings, NotificationTriggerEvent,
     OsNotificationPermissionInfo, OsNotificationTestResult, RenderedBox, RenderedLayoutEntry,
     RouteToAcpSessionAction, SandboxContextRequest, SandboxContextResult, SandboxVerifyRequest,
@@ -38,6 +38,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (
             "widget-artifact-meta.schema.json",
             serde_json::to_string_pretty(&schema_for!(WidgetArtifactMeta))?,
+        ),
+        (
+            "artifact-live-status.schema.json",
+            serde_json::to_string_pretty(&schema_for!(ArtifactLiveStatus))?,
+        ),
+        (
+            "artifact-live-proposal.schema.json",
+            serde_json::to_string_pretty(&schema_for!(ArtifactLiveProposal))?,
         ),
         (
             "widget-package.schema.json",

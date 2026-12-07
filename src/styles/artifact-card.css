@@ -289,13 +289,259 @@
   display: flex;
 }
 
+/* 交付卡片活体化来源条控件（静止态 0 FPS，仅更新瞬间闪一次轻量脉冲） */
+.artifact-live-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.artifact-live-status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--ph-success) 34%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-success) 12%, var(--ph-surface));
+  color: var(--ph-success);
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+  white-space: nowrap;
+}
+
+.artifact-live-dot {
+  position: relative;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--ph-success);
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--ph-success) 24%, transparent);
+  flex-shrink: 0;
+}
+
+@keyframes artifact-live-ping {
+  0% {
+    opacity: 0.78;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.8);
+  }
+}
+
+.artifact-live-dot.is-pulsing::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: var(--ph-success);
+  animation: artifact-live-ping 650ms cubic-bezier(0.22, 1, 0.36, 1) 1 forwards;
+}
+
+.artifact-live-spark {
+  font-size: 8px;
+  line-height: 1;
+  color: var(--ph-accent);
+}
+
+.artifact-live-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 5px;
+  border: 1px solid var(--ph-border);
+  background: var(--ph-surface);
+  color: var(--ph-text-secondary);
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color 140ms ease,
+    border-color 140ms ease,
+    background-color 140ms ease;
+}
+
+.artifact-live-btn:hover:not(:disabled),
+.artifact-live-btn:focus-visible:not(:disabled) {
+  color: var(--ph-text-primary);
+  border-color: color-mix(in srgb, var(--ph-accent) 42%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-accent) 10%, var(--ph-surface));
+  outline: none;
+}
+
+.artifact-live-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.artifact-live-btn--enable {
+  color: var(--ph-accent);
+  border-color: color-mix(in srgb, var(--ph-accent) 36%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-accent) 10%, var(--ph-surface));
+}
+
+.artifact-live-btn--enable:hover:not(:disabled),
+.artifact-live-btn--enable:focus-visible:not(:disabled) {
+  color: var(--ph-accent);
+  border-color: color-mix(in srgb, var(--ph-accent) 62%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-accent) 18%, var(--ph-surface));
+}
+
+.artifact-live-btn--promote {
+  color: var(--ph-success);
+  border-color: color-mix(in srgb, var(--ph-success) 32%, var(--ph-border));
+}
+
+.artifact-live-btn--promote:hover:not(:disabled),
+.artifact-live-btn--promote:focus-visible:not(:disabled) {
+  color: var(--ph-success);
+  border-color: color-mix(in srgb, var(--ph-success) 56%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-success) 14%, var(--ph-surface));
+}
+
+.artifact-live-btn--icon {
+  width: 20px;
+  padding: 0;
+  font-size: 12px;
+}
+
+/* 明文权限确认弹窗 */
+.artifact-live-approval-modal {
+  width: min(520px, 92vw);
+  max-height: 84vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.artifact-live-approval-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.artifact-live-approval-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.artifact-live-approval-summary {
+  padding: 8px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--ph-border);
+  background: color-mix(in srgb, var(--ph-surface-elevated) 70%, var(--ph-surface));
+  color: var(--ph-text-secondary);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.artifact-live-approval-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.artifact-live-approval-section {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--ph-border);
+  background: var(--ph-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.artifact-live-approval-perms.is-zero-perm {
+  border-color: color-mix(in srgb, var(--ph-success) 34%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-success) 7%, var(--ph-surface));
+}
+
+.artifact-live-approval-section-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--ph-text-muted);
+}
+
+.artifact-live-approval-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.artifact-live-approval-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  font-size: 12.5px;
+  line-height: 1.48;
+  color: var(--ph-text-primary);
+}
+
+.artifact-live-approval-bullet {
+  flex-shrink: 0;
+  color: var(--ph-accent);
+  font-size: 11px;
+  margin-top: 2px;
+}
+
+.artifact-live-approval-perms.is-zero-perm .artifact-live-approval-bullet {
+  color: var(--ph-success);
+}
+
+.artifact-live-approval-text {
+  min-width: 0;
+  word-break: break-word;
+  flex: 1 1 auto;
+}
+
+.artifact-live-approval-tag {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--ph-warning) 36%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-warning) 12%, var(--ph-surface));
+  color: var(--ph-warning);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.artifact-live-approval-dev-details {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+  word-break: break-all;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .artifact-source-bar,
-  .artifact-source-link {
+  .artifact-source-link,
+  .artifact-live-btn {
     transition: none;
   }
 
-  .widget-frame-artifact.artifact-lineage-spawning {
+  .widget-frame-artifact.artifact-lineage-spawning,
+  .artifact-live-dot.is-pulsing::after {
     animation: none;
   }
 }

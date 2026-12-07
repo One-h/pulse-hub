@@ -1,5 +1,6 @@
 pub mod acp_state;
 pub mod agent_monitor;
+pub mod artifact_live;
 pub mod bus;
 pub mod command_path;
 pub mod error;

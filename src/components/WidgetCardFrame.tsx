@@ -7,8 +7,11 @@ import {
 import {
   ARTIFACT_SOURCE_BAR_HEIGHT,
   extractArtifactCopyText,
+  formatArtifactLiveStatusLabel,
   formatArtifactSourceCopy,
   getArtifactKindBadgeLabel,
+  getArtifactLiveStatus,
+  hasArtifactLiveProposal,
   isSafeArtifactUrl,
 } from '../canvas-runtime/artifactDeliverables';
 import type { ParentCardResolution } from '../canvas-runtime/acpLineage';
@@ -94,6 +97,12 @@ interface WidgetCardFrameProps {
   onHoverWidget: (widgetId: string | null, leftId?: string) => void;
   onFocusSourceSession?: (info: ParentCardResolution) => void;
   onOpenArtifactFocus?: (widgetId: string) => void;
+  artifactLiveBusy?: boolean;
+  artifactLivePulseSeq?: number;
+  onRequestActivateArtifactLive?: (widgetId: string) => void;
+  onPauseArtifactLive?: (widgetId: string) => void;
+  onRefreshArtifactLive?: (widgetId: string) => void;
+  onPromoteArtifact?: (widgetId: string) => void;
   onShiftSelectPointerDown: (widgetId: string, e: React.PointerEvent<HTMLDivElement>) => void;
   onDragStart: (widgetId: string, e: React.PointerEvent<HTMLDivElement>) => void;
   onResizeStart: (layout: CanvasLayoutItem, e: React.PointerEvent<HTMLDivElement>) => void;
@@ -153,6 +162,12 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
   onHoverWidget,
   onFocusSourceSession,
   onOpenArtifactFocus,
+  artifactLiveBusy = false,
+  artifactLivePulseSeq = 0,
+  onRequestActivateArtifactLive,
+  onPauseArtifactLive,
+  onRefreshArtifactLive,
+  onPromoteArtifact,
   onShiftSelectPointerDown,
   onDragStart,
   onResizeStart,
@@ -180,17 +195,55 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
   const isDevMode = useDeveloperMode(developerMode);
   const [artifactCopied, setArtifactCopied] = useState(false);
   const artifactCopyTimerRef = useRef<number | null>(null);
+  const [isLivePulsing, setIsLivePulsing] = useState(false);
+  const livePulseTimerRef = useRef<number | null>(null);
+  const lastLivePulseSignalRef = useRef<string | null>(null);
 
   useEffect(() => {
     return () => {
       if (artifactCopyTimerRef.current !== null) {
         window.clearTimeout(artifactCopyTimerRef.current);
       }
+      if (livePulseTimerRef.current !== null) {
+        window.clearTimeout(livePulseTimerRef.current);
+      }
     };
   }, []);
 
   const id = bundle.package.manifest.id;
   const artifact = bundle.package.manifest.artifact ?? null;
+  const artifactLiveStatus = getArtifactLiveStatus(artifact);
+  const artifactHasLiveProposal = hasArtifactLiveProposal(artifact);
+  const artifactLiveLabel =
+    artifact && artifactLiveStatus === 'active'
+      ? formatArtifactLiveStatusLabel(bundle.package.manifest, resolvedLocale)
+      : null;
+  const hasPullSources = (bundle.package.manifest.sources?.length ?? 0) > 0;
+  const livePulseTs =
+    typeof widgetState.livePulseTs === 'number' ? widgetState.livePulseTs : 0;
+  const livePulseSignal = `${artifactLivePulseSeq}:${livePulseTs}`;
+
+  useEffect(() => {
+    if (lastLivePulseSignalRef.current === null) {
+      lastLivePulseSignalRef.current = livePulseSignal;
+      return;
+    }
+    if (lastLivePulseSignalRef.current === livePulseSignal) {
+      return;
+    }
+    lastLivePulseSignalRef.current = livePulseSignal;
+    if (!artifact || artifactLiveStatus !== 'active' || windowHidden) {
+      return;
+    }
+    setIsLivePulsing(true);
+    if (livePulseTimerRef.current !== null) {
+      window.clearTimeout(livePulseTimerRef.current);
+    }
+    livePulseTimerRef.current = window.setTimeout(() => {
+      livePulseTimerRef.current = null;
+      setIsLivePulsing(false);
+    }, 650);
+  }, [artifact, artifactLiveStatus, livePulseSignal, windowHidden]);
   const safeArtifactUrl = artifact ? isSafeArtifactUrl(artifact.sourceUrl) : null;
   const artifactSourceCopy =
     artifact && artifactSourceInfo
@@ -266,6 +319,8 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
       data-artifact-card={artifact ? 'true' : undefined}
       data-artifact-kind={artifact ? artifact.kind : undefined}
       data-artifact-version={artifact ? artifact.version : undefined}
+      data-artifact-live-status={artifact ? artifactLiveStatus : undefined}
+      data-artifact-live-pulsing={artifact && isLivePulsing ? 'true' : undefined}
       data-selected={isSelected ? 'true' : 'false'}
       data-pinned={isPinned ? 'true' : 'false'}
       data-edge-pinned-promoted={edgePromotedFromPinned ? 'true' : undefined}
@@ -554,6 +609,84 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
                 {artifactSourceCopy.label}
               </span>
             ))}
+          {artifactHasLiveProposal && artifactLiveStatus !== 'active' && onRequestActivateArtifactLive && (
+            <div className="artifact-live-controls">
+              <button
+                type="button"
+                className="artifact-live-btn artifact-live-btn--enable"
+                data-testid="artifact-live-enable-btn"
+                data-live-status={artifactLiveStatus}
+                disabled={artifactLiveBusy}
+                title={
+                  artifactLiveStatus === 'pending_approval'
+                    ? ac.live.enableBtnTitle
+                    : ac.live.resumeBtnTitle
+                }
+                onClick={() => onRequestActivateArtifactLive(id)}
+              >
+                <span className="artifact-live-spark" aria-hidden="true">
+                  ●
+                </span>
+                <span>
+                  {artifactLiveStatus === 'pending_approval'
+                    ? ac.live.enableBtn
+                    : ac.live.resumeBtn}
+                </span>
+              </button>
+            </div>
+          )}
+          {artifactLiveStatus === 'active' && (
+            <div className="artifact-live-controls" data-testid="artifact-live-controls">
+              <span
+                className="artifact-live-status-chip"
+                data-testid="artifact-live-status-chip"
+                data-pulsing={isLivePulsing && !windowHidden ? 'true' : 'false'}
+              >
+                <span
+                  className={`artifact-live-dot ${isLivePulsing && !windowHidden ? 'is-pulsing' : ''}`}
+                  aria-hidden="true"
+                />
+                <span>{artifactLiveLabel}</span>
+              </span>
+              {hasPullSources && onRefreshArtifactLive && (
+                <button
+                  type="button"
+                  className="artifact-live-btn artifact-live-btn--icon"
+                  data-testid="artifact-live-refresh-btn"
+                  disabled={artifactLiveBusy}
+                  title={ac.live.refreshBtnTitle}
+                  aria-label={ac.live.refreshBtnAria(widgetTitle)}
+                  onClick={() => onRefreshArtifactLive(id)}
+                >
+                  ↻
+                </button>
+              )}
+              {onPauseArtifactLive && (
+                <button
+                  type="button"
+                  className="artifact-live-btn"
+                  data-testid="artifact-live-pause-btn"
+                  disabled={artifactLiveBusy}
+                  title={ac.live.pauseBtnTitle}
+                  onClick={() => onPauseArtifactLive(id)}
+                >
+                  {ac.live.pauseBtn}
+                </button>
+              )}
+              {onPromoteArtifact && (
+                <button
+                  type="button"
+                  className="artifact-live-btn artifact-live-btn--promote"
+                  data-testid="artifact-live-promote-btn"
+                  disabled={artifactLiveBusy}
+                  title={ac.live.promoteBtnTitle}
+                  onClick={() => onPromoteArtifact(id)}
+                >
+                  {ac.live.promoteBtn}
+                </button>
+              )}
+            </div>
+          )}
         </div>
       )}
 
