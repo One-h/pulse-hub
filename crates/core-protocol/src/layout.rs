@@ -412,10 +412,11 @@ pub fn find_non_overlapping_card_slot(
         }
     }
 
+    let fallback_step = snap_after(cand_h + gap, cand_h + gap);
     (
         DEFAULT_ORIGIN_X,
         snap_after(
-            DEFAULT_ORIGIN_Y + (occupied.len() as f64) * 340.0,
+            DEFAULT_ORIGIN_Y + (occupied.len() as f64) * fallback_step,
             DEFAULT_ORIGIN_Y,
         ),
     )
@@ -841,7 +842,7 @@ mod tests {
             height: f64::from(DEFAULT_ACP_CARD_HEIGHT) + CARD_HEADER_HEIGHT + CARD_FRAME_BORDER_PX,
         };
         assert_eq!(parent_box.width, 362.0);
-        assert_eq!(parent_box.height, 312.0);
+        assert_eq!(parent_box.height, 472.0);
 
         // 1. First child aligns to parent right column (60 + 362 + 24 -> snapped 460, y = 80)
         let mut occupied = vec![parent_box];
@@ -863,7 +864,7 @@ mod tests {
             x: c1x,
             y: c1y,
             width: 362.0,
-            height: 312.0,
+            height: 472.0,
         };
         occupied.push(c1_box);
         siblings.push(c1_box);
@@ -881,12 +882,12 @@ mod tests {
             0.0,
             None,
         );
-        assert_eq!((c2x, c2y), (460.0, 420.0));
+        assert_eq!((c2x, c2y), (460.0, 580.0));
         let c2_box = RenderedBox {
             x: c2x,
             y: c2y,
             width: 362.0,
-            height: 312.0,
+            height: 472.0,
         };
         occupied.push(c2_box);
         siblings.push(c2_box);
@@ -903,7 +904,7 @@ mod tests {
             0.0,
             None,
         );
-        assert_eq!((c3x, c3y), (460.0, 760.0));
+        assert_eq!((c3x, c3y), (460.0, 1080.0));
 
         // 3. When right slot is occupied by an unrelated card (e.g. tall widget with action bar),
         //    child falls back cleanly directly below the parent.
@@ -925,14 +926,14 @@ mod tests {
             0.0,
             None,
         );
-        assert_eq!((below_x, below_y), (60.0, 420.0));
+        assert_eq!((below_x, below_y), (60.0, 580.0));
 
         // 4. When both right and below are blocked around a mid-canvas parent, picks nearest surrounding ring slot (left/diagonal)
         let mid_parent = RenderedBox {
             x: 460.0,
             y: 80.0,
             width: 362.0,
-            height: 312.0,
+            height: 472.0,
         };
         let mid_occupied = vec![
             mid_parent,
@@ -940,13 +941,13 @@ mod tests {
                 x: 860.0,
                 y: 80.0,
                 width: 362.0,
-                height: 312.0,
+                height: 472.0,
             },
             RenderedBox {
                 x: 460.0,
-                y: 420.0,
+                y: 580.0,
                 width: 362.0,
-                height: 312.0,
+                height: 472.0,
             },
         ];
         let (ring_x, ring_y) = find_non_overlapping_child_card_slot(
@@ -964,7 +965,7 @@ mod tests {
         // Left of mid_parent at (60, 80) is free and closest within safe bounds!
         assert_eq!((ring_x, ring_y), (60.0, 80.0));
         assert!(
-            overlaps_with_gap(ring_x, ring_y, 362.0, 312.0, &mid_occupied, DEFAULT_GAP).is_none()
+            overlaps_with_gap(ring_x, ring_y, 362.0, 472.0, &mid_occupied, DEFAULT_GAP).is_none()
         );
 
         // 5. Dragged parent at custom coordinates keeps child adjacent to parent rather than snapping to (60, 80)
@@ -972,7 +973,7 @@ mod tests {
             x: 1120.0,
             y: 520.0,
             width: 362.0,
-            height: 312.0,
+            height: 472.0,
         };
         let (adj_x, adj_y) = find_non_overlapping_child_card_slot(
             &[parent_box, dragged_parent],
