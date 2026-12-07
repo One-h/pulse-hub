@@ -3,9 +3,11 @@ use crate::agent_monitor::{
     collect_agent_snapshot, collect_process_snapshot, sanitize_label, AgentMonitorRegistry,
     AgentMonitorSnapshot, AgentTaskState, ProbeRoots, ACP_SESSION_STATUS_TOPIC, AGENT_PUSH_TOPIC,
 };
+use crate::command_path::{is_resolved_command_forbidden_shell, LocalCommandEnv};
 use crate::error::BusError;
 use crate::hitl::HitlCoordinator;
 use crate::notifications::{topic_matches, AcpRouteDeliverer, NotificationRuleEngine};
+use crate::privacy::redact_sensitive_string;
 use crate::proxy::NetworkProxy;
 use crate::store::StateStore;
 use serde::{Deserialize, Serialize};
@@ -31,6 +33,7 @@ use widget_pkg::{
     validate_local_command, AcpRouteDispatchEvent, AcpRouteStatus, AcpSessionStatus, ActionSpec,
     AiResultTarget, BusEvent, DataSourceSpec, SandboxContextRequest, SandboxContextResult,
     SandboxVerifyRequest, TemplateToken, WidgetConfigRecord, WidgetPackage, WidgetVerifyResult,
+    DEFAULT_LOCAL_COMMAND_TIMEOUT_SEC, MAX_LOCAL_COMMAND_TIMEOUT_SEC,
     MIN_AGENT_MONITOR_INTERVAL_MS,
 };
 
@@ -295,6 +298,8 @@ pub struct EventBus {
     agent_registry: Arc<RwLock<AgentMonitorRegistry>>,
     agent_notify: Arc<Notify>,
     probe_roots_override: Arc<RwLock<Option<ProbeRoots>>>,
+    local_command_env_override: Arc<RwLock<Option<LocalCommandEnv>>>,
+    local_command_timeout_override: Arc<RwLock<Option<Duration>>>,
     acp_route_deliverer: Arc<RwLock<Option<Arc<dyn AcpRouteDeliverer>>>>,
     acp_route_worker_started: Arc<AtomicBool>,
 }
@@ -341,6 +346,8 @@ impl EventBus {
             agent_registry: Arc::new(RwLock::new(AgentMonitorRegistry::default())),
             agent_notify: Arc::new(Notify::new()),
             probe_roots_override: Arc::new(RwLock::new(None)),
+            local_command_env_override: Arc::new(RwLock::new(None)),
+            local_command_timeout_override: Arc::new(RwLock::new(None)),
             acp_route_deliverer: Arc::new(RwLock::new(None)),
             acp_route_worker_started: Arc::new(AtomicBool::new(false)),
         }
@@ -507,6 +514,41 @@ impl EventBus {
         if let Ok(mut guard) = self.probe_roots_override.write() {
             *guard = roots;
         }
+    }
+
+    pub fn set_local_command_env_for_test(&self, env: Option<LocalCommandEnv>) {
+        if let Ok(mut guard) = self.local_command_env_override.write() {
+            *guard = env;
+        }
+    }
+
+    pub fn set_local_command_timeout_for_test(&self, timeout: Option<Duration>) {
+        if let Ok(mut guard) = self.local_command_timeout_override.write() {
+            *guard = timeout;
+        }
+    }
+
+    fn resolve_local_command_env(&self) -> LocalCommandEnv {
+        self.local_command_env_override
+            .read()
+            .ok()
+            .and_then(|g| g.clone())
+            .unwrap_or_else(LocalCommandEnv::from_system)
+    }
+
+    fn resolve_local_command_timeout(&self, source_timeout_sec: Option<u64>) -> Duration {
+        if let Some(override_dur) = self
+            .local_command_timeout_override
+            .read()
+            .ok()
+            .and_then(|g| *g)
+        {
+            return override_dur;
+        }
+        let secs = source_timeout_sec
+            .unwrap_or(DEFAULT_LOCAL_COMMAND_TIMEOUT_SEC)
+            .clamp(1, MAX_LOCAL_COMMAND_TIMEOUT_SEC);
+        Duration::from_secs(secs)
     }
 
     pub fn update_in_app_acp_session(
@@ -1195,44 +1237,171 @@ impl EventBus {
                     };
                     let handle = self.spawn_source(async move {
                         let base_interval = Duration::from_secs(interval_secs);
+                        let event_source = format!("cmd:{}:{}", widget_id, source.id);
                         loop {
                             if let Err(err) = validate_local_command(&cmd_name, &permissions) {
-                                warn!(widget_id = %widget_id, source_id = %source.id, error = %err, "blocked local_command");
+                                let safe_err = sanitize_command_error(&err.to_string());
+                                warn!(
+                                    widget_id = %widget_id,
+                                    source_id = %source.id,
+                                    command = %cmd_name,
+                                    error = %safe_err,
+                                    "blocked local_command"
+                                );
+                                bus.publish(
+                                    source.topic.clone(),
+                                    json!({
+                                        "status": "error",
+                                        "error": safe_err,
+                                        "errorKind": "permission_denied",
+                                        "command": cmd_name,
+                                        "exitCode": -1,
+                                        "timedOut": false,
+                                        "stdout": ""
+                                    }),
+                                    event_source.clone(),
+                                );
                                 break;
                             }
 
-                            let mut cmd = Command::new(&cmd_name);
+                            let resolved = bus
+                                .resolve_local_command_env()
+                                .resolve_executable(&cmd_name);
+                            if is_resolved_command_forbidden_shell(&resolved.program) {
+                                let safe_err = format!(
+                                    "blocked local_command '{cmd_name}': resolved target is a forbidden shell"
+                                );
+                                warn!(
+                                    widget_id = %widget_id,
+                                    source_id = %source.id,
+                                    command = %cmd_name,
+                                    "blocked local_command resolving to forbidden shell"
+                                );
+                                bus.publish(
+                                    source.topic.clone(),
+                                    json!({
+                                        "status": "error",
+                                        "error": safe_err,
+                                        "errorKind": "permission_denied",
+                                        "command": cmd_name,
+                                        "exitCode": -1,
+                                        "timedOut": false,
+                                        "stdout": ""
+                                    }),
+                                    event_source.clone(),
+                                );
+                                break;
+                            }
+
+                            let command_timeout =
+                                bus.resolve_local_command_timeout(source.timeout_sec);
+                            let mut cmd = Command::new(&resolved.program);
+                            if let Some(ref path_env) = resolved.path_env {
+                                cmd.env("PATH", path_env);
+                            }
                             cmd.args(&resolved_args)
                                 .stdin(Stdio::null())
                                 .stdout(Stdio::piped())
                                 .stderr(Stdio::piped())
                                 .kill_on_drop(true);
 
-                            match tokio::time::timeout(Duration::from_secs(5), cmd.output()).await {
+                            match tokio::time::timeout(command_timeout, cmd.output()).await {
                                 Ok(Ok(output)) => {
                                     let stdout = String::from_utf8_lossy(&output.stdout)
+                                        .trim_end()
+                                        .to_string();
+                                    let stderr_raw = String::from_utf8_lossy(&output.stderr)
                                         .trim_end()
                                         .to_string();
                                     let code = output.status.code().unwrap_or(-1);
                                     let payload = serde_json::from_str::<Value>(&stdout)
                                         .unwrap_or_else(|_| {
-                                            json!({
-                                                "stdout": stdout,
-                                                "exitCode": code,
-                                                "status": if output.status.success() { "ok" } else { "error" }
-                                            })
+                                            let mut obj = Map::new();
+                                            obj.insert("stdout".into(), json!(stdout));
+                                            obj.insert("exitCode".into(), json!(code));
+                                            obj.insert(
+                                                "status".into(),
+                                                json!(if output.status.success() {
+                                                    "ok"
+                                                } else {
+                                                    "error"
+                                                }),
+                                            );
+                                            if !output.status.success() {
+                                                obj.insert("timedOut".into(), json!(false));
+                                                let safe_stderr =
+                                                    sanitize_command_error(&stderr_raw);
+                                                if !safe_stderr.is_empty() {
+                                                    obj.insert(
+                                                        "stderr".into(),
+                                                        json!(safe_stderr),
+                                                    );
+                                                    obj.insert(
+                                                        "error".into(),
+                                                        json!(safe_stderr),
+                                                    );
+                                                }
+                                            }
+                                            Value::Object(obj)
                                         });
                                     bus.publish(
                                         source.topic.clone(),
                                         payload,
-                                        format!("cmd:{}:{}", widget_id, source.id),
+                                        event_source.clone(),
                                     );
                                 }
                                 Ok(Err(err)) => {
-                                    warn!(widget_id = %widget_id, source_id = %source.id, error = %err, "local_command failed");
+                                    let error_kind = classify_io_error_kind(err.kind());
+                                    let safe_error = sanitize_command_error(&format!(
+                                        "failed to execute '{cmd_name}': {err}"
+                                    ));
+                                    warn!(
+                                        widget_id = %widget_id,
+                                        source_id = %source.id,
+                                        command = %cmd_name,
+                                        error_kind = %error_kind,
+                                        error = %safe_error,
+                                        "local_command failed to start"
+                                    );
+                                    bus.publish(
+                                        source.topic.clone(),
+                                        json!({
+                                            "status": "error",
+                                            "error": safe_error,
+                                            "errorKind": error_kind,
+                                            "command": cmd_name,
+                                            "exitCode": -1,
+                                            "timedOut": false,
+                                            "stdout": ""
+                                        }),
+                                        event_source.clone(),
+                                    );
                                 }
                                 Err(_) => {
-                                    warn!(widget_id = %widget_id, source_id = %source.id, "local_command timed out after 5s");
+                                    let error_msg = format_command_timeout_error(
+                                        &cmd_name,
+                                        command_timeout,
+                                    );
+                                    warn!(
+                                        widget_id = %widget_id,
+                                        source_id = %source.id,
+                                        command = %cmd_name,
+                                        timeout_ms = command_timeout.as_millis() as u64,
+                                        "local_command timed out"
+                                    );
+                                    bus.publish(
+                                        source.topic.clone(),
+                                        json!({
+                                            "status": "error",
+                                            "error": error_msg,
+                                            "errorKind": "timeout",
+                                            "command": cmd_name,
+                                            "exitCode": -1,
+                                            "timedOut": true,
+                                            "stdout": ""
+                                        }),
+                                        event_source.clone(),
+                                    );
                                 }
                             }
 
@@ -1591,6 +1760,33 @@ fn set_nested_json_path(root: &mut Map<String, Value>, segments: &[String], valu
     }
     if let Some(last) = segments.last() {
         cursor.insert(last.clone(), value);
+    }
+}
+
+fn classify_io_error_kind(kind: std::io::ErrorKind) -> &'static str {
+    match kind {
+        std::io::ErrorKind::NotFound => "not_found",
+        std::io::ErrorKind::PermissionDenied => "permission_denied",
+        _ => "spawn_failed",
+    }
+}
+
+fn sanitize_command_error(raw: &str) -> String {
+    let redacted = redact_sensitive_string(raw.trim(), &[]);
+    truncate_utf8(&redacted, 1024)
+}
+
+fn format_command_timeout_error(cmd_name: &str, timeout: Duration) -> String {
+    if timeout.subsec_nanos() == 0 {
+        format!(
+            "command '{cmd_name}' timed out after {}s",
+            timeout.as_secs()
+        )
+    } else {
+        format!(
+            "command '{cmd_name}' timed out after {}ms",
+            timeout.as_millis()
+        )
     }
 }
 

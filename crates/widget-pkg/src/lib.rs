@@ -49,7 +49,8 @@ pub use package::{
 pub use sources::{
     extract_host_authority, is_cloud_metadata_host, is_forbidden_shell, validate_local_command,
     validate_url_against_permissions, DataSourceSpec, CLOUD_METADATA_HOST,
-    DEFAULT_AGENT_STALE_TTL_SEC, MIN_AGENT_MONITOR_INTERVAL_MS, SUPPORTED_AGENT_MONITOR_ENGINES,
+    DEFAULT_AGENT_STALE_TTL_SEC, DEFAULT_LOCAL_COMMAND_TIMEOUT_SEC, MAX_LOCAL_COMMAND_TIMEOUT_SEC,
+    MIN_AGENT_MONITOR_INTERVAL_MS, SUPPORTED_AGENT_MONITOR_ENGINES,
 };
 
 pub(crate) fn default_true() -> bool {

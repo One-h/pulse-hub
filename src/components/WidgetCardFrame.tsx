@@ -345,6 +345,7 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = ({
           <button
             type="button"
             className="mini-btn mini-btn-danger"
+            data-testid={`widget-delete-btn-${id}`}
             title={wf.deleteWidgetTitle}
             onClick={() => onDeleteWidget(id)}
           >
