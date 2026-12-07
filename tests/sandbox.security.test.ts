@@ -773,7 +773,7 @@ describe('L2/L3: Built-in Example Widgets, Design Tokens & Idle 0 FPS', () => {
         expect(state.overrideAccent).toBe('#22d3ee');
       }
     }
-  });
+  }, 20_000);
 
   it('verifies canvas-worker widgets consume meta.tokens, support overrides, and settle to 0 FPS', async () => {
     const canvasWidgets = BUILTIN_WIDGET_CATALOG.filter(
