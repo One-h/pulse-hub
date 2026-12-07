@@ -1130,6 +1130,18 @@ export const zhCN: LocaleDictionary = {
     dispatchedByLabel: (source) => `由 ${source} 派发`,
     dispatchedExternally: '由外部助手派发',
     spawnedBySession: (source) => `由会话 ${source} 创建`,
+    parentFromLabel: (title) => `↳ 来自 · ${title}`,
+    parentFromCrossCanvas: (title, canvasName) => `↳ 来自 · ${title} (${canvasName})`,
+    parentFromArchived: (title) => `↳ 来自 · ${title} (已归档)`,
+    parentFromMissing: (title) => `↳ 来自 · ${title} (已移除)`,
+    parentUnknownTitle: '上级会话',
+    focusParentTitle: (title) => `点击居中聚焦上级会话：${title}`,
+    jumpParentCanvasTitle: (title, canvasName) =>
+      `点击切换到画布「${canvasName}」并聚焦：${title}`,
+    archivedParentTitle: (title) => `上级会话「${title}」已归档`,
+    missingParentTitle: '原上级会话已关闭或不可用',
+    childSessionsCount: (count) => `子会话 ${count}`,
+    childSessionsTitle: (count) => `已派生 ${count} 个关联子会话，点击聚焦整组卡片`,
   },
   aiActions: {
     agentDefaultCwdDevTitle: '全局默认工作目录（Default CWD）',

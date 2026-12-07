@@ -15,6 +15,11 @@ import {
   type AcpSessionRuntimeState,
 } from '../canvas-runtime/acpSessionTimeline';
 import {
+  formatParentLineageBadgeCopy,
+  type ParentCardResolution,
+} from '../canvas-runtime/acpLineage';
+import {
+  computeAcpCardRenderedBox,
   WIDGET_FRAME_BORDER_PX,
   WIDGET_HEADER_HEIGHT,
 } from '../canvas-runtime/cardGeometry';
@@ -28,6 +33,7 @@ import { AcpSessionControls } from './AcpSessionControls';
 import { AcpTimelineView } from './AcpTimelineView';
 import { PinToggleButton } from './PinToggleButton';
 import '../styles/acp-session-card.css';
+import '../styles/acp-lineage.css';
 import '../styles/pinned-cards.css';
 
 export interface AcpSessionCardProps {
@@ -37,9 +43,15 @@ export interface AcpSessionCardProps {
   activeCanvasName?: string;
   windowHidden?: boolean;
   isSelected: boolean;
+  isLineageHighlighted?: boolean;
+  parentInfo?: ParentCardResolution | null;
+  childCount?: number;
   arrivingColor?: string;
   dragPreview: DragPreviewState | null;
   resizingPreview: ResizingPreviewState | null;
+  onHoverCard?: (sessionId: string | null, leftSessionId?: string) => void;
+  onFocusParentSession?: (parentInfo: ParentCardResolution) => void;
+  onFocusFamily?: (sessionId: string) => void;
   onShiftSelectPointerDown: (id: string, e: React.PointerEvent<HTMLDivElement>) => void;
   onDragStart: (id: string, e: React.PointerEvent<HTMLDivElement>) => void;
   onResizeStart: (session: AcpSessionCardRecord, e: React.PointerEvent<HTMLDivElement>) => void;
@@ -73,9 +85,15 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = ({
   activeCanvasName,
   windowHidden = false,
   isSelected,
+  isLineageHighlighted = false,
+  parentInfo = null,
+  childCount = 0,
   arrivingColor,
   dragPreview,
   resizingPreview,
+  onHoverCard,
+  onFocusParentSession,
+  onFocusFamily,
   onShiftSelectPointerDown,
   onDragStart,
   onResizeStart,
@@ -125,6 +143,14 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = ({
   const defaultTitle = deriveDefaultAcpCardTitle(session.engine, session.cwd, resolvedLocale);
   const customTitle = session.title && session.title !== defaultTitle ? session.title : null;
   const cardAriaTitle = customTitle || defaultTitle;
+  const renderedBox = computeAcpCardRenderedBox({
+    x: displayX,
+    y: displayY,
+    w: displayW,
+    h: displayH,
+  });
+  const parentBadge = parentInfo ? formatParentLineageBadgeCopy(parentInfo, resolvedLocale) : null;
+  const hasLineageBar = Boolean(parentBadge) || childCount > 0;
 
   return (
     <div
@@ -137,12 +163,17 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = ({
         isDragged ? 'dragging' : '',
         isResizing ? 'widget-frame-resizing' : '',
         isSelected ? 'widget-frame-selected' : '',
+        isLineageHighlighted ? 'acp-lineage-highlighted' : '',
         isPulseArriving ? 'widget-frame-pulse-arrival' : '',
         windowHidden ? 'paused' : '',
       ]
         .filter(Boolean)
         .join(' ')}
       data-session-id={session.sessionId}
+      data-selected={isSelected ? 'true' : undefined}
+      data-parent-session-id={session.parentSessionId?.trim() || undefined}
+      data-lineage-highlighted={isLineageHighlighted ? 'true' : undefined}
+      data-rendered-box={`${renderedBox.x},${renderedBox.y},${renderedBox.width},${renderedBox.height}`}
       data-pulse-arrival={isPulseArriving ? 'true' : undefined}
       data-pinned={isPinned ? 'true' : 'false'}
       data-edge-pinned-promoted={edgePromotedFromPinned ? 'true' : undefined}
@@ -150,6 +181,8 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = ({
       data-active-canvas-id={activeCanvasId ?? session.canvasId}
       data-acp-status={effectiveStatus}
       data-acp-engine={engineMeta.id}
+      onMouseEnter={() => onHoverCard?.(session.sessionId)}
+      onMouseLeave={() => onHoverCard?.(null, session.sessionId)}
       onPointerDown={(e) => onShiftSelectPointerDown(session.sessionId, e)}
       style={
         {
@@ -234,6 +267,55 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = ({
           flexDirection: 'column',
         }}
       >
+        {hasLineageBar && (
+          <div className="acp-lineage-bar" data-testid={`acp-lineage-bar-${session.sessionId}`}>
+            {parentBadge &&
+              parentInfo &&
+              (parentInfo.clickable && onFocusParentSession ? (
+                <button
+                  type="button"
+                  className="acp-lineage-parent-link acp-lineage-parent-link--clickable"
+                  data-testid="acp-lineage-parent-link"
+                  data-parent-status={parentInfo.status}
+                  data-parent-session-id={parentInfo.parentSessionId}
+                  title={parentBadge.tooltip}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onFocusParentSession(parentInfo);
+                  }}
+                >
+                  {parentBadge.label}
+                </button>
+              ) : (
+                <span
+                  className="acp-lineage-parent-link acp-lineage-parent-link--muted"
+                  data-testid="acp-lineage-parent-link"
+                  data-parent-status={parentInfo.status}
+                  data-parent-session-id={parentInfo.parentSessionId}
+                  title={parentBadge.tooltip}
+                >
+                  {parentBadge.label}
+                </span>
+              ))}
+            {childCount > 0 && (
+              <button
+                type="button"
+                className="acp-lineage-children-badge"
+                data-testid="acp-lineage-children-count"
+                data-child-count={childCount}
+                title={s.childSessionsTitle(childCount)}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onFocusFamily?.(session.sessionId);
+                }}
+              >
+                {s.childSessionsCount(childCount)}
+              </button>
+            )}
+          </div>
+        )}
         {(onChangeModel || onChangePermissionMode) && (
           <AcpSessionControls
             session={session}
@@ -251,6 +333,7 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = ({
           engine={session.engine}
           cwd={session.cwd}
           parentSessionId={session.parentSessionId}
+          hideEmptySpawnSource={Boolean(parentBadge)}
           runtime={runtime}
           mode="card"
           onSendPrompt={onSendPrompt}

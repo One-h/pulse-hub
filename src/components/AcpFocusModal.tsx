@@ -12,16 +12,24 @@ import {
   type AcpSessionRuntimeState,
 } from '../canvas-runtime/acpSessionTimeline';
 import { useI18n } from '../i18n';
+import {
+  formatParentLineageBadgeCopy,
+  type ParentCardResolution,
+} from '../canvas-runtime/acpLineage';
 import { AcpSessionControls } from './AcpSessionControls';
 import { useDeveloperMode } from '../theme/developerMode';
 import { AcpTimelineView } from './AcpTimelineView';
 import '../styles/acp-session-card.css';
+import '../styles/acp-lineage.css';
 
 export interface AcpFocusModalProps {
   session: AcpSessionCardRecord | null;
   runtime: AcpSessionRuntimeState | null;
   activeCanvasId?: string;
   activeCanvasName?: string;
+  parentInfo?: ParentCardResolution | null;
+  childCount?: number;
+  onFocusParentSession?: (parentInfo: ParentCardResolution) => void;
   onClose: () => void;
   onSendPrompt: (sessionId: string, text: string) => void | Promise<void>;
   onCancelTurn: (sessionId: string) => void | Promise<void>;
@@ -41,6 +49,9 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
   runtime,
   activeCanvasId,
   activeCanvasName,
+  parentInfo = null,
+  childCount = 0,
+  onFocusParentSession,
   onClose,
   onSendPrompt,
   onCancelTurn,
@@ -73,6 +84,8 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
   const dirName = extractCwdName(session.cwd);
   const hasPendingPermission = getPendingPermissions(runtime).length > 0;
   const statusMeta = getAcpStatusMeta(runtime.status, hasPendingPermission, resolvedLocale);
+  const parentBadge = parentInfo ? formatParentLineageBadgeCopy(parentInfo, resolvedLocale) : null;
+  const hasLineageRow = Boolean(parentBadge) || childCount > 0;
 
   return (
     <div
@@ -120,6 +133,37 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
             </button>
           </div>
         </div>
+
+        {hasLineageRow && (
+          <div className="acp-focus-lineage-row">
+            {parentBadge &&
+              parentInfo &&
+              (parentInfo.clickable && onFocusParentSession ? (
+                <button
+                  type="button"
+                  className="acp-lineage-parent-link acp-lineage-parent-link--clickable"
+                  data-testid="acp-focus-parent-link"
+                  title={parentBadge.tooltip}
+                  onClick={() => onFocusParentSession(parentInfo)}
+                >
+                  {parentBadge.label}
+                </button>
+              ) : (
+                <span
+                  className="acp-lineage-parent-link acp-lineage-parent-link--muted"
+                  data-testid="acp-focus-parent-link"
+                  title={parentBadge.tooltip}
+                >
+                  {parentBadge.label}
+                </span>
+              ))}
+            {childCount > 0 && (
+              <span className="acp-lineage-children-badge" data-child-count={childCount}>
+                {s.childSessionsCount(childCount)}
+              </span>
+            )}
+          </div>
+        )}
 
         {(onChangeModel || onChangePermissionMode) && (
           <AcpSessionControls

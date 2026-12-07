@@ -6,7 +6,12 @@ import type {
   WidgetBundleDto,
 } from '../generated/protocol';
 import type { DesignTokens } from '../theme/tokens';
-import { computeRenderedBox } from './cardGeometry';
+import { isActiveVisibleAcpSession } from './acpLineage';
+import {
+  ACP_DRAWER_SESSION_ID,
+  computeAcpCardRenderedBox,
+  computeRenderedBox,
+} from './cardGeometry';
 import { isLayoutVisibleOnCanvas } from './canvasSync';
 import {
   clampPinnedPosition,
@@ -15,11 +20,13 @@ import {
 } from './pinnedLayout';
 import type { ViewportState } from './Viewport';
 import {
+  clamp01,
   computePulseFrameState,
   drawFiberOpticPulseBeam,
   easeOutCubic,
   evaluateCubicBezier as evaluateCubicBezierPoints,
   MAX_CONCURRENT_PULSES as BEAM_MAX_CONCURRENT_PULSES,
+  parseColorToRgb,
   PULSE_ARRIVAL_DURATION_MS,
   PULSE_TOTAL_DURATION_MS,
   type PulseFrameState,
@@ -63,6 +70,15 @@ export interface StaticTopologyEdge {
   topic: string;
   sourceWidgetId: string | null;
   targetWidgetId: string;
+}
+
+export interface StaticLineageEdge {
+  key: string;
+  parentSessionId: string;
+  childSessionId: string;
+  highlighted: boolean;
+  /** Smooth 0..1 highlight intensity; defaults to 1 when highlighted is true and 0 otherwise. */
+  highlightIntensity?: number;
 }
 
 export interface LayoutOverride {
@@ -182,21 +198,20 @@ export function collectVisibleAcpNodes(
 ): VisibleWidgetNode[] {
   const nodes: VisibleWidgetNode[] = [];
   for (const session of sessions) {
-    if (!session.visible || (session.canvasId || 'default') !== activeCanvasId) {
+    if (
+      !isActiveVisibleAcpSession(session) ||
+      session.sessionId === ACP_DRAWER_SESSION_ID ||
+      (session.canvasId || 'default') !== activeCanvasId
+    ) {
       continue;
     }
     const pinned = Boolean(session.pinned);
     const override = overridesBySessionId?.get(session.sessionId);
     const x = session.x + (override?.dx ?? 0);
     const y = session.y + (override?.dy ?? 0);
-    const width = override?.w ?? session.w;
-    const contentHeight = Math.max(140, override?.h ?? session.h);
-    let box: RenderedBox = {
-      x,
-      y,
-      width,
-      height: 32 + contentHeight,
-    };
+    const w = override?.w ?? session.w;
+    const h = override?.h ?? session.h;
+    let box: RenderedBox = computeAcpCardRenderedBox({ x, y, w, h });
     if (pinned && pinnedBounds) {
       const clamped = clampPinnedPosition(
         box.x,
@@ -279,42 +294,53 @@ export function derivePulseEdges(
     allKnownIds.add(node.widgetId);
   }
 
-  if (event.topic === 'hub.notification.routed') {
-    const payload =
-      event.payload && typeof event.payload === 'object'
-        ? (event.payload as Record<string, unknown>)
-        : null;
-    const targetSessionId =
-      payload && typeof payload.targetSessionId === 'string'
-        ? payload.targetSessionId.trim()
-        : '';
-    if (!targetSessionId || !visibleById.has(targetSessionId)) {
-      return [];
-    }
-    const rawSourceWidgetId =
-      payload && typeof payload.sourceWidgetId === 'string'
+function deriveTargetedSessionPulseEdge(
+  event: BusEvent,
+  visibleById: ReadonlyMap<string, VisibleWidgetNode>,
+  allKnownIds: ReadonlySet<string>,
+): DerivedPulseEdge[] {
+  const payload =
+    event.payload && typeof event.payload === 'object'
+      ? (event.payload as Record<string, unknown>)
+      : null;
+  const targetSessionId =
+    payload && typeof payload.targetSessionId === 'string'
+      ? payload.targetSessionId.trim()
+      : '';
+  if (!targetSessionId || !visibleById.has(targetSessionId)) {
+    return [];
+  }
+  const explicitSourceId =
+    payload &&
+    (typeof payload.sourceSessionId === 'string' && payload.sourceSessionId.trim()
+      ? payload.sourceSessionId.trim()
+      : typeof payload.sourceWidgetId === 'string'
         ? payload.sourceWidgetId.trim()
-        : '';
-    const parsedSourceWidgetId =
-      rawSourceWidgetId || extractSourceWidgetId(event.source ?? '', allKnownIds);
-    const visibleSourceId =
-      parsedSourceWidgetId &&
-      parsedSourceWidgetId !== targetSessionId &&
-      visibleById.has(parsedSourceWidgetId)
-        ? parsedSourceWidgetId
-        : null;
-    const kind: PulseEdgeKind = visibleSourceId ? 'widget-to-widget' : 'hub-to-widget';
-    return [
-      {
-        key: `${kind}:${visibleSourceId ?? 'hub'}->${targetSessionId}:${event.topic}`,
-        kind,
-        topic: event.topic,
-        source: event.source,
-        sourceWidgetId: visibleSourceId,
-        targetWidgetId: targetSessionId,
-        ts: event.ts,
-      },
-    ];
+        : '');
+  const parsedSourceWidgetId =
+    explicitSourceId || extractSourceWidgetId(event.source ?? '', allKnownIds);
+  const visibleSourceId =
+    parsedSourceWidgetId &&
+    parsedSourceWidgetId !== targetSessionId &&
+    visibleById.has(parsedSourceWidgetId)
+      ? parsedSourceWidgetId
+      : null;
+  const kind: PulseEdgeKind = visibleSourceId ? 'widget-to-widget' : 'hub-to-widget';
+  return [
+    {
+      key: `${kind}:${visibleSourceId ?? 'hub'}->${targetSessionId}:${event.topic}`,
+      kind,
+      topic: event.topic,
+      source: event.source,
+      sourceWidgetId: visibleSourceId,
+      targetWidgetId: targetSessionId,
+      ts: event.ts,
+    },
+  ];
+}
+
+  if (event.topic === 'hub.notification.routed' || event.topic === 'hub.acp.dispatched') {
+    return deriveTargetedSessionPulseEdge(event, visibleById, allKnownIds);
   }
 
   if (event.topic.startsWith('hub.')) {
@@ -473,7 +499,7 @@ export function enqueueBoundedPulses(
  */
 export function resolvePulseColor(topic: string, tokens: DesignTokens): string {
   const lower = topic.toLowerCase();
-  if (lower === 'hub.notification.routed') {
+  if (lower === 'hub.notification.routed' || lower === 'hub.acp.dispatched') {
     return tokens.colors.accent;
   }
   if (lower.startsWith('alerts.') || lower.includes('.alert') || lower.includes('.error')) {
@@ -639,6 +665,87 @@ function strokeBezierPath(ctx: CanvasRenderingContext2D, geom: CubicBezierGeomet
   ctx.stroke();
 }
 
+function drawStaticLineageEdges(
+  ctx: CanvasRenderingContext2D,
+  lineageEdges: readonly StaticLineageEdge[],
+  screenBoxById: ReadonlyMap<string, RenderedBox>,
+  hubOrigin: Point2D,
+  tokens: DesignTokens,
+): void {
+  if (lineageEdges.length === 0) {
+    return;
+  }
+
+  const rgb = parseColorToRgb(tokens.colors.accent);
+  const isLight = tokens.mode === 'light';
+  const baseStrokeAlpha = isLight ? 0.18 : 0.15;
+  const highlightStrokeAlpha = isLight ? 0.76 : 0.68;
+
+  // Draw resting edges first so highlighted lineage paths render cleanly above them.
+  const orderedEdges = [...lineageEdges].sort((a, b) => {
+    const ia = clamp01(a.highlightIntensity ?? (a.highlighted ? 1 : 0));
+    const ib = clamp01(b.highlightIntensity ?? (b.highlighted ? 1 : 0));
+    return ia - ib;
+  });
+
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.setLineDash([]);
+
+  for (const edge of orderedEdges) {
+    const parentBox = screenBoxById.get(edge.parentSessionId);
+    const childBox = screenBoxById.get(edge.childSessionId);
+    if (!parentBox || !childBox) continue;
+
+    const intensity = clamp01(edge.highlightIntensity ?? (edge.highlighted ? 1 : 0));
+    const geom = computePulseBezierGeometry('widget-to-widget', parentBox, childBox, hubOrigin);
+
+    if (intensity > 0.02) {
+      ctx.strokeStyle = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${(0.14 * intensity).toFixed(3)})`;
+      ctx.lineWidth = 4.6 + 1.2 * intensity;
+      strokeBezierPath(ctx, geom);
+    }
+
+    const strokeAlpha = baseStrokeAlpha + (highlightStrokeAlpha - baseStrokeAlpha) * intensity;
+    ctx.strokeStyle = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${strokeAlpha.toFixed(3)})`;
+    ctx.fillStyle = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${Math.min(0.88, strokeAlpha + 0.1).toFixed(3)})`;
+    ctx.lineWidth = 1.35 + 0.85 * intensity;
+    strokeBezierPath(ctx, geom);
+
+    // Subtle endpoint anchor dots flush against renderedBox
+    const dotRadius = 2.0 + 1.1 * intensity;
+    ctx.beginPath();
+    ctx.arc(geom.start.x, geom.start.y, dotRadius, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (intensity > 0.05) {
+      const tail = evaluateCubicBezier(geom, 0.96);
+      const angle = Math.atan2(geom.end.y - tail.y, geom.end.x - tail.x);
+      const tipLen = 6.5;
+      const spread = 0.48;
+      ctx.beginPath();
+      ctx.moveTo(geom.end.x, geom.end.y);
+      ctx.lineTo(
+        geom.end.x - Math.cos(angle - spread) * tipLen,
+        geom.end.y - Math.sin(angle - spread) * tipLen,
+      );
+      ctx.lineTo(
+        geom.end.x - Math.cos(angle + spread) * tipLen,
+        geom.end.y - Math.sin(angle + spread) * tipLen,
+      );
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      ctx.beginPath();
+      ctx.arc(geom.end.x, geom.end.y, dotRadius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  ctx.restore();
+}
+
 export interface RenderPulseCanvasParams {
   ctx: CanvasRenderingContext2D;
   width: number;
@@ -646,6 +753,7 @@ export interface RenderPulseCanvasParams {
   dpr: number;
   activePulses: readonly ActivePulseAnimation[];
   hoverEdges: readonly StaticTopologyEdge[];
+  lineageEdges?: readonly StaticLineageEdge[];
   visibleNodes: readonly VisibleWidgetNode[];
   viewport: ViewportState;
   stageOrigin: Point2D;
@@ -657,7 +765,8 @@ export interface RenderPulseCanvasParams {
 }
 
 /**
- * Render active Event Bus Bezier pulses and optional idle hover guide lines onto `global-pulse-canvas`.
+ * Render persistent ACP parent-child lineage curves, optional idle hover guide lines,
+ * and active Event Bus Bezier pulses onto `global-pulse-canvas`.
  */
 export function renderPulseTopologyCanvas(params: RenderPulseCanvasParams): void {
   const {
@@ -667,6 +776,7 @@ export function renderPulseTopologyCanvas(params: RenderPulseCanvasParams): void
     dpr,
     activePulses,
     hoverEdges,
+    lineageEdges = [],
     visibleNodes,
     viewport,
     stageOrigin,
@@ -680,7 +790,7 @@ export function renderPulseTopologyCanvas(params: RenderPulseCanvasParams): void
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, width, height);
 
-  if (activePulses.length === 0 && hoverEdges.length === 0) {
+  if (activePulses.length === 0 && hoverEdges.length === 0 && lineageEdges.length === 0) {
     return;
   }
 
@@ -704,6 +814,9 @@ export function renderPulseTopologyCanvas(params: RenderPulseCanvasParams): void
 
   const isLight = tokens.mode === 'light';
   const lightBoost = isLight ? 1.25 : 1;
+
+  // 0. Subtle parent-child ACP lineage Bezier curves (smoothly highlighted on family hover/select)
+  drawStaticLineageEdges(ctx, lineageEdges, screenBoxById, hubOrigin, tokens);
 
   // 1. Optional ultra-faint static topology lines on card hover
   if (hoverEdges.length > 0) {

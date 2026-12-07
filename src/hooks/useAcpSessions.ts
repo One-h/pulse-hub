@@ -5,6 +5,7 @@ import type {
   AcpPermissionDecision,
   AcpPermissionMode,
   AcpSessionCardRecord,
+  BusEvent,
   CanvasLayoutItem,
   DefaultAcpPermissionMode,
   WidgetBundleDto,
@@ -15,6 +16,8 @@ import {
   appendUserPrompt,
   computeNextAcpCardLayout,
   createInitialAcpRuntimeState,
+  DEFAULT_ACP_CARD_HEIGHT,
+  DEFAULT_ACP_CARD_WIDTH,
   dequeuePromptAt,
   deriveDefaultAcpCardTitle,
   enqueuePrompt,
@@ -87,6 +90,26 @@ function savePreviewRecentCwds(cwds: readonly string[]): void {
   }
 }
 
+function toDispatchedPulseEvent(
+  targetSessionId: string,
+  canvasId: string,
+  action: string,
+  sourceSessionId?: string | null,
+): BusEvent {
+  const trimmedSource = sourceSessionId?.trim() || undefined;
+  return {
+    topic: 'hub.acp.dispatched',
+    source: trimmedSource ? `acp:${trimmedSource}` : 'acp:hub',
+    payload: {
+      action,
+      targetSessionId,
+      ...(trimmedSource ? { sourceSessionId: trimmedSource } : {}),
+      canvasId,
+    },
+    ts: Date.now(),
+  };
+}
+
 export interface CreateAcpSessionCardInput {
   engine: string;
   cwd: string;
@@ -95,6 +118,7 @@ export interface CreateAcpSessionCardInput {
   systemPrompt?: string | null;
   modelId?: string;
   permissionMode?: AcpPermissionMode;
+  parentSessionId?: string | null;
 }
 
 export interface UseAcpSessionsParams {
@@ -104,6 +128,7 @@ export interface UseAcpSessionsParams {
   bundles: readonly WidgetBundleDto[];
   agents: readonly DetectedAcpAgent[];
   showToast: (text: string, variant?: 'info' | 'success' | 'error') => void;
+  onEmitPulseEvents?: (events: readonly BusEvent[]) => void;
 }
 
 export interface UseAcpSessionsResult {
@@ -156,6 +181,7 @@ export function useAcpSessions({
   bundles,
   agents,
   showToast,
+  onEmitPulseEvents,
 }: UseAcpSessionsParams): UseAcpSessionsResult {
   const [sessions, setSessions] = useState<AcpSessionCardRecord[]>(() =>
     isTauriRuntime() ? [] : loadPreviewSessions(),
@@ -196,6 +222,8 @@ export function useAcpSessions({
   activeCanvasNameRef.current = activeCanvasName;
   const defaultPermissionModeRef = useRef(defaultPermissionMode);
   defaultPermissionModeRef.current = defaultPermissionMode;
+  const onEmitPulseEventsRef = useRef(onEmitPulseEvents);
+  onEmitPulseEventsRef.current = onEmitPulseEvents;
 
   const previewTimersRef = useRef<Map<string, number[]>>(new Map());
   const cancelledPreviewRef = useRef<Set<string>>(new Set());
@@ -537,6 +565,35 @@ export function useAcpSessions({
         const wirePrompt = buildCardWirePrompt(sid, queuedToRun);
         void dispatchBackendPromptRef.current(sid, wirePrompt, queuedToRun, handleStreamEvent);
       }
+
+      if (!isTauriRuntime() && onEmitPulseEventsRef.current) {
+        const targetRecord = sessionsRef.current.find((rec) => rec.sessionId === sid);
+        const canvasId = targetRecord?.canvasId ?? activeCanvasIdRef.current;
+        if (
+          payload.kind === 'userPrompt' &&
+          (payload.source?.kind === 'acp_spawn' || payload.source?.kind === 'acp_send')
+        ) {
+          onEmitPulseEventsRef.current([
+            toDispatchedPulseEvent(sid, canvasId, payload.source.kind, payload.source.sessionId),
+          ]);
+        } else if (
+          payload.kind === 'queueUpdated' &&
+          payload.queuedPrompts.length > prevState.queuedPrompts.length
+        ) {
+          const added = payload.queuedPrompts.slice(prevState.queuedPrompts.length);
+          const events: BusEvent[] = [];
+          for (const item of added) {
+            if (item.source?.kind === 'acp_spawn' || item.source?.kind === 'acp_send') {
+              events.push(
+                toDispatchedPulseEvent(sid, canvasId, item.source.kind, item.source.sessionId),
+              );
+            }
+          }
+          if (events.length > 0) {
+            onEmitPulseEventsRef.current(events);
+          }
+        }
+      }
     },
     [buildCardWirePrompt, syncRecordState],
   );
@@ -721,10 +778,14 @@ export function useAcpSessions({
       const matchedAgent = agentsRef.current.find(
         (a) => normalizeAcpEngineId(a.id) === normalizeAcpEngineId(effectiveEngine),
       );
+      const parentSessionId = input.parentSessionId?.trim() || null;
       const slot = computeNextAcpCardLayout(
         bundlesRef.current,
         sessionsRef.current.filter((s) => s.visible && s.archivedAt == null),
         targetCanvasId,
+        DEFAULT_ACP_CARD_WIDTH,
+        DEFAULT_ACP_CARD_HEIGHT,
+        parentSessionId,
       );
 
       const systemPrompt = input.systemPrompt?.trim() || null;
@@ -768,6 +829,7 @@ export function useAcpSessions({
             remoteSessionId: null,
             model: initialModelId,
             systemPrompt,
+            parentSessionId,
             archived: false,
             x: slot.x,
             y: slot.y,
@@ -789,11 +851,20 @@ export function useAcpSessions({
           };
         }
 
+        const nextSessionsSnapshot = [...sessionsRef.current, created];
+        sessionsRef.current = nextSessionsSnapshot;
         setSessions((prev) => {
           const next = [...prev, created];
+          sessionsRef.current = next;
           if (!isTauriRuntime()) savePreviewSessions(next);
           return next;
         });
+
+        if (!isTauriRuntime() && parentSessionId && onEmitPulseEventsRef.current) {
+          onEmitPulseEventsRef.current([
+            toDispatchedPulseEvent(created.sessionId, targetCanvasId, 'acp_spawn', parentSessionId),
+          ]);
+        }
         setRecentCwds((prev) => {
           const next = recordRecentCwdList(prev, created.cwd);
           if (!isTauriRuntime()) savePreviewRecentCwds(next);

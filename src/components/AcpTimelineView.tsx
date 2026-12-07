@@ -28,6 +28,7 @@ export interface AcpTimelineViewProps {
   engine: string;
   cwd: string;
   parentSessionId?: string | null;
+  hideEmptySpawnSource?: boolean;
   runtime: AcpSessionRuntimeState;
   mode: 'card' | 'focus';
   autoFocusInput?: boolean;
@@ -51,6 +52,7 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
     engine,
     cwd,
     parentSessionId,
+    hideEmptySpawnSource = false,
     runtime,
     mode,
     autoFocusInput = false,
@@ -203,7 +205,7 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
                   {engineMeta.label} · {dirName}
                 </strong>
                 <span>{s.emptyHint}</span>
-                {parentSessionId && (
+                {parentSessionId && !hideEmptySpawnSource && (
                   <span className="acp-spawn-source" data-spawn-parent={parentSessionId}>
                     ↳ {s.spawnedBySession(parentSessionId)}
                   </span>

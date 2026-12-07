@@ -1,4 +1,8 @@
 import React, { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import {
+  deriveAcpLineageGraph,
+  resolveHighlightedLineage,
+} from '../canvas-runtime/acpLineage';
 import type { PinnedSafeInsets } from '../canvas-runtime/pinnedLayout';
 import {
   collectVisibleAcpNodes,
@@ -14,6 +18,7 @@ import {
   resolvePulseColor,
   type ActivePulseAnimation,
   type LayoutOverride,
+  type StaticLineageEdge,
   type VisibleWidgetNode,
 } from '../canvas-runtime/pulseTopology';
 import { computeCanvasBackingSize, type ViewportState } from '../canvas-runtime/Viewport';
@@ -25,6 +30,10 @@ import type {
   WidgetBundleDto,
 } from '../generated/protocol';
 import type { DesignTokens } from '../theme/tokens';
+
+const LINEAGE_HIGHLIGHT_TRANSITION_MS = 140;
+const PENDING_DISPATCH_TTL_MS = 3000;
+const MAX_VIEWPORT_TRACK_MS = 600;
 
 export interface PulseSignal {
   id: number;
@@ -49,7 +58,9 @@ interface PulseOverlayCanvasProps {
   bundles: WidgetBundleDto[];
   visibleBundles: Array<WidgetBundleDto & { layout: CanvasLayoutItem }>;
   visibleAcpSessions?: AcpSessionCardRecord[];
+  selectedCardIds?: ReadonlySet<string>;
   viewport: ViewportState;
+  viewportAnimating?: boolean;
   viewportSize: { width: number; height: number };
   pinnedSafeInsets?: PinnedSafeInsets;
   tokens: DesignTokens;
@@ -100,7 +111,9 @@ export const PulseOverlayCanvas = React.forwardRef<
       bundles,
       visibleBundles,
       visibleAcpSessions = [],
+      selectedCardIds,
       viewport,
+      viewportAnimating = false,
       viewportSize,
       pinnedSafeInsets,
       tokens,
@@ -119,6 +132,9 @@ export const PulseOverlayCanvas = React.forwardRef<
 
     const viewportRef = useRef(viewport);
     viewportRef.current = viewport;
+    const viewportAnimatingRef = useRef(viewportAnimating);
+    viewportAnimatingRef.current = viewportAnimating;
+    const viewportAnimStartedAtRef = useRef<number>(0);
     const viewportSizeRef = useRef(viewportSize);
     viewportSizeRef.current = viewportSize;
     const pinnedSafeInsetsRef = useRef(pinnedSafeInsets);
@@ -131,6 +147,8 @@ export const PulseOverlayCanvas = React.forwardRef<
     visibleBundlesRef.current = visibleBundles;
     const visibleAcpSessionsRef = useRef(visibleAcpSessions);
     visibleAcpSessionsRef.current = visibleAcpSessions;
+    const selectedCardIdsRef = useRef<ReadonlySet<string>>(selectedCardIds ?? new Set());
+    selectedCardIdsRef.current = selectedCardIds ?? new Set();
     const tokensRef = useRef(tokens);
     tokensRef.current = tokens;
     const dragPreviewRef = useRef(dragPreview);
@@ -147,6 +165,11 @@ export const PulseOverlayCanvas = React.forwardRef<
     const arrivingWidgetsRef = useRef<ReadonlyMap<string, string>>(new Map());
     const hoveredWidgetIdRef = useRef<string | null>(null);
     const activePulsesRef = useRef<ActivePulseAnimation[]>([]);
+    const pendingDispatchesRef = useRef<Array<{ event: BusEvent; expiresAtMs: number }>>([]);
+    const edgeHighlightStateRef = useRef<
+      Map<string, { current: number; from: number; target: number; startMs: number }>
+    >(new Map());
+    const hadLineageEdgesRef = useRef<boolean>(false);
     const pulseCoalescerRef = useRef<PulseBurstCoalescer>(new PulseBurstCoalescer());
     const pulseRafRef = useRef<number>(0);
     const reducedMotionClearTimerRef = useRef<number | null>(null);
@@ -244,6 +267,77 @@ export const PulseOverlayCanvas = React.forwardRef<
             ? deriveStaticHoverEdges(hoveredId, visibleNodes)
             : [];
 
+        const lineageGraph = deriveAcpLineageGraph(
+          visibleAcpSessionsRef.current,
+          activeCanvasIdRef.current,
+        );
+        const focusIds: string[] = [];
+        if (hoveredId) {
+          focusIds.push(hoveredId);
+        }
+        for (const selectedId of selectedCardIdsRef.current) {
+          if (selectedId !== hoveredId) {
+            focusIds.push(selectedId);
+          }
+        }
+        const targetHighlightedEdgeKeys = resolveHighlightedLineage(
+          lineageGraph,
+          focusIds,
+        ).highlightedEdgeKeys;
+
+        const activeEdgeKeys = new Set<string>();
+        let hasTransitioningHighlight = false;
+        const lineageEdges: StaticLineageEdge[] = lineageGraph.edges.map((edge) => {
+          activeEdgeKeys.add(edge.key);
+          const desired = targetHighlightedEdgeKeys.has(edge.key) ? 1 : 0;
+          let entry = edgeHighlightStateRef.current.get(edge.key);
+          if (!entry) {
+            entry = {
+              current: desired,
+              from: desired,
+              target: desired,
+              startMs: nowMs,
+            };
+            edgeHighlightStateRef.current.set(edge.key, entry);
+          } else if (entry.target !== desired) {
+            entry.from = entry.current;
+            entry.target = desired;
+            entry.startMs = nowMs;
+          }
+
+          if (prefersReducedMotionRef.current) {
+            entry.current = entry.target;
+            entry.from = entry.target;
+          } else if (Math.abs(entry.current - entry.target) > 0.005) {
+            const elapsed = Math.max(0, nowMs - entry.startMs);
+            const t = Math.min(1, elapsed / LINEAGE_HIGHLIGHT_TRANSITION_MS);
+            const eased = 1 - Math.pow(1 - t, 3);
+            entry.current = entry.from + (entry.target - entry.from) * eased;
+            if (t >= 1 || Math.abs(entry.current - entry.target) <= 0.005) {
+              entry.current = entry.target;
+            } else {
+              hasTransitioningHighlight = true;
+            }
+          } else {
+            entry.current = entry.target;
+          }
+
+          return {
+            key: edge.key,
+            parentSessionId: edge.parentSessionId,
+            childSessionId: edge.childSessionId,
+            highlighted: desired > 0.5,
+            highlightIntensity: entry.current,
+          };
+        });
+
+        for (const key of edgeHighlightStateRef.current.keys()) {
+          if (!activeEdgeKeys.has(key)) {
+            edgeHighlightStateRef.current.delete(key);
+          }
+        }
+        hadLineageEdgesRef.current = lineageEdges.length > 0;
+
         const rootRect = rootRef.current?.getBoundingClientRect();
         const stageOrigin = {
           x: rootRect ? rootRect.left - rect.left : 0,
@@ -252,7 +346,11 @@ export const PulseOverlayCanvas = React.forwardRef<
 
         let screenBoxOverrides: Map<string, RenderedBox> | undefined;
         const frameMap = cardFrameRefs?.current;
-        if (frameMap && frameMap.size > 0 && (livePulses.length > 0 || hoverEdges.length > 0)) {
+        if (
+          frameMap &&
+          frameMap.size > 0 &&
+          (livePulses.length > 0 || hoverEdges.length > 0 || lineageEdges.length > 0)
+        ) {
           const neededIds = new Set<string>();
           for (const pulse of livePulses) {
             neededIds.add(pulse.targetWidgetId);
@@ -261,6 +359,10 @@ export const PulseOverlayCanvas = React.forwardRef<
           for (const edge of hoverEdges) {
             neededIds.add(edge.targetWidgetId);
             if (edge.sourceWidgetId) neededIds.add(edge.sourceWidgetId);
+          }
+          for (const edge of lineageEdges) {
+            neededIds.add(edge.parentSessionId);
+            neededIds.add(edge.childSessionId);
           }
           for (const id of neededIds) {
             const el = frameMap.get(id);
@@ -302,6 +404,7 @@ export const PulseOverlayCanvas = React.forwardRef<
           dpr: backing.dpr,
           activePulses: livePulses,
           hoverEdges,
+          lineageEdges,
           visibleNodes,
           viewport: viewportRef.current,
           stageOrigin,
@@ -316,7 +419,11 @@ export const PulseOverlayCanvas = React.forwardRef<
           syncArrivingWidgets(new Map());
         }
 
-        return livePulses.length > 0;
+        const trackingViewport =
+          lineageEdges.length > 0 &&
+          viewportAnimatingRef.current &&
+          nowMs - viewportAnimStartedAtRef.current < MAX_VIEWPORT_TRACK_MS;
+        return livePulses.length > 0 || hasTransitioningHighlight || trackingViewport;
       },
       [cardFrameRefs, getVisibleNodesWithOverrides, rootRef, syncArrivingWidgets],
     );
@@ -397,20 +504,30 @@ export const PulseOverlayCanvas = React.forwardRef<
             if (hoveredWidgetIdRef.current === null) return;
             hoveredWidgetIdRef.current = null;
           } else {
+            if (hoveredWidgetIdRef.current === widgetId) return;
             hoveredWidgetIdRef.current = widgetId;
           }
-          if (pulseRafRef.current === 0) {
+          if (prefersReducedMotionRef.current) {
             drawTopologyFrame(performance.now());
+            return;
+          }
+          if (pulseRafRef.current === 0) {
+            const hasMore = drawTopologyFrame(performance.now());
+            if (hasMore) {
+              startPulseLoopIfNeeded();
+            }
           }
         },
       }),
-      [drawTopologyFrame],
+      [drawTopologyFrame, startPulseLoopIfNeeded],
     );
 
     // Clear active pulse trails when switching canvases
     useEffect(() => {
       stopPulseAnimations();
       activePulsesRef.current = [];
+      pendingDispatchesRef.current = [];
+      edgeHighlightStateRef.current.clear();
       hoveredWidgetIdRef.current = null;
       pulseCoalescerRef.current.reset();
       drawTopologyFrame(performance.now());
@@ -430,6 +547,154 @@ export const PulseOverlayCanvas = React.forwardRef<
       };
     }, [stopPulseAnimations]);
 
+    const triggerPulseCandidates = useCallback(
+      (events: readonly BusEvent[], legacySignal: PulseSignal | null) => {
+        const nowMs = performance.now();
+        const activeCanvas = activeCanvasIdRef.current;
+        const visibleNodes = getVisibleNodesWithOverrides();
+
+        const livePending = pendingDispatchesRef.current.filter((item) => item.expiresAtMs > nowMs);
+        pendingDispatchesRef.current = [];
+
+        const candidates: BusEvent[] = [];
+        for (const pending of livePending) {
+          candidates.push(pending.event);
+        }
+        for (const event of events) {
+          candidates.push(event);
+        }
+
+        if (candidates.length === 0 && !legacySignal) {
+          return;
+        }
+
+        const allKnownIds = new Set<string>();
+        for (const b of bundlesRef.current) {
+          allKnownIds.add(b.package.manifest.id);
+        }
+        for (const s of visibleAcpSessionsRef.current) {
+          allKnownIds.add(s.sessionId);
+        }
+
+        const derivedEdges = [];
+        for (const event of candidates) {
+          const edges = derivePulseEdges(event, visibleNodes, allKnownIds);
+          if (edges.length > 0) {
+            derivedEdges.push(...edges);
+            continue;
+          }
+          if (event.topic === 'hub.acp.dispatched') {
+            const payload =
+              event.payload && typeof event.payload === 'object'
+                ? (event.payload as Record<string, unknown>)
+                : null;
+            const targetSessionId =
+              payload && typeof payload.targetSessionId === 'string'
+                ? payload.targetSessionId.trim()
+                : '';
+            const payloadCanvasId =
+              payload && typeof payload.canvasId === 'string'
+                ? payload.canvasId.trim()
+                : '';
+            if (targetSessionId && (!payloadCanvasId || payloadCanvasId === activeCanvas)) {
+              const duplicate = pendingDispatchesRef.current.some(
+                (p) =>
+                  p.event.ts === event.ts &&
+                  (p.event.payload as Record<string, unknown> | undefined)?.targetSessionId ===
+                    targetSessionId,
+              );
+              if (!duplicate) {
+                pendingDispatchesRef.current.push({
+                  event,
+                  expiresAtMs: nowMs + PENDING_DISPATCH_TTL_MS,
+                });
+              }
+            }
+          }
+        }
+
+        if (legacySignal && visibleNodes.length > 0) {
+          const legacyTargets =
+            legacySignal.widgetIds && legacySignal.widgetIds.length > 0
+              ? legacySignal.widgetIds
+              : [legacySignal.widgetId];
+          for (const targetId of legacyTargets) {
+            if (!visibleNodes.some((n) => n.widgetId === targetId)) continue;
+            derivedEdges.push({
+              key: `hub-to-widget:hub->${targetId}:legacy`,
+              kind: 'hub-to-widget' as const,
+              topic: 'system.pulse',
+              source: 'legacy:pulse',
+              sourceWidgetId: null,
+              targetWidgetId: targetId,
+              ts: Date.now(),
+            });
+          }
+        }
+
+        const acceptedEdges = pulseCoalescerRef.current.filter(derivedEdges, nowMs);
+        if (acceptedEdges.length === 0) {
+          return;
+        }
+
+        if (prefersReducedMotionRef.current) {
+          activePulsesRef.current = [];
+          if (pulseRafRef.current !== 0) {
+            window.cancelAnimationFrame(pulseRafRef.current);
+            pulseRafRef.current = 0;
+          }
+          for (const edge of acceptedEdges) {
+            const color =
+              legacySignal && edge.source === 'legacy:pulse'
+                ? legacySignal.color
+                : resolvePulseColor(edge.topic, tokensRef.current);
+            const prevTimer = reducedMotionTimersRef.current.get(edge.targetWidgetId);
+            if (prevTimer !== undefined) {
+              window.clearTimeout(prevTimer);
+            }
+            reducedMotionArrivingRef.current.set(edge.targetWidgetId, color);
+            const timer = window.setTimeout(() => {
+              reducedMotionTimersRef.current.delete(edge.targetWidgetId);
+              reducedMotionArrivingRef.current.delete(edge.targetWidgetId);
+              syncArrivingWidgets(new Map(reducedMotionArrivingRef.current));
+            }, REDUCED_MOTION_PULSE_DURATION_MS);
+            reducedMotionTimersRef.current.set(edge.targetWidgetId, timer);
+          }
+          syncArrivingWidgets(new Map(reducedMotionArrivingRef.current));
+          drawTopologyFrame(nowMs);
+          return;
+        }
+
+        const newAnimations: ActivePulseAnimation[] = acceptedEdges.map((edge) => {
+          pulseAnimIdRef.current += 1;
+          return {
+            id: pulseAnimIdRef.current,
+            key: edge.key,
+            kind: edge.kind,
+            topic: edge.topic,
+            sourceWidgetId: edge.sourceWidgetId,
+            targetWidgetId: edge.targetWidgetId,
+            color:
+              legacySignal && edge.source === 'legacy:pulse'
+                ? legacySignal.color
+                : resolvePulseColor(edge.topic, tokensRef.current),
+            startedAtMs: nowMs,
+            durationMs: PULSE_DURATION_MS,
+          };
+        });
+
+        activePulsesRef.current = enqueueBoundedPulses(
+          activePulsesRef.current,
+          newAnimations,
+          nowMs,
+          MAX_CONCURRENT_PULSES,
+        );
+
+        startPulseLoopIfNeeded();
+      },
+      [drawTopologyFrame, getVisibleNodesWithOverrides, startPulseLoopIfNeeded, syncArrivingWidgets],
+    );
+
     // Layer 1: Event Bus topology & data-pulse canvas (strictly On-Demand RAF -> 0 FPS when idle)
     useEffect(() => {
       if (windowHidden || !pulseTopologyEnabled) {
@@ -443,6 +708,7 @@ export const PulseOverlayCanvas = React.forwardRef<
         }
         stopPulseAnimations();
         activePulsesRef.current = [];
+        pendingDispatchesRef.current = [];
         pulseCoalescerRef.current.reset();
         drawTopologyFrame(performance.now());
         return;
@@ -462,130 +728,65 @@ export const PulseOverlayCanvas = React.forwardRef<
         lastProcessedLegacyPulseIdRef.current = legacySignal.id;
       }
 
-      if (unseenEvents.length === 0 && !legacySignal) {
+      if (unseenEvents.length === 0 && !legacySignal && pendingDispatchesRef.current.length === 0) {
         return;
       }
 
-      const nowMs = performance.now();
-      const visibleNodes = getVisibleNodesWithOverrides();
-      if (visibleNodes.length === 0) {
-        return;
-      }
-      const allKnownIds = new Set(bundlesRef.current.map((b) => b.package.manifest.id));
-      const derivedEdges = unseenEvents.flatMap((event) =>
-        derivePulseEdges(event, visibleNodes, allKnownIds),
-      );
-
-      if (legacySignal) {
-        const legacyTargets =
-          legacySignal.widgetIds && legacySignal.widgetIds.length > 0
-            ? legacySignal.widgetIds
-            : [legacySignal.widgetId];
-        for (const targetId of legacyTargets) {
-          if (!visibleNodes.some((n) => n.widgetId === targetId)) continue;
-          derivedEdges.push({
-            key: `hub-to-widget:hub->${targetId}:legacy`,
-            kind: 'hub-to-widget',
-            topic: 'system.pulse',
-            source: 'legacy:pulse',
-            sourceWidgetId: null,
-            targetWidgetId: targetId,
-            ts: Date.now(),
-          });
-        }
-      }
-
-      const acceptedEdges = pulseCoalescerRef.current.filter(derivedEdges, nowMs);
-      if (acceptedEdges.length === 0) {
-        return;
-      }
-
-      if (prefersReducedMotion) {
-        activePulsesRef.current = [];
-        if (pulseRafRef.current !== 0) {
-          window.cancelAnimationFrame(pulseRafRef.current);
-          pulseRafRef.current = 0;
-        }
-        for (const edge of acceptedEdges) {
-          const color =
-            legacySignal && edge.source === 'legacy:pulse'
-              ? legacySignal.color
-              : resolvePulseColor(edge.topic, tokensRef.current);
-          const prevTimer = reducedMotionTimersRef.current.get(edge.targetWidgetId);
-          if (prevTimer !== undefined) {
-            window.clearTimeout(prevTimer);
-          }
-          reducedMotionArrivingRef.current.set(edge.targetWidgetId, color);
-          const timer = window.setTimeout(() => {
-            reducedMotionTimersRef.current.delete(edge.targetWidgetId);
-            reducedMotionArrivingRef.current.delete(edge.targetWidgetId);
-            syncArrivingWidgets(new Map(reducedMotionArrivingRef.current));
-          }, REDUCED_MOTION_PULSE_DURATION_MS);
-          reducedMotionTimersRef.current.set(edge.targetWidgetId, timer);
-        }
-        syncArrivingWidgets(new Map(reducedMotionArrivingRef.current));
-        drawTopologyFrame(nowMs);
-        return;
-      }
-
-      const newAnimations: ActivePulseAnimation[] = acceptedEdges.map((edge) => {
-        pulseAnimIdRef.current += 1;
-        return {
-          id: pulseAnimIdRef.current,
-          key: edge.key,
-          kind: edge.kind,
-          topic: edge.topic,
-          sourceWidgetId: edge.sourceWidgetId,
-          targetWidgetId: edge.targetWidgetId,
-          color:
-            legacySignal && edge.source === 'legacy:pulse'
-              ? legacySignal.color
-              : resolvePulseColor(edge.topic, tokensRef.current),
-          startedAtMs: nowMs,
-          durationMs: PULSE_DURATION_MS,
-        };
-      });
-
-      activePulsesRef.current = enqueueBoundedPulses(
-        activePulsesRef.current,
-        newAnimations,
-        nowMs,
-        MAX_CONCURRENT_PULSES,
-      );
-
-      startPulseLoopIfNeeded();
+      triggerPulseCandidates(unseenEvents, legacySignal);
     }, [
       activeCanvasId,
       drawTopologyFrame,
-      getVisibleNodesWithOverrides,
-      prefersReducedMotion,
       pulseEvents,
       pulseSignal,
       pulseTopologyEnabled,
-      startPulseLoopIfNeeded,
       stopPulseAnimations,
-      syncArrivingWidgets,
+      triggerPulseCandidates,
       windowHidden,
     ]);
 
-    // Keep static hover/reduced-motion canvas guides aligned during pan/zoom/drag/resize/theme changes
+    // Flush deferred dispatch pulses once a newly spawned child ACP card commits into visibleAcpSessions
     useEffect(() => {
-      if (pulseRafRef.current !== 0) return;
-      if (
+      if (windowHidden || !pulseTopologyEnabled || pendingDispatchesRef.current.length === 0) {
+        return;
+      }
+      triggerPulseCandidates([], null);
+    }, [pulseTopologyEnabled, triggerPulseCandidates, visibleAcpSessions, visibleBundles, windowHidden]);
+
+    // Keep persistent lineage curves & hover/selected guides aligned during pan/zoom/drag/resize/theme/selection
+    useEffect(() => {
+      if (viewportAnimating) {
+        viewportAnimStartedAtRef.current = performance.now();
+      }
+      const hasLineageNow =
+        deriveAcpLineageGraph(visibleAcpSessions, activeCanvasId).edges.length > 0;
+      const hasActiveContent =
+        hasLineageNow ||
+        hadLineageEdgesRef.current ||
         hoveredWidgetIdRef.current !== null ||
         activePulsesRef.current.length > 0 ||
         windowHidden ||
-        !pulseTopologyEnabled
-      ) {
-        drawTopologyFrame(performance.now());
+        !pulseTopologyEnabled;
+      if (!hasActiveContent) {
+        return;
+      }
+      if (pulseRafRef.current === 0) {
+        const hasMore = drawTopologyFrame(performance.now());
+        if (hasMore && !prefersReducedMotion && !windowHidden && pulseTopologyEnabled) {
+          startPulseLoopIfNeeded();
+        }
       }
     }, [
+      activeCanvasId,
       dragPreview,
       drawTopologyFrame,
+      prefersReducedMotion,
       pulseTopologyEnabled,
       resizingPreview,
+      selectedCardIds,
+      startPulseLoopIfNeeded,
       tokens,
       viewport,
+      viewportAnimating,
       viewportSize,
       visibleAcpSessions,
       visibleBundles,

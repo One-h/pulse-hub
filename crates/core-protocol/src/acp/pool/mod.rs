@@ -131,6 +131,29 @@ impl AcpSessionPool {
         });
     }
 
+    pub(super) fn publish_dispatch_bus_event(
+        &self,
+        canvas_id: &str,
+        target_session_id: &str,
+        action: &str,
+        source_session_id: Option<&str>,
+    ) {
+        let clean_source = source_session_id.map(str::trim).filter(|s| !s.is_empty());
+        let bus_source = clean_source
+            .map(|sid| format!("acp:{sid}"))
+            .unwrap_or_else(|| format!("mcp:{action}"));
+        self.bus.publish(
+            "hub.acp.dispatched",
+            serde_json::json!({
+                "action": action,
+                "sourceSessionId": clean_source,
+                "targetSessionId": target_session_id,
+                "canvasId": canvas_id,
+            }),
+            bus_source,
+        );
+    }
+
     fn sync_status(
         bus: &EventBus,
         events_tx: &broadcast::Sender<AcpSessionEvent>,

@@ -979,6 +979,17 @@ export interface LocaleDictionary {
     dispatchedByLabel: (source: string) => string;
     dispatchedExternally: string;
     spawnedBySession: (source: string) => string;
+    parentFromLabel: (title: string) => string;
+    parentFromCrossCanvas: (title: string, canvasName: string) => string;
+    parentFromArchived: (title: string) => string;
+    parentFromMissing: (title: string) => string;
+    parentUnknownTitle: string;
+    focusParentTitle: (title: string) => string;
+    jumpParentCanvasTitle: (title: string, canvasName: string) => string;
+    archivedParentTitle: (title: string) => string;
+    missingParentTitle: string;
+    childSessionsCount: (count: number) => string;
+    childSessionsTitle: (count: number) => string;
   };
   aiActions: {
     agentDefaultCwdDevTitle: string;
