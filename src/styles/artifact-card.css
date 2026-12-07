@@ -1,0 +1,301 @@
+/* 交付物卡片来源条、类型轻徽章、联动高亮与专注全屏阅读器样式 */
+
+.artifact-source-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  padding: 2px 10px;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--ph-border);
+  background: color-mix(in srgb, var(--ph-surface-elevated) 78%, var(--ph-surface));
+  font-size: 11px;
+  line-height: 1.25;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease;
+}
+
+.artifact-kind-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  line-height: 1.45;
+  border: 1px solid color-mix(in srgb, var(--ph-accent) 28%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-accent-soft) 65%, var(--ph-surface));
+  color: var(--ph-accent);
+}
+
+.artifact-kind-badge[data-artifact-badge-kind='html'] {
+  border-color: color-mix(in srgb, var(--ph-success) 34%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-success) 13%, var(--ph-surface));
+  color: var(--ph-success);
+}
+
+.artifact-kind-badge[data-artifact-badge-kind='pr'] {
+  border-color: color-mix(in srgb, var(--ph-accent) 36%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-accent) 14%, var(--ph-surface));
+  color: var(--ph-accent);
+}
+
+.artifact-kind-badge[data-artifact-badge-kind='rich'] {
+  border-color: color-mix(in srgb, var(--ph-warning) 34%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-warning) 13%, var(--ph-surface));
+  color: var(--ph-warning);
+}
+
+.artifact-version-pill {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid var(--ph-border);
+  background: var(--ph-surface);
+  color: var(--ph-text-secondary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+}
+
+.artifact-source-link {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 2px 6px;
+  border-radius: 5px;
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--ph-text-secondary);
+  text-align: left;
+  transition:
+    color 150ms ease,
+    background-color 150ms ease;
+}
+
+.artifact-source-link--clickable {
+  cursor: pointer;
+}
+
+.artifact-source-link--clickable:hover,
+.artifact-source-link--clickable:focus-visible {
+  color: var(--ph-success);
+  background: color-mix(in srgb, var(--ph-success) 12%, transparent);
+  outline: none;
+}
+
+.artifact-source-link--muted {
+  cursor: default;
+  color: var(--ph-text-muted);
+}
+
+.artifact-mini-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  text-decoration: none;
+}
+
+.artifact-mini-action-btn.is-copied {
+  color: var(--ph-success);
+  border-color: color-mix(in srgb, var(--ph-success) 45%, var(--ph-border));
+}
+
+/* 交付卡片联动高亮与首次投放微动效 */
+.widget-frame-artifact.artifact-lineage-highlighted:not(.widget-frame-selected) {
+  border-color: color-mix(in srgb, var(--ph-success) 56%, var(--ph-accent));
+  box-shadow:
+    0 0 0 1.5px color-mix(in srgb, var(--ph-success) 40%, transparent),
+    0 0 0 4px color-mix(in srgb, var(--ph-success) 14%, transparent),
+    var(--ph-shadow-card);
+}
+
+.widget-frame-artifact.artifact-lineage-highlighted .artifact-source-bar {
+  background: color-mix(in srgb, var(--ph-success) 11%, var(--ph-surface-elevated));
+  border-bottom-color: color-mix(in srgb, var(--ph-success) 32%, var(--ph-border));
+}
+
+@keyframes artifact-delivery-reveal {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.widget-frame-artifact.artifact-lineage-spawning {
+  transform-origin: center center;
+  animation: artifact-delivery-reveal 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* 专注全屏阅读模态框 */
+.artifact-focus-modal {
+  width: min(1060px, 92vw);
+  height: min(86vh, 840px);
+  max-width: none;
+  max-height: 92vh;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.artifact-focus-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--ph-border);
+  background: var(--ph-surface-elevated);
+  flex-shrink: 0;
+}
+
+.artifact-focus-title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.artifact-focus-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ph-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.artifact-focus-dev-meta {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  color: var(--ph-text-muted);
+  background: var(--ph-surface);
+  border: 1px solid var(--ph-border);
+  border-radius: 5px;
+  padding: 2px 6px;
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.artifact-focus-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.artifact-focus-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  font-size: 12px;
+  text-decoration: none;
+}
+
+.artifact-focus-action-btn.is-copied {
+  color: var(--ph-success);
+  border-color: color-mix(in srgb, var(--ph-success) 48%, var(--ph-border));
+}
+
+.artifact-focus-lineage-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 18px;
+  border-bottom: 1px solid var(--ph-border);
+  background: var(--ph-surface);
+  flex-shrink: 0;
+}
+
+.artifact-focus-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  background: var(--ph-surface);
+  display: flex;
+  flex-direction: column;
+}
+
+.artifact-focus-body--html {
+  overflow: hidden;
+  padding: 0;
+}
+
+.artifact-focus-reader {
+  width: 100%;
+  max-width: 840px;
+  margin: 0 auto;
+  padding: 22px 26px 32px;
+  flex: 1 1 auto;
+}
+
+.artifact-focus-reader .schema-card {
+  height: auto;
+  min-height: 100%;
+  overflow: visible;
+  padding: 0;
+  background: transparent;
+}
+
+.artifact-focus-reader .schema-markdown-block {
+  font-size: 14px;
+  line-height: 1.72;
+}
+
+.artifact-focus-reader .schema-md-h1 {
+  font-size: 20px;
+}
+
+.artifact-focus-reader .schema-md-h2 {
+  font-size: 16.5px;
+}
+
+.artifact-focus-reader .schema-md-h3 {
+  font-size: 14.5px;
+}
+
+.artifact-focus-html-stage {
+  width: 100%;
+  height: 100%;
+  min-height: 420px;
+  flex: 1 1 auto;
+  display: flex;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .artifact-source-bar,
+  .artifact-source-link {
+    transition: none;
+  }
+
+  .widget-frame-artifact.artifact-lineage-spawning {
+    animation: none;
+  }
+}

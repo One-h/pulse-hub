@@ -14,8 +14,8 @@ use widget_pkg::{
     NotificationHistoryEntry, NotificationRule, NotificationSettings, NotificationTriggerEvent,
     OsNotificationPermissionInfo, OsNotificationTestResult, RenderedBox, RenderedLayoutEntry,
     RouteToAcpSessionAction, SandboxContextRequest, SandboxContextResult, SandboxVerifyRequest,
-    TopicSummary, WidgetConfigRecord, WidgetManifest, WidgetPackage, WidgetStateRecord,
-    WidgetVerifyResult,
+    TopicSummary, WidgetArtifactKind, WidgetArtifactMeta, WidgetConfigRecord, WidgetManifest,
+    WidgetPackage, WidgetStateRecord, WidgetVerifyResult,
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -30,6 +30,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (
             "widget-manifest.schema.json",
             serde_json::to_string_pretty(&schema_for!(WidgetManifest))?,
+        ),
+        (
+            "widget-artifact-kind.schema.json",
+            serde_json::to_string_pretty(&schema_for!(WidgetArtifactKind))?,
+        ),
+        (
+            "widget-artifact-meta.schema.json",
+            serde_json::to_string_pretty(&schema_for!(WidgetArtifactMeta))?,
         ),
         (
             "widget-package.schema.json",

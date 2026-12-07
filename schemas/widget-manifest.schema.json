@@ -23,6 +23,16 @@
       "default": true,
       "type": "boolean"
     },
+    "artifact": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/WidgetArtifactMeta"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "author": {
       "type": "string"
     },
@@ -482,6 +492,54 @@
         "targetSessionId": {
           "default": "",
           "type": "string"
+        }
+      }
+    },
+    "WidgetArtifactKind": {
+      "type": "string",
+      "enum": [
+        "markdown",
+        "html",
+        "pr",
+        "rich"
+      ]
+    },
+    "WidgetArtifactMeta": {
+      "type": "object",
+      "required": [
+        "artifactId",
+        "kind"
+      ],
+      "properties": {
+        "artifactId": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/definitions/WidgetArtifactKind"
+        },
+        "sourcePath": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sourceSessionId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sourceUrl": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "version": {
+          "default": 1,
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
         }
       }
     },

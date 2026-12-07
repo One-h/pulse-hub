@@ -419,6 +419,7 @@ mod tests {
             i18n: None,
             allow_ai_read: true,
             default_pinned: false,
+            artifact: None,
         }
     }
 

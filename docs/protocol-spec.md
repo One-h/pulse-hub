@@ -381,6 +381,7 @@ export function render(ctx, state, dt, meta) {
 | `canvas_layout` | Write | 调整卡片坐标、内容区尺寸（`w`/`h`）、可见性与视口固定 `pinned`，并返回更新后的外框 `renderedBoxes` |
 | `canvas_auto_layout` | Write | 按 `grid` / `masonry` / `focus` 自动排版未固定卡片（自动跳过 `pinned: true` 悬浮卡）并返回 `items` 与外框 `renderedBoxes` |
 | `canvas_context` | Read | 读取目标画布（默认当前活跃画布）所有开启 AI 共享的卡片摘要，或按 `widgetId` 获取单卡完整脱敏详情、Topic 与最近 N 条总线事件 |
+| `canvas_deliver` | Write | 将 ACP 会话产出的独立交付物（`markdown` / `html` / `pr` / `rich`）封装为同构沙箱卡片投放至画布，自动排布于来源会话邻近空位并支持同 `artifactId` 原地版本更新 |
 | `acp_list` | Read | 跨画布列出 ACP 会话（自动识别 `activeCanvasId`，将当前画布会话始终置顶，其余按 `updatedAt` 倒序），返回高密度摘要元数据 |
 | `acp_read` | Read | 按 `sessionId` 读取指定 ACP 会话的基础元数据、待审批权限列表与统一结构化时间线（支持摘要模式与完整工具输入/输出展开），实现跨引擎可读 |
 | `ui_ask` | Interactive (HITL) | 在独立交互收件箱中向用户呈现阻塞式确认 / 单选 / 表单卡片（复用 Rich Block `SchemaCard`）并等待人工响应或超时 |
@@ -528,6 +529,22 @@ Pulse Hub 平台层遵循 [架构边界红线](./architecture.md#2-平台与-age
    - 输入参数：`{ id, confirmed }`（`id` 必填，**必须显式传入 `confirmed: true`**，缺失或 `false` 时返回 `confirmation required` 错误）。
    - 行为：从 SQLite `notification_rules` 与 `notification_rule_dedup` 删除指定规则并立即热刷新内存中的 `NotificationRuleEngine`；若删除成功，向总线发布 `hub.notification.rules.updated` 通知前端实时刷新。
    - 返回：`{ ok, id, deleted }`。
+
+### 3.7 画布交付物卡片投放契约（`canvas_deliver` 与 `manifest.artifact`）
+
+为解决 ACP 会话过程与最终成果混杂的问题，底座提供高层 MCP 原语 `canvas_deliver`（`tools/call` 同时兼容 `canvas.deliver` 别名），在不新增第三套卡片体系的前提下将交付成果封装为标准同构 `Widget Package`（通过 `manifest.artifact` 轻量元数据标识来源与版本）：
+
+- **同构契约扩展（`manifest.artifact`）**：可选对象 `{ kind: "markdown" | "html" | "pr" | "rich", sourceSessionId?, artifactId, version, sourceUrl?, sourcePath? }`；缺省为 `None`，100% 向后兼容已有卡片。`sourceUrl` 严格校验仅允许 `http://` 与 `https://`（拦截 `javascript:` / `data:` / `file:` 与云元数据地址）。
+- **输入参数**：`{ artifactId, kind, title, content, sourceSessionId?, canvasId?, summary?, sourceUrl?, sourcePath?, w?, h? }`。
+  - `markdown`：Markdown 字符串，封装为 `renderer: "schema"` + `markdown` Rich Block，保留代码块一键复制与安全外链校验。
+  - `html`：单文件或片段 HTML 字符串，封装为 `renderer: "html-sandbox"`，100% 经过 `widget-pkg` 静态安全扫描与既有严格 `<iframe sandbox="allow-scripts">` CSP，不开放任何特权 API 或外链网络权限。
+  - `pr`：结构化 PR 对象（`{ url, number?, title?, status?, branch?, base?, ci?, summary?, filesChanged?, additions?, deletions?, checklist? }`），封装为 `renderer: "schema"` 的状态胶囊、KPI/Diff 摘要、可勾选验收清单与安全外链。
+  - `rich`：标准 `SchemaCard` Rich Block body（`{ blocks, subtitle?, badge?, badgeTone?, footer? }`）。
+- **确定性包 ID、自动排布与原地版本更新**：
+  - 自动生成确定性包 ID `com.pulsehub.artifact.<sanitized-artifact-id>`，随包附带导出 `toContext(state)` 的 `logic.js` 并同步持久化初始状态（`save_widget_state`），方便其他 Agent 通过 `canvas_context` 直接读取引用。
+  - 首次投放且 `sourceSessionId` 指向同画布可见 ACP 卡片时，复用 `find_non_overlapping_child_card_slot` 自动落位于来源卡片邻近无重叠槽位；同 `artifactId` 二次调用则原地更新内容、递增 `version`（`v2, v3...`）并完整保留用户在画布上的坐标与尺寸。
+  - 成功后广播 `hub.widget.updated` 与 `hub.layout.updated` 实时同步前端画布，返回 `{ ok, widgetId, artifactId, kind, version, canvasId, updated, layout }`。
+  - **独立生命周期**：交付卡作为独立 Widget 持久化于画布，归档或删除来源 ACP 会话卡片后仍完整保留，仅来源条优雅降级为静态提示。
 
 ---
 

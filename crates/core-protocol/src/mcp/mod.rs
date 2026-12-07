@@ -1,5 +1,6 @@
 mod tools_acp;
 mod tools_canvas;
+mod tools_deliver;
 mod tools_hitl;
 mod tools_rule;
 mod tools_widget;
@@ -237,6 +238,7 @@ impl McpServer {
         defs.push(Self::ui_ask_tool_definition());
         defs.push(Self::ui_present_tool_definition());
         defs.push(Self::canvas_context_tool_definition());
+        defs.push(Self::canvas_deliver_tool_definition());
         defs.push(Self::acp_list_tool_definition());
         defs.push(Self::acp_read_tool_definition());
         defs.push(Self::acp_spawn_tool_definition());
@@ -348,6 +350,7 @@ impl McpServer {
             "ui_ask" => self.tool_ui_ask(args).await,
             "ui_present" => self.tool_ui_present(args),
             "canvas_context" => self.tool_canvas_context(args).await,
+            "canvas_deliver" => self.tool_canvas_deliver(args),
             "acp_list" => self.tool_acp_list(args).await,
             "acp_read" => self.tool_acp_read(args).await,
             "acp_spawn" => self.tool_acp_spawn(args).await,

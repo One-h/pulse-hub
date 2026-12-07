@@ -5,6 +5,8 @@ const root = process.cwd();
 const schemasDir = path.join(root, 'schemas');
 const requiredSchemas = [
   'widget-manifest.schema.json',
+  'widget-artifact-kind.schema.json',
+  'widget-artifact-meta.schema.json',
   'widget-package.schema.json',
   'bus-event.schema.json',
   'canvas-info.schema.json',
@@ -108,6 +110,7 @@ const tsContent = tsProtocolFiles.map((file) => fs.readFileSync(file, 'utf8')).j
 
 const requiredInterfaces = [
   'WidgetManifest',
+  'WidgetArtifactMeta',
   'WidgetPackage',
   'BusEvent',
   'CanvasInfo',
@@ -179,6 +182,7 @@ for (const iface of requiredInterfaces) {
 
 const requiredTypes = [
   'RendererKind',
+  'WidgetArtifactKind',
   'LocalePreference',
   'ResolvedLocale',
   'EdgeDirection',

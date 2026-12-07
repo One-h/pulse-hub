@@ -1,4 +1,5 @@
 import type { AcpSessionStatus, RenderedBox } from '../generated/protocol';
+import type { LineageEdgeKind } from './acpLineage';
 import { clamp01 } from './pulseBeam';
 
 export interface GeometryPoint2D {
@@ -45,6 +46,7 @@ export interface LineageEdgeInput {
   key: string;
   parentSessionId: string;
   childSessionId: string;
+  edgeKind?: LineageEdgeKind;
   parentBox: RenderedBox;
   childBox: RenderedBox;
   childStatus: AcpSessionStatus;
@@ -56,6 +58,7 @@ export interface RoutedLineageEdge {
   key: string;
   parentSessionId: string;
   childSessionId: string;
+  edgeKind: LineageEdgeKind;
   direction: LineageDirection;
   mode: LineageRoutingMode;
   childStatus: AcpSessionStatus;
@@ -72,6 +75,7 @@ export interface RoutedLineageEdge {
 export interface LineageBusStrokePiece {
   segments: readonly LineagePathSegment[];
   winnerEdgeKey: string;
+  edgeKind: LineageEdgeKind;
   childStatus: AcpSessionStatus;
   highlightIntensity: number;
   revealProgress: number;
@@ -80,6 +84,7 @@ export interface LineageBusStrokePiece {
 export interface RoutedLineageBusGroup {
   groupKey: string;
   parentSessionId: string;
+  edgeKind: LineageEdgeKind;
   direction: LineageDirection;
   parentPort: GeometryPoint2D;
   trunkCoord: number;
@@ -573,6 +578,7 @@ function buildFallbackBezierEdge(
     key: input.key,
     parentSessionId: input.parentSessionId,
     childSessionId: input.childSessionId,
+    edgeKind: input.edgeKind ?? 'session',
     direction,
     mode: 'fallback-bezier',
     childStatus: input.childStatus,
@@ -661,6 +667,7 @@ function buildBusStaticPieces(
       {
         segments: only.path.segments,
         winnerEdgeKey: only.key,
+        edgeKind: only.edgeKind,
         childStatus: only.childStatus,
         highlightIntensity: only.highlightIntensity,
         revealProgress: 1,
@@ -677,6 +684,7 @@ function buildBusStaticPieces(
     pieces.push({
       segments,
       winnerEdgeKey: winner.key,
+      edgeKind: winner.edgeKind,
       childStatus: winner.childStatus,
       highlightIntensity: winner.highlightIntensity,
       revealProgress: 1,
@@ -835,9 +843,11 @@ export function buildLineageLayoutPlan(
       parentEdges.map((edge) => ({ key: edge.key, childBox: edge.childBox })),
     );
 
-    const orthoByDir = new Map<LineageDirection, LineageEdgeInput[]>();
+    const orthoByDirAndKind = new Map<string, { direction: LineageDirection; edgeKind: LineageEdgeKind; items: LineageEdgeInput[] }>();
+    const kindsByDir = new Map<LineageDirection, Set<LineageEdgeKind>>();
     for (const edge of parentEdges) {
       const dir = directionsByKey.get(edge.key) ?? 'right';
+      const edgeKind: LineageEdgeKind = edge.edgeKind ?? 'session';
       const gaps = computeGaps(edge.parentBox, edge.childBox);
       if (gaps[dir] < minChannelGapPx) {
         const routedFallback = buildFallbackBezierEdge(edge, dir);
@@ -845,16 +855,33 @@ export function buildLineageLayoutPlan(
         allEdges.push(routedFallback);
         continue;
       }
-      const bucket = orthoByDir.get(dir);
+      const bucketKey = `${dir}:${edgeKind}`;
+      const bucket = orthoByDirAndKind.get(bucketKey);
       if (bucket) {
-        bucket.push(edge);
+        bucket.items.push(edge);
       } else {
-        orthoByDir.set(dir, [edge]);
+        orthoByDirAndKind.set(bucketKey, { direction: dir, edgeKind, items: [edge] });
       }
+      let dirKinds = kindsByDir.get(dir);
+      if (!dirKinds) {
+        dirKinds = new Set<LineageEdgeKind>();
+        kindsByDir.set(dir, dirKinds);
+      }
+      dirKinds.add(edgeKind);
     }
 
-    for (const [direction, groupInputs] of orthoByDir) {
-      const parentLocal = getParentLocalEdge(parentBox, direction);
+    for (const { direction, edgeKind, items: groupInputs } of orthoByDirAndKind.values()) {
+      const baseParentLocal = getParentLocalEdge(parentBox, direction);
+      const hasBothKindsOnSide = (kindsByDir.get(direction)?.size ?? 0) > 1;
+      const sideSpan =
+        direction === 'right' || direction === 'left' ? parentBox.height : parentBox.width;
+      const portShift = hasBothKindsOnSide
+        ? Math.min(14, Math.max(8, sideSpan * 0.1)) * (edgeKind === 'artifact' ? 1 : -1)
+        : 0;
+      const parentLocal = {
+        u: baseParentLocal.u,
+        v: baseParentLocal.v + portShift,
+      };
       const childLocals = groupInputs.map((input) => ({
         input,
         local: getChildLocalEdge(input.childBox, direction),
@@ -862,7 +889,10 @@ export function buildLineageLayoutPlan(
 
       const minChildU = Math.min(...childLocals.map((c) => c.local.u));
       const gap = minChildU - parentLocal.u;
-      const trunkU = parentLocal.u + gap / 2;
+      const trunkOffset = hasBothKindsOnSide
+        ? Math.min(4, gap * 0.12) * (edgeKind === 'artifact' ? 1 : -1)
+        : 0;
+      const trunkU = parentLocal.u + gap / 2 + trunkOffset;
       const seg1 = trunkU - parentLocal.u;
       const portOutset = Math.min(3.5, Math.max(1.5, gap * 0.2));
       const arrowOutset = Math.min(1.5, Math.max(0.75, gap * 0.1));
@@ -901,6 +931,7 @@ export function buildLineageLayoutPlan(
           key: input.key,
           parentSessionId: input.parentSessionId,
           childSessionId: input.childSessionId,
+          edgeKind,
           direction,
           mode: 'orthogonal-bus',
           childStatus: input.childStatus,
@@ -950,8 +981,9 @@ export function buildLineageLayoutPlan(
       );
 
       busGroups.push({
-        groupKey: `${parentSessionId}:${direction}`,
+        groupKey: edgeKind === 'artifact' ? `${parentSessionId}:${direction}:artifact` : `${parentSessionId}:${direction}`,
         parentSessionId,
+        edgeKind,
         direction,
         parentPort,
         trunkCoord,

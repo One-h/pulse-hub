@@ -1,6 +1,7 @@
 import React from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import type { ParentCardResolution } from '../canvas-runtime/acpLineage';
+import { resolveArtifactSourceInfo } from '../canvas-runtime/artifactDeliverables';
 import type { AcpSessionCardRecord } from '../generated/protocol';
 import type { useAcpSessions } from '../hooks/useAcpSessions';
 import type { useAgentSession } from '../hooks/useAgentSession';
@@ -17,6 +18,7 @@ import { AcpDrawer } from './AcpDrawer';
 import { AcpFocusModal } from './AcpFocusModal';
 import { ActionConfirmModal } from './ActionConfirmModal';
 import { AppUpdateModal } from './AppUpdateModal';
+import { ArtifactFocusModal } from './ArtifactFocusModal';
 import { ConfirmModal } from './ConfirmModal';
 import { HitlTray } from './HitlTray';
 import { NotificationCenterDrawer } from './NotificationCenterDrawer';
@@ -40,6 +42,8 @@ export interface AppModalsProps {
   focusAcpSession: AcpSessionCardRecord | null;
   focusAcpParentInfo: ParentCardResolution | null;
   focusAcpChildCount: number;
+  focusArtifactWidgetId: string | null;
+  onCloseArtifactFocus: () => void;
   onFocusParentAcpSession: (info: ParentCardResolution) => Promise<void>;
   settingsOpen: boolean;
   settingsTab: SettingsTab;
@@ -66,6 +70,8 @@ export const AppModals: React.FC<AppModalsProps> = ({
   focusAcpSession,
   focusAcpParentInfo,
   focusAcpChildCount,
+  focusArtifactWidgetId,
+  onCloseArtifactFocus,
   onFocusParentAcpSession,
   settingsOpen,
   settingsTab,
@@ -82,6 +88,21 @@ export const AppModals: React.FC<AppModalsProps> = ({
       void acpSessions.updateSessionConfig('acp-drawer', { engine: next.selectedId });
     }
   };
+
+  const focusArtifactBundle = focusArtifactWidgetId
+    ? canvas.bundles.find(
+        (b) => b.package.manifest.id === focusArtifactWidgetId && Boolean(b.package.manifest.artifact),
+      ) ?? null
+    : null;
+  const focusArtifactSourceInfo = focusArtifactBundle
+    ? resolveArtifactSourceInfo(
+        focusArtifactBundle.package.manifest.artifact,
+        acpSessions.sessions,
+        canvas.canvases,
+        desktop.activeCanvasId,
+        desktop.resolvedLocale,
+      )
+    : null;
 
   return (
     <>
@@ -133,6 +154,29 @@ export const AppModals: React.FC<AppModalsProps> = ({
           }
           canvas.setPendingAction(null);
         }}
+      />
+
+      <ArtifactFocusModal
+        bundle={focusArtifactBundle}
+        widgetState={
+          focusArtifactBundle
+            ? canvas.states[focusArtifactBundle.package.manifest.id] ??
+              focusArtifactBundle.state?.state ??
+              {}
+            : {}
+        }
+        sourceInfo={focusArtifactSourceInfo}
+        tokens={desktop.activeTheme}
+        windowHidden={desktop.windowHidden}
+        lowPower={desktop.lowPower}
+        lastActionOutcome={canvas.lastActionOutcome}
+        lastAdoptedAiAction={null}
+        developerMode={developerMode}
+        onClose={onCloseArtifactFocus}
+        onFocusSourceSession={(info) => void onFocusParentAcpSession(info)}
+        onUpdateWidgetState={canvas.handleUpdateWidgetState}
+        onSandboxStateUpdate={canvas.handleSandboxStateUpdate}
+        onTriggerActionById={canvas.handleTriggerActionById}
       />
 
       <AcpFocusModal

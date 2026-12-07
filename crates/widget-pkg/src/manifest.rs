@@ -788,6 +788,125 @@ pub struct WidgetLocaleBundle {
     pub notification_presets: HashMap<String, WidgetNotificationPresetI18n>,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum WidgetArtifactKind {
+    Markdown,
+    Html,
+    Pr,
+    Rich,
+}
+
+impl WidgetArtifactKind {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Markdown => "markdown",
+            Self::Html => "html",
+            Self::Pr => "pr",
+            Self::Rich => "rich",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "markdown" => Some(Self::Markdown),
+            "html" => Some(Self::Html),
+            "pr" => Some(Self::Pr),
+            "rich" => Some(Self::Rich),
+            _ => None,
+        }
+    }
+}
+
+fn default_artifact_version() -> u32 {
+    1
+}
+
+/// Validate an optional external artifact `sourceUrl`, strictly permitting only `http://` and `https://`.
+pub fn validate_artifact_source_url(raw: &str) -> Result<String, WidgetPkgError> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || contains_control_chars(trimmed) {
+        return Err(WidgetPkgError::InvalidManifest(
+            "artifact.sourceUrl cannot be empty or contain control characters".into(),
+        ));
+    }
+    let parsed = url::Url::parse(trimmed).map_err(|e| {
+        WidgetPkgError::InvalidManifest(format!("invalid artifact.sourceUrl '{trimmed}': {e}"))
+    })?;
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return Err(WidgetPkgError::InvalidManifest(format!(
+            "artifact.sourceUrl only allows http:// or https:// (got '{}')",
+            parsed.scheme()
+        )));
+    }
+    let host = parsed.host_str().unwrap_or_default().trim();
+    if host.is_empty() {
+        return Err(WidgetPkgError::InvalidManifest(format!(
+            "artifact.sourceUrl '{trimmed}' is missing a valid host"
+        )));
+    }
+    if is_cloud_metadata_host(host) {
+        return Err(WidgetPkgError::BlockedCloudMetadata(host.to_string()));
+    }
+    Ok(trimmed.to_string())
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct WidgetArtifactMeta {
+    pub kind: WidgetArtifactKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_session_id: Option<String>,
+    pub artifact_id: String,
+    #[serde(default = "default_artifact_version")]
+    pub version: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_path: Option<String>,
+}
+
+impl WidgetArtifactMeta {
+    pub fn validate(&self) -> Result<(), WidgetPkgError> {
+        let aid = self.artifact_id.trim();
+        if aid.is_empty()
+            || aid.len() > 128
+            || contains_control_chars(aid)
+            || aid != self.artifact_id
+        {
+            return Err(WidgetPkgError::InvalidManifest(format!(
+                "invalid artifact.artifactId '{}'",
+                self.artifact_id
+            )));
+        }
+        if self.version == 0 {
+            return Err(WidgetPkgError::InvalidManifest(
+                "artifact.version must be >= 1".into(),
+            ));
+        }
+        if let Some(sid) = &self.source_session_id {
+            let trimmed = sid.trim();
+            if trimmed.is_empty() || trimmed.len() > 128 || contains_control_chars(trimmed) {
+                return Err(WidgetPkgError::InvalidManifest(
+                    "artifact.sourceSessionId cannot be empty or contain control characters".into(),
+                ));
+            }
+        }
+        if let Some(url_str) = &self.source_url {
+            validate_artifact_source_url(url_str)?;
+        }
+        if let Some(path_str) = &self.source_path {
+            let trimmed = path_str.trim();
+            if trimmed.is_empty() || trimmed.len() > 1024 || contains_control_chars(trimmed) {
+                return Err(WidgetPkgError::InvalidManifest(
+                    "artifact.sourcePath cannot be empty or contain control characters".into(),
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct WidgetManifest {
@@ -816,6 +935,8 @@ pub struct WidgetManifest {
     pub allow_ai_read: bool,
     #[serde(default, skip_serializing_if = "crate::is_false")]
     pub default_pinned: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artifact: Option<WidgetArtifactMeta>,
 }
 
 /// Validate a target Event Bus topic for a `bus_publish` action, rejecting empty, malformed,
@@ -994,6 +1115,10 @@ impl WidgetManifest {
             }
         }
 
+        if let Some(artifact) = &self.artifact {
+            artifact.validate()?;
+        }
+
         Ok(())
     }
 }
@@ -1144,6 +1269,7 @@ mod tests {
             i18n: None,
             allow_ai_read: true,
             default_pinned: false,
+            artifact: None,
         }
     }
 

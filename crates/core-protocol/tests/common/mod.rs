@@ -79,6 +79,7 @@ pub fn make_context_test_widget(
             i18n: None,
             allow_ai_read,
             default_pinned: false,
+            artifact: None,
         },
         logic_js: logic_js.map(ToString::to_string),
         view_js: "export default function render() { return {}; }".into(),

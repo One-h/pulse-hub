@@ -299,7 +299,11 @@ export const PulseOverlayCanvas = React.forwardRef<
         const runtimeMap = acpRuntimeByIdRef.current;
         const spawnedMap = lineageSpawnedAtByKeyRef.current;
 
-        const lineageGraph = deriveAcpLineageGraph(visibleSessions, activeCanvasIdRef.current);
+        const lineageGraph = deriveAcpLineageGraph(
+          visibleSessions,
+          activeCanvasIdRef.current,
+          visibleBundlesRef.current,
+        );
         const focusIds: string[] = [];
         if (hoveredId) {
           focusIds.push(hoveredId);
@@ -353,11 +357,13 @@ export const PulseOverlayCanvas = React.forwardRef<
             entry.current = entry.target;
           }
 
-          const childStatus =
-            runtimeMap?.[edge.childSessionId]?.status ??
-            sessionById.get(edge.childSessionId)?.status ??
-            'idle';
-          if (childStatus === 'running') {
+          const isArtifactEdge = edge.edgeKind === 'artifact';
+          const childStatus = isArtifactEdge
+            ? 'done'
+            : (runtimeMap?.[edge.childSessionId]?.status ??
+              sessionById.get(edge.childSessionId)?.status ??
+              'idle');
+          if (!isArtifactEdge && childStatus === 'running') {
             hasRunningLineageEdge = true;
           }
 
@@ -376,6 +382,7 @@ export const PulseOverlayCanvas = React.forwardRef<
             key: edge.key,
             parentSessionId: edge.parentSessionId,
             childSessionId: edge.childSessionId,
+            edgeKind: edge.edgeKind ?? 'session',
             highlighted: desired > 0.5,
             highlightIntensity: entry.current,
             childStatus,
@@ -897,7 +904,7 @@ export const PulseOverlayCanvas = React.forwardRef<
         viewportAnimStartedAtRef.current = performance.now();
       }
       const hasLineageNow =
-        deriveAcpLineageGraph(visibleAcpSessions, activeCanvasId).edges.length > 0;
+        deriveAcpLineageGraph(visibleAcpSessions, activeCanvasId, visibleBundles).edges.length > 0;
       const hasActiveContent =
         hasLineageNow ||
         hadLineageEdgesRef.current ||

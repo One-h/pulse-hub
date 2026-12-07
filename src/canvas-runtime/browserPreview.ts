@@ -13,6 +13,7 @@ import type {
   HitlInboxSnapshot,
   WidgetBundleDto,
   WidgetManifest,
+  WidgetPackage,
   WidgetPermissions,
 } from '../generated/protocol';
 import { actionRequiresConfirm, resolveActionKind } from './aiActionRuntime';
@@ -28,6 +29,7 @@ const PREVIEW_STATES_KEY = 'pulse-hub:preview:states';
 const PREVIEW_AI_READ_KEY = 'pulse-hub:preview:ai-read';
 const PREVIEW_SECRET_KEYS_KEY = 'pulse-hub:preview:secret-keys';
 const DEFAULT_PREVIEW_SECRET_KEYS = ['demo_github_token', 'ollama_local_key'];
+export const PREVIEW_CUSTOM_WIDGETS_KEY = 'pulse-hub:preview:custom-widgets';
 export const PREVIEW_HITL_KEY = 'pulse-hub:preview:hitl';
 
 export function loadPreviewHitlSnapshot(): HitlInboxSnapshot {
@@ -240,6 +242,26 @@ export function removePreviewViewport(canvasId: string): void {
   }
 }
 
+function loadPreviewCustomPackages(): WidgetPackage[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(PREVIEW_CUSTOM_WIDGETS_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is WidgetPackage =>
+        Boolean(item) &&
+        typeof item === 'object' &&
+        Boolean((item as WidgetPackage).manifest) &&
+        typeof (item as WidgetPackage).manifest.id === 'string' &&
+        typeof (item as WidgetPackage).manifest.name === 'string',
+    );
+  } catch {
+    return [];
+  }
+}
+
 export function loadPreviewBundles(): WidgetBundleDto[] {
   const layoutsByCanvas = loadPreviewLayoutsByCanvas();
   const hasExplicitDefault = Object.prototype.hasOwnProperty.call(layoutsByCanvas, 'default');
@@ -248,7 +270,12 @@ export function loadPreviewBundles(): WidgetBundleDto[] {
   const states = readJsonMap<Record<string, unknown>>(PREVIEW_STATES_KEY);
   const aiReadOverrides = loadPreviewAiReadOverrides();
 
-  const rawList: Array<{ manifest: WidgetManifest; logicJs: string; viewJs: string }> = [
+  const rawList: Array<{
+    manifest: WidgetManifest;
+    logicJs?: string | null;
+    viewJs?: string;
+    viewHtml?: string | null;
+  }> = [
     {
       manifest: radarManifest as unknown as WidgetManifest,
       logicJs: radarLogicJs,
@@ -260,6 +287,17 @@ export function loadPreviewBundles(): WidgetBundleDto[] {
       viewJs: metricsViewJs,
     },
   ];
+  const seenIds = new Set(rawList.map((entry) => entry.manifest.id));
+  for (const customPkg of loadPreviewCustomPackages()) {
+    if (seenIds.has(customPkg.manifest.id)) continue;
+    seenIds.add(customPkg.manifest.id);
+    rawList.push({
+      manifest: customPkg.manifest,
+      logicJs: customPkg.logicJs ?? null,
+      viewJs: customPkg.viewJs ?? '',
+      viewHtml: customPkg.viewHtml ?? null,
+    });
+  }
 
   return rawList.map((entry) => {
     const id = entry.manifest.id;
@@ -275,8 +313,9 @@ export function loadPreviewBundles(): WidgetBundleDto[] {
     return {
       package: {
         manifest: entry.manifest,
-        logicJs: entry.logicJs,
-        viewJs: entry.viewJs,
+        logicJs: entry.logicJs ?? null,
+        viewJs: entry.viewJs ?? '',
+        viewHtml: entry.viewHtml ?? null,
       },
       layout,
       allowAiRead,

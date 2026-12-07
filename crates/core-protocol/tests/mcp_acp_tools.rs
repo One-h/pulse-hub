@@ -308,6 +308,7 @@ async fn mcp_layout_reads_writes_pinned_and_auto_layout_skips_pinned_cards() {
                 i18n: None,
                 allow_ai_read: true,
                 default_pinned,
+                artifact: None,
             },
             logic_js: None,
             view_js: "export function render() { return false; }".into(),

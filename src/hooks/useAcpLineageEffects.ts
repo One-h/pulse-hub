@@ -9,8 +9,14 @@ import {
   type ParentCardResolution,
 } from '../canvas-runtime/acpLineage';
 import { LINEAGE_SPAWN_REVEAL_MS } from '../canvas-runtime/acpLineageGeometry';
-import type { AcpSessionCardRecord, CanvasInfo } from '../generated/protocol';
+import type {
+  AcpSessionCardRecord,
+  CanvasInfo,
+  CanvasLayoutItem,
+  WidgetBundleDto,
+} from '../generated/protocol';
 import type { ResolvedLocale } from '../i18n';
+import { resolveArtifactSourceInfo } from '../canvas-runtime/artifactDeliverables';
 
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 const SPAWN_REVEAL_CLEANUP_BUFFER_MS = 40;
@@ -19,6 +25,7 @@ export interface UseAcpLineageEffectsParams {
   activeCanvasId: string;
   acpSessions: readonly AcpSessionCardRecord[];
   visibleAcpSessions: readonly AcpSessionCardRecord[];
+  visibleBundles?: readonly (WidgetBundleDto & { layout: CanvasLayoutItem })[];
   canvases: readonly CanvasInfo[];
   resolvedLocale: ResolvedLocale;
   hoveredCardId: string | null;
@@ -30,6 +37,7 @@ export interface UseAcpLineageEffectsResult {
   acpLineageGraph: AcpLineageGraph;
   childCountByParentId: ReadonlyMap<string, number>;
   parentInfoBySessionId: ReadonlyMap<string, ParentCardResolution>;
+  artifactSourceInfoByWidgetId: ReadonlyMap<string, ParentCardResolution>;
   highlightedLineageSessionIds: ReadonlySet<string>;
   isLineageSpotlightActive: boolean;
   spawningChildSessionIds: ReadonlySet<string>;
@@ -65,6 +73,7 @@ export function useAcpLineageEffects({
   activeCanvasId,
   acpSessions,
   visibleAcpSessions,
+  visibleBundles = [],
   canvases,
   resolvedLocale,
   hoveredCardId,
@@ -72,8 +81,8 @@ export function useAcpLineageEffects({
   windowHidden,
 }: UseAcpLineageEffectsParams): UseAcpLineageEffectsResult {
   const acpLineageGraph = useMemo(
-    () => deriveAcpLineageGraph(visibleAcpSessions, activeCanvasId),
-    [visibleAcpSessions, activeCanvasId],
+    () => deriveAcpLineageGraph(visibleAcpSessions, activeCanvasId, visibleBundles),
+    [visibleAcpSessions, activeCanvasId, visibleBundles],
   );
 
   const childCountByParentId = useMemo(
@@ -98,6 +107,25 @@ export function useAcpLineageEffects({
     return map;
   }, [acpSessions, activeCanvasId, canvases, resolvedLocale, visibleAcpSessions]);
 
+  const artifactSourceInfoByWidgetId = useMemo(() => {
+    const map = new Map<string, ParentCardResolution>();
+    for (const bundle of visibleBundles) {
+      const artifact = bundle.package.manifest.artifact;
+      if (!artifact?.sourceSessionId) continue;
+      const info = resolveArtifactSourceInfo(
+        artifact,
+        acpSessions,
+        canvases,
+        activeCanvasId,
+        resolvedLocale,
+      );
+      if (info) {
+        map.set(bundle.package.manifest.id, info);
+      }
+    }
+    return map;
+  }, [acpSessions, activeCanvasId, canvases, resolvedLocale, visibleBundles]);
+
   const highlightedLineageSessionIds = useMemo(() => {
     const focusIds: string[] = [];
     if (hoveredCardId) {
@@ -111,7 +139,7 @@ export function useAcpLineageEffects({
     return resolveHighlightedLineage(acpLineageGraph, focusIds).highlightedSessionIds;
   }, [acpLineageGraph, hoveredCardId, selectedIds]);
 
-  const knownIdsRef = useRef<{ canvasId: string; ids: Set<string> } | null>(null);
+  const knownIdsRef = useRef<{ canvasId: string; ids: Set<string>; artifactVersions: Map<string, number> } | null>(null);
   const cleanupTimersRef = useRef<Map<string, number>>(new Map());
   const [spawningChildSessionIds, setSpawningChildSessionIds] = useState<ReadonlySet<string>>(
     () => new Set(),
@@ -131,12 +159,28 @@ export function useAcpLineageEffects({
   }, []);
 
   useIsomorphicLayoutEffect(() => {
-    const currentIds = new Set(visibleAcpSessions.map((s) => s.sessionId));
+    const currentIds = new Set<string>();
+    for (const s of visibleAcpSessions) {
+      currentIds.add(s.sessionId);
+    }
+    const currentArtifactVersions = new Map<string, number>();
+    for (const b of visibleBundles) {
+      const id = b.package.manifest.id;
+      currentIds.add(id);
+      const artifact = b.package.manifest.artifact;
+      if (artifact) {
+        currentArtifactVersions.set(id, artifact.version);
+      }
+    }
     const prev = knownIdsRef.current;
 
     // Initial mount or canvas switch: seed known set without triggering spawn animations
     if (!prev || prev.canvasId !== activeCanvasId) {
-      knownIdsRef.current = { canvasId: activeCanvasId, ids: currentIds };
+      knownIdsRef.current = {
+        canvasId: activeCanvasId,
+        ids: currentIds,
+        artifactVersions: currentArtifactVersions,
+      };
       if (cleanupTimersRef.current.size > 0) {
         for (const timer of cleanupTimersRef.current.values()) {
           window.clearTimeout(timer);
@@ -149,29 +193,44 @@ export function useAcpLineageEffects({
     }
 
     const newlySpawned = detectNewlySpawnedLineageEdges(prev.ids, acpLineageGraph.edges);
-    knownIdsRef.current = { canvasId: activeCanvasId, ids: currentIds };
+    const updatedArtifactEdges: AcpLineageEdge[] = [];
+    for (const edge of acpLineageGraph.edges) {
+      if (edge.edgeKind !== 'artifact') continue;
+      if (newlySpawned.some((e) => e.key === edge.key)) continue;
+      const prevVer = prev.artifactVersions.get(edge.childSessionId);
+      const nextVer = currentArtifactVersions.get(edge.childSessionId);
+      if (prevVer !== undefined && nextVer !== undefined && nextVer > prevVer) {
+        updatedArtifactEdges.push(edge);
+      }
+    }
+    const triggeredEdges = [...newlySpawned, ...updatedArtifactEdges];
+    knownIdsRef.current = {
+      canvasId: activeCanvasId,
+      ids: currentIds,
+      artifactVersions: currentArtifactVersions,
+    };
 
-    if (newlySpawned.length === 0 || windowHidden || isReducedMotionPreferred()) {
+    if (triggeredEdges.length === 0 || windowHidden || isReducedMotionPreferred()) {
       return;
     }
 
     const nowMs = performance.now();
     setSpawningChildSessionIds((cur) => {
       const next = new Set(cur);
-      for (const edge of newlySpawned) {
+      for (const edge of triggeredEdges) {
         next.add(edge.childSessionId);
       }
       return next;
     });
     setLineageSpawnedAtByKey((cur) => {
       const next = new Map(cur);
-      for (const edge of newlySpawned) {
+      for (const edge of triggeredEdges) {
         next.set(edge.key, nowMs);
       }
       return next;
     });
 
-    for (const edge of newlySpawned) {
+    for (const edge of triggeredEdges) {
       const existingTimer = cleanupTimersRef.current.get(edge.key);
       if (existingTimer !== undefined) {
         window.clearTimeout(existingTimer);
@@ -193,12 +252,13 @@ export function useAcpLineageEffects({
       }, LINEAGE_SPAWN_REVEAL_MS + SPAWN_REVEAL_CLEANUP_BUFFER_MS);
       cleanupTimersRef.current.set(edge.key, timer);
     }
-  }, [acpLineageGraph.edges, activeCanvasId, visibleAcpSessions, windowHidden]);
+  }, [acpLineageGraph.edges, activeCanvasId, visibleAcpSessions, visibleBundles, windowHidden]);
 
   return {
     acpLineageGraph,
     childCountByParentId,
     parentInfoBySessionId,
+    artifactSourceInfoByWidgetId,
     highlightedLineageSessionIds,
     isLineageSpotlightActive: highlightedLineageSessionIds.size > 0,
     spawningChildSessionIds,
