@@ -136,6 +136,7 @@ function createMockCanvas2DContext() {
     beginPath: vi.fn(),
     moveTo: vi.fn(),
     lineTo: vi.fn(),
+    quadraticCurveTo: vi.fn(),
     bezierCurveTo: vi.fn(),
     arc: vi.fn(),
     closePath: vi.fn(),
@@ -393,8 +394,10 @@ describe('ACP parent-child lineage graph, placement, pulses, and card UI', () =>
       nowMs: 100,
       reducedMotion: false,
     });
-    expect(restMock.strokes).toHaveLength(1);
-    expect(String(restMock.strokes[0].strokeStyle)).toContain('0.150');
+    // Orthogonal resting edge stroke (~1.65px, readable alpha 0.350) + parent output port ring stroke
+    expect(restMock.strokes.length).toBeGreaterThanOrEqual(2);
+    expect(restMock.strokes.some((s) => String(s.strokeStyle).includes('0.350'))).toBe(true);
+    expect(restMock.strokes[0].lineWidth).toBeGreaterThanOrEqual(1.6);
 
     const hiMock = createMockCanvas2DContext();
     renderPulseTopologyCanvas({
@@ -421,8 +424,8 @@ describe('ACP parent-child lineage graph, placement, pulses, and card UI', () =>
       nowMs: 100,
       reducedMotion: false,
     });
-    expect(hiMock.strokes.length).toBeGreaterThanOrEqual(2);
-    expect(hiMock.strokes.some((s) => String(s.strokeStyle).includes('0.680'))).toBe(true);
+    expect(hiMock.strokes.length).toBeGreaterThanOrEqual(3);
+    expect(hiMock.strokes.some((s) => String(s.strokeStyle).includes('0.880'))).toBe(true);
   });
 
   it('centers target card box cleanly inside safe viewport margins', () => {

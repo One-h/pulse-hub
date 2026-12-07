@@ -45,6 +45,8 @@ export interface AcpSessionCardProps {
   windowHidden?: boolean;
   isSelected: boolean;
   isLineageHighlighted?: boolean;
+  isLineageDimmed?: boolean;
+  isLineageSpawning?: boolean;
   parentInfo?: ParentCardResolution | null;
   childCount?: number;
   arrivingColor?: string;
@@ -88,6 +90,8 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = ({
   windowHidden = false,
   isSelected,
   isLineageHighlighted = false,
+  isLineageDimmed = false,
+  isLineageSpawning = false,
   parentInfo = null,
   childCount = 0,
   arrivingColor,
@@ -167,6 +171,8 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = ({
         isResizing ? 'widget-frame-resizing' : '',
         isSelected ? 'widget-frame-selected' : '',
         isLineageHighlighted ? 'acp-lineage-highlighted' : '',
+        isLineageDimmed ? 'acp-lineage-dimmed' : '',
+        isLineageSpawning ? 'acp-lineage-spawning' : '',
         isPulseArriving ? 'widget-frame-pulse-arrival' : '',
         windowHidden ? 'paused' : '',
       ]
@@ -176,6 +182,8 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = ({
       data-selected={isSelected ? 'true' : undefined}
       data-parent-session-id={session.parentSessionId?.trim() || undefined}
       data-lineage-highlighted={isLineageHighlighted ? 'true' : undefined}
+      data-lineage-dimmed={isLineageDimmed ? 'true' : undefined}
+      data-lineage-spawning={isLineageSpawning ? 'true' : undefined}
       data-rendered-box={`${renderedBox.x},${renderedBox.y},${renderedBox.width},${renderedBox.height}`}
       data-pulse-arrival={isPulseArriving ? 'true' : undefined}
       data-pinned={isPinned ? 'true' : 'false'}

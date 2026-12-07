@@ -1,11 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  countActiveChildSessions,
-  deriveAcpLineageGraph,
-  resolveHighlightedLineage,
-  resolveParentCardInfo,
-  type ParentCardResolution,
-} from '../canvas-runtime/acpLineage';
+import type { ParentCardResolution } from '../canvas-runtime/acpLineage';
 import {
   acpRecordToCanvasLayoutItem,
   createInitialAcpRuntimeState,
@@ -36,6 +30,7 @@ import type {
   EdgeDirection,
   WidgetBundleDto,
 } from '../generated/protocol';
+import { useAcpLineageEffects } from '../hooks/useAcpLineageEffects';
 import { useCanvasGestures, type FocusSelectRequest } from '../hooks/useCanvasGestures';
 import type { ActionAdoptSignal, CardAiRunState } from '../hooks/useCardAiActions';
 import { useEdgeAdaptedCanvas } from '../hooks/useEdgeAdaptedCanvas';
@@ -50,6 +45,7 @@ import {
   type PulseSignal,
 } from './PulseOverlayCanvas';
 import { WidgetCardFrame, type WidgetAlertHighlight } from './WidgetCardFrame';
+import '../styles/acp-lineage.css';
 import '../styles/pinned-cards.css';
 import '../styles/viewport-fit.css';
 
@@ -412,45 +408,24 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
     }
   }, []);
 
-  const acpLineageGraph = useMemo(
-    () => deriveAcpLineageGraph(visibleAcpSessions, activeCanvasId),
-    [visibleAcpSessions, activeCanvasId],
-  );
-
-  const childCountByParentId = useMemo(
-    () => countActiveChildSessions(acpSessions),
-    [acpSessions],
-  );
-
-  const parentInfoBySessionId = useMemo(() => {
-    const map = new Map<string, ParentCardResolution>();
-    for (const session of visibleAcpSessions) {
-      const info = resolveParentCardInfo(
-        session,
-        acpSessions,
-        canvases,
-        activeCanvasId,
-        resolvedLocale,
-      );
-      if (info) {
-        map.set(session.sessionId, info);
-      }
-    }
-    return map;
-  }, [acpSessions, activeCanvasId, canvases, resolvedLocale, visibleAcpSessions]);
-
-  const highlightedLineageSessionIds = useMemo(() => {
-    const focusIds: string[] = [];
-    if (hoveredCardId) {
-      focusIds.push(hoveredCardId);
-    }
-    for (const selectedId of gestures.selectedIds) {
-      if (selectedId !== hoveredCardId) {
-        focusIds.push(selectedId);
-      }
-    }
-    return resolveHighlightedLineage(acpLineageGraph, focusIds).highlightedSessionIds;
-  }, [acpLineageGraph, gestures.selectedIds, hoveredCardId]);
+  const {
+    acpLineageGraph,
+    childCountByParentId,
+    parentInfoBySessionId,
+    highlightedLineageSessionIds,
+    isLineageSpotlightActive,
+    spawningChildSessionIds,
+    lineageSpawnedAtByKey,
+  } = useAcpLineageEffects({
+    activeCanvasId,
+    acpSessions,
+    visibleAcpSessions,
+    canvases,
+    resolvedLocale,
+    hoveredCardId,
+    selectedIds: gestures.selectedIds,
+    windowHidden,
+  });
 
   const handleHoverWidget = useCallback(
     (widgetId: string | null, leftId?: string) => {
@@ -621,6 +596,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
         lowPower={lowPower}
         cardPointerEventsEnabled={cardPointerEventsEnabled}
         isSelected={gestures.selectedIds.has(id)}
+        isLineageDimmed={isLineageSpotlightActive && !gestures.selectedIds.has(id)}
         alertHighlight={highlightedWidgets?.[id]}
         dragPreview={gestures.dragPreview}
         resizingPreview={gestures.resizingPreview}
@@ -675,6 +651,12 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
       windowHidden={windowHidden}
       isSelected={gestures.selectedIds.has(session.sessionId)}
       isLineageHighlighted={highlightedLineageSessionIds.has(session.sessionId)}
+      isLineageDimmed={
+        isLineageSpotlightActive &&
+        !highlightedLineageSessionIds.has(session.sessionId) &&
+        !gestures.selectedIds.has(session.sessionId)
+      }
+      isLineageSpawning={spawningChildSessionIds.has(session.sessionId)}
       parentInfo={parentInfoBySessionId.get(session.sessionId) ?? null}
       childCount={childCountByParentId.get(session.sessionId) ?? 0}
       arrivingColor={pulseTopologyEnabled ? arrivingWidgets.get(session.sessionId) : undefined}
@@ -724,6 +706,8 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = ({
         bundles={bundles}
         visibleBundles={visibleBundles}
         visibleAcpSessions={visibleAcpSessions}
+        acpRuntimeById={acpRuntimeById}
+        lineageSpawnedAtByKey={lineageSpawnedAtByKey}
         selectedCardIds={gestures.selectedIds}
         viewport={viewport}
         viewportAnimating={viewportAnimating}

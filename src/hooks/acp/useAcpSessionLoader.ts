@@ -264,6 +264,23 @@ export function useAcpSessionLoader({
     void loadSessions();
   }, [loadSessions]);
 
+  // Allow browser preview harnesses to reload seeded ACP session additions dynamically
+  useEffect(() => {
+    if (isAcpTauriRuntime() || typeof window === 'undefined') {
+      return;
+    }
+    const onPreviewSessionsUpdated = () => {
+      void loadSessionsRef.current();
+    };
+    window.addEventListener('pulse-hub:preview-acp-sessions-updated', onPreviewSessionsUpdated);
+    return () => {
+      window.removeEventListener(
+        'pulse-hub:preview-acp-sessions-updated',
+        onPreviewSessionsUpdated,
+      );
+    };
+  }, [loadSessionsRef]);
+
   // Keep built-in drawer canvas_id synced and inherit defaultPermissionMode while not explicitly overridden
   useEffect(() => {
     const inheritedPerm = defaultToAcpPermissionMode(defaultPermissionMode);
