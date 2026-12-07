@@ -83,6 +83,7 @@ import type { DesktopStateDto } from '../theme/desktopConfig';
 import { computeNextWidgetLayout } from '../widgets/builtinCatalog';
 import { buildSampleEventsForWidget } from '../widgets/previewRuntime';
 import type { ShowToastFn } from './useToast';
+import type { RequestConfirmFn } from './useConfirmDialog';
 import { isTauriRuntime } from './useDesktopSettings';
 
 function formatActionResponseSummary(response: unknown): string {
@@ -130,6 +131,8 @@ export interface UseCanvasStateParams {
   onApplyAcpLayoutsRef?: React.MutableRefObject<
     ((items: CanvasLayoutItem[], persist: boolean) => void) | null
   >;
+  onCanvasDeletedRef?: React.MutableRefObject<((canvasId: string) => void) | null>;
+  requestConfirm: RequestConfirmFn;
   showToast: ShowToastFn;
 }
 
@@ -147,6 +150,8 @@ export function useCanvasState({
   onExecuteAiActionRef,
   acpSessionsRef,
   onApplyAcpLayoutsRef,
+  onCanvasDeletedRef,
+  requestConfirm,
   showToast,
 }: UseCanvasStateParams) {
   const [canvases, setCanvases] = useState<CanvasInfo[]>(initialCanvases);
@@ -841,46 +846,87 @@ export function useCanvasState({
     async (canvasId: string) => {
       if (canvasId === 'default') return;
       const target = canvasesRef.current.find((c) => c.id === canvasId);
-      if (!isTauriRuntime()) {
-        applyCanvases((prev) => prev.filter((c) => c.id !== canvasId));
-        applyLayoutsByCanvas((prev) => {
-          const next = { ...prev };
-          delete next[canvasId];
-          return next;
-        });
-        const nextViewports = { ...viewportsByCanvasRef.current };
-        delete nextViewports[canvasId];
-        viewportsByCanvasRef.current = nextViewports;
-        removePreviewViewport(canvasId);
-        if (desktopSettingsRef.current.activeCanvasId === canvasId) {
-          applyDesktopSettings((prev) => ({ ...prev, activeCanvasId: 'default' }));
-        }
-        const targetName = target ? resolveCanvasDisplayName(target) : canvasId;
-        showToast(getDictionary().toasts.deletedCanvas(targetName));
-        return;
-      }
       const targetName = target ? resolveCanvasDisplayName(target) : canvasId;
-      const ok = window.confirm(getDictionary().toasts.deleteCanvasConfirm(targetName));
-      if (!ok) return;
-      try {
-        const deleted = await invoke<boolean>('delete_canvas', { id: canvasId });
-        if (deleted) {
-          const nextViewports = { ...viewportsByCanvasRef.current };
-          delete nextViewports[canvasId];
-          viewportsByCanvasRef.current = nextViewports;
-          if (desktopSettingsRef.current.activeCanvasId === canvasId) {
-            applyDesktopSettings((prev) => ({ ...prev, activeCanvasId: 'default' }));
+      const cm = getDictionary().confirmModal;
+
+      await requestConfirm({
+        title: cm.deleteCanvasTitle,
+        message: cm.deleteCanvasMessage(targetName),
+        detail: cm.deleteCanvasDetail,
+        confirmLabel: cm.deleteCanvasConfirmBtn,
+        busyLabel: cm.deleting,
+        tone: 'danger',
+        onConfirm: async () => {
+          if (!isTauriRuntime()) {
+            applyCanvases((prev) => prev.filter((c) => c.id !== canvasId));
+            applyLayoutsByCanvas((prev) => {
+              const next = { ...prev };
+              delete next[canvasId];
+              return next;
+            });
+            const nextViewports = { ...viewportsByCanvasRef.current };
+            delete nextViewports[canvasId];
+            viewportsByCanvasRef.current = nextViewports;
+            removePreviewViewport(canvasId);
+            onCanvasDeletedRef?.current?.(canvasId);
+            applyDesktopSettings((prev) => {
+              const nextActiveCanvasId =
+                prev.activeCanvasId === canvasId ? 'default' : prev.activeCanvasId;
+              const es = prev.edgeSummon;
+              const edgeChanged =
+                es.left.canvasId === canvasId ||
+                es.right.canvasId === canvasId ||
+                es.top.canvasId === canvasId ||
+                es.bottom.canvasId === canvasId;
+              if (nextActiveCanvasId === prev.activeCanvasId && !edgeChanged) {
+                return prev;
+              }
+              return {
+                ...prev,
+                activeCanvasId: nextActiveCanvasId,
+                edgeSummon: {
+                  left:
+                    es.left.canvasId === canvasId ? { ...es.left, canvasId: 'default' } : es.left,
+                  right:
+                    es.right.canvasId === canvasId
+                      ? { ...es.right, canvasId: 'default' }
+                      : es.right,
+                  top: es.top.canvasId === canvasId ? { ...es.top, canvasId: 'default' } : es.top,
+                  bottom:
+                    es.bottom.canvasId === canvasId
+                      ? { ...es.bottom, canvasId: 'default' }
+                      : es.bottom,
+                },
+              };
+            });
+            showToast(getDictionary().toasts.deletedCanvas(targetName), 'success');
+            return;
           }
-        }
-        await loadCanvases();
-        const dto = await refreshDesktopState();
-        await loadWidgets(
-          dto?.settings.activeCanvasId ?? canvasSyncRef.current?.getActiveCanvasId() ?? 'default',
-        );
-        showToast(getDictionary().toasts.deletedCanvas(targetName));
-      } catch (err) {
-        showToast(getDictionary().toasts.deleteCanvasFailed, 'error', { details: err });
-      }
+
+          try {
+            const deleted = await invoke<boolean>('delete_canvas', { id: canvasId });
+            if (deleted) {
+              const nextViewports = { ...viewportsByCanvasRef.current };
+              delete nextViewports[canvasId];
+              viewportsByCanvasRef.current = nextViewports;
+              onCanvasDeletedRef?.current?.(canvasId);
+              if (desktopSettingsRef.current.activeCanvasId === canvasId) {
+                applyDesktopSettings((prev) => ({ ...prev, activeCanvasId: 'default' }));
+              }
+            }
+            await loadCanvases();
+            const dto = await refreshDesktopState();
+            await loadWidgets(
+              dto?.settings.activeCanvasId ?? canvasSyncRef.current?.getActiveCanvasId() ?? 'default',
+            );
+            if (deleted) {
+              showToast(getDictionary().toasts.deletedCanvas(targetName), 'success');
+            }
+          } catch (err) {
+            showToast(getDictionary().toasts.deleteCanvasFailed, 'error', { details: err });
+          }
+        },
+      });
     },
     [
       applyCanvases,
@@ -890,7 +936,9 @@ export function useCanvasState({
       desktopSettingsRef,
       loadCanvases,
       loadWidgets,
+      onCanvasDeletedRef,
       refreshDesktopState,
+      requestConfirm,
       showToast,
     ],
   );
@@ -1475,21 +1523,32 @@ export function useCanvasState({
     async (widgetId: string) => {
       const targetBundle = bundlesRef.current.find((b) => b.package.manifest.id === widgetId);
       const targetName = targetBundle ? resolveWidgetName(targetBundle.package.manifest) : widgetId;
-      const toasts = getDictionary().toasts;
-      const ok = window.confirm(toasts.deleteWidgetConfirm(targetName));
-      if (!ok) return;
-      try {
-        await removeWidgetCore(widgetId);
-        showToast(
-          isTauriRuntime()
-            ? toasts.deletedWidget(targetName)
-            : toasts.removedPreviewWidget(targetName),
-        );
-      } catch (err) {
-        showToast(toasts.deleteFailed, 'error', { details: err });
-      }
+      const cm = getDictionary().confirmModal;
+
+      await requestConfirm({
+        title: cm.deleteWidgetTitle,
+        message: cm.deleteWidgetMessage(targetName),
+        detail: cm.deleteWidgetDetail,
+        confirmLabel: cm.deleteWidgetConfirmBtn,
+        busyLabel: cm.deleting,
+        tone: 'danger',
+        onConfirm: async () => {
+          const toasts = getDictionary().toasts;
+          try {
+            await removeWidgetCore(widgetId);
+            showToast(
+              isTauriRuntime()
+                ? toasts.deletedWidget(targetName)
+                : toasts.removedPreviewWidget(targetName),
+              'success',
+            );
+          } catch (err) {
+            showToast(toasts.deleteFailed, 'error', { details: err });
+          }
+        },
+      });
     },
-    [removeWidgetCore, showToast],
+    [removeWidgetCore, requestConfirm, showToast],
   );
 
   const handleRemoveBuiltinWidget = useCallback(

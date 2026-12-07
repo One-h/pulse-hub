@@ -647,6 +647,20 @@ export interface LocaleDictionary {
     httpDevTargetSuffix: string;
     confirmBtn: string;
   };
+  confirmModal: {
+    closeAria: string;
+    deleting: string;
+    escHint: string;
+    enterHint: string;
+    deleteCanvasTitle: string;
+    deleteCanvasMessage: (name: string) => string;
+    deleteCanvasDetail: string;
+    deleteCanvasConfirmBtn: string;
+    deleteWidgetTitle: string;
+    deleteWidgetMessage: (name: string) => string;
+    deleteWidgetDetail: string;
+    deleteWidgetConfirmBtn: string;
+  };
   acpDrawer: {
     connectErrorSummary: (agentLabel: string) => string;
     connectError: (agentLabel: string, reason: string) => string;

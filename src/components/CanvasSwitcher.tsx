@@ -164,6 +164,7 @@ export const CanvasSwitcher: React.FC<CanvasSwitcherProps> = ({
                     <button
                       type="button"
                       className="canvas-tab-mini canvas-tab-mini-danger"
+                      data-testid={`canvas-tab-delete-${canvas.id}`}
                       title={cs.deleteTitle}
                       aria-label={cs.deleteAria(displayName)}
                       onClick={() => onDeleteCanvas(canvas.id)}
