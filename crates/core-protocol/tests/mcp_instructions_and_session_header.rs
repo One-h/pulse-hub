@@ -5,7 +5,7 @@ use core_bus::bind_local_listener;
 use core_protocol::{
     build_acp_context_delta_prompt_for_locale, build_acp_locale_change_notice,
     build_auto_deliver_artifacts_disabled_notice, build_mcp_router, AcpClient,
-    AcpContextDeltaFlags, AcpSessionConfigPatch, AcpSessionPool, AcpSessionSpec,
+    AcpContextDeltaFlags, AcpSessionClient, AcpSessionConfigPatch, AcpSessionPool, AcpSessionSpec,
     AcpTimelineItemRecord, JsonRpcRequest, McpRequestContext, McpServer, MCP_SESSION_ID_HEADER,
 };
 use serde_json::{json, Value};
@@ -106,6 +106,16 @@ fn acp_session_new_and_load_inject_session_id_header_compatibly() {
     assert_eq!(load_headers.len(), 2);
     assert_eq!(load_headers[1]["name"], MCP_SESSION_ID_HEADER);
     assert_eq!(load_headers[1]["value"], "acp-272-main");
+    assert_eq!(
+        load_params,
+        AcpSessionClient::build_session_load_params(
+            "remote-sess-99",
+            "/tmp/ws",
+            "http://127.0.0.1:4820/mcp",
+            "tok-1",
+            Some("acp-272-main"),
+        )
+    );
 
     // 4. Blank or control-char session IDs are ignored safely
     for bad in ["", "   ", "bad\nid"] {
@@ -691,6 +701,7 @@ import readline from 'node:readline';
 const logFile = {log_json};
 const callMcpInit = {call_mcp_initialize};
 let turn = 0;
+let sessionSeq = 0;
 
 function send(obj) {{
   process.stdout.write(JSON.stringify(obj) + '\n');
@@ -741,15 +752,17 @@ rl.on('line', async (line) => {{
 
   if (method === 'session/new' || method === 'session/load') {{
     const probed = await probeMcpInitialize(params);
+    const remoteSid = params?.sessionId ?? `remote-272-${{++sessionSeq}}`;
     appendLog({{
       event: method,
+      remoteSessionId: remoteSid,
       sessionHeader: probed.headers['X-Pulse-Hub-Session-Id'] ?? null,
       instructions: probed.instructions,
     }});
     send({{
       jsonrpc: '2.0',
       id,
-      result: {{ sessionId: params?.sessionId ?? 'remote-272-1' }},
+      result: {{ sessionId: remoteSid }},
     }});
     return;
   }}
@@ -1188,7 +1201,64 @@ async fn e2e_acp_session_receives_mcp_instructions_dedupes_turn1_and_refreshes_o
     // Turn 3 after session/load: zero redundant prefix (fresh zh-CN rules already delivered via initialize!)
     assert_eq!(prompts[2], "继续复盘架构边界");
 
+    // 4. Shared-host multiplexing (#269): second session on the SAME shared host PID gets its own
+    // distinct X-Pulse-Hub-Session-Id header and distinct session-aware MCP initialize.instructions.
+    let mut card_b = make_acp_card(
+        "acp-e2e-272-b",
+        DEFAULT_CANVAS_ID,
+        "Shared Host Peer",
+        "claude",
+        &cwd,
+    );
+    card_b.command = Some("node".into());
+    card_b.args = vec![script.to_string_lossy().to_string()];
+    card_b.auto_deliver_artifacts = false;
+    card_b.system_prompt = Some("Role: Security Auditor.".into());
+    store
+        .upsert_acp_session(&card_b)
+        .expect("seed peer session");
+    pool.register_session(AcpSessionSpec {
+        session_id: card_b.session_id.clone(),
+        canvas_id: card_b.canvas_id.clone(),
+        engine: card_b.engine.clone(),
+        title: card_b.title.clone(),
+        command: card_b.command.clone(),
+        args: card_b.args.clone(),
+        cwd: card_b.cwd.clone(),
+        system_prompt: card_b.system_prompt.clone(),
+        permission_mode: AcpPermissionMode::Ask,
+        auto_deliver_artifacts: false,
+        ..AcpSessionSpec::default()
+    })
+    .await;
+
+    pool.prompt_session("acp-e2e-272-b", "Inspect auth headers")
+        .await
+        .expect("peer turn 1");
+
+    assert_eq!(
+        pool.active_host_count(),
+        1,
+        "both sessions should multiplex onto one shared engine host"
+    );
+    let pid_a = pool.session_host_pid("acp-e2e-272").await;
+    let pid_b = pool.session_host_pid("acp-e2e-272-b").await;
+    assert!(pid_a.is_some() && pid_a == pid_b);
+
+    let entries_after_peer = read_jsonl(&log_path);
+    let peer_new = entries_after_peer
+        .iter()
+        .find(|e| e["event"] == "session/new" && e["sessionHeader"] == "acp-e2e-272-b")
+        .expect("peer session/new with distinct X-Pulse-Hub-Session-Id header");
+    let peer_ins = peer_new["instructions"]
+        .as_str()
+        .expect("peer MCP instructions");
+    assert!(peer_ins.contains("sessionId: acp-e2e-272-b"));
+    assert!(peer_ins.contains("[System Prompt]\nRole: Security Auditor."));
+    assert!(!peer_ins.contains("自动交付画布产物：已开启"));
+
     let _ = pool.destroy_session("acp-e2e-272").await;
+    let _ = pool.destroy_session("acp-e2e-272-b").await;
     handle.abort();
     let _ = std::fs::remove_dir_all(&dir);
 }

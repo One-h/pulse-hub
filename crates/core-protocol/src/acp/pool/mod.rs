@@ -8,6 +8,7 @@ pub use self::auto_resume::{AUTO_RESUME_DISPATCH_KIND, MAX_AUTO_RESUME_ATTEMPTS}
 pub use self::session::McpDeliveredInstructionsSnapshot;
 
 use self::session::ManagedAcpSession;
+use super::host::AcpEngineHostPool;
 use super::protocol::resolve_agent_command_for_engine;
 use super::types::{
     AcpAutoResumeCandidate, AcpAutoResumeNotice, AcpError, AcpEvent, AcpSessionEvent,
@@ -27,6 +28,7 @@ type EngineCommandOverrides = Arc<StdMutex<HashMap<String, (String, Vec<String>)
 #[derive(Clone)]
 pub struct AcpSessionPool {
     sessions: Arc<Mutex<HashMap<String, Arc<ManagedAcpSession>>>>,
+    host_pool: AcpEngineHostPool,
     engine_overrides: EngineCommandOverrides,
     spawn_gate: Arc<Mutex<()>>,
     events_tx: broadcast::Sender<AcpSessionEvent>,
@@ -48,6 +50,7 @@ impl AcpSessionPool {
         let (events_tx, _) = broadcast::channel(1024);
         Self {
             sessions: Arc::new(Mutex::new(HashMap::new())),
+            host_pool: AcpEngineHostPool::new(),
             engine_overrides: Arc::new(StdMutex::new(HashMap::new())),
             spawn_gate: Arc::new(Mutex::new(())),
             events_tx,
@@ -358,7 +361,7 @@ impl AcpSessionPool {
         };
         drop(guard);
 
-        let connected = session.client.lock().await.is_some();
+        let connected = session.is_connected().await;
         let meta = self.build_live_meta(&session, connected, canvas_id);
         self.bus.acp_state().register_session(meta);
         session.to_status_info(connected, &self.mcp_url)
@@ -377,7 +380,7 @@ impl AcpSessionPool {
         if let Ok(mut g) = sess.canvas_id.lock() {
             *g = clean.to_string();
         }
-        let connected = sess.client.lock().await.is_some();
+        let connected = sess.is_connected().await;
         let meta = self.build_live_meta(&sess, connected, Some(clean));
         self.bus.acp_state().register_session(meta);
     }
@@ -554,7 +557,7 @@ impl AcpSessionPool {
 
     pub async fn session_status(&self, session_id: &str) -> Option<AcpSessionStatusInfo> {
         let sess = self.sessions.lock().await.get(session_id).cloned()?;
-        let connected = sess.client.lock().await.is_some();
+        let connected = sess.is_connected().await;
         Some(sess.to_status_info(connected, &self.mcp_url))
     }
 
@@ -578,5 +581,20 @@ impl AcpSessionPool {
         sess.set_last_sent_auto_deliver_artifacts(Some(snapshot.auto_deliver_artifacts));
         sess.set_last_sent_locale(Some(snapshot.locale));
         sess.set_mcp_delivered_instructions(Some(snapshot));
+    }
+
+    /// Return the number of currently alive shared engine host subprocesses.
+    pub fn active_host_count(&self) -> usize {
+        self.host_pool.active_host_count()
+    }
+
+    /// Return the OS PID of the shared engine host backing `session_id`, if connected.
+    pub async fn session_host_pid(&self, session_id: &str) -> Option<u32> {
+        let sess = self.sessions.lock().await.get(session_id).cloned()?;
+        let guard = sess.client.lock().await;
+        guard
+            .as_ref()
+            .filter(|h| h.client.is_alive())
+            .and_then(|h| h.client.host().pid())
     }
 }

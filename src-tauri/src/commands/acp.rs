@@ -582,6 +582,11 @@ pub async fn acp_disconnect_session(
 }
 
 #[tauri::command]
+pub async fn acp_shutdown_all_hosts(ctx: State<'_, AppContext>) -> Result<usize, String> {
+    Ok(ctx.acp_pool.shutdown_all_hosts().await)
+}
+
+#[tauri::command]
 pub async fn acp_reset_session(
     ctx: State<'_, AppContext>,
     session_id: String,

@@ -134,7 +134,6 @@ impl AcpSessionPool {
         ts.active = true;
         drop(ts);
 
-        session.touch_active();
         session.turn_cancelled.store(false, Ordering::SeqCst);
         let _ = self
             .bus
@@ -243,7 +242,6 @@ impl AcpSessionPool {
                 queued_prompts: snapshot,
             },
         );
-        session.touch_active();
         session.turn_cancelled.store(false, Ordering::SeqCst);
         let _ = self
             .bus
@@ -372,7 +370,6 @@ impl AcpSessionPool {
                 queued_prompts: queue_snapshot,
             },
         );
-        session.touch_active();
         session.turn_cancelled.store(false, Ordering::SeqCst);
         let _ = self
             .bus
@@ -543,7 +540,6 @@ impl AcpSessionPool {
             return Ok(json!({ "stopReason": "cancelled" }));
         }
 
-        session.touch_active();
         if let Ok(mut buf) = session.turn_text.lock() {
             buf.clear();
         }
@@ -614,7 +610,7 @@ impl AcpSessionPool {
                 }
                 if let Some(handle) = session.client.lock().await.take() {
                     handle.forwarder.abort();
-                    let _ = handle.client.shutdown_ref().await;
+                    handle.client.detach().await;
                 }
                 session.set_last_sent_canvas_id(None);
                 session.set_last_sent_auto_deliver_artifacts(None);
@@ -825,7 +821,7 @@ impl AcpSessionPool {
                     Err(_) => {
                         if let Some(handle) = session.client.lock().await.take() {
                             handle.forwarder.abort();
-                            let _ = handle.client.shutdown_ref().await;
+                            handle.client.detach().await;
                         }
                         session.abort_turn_epoch(turn_epoch);
                         session.clear_pending_forwarder_epochs();
@@ -866,7 +862,6 @@ impl AcpSessionPool {
         if let Ok(mut g) = session.cancel_tx.lock() {
             *g = None;
         }
-        session.touch_active();
 
         match result {
             Ok(val) => {

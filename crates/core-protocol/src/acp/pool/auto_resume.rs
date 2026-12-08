@@ -209,7 +209,6 @@ impl AcpSessionPool {
                 let resume_prompt = build_auto_resume_prompt(settings.locale.resolve());
                 let prompt_id = format!("prompt-{}", &Uuid::new_v4().simple().to_string()[..12]);
                 let (engine, _, _) = session.snapshot_meta();
-                session.touch_active();
                 session.turn_cancelled.store(false, Ordering::SeqCst);
 
                 self.emit_user_prompt_recorded(
