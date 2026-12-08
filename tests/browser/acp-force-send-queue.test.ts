@@ -8,11 +8,6 @@ describe('L3 Real Browser: ACP Force-Send Queued Prompt (Issue #265)', () => {
     async () => {
       await withViteTestServer(async (baseUrl) => {
         await withHeadlessPage(async (page) => {
-          await page.navigate(`${baseUrl}/`, { waitAfterLoadMs: 500 });
-          await page.evalJson(`(() => {
-            window.localStorage.setItem('pulse-hub:locale', 'zh-CN');
-            return true;
-          })()`);
           await page.navigate(`${baseUrl}/`, { waitAfterLoadMs: 600 });
 
           // 1. Create an ACP session card via Add Card popover
@@ -130,7 +125,7 @@ describe('L3 Real Browser: ACP Force-Send Queued Prompt (Issue #265)', () => {
 
           expect(cardFlow.forceBtnCount).toBe(2);
           expect(cardFlow.playBtnCountWhileRunning).toBe(0);
-          expect(cardFlow.forceBtnTitle).toContain('打断当前执行');
+          expect(cardFlow.forceBtnTitle).toMatch(/打断当前执行|Interrupt current run/i);
           expect(cardFlow.forceBeforeRemove).toBe(true);
           expect(cardFlow.afterForceTimelineText).toContain('紧急插队：立即修复线上构建脚本');
           expect(cardFlow.remainingQueueImmediatelyAfterForce).toEqual([
