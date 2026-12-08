@@ -19,6 +19,10 @@ import {
   formatParentLineageBadgeCopy,
   type ParentCardResolution,
 } from '../canvas-runtime/acpLineage';
+import type {
+  ResolvedTimelineArtifact,
+  ResolveTimelineArtifactFn,
+} from '../canvas-runtime/acpTimelineArtifactLink';
 import { AcpCwdBadge } from './AcpCwdBadge';
 import { AcpSessionControls } from './AcpSessionControls';
 import { useDeveloperMode } from '../theme/developerMode';
@@ -53,6 +57,8 @@ export interface AcpFocusModalProps {
   onRunQueuedPrompt?: (sessionId: string, index: number) => void | Promise<void>;
   onRemoveQueuedPrompt: (sessionId: string, index: number) => void;
   onLoadEarlierHistory?: (sessionId: string) => void | Promise<void>;
+  resolveTimelineArtifact?: ResolveTimelineArtifactFn;
+  onLocateTimelineArtifact?: (resolved: ResolvedTimelineArtifact) => void | Promise<void>;
 }
 
 export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
@@ -74,6 +80,8 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
   onRunQueuedPrompt,
   onRemoveQueuedPrompt,
   onLoadEarlierHistory,
+  resolveTimelineArtifact,
+  onLocateTimelineArtifact,
 }) => {
   const { resolvedLocale, t } = useI18n();
   const isDevMode = useDeveloperMode();
@@ -229,6 +237,8 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
           onRunQueuedPrompt={onRunQueuedPrompt}
           onRemoveQueuedPrompt={onRemoveQueuedPrompt}
           onLoadEarlierHistory={onLoadEarlierHistory}
+          resolveTimelineArtifact={resolveTimelineArtifact}
+          onLocateTimelineArtifact={onLocateTimelineArtifact}
         />
       </div>
     </div>

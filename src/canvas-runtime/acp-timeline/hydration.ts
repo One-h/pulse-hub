@@ -82,6 +82,8 @@ export function hydrateRuntimeFromSnapshot(
           status: item.status,
           ...(item.toolKind ? { toolKind: item.toolKind } : {}),
           ...(item.detail ? { detail: item.detail } : {}),
+          ...(item.rawInput !== undefined ? { rawInput: item.rawInput } : {}),
+          ...(item.rawOutput !== undefined ? { rawOutput: item.rawOutput } : {}),
           ts: item.ts,
         };
       case 'assistant':

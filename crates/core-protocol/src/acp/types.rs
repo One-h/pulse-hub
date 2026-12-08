@@ -392,6 +392,10 @@ pub enum AcpTimelineItemRecord {
         tool_kind: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         detail: Option<String>,
+        #[serde(default, rename = "rawInput", skip_serializing_if = "Option::is_none")]
+        raw_input: Option<Value>,
+        #[serde(default, rename = "rawOutput", skip_serializing_if = "Option::is_none")]
+        raw_output: Option<Value>,
         ts: i64,
     },
     Assistant {
@@ -508,6 +512,69 @@ pub struct AcpAutoResumeNotice {
     pub session_ids: Vec<String>,
 }
 
+fn extract_compact_artifact_fields(obj: &serde_json::Map<String, Value>) -> Option<Value> {
+    const ARTIFACT_KEYS: &[&str] = &[
+        "ok",
+        "widgetId",
+        "artifactId",
+        "canvasId",
+        "title",
+        "kind",
+        "version",
+        "updated",
+        "branchId",
+        "endSeq",
+        "layout",
+    ];
+    let mut picked = serde_json::Map::new();
+    for key in ARTIFACT_KEYS {
+        if let Some(v) = obj.get(*key) {
+            picked.insert((*key).to_string(), v.clone());
+        }
+    }
+    if let Some(sc) = obj.get("structuredContent").and_then(Value::as_object) {
+        if let Some(compact_sc) = extract_compact_artifact_fields(sc) {
+            picked.insert("structuredContent".into(), compact_sc);
+        }
+    }
+    if let Some(args) = obj
+        .get("arguments")
+        .or_else(|| obj.get("input"))
+        .and_then(Value::as_object)
+    {
+        if let Some(compact_args) = extract_compact_artifact_fields(args) {
+            picked.insert("arguments".into(), compact_args);
+        }
+    }
+    let has_artifact_id = picked.contains_key("widgetId")
+        || picked.contains_key("artifactId")
+        || picked.contains_key("structuredContent")
+        || picked.contains_key("arguments");
+    has_artifact_id.then_some(Value::Object(picked))
+}
+
+fn compact_tool_snapshot_payload(raw: Option<Value>) -> Option<Value> {
+    const MAX_SNAPSHOT_PAYLOAD_BYTES: usize = 4096;
+    let val = raw?;
+    if let Some(obj) = val.as_object() {
+        if let Some(compact) = extract_compact_artifact_fields(obj) {
+            if serde_json::to_string(&compact)
+                .map(|s| s.len() <= MAX_SNAPSHOT_PAYLOAD_BYTES)
+                .unwrap_or(false)
+            {
+                return Some(compact);
+            }
+        }
+    }
+    if serde_json::to_string(&val)
+        .map(|s| s.len() <= MAX_SNAPSHOT_PAYLOAD_BYTES)
+        .unwrap_or(false)
+    {
+        return Some(val);
+    }
+    None
+}
+
 pub(super) fn timeline_entry_to_snapshot_record(entry: AcpTimelineEntry) -> AcpTimelineItemRecord {
     match entry.kind {
         AcpTimelineMessageKind::User => AcpTimelineItemRecord::User {
@@ -530,6 +597,8 @@ pub(super) fn timeline_entry_to_snapshot_record(entry: AcpTimelineEntry) -> AcpT
             status: entry.status.unwrap_or_else(|| "completed".to_string()),
             tool_kind: entry.tool_kind,
             detail: entry.detail,
+            raw_input: compact_tool_snapshot_payload(entry.raw_input),
+            raw_output: compact_tool_snapshot_payload(entry.raw_output),
             ts: entry.ts,
         },
         AcpTimelineMessageKind::Assistant => AcpTimelineItemRecord::Assistant {

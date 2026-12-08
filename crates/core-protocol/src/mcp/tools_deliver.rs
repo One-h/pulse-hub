@@ -11,11 +11,25 @@ use serde_json::{json, Map, Value};
 use widget_pkg::{
     build_artifact_live_logic_js, build_artifact_static_logic_js, build_graph_widget_state,
     contains_control_chars, validate_artifact_source_url, ArtifactLiveProposal, ArtifactLiveStatus,
-    CanvasLayoutItem, RendererKind, WidgetArtifactKind, WidgetArtifactMeta, WidgetManifest,
-    WidgetPackage, WidgetPermissions, WidgetSize, DEFAULT_GRAPH_BRANCH_ID,
+    CanvasLayoutItem, RendererKind, ResolvedLocale, WidgetArtifactKind, WidgetArtifactMeta,
+    WidgetManifest, WidgetPackage, WidgetPermissions, WidgetSize, DEFAULT_GRAPH_BRANCH_ID,
 };
 
 pub(super) const ARTIFACT_WIDGET_ID_PREFIX: &str = "com.pulsehub.artifact.";
+
+/// Build a localized, concise final-reply nudge returned by `canvas_deliver` so agents keep
+/// full content on the delivered canvas card and write only an executive brief in chat.
+pub fn build_canvas_deliver_reply_hint(title: &str, locale: ResolvedLocale) -> String {
+    let clean_title = title.trim();
+    match locale {
+        ResolvedLocale::ZhCn => format!(
+            "产物卡「{clean_title}」已在画布完整呈现；最终对话回复保持极简导读（1–3 句核心结论、指向此卡片，以及待确认事项或下一步）。"
+        ),
+        ResolvedLocale::EnUs => format!(
+            "Artifact rendered on canvas (\"{clean_title}\"); keep your final chat reply concise (1-3 sentence outcome, pointer to this card, and any decisions/next steps)."
+        ),
+    }
+}
 
 /// Canonical list of all 15 Rich Block types supported by SchemaCard (`src/components/schemaBlocks.ts`).
 pub(super) const RICH_BLOCK_TYPES: &[&str] = &[
@@ -513,7 +527,7 @@ impl McpServer {
     pub(super) fn canvas_deliver_tool_definition() -> Value {
         json!({
             "name": "canvas_deliver",
-            "description": "Deliver or update an independent artifact card (markdown, html, pr, rich, or graph) on a Pulse Hub canvas as a standard sandboxed Widget Package, linked to an optional sourceSessionId with automatic parent-adjacent placement and in-place version updates by artifactId. Optionally attach a liveProposal (local_command, http_poll, or push + optional controlled actions) which always lands in zero-permission pending_approval state until the user explicitly approves it on the desktop canvas. Write user-facing display fields (title, summary, group/node titles & summaries, chart/KPI labels, timeline notes) in the language explicitly requested by the user, or otherwise match the active app locale (see [Pulse Hub Context] or canvas_context.appLocale); keep code symbols, file paths, and commands verbatim.",
+            "description": "Deliver or update an independent artifact card (markdown, html, pr, rich, or graph) on a Pulse Hub canvas as a standard sandboxed Widget Package, linked to an optional sourceSessionId with automatic parent-adjacent placement and in-place version updates by artifactId. Optionally attach a liveProposal (local_command, http_poll, or push + optional controlled actions) which always lands in zero-permission pending_approval state until the user explicitly approves it on the desktop canvas. Use canvas_deliver to hold full reports, tables, charts, plans, PRs, and graphs, then keep the final chat reply to a concise brief (1-3 sentence outcome, card pointer, and decisions/next steps). Write user-facing display fields (title, summary, group/node titles & summaries, chart/KPI labels, timeline notes) in the language explicitly requested by the user, or otherwise match the active app locale (see [Pulse Hub Context] or canvas_context.appLocale); keep code symbols, file paths, and commands verbatim.",
             "inputSchema": {
                 "type": "object",
                 "required": ["artifactId", "kind", "title", "content"],
@@ -1163,10 +1177,14 @@ impl McpServer {
             "delivered canvas artifact card via MCP"
         );
 
+        let app_locale = store.load_desktop_settings()?.locale.resolve();
+        let reply_hint = build_canvas_deliver_reply_hint(title, app_locale);
+
         Ok(json!({
             "ok": true,
             "widgetId": widget_id,
             "artifactId": raw_artifact_id,
+            "title": title,
             "kind": kind.as_str(),
             "version": next_version,
             "canvasId": target_canvas.id,
@@ -1174,6 +1192,7 @@ impl McpServer {
             "liveStatus": artifact_meta.live_status.as_str(),
             "hasLiveProposal": has_live_proposal,
             "permissionReset": permission_reset,
+            "replyHint": reply_hint,
             "layout": {
                 "canvasId": layout_item.canvas_id,
                 "widgetId": layout_item.widget_id,

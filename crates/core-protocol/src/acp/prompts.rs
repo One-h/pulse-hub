@@ -77,7 +77,7 @@ pub fn build_auto_deliver_artifacts_guidance_for_locale(
     match locale {
         ResolvedLocale::ZhCn => format!(
             "自动交付画布产物：已开启（sourceSessionId: \"{sid}\"，调用 canvas_deliver 时传入）\n\
-             按任务类型选择最清晰的画布卡片：\n\
+             职责分工：长篇报告、多维表格、对比数据、图表、方案明细、PR 详情与排查图谱直接交付至画布卡片完整呈现；交付后对话回复保持极简导读（1–3 句核心结论、指向卡片标题、待决策事项或下一步）：\n\
              - 线性任务/发布/测试 -> kind: \"rich\"（timeline + progress + checklist/status_grid）。\n\
              - 排障/根因分析/探索 -> kind: \"graph\"（因果边、verified/rejected 分支、fileRef 与 evidence；通过 canvas_graph_patch 增量更新）。\n\
              - 性能/CI 基准对比 -> kind: \"rich\"（kpi + bar_chart + table/sparkline）或 kind: \"html\" 图表。\n\
@@ -90,16 +90,16 @@ pub fn build_auto_deliver_artifacts_guidance_for_locale(
         ),
         ResolvedLocale::EnUs => format!(
             "Auto-Deliver Canvas Artifacts: ENABLED (sourceSessionId: \"{sid}\"; pass to canvas_deliver)\n\
-             Route each task to its clearest canvas card:\n\
-             - Linear tasks/releases/QA -> kind: \"rich\" (timeline + progress + checklist/status_grid).\n\
-             - Bug triage/root-cause -> kind: \"graph\" (causal edges, verified/rejected branches, fileRef & evidence; canvas_graph_patch).\n\
-             - Perf/CI benchmarks -> kind: \"rich\" (kpi + bar_chart + table/sparkline) or kind: \"html\" chart.\n\
-             - UI changes/visual QA -> kind: \"rich\" (media_compare slider/gallery) or kind: \"html\" prototype.\n\
-             - Architecture/data flow -> kind: \"graph\" (subsystem groups & decided nodes) or kind: \"html\" diagram.\n\
-             - Code delivery/PR review -> kind: \"pr\" (branch, CI, diff stats, checklist).\n\
-             - Multi-angle report -> kind: \"rich\" (tabs with KPI/table) or kind: \"markdown\" when prose fits.\n\
-             - Quick Q&A/lookup -> reply directly in text.\n\
-             Language (en-US): use en-US for user-facing titles, group/node text, chart/KPI labels & timeline notes unless the user asks otherwise; keep code symbols, paths, branch names & commands verbatim."
+             Canvas holds full reports, tables, charts, plans, PRs & graphs; after delivering, keep chat replies to a 1-3 sentence brief (outcome, card title, decisions/next steps):\n\
+             - Linear/release/QA -> kind: \"rich\" (timeline + progress + checklist/status_grid)\n\
+             - Triage/root-cause -> kind: \"graph\" (verified/rejected, fileRef & evidence; canvas_graph_patch)\n\
+             - Perf/CI compare -> kind: \"rich\" (kpi + bar_chart + table/sparkline) or kind: \"html\" chart\n\
+             - UI/visual QA -> kind: \"rich\" (media_compare slider/gallery) or kind: \"html\" prototype\n\
+             - Architecture/flow -> kind: \"graph\" (groups & decided nodes) or kind: \"html\" diagram\n\
+             - Code/PR review -> kind: \"pr\" (branch, CI, diff stats, checklist)\n\
+             - Multi-angle report -> kind: \"rich\" (tabs + KPI/table) or kind: \"markdown\" prose\n\
+             - Quick Q&A -> reply directly in text\n\
+             Language (en-US): write user-facing titles, labels & notes in en-US unless asked otherwise; keep code, paths & commands verbatim."
         ),
     }
 }

@@ -29,6 +29,7 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
     sessionCascade,
     minimap,
     locateWidget,
+    timelineArtifactLocate,
     overlays,
     activeCanvasDisplayName,
   } = useAppWorkspace();
@@ -312,6 +313,8 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
         onToggleAcpAutoDeliverArtifacts={handleToggleAcpAutoDeliverArtifacts}
         onRunAcpQueuedPrompt={handleRunAcpQueuedPrompt}
         onRemoveAcpQueuedPrompt={acpSessions.removeQueuedPrompt}
+        resolveTimelineArtifact={timelineArtifactLocate.resolveArtifact}
+        onLocateTimelineArtifact={timelineArtifactLocate.handleLocateTimelineArtifact}
         onRequestUnhide={desktop.markWindowVisibleFromFrontend}
       />
 

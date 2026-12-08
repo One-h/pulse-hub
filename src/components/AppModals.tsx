@@ -36,6 +36,7 @@ export const AppModals: React.FC = React.memo(function AppModals() {
     confirmDialog,
     sessionCascade,
     commandPalette,
+    timelineArtifactLocate,
     overlays,
     activeCanvasDisplayName,
   } = useAppWorkspace();
@@ -207,6 +208,8 @@ export const AppModals: React.FC = React.memo(function AppModals() {
         onRunQueuedPrompt={(sid, idx) => void acpSessions.runQueuedPrompt(sid, idx)}
         onRemoveQueuedPrompt={acpSessions.removeQueuedPrompt}
         onLoadEarlierHistory={(sid) => void acpSessions.loadEarlierHistory(sid)}
+        resolveTimelineArtifact={timelineArtifactLocate.resolveArtifact}
+        onLocateTimelineArtifact={timelineArtifactLocate.handleLocateTimelineArtifact}
       />
 
       <HitlTray
@@ -269,6 +272,8 @@ export const AppModals: React.FC = React.memo(function AppModals() {
         onRunQueuedPrompt={acpSessions.runQueuedPrompt}
         onRemoveQueuedPrompt={acpSessions.removeQueuedPrompt}
         onLoadEarlierHistory={(sid) => void acpSessions.loadEarlierHistory(sid)}
+        resolveTimelineArtifact={timelineArtifactLocate.resolveArtifact}
+        onLocateTimelineArtifact={timelineArtifactLocate.handleLocateTimelineArtifact}
         onResetSession={acpSessions.resetSession}
         onOpenSettings={() => onOpenSettingsAt('agent')}
         onClose={() => {

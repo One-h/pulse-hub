@@ -21,6 +21,10 @@ import {
   formatParentLineageBadgeCopy,
   type ParentCardResolution,
 } from '../canvas-runtime/acpLineage';
+import type {
+  ResolvedTimelineArtifact,
+  ResolveTimelineArtifactFn,
+} from '../canvas-runtime/acpTimelineArtifactLink';
 import {
   computeAcpCardRenderedBox,
   WIDGET_FRAME_BORDER_PX,
@@ -86,6 +90,8 @@ export interface AcpSessionCardProps {
   onToggleAutoDeliverArtifacts?: (sessionId: string, enabled: boolean) => void | Promise<void>;
   onRunQueuedPrompt?: (sessionId: string, index: number) => void | Promise<void>;
   onRemoveQueuedPrompt: (sessionId: string, index: number) => void;
+  resolveTimelineArtifact?: ResolveTimelineArtifactFn;
+  onLocateTimelineArtifact?: (resolved: ResolvedTimelineArtifact) => void | Promise<void>;
   onTogglePin?: (sessionId: string) => void;
   pinActive?: boolean;
   edgePromotedFromPinned?: boolean;
@@ -145,6 +151,8 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = React.memo(function
   onToggleAutoDeliverArtifacts,
   onRunQueuedPrompt,
   onRemoveQueuedPrompt,
+  resolveTimelineArtifact,
+  onLocateTimelineArtifact,
   onTogglePin,
   pinActive,
   edgePromotedFromPinned = false,
@@ -432,6 +440,8 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = React.memo(function
           onRespondPermission={onRespondPermission}
           onRunQueuedPrompt={onRunQueuedPrompt}
           onRemoveQueuedPrompt={onRemoveQueuedPrompt}
+          resolveTimelineArtifact={resolveTimelineArtifact}
+          onLocateTimelineArtifact={onLocateTimelineArtifact}
         />
       </div>
 

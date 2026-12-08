@@ -83,6 +83,8 @@ export type AcpTimelineSnapshotItem =
       status: string;
       toolKind?: string | null;
       detail?: string | null;
+      rawInput?: unknown;
+      rawOutput?: unknown;
       ts: number;
     }
   | { id: string; kind: 'assistant'; text: string; ts: number }

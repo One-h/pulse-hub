@@ -3,6 +3,7 @@ import { loadPreviewCanvases } from '../canvas-runtime/browserPreview';
 import type { SettingsTab } from '../components/SettingsModal';
 import type { EdgeDirection, LocalePreference } from '../generated/protocol';
 import { useAcpFocusNavigation } from '../hooks/acp/useAcpFocusNavigation';
+import { useTimelineArtifactLocate } from '../hooks/acp/useTimelineArtifactLocate';
 import { useAcpSessions } from '../hooks/useAcpSessions';
 import { useAgentSession } from '../hooks/useAgentSession';
 import { useAppKeyboardShortcuts } from '../hooks/useAppKeyboardShortcuts';
@@ -63,6 +64,7 @@ export interface AppWorkspaceValue {
   commandPalette: ReturnType<typeof useCommandPalette>;
   minimap: ReturnType<typeof useCanvasMinimap>;
   locateWidget: ReturnType<typeof useOffscreenArtifactLocate>['locateArtifact'];
+  timelineArtifactLocate: ReturnType<typeof useTimelineArtifactLocate>;
   overlays: AppShellOverlaysState;
   activeCanvasDisplayName: string;
   handleChangeLocalePreference: (locale: LocalePreference) => void;
@@ -244,6 +246,20 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
     activeToastReplaceKey: toast?.replaceKey ?? null,
     onSwitchCanvas: canvas.handleSwitchCanvas,
     onCenterOnBox: canvas.handleCenterOnBox,
+    showToast,
+  });
+
+  const timelineArtifactLocate = useTimelineArtifactLocate({
+    bundles: canvas.bundles,
+    bundlesRef: canvas.bundlesRef,
+    canvases: canvas.canvases,
+    canvasesRef: canvas.canvasesRef,
+    activeCanvasId: desktop.activeCanvasId,
+    previewLayoutsByCanvasRef: canvas.previewLayoutsByCanvasRef,
+    resolvedLocale: desktop.resolvedLocale,
+    focusSessionId: acpSessions.focusSessionId,
+    setFocusSessionId: acpSessions.setFocusSessionId,
+    locateWidget: artifactLocate.locateArtifact,
     showToast,
   });
 
@@ -471,6 +487,7 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
       commandPalette,
       minimap,
       locateWidget: artifactLocate.locateArtifact,
+      timelineArtifactLocate,
       overlays,
       activeCanvasDisplayName,
       handleChangeLocalePreference,
@@ -495,6 +512,7 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
       notifications,
       overlays,
       sessionCascade,
+      timelineArtifactLocate,
       updater,
     ],
   );
