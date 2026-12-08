@@ -192,98 +192,45 @@ impl McpServer {
         vec![
             json!({
                 "name": "rule_list",
-                "description": "List all notification and event-routing rules along with global mute and auto-routing pause state (notificationsMuted, autoRoutingPaused, settings). Supports optional filtering by topic pattern or ACP targetSessionId.",
+                "description": "List notification and event-routing rules with global mute/auto-routing state.",
                 "inputSchema": {
                     "type": "object",
                     "properties": {
-                        "topic": {
-                            "type": "string",
-                            "description": "Optional topic or wildcard pattern filter (matches exact rule topic or overlapping wildcard pattern)"
-                        },
-                        "targetSessionId": {
-                            "type": "string",
-                            "description": "Optional ACP targetSessionId filter for rules configured with actions.routeToAcpSession"
-                        }
+                        "topic": { "type": "string" },
+                        "targetSessionId": { "type": "string" }
                     }
                 }
             }),
             json!({
                 "name": "rule_upsert",
-                "description": "Create or update a deterministic Event Bus notification/routing rule by optional id. Validates topic, matchMode, conditions, forSec, cooldownSec, dedupKeyTemplate, dedupTtlSec, and actions (osNotification, highlightWidgetId, summonEdge, routeToAcpSession), writes to SQLite, immediately hot-reloads the in-memory NotificationRuleEngine without restart, and broadcasts hub.notification.rules.updated for real-time Settings UI sync. Global autoRoutingPaused cannot be bypassed.",
+                "description": "Create or update an Event Bus notification/routing rule and hot-reload the rule engine.",
                 "inputSchema": {
                     "type": "object",
                     "required": ["name", "topic"],
                     "properties": {
-                        "id": {
-                            "type": "string",
-                            "description": "Optional rule ID; omit or leave empty to create a new rule with a generated ID, or specify an existing ID to update it"
-                        },
-                        "name": {
-                            "type": "string",
-                            "description": "Display name of the rule"
-                        },
-                        "enabled": {
-                            "type": "boolean",
-                            "default": true,
-                            "description": "Whether the rule is enabled (defaults to true)"
-                        },
-                        "topic": {
-                            "type": "string",
-                            "description": "Target Event Bus topic or wildcard pattern (e.g. 'system.pulse', 'alerts.*')"
-                        },
-                        "matchMode": {
-                            "type": "string",
-                            "enum": ["all", "any"],
-                            "default": "all",
-                            "description": "Logical condition aggregation mode ('all' for AND, 'any' for OR)"
-                        },
+                        "id": { "type": "string" },
+                        "name": { "type": "string" },
+                        "enabled": { "type": "boolean", "default": true },
+                        "topic": { "type": "string" },
+                        "matchMode": { "type": "string", "enum": ["all", "any"], "default": "all" },
                         "conditions": {
                             "type": "array",
-                            "description": "List of deterministic payload field conditions",
                             "items": {
                                 "type": "object",
                                 "required": ["path", "op"],
                                 "properties": {
-                                    "path": {
-                                        "type": "string",
-                                        "description": "JSON payload dot/bracket path (e.g. 'cpuPercent', 'engines[0].status', '$.meta.owner') or '$topic'/'$source'/'$ts'"
-                                    },
-                                    "op": {
-                                        "type": "string",
-                                        "enum": ["eq", "neq", "gt", "gte", "lt", "lte", "contains", "exists"],
-                                        "description": "Condition comparison operator"
-                                    },
-                                    "value": {
-                                        "description": "Comparison operand (finite number for gt/gte/lt/lte, comparison JSON value for eq/neq/contains, optional boolean for exists)"
-                                    }
+                                    "path": { "type": "string" },
+                                    "op": { "type": "string", "enum": ["eq", "neq", "gt", "gte", "lt", "lte", "contains", "exists"] },
+                                    "value": {}
                                 }
                             }
                         },
-                        "forSec": {
-                            "type": "integer",
-                            "minimum": 0,
-                            "default": 0,
-                            "description": "Seconds conditions must remain continuously satisfied before triggering (0 = immediate)"
-                        },
-                        "cooldownSec": {
-                            "type": "integer",
-                            "minimum": 0,
-                            "default": 300,
-                            "description": "Minimum cooldown seconds between repeated triggers of this rule"
-                        },
-                        "dedupKeyTemplate": {
-                            "type": "string",
-                            "description": "Optional SQLite-persisted deduplication key template (e.g. '{{item.id}}' or '{{topic}}-{{status}}')"
-                        },
-                        "dedupTtlSec": {
-                            "type": "integer",
-                            "minimum": 0,
-                            "default": 0,
-                            "description": "Deduplication TTL in seconds when dedupKeyTemplate is set (0 = dedup disabled)"
-                        },
+                        "forSec": { "type": "integer", "minimum": 0, "default": 0 },
+                        "cooldownSec": { "type": "integer", "minimum": 0, "default": 300 },
+                        "dedupKeyTemplate": { "type": "string" },
+                        "dedupTtlSec": { "type": "integer", "minimum": 0, "default": 0 },
                         "actions": {
                             "type": "object",
-                            "description": "Actions triggered when the rule matches",
                             "properties": {
                                 "osNotification": {
                                     "type": "object",
@@ -293,47 +240,31 @@ impl McpServer {
                                         "body": { "type": "string" }
                                     }
                                 },
-                                "highlightWidgetId": {
-                                    "type": "string",
-                                    "description": "Optional canvas widget ID to highlight when triggered"
-                                },
-                                "summonEdge": {
-                                    "type": "string",
-                                    "enum": ["left", "right", "top", "bottom"],
-                                    "description": "Optional desktop edge drawer direction to summon"
-                                },
+                                "highlightWidgetId": { "type": "string" },
+                                "summonEdge": { "type": "string", "enum": ["left", "right", "top", "bottom"] },
                                 "routeToAcpSession": {
                                     "type": "object",
                                     "properties": {
                                         "enabled": { "type": "boolean", "default": false },
-                                        "targetSessionId": {
-                                            "type": "string",
-                                            "description": "Target ACP sessionId (required when enabled is true)"
-                                        },
-                                        "promptTemplate": {
-                                            "type": "string",
-                                            "description": "Prompt template rendered for the target ACP session (defaults to '[{{topic}}] {{payload}}')"
-                                        }
+                                        "targetSessionId": { "type": "string" },
+                                        "promptTemplate": { "type": "string" }
                                     }
                                 }
                             }
                         },
-                        "sourceWidgetId": {
-                            "type": "string",
-                            "description": "Optional source widget ID associated with this rule"
-                        }
+                        "sourceWidgetId": { "type": "string" }
                     }
                 }
             }),
             json!({
                 "name": "rule_delete",
-                "description": "Delete a notification/routing rule by id (requires confirmed=true), immediately hot-reloading the NotificationRuleEngine and broadcasting hub.notification.rules.updated.",
+                "description": "Delete a notification/routing rule by id (requires confirmed=true).",
                 "inputSchema": {
                     "type": "object",
                     "required": ["id", "confirmed"],
                     "properties": {
-                        "id": { "type": "string", "description": "ID of the rule to delete" },
-                        "confirmed": { "type": "boolean", "description": "Must be explicitly set to true to confirm deletion" }
+                        "id": { "type": "string" },
+                        "confirmed": { "type": "boolean" }
                     }
                 }
             }),

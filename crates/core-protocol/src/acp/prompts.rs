@@ -375,24 +375,34 @@ pub fn build_mcp_session_instructions(
     sections.join("\n\n")
 }
 
-/// Build concise, localized MCP `InitializeResult.instructions` for external direct MCP clients
-/// that do not supply an `X-Pulse-Hub-Session-Id` header.
-pub fn build_mcp_external_instructions(active_canvas_id: &str, locale: ResolvedLocale) -> String {
-    let aid = clean_single_line_coord(active_canvas_id, DEFAULT_CANVAS_ID);
+/// Build concise, session-agnostic MCP `InitializeResult.instructions` safe for shared-host
+/// multiplexing and external MCP clients (never embeds per-session `sessionId`, `canvasId`,
+/// `activeCanvasId`, or custom `systemPrompt`).
+pub fn build_mcp_generic_instructions(locale: ResolvedLocale) -> String {
     match locale {
         ResolvedLocale::ZhCn => format!(
-            "Pulse Hub MCP 工作台（activeCanvasId: {aid} | locale: zh-CN）\n\
+            "Pulse Hub MCP 工作台参考（locale: zh-CN）\n\
              常用工具：canvas_context 读取画布卡片状态，canvas_deliver / canvas_rich_patch / canvas_graph_patch 交付与增量更新产物卡，acp_list / acp_read / acp_spawn / acp_send 协作管理会话，ui_ask 发起人工确认。\n\
+             {}\n\
              {}",
-            build_mcp_locale_alignment_note(locale)
+            build_mcp_session_attribution_note(locale),
+            build_mcp_locale_alignment_note(locale),
         ),
         ResolvedLocale::EnUs => format!(
-            "Pulse Hub MCP Workspace (activeCanvasId: {aid} | locale: en-US)\n\
+            "Pulse Hub MCP Workspace Reference (locale: en-US)\n\
              Core tools: canvas_context to inspect canvas widgets, canvas_deliver / canvas_rich_patch / canvas_graph_patch to deliver and update artifact cards, acp_list / acp_read / acp_spawn / acp_send to coordinate sessions, and ui_ask for human-in-the-loop prompts.\n\
+             {}\n\
              {}",
-            build_mcp_locale_alignment_note(locale)
+            build_mcp_session_attribution_note(locale),
+            build_mcp_locale_alignment_note(locale),
         ),
     }
+}
+
+/// Build concise, localized MCP `InitializeResult.instructions` for external direct MCP clients
+/// that do not supply an `X-Pulse-Hub-Session-Id` header.
+pub fn build_mcp_external_instructions(_active_canvas_id: &str, locale: ResolvedLocale) -> String {
+    build_mcp_generic_instructions(locale)
 }
 
 /// Build a compact `[Pulse Hub Context]` prefix used on Turn 1 when the engine has already
