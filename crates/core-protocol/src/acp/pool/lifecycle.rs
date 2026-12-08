@@ -80,6 +80,7 @@ impl AcpSessionPool {
                 permission_mode: Some(perm_mode),
             },
         );
+        session.set_mcp_delivered_instructions(None);
         let existing_remote = session.current_remote_session_id();
         let tl_snapshot = session.timeline_snapshot();
         let has_timeline = tl_snapshot.len() > 1
@@ -87,12 +88,13 @@ impl AcpSessionPool {
                 .iter()
                 .any(|item| !matches!(item, AcpTimelineItem::User { .. }));
         let mut used_load = false;
+        let pulse_sid = Some(session.session_id.as_str());
         let snap = if let Some(ref rid) = existing_remote {
             let mut restored: Option<crate::acp::AcpSessionCapabilitiesSnapshot> = None;
             if client.supports_load_session() {
                 client.set_suppress_replay_updates(has_timeline);
                 let loaded = client
-                    .load_session(rid, &cwd, &self.mcp_url, &self.mcp_token)
+                    .load_session_for_session(rid, &cwd, &self.mcp_url, &self.mcp_token, pulse_sid)
                     .await;
                 client.set_suppress_replay_updates(false);
                 match loaded {
@@ -113,7 +115,13 @@ impl AcpSessionPool {
             if restored.is_none() && client.supports_resume_session() {
                 client.set_suppress_replay_updates(has_timeline);
                 let resumed = client
-                    .resume_session(rid, &cwd, &self.mcp_url, &self.mcp_token)
+                    .resume_session_for_session(
+                        rid,
+                        &cwd,
+                        &self.mcp_url,
+                        &self.mcp_token,
+                        pulse_sid,
+                    )
                     .await;
                 client.set_suppress_replay_updates(false);
                 match resumed {
@@ -135,13 +143,23 @@ impl AcpSessionPool {
                 Some(s) => s,
                 None => {
                     client
-                        .start_session_with_snapshot(&cwd, &self.mcp_url, &self.mcp_token)
+                        .start_session_with_snapshot_for_session(
+                            &cwd,
+                            &self.mcp_url,
+                            &self.mcp_token,
+                            pulse_sid,
+                        )
                         .await?
                 }
             }
         } else {
             client
-                .start_session_with_snapshot(&cwd, &self.mcp_url, &self.mcp_token)
+                .start_session_with_snapshot_for_session(
+                    &cwd,
+                    &self.mcp_url,
+                    &self.mcp_token,
+                    pulse_sid,
+                )
                 .await?
         };
 

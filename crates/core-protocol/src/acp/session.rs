@@ -47,6 +47,31 @@ impl Drop for AcpSessionClient {
 impl AcpSessionClient {
     /// Build the standard ACP `session/new` JSON-RPC payload with injected local MCP server.
     pub fn build_session_new_params(cwd: &str, mcp_url: &str, mcp_token: &str) -> Value {
+        Self::build_session_new_params_for_session(cwd, mcp_url, mcp_token, None)
+    }
+
+    /// Build the ACP `session/new` JSON-RPC payload with injected local MCP server and optional
+    /// `X-Pulse-Hub-Session-Id` caller attribution header (compatible with both dedicated and
+    /// shared-host multiplexed ACP sessions).
+    pub fn build_session_new_params_for_session(
+        cwd: &str,
+        mcp_url: &str,
+        mcp_token: &str,
+        pulse_session_id: Option<&str>,
+    ) -> Value {
+        let mut headers = vec![json!({
+            "name": "Authorization",
+            "value": format!("Bearer {mcp_token}")
+        })];
+        if let Some(sid) = pulse_session_id
+            .map(str::trim)
+            .filter(|s| !s.is_empty() && s.len() <= 128 && !widget_pkg::contains_control_chars(s))
+        {
+            headers.push(json!({
+                "name": crate::mcp::MCP_SESSION_ID_HEADER,
+                "value": sid
+            }));
+        }
         json!({
             "cwd": cwd,
             "mcpServers": [
@@ -54,12 +79,27 @@ impl AcpSessionClient {
                     "name": "pulse-hub",
                     "type": "http",
                     "url": mcp_url,
-                    "headers": [
-                        { "name": "Authorization", "value": format!("Bearer {mcp_token}") }
-                    ]
+                    "headers": headers
                 }
             ]
         })
+    }
+
+    /// Build the ACP `session/load` (or `session/resume`) JSON-RPC payload carrying the remote
+    /// `sessionId`, local MCP server config, and optional `X-Pulse-Hub-Session-Id` header.
+    pub fn build_session_load_params(
+        remote_session_id: &str,
+        cwd: &str,
+        mcp_url: &str,
+        mcp_token: &str,
+        pulse_session_id: Option<&str>,
+    ) -> Value {
+        let mut params =
+            Self::build_session_new_params_for_session(cwd, mcp_url, mcp_token, pulse_session_id);
+        if let Some(obj) = params.as_object_mut() {
+            obj.insert("sessionId".into(), json!(remote_session_id));
+        }
+        params
     }
 
     /// Attach a new isolated session handle to an existing (typically shared) `AcpEngineHost`.
@@ -170,8 +210,20 @@ impl AcpSessionClient {
         mcp_url: &str,
         mcp_token: &str,
     ) -> Result<AcpSessionCapabilitiesSnapshot, AcpError> {
+        self.start_session_with_snapshot_for_session(cwd, mcp_url, mcp_token, None)
+            .await
+    }
+
+    pub async fn start_session_with_snapshot_for_session(
+        &self,
+        cwd: &str,
+        mcp_url: &str,
+        mcp_token: &str,
+        pulse_session_id: Option<&str>,
+    ) -> Result<AcpSessionCapabilitiesSnapshot, AcpError> {
         self.clear_existing_binding();
-        let params = Self::build_session_new_params(cwd, mcp_url, mcp_token);
+        let params =
+            Self::build_session_new_params_for_session(cwd, mcp_url, mcp_token, pulse_session_id);
         let result = self
             .host
             .call_and_register_session("session/new", params, self.route.clone(), None)
@@ -213,15 +265,30 @@ impl AcpSessionClient {
         mcp_url: &str,
         mcp_token: &str,
     ) -> Result<AcpSessionCapabilitiesSnapshot, AcpError> {
+        self.load_session_for_session(remote_session_id, cwd, mcp_url, mcp_token, None)
+            .await
+    }
+
+    pub async fn load_session_for_session(
+        &self,
+        remote_session_id: &str,
+        cwd: &str,
+        mcp_url: &str,
+        mcp_token: &str,
+        pulse_session_id: Option<&str>,
+    ) -> Result<AcpSessionCapabilitiesSnapshot, AcpError> {
         self.clear_existing_binding();
         // Pre-register route so replay `session/update` notifications emitted during `session/load`
         // are captured and suppressed when `suppress_replay_updates` is active.
         self.host
             .pre_register_route(remote_session_id, self.route.clone());
-        let mut params = Self::build_session_new_params(cwd, mcp_url, mcp_token);
-        if let Some(obj) = params.as_object_mut() {
-            obj.insert("sessionId".into(), json!(remote_session_id));
-        }
+        let params = Self::build_session_load_params(
+            remote_session_id,
+            cwd,
+            mcp_url,
+            mcp_token,
+            pulse_session_id,
+        );
         let result = match self
             .host
             .call_and_register_session(
@@ -256,13 +323,28 @@ impl AcpSessionClient {
         mcp_url: &str,
         mcp_token: &str,
     ) -> Result<AcpSessionCapabilitiesSnapshot, AcpError> {
+        self.resume_session_for_session(remote_session_id, cwd, mcp_url, mcp_token, None)
+            .await
+    }
+
+    pub async fn resume_session_for_session(
+        &self,
+        remote_session_id: &str,
+        cwd: &str,
+        mcp_url: &str,
+        mcp_token: &str,
+        pulse_session_id: Option<&str>,
+    ) -> Result<AcpSessionCapabilitiesSnapshot, AcpError> {
         self.clear_existing_binding();
         self.host
             .pre_register_route(remote_session_id, self.route.clone());
-        let mut params = Self::build_session_new_params(cwd, mcp_url, mcp_token);
-        if let Some(obj) = params.as_object_mut() {
-            obj.insert("sessionId".into(), json!(remote_session_id));
-        }
+        let params = Self::build_session_load_params(
+            remote_session_id,
+            cwd,
+            mcp_url,
+            mcp_token,
+            pulse_session_id,
+        );
         let result = match self
             .host
             .call_and_register_session(

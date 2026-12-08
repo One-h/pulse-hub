@@ -1,5 +1,5 @@
 use super::tools_graph::{graph_content_object_schema, graph_enum_hint, parse_initial_graph_ops};
-use super::{McpError, McpServer};
+use super::{McpError, McpServer, ResolvedCallerSession};
 use crate::acp::ACP_DRAWER_SESSION_ID;
 use crate::layout::{
     compute_acp_card_rendered_box, compute_rendered_box, compute_rendered_layout_entry,
@@ -979,7 +979,11 @@ impl McpServer {
         })
     }
 
-    pub(super) fn tool_canvas_deliver(&self, args: Value) -> Result<Value, McpError> {
+    pub(super) fn tool_canvas_deliver(
+        &self,
+        args: Value,
+        caller: Option<&ResolvedCallerSession>,
+    ) -> Result<Value, McpError> {
         let raw_artifact_id = args
             .get("artifactId")
             .and_then(Value::as_str)
@@ -1064,17 +1068,27 @@ impl McpServer {
             .and_then(|pkg| pkg.manifest.artifact.as_ref())
             .map_or(1, |meta| meta.version.saturating_add(1));
 
-        let source_session_id = explicit_source_session_id.or_else(|| {
-            existing_widget
-                .as_ref()
-                .and_then(|pkg| pkg.manifest.artifact.as_ref())
-                .and_then(|meta| meta.source_session_id.clone())
-        });
+        let source_session_id = explicit_source_session_id
+            .or_else(|| {
+                existing_widget
+                    .as_ref()
+                    .and_then(|pkg| pkg.manifest.artifact.as_ref())
+                    .and_then(|meta| meta.source_session_id.clone())
+            })
+            .or_else(|| caller.map(|c| c.session_id.clone()));
 
         let target_canvas = if let Some(ref cid) = explicit_canvas_id {
             self.resolve_target_canvas(Some(cid))?
         } else if let Some(ref sid) = source_session_id {
-            if let Some(session_rec) = store.get_acp_session(sid)? {
+            if sid == ACP_DRAWER_SESSION_ID {
+                self.resolve_target_canvas(None)?
+            } else if let Some(live) = self.bus.acp_state().get_live_session(sid) {
+                if let Some(session_canvas) = store.get_canvas(&live.canvas_id)? {
+                    session_canvas
+                } else {
+                    self.resolve_target_canvas(None)?
+                }
+            } else if let Some(session_rec) = store.get_acp_session(sid)? {
                 if let Some(session_canvas) = store.get_canvas(&session_rec.canvas_id)? {
                     session_canvas
                 } else {
@@ -1441,7 +1455,10 @@ impl McpServer {
 
         let final_state = if let Some(initial_ops) = pending_graph_ops {
             let actor = match source_session_id.as_deref() {
-                Some(sid) => store.get_acp_session(sid)?.map(|rec| rec.title),
+                Some(sid) => store
+                    .get_acp_session(sid)?
+                    .map(|rec| rec.title)
+                    .or_else(|| self.bus.acp_state().get_live_session(sid).map(|m| m.title)),
                 None => None,
             };
             store.ensure_graph_branch(
@@ -1546,6 +1563,7 @@ impl McpServer {
             "title": title,
             "kind": kind.as_str(),
             "version": next_version,
+            "sourceSessionId": source_session_id,
             "canvasId": target_canvas.id,
             "updated": updated,
             "liveStatus": artifact_meta.live_status.as_str(),

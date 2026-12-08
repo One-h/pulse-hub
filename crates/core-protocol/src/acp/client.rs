@@ -26,6 +26,40 @@ impl AcpClient {
         AcpSessionClient::build_session_new_params(cwd, mcp_url, mcp_token)
     }
 
+    /// Build the ACP `session/new` JSON-RPC payload with injected local MCP server and optional
+    /// `X-Pulse-Hub-Session-Id` caller attribution header.
+    pub fn build_session_new_params_for_session(
+        cwd: &str,
+        mcp_url: &str,
+        mcp_token: &str,
+        pulse_session_id: Option<&str>,
+    ) -> Value {
+        AcpSessionClient::build_session_new_params_for_session(
+            cwd,
+            mcp_url,
+            mcp_token,
+            pulse_session_id,
+        )
+    }
+
+    /// Build the ACP `session/load` (or `session/resume`) JSON-RPC payload carrying the remote
+    /// `sessionId`, local MCP server config, and optional `X-Pulse-Hub-Session-Id` header.
+    pub fn build_session_load_params(
+        remote_session_id: &str,
+        cwd: &str,
+        mcp_url: &str,
+        mcp_token: &str,
+        pulse_session_id: Option<&str>,
+    ) -> Value {
+        AcpSessionClient::build_session_load_params(
+            remote_session_id,
+            cwd,
+            mcp_url,
+            mcp_token,
+            pulse_session_id,
+        )
+    }
+
     pub fn subscribe(&self) -> broadcast::Receiver<AcpEvent> {
         self.session.subscribe()
     }
@@ -81,6 +115,18 @@ impl AcpClient {
             .await
     }
 
+    pub async fn start_session_with_snapshot_for_session(
+        &mut self,
+        cwd: &str,
+        mcp_url: &str,
+        mcp_token: &str,
+        pulse_session_id: Option<&str>,
+    ) -> Result<AcpSessionCapabilitiesSnapshot, AcpError> {
+        self.session
+            .start_session_with_snapshot_for_session(cwd, mcp_url, mcp_token, pulse_session_id)
+            .await
+    }
+
     pub async fn start_session(
         &mut self,
         cwd: &str,
@@ -102,6 +148,19 @@ impl AcpClient {
             .await
     }
 
+    pub async fn load_session_for_session(
+        &mut self,
+        remote_session_id: &str,
+        cwd: &str,
+        mcp_url: &str,
+        mcp_token: &str,
+        pulse_session_id: Option<&str>,
+    ) -> Result<AcpSessionCapabilitiesSnapshot, AcpError> {
+        self.session
+            .load_session_for_session(remote_session_id, cwd, mcp_url, mcp_token, pulse_session_id)
+            .await
+    }
+
     pub async fn resume_session(
         &mut self,
         remote_session_id: &str,
@@ -111,6 +170,25 @@ impl AcpClient {
     ) -> Result<AcpSessionCapabilitiesSnapshot, AcpError> {
         self.session
             .resume_session(remote_session_id, cwd, mcp_url, mcp_token)
+            .await
+    }
+
+    pub async fn resume_session_for_session(
+        &mut self,
+        remote_session_id: &str,
+        cwd: &str,
+        mcp_url: &str,
+        mcp_token: &str,
+        pulse_session_id: Option<&str>,
+    ) -> Result<AcpSessionCapabilitiesSnapshot, AcpError> {
+        self.session
+            .resume_session_for_session(
+                remote_session_id,
+                cwd,
+                mcp_url,
+                mcp_token,
+                pulse_session_id,
+            )
             .await
     }
 

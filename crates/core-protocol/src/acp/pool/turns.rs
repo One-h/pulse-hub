@@ -1,8 +1,8 @@
 use super::super::prompts::{
-    build_acp_auto_deliver_delta_prompt_for_locale,
-    build_acp_context_prompt_with_options_for_locale,
-    build_acp_initial_wire_prompt_with_options_for_locale, build_acp_locale_change_notice,
-    build_acp_locale_delta_prompt, build_restored_context_prompt,
+    build_acp_context_delta_prompt_for_locale, build_acp_context_prompt_with_options_for_locale,
+    build_acp_initial_wire_prompt_with_options_for_locale,
+    build_compact_acp_context_prompt_for_locale, build_compact_acp_initial_wire_prompt_for_locale,
+    build_restored_context_prompt, AcpContextDeltaFlags,
 };
 use super::super::protocol::infer_turn_finished_status;
 use super::super::types::{
@@ -745,6 +745,7 @@ impl AcpSessionPool {
                 session.set_last_sent_canvas_id(None);
                 session.set_last_sent_auto_deliver_artifacts(None);
                 session.set_last_sent_locale(None);
+                session.set_mcp_delivered_instructions(None);
                 let now = EventBus::now_ms();
                 self.bus.acp_state().set_connected(
                     &session.session_id,
@@ -823,6 +824,16 @@ impl AcpSessionPool {
         let locale_changed_live = prev_sent_locale.is_some_and(|prev| prev != resolved_locale);
         session.set_last_sent_locale(Some(resolved_locale));
 
+        let delta_flags = AcpContextDeltaFlags {
+            canvas_changed: canvas_changed_live,
+            auto_deliver_changed: auto_deliver_changed_live,
+            locale_changed: locale_changed_live,
+        };
+        let mcp_delivered = session.snapshot_mcp_delivered_instructions();
+        let mcp_guidance_delivered = mcp_delivered.as_ref().is_some_and(|snap| {
+            snap.auto_deliver_artifacts == auto_deliver_artifacts && snap.locale == resolved_locale
+        });
+
         let clean_curr = strip_injected_acp_prompt_context(text);
         let prior_opt = if inject_resumed_history {
             let mut prior = session.timeline_snapshot();
@@ -845,37 +856,13 @@ impl AcpSessionPool {
                 Some(prior) => build_restored_context_prompt(&prior, text),
                 None => text.to_string(),
             };
-            if inject_prompt_context
-                || canvas_changed_live
-                || auto_deliver_changed_live
-                || locale_changed_live
-            {
-                let ctx_prefix = if inject_prompt_context {
-                    build_acp_context_prompt_with_options_for_locale(
+            if inject_prompt_context {
+                let ctx_prefix = if mcp_guidance_delivered {
+                    build_compact_acp_context_prompt_for_locale(
                         &canvas_id,
                         active_canvas_id.as_deref(),
                         &session.session_id,
                         auto_deliver_artifacts,
-                        resolved_locale,
-                    )
-                } else if auto_deliver_changed_live {
-                    let mut delta = build_acp_auto_deliver_delta_prompt_for_locale(
-                        &canvas_id,
-                        active_canvas_id.as_deref(),
-                        &session.session_id,
-                        auto_deliver_artifacts,
-                        resolved_locale,
-                    );
-                    if !auto_deliver_artifacts && locale_changed_live {
-                        delta.push('\n');
-                        delta.push_str(build_acp_locale_change_notice(resolved_locale));
-                    }
-                    delta
-                } else if locale_changed_live {
-                    build_acp_locale_delta_prompt(
-                        &canvas_id,
-                        active_canvas_id.as_deref(),
-                        &session.session_id,
                         resolved_locale,
                     )
                 } else {
@@ -883,68 +870,69 @@ impl AcpSessionPool {
                         &canvas_id,
                         active_canvas_id.as_deref(),
                         &session.session_id,
-                        false,
+                        auto_deliver_artifacts,
                         resolved_locale,
                     )
                 };
                 format!("{ctx_prefix}\n\n{body}")
+            } else if let Some(delta_prefix) = build_acp_context_delta_prompt_for_locale(
+                &canvas_id,
+                active_canvas_id.as_deref(),
+                &session.session_id,
+                auto_deliver_artifacts,
+                resolved_locale,
+                delta_flags,
+            ) {
+                format!("{delta_prefix}\n\n{body}")
             } else {
                 body
             }
         } else if inject_prompt_context {
             let system_prompt = session.snapshot_system_prompt();
-            build_acp_initial_wire_prompt_with_options_for_locale(
-                &canvas_id,
-                active_canvas_id.as_deref(),
-                &session.session_id,
-                system_prompt.as_deref(),
-                prior_opt.as_deref(),
-                &clean_curr,
-                auto_deliver_artifacts,
-                resolved_locale,
-            )
-        } else if auto_deliver_changed_live {
-            let mut ctx_prefix = build_acp_auto_deliver_delta_prompt_for_locale(
-                &canvas_id,
-                active_canvas_id.as_deref(),
-                &session.session_id,
-                auto_deliver_artifacts,
-                resolved_locale,
-            );
-            if !auto_deliver_artifacts && locale_changed_live {
-                ctx_prefix.push('\n');
-                ctx_prefix.push_str(build_acp_locale_change_notice(resolved_locale));
+            if mcp_guidance_delivered {
+                let system_prompt_fallback = if mcp_delivered
+                    .as_ref()
+                    .is_some_and(|snap| snap.system_prompt == system_prompt)
+                {
+                    None
+                } else {
+                    system_prompt.as_deref()
+                };
+                build_compact_acp_initial_wire_prompt_for_locale(
+                    &canvas_id,
+                    active_canvas_id.as_deref(),
+                    &session.session_id,
+                    system_prompt_fallback,
+                    prior_opt.as_deref(),
+                    &clean_curr,
+                    auto_deliver_artifacts,
+                    resolved_locale,
+                )
+            } else {
+                build_acp_initial_wire_prompt_with_options_for_locale(
+                    &canvas_id,
+                    active_canvas_id.as_deref(),
+                    &session.session_id,
+                    system_prompt.as_deref(),
+                    prior_opt.as_deref(),
+                    &clean_curr,
+                    auto_deliver_artifacts,
+                    resolved_locale,
+                )
             }
+        } else if let Some(delta_prefix) = build_acp_context_delta_prompt_for_locale(
+            &canvas_id,
+            active_canvas_id.as_deref(),
+            &session.session_id,
+            auto_deliver_artifacts,
+            resolved_locale,
+            delta_flags,
+        ) {
             let body = match prior_opt {
                 Some(prior) => build_restored_context_prompt(&prior, &clean_curr),
                 None => format!("User request: {clean_curr}"),
             };
-            format!("{ctx_prefix}\n\n{body}")
-        } else if locale_changed_live {
-            let ctx_prefix = build_acp_locale_delta_prompt(
-                &canvas_id,
-                active_canvas_id.as_deref(),
-                &session.session_id,
-                resolved_locale,
-            );
-            let body = match prior_opt {
-                Some(prior) => build_restored_context_prompt(&prior, &clean_curr),
-                None => format!("User request: {clean_curr}"),
-            };
-            format!("{ctx_prefix}\n\n{body}")
-        } else if canvas_changed_live {
-            let ctx_prefix = build_acp_context_prompt_with_options_for_locale(
-                &canvas_id,
-                active_canvas_id.as_deref(),
-                &session.session_id,
-                false,
-                resolved_locale,
-            );
-            let body = match prior_opt {
-                Some(prior) => build_restored_context_prompt(&prior, &clean_curr),
-                None => format!("User request: {clean_curr}"),
-            };
-            format!("{ctx_prefix}\n\n{body}")
+            format!("{delta_prefix}\n\n{body}")
         } else if let Some(prior) = prior_opt {
             build_restored_context_prompt(&prior, &clean_curr)
         } else {
@@ -993,6 +981,7 @@ impl AcpSessionPool {
                         session.set_last_sent_canvas_id(None);
                         session.set_last_sent_auto_deliver_artifacts(None);
                         session.set_last_sent_locale(None);
+                        session.set_mcp_delivered_instructions(None);
                         let now = EventBus::now_ms();
                         self.bus.acp_state().set_connected(
                             &session.session_id,

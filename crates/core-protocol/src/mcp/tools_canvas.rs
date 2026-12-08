@@ -1,4 +1,4 @@
-use super::{McpError, McpServer};
+use super::{McpError, McpServer, ResolvedCallerSession};
 use crate::layout::{
     compute_acp_card_chrome, compute_auto_layout_for_canvas, compute_rendered_layout_entry,
     AutoLayoutStrategy, RenderedBox, RenderedLayoutEntry,
@@ -288,7 +288,32 @@ impl McpServer {
         })
     }
 
-    pub(super) async fn tool_canvas_context(&self, args: Value) -> Result<Value, McpError> {
+    pub(super) fn resolve_target_canvas_for_caller(
+        &self,
+        requested_canvas_id: Option<&str>,
+        caller: Option<&ResolvedCallerSession>,
+    ) -> Result<CanvasInfo, McpError> {
+        if let Some(raw_id) = requested_canvas_id.map(str::trim).filter(|s| !s.is_empty()) {
+            return self.resolve_target_canvas(Some(raw_id));
+        }
+        if let Some(session) = caller {
+            if session.session_id != crate::acp::ACP_DRAWER_SESSION_ID {
+                let cid = session.canvas_id.trim();
+                if !cid.is_empty() {
+                    if let Some(canvas) = self.bus.store().get_canvas(cid)? {
+                        return Ok(canvas);
+                    }
+                }
+            }
+        }
+        self.resolve_target_canvas(None)
+    }
+
+    pub(super) async fn tool_canvas_context(
+        &self,
+        args: Value,
+        caller: Option<&ResolvedCallerSession>,
+    ) -> Result<Value, McpError> {
         let requested_canvas_id = args.get("canvasId").and_then(Value::as_str);
         let requested_widget_id = args
             .get("widgetId")
@@ -313,11 +338,13 @@ impl McpServer {
                     widget_id,
                     include_recent_events,
                     event_limit,
+                    caller,
                 )
                 .await;
         }
 
-        self.build_canvas_context_summary(requested_canvas_id).await
+        self.build_canvas_context_summary(requested_canvas_id, caller)
+            .await
     }
 
     fn prepare_sanitized_widget_snapshot(
@@ -399,8 +426,9 @@ impl McpServer {
     async fn build_canvas_context_summary(
         &self,
         requested_canvas_id: Option<&str>,
+        caller: Option<&ResolvedCallerSession>,
     ) -> Result<Value, McpError> {
-        let canvas = self.resolve_target_canvas(requested_canvas_id)?;
+        let canvas = self.resolve_target_canvas_for_caller(requested_canvas_id, caller)?;
         let store = self.bus.store();
         let app_locale = store.load_desktop_settings()?.locale.resolve().as_str();
         let layouts = store.list_layouts_for_canvas(&canvas.id)?;
@@ -514,6 +542,7 @@ impl McpServer {
         widget_id: &str,
         include_recent_events: bool,
         event_limit: usize,
+        caller: Option<&ResolvedCallerSession>,
     ) -> Result<Value, McpError> {
         let explicit_canvas = requested_canvas_id
             .map(str::trim)
@@ -535,7 +564,7 @@ impl McpServer {
 
         let canvas = match explicit_canvas {
             Some(c) => c,
-            None => self.resolve_canvas_for_widget(widget_id)?,
+            None => self.resolve_canvas_for_widget(widget_id, caller)?,
         };
 
         let app_locale = self
@@ -579,15 +608,29 @@ impl McpServer {
         Ok(Value::Object(out))
     }
 
-    fn resolve_canvas_for_widget(&self, widget_id: &str) -> Result<CanvasInfo, McpError> {
-        let active = self.resolve_target_canvas(None)?;
+    fn resolve_canvas_for_widget(
+        &self,
+        widget_id: &str,
+        caller: Option<&ResolvedCallerSession>,
+    ) -> Result<CanvasInfo, McpError> {
+        let preferred = self.resolve_target_canvas_for_caller(None, caller)?;
         let store = self.bus.store();
-        let active_layouts = store.list_layouts_for_canvas(&active.id)?;
-        if active_layouts
+        let preferred_layouts = store.list_layouts_for_canvas(&preferred.id)?;
+        if preferred_layouts
             .iter()
             .any(|item| item.widget_id == widget_id && item.visible)
         {
-            return Ok(active);
+            return Ok(preferred);
+        }
+        let active = self.resolve_target_canvas(None)?;
+        if active.id != preferred.id {
+            let active_layouts = store.list_layouts_for_canvas(&active.id)?;
+            if active_layouts
+                .iter()
+                .any(|item| item.widget_id == widget_id && item.visible)
+            {
+                return Ok(active);
+            }
         }
         let all_layouts = store.list_layouts()?;
         if let Some(found) = all_layouts
@@ -598,7 +641,7 @@ impl McpServer {
                 return Ok(canvas);
             }
         }
-        Ok(active)
+        Ok(preferred)
     }
 }
 

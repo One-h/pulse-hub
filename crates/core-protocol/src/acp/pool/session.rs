@@ -58,6 +58,14 @@ pub(super) struct QueuedRoutedPrompt {
     pub(super) source_label: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct McpDeliveredInstructionsSnapshot {
+    pub canvas_id: String,
+    pub auto_deliver_artifacts: bool,
+    pub locale: ResolvedLocale,
+    pub system_prompt: Option<String>,
+}
+
 pub(super) struct ManagedAcpSession {
     pub(super) session_id: String,
     pub(super) canvas_id: StdMutex<String>,
@@ -84,6 +92,7 @@ pub(super) struct ManagedAcpSession {
     pub(super) last_sent_canvas_id: StdMutex<Option<String>>,
     pub(super) last_sent_auto_deliver_artifacts: StdMutex<Option<bool>>,
     pub(super) last_sent_locale: StdMutex<Option<ResolvedLocale>>,
+    pub(super) mcp_delivered_instructions: StdMutex<Option<McpDeliveredInstructionsSnapshot>>,
     pub(super) needs_context_bootstrap: AtomicBool,
     pub(super) needs_prompt_context: AtomicBool,
     pub(super) status: StdMutex<AcpSessionStatus>,
@@ -201,6 +210,7 @@ impl ManagedAcpSession {
             last_sent_canvas_id: StdMutex::new(None),
             last_sent_auto_deliver_artifacts: StdMutex::new(None),
             last_sent_locale: StdMutex::new(None),
+            mcp_delivered_instructions: StdMutex::new(None),
             needs_context_bootstrap: AtomicBool::new(false),
             needs_prompt_context: AtomicBool::new(false),
             status: StdMutex::new(AcpSessionStatus::Idle),
@@ -338,6 +348,24 @@ impl ManagedAcpSession {
     pub(super) fn set_last_sent_locale(&self, locale: Option<ResolvedLocale>) {
         if let Ok(mut g) = self.last_sent_locale.lock() {
             *g = locale;
+        }
+    }
+
+    pub(super) fn snapshot_mcp_delivered_instructions(
+        &self,
+    ) -> Option<McpDeliveredInstructionsSnapshot> {
+        self.mcp_delivered_instructions
+            .lock()
+            .ok()
+            .and_then(|g| g.clone())
+    }
+
+    pub(super) fn set_mcp_delivered_instructions(
+        &self,
+        snapshot: Option<McpDeliveredInstructionsSnapshot>,
+    ) {
+        if let Ok(mut g) = self.mcp_delivered_instructions.lock() {
+            *g = snapshot;
         }
     }
 

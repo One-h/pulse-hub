@@ -5,6 +5,7 @@ mod session;
 mod turns;
 
 pub use self::auto_resume::{AUTO_RESUME_DISPATCH_KIND, MAX_AUTO_RESUME_ATTEMPTS};
+pub use self::session::McpDeliveredInstructionsSnapshot;
 
 use self::session::ManagedAcpSession;
 use super::host::AcpEngineHostPool;
@@ -558,6 +559,28 @@ impl AcpSessionPool {
         let sess = self.sessions.lock().await.get(session_id).cloned()?;
         let connected = sess.is_connected().await;
         Some(sess.to_status_info(connected, &self.mcp_url))
+    }
+
+    pub async fn session_system_prompt(&self, session_id: &str) -> Option<String> {
+        let sess = self.sessions.lock().await.get(session_id).cloned()?;
+        sess.snapshot_system_prompt()
+    }
+
+    /// Record the latest session state delivered natively via MCP `initialize.instructions` so
+    /// Turn 1 avoids repeating full guidance/systemPrompt and resumed sessions sync their delta
+    /// baselines automatically.
+    pub async fn record_mcp_instructions_delivered(
+        &self,
+        session_id: &str,
+        snapshot: McpDeliveredInstructionsSnapshot,
+    ) {
+        let Some(sess) = self.sessions.lock().await.get(session_id).cloned() else {
+            return;
+        };
+        sess.set_last_sent_canvas_id(Some(snapshot.canvas_id.clone()));
+        sess.set_last_sent_auto_deliver_artifacts(Some(snapshot.auto_deliver_artifacts));
+        sess.set_last_sent_locale(Some(snapshot.locale));
+        sess.set_mcp_delivered_instructions(Some(snapshot));
     }
 
     /// Return the number of currently alive shared engine host subprocesses.
