@@ -238,4 +238,25 @@ export const zhCNCanvas: CanvasLocaleMessages = {
       description: '暖炭黑与琥珀 · 柔和护眼终端感',
     },
   },
+  minimap: {
+    regionAria: '画布小地图',
+    title: '小地图',
+    mapAria: '画布缩略导航区，点击定位或拖动视口框平移',
+    collapseAria: '折叠小地图',
+    collapseTitle: '折叠小地图',
+    expandAria: '展开画布小地图',
+    expandTitle: '展开画布小地图',
+    expandWithOffscreenAria: (attentionCount, runningCount) =>
+      attentionCount > 0
+        ? `展开画布小地图（视野外 ${attentionCount} 项待处理）`
+        : `展开画布小地图（视野外 ${runningCount} 项运行中）`,
+    offscreenAttentionLabel: (count) => `视野外 ${count} 待处理`,
+    offscreenRunningLabel: (count) => `视野外 ${count} 运行中`,
+    offscreenBothLabel: (attentionCount, runningCount) =>
+      `视野外 ${attentionCount} 待处理 · ${runningCount} 运行中`,
+    offscreenJumpTitle: (cardTitle, index, total) =>
+      total > 1 ? `点击前往「${cardTitle}」（${index}/${total}）` : `点击前往「${cardTitle}」`,
+    offscreenJumpAria: (summaryLabel, cardTitle) => `${summaryLabel}，点击定位到 ${cardTitle}`,
+    emptyHint: '暂无卡片',
+  },
 };

@@ -1,0 +1,316 @@
+/* Lightweight Bottom-Right Canvas Minimap (0 FPS idle, Design Token native) */
+.canvas-minimap {
+  position: fixed;
+  right: 16px;
+  bottom: 68px;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 7px 8px 8px;
+  border-radius: var(--ph-radius-md);
+  background: color-mix(in srgb, var(--ph-surface) 90%, transparent);
+  border: 1px solid var(--ph-border-strong);
+  box-shadow: var(--ph-shadow-floating);
+  backdrop-filter: blur(16px) saturate(140%);
+  color: var(--ph-text-primary);
+  user-select: none;
+  -webkit-user-select: none;
+  transition: right 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Automatically shift left when the right-side AI assistant drawer is open */
+.canvas-minimap.is-drawer-open {
+  right: calc(min(410px, 100vw - 32px) + 28px);
+}
+
+.canvas-minimap.is-collapsed {
+  padding: 0;
+  gap: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.canvas-minimap-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 20px;
+}
+
+.canvas-minimap-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--ph-text-xs);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--ph-text-secondary);
+}
+
+.canvas-minimap-title svg {
+  display: block;
+  flex: 0 0 auto;
+  color: var(--ph-text-muted);
+}
+
+.canvas-minimap-collapse-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--ph-radius-sm);
+  background: transparent;
+  color: var(--ph-text-secondary);
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.canvas-minimap-collapse-btn:hover {
+  background: var(--ph-surface-elevated);
+  border-color: var(--ph-border);
+  color: var(--ph-text-primary);
+}
+
+.canvas-minimap-collapse-btn:focus-visible,
+.canvas-minimap-collapsed-btn:focus-visible,
+.canvas-minimap-offscreen-btn:focus-visible {
+  outline: 2px solid var(--ph-accent);
+  outline-offset: 2px;
+}
+
+/* Compact Collapsed Pill Button */
+.canvas-minimap-collapsed-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: var(--ph-radius-md);
+  background: color-mix(in srgb, var(--ph-surface) 90%, transparent);
+  border: 1px solid var(--ph-border-strong);
+  box-shadow: var(--ph-shadow-floating);
+  backdrop-filter: blur(16px) saturate(140%);
+  color: var(--ph-text-secondary);
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.canvas-minimap-collapsed-btn:hover {
+  background: var(--ph-surface-elevated);
+  border-color: color-mix(in srgb, var(--ph-accent) 45%, var(--ph-border-strong));
+  color: var(--ph-text-primary);
+}
+
+.canvas-minimap-collapsed-dot {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  border: 1.5px solid var(--ph-surface);
+  background: var(--ph-accent);
+}
+
+.canvas-minimap-collapsed-dot.tone-danger {
+  background: var(--ph-danger);
+}
+
+.canvas-minimap-collapsed-dot.tone-warning {
+  background: var(--ph-warning);
+}
+
+.canvas-minimap-collapsed-dot.tone-accent {
+  background: var(--ph-accent);
+}
+
+/* Interactive 180x116 Overview Surface */
+.canvas-minimap-surface {
+  position: relative;
+  width: 180px;
+  height: 116px;
+  border-radius: var(--ph-radius-sm);
+  background: color-mix(in srgb, var(--ph-canvas-bg) 82%, var(--ph-surface-elevated));
+  border: 1px solid var(--ph-border);
+  overflow: hidden;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.canvas-minimap-surface.is-dragging {
+  cursor: grabbing;
+  border-color: color-mix(in srgb, var(--ph-accent) 55%, var(--ph-border-strong));
+}
+
+.canvas-minimap-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Projected Card Semantic Tones */
+.canvas-minimap-card {
+  shape-rendering: geometricPrecision;
+}
+
+.canvas-minimap-card.tone-neutral {
+  fill: color-mix(in srgb, var(--ph-text-secondary) 28%, transparent);
+  stroke: color-mix(in srgb, var(--ph-text-secondary) 48%, transparent);
+  stroke-width: 0.8;
+}
+
+.canvas-minimap-card.tone-success {
+  fill: color-mix(in srgb, var(--ph-success) 46%, transparent);
+  stroke: color-mix(in srgb, var(--ph-success) 84%, transparent);
+  stroke-width: 1;
+}
+
+.canvas-minimap-card.tone-accent {
+  fill: color-mix(in srgb, var(--ph-accent) 68%, transparent);
+  stroke: var(--ph-accent);
+  stroke-width: 1.1;
+}
+
+.canvas-minimap-card.tone-warning {
+  fill: color-mix(in srgb, var(--ph-warning) 76%, transparent);
+  stroke: var(--ph-warning);
+  stroke-width: 1.2;
+}
+
+.canvas-minimap-card.tone-danger {
+  fill: color-mix(in srgb, var(--ph-danger) 76%, transparent);
+  stroke: var(--ph-danger);
+  stroke-width: 1.2;
+}
+
+/* Static halo around offscreen attention cards (strict 0 FPS, no infinite keyframes) */
+.canvas-minimap-card-ring {
+  fill: none;
+  stroke-width: 1;
+  pointer-events: none;
+}
+
+.canvas-minimap-card-ring.tone-warning {
+  stroke: color-mix(in srgb, var(--ph-warning) 58%, transparent);
+}
+
+.canvas-minimap-card-ring.tone-danger {
+  stroke: color-mix(in srgb, var(--ph-danger) 62%, transparent);
+}
+
+/* Live Viewport Frame */
+.canvas-minimap-viewport {
+  fill: color-mix(in srgb, var(--ph-accent) 15%, transparent);
+  stroke: var(--ph-accent);
+  stroke-width: 1.4;
+  cursor: grab;
+}
+
+.canvas-minimap-surface.is-dragging .canvas-minimap-viewport {
+  fill: color-mix(in srgb, var(--ph-accent) 24%, transparent);
+  cursor: grabbing;
+}
+
+.canvas-minimap-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  color: var(--ph-text-muted);
+  pointer-events: none;
+}
+
+/* Offscreen Attention / Running Jump Badge */
+.canvas-minimap-offscreen-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  max-width: 180px;
+  padding: 4px 8px;
+  border-radius: var(--ph-radius-sm);
+  border: 1px solid var(--ph-border);
+  background: var(--ph-surface-elevated);
+  color: var(--ph-text-primary);
+  font-size: var(--ph-text-xs);
+  font-weight: 500;
+  line-height: 1.3;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.canvas-minimap-offscreen-btn.tone-danger {
+  border-color: color-mix(in srgb, var(--ph-danger) 48%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-danger) 14%, var(--ph-surface-elevated));
+}
+
+.canvas-minimap-offscreen-btn.tone-warning {
+  border-color: color-mix(in srgb, var(--ph-warning) 52%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-warning) 14%, var(--ph-surface-elevated));
+}
+
+.canvas-minimap-offscreen-btn.tone-accent {
+  border-color: color-mix(in srgb, var(--ph-accent) 48%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-accent) 14%, var(--ph-surface-elevated));
+}
+
+.canvas-minimap-offscreen-btn:hover {
+  border-color: var(--ph-border-strong);
+  background: color-mix(in srgb, var(--ph-surface-elevated) 84%, var(--ph-text-primary) 16%);
+}
+
+.canvas-minimap-offscreen-dot {
+  width: 6px;
+  height: 6px;
+  flex: 0 0 auto;
+  border-radius: 999px;
+  background: var(--ph-accent);
+}
+
+.canvas-minimap-offscreen-btn.tone-danger .canvas-minimap-offscreen-dot {
+  background: var(--ph-danger);
+}
+
+.canvas-minimap-offscreen-btn.tone-warning .canvas-minimap-offscreen-dot {
+  background: var(--ph-warning);
+}
+
+.canvas-minimap-offscreen-btn.tone-accent .canvas-minimap-offscreen-dot {
+  background: var(--ph-accent);
+}
+
+.canvas-minimap-offscreen-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.canvas-minimap-offscreen-arrow {
+  flex: 0 0 auto;
+  font-size: 10px;
+  color: var(--ph-text-secondary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .canvas-minimap,
+  .canvas-minimap-collapse-btn,
+  .canvas-minimap-collapsed-btn,
+  .canvas-minimap-offscreen-btn {
+    transition: none;
+  }
+}

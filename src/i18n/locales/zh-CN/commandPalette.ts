@@ -75,6 +75,9 @@ export const zhCNCommandPalette: CommandPaletteLocaleMessages = {
       openNotificationsDesc: '查看近期提醒与自动投递记录',
       openInboxTitle: '打开待处理收件箱',
       openInboxDesc: '处理 AI 助手发起的确认与进度卡片',
+      showMinimapTitle: '显示画布小地图',
+      hideMinimapTitle: '隐藏画布小地图',
+      toggleMinimapDesc: '在画布右下角显示或隐藏全局缩略导航图',
     },
   },
 };

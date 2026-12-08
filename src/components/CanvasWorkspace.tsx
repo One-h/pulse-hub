@@ -1,5 +1,6 @@
 import React, { useCallback } from 'react';
 import type { ParentCardResolution } from '../canvas-runtime/acpLineage';
+import type { ProjectedMinimapCard } from '../canvas-runtime/minimapGeometry';
 import type {
   AcpPermissionDecision,
   AcpPermissionMode,
@@ -9,6 +10,7 @@ import type {
 } from '../generated/protocol';
 import { useAppWorkspace } from '../state/AppWorkspaceContext';
 import { BottomDock } from './BottomDock';
+import { CanvasMinimap } from './CanvasMinimap';
 import { EdgeDrawerResizeHandle } from './EdgeDrawerResizeHandle';
 import { HybridCanvas } from './HybridCanvas';
 
@@ -24,6 +26,8 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
     acpSessions,
     acpFocus,
     graphFork,
+    minimap,
+    locateWidget,
     overlays,
     activeCanvasDisplayName,
   } = useAppWorkspace();
@@ -197,6 +201,34 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
     [runQueuedPrompt],
   );
 
+  const handleFocusOffscreenCard = useCallback(
+    (card: ProjectedMinimapCard) => {
+      if (card.kind === 'acp') {
+        const target = acpSessions.sessions.find((s) => s.sessionId === card.id);
+        if (target) {
+          void acpFocus.handleLocateAcpSession(target);
+          return;
+        }
+      } else {
+        const bundle = canvas.bundles.find((b) => b.package.manifest.id === card.id);
+        if (bundle?.layout) {
+          void locateWidget({
+            widgetId: card.id,
+            canvasId: desktop.activeCanvasId,
+            title: card.title,
+            isCrossCanvas: false,
+            fallbackLayout: bundle.layout,
+          });
+          return;
+        }
+      }
+      canvas.handleCenterOnBox(card.box, undefined, desktop.activeCanvasId);
+    },
+    [acpFocus, acpSessions.sessions, canvas, desktop.activeCanvasId, locateWidget],
+  );
+
+  const isEdgeAdapted = Boolean(desktop.activeEdge && edgeSummon.activeEdgeAutoAdapt);
+
   return (
     <>
       <HybridCanvas
@@ -280,6 +312,23 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
         onResizeFrame={edgeSummon.handleEdgeResizeFrame}
         onResizeCommit={edgeSummon.handleEdgeResizeCommit}
         onResizePercentStep={edgeSummon.handleEdgeResizePercentStep}
+      />
+
+      <CanvasMinimap
+        activeCanvasId={desktop.activeCanvasId}
+        bundles={canvas.bundles}
+        acpSessions={acpSessions.sessions}
+        highlightedWidgets={notifications.highlightedWidgets}
+        viewport={canvas.viewport}
+        isEdgeAdapted={isEdgeAdapted}
+        acpDrawerOpen={agent.acpOpen}
+        visible={minimap.visible}
+        collapsed={minimap.collapsed}
+        onToggleCollapsed={minimap.toggleMinimapCollapsed}
+        onViewportChange={canvas.setViewport}
+        onViewportCommit={canvas.commitViewport}
+        onViewportJump={canvas.jumpViewport}
+        onFocusOffscreenCard={handleFocusOffscreenCard}
       />
 
       <BottomDock

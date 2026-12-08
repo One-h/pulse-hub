@@ -58,7 +58,8 @@ export type CommandPaletteQuickActionId =
   | 'cycle-theme'
   | `select-theme:${ThemeId}`
   | 'open-notifications'
-  | 'open-hitl-inbox';
+  | 'open-hitl-inbox'
+  | 'toggle-minimap';
 
 export type CommandPaletteItemPayload =
   | { kind: 'canvas'; canvasId: string }
@@ -138,6 +139,7 @@ export interface CommandPaletteBuildInput {
   sessions: readonly AcpSessionCardRecord[];
   activeThemeId: ThemeId;
   acpDrawerOpen: boolean;
+  minimapVisible?: boolean;
   unreadNotificationCount: number;
   pendingHitlCount: number;
   developerMode: boolean;
@@ -1184,6 +1186,29 @@ export function buildCommandPaletteItems(input: CommandPaletteBuildInput): Comma
       ],
       techKeywords: ['hitl', 'inbox', 'ask'],
       payload: { kind: 'action', actionId: 'open-hitl-inbox' },
+    },
+    {
+      id: 'action:toggle-minimap',
+      group: 'actions',
+      title: input.minimapVisible === false ? qa.showMinimapTitle : qa.hideMinimapTitle,
+      subtitle: qa.toggleMinimapDesc,
+      featuredOnEmpty: false,
+      priority: 81,
+      keywords: [
+        qa.showMinimapTitle,
+        qa.hideMinimapTitle,
+        'minimap',
+        'map',
+        'overview',
+        'xiaoditu',
+        'ditu',
+        '小地图',
+        '缩略图',
+        '导航图',
+        '地图',
+      ],
+      techKeywords: ['minimap', 'canvas-minimap', 'viewport'],
+      payload: { kind: 'action', actionId: 'toggle-minimap' },
     },
   ];
 
