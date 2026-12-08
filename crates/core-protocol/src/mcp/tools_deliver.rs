@@ -50,6 +50,27 @@ pub(super) const RICH_BLOCK_TYPES: &[&str] = &[
     "tabs",
 ];
 
+/// Canonical `SchemaTone` values accepted by SchemaCard (`src/components/schemaBlocks.ts`).
+const RICH_BADGE_TONES: &[&str] = &["success", "warning", "danger", "accent", "muted"];
+
+const MAX_RICH_BLOCK_NORMALIZE_DEPTH: usize = 16;
+
+fn minimal_content_example(kind: WidgetArtifactKind) -> &'static str {
+    match kind {
+        WidgetArtifactKind::Rich => r#"{"blocks":[{"type":"kpi","label":"Status","value":"OK"}]}"#,
+        WidgetArtifactKind::Pr => {
+            r#"{"url":"https://github.com/org/repo/pull/1","title":"Fix bug","status":"open"}"#
+        }
+        WidgetArtifactKind::Graph => {
+            r#"{"nodes":[{"id":"n1","title":"Root","status":"exploring"}]}"#
+        }
+        WidgetArtifactKind::Markdown => r##""# Report\n\nSummary text""##,
+        WidgetArtifactKind::Html => {
+            r#""<!doctype html><html><body><h1>Preview</h1></body></html>""#
+        }
+    }
+}
+
 fn rich_blocks_hint() -> &'static str {
     "Data: kpi(label,value,unit?,delta?,hint?,tone?), progress(label,value,max?,detail?), sparkline(values,variant?,valueLabel?), bar_chart(items:[{label,value,compareValue?,valueLabel?,tone?}],unit?,orientation?,showDelta?); \
      Status: status_grid(items:[{label,status?,detail?}],columns?), table(columns,rows,compact?), checklist(items:[{label,checked,meta?,tone?}]), timeline(items:[{title,status?:done|active|pending|warning|error,time?,detail?,badge?}],compact?), log(entries); \
@@ -60,16 +81,97 @@ fn rich_blocks_hint() -> &'static str {
 fn deliver_content_object_schema() -> Value {
     let mut schema = graph_content_object_schema();
     if let Some(obj) = schema.as_object_mut() {
+        obj.insert("additionalProperties".into(), json!(true));
         obj.insert(
             "description".into(),
             json!(
                 "Structured object payload when kind is 'rich', 'pr', or 'graph'. \
-                 For kind='rich', pass { blocks, subtitle?, badge?, badgeTone?, footer? }; \
+                 For kind='rich', pass { blocks, subtitle?, badge?, badgeTone?, footer?, metrics?, items? }; \
                  for kind='pr', pass { url, number?, title?, status?, branch?, base?, ci?, summary?, filesChanged?, additions?, deletions?, checklist? }; \
                  for kind='graph', pass {} or initial { groups?, nodes?, edges?, milestones?, ops? }."
             ),
         );
         if let Some(props) = obj.get_mut("properties").and_then(Value::as_object_mut) {
+            // SchemaCard Rich artifact top-level fields (kind='rich')
+            props.insert(
+                "subtitle".into(),
+                json!({
+                    "type": "string",
+                    "description": "Optional subtitle displayed beneath the card title (kind='rich')."
+                }),
+            );
+            props.insert(
+                "badge".into(),
+                json!({
+                    "type": "string",
+                    "description": "Optional status badge label displayed in the card header (kind='rich')."
+                }),
+            );
+            props.insert(
+                "badgeTone".into(),
+                json!({
+                    "type": "string",
+                    "enum": RICH_BADGE_TONES,
+                    "description": format!(
+                        "Optional semantic tone for the header badge (kind='rich'). Allowed values: {}.",
+                        RICH_BADGE_TONES.join(", ")
+                    )
+                }),
+            );
+            props.insert(
+                "footer".into(),
+                json!({
+                    "type": "string",
+                    "description": "Optional footer caption or file path displayed at the bottom of the card (kind='rich')."
+                }),
+            );
+            props.insert(
+                "metrics".into(),
+                json!({
+                    "type": "array",
+                    "description": "Optional key-value metric rows rendered below blocks (kind='rich').",
+                    "items": {
+                        "type": "object",
+                        "required": ["label", "value"],
+                        "additionalProperties": true,
+                        "properties": {
+                            "label": { "type": "string" },
+                            "value": { "type": "string" },
+                            "tone": {
+                                "type": "string",
+                                "description": format!(
+                                    "Optional metric tone. Recommended values: {}.",
+                                    RICH_BADGE_TONES.join(", ")
+                                )
+                            }
+                        }
+                    }
+                }),
+            );
+            props.insert(
+                "items".into(),
+                json!({
+                    "type": "array",
+                    "description": "Optional feed/activity rows rendered below blocks (kind='rich').",
+                    "items": {
+                        "type": "object",
+                        "required": ["title"],
+                        "additionalProperties": true,
+                        "properties": {
+                            "title": { "type": "string" },
+                            "detail": { "type": "string" },
+                            "level": {
+                                "type": "string",
+                                "description": format!(
+                                    "Optional severity/tone. Recommended values: {}.",
+                                    RICH_BADGE_TONES.join(", ")
+                                )
+                            },
+                            "time": { "type": "string" }
+                        }
+                    }
+                }),
+            );
             props.insert(
                 "blocks".into(),
                 json!({
@@ -82,6 +184,7 @@ fn deliver_content_object_schema() -> Value {
                     "items": {
                         "type": "object",
                         "required": ["type"],
+                        "additionalProperties": true,
                         "properties": {
                             "type": {
                                 "type": "string",
@@ -92,6 +195,121 @@ fn deliver_content_object_schema() -> Value {
                                 )
                             }
                         }
+                    }
+                }),
+            );
+
+            // Pull Request artifact top-level fields (kind='pr')
+            props.insert(
+                "url".into(),
+                json!({
+                    "type": "string",
+                    "description": "Pull Request http(s) URL (required for kind='pr' unless top-level sourceUrl is provided)."
+                }),
+            );
+            props.insert(
+                "number".into(),
+                json!({
+                    "oneOf": [
+                        { "type": "integer", "minimum": 1 },
+                        { "type": "string" }
+                    ],
+                    "description": "Optional Pull Request number, e.g. 257 or '#257' (kind='pr')."
+                }),
+            );
+            props.insert(
+                "title".into(),
+                json!({
+                    "type": "string",
+                    "description": "Optional Pull Request title overriding top-level title (kind='pr')."
+                }),
+            );
+            props.insert(
+                "status".into(),
+                json!({
+                    "type": "string",
+                    "description": "Optional PR lifecycle status (kind='pr', defaults to 'open'). Recommended values: open, draft, wip, review, pending, approved, changes_requested, merged, closed, rejected."
+                }),
+            );
+            props.insert(
+                "branch".into(),
+                json!({
+                    "type": "string",
+                    "description": "Optional head/source branch name (kind='pr')."
+                }),
+            );
+            props.insert(
+                "base".into(),
+                json!({
+                    "type": "string",
+                    "description": "Optional base/target branch name, e.g. 'main' (kind='pr')."
+                }),
+            );
+            props.insert(
+                "ci".into(),
+                json!({
+                    "type": "string",
+                    "description": "Optional CI check status (kind='pr'). Recommended values: passed, passing, success, running, pending, queued, in_progress, failed, failure, error."
+                }),
+            );
+            props.insert(
+                "summary".into(),
+                json!({
+                    "type": "string",
+                    "description": "Optional markdown summary body for the PR card (kind='pr')."
+                }),
+            );
+            props.insert(
+                "filesChanged".into(),
+                json!({
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Optional count of changed files (kind='pr')."
+                }),
+            );
+            props.insert(
+                "additions".into(),
+                json!({
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Optional count of added lines (kind='pr')."
+                }),
+            );
+            props.insert(
+                "deletions".into(),
+                json!({
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Optional count of deleted lines (kind='pr')."
+                }),
+            );
+            props.insert(
+                "checklist".into(),
+                json!({
+                    "type": "array",
+                    "description": "Optional PR review/QA checklist (kind='pr'); accepts string items or { label, checked?, id?, meta?, tone? } objects.",
+                    "items": {
+                        "oneOf": [
+                            { "type": "string" },
+                            {
+                                "type": "object",
+                                "required": ["label"],
+                                "additionalProperties": true,
+                                "properties": {
+                                    "id": { "type": "string" },
+                                    "label": { "type": "string" },
+                                    "checked": { "type": "boolean", "default": false },
+                                    "meta": { "type": "string" },
+                                    "tone": {
+                                        "type": "string",
+                                        "description": format!(
+                                            "Optional semantic tone. Recommended values: {}.",
+                                            RICH_BADGE_TONES.join(", ")
+                                        )
+                                    }
+                                }
+                            }
+                        ]
                     }
                 }),
             );
@@ -223,6 +441,121 @@ fn map_ci_tone(ci: &str) -> &'static str {
     }
 }
 
+fn normalize_structured_content(kind: WidgetArtifactKind, raw: &Value) -> Result<Value, McpError> {
+    if !matches!(
+        kind,
+        WidgetArtifactKind::Rich | WidgetArtifactKind::Pr | WidgetArtifactKind::Graph
+    ) {
+        return Ok(raw.clone());
+    }
+    if let Some(raw_str) = raw.as_str() {
+        let trimmed = raw_str.trim();
+        if trimmed.is_empty() && kind == WidgetArtifactKind::Graph {
+            return Ok(json!({}));
+        }
+        match serde_json::from_str::<Value>(trimmed) {
+            Ok(parsed) if parsed.is_object() => return Ok(parsed),
+            Ok(_) => {
+                return Err(McpError::InvalidParams(format!(
+                    "content for kind '{}' must be a JSON object (stringified JSON did not parse to an object). Minimal valid example: {}",
+                    kind.as_str(),
+                    minimal_content_example(kind)
+                )));
+            }
+            Err(err) => {
+                return Err(McpError::InvalidParams(format!(
+                    "content for kind '{}' must be a JSON object (failed to parse stringified JSON: {err}). Minimal valid example: {}",
+                    kind.as_str(),
+                    minimal_content_example(kind)
+                )));
+            }
+        }
+    }
+    Ok(raw.clone())
+}
+
+fn normalize_table_columns(columns: &mut Vec<Value>) {
+    let mut normalized = Vec::with_capacity(columns.len());
+    for col in columns.drain(..) {
+        match col {
+            Value::String(raw) => {
+                let trimmed = raw.trim();
+                if !trimmed.is_empty() {
+                    normalized.push(json!({
+                        "key": trimmed,
+                        "label": trimmed,
+                    }));
+                }
+            }
+            Value::Object(mut rec) => {
+                let key_opt = rec
+                    .get("key")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(ToString::to_string);
+                let label_opt = rec
+                    .get("label")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(ToString::to_string);
+                match (key_opt, label_opt) {
+                    (Some(k), None) => {
+                        rec.insert("label".into(), Value::String(k));
+                    }
+                    (None, Some(l)) => {
+                        rec.insert("key".into(), Value::String(l));
+                    }
+                    _ => {}
+                }
+                normalized.push(Value::Object(rec));
+            }
+            other => normalized.push(other),
+        }
+    }
+    *columns = normalized;
+}
+
+fn normalize_rich_block(block: &mut Value, depth: usize) {
+    if depth >= MAX_RICH_BLOCK_NORMALIZE_DEPTH {
+        return;
+    }
+    let Some(obj) = block.as_object_mut() else {
+        return;
+    };
+    let block_type = obj.get("type").and_then(Value::as_str).unwrap_or_default();
+    if block_type == "table" {
+        if let Some(cols) = obj.get_mut("columns").and_then(Value::as_array_mut) {
+            normalize_table_columns(cols);
+        }
+        return;
+    }
+    if let Some(children) = obj.get_mut("children").and_then(Value::as_array_mut) {
+        for child in children {
+            normalize_rich_block(child, depth + 1);
+        }
+    }
+    if let Some(nested_blocks) = obj.get_mut("blocks").and_then(Value::as_array_mut) {
+        for child in nested_blocks {
+            normalize_rich_block(child, depth + 1);
+        }
+    }
+    if let Some(tabs) = obj.get_mut("tabs").and_then(Value::as_array_mut) {
+        for tab in tabs {
+            if let Some(tab_blocks) = tab
+                .as_object_mut()
+                .and_then(|t| t.get_mut("blocks"))
+                .and_then(Value::as_array_mut)
+            {
+                for child in tab_blocks {
+                    normalize_rich_block(child, depth + 1);
+                }
+            }
+        }
+    }
+}
+
 fn build_markdown_state(
     title: &str,
     content: &Value,
@@ -233,9 +566,10 @@ fn build_markdown_state(
         .as_str()
         .filter(|s| !s.trim().is_empty())
         .ok_or_else(|| {
-            McpError::InvalidParams(
-                "content for kind 'markdown' must be a non-empty markdown string".into(),
-            )
+            McpError::InvalidParams(format!(
+                "content for kind 'markdown' must be a non-empty markdown string. Minimal valid example: {}",
+                minimal_content_example(WidgetArtifactKind::Markdown)
+            ))
         })?;
 
     let mut state = Map::new();
@@ -273,9 +607,10 @@ fn build_html_view_and_state(
         .as_str()
         .filter(|s| !s.trim().is_empty())
         .ok_or_else(|| {
-            McpError::InvalidParams(
-                "content for kind 'html' must be a non-empty HTML string".into(),
-            )
+            McpError::InvalidParams(format!(
+                "content for kind 'html' must be a non-empty HTML string. Minimal valid example: {}",
+                minimal_content_example(WidgetArtifactKind::Html)
+            ))
         })?;
 
     let mut state = Map::new();
@@ -301,7 +636,10 @@ fn build_pr_state(
     source_url_override: Option<&str>,
 ) -> Result<(Value, Option<String>), McpError> {
     let obj = content.as_object().ok_or_else(|| {
-        McpError::InvalidParams("content for kind 'pr' must be a JSON object".into())
+        McpError::InvalidParams(format!(
+            "content for kind 'pr' must be a JSON object. Minimal valid example: {}",
+            minimal_content_example(WidgetArtifactKind::Pr)
+        ))
     })?;
 
     let pr_url_raw = obj
@@ -311,10 +649,10 @@ fn build_pr_state(
         .filter(|s| !s.is_empty())
         .or(source_url_override)
         .ok_or_else(|| {
-            McpError::InvalidParams(
-                "content for kind 'pr' must include a valid http(s) 'url' (or top-level sourceUrl)"
-                    .into(),
-            )
+            McpError::InvalidParams(format!(
+                "content for kind 'pr' must include a valid http(s) 'url' (or top-level sourceUrl). Minimal valid example: {}",
+                minimal_content_example(WidgetArtifactKind::Pr)
+            ))
         })?;
     let validated_url = validate_artifact_source_url(pr_url_raw)?;
 
@@ -429,6 +767,7 @@ fn build_pr_state(
                 let Some(label) = rec
                     .get("label")
                     .or_else(|| rec.get("text"))
+                    .or_else(|| rec.get("title"))
                     .and_then(Value::as_str)
                     .map(str::trim)
                     .filter(|s| !s.is_empty())
@@ -494,19 +833,29 @@ fn build_rich_state(
     summary: Option<&str>,
     source_path: Option<&str>,
 ) -> Result<Value, McpError> {
+    let example = minimal_content_example(WidgetArtifactKind::Rich);
     let obj = content.as_object().ok_or_else(|| {
-        McpError::InvalidParams("content for kind 'rich' must be a SchemaCard body object".into())
+        McpError::InvalidParams(format!(
+            "content for kind 'rich' must be a SchemaCard body object. Minimal valid example: {example}"
+        ))
     })?;
     let blocks = obj.get("blocks").and_then(Value::as_array).ok_or_else(|| {
-        McpError::InvalidParams("content for kind 'rich' must include a 'blocks' array".into())
+        McpError::InvalidParams(format!(
+            "content for kind 'rich' must include a non-empty 'blocks' array. Minimal valid example: {example}"
+        ))
     })?;
     if blocks.is_empty() || !blocks.iter().all(Value::is_object) {
-        return Err(McpError::InvalidParams(
-            "content.blocks for kind 'rich' must be a non-empty array of block objects".into(),
-        ));
+        return Err(McpError::InvalidParams(format!(
+            "content.blocks for kind 'rich' must be a non-empty array of block objects. Minimal valid example: {example}"
+        )));
     }
 
     let mut state = obj.clone();
+    if let Some(normalized_blocks) = state.get_mut("blocks").and_then(Value::as_array_mut) {
+        for block in normalized_blocks {
+            normalize_rich_block(block, 0);
+        }
+    }
     state
         .entry("title".to_string())
         .or_insert_with(|| json!(title));
@@ -527,7 +876,7 @@ impl McpServer {
     pub(super) fn canvas_deliver_tool_definition() -> Value {
         json!({
             "name": "canvas_deliver",
-            "description": "Deliver or update an independent artifact card (markdown, html, pr, rich, or graph) on a Pulse Hub canvas as a standard sandboxed Widget Package, linked to an optional sourceSessionId with automatic parent-adjacent placement and in-place version updates by artifactId. Optionally attach a liveProposal (local_command, http_poll, or push + optional controlled actions) which always lands in zero-permission pending_approval state until the user explicitly approves it on the desktop canvas. Use canvas_deliver to hold full reports, tables, charts, plans, PRs, and graphs, then keep the final chat reply to a concise brief (1-3 sentence outcome, card pointer, and decisions/next steps). Write user-facing display fields (title, summary, group/node titles & summaries, chart/KPI labels, timeline notes) in the language explicitly requested by the user, or otherwise match the active app locale (see [Pulse Hub Context] or canvas_context.appLocale); keep code symbols, file paths, and commands verbatim.",
+            "description": "Deliver or update an independent artifact card (markdown, html, pr, rich, or graph) on a Pulse Hub canvas as a standard sandboxed Widget Package, linked to an optional sourceSessionId with automatic parent-adjacent placement and in-place version updates by artifactId. Optionally attach a liveProposal (local_command, http_poll, or push + optional controlled actions) which always lands in zero-permission pending_approval state until the user explicitly approves it on the desktop canvas. Minimal valid content by kind: rich={\"blocks\":[{\"type\":\"kpi\",\"label\":\"Status\",\"value\":\"OK\"}]}, pr={\"url\":\"https://github.com/org/repo/pull/1\",\"status\":\"open\"}, graph={\"nodes\":[{\"id\":\"n1\",\"title\":\"Root\"}]} or {}, markdown=\"# Title\", html=\"<!doctype html>...\". Use canvas_deliver to hold full reports, tables, charts, plans, PRs, and graphs, then keep the final chat reply to a concise brief (1-3 sentence outcome, card pointer, and decisions/next steps). Write user-facing display fields (title, summary, group/node titles & summaries, chart/KPI labels, timeline notes) in the language explicitly requested by the user, or otherwise match the active app locale (see [Pulse Hub Context] or canvas_context.appLocale); keep code symbols, file paths, and commands verbatim.",
             "inputSchema": {
                 "type": "object",
                 "required": ["artifactId", "kind", "title", "content"],
@@ -548,7 +897,7 @@ impl McpServer {
                     "content": {
                         "description": format!(
                             "Payload matching kind: \
-                             'rich' -> {{ blocks, subtitle?, badge?, badgeTone?, footer? }} (15 blocks — {}); \
+                             'rich' -> {{ blocks, subtitle?, badge?, badgeTone?, footer?, metrics?, items? }} (15 blocks — {}); \
                              'html' -> self-contained single-file HTML string (interactive charts/prototypes in html-sandbox); \
                              'pr' -> {{ url, number?, title?, status?, branch?, base?, ci?, summary?, filesChanged?, additions?, deletions?, checklist? }}; \
                              'graph' -> {{}} or {{ groups?, nodes?, edges?, milestones?, ops? }} (graph enums — {}); \
@@ -594,7 +943,7 @@ impl McpServer {
                             },
                             "sources": {
                                 "type": "array",
-                                "items": { "type": "object" }
+                                "items": { "type": "object", "additionalProperties": true }
                             },
                             "permissions": {
                                 "type": "object",
@@ -605,7 +954,7 @@ impl McpServer {
                             },
                             "actions": {
                                 "type": "array",
-                                "items": { "type": "object" }
+                                "items": { "type": "object", "additionalProperties": true }
                             },
                             "logicJs": { "type": "string" },
                             "summary": { "type": "string" }
@@ -661,11 +1010,19 @@ impl McpServer {
         }
 
         let fallback_empty_graph = json!({});
-        let content = match args.get("content").filter(|v| !v.is_null()) {
+        let raw_content = match args.get("content").filter(|v| !v.is_null()) {
             Some(v) => v,
             None if kind == WidgetArtifactKind::Graph => &fallback_empty_graph,
-            None => return Err(McpError::InvalidParams("missing 'content'".into())),
+            None => {
+                return Err(McpError::InvalidParams(format!(
+                    "missing 'content' for kind '{}'. Minimal valid example: {}",
+                    kind.as_str(),
+                    minimal_content_example(kind)
+                )));
+            }
         };
+        let normalized_content = normalize_structured_content(kind, raw_content)?;
+        let content = &normalized_content;
 
         let explicit_source_session_id =
             read_optional_trimmed_string(&args, "sourceSessionId", 128)?;
