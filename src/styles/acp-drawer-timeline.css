@@ -139,14 +139,8 @@
   max-height: 180px;
 }
 
-.acp-drawer .acp-tool-step-list {
-  max-height: 240px;
-  overflow-y: auto;
-  scrollbar-width: thin;
-}
-
-.acp-drawer .acp-thought-body {
-  max-height: 200px;
+.acp-drawer .acp-process-body {
+  max-height: 300px;
   overflow-y: auto;
   scrollbar-width: thin;
 }

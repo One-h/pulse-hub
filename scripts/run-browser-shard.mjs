@@ -22,6 +22,7 @@ export const BROWSER_TEST_WEIGHTS_MS = Object.freeze({
   'tests/browser/acp-lineage.test.ts': 8087,
   'tests/browser/acp-dsh-engine.test.ts': 8073,
   'tests/browser/acp-timeline-perf.test.ts': 7688,
+  'tests/browser/acp-timeline-process-group.test.ts': 6500,
   'tests/browser/i18n.test.ts': 7556,
   'tests/browser/acp-timeline-scroll-bottom.test.ts': 7531,
   'tests/browser/notification-center.test.ts': 7453,

@@ -109,21 +109,22 @@ describe('L1: Unified AcpDrawer Timeline, Controls, Snapshot Hydration & 0 FPS S
     const zhBlocks = groupTimelineItems(state.items, 'zh-CN');
     expect(zhBlocks.map((b) => b.kind)).toEqual([
       'user',
-      'thought_group',
-      'tool_group',
+      'process_group',
       'assistant',
     ]);
-    const zhTools = zhBlocks[2];
-    if (zhTools.kind !== 'tool_group') throw new Error('expected tool_group');
-    expect(zhTools.steps).toHaveLength(22);
-    expect(zhTools.summaryText).toContain('22');
+    const zhProcess = zhBlocks[1];
+    if (zhProcess.kind !== 'process_group') throw new Error('expected process_group');
+    expect(zhProcess.thoughtCount).toBe(1);
+    expect(zhProcess.toolCount).toBe(22);
+    expect(zhProcess.summaryText).toContain('22');
 
     const enBlocks = groupTimelineItems(state.items, 'en-US');
-    const enTools = enBlocks[2];
-    if (enTools.kind !== 'tool_group') throw new Error('expected tool_group');
-    expect(enTools.steps).toHaveLength(22);
-    expect(enTools.summaryText).toContain('22 steps');
-    expect(enTools.summaryText).not.toMatch(CJK_RE);
+    const enProcess = enBlocks[1];
+    if (enProcess.kind !== 'process_group') throw new Error('expected process_group');
+    expect(enProcess.thoughtCount).toBe(1);
+    expect(enProcess.toolCount).toBe(22);
+    expect(enProcess.summaryText).toContain('22 tools');
+    expect(enProcess.summaryText).not.toMatch(CJK_RE);
 
     const enDict = getDictionary('en-US').acpSession;
     const collapsedHtml = renderToStaticMarkup(
@@ -159,7 +160,7 @@ describe('L1: Unified AcpDrawer Timeline, Controls, Snapshot Hydration & 0 FPS S
         I18nProvider,
         { locale: 'en-US' },
         React.createElement(AcpTimelineBlock, {
-          block: enTools,
+          block: enProcess,
           sessionId: ACP_DRAWER_SESSION_ID,
           mode: 'drawer',
           expanded: true,

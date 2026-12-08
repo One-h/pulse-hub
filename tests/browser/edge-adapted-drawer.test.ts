@@ -181,18 +181,17 @@ describe('L3: Edge-Adapted Pinned + ACP Unified Layout, Drawer Width Deduction &
             expect(withDrawerCheck.reserveAttr).toBeGreaterThan(0);
             expect(withDrawerCheck.maxCardRight).toBeLessThanOrEqual(withDrawerCheck.drawerLeft - 8);
 
-            // 5. Stream 22 tool calls + reasoning + final answer into AcpDrawer -> collapsed by default, click expands all 22
+            // 5. Stream 22 tool calls + reasoning + final answer into AcpDrawer -> collapsed into 1 process bar by default, click expands all 22
             const drawerTimeline = await page.evalJson<{
-              thoughtExpandedBefore: string | null;
-              toolExpandedBefore: string | null;
-              toolTriggerHeight: number;
-              toolSummaryText: string;
+              processExpandedBefore: string | null;
+              processTriggerHeight: number;
+              processSummaryText: string;
               stepRowsWhileCollapsed: number;
               assistantVisible: boolean;
               assistantText: string;
-              toolExpandedAfter: string | null;
+              processExpandedAfter: string | null;
               stepRowsAfterExpand: number;
-              toolExpandedAfterSecondClick: string | null;
+              processExpandedAfterSecondClick: string | null;
             }>(`(async () => {
               const delay = (ms) => new Promise((r) => setTimeout(r, ms));
               const events = [
@@ -224,14 +223,12 @@ describe('L3: Edge-Adapted Pinned + ACP Unified Layout, Drawer Width Deduction &
               await delay(140);
 
               const drawer = document.querySelector('.acp-drawer');
-              const thoughtBtn = drawer.querySelector('.acp-thought-group .acp-collapse-trigger');
-              const toolBtn = drawer.querySelector('.acp-tool-group .acp-collapse-trigger');
+              const processBtn = drawer.querySelector('.acp-process-group .acp-collapse-trigger');
               const assistantEl = drawer.querySelector('.acp-msg-assistant');
-              const toolTriggerRect = toolBtn.getBoundingClientRect();
+              const processTriggerRect = processBtn.getBoundingClientRect();
 
-              const thoughtExpandedBefore = thoughtBtn?.getAttribute('aria-expanded') ?? null;
-              const toolExpandedBefore = toolBtn?.getAttribute('aria-expanded') ?? null;
-              const toolSummaryText = toolBtn?.textContent ?? '';
+              const processExpandedBefore = processBtn?.getAttribute('aria-expanded') ?? null;
+              const processSummaryText = processBtn?.textContent ?? '';
               const stepRowsWhileCollapsed = drawer.querySelectorAll('.acp-tool-step-row').length;
               const assistantText = assistantEl?.textContent ?? '';
               const assistantRect = assistantEl?.getBoundingClientRect();
@@ -242,39 +239,37 @@ describe('L3: Edge-Adapted Pinned + ACP Unified Layout, Drawer Width Deduction &
                 assistantRect.bottom <= messagesRect.bottom + 2,
               );
 
-              toolBtn.click();
+              processBtn.click();
               await delay(90);
-              const toolExpandedAfter = toolBtn.getAttribute('aria-expanded');
+              const processExpandedAfter = processBtn.getAttribute('aria-expanded');
               const stepRowsAfterExpand = drawer.querySelectorAll('.acp-tool-step-row').length;
 
-              toolBtn.click();
+              processBtn.click();
               await delay(80);
-              const toolExpandedAfterSecondClick = toolBtn.getAttribute('aria-expanded');
+              const processExpandedAfterSecondClick = processBtn.getAttribute('aria-expanded');
 
               return {
-                thoughtExpandedBefore,
-                toolExpandedBefore,
-                toolTriggerHeight: toolTriggerRect.height,
-                toolSummaryText,
+                processExpandedBefore,
+                processTriggerHeight: processTriggerRect.height,
+                processSummaryText,
                 stepRowsWhileCollapsed,
                 assistantVisible,
                 assistantText,
-                toolExpandedAfter,
+                processExpandedAfter,
                 stepRowsAfterExpand,
-                toolExpandedAfterSecondClick,
+                processExpandedAfterSecondClick,
               };
             })()`);
 
-            expect(drawerTimeline.thoughtExpandedBefore).toBe('false');
-            expect(drawerTimeline.toolExpandedBefore).toBe('false');
-            expect(drawerTimeline.toolTriggerHeight).toBeLessThanOrEqual(46);
-            expect(drawerTimeline.toolSummaryText).toMatch(/22 步|22 steps/);
+            expect(drawerTimeline.processExpandedBefore).toBe('false');
+            expect(drawerTimeline.processTriggerHeight).toBeLessThanOrEqual(46);
+            expect(drawerTimeline.processSummaryText).toMatch(/工具 22 步|22 tools/);
             expect(drawerTimeline.stepRowsWhileCollapsed).toBe(0);
             expect(drawerTimeline.assistantVisible).toBe(true);
             expect(drawerTimeline.assistantText).toContain('Inspection complete: all checks passed.');
-            expect(drawerTimeline.toolExpandedAfter).toBe('true');
+            expect(drawerTimeline.processExpandedAfter).toBe('true');
             expect(drawerTimeline.stepRowsAfterExpand).toBe(22);
-            expect(drawerTimeline.toolExpandedAfterSecondClick).toBe('false');
+            expect(drawerTimeline.processExpandedAfterSecondClick).toBe('false');
 
             // 6. Close Agent drawer and restore standard canvas -> pinned card restores exact floating state & coordinates
             await page.evalJson(`(async () => {

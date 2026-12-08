@@ -121,11 +121,10 @@ describe('L3: ACP Multi-Session Concurrent Cards Browser E2E', () => {
             expect(reloadedPos.left).toBe(afterDragPos.left);
             expect(reloadedPos.top).toBe(afterDragPos.top);
 
-            // 3. Stream concurrent ACP events into both cards: collapsed thoughts & tools + inline permission approval
+            // 3. Stream concurrent ACP events into both cards: collapsed process group + inline permission approval
             const streamResult = await page.evalJson<{
-              thoughtExpandedBefore: string | null;
-              toolExpandedBefore: string | null;
-              toolSummary: string;
+              processExpandedBefore: string | null;
+              processSummary: string;
               card1Status: string | null;
               permBtnCount: number;
               card2Status: string | null;
@@ -146,12 +145,10 @@ describe('L3: ACP Multi-Session Concurrent Cards Browser E2E', () => {
                 setTimeout(() => {
                   const c1 = document.querySelector('[data-session-id="' + ${JSON.stringify(sid1)} + '"]');
                   const c2 = document.querySelector('[data-session-id="' + ${JSON.stringify(sid2)} + '"]');
-                  const thoughtBtn = c1.querySelector('.acp-thought-group .acp-collapse-trigger');
-                  const toolBtn = c1.querySelector('.acp-tool-group .acp-collapse-trigger');
+                  const processBtn = c1.querySelector('.acp-process-group .acp-collapse-trigger');
                   resolve({
-                    thoughtExpandedBefore: thoughtBtn?.getAttribute('aria-expanded') ?? null,
-                    toolExpandedBefore: toolBtn?.getAttribute('aria-expanded') ?? null,
-                    toolSummary: toolBtn?.textContent ?? '',
+                    processExpandedBefore: processBtn?.getAttribute('aria-expanded') ?? null,
+                    processSummary: processBtn?.textContent ?? '',
                     card1Status: c1?.getAttribute('data-acp-status') ?? null,
                     permBtnCount: c1.querySelectorAll('.acp-perm-btn').length,
                     card2Status: c2?.getAttribute('data-acp-status') ?? null,
@@ -160,14 +157,13 @@ describe('L3: ACP Multi-Session Concurrent Cards Browser E2E', () => {
               });
             })()`);
 
-            expect(streamResult.thoughtExpandedBefore).toBe('false');
-            expect(streamResult.toolExpandedBefore).toBe('false');
-            expect(streamResult.toolSummary).toMatch(/已执行 2 步|2 steps/);
+            expect(streamResult.processExpandedBefore).toBe('false');
+            expect(streamResult.processSummary).toMatch(/工具 2 步|2 tools/);
             expect(streamResult.card1Status).toBe('waiting');
             expect(streamResult.permBtnCount).toBe(3);
             expect(streamResult.card2Status).toBe('running');
 
-            // 4. Expand tool group, approve inline permission ("允许一次"), and open "展开专注阅读" modal
+            // 4. Expand process group, approve inline permission ("允许一次"), and open "展开专注阅读" modal
             const interactionResult = await page.evalJson<{
               expandedSteps: number;
               card1AfterApprove: string | null;
@@ -176,13 +172,15 @@ describe('L3: ACP Multi-Session Concurrent Cards Browser E2E', () => {
               focusTitle: string;
             }>(`(() => {
               const c1 = document.querySelector('[data-session-id="' + ${JSON.stringify(sid1)} + '"]');
-              c1.querySelector('.acp-tool-group .acp-collapse-trigger').click();
+              c1.querySelector('.acp-process-group .acp-collapse-trigger').click();
               return new Promise((resolve) => {
                 setTimeout(() => {
                   const steps = c1.querySelectorAll('.acp-tool-step-row').length;
                   c1.querySelector('.acp-perm-btn.is-once').click();
                   setTimeout(() => {
-                    const resolved = c1.querySelector('.acp-permission-box')?.textContent ?? '';
+                    const resolved =
+                      c1.querySelector('.acp-process-perm-row, .acp-permission-box')?.textContent ??
+                      '';
                     c1.querySelector('.acp-focus-btn').click();
                     setTimeout(() => {
                       const modal = document.querySelector('.acp-focus-modal');
@@ -1311,8 +1309,17 @@ describe('L3: ACP Multi-Session Concurrent Cards Browser E2E', () => {
               await sleep(320);
               drawer.querySelector('.acp-timeline-item[data-block-kind="permission"] .acp-perm-btn.is-once')?.click();
               await sleep(250);
+              const pendingPermGone = !drawer.querySelector(
+                '.acp-timeline-item[data-block-kind="permission"] .acp-perm-btn',
+              );
+              const processTriggers = drawer.querySelectorAll('.acp-process-group .acp-collapse-trigger');
+              processTriggers[processTriggers.length - 1]?.click();
+              await sleep(80);
               const permResolved = Boolean(
-                drawer.querySelector('.acp-timeline-item[data-block-kind="permission"] .acp-permission-box.is-resolved'),
+                pendingPermGone &&
+                  drawer.querySelector(
+                    '.acp-process-perm-row.is-allowed, .acp-timeline-item[data-block-kind="permission"] .acp-permission-box.is-resolved',
+                  ),
               );
 
               return {
