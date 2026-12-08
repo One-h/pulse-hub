@@ -17,7 +17,10 @@ import { isArchivedArtifact } from './artifactDeliverables';
 import { isLayoutVisibleOnCanvas } from './canvasSync';
 import { ARTIFACT_WIDGET_ID_PREFIX, isArtifactWidgetId } from './offscreenArtifactLocate';
 
-export type TimelineArtifactToolKind = 'canvas_deliver' | 'canvas_graph_patch';
+export type TimelineArtifactToolKind =
+  | 'canvas_deliver'
+  | 'canvas_rich_patch'
+  | 'canvas_graph_patch';
 
 export interface TimelineArtifactRef {
   toolKind: TimelineArtifactToolKind;
@@ -60,6 +63,7 @@ type ToolStepLike = Pick<
 
 const ARTIFACT_KINDS: ReadonlySet<string> = new Set(['markdown', 'html', 'pr', 'rich', 'graph']);
 const DELIVER_NAME_RE = /(?:^|[^a-z0-9_])canvas_deliver(?:$|[^a-z0-9_])/i;
+const RICH_PATCH_NAME_RE = /(?:^|[^a-z0-9_])canvas_rich_patch(?:$|[^a-z0-9_])/i;
 const GRAPH_PATCH_NAME_RE = /(?:^|[^a-z0-9_])canvas_graph_patch(?:$|[^a-z0-9_])/i;
 const GRAPH_READ_NAME_RE = /(?:^|[^a-z0-9_])canvas_graph_read(?:$|[^a-z0-9_])/i;
 
@@ -237,6 +241,7 @@ function detectToolKind(
   const titleText = `${step.title ?? ''} ${step.toolKind ?? ''}`;
   if (GRAPH_READ_NAME_RE.test(titleText)) return null;
   if (DELIVER_NAME_RE.test(titleText)) return 'canvas_deliver';
+  if (RICH_PATCH_NAME_RE.test(titleText)) return 'canvas_rich_patch';
   if (GRAPH_PATCH_NAME_RE.test(titleText)) return 'canvas_graph_patch';
 
   // Structural fallback when an ACP engine rewrites tool title to a human summary
@@ -248,6 +253,9 @@ function detectToolKind(
     if (wid && isArtifactWidgetId(wid)) {
       if (rec.endSeq !== undefined || rec.changedNodeIds !== undefined) {
         return 'canvas_graph_patch';
+      }
+      if (rec.appliedOps !== undefined && rec.blockCount !== undefined) {
+        return 'canvas_rich_patch';
       }
       if (
         rec.replyHint !== undefined ||
@@ -392,7 +400,9 @@ export function extractTimelineArtifactRef(step: ToolStepLike): TimelineArtifact
       ? (rawArtifactKind as WidgetArtifactKind)
       : toolKind === 'canvas_graph_patch'
         ? 'graph'
-        : null;
+        : toolKind === 'canvas_rich_patch'
+          ? 'rich'
+          : null;
 
   const version = pickFirstNumber([...outputRecords, ...detailRecords], 'version');
 

@@ -28,7 +28,7 @@ impl McpServer {
                     "initialPrompt": { "type": "string", "description": "Optional initial prompt to start running immediately (non-blocking)" },
                     "systemPrompt": { "type": "string", "description": "Optional persistent system prompt merged with platform default context on the first turn (and after session reset/reopen)" },
                     "permissionMode": { "type": "string", "enum": ["ask", "auto_allow", "plan"], "description": "Optional permission mode ('ask' | 'auto_allow' | 'plan'); defaults to DesktopSettings.defaultAcpPermissionMode when omitted" },
-                    "autoDeliverArtifacts": { "type": "boolean", "description": "Optional. When true, injects concise Living Graph (kind: 'graph' + canvas_graph_patch) and canvas_deliver artifact guidance for complex tasks; defaults to DesktopSettings.autoDeliverCanvasArtifacts when omitted" },
+                    "autoDeliverArtifacts": { "type": "boolean", "description": "Optional. When true, injects concise canvas artifact routing guidance (canvas_deliver, canvas_rich_patch, and canvas_graph_patch) for complex tasks; defaults to DesktopSettings.autoDeliverCanvasArtifacts when omitted" },
                     "model": { "type": "string", "description": "Optional model identifier" },
                     "parentSessionId": { "type": "string", "description": "Optional parent/caller session ID for timeline dispatch attribution, visual lineage connection, and parent-adjacent card placement" }
                 }

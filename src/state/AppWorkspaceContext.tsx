@@ -314,6 +314,7 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
     loadCanvases: canvas.loadCanvases,
     loadWidgets: canvas.loadWidgets,
     loadAcpSessions: acpSessions.loadSessions,
+    applyWidgetPatch: canvas.applyHubWidgetPatch,
     applyLayoutPatch: canvas.applyHubLayoutPatch,
     applyLayoutRemoval: canvas.applyHubLayoutRemoval,
     applyAcpLayoutPatch: acpSessions.applyHubAcpLayoutPatch,
