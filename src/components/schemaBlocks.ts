@@ -251,6 +251,42 @@ export interface TimelineBlock {
   items: TimelineItem[];
 }
 
+export interface CalloutBlock {
+  type: 'callout';
+  id?: string;
+  title: string;
+  detail?: string;
+  badge?: string;
+  tone?: SchemaTone;
+}
+
+export type FlowDirection = 'LR' | 'TB';
+
+export interface FlowNodeItem {
+  id: string;
+  label: string;
+  sublabel?: string;
+  tone?: SchemaTone;
+  targetTab?: string;
+}
+
+export interface FlowEdgeItem {
+  from: string;
+  to: string;
+  label?: string;
+  dashed?: boolean;
+  tone?: SchemaTone;
+}
+
+export interface FlowBlock {
+  type: 'flow';
+  id?: string;
+  label?: string;
+  direction?: FlowDirection;
+  nodes: FlowNodeItem[];
+  edges: FlowEdgeItem[];
+}
+
 export type SchemaBlock =
   | KpiBlock
   | ProgressBlock
@@ -266,7 +302,9 @@ export type SchemaBlock =
   | ChecklistBlock
   | BarChartBlock
   | MediaCompareBlock
-  | TimelineBlock;
+  | TimelineBlock
+  | CalloutBlock
+  | FlowBlock;
 
 export type BlockPath = Array<number | string>;
 
@@ -829,6 +867,133 @@ export function normalizeTimelineBlock(block: Partial<TimelineBlock> | unknown):
     label,
     compact,
     items,
+  };
+}
+
+export interface NormalizedCallout {
+  title: string;
+  detail?: string;
+  badge?: string;
+  tone: SchemaTone;
+}
+
+/**
+ * Safely normalize a `callout` conclusion / alert banner block.
+ * Returns null when `title` is missing or blank.
+ */
+export function normalizeCalloutBlock(
+  block: Partial<CalloutBlock> | unknown,
+): NormalizedCallout | null {
+  const rec = isPlainRecord(block) ? block : {};
+  const title = trimOptionalString(rec.title);
+  if (!title) return null;
+
+  const tone =
+    typeof rec.tone === 'string' && rec.tone.trim().length > 0
+      ? normalizeTone(rec.tone, 'accent')
+      : 'accent';
+
+  return {
+    title,
+    detail: trimOptionalString(rec.detail),
+    badge: trimOptionalString(rec.badge),
+    tone,
+  };
+}
+
+export interface NormalizedFlowNode {
+  id: string;
+  label: string;
+  sublabel?: string;
+  tone: SchemaTone;
+  hasExplicitTone: boolean;
+  targetTab?: string;
+}
+
+export interface NormalizedFlowEdge {
+  id: string;
+  from: string;
+  to: string;
+  label?: string;
+  dashed: boolean;
+  tone?: SchemaTone;
+}
+
+export interface NormalizedFlow {
+  label?: string;
+  direction: FlowDirection;
+  nodes: NormalizedFlowNode[];
+  edges: NormalizedFlowEdge[];
+}
+
+/**
+ * Safely normalize a `flow` causal/process diagram block:
+ * - Deduplicates nodes by id and filters malformed entries
+ * - Drops dangling edges whose `from` or `to` does not match an existing node
+ * - Preserves self-loops so the layout engine can render them safely
+ */
+export function normalizeFlowBlock(block: Partial<FlowBlock> | unknown): NormalizedFlow {
+  const rec = isPlainRecord(block) ? block : {};
+  const label = trimOptionalString(rec.label);
+  const rawDir = typeof rec.direction === 'string' ? rec.direction.trim().toUpperCase() : '';
+  const direction: FlowDirection = rawDir === 'TB' ? 'TB' : 'LR';
+
+  const rawNodes = Array.isArray(rec.nodes) ? rec.nodes : [];
+  const seenNodeIds = new Set<string>();
+  const nodes: NormalizedFlowNode[] = [];
+
+  for (const entry of rawNodes) {
+    if (!isPlainRecord(entry)) continue;
+    const id = trimOptionalString(entry.id);
+    const nodeLabel = trimOptionalString(entry.label);
+    if (!id || !nodeLabel || seenNodeIds.has(id)) continue;
+    seenNodeIds.add(id);
+
+    const hasExplicitTone = typeof entry.tone === 'string' && entry.tone.trim().length > 0;
+    const tone: SchemaTone = hasExplicitTone ? normalizeTone(entry.tone, 'accent') : 'muted';
+
+    nodes.push({
+      id,
+      label: nodeLabel,
+      sublabel: trimOptionalString(entry.sublabel),
+      tone,
+      hasExplicitTone,
+      targetTab: trimOptionalString(entry.targetTab),
+    });
+  }
+
+  const rawEdges = Array.isArray(rec.edges) ? rec.edges : [];
+  const edges: NormalizedFlowEdge[] = [];
+
+  for (let idx = 0; idx < rawEdges.length; idx += 1) {
+    const entry = rawEdges[idx];
+    if (!isPlainRecord(entry)) continue;
+    const from = trimOptionalString(entry.from);
+    const to = trimOptionalString(entry.to);
+    if (!from || !to) continue;
+    // Drop dangling edges safely
+    if (!seenNodeIds.has(from) || !seenNodeIds.has(to)) continue;
+
+    const tone =
+      typeof entry.tone === 'string' && entry.tone.trim().length > 0
+        ? normalizeTone(entry.tone, 'accent')
+        : undefined;
+
+    edges.push({
+      id: `edge-${idx}-${from}-${to}`,
+      from,
+      to,
+      label: trimOptionalString(entry.label),
+      dashed: Boolean(entry.dashed),
+      tone,
+    });
+  }
+
+  return {
+    label,
+    direction,
+    nodes,
+    edges,
   };
 }
 

@@ -11,7 +11,7 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 use widget_pkg::{strip_injected_acp_prompt_context, AcpTimelineItem};
 
-const EXPECTED_RICH_BLOCKS: [&str; 15] = [
+const EXPECTED_RICH_BLOCKS: [&str; 17] = [
     "kpi",
     "progress",
     "sparkline",
@@ -21,6 +21,8 @@ const EXPECTED_RICH_BLOCKS: [&str; 15] = [
     "checklist",
     "timeline",
     "log",
+    "callout",
+    "flow",
     "media_compare",
     "image",
     "markdown",
@@ -117,7 +119,7 @@ fn parse_frontend_schema_block_types() -> BTreeSet<String> {
 }
 
 #[tokio::test]
-async fn canvas_deliver_schema_exposes_all_15_rich_blocks_synced_with_frontend() {
+async fn canvas_deliver_schema_exposes_all_17_rich_blocks_synced_with_frontend() {
     let frontend_types = parse_frontend_schema_block_types();
     let expected_set: BTreeSet<String> = EXPECTED_RICH_BLOCKS
         .iter()
@@ -125,7 +127,7 @@ async fn canvas_deliver_schema_exposes_all_15_rich_blocks_synced_with_frontend()
         .collect();
     assert_eq!(
         frontend_types, expected_set,
-        "frontend src/components/schemaBlocks.ts block types diverged from expected 15 Rich Blocks"
+        "frontend src/components/schemaBlocks.ts block types diverged from expected 17 Rich Blocks"
     );
 
     let (mcp, _bus) = test_mcp_server();
@@ -137,7 +139,7 @@ async fn canvas_deliver_schema_exposes_all_15_rich_blocks_synced_with_frontend()
         .and_then(Value::as_str)
         .expect("canvas_deliver content.description must be a string");
 
-    // Verify all 15 Rich Block names appear in canvas_deliver content.description
+    // Verify all 17 Rich Block names appear in canvas_deliver content.description
     for block in &frontend_types {
         assert!(
             content_desc.contains(block.as_str()),
@@ -165,6 +167,15 @@ async fn canvas_deliver_schema_exposes_all_15_rich_blocks_synced_with_frontend()
         "detail",
         "time",
         "status",
+        "callout",
+        "badge",
+        "flow",
+        "direction",
+        "nodes",
+        "edges",
+        "sublabel",
+        "dashed",
+        "targetTab",
     ] {
         assert!(
             content_desc.contains(field_hint),
@@ -185,7 +196,7 @@ async fn canvas_deliver_schema_exposes_all_15_rich_blocks_synced_with_frontend()
         content_desc.chars().count()
     );
 
-    // Verify structured JSON Schema enum on content.oneOf object branch matches all 15 Rich Blocks
+    // Verify structured JSON Schema enum on content.oneOf object branch matches all 17 Rich Blocks
     let object_branch = deliver
         .pointer("/inputSchema/properties/content/oneOf")
         .and_then(Value::as_array)
@@ -213,7 +224,7 @@ async fn canvas_deliver_schema_exposes_all_15_rich_blocks_synced_with_frontend()
         "canvas_deliver structured blocks[].type enum must match src/components/schemaBlocks.ts 100%"
     );
 
-    // End-to-end smoke check: canvas_deliver(kind: "rich") accepts new Rich Blocks (#231)
+    // End-to-end smoke check: canvas_deliver(kind: "rich") accepts new Rich Blocks (#231, #258)
     let resp = mcp
         .handle_rpc(JsonRpcRequest {
             jsonrpc: "2.0".into(),
@@ -229,6 +240,28 @@ async fn canvas_deliver_schema_exposes_all_15_rich_blocks_synced_with_frontend()
                         "badge": "READY",
                         "badgeTone": "success",
                         "blocks": [
+                            {
+                                "type": "callout",
+                                "badge": "ROOT CAUSE",
+                                "tone": "danger",
+                                "title": "Retry storm triggered by transient timeout",
+                                "detail": "Guard `maxRetries=1` was bypassed on `status=failed`"
+                            },
+                            {
+                                "type": "flow",
+                                "label": "Causal Chain",
+                                "direction": "LR",
+                                "nodes": [
+                                    { "id": "req", "label": "Ingest", "tone": "accent" },
+                                    { "id": "worker", "label": "Retry", "sublabel": "maxRetries=1", "tone": "warning" },
+                                    { "id": "fail", "label": "Failed", "sublabel": "status=failed", "tone": "danger" }
+                                ],
+                                "edges": [
+                                    { "from": "req", "to": "worker" },
+                                    { "from": "worker", "to": "fail", "label": "timeout" },
+                                    { "from": "fail", "to": "req", "label": "re-enqueue", "dashed": true, "tone": "warning" }
+                                ]
+                            },
                             {
                                 "type": "bar_chart",
                                 "label": "P95 Latency",

@@ -179,6 +179,8 @@ export const enUSWidgets: WidgetsLocaleMessages = {
       warning: 'Warning',
       error: 'Error',
     },
+    flowEmpty: 'No flow steps',
+    flowSwitchTabHint: (tabLabel) => `Click to open "${tabLabel}" tab`,
   },
   artifactCard: {
     kindLabels: {

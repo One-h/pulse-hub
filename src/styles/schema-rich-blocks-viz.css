@@ -1,4 +1,4 @@
-/* SchemaCard Visual Rich Blocks: bar_chart, media_compare, timeline (0 FPS static) */
+/* SchemaCard Visual Rich Blocks: bar_chart, media_compare, timeline, callout, flow (0 FPS static) */
 
 /* === Bar Chart Block === */
 .schema-bar-chart-block {
@@ -764,4 +764,329 @@
   line-height: 1.45;
   color: var(--ph-text-secondary);
   word-break: break-word;
+}
+
+/* === Callout Block (Conclusion / Alert Banner) === */
+.schema-callout-block {
+  --ph-callout-tone: var(--ph-card-accent, var(--ph-accent));
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 9px 11px 9px 12px;
+  border-radius: var(--ph-radius-sm);
+  border: 1px solid color-mix(in srgb, var(--ph-callout-tone) 30%, var(--ph-card-border, var(--ph-border)));
+  border-left: 3.5px solid var(--ph-callout-tone);
+  background: color-mix(in srgb, var(--ph-callout-tone) 10%, var(--ph-surface-elevated));
+  min-width: 0;
+}
+
+.schema-callout-tone-accent {
+  --ph-callout-tone: var(--ph-card-accent, var(--ph-accent));
+}
+
+.schema-callout-tone-success {
+  --ph-callout-tone: var(--ph-success);
+}
+
+.schema-callout-tone-warning {
+  --ph-callout-tone: var(--ph-warning);
+}
+
+.schema-callout-tone-danger {
+  --ph-callout-tone: var(--ph-danger);
+}
+
+.schema-callout-tone-muted {
+  --ph-callout-tone: var(--ph-text-muted);
+}
+
+.schema-callout-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.schema-callout-badge {
+  font-family: var(--ph-font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.35;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--ph-callout-tone) 36%, transparent);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.schema-callout-title {
+  font-size: var(--ph-text-sm);
+  font-weight: 650;
+  line-height: 1.4;
+  color: var(--ph-card-text, var(--ph-text-primary));
+  min-width: 0;
+  word-break: break-word;
+}
+
+.schema-callout-detail {
+  font-size: var(--ph-text-xs);
+  line-height: 1.5;
+  color: var(--ph-text-secondary);
+  word-break: break-word;
+}
+
+.schema-callout-detail .schema-md-code {
+  font-size: 10.5px;
+  padding: 0.5px 4px;
+  background: color-mix(in srgb, var(--ph-canvas-bg) 78%, transparent);
+  color: var(--ph-card-text, var(--ph-text-primary));
+}
+
+/* === Flow Block (Lightweight Causal / Process Diagram, 0 FPS Static) === */
+.schema-flow-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: var(--ph-radius-sm);
+  background: color-mix(in srgb, var(--ph-surface-elevated) 72%, transparent);
+  border: 1px solid var(--ph-card-border, var(--ph-border));
+  min-width: 0;
+}
+
+.schema-flow-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.schema-flow-scroll {
+  width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  border-radius: calc(var(--ph-radius-sm) - 1px);
+  background: color-mix(in srgb, var(--ph-canvas-bg) 52%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ph-card-border, var(--ph-border)) 82%, transparent);
+}
+
+.schema-flow-svg {
+  display: block;
+  margin: 0 auto;
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.schema-flow-arrow-head.is-neutral {
+  fill: var(--ph-text-secondary);
+}
+
+.schema-flow-arrow-head.is-accent {
+  fill: var(--ph-card-accent, var(--ph-accent));
+}
+
+.schema-flow-arrow-head.is-success {
+  fill: var(--ph-success);
+}
+
+.schema-flow-arrow-head.is-warning {
+  fill: var(--ph-warning);
+}
+
+.schema-flow-arrow-head.is-danger {
+  fill: var(--ph-danger);
+}
+
+.schema-flow-arrow-head.is-muted {
+  fill: var(--ph-text-muted);
+}
+
+.schema-flow-edge-path {
+  fill: none;
+  stroke: var(--ph-text-secondary);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.84;
+  transition: opacity 120ms ease, stroke-width 120ms ease;
+}
+
+.schema-flow-edge-path.is-tone-accent {
+  stroke: var(--ph-card-accent, var(--ph-accent));
+}
+
+.schema-flow-edge-path.is-tone-success {
+  stroke: var(--ph-success);
+}
+
+.schema-flow-edge-path.is-tone-warning {
+  stroke: var(--ph-warning);
+}
+
+.schema-flow-edge-path.is-tone-danger {
+  stroke: var(--ph-danger);
+}
+
+.schema-flow-edge-path.is-tone-muted {
+  stroke: var(--ph-text-muted);
+}
+
+.schema-flow-edge-path.is-dashed {
+  stroke-dasharray: 5 4;
+}
+
+.schema-flow-edge-path.is-highlighted {
+  stroke-width: 2.3;
+  opacity: 1;
+}
+
+.schema-flow-edge-path.is-dimmed {
+  opacity: 0.22;
+}
+
+.schema-flow-node {
+  --ph-flow-node-tone: var(--ph-border-strong);
+  transition: opacity 120ms ease;
+}
+
+.schema-flow-node.is-clickable {
+  cursor: pointer;
+}
+
+.schema-flow-node:focus {
+  outline: none;
+}
+
+.schema-flow-node.is-dimmed {
+  opacity: 0.42;
+}
+
+.schema-flow-node-box {
+  fill: var(--ph-surface);
+  stroke: var(--ph-border-strong);
+  stroke-width: 1.2;
+  transition: stroke 120ms ease, stroke-width 120ms ease, fill 120ms ease;
+}
+
+.schema-flow-node-accent {
+  fill: var(--ph-flow-node-tone);
+}
+
+.schema-flow-node-tone-default {
+  --ph-flow-node-tone: var(--ph-text-muted);
+}
+
+.schema-flow-node-tone-accent {
+  --ph-flow-node-tone: var(--ph-card-accent, var(--ph-accent));
+}
+
+.schema-flow-node-tone-success {
+  --ph-flow-node-tone: var(--ph-success);
+}
+
+.schema-flow-node-tone-warning {
+  --ph-flow-node-tone: var(--ph-warning);
+}
+
+.schema-flow-node-tone-danger {
+  --ph-flow-node-tone: var(--ph-danger);
+}
+
+.schema-flow-node-tone-muted {
+  --ph-flow-node-tone: var(--ph-text-muted);
+}
+
+.schema-flow-node-tone-accent .schema-flow-node-box,
+.schema-flow-node-tone-success .schema-flow-node-box,
+.schema-flow-node-tone-warning .schema-flow-node-box,
+.schema-flow-node-tone-danger .schema-flow-node-box {
+  fill: color-mix(in srgb, var(--ph-flow-node-tone) 10%, var(--ph-surface));
+  stroke: color-mix(in srgb, var(--ph-flow-node-tone) 52%, var(--ph-border-strong));
+}
+
+.schema-flow-node.is-hovered .schema-flow-node-box,
+.schema-flow-node.is-clickable:focus-visible .schema-flow-node-box {
+  stroke: var(--ph-flow-node-tone);
+  stroke-width: 1.8;
+}
+
+.schema-flow-node-tone-default.is-hovered .schema-flow-node-box,
+.schema-flow-node-tone-default.is-clickable:focus-visible .schema-flow-node-box {
+  stroke: var(--ph-card-accent, var(--ph-accent));
+}
+
+.schema-flow-node-tab-cue {
+  fill: var(--ph-card-accent, var(--ph-accent));
+  opacity: 0.85;
+}
+
+.schema-flow-node-label {
+  fill: var(--ph-card-text, var(--ph-text-primary));
+  font-family: var(--ph-font-sans);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.schema-flow-node-sublabel {
+  fill: var(--ph-text-secondary);
+  font-family: var(--ph-font-mono);
+  font-size: 10.5px;
+  font-weight: 400;
+}
+
+.schema-flow-edge-label-group {
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+
+.schema-flow-edge-label-group.is-dimmed {
+  opacity: 0.24;
+}
+
+.schema-flow-edge-label-bg {
+  fill: var(--ph-surface);
+  stroke: var(--ph-card-border, var(--ph-border-strong));
+  stroke-width: 1;
+}
+
+.schema-flow-edge-label-group.is-tone-warning .schema-flow-edge-label-bg {
+  stroke: color-mix(in srgb, var(--ph-warning) 50%, var(--ph-border));
+}
+
+.schema-flow-edge-label-group.is-tone-danger .schema-flow-edge-label-bg {
+  stroke: color-mix(in srgb, var(--ph-danger) 50%, var(--ph-border));
+}
+
+.schema-flow-edge-label-group.is-tone-success .schema-flow-edge-label-bg {
+  stroke: color-mix(in srgb, var(--ph-success) 50%, var(--ph-border));
+}
+
+.schema-flow-edge-label-group.is-tone-accent .schema-flow-edge-label-bg {
+  stroke: color-mix(in srgb, var(--ph-card-accent, var(--ph-accent)) 50%, var(--ph-border));
+}
+
+.schema-flow-edge-label-text {
+  fill: var(--ph-text-secondary);
+  font-family: var(--ph-font-mono);
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.schema-flow-edge-label-group.is-tone-warning .schema-flow-edge-label-text {
+  fill: var(--ph-warning);
+}
+
+.schema-flow-edge-label-group.is-tone-danger .schema-flow-edge-label-text {
+  fill: var(--ph-danger);
+}
+
+.schema-flow-edge-label-group.is-tone-success .schema-flow-edge-label-text {
+  fill: var(--ph-success);
+}
+
+.schema-flow-edge-label-group.is-tone-accent .schema-flow-edge-label-text {
+  fill: var(--ph-card-accent, var(--ph-accent));
 }
