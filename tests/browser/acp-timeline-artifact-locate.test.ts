@@ -9,7 +9,7 @@ const PREVIEW_ACP_SESSIONS_KEY = 'pulse-hub:preview:acp-sessions';
 const PREVIEW_CUSTOM_WIDGETS_KEY = 'pulse-hub:preview:custom-widgets';
 const PREVIEW_LAYOUTS_BY_CANVAS_KEY = 'pulse-hub:preview:layouts-by-canvas';
 const PREVIEW_STATES_KEY = 'pulse-hub:preview:states';
-const DESKTOP_SETTINGS_KEY = 'pulse-hub:preview:desktop-settings';
+const DESKTOP_SETTINGS_KEY = 'pulse-hub:desktop-settings-preview';
 
 const CAPTURE_SCREENSHOTS = process.env.CAPTURE_ISSUE_247_SCREENSHOTS === '1';
 
@@ -501,6 +501,54 @@ describe('L3: ACP Timeline Artifact Focus Pills (same-canvas, cross-canvas, arch
             expect(crossCanvasFocus.centeredYDiff).toBeLessThan(120);
 
             await maybeCaptureScreenshot(page.cdp, 'issue-247-cross-canvas-focus.png');
+
+            // 5. Verify deterministic en-US locale rendering ('Focus card' / 'Archived' / 'Removed')
+            await page.evalJson(`(() => {
+              const cur = JSON.parse(localStorage.getItem(${JSON.stringify(DESKTOP_SETTINGS_KEY)}) || '{}');
+              localStorage.setItem(${JSON.stringify(DESKTOP_SETTINGS_KEY)}, JSON.stringify({
+                ...cur,
+                activeCanvasId: 'default',
+                locale: 'en-US'
+              }));
+              return true;
+            })()`);
+            await page.reload({ waitAfterLoadMs: 700 });
+
+            const enSummary = await page.evalJson<{
+              sameText: string;
+              archivedText: string;
+              removedText: string;
+              archivedToast: string;
+            }>(`(async () => {
+              const waitFor = async (fn, ms = 8000) => {
+                const end = Date.now() + ms;
+                while (Date.now() < end) {
+                  const v = fn();
+                  if (v) return v;
+                  await new Promise((r) => setTimeout(r, 40));
+                }
+                throw new Error('Timed out waiting for en-US timeline artifact focus pills');
+              };
+              await waitFor(() => document.querySelectorAll('[data-testid="acp-timeline-artifact-link"]').length === 4);
+              const sameBtn = document.querySelector('[data-testid="acp-timeline-artifact-link"][data-artifact-status="same-canvas"]');
+              const archivedBtn = document.querySelector('[data-testid="acp-timeline-artifact-link"][data-artifact-status="archived"]');
+              const removedBtn = document.querySelector('[data-testid="acp-timeline-artifact-link"][data-artifact-status="removed"]');
+              archivedBtn.click();
+              await new Promise((r) => setTimeout(r, 120));
+              const archivedToast = (document.querySelector('.hud-toast, .hud-toast-structured')?.textContent || '').trim();
+              return {
+                sameText: (sameBtn?.textContent || '').trim(),
+                archivedText: (archivedBtn?.textContent || '').trim(),
+                removedText: (removedBtn?.textContent || '').trim(),
+                archivedToast,
+              };
+            })()`);
+
+            expect(enSummary.sameText).toContain('Focus card');
+            expect(enSummary.archivedText).toContain('Archived');
+            expect(enSummary.removedText).toContain('Removed');
+            expect(enSummary.archivedToast).toContain('is archived');
+
             await sleep(50);
 
             expect(page.errors).toEqual([]);
