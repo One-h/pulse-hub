@@ -1,6 +1,7 @@
 import type React from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  blurStaleEditableFocus,
   exceedsDragThreshold,
   resolveEmptySpacePointerGesture,
   shouldInterceptCardPointerForPan,
@@ -397,6 +398,7 @@ export function useCanvasGestures({
     captureEl: Element | null,
     clearSelectionOnClick: boolean,
   ) => {
+    blurStaleEditableFocus(e.target);
     e.preventDefault();
     beginGesture(createPanPointerGesture(e, captureEl, clearSelectionOnClick));
   };
@@ -412,6 +414,8 @@ export function useCanvasGestures({
     if (!isCanvasPanTarget(e.target, e.currentTarget)) {
       return;
     }
+
+    blurStaleEditableFocus(e.target);
 
     const decision = resolveEmptySpacePointerGesture({
       button: e.button,

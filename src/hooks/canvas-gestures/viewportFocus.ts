@@ -1,9 +1,11 @@
 import type React from 'react';
 import { useEffect, useRef } from 'react';
 import {
+  hasOpenPopupOrModal,
   isBlockedUiOverlayTarget,
   isEditableEventTarget,
   resolveCanvasShortcut,
+  shouldBlurCanvasAcpControlOnEscape,
 } from '../../canvas-runtime/canvasInteraction';
 import type {
   FocusSelectRequest,
@@ -107,11 +109,20 @@ export function useViewportFocusAndShortcuts({
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
+      const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
+      if (shouldBlurCanvasAcpControlOnEscape(e, activeEl, hasOpenPopupOrModal())) {
+        e.preventDefault();
+        if (activeEl && typeof (activeEl as HTMLElement).blur === 'function') {
+          (activeEl as HTMLElement).blur();
+        }
+        return;
+      }
+
       if (
         isEditableEventTarget(e.target) ||
-        isEditableEventTarget(document.activeElement) ||
+        isEditableEventTarget(activeEl) ||
         isBlockedUiOverlayTarget(e.target) ||
-        isBlockedUiOverlayTarget(document.activeElement) ||
+        isBlockedUiOverlayTarget(activeEl) ||
         Boolean(document.querySelector('.modal-backdrop'))
       ) {
         return;
