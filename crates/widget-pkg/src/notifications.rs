@@ -523,7 +523,7 @@ pub fn validate_dedup_key_template(raw: &str) -> Result<Option<String>, WidgetPk
     Ok(Some(trimmed.to_string()))
 }
 
-fn normalize_conditions(
+pub fn normalize_notification_conditions(
     conditions: Vec<NotificationCondition>,
 ) -> Result<Vec<NotificationCondition>, WidgetPkgError> {
     let mut out = Vec::with_capacity(conditions.len());
@@ -655,7 +655,7 @@ impl NotificationPreset {
             .map(|d| d.trim().to_string())
             .filter(|d| !d.is_empty());
         self.topic = normalize_topic_pattern(&self.topic)?;
-        self.conditions = normalize_conditions(self.conditions)?;
+        self.conditions = normalize_notification_conditions(self.conditions)?;
         self.dedup_key_template = self
             .dedup_key_template
             .as_deref()
@@ -687,7 +687,7 @@ impl NotificationRule {
             ));
         }
         self.topic = normalize_topic_pattern(&self.topic)?;
-        self.conditions = normalize_conditions(self.conditions)?;
+        self.conditions = normalize_notification_conditions(self.conditions)?;
         self.dedup_key_template = self
             .dedup_key_template
             .as_deref()

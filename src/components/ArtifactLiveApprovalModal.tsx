@@ -1,24 +1,28 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   describeArtifactLiveProposal,
   getArtifactKindBadgeLabel,
 } from '../canvas-runtime/artifactDeliverables';
-import type { WidgetBundleDto } from '../generated/protocol';
+import { describeArtifactFeedbackProposal } from '../canvas-runtime/monitorFeedback';
+import type { AcpSessionCardRecord, WidgetBundleDto } from '../generated/protocol';
 import { resolveWidgetName, useI18n } from '../i18n';
 import { useDeveloperMode } from '../theme/developerMode';
 import { CollapsibleDetails } from './ui/InfoTip';
 import '../styles/artifact-card.css';
+import '../styles/monitor-feedback.css';
 
 export interface ArtifactLiveApprovalModalProps {
   bundle: WidgetBundleDto | null;
+  acpSessions?: readonly AcpSessionCardRecord[];
   busy: boolean;
   developerMode?: boolean;
-  onConfirm: (widgetId: string) => Promise<void> | void;
+  onConfirm: (widgetId: string, options?: { enableFeedback?: boolean }) => Promise<void> | void;
   onCancel: () => void;
 }
 
 export const ArtifactLiveApprovalModal: React.FC<ArtifactLiveApprovalModalProps> = ({
   bundle,
+  acpSessions = [],
   busy,
   developerMode,
   onConfirm,
@@ -28,6 +32,12 @@ export const ArtifactLiveApprovalModal: React.FC<ArtifactLiveApprovalModalProps>
   const isDevMode = useDeveloperMode(developerMode);
   const artifact = bundle?.package.manifest.artifact ?? null;
   const proposal = artifact?.liveProposal ?? null;
+  const [enableFeedback, setEnableFeedback] = useState(true);
+  const currentWidgetId = bundle?.package.manifest.id ?? null;
+
+  useEffect(() => {
+    setEnableFeedback(true);
+  }, [currentWidgetId]);
 
   useEffect(() => {
     if (!bundle || !proposal) return;
@@ -49,6 +59,7 @@ export const ArtifactLiveApprovalModal: React.FC<ArtifactLiveApprovalModalProps>
   const widgetTitle = resolveWidgetName(manifest, resolvedLocale);
   const liveCopy = t.artifactCard.live;
   const summary = describeArtifactLiveProposal(proposal, resolvedLocale);
+  const feedbackItems = describeArtifactFeedbackProposal(manifest, acpSessions, resolvedLocale);
 
   return (
     <div
@@ -154,6 +165,64 @@ export const ArtifactLiveApprovalModal: React.FC<ArtifactLiveApprovalModalProps>
             </section>
           )}
 
+          {feedbackItems.length > 0 && (
+            <section
+              className="artifact-live-approval-section artifact-live-approval-feedback"
+              data-testid="artifact-live-approval-feedback"
+            >
+              <div className="artifact-live-approval-feedback-header">
+                <div className="artifact-live-approval-section-title">
+                  {liveCopy.approvalFeedbackHeading}
+                </div>
+                <label className="artifact-live-approval-feedback-toggle">
+                  <input
+                    type="checkbox"
+                    data-testid="artifact-live-approval-feedback-toggle"
+                    checked={enableFeedback}
+                    disabled={busy}
+                    onChange={(e) => setEnableFeedback(e.target.checked)}
+                  />
+                  <span>{liveCopy.approvalFeedbackEnableLabel}</span>
+                </label>
+              </div>
+              {!enableFeedback && (
+                <div
+                  className="artifact-live-approval-feedback-hint"
+                  data-testid="artifact-live-approval-feedback-readonly-hint"
+                >
+                  {liveCopy.approvalFeedbackReadOnlyHint}
+                </div>
+              )}
+              <ul className="artifact-live-approval-list">
+                {feedbackItems.map((fb) => (
+                  <li
+                    key={fb.index}
+                    className={`artifact-live-approval-feedback-item ${
+                      enableFeedback ? '' : 'is-disabled'
+                    }`}
+                    data-testid="artifact-live-approval-feedback-item"
+                  >
+                    <div className="artifact-live-approval-feedback-meta">
+                      <span
+                        className="artifact-live-approval-target-chip"
+                        data-testid="artifact-live-approval-feedback-target"
+                      >
+                        {liveCopy.approvalFeedbackTargetPrefix} · {fb.targetSessionTitle}
+                      </span>
+                      <span
+                        className="artifact-live-approval-cooldown-chip"
+                        data-testid="artifact-live-approval-feedback-cooldown"
+                      >
+                        {fb.cooldownLabel}
+                      </span>
+                    </div>
+                    <span className="artifact-live-approval-text">{fb.triggerSummary}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
           <section
             className={`artifact-live-approval-section artifact-live-approval-perms ${
               summary.permissions.isZeroPermission ? 'is-zero-perm' : ''
@@ -191,6 +260,11 @@ export const ArtifactLiveApprovalModal: React.FC<ArtifactLiveApprovalModalProps>
                 <code>{act.devMeta}</code>
               </div>
             ))}
+            {feedbackItems.map((fb) => (
+              <div key={`fb-${fb.index}`}>
+                <code>{fb.devMeta}</code>
+              </div>
+            ))}
           </div>
         </CollapsibleDetails>
 
@@ -211,7 +285,12 @@ export const ArtifactLiveApprovalModal: React.FC<ArtifactLiveApprovalModalProps>
               className="primary-btn"
               data-testid="artifact-live-approval-confirm"
               disabled={busy}
-              onClick={() => void onConfirm(widgetId)}
+              onClick={() =>
+                void onConfirm(
+                  widgetId,
+                  feedbackItems.length > 0 ? { enableFeedback } : undefined,
+                )
+              }
             >
               {busy ? liveCopy.approvalEnablingBtn : liveCopy.approvalConfirmBtn}
             </button>

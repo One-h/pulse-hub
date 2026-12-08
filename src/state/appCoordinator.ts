@@ -7,6 +7,7 @@ import type {
   CanvasLayoutItem,
   RuntimeInfo,
   WidgetBundleDto,
+  WidgetPackage,
 } from '../generated/protocol';
 
 export interface PreviewAcpRouteDeliveryResult {
@@ -51,6 +52,13 @@ export interface AppCoordinatorCommandMap {
   deliverPreviewAcpRoute: (
     dispatch: AcpRouteDispatchEvent,
   ) => Promise<PreviewAcpRouteDeliveryResult>;
+  syncArtifactFeedbackRules: (
+    action: 'sync' | 'disable' | 'cleanup',
+    pkgOrWidgetId: WidgetPackage | string,
+    enabled?: boolean,
+  ) => Promise<void>;
+  evaluatePreviewNotificationEvents: (events: readonly BusEvent[]) => void;
+  refreshNotificationData: () => Promise<void>;
 }
 
 export type AppCoordinatorCommandName = keyof AppCoordinatorCommandMap;
@@ -177,6 +185,28 @@ export class AppCoordinator {
       return { ok: false, error: 'unavailable' };
     }
     return handler(dispatch);
+  }
+
+  async syncArtifactFeedbackRules(
+    action: 'sync' | 'disable' | 'cleanup',
+    pkgOrWidgetId: WidgetPackage | string,
+    enabled?: boolean,
+  ): Promise<void> {
+    const handler = this.handlers.syncArtifactFeedbackRules;
+    if (handler) {
+      await handler(action, pkgOrWidgetId, enabled);
+    }
+  }
+
+  evaluatePreviewNotificationEvents(events: readonly BusEvent[]): void {
+    this.handlers.evaluatePreviewNotificationEvents?.(events);
+  }
+
+  async refreshNotificationData(): Promise<void> {
+    const handler = this.handlers.refreshNotificationData;
+    if (handler) {
+      await handler();
+    }
   }
 
   registerAcpSessionsReader(reader: () => readonly AcpSessionCardRecord[]): () => void {

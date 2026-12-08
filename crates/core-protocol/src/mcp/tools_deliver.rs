@@ -689,7 +689,7 @@ impl McpServer {
                     "liveProposal": {
                         "type": "object",
                         "additionalProperties": true,
-                        "description": "Optional live refresh/actions proposal (pending user approval)"
+                        "description": "Optional live proposal ({sources?,topics?,permissions?,actions?,acpFeedback?}, pending approval)"
                     },
                     "w": { "type": "integer", "minimum": 240, "maximum": 1600 },
                     "h": { "type": "integer", "minimum": 160, "maximum": 1200 }
@@ -930,7 +930,14 @@ impl McpServer {
                         .expect("active artifact must exist")
                         .manifest
                         .permissions;
-                    if proposal.permissions.is_subset_of(granted) {
+                    let prev_art = existing_artifact.expect("active artifact metadata");
+                    let perms_ok = proposal.permissions.is_subset_of(granted);
+                    let feedback_ok = proposal.is_acp_feedback_within_approved(
+                        prev_art.live_proposal.as_ref(),
+                        prev_art.source_session_id.as_deref(),
+                        source_session_id.as_deref(),
+                    );
+                    if perms_ok && feedback_ok {
                         let non_push = proposal.non_push_sources();
                         let topics = proposal.resolved_topics();
                         let perms = proposal.permissions.clone();
@@ -946,7 +953,7 @@ impl McpServer {
                             true,
                         )
                     } else {
-                        // Privilege scope expanded: immediately revoke active sources and require re-approval.
+                        // Privilege scope or acpFeedback expanded/relaxed: revoke active sources & feedback and require re-approval.
                         (
                             Some(proposal),
                             ArtifactLiveStatus::PendingApproval,
@@ -1228,8 +1235,15 @@ impl McpServer {
             } else {
                 self.bus.schedule_widget_sources(&pkg)?;
             }
+            self.bus
+                .sync_active_artifact_feedback_rules(&pkg, "mcp:canvas_deliver")?;
         } else {
             self.bus.stop_widget_sources(&widget_id);
+            if permission_reset {
+                let _ = self
+                    .bus
+                    .disable_artifact_feedback_rules(&widget_id, "mcp:canvas_deliver")?;
+            }
         }
 
         let rendered_entry = compute_rendered_layout_entry(&layout_item, Some(&pkg));

@@ -1,17 +1,84 @@
-use crate::bus::EventBus;
+use crate::bus::{EventBus, HUB_NOTIFICATION_RULES_UPDATED_TOPIC};
 use crate::error::BusError;
 use serde_json::json;
+use std::collections::HashSet;
 use widget_pkg::{
-    build_artifact_live_logic_js, build_artifact_static_logic_js, ArtifactLiveStatus,
+    artifact_feedback_rule_id, build_artifact_live_logic_js, build_artifact_static_logic_js,
+    is_artifact_feedback_rule_for_widget, is_artifact_feedback_rule_id, ArtifactLiveStatus,
+    NotificationActions, NotificationRule, ResolvedArtifactAcpFeedback, RouteToAcpSessionAction,
     WidgetPackage, WidgetPermissions,
 };
 
+fn build_managed_feedback_rule(
+    widget_id: &str,
+    widget_name: &str,
+    index: usize,
+    total: usize,
+    fb: &ResolvedArtifactAcpFeedback,
+    enabled: bool,
+) -> NotificationRule {
+    let rule_id = artifact_feedback_rule_id(widget_id, index);
+    let clean_name = widget_name.trim();
+    let base_name = if clean_name.is_empty() {
+        widget_id
+    } else {
+        clean_name
+    };
+    let name = match fb
+        .summary
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        Some(summary) => summary.to_string(),
+        None if total > 1 => format!("{base_name} #{}", index + 1),
+        None => base_name.to_string(),
+    };
+
+    NotificationRule {
+        id: rule_id,
+        name,
+        enabled,
+        topic: fb.topic.clone(),
+        match_mode: fb.match_mode,
+        conditions: fb.conditions.clone(),
+        for_sec: 0,
+        cooldown_sec: fb.cooldown_sec,
+        dedup_key_template: fb.dedup_key_template.clone(),
+        dedup_ttl_sec: fb.dedup_ttl_sec,
+        actions: NotificationActions {
+            os_notification: None,
+            highlight_widget_id: None,
+            summon_edge: None,
+            route_to_acp_session: Some(RouteToAcpSessionAction {
+                enabled: true,
+                target_session_id: fb.target_session_id.clone(),
+                prompt_template: fb.prompt_template.clone(),
+            }),
+        },
+        source_widget_id: Some(widget_id.to_string()),
+        created_at: 0,
+        updated_at: 0,
+    }
+}
+
 impl EventBus {
+    /// Activate a previously delivered artifact card's `liveProposal` after explicit user approval,
+    /// enabling any declared `acpFeedback` auto-routing rules by default.
+    pub fn activate_artifact_live(&self, widget_id: &str) -> Result<WidgetPackage, BusError> {
+        self.activate_artifact_live_with_options(widget_id, true)
+    }
+
     /// Activate a previously delivered artifact card's `liveProposal` after explicit user approval.
     /// Re-validates the proposal against all `widget-pkg` static security rules, atomically writes
     /// the granted permissions/sources/actions/logicJs into SQLite, switches `liveStatus` to `active`,
-    /// and immediately registers + triggers background data sources.
-    pub fn activate_artifact_live(&self, widget_id: &str) -> Result<WidgetPackage, BusError> {
+    /// immediately registers + triggers background data sources, and optionally materializes/enables
+    /// managed `NotificationRule` entries for `acpFeedback`.
+    pub fn activate_artifact_live_with_options(
+        &self,
+        widget_id: &str,
+        enable_feedback: bool,
+    ) -> Result<WidgetPackage, BusError> {
         let mut pkg = self
             .store()
             .get_widget(widget_id)?
@@ -29,8 +96,27 @@ impl EventBus {
             ))
         })?;
 
-        // Secondary strict static validation before granting any permissions or sources.
+        // Secondary strict static validation before granting any permissions, sources, or rules.
         proposal.validate(&pkg.manifest.config_schema)?;
+        let resolved_feedback =
+            proposal.resolved_acp_feedback(artifact.source_session_id.as_deref())?;
+
+        // Pre-validate every managed feedback rule before mutating SQLite so activation stays atomic.
+        let candidate_rules: Vec<NotificationRule> = resolved_feedback
+            .iter()
+            .enumerate()
+            .map(|(idx, fb)| {
+                build_managed_feedback_rule(
+                    widget_id,
+                    &pkg.manifest.name,
+                    idx,
+                    resolved_feedback.len(),
+                    fb,
+                    true,
+                )
+                .normalized()
+            })
+            .collect::<Result<Vec<_>, _>>()?;
 
         let non_push_sources = proposal.non_push_sources();
         if !non_push_sources.is_empty() {
@@ -59,6 +145,14 @@ impl EventBus {
         pkg.validate()?;
 
         self.store().upsert_widget(&pkg, Self::now_ms())?;
+
+        let feedback_rule_ids = self.sync_managed_feedback_rules(
+            widget_id,
+            &candidate_rules,
+            enable_feedback,
+            "ui:artifact.activate_live",
+        )?;
+
         self.schedule_widget_sources(&pkg)?;
 
         self.publish(
@@ -68,11 +162,334 @@ impl EventBus {
                 "artifactId": updated_artifact.artifact_id,
                 "liveStatus": ArtifactLiveStatus::Active.as_str(),
                 "activated": true,
+                "feedbackEnabled": enable_feedback && !candidate_rules.is_empty(),
+                "feedbackRuleCount": feedback_rule_ids.len(),
             }),
             "ui:artifact.activate_live",
         );
 
         Ok(pkg)
+    }
+
+    /// Synchronize managed `acpFeedback` rules for an active artifact card after an in-place
+    /// non-escalating `canvas_deliver` update, preserving the card's current feedback enabled state.
+    pub fn sync_active_artifact_feedback_rules(
+        &self,
+        pkg: &WidgetPackage,
+        source: &str,
+    ) -> Result<(), BusError> {
+        let widget_id = pkg.manifest.id.as_str();
+        let Some(artifact) = pkg.manifest.artifact.as_ref() else {
+            return Ok(());
+        };
+        if artifact.live_status != ArtifactLiveStatus::Active {
+            let _ = self.disable_artifact_feedback_rules(widget_id, source)?;
+            return Ok(());
+        }
+        let Some(proposal) = artifact.live_proposal.as_ref() else {
+            let _ = self.cleanup_widget_feedback_rules(widget_id, source)?;
+            return Ok(());
+        };
+        if proposal.acp_feedback.is_empty() {
+            let _ = self.cleanup_widget_feedback_rules(widget_id, source)?;
+            return Ok(());
+        }
+
+        let existing = self.list_managed_feedback_rules_for_widget(widget_id)?;
+        let any_enabled = existing.iter().any(|r| r.enabled);
+        if existing.is_empty() && !any_enabled {
+            return Ok(());
+        }
+
+        let resolved = proposal.resolved_acp_feedback(artifact.source_session_id.as_deref())?;
+        let candidate_rules: Vec<NotificationRule> = resolved
+            .iter()
+            .enumerate()
+            .map(|(idx, fb)| {
+                build_managed_feedback_rule(
+                    widget_id,
+                    &pkg.manifest.name,
+                    idx,
+                    resolved.len(),
+                    fb,
+                    any_enabled,
+                )
+                .normalized()
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let _ =
+            self.sync_managed_feedback_rules(widget_id, &candidate_rules, any_enabled, source)?;
+        Ok(())
+    }
+
+    /// Quick per-card toggle to pause or resume managed `acpFeedback` rules without stopping
+    /// the monitoring card's own live data collection.
+    pub fn set_artifact_feedback_enabled(
+        &self,
+        widget_id: &str,
+        enabled: bool,
+    ) -> Result<Vec<NotificationRule>, BusError> {
+        let pkg = self
+            .store()
+            .get_widget(widget_id)?
+            .ok_or_else(|| BusError::WidgetNotFound(widget_id.to_string()))?;
+
+        let artifact = pkg.manifest.artifact.as_ref().ok_or_else(|| {
+            BusError::InvalidCanvas(format!(
+                "widget '{widget_id}' is not a deliverable artifact"
+            ))
+        })?;
+
+        if enabled && artifact.live_status != ArtifactLiveStatus::Active {
+            return Err(BusError::InvalidCanvas(format!(
+                "artifact '{widget_id}' must be active before enabling auto-feedback"
+            )));
+        }
+
+        let proposal = artifact.live_proposal.as_ref().ok_or_else(|| {
+            BusError::InvalidCanvas(format!(
+                "artifact '{widget_id}' does not declare a liveProposal"
+            ))
+        })?;
+        if proposal.acp_feedback.is_empty() {
+            return Err(BusError::InvalidCanvas(format!(
+                "artifact '{widget_id}' does not declare acpFeedback rules"
+            )));
+        }
+
+        if enabled {
+            let resolved = proposal.resolved_acp_feedback(artifact.source_session_id.as_deref())?;
+            let candidate_rules: Vec<NotificationRule> = resolved
+                .iter()
+                .enumerate()
+                .map(|(idx, fb)| {
+                    build_managed_feedback_rule(
+                        widget_id,
+                        &pkg.manifest.name,
+                        idx,
+                        resolved.len(),
+                        fb,
+                        true,
+                    )
+                    .normalized()
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            let _ = self.sync_managed_feedback_rules(
+                widget_id,
+                &candidate_rules,
+                true,
+                "ui:artifact.feedback_toggle",
+            )?;
+        } else {
+            let _ =
+                self.disable_artifact_feedback_rules(widget_id, "ui:artifact.feedback_toggle")?;
+        }
+
+        self.list_managed_feedback_rules_for_widget(widget_id)
+    }
+
+    /// List managed `acpFeedback` notification rules belonging to a specific artifact widget.
+    pub fn list_managed_feedback_rules_for_widget(
+        &self,
+        widget_id: &str,
+    ) -> Result<Vec<NotificationRule>, BusError> {
+        let rules = self.notifications().list_rules()?;
+        Ok(rules
+            .into_iter()
+            .filter(|r| is_artifact_feedback_rule_for_widget(&r.id, widget_id))
+            .collect())
+    }
+
+    fn sync_managed_feedback_rules(
+        &self,
+        widget_id: &str,
+        candidate_rules: &[NotificationRule],
+        enable_feedback: bool,
+        source: &str,
+    ) -> Result<Vec<String>, BusError> {
+        let existing = self.list_managed_feedback_rules_for_widget(widget_id)?;
+        let mut changed = false;
+        let mut saved_ids = Vec::new();
+
+        if candidate_rules.is_empty() {
+            for rule in existing {
+                if self.notifications().delete_rule(&rule.id)? {
+                    changed = true;
+                }
+            }
+        } else if enable_feedback {
+            let keep_ids: HashSet<&str> = candidate_rules.iter().map(|r| r.id.as_str()).collect();
+            for rule in &existing {
+                if !keep_ids.contains(rule.id.as_str())
+                    && self.notifications().delete_rule(&rule.id)?
+                {
+                    changed = true;
+                }
+            }
+            for rule in candidate_rules {
+                let mut next = rule.clone();
+                next.enabled = true;
+                let saved = self.notifications().save_rule(&next)?;
+                saved_ids.push(saved.id);
+                changed = true;
+            }
+        } else {
+            for rule in &existing {
+                if rule.enabled && self.notifications().set_rule_enabled(&rule.id, false)? {
+                    changed = true;
+                }
+            }
+        }
+
+        if changed {
+            self.publish(
+                HUB_NOTIFICATION_RULES_UPDATED_TOPIC,
+                json!({
+                    "action": if enable_feedback && !candidate_rules.is_empty() { "synced" } else { "disabled" },
+                    "widgetId": widget_id,
+                    "ruleIds": saved_ids,
+                }),
+                source,
+            );
+        }
+
+        Ok(saved_ids)
+    }
+
+    /// Disable all managed `acpFeedback` rules owned by `widget_id` (used when pausing,
+    /// archiving, or resetting an artifact card back to `pending_approval`).
+    pub fn disable_artifact_feedback_rules(
+        &self,
+        widget_id: &str,
+        source: &str,
+    ) -> Result<usize, BusError> {
+        let existing = self.list_managed_feedback_rules_for_widget(widget_id)?;
+        let mut disabled = 0usize;
+        for rule in existing {
+            if rule.enabled && self.notifications().set_rule_enabled(&rule.id, false)? {
+                disabled += 1;
+            }
+        }
+        if disabled > 0 {
+            self.publish(
+                HUB_NOTIFICATION_RULES_UPDATED_TOPIC,
+                json!({
+                    "action": "disabled",
+                    "widgetId": widget_id,
+                    "count": disabled,
+                }),
+                source,
+            );
+        }
+        Ok(disabled)
+    }
+
+    /// Permanently delete all managed `acpFeedback` rules owned by `widget_id` (used on
+    /// `widget_delete`, cascade deletion, and clearing archived artifacts).
+    pub fn cleanup_widget_feedback_rules(
+        &self,
+        widget_id: &str,
+        source: &str,
+    ) -> Result<usize, BusError> {
+        let existing = self.list_managed_feedback_rules_for_widget(widget_id)?;
+        let mut deleted = 0usize;
+        for rule in existing {
+            if self.notifications().delete_rule(&rule.id)? {
+                deleted += 1;
+            }
+        }
+        if deleted > 0 {
+            self.publish(
+                HUB_NOTIFICATION_RULES_UPDATED_TOPIC,
+                json!({
+                    "action": "deleted",
+                    "widgetId": widget_id,
+                    "count": deleted,
+                }),
+                source,
+            );
+        }
+        Ok(deleted)
+    }
+
+    /// Disable all managed `acpFeedback` rules pointing at `target_session_id` (used when
+    /// the target ACP session is archived).
+    pub fn disable_feedback_rules_for_target_session(
+        &self,
+        target_session_id: &str,
+        source: &str,
+    ) -> Result<usize, BusError> {
+        let target = target_session_id.trim();
+        if target.is_empty() {
+            return Ok(0);
+        }
+        let rules = self.notifications().list_rules()?;
+        let mut disabled = 0usize;
+        for rule in rules {
+            if !is_artifact_feedback_rule_id(&rule.id) || !rule.enabled {
+                continue;
+            }
+            let targets_session = rule
+                .actions
+                .route_to_acp_session
+                .as_ref()
+                .is_some_and(|a| a.target_session_id.trim() == target);
+            if targets_session && self.notifications().set_rule_enabled(&rule.id, false)? {
+                disabled += 1;
+            }
+        }
+        if disabled > 0 {
+            self.publish(
+                HUB_NOTIFICATION_RULES_UPDATED_TOPIC,
+                json!({
+                    "action": "disabled_for_session",
+                    "targetSessionId": target,
+                    "count": disabled,
+                }),
+                source,
+            );
+        }
+        Ok(disabled)
+    }
+
+    /// Permanently remove all managed `acpFeedback` rules pointing at `target_session_id`
+    /// (used when the target ACP session is deleted, preventing zombie routing rules).
+    pub fn cleanup_feedback_rules_for_target_session(
+        &self,
+        target_session_id: &str,
+        source: &str,
+    ) -> Result<usize, BusError> {
+        let target = target_session_id.trim();
+        if target.is_empty() {
+            return Ok(0);
+        }
+        let rules = self.notifications().list_rules()?;
+        let mut deleted = 0usize;
+        for rule in rules {
+            if !is_artifact_feedback_rule_id(&rule.id) {
+                continue;
+            }
+            let targets_session = rule
+                .actions
+                .route_to_acp_session
+                .as_ref()
+                .is_some_and(|a| a.target_session_id.trim() == target);
+            if targets_session && self.notifications().delete_rule(&rule.id)? {
+                deleted += 1;
+            }
+        }
+        if deleted > 0 {
+            self.publish(
+                HUB_NOTIFICATION_RULES_UPDATED_TOPIC,
+                json!({
+                    "action": "deleted_for_session",
+                    "targetSessionId": target,
+                    "count": deleted,
+                }),
+                source,
+            );
+        }
+        Ok(deleted)
     }
 
     /// Pause live refresh on an artifact card: immediately stops all running background sources,
@@ -91,6 +508,7 @@ impl EventBus {
         })?;
 
         self.stop_widget_sources(widget_id);
+        let _ = self.disable_artifact_feedback_rules(widget_id, "ui:artifact.pause_live")?;
 
         artifact.live_status = ArtifactLiveStatus::Static;
         let summary = artifact
@@ -167,6 +585,7 @@ impl EventBus {
         // Defense in depth: if the artifact had not been activated, ensure no unapproved permissions linger.
         if artifact.live_status != ArtifactLiveStatus::Active {
             self.stop_widget_sources(widget_id);
+            let _ = self.disable_artifact_feedback_rules(widget_id, "ui:artifact.promote")?;
             pkg.manifest.permissions = WidgetPermissions::default();
             pkg.manifest.sources.clear();
             pkg.manifest.topics.clear();

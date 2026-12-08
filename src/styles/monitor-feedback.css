@@ -1,0 +1,203 @@
+/* Monitor-to-ACP Auto-Feedback Approval Section & Canvas Status Pill (Issue #293)
+ * Idle-safe: 0 FPS when unchanged (no infinite animations). */
+
+.artifact-live-approval-feedback {
+  border-color: color-mix(in srgb, var(--ph-accent) 34%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-accent) 6%, var(--ph-surface-elevated));
+}
+
+.artifact-live-approval-feedback-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.artifact-live-approval-feedback-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ph-text);
+  cursor: pointer;
+  user-select: none;
+}
+
+.artifact-live-approval-feedback-toggle input[type='checkbox'] {
+  accent-color: var(--ph-accent);
+  cursor: pointer;
+  margin: 0;
+}
+
+.artifact-live-approval-feedback-hint {
+  font-size: 11px;
+  color: var(--ph-muted);
+  line-height: 1.45;
+}
+
+.artifact-live-approval-feedback-item {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px 9px;
+  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, var(--ph-border) 75%, transparent);
+  background: color-mix(in srgb, var(--ph-surface) 75%, transparent);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.artifact-live-approval-feedback-item.is-disabled {
+  opacity: 0.6;
+}
+
+.artifact-live-approval-feedback-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.artifact-live-approval-target-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 999px;
+  color: var(--ph-accent);
+  border: 1px solid color-mix(in srgb, var(--ph-accent) 40%, transparent);
+  background: color-mix(in srgb, var(--ph-accent) 12%, transparent);
+}
+
+.artifact-live-approval-cooldown-chip {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  color: var(--ph-muted);
+  border: 1px solid color-mix(in srgb, var(--ph-border) 85%, transparent);
+  background: color-mix(in srgb, var(--ph-surface-elevated) 80%, transparent);
+}
+
+/* Canvas Monitor Feedback Status Pill */
+.artifact-feedback-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 10px;
+  min-height: 26px;
+  border-bottom: 1px solid color-mix(in srgb, var(--ph-border) 72%, transparent);
+  background: color-mix(in srgb, var(--ph-accent) 5%, var(--ph-surface));
+  font-size: 11px;
+}
+
+.artifact-feedback-bar--paused {
+  background: color-mix(in srgb, var(--ph-muted) 6%, var(--ph-surface));
+}
+
+.artifact-feedback-bar--global-paused {
+  background: color-mix(in srgb, var(--ph-warning) 8%, var(--ph-surface));
+}
+
+.artifact-feedback-pill-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.artifact-feedback-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  flex: 0 0 auto;
+  background: var(--ph-success);
+}
+
+.artifact-feedback-bar--paused .artifact-feedback-dot {
+  background: var(--ph-muted);
+}
+
+.artifact-feedback-bar--global-paused .artifact-feedback-dot {
+  background: var(--ph-warning);
+}
+
+.artifact-feedback-target-btn,
+.artifact-feedback-target-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ph-text);
+}
+
+.artifact-feedback-target-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 1px 4px;
+  margin: -1px -4px;
+  border-radius: 5px;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.artifact-feedback-target-btn:hover,
+.artifact-feedback-target-btn:focus-visible {
+  background: color-mix(in srgb, var(--ph-accent) 14%, transparent);
+  color: var(--ph-accent);
+  outline: none;
+}
+
+.artifact-feedback-last-time {
+  flex: 0 0 auto;
+  font-size: 10px;
+  color: var(--ph-muted);
+  white-space: nowrap;
+}
+
+.artifact-feedback-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.artifact-feedback-toggle-btn {
+  appearance: none;
+  border: 1px solid color-mix(in srgb, var(--ph-border) 88%, transparent);
+  background: color-mix(in srgb, var(--ph-surface-elevated) 85%, transparent);
+  color: var(--ph-text);
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+}
+
+.artifact-feedback-toggle-btn:hover:not(:disabled),
+.artifact-feedback-toggle-btn:focus-visible:not(:disabled) {
+  border-color: color-mix(in srgb, var(--ph-accent) 55%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-accent) 12%, var(--ph-surface-elevated));
+  color: var(--ph-accent);
+  outline: none;
+}
+
+.artifact-feedback-toggle-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}

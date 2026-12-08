@@ -8,18 +8,19 @@ use widget_pkg::{
     AcpRouteDispatchEvent, AcpRouteStatus, AcpRoutingHistoryEntry, AcpSessionCardRecord,
     AcpSessionStatus, AcpThoughtLevelOption, AcpThoughtLevelSetResult, AcpTimelineEntry,
     AcpTimelineItem, AcpTimelineMessageKind, AcpTimelinePage, AffectedArtifactsSummary,
-    AppUpdateProgress, AppUpdateReleaseInfo, AppUpdateState, AppUpdateStatus, ArtifactLiveProposal,
-    ArtifactLiveStatus, BusEvent, CanvasGeometry, CanvasInfo, CanvasLayoutItem, CanvasViewport,
-    CardChromeMetrics, CascadeArtifactsPolicy, DesktopSettings, GraphArtifactSnapshot,
-    GraphBranchMeta, GraphEdge, GraphEdgeKind, GraphForkResult, GraphGroup, GraphGroupTone,
-    GraphMilestone, GraphNode, GraphNodeHistoryEntry, GraphNodeStatus, GraphOp, GraphOpRecord,
-    GraphProjection, HitlAskCard, HitlAskRequest, HitlAskResult, HitlAskSubmission,
-    HitlClearResult, HitlInboxSnapshot, HitlPresentCard, HitlPresentRequest,
-    NotificationHistoryEntry, NotificationRule, NotificationSettings, NotificationTriggerEvent,
-    OsNotificationPermissionInfo, OsNotificationTestResult, RenderedBox, RenderedLayoutEntry,
-    RouteToAcpSessionAction, SandboxContextRequest, SandboxContextResult, SandboxVerifyRequest,
-    TopicSummary, WidgetArtifactKind, WidgetArtifactMeta, WidgetConfigRecord, WidgetManifest,
-    WidgetPackage, WidgetStateRecord, WidgetVerifyResult,
+    AppUpdateProgress, AppUpdateReleaseInfo, AppUpdateState, AppUpdateStatus,
+    ArtifactAcpFeedbackProposal, ArtifactLiveProposal, ArtifactLiveStatus, BusEvent,
+    CanvasGeometry, CanvasInfo, CanvasLayoutItem, CanvasViewport, CardChromeMetrics,
+    CascadeArtifactsPolicy, DesktopSettings, GraphArtifactSnapshot, GraphBranchMeta, GraphEdge,
+    GraphEdgeKind, GraphForkResult, GraphGroup, GraphGroupTone, GraphMilestone, GraphNode,
+    GraphNodeHistoryEntry, GraphNodeStatus, GraphOp, GraphOpRecord, GraphProjection, HitlAskCard,
+    HitlAskRequest, HitlAskResult, HitlAskSubmission, HitlClearResult, HitlInboxSnapshot,
+    HitlPresentCard, HitlPresentRequest, NotificationHistoryEntry, NotificationRule,
+    NotificationSettings, NotificationTriggerEvent, OsNotificationPermissionInfo,
+    OsNotificationTestResult, RenderedBox, RenderedLayoutEntry, RouteToAcpSessionAction,
+    SandboxContextRequest, SandboxContextResult, SandboxVerifyRequest, TopicSummary,
+    WidgetArtifactKind, WidgetArtifactMeta, WidgetConfigRecord, WidgetManifest, WidgetPackage,
+    WidgetStateRecord, WidgetVerifyResult,
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -46,6 +47,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (
             "artifact-live-status.schema.json",
             serde_json::to_string_pretty(&schema_for!(ArtifactLiveStatus))?,
+        ),
+        (
+            "artifact-acp-feedback-proposal.schema.json",
+            serde_json::to_string_pretty(&schema_for!(ArtifactAcpFeedbackProposal))?,
         ),
         (
             "artifact-live-proposal.schema.json",

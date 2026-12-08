@@ -256,6 +256,7 @@ export function useCanvasState({
     handleRequestActivateArtifactLive: artifactLive.handleRequestActivateArtifactLive,
     handleCloseArtifactLiveApproval: artifactLive.handleCloseArtifactLiveApproval,
     handleConfirmActivateArtifactLive: artifactLive.handleConfirmActivateArtifactLive,
+    handleToggleArtifactFeedback: artifactLive.handleToggleArtifactFeedback,
     handlePauseArtifactLive: artifactLive.handlePauseArtifactLive,
     handleRefreshArtifactLive: artifactLive.handleRefreshArtifactLive,
     handlePromoteArtifact: artifactLive.handlePromoteArtifact,

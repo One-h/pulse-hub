@@ -444,6 +444,9 @@ impl McpServer {
         };
 
         if stored.archived || stored.archived_at.is_some() {
+            let _ = self
+                .bus
+                .disable_feedback_rules_for_target_session(&stored.session_id, "mcp:acp_archive")?;
             let affected_artifacts = self.bus.apply_session_artifact_cascade(
                 &stored.session_id,
                 cascade_policy,
@@ -491,6 +494,10 @@ impl McpServer {
             .archive_session(session_id, None)
             .await?
             .ok_or_else(|| McpError::InvalidParams(format!("unknown sessionId '{session_id}'")))?;
+
+        let _ = self
+            .bus
+            .disable_feedback_rules_for_target_session(&archived.session_id, "mcp:acp_archive")?;
 
         let affected_artifacts = self.bus.apply_session_artifact_cascade(
             &archived.session_id,
@@ -635,6 +642,10 @@ impl McpServer {
         }
         let deleted_store = store.delete_acp_session(session_id)?;
         let deleted = deleted_store || had_live || live.is_some();
+
+        let _ = self
+            .bus
+            .cleanup_feedback_rules_for_target_session(session_id, "mcp:acp_delete")?;
 
         let affected_artifacts = if deleted {
             self.bus

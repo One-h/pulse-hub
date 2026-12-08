@@ -57,6 +57,8 @@ import { useDeveloperMode } from '../theme/developerMode';
 import type { DesignTokens } from '../theme/tokens';
 import { EMPTY_WIDGET_STATE, useWidgetState } from '../state/widgetRuntimeStore';
 import { ArtifactGraphCard } from './ArtifactGraphCard';
+import type { MonitorFeedbackPillState } from '../canvas-runtime/monitorFeedback';
+import { MonitorFeedbackPill } from './MonitorFeedbackPill';
 import { CanvasCard } from './CanvasCard';
 import { CardAiResultPanel } from './CardAiResultPanel';
 import { CardResizeHandles } from './CardResizeHandles';
@@ -109,7 +111,10 @@ interface WidgetCardFrameProps {
   onRequestGraphFork?: (payload: GraphForkRequestPayload) => void;
   artifactLiveBusy?: boolean;
   artifactLivePulseSeq?: number;
+  monitorFeedbackPill?: MonitorFeedbackPillState | null;
   onRequestActivateArtifactLive?: (widgetId: string) => void;
+  onToggleArtifactFeedback?: (widgetId: string, enabled: boolean) => void;
+  onLocateFeedbackSession?: (session: import('../generated/protocol').AcpSessionCardRecord) => void;
   onPauseArtifactLive?: (widgetId: string) => void;
   onRefreshArtifactLive?: (widgetId: string) => void;
   onPromoteArtifact?: (widgetId: string) => void;
@@ -181,7 +186,10 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = React.memo(functi
   onRequestGraphFork,
   artifactLiveBusy = false,
   artifactLivePulseSeq = 0,
+  monitorFeedbackPill = null,
   onRequestActivateArtifactLive,
+  onToggleArtifactFeedback,
+  onLocateFeedbackSession,
   onPauseArtifactLive,
   onRefreshArtifactLive,
   onPromoteArtifact,
@@ -782,6 +790,17 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = React.memo(functi
             </div>
           )}
         </div>
+      )}
+
+      {artifact && monitorFeedbackPill && (
+        <MonitorFeedbackPill
+          widgetId={id}
+          pill={monitorFeedbackPill}
+          busy={artifactLiveBusy}
+          developerMode={isDevMode}
+          onToggleFeedback={onToggleArtifactFeedback}
+          onLocateSession={onLocateFeedbackSession}
+        />
       )}
 
       <div className="widget-content" style={{ width: displayW, height: displayH }}>

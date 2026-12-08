@@ -2,7 +2,11 @@
 
 import type { AcpSessionCardRecord } from './acp';
 import type { CanvasLayoutItem } from './canvas';
-import type { NotificationPreset } from './notifications';
+import type {
+  ConditionMatchMode,
+  NotificationCondition,
+  NotificationPreset,
+} from './notifications';
 
 export type RendererKind = 'schema' | 'svg' | 'canvas-worker' | 'html-sandbox';
 
@@ -10,11 +14,24 @@ export type WidgetArtifactKind = 'markdown' | 'html' | 'pr' | 'rich' | 'graph';
 
 export type ArtifactLiveStatus = 'static' | 'pending_approval' | 'active';
 
+export interface ArtifactAcpFeedbackProposal {
+  topic?: string | null;
+  targetSessionId?: string | null;
+  matchMode?: ConditionMatchMode;
+  conditions?: NotificationCondition[];
+  promptTemplate?: string | null;
+  cooldownSec?: number;
+  dedupKeyTemplate?: string | null;
+  dedupTtlSec?: number;
+  summary?: string | null;
+}
+
 export interface ArtifactLiveProposal {
   topics?: string[];
   sources?: DataSourceSpec[];
   permissions?: WidgetPermissions;
   actions?: ActionSpec[];
+  acpFeedback?: ArtifactAcpFeedbackProposal[];
   logicJs?: string | null;
   summary?: string | null;
 }

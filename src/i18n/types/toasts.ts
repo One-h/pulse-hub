@@ -146,6 +146,9 @@ export interface ToastsLocaleMessages {
     artifactLivePauseFailed: string;
     artifactLiveRefreshed: (name: string) => string;
     artifactLiveRefreshFailed: string;
+    artifactFeedbackEnabled: (name: string) => string;
+    artifactFeedbackPaused: (name: string) => string;
+    artifactFeedbackToggleFailed: string;
     artifactPromoted: (name: string) => string;
     artifactPromoteFailed: string;
     artifactDeliveredOffscreen: (title: string) => string;
