@@ -101,6 +101,8 @@ export const zhCNGraph: GraphLocaleMessages = {
       exportBtn: '导出视频',
       exportBtnTitle: '导出高清演进回放视频',
       exportingProgress: (current, total) => `导出中 ${current} / ${total}…`,
+      exportingFrameProgress: (percent, current, total) => `编码中 ${percent}% (${current}/${total})`,
+      finalizingProgress: '封装中…',
       cancelBtn: '取消',
       doneMessage: (filename) => `已导出：${filename}`,
       revealFolderBtn: '打开所在目录',

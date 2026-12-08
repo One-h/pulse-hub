@@ -102,6 +102,8 @@ export const enUSGraph: GraphLocaleMessages = {
       exportBtn: 'Export video',
       exportBtnTitle: 'Export HD replay video',
       exportingProgress: (current, total) => `Exporting ${current} / ${total}…`,
+      exportingFrameProgress: (percent, current, total) => `Encoding ${percent}% (${current}/${total})`,
+      finalizingProgress: 'Finalizing…',
       cancelBtn: 'Cancel',
       doneMessage: (filename) => `Exported: ${filename}`,
       revealFolderBtn: 'Show in folder',

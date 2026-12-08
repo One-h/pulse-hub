@@ -3,13 +3,15 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { GraphLayoutDirection } from '../canvas-runtime/artifactGraph';
 import {
   blobToBase64,
+  buildGraphVideoFrameSchedule,
   exportGraphReplayVideo,
   GraphVideoExportCancelledError,
   GraphVideoUnsupportedFormatError,
-  pickSupportedVideoMimeType,
   planGraphVideoKeyframes,
   resolveGraphVideoPalette,
   triggerBrowserBlobDownload,
+  type GraphVideoEncoderMode,
+  type GraphVideoExportStage,
   type GraphVideoExtension,
   type GraphVideoSpeed,
 } from '../canvas-runtime/graphVideoExport';
@@ -21,8 +23,13 @@ export type GraphVideoExportPhase = 'idle' | 'exporting' | 'done' | 'error';
 
 export interface GraphVideoExportState {
   phase: GraphVideoExportPhase;
+  stage: GraphVideoExportStage;
   currentFrame: number;
   totalFrames: number;
+  renderedFrames: number;
+  totalRenderFrames: number;
+  percent: number;
+  encoder: GraphVideoEncoderMode | null;
   filename: string | null;
   savedPath: string | null;
   extension: GraphVideoExtension | null;
@@ -38,8 +45,13 @@ interface ExportedMediaFileResult {
 
 const INITIAL_EXPORT_STATE: GraphVideoExportState = {
   phase: 'idle',
+  stage: 'rendering',
   currentFrame: 0,
   totalFrames: 0,
+  renderedFrames: 0,
+  totalRenderFrames: 0,
+  percent: 0,
+  encoder: null,
   filename: null,
   savedPath: null,
   extension: null,
@@ -120,17 +132,6 @@ export function useGraphVideoExport({
       return;
     }
 
-    const supported = pickSupportedVideoMimeType();
-    if (!supported) {
-      setExportState({
-        ...INITIAL_EXPORT_STATE,
-        phase: 'error',
-        errorSummary: ve.unsupportedSummary,
-        errorSuggestion: ve.unsupportedSuggestion,
-      });
-      return;
-    }
-
     const plan = planGraphVideoKeyframes(snapshot, {
       branchId,
       branchLabel,
@@ -155,12 +156,17 @@ export function useGraphVideoExport({
 
     const controller = new AbortController();
     abortControllerRef.current = controller;
+    const initialSchedule = buildGraphVideoFrameSchedule(plan);
 
     setExportState({
       ...INITIAL_EXPORT_STATE,
       phase: 'exporting',
+      stage: 'rendering',
       currentFrame: 1,
       totalFrames: plan.keyframes.length,
+      renderedFrames: 0,
+      totalRenderFrames: initialSchedule.length,
+      percent: 0,
     });
 
     try {
@@ -170,12 +176,28 @@ export function useGraphVideoExport({
         palette,
         locale: resolvedLocale,
         signal: controller.signal,
-        formatOverride: supported,
-        onProgress: ({ currentFrame, totalFrames }) => {
+        onProgress: ({
+          currentFrame,
+          totalFrames,
+          renderedFrames,
+          totalRenderFrames,
+          percent,
+          stage,
+          encoder,
+        }) => {
           if (controller.signal.aborted) return;
           setExportState((prev) =>
             prev.phase === 'exporting'
-              ? { ...prev, currentFrame, totalFrames }
+              ? {
+                  ...prev,
+                  currentFrame,
+                  totalFrames,
+                  renderedFrames,
+                  totalRenderFrames,
+                  percent,
+                  stage,
+                  encoder,
+                }
               : prev,
           );
         },
@@ -209,8 +231,13 @@ export function useGraphVideoExport({
 
       setExportState({
         phase: 'done',
+        stage: 'finalizing',
         currentFrame: result.keyframeCount,
         totalFrames: result.keyframeCount,
+        renderedFrames: result.renderedFrameCount,
+        totalRenderFrames: result.renderedFrameCount,
+        percent: 100,
+        encoder: result.encoder,
         filename: finalFilename,
         savedPath,
         extension: result.extension,
