@@ -157,5 +157,10 @@ export const enUSToasts: ToastsLocaleMessages = {
     artifactLiveRefreshFailed: 'Failed to refresh card',
     artifactPromoted: (name) => `Promoted "${name}" to a permanent widget`,
     artifactPromoteFailed: 'Failed to promote to permanent widget',
+    artifactDeliveredOffscreen: (title) => `Delivered "${title}"`,
+    artifactDeliveredOtherCanvas: (title, canvasName) => `Delivered "${title}" on "${canvasName}"`,
+    artifactDeliveredBurst: (latestTitle, count) => `Delivered "${latestTitle}" (+${count - 1} more)`,
+    artifactDeliveredLocateBtn: 'Locate',
+    artifactDeliveredLocateAria: (title) => `Locate "${title}"`,
   },
 };

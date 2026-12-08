@@ -359,6 +359,7 @@ export function useWidgetStore({
         setConfigs(nextConfigs);
         configsRef.current = nextConfigs;
         widgetRuntimeStore.mergeStates(nextStates);
+        coordinator.emit('widgetsLoaded', { canvasId: targetCanvasId });
 
         const seeds = buildPreviewSeedEvents();
         const seedInitialStates = buildPreviewSeedInitialStates();
@@ -398,6 +399,7 @@ export function useWidgetStore({
         setConfigs(nextConfigs);
         configsRef.current = nextConfigs;
         widgetRuntimeStore.mergeStates(nextStates);
+        coordinator.emit('widgetsLoaded', { canvasId: targetCanvasId });
 
         const missingStateBundles = list.filter((b) => {
           const id = b.package.manifest.id;

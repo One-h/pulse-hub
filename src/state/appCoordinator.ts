@@ -15,9 +15,16 @@ export interface PreviewAcpRouteDeliveryResult {
   error?: string;
 }
 
+export interface BusArtifactSignalEvent {
+  kind: 'widget_updated' | 'layout_updated' | 'widget_deleted';
+  event: BusEvent;
+}
+
 export interface AppCoordinatorEventMap {
   activeCanvasChanged: { nextCanvasId: string };
   canvasHydrated: { canvasId: string; reason: 'bootstrap' | 'switch' };
+  widgetsLoaded: { canvasId: string };
+  busArtifactSignal: BusArtifactSignalEvent;
   windowHidden: undefined;
   canvasDeleted: { canvasId: string };
   hitlTrayOpened: undefined;

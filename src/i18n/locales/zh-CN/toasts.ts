@@ -142,5 +142,10 @@ export const zhCNToasts: ToastsLocaleMessages = {
     artifactLiveRefreshFailed: '立即刷新失败',
     artifactPromoted: (name) => `已将「${name}」转正为常驻组件`,
     artifactPromoteFailed: '转正为常驻组件失败',
+    artifactDeliveredOffscreen: (title) => `已产出《${title}》`,
+    artifactDeliveredOtherCanvas: (title, canvasName) => `已在「${canvasName}」产出《${title}》`,
+    artifactDeliveredBurst: (latestTitle, count) => `已产出《${latestTitle}》等 ${count} 张卡片`,
+    artifactDeliveredLocateBtn: '定位',
+    artifactDeliveredLocateAria: (title) => `定位到《${title}》`,
   },
 };

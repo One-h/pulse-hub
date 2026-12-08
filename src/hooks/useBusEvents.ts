@@ -830,6 +830,21 @@ export function useBusEvents({
           if (!event.topic.startsWith('hub.')) {
             coordinator.setRecentTopicEvent(event.topic, event);
           }
+          if (
+            event.topic === 'hub.widget.updated' ||
+            event.topic === 'hub.layout.updated' ||
+            event.topic === 'hub.widget.deleted'
+          ) {
+            coordinator.emit('busArtifactSignal', {
+              kind:
+                event.topic === 'hub.widget.updated'
+                  ? 'widget_updated'
+                  : event.topic === 'hub.layout.updated'
+                    ? 'layout_updated'
+                    : 'widget_deleted',
+              event,
+            });
+          }
           if (await hubDispatcher.dispatch(event)) {
             return;
           }

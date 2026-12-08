@@ -1,0 +1,42 @@
+/* Brief glowing outline pulse when locating an offscreen delivered artifact card */
+
+@keyframes widget-locate-ring-pulse {
+  0% {
+    box-shadow:
+      0 0 0 2px var(--ph-accent),
+      0 0 0 6px color-mix(in srgb, var(--ph-accent) 34%, transparent),
+      var(--ph-shadow-floating);
+  }
+  50% {
+    box-shadow:
+      0 0 0 2.5px var(--ph-accent),
+      0 0 0 12px color-mix(in srgb, var(--ph-accent) 18%, transparent),
+      var(--ph-shadow-floating);
+  }
+  100% {
+    box-shadow:
+      0 0 0 2px color-mix(in srgb, var(--ph-accent) 85%, transparent),
+      0 0 0 6px color-mix(in srgb, var(--ph-accent) 26%, transparent),
+      var(--ph-shadow-floating);
+  }
+}
+
+.widget-frame.widget-frame-locate-highlight {
+  border-color: var(--ph-accent);
+  box-shadow:
+    0 0 0 2px var(--ph-accent),
+    0 0 0 8px color-mix(in srgb, var(--ph-accent) 28%, transparent),
+    var(--ph-shadow-floating);
+  animation: widget-locate-ring-pulse 1050ms cubic-bezier(0.22, 1, 0.36, 1) 2;
+}
+
+.widget-frame.widget-frame-locate-highlight .widget-drag-bar {
+  background: color-mix(in srgb, var(--ph-accent-soft) 72%, var(--ph-surface-elevated));
+  border-bottom-color: color-mix(in srgb, var(--ph-accent) 44%, var(--ph-border));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .widget-frame.widget-frame-locate-highlight {
+    animation: none;
+  }
+}

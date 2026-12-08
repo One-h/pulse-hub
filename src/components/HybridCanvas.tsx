@@ -102,6 +102,7 @@ interface HybridCanvasProps {
   lowPower: boolean;
   pulseSignal?: PulseSignal | null;
   highlightedWidgets?: Record<string, WidgetAlertHighlight>;
+  locatedWidgetId?: string | null;
   pulseEvents?: readonly PulseFeedItem[];
   pulseTopologyEnabled?: boolean;
   runningActionKey: string | null;
@@ -197,6 +198,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
   lowPower,
   pulseSignal = null,
   highlightedWidgets,
+  locatedWidgetId = null,
   pulseEvents,
   pulseTopologyEnabled = true,
   runningActionKey,
@@ -657,6 +659,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
         isLineageSpawning={spawningChildSessionIds.has(id)}
         artifactSourceInfo={artifactSourceInfoByWidgetId.get(id) ?? null}
         alertHighlight={highlightedWidgets?.[id]}
+        isLocateHighlighted={locatedWidgetId === id}
         dragPreview={gestures.dragPreview?.ids.has(id) ? gestures.dragPreview : null}
         resizingPreview={gestures.resizingPreview?.id === id ? gestures.resizingPreview : null}
         arrivingColor={pulseTopologyEnabled ? arrivingWidgets.get(id) : undefined}

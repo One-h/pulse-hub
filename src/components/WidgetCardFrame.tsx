@@ -17,6 +17,7 @@ import {
 import type { ParentCardResolution } from '../canvas-runtime/acpLineage';
 import type { GraphForkRequestPayload } from '../canvas-runtime/artifactGraph';
 import '../styles/artifact-card.css';
+import '../styles/artifact-locate-highlight.css';
 import '../styles/context-sharing.css';
 import '../styles/pinned-cards.css';
 import { getVisibleBarActions } from '../canvas-runtime/AutoLayout';
@@ -85,6 +86,7 @@ interface WidgetCardFrameProps {
   isLineageSpawning?: boolean;
   artifactSourceInfo?: ParentCardResolution | null;
   alertHighlight?: WidgetAlertHighlight;
+  isLocateHighlighted?: boolean;
   dragPreview: { ids: Set<string>; dx: number; dy: number } | null;
   resizingPreview: { id: string; w: number; h: number } | null;
   arrivingColor?: string;
@@ -151,6 +153,7 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = React.memo(functi
   isLineageSpawning = false,
   artifactSourceInfo = null,
   alertHighlight,
+  isLocateHighlighted = false,
   dragPreview,
   resizingPreview,
   arrivingColor,
@@ -355,6 +358,7 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = React.memo(functi
       data-pinned={isPinned ? 'true' : 'false'}
       data-edge-pinned-promoted={edgePromotedFromPinned ? 'true' : undefined}
       data-alert-highlighted={alertHighlight ? 'true' : 'false'}
+      data-locate-highlighted={isLocateHighlighted ? 'true' : undefined}
       data-lineage-highlighted={isLineageHighlighted ? 'true' : undefined}
       data-lineage-dimmed={isLineageDimmed ? 'true' : undefined}
       data-lineage-spawning={isLineageSpawning ? 'true' : undefined}
@@ -368,6 +372,7 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = React.memo(functi
         isLineageDimmed ? 'acp-lineage-dimmed' : '',
         isLineageSpawning ? 'artifact-lineage-spawning' : '',
         alertHighlight ? 'widget-frame-alert' : '',
+        isLocateHighlighted ? 'widget-frame-locate-highlight' : '',
         isDraggingThis ? 'dragging' : '',
         isResizingThis ? 'widget-frame-resizing' : '',
         isPulseArriving ? 'widget-frame-pulse-arrival' : '',

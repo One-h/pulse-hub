@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { ToastState } from '../hooks/useToast';
 import { useI18n } from '../i18n';
 import '../styles/toast.css';
+import '../styles/toast-action.css';
 
 interface HudToastProps {
   toast: ToastState | null;
@@ -30,8 +31,48 @@ export function HudToast({
 
   const isStructured = toast.tone === 'error' && Boolean(toast.suggestion || toast.technicalDetails);
   if (!isStructured) {
+    if (toast.action) {
+      const action = toast.action;
+      return (
+        <div
+          className={`hud-toast hud-toast-${toast.tone} hud-toast-actionable`}
+          role="status"
+          data-testid={toast.testId ?? 'hud-action-toast'}
+          data-toast-replace-key={toast.replaceKey}
+        >
+          <span className="hud-toast-message">{toast.message}</span>
+          <button
+            type="button"
+            className="hud-toast-inline-action"
+            data-testid={action.testId ?? 'hud-toast-action-btn'}
+            aria-label={action.ariaLabel ?? action.label}
+            onClick={() => {
+              const callback = action.onClick;
+              onDismiss();
+              void callback();
+            }}
+          >
+            {action.label}
+          </button>
+          <button
+            type="button"
+            className="hud-toast-inline-close"
+            data-testid="hud-toast-dismiss-btn"
+            onClick={onDismiss}
+            aria-label={et.closeLabel}
+          >
+            ✕
+          </button>
+        </div>
+      );
+    }
+
     return (
-      <div className={`hud-toast hud-toast-${toast.tone}`} role="status">
+      <div
+        className={`hud-toast hud-toast-${toast.tone}`}
+        role="status"
+        data-testid={toast.testId}
+      >
         {toast.message}
       </div>
     );
@@ -54,7 +95,7 @@ export function HudToast({
     <div
       className={`hud-toast hud-toast-${toast.tone} hud-toast-structured`}
       role="alert"
-      data-testid="hud-error-toast"
+      data-testid={toast.testId ?? 'hud-error-toast'}
     >
       <div className="hud-toast-header">
         <div className="hud-toast-title-wrap">
