@@ -19,6 +19,10 @@
     "archived": {
       "type": "boolean"
     },
+    "autoDeliverArtifacts": {
+      "default": false,
+      "type": "boolean"
+    },
     "canvasId": {
       "type": "string"
     },

@@ -442,6 +442,8 @@ pub struct AcpSessionCardRecord {
     pub thought_level_switch_supported: bool,
     #[serde(default)]
     pub permission_mode: AcpPermissionMode,
+    #[serde(default)]
+    pub auto_deliver_artifacts: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prompt_capabilities: Option<AcpPromptCapabilities>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -852,6 +854,8 @@ pub struct AcpMcpSessionSummary {
     pub remote_session_id: Option<String>,
     pub status: AcpSessionStatus,
     pub archived: bool,
+    #[serde(default)]
+    pub auto_deliver_artifacts: bool,
     pub last_user_prompt: Option<String>,
     pub last_assistant_summary: Option<String>,
     pub message_count: usize,
@@ -938,6 +942,8 @@ pub struct AcpReadResult {
     pub status: AcpSessionStatus,
     pub last_error: Option<String>,
     pub archived: bool,
+    #[serde(default)]
+    pub auto_deliver_artifacts: bool,
     pub include_tool_calls: bool,
     pub total_messages: usize,
     pub truncated: bool,

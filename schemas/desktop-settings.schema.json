@@ -11,6 +11,10 @@
       "default": false,
       "type": "boolean"
     },
+    "autoDeliverCanvasArtifacts": {
+      "default": false,
+      "type": "boolean"
+    },
     "autoResumeAcpSessionsOnRestart": {
       "default": true,
       "type": "boolean"

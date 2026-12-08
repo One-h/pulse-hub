@@ -40,6 +40,7 @@ export interface CreateAcpSessionCardInput {
   systemPrompt?: string | null;
   modelId?: string;
   permissionMode?: AcpPermissionMode;
+  autoDeliverArtifacts?: boolean;
   parentSessionId?: string | null;
 }
 
@@ -53,12 +54,14 @@ export interface UpdateAcpSessionConfigPatch {
   title?: string;
   engine?: string;
   cwd?: string;
+  autoDeliverArtifacts?: boolean;
 }
 
 export interface UseAcpSessionsParams {
   activeCanvasId: string;
   activeCanvasName?: string;
   defaultPermissionMode?: DefaultAcpPermissionMode;
+  defaultAutoDeliverArtifacts?: boolean;
   defaultEngine?: string;
   bundles: readonly WidgetBundleDto[];
   agents: readonly DetectedAcpAgent[];
@@ -104,6 +107,7 @@ export interface UseAcpSessionsResult {
   setSessionModel: (sessionId: string, modelId: string) => Promise<void>;
   setSessionThoughtLevel: (sessionId: string, thoughtLevel: string) => Promise<void>;
   setSessionPermissionMode: (sessionId: string, permissionMode: AcpPermissionMode) => Promise<void>;
+  setSessionAutoDeliverArtifacts: (sessionId: string, enabled: boolean) => Promise<void>;
   updateSessionConfig: (
     sessionId: string,
     patch: UpdateAcpSessionConfigPatch,
@@ -146,6 +150,7 @@ export type AcpRecordPatch = Partial<
     | 'availableThoughtLevels'
     | 'thoughtLevelSwitchSupported'
     | 'permissionMode'
+    | 'autoDeliverArtifacts'
     | 'promptCapabilities'
     | 'archived'
     | 'remoteSessionId'

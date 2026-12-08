@@ -129,6 +129,16 @@ export const enUSAcp: AcpLocaleMessages = {
         title: 'Plan & read files only; deny edits and shell execution',
       },
     },
+    autoDeliverShortLabel: 'Auto Cards',
+    autoDeliverFullLabel: 'Auto Graphs & Cards',
+    autoDeliverOnBadge: 'On',
+    autoDeliverOffBadge: 'Off',
+    autoDeliverOnTitle:
+      'Enabled: complex tasks automatically create process graphs and deliverable cards on the canvas (quick Q&A stays inline). Click to turn off for the next turn.',
+    autoDeliverOffTitle:
+      'Click to enable automatic process graphs and deliverable cards for complex tasks (quick Q&A stays inline), effective next turn.',
+    autoDeliverAria: 'Toggle automatic process graphs and deliverable cards',
+    autoDeliverFormLabel: 'Auto Cards',
     browseCwdBtn: 'Browse…',
     browseCwdTitle: 'Open system folder picker',
     recentCwdsToggleBtn: 'Recent',

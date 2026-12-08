@@ -4,6 +4,26 @@ import { isDblClickInteractiveTarget } from '../canvas-runtime/acpSessionTimelin
 import { useI18n } from '../i18n';
 import { AcpPermissionModeSegmented } from './AcpPermissionModeSegmented';
 import '../styles/acp-thought-level.css';
+import '../styles/acp-auto-deliver.css';
+
+const AutoDeliverGlyph: React.FC = () => (
+  <svg
+    className="acp-auto-deliver-icon"
+    viewBox="0 0 16 16"
+    fill="none"
+    aria-hidden="true"
+  >
+    <circle cx="3.5" cy="4.5" r="2" stroke="currentColor" strokeWidth="1.4" />
+    <circle cx="12.5" cy="4.5" r="2" stroke="currentColor" strokeWidth="1.4" />
+    <circle cx="8" cy="12" r="2" stroke="currentColor" strokeWidth="1.4" />
+    <path
+      d="M5.5 4.5H10.5M4.6 6.2L6.9 10.2M11.4 6.2L9.1 10.2"
+      stroke="currentColor"
+      strokeWidth="1.25"
+      strokeLinecap="round"
+    />
+  </svg>
+);
 
 export interface AcpSessionControlsProps {
   session: AcpSessionCardRecord;
@@ -11,9 +31,11 @@ export interface AcpSessionControlsProps {
   permissionGroupTestId?: string;
   permissionTestIdPrefix?: string;
   permissionAriaLabel?: string;
+  autoDeliverTestId?: string;
   onChangeModel: (sessionId: string, modelId: string) => void | Promise<void>;
   onChangeThoughtLevel?: (sessionId: string, thoughtLevel: string) => void | Promise<void>;
   onChangePermissionMode: (sessionId: string, mode: AcpPermissionMode) => void | Promise<void>;
+  onToggleAutoDeliverArtifacts?: (sessionId: string, enabled: boolean) => void | Promise<void>;
   onDoubleClickBlank?: () => void;
 }
 
@@ -23,9 +45,11 @@ export const AcpSessionControls: React.FC<AcpSessionControlsProps> = ({
   permissionGroupTestId,
   permissionTestIdPrefix,
   permissionAriaLabel,
+  autoDeliverTestId,
   onChangeModel,
   onChangeThoughtLevel,
   onChangePermissionMode,
+  onToggleAutoDeliverArtifacts,
   onDoubleClickBlank,
 }) => {
   const { t } = useI18n();
@@ -45,6 +69,7 @@ export const AcpSessionControls: React.FC<AcpSessionControlsProps> = ({
   const canSwitchThoughtLevel =
     session.thoughtLevelSwitchSupported !== false && availableThoughtLevels.length > 1;
   const permissionMode: AcpPermissionMode = session.permissionMode ?? 'ask';
+  const autoDeliverEnabled = Boolean(session.autoDeliverArtifacts);
 
   return (
     <div
@@ -123,16 +148,35 @@ export const AcpSessionControls: React.FC<AcpSessionControlsProps> = ({
           ))}
       </div>
 
-      <AcpPermissionModeSegmented
-        value={permissionMode}
-        labelMode={variant === 'focus' ? 'full' : 'short'}
-        groupTestId={permissionGroupTestId}
-        testIdPrefix={permissionTestIdPrefix}
-        ariaLabel={permissionAriaLabel}
-        onChange={(mode) => {
-          void onChangePermissionMode(session.sessionId, mode);
-        }}
-      />
+      <div className="acp-control-right-group">
+        {onToggleAutoDeliverArtifacts && (
+          <button
+            type="button"
+            className={`acp-auto-deliver-toggle variant-${variant} ${autoDeliverEnabled ? 'is-active' : ''}`}
+            data-testid={autoDeliverTestId ?? 'acp-auto-deliver-toggle'}
+            data-active={autoDeliverEnabled ? 'true' : 'false'}
+            aria-pressed={autoDeliverEnabled}
+            aria-label={s.autoDeliverAria}
+            title={autoDeliverEnabled ? s.autoDeliverOnTitle : s.autoDeliverOffTitle}
+            onClick={() => void onToggleAutoDeliverArtifacts(session.sessionId, !autoDeliverEnabled)}
+          >
+            <AutoDeliverGlyph />
+            <span>{variant === 'focus' ? s.autoDeliverFullLabel : s.autoDeliverShortLabel}</span>
+            <span className="acp-auto-deliver-dot" aria-hidden="true" />
+          </button>
+        )}
+
+        <AcpPermissionModeSegmented
+          value={permissionMode}
+          labelMode={variant === 'focus' ? 'full' : 'short'}
+          groupTestId={permissionGroupTestId}
+          testIdPrefix={permissionTestIdPrefix}
+          ariaLabel={permissionAriaLabel}
+          onChange={(mode) => {
+            void onChangePermissionMode(session.sessionId, mode);
+          }}
+        />
+      </div>
     </div>
   );
 };

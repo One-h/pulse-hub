@@ -432,6 +432,8 @@ pub struct DesktopSettings {
     pub default_cwd: Option<String>,
     #[serde(default, deserialize_with = "deserialize_default_acp_permission_mode")]
     pub default_acp_permission_mode: DefaultAcpPermissionMode,
+    #[serde(default)]
+    pub auto_deliver_canvas_artifacts: bool,
     #[serde(default = "crate::default_true", alias = "checkUpdatesEnabled")]
     pub check_updates_on_startup: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -454,6 +456,7 @@ impl Default for DesktopSettings {
             locale: LocalePreference::System,
             default_cwd: None,
             default_acp_permission_mode: DefaultAcpPermissionMode::Ask,
+            auto_deliver_canvas_artifacts: false,
             check_updates_on_startup: true,
             skipped_update_version: None,
         }

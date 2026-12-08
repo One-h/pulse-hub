@@ -305,6 +305,7 @@ export function buildAcpListSnapshot(params: BuildAcpListSnapshotParams): AcpLis
       remoteSessionId: rec.remoteSessionId ?? null,
       status: rt?.status ?? rec.status,
       archived: Boolean(rec.archived || rec.archivedAt != null),
+      autoDeliverArtifacts: Boolean(rec.autoDeliverArtifacts),
       lastUserPrompt: lastUser
         ? summarizeAcpPreviewText(stripInjectedAcpPromptContext(lastUser.text), 160)
         : null,
@@ -477,6 +478,7 @@ export function buildAcpReadSnapshot(params: BuildAcpReadSnapshotParams): AcpRea
     status: runtime?.status ?? session.status,
     lastError: runtime?.lastError ?? session.lastError ?? null,
     archived: Boolean(session.archived || session.archivedAt != null),
+    autoDeliverArtifacts: Boolean(session.autoDeliverArtifacts),
     includeToolCalls,
     totalMessages,
     truncated,

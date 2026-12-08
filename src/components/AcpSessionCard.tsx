@@ -77,6 +77,7 @@ export interface AcpSessionCardProps {
   onChangeModel?: (sessionId: string, modelId: string) => void | Promise<void>;
   onChangeThoughtLevel?: (sessionId: string, thoughtLevel: string) => void | Promise<void>;
   onChangePermissionMode?: (sessionId: string, mode: AcpPermissionMode) => void | Promise<void>;
+  onToggleAutoDeliverArtifacts?: (sessionId: string, enabled: boolean) => void | Promise<void>;
   onRunQueuedPrompt?: (sessionId: string, index: number) => void | Promise<void>;
   onRemoveQueuedPrompt: (sessionId: string, index: number) => void;
   onTogglePin?: (sessionId: string) => void;
@@ -135,6 +136,7 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = React.memo(function
   onChangeModel,
   onChangeThoughtLevel,
   onChangePermissionMode,
+  onToggleAutoDeliverArtifacts,
   onRunQueuedPrompt,
   onRemoveQueuedPrompt,
   onTogglePin,
@@ -375,13 +377,17 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = React.memo(function
         >
           <AcpCwdBadge cwd={session.cwd} variant="card" />
         </div>
-        {(onChangeModel || onChangeThoughtLevel || onChangePermissionMode) && (
+        {(onChangeModel ||
+          onChangeThoughtLevel ||
+          onChangePermissionMode ||
+          onToggleAutoDeliverArtifacts) && (
           <AcpSessionControls
             session={session}
             variant="card"
             onChangeModel={onChangeModel ?? NOOP_CHANGE_MODEL}
             onChangeThoughtLevel={onChangeThoughtLevel}
             onChangePermissionMode={onChangePermissionMode ?? NOOP_CHANGE_PERMISSION_MODE}
+            onToggleAutoDeliverArtifacts={onToggleAutoDeliverArtifacts}
             onDoubleClickBlank={handleDoubleClickBlank}
           />
         )}

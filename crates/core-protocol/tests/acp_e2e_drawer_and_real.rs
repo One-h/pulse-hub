@@ -194,6 +194,7 @@ rl.on('line', (line) => {
             initial_prompt: None,
             system_prompt: None,
             permission_mode: None,
+            auto_deliver_artifacts: None,
             model: None,
             parent_session_id: None,
             parent_label: None,
@@ -327,6 +328,7 @@ rl.on('line', (line) => {{
                 permission_mode: None,
                 model_id: None,
                 system_prompt: None,
+                auto_deliver_artifacts: None,
             })
             .await
             .expect("ensure drawer");

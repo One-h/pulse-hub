@@ -270,6 +270,10 @@ impl AcpSessionPool {
                 .as_ref()
                 .map(|r| r.permission_mode)
                 .unwrap_or_else(|| session.current_permission_mode()),
+            auto_deliver_artifacts: stored
+                .as_ref()
+                .map(|r| r.auto_deliver_artifacts)
+                .unwrap_or_else(|| session.current_auto_deliver_artifacts()),
             cwd,
             remote_session_id: stored
                 .as_ref()
@@ -428,6 +432,7 @@ impl AcpSessionPool {
                 engine: rec.engine.clone(),
                 model: rec.model.clone().or_else(|| rec.model_id.clone()),
                 permission_mode: rec.permission_mode,
+                auto_deliver_artifacts: rec.auto_deliver_artifacts,
                 cwd: rec.cwd.clone(),
                 remote_session_id: rec.remote_session_id.clone(),
                 status: rec.status,
@@ -466,6 +471,7 @@ impl AcpSessionPool {
                 engine: rec.engine.clone(),
                 model: rec.model.clone().or_else(|| rec.model_id.clone()),
                 permission_mode: rec.permission_mode,
+                auto_deliver_artifacts: rec.auto_deliver_artifacts,
                 cwd: rec.cwd.clone(),
                 remote_session_id: rec.remote_session_id.clone(),
                 status: rec.status,

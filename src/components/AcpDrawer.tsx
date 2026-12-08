@@ -48,6 +48,7 @@ interface AcpDrawerProps {
   agents: DetectedAcpAgent[];
   agentPref: AgentPreference;
   defaultPermissionMode?: DefaultAcpPermissionMode;
+  defaultAutoDeliverArtifacts?: boolean;
   drawerSession?: AcpSessionCardRecord | null;
   drawerRuntime?: AcpSessionRuntimeState | null;
   defaultCwd?: string;
@@ -72,6 +73,7 @@ interface AcpDrawerProps {
   onChangeModel?: (sessionId: string, modelId: string) => void | Promise<void>;
   onChangeThoughtLevel?: (sessionId: string, thoughtLevel: string) => void | Promise<void>;
   onChangePermissionMode?: (sessionId: string, mode: AcpPermissionMode) => void | Promise<void>;
+  onToggleAutoDeliverArtifacts?: (sessionId: string, enabled: boolean) => void | Promise<void>;
   onUpdateConfig?: (
     sessionId: string,
     patch: UpdateAcpSessionConfigPatch,
@@ -91,6 +93,7 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
   agents,
   agentPref,
   defaultPermissionMode = 'ask',
+  defaultAutoDeliverArtifacts = false,
   drawerSession,
   drawerRuntime,
   defaultCwd = '',
@@ -107,6 +110,7 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
   onChangeModel,
   onChangeThoughtLevel,
   onChangePermissionMode,
+  onToggleAutoDeliverArtifacts,
   onUpdateConfig,
   onPickDirectory,
   onRemoveRecentCwd,
@@ -125,6 +129,10 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
 
   const [fallbackPermMode, setFallbackPermMode] = useState<AcpPermissionMode>(() => globalDefaultPerm);
   const [fallbackPermOverridden, setFallbackPermOverridden] = useState(false);
+  const [fallbackAutoDeliver, setFallbackAutoDeliver] = useState<boolean>(() =>
+    Boolean(defaultAutoDeliverArtifacts),
+  );
+  const [fallbackAutoDeliverOverridden, setFallbackAutoDeliverOverridden] = useState(false);
   const [draft, setDraft] = useState('');
   const [focusInputNonce, setFocusInputNonce] = useState(0);
   const [editingCwd, setEditingCwd] = useState(false);
@@ -137,6 +145,12 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
       setFallbackPermMode(globalDefaultPerm);
     }
   }, [drawerSession, fallbackPermOverridden, globalDefaultPerm]);
+
+  useEffect(() => {
+    if (!drawerSession && !fallbackAutoDeliverOverridden) {
+      setFallbackAutoDeliver(Boolean(defaultAutoDeliverArtifacts));
+    }
+  }, [defaultAutoDeliverArtifacts, drawerSession, fallbackAutoDeliverOverridden]);
 
   const effectiveCanvasId = activeCanvasId.trim() || 'default';
   const resolvedCanvasName = activeCanvasName?.trim() || effectiveCanvasId;
@@ -176,6 +190,7 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
       availableThoughtLevels: [],
       thoughtLevelSwitchSupported: false,
       permissionMode: fallbackPermMode,
+      autoDeliverArtifacts: fallbackAutoDeliver,
       timeline: [],
       archivedAt: null,
       createdAt: 0,
@@ -187,6 +202,7 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
     defaultCwd,
     drawerSession,
     effectiveCanvasId,
+    fallbackAutoDeliver,
     fallbackPermMode,
   ]);
 
@@ -270,6 +286,17 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
       }
     },
     [onChangePermissionMode],
+  );
+
+  const handleToggleAutoDeliverArtifacts = useCallback(
+    (sessionId: string, enabled: boolean) => {
+      setFallbackAutoDeliver(enabled);
+      setFallbackAutoDeliverOverridden(true);
+      if (onToggleAutoDeliverArtifacts) {
+        void onToggleAutoDeliverArtifacts(sessionId, enabled);
+      }
+    },
+    [onToggleAutoDeliverArtifacts],
   );
 
   const handleOpenCwdEditor = useCallback(() => {
@@ -585,9 +612,11 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
         variant="drawer"
         permissionGroupTestId="drawer-acp-perm-segmented"
         permissionTestIdPrefix="drawer-acp-perm-mode"
+        autoDeliverTestId="drawer-acp-auto-deliver-toggle"
         onChangeModel={handleChangeModel}
         onChangeThoughtLevel={handleChangeThoughtLevel}
         onChangePermissionMode={handleChangePermissionMode}
+        onToggleAutoDeliverArtifacts={handleToggleAutoDeliverArtifacts}
       />
 
       <div className="acp-context-strip" data-testid="acp-drawer-context-strip">

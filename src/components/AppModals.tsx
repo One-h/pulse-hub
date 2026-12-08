@@ -195,6 +195,9 @@ export const AppModals: React.FC = React.memo(function AppModals() {
         onChangePermissionMode={(sid, mode) =>
           void acpSessions.setSessionPermissionMode(sid, mode)
         }
+        onToggleAutoDeliverArtifacts={(sid, enabled) =>
+          void acpSessions.setSessionAutoDeliverArtifacts(sid, enabled)
+        }
         onRunQueuedPrompt={(sid, idx) => void acpSessions.runQueuedPrompt(sid, idx)}
         onRemoveQueuedPrompt={acpSessions.removeQueuedPrompt}
         onLoadEarlierHistory={(sid) => void acpSessions.loadEarlierHistory(sid)}
@@ -237,6 +240,7 @@ export const AppModals: React.FC = React.memo(function AppModals() {
         agents={agent.agents}
         agentPref={agent.agentPref}
         defaultPermissionMode={desktop.desktopSettings.defaultAcpPermissionMode}
+        defaultAutoDeliverArtifacts={desktop.desktopSettings.autoDeliverCanvasArtifacts}
         drawerSession={acpSessions.drawerSession}
         defaultCwd={acpSessions.defaultCwd}
         recentCwds={acpSessions.recentCwds}
@@ -252,6 +256,7 @@ export const AppModals: React.FC = React.memo(function AppModals() {
         onChangeModel={acpSessions.setSessionModel}
         onChangeThoughtLevel={acpSessions.setSessionThoughtLevel}
         onChangePermissionMode={acpSessions.setSessionPermissionMode}
+        onToggleAutoDeliverArtifacts={acpSessions.setSessionAutoDeliverArtifacts}
         onUpdateConfig={acpSessions.updateSessionConfig}
         onPickDirectory={acpSessions.pickDirectory}
         onRemoveRecentCwd={acpSessions.removeRecentCwd}

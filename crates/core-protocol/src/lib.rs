@@ -3,9 +3,11 @@ pub mod layout;
 pub mod mcp;
 
 pub use acp::{
-    build_acp_initial_wire_prompt, build_acp_prompt_content_blocks, build_auto_resume_prompt,
-    build_default_acp_context_prompt, build_restored_context_prompt, decode_base64,
-    detect_available_agents, detect_safe_raster_image_mime, encode_base64,
+    build_acp_auto_deliver_delta_prompt, build_acp_context_prompt_with_options,
+    build_acp_initial_wire_prompt, build_acp_initial_wire_prompt_with_options,
+    build_acp_prompt_content_blocks, build_auto_deliver_artifacts_guidance,
+    build_auto_resume_prompt, build_default_acp_context_prompt, build_restored_context_prompt,
+    decode_base64, detect_available_agents, detect_safe_raster_image_mime, encode_base64,
     extract_raster_image_dimensions, extract_structured_json, infer_acp_engine,
     infer_turn_finished_status, parse_prompt_capabilities, parse_thought_level_snapshot,
     permission_mode_for_acp_mode_id, prepare_attachment_from_local_path,
@@ -18,8 +20,8 @@ pub use acp::{
     AcpSessionCapabilitiesSnapshot, AcpSessionConfigPatch, AcpSessionEvent, AcpSessionPool,
     AcpSessionSpec, AcpSessionStatusInfo, AcpSessionTimelineSnapshot, AcpSpawnLayout,
     AcpSpawnOutcome, AcpSpawnParams, AcpTimelineItemRecord, BuiltAcpPromptBlocks, DetectedAcpAgent,
-    ParsedThoughtLevelSnapshot, ACP_DRAWER_SESSION_ID, AUTO_RESUME_DISPATCH_KIND,
-    MAX_AUTO_RESUME_ATTEMPTS,
+    ParsedThoughtLevelSnapshot, ACP_DRAWER_SESSION_ID, AUTO_DELIVER_ARTIFACTS_DISABLED_NOTICE,
+    AUTO_RESUME_DISPATCH_KIND, MAX_AUTO_RESUME_ATTEMPTS,
 };
 pub use layout::{
     compute_acp_card_chrome, compute_acp_card_rendered_box, compute_auto_layout,

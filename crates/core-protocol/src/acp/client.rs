@@ -488,6 +488,7 @@ impl AcpClient {
                                         permission_mode: emit_perm_mode,
                                         mode_id: emit_mode_id,
                                         prompt_capabilities: None,
+                                        auto_deliver_artifacts: None,
                                     });
                                 }
                             }

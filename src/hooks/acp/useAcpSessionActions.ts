@@ -51,6 +51,7 @@ export interface UseAcpSessionActionsParams {
   agentsRef: React.MutableRefObject<readonly DetectedAcpAgent[]>;
   activeCanvasIdRef: React.MutableRefObject<string>;
   defaultPermissionModeRef: React.MutableRefObject<DefaultAcpPermissionMode>;
+  defaultAutoDeliverArtifactsRef: React.MutableRefObject<boolean>;
   onEmitPulseEventsRef: React.MutableRefObject<((events: readonly BusEvent[]) => void) | undefined>;
   cancelledPreviewRef: React.MutableRefObject<Set<string>>;
   suppressAutoQueueRef: React.MutableRefObject<Set<string>>;
@@ -74,6 +75,7 @@ export function useAcpSessionActions({
   agentsRef,
   activeCanvasIdRef,
   defaultPermissionModeRef,
+  defaultAutoDeliverArtifactsRef,
   onEmitPulseEventsRef,
   cancelledPreviewRef,
   suppressAutoQueueRef,
@@ -168,6 +170,8 @@ export function useAcpSessionActions({
       const systemPrompt = input.systemPrompt?.trim() || null;
       const initialPermissionMode =
         input.permissionMode ?? defaultToAcpPermissionMode(defaultPermissionModeRef.current);
+      const initialAutoDeliverArtifacts =
+        input.autoDeliverArtifacts ?? Boolean(defaultAutoDeliverArtifactsRef.current);
       setCreatingSession(true);
       try {
         let created: AcpSessionCardRecord;
@@ -183,6 +187,7 @@ export function useAcpSessionActions({
               systemPrompt,
               modelId: input.modelId ?? null,
               permissionMode: initialPermissionMode,
+              autoDeliverArtifacts: initialAutoDeliverArtifacts,
               x: slot.x,
               y: slot.y,
               w: slot.w,
@@ -202,6 +207,7 @@ export function useAcpSessionActions({
             parentSessionId,
             modelId: input.modelId,
             initialPermissionMode,
+            initialAutoDeliverArtifacts,
             slot,
           });
         }
@@ -251,6 +257,7 @@ export function useAcpSessionActions({
       bundlesRef,
       defaultCwd,
       defaultPermissionModeRef,
+      defaultAutoDeliverArtifactsRef,
       onEmitPulseEventsRef,
       recordRecentCwd,
       runtimeRef,
@@ -289,6 +296,7 @@ export function useAcpSessionActions({
               cwd: patch.cwd ? nextCwd : null,
               command: patch.engine ? matchedAgent?.command ?? null : null,
               args: patch.engine ? matchedAgent?.args ?? [] : null,
+              autoDeliverArtifacts: patch.autoDeliverArtifacts ?? null,
             },
           });
         } catch (err) {
@@ -296,7 +304,14 @@ export function useAcpSessionActions({
           return null;
         }
       } else if (existing) {
-        updated = applyPreviewConfigPatch(existing, normalizedEngine, nextCwd, nextTitle);
+        updated = applyPreviewConfigPatch(
+          existing,
+          normalizedEngine,
+          nextCwd,
+          nextTitle,
+          Date.now(),
+          patch.autoDeliverArtifacts,
+        );
       }
 
       if (!updated) return null;

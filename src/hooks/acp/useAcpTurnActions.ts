@@ -36,6 +36,7 @@ export interface UseAcpTurnActionsParams {
   runtimeRef: React.MutableRefObject<Record<string, AcpSessionRuntimeState>>;
   acpRuntimeStore: AcpRuntimeStore;
   drawerPermOverriddenRef: React.MutableRefObject<boolean>;
+  drawerAutoDeliverOverriddenRef: React.MutableRefObject<boolean>;
   cancelledPreviewRef: React.MutableRefObject<Set<string>>;
   suppressAutoQueueRef: React.MutableRefObject<Set<string>>;
   dispatchBackendPromptRef: React.MutableRefObject<AcpDispatchBackendPromptFn>;
@@ -52,6 +53,7 @@ export function useAcpTurnActions({
   runtimeRef,
   acpRuntimeStore,
   drawerPermOverriddenRef,
+  drawerAutoDeliverOverriddenRef,
   cancelledPreviewRef,
   suppressAutoQueueRef,
   dispatchBackendPromptRef,
@@ -324,6 +326,36 @@ export function useAcpTurnActions({
     [drawerPermOverriddenRef, handleStreamEvent, runtimeRef, showToast, syncRecordState],
   );
 
+  const setSessionAutoDeliverArtifacts = useCallback(
+    async (sessionId: string, autoDeliverArtifacts: boolean) => {
+      const prevValue = Boolean(findSessionRecord(sessionId)?.autoDeliverArtifacts);
+      if (sessionId === ACP_DRAWER_SESSION_ID) {
+        drawerAutoDeliverOverriddenRef.current = true;
+      }
+      syncRecordState(sessionId, { autoDeliverArtifacts });
+
+      if (!isAcpTauriRuntime()) {
+        return;
+      }
+
+      try {
+        const updated = await invoke<AcpSessionCardRecord>('acp_update_session_config', {
+          args: {
+            sessionId,
+            autoDeliverArtifacts,
+          },
+        });
+        syncRecordState(sessionId, {
+          autoDeliverArtifacts: Boolean(updated.autoDeliverArtifacts),
+        });
+      } catch (err) {
+        syncRecordState(sessionId, { autoDeliverArtifacts: prevValue });
+        showToast(err instanceof Error ? err.message : String(err), 'error');
+      }
+    },
+    [drawerAutoDeliverOverriddenRef, findSessionRecord, showToast, syncRecordState],
+  );
+
   const runQueuedPrompt = useCallback(
     async (sessionId: string, index: number) => {
       if (isAcpTauriRuntime()) {
@@ -404,6 +436,7 @@ export function useAcpTurnActions({
     setSessionModel,
     setSessionThoughtLevel,
     setSessionPermissionMode,
+    setSessionAutoDeliverArtifacts,
     runQueuedPrompt,
     removeQueuedPrompt,
   };

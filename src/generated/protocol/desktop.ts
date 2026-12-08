@@ -35,6 +35,7 @@ export interface DesktopSettings {
   locale: LocalePreference;
   defaultCwd?: string | null;
   defaultAcpPermissionMode: DefaultAcpPermissionMode;
+  autoDeliverCanvasArtifacts: boolean;
   autoResumeAcpSessionsOnRestart: boolean;
   checkUpdatesOnStartup: boolean;
   skippedUpdateVersion?: string | null;

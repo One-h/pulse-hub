@@ -145,6 +145,7 @@ pub struct AcpCreateSessionArgs {
     pub system_prompt: Option<String>,
     pub model_id: Option<String>,
     pub permission_mode: Option<AcpPermissionMode>,
+    pub auto_deliver_artifacts: Option<bool>,
     pub x: Option<f64>,
     pub y: Option<f64>,
     pub w: Option<u32>,
@@ -179,6 +180,7 @@ pub struct AcpUpdateSessionConfigArgs {
     pub system_prompt: Option<String>,
     pub clear_system_prompt: Option<bool>,
     pub pinned: Option<bool>,
+    pub auto_deliver_artifacts: Option<bool>,
 }
 
 #[derive(Deserialize, Default)]
@@ -191,6 +193,7 @@ pub struct AcpEnsureDrawerArgs {
     pub permission_mode: Option<AcpPermissionMode>,
     pub model_id: Option<String>,
     pub system_prompt: Option<String>,
+    pub auto_deliver_artifacts: Option<bool>,
 }
 
 #[derive(Deserialize)]

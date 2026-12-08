@@ -49,6 +49,7 @@ export interface AcpFocusModalProps {
   onChangeModel?: (sessionId: string, modelId: string) => void | Promise<void>;
   onChangeThoughtLevel?: (sessionId: string, thoughtLevel: string) => void | Promise<void>;
   onChangePermissionMode?: (sessionId: string, mode: AcpPermissionMode) => void | Promise<void>;
+  onToggleAutoDeliverArtifacts?: (sessionId: string, enabled: boolean) => void | Promise<void>;
   onRunQueuedPrompt?: (sessionId: string, index: number) => void | Promise<void>;
   onRemoveQueuedPrompt: (sessionId: string, index: number) => void;
   onLoadEarlierHistory?: (sessionId: string) => void | Promise<void>;
@@ -69,6 +70,7 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
   onChangeModel,
   onChangeThoughtLevel,
   onChangePermissionMode,
+  onToggleAutoDeliverArtifacts,
   onRunQueuedPrompt,
   onRemoveQueuedPrompt,
   onLoadEarlierHistory,
@@ -194,13 +196,18 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
           </div>
         )}
 
-        {(onChangeModel || onChangeThoughtLevel || onChangePermissionMode) && (
+        {(onChangeModel ||
+          onChangeThoughtLevel ||
+          onChangePermissionMode ||
+          onToggleAutoDeliverArtifacts) && (
           <AcpSessionControls
             session={session}
             variant="focus"
+            autoDeliverTestId="focus-acp-auto-deliver-toggle"
             onChangeModel={onChangeModel ?? (() => undefined)}
             onChangeThoughtLevel={onChangeThoughtLevel}
             onChangePermissionMode={onChangePermissionMode ?? (() => undefined)}
+            onToggleAutoDeliverArtifacts={onToggleAutoDeliverArtifacts}
           />
         )}
 

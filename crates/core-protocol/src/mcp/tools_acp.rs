@@ -27,6 +27,7 @@ impl McpServer {
                     "initialPrompt": { "type": "string", "description": "Optional initial prompt to start running immediately (non-blocking)" },
                     "systemPrompt": { "type": "string", "description": "Optional persistent system prompt merged with platform default context on the first turn (and after session reset/reopen)" },
                     "permissionMode": { "type": "string", "enum": ["ask", "auto_allow", "plan"], "description": "Optional permission mode ('ask' | 'auto_allow' | 'plan'); defaults to DesktopSettings.defaultAcpPermissionMode when omitted" },
+                    "autoDeliverArtifacts": { "type": "boolean", "description": "Optional. When true, injects concise Living Graph (kind: 'graph' + canvas_graph_patch) and canvas_deliver artifact guidance for complex tasks; defaults to DesktopSettings.autoDeliverCanvasArtifacts when omitted" },
                     "model": { "type": "string", "description": "Optional model identifier" },
                     "parentSessionId": { "type": "string", "description": "Optional parent/caller session ID for timeline dispatch attribution, visual lineage connection, and parent-adjacent card placement" }
                 }
@@ -222,6 +223,13 @@ impl McpServer {
             ),
         };
 
+        let auto_deliver_artifacts = match args.get("autoDeliverArtifacts") {
+            None | Some(Value::Null) => None,
+            Some(val) => Some(val.as_bool().ok_or_else(|| {
+                McpError::InvalidParams("'autoDeliverArtifacts' must be a boolean".into())
+            })?),
+        };
+
         let model = args
             .get("model")
             .and_then(Value::as_str)
@@ -269,6 +277,7 @@ impl McpServer {
                 initial_prompt,
                 system_prompt,
                 permission_mode,
+                auto_deliver_artifacts,
                 model,
                 parent_session_id,
                 parent_label,
@@ -654,6 +663,7 @@ impl McpServer {
                     status: rec.status,
                     last_error: rec.last_error,
                     archived: rec.archived,
+                    auto_deliver_artifacts: rec.auto_deliver_artifacts,
                     connected: false,
                     is_drawer,
                     created_at: rec.created_at,
@@ -678,6 +688,7 @@ impl McpServer {
                     entry.status = live.status;
                     entry.last_error = live.last_error;
                     entry.archived = live.archived;
+                    entry.auto_deliver_artifacts = live.auto_deliver_artifacts;
                     entry.connected = live.connected;
                     entry.is_drawer = live.is_drawer;
                     entry.updated_at = entry.updated_at.max(live.updated_at);
@@ -696,6 +707,7 @@ impl McpServer {
                             status: live.status,
                             last_error: live.last_error,
                             archived: live.archived,
+                            auto_deliver_artifacts: live.auto_deliver_artifacts,
                             connected: live.connected,
                             is_drawer: live.is_drawer,
                             created_at: live.created_at,
@@ -781,6 +793,7 @@ impl McpServer {
                 remote_session_id: item.remote_session_id,
                 status: item.status,
                 archived: item.archived,
+                auto_deliver_artifacts: item.auto_deliver_artifacts,
                 last_user_prompt,
                 last_assistant_summary,
                 message_count: summary.message_count,
@@ -912,6 +925,7 @@ impl McpServer {
             status: merged.status,
             last_error,
             archived: merged.archived,
+            auto_deliver_artifacts: merged.auto_deliver_artifacts,
             include_tool_calls,
             total_messages,
             truncated,
@@ -935,6 +949,7 @@ struct MergedAcpSession {
     status: AcpSessionStatus,
     last_error: Option<String>,
     archived: bool,
+    auto_deliver_artifacts: bool,
     connected: bool,
     is_drawer: bool,
     created_at: i64,
@@ -957,6 +972,7 @@ fn merge_single_acp_session(
             status: live.status,
             last_error: live.last_error.or(rec.last_error),
             archived: live.archived,
+            auto_deliver_artifacts: live.auto_deliver_artifacts,
             connected: live.connected,
             is_drawer: live.is_drawer,
             created_at: rec.created_at,
@@ -975,6 +991,7 @@ fn merge_single_acp_session(
                 status: rec.status,
                 last_error: rec.last_error,
                 archived: rec.archived,
+                auto_deliver_artifacts: rec.auto_deliver_artifacts,
                 connected: false,
                 is_drawer,
                 created_at: rec.created_at,
@@ -992,6 +1009,7 @@ fn merge_single_acp_session(
             status: live.status,
             last_error: live.last_error,
             archived: live.archived,
+            auto_deliver_artifacts: live.auto_deliver_artifacts,
             connected: live.connected,
             is_drawer: live.is_drawer,
             created_at: live.created_at,

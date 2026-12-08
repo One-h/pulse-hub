@@ -86,6 +86,7 @@ export function useAcpSessions({
   activeCanvasId,
   activeCanvasName,
   defaultPermissionMode = 'ask',
+  defaultAutoDeliverArtifacts = false,
   defaultEngine = 'claude',
   bundles,
   agents,
@@ -108,6 +109,7 @@ export function useAcpSessions({
           initialDefaultCwd,
           initialDefaultPermMode,
           activeCanvasId,
+          defaultAutoDeliverArtifacts,
         ),
   );
   const [acpRuntimeStore] = useState(() => {
@@ -118,6 +120,7 @@ export function useAcpSessions({
           initialDefaultCwd,
           initialDefaultPermMode,
           activeCanvasId,
+          defaultAutoDeliverArtifacts,
         );
     if (providedStore) {
       if (Object.keys(providedStore.getSnapshot()).length === 0) {
@@ -138,6 +141,7 @@ export function useAcpSessions({
   const drawerSessionRef = useRef(drawerSession);
   drawerSessionRef.current = drawerSession;
   const drawerPermOverriddenRef = useRef(false);
+  const drawerAutoDeliverOverriddenRef = useRef(false);
   // runtimeRef is updated synchronously by every runtime mutator (including batched stream deltas)
   // so rapid streaming chunks reduce sequentially before frame commits into acpRuntimeStore.
   const runtimeRef = useRef<Record<string, AcpSessionRuntimeState>>({
@@ -153,6 +157,8 @@ export function useAcpSessions({
   activeCanvasNameRef.current = activeCanvasName;
   const defaultPermissionModeRef = useRef(defaultPermissionMode);
   defaultPermissionModeRef.current = defaultPermissionMode;
+  const defaultAutoDeliverArtifactsRef = useRef(defaultAutoDeliverArtifacts);
+  defaultAutoDeliverArtifactsRef.current = defaultAutoDeliverArtifacts;
   const emitPulseEventsViaCoordinator = useCallback(
     (events: readonly BusEvent[]) => {
       if (onEmitPulseEvents) {
@@ -241,11 +247,14 @@ export function useAcpSessions({
   const loader = useAcpSessionLoader({
     activeCanvasId,
     defaultPermissionMode,
+    defaultAutoDeliverArtifacts,
     activeCanvasIdRef,
     defaultPermissionModeRef,
+    defaultAutoDeliverArtifactsRef,
     defaultEngineRef,
     drawerSessionRef,
     drawerPermOverriddenRef,
+    drawerAutoDeliverOverriddenRef,
     runtimeRef,
     acpRuntimeStore,
     loadSessionsRef,
@@ -261,6 +270,7 @@ export function useAcpSessions({
     runtimeRef,
     acpRuntimeStore,
     drawerPermOverriddenRef,
+    drawerAutoDeliverOverriddenRef,
     cancelledPreviewRef,
     suppressAutoQueueRef,
     dispatchBackendPromptRef: stream.dispatchBackendPromptRef,
@@ -282,6 +292,7 @@ export function useAcpSessions({
     agentsRef,
     activeCanvasIdRef,
     defaultPermissionModeRef,
+    defaultAutoDeliverArtifactsRef,
     onEmitPulseEventsRef,
     cancelledPreviewRef,
     suppressAutoQueueRef,
@@ -361,6 +372,7 @@ export function useAcpSessions({
     setSessionModel: turnActions.setSessionModel,
     setSessionThoughtLevel: turnActions.setSessionThoughtLevel,
     setSessionPermissionMode: turnActions.setSessionPermissionMode,
+    setSessionAutoDeliverArtifacts: turnActions.setSessionAutoDeliverArtifacts,
     updateSessionConfig: sessionActions.updateSessionConfig,
     resetSession: sessionActions.resetSession,
     disconnectSession: sessionActions.disconnectSession,

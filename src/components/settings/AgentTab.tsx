@@ -45,6 +45,7 @@ export const AgentTab: React.FC<SettingsTabContext> = ({
   const currentDefaultPermission = normalizeDefaultAcpPermissionMode(
     desktopSettings.defaultAcpPermissionMode,
   );
+  const autoDeliverEnabled = Boolean(desktopSettings.autoDeliverCanvasArtifacts);
   const autoResumeEnabled = desktopSettings.autoResumeAcpSessionsOnRestart ?? true;
 
   const handlePickDefaultCwd = async () => {
@@ -227,6 +228,38 @@ export const AgentTab: React.FC<SettingsTabContext> = ({
             );
           })}
         </div>
+      </div>
+
+      <div className="settings-section-box" data-testid="auto-deliver-artifacts-setting">
+        <label className="setting-toggle-row" style={{ marginTop: 0 }}>
+          <div className="setting-toggle-copy">
+            <div className="setting-toggle-title">
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                <span>{isDevMode ? ag.autoDeliverTitleDev : ag.autoDeliverTitle}</span>
+                <InfoTip text={isDevMode ? ag.autoDeliverDevTip : ag.autoDeliverTip} />
+                <span className="theme-active-pill" data-testid="auto-deliver-artifacts-pill">
+                  {autoDeliverEnabled ? ag.autoDeliverOnPill : ag.autoDeliverOffPill}
+                </span>
+              </span>
+            </div>
+            <div className="setting-toggle-desc">{ag.autoDeliverDesc}</div>
+          </div>
+          <input
+            type="checkbox"
+            className="setting-switch"
+            data-testid="auto-deliver-artifacts-toggle"
+            aria-label={ag.autoDeliverAria}
+            checked={autoDeliverEnabled}
+            disabled={savingDesktop}
+            onChange={(e) => {
+              const checked = e.target.checked;
+              void onUpdateDesktopSettings((prev) => ({
+                ...prev,
+                autoDeliverCanvasArtifacts: checked,
+              }));
+            }}
+          />
+        </label>
       </div>
 
       <div className="settings-section-box" data-testid="max-concurrent-acp-sessions-setting">

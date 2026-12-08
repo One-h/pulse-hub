@@ -95,6 +95,14 @@ export interface AcpLocaleMessages {
       'ask' | 'auto_session' | 'read_only',
       { label: string; shortLabel: string; title: string }
     >;
+    autoDeliverShortLabel: string;
+    autoDeliverFullLabel: string;
+    autoDeliverOnBadge: string;
+    autoDeliverOffBadge: string;
+    autoDeliverOnTitle: string;
+    autoDeliverOffTitle: string;
+    autoDeliverAria: string;
+    autoDeliverFormLabel: string;
     browseCwdBtn: string;
     browseCwdTitle: string;
     recentCwdsToggleBtn: string;

@@ -143,6 +143,14 @@ export interface SettingsLocaleMessages {
     autoResumeTip: string;
     autoResumeDevTip: string;
     autoResumeAria: string;
+    autoDeliverTitle: string;
+    autoDeliverTitleDev: string;
+    autoDeliverOnPill: string;
+    autoDeliverOffPill: string;
+    autoDeliverDesc: string;
+    autoDeliverTip: string;
+    autoDeliverDevTip: string;
+    autoDeliverAria: string;
     defaultPermissionTitle: string;
     defaultPermissionTitleDev: string;
     defaultPermissionDesc: string;

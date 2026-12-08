@@ -153,6 +153,7 @@ export interface AcpSessionCardRecord {
   availableThoughtLevels?: AcpThoughtLevelOption[];
   thoughtLevelSwitchSupported?: boolean;
   permissionMode?: AcpPermissionMode;
+  autoDeliverArtifacts?: boolean;
   promptCapabilities?: AcpPromptCapabilities | null;
   timeline?: AcpTimelineItem[];
   totalTimelineCount?: number | null;
@@ -215,6 +216,7 @@ export interface AcpMcpSessionSummary {
   remoteSessionId: string | null;
   status: AcpSessionStatus;
   archived: boolean;
+  autoDeliverArtifacts: boolean;
   lastUserPrompt: string | null;
   lastAssistantSummary: string | null;
   messageCount: number;
@@ -274,6 +276,7 @@ export interface AcpReadResult {
   status: AcpSessionStatus;
   lastError: string | null;
   archived: boolean;
+  autoDeliverArtifacts: boolean;
   includeToolCalls: boolean;
   totalMessages: number;
   truncated: boolean;

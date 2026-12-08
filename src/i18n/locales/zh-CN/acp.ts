@@ -115,6 +115,16 @@ export const zhCNAcp: AcpLocaleMessages = {
         title: '仅读取分析，拒绝文件修改与命令执行',
       },
     },
+    autoDeliverShortLabel: '图谱交付',
+    autoDeliverFullLabel: '自动产出图谱与卡片',
+    autoDeliverOnBadge: '已开启',
+    autoDeliverOffBadge: '已关闭',
+    autoDeliverOnTitle:
+      '已开启：复杂任务将自动在画布产出过程图谱与交付卡片（简单问答不建卡）。点击关闭，下一轮即生效。',
+    autoDeliverOffTitle:
+      '点击开启：复杂任务自动在画布产出过程图谱与交付卡片（简单问答不建卡），下一轮即生效。',
+    autoDeliverAria: '切换自动产出过程图谱与交付卡片',
+    autoDeliverFormLabel: '图谱交付',
     browseCwdBtn: '选择文件夹…',
     browseCwdTitle: '打开系统文件夹选择器',
     recentCwdsToggleBtn: '最近目录',
