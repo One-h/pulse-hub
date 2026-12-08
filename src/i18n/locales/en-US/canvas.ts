@@ -11,7 +11,7 @@ export const enUSCanvas: CanvasLocaleMessages = {
     openNotificationsTitle: 'Open Notification Center',
     notificationsMutedTitle: 'Open Notification Center (Muted)',
     notificationsLabel: 'Alerts',
-    summonAgentTitle: 'Open AI Assistant (⌘K)',
+    summonAgentTitle: 'Open AI Assistant',
     openSettingsTitle: 'Settings (⌘,)',
     settingsLabel: '⚙ Settings',
     unreadRemindersTitle: (count) => `${count} unread alerts`,

@@ -67,11 +67,9 @@ export function useAcpFocusNavigation({
     return countActiveChildSessions(sessions).get(focusAcpSession.sessionId) ?? 0;
   }, [focusAcpSession, sessions]);
 
-  const handleFocusParentAcpSession = useCallback(
-    async (info: ParentCardResolution) => {
-      if (!info.clickable || !info.parentSession) return;
-      const target = info.parentSession;
-      if (focusSessionId) {
+  const handleLocateAcpSession = useCallback(
+    async (target: AcpSessionCardRecord, options?: { openFocus?: boolean }) => {
+      if (focusSessionId && !options?.openFocus) {
         setFocusSessionId(null);
       }
       const targetCanvasId = target.canvasId || 'default';
@@ -81,8 +79,19 @@ export function useAcpFocusNavigation({
       onCenterOnBox(computeAcpCardRenderedBox(target), undefined, targetCanvasId);
       focusSelectSeqRef.current += 1;
       setFocusSelectRequest({ cardId: target.sessionId, seq: focusSelectSeqRef.current });
+      if (options?.openFocus) {
+        setFocusSessionId(target.sessionId);
+      }
     },
     [activeCanvasId, focusSessionId, onCenterOnBox, onSwitchCanvas, setFocusSessionId],
+  );
+
+  const handleFocusParentAcpSession = useCallback(
+    async (info: ParentCardResolution) => {
+      if (!info.clickable || !info.parentSession) return;
+      await handleLocateAcpSession(info.parentSession, { openFocus: false });
+    },
+    [handleLocateAcpSession],
   );
 
   const handleFocusAcpFamily = useCallback(
@@ -117,6 +126,7 @@ export function useAcpFocusNavigation({
     focusAcpSession,
     focusAcpParentInfo,
     focusAcpChildCount,
+    handleLocateAcpSession,
     handleFocusParentAcpSession,
     handleFocusAcpFamily,
   };

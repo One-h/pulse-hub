@@ -10,6 +10,7 @@ import { AppUpdateModal } from './AppUpdateModal';
 import { ArtifactFocusModal } from './ArtifactFocusModal';
 import { ArtifactGraphForkModal } from './ArtifactGraphForkModal';
 import { ArtifactLiveApprovalModal } from './ArtifactLiveApprovalModal';
+import { CommandPaletteModal } from './CommandPaletteModal';
 import { ConfirmModal } from './ConfirmModal';
 import { HitlTray } from './HitlTray';
 import { NotificationCenterDrawer } from './NotificationCenterDrawer';
@@ -32,6 +33,7 @@ export const AppModals: React.FC = React.memo(function AppModals() {
     updater,
     graphFork,
     confirmDialog,
+    commandPalette,
     overlays,
     activeCanvasDisplayName,
   } = useAppWorkspace();
@@ -359,6 +361,14 @@ export const AppModals: React.FC = React.memo(function AppModals() {
         onSkipVersion={updater.skipVersion}
         onOpenReleasePage={updater.openReleasePage}
         onClose={updater.closeModal}
+      />
+
+      <CommandPaletteModal
+        open={commandPalette.open}
+        items={commandPalette.items}
+        developerMode={developerMode}
+        onExecute={commandPalette.executeItem}
+        onClose={commandPalette.closeCommandPalette}
       />
 
       <ConfirmModal

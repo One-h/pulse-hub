@@ -161,6 +161,7 @@ export function useCanvasState({
   return {
     canvases: canvasCrud.canvases,
     canvasesRef: canvasCrud.canvasesRef,
+    previewLayoutsByCanvasRef: demoLayoutsByCanvasRef,
     viewport: viewportState.viewport,
     viewportRef: viewportState.viewportRef,
     userViewportSeqRef: viewportState.userViewportSeqRef,

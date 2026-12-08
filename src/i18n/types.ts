@@ -1,6 +1,7 @@
 import type { LocalePreference, ResolvedLocale } from '../generated/protocol';
 import type { AcpLocaleMessages } from './types/acp';
 import type { CanvasLocaleMessages } from './types/canvas';
+import type { CommandPaletteLocaleMessages } from './types/commandPalette';
 import type { CommonLocaleMessages } from './types/common';
 import type { GraphLocaleMessages } from './types/graph';
 import type { HitlLocaleMessages } from './types/hitl';
@@ -13,6 +14,7 @@ import type { WidgetsLocaleMessages } from './types/widgets';
 export type {
   AcpLocaleMessages,
   CanvasLocaleMessages,
+  CommandPaletteLocaleMessages,
   CommonLocaleMessages,
   GraphLocaleMessages,
   HitlLocaleMessages,
@@ -28,6 +30,7 @@ export type {
 export interface LocaleDictionary
   extends CommonLocaleMessages,
     CanvasLocaleMessages,
+    CommandPaletteLocaleMessages,
     SettingsLocaleMessages,
     NotificationsLocaleMessages,
     WidgetsLocaleMessages,
