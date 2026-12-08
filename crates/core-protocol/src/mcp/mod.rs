@@ -13,7 +13,10 @@ pub use tools_graph::{
 };
 pub use tools_rich_patch::{build_canvas_rich_patch_reply_hint, resolve_rich_artifact_widget};
 
-use crate::acp::{AcpError, AcpSessionPool};
+use crate::acp::{
+    build_mcp_external_instructions, build_mcp_session_instructions, AcpError, AcpSessionPool,
+    McpDeliveredInstructionsSnapshot, ACP_DRAWER_SESSION_ID,
+};
 use async_trait::async_trait;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
@@ -27,7 +30,53 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 use thiserror::Error;
-use widget_pkg::{SandboxContextResult, SandboxVerifyRequest, WidgetVerifyResult};
+use widget_pkg::{
+    contains_control_chars, SandboxContextResult, SandboxVerifyRequest, WidgetVerifyResult,
+    DEFAULT_CANVAS_ID,
+};
+
+/// HTTP request header injected into ACP `session/new` / `session/load` / `session/resume`
+/// `mcpServers` configs so Pulse Hub's local MCP server can identify the calling ACP session.
+pub const MCP_SESSION_ID_HEADER: &str = "X-Pulse-Hub-Session-Id";
+
+/// Per-request caller context extracted from the MCP HTTP transport (optional; external direct
+/// MCP clients omit `X-Pulse-Hub-Session-Id` and pass `McpRequestContext::default()`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct McpRequestContext {
+    pub session_id: Option<String>,
+}
+
+impl McpRequestContext {
+    pub fn with_session_id(session_id: impl Into<String>) -> Self {
+        Self {
+            session_id: sanitize_header_session_id(&session_id.into()),
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(super) struct ResolvedCallerSession {
+    pub session_id: String,
+    pub canvas_id: String,
+    pub system_prompt: Option<String>,
+    pub auto_deliver_artifacts: bool,
+}
+
+fn sanitize_header_session_id(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.len() > 128 || contains_control_chars(trimmed) {
+        return None;
+    }
+    Some(trimmed.to_string())
+}
+
+fn extract_request_context(headers: &HeaderMap) -> McpRequestContext {
+    let session_id = headers
+        .get(MCP_SESSION_ID_HEADER)
+        .and_then(|v| v.to_str().ok())
+        .and_then(sanitize_header_session_id);
+    McpRequestContext { session_id }
+}
 
 #[derive(Debug, Error)]
 pub enum McpError {
@@ -275,18 +324,30 @@ impl McpServer {
     }
 
     pub async fn handle_rpc(&self, req: JsonRpcRequest) -> JsonRpcResponse {
+        self.handle_request(req, McpRequestContext::default()).await
+    }
+
+    pub async fn handle_request(
+        &self,
+        req: JsonRpcRequest,
+        ctx: McpRequestContext,
+    ) -> JsonRpcResponse {
         let id = req.id.unwrap_or(Value::Null);
         match req.method.as_str() {
-            "initialize" => JsonRpcResponse {
-                jsonrpc: "2.0",
-                id,
-                result: Some(json!({
-                    "protocolVersion": "2024-11-05",
-                    "serverInfo": { "name": "pulse-hub-mcp", "version": env!("CARGO_PKG_VERSION") },
-                    "capabilities": { "tools": {} }
-                })),
-                error: None,
-            },
+            "initialize" => {
+                let instructions = self.build_initialize_instructions(&ctx).await;
+                JsonRpcResponse {
+                    jsonrpc: "2.0",
+                    id,
+                    result: Some(json!({
+                        "protocolVersion": "2024-11-05",
+                        "serverInfo": { "name": "pulse-hub-mcp", "version": env!("CARGO_PKG_VERSION") },
+                        "capabilities": { "tools": {} },
+                        "instructions": instructions
+                    })),
+                    error: None,
+                }
+            }
             "ping" => JsonRpcResponse {
                 jsonrpc: "2.0",
                 id,
@@ -312,7 +373,7 @@ impl McpServer {
                     .cloned()
                     .unwrap_or_else(|| json!({}));
 
-                match self.dispatch_tool(name, args).await {
+                match self.dispatch_tool(name, args, &ctx).await {
                     Ok(payload) => JsonRpcResponse {
                         jsonrpc: "2.0",
                         id,
@@ -355,7 +416,117 @@ impl McpServer {
         }
     }
 
-    async fn dispatch_tool(&self, name: &str, args: Value) -> Result<Value, McpError> {
+    async fn resolve_caller_session(
+        &self,
+        ctx: &McpRequestContext,
+    ) -> Result<Option<ResolvedCallerSession>, McpError> {
+        let Some(sid) = ctx
+            .session_id
+            .as_deref()
+            .and_then(sanitize_header_session_id)
+        else {
+            return Ok(None);
+        };
+
+        let store = self.bus.store();
+        let stored = store.get_acp_session_with_timeline_limit(&sid, 0)?;
+        let live = self.bus.acp_state().get_live_session(&sid);
+        let pool_system_prompt = self.acp_pool.session_system_prompt(&sid).await;
+
+        if stored.is_none() && live.is_none() {
+            return Ok(None);
+        }
+
+        let active_canvas = store
+            .load_desktop_settings()
+            .ok()
+            .map(|s| s.active_canvas_id)
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| DEFAULT_CANVAS_ID.to_string());
+
+        let canvas_id = if sid == ACP_DRAWER_SESSION_ID {
+            active_canvas
+        } else {
+            live.as_ref()
+                .map(|m| m.canvas_id.clone())
+                .filter(|s| !s.trim().is_empty())
+                .or_else(|| {
+                    stored
+                        .as_ref()
+                        .map(|r| r.canvas_id.clone())
+                        .filter(|s| !s.trim().is_empty())
+                })
+                .unwrap_or(active_canvas)
+        };
+
+        let auto_deliver_artifacts = live
+            .as_ref()
+            .map(|m| m.auto_deliver_artifacts)
+            .or_else(|| stored.as_ref().map(|r| r.auto_deliver_artifacts))
+            .unwrap_or(false);
+
+        let system_prompt = pool_system_prompt
+            .or_else(|| stored.and_then(|r| r.system_prompt))
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+
+        Ok(Some(ResolvedCallerSession {
+            session_id: sid,
+            canvas_id,
+            system_prompt,
+            auto_deliver_artifacts,
+        }))
+    }
+
+    async fn build_initialize_instructions(&self, ctx: &McpRequestContext) -> String {
+        let settings = self.bus.store().load_desktop_settings().unwrap_or_default();
+        let locale = settings.locale.resolve();
+        let active_canvas_id = {
+            let trimmed = settings.active_canvas_id.trim();
+            if trimmed.is_empty() {
+                DEFAULT_CANVAS_ID.to_string()
+            } else {
+                trimmed.to_string()
+            }
+        };
+
+        if let Ok(Some(caller)) = self.resolve_caller_session(ctx).await {
+            let instructions = build_mcp_session_instructions(
+                &caller.canvas_id,
+                Some(&active_canvas_id),
+                &caller.session_id,
+                caller.system_prompt.as_deref(),
+                caller.auto_deliver_artifacts,
+                locale,
+            );
+            let tracking_canvas = if caller.session_id == ACP_DRAWER_SESSION_ID {
+                active_canvas_id.clone()
+            } else {
+                caller.canvas_id.clone()
+            };
+            self.acp_pool
+                .record_mcp_instructions_delivered(
+                    &caller.session_id,
+                    McpDeliveredInstructionsSnapshot {
+                        canvas_id: tracking_canvas,
+                        auto_deliver_artifacts: caller.auto_deliver_artifacts,
+                        locale,
+                        system_prompt: caller.system_prompt,
+                    },
+                )
+                .await;
+            return instructions;
+        }
+
+        build_mcp_external_instructions(&active_canvas_id, locale)
+    }
+
+    async fn dispatch_tool(
+        &self,
+        name: &str,
+        args: Value,
+        ctx: &McpRequestContext,
+    ) -> Result<Value, McpError> {
         // Backward-compatible alias mapping for legacy dotted tool names (e.g. `acp.list` -> `acp_list`).
         let canonical = name.replace('.', "_");
         match canonical.as_str() {
@@ -373,14 +544,26 @@ impl McpServer {
             "canvas_auto_layout" => self.tool_canvas_auto_layout(args),
             "ui_ask" => self.tool_ui_ask(args).await,
             "ui_present" => self.tool_ui_present(args),
-            "canvas_context" => self.tool_canvas_context(args).await,
-            "canvas_deliver" => self.tool_canvas_deliver(args),
+            "canvas_context" => {
+                let caller = self.resolve_caller_session(ctx).await?;
+                self.tool_canvas_context(args, caller.as_ref()).await
+            }
+            "canvas_deliver" => {
+                let caller = self.resolve_caller_session(ctx).await?;
+                self.tool_canvas_deliver(args, caller.as_ref())
+            }
             "canvas_rich_patch" => self.tool_canvas_rich_patch(args),
-            "canvas_graph_patch" => self.tool_canvas_graph_patch(args),
+            "canvas_graph_patch" => {
+                let caller = self.resolve_caller_session(ctx).await?;
+                self.tool_canvas_graph_patch(args, caller.as_ref())
+            }
             "canvas_graph_read" => self.tool_canvas_graph_read(args),
             "acp_list" => self.tool_acp_list(args).await,
             "acp_read" => self.tool_acp_read(args).await,
-            "acp_spawn" => self.tool_acp_spawn(args).await,
+            "acp_spawn" => {
+                let caller = self.resolve_caller_session(ctx).await?;
+                self.tool_acp_spawn(args, caller.as_ref()).await
+            }
             "acp_send" => self.tool_acp_send(args).await,
             "acp_cancel" => self.tool_acp_cancel(args).await,
             "acp_archive" => self.tool_acp_archive(args).await,
@@ -408,15 +591,25 @@ async fn handle_mcp_http(
         return StatusCode::UNAUTHORIZED.into_response();
     }
 
+    let ctx = extract_request_context(&headers);
+
     // Per MCP Streamable HTTP spec, JSON-RPC notifications (no id, e.g. notifications/initialized)
     // MUST return 202 Accepted with an empty body.
     if req.id.is_none() || req.method.starts_with("notifications/") {
-        tracing::debug!(method = %req.method, "received MCP notification");
+        tracing::debug!(
+            method = %req.method,
+            has_session_header = ctx.session_id.is_some(),
+            "received MCP notification"
+        );
         return StatusCode::ACCEPTED.into_response();
     }
 
-    tracing::info!(method = %req.method, "handling MCP JSON-RPC request");
-    Json(server.handle_rpc(req).await).into_response()
+    tracing::info!(
+        method = %req.method,
+        has_session_header = ctx.session_id.is_some(),
+        "handling MCP JSON-RPC request"
+    );
+    Json(server.handle_request(req, ctx).await).into_response()
 }
 
 pub fn build_mcp_router(server: McpServer) -> Router {

@@ -1,5 +1,5 @@
 use super::tools_deliver::{sanitize_artifact_slug, ARTIFACT_WIDGET_ID_PREFIX};
-use super::{McpError, McpServer};
+use super::{McpError, McpServer, ResolvedCallerSession};
 use crate::acp::{detect_available_agents, AcpSessionPool, AcpSpawnParams};
 use core_bus::{normalize_engine_id, EventBus};
 use serde_json::{json, Value};
@@ -824,7 +824,11 @@ impl McpServer {
         })
     }
 
-    pub(super) fn tool_canvas_graph_patch(&self, args: Value) -> Result<Value, McpError> {
+    pub(super) fn tool_canvas_graph_patch(
+        &self,
+        args: Value,
+        caller: Option<&ResolvedCallerSession>,
+    ) -> Result<Value, McpError> {
         let raw_artifact_id = args
             .get("artifactId")
             .and_then(Value::as_str)
@@ -851,7 +855,8 @@ impl McpServer {
             .and_then(Value::as_str)
             .map(str::trim)
             .filter(|s| !s.is_empty())
-            .map(ToString::to_string);
+            .map(ToString::to_string)
+            .or_else(|| caller.map(|c| c.session_id.clone()));
 
         let explicit_actor = args
             .get("actor")
@@ -863,7 +868,12 @@ impl McpServer {
         let actor = match explicit_actor {
             Some(a) => Some(a),
             None => match session_id.as_deref() {
-                Some(sid) => self.bus.store().get_acp_session(sid)?.map(|rec| rec.title),
+                Some(sid) => self
+                    .bus
+                    .store()
+                    .get_acp_session(sid)?
+                    .map(|rec| rec.title)
+                    .or_else(|| self.bus.acp_state().get_live_session(sid).map(|m| m.title)),
                 None => None,
             },
         };

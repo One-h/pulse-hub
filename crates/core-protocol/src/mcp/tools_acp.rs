@@ -1,4 +1,4 @@
-use super::{McpError, McpServer};
+use super::{McpError, McpServer, ResolvedCallerSession};
 use crate::acp::{detect_available_agents, AcpSpawnParams};
 use core_bus::{normalize_engine_id, redact_sensitive_string, sanitize_context_value};
 use serde_json::{json, Value};
@@ -176,7 +176,11 @@ impl McpServer {
         })
     }
 
-    pub(super) async fn tool_acp_spawn(&self, args: Value) -> Result<Value, McpError> {
+    pub(super) async fn tool_acp_spawn(
+        &self,
+        args: Value,
+        caller: Option<&ResolvedCallerSession>,
+    ) -> Result<Value, McpError> {
         let title = args
             .get("title")
             .and_then(Value::as_str)
@@ -198,7 +202,10 @@ impl McpServer {
             )));
         }
 
-        let canvas = self.resolve_target_canvas(args.get("canvasId").and_then(Value::as_str))?;
+        let canvas = self.resolve_target_canvas_for_caller(
+            args.get("canvasId").and_then(Value::as_str),
+            caller,
+        )?;
 
         let engine = match args
             .get("engine")
@@ -269,14 +276,16 @@ impl McpServer {
             .and_then(Value::as_str)
             .map(str::trim)
             .filter(|s| !s.is_empty())
-            .map(ToString::to_string);
+            .map(ToString::to_string)
+            .or_else(|| caller.map(|c| c.session_id.clone()));
 
         let parent_label = match parent_session_id.as_deref() {
             Some(pid) => self
                 .bus
                 .store()
                 .get_acp_session_with_timeline_limit(pid, 0)?
-                .map(|rec| rec.title),
+                .map(|rec| rec.title)
+                .or_else(|| self.bus.acp_state().get_live_session(pid).map(|m| m.title)),
             None => None,
         };
 

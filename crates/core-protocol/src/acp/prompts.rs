@@ -223,6 +223,244 @@ pub fn build_acp_auto_deliver_delta_prompt_for_locale(
     }
 }
 
+/// Flags describing which live session states changed since the last turn (or MCP `initialize`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct AcpContextDeltaFlags {
+    pub canvas_changed: bool,
+    pub auto_deliver_changed: bool,
+    pub locale_changed: bool,
+}
+
+impl AcpContextDeltaFlags {
+    pub fn any(self) -> bool {
+        self.canvas_changed || self.auto_deliver_changed || self.locale_changed
+    }
+}
+
+fn build_acp_canvas_change_notice(
+    effective_canvas_id: &str,
+    session_id: &str,
+    auto_deliver_artifacts: bool,
+    auto_deliver_changed: bool,
+    locale: ResolvedLocale,
+) -> String {
+    let cid = clean_single_line_coord(effective_canvas_id, DEFAULT_CANVAS_ID);
+    let sid = clean_single_line_coord(session_id, "acp-session");
+    if auto_deliver_artifacts && !auto_deliver_changed {
+        match locale {
+            ResolvedLocale::ZhCn => format!(
+                "画布已切换至 {cid}（自动交付画布产物保持开启，sourceSessionId: \"{sid}\"）。"
+            ),
+            ResolvedLocale::EnUs => format!(
+                "Canvas switched to {cid} (Auto-Deliver Canvas Artifacts remains ENABLED, sourceSessionId: \"{sid}\")."
+            ),
+        }
+    } else {
+        match locale {
+            ResolvedLocale::ZhCn => format!("画布已切换至 {cid}。"),
+            ResolvedLocale::EnUs => format!("Canvas switched to {cid}."),
+        }
+    }
+}
+
+/// Build a composable `[Pulse Hub Context]` delta block combining all concurrent mid-session
+/// changes (canvas switch, `autoDeliverArtifacts` toggle, and app locale switch) into a single
+/// concise notice without losing any concurrent change or dropping `autoDeliverArtifacts` state.
+///
+/// Returns `None` when `changes.any() == false` so normal subsequent turns remain zero-injection.
+pub fn build_acp_context_delta_prompt_for_locale(
+    canvas_id: &str,
+    active_canvas_id: Option<&str>,
+    session_id: &str,
+    auto_deliver_artifacts: bool,
+    locale: ResolvedLocale,
+    changes: AcpContextDeltaFlags,
+) -> Option<String> {
+    if !changes.any() {
+        return None;
+    }
+
+    let sid = clean_single_line_coord(session_id, "acp-session");
+    let coords = format_acp_coord_line(canvas_id, active_canvas_id, &sid, locale);
+    let mut lines = vec!["[Pulse Hub Context]".to_string(), coords];
+
+    if changes.canvas_changed {
+        let effective_canvas = if sid == super::types::ACP_DRAWER_SESSION_ID {
+            active_canvas_id.unwrap_or(canvas_id)
+        } else {
+            canvas_id
+        };
+        lines.push(build_acp_canvas_change_notice(
+            effective_canvas,
+            &sid,
+            auto_deliver_artifacts,
+            changes.auto_deliver_changed,
+            locale,
+        ));
+    }
+
+    if changes.auto_deliver_changed {
+        if auto_deliver_artifacts {
+            lines.push(build_auto_deliver_artifacts_guidance_for_locale(
+                &sid, locale,
+            ));
+        } else {
+            lines.push(build_auto_deliver_artifacts_disabled_notice(locale).to_string());
+        }
+    }
+
+    if changes.locale_changed {
+        lines.push(build_acp_locale_change_notice(locale).to_string());
+    }
+
+    Some(lines.join("\n"))
+}
+
+fn build_mcp_session_attribution_note(locale: ResolvedLocale) -> &'static str {
+    match locale {
+        ResolvedLocale::ZhCn => {
+            "会话归属：调用 canvas_deliver、canvas_graph_patch、acp_spawn、canvas_context 省略归属参数时，服务端会按请求头 X-Pulse-Hub-Session-Id 自动绑定当前会话与所在画布。"
+        }
+        ResolvedLocale::EnUs => {
+            "Session binding: when attribution params are omitted on canvas_deliver, canvas_graph_patch, acp_spawn, or canvas_context, the server automatically binds your session and canvas via X-Pulse-Hub-Session-Id."
+        }
+    }
+}
+
+fn build_mcp_locale_alignment_note(locale: ResolvedLocale) -> &'static str {
+    match locale {
+        ResolvedLocale::ZhCn => {
+            "语言对齐（zh-CN）：面向用户的标题、标签、摘要与备注统一用简体中文（zh-CN），除非用户另指定语言；代码、路径、分支名与命令保持原文。"
+        }
+        ResolvedLocale::EnUs => {
+            "Language (en-US): write user-facing titles, labels & notes in en-US unless asked otherwise; keep code, paths & commands verbatim."
+        }
+    }
+}
+
+/// Build session-aware native MCP `InitializeResult.instructions` delivered at the engine's
+/// system-instruction layer (survives long-session compaction, auto-refreshes on restart/reconnect,
+/// and avoids polluting subsequent user messages).
+pub fn build_mcp_session_instructions(
+    canvas_id: &str,
+    active_canvas_id: Option<&str>,
+    session_id: &str,
+    system_prompt: Option<&str>,
+    auto_deliver_artifacts: bool,
+    locale: ResolvedLocale,
+) -> String {
+    let sid = clean_single_line_coord(session_id, "acp-session");
+    let base =
+        build_default_acp_context_prompt_for_locale(canvas_id, active_canvas_id, &sid, locale);
+    let mut sections = Vec::new();
+
+    if auto_deliver_artifacts {
+        sections.push(format!(
+            "{base}\n{}\n{}",
+            build_mcp_session_attribution_note(locale),
+            build_auto_deliver_artifacts_guidance_for_locale(&sid, locale)
+        ));
+    } else {
+        sections.push(format!(
+            "{base}\n{}\n{}",
+            build_mcp_session_attribution_note(locale),
+            build_mcp_locale_alignment_note(locale)
+        ));
+    }
+
+    if let Some(sp) = system_prompt.map(str::trim).filter(|s| !s.is_empty()) {
+        sections.push(format!("[System Prompt]\n{sp}"));
+    }
+
+    sections.join("\n\n")
+}
+
+/// Build concise, localized MCP `InitializeResult.instructions` for external direct MCP clients
+/// that do not supply an `X-Pulse-Hub-Session-Id` header.
+pub fn build_mcp_external_instructions(active_canvas_id: &str, locale: ResolvedLocale) -> String {
+    let aid = clean_single_line_coord(active_canvas_id, DEFAULT_CANVAS_ID);
+    match locale {
+        ResolvedLocale::ZhCn => format!(
+            "Pulse Hub MCP 工作台（activeCanvasId: {aid} | locale: zh-CN）\n\
+             常用工具：canvas_context 读取画布卡片状态，canvas_deliver / canvas_rich_patch / canvas_graph_patch 交付与增量更新产物卡，acp_list / acp_read / acp_spawn / acp_send 协作管理会话，ui_ask 发起人工确认。\n\
+             {}",
+            build_mcp_locale_alignment_note(locale)
+        ),
+        ResolvedLocale::EnUs => format!(
+            "Pulse Hub MCP Workspace (activeCanvasId: {aid} | locale: en-US)\n\
+             Core tools: canvas_context to inspect canvas widgets, canvas_deliver / canvas_rich_patch / canvas_graph_patch to deliver and update artifact cards, acp_list / acp_read / acp_spawn / acp_send to coordinate sessions, and ui_ask for human-in-the-loop prompts.\n\
+             {}",
+            build_mcp_locale_alignment_note(locale)
+        ),
+    }
+}
+
+/// Build a compact `[Pulse Hub Context]` prefix used on Turn 1 when the engine has already
+/// received full session rules via MCP `initialize.instructions` (avoids duplicating the full
+/// auto-deliver routing table while keeping minimal coordination context for any client).
+pub fn build_compact_acp_context_prompt_for_locale(
+    canvas_id: &str,
+    active_canvas_id: Option<&str>,
+    session_id: &str,
+    auto_deliver_artifacts: bool,
+    locale: ResolvedLocale,
+) -> String {
+    let sid = clean_single_line_coord(session_id, "acp-session");
+    let base =
+        build_default_acp_context_prompt_for_locale(canvas_id, active_canvas_id, &sid, locale);
+    if auto_deliver_artifacts {
+        let note = match locale {
+            ResolvedLocale::ZhCn => format!(
+                "自动交付画布产物：已开启（sourceSessionId: \"{sid}\"；完整交付规则见 pulse-hub MCP instructions）。"
+            ),
+            ResolvedLocale::EnUs => format!(
+                "Auto-Deliver Canvas Artifacts: ENABLED (sourceSessionId: \"{sid}\"; follow pulse-hub MCP instructions)."
+            ),
+        };
+        format!("{base}\n{note}")
+    } else {
+        base
+    }
+}
+
+/// Build a compact Turn 1 wire prompt when MCP `initialize.instructions` has already delivered
+/// the session's auto-deliver guidance and/or persistent `systemPrompt`.
+#[allow(clippy::too_many_arguments)]
+pub fn build_compact_acp_initial_wire_prompt_for_locale(
+    canvas_id: &str,
+    active_canvas_id: Option<&str>,
+    session_id: &str,
+    system_prompt_fallback: Option<&str>,
+    prior_timeline: Option<&[AcpTimelineItem]>,
+    user_prompt: &str,
+    auto_deliver_artifacts: bool,
+    locale: ResolvedLocale,
+) -> String {
+    let clean_user = user_prompt.trim();
+    let mut sections = vec![build_compact_acp_context_prompt_for_locale(
+        canvas_id,
+        active_canvas_id,
+        session_id,
+        auto_deliver_artifacts,
+        locale,
+    )];
+    if let Some(sp) = system_prompt_fallback
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        sections.push(format!("[System Prompt]\n{sp}"));
+    }
+    if let Some(tl) = prior_timeline.filter(|items| !items.is_empty()) {
+        let resumed = build_restored_context_prompt(tl, clean_user);
+        if resumed != clean_user {
+            sections.push(resumed);
+            return sections.join("\n\n");
+        }
+    }
+    sections.push(format!("User request: {clean_user}"));
+    sections.join("\n\n")
+}
+
 /// Merge the platform default context prefix, optional persisted `systemPrompt`,
 /// optional restored timeline context, and the current user prompt for wire delivery.
 pub fn build_acp_initial_wire_prompt(
