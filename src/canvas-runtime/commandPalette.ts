@@ -84,6 +84,7 @@ export type CommandPaletteItemPayload =
       artifactKind: WidgetArtifactKind;
       layout: CanvasLayoutItem | null;
       archived?: boolean;
+      collapsed?: boolean;
     }
   | {
       kind: 'widget';
@@ -462,6 +463,37 @@ function collectVisibleLayoutsByCanvas(
   return map;
 }
 
+function collectHiddenLayoutsByCanvas(
+  bundles: readonly WidgetBundleDto[],
+  activeCanvasId: string,
+  layoutsByCanvas?: Readonly<Record<string, readonly CanvasLayoutItem[]>>,
+): Map<string, CanvasLayoutItem[]> {
+  const map = new Map<string, CanvasLayoutItem[]>();
+
+  if (layoutsByCanvas) {
+    for (const [cid, items] of Object.entries(layoutsByCanvas)) {
+      const hidden = items.filter((item) => !item.visible);
+      if (hidden.length > 0) {
+        map.set(cid, hidden);
+      }
+    }
+  }
+
+  // Always prefer live `bundles` layouts for the active canvas so optimistic collapses/expands are instant.
+  const activeHidden: CanvasLayoutItem[] = [];
+  for (const bundle of bundles) {
+    if (
+      bundle.layout &&
+      !bundle.layout.visible &&
+      (bundle.layout.canvasId || activeCanvasId) === activeCanvasId
+    ) {
+      activeHidden.push(bundle.layout);
+    }
+  }
+  map.set(activeCanvasId, activeHidden);
+  return map;
+}
+
 /**
  * Builds the complete searchable item catalog across all 5 groups:
  * 1. Canvases
@@ -483,6 +515,11 @@ export function buildCommandPaletteItems(input: CommandPaletteBuildInput): Comma
   }
 
   const visibleLayoutsByCanvas = collectVisibleLayoutsByCanvas(
+    input.bundles,
+    input.activeCanvasId,
+    input.layoutsByCanvas,
+  );
+  const hiddenLayoutsByCanvas = collectHiddenLayoutsByCanvas(
     input.bundles,
     input.activeCanvasId,
     input.layoutsByCanvas,
@@ -632,6 +669,17 @@ export function buildCommandPaletteItems(input: CommandPaletteBuildInput): Comma
       placementsByWidget.set(layout.widgetId, list);
     }
   }
+  const hiddenPlacementsByWidget = new Map<
+    string,
+    Array<{ canvasId: string; layout: CanvasLayoutItem }>
+  >();
+  for (const [cid, layouts] of hiddenLayoutsByCanvas.entries()) {
+    for (const layout of layouts) {
+      const list = hiddenPlacementsByWidget.get(layout.widgetId) ?? [];
+      list.push({ canvasId: cid, layout });
+      hiddenPlacementsByWidget.set(layout.widgetId, list);
+    }
+  }
 
   // 3. Deliverables & Process Graphs (Artifacts) and 4. Canvas Cards (Widgets)
   for (const bundle of input.bundles) {
@@ -729,23 +777,42 @@ export function buildCommandPaletteItems(input: CommandPaletteBuildInput): Comma
         continue;
       }
 
-      const entries =
+      const hiddenPlacements = [...(hiddenPlacementsByWidget.get(widgetId) ?? [])].sort((a, b) => {
+        if (a.canvasId === input.activeCanvasId) return -1;
+        if (b.canvasId === input.activeCanvasId) return 1;
+        return 0;
+      });
+
+      const entries: Array<{
+        canvasId: string;
+        layout: CanvasLayoutItem | null;
+        collapsed: boolean;
+      }> =
         orderedPlacements.length > 0
-          ? orderedPlacements
-          : [
-              {
-                canvasId: input.activeCanvasId,
-                layout: null as CanvasLayoutItem | null,
-              },
-            ];
+          ? orderedPlacements.map((entry) => ({ ...entry, collapsed: false }))
+          : hiddenPlacements.length > 0
+            ? hiddenPlacements.map((entry) => ({ ...entry, collapsed: true }))
+            : [
+                {
+                  canvasId: input.activeCanvasId,
+                  layout: null as CanvasLayoutItem | null,
+                  collapsed: false,
+                },
+              ];
 
       for (const entry of entries) {
         const isCurrentCanvas = entry.canvasId === input.activeCanvasId;
         const canvasLabel = canvasNameMap.get(entry.canvasId) ?? entry.canvasId;
-        const subtitleParts = [
-          summary && summary.length <= 42 ? summary : undefined,
-          !isCurrentCanvas ? canvasLabel : cp.onCurrentCanvasLabel,
-        ].filter(Boolean);
+        const subtitleParts = entry.collapsed
+          ? [
+              summary && summary.length <= 36 ? summary : undefined,
+              !isCurrentCanvas ? canvasLabel : cp.onCurrentCanvasLabel,
+              cp.expandArtifactHint,
+            ].filter(Boolean)
+          : [
+              summary && summary.length <= 42 ? summary : undefined,
+              !isCurrentCanvas ? canvasLabel : cp.onCurrentCanvasLabel,
+            ].filter(Boolean);
         const devMeta = input.developerMode
           ? `${artifactKind} · ${manifest.artifact?.artifactId ?? widgetId}`
           : undefined;
@@ -755,18 +822,34 @@ export function buildCommandPaletteItems(input: CommandPaletteBuildInput): Comma
           group: 'artifacts',
           title: displayTitle,
           subtitle: subtitleParts.join(' · '),
-          badge: kindLabel,
-          badgeTone: artifactKind === 'graph' ? 'accent' : 'muted',
+          badge: entry.collapsed ? cp.collapsedBadge : kindLabel,
+          badgeTone: entry.collapsed ? 'muted' : artifactKind === 'graph' ? 'accent' : 'muted',
+          secondaryBadge: entry.collapsed ? kindLabel : undefined,
           devMeta,
           supportsSecondaryAction: true,
           secondaryActionLabel: cp.openFocusAction,
-          featuredOnEmpty: isCurrentCanvas && entry.layout !== null,
-          priority: (isCurrentCanvas ? 75 : 55) + (artifactKind === 'graph' ? 6 : 0),
+          featuredOnEmpty: !entry.collapsed && isCurrentCanvas && entry.layout !== null,
+          priority: entry.collapsed
+            ? (isCurrentCanvas ? 62 : 45) + (artifactKind === 'graph' ? 4 : 0)
+            : (isCurrentCanvas ? 75 : 55) + (artifactKind === 'graph' ? 6 : 0),
           keywords: [
             displayTitle,
             kindLabel,
             summary ?? '',
             canvasLabel,
+            ...(entry.collapsed
+              ? [
+                  cp.collapsedBadge,
+                  'collapsed',
+                  'hidden',
+                  'expand',
+                  'shouqi',
+                  'zhankai',
+                  '已收起',
+                  '收起',
+                  '展开',
+                ]
+              : []),
             ...artifactKindSearchKeywords(artifactKind),
             'artifact',
             'deliverable',
@@ -784,6 +867,7 @@ export function buildCommandPaletteItems(input: CommandPaletteBuildInput): Comma
             canvasId: entry.canvasId,
             artifactKind,
             layout: entry.layout,
+            ...(entry.collapsed ? { collapsed: true } : {}),
           },
         });
       }

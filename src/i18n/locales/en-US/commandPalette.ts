@@ -23,10 +23,12 @@ export const enUSCommandPalette: CommandPaletteLocaleMessages = {
     onCurrentCanvasLabel: 'Current canvas',
     addToCurrentCanvasHint: 'Add to current canvas',
     archivedBadge: 'Archived',
+    collapsedBadge: 'Collapsed',
     activeBadge: 'Active',
     untitledSession: 'Untitled conversation',
     openFocusAction: 'Focus',
     restoreArtifactHint: 'Enter to restore',
+    expandArtifactHint: 'Enter to expand',
     canvasStats: (cardCount, sessionCount) => {
       const cardPart = `${cardCount} ${cardCount === 1 ? 'card' : 'cards'}`;
       if (sessionCount <= 0) return cardPart;

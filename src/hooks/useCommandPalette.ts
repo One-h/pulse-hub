@@ -53,6 +53,7 @@ export interface UseCommandPaletteParams {
   onResetViewport: () => void;
   onAutoLayout: (strategy: AutoLayoutStrategy) => Promise<void>;
   onAddWidgetToCanvas: (widgetId: string) => Promise<void>;
+  onLayoutChange?: (item: CanvasLayoutItem, options?: { persist?: boolean }) => void;
   onCenterOnBox: (box: RenderedBox, container?: undefined, canvasId?: string) => void;
   onLocateWidget: (target: ArtifactLocateTarget) => Promise<void>;
   onLocateAcpSession: (
@@ -115,6 +116,7 @@ export function useCommandPalette({
   onResetViewport,
   onAutoLayout,
   onAddWidgetToCanvas,
+  onLayoutChange,
   onCenterOnBox,
   onLocateWidget,
   onLocateAcpSession,
@@ -205,7 +207,7 @@ export function useCommandPalette({
           });
           const layouts = list
             .map((b) => b.layout)
-            .filter((layout): layout is CanvasLayoutItem => Boolean(layout && layout.visible));
+            .filter((layout): layout is CanvasLayoutItem => Boolean(layout));
           return [c.id, layouts] as const;
         } catch {
           return [c.id, [] as CanvasLayoutItem[]] as const;
@@ -317,12 +319,33 @@ export function useCommandPalette({
             onOpenArtifactFocus(payload.widgetId);
             return;
           }
+          const isCrossCanvas = payload.canvasId !== activeCanvasId;
+          if (isCrossCanvas) {
+            await onSwitchCanvas(payload.canvasId, { silent: true });
+          }
+          const liveBundle = bundlesRef.current.find(
+            (b) => b.package.manifest.id === payload.widgetId,
+          );
+          const candidateLayout =
+            liveBundle?.layout &&
+            (liveBundle.layout.canvasId || payload.canvasId) === payload.canvasId
+              ? liveBundle.layout
+              : payload.layout;
+          let resolvedLayout = candidateLayout;
+          if (candidateLayout && (payload.collapsed || !candidateLayout.visible)) {
+            resolvedLayout = {
+              ...candidateLayout,
+              canvasId: candidateLayout.canvasId || payload.canvasId,
+              visible: true,
+            };
+            onLayoutChange?.(resolvedLayout, { persist: true });
+          }
           await onLocateWidget({
             widgetId: payload.widgetId,
             canvasId: payload.canvasId,
             title: item.title,
-            isCrossCanvas: payload.canvasId !== activeCanvasId,
-            fallbackLayout: payload.layout,
+            isCrossCanvas: false,
+            fallbackLayout: resolvedLayout,
           });
           return;
         }
@@ -457,6 +480,7 @@ export function useCommandPalette({
       onCreateAcpSessionCard,
       onCreateCanvas,
       onFitToView,
+      onLayoutChange,
       onLocateAcpSession,
       onLocateWidget,
       onOpenArtifactFocus,

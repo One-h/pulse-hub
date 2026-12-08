@@ -407,6 +407,7 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
     onResetViewport: canvas.handleResetViewport,
     onAutoLayout: canvas.handleAutoLayout,
     onAddWidgetToCanvas: canvas.handleAddWidgetToCanvas,
+    onLayoutChange: canvas.handleLayoutChange,
     onCenterOnBox: canvas.handleCenterOnBox,
     onLocateWidget: artifactLocate.locateArtifact,
     onLocateAcpSession: acpFocus.handleLocateAcpSession,
