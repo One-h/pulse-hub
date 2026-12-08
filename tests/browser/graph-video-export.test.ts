@@ -378,10 +378,14 @@ describe('L3: Living Graph HD Replay Video Export Browser E2E', () => {
               5_000,
             );
 
-            // 4. Unsupported MIME type graceful bilingual error feedback (no technical jargon)
+            // 4. Unsupported encoder graceful bilingual error feedback (no technical jargon)
             await page.evalJson(`(() => {
               window.__origIsTypeSupported = MediaRecorder.isTypeSupported;
               MediaRecorder.isTypeSupported = () => false;
+              if (typeof window.VideoEncoder === 'function') {
+                window.__origIsConfigSupported = window.VideoEncoder.isConfigSupported;
+                window.VideoEncoder.isConfigSupported = async () => ({ supported: false });
+              }
               document.querySelector('[data-testid="artifact-focus-modal"] [data-testid="graph-toolbar-export-video-btn"]')?.click();
               return true;
             })()`);
@@ -396,11 +400,15 @@ describe('L3: Living Graph HD Replay Video Export Browser E2E', () => {
               if (window.__origIsTypeSupported) {
                 MediaRecorder.isTypeSupported = window.__origIsTypeSupported;
               }
+              if (window.__origIsConfigSupported && typeof window.VideoEncoder === 'function') {
+                window.VideoEncoder.isConfigSupported = window.__origIsConfigSupported;
+              }
               return txt;
             })()`);
 
             expect(errorText.trim().length).toBeGreaterThan(0);
             expect(errorText).not.toContain('MediaRecorder');
+            expect(errorText).not.toContain('WebCodecs');
             expect(page.errors).toEqual([]);
           },
           { viewport: { width: 1280, height: 820 } },

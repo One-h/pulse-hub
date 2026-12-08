@@ -83,6 +83,8 @@ export interface GraphLocaleMessages {
       exportBtn: string;
       exportBtnTitle: string;
       exportingProgress: (current: number, total: number) => string;
+      exportingFrameProgress: (percent: number, current: number, total: number) => string;
+      finalizingProgress: string;
       cancelBtn: string;
       doneMessage: (filename: string) => string;
       revealFolderBtn: string;

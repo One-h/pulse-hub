@@ -574,6 +574,16 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
     onBeforeStart: () => setIsPlaying(false),
   });
   const isExportingVideo = exportState.phase === 'exporting';
+  const exportProgressLabel =
+    exportState.stage === 'finalizing'
+      ? g.videoExport.finalizingProgress
+      : exportState.totalRenderFrames > 0
+        ? g.videoExport.exportingFrameProgress(
+            exportState.percent,
+            exportState.renderedFrames,
+            exportState.totalRenderFrames,
+          )
+        : g.videoExport.exportingProgress(exportState.currentFrame, exportState.totalFrames);
 
   const isSingleMainBranch =
     branches.length <= 1 && effectiveBranchId === DEFAULT_GRAPH_BRANCH_ID;
@@ -619,8 +629,14 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
       data-graph-milestone-step={isMilestoneStep ? 'true' : 'false'}
       data-graph-motion-epoch={motionEpoch}
       data-graph-export-state={exportState.phase}
+      data-graph-export-stage={isExportingVideo ? exportState.stage : undefined}
+      data-graph-export-encoder={exportState.encoder ?? undefined}
       data-graph-export-progress={
-        isExportingVideo ? `${exportState.currentFrame}/${exportState.totalFrames}` : undefined
+        isExportingVideo
+          ? exportState.totalRenderFrames > 0
+            ? `${exportState.renderedFrames}/${exportState.totalRenderFrames}`
+            : `${exportState.currentFrame}/${exportState.totalFrames}`
+          : undefined
       }
       onPointerDown={(e) => e.stopPropagation()}
     >
@@ -714,12 +730,16 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
                 <div
                   className="artifact-graph-export-inline"
                   data-testid="graph-toolbar-export-progress"
+                  data-export-stage={exportState.stage}
                 >
+                  <span className="artifact-graph-export-meter" aria-hidden="true">
+                    <span
+                      className="artifact-graph-export-meter-fill"
+                      style={{ width: `${exportState.percent}%` }}
+                    />
+                  </span>
                   <span className="artifact-graph-export-progress-text">
-                    {g.videoExport.exportingProgress(
-                      exportState.currentFrame,
-                      exportState.totalFrames,
-                    )}
+                    {exportProgressLabel}
                   </span>
                   <button
                     type="button"
@@ -1398,12 +1418,19 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
           </span>
 
           {isExportingVideo ? (
-            <div className="artifact-graph-export-inline" data-testid="graph-export-progress">
+            <div
+              className="artifact-graph-export-inline"
+              data-testid="graph-export-progress"
+              data-export-stage={exportState.stage}
+            >
+              <span className="artifact-graph-export-meter" aria-hidden="true">
+                <span
+                  className="artifact-graph-export-meter-fill"
+                  style={{ width: `${exportState.percent}%` }}
+                />
+              </span>
               <span className="artifact-graph-export-progress-text">
-                {g.videoExport.exportingProgress(
-                  exportState.currentFrame,
-                  exportState.totalFrames,
-                )}
+                {exportProgressLabel}
               </span>
               <button
                 type="button"
@@ -1522,12 +1549,19 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
             )}
 
             {isExportingVideo ? (
-              <div className="artifact-graph-export-inline" data-testid="graph-export-progress">
+              <div
+                className="artifact-graph-export-inline"
+                data-testid="graph-export-progress"
+                data-export-stage={exportState.stage}
+              >
+                <span className="artifact-graph-export-meter" aria-hidden="true">
+                  <span
+                    className="artifact-graph-export-meter-fill"
+                    style={{ width: `${exportState.percent}%` }}
+                  />
+                </span>
                 <span className="artifact-graph-export-progress-text">
-                  {g.videoExport.exportingProgress(
-                    exportState.currentFrame,
-                    exportState.totalFrames,
-                  )}
+                  {exportProgressLabel}
                 </span>
                 <button
                   type="button"
