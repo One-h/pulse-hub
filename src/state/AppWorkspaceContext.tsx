@@ -10,6 +10,7 @@ import { useAppUpdater } from '../hooks/useAppUpdater';
 import { useArtifactGraphFork } from '../hooks/useArtifactGraphFork';
 import { useBusEvents } from '../hooks/useBusEvents';
 import { useCanvasState } from '../hooks/useCanvasState';
+import { useOffscreenArtifactLocate } from '../hooks/canvas/useOffscreenArtifactLocate';
 import { useViewportVisibilityGuard } from '../hooks/canvas/useViewportVisibilityGuard';
 import { useCardAiActions } from '../hooks/useCardAiActions';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
@@ -38,6 +39,7 @@ export interface AppShellOverlaysState {
   focusArtifactWidgetId: string | null;
   setFocusArtifactWidgetId: React.Dispatch<React.SetStateAction<string | null>>;
   closeArtifactFocus: () => void;
+  locatedWidgetId: string | null;
 }
 
 export interface AppWorkspaceValue {
@@ -224,6 +226,20 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
     applyRecoveredViewport: canvas.applyRecoveredViewport,
   });
 
+  const artifactLocate = useOffscreenArtifactLocate({
+    coordinator,
+    desktopSettingsRef: desktop.desktopSettingsRef,
+    windowHiddenRef: desktop.windowHiddenRef,
+    bundlesRef: canvas.bundlesRef,
+    canvasesRef: canvas.canvasesRef,
+    viewportRef: canvas.viewportRef,
+    resolvedLocale: desktop.resolvedLocale,
+    activeToastReplaceKey: toast?.replaceKey ?? null,
+    onSwitchCanvas: canvas.handleSwitchCanvas,
+    onCenterOnBox: canvas.handleCenterOnBox,
+    showToast,
+  });
+
   const acpFocus = useAcpFocusNavigation({
     sessions: acpSessions.sessions,
     focusSessionId: acpSessions.focusSessionId,
@@ -354,8 +370,10 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
       focusArtifactWidgetId,
       setFocusArtifactWidgetId,
       closeArtifactFocus,
+      locatedWidgetId: artifactLocate.locatedWidgetId,
     }),
     [
+      artifactLocate.locatedWidgetId,
       closeArtifactFocus,
       detailsExpanded,
       developerMode,

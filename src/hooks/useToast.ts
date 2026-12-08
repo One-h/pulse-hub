@@ -2,9 +2,27 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { normalizeErrorToastInput } from '../theme/errorFeedback';
 import type { ToastTone } from './useAgentSession';
 
+export const DEFAULT_TOAST_DURATION_MS = 3600;
+export const DEFAULT_ACTION_TOAST_DURATION_MS = 6400;
+export const DEFAULT_ERROR_TOAST_DURATION_MS = 5600;
+
+export interface ToastAction {
+  label: string;
+  onClick: () => void | Promise<void>;
+  ariaLabel?: string;
+  testId?: string;
+}
+
 export interface ToastOptions {
   suggestion?: string;
   details?: unknown;
+  action?: ToastAction;
+  /** Optional auto-dismiss duration override in ms. */
+  durationMs?: number;
+  /** Optional replacement group key so rapid bursts update in-place without stacking. */
+  replaceKey?: string;
+  /** Optional data-testid for the toast container. */
+  testId?: string;
 }
 
 export type ShowToastFn = (message: string, tone?: ToastTone, options?: ToastOptions) => void;
@@ -15,6 +33,23 @@ export interface ToastState {
   tone: ToastTone;
   suggestion?: string;
   technicalDetails?: string;
+  action?: ToastAction;
+  durationMs?: number;
+  replaceKey?: string;
+  testId?: string;
+}
+
+export function resolveToastDurationMs(toast: Pick<ToastState, 'tone' | 'action' | 'durationMs'>): number {
+  if (typeof toast.durationMs === 'number' && Number.isFinite(toast.durationMs) && toast.durationMs > 0) {
+    return toast.durationMs;
+  }
+  if (toast.tone === 'error') {
+    return DEFAULT_ERROR_TOAST_DURATION_MS;
+  }
+  if (toast.action) {
+    return DEFAULT_ACTION_TOAST_DURATION_MS;
+  }
+  return DEFAULT_TOAST_DURATION_MS;
 }
 
 export function useToast() {
@@ -49,6 +84,10 @@ export function useToast() {
           tone,
           suggestion: feedback.suggestion,
           technicalDetails: feedback.technicalDetails,
+          action: options?.action,
+          durationMs: options?.durationMs,
+          replaceKey: options?.replaceKey,
+          testId: options?.testId,
         });
         return;
       }
@@ -58,6 +97,10 @@ export function useToast() {
         message,
         tone,
         suggestion: options?.suggestion,
+        action: options?.action,
+        durationMs: options?.durationMs,
+        replaceKey: options?.replaceKey,
+        testId: options?.testId,
       });
     },
     [clearTimer],
@@ -68,7 +111,7 @@ export function useToast() {
     if (!toast || detailsExpanded) {
       return;
     }
-    const delayMs = toast.tone === 'error' ? 5600 : 3600;
+    const delayMs = resolveToastDurationMs(toast);
     timerRef.current = window.setTimeout(() => {
       setToast((cur) => (cur?.id === toast.id ? null : cur));
     }, delayMs);
