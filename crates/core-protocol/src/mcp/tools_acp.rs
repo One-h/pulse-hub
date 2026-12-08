@@ -594,6 +594,9 @@ impl McpServer {
         let deleted = deleted_store || had_live || live.is_some();
 
         if deleted {
+            if let Some(attachments_dir) = self.acp_attachments_dir() {
+                crate::acp::remove_managed_session_attachments(attachments_dir, session_id);
+            }
             self.bus.publish(
                 "hub.acp.updated",
                 json!({

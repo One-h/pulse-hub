@@ -511,18 +511,39 @@ pub fn read_managed_image_preview_data_url(
     ))
 }
 
-/// Remove managed attachment files belonging to a permanently deleted session.
+/// Remove managed attachment files belonging to a permanently deleted or reset session.
+/// Strictly validates `session_id` to prevent path traversal, sibling targeting, or symlink escape.
 pub fn remove_managed_session_attachments(managed_root: &Path, session_id: &str) {
-    let safe_session = sanitize_managed_segment(session_id, "");
+    let trimmed = session_id.trim();
+    if trimmed.is_empty()
+        || trimmed == "."
+        || trimmed == ".."
+        || trimmed.contains('/')
+        || trimmed.contains('\\')
+        || trimmed.contains("..")
+        || trimmed.contains('\0')
+    {
+        return;
+    }
+    let safe_session = sanitize_managed_segment(trimmed, "");
     if safe_session.is_empty() {
         return;
     }
-    let dir = managed_root.join(safe_session);
+    let dir = managed_root.join(&safe_session);
+    let Ok(meta) = std::fs::symlink_metadata(&dir) else {
+        return;
+    };
+    if meta.file_type().is_symlink() || !meta.is_dir() {
+        return;
+    }
     if let (Ok(canon_root), Ok(canon_dir)) = (
         std::fs::canonicalize(managed_root),
         std::fs::canonicalize(&dir),
     ) {
-        if canon_dir.starts_with(&canon_root) && canon_dir != canon_root {
+        if canon_dir.parent() == Some(canon_root.as_path())
+            && canon_dir.starts_with(&canon_root)
+            && canon_dir != canon_root
+        {
             let _ = std::fs::remove_dir_all(canon_dir);
         }
     }

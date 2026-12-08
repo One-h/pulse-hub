@@ -7,6 +7,14 @@ use widget_pkg::{
 };
 
 const DESKTOP_SETTINGS_KEY: &str = "desktop_settings";
+const ARTIFACT_WIDGET_ID_PREFIX: &str = "com.pulsehub.artifact.";
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CanvasDeleteOutcome {
+    pub deleted: bool,
+    pub deleted_session_ids: Vec<String>,
+    pub deleted_artifact_widget_ids: Vec<String>,
+}
 
 impl StateStore {
     pub fn list_canvases(&self) -> Result<Vec<CanvasInfo>, BusError> {
@@ -88,6 +96,10 @@ impl StateStore {
     }
 
     pub fn delete_canvas(&self, id: &str) -> Result<bool, BusError> {
+        Ok(self.delete_canvas_with_cleanup(id)?.deleted)
+    }
+
+    pub fn delete_canvas_with_cleanup(&self, id: &str) -> Result<CanvasDeleteOutcome, BusError> {
         if id == DEFAULT_CANVAS_ID {
             return Err(BusError::InvalidCanvas(
                 "cannot delete default canvas".into(),
@@ -95,10 +107,103 @@ impl StateStore {
         }
         let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
         let tx = conn.unchecked_transaction()?;
+
+        let exists = tx
+            .query_row("SELECT 1 FROM canvases WHERE id = ?1", params![id], |r| {
+                r.get::<_, i32>(0)
+            })
+            .optional()?
+            .is_some();
+        if !exists {
+            return Ok(CanvasDeleteOutcome::default());
+        }
+
+        let deleted_session_ids: Vec<String> = {
+            let mut stmt = tx.prepare(
+                "SELECT session_id
+                 FROM acp_sessions
+                 WHERE canvas_id = ?1 AND session_id != 'acp-drawer'
+                 ORDER BY session_id ASC",
+            )?;
+            let rows = stmt.query_map(params![id], |r| r.get::<_, String>(0))?;
+            let mut out = Vec::new();
+            for row in rows {
+                out.push(row?);
+            }
+            out
+        };
+
+        // Identify deliverable artifact cards (`com.pulsehub.artifact.*`) that were placed on the
+        // deleted canvas and do not appear in any other canvas layout.
+        let exclusive_artifacts: Vec<(String, Option<String>)> = {
+            let mut stmt = tx.prepare(
+                "SELECT w.id, w.manifest_json
+                 FROM widgets w
+                 WHERE w.id LIKE 'com.pulsehub.artifact.%'
+                   AND EXISTS (
+                       SELECT 1 FROM canvas_layout cl
+                       WHERE cl.canvas_id = ?1 AND cl.widget_id = w.id
+                   )
+                   AND NOT EXISTS (
+                       SELECT 1 FROM canvas_layout cl2
+                       WHERE cl2.canvas_id != ?1 AND cl2.widget_id = w.id
+                   )
+                 ORDER BY w.id ASC",
+            )?;
+            let rows = stmt.query_map(params![id], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+            })?;
+            let mut out = Vec::new();
+            for row in rows {
+                let (widget_id, manifest_json) = row?;
+                let artifact_id =
+                    serde_json::from_str::<widget_pkg::WidgetManifest>(&manifest_json)
+                        .ok()
+                        .and_then(|m| m.artifact)
+                        .map(|a| a.artifact_id)
+                        .or_else(|| {
+                            widget_id
+                                .strip_prefix(ARTIFACT_WIDGET_ID_PREFIX)
+                                .map(ToString::to_string)
+                        });
+                out.push((widget_id, artifact_id));
+            }
+            out
+        };
+
         tx.execute(
             "DELETE FROM canvas_layout WHERE canvas_id = ?1",
             params![id],
         )?;
+
+        let mut deleted_artifact_widget_ids = Vec::with_capacity(exclusive_artifacts.len());
+        for (widget_id, artifact_id) in exclusive_artifacts {
+            tx.execute("DELETE FROM widgets WHERE id = ?1", params![widget_id])?;
+            tx.execute(
+                "DELETE FROM widget_states WHERE widget_id = ?1",
+                params![widget_id],
+            )?;
+            tx.execute(
+                "DELETE FROM widget_configs WHERE widget_id = ?1",
+                params![widget_id],
+            )?;
+            tx.execute(
+                "DELETE FROM widget_context_permissions WHERE widget_id = ?1",
+                params![widget_id],
+            )?;
+            if let Some(aid) = artifact_id {
+                tx.execute(
+                    "DELETE FROM artifact_graph_ops WHERE artifact_id = ?1",
+                    params![aid],
+                )?;
+                tx.execute(
+                    "DELETE FROM artifact_graph_branches WHERE artifact_id = ?1",
+                    params![aid],
+                )?;
+            }
+            deleted_artifact_widget_ids.push(widget_id);
+        }
+
         tx.execute(
             "DELETE FROM acp_timeline_items
              WHERE session_id IN (
@@ -120,7 +225,11 @@ impl StateStore {
         )?;
         let affected = tx.execute("DELETE FROM canvases WHERE id = ?1", params![id])?;
         tx.commit()?;
-        Ok(affected > 0)
+        Ok(CanvasDeleteOutcome {
+            deleted: affected > 0,
+            deleted_session_ids,
+            deleted_artifact_widget_ids,
+        })
     }
 
     pub fn upsert_layout(&self, item: &CanvasLayoutItem) -> Result<(), BusError> {

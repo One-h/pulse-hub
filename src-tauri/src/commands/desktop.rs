@@ -114,22 +114,25 @@ pub async fn delete_canvas(
     ctx: State<'_, AppContext>,
     id: String,
 ) -> Result<bool, String> {
-    let canvas_acp_sessions = ctx
-        .bus
-        .store()
-        .list_acp_sessions(Some(&id))
-        .unwrap_or_default();
-    let deleted = ctx
-        .bus
-        .store()
+    let outcome = ctx
+        .acp_pool
         .delete_canvas(&id)
+        .await
         .map_err(|e| e.to_string())?;
-    if deleted {
-        for sess in canvas_acp_sessions {
-            if sess.session_id == core_protocol::ACP_DRAWER_SESSION_ID {
+    if outcome.deleted {
+        for session_id in &outcome.deleted_session_ids {
+            if session_id == core_protocol::ACP_DRAWER_SESSION_ID {
                 continue;
             }
-            let _ = ctx.acp_pool.destroy_session(&sess.session_id).await;
+            core_protocol::remove_managed_session_attachments(&ctx.acp_attachments_dir, session_id);
+        }
+        for widget_id in &outcome.deleted_artifact_widget_ids {
+            crate::state::remove_widget_from_disk(&ctx.widgets_dir, widget_id);
+            ctx.bus.publish(
+                "hub.widget.deleted",
+                json!({ "widgetId": widget_id }),
+                "ui:canvas.delete",
+            );
         }
         let mut settings = desktop::load_or_default_settings(&ctx);
         let mut settings_dirty = false;
@@ -161,7 +164,7 @@ pub async fn delete_canvas(
             "ui:canvas.delete",
         );
     }
-    Ok(deleted)
+    Ok(outcome.deleted)
 }
 
 #[tauri::command]
