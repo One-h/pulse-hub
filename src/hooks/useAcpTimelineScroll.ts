@@ -13,12 +13,14 @@ import {
   ACP_DEFAULT_VIRTUAL_VIEWPORT_HEIGHT,
   ACP_FOCUS_ITEM_GAP_PX,
   ACP_FOCUS_VIRTUALIZE_THRESHOLD,
+  classifyTimelineScrollEvent,
   computePrependScrollTop,
   computeVirtualBottomAnchorRange,
   computeVirtualLayout,
   computeVirtualRange,
   isNearTimelineBottom,
   sliceTimelineWindow,
+  type TimelineScrollSnapshot,
   type TimelineWindowSlice,
   type VirtualTimelineLayout,
   type VirtualTimelineRange,
@@ -49,6 +51,7 @@ export interface UseAcpTimelineScrollParams {
 
 export interface UseAcpTimelineScrollResult {
   scrollRef: React.RefObject<HTMLDivElement | null>;
+  contentRef: React.RefObject<HTMLDivElement | null>;
   virtualListRef: React.RefObject<HTMLDivElement | null>;
   isCardMode: boolean;
   isVirtualized: boolean;
@@ -65,6 +68,14 @@ export interface UseAcpTimelineScrollResult {
   scrollToBottom: (options?: { smooth?: boolean }) => void;
 }
 
+function captureMetrics(el: HTMLDivElement): TimelineScrollSnapshot {
+  return {
+    scrollTop: el.scrollTop,
+    scrollHeight: el.scrollHeight,
+    clientHeight: el.clientHeight,
+  };
+}
+
 export function useAcpTimelineScroll({
   sessionId,
   mode,
@@ -72,6 +83,7 @@ export function useAcpTimelineScroll({
   tailContentSignature,
 }: UseAcpTimelineScrollParams): UseAcpTimelineScrollResult {
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const contentRef = useRef<HTMLDivElement | null>(null);
   const virtualListRef = useRef<HTMLDivElement | null>(null);
 
   const [prevSessionKey, setPrevSessionKey] = useState(`${sessionId}:${mode}`);
@@ -90,15 +102,20 @@ export function useAcpTimelineScroll({
   const isStickyBottomRef = useRef(isStickyBottom);
   isStickyBottomRef.current = isStickyBottom;
 
+  const blocksRef = useRef(blocks);
+  blocksRef.current = blocks;
+
   const measuredHeightsRef = useRef<Map<string, number>>(new Map());
   const pendingPrependAnchorRef = useRef<{
     scrollTop: number;
     scrollHeight: number;
   } | null>(null);
   const programmaticScrollRef = useRef<'instant' | 'smooth' | null>(null);
-  const lastScrollTopRef = useRef(0);
+  const lastMetricsRef = useRef<TimelineScrollSnapshot | null>(null);
   const lastViewportWidthRef = useRef(0);
   const prevTailSignatureRef = useRef('');
+  const instantFlagRafRef = useRef<number | null>(null);
+  const bottomSettleRafRef = useRef<number | null>(null);
 
   const currentSessionKey = `${sessionId}:${mode}`;
   if (currentSessionKey !== prevSessionKey) {
@@ -119,16 +136,95 @@ export function useAcpTimelineScroll({
     }
   }
 
+  const cancelInstantFlagRaf = useCallback(() => {
+    if (
+      instantFlagRafRef.current !== null &&
+      typeof window !== 'undefined' &&
+      typeof window.cancelAnimationFrame === 'function'
+    ) {
+      window.cancelAnimationFrame(instantFlagRafRef.current);
+    }
+    instantFlagRafRef.current = null;
+  }, []);
+
+  const clearInstantScrollFlagNextFrame = useCallback(() => {
+    if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') {
+      return;
+    }
+    cancelInstantFlagRaf();
+    instantFlagRafRef.current = window.requestAnimationFrame(() => {
+      instantFlagRafRef.current = null;
+      if (programmaticScrollRef.current === 'instant') {
+        programmaticScrollRef.current = null;
+      }
+    });
+  }, [cancelInstantFlagRaf]);
+
+  const cancelBottomSettle = useCallback(() => {
+    if (
+      bottomSettleRafRef.current !== null &&
+      typeof window !== 'undefined' &&
+      typeof window.cancelAnimationFrame === 'function'
+    ) {
+      window.cancelAnimationFrame(bottomSettleRafRef.current);
+    }
+    bottomSettleRafRef.current = null;
+  }, []);
+
+  const alignToBottomInstant = useCallback(
+    (el: HTMLDivElement) => {
+      const maxScrollTop = Math.max(0, el.scrollHeight - el.clientHeight);
+      if (Math.abs(el.scrollTop - maxScrollTop) > 0.5) {
+        programmaticScrollRef.current = 'instant';
+        el.scrollTop = el.scrollHeight;
+        clearInstantScrollFlagNextFrame();
+      }
+      lastMetricsRef.current = captureMetrics(el);
+    },
+    [clearInstantScrollFlagNextFrame],
+  );
+
+  const scheduleBottomSettle = useCallback(
+    (frames = 2) => {
+      if (
+        frames <= 0 ||
+        typeof window === 'undefined' ||
+        typeof window.requestAnimationFrame !== 'function'
+      ) {
+        return;
+      }
+      cancelBottomSettle();
+      let remaining = frames;
+      const step = () => {
+        bottomSettleRafRef.current = null;
+        const el = scrollRef.current;
+        if (!el || !isStickyBottomRef.current || programmaticScrollRef.current === 'smooth') {
+          return;
+        }
+        alignToBottomInstant(el);
+        remaining -= 1;
+        if (remaining > 0) {
+          bottomSettleRafRef.current = window.requestAnimationFrame(step);
+        }
+      };
+      bottomSettleRafRef.current = window.requestAnimationFrame(step);
+    },
+    [alignToBottomInstant, cancelBottomSettle],
+  );
+
   useEffect(() => {
     measuredHeightsRef.current.clear();
     pendingPrependAnchorRef.current = null;
     programmaticScrollRef.current = null;
-    lastScrollTopRef.current = 0;
+    lastMetricsRef.current = null;
     lastViewportWidthRef.current = 0;
     prevTailSignatureRef.current = '';
-  }, [sessionId, mode]);
+    cancelInstantFlagRaf();
+    cancelBottomSettle();
+  }, [cancelBottomSettle, cancelInstantFlagRaf, sessionId, mode]);
 
   const isCardMode = mode === 'card';
+  const hasBlocks = blocks.length > 0;
   const isVirtualized =
     (mode === 'focus' || mode === 'drawer') && blocks.length > ACP_FOCUS_VIRTUALIZE_THRESHOLD;
   const isVirtualizedRef = useRef(isVirtualized);
@@ -190,16 +286,47 @@ export function useAcpTimelineScroll({
     return blocks.slice(virtualRange.startIndex, virtualRange.endIndex + 1);
   }, [blocks, isVirtualized, virtualRange.endIndex, virtualRange.startIndex, windowSlice.visibleBlocks]);
 
-  const clearInstantScrollFlagNextFrame = useCallback(() => {
-    if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') {
-      return;
-    }
-    window.requestAnimationFrame(() => {
-      if (programmaticScrollRef.current === 'instant') {
-        programmaticScrollRef.current = null;
+  const measureVirtualChildren = useCallback(
+    (el: HTMLDivElement) => {
+      if (!isVirtualizedRef.current || !virtualListRef.current) return;
+      const children = virtualListRef.current.querySelectorAll<HTMLElement>('[data-block-index]');
+      const currentBlocks = blocksRef.current;
+      let anyChanged = false;
+      let deltaAboveViewport = 0;
+      const currentScrollTop = el.scrollTop;
+
+      for (const child of children) {
+        const idxAttr = child.getAttribute('data-block-index');
+        if (idxAttr == null) continue;
+        const idx = Number(idxAttr);
+        const block = currentBlocks[idx];
+        if (!block) continue;
+        const actualHeight = child.getBoundingClientRect().height;
+        const usedHeight = virtualLayoutRef.current.heights[idx] ?? 0;
+        if (actualHeight > 0 && Math.abs(actualHeight - usedHeight) >= 0.5) {
+          measuredHeightsRef.current.set(block.id, actualHeight);
+          anyChanged = true;
+          const itemOffset = virtualLayoutRef.current.offsets[idx] ?? 0;
+          if (!isStickyBottomRef.current && itemOffset < currentScrollTop) {
+            deltaAboveViewport += actualHeight - usedHeight;
+          }
+        }
       }
-    });
-  }, []);
+
+      if (!isStickyBottomRef.current && Math.abs(deltaAboveViewport) >= 0.5) {
+        const compensated = Math.max(0, el.scrollTop + deltaAboveViewport);
+        programmaticScrollRef.current = 'instant';
+        el.scrollTop = compensated;
+        lastMetricsRef.current = captureMetrics(el);
+        clearInstantScrollFlagNextFrame();
+      }
+
+      if (anyChanged) {
+        setMeasureVersion((v) => v + 1);
+      }
+    },
+    [clearInstantScrollFlagNextFrame],
+  );
 
   useIsomorphicLayoutEffect(() => {
     const el = scrollRef.current;
@@ -218,75 +345,38 @@ export function useAcpTimelineScroll({
         el.scrollTop = nextTop;
         clearInstantScrollFlagNextFrame();
       }
-      lastScrollTopRef.current = el.scrollTop;
+      lastMetricsRef.current = captureMetrics(el);
       return;
     }
 
-    if (isVirtualized && virtualListRef.current) {
-      const children = virtualListRef.current.querySelectorAll<HTMLElement>('[data-block-index]');
-      let anyChanged = false;
-      let deltaAboveViewport = 0;
-      const currentScrollTop = el.scrollTop;
-
-      for (const child of children) {
-        const idxAttr = child.getAttribute('data-block-index');
-        if (idxAttr == null) continue;
-        const idx = Number(idxAttr);
-        const block = blocks[idx];
-        if (!block) continue;
-        const actualHeight = child.getBoundingClientRect().height;
-        const usedHeight = virtualLayoutRef.current.heights[idx] ?? 0;
-        if (actualHeight > 0 && Math.abs(actualHeight - usedHeight) >= 0.5) {
-          measuredHeightsRef.current.set(block.id, actualHeight);
-          anyChanged = true;
-          const itemOffset = virtualLayoutRef.current.offsets[idx] ?? 0;
-          if (!isStickyBottomRef.current && itemOffset < currentScrollTop) {
-            deltaAboveViewport += actualHeight - usedHeight;
-          }
-        }
-      }
-
-      if (!isStickyBottomRef.current && Math.abs(deltaAboveViewport) >= 0.5) {
-        const compensated = Math.max(0, el.scrollTop + deltaAboveViewport);
-        programmaticScrollRef.current = 'instant';
-        el.scrollTop = compensated;
-        lastScrollTopRef.current = el.scrollTop;
-        clearInstantScrollFlagNextFrame();
-      }
-
-      if (anyChanged) {
-        setMeasureVersion((v) => v + 1);
-      }
-    }
+    measureVirtualChildren(el);
 
     if (isStickyBottomRef.current) {
       const maxScrollTop = Math.max(0, el.scrollHeight - el.clientHeight);
       if (programmaticScrollRef.current === 'smooth') {
-        if (isNearTimelineBottom(el) && Math.abs(el.scrollTop - maxScrollTop) > 1) {
-          programmaticScrollRef.current = 'instant';
-          el.scrollTop = el.scrollHeight;
-          lastScrollTopRef.current = el.scrollTop;
-          clearInstantScrollFlagNextFrame();
+        if (isNearTimelineBottom(el) && Math.abs(el.scrollTop - maxScrollTop) > 0.5) {
+          alignToBottomInstant(el);
         } else if (typeof el.scrollTo === 'function') {
           el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
         } else {
-          el.scrollTop = el.scrollHeight;
+          alignToBottomInstant(el);
         }
-      } else if (Math.abs(el.scrollTop - maxScrollTop) > 1) {
-        programmaticScrollRef.current = 'instant';
-        el.scrollTop = el.scrollHeight;
-        lastScrollTopRef.current = el.scrollTop;
-        clearInstantScrollFlagNextFrame();
       } else {
-        lastScrollTopRef.current = el.scrollTop;
+        alignToBottomInstant(el);
+        scheduleBottomSettle(2);
       }
+    } else {
+      lastMetricsRef.current = captureMetrics(el);
     }
   }, [
+    alignToBottomInstant,
     blocks,
     clearInstantScrollFlagNextFrame,
     isVirtualized,
     measureVersion,
+    measureVirtualChildren,
     renderedBlocks,
+    scheduleBottomSettle,
     tailContentSignature,
     viewportHeight,
     windowSlice.startIndex,
@@ -304,18 +394,14 @@ export function useAcpTimelineScroll({
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
+    const contentEl = contentRef.current;
 
     const handleScrollEnd = () => {
       if (programmaticScrollRef.current !== 'smooth') return;
       programmaticScrollRef.current = null;
       if (isStickyBottomRef.current) {
-        const maxTop = Math.max(0, el.scrollHeight - el.clientHeight);
-        if (Math.abs(el.scrollTop - maxTop) > 1) {
-          programmaticScrollRef.current = 'instant';
-          el.scrollTop = el.scrollHeight;
-          lastScrollTopRef.current = el.scrollTop;
-          clearInstantScrollFlagNextFrame();
-        }
+        alignToBottomInstant(el);
+        scheduleBottomSettle(1);
         setTailPinOffset(0);
       }
     };
@@ -325,13 +411,22 @@ export function useAcpTimelineScroll({
     if (typeof ResizeObserver === 'undefined') {
       return () => {
         el.removeEventListener('scrollend', handleScrollEnd);
+        cancelBottomSettle();
+        cancelInstantFlagRaf();
       };
     }
 
-    const observer = new ResizeObserver(() => {
-      const width = el.clientWidth;
-      const height = el.clientHeight;
-      if (isVirtualizedRef.current) {
+    const observer = new ResizeObserver((entries) => {
+      let viewportResized = false;
+      let contentResized = false;
+      for (const entry of entries) {
+        if (entry.target === el) viewportResized = true;
+        if (contentEl && entry.target === contentEl) contentResized = true;
+      }
+
+      if (viewportResized && isVirtualizedRef.current) {
+        const width = el.clientWidth;
+        const height = el.clientHeight;
         if (lastViewportWidthRef.current > 0 && Math.abs(width - lastViewportWidthRef.current) >= 1) {
           measuredHeightsRef.current.clear();
           setMeasureVersion((v) => v + 1);
@@ -342,102 +437,105 @@ export function useAcpTimelineScroll({
         }
       }
 
+      if (contentResized && isVirtualizedRef.current) {
+        measureVirtualChildren(el);
+      }
+
       if (isStickyBottomRef.current) {
         if (programmaticScrollRef.current !== 'smooth') {
-          const maxTop = Math.max(0, el.scrollHeight - el.clientHeight);
-          if (Math.abs(el.scrollTop - maxTop) > 1) {
-            programmaticScrollRef.current = 'instant';
-            el.scrollTop = el.scrollHeight;
-            lastScrollTopRef.current = el.scrollTop;
-            clearInstantScrollFlagNextFrame();
-          }
+          alignToBottomInstant(el);
         }
-      } else if (isNearTimelineBottom(el)) {
+      } else if (viewportResized && isNearTimelineBottom(el)) {
+        isStickyBottomRef.current = true;
+        setIsStickyBottom(true);
+        setHasUnreadBelow(false);
+      } else if (contentResized && el.scrollHeight - el.clientHeight <= 1) {
+        isStickyBottomRef.current = true;
         setIsStickyBottom(true);
         setHasUnreadBelow(false);
       }
     });
 
     observer.observe(el);
+    if (contentEl) {
+      observer.observe(contentEl);
+    }
+
     return () => {
       observer.disconnect();
       el.removeEventListener('scrollend', handleScrollEnd);
+      cancelBottomSettle();
+      cancelInstantFlagRaf();
     };
-  }, [clearInstantScrollFlagNextFrame, sessionId, mode]);
+  }, [
+    alignToBottomInstant,
+    cancelBottomSettle,
+    cancelInstantFlagRaf,
+    hasBlocks,
+    measureVirtualChildren,
+    mode,
+    scheduleBottomSettle,
+    sessionId,
+  ]);
 
-  const handleWheel = useCallback((e: React.WheelEvent<HTMLDivElement>) => {
-    const el = scrollRef.current;
-    if (e.deltaY < 0 && el && el.scrollHeight - el.clientHeight > 1) {
-      programmaticScrollRef.current = null;
-      if (isStickyBottomRef.current) {
-        setIsStickyBottom(false);
+  const handleWheel = useCallback(
+    (e: React.WheelEvent<HTMLDivElement>) => {
+      const el = scrollRef.current;
+      if (e.deltaY < 0 && el && el.scrollHeight - el.clientHeight > 1) {
+        cancelBottomSettle();
+        programmaticScrollRef.current = null;
+        if (isStickyBottomRef.current) {
+          isStickyBottomRef.current = false;
+          setIsStickyBottom(false);
+        }
       }
-    }
-  }, []);
+    },
+    [cancelBottomSettle],
+  );
 
   const handleScroll = useCallback(() => {
     const el = scrollRef.current;
     if (!el) return;
 
-    const { scrollTop, scrollHeight, clientHeight } = el;
-    const nearBottom = isNearTimelineBottom({ scrollTop, scrollHeight, clientHeight });
-    const scrolledUp = scrollTop < lastScrollTopRef.current - 2;
-    lastScrollTopRef.current = scrollTop;
+    const curr = captureMetrics(el);
+    const result = classifyTimelineScrollEvent({
+      prev: lastMetricsRef.current,
+      curr,
+      wasStickyBottom: isStickyBottomRef.current,
+      programmaticMode: programmaticScrollRef.current,
+    });
+    lastMetricsRef.current = curr;
+    programmaticScrollRef.current = result.nextProgrammaticMode;
 
-    if (programmaticScrollRef.current === 'instant') {
-      programmaticScrollRef.current = null;
-      if (!scrolledUp) {
-        if (nearBottom) {
-          setIsStickyBottom(true);
-          setHasUnreadBelow(false);
-        }
-        if (isVirtualizedRef.current) {
-          const nextRange = nearBottom
-            ? computeVirtualBottomAnchorRange(virtualLayoutRef.current, clientHeight)
-            : computeVirtualRange(virtualLayoutRef.current, scrollTop, clientHeight);
-          setVirtualRangeState((prev) =>
-            prev && prev.startIndex === nextRange.startIndex && prev.endIndex === nextRange.endIndex
-              ? prev
-              : { startIndex: nextRange.startIndex, endIndex: nextRange.endIndex },
-          );
-        }
-        return;
-      }
+    if (result.userScrolledUp && !result.nextStickyBottom) {
+      cancelBottomSettle();
     }
 
-    if (programmaticScrollRef.current === 'smooth') {
-      if (nearBottom) {
-        programmaticScrollRef.current = null;
-        setIsStickyBottom(true);
-        setHasUnreadBelow(false);
-        setTailPinOffset(0);
-      } else if (scrolledUp) {
-        programmaticScrollRef.current = null;
-        setIsStickyBottom(false);
-      }
-      return;
+    if (result.nextStickyBottom !== isStickyBottomRef.current) {
+      isStickyBottomRef.current = result.nextStickyBottom;
+      setIsStickyBottom(result.nextStickyBottom);
+    }
+    if (result.clearUnread) {
+      setHasUnreadBelow(false);
+    }
+    if (result.resetTailPinOffset) {
+      setTailPinOffset(0);
     }
 
-    if (scrolledUp && !nearBottom) {
-      setIsStickyBottom(false);
-    } else {
-      setIsStickyBottom(nearBottom);
-      if (nearBottom) {
-        setHasUnreadBelow(false);
-      }
-    }
-
-    if (isVirtualizedRef.current) {
-      const nextRange = computeVirtualRange(virtualLayoutRef.current, scrollTop, clientHeight);
+    if (isVirtualizedRef.current && result.nextProgrammaticMode !== 'smooth') {
+      const nextRange = result.nextStickyBottom
+        ? computeVirtualBottomAnchorRange(virtualLayoutRef.current, curr.clientHeight)
+        : computeVirtualRange(virtualLayoutRef.current, curr.scrollTop, curr.clientHeight);
       setVirtualRangeState((prev) =>
         prev && prev.startIndex === nextRange.startIndex && prev.endIndex === nextRange.endIndex
           ? prev
           : { startIndex: nextRange.startIndex, endIndex: nextRange.endIndex },
       );
     }
-  }, []);
+  }, [cancelBottomSettle]);
 
   const handleLoadEarlier = useCallback(() => {
+    cancelBottomSettle();
     const el = scrollRef.current;
     if (el) {
       pendingPrependAnchorRef.current = {
@@ -446,7 +544,7 @@ export function useAcpTimelineScroll({
       };
     }
     setExpandedHistoryCount((prev) => prev + ACP_CARD_WINDOW_STEP);
-  }, []);
+  }, [cancelBottomSettle]);
 
   const scrollToBottom = useCallback(
     (options?: { smooth?: boolean }) => {
@@ -458,6 +556,7 @@ export function useAcpTimelineScroll({
         window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       const useSmooth = wantsSmooth && !reducedMotion;
 
+      cancelBottomSettle();
       isStickyBottomRef.current = true;
       setIsStickyBottom(true);
       setHasUnreadBelow(false);
@@ -479,30 +578,24 @@ export function useAcpTimelineScroll({
       }
 
       const maxScrollTop = Math.max(0, el.scrollHeight - el.clientHeight);
-      if (Math.abs(el.scrollTop - maxScrollTop) <= 1) {
-        programmaticScrollRef.current = null;
-        setTailPinOffset(0);
+      if (useSmooth && Math.abs(el.scrollTop - maxScrollTop) > 1 && typeof el.scrollTo === 'function') {
+        programmaticScrollRef.current = 'smooth';
+        el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
         return;
       }
 
-      if (useSmooth && typeof el.scrollTo === 'function') {
-        programmaticScrollRef.current = 'smooth';
-        el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
-      } else {
-        programmaticScrollRef.current = 'instant';
-        setTailPinOffset(0);
-        el.scrollTop = el.scrollHeight;
-        lastScrollTopRef.current = el.scrollTop;
-        clearInstantScrollFlagNextFrame();
-      }
+      setTailPinOffset(0);
+      alignToBottomInstant(el);
+      scheduleBottomSettle(2);
     },
-    [clearInstantScrollFlagNextFrame],
+    [alignToBottomInstant, cancelBottomSettle, scheduleBottomSettle],
   );
 
   const showScrollToBottom = !isStickyBottom && blocks.length > 0;
 
   return {
     scrollRef,
+    contentRef,
     virtualListRef,
     isCardMode,
     isVirtualized,

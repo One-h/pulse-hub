@@ -356,13 +356,14 @@ describe('L1: ACP Timeline Windowing, Sticky Scroll, React.memo Isolation & Virt
     expect(enDict.loadEarlierTitle(45)).not.toMatch(CJK_RE);
   });
 
-  it('enforces content-visibility CSS, stable id keys, and 0 FPS idle safety in timeline files', () => {
+  it('enforces stable scroll-anchoring CSS, stable id keys, and 0 FPS idle safety in timeline files', () => {
     const css = fs.readFileSync(
       path.join(process.cwd(), 'src/styles/acp-session-card.css'),
       'utf8',
     );
-    expect(css).toContain('content-visibility: auto;');
-    expect(css).toContain('contain-intrinsic-size: auto 64px;');
+    expect(css).not.toContain('content-visibility: auto;');
+    expect(css).toContain('overflow-anchor: none;');
+    expect(css).toContain('.acp-timeline-content');
     expect(css).toContain('.acp-load-earlier-btn');
     expect(css).toContain('.acp-scroll-bottom-btn');
     const timelineCss = css.slice(css.indexOf('.acp-timeline-viewport'));

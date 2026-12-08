@@ -154,6 +154,25 @@ export interface TimelineScrollMetrics {
   clientHeight: number;
 }
 
+export type TimelineScrollSnapshot = TimelineScrollMetrics;
+
+export interface TimelineScrollClassificationInput {
+  prev: TimelineScrollSnapshot | null;
+  curr: TimelineScrollSnapshot;
+  wasStickyBottom: boolean;
+  programmaticMode: 'instant' | 'smooth' | null;
+  thresholdPx?: number;
+}
+
+export interface TimelineScrollClassificationResult {
+  nearBottom: boolean;
+  userScrolledUp: boolean;
+  nextStickyBottom: boolean;
+  clearUnread: boolean;
+  nextProgrammaticMode: 'instant' | 'smooth' | null;
+  resetTailPinOffset: boolean;
+}
+
 /**
  * Returns true when the scroll viewport is within `thresholdPx` (default 40px) of the bottom.
  */
@@ -163,6 +182,113 @@ export function isNearTimelineBottom(
 ): boolean {
   const distanceFromBottom = metrics.scrollHeight - metrics.scrollTop - metrics.clientHeight;
   return distanceFromBottom <= thresholdPx;
+}
+
+/**
+ * Classifies a timeline `scroll` event into sticky-bottom state transitions while ignoring
+ * browser-induced downward `scrollTop` clamping caused by composer shrinkage (`clientHeight`
+ * growth) or card sliding-window top trimming (`scrollHeight` shrinkage).
+ */
+export function classifyTimelineScrollEvent({
+  prev,
+  curr,
+  wasStickyBottom,
+  programmaticMode,
+  thresholdPx = ACP_STICKY_BOTTOM_THRESHOLD_PX,
+}: TimelineScrollClassificationInput): TimelineScrollClassificationResult {
+  const nearBottom = isNearTimelineBottom(curr, thresholdPx);
+  const rawDrop = prev ? prev.scrollTop - curr.scrollTop : 0;
+  const clientGrowth = prev ? Math.max(0, curr.clientHeight - prev.clientHeight) : 0;
+  const scrollHeightShrink = prev ? Math.max(0, prev.scrollHeight - curr.scrollHeight) : 0;
+  const clampingAllowance = clientGrowth + scrollHeightShrink;
+  const userScrolledUp = rawDrop > clampingAllowance + 2;
+
+  if (programmaticMode === 'instant') {
+    if (userScrolledUp && !nearBottom) {
+      return {
+        nearBottom: false,
+        userScrolledUp: true,
+        nextStickyBottom: false,
+        clearUnread: false,
+        nextProgrammaticMode: null,
+        resetTailPinOffset: false,
+      };
+    }
+    const nextStickyBottom = wasStickyBottom || nearBottom;
+    return {
+      nearBottom,
+      userScrolledUp: false,
+      nextStickyBottom,
+      clearUnread: nearBottom,
+      nextProgrammaticMode: null,
+      resetTailPinOffset: false,
+    };
+  }
+
+  if (programmaticMode === 'smooth') {
+    if (nearBottom) {
+      return {
+        nearBottom: true,
+        userScrolledUp: false,
+        nextStickyBottom: true,
+        clearUnread: true,
+        nextProgrammaticMode: null,
+        resetTailPinOffset: true,
+      };
+    }
+    if (userScrolledUp) {
+      return {
+        nearBottom: false,
+        userScrolledUp: true,
+        nextStickyBottom: false,
+        clearUnread: false,
+        nextProgrammaticMode: null,
+        resetTailPinOffset: false,
+      };
+    }
+    return {
+      nearBottom: false,
+      userScrolledUp: false,
+      nextStickyBottom: wasStickyBottom,
+      clearUnread: false,
+      nextProgrammaticMode: 'smooth',
+      resetTailPinOffset: false,
+    };
+  }
+
+  if (userScrolledUp && !nearBottom) {
+    return {
+      nearBottom: false,
+      userScrolledUp: true,
+      nextStickyBottom: false,
+      clearUnread: false,
+      nextProgrammaticMode: null,
+      resetTailPinOffset: false,
+    };
+  }
+
+  if (nearBottom) {
+    const canLatch = !userScrolledUp || wasStickyBottom;
+    return {
+      nearBottom: true,
+      userScrolledUp,
+      nextStickyBottom: canLatch,
+      clearUnread: canLatch,
+      nextProgrammaticMode: null,
+      resetTailPinOffset: false,
+    };
+  }
+
+  // Not near bottom and no upward scroll: if already sticky-bottom, content grew or viewport
+  // shrank before layout/ResizeObserver re-aligned scrollTop — keep sticky-bottom active.
+  return {
+    nearBottom: false,
+    userScrolledUp: false,
+    nextStickyBottom: wasStickyBottom,
+    clearUnread: false,
+    nextProgrammaticMode: null,
+    resetTailPinOffset: false,
+  };
 }
 
 /**
