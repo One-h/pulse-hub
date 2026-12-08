@@ -317,6 +317,9 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          fetch-tags: true
 
       - name: Download all installer artifacts
         uses: actions/download-artifact@v8
@@ -359,36 +362,11 @@ jobs:
             prerelease="true"
           fi
 
-          cat > release-notes.md <<'EOF'
-          ## Downloads
-
-          | Platform | Architecture | Installer |
-          | :--- | :--- | :--- |
-          | **macOS** | Apple Silicon (`arm64`) | `*_aarch64.dmg` |
-          | **macOS** | Intel (`x86_64`) | `*_x64.dmg` |
-          | **Windows** | x64 (`x86_64` NSIS) | `*_x64-setup.exe` |
-          | **Windows** | x64 (`x86_64` WiX MSI) | `*_x64_en-US.msi` |
-          | **Checksums** | All installers | `SHA256SUMS.txt` |
-
-          ### Verify Checksums
-          ```bash
-          # macOS / Linux
-          shasum -a 256 -c SHA256SUMS.txt
-          ```
-          ```powershell
-          # Windows (PowerShell)
-          Get-FileHash .\Pulse-Hub_*_x64-setup.exe -Algorithm SHA256
-          ```
-
-          ### Installation Notes (Unsigned Builds)
-          If this build is not signed with an Apple Developer ID or Windows Authenticode certificate:
-          - **macOS (Gatekeeper)**: After dragging `Pulse Hub.app` into `/Applications`, if macOS warns that the app cannot be opened or is from an unidentified developer:
-            1. Open **System Settings → Privacy & Security** and click **Open Anyway**, **or**
-            2. Run: `xattr -cr "/Applications/Pulse Hub.app"`
-          - **Windows (SmartScreen)**: Click **More info → Run anyway** on the Windows Defender SmartScreen prompt.
-
-          ---
-          EOF
+          node scripts/generate-release-notes.mjs \
+            --tag "$tag_name" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --updater-notes-out release-updater-notes.md \
+            --release-body-out release-notes.md
 
           generate_latest_args=(
             scripts/generate-updater-latest.mjs
@@ -396,7 +374,7 @@ jobs:
             --version "$pkg_version"
             --tag "$tag_name"
             --repo "${GITHUB_REPOSITORY}"
-            --notes-file release-notes.md
+            --notes-file release-updater-notes.md
             --out release-assets/latest.json
           )
           if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
@@ -439,7 +417,7 @@ jobs:
           body_path: release-notes.md
           prerelease: ${{ steps.meta.outputs.prerelease }}
           target_commitish: ${{ startsWith(github.ref, 'refs/tags/v') && '' || github.sha }}
-          generate_release_notes: true
+          generate_release_notes: false
           overwrite_files: true
           fail_on_unmatched_files: true
           files: ${{ steps.meta.outputs.release_files }}
