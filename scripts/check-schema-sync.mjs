@@ -5,6 +5,14 @@ const root = process.cwd();
 const schemasDir = path.join(root, 'schemas');
 const requiredSchemas = [
   'widget-manifest.schema.json',
+  'http-content-type.schema.json',
+  'resolver-step-kind.schema.json',
+  'resolver-extract-source.schema.json',
+  'resolver-extract-spec.schema.json',
+  'resolver-step-spec.schema.json',
+  'resolver-spec.schema.json',
+  'json-path-equals-condition.schema.json',
+  'resolver-invalidation-rule.schema.json',
   'widget-artifact-kind.schema.json',
   'widget-artifact-meta.schema.json',
   'artifact-live-status.schema.json',
@@ -133,6 +141,11 @@ const tsContent = tsProtocolFiles.map((file) => fs.readFileSync(file, 'utf8')).j
 
 const requiredInterfaces = [
   'WidgetManifest',
+  'ResolverExtractSpec',
+  'ResolverStepSpec',
+  'ResolverSpec',
+  'JsonPathEqualsCondition',
+  'ResolverInvalidationRule',
   'WidgetArtifactMeta',
   'ArtifactAcpFeedbackProposal',
   'ArtifactLiveProposal',
@@ -222,6 +235,9 @@ for (const iface of requiredInterfaces) {
 const requiredTypes = [
   'RendererKind',
   'WindowSpec',
+  'HttpContentType',
+  'ResolverStepKind',
+  'ResolverExtractSource',
   'WidgetArtifactKind',
   'ArtifactLiveStatus',
   'CascadeArtifactsPolicy',

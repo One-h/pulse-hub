@@ -5,6 +5,10 @@ use crate::config::{
 };
 use crate::error::WidgetPkgError;
 use crate::manifest::WidgetPermissions;
+use crate::resolvers::{
+    validate_http_body_and_content_type, validate_http_method, validate_invalidate_on,
+    HttpContentType, ResolverInvalidationRule, ResolverVarCatalog,
+};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -50,6 +54,10 @@ pub struct DataSourceSpec {
     pub url: String,
     #[serde(default = "default_get")]
     pub method: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content_type: Option<HttpContentType>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body: Option<Value>,
     #[serde(default)]
     pub interval_sec: IntervalSpec,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -57,6 +65,8 @@ pub struct DataSourceSpec {
     pub topic: String,
     #[serde(default)]
     pub headers: HashMap<String, String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub invalidate_on: Vec<ResolverInvalidationRule>,
     #[serde(default)]
     pub metrics: Vec<String>,
     #[serde(default)]
@@ -86,10 +96,13 @@ impl Default for DataSourceSpec {
             source_type: String::new(),
             url: String::new(),
             method: default_get(),
+            content_type: None,
+            body: None,
             interval_sec: IntervalSpec::Seconds(0),
             interval_ms: None,
             topic: String::new(),
             headers: HashMap::new(),
+            invalidate_on: Vec::new(),
             metrics: Vec::new(),
             engines: Vec::new(),
             stale_ttl_sec: None,
@@ -221,11 +234,12 @@ pub fn validate_local_command(
     Ok(())
 }
 
-/// Validate a single declarative data source against manifest permissions and config schema.
+/// Validate a single declarative data source against manifest permissions, config schema, and resolvers.
 pub(crate) fn validate_data_source(
     src: &DataSourceSpec,
     permissions: &WidgetPermissions,
     config_schema: &Value,
+    resolver_catalog: &ResolverVarCatalog,
 ) -> Result<(), WidgetPkgError> {
     if src.topic.trim().is_empty() {
         return Err(WidgetPkgError::InvalidManifest(format!(
@@ -233,8 +247,16 @@ pub(crate) fn validate_data_source(
             src.id
         )));
     }
+    if src.source_type != "http_poll"
+        && (src.body.is_some() || src.content_type.is_some() || !src.invalidate_on.is_empty())
+    {
+        return Err(WidgetPkgError::InvalidManifest(format!(
+            "source '{}' of type '{}' cannot declare 'body', 'contentType', or 'invalidateOn'",
+            src.id, src.source_type
+        )));
+    }
     match src.source_type.as_str() {
-        "http_poll" => validate_http_poll_source(src, permissions, config_schema),
+        "http_poll" => validate_http_poll_source(src, permissions, config_schema, resolver_catalog),
         "system_metrics" => validate_system_metrics_source(src, config_schema),
         "local_command" => validate_local_command_source(src, permissions, config_schema),
         "agent_monitor" => validate_agent_monitor_source(src, config_schema),
@@ -249,29 +271,92 @@ fn validate_http_poll_source(
     src: &DataSourceSpec,
     permissions: &WidgetPermissions,
     config_schema: &Value,
+    resolver_catalog: &ResolverVarCatalog,
 ) -> Result<(), WidgetPkgError> {
+    let sctx = format!("source '{}'", src.id);
     validate_source_interval_spec(config_schema, &src.id, &src.interval_sec)?;
+    validate_http_method(&src.method, &sctx)?;
     validate_url_template_against_permissions(&src.url, permissions)?;
     for tok in parse_template_tokens(&src.url)? {
-        if let TemplateToken::Config(key) = tok {
-            if is_secret_config_field(config_schema, &key) {
-                return Err(WidgetPkgError::NetworkPermissionDenied(format!(
-                    "source '{}' URL cannot reference secret field '{key}'; inject secrets in headers instead",
-                    src.id
+        match tok {
+            TemplateToken::Config(key) => {
+                if is_secret_config_field(config_schema, &key) {
+                    return Err(WidgetPkgError::NetworkPermissionDenied(format!(
+                        "{sctx} URL cannot reference secret field '{key}'; inject secrets in headers or body instead"
+                    )));
+                }
+            }
+            TemplateToken::Resolver {
+                resolver_id,
+                var_name,
+            } => {
+                let Some(sensitive) = resolver_catalog.get_var_sensitivity(&resolver_id, &var_name)
+                else {
+                    return Err(WidgetPkgError::InvalidManifest(format!(
+                        "{sctx} URL references undefined resolver variable '{resolver_id}.{var_name}'"
+                    )));
+                };
+                if sensitive {
+                    return Err(WidgetPkgError::NetworkPermissionDenied(format!(
+                        "{sctx} URL cannot reference sensitive resolver variable '{resolver_id}.{var_name}'; inject sensitive values in headers or body only"
+                    )));
+                }
+            }
+            TemplateToken::Step { step_id, var_name } => {
+                return Err(WidgetPkgError::InvalidManifest(format!(
+                    "{sctx} URL cannot reference step variable '{step_id}.{var_name}'; use {{{{resolver:<id>.<var>}}}} instead"
                 )));
             }
+            TemplateToken::Literal(_)
+            | TemplateToken::Secret(_)
+            | TemplateToken::SecretFromConfig(_) => {}
         }
     }
     for (hdr_key, hdr_val) in &src.headers {
         if contains_control_chars(hdr_key) || contains_control_chars(hdr_val) {
             return Err(WidgetPkgError::InvalidManifest(format!(
-                "source '{}' header '{hdr_key}' contains forbidden control characters",
-                src.id
+                "{sctx} header '{hdr_key}' contains forbidden control characters"
             )));
         }
-        let _ = parse_template_tokens(hdr_val)?;
+        for tok in parse_template_tokens(hdr_val)? {
+            validate_downstream_payload_token(&tok, &sctx, resolver_catalog)?;
+        }
     }
+    validate_http_body_and_content_type(src.content_type, src.body.as_ref(), &sctx, |tok| {
+        validate_downstream_payload_token(tok, &sctx, resolver_catalog)
+    })?;
+    validate_invalidate_on(&src.invalidate_on, resolver_catalog, &sctx)?;
     Ok(())
+}
+
+pub(crate) fn validate_downstream_payload_token(
+    tok: &TemplateToken,
+    context: &str,
+    resolver_catalog: &ResolverVarCatalog,
+) -> Result<(), WidgetPkgError> {
+    match tok {
+        TemplateToken::Resolver {
+            resolver_id,
+            var_name,
+        } => {
+            if resolver_catalog
+                .get_var_sensitivity(resolver_id, var_name)
+                .is_none()
+            {
+                return Err(WidgetPkgError::InvalidManifest(format!(
+                    "{context} references undefined resolver variable '{resolver_id}.{var_name}'"
+                )));
+            }
+            Ok(())
+        }
+        TemplateToken::Step { step_id, var_name } => Err(WidgetPkgError::InvalidManifest(format!(
+            "{context} cannot reference step variable '{step_id}.{var_name}'; use {{{{resolver:<id>.<var>}}}} instead"
+        ))),
+        TemplateToken::Literal(_)
+        | TemplateToken::Config(_)
+        | TemplateToken::Secret(_)
+        | TemplateToken::SecretFromConfig(_) => Ok(()),
+    }
 }
 
 fn validate_system_metrics_source(
@@ -343,6 +428,12 @@ fn validate_local_command_source(
                 TemplateToken::Secret(_) | TemplateToken::SecretFromConfig(_) => {
                     return Err(WidgetPkgError::CommandPermissionDenied(format!(
                         "local_command source '{}' args cannot reference {{{{secret:...}}}}",
+                        src.id
+                    )));
+                }
+                TemplateToken::Resolver { .. } | TemplateToken::Step { .. } => {
+                    return Err(WidgetPkgError::CommandPermissionDenied(format!(
+                        "local_command source '{}' args cannot reference resolver or step placeholders",
                         src.id
                     )));
                 }
@@ -566,6 +657,12 @@ fn validate_hub_analytics_source(
                         src.id
                     )));
                 }
+                TemplateToken::Resolver { .. } | TemplateToken::Step { .. } => {
+                    return Err(WidgetPkgError::InvalidManifest(format!(
+                        "hub_analytics source '{}' canvasId cannot reference resolver or step placeholders",
+                        src.id
+                    )));
+                }
                 TemplateToken::Literal(_) => {}
             }
         }
@@ -610,6 +707,7 @@ mod tests {
                 topic: "system.pulse".into(),
                 ..DataSourceSpec::default()
             }],
+            resolvers: vec![],
             permissions: WidgetPermissions {
                 network: vec!["127.0.0.1:11434".into()],
                 commands: vec![],

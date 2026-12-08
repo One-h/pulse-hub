@@ -1,0 +1,104 @@
+/* 非 GET 数据源方法标签与前置连接步骤（resolvers）审批区块样式（静止态 0 FPS） */
+
+.artifact-live-method-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 5px;
+  border: 1px solid color-mix(in srgb, var(--ph-warning) 44%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-warning) 14%, var(--ph-surface));
+  color: var(--ph-warning);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.45;
+  margin-top: 1px;
+}
+
+.artifact-live-method-pill--subtle {
+  border-color: color-mix(in srgb, var(--ph-accent) 34%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-accent) 10%, var(--ph-surface));
+  color: var(--ph-accent);
+}
+
+.artifact-live-approval-resolvers {
+  border-color: color-mix(in srgb, var(--ph-accent) 30%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-accent) 5%, var(--ph-surface));
+}
+
+.artifact-live-approval-resolver-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--ph-border);
+  background: var(--ph-surface-elevated);
+}
+
+.artifact-live-approval-resolver-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.artifact-live-approval-resolver-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ph-text-primary);
+}
+
+.artifact-live-approval-resolver-dev-id {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10px;
+  color: var(--ph-text-muted);
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid var(--ph-border);
+  background: var(--ph-surface);
+}
+
+.artifact-live-approval-resolver-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.artifact-live-approval-resolver-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ph-text-primary);
+}
+
+.artifact-live-approval-step-index {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--ph-accent) 14%, var(--ph-surface));
+  color: var(--ph-accent);
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  margin-top: 2px;
+}
+
+.artifact-live-approval-resolver-sensitive {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--ph-text-muted);
+  padding-top: 2px;
+}

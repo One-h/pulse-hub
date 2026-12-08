@@ -137,6 +137,7 @@ fn make_artifact_widget(
             default_size: WidgetSize { w: 400, h: 300 },
             topics: vec![],
             sources: vec![],
+            resolvers: vec![],
             permissions: WidgetPermissions {
                 network: vec![],
                 commands: vec![],
@@ -726,6 +727,7 @@ async fn hub_analytics_source_schedules_publishes_and_reloads_on_config_change()
                 canvas_id: Some("{{config:canvasId}}".into()),
                 ..DataSourceSpec::default()
             }],
+            resolvers: vec![],
             permissions: WidgetPermissions {
                 network: vec![],
                 commands: vec![],

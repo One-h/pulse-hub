@@ -689,7 +689,7 @@ impl McpServer {
                     "liveProposal": {
                         "type": "object",
                         "additionalProperties": true,
-                        "description": "Optional live proposal ({sources?,topics?,permissions?,actions?,acpFeedback?}, pending approval)"
+                        "description": "Optional live proposal ({resolvers?,sources?,topics?,permissions?,actions?,acpFeedback?}, pending approval)"
                     },
                     "w": { "type": "integer", "minimum": 240, "maximum": 1600 },
                     "h": { "type": "integer", "minimum": 160, "maximum": 1200 }
@@ -918,6 +918,7 @@ impl McpServer {
             resolved_live_status,
             resolved_permissions,
             resolved_sources,
+            resolved_resolvers,
             resolved_topics,
             resolved_actions,
             permission_reset,
@@ -925,39 +926,43 @@ impl McpServer {
         ) = match explicit_live_proposal {
             Some(proposal) => {
                 if was_active {
-                    let granted = &existing_widget
+                    let prev_pkg = existing_widget
                         .as_ref()
-                        .expect("active artifact must exist")
-                        .manifest
-                        .permissions;
+                        .expect("active artifact must exist");
+                    let granted = &prev_pkg.manifest.permissions;
                     let prev_art = existing_artifact.expect("active artifact metadata");
                     let perms_ok = proposal.permissions.is_subset_of(granted);
+                    let resolvers_ok = proposal.resolvers.is_empty()
+                        || proposal.resolvers == prev_pkg.manifest.resolvers;
                     let feedback_ok = proposal.is_acp_feedback_within_approved(
                         prev_art.live_proposal.as_ref(),
                         prev_art.source_session_id.as_deref(),
                         source_session_id.as_deref(),
                     );
-                    if perms_ok && feedback_ok {
+                    if perms_ok && resolvers_ok && feedback_ok {
                         let non_push = proposal.non_push_sources();
                         let topics = proposal.resolved_topics();
                         let perms = proposal.permissions.clone();
+                        let resolvers = proposal.resolvers.clone();
                         let actions = proposal.actions.clone();
                         (
                             Some(proposal),
                             ArtifactLiveStatus::Active,
                             perms,
                             non_push,
+                            resolvers,
                             topics,
                             actions,
                             false,
                             true,
                         )
                     } else {
-                        // Privilege scope or acpFeedback expanded/relaxed: revoke active sources & feedback and require re-approval.
+                        // Privilege scope, resolvers, or acpFeedback expanded/changed: revoke active sources & feedback and require re-approval.
                         (
                             Some(proposal),
                             ArtifactLiveStatus::PendingApproval,
                             WidgetPermissions::default(),
+                            vec![],
                             vec![],
                             vec![],
                             vec![],
@@ -971,6 +976,7 @@ impl McpServer {
                         Some(proposal),
                         ArtifactLiveStatus::PendingApproval,
                         WidgetPermissions::default(),
+                        vec![],
                         vec![],
                         vec![],
                         vec![],
@@ -990,6 +996,7 @@ impl McpServer {
                         ArtifactLiveStatus::Active,
                         prev_pkg.manifest.permissions.clone(),
                         prev_pkg.manifest.sources.clone(),
+                        prev_pkg.manifest.resolvers.clone(),
                         prev_pkg.manifest.topics.clone(),
                         prev_pkg.manifest.actions.clone(),
                         false,
@@ -1003,6 +1010,7 @@ impl McpServer {
                         vec![],
                         vec![],
                         vec![],
+                        vec![],
                         false,
                         false,
                     )
@@ -1011,6 +1019,7 @@ impl McpServer {
                         None,
                         ArtifactLiveStatus::Static,
                         WidgetPermissions::default(),
+                        vec![],
                         vec![],
                         vec![],
                         vec![],
@@ -1061,6 +1070,7 @@ impl McpServer {
             },
             topics: resolved_topics,
             sources: resolved_sources,
+            resolvers: resolved_resolvers,
             permissions: resolved_permissions,
             config_schema: json!({}),
             actions: resolved_actions,

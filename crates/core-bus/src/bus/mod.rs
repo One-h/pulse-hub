@@ -18,6 +18,7 @@ use crate::error::BusError;
 use crate::hitl::HitlCoordinator;
 use crate::notifications::{topic_matches, AcpRouteDeliverer, NotificationRuleEngine};
 use crate::proxy::NetworkProxy;
+use crate::resolvers::ResolverEngine;
 use crate::store::StateStore;
 use serde_json::Value;
 use std::collections::{HashMap, VecDeque};
@@ -37,6 +38,7 @@ pub struct EventBus {
     samples: Arc<RwLock<HashMap<String, VecDeque<BusEvent>>>>,
     store: StateStore,
     proxy: NetworkProxy,
+    pub(crate) resolvers: Arc<ResolverEngine>,
     is_hidden: Arc<AtomicBool>,
     visibility_notify: Arc<Notify>,
     poll_handles: Arc<RwLock<HashMap<String, Vec<JoinHandle<()>>>>>,
@@ -85,6 +87,7 @@ impl EventBus {
             samples: Arc::new(RwLock::new(HashMap::new())),
             store,
             proxy,
+            resolvers: Arc::new(ResolverEngine::new()),
             is_hidden: Arc::new(AtomicBool::new(false)),
             visibility_notify: Arc::new(Notify::new()),
             poll_handles: Arc::new(RwLock::new(HashMap::new())),

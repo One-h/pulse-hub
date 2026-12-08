@@ -7,6 +7,7 @@ import type {
   CanvasInfo,
   CanvasLayoutItem,
   DataSourceSpec,
+  ResolverSpec,
   WidgetArtifactKind,
   WidgetArtifactMeta,
   WidgetBundleDto,
@@ -481,6 +482,25 @@ export interface ArtifactLiveApprovalSourceItem {
   kind: 'command' | 'http' | 'push';
   text: string;
   devMeta: string;
+  httpMethod?: string;
+  httpHost?: string;
+  isNonGet?: boolean;
+}
+
+export interface ArtifactLiveApprovalResolverStepItem {
+  id: string;
+  kind: 'http' | 'command';
+  method?: string;
+  target: string;
+  text: string;
+  devMeta: string;
+}
+
+export interface ArtifactLiveApprovalResolverItem {
+  id: string;
+  title: string;
+  hasSensitiveExtract: boolean;
+  steps: ArtifactLiveApprovalResolverStepItem[];
 }
 
 export interface ArtifactLiveApprovalActionItem {
@@ -491,6 +511,7 @@ export interface ArtifactLiveApprovalActionItem {
 }
 
 export interface ArtifactLiveApprovalSummary {
+  resolvers: ArtifactLiveApprovalResolverItem[];
   sources: ArtifactLiveApprovalSourceItem[];
   actions: ArtifactLiveApprovalActionItem[];
   permissions: {
@@ -499,6 +520,72 @@ export interface ArtifactLiveApprovalSummary {
     commands: string[];
     network: string[];
   };
+}
+
+function extractDisplayHost(rawUrl: string | undefined): string {
+  const trimmed = (rawUrl ?? '').trim();
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed.replace(/\{\{[^}]+\}\}/g, 'placeholder'));
+    return parsed.host || trimmed;
+  } catch {
+    const match = trimmed.match(/^https?:\/\/([^/?#]+)/i);
+    return match ? match[1] : trimmed;
+  }
+}
+
+export function describeWidgetResolvers(
+  resolvers: readonly ResolverSpec[] | undefined,
+  locale: ResolvedLocale = getCurrentLocale(),
+): ArtifactLiveApprovalResolverItem[] {
+  if (!resolvers || resolvers.length === 0) return [];
+  const live = getDictionary(locale).artifactCard.live;
+
+  return resolvers.map((resolver, idx) => {
+    const title = resolver.label?.trim() || live.approvalResolverDefaultTitle(idx + 1);
+    const steps: ArtifactLiveApprovalResolverStepItem[] = (resolver.steps ?? []).map((step) => {
+      const extracts = step.extract ?? [];
+      const extractMeta =
+        extracts.length > 0
+          ? ` · extract=[${extracts
+              .map((ex) => `${ex.name}:${ex.from}${ex.sensitive === false ? '' : '(sensitive)'}`)
+              .join(', ')}]`
+          : '';
+      if (step.type === 'local_command') {
+        const cmd = (step.command ?? '').trim();
+        const cmdLine = [cmd, ...(step.args ?? [])].filter(Boolean).join(' ').trim();
+        return {
+          id: step.id,
+          kind: 'command',
+          target: cmd,
+          text: live.approvalResolverCommandStep(cmd || step.id),
+          devMeta: `resolver:${resolver.id}.${step.id} · local_command ${cmdLine}${extractMeta}`,
+        };
+      }
+      const method = (step.method ?? 'GET').trim().toUpperCase() || 'GET';
+      const host = extractDisplayHost(step.url);
+      const ctSuffix = step.contentType ? ` · contentType=${step.contentType}` : '';
+      return {
+        id: step.id,
+        kind: 'http',
+        method,
+        target: host,
+        text: live.approvalResolverHttpStep(method, host || step.url || step.id),
+        devMeta: `resolver:${resolver.id}.${step.id} · http ${method} ${step.url ?? ''}${ctSuffix}${extractMeta}`,
+      };
+    });
+
+    const hasSensitiveExtract = (resolver.steps ?? []).some((step) =>
+      (step.extract ?? []).some((ex) => ex.sensitive !== false),
+    );
+
+    return {
+      id: resolver.id,
+      title,
+      hasSensitiveExtract,
+      steps,
+    };
+  });
 }
 
 export function resolveArtifactProposalTopics(proposal: ArtifactLiveProposal): string[] {
@@ -532,6 +619,7 @@ export function describeArtifactLiveProposal(
   locale: ResolvedLocale = getCurrentLocale(),
 ): ArtifactLiveApprovalSummary {
   const live = getDictionary(locale).artifactCard.live;
+  const resolvers = describeWidgetResolvers(proposal.resolvers, locale);
   const sources: ArtifactLiveApprovalSourceItem[] = [];
   const coveredTopics = new Set<string>();
 
@@ -551,11 +639,22 @@ export function describeArtifactLiveProposal(
       });
     } else if (src.type === 'http_poll') {
       const interval = parseNumericIntervalSec(src.intervalSec) ?? 30;
+      const method = (src.method ?? 'GET').trim().toUpperCase() || 'GET';
+      const host = extractDisplayHost(src.url);
+      const isNonGet = method !== 'GET';
+      const ctSuffix = src.contentType ? ` · contentType=${src.contentType}` : '';
+      const invIds = (src.invalidateOn ?? []).map((r) => r.resolverId).filter(Boolean);
+      const invSuffix = invIds.length > 0 ? ` · invalidateOn=[${invIds.join(',')}]` : '';
       sources.push({
         id: src.id,
         kind: 'http',
-        text: live.approvalHttpSource(interval, src.url ?? ''),
-        devMeta: `http_poll · ${(src.method ?? 'GET').toUpperCase()} · topic=${src.topic} · interval=${interval}s`,
+        text: isNonGet
+          ? live.approvalHttpMethodSource(interval, method, host || src.url || '')
+          : live.approvalHttpSource(interval, src.url ?? ''),
+        devMeta: `http_poll · ${method}${ctSuffix} · url=${src.url ?? ''} · topic=${src.topic} · interval=${interval}s${invSuffix}`,
+        httpMethod: method,
+        httpHost: host,
+        isNonGet,
       });
     } else if (src.type === 'push') {
       sources.push({
@@ -613,6 +712,7 @@ export function describeArtifactLiveProposal(
   }
 
   return {
+    resolvers,
     sources,
     actions,
     permissions: {
@@ -671,6 +771,7 @@ export function applyPreviewArtifactLiveActivation(pkg: WidgetPackage): WidgetPa
         commands: [...(proposal.permissions?.commands ?? [])],
       },
       sources: resolveArtifactProposalNonPushSources(proposal),
+      resolvers: [...(proposal.resolvers ?? [])],
       topics: resolveArtifactProposalTopics(proposal),
       actions: [...(proposal.actions ?? [])],
       artifact: nextArtifact,
@@ -690,6 +791,7 @@ export function applyPreviewArtifactLivePause(pkg: WidgetPackage): WidgetPackage
       ...pkg.manifest,
       permissions: { network: [], commands: [] },
       sources: [],
+      resolvers: [],
       topics: [],
       actions: [],
       artifact: {
@@ -758,6 +860,7 @@ export function applyPreviewArtifactPromote(pkg: WidgetPackage): WidgetPackage {
       ...pkg.manifest,
       permissions: wasActive ? pkg.manifest.permissions : { network: [], commands: [] },
       sources: wasActive ? pkg.manifest.sources : [],
+      resolvers: wasActive ? (pkg.manifest.resolvers ?? []) : [],
       topics: wasActive ? pkg.manifest.topics : [],
       actions: wasActive ? pkg.manifest.actions : [],
       artifact: null,

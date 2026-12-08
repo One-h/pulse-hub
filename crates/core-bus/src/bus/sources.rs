@@ -13,8 +13,8 @@ use tracing::{debug, info, warn};
 use widget_pkg::{
     is_secret_config_field, parse_template_tokens, resolve_hub_analytics_canvas_id,
     resolve_hub_analytics_window_hours, resolve_source_interval_sec, resolve_source_url,
-    ArtifactLiveStatus, DataSourceSpec, TemplateToken, WidgetPackage,
-    DEFAULT_HUB_ANALYTICS_INTERVAL_SEC, MIN_AGENT_MONITOR_INTERVAL_MS,
+    validate_url_template_against_permissions, ArtifactLiveStatus, DataSourceSpec, TemplateToken,
+    WidgetPackage, DEFAULT_HUB_ANALYTICS_INTERVAL_SEC, MIN_AGENT_MONITOR_INTERVAL_MS,
     MIN_HUB_ANALYTICS_INTERVAL_SEC,
 };
 
@@ -191,53 +191,34 @@ impl EventBus {
         }
     }
 
-    fn check_http_poll_headers(
+    fn check_template_config_and_secrets(
         &self,
         widget_id: &str,
-        source: &DataSourceSpec,
+        source_id: &str,
+        template: &str,
         config_schema: &Value,
         config_snapshot: &Map<String, Value>,
     ) -> Result<bool, BusError> {
-        for hdr_val in source.headers.values() {
-            let tokens = match parse_template_tokens(hdr_val) {
-                Ok(tokens) => tokens,
-                Err(err) => {
-                    warn!(widget_id = %widget_id, source_id = %source.id, error = %err, "invalid header template");
-                    return Ok(false);
-                }
-            };
-            for tok in tokens {
-                match tok {
-                    TemplateToken::Config(k) => {
-                        if !config_snapshot.contains_key(&k) {
-                            warn!(
-                                widget_id = %widget_id,
-                                source_id = %source.id,
-                                config_key = %k,
-                                "skipping http_poll source due to missing header config key"
-                            );
-                            return Ok(false);
-                        }
-                        if is_secret_config_field(config_schema, &k) {
-                            let secret_name = config_snapshot
-                                .get(&k)
-                                .and_then(Value::as_str)
-                                .map(str::trim)
-                                .unwrap_or_default();
-                            if secret_name.is_empty()
-                                || self.proxy.secrets().get_secret(secret_name)?.is_none()
-                            {
-                                warn!(
-                                    widget_id = %widget_id,
-                                    source_id = %source.id,
-                                    config_key = %k,
-                                    "skipping http_poll source because bound secret is not present"
-                                );
-                                return Ok(false);
-                            }
-                        }
+        let tokens = match parse_template_tokens(template) {
+            Ok(tokens) => tokens,
+            Err(err) => {
+                warn!(widget_id = %widget_id, source_id = %source_id, error = %err, "invalid template");
+                return Ok(false);
+            }
+        };
+        for tok in tokens {
+            match tok {
+                TemplateToken::Config(k) => {
+                    if !config_snapshot.contains_key(&k) {
+                        warn!(
+                            widget_id = %widget_id,
+                            source_id = %source_id,
+                            config_key = %k,
+                            "skipping http_poll source due to missing config key"
+                        );
+                        return Ok(false);
                     }
-                    TemplateToken::SecretFromConfig(k) => {
+                    if is_secret_config_field(config_schema, &k) {
                         let secret_name = config_snapshot
                             .get(&k)
                             .and_then(Value::as_str)
@@ -248,15 +229,113 @@ impl EventBus {
                         {
                             warn!(
                                 widget_id = %widget_id,
-                                source_id = %source.id,
+                                source_id = %source_id,
                                 config_key = %k,
-                                "skipping http_poll source because nested secret config is missing"
+                                "skipping http_poll source because bound secret is not present"
                             );
                             return Ok(false);
                         }
                     }
-                    _ => {}
                 }
+                TemplateToken::SecretFromConfig(k) => {
+                    let secret_name = config_snapshot
+                        .get(&k)
+                        .and_then(Value::as_str)
+                        .map(str::trim)
+                        .unwrap_or_default();
+                    if secret_name.is_empty()
+                        || self.proxy.secrets().get_secret(secret_name)?.is_none()
+                    {
+                        warn!(
+                            widget_id = %widget_id,
+                            source_id = %source_id,
+                            config_key = %k,
+                            "skipping http_poll source because nested secret config is missing"
+                        );
+                        return Ok(false);
+                    }
+                }
+                _ => {}
+            }
+        }
+        Ok(true)
+    }
+
+    fn check_value_config_and_secrets(
+        &self,
+        widget_id: &str,
+        source_id: &str,
+        value: &Value,
+        config_schema: &Value,
+        config_snapshot: &Map<String, Value>,
+    ) -> Result<bool, BusError> {
+        match value {
+            Value::String(s) => self.check_template_config_and_secrets(
+                widget_id,
+                source_id,
+                s,
+                config_schema,
+                config_snapshot,
+            ),
+            Value::Array(arr) => {
+                for item in arr {
+                    if !self.check_value_config_and_secrets(
+                        widget_id,
+                        source_id,
+                        item,
+                        config_schema,
+                        config_snapshot,
+                    )? {
+                        return Ok(false);
+                    }
+                }
+                Ok(true)
+            }
+            Value::Object(map) => {
+                for v in map.values() {
+                    if !self.check_value_config_and_secrets(
+                        widget_id,
+                        source_id,
+                        v,
+                        config_schema,
+                        config_snapshot,
+                    )? {
+                        return Ok(false);
+                    }
+                }
+                Ok(true)
+            }
+            _ => Ok(true),
+        }
+    }
+
+    fn check_http_poll_templates(
+        &self,
+        widget_id: &str,
+        source: &DataSourceSpec,
+        config_schema: &Value,
+        config_snapshot: &Map<String, Value>,
+    ) -> Result<bool, BusError> {
+        for hdr_val in source.headers.values() {
+            if !self.check_template_config_and_secrets(
+                widget_id,
+                &source.id,
+                hdr_val,
+                config_schema,
+                config_snapshot,
+            )? {
+                return Ok(false);
+            }
+        }
+        if let Some(body) = &source.body {
+            if !self.check_value_config_and_secrets(
+                widget_id,
+                &source.id,
+                body,
+                config_schema,
+                config_snapshot,
+            )? {
+                return Ok(false);
             }
         }
         Ok(true)
@@ -275,10 +354,30 @@ impl EventBus {
         let widget_id = pkg.manifest.id.clone();
         let source = src.clone();
         let permissions = pkg.manifest.permissions.clone();
+        let resolvers = pkg.manifest.resolvers.clone();
         let config_schema = pkg.manifest.config_schema.clone();
         let config_snapshot = effective_config.clone();
 
-        if let Err(err) =
+        if source.url.contains("{{resolver:") {
+            if let Err(err) = validate_url_template_against_permissions(&source.url, &permissions) {
+                warn!(
+                    widget_id = %widget_id,
+                    source_id = %source.id,
+                    error = %err,
+                    "skipping http_poll source due to disallowed URL template"
+                );
+                return Ok(None);
+            }
+            if !self.check_template_config_and_secrets(
+                &widget_id,
+                &source.id,
+                &source.url,
+                &config_schema,
+                &config_snapshot,
+            )? {
+                return Ok(None);
+            }
+        } else if let Err(err) =
             resolve_source_url(&source.url, &permissions, &config_schema, &config_snapshot)
         {
             warn!(
@@ -290,34 +389,70 @@ impl EventBus {
             return Ok(None);
         }
 
-        if !self.check_http_poll_headers(&widget_id, &source, &config_schema, &config_snapshot)? {
+        if !self.check_http_poll_templates(&widget_id, &source, &config_schema, &config_snapshot)? {
             return Ok(None);
         }
 
+        let pkg_snapshot = pkg.clone();
         let bus = self.clone();
         let handle = self.spawn_source(async move {
             let base_interval = Duration::from_secs(interval_secs);
+            let event_source = format!("pull:{}:{}", widget_id, source.id);
             loop {
+                let known_secrets = bus.collect_widget_secret_plaintexts(
+                    &pkg_snapshot,
+                    Some(&Value::Object(config_snapshot.clone())),
+                );
                 match bus
-                    .proxy
-                    .fetch_json_with_config(
+                    .execute_http_with_resolvers(
+                        &widget_id,
                         &source.url,
                         &source.method,
                         &source.headers,
-                        None,
+                        source.body.as_ref(),
+                        source.content_type.unwrap_or_default(),
+                        &source.invalidate_on,
+                        &resolvers,
                         &permissions,
                         &config_schema,
                         &config_snapshot,
+                        &known_secrets,
                     )
                     .await
                 {
-                    Ok(payload) => {
+                    Ok((_, payload)) => {
                         debug!(widget_id = %widget_id, source_id = %source.id, topic = %source.topic, "pull source succeeded");
-                        bus.publish(
-                            source.topic.clone(),
-                            payload,
-                            format!("pull:{}:{}", widget_id, source.id),
-                        );
+                        bus.publish(source.topic.clone(), payload, event_source.clone());
+                    }
+                    Err(BusError::ResolverCircuitOpen {
+                        resolver_id,
+                        failures,
+                        last_error,
+                    }) => {
+                        if bus.resolvers.mark_circuit_notified(&widget_id, &resolver_id) {
+                            warn!(
+                                widget_id = %widget_id,
+                                source_id = %source.id,
+                                resolver_id = %resolver_id,
+                                failures = failures,
+                                "pull source paused because resolver circuit breaker opened"
+                            );
+                            bus.publish(
+                                source.topic.clone(),
+                                json!({
+                                    "status": "error",
+                                    "errorKind": "resolver_circuit_open",
+                                    "resolverId": resolver_id,
+                                    "circuitOpen": true,
+                                    "failures": failures,
+                                    "error": format!(
+                                        "Pre-fetch step '{}' paused after {} consecutive failures ({}). Update credentials or refresh to retry.",
+                                        resolver_id, failures, last_error
+                                    ),
+                                }),
+                                event_source.clone(),
+                            );
+                        }
                     }
                     Err(err) => {
                         warn!(widget_id = %widget_id, source_id = %source.id, error = %err, "pull source failed");
@@ -560,6 +695,7 @@ impl EventBus {
                 }
             }
         }
+        self.resolvers.reset_widget(widget_id);
     }
 
     /// Delete a canvas atomically in SQLite (cascading canvas-exclusive artifact cards and

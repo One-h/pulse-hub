@@ -690,6 +690,8 @@ dependencies = [
  "tokio-tungstenite",
  "tower-http",
  "tracing",
+ "tracing-subscriber",
+ "url",
  "uuid",
  "widget-pkg",
 ]

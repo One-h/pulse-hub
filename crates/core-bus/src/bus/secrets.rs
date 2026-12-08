@@ -2,9 +2,9 @@ use super::EventBus;
 use crate::error::BusError;
 use serde_json::{Map, Value};
 use widget_pkg::{
-    is_secret_config_field, missing_required_config_keys, parse_template_tokens,
-    resolve_effective_config, validate_config_values, TemplateToken, WidgetConfigRecord,
-    WidgetPackage,
+    collect_value_secret_names, is_secret_config_field, missing_required_config_keys,
+    parse_template_tokens, resolve_effective_config, validate_config_values,
+    value_contains_secret_template, TemplateToken, WidgetConfigRecord, WidgetPackage,
 };
 
 impl EventBus {
@@ -57,6 +57,9 @@ impl EventBus {
                     }
                 }
             }
+            if let Some(body) = &src.body {
+                collect_value_secret_names(body, &mut key_names);
+            }
         }
 
         for action in &pkg.manifest.actions {
@@ -67,6 +70,26 @@ impl EventBus {
                             key_names.push(name);
                         }
                     }
+                }
+            }
+            if let Some(body) = &action.body {
+                collect_value_secret_names(body, &mut key_names);
+            }
+        }
+
+        for resolver in &pkg.manifest.resolvers {
+            for step in &resolver.steps {
+                for hdr_val in step.headers.values() {
+                    if let Ok(tokens) = parse_template_tokens(hdr_val) {
+                        for tok in tokens {
+                            if let TemplateToken::Secret(name) = tok {
+                                key_names.push(name);
+                            }
+                        }
+                    }
+                }
+                if let Some(body) = &step.body {
+                    collect_value_secret_names(body, &mut key_names);
                 }
             }
         }
@@ -218,12 +241,21 @@ impl EventBus {
                         .keys()
                         .any(|k| is_secret_config_field(&pkg.manifest.config_schema, k))
                 });
-            let uses_secret_header = pkg
-                .manifest
-                .sources
-                .iter()
-                .any(|s| s.headers.values().any(|v| v.contains("{{secret:")));
-            if uses_secret_field || uses_secret_header {
+            let uses_secret_source = pkg.manifest.sources.iter().any(|s| {
+                s.headers.values().any(|v| v.contains("{{secret:"))
+                    || s.body.as_ref().is_some_and(value_contains_secret_template)
+            });
+            let uses_secret_resolver = pkg.manifest.resolvers.iter().any(|r| {
+                r.steps.iter().any(|step| {
+                    step.headers.values().any(|v| v.contains("{{secret:"))
+                        || step
+                            .body
+                            .as_ref()
+                            .is_some_and(value_contains_secret_template)
+                })
+            });
+            if uses_secret_field || uses_secret_source || uses_secret_resolver {
+                self.resolvers.reset_widget(&pkg.manifest.id);
                 self.schedule_widget_sources(&pkg)?;
             }
         }

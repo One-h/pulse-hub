@@ -480,6 +480,7 @@ async fn mcp_canvas_context_exposes_app_locale_and_deliver_graph_tools_are_langu
             renderer: RendererKind::Schema,
             topics: vec![],
             sources: vec![],
+            resolvers: vec![],
             actions: vec![],
             notification_presets: vec![],
             permissions: WidgetPermissions::default(),

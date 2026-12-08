@@ -359,6 +359,7 @@ mod tests {
             default_size: WidgetSize { w: 320, h: 180 },
             topics: vec!["system.pulse".into()],
             sources: vec![],
+            resolvers: vec![],
             permissions: WidgetPermissions::default(),
             config_schema: json!({}),
             actions: vec![],

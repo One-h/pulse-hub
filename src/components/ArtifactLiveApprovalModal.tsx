@@ -9,6 +9,7 @@ import { resolveWidgetName, useI18n } from '../i18n';
 import { useDeveloperMode } from '../theme/developerMode';
 import { CollapsibleDetails } from './ui/InfoTip';
 import '../styles/artifact-card.css';
+import '../styles/artifact-resolvers-approval.css';
 import '../styles/monitor-feedback.css';
 
 export interface ArtifactLiveApprovalModalProps {
@@ -114,6 +115,65 @@ export const ArtifactLiveApprovalModal: React.FC<ArtifactLiveApprovalModalProps>
         )}
 
         <div className="artifact-live-approval-sections">
+          {summary.resolvers.length > 0 && (
+            <section
+              className="artifact-live-approval-section artifact-live-approval-resolvers"
+              data-testid="artifact-live-approval-resolvers"
+            >
+              <div className="artifact-live-approval-section-title">
+                {liveCopy.approvalResolversHeading}
+              </div>
+              {summary.resolvers.map((resolver) => (
+                <div
+                  key={resolver.id}
+                  className="artifact-live-approval-resolver-group"
+                  data-testid="artifact-live-approval-resolver-item"
+                  data-resolver-id={resolver.id}
+                >
+                  <div className="artifact-live-approval-resolver-header">
+                    <span className="artifact-live-approval-resolver-title">{resolver.title}</span>
+                    {isDevMode && (
+                      <code className="artifact-live-approval-resolver-dev-id">{resolver.id}</code>
+                    )}
+                  </div>
+                  <ol className="artifact-live-approval-resolver-steps">
+                    {resolver.steps.map((step, stepIdx) => (
+                      <li
+                        key={step.id}
+                        className="artifact-live-approval-resolver-step"
+                        data-resolver-step-kind={step.kind}
+                      >
+                        <span className="artifact-live-approval-step-index" aria-hidden="true">
+                          {stepIdx + 1}
+                        </span>
+                        {step.kind === 'http' && step.method && (
+                          <span
+                            className={`artifact-live-method-pill ${
+                              step.method === 'GET' ? 'artifact-live-method-pill--subtle' : ''
+                            }`}
+                            data-testid="artifact-live-approval-resolver-method"
+                            data-http-method={step.method}
+                          >
+                            {step.method}
+                          </span>
+                        )}
+                        <span className="artifact-live-approval-text">{step.text}</span>
+                      </li>
+                    ))}
+                  </ol>
+                  {resolver.hasSensitiveExtract && (
+                    <div
+                      className="artifact-live-approval-resolver-sensitive"
+                      data-testid="artifact-live-approval-resolver-sensitive-note"
+                    >
+                      🔒 {liveCopy.approvalResolverSensitiveNote}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </section>
+          )}
+
           {summary.sources.length > 0 && (
             <section
               className="artifact-live-approval-section"
@@ -128,10 +188,20 @@ export const ArtifactLiveApprovalModal: React.FC<ArtifactLiveApprovalModalProps>
                     key={item.id}
                     className="artifact-live-approval-item"
                     data-source-kind={item.kind}
+                    data-http-method={item.httpMethod ?? undefined}
                   >
                     <span className="artifact-live-approval-bullet" aria-hidden="true">
                       {item.kind === 'command' ? '⌘' : item.kind === 'http' ? '↗' : '●'}
                     </span>
+                    {item.isNonGet && item.httpMethod && (
+                      <span
+                        className="artifact-live-method-pill"
+                        data-testid="artifact-live-approval-http-method"
+                        data-http-method={item.httpMethod}
+                      >
+                        {item.httpMethod}
+                      </span>
+                    )}
                     <span className="artifact-live-approval-text">{item.text}</span>
                   </li>
                 ))}
@@ -250,6 +320,13 @@ export const ArtifactLiveApprovalModal: React.FC<ArtifactLiveApprovalModalProps>
 
         <CollapsibleDetails summary={t.common.detailsSummary} defaultOpen={isDevMode}>
           <div className="artifact-live-approval-dev-details">
+            {summary.resolvers.flatMap((res) =>
+              res.steps.map((step) => (
+                <div key={`res-${res.id}-${step.id}`}>
+                  <code>{step.devMeta}</code>
+                </div>
+              )),
+            )}
             {summary.sources.map((src) => (
               <div key={src.id}>
                 <code>{src.devMeta}</code>

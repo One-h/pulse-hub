@@ -169,6 +169,7 @@ async fn e2e_widget_verify_captures_malicious_and_runtime_errors_then_passes_fix
             default_size: WidgetSize { w: 340, h: 200 },
             topics: vec!["system.pulse".into()],
             sources: vec![],
+            resolvers: vec![],
             permissions: WidgetPermissions::default(),
             config_schema: json!({}),
             actions: vec![],

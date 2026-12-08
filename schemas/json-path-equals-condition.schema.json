@@ -1,0 +1,15 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "JsonPathEqualsCondition",
+  "type": "object",
+  "required": [
+    "path",
+    "value"
+  ],
+  "properties": {
+    "path": {
+      "type": "string"
+    },
+    "value": true
+  }
+}

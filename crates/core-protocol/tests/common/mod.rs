@@ -531,6 +531,7 @@ pub fn make_context_test_widget(
             default_size: WidgetSize { w: 320, h: 180 },
             topics: topics.into_iter().map(ToString::to_string).collect(),
             sources: vec![],
+            resolvers: vec![],
             permissions: WidgetPermissions::default(),
             config_schema,
             actions: vec![],

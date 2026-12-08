@@ -1,9 +1,10 @@
 use crate::bus::EventBus;
 use crate::error::BusError;
+use crate::privacy::redact_sensitive_string;
 use crate::store::StateStore;
 use aes_gcm::aead::{Aead, AeadCore, KeyInit, OsRng};
 use aes_gcm::{Aes256Gcm, Key, Nonce};
-use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
+use reqwest::header::{HeaderMap, HeaderName, HeaderValue, CONTENT_TYPE};
 use reqwest::{Client, Method};
 use serde_json::{Map, Value};
 use std::collections::HashMap;
@@ -11,9 +12,114 @@ use std::path::Path;
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 use widget_pkg::{
-    contains_control_chars, is_secret_config_field, parse_template_tokens, resolve_source_url,
-    validate_url_against_permissions, TemplateToken, WidgetPermissions,
+    contains_control_chars, is_secret_config_field, parse_template_tokens,
+    resolve_source_url_with_vars, validate_url_against_permissions, HttpContentType, TemplateToken,
+    WidgetPermissions,
 };
+
+/// Single in-memory value extracted by a card-level resolver step.
+#[derive(Clone)]
+pub struct ResolvedVar {
+    pub value: String,
+    pub sensitive: bool,
+}
+
+impl std::fmt::Debug for ResolvedVar {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ResolvedVar")
+            .field(
+                "value",
+                if self.sensitive {
+                    &"[REDACTED]"
+                } else {
+                    &self.value
+                },
+            )
+            .field("sensitive", &self.sensitive)
+            .finish()
+    }
+}
+
+/// Ephemeral in-memory variable scope for a single HTTP request or resolver step.
+#[derive(Debug, Default, Clone)]
+pub struct ResolvedVarScope {
+    pub resolvers: HashMap<String, HashMap<String, ResolvedVar>>,
+    pub steps: HashMap<String, HashMap<String, ResolvedVar>>,
+}
+
+impl ResolvedVarScope {
+    pub fn lookup(&self, is_step: bool, scope_id: &str, var_name: &str) -> Option<&ResolvedVar> {
+        if is_step {
+            self.steps.get(scope_id).and_then(|m| m.get(var_name))
+        } else {
+            self.resolvers.get(scope_id).and_then(|m| m.get(var_name))
+        }
+    }
+
+    /// Collect all `sensitive: true` values currently held in this scope for redaction assertions.
+    pub fn collect_sensitive_values(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        for vars in self.resolvers.values().chain(self.steps.values()) {
+            for var in vars.values() {
+                if var.sensitive && var.value.len() >= 4 && !out.contains(&var.value) {
+                    out.push(var.value.clone());
+                }
+            }
+        }
+        out
+    }
+}
+
+/// Raw HTTP response returned by `NetworkProxy::send_raw_request`, preserving status and headers
+/// so callers can evaluate `invalidateOn` or extract headers/cookies before error mapping.
+pub struct ProxyHttpResponse {
+    pub status: u16,
+    pub headers: HeaderMap,
+    pub body_text: String,
+    pub body_json: Value,
+}
+
+/// Recursively scrub exact occurrences of sensitive plaintext values (len >= 4) from a JSON Value.
+/// Unlike key-name heuristics, this never mutates unrelated fields while guaranteeing zero leakage
+/// of `sensitive: true` resolver values onto the Event Bus.
+pub fn redact_value_sensitive_strings(val: &Value, sensitive_values: &[String]) -> Value {
+    if sensitive_values.is_empty() {
+        return val.clone();
+    }
+    match val {
+        Value::String(s) => {
+            let mut scrubbed = s.clone();
+            let mut changed = false;
+            for secret in sensitive_values {
+                if secret.len() >= 4 && scrubbed.contains(secret.as_str()) {
+                    scrubbed = scrubbed.replace(secret.as_str(), "[REDACTED]");
+                    changed = true;
+                }
+            }
+            if changed {
+                Value::String(scrubbed)
+            } else {
+                Value::String(s.clone())
+            }
+        }
+        Value::Array(arr) => Value::Array(
+            arr.iter()
+                .map(|item| redact_value_sensitive_strings(item, sensitive_values))
+                .collect(),
+        ),
+        Value::Object(map) => {
+            let mut out = Map::with_capacity(map.len());
+            for (k, v) in map {
+                out.insert(
+                    k.clone(),
+                    redact_value_sensitive_strings(v, sensitive_values),
+                );
+            }
+            Value::Object(out)
+        }
+        other => other.clone(),
+    }
+}
 
 /// Abstraction for resolving `{{secret:<name>}}` templates from OS keychain or test store.
 /// Resolved values are NEVER logged or sent to the frontend WebView.
@@ -147,8 +253,33 @@ impl NetworkProxy {
         config_schema: &Value,
         config: &Map<String, Value>,
     ) -> Result<String, BusError> {
+        let empty = ResolvedVarScope::default();
+        self.resolve_template_string(template, config_schema, config, &empty, false)
+    }
+
+    pub fn resolve_template_string(
+        &self,
+        template: &str,
+        config_schema: &Value,
+        config: &Map<String, Value>,
+        scope: &ResolvedVarScope,
+        allow_newlines: bool,
+    ) -> Result<String, BusError> {
         let tokens = parse_template_tokens(template)?;
         let mut out = String::with_capacity(template.len());
+        let check_chars = |val: &str, label: &str| -> Result<(), BusError> {
+            let invalid = if allow_newlines {
+                val.contains('\0')
+            } else {
+                contains_control_chars(val)
+            };
+            if invalid {
+                return Err(BusError::InvalidConfig(format!(
+                    "{label} contains forbidden control characters"
+                )));
+            }
+            Ok(())
+        };
 
         for tok in tokens {
             match tok {
@@ -158,11 +289,7 @@ impl NetworkProxy {
                         .secrets
                         .get_secret(&key)?
                         .ok_or_else(|| BusError::SecretNotFound(key.clone()))?;
-                    if contains_control_chars(&secret) {
-                        return Err(BusError::InvalidConfig(format!(
-                            "secret '{key}' contains forbidden control characters"
-                        )));
-                    }
+                    check_chars(&secret, &format!("secret '{key}'"))?;
                     out.push_str(&secret);
                 }
                 TemplateToken::SecretFromConfig(cfg_key) => {
@@ -176,11 +303,7 @@ impl NetworkProxy {
                         .secrets
                         .get_secret(secret_name)?
                         .ok_or_else(|| BusError::SecretNotFound(secret_name.to_string()))?;
-                    if contains_control_chars(&secret) {
-                        return Err(BusError::InvalidConfig(format!(
-                            "secret '{secret_name}' contains forbidden control characters"
-                        )));
-                    }
+                    check_chars(&secret, &format!("secret '{secret_name}'"))?;
                     out.push_str(&secret);
                 }
                 TemplateToken::Config(cfg_key) => {
@@ -195,11 +318,7 @@ impl NetworkProxy {
                             .secrets
                             .get_secret(secret_name)?
                             .ok_or_else(|| BusError::SecretNotFound(secret_name.to_string()))?;
-                        if contains_control_chars(&secret) {
-                            return Err(BusError::InvalidConfig(format!(
-                                "secret '{secret_name}' contains forbidden control characters"
-                            )));
-                        }
+                        check_chars(&secret, &format!("secret '{secret_name}'"))?;
                         out.push_str(&secret);
                     } else {
                         let text = match config.get(&cfg_key) {
@@ -208,18 +327,188 @@ impl NetworkProxy {
                             Some(Value::Bool(b)) => b.to_string(),
                             _ => return Err(BusError::InvalidConfig(cfg_key)),
                         };
-                        if contains_control_chars(&text) {
-                            return Err(BusError::InvalidConfig(format!(
-                                "config value '{cfg_key}' contains forbidden control characters"
-                            )));
-                        }
+                        check_chars(&text, &format!("config value '{cfg_key}'"))?;
                         out.push_str(&text);
                     }
+                }
+                TemplateToken::Resolver {
+                    resolver_id,
+                    var_name,
+                } => {
+                    let resolved =
+                        scope
+                            .lookup(false, &resolver_id, &var_name)
+                            .ok_or_else(|| BusError::ResolverFailed {
+                                resolver_id: resolver_id.clone(),
+                                message: format!(
+                                    "missing resolved variable '{resolver_id}.{var_name}'"
+                                ),
+                            })?;
+                    check_chars(
+                        &resolved.value,
+                        &format!("resolver variable '{resolver_id}.{var_name}'"),
+                    )?;
+                    out.push_str(&resolved.value);
+                }
+                TemplateToken::Step { step_id, var_name } => {
+                    let resolved = scope.lookup(true, &step_id, &var_name).ok_or_else(|| {
+                        BusError::InvalidConfig(format!(
+                            "missing step variable '{step_id}.{var_name}'"
+                        ))
+                    })?;
+                    check_chars(
+                        &resolved.value,
+                        &format!("step variable '{step_id}.{var_name}'"),
+                    )?;
+                    out.push_str(&resolved.value);
                 }
             }
         }
 
         Ok(out)
+    }
+
+    pub fn resolve_body_value(
+        &self,
+        body: &Value,
+        config_schema: &Value,
+        config: &Map<String, Value>,
+        scope: &ResolvedVarScope,
+    ) -> Result<Value, BusError> {
+        match body {
+            Value::String(s) => {
+                let resolved =
+                    self.resolve_template_string(s, config_schema, config, scope, true)?;
+                Ok(Value::String(resolved))
+            }
+            Value::Array(arr) => {
+                let mut out = Vec::with_capacity(arr.len());
+                for item in arr {
+                    out.push(self.resolve_body_value(item, config_schema, config, scope)?);
+                }
+                Ok(Value::Array(out))
+            }
+            Value::Object(map) => {
+                let mut out = Map::with_capacity(map.len());
+                for (k, v) in map {
+                    out.insert(
+                        k.clone(),
+                        self.resolve_body_value(v, config_schema, config, scope)?,
+                    );
+                }
+                Ok(Value::Object(out))
+            }
+            other => Ok(other.clone()),
+        }
+    }
+
+    /// Execute an allowlisted HTTP request with full template resolution (`config`, `secret`,
+    /// `resolver`, `step`) and `contentType` (`json` | `form` | `raw`) encoding.
+    /// Returns raw status, response headers, and body without failing on non-2xx status codes.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn send_raw_request(
+        &self,
+        url_template: &str,
+        method: &str,
+        headers: &HashMap<String, String>,
+        body: Option<&Value>,
+        content_type: HttpContentType,
+        permissions: &WidgetPermissions,
+        config_schema: &Value,
+        config: &Map<String, Value>,
+        scope: &ResolvedVarScope,
+    ) -> Result<ProxyHttpResponse, BusError> {
+        let has_templates = url_template.contains("{{");
+        let resolved_url = if !has_templates {
+            validate_url_against_permissions(url_template, permissions)?;
+            url_template.to_string()
+        } else {
+            resolve_source_url_with_vars(
+                url_template,
+                permissions,
+                config_schema,
+                config,
+                |is_step, scope_id, var_name| {
+                    scope
+                        .lookup(is_step, scope_id, var_name)
+                        .map(|v| (v.value.clone(), v.sensitive))
+                },
+            )?
+        };
+
+        let normalized_method = method.trim().to_ascii_uppercase();
+        let http_method = match normalized_method.as_str() {
+            "GET" => Method::GET,
+            "POST" => Method::POST,
+            "PUT" => Method::PUT,
+            "PATCH" => Method::PATCH,
+            "DELETE" => Method::DELETE,
+            _ => return Err(BusError::UnsupportedHttpMethod(method.to_string())),
+        };
+
+        let mut header_map = HeaderMap::new();
+        for (k, v) in headers {
+            let resolved = self.resolve_template_string(v, config_schema, config, scope, false)?;
+            if let (Ok(name), Ok(val)) = (
+                HeaderName::from_bytes(k.as_bytes()),
+                HeaderValue::from_str(&resolved),
+            ) {
+                header_map.insert(name, val);
+            }
+        }
+
+        let has_explicit_ct = header_map.contains_key(CONTENT_TYPE);
+        let mut req = self
+            .client
+            .request(http_method, &resolved_url)
+            .headers(header_map);
+
+        if let Some(raw_body) = body {
+            let resolved_body = self.resolve_body_value(raw_body, config_schema, config, scope)?;
+            match content_type {
+                HttpContentType::Json => {
+                    req = req.json(&resolved_body);
+                }
+                HttpContentType::Form => {
+                    let encoded = encode_form_body(&resolved_body)?;
+                    if !has_explicit_ct {
+                        req = req.header(CONTENT_TYPE, "application/x-www-form-urlencoded");
+                    }
+                    req = req.body(encoded);
+                }
+                HttpContentType::Raw => {
+                    let raw_text = match &resolved_body {
+                        Value::String(s) => s.clone(),
+                        Value::Number(n) => n.to_string(),
+                        Value::Bool(b) => b.to_string(),
+                        Value::Null => String::new(),
+                        other => serde_json::to_string(other)?,
+                    };
+                    if !has_explicit_ct {
+                        req = req.header(CONTENT_TYPE, "text/plain; charset=utf-8");
+                    }
+                    req = req.body(raw_text);
+                }
+            }
+        }
+
+        let resp = req.send().await?;
+        let status = resp.status().as_u16();
+        let resp_headers = resp.headers().clone();
+        let body_text = resp.text().await?;
+        let body_json = if body_text.trim().is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_str::<Value>(&body_text)
+                .unwrap_or_else(|_| Value::String(body_text.clone()))
+        };
+
+        Ok(ProxyHttpResponse {
+            status,
+            headers: resp_headers,
+            body_text,
+            body_json,
+        })
     }
 
     pub async fn fetch_json_with_status(
@@ -253,65 +542,38 @@ impl NetworkProxy {
         config_schema: &Value,
         config: &Map<String, Value>,
     ) -> Result<(u16, Value), BusError> {
-        let resolved_url = if config.is_empty() && !url_template.contains("{{config:") {
-            validate_url_against_permissions(url_template, permissions)?;
-            url_template.to_string()
-        } else {
-            resolve_source_url(url_template, permissions, config_schema, config)?
-        };
+        let empty = ResolvedVarScope::default();
+        let resp = self
+            .send_raw_request(
+                url_template,
+                method,
+                headers,
+                body.as_ref(),
+                HttpContentType::Json,
+                permissions,
+                config_schema,
+                config,
+                &empty,
+            )
+            .await?;
 
-        let normalized_method = method.trim().to_ascii_uppercase();
-        let http_method = match normalized_method.as_str() {
-            "GET" => Method::GET,
-            "POST" => Method::POST,
-            "PUT" => Method::PUT,
-            "PATCH" => Method::PATCH,
-            "DELETE" => Method::DELETE,
-            _ => return Err(BusError::UnsupportedHttpMethod(method.to_string())),
-        };
-
-        let mut header_map = HeaderMap::new();
-        for (k, v) in headers {
-            let resolved = self.resolve_header_template_with_config(v, config_schema, config)?;
-            if let (Ok(name), Ok(val)) = (
-                HeaderName::from_bytes(k.as_bytes()),
-                HeaderValue::from_str(&resolved),
-            ) {
-                header_map.insert(name, val);
-            }
-        }
-
-        let mut req = self
-            .client
-            .request(http_method, &resolved_url)
-            .headers(header_map);
-        if let Some(json_body) = body {
-            req = req.json(&json_body);
-        }
-
-        let resp = req.send().await?;
-        let status = resp.status();
-        let text = resp.text().await?;
-        if !status.is_success() {
-            let preview: String = text.chars().take(240).collect();
+        if !(200..300).contains(&resp.status) {
+            let preview: String = resp.body_text.chars().take(240).collect();
+            let redacted_preview = redact_sensitive_string(&preview, &[]);
             return Err(BusError::HttpStatus {
-                status: status.as_u16(),
-                message: if preview.is_empty() {
-                    status
-                        .canonical_reason()
+                status: resp.status,
+                message: if redacted_preview.is_empty() {
+                    reqwest::StatusCode::from_u16(resp.status)
+                        .ok()
+                        .and_then(|s| s.canonical_reason())
                         .unwrap_or("request failed")
                         .to_string()
                 } else {
-                    preview
+                    redacted_preview
                 },
             });
         }
-        let parsed = if text.trim().is_empty() {
-            Value::Null
-        } else {
-            serde_json::from_str::<Value>(&text).unwrap_or(Value::String(text))
-        };
-        Ok((status.as_u16(), parsed))
+        Ok((resp.status, resp.body_json))
     }
 
     pub async fn fetch_json(
@@ -351,5 +613,37 @@ impl NetworkProxy {
             )
             .await?;
         Ok(payload)
+    }
+}
+
+fn encode_form_body(body: &Value) -> Result<String, BusError> {
+    match body {
+        Value::String(s) => Ok(s.clone()),
+        Value::Object(map) => {
+            let mut ser = url::form_urlencoded::Serializer::new(String::new());
+            for (k, v) in map {
+                match v {
+                    Value::String(s) => {
+                        ser.append_pair(k, s);
+                    }
+                    Value::Number(n) => {
+                        ser.append_pair(k, &n.to_string());
+                    }
+                    Value::Bool(b) => {
+                        ser.append_pair(k, if *b { "true" } else { "false" });
+                    }
+                    Value::Null => {}
+                    _ => {
+                        return Err(BusError::InvalidConfig(format!(
+                            "form field '{k}' must be a scalar string, number, boolean, or null"
+                        )));
+                    }
+                }
+            }
+            Ok(ser.finish())
+        }
+        _ => Err(BusError::InvalidConfig(
+            "form contentType requires a JSON object or string body".into(),
+        )),
     }
 }

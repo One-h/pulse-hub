@@ -37,6 +37,7 @@ pub fn sample_widget_manifest(id: &str, name: &str) -> WidgetManifest {
         default_size: WidgetSize { w: 280, h: 160 },
         topics: vec![],
         sources: vec![],
+        resolvers: vec![],
         permissions: WidgetPermissions::default(),
         config_schema: json!({}),
         actions: vec![],

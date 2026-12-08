@@ -491,6 +491,7 @@ async fn push_and_pull_sources_trigger_notification_engine_even_when_window_hidd
                 priority: Some("high".into()),
                 ..DataSourceSpec::default()
             }],
+            resolvers: vec![],
             permissions: WidgetPermissions {
                 network: vec![mock_addr.to_string()],
                 commands: vec![],
@@ -663,6 +664,7 @@ async fn push_and_pull_sources_trigger_notification_engine_even_when_window_hidd
                     ..DataSourceSpec::default()
                 },
             ],
+            resolvers: vec![],
             permissions: WidgetPermissions {
                 network: vec![],
                 commands: vec!["git".into()],

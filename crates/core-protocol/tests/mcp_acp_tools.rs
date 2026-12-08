@@ -301,6 +301,7 @@ async fn mcp_layout_reads_writes_pinned_and_auto_layout_skips_pinned_cards() {
                 default_size: WidgetSize { w: 320, h: 180 },
                 topics: vec![],
                 sources: vec![],
+                resolvers: vec![],
                 permissions: WidgetPermissions::default(),
                 config_schema: json!({}),
                 actions: vec![],

@@ -427,6 +427,7 @@ async fn e2e_card_ai_action_acp_executes_in_cwd_streams_and_supports_cancel() {
         default_size: WidgetSize { w: 320, h: 210 },
         topics: vec!["dev.git".into(), "dev.git.summary".into()],
         sources: vec![],
+        resolvers: vec![],
         permissions: WidgetPermissions::default(),
         config_schema: json!({
             "type": "object",

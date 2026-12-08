@@ -510,6 +510,7 @@ async fn delete_canvas_cleans_non_drawer_attachments_and_exclusive_delivered_art
             default_size: WidgetSize { w: 280, h: 160 },
             topics: vec![],
             sources: vec![],
+            resolvers: vec![],
             permissions: WidgetPermissions::default(),
             config_schema: json!({}),
             actions: vec![],

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import type { WidgetPackage } from '../../generated/protocol';
+import { describeArtifactLiveProposal } from '../../canvas-runtime/artifactDeliverables';
 import { resolveWidgetName, useI18n } from '../../i18n';
 import { useDeveloperMode } from '../../theme/developerMode';
 import { formatErrorFeedback } from '../../theme/errorFeedback';
@@ -110,6 +111,19 @@ export const ExtensionsTab: React.FC<SettingsTabContext> = ({
   const previewPermission = previewPkg
     ? formatWidgetPermissionNotice(previewPkg.manifest, undefined, isDevMode, resolvedLocale)
     : null;
+  const previewApproval = previewPkg
+    ? describeArtifactLiveProposal(
+        {
+          sources: previewPkg.manifest.sources,
+          resolvers: previewPkg.manifest.resolvers,
+          permissions: previewPkg.manifest.permissions,
+          actions: previewPkg.manifest.actions,
+        },
+        resolvedLocale,
+      )
+    : null;
+  const previewNonGetSources = (previewApproval?.sources ?? []).filter((src) => src.isNonGet);
+  const previewResolvers = previewApproval?.resolvers ?? [];
 
   return (
     <div className="settings-stack">
@@ -145,6 +159,25 @@ export const ExtensionsTab: React.FC<SettingsTabContext> = ({
               {ext.permissionSummaryPrefix}
               {previewPermission.icon} {previewPermission.text}
             </div>
+            {previewResolvers.length > 0 && (
+              <div data-testid="import-preview-resolvers">
+                <strong>{t.artifactCard.live.approvalResolversHeading}</strong>
+                {previewResolvers.map((res) => (
+                  <div key={res.id}>
+                    {res.title}: {res.steps.map((s) => s.text).join(' → ')}
+                  </div>
+                ))}
+              </div>
+            )}
+            {previewNonGetSources.length > 0 && (
+              <div data-testid="import-preview-non-get-sources">
+                {previewNonGetSources.map((src) => (
+                  <div key={src.id}>
+                    [{src.httpMethod}] {src.text}
+                  </div>
+                ))}
+              </div>
+            )}
             {isDevMode &&
               previewPkg.manifest.permissions.commands &&
               previewPkg.manifest.permissions.commands.length > 0 && (

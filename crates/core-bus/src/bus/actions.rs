@@ -110,6 +110,10 @@ impl EventBus {
             }
             "http_webhook" => {
                 let effective_config = self.load_effective_config(&pkg)?;
+                let known_secrets = self.collect_widget_secret_plaintexts(
+                    &pkg,
+                    Some(&Value::Object(effective_config.clone())),
+                );
 
                 debug!(
                     widget_id = %widget_id,
@@ -119,15 +123,19 @@ impl EventBus {
                 );
 
                 let (status, response) = self
-                    .proxy
-                    .fetch_json_with_status_and_config(
+                    .execute_http_with_resolvers(
+                        widget_id,
                         &action.url,
                         &action.method,
                         &action.headers,
-                        action.body.clone(),
+                        action.body.as_ref(),
+                        action.content_type.unwrap_or_default(),
+                        &action.invalidate_on,
+                        &pkg.manifest.resolvers,
                         &pkg.manifest.permissions,
                         &pkg.manifest.config_schema,
                         &effective_config,
+                        &known_secrets,
                     )
                     .await?;
 

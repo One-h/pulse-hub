@@ -1,3 +1,4 @@
+use crate::resolvers::{collect_value_config_keys, is_valid_resolver_ident};
 use crate::{DataSourceSpec, WidgetPermissions, WidgetPkgError};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -42,6 +43,14 @@ pub enum TemplateToken {
     Config(String),
     Secret(String),
     SecretFromConfig(String),
+    Resolver {
+        resolver_id: String,
+        var_name: String,
+    },
+    Step {
+        step_id: String,
+        var_name: String,
+    },
 }
 
 const APPEARANCE_OVERRIDE_KEYS: &[&str] = &[
@@ -187,6 +196,60 @@ pub fn parse_template_tokens(input: &str) -> Result<Vec<TemplateToken>, WidgetPk
             }
             tokens.push(TemplateToken::Config(key.to_string()));
             cursor = start + "{{config:".len() + end + 2;
+        } else if let Some(after_resolver) = rest.strip_prefix("{{resolver:") {
+            let Some(end) = after_resolver.find("}}") else {
+                return Err(WidgetPkgError::InvalidManifest(
+                    "unclosed {{resolver:...}} template".into(),
+                ));
+            };
+            let expr = &after_resolver[..end];
+            if expr.contains("{{") {
+                return Err(WidgetPkgError::InvalidManifest(format!(
+                    "invalid resolver template '{expr}'"
+                )));
+            }
+            let Some((resolver_id, var_name)) = expr.split_once('.') else {
+                return Err(WidgetPkgError::InvalidManifest(format!(
+                    "resolver template '{{{{resolver:{expr}}}}}' must use '<resolverId>.<varName>'"
+                )));
+            };
+            if !is_valid_resolver_ident(resolver_id) || !is_valid_resolver_ident(var_name) {
+                return Err(WidgetPkgError::InvalidManifest(format!(
+                    "invalid resolver reference '{expr}' in template"
+                )));
+            }
+            tokens.push(TemplateToken::Resolver {
+                resolver_id: resolver_id.to_string(),
+                var_name: var_name.to_string(),
+            });
+            cursor = start + "{{resolver:".len() + end + 2;
+        } else if let Some(after_step) = rest.strip_prefix("{{step.") {
+            let Some(end) = after_step.find("}}") else {
+                return Err(WidgetPkgError::InvalidManifest(
+                    "unclosed {{step....}} template".into(),
+                ));
+            };
+            let expr = &after_step[..end];
+            if expr.contains("{{") {
+                return Err(WidgetPkgError::InvalidManifest(format!(
+                    "invalid step template '{expr}'"
+                )));
+            }
+            let Some((step_id, var_name)) = expr.split_once('.') else {
+                return Err(WidgetPkgError::InvalidManifest(format!(
+                    "step template '{{{{step.{expr}}}}}' must use '<stepId>.<varName>'"
+                )));
+            };
+            if !is_valid_resolver_ident(step_id) || !is_valid_resolver_ident(var_name) {
+                return Err(WidgetPkgError::InvalidManifest(format!(
+                    "invalid step reference '{expr}' in template"
+                )));
+            }
+            tokens.push(TemplateToken::Step {
+                step_id: step_id.to_string(),
+                var_name: var_name.to_string(),
+            });
+            cursor = start + "{{step.".len() + end + 2;
         } else {
             tokens.push(TemplateToken::Literal("{{".to_string()));
             cursor = start + 2;
@@ -594,15 +657,21 @@ pub fn resolve_source_interval_sec(
     }
 }
 
-/// Resolve a templated HTTP source/action URL in a single pass and verify that the
-/// resulting scheme, authority, host, port, and userinfo match the declared template
-/// and `permissions.network` whitelist.
-pub fn resolve_source_url(
+/// Resolve a templated HTTP source/action/step URL in a single pass using config and optional
+/// non-sensitive resolver/step variables, verifying scheme/authority preservation and network allowlist.
+///
+/// The `lookup_var` callback receives `(is_step, scope_id, var_name)` and returns `Option<(value, sensitive)>`.
+/// Any variable marked `sensitive == true` is strictly rejected from URL interpolation at runtime.
+pub fn resolve_source_url_with_vars<F>(
     template: &str,
     permissions: &WidgetPermissions,
     schema: &Value,
     effective: &Map<String, Value>,
-) -> Result<String, WidgetPkgError> {
+    lookup_var: F,
+) -> Result<String, WidgetPkgError>
+where
+    F: Fn(bool, &str, &str) -> Option<(String, bool)>,
+{
     validate_url_template_against_permissions(template, permissions)?;
     let expected = Url::parse(template)
         .map_err(|e| WidgetPkgError::InvalidManifest(format!("invalid URL '{template}': {e}")))?;
@@ -631,6 +700,45 @@ pub fn resolve_source_url(
                     "{{secret:...}} templates are forbidden in URLs".into(),
                 ));
             }
+            TemplateToken::Resolver {
+                resolver_id,
+                var_name,
+            } => {
+                let Some((val, sensitive)) = lookup_var(false, &resolver_id, &var_name) else {
+                    return Err(WidgetPkgError::InvalidManifest(format!(
+                        "unresolved resolver variable '{resolver_id}.{var_name}' in URL"
+                    )));
+                };
+                if sensitive {
+                    return Err(WidgetPkgError::NetworkPermissionDenied(format!(
+                        "sensitive resolver variable '{resolver_id}.{var_name}' cannot be interpolated into URL; inject in headers or body only"
+                    )));
+                }
+                if contains_control_chars(&val) {
+                    return Err(WidgetPkgError::InvalidManifest(format!(
+                        "resolver variable '{resolver_id}.{var_name}' contains forbidden control characters"
+                    )));
+                }
+                out.push_str(&val);
+            }
+            TemplateToken::Step { step_id, var_name } => {
+                let Some((val, sensitive)) = lookup_var(true, &step_id, &var_name) else {
+                    return Err(WidgetPkgError::InvalidManifest(format!(
+                        "unresolved step variable '{step_id}.{var_name}' in URL"
+                    )));
+                };
+                if sensitive {
+                    return Err(WidgetPkgError::NetworkPermissionDenied(format!(
+                        "sensitive step variable '{step_id}.{var_name}' cannot be interpolated into URL; inject in headers or body only"
+                    )));
+                }
+                if contains_control_chars(&val) {
+                    return Err(WidgetPkgError::InvalidManifest(format!(
+                        "step variable '{step_id}.{var_name}' contains forbidden control characters"
+                    )));
+                }
+                out.push_str(&val);
+            }
         }
     }
 
@@ -644,7 +752,7 @@ pub fn resolve_source_url(
         || resolved.password() != expected.password()
     {
         return Err(WidgetPkgError::NetworkPermissionDenied(
-            "config substitution attempted to alter URL scheme, authority, host, or port".into(),
+            "template substitution attempted to alter URL scheme, authority, host, or port".into(),
         ));
     }
 
@@ -652,18 +760,39 @@ pub fn resolve_source_url(
     Ok(out)
 }
 
-/// Resolve `local_command.args` using single-pass `{{config:<key>}}` substitution.
-/// Rejects `format: "secret"`, `{{secret:...}}`, control characters, and empty standalone args.
-pub fn resolve_command_args(
+/// Resolve a templated HTTP source/action URL in a single pass and verify that the
+/// resulting scheme, authority, host, port, and userinfo match the declared template
+/// and `permissions.network` whitelist.
+pub fn resolve_source_url(
+    template: &str,
+    permissions: &WidgetPermissions,
+    schema: &Value,
+    effective: &Map<String, Value>,
+) -> Result<String, WidgetPkgError> {
+    resolve_source_url_with_vars(template, permissions, schema, effective, |_, _, _| None)
+}
+
+/// Resolve `local_command.args` using single-pass substitution with optional non-sensitive
+/// resolver/step variables. Rejects secrets, sensitive vars, control chars, and empty standalone args.
+pub fn resolve_command_args_with_vars<F>(
     args: &[String],
     schema: &Value,
     effective: &Map<String, Value>,
-) -> Result<Vec<String>, WidgetPkgError> {
+    lookup_var: F,
+) -> Result<Vec<String>, WidgetPkgError>
+where
+    F: Fn(bool, &str, &str) -> Option<(String, bool)>,
+{
     let mut resolved = Vec::with_capacity(args.len());
     for arg in args {
         let tokens = parse_template_tokens(arg)?;
-        let is_single_config_arg =
-            tokens.len() == 1 && matches!(&tokens[0], TemplateToken::Config(_));
+        let is_single_var_arg = tokens.len() == 1
+            && matches!(
+                &tokens[0],
+                TemplateToken::Config(_)
+                    | TemplateToken::Resolver { .. }
+                    | TemplateToken::Step { .. }
+            );
         let mut out = String::with_capacity(arg.len());
         for tok in tokens {
             match tok {
@@ -687,9 +816,48 @@ pub fn resolve_command_args(
                         "{{secret:...}} templates are forbidden in local_command.args".into(),
                     ));
                 }
+                TemplateToken::Resolver {
+                    resolver_id,
+                    var_name,
+                } => {
+                    let Some((val, sensitive)) = lookup_var(false, &resolver_id, &var_name) else {
+                        return Err(WidgetPkgError::CommandPermissionDenied(format!(
+                            "unresolved resolver variable '{resolver_id}.{var_name}' in local_command.args"
+                        )));
+                    };
+                    if sensitive {
+                        return Err(WidgetPkgError::CommandPermissionDenied(format!(
+                            "sensitive resolver variable '{resolver_id}.{var_name}' cannot be passed in local_command.args"
+                        )));
+                    }
+                    if contains_control_chars(&val) {
+                        return Err(WidgetPkgError::CommandPermissionDenied(format!(
+                            "resolver variable '{resolver_id}.{var_name}' contains control characters"
+                        )));
+                    }
+                    out.push_str(&val);
+                }
+                TemplateToken::Step { step_id, var_name } => {
+                    let Some((val, sensitive)) = lookup_var(true, &step_id, &var_name) else {
+                        return Err(WidgetPkgError::CommandPermissionDenied(format!(
+                            "unresolved step variable '{step_id}.{var_name}' in local_command.args"
+                        )));
+                    };
+                    if sensitive {
+                        return Err(WidgetPkgError::CommandPermissionDenied(format!(
+                            "sensitive step variable '{step_id}.{var_name}' cannot be passed in local_command.args"
+                        )));
+                    }
+                    if contains_control_chars(&val) {
+                        return Err(WidgetPkgError::CommandPermissionDenied(format!(
+                            "step variable '{step_id}.{var_name}' contains control characters"
+                        )));
+                    }
+                    out.push_str(&val);
+                }
             }
         }
-        if is_single_config_arg && out.trim().is_empty() {
+        if is_single_var_arg && out.trim().is_empty() {
             return Err(WidgetPkgError::InvalidManifest(format!(
                 "command arg template '{arg}' resolved to empty string"
             )));
@@ -697,6 +865,16 @@ pub fn resolve_command_args(
         resolved.push(out);
     }
     Ok(resolved)
+}
+
+/// Resolve `local_command.args` using single-pass `{{config:<key>}}` substitution.
+/// Rejects `format: "secret"`, `{{secret:...}}`, control characters, and empty standalone args.
+pub fn resolve_command_args(
+    args: &[String],
+    schema: &Value,
+    effective: &Map<String, Value>,
+) -> Result<Vec<String>, WidgetPkgError> {
+    resolve_command_args_with_vars(args, schema, effective, |_, _, _| None)
 }
 
 /// Parse a `hub_analytics` window scalar value into bounded hours (`1..=2160`).
@@ -891,6 +1069,12 @@ pub fn resolve_hub_analytics_canvas_id(
                     src.id
                 )));
             }
+            TemplateToken::Resolver { .. } | TemplateToken::Step { .. } => {
+                return Err(WidgetPkgError::InvalidManifest(format!(
+                    "hub_analytics source '{}' canvasId cannot reference resolver or step placeholders",
+                    src.id
+                )));
+            }
         }
     }
     let trimmed = out.trim();
@@ -901,8 +1085,8 @@ pub fn resolve_hub_analytics_canvas_id(
     }
 }
 
-/// Collect all config keys referenced by a `DataSourceSpec` (`url`, `headers`, `args`, `intervalSec`,
-/// `windowHours`, `windowDays`, `canvasId`) while validating template syntax.
+/// Collect all config keys referenced by a `DataSourceSpec` (`url`, `headers`, `args`, `body`,
+/// `intervalSec`, `windowHours`, `windowDays`, `canvasId`) while validating template syntax.
 pub fn collect_source_config_keys(src: &DataSourceSpec) -> Result<Vec<String>, WidgetPkgError> {
     let mut keys = Vec::new();
     let mut push_unique = |k: String| {
@@ -952,6 +1136,10 @@ pub fn collect_source_config_keys(src: &DataSourceSpec) -> Result<Vec<String>, W
                 push_unique(k);
             }
         }
+    }
+
+    if let Some(body) = &src.body {
+        collect_value_config_keys(body, &mut keys)?;
     }
 
     Ok(keys)
