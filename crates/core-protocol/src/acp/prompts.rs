@@ -57,7 +57,7 @@ pub fn build_default_acp_context_prompt_for_locale(
 ) -> String {
     let coords = format_acp_coord_line(canvas_id, active_canvas_id, session_id, locale);
     format!(
-        "[Pulse Hub Context]\n{coords}\nMCP tools: acp_list, acp_read, acp_spawn, acp_send, acp_archive, acp_delete, canvas_context, canvas_deliver, canvas_graph_patch, canvas_graph_read, ui_ask."
+        "[Pulse Hub Context]\n{coords}\nMCP tools: acp_list, acp_read, acp_spawn, acp_send, acp_archive, acp_delete, canvas_context, canvas_deliver, canvas_rich_patch, canvas_graph_patch, canvas_graph_read, ui_ask."
     )
 }
 
@@ -77,28 +77,22 @@ pub fn build_auto_deliver_artifacts_guidance_for_locale(
     match locale {
         ResolvedLocale::ZhCn => format!(
             "自动交付画布产物：已开启（sourceSessionId: \"{sid}\"，调用 canvas_deliver 时传入）\n\
-             职责分工：长篇报告、多维表格、对比数据、图表、方案明细、PR 详情与排查图谱直接交付至画布卡片完整呈现；交付后对话回复保持极简导读（1–3 句核心结论、指向卡片标题、待决策事项或下一步）：\n\
-             - 线性任务/发布/测试 -> kind: \"rich\"（timeline + progress + checklist/status_grid）。\n\
-             - 排障/根因分析/探索 -> kind: \"graph\"（因果边、verified/rejected 分支、fileRef 与 evidence；通过 canvas_graph_patch 增量更新）。\n\
-             - 性能/CI 基准对比 -> kind: \"rich\"（kpi + bar_chart + table/sparkline）或 kind: \"html\" 图表。\n\
-             - UI 改动/视觉验收/原型 -> kind: \"rich\"（media_compare 的 slider/gallery）或 kind: \"html\" 原型。\n\
-             - 架构/模块数据流 -> kind: \"graph\"（子系统分组与 decided 节点）或 kind: \"html\" 图示。\n\
-             - 代码交付/PR 评审 -> kind: \"pr\"（分支、CI、变更统计、checklist）。\n\
-             - 多维分析报告 -> kind: \"rich\"（tabs 搭配 KPI/table 概览）或适合长文时用 kind: \"markdown\"。\n\
+             职责分工：报告、表格、图表、方案、PR 与图谱直接交付至画布卡片完整呈现；交付后对话保持极简导读（1–3 句核心结论、指向卡片标题、待决策事项或下一步）：\n\
+             - 主力推荐·动态简报卡 -> kind: \"rich\" + canvas_rich_patch：根因复盘、灰度/发布监控、性能/CI 对比、开发测试推进与多维报告，先建 rich 卡（kpi/bar_chart/table/sparkline/timeline/progress/checklist/status_grid/tabs）并用 canvas_rich_patch 增量刷新指标与追加条目。\n\
+             - 代码交付/PR 评审 -> kind: \"pr\"（原生 PR 卡：分支、CI、变更统计、checklist）。\n\
+             - 多分支探索/分叉推演/架构流 -> kind: \"graph\" + canvas_graph_patch（verified/rejected/decided 节点、fileRef 与 evidence，节点与边保持精简短词）。\n\
+             - UI 对比/交互原型/长文 -> kind: \"rich\"（media_compare slider/gallery）、kind: \"html\" 原型/图表，或纯长文 kind: \"markdown\"。\n\
              - 简单问答/快速查询 -> 直接用文本回复。\n\
-             语言对齐（zh-CN）：面向用户的产物标题、分组名、节点标题/摘要、图表/指标标签与时间线备注统一使用简体中文（zh-CN），除非用户在请求中明确指定其他语言；代码标识符、文件路径、分支名与命令保持原文。"
+             语言对齐（zh-CN）：面向用户的标题、标签、摘要与备注统一用简体中文（zh-CN），除非用户另指定语言；代码、路径、分支名与命令保持原文。"
         ),
         ResolvedLocale::EnUs => format!(
             "Auto-Deliver Canvas Artifacts: ENABLED (sourceSessionId: \"{sid}\"; pass to canvas_deliver)\n\
-             Canvas holds full reports, tables, charts, plans, PRs & graphs; after delivering, keep chat replies to a 1-3 sentence brief (outcome, card title, decisions/next steps):\n\
-             - Linear/release/QA -> kind: \"rich\" (timeline + progress + checklist/status_grid)\n\
-             - Triage/root-cause -> kind: \"graph\" (verified/rejected, fileRef & evidence; canvas_graph_patch)\n\
-             - Perf/CI compare -> kind: \"rich\" (kpi + bar_chart + table/sparkline) or kind: \"html\" chart\n\
-             - UI/visual QA -> kind: \"rich\" (media_compare slider/gallery) or kind: \"html\" prototype\n\
-             - Architecture/flow -> kind: \"graph\" (groups & decided nodes) or kind: \"html\" diagram\n\
-             - Code/PR review -> kind: \"pr\" (branch, CI, diff stats, checklist)\n\
-             - Multi-angle report -> kind: \"rich\" (tabs + KPI/table) or kind: \"markdown\" prose\n\
-             - Quick Q&A -> reply directly in text\n\
+             Canvas holds full reports, tables, charts, PRs & graphs; keep chat replies to a 1-3 sentence brief (outcome, card title, decisions/next steps):\n\
+             - Primary brief -> kind: \"rich\" + canvas_rich_patch for triage, rollout/QA, perf/CI compare & multi-angle reports (kpi, bar_chart, table, sparkline, timeline, progress, checklist, status_grid, tabs); patch incrementally.\n\
+             - PR delivery -> kind: \"pr\" (branch, CI, diff stats, checklist).\n\
+             - Multi-branch/forking/flow -> kind: \"graph\" + canvas_graph_patch (verified/rejected/decided, fileRef & evidence; short labels).\n\
+             - Visual QA/prototypes/prose -> kind: \"rich\" (media_compare slider/gallery), kind: \"html\" prototype/chart, or kind: \"markdown\" prose.\n\
+             - Quick Q&A -> reply directly in text.\n\
              Language (en-US): write user-facing titles, labels & notes in en-US unless asked otherwise; keep code, paths & commands verbatim."
         ),
     }

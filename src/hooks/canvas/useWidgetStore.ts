@@ -337,6 +337,53 @@ export function useWidgetStore({
     [applyBundles, persistWidgetState, widgetRuntimeStore],
   );
 
+  const applyHubWidgetPatch = useCallback(
+    (
+      widgetId: string,
+      nextState: Record<string, unknown>,
+      meta?: { version?: number; updatedAt?: number },
+    ): boolean => {
+      const exists = bundlesRef.current.some((b) => b.package.manifest.id === widgetId);
+      if (!exists) return false;
+      widgetRuntimeStore.setState(widgetId, nextState);
+      applyBundles((prev) =>
+        prev.map((b) => {
+          if (b.package.manifest.id !== widgetId) return b;
+          const prevArtifact = b.package.manifest.artifact;
+          const nextVersion =
+            typeof meta?.version === 'number' && Number.isFinite(meta.version) && meta.version > 0
+              ? meta.version
+              : prevArtifact?.version;
+          const nextManifest =
+            prevArtifact && nextVersion !== undefined && nextVersion !== prevArtifact.version
+              ? {
+                  ...b.package.manifest,
+                  version: `0.${nextVersion}.0`,
+                  artifact: { ...prevArtifact, version: nextVersion },
+                }
+              : b.package.manifest;
+          return {
+            ...b,
+            package:
+              nextManifest === b.package.manifest
+                ? b.package
+                : { ...b.package, manifest: nextManifest },
+            state: {
+              widgetId,
+              state: nextState,
+              updatedAt:
+                typeof meta?.updatedAt === 'number' && Number.isFinite(meta.updatedAt)
+                  ? meta.updatedAt
+                  : Date.now(),
+            },
+          };
+        }),
+      );
+      return true;
+    },
+    [applyBundles, widgetRuntimeStore],
+  );
+
   const loadWidgets = useCallback(
     async (canvasId?: string) => {
       const sync = canvasSyncRef.current;
@@ -483,6 +530,7 @@ export function useWidgetStore({
     flushPendingWidgetStates,
     cancelPendingWidgetState,
     handleUpdateWidgetState,
+    applyHubWidgetPatch,
     loadWidgets,
   };
 }

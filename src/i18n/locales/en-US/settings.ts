@@ -157,17 +157,17 @@ export const enUSSettings: SettingsLocaleMessages = {
     autoResumeDevTip:
       'Persists DesktopSettings.autoResumeAcpSessionsOnRestart (default true); resumes visible unarchived Running canvas ACP cards only (excluding Waiting and acp-drawer) with SQLite auto_resume_attempts loop guard.',
     autoResumeAria: 'Auto-resume interrupted running AI sessions on restart',
-    autoDeliverTitle: 'Auto-Deliver Process Graphs & Cards',
+    autoDeliverTitle: 'Auto-Deliver Canvas Artifacts',
     autoDeliverTitleDev: 'Auto-Deliver Canvas Artifacts (autoDeliverCanvasArtifacts)',
     autoDeliverOnPill: 'Enabled',
     autoDeliverOffPill: 'Disabled',
     autoDeliverDesc:
-      'Creates process graphs and deliverable cards on the canvas for complex tasks without affecting quick Q&A; overridable per session.',
+      'Creates briefs, PRs, charts, or graphs on the canvas for complex tasks without affecting quick Q&A; overridable per session.',
     autoDeliverTip:
-      'New sessions inherit this default. Multi-step coding, debugging, or research tasks automatically create process graphs and deliverable cards while quick Q&A stays inline.',
+      'New sessions inherit this default. Multi-step coding, debugging, or research tasks automatically create canvas artifact cards while quick Q&A stays inline.',
     autoDeliverDevTip:
-      'Persists DesktopSettings.autoDeliverCanvasArtifacts (default false); inherited by new sessions and MCP acp_spawn when omitted, injecting Living Graph (canvas_graph_patch) and canvas_deliver guidelines into [Pulse Hub Context] while keeping timelines clean.',
-    autoDeliverAria: 'Auto-deliver process graphs and artifact cards for complex tasks',
+      'Persists DesktopSettings.autoDeliverCanvasArtifacts (default false); inherited by new sessions and MCP acp_spawn when omitted, injecting canvas_deliver, canvas_rich_patch, and canvas_graph_patch guidelines into [Pulse Hub Context] while keeping timelines clean.',
+    autoDeliverAria: 'Auto-deliver canvas artifacts for complex tasks',
     defaultPermissionTitle: 'Default Session Permission',
     defaultPermissionTitleDev: 'Default Session Permission (defaultAcpPermissionMode)',
     defaultPermissionDesc: 'Used for new or resumed sessions; overridable per session.',
