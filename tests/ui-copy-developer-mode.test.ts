@@ -323,19 +323,12 @@ describe('Issue #80: UI Copy Guidelines, Developer Mode Gating & Human Error Wra
     const appearanceDefault = renderToStaticMarkup(
       React.createElement(SettingsModal, createSettingsProps({ tab: 'appearance', developerMode: false })),
     );
-    expect(appearanceDefault).toContain('data-testid="developer-mode-toggle"');
+    expect(appearanceDefault).not.toContain('data-testid="developer-mode-toggle"');
     expect(appearanceDefault).not.toContain('dev-sandbox-pool-setting');
     expect(appearanceDefault).not.toContain('dev-token-inspector');
     for (const banned of BANNED_DEFAULT_JARGON) {
       expect(appearanceDefault).not.toContain(banned);
     }
-
-    const appearanceDev = renderToStaticMarkup(
-      React.createElement(SettingsModal, createSettingsProps({ tab: 'appearance', developerMode: true })),
-    );
-    expect(appearanceDev).toContain('dev-sandbox-pool-setting');
-    expect(appearanceDev).toContain('dev-token-inspector');
-    expect(appearanceDev).toContain('--ph-accent');
 
     const extensionsDefault = renderToStaticMarkup(
       React.createElement(SettingsModal, createSettingsProps({ tab: 'extensions', developerMode: false })),
@@ -347,8 +340,21 @@ describe('Issue #80: UI Copy Guidelines, Developer Mode Gating & Human Error Wra
     const debugDefault = renderToStaticMarkup(
       React.createElement(SettingsModal, createSettingsProps({ tab: 'debug', developerMode: false })),
     );
+    expect(debugDefault).toContain('data-testid="developer-mode-toggle"');
+    expect(debugDefault).not.toContain('dev-sandbox-pool-setting');
+    expect(debugDefault).not.toContain('dev-token-inspector');
     expect(debugDefault).not.toContain('Rust');
     expect(debugDefault).not.toContain('127.0.0.1');
+    for (const banned of BANNED_DEFAULT_JARGON) {
+      expect(debugDefault).not.toContain(banned);
+    }
+
+    const debugDev = renderToStaticMarkup(
+      React.createElement(SettingsModal, createSettingsProps({ tab: 'debug', developerMode: true })),
+    );
+    expect(debugDev).toContain('dev-sandbox-pool-setting');
+    expect(debugDev).toContain('dev-token-inspector');
+    expect(debugDev).toContain('--ph-accent');
 
     const agentDefault = renderToStaticMarkup(
       React.createElement(SettingsModal, createSettingsProps({ tab: 'agent', developerMode: false })),

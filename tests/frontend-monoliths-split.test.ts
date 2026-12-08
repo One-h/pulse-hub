@@ -184,34 +184,49 @@ describe('L1: Frontend Monolith Modular Split & Compatibility (Issue #197)', () 
       topics: ['system.pulse'],
     };
 
-    const html = renderToStaticMarkup(
+    const baseProps = {
+      bundles: [],
+      acpSessions: [],
+      rules: [sampleRule],
+      settings,
+      unreadCount: 2,
+      busTopics: [],
+      onClearTopicFilter: () => {},
+      onSaveRule: async () => sampleRule,
+      onToggleRule: async () => {},
+      onDeleteRule: async () => {},
+      onTestFireRule: async () => {},
+      onUpdateSettings: async () => {},
+      onRefreshData: async () => {},
+      onOpenNotificationCenter: () => {},
+      onNotify: () => {},
+    };
+
+    const systemHtml = renderToStaticMarkup(
       React.createElement(NotificationsSettingsTab, {
-        bundles: [],
-        acpSessions: [],
-        rules: [sampleRule],
-        settings,
-        unreadCount: 2,
-        busTopics: [],
+        ...baseProps,
+        topicFilter: null,
+      }),
+    );
+    expect(systemHtml).toContain('data-testid="notifications-settings-tab"');
+    expect(systemHtml).toContain('data-notif-subview="system"');
+    expect(systemHtml).toContain('data-testid="notif-settings-center-strip"');
+    expect(systemHtml).toContain('data-testid="notif-global-mute-switch"');
+    expect(systemHtml).toContain('data-testid="notif-auto-routing-pause-switch"');
+
+    const rulesHtml = renderToStaticMarkup(
+      React.createElement(NotificationsSettingsTab, {
+        ...baseProps,
         topicFilter,
-        onClearTopicFilter: () => {},
-        onSaveRule: async () => sampleRule,
-        onToggleRule: async () => {},
-        onDeleteRule: async () => {},
-        onTestFireRule: async () => {},
-        onUpdateSettings: async () => {},
-        onRefreshData: async () => {},
-        onOpenNotificationCenter: () => {},
-        onNotify: () => {},
       }),
     );
 
-    expect(html).toContain('data-testid="notifications-settings-tab"');
-    expect(html).toContain('data-testid="notif-settings-center-strip"');
-    expect(html).toContain('data-testid="notif-global-mute-switch"');
-    expect(html).toContain('data-testid="notif-auto-routing-pause-switch"');
-    expect(html).toContain('data-testid="notif-topic-filter-banner"');
-    expect(html).toContain('data-testid="notif-new-rule-btn"');
-    expect(html).toContain('data-rule-id="rule-1"');
-    expect(html).toContain('CPU Spike');
+    expect(rulesHtml).toContain('data-testid="notifications-settings-tab"');
+    expect(rulesHtml).toContain('data-notif-subview="rules"');
+    expect(rulesHtml).toContain('data-testid="notif-settings-center-strip"');
+    expect(rulesHtml).toContain('data-testid="notif-topic-filter-banner"');
+    expect(rulesHtml).toContain('data-testid="notif-new-rule-btn"');
+    expect(rulesHtml).toContain('data-rule-id="rule-1"');
+    expect(rulesHtml).toContain('CPU Spike');
   });
 });

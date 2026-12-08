@@ -399,6 +399,61 @@
 }
 
 /* Settings -> Version & Updates block */
+.settings-section-box.settings-about-card {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.settings-about-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.settings-about-mark {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ph-accent);
+  background: var(--ph-accent-soft);
+  border: 1px solid color-mix(in srgb, var(--ph-accent) 36%, transparent);
+}
+
+.settings-about-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.settings-about-name-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.settings-about-name {
+  font-size: var(--ph-text-md);
+  font-weight: 650;
+  color: var(--ph-text-primary);
+}
+
+.settings-about-tagline {
+  font-size: var(--ph-text-xs);
+  color: var(--ph-text-secondary);
+}
+
 .settings-updater-header {
   display: flex;
   align-items: center;

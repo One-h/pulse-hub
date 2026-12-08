@@ -2,6 +2,10 @@ import type { NotificationsLocaleMessages } from '../../types/notifications';
 
 export const enUSNotifications: NotificationsLocaleMessages = {
   notificationsTab: {
+    subtabsAria: 'Notification and routing views',
+    subtabSystem: 'Desktop Alerts & Controls',
+    subtabRules: 'Event & Routing Rules',
+    subtabRulesDev: 'Event & ACP Routing Rules',
     osSectionTitle: 'Desktop Notifications',
     osSectionTitleDev: 'Desktop Notifications (OS · HITL & ACP)',
     osSectionInfoTip:

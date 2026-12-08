@@ -6,40 +6,27 @@ import type {
 import { useI18n } from '../../../i18n';
 import { InfoTip } from '../../ui/InfoTip';
 import { OsNotificationsSection } from '../OsNotificationsSection';
-import type { NotificationTopicFilter } from './ruleDraft';
 
 export interface NotificationOverviewCardProps {
   settings: NotificationSettings;
   enabledCount: number;
   totalRuleCount: number;
-  unreadCount: number;
   isDevMode: boolean;
   osNotificationPermission: OsNotificationPermissionInfo | null;
-  topicFilter: NotificationTopicFilter | null;
-  filteredWidgetName: string;
   onUpdateSettings: (next: NotificationSettings) => Promise<void>;
   onRequestOsPermission?: () => Promise<void>;
   onSendTestOsNotification?: () => Promise<void>;
-  onOpenNotificationCenter?: () => void;
-  onCreateRuleForFilter: (topic?: string, widgetId?: string) => void;
-  onClearTopicFilter: () => void;
 }
 
 export const NotificationOverviewCard: React.FC<NotificationOverviewCardProps> = ({
   settings,
   enabledCount,
   totalRuleCount,
-  unreadCount,
   isDevMode,
   osNotificationPermission,
-  topicFilter,
-  filteredWidgetName,
   onUpdateSettings,
   onRequestOsPermission,
   onSendTestOsNotification,
-  onOpenNotificationCenter,
-  onCreateRuleForFilter,
-  onClearTopicFilter,
 }) => {
   const { t } = useI18n();
   const nt = t.notificationsTab;
@@ -51,25 +38,6 @@ export const NotificationOverviewCard: React.FC<NotificationOverviewCardProps> =
 
   return (
     <>
-      {onOpenNotificationCenter && (
-        <div className="notif-settings-center-strip" data-testid="notif-settings-center-strip">
-          <div className="notif-settings-center-strip-copy">
-            <strong>{t.notificationCenter.title}</strong>
-            <span>
-              {unreadCount > 0 ? nt.openCenterUnreadDesc(unreadCount) : nt.openCenterDesc}
-            </span>
-          </div>
-          <button
-            type="button"
-            className="ghost-btn"
-            data-testid="notif-open-center-btn"
-            onClick={onOpenNotificationCenter}
-          >
-            {nt.openCenterBtn}
-          </button>
-        </div>
-      )}
-
       <OsNotificationsSection
         settings={settings}
         permissionInfo={osNotificationPermission}
@@ -79,7 +47,7 @@ export const NotificationOverviewCard: React.FC<NotificationOverviewCardProps> =
         developerMode={isDevMode}
       />
 
-      <div className="settings-section-box">
+      <div className="settings-section-box" data-testid="notif-global-controls-section">
         <div className="setting-row-between">
           <div
             className="token-inspector-title"
@@ -209,30 +177,6 @@ export const NotificationOverviewCard: React.FC<NotificationOverviewCardProps> =
           </div>
         </div>
       </div>
-
-      {topicFilter && (
-        <div className="notif-filter-banner" data-testid="notif-topic-filter-banner">
-          <div>
-            <strong>{nt.widgetFilterTitle(filteredWidgetName)}</strong>
-            <div className="modal-subtitle">
-              {nt.subscribedTopicsPrefix}
-              {topicFilter.topics.length > 0 ? topicFilter.topics.join(', ') : nt.noDeclaredTopics}
-            </div>
-          </div>
-          <div className="btn-row">
-            <button
-              type="button"
-              className="primary-btn"
-              onClick={() => onCreateRuleForFilter(topicFilter.topics[0], topicFilter.widgetId)}
-            >
-              {nt.createForWidgetBtn}
-            </button>
-            <button type="button" className="ghost-btn" onClick={onClearTopicFilter}>
-              {nt.showAllRulesBtn}
-            </button>
-          </div>
-        </div>
-      )}
     </>
   );
 };

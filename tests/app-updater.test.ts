@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { createInitialAcpRuntimeState } from '../src/canvas-runtime/acpSessionTimeline';
 import { AppUpdateModal } from '../src/components/AppUpdateModal';
 import { DesktopTab } from '../src/components/settings/DesktopTab';
+import { UpdatesTab } from '../src/components/settings/UpdatesTab';
 import type { AcpSessionCardRecord, AppUpdateState } from '../src/generated/protocol';
 import {
   countActiveAcpSessions,
@@ -269,47 +270,51 @@ describe('L1: App Updater State Machine, Restart Protection & Copy Guardrails (I
     expect(enModalHtml).toContain('Downloading Update');
     expect(enModalHtml).toContain('50%');
 
+    const commonTabProps = {
+      open: true,
+      runtime: null,
+      activeTheme: THEMES.obsidian,
+      desktopSettings: {
+        ...DEFAULT_DESKTOP_SETTINGS,
+        skippedUpdateVersion: '0.2.0',
+      },
+      hotkeyRegistered: false,
+      hotkeyError: null,
+      canvases: [{ id: 'default', name: '默认画布', sortOrder: 0 }],
+      agents: [],
+      agentPref: { selectedId: 'claude', customCommand: '', customArgs: '' },
+      installedWidgetIds: new Set<string>(),
+      galleryBusyId: null,
+      developerMode: false,
+      appUpdateState: createInitialUpdateState('0.1.1'),
+      savingDesktop: false,
+      applyDesktopPatch: async () => true,
+      applyEdgeSlotPatch: async () => {},
+      onSelectTab: () => {},
+      onSelectTheme: () => {},
+      onUpdateDesktopSettings: async () => true,
+      onSwitchCanvas: () => {},
+      onCreateCanvas: () => {},
+      onDeleteCanvas: () => {},
+      onToggleWindowVisibility: () => {},
+      onChangeAgentPref: () => {},
+      onDisconnectAgent: () => {},
+      onInstallBuiltinWidget: async () => {},
+      onInstallAllBuiltinWidgets: async () => {},
+      onRemoveBuiltinWidget: async () => {},
+      onWidgetInstalled: () => {},
+      onSimulatePush: () => {},
+      onNotify: () => {},
+      onClose: () => {},
+    };
+
     const enSettingsHtml = renderToStaticMarkup(
       React.createElement(
         I18nProvider,
         { locale: 'en-US' },
-        React.createElement(DesktopTab, {
-          open: true,
-          tab: 'desktop',
-          runtime: null,
-          activeTheme: THEMES.obsidian,
-          desktopSettings: {
-            ...DEFAULT_DESKTOP_SETTINGS,
-            skippedUpdateVersion: '0.2.0',
-          },
-          hotkeyRegistered: false,
-          hotkeyError: null,
-          canvases: [{ id: 'default', name: '默认画布', sortOrder: 0 }],
-          agents: [],
-          agentPref: { selectedId: 'claude', customCommand: '', customArgs: '' },
-          installedWidgetIds: new Set<string>(),
-          galleryBusyId: null,
-          developerMode: false,
-          appUpdateState: createInitialUpdateState('0.1.1'),
-          savingDesktop: false,
-          applyDesktopPatch: async () => true,
-          applyEdgeSlotPatch: async () => {},
-          onSelectTab: () => {},
-          onSelectTheme: () => {},
-          onUpdateDesktopSettings: async () => true,
-          onSwitchCanvas: () => {},
-          onCreateCanvas: () => {},
-          onDeleteCanvas: () => {},
-          onToggleWindowVisibility: () => {},
-          onChangeAgentPref: () => {},
-          onDisconnectAgent: () => {},
-          onInstallBuiltinWidget: async () => {},
-          onInstallAllBuiltinWidgets: async () => {},
-          onRemoveBuiltinWidget: async () => {},
-          onWidgetInstalled: () => {},
-          onSimulatePush: () => {},
-          onNotify: () => {},
-          onClose: () => {},
+        React.createElement(UpdatesTab, {
+          ...commonTabProps,
+          tab: 'updates',
         }),
       ),
     );
@@ -318,6 +323,18 @@ describe('L1: App Updater State Machine, Restart Protection & Copy Guardrails (I
     expect(enSettingsHtml).toContain('Current version v0.1.1');
     expect(enSettingsHtml).toContain('Notify on new versions');
     expect(enSettingsHtml).not.toContain('settings-updater-dev-meta');
+
+    const enDesktopHtml = renderToStaticMarkup(
+      React.createElement(
+        I18nProvider,
+        { locale: 'en-US' },
+        React.createElement(DesktopTab, {
+          ...commonTabProps,
+          tab: 'desktop',
+        }),
+      ),
+    );
+    expect(enDesktopHtml).not.toContain('settings-updater-section');
 
     // Verify all en-US updater dictionary entries have zero CJK characters
     const enU = getDictionary('en-US').updater;

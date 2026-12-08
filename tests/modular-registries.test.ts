@@ -1,7 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { SETTINGS_TAB_REGISTRY } from '../src/components/settings/tabRegistry';
+import {
+  getSettingsTabGroups,
+  SETTINGS_TAB_REGISTRY,
+} from '../src/components/settings/tabRegistry';
 import { BUILTIN_WIDGET_CATALOG } from '../src/widgets/builtinCatalog';
 
 describe('L1: Modular Auto-Discovery & Registry Contracts', () => {
@@ -26,15 +29,20 @@ describe('L1: Modular Auto-Discovery & Registry Contracts', () => {
     expect(ids).toEqual([
       'appearance',
       'desktop',
+      'agent',
       'notifications',
       'examples',
-      'agent',
       'extensions',
+      'updates',
       'debug',
     ]);
     for (const entry of SETTINGS_TAB_REGISTRY) {
       expect(entry.label.trim().length).toBeGreaterThan(0);
+      expect(entry.description.trim().length).toBeGreaterThan(0);
       expect(typeof entry.render).toBe('function');
     }
+    const groups = getSettingsTabGroups('zh-CN');
+    expect(groups.map((g) => g.id)).toEqual(['general', 'ai', 'cards', 'system']);
+    expect(groups.flatMap((g) => g.tabs.map((t) => t.id))).toEqual(ids);
   });
 });

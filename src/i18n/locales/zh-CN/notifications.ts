@@ -2,6 +2,10 @@ import type { NotificationsLocaleMessages } from '../../types/notifications';
 
 export const zhCNNotifications: NotificationsLocaleMessages = {
   notificationsTab: {
+    subtabsAria: '通知与路由子视图',
+    subtabSystem: '系统通知与总控',
+    subtabRules: '事件与路由规则',
+    subtabRulesDev: '事件与 ACP 路由规则',
     osSectionTitle: '系统桌面通知',
     osSectionTitleDev: '系统桌面通知（OS · HITL & ACP）',
     osSectionInfoTip:

@@ -44,7 +44,7 @@ describe('L2/L3: Real Browser Full App Shell, Widgets & HTML Sandbox Live i18n E
             })()`);
             expect(zhSwitchSnap.lang).toBe('zh-CN');
             expect(zhSwitchSnap.pressedZh).toBe('true');
-            expect(zhSwitchSnap.settingsText).toContain('外观与窗口');
+            expect(zhSwitchSnap.settingsText).toContain('通用与外观');
             expect(zhSwitchSnap.settingsText).toContain('简体中文');
 
             // Close settings and install all built-in widgets via BottomDock

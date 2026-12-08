@@ -64,6 +64,9 @@ export const zhCNUpdater: UpdaterLocaleMessages = {
     devSignatureReleaseFallback: '已配置签名公钥（该发版无更新清单，已回退只读检查）',
 
     settingsSectionTitle: '版本与更新',
+    aboutTagline: '轻量级桌面实时看板与本地 AI 工作台',
+    aboutRuntimeDesktop: '桌面客户端',
+    aboutRuntimePreview: '浏览器预览模式',
     settingsCurrentVersion: (version) => `当前版本 v${version}`,
     settingsStatusUpToDate: '已是最新',
     settingsStatusChecking: '检查中…',

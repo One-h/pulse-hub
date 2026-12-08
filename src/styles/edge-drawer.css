@@ -1,8 +1,14 @@
 /* Directional Edge Global Summon Settings & Edge Drawer Layout */
 .edge-summon-grid {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
+}
+
+@media (max-width: 860px) {
+  .edge-summon-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .edge-slot-card {

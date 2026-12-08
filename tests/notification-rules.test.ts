@@ -486,50 +486,67 @@ describe('L1: Notification Rule Engine Helpers, Presets & UI State Sync', () => 
           routedAt: 35_000,
         },
       ];
+      const commonSettingsProps = {
+        open: true,
+        tab: 'notifications' as const,
+        runtime: null,
+        activeTheme: THEMES.obsidian,
+        desktopSettings: DEFAULT_DESKTOP_SETTINGS,
+        hotkeyRegistered: true,
+        hotkeyError: null,
+        canvases: [{ id: 'default', name: '默认画布', sortOrder: 0 }],
+        agents: [],
+        agentPref: { selectedId: 'claude-code', customCommand: '', customArgs: '' },
+        installedWidgetIds: new Set<string>(),
+        galleryBusyId: null,
+        bundles: [],
+        acpSessions: [acpSession],
+        notificationRules: [rule],
+        notificationSettings: { notificationsMuted: false, autoRoutingPaused: true },
+        busTopics: [],
+        onSelectTab: vi.fn(),
+        onSelectTheme: vi.fn(),
+        onUpdateDesktopSettings: vi.fn().mockResolvedValue(true),
+        onSwitchCanvas: vi.fn(),
+        onCreateCanvas: vi.fn(),
+        onDeleteCanvas: vi.fn(),
+        onToggleWindowVisibility: vi.fn(),
+        onChangeAgentPref: vi.fn(),
+        onDisconnectAgent: vi.fn(),
+        onInstallBuiltinWidget: vi.fn().mockResolvedValue(undefined),
+        onInstallAllBuiltinWidgets: vi.fn().mockResolvedValue(undefined),
+        onRemoveBuiltinWidget: vi.fn().mockResolvedValue(undefined),
+        onWidgetInstalled: vi.fn(),
+        onSimulatePush: vi.fn(),
+        onNotify: vi.fn(),
+        onClose: vi.fn(),
+      };
       const html = renderToStaticMarkup(
         React.createElement(
           I18nProvider,
           { locale: 'zh-CN' },
-          React.createElement(SettingsModal, {
-            open: true,
-            tab: 'notifications',
-            runtime: null,
-            activeTheme: THEMES.obsidian,
-            desktopSettings: DEFAULT_DESKTOP_SETTINGS,
-            hotkeyRegistered: true,
-            hotkeyError: null,
-            canvases: [{ id: 'default', name: '默认画布', sortOrder: 0 }],
-            agents: [],
-            agentPref: { selectedId: 'claude-code', customCommand: '', customArgs: '' },
-            installedWidgetIds: new Set<string>(),
-            galleryBusyId: null,
-            bundles: [],
-            acpSessions: [acpSession],
-            notificationRules: [rule],
-            notificationSettings: { notificationsMuted: false, autoRoutingPaused: true },
-            busTopics: [],
-            onSelectTab: vi.fn(),
-            onSelectTheme: vi.fn(),
-            onUpdateDesktopSettings: vi.fn().mockResolvedValue(true),
-            onSwitchCanvas: vi.fn(),
-            onCreateCanvas: vi.fn(),
-            onDeleteCanvas: vi.fn(),
-            onToggleWindowVisibility: vi.fn(),
-            onChangeAgentPref: vi.fn(),
-            onDisconnectAgent: vi.fn(),
-            onInstallBuiltinWidget: vi.fn().mockResolvedValue(undefined),
-            onInstallAllBuiltinWidgets: vi.fn().mockResolvedValue(undefined),
-            onRemoveBuiltinWidget: vi.fn().mockResolvedValue(undefined),
-            onWidgetInstalled: vi.fn(),
-            onSimulatePush: vi.fn(),
-            onNotify: vi.fn(),
-            onClose: vi.fn(),
-          }),
+          React.createElement(SettingsModal, commonSettingsProps),
         ),
       );
       expect(html).toContain('data-testid="notif-auto-routing-pause-switch"');
-      expect(html).toContain('Ops Triage');
       expect(html).not.toContain('data-testid="notif-routing-history-box"');
+
+      const rulesHtml = renderToStaticMarkup(
+        React.createElement(
+          I18nProvider,
+          { locale: 'zh-CN' },
+          React.createElement(SettingsModal, {
+            ...commonSettingsProps,
+            notificationTopicFilter: {
+              widgetId: 'com.example.tracker',
+              widgetName: 'Incident Tracker',
+              topics: ['ops.incident'],
+            },
+          }),
+        ),
+      );
+      expect(rulesHtml).toContain('Ops Triage');
+      expect(rulesHtml).not.toContain('data-testid="notif-routing-history-box"');
 
       const centerHtml = renderToStaticMarkup(
         React.createElement(

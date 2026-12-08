@@ -1,10 +1,11 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { DesktopSettings, EdgeDirection, EdgeSummonSlot } from '../generated/protocol';
 import { useI18n } from '../i18n';
-import { getSettingsTabs } from './settings/tabRegistry';
-import type { SettingsModalProps, SettingsTabContext } from './settings/types';
+import { useDeveloperMode } from '../theme/developerMode';
+import { getSettingsTabGroups } from './settings/tabRegistry';
+import type { SettingsModalProps, SettingsTab, SettingsTabContext } from './settings/types';
 
-export type { SettingsModalProps, SettingsTab } from './settings/types';
+export type { SettingsModalProps, SettingsTab, SettingsTabGroupId } from './settings/types';
 
 const EMPTY_EDGE_ERRORS: Partial<Record<EdgeDirection, string>> = {};
 
@@ -13,14 +14,30 @@ export const SettingsModal: React.FC<SettingsModalProps> = (props) => {
     open,
     tab,
     edgeErrors = EMPTY_EDGE_ERRORS,
+    developerMode,
     onSelectTab,
     onUpdateDesktopSettings,
     onClose,
   } = props;
   const { resolvedLocale, t } = useI18n();
+  const isDevMode = useDeveloperMode(developerMode);
   const sm = t.settingsModal;
   const [savingDesktop, setSavingDesktop] = useState(false);
   const bodyRef = useRef<HTMLDivElement | null>(null);
+  const tabButtonRefs = useRef<Partial<Record<SettingsTab, HTMLButtonElement | null>>>({});
+
+  const tabGroups = useMemo(
+    () => getSettingsTabGroups(resolvedLocale, isDevMode),
+    [resolvedLocale, isDevMode],
+  );
+  const orderedTabs = useMemo(
+    () => tabGroups.flatMap((group) => group.tabs),
+    [tabGroups],
+  );
+  const flatIndexById = useMemo(
+    () => new Map(orderedTabs.map((entry, index) => [entry.id, index])),
+    [orderedTabs],
+  );
 
   useEffect(() => {
     if (open && bodyRef.current) {
@@ -71,9 +88,31 @@ export const SettingsModal: React.FC<SettingsModalProps> = (props) => {
     applyEdgeSlotPatch,
   };
 
-  const tabRegistry = getSettingsTabs(resolvedLocale);
   const activeDescriptor =
-    tabRegistry.find((entry) => entry.id === tab) ?? tabRegistry[0];
+    orderedTabs.find((entry) => entry.id === tab) ?? orderedTabs[0];
+
+  const handleTabKeyDown = (
+    e: React.KeyboardEvent<HTMLButtonElement>,
+    currentIndex: number,
+  ) => {
+    if (orderedTabs.length === 0) return;
+    let nextIndex: number | null = null;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
+      nextIndex = (currentIndex + 1) % orderedTabs.length;
+    } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
+      nextIndex = (currentIndex - 1 + orderedTabs.length) % orderedTabs.length;
+    } else if (e.key === 'Home') {
+      nextIndex = 0;
+    } else if (e.key === 'End') {
+      nextIndex = orderedTabs.length - 1;
+    }
+    if (nextIndex === null) return;
+    e.preventDefault();
+    const target = orderedTabs[nextIndex];
+    if (!target) return;
+    onSelectTab(target.id);
+    tabButtonRefs.current[target.id]?.focus();
+  };
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -100,32 +139,71 @@ export const SettingsModal: React.FC<SettingsModalProps> = (props) => {
           </button>
         </div>
 
-        <div className="settings-tabs" role="tablist" aria-label={sm.tabsAria}>
-          {tabRegistry.map((entry) => {
-            const badge = entry.getBadge?.(props, resolvedLocale) ?? null;
-            return (
-              <button
-                key={entry.id}
-                type="button"
-                data-testid={`settings-tab-${entry.id}`}
-                role="tab"
-                aria-selected={tab === entry.id}
-                className={`settings-tab-btn ${tab === entry.id ? 'active' : ''}`}
-                onClick={() => onSelectTab(entry.id)}
+        <div className="settings-shell">
+          <div
+            className="settings-tabs"
+            role="tablist"
+            aria-orientation="vertical"
+            aria-label={sm.tabsAria}
+          >
+            {tabGroups.map((group) => (
+              <div
+                key={group.id}
+                className="settings-nav-group"
+                data-testid={`settings-nav-group-${group.id}`}
+                role="presentation"
               >
-                {entry.label}
-                {badge && (
-                  <span className="settings-tab-badge" aria-label={badge.ariaLabel}>
-                    {badge.count}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
+                <div className="settings-nav-group-label" aria-hidden="true">
+                  {group.label}
+                </div>
+                {group.tabs.map((entry) => {
+                  const flatIndex = flatIndexById.get(entry.id) ?? 0;
+                  const isSelected = tab === entry.id;
+                  const badge = entry.getBadge?.(props, resolvedLocale) ?? null;
+                  return (
+                    <button
+                      key={entry.id}
+                      ref={(el) => {
+                        tabButtonRefs.current[entry.id] = el;
+                      }}
+                      type="button"
+                      id={`settings-tab-${entry.id}`}
+                      data-testid={`settings-tab-${entry.id}`}
+                      role="tab"
+                      aria-selected={isSelected}
+                      tabIndex={isSelected ? 0 : -1}
+                      className={`settings-tab-btn ${isSelected ? 'active' : ''}`}
+                      onClick={() => onSelectTab(entry.id)}
+                      onKeyDown={(e) => handleTabKeyDown(e, flatIndex)}
+                    >
+                      <span className="settings-tab-label">{entry.label}</span>
+                      {badge && (
+                        <span className="settings-tab-badge" aria-label={badge.ariaLabel}>
+                          {badge.count}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
 
-        <div ref={bodyRef} className="settings-body" role="tabpanel" aria-label={tab}>
-          {activeDescriptor?.render(ctx)}
+          <div
+            ref={bodyRef}
+            className="settings-body"
+            role="tabpanel"
+            aria-label={tab}
+            aria-labelledby={activeDescriptor ? `settings-tab-${activeDescriptor.id}` : undefined}
+          >
+            {activeDescriptor && (
+              <div className="settings-page-header" data-testid="settings-page-header">
+                <h3 className="settings-page-title">{activeDescriptor.label}</h3>
+                <p className="settings-page-desc">{activeDescriptor.description}</p>
+              </div>
+            )}
+            {activeDescriptor?.render(ctx)}
+          </div>
         </div>
       </div>
     </div>

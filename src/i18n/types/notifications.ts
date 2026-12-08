@@ -1,5 +1,9 @@
 export interface NotificationsLocaleMessages {
   notificationsTab: {
+    subtabsAria: string;
+    subtabSystem: string;
+    subtabRules: string;
+    subtabRulesDev: string;
     osSectionTitle: string;
     osSectionTitleDev: string;
     osSectionInfoTip: string;
