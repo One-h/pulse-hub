@@ -98,6 +98,10 @@ describe('L2/L3: Real Browser CanvasWorker Freeze/Unfreeze & Snapshot E2E (Issue
                 document.querySelector('[data-testid="hud-settings-trigger"]'),
               );
               settingsBtn.click();
+              const debugTab = await waitFor(() =>
+                document.querySelector('[data-testid="settings-tab-debug"]'),
+              );
+              debugTab.click();
               const devToggle = await waitFor(() =>
                 document.querySelector('[data-testid="developer-mode-toggle"]'),
               );

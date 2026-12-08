@@ -24,11 +24,14 @@ import type { NotificationTopicFilter } from './NotificationsTab';
 export type SettingsTab =
   | 'appearance'
   | 'desktop'
+  | 'agent'
   | 'notifications'
   | 'examples'
-  | 'agent'
   | 'extensions'
+  | 'updates'
   | 'debug';
+
+export type SettingsTabGroupId = 'general' | 'ai' | 'cards' | 'system';
 
 export interface SettingsModalProps {
   open: boolean;
@@ -108,12 +111,20 @@ export interface SettingsTabContext extends SettingsModalProps {
 
 export interface SettingsTabDescriptor {
   id: SettingsTab;
+  group: SettingsTabGroupId;
   label: string;
+  description: string;
   getBadge?: (
     props: SettingsModalProps,
     locale?: ResolvedLocale,
   ) => { count: number; ariaLabel: string } | null;
   render: (ctx: SettingsTabContext) => React.ReactNode;
+}
+
+export interface SettingsTabGroupDescriptor {
+  id: SettingsTabGroupId;
+  label: string;
+  tabs: SettingsTabDescriptor[];
 }
 
 export async function copyMcpConfigToClipboard(

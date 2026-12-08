@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import '../../styles/notifications.css';
 import {
   deriveDefaultAcpCardTitle,
@@ -33,6 +33,7 @@ import {
 } from './notifications';
 
 export type { NotificationTopicFilter };
+export type NotificationsSubView = 'system' | 'rules';
 
 export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> = ({
   bundles,
@@ -63,9 +64,18 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
     () => getConditionOperatorOptions(resolvedLocale),
     [resolvedLocale],
   );
+  const [activeSubView, setActiveSubView] = useState<NotificationsSubView>(() =>
+    topicFilter ? 'rules' : 'system',
+  );
   const [editorDraft, setEditorDraft] = useState<RuleEditorDraft | null>(null);
   const [editorError, setEditorError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (topicFilter) {
+      setActiveSubView('rules');
+    }
+  }, [topicFilter]);
 
   const discoveredTopics = useMemo(
     () => collectDiscoveredTopics(busTopics, bundles),
@@ -142,6 +152,7 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
   );
 
   const openNewRuleEditor = (presetTopic?: string, presetWidgetId?: string) => {
+    setActiveSubView('rules');
     const defaultTopic =
       presetTopic ?? topicFilter?.topics[0] ?? discoveredTopics[0]?.topic ?? 'system.pulse';
     const base = createDraftFromRule(null, defaultTopic, resolvedLocale);
@@ -166,6 +177,7 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
   };
 
   const handleEditRule = (rule: NotificationRule) => {
+    setActiveSubView('rules');
     setEditorError(null);
     setEditorDraft(createDraftFromRule(rule, '', resolvedLocale));
   };
@@ -219,92 +231,168 @@ export const NotificationsSettingsTab: React.FC<NotificationsSettingsTabProps> =
   };
 
   return (
-    <div className="settings-stack" data-testid="notifications-settings-tab">
-      <NotificationOverviewCard
-        settings={settings}
-        enabledCount={enabledCount}
-        totalRuleCount={rules.length}
-        unreadCount={unreadCount}
-        isDevMode={isDevMode}
-        osNotificationPermission={osNotificationPermission}
-        topicFilter={topicFilter}
-        filteredWidgetName={filteredWidgetName}
-        onUpdateSettings={onUpdateSettings}
-        onRequestOsPermission={onRequestOsPermission}
-        onSendTestOsNotification={onSendTestOsNotification}
-        onOpenNotificationCenter={onOpenNotificationCenter}
-        onCreateRuleForFilter={openNewRuleEditor}
-        onClearTopicFilter={onClearTopicFilter}
-      />
-
-      <WidgetPresetsSection
-        widgetPresets={widgetPresets}
-        localizedRules={localizedRules}
-        isDevMode={isDevMode}
-        busy={busy}
-        onEnablePreset={handleEnablePreset}
-      />
-
-      <div className="settings-section-box">
-        <div className="setting-row-between">
-          <div className="token-inspector-title">
-            {nt.rulesHeader(visibleRules.length)}
-            {topicFilter ? ` (${localizedRules.length})` : ''}
+    <div
+      className="settings-stack"
+      data-testid="notifications-settings-tab"
+      data-notif-subview={activeSubView}
+    >
+      {onOpenNotificationCenter && (
+        <div className="notif-settings-center-strip" data-testid="notif-settings-center-strip">
+          <div className="notif-settings-center-strip-copy">
+            <strong>{t.notificationCenter.title}</strong>
+            <span>
+              {unreadCount > 0 ? nt.openCenterUnreadDesc(unreadCount) : nt.openCenterDesc}
+            </span>
           </div>
-          <div className="btn-row">
-            <button
-              type="button"
-              className="ghost-btn"
-              onClick={() => void onRefreshData()}
-              title={isDevMode ? nt.refreshTopicsTitleDev : nt.refreshTopicsTitle}
-            >
-              {isDevMode ? nt.refreshTopicsBtnDev : nt.refreshTopicsBtn}
-            </button>
-            <button
-              type="button"
-              className="primary-btn"
-              onClick={() => openNewRuleEditor()}
-              data-testid="notif-new-rule-btn"
-            >
-              {nt.newRuleBtn}
-            </button>
-          </div>
+          <button
+            type="button"
+            className="ghost-btn"
+            data-testid="notif-open-center-btn"
+            onClick={onOpenNotificationCenter}
+          >
+            {nt.openCenterBtn}
+          </button>
         </div>
+      )}
 
-        {editorDraft && (
-          <RuleEditorSection
-            draft={editorDraft}
-            editorError={editorError}
-            busy={busy}
-            isDevMode={isDevMode}
-            discoveredTopics={discoveredTopics}
-            operatorOptions={operatorOptions}
-            bundles={bundles}
-            activeAcpSessions={activeAcpSessions}
-            acpSessionLabelById={acpSessionLabelById}
-            onUpdateDraft={handleUpdateDraft}
-            onSubmit={handleSubmitEditor}
-            onTestDraft={handleTestDraft}
-            onClose={handleCloseEditor}
-          />
-        )}
-
-        <RuleListSection
-          visibleRules={visibleRules}
-          settings={settings}
-          topicFilter={topicFilter}
-          filteredWidgetName={filteredWidgetName}
-          widgetNameById={widgetNameById}
-          acpSessionLabelById={acpSessionLabelById}
-          isDevMode={isDevMode}
-          busy={busy}
-          onToggleRule={onToggleRule}
-          onTestFireRule={onTestFireRule}
-          onEditRule={handleEditRule}
-          onDeleteRule={onDeleteRule}
-          onNotify={onNotify}
-        />
+      <div
+        className="notif-subtabs"
+        role="tablist"
+        aria-label={nt.subtabsAria}
+        data-testid="notif-subtabs"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSubView === 'system'}
+          data-testid="notif-subtab-system"
+          className={`notif-subtab-btn ${activeSubView === 'system' ? 'active' : ''}`}
+          onClick={() => setActiveSubView('system')}
+        >
+          <span>{nt.subtabSystem}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSubView === 'rules'}
+          data-testid="notif-subtab-rules"
+          className={`notif-subtab-btn ${activeSubView === 'rules' ? 'active' : ''}`}
+          onClick={() => setActiveSubView('rules')}
+        >
+          <span>{isDevMode ? nt.subtabRulesDev : nt.subtabRules}</span>
+          <span className="notif-subtab-count">{visibleRules.length}</span>
+        </button>
       </div>
+
+      {activeSubView === 'system' ? (
+        <NotificationOverviewCard
+          settings={settings}
+          enabledCount={enabledCount}
+          totalRuleCount={rules.length}
+          isDevMode={isDevMode}
+          osNotificationPermission={osNotificationPermission}
+          onUpdateSettings={onUpdateSettings}
+          onRequestOsPermission={onRequestOsPermission}
+          onSendTestOsNotification={onSendTestOsNotification}
+        />
+      ) : (
+        <>
+          {topicFilter && (
+            <div className="notif-filter-banner" data-testid="notif-topic-filter-banner">
+              <div>
+                <strong>{nt.widgetFilterTitle(filteredWidgetName)}</strong>
+                <div className="modal-subtitle">
+                  {nt.subscribedTopicsPrefix}
+                  {topicFilter.topics.length > 0
+                    ? topicFilter.topics.join(', ')
+                    : nt.noDeclaredTopics}
+                </div>
+              </div>
+              <div className="btn-row">
+                <button
+                  type="button"
+                  className="primary-btn"
+                  onClick={() => openNewRuleEditor(topicFilter.topics[0], topicFilter.widgetId)}
+                >
+                  {nt.createForWidgetBtn}
+                </button>
+                <button type="button" className="ghost-btn" onClick={onClearTopicFilter}>
+                  {nt.showAllRulesBtn}
+                </button>
+              </div>
+            </div>
+          )}
+
+          <WidgetPresetsSection
+            widgetPresets={widgetPresets}
+            localizedRules={localizedRules}
+            isDevMode={isDevMode}
+            busy={busy}
+            onEnablePreset={handleEnablePreset}
+          />
+
+          <div className="settings-section-box" data-testid="notif-rules-section">
+            <div className="setting-row-between">
+              <div className="token-inspector-title">
+                {nt.rulesHeader(visibleRules.length)}
+                {topicFilter ? ` (${localizedRules.length})` : ''}
+              </div>
+              <div className="btn-row">
+                <button
+                  type="button"
+                  className="ghost-btn"
+                  onClick={() => void onRefreshData()}
+                  title={isDevMode ? nt.refreshTopicsTitleDev : nt.refreshTopicsTitle}
+                >
+                  {isDevMode ? nt.refreshTopicsBtnDev : nt.refreshTopicsBtn}
+                </button>
+                <button
+                  type="button"
+                  className="primary-btn"
+                  onClick={() => openNewRuleEditor()}
+                  data-testid="notif-new-rule-btn"
+                >
+                  {nt.newRuleBtn}
+                </button>
+              </div>
+            </div>
+
+            {editorDraft && (
+              <RuleEditorSection
+                draft={editorDraft}
+                editorError={editorError}
+                busy={busy}
+                isDevMode={isDevMode}
+                discoveredTopics={discoveredTopics}
+                operatorOptions={operatorOptions}
+                bundles={bundles}
+                activeAcpSessions={activeAcpSessions}
+                acpSessionLabelById={acpSessionLabelById}
+                onUpdateDraft={handleUpdateDraft}
+                onSubmit={handleSubmitEditor}
+                onTestDraft={handleTestDraft}
+                onClose={handleCloseEditor}
+              />
+            )}
+
+            <RuleListSection
+              visibleRules={visibleRules}
+              settings={settings}
+              topicFilter={topicFilter}
+              filteredWidgetName={filteredWidgetName}
+              widgetNameById={widgetNameById}
+              acpSessionLabelById={acpSessionLabelById}
+              isDevMode={isDevMode}
+              busy={busy}
+              onToggleRule={onToggleRule}
+              onTestFireRule={onTestFireRule}
+              onEditRule={handleEditRule}
+              onDeleteRule={onDeleteRule}
+              onNotify={onNotify}
+            />
+          </div>
+        </>
+      )}
     </div>
   );
 };

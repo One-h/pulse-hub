@@ -58,6 +58,9 @@ export interface UpdaterLocaleMessages {
     devSignatureReleaseFallback: string;
 
     settingsSectionTitle: string;
+    aboutTagline: string;
+    aboutRuntimeDesktop: string;
+    aboutRuntimePreview: string;
     settingsCurrentVersion: (version: string) => string;
     settingsStatusUpToDate: string;
     settingsStatusChecking: string;

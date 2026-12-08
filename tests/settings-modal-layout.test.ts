@@ -10,10 +10,11 @@ import { THEMES } from '../src/theme/tokens';
 const ALL_TABS: SettingsTab[] = [
   'appearance',
   'desktop',
+  'agent',
   'notifications',
   'examples',
-  'agent',
   'extensions',
+  'updates',
   'debug',
 ];
 
@@ -52,34 +53,39 @@ function renderSettingsTab(tab: SettingsTab): string {
   );
 }
 
-describe('L1: SettingsModal Fixed Height & Internal Scroll Contract', () => {
-  it('renders a consistent modal shell, tablist, and scrollable tabpanel across all 7 tabs', () => {
+describe('L1: SettingsModal Wide Split-Pane & Internal Scroll Contract', () => {
+  it('renders a consistent modal shell, vertical grouped tablist, page header, and scrollable tabpanel across all 8 tabs', () => {
     for (const tab of ALL_TABS) {
       const html = renderSettingsTab(tab);
       expect(html).toContain('class="modal-card modal-card-settings"');
       expect(html).toContain('role="dialog"');
-      expect(html).toContain('role="tablist"');
+      expect(html).toContain('role="tablist" aria-orientation="vertical"');
       expect(html).toContain(`role="tabpanel" aria-label="${tab}"`);
+      expect(html).toContain('data-testid="settings-page-header"');
       expect(html).toContain('class="settings-body"');
       expect(html).toContain('class="settings-stack"');
 
-      const selectedMatches = html.match(/aria-selected="true"/g) ?? [];
-      expect(selectedMatches).toHaveLength(1);
+      const selectedPrimaryTabs =
+        html.match(/data-testid="settings-tab-[a-z]+" role="tab" aria-selected="true"/g) ?? [];
+      expect(selectedPrimaryTabs).toHaveLength(1);
     }
   });
 
-  it('locks modal height, pins header/tabs, keeps tab buttons single-line, and configures internal body scroll in CSS', () => {
+  it('locks wide responsive modal dimensions, pins header/sidebar, keeps nav labels single-line, and configures internal body scroll in CSS', () => {
     const css = fs.readFileSync(path.join(process.cwd(), 'src/styles/settings.css'), 'utf8');
 
     const modalCardBlock = css.match(/\.modal-card-settings\s*\{[^}]*\}/)?.[0] ?? '';
-    expect(modalCardBlock).toMatch(/height:\s*min\(600px,\s*82vh\)/);
-    expect(modalCardBlock).toMatch(/max-height:\s*82vh/);
+    expect(modalCardBlock).toMatch(/width:\s*min\(1040px,\s*90vw\)/);
+    expect(modalCardBlock).toMatch(/height:\s*min\(760px,\s*86vh\)/);
+    expect(modalCardBlock).toMatch(/max-height:\s*86vh/);
 
-    const headerPinnedBlock = css.match(/\.modal-card-settings\s+\.drawer-header\s*\{[^}]*\}/)?.[0] ?? '';
+    const headerPinnedBlock =
+      css.match(/\.modal-card-settings\s+\.drawer-header\s*\{[^}]*\}/)?.[0] ?? '';
     expect(headerPinnedBlock).toMatch(/flex-shrink:\s*0/);
 
     const tabsBlock = css.match(/\.settings-tabs\s*\{[^}]*\}/)?.[0] ?? '';
     expect(tabsBlock).toMatch(/flex-shrink:\s*0/);
+    expect(tabsBlock).toMatch(/overflow-y:\s*auto/);
 
     const tabBtnBlock = css.match(/\.settings-tab-btn\s*\{[^}]*\}/)?.[0] ?? '';
     expect(tabBtnBlock).toMatch(/white-space:\s*nowrap/);

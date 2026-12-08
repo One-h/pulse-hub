@@ -111,10 +111,10 @@ describe('L2: Browser In-App Updater Pill, Modal, Progress, ACP Guard & Settings
             await delay(150);
             const pillHiddenAfterSkip = !document.querySelector('[data-testid="hud-update-pill"]');
 
-            // 6. Open Settings -> Desktop tab -> verify Version & Updates block, toggle & clear skip
+            // 6. Open Settings -> Updates tab -> verify Version & Updates block, toggle & clear skip
             document.querySelector('[data-testid="hud-settings-trigger"]')?.click();
             await delay(150);
-            document.querySelector('[data-testid="settings-tab-desktop"]')?.click();
+            document.querySelector('[data-testid="settings-tab-updates"]')?.click();
             await delay(150);
 
             const settingsVersionEl = document.querySelector('[data-testid="settings-updater-current-version"]');

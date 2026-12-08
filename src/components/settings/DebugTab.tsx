@@ -1,4 +1,5 @@
 import React from 'react';
+import { globalHtmlSandboxPool } from '../../canvas-runtime/HtmlSandboxPool';
 import { useI18n } from '../../i18n';
 import { useDeveloperMode } from '../../theme/developerMode';
 import { CollapsibleDetails, InfoTip } from '../ui/InfoTip';
@@ -6,7 +7,11 @@ import { copyMcpConfigToClipboard, type SettingsTabContext } from './types';
 
 export const DebugTab: React.FC<SettingsTabContext> = ({
   runtime,
+  activeTheme,
+  desktopSettings,
   developerMode,
+  savingDesktop,
+  applyDesktopPatch,
   onToggleDeveloperMode,
   onSimulatePush,
   onNotify,
@@ -23,7 +28,87 @@ export const DebugTab: React.FC<SettingsTabContext> = ({
   };
 
   return (
-    <div className="settings-stack">
+    <div className="settings-stack" data-testid="settings-debug-tab">
+      <div className="settings-section-box" data-testid="debug-developer-section">
+        <div className="token-inspector-title">{db.devSectionTitle}</div>
+
+        <label className="setting-toggle-row">
+          <div className="setting-toggle-copy">
+            <div className="setting-toggle-title">
+              {ap.developerModeTitle}
+              <InfoTip text={ap.developerModeTooltip} />
+              {isDevMode && <span className="theme-active-pill">{ap.developerModePill}</span>}
+            </div>
+            <div className="setting-toggle-desc">{ap.developerModeDesc}</div>
+          </div>
+          <input
+            type="checkbox"
+            className="setting-switch"
+            data-testid="developer-mode-toggle"
+            aria-label={ap.developerModeTitle}
+            checked={isDevMode}
+            onChange={(e) => onToggleDeveloperMode?.(e.target.checked)}
+          />
+        </label>
+
+        {isDevMode && (
+          <div className="setting-toggle-row" data-testid="dev-sandbox-pool-setting">
+            <div className="setting-toggle-copy">
+              <div className="setting-toggle-title">
+                {ap.htmlSandboxLimitTitle}
+                <span className="theme-active-pill">
+                  {ap.htmlSandboxActiveCount(
+                    globalHtmlSandboxPool.activeCount(),
+                    desktopSettings.maxActiveHtmlSandboxes,
+                  )}
+                </span>
+              </div>
+              <div className="setting-toggle-desc">{ap.htmlSandboxLimitDesc}</div>
+            </div>
+            <div className="preset-row preset-row-nowrap">
+              {[2, 4, 6, 8].map((limit) => (
+                <button
+                  key={limit}
+                  type="button"
+                  className={`chip-btn ${
+                    desktopSettings.maxActiveHtmlSandboxes === limit ? 'chip-btn-active' : ''
+                  }`}
+                  disabled={savingDesktop}
+                  onClick={() => void applyDesktopPatch({ maxActiveHtmlSandboxes: limit })}
+                >
+                  {limit}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {isDevMode && (
+          <div className="token-inspector" data-testid="dev-token-inspector">
+            <div className="token-inspector-title">
+              {ap.tokensInspectorTitle(activeTheme.name)} · {ap.tokensInspectorSuffix}
+            </div>
+            <div className="token-chip-grid">
+              <span>
+                --ph-accent: <code>{activeTheme.colors.accent}</code>
+              </span>
+              <span>
+                --ph-surface: <code>{activeTheme.colors.surface}</code>
+              </span>
+              <span>
+                --ph-space-md: <code>{activeTheme.spacing.md}px</code>
+              </span>
+              <span>
+                --ph-radius-md: <code>{activeTheme.radii.md}px</code>
+              </span>
+              <span>
+                --ph-font-mono: <code>{activeTheme.typography.fontMono.split(',')[0]}</code>
+              </span>
+            </div>
+          </div>
+        )}
+      </div>
+
       <div className="settings-section-box">
         <div className="setting-row-between">
           <div className="token-inspector-title">{db.sectionTitle}</div>
@@ -36,23 +121,6 @@ export const DebugTab: React.FC<SettingsTabContext> = ({
           <span>{runtime ? db.statusDescConnected : db.statusDescPreview}</span>
           <InfoTip text={db.statusTip} />
         </p>
-
-        <label className="setting-toggle-row">
-          <div className="setting-toggle-copy">
-            <div className="setting-toggle-title">
-              {ap.developerModeTitle}
-              {isDevMode && <span className="theme-active-pill">{ap.developerModePill}</span>}
-            </div>
-            <div className="setting-toggle-desc">{ap.developerModeDesc}</div>
-          </div>
-          <input
-            type="checkbox"
-            className="setting-switch"
-            aria-label={db.developerModeToggleAria}
-            checked={isDevMode}
-            onChange={(e) => onToggleDeveloperMode?.(e.target.checked)}
-          />
-        </label>
 
         {runtime && (
           <CollapsibleDetails summary={db.endpointsDetailsSummary} defaultOpen={isDevMode}>
@@ -72,37 +140,37 @@ export const DebugTab: React.FC<SettingsTabContext> = ({
             </div>
           </CollapsibleDetails>
         )}
-      </div>
 
-      <div className="btn-row">
-        <button
-          type="button"
-          data-testid="debug-simulate-push-btn"
-          className="primary-btn"
-          onClick={onSimulatePush}
-        >
-          {db.sendTestPushBtn}
-        </button>
-        {isDevMode && (
-          <>
-            <button
-              type="button"
-              className="ghost-btn"
-              onClick={() => void copyPushUrl()}
-              disabled={!runtime}
-            >
-              {db.copyPushUrlBtn}
-            </button>
-            <button
-              type="button"
-              className="ghost-btn"
-              onClick={() => void copyMcpConfigToClipboard(runtime, onNotify)}
-              disabled={!runtime}
-            >
-              {db.copyMcpBtn}
-            </button>
-          </>
-        )}
+        <div className="btn-row">
+          <button
+            type="button"
+            data-testid="debug-simulate-push-btn"
+            className="primary-btn"
+            onClick={onSimulatePush}
+          >
+            {db.sendTestPushBtn}
+          </button>
+          {isDevMode && (
+            <>
+              <button
+                type="button"
+                className="ghost-btn"
+                onClick={() => void copyPushUrl()}
+                disabled={!runtime}
+              >
+                {db.copyPushUrlBtn}
+              </button>
+              <button
+                type="button"
+                className="ghost-btn"
+                onClick={() => void copyMcpConfigToClipboard(runtime, onNotify)}
+                disabled={!runtime}
+              >
+                {db.copyMcpBtn}
+              </button>
+            </>
+          )}
+        </div>
       </div>
     </div>
   );

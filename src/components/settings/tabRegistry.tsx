@@ -17,28 +17,54 @@ import { DebugTab } from './DebugTab';
 import { DesktopTab } from './DesktopTab';
 import { ExtensionsTab } from './ExtensionsTab';
 import { NotificationsSettingsTab } from './NotificationsTab';
-import type { SettingsTab, SettingsTabDescriptor } from './types';
+import { UpdatesTab } from './UpdatesTab';
+import type {
+  SettingsTab,
+  SettingsTabDescriptor,
+  SettingsTabGroupDescriptor,
+  SettingsTabGroupId,
+} from './types';
 
 const EMPTY_BUNDLES: WidgetBundleDto[] = [];
 const EMPTY_ACP_SESSIONS: AcpSessionCardRecord[] = [];
 const EMPTY_RULES: NotificationRule[] = [];
 const EMPTY_TOPICS: TopicSummary[] = [];
 
-/** Declarative settings tab registry mapping tab IDs to dedicated tab views. */
+export const SETTINGS_TAB_GROUP_ORDER: readonly SettingsTabGroupId[] = [
+  'general',
+  'ai',
+  'cards',
+  'system',
+];
+
+/** Declarative settings tab registry mapping 8 tab IDs across 4 groups to dedicated views. */
 export const SETTINGS_TAB_REGISTRY: readonly SettingsTabDescriptor[] = [
   {
     id: 'appearance',
-    label: '外观与窗口',
+    group: 'general',
+    label: '通用与外观',
+    description: '界面语言、主题配色与画布动态效果。',
     render: (ctx) => <AppearanceTab {...ctx} />,
   },
   {
     id: 'desktop',
-    label: '托盘与快捷键',
+    group: 'general',
+    label: '窗口与快捷键',
+    description: '悬浮窗口、托盘行为、全局快捷键与贴边呼出。',
     render: (ctx) => <DesktopTab {...ctx} />,
   },
   {
+    id: 'agent',
+    group: 'ai',
+    label: 'AI 助手',
+    description: '选择本地 AI 助手，配置默认目录与会话权限。',
+    render: (ctx) => <AgentTab {...ctx} />,
+  },
+  {
     id: 'notifications',
-    label: '通知规则',
+    group: 'ai',
+    label: '通知与事件路由',
+    description: '管理系统桌面通知、静音时段与事件自动路由规则。',
     render: (ctx) => (
       <NotificationsSettingsTab
         bundles={ctx.bundles ?? EMPTY_BUNDLES}
@@ -50,7 +76,9 @@ export const SETTINGS_TAB_REGISTRY: readonly SettingsTabDescriptor[] = [
         osNotificationPermission={ctx.osNotificationPermission ?? null}
         topicFilter={ctx.notificationTopicFilter ?? null}
         onClearTopicFilter={() => ctx.onClearNotificationTopicFilter?.()}
-        onSaveRule={async (rule) => (ctx.onSaveNotificationRule ? ctx.onSaveNotificationRule(rule) : null)}
+        onSaveRule={async (rule) =>
+          ctx.onSaveNotificationRule ? ctx.onSaveNotificationRule(rule) : null
+        }
         onToggleRule={async (id, enabled) => {
           await ctx.onToggleNotificationRule?.(id, enabled);
         }}
@@ -88,7 +116,9 @@ export const SETTINGS_TAB_REGISTRY: readonly SettingsTabDescriptor[] = [
   },
   {
     id: 'examples',
-    label: '示例卡片',
+    group: 'cards',
+    label: '示例卡片库',
+    description: '浏览并一键添加内置实用卡片到当前画布。',
     render: (ctx) => (
       <WidgetGallery
         installedIds={ctx.installedWidgetIds}
@@ -101,36 +131,78 @@ export const SETTINGS_TAB_REGISTRY: readonly SettingsTabDescriptor[] = [
     ),
   },
   {
-    id: 'agent',
-    label: 'AI 助手',
-    render: (ctx) => <AgentTab {...ctx} />,
-  },
-  {
     id: 'extensions',
+    group: 'cards',
     label: '插件与密钥',
+    description: '导入本地卡片包并安全保管 API 令牌。',
     render: (ctx) => <ExtensionsTab {...ctx} />,
   },
   {
+    id: 'updates',
+    group: 'system',
+    label: '关于与更新',
+    description: '查看应用版本、检查更新并管理升级提示。',
+    render: (ctx) => <UpdatesTab {...ctx} />,
+  },
+  {
     id: 'debug',
-    label: '本地服务',
+    group: 'system',
+    label: '开发者与本地服务',
+    description: '开发者模式、高级检查器与本机服务连接状态。',
     render: (ctx) => <DebugTab {...ctx} />,
   },
 ];
 
-const TAB_DICTIONARY_KEY: Record<SettingsTab, keyof LocaleDictionary['settingsModal']['tabs']> = {
+const TAB_LABEL_KEY: Record<
+  SettingsTab,
+  keyof Omit<LocaleDictionary['settingsModal']['tabs'], 'agentDev'>
+> = {
   appearance: 'appearance',
   desktop: 'desktop',
+  agent: 'agent',
   notifications: 'notifications',
   examples: 'gallery',
-  agent: 'agent',
   extensions: 'extensions',
+  updates: 'updates',
   debug: 'debug',
 };
 
-export function getSettingsTabs(locale?: ResolvedLocale): SettingsTabDescriptor[] {
-  const tabs = getDictionary(locale).settingsModal.tabs;
+const TAB_DESC_KEY: Record<SettingsTab, keyof LocaleDictionary['settingsModal']['tabDescriptions']> =
+  {
+    appearance: 'appearance',
+    desktop: 'desktop',
+    agent: 'agent',
+    notifications: 'notifications',
+    examples: 'gallery',
+    extensions: 'extensions',
+    updates: 'updates',
+    debug: 'debug',
+  };
+
+export function getSettingsTabs(
+  locale?: ResolvedLocale,
+  developerMode = false,
+): SettingsTabDescriptor[] {
+  const sm = getDictionary(locale).settingsModal;
   return SETTINGS_TAB_REGISTRY.map((entry) => ({
     ...entry,
-    label: tabs[TAB_DICTIONARY_KEY[entry.id]],
+    label:
+      entry.id === 'agent' && developerMode
+        ? sm.tabs.agentDev
+        : sm.tabs[TAB_LABEL_KEY[entry.id]],
+    description: sm.tabDescriptions[TAB_DESC_KEY[entry.id]],
+  }));
+}
+
+export function getSettingsTabGroups(
+  locale?: ResolvedLocale,
+  developerMode = false,
+): SettingsTabGroupDescriptor[] {
+  const sm = getDictionary(locale).settingsModal;
+  const tabs = getSettingsTabs(locale, developerMode);
+  return SETTINGS_TAB_GROUP_ORDER.map((groupId) => ({
+    id: groupId,
+    label: sm.groups[groupId],
+    tabs: tabs.filter((entry) => entry.group === groupId),
   }));
 }

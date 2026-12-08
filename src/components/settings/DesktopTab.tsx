@@ -5,7 +5,6 @@ import {
   type ActiveHotkeyRecordingTarget,
 } from '../../hooks/useHotkeyRecorder';
 import { resolveCanvasDisplayName, useI18n } from '../../i18n';
-import '../../styles/app-update.css';
 import '../../styles/hotkey-recorder.css';
 import {
   EDGE_DIRECTIONS,
@@ -29,10 +28,6 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
   edgeErrors = {},
   activeEdge = null,
   developerMode,
-  appUpdateState,
-  onCheckAppUpdate,
-  onOpenAppUpdateModal,
-  onClearSkippedUpdateVersion,
   canvases,
   savingDesktop,
   applyDesktopPatch,
@@ -45,6 +40,7 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
 }) => {
   const { resolvedLocale, t } = useI18n();
   const dt = t.desktopTab;
+  const ap = t.appearanceTab;
   const hotkeyPresets = getHotkeyPresets(resolvedLocale);
   const isDevMode = useDeveloperMode(developerMode);
   const [hotkeyDraft, setHotkeyDraft] = useState(desktopSettings.globalHotkey);
@@ -100,7 +96,67 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
   }, [desktopSettings.edgeSummon]);
 
   return (
-    <div className="settings-stack">
+    <div className="settings-stack" data-testid="settings-desktop-tab">
+      <div className="settings-section-box" data-testid="desktop-window-behavior-section">
+        <div className="token-inspector-title">{dt.windowSectionTitle}</div>
+
+        <label className="setting-toggle-row">
+          <div className="setting-toggle-copy">
+            <div className="setting-toggle-title">
+              {ap.alwaysOnTopTitle}
+              {desktopSettings.alwaysOnTop && (
+                <span className="theme-active-pill">{ap.alwaysOnTopPill}</span>
+              )}
+            </div>
+            <div className="setting-toggle-desc">{ap.alwaysOnTopDesc}</div>
+          </div>
+          <input
+            type="checkbox"
+            className="setting-switch"
+            data-testid="desktop-always-on-top-toggle"
+            checked={desktopSettings.alwaysOnTop}
+            disabled={savingDesktop}
+            onChange={(e) => void applyDesktopPatch({ alwaysOnTop: e.target.checked })}
+          />
+        </label>
+
+        <label className="setting-toggle-row">
+          <div className="setting-toggle-copy">
+            <div className="setting-toggle-title">
+              {ap.framelessGlassTitle}
+              <InfoTip text={ap.framelessGlassTip} />
+              {desktopSettings.framelessGlass && (
+                <span className="theme-active-pill">{ap.framelessGlassPill}</span>
+              )}
+            </div>
+            <div className="setting-toggle-desc">{ap.framelessGlassDesc}</div>
+          </div>
+          <input
+            type="checkbox"
+            className="setting-switch"
+            data-testid="desktop-frameless-glass-toggle"
+            checked={desktopSettings.framelessGlass}
+            disabled={savingDesktop}
+            onChange={(e) => void applyDesktopPatch({ framelessGlass: e.target.checked })}
+          />
+        </label>
+
+        <label className="setting-toggle-row">
+          <div className="setting-toggle-copy">
+            <div className="setting-toggle-title">{ap.closeToTrayTitle}</div>
+            <div className="setting-toggle-desc">{ap.closeToTrayDesc}</div>
+          </div>
+          <input
+            type="checkbox"
+            className="setting-switch"
+            data-testid="desktop-close-to-tray-toggle"
+            checked={desktopSettings.closeToTray}
+            disabled={savingDesktop}
+            onChange={(e) => void applyDesktopPatch({ closeToTray: e.target.checked })}
+          />
+        </label>
+      </div>
+
       <div className="settings-section-box">
         <div className="setting-row-between">
           <div className="token-inspector-title">{dt.globalHotkeyTitle}</div>
@@ -546,141 +602,6 @@ export const DesktopTab: React.FC<SettingsTabContext> = ({
           </button>
         </form>
       </div>
-
-      {appUpdateState && (
-        <div className="settings-section-box" data-testid="settings-updater-section">
-          <div className="settings-updater-header">
-            <div className="settings-updater-version-row">
-              <div className="token-inspector-title" style={{ marginBottom: 0 }}>
-                {t.updater.settingsSectionTitle}
-              </div>
-              <span
-                className="app-update-version-chip"
-                data-testid="settings-updater-current-version"
-              >
-                {t.updater.settingsCurrentVersion(appUpdateState.currentVersion)}
-              </span>
-              <span
-                className={`hotkey-status-pill ${
-                  appUpdateState.status === 'ready_to_restart' ||
-                  appUpdateState.status === 'up_to_date'
-                    ? 'ok'
-                    : appUpdateState.status === 'error'
-                      ? 'warn'
-                      : 'muted'
-                }`}
-                data-testid="settings-updater-status-pill"
-              >
-                {(() => {
-                  switch (appUpdateState.status) {
-                    case 'checking':
-                      return t.updater.settingsStatusChecking;
-                    case 'available':
-                      return t.updater.settingsStatusAvailable(
-                        appUpdateState.availableRelease?.version ?? '',
-                      );
-                    case 'downloading':
-                      return t.updater.settingsStatusDownloading(
-                        appUpdateState.progress?.percent ?? null,
-                      );
-                    case 'ready_to_restart':
-                      return t.updater.settingsStatusReady;
-                    case 'up_to_date':
-                      return t.updater.settingsStatusUpToDate;
-                    case 'error':
-                      return t.updater.settingsStatusError;
-                    default:
-                      return runtime
-                        ? t.updater.settingsStatusUpToDate
-                        : t.updater.settingsStatusPreview;
-                  }
-                })()}
-              </span>
-            </div>
-
-            <button
-              type="button"
-              className="ghost-btn"
-              data-testid="settings-check-update-btn"
-              disabled={appUpdateState.status === 'checking'}
-              onClick={() => {
-                if (
-                  (appUpdateState.status === 'available' ||
-                    appUpdateState.status === 'downloading' ||
-                    appUpdateState.status === 'ready_to_restart') &&
-                  onOpenAppUpdateModal
-                ) {
-                  onOpenAppUpdateModal();
-                } else {
-                  void onCheckAppUpdate?.();
-                }
-              }}
-            >
-              {appUpdateState.status === 'available' ||
-              appUpdateState.status === 'downloading' ||
-              appUpdateState.status === 'ready_to_restart'
-                ? t.updater.settingsViewUpdateBtn
-                : t.updater.settingsCheckBtn}
-            </button>
-          </div>
-
-          <label className="setting-toggle-row">
-            <div className="setting-toggle-copy">
-              <div className="setting-toggle-title">{t.updater.settingsStartupToggleTitle}</div>
-              <div className="setting-toggle-desc">{t.updater.settingsStartupToggleDesc}</div>
-            </div>
-            <input
-              type="checkbox"
-              className="setting-switch"
-              data-testid="settings-check-updates-toggle"
-              aria-label={t.updater.settingsStartupToggleTitle}
-              checked={desktopSettings.checkUpdatesOnStartup}
-              disabled={savingDesktop}
-              onChange={(e) =>
-                void applyDesktopPatch({ checkUpdatesOnStartup: e.target.checked })
-              }
-            />
-          </label>
-
-          {desktopSettings.skippedUpdateVersion && (
-            <div className="settings-updater-skipped-row" data-testid="settings-updater-skipped-row">
-              <span>{t.updater.settingsSkippedNote(desktopSettings.skippedUpdateVersion)}</span>
-              {onClearSkippedUpdateVersion && (
-                <button
-                  type="button"
-                  className="ghost-btn"
-                  data-testid="settings-clear-skipped-update-btn"
-                  onClick={() => void onClearSkippedUpdateVersion()}
-                >
-                  {t.updater.settingsClearSkipBtn}
-                </button>
-              )}
-            </div>
-          )}
-
-          {!runtime && (
-            <p className="modal-hint" data-testid="settings-updater-preview-hint">
-              {t.updater.settingsPreviewHint}
-            </p>
-          )}
-
-          {isDevMode && (
-            <div className="app-update-dev-meta" data-testid="settings-updater-dev-meta">
-              <div>
-                {t.updater.devEndpointLabel}: <code>{appUpdateState.endpoint}</code>
-              </div>
-              <div>
-                {t.updater.devSignatureStatusLabel}:{' '}
-                <code>
-                  {appUpdateState.updaterConfigured
-                    ? t.updater.devSignatureConfigured
-                    : t.updater.devSignatureFallback}
-                </code>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
     </div>
   );
 };

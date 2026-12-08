@@ -6,13 +6,31 @@ export interface SettingsLocaleMessages {
     closeAria: string;
     tabsAria: string;
     unreadBadgeAria: (count: number) => string;
+    groups: {
+      general: string;
+      ai: string;
+      cards: string;
+      system: string;
+    };
     tabs: {
+      appearance: string;
+      desktop: string;
+      notifications: string;
+      agent: string;
+      agentDev: string;
+      gallery: string;
+      extensions: string;
+      updates: string;
+      debug: string;
+    };
+    tabDescriptions: {
       appearance: string;
       desktop: string;
       notifications: string;
       agent: string;
       gallery: string;
       extensions: string;
+      updates: string;
       debug: string;
     };
   };
@@ -25,6 +43,7 @@ export interface SettingsLocaleMessages {
     localeOptionZhCn: string;
     localeOptionEnUs: string;
     floatingSectionTitle: string;
+    visualsSectionTitle: string;
     alwaysOnTopTitle: string;
     alwaysOnTopPill: string;
     alwaysOnTopDesc: string;
@@ -53,6 +72,7 @@ export interface SettingsLocaleMessages {
     tokensInspectorSuffix: string;
   };
   desktopTab: {
+    windowSectionTitle: string;
     globalHotkeyTitle: string;
     statusDisabled: string;
     statusRegistered: (display: string) => string;
@@ -159,6 +179,7 @@ export interface SettingsLocaleMessages {
     secretDeletedToast: (key: string) => string;
   };
   debugTab: {
+    devSectionTitle: string;
     sectionTitle: string;
     statusConnected: string;
     statusPreview: string;

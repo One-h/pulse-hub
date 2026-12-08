@@ -79,7 +79,12 @@ describe('L2/L3: Real Browser Notification Rule CRUD, Test-Fire, Card Highlight 
             })()`);
             await new Promise((r) => setTimeout(r, 250));
 
-            // 4. Toggle global mute on in Settings, then jump to Notification Center to verify history & clear
+            // 4. Switch to System Alerts & Controls sub-view, toggle global mute on, then jump to Notification Center
+            await page.evalJson(`(() => {
+              document.querySelector('[data-testid="notif-subtab-system"]')?.click();
+              return true;
+            })()`);
+            await new Promise((r) => setTimeout(r, 100));
             await page.evalJson(`(() => {
               document.querySelector('[data-testid="notif-global-mute-switch"]')?.click();
               return true;
@@ -180,15 +185,18 @@ describe('L2/L3: Real Browser Notification Rule CRUD, Test-Fire, Card Highlight 
             })()`);
             expect(sessionId).toBeTruthy();
 
-            // 2. Open Settings -> Notification Rules and create a routeToAcpSession + dedupKey rule
+            // 2. Open Settings -> Notification Rules -> Rules sub-view and create a routeToAcpSession + dedupKey rule
             await page.evalJson(`(() => {
               document.querySelector('[data-testid="hud-settings-trigger"]')?.click();
               return new Promise((resolve) => {
                 setTimeout(() => {
                   document.querySelector('[data-testid="settings-tab-notifications"]')?.click();
                   setTimeout(() => {
-                    document.querySelector('[data-testid="notif-new-rule-btn"]')?.click();
-                    resolve(true);
+                    document.querySelector('[data-testid="notif-subtab-rules"]')?.click();
+                    setTimeout(() => {
+                      document.querySelector('[data-testid="notif-new-rule-btn"]')?.click();
+                      resolve(true);
+                    }, 120);
                   }, 150);
                 }, 150);
               });
@@ -296,11 +304,14 @@ describe('L2/L3: Real Browser Notification Rule CRUD, Test-Fire, Card Highlight 
                   // Also test HUD global pause toggle decoupled from mute
                   document.querySelector('[data-testid="settings-tab-notifications"]')?.click();
                   setTimeout(() => {
-                    const muteSwitch = document.querySelector('[data-testid="notif-global-mute-switch"]');
-                    const pauseSwitch = document.querySelector('[data-testid="notif-auto-routing-pause-switch"]');
-                    if (pauseSwitch && !pauseSwitch.checked) pauseSwitch.click();
-                    if (muteSwitch && muteSwitch.checked) muteSwitch.click();
-                    resolve(true);
+                    document.querySelector('[data-testid="notif-subtab-system"]')?.click();
+                    setTimeout(() => {
+                      const muteSwitch = document.querySelector('[data-testid="notif-global-mute-switch"]');
+                      const pauseSwitch = document.querySelector('[data-testid="notif-auto-routing-pause-switch"]');
+                      if (pauseSwitch && !pauseSwitch.checked) pauseSwitch.click();
+                      if (muteSwitch && muteSwitch.checked) muteSwitch.click();
+                      resolve(true);
+                    }, 100);
                   }, 150);
                 }, 150);
               });

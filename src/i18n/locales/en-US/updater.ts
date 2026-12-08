@@ -67,6 +67,9 @@ export const enUSUpdater: UpdaterLocaleMessages = {
       'Signing key configured (release manifest unavailable; read-only fallback)',
 
     settingsSectionTitle: 'Version & Updates',
+    aboutTagline: 'Lightweight desktop live canvas & local AI workspace',
+    aboutRuntimeDesktop: 'Desktop App',
+    aboutRuntimePreview: 'Browser Preview',
     settingsCurrentVersion: (version) => `Current version v${version}`,
     settingsStatusUpToDate: 'Up to date',
     settingsStatusChecking: 'Checking…',
