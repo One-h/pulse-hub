@@ -1,4 +1,5 @@
 import type { CanvasInfo } from '../generated/protocol';
+import { isCanvasAcpEditableControl, type ShortcutTargetLike } from './canvasInteraction';
 
 export type CanvasShortcutAction =
   | { type: 'index'; index: number }
@@ -7,11 +8,19 @@ export type CanvasShortcutAction =
 export interface ShortcutKeyLike {
   key: string;
   code?: string;
+  keyCode?: number;
   metaKey: boolean;
   ctrlKey: boolean;
   altKey: boolean;
   shiftKey: boolean;
   isComposing?: boolean;
+}
+
+export interface CanvasSwitchShortcutContext {
+  target: unknown;
+  activeElement: unknown;
+  hasBlockingConfirmModal?: boolean;
+  hasModalOpen?: boolean;
 }
 
 export interface EditableTargetLike {
@@ -59,10 +68,30 @@ export function isEditableTarget(target: unknown): boolean {
 }
 
 /**
+ * Returns true for `Cmd+N` / `Ctrl+N` when no Alt/Shift modifier or IME composition is active.
+ */
+export function isNewAcpSessionShortcut(e: ShortcutKeyLike): boolean {
+  if (e.isComposing || e.keyCode === 229 || e.altKey || e.shiftKey) {
+    return false;
+  }
+  if (!e.metaKey && !e.ctrlKey) {
+    return false;
+  }
+  return e.code === 'KeyN' || e.key.toLowerCase() === 'n';
+}
+
+/**
+ * Returns the platform-appropriate shortcut label for opening the New ACP Session entry.
+ */
+export function getNewAcpSessionShortcutHint(isMac: boolean): string {
+  return isMac ? '⌘N' : 'Ctrl+N';
+}
+
+/**
  * Returns true for `Shift+1` when no Ctrl/Cmd/Alt modifier or IME composition is active.
  */
 export function isFitToViewShortcut(e: ShortcutKeyLike): boolean {
-  if (e.isComposing) {
+  if (e.isComposing || e.keyCode === 229) {
     return false;
   }
   if (!e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) {
@@ -75,7 +104,7 @@ export function isFitToViewShortcut(e: ShortcutKeyLike): boolean {
  * Parses Cmd/Ctrl+1..9 and Cmd/Ctrl+[ or ] canvas-switching shortcuts.
  */
 export function parseCanvasShortcut(e: ShortcutKeyLike): CanvasShortcutAction | null {
-  if (e.isComposing) {
+  if (e.isComposing || e.keyCode === 229) {
     return null;
   }
   if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) {
@@ -99,6 +128,36 @@ export function parseCanvasShortcut(e: ShortcutKeyLike): CanvasShortcutAction | 
   }
 
   return null;
+}
+
+/**
+ * Determines whether a `Cmd/Ctrl+1..9` / `Cmd/Ctrl+[` / `Cmd/Ctrl+]` shortcut
+ * should switch canvases.
+ * - Always yields to top-level confirm modals, modal dialog forms, and IME composition.
+ * - Allows switching while focus is on a canvas ACP card's `<textarea>` or `<select>`
+ *   (which never conflicts with Cmd/Ctrl+digit or Cmd/Ctrl+bracket text input).
+ * - Continues yielding to non-ACP editable inputs (e.g. canvas inline rename, drawer/popover forms).
+ */
+export function shouldTriggerCanvasSwitchShortcut(
+  e: ShortcutKeyLike,
+  ctx: CanvasSwitchShortcutContext,
+): boolean {
+  if (!parseCanvasShortcut(e)) {
+    return false;
+  }
+  if (ctx.hasBlockingConfirmModal) {
+    return false;
+  }
+  const targetEditable = isEditableTarget(ctx.target);
+  const activeEditable = isEditableTarget(ctx.activeElement);
+  if (!targetEditable && !activeEditable) {
+    return true;
+  }
+  if (ctx.hasModalOpen) {
+    return false;
+  }
+  const focusCandidate = activeEditable ? ctx.activeElement : ctx.target;
+  return isCanvasAcpEditableControl(focusCandidate as ShortcutTargetLike);
 }
 
 /**

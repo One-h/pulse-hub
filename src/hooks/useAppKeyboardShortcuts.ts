@@ -3,8 +3,10 @@ import { isBlockedUiOverlayTarget } from '../canvas-runtime/canvasInteraction';
 import {
   isEditableTarget,
   isFitToViewShortcut,
+  isNewAcpSessionShortcut,
   parseCanvasShortcut,
   resolveCanvasFromShortcut,
+  shouldTriggerCanvasSwitchShortcut,
 } from '../canvas-runtime/canvasShortcuts';
 import {
   isMacPlatform,
@@ -17,19 +19,31 @@ export interface UseAppKeyboardShortcutsParams {
   canvasesRef: React.MutableRefObject<CanvasInfo[]>;
   activeCanvasIdRef: React.MutableRefObject<string>;
   commandPaletteOpenRef: React.MutableRefObject<boolean>;
+  addCardOpenRef?: React.MutableRefObject<boolean>;
   onSwitchCanvas: (canvasId: string) => Promise<void>;
   onFitToView: () => void;
   onToggleCommandPalette: () => void;
+  onToggleAddCardForAcp?: () => void;
   onToggleSettings: () => void;
+}
+
+function isInsideAddCardPopover(target: unknown): boolean {
+  if (!target || typeof target !== 'object') {
+    return false;
+  }
+  const el = target as { closest?: (selector: string) => unknown };
+  return typeof el.closest === 'function' && Boolean(el.closest('.add-card-popover'));
 }
 
 export function useAppKeyboardShortcuts({
   canvasesRef,
   activeCanvasIdRef,
   commandPaletteOpenRef,
+  addCardOpenRef,
   onSwitchCanvas,
   onFitToView,
   onToggleCommandPalette,
+  onToggleAddCardForAcp,
   onToggleSettings,
 }: UseAppKeyboardShortcutsParams): void {
   const onSwitchCanvasRef = useRef(onSwitchCanvas);
@@ -38,6 +52,8 @@ export function useAppKeyboardShortcuts({
   onFitToViewRef.current = onFitToView;
   const onToggleCommandPaletteRef = useRef(onToggleCommandPalette);
   onToggleCommandPaletteRef.current = onToggleCommandPalette;
+  const onToggleAddCardForAcpRef = useRef(onToggleAddCardForAcp);
+  onToggleAddCardForAcpRef.current = onToggleAddCardForAcp;
   const onToggleSettingsRef = useRef(onToggleSettings);
   onToggleSettingsRef.current = onToggleSettings;
 
@@ -71,6 +87,34 @@ export function useAppKeyboardShortcuts({
         onToggleCommandPaletteRef.current();
         return;
       }
+
+      if (isNewAcpSessionShortcut(e)) {
+        if (hasBlockingConfirmModal) {
+          return;
+        }
+        const hasAnyModalBackdrop =
+          typeof document !== 'undefined' && document.querySelector('.modal-backdrop') !== null;
+        if (hasAnyModalBackdrop) {
+          return;
+        }
+        const isAddCardOpen = Boolean(addCardOpenRef?.current);
+        if (!isAddCardOpen) {
+          if (isEditableTarget(e.target) || isEditableTarget(activeEl)) {
+            return;
+          }
+        } else {
+          const editableOutsidePopover =
+            (isEditableTarget(e.target) && !isInsideAddCardPopover(e.target)) ||
+            (isEditableTarget(activeEl) && !isInsideAddCardPopover(activeEl));
+          if (editableOutsidePopover) {
+            return;
+          }
+        }
+        e.preventDefault();
+        onToggleAddCardForAcpRef.current?.();
+        return;
+      }
+
       if ((e.metaKey || e.ctrlKey) && e.key === ',') {
         e.preventDefault();
         onToggleSettingsRef.current();
@@ -82,6 +126,7 @@ export function useAppKeyboardShortcuts({
           isEditableTarget(e.target) ||
           isEditableTarget(activeEl) ||
           isBlockedUiOverlayTarget(e.target) ||
+          isBlockedUiOverlayTarget(activeEl) ||
           (typeof document !== 'undefined' && document.querySelector('.modal-backdrop') !== null)
         ) {
           return;
@@ -93,7 +138,17 @@ export function useAppKeyboardShortcuts({
 
       const action = parseCanvasShortcut(e);
       if (action) {
-        if (isEditableTarget(e.target) || isEditableTarget(activeEl)) {
+        const hasModalOpen =
+          typeof document !== 'undefined' &&
+          document.querySelector('.modal-backdrop') !== null;
+        if (
+          !shouldTriggerCanvasSwitchShortcut(e, {
+            target: e.target,
+            activeElement: activeEl,
+            hasBlockingConfirmModal,
+            hasModalOpen,
+          })
+        ) {
           return;
         }
         e.preventDefault();
@@ -103,11 +158,18 @@ export function useAppKeyboardShortcuts({
           action,
         );
         if (target && target.id !== activeCanvasIdRef.current) {
+          if (
+            activeEl &&
+            isEditableTarget(activeEl) &&
+            typeof (activeEl as HTMLElement).blur === 'function'
+          ) {
+            (activeEl as HTMLElement).blur();
+          }
           void onSwitchCanvasRef.current(target.id);
         }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeCanvasIdRef, canvasesRef, commandPaletteOpenRef]);
+  }, [activeCanvasIdRef, addCardOpenRef, canvasesRef, commandPaletteOpenRef]);
 }

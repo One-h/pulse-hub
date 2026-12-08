@@ -266,6 +266,7 @@ export function buildPreviewSessionCardRecord(params: {
   systemPrompt: string | null;
   parentSessionId: string | null;
   modelId?: string;
+  thoughtLevel?: string;
   initialPermissionMode: AcpPermissionMode;
   initialAutoDeliverArtifacts?: boolean;
   slot: { x: number; y: number; w: number; h: number; zIndex: number };
@@ -273,7 +274,12 @@ export function buildPreviewSessionCardRecord(params: {
 }): AcpSessionCardRecord {
   const now = params.now ?? Date.now();
   const preset = getPreviewEngineModelPreset(params.effectiveEngine);
-  const initialModelId = params.modelId ?? preset.defaultModelId;
+  const initialModelId = params.modelId?.trim() || preset.defaultModelId;
+  const cleanThoughtLevel = params.thoughtLevel?.trim() || '';
+  const initialThoughtLevel =
+    preset.availableThoughtLevels.length > 0
+      ? cleanThoughtLevel || preset.defaultThoughtLevel
+      : null;
   return {
     sessionId: `acp-${now.toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
     canvasId: params.targetCanvasId,
@@ -299,7 +305,7 @@ export function buildPreviewSessionCardRecord(params: {
     modelId: initialModelId,
     availableModels: preset.availableModels,
     modelSwitchSupported: preset.modelSwitchSupported,
-    thoughtLevel: preset.defaultThoughtLevel,
+    thoughtLevel: initialThoughtLevel,
     availableThoughtLevels: preset.availableThoughtLevels,
     thoughtLevelSwitchSupported: preset.thoughtLevelSwitchSupported,
     permissionMode: params.initialPermissionMode,

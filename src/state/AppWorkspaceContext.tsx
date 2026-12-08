@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
 import { loadPreviewCanvases } from '../canvas-runtime/browserPreview';
 import type { SettingsTab } from '../components/SettingsModal';
 import type { EdgeDirection, LocalePreference } from '../generated/protocol';
@@ -44,6 +44,10 @@ export interface AppShellOverlaysState {
   setFocusArtifactWidgetId: React.Dispatch<React.SetStateAction<string | null>>;
   closeArtifactFocus: () => void;
   locatedWidgetId: string | null;
+  addCardOpen: boolean;
+  addCardFocusSeq: number;
+  setAddCardOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  toggleAddCardForAcp: () => void;
 }
 
 export interface AppWorkspaceValue {
@@ -108,6 +112,18 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('appearance');
   const [developerMode, setDeveloperMode] = useState<boolean>(() => loadDeveloperMode());
   const [focusArtifactWidgetId, setFocusArtifactWidgetId] = useState<string | null>(null);
+  const [addCardOpen, setAddCardOpenState] = useState(false);
+  const [addCardFocusSeq, setAddCardFocusSeq] = useState(0);
+  const addCardOpenRef = useRef(addCardOpen);
+  addCardOpenRef.current = addCardOpen;
+
+  const setAddCardOpen = useCallback<React.Dispatch<React.SetStateAction<boolean>>>((next) => {
+    setAddCardOpenState((prev) => {
+      const resolved = typeof next === 'function' ? next(prev) : next;
+      addCardOpenRef.current = resolved;
+      return resolved;
+    });
+  }, []);
 
   const toggleDeveloperMode = useCallback(
     (enabled: boolean) => {
@@ -345,11 +361,18 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
   });
 
   const toggleSettings = useCallback(() => {
-    setSettingsOpen((prev) => !prev);
-  }, []);
+    setSettingsOpen((prev) => {
+      const next = !prev;
+      if (next) {
+        setAddCardOpen(false);
+      }
+      return next;
+    });
+  }, [setAddCardOpen]);
 
   const openSettingsAt = useCallback(
     (tab: SettingsTab) => {
+      setAddCardOpen(false);
       notifications.closeNotificationCenter();
       setSettingsTab(tab);
       setSettingsOpen(true);
@@ -357,7 +380,7 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
         void notifications.refreshNotificationData();
       }
     },
-    [notifications],
+    [notifications, setAddCardOpen],
   );
 
   const openHitlInbox = useCallback(() => {
@@ -387,6 +410,7 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
     minimapVisible: minimap.visible,
     defaultEngine: agent.agentPref.selectedId,
     defaultAcpCwd: acpSessions.defaultCwd,
+    recentAcpCwds: acpSessions.recentCwds,
     defaultAcpPermissionMode: desktop.desktopSettings.defaultAcpPermissionMode,
     defaultAcpAutoDeliverArtifacts: desktop.desktopSettings.autoDeliverCanvasArtifacts,
     unreadNotificationCount: notifications.unreadNotificationCount,
@@ -416,13 +440,48 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
     showToast,
   });
 
+  const toggleCommandPaletteExclusive = useCallback(() => {
+    if (!commandPalette.openRef.current) {
+      setAddCardOpen(false);
+    }
+    commandPalette.toggleCommandPalette();
+  }, [commandPalette, setAddCardOpen]);
+
+  const openCommandPaletteExclusive = useCallback(() => {
+    setAddCardOpen(false);
+    commandPalette.openCommandPalette();
+  }, [commandPalette, setAddCardOpen]);
+
+  const toggleAddCardForAcp = useCallback(() => {
+    if (addCardOpenRef.current) {
+      setAddCardOpen(false);
+      return;
+    }
+    if (commandPalette.openRef.current) {
+      commandPalette.closeCommandPalette({ restoreFocus: false });
+    }
+    setAddCardOpen(true);
+    setAddCardFocusSeq((prev) => prev + 1);
+  }, [commandPalette, setAddCardOpen]);
+
+  const coordinatedCommandPalette = useMemo(
+    () => ({
+      ...commandPalette,
+      openCommandPalette: openCommandPaletteExclusive,
+      toggleCommandPalette: toggleCommandPaletteExclusive,
+    }),
+    [commandPalette, openCommandPaletteExclusive, toggleCommandPaletteExclusive],
+  );
+
   useAppKeyboardShortcuts({
     canvasesRef: canvas.canvasesRef,
     activeCanvasIdRef: desktop.activeCanvasIdRef,
     commandPaletteOpenRef: commandPalette.openRef,
+    addCardOpenRef,
     onSwitchCanvas: canvas.handleSwitchCanvas,
     onFitToView: canvas.handleFitToView,
-    onToggleCommandPalette: commandPalette.toggleCommandPalette,
+    onToggleCommandPalette: toggleCommandPaletteExclusive,
+    onToggleAddCardForAcp: toggleAddCardForAcp,
     onToggleSettings: toggleSettings,
   });
 
@@ -451,8 +510,14 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
       setFocusArtifactWidgetId,
       closeArtifactFocus,
       locatedWidgetId: artifactLocate.locatedWidgetId,
+      addCardOpen,
+      addCardFocusSeq,
+      setAddCardOpen,
+      toggleAddCardForAcp,
     }),
     [
+      addCardFocusSeq,
+      addCardOpen,
       artifactLocate.locatedWidgetId,
       closeArtifactFocus,
       detailsExpanded,
@@ -460,10 +525,12 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
       dismissToast,
       focusArtifactWidgetId,
       openSettingsAt,
+      setAddCardOpen,
       settingsOpen,
       settingsTab,
       showToast,
       toast,
+      toggleAddCardForAcp,
       toggleDeveloperMode,
       toggleToastDetails,
     ],
@@ -485,7 +552,7 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
       graphFork,
       confirmDialog,
       sessionCascade,
-      commandPalette,
+      commandPalette: coordinatedCommandPalette,
       minimap,
       locateWidget: artifactLocate.locateArtifact,
       timelineArtifactLocate,
@@ -502,7 +569,7 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
       bus,
       canvas,
       cardAi,
-      commandPalette,
+      coordinatedCommandPalette,
       confirmDialog,
       desktop,
       edgeSummon,

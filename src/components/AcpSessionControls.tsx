@@ -1,6 +1,7 @@
 import React from 'react';
 import type { AcpPermissionMode, AcpSessionCardRecord } from '../generated/protocol';
 import { isDblClickInteractiveTarget } from '../canvas-runtime/acpSessionTimeline';
+import { blurStaleEditableFocus } from '../canvas-runtime/canvasInteraction';
 import { useI18n } from '../i18n';
 import { AcpPermissionModeSegmented } from './AcpPermissionModeSegmented';
 import '../styles/acp-thought-level.css';
@@ -75,7 +76,10 @@ export const AcpSessionControls: React.FC<AcpSessionControlsProps> = ({
     <div
       className={`acp-card-controls variant-${variant}`}
       data-testid="acp-card-controls"
-      onPointerDown={(e) => e.stopPropagation()}
+      onPointerDown={(e) => {
+        blurStaleEditableFocus(e.target);
+        e.stopPropagation();
+      }}
       onDoubleClick={(e) => {
         if (!onDoubleClickBlank || variant !== 'card') return;
         if (isDblClickInteractiveTarget(e.target)) return;
@@ -92,7 +96,11 @@ export const AcpSessionControls: React.FC<AcpSessionControlsProps> = ({
               data-testid="acp-model-select"
               aria-label={s.modelSelectAria}
               value={activeModelId}
-              onChange={(e) => void onChangeModel(session.sessionId, e.target.value)}
+              onChange={(e) => {
+                const nextModelId = e.target.value;
+                e.currentTarget.blur();
+                void onChangeModel(session.sessionId, nextModelId);
+              }}
             >
               {availableModels.map((opt) => (
                 <option key={opt.modelId} value={opt.modelId} title={opt.description ?? undefined}>
@@ -122,7 +130,11 @@ export const AcpSessionControls: React.FC<AcpSessionControlsProps> = ({
                 data-testid="acp-thought-level-select"
                 aria-label={s.thoughtLevelSelectAria}
                 value={activeThoughtLevel}
-                onChange={(e) => void onChangeThoughtLevel?.(session.sessionId, e.target.value)}
+                onChange={(e) => {
+                  const nextThoughtLevel = e.target.value;
+                  e.currentTarget.blur();
+                  void onChangeThoughtLevel?.(session.sessionId, nextThoughtLevel);
+                }}
               >
                 {availableThoughtLevels.map((opt) => (
                   <option

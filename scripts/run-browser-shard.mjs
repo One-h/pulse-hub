@@ -32,6 +32,8 @@ export const BROWSER_TEST_WEIGHTS_MS = Object.freeze({
   'tests/browser/card-four-corner-resize.test.ts': 7300,
   'tests/browser/card-ai-actions.test.ts': 7167,
   'tests/browser/acp-thought-level.test.ts': 7094,
+  'tests/browser/acp-shortcut-and-defaults.test.ts': 7000,
+  'tests/browser/acp-canvas-shortcuts-blur.test.ts': 7000,
   'tests/browser/builtin-practical-widgets.test.ts': 6941,
   'tests/browser/canvas-pan.test.ts': 6806,
   'tests/browser/acp-markdown.test.ts': 6542,

@@ -21,7 +21,11 @@ import {
   isArchivedArtifact,
 } from './artifactDeliverables';
 import type { AutoLayoutStrategy } from './AutoLayout';
-import { isEditableTarget, type ShortcutKeyLike } from './canvasShortcuts';
+import {
+  getNewAcpSessionShortcutHint,
+  isEditableTarget,
+  type ShortcutKeyLike,
+} from './canvasShortcuts';
 import { isArtifactWidgetId, resolveArtifactDisplayTitle } from './offscreenArtifactLocate';
 import type { SettingsTab } from '../components/SettingsModal';
 
@@ -1053,6 +1057,7 @@ export function buildCommandPaletteItems(input: CommandPaletteBuildInput): Comma
       group: 'actions',
       title: qa.newSessionTitle,
       subtitle: qa.newSessionDesc,
+      shortcutHint: getNewAcpSessionShortcutHint(isMac),
       featuredOnEmpty: true,
       priority: 92,
       keywords: [
