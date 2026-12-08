@@ -24,6 +24,10 @@ import {
   partitionTimelineBlocks,
   stabilizeDisplayBlocks,
 } from '../canvas-runtime/acpTimelineWindow';
+import type {
+  ResolvedTimelineArtifact,
+  ResolveTimelineArtifactFn,
+} from '../canvas-runtime/acpTimelineArtifactLink';
 import { useAcpComposerAttachments } from '../hooks/acp/useAcpComposerAttachments';
 import { useAcpTimelineScroll } from '../hooks/useAcpTimelineScroll';
 import { getDictionary, useI18n } from '../i18n';
@@ -73,6 +77,8 @@ export interface AcpTimelineViewProps {
   onRunQueuedPrompt?: (sessionId: string, index: number) => void | Promise<void>;
   onRemoveQueuedPrompt: (sessionId: string, index: number) => void;
   onLoadEarlierHistory?: (sessionId: string) => void | Promise<void>;
+  resolveTimelineArtifact?: ResolveTimelineArtifactFn;
+  onLocateTimelineArtifact?: (resolved: ResolvedTimelineArtifact) => void | Promise<void>;
 }
 
 export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
@@ -104,6 +110,8 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
     onRunQueuedPrompt,
     onRemoveQueuedPrompt,
     onLoadEarlierHistory,
+    resolveTimelineArtifact,
+    onLocateTimelineArtifact,
   }) {
     const { resolvedLocale, t } = useI18n();
     const isDevMode = useDeveloperMode();
@@ -150,6 +158,14 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
 
     const onRespondPermissionRef = useRef(onRespondPermission);
     onRespondPermissionRef.current = onRespondPermission;
+    const onLocateTimelineArtifactRef = useRef(onLocateTimelineArtifact);
+    onLocateTimelineArtifactRef.current = onLocateTimelineArtifact;
+    const handleLocateTimelineArtifact = useMemo(() => {
+      if (!onLocateTimelineArtifact) return undefined;
+      return (resolved: ResolvedTimelineArtifact) => {
+        void onLocateTimelineArtifactRef.current?.(resolved);
+      };
+    }, [onLocateTimelineArtifact]);
 
     const engineMeta = useMemo(
       () => getAcpEngineMeta(engine, resolvedLocale),
@@ -500,6 +516,8 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
                             onToggleGroup={toggleGroup}
                             onRespondPermission={handleRespondPermission}
                             onOpenImageLightbox={handleOpenImageLightbox}
+                            resolveTimelineArtifact={resolveTimelineArtifact}
+                            onLocateTimelineArtifact={handleLocateTimelineArtifact}
                           />
                         );
                       })}
@@ -551,6 +569,8 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
                       onToggleGroup={toggleGroup}
                       onRespondPermission={handleRespondPermission}
                       onOpenImageLightbox={handleOpenImageLightbox}
+                      resolveTimelineArtifact={resolveTimelineArtifact}
+                      onLocateTimelineArtifact={handleLocateTimelineArtifact}
                     />
 
                     {activeBlock && (
@@ -566,6 +586,8 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
                         onToggleGroup={toggleGroup}
                         onRespondPermission={handleRespondPermission}
                         onOpenImageLightbox={handleOpenImageLightbox}
+                        resolveTimelineArtifact={resolveTimelineArtifact}
+                        onLocateTimelineArtifact={handleLocateTimelineArtifact}
                       />
                     )}
                   </>

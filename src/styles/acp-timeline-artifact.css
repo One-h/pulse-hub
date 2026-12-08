@@ -1,0 +1,152 @@
+/* Compact delivered-artifact focus pills inside ACP timeline tool groups (0 FPS idle) */
+
+.acp-artifact-links {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 5px 8px 6px;
+  border-top: 1px solid var(--ph-border);
+  background: color-mix(in srgb, var(--ph-surface-elevated) 72%, transparent);
+}
+
+.acp-artifact-link-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 8px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--ph-accent) 26%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-accent-soft) 55%, var(--ph-surface-elevated));
+  color: var(--ph-text-primary);
+  font-size: 11px;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.acp-artifact-link-pill.is-clickable:hover {
+  border-color: color-mix(in srgb, var(--ph-accent) 55%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-accent-soft) 88%, var(--ph-surface-elevated));
+}
+
+.acp-artifact-link-pill.is-clickable:focus-visible {
+  outline: 2px solid var(--ph-accent);
+  outline-offset: 1px;
+}
+
+.acp-artifact-link-pill.is-unavailable {
+  border-style: dashed;
+  border-color: var(--ph-border);
+  background: color-mix(in srgb, var(--ph-surface-elevated) 55%, transparent);
+  color: var(--ph-text-muted);
+  opacity: 0.72;
+  cursor: default;
+}
+
+.acp-artifact-link-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.acp-artifact-link-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--ph-accent);
+}
+
+.acp-artifact-link-pill.is-unavailable .acp-artifact-link-icon {
+  color: var(--ph-text-muted);
+}
+
+.acp-artifact-link-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.acp-artifact-link-canvas {
+  flex-shrink: 0;
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 1px 5px;
+  border-radius: 999px;
+  border: 1px solid var(--ph-border);
+  background: var(--ph-surface-elevated);
+  color: var(--ph-text-secondary);
+  font-size: 10px;
+}
+
+.acp-artifact-link-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--ph-accent);
+  white-space: nowrap;
+}
+
+.acp-artifact-link-status-tag {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--ph-border);
+  background: var(--ph-surface-elevated);
+  color: var(--ph-text-muted);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+/* Inline focus button inside expanded tool step rows */
+.acp-tool-step-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.acp-tool-step-locate-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  border: 1px solid color-mix(in srgb, var(--ph-accent) 34%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-accent-soft) 64%, transparent);
+  color: var(--ph-accent);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.acp-tool-step-locate-btn:hover {
+  border-color: var(--ph-accent);
+  background: color-mix(in srgb, var(--ph-accent-soft) 95%, transparent);
+}
+
+.acp-tool-step-locate-btn.is-unavailable {
+  border-style: dashed;
+  border-color: var(--ph-border);
+  background: transparent;
+  color: var(--ph-text-muted);
+  cursor: default;
+  opacity: 0.75;
+}

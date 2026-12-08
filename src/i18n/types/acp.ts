@@ -234,6 +234,17 @@ export interface AcpLocaleMessages {
     missingParentTitle: string;
     childSessionsCount: (count: number) => string;
     childSessionsTitle: (count: number) => string;
+    artifactFocusBtn: string;
+    artifactFocusTitle: (title: string) => string;
+    artifactFocusAria: (title: string) => string;
+    artifactJumpCanvasTitle: (title: string, canvasName: string) => string;
+    artifactArchivedTag: string;
+    artifactArchivedTitle: (title: string) => string;
+    artifactArchivedToast: (title: string) => string;
+    artifactRemovedTag: string;
+    artifactRemovedTitle: (title: string) => string;
+    artifactRemovedToast: (title: string) => string;
+    artifactFallbackTitle: string;
     artifactsCollapseLabel: (count: number) => string;
     artifactsPartialCollapseLabel: (visibleCount: number, totalCount: number) => string;
     artifactsExpandLabel: (count: number) => string;

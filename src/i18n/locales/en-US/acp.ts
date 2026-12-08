@@ -310,6 +310,20 @@ export const enUSAcp: AcpLocaleMessages = {
       count === 1
         ? '1 sub-session spawned · Click to frame family'
         : `${count} sub-sessions spawned · Click to frame family`,
+    artifactFocusBtn: 'Focus card',
+    artifactFocusTitle: (title) => `Click to center on card: ${title}`,
+    artifactFocusAria: (title) => `Focus canvas card ${title}`,
+    artifactJumpCanvasTitle: (title, canvasName) =>
+      `Click to switch to "${canvasName}" and focus: ${title}`,
+    artifactArchivedTag: 'Archived',
+    artifactArchivedTitle: (title) =>
+      `"${title}" is archived — preview or restore it from Archived Deliverables`,
+    artifactArchivedToast: (title) =>
+      `"${title}" is archived. Restore it from Archived Deliverables in the dock.`,
+    artifactRemovedTag: 'Removed',
+    artifactRemovedTitle: (title) => `"${title}" has been removed from the canvas`,
+    artifactRemovedToast: (title) => `"${title}" has been removed from the canvas.`,
+    artifactFallbackTitle: 'Delivered card',
     artifactsCollapseLabel: (count) =>
       count === 1 ? '1 card · Collapse' : `${count} cards · Collapse`,
     artifactsPartialCollapseLabel: (visibleCount, totalCount) =>

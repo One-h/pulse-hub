@@ -38,6 +38,10 @@ import { useDeveloperMode } from '../theme/developerMode';
 import { AcpCwdBadge } from './AcpCwdBadge';
 import { AcpSessionControls } from './AcpSessionControls';
 import { AcpTimelineView } from './AcpTimelineView';
+import type {
+  ResolvedTimelineArtifact,
+  ResolveTimelineArtifactFn,
+} from '../canvas-runtime/acpTimelineArtifactLink';
 import { InfoTip } from './ui/InfoTip';
 import '../styles/acp-session-card.css';
 import '../styles/acp-drawer-timeline.css';
@@ -83,6 +87,8 @@ interface AcpDrawerProps {
   onRunQueuedPrompt?: (sessionId: string, index: number) => void | Promise<void>;
   onRemoveQueuedPrompt?: (sessionId: string, index: number) => void;
   onLoadEarlierHistory?: (sessionId: string) => void | Promise<void>;
+  resolveTimelineArtifact?: ResolveTimelineArtifactFn;
+  onLocateTimelineArtifact?: (resolved: ResolvedTimelineArtifact) => void | Promise<void>;
   onResetSession?: (sessionId: string) => void | Promise<void>;
   onOpenSettings: () => void;
   onClose: () => void;
@@ -117,6 +123,8 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
   onRunQueuedPrompt,
   onRemoveQueuedPrompt,
   onLoadEarlierHistory,
+  resolveTimelineArtifact,
+  onLocateTimelineArtifact,
   onResetSession,
   onOpenSettings,
   onClose,
@@ -693,6 +701,8 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
         onRunQueuedPrompt={onRunQueuedPrompt}
         onRemoveQueuedPrompt={handleRemoveQueued}
         onLoadEarlierHistory={onLoadEarlierHistory}
+        resolveTimelineArtifact={resolveTimelineArtifact}
+        onLocateTimelineArtifact={onLocateTimelineArtifact}
       />
     </aside>
   );

@@ -6,6 +6,7 @@ mod tools_hitl;
 mod tools_rule;
 mod tools_widget;
 
+pub use tools_deliver::build_canvas_deliver_reply_hint;
 pub use tools_graph::{
     fork_artifact_graph, resolve_graph_artifact_widget, ArtifactGraphForkParams,
 };

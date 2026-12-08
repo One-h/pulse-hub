@@ -278,6 +278,20 @@ export const zhCNAcp: AcpLocaleMessages = {
     missingParentTitle: '原上级会话已关闭或不可用',
     childSessionsCount: (count) => `子会话 ${count}`,
     childSessionsTitle: (count) => `已派生 ${count} 个关联子会话，点击聚焦整组卡片`,
+    artifactFocusBtn: '定位卡片',
+    artifactFocusTitle: (title) => `点击居中定位卡片：${title}`,
+    artifactFocusAria: (title) => `定位画布卡片 ${title}`,
+    artifactJumpCanvasTitle: (title, canvasName) =>
+      `点击切换到画布「${canvasName}」并定位：${title}`,
+    artifactArchivedTag: '已归档',
+    artifactArchivedTitle: (title) =>
+      `卡片「${title}」已归档，可在底部「已归档产物」中预览或恢复`,
+    artifactArchivedToast: (title) =>
+      `「${title}」已归档，可在底部「已归档产物」中恢复。`,
+    artifactRemovedTag: '已移除',
+    artifactRemovedTitle: (title) => `卡片「${title}」已从画布移除`,
+    artifactRemovedToast: (title) => `「${title}」已从画布移除，无法定位。`,
+    artifactFallbackTitle: '交付卡片',
     artifactsCollapseLabel: (count) => `${count} 产物 · 收起`,
     artifactsPartialCollapseLabel: (visibleCount, totalCount) =>
       `${visibleCount}/${totalCount} 产物 · 收起`,

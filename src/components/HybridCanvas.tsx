@@ -1,6 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ParentCardResolution } from '../canvas-runtime/acpLineage';
 import {
+  resolveTimelineArtifact as resolveTimelineArtifactDefault,
+  type ResolvedTimelineArtifact,
+  type ResolveTimelineArtifactFn,
+  type TimelineArtifactRef,
+} from '../canvas-runtime/acpTimelineArtifactLink';
+import {
   buildSessionArtifactsVisibilityPatch,
   deriveSessionArtifactsCollapseMap,
   isArchivedArtifact,
@@ -179,6 +185,8 @@ interface HybridCanvasProps {
   ) => void | Promise<void>;
   onRunAcpQueuedPrompt?: (sessionId: string, index: number) => void | Promise<void>;
   onRemoveAcpQueuedPrompt?: (sessionId: string, index: number) => void;
+  resolveTimelineArtifact?: ResolveTimelineArtifactFn;
+  onLocateTimelineArtifact?: (resolved: ResolvedTimelineArtifact) => void | Promise<void>;
   onRequestUnhide?: () => void;
 }
 
@@ -258,6 +266,8 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
   onToggleAcpAutoDeliverArtifacts,
   onRunAcpQueuedPrompt,
   onRemoveAcpQueuedPrompt,
+  resolveTimelineArtifact,
+  onLocateTimelineArtifact,
   onRequestUnhide,
 }) {
   const [viewportSize, setViewportSize] = useState<{ width: number; height: number }>(() =>
@@ -748,6 +758,25 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
     );
   };
 
+  const effectiveResolveTimelineArtifact = useMemo<ResolveTimelineArtifactFn | undefined>(() => {
+    if (resolveTimelineArtifact) return resolveTimelineArtifact;
+    if (!onLocateTimelineArtifact) return undefined;
+    return (ref: TimelineArtifactRef) =>
+      resolveTimelineArtifactDefault(ref, {
+        bundles,
+        canvases,
+        activeCanvasId,
+        locale: resolvedLocale,
+      });
+  }, [
+    activeCanvasId,
+    bundles,
+    canvases,
+    onLocateTimelineArtifact,
+    resolveTimelineArtifact,
+    resolvedLocale,
+  ]);
+
   const renderAcpCard = (session: AcpSessionCardRecord) => {
     const sid = session.sessionId;
     const artifactCollapse = artifactCollapseBySessionId.get(sid);
@@ -797,6 +826,8 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
         onToggleAutoDeliverArtifacts={onToggleAcpAutoDeliverArtifacts}
         onRunQueuedPrompt={onRunAcpQueuedPrompt}
         onRemoveQueuedPrompt={onRemoveAcpQueuedPrompt ?? NOOP_ACP_REMOVE_QUEUED}
+        resolveTimelineArtifact={effectiveResolveTimelineArtifact}
+        onLocateTimelineArtifact={onLocateTimelineArtifact}
       />
     );
   };

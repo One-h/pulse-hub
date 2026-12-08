@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import type {
   AcpDispatchSource,
   AcpPermissionDecision,
@@ -11,10 +11,18 @@ import {
   type AcpDisplayBlock,
   type AcpProcessEntry,
 } from '../canvas-runtime/acpSessionTimeline';
+import {
+  collectToolGroupArtifactRefs,
+  extractTimelineArtifactRef,
+  type ResolvedTimelineArtifact,
+  type ResolveTimelineArtifactFn,
+  type TimelineArtifactRef,
+} from '../canvas-runtime/acpTimelineArtifactLink';
 import type { LocaleDictionary, ResolvedLocale } from '../i18n';
 import { stripInjectedAcpPromptContext } from '../theme/agentConfig';
 import { AcpTimelineAttachments } from './AcpTimelineAttachments';
 import { SafeMarkdownView } from './MarkdownContent';
+import '../styles/acp-timeline-artifact.css';
 
 type AcpSessionLabels = LocaleDictionary['acpSession'];
 
@@ -96,6 +104,57 @@ export const AcpAssistantMessageBlock = React.memo<{ text: string }>(
 const LONG_TOOL_DETAIL_CHARS = 240;
 const LONG_TOOL_DETAIL_LINES = 4;
 
+function resolveFallbackArtifact(
+  ref: TimelineArtifactRef,
+  labels: AcpSessionLabels,
+): ResolvedTimelineArtifact {
+  return {
+    ref,
+    widgetId: ref.widgetId,
+    title: ref.title?.trim() || ref.artifactId?.trim() || labels.artifactFallbackTitle,
+    status: 'same-canvas',
+    canvasId: ref.canvasId,
+    canvasName: null,
+    clickable: true,
+    fallbackLayout: ref.fallbackLayout,
+  };
+}
+
+function getArtifactLinkCopy(resolved: ResolvedTimelineArtifact, labels: AcpSessionLabels): {
+  tooltip: string;
+  actionOrTag: string;
+  ariaLabel: string;
+} {
+  if (resolved.status === 'archived') {
+    const tooltip = labels.artifactArchivedTitle(resolved.title);
+    return {
+      tooltip,
+      actionOrTag: labels.artifactArchivedTag,
+      ariaLabel: tooltip,
+    };
+  }
+  if (resolved.status === 'removed' || !resolved.clickable) {
+    const tooltip = labels.artifactRemovedTitle(resolved.title);
+    return {
+      tooltip,
+      actionOrTag: labels.artifactRemovedTag,
+      ariaLabel: tooltip,
+    };
+  }
+  if (resolved.status === 'cross-canvas' && resolved.canvasName) {
+    return {
+      tooltip: labels.artifactJumpCanvasTitle(resolved.title, resolved.canvasName),
+      actionOrTag: labels.artifactFocusBtn,
+      ariaLabel: labels.artifactFocusAria(resolved.title),
+    };
+  }
+  return {
+    tooltip: labels.artifactFocusTitle(resolved.title),
+    actionOrTag: labels.artifactFocusBtn,
+    ariaLabel: labels.artifactFocusAria(resolved.title),
+  };
+}
+
 function isLongToolDetail(detail: string): boolean {
   if (detail.length > LONG_TOOL_DETAIL_CHARS) return true;
   let lineBreaks = 0;
@@ -111,6 +170,8 @@ function isLongToolDetail(detail: string): boolean {
 function renderProcessEntry(
   step: AcpProcessEntry,
   labels: AcpSessionLabels,
+  resolveRef: ((ref: TimelineArtifactRef) => ResolvedTimelineArtifact) | null,
+  onLocateTimelineArtifact?: (resolved: ResolvedTimelineArtifact) => void,
 ): React.ReactNode {
   switch (step.kind) {
     case 'thought':
@@ -146,6 +207,9 @@ function renderProcessEntry(
           : 'is-done';
       const detailText = step.detail?.trim() || null;
       const locations = step.locations?.filter((loc) => loc.trim().length > 0) ?? [];
+      const stepArtifactRef = resolveRef ? extractTimelineArtifactRef(step) : null;
+      const stepResolved = stepArtifactRef && resolveRef ? resolveRef(stepArtifactRef) : null;
+      const stepCopy = stepResolved ? getArtifactLinkCopy(stepResolved, labels) : null;
       return (
         <div
           key={step.id}
@@ -177,9 +241,30 @@ function renderProcessEntry(
                   ))}
               </div>
             </div>
-            <span className="acp-tool-step-status">
-              {formatToolStepStatusLabel(step.status, labels)}
-            </span>
+            <div className="acp-tool-step-right">
+              {stepResolved && stepCopy && (
+                <button
+                  type="button"
+                  className={`acp-tool-step-locate-btn ${stepResolved.clickable ? '' : 'is-unavailable'}`}
+                  data-testid="acp-tool-step-artifact-locate"
+                  data-widget-id={stepResolved.widgetId}
+                  data-artifact-status={stepResolved.status}
+                  aria-disabled={stepResolved.clickable ? undefined : 'true'}
+                  aria-label={stepCopy.ariaLabel}
+                  title={stepCopy.tooltip}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onLocateTimelineArtifact?.(stepResolved);
+                  }}
+                >
+                  {stepCopy.actionOrTag}
+                </button>
+              )}
+              <span className="acp-tool-step-status">
+                {formatToolStepStatusLabel(step.status, labels)}
+              </span>
+            </div>
           </div>
         </div>
       );
@@ -229,7 +314,30 @@ export const AcpProcessGroupBlock = React.memo<{
   expanded: boolean;
   labels: AcpSessionLabels;
   onToggleGroup: (blockId: string) => void;
-}>(function AcpProcessGroupBlock({ block, expanded, labels, onToggleGroup }) {
+  resolveTimelineArtifact?: ResolveTimelineArtifactFn;
+  onLocateTimelineArtifact?: (resolved: ResolvedTimelineArtifact) => void;
+}>(function AcpProcessGroupBlock({
+  block,
+  expanded,
+  labels,
+  onToggleGroup,
+  resolveTimelineArtifact,
+  onLocateTimelineArtifact,
+}) {
+  const artifactRefs = useMemo(
+    () =>
+      collectToolGroupArtifactRefs(
+        block.entries.filter(
+          (entry): entry is Extract<AcpProcessEntry, { kind: 'tool' }> => entry.kind === 'tool',
+        ),
+      ),
+    [block.entries],
+  );
+  const enableArtifactLinks = Boolean(onLocateTimelineArtifact || resolveTimelineArtifact);
+  const showArtifactLinks = artifactRefs.length > 0 && enableArtifactLinks;
+
+  const resolveRef = (ref: TimelineArtifactRef): ResolvedTimelineArtifact =>
+    resolveTimelineArtifact ? resolveTimelineArtifact(ref) : resolveFallbackArtifact(ref, labels);
   return (
     <div
       className={`acp-collapse-card acp-process-group ${block.isRunning ? 'is-running' : ''} ${block.hasFailure ? 'has-failure' : ''} ${expanded ? 'is-expanded' : ''}`}
@@ -287,9 +395,73 @@ export const AcpProcessGroupBlock = React.memo<{
           </span>
         </span>
       </button>
+      {showArtifactLinks && (
+        <div className="acp-artifact-links" data-testid="acp-timeline-artifact-links">
+          {artifactRefs.map((ref) => {
+            const resolved = resolveRef(ref);
+            const copy = getArtifactLinkCopy(resolved, labels);
+            return (
+              <button
+                key={resolved.widgetId}
+                type="button"
+                className={`acp-artifact-link-pill ${resolved.clickable ? 'is-clickable' : 'is-unavailable'}`}
+                data-testid="acp-timeline-artifact-link"
+                data-widget-id={resolved.widgetId}
+                data-artifact-status={resolved.status}
+                data-target-canvas-id={resolved.canvasId ?? undefined}
+                aria-disabled={resolved.clickable ? undefined : 'true'}
+                aria-label={copy.ariaLabel}
+                title={copy.tooltip}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onLocateTimelineArtifact?.(resolved);
+                }}
+              >
+                <span className="acp-artifact-link-main">
+                  <span className="acp-artifact-link-icon" aria-hidden="true">
+                    <svg
+                      width="12"
+                      height="12"
+                      viewBox="0 0 16 16"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <rect x="2" y="2.5" width="12" height="11" rx="2" />
+                      <path d="M2 6h12" />
+                    </svg>
+                  </span>
+                  <span className="acp-artifact-link-title">{resolved.title}</span>
+                  {resolved.status === 'cross-canvas' && resolved.canvasName && (
+                    <span className="acp-artifact-link-canvas">{resolved.canvasName}</span>
+                  )}
+                </span>
+                {resolved.clickable ? (
+                  <span className="acp-artifact-link-action">
+                    <span>{copy.actionOrTag}</span>
+                    <span aria-hidden="true">↗</span>
+                  </span>
+                ) : (
+                  <span className="acp-artifact-link-status-tag">{copy.actionOrTag}</span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      )}
       {expanded && (
         <div className="acp-process-body" data-testid="acp-process-body">
-          {block.entries.map((step) => renderProcessEntry(step, labels))}
+          {block.entries.map((step) =>
+            renderProcessEntry(
+              step,
+              labels,
+              enableArtifactLinks ? resolveRef : null,
+              onLocateTimelineArtifact,
+            ),
+          )}
         </div>
       )}
     </div>
@@ -380,6 +552,8 @@ export interface AcpTimelineBlockProps {
     decision: AcpPermissionDecision,
   ) => void;
   onOpenImageLightbox?: (attachment: AcpPromptAttachment, url: string) => void;
+  resolveTimelineArtifact?: ResolveTimelineArtifactFn;
+  onLocateTimelineArtifact?: (resolved: ResolvedTimelineArtifact) => void;
 }
 
 function renderInnerBlock({
@@ -392,6 +566,8 @@ function renderInnerBlock({
   onToggleGroup,
   onRespondPermission,
   onOpenImageLightbox,
+  resolveTimelineArtifact,
+  onLocateTimelineArtifact,
 }: AcpTimelineBlockProps): React.ReactNode {
   switch (block.kind) {
     case 'user':
@@ -415,6 +591,8 @@ function renderInnerBlock({
           expanded={expanded}
           labels={labels}
           onToggleGroup={onToggleGroup}
+          resolveTimelineArtifact={resolveTimelineArtifact}
+          onLocateTimelineArtifact={onLocateTimelineArtifact}
         />
       );
     case 'permission':
@@ -462,6 +640,8 @@ export interface AcpTimelineHistoryListProps {
     decision: AcpPermissionDecision,
   ) => void;
   onOpenImageLightbox?: (attachment: AcpPromptAttachment, url: string) => void;
+  resolveTimelineArtifact?: ResolveTimelineArtifactFn;
+  onLocateTimelineArtifact?: (resolved: ResolvedTimelineArtifact) => void;
 }
 
 export const AcpTimelineHistoryList = React.memo<AcpTimelineHistoryListProps>(
@@ -475,6 +655,8 @@ export const AcpTimelineHistoryList = React.memo<AcpTimelineHistoryListProps>(
     onToggleGroup,
     onRespondPermission,
     onOpenImageLightbox,
+    resolveTimelineArtifact,
+    onLocateTimelineArtifact,
   }) {
     if (blocks.length === 0) return null;
     return (
@@ -491,6 +673,8 @@ export const AcpTimelineHistoryList = React.memo<AcpTimelineHistoryListProps>(
             onToggleGroup={onToggleGroup}
             onRespondPermission={onRespondPermission}
             onOpenImageLightbox={onOpenImageLightbox}
+            resolveTimelineArtifact={resolveTimelineArtifact}
+            onLocateTimelineArtifact={onLocateTimelineArtifact}
           />
         ))}
       </div>
