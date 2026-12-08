@@ -24,10 +24,16 @@ async function maybeCaptureScreenshot(page: HeadlessPageSession, filename: strin
   writeFileSync(target, Buffer.from(result.data, 'base64'));
 }
 
-async function seedCommandPaletteWorkspace(page: HeadlessPageSession): Promise<void> {
+async function seedCommandPaletteWorkspace(
+  page: HeadlessPageSession,
+  locale: 'zh-CN' | 'en-US' = 'zh-CN',
+): Promise<void> {
   await page.evalJson(`(() => {
     localStorage.clear();
-    localStorage.setItem('pulse-hub:locale', 'zh-CN');
+    localStorage.setItem('pulse-hub:desktop-settings-preview', JSON.stringify({
+      activeCanvasId: 'default',
+      locale: ${JSON.stringify(locale)},
+    }));
     localStorage.setItem('pulse-hub:theme-id', 'obsidian');
     localStorage.setItem('pulse-hub:developer-mode', 'false');
 
@@ -331,7 +337,7 @@ describe('Tier 2 Browser E2E: Global Command Palette (Issue #224)', () => {
               `Boolean(document.querySelector('[data-testid="hud-command-palette-trigger"]'))`,
               12_000,
             );
-            await seedCommandPaletteWorkspace(page);
+            await seedCommandPaletteWorkspace(page, 'zh-CN');
             await page.reload({ ignoreCache: true });
             await page.waitFor(
               `Boolean(document.querySelector('[data-testid="hud-command-palette-trigger"]'))`,
@@ -461,7 +467,7 @@ describe('Tier 2 Browser E2E: Global Command Palette (Issue #224)', () => {
               paletteClosed: boolean;
               cardVisibleInViewport: boolean;
               isLocateHighlighted: boolean;
-              canvasLabelText: string;
+              activeTabText: string;
             }>(`(() => {
               const card = document.querySelector('[data-widget-id="com.pulsehub.artifact.cmd-palette-graph"]');
               const rect = card?.getBoundingClientRect();
@@ -473,19 +479,19 @@ describe('Tier 2 Browser E2E: Global Command Palette (Issue #224)', () => {
                 rect.bottom > 0 &&
                 rect.top < window.innerHeight,
               );
-              const canvasBtn = document.querySelector('.canvas-switcher-trigger, .bottom-dock');
+              const activeTab = document.querySelector('[role="tab"].canvas-tab-btn[aria-selected="true"]');
               return {
                 paletteClosed: document.querySelector('[data-testid="command-palette-modal"]') === null,
                 cardVisibleInViewport: inView,
                 isLocateHighlighted: card?.getAttribute('data-locate-highlighted') === 'true',
-                canvasLabelText: canvasBtn?.textContent || '',
+                activeTabText: activeTab?.textContent || '',
               };
             })()`);
 
             expect(afterCrossCanvasLocate.paletteClosed).toBe(true);
             expect(afterCrossCanvasLocate.cardVisibleInViewport).toBe(true);
             expect(afterCrossCanvasLocate.isLocateHighlighted).toBe(true);
-            expect(afterCrossCanvasLocate.canvasLabelText).toContain('专注雷达');
+            expect(afterCrossCanvasLocate.activeTabText).toContain('专注雷达');
 
             await maybeCaptureScreenshot(page, 'issue-224-cross-canvas-locate.png');
 
@@ -579,6 +585,63 @@ describe('Tier 2 Browser E2E: Global Command Palette (Issue #224)', () => {
             expect(page.errors).toEqual([]);
           },
           { viewport: { width: 1360, height: 860, deviceScaleFactor: 2 } },
+        );
+      });
+    },
+    30_000,
+  );
+
+  browserIt(
+    'works deterministically under en-US locale (matching English CI runners) with Focus Radar canvas switch and English quick actions',
+    async () => {
+      await withViteTestServer(async (baseUrl) => {
+        await withHeadlessPage(
+          async (page) => {
+            await page.navigate(baseUrl);
+            await page.waitFor(
+              `Boolean(document.querySelector('[data-testid="hud-command-palette-trigger"]'))`,
+              12_000,
+            );
+            await seedCommandPaletteWorkspace(page, 'en-US');
+            await page.reload({ ignoreCache: true });
+            await page.waitFor(
+              `Boolean(document.querySelector('[data-testid="hud-command-palette-trigger"]'))`,
+              12_000,
+            );
+            await sleep(400);
+
+            await dispatchKey(page, 'k', { code: 'KeyK', ctrlKey: true });
+            await page.waitFor(
+              `Boolean(document.querySelector('[data-testid="command-palette-modal"]'))`,
+              5_000,
+            );
+            await sleep(120);
+
+            const enText = await page.evalJson<string>(
+              `document.querySelector('[data-testid="command-palette-modal"]')?.textContent || ''`,
+            );
+            expect(enText).toContain('Quick Actions');
+            expect(enText).toContain('Focus Radar');
+            expect(enText).not.toContain('com.pulsehub.');
+            expect(enText).not.toContain('ACP');
+            expect(enText).not.toContain('HITL');
+
+            // Search "Focus Radar" and press Enter to switch to the built-in focus canvas
+            await setInputValue(page, '[data-testid="command-palette-input"]', 'Focus Radar');
+            await sleep(120);
+            await dispatchKey(page, 'Enter', {
+              code: 'Enter',
+              targetSelector: '[data-testid="command-palette-input"]',
+            });
+            await sleep(320);
+
+            const activeTabText = await page.evalJson<string>(
+              `document.querySelector('[role="tab"].canvas-tab-btn[aria-selected="true"]')?.textContent || ''`,
+            );
+            expect(activeTabText).toContain('Focus Radar');
+            expect(page.errors).toEqual([]);
+          },
+          { viewport: { width: 1280, height: 800, deviceScaleFactor: 1 } },
         );
       });
     },

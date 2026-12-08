@@ -339,6 +339,10 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
     [notifications],
   );
 
+  const openHitlInbox = useCallback(() => {
+    hitl.setHitlTrayOpen(true);
+  }, [hitl.setHitlTrayOpen]);
+
   const commandPalette = useCommandPalette({
     canvases: canvas.canvases,
     activeCanvasId: desktop.activeCanvasId,
@@ -371,7 +375,7 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
     onOpenSettingsAt: openSettingsAt,
     onSelectTheme: desktop.setThemeId,
     onOpenNotificationCenter: notifications.openNotificationCenter,
-    onOpenHitlInbox: () => hitl.setHitlTrayOpen(true),
+    onOpenHitlInbox: openHitlInbox,
     onOpenArtifactFocus: setFocusArtifactWidgetId,
     showToast,
   });
