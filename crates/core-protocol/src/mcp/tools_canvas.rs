@@ -414,6 +414,14 @@ impl McpServer {
             else {
                 continue;
             };
+            if pkg
+                .manifest
+                .artifact
+                .as_ref()
+                .is_some_and(|a| a.archived_at.is_some())
+            {
+                continue;
+            }
             if !self.bus.is_widget_ai_readable(&pkg)? {
                 continue;
             }

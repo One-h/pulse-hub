@@ -19,6 +19,14 @@ export interface ArtifactLiveProposal {
   summary?: string | null;
 }
 
+export type CascadeArtifactsPolicy = 'keep' | 'archive' | 'delete';
+
+export interface AffectedArtifactsSummary {
+  action: CascadeArtifactsPolicy;
+  count: number;
+  widgetIds: string[];
+}
+
 export interface WidgetArtifactMeta {
   kind: WidgetArtifactKind;
   sourceSessionId?: string | null;
@@ -28,6 +36,8 @@ export interface WidgetArtifactMeta {
   sourcePath?: string | null;
   liveProposal?: ArtifactLiveProposal | null;
   liveStatus?: ArtifactLiveStatus;
+  archivedAt?: number | null;
+  archivedFromCanvasId?: string | null;
 }
 
 export interface WidgetSize {

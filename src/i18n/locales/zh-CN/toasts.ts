@@ -117,7 +117,19 @@ export const zhCNToasts: ToastsLocaleMessages = {
     acpPermissionFailed: '提交权限决策失败',
     acpDeleteFailed: '销毁会话失败',
     acpSessionArchived: (title) => `已将「${title}」归档至历史会话`,
+    acpSessionArchivedWithArtifacts: (title, count) =>
+      `已归档「${title}」并收起 ${count} 张关联产物`,
+    acpSessionDeletedWithArtifacts: (title, action, count) =>
+      action === 'archive'
+        ? `已删除「${title}」，并将 ${count} 张关联产物收起至已归档`
+        : `已彻底删除「${title}」及 ${count} 张关联产物`,
     acpSessionRestored: (title) => `已将「${title}」还原到画布`,
+    artifactArchived: (title) => `已将「${title}」收起至已归档产物`,
+    artifactArchiveFailed: '归档交付产物失败',
+    artifactRestored: (title) => `已将「${title}」恢复到画布`,
+    artifactRestoreFailed: '恢复交付产物失败',
+    archivedArtifactsCleared: (count) => `已清空 ${count} 张已归档产物`,
+    archivedArtifactsClearFailed: '清空已归档产物失败',
     acpSessionModelUnsupported: '当前助手不支持动态切换模型，已改为只读显示',
     acpSessionThoughtLevelUnsupported: '当前助手不支持动态调整思考强度，已改为只读显示',
     acpBrowsePreviewUnsupported: '浏览器预览模式下请直接输入目录，或使用桌面端选择系统文件夹',

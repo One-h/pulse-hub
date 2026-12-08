@@ -569,6 +569,19 @@
         "kind"
       ],
       "properties": {
+        "archivedAt": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "archivedFromCanvasId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "artifactId": {
           "type": "string"
         },

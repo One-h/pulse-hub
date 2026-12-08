@@ -17,6 +17,7 @@ import {
 import type { ParentCardResolution } from '../canvas-runtime/acpLineage';
 import type { GraphForkRequestPayload } from '../canvas-runtime/artifactGraph';
 import '../styles/artifact-card.css';
+import '../styles/archived-artifacts.css';
 import '../styles/artifact-locate-highlight.css';
 import '../styles/context-sharing.css';
 import '../styles/pinned-cards.css';
@@ -109,6 +110,7 @@ interface WidgetCardFrameProps {
   onPauseArtifactLive?: (widgetId: string) => void;
   onRefreshArtifactLive?: (widgetId: string) => void;
   onPromoteArtifact?: (widgetId: string) => void;
+  onArchiveArtifact?: (widgetId: string) => void;
   onShiftSelectPointerDown: (widgetId: string, e: React.PointerEvent<HTMLDivElement>) => void;
   onDragStart: (widgetId: string, e: React.PointerEvent<HTMLDivElement>) => void;
   onResizeStart: (layout: CanvasLayoutItem, e: React.PointerEvent<HTMLDivElement>) => void;
@@ -176,6 +178,7 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = React.memo(functi
   onPauseArtifactLive,
   onRefreshArtifactLive,
   onPromoteArtifact,
+  onArchiveArtifact,
   onShiftSelectPointerDown,
   onDragStart,
   onResizeStart,
@@ -470,6 +473,35 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = React.memo(functi
               )}
             </button>
           )}
+          {artifact && onArchiveArtifact && (
+            <button
+              type="button"
+              className="mini-btn artifact-mini-action-btn"
+              data-testid="artifact-archive-btn"
+              title={ac.archiveBtnTitle}
+              aria-label={ac.archiveBtnAria(widgetTitle)}
+              onClick={() => onArchiveArtifact(id)}
+            >
+              <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <rect
+                  x="2"
+                  y="2.5"
+                  width="12"
+                  height="3"
+                  rx="0.8"
+                  stroke="currentColor"
+                  strokeWidth="1.35"
+                />
+                <path
+                  d="M3.2 5.5V12.5C3.2 13.05 3.65 13.5 4.2 13.5H11.8C12.35 13.5 12.8 13.05 12.8 12.5V5.5M6.3 8.5H9.7"
+                  stroke="currentColor"
+                  strokeWidth="1.35"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </button>
+          )}
           {artifact && safeArtifactUrl && (
             <a
               className="mini-btn artifact-mini-action-btn"
@@ -636,7 +668,11 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = React.memo(functi
               </button>
             ) : (
               <span
-                className="artifact-source-link artifact-source-link--muted"
+                className={`artifact-source-link ${
+                  artifactSourceInfo.status === 'missing'
+                    ? 'artifact-source-link--orphan'
+                    : 'artifact-source-link--muted'
+                }`}
                 data-testid="artifact-source-session-link"
                 data-source-status={artifactSourceInfo.status}
                 title={artifactSourceCopy.tooltip}

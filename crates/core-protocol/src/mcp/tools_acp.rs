@@ -8,7 +8,8 @@ use widget_pkg::{
     expand_tilde_path, normalize_acp_permission_mode, strip_injected_acp_prompt_context,
     summarize_acp_preview, AcpDispatchSource, AcpListResult, AcpMcpSessionSummary,
     AcpPendingPermissionInfo, AcpPermissionOption, AcpReadResult, AcpReadTimelineMessage,
-    AcpSessionStatus, AcpTimelineEntry, AcpTimelineMessageKind,
+    AcpSessionStatus, AcpTimelineEntry, AcpTimelineMessageKind, AffectedArtifactsSummary,
+    CascadeArtifactsPolicy,
 };
 
 impl McpServer {
@@ -81,13 +82,19 @@ impl McpServer {
     pub(super) fn acp_archive_tool_definition() -> Value {
         json!({
             "name": "acp_archive",
-            "description": "Archive an ACP session card and remove it from the canvas while preserving its timeline history in SQLite (recoverable later). Refuses sessions currently in 'running' or 'waiting' status unless force=true. Refuses built-in 'acp-drawer'. Idempotent when already archived. Returns { ok, sessionId, canvasId, archived, alreadyArchived }.",
+            "description": "Archive an ACP session card and remove it from the canvas while preserving its timeline history in SQLite (recoverable later). Optionally cascade deliverable artifacts linked via sourceSessionId ('keep' default, or 'archive'). Refuses sessions currently in 'running' or 'waiting' status unless force=true. Refuses built-in 'acp-drawer'. Idempotent when already archived. Returns { ok, sessionId, canvasId, archived, alreadyArchived, affectedArtifacts }.",
             "inputSchema": {
                 "type": "object",
                 "required": ["sessionId"],
                 "properties": {
                     "sessionId": { "type": "string", "description": "Target ACP session card ID to archive" },
-                    "force": { "type": "boolean", "default": false, "description": "Optional. When false (default), refuses to archive a session currently in 'running' or 'waiting' status; pass true to disconnect and archive anyway" }
+                    "force": { "type": "boolean", "default": false, "description": "Optional. When false (default), refuses to archive a session currently in 'running' or 'waiting' status; pass true to disconnect and archive anyway" },
+                    "cascadeArtifacts": {
+                        "type": "string",
+                        "enum": ["keep", "archive"],
+                        "default": "keep",
+                        "description": "Optional strategy for deliverable artifact cards linked via sourceSessionId: 'keep' (default, leave on canvas) or 'archive' (hide from canvas while preserving state and graph history)"
+                    }
                 }
             }
         })
@@ -96,14 +103,20 @@ impl McpServer {
     pub(super) fn acp_delete_tool_definition() -> Value {
         json!({
             "name": "acp_delete",
-            "description": "Permanently delete an ACP session card (active or archived), terminate any running subprocess, clean up in-memory state, and remove SQLite records. Requires confirmed=true. Refuses sessions currently in 'running' or 'waiting' status unless force=true. Refuses built-in 'acp-drawer'. Returns { ok, sessionId, deleted }.",
+            "description": "Permanently delete an ACP session card (active or archived), terminate any running subprocess, clean up in-memory state, and remove SQLite records. Optionally cascade deliverable artifacts linked via sourceSessionId ('keep' default, 'archive', or 'delete'). Requires confirmed=true. Refuses sessions currently in 'running' or 'waiting' status unless force=true. Refuses built-in 'acp-drawer'. Returns { ok, sessionId, deleted, affectedArtifacts }.",
             "inputSchema": {
                 "type": "object",
                 "required": ["sessionId", "confirmed"],
                 "properties": {
                     "sessionId": { "type": "string", "description": "Target ACP session card ID to permanently delete" },
                     "confirmed": { "type": "boolean", "description": "Must be explicitly set to true to confirm permanent deletion" },
-                    "force": { "type": "boolean", "default": false, "description": "Optional. When false (default), refuses to delete a session currently in 'running' or 'waiting' status; pass true to forcefully terminate and delete" }
+                    "force": { "type": "boolean", "default": false, "description": "Optional. When false (default), refuses to delete a session currently in 'running' or 'waiting' status; pass true to forcefully terminate and delete" },
+                    "cascadeArtifacts": {
+                        "type": "string",
+                        "enum": ["keep", "archive", "delete"],
+                        "default": "keep",
+                        "description": "Optional strategy for deliverable artifact cards linked via sourceSessionId: 'keep' (default, leave on canvas), 'archive' (hide and preserve in archive drawer), or 'delete' (permanently delete artifacts, graph history, and stop live sources)"
+                    }
                 }
             }
         })
@@ -429,6 +442,24 @@ impl McpServer {
                 .ok_or_else(|| McpError::InvalidParams("'force' must be a boolean".into()))?,
         };
 
+        let cascade_policy = match args.get("cascadeArtifacts") {
+            None | Some(Value::Null) => CascadeArtifactsPolicy::Keep,
+            Some(Value::String(raw)) => match CascadeArtifactsPolicy::parse(raw) {
+                Some(CascadeArtifactsPolicy::Keep) => CascadeArtifactsPolicy::Keep,
+                Some(CascadeArtifactsPolicy::Archive) => CascadeArtifactsPolicy::Archive,
+                _ => {
+                    return Err(McpError::InvalidParams(format!(
+                        "unsupported cascadeArtifacts '{raw}' for acp_archive (expected 'keep' or 'archive')"
+                    )))
+                }
+            },
+            Some(_) => {
+                return Err(McpError::InvalidParams(
+                    "'cascadeArtifacts' must be a string ('keep' or 'archive')".into(),
+                ))
+            }
+        };
+
         let store = self.bus.store();
         let Some(stored) = store.get_acp_session_with_timeline_limit(session_id, 0)? else {
             return Err(McpError::InvalidParams(format!(
@@ -437,12 +468,18 @@ impl McpServer {
         };
 
         if stored.archived || stored.archived_at.is_some() {
+            let affected_artifacts = self.bus.apply_session_artifact_cascade(
+                &stored.session_id,
+                cascade_policy,
+                "mcp:acp_archive",
+            )?;
             return Ok(json!({
                 "ok": true,
                 "sessionId": stored.session_id,
                 "canvasId": stored.canvas_id,
                 "archived": true,
                 "alreadyArchived": true,
+                "affectedArtifacts": affected_artifacts,
             }));
         }
 
@@ -479,12 +516,19 @@ impl McpServer {
             .await?
             .ok_or_else(|| McpError::InvalidParams(format!("unknown sessionId '{session_id}'")))?;
 
+        let affected_artifacts = self.bus.apply_session_artifact_cascade(
+            &archived.session_id,
+            cascade_policy,
+            "mcp:acp_archive",
+        )?;
+
         self.bus.publish(
             "hub.acp.updated",
             json!({
                 "action": "archived",
                 "sessionId": archived.session_id,
                 "canvasId": archived.canvas_id,
+                "affectedArtifacts": affected_artifacts,
             }),
             "mcp:acp_archive",
         );
@@ -493,6 +537,8 @@ impl McpServer {
             session_id = %archived.session_id,
             canvas_id = %archived.canvas_id,
             force,
+            cascade_artifacts = %cascade_policy.as_str(),
+            affected_artifact_count = affected_artifacts.count,
             "archived ACP session via MCP"
         );
 
@@ -502,6 +548,7 @@ impl McpServer {
             "canvasId": archived.canvas_id,
             "archived": true,
             "alreadyArchived": false,
+            "affectedArtifacts": affected_artifacts,
         }))
     }
 
@@ -538,6 +585,20 @@ impl McpServer {
                 .ok_or_else(|| McpError::InvalidParams("'force' must be a boolean".into()))?,
         };
 
+        let cascade_policy = match args.get("cascadeArtifacts") {
+            None | Some(Value::Null) => CascadeArtifactsPolicy::Keep,
+            Some(Value::String(raw)) => CascadeArtifactsPolicy::parse(raw).ok_or_else(|| {
+                McpError::InvalidParams(format!(
+                    "unsupported cascadeArtifacts '{raw}' for acp_delete (expected 'keep', 'archive', or 'delete')"
+                ))
+            })?,
+            Some(_) => {
+                return Err(McpError::InvalidParams(
+                    "'cascadeArtifacts' must be a string ('keep', 'archive', or 'delete')".into(),
+                ))
+            }
+        };
+
         let store = self.bus.store();
         let stored = store.get_acp_session_with_timeline_limit(session_id, 0)?;
         let live = self.bus.acp_state().get_live_session(session_id);
@@ -548,10 +609,16 @@ impl McpServer {
             .map(|info| info.status);
 
         if stored.is_none() && live.is_none() && pool_status.is_none() {
+            let affected_artifacts = AffectedArtifactsSummary {
+                action: cascade_policy,
+                count: 0,
+                widget_ids: Vec::new(),
+            };
             return Ok(json!({
                 "ok": true,
                 "sessionId": session_id,
                 "deleted": false,
+                "affectedArtifacts": affected_artifacts,
             }));
         }
 
@@ -593,6 +660,17 @@ impl McpServer {
         let deleted_store = store.delete_acp_session(session_id)?;
         let deleted = deleted_store || had_live || live.is_some();
 
+        let affected_artifacts = if deleted {
+            self.bus
+                .apply_session_artifact_cascade(session_id, cascade_policy, "mcp:acp_delete")?
+        } else {
+            AffectedArtifactsSummary {
+                action: cascade_policy,
+                count: 0,
+                widget_ids: Vec::new(),
+            }
+        };
+
         if deleted {
             if let Some(attachments_dir) = self.acp_attachments_dir() {
                 crate::acp::remove_managed_session_attachments(attachments_dir, session_id);
@@ -603,6 +681,7 @@ impl McpServer {
                     "action": "deleted",
                     "sessionId": session_id,
                     "canvasId": canvas_id,
+                    "affectedArtifacts": affected_artifacts,
                 }),
                 "mcp:acp_delete",
             );
@@ -610,6 +689,8 @@ impl McpServer {
                 session_id = %session_id,
                 canvas_id = %canvas_id,
                 force,
+                cascade_artifacts = %cascade_policy.as_str(),
+                affected_artifact_count = affected_artifacts.count,
                 "deleted ACP session via MCP"
             );
         }
@@ -618,6 +699,7 @@ impl McpServer {
             "ok": true,
             "sessionId": session_id,
             "deleted": deleted,
+            "affectedArtifacts": affected_artifacts,
         }))
     }
 

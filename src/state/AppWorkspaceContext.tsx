@@ -20,6 +20,7 @@ import { isTauriRuntime, useDesktopSettings } from '../hooks/useDesktopSettings'
 import { useEdgeSummon } from '../hooks/useEdgeSummon';
 import { useHitlInbox } from '../hooks/useHitlInbox';
 import { useNotifications } from '../hooks/useNotifications';
+import { useSessionCascadeDialog } from '../hooks/useSessionCascadeDialog';
 import { useToast, type ShowToastFn, type ToastState } from '../hooks/useToast';
 import { getDictionary, resolveCanvasDisplayName } from '../i18n';
 import { loadDeveloperMode, saveDeveloperMode } from '../theme/developerMode';
@@ -58,6 +59,7 @@ export interface AppWorkspaceValue {
   updater: ReturnType<typeof useAppUpdater>;
   graphFork: ReturnType<typeof useArtifactGraphFork>;
   confirmDialog: ReturnType<typeof useConfirmDialog>;
+  sessionCascade: ReturnType<typeof useSessionCascadeDialog>;
   commandPalette: ReturnType<typeof useCommandPalette>;
   minimap: ReturnType<typeof useCanvasMinimap>;
   locateWidget: ReturnType<typeof useOffscreenArtifactLocate>['locateArtifact'];
@@ -346,6 +348,15 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
     hitl.setHitlTrayOpen(true);
   }, [hitl.setHitlTrayOpen]);
 
+  const sessionCascade = useSessionCascadeDialog({
+    sessions: acpSessions.sessions,
+    bundles: canvas.bundles,
+    archiveSessionCard: acpSessions.archiveSessionCard,
+    deleteArchivedSession: acpSessions.deleteArchivedSession,
+    applyPreviewSessionArtifactCascade: canvas.applyPreviewSessionArtifactCascade,
+    reloadWidgets: () => canvas.loadWidgets(),
+  });
+
   const minimap = useCanvasMinimap();
 
   const commandPalette = useCommandPalette({
@@ -377,6 +388,7 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
     onLocateAcpSession: acpFocus.handleLocateAcpSession,
     onCreateAcpSessionCard: acpSessions.createSessionCard,
     onRestoreAcpSession: acpSessions.restoreSessionCard,
+    onRestoreArtifact: canvas.handleRestoreArtifact,
     onToggleAcpDrawer: agent.toggleAcpDrawer,
     onToggleMinimap: minimap.toggleMinimapVisible,
     onOpenSettingsAt: openSettingsAt,
@@ -455,6 +467,7 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
       updater,
       graphFork,
       confirmDialog,
+      sessionCascade,
       commandPalette,
       minimap,
       locateWidget: artifactLocate.locateArtifact,
@@ -481,6 +494,7 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
       minimap,
       notifications,
       overlays,
+      sessionCascade,
       updater,
     ],
   );

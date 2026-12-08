@@ -1,7 +1,7 @@
 use crate::desktop;
 use crate::state::{
-    AcpArchiveSessionArgs, AcpConnectArgs, AcpCreateSessionArgs, AcpEnsureDrawerArgs,
-    AcpListTimelinePageArgs, AcpPickAttachmentsArgs, AcpPickDirectoryArgs,
+    remove_widget_from_disk, AcpArchiveSessionArgs, AcpConnectArgs, AcpCreateSessionArgs,
+    AcpEnsureDrawerArgs, AcpListTimelinePageArgs, AcpPickAttachmentsArgs, AcpPickDirectoryArgs,
     AcpPrepareAttachmentPathsArgs, AcpReadAttachmentPreviewArgs, AcpRecentCwdArgs,
     AcpRespondPermissionArgs, AcpRestoreSessionArgs, AcpSaveInlineAttachmentArgs,
     AcpSetPermissionModeArgs, AcpSetSessionModelArgs, AcpSetSessionThoughtLevelArgs, AcpStatusDto,
@@ -23,9 +23,10 @@ use uuid::Uuid;
 use widget_pkg::{
     acp_permission_mode_is_interactive, derive_default_acp_title, expand_tilde_path,
     AcpPromptAttachment, AcpSessionCardRecord, AcpSessionStatus, AcpThoughtLevelSetResult,
-    AcpTimelineEntry, AcpTimelinePage, CanvasLayoutItem, ACP_MAX_ATTACHMENTS_PER_PROMPT,
-    ACP_MAX_FILE_ATTACHMENT_BYTES, DEFAULT_ACP_CARD_HEIGHT, DEFAULT_ACP_CARD_WIDTH,
-    DEFAULT_ACP_TIMELINE_WINDOW_LIMIT, DEFAULT_CANVAS_ID, MAX_ACP_TIMELINE_PAGE_LIMIT,
+    AcpTimelineEntry, AcpTimelinePage, CanvasLayoutItem, CascadeArtifactsPolicy,
+    ACP_MAX_ATTACHMENTS_PER_PROMPT, ACP_MAX_FILE_ATTACHMENT_BYTES, DEFAULT_ACP_CARD_HEIGHT,
+    DEFAULT_ACP_CARD_WIDTH, DEFAULT_ACP_TIMELINE_WINDOW_LIMIT, DEFAULT_CANVAS_ID,
+    MAX_ACP_TIMELINE_PAGE_LIMIT,
 };
 
 const DRAWER_SESSION_ID: &str = ACP_DRAWER_SESSION_ID;
@@ -588,13 +589,26 @@ pub async fn acp_reset_session(
 pub async fn acp_destroy_session(
     ctx: State<'_, AppContext>,
     session_id: String,
+    cascade_artifacts: Option<CascadeArtifactsPolicy>,
 ) -> Result<bool, String> {
+    let policy = cascade_artifacts.unwrap_or(CascadeArtifactsPolicy::Keep);
     let _ = ctx.acp_pool.destroy_session(&session_id).await;
     remove_managed_session_attachments(&ctx.acp_attachments_dir, &session_id);
-    ctx.bus
+    let deleted = ctx
+        .bus
         .store()
         .delete_acp_session(&session_id)
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    let affected = ctx
+        .bus
+        .apply_session_artifact_cascade(&session_id, policy, "ui:acp_destroy")
+        .map_err(|e| e.to_string())?;
+    if policy == CascadeArtifactsPolicy::Delete {
+        for wid in &affected.widget_ids {
+            remove_widget_from_disk(&ctx.widgets_dir, wid);
+        }
+    }
+    Ok(deleted)
 }
 
 #[tauri::command]
@@ -657,10 +671,29 @@ pub async fn acp_archive_session(
     ctx: State<'_, AppContext>,
     args: AcpArchiveSessionArgs,
 ) -> Result<Option<AcpSessionCardRecord>, String> {
-    ctx.acp_pool
+    let policy = match args
+        .cascade_artifacts
+        .unwrap_or(CascadeArtifactsPolicy::Keep)
+    {
+        CascadeArtifactsPolicy::Delete => {
+            return Err(
+                "cascadeArtifacts 'delete' is not supported when archiving a session".into(),
+            )
+        }
+        other => other,
+    };
+    let archived = ctx
+        .acp_pool
         .archive_session(&args.session_id, args.timeline)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    if archived.is_some() {
+        let _ = ctx
+            .bus
+            .apply_session_artifact_cascade(&args.session_id, policy, "ui:acp_archive")
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(archived)
 }
 
 #[tauri::command]

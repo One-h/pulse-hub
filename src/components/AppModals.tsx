@@ -14,6 +14,7 @@ import { CommandPaletteModal } from './CommandPaletteModal';
 import { ConfirmModal } from './ConfirmModal';
 import { HitlTray } from './HitlTray';
 import { NotificationCenterDrawer } from './NotificationCenterDrawer';
+import { SessionCascadeModal } from './SessionCascadeModal';
 import { SettingsModal } from './SettingsModal';
 import { WidgetConfigModal } from './WidgetConfigModal';
 
@@ -33,6 +34,7 @@ export const AppModals: React.FC = React.memo(function AppModals() {
     updater,
     graphFork,
     confirmDialog,
+    sessionCascade,
     commandPalette,
     overlays,
     activeCanvasDisplayName,
@@ -148,6 +150,8 @@ export const AppModals: React.FC = React.memo(function AppModals() {
         onPauseLive={(id) => void canvas.handlePauseArtifactLive(id)}
         onRefreshLive={(id) => void canvas.handleRefreshArtifactLive(id)}
         onPromoteArtifact={(id) => void canvas.handlePromoteArtifact(id)}
+        onArchiveArtifact={(id) => canvas.handleArchiveArtifact(id)}
+        onRestoreArtifact={(id) => canvas.handleRestoreArtifact(id)}
         onClose={onCloseArtifactFocus}
         onFocusSourceSession={(info) => void onFocusParentAcpSession(info)}
         onRequestGraphFork={onRequestGraphFork}
@@ -376,6 +380,13 @@ export const AppModals: React.FC = React.memo(function AppModals() {
         busy={confirmDialog.busy}
         onConfirm={confirmDialog.handleConfirm}
         onCancel={confirmDialog.handleCancel}
+      />
+
+      <SessionCascadeModal
+        dialog={sessionCascade.dialog}
+        busy={sessionCascade.submitting}
+        onConfirm={sessionCascade.confirmCascade}
+        onCancel={sessionCascade.cancelCascade}
       />
     </>
   );

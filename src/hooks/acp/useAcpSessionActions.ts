@@ -4,9 +4,11 @@ import type {
   AcpSessionCardRecord,
   BusEvent,
   CanvasLayoutItem,
+  CascadeArtifactsPolicy,
   DefaultAcpPermissionMode,
   WidgetBundleDto,
 } from '../../generated/protocol';
+import { getLinkedArtifactsForSession } from '../../canvas-runtime/artifactDeliverables';
 import { defaultToAcpPermissionMode } from '../../theme/desktopConfig';
 import {
   ACP_DRAWER_SESSION_ID,
@@ -484,11 +486,22 @@ export function useAcpSessionActions({
   );
 
   const deleteArchivedSession = useCallback(
-    async (sessionId: string) => {
+    async (sessionId: string, cascadeArtifacts: CascadeArtifactsPolicy = 'keep') => {
       clearPreviewTimers(sessionId);
+      const target = sessionsRef.current.find((s) => s.sessionId === sessionId);
+      const linkedCount =
+        cascadeArtifacts === 'keep'
+          ? 0
+          : getLinkedArtifactsForSession(bundlesRef.current, sessionId, {
+              includeArchived: cascadeArtifacts === 'delete',
+            }).length;
+
       if (isAcpTauriRuntime()) {
         try {
-          await invoke<boolean>('acp_destroy_session', { sessionId });
+          await invoke<boolean>('acp_destroy_session', {
+            sessionId,
+            cascadeArtifacts,
+          });
         } catch (err) {
           showToast(
             `${getDictionary().toasts.acpDeleteFailed}：${err instanceof Error ? err.message : String(err)}`,
@@ -511,21 +524,48 @@ export function useAcpSessionActions({
       runtimeRef.current = nextMapAfterDelete;
       acpRuntimeStore.delete(sessionId);
       setFocusSessionId((cur) => (cur === sessionId ? null : cur));
+      if (target && cascadeArtifacts !== 'keep' && linkedCount > 0) {
+        showToast(
+          getDictionary().toasts.acpSessionDeletedWithArtifacts(
+            target.title,
+            cascadeArtifacts,
+            linkedCount,
+          ),
+          'info',
+        );
+      }
     },
-    [acpRuntimeStore, clearPreviewTimers, runtimeRef, setFocusSessionId, setSessions, showToast],
+    [
+      acpRuntimeStore,
+      bundlesRef,
+      clearPreviewTimers,
+      runtimeRef,
+      sessionsRef,
+      setFocusSessionId,
+      setSessions,
+      showToast,
+    ],
   );
 
   const archiveSessionCard = useCallback(
-    async (sessionId: string) => {
+    async (sessionId: string, cascadeArtifacts: CascadeArtifactsPolicy = 'keep') => {
       clearPreviewTimers(sessionId);
       const target = sessionsRef.current.find((s) => s.sessionId === sessionId);
       const timeline = runtimeRef.current[sessionId]?.items ?? target?.timeline ?? [];
+      const effectiveCascade: CascadeArtifactsPolicy =
+        cascadeArtifacts === 'archive' ? 'archive' : 'keep';
+      const linkedCount =
+        effectiveCascade === 'archive'
+          ? getLinkedArtifactsForSession(bundlesRef.current, sessionId, {
+              includeArchived: false,
+            }).length
+          : 0;
 
       let archivedRecord: AcpSessionCardRecord | null = null;
       if (isAcpTauriRuntime()) {
         try {
           archivedRecord = await invoke<AcpSessionCardRecord | null>('acp_archive_session', {
-            args: { sessionId, timeline },
+            args: { sessionId, timeline, cascadeArtifacts: effectiveCascade },
           });
         } catch (err) {
           showToast(
@@ -565,11 +605,19 @@ export function useAcpSessionActions({
       acpRuntimeStore.delete(sessionId);
       setFocusSessionId((cur) => (cur === sessionId ? null : cur));
       if (target) {
-        showToast(getDictionary().toasts.acpSessionArchived(target.title), 'info');
+        if (effectiveCascade === 'archive' && linkedCount > 0) {
+          showToast(
+            getDictionary().toasts.acpSessionArchivedWithArtifacts(target.title, linkedCount),
+            'info',
+          );
+        } else {
+          showToast(getDictionary().toasts.acpSessionArchived(target.title), 'info');
+        }
       }
     },
     [
       acpRuntimeStore,
+      bundlesRef,
       clearPreviewTimers,
       runtimeRef,
       sessionsRef,

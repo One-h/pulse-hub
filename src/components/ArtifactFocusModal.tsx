@@ -7,6 +7,7 @@ import {
   getArtifactKindBadgeLabel,
   getArtifactLiveStatus,
   hasArtifactLiveProposal,
+  isArchivedArtifact,
   isSafeArtifactUrl,
 } from '../canvas-runtime/artifactDeliverables';
 import type { ParentCardResolution } from '../canvas-runtime/acpLineage';
@@ -25,6 +26,7 @@ import { ArtifactGraphCard } from './ArtifactGraphCard';
 import { HtmlSandboxCard } from './HtmlSandboxCard';
 import { SchemaCard } from './SchemaCard';
 import '../styles/artifact-card.css';
+import '../styles/archived-artifacts.css';
 
 export interface ArtifactFocusModalProps {
   bundle: WidgetBundleDto | null;
@@ -41,6 +43,8 @@ export interface ArtifactFocusModalProps {
   onPauseLive?: (widgetId: string) => void;
   onRefreshLive?: (widgetId: string) => void;
   onPromoteArtifact?: (widgetId: string) => void;
+  onArchiveArtifact?: (widgetId: string) => void | Promise<unknown>;
+  onRestoreArtifact?: (widgetId: string) => void | Promise<unknown>;
   onClose: () => void;
   onFocusSourceSession?: (info: ParentCardResolution) => void;
   onRequestGraphFork?: (payload: GraphForkRequestPayload) => void;
@@ -70,6 +74,8 @@ export const ArtifactFocusModal: React.FC<ArtifactFocusModalProps> = ({
   onPauseLive,
   onRefreshLive,
   onPromoteArtifact,
+  onArchiveArtifact,
+  onRestoreArtifact,
   onClose,
   onFocusSourceSession,
   onRequestGraphFork,
@@ -166,6 +172,7 @@ export const ArtifactFocusModal: React.FC<ArtifactFocusModalProps> = ({
   const liveLabel =
     liveStatus === 'active' ? formatArtifactLiveStatusLabel(manifest, resolvedLocale) : null;
   const hasPullSources = (manifest.sources?.length ?? 0) > 0;
+  const archived = isArchivedArtifact(bundle);
 
   const handleCopy = async () => {
     const content = extractArtifactCopyText(bundle, widgetState);
@@ -214,6 +221,14 @@ export const ArtifactFocusModal: React.FC<ArtifactFocusModalProps> = ({
             <span className="artifact-version-pill" data-testid="artifact-focus-version-pill">
               {versionLabel}
             </span>
+            {archived && (
+              <span
+                className="artifact-archived-status-pill"
+                data-testid="artifact-focus-archived-badge"
+              >
+                {ac.archivedBadgeLabel}
+              </span>
+            )}
             <h2 className="artifact-focus-title" title={title}>
               {title}
             </h2>
@@ -255,6 +270,33 @@ export const ArtifactFocusModal: React.FC<ArtifactFocusModalProps> = ({
               </a>
             )}
 
+            {archived && onRestoreArtifact && (
+              <button
+                type="button"
+                className="primary-btn artifact-focus-action-btn"
+                data-testid="artifact-focus-restore-btn"
+                onClick={() => {
+                  void Promise.resolve(onRestoreArtifact(widgetId)).then(() => onClose());
+                }}
+              >
+                <span>{ac.restoreToCanvasBtn}</span>
+              </button>
+            )}
+
+            {!archived && onArchiveArtifact && (
+              <button
+                type="button"
+                className="ghost-btn artifact-focus-action-btn"
+                data-testid="artifact-focus-archive-btn"
+                title={ac.archiveBtnTitle}
+                onClick={() => {
+                  void Promise.resolve(onArchiveArtifact(widgetId)).then(() => onClose());
+                }}
+              >
+                <span>{ac.archiveBtnLabel}</span>
+              </button>
+            )}
+
             <button
               type="button"
               className="ghost-btn"
@@ -285,7 +327,11 @@ export const ArtifactFocusModal: React.FC<ArtifactFocusModalProps> = ({
                 </button>
               ) : (
                 <span
-                  className="artifact-source-link artifact-source-link--muted"
+                  className={`artifact-source-link ${
+                    sourceInfo.status === 'missing'
+                      ? 'artifact-source-link--orphan'
+                      : 'artifact-source-link--muted'
+                  }`}
                   data-testid="artifact-focus-source-link"
                   data-source-status={sourceInfo.status}
                   title={sourceCopy.tooltip}
@@ -297,7 +343,7 @@ export const ArtifactFocusModal: React.FC<ArtifactFocusModalProps> = ({
               <span />
             )}
 
-            {hasLiveProposal && liveStatus !== 'active' && onRequestActivateLive && (
+            {!archived && hasLiveProposal && liveStatus !== 'active' && onRequestActivateLive && (
               <div className="artifact-live-controls">
                 <button
                   type="button"

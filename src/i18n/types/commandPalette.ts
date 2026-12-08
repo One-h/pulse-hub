@@ -20,6 +20,7 @@ export interface CommandPaletteLocaleMessages {
     activeBadge: string;
     untitledSession: string;
     openFocusAction: string;
+    restoreArtifactHint: string;
     canvasStats: (cardCount: number, sessionCount: number) => string;
     unreadCountBadge: (count: number) => string;
     pendingCountBadge: (count: number) => string;

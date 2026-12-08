@@ -1,4 +1,5 @@
 use crate::acp::ACP_DRAWER_SESSION_ID;
+use core_bus::{BusError, StateStore};
 pub use widget_pkg::{
     compute_acp_card_chrome, compute_acp_card_rendered_box, compute_card_chrome,
     compute_rendered_box, compute_rendered_layout_entry, CanvasGeometry, CardChromeMetrics,
@@ -6,6 +7,8 @@ pub use widget_pkg::{
     DEFAULT_ACTION_BAR_HEIGHT,
 };
 use widget_pkg::{AcpSessionCardRecord, CanvasLayoutItem, WidgetPackage, DEFAULT_CANVAS_ID};
+
+pub const ARTIFACT_SOURCE_BAR_CHROME_HEIGHT: f64 = 26.0;
 
 pub const DEFAULT_ORIGIN_X: f64 = widget_pkg::CANVAS_DEFAULT_ORIGIN_X;
 pub const DEFAULT_ORIGIN_Y: f64 = widget_pkg::CANVAS_DEFAULT_ORIGIN_Y;
@@ -119,6 +122,14 @@ pub fn compute_auto_layout_for_canvas(
 ) -> AutoLayoutOutcome {
     let mut candidates = Vec::new();
     for pkg in widgets {
+        if pkg
+            .manifest
+            .artifact
+            .as_ref()
+            .is_some_and(|a| a.archived_at.is_some())
+        {
+            continue;
+        }
         let skipped = existing_layouts
             .iter()
             .any(|l| l.widget_id == pkg.manifest.id && (l.pinned || !l.visible));
@@ -591,6 +602,108 @@ pub fn find_non_overlapping_child_card_slot(
     }
 
     find_non_overlapping_card_slot(occupied, card_w, card_h, extra_chrome_height, Some(gap))
+}
+
+/// Compute a clean, non-overlapping canvas placement when restoring an archived deliverable
+/// artifact back to its original canvas (or fallback/default canvas if the original was deleted).
+pub fn compute_restore_artifact_layout(
+    store: &StateStore,
+    pkg: &WidgetPackage,
+    fallback_canvas_id: Option<&str>,
+) -> Result<CanvasLayoutItem, BusError> {
+    let widget_id = &pkg.manifest.id;
+    let prev_layouts = store.list_layouts_for_widget(widget_id)?;
+
+    let mut target_canvas_id: Option<String> = None;
+    if let Some(orig) = pkg
+        .manifest
+        .artifact
+        .as_ref()
+        .and_then(|a| a.archived_from_canvas_id.as_deref())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        if store.get_canvas(orig)?.is_some() {
+            target_canvas_id = Some(orig.to_string());
+        }
+    }
+    if target_canvas_id.is_none() {
+        for layout in &prev_layouts {
+            if store.get_canvas(&layout.canvas_id)?.is_some() {
+                target_canvas_id = Some(layout.canvas_id.clone());
+                break;
+            }
+        }
+    }
+    if target_canvas_id.is_none() {
+        if let Some(fb) = fallback_canvas_id.map(str::trim).filter(|s| !s.is_empty()) {
+            if store.get_canvas(fb)?.is_some() {
+                target_canvas_id = Some(fb.to_string());
+            }
+        }
+    }
+    let canvas_id = target_canvas_id.unwrap_or_else(|| DEFAULT_CANVAS_ID.to_string());
+
+    let prev_on_target = prev_layouts.iter().find(|l| l.canvas_id == canvas_id);
+    let w = prev_on_target
+        .map(|l| l.w)
+        .filter(|v| *v > 0)
+        .unwrap_or(pkg.manifest.default_size.w);
+    let h = prev_on_target
+        .map(|l| l.h)
+        .filter(|v| *v > 0)
+        .unwrap_or(pkg.manifest.default_size.h);
+
+    let mut occupied: Vec<RenderedBox> = Vec::new();
+    let mut max_z: i32 = 0;
+
+    for layout in store.list_layouts_for_canvas(&canvas_id)? {
+        if !layout.visible || layout.widget_id == *widget_id {
+            continue;
+        }
+        let existing_pkg = store.get_widget(&layout.widget_id)?;
+        let mut rbox = compute_rendered_box(&layout, existing_pkg.as_ref());
+        if existing_pkg
+            .as_ref()
+            .and_then(|p| p.manifest.artifact.as_ref())
+            .is_some()
+        {
+            rbox.height += ARTIFACT_SOURCE_BAR_CHROME_HEIGHT;
+        }
+        occupied.push(rbox);
+        max_z = max_z.max(layout.z_index);
+    }
+
+    for card in store.list_acp_sessions_with_timeline_limit(Some(&canvas_id), 0)? {
+        if !card.visible
+            || card.archived
+            || card.archived_at.is_some()
+            || card.session_id == ACP_DRAWER_SESSION_ID
+        {
+            continue;
+        }
+        occupied.push(compute_acp_card_rendered_box(&card));
+        max_z = max_z.max(card.z_index);
+    }
+
+    let extra_chrome = if pkg.manifest.artifact.is_some() {
+        ARTIFACT_SOURCE_BAR_CHROME_HEIGHT
+    } else {
+        0.0
+    };
+    let (x, y) = find_non_overlapping_card_slot(&occupied, w, h, extra_chrome, None);
+
+    Ok(CanvasLayoutItem {
+        canvas_id,
+        widget_id: widget_id.clone(),
+        x,
+        y,
+        w,
+        h,
+        visible: true,
+        z_index: max_z + 1,
+        pinned: false,
+    })
 }
 
 #[cfg(test)]
