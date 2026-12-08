@@ -4,7 +4,7 @@ use super::super::protocol::{
 };
 use super::super::types::{AcpEvent, AcpQueuedPromptItem, AcpSessionSpec, AcpSessionStatusInfo};
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicBool, AtomicU64};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Instant;
 use tokio::sync::{oneshot, Mutex, Notify};
@@ -45,6 +45,13 @@ pub(super) struct SessionTurnState {
     pub(super) queue: VecDeque<QueuedTurnEntry>,
     pub(super) turn_generation: u64,
     pub(super) force_continue_prompt_id: Option<String>,
+}
+
+#[derive(Default)]
+pub(super) struct TurnSettlementState {
+    pub(super) current_epoch: u64,
+    pub(super) settled_epoch: u64,
+    pub(super) pending_forwarder_epochs: VecDeque<u64>,
 }
 
 pub(super) struct QueuedRoutedPrompt {
@@ -93,6 +100,7 @@ pub(super) struct ManagedAcpSession {
     pub(super) route_tx: StdMutex<Option<tokio::sync::mpsc::UnboundedSender<QueuedRoutedPrompt>>>,
     pub(super) cancel_tx: StdMutex<Option<(u64, oneshot::Sender<()>)>>,
     pub(super) active_turn_generation: AtomicU64,
+    pub(super) turn_settlement: StdMutex<TurnSettlementState>,
     pub(super) turn_settled_notify: Arc<Notify>,
     pub(super) turn_idle_notify: Arc<Notify>,
     pub(super) last_recorded_seq: AtomicU64,
@@ -210,6 +218,7 @@ impl ManagedAcpSession {
             route_tx: StdMutex::new(None),
             cancel_tx: StdMutex::new(None),
             active_turn_generation: AtomicU64::new(0),
+            turn_settlement: StdMutex::new(TurnSettlementState::default()),
             turn_settled_notify: Arc::new(Notify::new()),
             turn_idle_notify: Arc::new(Notify::new()),
             last_recorded_seq: AtomicU64::new(0),
@@ -420,6 +429,126 @@ impl ManagedAcpSession {
         if let Ok(mut g) = self.last_error.lock() {
             *g = error;
         }
+    }
+
+    pub(super) fn begin_turn_epoch(&self) -> u64 {
+        if let Ok(mut state) = self.turn_settlement.lock() {
+            state.current_epoch = state.current_epoch.saturating_add(1);
+            let epoch = state.current_epoch;
+            state.pending_forwarder_epochs.push_back(epoch);
+            epoch
+        } else {
+            0
+        }
+    }
+
+    pub(super) fn clear_pending_forwarder_epochs(&self) {
+        if let Ok(mut state) = self.turn_settlement.lock() {
+            state.pending_forwarder_epochs.clear();
+        }
+    }
+
+    pub(super) fn abort_turn_epoch(&self, epoch: u64) {
+        if epoch == 0 {
+            return;
+        }
+        if let Ok(mut state) = self.turn_settlement.lock() {
+            if let Some(pos) = state
+                .pending_forwarder_epochs
+                .iter()
+                .position(|&pending| pending == epoch)
+            {
+                state.pending_forwarder_epochs.remove(pos);
+            }
+            state.settled_epoch = state.settled_epoch.max(epoch);
+        }
+        self.turn_settled_notify.notify_waiters();
+    }
+
+    pub(super) fn is_turn_settled(&self, target_epoch: u64) -> bool {
+        if target_epoch == 0 {
+            return true;
+        }
+        self.turn_settlement
+            .lock()
+            .map(|state| state.settled_epoch >= target_epoch)
+            .unwrap_or(true)
+    }
+
+    pub(super) async fn wait_for_turn_settled(&self, target_epoch: u64) {
+        loop {
+            let notified = self.turn_settled_notify.notified();
+            tokio::pin!(notified);
+            notified.as_mut().enable();
+            if self.is_turn_settled(target_epoch) || self.destroyed.load(Ordering::SeqCst) {
+                return;
+            }
+            notified.await;
+        }
+    }
+
+    /// Atomically settle the next forwarder `TurnFinished` epoch while holding `turn_settlement`
+    /// so `run_single_turn` cannot observe `settled_epoch >= target_epoch` before `on_settle`
+    /// completes, and stale `TurnFinished` events from already-settled epochs are ignored.
+    pub(super) fn settle_turn_from_forwarder<F>(
+        &self,
+        had_broadcast_lag: bool,
+        on_settle: F,
+    ) -> bool
+    where
+        F: FnOnce(),
+    {
+        let settled = if let Ok(mut state) = self.turn_settlement.lock() {
+            if had_broadcast_lag {
+                while state
+                    .pending_forwarder_epochs
+                    .front()
+                    .is_some_and(|&epoch| epoch <= state.settled_epoch)
+                {
+                    state.pending_forwarder_epochs.pop_front();
+                }
+            }
+            let target_epoch = state
+                .pending_forwarder_epochs
+                .pop_front()
+                .unwrap_or(state.current_epoch);
+            if target_epoch == 0 || target_epoch <= state.settled_epoch {
+                false
+            } else {
+                on_settle();
+                state.settled_epoch = state.settled_epoch.max(target_epoch);
+                true
+            }
+        } else {
+            false
+        };
+        if settled {
+            self.turn_settled_notify.notify_waiters();
+        }
+        settled
+    }
+
+    /// Deterministically settle `target_epoch` from `run_single_turn` if the forwarder has not
+    /// already settled it.
+    pub(super) fn settle_turn_fallback<F>(&self, target_epoch: u64, on_settle: F) -> bool
+    where
+        F: FnOnce(),
+    {
+        let settled = if let Ok(mut state) = self.turn_settlement.lock() {
+            if target_epoch == 0 || state.settled_epoch >= target_epoch {
+                false
+            } else {
+                on_settle();
+                state.settled_epoch = state.settled_epoch.max(target_epoch);
+                true
+            }
+        } else {
+            false
+        };
+        if settled {
+            self.turn_settled_notify.notify_waiters();
+        }
+        settled
     }
 
     pub(super) fn update_config(&self, spec: &AcpSessionSpec) {
