@@ -136,5 +136,10 @@ export interface ToastsLocaleMessages {
     artifactLiveRefreshFailed: string;
     artifactPromoted: (name: string) => string;
     artifactPromoteFailed: string;
+    artifactDeliveredOffscreen: (title: string) => string;
+    artifactDeliveredOtherCanvas: (title: string, canvasName: string) => string;
+    artifactDeliveredBurst: (latestTitle: string, count: number) => string;
+    artifactDeliveredLocateBtn: string;
+    artifactDeliveredLocateAria: (title: string) => string;
   };
 }

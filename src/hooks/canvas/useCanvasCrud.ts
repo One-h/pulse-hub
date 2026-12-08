@@ -85,12 +85,14 @@ export function useCanvasCrud({
   }, [applyCanvases, applyDesktopSettings, canvasSyncRef, showToast]);
 
   const handleSwitchCanvas = useCallback(
-    async (canvasId: string) => {
+    async (canvasId: string, options?: { silent?: boolean }) => {
       if (!isTauriRuntime()) {
         applyDesktopSettings((prev) => ({ ...prev, activeCanvasId: canvasId }));
         const target = canvasesRef.current.find((c) => c.id === canvasId);
         const targetName = target ? resolveCanvasDisplayName(target) : canvasId;
-        showToast(getDictionary().toasts.switchedCanvas(targetName));
+        if (!options?.silent) {
+          showToast(getDictionary().toasts.switchedCanvas(targetName));
+        }
         coordinator.emit('canvasHydrated', { canvasId, reason: 'switch' });
         return;
       }
@@ -124,7 +126,9 @@ export function useCanvasCrud({
         }
         const target = canvasesRef.current.find((c) => c.id === saved.activeCanvasId);
         const targetName = target ? resolveCanvasDisplayName(target) : saved.activeCanvasId;
-        showToast(getDictionary().toasts.switchedCanvas(targetName));
+        if (!options?.silent) {
+          showToast(getDictionary().toasts.switchedCanvas(targetName));
+        }
       } catch (err) {
         if (!sync || sync.rollbackSwitchCanvas(switchSeq, prevSettings.activeCanvasId)) {
           commitDesktopSettingsState(prevSettings, desktopSettingsRef.current.activeCanvasId);

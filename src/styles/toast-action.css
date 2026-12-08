@@ -1,0 +1,94 @@
+/* Interactive action toast pill (e.g. offscreen delivered artifact locate prompt) */
+
+.hud-toast-actionable {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 14px;
+  max-width: min(560px, calc(100vw - 32px));
+  overflow: hidden;
+  border-color: color-mix(in srgb, var(--ph-accent) 48%, var(--ph-border-strong));
+  background: color-mix(in srgb, var(--ph-surface-elevated) 94%, var(--ph-surface));
+  backdrop-filter: blur(14px) saturate(135%);
+}
+
+.hud-toast-message {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hud-toast-inline-action {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid color-mix(in srgb, var(--ph-accent) 52%, transparent);
+  background: color-mix(in srgb, var(--ph-accent) 16%, transparent);
+  color: var(--ph-accent);
+  border-radius: 999px;
+  padding: 3px 11px;
+  font-family: inherit;
+  font-size: var(--ph-text-xs);
+  font-weight: 600;
+  line-height: 1.35;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease,
+    transform 120ms ease;
+}
+
+.hud-toast-inline-action:hover,
+.hud-toast-inline-action:focus-visible {
+  background: var(--ph-accent);
+  border-color: var(--ph-accent);
+  color: #ffffff;
+  outline: none;
+}
+
+.hud-toast-inline-action:active {
+  transform: scale(0.97);
+}
+
+.hud-toast-inline-close {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ph-text-muted);
+  cursor: pointer;
+  font-size: 12px;
+  line-height: 1;
+  padding: 0;
+  transition:
+    color 120ms ease,
+    background-color 120ms ease;
+}
+
+.hud-toast-inline-close:hover,
+.hud-toast-inline-close:focus-visible {
+  color: var(--ph-text-primary);
+  background: color-mix(in srgb, var(--ph-border-strong) 45%, transparent);
+  outline: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-toast-inline-action,
+  .hud-toast-inline-close {
+    transition: none;
+  }
+
+  .hud-toast-inline-action:active {
+    transform: none;
+  }
+}

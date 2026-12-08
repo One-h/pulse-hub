@@ -219,6 +219,7 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
         lowPower={desktop.lowPower}
         pulseSignal={notifications.pulseSignal}
         highlightedWidgets={notifications.highlightedWidgets}
+        locatedWidgetId={overlays.locatedWidgetId}
         pulseTopologyEnabled={bus.pulseTopologyEnabled}
         runningActionKey={canvas.runningActionKey}
         lastActionOutcome={canvas.lastActionOutcome}
