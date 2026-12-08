@@ -4,7 +4,9 @@ use super::permissions::{
     drain_and_resolve_pending_permissions, resolve_acp_mode_id_for_permission,
     select_permission_outcome,
 };
-use super::protocol::{is_method_unsupported_error, parse_thought_level_snapshot};
+use super::protocol::{
+    extract_session_title_from_value, is_method_unsupported_error, parse_thought_level_snapshot,
+};
 use super::types::{
     AcpClientOptions, AcpError, AcpEvent, AcpModelSetResult, AcpSessionCapabilitiesSnapshot,
 };
@@ -149,8 +151,15 @@ impl AcpSessionClient {
         if let Ok(mut guard) = self.session_id.lock() {
             *guard = Some(sid.to_string());
         }
+        let extracted_title = extract_session_title_from_value(result);
         if let Ok(mut caps) = self.route.capabilities.lock() {
             caps.remote_session_id = sid.to_string();
+            if let Some(ref title) = extracted_title {
+                caps.title = Some(title.clone());
+            }
+        }
+        if let Some(title) = extracted_title {
+            self.route.send_event(AcpEvent::TitleUpdated { title });
         }
         self.route.apply_capabilities_payload(result)
     }

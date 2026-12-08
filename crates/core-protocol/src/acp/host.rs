@@ -4,8 +4,9 @@ use super::permissions::{
     write_permission_outcome, PendingPermissionEntry, PendingPermissionMap,
 };
 use super::protocol::{
-    extract_model_from_value, format_tool_detail, parse_models_snapshot, parse_modes_snapshot,
-    parse_thought_level_snapshot, resolve_command_path,
+    extract_model_from_value, extract_session_title_from_value, format_tool_detail,
+    parse_models_snapshot, parse_modes_snapshot, parse_thought_level_snapshot,
+    resolve_command_path,
 };
 use super::types::{AcpError, AcpEvent, AcpSessionCapabilitiesSnapshot};
 use core_bus::{normalize_engine_id, LocalCommandEnv};
@@ -1021,6 +1022,14 @@ fn handle_session_update(route: &Arc<SessionRoute>, update: &Value) {
         | "modes_update"
         | "config_option_update"
         | "session_info_update" => {
+            if kind == "session_info_update" {
+                if let Some(clean_title) = extract_session_title_from_value(update) {
+                    if let Ok(mut caps) = route.capabilities.lock() {
+                        caps.title = Some(clean_title.clone());
+                    }
+                    route.send_event(AcpEvent::TitleUpdated { title: clean_title });
+                }
+            }
             let parsed_models = parse_models_snapshot(update);
             let parsed_modes = parse_modes_snapshot(update);
             let parsed_thought = parse_thought_level_snapshot(update);

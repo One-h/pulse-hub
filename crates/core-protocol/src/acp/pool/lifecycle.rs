@@ -28,6 +28,28 @@ use widget_pkg::{
 };
 
 impl AcpSessionPool {
+    fn apply_protocol_title_update(
+        bus: &EventBus,
+        session: &ManagedAcpSession,
+        raw_title: &str,
+        now_ms: i64,
+    ) -> Option<String> {
+        let applied = session.try_apply_protocol_title(raw_title)?;
+        bus.acp_state()
+            .update_title(&session.session_id, &applied, now_ms);
+        bus.publish(
+            "hub.acp.updated",
+            json!({
+                "action": "titleUpdated",
+                "sessionId": session.session_id,
+                "canvasId": session.snapshot_canvas_id(),
+                "title": applied,
+            }),
+            "acp:session_info_update",
+        );
+        Some(applied)
+    }
+
     pub(super) async fn ensure_started(
         &self,
         session: &Arc<ManagedAcpSession>,
@@ -343,6 +365,21 @@ impl AcpSessionPool {
             .acp_state()
             .set_permission_mode(&session.session_id, perm_mode, started_ts);
 
+        let initial_protocol_title = client.capabilities_snapshot().title.or(snap.title.clone());
+        if let Some(ref proto_title) = initial_protocol_title {
+            if let Some(applied_title) =
+                Self::apply_protocol_title_update(&self.bus, session, proto_title, started_ts)
+            {
+                self.emit_event(
+                    &session.session_id,
+                    &engine,
+                    AcpEvent::TitleUpdated {
+                        title: applied_title,
+                    },
+                );
+            }
+        }
+
         let client_arc = Arc::new(client);
         let mut rx = client_arc.subscribe();
         let fwd_session = session.clone();
@@ -482,6 +519,27 @@ impl AcpSessionPool {
                             Some(model),
                             now_ms,
                         );
+                    }
+                    AcpEvent::TitleUpdated { title } => {
+                        let Some(applied_title) = Self::apply_protocol_title_update(
+                            &fwd_bus,
+                            &fwd_session,
+                            title,
+                            now_ms,
+                        ) else {
+                            continue;
+                        };
+                        fwd_session.last_recorded_seq.store(seq, Ordering::SeqCst);
+                        let _ = pool_events_tx.send(AcpSessionEvent {
+                            session_id: fwd_session.session_id.clone(),
+                            engine: cur_engine,
+                            seq,
+                            ts: now_ms,
+                            event: AcpEvent::TitleUpdated {
+                                title: applied_title,
+                            },
+                        });
+                        continue;
                     }
                     AcpEvent::SessionMetaUpdated {
                         remote_session_id,

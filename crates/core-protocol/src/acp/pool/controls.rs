@@ -1,5 +1,5 @@
 use super::super::attachments::remove_managed_session_attachments;
-use super::super::protocol::MAX_TIMELINE_ITEMS;
+use super::super::protocol::{sanitize_acp_session_title, MAX_TIMELINE_ITEMS};
 use super::super::types::{
     AcpError, AcpEvent, AcpModelSetResult, AcpSessionConfigPatch, AcpSessionSpec,
     ACP_DRAWER_SESSION_ID,
@@ -7,6 +7,7 @@ use super::super::types::{
 use super::session::ManagedAcpSession;
 use super::AcpSessionPool;
 use core_bus::{normalize_engine_id, BusError, CanvasDeleteOutcome, EventBus};
+use serde_json::json;
 use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -469,19 +470,14 @@ impl AcpSessionPool {
         let cwd_changed = next_cwd != existing.cwd;
         let env_changed = engine_changed || cwd_changed;
 
-        let next_title = patch
-            .title
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(ToString::to_string)
-            .unwrap_or_else(|| {
-                if env_changed || existing.title.trim().is_empty() {
-                    derive_default_acp_title(&next_engine, &next_cwd)
-                } else {
-                    existing.title.clone()
-                }
-            });
+        let explicit_title = patch.title.as_deref().and_then(sanitize_acp_session_title);
+        let next_title = explicit_title.clone().unwrap_or_else(|| {
+            if env_changed || existing.title.trim().is_empty() {
+                derive_default_acp_title(&next_engine, &next_cwd)
+            } else {
+                existing.title.clone()
+            }
+        });
 
         if env_changed {
             let _ = self.disconnect_session(session_id).await;
@@ -573,6 +569,11 @@ impl AcpSessionPool {
                 timeline: updated.timeline.clone(),
                 parent_session_id: updated.parent_session_id.clone(),
             });
+            if explicit_title.is_some() {
+                sess.set_title_customized(true);
+            } else if env_changed {
+                sess.set_title_customized(false);
+            }
             if env_changed {
                 if let Ok(mut g) = sess.remote_session_id.lock() {
                     *g = None;
@@ -649,6 +650,18 @@ impl AcpSessionPool {
                 auto_deliver_artifacts: Some(updated.auto_deliver_artifacts),
             },
         );
+        if updated.title != existing.title {
+            self.bus.publish(
+                "hub.acp.updated",
+                json!({
+                    "action": "titleUpdated",
+                    "sessionId": session_id,
+                    "canvasId": updated.canvas_id,
+                    "title": updated.title,
+                }),
+                "acp:config_update",
+            );
+        }
         if env_changed {
             self.emit_event(
                 session_id,

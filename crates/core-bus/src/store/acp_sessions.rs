@@ -1189,6 +1189,22 @@ impl StateStore {
         Ok(affected > 0)
     }
 
+    pub fn update_acp_session_title(
+        &self,
+        session_id: &str,
+        title: &str,
+        updated_at: i64,
+    ) -> Result<bool, BusError> {
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let affected = conn.execute(
+            "UPDATE acp_sessions
+             SET title = ?1, updated_at = MAX(updated_at, ?2)
+             WHERE session_id = ?3",
+            params![title, updated_at, session_id],
+        )?;
+        Ok(affected > 0)
+    }
+
     /// Legacy compatibility entry point: persists into `acp_timeline_items` and keeps
     /// `acp_sessions.timeline_json` empty (`'[]'`).
     pub fn update_acp_session_timeline(

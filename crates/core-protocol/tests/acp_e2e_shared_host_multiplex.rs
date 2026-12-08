@@ -250,6 +250,34 @@ rl.on('line', (line) => {
       return;
     }
 
+    if (text.includes('SET_TITLE=')) {
+      const nextTitle = text.split('SET_TITLE=')[1].split('\n')[0].trim();
+      send({
+        jsonrpc: '2.0',
+        method: 'session/update',
+        params: {
+          sessionId: sid,
+          update: {
+            sessionUpdate: 'session_info_update',
+            title: nextTitle
+          }
+        }
+      });
+      send({
+        jsonrpc: '2.0',
+        method: 'session/update',
+        params: {
+          sessionId: sid,
+          update: {
+            sessionUpdate: 'agent_message_chunk',
+            content: { type: 'text', text: `TITLE_SET[${sid}:${nextTitle}]` }
+          }
+        }
+      });
+      send({ jsonrpc: '2.0', id, result: { stopReason: 'end_turn' } });
+      return;
+    }
+
     if (text.includes('HOLD_UNTIL_CANCEL')) {
       sess.activePromptId = id;
       send({
@@ -1168,5 +1196,139 @@ async fn multiple_engines_each_maintain_one_independent_shared_host_and_surface_
 
     pool.shutdown_all().await;
     assert_eq!(pool.active_host_count(), 0);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[tokio::test]
+async fn shared_host_isolates_protocol_title_updates_by_session_id() {
+    let (store, bus) = in_memory_bus();
+    let root = create_temp_dir("pulse-hub-mux-title-iso");
+    let dir_a = root.join("title-a");
+    let dir_b = root.join("title-b");
+    std::fs::create_dir_all(&dir_a).expect("dir_a");
+    std::fs::create_dir_all(&dir_b).expect("dir_b");
+
+    let now = EventBus::now_ms();
+    for (sid, dir) in [("title-card-a", &dir_a), ("title-card-b", &dir_b)] {
+        let mut rec = make_acp_card(sid, "default", "", "claude", &dir.to_string_lossy());
+        rec.command = None;
+        rec.args = Vec::new();
+        rec.permission_mode = AcpPermissionMode::AutoSession;
+        rec.created_at = now;
+        rec.updated_at = now;
+        store.upsert_acp_session(&rec).expect("seed title card");
+    }
+
+    let pool = Arc::new(AcpSessionPool::new(
+        bus,
+        "http://127.0.0.1:4820/mcp".into(),
+        "tok".into(),
+    ));
+    pool.set_engine_command_override(
+        "claude",
+        "node",
+        vec!["-e".into(), MULTIPLEX_MOCK_AGENT_JS.into()],
+    );
+
+    // Use empty titles so both cards accept protocol-generated titles (title_customized = false)
+    for (sid, dir) in [("title-card-a", &dir_a), ("title-card-b", &dir_b)] {
+        pool.connect_session(AcpSessionSpec {
+            session_id: sid.into(),
+            engine: "claude".into(),
+            title: String::new(),
+            cwd: dir.to_string_lossy().to_string(),
+            interactive_permissions: false,
+            permission_mode: AcpPermissionMode::AutoSession,
+            ..AcpSessionSpec::default()
+        })
+        .await
+        .expect("connect title card");
+    }
+
+    assert_eq!(pool.active_host_count(), 1);
+    assert_eq!(
+        pool.session_host_pid("title-card-a").await,
+        pool.session_host_pid("title-card-b").await
+    );
+
+    let mut evt_rx = pool.subscribe();
+    let p_a = pool.clone();
+    let t_a = tokio::spawn(async move {
+        p_a.prompt_session("title-card-a", "SET_TITLE=Refactor Auth Middleware")
+            .await
+            .expect("prompt title a")
+    });
+    let p_b = pool.clone();
+    let t_b = tokio::spawn(async move {
+        p_b.prompt_session("title-card-b", "SET_TITLE=Fix Billing Webhook")
+            .await
+            .expect("prompt title b")
+    });
+
+    let _ = timeout(Duration::from_secs(5), t_a)
+        .await
+        .expect("t_a timeout")
+        .expect("t_a join");
+    let _ = timeout(Duration::from_secs(5), t_b)
+        .await
+        .expect("t_b timeout")
+        .expect("t_b join");
+
+    wait_until(
+        Duration::from_secs(3),
+        Duration::from_millis(20),
+        "both cards persist isolated protocol titles",
+        || async {
+            let ta = pool
+                .session_status("title-card-a")
+                .await
+                .map(|s| s.title)
+                .unwrap_or_default();
+            let tb = pool
+                .session_status("title-card-b")
+                .await
+                .map(|s| s.title)
+                .unwrap_or_default();
+            ta == "Refactor Auth Middleware" && tb == "Fix Billing Webhook"
+        },
+    )
+    .await;
+
+    let mut titles_by_session: HashMap<String, Vec<String>> = HashMap::new();
+    while let Ok(ev) = evt_rx.try_recv() {
+        if let AcpEvent::TitleUpdated { title } = ev.event {
+            titles_by_session
+                .entry(ev.session_id)
+                .or_default()
+                .push(title);
+        }
+    }
+    assert_eq!(
+        titles_by_session.get("title-card-a"),
+        Some(&vec!["Refactor Auth Middleware".to_string()])
+    );
+    assert_eq!(
+        titles_by_session.get("title-card-b"),
+        Some(&vec!["Fix Billing Webhook".to_string()])
+    );
+
+    assert_eq!(
+        store
+            .get_acp_session("title-card-a")
+            .unwrap()
+            .unwrap()
+            .title,
+        "Refactor Auth Middleware"
+    );
+    assert_eq!(
+        store
+            .get_acp_session("title-card-b")
+            .unwrap()
+            .unwrap()
+            .title,
+        "Fix Billing Webhook"
+    );
+
+    pool.shutdown_all().await;
     let _ = std::fs::remove_dir_all(&root);
 }

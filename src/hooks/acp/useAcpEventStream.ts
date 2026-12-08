@@ -8,8 +8,11 @@ import {
   appendUserPrompt,
   createInitialAcpRuntimeState,
   dequeuePromptAt,
+  deriveDefaultAcpCardTitle,
   getPendingPermissions,
+  markAcpSessionRead,
   reduceAcpEvent,
+  sanitizeAcpTitleInput,
   type AcpSessionRuntimeState,
   type AcpStreamEventPayload,
 } from '../../canvas-runtime/acpSessionTimeline';
@@ -58,6 +61,7 @@ export function isBatchableAcpStreamEvent(
   if (
     finalState.status !== prevState.status ||
     finalState.lastError !== prevState.lastError ||
+    Boolean(finalState.hasUnreadReply) !== Boolean(prevState.hasUnreadReply) ||
     finalState.queuedPrompts !== prevState.queuedPrompts
   ) {
     return false;
@@ -192,6 +196,9 @@ export interface UseAcpEventStreamParams {
   loadSessionsRef: React.MutableRefObject<() => Promise<void>>;
   cancelledPreviewRef: React.MutableRefObject<Set<string>>;
   suppressAutoQueueRef: React.MutableRefObject<Set<string>>;
+  focusSessionIdRef?: React.MutableRefObject<string | null>;
+  manuallyRenamedIdsRef?: React.MutableRefObject<Set<string>>;
+  autoTitledIdsRef?: React.MutableRefObject<Set<string>>;
   findSessionRecord: (sessionId: string) => AcpSessionCardRecord | null;
   syncRecordState: (sessionId: string, patch: AcpRecordPatch) => void;
   batchWindowMs?: number;
@@ -208,6 +215,9 @@ export function useAcpEventStream({
   loadSessionsRef,
   cancelledPreviewRef,
   suppressAutoQueueRef,
+  focusSessionIdRef,
+  manuallyRenamedIdsRef,
+  autoTitledIdsRef,
   findSessionRecord,
   syncRecordState,
   batchWindowMs = ACP_STREAM_BATCH_WINDOW_MS,
@@ -348,6 +358,27 @@ export function useAcpEventStream({
         });
       }
 
+      if (payload.kind === 'titleUpdated') {
+        const cleanTitle = sanitizeAcpTitleInput(payload.title);
+        if (!cleanTitle) return;
+        const existingRec = findSessionRecord(sid);
+        if (!isAcpTauriRuntime() && existingRec) {
+          const isManuallyRenamed = manuallyRenamedIdsRef?.current.has(sid) ?? false;
+          const isAutoTitled = autoTitledIdsRef?.current.has(sid) ?? false;
+          const defaultTitle = deriveDefaultAcpCardTitle(existingRec.engine, existingRec.cwd);
+          const curTitle = existingRec.title?.trim() ?? '';
+          const alreadyCustom =
+            isManuallyRenamed ||
+            (!isAutoTitled && curTitle.length > 0 && curTitle !== defaultTitle);
+          if (alreadyCustom) {
+            return;
+          }
+          autoTitledIdsRef?.current.add(sid);
+        }
+        syncRecordState(sid, { title: cleanTitle });
+        return;
+      }
+
       if (payload.kind === 'sessionMetaUpdated') {
         const metaPatch: Partial<AcpSessionCardRecord> = {};
         if (payload.remoteSessionId !== undefined) {
@@ -435,6 +466,10 @@ export function useAcpEventStream({
         });
       }
 
+      if (finalState.hasUnreadReply && focusSessionIdRef?.current === sid) {
+        finalState = markAcpSessionRead(finalState);
+      }
+
       if (finalState === prevState && !queuedToRun) {
         return;
       }
@@ -496,9 +531,13 @@ export function useAcpEventStream({
     },
     [
       activeCanvasIdRef,
+      autoTitledIdsRef,
       buildCardWirePrompt,
+      findSessionRecord,
+      focusSessionIdRef,
       getBatcher,
       loadSessionsRef,
+      manuallyRenamedIdsRef,
       onEmitPulseEventsRef,
       runtimeRef,
       sessionsRef,

@@ -183,6 +183,22 @@ impl AcpLiveStore {
         );
     }
 
+    pub fn update_title(&self, session_id: &str, title: &str, updated_at: i64) {
+        let clean = title.trim();
+        if clean.is_empty() {
+            return;
+        }
+        if let Ok(mut guard) = self.inner.write() {
+            if let Some(meta) = guard.sessions.get_mut(session_id) {
+                meta.title = clean.to_string();
+                meta.updated_at = meta.updated_at.max(updated_at);
+            }
+        }
+        let _ = self
+            .store
+            .update_acp_session_title(session_id, clean, updated_at);
+    }
+
     pub fn set_archived_state(
         &self,
         session_id: &str,

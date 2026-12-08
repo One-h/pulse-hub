@@ -1,4 +1,6 @@
-use super::super::protocol::{apply_event_to_timeline, push_timeline_item};
+use super::super::protocol::{
+    apply_event_to_timeline, push_timeline_item, sanitize_acp_session_title,
+};
 use super::super::session::AcpSessionClient;
 use super::super::types::{AcpEvent, AcpQueuedPromptItem, AcpSessionSpec, AcpSessionStatusInfo};
 use std::collections::VecDeque;
@@ -52,6 +54,7 @@ pub(super) struct ManagedAcpSession {
     pub(super) canvas_id: StdMutex<String>,
     pub(super) engine: StdMutex<String>,
     pub(super) title: StdMutex<String>,
+    pub(super) title_customized: AtomicBool,
     pub(super) command: StdMutex<Option<String>>,
     pub(super) args: StdMutex<Vec<String>>,
     pub(super) cwd: StdMutex<String>,
@@ -134,10 +137,13 @@ impl ManagedAcpSession {
     }
 
     pub(super) fn new(spec: AcpSessionSpec) -> Self {
-        let clean_title = if spec.title.trim().is_empty() {
-            derive_default_acp_title(&spec.engine, &spec.cwd)
-        } else {
-            spec.title.trim().to_string()
+        let default_title = derive_default_acp_title(&spec.engine, &spec.cwd);
+        let (clean_title, title_customized) = match sanitize_acp_session_title(&spec.title) {
+            Some(clean) => {
+                let customized = clean != default_title;
+                (clean, customized)
+            }
+            None => (default_title, false),
         };
         let clean_canvas_id = if spec.canvas_id.trim().is_empty() {
             widget_pkg::DEFAULT_CANVAS_ID.to_string()
@@ -161,6 +167,7 @@ impl ManagedAcpSession {
             canvas_id: StdMutex::new(clean_canvas_id),
             engine: StdMutex::new(spec.engine),
             title: StdMutex::new(clean_title),
+            title_customized: AtomicBool::new(title_customized),
             command: StdMutex::new(spec.command),
             args: StdMutex::new(spec.args),
             cwd: StdMutex::new(spec.cwd),
@@ -207,6 +214,31 @@ impl ManagedAcpSession {
         let title = self.title.lock().map(|g| g.clone()).unwrap_or_default();
         let cwd = self.cwd.lock().map(|g| g.clone()).unwrap_or_default();
         (engine, title, cwd)
+    }
+
+    pub(super) fn is_title_customized(&self) -> bool {
+        self.title_customized
+            .load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    pub(super) fn set_title_customized(&self, customized: bool) {
+        self.title_customized
+            .store(customized, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// Apply an ACP protocol-generated conversation title if and only if the user has not
+    /// manually customized the session title. Returns `Some(applied_title)` when updated.
+    pub(super) fn try_apply_protocol_title(&self, candidate: &str) -> Option<String> {
+        let clean = sanitize_acp_session_title(candidate)?;
+        if self.is_title_customized() {
+            return None;
+        }
+        let mut guard = self.title.lock().ok()?;
+        if *guard == clean {
+            return None;
+        }
+        *guard = clean.clone();
+        Some(clean)
     }
 
     pub(super) fn snapshot_canvas_id(&self) -> String {
