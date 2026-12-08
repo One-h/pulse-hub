@@ -3,12 +3,18 @@ import type { WidgetPermissions } from '../generated/protocol';
 import { useI18n } from '../i18n';
 import { SafeMarkdownView } from './MarkdownContent';
 import {
+  BarChartBlockView,
+  MediaCompareBlockView,
+  TimelineBlockView,
+} from './schema-blocks';
+import {
   formatLogEntriesForCopy,
   inferLogLevelFromMessage,
   normalizeTone,
   sanitizeOverrideColor,
   toggleChecklistItemInState,
   validateImageSource,
+  type BarChartBlock,
   type BlockPath,
   type ChecklistBlock,
   type ChecklistItem,
@@ -19,6 +25,7 @@ import {
   type LogBlock,
   type LogEntry,
   type MarkdownBlock,
+  type MediaCompareBlock,
   type MetricRow,
   type ProgressBlock,
   type RowBlock,
@@ -33,6 +40,7 @@ import {
   type TableCellValue,
   type TableColumn,
   type TabsBlock,
+  type TimelineBlock,
 } from './schemaBlocks';
 
 export type { SchemaTone, SchemaBlock } from './schemaBlocks';
@@ -691,6 +699,17 @@ const SchemaBlockItem: React.FC<{
       return <LogBlockView block={block} />;
     case 'image':
       return <ImageBlockView block={block} permissions={permissions} />;
+    case 'bar_chart':
+      return <BarChartBlockView block={block as BarChartBlock} />;
+    case 'media_compare':
+      return (
+        <MediaCompareBlockView
+          block={block as MediaCompareBlock}
+          permissions={permissions}
+        />
+      );
+    case 'timeline':
+      return <TimelineBlockView block={block as TimelineBlock} />;
     case 'checklist':
       return (
         <ChecklistBlockView
