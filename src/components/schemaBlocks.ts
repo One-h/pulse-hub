@@ -183,6 +183,74 @@ export interface ChecklistBlock {
   items: ChecklistItem[];
 }
 
+export type BarChartOrientation = 'horizontal' | 'vertical';
+
+export interface BarChartItem {
+  label: string;
+  value: number;
+  compareValue?: number;
+  compareLabel?: string;
+  valueLabel?: string;
+  tone?: string;
+  hint?: string;
+}
+
+export interface BarChartBlock {
+  type: 'bar_chart';
+  id?: string;
+  label?: string;
+  unit?: string;
+  orientation?: BarChartOrientation;
+  items: BarChartItem[];
+  max?: number;
+  showDelta?: boolean;
+}
+
+export type MediaCompareMode = 'slider' | 'gallery';
+
+export interface MediaCompareEndpoint {
+  src: string;
+  label?: string;
+}
+
+export interface MediaCompareGalleryItem {
+  src: string;
+  caption?: string;
+  tag?: string;
+}
+
+export interface MediaCompareBlock {
+  type: 'media_compare';
+  id?: string;
+  label?: string;
+  mode?: MediaCompareMode;
+  before?: MediaCompareEndpoint;
+  after?: MediaCompareEndpoint;
+  initialPosition?: number;
+  items?: MediaCompareGalleryItem[];
+  columns?: 2 | 3;
+}
+
+export type TimelineItemStatus = 'done' | 'active' | 'pending' | 'warning' | 'error';
+
+export interface TimelineItem {
+  id?: string;
+  title: string;
+  status?: TimelineItemStatus;
+  time?: string;
+  detail?: string;
+  badge?: string;
+  tone?: string;
+}
+
+export interface TimelineBlock {
+  type: 'timeline';
+  id?: string;
+  label?: string;
+  compact?: boolean;
+  items: TimelineItem[];
+}
+
 export type SchemaBlock =
   | KpiBlock
   | ProgressBlock
@@ -195,7 +263,10 @@ export type SchemaBlock =
   | RowBlock
   | GridBlock
   | TabsBlock
-  | ChecklistBlock;
+  | ChecklistBlock
+  | BarChartBlock
+  | MediaCompareBlock
+  | TimelineBlock;
 
 export type BlockPath = Array<number | string>;
 
@@ -276,14 +347,69 @@ function hasControlChars(text: string): boolean {
 const SAFE_RASTER_DATA_IMAGE_RE =
   /^data:image\/(png|jpeg|jpg|gif|webp|avif|bmp|x-icon|vnd\.microsoft\.icon)(?:;[a-z0-9=+-]+)*(;base64)?,(.*)$/i;
 
+const SAFE_LOCAL_ASSET_PATH_RE =
+  /^(?:\.\/|\/)assets\/[A-Za-z0-9._/-]+\.(?:png|jpe?g|gif|webp|avif|bmp|ico)$/i;
+
+const SAFE_RASTER_EXT_RE = /\.(?:png|jpe?g|gif|webp|avif|bmp|ico)$/i;
+const DANGEROUS_SVG_EXT_RE = /\.svgz?$/i;
+
 export type ImageValidationResult =
   | { ok: true; src: string }
   | { ok: false; reason: string };
 
+function isSafeBlobImageUrl(trimmed: string): boolean {
+  const rest = trimmed.slice(5);
+  if (!rest || /[\s<>"'`]/.test(rest)) {
+    return false;
+  }
+  const restLower = rest.toLowerCase();
+  if (
+    !restLower.startsWith('http://') &&
+    !restLower.startsWith('https://') &&
+    !restLower.startsWith('tauri://') &&
+    !restLower.startsWith('null/')
+  ) {
+    return false;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'blob:';
+  } catch {
+    return false;
+  }
+}
+
+function isSafeControlledLocalAsset(trimmed: string): boolean {
+  if (trimmed.includes('..') || trimmed.includes('\\') || /[\s<>"'`?#]/.test(trimmed)) {
+    return false;
+  }
+  if (SAFE_LOCAL_ASSET_PATH_RE.test(trimmed)) {
+    return true;
+  }
+  if (trimmed.toLowerCase().startsWith('asset://localhost/')) {
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol !== 'asset:' || parsed.hostname !== 'localhost') {
+        return false;
+      }
+      const decodedPath = decodeURIComponent(parsed.pathname);
+      if (decodedPath.includes('..') || decodedPath.includes('\\')) {
+        return false;
+      }
+      return SAFE_RASTER_EXT_RE.test(decodedPath) && !DANGEROUS_SVG_EXT_RE.test(decodedPath);
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
 /**
- * Validate `image` block source against strict sandbox policy:
- * - Only safe raster `data:image/*` URLs (explicitly blocking `data:image/svg+xml` and `data:text/*`)
- * - Or `http:`/`https:` URLs whose host is explicitly allowed in `manifest.permissions.network`.
+ * Validate `image` and `media_compare` source URLs against strict sandbox policy:
+ * - Safe raster `data:image/*` URLs (explicitly blocking `data:image/svg+xml` and `data:text/*`)
+ * - Safe `blob:` object URLs (`http(s)://`, `tauri://`, or opaque `null/` origin)
+ * - Controlled local raster assets (`/assets/*`, `./assets/*`, or `asset://localhost/*`, rejecting `..` and `.svg`)
+ * - Or `http:`/`https:` URLs whose host is explicitly allowed in `manifest.permissions.network` (blocking `.svg`).
  */
 export function validateImageSource(
   rawSrc: unknown,
@@ -301,6 +427,9 @@ export function validateImageSource(
   }
 
   const lower = trimmed.toLowerCase();
+  if (lower.startsWith('javascript:') || lower.startsWith('vbscript:')) {
+    return { ok: false, reason: 'unsafe script URL scheme is blocked' };
+  }
   if (lower.startsWith('data:')) {
     if (lower.startsWith('data:image/svg+xml')) {
       return { ok: false, reason: 'data:image/svg+xml is blocked to prevent SVG script XSS' };
@@ -324,11 +453,383 @@ export function validateImageSource(
     return { ok: true, src: trimmed };
   }
 
+  if (lower.startsWith('blob:')) {
+    if (!isSafeBlobImageUrl(trimmed)) {
+      return { ok: false, reason: 'invalid blob image URL' };
+    }
+    return { ok: true, src: trimmed };
+  }
+
+  if (trimmed.startsWith('/assets/') || trimmed.startsWith('./assets/') || lower.startsWith('asset://')) {
+    if (!isSafeControlledLocalAsset(trimmed)) {
+      return { ok: false, reason: 'unsafe or non-raster local asset path' };
+    }
+    return { ok: true, src: trimmed };
+  }
+
   const permCheck = validateActionUrlPermissions(trimmed, permissions);
   if (!permCheck.ok) {
     return { ok: false, reason: permCheck.error };
   }
+  try {
+    const parsed = new URL(trimmed);
+    if (DANGEROUS_SVG_EXT_RE.test(decodeURIComponent(parsed.pathname))) {
+      return { ok: false, reason: 'remote SVG image URL is blocked to prevent SVG script XSS' };
+    }
+  } catch {
+    return { ok: false, reason: 'invalid image URL' };
+  }
   return { ok: true, src: trimmed };
+}
+
+function trimOptionalString(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+export interface NormalizedBarChartItem {
+  label: string;
+  value: number;
+  compareValue?: number;
+  compareLabel?: string;
+  valueLabel?: string;
+  tone: SchemaTone;
+  hasExplicitTone: boolean;
+  hint?: string;
+  deltaPercent: number | null;
+  deltaLabel: string | null;
+  deltaTone: SchemaTone | null;
+}
+
+export interface NormalizedBarChart {
+  label?: string;
+  unit?: string;
+  orientation: BarChartOrientation;
+  items: NormalizedBarChartItem[];
+  max: number;
+  showDelta: boolean;
+  hasComparison: boolean;
+}
+
+export function formatBarChartDeltaPercent(value: number, compareValue: number): {
+  deltaPercent: number | null;
+  deltaLabel: string | null;
+} {
+  if (!Number.isFinite(value) || !Number.isFinite(compareValue) || compareValue < 0 || value < 0) {
+    return { deltaPercent: null, deltaLabel: null };
+  }
+  if (compareValue === 0) {
+    if (value === 0) {
+      return { deltaPercent: 0, deltaLabel: '0%' };
+    }
+    return { deltaPercent: null, deltaLabel: null };
+  }
+  const pct = Number((((value - compareValue) / compareValue) * 100).toFixed(4));
+  if (!Number.isFinite(pct)) {
+    return { deltaPercent: null, deltaLabel: null };
+  }
+  if (Math.abs(pct) < 0.05) {
+    return { deltaPercent: 0, deltaLabel: '0%' };
+  }
+  if (Math.abs(pct) < 1) {
+    const fixed = pct.toFixed(1);
+    return { deltaPercent: pct, deltaLabel: `${pct > 0 ? '+' : ''}${fixed}%` };
+  }
+  const rounded = Math.round(pct);
+  return {
+    deltaPercent: pct,
+    deltaLabel: `${rounded > 0 ? '+' : ''}${rounded}%`,
+  };
+}
+
+export function formatBarChartNumber(value: number, unit?: string): string {
+  const formatted = Number.isInteger(value)
+    ? String(value)
+    : Number(value.toFixed(2)).toString();
+  return unit ? `${formatted}${unit}` : formatted;
+}
+
+/**
+ * Safely normalize a `bar_chart` block with bounds clamping, finite-number guards,
+ * auto-max calculation, and before/after delta percentage computation.
+ */
+export function normalizeBarChartBlock(block: Partial<BarChartBlock> | unknown): NormalizedBarChart {
+  const rec = isPlainRecord(block) ? block : {};
+  const orientation: BarChartOrientation =
+    rec.orientation === 'vertical' ? 'vertical' : 'horizontal';
+  const label = trimOptionalString(rec.label);
+  const unit = trimOptionalString(rec.unit);
+  const showDelta = rec.showDelta !== false;
+
+  const rawItems = Array.isArray(rec.items) ? rec.items : [];
+  const items: NormalizedBarChartItem[] = [];
+
+  for (const entry of rawItems) {
+    if (!isPlainRecord(entry)) continue;
+    const itemLabel = trimOptionalString(entry.label);
+    if (!itemLabel) continue;
+
+    const rawVal = entry.value;
+    const value = typeof rawVal === 'number' && Number.isFinite(rawVal) ? Math.max(0, rawVal) : 0;
+
+    const rawCompare = entry.compareValue;
+    const compareValue =
+      typeof rawCompare === 'number' && Number.isFinite(rawCompare)
+        ? Math.max(0, rawCompare)
+        : undefined;
+
+    const hasExplicitTone = typeof entry.tone === 'string' && entry.tone.trim().length > 0;
+    const tone = hasExplicitTone ? normalizeTone(entry.tone, 'accent') : 'accent';
+
+    let deltaPercent: number | null = null;
+    let deltaLabel: string | null = null;
+    let deltaTone: SchemaTone | null = null;
+
+    if (compareValue !== undefined) {
+      const computed = formatBarChartDeltaPercent(value, compareValue);
+      deltaPercent = computed.deltaPercent;
+      deltaLabel = computed.deltaLabel;
+      if (deltaPercent !== null) {
+        if (hasExplicitTone) {
+          deltaTone = tone;
+        } else if (deltaPercent < -0.05) {
+          deltaTone = 'success';
+        } else if (deltaPercent > 0.05) {
+          deltaTone = 'accent';
+        } else {
+          deltaTone = 'muted';
+        }
+      }
+    }
+
+    items.push({
+      label: itemLabel,
+      value,
+      compareValue,
+      compareLabel: trimOptionalString(entry.compareLabel),
+      valueLabel: trimOptionalString(entry.valueLabel),
+      tone,
+      hasExplicitTone,
+      hint: trimOptionalString(entry.hint),
+      deltaPercent,
+      deltaLabel,
+      deltaTone,
+    });
+  }
+
+  let dataMax = 0;
+  for (const item of items) {
+    if (item.value > dataMax) dataMax = item.value;
+    if (item.compareValue !== undefined && item.compareValue > dataMax) {
+      dataMax = item.compareValue;
+    }
+  }
+
+  const explicitMax =
+    typeof rec.max === 'number' && Number.isFinite(rec.max) && rec.max > 0 ? rec.max : null;
+  const max = explicitMax !== null ? explicitMax : dataMax > 0 ? dataMax : 1;
+
+  return {
+    label,
+    unit,
+    orientation,
+    items,
+    max,
+    showDelta,
+    hasComparison: items.some((item) => item.compareValue !== undefined),
+  };
+}
+
+export interface NormalizedMediaCompareEndpoint {
+  src: string;
+  label?: string;
+  validation: ImageValidationResult;
+}
+
+export interface NormalizedMediaCompareGalleryItem {
+  src: string;
+  caption?: string;
+  tag?: string;
+  validation: ImageValidationResult;
+}
+
+export interface NormalizedMediaCompare {
+  label?: string;
+  mode: MediaCompareMode;
+  before: NormalizedMediaCompareEndpoint | null;
+  after: NormalizedMediaCompareEndpoint | null;
+  initialPosition: number;
+  items: NormalizedMediaCompareGalleryItem[];
+  columns: 2 | 3;
+}
+
+function normalizeMediaEndpoint(
+  raw: unknown,
+  permissions: WidgetPermissions,
+): NormalizedMediaCompareEndpoint | null {
+  if (!isPlainRecord(raw)) return null;
+  const src = typeof raw.src === 'string' ? raw.src.trim() : '';
+  if (!src) return null;
+  return {
+    src,
+    label: trimOptionalString(raw.label),
+    validation: validateImageSource(src, permissions),
+  };
+}
+
+/**
+ * Safely normalize a `media_compare` block:
+ * - Infers `slider` vs `gallery` when `mode` is omitted
+ * - Clamps `initialPosition` to [0, 100] (default 50)
+ * - Validates every image URL via `validateImageSource`.
+ */
+export function normalizeMediaCompareBlock(
+  block: Partial<MediaCompareBlock> | unknown,
+  permissions: WidgetPermissions = { network: [] },
+): NormalizedMediaCompare {
+  const rec = isPlainRecord(block) ? block : {};
+  const label = trimOptionalString(rec.label);
+  const before = normalizeMediaEndpoint(rec.before, permissions);
+  const after = normalizeMediaEndpoint(rec.after, permissions);
+
+  const rawItems = Array.isArray(rec.items) ? rec.items : [];
+  const items: NormalizedMediaCompareGalleryItem[] = [];
+  for (const entry of rawItems) {
+    if (!isPlainRecord(entry)) continue;
+    const src = typeof entry.src === 'string' ? entry.src.trim() : '';
+    if (!src) continue;
+    items.push({
+      src,
+      caption: trimOptionalString(entry.caption),
+      tag: trimOptionalString(entry.tag),
+      validation: validateImageSource(src, permissions),
+    });
+  }
+
+  let mode: MediaCompareMode;
+  if (rec.mode === 'slider' || rec.mode === 'gallery') {
+    mode = rec.mode;
+  } else if (before && after) {
+    mode = 'slider';
+  } else if (items.length > 0) {
+    mode = 'gallery';
+  } else if (before || after) {
+    mode = 'slider';
+  } else {
+    mode = 'gallery';
+  }
+
+  const rawPos = rec.initialPosition;
+  const initialPosition =
+    typeof rawPos === 'number' && Number.isFinite(rawPos)
+      ? Math.min(100, Math.max(0, rawPos))
+      : 50;
+
+  const columns: 2 | 3 = rec.columns === 3 ? 3 : 2;
+
+  return {
+    label,
+    mode,
+    before,
+    after,
+    initialPosition,
+    items,
+    columns,
+  };
+}
+
+export interface NormalizedTimelineItem {
+  id?: string;
+  title: string;
+  status: TimelineItemStatus;
+  time?: string;
+  detail?: string;
+  badge?: string;
+  tone: SchemaTone;
+}
+
+export interface NormalizedTimeline {
+  label?: string;
+  compact: boolean;
+  items: NormalizedTimelineItem[];
+}
+
+export function normalizeTimelineStatus(raw: unknown): TimelineItemStatus {
+  const s = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+  if (s === 'done' || s === 'completed' || s === 'complete' || s === 'success' || s === 'passed' || s === 'ok') {
+    return 'done';
+  }
+  if (s === 'active' || s === 'running' || s === 'in_progress' || s === 'in-progress' || s === 'current') {
+    return 'active';
+  }
+  if (s === 'warning' || s === 'warn' || s === 'degraded') {
+    return 'warning';
+  }
+  if (s === 'error' || s === 'failed' || s === 'fail' || s === 'danger' || s === 'critical') {
+    return 'error';
+  }
+  return 'pending';
+}
+
+export function timelineStatusDefaultTone(status: TimelineItemStatus): SchemaTone {
+  switch (status) {
+    case 'done':
+      return 'success';
+    case 'active':
+      return 'accent';
+    case 'warning':
+      return 'warning';
+    case 'error':
+      return 'danger';
+    case 'pending':
+    default:
+      return 'muted';
+  }
+}
+
+/**
+ * Safely normalize a `timeline` block, filtering malformed items and resolving
+ * canonical statuses and default semantic tones.
+ */
+export function normalizeTimelineBlock(block: Partial<TimelineBlock> | unknown): NormalizedTimeline {
+  const rec = isPlainRecord(block) ? block : {};
+  const label = trimOptionalString(rec.label);
+  const compact = Boolean(rec.compact);
+  const rawItems = Array.isArray(rec.items) ? rec.items : [];
+  const items: NormalizedTimelineItem[] = [];
+
+  for (const entry of rawItems) {
+    if (!isPlainRecord(entry)) continue;
+    const title = trimOptionalString(entry.title);
+    if (!title) continue;
+    const status = normalizeTimelineStatus(entry.status);
+    const defaultTone = timelineStatusDefaultTone(status);
+    const tone =
+      typeof entry.tone === 'string' && entry.tone.trim().length > 0
+        ? normalizeTone(entry.tone, defaultTone)
+        : defaultTone;
+
+    items.push({
+      id: trimOptionalString(entry.id),
+      title,
+      status,
+      time: trimOptionalString(entry.time),
+      detail: trimOptionalString(entry.detail),
+      badge: trimOptionalString(entry.badge),
+      tone,
+    });
+  }
+
+  return {
+    label,
+    compact,
+    items,
+  };
 }
 
 export function inferLogLevelFromMessage(message: string): SchemaTone {

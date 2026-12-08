@@ -146,6 +146,20 @@ export interface WidgetsLocaleMessages {
     noPreviewSvg: string;
     previewLabel: string;
     metricFallbackLabel: string;
+    barChartEmpty: string;
+    barChartBaselineLabel: string;
+    barChartCurrentLabel: string;
+    mediaCompareBefore: string;
+    mediaCompareAfter: string;
+    mediaCompareSliderAria: string;
+    mediaCompareEmpty: string;
+    mediaCompareLightboxClose: string;
+    mediaCompareLightboxCloseAria: string;
+    mediaCompareLightboxPrev: string;
+    mediaCompareLightboxNext: string;
+    mediaCompareZoomAria: (label: string) => string;
+    timelineEmpty: string;
+    timelineStatusLabels: Record<'done' | 'active' | 'pending' | 'warning' | 'error', string>;
   };
   artifactCard: {
     kindLabels: Record<'markdown' | 'html' | 'pr' | 'rich' | 'graph', string>;

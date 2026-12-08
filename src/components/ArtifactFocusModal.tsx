@@ -110,6 +110,9 @@ export const ArtifactFocusModal: React.FC<ArtifactFocusModalProps> = ({
     if (!bundle) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (document.querySelector('[data-schema-media-lightbox="open"]')) {
+          return;
+        }
         e.preventDefault();
         e.stopPropagation();
         onClose();
