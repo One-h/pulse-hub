@@ -27,6 +27,7 @@ export const BROWSER_TEST_WEIGHTS_MS = Object.freeze({
   'tests/browser/notification-center.test.ts': 7453,
   'tests/browser/hitl-badge-and-clear.test.ts': 7217,
   'tests/browser/acp-lineage-tree.test.ts': 7191,
+  'tests/browser/card-four-corner-resize.test.ts': 7300,
   'tests/browser/card-ai-actions.test.ts': 7167,
   'tests/browser/acp-thought-level.test.ts': 7094,
   'tests/browser/builtin-practical-widgets.test.ts': 6941,

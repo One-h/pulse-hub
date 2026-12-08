@@ -5,6 +5,7 @@ import type {
   AcpPromptAttachment,
   AcpSessionCardRecord,
 } from '../generated/protocol';
+import type { ResizeCorner } from '../canvas-runtime/Viewport';
 import type { DragPreviewState, ResizingPreviewState } from '../hooks/useCanvasGestures';
 import {
   createInitialAcpRuntimeState,
@@ -35,6 +36,7 @@ import { useAcpSessionRuntime } from '../state/acpRuntimeStore';
 import { AcpCwdBadge } from './AcpCwdBadge';
 import { AcpSessionControls } from './AcpSessionControls';
 import { AcpTimelineView } from './AcpTimelineView';
+import { CardResizeHandles } from './CardResizeHandles';
 import { PinToggleButton } from './PinToggleButton';
 import '../styles/acp-session-card.css';
 import '../styles/acp-lineage.css';
@@ -60,7 +62,11 @@ export interface AcpSessionCardProps {
   onFocusFamily?: (sessionId: string) => void;
   onShiftSelectPointerDown: (id: string, e: React.PointerEvent<HTMLDivElement>) => void;
   onDragStart: (id: string, e: React.PointerEvent<HTMLDivElement>) => void;
-  onResizeStart: (session: AcpSessionCardRecord, e: React.PointerEvent<HTMLDivElement>) => void;
+  onResizeStart: (
+    session: AcpSessionCardRecord,
+    e: React.PointerEvent<HTMLDivElement>,
+    corner?: ResizeCorner,
+  ) => void;
   onOpenFocus: (sessionId: string) => void;
   onDelete: (sessionId: string) => void | Promise<void>;
   onSendPrompt: (
@@ -156,6 +162,7 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = React.memo(function
   const showPinActive = pinActive ?? isPinned;
   const displayW = isResizing && resizingPreview ? resizingPreview.w : session.w;
   const displayH = isResizing && resizingPreview ? resizingPreview.h : session.h;
+  const activeResizeCorner = isResizing && resizingPreview ? resizingPreview.corner : null;
   const isPulseArriving = Boolean(arrivingColor);
   const clampedOrigin =
     isPinned && pinnedViewportBounds
@@ -168,8 +175,18 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = React.memo(function
           pinnedViewportBounds.insets,
         )
       : { x: session.x, y: session.y };
-  const displayX = isDragged && dragPreview ? clampedOrigin.x + dragPreview.dx : clampedOrigin.x;
-  const displayY = isDragged && dragPreview ? clampedOrigin.y + dragPreview.dy : clampedOrigin.y;
+  const displayX =
+    isResizing && resizingPreview
+      ? resizingPreview.x
+      : isDragged && dragPreview
+        ? clampedOrigin.x + dragPreview.dx
+        : clampedOrigin.x;
+  const displayY =
+    isResizing && resizingPreview
+      ? resizingPreview.y
+      : isDragged && dragPreview
+        ? clampedOrigin.y + dragPreview.dy
+        : clampedOrigin.y;
 
   const { resolvedLocale, t } = useI18n();
   const s = t.acpSession;
@@ -200,6 +217,13 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = React.memo(function
   const handleDoubleClickBlank = useCallback(() => {
     onOpenFocus(session.sessionId);
   }, [onOpenFocus, session.sessionId]);
+
+  const handleCornerResizeStart = useCallback(
+    (corner: ResizeCorner, e: React.PointerEvent<HTMLDivElement>) => {
+      onResizeStart(session, e, corner);
+    },
+    [onResizeStart, session],
+  );
 
   return (
     <div
@@ -409,18 +433,16 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = React.memo(function
           onRunQueuedPrompt={onRunQueuedPrompt}
           onRemoveQueuedPrompt={onRemoveQueuedPrompt}
         />
-
-        <div
-          className="widget-resize-handle"
-          title={s.resizeTitle}
-          onPointerDown={(e) => onResizeStart(session, e)}
-        />
-        {isResizing && (
-          <div className="widget-resize-pill">
-            {displayW} × {displayH}
-          </div>
-        )}
       </div>
+
+      <CardResizeHandles
+        ariaLabel={s.resizeTitle}
+        title={s.resizeTitle}
+        activeCorner={activeResizeCorner}
+        displayW={displayW}
+        displayH={displayH}
+        onResizeStart={handleCornerResizeStart}
+      />
     </div>
   );
 });

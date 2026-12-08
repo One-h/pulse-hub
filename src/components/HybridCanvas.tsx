@@ -19,7 +19,7 @@ import {
   toggleLayoutPinned,
   type PinnedSafeInsets,
 } from '../canvas-runtime/pinnedLayout';
-import { toCssTransform, type ViewportState } from '../canvas-runtime/Viewport';
+import { toCssTransform, type ResizeCorner, type ViewportState } from '../canvas-runtime/Viewport';
 import type {
   AcpPermissionDecision,
   AcpPermissionMode,
@@ -591,8 +591,12 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
   );
 
   const handleAcpResizeStart = useCallback(
-    (rec: AcpSessionCardRecord, e: React.PointerEvent<HTMLDivElement>) => {
-      gestures.handleCardResizeStart(acpRecordToCanvasLayoutItem(rec), e);
+    (
+      rec: AcpSessionCardRecord,
+      e: React.PointerEvent<HTMLDivElement>,
+      corner: ResizeCorner = 'se',
+    ) => {
+      gestures.handleCardResizeStart(acpRecordToCanvasLayoutItem(rec), e, corner);
     },
     [gestures.handleCardResizeStart],
   );

@@ -41,6 +41,8 @@ import type {
   CanvasLayoutItem,
   WidgetBundleDto,
 } from '../generated/protocol';
+import type { ResizeCorner } from '../canvas-runtime/Viewport';
+import type { ResizingPreviewState } from '../hooks/useCanvasGestures';
 import type { ActionAdoptSignal, CardAiRunState } from '../hooks/useCardAiActions';
 import {
   resolveWidgetActionLabel,
@@ -56,6 +58,7 @@ import { EMPTY_WIDGET_STATE, useWidgetState } from '../state/widgetRuntimeStore'
 import { ArtifactGraphCard } from './ArtifactGraphCard';
 import { CanvasCard } from './CanvasCard';
 import { CardAiResultPanel } from './CardAiResultPanel';
+import { CardResizeHandles } from './CardResizeHandles';
 import { HtmlSandboxCard } from './HtmlSandboxCard';
 import { PinToggleButton } from './PinToggleButton';
 import { SchemaCard } from './SchemaCard';
@@ -88,7 +91,7 @@ interface WidgetCardFrameProps {
   alertHighlight?: WidgetAlertHighlight;
   isLocateHighlighted?: boolean;
   dragPreview: { ids: Set<string>; dx: number; dy: number } | null;
-  resizingPreview: { id: string; w: number; h: number } | null;
+  resizingPreview: ResizingPreviewState | null;
   arrivingColor?: string;
   runningActionKey: string | null;
   lastActionOutcome: ActionExecutionOutcome | null;
@@ -111,7 +114,11 @@ interface WidgetCardFrameProps {
   onPromoteArtifact?: (widgetId: string) => void;
   onShiftSelectPointerDown: (widgetId: string, e: React.PointerEvent<HTMLDivElement>) => void;
   onDragStart: (widgetId: string, e: React.PointerEvent<HTMLDivElement>) => void;
-  onResizeStart: (layout: CanvasLayoutItem, e: React.PointerEvent<HTMLDivElement>) => void;
+  onResizeStart: (
+    layout: CanvasLayoutItem,
+    e: React.PointerEvent<HTMLDivElement>,
+    corner?: ResizeCorner,
+  ) => void;
   onUpdateWidgetState?: (widgetId: string, nextState: Record<string, unknown>) => void;
   onOpenConfig: (bundle: WidgetBundleDto) => void;
   onOpenWidgetNotifications?: (bundle: WidgetBundleDto) => void;
@@ -282,6 +289,7 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = React.memo(functi
 
   const displayW = isResizingThis && resizingPreview ? resizingPreview.w : layout.w;
   const displayH = isResizingThis && resizingPreview ? resizingPreview.h : layout.h;
+  const activeResizeCorner = isResizingThis && resizingPreview ? resizingPreview.corner : null;
   const baseOuterW = layout.w + WIDGET_FRAME_BORDER_PX;
   const baseOuterH =
     layout.h +
@@ -301,9 +309,17 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = React.memo(functi
         )
       : { x: layout.x, y: layout.y };
   const displayX =
-    isDraggingThis && dragPreview ? clampedOrigin.x + dragPreview.dx : clampedOrigin.x;
+    isResizingThis && resizingPreview
+      ? resizingPreview.x
+      : isDraggingThis && dragPreview
+        ? clampedOrigin.x + dragPreview.dx
+        : clampedOrigin.x;
   const displayY =
-    isDraggingThis && dragPreview ? clampedOrigin.y + dragPreview.dy : clampedOrigin.y;
+    isResizingThis && resizingPreview
+      ? resizingPreview.y
+      : isDraggingThis && dragPreview
+        ? clampedOrigin.y + dragPreview.dy
+        : clampedOrigin.y;
   const isPulseArriving = Boolean(arrivingColor);
 
   const handleCopyArtifactContent = async () => {
@@ -343,6 +359,13 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = React.memo(functi
       }
     },
     [bundle, onTriggerAction],
+  );
+
+  const handleCornerResizeStart = useCallback(
+    (corner: ResizeCorner, e: React.PointerEvent<HTMLDivElement>) => {
+      onResizeStart(layout, e, corner);
+    },
+    [layout, onResizeStart],
   );
 
   return (
@@ -878,18 +901,13 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = React.memo(functi
         </div>
       )}
 
-      {isResizingThis && (
-        <div className="widget-resize-pill">
-          {displayW} × {displayH}
-        </div>
-      )}
-
-      <div
-        role="separator"
-        aria-label={wf.resizeAria(widgetTitle)}
+      <CardResizeHandles
+        ariaLabel={wf.resizeAria(widgetTitle)}
         title={wf.resizeTitle}
-        className="widget-resize-handle"
-        onPointerDown={(e) => onResizeStart(layout, e)}
+        activeCorner={activeResizeCorner}
+        displayW={displayW}
+        displayH={displayH}
+        onResizeStart={handleCornerResizeStart}
       />
     </div>
   );

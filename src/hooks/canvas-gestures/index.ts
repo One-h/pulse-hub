@@ -169,7 +169,11 @@ export function useCanvasGestures({
     return () => {
       detachListenersRef.current?.();
       detachListenersRef.current = null;
-      document.body.classList.remove('ph-canvas-interacting');
+      document.body.classList.remove(
+        'ph-canvas-interacting',
+        'ph-card-resizing-nwse',
+        'ph-card-resizing-nesw',
+      );
       if (rafRef.current !== 0) {
         window.cancelAnimationFrame(rafRef.current);
       }
@@ -251,7 +255,14 @@ export function useCanvasGestures({
           return;
         }
         if (g.kind === 'resize') {
-          setResizingPreview({ id: g.id, w: g.w, h: g.h });
+          setResizingPreview({
+            id: g.id,
+            corner: g.corner,
+            x: g.x,
+            y: g.y,
+            w: g.w,
+            h: g.h,
+          });
           return;
         }
         updateMarqueeSelectionForCoords(

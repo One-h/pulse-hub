@@ -6,6 +6,8 @@ import {
 import {
   MIN_WIDGET_HEIGHT,
   MIN_WIDGET_WIDTH,
+  type CornerResizedRect,
+  type ResizeCorner,
   type ViewportState,
 } from './Viewport';
 
@@ -132,6 +134,69 @@ export function clampPinnedSize(
     w: Math.max(minW, Math.min(maxW, nextW)),
     h: Math.max(minH, Math.min(maxH, nextH)),
   };
+}
+
+/**
+ * Clamp a four-corner resize candidate for a viewport-pinned card inside `PINNED_SAFE_INSETS`
+ * while strictly anchoring the opposite edge(s) so dragging any corner never drifts the card
+ * or crosses viewport safe boundaries.
+ */
+export function clampPinnedResizedRect(
+  orig: CornerResizedRect,
+  candidate: CornerResizedRect,
+  corner: ResizeCorner,
+  viewportSize: ViewportDimensions,
+  extraW = WIDGET_FRAME_BORDER_PX,
+  extraH = WIDGET_HEADER_HEIGHT + WIDGET_FRAME_BORDER_PX,
+  insets?: Partial<PinnedSafeInsets>,
+  minW = MIN_WIDGET_WIDTH,
+  minH = MIN_WIDGET_HEIGHT,
+): CornerResizedRect {
+  const safe = getEffectivePinnedSafeInsets(insets);
+  const vpW = Number.isFinite(viewportSize.width) && viewportSize.width > 0 ? viewportSize.width : 1280;
+  const vpH = Number.isFinite(viewportSize.height) && viewportSize.height > 0 ? viewportSize.height : 800;
+  const safeExtraW = Number.isFinite(extraW) && extraW >= 0 ? extraW : WIDGET_FRAME_BORDER_PX;
+  const safeExtraH =
+    Number.isFinite(extraH) && extraH >= 0 ? extraH : WIDGET_HEADER_HEIGHT + WIDGET_FRAME_BORDER_PX;
+
+  const origX = Number.isFinite(orig.x) ? orig.x : safe.left;
+  const origY = Number.isFinite(orig.y) ? orig.y : safe.top;
+  const origW = Number.isFinite(orig.w) && orig.w > 0 ? orig.w : minW;
+  const origH = Number.isFinite(orig.h) && orig.h > 0 ? orig.h : minH;
+  const candW = Number.isFinite(candidate.w) ? candidate.w : origW;
+  const candH = Number.isFinite(candidate.h) ? candidate.h : origH;
+
+  let x: number;
+  let w: number;
+  if (corner === 'sw' || corner === 'nw') {
+    const anchorRightInner = origX + origW;
+    const maxW = Math.max(minW, Math.floor(anchorRightInner - safe.left));
+    w = Math.max(minW, Math.min(maxW, candW));
+    x = roundCoord(anchorRightInner - w);
+  } else {
+    const anchorLeft = Math.max(safe.left, origX);
+    const availOuterW = Math.max(minW + safeExtraW, vpW - safe.right - anchorLeft);
+    const maxW = Math.max(minW, Math.floor(availOuterW - safeExtraW));
+    w = Math.max(minW, Math.min(maxW, candW));
+    x = roundCoord(anchorLeft);
+  }
+
+  let y: number;
+  let h: number;
+  if (corner === 'ne' || corner === 'nw') {
+    const anchorBottomInner = origY + origH;
+    const maxH = Math.max(minH, Math.floor(anchorBottomInner - safe.top));
+    h = Math.max(minH, Math.min(maxH, candH));
+    y = roundCoord(anchorBottomInner - h);
+  } else {
+    const anchorTop = Math.max(safe.top, origY);
+    const availOuterH = Math.max(minH + safeExtraH, vpH - safe.bottom - anchorTop);
+    const maxH = Math.max(minH, Math.floor(availOuterH - safeExtraH));
+    h = Math.max(minH, Math.min(maxH, candH));
+    y = roundCoord(anchorTop);
+  }
+
+  return { x, y, w, h };
 }
 
 export function toggleLayoutPinned(

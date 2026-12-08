@@ -1,5 +1,6 @@
 import type React from 'react';
 import { useCallback } from 'react';
+import { ARTIFACT_SOURCE_BAR_HEIGHT } from '../../canvas-runtime/artifactDeliverables';
 import {
   computeGroupDragLayouts,
   toggleWidgetSelection,
@@ -10,10 +11,14 @@ import {
 } from '../../canvas-runtime/canvasInteraction';
 import {
   clampPinnedPosition,
-  clampPinnedSize,
+  clampPinnedResizedRect,
   type PinnedSafeInsets,
 } from '../../canvas-runtime/pinnedLayout';
-import { computeResizedSize, snapToGrid } from '../../canvas-runtime/Viewport';
+import {
+  computeCornerResizedRect,
+  snapToGrid,
+  type ResizeCorner,
+} from '../../canvas-runtime/Viewport';
 import type { CanvasLayoutItem, WidgetBundleDto } from '../../generated/protocol';
 import type { DragPointerGesture, PointerGesture, ResizePointerGesture } from './types';
 
@@ -162,18 +167,29 @@ export function buildCardDragGesture(params: {
 export function buildCardResizeGesture(params: {
   layout: CanvasLayoutItem;
   event: React.PointerEvent<HTMLDivElement>;
+  corner?: ResizeCorner;
   visibleBundles: Array<WidgetBundleDto & { layout: CanvasLayoutItem }>;
   cardFrameMap: Map<string, HTMLDivElement>;
   viewportSize: { width: number; height: number };
   pinnedSafeInsets?: PinnedSafeInsets;
 }): ResizePointerGesture {
-  const { layout, event, visibleBundles, cardFrameMap, viewportSize, pinnedSafeInsets } = params;
+  const {
+    layout,
+    event,
+    corner = 'se',
+    visibleBundles,
+    cardFrameMap,
+    viewportSize,
+    pinnedSafeInsets,
+  } = params;
   const pinned = Boolean(layout.pinned);
   const el = cardFrameMap.get(layout.widgetId);
   const matchedBundle = visibleBundles.find((b) => b.package.manifest.id === layout.widgetId);
   const hasActions = (matchedBundle?.package.manifest.actions?.length ?? 0) > 0;
+  const hasArtifactBar = Boolean(matchedBundle?.package.manifest.artifact);
   const fallbackChromeH =
     WIDGET_HEADER_HEIGHT +
+    (hasArtifactBar ? ARTIFACT_SOURCE_BAR_HEIGHT : 0) +
     (hasActions ? WIDGET_ACTION_BAR_HEIGHT : 0) +
     WIDGET_FRAME_BORDER_PX;
   const extraW =
@@ -198,6 +214,9 @@ export function buildCardResizeGesture(params: {
     startX: event.clientX,
     startY: event.clientY,
     id: layout.widgetId,
+    corner,
+    origX: startOrigin.x,
+    origY: startOrigin.y,
     origW: layout.w,
     origH: layout.h,
     x: startOrigin.x,
@@ -315,21 +334,28 @@ export function applyCardResizeMove(
   const effectiveScale = gesture.pinned ? 1 : scale;
   const dx = (e.clientX - gesture.startX) / effectiveScale;
   const dy = (e.clientY - gesture.startY) / effectiveScale;
-  const resized = computeResizedSize(gesture.origW, gesture.origH, dx, dy);
-  const nextSize = gesture.pinned
-    ? clampPinnedSize(
-        gesture.x,
-        gesture.y,
-        resized.w,
-        resized.h,
+  const origRect = {
+    x: gesture.origX,
+    y: gesture.origY,
+    w: gesture.origW,
+    h: gesture.origH,
+  };
+  const resized = computeCornerResizedRect(origRect, gesture.corner, dx, dy);
+  const nextRect = gesture.pinned
+    ? clampPinnedResizedRect(
+        origRect,
+        resized,
+        gesture.corner,
         viewportSize,
         gesture.extraW,
         gesture.extraH,
         pinnedSafeInsets,
       )
     : resized;
-  gesture.w = nextSize.w;
-  gesture.h = nextSize.h;
+  gesture.x = nextRect.x;
+  gesture.y = nextRect.y;
+  gesture.w = nextRect.w;
+  gesture.h = nextRect.h;
 }
 
 export function finishCardResizeGesture(
@@ -347,28 +373,38 @@ export function finishCardResizeGesture(
   const effectiveScale = gesture.pinned ? 1 : options.scale;
   const finalDx = (e.clientX - gesture.startX) / effectiveScale;
   const finalDy = (e.clientY - gesture.startY) / effectiveScale;
-  const resized = computeResizedSize(gesture.origW, gesture.origH, finalDx, finalDy);
-  const { w, h } = gesture.pinned
-    ? clampPinnedSize(
-        gesture.x,
-        gesture.y,
-        resized.w,
-        resized.h,
+  const origRect = {
+    x: gesture.origX,
+    y: gesture.origY,
+    w: gesture.origW,
+    h: gesture.origH,
+  };
+  const resized = computeCornerResizedRect(origRect, gesture.corner, finalDx, finalDy);
+  const nextRect = gesture.pinned
+    ? clampPinnedResizedRect(
+        origRect,
+        resized,
+        gesture.corner,
         options.viewportSize,
         gesture.extraW,
         gesture.extraH,
         options.pinnedSafeInsets,
       )
     : resized;
-  if (w !== gesture.origW || h !== gesture.origH) {
+  if (
+    nextRect.x !== gesture.origX ||
+    nextRect.y !== gesture.origY ||
+    nextRect.w !== gesture.origW ||
+    nextRect.h !== gesture.origH
+  ) {
     options.onLayoutChange(
       {
         canvasId: options.activeCanvasId,
         widgetId: gesture.id,
-        x: gesture.x,
-        y: gesture.y,
-        w,
-        h,
+        x: nextRect.x,
+        y: nextRect.y,
+        w: nextRect.w,
+        h: nextRect.h,
         visible: true,
         zIndex: gesture.zIndex,
         pinned: gesture.pinned,
@@ -459,8 +495,12 @@ export function useCardDragHandlers({
   );
 
   const handleCardResizeStart = useCallback(
-    (layout: CanvasLayoutItem, e: React.PointerEvent<HTMLDivElement>) => {
-      if (spaceHeldRef.current || e.button !== 0) return;
+    (
+      layout: CanvasLayoutItem,
+      e: React.PointerEvent<HTMLDivElement>,
+      corner: ResizeCorner = 'se',
+    ) => {
+      if (spaceHeldRef.current || e.button !== 0 || isEdgeAdaptedRef.current) return;
       e.stopPropagation();
       e.preventDefault();
 
@@ -468,6 +508,7 @@ export function useCardDragHandlers({
         buildCardResizeGesture({
           layout,
           event: e,
+          corner,
           visibleBundles: visibleBundlesRef.current,
           cardFrameMap: cardFrameRefs.current,
           viewportSize: viewportSizeRef.current,
@@ -478,6 +519,7 @@ export function useCardDragHandlers({
     [
       beginGesture,
       cardFrameRefs,
+      isEdgeAdaptedRef,
       pinnedSafeInsetsRef,
       spaceHeldRef,
       viewportSizeRef,
