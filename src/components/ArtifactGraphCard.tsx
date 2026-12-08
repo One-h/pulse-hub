@@ -22,6 +22,7 @@ import {
 } from '../canvas-runtime/artifactGraph';
 import type { GraphVideoSpeed } from '../canvas-runtime/graphVideoExport';
 import type { GraphNodeStatus } from '../generated/protocol';
+import { useGraphLiveMotion } from '../hooks/useGraphLiveMotion';
 import { useGraphStageGestures } from '../hooks/useGraphStageGestures';
 import { useGraphVideoExport } from '../hooks/useGraphVideoExport';
 import { useI18n } from '../i18n';
@@ -163,21 +164,17 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
     replaySeq === null ? totalSteps : Math.max(0, Math.min(totalSteps, replaySeq));
   const isHistorical = totalSteps > 0 && currentStep < totalSteps;
 
-  const prevLiveStepRef = useRef<number>(totalSteps);
-  const [pulseNonce, setPulseNonce] = useState<number>(0);
-
-  useEffect(() => {
-    if (totalSteps > prevLiveStepRef.current && replaySeq === null) {
-      setPulseNonce((n) => n + 1);
-    }
-    prevLiveStepRef.current = totalSteps;
-  }, [totalSteps, replaySeq]);
-
   const projection = useMemo(() => {
     if (!snapshot) return null;
     if (replaySeq === null) return latestBranchProjection;
     return projectGraphAtStep(snapshot, effectiveBranchId, currentStep);
   }, [snapshot, effectiveBranchId, replaySeq, currentStep, latestBranchProjection]);
+
+  // Step-to-step motion metadata & strict power/a11y gating (zero rAF, 0 FPS when idle)
+  const { motionMeta, motionEpoch, motionDisabled, motionActive } = useGraphLiveMotion(
+    projection,
+    windowHidden,
+  );
 
   // Stop playback automatically when window is hidden or totalSteps <= 1
   useEffect(() => {
@@ -268,8 +265,9 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
       compact,
       defaultGroupTitle: g.defaultGroupTitle,
       direction: effectiveDirection,
+      motionMeta,
     });
-  }, [projection, hideRejected, compact, g.defaultGroupTitle, effectiveDirection]);
+  }, [projection, hideRejected, compact, g.defaultGroupTitle, effectiveDirection, motionMeta]);
 
   // Auto-Fit viewport state & manual pan/zoom state
   const [autoFit, setAutoFit] = useState<boolean>(true);
@@ -589,10 +587,19 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
     effectiveDirection === 'LR' ? g.layoutDirectionLR : g.layoutDirectionTB;
   const progressPercent = totalSteps > 0 ? Math.min(100, Math.round((currentStep / totalSteps) * 100)) : 0;
   const isScale100 = !autoFit && Math.abs(viewport.scale - 1) < 0.01;
+  const isMilestoneStep = Boolean(layout?.motion.isMilestoneStep);
+  const activeMilestone = layout?.motion.activeMilestone ?? null;
+  const shouldAnimateMilestone = motionActive && isMilestoneStep;
 
   return (
     <div
-      className={`artifact-graph-root artifact-graph-root--${mode}`}
+      className={[
+        'artifact-graph-root',
+        `artifact-graph-root--${mode}`,
+        motionDisabled ? 'is-motion-disabled' : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
       data-testid="artifact-graph-card"
       data-graph-mode={mode}
       data-graph-branch={effectiveBranchId}
@@ -607,6 +614,10 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
       data-graph-pan-y={Math.round(viewport.y)}
       data-graph-minimal-chrome={!showFullToolbar ? 'true' : 'false'}
       data-graph-replay-expanded={isReplayExpanded ? 'true' : 'false'}
+      data-graph-motion-disabled={motionDisabled ? 'true' : 'false'}
+      data-graph-window-hidden={windowHidden ? 'true' : 'false'}
+      data-graph-milestone-step={isMilestoneStep ? 'true' : 'false'}
+      data-graph-motion-epoch={motionEpoch}
       data-graph-export-state={exportState.phase}
       data-graph-export-progress={
         isExportingVideo ? `${exportState.currentFrame}/${exportState.totalFrames}` : undefined
@@ -821,22 +832,40 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
             }}
           >
             {/* Semantic Group Zones */}
-            {layout.groups.map((grp) => (
-              <div
-                key={grp.id}
-                className={`artifact-graph-group ${grp.isChanged ? 'is-step-changed' : ''}`}
-                data-testid={`graph-group-${grp.id}`}
-                data-group-tone={grp.tone}
-                style={{
-                  left: grp.x,
-                  top: grp.y,
-                  width: grp.w,
-                  height: grp.h,
-                }}
-              >
-                <div className="artifact-graph-group-header">{grp.title}</div>
-              </div>
-            ))}
+            {layout.groups.map((grp) => {
+              const shouldAnimateGroupEnter = motionActive && grp.isAdded;
+              const groupMotionKind = grp.isAdded
+                ? 'added'
+                : grp.isChanged
+                  ? 'updated'
+                  : 'idle';
+              return (
+                <div
+                  key={grp.id}
+                  className={[
+                    'artifact-graph-group',
+                    grp.isChanged ? 'is-step-changed' : '',
+                    shouldAnimateGroupEnter ? 'is-motion-entering' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
+                  data-testid={`graph-group-${grp.id}`}
+                  data-group-tone={grp.tone}
+                  data-step-changed={grp.isChanged ? 'true' : 'false'}
+                  data-motion-kind={groupMotionKind}
+                  style={
+                    {
+                      '--graph-x': `${grp.x}px`,
+                      '--graph-y': `${grp.y}px`,
+                      width: grp.w,
+                      height: grp.h,
+                    } as React.CSSProperties
+                  }
+                >
+                  <div className="artifact-graph-group-header">{grp.title}</div>
+                </div>
+              );
+            })}
 
             {/* Smooth Cubic Bézier & Rounded Orthogonal SVG Edges with Capsule Labels */}
             <svg
@@ -864,6 +893,8 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
                 const labelText = edge.label?.trim() || g.edgeLabels[edge.kind];
                 const isCausalHighlighted = Boolean(causalChain?.highlightedEdgeIds.has(edge.id));
                 const isCausalDimmed = Boolean(causalChain && !isCausalHighlighted);
+                const shouldAnimateEdge =
+                  motionActive && (edgeLayout.isAdded || edgeLayout.isChanged);
                 const showLabel =
                   !compact || Boolean(edge.label) || edge.kind === 'refutes' || isCausalHighlighted;
                 const pillWidth = showLabel ? estimateEdgeLabelPillWidth(labelText) : 0;
@@ -881,6 +912,9 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
                     data-testid={`graph-edge-${edge.id}`}
                     data-edge-kind={edge.kind}
                     data-step-changed={edgeLayout.isChanged ? 'true' : 'false'}
+                    data-edge-motion={
+                      shouldAnimateEdge ? 'growing' : edgeLayout.isAdded ? 'added' : 'idle'
+                    }
                     data-causal-state={
                       isCausalHighlighted ? 'highlighted' : isCausalDimmed ? 'dimmed' : 'none'
                     }
@@ -898,20 +932,40 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
                     }}
                   >
                     <path
+                      key={shouldAnimateEdge ? `path-${edge.id}-m${motionEpoch}` : `path-${edge.id}`}
                       d={edgeLayout.path}
+                      pathLength={shouldAnimateEdge ? 1 : undefined}
                       className={[
                         'artifact-graph-edge-path',
                         edgeLayout.isChanged ? 'is-step-changed' : '',
+                        shouldAnimateEdge ? 'is-edge-growing' : '',
                         isCausalHighlighted ? 'is-causal-highlighted' : '',
                       ]
                         .filter(Boolean)
                         .join(' ')}
+                      data-testid={`graph-edge-path-${edge.id}`}
                       data-edge-kind={edge.kind}
                       markerEnd={`url(#${markerId})`}
                     />
+                    {shouldAnimateEdge && (
+                      <path
+                        key={`pulse-${edge.id}-m${motionEpoch}`}
+                        d={edgeLayout.path}
+                        pathLength={1}
+                        className="artifact-graph-edge-pulse"
+                        data-testid={`graph-edge-pulse-${edge.id}`}
+                        data-edge-kind={edge.kind}
+                      />
+                    )}
                     {showLabel && (
                       <g
-                        className="artifact-graph-edge-pill"
+                        key={shouldAnimateEdge ? `pill-${edge.id}-m${motionEpoch}` : `pill-${edge.id}`}
+                        className={[
+                          'artifact-graph-edge-pill',
+                          shouldAnimateEdge ? 'is-edge-growing' : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' ')}
                         data-testid={`graph-edge-label-${edge.id}`}
                       >
                         <rect
@@ -942,8 +996,21 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
             {layout.nodes.map((nodeLayout) => {
               const { node } = nodeLayout;
               const isSelected = selectedNodeId === node.id;
+              const shouldAnimateEnter = motionActive && nodeLayout.isAdded;
+              const shouldAnimateStatusRipple = motionActive && nodeLayout.isStatusChanged;
               const shouldPulse =
-                !windowHidden && !isHistorical && pulseNonce > 0 && nodeLayout.isChanged;
+                motionActive &&
+                !isHistorical &&
+                nodeLayout.isChanged &&
+                !nodeLayout.isAdded &&
+                !nodeLayout.isStatusChanged;
+              const nodeMotionKind = nodeLayout.isAdded
+                ? 'added'
+                : nodeLayout.isStatusChanged
+                  ? 'status-changed'
+                  : nodeLayout.isChanged
+                    ? 'updated'
+                    : 'idle';
               const isCausalFocus = causalChain?.focusNodeId === node.id;
               const isCausalUpstream = causalChain?.upstreamNodeIds.has(node.id) ?? false;
               const isCausalDownstream = causalChain?.downstreamNodeIds.has(node.id) ?? false;
@@ -963,13 +1030,15 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
 
               return (
                 <div
-                  key={shouldPulse ? `${node.id}-p${pulseNonce}` : node.id}
+                  key={node.id}
                   role="button"
                   tabIndex={0}
                   className={[
                     'artifact-graph-node',
                     isSelected ? 'is-selected' : '',
                     nodeLayout.isChanged && isHistorical ? 'is-step-changed' : '',
+                    shouldAnimateEnter ? 'is-motion-entering' : '',
+                    shouldAnimateStatusRipple ? 'is-status-rippling' : '',
                     shouldPulse ? 'is-live-pulsing' : '',
                     isCausalHighlighted ? 'is-causal-highlighted' : '',
                     isCausalFocus ? 'is-causal-focus' : '',
@@ -981,13 +1050,16 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
                   data-node-id={node.id}
                   data-node-status={node.status}
                   data-step-changed={nodeLayout.isChanged ? 'true' : 'false'}
+                  data-motion-kind={nodeMotionKind}
                   data-causal-state={causalState}
-                  style={{
-                    left: nodeLayout.x,
-                    top: nodeLayout.y,
-                    width: nodeLayout.w,
-                    height: nodeLayout.h,
-                  }}
+                  style={
+                    {
+                      '--graph-x': `${nodeLayout.x}px`,
+                      '--graph-y': `${nodeLayout.y}px`,
+                      width: nodeLayout.w,
+                      height: nodeLayout.h,
+                    } as React.CSSProperties
+                  }
                   onMouseEnter={() => setHoveredNodeId(node.id)}
                   onMouseLeave={() =>
                     setHoveredNodeId((prev) => (prev === node.id ? null : prev))
@@ -1002,6 +1074,15 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
                     }
                   }}
                 >
+                  {shouldAnimateStatusRipple && (
+                    <span
+                      key={`ripple-${motionEpoch}`}
+                      className="artifact-graph-status-ripple"
+                      data-testid={`graph-node-ripple-${node.id}`}
+                      data-status={node.status}
+                      aria-hidden="true"
+                    />
+                  )}
                   <div className="artifact-graph-node-head">
                     <span className="artifact-graph-status-pill" data-status={node.status}>
                       <span aria-hidden="true">{STATUS_ICONS[node.status]}</span>
@@ -1274,10 +1355,33 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
       {/* Bottom Time-Travel Replay Bar: ultra-slim collapsed bar in card mode, expandable on click */}
       {!isReplayExpanded ? (
         <div
-          className="artifact-graph-replay-collapsed"
+          className={[
+            'artifact-graph-replay-collapsed',
+            isMilestoneStep ? 'is-milestone-step' : '',
+          ]
+            .filter(Boolean)
+            .join(' ')}
           data-testid="graph-replay-collapsed"
+          data-milestone-step={isMilestoneStep ? 'true' : 'false'}
           title={stepCaption || undefined}
         >
+          {isMilestoneStep && (
+            <span
+              key={shouldAnimateMilestone ? `milestone-compact-${motionEpoch}` : 'milestone-compact'}
+              className={[
+                'artifact-graph-milestone-badge',
+                'artifact-graph-milestone-badge--compact',
+                shouldAnimateMilestone ? 'is-milestone-entering' : '',
+              ]
+                .filter(Boolean)
+                .join(' ')}
+              data-testid="graph-milestone-badge"
+              data-milestone-title={activeMilestone?.title ?? undefined}
+            >
+              <span aria-hidden="true">★</span>
+              <span>{g.milestoneBadge}</span>
+            </span>
+          )}
           <div
             className="artifact-graph-slim-progress"
             role="presentation"
@@ -1472,10 +1576,41 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
             )}
           </div>
 
-          {(stepCaption || (layout && layout.rejectedHiddenCount > 0)) && (
-            <div className="artifact-graph-replay-caption-row">
+          {(stepCaption || isMilestoneStep || (layout && layout.rejectedHiddenCount > 0)) && (
+            <div
+              className={[
+                'artifact-graph-replay-caption-row',
+                isMilestoneStep ? 'is-milestone-step' : '',
+              ]
+                .filter(Boolean)
+                .join(' ')}
+              data-milestone-step={isMilestoneStep ? 'true' : 'false'}
+            >
+              {isMilestoneStep && (
+                <span
+                  key={shouldAnimateMilestone ? `milestone-badge-${motionEpoch}` : 'milestone-badge'}
+                  className={[
+                    'artifact-graph-milestone-badge',
+                    shouldAnimateMilestone ? 'is-milestone-entering' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
+                  data-testid="graph-milestone-badge"
+                  data-milestone-title={activeMilestone?.title ?? undefined}
+                >
+                  <span aria-hidden="true">★</span>
+                  <span>{g.milestoneBadge}</span>
+                </span>
+              )}
               <span
-                className="artifact-graph-replay-caption"
+                key={shouldAnimateMilestone ? `milestone-caption-${motionEpoch}` : 'replay-caption'}
+                className={[
+                  'artifact-graph-replay-caption',
+                  isMilestoneStep ? 'is-milestone-caption' : '',
+                  shouldAnimateMilestone ? 'is-milestone-entering' : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
                 data-testid="graph-replay-caption"
                 title={stepCaption}
               >

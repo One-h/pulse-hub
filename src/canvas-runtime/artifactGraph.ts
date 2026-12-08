@@ -50,11 +50,24 @@ export interface GraphCausalChain {
   highlightedEdgeIds: Set<string>;
 }
 
+export interface GraphStepMotionMeta {
+  stepSeq: number;
+  addedNodeIds: string[];
+  statusChangedNodeIds: string[];
+  addedGroupIds: string[];
+  addedEdgeKeys: string[];
+  changedEdgeKeys: string[];
+  isMilestoneStep: boolean;
+  activeMilestone: GraphMilestone | null;
+}
+
 export interface ComputeGraphLayoutOptions {
   hideRejected?: boolean;
   compact?: boolean;
   defaultGroupTitle?: string;
   direction?: GraphLayoutDirection;
+  previousProjection?: GraphProjection | null;
+  motionMeta?: GraphStepMotionMeta | null;
 }
 
 export interface GraphNodeLayout {
@@ -66,6 +79,8 @@ export interface GraphNodeLayout {
   column: number;
   row: number;
   isChanged: boolean;
+  isAdded: boolean;
+  isStatusChanged: boolean;
 }
 
 export interface GraphGroupZoneLayout {
@@ -77,6 +92,7 @@ export interface GraphGroupZoneLayout {
   w: number;
   h: number;
   isChanged: boolean;
+  isAdded: boolean;
   isFallback?: boolean;
 }
 
@@ -86,6 +102,7 @@ export interface GraphEdgeLayout {
   labelX: number;
   labelY: number;
   isChanged: boolean;
+  isAdded: boolean;
 }
 
 export interface GraphSceneLayout {
@@ -95,6 +112,7 @@ export interface GraphSceneLayout {
   groups: GraphGroupZoneLayout[];
   nodes: GraphNodeLayout[];
   edges: GraphEdgeLayout[];
+  motion: GraphStepMotionMeta;
   rejectedTotalCount: number;
   rejectedHiddenCount: number;
 }
@@ -176,6 +194,173 @@ export function extractGraphSnapshotFromState(
     branches: ensuredBranches,
     opsByBranch,
     projection,
+  };
+}
+
+function dedupeStrings(values: Iterable<string>): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const val of values) {
+    if (!seen.has(val)) {
+      seen.add(val);
+      result.push(val);
+    }
+  }
+  return result;
+}
+
+function hasNodeStatusChangedAtStep(
+  node: GraphNode,
+  stepSeq: number,
+  lastStep?: GraphOpRecord | null,
+): boolean {
+  if (node.createdSeq >= stepSeq || node.updatedSeq !== stepSeq) {
+    return false;
+  }
+
+  let statusAtStep: GraphNodeStatus | null = null;
+  let statusBeforeStep: GraphNodeStatus | null = null;
+
+  for (const entry of node.history) {
+    if (entry.status == null) continue;
+    if (entry.seq < stepSeq) {
+      statusBeforeStep = entry.status;
+    } else if (entry.seq === stepSeq) {
+      statusAtStep = entry.status;
+    }
+  }
+
+  if (statusAtStep != null && statusBeforeStep != null) {
+    return statusAtStep !== statusBeforeStep;
+  }
+
+  if (node.history.length === 0 && lastStep && lastStep.seq === stepSeq) {
+    if (
+      (lastStep.op.op === 'update_node' || lastStep.op.op === 'add_node') &&
+      lastStep.op.id === node.id &&
+      lastStep.op.status != null
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Pure deterministic classifier that distinguishes newly added nodes/groups/edges,
+ * status transitions on existing nodes, changed edges, and milestone arrivals for
+ * both single-step inspection and multi-op forward deltas.
+ */
+export function computeGraphStepMotionMeta(
+  projection: GraphProjection | null | undefined,
+  previousProjection?: GraphProjection | null,
+): GraphStepMotionMeta {
+  if (!projection || projection.stepSeq <= 0) {
+    return {
+      stepSeq: projection?.stepSeq ?? 0,
+      addedNodeIds: [],
+      statusChangedNodeIds: [],
+      addedGroupIds: [],
+      addedEdgeKeys: [],
+      changedEdgeKeys: [],
+      isMilestoneStep: false,
+      activeMilestone: null,
+    };
+  }
+
+  const stepSeq = projection.stepSeq;
+  const isForwardDelta = Boolean(
+    previousProjection &&
+      previousProjection.branchId === projection.branchId &&
+      previousProjection.stepSeq < stepSeq,
+  );
+
+  if (isForwardDelta && previousProjection) {
+    const prevGroupIds = new Set(previousProjection.groups.map((g) => g.id));
+    const prevNodeStatusById = new Map<string, GraphNodeStatus>(
+      previousProjection.nodes.map((n) => [n.id, n.status]),
+    );
+    const prevEdgeIds = new Set(previousProjection.edges.map((e) => e.id));
+
+    const addedGroupIds = projection.groups
+      .filter((g) => !prevGroupIds.has(g.id))
+      .map((g) => g.id);
+
+    const addedNodeIds: string[] = [];
+    const statusChangedNodeIds: string[] = [];
+    for (const node of projection.nodes) {
+      const prevStatus = prevNodeStatusById.get(node.id);
+      if (prevStatus === undefined) {
+        addedNodeIds.push(node.id);
+      } else if (prevStatus !== node.status) {
+        statusChangedNodeIds.push(node.id);
+      }
+    }
+
+    const addedEdgeKeys = projection.edges
+      .filter((e) => !prevEdgeIds.has(e.id))
+      .map((e) => e.id);
+
+    const edgeIdSet = new Set(projection.edges.map((e) => e.id));
+    const changedEdgeKeys = dedupeStrings([
+      ...addedEdgeKeys,
+      ...projection.changedEdgeIds.filter((id) => edgeIdSet.has(id)),
+    ]);
+
+    const reachedMilestones = projection.milestones.filter(
+      (m) => m.seq > previousProjection.stepSeq && m.seq <= stepSeq,
+    );
+    const activeMilestone =
+      reachedMilestones.length > 0 ? reachedMilestones[reachedMilestones.length - 1] : null;
+    const isMilestoneStep =
+      Boolean(activeMilestone) || projection.lastStep?.op.op === 'mark_milestone';
+
+    return {
+      stepSeq,
+      addedNodeIds,
+      statusChangedNodeIds,
+      addedGroupIds,
+      addedEdgeKeys,
+      changedEdgeKeys,
+      isMilestoneStep,
+      activeMilestone,
+    };
+  }
+
+  const addedGroupIds = projection.groups
+    .filter((g) => g.createdSeq === stepSeq)
+    .map((g) => g.id);
+  const addedNodeIds = projection.nodes
+    .filter((n) => n.createdSeq === stepSeq)
+    .map((n) => n.id);
+  const statusChangedNodeIds = projection.nodes
+    .filter((n) => hasNodeStatusChangedAtStep(n, stepSeq, projection.lastStep))
+    .map((n) => n.id);
+  const addedEdgeKeys = projection.edges
+    .filter((e) => e.createdSeq === stepSeq)
+    .map((e) => e.id);
+  const edgeIdSet = new Set(projection.edges.map((e) => e.id));
+  const changedEdgeKeys = dedupeStrings([
+    ...addedEdgeKeys,
+    ...projection.changedEdgeIds.filter((id) => edgeIdSet.has(id)),
+  ]);
+
+  const stepMilestones = projection.milestones.filter((m) => m.seq === stepSeq);
+  const activeMilestone =
+    stepMilestones.length > 0 ? stepMilestones[stepMilestones.length - 1] : null;
+  const isMilestoneStep =
+    Boolean(activeMilestone) || projection.lastStep?.op.op === 'mark_milestone';
+
+  return {
+    stepSeq,
+    addedNodeIds,
+    statusChangedNodeIds,
+    addedGroupIds,
+    addedEdgeKeys,
+    changedEdgeKeys,
+    isMilestoneStep,
+    activeMilestone,
   };
 }
 
@@ -889,9 +1074,20 @@ export function computeGraphLayout(
     (e) => visibleNodeIds.has(e.from) && visibleNodeIds.has(e.to),
   );
 
-  const changedNodeSet = new Set(projection.changedNodeIds);
-  const changedEdgeSet = new Set(projection.changedEdgeIds);
-  const changedGroupSet = new Set(projection.changedGroupIds);
+  const motion =
+    options.motionMeta ?? computeGraphStepMotionMeta(projection, options.previousProjection);
+  const addedNodeSet = new Set(motion.addedNodeIds);
+  const statusChangedNodeSet = new Set(motion.statusChangedNodeIds);
+  const addedGroupSet = new Set(motion.addedGroupIds);
+  const addedEdgeSet = new Set(motion.addedEdgeKeys);
+
+  const changedNodeSet = new Set([
+    ...projection.changedNodeIds,
+    ...motion.addedNodeIds,
+    ...motion.statusChangedNodeIds,
+  ]);
+  const changedEdgeSet = new Set([...projection.changedEdgeIds, ...motion.changedEdgeKeys]);
+  const changedGroupSet = new Set([...projection.changedGroupIds, ...motion.addedGroupIds]);
 
   const nodeLayouts: GraphNodeLayout[] = [];
   const groupZones: GraphGroupZoneLayout[] = [];
@@ -940,6 +1136,8 @@ export function computeGraphLayout(
             column: colIdx,
             row: r,
             isChanged: changedNodeSet.has(node.id),
+            isAdded: addedNodeSet.has(node.id),
+            isStatusChanged: statusChangedNodeSet.has(node.id),
           };
           nodeLayouts.push(layout);
           nodeBoxById.set(node.id, layout);
@@ -952,7 +1150,13 @@ export function computeGraphLayout(
         compact ? 220 : 300,
         visibleNodes.length > 0 ? yCursor - tbRowGap + stagePad : stagePad * 2 + baseNodeH,
       );
-      const edgeLayouts = routeGraphEdges(visibleEdges, nodeBoxById, changedEdgeSet, direction);
+      const edgeLayouts = routeGraphEdges(
+        visibleEdges,
+        nodeBoxById,
+        changedEdgeSet,
+        addedEdgeSet,
+        direction,
+      );
       return {
         direction,
         width: totalW,
@@ -960,6 +1164,7 @@ export function computeGraphLayout(
         groups: [],
         nodes: nodeLayouts,
         edges: edgeLayouts,
+        motion,
         rejectedTotalCount,
         rejectedHiddenCount,
       };
@@ -993,6 +1198,8 @@ export function computeGraphLayout(
           column: col,
           row,
           isChanged: changedNodeSet.has(node.id),
+          isAdded: addedNodeSet.has(node.id),
+          isStatusChanged: statusChangedNodeSet.has(node.id),
         };
         nodeLayouts.push(layout);
         nodeBoxById.set(node.id, layout);
@@ -1009,7 +1216,13 @@ export function computeGraphLayout(
     );
     const totalH = Math.max(compact ? 200 : 280, maxBottom + stagePad);
 
-    const edgeLayouts = routeGraphEdges(visibleEdges, nodeBoxById, changedEdgeSet, direction);
+    const edgeLayouts = routeGraphEdges(
+      visibleEdges,
+      nodeBoxById,
+      changedEdgeSet,
+      addedEdgeSet,
+      direction,
+    );
     return {
       direction,
       width: totalW,
@@ -1017,6 +1230,7 @@ export function computeGraphLayout(
       groups: [],
       nodes: nodeLayouts,
       edges: edgeLayouts,
+      motion,
       rejectedTotalCount,
       rejectedHiddenCount,
     };
@@ -1123,6 +1337,8 @@ export function computeGraphLayout(
               column: cIdx,
               row: globalRowIndex + rIdx,
               isChanged: changedNodeSet.has(node.id),
+              isAdded: addedNodeSet.has(node.id),
+              isStatusChanged: statusChangedNodeSet.has(node.id),
             };
             nodeLayouts.push(layout);
             nodeBoxById.set(node.id, layout);
@@ -1141,6 +1357,7 @@ export function computeGraphLayout(
         w: unifiedGroupW,
         h: groupH,
         isChanged: changedGroupSet.has(grp.id),
+        isAdded: addedGroupSet.has(grp.id),
         isFallback: grp.isFallback,
       });
 
@@ -1150,7 +1367,13 @@ export function computeGraphLayout(
 
     const totalW = Math.max(compact ? 320 : 460, stagePad * 2 + unifiedGroupW);
     const totalH = Math.max(compact ? 240 : 320, cursorY - tbGroupGap + stagePad);
-    const edgeLayouts = routeGraphEdges(visibleEdges, nodeBoxById, changedEdgeSet, direction);
+    const edgeLayouts = routeGraphEdges(
+      visibleEdges,
+      nodeBoxById,
+      changedEdgeSet,
+      addedEdgeSet,
+      direction,
+    );
 
     return {
       direction,
@@ -1159,6 +1382,7 @@ export function computeGraphLayout(
       groups: groupZones,
       nodes: nodeLayouts,
       edges: edgeLayouts,
+      motion,
       rejectedTotalCount,
       rejectedHiddenCount,
     };
@@ -1207,6 +1431,8 @@ export function computeGraphLayout(
           column: globalColIndex + sc,
           row,
           isChanged: changedNodeSet.has(node.id),
+          isAdded: addedNodeSet.has(node.id),
+          isStatusChanged: statusChangedNodeSet.has(node.id),
         };
         nodeLayouts.push(layout);
         nodeBoxById.set(node.id, layout);
@@ -1228,6 +1454,7 @@ export function computeGraphLayout(
       w: groupW,
       h: groupH,
       isChanged: changedGroupSet.has(grp.id),
+      isAdded: addedGroupSet.has(grp.id),
       isFallback: grp.isFallback,
     });
 
@@ -1238,7 +1465,13 @@ export function computeGraphLayout(
 
   const totalW = Math.max(compact ? 380 : 580, cursorX - groupGap + stagePad);
   const totalH = Math.max(compact ? 210 : 300, maxBottom + stagePad);
-  const edgeLayouts = routeGraphEdges(visibleEdges, nodeBoxById, changedEdgeSet, direction);
+  const edgeLayouts = routeGraphEdges(
+    visibleEdges,
+    nodeBoxById,
+    changedEdgeSet,
+    addedEdgeSet,
+    direction,
+  );
 
   return {
     direction,
@@ -1247,6 +1480,7 @@ export function computeGraphLayout(
     groups: groupZones,
     nodes: nodeLayouts,
     edges: edgeLayouts,
+    motion,
     rejectedTotalCount,
     rejectedHiddenCount,
   };
@@ -1262,6 +1496,7 @@ function routeGraphEdges(
   edges: readonly GraphEdge[],
   nodeBoxById: ReadonlyMap<string, GraphNodeLayout>,
   changedEdgeSet: ReadonlySet<string>,
+  addedEdgeSet: ReadonlySet<string>,
   direction: GraphLayoutDirection,
 ): GraphEdgeLayout[] {
   const layouts: GraphEdgeLayout[] = [];
@@ -1413,6 +1648,7 @@ function routeGraphEdges(
       labelX: Math.round(labelX * 10) / 10,
       labelY: Math.round(labelY * 10) / 10,
       isChanged: changedEdgeSet.has(edge.id),
+      isAdded: addedEdgeSet.has(edge.id),
     });
   });
 
