@@ -59,10 +59,16 @@ export function stripInjectedAcpPromptContext(raw: string): string {
 export function buildAutoDeliverArtifactsGuidance(sessionId: string): string {
   const sid = collapseSingleLineCoord(sessionId, 'acp-session');
   return [
-    `Auto-Deliver Canvas Artifacts: ENABLED (sourceSessionId: "${sid}")`,
-    '- Anti-noise boundary: Reply directly in text for simple Q&A, quick lookups, or trivial single-line edits; do NOT create canvas cards unnecessarily.',
-    `- Process graph (Living Graph): For multi-step development, bug investigation, design exploration, or long task chains, start by calling \`canvas_deliver(kind: "graph", sourceSessionId: "${sid}", ...)\` and incrementally append nodes, status transitions, and milestones via \`canvas_graph_patch\` across key phases (investigation/scoping -> design/changes -> testing/verification -> delivery).`,
-    `- Deliverable cards: When producing a PR, technical plan/analysis report, or interactive HTML/rich visualization, call \`canvas_deliver(kind: "pr" | "markdown" | "html" | "rich", sourceSessionId: "${sid}", ...)\` to deliver it adjacent to this session with lineage links.`,
+    `Auto-Deliver Canvas Artifacts: ENABLED (sourceSessionId: "${sid}"; pass to canvas_deliver)`,
+    'Route each task to its clearest canvas card:',
+    '- Linear tasks/releases/QA -> kind: "rich" (timeline + progress + checklist/status_grid).',
+    '- Bug triage/root-cause/exploration -> kind: "graph" (causal edges, verified/rejected branches, fileRef & evidence; patch via canvas_graph_patch).',
+    '- Perf/CI benchmarks & comparisons -> kind: "rich" (kpi + bar_chart + table/sparkline) or kind: "html" chart.',
+    '- UI changes/visual QA/prototypes -> kind: "rich" (media_compare slider/gallery) or kind: "html" prototype.',
+    '- Architecture/module data flow -> kind: "graph" (subsystem groups & decided nodes) or kind: "html" diagram.',
+    '- Code delivery/PR review -> kind: "pr" (branch, CI, diff stats, checklist).',
+    '- Multi-angle report -> kind: "rich" (tabs with KPI/table overview) or kind: "markdown" when prose fits.',
+    '- Quick Q&A/simple lookup -> reply directly in text.',
   ].join('\n');
 }
 
