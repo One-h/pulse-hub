@@ -231,10 +231,16 @@ export interface WidgetsLocaleMessages {
       approvalTitle: string;
       approvalSubtitle: (title: string) => string;
       approvalSourcesHeading: string;
+      approvalResolversHeading: string;
+      approvalResolverDefaultTitle: (index: number) => string;
+      approvalResolverHttpStep: (method: string, host: string) => string;
+      approvalResolverCommandStep: (cmd: string) => string;
+      approvalResolverSensitiveNote: string;
       approvalActionsHeading: string;
       approvalPermissionsHeading: string;
       approvalCommandSource: (intervalSec: number, cmdLine: string) => string;
       approvalHttpSource: (intervalSec: number, url: string) => string;
+      approvalHttpMethodSource: (intervalSec: number, method: string, host: string) => string;
       approvalPushSource: (topicLabel: string) => string;
       approvalActionConfirmTag: string;
       approvalPermZero: string;

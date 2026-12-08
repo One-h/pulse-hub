@@ -727,6 +727,7 @@ mod tests {
                 default_size: WidgetSize { w, h },
                 topics: vec![],
                 sources: vec![],
+                resolvers: vec![],
                 permissions: WidgetPermissions::default(),
                 config_schema: json!({}),
                 actions: vec![],

@@ -9,6 +9,7 @@ pub mod hitl;
 pub mod notifications;
 pub mod privacy;
 pub mod proxy;
+pub mod resolvers;
 pub mod server;
 pub mod store;
 
@@ -38,8 +39,10 @@ pub use privacy::{
     sanitize_non_secret_config,
 };
 pub use proxy::{
-    EncryptedSqliteSecretResolver, MemorySecretResolver, NetworkProxy, SecretResolver,
+    redact_value_sensitive_strings, EncryptedSqliteSecretResolver, MemorySecretResolver,
+    NetworkProxy, ProxyHttpResponse, ResolvedVar, ResolvedVarScope, SecretResolver,
 };
+pub use resolvers::{ResolverEngine, ResolverStatusSnapshot};
 pub use server::{bind_local_listener, build_bus_router, BusServerState};
 pub use store::{
     AcpTimelineSummary, CanvasDeleteOutcome, SqlitePragmaState, StateStore, SQLITE_BUSY_TIMEOUT_MS,

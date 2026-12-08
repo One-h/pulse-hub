@@ -43,6 +43,7 @@ fn legacy_widgets_table_without_archived_at_migrates_non_destructively() {
             default_size: WidgetSize { w: 320, h: 200 },
             permissions: WidgetPermissions::default(),
             sources: vec![],
+            resolvers: vec![],
             actions: vec![],
             config_schema: json!({}),
             notification_presets: vec![],

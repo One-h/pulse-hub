@@ -8,15 +8,17 @@ pub mod layout;
 pub mod manifest;
 pub mod notifications;
 pub mod package;
+pub mod resolvers;
 pub mod sources;
 
 pub use acp::*;
 pub use config::{
     collect_source_config_keys, contains_control_chars, is_color_config_field, is_safe_css_color,
     is_secret_config_field, is_valid_config_key, is_valid_secret_key, missing_required_config_keys,
-    parse_template_tokens, resolve_command_args, resolve_effective_config,
-    resolve_source_interval_sec, resolve_source_url, validate_config_schema_definition,
-    validate_config_values, validate_single_config_template, validate_source_interval_spec,
+    parse_template_tokens, resolve_command_args, resolve_command_args_with_vars,
+    resolve_effective_config, resolve_source_interval_sec, resolve_source_url,
+    resolve_source_url_with_vars, validate_config_schema_definition, validate_config_values,
+    validate_single_config_template, validate_source_interval_spec,
     validate_url_template_against_permissions, IntervalSpec, TemplateToken,
 };
 pub use desktop::{
@@ -56,6 +58,7 @@ pub use package::{
     scan_sandbox_code, BusEvent, SandboxContextRequest, SandboxContextResult, SandboxVerifyRequest,
     WidgetConfigRecord, WidgetPackage, WidgetStateRecord, WidgetVerifyResult, MAX_PACKAGE_BYTES,
 };
+pub use resolvers::*;
 pub use sources::{
     extract_host_authority, is_cloud_metadata_host, is_forbidden_shell, validate_local_command,
     validate_url_against_permissions, DataSourceSpec, CLOUD_METADATA_HOST,

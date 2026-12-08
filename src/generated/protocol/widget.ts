@@ -29,6 +29,7 @@ export interface ArtifactAcpFeedbackProposal {
 export interface ArtifactLiveProposal {
   topics?: string[];
   sources?: DataSourceSpec[];
+  resolvers?: ResolverSpec[];
   permissions?: WidgetPermissions;
   actions?: ActionSpec[];
   acpFeedback?: ArtifactAcpFeedbackProposal[];
@@ -64,15 +65,68 @@ export interface WidgetSize {
 
 export type IntervalSpec = number | string;
 
+export type HttpContentType = 'json' | 'form' | 'raw';
+
+export type ResolverStepKind = 'http' | 'local_command';
+
+export type ResolverExtractSource = 'json' | 'header' | 'cookie' | 'stdout';
+
+export interface ResolverExtractSpec {
+  name: string;
+  from: ResolverExtractSource;
+  path?: string | null;
+  cookieName?: string | null;
+  sensitive?: boolean;
+}
+
+export interface ResolverStepSpec {
+  id: string;
+  type: ResolverStepKind;
+  url?: string;
+  method?: string;
+  contentType?: HttpContentType | null;
+  headers?: Record<string, string>;
+  body?: unknown;
+  command?: string | null;
+  args?: string[];
+  timeoutSec?: number | null;
+  extract?: ResolverExtractSpec[];
+  ttlFrom?: string | null;
+}
+
+export interface ResolverSpec {
+  id: string;
+  label?: string | null;
+  steps: ResolverStepSpec[];
+  cacheTtlSec?: number | null;
+  ttlFrom?: string | null;
+  refreshSkewSec?: number | null;
+  failureThreshold?: number | null;
+}
+
+export interface JsonPathEqualsCondition {
+  path: string;
+  value: unknown;
+}
+
+export interface ResolverInvalidationRule {
+  resolverId: string;
+  statuses?: number[];
+  jsonEquals?: JsonPathEqualsCondition[];
+}
+
 export interface DataSourceSpec {
   id: string;
   type: string;
   url?: string;
   method?: string;
+  contentType?: HttpContentType | null;
+  body?: unknown;
   intervalSec?: IntervalSpec;
   intervalMs?: number | null;
   topic: string;
   headers?: Record<string, string>;
+  invalidateOn?: ResolverInvalidationRule[];
   metrics?: string[];
   engines?: string[];
   staleTtlSec?: number | null;
@@ -89,9 +143,11 @@ export interface ActionSpec {
   kind?: string | null;
   url?: string;
   method?: string;
+  contentType?: HttpContentType | null;
   requiresConfirm?: boolean;
   headers?: Record<string, string>;
   body?: unknown;
+  invalidateOn?: ResolverInvalidationRule[];
   topic?: string | null;
   promptTemplate?: string | null;
   cwd?: string | null;
@@ -135,6 +191,7 @@ export interface WidgetManifest {
   defaultSize: WidgetSize;
   topics: string[];
   sources: DataSourceSpec[];
+  resolvers?: ResolverSpec[];
   permissions: WidgetPermissions;
   configSchema: Record<string, unknown>;
   actions: ActionSpec[];

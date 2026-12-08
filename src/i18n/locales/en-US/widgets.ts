@@ -261,10 +261,18 @@ export const enUSWidgets: WidgetsLocaleMessages = {
       approvalTitle: 'Enable Live Refresh',
       approvalSubtitle: (title) => `Once approved, "${title}" will refresh automatically as listed below`,
       approvalSourcesHeading: 'Data Sources & Cadence',
+      approvalResolversHeading: 'Pre-Fetch Setup Steps',
+      approvalResolverDefaultTitle: (index) => `Setup Step #${index}`,
+      approvalResolverHttpStep: (method, host) => `Send ${method} pre-request to ${host}`,
+      approvalResolverCommandStep: (cmd) => `Run local command ${cmd} to prepare parameters`,
+      approvalResolverSensitiveNote:
+        'Sensitive values stay in local memory only and are never saved or shown',
       approvalActionsHeading: 'Controlled Actions',
       approvalPermissionsHeading: 'Permission Scope',
       approvalCommandSource: (intervalSec, cmdLine) => `Every ${intervalSec}s run: ${cmdLine}`,
       approvalHttpSource: (intervalSec, url) => `Every ${intervalSec}s fetch: ${url}`,
+      approvalHttpMethodSource: (intervalSec, method, host) =>
+        `Every ${intervalSec}s send ${method} request to ${host}`,
       approvalPushSource: (topicLabel) => `Receive local live updates: ${topicLabel}`,
       approvalActionConfirmTag: 'Confirmation required',
       approvalPermZero: 'Local updates only — no local command or network permissions required',

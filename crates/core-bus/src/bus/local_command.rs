@@ -49,6 +49,66 @@ impl EventBus {
         Duration::from_secs(secs)
     }
 
+    /// Execute an allowlisted `local_command` without publishing to the Event Bus or logging stdout
+    /// (used by card-level `resolvers` to safely obtain temporary credentials or metadata).
+    pub(crate) async fn run_local_command_raw(
+        &self,
+        cmd_name: &str,
+        resolved_args: &[String],
+        timeout_sec: Option<u64>,
+        permissions: &widget_pkg::WidgetPermissions,
+    ) -> Result<String, BusError> {
+        validate_local_command(cmd_name, permissions)?;
+        let resolved = self
+            .resolve_local_command_env()
+            .resolve_executable(cmd_name);
+        if is_resolved_command_forbidden_shell(&resolved.program) {
+            return Err(BusError::WidgetPkg(
+                widget_pkg::WidgetPkgError::ShellCommandForbidden(cmd_name.to_string()),
+            ));
+        }
+
+        let command_timeout = self.resolve_local_command_timeout(timeout_sec);
+        let mut cmd = Command::new(&resolved.program);
+        if let Some(ref path_env) = resolved.path_env {
+            cmd.env("PATH", path_env);
+        }
+        cmd.args(resolved_args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true);
+
+        let output = match tokio::time::timeout(command_timeout, cmd.output()).await {
+            Ok(Ok(output)) => output,
+            Ok(Err(err)) => {
+                let safe_error =
+                    sanitize_command_error(&format!("failed to execute '{cmd_name}': {err}"));
+                return Err(BusError::InvalidConfig(safe_error));
+            }
+            Err(_) => {
+                return Err(BusError::InvalidConfig(format_command_timeout_error(
+                    cmd_name,
+                    command_timeout,
+                )));
+            }
+        };
+
+        if !output.status.success() {
+            let code = output.status.code().unwrap_or(-1);
+            let stderr_raw = String::from_utf8_lossy(&output.stderr);
+            let safe_stderr = sanitize_command_error(&stderr_raw);
+            return Err(BusError::InvalidConfig(if safe_stderr.is_empty() {
+                format!("command '{cmd_name}' exited with code {code}")
+            } else {
+                format!("command '{cmd_name}' exited with code {code}: {safe_stderr}")
+            }));
+        }
+
+        let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        Ok(stdout)
+    }
+
     pub(super) fn spawn_local_command_source(
         &self,
         pkg: &WidgetPackage,

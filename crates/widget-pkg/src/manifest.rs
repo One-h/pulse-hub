@@ -7,8 +7,14 @@ use crate::notifications::{
     normalize_notification_conditions, validate_dedup_key_template, ConditionMatchMode,
     NotificationCondition, DEFAULT_ACP_PROMPT_TEMPLATE,
 };
+use crate::resolvers::{
+    validate_http_body_and_content_type, validate_http_method, validate_invalidate_on,
+    validate_resolvers, HttpContentType, ResolverInvalidationRule, ResolverSpec,
+    ResolverVarCatalog,
+};
 use crate::sources::{
-    is_cloud_metadata_host, is_forbidden_shell, validate_data_source, DataSourceSpec,
+    is_cloud_metadata_host, is_forbidden_shell, validate_data_source,
+    validate_downstream_payload_token, DataSourceSpec,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -56,12 +62,16 @@ pub struct ActionSpec {
     pub url: String,
     #[serde(default = "default_post")]
     pub method: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content_type: Option<HttpContentType>,
     #[serde(default = "crate::default_true")]
     pub requires_confirm: bool,
     #[serde(default)]
     pub headers: HashMap<String, String>,
     #[serde(default)]
     pub body: Option<Value>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub invalidate_on: Vec<ResolverInvalidationRule>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub topic: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -88,11 +98,15 @@ struct ActionSpecWire {
     #[serde(default = "default_post")]
     method: String,
     #[serde(default)]
+    content_type: Option<HttpContentType>,
+    #[serde(default)]
     requires_confirm: Option<bool>,
     #[serde(default)]
     headers: HashMap<String, String>,
     #[serde(default)]
     body: Option<Value>,
+    #[serde(default)]
+    invalidate_on: Vec<ResolverInvalidationRule>,
     #[serde(default)]
     topic: Option<String>,
     #[serde(default)]
@@ -114,9 +128,11 @@ impl Default for ActionSpec {
             kind: None,
             url: String::new(),
             method: default_post(),
+            content_type: None,
             requires_confirm: true,
             headers: HashMap::new(),
             body: None,
+            invalidate_on: Vec::new(),
             topic: None,
             prompt_template: None,
             cwd: None,
@@ -163,9 +179,11 @@ impl<'de> Deserialize<'de> for ActionSpec {
             kind: raw.kind,
             url: raw.url,
             method: raw.method,
+            content_type: raw.content_type,
             requires_confirm,
             headers: raw.headers,
             body: raw.body,
+            invalidate_on: raw.invalidate_on,
             topic: raw.topic,
             prompt_template: raw.prompt_template,
             cwd: raw.cwd,
@@ -264,6 +282,11 @@ fn ensure_template_forbids_secrets(
                         "ai_prompt action '{action_id}' {field_name} cannot reference secret config field '{key}'"
                     )));
                 }
+            }
+            TemplateToken::Resolver { .. } | TemplateToken::Step { .. } => {
+                return Err(WidgetPkgError::InvalidManifest(format!(
+                    "ai_prompt action '{action_id}' {field_name} cannot reference resolver or step placeholders"
+                )));
             }
             TemplateToken::Literal(_) => {}
         }
@@ -451,9 +474,12 @@ pub fn resolve_action_cwd(
                         &key,
                     )?);
                 }
-                TemplateToken::Secret(_) | TemplateToken::SecretFromConfig(_) => {
+                TemplateToken::Secret(_)
+                | TemplateToken::SecretFromConfig(_)
+                | TemplateToken::Resolver { .. }
+                | TemplateToken::Step { .. } => {
                     return Err(WidgetPkgError::InvalidManifest(format!(
-                        "ai_prompt action '{}' cwd cannot reference secrets",
+                        "ai_prompt action '{}' cwd cannot reference secrets or resolver variables",
                         action.id
                     )));
                 }
@@ -1169,6 +1195,8 @@ pub struct ArtifactLiveProposal {
     pub topics: Vec<String>,
     #[serde(default)]
     pub sources: Vec<DataSourceSpec>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub resolvers: Vec<ResolverSpec>,
     #[serde(default)]
     pub permissions: WidgetPermissions,
     #[serde(default)]
@@ -1197,6 +1225,9 @@ impl ArtifactLiveProposal {
 
         validate_permissions(&self.permissions)?;
 
+        let resolver_catalog =
+            validate_resolvers(&self.resolvers, &self.permissions, config_schema)?;
+
         for topic in &self.topics {
             validate_live_proposal_topic(topic, "artifact.liveProposal.topics")?;
         }
@@ -1222,7 +1253,7 @@ impl ArtifactLiveProposal {
 
             match src.source_type.as_str() {
                 "local_command" | "http_poll" => {
-                    validate_data_source(src, &self.permissions, config_schema)?;
+                    validate_data_source(src, &self.permissions, config_schema, &resolver_catalog)?;
                 }
                 "push" => {
                     if !src.url.trim().is_empty()
@@ -1255,7 +1286,7 @@ impl ArtifactLiveProposal {
                     action.id
                 )));
             }
-            validate_action(action, &self.permissions, config_schema)?;
+            validate_action(action, &self.permissions, config_schema, &resolver_catalog)?;
         }
 
         if let Some(code) = &self.logic_js {
@@ -1846,6 +1877,8 @@ pub struct WidgetManifest {
     pub topics: Vec<String>,
     #[serde(default)]
     pub sources: Vec<DataSourceSpec>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub resolvers: Vec<ResolverSpec>,
     #[serde(default)]
     pub permissions: WidgetPermissions,
     #[serde(default)]
@@ -1929,8 +1962,16 @@ impl WidgetManifest {
 
         validate_config_schema_definition(&self.config_schema)?;
 
+        let resolver_catalog =
+            validate_resolvers(&self.resolvers, &self.permissions, &self.config_schema)?;
+
         for src in &self.sources {
-            validate_data_source(src, &self.permissions, &self.config_schema)?;
+            validate_data_source(
+                src,
+                &self.permissions,
+                &self.config_schema,
+                &resolver_catalog,
+            )?;
         }
 
         let mut seen_action_ids = HashSet::new();
@@ -1946,7 +1987,12 @@ impl WidgetManifest {
                     action.id
                 )));
             }
-            validate_action(action, &self.permissions, &self.config_schema)?;
+            validate_action(
+                action,
+                &self.permissions,
+                &self.config_schema,
+                &resolver_catalog,
+            )?;
         }
 
         let mut seen_preset_ids = HashSet::new();
@@ -2021,10 +2067,11 @@ impl WidgetManifest {
                 && (!self.permissions.network.is_empty()
                     || !self.permissions.commands.is_empty()
                     || !self.sources.is_empty()
+                    || !self.resolvers.is_empty()
                     || !self.actions.is_empty())
             {
                 return Err(WidgetPkgError::InvalidManifest(
-                    "pending_approval artifact cannot declare active permissions, sources, or actions prior to user approval"
+                    "pending_approval artifact cannot declare active permissions, sources, resolvers, or actions prior to user approval"
                         .into(),
                 ));
             }
@@ -2038,6 +2085,7 @@ fn validate_action(
     action: &ActionSpec,
     permissions: &WidgetPermissions,
     config_schema: &Value,
+    resolver_catalog: &ResolverVarCatalog,
 ) -> Result<(), WidgetPkgError> {
     let has_type = !action.action_type.trim().is_empty();
     let trimmed_kind = action
@@ -2062,25 +2110,73 @@ fn validate_action(
         )));
     }
 
+    if effective_kind != "http_webhook"
+        && (action.content_type.is_some() || !action.invalidate_on.is_empty())
+    {
+        return Err(WidgetPkgError::InvalidManifest(format!(
+            "action '{}' of kind '{}' cannot declare 'contentType' or 'invalidateOn'",
+            action.id, effective_kind
+        )));
+    }
+
     match effective_kind {
         "http_webhook" => {
+            let actx = format!("action '{}'", action.id);
             validate_url_template_against_permissions(&action.url, permissions)?;
+            for tok in parse_template_tokens(&action.url)? {
+                match tok {
+                    TemplateToken::Config(key) => {
+                        if is_secret_config_field(config_schema, &key) {
+                            return Err(WidgetPkgError::NetworkPermissionDenied(format!(
+                                "{actx} URL cannot reference secret field '{key}'; inject secrets in headers or body instead"
+                            )));
+                        }
+                    }
+                    TemplateToken::Resolver {
+                        resolver_id,
+                        var_name,
+                    } => {
+                        let Some(sensitive) =
+                            resolver_catalog.get_var_sensitivity(&resolver_id, &var_name)
+                        else {
+                            return Err(WidgetPkgError::InvalidManifest(format!(
+                                "{actx} URL references undefined resolver variable '{resolver_id}.{var_name}'"
+                            )));
+                        };
+                        if sensitive {
+                            return Err(WidgetPkgError::NetworkPermissionDenied(format!(
+                                "{actx} URL cannot reference sensitive resolver variable '{resolver_id}.{var_name}'; inject sensitive values in headers or body only"
+                            )));
+                        }
+                    }
+                    TemplateToken::Step { step_id, var_name } => {
+                        return Err(WidgetPkgError::InvalidManifest(format!(
+                            "{actx} URL cannot reference step variable '{step_id}.{var_name}'; use {{{{resolver:<id>.<var>}}}} instead"
+                        )));
+                    }
+                    TemplateToken::Literal(_)
+                    | TemplateToken::Secret(_)
+                    | TemplateToken::SecretFromConfig(_) => {}
+                }
+            }
             for (hdr_key, hdr_val) in &action.headers {
                 if contains_control_chars(hdr_key) || contains_control_chars(hdr_val) {
                     return Err(WidgetPkgError::InvalidManifest(format!(
-                        "action '{}' header '{hdr_key}' contains forbidden control characters",
-                        action.id
+                        "{actx} header '{hdr_key}' contains forbidden control characters"
                     )));
                 }
-                let _ = parse_template_tokens(hdr_val)?;
+                for tok in parse_template_tokens(hdr_val)? {
+                    validate_downstream_payload_token(&tok, &actx, resolver_catalog)?;
+                }
             }
-            let method = action.method.trim().to_ascii_uppercase();
-            if !matches!(method.as_str(), "GET" | "POST" | "PUT" | "PATCH" | "DELETE") {
-                return Err(WidgetPkgError::InvalidManifest(format!(
-                    "unsupported HTTP method '{}' in action '{}'",
-                    action.method, action.id
-                )));
-            }
+            validate_http_method(&action.method, &actx)?;
+            validate_http_body_and_content_type(
+                action.content_type,
+                action.body.as_ref(),
+                &actx,
+                |tok| validate_downstream_payload_token(tok, &actx, resolver_catalog),
+            )?;
+            validate_invalidate_on(&action.invalidate_on, resolver_catalog, &actx)?;
             Ok(())
         }
         "bus_publish" => {
@@ -2170,6 +2266,7 @@ mod tests {
                 topic: "system.pulse".into(),
                 ..DataSourceSpec::default()
             }],
+            resolvers: vec![],
             permissions: WidgetPermissions {
                 network: vec!["127.0.0.1:11434".into()],
                 commands: vec![],

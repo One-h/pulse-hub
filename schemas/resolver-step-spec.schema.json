@@ -1,0 +1,131 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ResolverStepSpec",
+  "type": "object",
+  "required": [
+    "id",
+    "type"
+  ],
+  "properties": {
+    "args": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "body": true,
+    "command": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "contentType": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/HttpContentType"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "extract": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/ResolverExtractSpec"
+      }
+    },
+    "headers": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "id": {
+      "type": "string"
+    },
+    "method": {
+      "default": "GET",
+      "type": "string"
+    },
+    "timeoutSec": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "ttlFrom": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "type": {
+      "$ref": "#/definitions/ResolverStepKind"
+    },
+    "url": {
+      "type": "string"
+    }
+  },
+  "definitions": {
+    "HttpContentType": {
+      "type": "string",
+      "enum": [
+        "json",
+        "form",
+        "raw"
+      ]
+    },
+    "ResolverExtractSource": {
+      "type": "string",
+      "enum": [
+        "json",
+        "header",
+        "cookie",
+        "stdout"
+      ]
+    },
+    "ResolverExtractSpec": {
+      "type": "object",
+      "required": [
+        "from",
+        "name"
+      ],
+      "properties": {
+        "cookieName": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "from": {
+          "$ref": "#/definitions/ResolverExtractSource"
+        },
+        "name": {
+          "type": "string"
+        },
+        "path": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sensitive": {
+          "default": true,
+          "type": "boolean"
+        }
+      }
+    },
+    "ResolverStepKind": {
+      "type": "string",
+      "enum": [
+        "http",
+        "local_command"
+      ]
+    }
+  }
+}

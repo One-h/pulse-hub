@@ -80,6 +80,12 @@
     "renderer": {
       "$ref": "#/definitions/RendererKind"
     },
+    "resolvers": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/ResolverSpec"
+      }
+    },
     "schemaVersion": {
       "type": "string"
     },
@@ -112,6 +118,16 @@
         "body": {
           "default": null
         },
+        "contentType": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/HttpContentType"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "cwd": {
           "type": [
             "string",
@@ -127,6 +143,12 @@
         },
         "id": {
           "type": "string"
+        },
+        "invalidateOn": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ResolverInvalidationRule"
+          }
         },
         "kind": {
           "type": [
@@ -273,6 +295,12 @@
             }
           ]
         },
+        "resolvers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ResolverSpec"
+          }
+        },
         "sources": {
           "default": [],
           "type": "array",
@@ -338,11 +366,22 @@
             "type": "string"
           }
         },
+        "body": true,
         "command": {
           "default": null,
           "type": [
             "string",
             "null"
+          ]
+        },
+        "contentType": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/HttpContentType"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "engines": {
@@ -377,6 +416,12 @@
               "$ref": "#/definitions/IntervalSpec"
             }
           ]
+        },
+        "invalidateOn": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ResolverInvalidationRule"
+          }
         },
         "method": {
           "default": "GET",
@@ -433,6 +478,14 @@
         "bottom"
       ]
     },
+    "HttpContentType": {
+      "type": "string",
+      "enum": [
+        "json",
+        "form",
+        "raw"
+      ]
+    },
     "IntervalSpec": {
       "description": "Refresh interval in seconds for a declarative data source: either a fixed positive integer or a `{{config:<key>}}` template placeholder.",
       "anyOf": [
@@ -445,6 +498,19 @@
           "type": "string"
         }
       ]
+    },
+    "JsonPathEqualsCondition": {
+      "type": "object",
+      "required": [
+        "path",
+        "value"
+      ],
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "value": true
+      }
     },
     "NotificationActions": {
       "type": "object",
@@ -602,6 +668,204 @@
         "canvas-worker",
         "html-sandbox"
       ]
+    },
+    "ResolverExtractSource": {
+      "type": "string",
+      "enum": [
+        "json",
+        "header",
+        "cookie",
+        "stdout"
+      ]
+    },
+    "ResolverExtractSpec": {
+      "type": "object",
+      "required": [
+        "from",
+        "name"
+      ],
+      "properties": {
+        "cookieName": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "from": {
+          "$ref": "#/definitions/ResolverExtractSource"
+        },
+        "name": {
+          "type": "string"
+        },
+        "path": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sensitive": {
+          "default": true,
+          "type": "boolean"
+        }
+      }
+    },
+    "ResolverInvalidationRule": {
+      "type": "object",
+      "required": [
+        "resolverId"
+      ],
+      "properties": {
+        "jsonEquals": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/JsonPathEqualsCondition"
+          }
+        },
+        "resolverId": {
+          "type": "string"
+        },
+        "statuses": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint16",
+            "minimum": 0.0
+          }
+        }
+      }
+    },
+    "ResolverSpec": {
+      "type": "object",
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "cacheTtlSec": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "failureThreshold": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "id": {
+          "type": "string"
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "refreshSkewSec": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "steps": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ResolverStepSpec"
+          }
+        },
+        "ttlFrom": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "ResolverStepKind": {
+      "type": "string",
+      "enum": [
+        "http",
+        "local_command"
+      ]
+    },
+    "ResolverStepSpec": {
+      "type": "object",
+      "required": [
+        "id",
+        "type"
+      ],
+      "properties": {
+        "args": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "body": true,
+        "command": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "contentType": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/HttpContentType"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "extract": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ResolverExtractSpec"
+          }
+        },
+        "headers": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "id": {
+          "type": "string"
+        },
+        "method": {
+          "default": "GET",
+          "type": "string"
+        },
+        "timeoutSec": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "ttlFrom": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "type": {
+          "$ref": "#/definitions/ResolverStepKind"
+        },
+        "url": {
+          "type": "string"
+        }
+      }
     },
     "RouteToAcpSessionAction": {
       "type": "object",

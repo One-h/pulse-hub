@@ -136,6 +136,7 @@ impl EventBus {
 
         pkg.manifest.permissions = proposal.permissions.clone();
         pkg.manifest.sources = non_push_sources;
+        pkg.manifest.resolvers = proposal.resolvers.clone();
         pkg.manifest.topics = proposal.resolved_topics();
         pkg.manifest.actions = proposal.actions.clone();
         pkg.manifest.artifact = Some(updated_artifact.clone());
@@ -520,6 +521,7 @@ impl EventBus {
 
         pkg.manifest.permissions = WidgetPermissions::default();
         pkg.manifest.sources.clear();
+        pkg.manifest.resolvers.clear();
         pkg.manifest.topics.clear();
         pkg.manifest.actions.clear();
         pkg.manifest.artifact = Some(artifact.clone());
@@ -563,6 +565,7 @@ impl EventBus {
             return Ok(false);
         }
 
+        self.resolvers.reset_widget(widget_id);
         self.schedule_widget_sources(&pkg)?;
         Ok(true)
     }
@@ -588,6 +591,7 @@ impl EventBus {
             let _ = self.disable_artifact_feedback_rules(widget_id, "ui:artifact.promote")?;
             pkg.manifest.permissions = WidgetPermissions::default();
             pkg.manifest.sources.clear();
+            pkg.manifest.resolvers.clear();
             pkg.manifest.topics.clear();
             pkg.manifest.actions.clear();
         }

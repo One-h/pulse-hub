@@ -29,6 +29,17 @@ pub enum BusError {
     UnsupportedHttpMethod(String),
     #[error("webhook returned HTTP {status}: {message}")]
     HttpStatus { status: u16, message: String },
+    #[error("resolver '{resolver_id}' failed: {message}")]
+    ResolverFailed {
+        resolver_id: String,
+        message: String,
+    },
+    #[error("resolver '{resolver_id}' paused after {failures} consecutive failures: {last_error}")]
+    ResolverCircuitOpen {
+        resolver_id: String,
+        failures: u32,
+        last_error: String,
+    },
     #[error("invalid canvas operation: {0}")]
     InvalidCanvas(String),
     #[error("invalid graph operation: {0}")]

@@ -15,12 +15,14 @@ use widget_pkg::{
     GraphEdgeKind, GraphForkResult, GraphGroup, GraphGroupTone, GraphMilestone, GraphNode,
     GraphNodeHistoryEntry, GraphNodeStatus, GraphOp, GraphOpRecord, GraphProjection, HitlAskCard,
     HitlAskRequest, HitlAskResult, HitlAskSubmission, HitlClearResult, HitlInboxSnapshot,
-    HitlPresentCard, HitlPresentRequest, NotificationHistoryEntry, NotificationRule,
-    NotificationSettings, NotificationTriggerEvent, OsNotificationPermissionInfo,
-    OsNotificationTestResult, RenderedBox, RenderedLayoutEntry, RouteToAcpSessionAction,
-    SandboxContextRequest, SandboxContextResult, SandboxVerifyRequest, TopicSummary,
-    WidgetArtifactKind, WidgetArtifactMeta, WidgetConfigRecord, WidgetManifest, WidgetPackage,
-    WidgetStateRecord, WidgetVerifyResult,
+    HitlPresentCard, HitlPresentRequest, HttpContentType, JsonPathEqualsCondition,
+    NotificationHistoryEntry, NotificationRule, NotificationSettings, NotificationTriggerEvent,
+    OsNotificationPermissionInfo, OsNotificationTestResult, RenderedBox, RenderedLayoutEntry,
+    ResolverExtractSource, ResolverExtractSpec, ResolverInvalidationRule, ResolverSpec,
+    ResolverStepKind, ResolverStepSpec, RouteToAcpSessionAction, SandboxContextRequest,
+    SandboxContextResult, SandboxVerifyRequest, TopicSummary, WidgetArtifactKind,
+    WidgetArtifactMeta, WidgetConfigRecord, WidgetManifest, WidgetPackage, WidgetStateRecord,
+    WidgetVerifyResult,
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -35,6 +37,38 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (
             "widget-manifest.schema.json",
             serde_json::to_string_pretty(&schema_for!(WidgetManifest))?,
+        ),
+        (
+            "http-content-type.schema.json",
+            serde_json::to_string_pretty(&schema_for!(HttpContentType))?,
+        ),
+        (
+            "resolver-step-kind.schema.json",
+            serde_json::to_string_pretty(&schema_for!(ResolverStepKind))?,
+        ),
+        (
+            "resolver-extract-source.schema.json",
+            serde_json::to_string_pretty(&schema_for!(ResolverExtractSource))?,
+        ),
+        (
+            "resolver-extract-spec.schema.json",
+            serde_json::to_string_pretty(&schema_for!(ResolverExtractSpec))?,
+        ),
+        (
+            "resolver-step-spec.schema.json",
+            serde_json::to_string_pretty(&schema_for!(ResolverStepSpec))?,
+        ),
+        (
+            "resolver-spec.schema.json",
+            serde_json::to_string_pretty(&schema_for!(ResolverSpec))?,
+        ),
+        (
+            "json-path-equals-condition.schema.json",
+            serde_json::to_string_pretty(&schema_for!(JsonPathEqualsCondition))?,
+        ),
+        (
+            "resolver-invalidation-rule.schema.json",
+            serde_json::to_string_pretty(&schema_for!(ResolverInvalidationRule))?,
         ),
         (
             "widget-artifact-kind.schema.json",
