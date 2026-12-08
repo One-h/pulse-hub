@@ -5,6 +5,7 @@ import type {
   ArtifactLiveStatus,
   BusEvent,
   CanvasInfo,
+  CanvasLayoutItem,
   DataSourceSpec,
   WidgetArtifactKind,
   WidgetArtifactMeta,
@@ -128,6 +129,179 @@ export function getLinkedArtifactsForSession(
     if (!includeArchived && isArchivedArtifact(b)) return false;
     return true;
   });
+}
+
+export interface SessionArtifactsCollapseState {
+  /** Total non-archived artifacts linked to this session that have a layout on the target canvas. */
+  totalCount: number;
+  /** Count currently visible (`layout.visible === true`) on the target canvas. */
+  visibleCount: number;
+  /** Count currently collapsed (`layout.visible === false`) on the target canvas. */
+  collapsedCount: number;
+  /** True when at least one linked artifact exists on this canvas and all of them are collapsed. */
+  allCollapsed: boolean;
+  /** True when some linked artifacts are visible and some are collapsed (e.g. new card delivered while collapsed). */
+  partiallyVisible: boolean;
+  /** Target visibility applied by the primary one-click toggle (`false` to collapse, `true` to expand, `null` when none). */
+  nextVisible: boolean | null;
+}
+
+export interface SessionArtifactsVisibilityPatch {
+  /** Target visibility (`false` = collapse, `true` = expand). */
+  targetVisible: boolean;
+  /** Layout items whose `visible` state changed, preserving original `(x, y, w, h, zIndex, pinned)`. */
+  items: CanvasLayoutItem[];
+  /** Widget IDs included in `items`. */
+  affectedWidgetIds: string[];
+}
+
+function getCanvasPlacedLinkedArtifacts(
+  bundles: readonly WidgetBundleDto[],
+  sessionId: string,
+  canvasId: string,
+): Array<WidgetBundleDto & { layout: CanvasLayoutItem }> {
+  const cleanCanvasId = canvasId.trim() || 'default';
+  const linked = getLinkedArtifactsForSession(bundles, sessionId, { includeArchived: false });
+  const placed: Array<WidgetBundleDto & { layout: CanvasLayoutItem }> = [];
+  for (const bundle of linked) {
+    if (!bundle.layout) continue;
+    const itemCanvasId = bundle.layout.canvasId?.trim() || cleanCanvasId;
+    if (itemCanvasId !== cleanCanvasId) continue;
+    placed.push(bundle as WidgetBundleDto & { layout: CanvasLayoutItem });
+  }
+  return placed;
+}
+
+/**
+ * Purely derive the collapse/expand state of all non-archived artifacts linked to `sessionId`
+ * on `canvasId`. Strictly ignores archived artifacts (`archivedAt != null`) and cards without
+ * a layout on `canvasId`.
+ */
+export function deriveSessionArtifactsCollapseState(
+  bundles: readonly WidgetBundleDto[],
+  sessionId: string,
+  canvasId: string,
+): SessionArtifactsCollapseState {
+  const placed = getCanvasPlacedLinkedArtifacts(bundles, sessionId, canvasId);
+  const totalCount = placed.length;
+  let visibleCount = 0;
+  for (const bundle of placed) {
+    if (bundle.layout.visible) {
+      visibleCount += 1;
+    }
+  }
+  const collapsedCount = totalCount - visibleCount;
+  const allCollapsed = totalCount > 0 && visibleCount === 0;
+  const partiallyVisible = visibleCount > 0 && collapsedCount > 0;
+  const nextVisible = totalCount === 0 ? null : visibleCount > 0 ? false : true;
+  return {
+    totalCount,
+    visibleCount,
+    collapsedCount,
+    allCollapsed,
+    partiallyVisible,
+    nextVisible,
+  };
+}
+
+/**
+ * Derive a map of `sessionId -> SessionArtifactsCollapseState` for a set of visible sessions
+ * on `canvasId` in a single pass over `bundles`.
+ */
+export function deriveSessionArtifactsCollapseMap(
+  bundles: readonly WidgetBundleDto[],
+  sessions: readonly Pick<AcpSessionCardRecord, 'sessionId'>[],
+  canvasId: string,
+): Map<string, SessionArtifactsCollapseState> {
+  const cleanCanvasId = canvasId.trim() || 'default';
+  const sessionIdSet = new Set<string>();
+  for (const session of sessions) {
+    const cleanSid = session.sessionId.trim();
+    if (cleanSid) sessionIdSet.add(cleanSid);
+  }
+
+  const countsBySession = new Map<string, { total: number; visible: number }>();
+  if (sessionIdSet.size > 0) {
+    for (const bundle of bundles) {
+      const artifact = bundle.package.manifest.artifact;
+      if (!artifact || isArchivedArtifact(bundle) || !bundle.layout) continue;
+      const sourceSid = artifact.sourceSessionId?.trim();
+      if (!sourceSid || !sessionIdSet.has(sourceSid)) continue;
+      const itemCanvasId = bundle.layout.canvasId?.trim() || cleanCanvasId;
+      if (itemCanvasId !== cleanCanvasId) continue;
+      const entry = countsBySession.get(sourceSid) ?? { total: 0, visible: 0 };
+      entry.total += 1;
+      if (bundle.layout.visible) {
+        entry.visible += 1;
+      }
+      countsBySession.set(sourceSid, entry);
+    }
+  }
+
+  const result = new Map<string, SessionArtifactsCollapseState>();
+  for (const [sid, { total, visible }] of countsBySession.entries()) {
+    const collapsed = total - visible;
+    result.set(sid, {
+      totalCount: total,
+      visibleCount: visible,
+      collapsedCount: collapsed,
+      allCollapsed: total > 0 && visible === 0,
+      partiallyVisible: visible > 0 && collapsed > 0,
+      nextVisible: total === 0 ? null : visible > 0 ? false : true,
+    });
+  }
+  return result;
+}
+
+/**
+ * Build a batch `CanvasLayoutItem[]` visibility patch to collapse (`visible: false`) or expand
+ * (`visible: true`) all non-archived linked artifacts of `sessionId` on `canvasId`.
+ *
+ * Strictly preserves each card's original `(x, y, w, h, zIndex, pinned)` and never touches
+ * `archivedAt` or archived cards. When `targetVisible` is omitted, automatically toggles:
+ * collapses if any linked artifact is visible (`visibleCount > 0`), otherwise expands all.
+ */
+export function buildSessionArtifactsVisibilityPatch(
+  bundles: readonly WidgetBundleDto[],
+  sessionId: string,
+  canvasId: string,
+  targetVisible?: boolean,
+): SessionArtifactsVisibilityPatch {
+  const cleanCanvasId = canvasId.trim() || 'default';
+  const placed = getCanvasPlacedLinkedArtifacts(bundles, sessionId, cleanCanvasId);
+  if (placed.length === 0) {
+    return {
+      targetVisible: targetVisible ?? true,
+      items: [],
+      affectedWidgetIds: [],
+    };
+  }
+
+  const resolvedTargetVisible =
+    typeof targetVisible === 'boolean'
+      ? targetVisible
+      : !placed.some((bundle) => bundle.layout.visible);
+
+  const items: CanvasLayoutItem[] = [];
+  const affectedWidgetIds: string[] = [];
+  for (const bundle of placed) {
+    if (Boolean(bundle.layout.visible) === resolvedTargetVisible) {
+      continue;
+    }
+    const nextItem: CanvasLayoutItem = {
+      ...bundle.layout,
+      canvasId: bundle.layout.canvasId?.trim() || cleanCanvasId,
+      visible: resolvedTargetVisible,
+    };
+    items.push(nextItem);
+    affectedWidgetIds.push(bundle.package.manifest.id);
+  }
+
+  return {
+    targetVisible: resolvedTargetVisible,
+    items,
+    affectedWidgetIds,
+  };
 }
 
 export function formatArchivedRelativeTime(
