@@ -12,6 +12,18 @@ export interface GraphLocaleMessages {
     hideRejectedLabel: (count: number) => string;
     rejectedHiddenSummary: (count: number) => string;
     fitViewBtn: string;
+    fitViewShort: string;
+    zoomInAria: string;
+    zoomOutAria: string;
+    zoomResetAria: string;
+    layoutDirectionLR: string;
+    layoutDirectionTB: string;
+    toggleDirectionTitle: (nextDirectionLabel: string) => string;
+    expandFocusAria: string;
+    replayExpandBtn: string;
+    replayCollapseBtn: string;
+    minimalSummaryBadge: (nodeCount: number, stepCount: number) => string;
+    copyFileRefTitle: (ref: string) => string;
     statusLabels: Record<GraphNodeStatus, string>;
     edgeLabels: Record<GraphEdgeKind, string>;
     stepCounter: (current: number, total: number) => string;

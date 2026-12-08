@@ -773,6 +773,7 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = React.memo(functi
             mode="card"
             windowHidden={windowHidden}
             onRequestFork={onRequestGraphFork}
+            onOpenFocus={onOpenArtifactFocus ? () => onOpenArtifactFocus(id) : undefined}
           />
         ) : bundle.package.manifest.renderer === 'svg' ? (
           <SvgCard title={widgetTitle} state={widgetState} />

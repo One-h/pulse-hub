@@ -1,4 +1,4 @@
-/* Living & Replayable Graph artifact card, timeline replay bar, node detail drawer & fork modal */
+/* Living & Replayable Graph 2.0: Auto-Fit viewport, minimal chrome, smooth curves, causal highlight & fork modal */
 
 .artifact-kind-badge[data-artifact-badge-kind='graph'] {
   border-color: color-mix(in srgb, #38bdf8 40%, var(--ph-border));
@@ -19,17 +19,17 @@
   user-select: none;
 }
 
-/* Top micro-toolbar */
+/* Conditional Top Toolbar (shown in focus mode, multi-branch, rejected toggle, or historical replay) */
 .artifact-graph-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 6px 10px;
+  padding: 5px 10px;
   border-bottom: 1px solid var(--ph-border);
   background: color-mix(in srgb, var(--ph-surface-elevated) 84%, var(--ph-surface));
   flex-shrink: 0;
-  min-height: 32px;
+  min-height: 30px;
 }
 
 .artifact-graph-toolbar-left,
@@ -45,6 +45,20 @@
   align-items: center;
   gap: 5px;
   min-width: 0;
+}
+
+.artifact-graph-summary-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--ph-text-secondary);
+  background: color-mix(in srgb, var(--ph-surface) 85%, transparent);
+  border: 1px solid var(--ph-border);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .artifact-graph-branch-select {
@@ -120,23 +134,175 @@
   background: color-mix(in srgb, var(--ph-warning) 12%, var(--ph-surface));
 }
 
-/* Main dot-grid graph viewport */
+.artifact-graph-icon-btn {
+  padding: 3px 6px;
+  font-size: 12px;
+  line-height: 1.2;
+}
+
+/* Main dot-grid interactive graph viewport (no native scrollbars, pan & zoom via transform) */
 .artifact-graph-stage-wrap {
   position: relative;
   flex: 1 1 auto;
   min-height: 0;
-  overflow: auto;
+  overflow: hidden;
+  cursor: grab;
   background-color: var(--ph-surface);
   background-image: radial-gradient(
     color-mix(in srgb, var(--ph-text-muted) 22%, transparent) 1px,
     transparent 1px
   );
   background-size: 18px 18px;
+  touch-action: none;
 }
 
-.artifact-graph-stage-inner {
-  position: relative;
+.artifact-graph-stage-wrap.is-panning {
+  cursor: grabbing;
+}
+
+.artifact-graph-viewport-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
   transform-origin: 0 0;
+  transition: transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  will-change: transform;
+}
+
+.artifact-graph-viewport-layer.is-panning {
+  transition: none;
+}
+
+/* Minimal semi-transparent corner pills (visible when top toolbar is hidden) */
+.artifact-graph-floating-pill {
+  position: absolute;
+  z-index: 8;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 6px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--ph-border) 86%, transparent);
+  background: color-mix(in srgb, var(--ph-surface-elevated) 82%, transparent);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.14);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--ph-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.artifact-graph-floating-pill--tl {
+  top: 8px;
+  left: 8px;
+  padding: 3px 9px;
+  pointer-events: none;
+}
+
+.artifact-graph-floating-pill--tr {
+  top: 8px;
+  right: 8px;
+  padding: 2px 3px;
+}
+
+.artifact-graph-float-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--ph-text-secondary);
+  border-radius: 999px;
+  padding: 2px 7px;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
+}
+
+.artifact-graph-float-btn:hover {
+  color: var(--ph-text-primary);
+  background: color-mix(in srgb, var(--ph-accent) 14%, transparent);
+}
+
+.artifact-graph-float-btn--icon {
+  padding: 2px 6px;
+  font-size: 11.5px;
+}
+
+/* Compact floating Zoom HUD (bottom-left so it never collides with the right-side detail drawer) */
+.artifact-graph-zoom-controls {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  z-index: 8;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 4px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--ph-border) 86%, transparent);
+  background: color-mix(in srgb, var(--ph-surface-elevated) 84%, transparent);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.16);
+}
+
+.artifact-graph-zoom-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--ph-text-secondary);
+  border-radius: 999px;
+  height: 22px;
+  min-width: 22px;
+  padding: 0 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
+}
+
+.artifact-graph-zoom-btn:hover:not(:disabled) {
+  color: var(--ph-text-primary);
+  background: color-mix(in srgb, var(--ph-accent) 14%, transparent);
+}
+
+.artifact-graph-zoom-btn:disabled {
+  opacity: 0.36;
+  cursor: not-allowed;
+}
+
+.artifact-graph-zoom-btn--pct {
+  font-size: 10px;
+  padding: 0 6px;
+}
+
+.artifact-graph-zoom-btn--fit {
+  font-size: 10.5px;
+  padding: 0 7px;
+}
+
+.artifact-graph-zoom-btn.is-active {
+  color: var(--ph-accent);
+  background: color-mix(in srgb, var(--ph-accent) 16%, transparent);
+}
+
+.artifact-graph-zoom-divider {
+  width: 1px;
+  height: 12px;
+  background: color-mix(in srgb, var(--ph-border) 85%, transparent);
+  margin: 0 2px;
 }
 
 .artifact-graph-empty {
@@ -167,31 +333,31 @@
 /* Semantic Group Zones */
 .artifact-graph-group {
   position: absolute;
-  border-radius: 12px;
+  border-radius: 14px;
   border: 1px dashed color-mix(in srgb, var(--ph-border) 88%, var(--ph-text-muted));
-  background: color-mix(in srgb, var(--ph-surface-elevated) 54%, transparent);
+  background: color-mix(in srgb, var(--ph-surface-elevated) 52%, transparent);
   pointer-events: none;
   transition: border-color 180ms ease;
 }
 
 .artifact-graph-group[data-group-tone='accent'],
 .artifact-graph-group[data-group-tone='info'] {
-  border-color: color-mix(in srgb, var(--ph-accent) 36%, var(--ph-border));
+  border-color: color-mix(in srgb, var(--ph-accent) 34%, var(--ph-border));
   background: color-mix(in srgb, var(--ph-accent) 5%, var(--ph-surface-elevated));
 }
 
 .artifact-graph-group[data-group-tone='success'] {
-  border-color: color-mix(in srgb, var(--ph-success) 36%, var(--ph-border));
+  border-color: color-mix(in srgb, var(--ph-success) 34%, var(--ph-border));
   background: color-mix(in srgb, var(--ph-success) 5%, var(--ph-surface-elevated));
 }
 
 .artifact-graph-group[data-group-tone='warning'] {
-  border-color: color-mix(in srgb, var(--ph-warning) 36%, var(--ph-border));
+  border-color: color-mix(in srgb, var(--ph-warning) 34%, var(--ph-border));
   background: color-mix(in srgb, var(--ph-warning) 5%, var(--ph-surface-elevated));
 }
 
 .artifact-graph-group[data-group-tone='danger'] {
-  border-color: color-mix(in srgb, var(--ph-danger) 36%, var(--ph-border));
+  border-color: color-mix(in srgb, var(--ph-danger) 34%, var(--ph-border));
   background: color-mix(in srgb, var(--ph-danger) 5%, var(--ph-surface-elevated));
 }
 
@@ -211,7 +377,7 @@
   border-color: color-mix(in srgb, var(--ph-accent) 68%, var(--ph-border));
 }
 
-/* SVG Orthogonal Edges */
+/* Smooth Bézier & Rounded Orthogonal SVG Edges + Capsule Labels */
 .artifact-graph-svg {
   position: absolute;
   inset: 0;
@@ -219,10 +385,18 @@
   overflow: visible;
 }
 
+.artifact-graph-edge-group {
+  transition: opacity 160ms ease;
+}
+
+.artifact-graph-edge-group.is-causal-dimmed {
+  opacity: 0.17;
+}
+
 .artifact-graph-edge-path {
   fill: none;
   stroke: color-mix(in srgb, var(--ph-accent) 62%, var(--ph-text-muted));
-  stroke-width: 1.75;
+  stroke-width: 1.8;
   stroke-linecap: round;
   stroke-linejoin: round;
   transition:
@@ -236,12 +410,12 @@
 }
 
 .artifact-graph-edge-path[data-edge-kind='refutes'] {
-  stroke: color-mix(in srgb, var(--ph-danger) 72%, var(--ph-text-muted));
+  stroke: color-mix(in srgb, var(--ph-danger) 74%, var(--ph-text-muted));
   stroke-dasharray: 5 4;
 }
 
 .artifact-graph-edge-path[data-edge-kind='evolves_to'] {
-  stroke: color-mix(in srgb, #a78bfa 80%, var(--ph-accent));
+  stroke: color-mix(in srgb, #a78bfa 82%, var(--ph-accent));
   stroke-width: 2;
 }
 
@@ -250,22 +424,36 @@
   stroke-dasharray: 3 3;
 }
 
-.artifact-graph-edge-path.is-step-changed {
+.artifact-graph-edge-path.is-step-changed,
+.artifact-graph-edge-path.is-causal-highlighted {
   stroke-width: 2.6;
-  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--ph-accent) 55%, transparent));
+  filter: drop-shadow(0 0 4px color-mix(in srgb, currentColor 45%, transparent));
+}
+
+.artifact-graph-edge-label-bg {
+  fill: color-mix(in srgb, var(--ph-surface-elevated) 92%, var(--ph-surface));
+  stroke: color-mix(in srgb, var(--ph-border) 84%, currentColor 22%);
+  stroke-width: 1px;
+}
+
+.artifact-graph-edge-group.is-causal-highlighted .artifact-graph-edge-label-bg {
+  stroke: color-mix(in srgb, currentColor 65%, var(--ph-border));
+  fill: color-mix(in srgb, var(--ph-surface-elevated) 98%, var(--ph-surface));
 }
 
 .artifact-graph-edge-label {
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 600;
   fill: var(--ph-text-secondary);
-  paint-order: stroke;
-  stroke: var(--ph-surface);
-  stroke-width: 4px;
-  stroke-linejoin: round;
+  letter-spacing: 0.01em;
 }
 
-/* Interactive 6-state Graph Nodes */
+.artifact-graph-edge-group.is-causal-highlighted .artifact-graph-edge-label {
+  fill: var(--ph-text-primary);
+  font-weight: 700;
+}
+
+/* Interactive 6-state Graph Nodes with Left Status Stripe */
 @keyframes artifact-graph-node-pulse {
   0% {
     box-shadow: 0 0 0 0 color-mix(in srgb, var(--ph-accent) 52%, transparent);
@@ -280,38 +468,72 @@
 
 .artifact-graph-node {
   position: absolute;
-  appearance: none;
   box-sizing: border-box;
   overflow: hidden;
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
-  gap: 5px;
-  padding: 9px 11px;
+  gap: 4px;
+  padding: 8px 10px 8px 13px;
   border-radius: 10px;
-  border: 1.5px solid var(--ph-border);
-  background: color-mix(in srgb, var(--ph-surface-elevated) 92%, var(--ph-surface));
+  border: 1px solid color-mix(in srgb, var(--ph-border) 90%, transparent);
+  background: color-mix(in srgb, var(--ph-surface-elevated) 94%, var(--ph-surface));
   color: var(--ph-text-primary);
   text-align: left;
   cursor: pointer;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.16);
+  box-shadow:
+    0 2px 8px rgba(0, 0, 0, 0.14),
+    0 1px 2px rgba(0, 0, 0, 0.08);
   transition:
-    transform 120ms ease,
+    transform 130ms ease,
     border-color 140ms ease,
     box-shadow 140ms ease,
-    opacity 140ms ease;
+    opacity 150ms ease,
+    filter 150ms ease;
+}
+
+.artifact-graph-node::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 3.5px;
+  background: var(--ph-accent);
+  opacity: 0.9;
 }
 
 .artifact-graph-node:hover {
   transform: translateY(-1px);
-  border-color: color-mix(in srgb, var(--ph-accent) 65%, var(--ph-border));
+  border-color: color-mix(in srgb, var(--ph-accent) 62%, var(--ph-border));
+  box-shadow:
+    0 5px 14px rgba(0, 0, 0, 0.2),
+    0 1px 3px rgba(0, 0, 0, 0.1);
 }
 
-.artifact-graph-node.is-selected {
+.artifact-graph-node:focus-visible {
+  outline: 2px solid var(--ph-accent);
+  outline-offset: 1px;
+}
+
+.artifact-graph-node.is-selected,
+.artifact-graph-node.is-causal-focus {
   border-color: var(--ph-accent);
   box-shadow:
-    0 0 0 2px color-mix(in srgb, var(--ph-accent) 34%, transparent),
-    0 4px 12px rgba(0, 0, 0, 0.22);
+    0 0 0 2.5px color-mix(in srgb, var(--ph-accent) 34%, transparent),
+    0 6px 18px rgba(0, 0, 0, 0.24);
+}
+
+.artifact-graph-node.is-causal-highlighted:not(.is-causal-focus) {
+  border-color: color-mix(in srgb, var(--ph-accent) 56%, var(--ph-border));
+  box-shadow:
+    0 0 0 1.5px color-mix(in srgb, var(--ph-accent) 22%, transparent),
+    0 4px 12px rgba(0, 0, 0, 0.18);
+}
+
+.artifact-graph-node.is-causal-dimmed {
+  opacity: 0.26;
+  filter: saturate(0.5);
 }
 
 .artifact-graph-node.is-step-changed {
@@ -323,27 +545,47 @@
   animation: artifact-graph-node-pulse 640ms ease-out 1 both;
 }
 
-/* 6 Semantic Statuses */
+/* 6 Semantic Statuses + Left Accent Stripe */
 .artifact-graph-node[data-node-status='exploring'] {
   border-style: dashed;
-  border-color: color-mix(in srgb, #38bdf8 55%, var(--ph-border));
+  border-color: color-mix(in srgb, #38bdf8 52%, var(--ph-border));
+}
+
+.artifact-graph-node[data-node-status='exploring']::before {
+  background: #38bdf8;
 }
 
 .artifact-graph-node[data-node-status='active'] {
-  border-color: var(--ph-accent);
-  background: color-mix(in srgb, var(--ph-accent) 10%, var(--ph-surface-elevated));
+  border-color: color-mix(in srgb, var(--ph-accent) 72%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-accent) 8%, var(--ph-surface-elevated));
+}
+
+.artifact-graph-node[data-node-status='active']::before {
+  background: var(--ph-accent);
 }
 
 .artifact-graph-node[data-node-status='verified'] {
-  border-color: color-mix(in srgb, var(--ph-success) 62%, var(--ph-border));
-  background: color-mix(in srgb, var(--ph-success) 8%, var(--ph-surface-elevated));
+  border-color: color-mix(in srgb, var(--ph-success) 56%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-success) 7%, var(--ph-surface-elevated));
+}
+
+.artifact-graph-node[data-node-status='verified']::before {
+  background: var(--ph-success);
 }
 
 .artifact-graph-node[data-node-status='rejected'] {
-  opacity: 0.62;
+  opacity: 0.66;
   border-style: dashed;
   border-color: color-mix(in srgb, var(--ph-danger) 42%, var(--ph-border));
   background: color-mix(in srgb, var(--ph-surface) 88%, var(--ph-surface-elevated));
+}
+
+.artifact-graph-node[data-node-status='rejected']::before {
+  background: color-mix(in srgb, var(--ph-danger) 65%, var(--ph-text-muted));
+}
+
+.artifact-graph-node[data-node-status='rejected'].is-causal-dimmed {
+  opacity: 0.22;
 }
 
 .artifact-graph-node[data-node-status='rejected'] .artifact-graph-node-title {
@@ -352,13 +594,21 @@
 }
 
 .artifact-graph-node[data-node-status='blocked'] {
-  border-color: color-mix(in srgb, var(--ph-danger) 72%, var(--ph-border));
-  background: color-mix(in srgb, var(--ph-danger) 10%, var(--ph-surface-elevated));
+  border-color: color-mix(in srgb, var(--ph-danger) 68%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-danger) 9%, var(--ph-surface-elevated));
+}
+
+.artifact-graph-node[data-node-status='blocked']::before {
+  background: var(--ph-danger);
 }
 
 .artifact-graph-node[data-node-status='decided'] {
-  border-color: color-mix(in srgb, var(--ph-success) 80%, #f59e0b);
-  background: color-mix(in srgb, var(--ph-success) 13%, var(--ph-surface-elevated));
+  border-color: color-mix(in srgb, var(--ph-success) 74%, #f59e0b);
+  background: color-mix(in srgb, var(--ph-success) 11%, var(--ph-surface-elevated));
+}
+
+.artifact-graph-node[data-node-status='decided']::before {
+  background: linear-gradient(180deg, #f59e0b 0%, var(--ph-success) 100%);
 }
 
 .artifact-graph-node-head {
@@ -374,7 +624,7 @@
   gap: 4px;
   padding: 1px 6px;
   border-radius: 999px;
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 700;
   line-height: 1.35;
   white-space: nowrap;
@@ -429,7 +679,7 @@
 
 .artifact-graph-node-summary {
   font-size: 10.5px;
-  line-height: 1.3;
+  line-height: 1.32;
   color: var(--ph-text-secondary);
   overflow: hidden;
   display: -webkit-box;
@@ -437,10 +687,62 @@
   -webkit-box-orient: vertical;
 }
 
+.artifact-graph-node-footer {
+  margin-top: auto;
+  padding-top: 2px;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.artifact-graph-file-chip {
+  appearance: none;
+  max-width: 100%;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  border: 1px solid color-mix(in srgb, var(--ph-border) 82%, transparent);
+  background: color-mix(in srgb, var(--ph-surface) 82%, transparent);
+  color: var(--ph-text-secondary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 9.5px;
+  line-height: 1.25;
+  cursor: pointer;
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease,
+    color 140ms ease;
+}
+
+.artifact-graph-file-chip:hover {
+  color: var(--ph-text-primary);
+  border-color: color-mix(in srgb, var(--ph-accent) 55%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-accent) 12%, var(--ph-surface));
+}
+
+.artifact-graph-file-chip.is-copied {
+  color: var(--ph-success);
+  border-color: color-mix(in srgb, var(--ph-success) 55%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-success) 12%, var(--ph-surface));
+}
+
+.artifact-graph-file-chip-icon {
+  flex-shrink: 0;
+  opacity: 0.78;
+}
+
+.artifact-graph-file-chip-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* Slide-over Node Detail Panel */
 .artifact-graph-detail-panel {
   position: absolute;
-  top: 40px;
+  top: 10px;
   right: 10px;
   bottom: 10px;
   width: min(320px, calc(100% - 20px));
@@ -568,7 +870,70 @@
   gap: 8px;
 }
 
-/* Bottom Time-Travel Replay Bar */
+/* Collapsed Ultra-Slim Bottom Progress Strip (default in card mode) */
+.artifact-graph-replay-collapsed {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 26px;
+  padding: 0 18px 0 10px;
+  border-top: 1px solid color-mix(in srgb, var(--ph-border) 80%, transparent);
+  background: color-mix(in srgb, var(--ph-surface-elevated) 86%, var(--ph-surface));
+  flex-shrink: 0;
+}
+
+.artifact-graph-slim-progress {
+  flex: 1 1 auto;
+  height: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ph-border) 80%, transparent);
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.artifact-graph-slim-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--ph-accent);
+  transition: width 180ms ease;
+}
+
+.artifact-graph-slim-step {
+  font-size: 10px;
+  font-weight: 600;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  color: var(--ph-text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.artifact-graph-replay-toggle-btn {
+  appearance: none;
+  border: 1px solid color-mix(in srgb, var(--ph-border) 88%, transparent);
+  background: var(--ph-surface);
+  color: var(--ph-text-secondary);
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease,
+    color 140ms ease;
+}
+
+.artifact-graph-replay-toggle-btn:hover {
+  color: var(--ph-text-primary);
+  border-color: color-mix(in srgb, var(--ph-accent) 50%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-accent) 11%, var(--ph-surface));
+}
+
+/* Full Bottom Time-Travel Replay Bar */
 .artifact-graph-replay-bar {
   display: flex;
   flex-direction: column;
@@ -577,6 +942,10 @@
   border-top: 1px solid var(--ph-border);
   background: color-mix(in srgb, var(--ph-surface-elevated) 90%, var(--ph-surface));
   flex-shrink: 0;
+}
+
+.artifact-graph-root--card .artifact-graph-replay-bar {
+  padding-right: 18px;
 }
 
 .artifact-graph-replay-controls {
@@ -654,6 +1023,11 @@
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0;
+}
+
+.artifact-graph-historical-btn--compact {
+  padding: 1px 6px;
+  font-size: 10px;
 }
 
 .artifact-graph-fork-btn {
