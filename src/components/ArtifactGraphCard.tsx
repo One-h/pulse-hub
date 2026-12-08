@@ -15,12 +15,14 @@ import {
   GRAPH_MIN_ZOOM,
   projectGraphAtStep,
   resolveGraphLayoutDirection,
+  zoomGraphViewportAt,
   type GraphForkRequestPayload,
   type GraphLayoutDirectionPreference,
   type GraphViewportTransform,
 } from '../canvas-runtime/artifactGraph';
 import type { GraphVideoSpeed } from '../canvas-runtime/graphVideoExport';
 import type { GraphNodeStatus } from '../generated/protocol';
+import { useGraphStageGestures } from '../hooks/useGraphStageGestures';
 import { useGraphVideoExport } from '../hooks/useGraphVideoExport';
 import { useI18n } from '../i18n';
 import '../styles/artifact-graph.css';
@@ -277,9 +279,11 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
     y: 0,
   });
   const [isPanning, setIsPanning] = useState<boolean>(false);
+  const [isGesturing, setIsGesturing] = useState<boolean>(false);
   const panDragRef = useRef<StagePanDragState | null>(null);
 
   useEffect(() => {
+    setIsGesturing(false);
     setAutoFit(true);
     setReplayExpanded(mode === 'focus');
     setHoveredNodeId(null);
@@ -303,26 +307,52 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
   }, [layout, stageSize.width, stageSize.height, compact]);
 
   const viewport = autoFit ? fitTransform : manualTransform;
+  const hasContent = Boolean(layout && (layout.nodes.length > 0 || layout.groups.length > 0));
+
+  // Keep synchronous refs for native wheel / WebKit pinch listeners (zero stale closures, 0 FPS idle)
+  const viewportRef = useRef<GraphViewportTransform>(viewport);
+  viewportRef.current = viewport;
+  const stageSizeRef = useRef<{ width: number; height: number }>(stageSize);
+  stageSizeRef.current = stageSize;
+  const hasContentRef = useRef<boolean>(hasContent);
+  hasContentRef.current = hasContent;
+
+  const onGestureViewportUpdateRef = useRef<
+    (updater: (current: GraphViewportTransform) => GraphViewportTransform) => void
+  >(() => {});
+  onGestureViewportUpdateRef.current = (updater) => {
+    const base = viewportRef.current;
+    const next = updater(base);
+    if (next === base) return;
+    viewportRef.current = next;
+    setIsGesturing(true);
+    setAutoFit(false);
+    setManualTransform(next);
+  };
+
+  useGraphStageGestures({
+    stageWrapRef,
+    stageSizeRef,
+    hasContentRef,
+    onGestureViewportUpdateRef,
+  });
 
   const applyManualZoom = (nextScaleRaw: number) => {
     const base = autoFit ? fitTransform : manualTransform;
-    const nextScale = clampGraphZoom(nextScaleRaw);
+    const targetScale = clampGraphZoom(nextScaleRaw);
     const cx = stageSize.width > 0 ? stageSize.width / 2 : 0;
     const cy = stageSize.height > 0 ? stageSize.height / 2 : 0;
-    const worldX = (cx - base.x) / base.scale;
-    const worldY = (cy - base.y) / base.scale;
-    const nextX = Math.round(cx - worldX * nextScale);
-    const nextY = Math.round(cy - worldY * nextScale);
+    const factor = base.scale > 0 ? targetScale / base.scale : 1;
+    const next = zoomGraphViewportAt(base, factor, cx, cy);
+    setIsGesturing(false);
     setAutoFit(false);
-    setManualTransform({ scale: nextScale, x: nextX, y: nextY });
+    setManualTransform(next === base ? { ...base, scale: targetScale } : next);
   };
 
   const handleZoom100 = () => {
+    setIsGesturing(false);
     if (layout && stageSize.width > 0 && stageSize.height > 0) {
-      const x =
-        layout.width <= stageSize.width
-          ? Math.round((stageSize.width - layout.width) / 2)
-          : Math.round((stageSize.width - layout.width) / 2);
+      const x = Math.round((stageSize.width - layout.width) / 2);
       const y =
         layout.height <= stageSize.height
           ? Math.round((stageSize.height - layout.height) / 2)
@@ -335,10 +365,12 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
   };
 
   const handleFitView = () => {
+    setIsGesturing(false);
     setAutoFit(true);
   };
 
   const handleToggleDirection = () => {
+    setIsGesturing(false);
     const nextDir = effectiveDirection === 'LR' ? 'TB' : 'LR';
     setDirectionPref(nextDir);
   };
@@ -400,10 +432,13 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
 
   const handleStageDoubleClick: React.MouseEventHandler<HTMLDivElement> = (e) => {
     if (isInteractiveStageTarget(e.target)) return;
+    e.stopPropagation();
     if (mode === 'card' && onOpenFocus) {
-      e.stopPropagation();
       onOpenFocus();
+      return;
     }
+    setIsGesturing(false);
+    setAutoFit(true);
   };
 
   const selectedNode = useMemo(() => {
@@ -515,7 +550,6 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
   const markerId = `graph-arrow-${widgetId.replace(/[^a-zA-Z0-9_-]/g, '_')}-${mode}`;
   const rejectedCount = layout?.rejectedTotalCount ?? 0;
   const visibleNodeCount = layout?.nodes.length ?? 0;
-  const hasContent = Boolean(layout && (layout.nodes.length > 0 || layout.groups.length > 0));
   const canExportVideo = totalSteps >= 1;
 
   const branchDisplayLabel =
@@ -772,7 +806,13 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
           </div>
         ) : (
           <div
-            className={`artifact-graph-viewport-layer ${isPanning ? 'is-panning' : ''}`}
+            className={[
+              'artifact-graph-viewport-layer',
+              isPanning ? 'is-panning' : '',
+              isGesturing ? 'is-gesturing' : '',
+            ]
+              .filter(Boolean)
+              .join(' ')}
             data-testid="graph-viewport-layer"
             style={{
               width: layout.width,
@@ -1025,7 +1065,7 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
               title={g.zoomResetAria}
               onClick={handleZoom100}
             >
-              100%
+              {Math.round(viewport.scale * 100)}%
             </button>
             <button
               type="button"

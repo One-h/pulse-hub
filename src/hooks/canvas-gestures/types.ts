@@ -1,23 +1,15 @@
 import type React from 'react';
 import type { DragItemSnapshot } from '../../canvas-runtime/canvasInteraction';
 import type { PinnedSafeInsets } from '../../canvas-runtime/pinnedLayout';
-import type { ResizeCorner, ViewportState } from '../../canvas-runtime/Viewport';
+import type {
+  ResizeCorner,
+  ViewportState,
+  WebKitGestureEvent,
+  WebKitGestureState,
+} from '../../canvas-runtime/Viewport';
 import type { CanvasLayoutItem, EdgeDirection, WidgetBundleDto } from '../../generated/protocol';
 
-export interface WebKitGestureEvent extends UIEvent {
-  readonly scale?: number;
-  readonly rotation?: number;
-  readonly clientX?: number;
-  readonly clientY?: number;
-  readonly pageX?: number;
-  readonly pageY?: number;
-}
-
-export interface WebKitGestureState {
-  active: boolean;
-  lastScale: number;
-  lastTs: number;
-}
+export type { WebKitGestureEvent, WebKitGestureState };
 
 export interface PanPointerGesture {
   kind: 'pan';
