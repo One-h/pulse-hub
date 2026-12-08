@@ -14,6 +14,32 @@ import type {
 import { getCurrentLocale, getDictionary, type ResolvedLocale } from '../i18n';
 
 export const DEFAULT_GRAPH_BRANCH_ID = 'main';
+export const GRAPH_MIN_ZOOM = 0.28;
+export const GRAPH_MAX_ZOOM = 2.0;
+
+export type GraphLayoutDirection = 'LR' | 'TB';
+export type GraphLayoutDirectionPreference = 'auto' | GraphLayoutDirection;
+
+export interface GraphViewportTransform {
+  scale: number;
+  x: number;
+  y: number;
+}
+
+export interface GraphCausalChain {
+  focusNodeId: string;
+  upstreamNodeIds: Set<string>;
+  downstreamNodeIds: Set<string>;
+  highlightedNodeIds: Set<string>;
+  highlightedEdgeIds: Set<string>;
+}
+
+export interface ComputeGraphLayoutOptions {
+  hideRejected?: boolean;
+  compact?: boolean;
+  defaultGroupTitle?: string;
+  direction?: GraphLayoutDirection;
+}
 
 export interface GraphNodeLayout {
   node: GraphNode;
@@ -47,6 +73,7 @@ export interface GraphEdgeLayout {
 }
 
 export interface GraphSceneLayout {
+  direction: GraphLayoutDirection;
   width: number;
   height: number;
   groups: GraphGroupZoneLayout[];
@@ -412,14 +439,19 @@ export function projectGraphAtStep(
   };
 }
 
-function buildRoundedOrthogonalPath(points: ReadonlyArray<{ x: number; y: number }>, radius = 8): string {
+interface Point2D {
+  x: number;
+  y: number;
+}
+
+function buildRoundedOrthogonalPath(points: ReadonlyArray<Point2D>, radius = 12): string {
   if (points.length === 0) return '';
-  if (points.length === 1) return `M ${points[0].x} ${points[0].y}`;
+  if (points.length === 1) return `M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)}`;
   if (points.length === 2) {
-    return `M ${points[0].x} ${points[0].y} L ${points[1].x} ${points[1].y}`;
+    return `M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)} L ${points[1].x.toFixed(1)} ${points[1].y.toFixed(1)}`;
   }
 
-  const cmds: string[] = [`M ${points[0].x} ${points[0].y}`];
+  const cmds: string[] = [`M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)}`];
   for (let i = 1; i < points.length - 1; i += 1) {
     const prev = points[i - 1];
     const curr = points[i];
@@ -431,7 +463,7 @@ function buildRoundedOrthogonalPath(points: ReadonlyArray<{ x: number; y: number
     const len1 = Math.hypot(dx1, dy1);
     const len2 = Math.hypot(dx2, dy2);
     if (len1 < 1 || len2 < 1) {
-      cmds.push(`L ${curr.x} ${curr.y}`);
+      cmds.push(`L ${curr.x.toFixed(1)} ${curr.y.toFixed(1)}`);
       continue;
     }
     const r = Math.min(radius, len1 / 2, len2 / 2);
@@ -445,6 +477,20 @@ function buildRoundedOrthogonalPath(points: ReadonlyArray<{ x: number; y: number
   const last = points[points.length - 1];
   cmds.push(`L ${last.x.toFixed(1)} ${last.y.toFixed(1)}`);
   return cmds.join(' ');
+}
+
+function buildSmoothCubicPath(p0: Point2D, p1: Point2D, p2: Point2D, p3: Point2D): string {
+  return `M ${p0.x.toFixed(1)} ${p0.y.toFixed(1)} C ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}, ${p3.x.toFixed(1)} ${p3.y.toFixed(1)}`;
+}
+
+function evaluateCubicBezier(p0: Point2D, p1: Point2D, p2: Point2D, p3: Point2D, t = 0.5): Point2D {
+  const mt = 1 - t;
+  const mt2 = mt * mt;
+  const t2 = t * t;
+  return {
+    x: mt2 * mt * p0.x + 3 * mt2 * t * p1.x + 3 * mt * t2 * p2.x + t2 * t * p3.x,
+    y: mt2 * mt * p0.y + 3 * mt2 * t * p1.y + 3 * mt * t2 * p2.y + t2 * t * p3.y,
+  };
 }
 
 function computeTopologicalColumns(nodes: readonly GraphNode[], edges: readonly GraphEdge[]): Map<string, number> {
@@ -469,17 +515,25 @@ function computeTopologicalColumns(nodes: readonly GraphNode[], edges: readonly 
       queue.push(n.id);
     }
   }
+  if (queue.length === 0 && nodes.length > 0) {
+    // Cyclic graph with no zero-indegree root: seed from the earliest node so layers remain readable.
+    rank.set(nodes[0].id, 0);
+    queue.push(nodes[0].id);
+  }
 
   let head = 0;
+  const visited = new Set<string>(queue);
   while (head < queue.length) {
     const cur = queue[head++];
     const curRank = rank.get(cur) ?? 0;
     for (const nxt of adj.get(cur) ?? []) {
+      if (visited.has(nxt)) continue;
       const nextRank = Math.max(rank.get(nxt) ?? 0, curRank + 1);
       rank.set(nxt, nextRank);
       const deg = (inDegree.get(nxt) ?? 1) - 1;
       inDegree.set(nxt, deg);
-      if (deg === 0) {
+      if (deg <= 0) {
+        visited.add(nxt);
         queue.push(nxt);
       }
     }
@@ -495,24 +549,229 @@ function computeTopologicalColumns(nodes: readonly GraphNode[], edges: readonly 
 }
 
 /**
- * Pure deterministic layout engine: places semantic group zones left-to-right, arranges
- * nodes cleanly with zero overlaps, and routes orthogonal rounded-corner SVG edges.
+ * Compute Auto-Fit scale & centered translation for a graph scene within a container viewport.
+ */
+export function computeGraphFitTransform(
+  containerWidth: number,
+  containerHeight: number,
+  sceneWidth: number,
+  sceneHeight: number,
+  options: { padding?: number; maxScale?: number; minScale?: number } = {},
+): GraphViewportTransform {
+  const padding = options.padding ?? 16;
+  const minScale = options.minScale ?? GRAPH_MIN_ZOOM;
+  const maxScale = options.maxScale ?? 1;
+
+  if (
+    !Number.isFinite(containerWidth) ||
+    !Number.isFinite(containerHeight) ||
+    !Number.isFinite(sceneWidth) ||
+    !Number.isFinite(sceneHeight) ||
+    containerWidth <= 0 ||
+    containerHeight <= 0 ||
+    sceneWidth <= 0 ||
+    sceneHeight <= 0
+  ) {
+    return { scale: 1, x: 0, y: 0 };
+  }
+
+  const availW = Math.max(40, containerWidth - padding * 2);
+  const availH = Math.max(40, containerHeight - padding * 2);
+  const rawScale = Math.min(maxScale, availW / sceneWidth, availH / sceneHeight);
+  const clamped = Math.max(minScale, Math.min(maxScale, rawScale));
+  const scale = Math.round(clamped * 1000) / 1000;
+
+  const scaledW = sceneWidth * scale;
+  const scaledH = sceneHeight * scale;
+  const x = scaledW <= containerWidth ? Math.round((containerWidth - scaledW) / 2) : padding;
+  const y = scaledH <= containerHeight ? Math.round((containerHeight - scaledH) / 2) : padding;
+
+  return { scale, x, y };
+}
+
+/**
+ * Clamp a manual zoom scale to safe visual bounds.
+ */
+export function clampGraphZoom(scale: number): number {
+  if (!Number.isFinite(scale)) return 1;
+  return Math.round(Math.max(GRAPH_MIN_ZOOM, Math.min(GRAPH_MAX_ZOOM, scale)) * 1000) / 1000;
+}
+
+/**
+ * Resolve the effective layout direction (`LR` or `TB`), choosing the direction that yields
+ * a significantly higher Auto-Fit scale when preference is `'auto'` and container bounds exist.
+ */
+export function resolveGraphLayoutDirection(
+  projection: GraphProjection | null | undefined,
+  options: {
+    hideRejected?: boolean;
+    compact?: boolean;
+    defaultGroupTitle?: string;
+    containerWidth?: number;
+    containerHeight?: number;
+    preference?: GraphLayoutDirectionPreference;
+  } = {},
+): GraphLayoutDirection {
+  if (options.preference === 'LR' || options.preference === 'TB') {
+    return options.preference;
+  }
+  if (!projection || projection.nodes.length === 0) {
+    return 'LR';
+  }
+  const cw = options.containerWidth ?? 0;
+  const ch = options.containerHeight ?? 0;
+  if (cw <= 0 || ch <= 0) {
+    return 'LR';
+  }
+  const lr = computeGraphLayout(projection, {
+    hideRejected: options.hideRejected,
+    compact: options.compact,
+    defaultGroupTitle: options.defaultGroupTitle,
+    direction: 'LR',
+  });
+  const tb = computeGraphLayout(projection, {
+    hideRejected: options.hideRejected,
+    compact: options.compact,
+    defaultGroupTitle: options.defaultGroupTitle,
+    direction: 'TB',
+  });
+  const pad = options.compact ? 14 : 24;
+  const fitLR = computeGraphFitTransform(cw, ch, lr.width, lr.height, { padding: pad });
+  const fitTB = computeGraphFitTransform(cw, ch, tb.width, tb.height, { padding: pad });
+
+  // Slight hysteresis in favor of LR to avoid oscillation on near-square viewports.
+  return fitTB.scale > fitLR.scale * 1.12 ? 'TB' : 'LR';
+}
+
+/**
+ * Compute all upstream ancestors, downstream descendants, and causal edges connected to `focusNodeId`.
+ * Cycle-safe and diamond-DAG accurate.
+ */
+export function computeGraphCausalChain(
+  nodes: readonly GraphNode[],
+  edges: readonly GraphEdge[],
+  focusNodeId: string | null | undefined,
+): GraphCausalChain | null {
+  if (!focusNodeId) return null;
+  const nodeIds = new Set(nodes.map((n) => n.id));
+  if (!nodeIds.has(focusNodeId)) return null;
+
+  const forwardAdj = new Map<string, Array<{ to: string; edgeId: string }>>();
+  const reverseAdj = new Map<string, Array<{ from: string; edgeId: string }>>();
+  for (const id of nodeIds) {
+    forwardAdj.set(id, []);
+    reverseAdj.set(id, []);
+  }
+  for (const edge of edges) {
+    if (!nodeIds.has(edge.from) || !nodeIds.has(edge.to)) continue;
+    forwardAdj.get(edge.from)!.push({ to: edge.to, edgeId: edge.id });
+    reverseAdj.get(edge.to)!.push({ from: edge.from, edgeId: edge.id });
+  }
+
+  const upstreamNodeIds = new Set<string>();
+  const downstreamNodeIds = new Set<string>();
+  const highlightedEdgeIds = new Set<string>();
+
+  // Traverse upstream (reverse edges)
+  const upVisited = new Set<string>([focusNodeId]);
+  const upQueue: string[] = [focusNodeId];
+  let upHead = 0;
+  while (upHead < upQueue.length) {
+    const cur = upQueue[upHead++];
+    for (const incoming of reverseAdj.get(cur) ?? []) {
+      highlightedEdgeIds.add(incoming.edgeId);
+      if (!upVisited.has(incoming.from)) {
+        upVisited.add(incoming.from);
+        upstreamNodeIds.add(incoming.from);
+        upQueue.push(incoming.from);
+      }
+    }
+  }
+
+  // Traverse downstream (forward edges)
+  const downVisited = new Set<string>([focusNodeId]);
+  const downQueue: string[] = [focusNodeId];
+  let downHead = 0;
+  while (downHead < downQueue.length) {
+    const cur = downQueue[downHead++];
+    for (const outgoing of forwardAdj.get(cur) ?? []) {
+      highlightedEdgeIds.add(outgoing.edgeId);
+      if (!downVisited.has(outgoing.to)) {
+        downVisited.add(outgoing.to);
+        downstreamNodeIds.add(outgoing.to);
+        downQueue.push(outgoing.to);
+      }
+    }
+  }
+
+  const highlightedNodeIds = new Set<string>([
+    focusNodeId,
+    ...upstreamNodeIds,
+    ...downstreamNodeIds,
+  ]);
+
+  return {
+    focusNodeId,
+    upstreamNodeIds,
+    downstreamNodeIds,
+    highlightedNodeIds,
+    highlightedEdgeIds,
+  };
+}
+
+/**
+ * Format a `fileRef` path into a compact chip label (preserving basename and line number).
+ */
+export function formatCompactFileRef(fileRef: string): string {
+  const trimmed = fileRef.trim();
+  if (!trimmed) return '';
+  const parts = trimmed.replace(/\\/g, '/').split('/').filter(Boolean);
+  if (parts.length <= 1) return trimmed;
+  const tail = parts[parts.length - 1];
+  const parent = parts[parts.length - 2];
+  const twoSegments = `${parent}/${tail}`;
+  return twoSegments.length <= 26 ? twoSegments : tail;
+}
+
+/**
+ * Estimate SVG pill width for an edge label so capsule backgrounds fit both CJK and Latin text.
+ */
+export function estimateEdgeLabelPillWidth(label: string): number {
+  let units = 0;
+  for (const ch of label) {
+    units += /[\u3000-\u9fff\uff00-\uffef]/.test(ch) ? 10.5 : 6.2;
+  }
+  return Math.max(36, Math.ceil(units + 16));
+}
+
+/**
+ * Pure deterministic layout engine: supports horizontal (`LR`) and vertical (`TB`) flow,
+ * places semantic group zones cleanly with zero overlaps, and routes smooth Bézier /
+ * rounded-corner SVG edges.
  */
 export function computeGraphLayout(
   projection: GraphProjection,
-  options: { hideRejected?: boolean; compact?: boolean; defaultGroupTitle?: string } = {},
+  options: ComputeGraphLayoutOptions = {},
 ): GraphSceneLayout {
   const hideRejected = Boolean(options.hideRejected);
   const compact = Boolean(options.compact);
-  const nodeW = compact ? 192 : 218;
-  const nodeH = compact ? 86 : 96;
+  const direction: GraphLayoutDirection = options.direction === 'TB' ? 'TB' : 'LR';
+
+  const nodeW = compact ? 196 : 224;
+  const baseNodeH = compact ? 86 : 96;
+  const fileRefExtraH = compact ? 22 : 24;
+  const getNodeH = (node: GraphNode) => (node.fileRef?.trim() ? baseNodeH + fileRefExtraH : baseNodeH);
+
   const stagePad = compact ? 18 : 28;
   const groupPadX = compact ? 14 : 18;
   const groupHeaderH = compact ? 30 : 34;
   const groupPadBottom = compact ? 14 : 18;
-  const colGap = compact ? 58 : 74;
+  const colGap = compact ? 64 : 82;
   const rowGap = compact ? 16 : 20;
-  const groupGap = compact ? 52 : 68;
+  const groupGap = compact ? 56 : 72;
+  const tbRowGap = compact ? 50 : 62;
+  const tbNodeGapX = compact ? 20 : 26;
+  const tbGroupGap = compact ? 46 : 58;
 
   const rejectedTotalCount = projection.nodes.filter((n) => n.status === 'rejected').length;
   const visibleNodes = hideRejected
@@ -537,7 +796,71 @@ export function computeGraphLayout(
   const topoRank = computeTopologicalColumns(visibleNodes, visibleEdges);
 
   if (!hasExplicitGroups) {
-    // Column-based DAG layout without group containers
+    if (direction === 'TB') {
+      // Top-to-bottom rank-based DAG layout without groups
+      const byRank = new Map<number, GraphNode[]>();
+      let maxRank = 0;
+      for (const node of visibleNodes) {
+        const rank = topoRank.get(node.id) ?? 0;
+        maxRank = Math.max(maxRank, rank);
+        const list = byRank.get(rank) ?? [];
+        list.push(node);
+        byRank.set(rank, list);
+      }
+
+      let maxRowW = nodeW;
+      for (let r = 0; r <= maxRank; r += 1) {
+        const list = byRank.get(r) ?? [];
+        if (list.length === 0) continue;
+        const rowW = list.length * nodeW + Math.max(0, list.length - 1) * tbNodeGapX;
+        maxRowW = Math.max(maxRowW, rowW);
+      }
+
+      let yCursor = stagePad;
+      for (let r = 0; r <= maxRank; r += 1) {
+        const list = byRank.get(r) ?? [];
+        if (list.length === 0) continue;
+        const rowW = list.length * nodeW + Math.max(0, list.length - 1) * tbNodeGapX;
+        const startX = stagePad + Math.round((maxRowW - rowW) / 2);
+        let rowMaxH = baseNodeH;
+        list.forEach((node, colIdx) => {
+          const h = getNodeH(node);
+          rowMaxH = Math.max(rowMaxH, h);
+          const layout: GraphNodeLayout = {
+            node,
+            x: startX + colIdx * (nodeW + tbNodeGapX),
+            y: yCursor,
+            w: nodeW,
+            h,
+            column: colIdx,
+            row: r,
+            isChanged: changedNodeSet.has(node.id),
+          };
+          nodeLayouts.push(layout);
+          nodeBoxById.set(node.id, layout);
+        });
+        yCursor += rowMaxH + tbRowGap;
+      }
+
+      const totalW = Math.max(compact ? 300 : 420, stagePad * 2 + maxRowW);
+      const totalH = Math.max(
+        compact ? 220 : 300,
+        visibleNodes.length > 0 ? yCursor - tbRowGap + stagePad : stagePad * 2 + baseNodeH,
+      );
+      const edgeLayouts = routeGraphEdges(visibleEdges, nodeBoxById, changedEdgeSet, direction);
+      return {
+        direction,
+        width: totalW,
+        height: totalH,
+        groups: [],
+        nodes: nodeLayouts,
+        edges: edgeLayouts,
+        rejectedTotalCount,
+        rejectedHiddenCount,
+      };
+    }
+
+    // Left-to-right column-based DAG layout without group containers
     const byCol = new Map<number, GraphNode[]>();
     let maxCol = 0;
     for (const node of visibleNodes) {
@@ -548,39 +871,42 @@ export function computeGraphLayout(
       byCol.set(col, list);
     }
 
-    let maxRowCount = 1;
+    let maxBottom = stagePad + baseNodeH;
     for (let col = 0; col <= maxCol; col += 1) {
       const list = byCol.get(col) ?? [];
-      maxRowCount = Math.max(maxRowCount, list.length);
+      let yCursor = stagePad;
       list.forEach((node, row) => {
+        const h = getNodeH(node);
         const x = stagePad + col * (nodeW + colGap);
-        const y = stagePad + row * (nodeH + rowGap);
+        const y = yCursor;
         const layout: GraphNodeLayout = {
           node,
           x,
           y,
           w: nodeW,
-          h: nodeH,
+          h,
           column: col,
           row,
           isChanged: changedNodeSet.has(node.id),
         };
         nodeLayouts.push(layout);
         nodeBoxById.set(node.id, layout);
+        yCursor += h + rowGap;
       });
+      if (list.length > 0) {
+        maxBottom = Math.max(maxBottom, yCursor - rowGap);
+      }
     }
 
     const totalW = Math.max(
       compact ? 360 : 540,
       stagePad * 2 + (maxCol + 1) * nodeW + maxCol * colGap,
     );
-    const totalH = Math.max(
-      compact ? 200 : 280,
-      stagePad * 2 + maxRowCount * nodeH + Math.max(0, maxRowCount - 1) * rowGap,
-    );
+    const totalH = Math.max(compact ? 200 : 280, maxBottom + stagePad);
 
-    const edgeLayouts = routeOrthogonalEdges(visibleEdges, nodeBoxById, changedEdgeSet);
+    const edgeLayouts = routeGraphEdges(visibleEdges, nodeBoxById, changedEdgeSet, direction);
     return {
+      direction,
       width: totalW,
       height: totalH,
       groups: [],
@@ -591,7 +917,7 @@ export function computeGraphLayout(
     };
   }
 
-  // Group-zone layout: each semantic group becomes a clean lane arranged left-to-right.
+  // Group-zone layout: collect nodes by declared semantic group
   const declaredGroupIds = new Set(projection.groups.map((g) => g.id));
   const nodesByGroup = new Map<string, GraphNode[]>();
   for (const g of projection.groups) {
@@ -630,12 +956,115 @@ export function computeGraphLayout(
     });
   }
 
+  if (direction === 'TB') {
+    // Top-to-bottom horizontal swimlanes for semantic groups
+    const maxNodesPerRow = 3;
+    const preparedGroups = orderedGroups.map((grp) => {
+      const grpNodes = grp.nodes;
+      const minRank = grpNodes.reduce(
+        (min, n) => Math.min(min, topoRank.get(n.id) ?? 0),
+        grpNodes.length > 0 ? Number.POSITIVE_INFINITY : 0,
+      );
+      const localRowsMap = new Map<number, GraphNode[]>();
+      let maxLocalRow = 0;
+      for (const n of grpNodes) {
+        const relRow = Math.min(2, Math.max(0, (topoRank.get(n.id) ?? 0) - minRank));
+        maxLocalRow = Math.max(maxLocalRow, relRow);
+        const list = localRowsMap.get(relRow) ?? [];
+        list.push(n);
+        localRowsMap.set(relRow, list);
+      }
+
+      const rows: GraphNode[][] = [];
+      for (let lr = 0; lr <= maxLocalRow; lr += 1) {
+        const bucket = localRowsMap.get(lr) ?? [];
+        for (let i = 0; i < bucket.length; i += maxNodesPerRow) {
+          rows.push(bucket.slice(i, i + maxNodesPerRow));
+        }
+      }
+
+      const maxCols = rows.reduce((m, r) => Math.max(m, r.length), 1);
+      const intrinsicW = groupPadX * 2 + maxCols * nodeW + Math.max(0, maxCols - 1) * tbNodeGapX;
+      return { grp, rows, intrinsicW };
+    });
+
+    const unifiedGroupW = Math.max(
+      groupPadX * 2 + nodeW,
+      ...preparedGroups.map((p) => p.intrinsicW),
+    );
+    const innerAvailW = unifiedGroupW - groupPadX * 2;
+
+    let cursorY = stagePad;
+    let globalRowIndex = 0;
+
+    for (const { grp, rows } of preparedGroups) {
+      let yInGroup = cursorY + groupHeaderH;
+      if (rows.length === 0) {
+        yInGroup += Math.round(baseNodeH * 0.72);
+      } else {
+        rows.forEach((rowNodes, rIdx) => {
+          const rowW = rowNodes.length * nodeW + Math.max(0, rowNodes.length - 1) * tbNodeGapX;
+          const startX = stagePad + groupPadX + Math.round((innerAvailW - rowW) / 2);
+          let rowMaxH = baseNodeH;
+          rowNodes.forEach((node, cIdx) => {
+            const h = getNodeH(node);
+            rowMaxH = Math.max(rowMaxH, h);
+            const layout: GraphNodeLayout = {
+              node,
+              x: startX + cIdx * (nodeW + tbNodeGapX),
+              y: yInGroup,
+              w: nodeW,
+              h,
+              column: cIdx,
+              row: globalRowIndex + rIdx,
+              isChanged: changedNodeSet.has(node.id),
+            };
+            nodeLayouts.push(layout);
+            nodeBoxById.set(node.id, layout);
+          });
+          yInGroup += rowMaxH + (rIdx < rows.length - 1 ? rowGap : 0);
+        });
+      }
+
+      const groupH = yInGroup - cursorY + groupPadBottom;
+      groupZones.push({
+        id: grp.id,
+        title: grp.title,
+        tone: grp.tone,
+        x: stagePad,
+        y: cursorY,
+        w: unifiedGroupW,
+        h: groupH,
+        isChanged: changedGroupSet.has(grp.id),
+        isFallback: grp.isFallback,
+      });
+
+      cursorY += groupH + tbGroupGap;
+      globalRowIndex += Math.max(1, rows.length);
+    }
+
+    const totalW = Math.max(compact ? 320 : 460, stagePad * 2 + unifiedGroupW);
+    const totalH = Math.max(compact ? 240 : 320, cursorY - tbGroupGap + stagePad);
+    const edgeLayouts = routeGraphEdges(visibleEdges, nodeBoxById, changedEdgeSet, direction);
+
+    return {
+      direction,
+      width: totalW,
+      height: totalH,
+      groups: groupZones,
+      nodes: nodeLayouts,
+      edges: edgeLayouts,
+      rejectedTotalCount,
+      rejectedHiddenCount,
+    };
+  }
+
+  // Left-to-right group lanes
   let cursorX = stagePad;
   let maxBottom = stagePad + 160;
   let globalColIndex = 0;
 
   for (const grp of orderedGroups) {
-    // Sub-columns inside group based on relative topological rank among group members
     const grpNodes = grp.nodes;
     const minRank = grpNodes.reduce(
       (min, n) => Math.min(min, topoRank.get(n.id) ?? 0),
@@ -645,7 +1074,6 @@ export function computeGraphLayout(
     let maxLocalCol = 0;
     for (const n of grpNodes) {
       const relCol = Math.max(0, (topoRank.get(n.id) ?? 0) - minRank);
-      // Cap local sub-columns to 2 so groups stay readable & cohesive
       const clampedCol = Math.min(relCol, 1);
       maxLocalCol = Math.max(maxLocalCol, clampedCol);
       const list = localCols.get(clampedCol) ?? [];
@@ -654,37 +1082,37 @@ export function computeGraphLayout(
     }
 
     const subColCount = Math.max(1, maxLocalCol + 1);
-    const innerColGap = compact ? 56 : 72;
+    const innerColGap = compact ? 60 : 76;
     const groupW = groupPadX * 2 + subColCount * nodeW + (subColCount - 1) * innerColGap;
 
-    let maxRowsInGroup = 1;
+    let maxColContentBottom = stagePad + groupHeaderH + Math.round(baseNodeH * 0.72);
     for (let sc = 0; sc < subColCount; sc += 1) {
       const colNodes = localCols.get(sc) ?? [];
-      maxRowsInGroup = Math.max(maxRowsInGroup, colNodes.length);
+      let yCursor = stagePad + groupHeaderH;
       colNodes.forEach((node, row) => {
+        const h = getNodeH(node);
         const x = cursorX + groupPadX + sc * (nodeW + innerColGap);
-        const y = stagePad + groupHeaderH + row * (nodeH + rowGap);
+        const y = yCursor;
         const layout: GraphNodeLayout = {
           node,
           x,
           y,
           w: nodeW,
-          h: nodeH,
+          h,
           column: globalColIndex + sc,
           row,
           isChanged: changedNodeSet.has(node.id),
         };
         nodeLayouts.push(layout);
         nodeBoxById.set(node.id, layout);
+        yCursor += h + rowGap;
       });
+      if (colNodes.length > 0) {
+        maxColContentBottom = Math.max(maxColContentBottom, yCursor - rowGap);
+      }
     }
 
-    const groupH =
-      groupHeaderH +
-      (grpNodes.length > 0
-        ? maxRowsInGroup * nodeH + Math.max(0, maxRowsInGroup - 1) * rowGap
-        : Math.round(nodeH * 0.72)) +
-      groupPadBottom;
+    const groupH = maxColContentBottom - stagePad + groupPadBottom;
 
     groupZones.push({
       id: grp.id,
@@ -705,9 +1133,10 @@ export function computeGraphLayout(
 
   const totalW = Math.max(compact ? 380 : 580, cursorX - groupGap + stagePad);
   const totalH = Math.max(compact ? 210 : 300, maxBottom + stagePad);
-  const edgeLayouts = routeOrthogonalEdges(visibleEdges, nodeBoxById, changedEdgeSet);
+  const edgeLayouts = routeGraphEdges(visibleEdges, nodeBoxById, changedEdgeSet, direction);
 
   return {
+    direction,
     width: totalW,
     height: totalH,
     groups: groupZones,
@@ -718,92 +1147,180 @@ export function computeGraphLayout(
   };
 }
 
-function routeOrthogonalEdges(
+function computePortOffset(index: number, count: number, maxSpan: number): number {
+  if (count <= 1) return 0;
+  const span = Math.min(maxSpan, (count - 1) * 14);
+  return (index / (count - 1) - 0.5) * span;
+}
+
+function routeGraphEdges(
   edges: readonly GraphEdge[],
   nodeBoxById: ReadonlyMap<string, GraphNodeLayout>,
   changedEdgeSet: ReadonlySet<string>,
+  direction: GraphLayoutDirection,
 ): GraphEdgeLayout[] {
   const layouts: GraphEdgeLayout[] = [];
 
-  edges.forEach((edge, idx) => {
-    const src = nodeBoxById.get(edge.from);
-    const dst = nodeBoxById.get(edge.to);
-    if (!src || !dst) return;
+  const validEdges = edges.filter((e) => nodeBoxById.has(e.from) && nodeBoxById.has(e.to));
+  const outCounts = new Map<string, number>();
+  const inCounts = new Map<string, number>();
+  for (const e of validEdges) {
+    outCounts.set(e.from, (outCounts.get(e.from) ?? 0) + 1);
+    inCounts.set(e.to, (inCounts.get(e.to) ?? 0) + 1);
+  }
+  const outSeen = new Map<string, number>();
+  const inSeen = new Map<string, number>();
+
+  validEdges.forEach((edge, idx) => {
+    const src = nodeBoxById.get(edge.from)!;
+    const dst = nodeBoxById.get(edge.to)!;
+
+    const outIdx = outSeen.get(edge.from) ?? 0;
+    outSeen.set(edge.from, outIdx + 1);
+    const inIdx = inSeen.get(edge.to) ?? 0;
+    inSeen.set(edge.to, inIdx + 1);
+
+    const outTotal = outCounts.get(edge.from) ?? 1;
+    const inTotal = inCounts.get(edge.to) ?? 1;
 
     const srcRight = src.x + src.w;
+    const srcBottom = src.y + src.h;
     const srcCx = src.x + src.w / 2;
     const srcCy = src.y + src.h / 2;
     const dstLeft = dst.x;
+    const dstTop = dst.y;
+    const dstRight = dst.x + dst.w;
+    const dstBottom = dst.y + dst.h;
     const dstCx = dst.x + dst.w / 2;
     const dstCy = dst.y + dst.h / 2;
 
-    let points: Array<{ x: number; y: number }>;
+    let path: string;
     let labelX: number;
     let labelY: number;
 
-    if (dstLeft >= srcRight + 10) {
-      // Standard left-to-right orthogonal bus
-      const stagger = ((idx % 3) - 1) * 6;
-      const midX = Math.round((srcRight + dstLeft) / 2 + stagger);
-      points =
-        Math.abs(srcCy - dstCy) < 2
-          ? [
-              { x: srcRight, y: srcCy },
-              { x: dstLeft, y: dstCy },
-            ]
-          : [
-              { x: srcRight, y: srcCy },
-              { x: midX, y: srcCy },
-              { x: midX, y: dstCy },
-              { x: dstLeft, y: dstCy },
-            ];
-      labelX = midX;
-      labelY = (srcCy + dstCy) / 2 - 6;
-    } else if (Math.abs(srcCx - dstCx) < src.w * 0.5 && dst.y >= src.y + src.h) {
-      // Same-column downward flow
-      const startY = src.y + src.h;
-      const endY = dst.y;
-      const midY = Math.round((startY + endY) / 2);
-      points = [
-        { x: srcCx, y: startY },
-        { x: srcCx, y: midY },
-        { x: dstCx, y: midY },
-        { x: dstCx, y: endY },
-      ];
-      labelX = (srcCx + dstCx) / 2 + 8;
-      labelY = midY - 4;
-    } else if (Math.abs(srcCx - dstCx) < src.w * 0.5 && src.y >= dst.y + dst.h) {
-      // Same-column upward link: curve gently via right gutter
-      const gutterX = Math.max(srcRight, dst.x + dst.w) + 14;
-      points = [
+    if (direction === 'TB') {
+      if (dstTop >= srcBottom + 6) {
+        // Primary TB downward smooth cubic Bézier
+        const outOff = computePortOffset(outIdx, outTotal, src.w * 0.44);
+        const inOff = computePortOffset(inIdx, inTotal, dst.w * 0.44);
+        const p0: Point2D = { x: srcCx + outOff, y: srcBottom };
+        const p3: Point2D = { x: dstCx + inOff, y: dstTop };
+        const dy = p3.y - p0.y;
+        const cp = Math.max(26, Math.min(110, dy * 0.48));
+        const p1: Point2D = { x: p0.x, y: p0.y + cp };
+        const p2: Point2D = { x: p3.x, y: p3.y - cp };
+        path = buildSmoothCubicPath(p0, p1, p2, p3);
+        const mid = evaluateCubicBezier(p0, p1, p2, p3, 0.5);
+        labelX = mid.x;
+        labelY = mid.y;
+      } else if (Math.abs(srcCy - dstCy) < src.h * 0.55 && dstLeft >= srcRight + 4) {
+        // Same-row rightward smooth cubic Bézier
+        const p0: Point2D = { x: srcRight, y: srcCy };
+        const p3: Point2D = { x: dstLeft, y: dstCy };
+        const cp = Math.max(18, Math.min(72, (p3.x - p0.x) * 0.46));
+        const p1: Point2D = { x: p0.x + cp, y: p0.y };
+        const p2: Point2D = { x: p3.x - cp, y: p3.y };
+        path = buildSmoothCubicPath(p0, p1, p2, p3);
+        const mid = evaluateCubicBezier(p0, p1, p2, p3, 0.5);
+        labelX = mid.x;
+        labelY = mid.y - 2;
+      } else if (Math.abs(srcCy - dstCy) < 4) {
+        // Same-row leftward back-edge: route smoothly beneath nodes
+        const bottomY = Math.max(srcBottom, dstBottom) + 20 + (idx % 3) * 10;
+        const pts: Point2D[] = [
+          { x: srcCx, y: srcBottom },
+          { x: srcCx, y: bottomY },
+          { x: dstCx, y: bottomY },
+          { x: dstCx, y: dstBottom },
+        ];
+        path = buildRoundedOrthogonalPath(pts, 12);
+        labelX = (srcCx + dstCx) / 2;
+        labelY = bottomY;
+      } else {
+        // Upward / reverse detour via clean right gutter
+        const gutterX = Math.max(srcRight, dstRight) + 20 + (idx % 3) * 10;
+        const pts: Point2D[] = [
+          { x: srcRight, y: srcCy },
+          { x: gutterX, y: srcCy },
+          { x: gutterX, y: dstCy },
+          { x: dstRight, y: dstCy },
+        ];
+        path = buildRoundedOrthogonalPath(pts, 12);
+        labelX = gutterX;
+        labelY = (srcCy + dstCy) / 2;
+      }
+    } else if (dstLeft >= srcRight + 8) {
+      // Primary LR forward smooth cubic Bézier
+      const outOff = computePortOffset(outIdx, outTotal, src.h * 0.42);
+      const inOff = computePortOffset(inIdx, inTotal, dst.h * 0.42);
+      const p0: Point2D = { x: srcRight, y: srcCy + outOff };
+      const p3: Point2D = { x: dstLeft, y: dstCy + inOff };
+      const dx = p3.x - p0.x;
+      const cp = Math.max(30, Math.min(120, dx * 0.48));
+      const p1: Point2D = { x: p0.x + cp, y: p0.y };
+      const p2: Point2D = { x: p3.x - cp, y: p3.y };
+      path = buildSmoothCubicPath(p0, p1, p2, p3);
+      const mid = evaluateCubicBezier(p0, p1, p2, p3, 0.5);
+      labelX = mid.x;
+      labelY = mid.y;
+    } else if (Math.abs(srcCx - dstCx) < src.w * 0.55 && dstTop >= srcBottom + 2) {
+      // Same-column downward smooth vertical Bézier
+      const outOff = computePortOffset(outIdx, outTotal, src.w * 0.3);
+      const inOff = computePortOffset(inIdx, inTotal, dst.w * 0.3);
+      const p0: Point2D = { x: srcCx + outOff, y: srcBottom };
+      const p3: Point2D = { x: dstCx + inOff, y: dstTop };
+      const cp = Math.max(16, Math.min(64, (p3.y - p0.y) * 0.5));
+      const p1: Point2D = { x: p0.x, y: p0.y + cp };
+      const p2: Point2D = { x: p3.x, y: p3.y - cp };
+      path = buildSmoothCubicPath(p0, p1, p2, p3);
+      const mid = evaluateCubicBezier(p0, p1, p2, p3, 0.5);
+      labelX = mid.x;
+      labelY = mid.y;
+    } else if (Math.abs(srcCx - dstCx) < src.w * 0.55 && src.y >= dstBottom + 2) {
+      // Same-column upward link via smooth right gutter
+      const gutterX = Math.max(srcRight, dstRight) + 18 + (idx % 3) * 8;
+      const pts: Point2D[] = [
         { x: srcRight, y: srcCy },
         { x: gutterX, y: srcCy },
         { x: gutterX, y: dstCy },
-        { x: dst.x + dst.w, y: dstCy },
+        { x: dstRight, y: dstCy },
       ];
-      labelX = gutterX + 4;
+      path = buildRoundedOrthogonalPath(pts, 12);
+      labelX = gutterX;
       labelY = (srcCy + dstCy) / 2;
     } else {
-      // Back-edge or cross-lane edge: route beneath nodes
-      const bottomY = Math.max(src.y + src.h, dst.y + dst.h) + 18 + (idx % 3) * 8;
-      points = [
-        { x: srcCx, y: src.y + src.h },
+      // Back-edge or cross-lane edge routed cleanly beneath nodes
+      const bottomY = Math.max(srcBottom, dstBottom) + 20 + (idx % 3) * 10;
+      const pts: Point2D[] = [
+        { x: srcCx, y: srcBottom },
         { x: srcCx, y: bottomY },
         { x: dstCx, y: bottomY },
-        { x: dstCx, y: dst.y + dst.h },
+        { x: dstCx, y: dstBottom },
       ];
+      path = buildRoundedOrthogonalPath(pts, 12);
       labelX = (srcCx + dstCx) / 2;
-      labelY = bottomY - 6;
+      labelY = bottomY;
     }
 
     layouts.push({
       edge,
-      path: buildRoundedOrthogonalPath(points, 8),
-      labelX,
-      labelY,
+      path,
+      labelX: Math.round(labelX * 10) / 10,
+      labelY: Math.round(labelY * 10) / 10,
       isChanged: changedEdgeSet.has(edge.id),
     });
   });
+
+  // Light collision-avoidance pass so nearby capsule labels never stack directly on top of each other.
+  for (let i = 0; i < layouts.length; i += 1) {
+    for (let j = 0; j < i; j += 1) {
+      const prev = layouts[j];
+      const curr = layouts[i];
+      if (Math.abs(curr.labelX - prev.labelX) < 54 && Math.abs(curr.labelY - prev.labelY) < 19) {
+        curr.labelY = Math.round((curr.labelY + 20) * 10) / 10;
+      }
+    }
+  }
 
   return layouts;
 }

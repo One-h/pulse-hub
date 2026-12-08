@@ -2,12 +2,22 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { copyTextToClipboard } from '../canvas-runtime/acpSessionTimeline';
 import { isSafeArtifactUrl } from '../canvas-runtime/artifactDeliverables';
 import {
+  clampGraphZoom,
+  computeGraphCausalChain,
+  computeGraphFitTransform,
   computeGraphLayout,
   DEFAULT_GRAPH_BRANCH_ID,
+  estimateEdgeLabelPillWidth,
   extractGraphSnapshotFromState,
+  formatCompactFileRef,
   formatGraphStepCaption,
+  GRAPH_MAX_ZOOM,
+  GRAPH_MIN_ZOOM,
   projectGraphAtStep,
+  resolveGraphLayoutDirection,
   type GraphForkRequestPayload,
+  type GraphLayoutDirectionPreference,
+  type GraphViewportTransform,
 } from '../canvas-runtime/artifactGraph';
 import type { GraphNodeStatus } from '../generated/protocol';
 import { useI18n } from '../i18n';
@@ -22,6 +32,7 @@ export interface ArtifactGraphCardProps {
   mode: 'card' | 'focus';
   windowHidden?: boolean;
   onRequestFork?: (payload: GraphForkRequestPayload) => void;
+  onOpenFocus?: () => void;
 }
 
 const STATUS_ICONS: Record<GraphNodeStatus, string> = {
@@ -38,6 +49,27 @@ const PLAYBACK_INTERVAL_MS: Record<1 | 2, number> = {
   2: 450,
 };
 
+const ZOOM_STEP_FACTOR = 1.22;
+
+function isInteractiveStageTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  return Boolean(
+    target.closest(
+      'button, a, input, select, .artifact-graph-node, .artifact-graph-detail-panel, .artifact-graph-floating-pill, .artifact-graph-zoom-controls',
+    ),
+  );
+}
+
+interface StagePanDragState {
+  pointerId: number;
+  startX: number;
+  startY: number;
+  originX: number;
+  originY: number;
+  originScale: number;
+  moved: boolean;
+}
+
 export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
   widgetId,
   artifactId,
@@ -47,6 +79,7 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
   mode,
   windowHidden = false,
   onRequestFork,
+  onOpenFocus,
 }) => {
   const { resolvedLocale, t } = useI18n();
   const g = t.artifactGraph;
@@ -69,6 +102,7 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
       setReplaySeq(null);
       setIsPlaying(false);
       setSelectedNodeId(null);
+      setHoveredNodeId(null);
     }
   }, [snapshotActiveBranch]);
 
@@ -91,7 +125,21 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
   const [playbackSpeed, setPlaybackSpeed] = useState<1 | 2>(1);
   const [hideRejected, setHideRejected] = useState<boolean>(false);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
   const [copiedRef, setCopiedRef] = useState<boolean>(false);
+  const [copiedNodeFileId, setCopiedNodeFileId] = useState<string | null>(null);
+  const [replayExpanded, setReplayExpanded] = useState<boolean>(mode === 'focus');
+  const [directionPref, setDirectionPref] = useState<GraphLayoutDirectionPreference>('auto');
+
+  const copiedTimerRef = useRef<number | null>(null);
+  const nodeCopiedTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current);
+      if (nodeCopiedTimerRef.current !== null) window.clearTimeout(nodeCopiedTimerRef.current);
+    };
+  }, []);
 
   // Live single-shot CSS pulse tracking (0 FPS when idle)
   const latestBranchProjection = useMemo(() => {
@@ -148,48 +196,226 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
     return () => window.clearInterval(timer);
   }, [isPlaying, windowHidden, totalSteps, playbackSpeed]);
 
+  // Measure graph stage viewport via ResizeObserver for responsive Auto-Fit
+  const stageWrapRef = useRef<HTMLDivElement | null>(null);
+  const [stageSize, setStageSize] = useState<{ width: number; height: number }>({
+    width: 0,
+    height: 0,
+  });
+
+  useEffect(() => {
+    const el = stageWrapRef.current;
+    if (!el) return;
+
+    const measure = () => {
+      const rect = el.getBoundingClientRect();
+      const nextW = Math.round(el.clientWidth || rect.width);
+      const nextH = Math.round(el.clientHeight || rect.height);
+      if (nextW > 0 && nextH > 0) {
+        setStageSize((prev) =>
+          prev.width === nextW && prev.height === nextH ? prev : { width: nextW, height: nextH },
+        );
+      }
+    };
+
+    measure();
+    if (typeof ResizeObserver === 'function') {
+      const observer = new ResizeObserver(measure);
+      observer.observe(el);
+      return () => observer.disconnect();
+    }
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, []);
+
+  // Resolve direction (`LR` | `TB`) and compute scene layout
+  const effectiveDirection = useMemo(
+    () =>
+      resolveGraphLayoutDirection(projection, {
+        hideRejected,
+        compact,
+        defaultGroupTitle: g.defaultGroupTitle,
+        containerWidth: stageSize.width,
+        containerHeight: stageSize.height,
+        preference: directionPref,
+      }),
+    [
+      projection,
+      hideRejected,
+      compact,
+      g.defaultGroupTitle,
+      stageSize.width,
+      stageSize.height,
+      directionPref,
+    ],
+  );
+
   const layout = useMemo(() => {
     if (!projection) return null;
     return computeGraphLayout(projection, {
       hideRejected,
       compact,
       defaultGroupTitle: g.defaultGroupTitle,
+      direction: effectiveDirection,
     });
-  }, [projection, hideRejected, compact, g.defaultGroupTitle]);
+  }, [projection, hideRejected, compact, g.defaultGroupTitle, effectiveDirection]);
+
+  // Auto-Fit viewport state & manual pan/zoom state
+  const [autoFit, setAutoFit] = useState<boolean>(true);
+  const [manualTransform, setManualTransform] = useState<GraphViewportTransform>({
+    scale: 1,
+    x: 0,
+    y: 0,
+  });
+  const [isPanning, setIsPanning] = useState<boolean>(false);
+  const panDragRef = useRef<StagePanDragState | null>(null);
+
+  useEffect(() => {
+    setAutoFit(true);
+    setReplayExpanded(mode === 'focus');
+    setHoveredNodeId(null);
+  }, [mode]);
+
+  const fitTransform = useMemo<GraphViewportTransform>(() => {
+    if (!layout || stageSize.width <= 0 || stageSize.height <= 0) {
+      return { scale: 1, x: 0, y: 0 };
+    }
+    return computeGraphFitTransform(
+      stageSize.width,
+      stageSize.height,
+      layout.width,
+      layout.height,
+      {
+        padding: compact ? 14 : 24,
+        maxScale: 1,
+        minScale: GRAPH_MIN_ZOOM,
+      },
+    );
+  }, [layout, stageSize.width, stageSize.height, compact]);
+
+  const viewport = autoFit ? fitTransform : manualTransform;
+
+  const applyManualZoom = (nextScaleRaw: number) => {
+    const base = autoFit ? fitTransform : manualTransform;
+    const nextScale = clampGraphZoom(nextScaleRaw);
+    const cx = stageSize.width > 0 ? stageSize.width / 2 : 0;
+    const cy = stageSize.height > 0 ? stageSize.height / 2 : 0;
+    const worldX = (cx - base.x) / base.scale;
+    const worldY = (cy - base.y) / base.scale;
+    const nextX = Math.round(cx - worldX * nextScale);
+    const nextY = Math.round(cy - worldY * nextScale);
+    setAutoFit(false);
+    setManualTransform({ scale: nextScale, x: nextX, y: nextY });
+  };
+
+  const handleZoom100 = () => {
+    if (layout && stageSize.width > 0 && stageSize.height > 0) {
+      const x =
+        layout.width <= stageSize.width
+          ? Math.round((stageSize.width - layout.width) / 2)
+          : Math.round((stageSize.width - layout.width) / 2);
+      const y =
+        layout.height <= stageSize.height
+          ? Math.round((stageSize.height - layout.height) / 2)
+          : 16;
+      setAutoFit(false);
+      setManualTransform({ scale: 1, x, y });
+      return;
+    }
+    applyManualZoom(1);
+  };
+
+  const handleFitView = () => {
+    setAutoFit(true);
+  };
+
+  const handleToggleDirection = () => {
+    const nextDir = effectiveDirection === 'LR' ? 'TB' : 'LR';
+    setDirectionPref(nextDir);
+  };
+
+  // Stage pointer pan handlers (never bubble to main canvas)
+  const handleStagePointerDown: React.PointerEventHandler<HTMLDivElement> = (e) => {
+    e.stopPropagation();
+    if (e.button !== 0 || isInteractiveStageTarget(e.target)) return;
+    panDragRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      originX: viewport.x,
+      originY: viewport.y,
+      originScale: viewport.scale,
+      moved: false,
+    };
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore synthetic events without active pointer id
+    }
+  };
+
+  const handleStagePointerMove: React.PointerEventHandler<HTMLDivElement> = (e) => {
+    const drag = panDragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    e.stopPropagation();
+    const dx = e.clientX - drag.startX;
+    const dy = e.clientY - drag.startY;
+    if (!drag.moved && Math.hypot(dx, dy) < 3) return;
+    drag.moved = true;
+    setIsPanning(true);
+    setAutoFit(false);
+    setManualTransform({
+      scale: drag.originScale,
+      x: Math.round(drag.originX + dx),
+      y: Math.round(drag.originY + dy),
+    });
+  };
+
+  const finishStagePan = (e: React.PointerEvent<HTMLDivElement>, allowDeselect: boolean) => {
+    const drag = panDragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    e.stopPropagation();
+    panDragRef.current = null;
+    setIsPanning(false);
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignore synthetic pointer cleanup
+    }
+    if (allowDeselect && !drag.moved && selectedNodeId) {
+      setSelectedNodeId(null);
+    }
+  };
+
+  const handleStageDoubleClick: React.MouseEventHandler<HTMLDivElement> = (e) => {
+    if (isInteractiveStageTarget(e.target)) return;
+    if (mode === 'card' && onOpenFocus) {
+      e.stopPropagation();
+      onOpenFocus();
+    }
+  };
 
   const selectedNode = useMemo(() => {
     if (!selectedNodeId || !projection) return null;
     return projection.nodes.find((n) => n.id === selectedNodeId) ?? null;
   }, [selectedNodeId, projection]);
 
+  const causalFocusNodeId = hoveredNodeId ?? selectedNodeId;
+  const causalChain = useMemo(() => {
+    if (!layout || !causalFocusNodeId) return null;
+    return computeGraphCausalChain(
+      layout.nodes.map((nl) => nl.node),
+      layout.edges.map((el) => el.edge),
+      causalFocusNodeId,
+    );
+  }, [layout, causalFocusNodeId]);
+
   const stepCaption = useMemo(
     () => formatGraphStepCaption(projection?.lastStep ?? null, resolvedLocale),
     [projection?.lastStep, resolvedLocale],
   );
-
-  const stageWrapRef = useRef<HTMLDivElement | null>(null);
-  const [stageScale, setStageScale] = useState<number>(1);
-
-  const handleFitView = () => {
-    const wrap = stageWrapRef.current;
-    if (!wrap || !layout) {
-      setStageScale(1);
-      return;
-    }
-    const rect = wrap.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) {
-      setStageScale(1);
-      return;
-    }
-    const fit = Math.min(1, rect.width / layout.width, rect.height / layout.height);
-    setStageScale(Math.max(0.45, Math.round(fit * 100) / 100));
-    wrap.scrollTo({ left: 0, top: 0 });
-  };
-
-  // Auto-reset scale on mode switch
-  useEffect(() => {
-    setStageScale(1);
-  }, [mode]);
 
   const handleTogglePlay = () => {
     if (totalSteps <= 1) return;
@@ -206,6 +432,7 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
   const handleStepPrev = () => {
     if (totalSteps <= 0) return;
     setIsPlaying(false);
+    setHoveredNodeId(null);
     setReplaySeq((prev) => {
       const cur = prev === null ? totalSteps : prev;
       const next = Math.max(1, cur - 1);
@@ -216,6 +443,7 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
   const handleStepNext = () => {
     if (totalSteps <= 0) return;
     setIsPlaying(false);
+    setHoveredNodeId(null);
     setReplaySeq((prev) => {
       const cur = prev === null ? totalSteps : prev;
       const next = Math.min(totalSteps, cur + 1);
@@ -225,6 +453,7 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
 
   const handleSliderChange = (nextVal: number) => {
     setIsPlaying(false);
+    setHoveredNodeId(null);
     const clamped = Math.max(1, Math.min(totalSteps, nextVal));
     setReplaySeq(clamped >= totalSteps ? null : clamped);
   };
@@ -234,13 +463,29 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
     setSelectedBranchId(nextBranch);
     setReplaySeq(null);
     setSelectedNodeId(null);
+    setHoveredNodeId(null);
   };
 
   const handleCopyFileRef = async (refText: string) => {
     const ok = await copyTextToClipboard(refText);
     if (!ok) return;
     setCopiedRef(true);
-    window.setTimeout(() => setCopiedRef(false), 1500);
+    if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current);
+    copiedTimerRef.current = window.setTimeout(() => {
+      copiedTimerRef.current = null;
+      setCopiedRef(false);
+    }, 1500);
+  };
+
+  const handleCopyNodeFileRef = async (nodeId: string, refText: string) => {
+    const ok = await copyTextToClipboard(refText);
+    if (!ok) return;
+    setCopiedNodeFileId(nodeId);
+    if (nodeCopiedTimerRef.current !== null) window.clearTimeout(nodeCopiedTimerRef.current);
+    nodeCopiedTimerRef.current = window.setTimeout(() => {
+      nodeCopiedTimerRef.current = null;
+      setCopiedNodeFileId((cur) => (cur === nodeId ? null : cur));
+    }, 1500);
   };
 
   const triggerFork = (focusNode?: { id: string; title: string } | null) => {
@@ -260,6 +505,21 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
 
   const markerId = `graph-arrow-${widgetId.replace(/[^a-zA-Z0-9_-]/g, '_')}-${mode}`;
   const rejectedCount = layout?.rejectedTotalCount ?? 0;
+  const visibleNodeCount = layout?.nodes.length ?? 0;
+  const hasContent = Boolean(layout && (layout.nodes.length > 0 || layout.groups.length > 0));
+
+  const isSingleMainBranch =
+    branches.length <= 1 && effectiveBranchId === DEFAULT_GRAPH_BRANCH_ID;
+  const showFullToolbar =
+    mode === 'focus' || !isSingleMainBranch || rejectedCount > 0 || isHistorical;
+  const isReplayExpanded = mode === 'focus' || replayExpanded;
+
+  const nextDirectionLabel =
+    effectiveDirection === 'LR' ? g.layoutDirectionTB : g.layoutDirectionLR;
+  const currentDirectionLabel =
+    effectiveDirection === 'LR' ? g.layoutDirectionLR : g.layoutDirectionTB;
+  const progressPercent = totalSteps > 0 ? Math.min(100, Math.round((currentStep / totalSteps) * 100)) : 0;
+  const isScale100 = !autoFit && Math.abs(viewport.scale - 1) < 0.01;
 
   return (
     <div
@@ -271,237 +531,451 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
       data-graph-total-steps={totalSteps}
       data-graph-playing={isPlaying ? 'true' : 'false'}
       data-graph-historical={isHistorical ? 'true' : 'false'}
+      data-graph-direction={effectiveDirection}
+      data-graph-auto-fit={autoFit ? 'true' : 'false'}
+      data-graph-scale={viewport.scale.toFixed(3)}
+      data-graph-pan-x={Math.round(viewport.x)}
+      data-graph-pan-y={Math.round(viewport.y)}
+      data-graph-minimal-chrome={!showFullToolbar ? 'true' : 'false'}
+      data-graph-replay-expanded={isReplayExpanded ? 'true' : 'false'}
       onPointerDown={(e) => e.stopPropagation()}
     >
-      {/* Top toolbar: branch selector + rejected toggle + fit */}
-      <div className="artifact-graph-toolbar" data-testid="graph-toolbar">
-        <div className="artifact-graph-toolbar-left">
-          <div className="artifact-graph-branch-wrap">
-            <select
-              className="artifact-graph-branch-select"
-              data-testid="graph-branch-select"
-              aria-label={g.branchSelectLabel}
-              value={effectiveBranchId}
-              onChange={(e) => handleBranchChange(e.target.value)}
-            >
-              {branches.length > 0 ? (
-                branches.map((b) => (
-                  <option key={b.branchId} value={b.branchId}>
-                    {b.branchId === DEFAULT_GRAPH_BRANCH_ID
-                      ? `${g.branchMainLabel} (main)`
-                      : `${b.title} (${b.branchId})`}
-                  </option>
-                ))
-              ) : (
-                <option value={DEFAULT_GRAPH_BRANCH_ID}>{g.branchMainLabel} (main)</option>
-              )}
-            </select>
-
-            {activeBranchMeta?.forkedFromBranch &&
-              typeof activeBranchMeta.forkedFromSeq === 'number' && (
-                <span
-                  className="artifact-graph-fork-origin-pill"
-                  data-testid="graph-fork-origin-pill"
-                  title={g.branchForkTag(
-                    activeBranchMeta.forkedFromBranch,
-                    activeBranchMeta.forkedFromSeq,
-                  )}
+      {/* Conditional Top Toolbar: hidden in minimal single-branch card mode */}
+      {showFullToolbar && (
+        <div className="artifact-graph-toolbar" data-testid="graph-toolbar">
+          <div className="artifact-graph-toolbar-left">
+            {mode === 'focus' || !isSingleMainBranch ? (
+              <div className="artifact-graph-branch-wrap">
+                <select
+                  className="artifact-graph-branch-select"
+                  data-testid="graph-branch-select"
+                  aria-label={g.branchSelectLabel}
+                  value={effectiveBranchId}
+                  onChange={(e) => handleBranchChange(e.target.value)}
                 >
-                  {g.branchForkTag(
-                    activeBranchMeta.forkedFromBranch,
-                    activeBranchMeta.forkedFromSeq,
+                  {branches.length > 0 ? (
+                    branches.map((b) => (
+                      <option key={b.branchId} value={b.branchId}>
+                        {b.branchId === DEFAULT_GRAPH_BRANCH_ID
+                          ? `${g.branchMainLabel} (main)`
+                          : `${b.title} (${b.branchId})`}
+                      </option>
+                    ))
+                  ) : (
+                    <option value={DEFAULT_GRAPH_BRANCH_ID}>{g.branchMainLabel} (main)</option>
                   )}
+                </select>
+
+                {activeBranchMeta?.forkedFromBranch &&
+                  typeof activeBranchMeta.forkedFromSeq === 'number' && (
+                    <span
+                      className="artifact-graph-fork-origin-pill"
+                      data-testid="graph-fork-origin-pill"
+                      title={g.branchForkTag(
+                        activeBranchMeta.forkedFromBranch,
+                        activeBranchMeta.forkedFromSeq,
+                      )}
+                    >
+                      {g.branchForkTag(
+                        activeBranchMeta.forkedFromBranch,
+                        activeBranchMeta.forkedFromSeq,
+                      )}
+                    </span>
+                  )}
+              </div>
+            ) : (
+              <div className="artifact-graph-branch-wrap">
+                <span className="artifact-graph-summary-pill" data-testid="graph-minimal-badge">
+                  {g.minimalSummaryBadge(visibleNodeCount, totalSteps)}
                 </span>
-              )}
+                {isHistorical && (
+                  <span className="artifact-graph-fork-origin-pill">
+                    {g.replayingBadge} · {g.stepCounter(currentStep, totalSteps)}
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="artifact-graph-toolbar-right">
+            {rejectedCount > 0 && (
+              <button
+                type="button"
+                className={`artifact-graph-tool-btn ${hideRejected ? 'is-active' : ''}`}
+                data-testid="graph-toggle-rejected-btn"
+                data-hide-rejected={hideRejected ? 'true' : 'false'}
+                onClick={() => setHideRejected((prev) => !prev)}
+              >
+                {hideRejected
+                  ? g.showRejectedLabel(rejectedCount)
+                  : g.hideRejectedLabel(rejectedCount)}
+              </button>
+            )}
+
+            {hasContent && (
+              <button
+                type="button"
+                className="artifact-graph-tool-btn"
+                data-testid="graph-direction-btn"
+                data-direction={effectiveDirection}
+                title={g.toggleDirectionTitle(nextDirectionLabel)}
+                onClick={handleToggleDirection}
+              >
+                {effectiveDirection === 'LR' ? '⇄' : '⇅'} {currentDirectionLabel}
+              </button>
+            )}
+
+            {mode === 'card' && onOpenFocus && (
+              <button
+                type="button"
+                className="artifact-graph-tool-btn artifact-graph-icon-btn"
+                data-testid="graph-expand-focus-btn"
+                title={g.expandFocusAria}
+                aria-label={g.expandFocusAria}
+                onClick={onOpenFocus}
+              >
+                ⤢
+              </button>
+            )}
           </div>
         </div>
+      )}
 
-        <div className="artifact-graph-toolbar-right">
-          {rejectedCount > 0 && (
-            <button
-              type="button"
-              className={`artifact-graph-tool-btn ${hideRejected ? 'is-active' : ''}`}
-              data-testid="graph-toggle-rejected-btn"
-              data-hide-rejected={hideRejected ? 'true' : 'false'}
-              onClick={() => setHideRejected((prev) => !prev)}
+      {/* Main Graph Viewport (Auto-Fit + Drag Pan + Smooth Zoom) */}
+      <div
+        ref={stageWrapRef}
+        className={`artifact-graph-stage-wrap ${isPanning ? 'is-panning' : ''}`}
+        data-testid="graph-stage"
+        onPointerDown={handleStagePointerDown}
+        onPointerMove={handleStagePointerMove}
+        onPointerUp={(e) => finishStagePan(e, true)}
+        onPointerCancel={(e) => finishStagePan(e, false)}
+        onDoubleClick={handleStageDoubleClick}
+      >
+        {/* Minimal floating top-corner chrome when full top toolbar is hidden */}
+        {!showFullToolbar && hasContent && (
+          <>
+            <div
+              className="artifact-graph-floating-pill artifact-graph-floating-pill--tl"
+              data-testid="graph-minimal-badge"
             >
-              {hideRejected
-                ? g.showRejectedLabel(rejectedCount)
-                : g.hideRejectedLabel(rejectedCount)}
-            </button>
-          )}
+              <span>{g.minimalSummaryBadge(visibleNodeCount, totalSteps)}</span>
+            </div>
 
-          {mode === 'focus' && layout && layout.nodes.length > 0 && (
-            <button
-              type="button"
-              className="artifact-graph-tool-btn"
-              data-testid="graph-fit-btn"
-              onClick={handleFitView}
+            <div
+              className="artifact-graph-floating-pill artifact-graph-floating-pill--tr"
+              data-testid="graph-floating-controls"
             >
-              {g.fitViewBtn}
-            </button>
-          )}
-        </div>
-      </div>
+              <button
+                type="button"
+                className="artifact-graph-float-btn"
+                data-testid="graph-direction-btn"
+                data-direction={effectiveDirection}
+                title={g.toggleDirectionTitle(nextDirectionLabel)}
+                onClick={handleToggleDirection}
+              >
+                {effectiveDirection === 'LR' ? '⇄' : '⇅'} {currentDirectionLabel}
+              </button>
+              {onOpenFocus && (
+                <button
+                  type="button"
+                  className="artifact-graph-float-btn artifact-graph-float-btn--icon"
+                  data-testid="graph-expand-focus-btn"
+                  title={g.expandFocusAria}
+                  aria-label={g.expandFocusAria}
+                  onClick={onOpenFocus}
+                >
+                  ⤢
+                </button>
+              )}
+            </div>
+          </>
+        )}
 
-      {/* Main Graph Viewport */}
-      <div ref={stageWrapRef} className="artifact-graph-stage-wrap" data-testid="graph-stage">
-        {!layout || (layout.nodes.length === 0 && layout.groups.length === 0) ? (
+        {!hasContent || !layout ? (
           <div className="artifact-graph-empty" data-testid="graph-empty-state">
             <div className="artifact-graph-empty-title">{g.emptyTitle}</div>
             <div className="artifact-graph-empty-sub">{g.emptySubtitle}</div>
           </div>
         ) : (
           <div
-            className="artifact-graph-stage-inner"
+            className={`artifact-graph-viewport-layer ${isPanning ? 'is-panning' : ''}`}
+            data-testid="graph-viewport-layer"
             style={{
-              width: layout.width * stageScale,
-              height: layout.height * stageScale,
+              width: layout.width,
+              height: layout.height,
+              transform: `translate3d(${viewport.x}px, ${viewport.y}px, 0) scale(${viewport.scale})`,
             }}
           >
-            <div
-              style={{
-                position: 'relative',
-                width: layout.width,
-                height: layout.height,
-                transform: stageScale === 1 ? undefined : `scale(${stageScale})`,
-                transformOrigin: '0 0',
-              }}
-            >
-              {/* Semantic Group Zones */}
-              {layout.groups.map((grp) => (
-                <div
-                  key={grp.id}
-                  className={`artifact-graph-group ${grp.isChanged ? 'is-step-changed' : ''}`}
-                  data-testid={`graph-group-${grp.id}`}
-                  data-group-tone={grp.tone}
-                  style={{
-                    left: grp.x,
-                    top: grp.y,
-                    width: grp.w,
-                    height: grp.h,
-                  }}
-                >
-                  <div className="artifact-graph-group-header">{grp.title}</div>
-                </div>
-              ))}
-
-              {/* Orthogonal SVG Edges */}
-              <svg
-                className="artifact-graph-svg"
-                width={layout.width}
-                height={layout.height}
-                viewBox={`0 0 ${layout.width} ${layout.height}`}
-                aria-hidden="true"
+            {/* Semantic Group Zones */}
+            {layout.groups.map((grp) => (
+              <div
+                key={grp.id}
+                className={`artifact-graph-group ${grp.isChanged ? 'is-step-changed' : ''}`}
+                data-testid={`graph-group-${grp.id}`}
+                data-group-tone={grp.tone}
+                style={{
+                  left: grp.x,
+                  top: grp.y,
+                  width: grp.w,
+                  height: grp.h,
+                }}
               >
-                <defs>
-                  <marker
-                    id={markerId}
-                    viewBox="0 0 10 10"
-                    refX="8.5"
-                    refY="5"
-                    markerWidth="6"
-                    markerHeight="6"
-                    orient="auto-start-reverse"
+                <div className="artifact-graph-group-header">{grp.title}</div>
+              </div>
+            ))}
+
+            {/* Smooth Cubic Bézier & Rounded Orthogonal SVG Edges with Capsule Labels */}
+            <svg
+              className="artifact-graph-svg"
+              width={layout.width}
+              height={layout.height}
+              viewBox={`0 0 ${layout.width} ${layout.height}`}
+              aria-hidden="true"
+            >
+              <defs>
+                <marker
+                  id={markerId}
+                  viewBox="0 0 10 10"
+                  refX="8.2"
+                  refY="5"
+                  markerWidth="6"
+                  markerHeight="6"
+                  orient="auto-start-reverse"
+                >
+                  <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="currentColor" />
+                </marker>
+              </defs>
+              {layout.edges.map((edgeLayout) => {
+                const { edge } = edgeLayout;
+                const labelText = edge.label?.trim() || g.edgeLabels[edge.kind];
+                const isCausalHighlighted = Boolean(causalChain?.highlightedEdgeIds.has(edge.id));
+                const isCausalDimmed = Boolean(causalChain && !isCausalHighlighted);
+                const showLabel =
+                  !compact || Boolean(edge.label) || edge.kind === 'refutes' || isCausalHighlighted;
+                const pillWidth = showLabel ? estimateEdgeLabelPillWidth(labelText) : 0;
+
+                return (
+                  <g
+                    key={edge.id}
+                    className={[
+                      'artifact-graph-edge-group',
+                      isCausalHighlighted ? 'is-causal-highlighted' : '',
+                      isCausalDimmed ? 'is-causal-dimmed' : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' ')}
+                    data-testid={`graph-edge-${edge.id}`}
+                    data-edge-kind={edge.kind}
+                    data-step-changed={edgeLayout.isChanged ? 'true' : 'false'}
+                    data-causal-state={
+                      isCausalHighlighted ? 'highlighted' : isCausalDimmed ? 'dimmed' : 'none'
+                    }
+                    style={{
+                      color:
+                        edge.kind === 'supports'
+                          ? 'var(--ph-success)'
+                          : edge.kind === 'refutes'
+                            ? 'var(--ph-danger)'
+                            : edge.kind === 'spawns'
+                              ? 'var(--ph-warning)'
+                              : edge.kind === 'evolves_to'
+                                ? '#a78bfa'
+                                : 'var(--ph-accent)',
+                    }}
                   >
-                    <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="currentColor" />
-                  </marker>
-                </defs>
-                {layout.edges.map((edgeLayout) => {
-                  const { edge } = edgeLayout;
-                  const labelText = edge.label?.trim() || g.edgeLabels[edge.kind];
-                  return (
-                    <g
-                      key={edge.id}
-                      data-testid={`graph-edge-${edge.id}`}
+                    <path
+                      d={edgeLayout.path}
+                      className={[
+                        'artifact-graph-edge-path',
+                        edgeLayout.isChanged ? 'is-step-changed' : '',
+                        isCausalHighlighted ? 'is-causal-highlighted' : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' ')}
                       data-edge-kind={edge.kind}
-                      data-step-changed={edgeLayout.isChanged ? 'true' : 'false'}
-                      style={{
-                        color:
-                          edge.kind === 'supports'
-                            ? 'var(--ph-success)'
-                            : edge.kind === 'refutes'
-                              ? 'var(--ph-danger)'
-                              : edge.kind === 'spawns'
-                                ? 'var(--ph-warning)'
-                                : edge.kind === 'evolves_to'
-                                  ? '#a78bfa'
-                                  : 'var(--ph-accent)',
-                      }}
-                    >
-                      <path
-                        d={edgeLayout.path}
-                        className={`artifact-graph-edge-path ${edgeLayout.isChanged ? 'is-step-changed' : ''}`}
-                        data-edge-kind={edge.kind}
-                        markerEnd={`url(#${markerId})`}
-                      />
-                      {(!compact || edge.label || edge.kind === 'refutes') && (
+                      markerEnd={`url(#${markerId})`}
+                    />
+                    {showLabel && (
+                      <g
+                        className="artifact-graph-edge-pill"
+                        data-testid={`graph-edge-label-${edge.id}`}
+                      >
+                        <rect
+                          x={edgeLayout.labelX - pillWidth / 2}
+                          y={edgeLayout.labelY - 9}
+                          width={pillWidth}
+                          height={18}
+                          rx={9}
+                          className="artifact-graph-edge-label-bg"
+                        />
                         <text
                           x={edgeLayout.labelX}
                           y={edgeLayout.labelY}
+                          dy="0.34em"
                           textAnchor="middle"
                           className="artifact-graph-edge-label"
                         >
                           {labelText}
                         </text>
-                      )}
-                    </g>
-                  );
-                })}
-              </svg>
-
-              {/* 6-State Interactive Nodes */}
-              {layout.nodes.map((nodeLayout) => {
-                const { node } = nodeLayout;
-                const isSelected = selectedNodeId === node.id;
-                const shouldPulse =
-                  !windowHidden && !isHistorical && pulseNonce > 0 && nodeLayout.isChanged;
-                return (
-                  <button
-                    key={shouldPulse ? `${node.id}-p${pulseNonce}` : node.id}
-                    type="button"
-                    className={[
-                      'artifact-graph-node',
-                      isSelected ? 'is-selected' : '',
-                      nodeLayout.isChanged && isHistorical ? 'is-step-changed' : '',
-                      shouldPulse ? 'is-live-pulsing' : '',
-                    ]
-                      .filter(Boolean)
-                      .join(' ')}
-                    data-testid={`graph-node-${node.id}`}
-                    data-node-id={node.id}
-                    data-node-status={node.status}
-                    data-step-changed={nodeLayout.isChanged ? 'true' : 'false'}
-                    style={{
-                      left: nodeLayout.x,
-                      top: nodeLayout.y,
-                      width: nodeLayout.w,
-                      height: nodeLayout.h,
-                    }}
-                    onClick={() =>
-                      setSelectedNodeId((prev) => (prev === node.id ? null : node.id))
-                    }
-                  >
-                    <div className="artifact-graph-node-head">
-                      <span
-                        className="artifact-graph-status-pill"
-                        data-status={node.status}
-                      >
-                        <span aria-hidden="true">{STATUS_ICONS[node.status]}</span>
-                        <span>{g.statusLabels[node.status]}</span>
-                      </span>
-                      <span className="artifact-graph-node-seq">#{node.updatedSeq}</span>
-                    </div>
-                    <div className="artifact-graph-node-title" title={node.title}>
-                      {node.title}
-                    </div>
-                    {node.summary && (
-                      <div className="artifact-graph-node-summary">{node.summary}</div>
+                      </g>
                     )}
-                  </button>
+                  </g>
                 );
               })}
-            </div>
+            </svg>
+
+            {/* 6-State Interactive Nodes with Left Status Stripe, FileRef Chip & Causal Highlight */}
+            {layout.nodes.map((nodeLayout) => {
+              const { node } = nodeLayout;
+              const isSelected = selectedNodeId === node.id;
+              const shouldPulse =
+                !windowHidden && !isHistorical && pulseNonce > 0 && nodeLayout.isChanged;
+              const isCausalFocus = causalChain?.focusNodeId === node.id;
+              const isCausalUpstream = causalChain?.upstreamNodeIds.has(node.id) ?? false;
+              const isCausalDownstream = causalChain?.downstreamNodeIds.has(node.id) ?? false;
+              const isCausalHighlighted = Boolean(causalChain?.highlightedNodeIds.has(node.id));
+              const isCausalDimmed = Boolean(causalChain && !isCausalHighlighted);
+              const causalState = isCausalFocus
+                ? 'focus'
+                : isCausalUpstream
+                  ? 'upstream'
+                  : isCausalDownstream
+                    ? 'downstream'
+                    : isCausalDimmed
+                      ? 'dimmed'
+                      : 'none';
+              const compactFileRef = node.fileRef ? formatCompactFileRef(node.fileRef) : '';
+              const isFileCopied = copiedNodeFileId === node.id;
+
+              return (
+                <div
+                  key={shouldPulse ? `${node.id}-p${pulseNonce}` : node.id}
+                  role="button"
+                  tabIndex={0}
+                  className={[
+                    'artifact-graph-node',
+                    isSelected ? 'is-selected' : '',
+                    nodeLayout.isChanged && isHistorical ? 'is-step-changed' : '',
+                    shouldPulse ? 'is-live-pulsing' : '',
+                    isCausalHighlighted ? 'is-causal-highlighted' : '',
+                    isCausalFocus ? 'is-causal-focus' : '',
+                    isCausalDimmed ? 'is-causal-dimmed' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
+                  data-testid={`graph-node-${node.id}`}
+                  data-node-id={node.id}
+                  data-node-status={node.status}
+                  data-step-changed={nodeLayout.isChanged ? 'true' : 'false'}
+                  data-causal-state={causalState}
+                  style={{
+                    left: nodeLayout.x,
+                    top: nodeLayout.y,
+                    width: nodeLayout.w,
+                    height: nodeLayout.h,
+                  }}
+                  onMouseEnter={() => setHoveredNodeId(node.id)}
+                  onMouseLeave={() =>
+                    setHoveredNodeId((prev) => (prev === node.id ? null : prev))
+                  }
+                  onClick={() =>
+                    setSelectedNodeId((prev) => (prev === node.id ? null : node.id))
+                  }
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setSelectedNodeId((prev) => (prev === node.id ? null : node.id));
+                    }
+                  }}
+                >
+                  <div className="artifact-graph-node-head">
+                    <span className="artifact-graph-status-pill" data-status={node.status}>
+                      <span aria-hidden="true">{STATUS_ICONS[node.status]}</span>
+                      <span>{g.statusLabels[node.status]}</span>
+                    </span>
+                    <span className="artifact-graph-node-seq">#{node.updatedSeq}</span>
+                  </div>
+                  <div className="artifact-graph-node-title" title={node.title}>
+                    {node.title}
+                  </div>
+                  {node.summary && (
+                    <div className="artifact-graph-node-summary">{node.summary}</div>
+                  )}
+                  {node.fileRef && (
+                    <div className="artifact-graph-node-footer">
+                      <button
+                        type="button"
+                        className={`artifact-graph-file-chip ${isFileCopied ? 'is-copied' : ''}`}
+                        data-testid={`graph-node-fileref-${node.id}`}
+                        data-copied={isFileCopied ? 'true' : 'false'}
+                        title={g.copyFileRefTitle(node.fileRef)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void handleCopyNodeFileRef(node.id, node.fileRef!);
+                        }}
+                      >
+                        <span className="artifact-graph-file-chip-icon" aria-hidden="true">
+                          {isFileCopied ? '✓' : '⌘'}
+                        </span>
+                        <span className="artifact-graph-file-chip-text">
+                          {isFileCopied ? g.nodeCopiedRefBtn : compactFileRef}
+                        </span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Compact Floating Zoom Controls (Fit / 100% / + / -) */}
+        {hasContent && (
+          <div className="artifact-graph-zoom-controls" data-testid="graph-zoom-controls">
+            <button
+              type="button"
+              className="artifact-graph-zoom-btn"
+              data-testid="graph-zoom-out-btn"
+              aria-label={g.zoomOutAria}
+              title={g.zoomOutAria}
+              disabled={viewport.scale <= GRAPH_MIN_ZOOM + 0.005}
+              onClick={() => applyManualZoom(viewport.scale / ZOOM_STEP_FACTOR)}
+            >
+              −
+            </button>
+            <button
+              type="button"
+              className={`artifact-graph-zoom-btn artifact-graph-zoom-btn--pct ${isScale100 ? 'is-active' : ''}`}
+              data-testid="graph-zoom-100-btn"
+              aria-label={g.zoomResetAria}
+              title={g.zoomResetAria}
+              onClick={handleZoom100}
+            >
+              100%
+            </button>
+            <button
+              type="button"
+              className="artifact-graph-zoom-btn"
+              data-testid="graph-zoom-in-btn"
+              aria-label={g.zoomInAria}
+              title={g.zoomInAria}
+              disabled={viewport.scale >= GRAPH_MAX_ZOOM - 0.005}
+              onClick={() => applyManualZoom(viewport.scale * ZOOM_STEP_FACTOR)}
+            >
+              +
+            </button>
+            <span className="artifact-graph-zoom-divider" aria-hidden="true" />
+            <button
+              type="button"
+              className={`artifact-graph-zoom-btn artifact-graph-zoom-btn--fit ${autoFit ? 'is-active' : ''}`}
+              data-testid="graph-fit-btn"
+              data-auto-fit={autoFit ? 'true' : 'false'}
+              title={g.fitViewBtn}
+              onClick={handleFitView}
+            >
+              {g.fitViewShort}
+            </button>
           </div>
         )}
 
@@ -630,21 +1104,66 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
         )}
       </div>
 
-      {/* Bottom Time-Travel Replay Bar */}
-      <div className="artifact-graph-replay-bar" data-testid="graph-replay-bar">
-        <div className="artifact-graph-replay-controls">
+      {/* Bottom Time-Travel Replay Bar: ultra-slim collapsed bar in card mode, expandable on click */}
+      {!isReplayExpanded ? (
+        <div
+          className="artifact-graph-replay-collapsed"
+          data-testid="graph-replay-collapsed"
+          title={stepCaption || undefined}
+        >
+          <div
+            className="artifact-graph-slim-progress"
+            role="presentation"
+            onClick={() => setReplayExpanded(true)}
+          >
+            <div
+              className="artifact-graph-slim-progress-fill"
+              style={{ width: `${progressPercent}%` }}
+            />
+          </div>
+
+          <span className="artifact-graph-slim-step" data-testid="graph-replay-counter">
+            {currentStep}/{totalSteps}
+          </span>
+
+          {isHistorical && (
+            <button
+              type="button"
+              className="artifact-graph-historical-btn artifact-graph-historical-btn--compact"
+              data-testid="graph-replay-historical-btn"
+              onClick={() => {
+                setIsPlaying(false);
+                setReplaySeq(null);
+              }}
+            >
+              {g.jumpToLatestBtn}
+            </button>
+          )}
+
           <button
             type="button"
-            className={`artifact-graph-replay-btn ${isPlaying ? 'is-playing' : ''}`}
-            data-testid="graph-replay-play-btn"
-            aria-label={isPlaying ? g.replayPauseAria : g.replayPlayAria}
-            disabled={totalSteps <= 1}
-            onClick={handleTogglePlay}
+            className="artifact-graph-replay-toggle-btn"
+            data-testid="graph-replay-toggle-btn"
+            data-expanded="false"
+            onClick={() => setReplayExpanded(true)}
           >
-            {isPlaying ? '❚❚' : '▶'}
+            ▶ {g.replayExpandBtn}
           </button>
+        </div>
+      ) : (
+        <div className="artifact-graph-replay-bar" data-testid="graph-replay-bar" data-expanded="true">
+          <div className="artifact-graph-replay-controls">
+            <button
+              type="button"
+              className={`artifact-graph-replay-btn ${isPlaying ? 'is-playing' : ''}`}
+              data-testid="graph-replay-play-btn"
+              aria-label={isPlaying ? g.replayPauseAria : g.replayPlayAria}
+              disabled={totalSteps <= 1}
+              onClick={handleTogglePlay}
+            >
+              {isPlaying ? '❚❚' : '▶'}
+            </button>
 
-          {mode === 'focus' && (
             <button
               type="button"
               className="artifact-graph-replay-btn"
@@ -656,91 +1175,103 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
             >
               {playbackSpeed}×
             </button>
-          )}
 
-          <button
-            type="button"
-            className="artifact-graph-replay-btn"
-            data-testid="graph-replay-prev-btn"
-            aria-label={g.replayPrevAria}
-            disabled={totalSteps <= 1 || currentStep <= 1}
-            onClick={handleStepPrev}
-          >
-            ◀
-          </button>
-
-          <input
-            type="range"
-            className="artifact-graph-replay-slider"
-            data-testid="graph-replay-slider"
-            aria-label={g.replaySliderAria}
-            min={totalSteps > 0 ? 1 : 0}
-            max={Math.max(1, totalSteps)}
-            step={1}
-            value={currentStep}
-            disabled={totalSteps <= 1}
-            onChange={(e) => handleSliderChange(Number(e.target.value))}
-          />
-
-          <button
-            type="button"
-            className="artifact-graph-replay-btn"
-            data-testid="graph-replay-next-btn"
-            aria-label={g.replayNextAria}
-            disabled={totalSteps <= 1 || currentStep >= totalSteps}
-            onClick={handleStepNext}
-          >
-            ▶
-          </button>
-
-          <span className="artifact-graph-replay-counter" data-testid="graph-replay-counter">
-            {g.stepCounter(currentStep, totalSteps)}
-          </span>
-
-          {isHistorical && (
             <button
               type="button"
-              className="artifact-graph-historical-btn"
-              data-testid="graph-replay-historical-btn"
-              onClick={() => {
-                setIsPlaying(false);
-                setReplaySeq(null);
-              }}
+              className="artifact-graph-replay-btn"
+              data-testid="graph-replay-prev-btn"
+              aria-label={g.replayPrevAria}
+              disabled={totalSteps <= 1 || currentStep <= 1}
+              onClick={handleStepPrev}
             >
-              {g.replayingBadge} · {g.jumpToLatestBtn}
+              ◀
             </button>
-          )}
 
-          {onRequestFork && (
+            <input
+              type="range"
+              className="artifact-graph-replay-slider"
+              data-testid="graph-replay-slider"
+              aria-label={g.replaySliderAria}
+              min={totalSteps > 0 ? 1 : 0}
+              max={Math.max(1, totalSteps)}
+              step={1}
+              value={currentStep}
+              disabled={totalSteps <= 1}
+              onChange={(e) => handleSliderChange(Number(e.target.value))}
+            />
+
             <button
               type="button"
-              className="artifact-graph-fork-btn"
-              data-testid="graph-fork-btn"
-              disabled={totalSteps === 0}
-              onClick={() => triggerFork(null)}
+              className="artifact-graph-replay-btn"
+              data-testid="graph-replay-next-btn"
+              aria-label={g.replayNextAria}
+              disabled={totalSteps <= 1 || currentStep >= totalSteps}
+              onClick={handleStepNext}
             >
-              ⑂ {compact ? g.forkFromStepShortBtn : g.forkFromStepBtn(currentStep)}
+              ▶
             </button>
-          )}
-        </div>
 
-        {(stepCaption || (layout && layout.rejectedHiddenCount > 0)) && (
-          <div className="artifact-graph-replay-caption-row">
-            <span
-              className="artifact-graph-replay-caption"
-              data-testid="graph-replay-caption"
-              title={stepCaption}
-            >
-              {stepCaption}
+            <span className="artifact-graph-replay-counter" data-testid="graph-replay-counter">
+              {g.stepCounter(currentStep, totalSteps)}
             </span>
-            {layout && layout.rejectedHiddenCount > 0 && (
-              <span className="artifact-graph-node-seq">
-                {g.rejectedHiddenSummary(layout.rejectedHiddenCount)}
-              </span>
+
+            {isHistorical && (
+              <button
+                type="button"
+                className="artifact-graph-historical-btn"
+                data-testid="graph-replay-historical-btn"
+                onClick={() => {
+                  setIsPlaying(false);
+                  setReplaySeq(null);
+                }}
+              >
+                {g.replayingBadge} · {g.jumpToLatestBtn}
+              </button>
+            )}
+
+            {onRequestFork && (
+              <button
+                type="button"
+                className="artifact-graph-fork-btn"
+                data-testid="graph-fork-btn"
+                disabled={totalSteps === 0}
+                onClick={() => triggerFork(null)}
+              >
+                ⑂ {compact ? g.forkFromStepShortBtn : g.forkFromStepBtn(currentStep)}
+              </button>
+            )}
+
+            {mode === 'card' && (
+              <button
+                type="button"
+                className="artifact-graph-replay-toggle-btn"
+                data-testid="graph-replay-toggle-btn"
+                data-expanded="true"
+                onClick={() => setReplayExpanded(false)}
+              >
+                {g.replayCollapseBtn}
+              </button>
             )}
           </div>
-        )}
-      </div>
+
+          {(stepCaption || (layout && layout.rejectedHiddenCount > 0)) && (
+            <div className="artifact-graph-replay-caption-row">
+              <span
+                className="artifact-graph-replay-caption"
+                data-testid="graph-replay-caption"
+                title={stepCaption}
+              >
+                {stepCaption}
+              </span>
+              {layout && layout.rejectedHiddenCount > 0 && (
+                <span className="artifact-graph-node-seq">
+                  {g.rejectedHiddenSummary(layout.rejectedHiddenCount)}
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 };
