@@ -15,11 +15,13 @@ import type { DetectedAcpAgent } from '../theme/agentConfig';
 import { defaultToAcpPermissionMode } from '../theme/desktopConfig';
 import { AcpPermissionModeSegmented } from './AcpPermissionModeSegmented';
 import '../styles/acp-session-card.css';
+import '../styles/acp-auto-deliver.css';
 
 export interface AddAcpSessionSectionProps {
   agents: readonly DetectedAcpAgent[];
   defaultCwd: string;
   defaultPermissionMode?: DefaultAcpPermissionMode;
+  defaultAutoDeliverArtifacts?: boolean;
   recentCwds?: readonly string[];
   creating?: boolean;
   onCreateSessionCard: (input: CreateAcpSessionCardInput) => Promise<unknown>;
@@ -32,6 +34,7 @@ export const AddAcpSessionSection: React.FC<AddAcpSessionSectionProps> = ({
   agents,
   defaultCwd,
   defaultPermissionMode = 'ask',
+  defaultAutoDeliverArtifacts = false,
   recentCwds = [],
   creating = false,
   onCreateSessionCard,
@@ -47,6 +50,10 @@ export const AddAcpSessionSection: React.FC<AddAcpSessionSectionProps> = ({
   const [cwdDirty, setCwdDirty] = useState(false);
   const [permissionMode, setPermissionMode] = useState<AcpPermissionMode>(resolvedDefaultPerm);
   const [permissionDirty, setPermissionDirty] = useState(false);
+  const [autoDeliverArtifacts, setAutoDeliverArtifacts] = useState<boolean>(
+    Boolean(defaultAutoDeliverArtifacts),
+  );
+  const [autoDeliverDirty, setAutoDeliverDirty] = useState(false);
   const [title, setTitle] = useState<string>('');
   const [recentOpen, setRecentOpen] = useState(false);
   const [pickingDir, setPickingDir] = useState(false);
@@ -63,6 +70,12 @@ export const AddAcpSessionSection: React.FC<AddAcpSessionSectionProps> = ({
       setPermissionMode(resolvedDefaultPerm);
     }
   }, [permissionDirty, resolvedDefaultPerm]);
+
+  useEffect(() => {
+    if (!autoDeliverDirty) {
+      setAutoDeliverArtifacts(Boolean(defaultAutoDeliverArtifacts));
+    }
+  }, [autoDeliverDirty, defaultAutoDeliverArtifacts]);
 
   useEffect(() => {
     if (!recentOpen) return;
@@ -99,11 +112,14 @@ export const AddAcpSessionSection: React.FC<AddAcpSessionSectionProps> = ({
       cwd: cleanCwd,
       title: title.trim() || undefined,
       permissionMode,
+      autoDeliverArtifacts,
     });
     if (created) {
       setTitle('');
       setPermissionDirty(false);
       setPermissionMode(resolvedDefaultPerm);
+      setAutoDeliverDirty(false);
+      setAutoDeliverArtifacts(Boolean(defaultAutoDeliverArtifacts));
       onCreated?.();
     }
   };
@@ -240,6 +256,29 @@ export const AddAcpSessionSection: React.FC<AddAcpSessionSectionProps> = ({
             setPermissionDirty(true);
           }}
         />
+      </div>
+
+      <div className="add-card-acp-auto-deliver-row" data-testid="add-acp-auto-deliver-row">
+        <span className="add-card-acp-perm-label">{s.autoDeliverFormLabel}</span>
+        <button
+          type="button"
+          className={`acp-auto-deliver-toggle ${autoDeliverArtifacts ? 'is-active' : ''}`}
+          data-testid="add-acp-auto-deliver-toggle"
+          data-active={autoDeliverArtifacts ? 'true' : 'false'}
+          aria-pressed={autoDeliverArtifacts}
+          aria-label={s.autoDeliverAria}
+          title={autoDeliverArtifacts ? s.autoDeliverOnTitle : s.autoDeliverOffTitle}
+          onClick={() => {
+            setAutoDeliverArtifacts((prev) => !prev);
+            setAutoDeliverDirty(true);
+          }}
+        >
+          <span>{s.autoDeliverFullLabel}</span>
+          <span className="add-card-acp-auto-deliver-state">
+            · {autoDeliverArtifacts ? s.autoDeliverOnBadge : s.autoDeliverOffBadge}
+          </span>
+          <span className="acp-auto-deliver-dot" aria-hidden="true" />
+        </button>
       </div>
 
       <div className="add-card-acp-fields">

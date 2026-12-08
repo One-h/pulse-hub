@@ -245,6 +245,12 @@ pub enum AcpEvent {
             skip_serializing_if = "Option::is_none"
         )]
         prompt_capabilities: Option<AcpPromptCapabilities>,
+        #[serde(
+            default,
+            rename = "autoDeliverArtifacts",
+            skip_serializing_if = "Option::is_none"
+        )]
+        auto_deliver_artifacts: Option<bool>,
     },
     StatusChanged {
         status: AcpSessionStatus,
@@ -279,6 +285,7 @@ pub struct AcpSessionSpec {
     pub system_prompt: Option<String>,
     pub interactive_permissions: bool,
     pub permission_mode: AcpPermissionMode,
+    pub auto_deliver_artifacts: bool,
     pub model_id: Option<String>,
     pub available_models: Vec<AcpModelOption>,
     pub model_switch_supported: Option<bool>,
@@ -304,6 +311,7 @@ impl Default for AcpSessionSpec {
             system_prompt: None,
             interactive_permissions: true,
             permission_mode: AcpPermissionMode::Ask,
+            auto_deliver_artifacts: false,
             model_id: None,
             available_models: Vec::new(),
             model_switch_supported: None,
@@ -343,6 +351,8 @@ pub struct AcpSessionStatusInfo {
     pub thought_level_switch_supported: Option<bool>,
     #[serde(default)]
     pub permission_mode: AcpPermissionMode,
+    #[serde(default)]
+    pub auto_deliver_artifacts: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remote_session_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -446,6 +456,7 @@ pub struct AcpSpawnParams {
     pub initial_prompt: Option<String>,
     pub system_prompt: Option<String>,
     pub permission_mode: Option<AcpPermissionMode>,
+    pub auto_deliver_artifacts: Option<bool>,
     pub model: Option<String>,
     pub parent_session_id: Option<String>,
     pub parent_label: Option<String>,
@@ -572,6 +583,7 @@ pub struct AcpDrawerEnsureParams {
     pub permission_mode: Option<AcpPermissionMode>,
     pub model_id: Option<String>,
     pub system_prompt: Option<String>,
+    pub auto_deliver_artifacts: Option<bool>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -584,4 +596,5 @@ pub struct AcpSessionConfigPatch {
     pub system_prompt: Option<String>,
     pub clear_system_prompt: bool,
     pub pinned: Option<bool>,
+    pub auto_deliver_artifacts: Option<bool>,
 }

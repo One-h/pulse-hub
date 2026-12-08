@@ -29,11 +29,72 @@ pub fn build_default_acp_context_prompt(
         .unwrap_or_else(|| cid.clone());
     let sid = clean_single_line_coord(session_id, "acp-session");
     format!(
-        "[Pulse Hub Context]\ncanvasId: {cid} | activeCanvasId: {aid} | sessionId: {sid}\nMCP tools: acp_list, acp_read, acp_spawn, acp_send, acp_archive, acp_delete, canvas_context, canvas_deliver, canvas_graph_patch, canvas_graph_read, ui_ask. For complex debugging, design exploration, or long dev chains, create a kind:\"graph\" card and append steps incrementally via canvas_graph_patch."
+        "[Pulse Hub Context]\ncanvasId: {cid} | activeCanvasId: {aid} | sessionId: {sid}\nMCP tools: acp_list, acp_read, acp_spawn, acp_send, acp_archive, acp_delete, canvas_context, canvas_deliver, canvas_graph_patch, canvas_graph_read, ui_ask."
     )
 }
 
-/// Merge the <= 3-line platform default context prefix, optional persisted `systemPrompt`,
+/// Concise, actionable canvas process-graph and deliverable-card guideline injected when
+/// `autoDeliverArtifacts == true`.
+pub fn build_auto_deliver_artifacts_guidance(session_id: &str) -> String {
+    let sid = clean_single_line_coord(session_id, "acp-session");
+    format!(
+        "Auto-Deliver Canvas Artifacts: ENABLED (sourceSessionId: \"{sid}\")\n\
+         - Anti-noise boundary: Reply directly in text for simple Q&A, quick lookups, or trivial single-line edits; do NOT create canvas cards unnecessarily.\n\
+         - Process graph (Living Graph): For multi-step development, bug investigation, design exploration, or long task chains, start by calling `canvas_deliver(kind: \"graph\", sourceSessionId: \"{sid}\", ...)` and incrementally append nodes, status transitions, and milestones via `canvas_graph_patch` across key phases (investigation/scoping -> design/changes -> testing/verification -> delivery).\n\
+         - Deliverable cards: When producing a PR, technical plan/analysis report, or interactive HTML/rich visualization, call `canvas_deliver(kind: \"pr\" | \"markdown\" | \"html\" | \"rich\", sourceSessionId: \"{sid}\", ...)` to deliver it adjacent to this session with lineage links."
+    )
+}
+
+/// Short notice injected once when `autoDeliverArtifacts` is switched OFF mid-session so the
+/// agent stops auto-creating canvas cards from earlier turn momentum.
+pub const AUTO_DELIVER_ARTIFACTS_DISABLED_NOTICE: &str =
+    "Auto-Deliver Canvas Artifacts: DISABLED — Stop auto-creating process graph or deliverable cards unless the user explicitly asks for one.";
+
+/// Build the `[Pulse Hub Context]` block, optionally including the auto-deliver canvas artifact
+/// guidelines when `auto_deliver_artifacts == true`.
+pub fn build_acp_context_prompt_with_options(
+    canvas_id: &str,
+    active_canvas_id: Option<&str>,
+    session_id: &str,
+    auto_deliver_artifacts: bool,
+) -> String {
+    let base = build_default_acp_context_prompt(canvas_id, active_canvas_id, session_id);
+    if auto_deliver_artifacts {
+        format!(
+            "{base}\n{}",
+            build_auto_deliver_artifacts_guidance(session_id)
+        )
+    } else {
+        base
+    }
+}
+
+/// Build a `[Pulse Hub Context]` delta block for mid-session hot toggling of
+/// `autoDeliverArtifacts` (either enabling guidelines or emitting the concise deactivation notice).
+pub fn build_acp_auto_deliver_delta_prompt(
+    canvas_id: &str,
+    active_canvas_id: Option<&str>,
+    session_id: &str,
+    enabled: bool,
+) -> String {
+    let cid = clean_single_line_coord(canvas_id, DEFAULT_CANVAS_ID);
+    let aid = active_canvas_id
+        .map(|s| clean_single_line_coord(s, &cid))
+        .unwrap_or_else(|| cid.clone());
+    let sid = clean_single_line_coord(session_id, "acp-session");
+    if enabled {
+        format!(
+            "[Pulse Hub Context]\ncanvasId: {cid} | activeCanvasId: {aid} | sessionId: {sid}\n{}",
+            build_auto_deliver_artifacts_guidance(&sid)
+        )
+    } else {
+        format!(
+            "[Pulse Hub Context]\ncanvasId: {cid} | activeCanvasId: {aid} | sessionId: {sid}\n{AUTO_DELIVER_ARTIFACTS_DISABLED_NOTICE}"
+        )
+    }
+}
+
+/// Merge the platform default context prefix, optional persisted `systemPrompt`,
 /// optional restored timeline context, and the current user prompt for wire delivery.
 pub fn build_acp_initial_wire_prompt(
     canvas_id: &str,
@@ -43,11 +104,34 @@ pub fn build_acp_initial_wire_prompt(
     prior_timeline: Option<&[AcpTimelineItem]>,
     user_prompt: &str,
 ) -> String {
-    let clean_user = user_prompt.trim();
-    let mut sections = vec![build_default_acp_context_prompt(
+    build_acp_initial_wire_prompt_with_options(
         canvas_id,
         active_canvas_id,
         session_id,
+        system_prompt,
+        prior_timeline,
+        user_prompt,
+        false,
+    )
+}
+
+/// Merge platform context (optionally including auto-deliver canvas artifact guidelines),
+/// optional persisted `systemPrompt`, optional restored timeline context, and the user prompt.
+pub fn build_acp_initial_wire_prompt_with_options(
+    canvas_id: &str,
+    active_canvas_id: Option<&str>,
+    session_id: &str,
+    system_prompt: Option<&str>,
+    prior_timeline: Option<&[AcpTimelineItem]>,
+    user_prompt: &str,
+    auto_deliver_artifacts: bool,
+) -> String {
+    let clean_user = user_prompt.trim();
+    let mut sections = vec![build_acp_context_prompt_with_options(
+        canvas_id,
+        active_canvas_id,
+        session_id,
+        auto_deliver_artifacts,
     )];
     if let Some(sp) = system_prompt.map(str::trim).filter(|s| !s.is_empty()) {
         sections.push(format!("[System Prompt]\n{sp}"));

@@ -323,6 +323,7 @@ export function useAcpEventStream({
         activeCanvasName: activeCanvasNameRef.current,
         sessionId,
         systemPrompt: rec?.systemPrompt ?? null,
+        autoDeliverArtifacts: Boolean(rec?.autoDeliverArtifacts),
       });
     },
     [activeCanvasIdRef, activeCanvasNameRef, findSessionRecord, runtimeRef],
@@ -376,6 +377,9 @@ export function useAcpEventStream({
         }
         if (payload.promptCapabilities !== undefined) {
           metaPatch.promptCapabilities = payload.promptCapabilities;
+        }
+        if (payload.autoDeliverArtifacts !== undefined) {
+          metaPatch.autoDeliverArtifacts = payload.autoDeliverArtifacts;
         }
         syncRecordState(sid, metaPatch);
         return;

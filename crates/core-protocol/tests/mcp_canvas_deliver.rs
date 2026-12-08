@@ -57,6 +57,7 @@ fn make_acp_card(
         available_thought_levels: vec![],
         thought_level_switch_supported: false,
         permission_mode: AcpPermissionMode::Ask,
+        auto_deliver_artifacts: false,
         prompt_capabilities: None,
         timeline: vec![],
         total_timeline_count: None,

@@ -54,6 +54,7 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
     setSessionModel,
     setSessionThoughtLevel,
     setSessionPermissionMode,
+    setSessionAutoDeliverArtifacts,
     runQueuedPrompt,
   } = acpSessions;
 
@@ -183,6 +184,12 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
     },
     [setSessionPermissionMode],
   );
+  const handleToggleAcpAutoDeliverArtifacts = useCallback(
+    (sid: string, enabled: boolean) => {
+      void setSessionAutoDeliverArtifacts(sid, enabled);
+    },
+    [setSessionAutoDeliverArtifacts],
+  );
   const handleRunAcpQueuedPrompt = useCallback(
     (sid: string, idx: number) => {
       void runQueuedPrompt(sid, idx);
@@ -260,6 +267,7 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
         onChangeAcpModel={handleChangeAcpModel}
         onChangeAcpThoughtLevel={handleChangeAcpThoughtLevel}
         onChangeAcpPermissionMode={handleChangeAcpPermissionMode}
+        onToggleAcpAutoDeliverArtifacts={handleToggleAcpAutoDeliverArtifacts}
         onRunAcpQueuedPrompt={handleRunAcpQueuedPrompt}
         onRemoveAcpQueuedPrompt={acpSessions.removeQueuedPrompt}
         onRequestUnhide={desktop.markWindowVisibleFromFrontend}
@@ -303,6 +311,7 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
         agents={agent.agents}
         defaultAcpCwd={acpSessions.defaultCwd}
         defaultAcpPermissionMode={desktop.desktopSettings.defaultAcpPermissionMode}
+        defaultAcpAutoDeliverArtifacts={desktop.desktopSettings.autoDeliverCanvasArtifacts}
         recentAcpCwds={acpSessions.recentCwds}
         archivedAcpSessions={acpSessions.archivedSessions}
         creatingAcpSession={acpSessions.creatingSession}

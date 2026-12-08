@@ -19,6 +19,7 @@ pub struct AcpLiveSessionMeta {
     pub engine: String,
     pub model: Option<String>,
     pub permission_mode: AcpPermissionMode,
+    pub auto_deliver_artifacts: bool,
     pub cwd: String,
     pub remote_session_id: Option<String>,
     pub status: AcpSessionStatus,
@@ -93,6 +94,7 @@ impl AcpLiveStore {
                     existing.visible = meta.visible;
                     existing.is_drawer = meta.is_drawer;
                     existing.permission_mode = meta.permission_mode;
+                    existing.auto_deliver_artifacts = meta.auto_deliver_artifacts;
                     if meta.remote_session_id.is_some() {
                         existing.remote_session_id = meta.remote_session_id;
                     }
@@ -160,6 +162,25 @@ impl AcpLiveStore {
         let _ =
             self.store
                 .update_acp_session_permission_mode(session_id, permission_mode, updated_at);
+    }
+
+    pub fn set_auto_deliver_artifacts(
+        &self,
+        session_id: &str,
+        auto_deliver_artifacts: bool,
+        updated_at: i64,
+    ) {
+        if let Ok(mut guard) = self.inner.write() {
+            if let Some(meta) = guard.sessions.get_mut(session_id) {
+                meta.auto_deliver_artifacts = auto_deliver_artifacts;
+                meta.updated_at = meta.updated_at.max(updated_at);
+            }
+        }
+        let _ = self.store.update_acp_session_auto_deliver_artifacts(
+            session_id,
+            auto_deliver_artifacts,
+            updated_at,
+        );
     }
 
     pub fn set_archived_state(
@@ -952,6 +973,7 @@ mod tests {
                 available_thought_levels: vec![],
                 thought_level_switch_supported: false,
                 permission_mode: AcpPermissionMode::Ask,
+                auto_deliver_artifacts: false,
                 prompt_capabilities: None,
                 timeline: vec![],
                 total_timeline_count: None,
@@ -971,6 +993,7 @@ mod tests {
             engine: "codex".into(),
             model: None,
             permission_mode: AcpPermissionMode::Ask,
+            auto_deliver_artifacts: false,
             cwd: "/tmp/repo".into(),
             remote_session_id: None,
             status: AcpSessionStatus::Running,

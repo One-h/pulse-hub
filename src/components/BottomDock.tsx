@@ -115,6 +115,7 @@ interface BottomDockProps {
   agents?: DetectedAcpAgent[];
   defaultAcpCwd?: string;
   defaultAcpPermissionMode?: DefaultAcpPermissionMode;
+  defaultAcpAutoDeliverArtifacts?: boolean;
   recentAcpCwds?: readonly string[];
   archivedAcpSessions?: readonly AcpSessionCardRecord[];
   creatingAcpSession?: boolean;
@@ -153,6 +154,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
   agents = [],
   defaultAcpCwd = '~/workspace/pulse-hub',
   defaultAcpPermissionMode = 'ask',
+  defaultAcpAutoDeliverArtifacts = false,
   recentAcpCwds = [],
   archivedAcpSessions = [],
   creatingAcpSession = false,
@@ -433,6 +435,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                 agents={agents}
                 defaultCwd={defaultAcpCwd}
                 defaultPermissionMode={defaultAcpPermissionMode}
+                defaultAutoDeliverArtifacts={defaultAcpAutoDeliverArtifacts}
                 recentCwds={recentAcpCwds}
                 creating={creatingAcpSession}
                 onCreateSessionCard={onCreateAcpSessionCard}

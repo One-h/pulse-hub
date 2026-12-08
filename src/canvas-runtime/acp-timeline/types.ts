@@ -170,6 +170,7 @@ export type AcpStreamEventPayload = {
       permissionMode?: AcpPermissionMode;
       modeId?: string;
       promptCapabilities?: AcpPromptCapabilities | null;
+      autoDeliverArtifacts?: boolean;
     }
   | { kind: 'statusChanged'; status: AcpSessionStatus; message?: string | null }
   | { kind: 'error'; message: string }

@@ -203,6 +203,7 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
     activeCanvasId: desktop.activeCanvasId,
     activeCanvasName: activeCanvasDisplayName,
     defaultPermissionMode: desktop.desktopSettings.defaultAcpPermissionMode,
+    defaultAutoDeliverArtifacts: desktop.desktopSettings.autoDeliverCanvasArtifacts,
     defaultEngine: agent.agentPref.selectedId,
     bundles: canvas.bundles,
     agents: agent.agents,

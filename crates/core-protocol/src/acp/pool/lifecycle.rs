@@ -317,6 +317,7 @@ impl AcpSessionPool {
                 permission_mode: Some(perm_mode),
                 mode_id: active_mode_id,
                 prompt_capabilities: Some(prompt_caps),
+                auto_deliver_artifacts: Some(session.current_auto_deliver_artifacts()),
             },
         );
 
@@ -484,8 +485,17 @@ impl AcpSessionPool {
                         thought_level_switch_supported,
                         permission_mode,
                         prompt_capabilities,
+                        auto_deliver_artifacts,
                         ..
                     } => {
+                        if let Some(flag) = auto_deliver_artifacts {
+                            fwd_session.set_auto_deliver_artifacts(*flag);
+                            fwd_bus.acp_state().set_auto_deliver_artifacts(
+                                &fwd_session.session_id,
+                                *flag,
+                                now_ms,
+                            );
+                        }
                         if let Some(pc) = prompt_capabilities {
                             if let Ok(mut g) = fwd_session.prompt_capabilities.lock() {
                                 *g = Some(pc.clone());
@@ -874,6 +884,9 @@ impl AcpSessionPool {
                 .default_acp_permission_mode
                 .to_acp_permission_mode()
         });
+        let auto_deliver_artifacts = params
+            .auto_deliver_artifacts
+            .unwrap_or(settings.auto_deliver_canvas_artifacts);
         let record = widget_pkg::AcpSessionCardRecord {
             session_id: session_id.clone(),
             canvas_id: params.canvas_id.clone(),
@@ -903,6 +916,7 @@ impl AcpSessionPool {
             available_thought_levels: Vec::new(),
             thought_level_switch_supported: false,
             permission_mode: perm_mode,
+            auto_deliver_artifacts,
             prompt_capabilities: None,
             timeline: Vec::new(),
             total_timeline_count: Some(0),
@@ -931,6 +945,7 @@ impl AcpSessionPool {
             system_prompt,
             interactive_permissions: interactive,
             permission_mode: perm_mode,
+            auto_deliver_artifacts,
             model_id: params.model.clone(),
             available_models: Vec::new(),
             model_switch_supported: None,
@@ -1124,6 +1139,9 @@ impl AcpSessionPool {
                         .default_acp_permission_mode
                         .to_acp_permission_mode()
                 });
+                let auto_deliver_artifacts = params
+                    .auto_deliver_artifacts
+                    .unwrap_or(settings.auto_deliver_canvas_artifacts);
                 let model_id = params
                     .model_id
                     .as_deref()
@@ -1153,6 +1171,7 @@ impl AcpSessionPool {
                     cwd: raw_cwd,
                     system_prompt,
                     permission_mode: perm,
+                    auto_deliver_artifacts,
                     prompt_capabilities: None,
                     remote_session_id: None,
                     status: AcpSessionStatus::Idle,

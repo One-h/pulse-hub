@@ -1,5 +1,6 @@
 use super::super::prompts::{
-    build_acp_initial_wire_prompt, build_default_acp_context_prompt, build_restored_context_prompt,
+    build_acp_auto_deliver_delta_prompt, build_acp_context_prompt_with_options,
+    build_acp_initial_wire_prompt_with_options, build_restored_context_prompt,
 };
 use super::super::types::{
     timeline_entry_to_snapshot_record, AcpCancelOutcome, AcpError, AcpEvent, AcpQueuedPromptItem,
@@ -525,6 +526,7 @@ impl AcpSessionPool {
                     let _ = handle.client.shutdown_ref().await;
                 }
                 session.set_last_sent_canvas_id(None);
+                session.set_last_sent_auto_deliver_artifacts(None);
                 let now = EventBus::now_ms();
                 self.bus.acp_state().set_connected(
                     &session.session_id,
@@ -592,6 +594,14 @@ impl AcpSessionPool {
             .is_some_and(|prev| prev != tracking_canvas);
         session.set_last_sent_canvas_id(Some(tracking_canvas.to_string()));
 
+        let auto_deliver_artifacts = session.current_auto_deliver_artifacts();
+        let prev_sent_auto_deliver = session.snapshot_last_sent_auto_deliver_artifacts();
+        let auto_deliver_changed_live = match prev_sent_auto_deliver {
+            Some(prev) => prev != auto_deliver_artifacts,
+            None => auto_deliver_artifacts,
+        };
+        session.set_last_sent_auto_deliver_artifacts(Some(auto_deliver_artifacts));
+
         let clean_curr = strip_injected_acp_prompt_context(text);
         let prior_opt = if inject_resumed_history {
             let mut prior = session.timeline_snapshot();
@@ -614,31 +624,55 @@ impl AcpSessionPool {
                 Some(prior) => build_restored_context_prompt(&prior, text),
                 None => text.to_string(),
             };
-            if inject_prompt_context || canvas_changed_live {
-                let ctx_prefix = build_default_acp_context_prompt(
-                    &canvas_id,
-                    active_canvas_id.as_deref(),
-                    &session.session_id,
-                );
+            if inject_prompt_context || canvas_changed_live || auto_deliver_changed_live {
+                let ctx_prefix = if !inject_prompt_context && auto_deliver_changed_live {
+                    build_acp_auto_deliver_delta_prompt(
+                        &canvas_id,
+                        active_canvas_id.as_deref(),
+                        &session.session_id,
+                        auto_deliver_artifacts,
+                    )
+                } else {
+                    build_acp_context_prompt_with_options(
+                        &canvas_id,
+                        active_canvas_id.as_deref(),
+                        &session.session_id,
+                        auto_deliver_artifacts,
+                    )
+                };
                 format!("{ctx_prefix}\n\n{body}")
             } else {
                 body
             }
         } else if inject_prompt_context {
             let system_prompt = session.snapshot_system_prompt();
-            build_acp_initial_wire_prompt(
+            build_acp_initial_wire_prompt_with_options(
                 &canvas_id,
                 active_canvas_id.as_deref(),
                 &session.session_id,
                 system_prompt.as_deref(),
                 prior_opt.as_deref(),
                 &clean_curr,
+                auto_deliver_artifacts,
             )
-        } else if canvas_changed_live {
-            let ctx_prefix = build_default_acp_context_prompt(
+        } else if auto_deliver_changed_live {
+            let ctx_prefix = build_acp_auto_deliver_delta_prompt(
                 &canvas_id,
                 active_canvas_id.as_deref(),
                 &session.session_id,
+                auto_deliver_artifacts,
+            );
+            let body = match prior_opt {
+                Some(prior) => build_restored_context_prompt(&prior, &clean_curr),
+                None => format!("User request: {clean_curr}"),
+            };
+            format!("{ctx_prefix}\n\n{body}")
+        } else if canvas_changed_live {
+            let ctx_prefix = build_acp_context_prompt_with_options(
+                &canvas_id,
+                active_canvas_id.as_deref(),
+                &session.session_id,
+                false,
             );
             let body = match prior_opt {
                 Some(prior) => build_restored_context_prompt(&prior, &clean_curr),

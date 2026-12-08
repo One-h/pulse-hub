@@ -166,6 +166,10 @@ interface HybridCanvasProps {
     sessionId: string,
     mode: AcpPermissionMode,
   ) => void | Promise<void>;
+  onToggleAcpAutoDeliverArtifacts?: (
+    sessionId: string,
+    enabled: boolean,
+  ) => void | Promise<void>;
   onRunAcpQueuedPrompt?: (sessionId: string, index: number) => void | Promise<void>;
   onRemoveAcpQueuedPrompt?: (sessionId: string, index: number) => void;
   onRequestUnhide?: () => void;
@@ -242,6 +246,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
   onChangeAcpModel,
   onChangeAcpThoughtLevel,
   onChangeAcpPermissionMode,
+  onToggleAcpAutoDeliverArtifacts,
   onRunAcpQueuedPrompt,
   onRemoveAcpQueuedPrompt,
   onRequestUnhide,
@@ -739,6 +744,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
         onChangeModel={onChangeAcpModel}
         onChangeThoughtLevel={onChangeAcpThoughtLevel}
         onChangePermissionMode={onChangeAcpPermissionMode}
+        onToggleAutoDeliverArtifacts={onToggleAcpAutoDeliverArtifacts}
         onRunQueuedPrompt={onRunAcpQueuedPrompt}
         onRemoveQueuedPrompt={onRemoveAcpQueuedPrompt ?? NOOP_ACP_REMOVE_QUEUED}
       />

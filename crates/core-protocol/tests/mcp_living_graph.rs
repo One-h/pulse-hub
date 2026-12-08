@@ -79,6 +79,7 @@ fn seed_acp_session(bus: &EventBus, session_id: &str, title: &str, cwd: &str) {
         thought_level_switch_supported: false,
         prompt_capabilities: Default::default(),
         permission_mode: AcpPermissionMode::Ask,
+        auto_deliver_artifacts: false,
         timeline: vec![],
         total_timeline_count: None,
         has_more_history: None,

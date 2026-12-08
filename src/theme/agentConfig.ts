@@ -21,6 +21,7 @@ export interface AcpPromptContext {
   activeCanvasName?: string;
   sessionId: string;
   systemPrompt?: string | null;
+  autoDeliverArtifacts?: boolean;
 }
 
 function collapseSingleLineCoord(raw: string | undefined, fallback: string): string {
@@ -55,6 +56,16 @@ export function stripInjectedAcpPromptContext(raw: string): string {
   return trimmed;
 }
 
+export function buildAutoDeliverArtifactsGuidance(sessionId: string): string {
+  const sid = collapseSingleLineCoord(sessionId, 'acp-session');
+  return [
+    `Auto-Deliver Canvas Artifacts: ENABLED (sourceSessionId: "${sid}")`,
+    '- Anti-noise boundary: Reply directly in text for simple Q&A, quick lookups, or trivial single-line edits; do NOT create canvas cards unnecessarily.',
+    `- Process graph (Living Graph): For multi-step development, bug investigation, design exploration, or long task chains, start by calling \`canvas_deliver(kind: "graph", sourceSessionId: "${sid}", ...)\` and incrementally append nodes, status transitions, and milestones via \`canvas_graph_patch\` across key phases (investigation/scoping -> design/changes -> testing/verification -> delivery).`,
+    `- Deliverable cards: When producing a PR, technical plan/analysis report, or interactive HTML/rich visualization, call \`canvas_deliver(kind: "pr" | "markdown" | "html" | "rich", sourceSessionId: "${sid}", ...)\` to deliver it adjacent to this session with lineage links.`,
+  ].join('\n');
+}
+
 export function buildDefaultAcpContextPrompt(acpContext: AcpPromptContext): string {
   const cardCanvasId = collapseSingleLineCoord(
     acpContext.canvasId?.trim() ? acpContext.canvasId : acpContext.activeCanvasId,
@@ -62,11 +73,15 @@ export function buildDefaultAcpContextPrompt(acpContext: AcpPromptContext): stri
   );
   const activeCanvasId = collapseSingleLineCoord(acpContext.activeCanvasId, cardCanvasId);
   const sessionId = collapseSingleLineCoord(acpContext.sessionId, 'acp-session');
-  return [
+  const lines = [
     '[Pulse Hub Context]',
     `canvasId: ${cardCanvasId} | activeCanvasId: ${activeCanvasId} | sessionId: ${sessionId}`,
-    'MCP tools: acp_list, acp_read, acp_spawn, acp_send, acp_archive, acp_delete, canvas_context, canvas_deliver, ui_ask.',
-  ].join('\n');
+    'MCP tools: acp_list, acp_read, acp_spawn, acp_send, acp_archive, acp_delete, canvas_context, canvas_deliver, canvas_graph_patch, canvas_graph_read, ui_ask.',
+  ];
+  if (acpContext.autoDeliverArtifacts) {
+    lines.push(buildAutoDeliverArtifactsGuidance(sessionId));
+  }
+  return lines.join('\n');
 }
 
 export function buildAcpSessionCardPrompt(

@@ -44,6 +44,7 @@ async fn merge_record_with_live_state(ctx: &AppContext, rec: &mut AcpSessionCard
             }
         }
         rec.permission_mode = live_meta.permission_mode;
+        rec.auto_deliver_artifacts = live_meta.auto_deliver_artifacts;
         rec.archived = live_meta.archived;
         rec.updated_at = rec.updated_at.max(live_meta.updated_at);
     }
@@ -70,6 +71,7 @@ async fn merge_record_with_live_state(ctx: &AppContext, rec: &mut AcpSessionCard
             rec.thought_level_switch_supported = sup;
         }
         rec.permission_mode = live.permission_mode;
+        rec.auto_deliver_artifacts = live.auto_deliver_artifacts;
         if live.remote_session_id.is_some() {
             rec.remote_session_id = live.remote_session_id;
         }
@@ -116,6 +118,7 @@ async fn ensure_drawer_with_defaults(
             permission_mode: args.permission_mode,
             model_id: args.model_id,
             system_prompt: args.system_prompt,
+            auto_deliver_artifacts: args.auto_deliver_artifacts,
         })
         .await
         .map_err(|e| e.to_string())?;
@@ -166,6 +169,7 @@ pub async fn acp_get_drawer_session(
             permission_mode: opts.permission_mode,
             model_id: opts.model_id,
             system_prompt: opts.system_prompt,
+            auto_deliver_artifacts: opts.auto_deliver_artifacts,
         },
     )
     .await
@@ -230,11 +234,15 @@ pub async fn acp_create_session(
             + 1
     });
     let now = EventBus::now_ms();
+    let settings = desktop::load_or_default_settings(&ctx);
     let perm_mode = args.permission_mode.unwrap_or_else(|| {
-        desktop::load_or_default_settings(&ctx)
+        settings
             .default_acp_permission_mode
             .to_acp_permission_mode()
     });
+    let auto_deliver_artifacts = args
+        .auto_deliver_artifacts
+        .unwrap_or(settings.auto_deliver_canvas_artifacts);
     let initial_model = args.model_id.clone().filter(|s| !s.trim().is_empty());
     let system_prompt = args
         .system_prompt
@@ -271,6 +279,7 @@ pub async fn acp_create_session(
         available_thought_levels: Vec::new(),
         thought_level_switch_supported: false,
         permission_mode: perm_mode,
+        auto_deliver_artifacts,
         prompt_capabilities: None,
         timeline: Vec::new(),
         total_timeline_count: Some(0),
@@ -301,6 +310,7 @@ pub async fn acp_create_session(
                 system_prompt,
                 interactive_permissions: acp_permission_mode_is_interactive(perm_mode),
                 permission_mode: perm_mode,
+                auto_deliver_artifacts,
                 model_id: record.model_id.clone(),
                 ..AcpSessionSpec::default()
             },
@@ -377,6 +387,7 @@ pub async fn acp_update_session_config(
         system_prompt: args.system_prompt,
         clear_system_prompt: args.clear_system_prompt.unwrap_or(false),
         pinned: args.pinned,
+        auto_deliver_artifacts: args.auto_deliver_artifacts,
     };
     ctx.acp_pool
         .update_session_config(&args.session_id, patch)

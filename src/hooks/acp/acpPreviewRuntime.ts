@@ -54,6 +54,7 @@ export function buildDefaultPreviewDrawerRecord(
   cwd: string,
   permissionMode: AcpPermissionMode,
   canvasId: string,
+  autoDeliverArtifacts = false,
 ): AcpSessionCardRecord {
   const effectiveEngine =
     normalizeAcpEngineId(engine) === 'custom' ? 'claude' : normalizeAcpEngineId(engine);
@@ -88,6 +89,7 @@ export function buildDefaultPreviewDrawerRecord(
     availableThoughtLevels: preset.availableThoughtLevels,
     thoughtLevelSwitchSupported: preset.thoughtLevelSwitchSupported,
     permissionMode,
+    autoDeliverArtifacts,
     promptCapabilities: getPreviewDefaultPromptCapabilities(effectiveEngine),
     timeline: [],
     archivedAt: null,
@@ -101,6 +103,7 @@ export function loadPreviewDrawerSession(
   fallbackCwd: string,
   fallbackPermissionMode: AcpPermissionMode,
   activeCanvasId: string,
+  fallbackAutoDeliverArtifacts = false,
 ): AcpSessionCardRecord {
   try {
     const raw = window.localStorage.getItem(PREVIEW_ACP_DRAWER_KEY);
@@ -131,6 +134,10 @@ export function loadPreviewDrawerSession(
           thoughtLevelSwitchSupported:
             parsed.thoughtLevelSwitchSupported ?? preset.thoughtLevelSwitchSupported,
           permissionMode: parsed.permissionMode ?? fallbackPermissionMode,
+          autoDeliverArtifacts:
+            typeof parsed.autoDeliverArtifacts === 'boolean'
+              ? parsed.autoDeliverArtifacts
+              : fallbackAutoDeliverArtifacts,
           promptCapabilities:
             parsed.promptCapabilities !== undefined
               ? parsed.promptCapabilities
@@ -146,6 +153,7 @@ export function loadPreviewDrawerSession(
     fallbackCwd,
     fallbackPermissionMode,
     activeCanvasId,
+    fallbackAutoDeliverArtifacts,
   );
 }
 
@@ -208,6 +216,7 @@ export function hydratePreviewSessionDefaults(
       thoughtLevelSwitchSupported:
         rec.thoughtLevelSwitchSupported ?? preset.thoughtLevelSwitchSupported,
       permissionMode: rec.permissionMode ?? 'ask',
+      autoDeliverArtifacts: Boolean(rec.autoDeliverArtifacts),
       promptCapabilities:
         rec.promptCapabilities !== undefined
           ? rec.promptCapabilities
@@ -221,6 +230,7 @@ export function buildInitialPreviewRuntimeMap(
   initialDefaultCwd: string,
   initialDefaultPermMode: AcpPermissionMode,
   activeCanvasId: string,
+  initialDefaultAutoDeliver = false,
 ): Record<string, AcpSessionRuntimeState> {
   const initial = loadPreviewSessions();
   const initialDrawer = loadPreviewDrawerSession(
@@ -228,6 +238,7 @@ export function buildInitialPreviewRuntimeMap(
     initialDefaultCwd,
     initialDefaultPermMode,
     activeCanvasId,
+    initialDefaultAutoDeliver,
   );
   const map: Record<string, AcpSessionRuntimeState> = {
     [ACP_DRAWER_SESSION_ID]: createInitialAcpRuntimeState(
@@ -256,6 +267,7 @@ export function buildPreviewSessionCardRecord(params: {
   parentSessionId: string | null;
   modelId?: string;
   initialPermissionMode: AcpPermissionMode;
+  initialAutoDeliverArtifacts?: boolean;
   slot: { x: number; y: number; w: number; h: number; zIndex: number };
   now?: number;
 }): AcpSessionCardRecord {
@@ -291,6 +303,7 @@ export function buildPreviewSessionCardRecord(params: {
     availableThoughtLevels: preset.availableThoughtLevels,
     thoughtLevelSwitchSupported: preset.thoughtLevelSwitchSupported,
     permissionMode: params.initialPermissionMode,
+    autoDeliverArtifacts: Boolean(params.initialAutoDeliverArtifacts),
     promptCapabilities: getPreviewDefaultPromptCapabilities(params.effectiveEngine),
     timeline: [],
     archivedAt: null,
@@ -305,6 +318,7 @@ export function applyPreviewConfigPatch(
   nextCwd: string,
   nextTitle: string,
   now = Date.now(),
+  autoDeliverArtifacts?: boolean,
 ): AcpSessionCardRecord {
   const engineChanged = normalizedEngine !== existing.engine;
   const cwdChanged = nextCwd !== existing.cwd;
@@ -314,6 +328,10 @@ export function applyPreviewConfigPatch(
     title: nextTitle,
     engine: normalizedEngine,
     cwd: nextCwd,
+    autoDeliverArtifacts:
+      autoDeliverArtifacts !== undefined
+        ? autoDeliverArtifacts
+        : Boolean(existing.autoDeliverArtifacts),
     remoteSessionId: engineChanged || cwdChanged ? null : existing.remoteSessionId,
     status: engineChanged || cwdChanged ? 'idle' : existing.status,
     lastError: engineChanged || cwdChanged ? null : existing.lastError,

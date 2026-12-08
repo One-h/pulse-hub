@@ -30,6 +30,10 @@
         "type": "string"
       }
     },
+    "autoDeliverArtifacts": {
+      "default": false,
+      "type": "boolean"
+    },
     "availableModels": {
       "type": "array",
       "items": {

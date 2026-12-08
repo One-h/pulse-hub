@@ -439,6 +439,7 @@ pub async fn fork_artifact_graph(
             initial_prompt: Some(truncated_context.clone()),
             system_prompt: Some(fork_system_prompt),
             permission_mode,
+            auto_deliver_artifacts: None,
             model: None,
             parent_session_id: parent_session_id.clone(),
             parent_label,

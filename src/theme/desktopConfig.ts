@@ -205,6 +205,7 @@ export const DEFAULT_DESKTOP_SETTINGS: DesktopSettings = {
   maxConcurrentAcpSessions: DEFAULT_MAX_CONCURRENT_ACP_SESSIONS,
   locale: DEFAULT_LOCALE_PREFERENCE,
   defaultAcpPermissionMode: DEFAULT_ACP_PERMISSION_MODE,
+  autoDeliverCanvasArtifacts: false,
   autoResumeAcpSessionsOnRestart: true,
   checkUpdatesOnStartup: true,
   skippedUpdateVersion: null,
@@ -342,6 +343,7 @@ export function loadPreviewDesktopSettings(): DesktopSettings {
         defaultAcpPermissionMode: normalizeDefaultAcpPermissionMode(
           parsed.defaultAcpPermissionMode,
         ),
+        autoDeliverCanvasArtifacts: Boolean(parsed.autoDeliverCanvasArtifacts),
         autoResumeAcpSessionsOnRestart:
           typeof parsed.autoResumeAcpSessionsOnRestart === 'boolean'
             ? parsed.autoResumeAcpSessionsOnRestart

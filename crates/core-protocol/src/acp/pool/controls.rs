@@ -60,6 +60,7 @@ impl AcpSessionPool {
                     permission_mode: Some(AcpPermissionMode::AutoSession),
                     mode_id: client.capabilities_snapshot().current_mode_id,
                     prompt_capabilities: None,
+                    auto_deliver_artifacts: None,
                 },
             );
         }
@@ -202,6 +203,7 @@ impl AcpSessionPool {
                 permission_mode: Some(session.current_permission_mode()),
                 mode_id: None,
                 prompt_capabilities: None,
+                auto_deliver_artifacts: None,
             },
         );
         Ok(AcpModelSetResult {
@@ -326,6 +328,7 @@ impl AcpSessionPool {
                 permission_mode: Some(session.current_permission_mode()),
                 mode_id: None,
                 prompt_capabilities: None,
+                auto_deliver_artifacts: None,
             },
         );
         Ok(AcpThoughtLevelSetResult {
@@ -396,6 +399,7 @@ impl AcpSessionPool {
                 permission_mode: Some(mode),
                 mode_id: applied_mode_id,
                 prompt_capabilities: None,
+                auto_deliver_artifacts: None,
             },
         );
         Ok(())
@@ -515,6 +519,9 @@ impl AcpSessionPool {
         if let Some(pinned) = patch.pinned {
             updated.pinned = pinned;
         }
+        if let Some(auto_deliver) = patch.auto_deliver_artifacts {
+            updated.auto_deliver_artifacts = auto_deliver;
+        }
         updated.updated_at = now;
         if env_changed {
             updated.status = AcpSessionStatus::Idle;
@@ -554,6 +561,7 @@ impl AcpSessionPool {
                     updated.permission_mode,
                 ),
                 permission_mode: updated.permission_mode,
+                auto_deliver_artifacts: updated.auto_deliver_artifacts,
                 model_id: updated.model_id.clone(),
                 available_models: updated.available_models.clone(),
                 model_switch_supported: Some(updated.model_switch_supported),
@@ -570,6 +578,7 @@ impl AcpSessionPool {
                     *g = None;
                 }
                 sess.set_last_sent_canvas_id(None);
+                sess.set_last_sent_auto_deliver_artifacts(None);
                 sess.set_status_state(AcpSessionStatus::Idle, None);
                 sess.needs_prompt_context.store(true, Ordering::SeqCst);
                 sess.needs_context_bootstrap
@@ -598,9 +607,15 @@ impl AcpSessionPool {
                     *g = None;
                 }
             }
-            let meta = self.build_live_meta(&sess, false, Some(&updated.canvas_id));
+            let connected = sess.client.lock().await.is_some();
+            let meta = self.build_live_meta(&sess, connected, Some(&updated.canvas_id));
             self.bus.acp_state().register_session(meta);
         } else {
+            if let Some(auto_deliver) = patch.auto_deliver_artifacts {
+                self.bus
+                    .acp_state()
+                    .set_auto_deliver_artifacts(session_id, auto_deliver, now);
+            }
             self.bus.acp_state().clear_session_runtime_meta(
                 session_id,
                 env_changed,
@@ -630,6 +645,7 @@ impl AcpSessionPool {
                 permission_mode: Some(updated.permission_mode),
                 mode_id: None,
                 prompt_capabilities: updated.prompt_capabilities.clone(),
+                auto_deliver_artifacts: Some(updated.auto_deliver_artifacts),
             },
         );
         if env_changed {
@@ -668,6 +684,7 @@ impl AcpSessionPool {
             }
             sess.turn_cancelled.store(false, Ordering::SeqCst);
             sess.set_last_sent_canvas_id(None);
+            sess.set_last_sent_auto_deliver_artifacts(None);
             sess.set_status_state(AcpSessionStatus::Idle, None);
             if let Ok(mut g) = sess.timeline.lock() {
                 g.clear();

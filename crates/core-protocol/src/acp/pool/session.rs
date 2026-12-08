@@ -59,6 +59,7 @@ pub(super) struct ManagedAcpSession {
     pub(super) system_prompt: StdMutex<Option<String>>,
     pub(super) interactive_permissions: StdMutex<bool>,
     pub(super) permission_mode: StdMutex<AcpPermissionMode>,
+    pub(super) auto_deliver_artifacts: AtomicBool,
     pub(super) model_id: StdMutex<Option<String>>,
     pub(super) available_models: StdMutex<Vec<AcpModelOption>>,
     pub(super) model_switch_supported: StdMutex<Option<bool>>,
@@ -70,6 +71,7 @@ pub(super) struct ManagedAcpSession {
     pub(super) timeline: StdMutex<Vec<AcpTimelineItem>>,
     pub(super) parent_session_id: StdMutex<Option<String>>,
     pub(super) last_sent_canvas_id: StdMutex<Option<String>>,
+    pub(super) last_sent_auto_deliver_artifacts: StdMutex<Option<bool>>,
     pub(super) needs_context_bootstrap: AtomicBool,
     pub(super) needs_prompt_context: AtomicBool,
     pub(super) status: StdMutex<AcpSessionStatus>,
@@ -97,6 +99,11 @@ impl ManagedAcpSession {
         } else {
             None
         };
+        let initial_sent_auto_deliver = if has_history {
+            Some(rec.auto_deliver_artifacts)
+        } else {
+            None
+        };
         let spec = AcpSessionSpec {
             session_id: rec.session_id,
             canvas_id: rec.canvas_id,
@@ -108,6 +115,7 @@ impl ManagedAcpSession {
             system_prompt: rec.system_prompt,
             interactive_permissions: rec.permission_mode != AcpPermissionMode::AutoSession,
             permission_mode: rec.permission_mode,
+            auto_deliver_artifacts: rec.auto_deliver_artifacts,
             model_id: rec.model_id.or(rec.model),
             available_models: rec.available_models,
             model_switch_supported: Some(rec.model_switch_supported),
@@ -121,6 +129,7 @@ impl ManagedAcpSession {
         };
         let sess = Self::new(spec);
         sess.set_last_sent_canvas_id(initial_sent_canvas);
+        sess.set_last_sent_auto_deliver_artifacts(initial_sent_auto_deliver);
         sess.set_status_state(rec.status, rec.last_error);
         sess
     }
@@ -161,6 +170,7 @@ impl ManagedAcpSession {
                 initial_perm_mode,
             )),
             permission_mode: StdMutex::new(initial_perm_mode),
+            auto_deliver_artifacts: AtomicBool::new(spec.auto_deliver_artifacts),
             model_id: StdMutex::new(spec.model_id),
             available_models: StdMutex::new(spec.available_models),
             model_switch_supported: StdMutex::new(spec.model_switch_supported),
@@ -172,6 +182,7 @@ impl ManagedAcpSession {
             timeline: StdMutex::new(spec.timeline),
             parent_session_id: StdMutex::new(spec.parent_session_id),
             last_sent_canvas_id: StdMutex::new(None),
+            last_sent_auto_deliver_artifacts: StdMutex::new(None),
             needs_context_bootstrap: AtomicBool::new(false),
             needs_prompt_context: AtomicBool::new(false),
             status: StdMutex::new(AcpSessionStatus::Idle),
@@ -219,6 +230,29 @@ impl ManagedAcpSession {
     pub(super) fn set_last_sent_canvas_id(&self, canvas_id: Option<String>) {
         if let Ok(mut g) = self.last_sent_canvas_id.lock() {
             *g = canvas_id;
+        }
+    }
+
+    pub(super) fn current_auto_deliver_artifacts(&self) -> bool {
+        self.auto_deliver_artifacts
+            .load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    pub(super) fn set_auto_deliver_artifacts(&self, enabled: bool) {
+        self.auto_deliver_artifacts
+            .store(enabled, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    pub(super) fn snapshot_last_sent_auto_deliver_artifacts(&self) -> Option<bool> {
+        self.last_sent_auto_deliver_artifacts
+            .lock()
+            .ok()
+            .and_then(|g| *g)
+    }
+
+    pub(super) fn set_last_sent_auto_deliver_artifacts(&self, enabled: Option<bool>) {
+        if let Ok(mut g) = self.last_sent_auto_deliver_artifacts.lock() {
+            *g = enabled;
         }
     }
 
@@ -394,6 +428,7 @@ impl ManagedAcpSession {
                 *g = acp_permission_mode_is_interactive(mode);
             }
         }
+        self.set_auto_deliver_artifacts(spec.auto_deliver_artifacts);
         if spec.remote_session_id.is_some() {
             if let Ok(mut g) = self.remote_session_id.lock() {
                 *g = spec.remote_session_id.clone();
@@ -432,6 +467,7 @@ impl ManagedAcpSession {
             available_thought_levels,
             thought_level_switch_supported,
             permission_mode: self.current_permission_mode(),
+            auto_deliver_artifacts: self.current_auto_deliver_artifacts(),
             remote_session_id: self.current_remote_session_id(),
             prompt_capabilities: self.current_prompt_capabilities(),
         }
