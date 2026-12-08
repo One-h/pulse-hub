@@ -10,7 +10,6 @@ use core_bus::{normalize_engine_id, BusError, CanvasDeleteOutcome, EventBus};
 use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
-use std::time::Duration;
 use tracing::info;
 use widget_pkg::{
     acp_permission_mode_is_interactive, derive_default_acp_title, expand_tilde_path,
@@ -609,7 +608,7 @@ impl AcpSessionPool {
                     *g = None;
                 }
             }
-            let connected = sess.client.lock().await.is_some();
+            let connected = sess.is_connected().await;
             let meta = self.build_live_meta(&sess, connected, Some(&updated.canvas_id));
             self.bus.acp_state().register_session(meta);
         } else {
@@ -827,7 +826,7 @@ impl AcpSessionPool {
                 }
             }
             h.forwarder.abort();
-            let _ = h.client.shutdown_ref().await;
+            h.client.detach().await;
             true
         } else {
             false
@@ -880,7 +879,7 @@ impl AcpSessionPool {
         }
         if let Some(h) = session.client.lock().await.take() {
             h.forwarder.abort();
-            let _ = h.client.shutdown_ref().await;
+            h.client.detach().await;
         }
         let (engine, title, cwd) = session.snapshot_meta();
         self.bus.publish_acp_session_status(
@@ -918,56 +917,56 @@ impl AcpSessionPool {
         Ok(outcome)
     }
 
-    pub async fn reap_idle_sessions(&self, max_idle: Duration) -> usize {
+    /// Gracefully shut down all shared background ACP engine host subprocesses (returning
+    /// idle footprint to 0 MB) while keeping registered session cards and timelines intact
+    /// so subsequent prompts transparently spawn a fresh shared host and restore via `session/load`.
+    pub async fn shutdown_all_hosts(&self) -> usize {
         let sessions: Vec<Arc<ManagedAcpSession>> =
             self.sessions.lock().await.values().cloned().collect();
-        let mut reaped = 0usize;
         for session in sessions {
-            let status = session.current_status();
-            if matches!(
-                status,
-                AcpSessionStatus::Running | AcpSessionStatus::Waiting
-            ) {
-                continue;
-            }
-            let elapsed = session
-                .last_active
-                .lock()
-                .map(|t| t.elapsed())
-                .unwrap_or(Duration::ZERO);
-            if elapsed <= max_idle {
-                continue;
+            if let Ok(mut g) = session.cancel_tx.lock() {
+                if let Some(tx) = g.take() {
+                    let _ = tx.send(());
+                }
             }
             if let Some(handle) = session.client.lock().await.take() {
-                let (engine, _, _) = session.snapshot_meta();
-                info!(
-                    session_id = %session.session_id,
-                    engine = %engine,
-                    "reaping idle ACP agent subprocess"
-                );
                 if let Some(rid) = handle.client.remote_session_id() {
                     if let Ok(mut g) = session.remote_session_id.lock() {
                         *g = Some(rid);
                     }
                 }
                 handle.forwarder.abort();
-                let _ = handle.client.shutdown_ref().await;
+                handle.client.detach().await;
                 let now = EventBus::now_ms();
-                let _ = self.bus.store().update_acp_session_remote_id(
-                    &session.session_id,
-                    session.current_remote_session_id().as_deref(),
-                    now,
-                );
+                if let Some(rid) = session.current_remote_session_id() {
+                    let _ = self.bus.store().update_acp_session_remote_id(
+                        &session.session_id,
+                        Some(&rid),
+                        now,
+                    );
+                }
+                let (engine, _, _) = session.snapshot_meta();
                 self.bus
                     .remove_in_app_acp_session(&engine, &session.session_id);
                 self.bus
                     .acp_state()
-                    .set_connected(&session.session_id, false, EventBus::now_ms());
+                    .set_connected(&session.session_id, false, now);
                 self.bus.acp_state().flush_session(&session.session_id);
-                reaped += 1;
+                Self::sync_status(
+                    &self.bus,
+                    &self.events_tx,
+                    &self.event_seq,
+                    &session,
+                    AcpSessionStatus::Idle,
+                    None,
+                    true,
+                );
             }
         }
-        reaped
+        let terminated = self.host_pool.shutdown_all().await;
+        self.session_settled_notify.notify_waiters();
+        info!(terminated, "shut down all shared ACP engine host processes");
+        terminated
     }
 
     pub async fn shutdown_all(&self) {
@@ -990,7 +989,7 @@ impl AcpSessionPool {
                     }
                 }
                 handle.forwarder.abort();
-                let _ = handle.client.shutdown_ref().await;
+                handle.client.detach().await;
             }
             let now = EventBus::now_ms();
             if let Some(rid) = session.current_remote_session_id() {
@@ -1005,6 +1004,7 @@ impl AcpSessionPool {
                 .set_connected(&session.session_id, false, now);
             self.bus.acp_state().flush_session(&session.session_id);
         }
+        let _ = self.host_pool.shutdown_all().await;
         self.bus.clear_in_app_acp_sessions();
     }
 }

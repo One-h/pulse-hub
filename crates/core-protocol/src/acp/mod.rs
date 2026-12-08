@@ -1,9 +1,11 @@
 mod attachments;
 mod client;
+mod host;
 mod permissions;
 mod pool;
 mod prompts;
 mod protocol;
+mod session;
 mod types;
 
 pub use attachments::{
@@ -13,6 +15,7 @@ pub use attachments::{
     sanitize_managed_segment, save_managed_attachment_bytes, BuiltAcpPromptBlocks,
 };
 pub use client::AcpClient;
+pub use host::{resolve_shared_host_base_cwd, AcpEngineHost, AcpEngineHostPool, AcpHostKey};
 pub use permissions::{permission_mode_for_acp_mode_id, resolve_acp_mode_id_for_permission};
 pub use pool::{AcpSessionPool, AUTO_RESUME_DISPATCH_KIND, MAX_AUTO_RESUME_ATTEMPTS};
 pub use prompts::{
@@ -31,6 +34,7 @@ pub use protocol::{
     parse_thought_level_snapshot, resolve_agent_command_for_engine, resolve_command_path,
     ParsedThoughtLevelSnapshot,
 };
+pub use session::AcpSessionClient;
 pub use types::{
     AcpAgentConfig, AcpAutoResumeCandidate, AcpAutoResumeNotice, AcpCancelOutcome,
     AcpClientOptions, AcpDrawerEnsureParams, AcpError, AcpEvent, AcpModeOption, AcpModelSetResult,

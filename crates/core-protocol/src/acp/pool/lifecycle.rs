@@ -1,9 +1,9 @@
-use super::super::client::AcpClient;
+use super::super::host::AcpHostKey;
 use super::super::protocol::infer_turn_finished_status;
+use super::super::session::AcpSessionClient;
 use super::super::types::{
-    AcpAgentConfig, AcpClientOptions, AcpDrawerEnsureParams, AcpError, AcpEvent, AcpSessionEvent,
-    AcpSessionSpec, AcpSessionStatusInfo, AcpSpawnLayout, AcpSpawnOutcome, AcpSpawnParams,
-    ACP_DRAWER_SESSION_ID,
+    AcpClientOptions, AcpDrawerEnsureParams, AcpError, AcpEvent, AcpSessionEvent, AcpSessionSpec,
+    AcpSessionStatusInfo, AcpSpawnLayout, AcpSpawnOutcome, AcpSpawnParams, ACP_DRAWER_SESSION_ID,
 };
 use super::session::{ActiveClientHandle, ManagedAcpSession};
 use super::AcpSessionPool;
@@ -17,7 +17,8 @@ use std::collections::HashSet;
 use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
-use tracing::debug;
+use tokio::sync::broadcast;
+use tracing::{debug, warn};
 use uuid::Uuid;
 use widget_pkg::{
     acp_permission_mode_is_interactive, derive_default_acp_title, AcpDispatchSource,
@@ -30,13 +31,14 @@ impl AcpSessionPool {
     pub(super) async fn ensure_started(
         &self,
         session: &Arc<ManagedAcpSession>,
-    ) -> Result<Arc<AcpClient>, AcpError> {
+    ) -> Result<Arc<AcpSessionClient>, AcpError> {
         let mut client_guard = session.client.lock().await;
         if let Some(existing) = client_guard.as_ref() {
-            if !existing.forwarder.is_finished() {
+            if !existing.forwarder.is_finished() && existing.client.is_alive() {
                 return Ok(existing.client.clone());
             }
-            let _ = existing.client.shutdown_ref().await;
+            existing.forwarder.abort();
+            existing.client.detach().await;
             *client_guard = None;
         }
 
@@ -46,21 +48,16 @@ impl AcpSessionPool {
         }
 
         let (raw_cmd, raw_args) = self.resolve_session_command(session, &engine)?;
+        let host_key = AcpHostKey::new(&engine, &raw_cmd, raw_args);
+        let host = self.host_pool.get_or_start(&host_key).await?;
         let perm_mode = session.current_permission_mode();
-        let mut client = AcpClient::spawn_with_options(
-            &AcpAgentConfig {
-                command: raw_cmd,
-                args: raw_args,
-                cwd: cwd.clone(),
-            },
+        let client = AcpSessionClient::attach(
+            host,
             AcpClientOptions {
                 interactive_permissions: acp_permission_mode_is_interactive(perm_mode),
                 permission_mode: Some(perm_mode),
             },
-        )
-        .await?;
-
-        client.initialize().await?;
+        );
         let existing_remote = session.current_remote_session_id();
         let tl_snapshot = session.timeline_snapshot();
         let has_timeline = tl_snapshot.len() > 1
@@ -356,11 +353,22 @@ impl AcpSessionPool {
         let fwd_settled_notify = self.session_settled_notify.clone();
 
         let forwarder = tokio::spawn(async move {
-            while let Ok(evt) = rx.recv().await {
+            loop {
+                let evt = match rx.recv().await {
+                    Ok(evt) => evt,
+                    Err(broadcast::error::RecvError::Lagged(skipped)) => {
+                        warn!(
+                            session_id = %fwd_session.session_id,
+                            skipped,
+                            "ACP session event stream lagged; continuing"
+                        );
+                        continue;
+                    }
+                    Err(broadcast::error::RecvError::Closed) => break,
+                };
                 if fwd_session.destroyed.load(Ordering::SeqCst) {
                     break;
                 }
-                fwd_session.touch_active();
                 let seq = seq_counter.fetch_add(1, Ordering::Relaxed);
                 let (cur_engine, _, _) = fwd_session.snapshot_meta();
                 let now_ms = EventBus::now_ms();
@@ -684,10 +692,40 @@ impl AcpSessionPool {
                     fwd_bus.acp_state().flush_session(&fwd_session.session_id);
                 }
             }
+            let disconnect_ts = EventBus::now_ms();
             fwd_bus
                 .acp_state()
-                .set_connected(&fwd_session.session_id, false, EventBus::now_ms());
+                .set_connected(&fwd_session.session_id, false, disconnect_ts);
             fwd_bus.acp_state().flush_session(&fwd_session.session_id);
+
+            {
+                let mut guard = fwd_session.client.lock().await;
+                if guard
+                    .as_ref()
+                    .is_some_and(|h| Arc::ptr_eq(&h.client, &fwd_client))
+                {
+                    *guard = None;
+                }
+            }
+
+            if !fwd_session.destroyed.load(Ordering::SeqCst) && !fwd_client.is_detached() {
+                let cur_status = fwd_session.current_status();
+                if !matches!(
+                    cur_status,
+                    AcpSessionStatus::Running | AcpSessionStatus::Waiting
+                ) {
+                    Self::sync_status(
+                        &fwd_bus,
+                        &pool_events_tx,
+                        &seq_counter,
+                        &fwd_session,
+                        AcpSessionStatus::Idle,
+                        Some("Shared ACP engine process exited unexpectedly".into()),
+                        true,
+                    );
+                }
+                fwd_settled_notify.notify_waiters();
+            }
         });
 
         *client_guard = Some(ActiveClientHandle {
@@ -1219,7 +1257,7 @@ impl AcpSessionPool {
         };
         drop(sessions_guard);
 
-        let connected = session.client.lock().await.is_some();
+        let connected = session.is_connected().await;
         let meta = self.build_live_meta(&session, connected, Some(&record.canvas_id));
         self.bus.acp_state().register_session(meta);
 

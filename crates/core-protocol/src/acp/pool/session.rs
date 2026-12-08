@@ -1,10 +1,9 @@
-use super::super::client::AcpClient;
 use super::super::protocol::{apply_event_to_timeline, push_timeline_item};
+use super::super::session::AcpSessionClient;
 use super::super::types::{AcpEvent, AcpQueuedPromptItem, AcpSessionSpec, AcpSessionStatusInfo};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::{Arc, Mutex as StdMutex};
-use std::time::Instant;
 use tokio::sync::{oneshot, Mutex, Notify};
 use tokio::task::JoinHandle;
 use widget_pkg::{
@@ -33,7 +32,7 @@ impl QueuedTurnEntry {
 }
 
 pub(super) struct ActiveClientHandle {
-    pub(super) client: Arc<AcpClient>,
+    pub(super) client: Arc<AcpSessionClient>,
     pub(super) forwarder: JoinHandle<()>,
 }
 
@@ -77,7 +76,6 @@ pub(super) struct ManagedAcpSession {
     pub(super) needs_prompt_context: AtomicBool,
     pub(super) status: StdMutex<AcpSessionStatus>,
     pub(super) last_error: StdMutex<Option<String>>,
-    pub(super) last_active: StdMutex<Instant>,
     pub(super) destroyed: AtomicBool,
     pub(super) turn_cancelled: AtomicBool,
     pub(super) auto_resume_suppressed: AtomicBool,
@@ -189,7 +187,6 @@ impl ManagedAcpSession {
             needs_prompt_context: AtomicBool::new(false),
             status: StdMutex::new(AcpSessionStatus::Idle),
             last_error: StdMutex::new(None),
-            last_active: StdMutex::new(Instant::now()),
             destroyed: AtomicBool::new(false),
             turn_cancelled: AtomicBool::new(false),
             auto_resume_suppressed: AtomicBool::new(false),
@@ -340,10 +337,12 @@ impl ManagedAcpSession {
         self.last_error.lock().ok().and_then(|g| g.clone())
     }
 
-    pub(super) fn touch_active(&self) {
-        if let Ok(mut g) = self.last_active.lock() {
-            *g = Instant::now();
-        }
+    pub(super) async fn is_connected(&self) -> bool {
+        self.client
+            .lock()
+            .await
+            .as_ref()
+            .is_some_and(|h| h.client.is_alive())
     }
 
     pub(super) fn set_status_state(&self, status: AcpSessionStatus, error: Option<String>) {
