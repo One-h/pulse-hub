@@ -37,6 +37,13 @@ impl From<u64> for IntervalSpec {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TemplateVarScope {
+    Resolver,
+    SharedResolver,
+    Step,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TemplateToken {
     Literal(String),
@@ -45,6 +52,10 @@ pub enum TemplateToken {
     SecretFromConfig(String),
     Resolver {
         resolver_id: String,
+        var_name: String,
+    },
+    SharedResolver {
+        shared_id: String,
         var_name: String,
     },
     Step {
@@ -223,6 +234,33 @@ pub fn parse_template_tokens(input: &str) -> Result<Vec<TemplateToken>, WidgetPk
                 var_name: var_name.to_string(),
             });
             cursor = start + "{{resolver:".len() + end + 2;
+        } else if let Some(after_shared) = rest.strip_prefix("{{shared:") {
+            let Some(end) = after_shared.find("}}") else {
+                return Err(WidgetPkgError::InvalidManifest(
+                    "unclosed {{shared:...}} template".into(),
+                ));
+            };
+            let expr = &after_shared[..end];
+            if expr.contains("{{") {
+                return Err(WidgetPkgError::InvalidManifest(format!(
+                    "invalid shared resolver template '{expr}'"
+                )));
+            }
+            let Some((shared_id, var_name)) = expr.split_once('.') else {
+                return Err(WidgetPkgError::InvalidManifest(format!(
+                    "shared resolver template '{{{{shared:{expr}}}}}' must use '<sharedId>.<varName>'"
+                )));
+            };
+            if !is_valid_resolver_ident(shared_id) || !is_valid_resolver_ident(var_name) {
+                return Err(WidgetPkgError::InvalidManifest(format!(
+                    "invalid shared resolver reference '{expr}' in template"
+                )));
+            }
+            tokens.push(TemplateToken::SharedResolver {
+                shared_id: shared_id.to_string(),
+                var_name: var_name.to_string(),
+            });
+            cursor = start + "{{shared:".len() + end + 2;
         } else if let Some(after_step) = rest.strip_prefix("{{step.") {
             let Some(end) = after_step.find("}}") else {
                 return Err(WidgetPkgError::InvalidManifest(
@@ -658,9 +696,9 @@ pub fn resolve_source_interval_sec(
 }
 
 /// Resolve a templated HTTP source/action/step URL in a single pass using config and optional
-/// non-sensitive resolver/step variables, verifying scheme/authority preservation and network allowlist.
+/// non-sensitive resolver/shared/step variables, verifying scheme/authority preservation and network allowlist.
 ///
-/// The `lookup_var` callback receives `(is_step, scope_id, var_name)` and returns `Option<(value, sensitive)>`.
+/// The `lookup_var` callback receives `(scope_kind, scope_id, var_name)` and returns `Option<(value, sensitive)>`.
 /// Any variable marked `sensitive == true` is strictly rejected from URL interpolation at runtime.
 pub fn resolve_source_url_with_vars<F>(
     template: &str,
@@ -670,7 +708,7 @@ pub fn resolve_source_url_with_vars<F>(
     lookup_var: F,
 ) -> Result<String, WidgetPkgError>
 where
-    F: Fn(bool, &str, &str) -> Option<(String, bool)>,
+    F: Fn(TemplateVarScope, &str, &str) -> Option<(String, bool)>,
 {
     validate_url_template_against_permissions(template, permissions)?;
     let expected = Url::parse(template)
@@ -704,7 +742,9 @@ where
                 resolver_id,
                 var_name,
             } => {
-                let Some((val, sensitive)) = lookup_var(false, &resolver_id, &var_name) else {
+                let Some((val, sensitive)) =
+                    lookup_var(TemplateVarScope::Resolver, &resolver_id, &var_name)
+                else {
                     return Err(WidgetPkgError::InvalidManifest(format!(
                         "unresolved resolver variable '{resolver_id}.{var_name}' in URL"
                     )));
@@ -721,8 +761,33 @@ where
                 }
                 out.push_str(&val);
             }
+            TemplateToken::SharedResolver {
+                shared_id,
+                var_name,
+            } => {
+                let Some((val, sensitive)) =
+                    lookup_var(TemplateVarScope::SharedResolver, &shared_id, &var_name)
+                else {
+                    return Err(WidgetPkgError::InvalidManifest(format!(
+                        "unresolved shared resolver variable '{shared_id}.{var_name}' in URL"
+                    )));
+                };
+                if sensitive {
+                    return Err(WidgetPkgError::NetworkPermissionDenied(format!(
+                        "sensitive shared resolver variable '{shared_id}.{var_name}' cannot be interpolated into URL; inject in headers or body only"
+                    )));
+                }
+                if contains_control_chars(&val) {
+                    return Err(WidgetPkgError::InvalidManifest(format!(
+                        "shared resolver variable '{shared_id}.{var_name}' contains forbidden control characters"
+                    )));
+                }
+                out.push_str(&val);
+            }
             TemplateToken::Step { step_id, var_name } => {
-                let Some((val, sensitive)) = lookup_var(true, &step_id, &var_name) else {
+                let Some((val, sensitive)) =
+                    lookup_var(TemplateVarScope::Step, &step_id, &var_name)
+                else {
                     return Err(WidgetPkgError::InvalidManifest(format!(
                         "unresolved step variable '{step_id}.{var_name}' in URL"
                     )));
@@ -773,7 +838,7 @@ pub fn resolve_source_url(
 }
 
 /// Resolve `local_command.args` using single-pass substitution with optional non-sensitive
-/// resolver/step variables. Rejects secrets, sensitive vars, control chars, and empty standalone args.
+/// resolver/shared/step variables. Rejects secrets, sensitive vars, control chars, and empty standalone args.
 pub fn resolve_command_args_with_vars<F>(
     args: &[String],
     schema: &Value,
@@ -781,7 +846,7 @@ pub fn resolve_command_args_with_vars<F>(
     lookup_var: F,
 ) -> Result<Vec<String>, WidgetPkgError>
 where
-    F: Fn(bool, &str, &str) -> Option<(String, bool)>,
+    F: Fn(TemplateVarScope, &str, &str) -> Option<(String, bool)>,
 {
     let mut resolved = Vec::with_capacity(args.len());
     for arg in args {
@@ -791,6 +856,7 @@ where
                 &tokens[0],
                 TemplateToken::Config(_)
                     | TemplateToken::Resolver { .. }
+                    | TemplateToken::SharedResolver { .. }
                     | TemplateToken::Step { .. }
             );
         let mut out = String::with_capacity(arg.len());
@@ -820,7 +886,9 @@ where
                     resolver_id,
                     var_name,
                 } => {
-                    let Some((val, sensitive)) = lookup_var(false, &resolver_id, &var_name) else {
+                    let Some((val, sensitive)) =
+                        lookup_var(TemplateVarScope::Resolver, &resolver_id, &var_name)
+                    else {
                         return Err(WidgetPkgError::CommandPermissionDenied(format!(
                             "unresolved resolver variable '{resolver_id}.{var_name}' in local_command.args"
                         )));
@@ -837,8 +905,33 @@ where
                     }
                     out.push_str(&val);
                 }
+                TemplateToken::SharedResolver {
+                    shared_id,
+                    var_name,
+                } => {
+                    let Some((val, sensitive)) =
+                        lookup_var(TemplateVarScope::SharedResolver, &shared_id, &var_name)
+                    else {
+                        return Err(WidgetPkgError::CommandPermissionDenied(format!(
+                            "unresolved shared resolver variable '{shared_id}.{var_name}' in local_command.args"
+                        )));
+                    };
+                    if sensitive {
+                        return Err(WidgetPkgError::CommandPermissionDenied(format!(
+                            "sensitive shared resolver variable '{shared_id}.{var_name}' cannot be passed in local_command.args"
+                        )));
+                    }
+                    if contains_control_chars(&val) {
+                        return Err(WidgetPkgError::CommandPermissionDenied(format!(
+                            "shared resolver variable '{shared_id}.{var_name}' contains control characters"
+                        )));
+                    }
+                    out.push_str(&val);
+                }
                 TemplateToken::Step { step_id, var_name } => {
-                    let Some((val, sensitive)) = lookup_var(true, &step_id, &var_name) else {
+                    let Some((val, sensitive)) =
+                        lookup_var(TemplateVarScope::Step, &step_id, &var_name)
+                    else {
                         return Err(WidgetPkgError::CommandPermissionDenied(format!(
                             "unresolved step variable '{step_id}.{var_name}' in local_command.args"
                         )));
@@ -1069,7 +1162,9 @@ pub fn resolve_hub_analytics_canvas_id(
                     src.id
                 )));
             }
-            TemplateToken::Resolver { .. } | TemplateToken::Step { .. } => {
+            TemplateToken::Resolver { .. }
+            | TemplateToken::SharedResolver { .. }
+            | TemplateToken::Step { .. } => {
                 return Err(WidgetPkgError::InvalidManifest(format!(
                     "hub_analytics source '{}' canvasId cannot reference resolver or step placeholders",
                     src.id

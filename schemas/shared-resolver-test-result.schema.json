@@ -1,0 +1,99 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "SharedResolverTestResult",
+  "description": "Redacted test execution result for a workspace shared resolver.",
+  "type": "object",
+  "required": [
+    "elapsedMs",
+    "ok",
+    "resolverId",
+    "status"
+  ],
+  "properties": {
+    "elapsedMs": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "error": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "ok": {
+      "type": "boolean"
+    },
+    "resolverId": {
+      "type": "string"
+    },
+    "status": {
+      "$ref": "#/definitions/SharedResolverRuntimeStatus"
+    },
+    "vars": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/SharedResolverTestVarPreview"
+      }
+    }
+  },
+  "definitions": {
+    "SharedResolverRuntimeStatus": {
+      "description": "Non-sensitive runtime cache and circuit-breaker snapshot for a workspace shared resolver.",
+      "type": "object",
+      "required": [
+        "cached",
+        "circuitOpen",
+        "consecutiveFailures"
+      ],
+      "properties": {
+        "cached": {
+          "type": "boolean"
+        },
+        "cachedExpiresInSec": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "circuitOpen": {
+          "type": "boolean"
+        },
+        "consecutiveFailures": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "lastError": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "SharedResolverTestVarPreview": {
+      "description": "Single extracted variable preview returned by `test_shared_resolver`. Variables with `sensitive == true` NEVER carry plaintext characters.",
+      "type": "object",
+      "required": [
+        "name",
+        "preview",
+        "sensitive"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "preview": {
+          "type": "string"
+        },
+        "sensitive": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

@@ -236,6 +236,10 @@ export interface WidgetsLocaleMessages {
       approvalResolverHttpStep: (method: string, host: string) => string;
       approvalResolverCommandStep: (cmd: string) => string;
       approvalResolverSensitiveNote: string;
+      approvalSharedResolversHeading: string;
+      approvalSharedResolverLine: (name: string, hosts?: string | null) => string;
+      approvalSharedResolverMissingBadge: string;
+      approvalSharedResolverSensitiveNote: string;
       approvalActionsHeading: string;
       approvalPermissionsHeading: string;
       approvalCommandSource: (intervalSec: number, cmdLine: string) => string;
@@ -246,6 +250,7 @@ export interface WidgetsLocaleMessages {
       approvalPermZero: string;
       approvalPermCommands: (cmds: string) => string;
       approvalPermNetwork: (hosts: string) => string;
+      approvalPermSharedResolvers: (names: string) => string;
       approvalWindowHiddenHint: string;
       approvalConfirmBtn: string;
       approvalEnablingBtn: string;

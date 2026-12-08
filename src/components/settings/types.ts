@@ -11,10 +11,14 @@ import type {
   OsNotificationPermissionInfo,
   ResolvedLocale,
   RuntimeInfo,
+  SharedResolverSpec,
+  SharedResolverSummary,
+  SharedResolverTestResult,
   TopicSummary,
   WidgetBundleDto,
   WidgetPackage,
 } from '../../generated/protocol';
+import type { PromoteWidgetResolverInput } from '../../hooks/useSharedResolvers';
 import { getDictionary } from '../../i18n';
 import type { AgentPreference, DetectedAcpAgent } from '../../theme/agentConfig';
 import type { EdgeHotkeysStatus } from '../../theme/desktopConfig';
@@ -95,6 +99,16 @@ export interface SettingsModalProps {
   onRemoveBuiltinWidget: (widgetId: string) => Promise<void>;
   onWidgetInstalled: () => void;
   onSecretsChanged?: () => void;
+  sharedResolvers?: SharedResolverSummary[];
+  onSaveSharedResolver?: (spec: SharedResolverSpec) => Promise<SharedResolverSummary>;
+  onDeleteSharedResolver?: (id: string) => Promise<boolean>;
+  onResetSharedResolver?: (id: string) => Promise<SharedResolverSummary | null>;
+  onTestSharedResolver?: (target: {
+    id?: string;
+    spec?: SharedResolverSpec;
+  }) => Promise<SharedResolverTestResult>;
+  onPromoteWidgetResolver?: (input: PromoteWidgetResolverInput) => Promise<unknown>;
+  onRefreshSharedResolvers?: () => Promise<void>;
   onSimulatePush: () => void;
   onNotify: (msg: string) => void;
   onClose: () => void;

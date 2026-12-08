@@ -22,6 +22,7 @@ import { useEdgeSummon } from '../hooks/useEdgeSummon';
 import { useHitlInbox } from '../hooks/useHitlInbox';
 import { useNotifications } from '../hooks/useNotifications';
 import { useSessionCascadeDialog } from '../hooks/useSessionCascadeDialog';
+import { useSharedResolvers } from '../hooks/useSharedResolvers';
 import { useToast, type ShowToastFn, type ToastState } from '../hooks/useToast';
 import { getDictionary, resolveCanvasDisplayName } from '../i18n';
 import { loadDeveloperMode, saveDeveloperMode } from '../theme/developerMode';
@@ -56,6 +57,7 @@ export interface AppWorkspaceValue {
   edgeSummon: ReturnType<typeof useEdgeSummon>;
   hitl: ReturnType<typeof useHitlInbox>;
   notifications: ReturnType<typeof useNotifications>;
+  sharedResolvers: ReturnType<typeof useSharedResolvers>;
   agent: ReturnType<typeof useAgentSession>;
   cardAi: ReturnType<typeof useCardAiActions>;
   acpSessions: ReturnType<typeof useAcpSessions>;
@@ -493,6 +495,8 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
     [desktop.handleUpdateDesktopSettings],
   );
 
+  const sharedResolvers = useSharedResolvers(canvas.bundles);
+
   const overlays = useMemo<AppShellOverlaysState>(
     () => ({
       toast,
@@ -544,6 +548,7 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
       edgeSummon,
       hitl,
       notifications,
+      sharedResolvers,
       agent,
       cardAi,
       acpSessions,
@@ -581,6 +586,7 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
       notifications,
       overlays,
       sessionCascade,
+      sharedResolvers,
       timelineArtifactLocate,
       updater,
     ],

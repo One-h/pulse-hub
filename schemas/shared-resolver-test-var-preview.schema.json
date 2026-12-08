@@ -1,0 +1,22 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "SharedResolverTestVarPreview",
+  "description": "Single extracted variable preview returned by `test_shared_resolver`. Variables with `sensitive == true` NEVER carry plaintext characters.",
+  "type": "object",
+  "required": [
+    "name",
+    "preview",
+    "sensitive"
+  ],
+  "properties": {
+    "name": {
+      "type": "string"
+    },
+    "preview": {
+      "type": "string"
+    },
+    "sensitive": {
+      "type": "boolean"
+    }
+  }
+}

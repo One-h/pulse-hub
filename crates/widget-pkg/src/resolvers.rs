@@ -3,8 +3,11 @@ use crate::config::{
     validate_url_template_against_permissions, TemplateToken,
 };
 use crate::error::WidgetPkgError;
-use crate::manifest::WidgetPermissions;
-use crate::sources::{validate_local_command, MAX_LOCAL_COMMAND_TIMEOUT_SEC};
+use crate::manifest::{validate_permissions, WidgetPermissions};
+use crate::package::WidgetPackage;
+use crate::sources::{
+    is_cloud_metadata_host, validate_local_command, MAX_LOCAL_COMMAND_TIMEOUT_SEC,
+};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -155,6 +158,294 @@ pub struct ResolverInvalidationRule {
     pub statuses: Vec<u16>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub json_equals: Vec<JsonPathEqualsCondition>,
+}
+
+/// Workspace-level named shared resolver definition persisted in SQLite (`shared_resolvers`)
+/// and decoupled from any individual card's lifecycle.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SharedResolverSpec {
+    pub id: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub steps: Vec<ResolverStepSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache_ttl_sec: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ttl_from: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refresh_skew_sec: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failure_threshold: Option<u32>,
+    #[serde(default)]
+    pub allowed_target_hosts: Vec<String>,
+    #[serde(default)]
+    pub permissions: WidgetPermissions,
+    #[serde(default)]
+    pub created_at: i64,
+    #[serde(default)]
+    pub updated_at: i64,
+}
+
+/// Non-sensitive runtime cache and circuit-breaker snapshot for a workspace shared resolver.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SharedResolverRuntimeStatus {
+    pub cached: bool,
+    pub consecutive_failures: u32,
+    pub circuit_open: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_error: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cached_expires_in_sec: Option<u64>,
+}
+
+/// Workspace shared resolver record enriched with live runtime status and referencing cards.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SharedResolverSummary {
+    pub spec: SharedResolverSpec,
+    pub status: SharedResolverRuntimeStatus,
+    #[serde(default)]
+    pub has_sensitive_vars: bool,
+    #[serde(default)]
+    pub exported_var_names: Vec<String>,
+    #[serde(default)]
+    pub referenced_widget_ids: Vec<String>,
+    #[serde(default)]
+    pub referenced_widget_count: usize,
+}
+
+/// Single extracted variable preview returned by `test_shared_resolver`.
+/// Variables with `sensitive == true` NEVER carry plaintext characters.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SharedResolverTestVarPreview {
+    pub name: String,
+    pub sensitive: bool,
+    pub preview: String,
+}
+
+/// Redacted test execution result for a workspace shared resolver.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SharedResolverTestResult {
+    pub ok: bool,
+    pub resolver_id: String,
+    pub elapsed_ms: u64,
+    #[serde(default)]
+    pub vars: Vec<SharedResolverTestVarPreview>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub status: SharedResolverRuntimeStatus,
+}
+
+/// Result returned when promoting a card's private resolver to a workspace shared resolver.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PromoteWidgetResolverResult {
+    pub shared_resolver: SharedResolverSummary,
+    pub updated_widget: WidgetPackage,
+}
+
+/// Parse an `invalidateOn` rule's `resolverId`, recognizing optional `"shared:<id>"` prefix.
+pub fn parse_invalidation_target(raw: &str) -> (&str, bool) {
+    if let Some(rest) = raw.strip_prefix("shared:") {
+        (rest, true)
+    } else {
+        (raw, false)
+    }
+}
+
+/// Validate a shared resolver's `allowedTargetHosts` list (exact hosts only, no wildcards,
+/// no control/whitespace chars, no scheme/path, and cloud metadata IP strictly blocked).
+pub fn validate_allowed_target_hosts(
+    hosts: &[String],
+    context: &str,
+) -> Result<(), WidgetPkgError> {
+    for entry in hosts {
+        if entry.trim().is_empty()
+            || entry != entry.trim()
+            || entry.contains('*')
+            || entry.contains("{{")
+            || entry.contains("}}")
+            || entry.contains("://")
+            || entry.contains('/')
+            || contains_control_chars(entry)
+            || entry.chars().any(char::is_whitespace)
+        {
+            return Err(WidgetPkgError::NetworkPermissionDenied(format!(
+                "{context} contains invalid or wildcard allowedTargetHosts entry '{entry}'"
+            )));
+        }
+        let host_part = entry.split(':').next().unwrap_or(entry);
+        if is_cloud_metadata_host(host_part) {
+            return Err(WidgetPkgError::BlockedCloudMetadata(entry.clone()));
+        }
+    }
+    Ok(())
+}
+
+impl SharedResolverSpec {
+    /// Returns true if any step extracts a variable with `sensitive == true`.
+    pub fn has_sensitive_vars(&self) -> bool {
+        self.steps
+            .iter()
+            .any(|step| step.extract.iter().any(|ex| ex.sensitive))
+    }
+
+    /// Return deterministic sorted unique names of all variables exported by this shared resolver.
+    pub fn exported_var_names(&self) -> Vec<String> {
+        let mut names = Vec::new();
+        for step in &self.steps {
+            for ex in &step.extract {
+                if !names.contains(&ex.name) {
+                    names.push(ex.name.clone());
+                }
+            }
+        }
+        names
+    }
+
+    /// Collect all `{{secret:...}}` key names referenced across all steps of this shared resolver.
+    pub fn collect_secret_names(&self) -> Vec<String> {
+        let mut names = Vec::new();
+        for step in &self.steps {
+            for hdr_val in step.headers.values() {
+                if let Ok(tokens) = parse_template_tokens(hdr_val) {
+                    for tok in tokens {
+                        if let TemplateToken::Secret(name) = tok {
+                            if !names.contains(&name) {
+                                names.push(name);
+                            }
+                        }
+                    }
+                }
+            }
+            if let Some(body) = &step.body {
+                collect_value_secret_names(body, &mut names);
+            }
+        }
+        names.sort();
+        names.dedup();
+        names
+    }
+
+    /// Convert to a `ResolverSpec` for reusing step execution helpers.
+    pub fn to_resolver_spec(&self) -> ResolverSpec {
+        ResolverSpec {
+            id: self.id.clone(),
+            label: Some(self.name.clone()),
+            steps: self.steps.clone(),
+            cache_ttl_sec: self.cache_ttl_sec,
+            ttl_from: self.ttl_from.clone(),
+            refresh_skew_sec: self.refresh_skew_sec,
+            failure_threshold: self.failure_threshold,
+        }
+    }
+
+    /// Strictly validate a workspace-level shared resolver definition, enforcing:
+    /// - valid `id`, non-empty `name`, bounded `description`
+    /// - self-contained permissions (no nested `permissions.resolvers`)
+    /// - valid `allowedTargetHosts` (no wildcards, cloud metadata IP blocked)
+    /// - mandatory non-empty `allowedTargetHosts` whenever any extracted variable is `sensitive: true`
+    /// - step/extract bounds and zero card-local `{{config:...}}` / `{{resolver:...}}` / `{{shared:...}}` references.
+    pub fn validate(&self) -> Result<(), WidgetPkgError> {
+        if !is_valid_resolver_ident(&self.id) {
+            return Err(WidgetPkgError::InvalidManifest(format!(
+                "invalid shared resolver id '{}'",
+                self.id
+            )));
+        }
+        let clean_name = self.name.trim();
+        if clean_name.is_empty()
+            || clean_name.chars().count() > 120
+            || contains_control_chars(clean_name)
+        {
+            return Err(WidgetPkgError::InvalidManifest(format!(
+                "shared resolver '{}' must have a valid non-empty name (<= 120 chars)",
+                self.id
+            )));
+        }
+        if let Some(desc) = &self.description {
+            if desc.chars().count() > 400 || contains_control_chars(desc) {
+                return Err(WidgetPkgError::InvalidManifest(format!(
+                    "shared resolver '{}' description exceeds 400 chars or contains control characters",
+                    self.id
+                )));
+            }
+        }
+        if !self.permissions.resolvers.is_empty() {
+            return Err(WidgetPkgError::InvalidManifest(format!(
+                "shared resolver '{}' cannot declare nested permissions.resolvers",
+                self.id
+            )));
+        }
+        validate_permissions(&self.permissions)?;
+        let ctx = format!("shared resolver '{}'", self.id);
+        validate_allowed_target_hosts(&self.allowed_target_hosts, &ctx)?;
+
+        let as_resolver = self.to_resolver_spec();
+        let empty_schema = Value::Object(serde_json::Map::new());
+        let _catalog = validate_resolvers(&[as_resolver], &self.permissions, &empty_schema)?;
+
+        // Shared resolvers are workspace-scoped and cannot depend on card-local config or other resolvers.
+        for step in &self.steps {
+            let sctx = format!("shared resolver '{}'.step '{}'", self.id, step.id);
+            let check_shared_step_tok = |tok: &TemplateToken| -> Result<(), WidgetPkgError> {
+                match tok {
+                    TemplateToken::Literal(_)
+                    | TemplateToken::Secret(_)
+                    | TemplateToken::Step { .. } => Ok(()),
+                    TemplateToken::Config(k) | TemplateToken::SecretFromConfig(k) => {
+                        Err(WidgetPkgError::InvalidManifest(format!(
+                            "{sctx} cannot reference card-local config key '{k}'; use workspace {{{{secret:...}}}} instead"
+                        )))
+                    }
+                    TemplateToken::Resolver { resolver_id, .. } => {
+                        Err(WidgetPkgError::InvalidManifest(format!(
+                            "{sctx} cannot reference card-private resolver '{resolver_id}'"
+                        )))
+                    }
+                    TemplateToken::SharedResolver { shared_id, .. } => {
+                        Err(WidgetPkgError::InvalidManifest(format!(
+                            "{sctx} cannot reference nested shared resolver '{shared_id}'"
+                        )))
+                    }
+                }
+            };
+
+            if !step.url.is_empty() {
+                for tok in parse_template_tokens(&step.url)? {
+                    check_shared_step_tok(&tok)?;
+                }
+            }
+            for hdr_val in step.headers.values() {
+                for tok in parse_template_tokens(hdr_val)? {
+                    check_shared_step_tok(&tok)?;
+                }
+            }
+            if let Some(body) = &step.body {
+                visit_value_template_tokens(body, &sctx, &mut |tok| check_shared_step_tok(tok))?;
+            }
+            for arg in &step.args {
+                for tok in parse_template_tokens(arg)? {
+                    check_shared_step_tok(&tok)?;
+                }
+            }
+        }
+
+        if self.has_sensitive_vars() && self.allowed_target_hosts.is_empty() {
+            return Err(WidgetPkgError::NetworkPermissionDenied(format!(
+                "shared resolver '{}' exports sensitive variables and must explicitly declare allowedTargetHosts",
+                self.id
+            )));
+        }
+
+        Ok(())
+    }
 }
 
 /// Static catalog of exported variables per declared resolver:
@@ -394,19 +685,27 @@ where
     visit_value_template_tokens(body_val, context, &mut visit_token)
 }
 
-/// Validate `invalidateOn` rules against declared resolvers.
+/// Validate `invalidateOn` rules against declared private resolvers and permitted shared resolvers.
 pub fn validate_invalidate_on(
     rules: &[ResolverInvalidationRule],
     catalog: &ResolverVarCatalog,
+    allowed_shared_resolvers: &[String],
     context: &str,
 ) -> Result<(), WidgetPkgError> {
     for (idx, rule) in rules.iter().enumerate() {
         let rctx = format!("{context}.invalidateOn[{idx}]");
-        if !is_valid_resolver_ident(&rule.resolver_id)
-            || !catalog.contains_resolver(&rule.resolver_id)
-        {
+        let (target_id, explicit_shared) = parse_invalidation_target(&rule.resolver_id);
+        let valid_ref = if explicit_shared {
+            is_valid_resolver_ident(target_id)
+                && allowed_shared_resolvers.iter().any(|id| id == target_id)
+        } else {
+            is_valid_resolver_ident(target_id)
+                && (catalog.contains_resolver(target_id)
+                    || allowed_shared_resolvers.iter().any(|id| id == target_id))
+        };
+        if !valid_ref {
             return Err(WidgetPkgError::InvalidManifest(format!(
-                "{rctx} references undefined resolver '{}'",
+                "{rctx} references undefined or undeclared resolver '{}'",
                 rule.resolver_id
             )));
         }
@@ -508,6 +807,66 @@ pub fn collect_value_resolver_ids(
         }
         Ok(())
     })
+}
+
+/// Collect all distinct `sharedId`s referenced via `{{shared:<id>.<var>}}` in a template string.
+pub fn collect_template_shared_resolver_ids(
+    template: &str,
+    out: &mut Vec<String>,
+) -> Result<(), WidgetPkgError> {
+    for tok in parse_template_tokens(template)? {
+        if let TemplateToken::SharedResolver { shared_id, .. } = tok {
+            if !out.contains(&shared_id) {
+                out.push(shared_id);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Collect all distinct `sharedId`s referenced inside a JSON `Value`.
+pub fn collect_value_shared_resolver_ids(
+    value: &Value,
+    out: &mut Vec<String>,
+) -> Result<(), WidgetPkgError> {
+    visit_value_template_tokens(value, "body", &mut |tok| {
+        if let TemplateToken::SharedResolver { shared_id, .. } = tok {
+            if !out.contains(shared_id) {
+                out.push(shared_id.clone());
+            }
+        }
+        Ok(())
+    })
+}
+
+/// Rewrite all `{{resolver:<from_id>.<var>}}` tokens in a template string to `{{shared:<to_id>.<var>}}`.
+pub fn rewrite_template_resolver_to_shared(template: &str, from_id: &str, to_id: &str) -> String {
+    let prefix = format!("{{{{resolver:{from_id}.");
+    let replacement = format!("{{{{shared:{to_id}.");
+    template.replace(&prefix, &replacement)
+}
+
+/// Recursively rewrite all `{{resolver:<from_id>.<var>}}` tokens inside a JSON `Value`.
+pub fn rewrite_value_resolver_to_shared(value: &Value, from_id: &str, to_id: &str) -> Value {
+    match value {
+        Value::String(s) => Value::String(rewrite_template_resolver_to_shared(s, from_id, to_id)),
+        Value::Array(arr) => Value::Array(
+            arr.iter()
+                .map(|item| rewrite_value_resolver_to_shared(item, from_id, to_id))
+                .collect(),
+        ),
+        Value::Object(map) => {
+            let mut out = serde_json::Map::with_capacity(map.len());
+            for (k, v) in map {
+                out.insert(
+                    k.clone(),
+                    rewrite_value_resolver_to_shared(v, from_id, to_id),
+                );
+            }
+            Value::Object(out)
+        }
+        other => other.clone(),
+    }
 }
 
 /// Validate all declared card-level `resolvers` against permissions, config schema, step bounds,
@@ -657,6 +1016,7 @@ pub fn validate_resolvers(
                             &tok,
                             &resolver.id,
                             &sctx,
+                            permissions,
                             config_schema,
                             &prior_step_vars,
                             &catalog,
@@ -675,6 +1035,7 @@ pub fn validate_resolvers(
                                 &tok,
                                 &resolver.id,
                                 &sctx,
+                                permissions,
                                 &prior_step_vars,
                                 &catalog,
                                 &mut deps,
@@ -691,6 +1052,7 @@ pub fn validate_resolvers(
                                 tok,
                                 &resolver.id,
                                 &sctx,
+                                permissions,
                                 &prior_step_vars,
                                 &catalog,
                                 &mut deps,
@@ -738,6 +1100,7 @@ pub fn validate_resolvers(
                                 &tok,
                                 &resolver.id,
                                 &sctx,
+                                permissions,
                                 config_schema,
                                 &prior_step_vars,
                                 &catalog,
@@ -852,10 +1215,12 @@ fn validate_extract_spec(
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 fn validate_step_url_token(
     tok: &TemplateToken,
     current_resolver_id: &str,
     sctx: &str,
+    permissions: &WidgetPermissions,
     config_schema: &Value,
     prior_step_vars: &HashMap<&str, HashMap<&str, bool>>,
     catalog: &ResolverVarCatalog,
@@ -916,6 +1281,14 @@ fn validate_step_url_token(
             deps.insert(resolver_id.clone());
             Ok(())
         }
+        TemplateToken::SharedResolver { shared_id, .. } => {
+            if !permissions.resolvers.iter().any(|r| r == shared_id) {
+                return Err(WidgetPkgError::NetworkPermissionDenied(format!(
+                    "{sctx} URL references shared resolver '{shared_id}' which is not declared in permissions.resolvers"
+                )));
+            }
+            Ok(())
+        }
     }
 }
 
@@ -923,6 +1296,7 @@ fn validate_step_payload_token(
     tok: &TemplateToken,
     current_resolver_id: &str,
     sctx: &str,
+    permissions: &WidgetPermissions,
     prior_step_vars: &HashMap<&str, HashMap<&str, bool>>,
     catalog: &ResolverVarCatalog,
     deps: &mut HashSet<String>,
@@ -962,13 +1336,23 @@ fn validate_step_payload_token(
             deps.insert(resolver_id.clone());
             Ok(())
         }
+        TemplateToken::SharedResolver { shared_id, .. } => {
+            if !permissions.resolvers.iter().any(|r| r == shared_id) {
+                return Err(WidgetPkgError::NetworkPermissionDenied(format!(
+                    "{sctx} references shared resolver '{shared_id}' which is not declared in permissions.resolvers"
+                )));
+            }
+            Ok(())
+        }
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn validate_step_command_arg_token(
     tok: &TemplateToken,
     current_resolver_id: &str,
     sctx: &str,
+    permissions: &WidgetPermissions,
     config_schema: &Value,
     prior_step_vars: &HashMap<&str, HashMap<&str, bool>>,
     catalog: &ResolverVarCatalog,
@@ -1027,6 +1411,14 @@ fn validate_step_command_arg_token(
                 )));
             }
             deps.insert(resolver_id.clone());
+            Ok(())
+        }
+        TemplateToken::SharedResolver { shared_id, .. } => {
+            if !permissions.resolvers.iter().any(|r| r == shared_id) {
+                return Err(WidgetPkgError::CommandPermissionDenied(format!(
+                    "{sctx} args references shared resolver '{shared_id}' which is not declared in permissions.resolvers"
+                )));
+            }
             Ok(())
         }
     }

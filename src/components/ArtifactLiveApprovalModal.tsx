@@ -4,7 +4,11 @@ import {
   getArtifactKindBadgeLabel,
 } from '../canvas-runtime/artifactDeliverables';
 import { describeArtifactFeedbackProposal } from '../canvas-runtime/monitorFeedback';
-import type { AcpSessionCardRecord, WidgetBundleDto } from '../generated/protocol';
+import type {
+  AcpSessionCardRecord,
+  SharedResolverSummary,
+  WidgetBundleDto,
+} from '../generated/protocol';
 import { resolveWidgetName, useI18n } from '../i18n';
 import { useDeveloperMode } from '../theme/developerMode';
 import { CollapsibleDetails } from './ui/InfoTip';
@@ -15,6 +19,7 @@ import '../styles/monitor-feedback.css';
 export interface ArtifactLiveApprovalModalProps {
   bundle: WidgetBundleDto | null;
   acpSessions?: readonly AcpSessionCardRecord[];
+  sharedResolvers?: readonly SharedResolverSummary[];
   busy: boolean;
   developerMode?: boolean;
   onConfirm: (widgetId: string, options?: { enableFeedback?: boolean }) => Promise<void> | void;
@@ -24,6 +29,7 @@ export interface ArtifactLiveApprovalModalProps {
 export const ArtifactLiveApprovalModal: React.FC<ArtifactLiveApprovalModalProps> = ({
   bundle,
   acpSessions = [],
+  sharedResolvers = [],
   busy,
   developerMode,
   onConfirm,
@@ -59,7 +65,7 @@ export const ArtifactLiveApprovalModal: React.FC<ArtifactLiveApprovalModalProps>
   const widgetId = manifest.id;
   const widgetTitle = resolveWidgetName(manifest, resolvedLocale);
   const liveCopy = t.artifactCard.live;
-  const summary = describeArtifactLiveProposal(proposal, resolvedLocale);
+  const summary = describeArtifactLiveProposal(proposal, resolvedLocale, sharedResolvers);
   const feedbackItems = describeArtifactFeedbackProposal(manifest, acpSessions, resolvedLocale);
 
   return (
@@ -115,6 +121,51 @@ export const ArtifactLiveApprovalModal: React.FC<ArtifactLiveApprovalModalProps>
         )}
 
         <div className="artifact-live-approval-sections">
+          {summary.sharedResolvers.length > 0 && (
+            <section
+              className="artifact-live-approval-section artifact-live-approval-resolvers"
+              data-testid="artifact-live-approval-shared-resolvers"
+            >
+              <div className="artifact-live-approval-section-title">
+                {liveCopy.approvalSharedResolversHeading}
+              </div>
+              <ul className="artifact-live-approval-list">
+                {summary.sharedResolvers.map((item) => (
+                  <li
+                    key={item.id}
+                    className="artifact-live-approval-item"
+                    data-testid="artifact-live-approval-shared-resolver-item"
+                    data-shared-resolver-id={item.id}
+                  >
+                    <span className="artifact-live-approval-bullet" aria-hidden="true">
+                      🔗
+                    </span>
+                    <span className="artifact-live-approval-text">{item.text}</span>
+                    {item.missing && (
+                      <span
+                        className="artifact-live-approval-tag"
+                        data-testid="artifact-live-approval-shared-resolver-missing"
+                      >
+                        {liveCopy.approvalSharedResolverMissingBadge}
+                      </span>
+                    )}
+                    {isDevMode && (
+                      <code className="artifact-live-approval-resolver-dev-id">{item.id}</code>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              {summary.sharedResolvers.some((item) => item.hasSensitiveVars) && (
+                <div
+                  className="artifact-live-approval-resolver-sensitive"
+                  data-testid="artifact-live-approval-shared-resolver-sensitive-note"
+                >
+                  🔒 {liveCopy.approvalSharedResolverSensitiveNote}
+                </div>
+              )}
+            </section>
+          )}
+
           {summary.resolvers.length > 0 && (
             <section
               className="artifact-live-approval-section artifact-live-approval-resolvers"
@@ -320,6 +371,11 @@ export const ArtifactLiveApprovalModal: React.FC<ArtifactLiveApprovalModalProps>
 
         <CollapsibleDetails summary={t.common.detailsSummary} defaultOpen={isDevMode}>
           <div className="artifact-live-approval-dev-details">
+            {summary.sharedResolvers.map((sr) => (
+              <div key={`shared-${sr.id}`}>
+                <code>{sr.devMeta}</code>
+              </div>
+            ))}
             {summary.resolvers.flatMap((res) =>
               res.steps.map((step) => (
                 <div key={`res-${res.id}-${step.id}`}>

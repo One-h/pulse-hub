@@ -141,6 +141,7 @@ fn make_artifact_widget(
             permissions: WidgetPermissions {
                 network: vec![],
                 commands: vec![],
+                resolvers: vec![],
             },
             config_schema: json!({}),
             actions: vec![],
@@ -731,6 +732,7 @@ async fn hub_analytics_source_schedules_publishes_and_reloads_on_config_change()
             permissions: WidgetPermissions {
                 network: vec![],
                 commands: vec![],
+                resolvers: vec![],
             },
             config_schema: json!({
                 "type": "object",

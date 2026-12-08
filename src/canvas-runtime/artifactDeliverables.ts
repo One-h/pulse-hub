@@ -8,6 +8,7 @@ import type {
   CanvasLayoutItem,
   DataSourceSpec,
   ResolverSpec,
+  SharedResolverSummary,
   WidgetArtifactKind,
   WidgetArtifactMeta,
   WidgetBundleDto,
@@ -503,6 +504,16 @@ export interface ArtifactLiveApprovalResolverItem {
   steps: ArtifactLiveApprovalResolverStepItem[];
 }
 
+export interface ArtifactLiveApprovalSharedResolverItem {
+  id: string;
+  name: string;
+  allowedTargetHosts: string[];
+  hasSensitiveVars: boolean;
+  missing: boolean;
+  text: string;
+  devMeta: string;
+}
+
 export interface ArtifactLiveApprovalActionItem {
   id: string;
   label: string;
@@ -512,6 +523,7 @@ export interface ArtifactLiveApprovalActionItem {
 
 export interface ArtifactLiveApprovalSummary {
   resolvers: ArtifactLiveApprovalResolverItem[];
+  sharedResolvers: ArtifactLiveApprovalSharedResolverItem[];
   sources: ArtifactLiveApprovalSourceItem[];
   actions: ArtifactLiveApprovalActionItem[];
   permissions: {
@@ -519,6 +531,7 @@ export interface ArtifactLiveApprovalSummary {
     lines: string[];
     commands: string[];
     network: string[];
+    resolvers: string[];
   };
 }
 
@@ -617,9 +630,32 @@ export function resolveArtifactProposalNonPushSources(
 export function describeArtifactLiveProposal(
   proposal: ArtifactLiveProposal,
   locale: ResolvedLocale = getCurrentLocale(),
+  workspaceSharedResolvers: readonly SharedResolverSummary[] = [],
 ): ArtifactLiveApprovalSummary {
   const live = getDictionary(locale).artifactCard.live;
   const resolvers = describeWidgetResolvers(proposal.resolvers, locale);
+  const sharedById = new Map(workspaceSharedResolvers.map((item) => [item.spec.id, item]));
+  const sharedResolverIds = Array.from(
+    new Set((proposal.permissions?.resolvers ?? []).map((id) => id.trim()).filter(Boolean)),
+  );
+  const sharedResolvers: ArtifactLiveApprovalSharedResolverItem[] = sharedResolverIds.map((id) => {
+    const found = sharedById.get(id);
+    const name = found?.spec.name?.trim() || id;
+    const allowedTargetHosts = found?.spec.allowedTargetHosts ?? [];
+    const hostsText = allowedTargetHosts.length > 0 ? allowedTargetHosts.join(', ') : null;
+    const hasSensitiveVars = found?.hasSensitiveVars ?? false;
+    return {
+      id,
+      name,
+      allowedTargetHosts,
+      hasSensitiveVars,
+      missing: !found,
+      text: live.approvalSharedResolverLine(name, hostsText),
+      devMeta: `permissions.resolvers: ${id}${
+        hostsText ? ` · allowedTargetHosts=[${hostsText}]` : ''
+      }${found ? '' : ' · missing'}`,
+    };
+  });
   const sources: ArtifactLiveApprovalSourceItem[] = [];
   const coveredTopics = new Set<string>();
 
@@ -698,11 +734,17 @@ export function describeArtifactLiveProposal(
 
   const commands = (proposal.permissions?.commands ?? []).filter((c) => c.trim().length > 0);
   const network = (proposal.permissions?.network ?? []).filter((h) => h.trim().length > 0);
-  const isZeroPermission = commands.length === 0 && network.length === 0;
+  const isZeroPermission =
+    commands.length === 0 && network.length === 0 && sharedResolvers.length === 0;
   const lines: string[] = [];
   if (isZeroPermission) {
     lines.push(live.approvalPermZero);
   } else {
+    if (sharedResolvers.length > 0) {
+      lines.push(
+        live.approvalPermSharedResolvers(sharedResolvers.map((item) => item.name).join(', ')),
+      );
+    }
     if (commands.length > 0) {
       lines.push(live.approvalPermCommands(commands.join(', ')));
     }
@@ -713,6 +755,7 @@ export function describeArtifactLiveProposal(
 
   return {
     resolvers,
+    sharedResolvers,
     sources,
     actions,
     permissions: {
@@ -720,6 +763,7 @@ export function describeArtifactLiveProposal(
       lines,
       commands,
       network,
+      resolvers: sharedResolverIds,
     },
   };
 }
@@ -769,6 +813,7 @@ export function applyPreviewArtifactLiveActivation(pkg: WidgetPackage): WidgetPa
       permissions: {
         network: [...(proposal.permissions?.network ?? [])],
         commands: [...(proposal.permissions?.commands ?? [])],
+        resolvers: [...(proposal.permissions?.resolvers ?? [])],
       },
       sources: resolveArtifactProposalNonPushSources(proposal),
       resolvers: [...(proposal.resolvers ?? [])],
@@ -789,7 +834,7 @@ export function applyPreviewArtifactLivePause(pkg: WidgetPackage): WidgetPackage
     ...pkg,
     manifest: {
       ...pkg.manifest,
-      permissions: { network: [], commands: [] },
+      permissions: { network: [], commands: [], resolvers: [] },
       sources: [],
       resolvers: [],
       topics: [],
@@ -858,7 +903,9 @@ export function applyPreviewArtifactPromote(pkg: WidgetPackage): WidgetPackage {
     ...pkg,
     manifest: {
       ...pkg.manifest,
-      permissions: wasActive ? pkg.manifest.permissions : { network: [], commands: [] },
+      permissions: wasActive
+        ? pkg.manifest.permissions
+        : { network: [], commands: [], resolvers: [] },
       sources: wasActive ? pkg.manifest.sources : [],
       resolvers: wasActive ? (pkg.manifest.resolvers ?? []) : [],
       topics: wasActive ? pkg.manifest.topics : [],

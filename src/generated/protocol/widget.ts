@@ -117,6 +117,58 @@ export interface ResolverInvalidationRule {
   jsonEquals?: JsonPathEqualsCondition[];
 }
 
+export interface SharedResolverSpec {
+  id: string;
+  name: string;
+  description?: string | null;
+  steps: ResolverStepSpec[];
+  cacheTtlSec?: number | null;
+  ttlFrom?: string | null;
+  refreshSkewSec?: number | null;
+  failureThreshold?: number | null;
+  allowedTargetHosts: string[];
+  permissions: WidgetPermissions;
+  createdAt?: number;
+  updatedAt?: number;
+}
+
+export interface SharedResolverRuntimeStatus {
+  cached: boolean;
+  consecutiveFailures: number;
+  circuitOpen: boolean;
+  lastError?: string | null;
+  cachedExpiresInSec?: number | null;
+}
+
+export interface SharedResolverSummary {
+  spec: SharedResolverSpec;
+  status: SharedResolverRuntimeStatus;
+  hasSensitiveVars: boolean;
+  exportedVarNames: string[];
+  referencedWidgetIds: string[];
+  referencedWidgetCount: number;
+}
+
+export interface SharedResolverTestVarPreview {
+  name: string;
+  sensitive: boolean;
+  preview: string;
+}
+
+export interface SharedResolverTestResult {
+  ok: boolean;
+  resolverId: string;
+  elapsedMs: number;
+  vars: SharedResolverTestVarPreview[];
+  error?: string | null;
+  status: SharedResolverRuntimeStatus;
+}
+
+export interface PromoteWidgetResolverResult {
+  sharedResolver: SharedResolverSummary;
+  updatedWidget: WidgetPackage;
+}
+
 export interface DataSourceSpec {
   id: string;
   type: string;
@@ -163,6 +215,7 @@ export interface ActionSpec {
 export interface WidgetPermissions {
   network: string[];
   commands?: string[];
+  resolvers?: string[];
 }
 
 export interface WidgetConfigFieldI18n {

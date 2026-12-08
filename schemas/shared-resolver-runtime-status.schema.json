@@ -1,0 +1,38 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "SharedResolverRuntimeStatus",
+  "description": "Non-sensitive runtime cache and circuit-breaker snapshot for a workspace shared resolver.",
+  "type": "object",
+  "required": [
+    "cached",
+    "circuitOpen",
+    "consecutiveFailures"
+  ],
+  "properties": {
+    "cached": {
+      "type": "boolean"
+    },
+    "cachedExpiresInSec": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "circuitOpen": {
+      "type": "boolean"
+    },
+    "consecutiveFailures": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "lastError": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  }
+}

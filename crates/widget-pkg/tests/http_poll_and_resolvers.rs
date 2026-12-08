@@ -24,6 +24,7 @@ fn base_manifest() -> WidgetManifest {
         permissions: WidgetPermissions {
             network: vec!["api.internal.local".into(), "auth.internal.local".into()],
             commands: vec!["gh".into()],
+            resolvers: vec![],
         },
         config_schema: json!({
             "type": "object",
@@ -615,6 +616,7 @@ fn validates_live_proposal_with_resolvers_and_blocks_pending_approval_escalation
         permissions: WidgetPermissions {
             network: vec!["auth.internal.local".into(), "api.internal.local".into()],
             commands: vec![],
+            resolvers: vec![],
         },
         resolvers: vec![ResolverSpec {
             id: "sess".into(),

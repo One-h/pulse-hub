@@ -449,7 +449,7 @@ pub fn set_secret(ctx: State<'_, AppContext>, key: String, value: String) -> Res
     ctx.secrets
         .set_secret(&key, &value)
         .map_err(|e| e.to_string())?;
-    let _ = ctx.bus.refresh_secret_dependent_sources();
+    let _ = ctx.bus.refresh_secret_dependent_sources_for_key(Some(&key));
     Ok(())
 }
 
@@ -457,7 +457,7 @@ pub fn set_secret(ctx: State<'_, AppContext>, key: String, value: String) -> Res
 pub fn delete_secret(ctx: State<'_, AppContext>, key: String) -> Result<bool, String> {
     let deleted = ctx.secrets.delete_secret(&key).map_err(|e| e.to_string())?;
     if deleted {
-        let _ = ctx.bus.refresh_secret_dependent_sources();
+        let _ = ctx.bus.refresh_secret_dependent_sources_for_key(Some(&key));
     }
     Ok(deleted)
 }

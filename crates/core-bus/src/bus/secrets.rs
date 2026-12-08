@@ -94,6 +94,12 @@ impl EventBus {
             }
         }
 
+        for shared_id in &pkg.manifest.permissions.resolvers {
+            if let Ok(Some(shared_spec)) = self.store.get_shared_resolver(shared_id) {
+                key_names.extend(shared_spec.collect_secret_names());
+            }
+        }
+
         if let Some(Value::Object(cfg_map)) = raw_config {
             for (k, v) in cfg_map {
                 if is_secret_config_field(&pkg.manifest.config_schema, k) {
@@ -226,10 +232,37 @@ impl EventBus {
         })
     }
 
-    /// Re-evaluate and restart sources for any installed widget whose manifest or config schema
-    /// references encrypted secrets (e.g. after creating or deleting a secret in the vault).
+    /// Re-evaluate and restart sources for any installed widget or workspace shared resolver
+    /// whose manifest, steps, or config schema references encrypted secrets (e.g. after creating,
+    /// updating, or deleting a secret in the vault).
     pub fn refresh_secret_dependent_sources(&self) -> Result<(), BusError> {
+        self.refresh_secret_dependent_sources_for_key(None)
+    }
+
+    /// Targeted variant of `refresh_secret_dependent_sources` for a specific secret key update.
+    /// Automatically resets in-memory cache and circuit breakers for any shared resolver referencing
+    /// that secret (or any secret when `changed_key` is `None`) and reschedules dependent cards.
+    pub fn refresh_secret_dependent_sources_for_key(
+        &self,
+        changed_key: Option<&str>,
+    ) -> Result<(), BusError> {
+        let mut reset_shared_ids: Vec<String> = Vec::new();
+        if let Ok(shared_list) = self.store.list_shared_resolvers() {
+            for sr in shared_list {
+                let referenced_secrets = sr.collect_secret_names();
+                let affected = match changed_key {
+                    Some(k) => referenced_secrets.iter().any(|name| name == k),
+                    None => !referenced_secrets.is_empty(),
+                };
+                if affected {
+                    self.resolvers.reset_shared(&sr.id);
+                    reset_shared_ids.push(sr.id);
+                }
+            }
+        }
+
         let widgets = self.store.list_widgets()?;
+        let has_runtime = self.resolve_runtime_handle().is_ok();
         for pkg in widgets {
             let uses_secret_field = pkg
                 .manifest
@@ -254,8 +287,22 @@ impl EventBus {
                             .is_some_and(value_contains_secret_template)
                 })
             });
+            let uses_reset_shared = pkg
+                .manifest
+                .permissions
+                .resolvers
+                .iter()
+                .any(|rid| reset_shared_ids.contains(rid));
+
             if uses_secret_field || uses_secret_source || uses_secret_resolver {
                 self.resolvers.reset_widget(&pkg.manifest.id);
+            }
+            if has_runtime
+                && (uses_secret_field
+                    || uses_secret_source
+                    || uses_secret_resolver
+                    || uses_reset_shared)
+            {
                 self.schedule_widget_sources(&pkg)?;
             }
         }

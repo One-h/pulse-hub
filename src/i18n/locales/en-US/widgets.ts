@@ -267,6 +267,14 @@ export const enUSWidgets: WidgetsLocaleMessages = {
       approvalResolverCommandStep: (cmd) => `Run local command ${cmd} to prepare parameters`,
       approvalResolverSensitiveNote:
         'Sensitive values stay in local memory only and are never saved or shown',
+      approvalSharedResolversHeading: 'Shared Connection Reuse',
+      approvalSharedResolverLine: (name, hosts) =>
+        hosts
+          ? `Will reuse shared connection "${name}" (limited to ${hosts})`
+          : `Will reuse shared connection "${name}"`,
+      approvalSharedResolverMissingBadge: 'Not configured yet',
+      approvalSharedResolverSensitiveNote:
+        'Protected values stay in local memory and are locked to the listed domains',
       approvalActionsHeading: 'Controlled Actions',
       approvalPermissionsHeading: 'Permission Scope',
       approvalCommandSource: (intervalSec, cmdLine) => `Every ${intervalSec}s run: ${cmdLine}`,
@@ -278,6 +286,7 @@ export const enUSWidgets: WidgetsLocaleMessages = {
       approvalPermZero: 'Local updates only — no local command or network permissions required',
       approvalPermCommands: (cmds) => `Allowed local commands: ${cmds}`,
       approvalPermNetwork: (hosts) => `Network access limited to: ${hosts}`,
+      approvalPermSharedResolvers: (names) => `Reuses shared connections: ${names}`,
       approvalWindowHiddenHint: 'Polling pauses automatically while hidden and stays idle when unchanged.',
       approvalConfirmBtn: 'Approve & Enable',
       approvalEnablingBtn: 'Enabling…',
