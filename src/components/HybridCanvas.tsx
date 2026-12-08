@@ -31,6 +31,7 @@ import {
   type PinnedSafeInsets,
 } from '../canvas-runtime/pinnedLayout';
 import { toCssTransform, type ResizeCorner, type ViewportState } from '../canvas-runtime/Viewport';
+import type { MonitorFeedbackPillState } from '../canvas-runtime/monitorFeedback';
 import type {
   AcpPermissionDecision,
   AcpPermissionMode,
@@ -156,7 +157,10 @@ interface HybridCanvasProps {
   onRequestGraphFork?: (payload: GraphForkRequestPayload) => void;
   artifactLiveBusyWidgetId?: string | null;
   artifactLivePulseByWidget?: Record<string, number>;
+  monitorFeedbackPillByWidgetId?: ReadonlyMap<string, MonitorFeedbackPillState>;
   onRequestActivateArtifactLive?: (widgetId: string) => void;
+  onToggleArtifactFeedback?: (widgetId: string, enabled: boolean) => void;
+  onLocateFeedbackSession?: (session: AcpSessionCardRecord) => void;
   onPauseArtifactLive?: (widgetId: string) => void;
   onRefreshArtifactLive?: (widgetId: string) => void;
   onPromoteArtifact?: (widgetId: string) => void;
@@ -257,7 +261,10 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
   onRequestGraphFork,
   artifactLiveBusyWidgetId = null,
   artifactLivePulseByWidget,
+  monitorFeedbackPillByWidgetId,
   onRequestActivateArtifactLive,
+  onToggleArtifactFeedback,
+  onLocateFeedbackSession,
   onPauseArtifactLive,
   onRefreshArtifactLive,
   onPromoteArtifact,
@@ -739,7 +746,10 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
         onRequestGraphFork={onRequestGraphFork}
         artifactLiveBusy={artifactLiveBusyWidgetId === id}
         artifactLivePulseSeq={artifactLivePulseByWidget?.[id] ?? 0}
+        monitorFeedbackPill={monitorFeedbackPillByWidgetId?.get(id) ?? null}
         onRequestActivateArtifactLive={onRequestActivateArtifactLive}
+        onToggleArtifactFeedback={onToggleArtifactFeedback}
+        onLocateFeedbackSession={onLocateFeedbackSession}
         onPauseArtifactLive={onPauseArtifactLive}
         onRefreshArtifactLive={onRefreshArtifactLive}
         onPromoteArtifact={onPromoteArtifact}

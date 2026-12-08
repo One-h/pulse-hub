@@ -937,7 +937,7 @@ impl McpServer {
                     },
                     "liveProposal": {
                         "type": "object",
-                        "description": "Optional live refresh / control-plane proposal ({ topics?, sources?, permissions?, actions?, logicJs?, summary? }). Supports local_command (named CLI + args, no raw shells), http_poll (exact host, no wildcards/metadata IP), and push (zero-permission local topic). Always lands in zero-permission pending_approval until user confirms; expanding permissions on an already-active artifact automatically resets to pending_approval.",
+                        "description": "Optional live refresh / control-plane proposal ({ topics?, sources?, permissions?, actions?, acpFeedback?, logicJs?, summary? }). Supports local_command, http_poll, push, controlled actions, and optional acpFeedback (routes monitor updates to an ACP session). Always lands in pending_approval until user confirms; expanding permissions or loosening acpFeedback resets to pending_approval.",
                         "properties": {
                             "topics": {
                                 "type": "array",
@@ -957,6 +957,16 @@ impl McpServer {
                             "actions": {
                                 "type": "array",
                                 "items": { "type": "object", "additionalProperties": true }
+                            },
+                            "acpFeedback": {
+                                "description": "Optional auto-feedback rule(s) routing monitor updates to an ACP session ({ topic?, targetSessionId?, matchMode?, conditions?, promptTemplate?, cooldownSec?, dedupKeyTemplate?, dedupTtlSec?, summary? }).",
+                                "oneOf": [
+                                    { "type": "object", "additionalProperties": true },
+                                    {
+                                        "type": "array",
+                                        "items": { "type": "object", "additionalProperties": true }
+                                    }
+                                ]
                             },
                             "logicJs": { "type": "string" },
                             "summary": { "type": "string" }
@@ -1211,7 +1221,14 @@ impl McpServer {
                         .expect("active artifact must exist")
                         .manifest
                         .permissions;
-                    if proposal.permissions.is_subset_of(granted) {
+                    let prev_art = existing_artifact.expect("active artifact metadata");
+                    let perms_ok = proposal.permissions.is_subset_of(granted);
+                    let feedback_ok = proposal.is_acp_feedback_within_approved(
+                        prev_art.live_proposal.as_ref(),
+                        prev_art.source_session_id.as_deref(),
+                        source_session_id.as_deref(),
+                    );
+                    if perms_ok && feedback_ok {
                         let non_push = proposal.non_push_sources();
                         let topics = proposal.resolved_topics();
                         let perms = proposal.permissions.clone();
@@ -1227,7 +1244,7 @@ impl McpServer {
                             true,
                         )
                     } else {
-                        // Privilege scope expanded: immediately revoke active sources and require re-approval.
+                        // Privilege scope or acpFeedback expanded/relaxed: revoke active sources & feedback and require re-approval.
                         (
                             Some(proposal),
                             ArtifactLiveStatus::PendingApproval,
@@ -1509,8 +1526,15 @@ impl McpServer {
             } else {
                 self.bus.schedule_widget_sources(&pkg)?;
             }
+            self.bus
+                .sync_active_artifact_feedback_rules(&pkg, "mcp:canvas_deliver")?;
         } else {
             self.bus.stop_widget_sources(&widget_id);
+            if permission_reset {
+                let _ = self
+                    .bus
+                    .disable_artifact_feedback_rules(&widget_id, "mcp:canvas_deliver")?;
+            }
         }
 
         let rendered_entry = compute_rendered_layout_entry(&layout_item, Some(&pkg));

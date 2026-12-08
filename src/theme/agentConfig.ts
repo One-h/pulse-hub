@@ -70,6 +70,7 @@ export function buildAutoDeliverArtifactsGuidance(
       '- 代码交付/PR 评审 -> kind: "pr"（原生 PR 卡：分支、CI、变更统计、checklist）。',
       '- 多分支探索/分叉推演/架构流 -> kind: "graph" + canvas_graph_patch（verified/rejected/decided 节点、fileRef 与 evidence，节点与边保持精简短词）。',
       '- UI 对比/交互原型/长文 -> kind: "rich"（media_compare slider/gallery）、kind: "html" 原型/图表，或纯长文 kind: "markdown"。',
+      '- 持续监控 -> 盯守服务/CI/日志/接口并在变化时自动回馈当前会话，用 canvas_deliver 附带 liveProposal + acpFeedback 创建待审批监控卡。',
       '- 简单问答/快速查询 -> 直接用文本回复。',
       '语言对齐（zh-CN）：面向用户的标题、标签、摘要与备注统一用简体中文（zh-CN），除非用户另指定语言；代码、路径、分支名与命令保持原文。',
     ].join('\n');
@@ -81,6 +82,7 @@ export function buildAutoDeliverArtifactsGuidance(
     '- PR delivery -> kind: "pr" (branch, CI, diff stats, checklist).',
     '- Multi-branch/forking/flow -> kind: "graph" + canvas_graph_patch (verified/rejected/decided, fileRef & evidence; short labels).',
     '- Visual QA/prototypes/prose -> kind: "rich" (media_compare slider/gallery), kind: "html" prototype/chart, or kind: "markdown" prose.',
+    '- Live monitor -> watch services/CI/logs/APIs & auto-report back here via canvas_deliver with liveProposal + acpFeedback.',
     '- Quick Q&A -> reply directly in text.',
     'Language (en-US): write user-facing titles, labels & notes in en-US unless asked otherwise; keep code, paths & commands verbatim.',
   ].join('\n');

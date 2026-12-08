@@ -617,6 +617,10 @@ pub async fn acp_destroy_session(
         .store()
         .delete_acp_session(&session_id)
         .map_err(|e| e.to_string())?;
+    let _ = ctx
+        .bus
+        .cleanup_feedback_rules_for_target_session(&session_id, "ui:acp_destroy")
+        .map_err(|e| e.to_string())?;
     let affected = ctx
         .bus
         .apply_session_artifact_cascade(&session_id, policy, "ui:acp_destroy")
@@ -706,6 +710,10 @@ pub async fn acp_archive_session(
         .await
         .map_err(|e| e.to_string())?;
     if archived.is_some() {
+        let _ = ctx
+            .bus
+            .disable_feedback_rules_for_target_session(&args.session_id, "ui:acp_archive")
+            .map_err(|e| e.to_string())?;
         let _ = ctx
             .bus
             .apply_session_artifact_cascade(&args.session_id, policy, "ui:acp_archive")

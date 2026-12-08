@@ -1,10 +1,15 @@
-import React, { useCallback } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import type { ParentCardResolution } from '../canvas-runtime/acpLineage';
+import {
+  deriveMonitorFeedbackPillState,
+  type MonitorFeedbackPillState,
+} from '../canvas-runtime/monitorFeedback';
 import type { ProjectedMinimapCard } from '../canvas-runtime/minimapGeometry';
 import type {
   AcpPermissionDecision,
   AcpPermissionMode,
   AcpPromptAttachment,
+  AcpSessionCardRecord,
   CanvasLayoutItem,
   WidgetBundleDto,
 } from '../generated/protocol';
@@ -46,6 +51,7 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
     handleRemoveFromCanvas,
     handleExportWidget,
     handleDeleteWidget,
+    handleToggleArtifactFeedback,
     handlePauseArtifactLive,
     handleRefreshArtifactLive,
     handlePromoteArtifact,
@@ -133,6 +139,18 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
       void updateSessionConfig(sid, { title: nextTitle });
     },
     [updateSessionConfig],
+  );
+  const handleToggleFeedback = useCallback(
+    (id: string, enabled: boolean) => {
+      void handleToggleArtifactFeedback(id, enabled);
+    },
+    [handleToggleArtifactFeedback],
+  );
+  const handleLocateFeedbackSession = useCallback(
+    (session: AcpSessionCardRecord) => {
+      void acpFocus.handleLocateAcpSession(session, { openFocus: false });
+    },
+    [acpFocus],
   );
   const handlePauseLive = useCallback(
     (id: string) => {
@@ -245,6 +263,33 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
     [acpFocus, acpSessions.sessions, canvas, desktop.activeCanvasId, locateWidget],
   );
 
+  const monitorFeedbackPillByWidgetId = useMemo(() => {
+    const map = new Map<string, MonitorFeedbackPillState>();
+    const autoRoutingPaused = Boolean(notifications.notificationSettings.autoRoutingPaused);
+    for (const bundle of canvas.bundles) {
+      if (!bundle.package.manifest.artifact) continue;
+      const pill = deriveMonitorFeedbackPillState({
+        manifest: bundle.package.manifest,
+        notificationRules: notifications.notificationRules,
+        acpRoutingHistory: notifications.acpRoutingHistory,
+        autoRoutingPaused,
+        acpSessions: acpSessions.sessions,
+        locale: desktop.resolvedLocale,
+      });
+      if (pill) {
+        map.set(bundle.package.manifest.id, pill);
+      }
+    }
+    return map;
+  }, [
+    acpSessions.sessions,
+    canvas.bundles,
+    desktop.resolvedLocale,
+    notifications.acpRoutingHistory,
+    notifications.notificationRules,
+    notifications.notificationSettings.autoRoutingPaused,
+  ]);
+
   const isEdgeAdapted = Boolean(desktop.activeEdge && edgeSummon.activeEdgeAutoAdapt);
 
   return (
@@ -306,7 +351,10 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
         onRequestGraphFork={onRequestGraphFork}
         artifactLiveBusyWidgetId={canvas.liveBusyWidgetId}
         artifactLivePulseByWidget={canvas.livePulseByWidget}
+        monitorFeedbackPillByWidgetId={monitorFeedbackPillByWidgetId}
         onRequestActivateArtifactLive={canvas.handleRequestActivateArtifactLive}
+        onToggleArtifactFeedback={handleToggleFeedback}
+        onLocateFeedbackSession={handleLocateFeedbackSession}
         onPauseArtifactLive={handlePauseLive}
         onRefreshArtifactLive={handleRefreshLive}
         onPromoteArtifact={handlePromoteLive}

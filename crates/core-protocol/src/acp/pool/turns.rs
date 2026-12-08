@@ -1474,10 +1474,32 @@ impl AcpRouteDeliverer for AcpSessionPool {
             .await
             .map_err(|err| BusError::InvalidCanvas(err.to_string()))?;
 
+        let source_label = if widget_pkg::is_artifact_feedback_rule_id(&dispatch.rule_id) {
+            let widget_name = dispatch
+                .source_widget_id
+                .as_deref()
+                .and_then(|wid| self.bus.store().get_widget(wid).ok().flatten())
+                .map(|pkg| pkg.manifest.name)
+                .filter(|name| !name.trim().is_empty())
+                .unwrap_or_else(|| dispatch.rule_name.clone());
+            let locale = self
+                .bus
+                .store()
+                .load_desktop_settings()
+                .map(|s| s.locale.resolve())
+                .unwrap_or(widget_pkg::ResolvedLocale::EnUs);
+            match locale {
+                widget_pkg::ResolvedLocale::ZhCn => format!("来自监控卡：{widget_name}"),
+                widget_pkg::ResolvedLocale::EnUs => format!("From Monitor: {widget_name}"),
+            }
+        } else {
+            dispatch.rule_name.clone()
+        };
+
         let tx = self.ensure_route_worker(&session)?;
         tx.send(QueuedRoutedPrompt {
             text: dispatch.rendered_prompt.clone(),
-            source_label: Some(dispatch.rule_name.clone()),
+            source_label: Some(source_label),
         })
         .map_err(|_| {
             BusError::InvalidCanvas(format!("ACP session '{target_id}' route worker is closed"))

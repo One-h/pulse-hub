@@ -1,5 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
+import { isArtifactFeedbackRuleId } from '../canvas-runtime/monitorFeedback';
 import type { AcpSessionCardRecord, BusEvent } from '../generated/protocol';
+import { getDictionary, resolveWidgetName } from '../i18n';
 import { createAcpRuntimeStore } from '../state/acpRuntimeStore';
 import {
   useCoordinatorEvent,
@@ -354,13 +356,23 @@ export function useAcpSessions({
   useCoordinatorHandler(coordinator, 'applyAcpLayouts', sessionActions.updateSessionLayoutsBatch);
   useCoordinatorHandler(coordinator, 'loadAcpSessions', loader.loadSessions);
 
-  useCoordinatorHandler(coordinator, 'deliverPreviewAcpRoute', async (dispatch) =>
-    turnActions.sendRoutedPrompt(
+  useCoordinatorHandler(coordinator, 'deliverPreviewAcpRoute', async (dispatch) => {
+    let label = dispatch.ruleName;
+    if (isArtifactFeedbackRuleId(dispatch.ruleId)) {
+      const matchedWidget = dispatch.sourceWidgetId
+        ? bundlesRef.current.find((b) => b.package.manifest.id === dispatch.sourceWidgetId)
+        : undefined;
+      const monitorTitle = matchedWidget
+        ? resolveWidgetName(matchedWidget.package.manifest)
+        : dispatch.ruleName;
+      label = getDictionary().artifactCard.live.feedbackTimelineSourceLabel(monitorTitle);
+    }
+    return turnActions.sendRoutedPrompt(
       dispatch.targetSessionId,
       dispatch.renderedPrompt,
-      dispatch.ruleName,
-    ),
-  );
+      label,
+    );
+  });
 
   useCoordinatorEvent(coordinator, 'activeCanvasChanged', ({ nextCanvasId }) => {
     activeCanvasIdRef.current = nextCanvasId;

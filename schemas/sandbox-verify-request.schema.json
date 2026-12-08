@@ -101,9 +101,77 @@
         }
       }
     },
+    "ArtifactAcpFeedbackProposal": {
+      "type": "object",
+      "properties": {
+        "conditions": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/NotificationCondition"
+          }
+        },
+        "cooldownSec": {
+          "default": 60,
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "dedupKeyTemplate": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "dedupTtlSec": {
+          "default": 0,
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "matchMode": {
+          "default": "all",
+          "allOf": [
+            {
+              "$ref": "#/definitions/ConditionMatchMode"
+            }
+          ]
+        },
+        "promptTemplate": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "summary": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "targetSessionId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "topic": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
     "ArtifactLiveProposal": {
       "type": "object",
       "properties": {
+        "acpFeedback": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ArtifactAcpFeedbackProposal"
+          }
+        },
         "actions": {
           "default": [],
           "type": "array",

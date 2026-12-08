@@ -3,6 +3,10 @@ use crate::config::{
     validate_config_schema_definition, validate_url_template_against_permissions, TemplateToken,
 };
 use crate::error::WidgetPkgError;
+use crate::notifications::{
+    normalize_notification_conditions, validate_dedup_key_template, ConditionMatchMode,
+    NotificationCondition, DEFAULT_ACP_PROMPT_TEMPLATE,
+};
 use crate::sources::{
     is_cloud_metadata_host, is_forbidden_shell, validate_data_source, DataSourceSpec,
 };
@@ -958,6 +962,206 @@ fn validate_live_proposal_topic(raw: &str, context: &str) -> Result<(), WidgetPk
     Ok(())
 }
 
+/// Maximum number of auto-feedback rules allowed on a single live artifact card.
+pub const MAX_ACP_FEEDBACK_RULES_PER_ARTIFACT: usize = 4;
+
+/// Default anti-spam cooldown in seconds for artifact monitor `acpFeedback` rules.
+pub const DEFAULT_ACP_FEEDBACK_COOLDOWN_SEC: u64 = 60;
+
+/// Deterministic ID prefix for `NotificationRule` records managed by an artifact's `acpFeedback`.
+pub const ARTIFACT_FEEDBACK_RULE_ID_PREFIX: &str = "artifact-fb:";
+
+pub fn artifact_feedback_rule_id(widget_id: &str, index: usize) -> String {
+    format!("{ARTIFACT_FEEDBACK_RULE_ID_PREFIX}{widget_id}:{index}")
+}
+
+pub fn is_artifact_feedback_rule_id(rule_id: &str) -> bool {
+    rule_id.starts_with(ARTIFACT_FEEDBACK_RULE_ID_PREFIX)
+}
+
+pub fn is_artifact_feedback_rule_for_widget(rule_id: &str, widget_id: &str) -> bool {
+    let Some(rest) = rule_id.strip_prefix(ARTIFACT_FEEDBACK_RULE_ID_PREFIX) else {
+        return false;
+    };
+    let Some(suffix) = rest.strip_prefix(widget_id) else {
+        return false;
+    };
+    suffix.starts_with(':')
+}
+
+fn default_acp_feedback_cooldown_sec() -> u64 {
+    DEFAULT_ACP_FEEDBACK_COOLDOWN_SEC
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ArtifactAcpFeedbackProposal {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub topic: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_session_id: Option<String>,
+    #[serde(default)]
+    pub match_mode: ConditionMatchMode,
+    #[serde(default)]
+    pub conditions: Vec<NotificationCondition>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt_template: Option<String>,
+    #[serde(default = "default_acp_feedback_cooldown_sec")]
+    pub cooldown_sec: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dedup_key_template: Option<String>,
+    #[serde(default)]
+    pub dedup_ttl_sec: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary: Option<String>,
+}
+
+impl Default for ArtifactAcpFeedbackProposal {
+    fn default() -> Self {
+        Self {
+            topic: None,
+            target_session_id: None,
+            match_mode: ConditionMatchMode::All,
+            conditions: Vec::new(),
+            prompt_template: None,
+            cooldown_sec: DEFAULT_ACP_FEEDBACK_COOLDOWN_SEC,
+            dedup_key_template: None,
+            dedup_ttl_sec: 0,
+            summary: None,
+        }
+    }
+}
+
+/// Fully resolved & normalized feedback rule derived from an `ArtifactAcpFeedbackProposal`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ResolvedArtifactAcpFeedback {
+    pub topic: String,
+    pub target_session_id: String,
+    pub match_mode: ConditionMatchMode,
+    pub conditions: Vec<NotificationCondition>,
+    pub prompt_template: String,
+    pub cooldown_sec: u64,
+    pub dedup_key_template: Option<String>,
+    pub dedup_ttl_sec: u64,
+    pub summary: Option<String>,
+}
+
+fn deserialize_acp_feedback_list<'de, D>(
+    deserializer: D,
+) -> Result<Vec<ArtifactAcpFeedbackProposal>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum OneOrMany {
+        Null(()),
+        One(ArtifactAcpFeedbackProposal),
+        Many(Vec<ArtifactAcpFeedbackProposal>),
+    }
+
+    match Option::<OneOrMany>::deserialize(deserializer)? {
+        None | Some(OneOrMany::Null(())) => Ok(Vec::new()),
+        Some(OneOrMany::One(item)) => Ok(vec![item]),
+        Some(OneOrMany::Many(items)) => Ok(items),
+    }
+}
+
+fn validate_acp_feedback_topic(raw: &str, context: &str) -> Result<String, WidgetPkgError> {
+    let topic = raw.trim();
+    if topic.is_empty() || contains_control_chars(topic) || topic.chars().any(char::is_whitespace) {
+        return Err(WidgetPkgError::InvalidManifest(format!(
+            "{context} contains empty or malformed topic '{raw}'"
+        )));
+    }
+    if topic.starts_with("hub.") {
+        return Err(WidgetPkgError::InvalidManifest(format!(
+            "{context} cannot target reserved system topic '{topic}'"
+        )));
+    }
+    if topic.len() > 128
+        || !topic
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | '*'))
+    {
+        return Err(WidgetPkgError::InvalidManifest(format!(
+            "{context} has invalid topic '{topic}'"
+        )));
+    }
+    Ok(topic.to_string())
+}
+
+fn is_single_feedback_within_approved(
+    proposed: &ResolvedArtifactAcpFeedback,
+    approved: &ResolvedArtifactAcpFeedback,
+) -> bool {
+    if proposed.target_session_id != approved.target_session_id {
+        return false;
+    }
+    if proposed.topic != approved.topic {
+        return false;
+    }
+    if proposed.prompt_template != approved.prompt_template {
+        return false;
+    }
+    if proposed.cooldown_sec < approved.cooldown_sec {
+        return false;
+    }
+    if approved.dedup_key_template.is_some()
+        && (proposed.dedup_key_template != approved.dedup_key_template
+            || proposed.dedup_ttl_sec < approved.dedup_ttl_sec)
+    {
+        return false;
+    }
+
+    if !approved.conditions.is_empty() {
+        if proposed.conditions.is_empty() {
+            return false;
+        }
+        if approved.match_mode == ConditionMatchMode::All
+            && proposed.match_mode == ConditionMatchMode::Any
+            && proposed.conditions.len() > 1
+        {
+            return false;
+        }
+        match proposed.match_mode {
+            ConditionMatchMode::All => {
+                // Under AND, every previously required condition must still be present (adding more ANDs is stricter).
+                if approved.match_mode == ConditionMatchMode::All {
+                    if !approved
+                        .conditions
+                        .iter()
+                        .all(|old_c| proposed.conditions.contains(old_c))
+                    {
+                        return false;
+                    }
+                } else {
+                    // Switching OR -> AND is stricter only if at least one previous OR branch is required.
+                    if !approved
+                        .conditions
+                        .iter()
+                        .any(|old_c| proposed.conditions.contains(old_c))
+                    {
+                        return false;
+                    }
+                }
+            }
+            ConditionMatchMode::Any => {
+                // Under OR, every proposed branch must have been allowed by the approved rule.
+                if !proposed
+                    .conditions
+                    .iter()
+                    .all(|new_c| approved.conditions.contains(new_c))
+                {
+                    return false;
+                }
+            }
+        }
+    }
+
+    true
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ArtifactLiveProposal {
@@ -969,6 +1173,12 @@ pub struct ArtifactLiveProposal {
     pub permissions: WidgetPermissions,
     #[serde(default)]
     pub actions: Vec<ActionSpec>,
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        deserialize_with = "deserialize_acp_feedback_list"
+    )]
+    pub acp_feedback: Vec<ArtifactAcpFeedbackProposal>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub logic_js: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1066,7 +1276,210 @@ impl ArtifactLiveProposal {
             }
         }
 
+        self.validate_acp_feedback(None)?;
+
         Ok(())
+    }
+
+    /// Return the default monitoring topic for `acpFeedback` entries: first declared source topic,
+    /// falling back to the first declared topic when sources are push-via-topics only.
+    pub fn primary_feedback_topic(&self) -> Option<String> {
+        self.sources
+            .iter()
+            .map(|s| s.topic.trim())
+            .find(|t| !t.is_empty())
+            .or_else(|| self.topics.iter().map(|t| t.trim()).find(|t| !t.is_empty()))
+            .map(ToString::to_string)
+    }
+
+    /// Validate `acpFeedback` items (optionally requiring resolvable `targetSessionId` when
+    /// `default_source_session_id` context is known).
+    pub fn validate_acp_feedback(
+        &self,
+        default_source_session_id: Option<&str>,
+    ) -> Result<(), WidgetPkgError> {
+        if self.acp_feedback.len() > MAX_ACP_FEEDBACK_RULES_PER_ARTIFACT {
+            return Err(WidgetPkgError::InvalidManifest(format!(
+                "artifact.liveProposal.acpFeedback cannot exceed {MAX_ACP_FEEDBACK_RULES_PER_ARTIFACT} rules (got {})",
+                self.acp_feedback.len()
+            )));
+        }
+
+        let default_topic = self.primary_feedback_topic();
+        for (idx, fb) in self.acp_feedback.iter().enumerate() {
+            let ctx = format!("artifact.liveProposal.acpFeedback[{idx}]");
+            match fb.topic.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                Some(explicit) => {
+                    validate_acp_feedback_topic(explicit, &ctx)?;
+                }
+                None => {
+                    let Some(ref fallback) = default_topic else {
+                        return Err(WidgetPkgError::InvalidManifest(format!(
+                            "{ctx} omits 'topic' and liveProposal declares no source or topic"
+                        )));
+                    };
+                    validate_acp_feedback_topic(fallback, &ctx)?;
+                }
+            }
+
+            if let Some(raw_sid) = fb.target_session_id.as_deref() {
+                let trimmed = raw_sid.trim();
+                if trimmed.is_empty() || trimmed.len() > 128 || contains_control_chars(trimmed) {
+                    return Err(WidgetPkgError::InvalidManifest(format!(
+                        "{ctx}.targetSessionId cannot be empty or contain control characters"
+                    )));
+                }
+            } else if let Some(default_sid) = default_source_session_id {
+                let trimmed = default_sid.trim();
+                if trimmed.is_empty() || trimmed.len() > 128 || contains_control_chars(trimmed) {
+                    return Err(WidgetPkgError::InvalidManifest(format!(
+                        "{ctx} requires a valid targetSessionId or artifact.sourceSessionId"
+                    )));
+                }
+            }
+
+            let _ = normalize_notification_conditions(fb.conditions.clone())?;
+
+            if let Some(tpl) = fb.prompt_template.as_deref() {
+                if tpl.contains('\0') {
+                    return Err(WidgetPkgError::InvalidManifest(format!(
+                        "{ctx}.promptTemplate contains forbidden null byte"
+                    )));
+                }
+                if tpl.chars().count() > 4000 {
+                    return Err(WidgetPkgError::InvalidManifest(format!(
+                        "{ctx}.promptTemplate exceeds 4000 characters"
+                    )));
+                }
+                if tpl.contains("{{secret:") {
+                    return Err(WidgetPkgError::InvalidManifest(format!(
+                        "{ctx}.promptTemplate cannot reference secret placeholders"
+                    )));
+                }
+            }
+
+            if let Some(dedup) = fb.dedup_key_template.as_deref() {
+                let _ = validate_dedup_key_template(dedup)?;
+            }
+
+            if let Some(summary) = fb.summary.as_deref() {
+                if summary.trim().chars().count() > 400 || contains_control_chars(summary) {
+                    return Err(WidgetPkgError::InvalidManifest(format!(
+                        "{ctx}.summary exceeds 400 chars or contains control characters"
+                    )));
+                }
+            }
+        }
+
+        Ok(())
+    }
+
+    /// Resolve and normalize all `acpFeedback` entries against the proposal's primary topic and
+    /// the artifact's `sourceSessionId`.
+    pub fn resolved_acp_feedback(
+        &self,
+        default_source_session_id: Option<&str>,
+    ) -> Result<Vec<ResolvedArtifactAcpFeedback>, WidgetPkgError> {
+        self.validate_acp_feedback(default_source_session_id)?;
+        let default_topic = self.primary_feedback_topic();
+        let default_sid = default_source_session_id
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+
+        let mut out = Vec::with_capacity(self.acp_feedback.len());
+        for (idx, fb) in self.acp_feedback.iter().enumerate() {
+            let ctx = format!("artifact.liveProposal.acpFeedback[{idx}]");
+            let topic = fb
+                .topic
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(ToString::to_string)
+                .or_else(|| default_topic.clone())
+                .ok_or_else(|| {
+                    WidgetPkgError::InvalidManifest(format!("{ctx} cannot resolve a target topic"))
+                })?;
+            let topic = validate_acp_feedback_topic(&topic, &ctx)?;
+
+            let target_session_id = fb
+                .target_session_id
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .or(default_sid)
+                .ok_or_else(|| {
+                    WidgetPkgError::InvalidManifest(format!(
+                        "{ctx} requires targetSessionId or artifact.sourceSessionId"
+                    ))
+                })?
+                .to_string();
+
+            let conditions = normalize_notification_conditions(fb.conditions.clone())?;
+            let prompt_template = fb
+                .prompt_template
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or(DEFAULT_ACP_PROMPT_TEMPLATE)
+                .to_string();
+            let dedup_key_template = fb
+                .dedup_key_template
+                .as_deref()
+                .map(validate_dedup_key_template)
+                .transpose()?
+                .flatten();
+            let summary = fb
+                .summary
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(ToString::to_string);
+
+            out.push(ResolvedArtifactAcpFeedback {
+                topic,
+                target_session_id,
+                match_mode: fb.match_mode,
+                conditions,
+                prompt_template,
+                cooldown_sec: fb.cooldown_sec,
+                dedup_key_template,
+                dedup_ttl_sec: fb.dedup_ttl_sec,
+                summary,
+            });
+        }
+        Ok(out)
+    }
+
+    /// Returns true when every proposed `acpFeedback` entry is already covered by (and no looser
+    /// than) `approved`. Adding rules, changing target session/topic/prompt, relaxing conditions,
+    /// or shortening cooldown returns `false` so the artifact drops back to `pending_approval`.
+    pub fn is_acp_feedback_within_approved(
+        &self,
+        approved: Option<&ArtifactLiveProposal>,
+        prev_source_session: Option<&str>,
+        next_source_session: Option<&str>,
+    ) -> bool {
+        if self.acp_feedback.is_empty() {
+            return true;
+        }
+        let Some(prev) = approved else {
+            return false;
+        };
+        if prev.acp_feedback.is_empty() || self.acp_feedback.len() > prev.acp_feedback.len() {
+            return false;
+        }
+        let Ok(proposed_list) = self.resolved_acp_feedback(next_source_session) else {
+            return false;
+        };
+        let Ok(approved_list) = prev.resolved_acp_feedback(prev_source_session) else {
+            return false;
+        };
+
+        proposed_list.iter().all(|prop| {
+            approved_list
+                .iter()
+                .any(|appr| is_single_feedback_within_approved(prop, appr))
+        })
     }
 
     /// Return the deduplicated list of Event Bus topics subscribed by this live proposal.
@@ -1207,6 +1620,9 @@ impl WidgetArtifactMeta {
         }
         if let Some(proposal) = &self.live_proposal {
             proposal.validate(config_schema)?;
+            if !proposal.acp_feedback.is_empty() {
+                let _ = proposal.resolved_acp_feedback(self.source_session_id.as_deref())?;
+            }
         }
         if let Some(cid) = &self.archived_from_canvas_id {
             let trimmed = cid.trim();

@@ -171,6 +171,7 @@ export const AppModals: React.FC = React.memo(function AppModals() {
 
       <ArtifactLiveApprovalModal
         bundle={canvas.liveApprovalBundle}
+        acpSessions={acpSessions.sessions}
         busy={
           canvas.liveApprovalBundle !== null &&
           canvas.liveBusyWidgetId === canvas.liveApprovalBundle.package.manifest.id

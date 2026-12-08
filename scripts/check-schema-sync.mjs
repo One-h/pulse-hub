@@ -8,6 +8,7 @@ const requiredSchemas = [
   'widget-artifact-kind.schema.json',
   'widget-artifact-meta.schema.json',
   'artifact-live-status.schema.json',
+  'artifact-acp-feedback-proposal.schema.json',
   'artifact-live-proposal.schema.json',
   'cascade-artifacts-policy.schema.json',
   'affected-artifacts-summary.schema.json',
@@ -133,6 +134,7 @@ const tsContent = tsProtocolFiles.map((file) => fs.readFileSync(file, 'utf8')).j
 const requiredInterfaces = [
   'WidgetManifest',
   'WidgetArtifactMeta',
+  'ArtifactAcpFeedbackProposal',
   'ArtifactLiveProposal',
   'AffectedArtifactsSummary',
   'WidgetPackage',

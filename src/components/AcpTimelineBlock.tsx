@@ -59,7 +59,11 @@ export const AcpUserMessageBlock = React.memo<{
   const bubble = (
     <div className="acp-msg-user">
       {sourceLabel && (
-        <span className="acp-msg-user-source" title={sourceLabel}>
+        <span
+          className="acp-msg-user-source"
+          data-testid="acp-msg-user-source"
+          title={sourceLabel}
+        >
           ⚡ {sourceLabel}
         </span>
       )}

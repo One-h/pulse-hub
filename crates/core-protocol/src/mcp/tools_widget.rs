@@ -278,6 +278,9 @@ impl McpServer {
             )));
         }
         self.bus.stop_widget_sources(id);
+        let _ = self
+            .bus
+            .cleanup_widget_feedback_rules(id, "mcp:widget_delete")?;
         let deleted = self.bus.store().delete_widget(id)?;
         self.bus.publish(
             "hub.widget.deleted",
