@@ -6,43 +6,69 @@ import {
   parseCanvasShortcut,
   resolveCanvasFromShortcut,
 } from '../canvas-runtime/canvasShortcuts';
+import {
+  isMacPlatform,
+  shouldTriggerCommandPaletteShortcut,
+} from '../canvas-runtime/commandPalette';
 import type { CanvasInfo } from '../generated/protocol';
 import { isHotkeyRecordingActive } from './useHotkeyRecorder';
 
 export interface UseAppKeyboardShortcutsParams {
   canvasesRef: React.MutableRefObject<CanvasInfo[]>;
   activeCanvasIdRef: React.MutableRefObject<string>;
+  commandPaletteOpenRef: React.MutableRefObject<boolean>;
   onSwitchCanvas: (canvasId: string) => Promise<void>;
   onFitToView: () => void;
-  onToggleAcpDrawer: () => void;
+  onToggleCommandPalette: () => void;
   onToggleSettings: () => void;
 }
 
 export function useAppKeyboardShortcuts({
   canvasesRef,
   activeCanvasIdRef,
+  commandPaletteOpenRef,
   onSwitchCanvas,
   onFitToView,
-  onToggleAcpDrawer,
+  onToggleCommandPalette,
   onToggleSettings,
 }: UseAppKeyboardShortcutsParams): void {
   const onSwitchCanvasRef = useRef(onSwitchCanvas);
   onSwitchCanvasRef.current = onSwitchCanvas;
   const onFitToViewRef = useRef(onFitToView);
   onFitToViewRef.current = onFitToView;
-  const onToggleAcpDrawerRef = useRef(onToggleAcpDrawer);
-  onToggleAcpDrawerRef.current = onToggleAcpDrawer;
+  const onToggleCommandPaletteRef = useRef(onToggleCommandPalette);
+  onToggleCommandPaletteRef.current = onToggleCommandPalette;
   const onToggleSettingsRef = useRef(onToggleSettings);
   onToggleSettingsRef.current = onToggleSettings;
 
   useEffect(() => {
+    const isMac = isMacPlatform();
     const onKeyDown = (e: KeyboardEvent) => {
       if (isHotkeyRecordingActive()) {
         return;
       }
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
+      const isPaletteOpen = commandPaletteOpenRef.current;
+      const hasBlockingConfirmModal =
+        typeof document !== 'undefined' &&
+        document.querySelector('.confirm-modal-backdrop') !== null;
+      const hasOtherModalOpen =
+        !isPaletteOpen &&
+        typeof document !== 'undefined' &&
+        document.querySelector('.modal-backdrop:not(.command-palette-backdrop)') !== null;
+
+      if (
+        shouldTriggerCommandPaletteShortcut(e, {
+          target: e.target,
+          activeElement: activeEl,
+          isPaletteOpen,
+          isMac,
+          hasBlockingConfirmModal,
+          hasOtherModalOpen,
+        })
+      ) {
         e.preventDefault();
-        onToggleAcpDrawerRef.current();
+        onToggleCommandPaletteRef.current();
         return;
       }
       if ((e.metaKey || e.ctrlKey) && e.key === ',') {
@@ -52,7 +78,6 @@ export function useAppKeyboardShortcuts({
       }
 
       if (isFitToViewShortcut(e)) {
-        const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
         if (
           isEditableTarget(e.target) ||
           isEditableTarget(activeEl) ||
@@ -68,7 +93,6 @@ export function useAppKeyboardShortcuts({
 
       const action = parseCanvasShortcut(e);
       if (action) {
-        const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
         if (isEditableTarget(e.target) || isEditableTarget(activeEl)) {
           return;
         }
@@ -85,5 +109,5 @@ export function useAppKeyboardShortcuts({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeCanvasIdRef, canvasesRef]);
+  }, [activeCanvasIdRef, canvasesRef, commandPaletteOpenRef]);
 }

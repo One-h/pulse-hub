@@ -13,6 +13,7 @@ import { useCanvasState } from '../hooks/useCanvasState';
 import { useOffscreenArtifactLocate } from '../hooks/canvas/useOffscreenArtifactLocate';
 import { useViewportVisibilityGuard } from '../hooks/canvas/useViewportVisibilityGuard';
 import { useCardAiActions } from '../hooks/useCardAiActions';
+import { useCommandPalette } from '../hooks/useCommandPalette';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { isTauriRuntime, useDesktopSettings } from '../hooks/useDesktopSettings';
 import { useEdgeSummon } from '../hooks/useEdgeSummon';
@@ -56,6 +57,7 @@ export interface AppWorkspaceValue {
   updater: ReturnType<typeof useAppUpdater>;
   graphFork: ReturnType<typeof useArtifactGraphFork>;
   confirmDialog: ReturnType<typeof useConfirmDialog>;
+  commandPalette: ReturnType<typeof useCommandPalette>;
   overlays: AppShellOverlaysState;
   activeCanvasDisplayName: string;
   handleChangeLocalePreference: (locale: LocalePreference) => void;
@@ -325,15 +327,6 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
     setSettingsOpen((prev) => !prev);
   }, []);
 
-  useAppKeyboardShortcuts({
-    canvasesRef: canvas.canvasesRef,
-    activeCanvasIdRef: desktop.activeCanvasIdRef,
-    onSwitchCanvas: canvas.handleSwitchCanvas,
-    onFitToView: canvas.handleFitToView,
-    onToggleAcpDrawer: agent.toggleAcpDrawer,
-    onToggleSettings: toggleSettings,
-  });
-
   const openSettingsAt = useCallback(
     (tab: SettingsTab) => {
       notifications.closeNotificationCenter();
@@ -345,6 +338,57 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
     },
     [notifications],
   );
+
+  const openHitlInbox = useCallback(() => {
+    hitl.setHitlTrayOpen(true);
+  }, [hitl.setHitlTrayOpen]);
+
+  const commandPalette = useCommandPalette({
+    canvases: canvas.canvases,
+    activeCanvasId: desktop.activeCanvasId,
+    bundles: canvas.bundles,
+    bundlesRef: canvas.bundlesRef,
+    previewLayoutsByCanvasRef: canvas.previewLayoutsByCanvasRef,
+    sessions: acpSessions.sessions,
+    activeThemeId: desktop.themeId,
+    acpDrawerOpen: agent.acpOpen,
+    defaultEngine: agent.agentPref.selectedId,
+    defaultAcpCwd: acpSessions.defaultCwd,
+    defaultAcpPermissionMode: desktop.desktopSettings.defaultAcpPermissionMode,
+    defaultAcpAutoDeliverArtifacts: desktop.desktopSettings.autoDeliverCanvasArtifacts,
+    unreadNotificationCount: notifications.unreadNotificationCount,
+    pendingHitlCount: hitl.hitlSnapshot.pendingAskCount,
+    developerMode,
+    resolvedLocale: desktop.resolvedLocale,
+    onSwitchCanvas: canvas.handleSwitchCanvas,
+    onCreateCanvas: canvas.handleCreateCanvas,
+    onFitToView: canvas.handleFitToView,
+    onResetViewport: canvas.handleResetViewport,
+    onAutoLayout: canvas.handleAutoLayout,
+    onAddWidgetToCanvas: canvas.handleAddWidgetToCanvas,
+    onCenterOnBox: canvas.handleCenterOnBox,
+    onLocateWidget: artifactLocate.locateArtifact,
+    onLocateAcpSession: acpFocus.handleLocateAcpSession,
+    onCreateAcpSessionCard: acpSessions.createSessionCard,
+    onRestoreAcpSession: acpSessions.restoreSessionCard,
+    onToggleAcpDrawer: agent.toggleAcpDrawer,
+    onOpenSettingsAt: openSettingsAt,
+    onSelectTheme: desktop.setThemeId,
+    onOpenNotificationCenter: notifications.openNotificationCenter,
+    onOpenHitlInbox: openHitlInbox,
+    onOpenArtifactFocus: setFocusArtifactWidgetId,
+    showToast,
+  });
+
+  useAppKeyboardShortcuts({
+    canvasesRef: canvas.canvasesRef,
+    activeCanvasIdRef: desktop.activeCanvasIdRef,
+    commandPaletteOpenRef: commandPalette.openRef,
+    onSwitchCanvas: canvas.handleSwitchCanvas,
+    onFitToView: canvas.handleFitToView,
+    onToggleCommandPalette: commandPalette.toggleCommandPalette,
+    onToggleSettings: toggleSettings,
+  });
 
   const handleChangeLocalePreference = useCallback(
     (locale: LocalePreference) => {
@@ -404,6 +448,7 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
       updater,
       graphFork,
       confirmDialog,
+      commandPalette,
       overlays,
       activeCanvasDisplayName,
       handleChangeLocalePreference,
@@ -416,6 +461,7 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
       bus,
       canvas,
       cardAi,
+      commandPalette,
       confirmDialog,
       desktop,
       edgeSummon,

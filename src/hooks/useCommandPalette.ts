@@ -1,0 +1,439 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { invoke } from '@tauri-apps/api/core';
+import type { AutoLayoutStrategy } from '../canvas-runtime/AutoLayout';
+import {
+  buildCommandPaletteItems,
+  type CommandPaletteItem,
+} from '../canvas-runtime/commandPalette';
+import { computeRenderedBox } from '../canvas-runtime/cardGeometry';
+import type { SettingsTab } from '../components/SettingsModal';
+import type {
+  AcpSessionCardRecord,
+  CanvasInfo,
+  CanvasLayoutItem,
+  DefaultAcpPermissionMode,
+  RenderedBox,
+  ResolvedLocale,
+  WidgetBundleDto,
+} from '../generated/protocol';
+import { getDictionary } from '../i18n';
+import { defaultToAcpPermissionMode } from '../theme/desktopConfig';
+import { THEMES, type ThemeId } from '../theme/tokens';
+import type { ArtifactLocateTarget } from './canvas/useOffscreenArtifactLocate';
+import type { CreateAcpSessionCardInput } from './useAcpSessions';
+import { isTauriRuntime } from './useDesktopSettings';
+import type { ShowToastFn } from './useToast';
+
+export interface UseCommandPaletteParams {
+  canvases: readonly CanvasInfo[];
+  activeCanvasId: string;
+  bundles: readonly WidgetBundleDto[];
+  bundlesRef: React.MutableRefObject<WidgetBundleDto[]>;
+  previewLayoutsByCanvasRef: React.MutableRefObject<Record<string, CanvasLayoutItem[]>>;
+  sessions: readonly AcpSessionCardRecord[];
+  activeThemeId: ThemeId;
+  acpDrawerOpen: boolean;
+  defaultEngine: string;
+  defaultAcpCwd: string;
+  defaultAcpPermissionMode: DefaultAcpPermissionMode;
+  defaultAcpAutoDeliverArtifacts: boolean;
+  unreadNotificationCount: number;
+  pendingHitlCount: number;
+  developerMode: boolean;
+  resolvedLocale: ResolvedLocale;
+  onSwitchCanvas: (canvasId: string, options?: { silent?: boolean }) => Promise<void>;
+  onCreateCanvas: (name: string) => Promise<void>;
+  onFitToView: () => void;
+  onResetViewport: () => void;
+  onAutoLayout: (strategy: AutoLayoutStrategy) => Promise<void>;
+  onAddWidgetToCanvas: (widgetId: string) => Promise<void>;
+  onCenterOnBox: (box: RenderedBox, container?: undefined, canvasId?: string) => void;
+  onLocateWidget: (target: ArtifactLocateTarget) => Promise<void>;
+  onLocateAcpSession: (
+    session: AcpSessionCardRecord,
+    options?: { openFocus?: boolean },
+  ) => Promise<void>;
+  onCreateAcpSessionCard: (
+    input: CreateAcpSessionCardInput,
+  ) => Promise<AcpSessionCardRecord | null>;
+  onRestoreAcpSession: (
+    sessionId: string,
+    availableCanvasIds?: readonly string[],
+  ) => Promise<AcpSessionCardRecord | null>;
+  onToggleAcpDrawer: () => void;
+  onOpenSettingsAt: (tab: SettingsTab) => void;
+  onSelectTheme: (themeId: ThemeId) => void;
+  onOpenNotificationCenter: () => void;
+  onOpenHitlInbox: () => void;
+  onOpenArtifactFocus: (widgetId: string) => void;
+  showToast: ShowToastFn;
+}
+
+export function deriveNextNewCanvasName(
+  canvases: readonly CanvasInfo[],
+  locale: ResolvedLocale,
+): string {
+  const dict = getDictionary(locale).commandPalette;
+  const existingNames = new Set(canvases.map((c) => c.name.trim().toLowerCase()));
+  let idx = canvases.length + 1;
+  while (existingNames.has(dict.newCanvasDefaultName(idx).trim().toLowerCase())) {
+    idx += 1;
+  }
+  return dict.newCanvasDefaultName(idx);
+}
+
+export function useCommandPalette({
+  canvases,
+  activeCanvasId,
+  bundles,
+  bundlesRef,
+  previewLayoutsByCanvasRef,
+  sessions,
+  activeThemeId,
+  acpDrawerOpen,
+  defaultEngine,
+  defaultAcpCwd,
+  defaultAcpPermissionMode,
+  defaultAcpAutoDeliverArtifacts,
+  unreadNotificationCount,
+  pendingHitlCount,
+  developerMode,
+  resolvedLocale,
+  onSwitchCanvas,
+  onCreateCanvas,
+  onFitToView,
+  onResetViewport,
+  onAutoLayout,
+  onAddWidgetToCanvas,
+  onCenterOnBox,
+  onLocateWidget,
+  onLocateAcpSession,
+  onCreateAcpSessionCard,
+  onRestoreAcpSession,
+  onToggleAcpDrawer,
+  onOpenSettingsAt,
+  onSelectTheme,
+  onOpenNotificationCenter,
+  onOpenHitlInbox,
+  onOpenArtifactFocus,
+  showToast,
+}: UseCommandPaletteParams) {
+  const [open, setOpen] = useState(false);
+  const openRef = useRef(open);
+  openRef.current = open;
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const hydrateSeqRef = useRef(0);
+  const [hydratedLayoutsByCanvas, setHydratedLayoutsByCanvas] = useState<
+    Record<string, CanvasLayoutItem[]>
+  >({});
+
+  const restoreFocusIfNeeded = useCallback(() => {
+    const prev = previousFocusRef.current;
+    previousFocusRef.current = null;
+    if (!prev || typeof window === 'undefined') return;
+    window.requestAnimationFrame(() => {
+      if (prev.isConnected && typeof prev.focus === 'function') {
+        prev.focus();
+      }
+    });
+  }, []);
+
+  const openCommandPalette = useCallback(() => {
+    if (openRef.current) return;
+    if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
+      previousFocusRef.current = document.activeElement;
+    } else {
+      previousFocusRef.current = null;
+    }
+    setOpen(true);
+  }, []);
+
+  const closeCommandPalette = useCallback(
+    (options?: { restoreFocus?: boolean }) => {
+      if (!openRef.current) return;
+      setOpen(false);
+      if (options?.restoreFocus) {
+        restoreFocusIfNeeded();
+      } else {
+        previousFocusRef.current = null;
+      }
+    },
+    [restoreFocusIfNeeded],
+  );
+
+  const toggleCommandPalette = useCallback(() => {
+    if (openRef.current) {
+      closeCommandPalette({ restoreFocus: true });
+    } else {
+      openCommandPalette();
+    }
+  }, [closeCommandPalette, openCommandPalette]);
+
+  // Hydrate widget layouts across all canvases whenever the command palette opens
+  useEffect(() => {
+    if (!open) return;
+
+    if (!isTauriRuntime()) {
+      setHydratedLayoutsByCanvas({ ...previewLayoutsByCanvasRef.current });
+      return;
+    }
+
+    const otherCanvases = canvases.filter((c) => c.id !== activeCanvasId);
+    if (otherCanvases.length === 0) {
+      setHydratedLayoutsByCanvas({});
+      return;
+    }
+
+    const seq = (hydrateSeqRef.current += 1);
+    void Promise.all(
+      otherCanvases.map(async (c) => {
+        try {
+          const list = await invoke<WidgetBundleDto[]>('list_widgets_with_state', {
+            canvasId: c.id,
+          });
+          const layouts = list
+            .map((b) => b.layout)
+            .filter((layout): layout is CanvasLayoutItem => Boolean(layout && layout.visible));
+          return [c.id, layouts] as const;
+        } catch {
+          return [c.id, [] as CanvasLayoutItem[]] as const;
+        }
+      }),
+    ).then((entries) => {
+      if (hydrateSeqRef.current !== seq) return;
+      const next: Record<string, CanvasLayoutItem[]> = {};
+      for (const [cid, layouts] of entries) {
+        next[cid] = layouts;
+      }
+      setHydratedLayoutsByCanvas(next);
+    });
+  }, [activeCanvasId, canvases, open, previewLayoutsByCanvasRef]);
+
+  const items = useMemo<CommandPaletteItem[]>(() => {
+    if (!open) return [];
+    const layoutsByCanvas = isTauriRuntime()
+      ? hydratedLayoutsByCanvas
+      : { ...previewLayoutsByCanvasRef.current, ...hydratedLayoutsByCanvas };
+
+    return buildCommandPaletteItems({
+      canvases,
+      activeCanvasId,
+      bundles,
+      layoutsByCanvas,
+      sessions,
+      activeThemeId,
+      acpDrawerOpen,
+      unreadNotificationCount,
+      pendingHitlCount,
+      developerMode,
+      locale: resolvedLocale,
+    });
+  }, [
+    acpDrawerOpen,
+    activeCanvasId,
+    activeThemeId,
+    bundles,
+    canvases,
+    developerMode,
+    hydratedLayoutsByCanvas,
+    open,
+    pendingHitlCount,
+    previewLayoutsByCanvasRef,
+    resolvedLocale,
+    sessions,
+    unreadNotificationCount,
+  ]);
+
+  const executeItem = useCallback(
+    async (item: CommandPaletteItem, options?: { secondary?: boolean }) => {
+      const secondary = Boolean(options?.secondary);
+      closeCommandPalette({ restoreFocus: false });
+
+      const payload = item.payload;
+      switch (payload.kind) {
+        case 'canvas': {
+          if (payload.canvasId !== activeCanvasId) {
+            await onSwitchCanvas(payload.canvasId);
+          }
+          return;
+        }
+
+        case 'session': {
+          if (payload.archived) {
+            const restored = await onRestoreAcpSession(
+              payload.sessionId,
+              canvases.map((c) => c.id),
+            );
+            if (restored) {
+              await onLocateAcpSession(restored, { openFocus: secondary });
+            }
+            return;
+          }
+          const targetSession = sessions.find((s) => s.sessionId === payload.sessionId);
+          if (targetSession) {
+            await onLocateAcpSession(targetSession, { openFocus: secondary });
+          }
+          return;
+        }
+
+        case 'artifact': {
+          if (secondary) {
+            if (payload.canvasId !== activeCanvasId) {
+              await onSwitchCanvas(payload.canvasId, { silent: true });
+            }
+            onOpenArtifactFocus(payload.widgetId);
+            return;
+          }
+          await onLocateWidget({
+            widgetId: payload.widgetId,
+            canvasId: payload.canvasId,
+            title: item.title,
+            isCrossCanvas: payload.canvasId !== activeCanvasId,
+            fallbackLayout: payload.layout,
+          });
+          return;
+        }
+
+        case 'widget': {
+          if (!payload.canvasId) {
+            await onAddWidgetToCanvas(payload.widgetId);
+            const addedBundle = bundlesRef.current.find(
+              (b) => b.package.manifest.id === payload.widgetId,
+            );
+            if (addedBundle?.layout) {
+              onCenterOnBox(
+                computeRenderedBox(addedBundle.layout, addedBundle.package),
+                undefined,
+                activeCanvasId,
+              );
+            }
+            return;
+          }
+          await onLocateWidget({
+            widgetId: payload.widgetId,
+            canvasId: payload.canvasId,
+            title: item.title,
+            isCrossCanvas: payload.canvasId !== activeCanvasId,
+            fallbackLayout: payload.layout,
+          });
+          return;
+        }
+
+        case 'action': {
+          switch (payload.actionId) {
+            case 'fit-to-view':
+              onFitToView();
+              return;
+            case 'reset-viewport':
+              onResetViewport();
+              return;
+            case 'auto-layout-grid':
+            case 'auto-layout-masonry':
+            case 'auto-layout-focus':
+              if (payload.layoutStrategy) {
+                await onAutoLayout(payload.layoutStrategy);
+              }
+              return;
+            case 'new-acp-session': {
+              const created = await onCreateAcpSessionCard({
+                engine: defaultEngine || 'claude',
+                cwd: defaultAcpCwd,
+                canvasId: activeCanvasId,
+                permissionMode: defaultToAcpPermissionMode(defaultAcpPermissionMode),
+                autoDeliverArtifacts: defaultAcpAutoDeliverArtifacts,
+              });
+              if (created) {
+                await onLocateAcpSession(created);
+              }
+              return;
+            }
+            case 'toggle-agent-drawer':
+              onToggleAcpDrawer();
+              return;
+            case 'new-canvas': {
+              const nextName = deriveNextNewCanvasName(canvases, resolvedLocale);
+              await onCreateCanvas(nextName);
+              return;
+            }
+            case 'open-settings-appearance':
+            case 'open-settings-agent':
+            case 'open-settings-notifications':
+            case 'open-settings-updates':
+            case 'open-settings-desktop':
+            case 'open-settings-examples':
+              if (payload.settingsTab) {
+                onOpenSettingsAt(payload.settingsTab);
+              }
+              return;
+            case 'cycle-theme': {
+              if (payload.themeId) {
+                onSelectTheme(payload.themeId);
+                const theme = THEMES[payload.themeId];
+                if (theme) {
+                  showToast(getDictionary(resolvedLocale).commandPalette.themeSwitchedToast(theme.name));
+                }
+              }
+              return;
+            }
+            case 'open-notifications':
+              onOpenNotificationCenter();
+              return;
+            case 'open-hitl-inbox':
+              onOpenHitlInbox();
+              return;
+            default: {
+              if (payload.actionId.startsWith('select-theme:') && payload.themeId) {
+                onSelectTheme(payload.themeId);
+                const theme = THEMES[payload.themeId];
+                if (theme) {
+                  showToast(getDictionary(resolvedLocale).commandPalette.themeSwitchedToast(theme.name));
+                }
+              }
+              return;
+            }
+          }
+        }
+      }
+    },
+    [
+      activeCanvasId,
+      bundlesRef,
+      canvases,
+      closeCommandPalette,
+      defaultAcpAutoDeliverArtifacts,
+      defaultAcpCwd,
+      defaultAcpPermissionMode,
+      defaultEngine,
+      onAddWidgetToCanvas,
+      onAutoLayout,
+      onCenterOnBox,
+      onCreateAcpSessionCard,
+      onCreateCanvas,
+      onFitToView,
+      onLocateAcpSession,
+      onLocateWidget,
+      onOpenArtifactFocus,
+      onOpenHitlInbox,
+      onOpenNotificationCenter,
+      onOpenSettingsAt,
+      onResetViewport,
+      onRestoreAcpSession,
+      onSelectTheme,
+      onSwitchCanvas,
+      onToggleAcpDrawer,
+      resolvedLocale,
+      sessions,
+      showToast,
+    ],
+  );
+
+  return {
+    open,
+    openRef,
+    items,
+    openCommandPalette,
+    closeCommandPalette,
+    toggleCommandPalette,
+    executeItem,
+  };
+}

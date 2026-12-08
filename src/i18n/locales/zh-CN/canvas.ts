@@ -11,7 +11,7 @@ export const zhCNCanvas: CanvasLocaleMessages = {
     openNotificationsTitle: '打开通知中心',
     notificationsMutedTitle: '打开通知中心（已全局静音）',
     notificationsLabel: '通知',
-    summonAgentTitle: '呼出 AI 助手 (⌘K)',
+    summonAgentTitle: '呼出 AI 助手',
     openSettingsTitle: '设置 (⌘,)',
     settingsLabel: '⚙ 设置',
     unreadRemindersTitle: (count) => `${count} 条未读提醒`,

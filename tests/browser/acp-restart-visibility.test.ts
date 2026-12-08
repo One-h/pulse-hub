@@ -480,7 +480,17 @@ describe('L3: Issue #219 ACP Restart Visibility & Drag Persistence Browser E2E',
               }),
             });
 
-            await page.navigate(baseUrl, { waitAfterLoadMs: 800 });
+            await page.navigate(baseUrl, { waitAfterLoadMs: 300 });
+            await page.waitFor(
+              `(() => {
+                const calls = window.__MOCK_TAURI_CALLS__ || [];
+                const bootstrapped = calls.some((c) => c.cmd === 'acp_detect_agents');
+                const acps = document.querySelectorAll('.hybrid-canvas-stage .acp-session-card[data-session-id]');
+                return bootstrapped && acps.length === 2;
+              })()`,
+              12_000,
+            );
+            await new Promise((r) => setTimeout(r, 150));
 
             const snap = await readCanvasSnapshot(page);
             expect(snap.activeCanvasName).toContain('GitHub 研发流');
@@ -562,7 +572,17 @@ describe('L3: Issue #219 ACP Restart Visibility & Drag Persistence Browser E2E',
               }),
             });
 
-            await page.navigate(baseUrl, { waitAfterLoadMs: 800 });
+            await page.navigate(baseUrl, { waitAfterLoadMs: 300 });
+            await page.waitFor(
+              `(() => {
+                const calls = window.__MOCK_TAURI_CALLS__ || [];
+                const bootstrapped = calls.some((c) => c.cmd === 'acp_detect_agents');
+                const acps = document.querySelectorAll('.hybrid-canvas-stage .acp-session-card[data-session-id]');
+                return bootstrapped && acps.length === 1;
+              })()`,
+              12_000,
+            );
+            await new Promise((r) => setTimeout(r, 150));
 
             const beforeDrag = await readCanvasSnapshot(page);
             expect(beforeDrag.activeCanvasName).toContain('GitHub 研发流');
@@ -618,7 +638,17 @@ describe('L3: Issue #219 ACP Restart Visibility & Drag Persistence Browser E2E',
             expect(layoutUpdateCalls).toBeGreaterThanOrEqual(1);
 
             // Simulate full app reload (re-navigating keeps persisted mock SQLite state in localStorage)
-            await page.navigate(baseUrl, { waitAfterLoadMs: 800 });
+            await page.navigate(baseUrl, { waitAfterLoadMs: 300 });
+            await page.waitFor(
+              `(() => {
+                const calls = window.__MOCK_TAURI_CALLS__ || [];
+                const bootstrapped = calls.some((c) => c.cmd === 'acp_detect_agents');
+                const acps = document.querySelectorAll('.hybrid-canvas-stage .acp-session-card[data-session-id]');
+                return bootstrapped && acps.length === 1;
+              })()`,
+              12_000,
+            );
+            await new Promise((r) => setTimeout(r, 150));
 
             const afterReload = await readCanvasSnapshot(page);
             expect(afterReload.activeCanvasName).toContain('GitHub 研发流');
@@ -675,7 +705,15 @@ describe('L3: Issue #219 ACP Restart Visibility & Drag Persistence Browser E2E',
               }),
             });
 
-            await page.navigate(baseUrl, { waitAfterLoadMs: 700 });
+            await page.navigate(baseUrl, { waitAfterLoadMs: 300 });
+            await page.waitFor(
+              `(() => {
+                const calls = window.__MOCK_TAURI_CALLS__ || [];
+                const tabs = document.querySelectorAll('[role="tab"].canvas-tab-btn');
+                return calls.some((c) => c.cmd === 'acp_detect_agents') && tabs.length >= 2;
+              })()`,
+              12_000,
+            );
 
             // Switch to the second canvas tab ('GitHub 研发流')
             await page.evalJson(`(() => {
@@ -683,7 +721,11 @@ describe('L3: Issue #219 ACP Restart Visibility & Drag Persistence Browser E2E',
               tabs[1].click();
               return true;
             })()`);
-            await new Promise((r) => setTimeout(r, 350));
+            await page.waitFor(
+              `document.querySelectorAll('.hybrid-canvas-stage .acp-session-card[data-session-id="acp-switch-target"]').length === 1`,
+              10_000,
+            );
+            await new Promise((r) => setTimeout(r, 150));
 
             const switched = await readCanvasSnapshot(page);
             expect(switched.activeCanvasName).toContain('GitHub 研发流');

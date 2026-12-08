@@ -121,8 +121,8 @@ export const enUSSettings: SettingsLocaleMessages = {
     createCanvasBtn: 'New Canvas',
   },
   agentTab: {
-    introBeforeCode: 'Choose a default AI assistant, then press ',
-    introAfterCode: ' anytime to start chatting.',
+    introBeforeCode: 'Choose a default AI assistant, then use the top bar or press ',
+    introAfterCode: ' in the command palette to start chatting.',
     introTip:
       'Connects automatically to your installed local AI tools when opened and frees resources after 10 minutes idle.',
     selectedBadge: 'Default',

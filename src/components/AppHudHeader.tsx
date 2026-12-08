@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useMemo } from 'react';
+import { getCommandPaletteShortcutHint, isMacPlatform } from '../canvas-runtime/commandPalette';
 import type { EdgeDirection } from '../generated/protocol';
 import type { useAgentSession } from '../hooks/useAgentSession';
 import type { useAppUpdater } from '../hooks/useAppUpdater';
@@ -14,6 +15,7 @@ import { FramelessTitleBar } from './FramelessTitleBar';
 import { HudToast } from './HudToast';
 import type { SettingsTab } from './SettingsModal';
 import '../styles/app-update.css';
+import '../styles/command-palette.css';
 
 export function getHudDragRegion(activeEdge: EdgeDirection | null): 'deep' | 'false' {
   return activeEdge ? 'false' : 'deep';
@@ -32,6 +34,8 @@ export interface AppHudHeaderProps {
   onDismissToast?: () => void;
   onOpenSettings?: (tab: SettingsTab) => void;
   onShowToast?: ShowToastFn;
+  commandPaletteOpen?: boolean;
+  onToggleCommandPalette?: () => void;
 }
 
 export const AppHudHeader: React.FC<AppHudHeaderProps> = (props) => {
@@ -52,6 +56,13 @@ export const AppHudHeader: React.FC<AppHudHeaderProps> = (props) => {
   const onDismissToast = props.onDismissToast ?? workspace?.overlays.dismissToast ?? (() => {});
   const onOpenSettings = props.onOpenSettings ?? workspace?.overlays.openSettingsAt ?? (() => {});
   const onShowToast = props.onShowToast ?? workspace?.overlays.showToast ?? (() => {});
+  const commandPaletteOpen = props.commandPaletteOpen ?? workspace?.commandPalette.open ?? false;
+  const onToggleCommandPalette =
+    props.onToggleCommandPalette ?? workspace?.commandPalette.toggleCommandPalette ?? (() => {});
+  const commandPaletteShortcutHint = useMemo(
+    () => getCommandPaletteShortcutHint(isMacPlatform()),
+    [],
+  );
 
   if (!desktop || !edgeSummon || !hitl || !agent || !notifications) {
     throw new Error('AppHudHeader requires either AppWorkspaceProvider or explicit controller props');
@@ -133,6 +144,34 @@ export const AppHudHeader: React.FC<AppHudHeaderProps> = (props) => {
         </div>
 
         <nav className="hud-actions">
+          <button
+            type="button"
+            data-testid="hud-command-palette-trigger"
+            className={`hud-search-trigger ${commandPaletteOpen ? 'active' : ''}`}
+            data-tauri-drag-region="false"
+            onClick={onToggleCommandPalette}
+            title={dict.commandPalette.triggerTitle(commandPaletteShortcutHint)}
+            aria-label={dict.commandPalette.triggerAria(commandPaletteShortcutHint)}
+          >
+            <svg
+              className="hud-search-trigger-icon"
+              width="12"
+              height="12"
+              viewBox="0 0 16 16"
+              fill="none"
+              aria-hidden="true"
+            >
+              <circle cx="7.2" cy="7.2" r="4.8" stroke="currentColor" strokeWidth="1.6" />
+              <path
+                d="M11 11L13.8 13.8"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+              />
+            </svg>
+            <span>{dict.commandPalette.triggerLabel}</span>
+            <kbd className="hud-search-trigger-kbd">{commandPaletteShortcutHint}</kbd>
+          </button>
           {updatePill && updater && (
             <button
               type="button"
@@ -206,7 +245,7 @@ export const AppHudHeader: React.FC<AppHudHeaderProps> = (props) => {
             onClick={agent.toggleAcpDrawer}
             title={dict.hud.summonAgentTitle}
           >
-            Agent <kbd>⌘K</kbd>
+            Agent
           </button>
           <button
             type="button"
