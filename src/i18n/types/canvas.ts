@@ -104,6 +104,7 @@ export interface CanvasLocaleMessages {
     addingBusy: string;
     installedOnWall: string;
     addCardBtn: string;
+    addCardBtnTitle: (shortcut: string) => string;
     rendererLabels: Record<'all' | RendererKind, string>;
     rendererDevLabels: Record<'all' | RendererKind, string>;
   };

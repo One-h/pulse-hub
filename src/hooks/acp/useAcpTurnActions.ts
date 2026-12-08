@@ -5,6 +5,7 @@ import type {
   AcpPermissionMode,
   AcpSessionCardRecord,
 } from '../../generated/protocol';
+import { recordAcpEngineRuntimePreferences } from '../../canvas-runtime/acpCreateDefaults';
 import {
   ACP_DRAWER_SESSION_ID,
   appendUserPrompt,
@@ -232,6 +233,14 @@ export function useAcpTurnActions({
 
       if (!isAcpTauriRuntime()) {
         syncRecordState(sessionId, { modelId: cleanModel, model: cleanModel });
+        if (currentRec) {
+          recordAcpEngineRuntimePreferences({
+            engine: currentRec.engine,
+            modelId: cleanModel,
+            availableModels: currentRec.availableModels,
+            rememberSelection: true,
+          });
+        }
         return;
       }
 
@@ -245,6 +254,14 @@ export function useAcpTurnActions({
           model: nextModel,
           modelSwitchSupported: res.supported,
         });
+        if (res.supported && nextModel && currentRec) {
+          recordAcpEngineRuntimePreferences({
+            engine: currentRec.engine,
+            modelId: nextModel,
+            availableModels: currentRec.availableModels,
+            rememberSelection: true,
+          });
+        }
         if (!res.supported) {
           showToast(getDictionary().toasts.acpSessionModelUnsupported, 'info');
         }
@@ -271,6 +288,14 @@ export function useAcpTurnActions({
 
       if (!isAcpTauriRuntime()) {
         syncRecordState(sessionId, { thoughtLevel: cleanLevel });
+        if (currentRec) {
+          recordAcpEngineRuntimePreferences({
+            engine: currentRec.engine,
+            thoughtLevel: cleanLevel,
+            availableThoughtLevels: currentRec.availableThoughtLevels,
+            rememberSelection: true,
+          });
+        }
         return;
       }
 
@@ -285,6 +310,14 @@ export function useAcpTurnActions({
           thoughtLevel: nextLevel,
           thoughtLevelSwitchSupported: res.supported,
         });
+        if (res.supported && nextLevel && currentRec) {
+          recordAcpEngineRuntimePreferences({
+            engine: currentRec.engine,
+            thoughtLevel: nextLevel,
+            availableThoughtLevels: currentRec.availableThoughtLevels,
+            rememberSelection: true,
+          });
+        }
         if (!res.supported) {
           showToast(getDictionary().toasts.acpSessionThoughtLevelUnsupported, 'info');
         }

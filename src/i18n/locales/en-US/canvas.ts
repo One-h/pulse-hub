@@ -112,6 +112,7 @@ export const enUSCanvas: CanvasLocaleMessages = {
     addingBusy: 'Adding…',
     installedOnWall: '✓ Added',
     addCardBtn: '+ Add Widget',
+    addCardBtnTitle: (shortcut) => `Add widget or new AI session (${shortcut})`,
     rendererLabels: {
       all: 'All',
       'canvas-worker': 'Dynamic Views',

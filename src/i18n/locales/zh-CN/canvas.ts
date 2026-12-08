@@ -108,6 +108,7 @@ export const zhCNCanvas: CanvasLocaleMessages = {
     addingBusy: '添加中…',
     installedOnWall: '✓ 已添加',
     addCardBtn: '+ 添加卡片',
+    addCardBtnTitle: (shortcut) => `添加卡片或新建 AI 会话 (${shortcut})`,
     rendererLabels: {
       all: '全部',
       'canvas-worker': '动态仪表',

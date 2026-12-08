@@ -144,6 +144,8 @@ pub struct AcpCreateSessionArgs {
     #[serde(default)]
     pub system_prompt: Option<String>,
     pub model_id: Option<String>,
+    #[serde(default)]
+    pub thought_level: Option<String>,
     pub permission_mode: Option<AcpPermissionMode>,
     pub auto_deliver_artifacts: Option<bool>,
     pub x: Option<f64>,

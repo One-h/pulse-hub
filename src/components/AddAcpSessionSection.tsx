@@ -1,14 +1,26 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  loadAcpCreateDefaults,
+  recordAcpSessionCreatedDefaults,
+  resolveEngineCandidates,
+  resolveEnginePreferenceKey,
+  resolveInitialAcpCreateFormValues,
+  type AcpCreateDefaults,
+} from '../canvas-runtime/acpCreateDefaults';
 import {
   ACP_ENGINE_IDS,
   extractCwdName,
   getAcpEngineMeta,
   normalizeAcpEngineId,
 } from '../canvas-runtime/acpSessionTimeline';
+import { getNewAcpSessionShortcutHint } from '../canvas-runtime/canvasShortcuts';
+import { isMacPlatform } from '../canvas-runtime/commandPalette';
 import type {
   AcpPermissionMode,
+  AcpSessionCardRecord,
   DefaultAcpPermissionMode,
 } from '../generated/protocol';
+import { isAcpTauriRuntime } from '../hooks/acp/acpPreviewRuntime';
 import type { CreateAcpSessionCardInput } from '../hooks/useAcpSessions';
 import { useI18n } from '../i18n';
 import type { DetectedAcpAgent } from '../theme/agentConfig';
@@ -16,13 +28,22 @@ import { defaultToAcpPermissionMode } from '../theme/desktopConfig';
 import { AcpPermissionModeSegmented } from './AcpPermissionModeSegmented';
 import '../styles/acp-session-card.css';
 import '../styles/acp-auto-deliver.css';
+import '../styles/acp-create-defaults.css';
+
+interface EngineDraftSelection {
+  modelId: string;
+  thoughtLevel: string;
+}
 
 export interface AddAcpSessionSectionProps {
   agents: readonly DetectedAcpAgent[];
+  sessions?: readonly AcpSessionCardRecord[];
+  defaultEngine?: string;
   defaultCwd: string;
   defaultPermissionMode?: DefaultAcpPermissionMode;
   defaultAutoDeliverArtifacts?: boolean;
   recentCwds?: readonly string[];
+  autoFocusToken?: number;
   creating?: boolean;
   onCreateSessionCard: (input: CreateAcpSessionCardInput) => Promise<unknown>;
   onPickDirectory?: (defaultPath?: string) => Promise<string | null>;
@@ -30,12 +51,28 @@ export interface AddAcpSessionSectionProps {
   onCreated?: () => void;
 }
 
+function buildInitialDraftPerEngine(
+  stored: AcpCreateDefaults,
+): Record<string, EngineDraftSelection> {
+  const out: Record<string, EngineDraftSelection> = {};
+  for (const [engineKey, entry] of Object.entries(stored.perEngine)) {
+    out[engineKey] = {
+      modelId: typeof entry.modelId === 'string' ? entry.modelId : '',
+      thoughtLevel: typeof entry.thoughtLevel === 'string' ? entry.thoughtLevel : '',
+    };
+  }
+  return out;
+}
+
 export const AddAcpSessionSection: React.FC<AddAcpSessionSectionProps> = ({
   agents,
+  sessions = [],
+  defaultEngine,
   defaultCwd,
   defaultPermissionMode = 'ask',
   defaultAutoDeliverArtifacts = false,
   recentCwds = [],
+  autoFocusToken = 0,
   creating = false,
   onCreateSessionCard,
   onPickDirectory,
@@ -45,25 +82,65 @@ export const AddAcpSessionSection: React.FC<AddAcpSessionSectionProps> = ({
   const { resolvedLocale, t } = useI18n();
   const s = t.acpSession;
   const resolvedDefaultPerm = defaultToAcpPermissionMode(defaultPermissionMode);
-  const [selectedEngine, setSelectedEngine] = useState<string>('claude');
-  const [cwd, setCwd] = useState<string>(defaultCwd || '~/workspace/pulse-hub');
-  const [cwdDirty, setCwdDirty] = useState(false);
-  const [permissionMode, setPermissionMode] = useState<AcpPermissionMode>(resolvedDefaultPerm);
-  const [permissionDirty, setPermissionDirty] = useState(false);
-  const [autoDeliverArtifacts, setAutoDeliverArtifacts] = useState<boolean>(
-    Boolean(defaultAutoDeliverArtifacts),
+  const shortcutHint = useMemo(() => getNewAcpSessionShortcutHint(isMacPlatform()), []);
+
+  const [initialBootstrap] = useState(() => {
+    const stored = loadAcpCreateDefaults();
+    const form = resolveInitialAcpCreateFormValues({
+      stored,
+      defaultEngine,
+      defaultCwd,
+      recentCwds,
+      defaultPermissionMode,
+      defaultAutoDeliverArtifacts,
+    });
+    return { stored, form };
+  });
+  const [storedDefaults, setStoredDefaults] = useState<AcpCreateDefaults>(
+    () => initialBootstrap.stored,
   );
-  const [autoDeliverDirty, setAutoDeliverDirty] = useState(false);
+  const initialForm = initialBootstrap.form;
+
+  const [selectedEngine, setSelectedEngine] = useState<string>(initialForm.engine);
+  const [cwd, setCwd] = useState<string>(initialForm.cwd);
+  const [cwdDirty, setCwdDirty] = useState(initialForm.hasStoredCwd);
+  const [permissionMode, setPermissionMode] = useState<AcpPermissionMode>(
+    initialForm.permissionMode,
+  );
+  const [permissionDirty, setPermissionDirty] = useState(initialForm.hasStoredPermissionMode);
+  const [autoDeliverArtifacts, setAutoDeliverArtifacts] = useState<boolean>(
+    initialForm.autoDeliverArtifacts,
+  );
+  const [autoDeliverDirty, setAutoDeliverDirty] = useState(
+    initialForm.hasStoredAutoDeliverArtifacts,
+  );
+  const [draftPerEngine, setDraftPerEngine] = useState<Record<string, EngineDraftSelection>>(() =>
+    buildInitialDraftPerEngine(storedDefaults),
+  );
   const [title, setTitle] = useState<string>('');
   const [recentOpen, setRecentOpen] = useState(false);
   const [pickingDir, setPickingDir] = useState(false);
+
+  const formRef = useRef<HTMLFormElement | null>(null);
   const cwdWrapRef = useRef<HTMLDivElement | null>(null);
+  const cwdInputRef = useRef<HTMLInputElement | null>(null);
+  const titleInputRef = useRef<HTMLInputElement | null>(null);
+  const cwdRef = useRef(cwd);
+  cwdRef.current = cwd;
+
+  const firstRecentCwd = useMemo(
+    () => recentCwds.map((c) => c.trim()).find((c) => c.length > 0) ?? '',
+    [recentCwds],
+  );
 
   useEffect(() => {
-    if (defaultCwd && !cwdDirty) {
-      setCwd(defaultCwd);
+    if (!cwdDirty) {
+      const nextCwd = firstRecentCwd || defaultCwd;
+      if (nextCwd) {
+        setCwd(nextCwd);
+      }
     }
-  }, [cwdDirty, defaultCwd]);
+  }, [cwdDirty, defaultCwd, firstRecentCwd]);
 
   useEffect(() => {
     if (!permissionDirty) {
@@ -88,6 +165,81 @@ export const AddAcpSessionSection: React.FC<AddAcpSessionSectionProps> = ({
     return () => window.removeEventListener('pointerdown', handleOutside, true);
   }, [recentOpen]);
 
+  // When triggered via Cmd+N / Ctrl+N, scroll the ACP creation form into view and focus an input
+  // so the user can review remembered defaults and press Enter immediately to create the card.
+  useEffect(() => {
+    if (autoFocusToken <= 0) return;
+    const focusForm = () => {
+      formRef.current?.scrollIntoView?.({ block: 'nearest' });
+      const targetInput = cwdRef.current.trim() ? titleInputRef.current : cwdInputRef.current;
+      targetInput?.focus();
+    };
+    focusForm();
+    if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') {
+      return;
+    }
+    const frameId = window.requestAnimationFrame(focusForm);
+    return () => window.cancelAnimationFrame(frameId);
+  }, [autoFocusToken]);
+
+  const engineKey = resolveEnginePreferenceKey(selectedEngine) || selectedEngine;
+  const currentEngineDraft = draftPerEngine[engineKey] ?? { modelId: '', thoughtLevel: '' };
+  const selectedModelId = currentEngineDraft.modelId;
+  const selectedThoughtLevel = currentEngineDraft.thoughtLevel;
+
+  const candidates = useMemo(
+    () =>
+      resolveEngineCandidates({
+        engine: engineKey,
+        stored: storedDefaults,
+        sessions,
+        isTauriRuntime: isAcpTauriRuntime(),
+      }),
+    [engineKey, sessions, storedDefaults],
+  );
+
+  const modelOptions = useMemo(() => {
+    if (!selectedModelId) return candidates.models;
+    if (candidates.models.some((m) => m.modelId === selectedModelId)) {
+      return candidates.models;
+    }
+    return [...candidates.models, { modelId: selectedModelId, name: selectedModelId }];
+  }, [candidates.models, selectedModelId]);
+
+  const thoughtLevelOptions = useMemo(() => {
+    if (!selectedThoughtLevel) return candidates.thoughtLevels;
+    if (candidates.thoughtLevels.some((opt) => opt.value === selectedThoughtLevel)) {
+      return candidates.thoughtLevels;
+    }
+    return [
+      ...candidates.thoughtLevels,
+      { value: selectedThoughtLevel, name: selectedThoughtLevel },
+    ];
+  }, [candidates.thoughtLevels, selectedThoughtLevel]);
+
+  const showModelSelect = modelOptions.length > 0;
+  const showThoughtSelect = thoughtLevelOptions.length > 0;
+
+  const handleChangeModel = (nextModelId: string) => {
+    setDraftPerEngine((prev) => ({
+      ...prev,
+      [engineKey]: {
+        modelId: nextModelId,
+        thoughtLevel: prev[engineKey]?.thoughtLevel ?? '',
+      },
+    }));
+  };
+
+  const handleChangeThoughtLevel = (nextThoughtLevel: string) => {
+    setDraftPerEngine((prev) => ({
+      ...prev,
+      [engineKey]: {
+        modelId: prev[engineKey]?.modelId ?? '',
+        thoughtLevel: nextThoughtLevel,
+      },
+    }));
+  };
+
   const handleBrowse = async () => {
     if (!onPickDirectory || pickingDir) return;
     setPickingDir(true);
@@ -107,27 +259,55 @@ export const AddAcpSessionSection: React.FC<AddAcpSessionSectionProps> = ({
     e.preventDefault();
     const cleanCwd = cwd.trim();
     if (!cleanCwd || creating) return;
+    const cleanModelId = selectedModelId.trim();
+    const cleanThoughtLevel = selectedThoughtLevel.trim();
     const created = await onCreateSessionCard({
       engine: selectedEngine,
       cwd: cleanCwd,
       title: title.trim() || undefined,
+      modelId: cleanModelId || undefined,
+      thoughtLevel: cleanThoughtLevel || undefined,
       permissionMode,
       autoDeliverArtifacts,
     });
     if (created) {
+      const saved = recordAcpSessionCreatedDefaults({
+        engine: selectedEngine,
+        cwd: cleanCwd,
+        permissionMode,
+        autoDeliverArtifacts,
+        modelId: cleanModelId || null,
+        thoughtLevel: cleanThoughtLevel || null,
+        availableModels: candidates.models,
+        availableThoughtLevels: candidates.thoughtLevels,
+      });
+      setStoredDefaults(saved);
+      setCwdDirty(true);
+      setPermissionDirty(true);
+      setAutoDeliverDirty(true);
       setTitle('');
-      setPermissionDirty(false);
-      setPermissionMode(resolvedDefaultPerm);
-      setAutoDeliverDirty(false);
-      setAutoDeliverArtifacts(Boolean(defaultAutoDeliverArtifacts));
       onCreated?.();
     }
   };
 
   return (
-    <form className="add-card-acp-section" onSubmit={(e) => void handleCreate(e)}>
+    <form
+      ref={formRef}
+      className="add-card-acp-section"
+      data-testid="add-acp-session-form"
+      onSubmit={(e) => void handleCreate(e)}
+    >
       <div className="add-card-acp-head">
-        <span className="add-card-acp-title">{s.addTitle}</span>
+        <div className="add-card-acp-title-row">
+          <span className="add-card-acp-title">{s.addTitle}</span>
+          <kbd
+            className="add-card-acp-shortcut-kbd"
+            data-testid="add-acp-shortcut-badge"
+            title={s.addShortcutTitle(shortcutHint)}
+          >
+            {shortcutHint}
+          </kbd>
+        </div>
         <span className="add-card-acp-subtitle">{s.addSubtitle}</span>
       </div>
 
@@ -142,6 +322,7 @@ export const AddAcpSessionSection: React.FC<AddAcpSessionSectionProps> = ({
               type="button"
               role="radio"
               aria-checked={isSelected}
+              data-engine-id={engineId}
               className={`add-card-acp-engine-chip ${isSelected ? 'is-selected' : ''}`}
               onClick={() => setSelectedEngine(engineId)}
             >
@@ -155,6 +336,7 @@ export const AddAcpSessionSection: React.FC<AddAcpSessionSectionProps> = ({
       <div className="add-card-acp-cwd-block" ref={cwdWrapRef}>
         <div className="add-card-acp-cwd-row">
           <input
+            ref={cwdInputRef}
             type="text"
             data-testid="acp-cwd-input"
             className="add-card-acp-input"
@@ -244,6 +426,58 @@ export const AddAcpSessionSection: React.FC<AddAcpSessionSectionProps> = ({
         )}
       </div>
 
+      {(showModelSelect || showThoughtSelect) && (
+        <div className="add-card-acp-model-row" data-testid="add-acp-model-row">
+          {showModelSelect && (
+            <label className="add-card-acp-picker">
+              <span className="add-card-acp-perm-label">{s.modelLabel}</span>
+              <select
+                className="add-card-acp-select"
+                data-testid="add-acp-model-select"
+                aria-label={s.modelSelectAria}
+                value={selectedModelId}
+                onChange={(e) => handleChangeModel(e.target.value)}
+              >
+                <option value="">{s.modelDefaultOption}</option>
+                {modelOptions.map((opt) => (
+                  <option
+                    key={opt.modelId}
+                    value={opt.modelId}
+                    title={opt.description ?? undefined}
+                  >
+                    {opt.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+
+          {showThoughtSelect && (
+            <label className="add-card-acp-picker">
+              <span className="add-card-acp-perm-label">{s.thoughtLevelLabel}</span>
+              <select
+                className="add-card-acp-select"
+                data-testid="add-acp-thought-level-select"
+                aria-label={s.thoughtLevelSelectAria}
+                value={selectedThoughtLevel}
+                onChange={(e) => handleChangeThoughtLevel(e.target.value)}
+              >
+                <option value="">{s.thoughtLevelDefaultOption}</option>
+                {thoughtLevelOptions.map((opt) => (
+                  <option
+                    key={opt.value}
+                    value={opt.value}
+                    title={opt.description ?? undefined}
+                  >
+                    {opt.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
+      )}
+
       <div className="add-card-acp-perm-row" data-testid="add-acp-perm-row">
         <span className="add-card-acp-perm-label">{s.permissionModeLabel}</span>
         <AcpPermissionModeSegmented
@@ -283,7 +517,9 @@ export const AddAcpSessionSection: React.FC<AddAcpSessionSectionProps> = ({
 
       <div className="add-card-acp-fields">
         <input
+          ref={titleInputRef}
           type="text"
+          data-testid="acp-title-input"
           className="add-card-acp-input"
           value={title}
           onChange={(e) => setTitle(e.target.value)}

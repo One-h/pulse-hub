@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { AutoLayoutStrategy } from '../canvas-runtime/AutoLayout';
 import { isArchivedArtifact } from '../canvas-runtime/artifactDeliverables';
+import { getNewAcpSessionShortcutHint } from '../canvas-runtime/canvasShortcuts';
 import { isLayoutVisibleOnCanvas } from '../canvas-runtime/canvasSync';
+import { isMacPlatform } from '../canvas-runtime/commandPalette';
 import { zoomViewportAt, type ViewportState } from '../canvas-runtime/Viewport';
 import type {
   AcpSessionCardRecord,
@@ -115,10 +117,15 @@ interface BottomDockProps {
   onInstallBuiltinWidget: (pkg: WidgetPackage) => Promise<void>;
   onInstallAllBuiltinWidgets: (pkgs: WidgetPackage[]) => Promise<void>;
   agents?: DetectedAcpAgent[];
+  acpSessions?: readonly AcpSessionCardRecord[];
+  defaultAcpEngine?: string;
   defaultAcpCwd?: string;
   defaultAcpPermissionMode?: DefaultAcpPermissionMode;
   defaultAcpAutoDeliverArtifacts?: boolean;
   recentAcpCwds?: readonly string[];
+  addCardOpen?: boolean;
+  addCardFocusSeq?: number;
+  onAddCardOpenChange?: (open: boolean) => void;
   archivedAcpSessions?: readonly AcpSessionCardRecord[];
   linkedArtifactCountBySessionId?: Readonly<Record<string, number>>;
   archivedArtifacts?: readonly WidgetBundleDto[];
@@ -160,10 +167,15 @@ export const BottomDock: React.FC<BottomDockProps> = ({
   onInstallBuiltinWidget,
   onInstallAllBuiltinWidgets,
   agents = [],
+  acpSessions = [],
+  defaultAcpEngine,
   defaultAcpCwd = '~/workspace/pulse-hub',
   defaultAcpPermissionMode = 'ask',
   defaultAcpAutoDeliverArtifacts = false,
   recentAcpCwds = [],
+  addCardOpen,
+  addCardFocusSeq = 0,
+  onAddCardOpenChange,
   archivedAcpSessions = [],
   linkedArtifactCountBySessionId,
   archivedArtifacts = [],
@@ -181,9 +193,43 @@ export const BottomDock: React.FC<BottomDockProps> = ({
   const { resolvedLocale, t } = useI18n();
   const dk = t.dock;
   const isDevMode = useDeveloperMode();
-  const [openPopover, setOpenPopover] = useState<BottomPopover>(null);
+  const [internalPopover, setInternalPopover] = useState<BottomPopover>(null);
   const [layoutStrategy, setLayoutStrategy] = useState<AutoLayoutStrategy>('grid');
   const dockRef = useRef<HTMLDivElement | null>(null);
+  const addCardPopoverRef = useRef<HTMLDivElement | null>(null);
+  const newAcpShortcutHint = useMemo(() => getNewAcpSessionShortcutHint(isMacPlatform()), []);
+
+  const isAddCardControlled = addCardOpen !== undefined;
+  const openPopover: BottomPopover = isAddCardControlled
+    ? addCardOpen
+      ? 'add-card'
+      : internalPopover === 'layout'
+        ? 'layout'
+        : null
+    : internalPopover;
+
+  const setOpenPopover = (
+    next: BottomPopover | ((cur: BottomPopover) => BottomPopover),
+  ) => {
+    const resolved = typeof next === 'function' ? next(openPopover) : next;
+    if (isAddCardControlled) {
+      if (resolved === 'add-card') {
+        setInternalPopover(null);
+        onAddCardOpenChange?.(true);
+      } else {
+        onAddCardOpenChange?.(false);
+        setInternalPopover(resolved === 'layout' ? 'layout' : null);
+      }
+    } else {
+      setInternalPopover(resolved);
+    }
+  };
+
+  useEffect(() => {
+    if (openPopover === 'add-card' && addCardFocusSeq > 0 && addCardPopoverRef.current) {
+      addCardPopoverRef.current.scrollTop = 0;
+    }
+  }, [addCardFocusSeq, openPopover]);
 
   const catalogEntries = useMemo(
     () => getBuiltinWidgetCatalog(resolvedLocale),
@@ -435,7 +481,12 @@ export const BottomDock: React.FC<BottomDockProps> = ({
         onWheel={(e) => e.stopPropagation()}
       >
         {openPopover === 'add-card' && (
-          <div className="add-card-popover" role="dialog" aria-label={dk.addCardDialogAria}>
+          <div
+            ref={addCardPopoverRef}
+            className="add-card-popover"
+            role="dialog"
+            aria-label={dk.addCardDialogAria}
+          >
             <div className="canvas-popover-header">
               <span>{dk.addCardHeader(activeCanvasName)}</span>
               <button
@@ -452,10 +503,13 @@ export const BottomDock: React.FC<BottomDockProps> = ({
             {onCreateAcpSessionCard && (
               <AddAcpSessionSection
                 agents={agents}
+                sessions={acpSessions}
+                defaultEngine={defaultAcpEngine}
                 defaultCwd={defaultAcpCwd}
                 defaultPermissionMode={defaultAcpPermissionMode}
                 defaultAutoDeliverArtifacts={defaultAcpAutoDeliverArtifacts}
                 recentCwds={recentAcpCwds}
+                autoFocusToken={addCardFocusSeq}
                 creating={creatingAcpSession}
                 onCreateSessionCard={onCreateAcpSessionCard}
                 onPickDirectory={onPickAcpDirectory}
@@ -636,6 +690,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
           type="button"
           data-testid="dock-add-card-btn"
           className={`canvas-add-card-btn ${openPopover === 'add-card' ? 'active' : ''}`}
+          title={dk.addCardBtnTitle(newAcpShortcutHint)}
           aria-haspopup="dialog"
           aria-expanded={openPopover === 'add-card'}
           onClick={() => togglePopover('add-card')}
