@@ -74,9 +74,14 @@
 - **日志脱敏**：统一使用 `tracing` 结构化日志，严禁输出 Secret、Authorization Header 或未脱敏的敏感 Payload。
 - **AI 产物零豁免**：Agent 通过 MCP 生成或修改的卡片代码必须通过与人工插件完全一致的 Schema 校验、静态扫描与沙箱试跑。
 - **UI 文案与信息分层铁律**：所有前端页面、内置卡片（`widgets/*`）、设置项与错误提示必须严格遵守 [docs/ui-copy-guidelines.md](./docs/ui-copy-guidelines.md)——默认关闭「开发者模式」下零内部黑话、零平铺说明书、零调试角标（`0 FPS` / 引擎名 / `com.pulsehub.*` / `--ph-*` 等），原始后端报错禁止直接暴露为 Toast 主文案，新增技术诊断信息须接入开发者模式门控与显隐单测。
-- **测试门禁与分层规范**：所有改动必须按 [CONTRIBUTING.md](./CONTRIBUTING.md) 补齐对应层级的 L1–L3 测试并通过 CI：
+- **测试门禁与分层规范（本机精准快测 + 云端 CI 全量回归）**：所有改动必须按 [CONTRIBUTING.md](./CONTRIBUTING.md) 补齐对应层级的 L1–L3 测试并通过 CI（安全检查、零警告、L1–L3 覆盖与 PR 视觉截图要求不降级）：
   - **Tier 1 快速单测（`pnpm test`，`tests/*.test.ts`）**：仅运行确定性单元测试与 Node Worker 沙箱测试，严禁直接拉起 Chrome 进程。
   - **Tier 2 真实浏览器冒烟（`pnpm test:browser`，`tests/browser/*.test.ts`）**：仅用于 `OffscreenCanvas` + Web Worker、`<iframe sandbox="allow-scripts">` 隔离、真实 CSS `pointer-events` / 画布拖拽等 jsdom 无法模拟的能力，串行复用单一共享无头 Chrome 实例。
+  - **本机快速门禁（Fast Local Gate）与云端 CI 全量兜底**：
+    - **前端改动**：本机运行 `pnpm typecheck`、`pnpm lint`、`pnpm schema:check`（仅契约变更时）、`pnpm test`（全量 L1 快速单测）及 `pnpm build`。
+    - **Rust 改动**（仅改动涉及 `crates/` 或 `src-tauri/` 时运行，纯前端/文档 PR 无需跑 Rust）：本机运行 `cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets -- -D warnings` 及受影响 crate 的 `cargo test -p <crate>`（跨 crate 公共契约变更时再跑 `cargo test --workspace`）。
+    - **真实浏览器测试**（仅改动涉及前端/UI/画布/沙箱时运行）：本机**只需精准运行本次新增及直接受影响的 `tests/browser/<feature>.test.ts`**（如 `pnpm exec vitest run --config vitest.browser.config.ts tests/browser/<feature>.test.ts`）并完成真实 UI 验收截图，无需在本机串行重跑全量 62+ 浏览器测试。
+    - **云端 CI 全量回归**：全量 62+ 浏览器测试 4 分片并行（`--shard=1/4..4/4`）、全 workspace Rust 测试（`cargo test --workspace`）与 macOS/Windows 双平台编译统一由 GitHub Actions PR CI 全绿兜底把关；若 CI 报跨模块失败，再按失败用例在本机精准复现修复。
   - **禁止私自启动 Chrome**：严禁在任何测试文件中重复编写 `spawn(chromeBin, ...)` / `MiniCdpClient` / 临时 `userDataDir` 清理逻辑；所有真实浏览器测试必须放在 `tests/browser/` 并统一复用 `tests/helpers/headlessChrome.ts`（及 `tests/helpers/browserTestHarness.ts`）。
   - **按特性独立新增测试文件（防尾部冲突）**：新增功能或独立缺陷修复的单元/集成/浏览器测试，优先按特性新建独立测试文件（如 `tests/<feature>.test.ts`、`tests/browser/<feature>.test.ts`、`crates/core-protocol/tests/<feature>.rs`），避免持续向巨型老测试文件（如 `acp_e2e.rs`、`mcp_acp_tools.rs`、`store_tests.rs`、`acp-session-cards.test.ts`）尾部堆叠引发合并冲突；仅在修改既有测试逻辑本身时才编辑原测试文件。
 - **模块化放置规范（防热点冲突）**：
@@ -92,11 +97,14 @@
 
 本仓库采用 **GitHub Issue 驱动开发**，所有新需求与 Bug 修复均须遵守以下强制流程：
 
-1. **一 Issue 一独立 Worktree**：
+1. **一 Issue 一独立 Worktree 与缓存复用**：
    - 严禁在主 checkout（`runtimes/pulse-hub`）直接开发，严禁将多个 Issue 混入同一个分支。
    - 领取 Issue `#<id>` 后，必须基于最新 `origin/main` 创建独立 worktree 与分支：
      - 路径：`runtimes/worktrees/pulse-hub/issue-<id>-<slug>`
-     - 分支：`feat/issue-<id>-<slug>` 或 `fix/issue-<id>-<slug>`
+     - 分支：`feat/issue-<id>-<slug>` 或 `fix/issue-<id>-<slug>`（文档/工程治理可用 `docs/` 或 `chore/`）
+   - **新建 Worktree 缓存复用（避免重复拉包与从零编译 300+ crate）**：
+     - **Node 依赖快装**：优先运行 `node scripts/prepare-worktree.mjs`（支持 `--dry-run` 只读预览）或直接执行 `pnpm install --frozen-lockfile --prefer-offline`，命中本机 pnpm 全局 store 硬链接（2–5 秒离线完成）。
+     - **Rust 编译缓存复用**：推荐启用 `sccache`（多 worktree 并发编译零锁冲突且共享全部 crate 缓存），或配置共享 `CARGO_TARGET_DIR`（适合低并发场景复用编译产物，避免单 worktree 3–7 GB 磁盘膨胀）；详见 [CONTRIBUTING.md](./CONTRIBUTING.md#worktree-依赖与-rust-编译缓存复用)。
 2. **真实 E2E 与 UI 验收（禁止只靠单测交差）**：
    - 涉及交互、渲染、动画、主题、布局或卡片展示的改动，必须在本地真实启动应用或浏览器完成视觉与交互验收，确保 0 控制台报错、功能真实可用。
    - 涉及 ACP / MCP / Push / Pull / `local_command` 的改动，必须跑通真实端到端测试。
@@ -115,6 +123,9 @@
      - **人工网页方式**：直接在 GitHub 网页端编辑 PR 时拖拽上传（由 GitHub `user-attachments` 托管，同样不进入 Git 历史）。
    - 纯后端 / 协议 / 规则 PR 需附带关键测试或运行输出证据。
 4. **交接与合入边界**：
-   - **提 PR 前二次同步最新 `origin/main`**：执行 `gh pr create` 前必须先运行 `git fetch origin && git merge origin/main`，解决可能的新增冲突并复跑本地检查（`pnpm typecheck && pnpm lint && pnpm schema:check && pnpm test && pnpm test:browser && pnpm build`），避免 PR 一提交即冲突。
+   - **提 PR 前二次同步最新 `origin/main` 并执行本机快速门禁（Fast Local Gate）**：执行 `gh pr create` 前必须先运行 `git fetch origin && git merge origin/main`，解决可能的新增冲突并按改动范围复跑本机快速门禁，避免 PR 一提交即冲突：
+     - 前端改动：`pnpm typecheck && pnpm lint && pnpm test && pnpm build`（涉及协议/Schema 变更时加跑 `pnpm schema:check`；涉及前端/UI/画布/沙箱时加跑本次新增及直接受影响的 `pnpm exec vitest run --config vitest.browser.config.ts tests/browser/<feature>.test.ts`）。
+     - Rust 改动（仅涉及 `crates/` 或 `src-tauri/` 时）：`cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings` 及受影响 crate 的 `cargo test -p <crate>`（跨 crate 公共契约变更时跑 `cargo test --workspace`）。
+     - 全量 62+ 浏览器测试 4 分片并行、全 workspace Rust 测试与 macOS/Windows 双平台编译统一由 GitHub Actions PR CI 全绿兜底，无需本地串行重跑全量 `pnpm test:browser`。
    - 验证通过后推送分支并提交 PR，等待人工 Review 合并；未获明确授权不得自行 merge `main`。
    - PR 合入后及时清理对应的本地 worktree。
