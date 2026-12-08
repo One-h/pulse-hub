@@ -673,7 +673,7 @@ dependencies = [
 
 [[package]]
 name = "core-bus"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "aes-gcm",
  "async-trait",
@@ -746,7 +746,7 @@ dependencies = [
 
 [[package]]
 name = "core-protocol"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "async-trait",
  "axum",
@@ -3234,7 +3234,7 @@ dependencies = [
 
 [[package]]
 name = "pulse-hub"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "axum",
  "block2",
@@ -5553,7 +5553,7 @@ dependencies = [
 
 [[package]]
 name = "widget-pkg"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "schemars 0.8.22",
  "serde",
