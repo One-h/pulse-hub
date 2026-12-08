@@ -1,4 +1,4 @@
-use super::tools_graph::parse_initial_graph_ops;
+use super::tools_graph::{graph_content_object_schema, graph_enum_hint, parse_initial_graph_ops};
 use super::{McpError, McpServer};
 use crate::acp::ACP_DRAWER_SESSION_ID;
 use crate::layout::{
@@ -463,7 +463,17 @@ impl McpServer {
                         "description": "Display title for the delivered artifact card"
                     },
                     "content": {
-                        "description": "Payload matching kind: string for markdown/html; { url, number?, title?, status?, branch?, base?, ci?, summary?, filesChanged?, additions?, deletions?, checklist? } for pr; { blocks, subtitle?, badge?, badgeTone?, footer? } for rich; {} or { groups?, nodes?, edges?, milestones?, ops? } for graph"
+                        "description": format!(
+                            "Payload matching kind: string for markdown/html; {{ url, number?, title?, status?, branch?, base?, ci?, summary?, filesChanged?, additions?, deletions?, checklist? }} for pr; {{ blocks, subtitle?, badge?, badgeTone?, footer? }} for rich; {{}} or {{ groups?, nodes?, edges?, milestones?, ops? }} for graph (graph enums — {})",
+                            graph_enum_hint()
+                        ),
+                        "oneOf": [
+                            {
+                                "type": "string",
+                                "description": "Non-empty markdown or single-file HTML string when kind is 'markdown' or 'html'."
+                            },
+                            graph_content_object_schema()
+                        ]
                     },
                     "sourceSessionId": {
                         "type": "string",

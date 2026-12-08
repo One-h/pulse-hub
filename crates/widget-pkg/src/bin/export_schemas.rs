@@ -11,14 +11,15 @@ use widget_pkg::{
     AppUpdateReleaseInfo, AppUpdateState, AppUpdateStatus, ArtifactLiveProposal,
     ArtifactLiveStatus, BusEvent, CanvasGeometry, CanvasInfo, CanvasLayoutItem, CanvasViewport,
     CardChromeMetrics, DesktopSettings, GraphArtifactSnapshot, GraphBranchMeta, GraphEdge,
-    GraphEdgeKind, GraphForkResult, GraphGroup, GraphMilestone, GraphNode, GraphNodeHistoryEntry,
-    GraphNodeStatus, GraphOp, GraphOpRecord, GraphProjection, HitlAskCard, HitlAskRequest,
-    HitlAskResult, HitlAskSubmission, HitlClearResult, HitlInboxSnapshot, HitlPresentCard,
-    HitlPresentRequest, NotificationHistoryEntry, NotificationRule, NotificationSettings,
-    NotificationTriggerEvent, OsNotificationPermissionInfo, OsNotificationTestResult, RenderedBox,
-    RenderedLayoutEntry, RouteToAcpSessionAction, SandboxContextRequest, SandboxContextResult,
-    SandboxVerifyRequest, TopicSummary, WidgetArtifactKind, WidgetArtifactMeta, WidgetConfigRecord,
-    WidgetManifest, WidgetPackage, WidgetStateRecord, WidgetVerifyResult,
+    GraphEdgeKind, GraphForkResult, GraphGroup, GraphGroupTone, GraphMilestone, GraphNode,
+    GraphNodeHistoryEntry, GraphNodeStatus, GraphOp, GraphOpRecord, GraphProjection, HitlAskCard,
+    HitlAskRequest, HitlAskResult, HitlAskSubmission, HitlClearResult, HitlInboxSnapshot,
+    HitlPresentCard, HitlPresentRequest, NotificationHistoryEntry, NotificationRule,
+    NotificationSettings, NotificationTriggerEvent, OsNotificationPermissionInfo,
+    OsNotificationTestResult, RenderedBox, RenderedLayoutEntry, RouteToAcpSessionAction,
+    SandboxContextRequest, SandboxContextResult, SandboxVerifyRequest, TopicSummary,
+    WidgetArtifactKind, WidgetArtifactMeta, WidgetConfigRecord, WidgetManifest, WidgetPackage,
+    WidgetStateRecord, WidgetVerifyResult,
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -297,6 +298,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (
             "graph-edge-kind.schema.json",
             serde_json::to_string_pretty(&schema_for!(GraphEdgeKind))?,
+        ),
+        (
+            "graph-group-tone.schema.json",
+            serde_json::to_string_pretty(&schema_for!(GraphGroupTone))?,
         ),
         (
             "graph-op.schema.json",
