@@ -10,7 +10,7 @@ use tokio::task::JoinHandle;
 use widget_pkg::{
     acp_permission_mode_is_interactive, derive_default_acp_title, AcpDispatchSource,
     AcpModelOption, AcpPermissionMode, AcpPromptAttachment, AcpPromptCapabilities,
-    AcpSessionStatus, AcpThoughtLevelOption, AcpTimelineItem,
+    AcpSessionStatus, AcpThoughtLevelOption, AcpTimelineItem, ResolvedLocale,
 };
 
 pub(super) struct QueuedTurnEntry {
@@ -72,6 +72,7 @@ pub(super) struct ManagedAcpSession {
     pub(super) parent_session_id: StdMutex<Option<String>>,
     pub(super) last_sent_canvas_id: StdMutex<Option<String>>,
     pub(super) last_sent_auto_deliver_artifacts: StdMutex<Option<bool>>,
+    pub(super) last_sent_locale: StdMutex<Option<ResolvedLocale>>,
     pub(super) needs_context_bootstrap: AtomicBool,
     pub(super) needs_prompt_context: AtomicBool,
     pub(super) status: StdMutex<AcpSessionStatus>,
@@ -183,6 +184,7 @@ impl ManagedAcpSession {
             parent_session_id: StdMutex::new(spec.parent_session_id),
             last_sent_canvas_id: StdMutex::new(None),
             last_sent_auto_deliver_artifacts: StdMutex::new(None),
+            last_sent_locale: StdMutex::new(None),
             needs_context_bootstrap: AtomicBool::new(false),
             needs_prompt_context: AtomicBool::new(false),
             status: StdMutex::new(AcpSessionStatus::Idle),
@@ -253,6 +255,16 @@ impl ManagedAcpSession {
     pub(super) fn set_last_sent_auto_deliver_artifacts(&self, enabled: Option<bool>) {
         if let Ok(mut g) = self.last_sent_auto_deliver_artifacts.lock() {
             *g = enabled;
+        }
+    }
+
+    pub(super) fn snapshot_last_sent_locale(&self) -> Option<ResolvedLocale> {
+        self.last_sent_locale.lock().ok().and_then(|g| *g)
+    }
+
+    pub(super) fn set_last_sent_locale(&self, locale: Option<ResolvedLocale>) {
+        if let Ok(mut g) = self.last_sent_locale.lock() {
+            *g = locale;
         }
     }
 

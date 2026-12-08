@@ -513,7 +513,7 @@ impl McpServer {
     pub(super) fn canvas_deliver_tool_definition() -> Value {
         json!({
             "name": "canvas_deliver",
-            "description": "Deliver or update an independent artifact card (markdown, html, pr, rich, or graph) on a Pulse Hub canvas as a standard sandboxed Widget Package, linked to an optional sourceSessionId with automatic parent-adjacent placement and in-place version updates by artifactId. Optionally attach a liveProposal (local_command, http_poll, or push + optional controlled actions) which always lands in zero-permission pending_approval state until the user explicitly approves it on the desktop canvas.",
+            "description": "Deliver or update an independent artifact card (markdown, html, pr, rich, or graph) on a Pulse Hub canvas as a standard sandboxed Widget Package, linked to an optional sourceSessionId with automatic parent-adjacent placement and in-place version updates by artifactId. Optionally attach a liveProposal (local_command, http_poll, or push + optional controlled actions) which always lands in zero-permission pending_approval state until the user explicitly approves it on the desktop canvas. Write user-facing display fields (title, summary, group/node titles & summaries, chart/KPI labels, timeline notes) in the language explicitly requested by the user, or otherwise match the active app locale (see [Pulse Hub Context] or canvas_context.appLocale); keep code symbols, file paths, and commands verbatim.",
             "inputSchema": {
                 "type": "object",
                 "required": ["artifactId", "kind", "title", "content"],

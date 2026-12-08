@@ -15,7 +15,7 @@ use std::time::Duration;
 use tokio::time::timeout;
 use widget_pkg::{
     strip_injected_acp_prompt_context, AcpPermissionMode, AcpSessionStatus, DesktopSettings,
-    DEFAULT_CANVAS_ID,
+    LocalePreference, DEFAULT_CANVAS_ID,
 };
 
 fn write_prompt_capture_mock_agent(dir: &std::path::Path, log_path: &std::path::Path) -> PathBuf {
@@ -188,6 +188,15 @@ async fn injects_auto_deliver_guidance_on_initial_turn_and_hot_toggles_mid_sessi
     let cwd = dir.to_string_lossy().to_string();
 
     let (store, bus) = in_memory_bus();
+    store
+        .save_desktop_settings(
+            &DesktopSettings {
+                locale: LocalePreference::EnUs,
+                ..DesktopSettings::default()
+            },
+            1000,
+        )
+        .expect("seed deterministic en-US locale");
     let pool = AcpSessionPool::new(bus.clone(), "http://127.0.0.1:1/mcp".into(), "tok".into());
     pool.set_engine_command_override("claude", "node", vec![script.to_string_lossy().to_string()]);
 

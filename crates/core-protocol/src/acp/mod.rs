@@ -16,11 +16,15 @@ pub use client::AcpClient;
 pub use permissions::{permission_mode_for_acp_mode_id, resolve_acp_mode_id_for_permission};
 pub use pool::{AcpSessionPool, AUTO_RESUME_DISPATCH_KIND, MAX_AUTO_RESUME_ATTEMPTS};
 pub use prompts::{
-    build_acp_auto_deliver_delta_prompt, build_acp_context_prompt_with_options,
+    build_acp_auto_deliver_delta_prompt, build_acp_auto_deliver_delta_prompt_for_locale,
+    build_acp_context_prompt_with_options, build_acp_context_prompt_with_options_for_locale,
     build_acp_initial_wire_prompt, build_acp_initial_wire_prompt_with_options,
-    build_auto_deliver_artifacts_guidance, build_auto_resume_prompt,
-    build_default_acp_context_prompt, build_restored_context_prompt, extract_structured_json,
-    run_acp_prompt_once, AUTO_DELIVER_ARTIFACTS_DISABLED_NOTICE,
+    build_acp_initial_wire_prompt_with_options_for_locale, build_acp_locale_change_notice,
+    build_acp_locale_delta_prompt, build_auto_deliver_artifacts_disabled_notice,
+    build_auto_deliver_artifacts_guidance, build_auto_deliver_artifacts_guidance_for_locale,
+    build_auto_resume_prompt, build_default_acp_context_prompt,
+    build_default_acp_context_prompt_for_locale, build_restored_context_prompt,
+    extract_structured_json, run_acp_prompt_once, AUTO_DELIVER_ARTIFACTS_DISABLED_NOTICE,
 };
 pub use protocol::{
     detect_available_agents, infer_acp_engine, infer_turn_finished_status,

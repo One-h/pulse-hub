@@ -580,6 +580,7 @@ impl AcpSessionPool {
                 }
                 sess.set_last_sent_canvas_id(None);
                 sess.set_last_sent_auto_deliver_artifacts(None);
+                sess.set_last_sent_locale(None);
                 sess.set_status_state(AcpSessionStatus::Idle, None);
                 sess.needs_prompt_context.store(true, Ordering::SeqCst);
                 sess.needs_context_bootstrap
@@ -687,6 +688,7 @@ impl AcpSessionPool {
             sess.turn_cancelled.store(false, Ordering::SeqCst);
             sess.set_last_sent_canvas_id(None);
             sess.set_last_sent_auto_deliver_artifacts(None);
+            sess.set_last_sent_locale(None);
             sess.set_status_state(AcpSessionStatus::Idle, None);
             if let Ok(mut g) = sess.timeline.lock() {
                 g.clear();

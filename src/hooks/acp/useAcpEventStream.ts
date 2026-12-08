@@ -12,6 +12,7 @@ import {
   type AcpSessionRuntimeState,
   type AcpStreamEventPayload,
 } from '../../canvas-runtime/acpSessionTimeline';
+import { getCurrentLocale } from '../../i18n';
 import { buildAcpSessionCardPrompt } from '../../theme/agentConfig';
 import type { AcpRuntimeStore } from '../../state/acpRuntimeStore';
 import {
@@ -324,6 +325,7 @@ export function useAcpEventStream({
         sessionId,
         systemPrompt: rec?.systemPrompt ?? null,
         autoDeliverArtifacts: Boolean(rec?.autoDeliverArtifacts),
+        locale: getCurrentLocale(),
       });
     },
     [activeCanvasIdRef, activeCanvasNameRef, findSessionRecord, runtimeRef],

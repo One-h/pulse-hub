@@ -60,7 +60,7 @@ impl McpServer {
     pub(super) fn canvas_context_tool_definition() -> Value {
         json!({
             "name": "canvas_context",
-            "description": "Read Pulse Hub canvas context for external agents. Omit widgetId for a summary of all AI-shared widgets on the target canvas (defaults to active canvas); pass widgetId for full sanitized widget detail, optional toContext(state, config) output, subscribed topics, and optional recent bus events.",
+            "description": "Read Pulse Hub canvas context for external agents, including the active appLocale. Omit widgetId for a summary of all AI-shared widgets on the target canvas (defaults to active canvas); pass widgetId for full sanitized widget detail, optional toContext(state, config) output, subscribed topics, and optional recent bus events.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -402,6 +402,7 @@ impl McpServer {
     ) -> Result<Value, McpError> {
         let canvas = self.resolve_target_canvas(requested_canvas_id)?;
         let store = self.bus.store();
+        let app_locale = store.load_desktop_settings()?.locale.resolve().as_str();
         let layouts = store.list_layouts_for_canvas(&canvas.id)?;
 
         let mut seen_widget_ids = HashSet::new();
@@ -499,6 +500,7 @@ impl McpServer {
 
         Ok(json!({
             "mode": "summary",
+            "appLocale": app_locale,
             "canvasId": canvas.id,
             "canvasName": canvas.name,
             "count": widgets.len(),
@@ -536,12 +538,20 @@ impl McpServer {
             None => self.resolve_canvas_for_widget(widget_id)?,
         };
 
+        let app_locale = self
+            .bus
+            .store()
+            .load_desktop_settings()?
+            .locale
+            .resolve()
+            .as_str();
         let prepared = self.prepare_sanitized_widget_snapshot(&pkg, pkg_updated_at)?;
         let (context_val, has_custom_context) =
             self.resolve_widget_context_output(&pkg, &prepared).await;
 
         let mut out = serde_json::Map::new();
         out.insert("mode".into(), json!("detail"));
+        out.insert("appLocale".into(), json!(app_locale));
         out.insert("canvasId".into(), json!(canvas.id));
         out.insert("canvasName".into(), json!(canvas.name));
         out.insert("id".into(), json!(pkg.manifest.id));
