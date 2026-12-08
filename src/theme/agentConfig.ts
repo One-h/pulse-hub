@@ -1,4 +1,4 @@
-import type { RendererKind } from '../generated/protocol';
+import type { RendererKind, ResolvedLocale } from '../generated/protocol';
 
 export interface DetectedAcpAgent {
   id: string;
@@ -22,6 +22,7 @@ export interface AcpPromptContext {
   sessionId: string;
   systemPrompt?: string | null;
   autoDeliverArtifacts?: boolean;
+  locale?: ResolvedLocale;
 }
 
 function collapseSingleLineCoord(raw: string | undefined, fallback: string): string {
@@ -56,19 +57,38 @@ export function stripInjectedAcpPromptContext(raw: string): string {
   return trimmed;
 }
 
-export function buildAutoDeliverArtifactsGuidance(sessionId: string): string {
+export function buildAutoDeliverArtifactsGuidance(
+  sessionId: string,
+  locale: ResolvedLocale = 'en-US',
+): string {
   const sid = collapseSingleLineCoord(sessionId, 'acp-session');
+  if (locale === 'zh-CN') {
+    return [
+      `自动交付画布产物：已开启（sourceSessionId: "${sid}"，调用 canvas_deliver 时传入）`,
+      '按任务类型选择最清晰的画布卡片：',
+      '- 线性任务/发布/测试 -> kind: "rich"（timeline + progress + checklist/status_grid）。',
+      '- 排障/根因分析/探索 -> kind: "graph"（因果边、verified/rejected 分支、fileRef 与 evidence；通过 canvas_graph_patch 增量更新）。',
+      '- 性能/CI 基准对比 -> kind: "rich"（kpi + bar_chart + table/sparkline）或 kind: "html" 图表。',
+      '- UI 改动/视觉验收/原型 -> kind: "rich"（media_compare 的 slider/gallery）或 kind: "html" 原型。',
+      '- 架构/模块数据流 -> kind: "graph"（子系统分组与 decided 节点）或 kind: "html" 图示。',
+      '- 代码交付/PR 评审 -> kind: "pr"（分支、CI、变更统计、checklist）。',
+      '- 多维分析报告 -> kind: "rich"（tabs 搭配 KPI/table 概览）或适合长文时用 kind: "markdown"。',
+      '- 简单问答/快速查询 -> 直接用文本回复。',
+      '语言对齐（zh-CN）：面向用户的产物标题、分组名、节点标题/摘要、图表/指标标签与时间线备注统一使用简体中文（zh-CN），除非用户在请求中明确指定其他语言；代码标识符、文件路径、分支名与命令保持原文。',
+    ].join('\n');
+  }
   return [
     `Auto-Deliver Canvas Artifacts: ENABLED (sourceSessionId: "${sid}"; pass to canvas_deliver)`,
     'Route each task to its clearest canvas card:',
     '- Linear tasks/releases/QA -> kind: "rich" (timeline + progress + checklist/status_grid).',
-    '- Bug triage/root-cause/exploration -> kind: "graph" (causal edges, verified/rejected branches, fileRef & evidence; patch via canvas_graph_patch).',
-    '- Perf/CI benchmarks & comparisons -> kind: "rich" (kpi + bar_chart + table/sparkline) or kind: "html" chart.',
-    '- UI changes/visual QA/prototypes -> kind: "rich" (media_compare slider/gallery) or kind: "html" prototype.',
-    '- Architecture/module data flow -> kind: "graph" (subsystem groups & decided nodes) or kind: "html" diagram.',
+    '- Bug triage/root-cause -> kind: "graph" (causal edges, verified/rejected branches, fileRef & evidence; canvas_graph_patch).',
+    '- Perf/CI benchmarks -> kind: "rich" (kpi + bar_chart + table/sparkline) or kind: "html" chart.',
+    '- UI changes/visual QA -> kind: "rich" (media_compare slider/gallery) or kind: "html" prototype.',
+    '- Architecture/data flow -> kind: "graph" (subsystem groups & decided nodes) or kind: "html" diagram.',
     '- Code delivery/PR review -> kind: "pr" (branch, CI, diff stats, checklist).',
-    '- Multi-angle report -> kind: "rich" (tabs with KPI/table overview) or kind: "markdown" when prose fits.',
-    '- Quick Q&A/simple lookup -> reply directly in text.',
+    '- Multi-angle report -> kind: "rich" (tabs with KPI/table) or kind: "markdown" when prose fits.',
+    '- Quick Q&A/lookup -> reply directly in text.',
+    'Language (en-US): use en-US for user-facing titles, group/node text, chart/KPI labels & timeline notes unless the user asks otherwise; keep code symbols, paths, branch names & commands verbatim.',
   ].join('\n');
 }
 
@@ -79,13 +99,14 @@ export function buildDefaultAcpContextPrompt(acpContext: AcpPromptContext): stri
   );
   const activeCanvasId = collapseSingleLineCoord(acpContext.activeCanvasId, cardCanvasId);
   const sessionId = collapseSingleLineCoord(acpContext.sessionId, 'acp-session');
+  const locale: ResolvedLocale = acpContext.locale ?? 'en-US';
   const lines = [
     '[Pulse Hub Context]',
-    `canvasId: ${cardCanvasId} | activeCanvasId: ${activeCanvasId} | sessionId: ${sessionId}`,
+    `canvasId: ${cardCanvasId} | activeCanvasId: ${activeCanvasId} | sessionId: ${sessionId} | locale: ${locale}`,
     'MCP tools: acp_list, acp_read, acp_spawn, acp_send, acp_archive, acp_delete, canvas_context, canvas_deliver, canvas_graph_patch, canvas_graph_read, ui_ask.',
   ];
   if (acpContext.autoDeliverArtifacts) {
-    lines.push(buildAutoDeliverArtifactsGuidance(sessionId));
+    lines.push(buildAutoDeliverArtifactsGuidance(sessionId, locale));
   }
   return lines.join('\n');
 }
@@ -121,7 +142,7 @@ export function buildTargetedAgentPrompt(
       ? `\n- topics: ${target.topics.join(', ')}`
       : '';
   const coordLines = acpContext
-    ? `\n- activeCanvasId: ${acpContext.activeCanvasId}\n- sessionId: ${acpContext.sessionId}`
+    ? `\n- activeCanvasId: ${acpContext.activeCanvasId}\n- sessionId: ${acpContext.sessionId}\n- locale: ${acpContext.locale ?? 'en-US'}`
     : '';
   const inspectHint =
     target.renderer === 'html-sandbox'

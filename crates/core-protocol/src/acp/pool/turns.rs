@@ -1,6 +1,8 @@
 use super::super::prompts::{
-    build_acp_auto_deliver_delta_prompt, build_acp_context_prompt_with_options,
-    build_acp_initial_wire_prompt_with_options, build_restored_context_prompt,
+    build_acp_auto_deliver_delta_prompt_for_locale,
+    build_acp_context_prompt_with_options_for_locale,
+    build_acp_initial_wire_prompt_with_options_for_locale, build_acp_locale_change_notice,
+    build_acp_locale_delta_prompt, build_restored_context_prompt,
 };
 use super::super::types::{
     timeline_entry_to_snapshot_record, AcpCancelOutcome, AcpError, AcpEvent, AcpQueuedPromptItem,
@@ -527,6 +529,7 @@ impl AcpSessionPool {
                 }
                 session.set_last_sent_canvas_id(None);
                 session.set_last_sent_auto_deliver_artifacts(None);
+                session.set_last_sent_locale(None);
                 let now = EventBus::now_ms();
                 self.bus.acp_state().set_connected(
                     &session.session_id,
@@ -576,13 +579,12 @@ impl AcpSessionPool {
             .map(|m| m.canvas_id)
             .filter(|s| !s.trim().is_empty())
             .unwrap_or_else(|| session.snapshot_canvas_id());
-        let active_canvas_id = self
-            .bus
-            .store()
-            .load_desktop_settings()
-            .ok()
-            .map(|s| s.active_canvas_id)
-            .filter(|s| !s.trim().is_empty());
+        let desktop_settings = self.bus.store().load_desktop_settings().unwrap_or_default();
+        let active_canvas_id = {
+            let trimmed = desktop_settings.active_canvas_id.trim();
+            (!trimmed.is_empty()).then(|| trimmed.to_string())
+        };
+        let resolved_locale = desktop_settings.locale.resolve();
         let tracking_canvas = if session.session_id == ACP_DRAWER_SESSION_ID {
             active_canvas_id.as_deref().unwrap_or(&canvas_id)
         } else {
@@ -601,6 +603,10 @@ impl AcpSessionPool {
             None => auto_deliver_artifacts,
         };
         session.set_last_sent_auto_deliver_artifacts(Some(auto_deliver_artifacts));
+
+        let prev_sent_locale = session.snapshot_last_sent_locale();
+        let locale_changed_live = prev_sent_locale.is_some_and(|prev| prev != resolved_locale);
+        session.set_last_sent_locale(Some(resolved_locale));
 
         let clean_curr = strip_injected_acp_prompt_context(text);
         let prior_opt = if inject_resumed_history {
@@ -624,20 +630,46 @@ impl AcpSessionPool {
                 Some(prior) => build_restored_context_prompt(&prior, text),
                 None => text.to_string(),
             };
-            if inject_prompt_context || canvas_changed_live || auto_deliver_changed_live {
-                let ctx_prefix = if !inject_prompt_context && auto_deliver_changed_live {
-                    build_acp_auto_deliver_delta_prompt(
+            if inject_prompt_context
+                || canvas_changed_live
+                || auto_deliver_changed_live
+                || locale_changed_live
+            {
+                let ctx_prefix = if inject_prompt_context {
+                    build_acp_context_prompt_with_options_for_locale(
                         &canvas_id,
                         active_canvas_id.as_deref(),
                         &session.session_id,
                         auto_deliver_artifacts,
+                        resolved_locale,
+                    )
+                } else if auto_deliver_changed_live {
+                    let mut delta = build_acp_auto_deliver_delta_prompt_for_locale(
+                        &canvas_id,
+                        active_canvas_id.as_deref(),
+                        &session.session_id,
+                        auto_deliver_artifacts,
+                        resolved_locale,
+                    );
+                    if !auto_deliver_artifacts && locale_changed_live {
+                        delta.push('\n');
+                        delta.push_str(build_acp_locale_change_notice(resolved_locale));
+                    }
+                    delta
+                } else if locale_changed_live {
+                    build_acp_locale_delta_prompt(
+                        &canvas_id,
+                        active_canvas_id.as_deref(),
+                        &session.session_id,
+                        resolved_locale,
                     )
                 } else {
-                    build_acp_context_prompt_with_options(
+                    build_acp_context_prompt_with_options_for_locale(
                         &canvas_id,
                         active_canvas_id.as_deref(),
                         &session.session_id,
-                        auto_deliver_artifacts,
+                        false,
+                        resolved_locale,
                     )
                 };
                 format!("{ctx_prefix}\n\n{body}")
@@ -646,7 +678,7 @@ impl AcpSessionPool {
             }
         } else if inject_prompt_context {
             let system_prompt = session.snapshot_system_prompt();
-            build_acp_initial_wire_prompt_with_options(
+            build_acp_initial_wire_prompt_with_options_for_locale(
                 &canvas_id,
                 active_canvas_id.as_deref(),
                 &session.session_id,
@@ -654,13 +686,31 @@ impl AcpSessionPool {
                 prior_opt.as_deref(),
                 &clean_curr,
                 auto_deliver_artifacts,
+                resolved_locale,
             )
         } else if auto_deliver_changed_live {
-            let ctx_prefix = build_acp_auto_deliver_delta_prompt(
+            let mut ctx_prefix = build_acp_auto_deliver_delta_prompt_for_locale(
                 &canvas_id,
                 active_canvas_id.as_deref(),
                 &session.session_id,
                 auto_deliver_artifacts,
+                resolved_locale,
+            );
+            if !auto_deliver_artifacts && locale_changed_live {
+                ctx_prefix.push('\n');
+                ctx_prefix.push_str(build_acp_locale_change_notice(resolved_locale));
+            }
+            let body = match prior_opt {
+                Some(prior) => build_restored_context_prompt(&prior, &clean_curr),
+                None => format!("User request: {clean_curr}"),
+            };
+            format!("{ctx_prefix}\n\n{body}")
+        } else if locale_changed_live {
+            let ctx_prefix = build_acp_locale_delta_prompt(
+                &canvas_id,
+                active_canvas_id.as_deref(),
+                &session.session_id,
+                resolved_locale,
             );
             let body = match prior_opt {
                 Some(prior) => build_restored_context_prompt(&prior, &clean_curr),
@@ -668,11 +718,12 @@ impl AcpSessionPool {
             };
             format!("{ctx_prefix}\n\n{body}")
         } else if canvas_changed_live {
-            let ctx_prefix = build_acp_context_prompt_with_options(
+            let ctx_prefix = build_acp_context_prompt_with_options_for_locale(
                 &canvas_id,
                 active_canvas_id.as_deref(),
                 &session.session_id,
                 false,
+                resolved_locale,
             );
             let body = match prior_opt {
                 Some(prior) => build_restored_context_prompt(&prior, &clean_curr),
@@ -699,6 +750,8 @@ impl AcpSessionPool {
                             let _ = handle.client.shutdown_ref().await;
                         }
                         session.set_last_sent_canvas_id(None);
+                        session.set_last_sent_auto_deliver_artifacts(None);
+                        session.set_last_sent_locale(None);
                         let now = EventBus::now_ms();
                         self.bus.acp_state().set_connected(
                             &session.session_id,

@@ -16,12 +16,11 @@ fn clean_single_line_coord(raw: &str, fallback: &str) -> String {
     }
 }
 
-/// Build the concise (<= 3 lines) platform default context prefix injected on the first
-/// prompt of an ACP session (and on the first prompt after reset or reopen without `session/load`).
-pub fn build_default_acp_context_prompt(
+fn format_acp_coord_line(
     canvas_id: &str,
     active_canvas_id: Option<&str>,
     session_id: &str,
+    locale: ResolvedLocale,
 ) -> String {
     let cid = clean_single_line_coord(canvas_id, DEFAULT_CANVAS_ID);
     let aid = active_canvas_id
@@ -29,32 +28,123 @@ pub fn build_default_acp_context_prompt(
         .unwrap_or_else(|| cid.clone());
     let sid = clean_single_line_coord(session_id, "acp-session");
     format!(
-        "[Pulse Hub Context]\ncanvasId: {cid} | activeCanvasId: {aid} | sessionId: {sid}\nMCP tools: acp_list, acp_read, acp_spawn, acp_send, acp_archive, acp_delete, canvas_context, canvas_deliver, canvas_graph_patch, canvas_graph_read, ui_ask."
+        "canvasId: {cid} | activeCanvasId: {aid} | sessionId: {sid} | locale: {}",
+        locale.as_str()
+    )
+}
+
+/// Build the concise (<= 3 lines) platform default context prefix injected on the first
+/// prompt of an ACP session (and on the first prompt after reset or reopen without `session/load`).
+pub fn build_default_acp_context_prompt(
+    canvas_id: &str,
+    active_canvas_id: Option<&str>,
+    session_id: &str,
+) -> String {
+    build_default_acp_context_prompt_for_locale(
+        canvas_id,
+        active_canvas_id,
+        session_id,
+        ResolvedLocale::EnUs,
+    )
+}
+
+/// Build the concise (<= 3 lines) platform default context prefix carrying the resolved app locale.
+pub fn build_default_acp_context_prompt_for_locale(
+    canvas_id: &str,
+    active_canvas_id: Option<&str>,
+    session_id: &str,
+    locale: ResolvedLocale,
+) -> String {
+    let coords = format_acp_coord_line(canvas_id, active_canvas_id, session_id, locale);
+    format!(
+        "[Pulse Hub Context]\n{coords}\nMCP tools: acp_list, acp_read, acp_spawn, acp_send, acp_archive, acp_delete, canvas_context, canvas_deliver, canvas_graph_patch, canvas_graph_read, ui_ask."
     )
 }
 
 /// Concise, positive scenario-routing canvas artifact guidance injected when
-/// `autoDeliverArtifacts == true`.
+/// `autoDeliverArtifacts == true` (defaults to `en-US` for backward-compatible callers).
 pub fn build_auto_deliver_artifacts_guidance(session_id: &str) -> String {
+    build_auto_deliver_artifacts_guidance_for_locale(session_id, ResolvedLocale::EnUs)
+}
+
+/// Localized, concise, positive scenario-routing canvas artifact guidance aligned with
+/// the active application `ResolvedLocale`.
+pub fn build_auto_deliver_artifacts_guidance_for_locale(
+    session_id: &str,
+    locale: ResolvedLocale,
+) -> String {
     let sid = clean_single_line_coord(session_id, "acp-session");
-    format!(
-        "Auto-Deliver Canvas Artifacts: ENABLED (sourceSessionId: \"{sid}\"; pass to canvas_deliver)\n\
-         Route each task to its clearest canvas card:\n\
-         - Linear tasks/releases/QA -> kind: \"rich\" (timeline + progress + checklist/status_grid).\n\
-         - Bug triage/root-cause/exploration -> kind: \"graph\" (causal edges, verified/rejected branches, fileRef & evidence; patch via canvas_graph_patch).\n\
-         - Perf/CI benchmarks & comparisons -> kind: \"rich\" (kpi + bar_chart + table/sparkline) or kind: \"html\" chart.\n\
-         - UI changes/visual QA/prototypes -> kind: \"rich\" (media_compare slider/gallery) or kind: \"html\" prototype.\n\
-         - Architecture/module data flow -> kind: \"graph\" (subsystem groups & decided nodes) or kind: \"html\" diagram.\n\
-         - Code delivery/PR review -> kind: \"pr\" (branch, CI, diff stats, checklist).\n\
-         - Multi-angle report -> kind: \"rich\" (tabs with KPI/table overview) or kind: \"markdown\" when prose fits.\n\
-         - Quick Q&A/simple lookup -> reply directly in text."
-    )
+    match locale {
+        ResolvedLocale::ZhCn => format!(
+            "自动交付画布产物：已开启（sourceSessionId: \"{sid}\"，调用 canvas_deliver 时传入）\n\
+             按任务类型选择最清晰的画布卡片：\n\
+             - 线性任务/发布/测试 -> kind: \"rich\"（timeline + progress + checklist/status_grid）。\n\
+             - 排障/根因分析/探索 -> kind: \"graph\"（因果边、verified/rejected 分支、fileRef 与 evidence；通过 canvas_graph_patch 增量更新）。\n\
+             - 性能/CI 基准对比 -> kind: \"rich\"（kpi + bar_chart + table/sparkline）或 kind: \"html\" 图表。\n\
+             - UI 改动/视觉验收/原型 -> kind: \"rich\"（media_compare 的 slider/gallery）或 kind: \"html\" 原型。\n\
+             - 架构/模块数据流 -> kind: \"graph\"（子系统分组与 decided 节点）或 kind: \"html\" 图示。\n\
+             - 代码交付/PR 评审 -> kind: \"pr\"（分支、CI、变更统计、checklist）。\n\
+             - 多维分析报告 -> kind: \"rich\"（tabs 搭配 KPI/table 概览）或适合长文时用 kind: \"markdown\"。\n\
+             - 简单问答/快速查询 -> 直接用文本回复。\n\
+             语言对齐（zh-CN）：面向用户的产物标题、分组名、节点标题/摘要、图表/指标标签与时间线备注统一使用简体中文（zh-CN），除非用户在请求中明确指定其他语言；代码标识符、文件路径、分支名与命令保持原文。"
+        ),
+        ResolvedLocale::EnUs => format!(
+            "Auto-Deliver Canvas Artifacts: ENABLED (sourceSessionId: \"{sid}\"; pass to canvas_deliver)\n\
+             Route each task to its clearest canvas card:\n\
+             - Linear tasks/releases/QA -> kind: \"rich\" (timeline + progress + checklist/status_grid).\n\
+             - Bug triage/root-cause -> kind: \"graph\" (causal edges, verified/rejected branches, fileRef & evidence; canvas_graph_patch).\n\
+             - Perf/CI benchmarks -> kind: \"rich\" (kpi + bar_chart + table/sparkline) or kind: \"html\" chart.\n\
+             - UI changes/visual QA -> kind: \"rich\" (media_compare slider/gallery) or kind: \"html\" prototype.\n\
+             - Architecture/data flow -> kind: \"graph\" (subsystem groups & decided nodes) or kind: \"html\" diagram.\n\
+             - Code delivery/PR review -> kind: \"pr\" (branch, CI, diff stats, checklist).\n\
+             - Multi-angle report -> kind: \"rich\" (tabs with KPI/table) or kind: \"markdown\" when prose fits.\n\
+             - Quick Q&A/lookup -> reply directly in text.\n\
+             Language (en-US): use en-US for user-facing titles, group/node text, chart/KPI labels & timeline notes unless the user asks otherwise; keep code symbols, paths, branch names & commands verbatim."
+        ),
+    }
 }
 
 /// Short notice injected once when `autoDeliverArtifacts` is switched OFF mid-session so the
 /// agent stops auto-creating canvas cards from earlier turn momentum.
 pub const AUTO_DELIVER_ARTIFACTS_DISABLED_NOTICE: &str =
     "Auto-Deliver Canvas Artifacts: DISABLED — Stop auto-creating process graph or deliverable cards unless the user explicitly asks for one.";
+
+/// Localized deactivation notice emitted when `autoDeliverArtifacts` is toggled OFF mid-session.
+pub fn build_auto_deliver_artifacts_disabled_notice(locale: ResolvedLocale) -> &'static str {
+    match locale {
+        ResolvedLocale::ZhCn => {
+            "自动交付画布产物：已关闭 — 停止自动创建过程图谱或交付产物卡片，除非用户明确要求。"
+        }
+        ResolvedLocale::EnUs => AUTO_DELIVER_ARTIFACTS_DISABLED_NOTICE,
+    }
+}
+
+/// Short single-line notice informing an active ACP session that the app locale has changed.
+pub fn build_acp_locale_change_notice(locale: ResolvedLocale) -> &'static str {
+    match locale {
+        ResolvedLocale::ZhCn => {
+            "应用语言已切换为 zh-CN：后续面向用户的交付产物标题、分组/节点文案、图表/指标标签与时间线备注请对齐简体中文（zh-CN），除非用户显式指定其他语言；代码标识符、文件路径、分支名与命令保持原文。"
+        }
+        ResolvedLocale::EnUs => {
+            "App locale switched to en-US: align user-facing artifact titles, group/node text, chart/KPI labels, and timeline notes with en-US unless the user specifies another language; keep code symbols, file paths, branch names, and commands verbatim."
+        }
+    }
+}
+
+/// Build an ultra-short `[Pulse Hub Context]` delta block injected when the app's resolved locale
+/// changes mid-session (without restarting the subprocess or losing timeline history).
+pub fn build_acp_locale_delta_prompt(
+    canvas_id: &str,
+    active_canvas_id: Option<&str>,
+    session_id: &str,
+    locale: ResolvedLocale,
+) -> String {
+    let coords = format_acp_coord_line(canvas_id, active_canvas_id, session_id, locale);
+    format!(
+        "[Pulse Hub Context]\n{coords}\n{}",
+        build_acp_locale_change_notice(locale)
+    )
+}
 
 /// Build the `[Pulse Hub Context]` block, optionally including the auto-deliver canvas artifact
 /// guidelines when `auto_deliver_artifacts == true`.
@@ -64,11 +154,34 @@ pub fn build_acp_context_prompt_with_options(
     session_id: &str,
     auto_deliver_artifacts: bool,
 ) -> String {
-    let base = build_default_acp_context_prompt(canvas_id, active_canvas_id, session_id);
+    build_acp_context_prompt_with_options_for_locale(
+        canvas_id,
+        active_canvas_id,
+        session_id,
+        auto_deliver_artifacts,
+        ResolvedLocale::EnUs,
+    )
+}
+
+/// Build the `[Pulse Hub Context]` block aligned with `locale`, optionally including localized
+/// auto-deliver canvas artifact guidance when `auto_deliver_artifacts == true`.
+pub fn build_acp_context_prompt_with_options_for_locale(
+    canvas_id: &str,
+    active_canvas_id: Option<&str>,
+    session_id: &str,
+    auto_deliver_artifacts: bool,
+    locale: ResolvedLocale,
+) -> String {
+    let base = build_default_acp_context_prompt_for_locale(
+        canvas_id,
+        active_canvas_id,
+        session_id,
+        locale,
+    );
     if auto_deliver_artifacts {
         format!(
             "{base}\n{}",
-            build_auto_deliver_artifacts_guidance(session_id)
+            build_auto_deliver_artifacts_guidance_for_locale(session_id, locale)
         )
     } else {
         base
@@ -83,19 +196,35 @@ pub fn build_acp_auto_deliver_delta_prompt(
     session_id: &str,
     enabled: bool,
 ) -> String {
-    let cid = clean_single_line_coord(canvas_id, DEFAULT_CANVAS_ID);
-    let aid = active_canvas_id
-        .map(|s| clean_single_line_coord(s, &cid))
-        .unwrap_or_else(|| cid.clone());
+    build_acp_auto_deliver_delta_prompt_for_locale(
+        canvas_id,
+        active_canvas_id,
+        session_id,
+        enabled,
+        ResolvedLocale::EnUs,
+    )
+}
+
+/// Build a localized `[Pulse Hub Context]` delta block for mid-session hot toggling of
+/// `autoDeliverArtifacts`.
+pub fn build_acp_auto_deliver_delta_prompt_for_locale(
+    canvas_id: &str,
+    active_canvas_id: Option<&str>,
+    session_id: &str,
+    enabled: bool,
+    locale: ResolvedLocale,
+) -> String {
     let sid = clean_single_line_coord(session_id, "acp-session");
+    let coords = format_acp_coord_line(canvas_id, active_canvas_id, &sid, locale);
     if enabled {
         format!(
-            "[Pulse Hub Context]\ncanvasId: {cid} | activeCanvasId: {aid} | sessionId: {sid}\n{}",
-            build_auto_deliver_artifacts_guidance(&sid)
+            "[Pulse Hub Context]\n{coords}\n{}",
+            build_auto_deliver_artifacts_guidance_for_locale(&sid, locale)
         )
     } else {
         format!(
-            "[Pulse Hub Context]\ncanvasId: {cid} | activeCanvasId: {aid} | sessionId: {sid}\n{AUTO_DELIVER_ARTIFACTS_DISABLED_NOTICE}"
+            "[Pulse Hub Context]\n{coords}\n{}",
+            build_auto_deliver_artifacts_disabled_notice(locale)
         )
     }
 }
@@ -110,7 +239,7 @@ pub fn build_acp_initial_wire_prompt(
     prior_timeline: Option<&[AcpTimelineItem]>,
     user_prompt: &str,
 ) -> String {
-    build_acp_initial_wire_prompt_with_options(
+    build_acp_initial_wire_prompt_with_options_for_locale(
         canvas_id,
         active_canvas_id,
         session_id,
@@ -118,6 +247,7 @@ pub fn build_acp_initial_wire_prompt(
         prior_timeline,
         user_prompt,
         false,
+        ResolvedLocale::EnUs,
     )
 }
 
@@ -132,12 +262,38 @@ pub fn build_acp_initial_wire_prompt_with_options(
     user_prompt: &str,
     auto_deliver_artifacts: bool,
 ) -> String {
+    build_acp_initial_wire_prompt_with_options_for_locale(
+        canvas_id,
+        active_canvas_id,
+        session_id,
+        system_prompt,
+        prior_timeline,
+        user_prompt,
+        auto_deliver_artifacts,
+        ResolvedLocale::EnUs,
+    )
+}
+
+/// Merge locale-aligned platform context (optionally including localized auto-deliver guidance),
+/// optional persisted `systemPrompt`, optional restored timeline context, and the user prompt.
+#[allow(clippy::too_many_arguments)]
+pub fn build_acp_initial_wire_prompt_with_options_for_locale(
+    canvas_id: &str,
+    active_canvas_id: Option<&str>,
+    session_id: &str,
+    system_prompt: Option<&str>,
+    prior_timeline: Option<&[AcpTimelineItem]>,
+    user_prompt: &str,
+    auto_deliver_artifacts: bool,
+    locale: ResolvedLocale,
+) -> String {
     let clean_user = user_prompt.trim();
-    let mut sections = vec![build_acp_context_prompt_with_options(
+    let mut sections = vec![build_acp_context_prompt_with_options_for_locale(
         canvas_id,
         active_canvas_id,
         session_id,
         auto_deliver_artifacts,
+        locale,
     )];
     if let Some(sp) = system_prompt.map(str::trim).filter(|s| !s.is_empty()) {
         sections.push(format!("[System Prompt]\n{sp}"));

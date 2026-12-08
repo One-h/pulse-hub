@@ -364,6 +364,7 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
               canvasId: effectiveCanvasId,
               activeCanvasName: resolvedCanvasName,
               sessionId: ACP_DRAWER_SESSION_ID,
+              locale: resolvedLocale,
             })
           : undefined;
       await onSendPrompt(
@@ -374,7 +375,7 @@ export const AcpDrawer: React.FC<AcpDrawerProps> = ({
           : undefined,
       );
     },
-    [effectiveCanvasId, onSendPrompt, resolvedCanvasName, targetWidget],
+    [effectiveCanvasId, onSendPrompt, resolvedCanvasName, resolvedLocale, targetWidget],
   );
 
   const handleCancelTurn = useCallback(

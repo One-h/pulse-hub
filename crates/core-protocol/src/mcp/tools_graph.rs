@@ -756,7 +756,7 @@ impl McpServer {
 
         json!({
             "name": "canvas_graph_patch",
-            "description": "Incrementally append low-token graph operations (upsert_group, add_node, update_node, add_edge, mark_milestone) to a Living Graph artifact card on a target branch (default 'main'). Persists each step to SQLite event storage and streams lightweight real-time updates to the canvas while keeping idle rendering at 0 FPS.",
+            "description": "Incrementally append low-token graph operations (upsert_group, add_node, update_node, add_edge, mark_milestone) to a Living Graph artifact card on a target branch (default 'main'). Persists each step to SQLite event storage and streams lightweight real-time updates to the canvas while keeping idle rendering at 0 FPS. Write user-facing display fields (group titles, node titles/summaries, edge labels, milestone text, timeline note) in the language explicitly requested by the user, or otherwise match the active app locale (see [Pulse Hub Context] or canvas_context.appLocale); keep code symbols, file paths, and commands verbatim.",
             "inputSchema": {
                 "type": "object",
                 "required": ["artifactId", "ops"],
