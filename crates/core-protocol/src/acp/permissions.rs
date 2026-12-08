@@ -237,7 +237,7 @@ pub(super) async fn write_permission_outcome(
 pub(super) async fn drain_and_resolve_pending_permissions(
     pending_permissions: &PendingPermissionMap,
     stdin: &Arc<Mutex<ChildStdin>>,
-    events_tx: &broadcast::Sender<AcpEvent>,
+    events_tx: Option<&broadcast::Sender<AcpEvent>>,
     decision: AcpPermissionDecision,
 ) {
     let entries: Vec<(String, PendingPermissionEntry)> = {
@@ -246,11 +246,13 @@ pub(super) async fn drain_and_resolve_pending_permissions(
     };
     for (request_id, entry) in entries {
         write_permission_outcome(stdin, entry.rpc_id, &entry.options, decision).await;
-        let _ = events_tx.send(AcpEvent::PermissionResolved {
-            request_id,
-            decision,
-            title: entry.title,
-        });
+        if let Some(tx) = events_tx {
+            let _ = tx.send(AcpEvent::PermissionResolved {
+                request_id,
+                decision,
+                title: entry.title,
+            });
+        }
     }
 }
 

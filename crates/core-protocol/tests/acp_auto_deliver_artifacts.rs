@@ -19,7 +19,11 @@ use widget_pkg::{
 };
 
 fn write_prompt_capture_mock_agent(dir: &std::path::Path, log_path: &std::path::Path) -> PathBuf {
-    let script_path = dir.join("mock-auto-deliver-acp.mjs");
+    let stem = log_path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("prompts");
+    let script_path = dir.join(format!("mock-auto-deliver-acp-{stem}.mjs"));
     let log_json = serde_json::to_string(&log_path.to_string_lossy().to_string()).expect("path");
     let script = format!(
         r#"import fs from 'node:fs';

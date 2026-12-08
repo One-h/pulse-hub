@@ -61,7 +61,7 @@ export function useAgentSession({ runtime, coordinator, showToast }: UseAgentSes
   const handleDisconnectAgent = useCallback(async () => {
     const activeRuntime = runtime ?? coordinator?.getRuntimeInfo() ?? null;
     if (!activeRuntime) return;
-    await invoke<boolean>('acp_disconnect_session', { sessionId: 'acp-drawer' });
+    await invoke<number>('acp_shutdown_all_hosts');
     showToast(getDictionary().toasts.agentRecycled);
   }, [coordinator, runtime, showToast]);
 

@@ -134,7 +134,6 @@ impl AcpSessionPool {
         session.begin_turn_locked(&mut ts);
         drop(ts);
 
-        session.touch_active();
         let _ = self
             .bus
             .store()
@@ -273,7 +272,6 @@ impl AcpSessionPool {
                     queued_prompts: snapshot,
                 },
             );
-            session.touch_active();
             let _ = self
                 .bus
                 .store()
@@ -472,7 +470,6 @@ impl AcpSessionPool {
                 queued_prompts: queue_snapshot,
             },
         );
-        session.touch_active();
         let _ = self
             .bus
             .store()
@@ -650,7 +647,6 @@ impl AcpSessionPool {
             return Ok(json!({ "stopReason": "cancelled" }));
         }
 
-        session.touch_active();
         if let Ok(mut buf) = session.turn_text.lock() {
             buf.clear();
         }
@@ -744,7 +740,7 @@ impl AcpSessionPool {
                 }
                 if let Some(handle) = session.client.lock().await.take() {
                     handle.forwarder.abort();
-                    let _ = handle.client.shutdown_ref().await;
+                    handle.client.detach().await;
                 }
                 session.set_last_sent_canvas_id(None);
                 session.set_last_sent_auto_deliver_artifacts(None);
@@ -990,7 +986,7 @@ impl AcpSessionPool {
                     Err(_) => {
                         if let Some(handle) = session.client.lock().await.take() {
                             handle.forwarder.abort();
-                            let _ = handle.client.shutdown_ref().await;
+                            handle.client.detach().await;
                         }
                         session.abort_turn_epoch(turn_epoch);
                         session.clear_pending_forwarder_epochs();
@@ -1028,7 +1024,6 @@ impl AcpSessionPool {
         };
 
         let _ = session.take_cancel_sender_for_generation(Some(turn_gen));
-        session.touch_active();
 
         match result {
             Ok(val) => {
