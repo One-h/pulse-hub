@@ -1,4 +1,5 @@
 import type { AcpSessionRuntimeState } from './acpSessionTimeline';
+import { getArtifactLiveStatus } from './artifactDeliverables';
 import { isEligibleAcpAutoLayoutCard } from './AutoLayout';
 import { isLayoutVisibleOnCanvas } from './canvasSync';
 import { computeAcpCardRenderedBox, computeRenderedBox } from './cardGeometry';
@@ -37,7 +38,13 @@ export const MINIMAP_VISIBLE_STORAGE_KEY = 'pulse-hub:minimap-visible';
 export const MINIMAP_COLLAPSED_STORAGE_KEY = 'pulse-hub:minimap-collapsed';
 
 export type MinimapCardKind = 'widget' | 'artifact' | 'acp';
-export type MinimapCardTone = 'danger' | 'warning' | 'accent' | 'success' | 'neutral';
+export type MinimapCardTone =
+  | 'danger'
+  | 'warning'
+  | 'accent'
+  | 'success'
+  | 'artifact'
+  | 'neutral';
 export type MinimapOffscreenCategory = 'attention' | 'running';
 
 export interface MinimapRect {
@@ -172,6 +179,8 @@ export function collectMinimapCards({
     const id = manifest.id;
     const isArtifact = Boolean(manifest.artifact) || isArtifactWidgetId(id);
     const hasAlert = Boolean(highlightedWidgets && highlightedWidgets[id]);
+    const artifactLiveStatus = isArtifact ? getArtifactLiveStatus(manifest.artifact) : null;
+    const isPendingApprovalArtifact = artifactLiveStatus === 'pending_approval';
     const box = isArtifact
       ? computeArtifactCardRenderedBox(bundle.layout, bundle.package)
       : computeRenderedBox(bundle.layout, bundle.package);
@@ -186,9 +195,19 @@ export function collectMinimapCards({
         )
       : resolveWidgetName(manifest, locale);
 
-    const tone: MinimapCardTone = hasAlert ? 'danger' : isArtifact ? 'success' : 'neutral';
-    const offscreenCategory: MinimapOffscreenCategory | null = hasAlert ? 'attention' : null;
-    const attentionRank = hasAlert ? 3 : 0;
+    let tone: MinimapCardTone = isArtifact ? 'artifact' : 'neutral';
+    let offscreenCategory: MinimapOffscreenCategory | null = null;
+    let attentionRank = 0;
+
+    if (hasAlert) {
+      tone = 'danger';
+      offscreenCategory = 'attention';
+      attentionRank = 3;
+    } else if (isPendingApprovalArtifact) {
+      tone = 'warning';
+      offscreenCategory = 'attention';
+      attentionRank = 2;
+    }
 
     items.push({
       id,
@@ -483,7 +502,7 @@ export function computeViewportFromMinimapDragDelta(
 
 /**
  * Summarize offscreen active / attention cards for the minimap badge & collapsed indicator dot.
- * Attention cards (alerts / waiting / error) are ordered ahead of running cards.
+ * Attention cards (alerts / waiting / pending approval / error) are ordered ahead of running cards.
  */
 export function computeOffscreenMinimapSummary(
   projectedCards: readonly ProjectedMinimapCard[],

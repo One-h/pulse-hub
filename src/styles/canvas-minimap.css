@@ -168,10 +168,23 @@
   stroke-width: 0.8;
 }
 
+/* Low-saturation static & active-monitoring artifact tone (distinct from neutral & unread green) */
+.canvas-minimap-card.tone-artifact {
+  fill: color-mix(in srgb, #6ba9bd 30%, transparent);
+  stroke: color-mix(in srgb, #7ec0d4 72%, transparent);
+  stroke-width: 0.95;
+}
+
+:root[data-theme='paper'] .canvas-minimap-card.tone-artifact {
+  fill: color-mix(in srgb, #2d7a8f 22%, transparent);
+  stroke: color-mix(in srgb, #256b80 68%, transparent);
+}
+
+/* Transient "done with unread reply" highlight (never permanently assigned to static artifacts) */
 .canvas-minimap-card.tone-success {
-  fill: color-mix(in srgb, var(--ph-success) 46%, transparent);
-  stroke: color-mix(in srgb, var(--ph-success) 84%, transparent);
-  stroke-width: 1;
+  fill: color-mix(in srgb, var(--ph-success) 54%, transparent);
+  stroke: color-mix(in srgb, var(--ph-success) 92%, transparent);
+  stroke-width: 1.05;
 }
 
 .canvas-minimap-card.tone-accent {

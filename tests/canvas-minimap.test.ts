@@ -43,6 +43,7 @@ function makeWidgetBundle(overrides: {
   pinned?: boolean;
   zIndex?: number;
   artifactKind?: 'markdown' | 'html' | 'pr' | 'rich' | 'graph';
+  artifactLiveStatus?: 'static' | 'pending_approval' | 'active';
 }): WidgetBundleDto {
   return {
     package: {
@@ -65,6 +66,15 @@ function makeWidgetBundle(overrides: {
               artifactId: overrides.id.replace(/^com\.pulsehub\.artifact\./, ''),
               sourceSessionId: 'acp-1',
               version: 1,
+              liveStatus: overrides.artifactLiveStatus,
+              liveProposal:
+                overrides.artifactLiveStatus === 'pending_approval'
+                  ? {
+                      topics: ['metrics.health'],
+                      sources: [],
+                      summary: 'Live health monitor',
+                    }
+                  : undefined,
             }
           : undefined,
       },
@@ -223,8 +233,9 @@ describe('L1: Canvas Minimap Geometry, Offscreen Summary & Preferences (Issue #2
     });
     expect(byId.get('com.pulsehub.artifact.graph-1')).toMatchObject({
       kind: 'artifact',
-      tone: 'success',
+      tone: 'artifact',
       offscreenCategory: null,
+      attentionRank: 0,
     });
     expect(byId.get('acp-waiting')).toMatchObject({
       kind: 'acp',
@@ -539,5 +550,222 @@ describe('L1: Canvas Minimap Geometry, Offscreen Summary & Preferences (Issue #2
       ),
     );
     expect(toggleHiddenHtml).toBe('');
+  });
+
+  it('separates static artifact tone from transient unread-done green and prioritizes pending approval & alerts (Issue #297)', () => {
+    const css = fs.readFileSync(
+      path.join(process.cwd(), 'src', 'styles', 'canvas-minimap.css'),
+      'utf8',
+    );
+    expect(css).toContain('.canvas-minimap-card.tone-artifact');
+    expect(css).toContain(":root[data-theme='paper'] .canvas-minimap-card.tone-artifact");
+
+    const bundles: WidgetBundleDto[] = [
+      makeWidgetBundle({ id: 'com.test.widget', name: 'Widget', x: 60, y: 100 }),
+      makeWidgetBundle({
+        id: 'com.pulsehub.artifact.md-doc',
+        name: 'Release Notes',
+        x: 420,
+        y: 100,
+        artifactKind: 'markdown',
+      }),
+      makeWidgetBundle({
+        id: 'com.pulsehub.artifact.rich-brief',
+        name: 'Daily Brief',
+        x: 420,
+        y: 340,
+        artifactKind: 'rich',
+      }),
+      makeWidgetBundle({
+        id: 'com.pulsehub.artifact.graph-plan',
+        name: 'Task Graph',
+        x: 780,
+        y: 100,
+        artifactKind: 'graph',
+      }),
+      makeWidgetBundle({
+        id: 'com.pulsehub.artifact.pr-diff',
+        name: 'PR #297',
+        x: 780,
+        y: 340,
+        artifactKind: 'pr',
+      }),
+      makeWidgetBundle({
+        id: 'com.pulsehub.artifact.html-demo',
+        name: 'Prototype',
+        x: 1140,
+        y: 100,
+        artifactKind: 'html',
+      }),
+      makeWidgetBundle({
+        id: 'com.pulsehub.artifact.live-active',
+        name: 'Active Monitor',
+        x: 1140,
+        y: 340,
+        artifactKind: 'rich',
+        artifactLiveStatus: 'active',
+      }),
+      makeWidgetBundle({
+        id: 'com.pulsehub.artifact.live-pending',
+        name: 'Pending Monitor',
+        x: 2100,
+        y: 120,
+        artifactKind: 'rich',
+        artifactLiveStatus: 'pending_approval',
+      }),
+      makeWidgetBundle({
+        id: 'com.pulsehub.artifact.live-pending-alert',
+        name: 'Alerting Pending Monitor',
+        x: 2100,
+        y: 420,
+        artifactKind: 'rich',
+        artifactLiveStatus: 'pending_approval',
+      }),
+      makeWidgetBundle({
+        id: 'com.pulsehub.artifact.md-alert',
+        name: 'Alerting Markdown',
+        x: 2100,
+        y: 720,
+        artifactKind: 'markdown',
+      }),
+    ];
+
+    const acpSessions: AcpSessionCardRecord[] = [
+      makeAcpSession({ sessionId: 'acp-done-unread', title: 'Finished Task', x: 60, y: 340, status: 'done' }),
+      makeAcpSession({ sessionId: 'acp-done-read', title: 'Reviewed Task', x: 60, y: 680, status: 'done' }),
+    ];
+
+    const cards = collectMinimapCards({
+      canvasId: 'default',
+      bundles,
+      acpSessions,
+      acpRuntimeById: {
+        'acp-done-unread': { ...createInitialAcpRuntimeState('done'), hasUnreadReply: true },
+        'acp-done-read': { ...createInitialAcpRuntimeState('done'), hasUnreadReply: false },
+      },
+      highlightedWidgets: {
+        'com.pulsehub.artifact.live-pending-alert': { firedAt: 2000 },
+        'com.pulsehub.artifact.md-alert': { firedAt: 2100 },
+      },
+      locale: 'en-US',
+    });
+
+    const byId = new Map(cards.map((c) => [c.id, c]));
+
+    // Normal widget -> neutral
+    expect(byId.get('com.test.widget')).toMatchObject({
+      kind: 'widget',
+      tone: 'neutral',
+      offscreenCategory: null,
+      attentionRank: 0,
+    });
+
+    // All 5 static artifact kinds + active live monitor -> tone-artifact (never tone-success)
+    for (const staticArtifactId of [
+      'com.pulsehub.artifact.md-doc',
+      'com.pulsehub.artifact.rich-brief',
+      'com.pulsehub.artifact.graph-plan',
+      'com.pulsehub.artifact.pr-diff',
+      'com.pulsehub.artifact.html-demo',
+      'com.pulsehub.artifact.live-active',
+    ]) {
+      expect(byId.get(staticArtifactId)).toMatchObject({
+        kind: 'artifact',
+        tone: 'artifact',
+        offscreenCategory: null,
+        attentionRank: 0,
+      });
+    }
+
+    // Pending approval live monitor -> tone-warning + attention
+    expect(byId.get('com.pulsehub.artifact.live-pending')).toMatchObject({
+      kind: 'artifact',
+      tone: 'warning',
+      offscreenCategory: 'attention',
+      attentionRank: 2,
+    });
+
+    // Alert highlight takes highest precedence over both static and pending_approval artifacts
+    expect(byId.get('com.pulsehub.artifact.live-pending-alert')).toMatchObject({
+      kind: 'artifact',
+      tone: 'danger',
+      offscreenCategory: 'attention',
+      attentionRank: 3,
+    });
+    expect(byId.get('com.pulsehub.artifact.md-alert')).toMatchObject({
+      kind: 'artifact',
+      tone: 'danger',
+      offscreenCategory: 'attention',
+      attentionRank: 3,
+    });
+
+    // Transient green belongs exclusively to ACP done && hasUnreadReply; reverts to neutral once read
+    expect(byId.get('acp-done-unread')).toMatchObject({
+      kind: 'acp',
+      tone: 'success',
+      offscreenCategory: null,
+      attentionRank: 0,
+    });
+    expect(byId.get('acp-done-read')).toMatchObject({
+      kind: 'acp',
+      tone: 'neutral',
+      offscreenCategory: null,
+      attentionRank: 0,
+    });
+
+    // Offscreen pending_approval artifact is counted in attention summary (warning when no danger)
+    const projectionWithoutAlerts = computeMinimapProjection({
+      cards: cards.filter(
+        (c) =>
+          c.id !== 'com.pulsehub.artifact.live-pending-alert' &&
+          c.id !== 'com.pulsehub.artifact.md-alert',
+      ),
+      viewport: { offsetX: 0, offsetY: 0, scale: 1 },
+      containerSize: { width: 1280, height: 800 },
+    });
+    const pendingSummary = computeOffscreenMinimapSummary(projectionWithoutAlerts.cards);
+    expect(pendingSummary.attentionCount).toBe(1);
+    expect(pendingSummary.highestTone).toBe('warning');
+    expect(pendingSummary.attentionCards.map((c) => c.id)).toEqual([
+      'com.pulsehub.artifact.live-pending',
+    ]);
+
+    // Rendered SVG emits tone-artifact for static MD, tone-warning + halo ring for offscreen pending_approval,
+    // and tone-success only for unread-done ACP
+    const html = renderToStaticMarkup(
+      React.createElement(
+        I18nProvider,
+        { locale: 'en-US' },
+        React.createElement(CanvasMinimap, {
+          activeCanvasId: 'default',
+          bundles: bundles.filter(
+            (b) =>
+              b.package.manifest.id === 'com.pulsehub.artifact.md-doc' ||
+              b.package.manifest.id === 'com.pulsehub.artifact.live-pending',
+          ),
+          acpSessions,
+          acpRuntimeById: {
+            'acp-done-unread': { ...createInitialAcpRuntimeState('done'), hasUnreadReply: true },
+            'acp-done-read': { ...createInitialAcpRuntimeState('done'), hasUnreadReply: false },
+          },
+          viewport: { offsetX: 0, offsetY: 0, scale: 1 },
+          isEdgeAdapted: false,
+          acpDrawerOpen: false,
+          visible: true,
+          collapsed: false,
+          onToggleCollapsed: vi.fn(),
+          onViewportChange: vi.fn(),
+          onViewportCommit: vi.fn(),
+          onViewportJump: vi.fn(),
+          onFocusOffscreenCard: vi.fn(),
+        }),
+      ),
+    );
+    expect(html).toContain('class="canvas-minimap-card tone-artifact"');
+    expect(html).toContain('data-card-id="com.pulsehub.artifact.md-doc" data-card-kind="artifact" data-card-tone="artifact"');
+    expect(html).toContain('class="canvas-minimap-card-ring tone-warning"');
+    expect(html).toContain('data-card-id="com.pulsehub.artifact.live-pending" data-card-kind="artifact" data-card-tone="warning"');
+    expect(html).toContain('data-card-id="acp-done-unread" data-card-kind="acp" data-card-tone="success"');
+    expect(html).toContain('data-card-id="acp-done-read" data-card-kind="acp" data-card-tone="neutral"');
   });
 });
