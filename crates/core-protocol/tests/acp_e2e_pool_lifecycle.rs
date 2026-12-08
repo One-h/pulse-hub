@@ -30,7 +30,9 @@ async fn e2e_acp_pool_runs_concurrent_multi_engine_sessions_with_permissions_and
 const readline = require('readline');
 const rl = readline.createInterface({ input: process.stdin });
 let permCounter = 0;
-let pendingPerm = null;
+let sessionSeq = 0;
+const sessionCwds = new Map();
+const pendingPerms = new Map();
 
 rl.on('line', (line) => {
   const msg = JSON.parse(line);
@@ -39,30 +41,36 @@ rl.on('line', (line) => {
     return;
   }
   if (msg.method === 'session/new') {
-    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { sessionId: 'remote-' + process.pid } }) + '\n');
+    sessionSeq += 1;
+    const sid = 'remote-' + process.pid + '-' + sessionSeq;
+    sessionCwds.set(sid, msg.params.cwd || process.cwd());
+    process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { sessionId: sid } }) + '\n');
     return;
   }
   if (msg.method === 'session/prompt') {
+    const sid = msg.params.sessionId;
+    const sessCwd = sessionCwds.get(sid) || process.cwd();
     const promptText = msg.params.prompt[0].text;
     process.stdout.write(JSON.stringify({
       jsonrpc: '2.0',
       method: 'session/update',
-      params: { sessionId: msg.params.sessionId, update: { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'Inspecting ' + process.cwd() } } }
+      params: { sessionId: sid, update: { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'Inspecting ' + sessCwd } } }
     }) + '\n');
     process.stdout.write(JSON.stringify({
       jsonrpc: '2.0',
       method: 'session/update',
-      params: { sessionId: msg.params.sessionId, update: { sessionUpdate: 'tool_call', toolCallId: 'tc-1', title: 'Read README.md', kind: 'read', status: 'completed' } }
+      params: { sessionId: sid, update: { sessionUpdate: 'tool_call', toolCallId: 'tc-1', title: 'Read README.md', kind: 'read', status: 'completed' } }
     }) + '\n');
     permCounter += 1;
     const permId = 100 + permCounter;
-    pendingPerm = { promptMsgId: msg.id, sessionId: msg.params.sessionId, promptText, step: 1 };
+    pendingPerms.set(permId, { promptMsgId: msg.id, sessionId: sid, sessCwd, promptText, step: 1 });
     process.stdout.write(JSON.stringify({
       jsonrpc: '2.0',
       id: permId,
       method: 'session/request_permission',
       params: {
-        toolCall: { toolCallId: 'tc-run-1', title: 'Run tests in ' + process.cwd(), kind: 'execute' },
+        sessionId: sid,
+        toolCall: { toolCallId: 'tc-run-1', title: 'Run tests in ' + sessCwd, kind: 'execute' },
         options: [
           { optionId: 'allow_once', name: 'Allow once', kind: 'allow_once' },
           { optionId: 'allow_always', name: 'Allow session', kind: 'allow_always' },
@@ -72,15 +80,20 @@ rl.on('line', (line) => {
     }) + '\n');
     return;
   }
-  if (msg.id && pendingPerm && msg.result && msg.result.outcome) {
+  if (msg.id && pendingPerms.has(msg.id) && msg.result && msg.result.outcome) {
+    const pendingPerm = pendingPerms.get(msg.id);
+    pendingPerms.delete(msg.id);
     const outcome = msg.result.outcome;
     if (pendingPerm.step === 1 && pendingPerm.promptText.includes('SESSION_ALLOW')) {
-      pendingPerm.step = 2;
+      permCounter += 1;
+      const permId2 = 200 + permCounter;
+      pendingPerms.set(permId2, { ...pendingPerm, step: 2 });
       process.stdout.write(JSON.stringify({
         jsonrpc: '2.0',
-        id: 202,
+        id: permId2,
         method: 'session/request_permission',
         params: {
+          sessionId: pendingPerm.sessionId,
           toolCall: { toolCallId: 'tc-run-2', title: 'Second command', kind: 'execute' },
           options: [{ optionId: 'allow_once', name: 'Allow once', kind: 'allow_once' }]
         }
@@ -88,15 +101,14 @@ rl.on('line', (line) => {
       return;
     }
     const statusText = outcome.outcome === 'selected'
-      ? 'Completed in ' + process.cwd() + ' (' + outcome.optionId + ').'
-      : 'Permission rejected in ' + process.cwd() + '.';
+      ? 'Completed in ' + pendingPerm.sessCwd + ' (' + outcome.optionId + ').'
+      : 'Permission rejected in ' + pendingPerm.sessCwd + '.';
     process.stdout.write(JSON.stringify({
       jsonrpc: '2.0',
       method: 'session/update',
       params: { sessionId: pendingPerm.sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: statusText } } }
     }) + '\n');
     process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: pendingPerm.promptMsgId, result: { stopReason: 'end_turn' } }) + '\n');
-    pendingPerm = null;
   }
 });
 "#;
@@ -361,9 +373,10 @@ rl.on('line', (line) => {
             .connected
     );
 
-    // Idle reaper cleans completed subprocess back to 0 MB
-    let reaped = pool.reap_idle_sessions(Duration::ZERO).await;
-    assert_eq!(reaped, 1);
+    // Manual shared host shutdown terminates background subprocesses cleanly back to 0 MB
+    let terminated_hosts = pool.shutdown_all_hosts().await;
+    assert_eq!(terminated_hosts, 2);
+    assert_eq!(pool.active_host_count(), 0);
     assert!(
         !pool
             .session_status("sess-fast")

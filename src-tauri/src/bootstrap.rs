@@ -13,7 +13,6 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex as StdMutex};
-use std::time::Duration;
 use tower_http::cors::{Any, CorsLayer};
 use tracing::{info, warn};
 use uuid::Uuid;
@@ -214,21 +213,10 @@ pub fn init_app_context() -> AppContext {
     let app_router = bus_router.merge(mcp_router).layer(cors);
 
     info!(%base_url, %mcp_url, data_dir = %data_dir.display(), "Pulse Hub local Push + MCP server ready");
-    let acp_reaper = acp_pool.clone();
     let acp_resumer = acp_pool.clone();
 
     std::thread::spawn(move || {
         rt.block_on(async move {
-            tokio::spawn(async move {
-                let mut ticker = tokio::time::interval(Duration::from_secs(60));
-                loop {
-                    ticker.tick().await;
-                    let _ = acp_reaper
-                        .reap_idle_sessions(Duration::from_secs(600))
-                        .await;
-                }
-            });
-
             let server_handle = tokio::spawn(async move {
                 if let Err(err) = axum::serve(listener, app_router).await {
                     warn!(error = %err, "local axum server exited");

@@ -145,6 +145,7 @@ fn main() {
             commands::acp_cancel_session,
             commands::acp_respond_permission,
             commands::acp_disconnect_session,
+            commands::acp_shutdown_all_hosts,
             commands::acp_reset_session,
             commands::acp_destroy_session,
             commands::acp_set_session_model,
