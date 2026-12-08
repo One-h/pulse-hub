@@ -17,7 +17,42 @@
 - `perf/issue-25-worker-freeze`
 - `chore/issue-70-split-tests-chrome-helper`
 
-**提 PR 前同步主干**：在提交 PR（`gh pr create`）前，务必再次执行 `git fetch origin && git merge origin/main` 合并最新主干并复跑本地验证，避免并发合入导致一提交就冲突。
+**提 PR 前同步主干**：在提交 PR（`gh pr create`）前，务必再次执行 `git fetch origin && git merge origin/main` 合并最新主干并按改动范围复跑[本机精准快测（Fast Local Gate）](#本机精准快测fast-local-gate与云端-ci-全量回归分层)，避免并发合入导致一提交就冲突。
+
+### Worktree 依赖与 Rust 编译缓存复用
+
+为避免每个新 worktree 重复联网拉包或从零编译 300+ Rust 依赖（每次耗时 2–4 分钟、额外占用 3–7 GB `target/` 磁盘），新建 worktree 后请遵循以下缓存复用实践：
+
+1. **一键初始化与缓存诊断（推荐）**：
+   ```bash
+   # 在新 worktree 根目录执行：自动以 --prefer-offline 离线硬链接 Node 依赖，并只读诊断 Rust 缓存配置
+   node scripts/prepare-worktree.mjs
+
+   # 仅预览将执行的安装命令与当前缓存状态（不写入任何文件、不修改全局配置）
+   node scripts/prepare-worktree.mjs --dry-run
+   ```
+2. **Node 依赖离线快装（2–5 秒完成）**：
+   直接运行以下命令可命中本机 pnpm 全局 store 硬链接，避免联网解析拖慢准备速度：
+   ```bash
+   pnpm install --frozen-lockfile --prefer-offline
+   ```
+   若本机 pnpm store 尚未缓存新增包导致离线失败，再回退到 `pnpm install --frozen-lockfile`。
+3. **Rust 编译缓存复用（二选一或组合）**：
+   - **方案 A：`sccache`（推荐，多 worktree 并发编译零锁冲突）**
+     - 安装：`brew install sccache`（macOS）或 `cargo install sccache --locked`（跨平台）。
+     - 在环境变量（如 `~/.zshrc`）设置 `export RUSTC_WRAPPER=sccache`，或在 `~/.cargo/config.toml` 配置：
+       ```toml
+       [build]
+       rustc-wrapper = "sccache"
+       ```
+     - 优势：多个 worktree 同时执行 `cargo clippy` / `cargo test` 时无 Cargo 目标目录锁竞争，所有第三方与 workspace crate 编译产物跨 worktree 自动复用。
+   - **方案 B：共享 `CARGO_TARGET_DIR`（适合单/低并发复用编译产物）**
+     - 在环境变量中指定统一目标目录（如 `export CARGO_TARGET_DIR="$HOME/.cache/pulse-hub-cargo-target"`），或在 `~/.cargo/config.toml` 配置：
+       ```toml
+       [build]
+       target-dir = "/path/to/shared/pulse-hub-cargo-target"
+       ```
+     - 优势：避免每个 worktree 生成独立的 3–7 GB `target/` 目录并直接复用增量编译产物；注意高并发同时在多个 worktree 运行 Cargo 时会排队等待目录锁，多 Agent 并行场景建议优先使用 `sccache`。
 
 ### Conventional Commits
 提交信息格式：`<type>(<scope>): <summary>`
@@ -43,6 +78,29 @@
 - **Tier 2 真实浏览器冒烟（`pnpm test:browser`，`tests/browser/*.test.ts`）**：仅用于真实浏览器能力验证（`OffscreenCanvas` + Web Worker 生命周期、`<iframe sandbox="allow-scripts">` 隔离与 `postMessage`、真实 CSS `pointer-events` 命中与画布拖拽）。通过 `vitest.browser.config.ts` **串行**执行并复用同一共享无头 Chrome 实例。
 - **强制复用共享 Helper**：禁止在测试文件中私自 `spawn` Chrome 或复制 CDP/临时目录清理样板代码；所有真实浏览器测试必须放在 `tests/browser/`，统一使用 `tests/helpers/headlessChrome.ts` 与 `tests/helpers/browserTestHarness.ts`。
 - **新特性独立新增测试文件（防并发合并冲突）**：新增功能或独立缺陷修复的单元、集成与浏览器测试，优先按特性新建独立测试文件（例如 `tests/<feature>.test.ts`、`tests/browser/<feature>.test.ts`、`crates/core-protocol/tests/<feature>.rs`、`crates/core-bus/tests/<feature>.rs`），避免持续向巨型老测试文件（如 `acp_e2e.rs`、`mcp_acp_tools.rs`、`store_tests.rs`、`acp-session-cards.test.ts`）尾部堆叠用例；仅在修改既有测试逻辑本身时才编辑原测试文件。
+
+### 本机精准快测（Fast Local Gate）与云端 CI 全量回归分层
+
+当前仓库已包含 62+ 真实浏览器测试文件与多 crate Rust workspace。为将普通 Issue 的本机验证压缩至 1 分钟以内，同时保持安全检查、零警告、L1–L3 测试覆盖与 PR 视觉截图要求不降级，本地与云端实行明确分层：
+
+1. **本机提交 PR 前快速门禁（Fast Local Gate，按改动范围精准执行）**：
+   - **前端 / 脚本改动**：
+     - `pnpm typecheck`、`pnpm lint`、`pnpm test`（全量 L1 快速单测，`< 20s`）及 `pnpm build`；
+     - 仅当修改 Schema / 跨端契约（`crates/widget-pkg`、`schemas/`、`src/generated/`）时加跑 `pnpm schema:check`。
+   - **Rust 改动**（仅当改动涉及 `crates/` 或 `src-tauri/` 时运行；纯前端/文档 PR 无需运行 Rust 检查）：
+     - `cargo fmt --all -- --check`
+     - `cargo clippy --workspace --all-targets -- -D warnings`
+     - 受影响 crate 的 `cargo test -p <crate>`（例如 `cargo test -p core-protocol`）；仅当修改跨 crate 公共契约（如 `widget-pkg` 或共享总线接口）时再运行 `cargo test --workspace`。
+   - **真实浏览器测试**（仅当改动涉及前端 / UI / 画布 / 沙箱时运行）：
+     - 本机**只需精准运行本次新增及直接受影响的 `tests/browser/<feature>.test.ts`**，并完成真实 UI 验收截图：
+       ```bash
+       pnpm exec vitest run --config vitest.browser.config.ts tests/browser/<feature>.test.ts
+       ```
+     - 无需在本机串行重跑全量 `pnpm test:browser`（62+ 文件串行需 4–6 分钟）。
+2. **云端 CI 全量回归兜底（GitHub Actions PR CI）**：
+   - PR 推送后，GitHub Actions CI 会自动执行全量 62+ 浏览器测试的 4 路均衡分片并行（`node scripts/run-browser-shard.mjs --shard=1/4..4/4`）、全量 Rust `cargo test --workspace` 与 `macos-latest` / `windows-latest` 双平台编译（`build-matrix`），**全绿才允许合入**。
+   - 若云端 CI 报偶发或跨模块失败，再按失败用例名称在本机精准复现并修复。
+
 ### L1 单元测试（每次提交 & CI 必跑）
 - **Rust (`cargo test`)**：Event Bus 路由、Pull 调度退避、网络域名白名单（含内网段放行与云元数据拦截）、MCP Tool 参数校验、ACP JSON-RPC 编解码、Manifest 校验。
 - **前端 (`vitest`)**：画布视口矩阵变换、按需 RAF 启停状态机、帧预算降档状态机、Schema 渲染器、Logic Worker 调度。
@@ -88,10 +146,10 @@
        ```
      - **GitHub 网页拖拽**：人工在 GitHub 网页编辑 PR 时可直接拖拽上传（由 GitHub `user-attachments` 托管，不会写入 Git 历史）。
 4. **契约变更说明**：修改 `Widget Package` Schema、MCP Tool 签名或 SQLite 表结构的 PR，必须同步更新自动生成类型并说明兼容性/迁移方式。
-5. **CI 强制门禁（全绿方可 Merge）**：
-   - `rust-check`（`cargo fmt --check` + `cargo clippy --all-targets -- -D warnings` + `cargo test --workspace`）
+5. **CI 强制门禁（全绿方可 Merge，承担全量回归兜底）**：
+   - `rust-check`（`cargo fmt --all -- --check` + `cargo clippy --workspace --all-targets -- -D warnings` + `cargo test --workspace`）
    - `web-check`（`pnpm typecheck` + `pnpm lint` + `pnpm schema:check` + 快速单测 `pnpm test` + `pnpm build`）
-   - `browser-smoke`（按前端/画布/沙箱路径触发，CI 以 4 路矩阵分片并行运行 `pnpm test:browser --shard=1/4..4/4`，每分片内仍串行复用单一共享无头 Chrome）
+   - `browser-smoke`（按前端/画布/沙箱路径触发，CI 以 4 路矩阵分片并行运行 `node scripts/run-browser-shard.mjs --shard=1/4..4/4` 覆盖全部 62+ 真实浏览器测试，每分片内仍串行复用单一共享无头 Chrome）
    - `build-matrix`（macOS + Windows 双端构建检查，仅在 Rust/Tauri 源码及 `src-tauri/src/bootstrap.rs` 编译期嵌入的 3 个 starter widgets 变更时触发；其余内置示例卡由 `rust-check` 与 `browser-smoke` 完整覆盖）
 6. **安全审查**：涉及 `widget-pkg`、沙箱、权限代理或 ACP/MCP 写操作的 PR，必须完整勾选 PR 模板中的安全自检项并经人工 Review 确认。
 
