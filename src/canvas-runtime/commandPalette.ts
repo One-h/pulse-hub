@@ -16,7 +16,10 @@ import {
 import { THEME_LIST, type ThemeId } from '../theme/tokens';
 import { getRendererCategoryLabel } from '../theme/uiCopy';
 import { extractCwdName, getAcpEngineMeta } from './acpSessionTimeline';
-import { getArtifactKindBadgeLabel } from './artifactDeliverables';
+import {
+  getArtifactKindBadgeLabel,
+  isArchivedArtifact,
+} from './artifactDeliverables';
 import type { AutoLayoutStrategy } from './AutoLayout';
 import { isEditableTarget, type ShortcutKeyLike } from './canvasShortcuts';
 import { isArtifactWidgetId, resolveArtifactDisplayTitle } from './offscreenArtifactLocate';
@@ -76,6 +79,7 @@ export type CommandPaletteItemPayload =
       canvasId: string;
       artifactKind: WidgetArtifactKind;
       layout: CanvasLayoutItem | null;
+      archived?: boolean;
     }
   | {
       kind: 'widget';
@@ -655,6 +659,71 @@ export function buildCommandPaletteItems(input: CommandPaletteBuildInput): Comma
         typeof rawStateSummary === 'string' && rawStateSummary.trim().length > 0
           ? rawStateSummary.trim()
           : undefined;
+
+      const archived = isArchivedArtifact(bundle);
+      if (archived) {
+        const originCanvasId =
+          manifest.artifact?.archivedFromCanvasId?.trim() || input.activeCanvasId;
+        const originCanvasLabel = canvasNameMap.get(originCanvasId) ?? originCanvasId;
+        const subtitleParts = [
+          summary && summary.length <= 36 ? summary : undefined,
+          originCanvasLabel,
+          cp.restoreArtifactHint,
+        ].filter(Boolean);
+        const devMeta = input.developerMode
+          ? `${artifactKind} · ${manifest.artifact?.artifactId ?? widgetId}`
+          : undefined;
+
+        items.push({
+          id: `artifact:${widgetId}:archived`,
+          group: 'artifacts',
+          title: displayTitle,
+          subtitle: subtitleParts.join(' · '),
+          badge: cp.archivedBadge,
+          badgeTone: 'muted',
+          secondaryBadge: kindLabel,
+          devMeta,
+          supportsSecondaryAction: true,
+          secondaryActionLabel: cp.openFocusAction,
+          featuredOnEmpty: false,
+          priority: 25 + (artifactKind === 'graph' ? 4 : 0),
+          keywords: [
+            displayTitle,
+            kindLabel,
+            summary ?? '',
+            originCanvasLabel,
+            cp.archivedBadge,
+            'archived',
+            'archive',
+            'restore',
+            'guidang',
+            'huifu',
+            '归档',
+            '已归档',
+            '恢复',
+            '历史',
+            ...artifactKindSearchKeywords(artifactKind),
+            'artifact',
+            'deliverable',
+            'chanwu',
+            'jiaofu',
+            '交付',
+            '产物',
+          ].filter(Boolean),
+          techKeywords: [widgetId, manifest.artifact?.artifactId ?? '', artifactKind].filter(
+            Boolean,
+          ),
+          payload: {
+            kind: 'artifact',
+            widgetId,
+            canvasId: originCanvasId,
+            artifactKind,
+            layout: null,
+            archived: true,
+          },
+        });
+        continue;
+      }
 
       const entries =
         orderedPlacements.length > 0

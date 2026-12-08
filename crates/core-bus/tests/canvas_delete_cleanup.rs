@@ -25,6 +25,8 @@ fn make_artifact_widget(
         source_path: None,
         live_status: ArtifactLiveStatus::Static,
         live_proposal: None,
+        archived_at: None,
+        archived_from_canvas_id: None,
     });
     pkg
 }

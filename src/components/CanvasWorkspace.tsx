@@ -26,6 +26,7 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
     acpSessions,
     acpFocus,
     graphFork,
+    sessionCascade,
     minimap,
     locateWidget,
     overlays,
@@ -46,12 +47,12 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
     handlePauseArtifactLive,
     handleRefreshArtifactLive,
     handlePromoteArtifact,
+    handleArchiveArtifact,
   } = canvas;
   const {
     updateSessionLayout,
     updateSessionLayoutsBatch,
     setFocusSessionId,
-    archiveSessionCard,
     sendPrompt,
     cancelTurn,
     respondPermission,
@@ -61,6 +62,7 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
     setSessionAutoDeliverArtifacts,
     runQueuedPrompt,
   } = acpSessions;
+  const { requestArchiveSession, requestDeleteSession } = sessionCascade;
 
   const handleCancelAiAction = useCallback(
     (id: string) => {
@@ -140,6 +142,12 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
     },
     [handlePromoteArtifact],
   );
+  const handleArchiveArtifactSync = useCallback(
+    (id: string) => {
+      void handleArchiveArtifact(id);
+    },
+    [handleArchiveArtifact],
+  );
   const handleFocusParentAcp = useCallback(
     (info: ParentCardResolution) => {
       void onFocusParentAcpSession(info);
@@ -148,9 +156,9 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
   );
   const handleArchiveAcpSession = useCallback(
     (sid: string) => {
-      void archiveSessionCard(sid);
+      void requestArchiveSession(sid);
     },
-    [archiveSessionCard],
+    [requestArchiveSession],
   );
   const handleSendAcpPrompt = useCallback(
     (sid: string, text: string, attachments?: AcpPromptAttachment[]) => {
@@ -290,6 +298,7 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
         onPauseArtifactLive={handlePauseLive}
         onRefreshArtifactLive={handleRefreshLive}
         onPromoteArtifact={handlePromoteLive}
+        onArchiveArtifact={handleArchiveArtifactSync}
         onFocusParentAcpSession={handleFocusParentAcp}
         onFocusAcpFamily={onFocusAcpFamily}
         focusSelectRequest={focusSelectRequest}
@@ -364,6 +373,8 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
         defaultAcpAutoDeliverArtifacts={desktop.desktopSettings.autoDeliverCanvasArtifacts}
         recentAcpCwds={acpSessions.recentCwds}
         archivedAcpSessions={acpSessions.archivedSessions}
+        linkedArtifactCountBySessionId={sessionCascade.linkedArtifactCountBySessionId}
+        archivedArtifacts={canvas.archivedArtifacts}
         creatingAcpSession={acpSessions.creatingSession}
         onCreateAcpSessionCard={acpSessions.createSessionCard}
         onPickAcpDirectory={acpSessions.pickDirectory}
@@ -378,7 +389,11 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
           }
           return restored;
         }}
-        onDeleteArchivedAcpSession={(sid) => void acpSessions.deleteArchivedSession(sid)}
+        onDeleteArchivedAcpSession={(sid) => void requestDeleteSession(sid)}
+        onPreviewArchivedArtifact={onOpenArtifactFocus}
+        onRestoreArchivedArtifact={(wid) => canvas.handleRestoreArtifact(wid)}
+        onDeleteArchivedArtifact={(wid) => canvas.handleDeleteArchivedArtifact(wid)}
+        onClearArchivedArtifacts={() => canvas.handleClearArchivedArtifacts()}
       />
     </>
   );

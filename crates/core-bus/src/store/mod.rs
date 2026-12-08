@@ -62,6 +62,7 @@ impl StateStore {
                 logic_js TEXT,
                 view_js TEXT NOT NULL,
                 view_html TEXT,
+                archived_at INTEGER,
                 updated_at INTEGER NOT NULL
             );
             CREATE TABLE IF NOT EXISTS widget_states (
@@ -265,19 +266,25 @@ impl StateStore {
         // Automatically migrate legacy acp_sessions.timeline_json rows into acp_timeline_items
         Self::migrate_legacy_acp_timelines(&conn)?;
 
-        // Migration-safe upgrade of widgets table to add view_html for html-sandbox packages
+        // Migration-safe upgrade of widgets table to add view_html and archived_at columns
         let mut has_view_html = false;
+        let mut has_archived_at = false;
         {
             let mut stmt = conn.prepare("PRAGMA table_info(widgets)")?;
             let cols = stmt.query_map([], |r| r.get::<_, String>(1))?;
             for col in cols {
-                if col? == "view_html" {
-                    has_view_html = true;
+                match col?.as_str() {
+                    "view_html" => has_view_html = true,
+                    "archived_at" => has_archived_at = true,
+                    _ => {}
                 }
             }
         }
         if !has_view_html {
             conn.execute("ALTER TABLE widgets ADD COLUMN view_html TEXT", [])?;
+        }
+        if !has_archived_at {
+            conn.execute("ALTER TABLE widgets ADD COLUMN archived_at INTEGER", [])?;
         }
 
         // Migration-safe creation/upgrade of canvas_layout with composite PRIMARY KEY (canvas_id, widget_id)

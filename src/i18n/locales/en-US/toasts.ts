@@ -130,7 +130,26 @@ export const enUSToasts: ToastsLocaleMessages = {
     acpPermissionFailed: 'Failed to submit permission decision',
     acpDeleteFailed: 'Failed to delete session card',
     acpSessionArchived: (title) => `Archived "${title}" to session history`,
+    acpSessionArchivedWithArtifacts: (title, count) =>
+      count === 1
+        ? `Archived "${title}" and 1 linked deliverable`
+        : `Archived "${title}" and ${count} linked deliverables`,
+    acpSessionDeletedWithArtifacts: (title, action, count) =>
+      action === 'archive'
+        ? count === 1
+          ? `Deleted "${title}" and archived 1 linked deliverable`
+          : `Deleted "${title}" and archived ${count} linked deliverables`
+        : count === 1
+          ? `Deleted "${title}" and 1 linked deliverable`
+          : `Deleted "${title}" and ${count} linked deliverables`,
     acpSessionRestored: (title) => `Restored "${title}" to canvas`,
+    artifactArchived: (title) => `Archived "${title}"`,
+    artifactArchiveFailed: 'Failed to archive deliverable',
+    artifactRestored: (title) => `Restored "${title}" to canvas`,
+    artifactRestoreFailed: 'Failed to restore deliverable',
+    archivedArtifactsCleared: (count) =>
+      count === 1 ? 'Cleared 1 archived deliverable' : `Cleared ${count} archived deliverables`,
+    archivedArtifactsClearFailed: 'Failed to clear archived deliverables',
     acpSessionModelUnsupported: 'Live model switching is unavailable for this assistant',
     acpSessionThoughtLevelUnsupported:
       'Live thinking intensity switching is unavailable for this assistant',

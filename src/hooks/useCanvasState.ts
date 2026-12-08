@@ -19,6 +19,7 @@ import {
   loadInitialPreviewLayouts,
   persistPreviewLayouts,
 } from './canvas/canvasPreviewStorage';
+import { useArtifactArchive } from './canvas/useArtifactArchive';
 import { useArtifactLive } from './canvas/useArtifactLive';
 import { useCanvasCrud } from './canvas/useCanvasCrud';
 import { useCanvasViewport } from './canvas/useCanvasViewport';
@@ -142,6 +143,22 @@ export function useCanvasState({
     showToast,
   });
 
+  const artifactArchive = useArtifactArchive({
+    bundles: widgetStore.bundles,
+    bundlesRef: widgetStore.bundlesRef,
+    canvasesRef: canvasCrud.canvasesRef,
+    desktopSettingsRef,
+    previewLayoutsByCanvasRef: demoLayoutsByCanvasRef,
+    applyBundles: widgetStore.applyBundles,
+    applyLayoutsByCanvas,
+    widgetRuntimeStore,
+    cancelPendingWidgetState: widgetStore.cancelPendingWidgetState,
+    loadWidgets: widgetStore.loadWidgets,
+    onSwitchCanvas: canvasCrud.handleSwitchCanvas,
+    requestConfirm,
+    showToast,
+  });
+
   const widgetLayouts = useWidgetLayouts({
     desktopSettingsRef,
     canvasSyncRef,
@@ -241,5 +258,11 @@ export function useCanvasState({
     handlePauseArtifactLive: artifactLive.handlePauseArtifactLive,
     handleRefreshArtifactLive: artifactLive.handleRefreshArtifactLive,
     handlePromoteArtifact: artifactLive.handlePromoteArtifact,
+    archivedArtifacts: artifactArchive.archivedArtifacts,
+    handleArchiveArtifact: artifactArchive.handleArchiveArtifact,
+    handleRestoreArtifact: artifactArchive.handleRestoreArtifact,
+    handleDeleteArchivedArtifact: artifactArchive.handleDeleteArchivedArtifact,
+    handleClearArchivedArtifacts: artifactArchive.handleClearArchivedArtifacts,
+    applyPreviewSessionArtifactCascade: artifactArchive.applyPreviewSessionArtifactCascade,
   };
 }

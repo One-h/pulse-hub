@@ -113,11 +113,32 @@ export interface AcpLocaleMessages {
     archivedSectionTitle: string;
     archivedEmpty: string;
     archivedMessagesCount: (count: number) => string;
+    linkedArtifactsBadge: (count: number) => string;
     restoreSessionBtn: string;
     restoreSessionTitle: string;
     deletePermanentBtn: string;
     confirmDeleteBtn: string;
     cancelDeleteBtn: string;
+    cascadeModal: {
+      archiveTitle: string;
+      archiveSubtitle: (sessionTitle: string, count: number) => string;
+      archiveCheckboxLabel: (count: number) => string;
+      archiveCheckboxHint: string;
+      archiveConfirmBtn: string;
+      deleteTitle: string;
+      deleteSubtitle: (sessionTitle: string, count: number) => string;
+      deleteOptionKeepTitle: string;
+      deleteOptionKeepDesc: string;
+      deleteOptionArchiveTitle: string;
+      deleteOptionArchiveDesc: string;
+      deleteOptionDeleteTitle: string;
+      deleteOptionDeleteDesc: string;
+      deleteConfirmBtn: string;
+      linkedListHeading: (count: number) => string;
+      moreArtifactsHint: (remaining: number) => string;
+      cancelBtn: string;
+      closeAria: string;
+    };
     resizeTitle: string;
     permissionDecisions: Record<'allow_once' | 'allow_session' | 'reject', string>;
     toolStepStatuses: {

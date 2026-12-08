@@ -13,8 +13,8 @@ use std::time::Instant;
 use tokio::sync::{oneshot, Mutex as AsyncMutex};
 use widget_pkg::{
     AcpAttachmentKind, AcpPermissionDecision, AcpPermissionMode, AcpTimelineItem, BusEvent,
-    CanvasLayoutItem, DesktopSettings, EdgeDirection, WidgetConfigRecord, WidgetPackage,
-    WidgetStateRecord,
+    CanvasLayoutItem, CascadeArtifactsPolicy, DesktopSettings, EdgeDirection, WidgetConfigRecord,
+    WidgetPackage, WidgetStateRecord,
 };
 
 #[derive(Clone, Serialize)]
@@ -248,6 +248,8 @@ pub struct AcpArchiveSessionArgs {
     pub session_id: String,
     #[serde(default)]
     pub timeline: Option<Vec<AcpTimelineItem>>,
+    #[serde(default)]
+    pub cascade_artifacts: Option<CascadeArtifactsPolicy>,
 }
 
 #[derive(Deserialize)]

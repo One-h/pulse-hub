@@ -26,6 +26,7 @@ export const enUSCommandPalette: CommandPaletteLocaleMessages = {
     activeBadge: 'Active',
     untitledSession: 'Untitled conversation',
     openFocusAction: 'Focus',
+    restoreArtifactHint: 'Enter to restore',
     canvasStats: (cardCount, sessionCount) => {
       const cardPart = `${cardCount} ${cardCount === 1 ? 'card' : 'cards'}`;
       if (sessionCount <= 0) return cardPart;

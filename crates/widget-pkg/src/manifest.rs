@@ -1099,6 +1099,43 @@ impl ArtifactLiveProposal {
     }
 }
 
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum CascadeArtifactsPolicy {
+    #[default]
+    Keep,
+    Archive,
+    Delete,
+}
+
+impl CascadeArtifactsPolicy {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Keep => "keep",
+            Self::Archive => "archive",
+            Self::Delete => "delete",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "keep" => Some(Self::Keep),
+            "archive" => Some(Self::Archive),
+            "delete" => Some(Self::Delete),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AffectedArtifactsSummary {
+    pub action: CascadeArtifactsPolicy,
+    pub count: usize,
+    #[serde(default)]
+    pub widget_ids: Vec<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct WidgetArtifactMeta {
@@ -1116,6 +1153,10 @@ pub struct WidgetArtifactMeta {
     pub live_proposal: Option<ArtifactLiveProposal>,
     #[serde(default, skip_serializing_if = "ArtifactLiveStatus::is_static")]
     pub live_status: ArtifactLiveStatus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub archived_at: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub archived_from_canvas_id: Option<String>,
 }
 
 impl WidgetArtifactMeta {
@@ -1166,6 +1207,15 @@ impl WidgetArtifactMeta {
         }
         if let Some(proposal) = &self.live_proposal {
             proposal.validate(config_schema)?;
+        }
+        if let Some(cid) = &self.archived_from_canvas_id {
+            let trimmed = cid.trim();
+            if trimmed.is_empty() || trimmed.len() > 128 || contains_control_chars(trimmed) {
+                return Err(WidgetPkgError::InvalidManifest(
+                    "artifact.archivedFromCanvasId cannot be empty or contain control characters"
+                        .into(),
+                ));
+            }
         }
         Ok(())
     }

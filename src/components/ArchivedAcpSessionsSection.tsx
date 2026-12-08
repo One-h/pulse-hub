@@ -5,6 +5,7 @@ import { useI18n } from '../i18n';
 
 export interface ArchivedAcpSessionsSectionProps {
   archivedSessions: readonly AcpSessionCardRecord[];
+  linkedArtifactCountBySessionId?: Readonly<Record<string, number>>;
   onRestoreSession: (sessionId: string) => void | Promise<unknown>;
   onDeleteArchivedSession: (sessionId: string) => void | Promise<unknown>;
   onRestored?: () => void;
@@ -12,6 +13,7 @@ export interface ArchivedAcpSessionsSectionProps {
 
 export const ArchivedAcpSessionsSection: React.FC<ArchivedAcpSessionsSectionProps> = ({
   archivedSessions,
+  linkedArtifactCountBySessionId,
   onRestoreSession,
   onDeleteArchivedSession,
   onRestored,
@@ -50,6 +52,7 @@ export const ArchivedAcpSessionsSection: React.FC<ArchivedAcpSessionsSectionProp
             const msgCount = rec.timeline?.length ?? 0;
             const permMode = rec.permissionMode ?? 'ask';
             const permLabel = s.permissionModes[permMode].shortLabel;
+            const linkedCount = linkedArtifactCountBySessionId?.[rec.sessionId] ?? 0;
             const isConfirming = confirmDeleteId === rec.sessionId;
             return (
               <div
@@ -57,6 +60,7 @@ export const ArchivedAcpSessionsSection: React.FC<ArchivedAcpSessionsSectionProp
                 className="acp-archived-row"
                 data-testid="acp-archived-item"
                 data-session-id={rec.sessionId}
+                data-linked-artifact-count={linkedCount}
               >
                 <div className="acp-archived-meta">
                   <div className="acp-archived-top">
@@ -66,6 +70,14 @@ export const ArchivedAcpSessionsSection: React.FC<ArchivedAcpSessionsSectionProp
                     <span className="acp-archived-title" title={rec.title}>
                       {rec.title}
                     </span>
+                    {linkedCount > 0 && (
+                      <span
+                        className="acp-archived-linked-pill"
+                        data-testid="acp-archived-linked-count"
+                      >
+                        {s.linkedArtifactsBadge(linkedCount)}
+                      </span>
+                    )}
                   </div>
                   <div className="acp-archived-sub">
                     <span className="acp-archived-cwd" title={rec.cwd}>
@@ -106,7 +118,13 @@ export const ArchivedAcpSessionsSection: React.FC<ArchivedAcpSessionsSectionProp
                         type="button"
                         className="mini-btn mini-btn-danger"
                         data-testid="acp-delete-archived-btn"
-                        onClick={() => setConfirmDeleteId(rec.sessionId)}
+                        onClick={() => {
+                          if (linkedCount > 0) {
+                            void onDeleteArchivedSession(rec.sessionId);
+                          } else {
+                            setConfirmDeleteId(rec.sessionId);
+                          }
+                        }}
                       >
                         {s.deletePermanentBtn}
                       </button>
