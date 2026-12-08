@@ -86,6 +86,7 @@ export interface UseAcpSessionsResult {
   recentCwds: string[];
   focusSessionId: string | null;
   setFocusSessionId: React.Dispatch<React.SetStateAction<string | null>>;
+  markSessionRead: (sessionId: string) => void;
   creatingSession: boolean;
   loadSessions: (canvasId?: string) => Promise<void>;
   loadEarlierHistory: (sessionId: string) => Promise<boolean>;

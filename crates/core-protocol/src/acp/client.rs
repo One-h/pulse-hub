@@ -5,9 +5,9 @@ use super::permissions::{
     write_permission_outcome, PendingPermissionEntry, PendingPermissionMap,
 };
 use super::protocol::{
-    extract_model_from_value, format_tool_detail, is_method_unsupported_error,
-    parse_models_snapshot, parse_modes_snapshot, parse_thought_level_snapshot,
-    resolve_command_path,
+    extract_model_from_value, extract_session_title_from_value, format_tool_detail,
+    is_method_unsupported_error, parse_models_snapshot, parse_modes_snapshot,
+    parse_thought_level_snapshot, resolve_command_path,
 };
 use super::types::{
     AcpAgentConfig, AcpClientOptions, AcpError, AcpEvent, AcpModelSetResult,
@@ -347,6 +347,17 @@ impl AcpClient {
                             | "modes_update"
                             | "config_option_update"
                             | "session_info_update" => {
+                                if kind == "session_info_update" {
+                                    if let Some(clean_title) =
+                                        extract_session_title_from_value(update)
+                                    {
+                                        if let Ok(mut caps) = reader_caps.lock() {
+                                            caps.title = Some(clean_title.clone());
+                                        }
+                                        let _ = reader_events
+                                            .send(AcpEvent::TitleUpdated { title: clean_title });
+                                    }
+                                }
                                 let parsed_models = parse_models_snapshot(update);
                                 let parsed_modes = parse_modes_snapshot(update);
                                 let parsed_thought = parse_thought_level_snapshot(update);
@@ -684,8 +695,15 @@ impl AcpClient {
         if let Ok(mut guard) = self.session_id.lock() {
             *guard = Some(sid.to_string());
         }
+        let extracted_title = extract_session_title_from_value(result);
         if let Ok(mut caps) = self.capabilities.lock() {
             caps.remote_session_id = sid.to_string();
+            if let Some(ref title) = extracted_title {
+                caps.title = Some(title.clone());
+            }
+        }
+        if let Some(title) = extracted_title {
+            let _ = self.events_tx.send(AcpEvent::TitleUpdated { title });
         }
         self.apply_capabilities_payload(result)
     }

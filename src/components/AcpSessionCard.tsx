@@ -1,4 +1,4 @@
-import React, { useCallback } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import type {
   AcpPermissionDecision,
   AcpPermissionMode,
@@ -10,7 +10,6 @@ import type { DragPreviewState, ResizingPreviewState } from '../hooks/useCanvasG
 import {
   createInitialAcpRuntimeState,
   deriveDefaultAcpCardTitle,
-  extractCwdName,
   getAcpEngineMeta,
   getAcpStatusMeta,
   getPendingPermissions,
@@ -38,6 +37,7 @@ import {
 import { useI18n } from '../i18n';
 import { useAcpSessionRuntime } from '../state/acpRuntimeStore';
 import { AcpCwdBadge } from './AcpCwdBadge';
+import { AcpInlineTitle } from './AcpInlineTitle';
 import { AcpSessionControls } from './AcpSessionControls';
 import { AcpTimelineView } from './AcpTimelineView';
 import { CardResizeHandles } from './CardResizeHandles';
@@ -75,6 +75,8 @@ export interface AcpSessionCardProps {
     corner?: ResizeCorner,
   ) => void;
   onOpenFocus: (sessionId: string) => void;
+  onRenameTitle?: (sessionId: string, nextTitle: string) => void | Promise<void>;
+  onMarkRead?: (sessionId: string) => void;
   onDelete: (sessionId: string) => void | Promise<void>;
   onSendPrompt: (
     sessionId: string,
@@ -147,6 +149,8 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = React.memo(function
   onDragStart,
   onResizeStart,
   onOpenFocus,
+  onRenameTitle,
+  onMarkRead,
   onDelete,
   onSendPrompt,
   onCancelTurn,
@@ -202,16 +206,29 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = React.memo(function
         ? clampedOrigin.y + dragPreview.dy
         : clampedOrigin.y;
 
+  const [isEditingTitle, setIsEditingTitle] = useState(false);
+
   const { resolvedLocale, t } = useI18n();
   const s = t.acpSession;
   const effectiveStatus = runtime.status;
+  const isUnreadDone = effectiveStatus === 'done' && Boolean(runtime.hasUnreadReply);
   const hasPendingPermission = getPendingPermissions(runtime).length > 0;
-  const statusMeta = getAcpStatusMeta(effectiveStatus, hasPendingPermission, resolvedLocale);
+  const statusMeta = getAcpStatusMeta(
+    effectiveStatus,
+    hasPendingPermission,
+    resolvedLocale,
+    isUnreadDone,
+  );
   const engineMeta = getAcpEngineMeta(session.engine, resolvedLocale);
-  const dirName = extractCwdName(session.cwd);
   const defaultTitle = deriveDefaultAcpCardTitle(session.engine, session.cwd, resolvedLocale);
-  const customTitle = session.title && session.title !== defaultTitle ? session.title : null;
-  const cardAriaTitle = customTitle || defaultTitle;
+  const displayTitle = session.title?.trim() || defaultTitle;
+  const cardAriaTitle = displayTitle;
+
+  useEffect(() => {
+    if (isSelected && isUnreadDone) {
+      onMarkRead?.(session.sessionId);
+    }
+  }, [isSelected, isUnreadDone, onMarkRead, session.sessionId]);
   const renderedBox = computeAcpCardRenderedBox({
     x: displayX,
     y: displayY,
@@ -262,6 +279,7 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = React.memo(function
         'widget-frame',
         'acp-session-card',
         `acp-status-${effectiveStatus}`,
+        isUnreadDone ? 'acp-status-done-unread' : '',
         isPinned ? 'widget-frame-pinned' : '',
         isDragged ? 'dragging' : '',
         isResizing ? 'widget-frame-resizing' : '',
@@ -287,10 +305,21 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = React.memo(function
       data-canvas-id={session.canvasId}
       data-active-canvas-id={activeCanvasId ?? session.canvasId}
       data-acp-status={effectiveStatus}
+      data-acp-unread={isUnreadDone ? 'true' : undefined}
       data-acp-engine={engineMeta.id}
       onMouseEnter={() => onHoverCard?.(session.sessionId)}
       onMouseLeave={() => onHoverCard?.(null, session.sessionId)}
-      onPointerDown={(e) => onShiftSelectPointerDown(session.sessionId, e)}
+      onFocusCapture={() => {
+        if (isUnreadDone) {
+          onMarkRead?.(session.sessionId);
+        }
+      }}
+      onPointerDown={(e) => {
+        if (isUnreadDone) {
+          onMarkRead?.(session.sessionId);
+        }
+        onShiftSelectPointerDown(session.sessionId, e);
+      }}
       style={
         {
           left: displayX,
@@ -302,36 +331,55 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = React.memo(function
       }
     >
       <div
-        className="widget-drag-bar acp-card-header"
-        title={s.headerDoubleClickTitle}
-        onPointerDown={(e) => onDragStart(session.sessionId, e)}
+        className={`widget-drag-bar acp-card-header${isEditingTitle ? ' is-editing-title' : ''}`}
+        title={isEditingTitle ? undefined : s.headerDoubleClickTitle}
+        onPointerDown={(e) => {
+          if (isEditingTitle) return;
+          onDragStart(session.sessionId, e);
+        }}
         onDoubleClick={(e) => {
-          if (isDblClickInteractiveTarget(e.target)) return;
+          if (isEditingTitle || isDblClickInteractiveTarget(e.target)) return;
           e.preventDefault();
           onOpenFocus(session.sessionId);
         }}
       >
+        <div
+          className={`acp-status-bar status-${effectiveStatus}${isUnreadDone ? ' status-done-unread' : ''}`}
+          data-testid="acp-status-bar"
+          aria-hidden="true"
+        />
         <div className="acp-header-meta">
           <span
-            className={`acp-status-dot status-${effectiveStatus}`}
+            className={`acp-status-dot status-${effectiveStatus}${isUnreadDone ? ' status-done-unread' : ''}`}
             aria-label={statusMeta.label}
           />
           <span className={`acp-engine-badge engine-${engineMeta.toneClass}`}>
             {engineMeta.shortLabel}
           </span>
-          <span className="acp-cwd-pill" title={session.cwd}>
-            {dirName}
-          </span>
-          {customTitle && (
-            <span className="acp-custom-title" title={customTitle}>
-              · {customTitle}
-            </span>
-          )}
+          <AcpInlineTitle
+            sessionId={session.sessionId}
+            title={displayTitle}
+            variant="card"
+            onRenameTitle={onRenameTitle}
+            onEditingChange={setIsEditingTitle}
+          />
         </div>
 
         <div className="widget-bar-actions" onPointerDown={(e) => e.stopPropagation()}>
-          <span className={`acp-status-pill status-${effectiveStatus}`}>
-            {effectiveStatus === 'done' ? `✓ ${statusMeta.label}` : statusMeta.label}
+          <span
+            className={`acp-status-pill status-${effectiveStatus}${isUnreadDone ? ' status-done-unread' : ''}`}
+            data-testid="acp-status-pill"
+          >
+            {isUnreadDone ? (
+              <>
+                <span className="acp-status-pill-dot" aria-hidden="true" />
+                <span>{statusMeta.label}</span>
+              </>
+            ) : effectiveStatus === 'done' ? (
+              `✓ ${statusMeta.label}`
+            ) : (
+              statusMeta.label
+            )}
           </span>
           <button
             type="button"

@@ -226,6 +226,8 @@ export function collectMinimapCards({
       tone = 'accent';
       offscreenCategory = 'running';
       attentionRank = 1;
+    } else if (effectiveStatus === 'done' && Boolean(runtime?.hasUnreadReply)) {
+      tone = 'success';
     }
 
     items.push({

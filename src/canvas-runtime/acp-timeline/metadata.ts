@@ -183,6 +183,36 @@ export async function copyTextToClipboard(text: string): Promise<boolean> {
   return false;
 }
 
+const MAX_ACP_TITLE_CHARS = 200;
+
+/**
+ * Normalize an ACP session title into a non-empty single-line string, matching
+ * the Rust `sanitize_acp_session_title` helper.
+ */
+export function sanitizeAcpTitleInput(raw: string): string | null {
+  let out = '';
+  let prevWs = true;
+  for (const ch of raw) {
+    const code = ch.codePointAt(0) ?? 0;
+    const isCtrlOrWs = code <= 0x1f || code === 0x7f || /\s/.test(ch);
+    if (isCtrlOrWs) {
+      if (!prevWs) {
+        out += ' ';
+        prevWs = true;
+      }
+    } else {
+      out += ch;
+      prevWs = false;
+    }
+  }
+  const collapsed = out.trim();
+  if (!collapsed) return null;
+  const chars = Array.from(collapsed);
+  const limited =
+    chars.length > MAX_ACP_TITLE_CHARS ? chars.slice(0, MAX_ACP_TITLE_CHARS).join('').trim() : collapsed;
+  return limited || null;
+}
+
 export function deriveDefaultAcpCardTitle(
   engine: string,
   cwd: string,
@@ -197,25 +227,39 @@ export function getAcpStatusMeta(
   status: AcpSessionStatus,
   hasPendingPermission = false,
   locale: ResolvedLocale = getCurrentLocale(),
+  isUnread = false,
 ): AcpStatusMeta {
   const labels = getDictionary(locale).acpSession.statusLabels;
   switch (status) {
     case 'running':
-      return { status, label: labels.running, isAttention: false, isRunning: true };
+      return { status, label: labels.running, isAttention: false, isRunning: true, isUnread: false };
     case 'waiting':
       return {
         status,
         label: hasPendingPermission ? labels.waitingConfirm : labels.waitingReply,
         isAttention: true,
         isRunning: false,
+        isUnread: false,
       };
     case 'done':
-      return { status, label: labels.done, isAttention: false, isRunning: false };
+      return {
+        status,
+        label: isUnread ? labels.doneUnread : labels.done,
+        isAttention: false,
+        isRunning: false,
+        isUnread,
+      };
     case 'error':
-      return { status, label: labels.error, isAttention: false, isRunning: false };
+      return { status, label: labels.error, isAttention: false, isRunning: false, isUnread: false };
     case 'idle':
     default:
-      return { status: 'idle', label: labels.idle, isAttention: false, isRunning: false };
+      return {
+        status: 'idle',
+        label: labels.idle,
+        isAttention: false,
+        isRunning: false,
+        isUnread: false,
+      };
   }
 }
 

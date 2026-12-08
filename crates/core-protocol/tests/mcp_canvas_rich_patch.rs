@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 use widget_pkg::{DesktopSettings, LocalePreference, ResolvedLocale};
 
-const EXPECTED_RICH_BLOCKS: [&str; 15] = [
+const EXPECTED_RICH_BLOCKS: [&str; 17] = [
     "kpi",
     "progress",
     "sparkline",
@@ -23,6 +23,8 @@ const EXPECTED_RICH_BLOCKS: [&str; 15] = [
     "media_compare",
     "image",
     "markdown",
+    "callout",
+    "flow",
     "row",
     "grid",
     "tabs",
@@ -174,7 +176,7 @@ async fn tools_list_exposes_canvas_rich_patch_with_strict_schema_and_locale_neut
         "append_items object branch must set additionalProperties: true"
     );
 
-    // Verify block type enums match all 15 Rich Blocks
+    // Verify block type enums match all 17 Rich Blocks
     let expected_blocks: BTreeSet<String> = EXPECTED_RICH_BLOCKS
         .iter()
         .map(|s| (*s).to_string())

@@ -49,6 +49,7 @@ export interface AcpStatusMeta {
   label: string;
   isAttention: boolean;
   isRunning: boolean;
+  isUnread?: boolean;
 }
 
 export interface FriendlyAcpError {
@@ -143,6 +144,7 @@ export type AcpStreamEventPayload = {
       locations?: string[];
     }
   | { kind: 'modelUpdated'; model: string }
+  | { kind: 'titleUpdated'; title: string }
   | {
       kind: 'permissionRequest';
       requestId: string;
@@ -231,6 +233,7 @@ export type { ProtocolAcpTimelineItem };
 export interface AcpSessionRuntimeState {
   status: AcpSessionStatus;
   lastError: string | null;
+  hasUnreadReply?: boolean;
   items: AcpTimelineItem[];
   queuedPrompts: string[];
   queuedPromptSources?: Array<AcpDispatchSource | null>;
