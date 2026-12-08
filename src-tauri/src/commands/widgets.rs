@@ -791,6 +791,7 @@ pub async fn start_widget_ai_action(
                     | AcpEvent::PermissionResolved { .. }
                     | AcpEvent::SessionMetaUpdated { .. }
                     | AcpEvent::ModelUpdated { .. }
+                    | AcpEvent::TitleUpdated { .. }
                     | AcpEvent::StatusChanged { .. }
                     | AcpEvent::QueueUpdated { .. } => continue,
                 }

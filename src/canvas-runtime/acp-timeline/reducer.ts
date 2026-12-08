@@ -187,6 +187,7 @@ export function reduceAcpEvent(
     }
 
     case 'modelUpdated':
+    case 'titleUpdated':
       return prev;
 
     case 'permissionRequest': {
@@ -194,11 +195,12 @@ export function reduceAcpEvent(
         (item) => item.kind === 'permission' && item.requestId === ev.requestId,
       );
       if (alreadyExists) {
-        return { ...prev, status: 'waiting' };
+        return { ...prev, status: 'waiting', hasUnreadReply: false };
       }
       return {
         ...prev,
         status: 'waiting',
+        hasUnreadReply: false,
         nextSeq: seq + 1,
         items: [
           ...prev.items,
@@ -258,16 +260,32 @@ export function reduceAcpEvent(
           : prev.status === 'running'
             ? inferred
             : prev.status;
+      const becameUnreadDone =
+        (prev.status === 'running' || prev.status === 'waiting') &&
+        nextStatus === 'done';
       return {
         ...prev,
         status: nextStatus,
+        hasUnreadReply: becameUnreadDone
+          ? true
+          : nextStatus === 'done'
+            ? Boolean(prev.hasUnreadReply)
+            : false,
       };
     }
 
     case 'statusChanged': {
+      const becameUnreadDone =
+        (prev.status === 'running' || prev.status === 'waiting') && ev.status === 'done';
+      const nextUnread = becameUnreadDone
+        ? true
+        : ev.status === 'done'
+          ? Boolean(prev.hasUnreadReply)
+          : false;
       return {
         ...prev,
         status: ev.status,
+        hasUnreadReply: nextUnread,
         lastError:
           ev.message !== undefined
             ? ev.message ?? null
@@ -282,6 +300,7 @@ export function reduceAcpEvent(
       return {
         ...prev,
         status: 'error',
+        hasUnreadReply: false,
         lastError: ev.message,
         nextSeq: seq + 1,
         items: [
@@ -301,6 +320,16 @@ export function reduceAcpEvent(
     default:
       return prev;
   }
+}
+
+export function markAcpSessionRead(state: AcpSessionRuntimeState): AcpSessionRuntimeState {
+  if (!state.hasUnreadReply) {
+    return state;
+  }
+  return {
+    ...state,
+    hasUnreadReply: false,
+  };
 }
 
 export function getPendingPermissions(

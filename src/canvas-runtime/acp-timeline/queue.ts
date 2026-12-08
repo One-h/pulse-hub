@@ -56,6 +56,7 @@ export function appendUserPrompt(
     ...prev,
     status: opts.keepStatus ? prev.status : 'running',
     lastError: null,
+    hasUnreadReply: false,
     nextSeq: seq + 1,
     items: [
       ...prev.items,

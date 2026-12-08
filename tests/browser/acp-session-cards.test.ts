@@ -49,7 +49,7 @@ describe('L3: ACP Multi-Session Concurrent Cards Browser E2E', () => {
                         resolve({
                           count: cards.length,
                           engines: cards.map((c) => c.getAttribute('data-acp-engine')),
-                          texts: cards.map((c) => c.querySelector('.acp-cwd-pill')?.textContent ?? ''),
+                          texts: cards.map((c) => c.querySelector('.acp-cwd-leaf')?.textContent ?? ''),
                           ids: cards.map((c) => c.getAttribute('data-session-id') ?? ''),
                         });
                       }, 120);

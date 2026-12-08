@@ -394,7 +394,7 @@ function resolveSessionStatusMeta(
       return {
         label: dict.acpSession.statusLabels.waitingConfirm,
         tone: 'warning',
-        keywords: ['waiting', 'pending', 'confirm', 'dengdai', '待确认', '等待'],
+        keywords: ['waiting', 'pending', 'confirm', 'dengdai', '待审批', '待确认', '等待'],
       };
     case 'done':
       return {
@@ -406,7 +406,7 @@ function resolveSessionStatusMeta(
       return {
         label: dict.acpSession.statusLabels.error,
         tone: 'danger',
-        keywords: ['error', 'failed', 'yichang', '异常', '错误'],
+        keywords: ['error', 'failed', 'yichang', '出错', '异常', '错误'],
       };
     default:
       return {

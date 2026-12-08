@@ -194,6 +194,48 @@ pub fn resolve_agent_command_for_engine(
     Err(AcpError::Rpc(format!("unknown ACP engine '{engine}'")))
 }
 
+const MAX_ACP_SESSION_TITLE_CHARS: usize = 200;
+
+/// Normalize an ACP protocol or user-supplied session title into a non-empty single-line string.
+/// Collapses whitespace/newlines/control characters and rejects blank values.
+pub fn sanitize_acp_session_title(raw: &str) -> Option<String> {
+    let mut out = String::new();
+    let mut prev_ws = true;
+    for ch in raw.chars() {
+        if ch.is_control() || ch.is_whitespace() {
+            if !prev_ws {
+                out.push(' ');
+                prev_ws = true;
+            }
+        } else {
+            out.push(ch);
+            prev_ws = false;
+        }
+    }
+    let trimmed = out.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let truncated: String = trimmed.chars().take(MAX_ACP_SESSION_TITLE_CHARS).collect();
+    let final_title = truncated.trim();
+    if final_title.is_empty() {
+        None
+    } else {
+        Some(final_title.to_string())
+    }
+}
+
+/// Extract a sanitized conversation title from an ACP `session_info_update` payload
+/// or `session/new` / `session/load` / `session/resume` response object.
+pub fn extract_session_title_from_value(value: &Value) -> Option<String> {
+    let raw = value
+        .get("title")
+        .or_else(|| value.pointer("/sessionInfo/title"))
+        .or_else(|| value.pointer("/session_info/title"))
+        .and_then(Value::as_str)?;
+    sanitize_acp_session_title(raw)
+}
+
 pub(super) fn format_tool_detail(update: &Value) -> Option<String> {
     let mut parts: Vec<String> = Vec::new();
     if let Some(raw_input) = update.get("rawInput").filter(|v| !v.is_null()) {
@@ -941,6 +983,7 @@ pub(super) fn apply_event_to_timeline(
         | AcpEvent::TurnFinished { .. }
         | AcpEvent::SessionMetaUpdated { .. }
         | AcpEvent::ModelUpdated { .. }
+        | AcpEvent::TitleUpdated { .. }
         | AcpEvent::StatusChanged { .. }
         | AcpEvent::UserPrompt { .. }
         | AcpEvent::QueueUpdated { .. } => {}
