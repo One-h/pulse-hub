@@ -1,7 +1,7 @@
 import type React from 'react';
 import type { DragItemSnapshot } from '../../canvas-runtime/canvasInteraction';
 import type { PinnedSafeInsets } from '../../canvas-runtime/pinnedLayout';
-import type { ViewportState } from '../../canvas-runtime/Viewport';
+import type { ResizeCorner, ViewportState } from '../../canvas-runtime/Viewport';
 import type { CanvasLayoutItem, EdgeDirection, WidgetBundleDto } from '../../generated/protocol';
 
 export interface WebKitGestureEvent extends UIEvent {
@@ -58,6 +58,9 @@ export interface ResizePointerGesture {
   startX: number;
   startY: number;
   id: string;
+  corner: ResizeCorner;
+  origX: number;
+  origY: number;
   origW: number;
   origH: number;
   x: number;
@@ -98,6 +101,9 @@ export interface DragPreviewState {
 
 export interface ResizingPreviewState {
   id: string;
+  corner: ResizeCorner;
+  x: number;
+  y: number;
   w: number;
   h: number;
 }

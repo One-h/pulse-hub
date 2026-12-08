@@ -102,6 +102,8 @@ export interface StaticLineageEdge {
 }
 
 export interface LayoutOverride {
+  x?: number;
+  y?: number;
   dx?: number;
   dy?: number;
   w?: number;
@@ -175,8 +177,8 @@ export function collectVisibleWidgetNodes(
     const override = overridesByWidgetId?.get(id);
     const effectiveLayout = override
       ? {
-          x: base.x + (override.dx ?? 0),
-          y: base.y + (override.dy ?? 0),
+          x: (override.x ?? base.x) + (override.dx ?? 0),
+          y: (override.y ?? base.y) + (override.dy ?? 0),
           w: override.w ?? base.w,
           h: override.h ?? base.h,
         }
@@ -227,8 +229,8 @@ export function collectVisibleAcpNodes(
     }
     const pinned = Boolean(session.pinned);
     const override = overridesBySessionId?.get(session.sessionId);
-    const x = session.x + (override?.dx ?? 0);
-    const y = session.y + (override?.dy ?? 0);
+    const x = (override?.x ?? session.x) + (override?.dx ?? 0);
+    const y = (override?.y ?? session.y) + (override?.dy ?? 0);
     const w = override?.w ?? session.w;
     const h = override?.h ?? session.h;
     let box: RenderedBox = computeAcpCardRenderedBox({ x, y, w, h });

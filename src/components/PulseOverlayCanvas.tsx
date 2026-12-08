@@ -35,6 +35,7 @@ import type {
   RenderedBox,
   WidgetBundleDto,
 } from '../generated/protocol';
+import type { ResizingPreviewState } from '../hooks/useCanvasGestures';
 import type { DesignTokens } from '../theme/tokens';
 import { useAcpRuntimeStore } from '../state/acpRuntimeStore';
 import { usePulseFeedStore, type PulseFeedItem } from '../state/pulseFeedStore';
@@ -81,7 +82,7 @@ interface PulseOverlayCanvasProps {
   pulseSignal: PulseSignal | null;
   pulseEvents?: readonly PulseFeedItem[];
   dragPreview: { ids: Set<string>; dx: number; dy: number } | null;
-  resizingPreview: { id: string; w: number; h: number } | null;
+  resizingPreview: ResizingPreviewState | null;
   onArrivingWidgetsChange: (next: ReadonlyMap<string, string>) => void;
 }
 
@@ -234,7 +235,7 @@ export const PulseOverlayCanvas = React.forwardRef<
       const rp = resizingPreviewRef.current;
       if (rp) {
         const prev = overrides.get(rp.id) ?? {};
-        overrides.set(rp.id, { ...prev, w: rp.w, h: rp.h });
+        overrides.set(rp.id, { ...prev, x: rp.x, y: rp.y, w: rp.w, h: rp.h });
       }
       const pinnedCtx = {
         viewportSize: viewportSizeRef.current,

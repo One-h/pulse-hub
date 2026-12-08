@@ -2,7 +2,11 @@ import type React from 'react';
 import type { PointerGesture } from './types';
 
 export function unlockInteractionUi(gesture: PointerGesture | null): void {
-  document.body.classList.remove('ph-canvas-interacting');
+  document.body.classList.remove(
+    'ph-canvas-interacting',
+    'ph-card-resizing-nwse',
+    'ph-card-resizing-nesw',
+  );
   if (
     gesture?.activated &&
     gesture.captureEl &&
@@ -45,6 +49,12 @@ export function activatePointerGesture(
     callbacks.setIsPanning(true);
   } else if (gesture.kind === 'marquee') {
     callbacks.setIsMarquee(true);
+  } else if (gesture.kind === 'resize') {
+    const cursorClass =
+      gesture.corner === 'nw' || gesture.corner === 'se'
+        ? 'ph-card-resizing-nwse'
+        : 'ph-card-resizing-nesw';
+    document.body.classList.add(cursorClass);
   } else if (gesture.kind === 'drag') {
     if (gesture.shiftKey && !gesture.wasSelectedAtDown) {
       callbacks.setSelectedIds((prev) => new Set([...prev, gesture.anchorId]));

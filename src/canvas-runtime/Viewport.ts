@@ -379,6 +379,15 @@ export function snapToGrid(value: number, grid = GRID_SIZE): number {
   return snapped === 0 ? 0 : snapped;
 }
 
+export type ResizeCorner = 'nw' | 'ne' | 'sw' | 'se';
+
+export interface CornerResizedRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 export function computeResizedSize(
   origW: number,
   origH: number,
@@ -392,6 +401,52 @@ export function computeResizedSize(
     w: Math.max(minW, snapToGrid(origW + deltaX, grid)),
     h: Math.max(minH, snapToGrid(origH + deltaY, grid)),
   };
+}
+
+/**
+ * Compute grid-snapped card rect when resizing from any of the four corners (`nw`/`ne`/`sw`/`se`).
+ * Strictly anchors the opposite edge(s) so reaching `minW` or `minH` never drifts the card.
+ */
+export function computeCornerResizedRect(
+  orig: CornerResizedRect,
+  corner: ResizeCorner,
+  deltaX: number,
+  deltaY: number,
+  grid = GRID_SIZE,
+  minW = MIN_WIDGET_WIDTH,
+  minH = MIN_WIDGET_HEIGHT,
+): CornerResizedRect {
+  const dx = Number.isFinite(deltaX) ? deltaX : 0;
+  const dy = Number.isFinite(deltaY) ? deltaY : 0;
+  const origX = Number.isFinite(orig.x) ? orig.x : 0;
+  const origY = Number.isFinite(orig.y) ? orig.y : 0;
+  const origW = Number.isFinite(orig.w) ? orig.w : minW;
+  const origH = Number.isFinite(orig.h) ? orig.h : minH;
+
+  const anchorRight = origX + origW;
+  const anchorBottom = origY + origH;
+
+  let x = origX;
+  let w = origW;
+  if (corner === 'sw' || corner === 'nw') {
+    w = Math.max(minW, snapToGrid(origW - dx, grid));
+    x = normalizeZero(anchorRight - w);
+  } else {
+    w = Math.max(minW, snapToGrid(origW + dx, grid));
+    x = normalizeZero(origX);
+  }
+
+  let y = origY;
+  let h = origH;
+  if (corner === 'ne' || corner === 'nw') {
+    h = Math.max(minH, snapToGrid(origH - dy, grid));
+    y = normalizeZero(anchorBottom - h);
+  } else {
+    h = Math.max(minH, snapToGrid(origH + dy, grid));
+    y = normalizeZero(origY);
+  }
+
+  return { x, y, w, h };
 }
 
 export function computeCanvasBackingSize(
