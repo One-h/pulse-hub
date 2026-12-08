@@ -167,15 +167,25 @@
   ```bash
   pnpm tauri build
   ```
-- **手动触发构建验证（`workflow_dispatch`）**：
-  - 在 GitHub Actions → **Release Build** 点击 **Run workflow**（或执行 `gh workflow run release.yml`）。
-  - 默认 `create_release=false` 仅生成可下载的 Actions Artifacts 供测试；将 `create_release` 设为 `true` 时会创建带 `SHA256SUMS.txt` 的预览 Release。
-- **正式打 Tag 发版**：
-  确认 `package.json`、`Cargo.toml` 与 `src-tauri/tauri.conf.json` 中的版本号一致并合入 `main` 后，执行：
+- **一键正式发版（推荐，`workflow_dispatch` + `release_version`）**：
+  在 `main` 已通过 CI 后，无需本地跑重型测试或手开版本 PR，可直接触发 GitHub Actions 一键完成版本递增、打附注 Tag、三端签名打包与正式 Release 发布（同一次 Run 内完成，全程约 ~6 分钟）：
   ```bash
-  git tag v0.1.0 && git push origin v0.1.0
+  # 自动按 patch 递增（也可填 minor / major 或显式版本号如 0.1.10）
+  gh workflow run release.yml --ref main -f release_version=patch
+
+  # 显式指定版本号发版（如需刻意跳过 main HEAD 的 CI 绿灯门禁，可追加 -f skip_ci_check=true）
+  gh workflow run release.yml --ref main -f release_version=0.1.10
   ```
-  工作流会自动构建全部平台安装包、生成 `SHA256SUMS.txt` 并发布/更新对应 GitHub Release（附未签名构建的 macOS Gatekeeper / Windows SmartScreen 安装提示）。
+  `prepare-release` 作业会自动校验 `refs/heads/main` 与 `main` HEAD 最近一次 `CI` 绿灯，运行 `node scripts/bump-version.mjs <release_version>` 与 `--check` 同步全部版本声明与 `Cargo.lock`，以 `chore(release): bump version to v<version> [skip ci]` 提交并原子推送 `main` 与附注标签 `v<version>`，随后在同一 Workflow Run 中直接执行三端打包与发布（规避 `GITHUB_TOKEN` 推送不触发二次 Workflow 的限制，同时避免重复触发 9/9 CI）。
+- **手动触发构建验证（`workflow_dispatch`，留空 `release_version`）**：
+  - 在 GitHub Actions → **Release Build** 点击 **Run workflow**（或执行 `gh workflow run release.yml`），保持 `release_version` 为空即可维持原有手动试构行为。
+  - 默认 `create_release=false` 仅生成可下载的 Actions Artifacts 供测试；将 `create_release` 设为 `true` 时会创建带 `SHA256SUMS.txt` 的预览 Release。
+- **传统手工打 Tag 发版（100% 向后兼容）**：
+  可使用 `node scripts/bump-version.mjs <patch|minor|major|0.1.10>` 与 `node scripts/bump-version.mjs --check` 确保 `package.json`、`Cargo.toml`、`src-tauri/tauri.conf.json` 与 `Cargo.lock` 版本号一致并合入 `main` 后，执行：
+  ```bash
+  git tag v0.1.10 && git push origin v0.1.10
+  ```
+  工作流会自动跳过 `prepare-release`，直接构建全部平台安装包、生成真实 Changelog、更新 `latest.json` / `SHA256SUMS.txt` 并发布/更新对应 GitHub Release（附未签名构建的 macOS Gatekeeper / Windows SmartScreen 安装提示）。
 - **Release 编译缓存预热（`release-cache-warm.yml`）**：
   - 独立工作流 [`.github/workflows/release-cache-warm.yml`](./.github/workflows/release-cache-warm.yml) 会在 `Cargo.lock`、`Cargo.toml`、`crates/*/Cargo.toml`、`src-tauri/Cargo.toml` 或工作流自身变更合入 `main` 时（也支持手动 `workflow_dispatch`）先由轻量 `check` Job（`scripts/check-release-cache-warm.mjs`）判定：若本次推送仅为 `chore(release):` 纯 workspace 版本号升级且无第三方依赖变化，则自动跳过预热，避免发版瞬间与 `Release Build` 争抢 `macos-latest` 配额；真实依赖变更或 `workflow_dispatch` 时正常后台预热三端 `--release` 依赖编译缓存及对应平台 pnpm 缓存并写入 `refs/heads/main`，不阻塞 PR CI、也不打包安装包或发布 Release。
   - 正式 `v*` 标签构建时，`release.yml` 直接读取 `refs/heads/main` 的预热缓存，并通过 `save-if` 禁止向一次性 `refs/tags/v*` 上传死缓存；普通发版步骤不变，首次大依赖变更合入 `main` 后会自动在后台完成预热（必要时也可手动运行 `gh workflow run release-cache-warm.yml`）。

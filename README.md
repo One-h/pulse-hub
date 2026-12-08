@@ -396,7 +396,16 @@ Desktop packaging and release publication are handled by [`.github/workflows/rel
        git tag v0.1.9 && git push origin v0.1.9
        ```
        The workflow publishes signed `.app.tar.gz.sig` / `-setup.exe.sig` artifacts alongside `latest.json`.
-- **Manual preview builds (`workflow_dispatch`)**: Run **Release Build** from GitHub Actions (or `gh workflow run release.yml`) for downloadable Actions Artifacts; set `create_release=true` to publish a preview GitHub Release.
+- **One-click GitHub Actions release (recommended)**: Trigger [`.github/workflows/release.yml`](./.github/workflows/release.yml) directly on `main` with `release_version` (`patch`, `minor`, `major`, or an explicit semver such as `0.1.10`):
+  ```bash
+  # Auto-verify green main CI, bump all manifests + Cargo.lock, tag, build, and publish Release in one run (~6 min)
+  gh workflow run release.yml --ref main -f release_version=patch
+  # Or specify minor / major / an explicit version (add -f skip_ci_check=true only if intentionally bypassing the main CI gate)
+  gh workflow run release.yml --ref main -f release_version=0.1.10
+  ```
+  The `prepare-release` job checks that `main` HEAD has a green `CI` run, updates `package.json`, `Cargo.toml`, `src-tauri/tauri.conf.json`, and `Cargo.lock` atomically via [`scripts/bump-version.mjs`](./scripts/bump-version.mjs), commits with `[skip ci]`, pushes the annotated `v<version>` tag, and continues straight into the 3-platform build and GitHub Release publication within the same workflow run.
+- **Manual preview builds (`workflow_dispatch`)**: Run **Release Build** with `release_version` left empty (or `gh workflow run release.yml`) for downloadable Actions Artifacts; set `create_release=true` to publish a preview GitHub Release.
+- **Manual tag push (compatible fallback)**: You can still bump locally with `node scripts/bump-version.mjs patch && node scripts/bump-version.mjs --check`, merge to `main`, and push a `v*` tag (`git tag v0.1.10 && git push origin v0.1.10`).
 
 ---
 

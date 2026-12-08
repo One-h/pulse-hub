@@ -144,7 +144,7 @@ describe('L1: Release Cache Warm & Release Workflow Consistency (Issue #165 & #1
     );
 
     const publishJob = asObject(releaseJobs.release, 'release.jobs.release');
-    expect(publishJob.needs).toEqual(['build']);
+    expect(publishJob.needs).toEqual(['prepare-release', 'build']);
     const publishSteps = getSteps(publishJob, 'release.jobs.release');
     const ghReleaseStep = findStepByUsesPrefix(publishSteps, 'softprops/action-gh-release@');
     expect(ghReleaseStep.uses).toBe('softprops/action-gh-release@v3');
