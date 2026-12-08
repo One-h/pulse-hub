@@ -7,7 +7,6 @@ import type {
 } from '../generated/protocol';
 import {
   deriveDefaultAcpCardTitle,
-  extractCwdName,
   getAcpEngineMeta,
   getAcpStatusMeta,
   getPendingPermissions,
@@ -25,6 +24,7 @@ import type {
   ResolveTimelineArtifactFn,
 } from '../canvas-runtime/acpTimelineArtifactLink';
 import { AcpCwdBadge } from './AcpCwdBadge';
+import { AcpInlineTitle } from './AcpInlineTitle';
 import { AcpSessionControls } from './AcpSessionControls';
 import { useDeveloperMode } from '../theme/developerMode';
 import { AcpTimelineView } from './AcpTimelineView';
@@ -39,6 +39,7 @@ export interface AcpFocusModalProps {
   parentInfo?: ParentCardResolution | null;
   childCount?: number;
   onFocusParentSession?: (parentInfo: ParentCardResolution) => void;
+  onRenameTitle?: (sessionId: string, nextTitle: string) => void | Promise<void>;
   onClose: () => void;
   onSendPrompt: (
     sessionId: string,
@@ -74,6 +75,7 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
   parentInfo = null,
   childCount = 0,
   onFocusParentSession,
+  onRenameTitle,
   onClose,
   onSendPrompt,
   onCancelTurn,
@@ -100,7 +102,10 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
     if (!session) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (document.querySelector('[data-testid="acp-image-lightbox"]')) {
+        if (
+          document.querySelector('[data-testid="acp-image-lightbox"]') ||
+          document.querySelector('[data-testid="acp-title-input"]')
+        ) {
           return;
         }
         e.preventDefault();
@@ -115,11 +120,10 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
   if (!session || !runtime) return null;
 
   const engineMeta = getAcpEngineMeta(session.engine, resolvedLocale);
-  const dirName = extractCwdName(session.cwd);
   const defaultTitle = deriveDefaultAcpCardTitle(session.engine, session.cwd, resolvedLocale);
-  const customTitle = session.title && session.title !== defaultTitle ? session.title : null;
+  const displayTitle = session.title?.trim() || defaultTitle;
   const hasPendingPermission = getPendingPermissions(runtime).length > 0;
-  const statusMeta = getAcpStatusMeta(runtime.status, hasPendingPermission, resolvedLocale);
+  const statusMeta = getAcpStatusMeta(runtime.status, hasPendingPermission, resolvedLocale, false);
   const parentBadge = parentInfo ? formatParentLineageBadgeCopy(parentInfo, resolvedLocale) : null;
   const hasLineageRow = Boolean(parentBadge) || childCount > 0;
 
@@ -134,24 +138,25 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
       }}
     >
       <div
-        className="modal-card acp-focus-modal"
+        className={`modal-card acp-focus-modal acp-status-${runtime.status}`}
         role="dialog"
         aria-modal="true"
         aria-label={s.focusModalAria(engineMeta.label)}
       >
-        <div className="acp-focus-header">
+        <div className={`acp-focus-header acp-status-${runtime.status}`}>
+          <div className={`acp-status-bar status-${runtime.status}`} aria-hidden="true" />
           <div className="acp-focus-header-top">
             <div className="acp-header-meta">
               <span className={`acp-status-dot status-${runtime.status}`} />
               <span className={`acp-engine-badge engine-${engineMeta.toneClass}`}>
                 {engineMeta.label}
               </span>
-              <strong>{dirName}</strong>
-              {customTitle && (
-                <span className="acp-custom-title" title={customTitle}>
-                  · {customTitle}
-                </span>
-              )}
+              <AcpInlineTitle
+                sessionId={session.sessionId}
+                title={displayTitle}
+                variant="focus"
+                onRenameTitle={onRenameTitle}
+              />
               {isDevMode && (
                 <code className="acp-focus-coord-pill" data-testid="acp-focus-dev-coords">
                   canvasId: {session.canvasId} · sessionId: {session.sessionId}

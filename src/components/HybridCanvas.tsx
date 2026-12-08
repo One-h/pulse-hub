@@ -150,6 +150,8 @@ interface HybridCanvasProps {
   onAcpLayoutChange?: (item: CanvasLayoutItem, options?: { persist?: boolean }) => void;
   onAcpBatchLayoutChange?: (items: CanvasLayoutItem[], options?: { persist?: boolean }) => void;
   onOpenAcpFocus?: (sessionId: string) => void;
+  onRenameAcpSession?: (sessionId: string, nextTitle: string) => void | Promise<void>;
+  onMarkAcpSessionRead?: (sessionId: string) => void;
   onOpenArtifactFocus?: (widgetId: string) => void;
   onRequestGraphFork?: (payload: GraphForkRequestPayload) => void;
   artifactLiveBusyWidgetId?: string | null;
@@ -249,6 +251,8 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
   onAcpLayoutChange,
   onAcpBatchLayoutChange,
   onOpenAcpFocus,
+  onRenameAcpSession,
+  onMarkAcpSessionRead,
   onOpenArtifactFocus,
   onRequestGraphFork,
   artifactLiveBusyWidgetId = null,
@@ -821,6 +825,8 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
         edgePromotedFromPinned={isEdgeAdapted && originallyPinnedIds.has(sid)}
         pinnedViewportBounds={pinnedViewportBounds}
         onOpenFocus={onOpenAcpFocus ?? NOOP_ACP_SESSION_ID}
+        onRenameTitle={onRenameAcpSession}
+        onMarkRead={onMarkAcpSessionRead}
         onDelete={onDeleteAcpSession ?? NOOP_ACP_SESSION_ID}
         onSendPrompt={onSendAcpPrompt ?? NOOP_ACP_SEND_PROMPT}
         onCancelTurn={onCancelAcpTurn ?? NOOP_ACP_SESSION_ID}

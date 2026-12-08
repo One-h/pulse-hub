@@ -15,6 +15,7 @@ export {
   normalizeCwdForHistory,
   recordRecentCwdList,
   removeRecentCwdList,
+  sanitizeAcpTitleInput,
   splitCompactCwdDisplay,
   summarizeAcpPreviewText,
 } from './metadata';
@@ -28,6 +29,7 @@ export {
 export {
   getPendingPermissions,
   inferPreviewTurnFinishedStatus,
+  markAcpSessionRead,
   reduceAcpEvent,
 } from './reducer';
 export { groupTimelineItems } from './grouping';

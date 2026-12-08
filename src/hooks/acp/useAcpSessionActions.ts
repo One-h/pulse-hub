@@ -22,6 +22,7 @@ import {
   normalizeAcpEngineId,
   recordRecentCwdList,
   removeRecentCwdList,
+  sanitizeAcpTitleInput,
   type AcpSessionRuntimeState,
 } from '../../canvas-runtime/acpSessionTimeline';
 import type { DetectedAcpAgent } from '../../theme/agentConfig';
@@ -131,6 +132,8 @@ export interface UseAcpSessionActionsParams {
   onEmitPulseEventsRef: React.MutableRefObject<((events: readonly BusEvent[]) => void) | undefined>;
   cancelledPreviewRef: React.MutableRefObject<Set<string>>;
   suppressAutoQueueRef: React.MutableRefObject<Set<string>>;
+  manuallyRenamedIdsRef?: React.MutableRefObject<Set<string>>;
+  autoTitledIdsRef?: React.MutableRefObject<Set<string>>;
   setSessions: React.Dispatch<React.SetStateAction<AcpSessionCardRecord[]>>;
   setDrawerSession: React.Dispatch<React.SetStateAction<AcpSessionCardRecord | null>>;
   setRecentCwds: React.Dispatch<React.SetStateAction<string[]>>;
@@ -155,6 +158,8 @@ export function useAcpSessionActions({
   onEmitPulseEventsRef,
   cancelledPreviewRef,
   suppressAutoQueueRef,
+  manuallyRenamedIdsRef,
+  autoTitledIdsRef,
   setSessions,
   setDrawerSession,
   setRecentCwds,
@@ -229,7 +234,9 @@ export function useAcpSessionActions({
       const engineId = normalizeAcpEngineId(input.engine);
       const effectiveEngine = engineId === 'custom' ? input.engine.trim() || 'claude' : engineId;
       const cwd = input.cwd.trim() || defaultCwd || '~/workspace/pulse-hub';
-      const title = input.title?.trim() || deriveDefaultAcpCardTitle(effectiveEngine, cwd);
+      const defaultTitle = deriveDefaultAcpCardTitle(effectiveEngine, cwd);
+      const explicitTitle = input.title ? sanitizeAcpTitleInput(input.title) : null;
+      const title = explicitTitle || defaultTitle;
       const matchedAgent = agentsRef.current.find(
         (a) => normalizeAcpEngineId(a.id) === normalizeAcpEngineId(effectiveEngine),
       );
@@ -292,6 +299,12 @@ export function useAcpSessionActions({
 
         const nextSessionsSnapshot = [...sessionsRef.current, created];
         sessionsRef.current = nextSessionsSnapshot;
+        if (explicitTitle && explicitTitle !== defaultTitle) {
+          manuallyRenamedIdsRef?.current.add(created.sessionId);
+        } else {
+          manuallyRenamedIdsRef?.current.delete(created.sessionId);
+        }
+        autoTitledIdsRef?.current.delete(created.sessionId);
         setSessions((prev) => {
           const next = [...prev, created];
           sessionsRef.current = next;
@@ -332,10 +345,12 @@ export function useAcpSessionActions({
       acpRuntimeStore,
       activeCanvasIdRef,
       agentsRef,
+      autoTitledIdsRef,
       bundlesRef,
       defaultCwd,
       defaultPermissionModeRef,
       defaultAutoDeliverArtifactsRef,
+      manuallyRenamedIdsRef,
       onEmitPulseEventsRef,
       recordRecentCwd,
       runtimeRef,
@@ -358,7 +373,15 @@ export function useAcpSessionActions({
           : normalizeAcpEngineId(nextEngineRaw)
         : existing?.engine ?? 'claude';
       const nextCwd = patch.cwd?.trim() || existing?.cwd || defaultCwd || '~/workspace/pulse-hub';
-      const nextTitle = patch.title?.trim() || deriveDefaultAcpCardTitle(normalizedEngine, nextCwd);
+      const envChanged =
+        existing !== null &&
+        (normalizedEngine !== existing.engine || nextCwd !== existing.cwd);
+      const explicitTitle = patch.title ? sanitizeAcpTitleInput(patch.title) : null;
+      const nextTitle =
+        explicitTitle ||
+        (!envChanged && existing?.title?.trim()
+          ? existing.title.trim()
+          : deriveDefaultAcpCardTitle(normalizedEngine, nextCwd));
 
       let updated: AcpSessionCardRecord | null = null;
       if (isAcpTauriRuntime()) {
@@ -369,7 +392,7 @@ export function useAcpSessionActions({
           updated = await invoke<AcpSessionCardRecord>('acp_update_session_config', {
             args: {
               sessionId,
-              title: patch.title ?? null,
+              title: explicitTitle ?? null,
               engine: patch.engine ? normalizedEngine : null,
               cwd: patch.cwd ? nextCwd : null,
               command: patch.engine ? matchedAgent?.command ?? null : null,
@@ -394,6 +417,13 @@ export function useAcpSessionActions({
 
       if (!updated) return null;
       const finalRecord = updated;
+      if (explicitTitle) {
+        manuallyRenamedIdsRef?.current.add(sessionId);
+        autoTitledIdsRef?.current.delete(sessionId);
+      } else if (envChanged) {
+        manuallyRenamedIdsRef?.current.delete(sessionId);
+        autoTitledIdsRef?.current.delete(sessionId);
+      }
       if (finalRecord.cwd) {
         recordRecentCwd(finalRecord.cwd);
       }
@@ -415,11 +445,12 @@ export function useAcpSessionActions({
         });
       }
       const curRuntime = runtimeRef.current[sessionId];
-      if (curRuntime) {
+      if (curRuntime && envChanged) {
         const nextState = {
           ...curRuntime,
           status: finalRecord.status,
           lastError: finalRecord.lastError ?? null,
+          hasUnreadReply: false,
         };
         runtimeRef.current = { ...runtimeRef.current, [sessionId]: nextState };
         acpRuntimeStore.set(sessionId, nextState);
@@ -429,9 +460,11 @@ export function useAcpSessionActions({
     [
       acpRuntimeStore,
       agentsRef,
+      autoTitledIdsRef,
       defaultCwd,
       drawerSessionRef,
       findSessionRecord,
+      manuallyRenamedIdsRef,
       recordRecentCwd,
       runtimeRef,
       setDrawerSession,

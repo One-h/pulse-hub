@@ -63,9 +63,15 @@ export interface AcpLocaleMessages {
       waitingConfirm: string;
       waitingReply: string;
       done: string;
+      doneUnread: string;
       error: string;
       idle: string;
     };
+    renameTitleBtn: string;
+    renameTitleAria: string;
+    renameTitleInputAria: string;
+    renameTitlePlaceholder: string;
+    renameTitleSaveHint: string;
     focusBtn: string;
     focusTitle: string;
     focusAria: string;

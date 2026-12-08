@@ -126,7 +126,7 @@ describe('L1: ACP Multi-Session Timeline, Collapsing, Queueing & Layout', () => 
     expect(deriveDefaultAcpCardTitle('codex', '/tmp/service-a')).toBe('Codex · service-a');
 
     expect(getAcpStatusMeta('waiting', true, 'zh-CN')).toMatchObject({
-      label: '待确认',
+      label: '待审批',
       isAttention: true,
     });
     expect(getAcpStatusMeta('waiting', false, 'zh-CN')).toMatchObject({

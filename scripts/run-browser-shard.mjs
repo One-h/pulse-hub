@@ -62,6 +62,7 @@ export const BROWSER_TEST_WEIGHTS_MS = Object.freeze({
   'tests/browser/artifact-living-graph.test.ts': 4155,
   'tests/browser/updater-fallback.test.ts': 3581,
   'tests/browser/acp-batch-memo-sync.test.ts': 3284,
+  'tests/browser/acp-status-visuals-and-title.test.ts': 6800,
   'tests/browser/acp-timeline-history-pagination.test.ts': 3090,
   'tests/browser/html-sandbox.test.ts': 253,
 });

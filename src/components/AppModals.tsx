@@ -187,6 +187,9 @@ export const AppModals: React.FC = React.memo(function AppModals() {
         parentInfo={focusAcpParentInfo}
         childCount={focusAcpChildCount}
         onFocusParentSession={(info) => void onFocusParentAcpSession(info)}
+        onRenameTitle={(sid, nextTitle) =>
+          void acpSessions.updateSessionConfig(sid, { title: nextTitle })
+        }
         onClose={() => acpSessions.setFocusSessionId(null)}
         onSendPrompt={(sid, text, attachments) =>
           void acpSessions.sendPrompt(sid, text, attachments ? { attachments } : undefined)

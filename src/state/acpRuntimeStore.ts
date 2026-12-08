@@ -50,9 +50,12 @@ export class AcpRuntimeStore {
   }
 
   set(sessionId: string, next: AcpSessionRuntimeState): boolean {
-    const prevStatus = this.store.get(sessionId)?.status;
+    const prev = this.store.get(sessionId);
     const changed = this.store.set(sessionId, next);
-    if (changed && prevStatus !== next.status) {
+    if (
+      changed &&
+      (prev?.status !== next.status || Boolean(prev?.hasUnreadReply) !== Boolean(next.hasUnreadReply))
+    ) {
       this.bumpStatusVersion();
     }
     return changed;
@@ -64,8 +67,11 @@ export class AcpRuntimeStore {
       : Array.from(entries);
     let statusChanged = false;
     for (const [sid, next] of entryList) {
-      const prevStatus = this.store.get(sid)?.status;
-      if (prevStatus !== next.status) {
+      const prev = this.store.get(sid);
+      if (
+        prev?.status !== next.status ||
+        Boolean(prev?.hasUnreadReply) !== Boolean(next.hasUnreadReply)
+      ) {
         statusChanged = true;
       }
     }
@@ -98,7 +104,9 @@ export class AcpRuntimeStore {
     const changedKeys = this.store.replaceAll(next);
     if (changedKeys.length > 0) {
       const statusChanged = changedKeys.some(
-        (key) => prevSnapshot[key]?.status !== next[key]?.status,
+        (key) =>
+          prevSnapshot[key]?.status !== next[key]?.status ||
+          Boolean(prevSnapshot[key]?.hasUnreadReply) !== Boolean(next[key]?.hasUnreadReply),
       );
       if (statusChanged) {
         this.bumpStatusVersion();
