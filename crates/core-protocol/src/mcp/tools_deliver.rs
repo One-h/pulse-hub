@@ -16,6 +16,75 @@ use widget_pkg::{
 };
 
 pub(super) const ARTIFACT_WIDGET_ID_PREFIX: &str = "com.pulsehub.artifact.";
+
+/// Canonical list of all 15 Rich Block types supported by SchemaCard (`src/components/schemaBlocks.ts`).
+pub(super) const RICH_BLOCK_TYPES: &[&str] = &[
+    "kpi",
+    "progress",
+    "sparkline",
+    "bar_chart",
+    "status_grid",
+    "table",
+    "checklist",
+    "timeline",
+    "log",
+    "media_compare",
+    "image",
+    "markdown",
+    "row",
+    "grid",
+    "tabs",
+];
+
+fn rich_blocks_hint() -> &'static str {
+    "Data: kpi(label,value,unit?,delta?,hint?,tone?), progress(label,value,max?,detail?), sparkline(values,variant?,valueLabel?), bar_chart(items:[{label,value,compareValue?,valueLabel?,tone?}],unit?,orientation?,showDelta?); \
+     Status: status_grid(items:[{label,status?,detail?}],columns?), table(columns,rows,compact?), checklist(items:[{label,checked,meta?,tone?}]), timeline(items:[{title,status?:done|active|pending|warning|error,time?,detail?,badge?}],compact?), log(entries); \
+     Media: media_compare(mode?:slider|gallery,before/after:{src,label?},items:[{src,caption?,tag?}],columns?:2|3), image(src,alt?,caption?), markdown(content); \
+     Layout: row(children,gap?), grid(columns?,children,gap?), tabs(tabs:[{id,label,badge?,blocks}],defaultTab?)"
+}
+
+fn deliver_content_object_schema() -> Value {
+    let mut schema = graph_content_object_schema();
+    if let Some(obj) = schema.as_object_mut() {
+        obj.insert(
+            "description".into(),
+            json!(
+                "Structured object payload when kind is 'rich', 'pr', or 'graph'. \
+                 For kind='rich', pass { blocks, subtitle?, badge?, badgeTone?, footer? }; \
+                 for kind='pr', pass { url, number?, title?, status?, branch?, base?, ci?, summary?, filesChanged?, additions?, deletions?, checklist? }; \
+                 for kind='graph', pass {} or initial { groups?, nodes?, edges?, milestones?, ops? }."
+            ),
+        );
+        if let Some(props) = obj.get_mut("properties").and_then(Value::as_object_mut) {
+            props.insert(
+                "blocks".into(),
+                json!({
+                    "type": "array",
+                    "minItems": 1,
+                    "description": format!(
+                        "Ordered SchemaCard Rich Blocks (kind='rich'). Allowed block types: {}.",
+                        RICH_BLOCK_TYPES.join(", ")
+                    ),
+                    "items": {
+                        "type": "object",
+                        "required": ["type"],
+                        "properties": {
+                            "type": {
+                                "type": "string",
+                                "enum": RICH_BLOCK_TYPES,
+                                "description": format!(
+                                    "Rich Block discriminator. Allowed values: {}.",
+                                    RICH_BLOCK_TYPES.join(", ")
+                                )
+                            }
+                        }
+                    }
+                }),
+            );
+        }
+    }
+    schema
+}
 const ARTIFACT_SOURCE_BAR_CHROME_HEIGHT: f64 = 26.0;
 const MIN_ARTIFACT_WIDTH: u32 = 240;
 const MAX_ARTIFACT_WIDTH: u32 = 1600;
@@ -456,7 +525,7 @@ impl McpServer {
                     "kind": {
                         "type": "string",
                         "enum": ["markdown", "html", "pr", "rich", "graph"],
-                        "description": "Artifact payload type: markdown string, single-file html-sandbox string, structured pr object, SchemaCard rich body, or Living Graph object (empty {} or initial { groups?, nodes?, edges?, milestones?, ops? })"
+                        "description": "Artifact payload type: 'rich' (SchemaCard with 15 native UI blocks), 'html' (self-contained interactive html-sandbox string), 'graph' (Living Graph causal/topology object), 'pr' (structured PR card object), or 'markdown' (markdown document string)"
                     },
                     "title": {
                         "type": "string",
@@ -464,7 +533,13 @@ impl McpServer {
                     },
                     "content": {
                         "description": format!(
-                            "Payload matching kind: string for markdown/html; {{ url, number?, title?, status?, branch?, base?, ci?, summary?, filesChanged?, additions?, deletions?, checklist? }} for pr; {{ blocks, subtitle?, badge?, badgeTone?, footer? }} for rich; {{}} or {{ groups?, nodes?, edges?, milestones?, ops? }} for graph (graph enums — {})",
+                            "Payload matching kind: \
+                             'rich' -> {{ blocks, subtitle?, badge?, badgeTone?, footer? }} (15 blocks — {}); \
+                             'html' -> self-contained single-file HTML string (interactive charts/prototypes in html-sandbox); \
+                             'pr' -> {{ url, number?, title?, status?, branch?, base?, ci?, summary?, filesChanged?, additions?, deletions?, checklist? }}; \
+                             'graph' -> {{}} or {{ groups?, nodes?, edges?, milestones?, ops? }} (graph enums — {}); \
+                             'markdown' -> non-empty markdown string",
+                            rich_blocks_hint(),
                             graph_enum_hint()
                         ),
                         "oneOf": [
@@ -472,7 +547,7 @@ impl McpServer {
                                 "type": "string",
                                 "description": "Non-empty markdown or single-file HTML string when kind is 'markdown' or 'html'."
                             },
-                            graph_content_object_schema()
+                            deliver_content_object_schema()
                         ]
                     },
                     "sourceSessionId": {

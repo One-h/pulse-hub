@@ -118,10 +118,15 @@ fn builds_and_strips_auto_deliver_context_prompts_cleanly() {
         build_acp_context_prompt_with_options("dev-flow", Some("dev-flow"), "acp-on", true);
     assert!(on_ctx.starts_with("[Pulse Hub Context]"));
     assert!(on_ctx.contains("Auto-Deliver Canvas Artifacts: ENABLED"));
-    assert!(on_ctx.contains("Anti-noise boundary"));
-    assert!(on_ctx.contains("canvas_deliver(kind: \"graph\", sourceSessionId: \"acp-on\""));
+    assert!(on_ctx.contains("sourceSessionId: \"acp-on\""));
+    assert!(on_ctx.contains("canvas_deliver"));
     assert!(on_ctx.contains("canvas_graph_patch"));
-    assert!(on_ctx.contains("canvas_deliver(kind: \"pr\" | \"markdown\" | \"html\" | \"rich\""));
+    assert!(on_ctx.contains("kind: \"rich\""));
+    assert!(on_ctx.contains("kind: \"graph\""));
+    assert!(on_ctx.contains("kind: \"html\""));
+    assert!(on_ctx.contains("kind: \"pr\""));
+    assert!(on_ctx.contains("kind: \"markdown\""));
+    assert!(on_ctx.contains("reply directly in text"));
 
     let initial_on = build_acp_initial_wire_prompt_with_options(
         "dev-flow",
@@ -318,13 +323,13 @@ async fn injects_auto_deliver_guidance_on_initial_turn_and_hot_toggles_mid_sessi
     // Turn 2: plain user text
     assert_eq!(captured[1], "Another simple question");
 
-    // Turn 3: mid-session ON injection with Living Graph + canvas_deliver + anti-noise boundary
+    // Turn 3: mid-session ON injection with positive scenario routing + Living Graph + canvas_deliver
     assert!(captured[2].starts_with("[Pulse Hub Context]"));
     assert!(captured[2].contains("Auto-Deliver Canvas Artifacts: ENABLED"));
     assert!(captured[2].contains("sourceSessionId: \"acp-hot-toggle\""));
     assert!(captured[2].contains("canvas_graph_patch"));
     assert!(captured[2].contains("canvas_deliver"));
-    assert!(captured[2].contains("Anti-noise boundary"));
+    assert!(captured[2].contains("reply directly in text"));
     assert_eq!(
         strip_injected_acp_prompt_context(&captured[2]),
         "Investigate complex memory leak"
