@@ -157,4 +157,20 @@ export interface CanvasLocaleMessages {
     presets: Record<'cmd-shift-p' | 'alt-space' | 'cmd-shift-space', string>;
   };
   themes: Record<'obsidian' | 'paper' | 'slate' | 'amber', { label: string; description: string }>;
+  minimap: {
+    regionAria: string;
+    title: string;
+    mapAria: string;
+    collapseAria: string;
+    collapseTitle: string;
+    expandAria: string;
+    expandTitle: string;
+    expandWithOffscreenAria: (attentionCount: number, runningCount: number) => string;
+    offscreenAttentionLabel: (count: number) => string;
+    offscreenRunningLabel: (count: number) => string;
+    offscreenBothLabel: (attentionCount: number, runningCount: number) => string;
+    offscreenJumpTitle: (cardTitle: string, index: number, total: number) => string;
+    offscreenJumpAria: (summaryLabel: string, cardTitle: string) => string;
+    emptyHint: string;
+  };
 }

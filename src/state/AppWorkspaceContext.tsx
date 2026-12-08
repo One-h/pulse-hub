@@ -9,6 +9,7 @@ import { useAppKeyboardShortcuts } from '../hooks/useAppKeyboardShortcuts';
 import { useAppUpdater } from '../hooks/useAppUpdater';
 import { useArtifactGraphFork } from '../hooks/useArtifactGraphFork';
 import { useBusEvents } from '../hooks/useBusEvents';
+import { useCanvasMinimap } from '../hooks/useCanvasMinimap';
 import { useCanvasState } from '../hooks/useCanvasState';
 import { useOffscreenArtifactLocate } from '../hooks/canvas/useOffscreenArtifactLocate';
 import { useViewportVisibilityGuard } from '../hooks/canvas/useViewportVisibilityGuard';
@@ -58,6 +59,8 @@ export interface AppWorkspaceValue {
   graphFork: ReturnType<typeof useArtifactGraphFork>;
   confirmDialog: ReturnType<typeof useConfirmDialog>;
   commandPalette: ReturnType<typeof useCommandPalette>;
+  minimap: ReturnType<typeof useCanvasMinimap>;
+  locateWidget: ReturnType<typeof useOffscreenArtifactLocate>['locateArtifact'];
   overlays: AppShellOverlaysState;
   activeCanvasDisplayName: string;
   handleChangeLocalePreference: (locale: LocalePreference) => void;
@@ -343,6 +346,8 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
     hitl.setHitlTrayOpen(true);
   }, [hitl.setHitlTrayOpen]);
 
+  const minimap = useCanvasMinimap();
+
   const commandPalette = useCommandPalette({
     canvases: canvas.canvases,
     activeCanvasId: desktop.activeCanvasId,
@@ -352,6 +357,7 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
     sessions: acpSessions.sessions,
     activeThemeId: desktop.themeId,
     acpDrawerOpen: agent.acpOpen,
+    minimapVisible: minimap.visible,
     defaultEngine: agent.agentPref.selectedId,
     defaultAcpCwd: acpSessions.defaultCwd,
     defaultAcpPermissionMode: desktop.desktopSettings.defaultAcpPermissionMode,
@@ -372,6 +378,7 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
     onCreateAcpSessionCard: acpSessions.createSessionCard,
     onRestoreAcpSession: acpSessions.restoreSessionCard,
     onToggleAcpDrawer: agent.toggleAcpDrawer,
+    onToggleMinimap: minimap.toggleMinimapVisible,
     onOpenSettingsAt: openSettingsAt,
     onSelectTheme: desktop.setThemeId,
     onOpenNotificationCenter: notifications.openNotificationCenter,
@@ -449,6 +456,8 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
       graphFork,
       confirmDialog,
       commandPalette,
+      minimap,
+      locateWidget: artifactLocate.locateArtifact,
       overlays,
       activeCanvasDisplayName,
       handleChangeLocalePreference,
@@ -458,6 +467,7 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
       acpSessions,
       activeCanvasDisplayName,
       agent,
+      artifactLocate.locateArtifact,
       bus,
       canvas,
       cardAi,
@@ -468,6 +478,7 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
       graphFork,
       handleChangeLocalePreference,
       hitl,
+      minimap,
       notifications,
       overlays,
       updater,

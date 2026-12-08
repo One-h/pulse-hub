@@ -79,6 +79,9 @@ export const enUSCommandPalette: CommandPaletteLocaleMessages = {
       openNotificationsDesc: 'View recent alerts and automated routing history',
       openInboxTitle: 'Open Pending Inbox',
       openInboxDesc: 'Review interactive confirmation and progress cards from AI assistants',
+      showMinimapTitle: 'Show Canvas Minimap',
+      hideMinimapTitle: 'Hide Canvas Minimap',
+      toggleMinimapDesc: 'Show or hide the bottom-right canvas overview map',
     },
   },
 };

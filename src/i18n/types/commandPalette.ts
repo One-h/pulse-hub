@@ -68,6 +68,9 @@ export interface CommandPaletteLocaleMessages {
       openNotificationsDesc: string;
       openInboxTitle: string;
       openInboxDesc: string;
+      showMinimapTitle: string;
+      hideMinimapTitle: string;
+      toggleMinimapDesc: string;
     };
   };
 }
