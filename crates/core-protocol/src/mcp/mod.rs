@@ -3,6 +3,7 @@ mod tools_canvas;
 mod tools_deliver;
 mod tools_graph;
 mod tools_hitl;
+mod tools_rich_patch;
 mod tools_rule;
 mod tools_widget;
 
@@ -10,6 +11,7 @@ pub use tools_deliver::build_canvas_deliver_reply_hint;
 pub use tools_graph::{
     fork_artifact_graph, resolve_graph_artifact_widget, ArtifactGraphForkParams,
 };
+pub use tools_rich_patch::{build_canvas_rich_patch_reply_hint, resolve_rich_artifact_widget};
 
 use crate::acp::{AcpError, AcpSessionPool};
 use async_trait::async_trait;
@@ -258,6 +260,7 @@ impl McpServer {
         defs.push(Self::ui_present_tool_definition());
         defs.push(Self::canvas_context_tool_definition());
         defs.push(Self::canvas_deliver_tool_definition());
+        defs.push(Self::canvas_rich_patch_tool_definition());
         defs.push(Self::canvas_graph_patch_tool_definition());
         defs.push(Self::canvas_graph_read_tool_definition());
         defs.push(Self::acp_list_tool_definition());
@@ -372,6 +375,7 @@ impl McpServer {
             "ui_present" => self.tool_ui_present(args),
             "canvas_context" => self.tool_canvas_context(args).await,
             "canvas_deliver" => self.tool_canvas_deliver(args),
+            "canvas_rich_patch" => self.tool_canvas_rich_patch(args),
             "canvas_graph_patch" => self.tool_canvas_graph_patch(args),
             "canvas_graph_read" => self.tool_canvas_graph_read(args),
             "acp_list" => self.tool_acp_list(args).await,

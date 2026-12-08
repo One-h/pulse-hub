@@ -414,6 +414,20 @@ function renderBlockNodes(
   });
 }
 
+export interface SafeInlineTextProps {
+  text: string;
+  variant?: SafeMarkdownVariant;
+}
+
+export const SafeInlineText: React.FC<SafeInlineTextProps> = React.memo(
+  function SafeInlineText({ text, variant = 'schema' }) {
+    const { t } = useI18n();
+    const cls = variant === 'schema' ? SCHEMA_CLASSES : ACP_CLASSES;
+    const inlineNodes = useMemo(() => tokenizeMarkdownInline(text), [text]);
+    return <>{renderInlineNodes(inlineNodes, 'inl', variant, cls, t.markdown)}</>;
+  },
+);
+
 export const SafeMarkdownView: React.FC<SafeMarkdownViewProps> = React.memo(
   function SafeMarkdownView({ content, variant = 'acp', className, breaks }) {
     const { t } = useI18n();

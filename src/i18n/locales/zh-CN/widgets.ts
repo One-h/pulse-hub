@@ -179,6 +179,8 @@ export const zhCNWidgets: WidgetsLocaleMessages = {
       warning: '需关注',
       error: '异常',
     },
+    flowEmpty: '暂无流程节点',
+    flowSwitchTabHint: (tabLabel) => `点击切换至「${tabLabel}」`,
   },
   artifactCard: {
     kindLabels: {

@@ -37,7 +37,8 @@ pub use layout::{
     RenderedLayoutEntry,
 };
 pub use mcp::{
-    build_canvas_deliver_reply_hint, build_mcp_router, fork_artifact_graph,
-    resolve_graph_artifact_widget, ArtifactGraphForkParams, ContextEvaluator, JsonRpcRequest,
-    JsonRpcResponse, McpError, McpServer, SandboxVerifier,
+    build_canvas_deliver_reply_hint, build_canvas_rich_patch_reply_hint, build_mcp_router,
+    fork_artifact_graph, resolve_graph_artifact_widget, resolve_rich_artifact_widget,
+    ArtifactGraphForkParams, ContextEvaluator, JsonRpcRequest, JsonRpcResponse, McpError,
+    McpServer, SandboxVerifier,
 };

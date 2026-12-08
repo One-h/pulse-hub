@@ -150,17 +150,17 @@ export const zhCNSettings: SettingsLocaleMessages = {
     autoResumeDevTip:
       '对应 DesktopSettings.autoResumeAcpSessionsOnRestart（默认 true）；仅恢复可见未归档且重启前为 Running 的画布 ACP 卡片（排除 Waiting 与 acp-drawer），并受 auto_resume_attempts=1 防重入保护。',
     autoResumeAria: '应用重启后自动恢复运行中的 AI 会话',
-    autoDeliverTitle: '复杂任务自动产出过程图谱与交付卡片',
-    autoDeliverTitleDev: '复杂任务自动产出过程图谱与交付卡片（autoDeliverCanvasArtifacts）',
+    autoDeliverTitle: '复杂任务自动交付画布产物',
+    autoDeliverTitleDev: '复杂任务自动交付画布产物（autoDeliverCanvasArtifacts）',
     autoDeliverOnPill: '已开启',
     autoDeliverOffPill: '已关闭',
     autoDeliverDesc:
-      '仅在复杂任务中自动在画布生成过程图谱与交付卡片，不影响简单问答；单个对话可独立覆盖。',
+      '仅在复杂任务中自动在画布产出简报、PR、图表或图谱等产物卡片，不影响简单问答；单个对话可独立覆盖。',
     autoDeliverTip:
-      '新建对话将默认继承此设置。遇到多步骤研发、排障或调研任务时自动沉淀过程图谱与交付卡片；普通问答与单行修改仍直接文字回复。',
+      '新建对话将默认继承此设置。遇到多步骤研发、排障或调研任务时自动沉淀画布产物卡片；普通问答与单行修改仍直接文字回复。',
     autoDeliverDevTip:
-      '对应 DesktopSettings.autoDeliverCanvasArtifacts（默认 false）；新建会话与 MCP acp_spawn 缺省自动继承，开启后通过 [Pulse Hub Context] 注入 Living Graph（canvas_graph_patch）与 canvas_deliver 规范，并在时间轴自动剥离。',
-    autoDeliverAria: '复杂任务自动产出过程图谱与交付卡片',
+      '对应 DesktopSettings.autoDeliverCanvasArtifacts（默认 false）；新建会话与 MCP acp_spawn 缺省自动继承，开启后通过 [Pulse Hub Context] 注入 canvas_deliver、canvas_rich_patch 与 canvas_graph_patch 规范，并在时间轴自动剥离。',
+    autoDeliverAria: '复杂任务自动交付画布产物',
     defaultPermissionTitle: '新会话默认权限',
     defaultPermissionTitleDev: '新会话默认权限（defaultAcpPermissionMode）',
     defaultPermissionDesc: '新建或唤起对话时默认使用，也可在启动前单独调整。',
