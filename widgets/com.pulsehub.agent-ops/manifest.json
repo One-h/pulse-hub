@@ -1,0 +1,87 @@
+{
+  "schemaVersion": "1.0",
+  "id": "com.pulsehub.agent-ops",
+  "name": "Agent Ops Review",
+  "version": "0.1.0",
+  "author": "pulse-hub",
+  "renderer": "schema",
+  "defaultSize": { "w": 460, "h": 580 },
+  "topics": ["hub.analytics.summary"],
+  "sources": [
+    {
+      "id": "hub-analytics-rollup",
+      "type": "hub_analytics",
+      "intervalSec": 30,
+      "topic": "hub.analytics.summary",
+      "windowDays": "{{config:windowRange}}",
+      "canvasId": "{{config:canvasId}}"
+    }
+  ],
+  "permissions": {
+    "network": [],
+    "commands": []
+  },
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "windowRange": {
+        "type": "string",
+        "title": "统计时间范围",
+        "enum": ["24h", "7d", "30d"],
+        "default": "7d"
+      },
+      "canvasId": {
+        "type": "string",
+        "title": "画布范围",
+        "description": "留空统计全部画布，填写后仅统计指定画布",
+        "placeholder": "全部画布",
+        "default": ""
+      },
+      "overrideBg": { "type": "string", "format": "color" },
+      "overrideAccent": { "type": "string", "format": "color" },
+      "overrideBorder": { "type": "string", "format": "color" },
+      "overrideText": { "type": "string", "format": "color" }
+    }
+  },
+  "actions": [],
+  "i18n": {
+    "zh-CN": {
+      "name": "Agent 效能复盘",
+      "description": "复盘 AI 会话轮次、产物交付与自动路由健康度。",
+      "configSchema": {
+        "windowRange": {
+          "label": "统计时间范围",
+          "description": "切换复盘窗口：24 小时、7 天或 30 天"
+        },
+        "canvasId": {
+          "label": "画布范围",
+          "description": "留空统计全部画布，填写后仅看指定画布",
+          "placeholder": "全部画布"
+        },
+        "overrideBg": { "label": "背景色覆盖" },
+        "overrideAccent": { "label": "强调色覆盖" },
+        "overrideBorder": { "label": "边框色覆盖" },
+        "overrideText": { "label": "文字色覆盖" }
+      }
+    },
+    "en-US": {
+      "name": "Agent Ops Review",
+      "description": "Review AI turns, delivered outputs, and route health.",
+      "configSchema": {
+        "windowRange": {
+          "label": "Time Range",
+          "description": "Switch review window between 24h, 7d, or 30d"
+        },
+        "canvasId": {
+          "label": "Canvas Scope",
+          "description": "Leave empty for all canvases, or enter a canvas ID",
+          "placeholder": "All canvases"
+        },
+        "overrideBg": { "label": "Background Color Override" },
+        "overrideAccent": { "label": "Accent Color Override" },
+        "overrideBorder": { "label": "Border Color Override" },
+        "overrideText": { "label": "Text Color Override" }
+      }
+    }
+  }
+}

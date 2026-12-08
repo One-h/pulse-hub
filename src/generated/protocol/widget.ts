@@ -65,6 +65,8 @@ export interface WidgetSize {
 
 export type IntervalSpec = number | string;
 
+export type WindowSpec = number | string;
+
 export type HttpContentType = 'json' | 'form' | 'raw';
 
 export type ResolverStepKind = 'http' | 'local_command';
@@ -133,6 +135,9 @@ export interface DataSourceSpec {
   command?: string | null;
   args?: string[];
   timeoutSec?: number | null;
+  windowHours?: WindowSpec | null;
+  windowDays?: WindowSpec | null;
+  canvasId?: string | null;
   priority?: string | null;
 }
 

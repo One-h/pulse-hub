@@ -469,6 +469,7 @@ mod tests {
             "com.pulsehub.service-metrics",
             "com.pulsehub.git-status",
             "com.pulsehub.agent-radar",
+            "com.pulsehub.agent-ops",
             "com.pulsehub.quick-scratchpad",
             "com.pulsehub.mini-kanban",
             "com.pulsehub.dev-ports",
@@ -495,6 +496,7 @@ mod tests {
         assert!(source_types.contains("local_command"));
         assert!(source_types.contains("http_poll"));
         assert!(source_types.contains("agent_monitor"));
+        assert!(source_types.contains("hub_analytics"));
     }
 
     #[test]

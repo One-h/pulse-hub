@@ -15,11 +15,12 @@ pub use acp::*;
 pub use config::{
     collect_source_config_keys, contains_control_chars, is_color_config_field, is_safe_css_color,
     is_secret_config_field, is_valid_config_key, is_valid_secret_key, missing_required_config_keys,
-    parse_template_tokens, resolve_command_args, resolve_command_args_with_vars,
-    resolve_effective_config, resolve_source_interval_sec, resolve_source_url,
+    parse_hub_analytics_window_value, parse_template_tokens, resolve_command_args,
+    resolve_command_args_with_vars, resolve_effective_config, resolve_hub_analytics_canvas_id,
+    resolve_hub_analytics_window_hours, resolve_source_interval_sec, resolve_source_url,
     resolve_source_url_with_vars, validate_config_schema_definition, validate_config_values,
     validate_single_config_template, validate_source_interval_spec,
-    validate_url_template_against_permissions, IntervalSpec, TemplateToken,
+    validate_url_template_against_permissions, IntervalSpec, TemplateToken, WindowSpec,
 };
 pub use desktop::{
     detect_system_locale, normalize_app_version, normalize_hotkey_spec, parse_locale_hint,
@@ -62,8 +63,11 @@ pub use resolvers::*;
 pub use sources::{
     extract_host_authority, is_cloud_metadata_host, is_forbidden_shell, validate_local_command,
     validate_url_against_permissions, DataSourceSpec, CLOUD_METADATA_HOST,
-    DEFAULT_AGENT_STALE_TTL_SEC, DEFAULT_LOCAL_COMMAND_TIMEOUT_SEC, MAX_LOCAL_COMMAND_TIMEOUT_SEC,
-    MIN_AGENT_MONITOR_INTERVAL_MS, SUPPORTED_AGENT_MONITOR_ENGINES,
+    DEFAULT_AGENT_STALE_TTL_SEC, DEFAULT_HUB_ANALYTICS_INTERVAL_SEC,
+    DEFAULT_HUB_ANALYTICS_WINDOW_HOURS, DEFAULT_LOCAL_COMMAND_TIMEOUT_SEC,
+    HUB_ANALYTICS_DEFAULT_TOPIC, MAX_HUB_ANALYTICS_WINDOW_DAYS, MAX_HUB_ANALYTICS_WINDOW_HOURS,
+    MAX_LOCAL_COMMAND_TIMEOUT_SEC, MIN_AGENT_MONITOR_INTERVAL_MS, MIN_HUB_ANALYTICS_INTERVAL_SEC,
+    MIN_HUB_ANALYTICS_WINDOW_HOURS, SUPPORTED_AGENT_MONITOR_ENGINES,
 };
 
 pub(crate) fn default_true() -> bool {

@@ -234,6 +234,7 @@ for (const iface of requiredInterfaces) {
 
 const requiredTypes = [
   'RendererKind',
+  'WindowSpec',
   'HttpContentType',
   'ResolverStepKind',
   'ResolverExtractSource',

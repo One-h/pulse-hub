@@ -4,15 +4,18 @@ use crate::agent_monitor::{
     ProbeRoots,
 };
 use crate::error::BusError;
+use crate::hub_analytics::{HubAnalyticsQuery, HubAnalyticsSummary};
 use serde_json::{json, Map, Value};
 use std::time::Duration;
 use sysinfo::System;
 use tokio::task::JoinHandle;
 use tracing::{debug, info, warn};
 use widget_pkg::{
-    is_secret_config_field, parse_template_tokens, resolve_source_interval_sec, resolve_source_url,
+    is_secret_config_field, parse_template_tokens, resolve_hub_analytics_canvas_id,
+    resolve_hub_analytics_window_hours, resolve_source_interval_sec, resolve_source_url,
     validate_url_template_against_permissions, ArtifactLiveStatus, DataSourceSpec, TemplateToken,
-    WidgetPackage, MIN_AGENT_MONITOR_INTERVAL_MS,
+    WidgetPackage, DEFAULT_HUB_ANALYTICS_INTERVAL_SEC, MIN_AGENT_MONITOR_INTERVAL_MS,
+    MIN_HUB_ANALYTICS_INTERVAL_SEC,
 };
 
 const HIDDEN_THROTTLE_MULTIPLIER: u32 = 4;
@@ -59,6 +62,15 @@ impl EventBus {
             let mut empty = AgentMonitorRegistry::default();
             collect_agent_snapshot(&mut empty, engines, stale_ttl_sec, &roots, &procs, now_ms)
         }
+    }
+
+    pub fn collect_hub_analytics_summary(
+        &self,
+        window_hours: u64,
+        canvas_id: Option<String>,
+    ) -> Result<HubAnalyticsSummary, BusError> {
+        let query = HubAnalyticsQuery::new(window_hours, canvas_id, Self::now_ms());
+        self.store.query_hub_analytics(&query)
     }
 
     pub(super) async fn sleep_for_poll(&self, base_interval: Duration, priority: Option<&str>) {
@@ -142,6 +154,7 @@ impl EventBus {
                     self.spawn_local_command_source(pkg, src, &effective_config, pause_when_hidden)?
                 }
                 "agent_monitor" => self.spawn_agent_monitor_source(pkg, src, &effective_config)?,
+                "hub_analytics" => self.spawn_hub_analytics_source(pkg, src, &effective_config)?,
                 _ => None,
             };
             if let Some(handle) = maybe_handle {
@@ -570,6 +583,105 @@ impl EventBus {
                     _ = bus.sleep_for_poll(base_interval, source.priority.as_deref()) => {},
                     _ = bus.agent_notify.notified() => {},
                 }
+            }
+        })?;
+        Ok(Some(handle))
+    }
+
+    fn spawn_hub_analytics_source(
+        &self,
+        pkg: &WidgetPackage,
+        src: &DataSourceSpec,
+        effective_config: &Map<String, Value>,
+    ) -> Result<Option<JoinHandle<()>>, BusError> {
+        let interval_secs = Self::resolve_source_interval(pkg, src, effective_config)
+            .unwrap_or(DEFAULT_HUB_ANALYTICS_INTERVAL_SEC)
+            .max(MIN_HUB_ANALYTICS_INTERVAL_SEC);
+        let window_hours = match resolve_hub_analytics_window_hours(
+            src,
+            &pkg.manifest.config_schema,
+            effective_config,
+        ) {
+            Ok(hours) => hours,
+            Err(err) => {
+                warn!(
+                    widget_id = %pkg.manifest.id,
+                    source_id = %src.id,
+                    error = %err,
+                    "skipping hub_analytics source due to invalid window configuration"
+                );
+                return Ok(None);
+            }
+        };
+        let canvas_id = match resolve_hub_analytics_canvas_id(
+            src,
+            &pkg.manifest.config_schema,
+            effective_config,
+        ) {
+            Ok(cid) => cid,
+            Err(err) => {
+                warn!(
+                    widget_id = %pkg.manifest.id,
+                    source_id = %src.id,
+                    error = %err,
+                    "skipping hub_analytics source due to invalid canvasId configuration"
+                );
+                return Ok(None);
+            }
+        };
+
+        let bus = self.clone();
+        let source = src.clone();
+        let widget_id = pkg.manifest.id.clone();
+
+        let handle = self.spawn_source(async move {
+            let base_interval = Duration::from_secs(interval_secs);
+            loop {
+                if !bus.is_window_hidden() || source.priority.as_deref() == Some("high") {
+                    let collector_bus = bus.clone();
+                    let target_canvas = canvas_id.clone();
+                    match tokio::task::spawn_blocking(move || {
+                        collector_bus.collect_hub_analytics_summary(window_hours, target_canvas)
+                    })
+                    .await
+                    {
+                        Ok(Ok(summary)) => {
+                            if let Ok(payload) = serde_json::to_value(&summary) {
+                                debug!(
+                                    widget_id = %widget_id,
+                                    source_id = %source.id,
+                                    topic = %source.topic,
+                                    window_hours,
+                                    "hub_analytics source published summary"
+                                );
+                                bus.publish(
+                                    source.topic.clone(),
+                                    payload,
+                                    format!("hub_analytics:{}:{}", widget_id, source.id),
+                                );
+                            }
+                        }
+                        Ok(Err(err)) => {
+                            warn!(
+                                widget_id = %widget_id,
+                                source_id = %source.id,
+                                error = %err,
+                                "hub_analytics aggregation query failed"
+                            );
+                        }
+                        Err(err) => {
+                            warn!(
+                                widget_id = %widget_id,
+                                source_id = %source.id,
+                                error = %err,
+                                "hub_analytics collector task panicked"
+                            );
+                        }
+                    }
+                }
+
+                bus.sleep_for_poll_with_pause(base_interval, source.priority.as_deref(), true)
+                    .await;
             }
         })?;
         Ok(Some(handle))
