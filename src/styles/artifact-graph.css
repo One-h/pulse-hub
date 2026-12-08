@@ -175,6 +175,11 @@
   transition: none;
 }
 
+.artifact-graph-viewport-layer.is-panning .artifact-graph-group,
+.artifact-graph-viewport-layer.is-panning .artifact-graph-node {
+  transition: none;
+}
+
 /* Minimal semi-transparent corner pills (visible when top toolbar is hidden) */
 .artifact-graph-floating-pill {
   position: absolute;
@@ -334,13 +339,36 @@
 }
 
 /* Semantic Group Zones */
+@keyframes artifact-graph-enter {
+  0% {
+    opacity: 0;
+    transform: translate3d(var(--graph-x, 0px), var(--graph-y, 0px), 0) scale(0.9);
+  }
+  100% {
+    opacity: var(--graph-enter-opacity, 1);
+    transform: translate3d(var(--graph-x, 0px), var(--graph-y, 0px), 0) scale(1);
+  }
+}
+
 .artifact-graph-group {
   position: absolute;
+  top: 0;
+  left: 0;
+  transform: translate3d(var(--graph-x, 0px), var(--graph-y, 0px), 0);
+  transform-origin: center center;
   border-radius: 14px;
   border: 1px dashed color-mix(in srgb, var(--ph-border) 88%, var(--ph-text-muted));
   background: color-mix(in srgb, var(--ph-surface-elevated) 52%, transparent);
   pointer-events: none;
-  transition: border-color 180ms ease;
+  transition:
+    transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 180ms ease;
+}
+
+.artifact-graph-group.is-motion-entering {
+  animation: artifact-graph-enter 260ms cubic-bezier(0.22, 1, 0.36, 1) 1 backwards;
 }
 
 .artifact-graph-group[data-group-tone='accent'],
@@ -427,6 +455,66 @@
   stroke-dasharray: 3 3;
 }
 
+@keyframes artifact-graph-edge-grow {
+  0% {
+    stroke-dashoffset: 1;
+    opacity: 0.35;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+@keyframes artifact-graph-edge-pulse-flow {
+  0% {
+    stroke-dashoffset: 0.22;
+    opacity: 0;
+  }
+  16% {
+    opacity: 0.98;
+  }
+  84% {
+    opacity: 0.92;
+  }
+  100% {
+    stroke-dashoffset: -1.04;
+    opacity: 0;
+  }
+}
+
+@keyframes artifact-graph-edge-pill-enter {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+.artifact-graph-edge-path.is-edge-growing {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  animation: artifact-graph-edge-grow 320ms cubic-bezier(0.22, 1, 0.36, 1) 1 backwards;
+}
+
+.artifact-graph-edge-pulse {
+  fill: none;
+  stroke: color-mix(in srgb, currentColor 76%, #ffffff);
+  stroke-width: 3.4;
+  stroke-linecap: round;
+  stroke-dasharray: 0.2 1.2;
+  stroke-dashoffset: -1.04;
+  opacity: 0;
+  pointer-events: none;
+  filter: drop-shadow(0 0 5px color-mix(in srgb, currentColor 72%, transparent));
+  animation: artifact-graph-edge-pulse-flow 480ms cubic-bezier(0.25, 0.85, 0.35, 1) 90ms 1 both;
+}
+
+.artifact-graph-edge-pill.is-edge-growing {
+  animation: artifact-graph-edge-pill-enter 200ms ease-out 130ms 1 backwards;
+}
+
 .artifact-graph-edge-path.is-step-changed,
 .artifact-graph-edge-path.is-causal-highlighted {
   stroke-width: 2.6;
@@ -469,10 +557,28 @@
   }
 }
 
+@keyframes artifact-graph-status-ripple-expand {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.98);
+  }
+  38% {
+    opacity: 0.65;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.08, 1.18);
+  }
+}
+
 .artifact-graph-node {
   position: absolute;
+  top: 0;
+  left: 0;
+  transform: translate3d(var(--graph-x, 0px), var(--graph-y, 0px), 0);
+  transform-origin: center center;
   box-sizing: border-box;
-  overflow: hidden;
+  overflow: visible;
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
@@ -488,11 +594,14 @@
     0 2px 8px rgba(0, 0, 0, 0.14),
     0 1px 2px rgba(0, 0, 0, 0.08);
   transition:
-    transform 130ms ease,
-    border-color 140ms ease,
-    box-shadow 140ms ease,
-    opacity 150ms ease,
-    filter 150ms ease;
+    transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 180ms ease,
+    background-color 200ms ease,
+    box-shadow 180ms ease,
+    opacity 160ms ease,
+    filter 160ms ease;
 }
 
 .artifact-graph-node::before {
@@ -502,12 +611,13 @@
   bottom: 0;
   left: 0;
   width: 3.5px;
+  border-radius: 9px 0 0 9px;
   background: var(--ph-accent);
   opacity: 0.9;
 }
 
 .artifact-graph-node:hover {
-  transform: translateY(-1px);
+  transform: translate3d(var(--graph-x, 0px), calc(var(--graph-y, 0px) - 1px), 0);
   border-color: color-mix(in srgb, var(--ph-accent) 62%, var(--ph-border));
   box-shadow:
     0 5px 14px rgba(0, 0, 0, 0.2),
@@ -544,8 +654,47 @@
   box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--ph-accent) 30%, transparent);
 }
 
+.artifact-graph-node.is-motion-entering {
+  animation: artifact-graph-enter 260ms cubic-bezier(0.22, 1, 0.36, 1) 1 backwards;
+}
+
 .artifact-graph-node.is-live-pulsing {
   animation: artifact-graph-node-pulse 640ms ease-out 1 both;
+}
+
+.artifact-graph-status-ripple {
+  --graph-ripple-color: var(--ph-accent);
+  position: absolute;
+  inset: -2px;
+  border-radius: 12px;
+  border: 2px solid var(--graph-ripple-color);
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--graph-ripple-color) 28%, transparent),
+    0 0 14px color-mix(in srgb, var(--graph-ripple-color) 36%, transparent);
+  pointer-events: none;
+  opacity: 0;
+  animation: artifact-graph-status-ripple-expand 520ms cubic-bezier(0.22, 1, 0.36, 1) 1 forwards;
+}
+
+.artifact-graph-status-ripple[data-status='exploring'] {
+  --graph-ripple-color: #38bdf8;
+}
+
+.artifact-graph-status-ripple[data-status='active'] {
+  --graph-ripple-color: var(--ph-accent);
+}
+
+.artifact-graph-status-ripple[data-status='verified'] {
+  --graph-ripple-color: var(--ph-success);
+}
+
+.artifact-graph-status-ripple[data-status='rejected'],
+.artifact-graph-status-ripple[data-status='blocked'] {
+  --graph-ripple-color: var(--ph-danger);
+}
+
+.artifact-graph-status-ripple[data-status='decided'] {
+  --graph-ripple-color: #f59e0b;
 }
 
 /* 6 Semantic Statuses + Left Accent Stripe */
@@ -577,6 +726,7 @@
 }
 
 .artifact-graph-node[data-node-status='rejected'] {
+  --graph-enter-opacity: 0.66;
   opacity: 0.66;
   border-style: dashed;
   border-color: color-mix(in srgb, var(--ph-danger) 42%, var(--ph-border));
@@ -886,6 +1036,11 @@
   flex-shrink: 0;
 }
 
+.artifact-graph-replay-collapsed.is-milestone-step {
+  background: color-mix(in srgb, #f59e0b 9%, var(--ph-surface-elevated));
+  border-top-color: color-mix(in srgb, #f59e0b 34%, var(--ph-border));
+}
+
 .artifact-graph-slim-progress {
   flex: 1 1 auto;
   height: 4px;
@@ -1061,12 +1216,73 @@
   cursor: not-allowed;
 }
 
+@keyframes artifact-graph-milestone-slide {
+  0% {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes artifact-graph-milestone-glow {
+  0% {
+    opacity: 0;
+    transform: translateY(4px) scale(0.94);
+    box-shadow: 0 0 0 0 color-mix(in srgb, #f59e0b 54%, transparent);
+  }
+  45% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    box-shadow: 0 0 0 4px color-mix(in srgb, #f59e0b 24%, transparent);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+.artifact-graph-milestone-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, #f59e0b 54%, var(--ph-border));
+  background: color-mix(in srgb, #f59e0b 16%, var(--ph-surface));
+  color: color-mix(in srgb, #d97706 72%, var(--ph-text-primary));
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.artifact-graph-milestone-badge--compact {
+  padding: 1px 6px;
+  font-size: 9.5px;
+}
+
+.artifact-graph-milestone-badge.is-milestone-entering {
+  animation: artifact-graph-milestone-glow 420ms cubic-bezier(0.22, 1, 0.36, 1) 1 backwards;
+}
+
 .artifact-graph-replay-caption-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   min-width: 0;
+}
+
+.artifact-graph-replay-caption-row.is-milestone-step {
+  padding: 3px 6px;
+  border-radius: 7px;
+  background: color-mix(in srgb, #f59e0b 10%, var(--ph-surface));
+  border: 1px solid color-mix(in srgb, #f59e0b 32%, var(--ph-border));
 }
 
 .artifact-graph-replay-caption {
@@ -1077,6 +1293,15 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   flex: 1 1 auto;
+}
+
+.artifact-graph-replay-caption.is-milestone-caption {
+  color: var(--ph-text-primary);
+  font-weight: 600;
+}
+
+.artifact-graph-replay-caption.is-milestone-entering {
+  animation: artifact-graph-milestone-slide 340ms cubic-bezier(0.22, 1, 0.36, 1) 1 backwards;
 }
 
 /* Focus mode expands stage comfortably */
@@ -1333,4 +1558,37 @@
 
 .artifact-graph-export-dismiss-btn:hover {
   color: var(--ph-text-primary);
+}
+
+/* Strict 0 FPS Power & Reduced-Motion Accessibility Gating */
+.artifact-graph-root.is-motion-disabled .artifact-graph-viewport-layer,
+.artifact-graph-root.is-motion-disabled .artifact-graph-group,
+.artifact-graph-root.is-motion-disabled .artifact-graph-node,
+.artifact-graph-root.is-motion-disabled .artifact-graph-status-ripple,
+.artifact-graph-root.is-motion-disabled .artifact-graph-edge-group,
+.artifact-graph-root.is-motion-disabled .artifact-graph-edge-path,
+.artifact-graph-root.is-motion-disabled .artifact-graph-edge-pulse,
+.artifact-graph-root.is-motion-disabled .artifact-graph-edge-pill,
+.artifact-graph-root.is-motion-disabled .artifact-graph-milestone-badge,
+.artifact-graph-root.is-motion-disabled .artifact-graph-replay-caption,
+.artifact-graph-root.is-motion-disabled .artifact-graph-slim-progress-fill {
+  transition: none !important;
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .artifact-graph-viewport-layer,
+  .artifact-graph-group,
+  .artifact-graph-node,
+  .artifact-graph-status-ripple,
+  .artifact-graph-edge-group,
+  .artifact-graph-edge-path,
+  .artifact-graph-edge-pulse,
+  .artifact-graph-edge-pill,
+  .artifact-graph-milestone-badge,
+  .artifact-graph-replay-caption,
+  .artifact-graph-slim-progress-fill {
+    transition: none !important;
+    animation: none !important;
+  }
 }
