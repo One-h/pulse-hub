@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useRef } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import type {
   AcpPermissionDecision,
@@ -23,12 +23,14 @@ import {
   emitPreviewPermissionDecision,
   emitPreviewPermissionModeChange,
   isAcpTauriRuntime,
+  runPreviewForceQueuedPrompt,
 } from './acpPreviewRuntime';
 import type {
   AcpDispatchBackendPromptFn,
   AcpModelSetResult,
   AcpRecordPatch,
   AcpThoughtLevelSetResult,
+  RunQueuedPromptOptions,
   SendAcpPromptOptions,
 } from './acpTypes';
 
@@ -65,6 +67,8 @@ export function useAcpTurnActions({
   handleStreamEvent,
   showToast,
 }: UseAcpTurnActionsParams) {
+  const forceSwitchInFlightRef = useRef<Set<string>>(new Set());
+
   const sendPrompt = useCallback(
     async (
       sessionId: string,
@@ -390,11 +394,22 @@ export function useAcpTurnActions({
   );
 
   const runQueuedPrompt = useCallback(
-    async (sessionId: string, index: number) => {
+    async (sessionId: string, index: number, options?: RunQueuedPromptOptions) => {
+      const force = Boolean(options?.force);
       if (isAcpTauriRuntime()) {
+        if (force) {
+          if (forceSwitchInFlightRef.current.has(sessionId)) {
+            return;
+          }
+          forceSwitchInFlightRef.current.add(sessionId);
+        }
         suppressAutoQueueRef.current.delete(sessionId);
         try {
-          await invoke<unknown>('acp_run_queued_prompt', { sessionId, index });
+          await invoke<unknown>('acp_run_queued_prompt', {
+            sessionId,
+            index,
+            ...(force ? { force: true } : {}),
+          });
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
           handleStreamEvent({
@@ -402,11 +417,54 @@ export function useAcpTurnActions({
             kind: 'error',
             message,
           });
+        } finally {
+          if (force) {
+            forceSwitchInFlightRef.current.delete(sessionId);
+          }
         }
         return;
       }
       const cur = runtimeRef.current[sessionId];
-      if (!cur || cur.status === 'running') return;
+      if (!cur) return;
+      if (cur.status === 'running') {
+        if (!force) return;
+        if (forceSwitchInFlightRef.current.has(sessionId)) return;
+        forceSwitchInFlightRef.current.add(sessionId);
+        try {
+          await runPreviewForceQueuedPrompt({
+            sessionId,
+            index,
+            runtimeRef,
+            cancelledPreviewRef,
+            suppressAutoQueueRef,
+            clearPreviewTimers,
+            commitRuntime: (sid, nextState) => {
+              acpRuntimeStore.set(sid, nextState);
+            },
+            syncRunningState: (sid, nextState) => {
+              syncRecordState(sid, {
+                status: 'running',
+                lastError: null,
+                timeline: nextState.items,
+              });
+            },
+            handleStreamEvent,
+            dispatchNext: async (nextText, nextAttachments) => {
+              const wirePrompt = nextText ? buildCardWirePrompt(sessionId, nextText) : '';
+              await dispatchBackendPromptRef.current(
+                sessionId,
+                wirePrompt,
+                nextText,
+                handleStreamEvent,
+                nextAttachments,
+              );
+            },
+          });
+        } finally {
+          forceSwitchInFlightRef.current.delete(sessionId);
+        }
+        return;
+      }
       if (index < 0 || index >= cur.queuedPrompts.length) return;
       const targetText = cur.queuedPrompts[index] ?? '';
       const targetAttachments = cur.queuedPromptAttachments?.[index] ?? undefined;
@@ -436,6 +494,8 @@ export function useAcpTurnActions({
     [
       acpRuntimeStore,
       buildCardWirePrompt,
+      cancelledPreviewRef,
+      clearPreviewTimers,
       dispatchBackendPromptRef,
       handleStreamEvent,
       runtimeRef,

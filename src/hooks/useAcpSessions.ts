@@ -33,6 +33,7 @@ export type {
   AcpModelSetResult,
   AcpThoughtLevelSetResult,
   CreateAcpSessionCardInput,
+  RunQueuedPromptOptions,
   SendAcpPromptOptions,
   UpdateAcpSessionConfigPatch,
   UseAcpSessionsParams,

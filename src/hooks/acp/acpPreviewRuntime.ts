@@ -8,13 +8,16 @@ import type {
 import { getPreviewDefaultPromptCapabilities } from '../../canvas-runtime/acpAttachments';
 import {
   ACP_DRAWER_SESSION_ID,
+  appendUserPrompt,
   createInitialAcpRuntimeState,
   DEFAULT_ACP_CARD_HEIGHT,
   DEFAULT_ACP_CARD_WIDTH,
+  dequeuePromptAt,
   deriveDefaultAcpCardTitle,
   extractCwdName,
   getPreviewEngineModelPreset,
   normalizeAcpEngineId,
+  promoteQueuedPromptAt,
   type AcpSessionRuntimeState,
   type AcpStreamEventPayload,
 } from '../../canvas-runtime/acpSessionTimeline';
@@ -666,4 +669,106 @@ export function emitPreviewPermissionModeChange(
     kind: 'turnFinished',
     stopReason: 'end_turn',
   });
+}
+
+export interface RunPreviewForceQueuedPromptParams {
+  sessionId: string;
+  index: number;
+  runtimeRef: { current: Record<string, AcpSessionRuntimeState> };
+  cancelledPreviewRef: { current: Set<string> };
+  suppressAutoQueueRef: { current: Set<string> };
+  clearPreviewTimers: (sessionId: string) => void;
+  commitRuntime: (sessionId: string, nextState: AcpSessionRuntimeState) => void;
+  syncRunningState: (sessionId: string, nextState: AcpSessionRuntimeState) => void;
+  handleStreamEvent: (payload: AcpStreamEventPayload) => void;
+  dispatchNext: (
+    text: string,
+    attachments: AcpPromptAttachment[] | undefined,
+  ) => Promise<void> | void;
+  switchDelayMs?: number;
+}
+
+/**
+ * Browser preview counterpart of backend `force_run_queued_prompt`:
+ * 1. Promotes the target queued item to front while preserving all remaining items,
+ *    dispatch sources, and attachments in exact order.
+ * 2. Interrupts the currently running preview turn (`turnFinished: cancelled`).
+ * 3. Unless a manual `cancelTurn` intervened during the switch, automatically pops the
+ *    promoted item and starts its turn immediately.
+ */
+export async function runPreviewForceQueuedPrompt({
+  sessionId,
+  index,
+  runtimeRef,
+  cancelledPreviewRef,
+  suppressAutoQueueRef,
+  clearPreviewTimers,
+  commitRuntime,
+  syncRunningState,
+  handleStreamEvent,
+  dispatchNext,
+  switchDelayMs = 24,
+}: RunPreviewForceQueuedPromptParams): Promise<boolean> {
+  const cur = runtimeRef.current[sessionId];
+  if (!cur || index < 0 || index >= cur.queuedPrompts.length) {
+    return false;
+  }
+  const targetText = cur.queuedPrompts[index] ?? '';
+  const targetAttachments = cur.queuedPromptAttachments?.[index] ?? undefined;
+  if (!targetText && (!targetAttachments || targetAttachments.length === 0)) {
+    return false;
+  }
+
+  suppressAutoQueueRef.current.delete(sessionId);
+  cancelledPreviewRef.current.add(sessionId);
+  clearPreviewTimers(sessionId);
+
+  const promoted = promoteQueuedPromptAt(cur, index);
+  if (promoted !== cur) {
+    runtimeRef.current = { ...runtimeRef.current, [sessionId]: promoted };
+    commitRuntime(sessionId, promoted);
+  }
+
+  if (switchDelayMs > 0) {
+    await new Promise<void>((resolve) => {
+      globalThis.setTimeout(resolve, switchDelayMs);
+    });
+  }
+
+  // If the user explicitly clicked regular Cancel during the switch window, honor Cancel and do not auto-run.
+  if (suppressAutoQueueRef.current.has(sessionId)) {
+    return false;
+  }
+
+  handleStreamEvent({
+    sessionId,
+    kind: 'turnFinished',
+    stopReason: 'cancelled',
+  });
+
+  const afterCancel = runtimeRef.current[sessionId];
+  if (!afterCancel || afterCancel.queuedPrompts.length === 0) {
+    return false;
+  }
+
+  const nextText = afterCancel.queuedPrompts[0] ?? '';
+  const nextSource = afterCancel.queuedPromptSources?.[0] ?? null;
+  const nextAttachments = afterCancel.queuedPromptAttachments?.[0] ?? undefined;
+  if (!nextText && (!nextAttachments || nextAttachments.length === 0)) {
+    return false;
+  }
+
+  cancelledPreviewRef.current.delete(sessionId);
+  suppressAutoQueueRef.current.delete(sessionId);
+
+  const nextState = appendUserPrompt(dequeuePromptAt(afterCancel, 0), nextText, Date.now(), {
+    source: nextSource,
+    attachments: nextAttachments,
+  });
+  runtimeRef.current = { ...runtimeRef.current, [sessionId]: nextState };
+  commitRuntime(sessionId, nextState);
+  syncRunningState(sessionId, nextState);
+
+  await dispatchNext(nextText, nextAttachments);
+  return true;
 }

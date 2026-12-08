@@ -8,6 +8,7 @@ import type {
   CanvasLayoutItem,
   WidgetBundleDto,
 } from '../generated/protocol';
+import type { RunQueuedPromptOptions } from '../hooks/useAcpSessions';
 import { useAppWorkspace } from '../state/AppWorkspaceContext';
 import { BottomDock } from './BottomDock';
 import { CanvasMinimap } from './CanvasMinimap';
@@ -204,8 +205,8 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
     [setSessionAutoDeliverArtifacts],
   );
   const handleRunAcpQueuedPrompt = useCallback(
-    (sid: string, idx: number) => {
-      void runQueuedPrompt(sid, idx);
+    (sid: string, idx: number, options?: RunQueuedPromptOptions) => {
+      void runQueuedPrompt(sid, idx, options);
     },
     [runQueuedPrompt],
   );

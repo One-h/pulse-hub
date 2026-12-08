@@ -52,6 +52,10 @@ export interface SendAcpPromptOptions {
   attachments?: AcpPromptAttachment[];
 }
 
+export interface RunQueuedPromptOptions {
+  force?: boolean;
+}
+
 export interface UpdateAcpSessionConfigPatch {
   title?: string;
   engine?: string;
@@ -120,7 +124,11 @@ export interface UseAcpSessionsResult {
   pickDirectory: (defaultPath?: string) => Promise<string | null>;
   recordRecentCwd: (cwd: string) => void;
   removeRecentCwd: (cwd: string) => Promise<void>;
-  runQueuedPrompt: (sessionId: string, index: number) => Promise<void>;
+  runQueuedPrompt: (
+    sessionId: string,
+    index: number,
+    options?: RunQueuedPromptOptions,
+  ) => Promise<void>;
   removeQueuedPrompt: (sessionId: string, index: number) => void;
   archiveSessionCard: (
     sessionId: string,

@@ -964,7 +964,7 @@ impl AcpSessionPool {
 
         if let Some(ref prompt_text) = initial_prompt {
             let mut ts = session.turn_state.lock().await;
-            ts.active = true;
+            session.begin_turn_locked(&mut ts);
             drop(ts);
             let _ = self
                 .bus

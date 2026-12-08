@@ -29,6 +29,7 @@ import type {
   ResolveTimelineArtifactFn,
 } from '../canvas-runtime/acpTimelineArtifactLink';
 import { useAcpComposerAttachments } from '../hooks/acp/useAcpComposerAttachments';
+import type { RunQueuedPromptOptions } from '../hooks/acp/acpTypes';
 import { useAcpTimelineScroll } from '../hooks/useAcpTimelineScroll';
 import { getDictionary, useI18n } from '../i18n';
 import { useDeveloperMode } from '../theme/developerMode';
@@ -74,7 +75,11 @@ export interface AcpTimelineViewProps {
     requestId: string,
     decision: AcpPermissionDecision,
   ) => void | Promise<void>;
-  onRunQueuedPrompt?: (sessionId: string, index: number) => void | Promise<void>;
+  onRunQueuedPrompt?: (
+    sessionId: string,
+    index: number,
+    options?: RunQueuedPromptOptions,
+  ) => void | Promise<void>;
   onRemoveQueuedPrompt: (sessionId: string, index: number) => void;
   onLoadEarlierHistory?: (sessionId: string) => void | Promise<void>;
   resolveTimelineArtifact?: ResolveTimelineArtifactFn;
@@ -130,6 +135,10 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
     );
     const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
     const [lightbox, setLightbox] = useState<AcpImageLightboxState | null>(null);
+    const [forceRunBusyKey, setForceRunBusyKey] = useState<string | null>(null);
+    const forceRunBusyRef = useRef(false);
+    const forceRunTimerRef = useRef<number | null>(null);
+    const forceRunBaselineUserCountRef = useRef(0);
     const handleOpenImageLightbox = useCallback(
       (attachment: AcpPromptAttachment, url: string) => {
         setLightbox({ attachment, url });
@@ -175,6 +184,10 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
 
     const isRunning = runtime.status === 'running';
     const isWaiting = runtime.status === 'waiting';
+    const userMessageCount = useMemo(
+      () => runtime.items.reduce((acc, item) => (item.kind === 'user' ? acc + 1 : acc), 0),
+      [runtime.items],
+    );
 
     const blocks = useMemo(() => {
       if (prevBlocksSessionRef.current !== sessionId) {
@@ -314,6 +327,74 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
         return next;
       });
     }, []);
+
+    const clearForceRunBusy = useCallback(() => {
+      if (forceRunTimerRef.current !== null && typeof window !== 'undefined') {
+        window.clearTimeout(forceRunTimerRef.current);
+        forceRunTimerRef.current = null;
+      }
+      forceRunBusyRef.current = false;
+      setForceRunBusyKey(null);
+    }, []);
+
+    useEffect(() => {
+      clearForceRunBusy();
+    }, [clearForceRunBusy, sessionId]);
+
+    useEffect(() => {
+      return () => {
+        if (forceRunTimerRef.current !== null && typeof window !== 'undefined') {
+          window.clearTimeout(forceRunTimerRef.current);
+          forceRunTimerRef.current = null;
+        }
+      };
+    }, []);
+
+    useEffect(() => {
+      if (forceRunBusyKey === null) return;
+      if (userMessageCount > forceRunBaselineUserCountRef.current) {
+        clearForceRunBusy();
+        scroll.scrollToBottom({ smooth: false });
+        return;
+      }
+      if (!isRunning || runtime.queuedPrompts.length === 0) {
+        clearForceRunBusy();
+      }
+    }, [
+      clearForceRunBusy,
+      forceRunBusyKey,
+      isRunning,
+      runtime.queuedPrompts.length,
+      scroll,
+      userMessageCount,
+    ]);
+
+    const handleForceRunQueued = useCallback(
+      async (idx: number, itemKey: string) => {
+        if (!onRunQueuedPrompt || !isRunning || forceRunBusyRef.current) return;
+        forceRunBusyRef.current = true;
+        forceRunBaselineUserCountRef.current = userMessageCount;
+        setForceRunBusyKey(itemKey);
+        scroll.scrollToBottom({ smooth: false });
+        try {
+          await Promise.resolve(onRunQueuedPrompt(sessionId, idx, { force: true }));
+        } catch {
+          clearForceRunBusy();
+          return;
+        }
+        if (forceRunBusyRef.current && typeof window !== 'undefined') {
+          if (forceRunTimerRef.current !== null) {
+            window.clearTimeout(forceRunTimerRef.current);
+          }
+          forceRunTimerRef.current = window.setTimeout(() => {
+            forceRunTimerRef.current = null;
+            forceRunBusyRef.current = false;
+            setForceRunBusyKey(null);
+          }, 1800);
+        }
+      },
+      [clearForceRunBusy, isRunning, onRunQueuedPrompt, scroll, sessionId, userMessageCount],
+    );
 
     const handleRespondPermission = useCallback(
       (sid: string, requestId: string, decision: AcpPermissionDecision) => {
@@ -622,10 +703,13 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
                 const queueDisplayText =
                   cleanQueued ||
                   (queuedAttachments ? queuedAttachments.map((a) => a.name).join(', ') : '');
+                const itemKey = `${sessionId}:${idx}:${queueDisplayText.slice(0, 24)}`;
+                const isForceRunBusy = forceRunBusyKey !== null;
+                const isThisForceSwitching = forceRunBusyKey === itemKey;
                 return (
                   <div
                     key={`${idx}-${queueDisplayText.slice(0, 12)}`}
-                    className="acp-queue-item"
+                    className={`acp-queue-item${isThisForceSwitching ? ' is-force-switching' : ''}`}
                     data-testid="acp-queue-item"
                   >
                     <span className="acp-queue-tag">{s.queueTag(idx + 1)}</span>
@@ -654,6 +738,7 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
                       <button
                         type="button"
                         className="acp-queue-run"
+                        data-testid="acp-queue-run"
                         title={s.runQueuedTitle}
                         onClick={() => {
                           scroll.scrollToBottom({ smooth: false });
@@ -663,10 +748,31 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
                         ▶
                       </button>
                     )}
+                    {isRunning && onRunQueuedPrompt && (
+                      <button
+                        type="button"
+                        className={`acp-queue-force-run${isThisForceSwitching ? ' is-switching' : ''}`}
+                        data-testid="acp-queue-force-run"
+                        data-queue-index={idx}
+                        data-force-switching={isThisForceSwitching ? 'true' : undefined}
+                        disabled={isForceRunBusy}
+                        title={s.forceRunQueuedTitle}
+                        aria-label={s.forceRunQueuedTitle}
+                        onClick={() => void handleForceRunQueued(idx, itemKey)}
+                      >
+                        <span className="acp-queue-force-run-icon" aria-hidden="true">
+                          ⚡
+                        </span>
+                        <span>
+                          {isThisForceSwitching ? s.forceRunQueuedBusyBtn : s.forceRunQueuedBtn}
+                        </span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="acp-queue-remove"
                       title={s.removeQueuedTitle}
+                      disabled={isThisForceSwitching}
                       onClick={() => onRemoveQueuedPrompt(sessionId, idx)}
                     >
                       ✕

@@ -187,6 +187,9 @@ export interface AcpLocaleMessages {
     queueAria: string;
     queueTag: (index: number) => string;
     runQueuedTitle: string;
+    forceRunQueuedBtn: string;
+    forceRunQueuedBusyBtn: string;
+    forceRunQueuedTitle: string;
     removeQueuedTitle: string;
     inputAria: (engineLabel: string) => string;
     cancelBtn: string;

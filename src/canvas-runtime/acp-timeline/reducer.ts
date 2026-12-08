@@ -242,7 +242,23 @@ export function reduceAcpEvent(
         (acc, item, idx) => (item.kind === 'user' ? idx : acc),
         -1,
       );
-      const turnText = prev.items
+      const stopReason = ev.stopReason ?? ev.stop_reason ?? 'end_turn';
+      const isCancelledTurn = ['cancelled', 'canceled'].includes(stopReason.trim().toLowerCase());
+      let nextItems = prev.items;
+      if (isCancelledTurn) {
+        let updatedAny = false;
+        const settled = prev.items.map((item, idx) => {
+          if (idx > lastUserIdx && item.kind === 'tool' && isToolRunningStatus(item.status)) {
+            updatedAny = true;
+            return { ...item, status: 'cancelled' };
+          }
+          return item;
+        });
+        if (updatedAny) {
+          nextItems = settled;
+        }
+      }
+      const turnText = nextItems
         .slice(lastUserIdx + 1)
         .filter(
           (item): item is Extract<AcpTimelineItem, { kind: 'assistant' }> =>
@@ -250,7 +266,6 @@ export function reduceAcpEvent(
         )
         .map((item) => item.text)
         .join('');
-      const stopReason = ev.stopReason ?? ev.stop_reason ?? 'end_turn';
       const inferred = inferPreviewTurnFinishedStatus(stopReason, turnText);
       const nextStatus =
         prev.status === 'error'
@@ -260,6 +275,7 @@ export function reduceAcpEvent(
             : prev.status;
       return {
         ...prev,
+        items: nextItems,
         status: nextStatus,
       };
     }

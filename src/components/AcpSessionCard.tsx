@@ -6,6 +6,7 @@ import type {
   AcpSessionCardRecord,
 } from '../generated/protocol';
 import type { ResizeCorner } from '../canvas-runtime/Viewport';
+import type { RunQueuedPromptOptions } from '../hooks/acp/acpTypes';
 import type { DragPreviewState, ResizingPreviewState } from '../hooks/useCanvasGestures';
 import {
   createInitialAcpRuntimeState,
@@ -91,7 +92,11 @@ export interface AcpSessionCardProps {
   onChangeThoughtLevel?: (sessionId: string, thoughtLevel: string) => void | Promise<void>;
   onChangePermissionMode?: (sessionId: string, mode: AcpPermissionMode) => void | Promise<void>;
   onToggleAutoDeliverArtifacts?: (sessionId: string, enabled: boolean) => void | Promise<void>;
-  onRunQueuedPrompt?: (sessionId: string, index: number) => void | Promise<void>;
+  onRunQueuedPrompt?: (
+    sessionId: string,
+    index: number,
+    options?: RunQueuedPromptOptions,
+  ) => void | Promise<void>;
   onRemoveQueuedPrompt: (sessionId: string, index: number) => void;
   resolveTimelineArtifact?: ResolveTimelineArtifactFn;
   onLocateTimelineArtifact?: (resolved: ResolvedTimelineArtifact) => void | Promise<void>;

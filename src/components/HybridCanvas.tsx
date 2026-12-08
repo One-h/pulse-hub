@@ -43,6 +43,7 @@ import type {
   EdgeDirection,
   WidgetBundleDto,
 } from '../generated/protocol';
+import type { RunQueuedPromptOptions } from '../hooks/acp/acpTypes';
 import { useAcpLineageEffects } from '../hooks/useAcpLineageEffects';
 import { useCanvasGestures, type FocusSelectRequest } from '../hooks/useCanvasGestures';
 import type { ActionAdoptSignal, CardAiRunState } from '../hooks/useCardAiActions';
@@ -183,7 +184,11 @@ interface HybridCanvasProps {
     sessionId: string,
     enabled: boolean,
   ) => void | Promise<void>;
-  onRunAcpQueuedPrompt?: (sessionId: string, index: number) => void | Promise<void>;
+  onRunAcpQueuedPrompt?: (
+    sessionId: string,
+    index: number,
+    options?: RunQueuedPromptOptions,
+  ) => void | Promise<void>;
   onRemoveAcpQueuedPrompt?: (sessionId: string, index: number) => void;
   resolveTimelineArtifact?: ResolveTimelineArtifactFn;
   onLocateTimelineArtifact?: (resolved: ResolvedTimelineArtifact) => void | Promise<void>;

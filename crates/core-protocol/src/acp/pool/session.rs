@@ -41,6 +41,8 @@ pub(super) struct ActiveClientHandle {
 pub(super) struct SessionTurnState {
     pub(super) active: bool,
     pub(super) queue: VecDeque<QueuedTurnEntry>,
+    pub(super) turn_generation: u64,
+    pub(super) force_continue_prompt_id: Option<String>,
 }
 
 pub(super) struct QueuedRoutedPrompt {
@@ -86,7 +88,8 @@ pub(super) struct ManagedAcpSession {
     pub(super) prompt_turn_lock: Mutex<()>,
     pub(super) turn_state: Mutex<SessionTurnState>,
     pub(super) route_tx: StdMutex<Option<tokio::sync::mpsc::UnboundedSender<QueuedRoutedPrompt>>>,
-    pub(super) cancel_tx: StdMutex<Option<oneshot::Sender<()>>>,
+    pub(super) cancel_tx: StdMutex<Option<(u64, oneshot::Sender<()>)>>,
+    pub(super) active_turn_generation: AtomicU64,
     pub(super) turn_settled_notify: Arc<Notify>,
     pub(super) turn_idle_notify: Arc<Notify>,
     pub(super) last_recorded_seq: AtomicU64,
@@ -199,9 +202,41 @@ impl ManagedAcpSession {
             turn_state: Mutex::new(SessionTurnState::default()),
             route_tx: StdMutex::new(None),
             cancel_tx: StdMutex::new(None),
+            active_turn_generation: AtomicU64::new(0),
             turn_settled_notify: Arc::new(Notify::new()),
             turn_idle_notify: Arc::new(Notify::new()),
             last_recorded_seq: AtomicU64::new(0),
+        }
+    }
+
+    pub(super) fn begin_turn_locked(&self, ts: &mut SessionTurnState) -> u64 {
+        ts.active = true;
+        ts.force_continue_prompt_id = None;
+        ts.turn_generation = ts.turn_generation.wrapping_add(1);
+        let gen = ts.turn_generation;
+        self.active_turn_generation
+            .store(gen, std::sync::atomic::Ordering::SeqCst);
+        self.turn_cancelled
+            .store(false, std::sync::atomic::Ordering::SeqCst);
+        gen
+    }
+
+    pub(super) fn take_cancel_sender_for_generation(
+        &self,
+        expected_gen: Option<u64>,
+    ) -> Option<oneshot::Sender<()>> {
+        let Ok(mut guard) = self.cancel_tx.lock() else {
+            return None;
+        };
+        match expected_gen {
+            Some(target) => {
+                if guard.as_ref().is_some_and(|(gen, _)| *gen == target) {
+                    guard.take().map(|(_, tx)| tx)
+                } else {
+                    None
+                }
+            }
+            None => guard.take().map(|(_, tx)| tx),
         }
     }
 
