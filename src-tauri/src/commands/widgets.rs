@@ -7,16 +7,17 @@ use crate::state::{
 };
 use core_bus::{ActionExecutionResult, AgentTaskState, AiActionBackfillOutcome, EventBus};
 use core_protocol::{
-    compute_auto_layout_for_canvas, detect_available_agents, infer_acp_engine, run_acp_prompt_once,
-    AcpAgentConfig, AcpEvent, AcpRunOutcome, AutoLayoutStrategy,
+    compute_auto_layout_for_canvas, compute_restore_artifact_layout, detect_available_agents,
+    infer_acp_engine, run_acp_prompt_once, AcpAgentConfig, AcpEvent, AcpRunOutcome,
+    AutoLayoutStrategy,
 };
 use serde_json::{json, Value};
 use std::path::Path;
 use tauri::{AppHandle, Emitter, State};
 use uuid::Uuid;
 use widget_pkg::{
-    render_ai_prompt_template, resolve_action_cwd, BusEvent, CanvasLayoutItem, WidgetConfigRecord,
-    WidgetPackage, DEFAULT_CANVAS_ID,
+    render_ai_prompt_template, resolve_action_cwd, AffectedArtifactsSummary, BusEvent,
+    CanvasLayoutItem, WidgetConfigRecord, WidgetPackage, DEFAULT_CANVAS_ID,
 };
 
 #[tauri::command]
@@ -431,6 +432,120 @@ pub fn widget_promote_artifact(
         .map_err(|e| e.to_string())?;
     write_widget_to_disk(&ctx.widgets_dir, &pkg)?;
     Ok(pkg)
+}
+
+#[tauri::command]
+pub fn widget_archive_artifact(
+    ctx: State<'_, AppContext>,
+    widget_id: String,
+) -> Result<WidgetPackage, String> {
+    ctx.bus
+        .archive_artifact_widget(&widget_id)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn widget_restore_artifact(
+    ctx: State<'_, AppContext>,
+    widget_id: String,
+    fallback_canvas_id: Option<String>,
+) -> Result<WidgetBundleDto, String> {
+    let pkg = ctx
+        .bus
+        .store()
+        .get_widget(&widget_id)
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| format!("widget '{widget_id}' not found"))?;
+    let next_layout =
+        compute_restore_artifact_layout(ctx.bus.store(), &pkg, fallback_canvas_id.as_deref())
+            .map_err(|e| e.to_string())?;
+    let (restored_pkg, applied_layout) = ctx
+        .bus
+        .restore_artifact_widget_with_layout(&widget_id, next_layout)
+        .map_err(|e| e.to_string())?;
+    let state = ctx
+        .bus
+        .store()
+        .get_widget_state(&widget_id)
+        .map_err(|e| e.to_string())?;
+    let config = ctx
+        .bus
+        .store()
+        .get_widget_config(&widget_id)
+        .map_err(|e| e.to_string())?;
+    let allow_ai_read = ctx
+        .bus
+        .is_widget_ai_readable(&restored_pkg)
+        .map_err(|e| e.to_string())?;
+    Ok(WidgetBundleDto {
+        package: restored_pkg,
+        state,
+        layout: Some(applied_layout),
+        config,
+        allow_ai_read,
+    })
+}
+
+#[tauri::command]
+pub fn widget_list_archived_artifacts(
+    ctx: State<'_, AppContext>,
+) -> Result<Vec<WidgetBundleDto>, String> {
+    let archived = ctx
+        .bus
+        .store()
+        .list_archived_artifacts()
+        .map_err(|e| e.to_string())?;
+    let mut out = Vec::with_capacity(archived.len());
+    for pkg in archived {
+        let id = pkg.manifest.id.clone();
+        let state = ctx
+            .bus
+            .store()
+            .get_widget_state(&id)
+            .map_err(|e| e.to_string())?;
+        let layout = ctx
+            .bus
+            .store()
+            .list_layouts_for_widget(&id)
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .next();
+        let config = ctx
+            .bus
+            .store()
+            .get_widget_config(&id)
+            .map_err(|e| e.to_string())?;
+        let allow_ai_read = ctx
+            .bus
+            .is_widget_ai_readable(&pkg)
+            .map_err(|e| e.to_string())?;
+        out.push(WidgetBundleDto {
+            package: pkg,
+            state,
+            layout,
+            config,
+            allow_ai_read,
+        });
+    }
+    Ok(out)
+}
+
+#[tauri::command]
+pub fn widget_clear_archived_artifacts(
+    ctx: State<'_, AppContext>,
+    confirmed: bool,
+) -> Result<AffectedArtifactsSummary, String> {
+    if !confirmed {
+        return Err("clearing archived artifacts requires explicit confirmation".into());
+    }
+    let summary = ctx
+        .bus
+        .clear_archived_artifacts()
+        .map_err(|e| e.to_string())?;
+    for wid in &summary.widget_ids {
+        remove_widget_from_disk(&ctx.widgets_dir, wid);
+    }
+    Ok(summary)
 }
 
 #[tauri::command]

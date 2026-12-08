@@ -94,12 +94,59 @@ export function formatArtifactSourceCopy(
       };
     }
     case 'archived':
-    case 'missing':
       return {
         label: copy.sourceFromArchived,
         tooltip: copy.sourceArchivedTitle,
       };
+    case 'missing':
+      return {
+        label: copy.sourceFromRemoved,
+        tooltip: copy.sourceRemovedTitle,
+      };
   }
+}
+
+export function isArchivedArtifact(
+  bundle: Pick<WidgetBundleDto, 'package'> | null | undefined,
+): boolean {
+  const archivedAt = bundle?.package.manifest.artifact?.archivedAt;
+  return typeof archivedAt === 'number' && Number.isFinite(archivedAt) && archivedAt > 0;
+}
+
+export function getLinkedArtifactsForSession(
+  bundles: readonly WidgetBundleDto[],
+  sessionId: string,
+  options?: { includeArchived?: boolean },
+): WidgetBundleDto[] {
+  const cleanSessionId = sessionId.trim();
+  if (!cleanSessionId) return [];
+  const includeArchived = Boolean(options?.includeArchived);
+  return bundles.filter((b) => {
+    const artifact = b.package.manifest.artifact;
+    if (!artifact) return false;
+    if (artifact.sourceSessionId?.trim() !== cleanSessionId) return false;
+    if (!includeArchived && isArchivedArtifact(b)) return false;
+    return true;
+  });
+}
+
+export function formatArchivedRelativeTime(
+  archivedAt: number | null | undefined,
+  now = Date.now(),
+  locale: ResolvedLocale = getCurrentLocale(),
+): string {
+  const drawerCopy = getDictionary(locale).artifactCard.archivedDrawer;
+  if (typeof archivedAt !== 'number' || !Number.isFinite(archivedAt) || archivedAt <= 0) {
+    return drawerCopy.archivedAtJustNow;
+  }
+  const diffMs = Math.max(0, now - archivedAt);
+  const diffMins = Math.floor(diffMs / 60_000);
+  if (diffMins < 1) return drawerCopy.archivedAtJustNow;
+  if (diffMins < 60) return drawerCopy.archivedAtMinutesAgo(diffMins);
+  const diffHours = Math.floor(diffMins / 60);
+  if (diffHours < 24) return drawerCopy.archivedAtHoursAgo(diffHours);
+  const diffDays = Math.floor(diffHours / 24);
+  return drawerCopy.archivedAtDaysAgo(diffDays);
 }
 
 /**
@@ -477,6 +524,51 @@ export function applyPreviewArtifactLivePause(pkg: WidgetPackage): WidgetPackage
       },
     },
     logicJs: 'export function onEvent(_event, state) { return state; }\nexport function toContext(state) { return state; }',
+  };
+}
+
+export function applyPreviewArtifactArchive(
+  pkg: WidgetPackage,
+  canvasId: string,
+  now = Date.now(),
+): WidgetPackage {
+  const artifact = pkg.manifest.artifact;
+  if (!artifact) {
+    throw new Error('Widget is not a deliverable artifact');
+  }
+  const paused =
+    artifact.liveStatus === 'active'
+      ? applyPreviewArtifactLivePause(pkg)
+      : pkg;
+  const pausedArtifact = paused.manifest.artifact ?? artifact;
+  return {
+    ...paused,
+    manifest: {
+      ...paused.manifest,
+      artifact: {
+        ...pausedArtifact,
+        archivedAt: now,
+        archivedFromCanvasId:
+          pausedArtifact.archivedFromCanvasId?.trim() || canvasId.trim() || 'default',
+      },
+    },
+  };
+}
+
+export function applyPreviewArtifactRestore(pkg: WidgetPackage): WidgetPackage {
+  const artifact = pkg.manifest.artifact;
+  if (!artifact) {
+    throw new Error('Widget is not a deliverable artifact');
+  }
+  return {
+    ...pkg,
+    manifest: {
+      ...pkg.manifest,
+      artifact: {
+        ...artifact,
+        archivedAt: null,
+      },
+    },
   };
 }
 

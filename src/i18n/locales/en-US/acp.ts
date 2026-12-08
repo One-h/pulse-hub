@@ -151,11 +151,46 @@ export const enUSAcp: AcpLocaleMessages = {
       'No archived sessions yet — closing a card saves it here so you can restore it anytime.',
     archivedMessagesCount: (count) =>
       count === 1 ? '1 message' : `${count} messages`,
+    linkedArtifactsBadge: (count) =>
+      count === 1 ? '1 linked card' : `${count} linked cards`,
     restoreSessionBtn: 'Restore',
     restoreSessionTitle: 'Restore card to its original canvas & position',
     deletePermanentBtn: 'Delete',
     confirmDeleteBtn: 'Confirm Delete',
     cancelDeleteBtn: 'Cancel',
+    cascadeModal: {
+      archiveTitle: 'Archive Conversation & Deliverables',
+      archiveSubtitle: (sessionTitle, count) =>
+        count === 1
+          ? `"${sessionTitle}" has 1 linked deliverable card. Choose how to handle it:`
+          : `"${sessionTitle}" has ${count} linked deliverable cards. Choose how to handle them:`,
+      archiveCheckboxLabel: (count) =>
+        count === 1
+          ? 'Also archive the 1 linked deliverable card'
+          : `Also archive all ${count} linked deliverable cards`,
+      archiveCheckboxHint:
+        'Archived deliverables keep their full content and process graph history and can be previewed or restored anytime.',
+      archiveConfirmBtn: 'Archive',
+      deleteTitle: 'Delete Conversation & Deliverables',
+      deleteSubtitle: (sessionTitle, count) =>
+        count === 1
+          ? `"${sessionTitle}" has 1 linked deliverable card. Choose what happens to it:`
+          : `"${sessionTitle}" has ${count} linked deliverable cards. Choose what happens to them:`,
+      deleteOptionKeepTitle: 'Delete conversation only, keep cards',
+      deleteOptionKeepDesc:
+        'Deliverables stay independent on the canvas with a subtle removed-source indicator.',
+      deleteOptionArchiveTitle: 'Delete conversation & archive deliverables (Recommended)',
+      deleteOptionArchiveDesc:
+        'Tuck cards into Archived Deliverables with full content and process graph history.',
+      deleteOptionDeleteTitle: 'Delete conversation & permanently delete deliverables',
+      deleteOptionDeleteDesc:
+        'Permanently removes linked cards, their history, and any live refresh. Cannot be undone.',
+      deleteConfirmBtn: 'Delete Permanently',
+      linkedListHeading: (count) => `Linked deliverables (${count})`,
+      moreArtifactsHint: (remaining) => `+${remaining} more`,
+      cancelBtn: 'Cancel',
+      closeAria: 'Close confirmation dialog',
+    },
     resizeTitle: 'Drag to resize',
     permissionDecisions: {
       allow_once: 'Allowed once',

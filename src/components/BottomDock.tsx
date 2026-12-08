@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { AutoLayoutStrategy } from '../canvas-runtime/AutoLayout';
+import { isArchivedArtifact } from '../canvas-runtime/artifactDeliverables';
 import { isLayoutVisibleOnCanvas } from '../canvas-runtime/canvasSync';
 import { zoomViewportAt, type ViewportState } from '../canvas-runtime/Viewport';
 import type {
@@ -22,6 +23,7 @@ import { getRendererCategoryLabel } from '../theme/uiCopy';
 import { getBuiltinWidgetCatalog, groupCatalogByCategory } from '../widgets/builtinCatalog';
 import { AddAcpSessionSection } from './AddAcpSessionSection';
 import { ArchivedAcpSessionsSection } from './ArchivedAcpSessionsSection';
+import { ArchivedArtifactsSection } from './ArchivedArtifactsSection';
 import { CanvasSwitcher } from './CanvasSwitcher';
 import '../styles/viewport-fit.css';
 import '../styles/widget-catalog-groups.css';
@@ -118,12 +120,18 @@ interface BottomDockProps {
   defaultAcpAutoDeliverArtifacts?: boolean;
   recentAcpCwds?: readonly string[];
   archivedAcpSessions?: readonly AcpSessionCardRecord[];
+  linkedArtifactCountBySessionId?: Readonly<Record<string, number>>;
+  archivedArtifacts?: readonly WidgetBundleDto[];
   creatingAcpSession?: boolean;
   onCreateAcpSessionCard?: (input: CreateAcpSessionCardInput) => Promise<unknown>;
   onPickAcpDirectory?: (defaultPath?: string) => Promise<string | null>;
   onRemoveRecentAcpCwd?: (cwd: string) => void | Promise<void>;
   onRestoreAcpSession?: (sessionId: string) => void | Promise<unknown>;
   onDeleteArchivedAcpSession?: (sessionId: string) => void | Promise<unknown>;
+  onPreviewArchivedArtifact?: (widgetId: string) => void;
+  onRestoreArchivedArtifact?: (widgetId: string) => void | Promise<unknown>;
+  onDeleteArchivedArtifact?: (widgetId: string) => void | Promise<unknown>;
+  onClearArchivedArtifacts?: () => void | Promise<unknown>;
 }
 
 export const BottomDock: React.FC<BottomDockProps> = ({
@@ -157,12 +165,18 @@ export const BottomDock: React.FC<BottomDockProps> = ({
   defaultAcpAutoDeliverArtifacts = false,
   recentAcpCwds = [],
   archivedAcpSessions = [],
+  linkedArtifactCountBySessionId,
+  archivedArtifacts = [],
   creatingAcpSession = false,
   onCreateAcpSessionCard,
   onPickAcpDirectory,
   onRemoveRecentAcpCwd,
   onRestoreAcpSession,
   onDeleteArchivedAcpSession,
+  onPreviewArchivedArtifact,
+  onRestoreArchivedArtifact,
+  onDeleteArchivedArtifact,
+  onClearArchivedArtifacts,
 }) => {
   const { resolvedLocale, t } = useI18n();
   const dk = t.dock;
@@ -215,9 +229,14 @@ export const BottomDock: React.FC<BottomDockProps> = ({
     [bundleById, catalogEntries],
   );
 
+  const activeBundles = useMemo(
+    () => bundles.filter((b) => !isArchivedArtifact(b)),
+    [bundles],
+  );
+
   const availableInstalledCount = useMemo(
-    () => bundles.filter((b) => !isLayoutVisibleOnCanvas(b.layout, activeCanvasId)).length,
-    [bundles, activeCanvasId],
+    () => activeBundles.filter((b) => !isLayoutVisibleOnCanvas(b.layout, activeCanvasId)).length,
+    [activeBundles, activeCanvasId],
   );
 
   const activeCanvas = canvases.find((c) => c.id === activeCanvasId);
@@ -448,23 +467,39 @@ export const BottomDock: React.FC<BottomDockProps> = ({
             {onRestoreAcpSession && onDeleteArchivedAcpSession && (
               <ArchivedAcpSessionsSection
                 archivedSessions={archivedAcpSessions}
+                linkedArtifactCountBySessionId={linkedArtifactCountBySessionId}
                 onRestoreSession={onRestoreAcpSession}
                 onDeleteArchivedSession={onDeleteArchivedAcpSession}
                 onRestored={() => setOpenPopover(null)}
               />
             )}
 
+            {onPreviewArchivedArtifact &&
+              onRestoreArchivedArtifact &&
+              onDeleteArchivedArtifact &&
+              onClearArchivedArtifacts && (
+                <ArchivedArtifactsSection
+                  archivedArtifacts={archivedArtifacts}
+                  canvases={canvases}
+                  onPreviewArtifact={onPreviewArchivedArtifact}
+                  onRestoreArtifact={onRestoreArchivedArtifact}
+                  onDeleteArchivedArtifact={onDeleteArchivedArtifact}
+                  onClearArchivedArtifacts={onClearArchivedArtifacts}
+                  onRestored={() => setOpenPopover(null)}
+                />
+              )}
+
             <div className="add-card-columns">
               <section className="add-card-column" aria-label={dk.installedSectionAria}>
                 <div className="add-card-col-header">
                   <span>{dk.installedSectionTitle}</span>
-                  <span className="add-card-col-count">{bundles.length}</span>
+                  <span className="add-card-col-count">{activeBundles.length}</span>
                 </div>
-                {bundles.length === 0 ? (
+                {activeBundles.length === 0 ? (
                   <div className="canvas-popover-empty">{dk.noInstalledCards}</div>
                 ) : (
                   <div className="canvas-popover-list">
-                    {bundles.map((b) => {
+                    {activeBundles.map((b) => {
                       const id = b.package.manifest.id;
                       const onCanvas = isLayoutVisibleOnCanvas(b.layout, activeCanvasId);
                       return (

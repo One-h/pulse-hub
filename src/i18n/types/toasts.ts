@@ -111,7 +111,19 @@ export interface ToastsLocaleMessages {
     acpPermissionFailed: string;
     acpDeleteFailed: string;
     acpSessionArchived: (title: string) => string;
+    acpSessionArchivedWithArtifacts: (title: string, count: number) => string;
+    acpSessionDeletedWithArtifacts: (
+      title: string,
+      action: 'archive' | 'delete',
+      count: number,
+    ) => string;
     acpSessionRestored: (title: string) => string;
+    artifactArchived: (title: string) => string;
+    artifactArchiveFailed: string;
+    artifactRestored: (title: string) => string;
+    artifactRestoreFailed: string;
+    archivedArtifactsCleared: (count: number) => string;
+    archivedArtifactsClearFailed: string;
     acpSessionModelUnsupported: string;
     acpSessionThoughtLevelUnsupported: string;
     acpBrowsePreviewUnsupported: string;

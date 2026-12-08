@@ -917,6 +917,8 @@ impl McpServer {
             source_path,
             live_proposal: resolved_live_proposal,
             live_status: resolved_live_status,
+            archived_at: None,
+            archived_from_canvas_id: None,
         };
 
         let logic_js = if artifact_meta.live_status == ArtifactLiveStatus::Active {

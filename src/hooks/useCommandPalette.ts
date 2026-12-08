@@ -19,6 +19,7 @@ import type {
 import { getDictionary } from '../i18n';
 import { defaultToAcpPermissionMode } from '../theme/desktopConfig';
 import { THEMES, type ThemeId } from '../theme/tokens';
+import type { RestoredArtifactResult } from './canvas/useArtifactArchive';
 import type { ArtifactLocateTarget } from './canvas/useOffscreenArtifactLocate';
 import type { CreateAcpSessionCardInput } from './useAcpSessions';
 import { isTauriRuntime } from './useDesktopSettings';
@@ -60,6 +61,7 @@ export interface UseCommandPaletteParams {
     sessionId: string,
     availableCanvasIds?: readonly string[],
   ) => Promise<AcpSessionCardRecord | null>;
+  onRestoreArtifact?: (widgetId: string) => Promise<RestoredArtifactResult | null>;
   onToggleAcpDrawer: () => void;
   onOpenSettingsAt: (tab: SettingsTab) => void;
   onSelectTheme: (themeId: ThemeId) => void;
@@ -110,6 +112,7 @@ export function useCommandPalette({
   onLocateAcpSession,
   onCreateAcpSessionCard,
   onRestoreAcpSession,
+  onRestoreArtifact,
   onToggleAcpDrawer,
   onOpenSettingsAt,
   onSelectTheme,
@@ -277,6 +280,25 @@ export function useCommandPalette({
         }
 
         case 'artifact': {
+          if (payload.archived) {
+            if (secondary) {
+              onOpenArtifactFocus(payload.widgetId);
+              return;
+            }
+            if (onRestoreArtifact) {
+              const restored = await onRestoreArtifact(payload.widgetId);
+              if (restored) {
+                await onLocateWidget({
+                  widgetId: payload.widgetId,
+                  canvasId: restored.canvasId,
+                  title: item.title,
+                  isCrossCanvas: restored.canvasId !== activeCanvasId,
+                  fallbackLayout: restored.layout,
+                });
+              }
+            }
+            return;
+          }
           if (secondary) {
             if (payload.canvasId !== activeCanvasId) {
               await onSwitchCanvas(payload.canvasId, { silent: true });
@@ -418,6 +440,7 @@ export function useCommandPalette({
       onOpenSettingsAt,
       onResetViewport,
       onRestoreAcpSession,
+      onRestoreArtifact,
       onSelectTheme,
       onSwitchCanvas,
       onToggleAcpDrawer,

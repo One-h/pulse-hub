@@ -7,6 +7,7 @@ import type {
   AcpThoughtLevelSetResult,
   BusEvent,
   CanvasLayoutItem,
+  CascadeArtifactsPolicy,
   DefaultAcpPermissionMode,
   WidgetBundleDto,
 } from '../../generated/protocol';
@@ -120,12 +121,18 @@ export interface UseAcpSessionsResult {
   removeRecentCwd: (cwd: string) => Promise<void>;
   runQueuedPrompt: (sessionId: string, index: number) => Promise<void>;
   removeQueuedPrompt: (sessionId: string, index: number) => void;
-  archiveSessionCard: (sessionId: string) => Promise<void>;
+  archiveSessionCard: (
+    sessionId: string,
+    cascadeArtifacts?: CascadeArtifactsPolicy,
+  ) => Promise<void>;
   restoreSessionCard: (
     sessionId: string,
     availableCanvasIds?: readonly string[],
   ) => Promise<AcpSessionCardRecord | null>;
-  deleteArchivedSession: (sessionId: string) => Promise<void>;
+  deleteArchivedSession: (
+    sessionId: string,
+    cascadeArtifacts?: CascadeArtifactsPolicy,
+  ) => Promise<void>;
   removeSessionCard: (sessionId: string) => Promise<void>;
   updateSessionLayout: (layout: CanvasLayoutItem, persist?: boolean) => void;
   updateSessionLayoutsBatch: (items: readonly CanvasLayoutItem[], persist?: boolean) => void;

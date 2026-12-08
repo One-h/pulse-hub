@@ -1,0 +1,354 @@
+/* Dedicated styles for Archived Deliverables drawer, Session Cascade confirmation modal, and orphan artifact indicators */
+
+.archived-artifacts-section {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 4px;
+  border-top: 1px solid var(--ph-border);
+}
+
+.archived-artifacts-header-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.archived-artifacts-clear-btn {
+  appearance: none;
+  border: 1px solid color-mix(in srgb, var(--ph-danger) 35%, var(--ph-border));
+  background: transparent;
+  color: var(--ph-danger);
+  border-radius: 999px;
+  padding: 1px 8px;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.5;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.archived-artifacts-clear-btn:hover,
+.archived-artifacts-clear-btn:focus-visible {
+  background: color-mix(in srgb, var(--ph-danger) 14%, transparent);
+  border-color: var(--ph-danger);
+  outline: none;
+}
+
+.archived-artifacts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 164px;
+  overflow-y: auto;
+}
+
+.archived-artifact-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: var(--ph-radius-sm);
+  border: 1px solid var(--ph-border);
+  background: color-mix(in srgb, var(--ph-surface-elevated) 78%, transparent);
+}
+
+.archived-artifact-meta {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.archived-artifact-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.archived-artifact-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ph-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.archived-artifact-sub {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-size: 10px;
+  color: var(--ph-text-muted);
+}
+
+.archived-artifact-canvas {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.archived-artifact-sep {
+  opacity: 0.55;
+}
+
+.archived-artifact-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.archived-artifact-actions .mini-btn {
+  opacity: 1;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--ph-border-strong);
+  background: var(--ph-surface);
+  color: var(--ph-text-primary);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.archived-artifact-actions .mini-btn:hover {
+  border-color: var(--ph-accent);
+  background: var(--ph-accent-soft);
+}
+
+.archived-artifact-actions .mini-btn-danger {
+  color: var(--ph-danger);
+  border-color: color-mix(in srgb, var(--ph-danger) 42%, var(--ph-border-strong));
+}
+
+.archived-artifact-actions .mini-btn-danger:hover {
+  background: color-mix(in srgb, var(--ph-danger) 16%, transparent);
+  border-color: var(--ph-danger);
+}
+
+.archived-artifact-actions .is-confirm {
+  background: color-mix(in srgb, var(--ph-danger) 24%, transparent);
+  border-color: var(--ph-danger);
+  color: var(--ph-danger);
+}
+
+/* Linked artifact count pill inside ArchivedAcpSessionsSection */
+.acp-archived-linked-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 5px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--ph-accent) 30%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-accent-soft) 55%, var(--ph-surface));
+  color: var(--ph-accent);
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  flex-shrink: 0;
+}
+
+/* Subtle orphan indicator when source session was permanently deleted */
+.artifact-source-link--orphan {
+  cursor: default;
+  color: var(--ph-text-muted);
+  opacity: 0.78;
+  font-style: italic;
+}
+
+/* Archived badge & restore CTA in ArtifactFocusModal when previewing an archived deliverable */
+.artifact-archived-status-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--ph-border);
+  background: color-mix(in srgb, var(--ph-surface-elevated) 85%, transparent);
+  color: var(--ph-text-muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+/* Session Cascade Confirmation Modal */
+.session-cascade-modal {
+  width: 492px;
+  max-width: calc(100vw - 32px);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  outline: none;
+}
+
+.session-cascade-linked-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 11px;
+  border-radius: var(--ph-radius-sm);
+  border: 1px solid var(--ph-border);
+  background: color-mix(in srgb, var(--ph-surface-elevated) 72%, var(--ph-surface));
+}
+
+.session-cascade-linked-heading {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ph-text-secondary);
+}
+
+.session-cascade-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.session-cascade-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 2px 7px 2px 4px;
+  border-radius: 6px;
+  border: 1px solid var(--ph-border);
+  background: var(--ph-surface);
+  font-size: 11px;
+  color: var(--ph-text-primary);
+}
+
+.session-cascade-chip-title {
+  max-width: 170px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session-cascade-chip-more {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px dashed var(--ph-border);
+  font-size: 10.5px;
+  color: var(--ph-text-muted);
+}
+
+.session-cascade-checkbox-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--ph-radius-sm);
+  border: 1px solid color-mix(in srgb, var(--ph-accent) 36%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-accent-soft) 36%, var(--ph-surface));
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.session-cascade-checkbox-card input[type='checkbox'] {
+  margin-top: 2px;
+  flex-shrink: 0;
+  accent-color: var(--ph-accent);
+  width: 15px;
+  height: 15px;
+  cursor: pointer;
+}
+
+.session-cascade-checkbox-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.session-cascade-checkbox-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ph-text-primary);
+}
+
+.session-cascade-checkbox-hint {
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--ph-text-secondary);
+}
+
+.session-cascade-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.session-cascade-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: var(--ph-radius-sm);
+  border: 1px solid var(--ph-border);
+  background: var(--ph-surface);
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.session-cascade-option:hover {
+  border-color: color-mix(in srgb, var(--ph-accent) 44%, var(--ph-border));
+}
+
+.session-cascade-option.is-selected {
+  border-color: color-mix(in srgb, var(--ph-accent) 62%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-accent-soft) 45%, var(--ph-surface));
+}
+
+.session-cascade-option.is-danger.is-selected {
+  border-color: color-mix(in srgb, var(--ph-danger) 58%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-danger) 10%, var(--ph-surface));
+}
+
+.session-cascade-option input[type='radio'] {
+  margin-top: 2px;
+  flex-shrink: 0;
+  accent-color: var(--ph-accent);
+  cursor: pointer;
+}
+
+.session-cascade-option.is-danger input[type='radio'] {
+  accent-color: var(--ph-danger);
+}
+
+.session-cascade-option-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.session-cascade-option-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ph-text-primary);
+  line-height: 1.35;
+}
+
+.session-cascade-option.is-danger.is-selected .session-cascade-option-title {
+  color: var(--ph-danger);
+}
+
+.session-cascade-option-desc {
+  font-size: 11px;
+  color: var(--ph-text-secondary);
+  line-height: 1.45;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .archived-artifacts-clear-btn,
+  .session-cascade-checkbox-card,
+  .session-cascade-option {
+    transition: none;
+  }
+}

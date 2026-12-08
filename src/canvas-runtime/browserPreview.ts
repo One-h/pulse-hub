@@ -275,6 +275,29 @@ export function upsertPreviewCustomPackage(pkg: WidgetPackage): void {
   }
 }
 
+export function removePreviewCustomPackage(widgetId: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const existing = loadPreviewCustomPackages();
+    const next = existing.filter((item) => item.manifest.id !== widgetId);
+    if (next.length !== existing.length) {
+      window.localStorage.setItem(PREVIEW_CUSTOM_WIDGETS_KEY, JSON.stringify(next));
+    }
+    const states = readJsonMap<Record<string, unknown>>(PREVIEW_STATES_KEY);
+    if (widgetId in states) {
+      delete states[widgetId];
+      writeJsonMap(PREVIEW_STATES_KEY, states);
+    }
+    const configs = readJsonMap<Record<string, unknown>>(PREVIEW_CONFIGS_KEY);
+    if (widgetId in configs) {
+      delete configs[widgetId];
+      writeJsonMap(PREVIEW_CONFIGS_KEY, configs);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export function loadPreviewBundles(): WidgetBundleDto[] {
   const layoutsByCanvas = loadPreviewLayoutsByCanvas();
   const hasExplicitDefault = Object.prototype.hasOwnProperty.call(layoutsByCanvas, 'default');
