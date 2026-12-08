@@ -329,33 +329,60 @@ pub fn acp_update_session_layout(
     if args.session_id == DRAWER_SESSION_ID {
         return Ok(false);
     }
+    if !args.x.is_finite() || !args.y.is_finite() {
+        return Err("ACP session card coordinates must be finite".into());
+    }
     if args.w == 0 || args.h == 0 {
         return Err("ACP session card dimensions must be > 0".into());
     }
-    let visible = args.visible.unwrap_or(true);
-    let pinned = match args.pinned {
-        Some(flag) => flag,
-        None => ctx
-            .bus
+    let clean_canvas_id = args.canvas_id.trim();
+    let existing = if clean_canvas_id.is_empty()
+        || args.visible.is_none()
+        || args.z_index.is_none()
+        || args.pinned.is_none()
+    {
+        ctx.bus
             .store()
             .get_acp_session_with_timeline_limit(&args.session_id, 0)
             .ok()
             .flatten()
-            .is_some_and(|s| s.pinned),
+    } else {
+        None
     };
+    let resolved_canvas_id = if !clean_canvas_id.is_empty() {
+        clean_canvas_id.to_string()
+    } else {
+        existing
+            .as_ref()
+            .map(|s| s.canvas_id.clone())
+            .filter(|cid| !cid.trim().is_empty())
+            .unwrap_or_else(|| DEFAULT_CANVAS_ID.to_string())
+    };
+    let visible = args
+        .visible
+        .or_else(|| existing.as_ref().map(|s| s.visible))
+        .unwrap_or(true);
+    let z_index = args
+        .z_index
+        .or_else(|| existing.as_ref().map(|s| s.z_index))
+        .unwrap_or(1);
+    let pinned = args
+        .pinned
+        .or_else(|| existing.as_ref().map(|s| s.pinned))
+        .unwrap_or(false);
     let updated = ctx
         .bus
         .store()
         .update_acp_session_layout(
             &CanvasLayoutItem {
-                canvas_id: args.canvas_id,
+                canvas_id: resolved_canvas_id.clone(),
                 widget_id: args.session_id.clone(),
                 x: args.x,
                 y: args.y,
                 w: args.w,
                 h: args.h,
                 visible,
-                z_index: args.z_index.unwrap_or(1),
+                z_index,
                 pinned,
             },
             EventBus::now_ms(),
@@ -363,6 +390,7 @@ pub fn acp_update_session_layout(
         .map_err(|e| e.to_string())?;
     if updated {
         if let Some(mut live_meta) = ctx.bus.acp_state().get_live_session(&args.session_id) {
+            live_meta.canvas_id = resolved_canvas_id;
             live_meta.visible = visible;
             ctx.bus.acp_state().register_session(live_meta);
         }

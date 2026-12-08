@@ -41,6 +41,80 @@ import type {
   UpdateAcpSessionConfigPatch,
 } from './acpTypes';
 
+export interface ApplyAcpLayoutUpdatesResult {
+  nextSessions: AcpSessionCardRecord[];
+  changed: boolean;
+  matchedItems: CanvasLayoutItem[];
+}
+
+/**
+ * Pure layout updater for ACP session cards. Normalizes finite coordinates/dimensions and
+ * non-empty `canvasId` so neither optimistic state nor `acp_update_session_layout` IPC can
+ * overwrite a card with invalid geometry or clobber its canvas assignment.
+ */
+export function applyAcpLayoutUpdates(
+  sessions: readonly AcpSessionCardRecord[],
+  items: readonly CanvasLayoutItem[],
+  fallbackCanvasId: string,
+  now = Date.now(),
+): ApplyAcpLayoutUpdatesResult {
+  if (items.length === 0 || sessions.length === 0) {
+    return { nextSessions: sessions as AcpSessionCardRecord[], changed: false, matchedItems: [] };
+  }
+  const byId = new Map(items.map((item) => [item.widgetId, item]));
+  let changed = false;
+  const matchedById = new Map<string, CanvasLayoutItem>();
+  const nextSessions = sessions.map((rec) => {
+    const match = byId.get(rec.sessionId);
+    if (!match) return rec;
+    const cleanCanvasId = match.canvasId?.trim() || rec.canvasId || fallbackCanvasId || 'default';
+    const nextX = Number.isFinite(match.x) ? match.x : rec.x;
+    const nextY = Number.isFinite(match.y) ? match.y : rec.y;
+    const nextW = Number.isFinite(match.w) && match.w > 0 ? Math.round(match.w) : rec.w;
+    const nextH = Number.isFinite(match.h) && match.h > 0 ? Math.round(match.h) : rec.h;
+    const nextZ = Number.isFinite(match.zIndex) ? Math.round(match.zIndex) : rec.zIndex;
+    const nextVisible = typeof match.visible === 'boolean' ? match.visible : rec.visible;
+    const nextPinned = Boolean(match.pinned);
+    const normalized: CanvasLayoutItem = {
+      canvasId: cleanCanvasId,
+      widgetId: rec.sessionId,
+      x: nextX,
+      y: nextY,
+      w: nextW,
+      h: nextH,
+      visible: nextVisible,
+      zIndex: nextZ,
+      pinned: nextPinned,
+    };
+    matchedById.set(rec.sessionId, normalized);
+    changed = true;
+    return {
+      ...rec,
+      canvasId: cleanCanvasId,
+      x: nextX,
+      y: nextY,
+      w: nextW,
+      h: nextH,
+      visible: nextVisible,
+      zIndex: nextZ,
+      pinned: nextPinned,
+      updatedAt: now,
+    };
+  });
+  const matchedItems: CanvasLayoutItem[] = [];
+  for (const item of items) {
+    const normalized = matchedById.get(item.widgetId);
+    if (normalized) {
+      matchedItems.push(normalized);
+    }
+  }
+  return {
+    nextSessions: changed ? nextSessions : (sessions as AcpSessionCardRecord[]),
+    changed,
+    matchedItems,
+  };
+}
+
 export interface UseAcpSessionActionsParams {
   defaultCwd: string;
   sessionsRef: React.MutableRefObject<AcpSessionCardRecord[]>;
@@ -325,8 +399,13 @@ export function useAcpSessionActions({
         drawerSessionRef.current = finalUpdated;
         if (!isAcpTauriRuntime()) savePreviewDrawerSession(finalUpdated);
       } else {
+        const nextSnapshot = sessionsRef.current.map((rec) =>
+          rec.sessionId === sessionId ? finalRecord : rec,
+        );
+        sessionsRef.current = nextSnapshot;
         setSessions((prev) => {
           const next = prev.map((rec) => (rec.sessionId === sessionId ? finalRecord : rec));
+          sessionsRef.current = next;
           if (!isAcpTauriRuntime()) savePreviewSessions(next);
           return next;
         });
@@ -419,8 +498,11 @@ export function useAcpSessionActions({
         }
       }
 
+      const nextAfterDelete = sessionsRef.current.filter((s) => s.sessionId !== sessionId);
+      sessionsRef.current = nextAfterDelete;
       setSessions((prev) => {
         const next = prev.filter((s) => s.sessionId !== sessionId);
+        sessionsRef.current = next;
         if (!isAcpTauriRuntime()) savePreviewSessions(next);
         return next;
       });
@@ -455,8 +537,8 @@ export function useAcpSessionActions({
       }
 
       const archivedAt = archivedRecord?.archivedAt ?? Date.now();
-      setSessions((prev) => {
-        const next = prev.map((rec) => {
+      const mapArchived = (list: AcpSessionCardRecord[]) =>
+        list.map((rec) => {
           if (rec.sessionId !== sessionId) return rec;
           return (
             archivedRecord ?? {
@@ -470,6 +552,10 @@ export function useAcpSessionActions({
             }
           );
         });
+      sessionsRef.current = mapArchived(sessionsRef.current);
+      setSessions((prev) => {
+        const next = mapArchived(prev);
+        sessionsRef.current = next;
         if (!isAcpTauriRuntime()) savePreviewSessions(next);
         return next;
       });
@@ -525,11 +611,16 @@ export function useAcpSessionActions({
 
       if (!restored) return null;
       const finalRestored = restored;
+      const mergeRestored = (list: AcpSessionCardRecord[]) => {
+        const exists = list.some((s) => s.sessionId === finalRestored.sessionId);
+        return exists
+          ? list.map((s) => (s.sessionId === finalRestored.sessionId ? finalRestored : s))
+          : [...list, finalRestored];
+      };
+      sessionsRef.current = mergeRestored(sessionsRef.current);
       setSessions((prev) => {
-        const exists = prev.some((s) => s.sessionId === finalRestored.sessionId);
-        const next = exists
-          ? prev.map((s) => (s.sessionId === finalRestored.sessionId ? finalRestored : s))
-          : [...prev, finalRestored];
+        const next = mergeRestored(prev);
+        sessionsRef.current = next;
         if (!isAcpTauriRuntime()) savePreviewSessions(next);
         return next;
       });
@@ -549,35 +640,27 @@ export function useAcpSessionActions({
   const updateSessionLayoutsBatch = useCallback(
     (items: readonly CanvasLayoutItem[], persist = false) => {
       if (items.length === 0) return;
-      const byId = new Map(items.map((item) => [item.widgetId, item]));
-      setSessions((prev) => {
-        let changed = false;
-        const next = prev.map((rec) => {
-          const match = byId.get(rec.sessionId);
-          if (!match) return rec;
-          changed = true;
-          return {
-            ...rec,
-            canvasId: match.canvasId,
-            x: match.x,
-            y: match.y,
-            w: match.w,
-            h: match.h,
-            visible: match.visible,
-            zIndex: match.zIndex,
-            pinned: Boolean(match.pinned),
-            updatedAt: Date.now(),
-          };
-        });
-        if (changed && !isAcpTauriRuntime()) {
-          savePreviewSessions(next);
+      const now = Date.now();
+      const fallbackCanvasId = activeCanvasIdRef.current;
+      const syncResult = applyAcpLayoutUpdates(sessionsRef.current, items, fallbackCanvasId, now);
+      if (syncResult.changed) {
+        sessionsRef.current = syncResult.nextSessions;
+        if (!isAcpTauriRuntime()) {
+          savePreviewSessions(syncResult.nextSessions);
         }
-        return changed ? next : prev;
+      }
+      setSessions((prev) => {
+        const res = applyAcpLayoutUpdates(prev, items, fallbackCanvasId, now);
+        if (!res.changed) return prev;
+        sessionsRef.current = res.nextSessions;
+        if (!isAcpTauriRuntime()) {
+          savePreviewSessions(res.nextSessions);
+        }
+        return res.nextSessions;
       });
 
       if (persist && isAcpTauriRuntime()) {
-        for (const item of items) {
-          if (!sessionsRef.current.some((s) => s.sessionId === item.widgetId)) continue;
+        for (const item of syncResult.matchedItems) {
           void invoke<boolean>('acp_update_session_layout', {
             args: {
               sessionId: item.widgetId,
@@ -596,7 +679,7 @@ export function useAcpSessionActions({
         }
       }
     },
-    [sessionsRef, setSessions],
+    [activeCanvasIdRef, sessionsRef, setSessions],
   );
 
   const updateSessionLayout = useCallback(
@@ -694,8 +777,11 @@ export function useAcpSessionActions({
       for (const sid of removedIds) {
         clearPreviewTimers(sid);
       }
+      const remainingSnapshot = sessionsRef.current.filter((s) => s.canvasId !== canvasId);
+      sessionsRef.current = remainingSnapshot;
       setSessions((prev) => {
         const next = prev.filter((s) => s.canvasId !== canvasId);
+        sessionsRef.current = next;
         if (!isAcpTauriRuntime()) savePreviewSessions(next);
         return next;
       });

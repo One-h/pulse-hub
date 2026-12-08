@@ -17,6 +17,7 @@ export interface PreviewAcpRouteDeliveryResult {
 
 export interface AppCoordinatorEventMap {
   activeCanvasChanged: { nextCanvasId: string };
+  canvasHydrated: { canvasId: string; reason: 'bootstrap' | 'switch' };
   windowHidden: undefined;
   canvasDeleted: { canvasId: string };
   hitlTrayOpened: undefined;
@@ -39,6 +40,7 @@ export interface AppCoordinatorCommandMap {
     payload?: Record<string, unknown>,
   ) => Promise<void>;
   applyAcpLayouts: (items: readonly CanvasLayoutItem[], persist: boolean) => void;
+  loadAcpSessions: (canvasId?: string) => Promise<void>;
   deliverPreviewAcpRoute: (
     dispatch: AcpRouteDispatchEvent,
   ) => Promise<PreviewAcpRouteDeliveryResult>;
@@ -151,6 +153,13 @@ export class AppCoordinator {
 
   applyAcpLayouts(items: readonly CanvasLayoutItem[], persist: boolean): void {
     this.handlers.applyAcpLayouts?.(items, persist);
+  }
+
+  async loadAcpSessions(canvasId?: string): Promise<void> {
+    const handler = this.handlers.loadAcpSessions;
+    if (handler) {
+      await handler(canvasId);
+    }
   }
 
   async deliverPreviewAcpRoute(

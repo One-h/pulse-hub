@@ -182,8 +182,19 @@ describe('L3: ACP Auto-Layout, Per-Canvas Viewport Persistence & Fit to View Bro
             const initial = await getSnapshot();
             expect(initial.stageAcps.length).toBe(1);
             expect(initial.stageAcps[0].id).toBe('acp-offscreen');
-            expect(initial.stageAcps[0].top).toBeLessThan(0);
+            // Issue #219 Viewport Visibility Guard automatically frames offscreen ACP cards into view on reload
+            expect(initial.stageAcps[0].top).toBeGreaterThanOrEqual(30);
+            expect(initial.stageAcps[0].bottom).toBeLessThanOrEqual(initial.winH);
             expect(initial.pinnedAcps).toEqual([{ id: 'acp-pinned', styleLeft: 24, styleTop: 74 }]);
+
+            // Reset zoom to 100% ({0, 0, 1}) so negative-coord ACP card moves offscreen, then verify Fit to View button brings it back cleanly
+            await page.evalJson(`(() => {
+              document.querySelector('.zoom-readout-btn').click();
+              return true;
+            })()`);
+            await sleep(300);
+            const afterManualReset = await getSnapshot();
+            expect(afterManualReset.stageAcps[0].top).toBeLessThan(0);
 
             // 2. Click Fit to View button -> negative-coord ACP & stage widgets both come completely inside viewport, then animation class clears cleanly
             await page.evalJson(`(() => {

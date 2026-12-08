@@ -91,6 +91,7 @@ export function useCanvasCrud({
         const target = canvasesRef.current.find((c) => c.id === canvasId);
         const targetName = target ? resolveCanvasDisplayName(target) : canvasId;
         showToast(getDictionary().toasts.switchedCanvas(targetName));
+        coordinator.emit('canvasHydrated', { canvasId, reason: 'switch' });
         return;
       }
 
@@ -111,7 +112,16 @@ export function useCanvasCrud({
           return;
         }
         commitDesktopSettingsState(saved, desktopSettingsRef.current.activeCanvasId);
-        await loadWidgets(saved.activeCanvasId);
+        await Promise.all([
+          loadWidgets(saved.activeCanvasId),
+          coordinator.loadAcpSessions(saved.activeCanvasId),
+        ]);
+        if (desktopSettingsRef.current.activeCanvasId === saved.activeCanvasId) {
+          coordinator.emit('canvasHydrated', {
+            canvasId: saved.activeCanvasId,
+            reason: 'switch',
+          });
+        }
         const target = canvasesRef.current.find((c) => c.id === saved.activeCanvasId);
         const targetName = target ? resolveCanvasDisplayName(target) : saved.activeCanvasId;
         showToast(getDictionary().toasts.switchedCanvas(targetName));
@@ -127,6 +137,7 @@ export function useCanvasCrud({
       applyDesktopSettings,
       canvasSyncRef,
       commitDesktopSettingsState,
+      coordinator,
       desktopSettingsRef,
       loadWidgets,
       showToast,
@@ -239,9 +250,12 @@ export function useCanvasCrud({
             }
             await loadCanvases();
             const dto = await refreshDesktopState();
-            await loadWidgets(
-              dto?.settings.activeCanvasId ?? canvasSyncRef.current?.getActiveCanvasId() ?? 'default',
-            );
+            const nextCanvasId =
+              dto?.settings.activeCanvasId ?? canvasSyncRef.current?.getActiveCanvasId() ?? 'default';
+            await Promise.all([loadWidgets(nextCanvasId), coordinator.loadAcpSessions(nextCanvasId)]);
+            if (desktopSettingsRef.current.activeCanvasId === nextCanvasId) {
+              coordinator.emit('canvasHydrated', { canvasId: nextCanvasId, reason: 'switch' });
+            }
             if (deleted) {
               showToast(getDictionary().toasts.deletedCanvas(targetName), 'success');
             }

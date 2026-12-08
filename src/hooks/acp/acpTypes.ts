@@ -67,6 +67,7 @@ export interface UseAcpSessionsParams {
   agents: readonly DetectedAcpAgent[];
   acpRuntimeStore?: AcpRuntimeStore;
   coordinator?: AppCoordinator;
+  deferInitialTauriLoad?: boolean;
   showToast: (text: string, variant?: 'info' | 'success' | 'error') => void;
   onEmitPulseEvents?: (events: readonly BusEvent[]) => void;
 }
@@ -84,7 +85,7 @@ export interface UseAcpSessionsResult {
   focusSessionId: string | null;
   setFocusSessionId: React.Dispatch<React.SetStateAction<string | null>>;
   creatingSession: boolean;
-  loadSessions: () => Promise<void>;
+  loadSessions: (canvasId?: string) => Promise<void>;
   loadEarlierHistory: (sessionId: string) => Promise<boolean>;
   notifyAutoResumed: (sessionIds: readonly string[]) => void;
   createSessionCard: (input: CreateAcpSessionCardInput) => Promise<AcpSessionCardRecord | null>;

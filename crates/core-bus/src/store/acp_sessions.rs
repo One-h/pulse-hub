@@ -603,15 +603,29 @@ impl StateStore {
         layout: &CanvasLayoutItem,
         updated_at: i64,
     ) -> Result<bool, BusError> {
-        let cid = if layout.canvas_id.trim().is_empty() {
-            DEFAULT_CANVAS_ID
-        } else {
-            layout.canvas_id.as_str()
-        };
+        if !layout.x.is_finite() || !layout.y.is_finite() {
+            return Err(BusError::InvalidCanvas(
+                "ACP session card coordinates must be finite".into(),
+            ));
+        }
+        if layout.w == 0 || layout.h == 0 {
+            return Err(BusError::InvalidCanvas(
+                "ACP session card dimensions must be > 0".into(),
+            ));
+        }
+        let cid = layout.canvas_id.trim();
         let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
         let affected = conn.execute(
             "UPDATE acp_sessions
-             SET canvas_id = ?1, x = ?2, y = ?3, w = ?4, h = ?5, visible = ?6, z_index = ?7, pinned = ?8, updated_at = ?9
+             SET canvas_id = CASE WHEN ?1 = '' THEN canvas_id ELSE ?1 END,
+                 x = ?2,
+                 y = ?3,
+                 w = ?4,
+                 h = ?5,
+                 visible = ?6,
+                 z_index = ?7,
+                 pinned = ?8,
+                 updated_at = ?9
              WHERE session_id = ?10",
             params![
                 cid,
