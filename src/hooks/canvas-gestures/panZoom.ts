@@ -10,9 +10,11 @@ import {
 import {
   computeGestureZoomFactor,
   computeWheelZoomFactor,
+  isWebKitGestureDedupActive,
   normalizeWheelDelta,
   panViewport,
   type ViewportState,
+  WEBKIT_GESTURE_DEDUP_WINDOW_MS,
   zoomViewportAt,
 } from '../../canvas-runtime/Viewport';
 import type { CanvasLayoutItem, EdgeDirection, WidgetBundleDto } from '../../generated/protocol';
@@ -21,8 +23,6 @@ import type {
   WebKitGestureEvent,
   WebKitGestureState,
 } from './types';
-
-const WEBKIT_GESTURE_DEDUP_WINDOW_MS = 1000;
 
 /**
  * Determine whether a pointerdown target represents the empty canvas background
@@ -250,10 +250,7 @@ export function useWheelAndPinchZoom({
 
       if (isZoomGesture) {
         const gestureState = webkitGestureStateRef.current;
-        if (
-          gestureState.active &&
-          Date.now() - gestureState.lastTs < WEBKIT_GESTURE_DEDUP_WINDOW_MS
-        ) {
+        if (isWebKitGestureDedupActive(gestureState, Date.now(), WEBKIT_GESTURE_DEDUP_WINDOW_MS)) {
           return;
         }
         if (dy === 0) {

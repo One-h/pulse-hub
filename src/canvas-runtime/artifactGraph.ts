@@ -12,6 +12,22 @@ import type {
   GraphProjection,
 } from '../generated/protocol';
 import { getCurrentLocale, getDictionary, type ResolvedLocale } from '../i18n';
+import {
+  computeGestureZoomFactor,
+  computeWheelZoomFactor,
+  isWebKitGestureDedupActive,
+  normalizeWheelDelta,
+  WEBKIT_GESTURE_DEDUP_WINDOW_MS,
+  type WheelPageSize,
+} from './Viewport';
+
+export {
+  computeGestureZoomFactor,
+  computeWheelZoomFactor,
+  isWebKitGestureDedupActive,
+  normalizeWheelDelta,
+  WEBKIT_GESTURE_DEDUP_WINDOW_MS,
+};
 
 export const DEFAULT_GRAPH_BRANCH_ID = 'main';
 export const GRAPH_MIN_ZOOM = 0.28;
@@ -595,6 +611,95 @@ export function computeGraphFitTransform(
 export function clampGraphZoom(scale: number): number {
   if (!Number.isFinite(scale)) return 1;
   return Math.round(Math.max(GRAPH_MIN_ZOOM, Math.min(GRAPH_MAX_ZOOM, scale)) * 1000) / 1000;
+}
+
+/**
+ * Translate a Living Graph viewport by normalized `(dx, dy)` screen-space deltas.
+ * Returns the exact same reference on zero or non-finite deltas for 0-work idle rendering.
+ */
+export function panGraphViewport(
+  viewport: GraphViewportTransform,
+  dx: number,
+  dy: number,
+): GraphViewportTransform {
+  const safeDx = Number.isFinite(dx) ? dx : 0;
+  const safeDy = Number.isFinite(dy) ? dy : 0;
+  if (
+    (safeDx === 0 && safeDy === 0) ||
+    !Number.isFinite(viewport.x) ||
+    !Number.isFinite(viewport.y) ||
+    !Number.isFinite(viewport.scale)
+  ) {
+    return viewport;
+  }
+  const nextX = viewport.x + safeDx;
+  const nextY = viewport.y + safeDy;
+  return {
+    scale: viewport.scale,
+    x: nextX === 0 ? 0 : nextX,
+    y: nextY === 0 ? 0 : nextY,
+  };
+}
+
+/**
+ * Zoom a Living Graph viewport by `factor` anchored at stage-local `(anchorX, anchorY)`,
+ * keeping the underlying graph point stationary under the pointer and clamping scale
+ * strictly within `[minScale, maxScale]` (defaulting to `[GRAPH_MIN_ZOOM, GRAPH_MAX_ZOOM]`).
+ */
+export function zoomGraphViewportAt(
+  viewport: GraphViewportTransform,
+  factor: number,
+  anchorX: number,
+  anchorY: number,
+  minScale = GRAPH_MIN_ZOOM,
+  maxScale = GRAPH_MAX_ZOOM,
+): GraphViewportTransform {
+  if (
+    !Number.isFinite(factor) ||
+    factor <= 0 ||
+    factor === 1 ||
+    !Number.isFinite(anchorX) ||
+    !Number.isFinite(anchorY) ||
+    !Number.isFinite(viewport.scale) ||
+    viewport.scale <= 0 ||
+    !Number.isFinite(viewport.x) ||
+    !Number.isFinite(viewport.y)
+  ) {
+    return viewport;
+  }
+  const rawMin = Number.isFinite(minScale) && minScale > 0 ? minScale : GRAPH_MIN_ZOOM;
+  const rawMax = Number.isFinite(maxScale) && maxScale > 0 ? maxScale : GRAPH_MAX_ZOOM;
+  const safeMin = Math.min(rawMin, rawMax);
+  const safeMax = Math.max(rawMin, rawMax);
+  const nextScale = Math.max(safeMin, Math.min(safeMax, viewport.scale * factor));
+  if (Math.abs(nextScale - viewport.scale) < 1e-9) {
+    return viewport;
+  }
+  const ratio = nextScale / viewport.scale;
+  const nextX = anchorX - (anchorX - viewport.x) * ratio;
+  const nextY = anchorY - (anchorY - viewport.y) * ratio;
+  return {
+    scale: nextScale,
+    x: nextX === 0 ? 0 : nextX,
+    y: nextY === 0 ? 0 : nextY,
+  };
+}
+
+/**
+ * Normalize a wheel event into CSS pixel scroll deltas for graph panning,
+ * mapping `Shift + vertical wheel` into horizontal pan when the platform does not swap axes.
+ */
+export function resolveGraphWheelPanDelta(
+  deltaX: number,
+  deltaY: number,
+  deltaMode = 0,
+  options?: { shiftKey?: boolean; pageSize?: WheelPageSize },
+): { dx: number; dy: number } {
+  const { dx, dy } = normalizeWheelDelta(deltaX, deltaY, deltaMode, options?.pageSize);
+  if (options?.shiftKey && dx === 0 && dy !== 0) {
+    return { dx: dy, dy: 0 };
+  }
+  return { dx, dy };
 }
 
 /**

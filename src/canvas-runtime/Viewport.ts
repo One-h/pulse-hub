@@ -24,6 +24,22 @@ export const WHEEL_ZOOM_SENSITIVITY = 0.0065;
 export const WHEEL_ZOOM_MAX_ABS_DELTA = 32;
 export const GESTURE_MIN_STEP_RATIO = 0.5;
 export const GESTURE_MAX_STEP_RATIO = 2.0;
+export const WEBKIT_GESTURE_DEDUP_WINDOW_MS = 1000;
+
+export interface WebKitGestureEvent extends UIEvent {
+  readonly scale?: number;
+  readonly rotation?: number;
+  readonly clientX?: number;
+  readonly clientY?: number;
+  readonly pageX?: number;
+  readonly pageY?: number;
+}
+
+export interface WebKitGestureState {
+  active: boolean;
+  lastScale: number;
+  lastTs: number;
+}
 
 export const DEFAULT_VIEWPORT: ViewportState = {
   offsetX: 0,
@@ -134,6 +150,25 @@ export function computeGestureZoomFactor(currentScale: number, previousScale = 1
   }
   const clamped = Math.min(GESTURE_MAX_STEP_RATIO, Math.max(GESTURE_MIN_STEP_RATIO, rawRatio));
   return Math.abs(clamped - 1) < 1e-4 ? 1 : clamped;
+}
+
+/**
+ * Determine whether a concurrent synthetic ctrl/meta wheel event should be suppressed
+ * because a native macOS WKWebView gesturestart/gesturechange sequence is actively zooming.
+ */
+export function isWebKitGestureDedupActive(
+  state: Pick<WebKitGestureState, 'active' | 'lastTs'> | null | undefined,
+  now = Date.now(),
+  windowMs = WEBKIT_GESTURE_DEDUP_WINDOW_MS,
+): boolean {
+  if (!state?.active) {
+    return false;
+  }
+  if (!Number.isFinite(now) || !Number.isFinite(state.lastTs) || !Number.isFinite(windowMs) || windowMs <= 0) {
+    return false;
+  }
+  const elapsed = now - state.lastTs;
+  return elapsed >= 0 && elapsed < windowMs;
 }
 
 export function sanitizeViewportState(raw: unknown): ViewportState {
