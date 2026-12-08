@@ -31,7 +31,7 @@ pub fn build_canvas_deliver_reply_hint(title: &str, locale: ResolvedLocale) -> S
     }
 }
 
-/// Canonical list of all 15 Rich Block types supported by SchemaCard (`src/components/schemaBlocks.ts`).
+/// Canonical list of all 17 Rich Block types supported by SchemaCard (`src/components/schemaBlocks.ts`).
 pub(super) const RICH_BLOCK_TYPES: &[&str] = &[
     "kpi",
     "progress",
@@ -42,6 +42,8 @@ pub(super) const RICH_BLOCK_TYPES: &[&str] = &[
     "checklist",
     "timeline",
     "log",
+    "callout",
+    "flow",
     "media_compare",
     "image",
     "markdown",
@@ -51,9 +53,9 @@ pub(super) const RICH_BLOCK_TYPES: &[&str] = &[
 ];
 
 fn rich_blocks_hint() -> &'static str {
-    "Data: kpi(label,value,unit?,delta?,hint?,tone?), progress(label,value,max?,detail?), sparkline(values,variant?,valueLabel?), bar_chart(items:[{label,value,compareValue?,valueLabel?,tone?}],unit?,orientation?,showDelta?); \
-     Status: status_grid(items:[{label,status?,detail?}],columns?), table(columns,rows,compact?), checklist(items:[{label,checked,meta?,tone?}]), timeline(items:[{title,status?:done|active|pending|warning|error,time?,detail?,badge?}],compact?), log(entries); \
-     Media: media_compare(mode?:slider|gallery,before/after:{src,label?},items:[{src,caption?,tag?}],columns?:2|3), image(src,alt?,caption?), markdown(content); \
+    "Data: kpi(label,value,unit?,delta?,hint?,tone?), progress(label,value,max?,detail?), sparkline(values,variant?,valueLabel?), bar_chart(items:[{label,value,compareValue?,tone?}],unit?,showDelta?); \
+     Status: callout(title,detail?,badge?,tone?), flow(label?,direction?:LR|TB,nodes:[{id,label,sublabel?,tone?,targetTab?}],edges:[{from,to,label?,dashed?,tone?}]), status_grid(items,columns?), table(columns,rows,compact?), checklist(items:[{label,checked,meta?}]), timeline(items:[{title,status?,time?,detail?,badge?}],compact?), log(entries); \
+     Media: media_compare(mode?:slider|gallery,before/after,items,columns?), image(src,alt?,caption?), markdown(content); \
      Layout: row(children,gap?), grid(columns?,children,gap?), tabs(tabs:[{id,label,badge?,blocks}],defaultTab?)"
 }
 
@@ -539,7 +541,7 @@ impl McpServer {
                     "kind": {
                         "type": "string",
                         "enum": ["markdown", "html", "pr", "rich", "graph"],
-                        "description": "Artifact payload type: 'rich' (SchemaCard with 15 native UI blocks), 'html' (self-contained interactive html-sandbox string), 'graph' (Living Graph causal/topology object), 'pr' (structured PR card object), or 'markdown' (markdown document string)"
+                        "description": "Artifact payload type: 'rich' (SchemaCard with 17 native UI blocks), 'html' (self-contained interactive html-sandbox string), 'graph' (Living Graph causal/topology object), 'pr' (structured PR card object), or 'markdown' (markdown document string)"
                     },
                     "title": {
                         "type": "string",
@@ -548,7 +550,7 @@ impl McpServer {
                     "content": {
                         "description": format!(
                             "Payload matching kind: \
-                             'rich' -> {{ blocks, subtitle?, badge?, badgeTone?, footer? }} (15 blocks — {}); \
+                             'rich' -> {{ blocks, subtitle?, badge?, badgeTone?, footer? }} (17 blocks — {}); \
                              'html' -> self-contained single-file HTML string (interactive charts/prototypes in html-sandbox); \
                              'pr' -> {{ url, number?, title?, status?, branch?, base?, ci?, summary?, filesChanged?, additions?, deletions?, checklist? }}; \
                              'graph' -> {{}} or {{ groups?, nodes?, edges?, milestones?, ops? }} (graph enums — {}); \

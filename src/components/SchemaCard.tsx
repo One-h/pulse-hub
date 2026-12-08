@@ -1,24 +1,28 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { WidgetPermissions } from '../generated/protocol';
 import { useI18n } from '../i18n';
-import { SafeMarkdownView } from './MarkdownContent';
+import { SafeInlineText, SafeMarkdownView } from './MarkdownContent';
 import {
   BarChartBlockView,
+  FlowBlockView,
   MediaCompareBlockView,
   TimelineBlockView,
 } from './schema-blocks';
 import {
   formatLogEntriesForCopy,
   inferLogLevelFromMessage,
+  normalizeCalloutBlock,
   normalizeTone,
   sanitizeOverrideColor,
   toggleChecklistItemInState,
   validateImageSource,
   type BarChartBlock,
   type BlockPath,
+  type CalloutBlock,
   type ChecklistBlock,
   type ChecklistItem,
   type FeedItem,
+  type FlowBlock,
   type GridBlock,
   type ImageBlock,
   type KpiBlock,
@@ -42,6 +46,7 @@ import {
   type TabsBlock,
   type TimelineBlock,
 } from './schemaBlocks';
+import '../styles/schema-rich-blocks-viz.css';
 
 export type { SchemaTone, SchemaBlock } from './schemaBlocks';
 
@@ -82,6 +87,80 @@ function toneToCssColor(tone: SchemaTone): string {
 function isObjectRecord(val: unknown): val is Record<string, unknown> {
   return Boolean(val) && typeof val === 'object' && !Array.isArray(val);
 }
+
+interface RequestedTabSwitch {
+  tabId: string;
+  nonce: number;
+}
+
+function collectAvailableTabs(
+  blocks: SchemaBlock[],
+  depth = 0,
+  acc: Map<string, string> = new Map(),
+): Map<string, string> {
+  if (depth > MAX_BLOCK_DEPTH || !Array.isArray(blocks)) return acc;
+  for (const block of blocks) {
+    if (!isObjectRecord(block) || typeof block.type !== 'string') continue;
+    if (block.type === 'tabs' && Array.isArray(block.tabs)) {
+      for (const tab of block.tabs) {
+        if (
+          isObjectRecord(tab) &&
+          typeof tab.id === 'string' &&
+          tab.id.trim().length > 0 &&
+          typeof tab.label === 'string'
+        ) {
+          if (!acc.has(tab.id)) {
+            acc.set(tab.id, tab.label);
+          }
+          if (Array.isArray(tab.blocks)) {
+            collectAvailableTabs(tab.blocks as SchemaBlock[], depth + 1, acc);
+          }
+        }
+      }
+    } else if (block.type === 'row' || block.type === 'grid') {
+      const children = Array.isArray(block.children)
+        ? (block.children as SchemaBlock[])
+        : Array.isArray(block.blocks)
+          ? (block.blocks as SchemaBlock[])
+          : [];
+      collectAvailableTabs(children, depth + 1, acc);
+    }
+  }
+  return acc;
+}
+
+const CalloutBlockView: React.FC<{ block: CalloutBlock }> = ({ block }) => {
+  const normalized = useMemo(() => normalizeCalloutBlock(block), [block]);
+  if (!normalized) return null;
+
+  return (
+    <div
+      className={`schema-callout-block schema-callout-tone-${normalized.tone}`}
+      data-testid="schema-callout"
+      data-tone={normalized.tone}
+      role={normalized.tone === 'danger' || normalized.tone === 'warning' ? 'alert' : 'note'}
+    >
+      <div className="schema-callout-head">
+        {normalized.badge && (
+          <span
+            className={`schema-callout-badge schema-tone-${normalized.tone}`}
+            data-testid="schema-callout-badge"
+          >
+            {normalized.badge}
+          </span>
+        )}
+        <span className="schema-callout-title" data-testid="schema-callout-title">
+          {normalized.title}
+        </span>
+      </div>
+      {normalized.detail && (
+        <div className="schema-callout-detail" data-testid="schema-callout-detail">
+          <SafeInlineText text={normalized.detail} variant="schema" />
+        </div>
+      )}
+    </div>
+  );
+};
 
 const KpiBlockView: React.FC<{ block: KpiBlock }> = ({ block }) => {
   const tone = block.tone ? normalizeTone(block.tone, 'accent') : null;
@@ -598,6 +677,9 @@ interface BlockRendererProps {
   depth: number;
   permissions: WidgetPermissions;
   onToggleChecklist: (path: BlockPath, itemIndex: number) => void;
+  availableTabs: ReadonlyMap<string, string>;
+  requestedTab: RequestedTabSwitch | null;
+  onSelectTab: (tabId: string) => void;
 }
 
 const TabsBlockView: React.FC<{
@@ -606,7 +688,20 @@ const TabsBlockView: React.FC<{
   depth: number;
   permissions: WidgetPermissions;
   onToggleChecklist: (path: BlockPath, itemIndex: number) => void;
-}> = ({ block, blockPath, depth, permissions, onToggleChecklist }) => {
+  availableTabs: ReadonlyMap<string, string>;
+  requestedTab: RequestedTabSwitch | null;
+  onSelectTab: (tabId: string) => void;
+}> = ({
+  block,
+  blockPath,
+  depth,
+  permissions,
+  onToggleChecklist,
+  availableTabs,
+  requestedTab,
+  onSelectTab,
+}) => {
+  const tabsRootRef = useRef<HTMLDivElement | null>(null);
   const validTabs = useMemo(
     () =>
       Array.isArray(block.tabs)
@@ -630,13 +725,20 @@ const TabsBlockView: React.FC<{
     }
   }, [block.activeTab, validTabs]);
 
+  useEffect(() => {
+    if (requestedTab && validTabs.some((t) => t.id === requestedTab.tabId)) {
+      setSelectedId(requestedTab.tabId);
+      tabsRootRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+    }
+  }, [requestedTab, validTabs]);
+
   const currentTab = validTabs.find((t) => t.id === selectedId) ?? validTabs[0];
   if (!currentTab) {
     return <div className="schema-empty">No tabs configured</div>;
   }
 
   return (
-    <div className="schema-tabs-block">
+    <div ref={tabsRootRef} className="schema-tabs-block">
       <div className="schema-tabs-bar" role="tablist" aria-label={block.id ?? 'Card views'}>
         {validTabs.map((tab) => {
           const isActive = tab.id === currentTab.id;
@@ -646,6 +748,7 @@ const TabsBlockView: React.FC<{
               type="button"
               role="tab"
               aria-selected={isActive}
+              data-tab-id={tab.id}
               className={`schema-tab-btn ${isActive ? 'active' : ''}`}
               onClick={() => setSelectedId(tab.id)}
             >
@@ -655,13 +758,21 @@ const TabsBlockView: React.FC<{
           );
         })}
       </div>
-      <div className="schema-tabs-panel" role="tabpanel" aria-label={currentTab.label}>
+      <div
+        className="schema-tabs-panel"
+        role="tabpanel"
+        aria-label={currentTab.label}
+        data-active-tab-id={currentTab.id}
+      >
         <SchemaBlockList
           blocks={currentTab.blocks}
           basePath={[...blockPath, currentTab.id]}
           depth={depth + 1}
           permissions={permissions}
           onToggleChecklist={onToggleChecklist}
+          availableTabs={availableTabs}
+          requestedTab={requestedTab}
+          onSelectTab={onSelectTab}
         />
       </div>
     </div>
@@ -674,7 +785,19 @@ const SchemaBlockItem: React.FC<{
   depth: number;
   permissions: WidgetPermissions;
   onToggleChecklist: (path: BlockPath, itemIndex: number) => void;
-}> = ({ block, blockPath, depth, permissions, onToggleChecklist }) => {
+  availableTabs: ReadonlyMap<string, string>;
+  requestedTab: RequestedTabSwitch | null;
+  onSelectTab: (tabId: string) => void;
+}> = ({
+  block,
+  blockPath,
+  depth,
+  permissions,
+  onToggleChecklist,
+  availableTabs,
+  requestedTab,
+  onSelectTab,
+}) => {
   if (!isObjectRecord(block) || typeof block.type !== 'string') {
     return null;
   }
@@ -710,6 +833,16 @@ const SchemaBlockItem: React.FC<{
       );
     case 'timeline':
       return <TimelineBlockView block={block as TimelineBlock} />;
+    case 'callout':
+      return <CalloutBlockView block={block as CalloutBlock} />;
+    case 'flow':
+      return (
+        <FlowBlockView
+          block={block as FlowBlock}
+          availableTabs={availableTabs}
+          onSelectTab={onSelectTab}
+        />
+      );
     case 'checklist':
       return (
         <ChecklistBlockView
@@ -744,6 +877,9 @@ const SchemaBlockItem: React.FC<{
                 depth={depth + 1}
                 permissions={permissions}
                 onToggleChecklist={onToggleChecklist}
+                availableTabs={availableTabs}
+                requestedTab={requestedTab}
+                onSelectTab={onSelectTab}
               />
             </div>
           ))}
@@ -775,6 +911,9 @@ const SchemaBlockItem: React.FC<{
                 depth={depth + 1}
                 permissions={permissions}
                 onToggleChecklist={onToggleChecklist}
+                availableTabs={availableTabs}
+                requestedTab={requestedTab}
+                onSelectTab={onSelectTab}
               />
             </div>
           ))}
@@ -789,6 +928,9 @@ const SchemaBlockItem: React.FC<{
           depth={depth}
           permissions={permissions}
           onToggleChecklist={onToggleChecklist}
+          availableTabs={availableTabs}
+          requestedTab={requestedTab}
+          onSelectTab={onSelectTab}
         />
       );
     default:
@@ -802,6 +944,9 @@ const SchemaBlockList: React.FC<BlockRendererProps> = ({
   depth,
   permissions,
   onToggleChecklist,
+  availableTabs,
+  requestedTab,
+  onSelectTab,
 }) => (
   <div className="schema-block-stack">
     {blocks.map((block, idx) => (
@@ -812,6 +957,9 @@ const SchemaBlockList: React.FC<BlockRendererProps> = ({
         depth={depth}
         permissions={permissions}
         onToggleChecklist={onToggleChecklist}
+        availableTabs={availableTabs}
+        requestedTab={requestedTab}
+        onSelectTab={onSelectTab}
       />
     ))}
   </div>
@@ -860,9 +1008,16 @@ export const SchemaCard: React.FC<SchemaCardProps> = React.memo(function SchemaC
   );
   const footer = typeof effectiveState.footer === 'string' ? effectiveState.footer : null;
 
-  const rawBlocks = Array.isArray(effectiveState.blocks)
-    ? (effectiveState.blocks as SchemaBlock[])
-    : [];
+  const rawBlocks = useMemo(
+    () => (Array.isArray(effectiveState.blocks) ? (effectiveState.blocks as SchemaBlock[]) : []),
+    [effectiveState.blocks],
+  );
+  const availableTabs = useMemo(() => collectAvailableTabs(rawBlocks), [rawBlocks]);
+  const [requestedTab, setRequestedTab] = useState<RequestedTabSwitch | null>(null);
+
+  const handleSelectTab = useCallback((tabId: string) => {
+    setRequestedTab((prev) => ({ tabId, nonce: (prev?.nonce ?? 0) + 1 }));
+  }, []);
 
   const rawMetrics = Array.isArray(effectiveState.metrics)
     ? effectiveState.metrics.filter(
@@ -923,6 +1078,9 @@ export const SchemaCard: React.FC<SchemaCardProps> = React.memo(function SchemaC
                 depth={0}
                 permissions={permissions}
                 onToggleChecklist={handleToggleChecklist}
+                availableTabs={availableTabs}
+                requestedTab={requestedTab}
+                onSelectTab={handleSelectTab}
               />
             )}
 
