@@ -44,7 +44,25 @@ pub enum GraphNodeStatus {
 }
 
 impl GraphNodeStatus {
-    pub fn as_str(&self) -> &'static str {
+    pub const ALL: &'static [Self] = &[
+        Self::Exploring,
+        Self::Active,
+        Self::Verified,
+        Self::Rejected,
+        Self::Blocked,
+        Self::Decided,
+    ];
+
+    pub const ALL_STRS: &'static [&'static str] = &[
+        Self::Exploring.as_str(),
+        Self::Active.as_str(),
+        Self::Verified.as_str(),
+        Self::Rejected.as_str(),
+        Self::Blocked.as_str(),
+        Self::Decided.as_str(),
+    ];
+
+    pub const fn as_str(&self) -> &'static str {
         match self {
             Self::Exploring => "exploring",
             Self::Active => "active",
@@ -67,13 +85,94 @@ pub enum GraphEdgeKind {
 }
 
 impl GraphEdgeKind {
-    pub fn as_str(&self) -> &'static str {
+    pub const ALL: &'static [Self] = &[
+        Self::LeadsTo,
+        Self::Supports,
+        Self::Refutes,
+        Self::EvolvesTo,
+        Self::Spawns,
+    ];
+
+    pub const ALL_STRS: &'static [&'static str] = &[
+        Self::LeadsTo.as_str(),
+        Self::Supports.as_str(),
+        Self::Refutes.as_str(),
+        Self::EvolvesTo.as_str(),
+        Self::Spawns.as_str(),
+    ];
+
+    pub const fn as_str(&self) -> &'static str {
         match self {
             Self::LeadsTo => "leads_to",
             Self::Supports => "supports",
             Self::Refutes => "refutes",
             Self::EvolvesTo => "evolves_to",
             Self::Spawns => "spawns",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum GraphGroupTone {
+    #[default]
+    Default,
+    Neutral,
+    Accent,
+    Info,
+    Success,
+    Warning,
+    Danger,
+    Muted,
+}
+
+impl GraphGroupTone {
+    pub const ALL: &'static [Self] = &[
+        Self::Default,
+        Self::Neutral,
+        Self::Accent,
+        Self::Info,
+        Self::Success,
+        Self::Warning,
+        Self::Danger,
+        Self::Muted,
+    ];
+
+    pub const ALL_STRS: &'static [&'static str] = &[
+        Self::Default.as_str(),
+        Self::Neutral.as_str(),
+        Self::Accent.as_str(),
+        Self::Info.as_str(),
+        Self::Success.as_str(),
+        Self::Warning.as_str(),
+        Self::Danger.as_str(),
+        Self::Muted.as_str(),
+    ];
+
+    pub const fn as_str(&self) -> &'static str {
+        match self {
+            Self::Default => "default",
+            Self::Neutral => "neutral",
+            Self::Accent => "accent",
+            Self::Info => "info",
+            Self::Success => "success",
+            Self::Warning => "warning",
+            Self::Danger => "danger",
+            Self::Muted => "muted",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "default" => Some(Self::Default),
+            "neutral" => Some(Self::Neutral),
+            "accent" => Some(Self::Accent),
+            "info" => Some(Self::Info),
+            "success" => Some(Self::Success),
+            "warning" => Some(Self::Warning),
+            "danger" => Some(Self::Danger),
+            "muted" => Some(Self::Muted),
+            _ => None,
         }
     }
 }
@@ -149,6 +248,26 @@ pub enum GraphOp {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         summary: Option<String>,
     },
+}
+
+impl GraphOp {
+    pub const ALL_OP_NAMES: &'static [&'static str] = &[
+        "upsert_group",
+        "add_node",
+        "update_node",
+        "add_edge",
+        "mark_milestone",
+    ];
+
+    pub const fn op_name(&self) -> &'static str {
+        match self {
+            Self::UpsertGroup { .. } => "upsert_group",
+            Self::AddNode { .. } => "add_node",
+            Self::UpdateNode { .. } => "update_node",
+            Self::AddEdge { .. } => "add_edge",
+            Self::MarkMilestone { .. } => "mark_milestone",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
@@ -455,13 +574,11 @@ fn validate_group_tone(raw: Option<&str>) -> Result<Option<String>, WidgetPkgErr
     let Some(tone) = raw.map(str::trim).filter(|s| !s.is_empty()) else {
         return Ok(None);
     };
-    let lower = tone.to_ascii_lowercase();
-    match lower.as_str() {
-        "default" | "neutral" | "accent" | "info" | "success" | "warning" | "danger" | "muted" => {
-            Ok(Some(lower))
-        }
-        _ => Err(WidgetPkgError::InvalidManifest(format!(
-            "unsupported graph group tone '{tone}' (expected default, accent, info, success, warning, danger, or muted)"
+    match GraphGroupTone::parse(tone) {
+        Some(parsed) => Ok(Some(parsed.as_str().to_string())),
+        None => Err(WidgetPkgError::InvalidManifest(format!(
+            "unsupported graph group tone '{tone}' (expected one of: {})",
+            GraphGroupTone::ALL_STRS.join(", ")
         ))),
     }
 }

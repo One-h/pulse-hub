@@ -261,6 +261,16 @@ export type GraphEdgeKind =
   | 'evolves_to'
   | 'spawns';
 
+export type GraphGroupTone =
+  | 'default'
+  | 'neutral'
+  | 'accent'
+  | 'info'
+  | 'success'
+  | 'warning'
+  | 'danger'
+  | 'muted';
+
 export type GraphOp =
   | {
       op: 'upsert_group';

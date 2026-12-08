@@ -7,8 +7,9 @@ use std::path::Path;
 use widget_pkg::{
     build_graph_widget_state, build_truncated_fork_context, contains_control_chars,
     expand_tilde_path, validate_graph_branch_id, validate_graph_identifier,
-    validate_graph_ops_batch, GraphEdgeKind, GraphForkResult, GraphNodeStatus, GraphOp,
-    WidgetArtifactKind, WidgetPackage, DEFAULT_GRAPH_BRANCH_ID, MAX_GRAPH_ID_LEN,
+    validate_graph_ops_batch, GraphEdgeKind, GraphForkResult, GraphGroupTone, GraphNodeStatus,
+    GraphOp, WidgetArtifactKind, WidgetPackage, DEFAULT_GRAPH_BRANCH_ID, MAX_GRAPH_ID_LEN,
+    MAX_GRAPH_PATCH_OPS, MAX_GRAPH_TAGS,
 };
 
 #[derive(Debug, Clone)]
@@ -519,8 +520,240 @@ pub async fn fork_artifact_graph(
     })
 }
 
+pub(super) fn graph_enum_hint() -> String {
+    format!(
+        "node.status: [{}] (default '{}'); edge.kind: [{}] (default '{}'); group.tone: [{}]; ops[].op: [{}]",
+        GraphNodeStatus::ALL_STRS.join(" | "),
+        GraphNodeStatus::Exploring.as_str(),
+        GraphEdgeKind::ALL_STRS.join(" | "),
+        GraphEdgeKind::LeadsTo.as_str(),
+        GraphGroupTone::ALL_STRS.join(" | "),
+        GraphOp::ALL_OP_NAMES.join(" | "),
+    )
+}
+
+pub(super) fn graph_op_item_schema() -> Value {
+    let op_enum = GraphOp::ALL_OP_NAMES;
+    let status_enum = GraphNodeStatus::ALL_STRS;
+    let edge_kind_enum = GraphEdgeKind::ALL_STRS;
+    let group_tone_enum = GraphGroupTone::ALL_STRS;
+
+    json!({
+        "type": "object",
+        "required": ["op"],
+        "properties": {
+            "op": {
+                "type": "string",
+                "enum": op_enum,
+                "description": format!(
+                    "Graph operation discriminator. Allowed values: {}.",
+                    op_enum.join(", ")
+                )
+            },
+            "id": {
+                "type": "string",
+                "description": "Identifier for upsert_group (required), add_node (required), update_node (required), or add_edge (optional deterministic default)."
+            },
+            "title": {
+                "type": "string",
+                "description": "Display title for upsert_group (required), add_node (required), mark_milestone (required), or update_node (optional)."
+            },
+            "tone": {
+                "type": "string",
+                "enum": group_tone_enum,
+                "description": format!(
+                    "Optional visual tone for upsert_group. Allowed values: {}.",
+                    group_tone_enum.join(", ")
+                )
+            },
+            "summary": {
+                "type": "string",
+                "description": "Optional summary text for add_node, update_node, or mark_milestone."
+            },
+            "status": {
+                "type": "string",
+                "enum": status_enum,
+                "default": GraphNodeStatus::Exploring.as_str(),
+                "description": format!(
+                    "Node lifecycle status for add_node (defaults to '{}') or update_node. Allowed values: {}.",
+                    GraphNodeStatus::Exploring.as_str(),
+                    status_enum.join(", ")
+                )
+            },
+            "groupId": {
+                "type": "string",
+                "description": "Optional group ID for add_node or update_node."
+            },
+            "evidence": {
+                "type": "string",
+                "description": "Optional supporting evidence text for add_node or update_node."
+            },
+            "fileRef": {
+                "type": "string",
+                "description": "Optional workspace file reference (e.g. 'src/main.rs:42') for add_node or update_node."
+            },
+            "url": {
+                "type": "string",
+                "description": "Optional http:// or https:// reference link for add_node or update_node."
+            },
+            "sessionId": {
+                "type": "string",
+                "description": "Optional ACP sessionId attribution for add_node."
+            },
+            "tags": {
+                "type": "array",
+                "items": { "type": "string" },
+                "maxItems": MAX_GRAPH_TAGS,
+                "description": "Optional deduplicated tags for add_node."
+            },
+            "reason": {
+                "type": "string",
+                "description": "Optional transition or rejection reason for update_node."
+            },
+            "from": {
+                "type": "string",
+                "description": "Source node ID for add_edge (required)."
+            },
+            "to": {
+                "type": "string",
+                "description": "Target node ID for add_edge (required; cannot self-loop)."
+            },
+            "kind": {
+                "type": "string",
+                "enum": edge_kind_enum,
+                "description": format!(
+                    "Directed relation kind for add_edge (required). Allowed values: {}.",
+                    edge_kind_enum.join(", ")
+                )
+            },
+            "label": {
+                "type": "string",
+                "description": "Optional short edge label for add_edge."
+            }
+        }
+    })
+}
+
+pub(super) fn graph_content_object_schema() -> Value {
+    let status_enum = GraphNodeStatus::ALL_STRS;
+    let edge_kind_enum = GraphEdgeKind::ALL_STRS;
+    let group_tone_enum = GraphGroupTone::ALL_STRS;
+
+    json!({
+        "type": "object",
+        "description": "Structured object payload when kind is 'pr', 'rich', or 'graph'. For kind='graph', supports {} or initial { groups?, nodes?, edges?, milestones?, ops? }.",
+        "properties": {
+            "groups": {
+                "type": "array",
+                "description": "Initial Living Graph groups (kind='graph').",
+                "items": {
+                    "type": "object",
+                    "required": ["id", "title"],
+                    "properties": {
+                        "id": { "type": "string" },
+                        "title": { "type": "string" },
+                        "tone": {
+                            "type": "string",
+                            "enum": group_tone_enum,
+                            "description": format!(
+                                "Optional group tone. Allowed values: {}.",
+                                group_tone_enum.join(", ")
+                            )
+                        }
+                    }
+                }
+            },
+            "nodes": {
+                "type": "array",
+                "description": "Initial Living Graph nodes (kind='graph').",
+                "items": {
+                    "type": "object",
+                    "required": ["id", "title"],
+                    "properties": {
+                        "id": { "type": "string" },
+                        "title": { "type": "string" },
+                        "summary": { "type": "string" },
+                        "status": {
+                            "type": "string",
+                            "enum": status_enum,
+                            "default": GraphNodeStatus::Exploring.as_str(),
+                            "description": format!(
+                                "Node status (defaults to '{}'). Allowed values: {}.",
+                                GraphNodeStatus::Exploring.as_str(),
+                                status_enum.join(", ")
+                            )
+                        },
+                        "groupId": { "type": "string" },
+                        "evidence": { "type": "string" },
+                        "fileRef": { "type": "string" },
+                        "url": { "type": "string" },
+                        "sessionId": { "type": "string" },
+                        "tags": {
+                            "type": "array",
+                            "items": { "type": "string" },
+                            "maxItems": MAX_GRAPH_TAGS
+                        }
+                    }
+                }
+            },
+            "edges": {
+                "type": "array",
+                "description": "Initial Living Graph edges (kind='graph').",
+                "items": {
+                    "type": "object",
+                    "required": ["from", "to"],
+                    "properties": {
+                        "id": { "type": "string" },
+                        "from": { "type": "string" },
+                        "to": { "type": "string" },
+                        "kind": {
+                            "type": "string",
+                            "enum": edge_kind_enum,
+                            "default": GraphEdgeKind::LeadsTo.as_str(),
+                            "description": format!(
+                                "Directed edge kind (defaults to '{}'). Allowed values: {}.",
+                                GraphEdgeKind::LeadsTo.as_str(),
+                                edge_kind_enum.join(", ")
+                            )
+                        },
+                        "label": { "type": "string" }
+                    }
+                }
+            },
+            "milestones": {
+                "type": "array",
+                "description": "Initial Living Graph milestones (kind='graph').",
+                "items": {
+                    "type": "object",
+                    "required": ["title"],
+                    "properties": {
+                        "title": { "type": "string" },
+                        "summary": { "type": "string" }
+                    }
+                }
+            },
+            "ops": {
+                "type": "array",
+                "maxItems": MAX_GRAPH_PATCH_OPS,
+                "description": "Optional initial raw Living Graph operations (kind='graph').",
+                "items": graph_op_item_schema()
+            }
+        }
+    })
+}
+
 impl McpServer {
     pub(super) fn canvas_graph_patch_tool_definition() -> Value {
+        let ops_description = format!(
+            "Incremental graph operations. Each item must include `op` ({}): 'upsert_group' ({{ id, title, tone?: {} }}), 'add_node' ({{ id, title, summary?, status?: {} (default '{}'), groupId?, evidence?, fileRef?, url?, sessionId?, tags? }}), 'update_node' ({{ id, title?, summary?, status?: {}, groupId?, evidence?, fileRef?, url?, reason? }}), 'add_edge' ({{ id?, from, to, kind: {}, label? }}), or 'mark_milestone' ({{ title, summary? }}).",
+            GraphOp::ALL_OP_NAMES.join(" | "),
+            GraphGroupTone::ALL_STRS.join(" | "),
+            GraphNodeStatus::ALL_STRS.join(" | "),
+            GraphNodeStatus::Exploring.as_str(),
+            GraphNodeStatus::ALL_STRS.join(" | "),
+            GraphEdgeKind::ALL_STRS.join(" | "),
+        );
+
         json!({
             "name": "canvas_graph_patch",
             "description": "Incrementally append low-token graph operations (upsert_group, add_node, update_node, add_edge, mark_milestone) to a Living Graph artifact card on a target branch (default 'main'). Persists each step to SQLite event storage and streams lightweight real-time updates to the canvas while keeping idle rendering at 0 FPS.",
@@ -551,12 +784,9 @@ impl McpServer {
                     "ops": {
                         "type": "array",
                         "minItems": 1,
-                        "maxItems": 64,
-                        "description": "Incremental graph operations. Each item must include `op`: 'upsert_group' ({ id, title, tone? }), 'add_node' ({ id, title, summary?, status, groupId?, evidence?, fileRef?, url?, sessionId?, tags? }), 'update_node' ({ id, title?, summary?, status?, groupId?, evidence?, fileRef?, url?, reason? }), 'add_edge' ({ id?, from, to, kind, label? }), or 'mark_milestone' ({ title, summary? }).",
-                        "items": {
-                            "type": "object",
-                            "required": ["op"]
-                        }
+                        "maxItems": MAX_GRAPH_PATCH_OPS,
+                        "description": ops_description,
+                        "items": graph_op_item_schema()
                     }
                 }
             }

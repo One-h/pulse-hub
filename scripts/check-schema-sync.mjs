@@ -71,6 +71,7 @@ const requiredSchemas = [
   'acp-read-result.schema.json',
   'graph-node-status.schema.json',
   'graph-edge-kind.schema.json',
+  'graph-group-tone.schema.json',
   'graph-op.schema.json',
   'graph-op-record.schema.json',
   'graph-branch-meta.schema.json',
@@ -231,6 +232,7 @@ const requiredTypes = [
   'AcpTimelineMessageKind',
   'GraphNodeStatus',
   'GraphEdgeKind',
+  'GraphGroupTone',
   'GraphOp',
 ];
 
