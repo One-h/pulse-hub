@@ -215,6 +215,12 @@
             "type": "string"
           }
         },
+        "canvasId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "command": {
           "default": null,
           "type": [
@@ -298,6 +304,26 @@
         "url": {
           "default": "",
           "type": "string"
+        },
+        "windowDays": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/WindowSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "windowHours": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/WindowSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       }
     },
@@ -826,6 +852,19 @@
           "minimum": 0.0
         }
       }
+    },
+    "WindowSpec": {
+      "description": "Time window specification for a declarative `hub_analytics` data source: either a positive integer or a `{{config:<key>}}` template placeholder (which may resolve to an integer or duration presets such as `\"24h\"`, `\"7d\"`, or `\"30d\"`).",
+      "anyOf": [
+        {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        {
+          "type": "string"
+        }
+      ]
     }
   }
 }

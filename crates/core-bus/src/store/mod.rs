@@ -1,4 +1,5 @@
 mod acp_sessions;
+mod analytics;
 mod artifact_graph;
 mod canvases;
 mod notifications;
@@ -231,6 +232,14 @@ impl StateStore {
                 ON acp_timeline_items(session_id, seq);
             CREATE INDEX IF NOT EXISTS idx_acp_timeline_session_kind_seq
                 ON acp_timeline_items(session_id, kind, seq DESC);
+            CREATE INDEX IF NOT EXISTS idx_acp_timeline_ts
+                ON acp_timeline_items(ts DESC);
+            CREATE INDEX IF NOT EXISTS idx_acp_sessions_updated_at
+                ON acp_sessions(updated_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_hitl_ask_created_at
+                ON hitl_ask_requests(created_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_widgets_updated_at
+                ON widgets(updated_at DESC);
             CREATE TABLE IF NOT EXISTS artifact_graph_branches (
                 artifact_id TEXT NOT NULL,
                 branch_id TEXT NOT NULL,

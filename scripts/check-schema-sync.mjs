@@ -219,6 +219,7 @@ for (const iface of requiredInterfaces) {
 
 const requiredTypes = [
   'RendererKind',
+  'WindowSpec',
   'WidgetArtifactKind',
   'ArtifactLiveStatus',
   'CascadeArtifactsPolicy',

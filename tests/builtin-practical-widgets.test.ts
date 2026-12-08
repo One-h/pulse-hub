@@ -111,7 +111,7 @@ function runLogic(
 describe('Issue #162: Refined Practical Built-in Widget Library & Scenario Grouping', () => {
   it('removes 6 redundant demo widgets, keeps 8 core widgets, and registers all 10 new practical widgets', () => {
     const ids = new Set(BUILTIN_WIDGET_CATALOG.map((w) => w.id));
-    expect(BUILTIN_WIDGET_CATALOG).toHaveLength(18);
+    expect(BUILTIN_WIDGET_CATALOG).toHaveLength(19);
 
     for (const removed of REMOVED_WIDGET_IDS) {
       expect(ids.has(removed), `removed widget ${removed} should not exist`).toBe(false);

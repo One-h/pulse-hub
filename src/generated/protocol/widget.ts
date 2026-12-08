@@ -47,6 +47,8 @@ export interface WidgetSize {
 
 export type IntervalSpec = number | string;
 
+export type WindowSpec = number | string;
+
 export interface DataSourceSpec {
   id: string;
   type: string;
@@ -62,6 +64,9 @@ export interface DataSourceSpec {
   command?: string | null;
   args?: string[];
   timeoutSec?: number | null;
+  windowHours?: WindowSpec | null;
+  windowDays?: WindowSpec | null;
+  canvasId?: string | null;
   priority?: string | null;
 }
 

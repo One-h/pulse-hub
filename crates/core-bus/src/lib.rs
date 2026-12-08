@@ -6,6 +6,7 @@ pub mod bus;
 pub mod command_path;
 pub mod error;
 pub mod hitl;
+pub mod hub_analytics;
 pub mod notifications;
 pub mod privacy;
 pub mod proxy;
@@ -29,6 +30,11 @@ pub use command_path::{
 };
 pub use error::BusError;
 pub use hitl::{HitlCoordinator, HitlEvent};
+pub use hub_analytics::{
+    HubAnalyticsArtifactsByKind, HubAnalyticsEngineStats, HubAnalyticsOverview, HubAnalyticsQuery,
+    HubAnalyticsRuleStats, HubAnalyticsSummary, HubAnalyticsToolStats, HubAnalyticsTrendBucket,
+    HubAnalyticsWindowMeta,
+};
 pub use notifications::{
     is_in_quiet_hours_for_minute, AcpRouteDeliverer, AcpRouteDeliveryOutcome,
     NotificationRuleEngine,

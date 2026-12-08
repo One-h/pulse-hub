@@ -582,10 +582,11 @@ function runCanvasViewInNodeWorker(
 
 describe('L2/L3: Built-in Example Widgets, Design Tokens & Idle 0 FPS', () => {
   it('covers canvas-worker, svg, schema, html-sandbox renderers and registers practical showcase cards as non-starter gallery items', () => {
-    expect(BUILTIN_WIDGET_CATALOG.length).toBe(18);
+    expect(BUILTIN_WIDGET_CATALOG.length).toBe(19);
 
     const byId = new Map(BUILTIN_WIDGET_CATALOG.map((w) => [w.id, w]));
     for (const showcaseId of [
+      'com.pulsehub.agent-ops',
       'com.pulsehub.github-dev-watcher',
       'com.pulsehub.disk-power',
       'com.pulsehub.action-deck',
@@ -608,6 +609,7 @@ describe('L2/L3: Built-in Example Widgets, Design Tokens & Idle 0 FPS', () => {
     expect(sourceTypes.has('local_command')).toBe(true);
     expect(sourceTypes.has('http_poll')).toBe(true);
     expect(sourceTypes.has('agent_monitor')).toBe(true);
+    expect(sourceTypes.has('hub_analytics')).toBe(true);
 
     for (const entry of BUILTIN_WIDGET_CATALOG) {
       for (const host of entry.package.manifest.permissions.network) {
