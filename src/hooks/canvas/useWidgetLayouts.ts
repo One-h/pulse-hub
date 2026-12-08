@@ -440,7 +440,16 @@ export function useWidgetLayouts({
         undefined,
         cid,
       );
-      applyLayoutsByCanvas((prev) => ({ ...prev, [cid]: [...pinnedItems, ...outcome.widgets] }));
+      applyLayoutsByCanvas((prev) => {
+        const replacedIds = new Set([
+          ...pinnedItems.map((i) => i.widgetId),
+          ...outcome.widgets.map((i) => i.widgetId),
+        ]);
+        const preservedHidden = (prev[cid] ?? []).filter(
+          (item) => !item.visible && !replacedIds.has(item.widgetId),
+        );
+        return { ...prev, [cid]: [...pinnedItems, ...outcome.widgets, ...preservedHidden] };
+      });
       applyBundles((prev) =>
         prev.map((b) => {
           const match = outcome.widgets.find((i) => i.widgetId === b.package.manifest.id);

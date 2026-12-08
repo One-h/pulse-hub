@@ -56,6 +56,15 @@
   color: var(--ph-text-muted);
 }
 
+.acp-lineage-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  flex-shrink: 0;
+  min-width: 0;
+}
+
 .acp-lineage-children-badge {
   appearance: none;
   flex-shrink: 0;
@@ -77,11 +86,67 @@
     color 150ms ease;
 }
 
+.acp-lineage-actions .acp-lineage-children-badge {
+  margin-left: 0;
+}
+
 .acp-lineage-children-badge:hover,
 .acp-lineage-children-badge:focus-visible {
   border-color: color-mix(in srgb, var(--ph-accent) 60%, var(--ph-border-strong));
   background: var(--ph-accent-soft);
   outline: none;
+}
+
+/* 会话关联产物一键收起 / 展开胶囊 */
+.acp-lineage-artifacts-toggle {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  border: 1px solid var(--ph-border-strong);
+  background: color-mix(in srgb, var(--ph-surface) 84%, var(--ph-surface-elevated));
+  color: var(--ph-text-secondary);
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1;
+  padding: 3px 8px 3px 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease,
+    color 150ms ease;
+}
+
+.acp-lineage-artifacts-toggle:hover,
+.acp-lineage-artifacts-toggle:focus-visible {
+  border-color: color-mix(in srgb, var(--ph-accent) 52%, var(--ph-border-strong));
+  background: var(--ph-surface-elevated);
+  color: var(--ph-text-primary);
+  outline: none;
+}
+
+.acp-lineage-artifacts-toggle--collapsed {
+  border-color: color-mix(in srgb, var(--ph-accent) 54%, var(--ph-border-strong));
+  background: color-mix(in srgb, var(--ph-accent-soft) 78%, var(--ph-surface-elevated));
+  color: var(--ph-accent);
+  font-weight: 600;
+}
+
+.acp-lineage-artifacts-toggle--collapsed:hover,
+.acp-lineage-artifacts-toggle--collapsed:focus-visible {
+  border-color: var(--ph-accent);
+  background: var(--ph-accent-soft);
+  color: var(--ph-accent);
+}
+
+.acp-lineage-artifacts-icon {
+  width: 11px;
+  height: 11px;
+  flex-shrink: 0;
 }
 
 /* Hover / Select 触发的父↔子卡片焦点聚光（Spotlight & Dim Others） */
@@ -152,6 +217,7 @@
   .acp-lineage-bar,
   .acp-lineage-parent-link,
   .acp-lineage-children-badge,
+  .acp-lineage-artifacts-toggle,
   .hybrid-canvas-root .widget-frame:not(.dragging),
   .widget-frame.acp-lineage-dimmed {
     transition: none;

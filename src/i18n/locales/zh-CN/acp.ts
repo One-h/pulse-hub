@@ -275,6 +275,14 @@ export const zhCNAcp: AcpLocaleMessages = {
     missingParentTitle: '原上级会话已关闭或不可用',
     childSessionsCount: (count) => `子会话 ${count}`,
     childSessionsTitle: (count) => `已派生 ${count} 个关联子会话，点击聚焦整组卡片`,
+    artifactsCollapseLabel: (count) => `${count} 产物 · 收起`,
+    artifactsPartialCollapseLabel: (visibleCount, totalCount) =>
+      `${visibleCount}/${totalCount} 产物 · 收起`,
+    artifactsExpandLabel: (count) => `${count} 产物已收起 · 展开`,
+    artifactsCollapseTitle: (count) => `一键收起该会话的 ${count} 张产物卡片`,
+    artifactsPartialCollapseTitle: (visibleCount, totalCount) =>
+      `当前显示 ${visibleCount}/${totalCount} 张产物卡片，点击一键全部收起`,
+    artifactsExpandTitle: (count) => `一键展开该会话的 ${count} 张产物卡片`,
   },
   aiActions: {
     agentDefaultCwdDevTitle: '全局默认工作目录（Default CWD）',
