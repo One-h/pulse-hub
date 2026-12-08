@@ -49,16 +49,18 @@ export interface UseAcpSessionLoaderParams {
   activeCanvasId: string;
   defaultPermissionMode: DefaultAcpPermissionMode;
   defaultAutoDeliverArtifacts: boolean;
+  deferInitialTauriLoad?: boolean;
   activeCanvasIdRef: React.MutableRefObject<string>;
   defaultPermissionModeRef: React.MutableRefObject<DefaultAcpPermissionMode>;
   defaultAutoDeliverArtifactsRef: React.MutableRefObject<boolean>;
   defaultEngineRef: React.MutableRefObject<string>;
+  sessionsRef: React.MutableRefObject<AcpSessionCardRecord[]>;
   drawerSessionRef: React.MutableRefObject<AcpSessionCardRecord | null>;
   drawerPermOverriddenRef: React.MutableRefObject<boolean>;
   drawerAutoDeliverOverriddenRef: React.MutableRefObject<boolean>;
   runtimeRef: React.MutableRefObject<Record<string, AcpSessionRuntimeState>>;
   acpRuntimeStore: AcpRuntimeStore;
-  loadSessionsRef: React.MutableRefObject<() => Promise<void>>;
+  loadSessionsRef: React.MutableRefObject<(canvasId?: string) => Promise<void>>;
   setSessions: React.Dispatch<React.SetStateAction<AcpSessionCardRecord[]>>;
   setDrawerSession: React.Dispatch<React.SetStateAction<AcpSessionCardRecord | null>>;
   setDefaultCwd: React.Dispatch<React.SetStateAction<string>>;
@@ -70,10 +72,12 @@ export function useAcpSessionLoader({
   activeCanvasId,
   defaultPermissionMode,
   defaultAutoDeliverArtifacts,
+  deferInitialTauriLoad = false,
   activeCanvasIdRef,
   defaultPermissionModeRef,
   defaultAutoDeliverArtifactsRef,
   defaultEngineRef,
+  sessionsRef,
   drawerSessionRef,
   drawerPermOverriddenRef,
   drawerAutoDeliverOverriddenRef,
@@ -89,6 +93,7 @@ export function useAcpSessionLoader({
   const hydratedOnceRef = useRef<Set<string>>(new Set());
   const notifiedAutoResumeIdsRef = useRef<Set<string>>(new Set());
   const prevDefaultAutoDeliverRef = useRef<boolean>(defaultAutoDeliverArtifacts);
+  const loadSeqRef = useRef<number>(0);
 
   const notifyAutoResumed = useCallback(
     (sessionIds: readonly string[]) => {
@@ -104,7 +109,12 @@ export function useAcpSessionLoader({
     [showToast],
   );
 
-  const loadSessions = useCallback(async () => {
+  const loadSessions = useCallback(async (canvasIdOverride?: string) => {
+    const reqSeq = (loadSeqRef.current += 1);
+    const resolvedCanvasId = canvasIdOverride?.trim() || activeCanvasIdRef.current;
+    if (resolvedCanvasId) {
+      activeCanvasIdRef.current = resolvedCanvasId;
+    }
     const inheritedPermMode = defaultToAcpPermissionMode(defaultPermissionModeRef.current);
     const inheritedAutoDeliver = Boolean(defaultAutoDeliverArtifactsRef.current);
     if (!isAcpTauriRuntime()) {
@@ -113,7 +123,7 @@ export function useAcpSessionLoader({
         defaultEngineRef.current,
         '~/workspace/pulse-hub',
         inheritedPermMode,
-        activeCanvasIdRef.current,
+        resolvedCanvasId,
         inheritedAutoDeliver,
       );
       const isFreshDrawer = (localDrawerBase.timeline?.length ?? 0) === 0;
@@ -129,6 +139,7 @@ export function useAcpSessionLoader({
       };
       setDrawerSession(localDrawer);
       drawerSessionRef.current = localDrawer;
+      sessionsRef.current = local;
       setSessions(local);
       setRecentCwds(loadPreviewRecentCwds());
       const prevMap = runtimeRef.current;
@@ -168,7 +179,7 @@ export function useAcpSessionLoader({
         invoke<string[]>('acp_list_recent_cwds').catch(() => []),
         invoke<AcpSessionCardRecord | null>('acp_get_drawer_session', {
           args: {
-            canvasId: activeCanvasIdRef.current,
+            canvasId: resolvedCanvasId,
             engine: defaultEngineRef.current,
             permissionMode: inheritedPermMode,
             autoDeliverArtifacts: inheritedAutoDeliver,
@@ -183,8 +194,12 @@ export function useAcpSessionLoader({
       ) {
         notifyAutoResumed(autoResumeNotice.sessionIds);
       }
+      if (reqSeq !== loadSeqRef.current) {
+        return;
+      }
       if (cwd) setDefaultCwd(cwd);
       setRecentCwds(recents);
+      sessionsRef.current = records;
       setSessions(records);
 
       const isFreshRawDrawer = (rawDrawerRec?.timeline?.length ?? 0) === 0;
@@ -273,6 +288,9 @@ export function useAcpSessionLoader({
             }
           }),
         );
+        if (reqSeq !== loadSeqRef.current) {
+          return;
+        }
         if (snapshots.some(Boolean)) {
           const hydratedEntries: Array<[string, AcpSessionRuntimeState]> = [];
           const nextHydratedMap = { ...runtimeRef.current };
@@ -307,6 +325,7 @@ export function useAcpSessionLoader({
     drawerSessionRef,
     notifyAutoResumed,
     runtimeRef,
+    sessionsRef,
     setDefaultCwd,
     setDrawerSession,
     setRecentCwds,
@@ -316,8 +335,11 @@ export function useAcpSessionLoader({
   loadSessionsRef.current = loadSessions;
 
   useEffect(() => {
+    if (deferInitialTauriLoad && isAcpTauriRuntime()) {
+      return;
+    }
     void loadSessions();
-  }, [loadSessions]);
+  }, [deferInitialTauriLoad, loadSessions]);
 
   // Allow browser preview harnesses to reload seeded ACP session additions dynamically
   useEffect(() => {

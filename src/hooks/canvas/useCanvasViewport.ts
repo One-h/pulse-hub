@@ -4,6 +4,7 @@ import { isEligibleAcpAutoLayoutCard } from '../../canvas-runtime/AutoLayout';
 import { isLayoutVisibleOnCanvas } from '../../canvas-runtime/canvasSync';
 import { computeAcpCardRenderedBox, computeRenderedBox } from '../../canvas-runtime/cardGeometry';
 import {
+  areViewportsEqual,
   computeCenterOnBoxViewport,
   computeFitToViewViewport,
   DEFAULT_FIT_BOTTOM_INSET_PX,
@@ -101,6 +102,7 @@ export function useCanvasViewport({
       : { ...DEFAULT_VIEWPORT };
   });
   const viewportRef = useRef<ViewportState>(viewport);
+  const userViewportSeqRef = useRef<number>(0);
   const [viewportAnimating, setViewportAnimating] = useState(false);
   const viewportAnimTimerRef = useRef<number | null>(null);
   const viewportPersistTimerRef = useRef<number | null>(null);
@@ -196,6 +198,7 @@ export function useCanvasViewport({
   const setViewport = useCallback(
     (nextOrUpdater: React.SetStateAction<ViewportState>) => {
       clearViewportAnimation();
+      userViewportSeqRef.current += 1;
       const rawNext =
         typeof nextOrUpdater === 'function' ? nextOrUpdater(viewportRef.current) : nextOrUpdater;
       const sanitized = sanitizeViewportState(rawNext);
@@ -217,10 +220,29 @@ export function useCanvasViewport({
       viewportsByCanvasRef.current = normalized;
       const cid = targetCanvasId ?? desktopSettingsRef.current.activeCanvasId;
       const next = normalized[cid] ? { ...normalized[cid] } : { ...DEFAULT_VIEWPORT };
-      viewportRef.current = next;
-      setViewportState(next);
+      if (!areViewportsEqual(viewportRef.current, next)) {
+        viewportRef.current = next;
+        setViewportState(next);
+      } else {
+        viewportRef.current = next;
+      }
     },
     [desktopSettingsRef],
+  );
+
+  const applyRecoveredViewport = useCallback(
+    (next: ViewportState, canvasId?: string) => {
+      const cid = canvasId ?? desktopSettingsRef.current.activeCanvasId;
+      const sanitized = sanitizeViewportState(next);
+      clearViewportAnimation();
+      if (areViewportsEqual(viewportRef.current, sanitized)) {
+        return;
+      }
+      viewportRef.current = sanitized;
+      setViewportState(sanitized);
+      persistViewportForCanvas(cid, sanitized, true);
+    },
+    [clearViewportAnimation, desktopSettingsRef, persistViewportForCanvas],
   );
 
   const syncViewportOnCanvasSwitch = useCallback(
@@ -264,6 +286,7 @@ export function useCanvasViewport({
   );
 
   const handleResetViewport = useCallback(() => {
+    userViewportSeqRef.current += 1;
     triggerViewportAnimation();
     const zero = { ...DEFAULT_VIEWPORT };
     viewportRef.current = zero;
@@ -274,6 +297,7 @@ export function useCanvasViewport({
   const applyAnimatedViewport = useCallback(
     (next: ViewportState, canvasId?: string) => {
       const cid = canvasId ?? desktopSettingsRef.current.activeCanvasId;
+      userViewportSeqRef.current += 1;
       triggerViewportAnimation();
       viewportRef.current = next;
       setViewportState(next);
@@ -346,9 +370,12 @@ export function useCanvasViewport({
 
   return {
     viewport,
+    viewportRef,
+    userViewportSeqRef,
     viewportAnimating,
     setViewport,
     hydrateCanvasViewports,
+    applyRecoveredViewport,
     syncViewportOnCanvasSwitch,
     removeCanvasViewport,
     handleResetViewport,

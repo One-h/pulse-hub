@@ -207,7 +207,7 @@ export interface HubSystemEventHandlers {
   cancelPendingWidgetState?: (widgetId: string) => boolean;
   loadCanvases: () => Promise<void>;
   loadWidgets: (canvasId?: string) => Promise<void>;
-  loadAcpSessions?: () => Promise<void>;
+  loadAcpSessions?: (canvasId?: string) => Promise<void>;
   onAcpAutoResumed?: (sessionIds: string[]) => void;
   refreshNotificationData: () => Promise<void>;
 }
@@ -418,10 +418,11 @@ export interface UseBusEventsParams {
     viewports: Record<string, CanvasViewport>,
     targetCanvasId?: string,
   ) => void;
+  syncViewportOnCanvasSwitch?: (canvasId: string) => void;
   refreshSecretKeys: () => Promise<string[]>;
   loadCanvases: () => Promise<void>;
   loadWidgets: (canvasId?: string) => Promise<void>;
-  loadAcpSessions?: () => Promise<void>;
+  loadAcpSessions?: (canvasId?: string) => Promise<void>;
   applyLayoutPatch?: (items: readonly CanvasLayoutItem[], canvasId?: string) => boolean;
   applyLayoutRemoval?: (widgetId: string, canvasId?: string) => boolean;
   applyAcpLayoutPatch?: (items: readonly CanvasLayoutItem[], canvasId?: string) => boolean;
@@ -461,6 +462,7 @@ export function useBusEvents({
   commitDesktopSettingsState,
   refreshDesktopState,
   hydrateCanvasViewports,
+  syncViewportOnCanvasSwitch,
   refreshSecretKeys,
   loadCanvases,
   loadWidgets,
@@ -507,6 +509,8 @@ export function useBusEvents({
   applyLayoutRemovalRef.current = applyLayoutRemoval;
   const applyAcpLayoutPatchRef = useRef(applyAcpLayoutPatch);
   applyAcpLayoutPatchRef.current = applyAcpLayoutPatch;
+  const syncViewportOnCanvasSwitchRef = useRef(syncViewportOnCanvasSwitch);
+  syncViewportOnCanvasSwitchRef.current = syncViewportOnCanvasSwitch;
 
   useIsomorphicLayoutEffect(
     () => coordinator.registerRuntimeInfoReader(() => runtimeRef.current),
@@ -593,7 +597,18 @@ export function useBusEvents({
     let disposed = false;
 
     if (!isTauriRuntime()) {
-      void loadWidgets(desktopSettingsRef.current.activeCanvasId);
+      const initialCanvasId = desktopSettingsRef.current.activeCanvasId;
+      void Promise.all([
+        loadWidgets(initialCanvasId),
+        loadAcpSessionsRef.current?.(initialCanvasId) ?? Promise.resolve(),
+      ]).then(() => {
+        if (!disposed) {
+          coordinator.emit('canvasHydrated', {
+            canvasId: desktopSettingsRef.current.activeCanvasId,
+            reason: 'bootstrap',
+          });
+        }
+      });
       return () => {
         disposed = true;
       };
@@ -685,8 +700,17 @@ export function useBusEvents({
           }
           if (desktopSettingsRef.current.activeCanvasId !== canvasId) {
             applyDesktopSettings((prev) => ({ ...prev, activeCanvasId: canvasId }));
+          } else {
+            syncViewportOnCanvasSwitchRef.current?.(canvasId);
           }
-          void loadWidgets(canvasId);
+          void Promise.all([
+            loadWidgets(canvasId),
+            loadAcpSessionsRef.current?.(canvasId) ?? Promise.resolve(),
+          ]).then(() => {
+            if (!disposed && desktopSettingsRef.current.activeCanvasId === canvasId) {
+              coordinator.emit('canvasHydrated', { canvasId, reason: 'switch' });
+            }
+          });
         });
         await registerListener<unknown>('canvas-list-changed', () => {
           void loadCanvases();
@@ -705,17 +729,36 @@ export function useBusEvents({
         });
 
         const info = await invoke<RuntimeInfo>('get_runtime_info');
+        if (disposed) return;
         setRuntime(info);
-        await refreshSecretKeys();
-        await loadCanvases();
-        const [desktopDto, savedViewports] = await Promise.all([
-          refreshDesktopState(),
+        const [, , savedViewports] = await Promise.all([
+          refreshSecretKeys(),
+          loadCanvases(),
           invoke<Record<string, CanvasViewport>>('list_canvas_viewports').catch(
             () => ({} as Record<string, CanvasViewport>),
           ),
         ]);
-        hydrateCanvasViewports?.(savedViewports, desktopDto?.settings.activeCanvasId ?? 'default');
-        await loadWidgets(desktopDto?.settings.activeCanvasId ?? 'default');
+        if (disposed) return;
+        // Hydrate saved viewports BEFORE refreshDesktopState() updates activeCanvasId so
+        // activeCanvasChanged -> syncViewportOnCanvasSwitch already sees persisted coordinates.
+        hydrateCanvasViewports?.(savedViewports);
+        const desktopDto = await refreshDesktopState();
+        if (disposed) return;
+        const resolvedCanvasId =
+          desktopDto?.settings.activeCanvasId ??
+          desktopSettingsRef.current.activeCanvasId ??
+          'default';
+        if (desktopSettingsRef.current.activeCanvasId === resolvedCanvasId) {
+          hydrateCanvasViewports?.(savedViewports, resolvedCanvasId);
+        }
+        await Promise.all([
+          loadWidgets(resolvedCanvasId),
+          loadAcpSessionsRef.current?.(resolvedCanvasId) ?? Promise.resolve(),
+        ]);
+        if (disposed) return;
+        if (desktopSettingsRef.current.activeCanvasId === resolvedCanvasId) {
+          coordinator.emit('canvasHydrated', { canvasId: resolvedCanvasId, reason: 'bootstrap' });
+        }
         await refreshNotificationData();
         try {
           const initialHitl = await invoke<HitlInboxSnapshot>('list_hitl_cards');

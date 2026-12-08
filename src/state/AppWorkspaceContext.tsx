@@ -10,6 +10,7 @@ import { useAppUpdater } from '../hooks/useAppUpdater';
 import { useArtifactGraphFork } from '../hooks/useArtifactGraphFork';
 import { useBusEvents } from '../hooks/useBusEvents';
 import { useCanvasState } from '../hooks/useCanvasState';
+import { useViewportVisibilityGuard } from '../hooks/canvas/useViewportVisibilityGuard';
 import { useCardAiActions } from '../hooks/useCardAiActions';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { isTauriRuntime, useDesktopSettings } from '../hooks/useDesktopSettings';
@@ -209,7 +210,18 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
     agents: agent.agents,
     acpRuntimeStore,
     coordinator,
+    deferInitialTauriLoad: true,
     showToast,
+  });
+
+  useViewportVisibilityGuard({
+    coordinator,
+    desktopSettingsRef: desktop.desktopSettingsRef,
+    bundlesRef: canvas.bundlesRef,
+    viewportRef: canvas.viewportRef,
+    userViewportSeqRef: canvas.userViewportSeqRef,
+    isEdgeAdapted: Boolean(desktop.activeEdge && edgeSummon.activeEdgeAutoAdapt),
+    applyRecoveredViewport: canvas.applyRecoveredViewport,
   });
 
   const acpFocus = useAcpFocusNavigation({
@@ -242,6 +254,7 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
     commitDesktopSettingsState: desktop.commitDesktopSettingsState,
     refreshDesktopState: desktop.refreshDesktopState,
     hydrateCanvasViewports: canvas.hydrateCanvasViewports,
+    syncViewportOnCanvasSwitch: canvas.syncViewportOnCanvasSwitch,
     refreshSecretKeys: canvas.refreshSecretKeys,
     loadCanvases: canvas.loadCanvases,
     loadWidgets: canvas.loadWidgets,

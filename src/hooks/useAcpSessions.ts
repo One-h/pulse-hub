@@ -92,6 +92,7 @@ export function useAcpSessions({
   agents,
   acpRuntimeStore: providedStore,
   coordinator,
+  deferInitialTauriLoad = false,
   showToast,
   onEmitPulseEvents,
 }: UseAcpSessionsParams): UseAcpSessionsResult {
@@ -178,7 +179,7 @@ export function useAcpSessions({
 
   const cancelledPreviewRef = useRef<Set<string>>(new Set());
   const suppressAutoQueueRef = useRef<Set<string>>(new Set());
-  const loadSessionsRef = useRef<() => Promise<void>>(async () => {});
+  const loadSessionsRef = useRef<(canvasId?: string) => Promise<void>>(async () => {});
 
   const findSessionRecord = useCallback((sessionId: string): AcpSessionCardRecord | null => {
     if (sessionId === ACP_DRAWER_SESSION_ID) {
@@ -248,10 +249,12 @@ export function useAcpSessions({
     activeCanvasId,
     defaultPermissionMode,
     defaultAutoDeliverArtifacts,
+    deferInitialTauriLoad,
     activeCanvasIdRef,
     defaultPermissionModeRef,
     defaultAutoDeliverArtifactsRef,
     defaultEngineRef,
+    sessionsRef,
     drawerSessionRef,
     drawerPermOverriddenRef,
     drawerAutoDeliverOverriddenRef,
@@ -312,6 +315,7 @@ export function useAcpSessions({
   );
 
   useCoordinatorHandler(coordinator, 'applyAcpLayouts', sessionActions.updateSessionLayoutsBatch);
+  useCoordinatorHandler(coordinator, 'loadAcpSessions', loader.loadSessions);
 
   useCoordinatorHandler(coordinator, 'deliverPreviewAcpRoute', async (dispatch) =>
     turnActions.sendRoutedPrompt(
@@ -320,6 +324,10 @@ export function useAcpSessions({
       dispatch.ruleName,
     ),
   );
+
+  useCoordinatorEvent(coordinator, 'activeCanvasChanged', ({ nextCanvasId }) => {
+    activeCanvasIdRef.current = nextCanvasId;
+  });
 
   useCoordinatorEvent(coordinator, 'canvasDeleted', ({ canvasId }) => {
     sessionActions.removeSessionsForCanvas(canvasId);
