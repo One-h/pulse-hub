@@ -234,38 +234,20 @@ async fn canvas_deliver_schema_declares_rich_pr_properties_and_explicit_addition
         .as_object()
         .expect("content object branch properties");
 
-    for rich_prop in [
-        "subtitle",
-        "badge",
-        "badgeTone",
-        "footer",
-        "metrics",
-        "items",
+    // Slimmed schema keeps key structural properties + explicit additionalProperties: true
+    // so strict validators accept all rich/pr/graph fields without bloated per-field schemas.
+    for core_prop in [
         "blocks",
-    ] {
-        assert!(
-            props.contains_key(rich_prop),
-            "content object schema missing rich top-level property '{rich_prop}'"
-        );
-    }
-
-    for pr_prop in [
+        "badgeTone",
         "url",
-        "number",
-        "title",
-        "status",
-        "branch",
-        "base",
-        "ci",
-        "summary",
-        "filesChanged",
-        "additions",
-        "deletions",
-        "checklist",
+        "groups",
+        "nodes",
+        "edges",
+        "ops",
     ] {
         assert!(
-            props.contains_key(pr_prop),
-            "content object schema missing pr top-level property '{pr_prop}'"
+            props.contains_key(core_prop),
+            "content object schema missing core property '{core_prop}'"
         );
     }
 

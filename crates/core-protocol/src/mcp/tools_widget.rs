@@ -14,18 +14,18 @@ impl McpServer {
             json!({ "name": "topic_inspect", "description": "Inspect recent sanitized event samples for a topic", "inputSchema": { "type": "object", "required": ["topic"], "properties": { "topic": { "type": "string" }, "limit": { "type": "integer", "default": 5 } } } }),
             json!({
                 "name": "widget_list",
-                "description": "List all installed widget packages (including optional manifest.defaultPinned) and canvas layouts (including pinned?: boolean), along with canvasGeometry constants (safeOriginX=60, safeOriginY=80, recommendedGap=24, gridSnap=20, headerHeight=30, defaultActionBarHeight=40, frameBorderPx=2) and per-card outer renderedBoxes. Note: layout w and h specify the inner .widget-content area, NOT the outer frame; outer rendered height = h + headerHeight (30px) + actionBarHeight (40px when manifest.actions is non-empty, else 0px) + frameBorderPx (2px), and outer width = w + frameBorderPx (2px). When non-overlapping placement is desired, stack below renderedBox.y + renderedBox.height + recommendedGap (starting at safeOriginY: 80 to clear the top floating dock). When pinned=true, x/y are viewport-fixed logical coordinates above the canvas.",
+                "description": "List installed widgets, canvas layouts (inner w/h, optional pinned), canvasGeometry, and outer renderedBoxes.",
                 "inputSchema": { "type": "object", "properties": { "canvasId": { "type": "string" } } }
             }),
             json!({
                 "name": "widget_read",
-                "description": "Read a widget package (manifest, logicJs, viewJs/viewHtml), its current state, and outer chrome height metadata (headerHeight, actionBarHeight, borderPx)",
+                "description": "Read a widget package, current state, and chrome height metadata.",
                 "inputSchema": { "type": "object", "required": ["id"], "properties": { "id": { "type": "string" } } }
             }),
-            json!({ "name": "widget_write", "description": "Create or update a Widget Package after strict validation", "inputSchema": { "type": "object", "required": ["package"], "properties": { "package": { "type": "object" } } } }),
+            json!({ "name": "widget_write", "description": "Create or update a Widget Package after strict validation.", "inputSchema": { "type": "object", "required": ["package"], "properties": { "package": { "type": "object" } } } }),
             json!({
                 "name": "widget_verify",
-                "description": "Validate a Widget Package schema/permissions/static rules and execute a live trial in the frontend Worker or html-sandbox iframe with sample data",
+                "description": "Validate a Widget Package and run a live frontend sandbox trial.",
                 "inputSchema": {
                     "type": "object",
                     "required": ["package"],

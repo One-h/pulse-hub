@@ -1,8 +1,7 @@
 use super::super::prompts::{
     build_acp_context_delta_prompt_for_locale, build_acp_context_prompt_with_options_for_locale,
-    build_acp_initial_wire_prompt_with_options_for_locale,
-    build_compact_acp_context_prompt_for_locale, build_compact_acp_initial_wire_prompt_for_locale,
-    build_restored_context_prompt, AcpContextDeltaFlags,
+    build_acp_initial_wire_prompt_with_options_for_locale, build_restored_context_prompt,
+    AcpContextDeltaFlags,
 };
 use super::super::protocol::infer_turn_finished_status;
 use super::super::types::{
@@ -829,10 +828,6 @@ impl AcpSessionPool {
             auto_deliver_changed: auto_deliver_changed_live,
             locale_changed: locale_changed_live,
         };
-        let mcp_delivered = session.snapshot_mcp_delivered_instructions();
-        let mcp_guidance_delivered = mcp_delivered.as_ref().is_some_and(|snap| {
-            snap.auto_deliver_artifacts == auto_deliver_artifacts && snap.locale == resolved_locale
-        });
 
         let clean_curr = strip_injected_acp_prompt_context(text);
         let prior_opt = if inject_resumed_history {
@@ -857,23 +852,13 @@ impl AcpSessionPool {
                 None => text.to_string(),
             };
             if inject_prompt_context {
-                let ctx_prefix = if mcp_guidance_delivered {
-                    build_compact_acp_context_prompt_for_locale(
-                        &canvas_id,
-                        active_canvas_id.as_deref(),
-                        &session.session_id,
-                        auto_deliver_artifacts,
-                        resolved_locale,
-                    )
-                } else {
-                    build_acp_context_prompt_with_options_for_locale(
-                        &canvas_id,
-                        active_canvas_id.as_deref(),
-                        &session.session_id,
-                        auto_deliver_artifacts,
-                        resolved_locale,
-                    )
-                };
+                let ctx_prefix = build_acp_context_prompt_with_options_for_locale(
+                    &canvas_id,
+                    active_canvas_id.as_deref(),
+                    &session.session_id,
+                    auto_deliver_artifacts,
+                    resolved_locale,
+                );
                 format!("{ctx_prefix}\n\n{body}")
             } else if let Some(delta_prefix) = build_acp_context_delta_prompt_for_locale(
                 &canvas_id,
@@ -889,37 +874,16 @@ impl AcpSessionPool {
             }
         } else if inject_prompt_context {
             let system_prompt = session.snapshot_system_prompt();
-            if mcp_guidance_delivered {
-                let system_prompt_fallback = if mcp_delivered
-                    .as_ref()
-                    .is_some_and(|snap| snap.system_prompt == system_prompt)
-                {
-                    None
-                } else {
-                    system_prompt.as_deref()
-                };
-                build_compact_acp_initial_wire_prompt_for_locale(
-                    &canvas_id,
-                    active_canvas_id.as_deref(),
-                    &session.session_id,
-                    system_prompt_fallback,
-                    prior_opt.as_deref(),
-                    &clean_curr,
-                    auto_deliver_artifacts,
-                    resolved_locale,
-                )
-            } else {
-                build_acp_initial_wire_prompt_with_options_for_locale(
-                    &canvas_id,
-                    active_canvas_id.as_deref(),
-                    &session.session_id,
-                    system_prompt.as_deref(),
-                    prior_opt.as_deref(),
-                    &clean_curr,
-                    auto_deliver_artifacts,
-                    resolved_locale,
-                )
-            }
+            build_acp_initial_wire_prompt_with_options_for_locale(
+                &canvas_id,
+                active_canvas_id.as_deref(),
+                &session.session_id,
+                system_prompt.as_deref(),
+                prior_opt.as_deref(),
+                &clean_curr,
+                auto_deliver_artifacts,
+                resolved_locale,
+            )
         } else if let Some(delta_prefix) = build_acp_context_delta_prompt_for_locale(
             &canvas_id,
             active_canvas_id.as_deref(),

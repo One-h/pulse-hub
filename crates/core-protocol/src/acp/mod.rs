@@ -32,8 +32,9 @@ pub use prompts::{
     build_auto_resume_prompt, build_compact_acp_context_prompt_for_locale,
     build_compact_acp_initial_wire_prompt_for_locale, build_default_acp_context_prompt,
     build_default_acp_context_prompt_for_locale, build_mcp_external_instructions,
-    build_mcp_session_instructions, build_restored_context_prompt, extract_structured_json,
-    run_acp_prompt_once, AcpContextDeltaFlags, AUTO_DELIVER_ARTIFACTS_DISABLED_NOTICE,
+    build_mcp_generic_instructions, build_mcp_session_instructions, build_restored_context_prompt,
+    extract_structured_json, run_acp_prompt_once, AcpContextDeltaFlags,
+    AUTO_DELIVER_ARTIFACTS_DISABLED_NOTICE,
 };
 pub use protocol::{
     detect_available_agents, extract_session_title_from_value, infer_acp_engine,

@@ -16,21 +16,21 @@ impl McpServer {
     pub(super) fn acp_spawn_tool_definition() -> Value {
         json!({
             "name": "acp_spawn",
-            "description": "Spawn a new ACP session card on the target canvas (defaults to active canvas), automatically finding a non-overlapping slot using card outer renderedBox geometry (and placing child cards adjacent to their parent card when parentSessionId is on the same canvas). Protected by maxConcurrentAcpSessions guardrail (returns CONCURRENCY_LIMIT_REACHED when active running sessions reach limit). Returns { sessionId, canvasId, status, layout }.",
+            "description": "Spawn a new ACP session card on target canvas (defaults to active canvas) with non-overlapping placement; returns { sessionId, canvasId, status, layout }.",
             "inputSchema": {
                 "type": "object",
                 "required": ["title", "cwd"],
                 "properties": {
-                    "canvasId": { "type": "string", "description": "Optional target canvas ID (defaults to active canvas from desktop settings, or 'default')" },
-                    "title": { "type": "string", "description": "Display title for the new ACP session card" },
-                    "engine": { "type": "string", "enum": ["claude", "codex", "agy", "opencode", "dsh"], "description": "Optional ACP engine ID (defaults to an installed local engine, or 'claude')" },
-                    "cwd": { "type": "string", "description": "Existing local working directory for the session" },
-                    "initialPrompt": { "type": "string", "description": "Optional initial prompt to start running immediately (non-blocking)" },
-                    "systemPrompt": { "type": "string", "description": "Optional persistent system prompt merged with platform default context on the first turn (and after session reset/reopen)" },
-                    "permissionMode": { "type": "string", "enum": ["ask", "auto_allow", "plan"], "description": "Optional permission mode ('ask' | 'auto_allow' | 'plan'); defaults to DesktopSettings.defaultAcpPermissionMode when omitted" },
-                    "autoDeliverArtifacts": { "type": "boolean", "description": "Optional. When true, injects concise canvas artifact routing guidance (canvas_deliver, canvas_rich_patch, and canvas_graph_patch) for complex tasks; defaults to DesktopSettings.autoDeliverCanvasArtifacts when omitted" },
-                    "model": { "type": "string", "description": "Optional model identifier" },
-                    "parentSessionId": { "type": "string", "description": "Optional parent/caller session ID for timeline dispatch attribution, visual lineage connection, and parent-adjacent card placement" }
+                    "canvasId": { "type": "string" },
+                    "title": { "type": "string" },
+                    "engine": { "type": "string", "enum": ["claude", "codex", "agy", "opencode", "dsh"] },
+                    "cwd": { "type": "string", "description": "Existing local working directory" },
+                    "initialPrompt": { "type": "string" },
+                    "systemPrompt": { "type": "string" },
+                    "permissionMode": { "type": "string", "enum": ["ask", "auto_allow", "plan"] },
+                    "autoDeliverArtifacts": { "type": "boolean" },
+                    "model": { "type": "string" },
+                    "parentSessionId": { "type": "string" }
                 }
             }
         })
@@ -39,15 +39,15 @@ impl McpServer {
     pub(super) fn acp_send_tool_definition() -> Value {
         json!({
             "name": "acp_send",
-            "description": "Send a new prompt or reply to an existing ACP session card by sessionId. Non-blocking: if the target session is currently running, the prompt is queued FIFO and executed automatically when ready. Returns { ok, sessionId, queued, status }.",
+            "description": "Send a prompt to an ACP session (queues FIFO if running); returns { ok, sessionId, queued, status }.",
             "inputSchema": {
                 "type": "object",
                 "required": ["sessionId", "prompt"],
                 "properties": {
-                    "sessionId": { "type": "string", "description": "Target ACP session card ID" },
-                    "prompt": { "type": "string", "description": "Prompt or reply text to deliver" },
+                    "sessionId": { "type": "string" },
+                    "prompt": { "type": "string" },
                     "source": {
-                        "description": "Optional dispatch source attribution (calling sessionId string or { sessionId?, label?, kind? })",
+                        "description": "Optional dispatch source (sessionId string or { sessionId?, label?, kind? })",
                         "oneOf": [
                             { "type": "string" },
                             {
@@ -68,12 +68,12 @@ impl McpServer {
     pub(super) fn acp_cancel_tool_definition() -> Value {
         json!({
             "name": "acp_cancel",
-            "description": "Gracefully cancel the currently running turn for an ACP session card without destroying the card or clearing its historical timeline messages. Returns { ok, sessionId, cancelled, status }.",
+            "description": "Cancel the active turn for an ACP session without clearing its timeline.",
             "inputSchema": {
                 "type": "object",
                 "required": ["sessionId"],
                 "properties": {
-                    "sessionId": { "type": "string", "description": "Target ACP session card ID" }
+                    "sessionId": { "type": "string" }
                 }
             }
         })
@@ -82,19 +82,14 @@ impl McpServer {
     pub(super) fn acp_archive_tool_definition() -> Value {
         json!({
             "name": "acp_archive",
-            "description": "Archive an ACP session card and remove it from the canvas while preserving its timeline history in SQLite (recoverable later). Optionally cascade deliverable artifacts linked via sourceSessionId ('keep' default, or 'archive'). Refuses sessions currently in 'running' or 'waiting' status unless force=true. Refuses built-in 'acp-drawer'. Idempotent when already archived. Returns { ok, sessionId, canvasId, archived, alreadyArchived, affectedArtifacts }.",
+            "description": "Archive an ACP session card while preserving SQLite history (refuses running/waiting unless force=true).",
             "inputSchema": {
                 "type": "object",
                 "required": ["sessionId"],
                 "properties": {
-                    "sessionId": { "type": "string", "description": "Target ACP session card ID to archive" },
-                    "force": { "type": "boolean", "default": false, "description": "Optional. When false (default), refuses to archive a session currently in 'running' or 'waiting' status; pass true to disconnect and archive anyway" },
-                    "cascadeArtifacts": {
-                        "type": "string",
-                        "enum": ["keep", "archive"],
-                        "default": "keep",
-                        "description": "Optional strategy for deliverable artifact cards linked via sourceSessionId: 'keep' (default, leave on canvas) or 'archive' (hide from canvas while preserving state and graph history)"
-                    }
+                    "sessionId": { "type": "string" },
+                    "force": { "type": "boolean", "default": false },
+                    "cascadeArtifacts": { "type": "string", "enum": ["keep", "archive"], "default": "keep" }
                 }
             }
         })
@@ -103,20 +98,15 @@ impl McpServer {
     pub(super) fn acp_delete_tool_definition() -> Value {
         json!({
             "name": "acp_delete",
-            "description": "Permanently delete an ACP session card (active or archived), terminate any running subprocess, clean up in-memory state, and remove SQLite records. Optionally cascade deliverable artifacts linked via sourceSessionId ('keep' default, 'archive', or 'delete'). Requires confirmed=true. Refuses sessions currently in 'running' or 'waiting' status unless force=true. Refuses built-in 'acp-drawer'. Returns { ok, sessionId, deleted, affectedArtifacts }.",
+            "description": "Permanently delete an ACP session card and its history (requires confirmed=true; refuses running/waiting unless force=true).",
             "inputSchema": {
                 "type": "object",
                 "required": ["sessionId", "confirmed"],
                 "properties": {
-                    "sessionId": { "type": "string", "description": "Target ACP session card ID to permanently delete" },
-                    "confirmed": { "type": "boolean", "description": "Must be explicitly set to true to confirm permanent deletion" },
-                    "force": { "type": "boolean", "default": false, "description": "Optional. When false (default), refuses to delete a session currently in 'running' or 'waiting' status; pass true to forcefully terminate and delete" },
-                    "cascadeArtifacts": {
-                        "type": "string",
-                        "enum": ["keep", "archive", "delete"],
-                        "default": "keep",
-                        "description": "Optional strategy for deliverable artifact cards linked via sourceSessionId: 'keep' (default, leave on canvas), 'archive' (hide and preserve in archive drawer), or 'delete' (permanently delete artifacts, graph history, and stop live sources)"
-                    }
+                    "sessionId": { "type": "string" },
+                    "confirmed": { "type": "boolean" },
+                    "force": { "type": "boolean", "default": false },
+                    "cascadeArtifacts": { "type": "string", "enum": ["keep", "archive", "delete"], "default": "keep" }
                 }
             }
         })
@@ -125,23 +115,13 @@ impl McpServer {
     pub(super) fn acp_list_tool_definition() -> Value {
         json!({
             "name": "acp_list",
-            "description": "List ACP agent sessions across canvases with active canvas prioritization (isCurrentCanvas: true sessions pinned first, then updatedAt descending). Omit canvasId for cross-canvas awareness; pass excludeSessionId to filter out the caller's own session.",
+            "description": "List ACP sessions across canvases (active canvas first, then updatedAt descending).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "canvasId": {
-                        "type": "string",
-                        "description": "Optional canvas ID to restrict results to a single canvas (omit for all canvases)"
-                    },
-                    "includeArchived": {
-                        "type": "boolean",
-                        "default": false,
-                        "description": "Whether to include archived sessions (default false)"
-                    },
-                    "excludeSessionId": {
-                        "type": "string",
-                        "description": "Optional ACP sessionId to exclude from results (e.g. caller's own sessionId)"
-                    }
+                    "canvasId": { "type": "string" },
+                    "includeArchived": { "type": "boolean", "default": false },
+                    "excludeSessionId": { "type": "string" }
                 }
             }
         })
@@ -150,27 +130,14 @@ impl McpServer {
     pub(super) fn acp_read_tool_definition() -> Value {
         json!({
             "name": "acp_read",
-            "description": "Read structured timeline content, pending permission requests, and metadata for any ACP session across engines (Claude, Codex, AGY, OpenCode, DSH). Returns concise single-line tool summaries by default, or full tool inputs/outputs when includeToolCalls is true.",
+            "description": "Read structured timeline, pending permissions, and metadata for an ACP session.",
             "inputSchema": {
                 "type": "object",
                 "required": ["sessionId"],
                 "properties": {
-                    "sessionId": {
-                        "type": "string",
-                        "description": "Target ACP sessionId returned by acp_list"
-                    },
-                    "limit": {
-                        "type": "integer",
-                        "minimum": 1,
-                        "maximum": 200,
-                        "default": 30,
-                        "description": "Maximum number of most recent timeline entries to return (default 30, max 200)"
-                    },
-                    "includeToolCalls": {
-                        "type": "boolean",
-                        "default": false,
-                        "description": "When false (default), returns concise single-line tool summaries; when true, expands full sanitized tool input/output, detail, and locations"
-                    }
+                    "sessionId": { "type": "string" },
+                    "limit": { "type": "integer", "minimum": 1, "maximum": 200, "default": 30 },
+                    "includeToolCalls": { "type": "boolean", "default": false }
                 }
             }
         })

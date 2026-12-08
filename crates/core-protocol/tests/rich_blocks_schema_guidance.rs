@@ -139,50 +139,6 @@ async fn canvas_deliver_schema_exposes_all_17_rich_blocks_synced_with_frontend()
         .and_then(Value::as_str)
         .expect("canvas_deliver content.description must be a string");
 
-    // Verify all 17 Rich Block names appear in canvas_deliver content.description
-    for block in &frontend_types {
-        assert!(
-            content_desc.contains(block.as_str()),
-            "canvas_deliver content.description missing Rich Block '{block}': {content_desc}"
-        );
-    }
-
-    // Verify key field hints for data, status, media, and layout blocks
-    for field_hint in [
-        "compareValue",
-        "showDelta",
-        "slider",
-        "gallery",
-        "columns",
-        "rows",
-        "checked",
-        "entries",
-        "children",
-        "tabs",
-        "values",
-        "valueLabel",
-        "unit",
-        "hint",
-        "tone",
-        "detail",
-        "time",
-        "status",
-        "callout",
-        "badge",
-        "flow",
-        "direction",
-        "nodes",
-        "edges",
-        "sublabel",
-        "dashed",
-        "targetTab",
-    ] {
-        assert!(
-            content_desc.contains(field_hint),
-            "canvas_deliver content.description missing field hint '{field_hint}': {content_desc}"
-        );
-    }
-
     // Verify all 5 artifact kinds remain clearly documented and token budget stays compact
     for kind in ["rich", "html", "pr", "graph", "markdown"] {
         assert!(
@@ -191,7 +147,7 @@ async fn canvas_deliver_schema_exposes_all_17_rich_blocks_synced_with_frontend()
         );
     }
     assert!(
-        content_desc.chars().count() <= 1600,
+        content_desc.chars().count() <= 400,
         "canvas_deliver content.description should stay concise (got {} chars)",
         content_desc.chars().count()
     );
