@@ -6,8 +6,18 @@ on:
       - 'v*'
   workflow_dispatch:
     inputs:
+      release_version:
+        description: 'Target release version: patch, minor, major, or explicit semver (e.g. 0.1.10). Leave empty for manual test/preview build.'
+        required: false
+        default: ''
+        type: string
       create_release:
-        description: 'Create or update a GitHub Release with installers and SHA256SUMS.txt'
+        description: 'Create or update a GitHub Release with installers and SHA256SUMS.txt (automatically true when release_version is set)'
+        required: false
+        default: false
+        type: boolean
+      skip_ci_check:
+        description: 'Skip verifying that the latest CI workflow run on main HEAD succeeded before releasing'
         required: false
         default: false
         type: boolean
@@ -23,8 +33,134 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  prepare-release:
+    name: Prepare Release (Bump & Tag)
+    if: github.event_name == 'workflow_dispatch' && inputs.release_version != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    outputs:
+      version: ${{ steps.bump.outputs.version }}
+      tag_name: ${{ steps.bump.outputs.tag_name }}
+      commit_sha: ${{ steps.commit.outputs.commit_sha }}
+    steps:
+      - name: Validate target branch ref and input
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ inputs.release_version }}
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_REF}" != "refs/heads/main" ]; then
+            echo "::error::One-click release with release_version must be triggered on refs/heads/main (got ${GITHUB_REF})."
+            exit 1
+          fi
+          trimmed_version="$(printf '%s' "${RELEASE_VERSION}" | xargs)"
+          if [ -z "${trimmed_version}" ]; then
+            echo "::error::release_version cannot be empty or whitespace-only."
+            exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Verify main HEAD CI status
+        if: ${{ !inputs.skip_ci_check }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          head_sha="$(git rev-parse HEAD)"
+          echo "Checking CI workflow status for main HEAD (${head_sha})..."
+          gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${head_sha}&branch=main&per_page=20" | HEAD_SHA="${head_sha}" node -e '
+            const fs = require("node:fs");
+            const data = JSON.parse(fs.readFileSync(0, "utf8") || "{}");
+            const runs = Array.isArray(data.workflow_runs) ? data.workflow_runs : [];
+            const headSha = process.env.HEAD_SHA || "";
+            if (runs.length === 0) {
+              console.error(`::error::No CI workflow run found on main for commit ${headSha}. Wait for CI to complete or pass skip_ci_check=true to override.`);
+              process.exit(1);
+            }
+            const sorted = [...runs].sort(
+              (a, b) =>
+                Date.parse(b.updated_at || b.created_at || 0) -
+                Date.parse(a.updated_at || a.created_at || 0),
+            );
+            const latest = sorted[0];
+            console.log(`Latest CI run #${latest.id}: status=${latest.status}, conclusion=${latest.conclusion}, url=${latest.html_url}`);
+            if (latest.status !== "completed" || latest.conclusion !== "success") {
+              console.error(`::error::Latest CI workflow run on main (${headSha}) is not green (status=${latest.status}, conclusion=${latest.conclusion}, url=${latest.html_url}). Pass skip_ci_check=true to override.`);
+              process.exit(1);
+            }
+            console.log("CI gate passed: main HEAD is green.");
+          '
+
+      - name: Bump version and verify consistency
+        id: bump
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ inputs.release_version }}
+        run: |
+          set -euo pipefail
+          target_version="$(printf '%s' "${RELEASE_VERSION}" | xargs)"
+          node scripts/bump-version.mjs "${target_version}" --github-output "$GITHUB_OUTPUT"
+          node scripts/bump-version.mjs --check
+
+      - name: Commit version bump, create annotated tag, and push
+        id: commit
+        shell: bash
+        env:
+          PREVIOUS_VERSION: ${{ steps.bump.outputs.previous_version }}
+          VERSION: ${{ steps.bump.outputs.version }}
+          TAG_NAME: ${{ steps.bump.outputs.tag_name }}
+          SKIP_CI_CHECK: ${{ inputs.skip_ci_check }}
+        run: |
+          set -euo pipefail
+          if git ls-remote --exit-code --tags origin "refs/tags/${TAG_NAME}" >/dev/null 2>&1; then
+            echo "::error::Remote tag ${TAG_NAME} already exists on origin."
+            exit 1
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git status --short
+          git add -u
+          git commit -m "chore(release): bump version to ${TAG_NAME} [skip ci]"
+          git tag -a "${TAG_NAME}" -m "Release ${TAG_NAME}"
+
+          commit_sha="$(git rev-parse HEAD)"
+          git push --atomic origin "HEAD:refs/heads/main" "refs/tags/${TAG_NAME}"
+
+          echo "commit_sha=${commit_sha}" >> "$GITHUB_OUTPUT"
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            {
+              echo "### One-Click Release Prepared"
+              echo "- **Version**: \`${PREVIOUS_VERSION}\` -> \`${VERSION}\`"
+              echo "- **Tag**: \`${TAG_NAME}\`"
+              echo "- **Commit**: \`${commit_sha}\`"
+              if [ "${SKIP_CI_CHECK}" = "true" ]; then
+                echo "- **CI Gate**: \`skipped\`"
+              else
+                echo "- **CI Gate**: \`verified green\`"
+              fi
+            } >> "${GITHUB_STEP_SUMMARY}"
+          fi
+
   build:
     name: Build Installer (${{ matrix.label }})
+    needs: [prepare-release]
+    if: always() && !cancelled() && (needs.prepare-release.result == 'success' || needs.prepare-release.result == 'skipped')
     strategy:
       fail-fast: false
       matrix:
@@ -52,6 +188,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.prepare-release.outputs.tag_name || github.ref }}
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
@@ -309,8 +447,8 @@ jobs:
 
   release:
     name: Publish GitHub Release
-    needs: [build]
-    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.create_release)
+    needs: [prepare-release, build]
+    if: always() && !cancelled() && (needs.prepare-release.result == 'success' || needs.prepare-release.result == 'skipped') && needs.build.result == 'success' && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && (inputs.release_version != '' || inputs.create_release)))
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -318,6 +456,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
         with:
+          ref: ${{ needs.prepare-release.outputs.tag_name || github.ref }}
           fetch-depth: 0
           fetch-tags: true
 
@@ -331,6 +470,9 @@ jobs:
       - name: Generate SHA256SUMS.txt, updater latest.json, and release notes
         id: meta
         shell: bash
+        env:
+          PREPARED_TAG_NAME: ${{ needs.prepare-release.outputs.tag_name }}
+          PREPARED_COMMIT_SHA: ${{ needs.prepare-release.outputs.commit_sha }}
         run: |
           set -euo pipefail
           cd release-assets
@@ -348,7 +490,16 @@ jobs:
           cd ..
 
           pkg_version="$(node -p "JSON.parse(require('fs').readFileSync('package.json', 'utf8')).version")"
-          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+          if [ -n "${PREPARED_TAG_NAME:-}" ]; then
+            tag_name="${PREPARED_TAG_NAME}"
+            release_name="Pulse Hub ${tag_name}"
+            if [[ "$tag_name" == *-* ]]; then
+              prerelease="true"
+            else
+              prerelease="false"
+            fi
+            target_commitish=""
+          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             tag_name="${GITHUB_REF_NAME}"
             release_name="Pulse Hub ${tag_name}"
             if [[ "$tag_name" == *-* ]]; then
@@ -356,10 +507,12 @@ jobs:
             else
               prerelease="false"
             fi
+            target_commitish=""
           else
             tag_name="v${pkg_version}-preview.${GITHUB_RUN_NUMBER}"
             release_name="Pulse Hub ${tag_name}"
             prerelease="true"
+            target_commitish="${GITHUB_SHA}"
           fi
 
           node scripts/generate-release-notes.mjs \
@@ -403,6 +556,7 @@ jobs:
             echo "tag_name=${tag_name}"
             echo "release_name=${release_name}"
             echo "prerelease=${prerelease}"
+            echo "target_commitish=${target_commitish}"
             echo "updater_mode=${updater_mode}"
             echo "release_files<<EOF"
             printf '%s\n' "${upload_files[@]}"
@@ -416,7 +570,7 @@ jobs:
           name: ${{ steps.meta.outputs.release_name }}
           body_path: release-notes.md
           prerelease: ${{ steps.meta.outputs.prerelease }}
-          target_commitish: ${{ startsWith(github.ref, 'refs/tags/v') && '' || github.sha }}
+          target_commitish: ${{ steps.meta.outputs.target_commitish }}
           generate_release_notes: false
           overwrite_files: true
           fail_on_unmatched_files: true
