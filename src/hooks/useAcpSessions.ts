@@ -11,6 +11,7 @@ import {
   ACP_DRAWER_SESSION_ID,
   acpRecordToCanvasLayoutItem,
   createInitialAcpRuntimeState,
+  markAcpSessionRead,
   type AcpSessionRuntimeState,
 } from '../canvas-runtime/acpSessionTimeline';
 import {
@@ -135,7 +136,11 @@ export function useAcpSessions({
   const [recentCwds, setRecentCwds] = useState<string[]>(() =>
     isAcpTauriRuntime() ? [] : loadPreviewRecentCwds(),
   );
-  const [focusSessionId, setFocusSessionId] = useState<string | null>(null);
+  const [focusSessionId, setFocusSessionIdRaw] = useState<string | null>(null);
+  const focusSessionIdRef = useRef<string | null>(focusSessionId);
+  focusSessionIdRef.current = focusSessionId;
+  const manuallyRenamedIdsRef = useRef<Set<string>>(new Set());
+  const autoTitledIdsRef = useRef<Set<string>>(new Set());
 
   const sessionsRef = useRef(sessions);
   sessionsRef.current = sessions;
@@ -231,6 +236,31 @@ export function useAcpSessions({
     [findSessionRecord],
   );
 
+  const markSessionRead = useCallback(
+    (sessionId: string) => {
+      const cur = runtimeRef.current[sessionId];
+      if (!cur?.hasUnreadReply) return;
+      const next = markAcpSessionRead(cur);
+      if (next === cur) return;
+      runtimeRef.current = { ...runtimeRef.current, [sessionId]: next };
+      acpRuntimeStore.set(sessionId, next);
+    },
+    [acpRuntimeStore],
+  );
+
+  const setFocusSessionId: React.Dispatch<React.SetStateAction<string | null>> = useCallback(
+    (action) => {
+      const next =
+        typeof action === 'function' ? action(focusSessionIdRef.current) : action;
+      focusSessionIdRef.current = next;
+      setFocusSessionIdRaw(next);
+      if (next) {
+        markSessionRead(next);
+      }
+    },
+    [markSessionRead],
+  );
+
   const stream = useAcpEventStream({
     sessionsRef,
     runtimeRef,
@@ -241,6 +271,9 @@ export function useAcpSessions({
     loadSessionsRef,
     cancelledPreviewRef,
     suppressAutoQueueRef,
+    focusSessionIdRef,
+    manuallyRenamedIdsRef,
+    autoTitledIdsRef,
     findSessionRecord,
     syncRecordState,
   });
@@ -282,6 +315,7 @@ export function useAcpSessions({
     clearPreviewTimers: stream.clearPreviewTimers,
     buildCardWirePrompt: stream.buildCardWirePrompt,
     handleStreamEvent: stream.handleStreamEvent,
+    markSessionRead,
     showToast,
   });
 
@@ -299,6 +333,8 @@ export function useAcpSessions({
     onEmitPulseEventsRef,
     cancelledPreviewRef,
     suppressAutoQueueRef,
+    manuallyRenamedIdsRef,
+    autoTitledIdsRef,
     setSessions,
     setDrawerSession,
     setRecentCwds,
@@ -368,6 +404,7 @@ export function useAcpSessions({
     recentCwds,
     focusSessionId,
     setFocusSessionId,
+    markSessionRead,
     creatingSession: sessionActions.creatingSession,
     loadSessions: loader.loadSessions,
     loadEarlierHistory: loader.loadEarlierHistory,

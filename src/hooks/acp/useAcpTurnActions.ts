@@ -46,6 +46,7 @@ export interface UseAcpTurnActionsParams {
   clearPreviewTimers: (sessionId: string) => void;
   buildCardWirePrompt: (sessionId: string, cleanText: string) => string;
   handleStreamEvent: (payload: AcpStreamEventPayload) => void;
+  markSessionRead?: (sessionId: string) => void;
   showToast: (text: string, variant?: 'info' | 'success' | 'error') => void;
 }
 
@@ -63,6 +64,7 @@ export function useAcpTurnActions({
   clearPreviewTimers,
   buildCardWirePrompt,
   handleStreamEvent,
+  markSessionRead,
   showToast,
 }: UseAcpTurnActionsParams) {
   const sendPrompt = useCallback(
@@ -77,6 +79,7 @@ export function useAcpTurnActions({
       const attachments =
         opts.attachments && opts.attachments.length > 0 ? opts.attachments : undefined;
       if (!clean && !attachments) return;
+      markSessionRead?.(sessionId);
       const sourceLabel = opts.sourceLabel;
       const wirePrompt =
         opts.wireText?.trim() || (clean ? buildCardWirePrompt(sessionId, clean) : '');
@@ -125,6 +128,7 @@ export function useAcpTurnActions({
       buildCardWirePrompt,
       dispatchBackendPromptRef,
       handleStreamEvent,
+      markSessionRead,
       runtimeRef,
       suppressAutoQueueRef,
       syncRecordState,
@@ -438,6 +442,7 @@ export function useAcpTurnActions({
       buildCardWirePrompt,
       dispatchBackendPromptRef,
       handleStreamEvent,
+      markSessionRead,
       runtimeRef,
       suppressAutoQueueRef,
       syncRecordState,

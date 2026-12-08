@@ -89,6 +89,8 @@ pub struct AcpSessionCapabilitiesSnapshot {
     pub thought_level_config_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prompt_capabilities: Option<AcpPromptCapabilities>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -163,6 +165,9 @@ pub enum AcpEvent {
     },
     ModelUpdated {
         model: String,
+    },
+    TitleUpdated {
+        title: String,
     },
     PermissionRequest {
         #[serde(rename = "requestId")]

@@ -27,9 +27,9 @@ pub use prompts::{
     extract_structured_json, run_acp_prompt_once, AUTO_DELIVER_ARTIFACTS_DISABLED_NOTICE,
 };
 pub use protocol::{
-    detect_available_agents, infer_acp_engine, infer_turn_finished_status,
-    parse_thought_level_snapshot, resolve_agent_command_for_engine, resolve_command_path,
-    ParsedThoughtLevelSnapshot,
+    detect_available_agents, extract_session_title_from_value, infer_acp_engine,
+    infer_turn_finished_status, parse_thought_level_snapshot, resolve_agent_command_for_engine,
+    resolve_command_path, sanitize_acp_session_title, ParsedThoughtLevelSnapshot,
 };
 pub use types::{
     AcpAgentConfig, AcpAutoResumeCandidate, AcpAutoResumeNotice, AcpCancelOutcome,

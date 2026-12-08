@@ -54,6 +54,8 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
     updateSessionLayout,
     updateSessionLayoutsBatch,
     setFocusSessionId,
+    markSessionRead,
+    updateSessionConfig,
     sendPrompt,
     cancelTurn,
     respondPermission,
@@ -124,6 +126,12 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
       setFocusSessionId(sid);
     },
     [setFocusSessionId],
+  );
+  const handleRenameAcpSession = useCallback(
+    (sid: string, nextTitle: string) => {
+      void updateSessionConfig(sid, { title: nextTitle });
+    },
+    [updateSessionConfig],
   );
   const handlePauseLive = useCallback(
     (id: string) => {
@@ -291,6 +299,8 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
         onAcpLayoutChange={handleAcpLayoutChange}
         onAcpBatchLayoutChange={handleAcpBatchLayoutChange}
         onOpenAcpFocus={handleOpenAcpFocus}
+        onRenameAcpSession={handleRenameAcpSession}
+        onMarkAcpSessionRead={markSessionRead}
         onOpenArtifactFocus={onOpenArtifactFocus}
         onRequestGraphFork={onRequestGraphFork}
         artifactLiveBusyWidgetId={canvas.liveBusyWidgetId}
