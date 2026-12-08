@@ -193,51 +193,45 @@ async fn mcp_initialize_returns_session_aware_and_external_instructions_over_htt
         "params": {}
     });
 
-    // 1. External direct client (no X-Pulse-Hub-Session-Id header) -> en-US generic instructions
+    // 1. External direct client (no X-Pulse-Hub-Session-Id header) -> generic en-US instructions
     let ext_en = post_mcp_http(addr, &token, None, init_req.clone()).await;
     let ext_en_ins = ext_en["result"]["instructions"]
         .as_str()
         .expect("external instructions string");
     assert!(ext_en_ins.contains("Pulse Hub MCP Workspace"));
-    assert!(ext_en_ins.contains("activeCanvasId: default | locale: en-US"));
+    assert!(ext_en_ins.contains("locale: en-US"));
     assert!(ext_en_ins.contains("canvas_deliver"));
+    assert!(ext_en_ins.contains(MCP_SESSION_ID_HEADER));
+    assert!(!ext_en_ins.contains("sessionId:"));
+    assert!(!ext_en_ins.contains("canvasId:"));
+    assert!(!ext_en_ins.contains("activeCanvasId:"));
     assert!(!has_cjk(ext_en_ins));
 
-    // 2. Unknown header session ID -> safely falls back to generic external instructions
+    // 2. Unknown header session ID -> identical session-agnostic instructions
     let unknown_resp = post_mcp_http(addr, &token, Some("acp-unknown-999"), init_req.clone()).await;
     assert_eq!(
         unknown_resp["result"]["instructions"].as_str(),
         Some(ext_en_ins)
     );
 
-    // 3. Session with autoDeliver=true + fork_system_prompt in en-US
+    // 3. Known sessions (with or without autoDeliver/systemPrompt) receive the SAME session-agnostic
+    // instructions so shared-host engines never overwrite each other's instructions.md.
     let fork_en = post_mcp_http(addr, &token, Some("acp-fork-1"), init_req.clone()).await;
     let fork_en_ins = fork_en["result"]["instructions"]
         .as_str()
         .expect("fork instructions");
-    assert!(fork_en_ins.contains(
-        "canvasId: work | activeCanvasId: default | sessionId: acp-fork-1 | locale: en-US"
-    ));
-    assert!(fork_en_ins.contains("Auto-Deliver Canvas Artifacts: ENABLED"));
-    assert!(fork_en_ins.contains("sourceSessionId: \"acp-fork-1\""));
-    assert!(fork_en_ins.contains("canvas_rich_patch"));
-    assert!(fork_en_ins.contains("canvas_graph_patch"));
-    assert!(fork_en_ins.contains(MCP_SESSION_ID_HEADER));
-    assert!(fork_en_ins.contains("[System Prompt]"));
-    assert!(fork_en_ins.contains("branchId=\"fork-alpha\""));
-    assert!(!has_cjk(fork_en_ins));
+    assert_eq!(fork_en_ins, ext_en_ins);
+    assert!(!fork_en_ins.contains("acp-fork-1"));
+    assert!(!fork_en_ins.contains("[System Prompt]"));
+    assert!(!fork_en_ins.contains("branchId=\"fork-alpha\""));
 
-    // 4. Session with autoDeliver=false and no systemPrompt in en-US
     let plain_en = post_mcp_http(addr, &token, Some("acp-plain-1"), init_req.clone()).await;
-    let plain_en_ins = plain_en["result"]["instructions"]
-        .as_str()
-        .expect("plain instructions");
-    assert!(plain_en_ins.contains("sessionId: acp-plain-1 | locale: en-US"));
-    assert!(!plain_en_ins.contains("Auto-Deliver Canvas Artifacts: ENABLED"));
-    assert!(!plain_en_ins.contains("[System Prompt]"));
-    assert!(plain_en_ins.contains("Language (en-US)"));
+    assert_eq!(
+        plain_en["result"]["instructions"].as_str(),
+        Some(ext_en_ins)
+    );
 
-    // 5. Switch app locale to zh-CN dynamically -> subsequent initialize immediately reflects zh-CN
+    // 4. Switch app locale to zh-CN dynamically -> subsequent initialize reflects zh-CN generically
     store
         .save_desktop_settings(
             &DesktopSettings {
@@ -254,19 +248,14 @@ async fn mcp_initialize_returns_session_aware_and_external_instructions_over_htt
         .as_str()
         .expect("zh external instructions");
     assert!(ext_zh_ins.contains("Pulse Hub MCP 工作台"));
-    assert!(ext_zh_ins.contains("activeCanvasId: work | locale: zh-CN"));
+    assert!(ext_zh_ins.contains("locale: zh-CN"));
     assert!(ext_zh_ins.contains("语言对齐（zh-CN）"));
+    assert!(!ext_zh_ins.contains("sessionId:"));
+    assert!(!ext_zh_ins.contains("canvasId:"));
+    assert!(!ext_zh_ins.contains("activeCanvasId:"));
 
     let fork_zh = post_mcp_http(addr, &token, Some("acp-fork-1"), init_req).await;
-    let fork_zh_ins = fork_zh["result"]["instructions"]
-        .as_str()
-        .expect("zh fork instructions");
-    assert!(fork_zh_ins
-        .contains("canvasId: work | activeCanvasId: work | sessionId: acp-fork-1 | locale: zh-CN"));
-    assert!(fork_zh_ins.contains("自动交付画布产物：已开启"));
-    assert!(fork_zh_ins.contains("语言对齐（zh-CN）"));
-    assert!(fork_zh_ins.contains("[System Prompt]"));
-    assert!(fork_zh_ins.contains("branchId=\"fork-alpha\""));
+    assert_eq!(fork_zh["result"]["instructions"].as_str(), Some(ext_zh_ins));
 
     handle.abort();
     let _ = std::fs::remove_dir_all(&dir);
@@ -1161,9 +1150,10 @@ async fn e2e_acp_session_receives_mcp_instructions_dedupes_turn1_and_refreshes_o
     let init_ins_1 = session_new["instructions"]
         .as_str()
         .expect("session/new MCP instructions");
-    assert!(init_ins_1.contains("Auto-Deliver Canvas Artifacts: ENABLED"));
-    assert!(init_ins_1.contains("canvas_rich_patch"));
-    assert!(init_ins_1.contains("[System Prompt]\nRole: Architecture Reviewer."));
+    assert!(init_ins_1.contains("Pulse Hub MCP Workspace"));
+    assert!(init_ins_1.contains("locale: en-US"));
+    assert!(!init_ins_1.contains("acp-e2e-272"));
+    assert!(!init_ins_1.contains("[System Prompt]"));
 
     let session_load = entries
         .iter()
@@ -1174,8 +1164,8 @@ async fn e2e_acp_session_receives_mcp_instructions_dedupes_turn1_and_refreshes_o
         .as_str()
         .expect("session/load MCP instructions");
     assert!(init_ins_2.contains("locale: zh-CN"));
-    assert!(init_ins_2.contains("自动交付画布产物：已开启"));
-    assert!(init_ins_2.contains("[System Prompt]\nRole: Architecture Reviewer."));
+    assert!(!init_ins_2.contains("acp-e2e-272"));
+    assert!(!init_ins_2.contains("[System Prompt]"));
 
     let prompts: Vec<String> = entries
         .iter()
@@ -1184,25 +1174,33 @@ async fn e2e_acp_session_receives_mcp_instructions_dedupes_turn1_and_refreshes_o
         .collect();
     assert_eq!(prompts.len(), 3);
 
-    // Turn 1 is compact (does NOT duplicate full routing table or [System Prompt], keeps minimal coords)
+    // Turn 1 ALWAYS injects concise [Pulse Hub Context], Auto-Deliver routing guidance, and
+    // [System Prompt] even after MCP initialize (fixes engines like AGY that ignore initialize.instructions).
     assert!(prompts[0].starts_with("[Pulse Hub Context]"));
     assert!(prompts[0].contains("sessionId: acp-e2e-272"));
-    assert!(prompts[0].contains("follow pulse-hub MCP instructions"));
-    assert!(!prompts[0].contains("[System Prompt]"));
-    assert!(!prompts[0].contains("Primary brief -> kind: \"rich\""));
+    assert!(prompts[0].contains("Auto-Deliver Canvas Artifacts: ENABLED"));
+    assert!(prompts[0].contains("Primary brief -> kind: \"rich\""));
+    assert!(prompts[0].contains("[System Prompt]\nRole: Architecture Reviewer."));
     assert_eq!(
         strip_injected_acp_prompt_context(&prompts[0]),
         "Audit protocol crate"
     );
 
-    // Turn 2: zero prefix
+    // Turn 2: zero prefix when state did not change
     assert_eq!(prompts[1], "Check remaining warnings");
 
-    // Turn 3 after session/load: zero redundant prefix (fresh zh-CN rules already delivered via initialize!)
-    assert_eq!(prompts[2], "继续复盘架构边界");
+    // Turn 3 after session/load with locale changed to zh-CN: emits concise zh-CN locale delta
+    assert!(prompts[2].starts_with("[Pulse Hub Context]"));
+    assert!(prompts[2].contains("locale: zh-CN"));
+    assert!(prompts[2].contains(build_acp_locale_change_notice(ResolvedLocale::ZhCn)));
+    assert_eq!(
+        strip_injected_acp_prompt_context(&prompts[2]),
+        "继续复盘架构边界"
+    );
 
     // 4. Shared-host multiplexing (#269): second session on the SAME shared host PID gets its own
-    // distinct X-Pulse-Hub-Session-Id header and distinct session-aware MCP initialize.instructions.
+    // distinct X-Pulse-Hub-Session-Id header, session-agnostic MCP instructions (preventing
+    // instructions.md cross-session clobbering), and its own Turn 1 [System Prompt].
     let mut card_b = make_acp_card(
         "acp-e2e-272-b",
         DEFAULT_CANVAS_ID,
@@ -1253,9 +1251,22 @@ async fn e2e_acp_session_receives_mcp_instructions_dedupes_turn1_and_refreshes_o
     let peer_ins = peer_new["instructions"]
         .as_str()
         .expect("peer MCP instructions");
-    assert!(peer_ins.contains("sessionId: acp-e2e-272-b"));
-    assert!(peer_ins.contains("[System Prompt]\nRole: Security Auditor."));
-    assert!(!peer_ins.contains("自动交付画布产物：已开启"));
+    assert_eq!(peer_ins, init_ins_2);
+    assert!(!peer_ins.contains("acp-e2e-272-b"));
+    assert!(!peer_ins.contains("[System Prompt]"));
+
+    let peer_prompt = entries_after_peer
+        .iter()
+        .rfind(|e| e["event"] == "prompt")
+        .and_then(|e| e["text"].as_str())
+        .expect("peer prompt");
+    assert!(peer_prompt.contains("sessionId: acp-e2e-272-b"));
+    assert!(peer_prompt.contains("[System Prompt]\nRole: Security Auditor."));
+    assert!(!peer_prompt.contains("自动交付画布产物：已开启"));
+    assert_eq!(
+        strip_injected_acp_prompt_context(peer_prompt),
+        "Inspect auth headers"
+    );
 
     let _ = pool.destroy_session("acp-e2e-272").await;
     let _ = pool.destroy_session("acp-e2e-272-b").await;

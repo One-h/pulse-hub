@@ -25,7 +25,7 @@ impl McpServer {
             json!({ "name": "canvas_create", "description": "Create a new customizable canvas", "inputSchema": { "type": "object", "required": ["name"], "properties": { "id": { "type": "string" }, "name": { "type": "string" } } } }),
             json!({
                 "name": "canvas_layout",
-                "description": "Update canvas widget coordinates, inner content sizes (w, h), visibility, and optional viewport pinning (pinned?: boolean, defaults to false; when true, x/y are fixed viewport coordinates that do not pan/zoom with the canvas stage). Defaults to 'default' canvas unless canvasId is specified, returning computed outer renderedBoxes. Important: w and h specify the inner .widget-content area, NOT the outer card frame; outer rendered height equals h + headerHeight (30px) + actionBarHeight (40px when manifest.actions is non-empty, else 0px) + frameBorderPx (2px), and outer width equals w + frameBorderPx (2px). Overlapping placements are permitted; when non-overlapping spacing is desired, use renderedBox.y + renderedBox.height + recommendedGap (24px) and safeOriginY: 80 to clear the top floating dock.",
+                "description": "Update widget coordinates, inner .widget-content size (w, h), visibility, and optional pinning; returns outer renderedBoxes. Overlapping placements are allowed.",
                 "inputSchema": {
                     "type": "object",
                     "required": ["items"],
@@ -33,7 +33,6 @@ impl McpServer {
                         "canvasId": { "type": "string" },
                         "items": {
                             "type": "array",
-                            "description": "Layout items where w and h represent the inner .widget-content area in logical pixels.",
                             "items": {
                                 "type": "object",
                                 "required": ["widgetId", "x", "y", "w", "h"],
@@ -42,46 +41,32 @@ impl McpServer {
                                     "widgetId": { "type": "string" },
                                     "x": { "type": "number" },
                                     "y": { "type": "number" },
-                                    "w": { "type": "integer", "description": "Inner .widget-content width (outer card width is w + 2px border)" },
-                                    "h": { "type": "integer", "description": "Inner .widget-content height (outer card height is h + 30px header + 40px if manifest.actions non-empty + 2px border)" },
+                                    "w": { "type": "integer" },
+                                    "h": { "type": "integer" },
                                     "visible": { "type": "boolean" },
                                     "zIndex": { "type": "integer" },
-                                    "pinned": { "type": "boolean", "description": "Optional. When true, pin the card to fixed viewport coordinates above the canvas stage (immune to canvas pan/zoom)" }
+                                    "pinned": { "type": "boolean" }
                                 }
                             }
                         }
                     }
                 }
             }),
-            json!({ "name": "canvas_auto_layout", "description": "One-click auto layout for all visible, unpinned canvas widgets and active ACP session cards (grid, masonry, or focus); viewport-pinned, hidden, and archived cards are automatically skipped and preserved.", "inputSchema": { "type": "object", "properties": { "canvasId": { "type": "string" }, "strategy": { "type": "string", "enum": ["grid", "masonry", "focus"], "default": "grid" }, "columns": { "type": "integer" }, "gap": { "type": "number" } } } }),
+            json!({ "name": "canvas_auto_layout", "description": "Auto-layout visible unpinned widgets and active ACP cards (grid, masonry, or focus).", "inputSchema": { "type": "object", "properties": { "canvasId": { "type": "string" }, "strategy": { "type": "string", "enum": ["grid", "masonry", "focus"], "default": "grid" }, "columns": { "type": "integer" }, "gap": { "type": "number" } } } }),
         ]
     }
 
     pub(super) fn canvas_context_tool_definition() -> Value {
         json!({
             "name": "canvas_context",
-            "description": "Read Pulse Hub canvas context for external agents, including the active appLocale. Omit widgetId for a summary of all AI-shared widgets on the target canvas (defaults to active canvas); pass widgetId for full sanitized widget detail, optional toContext(state, config) output, subscribed topics, and optional recent bus events.",
+            "description": "Read canvas context and active appLocale. Omit widgetId for a summary of AI-shared widgets; pass widgetId for full sanitized detail and optional recent events.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "canvasId": {
-                        "type": "string",
-                        "description": "Optional canvas ID (defaults to active canvas from desktop settings, or 'default')"
-                    },
-                    "widgetId": {
-                        "type": "string",
-                        "description": "Optional widget ID for single-widget detail mode"
-                    },
-                    "includeRecentEvents": {
-                        "type": "boolean",
-                        "description": "Optional (detail mode): include up to eventLimit recent sanitized bus events matching widget topics"
-                    },
-                    "eventLimit": {
-                        "type": "integer",
-                        "minimum": 1,
-                        "maximum": 20,
-                        "description": "Optional (detail mode): max recent bus events when includeRecentEvents is true (default 5, max 20)"
-                    }
+                    "canvasId": { "type": "string" },
+                    "widgetId": { "type": "string" },
+                    "includeRecentEvents": { "type": "boolean" },
+                    "eventLimit": { "type": "integer", "minimum": 1, "maximum": 20 }
                 }
             }
         })

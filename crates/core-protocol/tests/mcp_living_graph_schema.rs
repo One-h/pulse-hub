@@ -186,31 +186,13 @@ async fn mcp_tools_list_living_graph_schemas_match_widget_pkg_enums() {
     let expected_tones = expected_group_tones();
     let expected_ops = expected_graph_ops();
 
-    // 1. Validate canvas_deliver schema and description
+    // 1. Validate slimmed canvas_deliver graph schema structure
     let deliver = find_tool(&tools, "canvas_deliver");
     let deliver_content_desc = read_str(deliver, "/inputSchema/properties/content/description");
-    for status in &expected_statuses {
+    for graph_key in ["groups", "nodes", "edges", "milestones", "ops"] {
         assert!(
-            deliver_content_desc.contains(status),
-            "canvas_deliver content.description missing GraphNodeStatus '{status}': {deliver_content_desc}"
-        );
-    }
-    for kind in &expected_edges {
-        assert!(
-            deliver_content_desc.contains(kind),
-            "canvas_deliver content.description missing GraphEdgeKind '{kind}': {deliver_content_desc}"
-        );
-    }
-    for tone in &expected_tones {
-        assert!(
-            deliver_content_desc.contains(tone),
-            "canvas_deliver content.description missing GraphGroupTone '{tone}': {deliver_content_desc}"
-        );
-    }
-    for op in &expected_ops {
-        assert!(
-            deliver_content_desc.contains(op),
-            "canvas_deliver content.description missing GraphOp '{op}': {deliver_content_desc}"
+            deliver_content_desc.contains(graph_key),
+            "canvas_deliver content.description missing graph key '{graph_key}': {deliver_content_desc}"
         );
     }
 
@@ -230,25 +212,9 @@ async fn mcp_tools_list_living_graph_schemas_match_widget_pkg_enums() {
         .expect("canvas_deliver content.oneOf must include object branch for pr/rich/graph");
 
     assert_eq!(
-        read_string_array(
-            object_branch,
-            "/properties/groups/items/properties/tone/enum"
-        ),
-        expected_tones
-    );
-    assert_eq!(
-        read_string_array(
-            object_branch,
-            "/properties/nodes/items/properties/status/enum"
-        ),
-        expected_statuses
-    );
-    assert_eq!(
-        read_string_array(
-            object_branch,
-            "/properties/edges/items/properties/kind/enum"
-        ),
-        expected_edges
+        object_branch.get("additionalProperties"),
+        Some(&Value::Bool(true)),
+        "canvas_deliver content object branch must declare additionalProperties: true"
     );
     assert!(
         read_string_array(object_branch, "/properties/ops/items/required")
@@ -259,23 +225,8 @@ async fn mcp_tools_list_living_graph_schemas_match_widget_pkg_enums() {
         read_string_array(object_branch, "/properties/ops/items/properties/op/enum"),
         expected_ops
     );
-    assert_eq!(
-        read_string_array(
-            object_branch,
-            "/properties/ops/items/properties/status/enum"
-        ),
-        expected_statuses
-    );
-    assert_eq!(
-        read_string_array(object_branch, "/properties/ops/items/properties/kind/enum"),
-        expected_edges
-    );
-    assert_eq!(
-        read_string_array(object_branch, "/properties/ops/items/properties/tone/enum"),
-        expected_tones
-    );
 
-    // 2. Validate canvas_graph_patch schema and descriptions
+    // 2. Validate canvas_graph_patch schema enums match widget_pkg single source of truth
     let patch = find_tool(&tools, "canvas_graph_patch");
     let ops_item_required = read_string_array(patch, "/inputSchema/properties/ops/items/required");
     assert!(
@@ -312,53 +263,8 @@ async fn mcp_tools_list_living_graph_schemas_match_widget_pkg_enums() {
     );
 
     let ops_desc = read_str(patch, "/inputSchema/properties/ops/description");
-    let op_desc = read_str(
-        patch,
-        "/inputSchema/properties/ops/items/properties/op/description",
-    );
-    let status_desc = read_str(
-        patch,
-        "/inputSchema/properties/ops/items/properties/status/description",
-    );
-    let kind_desc = read_str(
-        patch,
-        "/inputSchema/properties/ops/items/properties/kind/description",
-    );
-    let tone_desc = read_str(
-        patch,
-        "/inputSchema/properties/ops/items/properties/tone/description",
-    );
-
     for op in &expected_ops {
         assert!(ops_desc.contains(op), "ops.description missing '{op}'");
-        assert!(
-            op_desc.contains(op),
-            "ops.items.op.description missing '{op}'"
-        );
-    }
-    for status in &expected_statuses {
-        assert!(
-            ops_desc.contains(status),
-            "ops.description missing '{status}'"
-        );
-        assert!(
-            status_desc.contains(status),
-            "ops.items.status.description missing '{status}'"
-        );
-    }
-    for kind in &expected_edges {
-        assert!(ops_desc.contains(kind), "ops.description missing '{kind}'");
-        assert!(
-            kind_desc.contains(kind),
-            "ops.items.kind.description missing '{kind}'"
-        );
-    }
-    for tone in &expected_tones {
-        assert!(ops_desc.contains(tone), "ops.description missing '{tone}'");
-        assert!(
-            tone_desc.contains(tone),
-            "ops.items.tone.description missing '{tone}'"
-        );
     }
 }
 

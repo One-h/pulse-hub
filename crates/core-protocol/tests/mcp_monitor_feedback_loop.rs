@@ -153,29 +153,41 @@ async fn canvas_deliver_schema_exposes_slim_acp_feedback_without_min_or_max_item
         .find(|t| t.get("name").and_then(Value::as_str) == Some("canvas_deliver"))
         .expect("canvas_deliver tool");
 
-    let acp_feedback_schema = deliver
-        .pointer("/inputSchema/properties/liveProposal/properties/acpFeedback")
-        .expect("liveProposal.acpFeedback schema property");
+    let live_proposal_schema = deliver
+        .pointer("/inputSchema/properties/liveProposal")
+        .expect("liveProposal schema property");
 
     assert!(
-        !contains_key_recursive(acp_feedback_schema, "minItems"),
-        "acpFeedback schema must NOT introduce minItems: {acp_feedback_schema}"
+        !contains_key_recursive(deliver, "minItems"),
+        "canvas_deliver schema must NOT introduce minItems: {deliver}"
     );
     assert!(
-        !contains_key_recursive(acp_feedback_schema, "maxItems"),
-        "acpFeedback schema must NOT introduce maxItems: {acp_feedback_schema}"
+        !contains_key_recursive(deliver, "maxItems"),
+        "canvas_deliver schema must NOT introduce maxItems: {deliver}"
     );
-
-    let one_of = acp_feedback_schema
-        .get("oneOf")
-        .and_then(Value::as_array)
-        .expect("acpFeedback oneOf");
-    assert_eq!(one_of.len(), 2);
-    assert_eq!(one_of[0]["type"], "object");
-    assert_eq!(one_of[0]["additionalProperties"], true);
-    assert_eq!(one_of[1]["type"], "array");
-    assert_eq!(one_of[1]["items"]["type"], "object");
-    assert_eq!(one_of[1]["items"]["additionalProperties"], true);
+    assert_eq!(live_proposal_schema["type"], "object");
+    assert_eq!(live_proposal_schema["additionalProperties"], true);
+    assert!(
+        live_proposal_schema["description"]
+            .as_str()
+            .is_some_and(|d| d.contains("acpFeedback")),
+        "liveProposal description must mention acpFeedback: {live_proposal_schema}"
+    );
+    let deliver_bytes = serde_json::to_string(deliver).unwrap().len();
+    let total_bytes: usize = tools
+        .iter()
+        .map(|t| serde_json::to_string(t).unwrap().len())
+        .sum();
+    eprintln!(
+        "MCP schema metrics: canvas_deliver={} B (limit 2500 B), total_{}_tools={} B (limit 22000 B)",
+        deliver_bytes,
+        tools.len(),
+        total_bytes
+    );
+    assert!(
+        deliver_bytes <= 2_500,
+        "canvas_deliver schema must stay <= 2500 B (got {deliver_bytes} B)"
+    );
 
     // ACP guidance stays concise and mentions liveProposal + acpFeedback in both locales
     for locale in [ResolvedLocale::EnUs, ResolvedLocale::ZhCn] {

@@ -1,4 +1,4 @@
-use super::tools_graph::{graph_content_object_schema, graph_enum_hint, parse_initial_graph_ops};
+use super::tools_graph::parse_initial_graph_ops;
 use super::{McpError, McpServer, ResolvedCallerSession};
 use crate::acp::ACP_DRAWER_SESSION_ID;
 use crate::layout::{
@@ -11,8 +11,9 @@ use serde_json::{json, Map, Value};
 use widget_pkg::{
     build_artifact_live_logic_js, build_artifact_static_logic_js, build_graph_widget_state,
     contains_control_chars, validate_artifact_source_url, ArtifactLiveProposal, ArtifactLiveStatus,
-    CanvasLayoutItem, RendererKind, ResolvedLocale, WidgetArtifactKind, WidgetArtifactMeta,
-    WidgetManifest, WidgetPackage, WidgetPermissions, WidgetSize, DEFAULT_GRAPH_BRANCH_ID,
+    CanvasLayoutItem, GraphOp, RendererKind, ResolvedLocale, WidgetArtifactKind,
+    WidgetArtifactMeta, WidgetManifest, WidgetPackage, WidgetPermissions, WidgetSize,
+    DEFAULT_GRAPH_BRANCH_ID,
 };
 
 pub(super) const ARTIFACT_WIDGET_ID_PREFIX: &str = "com.pulsehub.artifact.";
@@ -73,251 +74,38 @@ fn minimal_content_example(kind: WidgetArtifactKind) -> &'static str {
     }
 }
 
-fn rich_blocks_hint() -> &'static str {
-    "Data: kpi(label,value,unit?,delta?,hint?,tone?), progress(label,value,max?,detail?), sparkline(values,variant?,valueLabel?), bar_chart(items:[{label,value,compareValue?,tone?}],unit?,showDelta?); \
-     Status: callout(title,detail?,badge?,tone?), flow(label?,direction?:LR|TB,nodes:[{id,label,sublabel?,tone?,targetTab?}],edges:[{from,to,label?,dashed?,tone?}]), status_grid(items,columns?), table(columns,rows,compact?), checklist(items:[{label,checked,meta?}]), timeline(items:[{title,status?,time?,detail?,badge?}],compact?), log(entries); \
-     Media: media_compare(mode?:slider|gallery,before/after,items,columns?), image(src,alt?,caption?), markdown(content); \
-     Layout: row(children,gap?), grid(columns?,children,gap?), tabs(tabs:[{id,label,badge?,blocks}],defaultTab?)"
-}
-
 fn deliver_content_object_schema() -> Value {
-    let mut schema = graph_content_object_schema();
-    if let Some(obj) = schema.as_object_mut() {
-        obj.insert("additionalProperties".into(), json!(true));
-        obj.insert(
-            "description".into(),
-            json!(
-                "Structured object payload when kind is 'rich', 'pr', or 'graph'. \
-                 For kind='rich', pass { blocks, subtitle?, badge?, badgeTone?, footer?, metrics?, items? }; \
-                 for kind='pr', pass { url, number?, title?, status?, branch?, base?, ci?, summary?, filesChanged?, additions?, deletions?, checklist? }; \
-                 for kind='graph', pass {} or initial { groups?, nodes?, edges?, milestones?, ops? }."
-            ),
-        );
-        if let Some(props) = obj.get_mut("properties").and_then(Value::as_object_mut) {
-            // SchemaCard Rich artifact top-level fields (kind='rich')
-            props.insert(
-                "subtitle".into(),
-                json!({
-                    "type": "string",
-                    "description": "Optional subtitle displayed beneath the card title (kind='rich')."
-                }),
-            );
-            props.insert(
-                "badge".into(),
-                json!({
-                    "type": "string",
-                    "description": "Optional status badge label displayed in the card header (kind='rich')."
-                }),
-            );
-            props.insert(
-                "badgeTone".into(),
-                json!({
-                    "type": "string",
-                    "enum": RICH_BADGE_TONES,
-                    "description": format!(
-                        "Optional semantic tone for the header badge (kind='rich'). Allowed values: {}.",
-                        RICH_BADGE_TONES.join(", ")
-                    )
-                }),
-            );
-            props.insert(
-                "footer".into(),
-                json!({
-                    "type": "string",
-                    "description": "Optional footer caption or file path displayed at the bottom of the card (kind='rich')."
-                }),
-            );
-            props.insert(
-                "metrics".into(),
-                json!({
-                    "type": "array",
-                    "description": "Optional key-value metric rows rendered below blocks (kind='rich').",
-                    "items": {
-                        "type": "object",
-                        "required": ["label", "value"],
-                        "additionalProperties": true,
-                        "properties": {
-                            "label": { "type": "string" },
-                            "value": { "type": "string" },
-                            "tone": {
-                                "type": "string",
-                                "description": format!(
-                                    "Optional metric tone. Recommended values: {}.",
-                                    RICH_BADGE_TONES.join(", ")
-                                )
-                            }
-                        }
+    json!({
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+            "blocks": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "required": ["type"],
+                    "additionalProperties": true,
+                    "properties": {
+                        "type": { "type": "string", "enum": RICH_BLOCK_TYPES }
                     }
-                }),
-            );
-            props.insert(
-                "items".into(),
-                json!({
-                    "type": "array",
-                    "description": "Optional feed/activity rows rendered below blocks (kind='rich').",
-                    "items": {
-                        "type": "object",
-                        "required": ["title"],
-                        "additionalProperties": true,
-                        "properties": {
-                            "title": { "type": "string" },
-                            "detail": { "type": "string" },
-                            "level": {
-                                "type": "string",
-                                "description": format!(
-                                    "Optional severity/tone. Recommended values: {}.",
-                                    RICH_BADGE_TONES.join(", ")
-                                )
-                            },
-                            "time": { "type": "string" }
-                        }
-                    }
-                }),
-            );
-            props.insert(
-                "blocks".into(),
-                json!({
-                    "type": "array",
-                    "minItems": 1,
-                    "description": format!(
-                        "Ordered SchemaCard Rich Blocks (kind='rich'). Allowed block types: {}.",
-                        RICH_BLOCK_TYPES.join(", ")
-                    ),
-                    "items": {
-                        "type": "object",
-                        "required": ["type"],
-                        "additionalProperties": true,
-                        "properties": {
-                            "type": {
-                                "type": "string",
-                                "enum": RICH_BLOCK_TYPES,
-                                "description": format!(
-                                    "Rich Block discriminator. Allowed values: {}.",
-                                    RICH_BLOCK_TYPES.join(", ")
-                                )
-                            }
-                        }
-                    }
-                }),
-            );
-
-            // Pull Request artifact top-level fields (kind='pr')
-            props.insert(
-                "url".into(),
-                json!({
-                    "type": "string",
-                    "description": "Pull Request http(s) URL (required for kind='pr' unless top-level sourceUrl is provided)."
-                }),
-            );
-            props.insert(
-                "number".into(),
-                json!({
-                    "oneOf": [
-                        { "type": "integer", "minimum": 1 },
-                        { "type": "string" }
-                    ],
-                    "description": "Optional Pull Request number, e.g. 257 or '#257' (kind='pr')."
-                }),
-            );
-            props.insert(
-                "title".into(),
-                json!({
-                    "type": "string",
-                    "description": "Optional Pull Request title overriding top-level title (kind='pr')."
-                }),
-            );
-            props.insert(
-                "status".into(),
-                json!({
-                    "type": "string",
-                    "description": "Optional PR lifecycle status (kind='pr', defaults to 'open'). Recommended values: open, draft, wip, review, pending, approved, changes_requested, merged, closed, rejected."
-                }),
-            );
-            props.insert(
-                "branch".into(),
-                json!({
-                    "type": "string",
-                    "description": "Optional head/source branch name (kind='pr')."
-                }),
-            );
-            props.insert(
-                "base".into(),
-                json!({
-                    "type": "string",
-                    "description": "Optional base/target branch name, e.g. 'main' (kind='pr')."
-                }),
-            );
-            props.insert(
-                "ci".into(),
-                json!({
-                    "type": "string",
-                    "description": "Optional CI check status (kind='pr'). Recommended values: passed, passing, success, running, pending, queued, in_progress, failed, failure, error."
-                }),
-            );
-            props.insert(
-                "summary".into(),
-                json!({
-                    "type": "string",
-                    "description": "Optional markdown summary body for the PR card (kind='pr')."
-                }),
-            );
-            props.insert(
-                "filesChanged".into(),
-                json!({
-                    "type": "integer",
-                    "minimum": 0,
-                    "description": "Optional count of changed files (kind='pr')."
-                }),
-            );
-            props.insert(
-                "additions".into(),
-                json!({
-                    "type": "integer",
-                    "minimum": 0,
-                    "description": "Optional count of added lines (kind='pr')."
-                }),
-            );
-            props.insert(
-                "deletions".into(),
-                json!({
-                    "type": "integer",
-                    "minimum": 0,
-                    "description": "Optional count of deleted lines (kind='pr')."
-                }),
-            );
-            props.insert(
-                "checklist".into(),
-                json!({
-                    "type": "array",
-                    "description": "Optional PR review/QA checklist (kind='pr'); accepts string items or { label, checked?, id?, meta?, tone? } objects.",
-                    "items": {
-                        "oneOf": [
-                            { "type": "string" },
-                            {
-                                "type": "object",
-                                "required": ["label"],
-                                "additionalProperties": true,
-                                "properties": {
-                                    "id": { "type": "string" },
-                                    "label": { "type": "string" },
-                                    "checked": { "type": "boolean", "default": false },
-                                    "meta": { "type": "string" },
-                                    "tone": {
-                                        "type": "string",
-                                        "description": format!(
-                                            "Optional semantic tone. Recommended values: {}.",
-                                            RICH_BADGE_TONES.join(", ")
-                                        )
-                                    }
-                                }
-                            }
-                        ]
-                    }
-                }),
-            );
+                }
+            },
+            "badgeTone": { "type": "string", "enum": RICH_BADGE_TONES },
+            "url": { "type": "string" },
+            "groups": { "type": "array", "items": { "type": "object", "additionalProperties": true } },
+            "nodes": { "type": "array", "items": { "type": "object", "additionalProperties": true } },
+            "edges": { "type": "array", "items": { "type": "object", "additionalProperties": true } },
+            "ops": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "required": ["op"],
+                    "additionalProperties": true,
+                    "properties": { "op": { "type": "string", "enum": GraphOp::ALL_OP_NAMES } }
+                }
+            }
         }
-    }
-    schema
+    })
 }
 const ARTIFACT_SOURCE_BAR_CHROME_HEIGHT: f64 = 26.0;
 const MIN_ARTIFACT_WIDTH: u32 = 240;
@@ -878,112 +666,33 @@ impl McpServer {
     pub(super) fn canvas_deliver_tool_definition() -> Value {
         json!({
             "name": "canvas_deliver",
-            "description": "Deliver or update an independent artifact card (markdown, html, pr, rich, or graph) on a Pulse Hub canvas as a standard sandboxed Widget Package, linked to an optional sourceSessionId with automatic parent-adjacent placement and in-place version updates by artifactId. Optionally attach a liveProposal (local_command, http_poll, or push + optional controlled actions) which always lands in zero-permission pending_approval state until the user explicitly approves it on the desktop canvas. Minimal valid content by kind: rich={\"blocks\":[{\"type\":\"kpi\",\"label\":\"Status\",\"value\":\"OK\"}]}, pr={\"url\":\"https://github.com/org/repo/pull/1\",\"status\":\"open\"}, graph={\"nodes\":[{\"id\":\"n1\",\"title\":\"Root\"}]} or {}, markdown=\"# Title\", html=\"<!doctype html>...\". Use canvas_deliver to hold full reports, tables, charts, plans, PRs, and graphs, then keep the final chat reply to a concise brief (1-3 sentence outcome, card pointer, and decisions/next steps). Write user-facing display fields (title, summary, group/node titles & summaries, chart/KPI labels, timeline notes) in the language explicitly requested by the user, or otherwise match the active app locale (see [Pulse Hub Context] or canvas_context.appLocale); keep code symbols, file paths, and commands verbatim.",
+            "description": "Deliver/update an artifact card (markdown, html, pr, rich, graph) by artifactId to hold full reports, then keep chat to a concise brief (1-3 sentence outcome). Minimal valid content by kind: rich={\"blocks\":[{\"type\":\"kpi\",\"label\":\"Status\",\"value\":\"OK\"}]}, pr={\"url\":\"https://...\",\"status\":\"open\"}, graph={}, markdown=\"# Title\", html=\"<html>...</html>\". Match [Pulse Hub Context] or canvas_context.appLocale unless explicitly requested by the user; keep code/paths verbatim.",
             "inputSchema": {
                 "type": "object",
                 "required": ["artifactId", "kind", "title", "content"],
                 "properties": {
-                    "artifactId": {
-                        "type": "string",
-                        "description": "Stable artifact slug/ID; re-delivering the same artifactId updates the existing card in place, increments version (v2, v3...), and preserves user position/size"
-                    },
-                    "kind": {
-                        "type": "string",
-                        "enum": ["markdown", "html", "pr", "rich", "graph"],
-                        "description": "Artifact payload type: 'rich' (SchemaCard with 17 native UI blocks), 'html' (self-contained interactive html-sandbox string), 'graph' (Living Graph causal/topology object), 'pr' (structured PR card object), or 'markdown' (markdown document string)"
-                    },
-                    "title": {
-                        "type": "string",
-                        "description": "Display title for the delivered artifact card"
-                    },
+                    "artifactId": { "type": "string", "description": "Stable slug/ID for in-place updates" },
+                    "kind": { "type": "string", "enum": ["markdown", "html", "pr", "rich", "graph"] },
+                    "title": { "type": "string" },
                     "content": {
-                        "description": format!(
-                            "Payload matching kind: \
-                             'rich' -> {{ blocks, subtitle?, badge?, badgeTone?, footer?, metrics?, items? }} (17 blocks — {}); \
-                             'html' -> self-contained single-file HTML string (interactive charts/prototypes in html-sandbox); \
-                             'pr' -> {{ url, number?, title?, status?, branch?, base?, ci?, summary?, filesChanged?, additions?, deletions?, checklist? }}; \
-                             'graph' -> {{}} or {{ groups?, nodes?, edges?, milestones?, ops? }} (graph enums — {}); \
-                             'markdown' -> non-empty markdown string",
-                            rich_blocks_hint(),
-                            graph_enum_hint()
-                        ),
+                        "description": "rich={blocks,subtitle?,badge?,badgeTone?,footer?,metrics?,items?}; pr={url,number?,status?,branch?,base?,ci?,summary?,filesChanged?,additions?,deletions?,checklist?}; graph={groups?,nodes?,edges?,milestones?,ops?}; markdown/html=string",
                         "oneOf": [
-                            {
-                                "type": "string",
-                                "description": "Non-empty markdown or single-file HTML string when kind is 'markdown' or 'html'."
-                            },
+                            { "type": "string" },
                             deliver_content_object_schema()
                         ]
                     },
-                    "sourceSessionId": {
-                        "type": "string",
-                        "description": "Optional originating ACP sessionId for canvas delivery lineage connector and adjacent placement"
-                    },
-                    "canvasId": {
-                        "type": "string",
-                        "description": "Optional target canvas ID (defaults to sourceSessionId's canvas when available, else active canvas)"
-                    },
-                    "summary": {
-                        "type": "string",
-                        "description": "Optional concise one-line summary/subtitle"
-                    },
-                    "sourceUrl": {
-                        "type": "string",
-                        "description": "Optional external http:// or https:// reference link"
-                    },
-                    "sourcePath": {
-                        "type": "string",
-                        "description": "Optional local source file path metadata"
-                    },
+                    "sourceSessionId": { "type": "string" },
+                    "canvasId": { "type": "string" },
+                    "summary": { "type": "string" },
+                    "sourceUrl": { "type": "string" },
+                    "sourcePath": { "type": "string" },
                     "liveProposal": {
                         "type": "object",
-                        "description": "Optional live refresh / control-plane proposal ({ topics?, sources?, permissions?, actions?, acpFeedback?, logicJs?, summary? }). Supports local_command, http_poll, push, controlled actions, and optional acpFeedback (routes monitor updates to an ACP session). Always lands in pending_approval until user confirms; expanding permissions or loosening acpFeedback resets to pending_approval.",
-                        "properties": {
-                            "topics": {
-                                "type": "array",
-                                "items": { "type": "string" }
-                            },
-                            "sources": {
-                                "type": "array",
-                                "items": { "type": "object", "additionalProperties": true }
-                            },
-                            "permissions": {
-                                "type": "object",
-                                "properties": {
-                                    "commands": { "type": "array", "items": { "type": "string" } },
-                                    "network": { "type": "array", "items": { "type": "string" } }
-                                }
-                            },
-                            "actions": {
-                                "type": "array",
-                                "items": { "type": "object", "additionalProperties": true }
-                            },
-                            "acpFeedback": {
-                                "description": "Optional auto-feedback rule(s) routing monitor updates to an ACP session ({ topic?, targetSessionId?, matchMode?, conditions?, promptTemplate?, cooldownSec?, dedupKeyTemplate?, dedupTtlSec?, summary? }).",
-                                "oneOf": [
-                                    { "type": "object", "additionalProperties": true },
-                                    {
-                                        "type": "array",
-                                        "items": { "type": "object", "additionalProperties": true }
-                                    }
-                                ]
-                            },
-                            "logicJs": { "type": "string" },
-                            "summary": { "type": "string" }
-                        }
+                        "additionalProperties": true,
+                        "description": "Optional live proposal ({sources?,topics?,permissions?,actions?,acpFeedback?}, pending approval)"
                     },
-                    "w": {
-                        "type": "integer",
-                        "minimum": 240,
-                        "maximum": 1600,
-                        "description": "Optional initial content width in logical px (ignored on in-place updates)"
-                    },
-                    "h": {
-                        "type": "integer",
-                        "minimum": 160,
-                        "maximum": 1200,
-                        "description": "Optional initial content height in logical px (ignored on in-place updates)"
-                    }
+                    "w": { "type": "integer", "minimum": 240, "maximum": 1600 },
+                    "h": { "type": "integer", "minimum": 160, "maximum": 1200 }
                 }
             }
         })

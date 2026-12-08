@@ -26,83 +26,54 @@ fn extract_hitl_fallback_body(args: &Value) -> Option<Value> {
 
 impl McpServer {
     pub(super) fn ui_ask_tool_definition() -> Value {
-        let fields_schema = json!({
-            "type": "array",
-            "description": "Form inputs used when kind == 'form'.",
-            "items": {
-                "type": "object",
-                "required": ["id", "type"],
-                "properties": {
-                    "id": { "type": "string" },
-                    "label": { "type": "string" },
-                    "type": { "type": "string", "enum": ["text", "select", "boolean", "number"] },
-                    "required": { "type": "boolean", "default": false },
-                    "placeholder": { "type": "string" },
-                    "description": { "type": "string" },
-                    "defaultValue": {},
-                    "options": {
-                        "type": "array",
-                        "items": {
-                            "oneOf": [
-                                { "type": "string" },
-                                {
-                                    "type": "object",
-                                    "required": ["value", "label"],
-                                    "properties": {
-                                        "value": { "type": "string" },
-                                        "label": { "type": "string" }
-                                    }
-                                }
-                            ]
-                        }
-                    },
-                    "min": { "type": "number" },
-                    "max": { "type": "number" },
-                    "step": { "type": "number" }
-                }
-            }
-        });
-
-        let response_schema = json!({
-            "type": "object",
-            "description": "Interactive response configuration (confirm, choice, or form).",
-            "properties": {
-                "kind": { "type": "string", "enum": ["confirm", "choice", "form"], "default": "confirm" },
-                "options": {
-                    "type": "array",
-                    "items": {
-                        "type": "object",
-                        "required": ["id", "label"],
-                        "properties": {
-                            "id": { "type": "string" },
-                            "label": { "type": "string" },
-                            "tone": { "type": "string", "enum": ["primary", "default", "danger"], "default": "default" }
-                        }
-                    }
-                },
-                "fields": fields_schema,
-                "allowComment": { "type": "boolean", "default": false },
-                "submitLabel": { "type": "string" },
-                "cancelLabel": { "type": "string" }
-            }
-        });
-
         json!({
             "name": "ui_ask",
-            "description": "Present a blocking Human-in-the-Loop interactive card (confirm, choice, or form) in Pulse Hub's dedicated inbox tray using SchemaCard Rich Blocks, and await the user's decision or timeout without cluttering persistent canvas layouts. Returns { requestId, status: 'answered' | 'dismissed' | 'timeout', choice?, values, comment?, answeredAt }.",
+            "description": "Present a blocking human-in-the-loop card (confirm, choice, or form) in the inbox tray and await response or timeout.",
             "inputSchema": {
                 "type": "object",
                 "required": ["title"],
                 "properties": {
-                    "title": { "type": "string", "description": "Concise card title explaining the requested decision or input." },
-                    "sourceAgent": { "type": "string", "default": "external-agent", "description": "Originating agent name (e.g. 'claude-code', 'codex', 'agy', 'opencode', 'dsh')." },
-                    "urgency": { "type": "string", "enum": ["silent", "normal", "attention"], "default": "normal", "description": "Attention level; 'attention' auto-reveals the inbox tray with a gentle pulse." },
-                    "timeoutSec": { "type": "number", "default": 300, "minimum": 0.05, "maximum": 86400, "description": "Seconds to wait before returning { status: 'timeout' }." },
-                    "body": {
+                    "title": { "type": "string" },
+                    "sourceAgent": { "type": "string", "default": "external-agent", "description": "Originating agent (claude-code, codex, agy, opencode, dsh)" },
+                    "urgency": { "type": "string", "enum": ["silent", "normal", "attention"], "default": "normal" },
+                    "timeoutSec": { "type": "number", "default": 300, "minimum": 0.05, "maximum": 86400 },
+                    "body": { "type": "object", "additionalProperties": true, "description": "SchemaCard payload ({ blocks, subtitle?, badge?, footer? })" },
+                    "response": {
                         "type": "object",
-                        "description": "SchemaCard Rich Block body payload ({ blocks: [...], subtitle?, badge?, badgeTone?, footer?, metrics?, items? })."
-                    },
-                    "response": response_schema
+                        "properties": {
+                            "kind": { "type": "string", "enum": ["confirm", "choice", "form"], "default": "confirm" },
+                            "options": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "required": ["id", "label"],
+                                    "properties": {
+                                        "id": { "type": "string" },
+                                        "label": { "type": "string" },
+                                        "tone": { "type": "string", "enum": ["primary", "default", "danger"], "default": "default" }
+                                    }
+                                }
+                            },
+                            "fields": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "required": ["id", "type"],
+                                    "additionalProperties": true,
+                                    "properties": {
+                                        "id": { "type": "string" },
+                                        "label": { "type": "string" },
+                                        "type": { "type": "string", "enum": ["text", "select", "boolean", "number"] },
+                                        "required": { "type": "boolean", "default": false },
+                                        "options": { "type": "array", "items": {} }
+                                    }
+                                }
+                            },
+                            "allowComment": { "type": "boolean", "default": false },
+                            "submitLabel": { "type": "string" },
+                            "cancelLabel": { "type": "string" }
+                        }
+                    }
                 }
             }
         })
@@ -111,21 +82,18 @@ impl McpServer {
     pub(super) fn ui_present_tool_definition() -> Value {
         json!({
             "name": "ui_present",
-            "description": "Push or idempotently update a non-blocking ephemeral status/progress/summary card by cardId in the dedicated inbox tray without modifying persistent canvas widgets.",
+            "description": "Push or update a non-blocking ephemeral status/summary card by cardId in the inbox tray.",
             "inputSchema": {
                 "type": "object",
                 "required": ["title"],
                 "properties": {
-                    "cardId": { "type": "string", "description": "Stable card identifier for idempotent create/update (auto-generated if omitted)." },
-                    "title": { "type": "string", "description": "Card title." },
-                    "sourceAgent": { "type": "string", "default": "external-agent", "description": "Originating agent name (e.g. 'claude-code', 'codex', 'agy', 'opencode', 'dsh')." },
+                    "cardId": { "type": "string" },
+                    "title": { "type": "string" },
+                    "sourceAgent": { "type": "string", "default": "external-agent", "description": "Originating agent (claude-code, codex, agy, opencode, dsh)" },
                     "status": { "type": "string", "enum": ["running", "success", "warning", "error"], "default": "running" },
                     "urgency": { "type": "string", "enum": ["silent", "normal", "attention"], "default": "normal" },
-                    "dismissible": { "type": "boolean", "default": true, "description": "Whether the user can manually dismiss this card." },
-                    "body": {
-                        "type": "object",
-                        "description": "SchemaCard Rich Block body payload ({ blocks: [...], subtitle?, badge?, badgeTone?, footer?, metrics?, items? })."
-                    }
+                    "dismissible": { "type": "boolean", "default": true },
+                    "body": { "type": "object", "additionalProperties": true, "description": "SchemaCard payload ({ blocks, subtitle?, badge?, footer? })" }
                 }
             }
         })

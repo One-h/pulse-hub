@@ -13,10 +13,7 @@ pub use tools_graph::{
 };
 pub use tools_rich_patch::{build_canvas_rich_patch_reply_hint, resolve_rich_artifact_widget};
 
-use crate::acp::{
-    build_mcp_external_instructions, build_mcp_session_instructions, AcpError, AcpSessionPool,
-    McpDeliveredInstructionsSnapshot, ACP_DRAWER_SESSION_ID,
-};
+use crate::acp::{build_mcp_generic_instructions, AcpError, AcpSessionPool, ACP_DRAWER_SESSION_ID};
 use async_trait::async_trait;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
@@ -58,8 +55,6 @@ impl McpRequestContext {
 pub(super) struct ResolvedCallerSession {
     pub session_id: String,
     pub canvas_id: String,
-    pub system_prompt: Option<String>,
-    pub auto_deliver_artifacts: bool,
 }
 
 fn sanitize_header_session_id(raw: &str) -> Option<String> {
@@ -431,7 +426,6 @@ impl McpServer {
         let store = self.bus.store();
         let stored = store.get_acp_session_with_timeline_limit(&sid, 0)?;
         let live = self.bus.acp_state().get_live_session(&sid);
-        let pool_system_prompt = self.acp_pool.session_system_prompt(&sid).await;
 
         if stored.is_none() && live.is_none() {
             return Ok(None);
@@ -459,66 +453,16 @@ impl McpServer {
                 .unwrap_or(active_canvas)
         };
 
-        let auto_deliver_artifacts = live
-            .as_ref()
-            .map(|m| m.auto_deliver_artifacts)
-            .or_else(|| stored.as_ref().map(|r| r.auto_deliver_artifacts))
-            .unwrap_or(false);
-
-        let system_prompt = pool_system_prompt
-            .or_else(|| stored.and_then(|r| r.system_prompt))
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty());
-
         Ok(Some(ResolvedCallerSession {
             session_id: sid,
             canvas_id,
-            system_prompt,
-            auto_deliver_artifacts,
         }))
     }
 
-    async fn build_initialize_instructions(&self, ctx: &McpRequestContext) -> String {
+    async fn build_initialize_instructions(&self, _ctx: &McpRequestContext) -> String {
         let settings = self.bus.store().load_desktop_settings().unwrap_or_default();
         let locale = settings.locale.resolve();
-        let active_canvas_id = {
-            let trimmed = settings.active_canvas_id.trim();
-            if trimmed.is_empty() {
-                DEFAULT_CANVAS_ID.to_string()
-            } else {
-                trimmed.to_string()
-            }
-        };
-
-        if let Ok(Some(caller)) = self.resolve_caller_session(ctx).await {
-            let instructions = build_mcp_session_instructions(
-                &caller.canvas_id,
-                Some(&active_canvas_id),
-                &caller.session_id,
-                caller.system_prompt.as_deref(),
-                caller.auto_deliver_artifacts,
-                locale,
-            );
-            let tracking_canvas = if caller.session_id == ACP_DRAWER_SESSION_ID {
-                active_canvas_id.clone()
-            } else {
-                caller.canvas_id.clone()
-            };
-            self.acp_pool
-                .record_mcp_instructions_delivered(
-                    &caller.session_id,
-                    McpDeliveredInstructionsSnapshot {
-                        canvas_id: tracking_canvas,
-                        auto_deliver_artifacts: caller.auto_deliver_artifacts,
-                        locale,
-                        system_prompt: caller.system_prompt,
-                    },
-                )
-                .await;
-            return instructions;
-        }
-
-        build_mcp_external_instructions(&active_canvas_id, locale)
+        build_mcp_generic_instructions(locale)
     }
 
     async fn dispatch_tool(

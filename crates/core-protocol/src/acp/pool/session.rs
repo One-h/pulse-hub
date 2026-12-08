@@ -351,15 +351,6 @@ impl ManagedAcpSession {
         }
     }
 
-    pub(super) fn snapshot_mcp_delivered_instructions(
-        &self,
-    ) -> Option<McpDeliveredInstructionsSnapshot> {
-        self.mcp_delivered_instructions
-            .lock()
-            .ok()
-            .and_then(|g| g.clone())
-    }
-
     pub(super) fn set_mcp_delivered_instructions(
         &self,
         snapshot: Option<McpDeliveredInstructionsSnapshot>,

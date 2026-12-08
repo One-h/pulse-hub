@@ -660,25 +660,14 @@ fn apply_single_rich_op(
     }
 }
 
-fn rich_block_object_schema(description: &str) -> Value {
+fn rich_block_object_schema() -> Value {
     json!({
         "type": "object",
         "required": ["type"],
         "additionalProperties": true,
-        "description": description,
         "properties": {
-            "type": {
-                "type": "string",
-                "enum": RICH_BLOCK_TYPES,
-                "description": format!(
-                    "Rich Block discriminator. Allowed values: {}.",
-                    RICH_BLOCK_TYPES.join(", ")
-                )
-            },
-            "id": {
-                "type": "string",
-                "description": "Optional stable block ID for targeting future canvas_rich_patch operations."
-            }
+            "type": { "type": "string", "enum": RICH_BLOCK_TYPES },
+            "id": { "type": "string" }
         }
     })
 }
@@ -687,81 +676,36 @@ impl McpServer {
     pub(super) fn canvas_rich_patch_tool_definition() -> Value {
         json!({
             "name": "canvas_rich_patch",
-            "description": "Incrementally patch an existing `kind: 'rich'` brief card in place by artifactId with low-token atomic operations (update_block, replace_block, append_block, append_items, upsert_tab) and optional top-level metadata updates (subtitle, badge, badgeTone, footer). Recursively targets blocks by `id` inside row, grid, and tabs containers, persists updated state, increments version, and broadcasts hub.widget.updated for flicker-free live refresh. Write user-facing display fields (subtitle, badge, footer, block labels/titles/summaries, timeline/checklist/table/log text) in the language explicitly requested by the user, or otherwise match the active app locale (see [Pulse Hub Context] or canvas_context.appLocale); keep code symbols, file paths, and commands verbatim.",
+            "description": "Patch an existing kind='rich' artifact in place by artifactId using ops (update_block, replace_block, append_block, append_items, upsert_tab) and optional metadata updates. Match [Pulse Hub Context] or canvas_context.appLocale unless explicitly requested by the user; keep code/paths verbatim.",
             "inputSchema": {
                 "type": "object",
                 "required": ["artifactId"],
                 "properties": {
-                    "artifactId": {
-                        "type": "string",
-                        "description": "Target rich artifactId previously created via canvas_deliver(kind: 'rich')."
-                    },
-                    "subtitle": {
-                        "type": "string",
-                        "description": "Optional top-level subtitle update."
-                    },
-                    "badge": {
-                        "type": "string",
-                        "description": "Optional top-level status badge text update."
-                    },
-                    "badgeTone": {
-                        "type": "string",
-                        "description": "Optional top-level badge tone (success | warning | danger | accent | muted)."
-                    },
-                    "footer": {
-                        "type": "string",
-                        "description": "Optional top-level footer text update."
-                    },
+                    "artifactId": { "type": "string" },
+                    "subtitle": { "type": "string" },
+                    "badge": { "type": "string" },
+                    "badgeTone": { "type": "string" },
+                    "footer": { "type": "string" },
                     "ops": {
                         "type": "array",
-                        "maxItems": MAX_RICH_PATCH_OPS,
-                        "description": "Ordered atomic patch operations applied to state.blocks (recursively resolving blockId inside row/grid/tabs): update_block({ op, blockId, patch }), replace_block({ op, blockId, block }), append_block({ op, block, tabId? }), append_items({ op, blockId, items }), or upsert_tab({ op, blockId, tab: { id, label, badge?, blocks } }).",
+                        "description": "Atomic block ops: update_block(blockId,patch), replace_block(blockId,block), append_block(block,tabId?), append_items(blockId,items), upsert_tab(blockId,tab)",
                         "items": {
                             "type": "object",
                             "required": ["op"],
                             "additionalProperties": true,
                             "properties": {
-                                "op": {
-                                    "type": "string",
-                                    "enum": RICH_PATCH_OP_NAMES,
-                                    "description": format!(
-                                        "Rich patch operation discriminator. Allowed values: {}.",
-                                        RICH_PATCH_OP_NAMES.join(", ")
-                                    )
-                                },
-                                "blockId": {
-                                    "type": "string",
-                                    "description": "Target block `id` for update_block, replace_block, append_items, or upsert_tab (recursively matched inside row, grid, and tabs)."
-                                },
-                                "tabId": {
-                                    "type": "string",
-                                    "description": "Optional target tab `id` for append_block (appends to that tab's blocks instead of top-level blocks)."
-                                },
-                                "patch": {
-                                    "type": "object",
-                                    "additionalProperties": true,
-                                    "description": "Shallow-merged property updates for update_block (e.g. { value, delta, tone, detail, label })."
-                                },
-                                "block": rich_block_object_schema(
-                                    "Complete SchemaCard Rich Block object for replace_block or append_block."
-                                ),
+                                "op": { "type": "string", "enum": RICH_PATCH_OP_NAMES },
+                                "blockId": { "type": "string" },
+                                "tabId": { "type": "string" },
+                                "patch": { "type": "object", "additionalProperties": true },
+                                "block": rich_block_object_schema(),
                                 "items": {
                                     "type": "array",
-                                    "minItems": 1,
-                                    "description": "Entries to append for append_items: objects for timeline/checklist/status_grid/bar_chart, objects or cell arrays for table rows, strings or { time?, level?, message } objects for log entries.",
                                     "items": {
                                         "oneOf": [
-                                            {
-                                                "type": "object",
-                                                "additionalProperties": true
-                                            },
-                                            {
-                                                "type": "string"
-                                            },
-                                            {
-                                                "type": "array",
-                                                "items": {}
-                                            }
+                                            { "type": "object", "additionalProperties": true },
+                                            { "type": "string" },
+                                            { "type": "array", "items": {} }
                                         ]
                                     }
                                 },
@@ -769,26 +713,13 @@ impl McpServer {
                                     "type": "object",
                                     "required": ["id", "label", "blocks"],
                                     "additionalProperties": true,
-                                    "description": "Tab definition for upsert_tab ({ id, label, badge?, blocks }).",
                                     "properties": {
-                                        "id": {
-                                            "type": "string",
-                                            "description": "Stable tab identifier."
-                                        },
-                                        "label": {
-                                            "type": "string",
-                                            "description": "Tab display label."
-                                        },
-                                        "badge": {
-                                            "type": "string",
-                                            "description": "Optional short tab badge."
-                                        },
+                                        "id": { "type": "string" },
+                                        "label": { "type": "string" },
+                                        "badge": { "type": "string" },
                                         "blocks": {
                                             "type": "array",
-                                            "description": "Rich blocks rendered inside this tab.",
-                                            "items": rich_block_object_schema(
-                                                "Rich Block rendered inside the tab."
-                                            )
+                                            "items": rich_block_object_schema()
                                         }
                                     }
                                 }
