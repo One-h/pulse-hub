@@ -9,6 +9,7 @@ import {
   isToolFailedStatus,
   isToolRunningStatus,
   type AcpDisplayBlock,
+  type AcpProcessEntry,
 } from '../canvas-runtime/acpSessionTimeline';
 import type { LocaleDictionary, ResolvedLocale } from '../i18n';
 import { stripInjectedAcpPromptContext } from '../theme/agentConfig';
@@ -92,87 +93,203 @@ export const AcpAssistantMessageBlock = React.memo<{ text: string }>(
   },
 );
 
-export const AcpThoughtGroupBlock = React.memo<{
-  block: Extract<AcpDisplayBlock, { kind: 'thought_group' }>;
-  expanded: boolean;
-  labels: AcpSessionLabels;
-  onToggleGroup: (blockId: string) => void;
-}>(function AcpThoughtGroupBlock({ block, expanded, labels, onToggleGroup }) {
-  return (
-    <div className="acp-collapse-card acp-thought-group">
-      <button
-        type="button"
-        className="acp-collapse-trigger"
-        aria-expanded={expanded}
-        onClick={() => onToggleGroup(block.id)}
-      >
-        <span className="acp-collapse-main">
-          <span>💭</span>
-          <span className="acp-collapse-label">
-            {labels.thoughtGroupPrefix(block.preview)}
-          </span>
-        </span>
-        <span className="acp-collapse-meta">
-          <span>{labels.thoughtLinesCount(block.lineCount)}</span>
-          <span>{expanded ? '▾' : '▸'}</span>
-        </span>
-      </button>
-      {expanded && <div className="acp-thought-body">{block.text}</div>}
-    </div>
-  );
-});
+const LONG_TOOL_DETAIL_CHARS = 240;
+const LONG_TOOL_DETAIL_LINES = 4;
 
-export const AcpToolGroupBlock = React.memo<{
-  block: Extract<AcpDisplayBlock, { kind: 'tool_group' }>;
+function isLongToolDetail(detail: string): boolean {
+  if (detail.length > LONG_TOOL_DETAIL_CHARS) return true;
+  let lineBreaks = 0;
+  for (let i = 0; i < detail.length; i += 1) {
+    if (detail.charCodeAt(i) === 10) {
+      lineBreaks += 1;
+      if (lineBreaks >= LONG_TOOL_DETAIL_LINES) return true;
+    }
+  }
+  return false;
+}
+
+function renderProcessEntry(
+  step: AcpProcessEntry,
+  labels: AcpSessionLabels,
+): React.ReactNode {
+  switch (step.kind) {
+    case 'thought':
+      return (
+        <div
+          key={step.id}
+          className="acp-process-entry is-thought"
+          data-process-entry-kind="thought"
+        >
+          <div className="acp-process-entry-head">
+            <span className="acp-process-entry-tag">
+              <span aria-hidden="true">💭</span>
+              <span>{labels.processEntryThoughtLabel}</span>
+            </span>
+            {step.lineCount > 1 && (
+              <span className="acp-process-entry-meta">
+                {labels.thoughtLinesCount(step.lineCount)}
+              </span>
+            )}
+          </div>
+          <div className="acp-process-thought-text">{step.text}</div>
+        </div>
+      );
+
+    case 'tool': {
+      const runningStep = isToolRunningStatus(step.status);
+      const failedStep = isToolFailedStatus(step.status);
+      const icon = runningStep ? '●' : failedStep ? '!' : '✓';
+      const iconClass = runningStep
+        ? 'is-running'
+        : failedStep
+          ? 'is-failed'
+          : 'is-done';
+      const detailText = step.detail?.trim() || null;
+      const locations = step.locations?.filter((loc) => loc.trim().length > 0) ?? [];
+      return (
+        <div
+          key={step.id}
+          className="acp-process-entry is-tool"
+          data-process-entry-kind="tool"
+        >
+          <div className="acp-tool-step-row">
+            <div className="acp-tool-step-left">
+              <span className={`acp-tool-step-icon ${iconClass}`}>{icon}</span>
+              <div className="acp-tool-step-title">
+                <div>{step.title}</div>
+                {locations.length > 0 && (
+                  <div className="acp-tool-step-locations">
+                    {locations.map((loc) => (
+                      <code key={loc} className="acp-tool-step-location">
+                        {loc}
+                      </code>
+                    ))}
+                  </div>
+                )}
+                {detailText &&
+                  (isLongToolDetail(detailText) ? (
+                    <details className="acp-tool-step-detail-disclosure">
+                      <summary>{labels.processEntryDetailToggle}</summary>
+                      <div className="acp-tool-step-detail">{detailText}</div>
+                    </details>
+                  ) : (
+                    <div className="acp-tool-step-detail">{detailText}</div>
+                  ))}
+              </div>
+            </div>
+            <span className="acp-tool-step-status">
+              {formatToolStepStatusLabel(step.status, labels)}
+            </span>
+          </div>
+        </div>
+      );
+    }
+
+    case 'assistant':
+      return (
+        <div
+          key={step.id}
+          className="acp-process-entry is-note"
+          data-process-entry-kind="assistant"
+        >
+          <div className="acp-process-entry-head">
+            <span className="acp-process-entry-tag">{labels.processEntryNoteLabel}</span>
+          </div>
+          <div className="acp-process-note-text">
+            <SafeMarkdownView content={step.text} variant="acp" />
+          </div>
+        </div>
+      );
+
+    case 'permission': {
+      const decisionLabel = step.resolution
+        ? labels.permissionDecisions[step.resolution]
+        : labels.permissionDecisions.allow_once;
+      const isRejected = step.resolution === 'reject';
+      return (
+        <div
+          key={step.id}
+          className="acp-process-entry is-permission"
+          data-process-entry-kind="permission"
+        >
+          <div className={`acp-process-perm-row ${isRejected ? 'is-rejected' : 'is-allowed'}`}>
+            <span className="acp-process-perm-badge">
+              {isRejected ? `✕ ${decisionLabel}` : `✓ ${decisionLabel}`}
+            </span>
+            <span className="acp-process-perm-title">{step.title}</span>
+          </div>
+        </div>
+      );
+    }
+  }
+}
+
+export const AcpProcessGroupBlock = React.memo<{
+  block: Extract<AcpDisplayBlock, { kind: 'process_group' }>;
   expanded: boolean;
   labels: AcpSessionLabels;
   onToggleGroup: (blockId: string) => void;
-}>(function AcpToolGroupBlock({ block, expanded, labels, onToggleGroup }) {
+}>(function AcpProcessGroupBlock({ block, expanded, labels, onToggleGroup }) {
   return (
-    <div className="acp-collapse-card acp-tool-group">
+    <div
+      className={`acp-collapse-card acp-process-group ${block.isRunning ? 'is-running' : ''} ${block.hasFailure ? 'has-failure' : ''} ${expanded ? 'is-expanded' : ''}`}
+      data-process-running={block.isRunning ? 'true' : 'false'}
+      data-thought-count={block.thoughtCount}
+      data-tool-count={block.toolCount}
+      data-failed-count={block.failedToolCount}
+    >
       <button
         type="button"
-        className="acp-collapse-trigger"
+        className="acp-collapse-trigger acp-process-trigger"
+        data-testid="acp-process-trigger"
         aria-expanded={expanded}
+        title={expanded ? labels.processCollapseTitle : labels.processExpandTitle}
         onClick={() => onToggleGroup(block.id)}
       >
         <span className="acp-collapse-main">
-          <span>{block.hasFailure ? '⚠' : block.isRunning ? '⏳' : '🔧'}</span>
-          <span className="acp-collapse-label">{block.summaryText}</span>
+          {block.isRunning ? (
+            <span className="acp-status-dot status-running acp-process-dot" aria-hidden="true" />
+          ) : block.hasFailure ? (
+            <span className="acp-process-icon is-warning" aria-hidden="true">
+              !
+            </span>
+          ) : (
+            <span className="acp-process-icon is-done" aria-hidden="true">
+              <svg
+                width="11"
+                height="11"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M3.5 8.5 6.5 11.5 12.5 4.5" />
+              </svg>
+            </span>
+          )}
+          <span className="acp-collapse-label acp-process-summary">{block.summaryText}</span>
+          {block.activePreview && (
+            <span className="acp-process-preview" title={block.activePreview}>
+              · {block.activePreview}
+            </span>
+          )}
         </span>
         <span className="acp-collapse-meta">
-          <span>{labels.toolStepsCount(block.steps.length)}</span>
-          <span>{expanded ? '▾' : '▸'}</span>
+          {block.failedToolCount > 0 && (
+            <span className="acp-process-fail-badge" data-testid="acp-process-fail-badge">
+              {labels.processFailedCount(block.failedToolCount)}
+            </span>
+          )}
+          <span className="acp-process-chevron" aria-hidden="true">
+            {expanded ? '▾' : '▸'}
+          </span>
         </span>
       </button>
       {expanded && (
-        <div className="acp-tool-step-list">
-          {block.steps.map((step) => {
-            const runningStep = isToolRunningStatus(step.status);
-            const failedStep = isToolFailedStatus(step.status);
-            const icon = runningStep ? '●' : failedStep ? '!' : '✓';
-            const iconClass = runningStep
-              ? 'is-running'
-              : failedStep
-                ? 'is-failed'
-                : 'is-done';
-            return (
-              <div key={step.id} className="acp-tool-step-row">
-                <div className="acp-tool-step-left">
-                  <span className={`acp-tool-step-icon ${iconClass}`}>{icon}</span>
-                  <div className="acp-tool-step-title">
-                    <div>{step.title}</div>
-                    {step.detail && (
-                      <div className="acp-tool-step-detail">{step.detail}</div>
-                    )}
-                  </div>
-                </div>
-                <span className="acp-tool-step-status">
-                  {formatToolStepStatusLabel(step.status, labels)}
-                </span>
-              </div>
-            );
-          })}
+        <div className="acp-process-body" data-testid="acp-process-body">
+          {block.entries.map((step) => renderProcessEntry(step, labels))}
         </div>
       )}
     </div>
@@ -291,18 +408,9 @@ function renderInnerBlock({
       );
     case 'assistant':
       return <AcpAssistantMessageBlock text={block.text} />;
-    case 'thought_group':
+    case 'process_group':
       return (
-        <AcpThoughtGroupBlock
-          block={block}
-          expanded={expanded}
-          labels={labels}
-          onToggleGroup={onToggleGroup}
-        />
-      );
-    case 'tool_group':
-      return (
-        <AcpToolGroupBlock
+        <AcpProcessGroupBlock
           block={block}
           expanded={expanded}
           labels={labels}

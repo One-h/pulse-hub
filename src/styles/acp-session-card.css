@@ -577,12 +577,21 @@
   -webkit-user-select: text;
 }
 
-/* Collapsible Reasoning & Tool Call Groups */
+/* Collapsible Per-Turn Execution Process Group */
 .acp-collapse-card {
   border-radius: var(--ph-radius-sm);
   border: 1px solid var(--ph-border);
   background: color-mix(in srgb, var(--ph-surface-elevated) 72%, var(--ph-canvas-bg));
   overflow: hidden;
+}
+
+.acp-process-group.is-running {
+  border-color: color-mix(in srgb, var(--ph-accent) 36%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-accent) 5%, var(--ph-surface-elevated));
+}
+
+.acp-process-group.has-failure:not(.is-running) {
+  border-color: color-mix(in srgb, var(--ph-warning) 34%, var(--ph-border));
 }
 
 .acp-collapse-trigger {
@@ -597,6 +606,7 @@
   color: var(--ph-text-secondary);
   font-family: var(--ph-font-sans);
   font-size: var(--ph-text-xs);
+  line-height: 1.35;
   text-align: left;
   cursor: pointer;
   transition: background-color 120ms ease, color 120ms ease;
@@ -607,12 +617,19 @@
   color: var(--ph-text-primary);
 }
 
+.acp-collapse-trigger:focus-visible {
+  outline: 2px solid var(--ph-accent);
+  outline-offset: -2px;
+}
+
 .acp-collapse-main {
   display: flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
   flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
 }
 
 .acp-collapse-label {
@@ -620,6 +637,55 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.acp-process-dot {
+  width: 7px;
+  height: 7px;
+}
+
+.acp-process-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  font-family: var(--ph-font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.acp-process-icon.is-done {
+  color: var(--ph-success);
+  background: color-mix(in srgb, var(--ph-success) 12%, transparent);
+}
+
+.acp-process-icon.is-warning {
+  color: var(--ph-warning);
+  background: color-mix(in srgb, var(--ph-warning) 16%, transparent);
+}
+
+.acp-process-summary {
+  flex: 0 1 auto;
+  font-weight: 500;
+  color: var(--ph-text-secondary);
+}
+
+.acp-process-group.is-running .acp-process-summary {
+  color: var(--ph-text-primary);
+}
+
+.acp-process-preview {
+  flex: 1 1 32px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ph-text-muted);
+  font-size: 11px;
 }
 
 .acp-collapse-meta {
@@ -632,22 +698,129 @@
   color: var(--ph-text-muted);
 }
 
-.acp-thought-body {
-  padding: 6px 9px 8px;
+.acp-process-fail-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: 999px;
+  font-family: var(--ph-font-sans);
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--ph-danger);
+  background: color-mix(in srgb, var(--ph-danger) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ph-danger) 28%, transparent);
+  white-space: nowrap;
+}
+
+.acp-process-chevron {
+  font-size: 10px;
+  color: var(--ph-text-muted);
+  line-height: 1;
+}
+
+.acp-process-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 7px 9px 8px;
   border-top: 1px solid var(--ph-border);
+  background: color-mix(in srgb, var(--ph-surface) 64%, var(--ph-surface-elevated));
+}
+
+.acp-process-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.acp-process-entry + .acp-process-entry {
+  padding-top: 5px;
+  border-top: 1px dashed color-mix(in srgb, var(--ph-border) 72%, transparent);
+}
+
+.acp-process-entry-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 10.5px;
+  color: var(--ph-text-muted);
+}
+
+.acp-process-entry-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+  color: var(--ph-text-secondary);
+}
+
+.acp-process-entry-meta {
+  font-family: var(--ph-font-mono);
+  font-size: 10px;
+  color: var(--ph-text-muted);
+}
+
+.acp-process-thought-text {
+  padding: 4px 7px;
+  border-left: 2px solid color-mix(in srgb, var(--ph-border-strong) 80%, transparent);
+  border-radius: 0 var(--ph-radius-sm) var(--ph-radius-sm) 0;
+  background: color-mix(in srgb, var(--ph-surface-elevated) 55%, transparent);
   font-size: var(--ph-text-xs);
   line-height: 1.5;
   color: var(--ph-text-secondary);
   white-space: pre-wrap;
   word-break: break-word;
+  user-select: text;
+  -webkit-user-select: text;
 }
 
-.acp-tool-step-list {
+.acp-process-note-text {
+  padding: 4px 7px;
+  border-left: 2px solid color-mix(in srgb, var(--ph-accent) 42%, var(--ph-border));
+  border-radius: 0 var(--ph-radius-sm) var(--ph-radius-sm) 0;
+  background: color-mix(in srgb, var(--ph-surface-elevated) 68%, transparent);
+  font-size: var(--ph-text-xs);
+  line-height: 1.48;
+  color: var(--ph-text-secondary);
+  overflow-wrap: break-word;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.acp-process-perm-row {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 6px 8px 8px;
-  border-top: 1px solid var(--ph-border);
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.acp-process-perm-badge {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--ph-success);
+  background: color-mix(in srgb, var(--ph-success) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ph-success) 26%, transparent);
+}
+
+.acp-process-perm-row.is-rejected .acp-process-perm-badge {
+  color: var(--ph-danger);
+  background: color-mix(in srgb, var(--ph-danger) 12%, transparent);
+  border-color: color-mix(in srgb, var(--ph-danger) 28%, transparent);
+}
+
+.acp-process-perm-title {
+  min-width: 0;
+  color: var(--ph-text-secondary);
+  word-break: break-word;
 }
 
 .acp-tool-step-row {
@@ -689,7 +862,45 @@
 
 .acp-tool-step-title {
   min-width: 0;
+  flex: 1;
   word-break: break-word;
+}
+
+.acp-tool-step-locations {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 3px;
+}
+
+.acp-tool-step-location {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid var(--ph-border);
+  background: color-mix(in srgb, var(--ph-canvas-bg) 72%, var(--ph-surface));
+  font-family: var(--ph-font-mono);
+  font-size: 10px;
+  color: var(--ph-text-secondary);
+}
+
+.acp-tool-step-detail-disclosure {
+  margin-top: 3px;
+}
+
+.acp-tool-step-detail-disclosure > summary {
+  font-size: 10px;
+  color: var(--ph-text-muted);
+  cursor: pointer;
+  user-select: none;
+}
+
+.acp-tool-step-detail-disclosure > summary:hover {
+  color: var(--ph-text-primary);
 }
 
 .acp-tool-step-detail {
@@ -699,6 +910,8 @@
   color: var(--ph-text-muted);
   white-space: pre-wrap;
   word-break: break-word;
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 .acp-tool-step-status {

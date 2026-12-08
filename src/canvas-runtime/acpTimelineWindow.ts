@@ -54,7 +54,7 @@ export function expandTimelineWindow(
 }
 
 /**
- * Reuses previous `thought_group` and `tool_group` block object references when their contents
+ * Reuses previous `process_group` block object references when their contents
  * did not change across streaming updates, preserving `React.memo` shallow equality.
  */
 export function stabilizeDisplayBlocks(
@@ -77,27 +77,33 @@ export function stabilizeDisplayBlocks(
       return prev;
     }
 
-    if (prev.kind === 'thought_group' && block.kind === 'thought_group') {
-      if (
-        prev.text === block.text &&
-        prev.preview === block.preview &&
-        prev.lineCount === block.lineCount &&
-        prev.ts === block.ts
-      ) {
-        anyReused = true;
-        return prev;
-      }
-      return block;
-    }
-
-    if (prev.kind === 'tool_group' && block.kind === 'tool_group') {
+    if (prev.kind === 'process_group' && block.kind === 'process_group') {
       if (
         prev.summaryText === block.summaryText &&
+        prev.activePreview === block.activePreview &&
         prev.isRunning === block.isRunning &&
         prev.hasFailure === block.hasFailure &&
+        prev.thoughtCount === block.thoughtCount &&
+        prev.toolCount === block.toolCount &&
+        prev.noteCount === block.noteCount &&
+        prev.resolvedPermissionCount === block.resolvedPermissionCount &&
+        prev.failedToolCount === block.failedToolCount &&
         prev.ts === block.ts &&
-        prev.steps.length === block.steps.length &&
-        prev.steps.every((step, idx) => step === block.steps[idx])
+        prev.entries.length === block.entries.length &&
+        prev.entries.every((entry, idx) => {
+          const nextEntry = block.entries[idx];
+          if (entry === nextEntry) return true;
+          if (entry.kind === 'thought' && nextEntry.kind === 'thought') {
+            return (
+              entry.id === nextEntry.id &&
+              entry.text === nextEntry.text &&
+              entry.preview === nextEntry.preview &&
+              entry.lineCount === nextEntry.lineCount &&
+              entry.ts === nextEntry.ts
+            );
+          }
+          return false;
+        })
       ) {
         anyReused = true;
         return prev;
@@ -309,8 +315,7 @@ export function computePrependScrollTop(
  */
 export function estimateTimelineBlockHeight(block: AcpDisplayBlock): number {
   switch (block.kind) {
-    case 'thought_group':
-    case 'tool_group':
+    case 'process_group':
       return 34;
     case 'permission':
       return block.resolution ? 56 : 104;

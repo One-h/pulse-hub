@@ -197,19 +197,19 @@ describe('L1: ACP Multi-Session Timeline, Collapsing, Queueing & Layout', () => 
     const blocksBefore = groupTimelineItems(state.items, 'zh-CN');
     expect(blocksBefore.map((b) => b.kind)).toEqual([
       'user',
-      'thought_group',
-      'tool_group',
+      'process_group',
       'permission',
     ]);
-    const toolGroup = blocksBefore[2];
-    if (toolGroup.kind !== 'tool_group') throw new Error('expected tool_group');
-    expect(toolGroup.steps).toHaveLength(2);
-    expect(toolGroup.summaryText).toContain('已执行 2 步');
+    const processGroup = blocksBefore[1];
+    if (processGroup.kind !== 'process_group') throw new Error('expected process_group');
+    expect(processGroup.thoughtCount).toBe(1);
+    expect(processGroup.toolCount).toBe(2);
+    expect(processGroup.summaryText).toContain('工具 2 步');
 
     const blocksEn = groupTimelineItems(state.items, 'en-US');
-    const toolGroupEn = blocksEn[2];
-    if (toolGroupEn.kind !== 'tool_group') throw new Error('expected tool_group');
-    expect(toolGroupEn.summaryText).toContain('2 steps');
+    const processGroupEn = blocksEn[1];
+    if (processGroupEn.kind !== 'process_group') throw new Error('expected process_group');
+    expect(processGroupEn.summaryText).toContain('2 tools');
 
     state = reduceAcpEvent(state, {
       sessionId: 's1',
