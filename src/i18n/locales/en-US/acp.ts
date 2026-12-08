@@ -310,6 +310,22 @@ export const enUSAcp: AcpLocaleMessages = {
     artifactRemovedTitle: (title) => `"${title}" has been removed from the canvas`,
     artifactRemovedToast: (title) => `"${title}" has been removed from the canvas.`,
     artifactFallbackTitle: 'Delivered card',
+    artifactsCollapseLabel: (count) =>
+      count === 1 ? '1 card · Collapse' : `${count} cards · Collapse`,
+    artifactsPartialCollapseLabel: (visibleCount, totalCount) =>
+      `${visibleCount}/${totalCount} cards · Collapse`,
+    artifactsExpandLabel: (count) =>
+      count === 1 ? '1 collapsed · Expand' : `${count} collapsed · Expand`,
+    artifactsCollapseTitle: (count) =>
+      count === 1
+        ? 'Collapse the 1 linked card for this session'
+        : `Collapse all ${count} linked cards for this session`,
+    artifactsPartialCollapseTitle: (visibleCount, totalCount) =>
+      `Showing ${visibleCount} of ${totalCount} linked cards · Click to collapse all`,
+    artifactsExpandTitle: (count) =>
+      count === 1
+        ? 'Expand the 1 linked card for this session'
+        : `Expand all ${count} linked cards for this session`,
   },
   aiActions: {
     agentDefaultCwdDevTitle: 'Global Default Working Directory (Default CWD)',

@@ -278,6 +278,14 @@ export const zhCNAcp: AcpLocaleMessages = {
     artifactRemovedTitle: (title) => `卡片「${title}」已从画布移除`,
     artifactRemovedToast: (title) => `「${title}」已从画布移除，无法定位。`,
     artifactFallbackTitle: '交付卡片',
+    artifactsCollapseLabel: (count) => `${count} 产物 · 收起`,
+    artifactsPartialCollapseLabel: (visibleCount, totalCount) =>
+      `${visibleCount}/${totalCount} 产物 · 收起`,
+    artifactsExpandLabel: (count) => `${count} 产物已收起 · 展开`,
+    artifactsCollapseTitle: (count) => `一键收起该会话的 ${count} 张产物卡片`,
+    artifactsPartialCollapseTitle: (visibleCount, totalCount) =>
+      `当前显示 ${visibleCount}/${totalCount} 张产物卡片，点击一键全部收起`,
+    artifactsExpandTitle: (count) => `一键展开该会话的 ${count} 张产物卡片`,
   },
   aiActions: {
     agentDefaultCwdDevTitle: '全局默认工作目录（Default CWD）',

@@ -231,6 +231,12 @@ export interface AcpLocaleMessages {
     artifactRemovedTitle: (title: string) => string;
     artifactRemovedToast: (title: string) => string;
     artifactFallbackTitle: string;
+    artifactsCollapseLabel: (count: number) => string;
+    artifactsPartialCollapseLabel: (visibleCount: number, totalCount: number) => string;
+    artifactsExpandLabel: (count: number) => string;
+    artifactsCollapseTitle: (count: number) => string;
+    artifactsPartialCollapseTitle: (visibleCount: number, totalCount: number) => string;
+    artifactsExpandTitle: (count: number) => string;
   };
   aiActions: {
     agentDefaultCwdDevTitle: string;

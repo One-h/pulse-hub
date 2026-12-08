@@ -17,10 +17,12 @@ export interface CommandPaletteLocaleMessages {
     onCurrentCanvasLabel: string;
     addToCurrentCanvasHint: string;
     archivedBadge: string;
+    collapsedBadge: string;
     activeBadge: string;
     untitledSession: string;
     openFocusAction: string;
     restoreArtifactHint: string;
+    expandArtifactHint: string;
     canvasStats: (cardCount: number, sessionCount: number) => string;
     unreadCountBadge: (count: number) => string;
     pendingCountBadge: (count: number) => string;

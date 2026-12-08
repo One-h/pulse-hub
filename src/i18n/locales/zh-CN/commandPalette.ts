@@ -23,10 +23,12 @@ export const zhCNCommandPalette: CommandPaletteLocaleMessages = {
     onCurrentCanvasLabel: '当前画布',
     addToCurrentCanvasHint: '添加到当前画布',
     archivedBadge: '已归档',
+    collapsedBadge: '已收起',
     activeBadge: '当前使用',
     untitledSession: '未命名对话',
     openFocusAction: '专注',
     restoreArtifactHint: '回车恢复到画布',
+    expandArtifactHint: '回车展开并定位',
     canvasStats: (cardCount, sessionCount) =>
       sessionCount > 0 ? `${cardCount} 张卡片 · ${sessionCount} 个对话` : `${cardCount} 张卡片`,
     unreadCountBadge: (count) => `${count} 未读`,

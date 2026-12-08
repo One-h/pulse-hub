@@ -6,7 +6,11 @@ import {
   type ResolveTimelineArtifactFn,
   type TimelineArtifactRef,
 } from '../canvas-runtime/acpTimelineArtifactLink';
-import { isArchivedArtifact } from '../canvas-runtime/artifactDeliverables';
+import {
+  buildSessionArtifactsVisibilityPatch,
+  deriveSessionArtifactsCollapseMap,
+  isArchivedArtifact,
+} from '../canvas-runtime/artifactDeliverables';
 import type { GraphForkRequestPayload } from '../canvas-runtime/artifactGraph';
 import {
   acpRecordToCanvasLayoutItem,
@@ -523,6 +527,10 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
     [],
   );
 
+  const bundlesRef = useRef(bundles);
+  bundlesRef.current = bundles;
+  const activeCanvasIdRef = useRef(activeCanvasId);
+  activeCanvasIdRef.current = activeCanvasId;
   const rawVisibleBundlesRef = useRef(rawVisibleBundles);
   rawVisibleBundlesRef.current = rawVisibleBundles;
   const rawVisibleAcpSessionsRef = useRef(rawVisibleAcpSessions);
@@ -601,6 +609,33 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
       onAcpLayoutChange?.(nextLayout, { persist: true });
     },
     [computeMaxPinnedZIndex, onAcpLayoutChange, resolveCardOuterSize],
+  );
+
+  const artifactCollapseBySessionId = useMemo(
+    () => deriveSessionArtifactsCollapseMap(bundles, visibleAcpSessions, activeCanvasId),
+    [activeCanvasId, bundles, visibleAcpSessions],
+  );
+
+  const handleToggleSessionArtifactsCollapse = useCallback(
+    (sessionId: string) => {
+      const patch = buildSessionArtifactsVisibilityPatch(
+        bundlesRef.current,
+        sessionId,
+        activeCanvasIdRef.current,
+      );
+      if (patch.items.length === 0) return;
+      if (!patch.targetVisible) {
+        gestures.deselectIds(patch.affectedWidgetIds);
+      }
+      if (onBatchLayoutChange) {
+        onBatchLayoutChange(patch.items, { persist: true });
+      } else {
+        for (const item of patch.items) {
+          onLayoutChange(item, { persist: true });
+        }
+      }
+    },
+    [gestures.deselectIds, onBatchLayoutChange, onLayoutChange],
   );
 
   const handleAcpResizeStart = useCallback(
@@ -744,6 +779,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
 
   const renderAcpCard = (session: AcpSessionCardRecord) => {
     const sid = session.sessionId;
+    const artifactCollapse = artifactCollapseBySessionId.get(sid);
     return (
       <AcpSessionCard
         key={`${activeCanvasId}:acp:${sid}`}
@@ -762,6 +798,8 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
         isLineageSpawning={spawningChildSessionIds.has(sid)}
         parentInfo={parentInfoBySessionId.get(sid) ?? null}
         childCount={childCountByParentId.get(sid) ?? 0}
+        linkedArtifactsTotal={artifactCollapse?.totalCount ?? 0}
+        linkedArtifactsVisible={artifactCollapse?.visibleCount ?? 0}
         arrivingColor={pulseTopologyEnabled ? arrivingWidgets.get(sid) : undefined}
         dragPreview={gestures.dragPreview?.ids.has(sid) ? gestures.dragPreview : null}
         resizingPreview={gestures.resizingPreview?.id === sid ? gestures.resizingPreview : null}
@@ -769,6 +807,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
         onHoverCard={handleHoverWidget}
         onFocusParentSession={onFocusParentAcpSession}
         onFocusFamily={onFocusAcpFamily}
+        onToggleArtifactsCollapse={handleToggleSessionArtifactsCollapse}
         onShiftSelectPointerDown={gestures.handleCardShiftSelectPointerDown}
         onDragStart={gestures.handleCardDragStart}
         onResizeStart={handleAcpResizeStart}

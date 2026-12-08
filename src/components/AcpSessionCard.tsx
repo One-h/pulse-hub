@@ -58,12 +58,15 @@ export interface AcpSessionCardProps {
   isLineageSpawning?: boolean;
   parentInfo?: ParentCardResolution | null;
   childCount?: number;
+  linkedArtifactsTotal?: number;
+  linkedArtifactsVisible?: number;
   arrivingColor?: string;
   dragPreview: DragPreviewState | null;
   resizingPreview: ResizingPreviewState | null;
   onHoverCard?: (sessionId: string | null, leftSessionId?: string) => void;
   onFocusParentSession?: (parentInfo: ParentCardResolution) => void;
   onFocusFamily?: (sessionId: string) => void;
+  onToggleArtifactsCollapse?: (sessionId: string) => void;
   onShiftSelectPointerDown: (id: string, e: React.PointerEvent<HTMLDivElement>) => void;
   onDragStart: (id: string, e: React.PointerEvent<HTMLDivElement>) => void;
   onResizeStart: (
@@ -131,12 +134,15 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = React.memo(function
   isLineageSpawning = false,
   parentInfo = null,
   childCount = 0,
+  linkedArtifactsTotal = 0,
+  linkedArtifactsVisible = 0,
   arrivingColor,
   dragPreview,
   resizingPreview,
   onHoverCard,
   onFocusParentSession,
   onFocusFamily,
+  onToggleArtifactsCollapse,
   onShiftSelectPointerDown,
   onDragStart,
   onResizeStart,
@@ -213,7 +219,23 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = React.memo(function
     h: displayH,
   });
   const parentBadge = parentInfo ? formatParentLineageBadgeCopy(parentInfo, resolvedLocale) : null;
-  const hasLineageBar = Boolean(parentBadge) || childCount > 0;
+  const hasLinkedArtifacts = linkedArtifactsTotal > 0;
+  const allArtifactsCollapsed = hasLinkedArtifacts && linkedArtifactsVisible === 0;
+  const partiallyVisibleArtifacts =
+    hasLinkedArtifacts &&
+    linkedArtifactsVisible > 0 &&
+    linkedArtifactsVisible < linkedArtifactsTotal;
+  const artifactsToggleLabel = allArtifactsCollapsed
+    ? s.artifactsExpandLabel(linkedArtifactsTotal)
+    : partiallyVisibleArtifacts
+      ? s.artifactsPartialCollapseLabel(linkedArtifactsVisible, linkedArtifactsTotal)
+      : s.artifactsCollapseLabel(linkedArtifactsTotal);
+  const artifactsToggleTitle = allArtifactsCollapsed
+    ? s.artifactsExpandTitle(linkedArtifactsTotal)
+    : partiallyVisibleArtifacts
+      ? s.artifactsPartialCollapseTitle(linkedArtifactsVisible, linkedArtifactsTotal)
+      : s.artifactsCollapseTitle(linkedArtifactsTotal);
+  const hasLineageBar = Boolean(parentBadge) || childCount > 0 || hasLinkedArtifacts;
 
   const handleCardRef = useCallback(
     (el: HTMLDivElement | null) => {
@@ -383,21 +405,75 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = React.memo(function
                   {parentBadge.label}
                 </span>
               ))}
-            {childCount > 0 && (
-              <button
-                type="button"
-                className="acp-lineage-children-badge"
-                data-testid="acp-lineage-children-count"
-                data-child-count={childCount}
-                title={s.childSessionsTitle(childCount)}
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onFocusFamily?.(session.sessionId);
-                }}
-              >
-                {s.childSessionsCount(childCount)}
-              </button>
+            {(childCount > 0 || hasLinkedArtifacts) && (
+              <div className="acp-lineage-actions">
+                {childCount > 0 && (
+                  <button
+                    type="button"
+                    className="acp-lineage-children-badge"
+                    data-testid="acp-lineage-children-count"
+                    data-child-count={childCount}
+                    title={s.childSessionsTitle(childCount)}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onFocusFamily?.(session.sessionId);
+                    }}
+                  >
+                    {s.childSessionsCount(childCount)}
+                  </button>
+                )}
+                {hasLinkedArtifacts && (
+                  <button
+                    type="button"
+                    className={[
+                      'acp-lineage-artifacts-toggle',
+                      allArtifactsCollapsed ? 'acp-lineage-artifacts-toggle--collapsed' : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' ')}
+                    data-testid="acp-artifacts-toggle-btn"
+                    data-session-id={session.sessionId}
+                    data-artifacts-collapsed={allArtifactsCollapsed ? 'true' : 'false'}
+                    data-artifacts-total={linkedArtifactsTotal}
+                    data-artifacts-visible={linkedArtifactsVisible}
+                    aria-expanded={!allArtifactsCollapsed}
+                    title={artifactsToggleTitle}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onDoubleClick={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onToggleArtifactsCollapse?.(session.sessionId);
+                    }}
+                  >
+                    <svg
+                      className="acp-lineage-artifacts-icon"
+                      viewBox="0 0 14 14"
+                      fill="none"
+                      aria-hidden="true"
+                    >
+                      {allArtifactsCollapsed ? (
+                        <path
+                          d="M4.5 3.25L8.75 7L4.5 10.75M9.5 3.25V10.75"
+                          stroke="currentColor"
+                          strokeWidth="1.4"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      ) : (
+                        <path
+                          d="M9.5 3.25L5.25 7L9.5 10.75M4.5 3.25V10.75"
+                          stroke="currentColor"
+                          strokeWidth="1.4"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      )}
+                    </svg>
+                    <span>{artifactsToggleLabel}</span>
+                  </button>
+                )}
+              </div>
             )}
           </div>
         )}
