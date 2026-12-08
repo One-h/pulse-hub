@@ -748,3 +748,74 @@ pub fn open_external_url(raw: &str) -> Result<(), String> {
         Err("Opening external URLs is not supported on this platform".to_string())
     }
 }
+
+/// Reveal an exported local file in the OS file manager without invoking a command shell.
+pub fn reveal_file_in_file_manager(path: &std::path::Path) -> Result<(), String> {
+    if !path.is_file() {
+        return Err("Exported media file does not exist".to_string());
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        use std::process::{Command, Stdio};
+        let status = Command::new("open")
+            .arg("-R")
+            .arg("--")
+            .arg(path)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .map_err(|e| format!("Failed to reveal file in Finder: {e}"))?;
+        if !status.success() {
+            return Err(format!("Finder reveal exited with status {status}"));
+        }
+        Ok(())
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        use std::process::{Command, Stdio};
+        let mut cmd = Command::new("explorer");
+        cmd.arg(format!("/select,{}", path.display()))
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        let mut child = cmd
+            .spawn()
+            .map_err(|e| format!("Failed to reveal file in Explorer: {e}"))?;
+        let _ = std::thread::Builder::new()
+            .name("pulse-hub-explorer-reap".into())
+            .spawn(move || {
+                let _ = child.wait();
+            });
+        Ok(())
+    }
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        use std::process::{Command, Stdio};
+        let parent = path
+            .parent()
+            .ok_or_else(|| "Exported media file has no parent directory".to_string())?;
+        let mut child = Command::new("xdg-open")
+            .arg(parent)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|e| format!("Failed to open export folder via xdg-open: {e}"))?;
+        let _ = std::thread::Builder::new()
+            .name("pulse-hub-xdg-open-export-reap".into())
+            .spawn(move || {
+                let _ = child.wait();
+            });
+        Ok(())
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows", unix)))]
+    {
+        let _ = path;
+        Err("Revealing exported files is not supported on this platform".to_string())
+    }
+}

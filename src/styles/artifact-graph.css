@@ -1184,3 +1184,153 @@
   justify-content: flex-end;
   gap: 8px;
 }
+
+/* HD Replay Video Export Controls & Inline Status Banner */
+.artifact-graph-export-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.artifact-graph-export-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.artifact-graph-export-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px 2px 8px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--ph-accent) 44%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-accent) 11%, var(--ph-surface));
+  flex-shrink: 0;
+}
+
+.artifact-graph-export-progress-text {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--ph-accent);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.artifact-graph-export-cancel-btn {
+  appearance: none;
+  border: 1px solid color-mix(in srgb, var(--ph-danger) 42%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-danger) 12%, var(--ph-surface));
+  color: var(--ph-danger);
+  border-radius: 5px;
+  padding: 1px 6px;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease;
+}
+
+.artifact-graph-export-cancel-btn:hover {
+  border-color: var(--ph-danger);
+  background: color-mix(in srgb, var(--ph-danger) 20%, var(--ph-surface));
+}
+
+.artifact-graph-export-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-top: 1px solid var(--ph-border);
+  font-size: 11px;
+  line-height: 1.35;
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.artifact-graph-export-banner--done {
+  background: color-mix(in srgb, var(--ph-success) 10%, var(--ph-surface-elevated));
+  color: var(--ph-text-primary);
+}
+
+.artifact-graph-export-banner--error {
+  background: color-mix(in srgb, var(--ph-danger) 10%, var(--ph-surface-elevated));
+  color: var(--ph-text-primary);
+}
+
+.artifact-graph-export-banner-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.artifact-graph-export-banner--done .artifact-graph-export-banner-icon {
+  color: var(--ph-success);
+  background: color-mix(in srgb, var(--ph-success) 18%, transparent);
+}
+
+.artifact-graph-export-banner--error .artifact-graph-export-banner-icon {
+  color: var(--ph-danger);
+  background: color-mix(in srgb, var(--ph-danger) 18%, transparent);
+}
+
+.artifact-graph-export-banner-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ph-text-secondary);
+}
+
+.artifact-graph-export-banner--done .artifact-graph-export-banner-text {
+  color: var(--ph-text-primary);
+  font-weight: 500;
+}
+
+.artifact-graph-export-reveal-btn {
+  appearance: none;
+  border: 1px solid color-mix(in srgb, var(--ph-success) 48%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-success) 14%, var(--ph-surface));
+  color: var(--ph-success);
+  border-radius: 6px;
+  padding: 2px 8px;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease;
+}
+
+.artifact-graph-export-reveal-btn:hover {
+  border-color: var(--ph-success);
+  background: color-mix(in srgb, var(--ph-success) 24%, var(--ph-surface));
+}
+
+.artifact-graph-export-dismiss-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--ph-text-muted);
+  font-size: 14px;
+  line-height: 1;
+  padding: 0 4px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.artifact-graph-export-dismiss-btn:hover {
+  color: var(--ph-text-primary);
+}

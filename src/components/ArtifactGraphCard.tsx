@@ -20,8 +20,10 @@ import {
   type GraphLayoutDirectionPreference,
   type GraphViewportTransform,
 } from '../canvas-runtime/artifactGraph';
+import type { GraphVideoSpeed } from '../canvas-runtime/graphVideoExport';
 import type { GraphNodeStatus } from '../generated/protocol';
 import { useGraphStageGestures } from '../hooks/useGraphStageGestures';
+import { useGraphVideoExport } from '../hooks/useGraphVideoExport';
 import { useI18n } from '../i18n';
 import '../styles/artifact-graph.css';
 
@@ -46,10 +48,17 @@ const STATUS_ICONS: Record<GraphNodeStatus, string> = {
   decided: '★',
 };
 
-const PLAYBACK_INTERVAL_MS: Record<1 | 2, number> = {
+const PLAYBACK_INTERVAL_MS: Record<GraphVideoSpeed, number> = {
   1: 900,
+  1.5: 600,
   2: 450,
 };
+
+function nextPlaybackSpeed(current: GraphVideoSpeed): GraphVideoSpeed {
+  if (current === 1) return 1.5;
+  if (current === 1.5) return 2;
+  return 1;
+}
 
 const ZOOM_STEP_FACTOR = 1.22;
 
@@ -124,7 +133,7 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
   // `replaySeq === null` means pinned to the live latest step of the active branch.
   const [replaySeq, setReplaySeq] = useState<number | null>(null);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
-  const [playbackSpeed, setPlaybackSpeed] = useState<1 | 2>(1);
+  const [playbackSpeed, setPlaybackSpeed] = useState<GraphVideoSpeed>(1);
   const [hideRejected, setHideRejected] = useState<boolean>(false);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
@@ -541,6 +550,32 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
   const markerId = `graph-arrow-${widgetId.replace(/[^a-zA-Z0-9_-]/g, '_')}-${mode}`;
   const rejectedCount = layout?.rejectedTotalCount ?? 0;
   const visibleNodeCount = layout?.nodes.length ?? 0;
+  const canExportVideo = totalSteps >= 1;
+
+  const branchDisplayLabel =
+    effectiveBranchId === DEFAULT_GRAPH_BRANCH_ID
+      ? `${g.branchMainLabel} (main)`
+      : activeBranchMeta?.title
+        ? `${activeBranchMeta.title} (${effectiveBranchId})`
+        : effectiveBranchId;
+
+  const {
+    exportState,
+    startExport: handleStartVideoExport,
+    cancelExport: handleCancelVideoExport,
+    revealSavedFile: handleRevealExportedVideo,
+    dismissFeedback: handleDismissExportFeedback,
+  } = useGraphVideoExport({
+    snapshot,
+    branchId: effectiveBranchId,
+    branchLabel: branchDisplayLabel,
+    title,
+    speed: playbackSpeed,
+    hideRejected,
+    direction: effectiveDirection,
+    onBeforeStart: () => setIsPlaying(false),
+  });
+  const isExportingVideo = exportState.phase === 'exporting';
 
   const isSingleMainBranch =
     branches.length <= 1 && effectiveBranchId === DEFAULT_GRAPH_BRANCH_ID;
@@ -572,6 +607,10 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
       data-graph-pan-y={Math.round(viewport.y)}
       data-graph-minimal-chrome={!showFullToolbar ? 'true' : 'false'}
       data-graph-replay-expanded={isReplayExpanded ? 'true' : 'false'}
+      data-graph-export-state={exportState.phase}
+      data-graph-export-progress={
+        isExportingVideo ? `${exportState.currentFrame}/${exportState.totalFrames}` : undefined
+      }
       onPointerDown={(e) => e.stopPropagation()}
     >
       {/* Conditional Top Toolbar: hidden in minimal single-branch card mode */}
@@ -658,6 +697,40 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
                 {effectiveDirection === 'LR' ? '⇄' : '⇅'} {currentDirectionLabel}
               </button>
             )}
+
+            {mode === 'focus' &&
+              (isExportingVideo ? (
+                <div
+                  className="artifact-graph-export-inline"
+                  data-testid="graph-toolbar-export-progress"
+                >
+                  <span className="artifact-graph-export-progress-text">
+                    {g.videoExport.exportingProgress(
+                      exportState.currentFrame,
+                      exportState.totalFrames,
+                    )}
+                  </span>
+                  <button
+                    type="button"
+                    className="artifact-graph-export-cancel-btn"
+                    data-testid="graph-toolbar-export-cancel-btn"
+                    onClick={handleCancelVideoExport}
+                  >
+                    {g.videoExport.cancelBtn}
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="artifact-graph-tool-btn artifact-graph-export-btn"
+                  data-testid="graph-toolbar-export-video-btn"
+                  title={g.videoExport.exportBtnTitle}
+                  disabled={!canExportVideo}
+                  onClick={() => void handleStartVideoExport()}
+                >
+                  <span aria-hidden="true">◉</span> {g.videoExport.exportBtn}
+                </button>
+              ))}
 
             {mode === 'card' && onOpenFocus && (
               <button
@@ -1144,6 +1217,60 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
         )}
       </div>
 
+      {/* Inline Video Export Completion / Error Feedback Banner */}
+      {(exportState.phase === 'done' || exportState.phase === 'error') && (
+        <div
+          className={`artifact-graph-export-banner artifact-graph-export-banner--${exportState.phase}`}
+          data-testid="graph-export-feedback"
+          data-export-status={exportState.phase}
+          role="status"
+          aria-live="polite"
+        >
+          {exportState.phase === 'done' ? (
+            <>
+              <span className="artifact-graph-export-banner-icon" aria-hidden="true">
+                ✓
+              </span>
+              <span
+                className="artifact-graph-export-banner-text"
+                title={exportState.savedPath ?? exportState.filename ?? undefined}
+              >
+                {g.videoExport.doneMessage(exportState.filename ?? '')}
+              </span>
+              {exportState.savedPath && (
+                <button
+                  type="button"
+                  className="artifact-graph-export-reveal-btn"
+                  data-testid="graph-export-reveal-btn"
+                  onClick={() => void handleRevealExportedVideo()}
+                >
+                  {g.videoExport.revealFolderBtn}
+                </button>
+              )}
+            </>
+          ) : (
+            <>
+              <span className="artifact-graph-export-banner-icon" aria-hidden="true">
+                !
+              </span>
+              <span className="artifact-graph-export-banner-text">
+                <strong>{exportState.errorSummary}</strong>
+                {exportState.errorSuggestion ? ` · ${exportState.errorSuggestion}` : ''}
+              </span>
+            </>
+          )}
+          <button
+            type="button"
+            className="artifact-graph-export-dismiss-btn"
+            data-testid="graph-export-dismiss-btn"
+            aria-label={g.videoExport.dismissAria}
+            onClick={handleDismissExportFeedback}
+          >
+            ×
+          </button>
+        </div>
+      )}
+
       {/* Bottom Time-Travel Replay Bar: ultra-slim collapsed bar in card mode, expandable on click */}
       {!isReplayExpanded ? (
         <div
@@ -1166,29 +1293,50 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
             {currentStep}/{totalSteps}
           </span>
 
-          {isHistorical && (
-            <button
-              type="button"
-              className="artifact-graph-historical-btn artifact-graph-historical-btn--compact"
-              data-testid="graph-replay-historical-btn"
-              onClick={() => {
-                setIsPlaying(false);
-                setReplaySeq(null);
-              }}
-            >
-              {g.jumpToLatestBtn}
-            </button>
-          )}
+          {isExportingVideo ? (
+            <div className="artifact-graph-export-inline" data-testid="graph-export-progress">
+              <span className="artifact-graph-export-progress-text">
+                {g.videoExport.exportingProgress(
+                  exportState.currentFrame,
+                  exportState.totalFrames,
+                )}
+              </span>
+              <button
+                type="button"
+                className="artifact-graph-export-cancel-btn"
+                data-testid="graph-export-cancel-btn"
+                onClick={handleCancelVideoExport}
+              >
+                {g.videoExport.cancelBtn}
+              </button>
+            </div>
+          ) : (
+            <>
+              {isHistorical && (
+                <button
+                  type="button"
+                  className="artifact-graph-historical-btn artifact-graph-historical-btn--compact"
+                  data-testid="graph-replay-historical-btn"
+                  onClick={() => {
+                    setIsPlaying(false);
+                    setReplaySeq(null);
+                  }}
+                >
+                  {g.jumpToLatestBtn}
+                </button>
+              )}
 
-          <button
-            type="button"
-            className="artifact-graph-replay-toggle-btn"
-            data-testid="graph-replay-toggle-btn"
-            data-expanded="false"
-            onClick={() => setReplayExpanded(true)}
-          >
-            ▶ {g.replayExpandBtn}
-          </button>
+              <button
+                type="button"
+                className="artifact-graph-replay-toggle-btn"
+                data-testid="graph-replay-toggle-btn"
+                data-expanded="false"
+                onClick={() => setReplayExpanded(true)}
+              >
+                ▶ {g.replayExpandBtn}
+              </button>
+            </>
+          )}
         </div>
       ) : (
         <div className="artifact-graph-replay-bar" data-testid="graph-replay-bar" data-expanded="true">
@@ -1198,7 +1346,7 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
               className={`artifact-graph-replay-btn ${isPlaying ? 'is-playing' : ''}`}
               data-testid="graph-replay-play-btn"
               aria-label={isPlaying ? g.replayPauseAria : g.replayPlayAria}
-              disabled={totalSteps <= 1}
+              disabled={totalSteps <= 1 || isExportingVideo}
               onClick={handleTogglePlay}
             >
               {isPlaying ? '❚❚' : '▶'}
@@ -1210,8 +1358,8 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
               data-testid="graph-replay-speed-btn"
               data-speed={String(playbackSpeed)}
               title={g.replaySpeedTitle(`${playbackSpeed}×`)}
-              disabled={totalSteps <= 1}
-              onClick={() => setPlaybackSpeed((s) => (s === 1 ? 2 : 1))}
+              disabled={totalSteps <= 1 || isExportingVideo}
+              onClick={() => setPlaybackSpeed((s) => nextPlaybackSpeed(s))}
             >
               {playbackSpeed}×
             </button>
@@ -1266,6 +1414,36 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
                 }}
               >
                 {g.replayingBadge} · {g.jumpToLatestBtn}
+              </button>
+            )}
+
+            {isExportingVideo ? (
+              <div className="artifact-graph-export-inline" data-testid="graph-export-progress">
+                <span className="artifact-graph-export-progress-text">
+                  {g.videoExport.exportingProgress(
+                    exportState.currentFrame,
+                    exportState.totalFrames,
+                  )}
+                </span>
+                <button
+                  type="button"
+                  className="artifact-graph-export-cancel-btn"
+                  data-testid="graph-export-cancel-btn"
+                  onClick={handleCancelVideoExport}
+                >
+                  {g.videoExport.cancelBtn}
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="artifact-graph-tool-btn artifact-graph-export-btn"
+                data-testid="graph-export-video-btn"
+                title={g.videoExport.exportBtnTitle}
+                disabled={!canExportVideo}
+                onClick={() => void handleStartVideoExport()}
+              >
+                <span aria-hidden="true">◉</span> {g.videoExport.exportBtn}
               </button>
             )}
 
