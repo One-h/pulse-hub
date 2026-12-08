@@ -696,6 +696,7 @@ impl AcpSessionPool {
                     cleared_queue = true;
                 }
                 ts.active = false;
+                ts.force_continue_prompt_id = None;
             }
             sess.turn_cancelled.store(false, Ordering::SeqCst);
             sess.set_last_sent_canvas_id(None);
@@ -755,7 +756,9 @@ impl AcpSessionPool {
         if let Some(session) = self.sessions.lock().await.get(session_id).cloned() {
             session.turn_cancelled.store(true, Ordering::SeqCst);
             session.auto_resume_suppressed.store(true, Ordering::SeqCst);
-            session.turn_state.lock().await.queue.clear();
+            let mut ts = session.turn_state.lock().await;
+            ts.queue.clear();
+            ts.force_continue_prompt_id = None;
         }
         let _ = self.disconnect_session(session_id).await?;
         let removed = self.sessions.lock().await.remove(session_id);
@@ -826,10 +829,8 @@ impl AcpSessionPool {
             None => return Ok(false),
         };
         session.auto_resume_suppressed.store(true, Ordering::SeqCst);
-        if let Ok(mut g) = session.cancel_tx.lock() {
-            if let Some(tx) = g.take() {
-                let _ = tx.send(());
-            }
+        if let Some(tx) = session.take_cancel_sender_for_generation(None) {
+            let _ = tx.send(());
         }
         let handle = session.client.lock().await.take();
         let was_connected = if let Some(h) = handle {
@@ -882,14 +883,16 @@ impl AcpSessionPool {
         session.turn_cancelled.store(true, Ordering::SeqCst);
         session.auto_resume_suppressed.store(true, Ordering::SeqCst);
         session.turn_settled_notify.notify_waiters();
-        session.turn_state.lock().await.queue.clear();
+        {
+            let mut ts = session.turn_state.lock().await;
+            ts.queue.clear();
+            ts.force_continue_prompt_id = None;
+        }
         if let Ok(mut g) = session.route_tx.lock() {
             *g = None;
         }
-        if let Ok(mut g) = session.cancel_tx.lock() {
-            if let Some(tx) = g.take() {
-                let _ = tx.send(());
-            }
+        if let Some(tx) = session.take_cancel_sender_for_generation(None) {
+            let _ = tx.send(());
         }
         if let Some(h) = session.client.lock().await.take() {
             h.forwarder.abort();
@@ -939,10 +942,8 @@ impl AcpSessionPool {
             self.sessions.lock().await.values().cloned().collect();
         for session in sessions {
             session.turn_settled_notify.notify_waiters();
-            if let Ok(mut g) = session.cancel_tx.lock() {
-                if let Some(tx) = g.take() {
-                    let _ = tx.send(());
-                }
+            if let Some(tx) = session.take_cancel_sender_for_generation(None) {
+                let _ = tx.send(());
             }
             if let Some(handle) = session.client.lock().await.take() {
                 if let Some(rid) = handle.client.remote_session_id() {

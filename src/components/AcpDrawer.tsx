@@ -21,6 +21,7 @@ import {
   type AcpSessionRuntimeState,
 } from '../canvas-runtime/acpSessionTimeline';
 import type {
+  RunQueuedPromptOptions,
   SendAcpPromptOptions,
   UpdateAcpSessionConfigPatch,
 } from '../hooks/useAcpSessions';
@@ -84,7 +85,11 @@ interface AcpDrawerProps {
   ) => Promise<AcpSessionCardRecord | null>;
   onPickDirectory?: (defaultPath?: string) => Promise<string | null>;
   onRemoveRecentCwd?: (cwd: string) => void | Promise<void>;
-  onRunQueuedPrompt?: (sessionId: string, index: number) => void | Promise<void>;
+  onRunQueuedPrompt?: (
+    sessionId: string,
+    index: number,
+    options?: RunQueuedPromptOptions,
+  ) => void | Promise<void>;
   onRemoveQueuedPrompt?: (sessionId: string, index: number) => void;
   onLoadEarlierHistory?: (sessionId: string) => void | Promise<void>;
   resolveTimelineArtifact?: ResolveTimelineArtifactFn;

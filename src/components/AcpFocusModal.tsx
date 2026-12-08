@@ -13,6 +13,7 @@ import {
   type AcpSessionRuntimeState,
 } from '../canvas-runtime/acpSessionTimeline';
 import { useI18n } from '../i18n';
+import type { RunQueuedPromptOptions } from '../hooks/acp/acpTypes';
 import { useAcpSessionRuntime } from '../state/acpRuntimeStore';
 import {
   formatParentLineageBadgeCopy,
@@ -55,7 +56,11 @@ export interface AcpFocusModalProps {
   onChangeThoughtLevel?: (sessionId: string, thoughtLevel: string) => void | Promise<void>;
   onChangePermissionMode?: (sessionId: string, mode: AcpPermissionMode) => void | Promise<void>;
   onToggleAutoDeliverArtifacts?: (sessionId: string, enabled: boolean) => void | Promise<void>;
-  onRunQueuedPrompt?: (sessionId: string, index: number) => void | Promise<void>;
+  onRunQueuedPrompt?: (
+    sessionId: string,
+    index: number,
+    options?: RunQueuedPromptOptions,
+  ) => void | Promise<void>;
   onRemoveQueuedPrompt: (sessionId: string, index: number) => void;
   onLoadEarlierHistory?: (sessionId: string) => void | Promise<void>;
   resolveTimelineArtifact?: ResolveTimelineArtifactFn;

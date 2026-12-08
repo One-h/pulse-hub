@@ -203,13 +203,12 @@ impl AcpSessionPool {
                             .reset_acp_session_auto_resume_attempts(&candidate.session_id);
                         break;
                     }
-                    ts.active = true;
+                    session.begin_turn_locked(&mut ts);
                 }
 
                 let resume_prompt = build_auto_resume_prompt(settings.locale.resolve());
                 let prompt_id = format!("prompt-{}", &Uuid::new_v4().simple().to_string()[..12]);
                 let (engine, _, _) = session.snapshot_meta();
-                session.turn_cancelled.store(false, Ordering::SeqCst);
 
                 self.emit_user_prompt_recorded(
                     &session,

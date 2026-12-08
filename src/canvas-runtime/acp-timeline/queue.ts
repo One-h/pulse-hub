@@ -123,6 +123,43 @@ export function dequeuePromptAt(
   };
 }
 
+export function promoteQueuedPromptAt(
+  prev: AcpSessionRuntimeState,
+  index: number,
+): AcpSessionRuntimeState {
+  if (index <= 0 || index >= prev.queuedPrompts.length) return prev;
+  const targetPrompt = prev.queuedPrompts[index];
+  const nextPrompts = [
+    targetPrompt,
+    ...prev.queuedPrompts.slice(0, index),
+    ...prev.queuedPrompts.slice(index + 1),
+  ];
+  const nextSources = prev.queuedPromptSources
+    ? [
+        prev.queuedPromptSources[index] ?? null,
+        ...prev.queuedPromptSources.slice(0, index),
+        ...prev.queuedPromptSources.slice(index + 1),
+      ]
+    : undefined;
+  const nextAttachments = prev.queuedPromptAttachments
+    ? [
+        prev.queuedPromptAttachments[index] ?? null,
+        ...prev.queuedPromptAttachments.slice(0, index),
+        ...prev.queuedPromptAttachments.slice(index + 1),
+      ]
+    : undefined;
+  return {
+    ...prev,
+    queuedPrompts: nextPrompts,
+    ...(nextSources && nextSources.some(Boolean)
+      ? { queuedPromptSources: nextSources }
+      : { queuedPromptSources: undefined }),
+    ...(nextAttachments && nextAttachments.some(Boolean)
+      ? { queuedPromptAttachments: nextAttachments }
+      : { queuedPromptAttachments: undefined }),
+  };
+}
+
 export function applyQueuedPromptUpdate(
   prev: AcpSessionRuntimeState,
   queuedPrompts: readonly AcpQueuedPromptItem[],

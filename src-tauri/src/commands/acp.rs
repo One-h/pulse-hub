@@ -501,9 +501,10 @@ pub async fn acp_run_queued_prompt(
     ctx: State<'_, AppContext>,
     session_id: String,
     index: usize,
+    force: Option<bool>,
 ) -> Result<Option<AcpSendOutcome>, String> {
     ctx.acp_pool
-        .run_queued_prompt(&session_id, index)
+        .run_queued_prompt_with_force(&session_id, index, force.unwrap_or(false))
         .await
         .map_err(|e| e.to_string())
 }

@@ -208,7 +208,7 @@ export const AppModals: React.FC = React.memo(function AppModals() {
         onToggleAutoDeliverArtifacts={(sid, enabled) =>
           void acpSessions.setSessionAutoDeliverArtifacts(sid, enabled)
         }
-        onRunQueuedPrompt={(sid, idx) => void acpSessions.runQueuedPrompt(sid, idx)}
+        onRunQueuedPrompt={(sid, idx, options) => void acpSessions.runQueuedPrompt(sid, idx, options)}
         onRemoveQueuedPrompt={acpSessions.removeQueuedPrompt}
         onLoadEarlierHistory={(sid) => void acpSessions.loadEarlierHistory(sid)}
         resolveTimelineArtifact={timelineArtifactLocate.resolveArtifact}

@@ -24,6 +24,7 @@ export {
   dequeuePromptAt,
   enqueuePrompt,
   formatDispatchSourceLabel,
+  promoteQueuedPromptAt,
 } from './queue';
 export {
   getPendingPermissions,
