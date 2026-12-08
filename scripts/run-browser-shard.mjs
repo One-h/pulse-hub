@@ -53,6 +53,7 @@ export const BROWSER_TEST_WEIGHTS_MS = Object.freeze({
   'tests/browser/app-updater.test.ts': 5445,
   'tests/browser/hotkey-recording.test.ts': 4989,
   'tests/browser/artifact-live-promotion.test.ts': 4927,
+  'tests/browser/monitor-acp-feedback.test.ts': 6500,
   'tests/browser/pulse-topology.test.ts': 4586,
   'tests/browser/edgeDrawerLockResize.test.ts': 4571,
   'tests/browser/archived-artifacts-cascade.test.ts': 4501,

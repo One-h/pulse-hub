@@ -555,9 +555,21 @@ pub async fn import_widget_zip(
 pub fn widget_activate_artifact_live(
     ctx: State<'_, AppContext>,
     widget_id: String,
+    enable_feedback: Option<bool>,
 ) -> Result<WidgetPackage, String> {
     ctx.bus
-        .activate_artifact_live(&widget_id)
+        .activate_artifact_live_with_options(&widget_id, enable_feedback.unwrap_or(true))
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn widget_set_artifact_feedback_enabled(
+    ctx: State<'_, AppContext>,
+    widget_id: String,
+    enabled: bool,
+) -> Result<Vec<widget_pkg::NotificationRule>, String> {
+    ctx.bus
+        .set_artifact_feedback_enabled(&widget_id, enabled)
         .map_err(|e| e.to_string())
 }
 
@@ -718,6 +730,10 @@ pub fn delete_widget(
         return Err("widget deletion requires explicit confirmation".into());
     }
     ctx.bus.stop_widget_sources(&widget_id);
+    let _ = ctx
+        .bus
+        .cleanup_widget_feedback_rules(&widget_id, "ui:delete")
+        .map_err(|e| e.to_string())?;
     remove_widget_from_disk(&ctx.widgets_dir, &widget_id);
     let deleted = ctx
         .bus

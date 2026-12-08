@@ -1,6 +1,10 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import {
+  buildPreviewManagedFeedbackRules,
+  isArtifactFeedbackRuleForWidget,
+} from '../canvas-runtime/monitorFeedback';
+import {
   buildPreviewAcpDispatchAndHistory,
   buildPreviewTriggerAndHistory,
   clearPreviewDedupForRule,
@@ -47,6 +51,7 @@ import type { DesignTokens } from '../theme/tokens';
 import { getDictionary, getCurrentLocale, resolveWidgetName } from '../i18n';
 import {
   useCoordinatorEvent,
+  useCoordinatorHandler,
   type AppCoordinator,
   type PreviewAcpRouteDeliveryResult,
 } from '../state/appCoordinator';
@@ -780,6 +785,67 @@ export function useNotifications({
   useCoordinatorEvent(coordinator, 'hitlTrayOpened', () => {
     closeNotificationCenter();
   });
+
+  useCoordinatorHandler(coordinator, 'refreshNotificationData', refreshNotificationData);
+  useCoordinatorHandler(coordinator, 'evaluatePreviewNotificationEvents', (events) => {
+    evaluatePreviewEvents(events);
+  });
+  useCoordinatorHandler(
+    coordinator,
+    'syncArtifactFeedbackRules',
+    async (action, pkgOrWidgetId, enabled = true) => {
+      if (isTauriRuntime()) {
+        await refreshNotificationData();
+        return;
+      }
+      const widgetId =
+        typeof pkgOrWidgetId === 'string' ? pkgOrWidgetId : pkgOrWidgetId.manifest.id;
+      const now = Date.now();
+      const prev = notificationRulesRef.current;
+      let next: NotificationRule[];
+
+      if (action === 'cleanup') {
+        next = prev.filter((rule) => {
+          if (isArtifactFeedbackRuleForWidget(rule.id, widgetId)) {
+            clearPreviewDedupForRule(rule.id);
+            delete previewRuleRuntimeRef.current.lastFiredAt[rule.id];
+            delete previewRuleRuntimeRef.current.pendingSince[rule.id];
+            return false;
+          }
+          return true;
+        });
+      } else if (action === 'disable') {
+        next = prev.map((rule) =>
+          isArtifactFeedbackRuleForWidget(rule.id, widgetId)
+            ? { ...rule, enabled: false, updatedAt: now }
+            : rule,
+        );
+      } else {
+        if (typeof pkgOrWidgetId === 'string') {
+          next = prev.map((rule) =>
+            isArtifactFeedbackRuleForWidget(rule.id, widgetId)
+              ? { ...rule, enabled, updatedAt: now }
+              : rule,
+          );
+        } else {
+          const generated = buildPreviewManagedFeedbackRules(pkgOrWidgetId, enabled, now);
+          const others = prev.filter((r) => !isArtifactFeedbackRuleForWidget(r.id, widgetId));
+          if (!enabled) {
+            const disabledExisting = prev
+              .filter((r) => isArtifactFeedbackRuleForWidget(r.id, widgetId))
+              .map((r) => ({ ...r, enabled: false, updatedAt: now }));
+            next = [...others, ...disabledExisting];
+          } else {
+            next = [...others, ...generated];
+          }
+        }
+      }
+
+      notificationRulesRef.current = next;
+      setNotificationRules(next);
+      savePreviewNotificationRules(next);
+    },
+  );
 
   const toggleNotificationCenter = useCallback(() => {
     const next = !notificationCenterOpenRef.current;

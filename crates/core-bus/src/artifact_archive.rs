@@ -50,6 +50,7 @@ impl EventBus {
         })?;
 
         self.stop_widget_sources(widget_id);
+        let _ = self.disable_artifact_feedback_rules(widget_id, "ui:artifact.archive")?;
 
         if artifact.live_status == ArtifactLiveStatus::Active {
             artifact.live_status = ArtifactLiveStatus::Static;
@@ -159,6 +160,7 @@ impl EventBus {
         for pkg in archived {
             let wid = pkg.manifest.id;
             self.stop_widget_sources(&wid);
+            let _ = self.cleanup_widget_feedback_rules(&wid, "ui:artifact.clear_archived")?;
             if self.store().delete_widget(&wid)? {
                 deleted_ids.push(wid);
             }
@@ -262,6 +264,7 @@ impl EventBus {
                 for wid in widget_ids {
                     let prev_layouts = self.store().list_layouts_for_widget(&wid)?;
                     self.stop_widget_sources(&wid);
+                    let _ = self.cleanup_widget_feedback_rules(&wid, source)?;
                     if self.store().delete_widget(&wid)? {
                         for layout in prev_layouts {
                             removed_canvases.push((layout.canvas_id, wid.clone()));

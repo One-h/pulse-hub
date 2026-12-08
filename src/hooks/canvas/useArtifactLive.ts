@@ -7,7 +7,7 @@ import {
   buildPreviewArtifactLiveEvent,
 } from '../../canvas-runtime/artifactDeliverables';
 import { upsertPreviewCustomPackage } from '../../canvas-runtime/browserPreview';
-import type { WidgetBundleDto, WidgetPackage } from '../../generated/protocol';
+import type { NotificationRule, WidgetBundleDto, WidgetPackage } from '../../generated/protocol';
 import { getDictionary, resolveWidgetName } from '../../i18n';
 import type { AppCoordinator } from '../../state/appCoordinator';
 import type { WidgetRuntimeStore } from '../../state/widgetRuntimeStore';
@@ -97,24 +97,28 @@ export function useArtifactLive({
   }, []);
 
   const handleConfirmActivateArtifactLive = useCallback(
-    async (widgetId: string) => {
+    async (widgetId: string, options?: { enableFeedback?: boolean }) => {
       const target = bundlesRef.current.find((b) => b.package.manifest.id === widgetId);
       if (!target) {
         setLiveApprovalTargetId(null);
         return;
       }
+      const enableFeedback = options?.enableFeedback ?? true;
       const name = resolveWidgetName(target.package.manifest);
       setLiveBusyWidgetId(widgetId);
       try {
         if (isTauriRuntime()) {
           const updatedPkg = await invoke<WidgetPackage>('widget_activate_artifact_live', {
             widgetId,
+            enableFeedback,
           });
           replaceBundlePackage(widgetId, updatedPkg);
           await loadWidgets();
+          await coordinator.refreshNotificationData();
         } else {
           const updatedPkg = applyPreviewArtifactLiveActivation(target.package);
           const nextBundles = replaceBundlePackage(widgetId, updatedPkg);
+          await coordinator.syncArtifactFeedbackRules('sync', updatedPkg, enableFeedback);
           const nextBundle = nextBundles.find((b) => b.package.manifest.id === widgetId);
           if (nextBundle && updatedPkg.manifest.sources.length > 0) {
             const seq = (previewRefreshSeqRef.current[widgetId] ?? 0) + 1;
@@ -122,6 +126,7 @@ export function useArtifactLive({
             const currentState = widgetRuntimeStore.getState(widgetId) ?? target.state?.state ?? {};
             const sampleEvent = buildPreviewArtifactLiveEvent(nextBundle, currentState, seq);
             await coordinator.dispatchEventsToWidgets([sampleEvent], [nextBundle], false);
+            coordinator.evaluatePreviewNotificationEvents([sampleEvent]);
           }
         }
         triggerLivePulse(widgetId);
@@ -144,6 +149,41 @@ export function useArtifactLive({
     ],
   );
 
+  const handleToggleArtifactFeedback = useCallback(
+    async (widgetId: string, enabled: boolean) => {
+      const target = bundlesRef.current.find((b) => b.package.manifest.id === widgetId);
+      if (!target) return;
+      const name = resolveWidgetName(target.package.manifest);
+      setLiveBusyWidgetId(widgetId);
+      try {
+        if (isTauriRuntime()) {
+          await invoke<NotificationRule[]>('widget_set_artifact_feedback_enabled', {
+            widgetId,
+            enabled,
+          });
+          await coordinator.refreshNotificationData();
+        } else {
+          await coordinator.syncArtifactFeedbackRules(
+            enabled ? 'sync' : 'disable',
+            target.package,
+            enabled,
+          );
+        }
+        showToast(
+          enabled
+            ? getDictionary().toasts.artifactFeedbackEnabled(name)
+            : getDictionary().toasts.artifactFeedbackPaused(name),
+          enabled ? 'success' : 'info',
+        );
+      } catch (err) {
+        showToast(getDictionary().toasts.artifactFeedbackToggleFailed, 'error', { details: err });
+      } finally {
+        setLiveBusyWidgetId((cur) => (cur === widgetId ? null : cur));
+      }
+    },
+    [bundlesRef, coordinator, showToast],
+  );
+
   const handlePauseArtifactLive = useCallback(
     async (widgetId: string) => {
       const target = bundlesRef.current.find((b) => b.package.manifest.id === widgetId);
@@ -157,9 +197,11 @@ export function useArtifactLive({
           });
           replaceBundlePackage(widgetId, updatedPkg);
           await loadWidgets();
+          await coordinator.refreshNotificationData();
         } else {
           const updatedPkg = applyPreviewArtifactLivePause(target.package);
           replaceBundlePackage(widgetId, updatedPkg);
+          await coordinator.syncArtifactFeedbackRules('disable', widgetId);
         }
         showToast(getDictionary().toasts.artifactLivePaused(name), 'info');
       } catch (err) {
@@ -186,6 +228,7 @@ export function useArtifactLive({
           const currentState = widgetRuntimeStore.getState(widgetId) ?? target.state?.state ?? {};
           const sampleEvent = buildPreviewArtifactLiveEvent(target, currentState, seq);
           await coordinator.dispatchEventsToWidgets([sampleEvent], [target], false);
+          coordinator.evaluatePreviewNotificationEvents([sampleEvent]);
         }
         triggerLivePulse(widgetId);
         showToast(getDictionary().toasts.artifactLiveRefreshed(name), 'success');
@@ -242,6 +285,7 @@ export function useArtifactLive({
     handleRequestActivateArtifactLive,
     handleCloseArtifactLiveApproval,
     handleConfirmActivateArtifactLive,
+    handleToggleArtifactFeedback,
     handlePauseArtifactLive,
     handleRefreshArtifactLive,
     handlePromoteArtifact,

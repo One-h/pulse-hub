@@ -41,13 +41,16 @@ pub use layout::{
     DEFAULT_CANVAS_ID, VIEWPORT_MAX_PERSISTED_SCALE, VIEWPORT_MIN_PERSISTED_SCALE,
 };
 pub use manifest::{
-    build_artifact_live_logic_js, build_artifact_static_logic_js, build_widget_context_summary,
-    expand_tilde_path, render_ai_prompt_template, resolve_action_cwd, sanitize_json_for_prompt,
-    validate_ai_result_target, validate_artifact_source_url, validate_bus_publish_topic,
-    ActionSpec, AffectedArtifactsSummary, AiResultTarget, ArtifactLiveProposal, ArtifactLiveStatus,
-    CascadeArtifactsPolicy, RendererKind, WidgetArtifactKind, WidgetArtifactMeta,
+    artifact_feedback_rule_id, build_artifact_live_logic_js, build_artifact_static_logic_js,
+    build_widget_context_summary, expand_tilde_path, is_artifact_feedback_rule_for_widget,
+    is_artifact_feedback_rule_id, render_ai_prompt_template, resolve_action_cwd,
+    sanitize_json_for_prompt, validate_ai_result_target, validate_artifact_source_url,
+    validate_bus_publish_topic, ActionSpec, AffectedArtifactsSummary, AiResultTarget,
+    ArtifactAcpFeedbackProposal, ArtifactLiveProposal, ArtifactLiveStatus, CascadeArtifactsPolicy,
+    RendererKind, ResolvedArtifactAcpFeedback, WidgetArtifactKind, WidgetArtifactMeta,
     WidgetConfigFieldI18n, WidgetLocaleBundle, WidgetManifest, WidgetNotificationPresetI18n,
-    WidgetPermissions, WidgetSize,
+    WidgetPermissions, WidgetSize, ARTIFACT_FEEDBACK_RULE_ID_PREFIX,
+    DEFAULT_ACP_FEEDBACK_COOLDOWN_SEC, MAX_ACP_FEEDBACK_RULES_PER_ARTIFACT,
 };
 pub use notifications::*;
 pub use package::{

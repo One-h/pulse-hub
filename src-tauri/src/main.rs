@@ -124,6 +124,7 @@ fn main() {
             commands::preview_widget_zip,
             commands::import_widget_zip,
             commands::widget_activate_artifact_live,
+            commands::widget_set_artifact_feedback_enabled,
             commands::widget_pause_artifact_live,
             commands::widget_refresh_artifact_live,
             commands::widget_promote_artifact,

@@ -11,9 +11,14 @@ import {
 
 const EVIDENCE_DIR = resolve(process.cwd(), 'test-results');
 const CAPTURE_EVIDENCE = process.env.CAPTURE_ISSUE_225_EVIDENCE === '1';
+const CAPTURE_ISSUE_297_EVIDENCE = process.env.CAPTURE_ISSUE_297_EVIDENCE === '1';
 
-async function maybeCaptureScreenshot(page: HeadlessPageSession, filename: string): Promise<void> {
-  if (!CAPTURE_EVIDENCE) return;
+async function maybeCaptureScreenshot(
+  page: HeadlessPageSession,
+  filename: string,
+  enabled = CAPTURE_EVIDENCE,
+): Promise<void> {
+  if (!enabled) return;
   mkdirSync(EVIDENCE_DIR, { recursive: true });
   const result = (await page.cdp.send('Page.captureScreenshot', {
     format: 'png',
@@ -407,7 +412,7 @@ describe('Tier 2 Browser E2E: Canvas Minimap & Offscreen Status Indicator (Issue
                 expect.objectContaining({
                   id: 'com.pulsehub.artifact.pr-minimap-225',
                   kind: 'artifact',
-                  tone: 'success',
+                  tone: 'artifact',
                 }),
                 expect.objectContaining({
                   id: 'acp-offscreen-waiting',
@@ -646,6 +651,426 @@ describe('Tier 2 Browser E2E: Canvas Minimap & Offscreen Status Indicator (Issue
             expect(enText).toContain('Minimap');
             expect(enText).toContain('Off-screen:');
             expect(enText).not.toMatch(/[\u4e00-\u9fff]/);
+
+            expect(page.errors).toEqual([]);
+          },
+          { viewport: { width: 1280, height: 800 } },
+        );
+      });
+    },
+    60_000,
+  );
+
+  browserIt(
+    'renders low-saturation artifact tone distinct from neutral widgets and transient unread-done green across dark and light themes (Issue #297)',
+    async () => {
+      async function seedToneComparisonWorkspace(
+        page: HeadlessPageSession,
+        themeId: 'obsidian' | 'paper',
+      ): Promise<void> {
+        await page.evalJson(`(() => {
+          localStorage.clear();
+          localStorage.setItem('pulse-hub:desktop-settings-preview', JSON.stringify({
+            activeCanvasId: 'default',
+            locale: 'zh-CN',
+          }));
+          localStorage.setItem('pulse-hub:theme-id', ${JSON.stringify(themeId)});
+          localStorage.setItem('pulse-hub:developer-mode', 'false');
+          localStorage.setItem('pulse-hub:minimap-visible', 'true');
+          localStorage.setItem('pulse-hub:minimap-collapsed', 'false');
+          localStorage.setItem(
+            'pulse-hub:preview:viewports-by-canvas',
+            JSON.stringify({ default: { offsetX: 0, offsetY: 0, scale: 0.92 } }),
+          );
+          localStorage.setItem(
+            'pulse-hub:preview:canvases',
+            JSON.stringify([{ id: 'default', name: '默认画布', sortOrder: 0 }]),
+          );
+
+          const mdArtifactPkg = {
+            manifest: {
+              schemaVersion: '1.0.0',
+              id: 'com.pulsehub.artifact.md-design-note',
+              name: '小地图语义说明.md',
+              version: '1.0.0',
+              author: 'Pulse Hub',
+              renderer: 'schema',
+              topics: [],
+              defaultSize: { w: 360, h: 220 },
+              permissions: { network: [] },
+              sources: [],
+              actions: [],
+              configSchema: {},
+              artifact: {
+                kind: 'markdown',
+                artifactId: 'md-design-note',
+                sourceSessionId: 'acp-tone-unread',
+                version: 1,
+                liveStatus: 'static',
+              },
+            },
+            logicJs: 'export function onEvent(e, s) { return s; }',
+          };
+
+          const livePendingPkg = {
+            manifest: {
+              schemaVersion: '1.0.0',
+              id: 'com.pulsehub.artifact.live-pending-297',
+              name: '服务延迟实时监控',
+              version: '1.0.0',
+              author: 'Pulse Hub',
+              renderer: 'schema',
+              topics: [],
+              defaultSize: { w: 360, h: 220 },
+              permissions: { network: [] },
+              sources: [],
+              actions: [],
+              configSchema: {},
+              artifact: {
+                kind: 'rich',
+                artifactId: 'live-pending-297',
+                sourceSessionId: 'acp-tone-running',
+                version: 1,
+                liveStatus: 'pending_approval',
+                liveProposal: {
+                  topics: ['metrics.latency'],
+                  sources: [],
+                  summary: '每 30 秒刷新接口延迟指标',
+                },
+              },
+            },
+            logicJs: 'export function onEvent(e, s) { return s; }',
+          };
+
+          const liveActivePkg = {
+            manifest: {
+              schemaVersion: '1.0.0',
+              id: 'com.pulsehub.artifact.live-active-297',
+              name: '已启用构建看板',
+              version: '1.0.0',
+              author: 'Pulse Hub',
+              renderer: 'schema',
+              topics: [],
+              defaultSize: { w: 340, h: 200 },
+              permissions: { network: [] },
+              sources: [],
+              actions: [],
+              configSchema: {},
+              artifact: {
+                kind: 'rich',
+                artifactId: 'live-active-297',
+                sourceSessionId: 'acp-tone-idle',
+                version: 2,
+                liveStatus: 'active',
+              },
+            },
+            logicJs: 'export function onEvent(e, s) { return s; }',
+          };
+
+          localStorage.setItem(
+            'pulse-hub:preview:custom-widgets',
+            JSON.stringify([mdArtifactPkg, livePendingPkg, liveActivePkg]),
+          );
+          localStorage.setItem(
+            'pulse-hub:preview:states',
+            JSON.stringify({
+              'com.pulsehub.artifact.md-design-note': {
+                title: '小地图语义说明',
+                blocks: [
+                  {
+                    type: 'markdown',
+                    content:
+                      '### 静态产物色调\\n- 普通 Markdown / 图谱 / 简报卡片保持低饱和柔和青灰色\\n- 绿色仅保留给未读完成会话',
+                  },
+                ],
+              },
+              'com.pulsehub.artifact.live-pending-297': {
+                title: '服务延迟实时监控',
+                subtitle: '等待审批启用定时刷新',
+                badge: '待审批',
+                badgeTone: 'warning',
+                blocks: [
+                  {
+                    type: 'kpi',
+                    label: 'P95 延迟',
+                    value: '42 ms',
+                    delta: '待启用实时采集',
+                    tone: 'warning',
+                  },
+                ],
+              },
+              'com.pulsehub.artifact.live-active-297': {
+                title: '已启用构建看板',
+                subtitle: '正常轮询中（非告警）',
+                badge: '运行中',
+                badgeTone: 'accent',
+                blocks: [
+                  {
+                    type: 'kpi',
+                    label: '通过率',
+                    value: '100%',
+                    delta: '最近 24h',
+                    tone: 'muted',
+                  },
+                ],
+              },
+            }),
+          );
+
+          localStorage.setItem(
+            'pulse-hub:preview:layouts-by-canvas',
+            JSON.stringify({
+              default: [
+                {
+                  canvasId: 'default',
+                  widgetId: 'com.pulsehub.pulse-radar',
+                  x: 60,
+                  y: 86,
+                  w: 320,
+                  h: 210,
+                  visible: true,
+                  zIndex: 1,
+                  pinned: false,
+                },
+                {
+                  canvasId: 'default',
+                  widgetId: 'com.pulsehub.artifact.md-design-note',
+                  x: 410,
+                  y: 86,
+                  w: 360,
+                  h: 220,
+                  visible: true,
+                  zIndex: 2,
+                  pinned: false,
+                },
+                {
+                  canvasId: 'default',
+                  widgetId: 'com.pulsehub.artifact.live-pending-297',
+                  x: 800,
+                  y: 86,
+                  w: 360,
+                  h: 220,
+                  visible: true,
+                  zIndex: 3,
+                  pinned: false,
+                },
+                {
+                  canvasId: 'default',
+                  widgetId: 'com.pulsehub.artifact.live-active-297',
+                  x: 1620,
+                  y: 86,
+                  w: 340,
+                  h: 200,
+                  visible: true,
+                  zIndex: 2,
+                  pinned: false,
+                },
+              ],
+            }),
+          );
+
+          const now = Date.now();
+          const acpSessions = [
+            {
+              sessionId: 'acp-tone-running',
+              canvasId: 'default',
+              title: '运行中 · 回归检查',
+              engine: 'claude',
+              cwd: '~/workspace/pulse-hub',
+              x: 60,
+              y: 386,
+              w: 340,
+              h: 260,
+              visible: true,
+              zIndex: 4,
+              pinned: false,
+              status: 'running',
+              permissionMode: 'ask',
+              timeline: [
+                { id: 'u1', kind: 'user', text: '运行全量单测并生成报告', ts: now - 5000 },
+              ],
+              archivedAt: null,
+              createdAt: now - 20000,
+              updatedAt: now - 1000,
+            },
+            {
+              sessionId: 'acp-tone-unread',
+              canvasId: 'default',
+              title: '未读完成 · 配色巡检',
+              engine: 'codex',
+              cwd: '~/workspace/pulse-hub',
+              x: 424,
+              y: 386,
+              w: 340,
+              h: 260,
+              visible: true,
+              zIndex: 4,
+              pinned: false,
+              status: 'running',
+              permissionMode: 'ask',
+              timeline: [
+                { id: 'u2', kind: 'user', text: '整理亮暗主题对比结果', ts: now - 4000 },
+              ],
+              archivedAt: null,
+              createdAt: now - 18000,
+              updatedAt: now - 800,
+            },
+            {
+              sessionId: 'acp-tone-idle',
+              canvasId: 'default',
+              title: '空闲 · 已读会话',
+              engine: 'claude',
+              cwd: '~/workspace/pulse-hub',
+              x: 788,
+              y: 386,
+              w: 340,
+              h: 260,
+              visible: true,
+              zIndex: 3,
+              pinned: false,
+              status: 'idle',
+              permissionMode: 'ask',
+              timeline: [],
+              archivedAt: null,
+              createdAt: now - 16000,
+              updatedAt: now - 600,
+            },
+            {
+              sessionId: 'acp-tone-waiting',
+              canvasId: 'default',
+              title: '等待审批 · 发布前确认',
+              engine: 'codex',
+              cwd: '~/workspace/release-guard',
+              x: 1620,
+              y: 386,
+              w: 360,
+              h: 260,
+              visible: true,
+              zIndex: 4,
+              pinned: false,
+              status: 'waiting',
+              permissionMode: 'ask',
+              timeline: [],
+              archivedAt: null,
+              createdAt: now - 14000,
+              updatedAt: now - 400,
+            },
+          ];
+          localStorage.setItem('pulse-hub:preview:acp-sessions', JSON.stringify(acpSessions));
+          return true;
+        })()`);
+      }
+
+      await withViteTestServer(async (baseUrl) => {
+        await withHeadlessPage(
+          async (page) => {
+            await page.navigate(baseUrl);
+            await page.waitFor(
+              `Boolean(document.querySelector('[data-testid="canvas-minimap"]'))`,
+              12_000,
+            );
+
+            for (const themeId of ['obsidian', 'paper'] as const) {
+              await seedToneComparisonWorkspace(page, themeId);
+              await page.reload({ ignoreCache: true });
+              await page.waitFor(
+                `Boolean(document.querySelector('[data-testid="canvas-minimap-surface"]'))`,
+                12_000,
+              );
+              await sleep(350);
+
+              // Transition acp-tone-unread from running -> done (unread) so it lights up green
+              await page.evalJson(`(() => {
+                window.dispatchEvent(new CustomEvent('pulse-hub:preview-acp-event', {
+                  detail: [
+                    { sessionId: 'acp-tone-unread', kind: 'textChunk', text: '亮暗主题小地图对比度已核对完成。' },
+                    { sessionId: 'acp-tone-unread', kind: 'turnFinished', stopReason: 'end_turn' }
+                  ]
+                }));
+                return new Promise((r) => setTimeout(() => r(true), 140));
+              })()`);
+
+              const state = await page.evalJson<{
+                theme: string | null;
+                tones: Record<string, string>;
+                fills: Record<string, string>;
+                strokes: Record<string, string>;
+                animations: string[];
+              }>(`(() => {
+                const tones = {};
+                const fills = {};
+                const strokes = {};
+                const animations = [];
+                for (const el of document.querySelectorAll('[data-testid="canvas-minimap-card"]')) {
+                  const id = el.getAttribute('data-card-id') || '';
+                  const style = getComputedStyle(el);
+                  tones[id] = el.getAttribute('data-card-tone') || '';
+                  fills[id] = style.fill;
+                  strokes[id] = style.stroke;
+                  animations.push(style.animationName);
+                }
+                for (const ring of document.querySelectorAll('.canvas-minimap-card-ring')) {
+                  animations.push(getComputedStyle(ring).animationName);
+                }
+                return {
+                  theme: document.documentElement.getAttribute('data-theme'),
+                  tones,
+                  fills,
+                  strokes,
+                  animations,
+                };
+              })()`);
+
+              expect(state.theme).toBe(themeId);
+              expect(state.tones['com.pulsehub.pulse-radar']).toBe('neutral');
+              expect(state.tones['com.pulsehub.artifact.md-design-note']).toBe('artifact');
+              expect(state.tones['com.pulsehub.artifact.live-active-297']).toBe('artifact');
+              expect(state.tones['com.pulsehub.artifact.live-pending-297']).toBe('warning');
+              expect(state.tones['acp-tone-running']).toBe('accent');
+              expect(state.tones['acp-tone-unread']).toBe('success');
+              expect(state.tones['acp-tone-idle']).toBe('neutral');
+              expect(state.tones['acp-tone-waiting']).toBe('warning');
+
+              // Static artifact fill & stroke must be visually distinct from both neutral widget and green unread-done
+              expect(state.fills['com.pulsehub.artifact.md-design-note']).not.toBe(
+                state.fills['com.pulsehub.pulse-radar'],
+              );
+              expect(state.fills['com.pulsehub.artifact.md-design-note']).not.toBe(
+                state.fills['acp-tone-unread'],
+              );
+              expect(state.strokes['com.pulsehub.artifact.md-design-note']).not.toBe(
+                state.strokes['acp-tone-unread'],
+              );
+              expect(state.fills['com.pulsehub.artifact.md-design-note']).not.toBe(
+                state.fills['acp-tone-running'],
+              );
+
+              // Strict 0 FPS: zero animations on minimap cards and attention rings
+              for (const anim of state.animations) {
+                expect(anim).toBe('none');
+              }
+
+              await maybeCaptureScreenshot(
+                page,
+                themeId === 'obsidian'
+                  ? 'issue-297-minimap-dark.png'
+                  : 'issue-297-minimap-light.png',
+                CAPTURE_ISSUE_297_EVIDENCE,
+              );
+            }
+
+            // Clicking the unread-done ACP card clears unread and reverts its minimap tone to neutral
+            const afterReadTone = await page.evalJson<string | null>(`(() => {
+              const card = document.querySelector('[data-session-id="acp-tone-unread"]');
+              card?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+              return new Promise((resolve) => {
+                setTimeout(() => {
+                  const mini = document.querySelector('[data-testid="canvas-minimap-card"][data-card-id="acp-tone-unread"]');
+                  resolve(mini?.getAttribute('data-card-tone') ?? null);
+                }, 120);
+              });
+            })()`);
+            expect(afterReadTone).toBe('neutral');
 
             expect(page.errors).toEqual([]);
           },

@@ -244,6 +244,28 @@ export interface WidgetsLocaleMessages {
       approvalConfirmBtn: string;
       approvalEnablingBtn: string;
       approvalCloseAria: string;
+      approvalFeedbackHeading: string;
+      approvalFeedbackEnableLabel: string;
+      approvalFeedbackReadOnlyHint: string;
+      approvalFeedbackTargetPrefix: string;
+      approvalFeedbackDefaultTarget: string;
+      approvalFeedbackTriggerOnUpdate: string;
+      approvalFeedbackTriggerFiltered: (count: number) => string;
+      approvalFeedbackCooldown: (seconds: number) => string;
+      approvalFeedbackNoCooldown: string;
+      feedbackPillActive: (targetTitle: string) => string;
+      feedbackPillPaused: (targetTitle: string) => string;
+      feedbackPillGlobalPaused: (targetTitle: string) => string;
+      feedbackPillPauseBtn: string;
+      feedbackPillResumeBtn: string;
+      feedbackPillPauseTitle: string;
+      feedbackPillResumeTitle: string;
+      feedbackPillGlobalPausedTitle: string;
+      feedbackPillLocateTitle: (targetTitle: string) => string;
+      feedbackPillLastJustNow: string;
+      feedbackPillLastMinutesAgo: (mins: number) => string;
+      feedbackPillLastHoursAgo: (hours: number) => string;
+      feedbackTimelineSourceLabel: (monitorTitle: string) => string;
     };
   };
 }
