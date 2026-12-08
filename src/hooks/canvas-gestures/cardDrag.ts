@@ -2,6 +2,7 @@ import type React from 'react';
 import { useCallback } from 'react';
 import { ARTIFACT_SOURCE_BAR_HEIGHT } from '../../canvas-runtime/artifactDeliverables';
 import {
+  blurStaleEditableFocus,
   computeGroupDragLayouts,
   toggleWidgetSelection,
   WIDGET_ACTION_BAR_HEIGHT,
@@ -441,6 +442,9 @@ export function useCardDragHandlers({
 }: UseCardDragHandlersParams) {
   const handleCardShiftSelectPointerDown = useCallback(
     (id: string, e: React.PointerEvent<HTMLDivElement>) => {
+      if (e.button === 0 && !isInteractiveElement(e.target)) {
+        blurStaleEditableFocus(e.target);
+      }
       const matchedBundle = visibleBundlesRef.current.find((b) => b.package.manifest.id === id);
       const matchedExtra = extraCardLayoutsRef.current.find((l) => l.widgetId === id);
       if (matchedBundle?.layout.pinned || matchedExtra?.pinned) {
@@ -462,6 +466,9 @@ export function useCardDragHandlers({
 
   const handleCardDragStart = useCallback(
     (id: string, e: React.PointerEvent<HTMLDivElement>) => {
+      if (e.button === 0) {
+        blurStaleEditableFocus(e.target);
+      }
       if (spaceHeldRef.current || e.button !== 0 || isEdgeAdaptedRef.current) return;
       e.stopPropagation();
 
@@ -500,6 +507,9 @@ export function useCardDragHandlers({
       e: React.PointerEvent<HTMLDivElement>,
       corner: ResizeCorner = 'se',
     ) => {
+      if (e.button === 0) {
+        blurStaleEditableFocus(e.target);
+      }
       if (spaceHeldRef.current || e.button !== 0 || isEdgeAdaptedRef.current) return;
       e.stopPropagation();
       e.preventDefault();

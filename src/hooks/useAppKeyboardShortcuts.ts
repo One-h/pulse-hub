@@ -5,6 +5,7 @@ import {
   isFitToViewShortcut,
   parseCanvasShortcut,
   resolveCanvasFromShortcut,
+  shouldTriggerCanvasSwitchShortcut,
 } from '../canvas-runtime/canvasShortcuts';
 import {
   isMacPlatform,
@@ -82,6 +83,7 @@ export function useAppKeyboardShortcuts({
           isEditableTarget(e.target) ||
           isEditableTarget(activeEl) ||
           isBlockedUiOverlayTarget(e.target) ||
+          isBlockedUiOverlayTarget(activeEl) ||
           (typeof document !== 'undefined' && document.querySelector('.modal-backdrop') !== null)
         ) {
           return;
@@ -93,7 +95,17 @@ export function useAppKeyboardShortcuts({
 
       const action = parseCanvasShortcut(e);
       if (action) {
-        if (isEditableTarget(e.target) || isEditableTarget(activeEl)) {
+        const hasModalOpen =
+          typeof document !== 'undefined' &&
+          document.querySelector('.modal-backdrop') !== null;
+        if (
+          !shouldTriggerCanvasSwitchShortcut(e, {
+            target: e.target,
+            activeElement: activeEl,
+            hasBlockingConfirmModal,
+            hasModalOpen,
+          })
+        ) {
           return;
         }
         e.preventDefault();
@@ -103,6 +115,13 @@ export function useAppKeyboardShortcuts({
           action,
         );
         if (target && target.id !== activeCanvasIdRef.current) {
+          if (
+            activeEl &&
+            isEditableTarget(activeEl) &&
+            typeof (activeEl as HTMLElement).blur === 'function'
+          ) {
+            (activeEl as HTMLElement).blur();
+          }
           void onSwitchCanvasRef.current(target.id);
         }
       }

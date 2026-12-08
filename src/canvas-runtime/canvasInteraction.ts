@@ -78,7 +78,15 @@ export interface EditableTargetLike {
   closest?: (selector: string) => unknown;
 }
 
+export interface FocusableEditableElementLike extends EditableTargetLike {
+  blur?: () => void;
+  contains?: (other: unknown) => boolean;
+}
+
 export type ShortcutTargetLike = EventTarget | EditableTargetLike | null;
+
+export const OPEN_POPUP_OR_MODAL_SELECTOR =
+  '.modal-backdrop, .layout-menu-popover, .add-card-popover, .ui-info-tip-popover, .hitl-tray, .notif-center-drawer, [role="menu"], [role="listbox"], [role="dialog"]';
 
 /**
  * Returns true once pointer travel strictly exceeds the drag threshold (default 3px),
@@ -237,6 +245,99 @@ export function isBlockedUiOverlayTarget(target: ShortcutTargetLike): boolean {
     );
   }
   return false;
+}
+
+/**
+ * Blurs `document.activeElement` when it is an editable form control
+ * (`INPUT` / `TEXTAREA` / `SELECT` / `contenteditable`) that does NOT contain
+ * the incoming pointer event's `target`.
+ */
+export function blurStaleEditableFocus(
+  target: EventTarget | null,
+  activeElement?: unknown,
+): boolean {
+  const activeEl =
+    activeElement !== undefined
+      ? activeElement
+      : typeof document !== 'undefined'
+        ? document.activeElement
+        : null;
+  if (!activeEl || !isEditableEventTarget(activeEl as ShortcutTargetLike)) {
+    return false;
+  }
+  if (target && target === activeEl) {
+    return false;
+  }
+  const focusable = activeEl as FocusableEditableElementLike;
+  if (target && typeof focusable.contains === 'function') {
+    const canSafelyCheckContains =
+      typeof Node === 'undefined' || !(activeEl instanceof Node) || target instanceof Node;
+    if (canSafelyCheckContains && focusable.contains(target)) {
+      return false;
+    }
+  }
+  if (typeof focusable.blur === 'function') {
+    focusable.blur();
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Returns true when `target` is a `<textarea>` or `<select>` hosted inside a canvas
+ * ACP session card (and outside modals, drawers, trays, dialogs, or popup menus).
+ */
+export function isCanvasAcpEditableControl(target: ShortcutTargetLike): boolean {
+  if (!target || typeof target !== 'object') {
+    return false;
+  }
+  const el = target as EditableTargetLike;
+  const tag = typeof el.tagName === 'string' ? el.tagName.toUpperCase() : '';
+  if (tag !== 'TEXTAREA' && tag !== 'SELECT') {
+    return false;
+  }
+  if (isBlockedUiOverlayTarget(target)) {
+    return false;
+  }
+  return typeof el.closest === 'function' && Boolean(el.closest('.acp-session-card'));
+}
+
+export function hasOpenPopupOrModal(
+  doc: Pick<Document, 'querySelector'> | null = typeof document !== 'undefined' ? document : null,
+): boolean {
+  if (!doc) {
+    return false;
+  }
+  return doc.querySelector(OPEN_POPUP_OR_MODAL_SELECTOR) !== null;
+}
+
+/**
+ * Returns true when pressing `Escape` should gracefully blur a focused `<textarea>` or `<select>`
+ * inside a canvas ACP session card (outside IME composition and with no modal/popup menu open).
+ */
+export function shouldBlurCanvasAcpControlOnEscape(
+  event: ShortcutEventLike & { keyCode?: number; defaultPrevented?: boolean },
+  activeElement: ShortcutTargetLike,
+  hasOpenOverlay = false,
+): boolean {
+  if (
+    event.defaultPrevented ||
+    event.isComposing ||
+    event.keyCode === 229 ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.altKey ||
+    event.shiftKey
+  ) {
+    return false;
+  }
+  if (event.key !== 'Escape' && event.code !== 'Escape') {
+    return false;
+  }
+  if (hasOpenOverlay) {
+    return false;
+  }
+  return isCanvasAcpEditableControl(activeElement);
 }
 
 export function deriveEffectiveInteractionMode(
