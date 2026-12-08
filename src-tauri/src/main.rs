@@ -6,6 +6,8 @@ mod desktop;
 mod edge_geometry;
 #[cfg(test)]
 mod external_links_tests;
+#[cfg(test)]
+mod media_export_tests;
 mod os_notifications;
 mod platform;
 mod state;
@@ -112,6 +114,8 @@ fn main() {
             commands::install_widget_package,
             commands::get_recent_topic_events,
             commands::export_widget_package,
+            commands::save_exported_media_file,
+            commands::reveal_exported_media_file,
             commands::set_window_hidden,
             commands::open_external_url,
             commands::set_secret,

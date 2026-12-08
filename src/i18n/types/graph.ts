@@ -79,5 +79,22 @@ export interface GraphLocaleMessages {
       forkFailedSuggestion: string;
       forkSuccessToast: (branchTitle: string) => string;
     };
+    videoExport: {
+      exportBtn: string;
+      exportBtnTitle: string;
+      exportingProgress: (current: number, total: number) => string;
+      cancelBtn: string;
+      doneMessage: (filename: string) => string;
+      revealFolderBtn: string;
+      dismissAria: string;
+      unsupportedSummary: string;
+      unsupportedSuggestion: string;
+      emptySummary: string;
+      emptySuggestion: string;
+      failedSummary: string;
+      failedSuggestion: string;
+      revealFailedSummary: string;
+      revealFailedSuggestion: string;
+    };
   };
 }
