@@ -32,7 +32,7 @@ pub(super) fn parse_initial_graph_ops(content: &Value) -> Result<Vec<GraphOp>, M
     }
     let obj = content.as_object().ok_or_else(|| {
         McpError::InvalidParams(
-            "content for kind 'graph' must be an object (may be {} or contain groups/nodes/edges/milestones/ops)"
+            r#"content for kind 'graph' must be an object (may be {} or contain groups/nodes/edges/milestones/ops). Minimal valid example: {"nodes":[{"id":"n1","title":"Root","status":"exploring"}]}"#
                 .into(),
         )
     })?;
