@@ -250,14 +250,13 @@ export function useAcpSessions({
 
   const setFocusSessionId: React.Dispatch<React.SetStateAction<string | null>> = useCallback(
     (action) => {
-      setFocusSessionIdRaw((prev) => {
-        const next = typeof action === 'function' ? action(prev) : action;
-        focusSessionIdRef.current = next;
-        if (next) {
-          markSessionRead(next);
-        }
-        return next;
-      });
+      const next =
+        typeof action === 'function' ? action(focusSessionIdRef.current) : action;
+      focusSessionIdRef.current = next;
+      setFocusSessionIdRaw(next);
+      if (next) {
+        markSessionRead(next);
+      }
     },
     [markSessionRead],
   );
