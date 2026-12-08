@@ -29,10 +29,9 @@ import {
   AcpAssistantMessageBlock,
   AcpErrorBlock,
   AcpPermissionBlock,
-  AcpThoughtGroupBlock,
+  AcpProcessGroupBlock,
   AcpTimelineBlock,
   AcpTimelineHistoryList,
-  AcpToolGroupBlock,
   AcpUserMessageBlock,
 } from '../src/components/AcpTimelineBlock';
 import { AcpTimelineView } from '../src/components/AcpTimelineView';
@@ -206,14 +205,13 @@ describe('L1: ACP Timeline Windowing, Sticky Scroll, React.memo Isolation & Virt
     expect((AcpTimelineBlock as unknown as { $$typeof?: symbol }).$$typeof).toBe(memoType);
     expect((AcpUserMessageBlock as unknown as { $$typeof?: symbol }).$$typeof).toBe(memoType);
     expect((AcpAssistantMessageBlock as unknown as { $$typeof?: symbol }).$$typeof).toBe(memoType);
-    expect((AcpThoughtGroupBlock as unknown as { $$typeof?: symbol }).$$typeof).toBe(memoType);
-    expect((AcpToolGroupBlock as unknown as { $$typeof?: symbol }).$$typeof).toBe(memoType);
+    expect((AcpProcessGroupBlock as unknown as { $$typeof?: symbol }).$$typeof).toBe(memoType);
     expect((AcpPermissionBlock as unknown as { $$typeof?: symbol }).$$typeof).toBe(memoType);
     expect((AcpErrorBlock as unknown as { $$typeof?: symbol }).$$typeof).toBe(memoType);
   });
 
   it('computes dynamic virtual layout and bounded visible ranges for long focus timelines', () => {
-    const runtime = buildLongRuntime(65, false); // 65 * 4 = 260 display blocks
+    const runtime = buildLongRuntime(70, false); // 70 * 3 = 210 display blocks
     const blocks = groupTimelineItems(runtime.items, 'en-US');
     expect(blocks.length).toBeGreaterThan(200);
 
