@@ -14,9 +14,11 @@ import {
   type GitRunner,
 } from '../scripts/check-release-cache-warm.mjs';
 import {
-  asArray,
+  EMBEDDED_TAURI_WIDGET_IDS,
+  classifyChangedPaths,
+} from '../scripts/detect-ci-changes.mjs';
+import {
   asObject,
-  findStepByUsesPrefix,
   getSteps,
   parseWorkflowYaml,
 } from './workflowYamlParser';
@@ -158,7 +160,7 @@ describe('L1: CI Workflow Sharding & macOS Queue Unblock (Issue #177)', () => {
     });
   });
 
-  it('splits browser-smoke into 4 parallel Vitest shards using pnpm 10-compatible --shard syntax while keeping per-shard serial Chrome', () => {
+  it('splits browser-smoke into 4 balanced parallel shards via run-browser-shard.mjs while keeping per-shard serial Chrome', () => {
     const browserJob = asObject(ciJobs['browser-smoke'], 'ci.jobs.browser-smoke');
     expect(browserJob.needs).toEqual(['changes']);
     expect(browserJob.if).toBe("needs.changes.outputs.browser == 'true'");
@@ -170,10 +172,8 @@ describe('L1: CI Workflow Sharding & macOS Queue Unblock (Issue #177)', () => {
     expect(matrix.shard).toEqual([1, 2, 3, 4]);
 
     const steps = getSteps(browserJob, 'ci.jobs.browser-smoke');
-    const smokeStep = steps.find((step) => step.run?.includes('pnpm test:browser'));
-    expect(smokeStep?.run).toBe('pnpm test:browser --shard=${{ matrix.shard }}/4');
-    // pnpm 10 forwards literal `--` to vitest, which causes vitest to ignore `--shard`!
-    expect(smokeStep?.run).not.toContain('-- --shard');
+    const smokeStep = steps.find((step) => step.run?.includes('run-browser-shard.mjs'));
+    expect(smokeStep?.run).toBe('node scripts/run-browser-shard.mjs --shard=${{ matrix.shard }}/4');
     expect(smokeStep?.env?.PULSE_HUB_REQUIRE_CHROME).toBe('1');
 
     const vitestBrowserConfig = fs.readFileSync(VITEST_BROWSER_CONFIG_PATH, 'utf8');
@@ -188,20 +188,8 @@ describe('L1: CI Workflow Sharding & macOS Queue Unblock (Issue #177)', () => {
     expect(changesOutputs.tauri_build).toBe('${{ steps.filter.outputs.tauri_build }}');
 
     const changesSteps = getSteps(changesJob, 'ci.jobs.changes');
-    const filterStep = findStepByUsesPrefix(changesSteps, 'dorny/paths-filter@');
-    const filtersRaw = filterStep.with?.filters;
-    expect(typeof filtersRaw).toBe('string');
-
-    const filters = parseWorkflowYaml(String(filtersRaw));
-    const rustPatterns = asArray(filters.rust, 'filters.rust').map(String);
-    const tauriBuildPatterns = asArray(filters.tauri_build, 'filters.tauri_build').map(String);
-
-    // rust-check (ubuntu-latest) validates every built-in widget via widget-pkg tests
-    expect(rustPatterns).toContain('widgets/**');
-    expect(rustPatterns).toContain('!widgets/**/*.md');
-
-    // build-matrix (macos-latest/windows-latest) must NOT trigger on arbitrary showcase widgets
-    expect(tauriBuildPatterns).not.toContain('widgets/**');
+    const detectStep = changesSteps.find((step) => step.run?.includes('scripts/detect-ci-changes.mjs'));
+    expect(detectStep?.id).toBe('filter');
 
     // Every widget embedded via include_str! in src-tauri/src/bootstrap.rs MUST be covered
     const bootstrapSource = fs.readFileSync(BOOTSTRAP_RS_PATH, 'utf8');
@@ -217,18 +205,31 @@ describe('L1: CI Workflow Sharding & macOS Queue Unblock (Issue #177)', () => {
       'com.pulsehub.pulse-radar',
       'com.pulsehub.service-metrics',
     ]);
+    expect([...EMBEDDED_TAURI_WIDGET_IDS].sort()).toEqual([...embeddedWidgets].sort());
+
+    // Showcase widgets trigger rust-check + web + browser, but NOT build-matrix (macos/windows)
+    const showcase = classifyChangedPaths(['widgets/com.pulsehub.github-dev-watcher/logic.js']);
+    expect(showcase.rust).toBe(true);
+    expect(showcase.tauri_build).toBe(false);
 
     for (const widgetId of embeddedWidgets) {
-      expect(tauriBuildPatterns).toContain(`widgets/${widgetId}/**`);
-      expect(tauriBuildPatterns).toContain(`!widgets/${widgetId}/**/*.md`);
+      const starter = classifyChangedPaths([`widgets/${widgetId}/manifest.json`]);
+      expect(starter.rust).toBe(true);
+      expect(starter.tauri_build).toBe(true);
+
+      const starterDoc = classifyChangedPaths([`widgets/${widgetId}/README.md`]);
+      expect(starterDoc.rust).toBe(false);
+      expect(starterDoc.tauri_build).toBe(false);
     }
 
     const rustCheckJob = asObject(ciJobs['rust-check'], 'ci.jobs.rust-check');
     expect(rustCheckJob['runs-on']).toBe('ubuntu-latest');
     expect(rustCheckJob.if).toBe("needs.changes.outputs.rust == 'true'");
+    expect(rustCheckJob['timeout-minutes']).toBe(15);
 
     const buildMatrixJob = asObject(ciJobs['build-matrix'], 'ci.jobs.build-matrix');
     expect(buildMatrixJob.if).toBe("needs.changes.outputs.tauri_build == 'true'");
+    expect(buildMatrixJob['timeout-minutes']).toBe(15);
     const buildMatrix = asObject(
       asObject(buildMatrixJob.strategy, 'build-matrix.strategy').matrix,
       'build-matrix.strategy.matrix',
