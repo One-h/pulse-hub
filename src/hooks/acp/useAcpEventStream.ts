@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { AcpPromptAttachment, AcpSessionCardRecord, BusEvent } from '../../generated/protocol';
+import { recordAcpEngineRuntimePreferences } from '../../canvas-runtime/acpCreateDefaults';
 import {
   ACP_DRAWER_SESSION_ID,
   appendUserPrompt,
@@ -384,6 +385,19 @@ export function useAcpEventStream({
           metaPatch.autoDeliverArtifacts = payload.autoDeliverArtifacts;
         }
         syncRecordState(sid, metaPatch);
+        const existingRec = findSessionRecord(sid);
+        if (
+          existingRec &&
+          ((payload.availableModels && payload.availableModels.length > 0) ||
+            (payload.availableThoughtLevels && payload.availableThoughtLevels.length > 0))
+        ) {
+          recordAcpEngineRuntimePreferences({
+            engine: existingRec.engine,
+            availableModels: payload.availableModels,
+            availableThoughtLevels: payload.availableThoughtLevels,
+            rememberSelection: false,
+          });
+        }
         return;
       }
       const prevState = runtimeRef.current[sid] ?? createInitialAcpRuntimeState();

@@ -2,6 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import type { AutoLayoutStrategy } from '../canvas-runtime/AutoLayout';
 import {
+  loadAcpCreateDefaults,
+  resolveInitialAcpCreateFormValues,
+} from '../canvas-runtime/acpCreateDefaults';
+import {
   buildCommandPaletteItems,
   type CommandPaletteItem,
 } from '../canvas-runtime/commandPalette';
@@ -17,7 +21,6 @@ import type {
   WidgetBundleDto,
 } from '../generated/protocol';
 import { getDictionary } from '../i18n';
-import { defaultToAcpPermissionMode } from '../theme/desktopConfig';
 import { THEMES, type ThemeId } from '../theme/tokens';
 import type { RestoredArtifactResult } from './canvas/useArtifactArchive';
 import type { ArtifactLocateTarget } from './canvas/useOffscreenArtifactLocate';
@@ -37,6 +40,7 @@ export interface UseCommandPaletteParams {
   minimapVisible?: boolean;
   defaultEngine: string;
   defaultAcpCwd: string;
+  recentAcpCwds?: readonly string[];
   defaultAcpPermissionMode: DefaultAcpPermissionMode;
   defaultAcpAutoDeliverArtifacts: boolean;
   unreadNotificationCount: number;
@@ -98,6 +102,7 @@ export function useCommandPalette({
   minimapVisible = true,
   defaultEngine,
   defaultAcpCwd,
+  recentAcpCwds = [],
   defaultAcpPermissionMode,
   defaultAcpAutoDeliverArtifacts,
   unreadNotificationCount,
@@ -363,12 +368,23 @@ export function useCommandPalette({
               }
               return;
             case 'new-acp-session': {
+              const stored = loadAcpCreateDefaults();
+              const resolved = resolveInitialAcpCreateFormValues({
+                stored,
+                defaultEngine,
+                defaultCwd: defaultAcpCwd,
+                recentCwds: recentAcpCwds,
+                defaultPermissionMode: defaultAcpPermissionMode,
+                defaultAutoDeliverArtifacts: defaultAcpAutoDeliverArtifacts,
+              });
               const created = await onCreateAcpSessionCard({
-                engine: defaultEngine || 'claude',
-                cwd: defaultAcpCwd,
+                engine: resolved.engine,
+                cwd: resolved.cwd,
                 canvasId: activeCanvasId,
-                permissionMode: defaultToAcpPermissionMode(defaultAcpPermissionMode),
-                autoDeliverArtifacts: defaultAcpAutoDeliverArtifacts,
+                modelId: resolved.modelId || undefined,
+                thoughtLevel: resolved.thoughtLevel || undefined,
+                permissionMode: resolved.permissionMode,
+                autoDeliverArtifacts: resolved.autoDeliverArtifacts,
               });
               if (created) {
                 await onLocateAcpSession(created);
@@ -454,6 +470,7 @@ export function useCommandPalette({
       onSwitchCanvas,
       onToggleAcpDrawer,
       onToggleMinimap,
+      recentAcpCwds,
       resolvedLocale,
       sessions,
       showToast,

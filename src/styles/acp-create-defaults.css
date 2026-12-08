@@ -1,0 +1,60 @@
+/* ACP Session Creation Shortcut Badge & Per-Engine Model/Thought-Level Controls */
+
+.add-card-acp-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.add-card-acp-shortcut-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--ph-border-strong);
+  background: var(--ph-surface);
+  color: var(--ph-text-secondary);
+  font-family: var(--ph-font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.45;
+  letter-spacing: 0.01em;
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.add-card-acp-model-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.add-card-acp-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 135px;
+  min-width: 0;
+}
+
+.add-card-acp-select {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: var(--ph-radius-xs);
+  border: 1px solid var(--ph-border-strong);
+  background: var(--ph-canvas-bg);
+  color: var(--ph-text-primary);
+  font-size: 11px;
+  font-family: var(--ph-font-sans);
+  cursor: pointer;
+}
+
+.add-card-acp-select:focus {
+  outline: none;
+  border-color: var(--ph-accent);
+}

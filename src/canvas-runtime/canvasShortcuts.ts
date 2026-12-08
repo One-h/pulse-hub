@@ -59,6 +59,26 @@ export function isEditableTarget(target: unknown): boolean {
 }
 
 /**
+ * Returns true for `Cmd+N` / `Ctrl+N` when no Alt/Shift modifier or IME composition is active.
+ */
+export function isNewAcpSessionShortcut(e: ShortcutKeyLike): boolean {
+  if (e.isComposing || e.altKey || e.shiftKey) {
+    return false;
+  }
+  if (!e.metaKey && !e.ctrlKey) {
+    return false;
+  }
+  return e.code === 'KeyN' || e.key.toLowerCase() === 'n';
+}
+
+/**
+ * Returns the platform-appropriate shortcut label for opening the New ACP Session entry.
+ */
+export function getNewAcpSessionShortcutHint(isMac: boolean): string {
+  return isMac ? '⌘N' : 'Ctrl+N';
+}
+
+/**
  * Returns true for `Shift+1` when no Ctrl/Cmd/Alt modifier or IME composition is active.
  */
 export function isFitToViewShortcut(e: ShortcutKeyLike): boolean {

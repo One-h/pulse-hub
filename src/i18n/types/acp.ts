@@ -48,6 +48,7 @@ export interface AcpLocaleMessages {
   acpSession: {
     addTitle: string;
     addSubtitle: string;
+    addShortcutTitle: (shortcut: string) => string;
     selectEngineAria: string;
     installedBadgeTitle: string;
     cwdPlaceholder: string;
@@ -85,9 +86,11 @@ export interface AcpLocaleMessages {
     cwdCopiedAria: (cwd: string) => string;
     modelLabel: string;
     modelSelectAria: string;
+    modelDefaultOption: string;
     modelFixedTitle: string;
     thoughtLevelLabel: string;
     thoughtLevelSelectAria: string;
+    thoughtLevelDefaultOption: string;
     thoughtLevelFixedTitle: string;
     permissionModeLabel: string;
     permissionModeAria: string;

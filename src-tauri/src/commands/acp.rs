@@ -244,7 +244,18 @@ pub async fn acp_create_session(
     let auto_deliver_artifacts = args
         .auto_deliver_artifacts
         .unwrap_or(settings.auto_deliver_canvas_artifacts);
-    let initial_model = args.model_id.clone().filter(|s| !s.trim().is_empty());
+    let initial_model = args
+        .model_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string);
+    let initial_thought_level = args
+        .thought_level
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string);
     let system_prompt = args
         .system_prompt
         .as_deref()
@@ -276,7 +287,7 @@ pub async fn acp_create_session(
         model_id: initial_model,
         available_models: Vec::new(),
         model_switch_supported: true,
-        thought_level: None,
+        thought_level: initial_thought_level,
         available_thought_levels: Vec::new(),
         thought_level_switch_supported: false,
         permission_mode: perm_mode,
@@ -313,6 +324,7 @@ pub async fn acp_create_session(
                 permission_mode: perm_mode,
                 auto_deliver_artifacts,
                 model_id: record.model_id.clone(),
+                thought_level: record.thought_level.clone(),
                 ..AcpSessionSpec::default()
             },
             Some(&canvas_id),
@@ -1181,5 +1193,28 @@ mod tests {
             ),
             "/Users/tester/workspace"
         );
+    }
+
+    #[test]
+    fn acp_create_session_args_accepts_optional_model_and_thought_level() {
+        let with_prefs: crate::state::AcpCreateSessionArgs =
+            serde_json::from_value(serde_json::json!({
+                "engine": "codex",
+                "cwd": "/tmp/demo",
+                "modelId": "gpt-5.4-mini",
+                "thoughtLevel": "high"
+            }))
+            .expect("deserialize args with modelId and thoughtLevel");
+        assert_eq!(with_prefs.model_id.as_deref(), Some("gpt-5.4-mini"));
+        assert_eq!(with_prefs.thought_level.as_deref(), Some("high"));
+
+        let legacy: crate::state::AcpCreateSessionArgs =
+            serde_json::from_value(serde_json::json!({
+                "engine": "claude",
+                "cwd": "/tmp/demo"
+            }))
+            .expect("deserialize legacy args without thoughtLevel");
+        assert_eq!(legacy.model_id, None);
+        assert_eq!(legacy.thought_level, None);
     }
 }

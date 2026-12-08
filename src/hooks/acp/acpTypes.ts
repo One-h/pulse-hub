@@ -40,6 +40,7 @@ export interface CreateAcpSessionCardInput {
   canvasId?: string;
   systemPrompt?: string | null;
   modelId?: string;
+  thoughtLevel?: string;
   permissionMode?: AcpPermissionMode;
   autoDeliverArtifacts?: boolean;
   parentSessionId?: string | null;
