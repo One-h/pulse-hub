@@ -17,6 +17,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
+use std::time::Duration;
 use tokio::sync::{broadcast, Mutex, Notify};
 use widget_pkg::{AcpDispatchSource, AcpPromptAttachment, AcpSessionStatus, AcpTimelineItem};
 
@@ -37,6 +38,8 @@ pub struct AcpSessionPool {
     mcp_url: String,
     mcp_token: String,
     acp_attachments_dir: Option<PathBuf>,
+    forwarder_turn_finished_delay_ms: Arc<AtomicU64>,
+    suppress_forwarder_turn_finished: Arc<AtomicBool>,
 }
 
 impl AcpSessionPool {
@@ -56,6 +59,8 @@ impl AcpSessionPool {
             mcp_url,
             mcp_token,
             acp_attachments_dir: None,
+            forwarder_turn_finished_delay_ms: Arc::new(AtomicU64::new(0)),
+            suppress_forwarder_turn_finished: Arc::new(AtomicBool::new(false)),
         }
     }
 
@@ -81,6 +86,22 @@ impl AcpSessionPool {
         if let Ok(mut guard) = self.engine_overrides.lock() {
             guard.insert(key, (command.into(), args));
         }
+    }
+
+    /// Inject artificial delay before the forwarder settles `TurnFinished` (used in integration tests).
+    #[doc(hidden)]
+    pub fn set_forwarder_turn_finished_delay_for_test(&self, delay: Duration) {
+        let ms = u64::try_from(delay.as_millis()).unwrap_or(u64::MAX);
+        self.forwarder_turn_finished_delay_ms
+            .store(ms, Ordering::SeqCst);
+    }
+
+    /// Suppress `TurnFinished` handling in the forwarder to simulate engines or lagged streams
+    /// that do not deliver an independent `TurnFinished` event (used in integration tests).
+    #[doc(hidden)]
+    pub fn set_suppress_forwarder_turn_finished_for_test(&self, suppress: bool) {
+        self.suppress_forwarder_turn_finished
+            .store(suppress, Ordering::SeqCst);
     }
 
     pub fn subscribe(&self) -> broadcast::Receiver<AcpSessionEvent> {
