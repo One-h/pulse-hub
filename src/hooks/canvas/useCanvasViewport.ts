@@ -294,16 +294,36 @@ export function useCanvasViewport({
     persistViewportForCanvas(desktopSettingsRef.current.activeCanvasId, zero, true);
   }, [desktopSettingsRef, persistViewportForCanvas, triggerViewportAnimation]);
 
+  const commitViewport = useCallback(
+    (next: ViewportState) => {
+      clearViewportAnimation();
+      userViewportSeqRef.current += 1;
+      const sanitized = sanitizeViewportState(next);
+      viewportRef.current = sanitized;
+      setViewportState(sanitized);
+      persistViewportForCanvas(desktopSettingsRef.current.activeCanvasId, sanitized, true);
+    },
+    [clearViewportAnimation, desktopSettingsRef, persistViewportForCanvas],
+  );
+
   const applyAnimatedViewport = useCallback(
     (next: ViewportState, canvasId?: string) => {
       const cid = canvasId ?? desktopSettingsRef.current.activeCanvasId;
       userViewportSeqRef.current += 1;
       triggerViewportAnimation();
-      viewportRef.current = next;
-      setViewportState(next);
-      persistViewportForCanvas(cid, next, true);
+      const sanitized = sanitizeViewportState(next);
+      viewportRef.current = sanitized;
+      setViewportState(sanitized);
+      persistViewportForCanvas(cid, sanitized, true);
     },
     [desktopSettingsRef, persistViewportForCanvas, triggerViewportAnimation],
+  );
+
+  const jumpViewport = useCallback(
+    (next: ViewportState) => {
+      applyAnimatedViewport(next);
+    },
+    [applyAnimatedViewport],
   );
 
   const handleFitToView = useCallback(
@@ -374,6 +394,8 @@ export function useCanvasViewport({
     userViewportSeqRef,
     viewportAnimating,
     setViewport,
+    commitViewport,
+    jumpViewport,
     hydrateCanvasViewports,
     applyRecoveredViewport,
     syncViewportOnCanvasSwitch,

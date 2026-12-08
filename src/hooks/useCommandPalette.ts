@@ -34,6 +34,7 @@ export interface UseCommandPaletteParams {
   sessions: readonly AcpSessionCardRecord[];
   activeThemeId: ThemeId;
   acpDrawerOpen: boolean;
+  minimapVisible?: boolean;
   defaultEngine: string;
   defaultAcpCwd: string;
   defaultAcpPermissionMode: DefaultAcpPermissionMode;
@@ -63,6 +64,7 @@ export interface UseCommandPaletteParams {
   ) => Promise<AcpSessionCardRecord | null>;
   onRestoreArtifact?: (widgetId: string) => Promise<RestoredArtifactResult | null>;
   onToggleAcpDrawer: () => void;
+  onToggleMinimap?: () => void;
   onOpenSettingsAt: (tab: SettingsTab) => void;
   onSelectTheme: (themeId: ThemeId) => void;
   onOpenNotificationCenter: () => void;
@@ -93,6 +95,7 @@ export function useCommandPalette({
   sessions,
   activeThemeId,
   acpDrawerOpen,
+  minimapVisible = true,
   defaultEngine,
   defaultAcpCwd,
   defaultAcpPermissionMode,
@@ -114,6 +117,7 @@ export function useCommandPalette({
   onRestoreAcpSession,
   onRestoreArtifact,
   onToggleAcpDrawer,
+  onToggleMinimap,
   onOpenSettingsAt,
   onSelectTheme,
   onOpenNotificationCenter,
@@ -226,6 +230,7 @@ export function useCommandPalette({
       sessions,
       activeThemeId,
       acpDrawerOpen,
+      minimapVisible,
       unreadNotificationCount,
       pendingHitlCount,
       developerMode,
@@ -239,6 +244,7 @@ export function useCommandPalette({
     canvases,
     developerMode,
     hydratedLayoutsByCanvas,
+    minimapVisible,
     open,
     pendingHitlCount,
     previewLayoutsByCanvasRef,
@@ -403,6 +409,9 @@ export function useCommandPalette({
             case 'open-hitl-inbox':
               onOpenHitlInbox();
               return;
+            case 'toggle-minimap':
+              onToggleMinimap?.();
+              return;
             default: {
               if (payload.actionId.startsWith('select-theme:') && payload.themeId) {
                 onSelectTheme(payload.themeId);
@@ -444,6 +453,7 @@ export function useCommandPalette({
       onSelectTheme,
       onSwitchCanvas,
       onToggleAcpDrawer,
+      onToggleMinimap,
       resolvedLocale,
       sessions,
       showToast,

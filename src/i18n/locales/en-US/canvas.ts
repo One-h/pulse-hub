@@ -243,4 +243,25 @@ export const enUSCanvas: CanvasLocaleMessages = {
       description: 'Warm charcoal & amber · Easy-on-eyes terminal vibe',
     },
   },
+  minimap: {
+    regionAria: 'Canvas minimap',
+    title: 'Minimap',
+    mapAria: 'Canvas overview map, click to jump or drag the viewport frame to pan',
+    collapseAria: 'Collapse minimap',
+    collapseTitle: 'Collapse minimap',
+    expandAria: 'Expand canvas minimap',
+    expandTitle: 'Expand canvas minimap',
+    expandWithOffscreenAria: (attentionCount, runningCount) =>
+      attentionCount > 0
+        ? `Expand canvas minimap (${attentionCount} off-screen waiting)`
+        : `Expand canvas minimap (${runningCount} off-screen running)`,
+    offscreenAttentionLabel: (count) => `Off-screen: ${count} waiting`,
+    offscreenRunningLabel: (count) => `Off-screen: ${count} running`,
+    offscreenBothLabel: (attentionCount, runningCount) =>
+      `Off-screen: ${attentionCount} waiting · ${runningCount} running`,
+    offscreenJumpTitle: (cardTitle, index, total) =>
+      total > 1 ? `Jump to "${cardTitle}" (${index}/${total})` : `Jump to "${cardTitle}"`,
+    offscreenJumpAria: (summaryLabel, cardTitle) => `${summaryLabel}, jump to ${cardTitle}`,
+    emptyHint: 'No cards',
+  },
 };

@@ -184,6 +184,8 @@ export function useCanvasState({
     userViewportSeqRef: viewportState.userViewportSeqRef,
     viewportAnimating: viewportState.viewportAnimating,
     setViewport: viewportState.setViewport,
+    commitViewport: viewportState.commitViewport,
+    jumpViewport: viewportState.jumpViewport,
     hydrateCanvasViewports: viewportState.hydrateCanvasViewports,
     applyRecoveredViewport: viewportState.applyRecoveredViewport,
     syncViewportOnCanvasSwitch: viewportState.syncViewportOnCanvasSwitch,
