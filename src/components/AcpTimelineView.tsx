@@ -173,17 +173,22 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
     );
     const dirName = useMemo(() => extractCwdName(cwd), [cwd]);
 
+    const isRunning = runtime.status === 'running';
+    const isWaiting = runtime.status === 'waiting';
+
     const blocks = useMemo(() => {
       if (prevBlocksSessionRef.current !== sessionId) {
         prevBlocksSessionRef.current = sessionId;
         prevBlocksRef.current = [];
         prevSettledRef.current = [];
       }
-      const grouped = groupTimelineItems(runtime.items, resolvedLocale);
+      const grouped = groupTimelineItems(runtime.items, resolvedLocale, {
+        isSessionRunning: isRunning,
+      });
       const stabilized = stabilizeDisplayBlocks(prevBlocksRef.current, grouped);
       prevBlocksRef.current = stabilized;
       return stabilized;
-    }, [resolvedLocale, runtime.items, sessionId]);
+    }, [isRunning, resolvedLocale, runtime.items, sessionId]);
 
     const hasPendingPermission = useMemo(
       () => getPendingPermissions(runtime).length > 0,
@@ -191,16 +196,28 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
     );
 
     const lastBlock = blocks[blocks.length - 1];
+    let tailDetailSig: string | number = '';
+    if (lastBlock) {
+      if (lastBlock.kind === 'assistant') {
+        tailDetailSig = lastBlock.text.length;
+      } else if (lastBlock.kind === 'process_group') {
+        const lastEntry = lastBlock.entries[lastBlock.entries.length - 1];
+        const entryTail = lastEntry
+          ? lastEntry.kind === 'thought' || lastEntry.kind === 'assistant'
+            ? lastEntry.text.length
+            : lastEntry.kind === 'tool'
+              ? `${lastEntry.status}:${lastEntry.detail?.length ?? 0}`
+              : (lastEntry.resolution ?? '')
+          : 0;
+        tailDetailSig = `${lastBlock.entries.length}:${lastBlock.thoughtCount}:${lastBlock.toolCount}:${lastBlock.failedToolCount}:${lastBlock.summaryText}:${lastBlock.activePreview ?? ''}:${lastBlock.isRunning}:${lastBlock.hasFailure}:${entryTail}`;
+      } else if (lastBlock.kind === 'permission') {
+        tailDetailSig = lastBlock.resolution ?? 'pending';
+      } else {
+        tailDetailSig = lastBlock.ts;
+      }
+    }
     const tailContentSignature = lastBlock
-      ? `${blocks.length}:${lastBlock.id}:${
-          lastBlock.kind === 'assistant' || lastBlock.kind === 'thought_group'
-            ? lastBlock.text.length
-            : lastBlock.kind === 'tool_group'
-              ? `${lastBlock.steps.length}:${lastBlock.summaryText}:${lastBlock.isRunning}:${lastBlock.hasFailure}`
-              : lastBlock.kind === 'permission'
-                ? (lastBlock.resolution ?? 'pending')
-                : lastBlock.ts
-        }:${runtime.status}`
+      ? `${blocks.length}:${lastBlock.id}:${tailDetailSig}:${runtime.status}`
       : `0:${runtime.status}`;
 
     const syncComposerHeight = useCallback(() => {
@@ -340,8 +357,6 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
       }
     };
 
-    const isRunning = runtime.status === 'running';
-    const isWaiting = runtime.status === 'waiting';
     const inputPlaceholder =
       inputPlaceholderOverride ??
       (isRunning

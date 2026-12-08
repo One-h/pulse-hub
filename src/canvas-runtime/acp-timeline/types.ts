@@ -249,26 +249,47 @@ export interface AcpTimelineHistoryMeta {
   oldestTimelineSeq?: number | null;
 }
 
-export type AcpDisplayBlock =
-  | Extract<AcpTimelineItem, { kind: 'user' }>
-  | { id: string; kind: 'assistant'; text: string; ts: number }
+export type AcpProcessEntry =
   | {
       id: string;
-      kind: 'thought_group';
+      kind: 'thought';
       text: string;
       lineCount: number;
       preview: string;
       ts: number;
     }
-  | {
-      id: string;
-      kind: 'tool_group';
-      steps: Array<Extract<AcpTimelineItem, { kind: 'tool' }>>;
-      summaryText: string;
-      isRunning: boolean;
-      hasFailure: boolean;
-      ts: number;
-    }
+  | Extract<AcpTimelineItem, { kind: 'tool' }>
+  | Extract<AcpTimelineItem, { kind: 'assistant' }>
+  | Extract<AcpTimelineItem, { kind: 'permission' }>;
+
+export interface AcpProcessGroupBlock {
+  id: string;
+  kind: 'process_group';
+  entries: AcpProcessEntry[];
+  thoughtCount: number;
+  toolCount: number;
+  noteCount: number;
+  resolvedPermissionCount: number;
+  failedToolCount: number;
+  summaryText: string;
+  activePreview: string | null;
+  isRunning: boolean;
+  hasFailure: boolean;
+  ts: number;
+}
+
+export interface GroupTimelineItemsOptions {
+  /**
+   * When true, a trailing `process_group` at the end of the timeline with no subsequent
+   * final assistant reply, error, or pending permission is marked `isRunning: true`.
+   */
+  isSessionRunning?: boolean;
+}
+
+export type AcpDisplayBlock =
+  | Extract<AcpTimelineItem, { kind: 'user' }>
+  | { id: string; kind: 'assistant'; text: string; ts: number }
+  | AcpProcessGroupBlock
   | Extract<AcpTimelineItem, { kind: 'permission' }>
   | Extract<AcpTimelineItem, { kind: 'error' }>;
 

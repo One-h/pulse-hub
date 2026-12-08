@@ -459,16 +459,23 @@ describe('L3: ACP Timeline Artifact Focus Pills (same-canvas, cross-canvas, arch
 
             await maybeCaptureScreenshot(page.cdp, 'issue-247-same-canvas-focus.png');
 
-            // 4. Expand the tool group & verify inline step focus button also triggers cross-canvas jump
+            // 4. Expand the process_group & verify inline step focus button also triggers cross-canvas jump
             const crossCanvasFocus = await page.evalJson<{
+              processCollapsedBefore: boolean;
+              processBodyVisibleAfter: boolean;
               switchedCardVisible: boolean;
               highlighted: boolean;
               centeredXDiff: number;
               centeredYDiff: number;
             }>(`(async () => {
-              const trigger = document.querySelector('[data-session-id="acp-247-demo"] .acp-tool-group .acp-collapse-trigger');
+              const trigger = document.querySelector('[data-session-id="acp-247-demo"] [data-testid="acp-process-trigger"]');
+              if (!trigger) throw new Error('Missing process_group trigger');
+              const processCollapsedBefore = trigger.getAttribute('aria-expanded') === 'false';
               trigger.click();
               await new Promise((r) => setTimeout(r, 80));
+              const processBodyVisibleAfter = Boolean(
+                document.querySelector('[data-session-id="acp-247-demo"] [data-testid="acp-process-body"]'),
+              );
 
               const stepBtn = document.querySelector('[data-testid="acp-tool-step-artifact-locate"][data-widget-id="com.pulsehub.artifact.ops-release"]');
               if (!stepBtn) throw new Error('Missing inline step focus button');
@@ -488,6 +495,8 @@ describe('L3: ACP Timeline Artifact Focus Pills (same-canvas, cross-canvas, arch
               const cx = rect.left + rect.width / 2;
               const cy = rect.top + rect.height / 2;
               return {
+                processCollapsedBefore,
+                processBodyVisibleAfter,
                 switchedCardVisible: rect.width > 100 && rect.height > 100,
                 highlighted: opsCard.classList.contains('widget-frame-locate-highlight'),
                 centeredXDiff: Math.abs(cx - window.innerWidth / 2),
@@ -495,6 +504,8 @@ describe('L3: ACP Timeline Artifact Focus Pills (same-canvas, cross-canvas, arch
               };
             })()`);
 
+            expect(crossCanvasFocus.processCollapsedBefore).toBe(true);
+            expect(crossCanvasFocus.processBodyVisibleAfter).toBe(true);
             expect(crossCanvasFocus.switchedCardVisible).toBe(true);
             expect(crossCanvasFocus.highlighted).toBe(true);
             expect(crossCanvasFocus.centeredXDiff).toBeLessThan(120);

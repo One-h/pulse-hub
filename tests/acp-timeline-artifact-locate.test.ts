@@ -432,8 +432,14 @@ describe('Issue #247: Canvas-vs-Brief Role Division & Timeline Artifact Locate (
       status: 'done',
       lastError: null,
       queuedPrompts: [],
-      nextSeq: 5,
+      nextSeq: 6,
       items: [
+        {
+          id: 'th1',
+          kind: 'thought',
+          text: '整理版本发布数据并生成画布卡片',
+          ts: 99,
+        },
         {
           id: 't1',
           kind: 'tool',
@@ -525,6 +531,9 @@ describe('Issue #247: Canvas-vs-Brief Role Division & Timeline Artifact Locate (
         }),
       ),
     );
+    expect(zhHtml).toContain('data-block-kind="process_group"');
+    expect(zhHtml).toContain('data-testid="acp-process-trigger"');
+    expect(zhHtml).toContain('aria-expanded="false"');
     expect(zhHtml).toContain('版本发布概览');
     expect(zhHtml).toContain('定位卡片');
     expect(zhHtml).toContain('已归档');

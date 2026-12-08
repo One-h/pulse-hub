@@ -73,7 +73,7 @@ const PROFILER_HARNESS_HTML = `<!doctype html>
       const rawLabels = getDictionary('en-US').acpSession;
       const trackedLabels = new Proxy(rawLabels, {
         get(target, prop, receiver) {
-          if (prop === 'thoughtGroupPrefix' || prop === 'toolStepsCount') {
+          if (prop === 'processExpandTitle' || prop === 'processCollapseTitle') {
             window.__profilerCounts.historyLabelReads += 1;
           }
           return Reflect.get(target, prop, receiver);
@@ -243,6 +243,7 @@ describe('L2/L3: ACP Long-Conversation Timeline Perf, Sticky Scroll, Memo Isolat
                 const events = [{ sessionId: sid, kind: 'statusChanged', status: 'running' }];
                 for (let i = 1; i <= 45; i += 1) {
                   events.push(
+                    { sessionId: sid, kind: 'userPrompt', text: 'Turn ' + i, ts: 999 + i * 10 },
                     { sessionId: sid, kind: 'thoughtChunk', text: 'Inspecting step ' + i, ts: 1000 + i * 10 },
                     { sessionId: sid, kind: 'toolCall', toolCallId: 'tc-' + i, title: 'Read file_' + i + '.ts', status: 'completed', toolKind: 'read', ts: 1001 + i * 10 },
                     { sessionId: sid, kind: 'textChunk', text: 'Completed analysis block #' + i + ' with verification details.', ts: 1002 + i * 10 },
@@ -473,8 +474,8 @@ describe('L2/L3: ACP Long-Conversation Timeline Perf, Sticky Scroll, Memo Isolat
                 const hasFirstIndex = Boolean(scrollEl.querySelector('[data-block-index="0"]'));
                 const topBottomBtn = modal.querySelector('[data-testid="acp-scroll-bottom-btn"]');
 
-                const firstToolBtn = scrollEl.querySelector('.acp-tool-group .acp-collapse-trigger');
-                firstToolBtn.click();
+                const firstProcessBtn = scrollEl.querySelector('.acp-process-group .acp-collapse-trigger');
+                firstProcessBtn.click();
                 await new Promise((r) => setTimeout(r, 80));
                 const expandedStepCount = scrollEl.querySelectorAll('.acp-tool-step-row').length;
 
@@ -538,7 +539,7 @@ describe('L2/L3: ACP Long-Conversation Timeline Perf, Sticky Scroll, Memo Isolat
                 const activeCommits = window.__profilerCounts.activeCommits;
                 const activeText = document.querySelector('[data-acp-streaming="true"]')?.textContent ?? '';
 
-                document.querySelector('.acp-tool-group .acp-collapse-trigger').click();
+                document.querySelector('.acp-process-group .acp-collapse-trigger').click();
                 await new Promise((r) => setTimeout(r, 50));
                 const afterToggleLabelReads = window.__profilerCounts.historyLabelReads;
 
@@ -553,7 +554,7 @@ describe('L2/L3: ACP Long-Conversation Timeline Perf, Sticky Scroll, Memo Isolat
                 };
               })()`);
 
-              expect(profilerSnap.initialHasCalls).toBe(41);
+              expect(profilerSnap.initialHasCalls).toBe(31);
               expect(profilerSnap.afterStreamHasCalls).toBe(profilerSnap.initialHasCalls);
               expect(profilerSnap.afterStreamLabelReads).toBe(profilerSnap.initialLabelReads);
               expect(profilerSnap.activeCommits).toBe(21);
