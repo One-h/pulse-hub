@@ -13,15 +13,19 @@ use std::sync::{Arc, RwLock};
 use std::time::Duration;
 use widget_pkg::{
     contains_control_chars, is_secret_config_field, parse_template_tokens,
-    resolve_source_url_with_vars, validate_url_against_permissions, HttpContentType, TemplateToken,
+    resolve_source_url_with_vars, validate_url_against_allowed_hosts,
+    validate_url_against_permissions, HttpContentType, TemplateToken, TemplateVarScope,
     WidgetPermissions,
 };
 
-/// Single in-memory value extracted by a card-level resolver step.
+/// Single in-memory value extracted by a card-level or workspace-shared resolver step.
 #[derive(Clone)]
 pub struct ResolvedVar {
     pub value: String,
     pub sensitive: bool,
+    /// When set on a sensitive variable from a workspace shared resolver, every outgoing HTTP
+    /// request injecting this variable must target a host in this exact allowlist.
+    pub allowed_target_hosts: Option<Vec<String>>,
 }
 
 impl std::fmt::Debug for ResolvedVar {
@@ -36,6 +40,7 @@ impl std::fmt::Debug for ResolvedVar {
                 },
             )
             .field("sensitive", &self.sensitive)
+            .field("allowed_target_hosts", &self.allowed_target_hosts)
             .finish()
     }
 }
@@ -44,22 +49,38 @@ impl std::fmt::Debug for ResolvedVar {
 #[derive(Debug, Default, Clone)]
 pub struct ResolvedVarScope {
     pub resolvers: HashMap<String, HashMap<String, ResolvedVar>>,
+    pub shared_resolvers: HashMap<String, HashMap<String, ResolvedVar>>,
     pub steps: HashMap<String, HashMap<String, ResolvedVar>>,
 }
 
 impl ResolvedVarScope {
-    pub fn lookup(&self, is_step: bool, scope_id: &str, var_name: &str) -> Option<&ResolvedVar> {
-        if is_step {
-            self.steps.get(scope_id).and_then(|m| m.get(var_name))
-        } else {
-            self.resolvers.get(scope_id).and_then(|m| m.get(var_name))
+    pub fn lookup(
+        &self,
+        scope: TemplateVarScope,
+        scope_id: &str,
+        var_name: &str,
+    ) -> Option<&ResolvedVar> {
+        match scope {
+            TemplateVarScope::Step => self.steps.get(scope_id).and_then(|m| m.get(var_name)),
+            TemplateVarScope::Resolver => {
+                self.resolvers.get(scope_id).and_then(|m| m.get(var_name))
+            }
+            TemplateVarScope::SharedResolver => self
+                .shared_resolvers
+                .get(scope_id)
+                .and_then(|m| m.get(var_name)),
         }
     }
 
     /// Collect all `sensitive: true` values currently held in this scope for redaction assertions.
     pub fn collect_sensitive_values(&self) -> Vec<String> {
         let mut out = Vec::new();
-        for vars in self.resolvers.values().chain(self.steps.values()) {
+        for vars in self
+            .resolvers
+            .values()
+            .chain(self.shared_resolvers.values())
+            .chain(self.steps.values())
+        {
             for var in vars.values() {
                 if var.sensitive && var.value.len() >= 4 && !out.contains(&var.value) {
                     out.push(var.value.clone());
@@ -265,6 +286,25 @@ impl NetworkProxy {
         scope: &ResolvedVarScope,
         allow_newlines: bool,
     ) -> Result<String, BusError> {
+        self.resolve_template_string_for_target(
+            template,
+            config_schema,
+            config,
+            scope,
+            allow_newlines,
+            None,
+        )
+    }
+
+    pub fn resolve_template_string_for_target(
+        &self,
+        template: &str,
+        config_schema: &Value,
+        config: &Map<String, Value>,
+        scope: &ResolvedVarScope,
+        allow_newlines: bool,
+        target_url: Option<&str>,
+    ) -> Result<String, BusError> {
         let tokens = parse_template_tokens(template)?;
         let mut out = String::with_capacity(template.len());
         let check_chars = |val: &str, label: &str| -> Result<(), BusError> {
@@ -277,6 +317,23 @@ impl NetworkProxy {
                 return Err(BusError::InvalidConfig(format!(
                     "{label} contains forbidden control characters"
                 )));
+            }
+            Ok(())
+        };
+        let enforce_target_host = |scope_label: &str, var: &ResolvedVar| -> Result<(), BusError> {
+            if var.sensitive {
+                if let Some(allowed_hosts) = &var.allowed_target_hosts {
+                    let Some(url_str) = target_url else {
+                        return Err(BusError::SharedResolverPermissionDenied(format!(
+                                "sensitive shared resolver variable '{scope_label}' requires an explicit target URL"
+                            )));
+                    };
+                    validate_url_against_allowed_hosts(
+                        url_str,
+                        allowed_hosts,
+                        &format!("shared resolver '{scope_label}' allowedTargetHosts"),
+                    )?;
+                }
             }
             Ok(())
         };
@@ -335,27 +392,49 @@ impl NetworkProxy {
                     resolver_id,
                     var_name,
                 } => {
-                    let resolved =
-                        scope
-                            .lookup(false, &resolver_id, &var_name)
-                            .ok_or_else(|| BusError::ResolverFailed {
-                                resolver_id: resolver_id.clone(),
-                                message: format!(
-                                    "missing resolved variable '{resolver_id}.{var_name}'"
-                                ),
-                            })?;
+                    let resolved = scope
+                        .lookup(TemplateVarScope::Resolver, &resolver_id, &var_name)
+                        .ok_or_else(|| BusError::ResolverFailed {
+                            resolver_id: resolver_id.clone(),
+                            message: format!(
+                                "missing resolved variable '{resolver_id}.{var_name}'"
+                            ),
+                        })?;
+                    enforce_target_host(&format!("{resolver_id}.{var_name}"), resolved)?;
                     check_chars(
                         &resolved.value,
                         &format!("resolver variable '{resolver_id}.{var_name}'"),
                     )?;
                     out.push_str(&resolved.value);
                 }
+                TemplateToken::SharedResolver {
+                    shared_id,
+                    var_name,
+                } => {
+                    let resolved = scope
+                        .lookup(TemplateVarScope::SharedResolver, &shared_id, &var_name)
+                        .ok_or_else(|| BusError::ResolverFailed {
+                            resolver_id: format!("shared:{shared_id}"),
+                            message: format!(
+                                "missing shared resolver variable '{shared_id}.{var_name}'"
+                            ),
+                        })?;
+                    enforce_target_host(&format!("{shared_id}.{var_name}"), resolved)?;
+                    check_chars(
+                        &resolved.value,
+                        &format!("shared resolver variable '{shared_id}.{var_name}'"),
+                    )?;
+                    out.push_str(&resolved.value);
+                }
                 TemplateToken::Step { step_id, var_name } => {
-                    let resolved = scope.lookup(true, &step_id, &var_name).ok_or_else(|| {
-                        BusError::InvalidConfig(format!(
-                            "missing step variable '{step_id}.{var_name}'"
-                        ))
-                    })?;
+                    let resolved = scope
+                        .lookup(TemplateVarScope::Step, &step_id, &var_name)
+                        .ok_or_else(|| {
+                            BusError::InvalidConfig(format!(
+                                "missing step variable '{step_id}.{var_name}'"
+                            ))
+                        })?;
+                    enforce_target_host(&format!("{step_id}.{var_name}"), resolved)?;
                     check_chars(
                         &resolved.value,
                         &format!("step variable '{step_id}.{var_name}'"),
@@ -375,16 +454,39 @@ impl NetworkProxy {
         config: &Map<String, Value>,
         scope: &ResolvedVarScope,
     ) -> Result<Value, BusError> {
+        self.resolve_body_value_for_target(body, config_schema, config, scope, None)
+    }
+
+    pub fn resolve_body_value_for_target(
+        &self,
+        body: &Value,
+        config_schema: &Value,
+        config: &Map<String, Value>,
+        scope: &ResolvedVarScope,
+        target_url: Option<&str>,
+    ) -> Result<Value, BusError> {
         match body {
             Value::String(s) => {
-                let resolved =
-                    self.resolve_template_string(s, config_schema, config, scope, true)?;
+                let resolved = self.resolve_template_string_for_target(
+                    s,
+                    config_schema,
+                    config,
+                    scope,
+                    true,
+                    target_url,
+                )?;
                 Ok(Value::String(resolved))
             }
             Value::Array(arr) => {
                 let mut out = Vec::with_capacity(arr.len());
                 for item in arr {
-                    out.push(self.resolve_body_value(item, config_schema, config, scope)?);
+                    out.push(self.resolve_body_value_for_target(
+                        item,
+                        config_schema,
+                        config,
+                        scope,
+                        target_url,
+                    )?);
                 }
                 Ok(Value::Array(out))
             }
@@ -393,7 +495,13 @@ impl NetworkProxy {
                 for (k, v) in map {
                     out.insert(
                         k.clone(),
-                        self.resolve_body_value(v, config_schema, config, scope)?,
+                        self.resolve_body_value_for_target(
+                            v,
+                            config_schema,
+                            config,
+                            scope,
+                            target_url,
+                        )?,
                     );
                 }
                 Ok(Value::Object(out))
@@ -428,9 +536,9 @@ impl NetworkProxy {
                 permissions,
                 config_schema,
                 config,
-                |is_step, scope_id, var_name| {
+                |scope_kind, scope_id, var_name| {
                     scope
-                        .lookup(is_step, scope_id, var_name)
+                        .lookup(scope_kind, scope_id, var_name)
                         .map(|v| (v.value.clone(), v.sensitive))
                 },
             )?
@@ -448,7 +556,14 @@ impl NetworkProxy {
 
         let mut header_map = HeaderMap::new();
         for (k, v) in headers {
-            let resolved = self.resolve_template_string(v, config_schema, config, scope, false)?;
+            let resolved = self.resolve_template_string_for_target(
+                v,
+                config_schema,
+                config,
+                scope,
+                false,
+                Some(&resolved_url),
+            )?;
             if let (Ok(name), Ok(val)) = (
                 HeaderName::from_bytes(k.as_bytes()),
                 HeaderValue::from_str(&resolved),
@@ -464,7 +579,13 @@ impl NetworkProxy {
             .headers(header_map);
 
         if let Some(raw_body) = body {
-            let resolved_body = self.resolve_body_value(raw_body, config_schema, config, scope)?;
+            let resolved_body = self.resolve_body_value_for_target(
+                raw_body,
+                config_schema,
+                config,
+                scope,
+                Some(&resolved_url),
+            )?;
             match content_type {
                 HttpContentType::Json => {
                     req = req.json(&resolved_body);

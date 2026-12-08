@@ -4,6 +4,7 @@ mod artifact_graph;
 mod canvases;
 mod notifications;
 mod secrets;
+mod shared_resolvers;
 mod widgets;
 
 pub use acp_sessions::AcpTimelineSummary;
@@ -106,6 +107,15 @@ impl StateStore {
                 ciphertext BLOB NOT NULL,
                 updated_at INTEGER NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS shared_resolvers (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                spec_json TEXT NOT NULL,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_shared_resolvers_updated_at
+                ON shared_resolvers(updated_at DESC);
             CREATE TABLE IF NOT EXISTS notification_rules (
                 id TEXT PRIMARY KEY,
                 name TEXT NOT NULL,

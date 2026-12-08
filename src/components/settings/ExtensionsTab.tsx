@@ -7,12 +7,20 @@ import { useDeveloperMode } from '../../theme/developerMode';
 import { formatErrorFeedback } from '../../theme/errorFeedback';
 import { formatWidgetPermissionNotice } from '../../theme/uiCopy';
 import { CollapsibleDetails, InfoTip } from '../ui/InfoTip';
+import { SharedResolversSection } from './SharedResolversSection';
 import type { SettingsTabContext } from './types';
 
 export const ExtensionsTab: React.FC<SettingsTabContext> = ({
   runtime,
   desktopSettings,
   developerMode,
+  bundles,
+  sharedResolvers = [],
+  onSaveSharedResolver,
+  onDeleteSharedResolver,
+  onResetSharedResolver,
+  onTestSharedResolver,
+  onPromoteWidgetResolver,
   onWidgetInstalled,
   onSecretsChanged,
   onNotify,
@@ -120,13 +128,33 @@ export const ExtensionsTab: React.FC<SettingsTabContext> = ({
           actions: previewPkg.manifest.actions,
         },
         resolvedLocale,
+        sharedResolvers,
       )
     : null;
   const previewNonGetSources = (previewApproval?.sources ?? []).filter((src) => src.isNonGet);
   const previewResolvers = previewApproval?.resolvers ?? [];
+  const previewSharedResolvers = previewApproval?.sharedResolvers ?? [];
 
   return (
     <div className="settings-stack">
+      {onSaveSharedResolver &&
+        onDeleteSharedResolver &&
+        onResetSharedResolver &&
+        onTestSharedResolver && (
+          <SharedResolversSection
+            sharedResolvers={sharedResolvers}
+            bundles={bundles}
+            developerMode={developerMode}
+            onSave={onSaveSharedResolver}
+            onDelete={onDeleteSharedResolver}
+            onReset={onResetSharedResolver}
+            onTest={onTestSharedResolver}
+            onPromoteFromCard={onPromoteWidgetResolver}
+            onWidgetUpdated={onWidgetInstalled}
+            onNotify={onNotify}
+          />
+        )}
+
       <div className="settings-section-box">
         <div className="token-inspector-title">
           {isDevMode ? ext.importTitleDev : ext.importTitle}
@@ -159,6 +187,14 @@ export const ExtensionsTab: React.FC<SettingsTabContext> = ({
               {ext.permissionSummaryPrefix}
               {previewPermission.icon} {previewPermission.text}
             </div>
+            {previewSharedResolvers.length > 0 && (
+              <div data-testid="import-preview-shared-resolvers">
+                <strong>{t.artifactCard.live.approvalSharedResolversHeading}</strong>
+                {previewSharedResolvers.map((sr) => (
+                  <div key={sr.id}>{sr.text}</div>
+                ))}
+              </div>
+            )}
             {previewResolvers.length > 0 && (
               <div data-testid="import-preview-resolvers">
                 <strong>{t.artifactCard.live.approvalResolversHeading}</strong>

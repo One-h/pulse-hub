@@ -27,6 +27,7 @@ export const AppModals: React.FC = React.memo(function AppModals() {
     edgeSummon,
     hitl,
     notifications,
+    sharedResolvers,
     agent,
     acpSessions,
     acpFocus,
@@ -172,6 +173,7 @@ export const AppModals: React.FC = React.memo(function AppModals() {
       <ArtifactLiveApprovalModal
         bundle={canvas.liveApprovalBundle}
         acpSessions={acpSessions.sessions}
+        sharedResolvers={sharedResolvers.sharedResolvers}
         busy={
           canvas.liveApprovalBundle !== null &&
           canvas.liveBusyWidgetId === canvas.liveApprovalBundle.package.manifest.id
@@ -333,6 +335,8 @@ export const AppModals: React.FC = React.memo(function AppModals() {
           onSetSettingsTab(nextTab);
           if (nextTab === 'notifications') {
             void notifications.refreshNotificationData();
+          } else if (nextTab === 'extensions') {
+            void sharedResolvers.refreshSharedResolvers();
           }
         }}
         onSelectTheme={desktop.setThemeId}
@@ -354,8 +358,21 @@ export const AppModals: React.FC = React.memo(function AppModals() {
         onInstallBuiltinWidget={canvas.handleInstallBuiltinWidget}
         onInstallAllBuiltinWidgets={canvas.handleInstallAllBuiltinWidgets}
         onRemoveBuiltinWidget={canvas.handleRemoveBuiltinWidget}
-        onWidgetInstalled={() => void canvas.loadWidgets()}
-        onSecretsChanged={() => void canvas.refreshSecretKeys()}
+        onWidgetInstalled={() => {
+          void canvas.loadWidgets();
+          void sharedResolvers.refreshSharedResolvers();
+        }}
+        onSecretsChanged={() => {
+          void canvas.refreshSecretKeys();
+          void sharedResolvers.refreshSharedResolvers();
+        }}
+        sharedResolvers={sharedResolvers.sharedResolvers}
+        onSaveSharedResolver={sharedResolvers.saveSharedResolver}
+        onDeleteSharedResolver={sharedResolvers.deleteSharedResolver}
+        onResetSharedResolver={sharedResolvers.resetSharedResolver}
+        onTestSharedResolver={sharedResolvers.testSharedResolver}
+        onPromoteWidgetResolver={sharedResolvers.promoteWidgetResolver}
+        onRefreshSharedResolvers={sharedResolvers.refreshSharedResolvers}
         onSimulatePush={() => void bus.simulatePush()}
         onNotify={(msg) => onShowToast(msg)}
         onClose={() => onSetSettingsOpen(false)}

@@ -8,9 +8,9 @@ use crate::notifications::{
     NotificationCondition, DEFAULT_ACP_PROMPT_TEMPLATE,
 };
 use crate::resolvers::{
-    validate_http_body_and_content_type, validate_http_method, validate_invalidate_on,
-    validate_resolvers, HttpContentType, ResolverInvalidationRule, ResolverSpec,
-    ResolverVarCatalog,
+    is_valid_resolver_ident, validate_http_body_and_content_type, validate_http_method,
+    validate_invalidate_on, validate_resolvers, HttpContentType, ResolverInvalidationRule,
+    ResolverSpec, ResolverVarCatalog,
 };
 use crate::sources::{
     is_cloud_metadata_host, is_forbidden_shell, validate_data_source,
@@ -283,7 +283,9 @@ fn ensure_template_forbids_secrets(
                     )));
                 }
             }
-            TemplateToken::Resolver { .. } | TemplateToken::Step { .. } => {
+            TemplateToken::Resolver { .. }
+            | TemplateToken::SharedResolver { .. }
+            | TemplateToken::Step { .. } => {
                 return Err(WidgetPkgError::InvalidManifest(format!(
                     "ai_prompt action '{action_id}' {field_name} cannot reference resolver or step placeholders"
                 )));
@@ -477,6 +479,7 @@ pub fn resolve_action_cwd(
                 TemplateToken::Secret(_)
                 | TemplateToken::SecretFromConfig(_)
                 | TemplateToken::Resolver { .. }
+                | TemplateToken::SharedResolver { .. }
                 | TemplateToken::Step { .. } => {
                     return Err(WidgetPkgError::InvalidManifest(format!(
                         "ai_prompt action '{}' cwd cannot reference secrets or resolver variables",
@@ -777,14 +780,17 @@ pub struct WidgetPermissions {
     pub network: Vec<String>,
     #[serde(default)]
     pub commands: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub resolvers: Vec<String>,
 }
 
 impl WidgetPermissions {
-    /// Returns true when every network host and command requested by `self` is already
-    /// present in `granted`. Used to block silent privilege escalation on artifact updates.
+    /// Returns true when every network host, command, and shared resolver requested by `self` is
+    /// already present in `granted`. Used to block silent privilege escalation on artifact updates.
     pub fn is_subset_of(&self, granted: &WidgetPermissions) -> bool {
         let granted_net: HashSet<&str> = granted.network.iter().map(String::as_str).collect();
         let granted_cmd: HashSet<&str> = granted.commands.iter().map(String::as_str).collect();
+        let granted_res: HashSet<&str> = granted.resolvers.iter().map(String::as_str).collect();
         self.network
             .iter()
             .all(|host| granted_net.contains(host.as_str()))
@@ -792,6 +798,10 @@ impl WidgetPermissions {
                 .commands
                 .iter()
                 .all(|cmd| granted_cmd.contains(cmd.as_str()))
+            && self
+                .resolvers
+                .iter()
+                .all(|res| granted_res.contains(res.as_str()))
     }
 }
 
@@ -830,6 +840,14 @@ pub(crate) fn validate_permissions(permissions: &WidgetPermissions) -> Result<()
         }
         if is_forbidden_shell(entry) {
             return Err(WidgetPkgError::ShellCommandForbidden(entry.clone()));
+        }
+    }
+
+    for entry in &permissions.resolvers {
+        if !is_valid_resolver_ident(entry) {
+            return Err(WidgetPkgError::InvalidManifest(format!(
+                "invalid shared resolver id '{entry}' in permissions.resolvers"
+            )));
         }
     }
 
@@ -2066,6 +2084,7 @@ impl WidgetManifest {
             if artifact.live_status == ArtifactLiveStatus::PendingApproval
                 && (!self.permissions.network.is_empty()
                     || !self.permissions.commands.is_empty()
+                    || !self.permissions.resolvers.is_empty()
                     || !self.sources.is_empty()
                     || !self.resolvers.is_empty()
                     || !self.actions.is_empty())
@@ -2149,6 +2168,13 @@ fn validate_action(
                             )));
                         }
                     }
+                    TemplateToken::SharedResolver { shared_id, .. } => {
+                        if !permissions.resolvers.iter().any(|r| r == &shared_id) {
+                            return Err(WidgetPkgError::NetworkPermissionDenied(format!(
+                                "{actx} URL references shared resolver '{shared_id}' which is not declared in permissions.resolvers"
+                            )));
+                        }
+                    }
                     TemplateToken::Step { step_id, var_name } => {
                         return Err(WidgetPkgError::InvalidManifest(format!(
                             "{actx} URL cannot reference step variable '{step_id}.{var_name}'; use {{{{resolver:<id>.<var>}}}} instead"
@@ -2166,7 +2192,7 @@ fn validate_action(
                     )));
                 }
                 for tok in parse_template_tokens(hdr_val)? {
-                    validate_downstream_payload_token(&tok, &actx, resolver_catalog)?;
+                    validate_downstream_payload_token(&tok, &actx, permissions, resolver_catalog)?;
                 }
             }
             validate_http_method(&action.method, &actx)?;
@@ -2174,9 +2200,14 @@ fn validate_action(
                 action.content_type,
                 action.body.as_ref(),
                 &actx,
-                |tok| validate_downstream_payload_token(tok, &actx, resolver_catalog),
+                |tok| validate_downstream_payload_token(tok, &actx, permissions, resolver_catalog),
             )?;
-            validate_invalidate_on(&action.invalidate_on, resolver_catalog, &actx)?;
+            validate_invalidate_on(
+                &action.invalidate_on,
+                resolver_catalog,
+                &permissions.resolvers,
+                &actx,
+            )?;
             Ok(())
         }
         "bus_publish" => {
@@ -2270,6 +2301,7 @@ mod tests {
             permissions: WidgetPermissions {
                 network: vec!["127.0.0.1:11434".into()],
                 commands: vec![],
+                resolvers: vec![],
             },
             config_schema: json!({}),
             actions: vec![],

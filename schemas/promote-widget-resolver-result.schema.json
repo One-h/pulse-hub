@@ -1,0 +1,1340 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "PromoteWidgetResolverResult",
+  "description": "Result returned when promoting a card's private resolver to a workspace shared resolver.",
+  "type": "object",
+  "required": [
+    "sharedResolver",
+    "updatedWidget"
+  ],
+  "properties": {
+    "sharedResolver": {
+      "$ref": "#/definitions/SharedResolverSummary"
+    },
+    "updatedWidget": {
+      "$ref": "#/definitions/WidgetPackage"
+    }
+  },
+  "definitions": {
+    "ActionSpec": {
+      "type": "object",
+      "required": [
+        "id",
+        "label"
+      ],
+      "properties": {
+        "body": {
+          "default": null
+        },
+        "contentType": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/HttpContentType"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cwd": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "headers": {
+          "default": {},
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "id": {
+          "type": "string"
+        },
+        "invalidateOn": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ResolverInvalidationRule"
+          }
+        },
+        "kind": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "type": "string"
+        },
+        "method": {
+          "default": "POST",
+          "type": "string"
+        },
+        "promptTemplate": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "requiresConfirm": {
+          "default": true,
+          "type": "boolean"
+        },
+        "resultTarget": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "resultTopic": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "topic": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "type": {
+          "type": "string"
+        },
+        "url": {
+          "default": "",
+          "type": "string"
+        }
+      }
+    },
+    "ArtifactAcpFeedbackProposal": {
+      "type": "object",
+      "properties": {
+        "conditions": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/NotificationCondition"
+          }
+        },
+        "cooldownSec": {
+          "default": 60,
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "dedupKeyTemplate": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "dedupTtlSec": {
+          "default": 0,
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "matchMode": {
+          "default": "all",
+          "allOf": [
+            {
+              "$ref": "#/definitions/ConditionMatchMode"
+            }
+          ]
+        },
+        "promptTemplate": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "summary": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "targetSessionId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "topic": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "ArtifactLiveProposal": {
+      "type": "object",
+      "properties": {
+        "acpFeedback": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ArtifactAcpFeedbackProposal"
+          }
+        },
+        "actions": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ActionSpec"
+          }
+        },
+        "logicJs": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "permissions": {
+          "default": {
+            "commands": [],
+            "network": []
+          },
+          "allOf": [
+            {
+              "$ref": "#/definitions/WidgetPermissions"
+            }
+          ]
+        },
+        "resolvers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ResolverSpec"
+          }
+        },
+        "sources": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/DataSourceSpec"
+          }
+        },
+        "summary": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "topics": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "ArtifactLiveStatus": {
+      "type": "string",
+      "enum": [
+        "static",
+        "pending_approval",
+        "active"
+      ]
+    },
+    "ConditionMatchMode": {
+      "type": "string",
+      "enum": [
+        "all",
+        "any"
+      ]
+    },
+    "ConditionOperator": {
+      "type": "string",
+      "enum": [
+        "eq",
+        "neq",
+        "gt",
+        "gte",
+        "lt",
+        "lte",
+        "contains",
+        "exists"
+      ]
+    },
+    "DataSourceSpec": {
+      "type": "object",
+      "required": [
+        "id",
+        "topic",
+        "type"
+      ],
+      "properties": {
+        "args": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "body": true,
+        "canvasId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "command": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "contentType": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/HttpContentType"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "engines": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "headers": {
+          "default": {},
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "id": {
+          "type": "string"
+        },
+        "intervalMs": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "intervalSec": {
+          "default": 0,
+          "allOf": [
+            {
+              "$ref": "#/definitions/IntervalSpec"
+            }
+          ]
+        },
+        "invalidateOn": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ResolverInvalidationRule"
+          }
+        },
+        "method": {
+          "default": "GET",
+          "type": "string"
+        },
+        "metrics": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "priority": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "staleTtlSec": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "timeoutSec": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "topic": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "url": {
+          "default": "",
+          "type": "string"
+        },
+        "windowDays": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/WindowSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "windowHours": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/WindowSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "EdgeDirection": {
+      "type": "string",
+      "enum": [
+        "left",
+        "right",
+        "top",
+        "bottom"
+      ]
+    },
+    "HttpContentType": {
+      "type": "string",
+      "enum": [
+        "json",
+        "form",
+        "raw"
+      ]
+    },
+    "IntervalSpec": {
+      "description": "Refresh interval in seconds for a declarative data source: either a fixed positive integer or a `{{config:<key>}}` template placeholder.",
+      "anyOf": [
+        {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        {
+          "type": "string"
+        }
+      ]
+    },
+    "JsonPathEqualsCondition": {
+      "type": "object",
+      "required": [
+        "path",
+        "value"
+      ],
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "value": true
+      }
+    },
+    "NotificationActions": {
+      "type": "object",
+      "properties": {
+        "highlightWidgetId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "osNotification": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/OsNotificationAction"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "routeToAcpSession": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RouteToAcpSessionAction"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "summonEdge": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/EdgeDirection"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "NotificationCondition": {
+      "type": "object",
+      "required": [
+        "op",
+        "path"
+      ],
+      "properties": {
+        "op": {
+          "$ref": "#/definitions/ConditionOperator"
+        },
+        "path": {
+          "type": "string"
+        },
+        "value": true
+      }
+    },
+    "NotificationPreset": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "topic"
+      ],
+      "properties": {
+        "actions": {
+          "default": {},
+          "allOf": [
+            {
+              "$ref": "#/definitions/NotificationActions"
+            }
+          ]
+        },
+        "conditions": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/NotificationCondition"
+          }
+        },
+        "cooldownSec": {
+          "default": 300,
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "dedupKeyTemplate": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "dedupTtlSec": {
+          "default": 0,
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "forSec": {
+          "default": 0,
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "id": {
+          "type": "string"
+        },
+        "matchMode": {
+          "default": "all",
+          "allOf": [
+            {
+              "$ref": "#/definitions/ConditionMatchMode"
+            }
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "topic": {
+          "type": "string"
+        }
+      }
+    },
+    "OsNotificationAction": {
+      "type": "object",
+      "required": [
+        "body",
+        "title"
+      ],
+      "properties": {
+        "body": {
+          "type": "string"
+        },
+        "enabled": {
+          "default": true,
+          "type": "boolean"
+        },
+        "title": {
+          "type": "string"
+        }
+      }
+    },
+    "RendererKind": {
+      "type": "string",
+      "enum": [
+        "schema",
+        "svg",
+        "canvas-worker",
+        "html-sandbox"
+      ]
+    },
+    "ResolverExtractSource": {
+      "type": "string",
+      "enum": [
+        "json",
+        "header",
+        "cookie",
+        "stdout"
+      ]
+    },
+    "ResolverExtractSpec": {
+      "type": "object",
+      "required": [
+        "from",
+        "name"
+      ],
+      "properties": {
+        "cookieName": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "from": {
+          "$ref": "#/definitions/ResolverExtractSource"
+        },
+        "name": {
+          "type": "string"
+        },
+        "path": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sensitive": {
+          "default": true,
+          "type": "boolean"
+        }
+      }
+    },
+    "ResolverInvalidationRule": {
+      "type": "object",
+      "required": [
+        "resolverId"
+      ],
+      "properties": {
+        "jsonEquals": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/JsonPathEqualsCondition"
+          }
+        },
+        "resolverId": {
+          "type": "string"
+        },
+        "statuses": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint16",
+            "minimum": 0.0
+          }
+        }
+      }
+    },
+    "ResolverSpec": {
+      "type": "object",
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "cacheTtlSec": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "failureThreshold": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "id": {
+          "type": "string"
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "refreshSkewSec": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "steps": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ResolverStepSpec"
+          }
+        },
+        "ttlFrom": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "ResolverStepKind": {
+      "type": "string",
+      "enum": [
+        "http",
+        "local_command"
+      ]
+    },
+    "ResolverStepSpec": {
+      "type": "object",
+      "required": [
+        "id",
+        "type"
+      ],
+      "properties": {
+        "args": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "body": true,
+        "command": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "contentType": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/HttpContentType"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "extract": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ResolverExtractSpec"
+          }
+        },
+        "headers": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "id": {
+          "type": "string"
+        },
+        "method": {
+          "default": "GET",
+          "type": "string"
+        },
+        "timeoutSec": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "ttlFrom": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "type": {
+          "$ref": "#/definitions/ResolverStepKind"
+        },
+        "url": {
+          "type": "string"
+        }
+      }
+    },
+    "RouteToAcpSessionAction": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "default": false,
+          "type": "boolean"
+        },
+        "promptTemplate": {
+          "default": "",
+          "type": "string"
+        },
+        "targetSessionId": {
+          "default": "",
+          "type": "string"
+        }
+      }
+    },
+    "SharedResolverRuntimeStatus": {
+      "description": "Non-sensitive runtime cache and circuit-breaker snapshot for a workspace shared resolver.",
+      "type": "object",
+      "required": [
+        "cached",
+        "circuitOpen",
+        "consecutiveFailures"
+      ],
+      "properties": {
+        "cached": {
+          "type": "boolean"
+        },
+        "cachedExpiresInSec": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "circuitOpen": {
+          "type": "boolean"
+        },
+        "consecutiveFailures": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "lastError": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "SharedResolverSpec": {
+      "description": "Workspace-level named shared resolver definition persisted in SQLite (`shared_resolvers`) and decoupled from any individual card's lifecycle.",
+      "type": "object",
+      "required": [
+        "id",
+        "name"
+      ],
+      "properties": {
+        "allowedTargetHosts": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "cacheTtlSec": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "createdAt": {
+          "default": 0,
+          "type": "integer",
+          "format": "int64"
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "failureThreshold": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "permissions": {
+          "default": {
+            "commands": [],
+            "network": []
+          },
+          "allOf": [
+            {
+              "$ref": "#/definitions/WidgetPermissions"
+            }
+          ]
+        },
+        "refreshSkewSec": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "steps": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ResolverStepSpec"
+          }
+        },
+        "ttlFrom": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "updatedAt": {
+          "default": 0,
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    },
+    "SharedResolverSummary": {
+      "description": "Workspace shared resolver record enriched with live runtime status and referencing cards.",
+      "type": "object",
+      "required": [
+        "spec",
+        "status"
+      ],
+      "properties": {
+        "exportedVarNames": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "hasSensitiveVars": {
+          "default": false,
+          "type": "boolean"
+        },
+        "referencedWidgetCount": {
+          "default": 0,
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0.0
+        },
+        "referencedWidgetIds": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "spec": {
+          "$ref": "#/definitions/SharedResolverSpec"
+        },
+        "status": {
+          "$ref": "#/definitions/SharedResolverRuntimeStatus"
+        }
+      }
+    },
+    "WidgetArtifactKind": {
+      "type": "string",
+      "enum": [
+        "markdown",
+        "html",
+        "pr",
+        "rich",
+        "graph"
+      ]
+    },
+    "WidgetArtifactMeta": {
+      "type": "object",
+      "required": [
+        "artifactId",
+        "kind"
+      ],
+      "properties": {
+        "archivedAt": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "archivedFromCanvasId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "artifactId": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/definitions/WidgetArtifactKind"
+        },
+        "liveProposal": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/ArtifactLiveProposal"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "liveStatus": {
+          "$ref": "#/definitions/ArtifactLiveStatus"
+        },
+        "sourcePath": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sourceSessionId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sourceUrl": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "version": {
+          "default": 1,
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        }
+      }
+    },
+    "WidgetConfigFieldI18n": {
+      "type": "object",
+      "properties": {
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "placeholder": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "WidgetLocaleBundle": {
+      "type": "object",
+      "properties": {
+        "actions": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "configSchema": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/definitions/WidgetConfigFieldI18n"
+          }
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "notificationPresets": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/definitions/WidgetNotificationPresetI18n"
+          }
+        }
+      }
+    },
+    "WidgetManifest": {
+      "type": "object",
+      "required": [
+        "author",
+        "defaultSize",
+        "id",
+        "name",
+        "renderer",
+        "schemaVersion",
+        "version"
+      ],
+      "properties": {
+        "actions": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ActionSpec"
+          }
+        },
+        "allowAiRead": {
+          "default": true,
+          "type": "boolean"
+        },
+        "artifact": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/WidgetArtifactMeta"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "author": {
+          "type": "string"
+        },
+        "configSchema": {
+          "default": null
+        },
+        "defaultPinned": {
+          "type": "boolean"
+        },
+        "defaultSize": {
+          "$ref": "#/definitions/WidgetSize"
+        },
+        "i18n": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": {
+            "$ref": "#/definitions/WidgetLocaleBundle"
+          }
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "notificationPresets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/NotificationPreset"
+          }
+        },
+        "permissions": {
+          "default": {
+            "commands": [],
+            "network": []
+          },
+          "allOf": [
+            {
+              "$ref": "#/definitions/WidgetPermissions"
+            }
+          ]
+        },
+        "renderer": {
+          "$ref": "#/definitions/RendererKind"
+        },
+        "resolvers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ResolverSpec"
+          }
+        },
+        "schemaVersion": {
+          "type": "string"
+        },
+        "sources": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/DataSourceSpec"
+          }
+        },
+        "topics": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "version": {
+          "type": "string"
+        }
+      }
+    },
+    "WidgetNotificationPresetI18n": {
+      "type": "object",
+      "properties": {
+        "body": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "WidgetPackage": {
+      "type": "object",
+      "required": [
+        "manifest"
+      ],
+      "properties": {
+        "logicJs": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "manifest": {
+          "$ref": "#/definitions/WidgetManifest"
+        },
+        "viewHtml": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "viewJs": {
+          "default": "",
+          "type": "string"
+        }
+      }
+    },
+    "WidgetPermissions": {
+      "type": "object",
+      "properties": {
+        "commands": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "network": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "resolvers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "WidgetSize": {
+      "type": "object",
+      "required": [
+        "h",
+        "w"
+      ],
+      "properties": {
+        "h": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "w": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        }
+      }
+    },
+    "WindowSpec": {
+      "description": "Time window specification for a declarative `hub_analytics` data source: either a positive integer or a `{{config:<key>}}` template placeholder (which may resolve to an integer or duration presets such as `\"24h\"`, `\"7d\"`, or `\"30d\"`).",
+      "anyOf": [
+        {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        {
+          "type": "string"
+        }
+      ]
+    }
+  }
+}

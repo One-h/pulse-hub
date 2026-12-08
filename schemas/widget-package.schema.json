@@ -1116,6 +1116,12 @@
           "items": {
             "type": "string"
           }
+        },
+        "resolvers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       }
     },

@@ -40,6 +40,12 @@ pub enum BusError {
         failures: u32,
         last_error: String,
     },
+    #[error("shared resolver '{0}' not found")]
+    SharedResolverNotFound(String),
+    #[error("shared resolver '{0}' already exists")]
+    SharedResolverAlreadyExists(String),
+    #[error("shared resolver permission denied: {0}")]
+    SharedResolverPermissionDenied(String),
     #[error("invalid canvas operation: {0}")]
     InvalidCanvas(String),
     #[error("invalid graph operation: {0}")]

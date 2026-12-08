@@ -20,7 +20,8 @@ pub use config::{
     resolve_hub_analytics_window_hours, resolve_source_interval_sec, resolve_source_url,
     resolve_source_url_with_vars, validate_config_schema_definition, validate_config_values,
     validate_single_config_template, validate_source_interval_spec,
-    validate_url_template_against_permissions, IntervalSpec, TemplateToken, WindowSpec,
+    validate_url_template_against_permissions, IntervalSpec, TemplateToken, TemplateVarScope,
+    WindowSpec,
 };
 pub use desktop::{
     detect_system_locale, normalize_app_version, normalize_hotkey_spec, parse_locale_hint,
@@ -62,8 +63,8 @@ pub use package::{
 pub use resolvers::*;
 pub use sources::{
     extract_host_authority, is_cloud_metadata_host, is_forbidden_shell, validate_local_command,
-    validate_url_against_permissions, DataSourceSpec, CLOUD_METADATA_HOST,
-    DEFAULT_AGENT_STALE_TTL_SEC, DEFAULT_HUB_ANALYTICS_INTERVAL_SEC,
+    validate_url_against_allowed_hosts, validate_url_against_permissions, DataSourceSpec,
+    CLOUD_METADATA_HOST, DEFAULT_AGENT_STALE_TTL_SEC, DEFAULT_HUB_ANALYTICS_INTERVAL_SEC,
     DEFAULT_HUB_ANALYTICS_WINDOW_HOURS, DEFAULT_LOCAL_COMMAND_TIMEOUT_SEC,
     HUB_ANALYTICS_DEFAULT_TOPIC, MAX_HUB_ANALYTICS_WINDOW_DAYS, MAX_HUB_ANALYTICS_WINDOW_HOURS,
     MAX_LOCAL_COMMAND_TIMEOUT_SEC, MIN_AGENT_MONITOR_INTERVAL_MS, MIN_HUB_ANALYTICS_INTERVAL_SEC,

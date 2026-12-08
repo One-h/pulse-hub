@@ -459,6 +459,7 @@ async fn mcp_exposes_outer_card_geometry_and_allows_overlapping_canvas_layout() 
             permissions: WidgetPermissions {
                 network: vec!["127.0.0.1:4820".into()],
                 commands: vec![],
+                resolvers: vec![],
             },
             config_schema: json!({}),
             actions: vec![ActionSpec {

@@ -1,0 +1,243 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "SharedResolverSpec",
+  "description": "Workspace-level named shared resolver definition persisted in SQLite (`shared_resolvers`) and decoupled from any individual card's lifecycle.",
+  "type": "object",
+  "required": [
+    "id",
+    "name"
+  ],
+  "properties": {
+    "allowedTargetHosts": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "cacheTtlSec": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "createdAt": {
+      "default": 0,
+      "type": "integer",
+      "format": "int64"
+    },
+    "description": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "failureThreshold": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "id": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "permissions": {
+      "default": {
+        "commands": [],
+        "network": []
+      },
+      "allOf": [
+        {
+          "$ref": "#/definitions/WidgetPermissions"
+        }
+      ]
+    },
+    "refreshSkewSec": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "steps": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/ResolverStepSpec"
+      }
+    },
+    "ttlFrom": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "updatedAt": {
+      "default": 0,
+      "type": "integer",
+      "format": "int64"
+    }
+  },
+  "definitions": {
+    "HttpContentType": {
+      "type": "string",
+      "enum": [
+        "json",
+        "form",
+        "raw"
+      ]
+    },
+    "ResolverExtractSource": {
+      "type": "string",
+      "enum": [
+        "json",
+        "header",
+        "cookie",
+        "stdout"
+      ]
+    },
+    "ResolverExtractSpec": {
+      "type": "object",
+      "required": [
+        "from",
+        "name"
+      ],
+      "properties": {
+        "cookieName": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "from": {
+          "$ref": "#/definitions/ResolverExtractSource"
+        },
+        "name": {
+          "type": "string"
+        },
+        "path": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sensitive": {
+          "default": true,
+          "type": "boolean"
+        }
+      }
+    },
+    "ResolverStepKind": {
+      "type": "string",
+      "enum": [
+        "http",
+        "local_command"
+      ]
+    },
+    "ResolverStepSpec": {
+      "type": "object",
+      "required": [
+        "id",
+        "type"
+      ],
+      "properties": {
+        "args": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "body": true,
+        "command": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "contentType": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/HttpContentType"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "extract": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ResolverExtractSpec"
+          }
+        },
+        "headers": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "id": {
+          "type": "string"
+        },
+        "method": {
+          "default": "GET",
+          "type": "string"
+        },
+        "timeoutSec": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "ttlFrom": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "type": {
+          "$ref": "#/definitions/ResolverStepKind"
+        },
+        "url": {
+          "type": "string"
+        }
+      }
+    },
+    "WidgetPermissions": {
+      "type": "object",
+      "properties": {
+        "commands": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "network": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "resolvers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

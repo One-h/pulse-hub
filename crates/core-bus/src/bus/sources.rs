@@ -358,7 +358,7 @@ impl EventBus {
         let config_schema = pkg.manifest.config_schema.clone();
         let config_snapshot = effective_config.clone();
 
-        if source.url.contains("{{resolver:") {
+        if source.url.contains("{{resolver:") || source.url.contains("{{shared:") {
             if let Err(err) = validate_url_template_against_permissions(&source.url, &permissions) {
                 warn!(
                     widget_id = %widget_id,

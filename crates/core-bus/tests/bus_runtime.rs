@@ -97,6 +97,7 @@ async fn pull_scheduler_injects_secret_and_publishes_to_bus() {
             permissions: WidgetPermissions {
                 network: vec![mock_addr.to_string()],
                 commands: vec![],
+                resolvers: vec![],
             },
             ..sample_widget_manifest("com.pulsehub.mock-pull", "Mock Pull")
         },
@@ -207,6 +208,7 @@ async fn local_command_source_executes_whitelisted_binary_without_shell() {
             permissions: WidgetPermissions {
                 network: vec![],
                 commands: vec!["git".into()],
+                resolvers: vec![],
             },
             ..sample_widget_manifest("com.pulsehub.cmd-test", "Cmd Test")
         },
@@ -461,6 +463,7 @@ async fn unhiding_window_immediately_wakes_throttled_pull_source() {
             permissions: WidgetPermissions {
                 network: vec![mock_addr.to_string()],
                 commands: vec![],
+                resolvers: vec![],
             },
             ..sample_widget_manifest("com.pulsehub.wake-test", "Wake Test")
         },
@@ -553,6 +556,7 @@ async fn execute_widget_action_enforces_confirm_whitelist_and_injects_secret() {
             permissions: WidgetPermissions {
                 network: vec![mock_addr.to_string()],
                 commands: vec![],
+                resolvers: vec![],
             },
             actions: vec![ActionSpec {
                 id: "restart-svc".into(),
@@ -618,6 +622,7 @@ async fn execute_widget_action_enforces_confirm_whitelist_and_injects_secret() {
             &WidgetPermissions {
                 network: vec!["169.254.169.254".into()],
                 commands: vec![],
+                resolvers: vec![],
             },
         )
         .await
@@ -684,6 +689,7 @@ fn schedule_widget_sources_from_non_tokio_thread_uses_runtime_handle_without_pan
             permissions: WidgetPermissions {
                 network: vec![mock_addr.to_string()],
                 commands: vec!["git".into()],
+                resolvers: vec![],
             },
             ..sample_widget_manifest("com.pulsehub.non-tokio-regression", "Non-Tokio Regression")
         },
@@ -751,6 +757,7 @@ fn schedule_widget_sources_without_any_runtime_returns_error_instead_of_panickin
                 permissions: WidgetPermissions {
                     network: vec![],
                     commands: vec!["git".into()],
+                    resolvers: vec![],
                 },
                 ..sample_widget_manifest("com.pulsehub.no-rt-source", "No Runtime")
             },

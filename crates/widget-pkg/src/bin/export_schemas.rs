@@ -17,10 +17,12 @@ use widget_pkg::{
     HitlAskRequest, HitlAskResult, HitlAskSubmission, HitlClearResult, HitlInboxSnapshot,
     HitlPresentCard, HitlPresentRequest, HttpContentType, JsonPathEqualsCondition,
     NotificationHistoryEntry, NotificationRule, NotificationSettings, NotificationTriggerEvent,
-    OsNotificationPermissionInfo, OsNotificationTestResult, RenderedBox, RenderedLayoutEntry,
-    ResolverExtractSource, ResolverExtractSpec, ResolverInvalidationRule, ResolverSpec,
-    ResolverStepKind, ResolverStepSpec, RouteToAcpSessionAction, SandboxContextRequest,
-    SandboxContextResult, SandboxVerifyRequest, TopicSummary, WidgetArtifactKind,
+    OsNotificationPermissionInfo, OsNotificationTestResult, PromoteWidgetResolverResult,
+    RenderedBox, RenderedLayoutEntry, ResolverExtractSource, ResolverExtractSpec,
+    ResolverInvalidationRule, ResolverSpec, ResolverStepKind, ResolverStepSpec,
+    RouteToAcpSessionAction, SandboxContextRequest, SandboxContextResult, SandboxVerifyRequest,
+    SharedResolverRuntimeStatus, SharedResolverSpec, SharedResolverSummary,
+    SharedResolverTestResult, SharedResolverTestVarPreview, TopicSummary, WidgetArtifactKind,
     WidgetArtifactMeta, WidgetConfigRecord, WidgetManifest, WidgetPackage, WidgetStateRecord,
     WidgetVerifyResult,
 };
@@ -69,6 +71,30 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (
             "resolver-invalidation-rule.schema.json",
             serde_json::to_string_pretty(&schema_for!(ResolverInvalidationRule))?,
+        ),
+        (
+            "shared-resolver-spec.schema.json",
+            serde_json::to_string_pretty(&schema_for!(SharedResolverSpec))?,
+        ),
+        (
+            "shared-resolver-runtime-status.schema.json",
+            serde_json::to_string_pretty(&schema_for!(SharedResolverRuntimeStatus))?,
+        ),
+        (
+            "shared-resolver-summary.schema.json",
+            serde_json::to_string_pretty(&schema_for!(SharedResolverSummary))?,
+        ),
+        (
+            "shared-resolver-test-var-preview.schema.json",
+            serde_json::to_string_pretty(&schema_for!(SharedResolverTestVarPreview))?,
+        ),
+        (
+            "shared-resolver-test-result.schema.json",
+            serde_json::to_string_pretty(&schema_for!(SharedResolverTestResult))?,
+        ),
+        (
+            "promote-widget-resolver-result.schema.json",
+            serde_json::to_string_pretty(&schema_for!(PromoteWidgetResolverResult))?,
         ),
         (
             "widget-artifact-kind.schema.json",

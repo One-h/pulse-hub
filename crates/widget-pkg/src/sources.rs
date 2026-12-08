@@ -159,28 +159,37 @@ pub fn is_cloud_metadata_host(host: &str) -> bool {
     false
 }
 
-/// Validate a URL against a manifest's `permissions.network` whitelist.
-/// Internal/LAN hosts (`localhost`, `127.0.0.1`, RFC1918, `::1`) are allowed when explicitly declared.
-pub fn validate_url_against_permissions(
+/// Validate a URL's host/authority against an explicit allowlist of exact hosts (`host` or `host:port`),
+/// rejecting cloud metadata IPs and any host outside the list.
+pub fn validate_url_against_allowed_hosts(
     raw_url: &str,
-    permissions: &WidgetPermissions,
+    allowed_hosts: &[String],
+    list_name: &str,
 ) -> Result<(), WidgetPkgError> {
     let authority = extract_host_authority(raw_url)?;
     let parsed = Url::parse(raw_url)
         .map_err(|e| WidgetPkgError::InvalidManifest(format!("invalid URL '{raw_url}': {e}")))?;
     let host_only = parsed.host_str().unwrap_or_default();
 
-    let allowed = permissions
-        .network
+    let allowed = allowed_hosts
         .iter()
         .any(|entry| entry == &authority || entry == host_only);
 
     if !allowed {
         return Err(WidgetPkgError::NetworkPermissionDenied(format!(
-            "host '{authority}' is not declared in permissions.network"
+            "host '{authority}' is not declared in {list_name}"
         )));
     }
     Ok(())
+}
+
+/// Validate a URL against a manifest's `permissions.network` whitelist.
+/// Internal/LAN hosts (`localhost`, `127.0.0.1`, RFC1918, `::1`) are allowed when explicitly declared.
+pub fn validate_url_against_permissions(
+    raw_url: &str,
+    permissions: &WidgetPermissions,
+) -> Result<(), WidgetPkgError> {
+    validate_url_against_allowed_hosts(raw_url, &permissions.network, "permissions.network")
 }
 
 /// Returns true if `cmd` is a raw shell interpreter (forbidden to prevent `sh -c` injection).
@@ -302,6 +311,13 @@ fn validate_http_poll_source(
                     )));
                 }
             }
+            TemplateToken::SharedResolver { shared_id, .. } => {
+                if !permissions.resolvers.iter().any(|r| r == &shared_id) {
+                    return Err(WidgetPkgError::NetworkPermissionDenied(format!(
+                        "{sctx} URL references shared resolver '{shared_id}' which is not declared in permissions.resolvers"
+                    )));
+                }
+            }
             TemplateToken::Step { step_id, var_name } => {
                 return Err(WidgetPkgError::InvalidManifest(format!(
                     "{sctx} URL cannot reference step variable '{step_id}.{var_name}'; use {{{{resolver:<id>.<var>}}}} instead"
@@ -319,19 +335,25 @@ fn validate_http_poll_source(
             )));
         }
         for tok in parse_template_tokens(hdr_val)? {
-            validate_downstream_payload_token(&tok, &sctx, resolver_catalog)?;
+            validate_downstream_payload_token(&tok, &sctx, permissions, resolver_catalog)?;
         }
     }
     validate_http_body_and_content_type(src.content_type, src.body.as_ref(), &sctx, |tok| {
-        validate_downstream_payload_token(tok, &sctx, resolver_catalog)
+        validate_downstream_payload_token(tok, &sctx, permissions, resolver_catalog)
     })?;
-    validate_invalidate_on(&src.invalidate_on, resolver_catalog, &sctx)?;
+    validate_invalidate_on(
+        &src.invalidate_on,
+        resolver_catalog,
+        &permissions.resolvers,
+        &sctx,
+    )?;
     Ok(())
 }
 
 pub(crate) fn validate_downstream_payload_token(
     tok: &TemplateToken,
     context: &str,
+    permissions: &WidgetPermissions,
     resolver_catalog: &ResolverVarCatalog,
 ) -> Result<(), WidgetPkgError> {
     match tok {
@@ -345,6 +367,14 @@ pub(crate) fn validate_downstream_payload_token(
             {
                 return Err(WidgetPkgError::InvalidManifest(format!(
                     "{context} references undefined resolver variable '{resolver_id}.{var_name}'"
+                )));
+            }
+            Ok(())
+        }
+        TemplateToken::SharedResolver { shared_id, .. } => {
+            if !permissions.resolvers.iter().any(|r| r == shared_id) {
+                return Err(WidgetPkgError::NetworkPermissionDenied(format!(
+                    "{context} references shared resolver '{shared_id}' which is not declared in permissions.resolvers"
                 )));
             }
             Ok(())
@@ -431,7 +461,9 @@ fn validate_local_command_source(
                         src.id
                     )));
                 }
-                TemplateToken::Resolver { .. } | TemplateToken::Step { .. } => {
+                TemplateToken::Resolver { .. }
+                | TemplateToken::SharedResolver { .. }
+                | TemplateToken::Step { .. } => {
                     return Err(WidgetPkgError::CommandPermissionDenied(format!(
                         "local_command source '{}' args cannot reference resolver or step placeholders",
                         src.id
@@ -657,7 +689,9 @@ fn validate_hub_analytics_source(
                         src.id
                     )));
                 }
-                TemplateToken::Resolver { .. } | TemplateToken::Step { .. } => {
+                TemplateToken::Resolver { .. }
+                | TemplateToken::SharedResolver { .. }
+                | TemplateToken::Step { .. } => {
                     return Err(WidgetPkgError::InvalidManifest(format!(
                         "hub_analytics source '{}' canvasId cannot reference resolver or step placeholders",
                         src.id
@@ -711,6 +745,7 @@ mod tests {
             permissions: WidgetPermissions {
                 network: vec!["127.0.0.1:11434".into()],
                 commands: vec![],
+                resolvers: vec![],
             },
             config_schema: json!({}),
             actions: vec![],
@@ -816,6 +851,7 @@ mod tests {
         m.permissions = WidgetPermissions {
             network: vec!["api.github.com".into()],
             commands: vec!["git".into()],
+            resolvers: vec![],
         };
         m.config_schema = json!({
             "type": "object",

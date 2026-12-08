@@ -261,6 +261,13 @@ export const zhCNWidgets: WidgetsLocaleMessages = {
       approvalResolverHttpStep: (method, host) => `向 ${host} 发起 ${method} 前置连接`,
       approvalResolverCommandStep: (cmd) => `运行本机命令 ${cmd} 获取前置参数`,
       approvalResolverSensitiveNote: '敏感结果仅在本地内存中转，不会展示或保存',
+      approvalSharedResolversHeading: '复用的共享连接',
+      approvalSharedResolverLine: (name, hosts) =>
+        hosts
+          ? `将复用共享连接「${name}」（仅限用于 ${hosts}）`
+          : `将复用共享连接「${name}」`,
+      approvalSharedResolverMissingBadge: '尚未配置',
+      approvalSharedResolverSensitiveNote: '受保护结果仅在本地内存中转，且严格限定用于上述域名',
       approvalActionsHeading: '受控快捷操作',
       approvalPermissionsHeading: '授权范围',
       approvalCommandSource: (intervalSec, cmdLine) => `每 ${intervalSec} 秒执行命令：${cmdLine}`,
@@ -272,6 +279,7 @@ export const zhCNWidgets: WidgetsLocaleMessages = {
       approvalPermZero: '仅订阅本地更新，无需本机命令或联网权限',
       approvalPermCommands: (cmds) => `允许运行本机命令：${cmds}`,
       approvalPermNetwork: (hosts) => `仅联网访问：${hosts}`,
+      approvalPermSharedResolvers: (names) => `复用共享连接：${names}`,
       approvalWindowHiddenHint: '窗口隐藏时将自动暂停轮询，平时静止零额外开销。',
       approvalConfirmBtn: '确认并启用',
       approvalEnablingBtn: '启用中…',

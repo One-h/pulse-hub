@@ -176,6 +176,7 @@ async fn config_templates_pause_when_required_missing_and_hot_restart_http_poll_
             permissions: WidgetPermissions {
                 network: vec![mock_addr.to_string()],
                 commands: vec![],
+                resolvers: vec![],
             },
             config_schema: json!({
                 "type": "object",
@@ -317,6 +318,7 @@ async fn local_command_config_templating_and_hot_restart_switches_repo_path() {
             permissions: WidgetPermissions {
                 network: vec![],
                 commands: vec!["git".into()],
+                resolvers: vec![],
             },
             config_schema: json!({
                 "type": "object",
@@ -740,6 +742,7 @@ async fn local_command_resolves_binary_under_restricted_path_and_enriches_child_
             permissions: WidgetPermissions {
                 network: vec![],
                 commands: vec!["fake-gh".into()],
+                resolvers: vec![],
             },
             ..sample_widget_manifest("com.pulsehub.issue135-gh", "Restricted PATH CLI")
         },
@@ -796,6 +799,7 @@ async fn local_command_enforces_permissions_and_publishes_structured_errors_on_n
             permissions: WidgetPermissions {
                 network: vec![],
                 commands: allowed,
+                resolvers: vec![],
             },
             ..sample_widget_manifest(id, "Local Cmd Security")
         },
@@ -913,6 +917,7 @@ async fn local_command_publishes_structured_error_on_timeout_symlink_shell_and_r
             permissions: WidgetPermissions {
                 network: vec![],
                 commands: vec![cmd.into()],
+                resolvers: vec![],
             },
             ..sample_widget_manifest(id, id)
         },

@@ -495,6 +495,7 @@ async fn push_and_pull_sources_trigger_notification_engine_even_when_window_hidd
             permissions: WidgetPermissions {
                 network: vec![mock_addr.to_string()],
                 commands: vec![],
+                resolvers: vec![],
             },
             config_schema: json!({}),
             actions: vec![],
@@ -668,6 +669,7 @@ async fn push_and_pull_sources_trigger_notification_engine_even_when_window_hidd
             permissions: WidgetPermissions {
                 network: vec![],
                 commands: vec!["git".into()],
+                resolvers: vec![],
             },
             config_schema: json!({}),
             actions: vec![],
