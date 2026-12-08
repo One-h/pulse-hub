@@ -187,6 +187,42 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
         }:${runtime.status}`
       : `0:${runtime.status}`;
 
+    const syncComposerHeight = useCallback(() => {
+      const el = inputRef.current;
+      if (!el) return;
+      if (!el.value) {
+        el.style.height = '';
+        el.scrollTop = 0;
+        return;
+      }
+      const prevScrollTop = el.scrollTop;
+      el.style.height = 'auto';
+      const computed = typeof window !== 'undefined' ? window.getComputedStyle(el) : null;
+      const borderTopPx = computed ? Number.parseFloat(computed.borderTopWidth) || 0 : 0;
+      const borderBottomPx = computed ? Number.parseFloat(computed.borderBottomWidth) || 0 : 0;
+      const cssMaxHeight = computed ? Number.parseFloat(computed.maxHeight) : Number.NaN;
+      const maxHeightPx =
+        Number.isFinite(cssMaxHeight) && cssMaxHeight > 0
+          ? cssMaxHeight
+          : ACP_COMPOSER_MAX_HEIGHT_PX[mode];
+      el.style.height = computeComposerTargetHeightPx({
+        value: el.value,
+        scrollHeight: el.scrollHeight,
+        borderTopPx,
+        borderBottomPx,
+        maxHeightPx,
+      });
+      if (el.scrollHeight > el.clientHeight && el.scrollTop !== prevScrollTop) {
+        el.scrollTop = prevScrollTop;
+      }
+    }, [mode]);
+
+    // Resize the composer textarea BEFORE timeline layout alignment runs so clearing a
+    // multi-line draft shrinks the composer first and the scroll viewport measures its final height.
+    useIsomorphicLayoutEffect(() => {
+      syncComposerHeight();
+    }, [draft, mode, sessionId, syncComposerHeight]);
+
     const scroll = useAcpTimelineScroll({
       sessionId,
       mode,
@@ -218,40 +254,6 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
         }
       }
     }, [draftValue, sessionId]);
-
-    const syncComposerHeight = useCallback(() => {
-      const el = inputRef.current;
-      if (!el) return;
-      if (!el.value) {
-        el.style.height = '';
-        el.scrollTop = 0;
-        return;
-      }
-      const prevScrollTop = el.scrollTop;
-      el.style.height = 'auto';
-      const computed = typeof window !== 'undefined' ? window.getComputedStyle(el) : null;
-      const borderTopPx = computed ? Number.parseFloat(computed.borderTopWidth) || 0 : 0;
-      const borderBottomPx = computed ? Number.parseFloat(computed.borderBottomWidth) || 0 : 0;
-      const cssMaxHeight = computed ? Number.parseFloat(computed.maxHeight) : Number.NaN;
-      const maxHeightPx =
-        Number.isFinite(cssMaxHeight) && cssMaxHeight > 0
-          ? cssMaxHeight
-          : ACP_COMPOSER_MAX_HEIGHT_PX[mode];
-      el.style.height = computeComposerTargetHeightPx({
-        value: el.value,
-        scrollHeight: el.scrollHeight,
-        borderTopPx,
-        borderBottomPx,
-        maxHeightPx,
-      });
-      if (el.scrollHeight > el.clientHeight && el.scrollTop !== prevScrollTop) {
-        el.scrollTop = prevScrollTop;
-      }
-    }, [mode]);
-
-    useIsomorphicLayoutEffect(() => {
-      syncComposerHeight();
-    }, [draft, mode, sessionId, syncComposerHeight]);
 
     useEffect(() => {
       const el = inputRef.current;
@@ -438,118 +440,122 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
                   )}
                 </div>
               )
-            ) : scroll.isVirtualized ? (
-              <>
-                {showLoadEarlierHistory && onLoadEarlierHistory && (
-                  <div className="acp-load-earlier-wrap">
-                    <button
-                      type="button"
-                      className="acp-load-earlier-btn"
-                      data-testid="acp-load-earlier-history-btn"
-                      data-remaining-count={earlierHistoryRemaining}
-                      disabled={Boolean(runtime.loadingEarlierHistory)}
-                      title={s.loadEarlierTitle(earlierHistoryRemaining)}
-                      onClick={() => void onLoadEarlierHistory(sessionId)}
+            ) : (
+              <div ref={scroll.contentRef} className="acp-timeline-content">
+                {scroll.isVirtualized ? (
+                  <>
+                    {showLoadEarlierHistory && onLoadEarlierHistory && (
+                      <div className="acp-load-earlier-wrap">
+                        <button
+                          type="button"
+                          className="acp-load-earlier-btn"
+                          data-testid="acp-load-earlier-history-btn"
+                          data-remaining-count={earlierHistoryRemaining}
+                          disabled={Boolean(runtime.loadingEarlierHistory)}
+                          title={s.loadEarlierTitle(earlierHistoryRemaining)}
+                          onClick={() => void onLoadEarlierHistory(sessionId)}
+                        >
+                          {runtime.loadingEarlierHistory
+                            ? s.loadingEarlierBtn
+                            : s.loadEarlierBtn(earlierHistoryBatch)}
+                        </button>
+                      </div>
+                    )}
+                    <div
+                      ref={scroll.virtualListRef}
+                      className="acp-virtual-list"
+                      style={{
+                        paddingTop: scroll.virtualRange.topSpacerHeight,
+                        paddingBottom: scroll.virtualRange.bottomSpacerHeight,
+                      }}
                     >
-                      {runtime.loadingEarlierHistory
-                        ? s.loadingEarlierBtn
-                        : s.loadEarlierBtn(earlierHistoryBatch)}
-                    </button>
-                  </div>
-                )}
-                <div
-                  ref={scroll.virtualListRef}
-                  className="acp-virtual-list"
-                  style={{
-                    paddingTop: scroll.virtualRange.topSpacerHeight,
-                    paddingBottom: scroll.virtualRange.bottomSpacerHeight,
-                  }}
-                >
-                  {scroll.renderedBlocks.map((block, offsetIdx) => {
-                    const globalIndex = scroll.virtualRange.startIndex + offsetIdx;
-                    return (
+                      {scroll.renderedBlocks.map((block, offsetIdx) => {
+                        const globalIndex = scroll.virtualRange.startIndex + offsetIdx;
+                        return (
+                          <AcpTimelineBlock
+                            key={block.id}
+                            block={block}
+                            sessionId={sessionId}
+                            mode={mode}
+                            expanded={expandedIds.has(block.id)}
+                            isActiveStreaming={isRunning && globalIndex === blocks.length - 1}
+                            blockIndex={globalIndex}
+                            labels={s}
+                            locale={resolvedLocale}
+                            onToggleGroup={toggleGroup}
+                            onRespondPermission={handleRespondPermission}
+                            onOpenImageLightbox={handleOpenImageLightbox}
+                          />
+                        );
+                      })}
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    {showLoadEarlierHistory && onLoadEarlierHistory && (
+                      <div className="acp-load-earlier-wrap">
+                        <button
+                          type="button"
+                          className="acp-load-earlier-btn"
+                          data-testid="acp-load-earlier-history-btn"
+                          data-remaining-count={earlierHistoryRemaining}
+                          disabled={Boolean(runtime.loadingEarlierHistory)}
+                          title={s.loadEarlierTitle(earlierHistoryRemaining)}
+                          onClick={() => void onLoadEarlierHistory(sessionId)}
+                        >
+                          {runtime.loadingEarlierHistory
+                            ? s.loadingEarlierBtn
+                            : s.loadEarlierBtn(earlierHistoryBatch)}
+                        </button>
+                      </div>
+                    )}
+
+                    {scroll.isCardMode && scroll.hiddenCount > 0 && (
+                      <div className="acp-load-earlier-wrap">
+                        <button
+                          type="button"
+                          className="acp-load-earlier-btn"
+                          data-testid="acp-load-earlier-btn"
+                          data-hidden-count={scroll.hiddenCount}
+                          data-batch-count={scroll.nextBatchCount}
+                          title={s.loadEarlierTitle(scroll.hiddenCount)}
+                          onClick={scroll.handleLoadEarlier}
+                        >
+                          {s.loadEarlierBtn(scroll.nextBatchCount)}
+                        </button>
+                      </div>
+                    )}
+
+                    <AcpTimelineHistoryList
+                      blocks={settledBlocks}
+                      sessionId={sessionId}
+                      mode={mode}
+                      expandedIds={expandedIds}
+                      labels={s}
+                      locale={resolvedLocale}
+                      onToggleGroup={toggleGroup}
+                      onRespondPermission={handleRespondPermission}
+                      onOpenImageLightbox={handleOpenImageLightbox}
+                    />
+
+                    {activeBlock && (
                       <AcpTimelineBlock
-                        key={block.id}
-                        block={block}
+                        key={activeBlock.id}
+                        block={activeBlock}
                         sessionId={sessionId}
                         mode={mode}
-                        expanded={expandedIds.has(block.id)}
-                        isActiveStreaming={isRunning && globalIndex === blocks.length - 1}
-                        blockIndex={globalIndex}
+                        expanded={expandedIds.has(activeBlock.id)}
+                        isActiveStreaming={isRunning}
                         labels={s}
                         locale={resolvedLocale}
                         onToggleGroup={toggleGroup}
                         onRespondPermission={handleRespondPermission}
                         onOpenImageLightbox={handleOpenImageLightbox}
                       />
-                    );
-                  })}
-                </div>
-              </>
-            ) : (
-              <>
-                {showLoadEarlierHistory && onLoadEarlierHistory && (
-                  <div className="acp-load-earlier-wrap">
-                    <button
-                      type="button"
-                      className="acp-load-earlier-btn"
-                      data-testid="acp-load-earlier-history-btn"
-                      data-remaining-count={earlierHistoryRemaining}
-                      disabled={Boolean(runtime.loadingEarlierHistory)}
-                      title={s.loadEarlierTitle(earlierHistoryRemaining)}
-                      onClick={() => void onLoadEarlierHistory(sessionId)}
-                    >
-                      {runtime.loadingEarlierHistory
-                        ? s.loadingEarlierBtn
-                        : s.loadEarlierBtn(earlierHistoryBatch)}
-                    </button>
-                  </div>
+                    )}
+                  </>
                 )}
-
-                {scroll.isCardMode && scroll.hiddenCount > 0 && (
-                  <div className="acp-load-earlier-wrap">
-                    <button
-                      type="button"
-                      className="acp-load-earlier-btn"
-                      data-testid="acp-load-earlier-btn"
-                      data-hidden-count={scroll.hiddenCount}
-                      data-batch-count={scroll.nextBatchCount}
-                      title={s.loadEarlierTitle(scroll.hiddenCount)}
-                      onClick={scroll.handleLoadEarlier}
-                    >
-                      {s.loadEarlierBtn(scroll.nextBatchCount)}
-                    </button>
-                  </div>
-                )}
-
-                <AcpTimelineHistoryList
-                  blocks={settledBlocks}
-                  sessionId={sessionId}
-                  mode={mode}
-                  expandedIds={expandedIds}
-                  labels={s}
-                  locale={resolvedLocale}
-                  onToggleGroup={toggleGroup}
-                  onRespondPermission={handleRespondPermission}
-                  onOpenImageLightbox={handleOpenImageLightbox}
-                />
-
-                {activeBlock && (
-                  <AcpTimelineBlock
-                    key={activeBlock.id}
-                    block={activeBlock}
-                    sessionId={sessionId}
-                    mode={mode}
-                    expanded={expandedIds.has(activeBlock.id)}
-                    isActiveStreaming={isRunning}
-                    labels={s}
-                    locale={resolvedLocale}
-                    onToggleGroup={toggleGroup}
-                    onRespondPermission={handleRespondPermission}
-                    onOpenImageLightbox={handleOpenImageLightbox}
-                  />
-                )}
-              </>
+              </div>
             )}
           </div>
 
@@ -612,7 +618,10 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
                         type="button"
                         className="acp-queue-run"
                         title={s.runQueuedTitle}
-                        onClick={() => void onRunQueuedPrompt(sessionId, idx)}
+                        onClick={() => {
+                          scroll.scrollToBottom({ smooth: false });
+                          void onRunQueuedPrompt(sessionId, idx);
+                        }}
                       >
                         ▶
                       </button>

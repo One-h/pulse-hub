@@ -414,11 +414,20 @@
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
+  overflow-anchor: none;
   padding: 9px 10px;
   display: flex;
   flex-direction: column;
   gap: 7px;
   scrollbar-width: thin;
+}
+
+.acp-timeline-content {
+  display: flex;
+  flex-direction: column;
+  gap: inherit;
+  min-width: 0;
+  flex-shrink: 0;
 }
 
 .acp-timeline-history-list {
@@ -440,11 +449,6 @@
   flex-direction: column;
   width: 100%;
   min-width: 0;
-}
-
-.acp-timeline-scroll.is-card-mode .acp-timeline-item {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 64px;
 }
 
 .acp-load-earlier-wrap {
