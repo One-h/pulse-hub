@@ -33,15 +33,21 @@ pub fn build_default_acp_context_prompt(
     )
 }
 
-/// Concise, actionable canvas process-graph and deliverable-card guideline injected when
+/// Concise, positive scenario-routing canvas artifact guidance injected when
 /// `autoDeliverArtifacts == true`.
 pub fn build_auto_deliver_artifacts_guidance(session_id: &str) -> String {
     let sid = clean_single_line_coord(session_id, "acp-session");
     format!(
-        "Auto-Deliver Canvas Artifacts: ENABLED (sourceSessionId: \"{sid}\")\n\
-         - Anti-noise boundary: Reply directly in text for simple Q&A, quick lookups, or trivial single-line edits; do NOT create canvas cards unnecessarily.\n\
-         - Process graph (Living Graph): For multi-step development, bug investigation, design exploration, or long task chains, start by calling `canvas_deliver(kind: \"graph\", sourceSessionId: \"{sid}\", ...)` and incrementally append nodes, status transitions, and milestones via `canvas_graph_patch` across key phases (investigation/scoping -> design/changes -> testing/verification -> delivery).\n\
-         - Deliverable cards: When producing a PR, technical plan/analysis report, or interactive HTML/rich visualization, call `canvas_deliver(kind: \"pr\" | \"markdown\" | \"html\" | \"rich\", sourceSessionId: \"{sid}\", ...)` to deliver it adjacent to this session with lineage links."
+        "Auto-Deliver Canvas Artifacts: ENABLED (sourceSessionId: \"{sid}\"; pass to canvas_deliver)\n\
+         Route each task to its clearest canvas card:\n\
+         - Linear tasks/releases/QA -> kind: \"rich\" (timeline + progress + checklist/status_grid).\n\
+         - Bug triage/root-cause/exploration -> kind: \"graph\" (causal edges, verified/rejected branches, fileRef & evidence; patch via canvas_graph_patch).\n\
+         - Perf/CI benchmarks & comparisons -> kind: \"rich\" (kpi + bar_chart + table/sparkline) or kind: \"html\" chart.\n\
+         - UI changes/visual QA/prototypes -> kind: \"rich\" (media_compare slider/gallery) or kind: \"html\" prototype.\n\
+         - Architecture/module data flow -> kind: \"graph\" (subsystem groups & decided nodes) or kind: \"html\" diagram.\n\
+         - Code delivery/PR review -> kind: \"pr\" (branch, CI, diff stats, checklist).\n\
+         - Multi-angle report -> kind: \"rich\" (tabs with KPI/table overview) or kind: \"markdown\" when prose fits.\n\
+         - Quick Q&A/simple lookup -> reply directly in text."
     )
 }
 

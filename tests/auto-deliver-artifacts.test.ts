@@ -67,9 +67,13 @@ describe('Issue #212: Auto-Deliver Canvas Artifacts Toggle (Tier 1)', () => {
       autoDeliverArtifacts: true,
     });
     expect(onWire).toContain('Auto-Deliver Canvas Artifacts: ENABLED');
-    expect(onWire).toContain('Anti-noise boundary');
-    expect(onWire).toContain('canvas_deliver(kind: "graph", sourceSessionId: "acp-on"');
+    expect(onWire).toContain('sourceSessionId: "acp-on"');
+    expect(onWire).toContain('canvas_deliver');
     expect(onWire).toContain('canvas_graph_patch');
+    expect(onWire).toContain('timeline');
+    expect(onWire).toContain('bar_chart');
+    expect(onWire).toContain('media_compare');
+    expect(onWire).toContain('reply directly in text');
     expect(stripInjectedAcpPromptContext(onWire)).toBe('Investigate memory spike');
   });
 
