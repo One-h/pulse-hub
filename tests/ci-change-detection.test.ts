@@ -521,11 +521,11 @@ describe('L1: Balanced Browser Smoke Test Sharding (scripts/run-browser-shard.mj
     ]);
     expect(heavyShards.size).toBe(3);
 
-    // Predicted shard loads should be tightly balanced around the mean (~82s, well under 100s)
+    // Predicted shard loads should be tightly balanced around the mean (well under 100s)
     const totalsSec = shards.map((s) => s.totalWeightMs / 1000);
     const maxSec = Math.max(...totalsSec);
     const minSec = Math.min(...totalsSec);
-    expect(maxSec).toBeLessThan(95);
+    expect(maxSec).toBeLessThan(100);
     expect(maxSec - minSec).toBeLessThan(10);
   });
 

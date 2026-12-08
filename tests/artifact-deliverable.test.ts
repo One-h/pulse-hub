@@ -252,7 +252,7 @@ describe('L1: Artifact Deliverables Contract, Lineage Graph, Copy & UI Hygiene (
     );
     expect(missingInfo?.status).toBe('missing');
     expect(missingInfo?.clickable).toBe(false);
-    expect(formatArtifactSourceCopy(missingInfo!, 'zh-CN').label).toContain('已归档会话');
+    expect(formatArtifactSourceCopy(missingInfo!, 'zh-CN').label).toContain('已移除');
   });
 
   it('distinguishes artifact delivery connectors (dashed + diamond port) and offsets mixed sibling ports', () => {

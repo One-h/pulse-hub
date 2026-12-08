@@ -52,6 +52,7 @@ function makeArtifactBundle(opts: {
         permissions: { network: opts.liveStatus === 'active' ? ['127.0.0.1:8080'] : [] },
         sources: [],
         actions: [],
+        configSchema: {},
         artifact: {
           kind: opts.kind ?? 'markdown',
           artifactId: opts.artifactId,
@@ -184,23 +185,31 @@ describe('L1: Archived Deliverables & Session Cascade Policy (Issue #239)', () =
   });
 
   it('distinguishes archived vs removed (orphan) source session copy in zh-CN and en-US', () => {
+    const baseResolution = {
+      parentSessionId: 'acp-1',
+      title: 'S1',
+      canvasId: null,
+      canvasName: null,
+      parentSession: null,
+      clickable: false,
+    };
     const archivedCopyZh = formatArtifactSourceCopy(
-      { status: 'archived', sessionId: 'acp-1', title: 'S1', clickable: false },
+      { ...baseResolution, status: 'archived' },
       'zh-CN',
     );
     const missingCopyZh = formatArtifactSourceCopy(
-      { status: 'missing', sessionId: 'acp-1', title: 'S1', clickable: false },
+      { ...baseResolution, status: 'missing' },
       'zh-CN',
     );
     expect(archivedCopyZh.label).not.toBe(missingCopyZh.label);
     expect(missingCopyZh.label).toContain('已移除');
 
     const archivedCopyEn = formatArtifactSourceCopy(
-      { status: 'archived', sessionId: 'acp-1', title: 'S1', clickable: false },
+      { ...baseResolution, status: 'archived' },
       'en-US',
     );
     const missingCopyEn = formatArtifactSourceCopy(
-      { status: 'missing', sessionId: 'acp-1', title: 'S1', clickable: false },
+      { ...baseResolution, status: 'missing' },
       'en-US',
     );
     expect(archivedCopyEn.label).not.toBe(missingCopyEn.label);
