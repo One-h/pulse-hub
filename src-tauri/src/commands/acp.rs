@@ -580,6 +580,7 @@ pub async fn acp_reset_session(
         .reset_session(&session_id)
         .await
         .map_err(|e| e.to_string())?;
+    remove_managed_session_attachments(&ctx.acp_attachments_dir, &session_id);
     Ok(true)
 }
 

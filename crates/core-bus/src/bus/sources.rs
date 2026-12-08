@@ -450,6 +450,19 @@ impl EventBus {
         }
     }
 
+    /// Delete a canvas atomically in SQLite (cascading canvas-exclusive artifact cards and
+    /// non-drawer ACP sessions) and immediately stop scheduled sources for any cascade-deleted
+    /// live artifact cards.
+    pub fn delete_canvas(&self, id: &str) -> Result<crate::store::CanvasDeleteOutcome, BusError> {
+        let outcome = self.store.delete_canvas_with_cleanup(id)?;
+        if outcome.deleted {
+            for widget_id in &outcome.deleted_artifact_widget_ids {
+                self.stop_widget_sources(widget_id);
+            }
+        }
+        Ok(outcome)
+    }
+
     pub fn active_source_task_count(&self, widget_id: &str) -> usize {
         self.poll_handles
             .read()

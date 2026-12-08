@@ -189,11 +189,10 @@ pub fn init_app_context() -> AppContext {
     let mcp_url = format!("http://{bound_addr}/mcp");
 
     let ai_action_runs = Arc::new(tokio::sync::Mutex::new(HashMap::new()));
-    let acp_pool = Arc::new(AcpSessionPool::new(
-        bus.clone(),
-        mcp_url.clone(),
-        token.clone(),
-    ));
+    let acp_pool = Arc::new(
+        AcpSessionPool::new(bus.clone(), mcp_url.clone(), token.clone())
+            .with_acp_attachments_dir(acp_attachments_dir.clone()),
+    );
     rt.block_on(async {
         acp_pool.hydrate_from_store().await;
     });
@@ -205,7 +204,8 @@ pub fn init_app_context() -> AppContext {
     });
     let mcp_router = build_mcp_router(
         McpServer::new(bus.clone(), export_dir.clone(), token.clone())
-            .with_acp_pool(acp_pool.clone()),
+            .with_acp_pool(acp_pool.clone())
+            .with_acp_attachments_dir(acp_attachments_dir.clone()),
     );
     let cors = CorsLayer::new()
         .allow_origin(Any)

@@ -40,4 +40,6 @@ pub use proxy::{
     EncryptedSqliteSecretResolver, MemorySecretResolver, NetworkProxy, SecretResolver,
 };
 pub use server::{bind_local_listener, build_bus_router, BusServerState};
-pub use store::{AcpTimelineSummary, SqlitePragmaState, StateStore, SQLITE_BUSY_TIMEOUT_MS};
+pub use store::{
+    AcpTimelineSummary, CanvasDeleteOutcome, SqlitePragmaState, StateStore, SQLITE_BUSY_TIMEOUT_MS,
+};

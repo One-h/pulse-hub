@@ -1,3 +1,4 @@
+use super::super::attachments::remove_managed_session_attachments;
 use super::super::protocol::MAX_TIMELINE_ITEMS;
 use super::super::types::{
     AcpError, AcpEvent, AcpModelSetResult, AcpSessionConfigPatch, AcpSessionSpec,
@@ -5,7 +6,7 @@ use super::super::types::{
 };
 use super::session::ManagedAcpSession;
 use super::AcpSessionPool;
-use core_bus::{normalize_engine_id, EventBus};
+use core_bus::{normalize_engine_id, BusError, CanvasDeleteOutcome, EventBus};
 use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -667,7 +668,8 @@ impl AcpSessionPool {
     pub async fn reset_session(&self, session_id: &str) -> Result<(), AcpError> {
         let _ = self.disconnect_session(session_id).await?;
         let now = EventBus::now_ms();
-        let sess_opt = match self.sessions.lock().await.get(session_id).cloned() {
+        let existing = self.sessions.lock().await.get(session_id).cloned();
+        let sess_opt = match existing {
             Some(s) => Some(s),
             None => self.get_or_load_session(session_id).await.ok(),
         };
@@ -701,6 +703,9 @@ impl AcpSessionPool {
             .bus
             .store()
             .reset_acp_session_auto_resume_attempts(session_id);
+        if let Some(attachments_dir) = self.acp_attachments_dir.as_deref() {
+            remove_managed_session_attachments(attachments_dir, session_id);
+        }
         if let Some(engine) = engine_opt {
             if cleared_queue {
                 self.emit_event(
@@ -854,6 +859,9 @@ impl AcpSessionPool {
         let removed = self.sessions.lock().await.remove(session_id);
         let Some(session) = removed else {
             self.bus.acp_state().remove_session(session_id);
+            if let Some(attachments_dir) = self.acp_attachments_dir.as_deref() {
+                remove_managed_session_attachments(attachments_dir, session_id);
+            }
             return Ok(false);
         };
         session.destroyed.store(true, Ordering::SeqCst);
@@ -883,8 +891,29 @@ impl AcpSessionPool {
         );
         self.bus.remove_in_app_acp_session(&engine, session_id);
         self.bus.acp_state().remove_session(session_id);
+        if let Some(attachments_dir) = self.acp_attachments_dir.as_deref() {
+            remove_managed_session_attachments(attachments_dir, session_id);
+        }
         self.session_settled_notify.notify_waiters();
         Ok(true)
+    }
+
+    /// Delete a canvas atomically via `EventBus::delete_canvas`, terminating any live non-drawer
+    /// ACP sessions on that canvas and removing their managed attachment directories.
+    pub async fn delete_canvas(&self, canvas_id: &str) -> Result<CanvasDeleteOutcome, BusError> {
+        let outcome = self.bus.delete_canvas(canvas_id)?;
+        if outcome.deleted {
+            for session_id in &outcome.deleted_session_ids {
+                if session_id == ACP_DRAWER_SESSION_ID {
+                    continue;
+                }
+                let _ = self.destroy_session(session_id).await;
+                if let Some(attachments_dir) = self.acp_attachments_dir.as_deref() {
+                    remove_managed_session_attachments(attachments_dir, session_id);
+                }
+            }
+        }
+        Ok(outcome)
     }
 
     pub async fn reap_idle_sessions(&self, max_idle: Duration) -> usize {

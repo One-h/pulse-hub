@@ -20,7 +20,7 @@ use axum::{Json, Router};
 use core_bus::EventBus;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 use thiserror::Error;
@@ -154,6 +154,7 @@ pub struct McpServer {
     verifier: Arc<dyn SandboxVerifier>,
     context_evaluator: Arc<dyn ContextEvaluator>,
     acp_pool: Arc<AcpSessionPool>,
+    acp_attachments_dir: Option<PathBuf>,
 }
 
 impl McpServer {
@@ -224,12 +225,24 @@ impl McpServer {
             verifier,
             context_evaluator,
             acp_pool,
+            acp_attachments_dir: None,
         }
     }
 
     pub fn with_acp_pool(mut self, acp_pool: Arc<AcpSessionPool>) -> Self {
         self.acp_pool = acp_pool;
         self
+    }
+
+    pub fn with_acp_attachments_dir(mut self, dir: impl Into<PathBuf>) -> Self {
+        self.acp_attachments_dir = Some(dir.into());
+        self
+    }
+
+    pub fn acp_attachments_dir(&self) -> Option<&Path> {
+        self.acp_attachments_dir
+            .as_deref()
+            .or_else(|| self.acp_pool.acp_attachments_dir())
     }
 
     pub fn acp_pool(&self) -> &Arc<AcpSessionPool> {

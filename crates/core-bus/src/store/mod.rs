@@ -6,6 +6,7 @@ mod secrets;
 mod widgets;
 
 pub use acp_sessions::AcpTimelineSummary;
+pub use canvases::CanvasDeleteOutcome;
 pub use secrets::EncryptedSecretRow;
 
 use crate::error::BusError;

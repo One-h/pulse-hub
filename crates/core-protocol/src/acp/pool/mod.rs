@@ -14,6 +14,7 @@ use super::types::{
 };
 use core_bus::{normalize_engine_id, AcpLiveSessionMeta, EventBus};
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
 use tokio::sync::{broadcast, Mutex, Notify};
@@ -35,6 +36,7 @@ pub struct AcpSessionPool {
     bus: EventBus,
     mcp_url: String,
     mcp_token: String,
+    acp_attachments_dir: Option<PathBuf>,
 }
 
 impl AcpSessionPool {
@@ -53,7 +55,17 @@ impl AcpSessionPool {
             bus,
             mcp_url,
             mcp_token,
+            acp_attachments_dir: None,
         }
+    }
+
+    pub fn with_acp_attachments_dir(mut self, dir: impl Into<PathBuf>) -> Self {
+        self.acp_attachments_dir = Some(dir.into());
+        self
+    }
+
+    pub fn acp_attachments_dir(&self) -> Option<&Path> {
+        self.acp_attachments_dir.as_deref()
     }
 
     /// Override command resolution for a given engine ID (used in integration tests).
