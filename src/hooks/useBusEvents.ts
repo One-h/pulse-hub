@@ -191,6 +191,15 @@ export interface HubSystemEventHandlers {
   applyHitlSnapshot: (next: HitlInboxSnapshot) => void;
   applyGraphPatch?: (widgetId: string, nextState: Record<string, unknown>) => boolean;
   /**
+   * Incrementally patch a known widget's state (e.g. `canvas_rich_patch`) in place
+   * without triggering a full `loadWidgets()` reload.
+   */
+  applyWidgetPatch?: (
+    widgetId: string,
+    nextState: Record<string, unknown>,
+    meta?: { version?: number; updatedAt?: number },
+  ) => boolean;
+  /**
    * Incrementally patch layouts of known widgets without full `loadWidgets()`.
    * Returns `true` when every widgetId is already known; `false` triggers fallback reload.
    */
@@ -339,6 +348,37 @@ export async function dispatchHubSystemEvent(
       if (deletedId) {
         handlers.cancelPendingWidgetState?.(deletedId);
       }
+    } else if (event.topic === 'hub.widget.updated') {
+      const payload = event.payload as
+        | {
+            widgetId?: unknown;
+            patched?: unknown;
+            version?: unknown;
+            updatedAt?: unknown;
+            state?: Record<string, unknown>;
+          }
+        | undefined;
+      const wid = typeof payload?.widgetId === 'string' ? payload.widgetId : '';
+      const nextState =
+        payload?.state && typeof payload.state === 'object' && !Array.isArray(payload.state)
+          ? payload.state
+          : null;
+      if (payload?.patched === true && wid && nextState !== null) {
+        const version =
+          typeof payload.version === 'number' && Number.isFinite(payload.version)
+            ? payload.version
+            : undefined;
+        const updatedAt =
+          typeof payload.updatedAt === 'number' && Number.isFinite(payload.updatedAt)
+            ? payload.updatedAt
+            : undefined;
+        const appliedInPlace = handlers.applyWidgetPatch
+          ? handlers.applyWidgetPatch(wid, nextState, { version, updatedAt })
+          : Boolean(handlers.applyGraphPatch?.(wid, nextState));
+        if (appliedInPlace) {
+          return true;
+        }
+      }
     }
     await handlers.loadWidgets();
     return true;
@@ -423,6 +463,11 @@ export interface UseBusEventsParams {
   loadCanvases: () => Promise<void>;
   loadWidgets: (canvasId?: string) => Promise<void>;
   loadAcpSessions?: (canvasId?: string) => Promise<void>;
+  applyWidgetPatch?: (
+    widgetId: string,
+    nextState: Record<string, unknown>,
+    meta?: { version?: number; updatedAt?: number },
+  ) => boolean;
   applyLayoutPatch?: (items: readonly CanvasLayoutItem[], canvasId?: string) => boolean;
   applyLayoutRemoval?: (widgetId: string, canvasId?: string) => boolean;
   applyAcpLayoutPatch?: (items: readonly CanvasLayoutItem[], canvasId?: string) => boolean;
@@ -467,6 +512,7 @@ export function useBusEvents({
   loadCanvases,
   loadWidgets,
   loadAcpSessions,
+  applyWidgetPatch,
   applyLayoutPatch,
   applyLayoutRemoval,
   applyAcpLayoutPatch,
@@ -503,6 +549,8 @@ export function useBusEvents({
   onAcpAutoResumedRef.current = onAcpAutoResumed;
   const loadAcpSessionsRef = useRef(loadAcpSessions);
   loadAcpSessionsRef.current = loadAcpSessions;
+  const applyWidgetPatchRef = useRef(applyWidgetPatch);
+  applyWidgetPatchRef.current = applyWidgetPatch;
   const applyLayoutPatchRef = useRef(applyLayoutPatch);
   applyLayoutPatchRef.current = applyLayoutPatch;
   const applyLayoutRemovalRef = useRef(applyLayoutRemoval);
@@ -619,6 +667,15 @@ export function useBusEvents({
     const hubDispatcher = createHubSystemEventDispatcher({
       applyHitlSnapshot,
       applyGraphPatch: (widgetId, nextState) => {
+        const exists = bundlesRef.current.some((b) => b.package.manifest.id === widgetId);
+        if (!exists) return false;
+        widgetRuntimeStore.setState(widgetId, nextState);
+        return true;
+      },
+      applyWidgetPatch: (widgetId, nextState, meta) => {
+        if (applyWidgetPatchRef.current) {
+          return Boolean(applyWidgetPatchRef.current(widgetId, nextState, meta));
+        }
         const exists = bundlesRef.current.some((b) => b.package.manifest.id === widgetId);
         if (!exists) return false;
         widgetRuntimeStore.setState(widgetId, nextState);

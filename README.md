@@ -2,36 +2,97 @@
   <img src="./assets/icon.png" alt="Pulse Hub Icon" width="108" height="108" />
   <h1>Pulse Hub</h1>
   <p>
-    <strong>Your lightweight desktop canvas for live metrics, webhooks, local tools, and AI-crafted widgets.</strong>
+    <strong>A lightweight desktop information canvas and local multi-agent (ACP) orchestration &amp; deliverable workbench.</strong>
   </p>
   <p>
+    <a href="#core-capabilities">Capabilities</a> •
     <a href="#demos">Demos</a> •
-    <a href="#themes">Themes</a> •
-    <a href="#example-widgets">Example Widgets</a> •
-    <a href="#getting-started">Getting Started</a> •
-    <a href="#using-pulse-hub">How to Use</a> •
+    <a href="#themes--workbench-ux">Themes &amp; UX</a> •
+    <a href="#renderers--built-in-widgets">Widgets (18)</a> •
+    <a href="#mcp-toolset-overview">MCP Tools (28)</a> •
     <a href="#connecting-data">Connecting Data</a> •
-    <a href="#sharing-widgets">Sharing Widgets</a> •
-    <a href="#keyboard-shortcuts">Shortcuts</a>
+    <a href="#keyboard-shortcuts">Shortcuts</a> •
+    <a href="#getting-started">Getting Started</a> •
+    <a href="#releases--signed-in-app-updates">Releases &amp; Updates</a>
   </p>
   <br />
-  <img src="./assets/showcase/hero-canvas.png" alt="Pulse Hub Hero Canvas Showcase" width="100%" />
+  <img src="./assets/showcase/hero-canvas.png" alt="Pulse Hub Desktop Canvas Showcase" width="100%" />
   <p>
     <sub>
-      Pulse Hub running all 6 built-in widgets across <code>canvas-worker</code>, <code>svg</code>, and <code>schema</code> renderers — automatically dropping to <code>0 FPS</code> when idle.
+      Pulse Hub running live sandboxed cards across <code>canvas-worker</code>, <code>svg</code>, <code>schema</code>, and <code>html-sandbox</code> renderers — automatically settling to <code>0 FPS</code> when idle.
     </sub>
   </p>
 </div>
 
 ---
 
-## What Can You Do With Pulse Hub?
+## Why Pulse Hub?
 
-Pulse Hub sits quietly on your desktop as a floating information wall:
-- **See live system & service status at a glance** — CPU, memory, CI builds, local Ollama/Docker status, or custom webhook alerts.
-- **Create or redesign cards by chatting (`⌘K`)** — connect your existing local AI agent (**Antigravity `agy`**, **Claude Code**, **Codex**, or **OpenCode**) and ask it to build or restyle any widget on the fly.
-- **Share widgets as one-click `.pulsewidget` files** — export any card you like and send it to teammates; they review its permissions and install it in seconds.
-- **Stay whisper-quiet on battery** — idle cards drop to `0 FPS`, unfocused floating windows run in low-power mode, and hidden windows freeze automatically.
+Pulse Hub combines a whisper-quiet floating desktop wall with a visual workspace for local AI coding agents:
+
+- **Orchestrate multiple local AI agents side by side** — launch concurrent **ACP** session cards for **Claude Code**, **Codex**, **Antigravity (`agy`)**, **OpenCode**, and **DSH** right on your canvas, track parent–child lineage, and keep timelines clean.
+- **Turn agent output into rich canvas deliverables** — instead of burying reports, diffs, and triage trees inside scrolling chat logs, agents deliver versioned **Rich Cards**, **Living Graph 2.0** replayable causal maps, **PR Review** cards, **Interactive HTML**, and **Markdown** reports directly onto the canvas.
+- **Automate with an event bus & deterministic rules** — ingest Push webhooks, native host metrics, HTTP polls, and allowlisted CLI tools, then route matching events straight into OS alerts, edge drawers, or target ACP agent sessions.
+- **Stay strictly sandboxed and whisper-quiet on battery** — idle widgets drop to **`0 FPS`** (`< 0.5%` CPU), hidden windows freeze automatically, secrets stay encrypted in an `AES-256-GCM` local vault, and every widget package is deny-by-default and shareable as a `.pulsewidget` archive.
+
+---
+
+## Core Capabilities
+
+### 1. Multi-Agent ACP Session Orchestration
+
+Run, monitor, and coordinate multiple local AI agent sessions directly as interactive cards on any canvas:
+
+- **5 Built-In Local Engines (+ Custom ACP)**: First-class support for **Claude Code** (`claude`), **Codex** (`codex`), **Antigravity** (`agy`), **OpenCode** (`opencode`), and **DSH** (`dsh`), plus optional custom ACP launch commands in Settings.
+- **Quick Spawn (`⌘N` / `Ctrl+N`) & Remembered Defaults**: Open the new session popover from anywhere on the canvas. Pulse Hub remembers your last working directory (`cwd`), engine, permission mode (`ask` / `auto_allow` / `plan`), `autoDeliverArtifacts` toggle, and **engine-isolated** model & thought-level selections so IDs never leak across engines.
+- **Multimodal Attachments**: Attach images (`PNG`, `JPEG`, `WebP`, `GIF` up to 10 MB) and local files (up to 20 MB, up to 8 attachments per prompt) with strict validation against unsafe SVG/HTML payloads.
+- **Clean Turn-Grouped Timelines**: Intermediate thinking steps and tool calls within each turn are automatically consolidated into a compact, single-line collapsible process bar (collapsed by default), keeping answers scannable while full traces stay one click away.
+- **Lineage Tracking & Family Focus**: Sessions spawned via `acp_spawn(parentSessionId)` and artifacts delivered via `canvas_deliver(sourceSessionId)` draw visual lineage edges across the canvas with one-click parent jumps and family focus.
+- **Lifecycle Guardrails & Cleanup**:
+  - Configurable `maxConcurrentAcpSessions` guardrail (default `4`) to prevent runaway parallel runs.
+  - Idle agent subprocesses are automatically reaped after **10 minutes** (`0 MB` idle footprint).
+  - Optional **Auto-Resume on Restart** (`autoResumeAcpSessionsOnRestart`) resumes interrupted running canvas sessions while leaving approval-pending tasks safely paused.
+  - Recover archived sessions from the **Archived Sessions Drawer**, and choose **`cascadeArtifacts`** (`keep` / `archive` / `delete`) when archiving or deleting a session card.
+
+### 2. Canvas Deliverables & Living Graph 2.0
+
+When **Auto-Deliver Canvas Artifacts** is enabled (or whenever an agent calls `canvas_deliver`), complex outputs land as standalone, versioned (`v1`, `v2`, …) sandboxed cards adjacent to their source session while chat stays concise:
+
+- **5 Artifact Kinds**:
+  - **`rich`** — Native `SchemaCard` composed from **15 built-in UI blocks**:
+    - *Data*: `kpi`, `progress`, `sparkline` (`line` / `area` / `bar`), `bar_chart` (horizontal/vertical with before/after `compareValue` & auto delta `%`)
+    - *Status*: `status_grid`, `table`, `checklist`, `timeline`, `log`
+    - *Media & Prose*: `media_compare` (interactive before/after `slider` & multi-column `gallery`), `image`, `markdown`
+    - *Layout*: `row`, `grid`, `tabs`
+  - **`graph` (Living Graph 2.0)** — Low-token incremental causal & architecture graphs driven by `canvas_graph_patch` (`upsert_group`, `add_node`, `update_node`, `add_edge`, `mark_milestone`) and `canvas_graph_read`:
+    - Auto-directed `LR` / `TB` layout with automatic viewport fit and zoom/pan controls.
+    - Hover/click **upstream & downstream causal path highlighting** across node states (`exploring`, `active`, `verified`, `rejected`, `blocked`, `decided`) and edge relations (`leads_to`, `supports`, `refutes`, `evolves_to`, `spawns`).
+    - SQLite-persisted **step-by-step timeline replay** (`1x` / `2x` playback + scrubber) and **branch forking** to explore alternative hypotheses without overwriting `main`, all at `0 FPS` when idle.
+  - **`pr`** — Structured Pull Request review cards with branch/base info, CI status, diff stats, and review checklists.
+  - **`html`** — Self-contained interactive charts, diagrams, or UI prototypes rendered inside `html-sandbox`.
+  - **`markdown`** — Full formatted documents, RFCs, and multi-section reports.
+- **Session–Artifact Navigation & Lifecycle**:
+  - Collapse or expand all linked artifact cards directly from their parent ACP session card header.
+  - Click delivered artifact chips right inside an ACP timeline to locate and smoothly pan to the card (including off-screen locate toast highlights).
+  - Restore hidden/archived deliverables anytime from the **Archived Artifacts Drawer**.
+- **Automatic Locale Alignment (`ResolvedLocale`)**: Pulse Hub passes the active `zh-CN` / `en-US` locale in `[Pulse Hub Context]` and `canvas_context.appLocale`, aligning user-facing artifact titles, labels, and summaries while preserving code symbols, paths, and commands verbatim.
+- **Zero-Permission `liveProposal` Promotion**: Any deliverable can include an optional `liveProposal` (`local_command`, `http_poll`, or `push` + controlled actions) to turn a static report into a live-updating widget. Proposals always land in a zero-permission `pending_approval` state until you explicitly review and approve permissions on canvas (and any later permission expansion automatically resets to `pending_approval`).
+
+### 3. Event Bus & Deterministic Automation Rules
+
+- **Unified Local Event Bus**: Every Push payload, host metric sample, HTTP poll, and CLI command flows through a typed `{ topic, payload, ts }` bus backed by SQLite state persistence and a loopback WebSocket feed (`127.0.0.1`).
+- **Deterministic Rule Engine**: Create and hot-reload rules in **Settings → Alerts & Routing** or programmatically via `rule_list`, `rule_upsert`, and `rule_delete`:
+  - Match exact topics or wildcards (e.g. `alerts.*`, `ci.build`) using `all` (AND) / `any` (OR) JSON path predicates (`eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `contains`, `exists`).
+  - Guard against alert storms with sustained-duration gating (`forSec`), per-rule `cooldownSec`, and SQLite-persisted deduplication (`dedupKeyTemplate` + `dedupTtlSec`).
+  - Trigger **OS desktop notifications**, **canvas widget highlights**, **directional edge summon**, or **`routeToAcpSession`** to dispatch templated prompts automatically into a target ACP session card (subject to the global `autoRoutingPaused` safety switch).
+- **Encrypted Secret Vault (`AES-256-GCM`)**: Store API tokens in local SQLite encrypted with an isolated master key file. Only the Rust proxy resolves `{{secret:key_name}}` into outbound headers — plaintext secrets never reach the WebView or widget code.
+
+### 4. Human-in-the-Loop (HITL) Inbox
+
+External and canvas agents can interact with you cleanly through the dedicated inbox tray without polluting persistent canvas layouts:
+
+- **`ui_ask`** — Blocking `confirm`, `choice`, or structured `form` cards built with SchemaCard Rich Blocks, configurable urgency (`silent`, `normal`, `attention`), optional user comments, and timeouts.
+- **`ui_present`** — Non-blocking, idempotent status, progress, or summary cards updated in place by `cardId`.
 
 ---
 
@@ -39,7 +100,7 @@ Pulse Hub sits quietly on your desktop as a floating information wall:
 
 ### One-Click Auto-Layout & Multi-Canvas Switching
 
-Switch between **Grid (`网格`)**, **Masonry (`瀑布`)**, and **Focus (`聚焦`)** layouts with one click, and hop across dedicated canvases (`默认画布` ↔ `专注雷达`) from the bottom dock.
+Switch between **Grid**, **Masonry**, and **Focus** auto-layouts with one click (preserving pinned, hidden, and archived cards), and switch across dedicated canvases from the bottom dock or keyboard (`⌘1–9`, `⌘[` / `⌘]`).
 
 <div align="center">
   <img src="./assets/showcase/demo-layout-canvas.gif" alt="One-click auto-layout and multi-canvas switching demo" width="880" />
@@ -47,25 +108,36 @@ Switch between **Grid (`网格`)**, **Masonry (`瀑布`)**, and **Focus (`聚焦
 
 ### Real-Time Push Pulse Beam & `0 FPS` Idle Budget
 
-Incoming Push events trigger an on-demand Bezier pulse beam on the underlying canvas, update `canvas-worker` / `svg` / `schema` cards live, and settle back to `0 FPS` as soon as the transition finishes.
+Incoming Push events trigger an on-demand Bezier pulse beam on the underlying canvas, update `canvas-worker` / `svg` / `schema` / `html-sandbox` cards live, and settle back to `0 FPS` as soon as the transition completes.
 
 <div align="center">
   <img src="./assets/showcase/demo-push-pulse.gif" alt="Push data pulse beam and live widget update demo" width="880" />
 </div>
 
-### Agent (`⌘K`) & Targeted Card Remix (`✦ AI`)
+### Targeted Card Remix (`✦ AI`) & Agent Drawer
 
-Click **`✦ AI`** on any widget title bar (or press **`⌘K`**) to attach that card's ID, renderer, and topics to the ACP Agent drawer, pick or type a redesign prompt, and manage local ACP agents + MCP settings.
+Click **`✦ AI`** on any widget title bar to attach that card's context and topics to the quick Agent drawer for instant remixing — or press **`⌘N` / `Ctrl+N`** to spawn dedicated multi-engine ACP session cards on the canvas, and **`⌘K` / `Ctrl+K`** to open the global Command Palette.
 
 <div align="center">
-  <img src="./assets/showcase/demo-agent-remix.gif" alt="Agent Cmd+K and targeted card remix demo" width="880" />
+  <img src="./assets/showcase/demo-agent-remix.gif" alt="Targeted widget remix with AI button and Agent drawer demo" width="880" />
 </div>
 
 ---
 
-## Themes
+## Themes & Workbench UX
 
-Press **`⌘,`** (`Ctrl+,` on Windows) or click **`⚙ 设置`** to switch live between **4 Design Token themes**. Every card — whether `canvas-worker`, `svg`, or `schema` — inherits `--ph-*` tokens and `meta.tokens` automatically (with optional per-card overrides):
+### Infinite Canvas & Desktop Ergonomics
+
+- **Global Command Palette (`⌘K` / `Ctrl+K`)**: Instant bilingual fuzzy search across **Canvases**, **AI Conversations** (active & archived), **Deliverables & Process Graphs**, **Canvas Cards**, and **Quick Actions** (layout, themes, settings tabs, minimap, notifications, HITL inbox). Press `Enter` to jump/run or `⌘↵` / `Ctrl↵` to open Focus view.
+- **Lightweight Canvas Minimap**: Bottom-right overview map showing card outlines, live viewport rectangle (click or drag to pan), and off-screen active/alert status indicators with click-to-focus.
+- **Viewport-Pinned Floating Cards**: Pin any card (`pinned: true`) to fixed viewport coordinates above the canvas stage so critical monitors or timers stay anchored while you pan and zoom.
+- **Four-Corner Resizing (`nw / ne / sw / se`)**: Resize any widget or ACP session card from all four corners with a live `W × H` dimension readout pill.
+- **Directional Edge Summon**: Bind global shortcuts to slide out any chosen canvas from the **left, right, top, or bottom** edge of your screen (reusing a single window with zero extra memory overhead, optional auto-hide on blur, and edge-adapted layout).
+- **Live Bilingual UI (`zh-CN` / `en-US`)**: Follow system locale or switch instantaneously between Simplified Chinese and English without restarting.
+
+### 4 Design Token Themes
+
+Press **`⌘,`** (`Ctrl+,` on Windows) or open **Command Palette (`⌘K`)** to switch live between **4 Design Token themes**. Every card — across `canvas-worker`, `svg`, `schema`, and `html-sandbox` — inherits `--ph-*` CSS variables and `meta.tokens` automatically:
 
 | **Obsidian** *(Dark · Indigo Accent `#7c8cf8`)* | **Paper** *(Light · Editorial Cobalt `#2563eb`)* |
 | :---: | :---: |
@@ -73,88 +145,99 @@ Press **`⌘,`** (`Ctrl+,` on Windows) or click **`⚙ 设置`** to switch live 
 | **Nordic Slate** *(Cool Dark · Teal Accent `#2dd4bf`)* | **Studio Amber** *(Warm Dark · Amber Accent `#f59e0b`)* |
 | <img src="./assets/showcase/theme-slate.png" alt="Nordic Slate Theme" width="420" /> | <img src="./assets/showcase/theme-amber.png" alt="Studio Amber Theme" width="420" /> |
 
-Inside **Settings (`⌘,`)**, you can also configure:
-- **外观与窗口**: Toggle Always-on-Top, Frameless Glass mode, and close-to-tray behavior.
-- **托盘与快捷键**: Configure the global show/hide hotkey.
-- **示例卡片**: Browse and one-click install any built-in example widget below.
-- **Agent (ACP)**: Pick your default local agent, copy the local MCP config for external clients, or terminate the background agent process immediately (`0 MB`).
-- **插件与密钥**: Import `.pulsewidget` packages and manage encrypted local secrets (`AES-256-GCM`).
-- **本地服务**: View/copy your local Push & MCP endpoints and send test push events.
+Inside **Settings (`⌘,` / `Ctrl+,`)**, preferences are organized into 4 groups (8 tabs):
+- **General & Interaction**: *General & Appearance* (language, themes, pulse beams, HTML sandbox LRU limit) · *Window & Shortcuts* (always-on-top, frameless glass, close-to-tray, global & 4-edge summon hotkeys, canvases).
+- **AI & Automation**: *AI Assistant* (default engine, default working directory, default permission mode, concurrency limit, restart auto-resume, auto-deliver artifacts) · *Alerts & Routing* (OS notifications, quiet hours, deterministic event-routing rules).
+- **Widgets & Extensions**: *Widget Gallery* (browse & one-click install all 18 built-in widgets) · *Plugins & Secrets* (`.pulsewidget` import/permissions review & `AES-256-GCM` secret vault).
+- **System & Advanced**: *About & Updates* (version info & signed in-app updates) · *Developer & Local* (Developer Mode toggle for engine/FPS/ID diagnostics, local Push & MCP endpoints, test push trigger).
 
 ---
 
-## Example Widgets
+## Renderers & Built-In Widgets
 
-All built-in example widgets live under [`widgets/`](./widgets) and follow the exact same [`Widget Package`](./docs/protocol-spec.md) contract and sandbox rules as third-party or AI-generated widgets. You can install them from **`+ 添加卡片`** in the bottom-right dock or fork any folder as a starter template:
+### 4 Sandboxed Renderers
 
-| Preview | Widget | Renderer | Data Source | Highlights |
-| :---: | :--- | :---: | :--- | :--- |
-| <img src="./assets/showcase/widget-pulse-radar.png" width="220" alt="CPU Pulse Radar" /> | **[CPU Pulse Radar](./widgets/com.pulsehub.pulse-radar)**<br /><sub>`com.pulsehub.pulse-radar`</sub> | `canvas-worker` | `system_metrics` (`cpu`) + Push | OffscreenCanvas waveform with configurable alert threshold and `0 FPS` idle stop |
-| <img src="./assets/showcase/widget-service-metrics.png" width="220" alt="System & Service Metrics" /> | **[System & Service Metrics](./widgets/com.pulsehub.service-metrics)**<br /><sub>`com.pulsehub.service-metrics`</sub> | `schema` | `system_metrics` + Push + Actions | High-density host metrics card with one-click HTTP webhook probes (`总线探活` / `重置采样`) |
-| <img src="./assets/showcase/widget-focus-clock.png" width="220" alt="Focus Timer & Clock" /> | **[Focus Timer & Clock](./widgets/com.pulsehub.focus-clock)**<br /><sub>`com.pulsehub.focus-clock`</sub> | `canvas-worker` | Push (`focus.timer`) | Precision dial & Pomodoro progress arc; animates on state updates and freezes at `0 FPS` |
-| <img src="./assets/showcase/widget-memory-gauge.png" width="220" alt="Memory Ring Gauge" /> | **[Memory Ring Gauge](./widgets/com.pulsehub.memory-gauge)**<br /><sub>`com.pulsehub.memory-gauge`</sub> | `svg` | `system_metrics` (`memory`, `cpu`) | Vector dual-ring memory gauge driven by CSS `--ph-*` tokens for instant theme switching |
-| <img src="./assets/showcase/widget-git-status.png" width="220" alt="Git Repository Status" /> | **[Git Repository Status](./widgets/com.pulsehub.git-status)**<br /><sub>`com.pulsehub.git-status`</sub> | `schema` | `local_command` (`git`) | Runs `git status --porcelain=v1 --branch` safely via command allowlist (no raw shell) |
-| <img src="./assets/showcase/widget-webhook-alerts.png" width="220" alt="Webhook & Alert Feed" /> | **[Webhook & Alert Feed](./widgets/com.pulsehub.webhook-alerts)**<br /><sub>`com.pulsehub.webhook-alerts`</sub> | `schema` | `http_poll` + Push (`ci.build`, `alerts.webhook`) | Combines local gateway health polling with multi-topic CI & webhook alert timeline |
+Every built-in, third-party, and AI-generated card uses the exact same [`Widget Package`](./docs/protocol-spec.md) contract and one of 4 sandboxed renderers:
+
+| Renderer | Execution Model | Best For |
+| :--- | :--- | :--- |
+| `schema` | Native React `SchemaCard` with 15 declarative UI blocks | KPIs, comparison bar charts, sparklines, tables, timelines, checklists, media diff sliders, tabs |
+| `svg` | Declarative vector markup styled with `--ph-*` Design Tokens | Crisp gauges, rings, and lightweight theme-reactive indicators |
+| `canvas-worker` | Isolated Web Worker + `OffscreenCanvas` (`≤ 8 ms` frame budget, `500 ms` watchdog kill-switch, `0 FPS` idle stop) | High-density waveforms, radar plots, precision dials, custom 2D visualizations |
+| `html-sandbox` | Isolated `<iframe sandbox="allow-scripts">` with strict CSP & LRU concurrency limit (default `4` active) | Interactive mini-apps (Kanban, scratchpad, action decks) & rich HTML deliverable prototypes |
+
+### Built-In Widget Catalog (18 Widgets)
+
+All 18 built-in widgets live under [`widgets/`](./widgets) and are auto-discovered by [`src/widgets/builtinCatalog.ts`](./src/widgets/builtinCatalog.ts). Install any of them from **+ Add Card** or **Settings → Widget Gallery**, or copy any directory as a starter template.
+
+> On first launch, Pulse Hub automatically seeds two live starter cards — **CPU Pulse Radar** (`com.pulsehub.pulse-radar`) and **System & Latency** (`com.pulsehub.service-metrics`) — along with a secondary **Focus Radar** canvas.
+
+#### Selected Previews
+
+| <img src="./assets/showcase/widget-pulse-radar.png" width="210" alt="CPU Pulse Radar" /> | <img src="./assets/showcase/widget-service-metrics.png" width="210" alt="System & Latency" /> | <img src="./assets/showcase/widget-git-status.png" width="210" alt="Git Repo Status" /> | <img src="./assets/showcase/widget-webhook-alerts.png" width="210" alt="Builds & Alerts" /> | <img src="./assets/showcase/widget-focus-clock.png" width="210" alt="Focus Timer" /> |
+| :---: | :---: | :---: | :---: | :---: |
+| **CPU Pulse Radar**<br /><sub>`canvas-worker`</sub> | **System & Latency**<br /><sub>`schema`</sub> | **Git Repo Status**<br /><sub>`schema`</sub> | **Builds & Alerts**<br /><sub>`schema`</sub> | **Focus Timer**<br /><sub>`canvas-worker`</sub> |
+
+#### Developer Tools (7)
+
+| Widget | Package ID | Renderer | Data Source & Features |
+| :--- | :--- | :---: | :--- |
+| **[AI Task Radar](./widgets/com.pulsehub.agent-radar)** | `com.pulsehub.agent-radar` | `schema` | `agent_monitor` + Push (`agent.tasks.status` / `agent.tasks.push`) — track running & waiting tasks across local AI tools |
+| **[Git Repo Status](./widgets/com.pulsehub.git-status)** | `com.pulsehub.git-status` | `schema` | `local_command` (`git`) — inspect local branch and uncommitted changes safely |
+| **[Local Dev Ports](./widgets/com.pulsehub.dev-ports)** | `com.pulsehub.dev-ports` | `schema` | `local_command` (`lsof`) + `ai_prompt` — view active local listening ports, processes, and PIDs |
+| **[GitHub Dev Watcher](./widgets/com.pulsehub.github-dev-watcher)** | `com.pulsehub.github-dev-watcher` | `schema` | `http_poll` (`api.github.com`) + `notificationPresets` + `ai_prompt` — track PRs, CI health, and issue dependencies |
+| **[GitHub Actions](./widgets/com.pulsehub.gh-actions)** | `com.pulsehub.gh-actions` | `schema` | `local_command` (`gh`) + `notificationPresets` + `ai_prompt` — watch recent workflow runs, branches, and durations |
+| **[Docker Containers](./widgets/com.pulsehub.docker-monitor)** | `com.pulsehub.docker-monitor` | `schema` | `local_command` (`docker`) + `notificationPresets` + `ai_prompt` — track local containers, images, ports, and exits |
+| **[Git Worktrees](./widgets/com.pulsehub.git-worktrees)** | `com.pulsehub.git-worktrees` | `schema` | `local_command` (`git`) + `ai_prompt` — inspect worktree paths and branches to spot stale checkouts |
+
+#### System & Service Monitoring (5)
+
+| Widget | Package ID | Renderer | Data Source & Features |
+| :--- | :--- | :---: | :--- |
+| **[Endpoint Uptime](./widgets/com.pulsehub.endpoint-uptime)** | `com.pulsehub.endpoint-uptime` | `schema` | `http_poll` + `notificationPresets` + `ai_prompt` — track HTTP status, latency sparkline, and failure streaks |
+| **[Disk & Battery](./widgets/com.pulsehub.disk-power)** | `com.pulsehub.disk-power` | `svg` | `local_command` (`df`, `pmset`) + `notificationPresets` — vector gauges for free disk space and battery status |
+| **[CPU Pulse Radar](./widgets/com.pulsehub.pulse-radar)** *(Starter)* | `com.pulsehub.pulse-radar` | `canvas-worker` | `system_metrics` (`cpu`) + Push — OffscreenCanvas waveform with alert threshold and `0 FPS` idle stop |
+| **[System & Latency](./widgets/com.pulsehub.service-metrics)** *(Starter)* | `com.pulsehub.service-metrics` | `schema` | `system_metrics` (`cpu`, `memory`) + Push + Actions — core load, memory usage, and one-click health probes |
+| **[Builds & Alerts](./widgets/com.pulsehub.webhook-alerts)** | `com.pulsehub.webhook-alerts` | `schema` | `http_poll` + Push (`ci.build`, `alerts.webhook`) — unified build status and webhook alert timeline |
+
+#### Productivity & Interactive Tools (6)
+
+| Widget | Package ID | Renderer | Data Source & Features |
+| :--- | :--- | :---: | :--- |
+| **[Quick Action Deck](./widgets/com.pulsehub.action-deck)** | `com.pulsehub.action-deck` | `html-sandbox` | Interactive HTML + `ai_prompt` + `http_webhook` + `bus_publish` — button matrix for one-click triggers |
+| **[World Clock](./widgets/com.pulsehub.world-clock)** | `com.pulsehub.world-clock` | `schema` | `system_metrics` (30s tick) + `Intl.DateTimeFormat` — compare Local, UTC, team timezones, and release countdown |
+| **[Tech News Feed](./widgets/com.pulsehub.tech-feed)** | `com.pulsehub.tech-feed` | `schema` | `http_poll` (`hn.algolia.com`) + `ai_prompt` — top Hacker News stories with one-click AI summary |
+| **[Quick Scratchpad](./widgets/com.pulsehub.quick-scratchpad)** | `com.pulsehub.quick-scratchpad` | `html-sandbox` | Bus Action (`notes.updated`) + Push (`focus.timer`) — tabbed notes and quick copy inside an HTML sandbox |
+| **[Mini Kanban Board](./widgets/com.pulsehub.mini-kanban)** | `com.pulsehub.mini-kanban` | `html-sandbox` | Bus Action (`kanban.updated`) + Push (`ci.build`) — interactive Todo / Doing / Done board |
+| **[Focus Timer](./widgets/com.pulsehub.focus-clock)** | `com.pulsehub.focus-clock` | `canvas-worker` | Push (`focus.timer`, `system.pulse`) — high-contrast Pomodoro dial that freezes at `0 FPS` when idle |
 
 ---
 
-## Getting Started
+## MCP Toolset Overview
 
-### Prerequisites
-- **Rust** (stable, 1.80+)
-- **Node.js** 22+ and **pnpm** 10+
+Pulse Hub runs a local Streamable HTTP **MCP Server** (`http://127.0.0.1:4820/mcp`, Bearer Token authenticated; copy ready-to-use client config from **Settings → AI Assistant** or **Developer & Local**). All ACP sessions spawned by Pulse Hub automatically receive this MCP server, and external MCP clients can connect directly.
 
-### Install & Launch
+Current built-in MCP tools (**28 tools** across 7 domains, defined in [`crates/core-protocol/src/mcp/mod.rs`](./crates/core-protocol/src/mcp/mod.rs)):
 
-Download prebuilt desktop installers (`.dmg` for macOS Apple Silicon / Intel, `.exe` NSIS & `.msi` for Windows x64) from [GitHub Releases](https://github.com/One-h/pulse-hub/releases), or build locally from source:
-
-> **Note for unsigned macOS / Windows builds:** If a release is not signed with a paid Apple Developer ID / Authenticode certificate, macOS users can allow the app via **System Settings → Privacy & Security → Open Anyway** (or `xattr -cr "/Applications/Pulse Hub.app"`), and Windows users can click **More info → Run anyway** on the SmartScreen prompt.
-
-```bash
-git clone https://github.com/One-h/pulse-hub.git
-cd pulse-hub
-pnpm install
-
-# Terminal 1: start the frontend dev server
-pnpm dev
-
-# Terminal 2: launch the desktop app
-cargo run --manifest-path src-tauri/Cargo.toml
-
-# Or build a standalone production installer (.app / .dmg / .exe / .msi)
-pnpm tauri build
-```
-
-On first launch, Pulse Hub automatically loads two live cards — **CPU Pulse Radar** and **System & Service Metrics** — showing your real host CPU and memory within 2–3 seconds with zero setup.
-
----
-
-## Using Pulse Hub
-
-### 1. Navigate the Canvas
-- **Natural Default Interaction**: Interact directly inside cards (click buttons, type in inputs, scroll content, select text), drag any card's title bar to move (snaps cleanly to the 20px grid), drag its bottom-right handle to resize, or drag empty canvas space directly to pan (click empty space without dragging to clear selection).
-- **Marquee Multi-Select**: Hold **`Shift + drag`** on empty canvas (or toggle the optional **`框选`** button in the bottom-left dock) to marquee-select multiple cards, **`Shift+Click`** cards to toggle selection, then drag any selected card's title bar to move the group together. Press **`Esc`** to exit marquee mode and clear selection.
-- **Override Pan Anywhere**: Hold **`Space`** + drag (even starting over a card) or drag with the **middle mouse button** at any time to pan without triggering card interactions.
-- **Zoom & Arrange**: Scroll with mouse wheel / trackpad, or use the bottom-left controls (`框选`, `−`, click `100%` to reset, `+`, `整理 ▾` for Grid / Masonry / Focus auto-layout, and `脉动`).
-
-### 2. Build & Restyle Cards With Your AI Agent (`⌘K`)
-1. Press **`⌘K`** (`Ctrl+K` on Windows) or click **`Agent ⌘K`** in the top dock (or **`✦ AI`** on any card).
-2. Pulse Hub automatically connects to your installed local agent (`agy`, `Claude Code`, `Codex`, or `OpenCode`) — no manual connection step required.
-3. Type what you want and press Enter. For example:
-   - *"Create a compact card showing my local Docker containers updated every 10 seconds."*
-   - *"Restyle the CPU Pulse Radar card into a circular ring gauge."*
-   - *"Inspect the latest events on `ci.build` and build a build-status card."*
-
-To switch your default agent or configure a custom ACP command, open **Settings (`⌘,`) → Agent (ACP)**.
+| Domain | Tools | Purpose |
+| :--- | :--- | :--- |
+| **Canvas Context, Deliverables & Living Graph (4)** | `canvas_context`, `canvas_deliver`, `canvas_graph_patch`, `canvas_graph_read` | Read AI-shared canvas context & `appLocale`; deliver/update `rich`, `graph`, `pr`, `html`, or `markdown` artifacts (with optional `liveProposal`); stream low-token Living Graph ops & read branch/historical projections |
+| **Multi-Agent ACP Orchestration (7)** | `acp_list`, `acp_read`, `acp_spawn`, `acp_send`, `acp_cancel`, `acp_archive`, `acp_delete` | Discover sessions across canvases; inspect structured timelines; spawn child sessions with lineage & concurrency guardrails; queue FIFO prompts; cancel turns; archive/delete sessions with `cascadeArtifacts` |
+| **Automation & Notification Rules (3)** | `rule_list`, `rule_upsert`, `rule_delete` | List, create/update (hot-reloaded immediately), and delete deterministic Event Bus rules with `forSec`, `cooldownSec`, `dedupKeyTemplate`, OS alerts, widget highlight, edge summon, and `routeToAcpSession` |
+| **Human-in-the-Loop Inbox (2)** | `ui_ask`, `ui_present` | Present blocking `confirm` / `choice` / `form` SchemaCard prompts or non-blocking idempotent status/progress cards in the inbox tray |
+| **Widget Package Management (6)** | `widget_list`, `widget_read`, `widget_verify`, `widget_write`, `widget_export`, `widget_delete` | Inspect installed packages & outer rendered geometry; validate & live-test packages inside real Worker / `html-sandbox` runtimes; install/update widgets; export `.pulsewidget` ZIPs; delete widgets (`confirmed: true`) |
+| **Canvas & Layout Management (4)** | `canvas_list`, `canvas_create`, `canvas_layout`, `canvas_auto_layout` | List and create canvases; update card coordinates, inner sizes, visibility, and viewport `pinned` state; trigger `grid`, `masonry`, or `focus` auto-layout |
+| **Event Bus & Topic Inspection (2)** | `topic_list`, `topic_inspect` | List active Event Bus topics with recent timestamps and inspect recent sanitized event samples |
 
 ---
 
 ## Connecting Data
 
-Pulse Hub supports **four ways** to feed data into your cards:
+Pulse Hub supports **four core ingestion sources** (plus declarative `agent_monitor` for local AI agent status):
 
 ### Option A: Push From Any Script, CI, or Webhook
-Open **Settings (`⌘,`) → 本地服务** to copy your local Push URL and Bearer Token (or click **发送测试 Push 数据** to try it immediately):
+
+Copy your local Push URL and Bearer Token from **Settings (`⌘,`) → Developer & Local** (or click **Send Test Data**):
 
 ```bash
 curl -X POST http://127.0.0.1:4820/api/v1/push/ci.build \
@@ -164,7 +247,8 @@ curl -X POST http://127.0.0.1:4820/api/v1/push/ci.build \
 ```
 
 ### Option B: Native Host Metrics (`system_metrics`)
-Add a `system_metrics` source in a card's `manifest.json` — no background daemon or HTTP server needed:
+
+Collect CPU and memory metrics directly via Rust without an external daemon:
 
 ```json
 {
@@ -177,7 +261,8 @@ Add a `system_metrics` source in a card's `manifest.json` — no background daem
 ```
 
 ### Option C: Poll Any Local or Remote API (`http_poll`)
-Poll local services (Ollama, Docker, Home Assistant) or external APIs. Store API keys in **Settings (`⌘,`) → 插件与密钥** and reference them safely with `{{secret:key_name}}`:
+
+Poll local services (Ollama, Docker, Home Assistant) or remote APIs. Store tokens in **Settings (`⌘,`) → Plugins & Secrets** and reference them with `{{secret:key_name}}`:
 
 ```json
 {
@@ -192,74 +277,138 @@ Poll local services (Ollama, Docker, Home Assistant) or external APIs. Store API
 }
 ```
 
-> Declare every polled host in `permissions.network` (e.g. `["127.0.0.1:11434"]`). Local & LAN hosts are supported out of the box.
+> Declare every polled host in `permissions.network` (exact host/port, no `*` wildcards). Localhost & private LAN subnets (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`) are allowed once declared; cloud metadata IP `169.254.169.254` is always blocked.
 
 ### Option D: Run Local CLI Tools (`local_command`)
-Collect output directly from CLI tools like `git`, `docker`, or `nvidia-smi` without spinning up a wrapper server:
+
+Invoke CLI binaries such as `git`, `docker`, `gh`, or `lsof` directly without spinning up a wrapper server:
 
 ```json
 {
   "id": "git-status",
   "type": "local_command",
   "command": "git",
-  "args": ["--version"],
+  "args": ["status", "--porcelain=v1", "--branch"],
   "intervalSec": 30,
   "topic": "dev.git"
 }
 ```
 
-> Declare the binary name in `permissions.commands` (e.g. `["git"]`). Raw shells (`sh`, `bash`, `zsh`, `powershell`) are blocked for safety.
+> Declare each binary name in `permissions.commands` (e.g. `["git"]`). Raw shells (`sh`, `bash`, `zsh`, `powershell`, `cmd`) are blocked by design.
 
----
+### Sharing Widgets (`.pulsewidget`)
 
-## Sharing Widgets
-
-Every card on your canvas is a self-contained `.pulsewidget` package:
-- **Export**: Hover over any card's title bar and click **`↗`** to export a `.pulsewidget` file.
-- **Import**: Open **Settings (`⌘,`) → 插件与密钥**, pick a `.pulsewidget` file, review its declared network and command permissions, and click **批准权限并安装**.
-
-See [widgets/com.pulsehub.pulse-radar](./widgets/com.pulsehub.pulse-radar) for a complete working example.
+Every widget on your canvas is a portable `.pulsewidget` ZIP package:
+- **Export**: Click **`↗`** on any widget title bar (or call MCP `widget_export`).
+- **Import**: Open **Settings (`⌘,`) → Plugins & Secrets**, pick a `.pulsewidget` file, inspect its declared `permissions.network` and `permissions.commands`, and click **Authorize & Add**.
 
 ---
 
 ## Keyboard Shortcuts
 
-| Shortcut | Action |
+Verified directly against [`src/canvas-runtime/canvasShortcuts.ts`](./src/canvas-runtime/canvasShortcuts.ts), [`src/canvas-runtime/commandPalette.ts`](./src/canvas-runtime/commandPalette.ts), [`src/hooks/useAppKeyboardShortcuts.ts`](./src/hooks/useAppKeyboardShortcuts.ts), and [`src/hooks/canvas-gestures/viewportFocus.ts`](./src/hooks/canvas-gestures/viewportFocus.ts):
+
+| Shortcut / Gesture | Action |
 | :--- | :--- |
-| `V` | Switch to **Select** mode (marquee select, card text copy, drag cards) |
-| `H` | Switch to **Hand / Pan** mode (drag anywhere to pan) |
-| Hold `Space` + Drag | Temporarily pan canvas while in Select mode |
-| Middle Mouse + Drag | Pan canvas in any mode |
-| `Shift + Click` / Marquee | Add or toggle cards in multi-card selection |
-| `Esc` | Clear active card selection |
-| `⌘1` – `⌘9` / `Ctrl+1` – `Ctrl+9` | Switch directly to canvas 1–9 |
+| `⌘K` / `Ctrl+K` | Toggle **Global Command Palette** (search canvases, ACP sessions, deliverables, widgets, and quick actions) |
+| `↑` / `↓`, `Enter`, `⌘↵` / `Ctrl↵`, `Esc` | Inside Command Palette: navigate results, jump/execute, open secondary **Focus** view, or close |
+| `⌘N` / `Ctrl+N` | Open **New ACP Session** quick popover (with remembered cwd, engine, permissions & per-engine model defaults) |
+| `⌘,` / `Ctrl+,` | Open / close **Settings** |
+| `⌘1` – `⌘9` / `Ctrl+1` – `Ctrl+9` | Switch directly to canvas 1–9 (also works while focused in a canvas ACP card input/select) |
 | `⌘[` / `⌘]` or `Ctrl+[` / `Ctrl+]` | Switch to previous / next canvas (cycles) |
-| `⌘K` / `Ctrl+K` | Toggle Agent (ACP) drawer |
-| `⌘,` / `Ctrl+,` | Open Settings |
-| Mouse wheel / Pinch | Zoom canvas |
-| Drag card title bar | Move single card or selected group (snaps to 20px grid) |
+| `Shift+1` | **Fit to View** — smoothly frame all visible canvas cards in the viewport |
+| `Drag empty canvas` | Pan canvas directly (clicking empty space without dragging clears selection) |
+| `Hold Space + Drag` or `Middle Mouse + Drag` | Override pan from anywhere on screen (even over interactive cards) |
+| `Shift + Click` / `Shift + Drag` (empty canvas) | Toggle multi-card selection / additive marquee select (or toggle the bottom-left marquee button) |
+| `Esc` | Blur a focused canvas ACP input/select, or exit marquee mode and clear active card selection |
+| `Enter` / `Shift+Enter` (in ACP composer) | Send prompt / insert newline (IME composition-safe) |
+| `Mouse Wheel` / `Trackpad Pinch` | Pan or zoom canvas (`Ctrl` / `⌘` + scroll zooms; scrollable card bodies scroll naturally first) |
+| `Drag card title bar` | Move single card or selected group (snaps cleanly to the 20px grid) |
+| `Drag any of the 4 card corners` (`nw`, `ne`, `sw`, `se`) | Resize any widget or ACP session card with a live `W × H` pill |
+| Global & 4-Edge Summon Hotkeys *(configurable)* | Toggle floating window or slide out edge drawers from left/right/top/bottom (default edge combos: `⌘⌥←/→/↑/↓` or `Ctrl+Alt+Arrows` when enabled in **Settings → Window & Shortcuts**) |
 
 ---
 
-## Releases & CI Packaging
+## Getting Started
 
-Pulse Hub uses [`.github/workflows/release.yml`](./.github/workflows/release.yml) to build macOS (Apple Silicon `aarch64` & Intel `x86_64` `.dmg`) and Windows (`x64` `.exe` / `.msi`) installers plus `SHA256SUMS.txt` without running on PRs or `main` pushes:
+### Prerequisites
 
-- **Manual test build (`workflow_dispatch`)**: Run the **Release Build** workflow from GitHub Actions (or `gh workflow run release.yml`) to produce downloadable Actions Artifacts; check `create_release` (`true`) if you also want a preview GitHub Release published.
-- **Tagged release (`v*`)**: Bump versions if needed (`package.json`, `Cargo.toml`, `src-tauri/tauri.conf.json`), then push a version tag:
-  ```bash
-  git tag v0.1.0 && git push origin v0.1.0
-  ```
+- **Rust** (stable, 1.80+)
+- **Node.js** 22+ and **pnpm** 10+
+
+### Download Prebuilt Installers
+
+Download ready-to-run desktop installers from [GitHub Releases](https://github.com/One-h/pulse-hub/releases) (verified with `SHA256SUMS.txt`):
+- **macOS**: Apple Silicon (`aarch64`) & Intel (`x86_64`) `.dmg`
+- **Windows**: `x64` NSIS (`.exe`) & WiX (`.msi`)
+
+> **First-launch note for unsigned macOS / Windows builds:** When a release is built without a paid Apple Developer ID or Authenticode certificate:
+> - **macOS**: Go to **System Settings → Privacy & Security → Open Anyway**, or clear the quarantine attribute via:
+>   ```bash
+>   xattr -cr "/Applications/Pulse Hub.app"
+>   ```
+> - **Windows**: Click **More info → Run anyway** on the SmartScreen dialog.
+
+### Build & Run Locally From Source
+
+```bash
+git clone https://github.com/One-h/pulse-hub.git
+cd pulse-hub
+pnpm install
+
+# Terminal 1: start the Vite frontend dev server
+pnpm dev
+
+# Terminal 2: launch the Tauri v2 desktop app
+cargo run --manifest-path src-tauri/Cargo.toml
+
+# Or build standalone production installers (.app / .dmg / .exe / .msi)
+pnpm tauri build
+```
+
+### Verification Commands
+
+```bash
+# Frontend typecheck, lint, schema sync, unit tests, browser smoke tests & production build
+pnpm typecheck && pnpm lint && pnpm schema:check && pnpm test && pnpm test:browser && pnpm build
+
+# Rust workspace format, clippy (zero warnings), and full test suite
+cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test --workspace
+```
+
+---
+
+## Releases & Signed In-App Updates
+
+Desktop packaging and release publication are handled by [`.github/workflows/release.yml`](./.github/workflows/release.yml) (accompanied by [`.github/workflows/release-cache-warm.yml`](./.github/workflows/release-cache-warm.yml) for warming `--release` Rust caches on dependency changes without slowing PR CI):
+
+- **Multi-platform packaging**: Builds macOS `aarch64` & `x86_64` (`.dmg` + `.app.tar.gz`) and Windows `x64` (NSIS `.exe` + WiX `.msi`) along with `SHA256SUMS.txt`.
+- **Automatic real changelog generation**: [`scripts/generate-release-notes.mjs`](./scripts/generate-release-notes.mjs) inspects Conventional Commits since the previous formal semver tag and generates structured release notes (*Features*, *Fixes*, *Performance*, *Refactoring*, *Other Changes*) for both the GitHub Release body and in-app updater notes.
+- **Signed in-app auto-updater (Tauri v2 Updater)**:
+  - **Prompt-first, Ed25519-verified upgrades**: Clients check `https://github.com/One-h/pulse-hub/releases/latest/download/latest.json`, notify you with the real changelog without silent restarts, and apply a verified one-click upgrade only when you confirm.
+  - **Graceful fallback**: If `TAURI_SIGNING_PRIVATE_KEY` is not set, builds still pass and clients fall back to read-only GitHub Releases API checks that guide users to manual download.
+  - **One-time signing setup** (never commit private keys to Git):
+    1. Generate an Ed25519 updater keypair: `pnpm tauri signer generate -w ~/.tauri/pulse-hub.key`
+    2. Add `TAURI_SIGNING_PRIVATE_KEY` (and optional `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`) in GitHub **Actions Secrets**.
+    3. Add the Base64 public key as `TAURI_UPDATER_PUBKEY` in GitHub **Actions Variables** (or `plugins.updater.pubkey` in `src-tauri/tauri.conf.json`).
+    4. Push a version tag (after bumping `package.json`, `Cargo.toml`, and `src-tauri/tauri.conf.json`):
+       ```bash
+       git tag v0.1.9 && git push origin v0.1.9
+       ```
+       The workflow publishes signed `.app.tar.gz.sig` / `-setup.exe.sig` artifacts alongside `latest.json`.
+- **Manual preview builds (`workflow_dispatch`)**: Run **Release Build** from GitHub Actions (or `gh workflow run release.yml`) for downloadable Actions Artifacts; set `create_release=true` to publish a preview GitHub Release.
 
 ---
 
 ## Contributing & Technical Docs
 
-Interested in the internals, protocol specs, or contributing?
-- [docs/architecture.md](./docs/architecture.md) — System architecture & resource model
-- [docs/protocol-spec.md](./docs/protocol-spec.md) — `Widget Package`, Push/Pull, MCP Tools & ACP specs
-- [AGENTS.md](./AGENTS.md) — Engineering guardrails, module boundaries & security/performance budgets
-- [CONTRIBUTING.md](./CONTRIBUTING.md) — Issue-driven worktree workflow, testing layers & PR gates
+Interested in the architecture, protocol contracts, or contributing?
+
+- [docs/architecture.md](./docs/architecture.md) — System architecture, module boundaries & `0 FPS` resource model
+- [docs/protocol-spec.md](./docs/protocol-spec.md) — `Widget Package`, Push/Pull, MCP Tools & ACP protocol specs
+- [docs/ui-copy-guidelines.md](./docs/ui-copy-guidelines.md) — UI copywriting rules & Developer Mode disclosure tiers
+- [AGENTS.md](./AGENTS.md) — Engineering guardrails, security laws & performance budgets
+- [CONTRIBUTING.md](./CONTRIBUTING.md) — Issue-driven worktree workflow, L1–L4 testing layers & PR gates
 
 ## License
 

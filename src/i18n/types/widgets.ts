@@ -160,6 +160,8 @@ export interface WidgetsLocaleMessages {
     mediaCompareZoomAria: (label: string) => string;
     timelineEmpty: string;
     timelineStatusLabels: Record<'done' | 'active' | 'pending' | 'warning' | 'error', string>;
+    flowEmpty: string;
+    flowSwitchTabHint: (tabLabel: string) => string;
   };
   artifactCard: {
     kindLabels: Record<'markdown' | 'html' | 'pr' | 'rich' | 'graph', string>;

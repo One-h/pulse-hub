@@ -223,6 +223,7 @@ export function useCanvasState({
     flushPendingWidgetStates: widgetStore.flushPendingWidgetStates,
     cancelPendingWidgetState: widgetStore.cancelPendingWidgetState,
     handleUpdateWidgetState: widgetStore.handleUpdateWidgetState,
+    applyHubWidgetPatch: widgetStore.applyHubWidgetPatch,
     refreshSecretKeys: widgetActions.refreshSecretKeys,
     handleCreateSecret: widgetActions.handleCreateSecret,
     loadCanvases: canvasCrud.loadCanvases,

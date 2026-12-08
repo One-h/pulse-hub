@@ -5,7 +5,7 @@ use core_protocol::{JsonRpcRequest, JsonRpcResponse, McpServer};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 
-const ALL_15_RICH_BLOCKS: [&str; 15] = [
+const ALL_17_RICH_BLOCKS: [&str; 17] = [
     "kpi",
     "progress",
     "sparkline",
@@ -15,6 +15,8 @@ const ALL_15_RICH_BLOCKS: [&str; 15] = [
     "checklist",
     "timeline",
     "log",
+    "callout",
+    "flow",
     "media_compare",
     "image",
     "markdown",
@@ -283,7 +285,7 @@ async fn canvas_deliver_schema_declares_rich_pr_properties_and_explicit_addition
         .iter()
         .map(|v| v.as_str().expect("string enum value"))
         .collect();
-    let expected_blocks: BTreeSet<&str> = ALL_15_RICH_BLOCKS.into_iter().collect();
+    let expected_blocks: BTreeSet<&str> = ALL_17_RICH_BLOCKS.into_iter().collect();
     assert_eq!(block_enum, expected_blocks);
 
     // Sanity check: the strict validator rejects undeclared top-level args and unknown block types.
@@ -314,7 +316,7 @@ async fn canvas_deliver_schema_declares_rich_pr_properties_and_explicit_addition
 }
 
 #[tokio::test]
-async fn strict_validator_and_runtime_accept_all_5_kinds_and_all_15_rich_blocks_with_nesting() {
+async fn strict_validator_and_runtime_accept_all_5_kinds_and_all_17_rich_blocks_with_nesting() {
     let (mcp, bus) = test_mcp_server();
     let tool = get_canvas_deliver_tool(&mcp).await;
     let input_schema = &tool["inputSchema"];
@@ -509,6 +511,26 @@ async fn strict_validator_and_runtime_accept_all_5_kinds_and_all_15_rich_blocks_
                     ]
                 },
                 {
+                    "type": "callout",
+                    "badge": "ROOT CAUSE",
+                    "tone": "danger",
+                    "title": "Retry storm triggered by transient timeout",
+                    "detail": "Bypassed `maxRetries=1` guard on `status=failed`"
+                },
+                {
+                    "type": "flow",
+                    "label": "Causal Chain",
+                    "direction": "LR",
+                    "nodes": [
+                        { "id": "req", "label": "Ingest", "tone": "accent", "targetTab": "overview" },
+                        { "id": "fail", "label": "Failed", "sublabel": "status=failed", "tone": "danger" }
+                    ],
+                    "edges": [
+                        { "from": "req", "to": "fail", "label": "timeout" },
+                        { "from": "fail", "to": "req", "label": "retry loop", "dashed": true, "tone": "warning" }
+                    ]
+                },
+                {
                     "type": "media_compare",
                     "mode": "slider",
                     "before": { "src": "/assets/before.png", "label": "Before" },
@@ -573,18 +595,18 @@ async fn strict_validator_and_runtime_accept_all_5_kinds_and_all_15_rich_blocks_
         }
     });
 
-    // Confirm our payload actually covers every single one of the 15 Rich Block types.
+    // Confirm our payload actually covers every single one of the 17 Rich Block types.
     let used_types: BTreeSet<&str> = rich_args["content"]["blocks"]
         .as_array()
         .expect("blocks")
         .iter()
         .map(|b| b["type"].as_str().expect("block type"))
         .collect();
-    let expected_types: BTreeSet<&str> = ALL_15_RICH_BLOCKS.into_iter().collect();
+    let expected_types: BTreeSet<&str> = ALL_17_RICH_BLOCKS.into_iter().collect();
     assert_eq!(used_types, expected_types);
 
     validate_strict(input_schema, &rich_args, "$")
-        .expect("full 15-block rich payload must pass strict JSON Schema validator");
+        .expect("full 17-block rich payload must pass strict JSON Schema validator");
 
     let rich_resp = call_tool(&mcp, 16, "canvas_deliver", rich_args).await;
     assert!(rich_resp.error.is_none(), "rich err: {:?}", rich_resp.error);
@@ -598,7 +620,7 @@ async fn strict_validator_and_runtime_accept_all_5_kinds_and_all_15_rich_blocks_
     assert_eq!(saved_state.state["badgeTone"], "success");
     assert_eq!(
         saved_state.state["blocks"].as_array().map(Vec::len),
-        Some(15)
+        Some(17)
     );
 }
 
