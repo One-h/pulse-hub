@@ -64,7 +64,7 @@ describe('L3: Built-in Practical Widget Library & Scenario Grouping Browser E2E 
             })()`);
 
             expect(galleryEnCheck.sections).toEqual(['dev', 'monitoring', 'productivity']);
-            expect(galleryEnCheck.cardCount).toBe(18);
+            expect(galleryEnCheck.cardCount).toBe(19);
             expect(galleryEnCheck.hasJargon).toBe(false);
             expect(galleryEnCheck.text).not.toMatch(CJK_RE);
 
@@ -105,7 +105,7 @@ describe('L3: Built-in Practical Widget Library & Scenario Grouping Browser E2E 
             })()`);
 
             expect(galleryZhCheck.sections).toEqual(['dev', 'monitoring', 'productivity']);
-            expect(galleryZhCheck.cardCount).toBe(18);
+            expect(galleryZhCheck.cardCount).toBe(19);
             expect(galleryZhCheck.hasJargon).toBe(false);
 
             if (captureEvidence) {

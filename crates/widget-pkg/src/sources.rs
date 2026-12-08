@@ -1,7 +1,7 @@
 use crate::config::{
-    contains_control_chars, is_secret_config_field, parse_template_tokens,
-    validate_source_interval_spec, validate_url_template_against_permissions, IntervalSpec,
-    TemplateToken,
+    contains_control_chars, is_secret_config_field, parse_hub_analytics_window_value,
+    parse_template_tokens, validate_single_config_template, validate_source_interval_spec,
+    validate_url_template_against_permissions, IntervalSpec, TemplateToken, WindowSpec,
 };
 use crate::error::WidgetPkgError;
 use crate::manifest::WidgetPermissions;
@@ -25,6 +25,20 @@ pub const MIN_AGENT_MONITOR_INTERVAL_MS: u64 = 500;
 pub const DEFAULT_LOCAL_COMMAND_TIMEOUT_SEC: u64 = 15;
 /// Maximum allowed execution timeout (seconds) for `local_command` sources.
 pub const MAX_LOCAL_COMMAND_TIMEOUT_SEC: u64 = 60;
+/// Default Event Bus topic for declarative `hub_analytics` read-only aggregation sources.
+pub const HUB_ANALYTICS_DEFAULT_TOPIC: &str = "hub.analytics.summary";
+/// Default polling interval (seconds) for `hub_analytics` sources.
+pub const DEFAULT_HUB_ANALYTICS_INTERVAL_SEC: u64 = 30;
+/// Minimum allowed polling interval (seconds) for `hub_analytics` sources.
+pub const MIN_HUB_ANALYTICS_INTERVAL_SEC: u64 = 10;
+/// Default statistical window (hours) for `hub_analytics` sources (7 days).
+pub const DEFAULT_HUB_ANALYTICS_WINDOW_HOURS: u64 = 7 * 24;
+/// Minimum allowed statistical window (hours) for `hub_analytics` sources.
+pub const MIN_HUB_ANALYTICS_WINDOW_HOURS: u64 = 1;
+/// Maximum allowed statistical window (days) for `hub_analytics` sources.
+pub const MAX_HUB_ANALYTICS_WINDOW_DAYS: u64 = 90;
+/// Maximum allowed statistical window (hours) for `hub_analytics` sources (90 days).
+pub const MAX_HUB_ANALYTICS_WINDOW_HOURS: u64 = MAX_HUB_ANALYTICS_WINDOW_DAYS * 24;
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -55,6 +69,12 @@ pub struct DataSourceSpec {
     pub args: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timeout_sec: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window_hours: Option<WindowSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window_days: Option<WindowSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub canvas_id: Option<String>,
     #[serde(default)]
     pub priority: Option<String>,
 }
@@ -76,6 +96,9 @@ impl Default for DataSourceSpec {
             command: None,
             args: Vec::new(),
             timeout_sec: None,
+            window_hours: None,
+            window_days: None,
+            canvas_id: None,
             priority: None,
         }
     }
@@ -215,6 +238,7 @@ pub(crate) fn validate_data_source(
         "system_metrics" => validate_system_metrics_source(src, config_schema),
         "local_command" => validate_local_command_source(src, permissions, config_schema),
         "agent_monitor" => validate_agent_monitor_source(src, config_schema),
+        "hub_analytics" => validate_hub_analytics_source(src, config_schema),
         other => Err(WidgetPkgError::InvalidManifest(format!(
             "unsupported source type '{other}'"
         ))),
@@ -377,6 +401,183 @@ fn validate_agent_monitor_source(
     if src.command.as_deref().is_some_and(|c| !c.trim().is_empty()) || !src.url.trim().is_empty() {
         return Err(WidgetPkgError::InvalidManifest(format!(
             "agent_monitor source '{}' is read-only and must not specify 'url' or 'command'",
+            src.id
+        )));
+    }
+    Ok(())
+}
+
+fn validate_hub_analytics_window_spec(
+    src_id: &str,
+    field_name: &str,
+    spec: &WindowSpec,
+    default_unit_days: bool,
+    config_schema: &Value,
+) -> Result<(), WidgetPkgError> {
+    match spec {
+        WindowSpec::Number(raw) => {
+            if default_unit_days {
+                if *raw == 0 || *raw > MAX_HUB_ANALYTICS_WINDOW_DAYS {
+                    return Err(WidgetPkgError::InvalidManifest(format!(
+                        "hub_analytics source '{src_id}' {field_name} must be between 1 and {MAX_HUB_ANALYTICS_WINDOW_DAYS}"
+                    )));
+                }
+            } else if !(MIN_HUB_ANALYTICS_WINDOW_HOURS..=MAX_HUB_ANALYTICS_WINDOW_HOURS)
+                .contains(raw)
+            {
+                return Err(WidgetPkgError::InvalidManifest(format!(
+                    "hub_analytics source '{src_id}' {field_name} must be between {MIN_HUB_ANALYTICS_WINDOW_HOURS} and {MAX_HUB_ANALYTICS_WINDOW_HOURS}"
+                )));
+            }
+            Ok(())
+        }
+        WindowSpec::Template(raw) => {
+            let key = validate_single_config_template(raw)?;
+            if is_secret_config_field(config_schema, &key) {
+                return Err(WidgetPkgError::InvalidManifest(format!(
+                    "hub_analytics source '{src_id}' {field_name} cannot reference secret field '{key}'"
+                )));
+            }
+            if let Some(prop) = config_schema
+                .get("properties")
+                .and_then(Value::as_object)
+                .and_then(|props| props.get(&key))
+                .and_then(Value::as_object)
+            {
+                if let Some(def) = prop.get("default") {
+                    parse_hub_analytics_window_value(def, default_unit_days)?;
+                }
+                if let Some(enum_vals) = prop.get("enum").and_then(Value::as_array) {
+                    for candidate in enum_vals {
+                        parse_hub_analytics_window_value(candidate, default_unit_days)?;
+                    }
+                }
+                if let Some(min_val) = prop.get("minimum").and_then(Value::as_f64) {
+                    if !min_val.is_finite() || min_val < 1.0 {
+                        return Err(WidgetPkgError::InvalidManifest(format!(
+                            "hub_analytics source '{src_id}' config '{key}' minimum must be >= 1"
+                        )));
+                    }
+                }
+                if let Some(max_val) = prop.get("maximum").and_then(Value::as_f64) {
+                    let max_allowed = if default_unit_days {
+                        MAX_HUB_ANALYTICS_WINDOW_DAYS as f64
+                    } else {
+                        MAX_HUB_ANALYTICS_WINDOW_HOURS as f64
+                    };
+                    if !max_val.is_finite() || max_val > max_allowed {
+                        return Err(WidgetPkgError::InvalidManifest(format!(
+                            "hub_analytics source '{src_id}' config '{key}' maximum exceeds {max_allowed}"
+                        )));
+                    }
+                }
+            }
+            Ok(())
+        }
+    }
+}
+
+fn validate_hub_analytics_source(
+    src: &DataSourceSpec,
+    config_schema: &Value,
+) -> Result<(), WidgetPkgError> {
+    if src.interval_ms.is_some() {
+        return Err(WidgetPkgError::InvalidManifest(format!(
+            "hub_analytics source '{}' must configure intervalSec >= {MIN_HUB_ANALYTICS_INTERVAL_SEC} instead of intervalMs",
+            src.id
+        )));
+    }
+    match &src.interval_sec {
+        IntervalSpec::Seconds(sec) => {
+            if *sec < MIN_HUB_ANALYTICS_INTERVAL_SEC {
+                return Err(WidgetPkgError::InvalidManifest(format!(
+                    "hub_analytics source '{}' intervalSec must be >= {MIN_HUB_ANALYTICS_INTERVAL_SEC}",
+                    src.id
+                )));
+            }
+        }
+        IntervalSpec::Template(raw) => {
+            let key = validate_single_config_template(raw)?;
+            if is_secret_config_field(config_schema, &key) {
+                return Err(WidgetPkgError::InvalidManifest(format!(
+                    "hub_analytics source '{}' intervalSec cannot reference secret field '{key}'",
+                    src.id
+                )));
+            }
+            if let Some(prop) = config_schema
+                .get("properties")
+                .and_then(Value::as_object)
+                .and_then(|props| props.get(&key))
+                .and_then(Value::as_object)
+            {
+                if let Some(def) = prop.get("default").and_then(Value::as_f64) {
+                    if !def.is_finite() || def < MIN_HUB_ANALYTICS_INTERVAL_SEC as f64 {
+                        return Err(WidgetPkgError::InvalidManifest(format!(
+                            "hub_analytics source '{}' intervalSec default must be >= {MIN_HUB_ANALYTICS_INTERVAL_SEC}",
+                            src.id
+                        )));
+                    }
+                }
+                if let Some(min_val) = prop.get("minimum").and_then(Value::as_f64) {
+                    if !min_val.is_finite() || min_val < MIN_HUB_ANALYTICS_INTERVAL_SEC as f64 {
+                        return Err(WidgetPkgError::InvalidManifest(format!(
+                            "hub_analytics source '{}' intervalSec minimum must be >= {MIN_HUB_ANALYTICS_INTERVAL_SEC}",
+                            src.id
+                        )));
+                    }
+                }
+            }
+        }
+    }
+
+    if src.window_hours.is_some() && src.window_days.is_some() {
+        return Err(WidgetPkgError::InvalidManifest(format!(
+            "hub_analytics source '{}' cannot specify both 'windowHours' and 'windowDays'",
+            src.id
+        )));
+    }
+    if let Some(spec) = &src.window_hours {
+        validate_hub_analytics_window_spec(&src.id, "windowHours", spec, false, config_schema)?;
+    }
+    if let Some(spec) = &src.window_days {
+        validate_hub_analytics_window_spec(&src.id, "windowDays", spec, true, config_schema)?;
+    }
+
+    if let Some(raw_canvas) = &src.canvas_id {
+        if contains_control_chars(raw_canvas) {
+            return Err(WidgetPkgError::InvalidManifest(format!(
+                "hub_analytics source '{}' canvasId contains forbidden control characters",
+                src.id
+            )));
+        }
+        for tok in parse_template_tokens(raw_canvas)? {
+            match tok {
+                TemplateToken::Config(key) => {
+                    if is_secret_config_field(config_schema, &key) {
+                        return Err(WidgetPkgError::InvalidManifest(format!(
+                            "hub_analytics source '{}' canvasId cannot reference secret field '{key}'",
+                            src.id
+                        )));
+                    }
+                }
+                TemplateToken::Secret(_) | TemplateToken::SecretFromConfig(_) => {
+                    return Err(WidgetPkgError::InvalidManifest(format!(
+                        "hub_analytics source '{}' canvasId cannot reference {{{{secret:...}}}}",
+                        src.id
+                    )));
+                }
+                TemplateToken::Literal(_) => {}
+            }
+        }
+    }
+
+    if src.command.as_deref().is_some_and(|c| !c.trim().is_empty())
+        || !src.url.trim().is_empty()
+        || !src.args.is_empty()
+        || !src.headers.is_empty()
+    {
+        return Err(WidgetPkgError::InvalidManifest(format!(
+            "hub_analytics source '{}' is read-only and must not specify 'url', 'headers', 'command', or 'args'",
             src.id
         )));
     }
@@ -731,6 +932,233 @@ mod tests {
         with_url.sources[0].url = "http://127.0.0.1:4820".into();
         assert!(matches!(
             with_url.validate(),
+            Err(WidgetPkgError::InvalidManifest(_))
+        ));
+    }
+
+    #[test]
+    fn validates_hub_analytics_source_rules_intervals_windows_and_zero_privileges() {
+        use crate::config::{
+            collect_source_config_keys, resolve_hub_analytics_canvas_id,
+            resolve_hub_analytics_window_hours,
+        };
+
+        let mut m = sample_manifest();
+        m.permissions.network.clear();
+        m.permissions.commands.clear();
+        m.topics = vec![HUB_ANALYTICS_DEFAULT_TOPIC.into()];
+        m.config_schema = json!({
+            "type": "object",
+            "properties": {
+                "windowRange": {
+                    "type": "string",
+                    "enum": ["24h", "7d", "30d"],
+                    "default": "7d"
+                },
+                "canvasId": {
+                    "type": "string",
+                    "default": ""
+                },
+                "pollSec": {
+                    "type": "integer",
+                    "default": 30,
+                    "minimum": 10,
+                    "maximum": 300
+                },
+                "apiSecret": {
+                    "type": "string",
+                    "format": "secret"
+                }
+            }
+        });
+        m.sources = vec![DataSourceSpec {
+            id: "hub-rollup".into(),
+            source_type: "hub_analytics".into(),
+            interval_sec: IntervalSpec::Seconds(DEFAULT_HUB_ANALYTICS_INTERVAL_SEC),
+            topic: HUB_ANALYTICS_DEFAULT_TOPIC.into(),
+            window_days: Some(WindowSpec::Template("{{config:windowRange}}".into())),
+            canvas_id: Some("{{config:canvasId}}".into()),
+            ..DataSourceSpec::default()
+        }];
+        assert!(m.validate().is_ok());
+
+        let keys = collect_source_config_keys(&m.sources[0]).expect("collect keys");
+        assert_eq!(keys, vec!["windowRange", "canvasId"]);
+
+        let eff_7d = resolve_effective_config(&m.config_schema, None);
+        assert_eq!(
+            resolve_hub_analytics_window_hours(&m.sources[0], &m.config_schema, &eff_7d)
+                .expect("7d window"),
+            168
+        );
+        assert_eq!(
+            resolve_hub_analytics_canvas_id(&m.sources[0], &m.config_schema, &eff_7d)
+                .expect("all canvases"),
+            None
+        );
+
+        let eff_24h = resolve_effective_config(
+            &m.config_schema,
+            Some(&json!({ "windowRange": "24h", "canvasId": "github-dev-flow" })),
+        );
+        assert_eq!(
+            resolve_hub_analytics_window_hours(&m.sources[0], &m.config_schema, &eff_24h)
+                .expect("24h window"),
+            24
+        );
+        assert_eq!(
+            resolve_hub_analytics_canvas_id(&m.sources[0], &m.config_schema, &eff_24h)
+                .expect("filtered canvas"),
+            Some("github-dev-flow".into())
+        );
+
+        let eff_30d = resolve_effective_config(
+            &m.config_schema,
+            Some(&json!({ "windowRange": "30d", "canvasId": "all" })),
+        );
+        assert_eq!(
+            resolve_hub_analytics_window_hours(&m.sources[0], &m.config_schema, &eff_30d)
+                .expect("30d window"),
+            720
+        );
+        assert_eq!(
+            resolve_hub_analytics_canvas_id(&m.sources[0], &m.config_schema, &eff_30d)
+                .expect("all keyword"),
+            None
+        );
+
+        // Fixed windowHours and default (no window specified -> 7 days)
+        let mut fixed_hours = m.clone();
+        fixed_hours.sources[0].window_days = None;
+        fixed_hours.sources[0].window_hours = Some(WindowSpec::Number(24));
+        assert!(fixed_hours.validate().is_ok());
+
+        let mut default_window = m.clone();
+        default_window.sources[0].window_days = None;
+        default_window.sources[0].window_hours = None;
+        assert!(default_window.validate().is_ok());
+        assert_eq!(
+            resolve_hub_analytics_window_hours(
+                &default_window.sources[0],
+                &m.config_schema,
+                &eff_7d
+            )
+            .expect("default 7d"),
+            DEFAULT_HUB_ANALYTICS_WINDOW_HOURS
+        );
+
+        // Template interval >= 10 allowed
+        let mut templated_interval = m.clone();
+        templated_interval.sources[0].interval_sec =
+            IntervalSpec::Template("{{config:pollSec}}".into());
+        assert!(templated_interval.validate().is_ok());
+
+        // Illegal intervals: < 10s, 0s, intervalMs, or template with minimum < 10
+        for bad_sec in [0, 1, 5, 9] {
+            let mut bad = m.clone();
+            bad.sources[0].interval_sec = IntervalSpec::Seconds(bad_sec);
+            assert!(
+                matches!(bad.validate(), Err(WidgetPkgError::InvalidManifest(_))),
+                "expected intervalSec={bad_sec} to be rejected"
+            );
+        }
+
+        let mut with_ms = m.clone();
+        with_ms.sources[0].interval_ms = Some(10_000);
+        assert!(matches!(
+            with_ms.validate(),
+            Err(WidgetPkgError::InvalidManifest(_))
+        ));
+
+        let mut bad_interval_min = templated_interval.clone();
+        bad_interval_min.config_schema["properties"]["pollSec"]["minimum"] = json!(5);
+        assert!(matches!(
+            bad_interval_min.validate(),
+            Err(WidgetPkgError::InvalidManifest(_))
+        ));
+
+        // Illegal windows: both specified, 0, > max, invalid string, invalid enum option
+        let mut both_windows = m.clone();
+        both_windows.sources[0].window_hours = Some(WindowSpec::Number(24));
+        assert!(matches!(
+            both_windows.validate(),
+            Err(WidgetPkgError::InvalidManifest(_))
+        ));
+
+        let mut zero_hours = m.clone();
+        zero_hours.sources[0].window_days = None;
+        zero_hours.sources[0].window_hours = Some(WindowSpec::Number(0));
+        assert!(matches!(
+            zero_hours.validate(),
+            Err(WidgetPkgError::InvalidManifest(_))
+        ));
+
+        let mut huge_hours = m.clone();
+        huge_hours.sources[0].window_days = None;
+        huge_hours.sources[0].window_hours =
+            Some(WindowSpec::Number(MAX_HUB_ANALYTICS_WINDOW_HOURS + 1));
+        assert!(matches!(
+            huge_hours.validate(),
+            Err(WidgetPkgError::InvalidManifest(_))
+        ));
+
+        let mut zero_days = m.clone();
+        zero_days.sources[0].window_days = Some(WindowSpec::Number(0));
+        assert!(matches!(
+            zero_days.validate(),
+            Err(WidgetPkgError::InvalidManifest(_))
+        ));
+
+        let mut huge_days = m.clone();
+        huge_days.sources[0].window_days =
+            Some(WindowSpec::Number(MAX_HUB_ANALYTICS_WINDOW_DAYS + 1));
+        assert!(matches!(
+            huge_days.validate(),
+            Err(WidgetPkgError::InvalidManifest(_))
+        ));
+
+        let mut raw_bad_window = m.clone();
+        raw_bad_window.sources[0].window_days = Some(WindowSpec::Template("not-a-template".into()));
+        assert!(matches!(
+            raw_bad_window.validate(),
+            Err(WidgetPkgError::InvalidManifest(_))
+        ));
+
+        let mut bad_enum_window = m.clone();
+        bad_enum_window.config_schema["properties"]["windowRange"]["enum"] =
+            json!(["24h", "0d", "30d"]);
+        assert!(matches!(
+            bad_enum_window.validate(),
+            Err(WidgetPkgError::InvalidManifest(_))
+        ));
+
+        // Secret references and unsafe fields rejected
+        let mut secret_window = m.clone();
+        secret_window.sources[0].window_days =
+            Some(WindowSpec::Template("{{config:apiSecret}}".into()));
+        assert!(matches!(
+            secret_window.validate(),
+            Err(WidgetPkgError::InvalidManifest(_))
+        ));
+
+        let mut secret_canvas = m.clone();
+        secret_canvas.sources[0].canvas_id = Some("{{config:apiSecret}}".into());
+        assert!(matches!(
+            secret_canvas.validate(),
+            Err(WidgetPkgError::InvalidManifest(_))
+        ));
+
+        let mut with_url = m.clone();
+        with_url.sources[0].url = "http://127.0.0.1:4820".into();
+        assert!(matches!(
+            with_url.validate(),
+            Err(WidgetPkgError::InvalidManifest(_))
+        ));
+
+        let mut with_cmd = m;
+        with_cmd.sources[0].command = Some("sqlite3".into());
+        assert!(matches!(
+            with_cmd.validate(),
             Err(WidgetPkgError::InvalidManifest(_))
         ));
     }

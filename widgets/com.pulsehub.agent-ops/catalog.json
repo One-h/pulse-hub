@@ -1,0 +1,41 @@
+{
+  "order": 2,
+  "category": "dev",
+  "title": "Agent 效能复盘",
+  "description": "复盘 AI 会话轮次、产物交付与自动路由健康度。",
+  "permissionSummary": "纯本地统计，无需联网或命令权限",
+  "sourceSummary": "hub_analytics (hub.analytics.summary)",
+  "tokenNotes": "Rich Block 多标签布局消费 --ph-* Tokens 与卡片级覆盖，零权限，静止 0 FPS",
+  "highlights": [
+    "多引擎效能对比",
+    "自动路由与审批",
+    "工具调用热点"
+  ],
+  "i18n": {
+    "zh-CN": {
+      "title": "Agent 效能复盘",
+      "description": "复盘 AI 会话轮次、产物交付与自动路由健康度。",
+      "permissionSummary": "纯本地统计，无需联网或命令权限",
+      "sourceSummary": "本地只读聚合 hub_analytics (hub.analytics.summary)",
+      "tokenNotes": "Rich Block 多标签布局消费 --ph-* Tokens 与卡片级覆盖，零权限，静止 0 FPS",
+      "highlights": [
+        "多引擎效能对比",
+        "自动路由与审批",
+        "工具调用热点"
+      ]
+    },
+    "en-US": {
+      "title": "Agent Ops Review",
+      "description": "Review AI turns, delivered outputs, and route health.",
+      "permissionSummary": "Local stats only, no network or commands",
+      "sourceSummary": "hub_analytics read-only rollup (hub.analytics.summary)",
+      "tokenNotes": "Multi-tab Rich Block layout consuming --ph-* tokens and card overrides, zero permissions, 0 FPS idle",
+      "highlights": [
+        "Engine Comparison",
+        "Routing & Approvals",
+        "Tool Hotspots"
+      ]
+    }
+  },
+  "starter": false
+}
