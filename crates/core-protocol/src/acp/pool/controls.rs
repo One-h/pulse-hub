@@ -881,6 +881,7 @@ impl AcpSessionPool {
         session.destroyed.store(true, Ordering::SeqCst);
         session.turn_cancelled.store(true, Ordering::SeqCst);
         session.auto_resume_suppressed.store(true, Ordering::SeqCst);
+        session.turn_settled_notify.notify_waiters();
         session.turn_state.lock().await.queue.clear();
         if let Ok(mut g) = session.route_tx.lock() {
             *g = None;
@@ -937,6 +938,7 @@ impl AcpSessionPool {
         let sessions: Vec<Arc<ManagedAcpSession>> =
             self.sessions.lock().await.values().cloned().collect();
         for session in sessions {
+            session.turn_settled_notify.notify_waiters();
             if let Ok(mut g) = session.cancel_tx.lock() {
                 if let Some(tx) = g.take() {
                     let _ = tx.send(());
@@ -992,6 +994,7 @@ impl AcpSessionPool {
         for session in sessions {
             session.destroyed.store(true, Ordering::SeqCst);
             session.auto_resume_suppressed.store(true, Ordering::SeqCst);
+            session.turn_settled_notify.notify_waiters();
             if let Ok(mut g) = session.route_tx.lock() {
                 *g = None;
             }

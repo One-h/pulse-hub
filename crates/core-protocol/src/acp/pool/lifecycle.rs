@@ -17,7 +17,7 @@ use std::collections::HashSet;
 use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
-use tokio::sync::broadcast;
+use std::time::Duration;
 use tracing::{debug, warn};
 use uuid::Uuid;
 use widget_pkg::{
@@ -381,30 +381,41 @@ impl AcpSessionPool {
         }
 
         let client_arc = Arc::new(client);
+        session.clear_pending_forwarder_epochs();
         let mut rx = client_arc.subscribe();
+        let fwd_pool = self.clone();
         let fwd_session = session.clone();
         let fwd_client = client_arc.clone();
         let fwd_bus = self.bus.clone();
         let pool_events_tx = self.events_tx.clone();
         let seq_counter = self.event_seq.clone();
         let fwd_settled_notify = self.session_settled_notify.clone();
+        let fwd_delay_ms = self.forwarder_turn_finished_delay_ms.clone();
+        let fwd_suppress_turn_finished = self.suppress_forwarder_turn_finished.clone();
 
         let forwarder = tokio::spawn(async move {
+            let mut saw_broadcast_lag = false;
             loop {
                 let evt = match rx.recv().await {
                     Ok(evt) => evt,
-                    Err(broadcast::error::RecvError::Lagged(skipped)) => {
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(skipped)) => {
+                        saw_broadcast_lag = true;
                         warn!(
                             session_id = %fwd_session.session_id,
                             skipped,
-                            "ACP session event stream lagged; continuing"
+                            "ACP event forwarder lagged behind broadcast stream"
                         );
                         continue;
                     }
-                    Err(broadcast::error::RecvError::Closed) => break,
+                    Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
                 };
                 if fwd_session.destroyed.load(Ordering::SeqCst) {
                     break;
+                }
+                if matches!(&evt, AcpEvent::TurnFinished { .. })
+                    && fwd_suppress_turn_finished.load(Ordering::SeqCst)
+                {
+                    continue;
                 }
                 let seq = seq_counter.fetch_add(1, Ordering::Relaxed);
                 let (cur_engine, _, _) = fwd_session.snapshot_meta();
@@ -714,36 +725,57 @@ impl AcpSessionPool {
                 });
 
                 if is_turn_finished {
-                    let was_cancelled = fwd_session.turn_cancelled.load(Ordering::SeqCst);
-                    let turn_text = fwd_session
-                        .turn_text
-                        .lock()
-                        .map(|mut g| std::mem::take(&mut *g))
-                        .unwrap_or_default();
-                    let next_status = if was_cancelled {
-                        AcpSessionStatus::Idle
-                    } else {
-                        infer_turn_finished_status(
-                            stop_reason_copy.as_deref().unwrap_or("end_turn"),
-                            &turn_text,
-                        )
-                    };
-                    Self::sync_status(
-                        &fwd_bus,
-                        &pool_events_tx,
-                        &seq_counter,
-                        &fwd_session,
-                        next_status,
-                        None,
-                        true,
-                    );
-                    if !was_cancelled && next_status != AcpSessionStatus::Error {
-                        let _ = fwd_bus
-                            .store()
-                            .reset_acp_session_auto_resume_attempts(&fwd_session.session_id);
+                    let delay_ms = fwd_delay_ms.load(Ordering::SeqCst);
+                    if delay_ms > 0 {
+                        tokio::time::sleep(Duration::from_millis(delay_ms)).await;
+                        if fwd_session.destroyed.load(Ordering::SeqCst) {
+                            break;
+                        }
                     }
-                    fwd_session.turn_settled_notify.notify_waiters();
-                    fwd_settled_notify.notify_waiters();
+                    let has_pending_perm = fwd_client.has_pending_permissions().await;
+                    let mut settled_status = None;
+                    let settled = fwd_session.settle_turn_from_forwarder(saw_broadcast_lag, || {
+                        let was_cancelled = fwd_session.turn_cancelled.load(Ordering::SeqCst);
+                        let turn_text = fwd_session
+                            .turn_text
+                            .lock()
+                            .map(|mut g| std::mem::take(&mut *g))
+                            .unwrap_or_default();
+                        let next_status = if was_cancelled {
+                            AcpSessionStatus::Idle
+                        } else if has_pending_perm {
+                            AcpSessionStatus::Waiting
+                        } else {
+                            infer_turn_finished_status(
+                                stop_reason_copy.as_deref().unwrap_or("end_turn"),
+                                &turn_text,
+                            )
+                        };
+                        Self::sync_status(
+                            &fwd_bus,
+                            &pool_events_tx,
+                            &seq_counter,
+                            &fwd_session,
+                            next_status,
+                            None,
+                            true,
+                        );
+                        if !was_cancelled && next_status != AcpSessionStatus::Error {
+                            let _ = fwd_bus
+                                .store()
+                                .reset_acp_session_auto_resume_attempts(&fwd_session.session_id);
+                        }
+                        settled_status = Some(next_status);
+                    });
+                    if settled {
+                        saw_broadcast_lag = false;
+                        fwd_settled_notify.notify_waiters();
+                        if settled_status == Some(AcpSessionStatus::Done) && !has_pending_perm {
+                            fwd_pool
+                                .drain_queued_prompt_if_settled_done(&fwd_session)
+                                .await;
+                        }
+                    }
                 }
 
                 if should_flush_timeline {
@@ -782,6 +814,7 @@ impl AcpSessionPool {
                         true,
                     );
                 }
+                fwd_session.turn_settled_notify.notify_waiters();
                 fwd_settled_notify.notify_waiters();
             }
         });
