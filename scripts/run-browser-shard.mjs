@@ -48,6 +48,7 @@ export const BROWSER_TEST_WEIGHTS_MS = Object.freeze({
   'tests/browser/pulse-topology.test.ts': 4586,
   'tests/browser/edgeDrawerLockResize.test.ts': 4571,
   'tests/browser/archived-artifacts-cascade.test.ts': 4501,
+  'tests/browser/acp-collapse-session-artifacts.test.ts': 5200,
   'tests/browser/hitl-tray.test.ts': 4417,
   'tests/browser/app-store-isolation.test.ts': 4347,
   'tests/browser/settings-agent-cwd.test.ts': 4303,

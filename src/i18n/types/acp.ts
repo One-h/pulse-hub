@@ -220,6 +220,12 @@ export interface AcpLocaleMessages {
     missingParentTitle: string;
     childSessionsCount: (count: number) => string;
     childSessionsTitle: (count: number) => string;
+    artifactsCollapseLabel: (count: number) => string;
+    artifactsPartialCollapseLabel: (visibleCount: number, totalCount: number) => string;
+    artifactsExpandLabel: (count: number) => string;
+    artifactsCollapseTitle: (count: number) => string;
+    artifactsPartialCollapseTitle: (visibleCount: number, totalCount: number) => string;
+    artifactsExpandTitle: (count: number) => string;
   };
   aiActions: {
     agentDefaultCwdDevTitle: string;

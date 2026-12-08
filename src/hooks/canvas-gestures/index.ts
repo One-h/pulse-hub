@@ -480,8 +480,27 @@ export function useCanvasGestures({
 
   const isInteracting = Boolean(isPanning || isMarquee || dragPreview || resizingPreview);
 
+  const deselectIds = useCallback((ids: Iterable<string>) => {
+    const toRemove = new Set(ids);
+    if (toRemove.size === 0) return;
+    setSelectedIds((prev) => {
+      if (prev.size === 0) return prev;
+      let changed = false;
+      const next = new Set<string>();
+      for (const id of prev) {
+        if (toRemove.has(id)) {
+          changed = true;
+        } else {
+          next.add(id);
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, []);
+
   return {
     selectedIds,
+    deselectIds,
     isPanning,
     isMarquee,
     marqueeBox,
