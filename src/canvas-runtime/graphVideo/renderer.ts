@@ -20,6 +20,7 @@ import {
   type AnimatedGroupFrame,
   type AnimatedNodeFrame,
 } from './motion';
+import { drawRichNodeBlocksPreview } from './richNodeRenderer';
 import {
   DEFAULT_VIDEO_FOOTER_HEIGHT,
   DEFAULT_VIDEO_HEADER_HEIGHT,
@@ -550,15 +551,28 @@ function drawNodeCard(
     ctx.stroke();
   }
 
-  // Row 3: Node summary (up to 2 lines)
+  // Row 3: Node summary (1 line for rich nodes, up to 2 lines for plain nodes)
+  const nodeBlocks = Array.isArray(node.blocks) ? node.blocks : [];
+  const hasRichBlocks = nodeBlocks.length > 0;
+  let nextContentY = titleY + 18;
   if (node.summary?.trim()) {
     ctx.font = `400 10.5px ${palette.fontSans}`;
     ctx.fillStyle = palette.textSecondary;
-    const summaryLines = wrapTextLines(ctx, node.summary, contentW, 2);
-    let sy = titleY + 18;
+    const summaryLines = wrapTextLines(ctx, node.summary, contentW, hasRichBlocks ? 1 : 2);
+    let sy = nextContentY;
     for (const line of summaryLines) {
       ctx.fillText(line, x + padL, sy);
       sy += 14;
+    }
+    nextContentY = sy + 2;
+  }
+
+  // Row 3.5: Rich node embedded SchemaCard blocks preview
+  if (hasRichBlocks) {
+    const footerReserve = node.fileRef?.trim() ? 30 : 8;
+    const blocksMaxH = y + h - footerReserve - nextContentY;
+    if (blocksMaxH >= 20) {
+      drawRichNodeBlocksPreview(ctx, nodeBlocks, x + padL, nextContentY, contentW, blocksMaxH, palette);
     }
   }
 

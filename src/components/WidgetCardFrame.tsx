@@ -853,6 +853,7 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = React.memo(functi
             title={widgetTitle}
             sourceSessionId={artifact.sourceSessionId ?? null}
             widgetState={widgetState}
+            permissions={bundle.package.manifest.permissions}
             mode="card"
             windowHidden={windowHidden}
             onRequestFork={onRequestGraphFork}

@@ -80,7 +80,7 @@ pub fn build_auto_deliver_artifacts_guidance_for_locale(
              职责分工：报告、表格、图表、方案、PR 与图谱直接交付至画布卡片完整呈现；交付后对话保持极简导读（1–3 句核心结论、指向卡片标题、待决策事项或下一步）：\n\
              - 主力推荐·动态简报卡 -> kind: \"rich\" + canvas_rich_patch：根因复盘、灰度/发布监控、性能/CI 对比、开发测试推进与多维报告，先建 rich 卡（kpi/bar_chart/table/sparkline/timeline/progress/checklist/status_grid/tabs）并用 canvas_rich_patch 增量刷新指标与追加条目。\n\
              - 代码交付/PR 评审 -> kind: \"pr\"（原生 PR 卡：分支、CI、变更统计、checklist）。\n\
-             - 多分支探索/分叉推演/架构流 -> kind: \"graph\" + canvas_graph_patch（verified/rejected/decided 节点、fileRef 与 evidence，节点与边保持精简短词）。\n\
+             - 多分支探索/分叉推演/架构流 -> kind: \"graph\" + canvas_graph_patch（verified/rejected/decided 节点、fileRef 与 evidence，节点与边保持精简短词；节点支持内嵌 blocks 如紧凑 table/kpi/bar_chart/callout/checklist，多 Case 对照或数据矩阵直接嵌在节点内避免拆碎）。\n\
              - UI 对比/交互原型/长文 -> kind: \"rich\"（media_compare slider/gallery）、kind: \"html\" 原型/图表，或纯长文 kind: \"markdown\"。\n\
              - 持续监控 -> 盯守服务/CI/日志/接口并在变化时自动回馈当前会话，用 canvas_deliver 附带 liveProposal + acpFeedback 创建待审批监控卡。\n\
              - 简单问答/快速查询 -> 直接用文本回复。\n\
@@ -88,14 +88,14 @@ pub fn build_auto_deliver_artifacts_guidance_for_locale(
         ),
         ResolvedLocale::EnUs => format!(
             "Auto-Deliver Canvas Artifacts: ENABLED (sourceSessionId: \"{sid}\"; pass to canvas_deliver)\n\
-             Canvas holds full reports, tables, charts, PRs & graphs; keep chat replies to a 1-3 sentence brief (outcome, card title, decisions/next steps):\n\
-             - Primary brief -> kind: \"rich\" + canvas_rich_patch for triage, rollout/QA, perf/CI compare & multi-angle reports (kpi, bar_chart, table, sparkline, timeline, progress, checklist, status_grid, tabs); patch incrementally.\n\
-             - PR delivery -> kind: \"pr\" (branch, CI, diff stats, checklist).\n\
-             - Multi-branch/forking/flow -> kind: \"graph\" + canvas_graph_patch (verified/rejected/decided, fileRef & evidence; short labels).\n\
-             - Visual QA/prototypes/prose -> kind: \"rich\" (media_compare slider/gallery), kind: \"html\" prototype/chart, or kind: \"markdown\" prose.\n\
-             - Live monitor -> watch services/CI/logs/APIs & auto-report back here via canvas_deliver with liveProposal + acpFeedback.\n\
+             Canvas holds full reports, tables, charts, PRs & graphs; keep chat to a 1-3 sentence brief (outcome, card title, decisions/next steps):\n\
+             - Primary brief -> kind: \"rich\" + canvas_rich_patch for triage, rollout/QA, perf/CI & reports (kpi, bar_chart, table, sparkline, timeline, progress, checklist, status_grid, tabs); patch live.\n\
+             - PR -> kind: \"pr\" (branch, CI, diff stats, checklist).\n\
+             - Multi-branch/flow -> kind: \"graph\" + canvas_graph_patch (verified/rejected/decided, fileRef & evidence; nodes embed blocks like table/kpi/bar_chart/callout/checklist for matrices).\n\
+             - Visual QA/prototypes -> kind: \"rich\" (media_compare slider/gallery), kind: \"html\", or kind: \"markdown\".\n\
+             - Live monitor -> watch services/CI/logs/APIs & report back via canvas_deliver with liveProposal + acpFeedback.\n\
              - Quick Q&A -> reply directly in text.\n\
-             Language (en-US): write user-facing titles, labels & notes in en-US unless asked otherwise; keep code, paths & commands verbatim."
+             Language (en-US): write user-facing titles, labels & notes in en-US unless asked otherwise; keep code/paths/commands verbatim."
         ),
     }
 }

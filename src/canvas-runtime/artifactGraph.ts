@@ -1,3 +1,4 @@
+import type { SchemaBlock } from '../components/schemaBlocks';
 import type {
   GraphArtifactSnapshot,
   GraphBranchMeta,
@@ -497,6 +498,7 @@ export function projectGraphAtStep(
       }
       case 'add_node': {
         const status: GraphNodeStatus = op.status ?? 'exploring';
+        const opBlocks = Array.isArray(op.blocks) ? [...op.blocks] : [];
         const histEntry: GraphNodeHistoryEntry = {
           seq: record.seq,
           branchId: record.branchId,
@@ -508,6 +510,7 @@ export function projectGraphAtStep(
           reason: null,
           actor: record.actor ?? null,
           note: record.note ?? null,
+          ...(opBlocks.length > 0 ? { blocks: opBlocks } : {}),
         };
         const existing = nodeMap.get(op.id);
         if (existing) {
@@ -520,6 +523,7 @@ export function projectGraphAtStep(
           if (op.url != null) existing.url = op.url;
           if (op.sessionId != null) existing.sessionId = op.sessionId;
           if (Array.isArray(op.tags) && op.tags.length > 0) existing.tags = [...op.tags];
+          if (opBlocks.length > 0) existing.blocks = opBlocks;
           existing.updatedSeq = record.seq;
           existing.history.push(histEntry);
         } else {
@@ -535,6 +539,7 @@ export function projectGraphAtStep(
             url: op.url ?? null,
             sessionId: op.sessionId ?? record.sessionId ?? null,
             tags: Array.isArray(op.tags) ? [...op.tags] : [],
+            ...(opBlocks.length > 0 ? { blocks: opBlocks } : {}),
             createdSeq: record.seq,
             updatedSeq: record.seq,
             history: [histEntry],
@@ -544,6 +549,8 @@ export function projectGraphAtStep(
         break;
       }
       case 'update_node': {
+        const hasBlocksUpdate = Array.isArray(op.blocks);
+        const updatedBlocks = hasBlocksUpdate ? [...op.blocks!] : null;
         const histEntry: GraphNodeHistoryEntry = {
           seq: record.seq,
           branchId: record.branchId,
@@ -555,6 +562,7 @@ export function projectGraphAtStep(
           reason: op.reason ?? null,
           actor: record.actor ?? null,
           note: record.note ?? null,
+          ...(hasBlocksUpdate ? { blocks: updatedBlocks } : {}),
         };
         const existing = nodeMap.get(op.id);
         if (existing) {
@@ -565,6 +573,7 @@ export function projectGraphAtStep(
           if (op.evidence != null) existing.evidence = op.evidence;
           if (op.fileRef != null) existing.fileRef = op.fileRef;
           if (op.url != null) existing.url = op.url;
+          if (hasBlocksUpdate) existing.blocks = updatedBlocks ?? [];
           existing.updatedSeq = record.seq;
           existing.history.push(histEntry);
         } else {
@@ -580,6 +589,7 @@ export function projectGraphAtStep(
             url: op.url ?? null,
             sessionId: record.sessionId ?? null,
             tags: [],
+            ...(updatedBlocks && updatedBlocks.length > 0 ? { blocks: updatedBlocks } : {}),
             createdSeq: record.seq,
             updatedSeq: record.seq,
             history: [histEntry],
@@ -1034,10 +1044,275 @@ export function estimateEdgeLabelPillWidth(label: string): number {
   return Math.max(36, Math.ceil(units + 16));
 }
 
+const RICH_NODE_MAX_ESTIMATE_DEPTH = 4;
+
+export interface GraphNodeSize {
+  w: number;
+  h: number;
+}
+
+function estimateCompactTextUnits(raw: unknown): number {
+  if (typeof raw !== 'string') return 0;
+  let units = 0;
+  for (const ch of raw) {
+    units += /[\u3000-\u9fff\uff00-\uffef]/.test(ch) ? 1.7 : 1;
+  }
+  return units;
+}
+
+function estimateSingleBlockSize(
+  rawBlock: SchemaBlock | unknown,
+  compact: boolean,
+  depth = 0,
+): { w: number; h: number } {
+  if (!isRecord(rawBlock) || typeof rawBlock.type !== 'string' || depth > RICH_NODE_MAX_ESTIMATE_DEPTH) {
+    return { w: compact ? 200 : 228, h: compact ? 32 : 36 };
+  }
+
+  const minRichW = compact ? 220 : 252;
+  const maxRichW = compact ? 396 : 456;
+  const clampW = (val: number) => Math.max(minRichW, Math.min(maxRichW, Math.round(val)));
+
+  switch (rawBlock.type) {
+    case 'kpi': {
+      const hasHint = typeof rawBlock.hint === 'string' && rawBlock.hint.trim().length > 0;
+      const valUnits = estimateCompactTextUnits(String(rawBlock.value ?? ''));
+      const lblUnits = estimateCompactTextUnits(rawBlock.label);
+      const w = Math.max(compact ? 116 : 132, Math.min(220, Math.max(valUnits * 10, lblUnits * 6.5) + 34));
+      const h = (compact ? 46 : 54) + (hasHint ? 13 : 0);
+      return { w, h };
+    }
+    case 'progress':
+      return { w: compact ? 228 : 260, h: compact ? 32 : 36 };
+    case 'sparkline': {
+      const hasHeader = Boolean(rawBlock.label || rawBlock.valueLabel);
+      const rawH = typeof rawBlock.height === 'number' && Number.isFinite(rawBlock.height) ? rawBlock.height : 34;
+      const chartH = Math.max(24, Math.min(compact ? 36 : 48, rawH));
+      return { w: compact ? 236 : 268, h: (hasHeader ? 18 : 0) + chartH + 14 };
+    }
+    case 'bar_chart': {
+      const items = Array.isArray(rawBlock.items) ? rawBlock.items : [];
+      const count = Math.max(1, Math.min(items.length, 6));
+      const hasCompare = items.some((it) => isRecord(it) && typeof it.compareValue === 'number');
+      const hasLabel = typeof rawBlock.label === 'string' && rawBlock.label.trim().length > 0;
+      if (rawBlock.orientation === 'vertical') {
+        const w = clampW(Math.max(compact ? 248 : 284, count * (compact ? 52 : 60) + 36));
+        return { w, h: (hasLabel ? 18 : 0) + (compact ? 108 : 124) };
+      }
+      const w = clampW((compact ? 268 : 308) + (hasCompare ? 38 : 0));
+      const h = (hasLabel ? 18 : 0) + count * (compact ? 24 : 28) + 16;
+      return { w, h };
+    }
+    case 'status_grid': {
+      const cols = Math.max(1, Math.min(4, Math.round(typeof rawBlock.columns === 'number' ? rawBlock.columns : 2)));
+      const items = Array.isArray(rawBlock.items) ? rawBlock.items : [];
+      const rows = Math.max(1, Math.min(4, Math.ceil(items.length / cols)));
+      const hasLabel = typeof rawBlock.label === 'string' && rawBlock.label.trim().length > 0;
+      const w = clampW(cols * (compact ? 116 : 132) + 18);
+      const h = (hasLabel ? 16 : 0) + rows * (compact ? 26 : 30) + 12;
+      return { w, h };
+    }
+    case 'table': {
+      const cols = Array.isArray(rawBlock.columns) ? rawBlock.columns : [];
+      const rows = Array.isArray(rawBlock.rows) ? rawBlock.rows : [];
+      const colCount = Math.max(1, cols.length);
+      const hasLabel = typeof rawBlock.label === 'string' && rawBlock.label.trim().length > 0;
+      let colUnitsSum = 0;
+      for (const col of cols) {
+        const label = isRecord(col) ? col.label : typeof col === 'string' ? col : '';
+        colUnitsSum += Math.max(6, Math.min(18, estimateCompactTextUnits(label)));
+      }
+      const estW = Math.max(
+        colCount * (compact ? 74 : 84) + 22,
+        colUnitsSum * (compact ? 7.2 : 8.2) + colCount * 16 + 18,
+      );
+      const visibleRows = Math.min(rows.length, 6);
+      const overflowExtra = rows.length > 6 ? 20 : 0;
+      const h =
+        (hasLabel ? 16 : 0) +
+        (compact ? 24 : 28) +
+        visibleRows * (compact ? 22 : 25) +
+        overflowExtra +
+        10;
+      return { w: clampW(estW), h };
+    }
+    case 'callout': {
+      const detail = typeof rawBlock.detail === 'string' ? rawBlock.detail.trim() : '';
+      const detailLines = detail ? Math.min(3, Math.max(1, Math.ceil(estimateCompactTextUnits(detail) / 36))) : 0;
+      const w = clampW(detail ? (compact ? 264 : 304) : (compact ? 236 : 272));
+      const h = (compact ? 32 : 38) + detailLines * (compact ? 14 : 16);
+      return { w, h };
+    }
+    case 'checklist': {
+      const items = Array.isArray(rawBlock.items) ? rawBlock.items : [];
+      const count = Math.max(1, Math.min(items.length, 6));
+      const hasHeader = Boolean(rawBlock.label || items.length > 0);
+      return {
+        w: clampW(compact ? 248 : 282),
+        h: (hasHeader ? 20 : 0) + count * (compact ? 21 : 24) + 12,
+      };
+    }
+    case 'timeline': {
+      const items = Array.isArray(rawBlock.items) ? rawBlock.items : [];
+      const count = Math.max(1, Math.min(items.length, 5));
+      const hasLabel = typeof rawBlock.label === 'string' && rawBlock.label.trim().length > 0;
+      return {
+        w: clampW(compact ? 260 : 298),
+        h: (hasLabel ? 18 : 0) + count * (compact ? 32 : 36) + 12,
+      };
+    }
+    case 'log': {
+      const entries = Array.isArray(rawBlock.entries) ? rawBlock.entries : [];
+      const visible = Math.max(1, Math.min(entries.length, 6));
+      const rawMaxH = typeof rawBlock.maxHeight === 'number' && Number.isFinite(rawBlock.maxHeight) ? rawBlock.maxHeight : 96;
+      const bodyH = Math.min(compact ? 96 : 128, Math.min(rawMaxH, visible * 16 + 16));
+      return { w: clampW(compact ? 276 : 316), h: 24 + bodyH };
+    }
+    case 'markdown': {
+      const content = typeof rawBlock.content === 'string' ? rawBlock.content.trim() : '';
+      const hasMdTable = content.includes('|') && content.includes('---');
+      const rawLines = content ? content.split(/\r?\n/) : [];
+      let lineCount = 0;
+      for (const line of rawLines) {
+        lineCount += Math.max(1, Math.ceil(estimateCompactTextUnits(line) / 38));
+      }
+      const clampedLines = Math.max(1, Math.min(lineCount, 7));
+      return {
+        w: clampW(hasMdTable ? (compact ? 320 : 368) : (compact ? 256 : 292)),
+        h: clampedLines * (compact ? 15 : 17) + 10,
+      };
+    }
+    case 'image': {
+      const rawH = typeof rawBlock.height === 'number' && Number.isFinite(rawBlock.height) ? rawBlock.height : 96;
+      const imgH = Math.max(52, Math.min(compact ? 116 : 144, rawH));
+      const hasCaption = typeof rawBlock.caption === 'string' && rawBlock.caption.trim().length > 0;
+      return { w: clampW(compact ? 252 : 288), h: imgH + (hasCaption ? 18 : 0) + 10 };
+    }
+    case 'media_compare': {
+      const hasLabel = typeof rawBlock.label === 'string' && rawBlock.label.trim().length > 0;
+      const isGallery = rawBlock.mode === 'gallery' || (!rawBlock.before && !rawBlock.after && Array.isArray(rawBlock.items));
+      return {
+        w: clampW(compact ? 304 : 352),
+        h: (hasLabel ? 18 : 0) + (isGallery ? (compact ? 102 : 118) : (compact ? 114 : 132)),
+      };
+    }
+    case 'flow': {
+      const hasLabel = typeof rawBlock.label === 'string' && rawBlock.label.trim().length > 0;
+      return { w: clampW(compact ? 296 : 344), h: (hasLabel ? 18 : 0) + (compact ? 104 : 122) };
+    }
+    case 'row': {
+      const children = Array.isArray(rawBlock.children)
+        ? rawBlock.children
+        : Array.isArray(rawBlock.blocks)
+          ? rawBlock.blocks
+          : [];
+      if (children.length === 0) return { w: minRichW, h: 40 };
+      const childSizes = children.map((c) => estimateSingleBlockSize(c, compact, depth + 1));
+      const gap = compact ? 5 : 8;
+      const sumW = childSizes.reduce((acc, s) => acc + s.w, 0) + Math.max(0, childSizes.length - 1) * gap;
+      const maxH = childSizes.reduce((acc, s) => Math.max(acc, s.h), 36);
+      return { w: clampW(sumW), h: maxH };
+    }
+    case 'grid': {
+      const children = Array.isArray(rawBlock.children)
+        ? rawBlock.children
+        : Array.isArray(rawBlock.blocks)
+          ? rawBlock.blocks
+          : [];
+      const cols = Math.max(1, Math.min(4, Math.round(typeof rawBlock.columns === 'number' ? rawBlock.columns : 2)));
+      if (children.length === 0) return { w: minRichW, h: 40 };
+      const childSizes = children.map((c) => estimateSingleBlockSize(c, compact, depth + 1));
+      const gap = compact ? 5 : 8;
+      const maxCellW = childSizes.reduce((acc, s) => Math.max(acc, Math.min(s.w, 210)), compact ? 116 : 132);
+      const rowCount = Math.ceil(childSizes.length / cols);
+      let totalH = 0;
+      for (let r = 0; r < rowCount; r += 1) {
+        let rowMaxH = 0;
+        for (let c = 0; c < cols; c += 1) {
+          const item = childSizes[r * cols + c];
+          if (item) rowMaxH = Math.max(rowMaxH, item.h);
+        }
+        totalH += rowMaxH + (r > 0 ? gap : 0);
+      }
+      return { w: clampW(cols * maxCellW + (cols - 1) * gap), h: totalH };
+    }
+    case 'tabs': {
+      const tabs = Array.isArray(rawBlock.tabs) ? rawBlock.tabs : [];
+      let tabBarW = 16;
+      let maxPanelW = minRichW;
+      let maxPanelH = 44;
+      for (const tab of tabs) {
+        if (!isRecord(tab)) continue;
+        tabBarW += estimateCompactTextUnits(tab.label) * 7.5 + 24;
+        const tabBlocks = Array.isArray(tab.blocks) ? tab.blocks : [];
+        let panelW = minRichW;
+        let panelH = 0;
+        tabBlocks.forEach((tb, idx) => {
+          const sz = estimateSingleBlockSize(tb, compact, depth + 1);
+          panelW = Math.max(panelW, sz.w);
+          panelH += sz.h + (idx > 0 ? (compact ? 5 : 7) : 0);
+        });
+        maxPanelW = Math.max(maxPanelW, panelW);
+        maxPanelH = Math.max(maxPanelH, panelH);
+      }
+      return {
+        w: clampW(Math.max(tabBarW, maxPanelW)),
+        h: (compact ? 30 : 34) + maxPanelH,
+      };
+    }
+    default:
+      return { w: minRichW, h: compact ? 36 : 42 };
+  }
+}
+
+/**
+ * Compute deterministic dynamic `{ w, h }` bounds for a Living Graph node.
+ * - Plain nodes without `blocks` preserve the exact legacy compact dimensions (100% backward compatible).
+ * - Rich nodes with `blocks` scale elastically within safe min/max bounds based on block composition.
+ */
+export function estimateGraphNodeSize(node: GraphNode, compact = false): GraphNodeSize {
+  const defaultW = compact ? 196 : 224;
+  const baseNodeH = compact ? 86 : 96;
+  const fileRefExtraH = compact ? 22 : 24;
+  const blocks = Array.isArray(node.blocks) ? node.blocks : [];
+
+  if (blocks.length === 0) {
+    return {
+      w: defaultW,
+      h: node.fileRef?.trim() ? baseNodeH + fileRefExtraH : baseNodeH,
+    };
+  }
+
+  const minRichNodeW = compact ? 244 : 276;
+  const maxRichNodeW = compact ? 420 : 480;
+  const maxBlocksBodyH = compact ? 256 : 316;
+  const minBlocksBodyH = compact ? 52 : 60;
+  const blockGap = compact ? 5 : 7;
+
+  let contentW = minRichNodeW - 24;
+  let contentH = 0;
+  blocks.forEach((block, idx) => {
+    const est = estimateSingleBlockSize(block, compact, 0);
+    contentW = Math.max(contentW, est.w);
+    contentH += est.h + (idx > 0 ? blockGap : 0);
+  });
+
+  const w = Math.max(minRichNodeW, Math.min(maxRichNodeW, Math.round(contentW + 25)));
+  const clampedBodyH = Math.max(minBlocksBodyH, Math.min(maxBlocksBodyH, Math.round(contentH + 10)));
+
+  const hasSummary = Boolean(node.summary?.trim());
+  const headerAndTitleH = compact ? 54 : 60;
+  const summaryH = hasSummary ? (compact ? 18 : 20) : 0;
+  const footerH = node.fileRef?.trim() ? fileRefExtraH : 0;
+  const h = Math.round(headerAndTitleH + summaryH + clampedBodyH + footerH);
+
+  return { w, h };
+}
+
 /**
  * Pure deterministic layout engine: supports horizontal (`LR`) and vertical (`TB`) flow,
- * places semantic group zones cleanly with zero overlaps, and routes smooth Bézier /
- * rounded-corner SVG edges.
+ * dynamically sized rich nodes, places semantic group zones cleanly with zero overlaps,
+ * and routes smooth Bézier / rounded-corner SVG edges.
  */
 export function computeGraphLayout(
   projection: GraphProjection,
@@ -1047,10 +1322,8 @@ export function computeGraphLayout(
   const compact = Boolean(options.compact);
   const direction: GraphLayoutDirection = options.direction === 'TB' ? 'TB' : 'LR';
 
-  const nodeW = compact ? 196 : 224;
+  const defaultNodeW = compact ? 196 : 224;
   const baseNodeH = compact ? 86 : 96;
-  const fileRefExtraH = compact ? 22 : 24;
-  const getNodeH = (node: GraphNode) => (node.fileRef?.trim() ? baseNodeH + fileRefExtraH : baseNodeH);
 
   const stagePad = compact ? 18 : 28;
   const groupPadX = compact ? 14 : 18;
@@ -1062,12 +1335,20 @@ export function computeGraphLayout(
   const tbRowGap = compact ? 50 : 62;
   const tbNodeGapX = compact ? 20 : 26;
   const tbGroupGap = compact ? 46 : 58;
+  const tbRichRowMaxW = compact ? 860 : 1040;
 
   const rejectedTotalCount = projection.nodes.filter((n) => n.status === 'rejected').length;
   const visibleNodes = hideRejected
     ? projection.nodes.filter((n) => n.status !== 'rejected')
     : projection.nodes;
   const rejectedHiddenCount = hideRejected ? rejectedTotalCount : 0;
+
+  const nodeSizeById = new Map<string, GraphNodeSize>();
+  for (const node of visibleNodes) {
+    nodeSizeById.set(node.id, estimateGraphNodeSize(node, compact));
+  }
+  const getNodeSize = (node: GraphNode): GraphNodeSize =>
+    nodeSizeById.get(node.id) ?? { w: defaultNodeW, h: baseNodeH };
 
   const visibleNodeIds = new Set(visibleNodes.map((n) => n.id));
   const visibleEdges = projection.edges.filter(
@@ -1098,7 +1379,7 @@ export function computeGraphLayout(
 
   if (!hasExplicitGroups) {
     if (direction === 'TB') {
-      // Top-to-bottom rank-based DAG layout without groups
+      // Top-to-bottom rank-based DAG layout without groups (supports heterogeneous node sizes)
       const byRank = new Map<number, GraphNode[]>();
       let maxRank = 0;
       for (const node of visibleNodes) {
@@ -1109,29 +1390,32 @@ export function computeGraphLayout(
         byRank.set(rank, list);
       }
 
-      let maxRowW = nodeW;
+      const measureRowWidth = (list: readonly GraphNode[]) =>
+        list.reduce((sum, n) => sum + getNodeSize(n).w, 0) +
+        Math.max(0, list.length - 1) * tbNodeGapX;
+
+      let maxRowW = defaultNodeW;
       for (let r = 0; r <= maxRank; r += 1) {
         const list = byRank.get(r) ?? [];
         if (list.length === 0) continue;
-        const rowW = list.length * nodeW + Math.max(0, list.length - 1) * tbNodeGapX;
-        maxRowW = Math.max(maxRowW, rowW);
+        maxRowW = Math.max(maxRowW, measureRowWidth(list));
       }
 
       let yCursor = stagePad;
       for (let r = 0; r <= maxRank; r += 1) {
         const list = byRank.get(r) ?? [];
         if (list.length === 0) continue;
-        const rowW = list.length * nodeW + Math.max(0, list.length - 1) * tbNodeGapX;
-        const startX = stagePad + Math.round((maxRowW - rowW) / 2);
+        const rowW = measureRowWidth(list);
+        let xCursor = stagePad + Math.round((maxRowW - rowW) / 2);
         let rowMaxH = baseNodeH;
         list.forEach((node, colIdx) => {
-          const h = getNodeH(node);
+          const { w, h } = getNodeSize(node);
           rowMaxH = Math.max(rowMaxH, h);
           const layout: GraphNodeLayout = {
             node,
-            x: startX + colIdx * (nodeW + tbNodeGapX),
+            x: xCursor,
             y: yCursor,
-            w: nodeW,
+            w,
             h,
             column: colIdx,
             row: r,
@@ -1141,6 +1425,7 @@ export function computeGraphLayout(
           };
           nodeLayouts.push(layout);
           nodeBoxById.set(node.id, layout);
+          xCursor += w + tbNodeGapX;
         });
         yCursor += rowMaxH + tbRowGap;
       }
@@ -1170,7 +1455,7 @@ export function computeGraphLayout(
       };
     }
 
-    // Left-to-right column-based DAG layout without group containers
+    // Left-to-right column-based DAG layout without group containers (variable column widths)
     const byCol = new Map<number, GraphNode[]>();
     let maxCol = 0;
     for (const node of visibleNodes) {
@@ -1181,19 +1466,35 @@ export function computeGraphLayout(
       byCol.set(col, list);
     }
 
+    const colWidths: number[] = [];
+    const colXs: number[] = [];
+    let colCursorX = stagePad;
+    for (let col = 0; col <= maxCol; col += 1) {
+      const list = byCol.get(col) ?? [];
+      const colW =
+        list.length > 0
+          ? list.reduce((maxW, n) => Math.max(maxW, getNodeSize(n).w), defaultNodeW)
+          : defaultNodeW;
+      colWidths.push(colW);
+      colXs.push(colCursorX);
+      colCursorX += colW + colGap;
+    }
+
     let maxBottom = stagePad + baseNodeH;
     for (let col = 0; col <= maxCol; col += 1) {
       const list = byCol.get(col) ?? [];
+      const colX = colXs[col] ?? stagePad;
+      const colW = colWidths[col] ?? defaultNodeW;
       let yCursor = stagePad;
       list.forEach((node, row) => {
-        const h = getNodeH(node);
-        const x = stagePad + col * (nodeW + colGap);
+        const { w, h } = getNodeSize(node);
+        const x = colX + Math.round((colW - w) / 2);
         const y = yCursor;
         const layout: GraphNodeLayout = {
           node,
           x,
           y,
-          w: nodeW,
+          w,
           h,
           column: col,
           row,
@@ -1210,10 +1511,11 @@ export function computeGraphLayout(
       }
     }
 
-    const totalW = Math.max(
-      compact ? 360 : 540,
-      stagePad * 2 + (maxCol + 1) * nodeW + maxCol * colGap,
-    );
+    const contentRight =
+      colXs.length > 0
+        ? (colXs[colXs.length - 1] ?? stagePad) + (colWidths[colWidths.length - 1] ?? defaultNodeW)
+        : stagePad + defaultNodeW;
+    const totalW = Math.max(compact ? 360 : 540, contentRight + stagePad);
     const totalH = Math.max(compact ? 200 : 280, maxBottom + stagePad);
 
     const edgeLayouts = routeGraphEdges(
@@ -1276,8 +1578,12 @@ export function computeGraphLayout(
   }
 
   if (direction === 'TB') {
-    // Top-to-bottom horizontal swimlanes for semantic groups
+    // Top-to-bottom horizontal swimlanes for semantic groups (variable node widths & heights)
     const maxNodesPerRow = 3;
+    const measureRowWidth = (list: readonly GraphNode[]) =>
+      list.reduce((sum, n) => sum + getNodeSize(n).w, 0) +
+      Math.max(0, list.length - 1) * tbNodeGapX;
+
     const preparedGroups = orderedGroups.map((grp) => {
       const grpNodes = grp.nodes;
       const minRank = grpNodes.reduce(
@@ -1297,18 +1603,44 @@ export function computeGraphLayout(
       const rows: GraphNode[][] = [];
       for (let lr = 0; lr <= maxLocalRow; lr += 1) {
         const bucket = localRowsMap.get(lr) ?? [];
-        for (let i = 0; i < bucket.length; i += maxNodesPerRow) {
-          rows.push(bucket.slice(i, i + maxNodesPerRow));
+        const hasAnyRichInBucket = bucket.some(
+          (n) => Array.isArray(n.blocks) && n.blocks.length > 0,
+        );
+        if (!hasAnyRichInBucket) {
+          for (let i = 0; i < bucket.length; i += maxNodesPerRow) {
+            rows.push(bucket.slice(i, i + maxNodesPerRow));
+          }
+        } else {
+          let currentRow: GraphNode[] = [];
+          let currentW = 0;
+          for (const node of bucket) {
+            const nw = getNodeSize(node).w;
+            const candidateW = currentRow.length === 0 ? nw : currentW + tbNodeGapX + nw;
+            if (
+              currentRow.length > 0 &&
+              (currentRow.length >= maxNodesPerRow || candidateW > tbRichRowMaxW)
+            ) {
+              rows.push(currentRow);
+              currentRow = [node];
+              currentW = nw;
+            } else {
+              currentRow.push(node);
+              currentW = candidateW;
+            }
+          }
+          if (currentRow.length > 0) {
+            rows.push(currentRow);
+          }
         }
       }
 
-      const maxCols = rows.reduce((m, r) => Math.max(m, r.length), 1);
-      const intrinsicW = groupPadX * 2 + maxCols * nodeW + Math.max(0, maxCols - 1) * tbNodeGapX;
+      const widestRowW = rows.reduce((m, r) => Math.max(m, measureRowWidth(r)), defaultNodeW);
+      const intrinsicW = groupPadX * 2 + widestRowW;
       return { grp, rows, intrinsicW };
     });
 
     const unifiedGroupW = Math.max(
-      groupPadX * 2 + nodeW,
+      groupPadX * 2 + defaultNodeW,
       ...preparedGroups.map((p) => p.intrinsicW),
     );
     const innerAvailW = unifiedGroupW - groupPadX * 2;
@@ -1322,17 +1654,17 @@ export function computeGraphLayout(
         yInGroup += Math.round(baseNodeH * 0.72);
       } else {
         rows.forEach((rowNodes, rIdx) => {
-          const rowW = rowNodes.length * nodeW + Math.max(0, rowNodes.length - 1) * tbNodeGapX;
-          const startX = stagePad + groupPadX + Math.round((innerAvailW - rowW) / 2);
+          const rowW = measureRowWidth(rowNodes);
+          let xCursor = stagePad + groupPadX + Math.round((innerAvailW - rowW) / 2);
           let rowMaxH = baseNodeH;
           rowNodes.forEach((node, cIdx) => {
-            const h = getNodeH(node);
+            const { w, h } = getNodeSize(node);
             rowMaxH = Math.max(rowMaxH, h);
             const layout: GraphNodeLayout = {
               node,
-              x: startX + cIdx * (nodeW + tbNodeGapX),
+              x: xCursor,
               y: yInGroup,
-              w: nodeW,
+              w,
               h,
               column: cIdx,
               row: globalRowIndex + rIdx,
@@ -1342,6 +1674,7 @@ export function computeGraphLayout(
             };
             nodeLayouts.push(layout);
             nodeBoxById.set(node.id, layout);
+            xCursor += w + tbNodeGapX;
           });
           yInGroup += rowMaxH + (rIdx < rows.length - 1 ? rowGap : 0);
         });
@@ -1388,7 +1721,7 @@ export function computeGraphLayout(
     };
   }
 
-  // Left-to-right group lanes
+  // Left-to-right group lanes (variable sub-column widths & node heights)
   let cursorX = stagePad;
   let maxBottom = stagePad + 160;
   let globalColIndex = 0;
@@ -1412,21 +1745,40 @@ export function computeGraphLayout(
 
     const subColCount = Math.max(1, maxLocalCol + 1);
     const innerColGap = compact ? 60 : 76;
-    const groupW = groupPadX * 2 + subColCount * nodeW + (subColCount - 1) * innerColGap;
+    const subColWidths: number[] = [];
+    const subColXs: number[] = [];
+    let subCursorX = cursorX + groupPadX;
+    for (let sc = 0; sc < subColCount; sc += 1) {
+      const colNodes = localCols.get(sc) ?? [];
+      const scW =
+        colNodes.length > 0
+          ? colNodes.reduce((maxW, n) => Math.max(maxW, getNodeSize(n).w), defaultNodeW)
+          : defaultNodeW;
+      subColWidths.push(scW);
+      subColXs.push(subCursorX);
+      subCursorX += scW + innerColGap;
+    }
+
+    const groupW =
+      groupPadX * 2 +
+      subColWidths.reduce((sum, w) => sum + w, 0) +
+      Math.max(0, subColCount - 1) * innerColGap;
 
     let maxColContentBottom = stagePad + groupHeaderH + Math.round(baseNodeH * 0.72);
     for (let sc = 0; sc < subColCount; sc += 1) {
       const colNodes = localCols.get(sc) ?? [];
+      const scX = subColXs[sc] ?? cursorX + groupPadX;
+      const scW = subColWidths[sc] ?? defaultNodeW;
       let yCursor = stagePad + groupHeaderH;
       colNodes.forEach((node, row) => {
-        const h = getNodeH(node);
-        const x = cursorX + groupPadX + sc * (nodeW + innerColGap);
+        const { w, h } = getNodeSize(node);
+        const x = scX + Math.round((scW - w) / 2);
         const y = yCursor;
         const layout: GraphNodeLayout = {
           node,
           x,
           y,
-          w: nodeW,
+          w,
           h,
           column: globalColIndex + sc,
           row,
@@ -1541,8 +1893,8 @@ function routeGraphEdges(
     if (direction === 'TB') {
       if (dstTop >= srcBottom + 6) {
         // Primary TB downward smooth cubic Bézier
-        const outOff = computePortOffset(outIdx, outTotal, src.w * 0.44);
-        const inOff = computePortOffset(inIdx, inTotal, dst.w * 0.44);
+        const outOff = computePortOffset(outIdx, outTotal, Math.min(src.w * 0.44, 110));
+        const inOff = computePortOffset(inIdx, inTotal, Math.min(dst.w * 0.44, 110));
         const p0: Point2D = { x: srcCx + outOff, y: srcBottom };
         const p3: Point2D = { x: dstCx + inOff, y: dstTop };
         const dy = p3.y - p0.y;
@@ -1553,7 +1905,10 @@ function routeGraphEdges(
         const mid = evaluateCubicBezier(p0, p1, p2, p3, 0.5);
         labelX = mid.x;
         labelY = mid.y;
-      } else if (Math.abs(srcCy - dstCy) < src.h * 0.55 && dstLeft >= srcRight + 4) {
+      } else if (
+        Math.abs(srcCy - dstCy) < Math.max(src.h, dst.h) * 0.55 &&
+        dstLeft >= srcRight + 4
+      ) {
         // Same-row rightward smooth cubic Bézier
         const p0: Point2D = { x: srcRight, y: srcCy };
         const p3: Point2D = { x: dstLeft, y: dstCy };
@@ -1591,8 +1946,8 @@ function routeGraphEdges(
       }
     } else if (dstLeft >= srcRight + 8) {
       // Primary LR forward smooth cubic Bézier
-      const outOff = computePortOffset(outIdx, outTotal, src.h * 0.42);
-      const inOff = computePortOffset(inIdx, inTotal, dst.h * 0.42);
+      const outOff = computePortOffset(outIdx, outTotal, Math.min(src.h * 0.42, 76));
+      const inOff = computePortOffset(inIdx, inTotal, Math.min(dst.h * 0.42, 76));
       const p0: Point2D = { x: srcRight, y: srcCy + outOff };
       const p3: Point2D = { x: dstLeft, y: dstCy + inOff };
       const dx = p3.x - p0.x;
@@ -1603,10 +1958,10 @@ function routeGraphEdges(
       const mid = evaluateCubicBezier(p0, p1, p2, p3, 0.5);
       labelX = mid.x;
       labelY = mid.y;
-    } else if (Math.abs(srcCx - dstCx) < src.w * 0.55 && dstTop >= srcBottom + 2) {
+    } else if (Math.abs(srcCx - dstCx) < Math.max(src.w, dst.w) * 0.55 && dstTop >= srcBottom + 2) {
       // Same-column downward smooth vertical Bézier
-      const outOff = computePortOffset(outIdx, outTotal, src.w * 0.3);
-      const inOff = computePortOffset(inIdx, inTotal, dst.w * 0.3);
+      const outOff = computePortOffset(outIdx, outTotal, Math.min(src.w * 0.3, 72));
+      const inOff = computePortOffset(inIdx, inTotal, Math.min(dst.w * 0.3, 72));
       const p0: Point2D = { x: srcCx + outOff, y: srcBottom };
       const p3: Point2D = { x: dstCx + inOff, y: dstTop };
       const cp = Math.max(16, Math.min(64, (p3.y - p0.y) * 0.5));
@@ -1616,7 +1971,7 @@ function routeGraphEdges(
       const mid = evaluateCubicBezier(p0, p1, p2, p3, 0.5);
       labelX = mid.x;
       labelY = mid.y;
-    } else if (Math.abs(srcCx - dstCx) < src.w * 0.55 && src.y >= dstBottom + 2) {
+    } else if (Math.abs(srcCx - dstCx) < Math.max(src.w, dst.w) * 0.55 && src.y >= dstBottom + 2) {
       // Same-column upward link via smooth right gutter
       const gutterX = Math.max(srcRight, dstRight) + 18 + (idx % 3) * 8;
       const pts: Point2D[] = [
@@ -1776,6 +2131,12 @@ export function buildPreviewTruncatedForkContext(
     if (node.summary) desc += `: ${node.summary}`;
     if (node.evidence) desc += ` | evidence: ${node.evidence}`;
     if (node.fileRef) desc += ` | ref: ${node.fileRef}`;
+    if (Array.isArray(node.blocks) && node.blocks.length > 0) {
+      const types = node.blocks
+        .map((b) => (b && typeof b === 'object' && typeof b.type === 'string' ? b.type : 'block'))
+        .join(', ');
+      desc += ` | blocks: ${node.blocks.length} (${types})`;
+    }
     if (node.status === 'rejected') {
       const reason = [...node.history].reverse().find((h) => h.reason)?.reason;
       if (reason) desc += ` | rejected reason: ${reason}`;

@@ -94,6 +94,12 @@ pub(super) fn parse_initial_graph_ops(content: &Value) -> Result<Vec<GraphOp>, M
                     McpError::InvalidParams(format!("invalid graph node tags: {e}"))
                 })?,
             };
+            let blocks: Vec<Value> = match rec.get("blocks") {
+                None | Some(Value::Null) => Vec::new(),
+                Some(val) => serde_json::from_value(val.clone()).map_err(|e| {
+                    McpError::InvalidParams(format!("invalid graph node blocks: {e}"))
+                })?,
+            };
             ops.push(GraphOp::AddNode {
                 id,
                 title,
@@ -123,6 +129,7 @@ pub(super) fn parse_initial_graph_ops(content: &Value) -> Result<Vec<GraphOp>, M
                     .and_then(Value::as_str)
                     .map(ToString::to_string),
                 tags,
+                blocks,
             });
         }
     }
@@ -541,6 +548,10 @@ pub(super) fn graph_op_item_schema() -> Value {
             "url": { "type": "string" },
             "sessionId": { "type": "string" },
             "tags": { "type": "array", "items": { "type": "string" } },
+            "blocks": {
+                "type": "array",
+                "items": { "type": "object", "required": ["type"], "additionalProperties": true }
+            },
             "reason": { "type": "string" },
             "from": { "type": "string" },
             "to": { "type": "string" },
@@ -566,7 +577,7 @@ impl McpServer {
                     "note": { "type": "string", "description": "Timeline step caption" },
                     "ops": {
                         "type": "array",
-                        "description": "Graph ops: upsert_group(id,title,tone?), add_node(id,title,status?,groupId?,summary?,evidence?,fileRef?,url?,tags?), update_node(id,...), add_edge(from,to,kind,label?), mark_milestone(title,summary?)",
+                        "description": "Graph ops: upsert_group(id,title,tone?), add_node(id,title,status?,groupId?,summary?,evidence?,fileRef?,url?,tags?,blocks?), update_node(id,...), add_edge(from,to,kind,label?), mark_milestone(title,summary?)",
                         "items": graph_op_item_schema()
                     }
                 }

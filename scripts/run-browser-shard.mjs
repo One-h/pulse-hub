@@ -64,6 +64,7 @@ export const BROWSER_TEST_WEIGHTS_MS = Object.freeze({
   'tests/browser/app-store-isolation.test.ts': 4347,
   'tests/browser/settings-agent-cwd.test.ts': 4303,
   'tests/browser/artifact-living-graph.test.ts': 4155,
+  'tests/browser/artifact-graph-rich-nodes.test.ts': 6800,
   'tests/browser/graph-live-replay-motion.test.ts': 7200,
   'tests/browser/graph-video-export.test.ts': 7500,
   'tests/browser/graph-video-export-v2.test.ts': 8500,
