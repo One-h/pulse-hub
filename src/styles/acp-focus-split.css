@@ -1,0 +1,515 @@
+/* ACP Focus Mode: Linked Artifacts Pill Bar, Wide Split Workbench & Narrow Tab Switcher
+ * Zero-FPS at rest: no infinite CSS animations. */
+
+.acp-focus-modal {
+  transition:
+    width 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.acp-focus-modal.is-split-open {
+  width: min(1440px, 95vw);
+  height: min(88vh, 840px);
+  max-width: none;
+  max-height: 92vh;
+}
+
+.acp-focus-modal.is-narrow-tabs {
+  width: min(840px, 94vw);
+  height: min(88vh, 800px);
+  max-width: 96vw;
+  max-height: 92vh;
+}
+
+.acp-focus-modal.is-resizing-split {
+  transition: none;
+  user-select: none;
+}
+
+.acp-focus-modal.is-resizing-split .acp-focus-artifact-pane {
+  pointer-events: none;
+}
+
+/* Header Toggle Button: "Artifacts (N)" */
+.acp-focus-split-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.acp-focus-split-toggle-btn.is-active {
+  border-color: color-mix(in srgb, var(--ph-accent) 55%, var(--ph-border-strong));
+  background: color-mix(in srgb, var(--ph-accent) 16%, var(--ph-surface));
+  color: var(--ph-accent);
+}
+
+.acp-focus-split-toggle-icon {
+  font-size: 12px;
+  line-height: 1;
+  opacity: 0.88;
+}
+
+/* Linked Artifacts Horizontal Pill Bar */
+.acp-focus-artifacts-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--ph-border);
+  background: color-mix(in srgb, var(--ph-surface-elevated) 55%, var(--ph-surface));
+  flex-shrink: 0;
+}
+
+.acp-focus-artifacts-bar-label {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ph-text-muted);
+  white-space: nowrap;
+}
+
+.acp-focus-artifacts-scroll {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  padding: 1px 0;
+}
+
+.acp-focus-artifact-pill {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  max-width: 248px;
+  height: 26px;
+  padding: 0 8px 0 6px;
+  border-radius: 999px;
+  border: 1px solid var(--ph-border);
+  background: var(--ph-surface);
+  color: var(--ph-text-secondary);
+  font-family: var(--ph-font-sans);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.acp-focus-artifact-pill:hover {
+  border-color: color-mix(in srgb, var(--ph-accent) 48%, var(--ph-border-strong));
+  background: color-mix(in srgb, var(--ph-accent) 8%, var(--ph-surface-elevated));
+  color: var(--ph-text-primary);
+}
+
+.acp-focus-artifact-pill:focus-visible {
+  outline: 2px solid var(--ph-accent);
+  outline-offset: 1px;
+}
+
+.acp-focus-artifact-pill.is-selected {
+  border-color: var(--ph-accent);
+  background: color-mix(in srgb, var(--ph-accent) 16%, var(--ph-surface-elevated));
+  color: var(--ph-text-primary);
+  font-weight: 600;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ph-accent) 28%, transparent);
+}
+
+.acp-focus-artifact-pill.is-new-arrival:not(.is-selected) {
+  border-color: color-mix(in srgb, var(--ph-success) 56%, var(--ph-border-strong));
+  background: color-mix(in srgb, var(--ph-success) 10%, var(--ph-surface));
+}
+
+.acp-focus-artifact-pill-kind {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 2px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.1;
+  border: 1px solid color-mix(in srgb, var(--ph-accent) 28%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-accent-soft) 65%, var(--ph-surface));
+  color: var(--ph-accent);
+}
+
+.acp-focus-artifact-pill-kind[data-artifact-badge-kind='graph'] {
+  border-color: color-mix(in srgb, #38bdf8 40%, var(--ph-border));
+  background: color-mix(in srgb, #38bdf8 14%, var(--ph-surface));
+  color: #38bdf8;
+}
+
+.acp-focus-artifact-pill-kind[data-artifact-badge-kind='html'] {
+  border-color: color-mix(in srgb, var(--ph-success) 34%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-success) 13%, var(--ph-surface));
+  color: var(--ph-success);
+}
+
+.acp-focus-artifact-pill-kind[data-artifact-badge-kind='rich'] {
+  border-color: color-mix(in srgb, var(--ph-warning) 34%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-warning) 13%, var(--ph-surface));
+  color: var(--ph-warning);
+}
+
+.acp-focus-artifact-pill-kind[data-artifact-badge-kind='pr'] {
+  border-color: color-mix(in srgb, var(--ph-accent) 42%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-accent) 15%, var(--ph-surface));
+  color: var(--ph-accent);
+}
+
+.acp-focus-artifact-pill-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.acp-focus-artifact-pill-version {
+  flex-shrink: 0;
+  font-family: var(--ph-font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ph-text-muted);
+}
+
+.acp-focus-artifact-pill.is-selected .acp-focus-artifact-pill-version {
+  color: var(--ph-text-secondary);
+}
+
+.acp-focus-artifact-pill-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+  padding: 2px 5px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.acp-focus-artifact-pill-live.is-active {
+  color: var(--ph-success);
+  background: color-mix(in srgb, var(--ph-success) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ph-success) 36%, transparent);
+}
+
+.acp-focus-artifact-pill-live.is-pending {
+  color: var(--ph-warning);
+  background: color-mix(in srgb, var(--ph-warning) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ph-warning) 38%, transparent);
+}
+
+.acp-focus-artifact-pill-live-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--ph-success);
+  flex-shrink: 0;
+}
+
+.acp-focus-artifact-pill-new {
+  flex-shrink: 0;
+  padding: 2px 5px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--ph-success);
+  background: color-mix(in srgb, var(--ph-success) 16%, transparent);
+}
+
+/* Narrow Screen Segmented Tab Bar (< 1080px) */
+.acp-focus-narrow-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--ph-border);
+  background: var(--ph-surface-elevated);
+  flex-shrink: 0;
+}
+
+.acp-focus-narrow-tab {
+  appearance: none;
+  flex: 1 1 0;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: var(--ph-radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ph-text-secondary);
+  font-family: var(--ph-font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.acp-focus-narrow-tab:hover {
+  color: var(--ph-text-primary);
+  background: color-mix(in srgb, var(--ph-surface) 75%, transparent);
+}
+
+.acp-focus-narrow-tab.is-active {
+  border-color: color-mix(in srgb, var(--ph-accent) 44%, var(--ph-border-strong));
+  background: var(--ph-surface);
+  color: var(--ph-text-primary);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.acp-focus-narrow-tab:focus-visible {
+  outline: 2px solid var(--ph-accent);
+  outline-offset: 1px;
+}
+
+.acp-focus-narrow-tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ph-accent) 16%, transparent);
+  color: var(--ph-accent);
+  font-size: 10.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Main Workspace Container (Single / Split / Narrow Tabs) */
+.acp-focus-workspace {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.acp-focus-workspace.is-wide-split {
+  flex-direction: row;
+}
+
+.acp-focus-chat-pane {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.acp-focus-workspace.is-wide-split .acp-focus-chat-pane {
+  flex: 0 0 calc((100% - 8px) * var(--acp-focus-split-ratio, 0.44));
+  min-width: 360px;
+  max-width: calc(100% - 388px);
+}
+
+.acp-focus-chat-pane.is-tab-hidden {
+  display: none;
+}
+
+/* Draggable Split Divider */
+.acp-focus-split-divider {
+  position: relative;
+  flex: 0 0 8px;
+  width: 8px;
+  cursor: col-resize;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--ph-surface-elevated) 40%, var(--ph-surface));
+  border-left: 1px solid var(--ph-border);
+  border-right: 1px solid var(--ph-border);
+  touch-action: none;
+  transition: background-color 120ms ease;
+}
+
+.acp-focus-split-divider::after {
+  content: '';
+  width: 2px;
+  height: 36px;
+  border-radius: 999px;
+  background: var(--ph-border-strong);
+  transition:
+    background-color 120ms ease,
+    height 120ms ease;
+}
+
+.acp-focus-split-divider:hover,
+.acp-focus-split-divider:focus-visible,
+.acp-focus-modal.is-resizing-split .acp-focus-split-divider {
+  background: color-mix(in srgb, var(--ph-accent) 14%, var(--ph-surface-elevated));
+  outline: none;
+}
+
+.acp-focus-split-divider:hover::after,
+.acp-focus-split-divider:focus-visible::after,
+.acp-focus-modal.is-resizing-split .acp-focus-split-divider::after {
+  background: var(--ph-accent);
+  height: 52px;
+}
+
+/* Right / Tab Artifact Preview Pane */
+.acp-focus-artifact-pane {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--ph-surface);
+}
+
+.acp-focus-workspace.is-wide-split .acp-focus-artifact-pane {
+  min-width: 380px;
+}
+
+.acp-focus-artifact-pane-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--ph-border);
+  background: color-mix(in srgb, var(--ph-surface-elevated) 82%, var(--ph-surface));
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.acp-focus-artifact-pane-title-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.acp-focus-artifact-pane-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ph-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.acp-focus-artifact-pane-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.acp-focus-pane-btn {
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  line-height: 1.3;
+}
+
+.acp-focus-artifact-live-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 5px 12px;
+  border-bottom: 1px solid var(--ph-border);
+  background: color-mix(in srgb, var(--ph-surface-elevated) 50%, var(--ph-surface));
+  flex-shrink: 0;
+}
+
+/* Split-mode adjustments for shared ArtifactPreviewBody */
+.artifact-focus-body--split {
+  min-width: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.artifact-focus-body--split.artifact-focus-body--html,
+.artifact-focus-body--split.artifact-focus-body--graph {
+  overflow: hidden;
+}
+
+.artifact-focus-body--split .artifact-graph-toolbar {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+
+.artifact-focus-reader--split {
+  max-width: none;
+  padding: 16px 18px 24px;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.artifact-focus-reader--split .schema-card {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.artifact-focus-reader--split .schema-table-wrap,
+.artifact-focus-reader--split .schema-markdown-block table {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+@media (max-width: 1079px) {
+  .acp-focus-artifact-pane-header {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+
+  .acp-focus-artifact-pane-actions {
+    flex-wrap: wrap;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .acp-focus-modal,
+  .acp-focus-split-toggle-btn,
+  .acp-focus-artifact-pill,
+  .acp-focus-narrow-tab,
+  .acp-focus-split-divider,
+  .acp-focus-split-divider::after {
+    transition: none;
+  }
+}

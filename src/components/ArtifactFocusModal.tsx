@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import { copyTextToClipboard } from '../canvas-runtime/acpSessionTimeline';
 import {
   extractArtifactCopyText,
-  formatArtifactLiveStatusLabel,
   formatArtifactSourceCopy,
   getArtifactKindBadgeLabel,
   getArtifactLiveStatus,
@@ -12,19 +11,17 @@ import {
 } from '../canvas-runtime/artifactDeliverables';
 import type { ParentCardResolution } from '../canvas-runtime/acpLineage';
 import type { GraphForkRequestPayload } from '../canvas-runtime/artifactGraph';
-import { resolvePackageHtml } from '../canvas-runtime/HtmlSandboxProtocol';
 import type {
   ActionExecutionOutcome,
   WidgetBundleDto,
 } from '../generated/protocol';
 import type { ActionAdoptSignal } from '../hooks/useCardAiActions';
-import { resolveWidgetActions, resolveWidgetName, useI18n } from '../i18n';
+import { resolveWidgetName, useI18n } from '../i18n';
 import { useDeveloperMode } from '../theme/developerMode';
 import type { DesignTokens } from '../theme/tokens';
 import { EMPTY_WIDGET_STATE, useWidgetState } from '../state/widgetRuntimeStore';
-import { ArtifactGraphCard } from './ArtifactGraphCard';
-import { HtmlSandboxCard } from './HtmlSandboxCard';
-import { SchemaCard } from './SchemaCard';
+import { ArtifactLiveControls } from './ArtifactLiveControls';
+import { ArtifactPreviewBody } from './ArtifactPreviewBody';
 import '../styles/artifact-card.css';
 import '../styles/archived-artifacts.css';
 
@@ -94,11 +91,6 @@ export const ArtifactFocusModal: React.FC<ArtifactFocusModalProps> = ({
 
   const [copied, setCopied] = useState(false);
   const copyTimerRef = useRef<number | null>(null);
-  const htmlStageRef = useRef<HTMLDivElement | null>(null);
-  const [htmlStageSize, setHtmlStageSize] = useState<{ width: number; height: number }>({
-    width: 960,
-    height: 600,
-  });
 
   useEffect(() => {
     return () => {
@@ -128,34 +120,6 @@ export const ArtifactFocusModal: React.FC<ArtifactFocusModalProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown, { capture: true });
   }, [bundle, onClose]);
 
-  const isHtmlRenderer = bundle?.package.manifest.renderer === 'html-sandbox';
-
-  useEffect(() => {
-    if (!bundle || !isHtmlRenderer) return;
-    const el = htmlStageRef.current;
-    if (!el) return;
-
-    const measure = () => {
-      const rect = el.getBoundingClientRect();
-      if (rect.width >= 200 && rect.height >= 200) {
-        const nextW = Math.round(rect.width);
-        const nextH = Math.round(rect.height);
-        setHtmlStageSize((prev) =>
-          prev.width === nextW && prev.height === nextH ? prev : { width: nextW, height: nextH },
-        );
-      }
-    };
-    measure();
-
-    if (typeof ResizeObserver === 'function') {
-      const observer = new ResizeObserver(measure);
-      observer.observe(el);
-      return () => observer.disconnect();
-    }
-    window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
-  }, [bundle, isHtmlRenderer]);
-
   const artifact = bundle?.package.manifest.artifact ?? null;
   if (!bundle || !artifact) return null;
 
@@ -166,12 +130,8 @@ export const ArtifactFocusModal: React.FC<ArtifactFocusModalProps> = ({
   const versionLabel = ac.versionBadge(artifact.version);
   const safeSourceUrl = isSafeArtifactUrl(artifact.sourceUrl);
   const sourceCopy = sourceInfo ? formatArtifactSourceCopy(sourceInfo, resolvedLocale) : null;
-  const localizedActions = resolveWidgetActions(manifest, resolvedLocale);
   const liveStatus = getArtifactLiveStatus(artifact);
   const hasLiveProposal = hasArtifactLiveProposal(artifact);
-  const liveLabel =
-    liveStatus === 'active' ? formatArtifactLiveStatusLabel(manifest, resolvedLocale) : null;
-  const hasPullSources = (manifest.sources?.length ?? 0) > 0;
   const archived = isArchivedArtifact(bundle);
 
   const handleCopy = async () => {
@@ -343,134 +303,35 @@ export const ArtifactFocusModal: React.FC<ArtifactFocusModalProps> = ({
               <span />
             )}
 
-            {!archived && hasLiveProposal && liveStatus !== 'active' && onRequestActivateLive && (
-              <div className="artifact-live-controls">
-                <button
-                  type="button"
-                  className="artifact-live-btn artifact-live-btn--enable"
-                  data-testid="artifact-focus-live-enable-btn"
-                  disabled={liveBusy}
-                  onClick={() => onRequestActivateLive(widgetId)}
-                >
-                  <span className="artifact-live-spark" aria-hidden="true">
-                    ●
-                  </span>
-                  <span>
-                    {liveStatus === 'pending_approval'
-                      ? ac.live.enableBtn
-                      : ac.live.resumeBtn}
-                  </span>
-                </button>
-              </div>
-            )}
-
-            {liveStatus === 'active' && (
-              <div className="artifact-live-controls">
-                <span className="artifact-live-status-chip" data-testid="artifact-focus-live-chip">
-                  <span className="artifact-live-dot" aria-hidden="true" />
-                  <span>{liveLabel}</span>
-                </span>
-                {hasPullSources && onRefreshLive && (
-                  <button
-                    type="button"
-                    className="artifact-live-btn artifact-live-btn--icon"
-                    data-testid="artifact-focus-live-refresh-btn"
-                    disabled={liveBusy}
-                    title={ac.live.refreshBtnTitle}
-                    aria-label={ac.live.refreshBtnAria(title)}
-                    onClick={() => onRefreshLive(widgetId)}
-                  >
-                    ↻
-                  </button>
-                )}
-                {onPauseLive && (
-                  <button
-                    type="button"
-                    className="artifact-live-btn"
-                    data-testid="artifact-focus-live-pause-btn"
-                    disabled={liveBusy}
-                    title={ac.live.pauseBtnTitle}
-                    onClick={() => onPauseLive(widgetId)}
-                  >
-                    {ac.live.pauseBtn}
-                  </button>
-                )}
-                {onPromoteArtifact && (
-                  <button
-                    type="button"
-                    className="artifact-live-btn artifact-live-btn--promote"
-                    data-testid="artifact-focus-live-promote-btn"
-                    disabled={liveBusy}
-                    title={ac.live.promoteBtnTitle}
-                    onClick={() => {
-                      onPromoteArtifact(widgetId);
-                      onClose();
-                    }}
-                  >
-                    {ac.live.promoteBtn}
-                  </button>
-                )}
-              </div>
-            )}
+            <ArtifactLiveControls
+              bundle={bundle}
+              liveBusy={liveBusy}
+              testIdPrefix="artifact-focus"
+              onRequestActivateLive={onRequestActivateLive}
+              onPauseLive={onPauseLive}
+              onRefreshLive={onRefreshLive}
+              onPromoteArtifact={onPromoteArtifact}
+              onAfterPromote={onClose}
+            />
           </div>
         )}
 
-        <div
-          className={`artifact-focus-body ${isHtmlRenderer ? 'artifact-focus-body--html' : artifact.kind === 'graph' ? 'artifact-focus-body--graph' : ''}`}
-          data-testid="artifact-focus-body"
-        >
-          {isHtmlRenderer ? (
-            <div ref={htmlStageRef} className="artifact-focus-html-stage">
-              <HtmlSandboxCard
-                widgetId={`${widgetId}::focus`}
-                title={title}
-                html={resolvePackageHtml(bundle.package)}
-                width={htmlStageSize.width}
-                height={htmlStageSize.height}
-                state={widgetState}
-                tokens={tokens}
-                locale={resolvedLocale}
-                actions={localizedActions}
-                windowHidden={windowHidden}
-                lowPower={lowPower}
-                lastActionOutcome={lastActionOutcome}
-                lastAdoptedAiAction={lastAdoptedAiAction}
-                developerMode={isDevMode}
-                onStateUpdate={(_focusId, nextState, merge) =>
-                  onSandboxStateUpdate(widgetId, nextState, merge)
-                }
-                onTriggerActionById={(_focusId, actionId, payload) =>
-                  onTriggerActionById(widgetId, actionId, payload)
-                }
-              />
-            </div>
-          ) : artifact.kind === 'graph' ? (
-            <ArtifactGraphCard
-              widgetId={widgetId}
-              artifactId={artifact.artifactId}
-              title={title}
-              sourceSessionId={artifact.sourceSessionId ?? null}
-              widgetState={widgetState}
-              permissions={manifest.permissions}
-              mode="focus"
-              windowHidden={windowHidden}
-              onRequestFork={onRequestGraphFork}
-            />
-          ) : (
-            <div className="artifact-focus-reader">
-              <SchemaCard
-                title={title}
-                state={widgetState}
-                permissions={manifest.permissions}
-                onStateChange={
-                  onUpdateWidgetState
-                    ? (nextState) => onUpdateWidgetState(widgetId, nextState)
-                    : undefined
-                }
-              />
-            </div>
-          )}
-        </div>
+        <ArtifactPreviewBody
+          bundle={bundle}
+          widgetState={widgetStateProp}
+          tokens={tokens}
+          windowHidden={windowHidden}
+          lowPower={lowPower}
+          lastActionOutcome={lastActionOutcome}
+          lastAdoptedAiAction={lastAdoptedAiAction}
+          developerMode={isDevMode}
+          variant="focus"
+          bodyTestId="artifact-focus-body"
+          onRequestGraphFork={onRequestGraphFork}
+          onUpdateWidgetState={onUpdateWidgetState}
+          onSandboxStateUpdate={onSandboxStateUpdate}
+          onTriggerActionById={onTriggerActionById}
+        />
       </div>
     </div>
   );

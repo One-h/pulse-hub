@@ -1,7 +1,9 @@
-import React from 'react';
+import React, { useCallback } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { resolveArtifactSourceInfo } from '../canvas-runtime/artifactDeliverables';
+import type { WidgetBundleDto } from '../generated/protocol';
 import { isTauriRuntime } from '../hooks/useDesktopSettings';
+import { resolveWidgetName } from '../i18n';
 import { useAppWorkspace } from '../state/AppWorkspaceContext';
 import { AcpDrawer } from './AcpDrawer';
 import { AcpFocusModal } from './AcpFocusModal';
@@ -37,6 +39,7 @@ export const AppModals: React.FC = React.memo(function AppModals() {
     confirmDialog,
     sessionCascade,
     commandPalette,
+    locateWidget,
     timelineArtifactLocate,
     overlays,
     activeCanvasDisplayName,
@@ -50,6 +53,7 @@ export const AppModals: React.FC = React.memo(function AppModals() {
   } = acpFocus;
   const {
     focusArtifactWidgetId,
+    setFocusArtifactWidgetId,
     closeArtifactFocus: onCloseArtifactFocus,
     settingsOpen,
     settingsTab,
@@ -61,6 +65,54 @@ export const AppModals: React.FC = React.memo(function AppModals() {
     showToast: onShowToast,
   } = overlays;
   const onRequestGraphFork = graphFork.openForkModal;
+
+  const handleLocateLinkedArtifactOnCanvas = useCallback(
+    async (bundle: WidgetBundleDto) => {
+      const manifest = bundle.package.manifest;
+      const widgetId = manifest.id;
+      const title = resolveWidgetName(manifest, desktop.resolvedLocale);
+
+      if (bundle.layout && !bundle.layout.visible) {
+        const targetCanvasId = bundle.layout.canvasId || desktop.activeCanvasId || 'default';
+        const visibleLayout = {
+          ...bundle.layout,
+          canvasId: targetCanvasId,
+          visible: true,
+        };
+        await canvas.handleLayoutChange(visibleLayout);
+        acpSessions.setFocusSessionId(null);
+        await locateWidget({
+          widgetId,
+          canvasId: targetCanvasId,
+          title,
+          isCrossCanvas: targetCanvasId !== desktop.activeCanvasId,
+          fallbackLayout: visibleLayout,
+        });
+        return;
+      }
+
+      const resolved = timelineArtifactLocate.resolveArtifact({
+        toolKind: 'canvas_deliver',
+        widgetId,
+        artifactId: manifest.artifact?.artifactId ?? null,
+        canvasId: bundle.layout?.canvasId ?? null,
+        title,
+        artifactKind: manifest.artifact?.kind ?? null,
+        version: manifest.artifact?.version ?? null,
+        fallbackLayout: bundle.layout ?? null,
+      });
+      await timelineArtifactLocate.handleLocateTimelineArtifact(resolved);
+    },
+    [acpSessions, canvas, desktop.activeCanvasId, desktop.resolvedLocale, locateWidget, timelineArtifactLocate],
+  );
+
+  const handleOpenLinkedArtifactFullscreen = useCallback(
+    (widgetId: string) => {
+      acpSessions.setFocusSessionId(null);
+      setFocusArtifactWidgetId(widgetId);
+    },
+    [acpSessions, setFocusArtifactWidgetId],
+  );
   const handleChangeAgentPref = (next: typeof agent.agentPref) => {
     agent.handleUpdateAgentPref(next);
     if (next.selectedId && next.selectedId !== agent.agentPref.selectedId) {
@@ -162,33 +214,20 @@ export const AppModals: React.FC = React.memo(function AppModals() {
         onTriggerActionById={canvas.handleTriggerActionById}
       />
 
-      <ArtifactGraphForkModal
-        request={graphFork.forkRequest}
-        agents={agent.agents}
-        submitting={graphFork.submitting}
-        onSubmit={graphFork.submitFork}
-        onClose={graphFork.closeForkModal}
-      />
-
-      <ArtifactLiveApprovalModal
-        bundle={canvas.liveApprovalBundle}
-        acpSessions={acpSessions.sessions}
-        sharedResolvers={sharedResolvers.sharedResolvers}
-        busy={
-          canvas.liveApprovalBundle !== null &&
-          canvas.liveBusyWidgetId === canvas.liveApprovalBundle.package.manifest.id
-        }
-        developerMode={developerMode}
-        onConfirm={canvas.handleConfirmActivateArtifactLive}
-        onCancel={canvas.handleCloseArtifactLiveApproval}
-      />
-
       <AcpFocusModal
         session={focusAcpSession}
         activeCanvasId={desktop.activeCanvasId}
         activeCanvasName={activeCanvasDisplayName}
         parentInfo={focusAcpParentInfo}
         childCount={focusAcpChildCount}
+        bundles={canvas.bundles}
+        tokens={desktop.activeTheme}
+        windowHidden={desktop.windowHidden}
+        lowPower={desktop.lowPower}
+        lastActionOutcome={canvas.lastActionOutcome}
+        lastAdoptedAiAction={null}
+        developerMode={developerMode}
+        liveBusyWidgetId={canvas.liveBusyWidgetId}
         onFocusParentSession={(info) => void onFocusParentAcpSession(info)}
         onRenameTitle={(sid, nextTitle) =>
           void acpSessions.updateSessionConfig(sid, { title: nextTitle })
@@ -216,6 +255,37 @@ export const AppModals: React.FC = React.memo(function AppModals() {
         onLoadEarlierHistory={(sid) => void acpSessions.loadEarlierHistory(sid)}
         resolveTimelineArtifact={timelineArtifactLocate.resolveArtifact}
         onLocateTimelineArtifact={timelineArtifactLocate.handleLocateTimelineArtifact}
+        onLocateLinkedArtifactOnCanvas={handleLocateLinkedArtifactOnCanvas}
+        onOpenArtifactFullscreen={handleOpenLinkedArtifactFullscreen}
+        onRequestActivateLive={canvas.handleRequestActivateArtifactLive}
+        onPauseLive={(id) => void canvas.handlePauseArtifactLive(id)}
+        onRefreshLive={(id) => void canvas.handleRefreshArtifactLive(id)}
+        onPromoteArtifact={(id) => void canvas.handlePromoteArtifact(id)}
+        onRequestGraphFork={onRequestGraphFork}
+        onUpdateWidgetState={canvas.handleUpdateWidgetState}
+        onSandboxStateUpdate={canvas.handleSandboxStateUpdate}
+        onTriggerActionById={canvas.handleTriggerActionById}
+      />
+
+      <ArtifactGraphForkModal
+        request={graphFork.forkRequest}
+        agents={agent.agents}
+        submitting={graphFork.submitting}
+        onSubmit={graphFork.submitFork}
+        onClose={graphFork.closeForkModal}
+      />
+
+      <ArtifactLiveApprovalModal
+        bundle={canvas.liveApprovalBundle}
+        acpSessions={acpSessions.sessions}
+        sharedResolvers={sharedResolvers.sharedResolvers}
+        busy={
+          canvas.liveApprovalBundle !== null &&
+          canvas.liveBusyWidgetId === canvas.liveApprovalBundle.package.manifest.id
+        }
+        developerMode={developerMode}
+        onConfirm={canvas.handleConfirmActivateArtifactLive}
+        onCancel={canvas.handleCloseArtifactLiveApproval}
       />
 
       <HitlTray

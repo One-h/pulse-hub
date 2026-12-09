@@ -1,0 +1,198 @@
+import React from 'react';
+import {
+  getArtifactLiveStatus,
+  hasArtifactLiveProposal,
+  isArchivedArtifact,
+} from '../canvas-runtime/artifactDeliverables';
+import type { GraphForkRequestPayload } from '../canvas-runtime/artifactGraph';
+import type {
+  ActionExecutionOutcome,
+  WidgetBundleDto,
+} from '../generated/protocol';
+import type { ActionAdoptSignal } from '../hooks/useCardAiActions';
+import { resolveWidgetName, useI18n } from '../i18n';
+import { useDeveloperMode } from '../theme/developerMode';
+import type { DesignTokens } from '../theme/tokens';
+import { ArtifactLiveControls } from './ArtifactLiveControls';
+import { ArtifactPreviewBody } from './ArtifactPreviewBody';
+import '../styles/acp-focus-split.css';
+
+export interface AcpFocusArtifactPaneProps {
+  bundle: WidgetBundleDto;
+  tokens: DesignTokens;
+  windowHidden: boolean;
+  lowPower: boolean;
+  lastActionOutcome: ActionExecutionOutcome | null;
+  lastAdoptedAiAction?: ActionAdoptSignal | null;
+  developerMode?: boolean;
+  liveBusy?: boolean;
+  onLocateOnCanvas?: (bundle: WidgetBundleDto) => void | Promise<void>;
+  onOpenFullscreen?: (widgetId: string) => void;
+  onCollapseSplit: () => void;
+  onRequestActivateLive?: (widgetId: string) => void;
+  onPauseLive?: (widgetId: string) => void;
+  onRefreshLive?: (widgetId: string) => void;
+  onPromoteArtifact?: (widgetId: string) => void;
+  onRequestGraphFork?: (payload: GraphForkRequestPayload) => void;
+  onUpdateWidgetState?: (widgetId: string, nextState: Record<string, unknown>) => void;
+  onSandboxStateUpdate: (widgetId: string, state: Record<string, unknown>, merge: boolean) => void;
+  onTriggerActionById: (
+    widgetId: string,
+    actionId: string,
+    payload?: Record<string, unknown>,
+  ) => { ok: boolean; error?: string };
+}
+
+/**
+ * Right-hand (or narrow-tab) artifact preview pane inside `AcpFocusModal`.
+ * Shares `ArtifactPreviewBody` and `ArtifactLiveControls` with `ArtifactFocusModal`.
+ */
+export const AcpFocusArtifactPane: React.FC<AcpFocusArtifactPaneProps> = ({
+  bundle,
+  tokens,
+  windowHidden,
+  lowPower,
+  lastActionOutcome,
+  lastAdoptedAiAction = null,
+  developerMode,
+  liveBusy = false,
+  onLocateOnCanvas,
+  onOpenFullscreen,
+  onCollapseSplit,
+  onRequestActivateLive,
+  onPauseLive,
+  onRefreshLive,
+  onPromoteArtifact,
+  onRequestGraphFork,
+  onUpdateWidgetState,
+  onSandboxStateUpdate,
+  onTriggerActionById,
+}) => {
+  const { resolvedLocale, t } = useI18n();
+  const isDevMode = useDeveloperMode(developerMode);
+  const fa = t.acpSession.focusArtifacts;
+  const ac = t.artifactCard;
+
+  const manifest = bundle.package.manifest;
+  const artifact = manifest.artifact;
+  if (!artifact) return null;
+
+  const widgetId = manifest.id;
+  const title = resolveWidgetName(manifest, resolvedLocale);
+  const kindLabel = fa.kindLabels[artifact.kind];
+  const versionLabel = ac.versionBadge(artifact.version);
+  const liveStatus = getArtifactLiveStatus(artifact);
+  const hasLiveProposal = hasArtifactLiveProposal(artifact);
+  const archived = isArchivedArtifact(bundle);
+  const showLiveRow =
+    (!archived && hasLiveProposal && liveStatus !== 'active' && Boolean(onRequestActivateLive)) ||
+    liveStatus === 'active';
+
+  return (
+    <section
+      className="acp-focus-artifact-pane"
+      data-testid="acp-focus-artifact-pane"
+      data-widget-id={widgetId}
+      data-artifact-kind={artifact.kind}
+      data-artifact-version={artifact.version}
+      aria-label={fa.previewRegionAria(title)}
+    >
+      <div className="acp-focus-artifact-pane-header">
+        <div className="acp-focus-artifact-pane-title-group">
+          <span
+            className="artifact-kind-badge"
+            data-artifact-badge-kind={artifact.kind}
+            data-testid="acp-focus-artifact-kind-badge"
+          >
+            {kindLabel}
+          </span>
+          <span
+            className="artifact-version-pill"
+            data-testid="acp-focus-artifact-version-pill"
+          >
+            {versionLabel}
+          </span>
+          <h3 className="acp-focus-artifact-pane-title" title={title}>
+            {title}
+          </h3>
+          {isDevMode && (
+            <code
+              className="artifact-focus-dev-meta"
+              data-testid="acp-focus-artifact-dev-meta"
+              title={artifact.sourcePath ?? widgetId}
+            >
+              {artifact.artifactId} · {manifest.renderer}
+            </code>
+          )}
+        </div>
+
+        <div className="acp-focus-artifact-pane-actions">
+          {onLocateOnCanvas && (
+            <button
+              type="button"
+              className="ghost-btn acp-focus-pane-btn"
+              data-testid="acp-focus-artifact-locate-btn"
+              title={fa.locateOnCanvasTitle}
+              onClick={() => void onLocateOnCanvas(bundle)}
+            >
+              {fa.locateOnCanvasBtn}
+            </button>
+          )}
+          {onOpenFullscreen && (
+            <button
+              type="button"
+              className="ghost-btn acp-focus-pane-btn"
+              data-testid="acp-focus-artifact-fullscreen-btn"
+              title={fa.openFullscreenTitle}
+              onClick={() => onOpenFullscreen(widgetId)}
+            >
+              {fa.openFullscreenBtn}
+            </button>
+          )}
+          <button
+            type="button"
+            className="ghost-btn acp-focus-pane-btn"
+            data-testid="acp-focus-artifact-collapse-btn"
+            title={fa.collapseSplitTitle}
+            onClick={onCollapseSplit}
+          >
+            {fa.collapseSplitBtn}
+          </button>
+        </div>
+      </div>
+
+      {showLiveRow && (
+        <div
+          className="acp-focus-artifact-live-row"
+          data-testid="acp-focus-artifact-live-row"
+        >
+          <ArtifactLiveControls
+            bundle={bundle}
+            liveBusy={liveBusy}
+            testIdPrefix="acp-focus-artifact"
+            onRequestActivateLive={onRequestActivateLive}
+            onPauseLive={onPauseLive}
+            onRefreshLive={onRefreshLive}
+            onPromoteArtifact={onPromoteArtifact}
+          />
+        </div>
+      )}
+
+      <ArtifactPreviewBody
+        bundle={bundle}
+        tokens={tokens}
+        windowHidden={windowHidden}
+        lowPower={lowPower}
+        lastActionOutcome={lastActionOutcome}
+        lastAdoptedAiAction={lastAdoptedAiAction}
+        developerMode={isDevMode}
+        variant="split"
+        bodyTestId="acp-focus-artifact-body"
+        onRequestGraphFork={onRequestGraphFork}
+        onUpdateWidgetState={onUpdateWidgetState}
+        onSandboxStateUpdate={onSandboxStateUpdate}
+        onTriggerActionById={onTriggerActionById}
+      />
+    </section>
+  );
+};
