@@ -1,9 +1,11 @@
-import React, { useEffect } from 'react';
+import React, { useCallback, useEffect } from 'react';
 import type {
   AcpPermissionDecision,
   AcpPermissionMode,
   AcpPromptAttachment,
   AcpSessionCardRecord,
+  ActionExecutionOutcome,
+  WidgetBundleDto,
 } from '../generated/protocol';
 import {
   deriveDefaultAcpCardTitle,
@@ -12,8 +14,11 @@ import {
   getPendingPermissions,
   type AcpSessionRuntimeState,
 } from '../canvas-runtime/acpSessionTimeline';
+import type { GraphForkRequestPayload } from '../canvas-runtime/artifactGraph';
 import { useI18n } from '../i18n';
 import type { RunQueuedPromptOptions } from '../hooks/acp/acpTypes';
+import { useAcpFocusLinkedArtifacts } from '../hooks/acp/useAcpFocusLinkedArtifacts';
+import type { ActionAdoptSignal } from '../hooks/useCardAiActions';
 import { useAcpSessionRuntime } from '../state/acpRuntimeStore';
 import {
   formatParentLineageBadgeCopy,
@@ -24,12 +29,20 @@ import type {
   ResolveTimelineArtifactFn,
 } from '../canvas-runtime/acpTimelineArtifactLink';
 import { AcpCwdBadge } from './AcpCwdBadge';
+import { AcpFocusArtifactPane } from './AcpFocusArtifactPane';
+import { AcpFocusLinkedArtifactsBar } from './AcpFocusLinkedArtifactsBar';
 import { AcpInlineTitle } from './AcpInlineTitle';
 import { AcpSessionControls } from './AcpSessionControls';
 import { useDeveloperMode } from '../theme/developerMode';
+import { THEMES, type DesignTokens } from '../theme/tokens';
 import { AcpTimelineView } from './AcpTimelineView';
 import '../styles/acp-session-card.css';
 import '../styles/acp-lineage.css';
+import '../styles/acp-focus-split.css';
+
+const EMPTY_BUNDLES: readonly WidgetBundleDto[] = [];
+const NOOP_SANDBOX_STATE_UPDATE = () => undefined;
+const NOOP_TRIGGER_ACTION = () => ({ ok: false, error: 'unavailable' });
 
 export interface AcpFocusModalProps {
   session: AcpSessionCardRecord | null;
@@ -38,6 +51,14 @@ export interface AcpFocusModalProps {
   activeCanvasName?: string;
   parentInfo?: ParentCardResolution | null;
   childCount?: number;
+  bundles?: readonly WidgetBundleDto[];
+  tokens?: DesignTokens;
+  windowHidden?: boolean;
+  lowPower?: boolean;
+  lastActionOutcome?: ActionExecutionOutcome | null;
+  lastAdoptedAiAction?: ActionAdoptSignal | null;
+  developerMode?: boolean;
+  liveBusyWidgetId?: string | null;
   onFocusParentSession?: (parentInfo: ParentCardResolution) => void;
   onRenameTitle?: (sessionId: string, nextTitle: string) => void | Promise<void>;
   onClose: () => void;
@@ -65,6 +86,20 @@ export interface AcpFocusModalProps {
   onLoadEarlierHistory?: (sessionId: string) => void | Promise<void>;
   resolveTimelineArtifact?: ResolveTimelineArtifactFn;
   onLocateTimelineArtifact?: (resolved: ResolvedTimelineArtifact) => void | Promise<void>;
+  onLocateLinkedArtifactOnCanvas?: (bundle: WidgetBundleDto) => void | Promise<void>;
+  onOpenArtifactFullscreen?: (widgetId: string) => void;
+  onRequestActivateLive?: (widgetId: string) => void;
+  onPauseLive?: (widgetId: string) => void;
+  onRefreshLive?: (widgetId: string) => void;
+  onPromoteArtifact?: (widgetId: string) => void;
+  onRequestGraphFork?: (payload: GraphForkRequestPayload) => void;
+  onUpdateWidgetState?: (widgetId: string, nextState: Record<string, unknown>) => void;
+  onSandboxStateUpdate?: (widgetId: string, state: Record<string, unknown>, merge: boolean) => void;
+  onTriggerActionById?: (
+    widgetId: string,
+    actionId: string,
+    payload?: Record<string, unknown>,
+  ) => { ok: boolean; error?: string };
 }
 
 export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
@@ -74,6 +109,14 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
   activeCanvasName,
   parentInfo = null,
   childCount = 0,
+  bundles = EMPTY_BUNDLES,
+  tokens = THEMES.obsidian,
+  windowHidden = false,
+  lowPower = false,
+  lastActionOutcome = null,
+  lastAdoptedAiAction = null,
+  developerMode,
+  liveBusyWidgetId = null,
   onFocusParentSession,
   onRenameTitle,
   onClose,
@@ -89,14 +132,49 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
   onLoadEarlierHistory,
   resolveTimelineArtifact,
   onLocateTimelineArtifact,
+  onLocateLinkedArtifactOnCanvas,
+  onOpenArtifactFullscreen,
+  onRequestActivateLive,
+  onPauseLive,
+  onRefreshLive,
+  onPromoteArtifact,
+  onRequestGraphFork,
+  onUpdateWidgetState,
+  onSandboxStateUpdate = NOOP_SANDBOX_STATE_UPDATE,
+  onTriggerActionById = NOOP_TRIGGER_ACTION,
 }) => {
   const { resolvedLocale, t } = useI18n();
-  const isDevMode = useDeveloperMode();
+  const isDevMode = useDeveloperMode(developerMode);
   const s = t.acpSession;
+  const fa = s.focusArtifacts;
   const subscribedRuntime = useAcpSessionRuntime(
     runtimeProp === undefined ? session?.sessionId ?? null : null,
   );
   const runtime = runtimeProp !== undefined ? runtimeProp : subscribedRuntime ?? null;
+
+  const {
+    linkedArtifacts,
+    hasLinkedArtifacts,
+    layoutMode,
+    isSplitExpanded,
+    narrowActiveTab,
+    selectedWidgetId,
+    selectedBundle,
+    newlyDeliveredIds,
+    splitRatio,
+    isResizing,
+    workspaceRef,
+    setNarrowActiveTab,
+    toggleSplitOpen,
+    collapseSplit,
+    openArtifactInPreview,
+    tryOpenTimelineArtifactInPreview,
+    handleDividerPointerDown,
+    handleDividerKeyDown,
+  } = useAcpFocusLinkedArtifacts({
+    sessionId: session?.sessionId ?? null,
+    bundles,
+  });
 
   useEffect(() => {
     if (!session) return;
@@ -104,7 +182,10 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
       if (e.key === 'Escape') {
         if (
           document.querySelector('[data-testid="acp-image-lightbox"]') ||
-          document.querySelector('[data-testid="acp-title-input"]')
+          document.querySelector('[data-testid="acp-title-input"]') ||
+          document.querySelector('[data-schema-media-lightbox="open"]') ||
+          document.querySelector('[data-testid="artifact-live-approval-modal"]') ||
+          document.querySelector('[data-testid="graph-fork-modal"]')
         ) {
           return;
         }
@@ -117,6 +198,16 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown, { capture: true });
   }, [onClose, session]);
 
+  const handleTimelineArtifactClick = useCallback(
+    (resolved: ResolvedTimelineArtifact) => {
+      if (tryOpenTimelineArtifactInPreview(resolved.widgetId, resolved.ref.artifactId)) {
+        return;
+      }
+      return onLocateTimelineArtifact?.(resolved);
+    },
+    [onLocateTimelineArtifact, tryOpenTimelineArtifactInPreview],
+  );
+
   if (!session || !runtime) return null;
 
   const engineMeta = getAcpEngineMeta(session.engine, resolvedLocale);
@@ -126,6 +217,29 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
   const statusMeta = getAcpStatusMeta(runtime.status, hasPendingPermission, resolvedLocale, false);
   const parentBadge = parentInfo ? formatParentLineageBadgeCopy(parentInfo, resolvedLocale) : null;
   const hasLineageRow = Boolean(parentBadge) || childCount > 0;
+
+  const isWideSplit = isSplitExpanded && layoutMode === 'split';
+  const isNarrowTabs = isSplitExpanded && layoutMode === 'tabs';
+  const shouldRenderArtifactPane =
+    isSplitExpanded &&
+    selectedBundle !== null &&
+    (layoutMode === 'split' || narrowActiveTab === 'artifact');
+  const isChatHiddenByTab = isNarrowTabs && narrowActiveTab === 'artifact';
+
+  const modalClassName = [
+    'modal-card',
+    'acp-focus-modal',
+    `acp-status-${runtime.status}`,
+    isWideSplit ? 'is-split-open' : '',
+    isNarrowTabs ? 'is-narrow-tabs' : '',
+    isResizing ? 'is-resizing-split' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  const splitWorkspaceStyle = isWideSplit
+    ? ({ '--acp-focus-split-ratio': splitRatio.toFixed(4) } as React.CSSProperties)
+    : undefined;
 
   return (
     <div
@@ -138,10 +252,14 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
       }}
     >
       <div
-        className={`modal-card acp-focus-modal acp-status-${runtime.status}`}
+        className={modalClassName}
         role="dialog"
         aria-modal="true"
         aria-label={s.focusModalAria(engineMeta.label)}
+        data-testid="acp-focus-modal"
+        data-layout-mode={isWideSplit ? 'split' : isNarrowTabs ? 'tabs' : 'single'}
+        data-split-open={isSplitExpanded ? 'true' : 'false'}
+        data-linked-artifact-count={linkedArtifacts.length}
       >
         <div className={`acp-focus-header acp-status-${runtime.status}`}>
           <div className={`acp-status-bar status-${runtime.status}`} aria-hidden="true" />
@@ -165,14 +283,32 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
             </div>
 
             <div className="widget-bar-actions">
+              {hasLinkedArtifacts && (
+                <button
+                  type="button"
+                  className={`ghost-btn acp-focus-split-toggle-btn ${
+                    isSplitExpanded ? 'is-active' : ''
+                  }`}
+                  data-testid="acp-focus-split-toggle-btn"
+                  aria-expanded={isSplitExpanded}
+                  aria-label={fa.toggleBtnAria(linkedArtifacts.length, isSplitExpanded)}
+                  title={
+                    isSplitExpanded
+                      ? fa.toggleCollapseTitle
+                      : fa.toggleExpandTitle(linkedArtifacts.length)
+                  }
+                  onClick={toggleSplitOpen}
+                >
+                  <span className="acp-focus-split-toggle-icon" aria-hidden="true">
+                    ◫
+                  </span>
+                  <span>{fa.toggleBtnLabel(linkedArtifacts.length)}</span>
+                </button>
+              )}
               <span className={`acp-status-pill status-${runtime.status}`}>
                 {runtime.status === 'done' ? `✓ ${statusMeta.label}` : statusMeta.label}
               </span>
-              <button
-                type="button"
-                className="ghost-btn"
-                onClick={onClose}
-              >
+              <button type="button" className="ghost-btn" onClick={onClose}>
                 {s.exitFocusBtn}
               </button>
             </div>
@@ -229,27 +365,128 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
           />
         )}
 
-        <AcpTimelineView
-          sessionId={session.sessionId}
-          canvasId={session.canvasId}
-          activeCanvasId={activeCanvasId ?? session.canvasId}
-          activeCanvasName={activeCanvasName}
-          engine={session.engine}
-          cwd={session.cwd}
-          promptCapabilities={session.promptCapabilities}
-          parentSessionId={session.parentSessionId}
-          runtime={runtime}
-          mode="focus"
-          autoFocusInput
-          onSendPrompt={onSendPrompt}
-          onCancelTurn={onCancelTurn}
-          onRespondPermission={onRespondPermission}
-          onRunQueuedPrompt={onRunQueuedPrompt}
-          onRemoveQueuedPrompt={onRemoveQueuedPrompt}
-          onLoadEarlierHistory={onLoadEarlierHistory}
-          resolveTimelineArtifact={resolveTimelineArtifact}
-          onLocateTimelineArtifact={onLocateTimelineArtifact}
-        />
+        {hasLinkedArtifacts && (
+          <AcpFocusLinkedArtifactsBar
+            artifacts={linkedArtifacts}
+            selectedWidgetId={selectedWidgetId}
+            isPreviewActive={isSplitExpanded}
+            newlyDeliveredIds={newlyDeliveredIds}
+            onSelectArtifact={openArtifactInPreview}
+          />
+        )}
+
+        {isNarrowTabs && (
+          <div
+            className="acp-focus-narrow-tabs"
+            role="tablist"
+            aria-label={fa.tabsAria}
+            data-testid="acp-focus-narrow-tabs"
+          >
+            <button
+              type="button"
+              role="tab"
+              className={`acp-focus-narrow-tab ${narrowActiveTab === 'chat' ? 'is-active' : ''}`}
+              aria-selected={narrowActiveTab === 'chat'}
+              data-testid="acp-focus-tab-chat"
+              onClick={() => setNarrowActiveTab('chat')}
+            >
+              <span>{fa.tabChat}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              className={`acp-focus-narrow-tab ${
+                narrowActiveTab === 'artifact' ? 'is-active' : ''
+              }`}
+              aria-selected={narrowActiveTab === 'artifact'}
+              data-testid="acp-focus-tab-artifact"
+              onClick={() => setNarrowActiveTab('artifact')}
+            >
+              <span>{fa.tabArtifact}</span>
+              <span className="acp-focus-narrow-tab-count">{linkedArtifacts.length}</span>
+            </button>
+          </div>
+        )}
+
+        <div
+          ref={workspaceRef}
+          className={`acp-focus-workspace ${isWideSplit ? 'is-wide-split' : ''}`}
+          style={splitWorkspaceStyle}
+          data-testid="acp-focus-workspace"
+        >
+          <div
+            className={`acp-focus-chat-pane ${isChatHiddenByTab ? 'is-tab-hidden' : ''}`}
+            data-testid="acp-focus-chat-pane"
+            aria-hidden={isChatHiddenByTab || undefined}
+          >
+            <AcpTimelineView
+              sessionId={session.sessionId}
+              canvasId={session.canvasId}
+              activeCanvasId={activeCanvasId ?? session.canvasId}
+              activeCanvasName={activeCanvasName}
+              engine={session.engine}
+              cwd={session.cwd}
+              promptCapabilities={session.promptCapabilities}
+              parentSessionId={session.parentSessionId}
+              runtime={runtime}
+              mode="focus"
+              autoFocusInput={!isChatHiddenByTab}
+              onSendPrompt={onSendPrompt}
+              onCancelTurn={onCancelTurn}
+              onRespondPermission={onRespondPermission}
+              onRunQueuedPrompt={onRunQueuedPrompt}
+              onRemoveQueuedPrompt={onRemoveQueuedPrompt}
+              onLoadEarlierHistory={onLoadEarlierHistory}
+              resolveTimelineArtifact={resolveTimelineArtifact}
+              onLocateTimelineArtifact={
+                onLocateTimelineArtifact || hasLinkedArtifacts
+                  ? handleTimelineArtifactClick
+                  : undefined
+              }
+            />
+          </div>
+
+          {isWideSplit && (
+            <div
+              className="acp-focus-split-divider"
+              data-testid="acp-focus-split-divider"
+              role="separator"
+              aria-orientation="vertical"
+              aria-label={fa.dividerAria}
+              aria-valuemin={20}
+              aria-valuemax={80}
+              aria-valuenow={Math.round(splitRatio * 100)}
+              tabIndex={0}
+              title={fa.dividerTitle}
+              onPointerDown={handleDividerPointerDown}
+              onKeyDown={handleDividerKeyDown}
+            />
+          )}
+
+          {shouldRenderArtifactPane && selectedBundle && (
+            <AcpFocusArtifactPane
+              bundle={selectedBundle}
+              tokens={tokens}
+              windowHidden={windowHidden}
+              lowPower={lowPower}
+              lastActionOutcome={lastActionOutcome}
+              lastAdoptedAiAction={lastAdoptedAiAction}
+              developerMode={isDevMode}
+              liveBusy={liveBusyWidgetId === selectedBundle.package.manifest.id}
+              onLocateOnCanvas={onLocateLinkedArtifactOnCanvas}
+              onOpenFullscreen={onOpenArtifactFullscreen}
+              onCollapseSplit={collapseSplit}
+              onRequestActivateLive={onRequestActivateLive}
+              onPauseLive={onPauseLive}
+              onRefreshLive={onRefreshLive}
+              onPromoteArtifact={onPromoteArtifact}
+              onRequestGraphFork={onRequestGraphFork}
+              onUpdateWidgetState={onUpdateWidgetState}
+              onSandboxStateUpdate={onSandboxStateUpdate}
+              onTriggerActionById={onTriggerActionById}
+            />
+          )}
+        </div>
       </div>
     </div>
   );

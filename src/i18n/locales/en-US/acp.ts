@@ -349,6 +349,43 @@ export const enUSAcp: AcpLocaleMessages = {
       count === 1
         ? 'Expand the 1 linked card for this session'
         : `Expand all ${count} linked cards for this session`,
+    focusArtifacts: {
+      toggleBtnLabel: (count) => `Artifacts (${count})`,
+      toggleExpandTitle: (count) =>
+        count === 1
+          ? 'Open split preview for 1 linked deliverable'
+          : `Open split preview for ${count} linked deliverables`,
+      toggleCollapseTitle: 'Collapse split preview and return to single-column chat',
+      toggleBtnAria: (count, expanded) =>
+        expanded
+          ? `Collapse artifacts split view (${count})`
+          : `Expand artifacts split view (${count})`,
+      pillBarAria: 'Linked deliverables for this conversation',
+      pillBarLabel: 'Deliverables',
+      kindLabels: {
+        graph: 'Graph',
+        rich: 'Brief',
+        markdown: 'Doc',
+        pr: 'PR',
+        html: 'Prototype',
+      },
+      liveBadgeActive: 'Live',
+      liveBadgePending: 'Pending',
+      newArrivalBadge: 'New',
+      pillSelectTitle: (title) => `Preview "${title}" in split view`,
+      locateOnCanvasBtn: 'Locate on Canvas',
+      locateOnCanvasTitle: 'Exit focus view and center this card on the canvas',
+      openFullscreenBtn: 'Fullscreen',
+      openFullscreenTitle: 'Open in standalone fullscreen focus view',
+      collapseSplitBtn: 'Collapse',
+      collapseSplitTitle: 'Collapse artifact preview pane',
+      dividerAria: 'Drag to resize chat and artifact split panes',
+      dividerTitle: 'Drag to resize split panes (Arrow Left/Right to nudge)',
+      tabsAria: 'Switch between chat and artifact preview',
+      tabChat: 'Chat',
+      tabArtifact: 'Artifact Preview',
+      previewRegionAria: (title) => `Artifact preview: ${title}`,
+    },
   },
   aiActions: {
     agentDefaultCwdDevTitle: 'Global Default Working Directory (Default CWD)',

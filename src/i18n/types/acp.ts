@@ -260,6 +260,31 @@ export interface AcpLocaleMessages {
     artifactsCollapseTitle: (count: number) => string;
     artifactsPartialCollapseTitle: (visibleCount: number, totalCount: number) => string;
     artifactsExpandTitle: (count: number) => string;
+    focusArtifacts: {
+      toggleBtnLabel: (count: number) => string;
+      toggleExpandTitle: (count: number) => string;
+      toggleCollapseTitle: string;
+      toggleBtnAria: (count: number, expanded: boolean) => string;
+      pillBarAria: string;
+      pillBarLabel: string;
+      kindLabels: Record<'graph' | 'rich' | 'markdown' | 'pr' | 'html', string>;
+      liveBadgeActive: string;
+      liveBadgePending: string;
+      newArrivalBadge: string;
+      pillSelectTitle: (title: string) => string;
+      locateOnCanvasBtn: string;
+      locateOnCanvasTitle: string;
+      openFullscreenBtn: string;
+      openFullscreenTitle: string;
+      collapseSplitBtn: string;
+      collapseSplitTitle: string;
+      dividerAria: string;
+      dividerTitle: string;
+      tabsAria: string;
+      tabChat: string;
+      tabArtifact: string;
+      previewRegionAria: (title: string) => string;
+    };
   };
   aiActions: {
     agentDefaultCwdDevTitle: string;
