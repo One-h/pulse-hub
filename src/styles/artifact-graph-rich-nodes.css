@@ -1,0 +1,300 @@
+/* Living Graph Rich Nodes: embedded compact SchemaCard blocks & full-size inspector rendering */
+
+.artifact-graph-node.has-rich-blocks {
+  gap: 5px;
+  padding: 9px 11px 9px 14px;
+}
+
+.artifact-graph-node.has-rich-blocks .artifact-graph-node-summary {
+  -webkit-line-clamp: 1;
+}
+
+.artifact-graph-node-blocks {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin-top: 2px;
+  padding-top: 6px;
+  border-top: 1px solid color-mix(in srgb, var(--ph-border) 68%, transparent);
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  user-select: text;
+}
+
+.artifact-graph-node-blocks::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+.artifact-graph-node-blocks::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--ph-text-muted) 36%, transparent);
+  border-radius: 999px;
+}
+
+/* Compact density overrides shared by embedded SchemaBlockList instances */
+.schema-block-list-host {
+  width: 100%;
+  min-width: 0;
+}
+
+.schema-block-stack--compact {
+  gap: 5px;
+}
+
+.schema-block-list-host--compact .schema-block-caption {
+  font-size: 9.5px;
+  margin-bottom: 2px;
+}
+
+.schema-block-list-host--compact .schema-kpi-block {
+  padding: 5px 7px;
+  border-radius: 6px;
+  gap: 2px;
+}
+
+.schema-block-list-host--compact .schema-kpi-label {
+  font-size: 9.5px;
+}
+
+.schema-block-list-host--compact .schema-kpi-value {
+  font-size: 14px;
+  line-height: 1.15;
+}
+
+.schema-block-list-host--compact .schema-kpi-unit,
+.schema-block-list-host--compact .schema-kpi-hint {
+  font-size: 9.5px;
+}
+
+.schema-block-list-host--compact .schema-kpi-delta {
+  font-size: 9px;
+  padding: 1px 4px;
+}
+
+.schema-block-list-host--compact .schema-progress-block {
+  gap: 3px;
+}
+
+.schema-block-list-host--compact .schema-progress-header {
+  font-size: 10px;
+}
+
+.schema-block-list-host--compact .schema-progress-track {
+  height: 5px;
+}
+
+.schema-block-list-host--compact .schema-sparkline-block {
+  padding: 5px 7px;
+  border-radius: 6px;
+}
+
+.schema-block-list-host--compact .schema-sparkline-header {
+  font-size: 10px;
+}
+
+.schema-block-list-host--compact .schema-bar-chart-block {
+  padding: 5px 7px;
+  border-radius: 6px;
+  gap: 4px;
+}
+
+.schema-block-list-host--compact .schema-bar-row {
+  gap: 3px;
+}
+
+.schema-block-list-host--compact .schema-bar-row-head,
+.schema-block-list-host--compact .schema-bar-v-label,
+.schema-block-list-host--compact .schema-bar-v-value {
+  font-size: 9.5px;
+}
+
+.schema-block-list-host--compact .schema-bar-track {
+  height: 6px;
+}
+
+.schema-block-list-host--compact .schema-bar-vertical-grid {
+  min-height: 76px;
+  gap: 6px;
+}
+
+.schema-block-list-host--compact .schema-status-grid {
+  gap: 4px;
+}
+
+.schema-block-list-host--compact .schema-status-cell {
+  padding: 4px 6px;
+  border-radius: 5px;
+  font-size: 10px;
+}
+
+.schema-block-list-host--compact .schema-table-block {
+  border-radius: 6px;
+}
+
+.schema-block-list-host--compact .schema-table-scroll {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+.schema-block-list-host--compact .schema-table {
+  font-size: 10px;
+}
+
+.schema-block-list-host--compact .schema-table th,
+.schema-block-list-host--compact .schema-table td {
+  padding: 3px 6px;
+  line-height: 1.25;
+}
+
+.schema-block-list-host--compact .schema-table-badge {
+  font-size: 9px;
+  padding: 1px 4px;
+}
+
+.schema-block-list-host--compact .schema-callout-block {
+  padding: 5px 7px;
+  border-radius: 6px;
+  gap: 2px;
+}
+
+.schema-block-list-host--compact .schema-callout-title {
+  font-size: 10.5px;
+}
+
+.schema-block-list-host--compact .schema-callout-detail {
+  font-size: 10px;
+  line-height: 1.3;
+}
+
+.schema-block-list-host--compact .schema-callout-badge {
+  font-size: 8.5px;
+  padding: 0 4px;
+}
+
+.schema-block-list-host--compact .schema-checklist-block {
+  padding: 5px 7px;
+  border-radius: 6px;
+  gap: 3px;
+}
+
+.schema-block-list-host--compact .schema-checklist-list {
+  gap: 3px;
+}
+
+.schema-block-list-host--compact .schema-checklist-item {
+  font-size: 10px;
+  gap: 5px;
+  padding: 2px 3px;
+}
+
+.schema-block-list-host--compact .schema-timeline-block {
+  padding: 5px 7px;
+  border-radius: 6px;
+}
+
+.schema-block-list-host--compact .schema-timeline-item {
+  padding-bottom: 5px;
+}
+
+.schema-block-list-host--compact .schema-timeline-title {
+  font-size: 10.5px;
+}
+
+.schema-block-list-host--compact .schema-timeline-detail,
+.schema-block-list-host--compact .schema-timeline-time {
+  font-size: 9.5px;
+}
+
+.schema-block-list-host--compact .schema-log-block {
+  border-radius: 6px;
+}
+
+.schema-block-list-host--compact .schema-log-toolbar {
+  padding: 3px 6px;
+  font-size: 9.5px;
+}
+
+.schema-block-list-host--compact .schema-log-stream {
+  padding: 4px 6px;
+  font-size: 9.5px;
+  line-height: 1.3;
+}
+
+.schema-block-list-host--compact .schema-tabs-bar {
+  gap: 3px;
+  padding-bottom: 4px;
+}
+
+.schema-block-list-host--compact .schema-tab-btn {
+  padding: 2px 7px;
+  font-size: 10px;
+  border-radius: 5px;
+}
+
+.schema-block-list-host--compact .schema-tabs-panel {
+  padding-top: 4px;
+}
+
+.schema-block-list-host--compact .schema-image-wrap {
+  margin: 0;
+}
+
+.schema-block-list-host--compact .schema-image-caption {
+  font-size: 9.5px;
+  padding: 2px 4px;
+}
+
+.schema-block-list-host--compact .schema-media-slider {
+  height: 104px;
+}
+
+.schema-block-list-host--compact .schema-media-gallery-thumb-wrap {
+  height: 68px;
+}
+
+.schema-block-list-host--compact .schema-flow-block {
+  padding: 5px 6px;
+  border-radius: 6px;
+}
+
+.schema-block-list-host--compact .schema-markdown-block {
+  font-size: 10.5px;
+  line-height: 1.38;
+}
+
+.schema-block-list-host--compact .schema-md-p {
+  margin: 0 0 4px;
+}
+
+.schema-block-list-host--compact .schema-md-p:last-child {
+  margin-bottom: 0;
+}
+
+.schema-compact-overflow-hint {
+  margin-top: 3px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 9.5px;
+  line-height: 1.3;
+  color: var(--ph-text-muted);
+  background: color-mix(in srgb, var(--ph-surface) 78%, transparent);
+  border: 1px dashed color-mix(in srgb, var(--ph-border) 78%, transparent);
+  text-align: center;
+}
+
+/* Inspector Drawer: generous width & clean full-size rendering for rich nodes */
+.artifact-graph-detail-panel.has-rich-blocks {
+  width: min(370px, calc(100% - 20px));
+}
+
+.artifact-graph-root--focus .artifact-graph-detail-panel.has-rich-blocks {
+  width: min(440px, calc(100% - 28px));
+}
+
+.artifact-graph-detail-blocks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}

@@ -111,6 +111,7 @@ fn graph_contract_validation_blocks_raw_html_unsafe_urls_and_oversized_batches()
         url: None,
         session_id: None,
         tags: vec![],
+        blocks: vec![],
     };
     assert!(validate_and_normalize_graph_op(&html_op).is_err());
 
@@ -132,6 +133,7 @@ fn graph_contract_validation_blocks_raw_html_unsafe_urls_and_oversized_batches()
             url: Some(bad_url.into()),
             session_id: None,
             tags: vec![],
+            blocks: vec![],
         };
         assert!(
             validate_and_normalize_graph_op(&bad_url_op).is_err(),
@@ -151,6 +153,7 @@ fn graph_contract_validation_blocks_raw_html_unsafe_urls_and_oversized_batches()
         url: Some("https://github.com/One-h/pulse-hub/issues/186".into()),
         session_id: None,
         tags: vec!["perf".into()],
+        blocks: vec![],
     };
     assert!(validate_and_normalize_graph_op(&ok_op).is_ok());
 

@@ -21,12 +21,18 @@ import {
   type GraphViewportTransform,
 } from '../canvas-runtime/artifactGraph';
 import type { GraphVideoSpeed } from '../canvas-runtime/graphVideoExport';
-import type { GraphNodeStatus } from '../generated/protocol';
+import type { GraphNodeStatus, WidgetPermissions } from '../generated/protocol';
 import { useGraphLiveMotion } from '../hooks/useGraphLiveMotion';
 import { useGraphStageGestures } from '../hooks/useGraphStageGestures';
 import { useGraphVideoExport } from '../hooks/useGraphVideoExport';
 import { useI18n } from '../i18n';
+import {
+  isInteractiveSchemaBlockTarget,
+  SchemaBlockList,
+  type SchemaCompactOverflowLabels,
+} from './SchemaBlockList';
 import '../styles/artifact-graph.css';
+import '../styles/artifact-graph-rich-nodes.css';
 
 export interface ArtifactGraphCardProps {
   widgetId: string;
@@ -34,6 +40,7 @@ export interface ArtifactGraphCardProps {
   title: string;
   sourceSessionId?: string | null;
   widgetState: Record<string, unknown>;
+  permissions?: WidgetPermissions;
   mode: 'card' | 'focus';
   windowHidden?: boolean;
   onRequestFork?: (payload: GraphForkRequestPayload) => void;
@@ -88,6 +95,7 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
   title,
   sourceSessionId = null,
   widgetState,
+  permissions,
   mode,
   windowHidden = false,
   onRequestFork,
@@ -96,6 +104,13 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
   const { resolvedLocale, t } = useI18n();
   const g = t.artifactGraph;
   const compact = mode === 'card';
+  const compactOverflowLabels = useMemo<SchemaCompactOverflowLabels>(
+    () => ({
+      moreRows: g.nodeMoreRowsHint,
+      moreEntries: g.nodeMoreEntriesHint,
+    }),
+    [g.nodeMoreRowsHint, g.nodeMoreEntriesHint],
+  );
 
   const snapshot = useMemo(
     () => extractGraphSnapshotFromState(widgetState, artifactId),
@@ -1047,6 +1062,8 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
                       : 'none';
               const compactFileRef = node.fileRef ? formatCompactFileRef(node.fileRef) : '';
               const isFileCopied = copiedNodeFileId === node.id;
+              const nodeBlocks = Array.isArray(node.blocks) ? node.blocks : [];
+              const hasRichBlocks = nodeBlocks.length > 0;
 
               return (
                 <div
@@ -1055,6 +1072,7 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
                   tabIndex={0}
                   className={[
                     'artifact-graph-node',
+                    hasRichBlocks ? 'has-rich-blocks' : '',
                     isSelected ? 'is-selected' : '',
                     nodeLayout.isChanged && isHistorical ? 'is-step-changed' : '',
                     shouldAnimateEnter ? 'is-motion-entering' : '',
@@ -1069,6 +1087,8 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
                   data-testid={`graph-node-${node.id}`}
                   data-node-id={node.id}
                   data-node-status={node.status}
+                  data-has-blocks={hasRichBlocks ? 'true' : 'false'}
+                  data-blocks-count={nodeBlocks.length}
                   data-step-changed={nodeLayout.isChanged ? 'true' : 'false'}
                   data-motion-kind={nodeMotionKind}
                   data-causal-state={causalState}
@@ -1084,10 +1104,12 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
                   onMouseLeave={() =>
                     setHoveredNodeId((prev) => (prev === node.id ? null : prev))
                   }
-                  onClick={() =>
-                    setSelectedNodeId((prev) => (prev === node.id ? null : node.id))
-                  }
+                  onClick={(e) => {
+                    if (isInteractiveSchemaBlockTarget(e.target)) return;
+                    setSelectedNodeId((prev) => (prev === node.id ? null : node.id));
+                  }}
                   onKeyDown={(e) => {
+                    if (isInteractiveSchemaBlockTarget(e.target)) return;
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
                       setSelectedNodeId((prev) => (prev === node.id ? null : node.id));
@@ -1115,6 +1137,20 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
                   </div>
                   {node.summary && (
                     <div className="artifact-graph-node-summary">{node.summary}</div>
+                  )}
+                  {hasRichBlocks && (
+                    <div
+                      className="artifact-graph-node-blocks"
+                      data-testid={`graph-node-blocks-${node.id}`}
+                    >
+                      <SchemaBlockList
+                        blocks={nodeBlocks}
+                        permissions={permissions}
+                        compact
+                        isolateInteractions
+                        compactOverflowLabels={compactOverflowLabels}
+                      />
+                    </div>
                   )}
                   {node.fileRef && (
                     <div className="artifact-graph-node-footer">
@@ -1196,10 +1232,20 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
         {/* Slide-over Node Detail Drawer */}
         {selectedNode && (
           <aside
-            className="artifact-graph-detail-panel"
+            className={[
+              'artifact-graph-detail-panel',
+              Array.isArray(selectedNode.blocks) && selectedNode.blocks.length > 0
+                ? 'has-rich-blocks'
+                : '',
+            ]
+              .filter(Boolean)
+              .join(' ')}
             data-testid="graph-node-detail"
             data-node-id={selectedNode.id}
             data-node-status={selectedNode.status}
+            data-has-blocks={
+              Array.isArray(selectedNode.blocks) && selectedNode.blocks.length > 0 ? 'true' : 'false'
+            }
           >
             <div className="artifact-graph-detail-header">
               <div className="artifact-graph-detail-title-wrap">
@@ -1225,6 +1271,22 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
                 <div className="artifact-graph-detail-section">
                   <div className="artifact-graph-detail-label">{g.nodeSummaryLabel}</div>
                   <div className="artifact-graph-detail-text">{selectedNode.summary}</div>
+                </div>
+              )}
+
+              {Array.isArray(selectedNode.blocks) && selectedNode.blocks.length > 0 && (
+                <div
+                  className="artifact-graph-detail-section"
+                  data-testid="graph-node-detail-blocks"
+                >
+                  <div className="artifact-graph-detail-label">{g.nodeDetailsLabel}</div>
+                  <div className="artifact-graph-detail-blocks">
+                    <SchemaBlockList
+                      blocks={selectedNode.blocks}
+                      permissions={permissions}
+                      compact={false}
+                    />
+                  </div>
                 </div>
               )}
 

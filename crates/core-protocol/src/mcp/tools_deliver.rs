@@ -33,25 +33,7 @@ pub fn build_canvas_deliver_reply_hint(title: &str, locale: ResolvedLocale) -> S
 }
 
 /// Canonical list of all 17 Rich Block types supported by SchemaCard (`src/components/schemaBlocks.ts`).
-pub(super) const RICH_BLOCK_TYPES: &[&str] = &[
-    "kpi",
-    "progress",
-    "sparkline",
-    "bar_chart",
-    "status_grid",
-    "table",
-    "checklist",
-    "timeline",
-    "log",
-    "callout",
-    "flow",
-    "media_compare",
-    "image",
-    "markdown",
-    "row",
-    "grid",
-    "tabs",
-];
+pub(super) use widget_pkg::RICH_BLOCK_TYPES;
 
 /// Canonical `SchemaTone` values accepted by SchemaCard (`src/components/schemaBlocks.ts`).
 const RICH_BADGE_TONES: &[&str] = &["success", "warning", "danger", "accent", "muted"];

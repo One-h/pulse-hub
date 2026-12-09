@@ -10,6 +10,10 @@
     "updatedSeq"
   ],
   "properties": {
+    "blocks": {
+      "type": "array",
+      "items": true
+    },
     "createdSeq": {
       "type": "integer",
       "format": "uint64",
@@ -92,6 +96,13 @@
             "string",
             "null"
           ]
+        },
+        "blocks": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": true
         },
         "branchId": {
           "type": "string"

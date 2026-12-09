@@ -201,6 +201,7 @@ fn delete_canvas_cascades_exclusive_artifacts_and_graph_data_while_protecting_sh
                 url: None,
                 session_id: Some("acp-worker-1".into()),
                 tags: Vec::new(),
+                blocks: Vec::new(),
             }],
             1_100,
         )
@@ -273,6 +274,7 @@ fn delete_canvas_cascades_exclusive_artifacts_and_graph_data_while_protecting_sh
                 url: None,
                 session_id: None,
                 tags: Vec::new(),
+                blocks: Vec::new(),
             }],
             1_100,
         )

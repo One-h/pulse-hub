@@ -130,6 +130,7 @@ fn expected_graph_ops() -> Vec<String> {
             url: None,
             session_id: None,
             tags: vec![],
+            blocks: vec![],
         },
         GraphOp::UpdateNode {
             id: "n1".into(),
@@ -141,6 +142,7 @@ fn expected_graph_ops() -> Vec<String> {
             file_ref: None,
             url: None,
             reason: None,
+            blocks: None,
         },
         GraphOp::AddEdge {
             id: None,

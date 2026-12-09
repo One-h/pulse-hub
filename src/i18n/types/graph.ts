@@ -41,7 +41,10 @@ export interface GraphLocaleMessages {
     forkFromNodeBtn: string;
     nodeDetailCloseAria: string;
     nodeSummaryLabel: string;
+    nodeDetailsLabel: string;
     nodeEvidenceLabel: string;
+    nodeMoreRowsHint: (remaining: number) => string;
+    nodeMoreEntriesHint: (remaining: number) => string;
     nodeFileRefLabel: string;
     nodeLinkLabel: string;
     nodeOpenLinkBtn: string;

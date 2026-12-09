@@ -451,6 +451,7 @@ export const ArtifactFocusModal: React.FC<ArtifactFocusModalProps> = ({
               title={title}
               sourceSessionId={artifact.sourceSessionId ?? null}
               widgetState={widgetState}
+              permissions={manifest.permissions}
               mode="focus"
               windowHidden={windowHidden}
               onRequestFork={onRequestGraphFork}

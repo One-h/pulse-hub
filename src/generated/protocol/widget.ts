@@ -1,5 +1,6 @@
 // Synced with schemas/*.schema.json exported from crates/widget-pkg
 
+import type { SchemaBlock } from '../../components/schemaBlocks';
 import type { AcpSessionCardRecord } from './acp';
 import type { CanvasLayoutItem } from './canvas';
 import type {
@@ -432,6 +433,7 @@ export type GraphOp =
       url?: string | null;
       sessionId?: string | null;
       tags?: string[];
+      blocks?: SchemaBlock[];
     }
   | {
       op: 'update_node';
@@ -444,6 +446,7 @@ export type GraphOp =
       fileRef?: string | null;
       url?: string | null;
       reason?: string | null;
+      blocks?: SchemaBlock[] | null;
     }
   | {
       op: 'add_edge';
@@ -499,6 +502,7 @@ export interface GraphNodeHistoryEntry {
   reason?: string | null;
   actor?: string | null;
   note?: string | null;
+  blocks?: SchemaBlock[] | null;
 }
 
 export interface GraphNode {
@@ -512,6 +516,7 @@ export interface GraphNode {
   url?: string | null;
   sessionId?: string | null;
   tags: string[];
+  blocks?: SchemaBlock[];
   createdSeq: number;
   updatedSeq: number;
   history: GraphNodeHistoryEntry[];

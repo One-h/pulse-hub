@@ -22,6 +22,48 @@ pub const MAX_GRAPH_TAG_LEN: usize = 64;
 pub const MAX_GRAPH_TAGS: usize = 16;
 pub const MAX_GRAPH_BRANCH_TITLE_LEN: usize = 160;
 pub const MAX_GRAPH_ACTOR_LEN: usize = 120;
+pub const MAX_GRAPH_NODE_BLOCKS: usize = 12;
+pub const MAX_GRAPH_NODE_TOTAL_BLOCKS: usize = 32;
+pub const MAX_GRAPH_NODE_BLOCK_DEPTH: usize = 6;
+pub const MAX_GRAPH_NODE_BLOCKS_BYTES: usize = 32_768;
+
+/// Canonical list of all 17 SchemaCard Rich Block types supported in both `kind: "rich"` cards
+/// and Living Graph rich nodes (`GraphNode.blocks`).
+pub const RICH_BLOCK_TYPES: &[&str] = &[
+    "kpi",
+    "progress",
+    "sparkline",
+    "bar_chart",
+    "status_grid",
+    "table",
+    "checklist",
+    "timeline",
+    "log",
+    "callout",
+    "flow",
+    "media_compare",
+    "image",
+    "markdown",
+    "row",
+    "grid",
+    "tabs",
+];
+
+const SAFE_RASTER_EXTENSIONS: &[&str] = &[
+    ".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".bmp", ".ico",
+];
+
+const SAFE_DATA_IMAGE_PREFIXES: &[&str] = &[
+    "data:image/png",
+    "data:image/jpeg",
+    "data:image/jpg",
+    "data:image/gif",
+    "data:image/webp",
+    "data:image/avif",
+    "data:image/bmp",
+    "data:image/x-icon",
+    "data:image/vnd.microsoft.icon",
+];
 
 const FORBIDDEN_HTML_TAGS: &[&str] = &[
     "script", "iframe", "object", "embed", "svg", "math", "style", "link", "meta", "base", "form",
@@ -211,6 +253,8 @@ pub enum GraphOp {
         session_id: Option<String>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         tags: Vec<String>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        blocks: Vec<serde_json::Value>,
     },
     #[serde(rename_all = "camelCase")]
     UpdateNode {
@@ -231,6 +275,8 @@ pub enum GraphOp {
         url: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         reason: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        blocks: Option<Vec<serde_json::Value>>,
     },
     #[serde(rename_all = "camelCase")]
     AddEdge {
@@ -334,6 +380,8 @@ pub struct GraphNodeHistoryEntry {
     pub actor: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blocks: Option<Vec<serde_json::Value>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
@@ -356,6 +404,8 @@ pub struct GraphNode {
     pub session_id: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tags: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub blocks: Vec<serde_json::Value>,
     pub created_seq: u64,
     pub updated_seq: u64,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -583,6 +633,453 @@ fn validate_group_tone(raw: Option<&str>) -> Result<Option<String>, WidgetPkgErr
     }
 }
 
+fn has_safe_raster_ext(path_lower: &str) -> bool {
+    SAFE_RASTER_EXTENSIONS
+        .iter()
+        .any(|ext| path_lower.ends_with(ext))
+}
+
+fn is_dangerous_svg_path(path_lower: &str) -> bool {
+    path_lower.ends_with(".svg") || path_lower.ends_with(".svgz")
+}
+
+/// Validate a media `src` URL inside a Living Graph node `image` or `media_compare` block.
+/// Mirrors `validateImageSource` in `src/components/schemaBlocks.ts`:
+/// - Allows safe raster `data:image/*` (blocks `data:image/svg+xml`, `data:text/*`, HTML payloads)
+/// - Allows safe `blob:` object URLs (`http(s)://`, `tauri://`, `null/`)
+/// - Allows controlled local raster assets (`/assets/*`, `./assets/*`, `asset://localhost/*`)
+/// - Allows valid `http://` / `https://` URLs via `validate_artifact_source_url` (blocking `.svg`/`.svgz`).
+pub fn validate_graph_media_url(raw: &str, context: &str) -> Result<String, WidgetPkgError> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err(WidgetPkgError::InvalidManifest(format!(
+            "{context} media src cannot be empty"
+        )));
+    }
+    if contains_control_chars(trimmed) {
+        return Err(WidgetPkgError::InvalidManifest(format!(
+            "{context} media src contains forbidden control characters"
+        )));
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    if lower.starts_with("javascript:") || lower.starts_with("vbscript:") {
+        return Err(WidgetPkgError::InvalidManifest(format!(
+            "{context} media src uses forbidden script URL scheme"
+        )));
+    }
+    if lower.starts_with("data:") {
+        if lower.starts_with("data:image/svg+xml") {
+            return Err(WidgetPkgError::InvalidManifest(format!(
+                "{context} media src blocks data:image/svg+xml"
+            )));
+        }
+        let Some((header, payload)) = trimmed.split_once(',') else {
+            return Err(WidgetPkgError::InvalidManifest(format!(
+                "{context} media src has malformed data URL"
+            )));
+        };
+        let header_lower = header.to_ascii_lowercase();
+        let allowed_prefix = SAFE_DATA_IMAGE_PREFIXES.iter().any(|p| {
+            header_lower == *p
+                || header_lower
+                    .strip_prefix(p)
+                    .is_some_and(|rest| rest.starts_with(';'))
+        });
+        if !allowed_prefix {
+            return Err(WidgetPkgError::InvalidManifest(format!(
+                "{context} media src only allows raster data:image/* URLs"
+            )));
+        }
+        if payload.is_empty() {
+            return Err(WidgetPkgError::InvalidManifest(format!(
+                "{context} media src has empty data:image payload"
+            )));
+        }
+        if header_lower.ends_with(";base64") {
+            if !payload.bytes().all(|b| {
+                b.is_ascii_alphanumeric()
+                    || matches!(b, b'+' | b'/' | b'=' | b' ' | b'\t' | b'\r' | b'\n')
+            }) {
+                return Err(WidgetPkgError::InvalidManifest(format!(
+                    "{context} media src has invalid base64 payload"
+                )));
+            }
+        } else if payload.contains('<') || payload.contains('>') {
+            return Err(WidgetPkgError::InvalidManifest(format!(
+                "{context} media src contains unsafe characters in data payload"
+            )));
+        }
+        return Ok(trimmed.to_string());
+    }
+
+    if lower.starts_with("blob:") {
+        let rest = &trimmed[5..];
+        let rest_lower = rest.to_ascii_lowercase();
+        let unsafe_chars = rest
+            .chars()
+            .any(|c| c.is_whitespace() || matches!(c, '<' | '>' | '"' | '\'' | '`'));
+        let valid_origin = rest_lower.starts_with("http://")
+            || rest_lower.starts_with("https://")
+            || rest_lower.starts_with("tauri://")
+            || rest_lower.starts_with("null/");
+        if rest.is_empty() || unsafe_chars || !valid_origin {
+            return Err(WidgetPkgError::InvalidManifest(format!(
+                "{context} media src has invalid blob URL"
+            )));
+        }
+        return Ok(trimmed.to_string());
+    }
+
+    if trimmed.starts_with("/assets/") || trimmed.starts_with("./assets/") {
+        let unsafe_chars = trimmed.chars().any(|c| {
+            c.is_whitespace() || matches!(c, '\\' | '<' | '>' | '"' | '\'' | '`' | '?' | '#')
+        });
+        if trimmed.contains("..")
+            || unsafe_chars
+            || !has_safe_raster_ext(&lower)
+            || is_dangerous_svg_path(&lower)
+        {
+            return Err(WidgetPkgError::InvalidManifest(format!(
+                "{context} media src has unsafe or non-raster local asset path"
+            )));
+        }
+        return Ok(trimmed.to_string());
+    }
+
+    if lower.starts_with("asset://localhost/") {
+        let path_part = &lower["asset://localhost".len()..];
+        let path_clean = path_part.split(['?', '#']).next().unwrap_or(path_part);
+        if path_clean.contains("..")
+            || path_clean.contains('\\')
+            || !has_safe_raster_ext(path_clean)
+            || is_dangerous_svg_path(path_clean)
+        {
+            return Err(WidgetPkgError::InvalidManifest(format!(
+                "{context} media src has unsafe or non-raster asset:// path"
+            )));
+        }
+        return Ok(trimmed.to_string());
+    }
+
+    let validated = validate_artifact_source_url(trimmed)?;
+    let validated_lower = validated.to_ascii_lowercase();
+    let without_scheme = validated_lower
+        .split_once("://")
+        .map_or(validated_lower.as_str(), |(_, rest)| rest);
+    let path_only = without_scheme
+        .split_once('/')
+        .map_or("", |(_, p)| p)
+        .split(['?', '#'])
+        .next()
+        .unwrap_or("");
+    if is_dangerous_svg_path(path_only) {
+        return Err(WidgetPkgError::InvalidManifest(format!(
+            "{context} media src blocks remote SVG image URL"
+        )));
+    }
+    Ok(validated)
+}
+
+fn normalize_graph_table_columns(columns: &mut Vec<serde_json::Value>) {
+    let mut normalized = Vec::with_capacity(columns.len());
+    for col in columns.drain(..) {
+        match col {
+            serde_json::Value::String(raw) => {
+                let trimmed = raw.trim();
+                if !trimmed.is_empty() {
+                    normalized.push(serde_json::json!({
+                        "key": trimmed,
+                        "label": trimmed,
+                    }));
+                }
+            }
+            serde_json::Value::Object(mut rec) => {
+                let key_opt = rec
+                    .get("key")
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(ToString::to_string);
+                let label_opt = rec
+                    .get("label")
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(ToString::to_string);
+                match (key_opt, label_opt) {
+                    (Some(k), None) => {
+                        rec.insert("label".into(), serde_json::Value::String(k));
+                    }
+                    (None, Some(l)) => {
+                        rec.insert("key".into(), serde_json::Value::String(l));
+                    }
+                    _ => {}
+                }
+                normalized.push(serde_json::Value::Object(rec));
+            }
+            other => normalized.push(other),
+        }
+    }
+    *columns = normalized;
+}
+
+fn validate_and_normalize_single_graph_block(
+    block: &mut serde_json::Value,
+    context: &str,
+    depth: usize,
+    total_count: &mut usize,
+) -> Result<(), WidgetPkgError> {
+    if depth > MAX_GRAPH_NODE_BLOCK_DEPTH {
+        return Err(WidgetPkgError::InvalidManifest(format!(
+            "{context} exceeds max block nesting depth of {MAX_GRAPH_NODE_BLOCK_DEPTH}"
+        )));
+    }
+    *total_count += 1;
+    if *total_count > MAX_GRAPH_NODE_TOTAL_BLOCKS {
+        return Err(WidgetPkgError::InvalidManifest(format!(
+            "{context} exceeds max total nested blocks limit of {MAX_GRAPH_NODE_TOTAL_BLOCKS}"
+        )));
+    }
+
+    let Some(obj) = block.as_object_mut() else {
+        return Err(WidgetPkgError::InvalidManifest(format!(
+            "{context} must be a JSON object"
+        )));
+    };
+
+    let block_type = obj
+        .get("type")
+        .and_then(serde_json::Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| {
+            WidgetPkgError::InvalidManifest(format!("{context} missing non-empty 'type' string"))
+        })?
+        .to_string();
+
+    if !RICH_BLOCK_TYPES.contains(&block_type.as_str()) {
+        return Err(WidgetPkgError::InvalidManifest(format!(
+            "{context} has unsupported block type '{block_type}' (allowed: {})",
+            RICH_BLOCK_TYPES.join(", ")
+        )));
+    }
+    obj.insert("type".into(), serde_json::Value::String(block_type.clone()));
+
+    if let Some(raw_id) = obj.get("id").filter(|v| !v.is_null()) {
+        let id = raw_id
+            .as_str()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| {
+                WidgetPkgError::InvalidManifest(format!(
+                    "{context} 'id' must be a non-empty string"
+                ))
+            })?;
+        if id.len() > MAX_GRAPH_ID_LEN || contains_control_chars(id) {
+            return Err(WidgetPkgError::InvalidManifest(format!(
+                "{context} 'id' exceeds {MAX_GRAPH_ID_LEN} chars or contains control characters"
+            )));
+        }
+    }
+
+    match block_type.as_str() {
+        "table" => {
+            if let Some(cols) = obj
+                .get_mut("columns")
+                .and_then(serde_json::Value::as_array_mut)
+            {
+                normalize_graph_table_columns(cols);
+            }
+        }
+        "image" => {
+            let src = obj
+                .get("src")
+                .and_then(serde_json::Value::as_str)
+                .ok_or_else(|| {
+                    WidgetPkgError::InvalidManifest(format!(
+                        "{context} (image) missing required string 'src'"
+                    ))
+                })?;
+            let clean_src = validate_graph_media_url(src, context)?;
+            obj.insert("src".into(), serde_json::Value::String(clean_src));
+        }
+        "media_compare" => {
+            for endpoint_key in ["before", "after"] {
+                if let Some(ep) = obj.get_mut(endpoint_key).filter(|v| !v.is_null()) {
+                    let ep_obj = ep.as_object_mut().ok_or_else(|| {
+                        WidgetPkgError::InvalidManifest(format!(
+                            "{context} (media_compare.{endpoint_key}) must be an object"
+                        ))
+                    })?;
+                    let src = ep_obj
+                        .get("src")
+                        .and_then(serde_json::Value::as_str)
+                        .ok_or_else(|| {
+                            WidgetPkgError::InvalidManifest(format!(
+                                "{context} (media_compare.{endpoint_key}) missing string 'src'"
+                            ))
+                        })?;
+                    let clean_src = validate_graph_media_url(
+                        src,
+                        &format!("{context}.media_compare.{endpoint_key}"),
+                    )?;
+                    ep_obj.insert("src".into(), serde_json::Value::String(clean_src));
+                }
+            }
+            if let Some(items_val) = obj.get_mut("items").filter(|v| !v.is_null()) {
+                let items = items_val.as_array_mut().ok_or_else(|| {
+                    WidgetPkgError::InvalidManifest(format!(
+                        "{context} (media_compare.items) must be an array"
+                    ))
+                })?;
+                for (idx, item) in items.iter_mut().enumerate() {
+                    let item_obj = item.as_object_mut().ok_or_else(|| {
+                        WidgetPkgError::InvalidManifest(format!(
+                            "{context}.items[{idx}] must be an object"
+                        ))
+                    })?;
+                    let src = item_obj
+                        .get("src")
+                        .and_then(serde_json::Value::as_str)
+                        .ok_or_else(|| {
+                            WidgetPkgError::InvalidManifest(format!(
+                                "{context}.items[{idx}] missing string 'src'"
+                            ))
+                        })?;
+                    let clean_src =
+                        validate_graph_media_url(src, &format!("{context}.items[{idx}]"))?;
+                    item_obj.insert("src".into(), serde_json::Value::String(clean_src));
+                }
+            }
+        }
+        "row" | "grid" => {
+            for key in ["children", "blocks"] {
+                if let Some(val) = obj.get_mut(key).filter(|v| !v.is_null()) {
+                    let arr = val.as_array_mut().ok_or_else(|| {
+                        WidgetPkgError::InvalidManifest(format!(
+                            "{context} ({block_type}.{key}) must be an array"
+                        ))
+                    })?;
+                    for (idx, child) in arr.iter_mut().enumerate() {
+                        validate_and_normalize_single_graph_block(
+                            child,
+                            &format!("{context}.{key}[{idx}]"),
+                            depth + 1,
+                            total_count,
+                        )?;
+                    }
+                }
+            }
+        }
+        "tabs" => {
+            let tabs_val = obj.get_mut("tabs").ok_or_else(|| {
+                WidgetPkgError::InvalidManifest(format!("{context} (tabs) missing 'tabs' array"))
+            })?;
+            let tabs_arr = tabs_val.as_array_mut().ok_or_else(|| {
+                WidgetPkgError::InvalidManifest(format!("{context} (tabs) 'tabs' must be an array"))
+            })?;
+            for (t_idx, tab) in tabs_arr.iter_mut().enumerate() {
+                let tab_obj = tab.as_object_mut().ok_or_else(|| {
+                    WidgetPkgError::InvalidManifest(format!(
+                        "{context}.tabs[{t_idx}] must be an object"
+                    ))
+                })?;
+                let tab_id = tab_obj
+                    .get("id")
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .ok_or_else(|| {
+                        WidgetPkgError::InvalidManifest(format!(
+                            "{context}.tabs[{t_idx}] missing non-empty 'id'"
+                        ))
+                    })?;
+                if tab_id.len() > MAX_GRAPH_ID_LEN || contains_control_chars(tab_id) {
+                    return Err(WidgetPkgError::InvalidManifest(format!(
+                        "{context}.tabs[{t_idx}] has invalid 'id'"
+                    )));
+                }
+                let tab_label = tab_obj
+                    .get("label")
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .ok_or_else(|| {
+                        WidgetPkgError::InvalidManifest(format!(
+                            "{context}.tabs[{t_idx}] missing non-empty 'label'"
+                        ))
+                    })?;
+                if tab_label.len() > MAX_GRAPH_TITLE_LEN || contains_control_chars(tab_label) {
+                    return Err(WidgetPkgError::InvalidManifest(format!(
+                        "{context}.tabs[{t_idx}] has invalid 'label'"
+                    )));
+                }
+                let tab_blocks = tab_obj
+                    .get_mut("blocks")
+                    .and_then(serde_json::Value::as_array_mut)
+                    .ok_or_else(|| {
+                        WidgetPkgError::InvalidManifest(format!(
+                            "{context}.tabs[{t_idx}] missing 'blocks' array"
+                        ))
+                    })?;
+                for (b_idx, child) in tab_blocks.iter_mut().enumerate() {
+                    validate_and_normalize_single_graph_block(
+                        child,
+                        &format!("{context}.tabs[{t_idx}].blocks[{b_idx}]"),
+                        depth + 1,
+                        total_count,
+                    )?;
+                }
+            }
+        }
+        _ => {}
+    }
+
+    Ok(())
+}
+
+/// Validate and normalize an array of SchemaCard `blocks` embedded inside a Living Graph node.
+/// Enforces block type allowlist, media URL safety, table column normalization, nesting depth,
+/// block count, and total payload byte size limits.
+pub fn validate_and_normalize_graph_node_blocks(
+    raw_blocks: &[serde_json::Value],
+    context: &str,
+) -> Result<Vec<serde_json::Value>, WidgetPkgError> {
+    if raw_blocks.is_empty() {
+        return Ok(Vec::new());
+    }
+    if raw_blocks.len() > MAX_GRAPH_NODE_BLOCKS {
+        return Err(WidgetPkgError::InvalidManifest(format!(
+            "{context} exceeds maximum of {MAX_GRAPH_NODE_BLOCKS} top-level blocks (got {})",
+            raw_blocks.len()
+        )));
+    }
+
+    let mut normalized = raw_blocks.to_vec();
+    let mut total_count = 0usize;
+    for (idx, block) in normalized.iter_mut().enumerate() {
+        validate_and_normalize_single_graph_block(
+            block,
+            &format!("{context}.blocks[{idx}]"),
+            0,
+            &mut total_count,
+        )?;
+    }
+
+    let serialized_bytes = serde_json::to_vec(&normalized)
+        .map_err(|e| {
+            WidgetPkgError::InvalidManifest(format!("{context} serialization error: {e}"))
+        })?
+        .len();
+    if serialized_bytes > MAX_GRAPH_NODE_BLOCKS_BYTES {
+        return Err(WidgetPkgError::InvalidManifest(format!(
+            "{context} blocks payload size ({serialized_bytes} B) exceeds maximum of {MAX_GRAPH_NODE_BLOCKS_BYTES} B"
+        )));
+    }
+
+    Ok(normalized)
+}
+
 pub fn validate_and_normalize_graph_op(op: &GraphOp) -> Result<GraphOp, WidgetPkgError> {
     match op {
         GraphOp::UpsertGroup { id, title, tone } => Ok(GraphOp::UpsertGroup {
@@ -601,6 +1098,7 @@ pub fn validate_and_normalize_graph_op(op: &GraphOp) -> Result<GraphOp, WidgetPk
             url,
             session_id,
             tags,
+            blocks,
         } => {
             if tags.len() > MAX_GRAPH_TAGS {
                 return Err(WidgetPkgError::InvalidManifest(format!(
@@ -640,8 +1138,13 @@ pub fn validate_and_normalize_graph_op(op: &GraphOp) -> Result<GraphOp, WidgetPk
                 )?),
                 None => None,
             };
+            let clean_id = validate_graph_identifier(id, "node.id", MAX_GRAPH_ID_LEN)?;
+            let clean_blocks = validate_and_normalize_graph_node_blocks(
+                blocks,
+                &format!("graph node '{clean_id}'"),
+            )?;
             Ok(GraphOp::AddNode {
-                id: validate_graph_identifier(id, "node.id", MAX_GRAPH_ID_LEN)?,
+                id: clean_id,
                 title: validate_graph_text(title, "node.title", MAX_GRAPH_TITLE_LEN, false)?,
                 summary: validate_optional_graph_text(
                     summary.as_deref(),
@@ -666,6 +1169,7 @@ pub fn validate_and_normalize_graph_op(op: &GraphOp) -> Result<GraphOp, WidgetPk
                 url: clean_url,
                 session_id: clean_session_id,
                 tags: clean_tags,
+                blocks: clean_blocks,
             })
         }
         GraphOp::UpdateNode {
@@ -678,6 +1182,7 @@ pub fn validate_and_normalize_graph_op(op: &GraphOp) -> Result<GraphOp, WidgetPk
             file_ref,
             url,
             reason,
+            blocks,
         } => {
             let clean_id = validate_graph_identifier(id, "update_node.id", MAX_GRAPH_ID_LEN)?;
             let clean_title = validate_optional_graph_text(
@@ -723,6 +1228,13 @@ pub fn validate_and_normalize_graph_op(op: &GraphOp) -> Result<GraphOp, WidgetPk
                 MAX_GRAPH_REASON_LEN,
                 true,
             )?;
+            let clean_blocks = match blocks {
+                Some(raw_blocks) => Some(validate_and_normalize_graph_node_blocks(
+                    raw_blocks,
+                    &format!("graph update_node '{clean_id}'"),
+                )?),
+                None => None,
+            };
 
             if clean_title.is_none()
                 && clean_summary.is_none()
@@ -732,6 +1244,7 @@ pub fn validate_and_normalize_graph_op(op: &GraphOp) -> Result<GraphOp, WidgetPk
                 && clean_file_ref.is_none()
                 && clean_url.is_none()
                 && clean_reason.is_none()
+                && clean_blocks.is_none()
             {
                 return Err(WidgetPkgError::InvalidManifest(format!(
                     "update_node '{clean_id}' must specify at least one field to update"
@@ -748,6 +1261,7 @@ pub fn validate_and_normalize_graph_op(op: &GraphOp) -> Result<GraphOp, WidgetPk
                 file_ref: clean_file_ref,
                 url: clean_url,
                 reason: clean_reason,
+                blocks: clean_blocks,
             })
         }
         GraphOp::AddEdge {
@@ -884,6 +1398,7 @@ pub fn project_graph_ops(
                 url,
                 session_id,
                 tags,
+                blocks,
             } => {
                 let hist_entry = GraphNodeHistoryEntry {
                     seq: record.seq,
@@ -896,6 +1411,7 @@ pub fn project_graph_ops(
                     reason: None,
                     actor: record.actor.clone(),
                     note: record.note.clone(),
+                    blocks: (!blocks.is_empty()).then(|| blocks.clone()),
                 };
                 if let Some(existing) = node_map.get_mut(id) {
                     existing.title = title.clone();
@@ -921,6 +1437,9 @@ pub fn project_graph_ops(
                     if !tags.is_empty() {
                         existing.tags = tags.clone();
                     }
+                    if !blocks.is_empty() {
+                        existing.blocks = blocks.clone();
+                    }
                     existing.updated_seq = record.seq;
                     existing.history.push(hist_entry);
                 } else {
@@ -938,6 +1457,7 @@ pub fn project_graph_ops(
                             url: url.clone(),
                             session_id: session_id.clone().or_else(|| record.session_id.clone()),
                             tags: tags.clone(),
+                            blocks: blocks.clone(),
                             created_seq: record.seq,
                             updated_seq: record.seq,
                             history: vec![hist_entry],
@@ -956,6 +1476,7 @@ pub fn project_graph_ops(
                 file_ref,
                 url,
                 reason,
+                blocks,
             } => {
                 let hist_entry = GraphNodeHistoryEntry {
                     seq: record.seq,
@@ -968,6 +1489,7 @@ pub fn project_graph_ops(
                     reason: reason.clone(),
                     actor: record.actor.clone(),
                     note: record.note.clone(),
+                    blocks: blocks.clone(),
                 };
                 if let Some(existing) = node_map.get_mut(id) {
                     if let Some(t) = title {
@@ -991,6 +1513,9 @@ pub fn project_graph_ops(
                     if let Some(u) = url {
                         existing.url = Some(u.clone());
                     }
+                    if let Some(b) = blocks {
+                        existing.blocks = b.clone();
+                    }
                     existing.updated_seq = record.seq;
                     existing.history.push(hist_entry);
                 } else {
@@ -1008,6 +1533,7 @@ pub fn project_graph_ops(
                             url: url.clone(),
                             session_id: record.session_id.clone(),
                             tags: Vec::new(),
+                            blocks: blocks.clone().unwrap_or_default(),
                             created_seq: record.seq,
                             updated_seq: record.seq,
                             history: vec![hist_entry],
@@ -1149,6 +1675,18 @@ pub fn build_truncated_fork_context(
         }
         if let Some(ref fr) = node.file_ref {
             desc.push_str(&format!(" | ref: {fr}"));
+        }
+        if !node.blocks.is_empty() {
+            let types: Vec<&str> = node
+                .blocks
+                .iter()
+                .filter_map(|b| b.get("type").and_then(serde_json::Value::as_str))
+                .collect();
+            desc.push_str(&format!(
+                " | blocks: {} ({})",
+                node.blocks.len(),
+                types.join(", ")
+            ));
         }
         if node.status == GraphNodeStatus::Rejected {
             let reason = node.history.iter().rev().find_map(|h| h.reason.as_deref());

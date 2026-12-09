@@ -208,6 +208,10 @@
         "updatedSeq"
       ],
       "properties": {
+        "blocks": {
+          "type": "array",
+          "items": true
+        },
         "createdSeq": {
           "type": "integer",
           "format": "uint64",
@@ -290,6 +294,13 @@
             "string",
             "null"
           ]
+        },
+        "blocks": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": true
         },
         "branchId": {
           "type": "string"
@@ -394,6 +405,10 @@
             "title"
           ],
           "properties": {
+            "blocks": {
+              "type": "array",
+              "items": true
+            },
             "evidence": {
               "type": [
                 "string",
@@ -465,6 +480,13 @@
             "op"
           ],
           "properties": {
+            "blocks": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": true
+            },
             "evidence": {
               "type": [
                 "string",

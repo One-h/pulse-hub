@@ -38,6 +38,10 @@
         "title"
       ],
       "properties": {
+        "blocks": {
+          "type": "array",
+          "items": true
+        },
         "evidence": {
           "type": [
             "string",
@@ -109,6 +113,13 @@
         "op"
       ],
       "properties": {
+        "blocks": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": true
+        },
         "evidence": {
           "type": [
             "string",
