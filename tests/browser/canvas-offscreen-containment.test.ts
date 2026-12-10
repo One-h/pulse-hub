@@ -249,7 +249,7 @@ describe('L2/L3: Large Canvas CSS Containment, Viewport-Buffer Culling & HUD Blu
           await page.navigate(baseUrl, { waitAfterLoadMs: 800 });
 
           const ready = await page.waitFor<boolean>(
-            `document.querySelectorAll('.widget-frame').length >= 22 && document.querySelectorAll('.canvas-minimap-card').length >= 21`,
+            `document.querySelectorAll('.widget-frame').length >= 22 && document.querySelectorAll('.canvas-minimap-card').length >= 21 && document.querySelector('[data-widget-id="com.pulsehub.artifact.art-far-1"]')?.getAttribute('data-offscreen-culled') === 'true' && document.querySelector('[data-session-id="acp-far-stream"]')?.getAttribute('data-offscreen-culled') === 'true'`,
           );
           expect(ready).toBe(true);
 

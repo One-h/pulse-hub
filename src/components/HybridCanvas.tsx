@@ -771,8 +771,6 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
           hoveredCardId === id ||
           Boolean(highlightedWidgets?.[id]) ||
           highlightedLineageSessionIds.has(id) ||
-          spawningChildSessionIds.has(id) ||
-          arrivingWidgets.has(id) ||
           aiRunsByWidget?.[id]?.status === 'running',
       });
     }
@@ -797,8 +795,6 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
           locatedWidgetId === sid ||
           hoveredCardId === sid ||
           highlightedLineageSessionIds.has(sid) ||
-          spawningChildSessionIds.has(sid) ||
-          arrivingWidgets.has(sid) ||
           composerFocusRequest?.sessionId === sid ||
           status === 'waiting',
       });
@@ -812,7 +808,6 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
     acpStatusVersion,
     activeCanvasId,
     aiRunsByWidget,
-    arrivingWidgets,
     composerFocusRequest?.sessionId,
     gestures.dragPreview,
     gestures.resizingPreview,
@@ -821,7 +816,6 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
     highlightedWidgets,
     hoveredCardId,
     locatedWidgetId,
-    spawningChildSessionIds,
     stageAcpSessions,
     stageBundles,
     viewport,
