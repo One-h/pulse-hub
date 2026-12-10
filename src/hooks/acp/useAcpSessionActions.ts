@@ -6,6 +6,7 @@ import type {
   CanvasLayoutItem,
   CascadeArtifactsPolicy,
   DefaultAcpPermissionMode,
+  RenderedBox,
   WidgetBundleDto,
 } from '../../generated/protocol';
 import { getLinkedArtifactsForSession } from '../../canvas-runtime/artifactDeliverables';
@@ -130,6 +131,7 @@ export interface UseAcpSessionActionsParams {
   defaultPermissionModeRef: React.MutableRefObject<DefaultAcpPermissionMode>;
   defaultAutoDeliverArtifactsRef: React.MutableRefObject<boolean>;
   onEmitPulseEventsRef: React.MutableRefObject<((events: readonly BusEvent[]) => void) | undefined>;
+  getViewportWorldRectRef?: React.MutableRefObject<(() => RenderedBox | null) | undefined>;
   cancelledPreviewRef: React.MutableRefObject<Set<string>>;
   suppressAutoQueueRef: React.MutableRefObject<Set<string>>;
   manuallyRenamedIdsRef?: React.MutableRefObject<Set<string>>;
@@ -156,6 +158,7 @@ export function useAcpSessionActions({
   defaultPermissionModeRef,
   defaultAutoDeliverArtifactsRef,
   onEmitPulseEventsRef,
+  getViewportWorldRectRef,
   cancelledPreviewRef,
   suppressAutoQueueRef,
   manuallyRenamedIdsRef,
@@ -241,6 +244,10 @@ export function useAcpSessionActions({
         (a) => normalizeAcpEngineId(a.id) === normalizeAcpEngineId(effectiveEngine),
       );
       const parentSessionId = input.parentSessionId?.trim() || null;
+      const viewportWorldRect =
+        !parentSessionId && targetCanvasId === activeCanvasIdRef.current
+          ? (getViewportWorldRectRef?.current?.() ?? null)
+          : null;
       const slot = computeNextAcpCardLayout(
         bundlesRef.current,
         sessionsRef.current.filter((s) => s.visible && s.archivedAt == null),
@@ -248,6 +255,7 @@ export function useAcpSessionActions({
         DEFAULT_ACP_CARD_WIDTH,
         DEFAULT_ACP_CARD_HEIGHT,
         parentSessionId,
+        viewportWorldRect,
       );
 
       const systemPrompt = input.systemPrompt?.trim() || null;
@@ -350,6 +358,7 @@ export function useAcpSessionActions({
       defaultCwd,
       defaultPermissionModeRef,
       defaultAutoDeliverArtifactsRef,
+      getViewportWorldRectRef,
       manuallyRenamedIdsRef,
       onEmitPulseEventsRef,
       recordRecentCwd,

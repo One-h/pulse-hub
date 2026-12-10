@@ -529,6 +529,61 @@ export function mapClientPointToCardLocal(
   return { x, y };
 }
 
+export interface ViewportWorldRectOptions {
+  topInset?: number;
+  rightInset?: number;
+  bottomInset?: number;
+  leftInset?: number;
+}
+
+/**
+ * Compute the world-space rectangle currently visible inside the dock-free safe area
+ * of the canvas container for the given viewport transform.
+ */
+export function computeViewportWorldRect(
+  viewport: ViewportState,
+  containerSize: { width: number; height: number },
+  options: ViewportWorldRectOptions = {},
+): RenderedBox {
+  const width =
+    Number.isFinite(containerSize.width) && containerSize.width > 0 ? containerSize.width : 1280;
+  const height =
+    Number.isFinite(containerSize.height) && containerSize.height > 0 ? containerSize.height : 800;
+
+  const leftInset =
+    typeof options.leftInset === 'number' && Number.isFinite(options.leftInset)
+      ? Math.max(0, options.leftInset)
+      : 0;
+  const rightInset =
+    typeof options.rightInset === 'number' && Number.isFinite(options.rightInset)
+      ? Math.max(0, options.rightInset)
+      : 0;
+  const topInset =
+    typeof options.topInset === 'number' && Number.isFinite(options.topInset)
+      ? Math.max(0, options.topInset)
+      : DEFAULT_FIT_TOP_INSET_PX;
+  const bottomInset =
+    typeof options.bottomInset === 'number' && Number.isFinite(options.bottomInset)
+      ? Math.max(0, options.bottomInset)
+      : DEFAULT_FIT_BOTTOM_INSET_PX;
+
+  const safeLeft = leftInset;
+  const safeTop = topInset;
+  const safeRight = Math.max(safeLeft + 1, width - rightInset);
+  const safeBottom = Math.max(safeTop + 1, height - bottomInset);
+
+  const scale = Number.isFinite(viewport.scale) && viewport.scale > 0 ? viewport.scale : 1;
+  const offsetX = Number.isFinite(viewport.offsetX) ? viewport.offsetX : 0;
+  const offsetY = Number.isFinite(viewport.offsetY) ? viewport.offsetY : 0;
+
+  return {
+    x: (safeLeft - offsetX) / scale,
+    y: (safeTop - offsetY) / scale,
+    width: (safeRight - safeLeft) / scale,
+    height: (safeBottom - safeTop) / scale,
+  };
+}
+
 export function toCssTransform(state: ViewportState): string {
   return `translate3d(${state.offsetX}px, ${state.offsetY}px, 0) scale(${state.scale})`;
 }

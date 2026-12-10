@@ -46,6 +46,7 @@ import { PinToggleButton } from './PinToggleButton';
 import '../styles/acp-session-card.css';
 import '../styles/acp-lineage.css';
 import '../styles/pinned-cards.css';
+import '../styles/artifact-locate-highlight.css';
 
 export interface AcpSessionCardProps {
   session: AcpSessionCardRecord;
@@ -54,6 +55,8 @@ export interface AcpSessionCardProps {
   activeCanvasName?: string;
   windowHidden?: boolean;
   isSelected: boolean;
+  isLocateHighlighted?: boolean;
+  focusInputNonce?: number;
   isLineageHighlighted?: boolean;
   isLineageDimmed?: boolean;
   isLineageSpawning?: boolean;
@@ -136,6 +139,8 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = React.memo(function
   activeCanvasName,
   windowHidden = false,
   isSelected,
+  isLocateHighlighted = false,
+  focusInputNonce = 0,
   isLineageHighlighted = false,
   isLineageDimmed = false,
   isLineageSpawning = false,
@@ -289,6 +294,7 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = React.memo(function
         isDragged ? 'dragging' : '',
         isResizing ? 'widget-frame-resizing' : '',
         isSelected ? 'widget-frame-selected' : '',
+        isLocateHighlighted ? 'widget-frame-locate-highlight' : '',
         isLineageHighlighted ? 'acp-lineage-highlighted' : '',
         isLineageDimmed ? 'acp-lineage-dimmed' : '',
         isLineageSpawning ? 'acp-lineage-spawning' : '',
@@ -299,6 +305,7 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = React.memo(function
         .join(' ')}
       data-session-id={session.sessionId}
       data-selected={isSelected ? 'true' : undefined}
+      data-locate-highlighted={isLocateHighlighted ? 'true' : undefined}
       data-parent-session-id={session.parentSessionId?.trim() || undefined}
       data-lineage-highlighted={isLineageHighlighted ? 'true' : undefined}
       data-lineage-dimmed={isLineageDimmed ? 'true' : undefined}
@@ -564,6 +571,7 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = React.memo(function
           hideEmptySpawnSource={Boolean(parentBadge)}
           runtime={runtime}
           mode="card"
+          focusInputNonce={focusInputNonce}
           onSendPrompt={onSendPrompt}
           onCancelTurn={onCancelTurn}
           onRespondPermission={onRespondPermission}

@@ -12,8 +12,9 @@ import type {
   AcpSessionCardRecord,
   CanvasLayoutItem,
   WidgetBundleDto,
+  WidgetPackage,
 } from '../generated/protocol';
-import type { RunQueuedPromptOptions } from '../hooks/useAcpSessions';
+import type { CreateAcpSessionCardInput, RunQueuedPromptOptions } from '../hooks/useAcpSessions';
 import { useAppWorkspace } from '../state/AppWorkspaceContext';
 import { BottomDock } from './BottomDock';
 import { CanvasMinimap } from './CanvasMinimap';
@@ -35,6 +36,7 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
     sessionCascade,
     minimap,
     locateWidget,
+    revealWidget,
     timelineArtifactLocate,
     overlays,
     activeCanvasDisplayName,
@@ -43,6 +45,7 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
   const onFocusParentAcpSession = acpFocus.handleFocusParentAcpSession;
   const onFocusAcpFamily = acpFocus.handleFocusAcpFamily;
   const focusSelectRequest = acpFocus.focusSelectRequest;
+  const composerFocusRequest = acpFocus.composerFocusRequest;
   const onOpenArtifactFocus = overlays.setFocusArtifactWidgetId;
   const onRequestGraphFork = graphFork.openForkModal;
   const { cancelAiAction, copyAiResult, adoptAiResult } = cardAi;
@@ -237,6 +240,59 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
     [runQueuedPrompt],
   );
 
+  const handleCreateUserAcpSessionCard = useCallback(
+    async (input: CreateAcpSessionCardInput) => {
+      const created = await acpSessions.createSessionCard(input);
+      if (created) {
+        await acpFocus.handleLocateAcpSession(created, {
+          onlyPanIfOutsideViewport: true,
+          highlight: true,
+          focusComposer: true,
+        });
+      }
+      return created;
+    },
+    [acpFocus, acpSessions],
+  );
+
+  const handleRestoreUserAcpSession = useCallback(
+    async (sid: string) => {
+      const restored = await acpSessions.restoreSessionCard(
+        sid,
+        canvas.canvases.map((c) => c.id),
+      );
+      if (restored) {
+        await acpFocus.handleLocateAcpSession(restored, {
+          onlyPanIfOutsideViewport: true,
+          highlight: true,
+        });
+      }
+      return restored;
+    },
+    [acpFocus, acpSessions, canvas.canvases],
+  );
+
+  const handleAddUserWidgetToCanvas = useCallback(
+    (id: string) => {
+      void canvas.handleAddWidgetToCanvas(id).then((layout) => {
+        if (layout) {
+          revealWidget(id, layout);
+        }
+      });
+    },
+    [canvas, revealWidget],
+  );
+
+  const handleInstallUserBuiltinWidget = useCallback(
+    async (pkg: WidgetPackage) => {
+      const layout = await canvas.handleInstallBuiltinWidget(pkg);
+      if (layout) {
+        revealWidget(pkg.manifest.id, layout);
+      }
+    },
+    [canvas, revealWidget],
+  );
+
   const handleFocusOffscreenCard = useCallback(
     (card: ProjectedMinimapCard) => {
       if (card.kind === 'acp') {
@@ -362,6 +418,7 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
         onFocusParentAcpSession={handleFocusParentAcp}
         onFocusAcpFamily={onFocusAcpFamily}
         focusSelectRequest={focusSelectRequest}
+        composerFocusRequest={composerFocusRequest}
         onDeleteAcpSession={handleArchiveAcpSession}
         onSendAcpPrompt={handleSendAcpPrompt}
         onCancelAcpTurn={handleCancelAcpTurn}
@@ -425,9 +482,9 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
         onCreateCanvas={(name) => void canvas.handleCreateCanvas(name)}
         onRenameCanvas={(id, name) => void canvas.handleRenameCanvas(id, name)}
         onDeleteCanvas={(id) => void canvas.handleDeleteCanvas(id)}
-        onAddWidgetToCanvas={(id) => void canvas.handleAddWidgetToCanvas(id)}
+        onAddWidgetToCanvas={handleAddUserWidgetToCanvas}
         onRemoveWidgetFromCanvas={(id) => void canvas.handleRemoveFromCanvas(id)}
-        onInstallBuiltinWidget={canvas.handleInstallBuiltinWidget}
+        onInstallBuiltinWidget={handleInstallUserBuiltinWidget}
         onInstallAllBuiltinWidgets={canvas.handleInstallAllBuiltinWidgets}
         agents={agent.agents}
         acpSessions={acpSessions.sessions}
@@ -443,19 +500,10 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
         linkedArtifactCountBySessionId={sessionCascade.linkedArtifactCountBySessionId}
         archivedArtifacts={canvas.archivedArtifacts}
         creatingAcpSession={acpSessions.creatingSession}
-        onCreateAcpSessionCard={acpSessions.createSessionCard}
+        onCreateAcpSessionCard={handleCreateUserAcpSessionCard}
         onPickAcpDirectory={acpSessions.pickDirectory}
         onRemoveRecentAcpCwd={(dir) => void acpSessions.removeRecentCwd(dir)}
-        onRestoreAcpSession={async (sid) => {
-          const restored = await acpSessions.restoreSessionCard(
-            sid,
-            canvas.canvases.map((c) => c.id),
-          );
-          if (restored && restored.canvasId !== desktop.activeCanvasId) {
-            await canvas.handleSwitchCanvas(restored.canvasId);
-          }
-          return restored;
-        }}
+        onRestoreAcpSession={handleRestoreUserAcpSession}
         onDeleteArchivedAcpSession={(sid) => void requestDeleteSession(sid)}
         onPreviewArchivedArtifact={onOpenArtifactFocus}
         onRestoreArchivedArtifact={(wid) => canvas.handleRestoreArtifact(wid)}

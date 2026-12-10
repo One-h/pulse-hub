@@ -15,6 +15,7 @@ import {
   computeRenderedBox,
 } from '../cardGeometry';
 import { snapToGrid } from '../Viewport';
+import { findViewportFirstSlot, isValidViewportWorldRect } from '../viewportPlacement';
 import { DEFAULT_ACP_CARD_HEIGHT, DEFAULT_ACP_CARD_WIDTH } from './types';
 
 function snapAfter(target: number, minExclusiveOrEqual: number): number {
@@ -210,8 +211,12 @@ function findNonOverlappingChildCardSlot(
 /**
  * Compute a non-overlapping placement for a new ACP session card on `canvasId`,
  * taking both Widget cards and existing ACP session cards into account.
- * When `parentSessionId` resolves to an active visible parent card on the same canvas,
- * prefers placing the child card directly to the right (or nearest surrounding ring) of the parent.
+ * - When `parentSessionId` resolves to an active visible parent card on the same canvas,
+ *   prefers placing the child card directly to the right (or nearest surrounding ring) of the parent.
+ * - Otherwise, when `viewportWorldRect` is provided, prefers a collision-free slot inside the
+ *   current visible viewport safe area, falling back to the nearest ring immediately outside
+ *   the viewport edges (right/bottom/left/top).
+ * - When `viewportWorldRect` is omitted, preserves the legacy origin-anchored grid fallback.
  */
 export function computeNextAcpCardLayout(
   bundles: readonly WidgetBundleDto[],
@@ -220,6 +225,7 @@ export function computeNextAcpCardLayout(
   w = DEFAULT_ACP_CARD_WIDTH,
   h = DEFAULT_ACP_CARD_HEIGHT,
   parentSessionId?: string | null,
+  viewportWorldRect?: RenderedBox | null,
 ): { x: number; y: number; w: number; h: number; zIndex: number } {
   const occupied: Array<RenderedBox & { zIndex: number }> = [];
 
@@ -277,10 +283,16 @@ export function computeNextAcpCardLayout(
   }
 
   const gap = CANVAS_RECOMMENDED_GAP;
-  const candidateCols = [CANVAS_SAFE_ORIGIN_X, 460, 860];
   const candBox = computeAcpCardRenderedBox({ x: 0, y: 0, w, h });
   const candidateW = candBox.width;
   const candidateH = candBox.height;
+
+  if (isValidViewportWorldRect(viewportWorldRect)) {
+    const vpSlot = findViewportFirstSlot(occupied, candidateW, candidateH, viewportWorldRect, gap);
+    return { x: vpSlot.x, y: vpSlot.y, w, h, zIndex: maxZ + 1 };
+  }
+
+  const candidateCols = [CANVAS_SAFE_ORIGIN_X, 460, 860];
 
   const candidateYs = [CANVAS_SAFE_ORIGIN_Y];
   for (const box of occupied) {

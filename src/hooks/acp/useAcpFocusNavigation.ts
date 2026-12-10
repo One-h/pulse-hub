@@ -7,9 +7,24 @@ import {
   type ParentCardResolution,
 } from '../../canvas-runtime/acpLineage';
 import { computeAcpCardRenderedBox } from '../../canvas-runtime/cardGeometry';
+import type { ViewportState } from '../../canvas-runtime/Viewport';
+import { isBoxFullyInViewport } from '../../canvas-runtime/viewportVisibilityGuard';
 import type { AcpSessionCardRecord, CanvasInfo, RenderedBox } from '../../generated/protocol';
 import type { ResolvedLocale } from '../../i18n';
+import { measureViewportSafeMetrics } from '../canvas/useCanvasViewport';
 import type { FocusSelectRequest } from '../useCanvasGestures';
+
+export interface AcpComposerFocusRequest {
+  sessionId: string;
+  seq: number;
+}
+
+export interface LocateAcpSessionOptions {
+  openFocus?: boolean;
+  onlyPanIfOutsideViewport?: boolean;
+  highlight?: boolean;
+  focusComposer?: boolean;
+}
 
 export interface UseAcpFocusNavigationParams {
   sessions: readonly AcpSessionCardRecord[];
@@ -19,9 +34,11 @@ export interface UseAcpFocusNavigationParams {
   canvases: readonly CanvasInfo[];
   activeCanvasId: string;
   resolvedLocale: ResolvedLocale;
+  viewportRef: React.MutableRefObject<ViewportState>;
   onSwitchCanvas: (canvasId: string) => Promise<void>;
   onCenterOnBox: (box: RenderedBox, container?: undefined, canvasId?: string) => void;
   onFitBoxesToView: (boxes: readonly RenderedBox[], container?: undefined, canvasId?: string) => void;
+  onHighlightCard?: (cardId: string) => void;
 }
 
 export function useAcpFocusNavigation({
@@ -32,12 +49,41 @@ export function useAcpFocusNavigation({
   canvases,
   activeCanvasId,
   resolvedLocale,
+  viewportRef,
   onSwitchCanvas,
   onCenterOnBox,
   onFitBoxesToView,
+  onHighlightCard,
 }: UseAcpFocusNavigationParams) {
   const focusSelectSeqRef = useRef(0);
+  const composerFocusSeqRef = useRef(0);
+  const composerFocusTimerRef = useRef<number | null>(null);
   const [focusSelectRequest, setFocusSelectRequest] = useState<FocusSelectRequest | null>(null);
+  const [composerFocusRequest, setComposerFocusRequest] =
+    useState<AcpComposerFocusRequest | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (composerFocusTimerRef.current !== null && typeof window !== 'undefined') {
+        window.clearTimeout(composerFocusTimerRef.current);
+        composerFocusTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  const triggerComposerFocus = useCallback((sessionId: string) => {
+    composerFocusSeqRef.current += 1;
+    const seq = composerFocusSeqRef.current;
+    setComposerFocusRequest({ sessionId, seq });
+    if (typeof window === 'undefined') return;
+    if (composerFocusTimerRef.current !== null) {
+      window.clearTimeout(composerFocusTimerRef.current);
+    }
+    composerFocusTimerRef.current = window.setTimeout(() => {
+      composerFocusTimerRef.current = null;
+      setComposerFocusRequest((cur) => (cur?.seq === seq ? null : cur));
+    }, 650);
+  }, []);
 
   const focusAcpSession = useMemo(
     () =>
@@ -68,7 +114,7 @@ export function useAcpFocusNavigation({
   }, [focusAcpSession, sessions]);
 
   const handleLocateAcpSession = useCallback(
-    async (target: AcpSessionCardRecord, options?: { openFocus?: boolean }) => {
+    async (target: AcpSessionCardRecord, options?: LocateAcpSessionOptions) => {
       if (focusSessionId && !options?.openFocus) {
         setFocusSessionId(null);
       }
@@ -76,14 +122,41 @@ export function useAcpFocusNavigation({
       if (targetCanvasId !== activeCanvasId) {
         await onSwitchCanvas(targetCanvasId);
       }
-      onCenterOnBox(computeAcpCardRenderedBox(target), undefined, targetCanvasId);
+      const box = computeAcpCardRenderedBox(target);
+      let shouldCenter = !target.pinned;
+      if (shouldCenter && options?.onlyPanIfOutsideViewport) {
+        const { width, height, topInset, bottomInset } = measureViewportSafeMetrics();
+        shouldCenter = !isBoxFullyInViewport(
+          box,
+          viewportRef.current,
+          { width, height },
+          { topInset, bottomInset },
+        );
+      }
+      if (shouldCenter) {
+        onCenterOnBox(box, undefined, targetCanvasId);
+      }
+      if (options?.highlight !== false) {
+        onHighlightCard?.(target.sessionId);
+      }
       focusSelectSeqRef.current += 1;
       setFocusSelectRequest({ cardId: target.sessionId, seq: focusSelectSeqRef.current });
       if (options?.openFocus) {
         setFocusSessionId(target.sessionId);
+      } else if (options?.focusComposer) {
+        triggerComposerFocus(target.sessionId);
       }
     },
-    [activeCanvasId, focusSessionId, onCenterOnBox, onSwitchCanvas, setFocusSessionId],
+    [
+      activeCanvasId,
+      focusSessionId,
+      onCenterOnBox,
+      onHighlightCard,
+      onSwitchCanvas,
+      setFocusSessionId,
+      triggerComposerFocus,
+      viewportRef,
+    ],
   );
 
   const handleFocusParentAcpSession = useCallback(
@@ -123,6 +196,7 @@ export function useAcpFocusNavigation({
 
   return {
     focusSelectRequest,
+    composerFocusRequest,
     focusAcpSession,
     focusAcpParentInfo,
     focusAcpChildCount,

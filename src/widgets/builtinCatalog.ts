@@ -1,6 +1,8 @@
 import {
+  ACP_DRAWER_SESSION_ID,
   CANVAS_SAFE_ORIGIN_X,
   CANVAS_SAFE_ORIGIN_Y,
+  computeAcpCardRenderedBox,
   computeRenderedBox,
   totalChromeHeight,
   WIDGET_ACTION_BAR_HEIGHT,
@@ -9,8 +11,11 @@ import {
 } from '../canvas-runtime/cardGeometry';
 import { computeNextPinnedViewportSlot, type ViewportDimensions } from '../canvas-runtime/pinnedLayout';
 import { snapToGrid } from '../canvas-runtime/Viewport';
+import { findViewportFirstSlot, isValidViewportWorldRect } from '../canvas-runtime/viewportPlacement';
 import type {
+  AcpSessionCardRecord,
   CanvasLayoutItem,
+  RenderedBox,
   WidgetBundleDto,
   WidgetManifest,
   WidgetPackage,
@@ -240,6 +245,8 @@ export function computeNextWidgetLayout(
   hasActions = false,
   defaultPinned = false,
   viewportSize?: ViewportDimensions,
+  viewportWorldRect?: RenderedBox | null,
+  acpSessions?: readonly AcpSessionCardRecord[],
 ): CanvasLayoutItem {
   const candidateChromeH = totalChromeHeight({
     headerHeight: WIDGET_HEADER_HEIGHT,
@@ -291,10 +298,54 @@ export function computeNextWidgetLayout(
     })
     .filter((box): box is NonNullable<typeof box> => box !== null);
 
-  const maxZ = occupied.reduce((acc, box) => Math.max(acc, box.zIndex), 0);
-  const candidateCols = [CANVAS_SAFE_ORIGIN_X, 540, 1020];
+  let maxZ = occupied.reduce((acc, box) => Math.max(acc, box.zIndex), 0);
   const candidateW = defaultSize.w + WIDGET_FRAME_BORDER_PX;
   const candidateH = defaultSize.h + candidateChromeH;
+
+  if (isValidViewportWorldRect(viewportWorldRect)) {
+    const occupiedBoxes: RenderedBox[] = occupied.map((box) => ({
+      x: box.x,
+      y: box.y,
+      width: box.w,
+      height: box.h,
+    }));
+    if (acpSessions) {
+      for (const card of acpSessions) {
+        if (
+          !card.visible ||
+          card.archived ||
+          card.archivedAt != null ||
+          card.pinned ||
+          card.sessionId === ACP_DRAWER_SESSION_ID ||
+          card.canvasId !== canvasId
+        ) {
+          continue;
+        }
+        occupiedBoxes.push(computeAcpCardRenderedBox(card));
+        maxZ = Math.max(maxZ, card.zIndex);
+      }
+    }
+    const vpSlot = findViewportFirstSlot(
+      occupiedBoxes,
+      candidateW,
+      candidateH,
+      viewportWorldRect,
+      SLOT_GAP_PX,
+    );
+    return {
+      canvasId,
+      widgetId,
+      x: vpSlot.x,
+      y: vpSlot.y,
+      w: defaultSize.w,
+      h: defaultSize.h,
+      visible: true,
+      zIndex: maxZ + 1,
+      pinned: false,
+    };
+  }
+
+  const candidateCols = [CANVAS_SAFE_ORIGIN_X, 540, 1020];
 
   for (let row = 0; row < 40; row++) {
     const y = snapToGrid(CANVAS_SAFE_ORIGIN_Y + row * 160);

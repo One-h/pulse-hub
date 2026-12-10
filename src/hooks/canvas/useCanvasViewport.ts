@@ -7,6 +7,7 @@ import {
   areViewportsEqual,
   computeCenterOnBoxViewport,
   computeFitToViewViewport,
+  computeViewportWorldRect,
   DEFAULT_FIT_BOTTOM_INSET_PX,
   DEFAULT_FIT_TOP_INSET_PX,
   DEFAULT_VIEWPORT,
@@ -388,6 +389,18 @@ export function useCanvasViewport({
     [applyAnimatedViewport, desktopSettingsRef],
   );
 
+  const getViewportWorldRect = useCallback(
+    (container?: ViewportContainerMetricsInput): RenderedBox => {
+      const { width, height, topInset, bottomInset } = measureViewportSafeMetrics(container);
+      return computeViewportWorldRect(
+        viewportRef.current,
+        { width, height },
+        { topInset, bottomInset },
+      );
+    },
+    [],
+  );
+
   return {
     viewport,
     viewportRef,
@@ -405,5 +418,6 @@ export function useCanvasViewport({
     handleCenterOnBox,
     handleFitBoxesToView,
     handleEdgeAdaptViewportSync,
+    getViewportWorldRect,
   };
 }
