@@ -84,8 +84,7 @@ body,
 }
 
 /* Global interaction lock during drag / pan / marquee (>3px threshold) */
-body.ph-canvas-interacting,
-body.ph-canvas-interacting * {
+body.ph-canvas-interacting {
   user-select: none !important;
   -webkit-user-select: none !important;
 }

@@ -8,24 +8,11 @@
 }
 
 .hybrid-canvas-root.is-marquee .pinned-cards-layer,
-.hybrid-canvas-root.is-marquee .pinned-cards-layer * {
-  cursor: crosshair !important;
-  user-select: none !important;
-  -webkit-user-select: none !important;
-}
-
 .hybrid-canvas-root.is-panning .pinned-cards-layer,
-.hybrid-canvas-root.is-panning .pinned-cards-layer * {
-  cursor: grabbing !important;
-  user-select: none !important;
-  -webkit-user-select: none !important;
-}
-
-.hybrid-canvas-root.is-space-pan .pinned-cards-layer,
-.hybrid-canvas-root.is-space-pan .pinned-cards-layer * {
-  cursor: inherit !important;
-  user-select: none !important;
-  -webkit-user-select: none !important;
+.hybrid-canvas-root.is-space-pan .pinned-cards-layer {
+  cursor: inherit;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .widget-frame.widget-frame-pinned {

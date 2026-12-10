@@ -7,11 +7,14 @@ import {
   WidgetRuntimeStoreContext,
   type WidgetRuntimeStore,
 } from './widgetRuntimeStore';
+import { ViewportStoreContext } from './ViewportContext';
+import { createViewportStore, type ViewportStore } from './viewportStore';
 
 export interface AppRuntimeStores {
   widgetRuntimeStore: WidgetRuntimeStore;
   acpRuntimeStore: AcpRuntimeStore;
   pulseFeedStore: PulseFeedStore;
+  viewportStore: ViewportStore;
   coordinator: AppCoordinator;
 }
 
@@ -22,6 +25,7 @@ export function createAppRuntimeStores(
     widgetRuntimeStore: overrides?.widgetRuntimeStore ?? createWidgetRuntimeStore(),
     acpRuntimeStore: overrides?.acpRuntimeStore ?? createAcpRuntimeStore(),
     pulseFeedStore: overrides?.pulseFeedStore ?? createPulseFeedStore(),
+    viewportStore: overrides?.viewportStore ?? createViewportStore(),
     coordinator: overrides?.coordinator ?? createAppCoordinator(),
   };
 }
@@ -68,7 +72,9 @@ export const AppRuntimeProvider: React.FC<AppRuntimeProviderProps> = ({
         <WidgetRuntimeStoreContext.Provider value={localStores.widgetRuntimeStore}>
           <AcpRuntimeStoreContext.Provider value={localStores.acpRuntimeStore}>
             <PulseFeedStoreContext.Provider value={localStores.pulseFeedStore}>
-              {children}
+              <ViewportStoreContext.Provider value={localStores.viewportStore}>
+                {children}
+              </ViewportStoreContext.Provider>
             </PulseFeedStoreContext.Provider>
           </AcpRuntimeStoreContext.Provider>
         </WidgetRuntimeStoreContext.Provider>

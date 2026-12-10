@@ -7,6 +7,7 @@ import {
   type TimelineArtifactRef,
 } from '../canvas-runtime/acpTimelineArtifactLink';
 import {
+  ARTIFACT_SOURCE_BAR_HEIGHT,
   buildSessionArtifactsVisibilityPatch,
   deriveSessionArtifactsCollapseMap,
   isArchivedArtifact,
@@ -18,6 +19,7 @@ import {
   type AcpSessionRuntimeState,
 } from '../canvas-runtime/acpSessionTimeline';
 import {
+  ACP_CARD_MIN_CONTENT_HEIGHT,
   getVisibleBarActions,
   WIDGET_ACTION_BAR_HEIGHT,
   WIDGET_FRAME_BORDER_PX,
@@ -36,6 +38,10 @@ import {
   type SemanticZoomLod,
 } from '../canvas-runtime/semanticZoom';
 import { toCssTransform, type ResizeCorner, type ViewportState } from '../canvas-runtime/Viewport';
+import {
+  collectOffscreenCulledIds,
+  type ViewportCullingTarget,
+} from '../canvas-runtime/viewportCulling';
 import { CANVAS_ZOOM_PASS_THROUGH_SCALE } from '../canvas-runtime/wheelGestureLock';
 import type { MonitorFeedbackPillState } from '../canvas-runtime/monitorFeedback';
 import type {
@@ -58,6 +64,12 @@ import { useCanvasGestures, type FocusSelectRequest } from '../hooks/useCanvasGe
 import type { ActionAdoptSignal, CardAiRunState } from '../hooks/useCardAiActions';
 import { useEdgeAdaptedCanvas } from '../hooks/useEdgeAdaptedCanvas';
 import { useI18n } from '../i18n';
+import { useAcpRuntimeStore, useAcpStatusVersion } from '../state/acpRuntimeStore';
+import {
+  useCommittedViewport,
+  useOptionalViewportStore,
+  useViewportAnimating,
+} from '../state/ViewportContext';
 import type { TargetWidgetContext } from '../theme/agentConfig';
 import type { DesignTokens } from '../theme/tokens';
 import { AcpSessionCard } from './AcpSessionCard';
@@ -71,6 +83,7 @@ import { WidgetCardFrame, type WidgetAlertHighlight } from './WidgetCardFrame';
 import '../styles/acp-lineage.css';
 import '../styles/pinned-cards.css';
 import '../styles/viewport-fit.css';
+import '../styles/canvas-offscreen-perf.css';
 
 export { isCanvasPanTarget } from '../hooks/useCanvasGestures';
 export type { PulseFeedItem, PulseSignal } from './PulseOverlayCanvas';
@@ -115,7 +128,7 @@ interface HybridCanvasProps {
   configs?: Record<string, Record<string, unknown>>;
   secretKeySet?: Set<string>;
   tokens: DesignTokens;
-  viewport: ViewportState;
+  viewport?: ViewportState;
   viewportAnimating?: boolean;
   marqueeMode?: boolean;
   spaceHeld: boolean;
@@ -135,6 +148,8 @@ interface HybridCanvasProps {
   onAdoptAiResult?: (widgetId: string) => void;
   onDismissAiResult?: (widgetId: string) => void;
   onViewportChange: React.Dispatch<React.SetStateAction<ViewportState>>;
+  onFastPathViewport?: (nextOrUpdater: React.SetStateAction<ViewportState>) => ViewportState;
+  onCommitFastPathViewport?: (nextOverride?: ViewportState) => void;
   onDiveInBox?: (box: RenderedBox) => void;
   onEdgeAdaptViewportSync?: (isEdgeAdapted: boolean) => void;
   onChangeMarqueeMode: (enabled: boolean) => void;
@@ -228,8 +243,8 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
   configs = EMPTY_CONFIGS,
   secretKeySet = EMPTY_SECRET_KEYS,
   tokens,
-  viewport,
-  viewportAnimating = false,
+  viewport: viewportProp,
+  viewportAnimating: viewportAnimatingProp,
   marqueeMode = false,
   spaceHeld,
   windowHidden,
@@ -248,6 +263,8 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
   onAdoptAiResult,
   onDismissAiResult,
   onViewportChange,
+  onFastPathViewport,
+  onCommitFastPathViewport,
   onDiveInBox,
   onEdgeAdaptViewportSync,
   onChangeMarqueeMode,
@@ -304,6 +321,9 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
   onLocateTimelineArtifact,
   onRequestUnhide,
 }) {
+  const viewportStore = useOptionalViewportStore();
+  const viewport = useCommittedViewport(viewportProp);
+  const viewportAnimating = useViewportAnimating(viewportAnimatingProp);
   const [viewportSize, setViewportSize] = useState<{ width: number; height: number }>(() =>
     typeof window !== 'undefined'
       ? { width: window.innerWidth, height: window.innerHeight }
@@ -324,11 +344,45 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
   const stageRef = useRef<HTMLDivElement | null>(null);
   const cardFrameRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const pulseOverlayRef = useRef<PulseOverlayCanvasHandle | null>(null);
+  const stageInteractingRef = useRef<boolean>(false);
+  const stageInteractingTimerRef = useRef<number | null>(null);
 
   const onViewportChangeRef = useRef(onViewportChange);
   onViewportChangeRef.current = onViewportChange;
   const onEdgeAdaptViewportSyncRef = useRef(onEdgeAdaptViewportSync);
   onEdgeAdaptViewportSyncRef.current = onEdgeAdaptViewportSync;
+
+  const handleFastPathStageActivity = useCallback((active: boolean) => {
+    const stageEl = stageRef.current;
+    if (stageInteractingTimerRef.current !== null && typeof window !== 'undefined') {
+      window.clearTimeout(stageInteractingTimerRef.current);
+      stageInteractingTimerRef.current = null;
+    }
+    if (active) {
+      stageInteractingRef.current = true;
+      stageEl?.classList.add('is-stage-interacting');
+      return;
+    }
+    if (typeof window === 'undefined') {
+      stageInteractingRef.current = false;
+      stageEl?.classList.remove('is-stage-interacting');
+      return;
+    }
+    stageInteractingTimerRef.current = window.setTimeout(() => {
+      stageInteractingTimerRef.current = null;
+      stageInteractingRef.current = false;
+      stageRef.current?.classList.remove('is-stage-interacting');
+    }, 200);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (stageInteractingTimerRef.current !== null && typeof window !== 'undefined') {
+        window.clearTimeout(stageInteractingTimerRef.current);
+        stageInteractingTimerRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const onResize = () => {
@@ -471,6 +525,46 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
   );
 
   const effectiveMode = deriveEffectiveInteractionMode(marqueeMode, spaceHeld);
+  const acpRuntimeStore = useAcpRuntimeStore();
+  const acpStatusVersion = useAcpStatusVersion(!acpRuntimeById);
+
+  const committedViewportRef = useRef(viewport);
+  committedViewportRef.current = viewport;
+  const liveViewportRef = useRef(
+    viewportProp === undefined && viewportStore ? viewportStore.getLiveViewport() : viewport,
+  );
+  if (viewportProp !== undefined) {
+    liveViewportRef.current = viewport;
+  }
+
+  const effectiveStageScale = isEdgeAdapted ? 1 : viewport.scale;
+  const prevStageLodRef = useRef<SemanticZoomLod>(resolveSemanticZoomLod(effectiveStageScale));
+  const stageZoomLod: SemanticZoomLod = isEdgeAdapted
+    ? 'detail'
+    : resolveSemanticZoomLod(effectiveStageScale, prevStageLodRef.current);
+  prevStageLodRef.current = stageZoomLod;
+  const committedLodRef = useRef<SemanticZoomLod>(stageZoomLod);
+  committedLodRef.current = stageZoomLod;
+
+  const isEdgeAdaptedLiveRef = useRef(isEdgeAdapted);
+  isEdgeAdaptedLiveRef.current = isEdgeAdapted;
+
+  useEffect(() => {
+    if (viewportProp !== undefined || !viewportStore) {
+      return;
+    }
+    const syncStageFromViewport = (live: ViewportState) => {
+      liveViewportRef.current = live;
+      const stageEl = stageRef.current;
+      if (stageEl) {
+        stageEl.style.transform = toCssTransform(live);
+        stageEl.style.setProperty('--ph-stage-scale', String(isEdgeAdaptedLiveRef.current ? 1 : live.scale));
+      }
+      pulseOverlayRef.current?.syncViewport(live);
+    };
+    syncStageFromViewport(viewportStore.getLiveViewport());
+    return viewportStore.subscribeLive(syncStageFromViewport);
+  }, [viewportProp, viewportStore]);
 
   const gestures = useCanvasGestures({
     rootRef,
@@ -482,6 +576,9 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
     extraCardLayouts: visibleAcpLayoutItems,
     visibleIdSet,
     viewport,
+    liveViewportRef,
+    committedViewportRef,
+    committedLodRef,
     viewportSize,
     rightReservedWidth: isEdgeAdapted ? edgeRightReservedWidth : 0,
     pinnedSafeInsets: safePinnedInsets,
@@ -490,6 +587,9 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
     windowHidden,
     focusSelectRequest,
     onViewportChange,
+    onFastPathViewport,
+    onCommitFastPathViewport,
+    onFastPathStageActivity: handleFastPathStageActivity,
     onChangeMarqueeMode,
     onSpaceHeldChange,
     onSelectionCountChange,
@@ -705,6 +805,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
     [viewportSize, safePinnedInsets],
   );
 
+  const isPanningNow = gestures.isPanningRef.current;
   const rootClassNames = [
     'hybrid-canvas-root',
     effectiveMode === 'space-pan'
@@ -712,23 +813,123 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
       : effectiveMode === 'marquee'
         ? 'mode-marquee'
         : 'mode-default',
-    gestures.isPanning ? 'is-panning' : '',
+    isPanningNow ? 'is-panning' : '',
     gestures.isMarquee ? 'is-marquee' : '',
-    gestures.isInteracting ? 'canvas-interacting' : '',
+    isPanningNow || gestures.isInteracting ? 'canvas-interacting' : '',
   ]
     .filter(Boolean)
     .join(' ');
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.body.classList.toggle('ph-canvas-space-pan', effectiveMode === 'space-pan');
+  }, [effectiveMode]);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    return () => {
+      document.body.classList.remove('ph-canvas-panning', 'ph-canvas-space-pan');
+    };
+  }, []);
+
+  const culledCardIds = useMemo(() => {
+    void acpStatusVersion;
+    const runtimeSnapshot = acpRuntimeById ?? acpRuntimeStore?.getSnapshot();
+    const targets: ViewportCullingTarget[] = [];
+    for (const bundle of stageBundles) {
+      const id = bundle.package.manifest.id;
+      const hasActions = getVisibleBarActions(bundle.package.manifest).length > 0;
+      const hasArtifact = Boolean(bundle.package.manifest.artifact);
+      targets.push({
+        id,
+        canvasId: bundle.layout.canvasId,
+        x: bundle.layout.x,
+        y: bundle.layout.y,
+        width: bundle.layout.w + WIDGET_FRAME_BORDER_PX,
+        height:
+          bundle.layout.h +
+          WIDGET_HEADER_HEIGHT +
+          (hasArtifact ? ARTIFACT_SOURCE_BAR_HEIGHT : 0) +
+          (hasActions ? WIDGET_ACTION_BAR_HEIGHT : 0) +
+          WIDGET_FRAME_BORDER_PX,
+        pinned: Boolean(bundle.layout.pinned),
+        isDragging: Boolean(gestures.dragPreview?.ids.has(id)),
+        isResizing: gestures.resizingPreview?.id === id,
+        isSelected: gestures.selectedIds.has(id),
+        isActive:
+          locatedWidgetId === id ||
+          hoveredCardId === id ||
+          Boolean(highlightedWidgets?.[id]) ||
+          highlightedLineageSessionIds.has(id) ||
+          aiRunsByWidget?.[id]?.status === 'running',
+      });
+    }
+    for (const session of stageAcpSessions) {
+      const sid = session.sessionId;
+      const status = runtimeSnapshot?.[sid]?.status ?? session.status;
+      targets.push({
+        id: sid,
+        canvasId: session.canvasId,
+        x: session.x,
+        y: session.y,
+        width: session.w + WIDGET_FRAME_BORDER_PX,
+        height:
+          Math.max(ACP_CARD_MIN_CONTENT_HEIGHT, session.h) +
+          WIDGET_HEADER_HEIGHT +
+          WIDGET_FRAME_BORDER_PX,
+        pinned: Boolean(session.pinned),
+        isDragging: Boolean(gestures.dragPreview?.ids.has(sid)),
+        isResizing: gestures.resizingPreview?.id === sid,
+        isSelected: gestures.selectedIds.has(sid),
+        isActive:
+          locatedWidgetId === sid ||
+          hoveredCardId === sid ||
+          highlightedLineageSessionIds.has(sid) ||
+          composerFocusRequest?.sessionId === sid ||
+          status === 'waiting',
+      });
+    }
+    return collectOffscreenCulledIds(targets, viewport, viewportSize, {
+      activeCanvasId,
+    });
+  }, [
+    acpRuntimeById,
+    acpRuntimeStore,
+    acpStatusVersion,
+    activeCanvasId,
+    aiRunsByWidget,
+    composerFocusRequest?.sessionId,
+    gestures.dragPreview,
+    gestures.resizingPreview,
+    gestures.selectedIds,
+    highlightedLineageSessionIds,
+    highlightedWidgets,
+    hoveredCardId,
+    locatedWidgetId,
+    stageAcpSessions,
+    stageBundles,
+    viewport,
+    viewportSize,
+  ]);
 
   const { t } = useI18n();
   const cardPointerEventsEnabled = !spaceHeld && !gestures.isInteracting;
   const isCanvasZoomPassThrough = viewport.scale < CANVAS_ZOOM_PASS_THROUGH_SCALE;
 
-  const effectiveStageScale = isEdgeAdapted ? 1 : viewport.scale;
-  const prevStageLodRef = useRef<SemanticZoomLod>(resolveSemanticZoomLod(effectiveStageScale));
-  const stageZoomLod: SemanticZoomLod = isEdgeAdapted
-    ? 'detail'
-    : resolveSemanticZoomLod(effectiveStageScale, prevStageLodRef.current);
-  prevStageLodRef.current = stageZoomLod;
+  const stageTransformSource =
+    viewportProp !== undefined
+      ? viewportProp
+      : viewportStore
+        ? viewportStore.getLiveViewport()
+        : viewport;
+  const liveStageScale = isEdgeAdapted ? 1 : stageTransformSource.scale;
+  const stageClassNames = [
+    'hybrid-canvas-stage',
+    viewportAnimating ? 'is-viewport-animating' : '',
+    stageInteractingRef.current ? 'is-stage-interacting' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   const onDiveInBoxRef = useRef(onDiveInBox);
   onDiveInBoxRef.current = onDiveInBox;
@@ -748,7 +949,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
   const renderWidgetCard = (
     bundle: WidgetBundleDto & { layout: CanvasLayoutItem },
     zoomLod: SemanticZoomLod,
-    zoomScale: number,
+    offscreenCulled: boolean,
   ) => {
     const id = bundle.package.manifest.id;
     return (
@@ -756,7 +957,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
         key={`${activeCanvasId}:${id}`}
         bundle={bundle}
         zoomLod={zoomLod}
-        zoomScale={zoomScale}
+        offscreenCulled={offscreenCulled}
         onDiveInCard={handleDiveInBox}
         widgetState={states ? (states[id] ?? bundle.state?.state ?? EMPTY_STATE) : undefined}
         widgetConfig={configs[id] ?? bundle.config?.config ?? null}
@@ -849,7 +1050,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
   const renderAcpCard = (
     session: AcpSessionCardRecord,
     zoomLod: SemanticZoomLod,
-    zoomScale: number,
+    offscreenCulled: boolean,
   ) => {
     const sid = session.sessionId;
     const artifactCollapse = artifactCollapseBySessionId.get(sid);
@@ -858,7 +1059,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
         key={`${activeCanvasId}:acp:${sid}`}
         session={session}
         zoomLod={zoomLod}
-        zoomScale={zoomScale}
+        offscreenCulled={offscreenCulled}
         onDiveInCard={handleDiveInBox}
         runtime={acpRuntimeById ? (acpRuntimeById[sid] ?? getFallbackAcpRuntime(session)) : undefined}
         activeCanvasId={activeCanvasId}
@@ -939,9 +1140,10 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
         acpRuntimeById={acpRuntimeById}
         lineageSpawnedAtByKey={lineageSpawnedAtByKey}
         selectedCardIds={gestures.selectedIds}
-        viewport={viewport}
+        viewport={viewportProp}
         viewportAnimating={viewportAnimating}
         viewportSize={viewportSize}
+        zoomLod={stageZoomLod}
         pinnedSafeInsets={safePinnedInsets}
         tokens={tokens}
         windowHidden={windowHidden}
@@ -955,15 +1157,22 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
 
       <div
         ref={stageRef}
-        className={
-          viewportAnimating ? 'hybrid-canvas-stage is-viewport-animating' : 'hybrid-canvas-stage'
+        className={stageClassNames}
+        style={
+          {
+            transform: toCssTransform(stageTransformSource),
+            '--ph-stage-scale': String(liveStageScale),
+          } as React.CSSProperties
         }
-        style={{ transform: toCssTransform(viewport) }}
         onPointerDownCapture={gestures.handleStagePointerDownCapture}
         onClickCapture={gestures.handleStageClickCapture}
       >
-        {stageBundles.map((b) => renderWidgetCard(b, stageZoomLod, effectiveStageScale))}
-        {stageAcpSessions.map((s) => renderAcpCard(s, stageZoomLod, effectiveStageScale))}
+        {stageBundles.map((b) =>
+          renderWidgetCard(b, stageZoomLod, culledCardIds.has(b.package.manifest.id)),
+        )}
+        {stageAcpSessions.map((s) =>
+          renderAcpCard(s, stageZoomLod, culledCardIds.has(s.sessionId)),
+        )}
       </div>
 
       <div
@@ -971,8 +1180,8 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
         onPointerDownCapture={gestures.handleStagePointerDownCapture}
         onClickCapture={gestures.handleStageClickCapture}
       >
-        {pinnedBundles.map((b) => renderWidgetCard(b, 'detail', 1))}
-        {pinnedAcpSessions.map((s) => renderAcpCard(s, 'detail', 1))}
+        {pinnedBundles.map((b) => renderWidgetCard(b, 'detail', false))}
+        {pinnedAcpSessions.map((s) => renderAcpCard(s, 'detail', false))}
       </div>
 
       {gestures.marqueeBox && (

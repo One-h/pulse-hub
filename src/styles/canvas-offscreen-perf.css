@@ -1,0 +1,176 @@
+/* Canvas Card CSS Containment, Offscreen Culling & Active-Interaction Backdrop Degradation
+ * Idle-safe: strict 0 FPS when not interacting; zero clipping of shadows, badges, handles, or popovers. */
+
+/* 1. Outer Card Containment: layout + style only (never paint/size, so shadows/handles/overlays never clip) */
+.widget-frame,
+.acp-session-card {
+  contain: layout style;
+}
+
+/* Internal non-overflowing scroll & content containers isolate paint + layout + style */
+.widget-content,
+.acp-card-body,
+.acp-timeline-scroll,
+.schema-card-body,
+.artifact-focus-body,
+.widget-setup-card,
+.schema-log-stream,
+.semantic-card-shell {
+  contain: layout style paint;
+}
+
+/* 2. Viewport-Buffered Offscreen Culling (`content-visibility: auto` + stable intrinsic geometry) */
+.widget-frame[data-offscreen-culled='true']:not(:focus-within):not(:hover) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto var(--ph-card-intrinsic-w, 340px) auto var(--ph-card-intrinsic-h, 240px);
+}
+
+/* Pause non-essential offscreen animations so culled cards stay 0 FPS */
+.widget-frame[data-offscreen-culled='true'],
+.widget-frame[data-offscreen-culled='true'] .acp-status-dot,
+.widget-frame[data-offscreen-culled='true'] .acp-status-bar.status-running,
+.widget-frame[data-offscreen-culled='true'] .artifact-live-dot.is-pulsing::after,
+.widget-frame[data-offscreen-culled='true'] .widget-action-spinner {
+  animation: none;
+}
+
+.widget-frame[data-offscreen-culled='true'] .acp-status-bar.status-running {
+  background-image: none;
+}
+
+/* 3. Active Pan / Zoom / Space-Pan / Wheel Interaction: Degrade heavy HUD/Dock/Minimap backdrop blur */
+body.ph-canvas-panning .hud-dock,
+body.ph-canvas-space-pan .hud-dock,
+body.ph-canvas-wheel-interacting .hud-dock,
+body.ph-canvas-interacting .hud-dock,
+.app-shell:has(
+    .hybrid-canvas-root.is-panning,
+    .hybrid-canvas-root.is-space-pan,
+    .hybrid-canvas-root.is-wheel-interacting,
+    .hybrid-canvas-root.canvas-interacting
+  )
+  .hud-dock,
+body.ph-canvas-panning .hud-routing-pill:not(.is-paused),
+body.ph-canvas-space-pan .hud-routing-pill:not(.is-paused),
+body.ph-canvas-wheel-interacting .hud-routing-pill:not(.is-paused),
+body.ph-canvas-interacting .hud-routing-pill:not(.is-paused),
+.app-shell:has(
+    .hybrid-canvas-root.is-panning,
+    .hybrid-canvas-root.is-space-pan,
+    .hybrid-canvas-root.is-wheel-interacting,
+    .hybrid-canvas-root.canvas-interacting
+  )
+  .hud-routing-pill:not(.is-paused),
+body.ph-canvas-panning .bottom-dock-left,
+body.ph-canvas-space-pan .bottom-dock-left,
+body.ph-canvas-wheel-interacting .bottom-dock-left,
+body.ph-canvas-interacting .bottom-dock-left,
+.app-shell:has(
+    .hybrid-canvas-root.is-panning,
+    .hybrid-canvas-root.is-space-pan,
+    .hybrid-canvas-root.is-wheel-interacting,
+    .hybrid-canvas-root.canvas-interacting
+  )
+  .bottom-dock-left,
+body.ph-canvas-panning .bottom-dock-right,
+body.ph-canvas-space-pan .bottom-dock-right,
+body.ph-canvas-wheel-interacting .bottom-dock-right,
+body.ph-canvas-interacting .bottom-dock-right,
+.app-shell:has(
+    .hybrid-canvas-root.is-panning,
+    .hybrid-canvas-root.is-space-pan,
+    .hybrid-canvas-root.is-wheel-interacting,
+    .hybrid-canvas-root.canvas-interacting
+  )
+  .bottom-dock-right,
+body.ph-canvas-panning .canvas-switcher-pill,
+body.ph-canvas-space-pan .canvas-switcher-pill,
+body.ph-canvas-wheel-interacting .canvas-switcher-pill,
+body.ph-canvas-interacting .canvas-switcher-pill,
+.app-shell:has(
+    .hybrid-canvas-root.is-panning,
+    .hybrid-canvas-root.is-space-pan,
+    .hybrid-canvas-root.is-wheel-interacting,
+    .hybrid-canvas-root.canvas-interacting
+  )
+  .canvas-switcher-pill,
+body.ph-canvas-panning .canvas-minimap:not(.is-collapsed),
+body.ph-canvas-space-pan .canvas-minimap:not(.is-collapsed),
+body.ph-canvas-wheel-interacting .canvas-minimap:not(.is-collapsed),
+body.ph-canvas-interacting .canvas-minimap:not(.is-collapsed),
+.app-shell:has(
+    .hybrid-canvas-root.is-panning,
+    .hybrid-canvas-root.is-space-pan,
+    .hybrid-canvas-root.is-wheel-interacting,
+    .hybrid-canvas-root.canvas-interacting
+  )
+  .canvas-minimap:not(.is-collapsed),
+body.ph-canvas-panning .canvas-minimap-collapsed-btn,
+body.ph-canvas-space-pan .canvas-minimap-collapsed-btn,
+body.ph-canvas-wheel-interacting .canvas-minimap-collapsed-btn,
+body.ph-canvas-interacting .canvas-minimap-collapsed-btn,
+.app-shell:has(
+    .hybrid-canvas-root.is-panning,
+    .hybrid-canvas-root.is-space-pan,
+    .hybrid-canvas-root.is-wheel-interacting,
+    .hybrid-canvas-root.canvas-interacting
+  )
+  .canvas-minimap-collapsed-btn,
+body.ph-canvas-panning .frameless-top-bar.is-revealed,
+body.ph-canvas-space-pan .frameless-top-bar.is-revealed,
+body.ph-canvas-wheel-interacting .frameless-top-bar.is-revealed,
+body.ph-canvas-interacting .frameless-top-bar.is-revealed,
+.app-shell:has(
+    .hybrid-canvas-root.is-panning,
+    .hybrid-canvas-root.is-space-pan,
+    .hybrid-canvas-root.is-wheel-interacting,
+    .hybrid-canvas-root.canvas-interacting
+  )
+  .frameless-top-bar.is-revealed,
+.hybrid-canvas-root.is-panning .canvas-empty-hint,
+.hybrid-canvas-root.is-space-pan .canvas-empty-hint,
+.hybrid-canvas-root.is-wheel-interacting .canvas-empty-hint,
+.hybrid-canvas-root.canvas-interacting .canvas-empty-hint {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: color-mix(in srgb, var(--ph-surface) 95%, transparent);
+}
+
+body.ph-canvas-panning .hud-routing-pill.is-paused,
+body.ph-canvas-space-pan .hud-routing-pill.is-paused,
+body.ph-canvas-wheel-interacting .hud-routing-pill.is-paused,
+body.ph-canvas-interacting .hud-routing-pill.is-paused,
+.app-shell:has(
+    .hybrid-canvas-root.is-panning,
+    .hybrid-canvas-root.is-space-pan,
+    .hybrid-canvas-root.is-wheel-interacting,
+    .hybrid-canvas-root.canvas-interacting
+  )
+  .hud-routing-pill.is-paused,
+body.ph-canvas-panning .layout-menu-popover,
+body.ph-canvas-space-pan .layout-menu-popover,
+body.ph-canvas-wheel-interacting .layout-menu-popover,
+body.ph-canvas-interacting .layout-menu-popover,
+body.ph-canvas-panning .add-card-popover,
+body.ph-canvas-space-pan .add-card-popover,
+body.ph-canvas-wheel-interacting .add-card-popover,
+body.ph-canvas-interacting .add-card-popover {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+body.ph-canvas-panning .app-shell.glass-mode .widget-frame,
+body.ph-canvas-space-pan .app-shell.glass-mode .widget-frame,
+body.ph-canvas-wheel-interacting .app-shell.glass-mode .widget-frame,
+body.ph-canvas-interacting .app-shell.glass-mode .widget-frame,
+.app-shell.glass-mode:has(
+    .hybrid-canvas-root.is-panning,
+    .hybrid-canvas-root.is-space-pan,
+    .hybrid-canvas-root.is-wheel-interacting,
+    .hybrid-canvas-root.canvas-interacting
+  )
+  .widget-frame {
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  background: color-mix(in srgb, var(--ph-surface) 90%, transparent);
+}
