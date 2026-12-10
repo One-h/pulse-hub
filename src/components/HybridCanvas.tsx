@@ -30,6 +30,11 @@ import {
   toggleLayoutPinned,
   type PinnedSafeInsets,
 } from '../canvas-runtime/pinnedLayout';
+import {
+  computeDiveInViewport,
+  resolveSemanticZoomLod,
+  type SemanticZoomLod,
+} from '../canvas-runtime/semanticZoom';
 import { toCssTransform, type ResizeCorner, type ViewportState } from '../canvas-runtime/Viewport';
 import { CANVAS_ZOOM_PASS_THROUGH_SCALE } from '../canvas-runtime/wheelGestureLock';
 import type { MonitorFeedbackPillState } from '../canvas-runtime/monitorFeedback';
@@ -43,6 +48,7 @@ import type {
   CanvasInfo,
   CanvasLayoutItem,
   EdgeDirection,
+  RenderedBox,
   WidgetBundleDto,
 } from '../generated/protocol';
 import type { RunQueuedPromptOptions } from '../hooks/acp/acpTypes';
@@ -129,6 +135,7 @@ interface HybridCanvasProps {
   onAdoptAiResult?: (widgetId: string) => void;
   onDismissAiResult?: (widgetId: string) => void;
   onViewportChange: React.Dispatch<React.SetStateAction<ViewportState>>;
+  onDiveInBox?: (box: RenderedBox) => void;
   onEdgeAdaptViewportSync?: (isEdgeAdapted: boolean) => void;
   onChangeMarqueeMode: (enabled: boolean) => void;
   onSpaceHeldChange: (held: boolean) => void;
@@ -240,6 +247,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
   onAdoptAiResult,
   onDismissAiResult,
   onViewportChange,
+  onDiveInBox,
   onEdgeAdaptViewportSync,
   onChangeMarqueeMode,
   onSpaceHeldChange,
@@ -713,12 +721,41 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
   const cardPointerEventsEnabled = !spaceHeld && !gestures.isInteracting;
   const isCanvasZoomPassThrough = viewport.scale < CANVAS_ZOOM_PASS_THROUGH_SCALE;
 
-  const renderWidgetCard = (bundle: WidgetBundleDto & { layout: CanvasLayoutItem }) => {
+  const effectiveStageScale = isEdgeAdapted ? 1 : viewport.scale;
+  const prevStageLodRef = useRef<SemanticZoomLod>(resolveSemanticZoomLod(effectiveStageScale));
+  const stageZoomLod: SemanticZoomLod = isEdgeAdapted
+    ? 'detail'
+    : resolveSemanticZoomLod(effectiveStageScale, prevStageLodRef.current);
+  prevStageLodRef.current = stageZoomLod;
+
+  const onDiveInBoxRef = useRef(onDiveInBox);
+  onDiveInBoxRef.current = onDiveInBox;
+
+  const handleDiveInBox = useCallback((box: RenderedBox) => {
+    if (onDiveInBoxRef.current) {
+      onDiveInBoxRef.current(box);
+      return;
+    }
+    const next = computeDiveInViewport(box, viewportSizeRef.current, {
+      topInset: safePinnedInsetsRef.current.top,
+      bottomInset: safePinnedInsetsRef.current.bottom,
+    });
+    onViewportChangeRef.current(next);
+  }, []);
+
+  const renderWidgetCard = (
+    bundle: WidgetBundleDto & { layout: CanvasLayoutItem },
+    zoomLod: SemanticZoomLod,
+    zoomScale: number,
+  ) => {
     const id = bundle.package.manifest.id;
     return (
       <WidgetCardFrame
         key={`${activeCanvasId}:${id}`}
         bundle={bundle}
+        zoomLod={zoomLod}
+        zoomScale={zoomScale}
+        onDiveInCard={handleDiveInBox}
         widgetState={states ? (states[id] ?? bundle.state?.state ?? EMPTY_STATE) : undefined}
         widgetConfig={configs[id] ?? bundle.config?.config ?? null}
         secretKeySet={secretKeySet}
@@ -807,13 +844,20 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
     resolvedLocale,
   ]);
 
-  const renderAcpCard = (session: AcpSessionCardRecord) => {
+  const renderAcpCard = (
+    session: AcpSessionCardRecord,
+    zoomLod: SemanticZoomLod,
+    zoomScale: number,
+  ) => {
     const sid = session.sessionId;
     const artifactCollapse = artifactCollapseBySessionId.get(sid);
     return (
       <AcpSessionCard
         key={`${activeCanvasId}:acp:${sid}`}
         session={session}
+        zoomLod={zoomLod}
+        zoomScale={zoomScale}
+        onDiveInCard={handleDiveInBox}
         runtime={acpRuntimeById ? (acpRuntimeById[sid] ?? getFallbackAcpRuntime(session)) : undefined}
         activeCanvasId={activeCanvasId}
         activeCanvasName={activeCanvasName}
@@ -875,6 +919,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
       ref={rootRef}
       className={rootClassNames}
       data-canvas-mode={effectiveMode}
+      data-zoom-lod={stageZoomLod}
       data-edge-adapted={isEdgeAdapted ? 'true' : 'false'}
       data-edge-right-reserve={isEdgeAdapted ? edgeRightReservedWidth : 0}
       onPointerDown={gestures.handleRootPointerDown}
@@ -914,8 +959,8 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
         onPointerDownCapture={gestures.handleStagePointerDownCapture}
         onClickCapture={gestures.handleStageClickCapture}
       >
-        {stageBundles.map(renderWidgetCard)}
-        {stageAcpSessions.map(renderAcpCard)}
+        {stageBundles.map((b) => renderWidgetCard(b, stageZoomLod, effectiveStageScale))}
+        {stageAcpSessions.map((s) => renderAcpCard(s, stageZoomLod, effectiveStageScale))}
       </div>
 
       <div
@@ -923,8 +968,8 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
         onPointerDownCapture={gestures.handleStagePointerDownCapture}
         onClickCapture={gestures.handleStageClickCapture}
       >
-        {pinnedBundles.map(renderWidgetCard)}
-        {pinnedAcpSessions.map(renderAcpCard)}
+        {pinnedBundles.map((b) => renderWidgetCard(b, 'detail', 1))}
+        {pinnedAcpSessions.map((s) => renderAcpCard(s, 'detail', 1))}
       </div>
 
       {gestures.marqueeBox && (

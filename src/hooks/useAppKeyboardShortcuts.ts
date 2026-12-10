@@ -5,6 +5,7 @@ import {
   isFitToViewShortcut,
   isNewAcpSessionShortcut,
   parseCanvasShortcut,
+  parseViewportZoomShortcut,
   resolveCanvasFromShortcut,
   shouldTriggerCanvasSwitchShortcut,
 } from '../canvas-runtime/canvasShortcuts';
@@ -22,6 +23,9 @@ export interface UseAppKeyboardShortcutsParams {
   addCardOpenRef?: React.MutableRefObject<boolean>;
   onSwitchCanvas: (canvasId: string) => Promise<void>;
   onFitToView: () => void;
+  onZoomIn?: () => void;
+  onZoomOut?: () => void;
+  onResetZoom?: () => void;
   onToggleCommandPalette: () => void;
   onToggleAddCardForAcp?: () => void;
   onToggleSettings: () => void;
@@ -42,6 +46,9 @@ export function useAppKeyboardShortcuts({
   addCardOpenRef,
   onSwitchCanvas,
   onFitToView,
+  onZoomIn,
+  onZoomOut,
+  onResetZoom,
   onToggleCommandPalette,
   onToggleAddCardForAcp,
   onToggleSettings,
@@ -50,6 +57,12 @@ export function useAppKeyboardShortcuts({
   onSwitchCanvasRef.current = onSwitchCanvas;
   const onFitToViewRef = useRef(onFitToView);
   onFitToViewRef.current = onFitToView;
+  const onZoomInRef = useRef(onZoomIn);
+  onZoomInRef.current = onZoomIn;
+  const onZoomOutRef = useRef(onZoomOut);
+  onZoomOutRef.current = onZoomOut;
+  const onResetZoomRef = useRef(onResetZoom);
+  onResetZoomRef.current = onResetZoom;
   const onToggleCommandPaletteRef = useRef(onToggleCommandPalette);
   onToggleCommandPaletteRef.current = onToggleCommandPalette;
   const onToggleAddCardForAcpRef = useRef(onToggleAddCardForAcp);
@@ -133,6 +146,28 @@ export function useAppKeyboardShortcuts({
         }
         e.preventDefault();
         onFitToViewRef.current();
+        return;
+      }
+
+      const zoomAction = parseViewportZoomShortcut(e);
+      if (zoomAction) {
+        if (
+          isEditableTarget(e.target) ||
+          isEditableTarget(activeEl) ||
+          isBlockedUiOverlayTarget(e.target) ||
+          isBlockedUiOverlayTarget(activeEl) ||
+          (typeof document !== 'undefined' && document.querySelector('.modal-backdrop') !== null)
+        ) {
+          return;
+        }
+        e.preventDefault();
+        if (zoomAction === 'out') {
+          onZoomOutRef.current?.();
+        } else if (zoomAction === 'in') {
+          onZoomInRef.current?.();
+        } else {
+          onResetZoomRef.current?.();
+        }
         return;
       }
 

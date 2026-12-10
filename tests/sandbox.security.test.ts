@@ -73,7 +73,7 @@ describe('L1: Viewport & FrameBudgetController', () => {
     const p = panViewport({ offsetX: 0, offsetY: 0, scale: 1 }, 40, -20);
     expect(p).toEqual({ offsetX: 40, offsetY: -20, scale: 1 });
     expect(clampScale(10)).toBe(2.0);
-    expect(clampScale(0.05)).toBe(0.4);
+    expect(clampScale(0.05)).toBe(0.1);
     expect(snapToGrid(33)).toBe(40);
     const z = zoomViewportAt(p, 1.5, 100, 100);
     expect(z.scale).toBe(1.5);

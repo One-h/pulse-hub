@@ -354,7 +354,12 @@ export function useCanvasViewport({
   );
 
   const handleCenterOnBox = useCallback(
-    (box: RenderedBox, container?: ViewportContainerMetricsInput, canvasId?: string) => {
+    (
+      box: RenderedBox,
+      container?: ViewportContainerMetricsInput,
+      canvasId?: string,
+      options?: { minComfortScale?: number; maxComfortScale?: number },
+    ) => {
       const cid = canvasId ?? desktopSettingsRef.current.activeCanvasId;
       const { width, height, topInset, bottomInset } = measureViewportSafeMetrics(container);
       const baseViewport =
@@ -363,7 +368,7 @@ export function useCanvasViewport({
         box,
         { width, height },
         baseViewport,
-        { topInset, bottomInset },
+        { topInset, bottomInset, ...options },
       );
       applyAnimatedViewport(next, cid);
     },

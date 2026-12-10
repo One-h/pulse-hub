@@ -216,12 +216,18 @@ describe('L3: ACP Auto-Layout, Per-Canvas Viewport Persistence & Fit to View Bro
 
             // Typing/focus in an editable input blocks Shift+1; outside inputs Shift+1 triggers Fit to View after 100% reset
             await page.evalJson(`(() => {
-              const input = document.querySelector('.acp-session-card[data-session-id="acp-offscreen"] input, .acp-session-card[data-session-id="acp-offscreen"] textarea');
               document.querySelector('.zoom-readout-btn').click();
-              input.focus();
               return true;
             })()`);
             await sleep(300);
+            await page.waitFor<boolean>(
+              `Boolean(document.querySelector('.acp-session-card[data-session-id="acp-offscreen"] input, .acp-session-card[data-session-id="acp-offscreen"] textarea'))`,
+            );
+            await page.evalJson(`(() => {
+              const input = document.querySelector('.acp-session-card[data-session-id="acp-offscreen"] input, .acp-session-card[data-session-id="acp-offscreen"] textarea');
+              input.focus();
+              return true;
+            })()`);
 
             const afterResetTo100 = await getSnapshot();
             expect(afterResetTo100.zoomText).toBe('100%');

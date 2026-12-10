@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
 import { loadPreviewCanvases } from '../canvas-runtime/browserPreview';
+import { zoomViewportAt } from '../canvas-runtime/Viewport';
 import type { SettingsTab } from '../components/SettingsModal';
 import type { EdgeDirection, LocalePreference } from '../generated/protocol';
 import { useAcpFocusNavigation } from '../hooks/acp/useAcpFocusNavigation';
@@ -483,6 +484,38 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
     [commandPalette, openCommandPaletteExclusive, toggleCommandPaletteExclusive],
   );
 
+  const handleShortcutZoomStep = useCallback(
+    (factor: number) => {
+      const rootRect =
+        typeof document !== 'undefined'
+          ? document.querySelector('.hybrid-canvas-root')?.getBoundingClientRect()
+          : undefined;
+      const centerX =
+        rootRect && rootRect.width > 0
+          ? rootRect.width / 2
+          : typeof window !== 'undefined'
+            ? window.innerWidth / 2
+            : 640;
+      const centerY =
+        rootRect && rootRect.height > 0
+          ? rootRect.height / 2
+          : typeof window !== 'undefined'
+            ? window.innerHeight / 2
+            : 400;
+      canvas.setViewport((prev) => zoomViewportAt(prev, factor, centerX, centerY));
+    },
+    [canvas.setViewport],
+  );
+
+  const handleShortcutZoomIn = useCallback(
+    () => handleShortcutZoomStep(1.12),
+    [handleShortcutZoomStep],
+  );
+  const handleShortcutZoomOut = useCallback(
+    () => handleShortcutZoomStep(0.88),
+    [handleShortcutZoomStep],
+  );
+
   useAppKeyboardShortcuts({
     canvasesRef: canvas.canvasesRef,
     activeCanvasIdRef: desktop.activeCanvasIdRef,
@@ -490,6 +523,9 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
     addCardOpenRef,
     onSwitchCanvas: canvas.handleSwitchCanvas,
     onFitToView: canvas.handleFitToView,
+    onZoomIn: handleShortcutZoomIn,
+    onZoomOut: handleShortcutZoomOut,
+    onResetZoom: canvas.handleResetViewport,
     onToggleCommandPalette: toggleCommandPaletteExclusive,
     onToggleAddCardForAcp: toggleAddCardForAcp,
     onToggleSettings: toggleSettings,
