@@ -10,6 +10,8 @@ import { SchemaCard } from '../src/components/SchemaCard';
 import {
   buildSketchRenderScene,
   hashSketchSeed,
+  MAX_SKETCH_COORD,
+  MAX_SKETCH_DIM,
   MAX_SKETCH_SHAPES,
   normalizeSketchBlock,
   normalizeSketchColor,
@@ -210,13 +212,13 @@ describe('L1: SchemaCard type: "sketch" 2D Vector Whiteboard Block', () => {
     expect(normalizeSketchColor(null)).toBe('default');
   });
 
-  it('truncates shapes to MAX_SKETCH_SHAPES (120), drops unknown kinds, and clamps extreme coordinates/sizes', () => {
-    const shapes = Array.from({ length: 150 }, (_, idx) => ({
+  it('truncates shapes to MAX_SKETCH_SHAPES (300), drops unknown kinds, and clamps extreme coordinates/sizes', () => {
+    const shapes = Array.from({ length: 340 }, (_, idx) => ({
       id: `s-${idx}`,
       kind: 'rect' as const,
       x: 99999,
       y: -99999,
-      w: 8000,
+      w: 12000,
       h: 40,
       size: 200,
       color: (idx % 2 === 0 ? 'teal' : '#123456') as unknown as SketchBlock['shapes'][number]['color'],
@@ -231,14 +233,14 @@ describe('L1: SchemaCard type: "sketch" 2D Vector Whiteboard Block', () => {
       ],
     });
 
-    // bad-kind dropped from first 120, total capped at <= 120
+    // bad-kind dropped from first 300, total capped at <= 300
     expect(norm.width).toBe(2000);
     expect(norm.height).toBe(80);
     expect(norm.shapes.length).toBeLessThanOrEqual(MAX_SKETCH_SHAPES);
     expect(norm.shapes.some((s) => s.id === 'bad-kind')).toBe(false);
-    expect(norm.shapes[0].x).toBe(4000);
+    expect(norm.shapes[0].x).toBe(MAX_SKETCH_COORD);
     expect(norm.shapes[0].y).toBe(-2000);
-    expect(norm.shapes[0].w).toBe(4000);
+    expect(norm.shapes[0].w).toBe(MAX_SKETCH_DIM);
     expect(norm.shapes[0].size).toBe(36);
     expect(norm.shapes[0].color).toBe('teal');
     expect(norm.shapes[1].color).toBe('default');

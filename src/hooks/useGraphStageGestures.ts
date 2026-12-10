@@ -61,7 +61,10 @@ export interface UseGraphStageGesturesParams {
   hasContentRef: React.RefObject<boolean>;
   gesturesEnabledRef?: React.RefObject<boolean>;
   onGestureViewportUpdateRef: React.RefObject<
-    (updater: (current: GraphViewportTransform) => GraphViewportTransform) => void
+    (
+      updater: (current: GraphViewportTransform) => GraphViewportTransform,
+      meta?: { kind: 'pan' | 'zoom' },
+    ) => void
   >;
 }
 
@@ -189,8 +192,9 @@ export function useGraphStageGestures({
         }
 
         const { scaleX, scaleY } = resolveStageMetrics();
-        onGestureViewportUpdateRef.current((prev) =>
-          panGraphViewport(prev, -dx / scaleX, -dy / scaleY),
+        onGestureViewportUpdateRef.current(
+          (prev) => panGraphViewport(prev, -dx / scaleX, -dy / scaleY),
+          { kind: 'pan' },
         );
         return;
       }
@@ -223,8 +227,9 @@ export function useGraphStageGestures({
       }
 
       const cursor = resolveCursorInStage(e);
-      onGestureViewportUpdateRef.current((prev) =>
-        zoomGraphViewportAt(prev, factor, cursor.x, cursor.y),
+      onGestureViewportUpdateRef.current(
+        (prev) => zoomGraphViewportAt(prev, factor, cursor.x, cursor.y),
+        { kind: 'zoom' },
       );
     };
 
@@ -264,8 +269,9 @@ export function useGraphStageGestures({
         return;
       }
       const cursor = resolveCursorInStage(e);
-      onGestureViewportUpdateRef.current((prev) =>
-        zoomGraphViewportAt(prev, factor, cursor.x, cursor.y),
+      onGestureViewportUpdateRef.current(
+        (prev) => zoomGraphViewportAt(prev, factor, cursor.x, cursor.y),
+        { kind: 'zoom' },
       );
     };
 

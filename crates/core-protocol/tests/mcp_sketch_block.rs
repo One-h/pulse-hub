@@ -6,7 +6,7 @@ use core_protocol::{
     build_observer_system_prompt, McpServer,
 };
 use serde_json::{json, Value};
-use widget_pkg::{ResolvedLocale, MAX_SKETCH_SHAPES};
+use widget_pkg::{ResolvedLocale, MAX_SKETCH_COORD, MAX_SKETCH_DIM, MAX_SKETCH_SHAPES};
 
 fn make_all_7_shapes_payload() -> Value {
     json!({
@@ -187,9 +187,9 @@ async fn canvas_deliver_and_rich_patch_persist_and_normalize_sketch_block() {
     let patched_shapes = patched_sketch["shapes"].as_array().expect("patched shapes");
     assert_eq!(patched_shapes.len(), MAX_SKETCH_SHAPES);
     assert_eq!(patched_shapes[0]["color"], "default");
-    assert_eq!(patched_shapes[0]["x"], json!(4000.0));
+    assert_eq!(patched_shapes[0]["x"], json!(MAX_SKETCH_COORD));
     assert_eq!(patched_shapes[0]["y"], json!(-2000.0));
-    assert_eq!(patched_shapes[0]["w"], json!(4000.0));
+    assert_eq!(patched_shapes[0]["w"], json!(MAX_SKETCH_DIM));
     assert_eq!(patched_shapes[0]["size"], json!(36.0));
 }
 

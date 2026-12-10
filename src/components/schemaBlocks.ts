@@ -1197,8 +1197,15 @@ export function toggleChecklistItemInState(
 
 export {
   buildSketchRenderScene,
+  computeSketchDisplayLayout,
+  computeSketchPngExportSize,
   hashSketchSeed,
+  MAX_SKETCH_COORD,
+  MAX_SKETCH_DIM,
+  MAX_SKETCH_HEIGHT,
+  MAX_SKETCH_PNG_EDGE_PX,
   MAX_SKETCH_SHAPES,
+  MIN_READABLE_SKETCH_SCALE,
   normalizeSketchBlock,
   normalizeSketchColor,
   normalizeSketchLayout,
@@ -1210,5 +1217,9 @@ export {
   type NormalizedSketchBlock,
   type NormalizedSketchShape,
   type RenderedSketchShape,
+  type SketchDisplayLayout,
+  type SketchDisplayMode,
+  type SketchPngExportSize,
   type SketchRenderScene,
+  type SketchZoomPreference,
 } from './schema-blocks/sketchLayout';

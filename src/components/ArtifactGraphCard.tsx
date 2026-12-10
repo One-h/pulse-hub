@@ -2,22 +2,30 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { copyTextToClipboard } from '../canvas-runtime/acpSessionTimeline';
 import { isSafeArtifactUrl } from '../canvas-runtime/artifactDeliverables';
 import {
+  clampGraphScrollViewport,
   clampGraphZoom,
   computeGraphCausalChain,
   computeGraphFitTransform,
   computeGraphLayout,
+  computeGraphReadableScrollTransform,
   DEFAULT_GRAPH_BRANCH_ID,
   estimateEdgeLabelPillWidth,
   extractGraphSnapshotFromState,
+  findLatestGraphFocusNode,
   formatCompactFileRef,
   formatGraphStepCaption,
   GRAPH_MAX_ZOOM,
   GRAPH_MIN_ZOOM,
+  GRAPH_READABLE_MIN_SCALE,
+  GRAPH_READABLE_SCROLL_MIN_NODES,
   projectGraphAtStep,
   resolveGraphLayoutDirection,
+  shouldDefaultToReadableGraphMode,
   zoomGraphViewportAt,
   type GraphForkRequestPayload,
   type GraphLayoutDirectionPreference,
+  type GraphViewMode,
+  type GraphViewModePreference,
   type GraphViewportTransform,
 } from '../canvas-runtime/artifactGraph';
 import type { GraphVideoSpeed } from '../canvas-runtime/graphVideoExport';
@@ -33,6 +41,7 @@ import {
 } from './SchemaBlockList';
 import '../styles/artifact-graph.css';
 import '../styles/artifact-graph-rich-nodes.css';
+import '../styles/vertical-scroll-reading.css';
 
 export interface ArtifactGraphCardProps {
   widgetId: string;
@@ -77,7 +86,7 @@ function isInteractiveStageTarget(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;
   return Boolean(
     target.closest(
-      'button, a, input, select, .artifact-graph-node, .artifact-graph-detail-panel, .artifact-graph-floating-pill, .artifact-graph-zoom-controls',
+      'button, a, input, select, .artifact-graph-node, .artifact-graph-detail-panel, .artifact-graph-floating-pill, .artifact-graph-zoom-controls, .artifact-graph-scrollbar',
     ),
   );
 }
@@ -257,8 +266,33 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
     return () => window.removeEventListener('resize', measure);
   }, []);
 
-  // Resolve direction (`LR` | `TB`) and compute scene layout
-  const effectiveDirection = useMemo(
+  // View mode state (`auto` resolves to `readable` for dense/large graphs or `fit` for compact graphs)
+  const [viewModePref, setViewModePref] = useState<GraphViewModePreference>('auto');
+  const [readableFocusTarget, setReadableFocusTarget] = useState<'top' | 'latest'>('top');
+  const [readableScrollOffset, setReadableScrollOffset] = useState<{ x: number; y: number } | null>(
+    null,
+  );
+  const [manualTransform, setManualTransform] = useState<GraphViewportTransform>({
+    scale: 1,
+    x: 0,
+    y: 0,
+  });
+  const [isPanning, setIsPanning] = useState<boolean>(false);
+  const [isGesturing, setIsGesturing] = useState<boolean>(false);
+  const panDragRef = useRef<StagePanDragState | null>(null);
+
+  useEffect(() => {
+    setIsGesturing(false);
+    setViewModePref('auto');
+    setReadableFocusTarget('top');
+    setReadableScrollOffset(null);
+    setReplayExpanded(mode === 'focus');
+    setHoveredNodeId(null);
+  }, [mode]);
+
+  const stagePadPx = compact ? 14 : 24;
+
+  const autoFitDirection = useMemo(
     () =>
       resolveGraphLayoutDirection(projection, {
         hideRejected,
@@ -279,6 +313,58 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
     ],
   );
 
+  const visibleNodeCountEstimate = useMemo(() => {
+    if (!projection) return 0;
+    return hideRejected
+      ? projection.nodes.filter((n) => n.status !== 'rejected').length
+      : projection.nodes.length;
+  }, [projection, hideRejected]);
+
+  const readableEligible = useMemo(() => {
+    if (!projection || stageSize.width <= 0 || stageSize.height <= 0) {
+      return false;
+    }
+    const probeLayout = computeGraphLayout(projection, {
+      hideRejected,
+      compact,
+      defaultGroupTitle: g.defaultGroupTitle,
+      direction: autoFitDirection,
+    });
+    const probeFit = computeGraphFitTransform(
+      stageSize.width,
+      stageSize.height,
+      probeLayout.width,
+      probeLayout.height,
+      { padding: stagePadPx, maxScale: 1, minScale: GRAPH_MIN_ZOOM },
+    );
+    return shouldDefaultToReadableGraphMode({
+      visibleNodeCount: visibleNodeCountEstimate,
+      fitScale: probeFit.scale,
+    });
+  }, [
+    projection,
+    hideRejected,
+    compact,
+    g.defaultGroupTitle,
+    autoFitDirection,
+    stageSize.width,
+    stageSize.height,
+    stagePadPx,
+    visibleNodeCountEstimate,
+  ]);
+
+  const effectiveViewMode: GraphViewMode =
+    viewModePref === 'auto' ? (readableEligible ? 'readable' : 'fit') : viewModePref;
+  const autoFit = effectiveViewMode === 'fit';
+
+  // In automatic Readable Scroll Mode, prefer top-to-bottom (`TB`) vertical flow unless user overrides direction
+  const effectiveDirection =
+    directionPref !== 'auto'
+      ? directionPref
+      : effectiveViewMode === 'readable'
+        ? 'TB'
+        : autoFitDirection;
+
   const layout = useMemo(() => {
     if (!projection) return null;
     return computeGraphLayout(projection, {
@@ -290,23 +376,20 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
     });
   }, [projection, hideRejected, compact, g.defaultGroupTitle, effectiveDirection, motionMeta]);
 
-  // Auto-Fit viewport state & manual pan/zoom state
-  const [autoFit, setAutoFit] = useState<boolean>(true);
-  const [manualTransform, setManualTransform] = useState<GraphViewportTransform>({
-    scale: 1,
-    x: 0,
-    y: 0,
-  });
-  const [isPanning, setIsPanning] = useState<boolean>(false);
-  const [isGesturing, setIsGesturing] = useState<boolean>(false);
-  const panDragRef = useRef<StagePanDragState | null>(null);
+  const latestFocusNode = useMemo(() => findLatestGraphFocusNode(layout), [layout]);
 
+  const prevVisibleNodeCountRef = useRef<number>(0);
   useEffect(() => {
-    setIsGesturing(false);
-    setAutoFit(true);
-    setReplayExpanded(mode === 'focus');
-    setHoveredNodeId(null);
-  }, [mode]);
+    if (
+      prevVisibleNodeCountRef.current > 0 &&
+      visibleNodeCountEstimate > prevVisibleNodeCountRef.current &&
+      effectiveViewMode === 'readable'
+    ) {
+      setReadableScrollOffset(null);
+      setReadableFocusTarget('latest');
+    }
+    prevVisibleNodeCountRef.current = visibleNodeCountEstimate;
+  }, [visibleNodeCountEstimate, effectiveViewMode]);
 
   const fitTransform = useMemo<GraphViewportTransform>(() => {
     if (!layout || stageSize.width <= 0 || stageSize.height <= 0) {
@@ -318,14 +401,70 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
       layout.width,
       layout.height,
       {
-        padding: compact ? 14 : 24,
+        padding: stagePadPx,
         maxScale: 1,
         minScale: GRAPH_MIN_ZOOM,
       },
     );
-  }, [layout, stageSize.width, stageSize.height, compact]);
+  }, [layout, stageSize.width, stageSize.height, stagePadPx]);
 
-  const viewport = autoFit ? fitTransform : manualTransform;
+  const readableBaseTransform = useMemo<GraphViewportTransform>(() => {
+    if (!layout || stageSize.width <= 0 || stageSize.height <= 0) {
+      return { scale: 1, x: 0, y: 0 };
+    }
+    return computeGraphReadableScrollTransform(
+      stageSize.width,
+      stageSize.height,
+      layout.width,
+      layout.height,
+      {
+        padding: stagePadPx,
+        minScale: GRAPH_READABLE_MIN_SCALE,
+        maxScale: 1,
+        focusTarget: readableFocusTarget,
+        targetNode: readableFocusTarget === 'latest' ? latestFocusNode : null,
+      },
+    );
+  }, [
+    layout,
+    stageSize.width,
+    stageSize.height,
+    stagePadPx,
+    readableFocusTarget,
+    latestFocusNode,
+  ]);
+
+  const readableTransform = useMemo<GraphViewportTransform>(() => {
+    if (!layout || readableScrollOffset === null) {
+      return readableBaseTransform;
+    }
+    return clampGraphScrollViewport(
+      {
+        scale: readableBaseTransform.scale,
+        x: readableScrollOffset.x,
+        y: readableScrollOffset.y,
+      },
+      stageSize.width,
+      stageSize.height,
+      layout.width,
+      layout.height,
+      stagePadPx,
+    );
+  }, [
+    layout,
+    readableScrollOffset,
+    readableBaseTransform,
+    stageSize.width,
+    stageSize.height,
+    stagePadPx,
+  ]);
+
+  const viewport =
+    effectiveViewMode === 'fit'
+      ? fitTransform
+      : effectiveViewMode === 'readable'
+        ? readableTransform
+        : manualTransform;
   const hasContent = Boolean(layout && (layout.nodes.length > 0 || layout.groups.length > 0));
 
   // Keep synchronous refs for native wheel / WebKit pinch listeners (zero stale closures, 0 FPS idle)
@@ -337,15 +476,32 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
   hasContentRef.current = hasContent;
 
   const onGestureViewportUpdateRef = useRef<
-    (updater: (current: GraphViewportTransform) => GraphViewportTransform) => void
+    (
+      updater: (current: GraphViewportTransform) => GraphViewportTransform,
+      meta?: { kind: 'pan' | 'zoom' },
+    ) => void
   >(() => {});
-  onGestureViewportUpdateRef.current = (updater) => {
+  onGestureViewportUpdateRef.current = (updater, meta) => {
     const base = viewportRef.current;
     const next = updater(base);
     if (next === base) return;
+    if (meta?.kind !== 'zoom' && effectiveViewMode === 'readable' && layout) {
+      const clamped = clampGraphScrollViewport(
+        next,
+        stageSize.width,
+        stageSize.height,
+        layout.width,
+        layout.height,
+        stagePadPx,
+      );
+      viewportRef.current = clamped;
+      setIsGesturing(true);
+      setReadableScrollOffset({ x: clamped.x, y: clamped.y });
+      return;
+    }
     viewportRef.current = next;
     setIsGesturing(true);
-    setAutoFit(false);
+    setViewModePref('manual');
     setManualTransform(next);
   };
 
@@ -363,14 +519,14 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
   });
 
   const applyManualZoom = (nextScaleRaw: number) => {
-    const base = autoFit ? fitTransform : manualTransform;
+    const base = viewport;
     const targetScale = clampGraphZoom(nextScaleRaw);
     const cx = stageSize.width > 0 ? stageSize.width / 2 : 0;
     const cy = stageSize.height > 0 ? stageSize.height / 2 : 0;
     const factor = base.scale > 0 ? targetScale / base.scale : 1;
     const next = zoomGraphViewportAt(base, factor, cx, cy);
     setIsGesturing(false);
-    setAutoFit(false);
+    setViewModePref('manual');
     setManualTransform(next === base ? { ...base, scale: targetScale } : next);
   };
 
@@ -382,7 +538,7 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
         layout.height <= stageSize.height
           ? Math.round((stageSize.height - layout.height) / 2)
           : 16;
-      setAutoFit(false);
+      setViewModePref('manual');
       setManualTransform({ scale: 1, x, y });
       return;
     }
@@ -391,7 +547,21 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
 
   const handleFitView = () => {
     setIsGesturing(false);
-    setAutoFit(true);
+    setViewModePref('fit');
+  };
+
+  const handleReadableView = () => {
+    setIsGesturing(false);
+    setReadableScrollOffset(null);
+    setReadableFocusTarget('top');
+    setViewModePref('readable');
+  };
+
+  const handleJumpToLatestNode = () => {
+    setIsGesturing(false);
+    setReadableScrollOffset(null);
+    setReadableFocusTarget('latest');
+    setViewModePref('readable');
   };
 
   const handleToggleDirection = () => {
@@ -429,7 +599,7 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
     if (!drag.moved && Math.hypot(dx, dy) < 3) return;
     drag.moved = true;
     setIsPanning(true);
-    setAutoFit(false);
+    setViewModePref('manual');
     setManualTransform({
       scale: drag.originScale,
       x: Math.round(drag.originX + dx),
@@ -463,7 +633,9 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
       return;
     }
     setIsGesturing(false);
-    setAutoFit(true);
+    setReadableScrollOffset(null);
+    setReadableFocusTarget('top');
+    setViewModePref('auto');
   };
 
   const selectedNode = useMemo(() => {
@@ -623,7 +795,28 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
   const currentDirectionLabel =
     effectiveDirection === 'LR' ? g.layoutDirectionLR : g.layoutDirectionTB;
   const progressPercent = totalSteps > 0 ? Math.min(100, Math.round((currentStep / totalSteps) * 100)) : 0;
-  const isScale100 = !autoFit && Math.abs(viewport.scale - 1) < 0.01;
+  const isScale100 = !autoFit && effectiveViewMode === 'manual' && Math.abs(viewport.scale - 1) < 0.01;
+  const showReadableControls =
+    hasContent &&
+    (readableEligible ||
+      effectiveViewMode === 'readable' ||
+      visibleNodeCountEstimate >= GRAPH_READABLE_SCROLL_MIN_NODES);
+  const readableScaledH = layout ? layout.height * viewport.scale : 0;
+  const showReadableScrollbar =
+    effectiveViewMode === 'readable' &&
+    stageSize.height > 0 &&
+    readableScaledH > stageSize.height + 4;
+  const scrollbarMetrics = (() => {
+    if (!showReadableScrollbar) return null;
+    const minY = stageSize.height - readableScaledH - stagePadPx;
+    const maxY = stagePadPx;
+    const range = Math.max(1, maxY - minY);
+    const progress = Math.max(0, Math.min(1, (maxY - viewport.y) / range));
+    const thumbRatio = Math.max(0.14, Math.min(1, stageSize.height / readableScaledH));
+    const thumbTopPct = progress * (1 - thumbRatio) * 100;
+    const thumbHeightPct = thumbRatio * 100;
+    return { minY, maxY, range, progress, thumbTopPct, thumbHeightPct };
+  })();
   const isMilestoneStep = Boolean(layout?.motion.isMilestoneStep);
   const activeMilestone = layout?.motion.activeMilestone ?? null;
   const shouldAnimateMilestone = motionActive && isMilestoneStep;
@@ -648,6 +841,8 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
       data-graph-historical={isHistorical ? 'true' : 'false'}
       data-graph-direction={effectiveDirection}
       data-graph-auto-fit={autoFit ? 'true' : 'false'}
+      data-graph-view-mode={effectiveViewMode}
+      data-graph-readable-scroll={effectiveViewMode === 'readable' ? 'true' : 'false'}
       data-graph-scale={viewport.scale.toFixed(3)}
       data-graph-pan-x={Math.round(viewport.x)}
       data-graph-pan-y={Math.round(viewport.y)}
@@ -1206,7 +1401,39 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
           </div>
         )}
 
-        {/* Compact Floating Zoom Controls (Fit / 100% / + / -) */}
+        {/* Vertical scroll indicator for Readable Vertical Scroll Mode */}
+        {scrollbarMetrics && (
+          <div
+            className="artifact-graph-scrollbar"
+            data-testid="graph-readable-scrollbar"
+            role="scrollbar"
+            aria-orientation="vertical"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(scrollbarMetrics.progress * 100)}
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              const rect = e.currentTarget.getBoundingClientRect();
+              if (rect.height <= 0) return;
+              const ratio = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+              const targetY = Math.round(
+                scrollbarMetrics.maxY - ratio * scrollbarMetrics.range,
+              );
+              setIsGesturing(false);
+              setReadableScrollOffset({ x: viewport.x, y: targetY });
+            }}
+          >
+            <div
+              className="artifact-graph-scrollbar-thumb"
+              style={{
+                top: `${scrollbarMetrics.thumbTopPct.toFixed(2)}%`,
+                height: `${scrollbarMetrics.thumbHeightPct.toFixed(2)}%`,
+              }}
+            />
+          </div>
+        )}
+
+        {/* Compact Floating Zoom Controls (Fit / Readable / Latest / 100% / + / -) */}
         {hasContent && (
           <div className="artifact-graph-zoom-controls" data-testid="graph-zoom-controls">
             <button
@@ -1242,6 +1469,31 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
               +
             </button>
             <span className="artifact-graph-zoom-divider" aria-hidden="true" />
+            {showReadableControls && (
+              <>
+                <button
+                  type="button"
+                  className={`artifact-graph-zoom-btn artifact-graph-zoom-btn--readable ${
+                    effectiveViewMode === 'readable' ? 'is-active' : ''
+                  }`}
+                  data-testid="graph-readable-btn"
+                  data-readable-active={effectiveViewMode === 'readable' ? 'true' : 'false'}
+                  title={g.readableViewBtn}
+                  onClick={handleReadableView}
+                >
+                  {g.readableViewShort}
+                </button>
+                <button
+                  type="button"
+                  className="artifact-graph-zoom-btn artifact-graph-zoom-btn--latest"
+                  data-testid="graph-jump-latest-btn"
+                  title={g.jumpToLatestNodeBtn}
+                  onClick={handleJumpToLatestNode}
+                >
+                  {g.jumpToLatestNodeShort}
+                </button>
+              </>
+            )}
             <button
               type="button"
               className={`artifact-graph-zoom-btn artifact-graph-zoom-btn--fit ${autoFit ? 'is-active' : ''}`}

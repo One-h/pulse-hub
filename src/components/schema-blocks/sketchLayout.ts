@@ -35,20 +35,22 @@ export const SKETCH_SHAPE_KINDS = [
 
 export const SKETCH_LAYOUTS = ['free', 'stack'] as const;
 
-export const MAX_SKETCH_SHAPES = 120;
+export const MAX_SKETCH_SHAPES = 300;
 export const MAX_SKETCH_POINTS_PER_SHAPE = 128;
 export const DEFAULT_SKETCH_WIDTH = 560;
 export const DEFAULT_SKETCH_HEIGHT = 340;
 export const MIN_SKETCH_WIDTH = 120;
 export const MAX_SKETCH_WIDTH = 2000;
 export const MIN_SKETCH_HEIGHT = 80;
-export const MAX_SKETCH_HEIGHT = 1600;
+export const MAX_SKETCH_HEIGHT = 6000;
 export const MIN_SKETCH_COORD = -2000;
-export const MAX_SKETCH_COORD = 4000;
-export const MAX_SKETCH_DIM = 4000;
+export const MAX_SKETCH_COORD = 8000;
+export const MAX_SKETCH_DIM = 8000;
 export const MIN_SKETCH_FONT_SIZE = 9;
 export const MAX_SKETCH_FONT_SIZE = 36;
 export const SKETCH_RECT_RADIUS = 8;
+export const MIN_READABLE_SKETCH_SCALE = 0.72;
+export const MAX_SKETCH_PNG_EDGE_PX = 8192;
 
 const SKETCH_COLOR_SET = new Set<string>(SKETCH_COLORS);
 const SKETCH_KIND_SET = new Set<string>(SKETCH_SHAPE_KINDS);
@@ -1735,5 +1737,180 @@ export function buildSketchRenderScene(
     title: normalized.title,
     subtitle: normalized.subtitle,
     shapes: rendered,
+  };
+}
+
+export interface SketchPngExportSize {
+  scale: number;
+  pixelWidth: number;
+  pixelHeight: number;
+  wasClamped: boolean;
+}
+
+/**
+ * Compute PNG rasterization scale and pixel dimensions with a strict single-edge ceiling
+ * (default 8192px) so tall vertical-scroll sketches never exceed Canvas texture limits.
+ */
+export function computeSketchPngExportSize(
+  width: number,
+  height: number,
+  preferredScale = 2,
+  maxEdgePx = MAX_SKETCH_PNG_EDGE_PX,
+): SketchPngExportSize {
+  const safeW = Number.isFinite(width) && width > 0 ? width : DEFAULT_SKETCH_WIDTH;
+  const safeH = Number.isFinite(height) && height > 0 ? height : DEFAULT_SKETCH_HEIGHT;
+  const safePreferred =
+    Number.isFinite(preferredScale) && preferredScale > 0 ? preferredScale : 2;
+  const safeMaxEdge =
+    Number.isFinite(maxEdgePx) && maxEdgePx >= 64
+      ? Math.floor(maxEdgePx)
+      : MAX_SKETCH_PNG_EDGE_PX;
+  const maxLogicalDim = Math.max(safeW, safeH);
+  const maxAllowedScale = safeMaxEdge / maxLogicalDim;
+  const scale = Math.min(safePreferred, maxAllowedScale);
+  const wasClamped = maxAllowedScale < safePreferred;
+  const pixelWidth = Math.max(1, Math.min(safeMaxEdge, Math.round(safeW * scale)));
+  const pixelHeight = Math.max(1, Math.min(safeMaxEdge, Math.round(safeH * scale)));
+  return {
+    scale,
+    pixelWidth,
+    pixelHeight,
+    wasClamped,
+  };
+}
+
+export type SketchZoomPreference = 'auto' | 'fit' | 'full';
+export type SketchDisplayMode = 'fit' | 'vertical-1x' | 'readable-floor' | 'full';
+
+export interface SketchDisplayLayout {
+  mode: SketchDisplayMode;
+  scale: number;
+  displayWidth: number | null;
+  displayHeight: number | null;
+  isVerticalScroll: boolean;
+  needsHorizontalScroll: boolean;
+  canToggleZoom: boolean;
+}
+
+/**
+ * Compute readable viewport sizing for a SVG sketch board:
+ * - Vertical scrolls (`width <= stageWidth` and `height > containerHeight`) preserve 1:1 crisp typography.
+ * - Ultra-wide boards whose fit scale drops below `minReadableScale` (0.72) enforce a readable width floor
+ *   with horizontal micro-scroll and expose a one-click Fit / 100% toggle.
+ */
+export function computeSketchDisplayLayout(params: {
+  sceneWidth: number;
+  sceneHeight: number;
+  stageWidth: number;
+  containerHeight?: number;
+  compact?: boolean;
+  zoomPref?: SketchZoomPreference;
+  minReadableScale?: number;
+}): SketchDisplayLayout {
+  const {
+    sceneWidth,
+    sceneHeight,
+    stageWidth,
+    containerHeight = 0,
+    compact = false,
+    zoomPref = 'auto',
+    minReadableScale = MIN_READABLE_SKETCH_SCALE,
+  } = params;
+
+  if (compact || !Number.isFinite(sceneWidth) || sceneWidth <= 0 || !Number.isFinite(sceneHeight) || sceneHeight <= 0) {
+    return {
+      mode: 'fit',
+      scale: 1,
+      displayWidth: null,
+      displayHeight: null,
+      isVerticalScroll: false,
+      needsHorizontalScroll: false,
+      canToggleZoom: false,
+    };
+  }
+
+  if (!Number.isFinite(stageWidth) || stageWidth <= 0) {
+    return {
+      mode: 'fit',
+      scale: 1,
+      displayWidth: null,
+      displayHeight: null,
+      isVerticalScroll: containerHeight > 0 && sceneHeight > containerHeight,
+      needsHorizontalScroll: false,
+      canToggleZoom: false,
+    };
+  }
+
+  const safeMinReadable =
+    Number.isFinite(minReadableScale) && minReadableScale > 0 && minReadableScale <= 1
+      ? minReadableScale
+      : MIN_READABLE_SKETCH_SCALE;
+  const fitScale = stageWidth / sceneWidth;
+  const isTall = containerHeight > 0 && sceneHeight > containerHeight;
+  const isVerticalStrip = sceneWidth <= stageWidth && isTall;
+  const needsReadableFloor = sceneWidth > stageWidth && fitScale < safeMinReadable;
+  const canToggleZoom = needsReadableFloor;
+
+  if (zoomPref === 'fit' && canToggleZoom) {
+    const fittedH = Math.round(sceneHeight * fitScale);
+    return {
+      mode: 'fit',
+      scale: Math.round(fitScale * 1000) / 1000,
+      displayWidth: Math.round(stageWidth),
+      displayHeight: fittedH,
+      isVerticalScroll: containerHeight > 0 && fittedH > containerHeight,
+      needsHorizontalScroll: false,
+      canToggleZoom: true,
+    };
+  }
+
+  if (zoomPref === 'full' && canToggleZoom) {
+    return {
+      mode: 'full',
+      scale: 1,
+      displayWidth: Math.round(sceneWidth),
+      displayHeight: Math.round(sceneHeight),
+      isVerticalScroll: isTall,
+      needsHorizontalScroll: sceneWidth > stageWidth + 1,
+      canToggleZoom: true,
+    };
+  }
+
+  if (isVerticalStrip) {
+    return {
+      mode: 'vertical-1x',
+      scale: 1,
+      displayWidth: Math.round(sceneWidth),
+      displayHeight: Math.round(sceneHeight),
+      isVerticalScroll: true,
+      needsHorizontalScroll: false,
+      canToggleZoom: false,
+    };
+  }
+
+  if (needsReadableFloor) {
+    const flooredW = Math.round(sceneWidth * safeMinReadable);
+    const flooredH = Math.round(sceneHeight * safeMinReadable);
+    return {
+      mode: 'readable-floor',
+      scale: safeMinReadable,
+      displayWidth: flooredW,
+      displayHeight: flooredH,
+      isVerticalScroll: containerHeight > 0 && flooredH > containerHeight,
+      needsHorizontalScroll: flooredW > stageWidth + 1,
+      canToggleZoom: true,
+    };
+  }
+
+  const clampedScale = Math.round(Math.min(1, fitScale) * 1000) / 1000;
+  const renderedH = Math.round(sceneHeight * Math.min(1, fitScale));
+  return {
+    mode: 'fit',
+    scale: clampedScale,
+    displayWidth: null,
+    displayHeight: null,
+    isVerticalScroll: containerHeight > 0 && renderedH > containerHeight,
+    needsHorizontalScroll: false,
+    canToggleZoom: false,
   };
 }

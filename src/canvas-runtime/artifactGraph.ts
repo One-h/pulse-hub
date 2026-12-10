@@ -33,9 +33,13 @@ export {
 export const DEFAULT_GRAPH_BRANCH_ID = 'main';
 export const GRAPH_MIN_ZOOM = 0.28;
 export const GRAPH_MAX_ZOOM = 2.0;
+export const GRAPH_READABLE_MIN_SCALE = 0.85;
+export const GRAPH_READABLE_SCROLL_MIN_NODES = 7;
 
 export type GraphLayoutDirection = 'LR' | 'TB';
 export type GraphLayoutDirectionPreference = 'auto' | GraphLayoutDirection;
+export type GraphViewMode = 'fit' | 'readable' | 'manual';
+export type GraphViewModePreference = 'auto' | GraphViewMode;
 
 export interface GraphViewportTransform {
   scale: number;
@@ -800,6 +804,174 @@ export function computeGraphFitTransform(
   return { scale, x, y };
 }
 
+export interface GraphReadableScrollOptions {
+  padding?: number;
+  minScale?: number;
+  maxScale?: number;
+  focusTarget?: 'top' | 'latest';
+  targetNode?: { x: number; y: number; w: number; h: number } | null;
+}
+
+/**
+ * Determine whether a Living Graph should default to Readable Vertical Scroll Mode
+ * instead of shrinking the entire graph below readable font sizes.
+ */
+export function shouldDefaultToReadableGraphMode(params: {
+  visibleNodeCount: number;
+  fitScale: number;
+}): boolean {
+  return (
+    params.visibleNodeCount >= GRAPH_READABLE_SCROLL_MIN_NODES &&
+    Number.isFinite(params.fitScale) &&
+    params.fitScale < GRAPH_READABLE_MIN_SCALE
+  );
+}
+
+/**
+ * Compute a readable viewport transform with a strict minimum scale floor (`>= 0.85`),
+ * fitting horizontally when possible and anchoring vertically either at the top or around
+ * the target latest/milestone node for smooth vertical scrolling.
+ */
+export function computeGraphReadableScrollTransform(
+  containerWidth: number,
+  containerHeight: number,
+  sceneWidth: number,
+  sceneHeight: number,
+  options: GraphReadableScrollOptions = {},
+): GraphViewportTransform {
+  const padding = options.padding ?? 16;
+  const minScale = options.minScale ?? GRAPH_READABLE_MIN_SCALE;
+  const maxScale = options.maxScale ?? 1;
+
+  if (
+    !Number.isFinite(containerWidth) ||
+    !Number.isFinite(containerHeight) ||
+    !Number.isFinite(sceneWidth) ||
+    !Number.isFinite(sceneHeight) ||
+    containerWidth <= 0 ||
+    containerHeight <= 0 ||
+    sceneWidth <= 0 ||
+    sceneHeight <= 0
+  ) {
+    return { scale: 1, x: 0, y: 0 };
+  }
+
+  const availW = Math.max(40, containerWidth - padding * 2);
+  const rawWidthScale = availW / sceneWidth;
+  const clamped = Math.max(minScale, Math.min(maxScale, rawWidthScale));
+  const scale = Math.round(clamped * 1000) / 1000;
+
+  const scaledW = sceneWidth * scale;
+  const scaledH = sceneHeight * scale;
+
+  let x: number;
+  if (scaledW <= containerWidth) {
+    x = Math.round((containerWidth - scaledW) / 2);
+  } else if (options.targetNode) {
+    const nodeCenterX = (options.targetNode.x + options.targetNode.w / 2) * scale;
+    const minX = containerWidth - scaledW - padding;
+    const maxX = padding;
+    x = Math.round(Math.max(minX, Math.min(maxX, containerWidth / 2 - nodeCenterX)));
+  } else {
+    x = padding;
+  }
+
+  let y: number;
+  if (scaledH <= containerHeight) {
+    y = Math.round((containerHeight - scaledH) / 2);
+  } else if (options.focusTarget === 'latest' && options.targetNode) {
+    const nodeCenterY = (options.targetNode.y + options.targetNode.h / 2) * scale;
+    const minY = containerHeight - scaledH - padding;
+    const maxY = padding;
+    y = Math.round(Math.max(minY, Math.min(maxY, containerHeight * 0.52 - nodeCenterY)));
+  } else {
+    y = padding;
+  }
+
+  return { scale, x, y };
+}
+
+/**
+ * Clamp a readable-scroll viewport transform within safe horizontal & vertical scroll bounds.
+ */
+export function clampGraphScrollViewport(
+  viewport: GraphViewportTransform,
+  containerWidth: number,
+  containerHeight: number,
+  sceneWidth: number,
+  sceneHeight: number,
+  padding = 16,
+): GraphViewportTransform {
+  if (
+    containerWidth <= 0 ||
+    containerHeight <= 0 ||
+    sceneWidth <= 0 ||
+    sceneHeight <= 0 ||
+    !Number.isFinite(viewport.scale) ||
+    viewport.scale <= 0
+  ) {
+    return viewport;
+  }
+  const scaledW = sceneWidth * viewport.scale;
+  const scaledH = sceneHeight * viewport.scale;
+
+  const x =
+    scaledW <= containerWidth
+      ? Math.round((containerWidth - scaledW) / 2)
+      : Math.round(
+          Math.max(containerWidth - scaledW - padding, Math.min(padding, viewport.x)),
+        );
+  const y =
+    scaledH <= containerHeight
+      ? Math.round((containerHeight - scaledH) / 2)
+      : Math.round(
+          Math.max(containerHeight - scaledH - padding, Math.min(padding, viewport.y)),
+        );
+
+  return { scale: viewport.scale, x, y };
+}
+
+/**
+ * Select the most relevant latest / active / milestone node to focus when jumping to latest.
+ */
+export function findLatestGraphFocusNode(
+  layout: GraphSceneLayout | null | undefined,
+): GraphNodeLayout | null {
+  if (!layout || layout.nodes.length === 0) return null;
+
+  const byId = new Map<string, GraphNodeLayout>(layout.nodes.map((nl) => [nl.node.id, nl]));
+  for (let i = layout.motion.addedNodeIds.length - 1; i >= 0; i -= 1) {
+    const match = byId.get(layout.motion.addedNodeIds[i]);
+    if (match) return match;
+  }
+  for (let i = layout.motion.statusChangedNodeIds.length - 1; i >= 0; i -= 1) {
+    const match = byId.get(layout.motion.statusChangedNodeIds[i]);
+    if (match) return match;
+  }
+
+  const pickBest = (candidates: readonly GraphNodeLayout[]): GraphNodeLayout | null => {
+    if (candidates.length === 0) return null;
+    let best = candidates[0];
+    for (let i = 1; i < candidates.length; i += 1) {
+      const cand = candidates[i];
+      if (
+        cand.node.updatedSeq > best.node.updatedSeq ||
+        (cand.node.updatedSeq === best.node.updatedSeq &&
+          (cand.y + cand.h > best.y + best.h ||
+            (cand.y + cand.h === best.y + best.h && cand.x + cand.w > best.x + best.w)))
+      ) {
+        best = cand;
+      }
+    }
+    return best;
+  };
+
+  const priority = layout.nodes.filter(
+    (nl) => nl.node.status === 'active' || nl.node.status === 'blocked' || nl.node.status === 'decided',
+  );
+  return pickBest(priority) ?? pickBest(layout.nodes);
+}
+
 /**
  * Clamp a manual zoom scale to safe visual bounds.
  */
@@ -1389,7 +1561,7 @@ export function computeGraphLayout(
 
   if (!hasExplicitGroups) {
     if (direction === 'TB') {
-      // Top-to-bottom rank-based DAG layout without groups (supports heterogeneous node sizes)
+      // Top-to-bottom rank-based DAG layout without groups (wraps wide ranks at 3 nodes/row for readable scrolling)
       const byRank = new Map<number, GraphNode[]>();
       let maxRank = 0;
       for (const node of visibleNodes) {
@@ -1400,21 +1572,51 @@ export function computeGraphLayout(
         byRank.set(rank, list);
       }
 
+      const maxNodesPerRow = 3;
+      const tbRows: GraphNode[][] = [];
+      for (let r = 0; r <= maxRank; r += 1) {
+        const bucket = byRank.get(r) ?? [];
+        if (bucket.length === 0) continue;
+        const hasRichInBucket = bucket.some((n) => Array.isArray(n.blocks) && n.blocks.length > 0);
+        if (!hasRichInBucket) {
+          for (let i = 0; i < bucket.length; i += maxNodesPerRow) {
+            tbRows.push(bucket.slice(i, i + maxNodesPerRow));
+          }
+        } else {
+          let currentRow: GraphNode[] = [];
+          let currentW = 0;
+          for (const node of bucket) {
+            const nw = getNodeSize(node).w;
+            const candidateW = currentRow.length === 0 ? nw : currentW + tbNodeGapX + nw;
+            if (
+              currentRow.length > 0 &&
+              (currentRow.length >= maxNodesPerRow || candidateW > tbRichRowMaxW)
+            ) {
+              tbRows.push(currentRow);
+              currentRow = [node];
+              currentW = nw;
+            } else {
+              currentRow.push(node);
+              currentW = candidateW;
+            }
+          }
+          if (currentRow.length > 0) {
+            tbRows.push(currentRow);
+          }
+        }
+      }
+
       const measureRowWidth = (list: readonly GraphNode[]) =>
         list.reduce((sum, n) => sum + getNodeSize(n).w, 0) +
         Math.max(0, list.length - 1) * tbNodeGapX;
 
       let maxRowW = defaultNodeW;
-      for (let r = 0; r <= maxRank; r += 1) {
-        const list = byRank.get(r) ?? [];
-        if (list.length === 0) continue;
-        maxRowW = Math.max(maxRowW, measureRowWidth(list));
+      for (const rowList of tbRows) {
+        maxRowW = Math.max(maxRowW, measureRowWidth(rowList));
       }
 
       let yCursor = stagePad;
-      for (let r = 0; r <= maxRank; r += 1) {
-        const list = byRank.get(r) ?? [];
-        if (list.length === 0) continue;
+      tbRows.forEach((list, rowIdx) => {
         const rowW = measureRowWidth(list);
         let xCursor = stagePad + Math.round((maxRowW - rowW) / 2);
         let rowMaxH = baseNodeH;
@@ -1428,7 +1630,7 @@ export function computeGraphLayout(
             w,
             h,
             column: colIdx,
-            row: r,
+            row: rowIdx,
             isChanged: changedNodeSet.has(node.id),
             isAdded: addedNodeSet.has(node.id),
             isStatusChanged: statusChangedNodeSet.has(node.id),
@@ -1438,7 +1640,7 @@ export function computeGraphLayout(
           xCursor += w + tbNodeGapX;
         });
         yCursor += rowMaxH + tbRowGap;
-      }
+      });
 
       const totalW = Math.max(compact ? 300 : 420, stagePad * 2 + maxRowW);
       const totalH = Math.max(

@@ -48,6 +48,7 @@ export const BROWSER_TEST_WEIGHTS_MS = Object.freeze({
   'tests/browser/acp-markdown.test.ts': 6542,
   'tests/browser/schema-callout-flow-blocks.test.ts': 6500,
   'tests/browser/schema-sketch-block.test.ts': 7500,
+  'tests/browser/vertical-scroll-graph-sketch.test.ts': 10000,
   'tests/browser/sketch-autostack-layout.test.ts': 7500,
   'tests/browser/sketch-callout-geometry-audit.test.ts': 7500,
   'tests/browser/artifact-deliverable.test.ts': 6503,

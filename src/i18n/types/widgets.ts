@@ -166,6 +166,9 @@ export interface WidgetsLocaleMessages {
     sketchStyleClean: string;
     sketchStyleHand: string;
     sketchStyleToggleAria: string;
+    sketchZoomToggleAria: string;
+    sketchZoomFit: string;
+    sketchZoomFull: string;
     sketchExportSvg: string;
     sketchExportSvgTitle: string;
     sketchExportPng: string;

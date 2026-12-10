@@ -184,11 +184,21 @@
   overflow: hidden;
 }
 
+.schema-sketch-stage.is-scrollable-x {
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+}
+
 .schema-sketch-svg {
   display: block;
   width: 100%;
   height: auto;
   user-select: text;
+}
+
+.schema-sketch-stage.is-vertical-scroll:not(.is-scrollable-x) .schema-sketch-svg {
+  margin: 0 auto;
 }
 
 .schema-sketch-dot {

@@ -13,6 +13,10 @@ export interface GraphLocaleMessages {
     rejectedHiddenSummary: (count: number) => string;
     fitViewBtn: string;
     fitViewShort: string;
+    readableViewBtn: string;
+    readableViewShort: string;
+    jumpToLatestNodeBtn: string;
+    jumpToLatestNodeShort: string;
     zoomInAria: string;
     zoomOutAria: string;
     zoomResetAria: string;
