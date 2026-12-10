@@ -22,6 +22,7 @@ import type {
   WidgetBundleDto,
 } from '../../generated/protocol';
 import type { AppCoordinator } from '../../state/appCoordinator';
+import { createViewportStore, type ViewportStore } from '../../state/viewportStore';
 import { isTauriRuntime } from '../useDesktopSettings';
 import {
   loadInitialPreviewViewports,
@@ -87,25 +88,31 @@ export interface UseCanvasViewportParams {
   desktopSettingsRef: React.MutableRefObject<DesktopSettings>;
   bundlesRef: React.MutableRefObject<WidgetBundleDto[]>;
   coordinator: AppCoordinator;
+  viewportStore?: ViewportStore;
 }
 
 export function useCanvasViewport({
   desktopSettingsRef,
   bundlesRef,
   coordinator,
+  viewportStore: viewportStoreProp,
 }: UseCanvasViewportParams) {
   const viewportsByCanvasRef = useRef<Record<string, ViewportState>>(
     loadInitialPreviewViewports(),
   );
-  const [viewport, setViewportState] = useState<ViewportState>(() => {
+  const [fallbackStore] = useState<ViewportStore>(() => createViewportStore());
+  const viewportStore = viewportStoreProp ?? fallbackStore;
+  const initializedStoreRef = useRef(false);
+  if (!initializedStoreRef.current) {
+    initializedStoreRef.current = true;
     const initialCid = desktopSettingsRef.current.activeCanvasId;
-    return viewportsByCanvasRef.current[initialCid]
+    const initialVp = viewportsByCanvasRef.current[initialCid]
       ? { ...viewportsByCanvasRef.current[initialCid] }
       : { ...DEFAULT_VIEWPORT };
-  });
-  const viewportRef = useRef<ViewportState>(viewport);
+    viewportStore.commit(initialVp, { animating: false });
+  }
+  const viewportRef = useRef<ViewportState>(viewportStore.getLiveViewport());
   const userViewportSeqRef = useRef<number>(0);
-  const [viewportAnimating, setViewportAnimating] = useState(false);
   const viewportAnimTimerRef = useRef<number | null>(null);
   const viewportPersistTimerRef = useRef<number | null>(null);
   const pendingTauriViewportRef = useRef<{ canvasId: string; viewport: ViewportState } | null>(
@@ -117,20 +124,20 @@ export function useCanvasViewport({
       window.clearTimeout(viewportAnimTimerRef.current);
       viewportAnimTimerRef.current = null;
     }
-    setViewportAnimating(false);
-  }, []);
+    viewportStore.setAnimating(false);
+  }, [viewportStore]);
 
   const triggerViewportAnimation = useCallback(() => {
     if (typeof window === 'undefined') return;
     if (viewportAnimTimerRef.current !== null) {
       window.clearTimeout(viewportAnimTimerRef.current);
     }
-    setViewportAnimating(true);
+    viewportStore.setAnimating(true);
     viewportAnimTimerRef.current = window.setTimeout(() => {
       viewportAnimTimerRef.current = null;
-      setViewportAnimating(false);
+      viewportStore.setAnimating(false);
     }, 250);
-  }, []);
+  }, [viewportStore]);
 
   const flushPendingViewportSave = useCallback(() => {
     if (viewportPersistTimerRef.current !== null && typeof window !== 'undefined') {
@@ -197,6 +204,34 @@ export function useCanvasViewport({
     [flushPendingViewportSave],
   );
 
+  const applyFastPathViewport = useCallback(
+    (nextOrUpdater: React.SetStateAction<ViewportState>): ViewportState => {
+      if (viewportAnimTimerRef.current !== null && typeof window !== 'undefined') {
+        window.clearTimeout(viewportAnimTimerRef.current);
+        viewportAnimTimerRef.current = null;
+      }
+      const rawNext =
+        typeof nextOrUpdater === 'function' ? nextOrUpdater(viewportRef.current) : nextOrUpdater;
+      const sanitized = sanitizeViewportState(rawNext);
+      viewportRef.current = sanitized;
+      viewportStore.setLive(sanitized);
+      return sanitized;
+    },
+    [viewportStore],
+  );
+
+  const commitFastPathViewport = useCallback(
+    (nextOverride?: ViewportState) => {
+      clearViewportAnimation();
+      userViewportSeqRef.current += 1;
+      const sanitized = sanitizeViewportState(nextOverride ?? viewportRef.current);
+      viewportRef.current = sanitized;
+      viewportStore.commit(sanitized, { animating: false });
+      persistViewportForCanvas(desktopSettingsRef.current.activeCanvasId, sanitized, false);
+    },
+    [clearViewportAnimation, desktopSettingsRef, persistViewportForCanvas, viewportStore],
+  );
+
   const setViewport = useCallback(
     (nextOrUpdater: React.SetStateAction<ViewportState>) => {
       clearViewportAnimation();
@@ -205,10 +240,10 @@ export function useCanvasViewport({
         typeof nextOrUpdater === 'function' ? nextOrUpdater(viewportRef.current) : nextOrUpdater;
       const sanitized = sanitizeViewportState(rawNext);
       viewportRef.current = sanitized;
-      setViewportState(sanitized);
+      viewportStore.commit(sanitized, { animating: false });
       persistViewportForCanvas(desktopSettingsRef.current.activeCanvasId, sanitized, false);
     },
-    [clearViewportAnimation, desktopSettingsRef, persistViewportForCanvas],
+    [clearViewportAnimation, desktopSettingsRef, persistViewportForCanvas, viewportStore],
   );
 
   const hydrateCanvasViewports = useCallback(
@@ -222,14 +257,12 @@ export function useCanvasViewport({
       viewportsByCanvasRef.current = normalized;
       const cid = targetCanvasId ?? desktopSettingsRef.current.activeCanvasId;
       const next = normalized[cid] ? { ...normalized[cid] } : { ...DEFAULT_VIEWPORT };
-      if (!areViewportsEqual(viewportRef.current, next)) {
-        viewportRef.current = next;
-        setViewportState(next);
-      } else {
-        viewportRef.current = next;
+      viewportRef.current = next;
+      if (!areViewportsEqual(viewportStore.getSnapshot(), next)) {
+        viewportStore.commit(next, { animating: false });
       }
     },
-    [desktopSettingsRef],
+    [desktopSettingsRef, viewportStore],
   );
 
   const applyRecoveredViewport = useCallback(
@@ -241,10 +274,10 @@ export function useCanvasViewport({
         return;
       }
       viewportRef.current = sanitized;
-      setViewportState(sanitized);
+      viewportStore.commit(sanitized, { animating: false });
       persistViewportForCanvas(cid, sanitized, true);
     },
-    [clearViewportAnimation, desktopSettingsRef, persistViewportForCanvas],
+    [clearViewportAnimation, desktopSettingsRef, persistViewportForCanvas, viewportStore],
   );
 
   const syncViewportOnCanvasSwitch = useCallback(
@@ -254,9 +287,9 @@ export function useCanvasViewport({
       const saved = viewportsByCanvasRef.current[nextCanvasId];
       const nextViewport = saved ? { ...saved } : { ...DEFAULT_VIEWPORT };
       viewportRef.current = nextViewport;
-      setViewportState(nextViewport);
+      viewportStore.commit(nextViewport, { animating: false });
     },
-    [clearViewportAnimation, flushPendingViewportSave],
+    [clearViewportAnimation, flushPendingViewportSave, viewportStore],
   );
 
   const removeCanvasViewport = useCallback((canvasId: string, persistPreview = false) => {
@@ -274,7 +307,7 @@ export function useCanvasViewport({
       if (isEdgeAdapted) {
         const zero = { ...DEFAULT_VIEWPORT };
         viewportRef.current = zero;
-        setViewportState(zero);
+        viewportStore.commit(zero, { animating: false });
         return;
       }
       const cid = desktopSettingsRef.current.activeCanvasId;
@@ -282,9 +315,9 @@ export function useCanvasViewport({
         ? { ...viewportsByCanvasRef.current[cid] }
         : { ...DEFAULT_VIEWPORT };
       viewportRef.current = restored;
-      setViewportState(restored);
+      viewportStore.commit(restored, { animating: false });
     },
-    [clearViewportAnimation, desktopSettingsRef],
+    [clearViewportAnimation, desktopSettingsRef, viewportStore],
   );
 
   const handleResetViewport = useCallback(() => {
@@ -292,9 +325,9 @@ export function useCanvasViewport({
     triggerViewportAnimation();
     const zero = { ...DEFAULT_VIEWPORT };
     viewportRef.current = zero;
-    setViewportState(zero);
+    viewportStore.commit(zero, { animating: true });
     persistViewportForCanvas(desktopSettingsRef.current.activeCanvasId, zero, true);
-  }, [desktopSettingsRef, persistViewportForCanvas, triggerViewportAnimation]);
+  }, [desktopSettingsRef, persistViewportForCanvas, triggerViewportAnimation, viewportStore]);
 
   const commitViewport = useCallback(
     (next: ViewportState) => {
@@ -302,10 +335,10 @@ export function useCanvasViewport({
       userViewportSeqRef.current += 1;
       const sanitized = sanitizeViewportState(next);
       viewportRef.current = sanitized;
-      setViewportState(sanitized);
+      viewportStore.commit(sanitized, { animating: false });
       persistViewportForCanvas(desktopSettingsRef.current.activeCanvasId, sanitized, true);
     },
-    [clearViewportAnimation, desktopSettingsRef, persistViewportForCanvas],
+    [clearViewportAnimation, desktopSettingsRef, persistViewportForCanvas, viewportStore],
   );
 
   const applyAnimatedViewport = useCallback(
@@ -315,10 +348,10 @@ export function useCanvasViewport({
       triggerViewportAnimation();
       const sanitized = sanitizeViewportState(next);
       viewportRef.current = sanitized;
-      setViewportState(sanitized);
+      viewportStore.commit(sanitized, { animating: true });
       persistViewportForCanvas(cid, sanitized, true);
     },
-    [desktopSettingsRef, persistViewportForCanvas, triggerViewportAnimation],
+    [desktopSettingsRef, persistViewportForCanvas, triggerViewportAnimation, viewportStore],
   );
 
   const jumpViewport = useCallback(
@@ -427,11 +460,12 @@ export function useCanvasViewport({
   );
 
   return {
-    viewport,
+    viewportStore,
     viewportRef,
     userViewportSeqRef,
-    viewportAnimating,
     setViewport,
+    applyFastPathViewport,
+    commitFastPathViewport,
     commitViewport,
     jumpViewport,
     hydrateCanvasViewports,

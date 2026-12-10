@@ -19,6 +19,7 @@ import {
   resolveWidgetName,
   useI18n,
 } from '../i18n';
+import { useViewportZoomPercent } from '../state/ViewportContext';
 import type { DetectedAcpAgent } from '../theme/agentConfig';
 import { useDeveloperMode } from '../theme/developerMode';
 import { getRendererCategoryLabel } from '../theme/uiCopy';
@@ -29,6 +30,7 @@ import { ArchivedArtifactsSection } from './ArchivedArtifactsSection';
 import { CanvasSwitcher } from './CanvasSwitcher';
 import '../styles/viewport-fit.css';
 import '../styles/widget-catalog-groups.css';
+import '../styles/canvas-offscreen-perf.css';
 
 type BottomPopover = 'layout' | 'add-card' | null;
 
@@ -92,7 +94,8 @@ const PulseTopologyIcon: React.FC = () => (
 );
 
 interface BottomDockProps {
-  viewport: ViewportState;
+  viewport?: ViewportState;
+  zoomPercent?: number;
   marqueeMode: boolean;
   selectedCount: number;
   canvases: CanvasInfo[];
@@ -141,8 +144,9 @@ interface BottomDockProps {
   onClearArchivedArtifacts?: () => void | Promise<unknown>;
 }
 
-export const BottomDock: React.FC<BottomDockProps> = ({
-  viewport,
+export const BottomDock: React.FC<BottomDockProps> = React.memo(function BottomDock({
+  viewport: viewportProp,
+  zoomPercent: zoomPercentProp,
   marqueeMode,
   selectedCount,
   canvases,
@@ -189,10 +193,12 @@ export const BottomDock: React.FC<BottomDockProps> = ({
   onRestoreArchivedArtifact,
   onDeleteArchivedArtifact,
   onClearArchivedArtifacts,
-}) => {
+}) {
   const { resolvedLocale, t } = useI18n();
   const dk = t.dock;
   const isDevMode = useDeveloperMode();
+  const subscribedZoomPercent = useViewportZoomPercent(viewportProp?.scale);
+  const displayZoomPercent = zoomPercentProp ?? subscribedZoomPercent;
   const [internalPopover, setInternalPopover] = useState<BottomPopover>(null);
   const [layoutStrategy, setLayoutStrategy] = useState<AutoLayoutStrategy>('grid');
   const dockRef = useRef<HTMLDivElement | null>(null);
@@ -370,7 +376,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
           onClick={onResetViewport}
           onDoubleClick={() => onFitToView?.()}
         >
-          {Math.round(viewport.scale * 100)}%
+          {displayZoomPercent}%
         </button>
         <button
           type="button"
@@ -703,4 +709,4 @@ export const BottomDock: React.FC<BottomDockProps> = ({
       </div>
     </div>
   );
-};
+});

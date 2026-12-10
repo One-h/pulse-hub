@@ -1,6 +1,7 @@
 import type React from 'react';
 import type { DragItemSnapshot } from '../../canvas-runtime/canvasInteraction';
 import type { PinnedSafeInsets } from '../../canvas-runtime/pinnedLayout';
+import type { SemanticZoomLod } from '../../canvas-runtime/semanticZoom';
 import type {
   ResizeCorner,
   ViewportState,
@@ -115,6 +116,9 @@ export interface UseCanvasGesturesParams {
   extraCardLayouts?: CanvasLayoutItem[];
   visibleIdSet: Set<string>;
   viewport: ViewportState;
+  liveViewportRef?: React.RefObject<ViewportState>;
+  committedViewportRef?: React.RefObject<ViewportState>;
+  committedLodRef?: React.RefObject<SemanticZoomLod>;
   viewportSize: { width: number; height: number };
   rightReservedWidth?: number;
   pinnedSafeInsets?: PinnedSafeInsets;
@@ -123,6 +127,9 @@ export interface UseCanvasGesturesParams {
   windowHidden: boolean;
   focusSelectRequest?: FocusSelectRequest | null;
   onViewportChange: React.Dispatch<React.SetStateAction<ViewportState>>;
+  onFastPathViewport?: (nextOrUpdater: React.SetStateAction<ViewportState>) => ViewportState;
+  onCommitFastPathViewport?: (nextOverride?: ViewportState) => void;
+  onFastPathStageActivity?: (active: boolean) => void;
   onChangeMarqueeMode: (enabled: boolean) => void;
   onSpaceHeldChange: (held: boolean) => void;
   onSelectionCountChange?: (count: number) => void;
