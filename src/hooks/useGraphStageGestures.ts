@@ -59,6 +59,7 @@ export interface UseGraphStageGesturesParams {
   stageWrapRef: React.RefObject<HTMLDivElement | null>;
   stageSizeRef: React.RefObject<{ width: number; height: number }>;
   hasContentRef: React.RefObject<boolean>;
+  gesturesEnabledRef?: React.RefObject<boolean>;
   onGestureViewportUpdateRef: React.RefObject<
     (updater: (current: GraphViewportTransform) => GraphViewportTransform) => void
   >;
@@ -69,11 +70,14 @@ export interface UseGraphStageGesturesParams {
  * listeners directly on a Living Graph stage container so two-finger pan, mouse wheel scroll,
  * Shift+wheel horizontal pan, Ctrl/Cmd+wheel zoom, and trackpad pinch work smoothly in both
  * card and focus modes without leaking to the outer canvas or blocking inspector scrolling.
+ * When `gesturesEnabledRef` is false (e.g., unselected small card or canvas zoom-out pass-through),
+ * stage wheel/pinch listeners yield cleanly so events pass through to the outer canvas.
  */
 export function useGraphStageGestures({
   stageWrapRef,
   stageSizeRef,
   hasContentRef,
+  gesturesEnabledRef,
   onGestureViewportUpdateRef,
 }: UseGraphStageGesturesParams): void {
   const webkitGestureStateRef = useRef<WebKitGestureState>({
@@ -155,6 +159,9 @@ export function useGraphStageGestures({
     };
 
     const handleNativeWheel = (e: WheelEvent) => {
+      if (gesturesEnabledRef && !gesturesEnabledRef.current) {
+        return;
+      }
       const isZoomGesture = e.ctrlKey || e.metaKey;
       const pageSize = stageSizeRef.current;
 
@@ -222,6 +229,9 @@ export function useGraphStageGestures({
     };
 
     const handleGestureStart: EventListener = (rawEvent) => {
+      if (gesturesEnabledRef && !gesturesEnabledRef.current) {
+        return;
+      }
       const e = rawEvent as WebKitGestureEvent;
       e.preventDefault();
       e.stopPropagation();
@@ -233,6 +243,9 @@ export function useGraphStageGestures({
     };
 
     const handleGestureChange: EventListener = (rawEvent) => {
+      if (gesturesEnabledRef && !gesturesEnabledRef.current) {
+        return;
+      }
       const e = rawEvent as WebKitGestureEvent;
       e.preventDefault();
       e.stopPropagation();
@@ -257,6 +270,9 @@ export function useGraphStageGestures({
     };
 
     const handleGestureEnd: EventListener = (rawEvent) => {
+      if (gesturesEnabledRef && !gesturesEnabledRef.current) {
+        return;
+      }
       rawEvent.preventDefault();
       rawEvent.stopPropagation();
       resetWebKitGesture();
@@ -276,5 +292,5 @@ export function useGraphStageGestures({
       window.removeEventListener('blur', resetWebKitGesture);
       resetWebKitGesture();
     };
-  }, [hasContentRef, onGestureViewportUpdateRef, stageSizeRef, stageWrapRef]);
+  }, [gesturesEnabledRef, hasContentRef, onGestureViewportUpdateRef, stageSizeRef, stageWrapRef]);
 }

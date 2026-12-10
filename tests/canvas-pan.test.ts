@@ -205,4 +205,109 @@ describe('L1: Canvas Stage Pointer Pass-Through, Unified Default Pan & Dock Cont
     expect(pannedAfterZoom.offsetY).toBeCloseTo(zoomedOut.offsetY - 65, 4);
     expect(toCssTransform(pannedAfterZoom)).toContain('scale(0.75)');
   });
+
+  it('marks Living Graph small card wheel capture inactive by default or when canvas scale < 0.75', () => {
+    const graphBundle: WidgetBundleDto = {
+      package: {
+        manifest: {
+          schemaVersion: '1.0',
+          id: 'com.pulsehub.artifact.graph-pan-sample',
+          name: 'Graph Sample',
+          version: '1.0.0',
+          author: 'pulse-hub',
+          renderer: 'schema',
+          defaultSize: { w: 420, h: 280 },
+          topics: [],
+          sources: [],
+          permissions: { network: [] },
+          configSchema: {},
+          actions: [],
+          artifact: {
+            kind: 'graph',
+            artifactId: 'graph-pan-sample',
+            version: 1,
+          },
+        },
+        logicJs: null,
+        viewHtml: null,
+      },
+      layout: {
+        canvasId: 'default',
+        widgetId: 'com.pulsehub.artifact.graph-pan-sample',
+        x: 80,
+        y: 80,
+        w: 420,
+        h: 280,
+        visible: true,
+        zIndex: 1,
+      },
+      state: {
+        widgetId: 'com.pulsehub.artifact.graph-pan-sample',
+        state: {
+          artifactId: 'graph-pan-sample',
+          activeBranchId: 'main',
+          branches: [{ branchId: 'main', title: 'Main' }],
+          ops: [
+            {
+              seq: 1,
+              branchId: 'main',
+              ts: 1765000000000,
+              actor: 'Agent',
+              op: { op: 'add_node', id: 'n1', title: 'Root Node', status: 'active' },
+            },
+          ],
+        },
+        updatedAt: 1765000000000,
+      },
+    };
+
+    const baseProps = {
+      activeCanvasId: 'default',
+      bundles: [graphBundle],
+      tokens: THEMES.obsidian,
+      marqueeMode: false,
+      spaceHeld: false,
+      windowHidden: false,
+      lowPower: false,
+      pulseSignal: null,
+      runningActionKey: null,
+      lastActionOutcome: null,
+      onViewportChange: vi.fn(),
+      onChangeMarqueeMode: vi.fn(),
+      onSpaceHeldChange: vi.fn(),
+      onLayoutChange: vi.fn(),
+      onOpenConfig: vi.fn(),
+      onTriggerAction: vi.fn(),
+      onTriggerActionById: vi.fn().mockReturnValue({ ok: true }),
+      onSandboxStateUpdate: vi.fn(),
+      onRemixWidget: vi.fn(),
+      onRemoveFromCanvas: vi.fn(),
+      onExportWidget: vi.fn(),
+      onDeleteWidget: vi.fn(),
+    };
+
+    const normalHtml = renderToStaticMarkup(
+      React.createElement(
+        I18nProvider,
+        { locale: 'en-US' },
+        React.createElement(HybridCanvas, {
+          ...baseProps,
+          viewport: { offsetX: 0, offsetY: 0, scale: 1 },
+        }),
+      ),
+    );
+    expect(normalHtml).toContain('data-graph-wheel-active="false"');
+
+    const zoomedOutHtml = renderToStaticMarkup(
+      React.createElement(
+        I18nProvider,
+        { locale: 'en-US' },
+        React.createElement(HybridCanvas, {
+          ...baseProps,
+          viewport: { offsetX: 0, offsetY: 0, scale: 0.6 },
+        }),
+      ),
+    );
+    expect(zoomedOutHtml).toContain('data-graph-wheel-active="false"');
+  });
 });

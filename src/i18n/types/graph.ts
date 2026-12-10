@@ -23,6 +23,7 @@ export interface GraphLocaleMessages {
     replayExpandBtn: string;
     replayCollapseBtn: string;
     minimalSummaryBadge: (nodeCount: number, stepCount: number) => string;
+    wheelActivePill: string;
     copyFileRefTitle: (ref: string) => string;
     statusLabels: Record<GraphNodeStatus, string>;
     edgeLabels: Record<GraphEdgeKind, string>;

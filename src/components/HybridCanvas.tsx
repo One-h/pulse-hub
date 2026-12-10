@@ -36,6 +36,7 @@ import {
   type SemanticZoomLod,
 } from '../canvas-runtime/semanticZoom';
 import { toCssTransform, type ResizeCorner, type ViewportState } from '../canvas-runtime/Viewport';
+import { CANVAS_ZOOM_PASS_THROUGH_SCALE } from '../canvas-runtime/wheelGestureLock';
 import type { MonitorFeedbackPillState } from '../canvas-runtime/monitorFeedback';
 import type {
   AcpPermissionDecision,
@@ -711,6 +712,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
 
   const { t } = useI18n();
   const cardPointerEventsEnabled = !spaceHeld && !gestures.isInteracting;
+  const isCanvasZoomPassThrough = viewport.scale < CANVAS_ZOOM_PASS_THROUGH_SCALE;
 
   const effectiveStageScale = isEdgeAdapted ? 1 : viewport.scale;
   const prevStageLodRef = useRef<SemanticZoomLod>(resolveSemanticZoomLod(effectiveStageScale));
@@ -755,6 +757,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
         lowPower={lowPower}
         cardPointerEventsEnabled={cardPointerEventsEnabled}
         isSelected={gestures.selectedIds.has(id)}
+        isCanvasZoomPassThrough={isCanvasZoomPassThrough}
         isLineageHighlighted={highlightedLineageSessionIds.has(id)}
         isLineageDimmed={
           isLineageSpotlightActive &&
@@ -792,6 +795,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
         onPromoteArtifact={onPromoteArtifact}
         onArchiveArtifact={onArchiveArtifact}
         onShiftSelectPointerDown={gestures.handleCardShiftSelectPointerDown}
+        onActivateCard={gestures.activateCardSelection}
         onDragStart={gestures.handleCardDragStart}
         onResizeStart={gestures.handleCardResizeStart}
         onUpdateWidgetState={onUpdateWidgetState}

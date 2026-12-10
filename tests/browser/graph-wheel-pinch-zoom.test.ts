@@ -310,6 +310,41 @@ describe('L2: Living Graph Wheel Pan, Cursor-Anchored Pinch Zoom & Inspector Scr
             };
 
             const verifyStageGestures = async (rootSelector: string, modeLabel: 'card' | 'focus') => {
+              if (modeLabel === 'card') {
+                // Issue #309: small-card Living Graph requires click-to-select/activate before capturing wheel/pinch
+                const initiallyActive = await page.evalJson<string | null>(
+                  `document.querySelector(${JSON.stringify(rootSelector)})?.getAttribute('data-graph-wheel-active') ?? null`,
+                );
+                expect(initiallyActive).toBe('false');
+
+                const headerRect = await page.evalJson<{ x: number; y: number } | null>(`(() => {
+                  const frame = document.querySelector('[data-widget-id="${fixture.widgetId}"] .widget-drag-bar');
+                  const r = frame?.getBoundingClientRect();
+                  return r ? { x: Math.round(r.left + 32), y: Math.round(r.top + r.height / 2) } : null;
+                })()`);
+                expect(headerRect).not.toBeNull();
+                await page.cdp.send('Input.dispatchMouseEvent', {
+                  type: 'mousePressed',
+                  x: headerRect!.x,
+                  y: headerRect!.y,
+                  button: 'left',
+                  buttons: 1,
+                  clickCount: 1,
+                });
+                await page.cdp.send('Input.dispatchMouseEvent', {
+                  type: 'mouseReleased',
+                  x: headerRect!.x,
+                  y: headerRect!.y,
+                  button: 'left',
+                  buttons: 0,
+                  clickCount: 1,
+                });
+                await page.waitFor(
+                  `document.querySelector(${JSON.stringify(rootSelector)})?.getAttribute('data-graph-wheel-active') === 'true'`,
+                  5_000,
+                );
+              }
+
               const initial = await readGraphState(rootSelector);
               expect(initial.autoFit).toBe('true');
               expect(initial.stageRect).not.toBeNull();

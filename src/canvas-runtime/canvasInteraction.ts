@@ -400,32 +400,43 @@ export function canElementConsumeWheel(
   requireRoomInDirection = false,
 ): boolean {
   const allowsY = el.overflowY === 'auto' || el.overflowY === 'scroll';
-  if (allowsY && el.scrollHeight > el.clientHeight + 1 && Math.abs(deltaY) > 0) {
-    if (!requireRoomInDirection) {
-      return true;
-    }
-    if (deltaY > 0 && el.scrollTop + el.clientHeight < el.scrollHeight - 1) {
-      return true;
-    }
-    if (deltaY < 0 && el.scrollTop > 0) {
-      return true;
-    }
-  }
-
   const allowsX = el.overflowX === 'auto' || el.overflowX === 'scroll';
-  if (allowsX && el.scrollWidth > el.clientWidth + 1 && Math.abs(deltaX) > 0) {
-    if (!requireRoomInDirection) {
+  const canScrollY = allowsY && el.scrollHeight > el.clientHeight + 1;
+  const canScrollX = allowsX && el.scrollWidth > el.clientWidth + 1;
+  const absX = Math.abs(deltaX);
+  const absY = Math.abs(deltaY);
+
+  if (!requireRoomInDirection) {
+    if (canScrollY && absY > 0) {
       return true;
     }
-    if (deltaX > 0 && el.scrollLeft + el.clientWidth < el.scrollWidth - 1) {
+    if (canScrollX && absX > 0) {
       return true;
     }
-    if (deltaX < 0 && el.scrollLeft > 0) {
-      return true;
-    }
+    return false;
   }
 
-  return false;
+  const checkY = (): boolean => {
+    if (!canScrollY || absY === 0) return false;
+    if (deltaY > 0 && el.scrollTop + el.clientHeight < el.scrollHeight - 1) return true;
+    if (deltaY < 0 && el.scrollTop > 0) return true;
+    return false;
+  };
+
+  const checkX = (): boolean => {
+    if (!canScrollX || absX === 0) return false;
+    if (deltaX > 0 && el.scrollLeft + el.clientWidth < el.scrollWidth - 1) return true;
+    if (deltaX < 0 && el.scrollLeft > 0) return true;
+    return false;
+  };
+
+  if (absX > absY) {
+    return checkX();
+  }
+  if (absY > absX) {
+    return checkY();
+  }
+  return checkY() || checkX();
 }
 
 export function resolveCanvasShortcut(
