@@ -12,6 +12,7 @@ import { useDeveloperMode } from '../theme/developerMode';
 import type { DesignTokens } from '../theme/tokens';
 import { ArtifactGraphCard } from './ArtifactGraphCard';
 import { HtmlSandboxCard } from './HtmlSandboxCard';
+import { RichArtifactView } from './RichArtifactView';
 import { SchemaCard } from './SchemaCard';
 import '../styles/artifact-card.css';
 
@@ -119,7 +120,9 @@ export const ArtifactPreviewBody: React.FC<ArtifactPreviewBodyProps> = ({
           ? 'artifact-focus-body--html'
           : artifact.kind === 'graph'
             ? 'artifact-focus-body--graph'
-            : ''
+            : artifact.kind === 'rich'
+              ? 'artifact-focus-body--rich'
+              : ''
       }`}
       data-testid={bodyTestId}
       data-artifact-kind={artifact.kind}
@@ -163,6 +166,23 @@ export const ArtifactPreviewBody: React.FC<ArtifactPreviewBodyProps> = ({
           mode="focus"
           windowHidden={windowHidden}
           onRequestFork={onRequestGraphFork}
+        />
+      ) : artifact.kind === 'rich' ? (
+        <RichArtifactView
+          key={widgetId}
+          widgetId={widgetId}
+          artifactId={artifact.artifactId}
+          artifactVersion={artifact.version}
+          title={title}
+          widgetState={widgetState}
+          permissions={manifest.permissions}
+          mode="focus"
+          windowHidden={windowHidden}
+          onStateChange={
+            onUpdateWidgetState
+              ? (nextState) => onUpdateWidgetState(widgetId, nextState)
+              : undefined
+          }
         />
       ) : (
         <div

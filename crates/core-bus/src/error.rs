@@ -50,6 +50,8 @@ pub enum BusError {
     InvalidCanvas(String),
     #[error("invalid graph operation: {0}")]
     InvalidGraph(String),
+    #[error("invalid rich history operation: {0}")]
+    InvalidRichHistory(String),
     #[error("notification rule '{0}' not found")]
     NotificationRuleNotFound(String),
     #[error("HITL request '{0}' not found or already resolved")]

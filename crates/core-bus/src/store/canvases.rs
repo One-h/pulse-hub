@@ -200,6 +200,10 @@ impl StateStore {
                     "DELETE FROM artifact_graph_branches WHERE artifact_id = ?1",
                     params![aid],
                 )?;
+                tx.execute(
+                    "DELETE FROM artifact_rich_steps WHERE artifact_id = ?1",
+                    params![aid],
+                )?;
             }
             deleted_artifact_widget_ids.push(widget_id);
         }
