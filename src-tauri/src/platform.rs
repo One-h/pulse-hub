@@ -749,10 +749,10 @@ pub fn open_external_url(raw: &str) -> Result<(), String> {
     }
 }
 
-/// Reveal an exported local file in the OS file manager without invoking a command shell.
+/// Reveal a local file in the OS file manager without invoking a command shell.
 pub fn reveal_file_in_file_manager(path: &std::path::Path) -> Result<(), String> {
     if !path.is_file() {
-        return Err("Exported media file does not exist".to_string());
+        return Err("Target file does not exist".to_string());
     }
 
     #[cfg(target_os = "macos")]

@@ -48,6 +48,8 @@ pub enum BusError {
     SharedResolverPermissionDenied(String),
     #[error("invalid canvas operation: {0}")]
     InvalidCanvas(String),
+    #[error("invalid artifact source: {0}")]
+    InvalidArtifactSource(String),
     #[error("invalid graph operation: {0}")]
     InvalidGraph(String),
     #[error("invalid rich history operation: {0}")]

@@ -172,6 +172,7 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
     viewportStore,
     coordinator,
     requestConfirm: confirmDialog.requestConfirm,
+    focusArtifactWidgetId,
     showToast,
   });
 

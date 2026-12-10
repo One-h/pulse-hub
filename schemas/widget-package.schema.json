@@ -879,6 +879,25 @@
         "liveStatus": {
           "$ref": "#/definitions/ArtifactLiveStatus"
         },
+        "sourceHash": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sourceManaged": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "sourceMtimeMs": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
         "sourcePath": {
           "type": [
             "string",

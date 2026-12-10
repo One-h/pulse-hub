@@ -14,6 +14,10 @@ import {
   hasArtifactLiveProposal,
   isSafeArtifactUrl,
 } from '../canvas-runtime/artifactDeliverables';
+import {
+  isFileBackedArtifact,
+  type ArtifactSourceUiState,
+} from '../canvas-runtime/artifactSourceFiles';
 import type { ParentCardResolution } from '../canvas-runtime/acpLineage';
 import type { GraphForkRequestPayload } from '../canvas-runtime/artifactGraph';
 import '../styles/artifact-card.css';
@@ -67,6 +71,10 @@ import { EMPTY_WIDGET_STATE, useWidgetState } from '../state/widgetRuntimeStore'
 import { ArtifactGraphCard } from './ArtifactGraphCard';
 import type { MonitorFeedbackPillState } from '../canvas-runtime/monitorFeedback';
 import { MonitorFeedbackPill } from './MonitorFeedbackPill';
+import {
+  ArtifactSourceFileControls,
+  ArtifactSourceMissingBanner,
+} from './ArtifactSourceFileControls';
 import { CanvasCard } from './CanvasCard';
 import { CardAiResultPanel } from './CardAiResultPanel';
 import { CardResizeHandles } from './CardResizeHandles';
@@ -130,6 +138,10 @@ interface WidgetCardFrameProps {
   onRefreshArtifactLive?: (widgetId: string) => void;
   onPromoteArtifact?: (widgetId: string) => void;
   onArchiveArtifact?: (widgetId: string) => void;
+  artifactSourceState?: ArtifactSourceUiState | null;
+  onReloadArtifactSource?: (widgetId: string) => void;
+  onRevealArtifactSourceFile?: (widgetId: string) => void;
+  onExportArtifactFile?: (widgetId: string) => void;
   onShiftSelectPointerDown: (widgetId: string, e: React.PointerEvent<HTMLDivElement>) => void;
   onActivateCard?: (widgetId: string) => void;
   onDragStart: (widgetId: string, e: React.PointerEvent<HTMLDivElement>) => void;
@@ -210,6 +222,10 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = React.memo(functi
   onRefreshArtifactLive,
   onPromoteArtifact,
   onArchiveArtifact,
+  artifactSourceState = null,
+  onReloadArtifactSource,
+  onRevealArtifactSourceFile,
+  onExportArtifactFile,
   onShiftSelectPointerDown,
   onActivateCard,
   onDragStart,
@@ -880,7 +896,24 @@ export const WidgetCardFrame: React.FC<WidgetCardFrameProps> = React.memo(functi
               )}
             </div>
           )}
+          {isFileBackedArtifact(artifact) && (
+            <ArtifactSourceFileControls
+              widgetId={id}
+              title={widgetTitle}
+              artifact={artifact}
+              sourceState={artifactSourceState}
+              variant="card"
+              developerMode={isDevMode}
+              onReloadSource={onReloadArtifactSource}
+              onRevealSourceFile={onRevealArtifactSourceFile}
+              onExportFile={onExportArtifactFile}
+            />
+          )}
         </div>
+      )}
+
+      {artifact && isFileBackedArtifact(artifact) && artifactSourceState?.status === 'missing' && (
+        <ArtifactSourceMissingBanner sourcePath={artifact.sourcePath} variant="card" />
       )}
 
       {artifact && monitorFeedbackPill && (

@@ -148,9 +148,11 @@ pub fn init_app_context() -> AppContext {
     let data_dir = resolve_app_data_dir();
     let widgets_dir = data_dir.join("widgets");
     let export_dir = data_dir.join("exports");
+    let artifacts_dir = data_dir.join("artifacts");
     let acp_attachments_dir = data_dir.join("acp-attachments");
     let _ = std::fs::create_dir_all(&widgets_dir);
     let _ = std::fs::create_dir_all(&export_dir);
+    let _ = std::fs::create_dir_all(&artifacts_dir);
     let _ = std::fs::create_dir_all(&acp_attachments_dir);
 
     let db_path = data_dir.join("pulse-hub.sqlite");
@@ -204,7 +206,8 @@ pub fn init_app_context() -> AppContext {
     let mcp_router = build_mcp_router(
         McpServer::new(bus.clone(), export_dir.clone(), token.clone())
             .with_acp_pool(acp_pool.clone())
-            .with_acp_attachments_dir(acp_attachments_dir.clone()),
+            .with_acp_attachments_dir(acp_attachments_dir.clone())
+            .with_artifacts_dir(artifacts_dir.clone()),
     );
     let cors = CorsLayer::new()
         .allow_origin(Any)
@@ -278,6 +281,7 @@ pub fn init_app_context() -> AppContext {
         },
         widgets_dir,
         export_dir,
+        artifacts_dir,
         acp_attachments_dir,
         quitting: Arc::new(AtomicBool::new(false)),
         window_focused: Arc::new(AtomicBool::new(true)),

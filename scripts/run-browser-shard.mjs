@@ -53,6 +53,7 @@ export const BROWSER_TEST_WEIGHTS_MS = Object.freeze({
   'tests/browser/sketch-autostack-layout.test.ts': 7500,
   'tests/browser/sketch-callout-geometry-audit.test.ts': 7500,
   'tests/browser/artifact-deliverable.test.ts': 6503,
+  'tests/browser/artifact-file-reference.test.ts': 7000,
   'tests/browser/canvas-rich-patch.test.ts': 6500,
   'tests/browser/github-dev-watcher-depends.test.ts': 6490,
   'tests/browser/settings-modal-ia.test.ts': 6397,

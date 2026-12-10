@@ -1,5 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(test)]
+mod artifact_file_tests;
 mod bootstrap;
 mod commands;
 mod desktop;
@@ -138,6 +140,10 @@ fn main() {
             commands::widget_restore_artifact,
             commands::widget_list_archived_artifacts,
             commands::widget_clear_archived_artifacts,
+            commands::reload_artifact_from_source,
+            commands::sync_artifact_sources,
+            commands::reveal_artifact_source_file,
+            commands::export_artifact_file,
             commands::delete_widget,
             commands::acp_detect_agents,
             commands::acp_default_cwd,

@@ -76,11 +76,11 @@ pub fn build_auto_deliver_artifacts_guidance_with_observer_for_locale(
     match locale {
         ResolvedLocale::ZhCn => format!(
             "自动交付画布产物：已开启（sourceSessionId: \"{sid}\"，后台实时伴随绘图已启用）。\n\
-             职责分工：执行过程中的实时图谱与进度简报由伴随助手自动绘制，请专注推进核心任务，仅在需要交付最终正式报告、PR 卡、交互原型或待审批监控卡时调用 canvas_deliver。"
+             职责分工：执行过程中的实时图谱与进度简报由伴随助手自动绘制，请专注推进核心任务，仅在需要交付最终正式报告、PR 卡、交互原型或待审批监控卡时调用 canvas_deliver；长篇 Markdown 文档或独立 HTML 原型优先落盘本地文件（已有 .md/.html 直接复用），仅传 sourcePath 省略 content。"
         ),
         ResolvedLocale::EnUs => format!(
             "Auto-Deliver Canvas Artifacts: ENABLED (sourceSessionId: \"{sid}\"; live sidecar companion active).\n\
-             Role split: the background companion automatically visualizes ongoing progress graphs/briefs; focus on executing the core task and only call canvas_deliver for final formal deliverables, PR cards, prototypes, or live monitor proposals."
+             Role split: the background companion automatically visualizes ongoing progress graphs/briefs; focus on executing the core task and only call canvas_deliver for final formal deliverables, PR cards, prototypes, or live monitor proposals; for long Markdown docs or standalone HTML prototypes, write/reuse a local .md/.html file first and pass only sourcePath (omit content)."
         ),
     }
 }
@@ -105,20 +105,20 @@ pub fn build_auto_deliver_artifacts_guidance_for_locale(
              - 默认主力 -> kind: \"rich\" + canvas_rich_patch：线性进展/对比/看板优先 rich（kpi/bar_chart/table/sparkline/timeline/progress/checklist/status_grid/tabs/sketch）+ type: \"sketch\"（优先 layout: \"stack\" 或 width: 560–640 竖向长卷，避免硬压缩在同一张横图里，用 group/from/to 与 append_block 演进）。字段: sketch(id,kind,x,y,w,h,text,label,color,fill), callout(title,text,tone)。\n\
              - 代码 -> kind: \"pr\"（分支、CI、变更、checklist）。\n\
              - 图谱 -> kind: \"graph\" + canvas_graph_patch：仅在多分支排障或证伪（rejected/refutes）时用（verified/rejected/decided、fileRef、evidence、blocks）。\n\
-             - 对比/原型 -> kind: \"rich\"（media_compare slider/gallery）、kind: \"html\" 或 kind: \"markdown\"。\n\
+             - 对比/原型 -> kind: \"rich\"（media_compare slider/gallery）、kind: \"html\" 或 kind: \"markdown\"；长篇文档/独立 HTML 原型优先落盘本地真实文件（已有 .md/.html 直接复用），调用 canvas_deliver 仅传 sourcePath 省略 content 以保持单一事实源。\n\
              - 监控 -> canvas_deliver（liveProposal+acpFeedback）。问答 -> 直接用文本回复。\n\
              内容铁律：只画实质结论，严禁画工具流水账（不列 rg 无匹配/文件列表/沙箱重试，仅提炼结论/根因/决策/下一步）并保持色彩克制；禁止内部 id（如 pivot-115）作标题。\n\
              语言对齐（zh-CN）：标题与备注用简体中文，代码路径保持原文。"
         ),
         ResolvedLocale::EnUs => format!(
             "Auto-Deliver Canvas Artifacts: ENABLED (sourceSessionId: \"{sid}\"; pass to canvas_deliver)\n\
-             Canvas holds full reports; keep chat to a 1-3 sentence brief (outcome, card title, decisions/next steps):\n\
-             - Primary -> kind: \"rich\" + canvas_rich_patch (kpi/bar_chart/table/sparkline/timeline/progress/checklist/status_grid/tabs/sketch) + type: \"sketch\" (layout: \"stack\", append_block; or width: 560-640, avoid cramming). Fields: sketch(id,kind,x,y,w,h,text,label,color,fill), callout(title,text,tone).\n\
+             Canvas holds full reports; chat = 1-3 sentence brief (outcome, card title, decisions/next steps):\n\
+             - Primary -> kind: \"rich\" + canvas_rich_patch (kpi/bar_chart/table/sparkline/timeline/progress/checklist/status_grid/tabs/sketch) + type: \"sketch\" (layout: \"stack\", append_block; width 560-640; avoid cramming). Fields: sketch(id,kind,x,y,w,h,text,label,color,fill), callout(title,text,tone).\n\
              - PR -> kind: \"pr\" (branch, CI, diff, checklist).\n\
              - Multi-branch -> kind: \"graph\" + canvas_graph_patch: only for rejected/refutes or mesh deps (verified/rejected/decided, fileRef, evidence, blocks).\n\
-             - Visual/docs -> kind: \"rich\" (media_compare slider/gallery), kind: \"html\", kind: \"markdown\".\n\
+             - Visual/docs -> kind: \"rich\" (media_compare slider/gallery), kind: \"html\", kind: \"markdown\": write/reuse local .md/.html for long docs/HTML and pass only sourcePath (omit content).\n\
              - Monitor -> canvas_deliver (liveProposal+acpFeedback). Q&A -> reply directly in text.\n\
-             Substance: Show substance, not activity — decisions/next steps only; no raw IDs (pivot-115) as titles; restrain colors.\n\
+             Show substance, not activity; no raw IDs (pivot-115) as titles; restrain colors.\n\
              Language (en-US): user text in en-US; code/paths verbatim."
         ),
     }

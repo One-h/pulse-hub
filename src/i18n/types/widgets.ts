@@ -227,6 +227,32 @@ export interface WidgetsLocaleMessages {
     openLinkBtnAria: (title: string) => string;
     exitFocusBtn: string;
     focusModalAria: (title: string) => string;
+    sourceFile: {
+      revealBtnLabel: string;
+      revealBtnTitle: string;
+      revealBtnAria: (filename: string) => string;
+      reloadBtnLabel: string;
+      reloadBtnTitle: string;
+      reloadBtnAria: (filename: string) => string;
+      exportBtnLabel: (ext: string) => string;
+      exportBtnTitle: (ext: string) => string;
+      exportBtnAria: (title: string, ext: string) => string;
+      missingBadge: string;
+      missingBanner: string;
+      fileTooltip: (path: string) => string;
+      missingTooltip: (path: string) => string;
+      reloadedToast: (filename: string) => string;
+      unchangedToast: (filename: string) => string;
+      missingToastSummary: string;
+      missingToastSuggestion: string;
+      reloadFailedSummary: string;
+      reloadFailedSuggestion: string;
+      revealFailedSummary: string;
+      revealFailedSuggestion: string;
+      exportedToast: (filename: string) => string;
+      exportFailedSummary: string;
+      exportFailedSuggestion: string;
+    };
     live: {
       enableBtn: string;
       resumeBtn: string;

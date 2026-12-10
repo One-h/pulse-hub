@@ -22,6 +22,7 @@ import {
 } from './canvas/canvasPreviewStorage';
 import { useArtifactArchive } from './canvas/useArtifactArchive';
 import { useArtifactLive } from './canvas/useArtifactLive';
+import { useArtifactSourceFiles } from './canvas/useArtifactSourceFiles';
 import { useCanvasCrud } from './canvas/useCanvasCrud';
 import { useCanvasViewport } from './canvas/useCanvasViewport';
 import { useWidgetActions } from './canvas/useWidgetActions';
@@ -41,6 +42,7 @@ export interface UseCanvasStateParams {
   viewportStore?: ViewportStore;
   coordinator: AppCoordinator;
   requestConfirm: RequestConfirmFn;
+  focusArtifactWidgetId?: string | null;
   showToast: ShowToastFn;
 }
 
@@ -55,6 +57,7 @@ export function useCanvasState({
   viewportStore,
   coordinator,
   requestConfirm,
+  focusArtifactWidgetId = null,
   showToast,
 }: UseCanvasStateParams) {
   const demoLayoutsByCanvasRef = useRef<Record<string, CanvasLayoutItem[]>>(
@@ -160,6 +163,16 @@ export function useCanvasState({
     loadWidgets: widgetStore.loadWidgets,
     onSwitchCanvas: canvasCrud.handleSwitchCanvas,
     requestConfirm,
+    showToast,
+  });
+
+  const artifactSourceFiles = useArtifactSourceFiles({
+    bundles: widgetStore.bundles,
+    bundlesRef: widgetStore.bundlesRef,
+    desktopSettingsRef,
+    widgetRuntimeStore,
+    applyBundles: widgetStore.applyBundles,
+    focusArtifactWidgetId,
     showToast,
   });
 
@@ -274,5 +287,9 @@ export function useCanvasState({
     handleDeleteArchivedArtifact: artifactArchive.handleDeleteArchivedArtifact,
     handleClearArchivedArtifacts: artifactArchive.handleClearArchivedArtifacts,
     applyPreviewSessionArtifactCascade: artifactArchive.applyPreviewSessionArtifactCascade,
+    artifactSourceStateByWidget: artifactSourceFiles.sourceStateByWidget,
+    handleReloadArtifactFromSource: artifactSourceFiles.handleReloadArtifactFromSource,
+    handleRevealArtifactSourceFile: artifactSourceFiles.handleRevealArtifactSourceFile,
+    handleExportArtifactFile: artifactSourceFiles.handleExportArtifactFile,
   };
 }

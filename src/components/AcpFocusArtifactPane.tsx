@@ -4,6 +4,10 @@ import {
   hasArtifactLiveProposal,
   isArchivedArtifact,
 } from '../canvas-runtime/artifactDeliverables';
+import {
+  isFileBackedArtifact,
+  type ArtifactSourceUiState,
+} from '../canvas-runtime/artifactSourceFiles';
 import type { GraphForkRequestPayload } from '../canvas-runtime/artifactGraph';
 import type {
   ActionExecutionOutcome,
@@ -15,6 +19,10 @@ import { useDeveloperMode } from '../theme/developerMode';
 import type { DesignTokens } from '../theme/tokens';
 import { ArtifactLiveControls } from './ArtifactLiveControls';
 import { ArtifactPreviewBody } from './ArtifactPreviewBody';
+import {
+  ArtifactSourceFileControls,
+  ArtifactSourceMissingBanner,
+} from './ArtifactSourceFileControls';
 import '../styles/acp-focus-split.css';
 
 export interface AcpFocusArtifactPaneProps {
@@ -26,6 +34,10 @@ export interface AcpFocusArtifactPaneProps {
   lastAdoptedAiAction?: ActionAdoptSignal | null;
   developerMode?: boolean;
   liveBusy?: boolean;
+  sourceFileState?: ArtifactSourceUiState | null;
+  onReloadSourceFile?: (widgetId: string) => void;
+  onRevealSourceFile?: (widgetId: string) => void;
+  onExportSourceFile?: (widgetId: string) => void;
   onLocateOnCanvas?: (bundle: WidgetBundleDto) => void | Promise<void>;
   onOpenFullscreen?: (widgetId: string) => void;
   onCollapseSplit: () => void;
@@ -56,6 +68,10 @@ export const AcpFocusArtifactPane: React.FC<AcpFocusArtifactPaneProps> = ({
   lastAdoptedAiAction = null,
   developerMode,
   liveBusy = false,
+  sourceFileState = null,
+  onReloadSourceFile,
+  onRevealSourceFile,
+  onExportSourceFile,
   onLocateOnCanvas,
   onOpenFullscreen,
   onCollapseSplit,
@@ -86,7 +102,8 @@ export const AcpFocusArtifactPane: React.FC<AcpFocusArtifactPaneProps> = ({
   const archived = isArchivedArtifact(bundle);
   const showLiveRow =
     (!archived && hasLiveProposal && liveStatus !== 'active' && Boolean(onRequestActivateLive)) ||
-    liveStatus === 'active';
+    liveStatus === 'active' ||
+    isFileBackedArtifact(artifact);
 
   return (
     <section
@@ -166,6 +183,17 @@ export const AcpFocusArtifactPane: React.FC<AcpFocusArtifactPaneProps> = ({
           className="acp-focus-artifact-live-row"
           data-testid="acp-focus-artifact-live-row"
         >
+          <ArtifactSourceFileControls
+            widgetId={widgetId}
+            title={title}
+            artifact={artifact}
+            sourceState={sourceFileState}
+            variant="focus"
+            developerMode={isDevMode}
+            onReloadSource={onReloadSourceFile}
+            onRevealSourceFile={onRevealSourceFile}
+            onExportFile={onExportSourceFile}
+          />
           <ArtifactLiveControls
             bundle={bundle}
             liveBusy={liveBusy}
@@ -176,6 +204,10 @@ export const AcpFocusArtifactPane: React.FC<AcpFocusArtifactPaneProps> = ({
             onPromoteArtifact={onPromoteArtifact}
           />
         </div>
+      )}
+
+      {isFileBackedArtifact(artifact) && sourceFileState?.status === 'missing' && (
+        <ArtifactSourceMissingBanner sourcePath={artifact.sourcePath} variant="focus" />
       )}
 
       <ArtifactPreviewBody

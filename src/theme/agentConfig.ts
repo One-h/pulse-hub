@@ -69,7 +69,7 @@ export function buildAutoDeliverArtifactsGuidance(
       '- 默认主力 -> kind: "rich" + canvas_rich_patch：线性进展/对比/看板优先 rich（kpi/bar_chart/table/sparkline/timeline/progress/checklist/status_grid/tabs/sketch）+ type: "sketch"（优先 layout: "stack" 或 width: 560–640 竖向长卷，避免硬压缩在同一张横图里，用 group/from/to 与 append_block 演进）。字段: sketch(id,kind,x,y,w,h,text,label,color,fill), callout(title,text,tone)。',
       '- 代码 -> kind: "pr"（分支、CI、变更、checklist）。',
       '- 图谱 -> kind: "graph" + canvas_graph_patch：仅在多分支排障或证伪（rejected/refutes）时用（verified/rejected/decided、fileRef、evidence、blocks）。',
-      '- 对比/原型 -> kind: "rich"（media_compare slider/gallery）、kind: "html" 或 kind: "markdown"。',
+      '- 对比/原型 -> kind: "rich"（media_compare slider/gallery）、kind: "html" 或 kind: "markdown"；长篇文档/独立 HTML 原型优先落盘本地真实文件（已有 .md/.html 直接复用），调用 canvas_deliver 仅传 sourcePath 省略 content 以保持单一事实源。',
       '- 监控 -> canvas_deliver（liveProposal+acpFeedback）。问答 -> 直接用文本回复。',
       '内容铁律：只画实质结论，严禁画工具流水账（不列 rg 无匹配/文件列表/沙箱重试，仅提炼结论/根因/决策/下一步）并保持色彩克制；禁止内部 id（如 pivot-115）作标题。',
       '语言对齐（zh-CN）：标题与备注用简体中文，代码路径保持原文。',
@@ -77,13 +77,13 @@ export function buildAutoDeliverArtifactsGuidance(
   }
   return [
     `Auto-Deliver Canvas Artifacts: ENABLED (sourceSessionId: "${sid}"; pass to canvas_deliver)`,
-    'Canvas holds full reports; keep chat to a 1-3 sentence brief (outcome, card title, decisions/next steps):',
-    '- Primary -> kind: "rich" + canvas_rich_patch (kpi/bar_chart/table/sparkline/timeline/progress/checklist/status_grid/tabs/sketch) + type: "sketch" (layout: "stack", append_block; or width: 560-640, avoid cramming). Fields: sketch(id,kind,x,y,w,h,text,label,color,fill), callout(title,text,tone).',
+    'Canvas holds full reports; chat = 1-3 sentence brief (outcome, card title, decisions/next steps):',
+    '- Primary -> kind: "rich" + canvas_rich_patch (kpi/bar_chart/table/sparkline/timeline/progress/checklist/status_grid/tabs/sketch) + type: "sketch" (layout: "stack", append_block; width 560-640; avoid cramming). Fields: sketch(id,kind,x,y,w,h,text,label,color,fill), callout(title,text,tone).',
     '- PR -> kind: "pr" (branch, CI, diff, checklist).',
     '- Multi-branch -> kind: "graph" + canvas_graph_patch: only for rejected/refutes or mesh deps (verified/rejected/decided, fileRef, evidence, blocks).',
-    '- Visual/docs -> kind: "rich" (media_compare slider/gallery), kind: "html", kind: "markdown".',
+    '- Visual/docs -> kind: "rich" (media_compare slider/gallery), kind: "html", kind: "markdown": write/reuse local .md/.html for long docs/HTML and pass only sourcePath (omit content).',
     '- Monitor -> canvas_deliver (liveProposal+acpFeedback). Q&A -> reply directly in text.',
-    'Substance: Show substance, not activity — decisions/next steps only; no raw IDs (pivot-115) as titles; restrain colors.',
+    'Show substance, not activity; no raw IDs (pivot-115) as titles; restrain colors.',
     'Language (en-US): user text in en-US; code/paths verbatim.',
   ].join('\n');
 }

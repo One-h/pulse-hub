@@ -15,6 +15,7 @@ import {
   type AcpSessionRuntimeState,
 } from '../canvas-runtime/acpSessionTimeline';
 import type { GraphForkRequestPayload } from '../canvas-runtime/artifactGraph';
+import type { ArtifactSourceUiState } from '../canvas-runtime/artifactSourceFiles';
 import { useI18n } from '../i18n';
 import type { RunQueuedPromptOptions } from '../hooks/acp/acpTypes';
 import { useAcpFocusLinkedArtifacts } from '../hooks/acp/useAcpFocusLinkedArtifacts';
@@ -64,6 +65,10 @@ export interface AcpFocusModalProps {
   lastAdoptedAiAction?: ActionAdoptSignal | null;
   developerMode?: boolean;
   liveBusyWidgetId?: string | null;
+  artifactSourceStateByWidget?: Record<string, ArtifactSourceUiState>;
+  onReloadSourceFile?: (widgetId: string) => void;
+  onRevealSourceFile?: (widgetId: string) => void;
+  onExportSourceFile?: (widgetId: string) => void;
   onFocusParentSession?: (parentInfo: ParentCardResolution) => void;
   onRenameTitle?: (sessionId: string, nextTitle: string) => void | Promise<void>;
   onClose: () => void;
@@ -124,6 +129,10 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
   lastAdoptedAiAction = null,
   developerMode,
   liveBusyWidgetId = null,
+  artifactSourceStateByWidget,
+  onReloadSourceFile,
+  onRevealSourceFile,
+  onExportSourceFile,
   onFocusParentSession,
   onRenameTitle,
   onClose,
@@ -536,6 +545,12 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
               lastAdoptedAiAction={lastAdoptedAiAction}
               developerMode={isDevMode}
               liveBusy={liveBusyWidgetId === selectedBundle.package.manifest.id}
+              sourceFileState={
+                artifactSourceStateByWidget?.[selectedBundle.package.manifest.id] ?? null
+              }
+              onReloadSourceFile={onReloadSourceFile}
+              onRevealSourceFile={onRevealSourceFile}
+              onExportSourceFile={onExportSourceFile}
               onLocateOnCanvas={onLocateLinkedArtifactOnCanvas}
               onOpenFullscreen={onOpenArtifactFullscreen}
               onCollapseSplit={collapseSplit}

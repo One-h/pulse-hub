@@ -287,6 +287,7 @@ pub struct McpServer {
     context_evaluator: Arc<dyn ContextEvaluator>,
     acp_pool: Arc<AcpSessionPool>,
     acp_attachments_dir: Option<PathBuf>,
+    artifacts_dir: Option<PathBuf>,
 }
 
 impl McpServer {
@@ -358,6 +359,7 @@ impl McpServer {
             context_evaluator,
             acp_pool,
             acp_attachments_dir: None,
+            artifacts_dir: None,
         }
     }
 
@@ -369,6 +371,23 @@ impl McpServer {
     pub fn with_acp_attachments_dir(mut self, dir: impl Into<PathBuf>) -> Self {
         self.acp_attachments_dir = Some(dir.into());
         self
+    }
+
+    pub fn with_artifacts_dir(mut self, dir: impl Into<PathBuf>) -> Self {
+        self.artifacts_dir = Some(dir.into());
+        self
+    }
+
+    pub fn artifacts_dir(&self) -> PathBuf {
+        if let Some(ref dir) = self.artifacts_dir {
+            return dir.clone();
+        }
+        if self.export_dir.file_name().and_then(|s| s.to_str()) == Some("exports") {
+            if let Some(parent) = self.export_dir.parent() {
+                return parent.join("artifacts");
+            }
+        }
+        self.export_dir.join("pulse-hub-artifacts")
     }
 
     pub fn acp_attachments_dir(&self) -> Option<&Path> {

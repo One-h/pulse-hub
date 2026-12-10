@@ -1612,6 +1612,12 @@ pub struct WidgetArtifactMeta {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_path: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_mtime_ms: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_hash: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_managed: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub live_proposal: Option<ArtifactLiveProposal>,
     #[serde(default, skip_serializing_if = "ArtifactLiveStatus::is_static")]
     pub live_status: ArtifactLiveStatus,
@@ -1662,6 +1668,14 @@ impl WidgetArtifactMeta {
                 ));
             }
         }
+        if let Some(hash_str) = &self.source_hash {
+            let trimmed = hash_str.trim();
+            if trimmed.is_empty() || trimmed.len() > 128 || contains_control_chars(trimmed) {
+                return Err(WidgetPkgError::InvalidManifest(
+                    "artifact.sourceHash cannot be empty or contain control characters".into(),
+                ));
+            }
+        }
         if self.live_status == ArtifactLiveStatus::PendingApproval && self.live_proposal.is_none() {
             return Err(WidgetPkgError::InvalidManifest(
                 "artifact with liveStatus 'pending_approval' must include a liveProposal".into(),
@@ -1699,6 +1713,9 @@ fn artifact_meta_context_snippet(
         "sourceSessionId": meta.source_session_id,
         "sourceUrl": meta.source_url,
         "sourcePath": meta.source_path,
+        "sourceMtimeMs": meta.source_mtime_ms,
+        "sourceHash": meta.source_hash,
+        "sourceManaged": meta.source_managed,
         "summary": summary,
         "liveStatus": meta.live_status.as_str(),
     }))?;

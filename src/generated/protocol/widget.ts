@@ -53,6 +53,9 @@ export interface WidgetArtifactMeta {
   version: number;
   sourceUrl?: string | null;
   sourcePath?: string | null;
+  sourceMtimeMs?: number | null;
+  sourceHash?: string | null;
+  sourceManaged?: boolean | null;
   liveProposal?: ArtifactLiveProposal | null;
   liveStatus?: ArtifactLiveStatus;
   archivedAt?: number | null;
@@ -342,6 +345,28 @@ export interface WidgetVerifyResult {
   sandboxExecuted?: boolean;
   logicDurationMs?: number;
   needsNextFrame?: boolean;
+}
+
+export type ArtifactReloadStatus = 'updated' | 'unchanged' | 'missing' | 'invalid';
+
+export interface ArtifactSourceReloadResult {
+  widgetId: string;
+  status: ArtifactReloadStatus;
+  sourcePath?: string | null;
+  version: number;
+  mtimeMs?: number | null;
+  hash?: string | null;
+  error?: string | null;
+  package?: WidgetPackage | null;
+  state?: Record<string, unknown> | null;
+}
+
+export interface ArtifactFileExportResult {
+  saved: boolean;
+  cancelled: boolean;
+  path?: string | null;
+  filename: string;
+  sizeBytes: number;
 }
 
 export interface WidgetBundleDto {

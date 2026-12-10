@@ -66,7 +66,8 @@ pub use manifest::{
 };
 pub use notifications::*;
 pub use package::{
-    scan_sandbox_code, BusEvent, SandboxContextRequest, SandboxContextResult, SandboxVerifyRequest,
+    scan_sandbox_code, ArtifactFileExportResult, ArtifactReloadStatus, ArtifactSourceReloadResult,
+    BusEvent, SandboxContextRequest, SandboxContextResult, SandboxVerifyRequest,
     WidgetConfigRecord, WidgetPackage, WidgetStateRecord, WidgetVerifyResult, MAX_PACKAGE_BYTES,
 };
 pub use resolvers::*;
