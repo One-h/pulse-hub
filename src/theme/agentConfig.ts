@@ -65,27 +65,25 @@ export function buildAutoDeliverArtifactsGuidance(
   if (locale === 'zh-CN') {
     return [
       `自动交付画布产物：已开启（sourceSessionId: "${sid}"，调用 canvas_deliver 时传入）`,
-      '职责分工：报告、表格、图表、PR 与图谱在画布卡片完整呈现；对话保持极简导读（1–3 句结论、卡片标题与下一步）：',
-      '- 简报 -> kind: "rich" + canvas_rich_patch（kpi/bar_chart/table/sparkline/timeline/progress/checklist/status_grid/tabs/sketch）。',
-      '- 2D 图解 -> type: "sketch"（外框+椭圆+10色）；字段: sketch(id,kind,x,y,w,h,text,label,color,fill), callout(title,text,tone)。',
+      '职责分工：过程与结果在画布卡片完整呈现；对话保持极简导读（1–3 句核心结论、卡片标题、待决策事项或下一步）：',
+      '- 默认主力 -> kind: "rich" + canvas_rich_patch：线性进展/对比/看板优先 rich（kpi/bar_chart/table/sparkline/timeline/progress/checklist/status_grid/tabs/sketch）+ type: "sketch"（优先 layout: "stack"，用 group 与 from/to，并用 append_block 演进）。字段: sketch(id,kind,x,y,w,h,text,label,color,fill), callout(title,text,tone)。',
       '- 代码 -> kind: "pr"（分支、CI、变更、checklist）。',
-      '- 图谱 -> kind: "graph" + canvas_graph_patch（verified/rejected/decided、fileRef、evidence；节点 blocks: table/kpi/bar_chart/callout/checklist/sketch）。',
+      '- 图谱 -> kind: "graph" + canvas_graph_patch：仅在多分支排障或证伪（rejected/refutes）时用（verified/rejected/decided、fileRef、evidence、blocks）。',
       '- 对比/原型 -> kind: "rich"（media_compare slider/gallery）、kind: "html" 或 kind: "markdown"。',
       '- 监控 -> canvas_deliver（liveProposal+acpFeedback）。问答 -> 直接用文本回复。',
-      '内容铁律：只画实质结论，严禁画工具流水账（不列 rg 无匹配/文件列表/沙箱重试，只提炼结论/根因/决策/下一步）并保持色彩克制。',
+      '内容铁律：只画实质结论，严禁画工具流水账（不列 rg 无匹配/文件列表/沙箱重试，仅提炼结论/根因/决策/下一步）并保持色彩克制；禁止内部 id（如 pivot-115）作标题。',
       '语言对齐（zh-CN）：标题与备注用简体中文，代码路径保持原文。',
     ].join('\n');
   }
   return [
     `Auto-Deliver Canvas Artifacts: ENABLED (sourceSessionId: "${sid}"; pass to canvas_deliver)`,
-    'Canvas holds full reports, charts, PRs & graphs; keep chat to a 1-3 sentence brief (outcome, card title, decisions/next steps):',
-    '- Brief -> kind: "rich" + canvas_rich_patch (kpi/bar_chart/table/sparkline/timeline/progress/checklist/status_grid/tabs/sketch).',
-    '- 2D -> type: "sketch"; fields: sketch(id,kind,x,y,w,h,text,label,color,fill), callout(title,text,tone).',
+    'Canvas holds full reports; keep chat to a 1-3 sentence brief (outcome, card title, decisions/next steps):',
+    '- Primary -> kind: "rich" + canvas_rich_patch (kpi/bar_chart/table/sparkline/timeline/progress/checklist/status_grid/tabs/sketch) + type: "sketch" (prefer layout: "stack"; append_block). Fields: sketch(id,kind,x,y,w,h,text,label,color,fill), callout(title,text,tone).',
     '- PR -> kind: "pr" (branch, CI, diff, checklist).',
-    '- Graph -> kind: "graph" + canvas_graph_patch (verified/rejected/decided, fileRef, evidence; blocks: table/kpi/bar_chart/callout/checklist/sketch).',
+    '- Multi-branch -> kind: "graph" + canvas_graph_patch: only for rejected/refutes triage or mesh deps (verified/rejected/decided, fileRef, evidence, blocks).',
     '- QA/docs -> kind: "rich" (media_compare slider/gallery), kind: "html", kind: "markdown".',
     '- Monitor -> canvas_deliver (liveProposal + acpFeedback). Q&A -> reply directly in text.',
-    'Substance: Show substance, not activity — conclusions, root causes, decisions & next steps only (omit grep/file/retry logs); restrain colors.',
+    'Substance: Show substance, not activity — conclusions, decisions & next steps only (omit grep/retry logs); no raw IDs (pivot-115) as titles; restrain colors.',
     'Language (en-US): user text in en-US unless asked; code/paths verbatim.',
   ].join('\n');
 }

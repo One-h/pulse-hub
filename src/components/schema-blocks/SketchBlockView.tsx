@@ -280,6 +280,7 @@ export const SketchBlockView: React.FC<SketchBlockViewProps> = ({
         className="schema-sketch-block"
         data-testid="schema-sketch"
         data-sketch-style={styleMode}
+        data-sketch-layout={scene.layout}
         data-sketch-settled="true"
       >
         {scene.title && <div className="schema-sketch-title">{scene.title}</div>}
@@ -296,6 +297,7 @@ export const SketchBlockView: React.FC<SketchBlockViewProps> = ({
       className="schema-sketch-block"
       data-testid="schema-sketch"
       data-sketch-style={styleMode}
+      data-sketch-layout={scene.layout}
       data-shape-count={scene.shapes.length}
       data-sketch-settled={isSettled ? 'true' : 'false'}
     >

@@ -430,6 +430,13 @@ pub fn audit_sketch_block(block: &Value) -> Vec<String> {
     let Some(obj) = block.as_object() else {
         return warnings;
     };
+    if obj
+        .get("layout")
+        .and_then(Value::as_str)
+        .is_some_and(|l| l.trim().eq_ignore_ascii_case("stack"))
+    {
+        return warnings;
+    }
     let canvas_w = obj
         .get("width")
         .and_then(Value::as_f64)

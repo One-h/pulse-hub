@@ -291,6 +291,7 @@ export interface FlowBlock {
 }
 
 export type SketchStyle = 'clean' | 'hand';
+export type SketchLayoutMode = 'free' | 'stack';
 export type SketchAlign = 'left' | 'center' | 'right';
 export type SketchShapeKind =
   | 'rect'
@@ -325,6 +326,8 @@ export interface SketchShape {
   points?: SketchPoint[];
   from?: string;
   to?: string;
+  group?: string;
+  columns?: number;
   text?: string;
   content?: string;
   label?: string;
@@ -343,6 +346,8 @@ export interface SketchBlock {
   width?: number;
   height?: number;
   style?: SketchStyle;
+  layout?: SketchLayoutMode;
+  columns?: number;
   shapes: SketchShape[];
 }
 
@@ -1188,8 +1193,10 @@ export {
   MAX_SKETCH_SHAPES,
   normalizeSketchBlock,
   normalizeSketchColor,
+  normalizeSketchLayout,
   normalizeSketchStyle,
   SKETCH_COLORS,
+  SKETCH_LAYOUTS,
   SKETCH_SHAPE_KINDS,
   wrapSketchText,
   type NormalizedSketchBlock,
