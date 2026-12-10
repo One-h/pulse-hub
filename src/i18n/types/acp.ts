@@ -112,6 +112,19 @@ export interface AcpLocaleMessages {
     autoDeliverOffTitle: string;
     autoDeliverAria: string;
     autoDeliverFormLabel: string;
+    observer: {
+      drawingLabel: string;
+      pausedLabel: string;
+      readyLabel: string;
+      errorLabel: string;
+      pauseAria: string;
+      resumeAria: string;
+      drawingTitle: string;
+      pausedTitle: string;
+      readyTitle: string;
+      errorTitle: string;
+      devStatsTooltip: (engine: string, model: string, updates: number, seq: number) => string;
+    };
     browseCwdBtn: string;
     browseCwdTitle: string;
     recentCwdsToggleBtn: string;

@@ -174,6 +174,7 @@ const requiredInterfaces = [
   'WidgetStateRecord',
   'EdgeSummonSlot',
   'EdgeSummonConfig',
+  'CanvasObserverSettings',
   'DesktopSettings',
   'AppUpdateReleaseInfo',
   'AppUpdateProgress',

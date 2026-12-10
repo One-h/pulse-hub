@@ -77,6 +77,8 @@ export interface AcpFocusModalProps {
   onChangeThoughtLevel?: (sessionId: string, thoughtLevel: string) => void | Promise<void>;
   onChangePermissionMode?: (sessionId: string, mode: AcpPermissionMode) => void | Promise<void>;
   onToggleAutoDeliverArtifacts?: (sessionId: string, enabled: boolean) => void | Promise<void>;
+  canvasObserverEnabled?: boolean;
+  onToggleObserverPaused?: (sessionId: string, paused: boolean) => void | Promise<void>;
   onRunQueuedPrompt?: (
     sessionId: string,
     index: number,
@@ -127,6 +129,8 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
   onChangeThoughtLevel,
   onChangePermissionMode,
   onToggleAutoDeliverArtifacts,
+  canvasObserverEnabled = false,
+  onToggleObserverPaused,
   onRunQueuedPrompt,
   onRemoveQueuedPrompt,
   onLoadEarlierHistory,
@@ -358,10 +362,19 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
             session={session}
             variant="focus"
             autoDeliverTestId="focus-acp-auto-deliver-toggle"
+            observerTestId="focus-acp-observer-toggle"
+            canvasObserverEnabled={canvasObserverEnabled}
+            observerStatus={runtime.observerStatus}
+            observerEngine={runtime.observerEngine}
+            observerModel={runtime.observerModel}
+            observerUpdateCount={runtime.observerUpdateCount}
+            observerLastObservedSeq={runtime.observerLastObservedSeq}
+            developerMode={developerMode}
             onChangeModel={onChangeModel ?? (() => undefined)}
             onChangeThoughtLevel={onChangeThoughtLevel}
             onChangePermissionMode={onChangePermissionMode ?? (() => undefined)}
             onToggleAutoDeliverArtifacts={onToggleAutoDeliverArtifacts}
+            onToggleObserverPaused={onToggleObserverPaused}
           />
         )}
 

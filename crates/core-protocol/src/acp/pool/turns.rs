@@ -1,6 +1,6 @@
 use super::super::prompts::{
-    build_acp_context_delta_prompt_for_locale, build_acp_context_prompt_with_options_for_locale,
-    build_acp_initial_wire_prompt_with_options_for_locale, build_restored_context_prompt,
+    build_acp_context_delta_prompt_for_locale, build_acp_context_prompt_for_session_for_locale,
+    build_acp_initial_wire_prompt_for_session_for_locale, build_restored_context_prompt,
     AcpContextDeltaFlags,
 };
 use super::super::protocol::infer_turn_finished_status;
@@ -154,6 +154,7 @@ impl AcpSessionPool {
             None,
             true,
         );
+        self.notify_observer_turn_started(&session.session_id);
         if let Some((action, src_sid)) = dispatch_bus_info {
             let canvas_id = session.snapshot_canvas_id();
             self.publish_dispatch_bus_event(
@@ -292,6 +293,7 @@ impl AcpSessionPool {
                 None,
                 true,
             );
+            self.notify_observer_turn_started(&session.session_id);
 
             let pool = self.clone();
             let sess_clone = session.clone();
@@ -490,6 +492,7 @@ impl AcpSessionPool {
             None,
             true,
         );
+        self.notify_observer_turn_started(&session.session_id);
     }
 
     fn spawn_turn_loop(
@@ -843,6 +846,7 @@ impl AcpSessionPool {
         } else {
             None
         };
+        let observer_active = self.is_observer_active_for_session(&session.session_id);
         let actual_prompt = if text
             .trim_start()
             .starts_with("[Pulse Hub Target Widget Context]")
@@ -852,11 +856,12 @@ impl AcpSessionPool {
                 None => text.to_string(),
             };
             if inject_prompt_context {
-                let ctx_prefix = build_acp_context_prompt_with_options_for_locale(
+                let ctx_prefix = build_acp_context_prompt_for_session_for_locale(
                     &canvas_id,
                     active_canvas_id.as_deref(),
                     &session.session_id,
                     auto_deliver_artifacts,
+                    observer_active,
                     resolved_locale,
                 );
                 format!("{ctx_prefix}\n\n{body}")
@@ -874,7 +879,7 @@ impl AcpSessionPool {
             }
         } else if inject_prompt_context {
             let system_prompt = session.snapshot_system_prompt();
-            build_acp_initial_wire_prompt_with_options_for_locale(
+            build_acp_initial_wire_prompt_for_session_for_locale(
                 &canvas_id,
                 active_canvas_id.as_deref(),
                 &session.session_id,
@@ -882,6 +887,7 @@ impl AcpSessionPool {
                 prior_opt.as_deref(),
                 &clean_curr,
                 auto_deliver_artifacts,
+                observer_active,
                 resolved_locale,
             )
         } else if let Some(delta_prefix) = build_acp_context_delta_prompt_for_locale(
@@ -1015,6 +1021,13 @@ impl AcpSessionPool {
                             true,
                         );
                     });
+                    self.notify_observer_event(
+                        &session.session_id,
+                        &AcpEvent::StatusChanged {
+                            status: AcpSessionStatus::Idle,
+                            message: None,
+                        },
+                    );
                     if settled_now {
                         self.session_settled_notify.notify_waiters();
                     }
@@ -1030,10 +1043,18 @@ impl AcpSessionPool {
                             true,
                         );
                     });
+                    self.notify_observer_event(
+                        &session.session_id,
+                        &AcpEvent::StatusChanged {
+                            status: AcpSessionStatus::Waiting,
+                            message: None,
+                        },
+                    );
                     if settled_now {
                         self.session_settled_notify.notify_waiters();
                     }
                 } else {
+                    let mut notified_status = None;
                     let settled_now = session.settle_turn_fallback(turn_epoch, || {
                         let turn_text = session
                             .turn_text
@@ -1046,6 +1067,7 @@ impl AcpSessionPool {
                         } else {
                             inferred
                         };
+                        notified_status = Some(final_status);
                         Self::sync_status(
                             &self.bus,
                             &self.events_tx,
@@ -1065,6 +1087,7 @@ impl AcpSessionPool {
                     if settled_now {
                         self.session_settled_notify.notify_waiters();
                     } else if session.current_status() == AcpSessionStatus::Running {
+                        notified_status = Some(AcpSessionStatus::Done);
                         Self::sync_status(
                             &self.bus,
                             &self.events_tx,
@@ -1076,6 +1099,14 @@ impl AcpSessionPool {
                         );
                         self.session_settled_notify.notify_waiters();
                     }
+                    let terminal = notified_status.unwrap_or_else(|| session.current_status());
+                    self.notify_observer_event(
+                        &session.session_id,
+                        &AcpEvent::StatusChanged {
+                            status: terminal,
+                            message: None,
+                        },
+                    );
                 }
 
                 Ok(val)
@@ -1125,8 +1156,15 @@ impl AcpSessionPool {
                     &self.event_seq,
                     session,
                     AcpSessionStatus::Error,
-                    Some(msg),
+                    Some(msg.clone()),
                     true,
+                );
+                self.notify_observer_event(
+                    &session.session_id,
+                    &AcpEvent::StatusChanged {
+                        status: AcpSessionStatus::Error,
+                        message: Some(msg),
+                    },
                 );
                 Err(err)
             }
@@ -1226,6 +1264,7 @@ impl AcpSessionPool {
             });
         }
 
+        self.notify_observer_turn_started(&session.session_id);
         let res = self.run_single_turn(&session, text, &attachments).await;
         let turn_succeeded = res.is_ok();
         let turn_stop_cancelled = Self::is_cancelled_turn_result(&res);

@@ -193,6 +193,8 @@ interface HybridCanvasProps {
     sessionId: string,
     enabled: boolean,
   ) => void | Promise<void>;
+  canvasObserverEnabled?: boolean;
+  onToggleAcpObserverPaused?: (sessionId: string, paused: boolean) => void | Promise<void>;
   onRunAcpQueuedPrompt?: (
     sessionId: string,
     index: number,
@@ -284,6 +286,8 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
   onChangeAcpThoughtLevel,
   onChangeAcpPermissionMode,
   onToggleAcpAutoDeliverArtifacts,
+  canvasObserverEnabled = false,
+  onToggleAcpObserverPaused,
   onRunAcpQueuedPrompt,
   onRemoveAcpQueuedPrompt,
   resolveTimelineArtifact,
@@ -856,6 +860,8 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
         onChangeThoughtLevel={onChangeAcpThoughtLevel}
         onChangePermissionMode={onChangeAcpPermissionMode}
         onToggleAutoDeliverArtifacts={onToggleAcpAutoDeliverArtifacts}
+        canvasObserverEnabled={canvasObserverEnabled}
+        onToggleObserverPaused={onToggleAcpObserverPaused}
         onRunQueuedPrompt={onRunAcpQueuedPrompt}
         onRemoveQueuedPrompt={onRemoveAcpQueuedPrompt ?? NOOP_ACP_REMOVE_QUEUED}
         resolveTimelineArtifact={effectiveResolveTimelineArtifact}

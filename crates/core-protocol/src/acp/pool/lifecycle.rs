@@ -78,6 +78,7 @@ impl AcpSessionPool {
             AcpClientOptions {
                 interactive_permissions: acp_permission_mode_is_interactive(perm_mode),
                 permission_mode: Some(perm_mode),
+                observer_zero_write: false,
             },
         );
         session.set_mcp_delivered_instructions(None);
@@ -355,6 +356,7 @@ impl AcpSessionPool {
                 mode_id: active_mode_id,
                 prompt_capabilities: Some(prompt_caps),
                 auto_deliver_artifacts: Some(session.current_auto_deliver_artifacts()),
+                observer_paused: Some(session.current_observer_paused()),
             },
         );
 
@@ -514,6 +516,13 @@ impl AcpSessionPool {
                             None,
                             true,
                         );
+                        fwd_pool.notify_observer_event(
+                            &fwd_session.session_id,
+                            &AcpEvent::StatusChanged {
+                                status: AcpSessionStatus::Waiting,
+                                message: None,
+                            },
+                        );
                         fwd_settled_notify.notify_waiters();
                     }
                     AcpEvent::PermissionResolved {
@@ -581,11 +590,20 @@ impl AcpSessionPool {
                         permission_mode,
                         prompt_capabilities,
                         auto_deliver_artifacts,
+                        observer_paused,
                         ..
                     } => {
                         if let Some(flag) = auto_deliver_artifacts {
                             fwd_session.set_auto_deliver_artifacts(*flag);
                             fwd_bus.acp_state().set_auto_deliver_artifacts(
+                                &fwd_session.session_id,
+                                *flag,
+                                now_ms,
+                            );
+                        }
+                        if let Some(flag) = observer_paused {
+                            fwd_session.set_observer_paused(*flag);
+                            fwd_bus.acp_state().set_observer_paused(
                                 &fwd_session.session_id,
                                 *flag,
                                 now_ms,
@@ -715,7 +733,8 @@ impl AcpSessionPool {
                     AcpEvent::PermissionApproved { .. }
                     | AcpEvent::StatusChanged { .. }
                     | AcpEvent::UserPrompt { .. }
-                    | AcpEvent::QueueUpdated { .. } => {}
+                    | AcpEvent::QueueUpdated { .. }
+                    | AcpEvent::ObserverStatusChanged { .. } => {}
                 }
 
                 fwd_session.apply_timeline_event(&evt, seq, now_ms);
@@ -734,6 +753,7 @@ impl AcpSessionPool {
                 };
 
                 fwd_session.last_recorded_seq.store(seq, Ordering::SeqCst);
+                fwd_pool.notify_observer_event(&fwd_session.session_id, &evt);
                 let _ = pool_events_tx.send(AcpSessionEvent {
                     session_id: fwd_session.session_id.clone(),
                     engine: cur_engine,
@@ -777,6 +797,13 @@ impl AcpSessionPool {
                             next_status,
                             None,
                             true,
+                        );
+                        fwd_pool.notify_observer_event(
+                            &fwd_session.session_id,
+                            &AcpEvent::StatusChanged {
+                                status: next_status,
+                                message: None,
+                            },
                         );
                         if !was_cancelled && next_status != AcpSessionStatus::Error {
                             let _ = fwd_bus
@@ -830,6 +857,13 @@ impl AcpSessionPool {
                         AcpSessionStatus::Idle,
                         Some("Shared ACP engine process exited unexpectedly".into()),
                         true,
+                    );
+                    fwd_pool.notify_observer_event(
+                        &fwd_session.session_id,
+                        &AcpEvent::StatusChanged {
+                            status: AcpSessionStatus::Idle,
+                            message: None,
+                        },
                     );
                 }
                 fwd_session.turn_settled_notify.notify_waiters();
@@ -894,7 +928,10 @@ impl AcpSessionPool {
         {
             let guard = self.sessions.lock().await;
             for (sid, sess) in guard.iter() {
-                if sid == ACP_DRAWER_SESSION_ID || sess.destroyed.load(Ordering::SeqCst) {
+                if sid == ACP_DRAWER_SESSION_ID
+                    || widget_pkg::is_acp_observer_session_id(sid)
+                    || sess.destroyed.load(Ordering::SeqCst)
+                {
                     continue;
                 }
                 if sess.current_status() == AcpSessionStatus::Running {
@@ -910,6 +947,7 @@ impl AcpSessionPool {
             let live_guard = self.sessions.lock().await;
             for rec in records {
                 if rec.session_id == ACP_DRAWER_SESSION_ID
+                    || widget_pkg::is_acp_observer_session_id(&rec.session_id)
                     || live_guard.contains_key(&rec.session_id)
                 {
                     continue;
@@ -1064,6 +1102,7 @@ impl AcpSessionPool {
             thought_level_switch_supported: false,
             permission_mode: perm_mode,
             auto_deliver_artifacts,
+            observer_paused: false,
             prompt_capabilities: None,
             timeline: Vec::new(),
             total_timeline_count: Some(0),
@@ -1093,6 +1132,7 @@ impl AcpSessionPool {
             interactive_permissions: interactive,
             permission_mode: perm_mode,
             auto_deliver_artifacts,
+            observer_paused: false,
             model_id: params.model.clone(),
             available_models: Vec::new(),
             model_switch_supported: None,
@@ -1147,6 +1187,7 @@ impl AcpSessionPool {
                     message: None,
                 },
             );
+            self.notify_observer_turn_started(&session_id);
         }
 
         self.sessions
@@ -1319,6 +1360,7 @@ impl AcpSessionPool {
                     system_prompt,
                     permission_mode: perm,
                     auto_deliver_artifacts,
+                    observer_paused: false,
                     prompt_capabilities: None,
                     remote_session_id: None,
                     status: AcpSessionStatus::Idle,

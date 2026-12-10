@@ -397,6 +397,45 @@ export function useAcpTurnActions({
     [drawerAutoDeliverOverriddenRef, findSessionRecord, showToast, syncRecordState],
   );
 
+  const setSessionObserverPaused = useCallback(
+    async (sessionId: string, observerPaused: boolean) => {
+      const prevValue = Boolean(findSessionRecord(sessionId)?.observerPaused);
+      syncRecordState(sessionId, { observerPaused });
+      handleStreamEvent({
+        sessionId,
+        kind: 'observerStatusChanged',
+        status: observerPaused ? 'paused' : 'idle',
+        paused: observerPaused,
+      });
+
+      if (!isAcpTauriRuntime()) {
+        return;
+      }
+
+      try {
+        const updated = await invoke<AcpSessionCardRecord>('acp_update_session_config', {
+          args: {
+            sessionId,
+            observerPaused,
+          },
+        });
+        syncRecordState(sessionId, {
+          observerPaused: Boolean(updated.observerPaused),
+        });
+      } catch (err) {
+        syncRecordState(sessionId, { observerPaused: prevValue });
+        handleStreamEvent({
+          sessionId,
+          kind: 'observerStatusChanged',
+          status: prevValue ? 'paused' : 'idle',
+          paused: prevValue,
+        });
+        showToast(err instanceof Error ? err.message : String(err), 'error');
+      }
+    },
+    [findSessionRecord, handleStreamEvent, showToast, syncRecordState],
+  );
+
   const runQueuedPrompt = useCallback(
     async (sessionId: string, index: number, options?: RunQueuedPromptOptions) => {
       const force = Boolean(options?.force);
@@ -535,6 +574,7 @@ export function useAcpTurnActions({
     setSessionThoughtLevel,
     setSessionPermissionMode,
     setSessionAutoDeliverArtifacts,
+    setSessionObserverPaused,
     runQueuedPrompt,
     removeQueuedPrompt,
   };

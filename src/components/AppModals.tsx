@@ -250,6 +250,10 @@ export const AppModals: React.FC = React.memo(function AppModals() {
         onToggleAutoDeliverArtifacts={(sid, enabled) =>
           void acpSessions.setSessionAutoDeliverArtifacts(sid, enabled)
         }
+        canvasObserverEnabled={Boolean(desktop.desktopSettings.canvasObserver?.enabled)}
+        onToggleObserverPaused={(sid, paused) =>
+          void acpSessions.setSessionObserverPaused(sid, paused)
+        }
         onRunQueuedPrompt={(sid, idx, options) => void acpSessions.runQueuedPrompt(sid, idx, options)}
         onRemoveQueuedPrompt={acpSessions.removeQueuedPrompt}
         onLoadEarlierHistory={(sid) => void acpSessions.loadEarlierHistory(sid)}

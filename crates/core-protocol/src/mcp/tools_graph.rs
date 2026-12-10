@@ -628,13 +628,29 @@ impl McpServer {
             None => DEFAULT_GRAPH_BRANCH_ID.to_string(),
         };
 
-        let session_id = args
-            .get("sessionId")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(ToString::to_string)
-            .or_else(|| caller.map(|c| c.session_id.clone()));
+        let session_id = if caller.is_some_and(|c| c.is_observer) {
+            let target_sid = caller.map(|c| c.session_id.clone());
+            if let Some(existing_owner) = pkg
+                .manifest
+                .artifact
+                .as_ref()
+                .and_then(|meta| meta.source_session_id.as_deref())
+            {
+                if target_sid.as_deref() != Some(existing_owner) {
+                    return Err(McpError::ObserverToolForbidden(format!(
+                        "canvas_graph_patch: artifact '{canonical_artifact_id}' belongs to another session"
+                    )));
+                }
+            }
+            target_sid
+        } else {
+            args.get("sessionId")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(ToString::to_string)
+                .or_else(|| caller.map(|c| c.session_id.clone()))
+        };
 
         let explicit_actor = args
             .get("actor")

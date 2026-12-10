@@ -59,17 +59,68 @@ impl AcpSessionClient {
         mcp_token: &str,
         pulse_session_id: Option<&str>,
     ) -> Value {
+        Self::build_session_new_params_internal(
+            cwd,
+            mcp_url,
+            mcp_token,
+            pulse_session_id,
+            None,
+            None,
+        )
+    }
+
+    /// Build the ACP `session/new` JSON-RPC payload for a sidecar visual observer session,
+    /// injecting `X-Pulse-Hub-Role: observer` and `X-Pulse-Hub-Observer-Target-Session-Id`.
+    pub fn build_session_new_params_for_observer(
+        cwd: &str,
+        mcp_url: &str,
+        mcp_token: &str,
+        observer_session_id: &str,
+        target_session_id: &str,
+    ) -> Value {
+        Self::build_session_new_params_internal(
+            cwd,
+            mcp_url,
+            mcp_token,
+            Some(observer_session_id),
+            Some(crate::mcp::MCP_ROLE_OBSERVER),
+            Some(target_session_id),
+        )
+    }
+
+    fn build_session_new_params_internal(
+        cwd: &str,
+        mcp_url: &str,
+        mcp_token: &str,
+        pulse_session_id: Option<&str>,
+        role: Option<&str>,
+        observer_target_session_id: Option<&str>,
+    ) -> Value {
         let mut headers = vec![json!({
             "name": "Authorization",
             "value": format!("Bearer {mcp_token}")
         })];
-        if let Some(sid) = pulse_session_id
-            .map(str::trim)
-            .filter(|s| !s.is_empty() && s.len() <= 128 && !widget_pkg::contains_control_chars(s))
-        {
+        fn sanitize_header(raw: Option<&str>) -> Option<&str> {
+            raw.map(str::trim).filter(|s| {
+                !s.is_empty() && s.len() <= 128 && !widget_pkg::contains_control_chars(s)
+            })
+        }
+        if let Some(sid) = sanitize_header(pulse_session_id) {
             headers.push(json!({
                 "name": crate::mcp::MCP_SESSION_ID_HEADER,
                 "value": sid
+            }));
+        }
+        if let Some(r) = sanitize_header(role) {
+            headers.push(json!({
+                "name": crate::mcp::MCP_ROLE_HEADER,
+                "value": r
+            }));
+        }
+        if let Some(target_sid) = sanitize_header(observer_target_session_id) {
+            headers.push(json!({
+                "name": crate::mcp::MCP_OBSERVER_TARGET_SESSION_ID_HEADER,
+                "value": target_sid
             }));
         }
         json!({
@@ -116,6 +167,9 @@ impl AcpSessionClient {
             host.prompt_capabilities(),
             host.initial_model(),
         ));
+        if options.observer_zero_write {
+            route.observer_zero_write.store(true, Ordering::SeqCst);
+        }
         Self {
             host,
             route,
@@ -238,6 +292,36 @@ impl AcpSessionClient {
                 );
                 err
             })?;
+        let sid = result
+            .get("sessionId")
+            .and_then(Value::as_str)
+            .unwrap_or("default")
+            .to_string();
+        Ok(self.record_session_response(&sid, &result))
+    }
+
+    /// Start a restricted sidecar observer session with `X-Pulse-Hub-Role: observer` and
+    /// `X-Pulse-Hub-Observer-Target-Session-Id` injected into `mcpServers`.
+    pub async fn start_observer_session_with_snapshot(
+        &self,
+        cwd: &str,
+        mcp_url: &str,
+        mcp_token: &str,
+        observer_session_id: &str,
+        target_session_id: &str,
+    ) -> Result<AcpSessionCapabilitiesSnapshot, AcpError> {
+        self.clear_existing_binding();
+        let params = Self::build_session_new_params_for_observer(
+            cwd,
+            mcp_url,
+            mcp_token,
+            observer_session_id,
+            target_session_id,
+        );
+        let result = self
+            .host
+            .call_and_register_session("session/new", params, self.route.clone(), None)
+            .await?;
         let sid = result
             .get("sessionId")
             .and_then(Value::as_str)

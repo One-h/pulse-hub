@@ -19,6 +19,20 @@
       "default": true,
       "type": "boolean"
     },
+    "canvasObserver": {
+      "default": {
+        "enabled": false,
+        "maxUpdatesPerTurn": 8,
+        "minDurationSec": 15,
+        "minToolCalls": 3,
+        "throttleSec": 15
+      },
+      "allOf": [
+        {
+          "$ref": "#/definitions/CanvasObserverSettings"
+        }
+      ]
+    },
     "checkUpdatesOnStartup": {
       "default": true,
       "type": "boolean"
@@ -122,6 +136,57 @@
     }
   },
   "definitions": {
+    "CanvasObserverSettings": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "default": false,
+          "type": "boolean"
+        },
+        "engine": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "maxUpdatesPerTurn": {
+          "default": 8,
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "minDurationSec": {
+          "default": 15,
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "minToolCalls": {
+          "default": 3,
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "thoughtLevel": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "throttleSec": {
+          "default": 15,
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        }
+      }
+    },
     "DefaultAcpPermissionMode": {
       "type": "string",
       "enum": [

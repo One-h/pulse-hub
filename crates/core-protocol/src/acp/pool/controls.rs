@@ -62,6 +62,7 @@ impl AcpSessionPool {
                     mode_id: client.capabilities_snapshot().current_mode_id,
                     prompt_capabilities: None,
                     auto_deliver_artifacts: None,
+                    observer_paused: None,
                 },
             );
         }
@@ -205,6 +206,7 @@ impl AcpSessionPool {
                 mode_id: None,
                 prompt_capabilities: None,
                 auto_deliver_artifacts: None,
+                observer_paused: None,
             },
         );
         Ok(AcpModelSetResult {
@@ -330,6 +332,7 @@ impl AcpSessionPool {
                 mode_id: None,
                 prompt_capabilities: None,
                 auto_deliver_artifacts: None,
+                observer_paused: None,
             },
         );
         Ok(AcpThoughtLevelSetResult {
@@ -401,6 +404,7 @@ impl AcpSessionPool {
                 mode_id: applied_mode_id,
                 prompt_capabilities: None,
                 auto_deliver_artifacts: None,
+                observer_paused: None,
             },
         );
         Ok(())
@@ -518,6 +522,9 @@ impl AcpSessionPool {
         if let Some(auto_deliver) = patch.auto_deliver_artifacts {
             updated.auto_deliver_artifacts = auto_deliver;
         }
+        if let Some(observer_paused) = patch.observer_paused {
+            updated.observer_paused = observer_paused;
+        }
         updated.updated_at = now;
         if env_changed {
             updated.status = AcpSessionStatus::Idle;
@@ -558,6 +565,7 @@ impl AcpSessionPool {
                 ),
                 permission_mode: updated.permission_mode,
                 auto_deliver_artifacts: updated.auto_deliver_artifacts,
+                observer_paused: updated.observer_paused,
                 model_id: updated.model_id.clone(),
                 available_models: updated.available_models.clone(),
                 model_switch_supported: Some(updated.model_switch_supported),
@@ -619,6 +627,11 @@ impl AcpSessionPool {
                     .acp_state()
                     .set_auto_deliver_artifacts(session_id, auto_deliver, now);
             }
+            if let Some(observer_paused) = patch.observer_paused {
+                self.bus
+                    .acp_state()
+                    .set_observer_paused(session_id, observer_paused, now);
+            }
             self.bus.acp_state().clear_session_runtime_meta(
                 session_id,
                 env_changed,
@@ -649,8 +662,15 @@ impl AcpSessionPool {
                 mode_id: None,
                 prompt_capabilities: updated.prompt_capabilities.clone(),
                 auto_deliver_artifacts: Some(updated.auto_deliver_artifacts),
+                observer_paused: Some(updated.observer_paused),
             },
         );
+        if patch.observer_paused.is_some() {
+            self.notify_observer_paused_changed(session_id, &next_engine, updated.observer_paused)
+                .await;
+        } else if patch.auto_deliver_artifacts == Some(false) {
+            self.notify_observer_session_removed(session_id).await;
+        }
         if updated.title != existing.title {
             self.bus.publish(
                 "hub.acp.updated",
@@ -742,6 +762,7 @@ impl AcpSessionPool {
                 },
             );
         }
+        self.notify_observer_session_removed(session_id).await;
         Ok(())
     }
 
@@ -785,6 +806,7 @@ impl AcpSessionPool {
                 .acp_state()
                 .set_archived_state(session_id, None, false, true, now);
         }
+        self.notify_observer_session_removed(session_id).await;
         Ok(archived)
     }
 
@@ -915,6 +937,7 @@ impl AcpSessionPool {
         if let Some(attachments_dir) = self.acp_attachments_dir.as_deref() {
             remove_managed_session_attachments(attachments_dir, session_id);
         }
+        self.notify_observer_session_removed(session_id).await;
         self.session_settled_notify.notify_waiters();
         Ok(true)
     }
@@ -982,6 +1005,7 @@ impl AcpSessionPool {
                 );
             }
         }
+        self.observer_manager.sleep_all().await;
         let terminated = self.host_pool.shutdown_all().await;
         self.session_settled_notify.notify_waiters();
         info!(terminated, "shut down all shared ACP engine host processes");
@@ -1024,6 +1048,7 @@ impl AcpSessionPool {
                 .set_connected(&session.session_id, false, now);
             self.bus.acp_state().flush_session(&session.session_id);
         }
+        self.observer_manager.shutdown();
         let _ = self.host_pool.shutdown_all().await;
         self.bus.clear_in_app_acp_sessions();
     }

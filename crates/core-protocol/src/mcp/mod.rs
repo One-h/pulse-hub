@@ -28,26 +28,87 @@ use std::sync::Arc;
 use std::time::Duration;
 use thiserror::Error;
 use widget_pkg::{
-    contains_control_chars, SandboxContextResult, SandboxVerifyRequest, WidgetVerifyResult,
-    DEFAULT_CANVAS_ID,
+    contains_control_chars, is_acp_observer_session_id, SandboxContextResult, SandboxVerifyRequest,
+    WidgetVerifyResult, DEFAULT_CANVAS_ID,
 };
 
 /// HTTP request header injected into ACP `session/new` / `session/load` / `session/resume`
 /// `mcpServers` configs so Pulse Hub's local MCP server can identify the calling ACP session.
 pub const MCP_SESSION_ID_HEADER: &str = "X-Pulse-Hub-Session-Id";
+/// HTTP request header identifying a restricted caller role (e.g. `observer`).
+pub const MCP_ROLE_HEADER: &str = "X-Pulse-Hub-Role";
+/// HTTP request header binding an observer caller to its target main ACP session ID.
+pub const MCP_OBSERVER_TARGET_SESSION_ID_HEADER: &str = "X-Pulse-Hub-Observer-Target-Session-Id";
+/// Header value for the sidecar visual observer role.
+pub const MCP_ROLE_OBSERVER: &str = "observer";
+
+/// Strict allowlist of MCP tools available to the sidecar visual observer role.
+/// All scheduling, session-spawning, messaging, cancellation, archive, deletion, HITL,
+/// and notification-rule mutation tools are hard-rejected.
+pub const OBSERVER_ALLOWED_MCP_TOOLS: &[&str] = &[
+    "canvas_context",
+    "canvas_deliver",
+    "canvas_rich_patch",
+    "canvas_graph_patch",
+    "canvas_graph_read",
+    "acp_read",
+    "acp_list",
+    "canvas_list",
+    "widget_list",
+    "widget_read",
+    "topic_list",
+    "topic_inspect",
+    "rule_list",
+];
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum McpCallerRole {
+    #[default]
+    Standard,
+    Observer,
+}
 
 /// Per-request caller context extracted from the MCP HTTP transport (optional; external direct
 /// MCP clients omit `X-Pulse-Hub-Session-Id` and pass `McpRequestContext::default()`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct McpRequestContext {
     pub session_id: Option<String>,
+    pub role: McpCallerRole,
+    pub observer_target_session_id: Option<String>,
 }
 
 impl McpRequestContext {
     pub fn with_session_id(session_id: impl Into<String>) -> Self {
+        let sid = sanitize_header_session_id(&session_id.into());
+        let role = if sid.as_deref().is_some_and(is_acp_observer_session_id) {
+            McpCallerRole::Observer
+        } else {
+            McpCallerRole::Standard
+        };
         Self {
-            session_id: sanitize_header_session_id(&session_id.into()),
+            session_id: sid,
+            role,
+            observer_target_session_id: None,
         }
+    }
+
+    pub fn with_observer_target(
+        observer_session_id: Option<&str>,
+        target_session_id: impl Into<String>,
+    ) -> Self {
+        Self {
+            session_id: observer_session_id.and_then(sanitize_header_session_id),
+            role: McpCallerRole::Observer,
+            observer_target_session_id: sanitize_header_session_id(&target_session_id.into()),
+        }
+    }
+
+    pub fn is_observer(&self) -> bool {
+        matches!(self.role, McpCallerRole::Observer)
+            || self
+                .session_id
+                .as_deref()
+                .is_some_and(is_acp_observer_session_id)
     }
 }
 
@@ -55,6 +116,7 @@ impl McpRequestContext {
 pub(super) struct ResolvedCallerSession {
     pub session_id: String,
     pub canvas_id: String,
+    pub is_observer: bool,
 }
 
 fn sanitize_header_session_id(raw: &str) -> Option<String> {
@@ -70,13 +132,36 @@ fn extract_request_context(headers: &HeaderMap) -> McpRequestContext {
         .get(MCP_SESSION_ID_HEADER)
         .and_then(|v| v.to_str().ok())
         .and_then(sanitize_header_session_id);
-    McpRequestContext { session_id }
+    let raw_role = headers
+        .get(MCP_ROLE_HEADER)
+        .and_then(|v| v.to_str().ok())
+        .map(str::trim);
+    let observer_target_session_id = headers
+        .get(MCP_OBSERVER_TARGET_SESSION_ID_HEADER)
+        .and_then(|v| v.to_str().ok())
+        .and_then(sanitize_header_session_id);
+    let role = if raw_role.is_some_and(|r| r.eq_ignore_ascii_case(MCP_ROLE_OBSERVER))
+        || session_id
+            .as_deref()
+            .is_some_and(is_acp_observer_session_id)
+    {
+        McpCallerRole::Observer
+    } else {
+        McpCallerRole::Standard
+    };
+    McpRequestContext {
+        session_id,
+        role,
+        observer_target_session_id,
+    }
 }
 
 #[derive(Debug, Error)]
 pub enum McpError {
     #[error("invalid params: {0}")]
     InvalidParams(String),
+    #[error("permission denied: tool '{0}' is forbidden for observer role")]
+    ObserverToolForbidden(String),
     #[error("confirmation required for high-risk tool: {0}")]
     ConfirmationRequired(String),
     #[error("CONCURRENCY_LIMIT_REACHED: {0}")]
@@ -349,12 +434,32 @@ impl McpServer {
                 result: Some(json!({})),
                 error: None,
             },
-            "tools/list" => JsonRpcResponse {
-                jsonrpc: "2.0",
-                id,
-                result: Some(json!({ "tools": Self::tool_definitions() })),
-                error: None,
-            },
+            "tools/list" => {
+                let tools = if ctx.is_observer() {
+                    let filtered = Self::tool_definitions()
+                        .as_array()
+                        .map(|arr| {
+                            arr.iter()
+                                .filter(|tool| {
+                                    tool.get("name")
+                                        .and_then(Value::as_str)
+                                        .is_some_and(|n| OBSERVER_ALLOWED_MCP_TOOLS.contains(&n))
+                                })
+                                .cloned()
+                                .collect::<Vec<_>>()
+                        })
+                        .unwrap_or_default();
+                    Value::Array(filtered)
+                } else {
+                    Self::tool_definitions()
+                };
+                JsonRpcResponse {
+                    jsonrpc: "2.0",
+                    id,
+                    result: Some(json!({ "tools": tools })),
+                    error: None,
+                }
+            }
             "tools/call" => {
                 let name = req
                     .params
@@ -415,6 +520,51 @@ impl McpServer {
         &self,
         ctx: &McpRequestContext,
     ) -> Result<Option<ResolvedCallerSession>, McpError> {
+        if ctx.is_observer() {
+            let Some(target_sid) = ctx
+                .observer_target_session_id
+                .as_deref()
+                .and_then(sanitize_header_session_id)
+            else {
+                return Err(McpError::InvalidParams(
+                    "observer request missing X-Pulse-Hub-Observer-Target-Session-Id".into(),
+                ));
+            };
+            let store = self.bus.store();
+            let stored = store.get_acp_session_with_timeline_limit(&target_sid, 0)?;
+            let live = self.bus.acp_state().get_live_session(&target_sid);
+            if stored.is_none() && live.is_none() {
+                return Err(McpError::InvalidParams(format!(
+                    "observer target ACP session '{target_sid}' not found"
+                )));
+            }
+            let active_canvas = store
+                .load_desktop_settings()
+                .ok()
+                .map(|s| s.active_canvas_id)
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or_else(|| DEFAULT_CANVAS_ID.to_string());
+            let canvas_id = if target_sid == ACP_DRAWER_SESSION_ID {
+                active_canvas
+            } else {
+                live.as_ref()
+                    .map(|m| m.canvas_id.clone())
+                    .filter(|s| !s.trim().is_empty())
+                    .or_else(|| {
+                        stored
+                            .as_ref()
+                            .map(|r| r.canvas_id.clone())
+                            .filter(|s| !s.trim().is_empty())
+                    })
+                    .unwrap_or(active_canvas)
+            };
+            return Ok(Some(ResolvedCallerSession {
+                session_id: target_sid,
+                canvas_id,
+                is_observer: true,
+            }));
+        }
+
         let Some(sid) = ctx
             .session_id
             .as_deref()
@@ -456,12 +606,20 @@ impl McpServer {
         Ok(Some(ResolvedCallerSession {
             session_id: sid,
             canvas_id,
+            is_observer: false,
         }))
     }
 
-    async fn build_initialize_instructions(&self, _ctx: &McpRequestContext) -> String {
+    async fn build_initialize_instructions(&self, ctx: &McpRequestContext) -> String {
         let settings = self.bus.store().load_desktop_settings().unwrap_or_default();
         let locale = settings.locale.resolve();
+        if ctx.is_observer() {
+            let target_sid = ctx
+                .observer_target_session_id
+                .as_deref()
+                .unwrap_or("unknown");
+            return crate::acp::build_mcp_observer_instructions(target_sid, locale);
+        }
         build_mcp_generic_instructions(locale)
     }
 
@@ -473,6 +631,9 @@ impl McpServer {
     ) -> Result<Value, McpError> {
         // Backward-compatible alias mapping for legacy dotted tool names (e.g. `acp.list` -> `acp_list`).
         let canonical = name.replace('.', "_");
+        if ctx.is_observer() && !OBSERVER_ALLOWED_MCP_TOOLS.contains(&canonical.as_str()) {
+            return Err(McpError::ObserverToolForbidden(canonical));
+        }
         match canonical.as_str() {
             "topic_list" => self.tool_topic_list(),
             "topic_inspect" => self.tool_topic_inspect(args),
@@ -496,7 +657,10 @@ impl McpServer {
                 let caller = self.resolve_caller_session(ctx).await?;
                 self.tool_canvas_deliver(args, caller.as_ref())
             }
-            "canvas_rich_patch" => self.tool_canvas_rich_patch(args),
+            "canvas_rich_patch" => {
+                let caller = self.resolve_caller_session(ctx).await?;
+                self.tool_canvas_rich_patch(args, caller.as_ref())
+            }
             "canvas_graph_patch" => {
                 let caller = self.resolve_caller_session(ctx).await?;
                 self.tool_canvas_graph_patch(args, caller.as_ref())

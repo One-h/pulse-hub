@@ -11,6 +11,7 @@ import {
   ACP_TIMELINE_PAGE_LIMIT,
   createInitialAcpRuntimeState,
   hydrateRuntimeFromSnapshot,
+  isAcpObserverSessionId,
   prependEarlierTimelinePage,
   type AcpSessionRuntimeState,
   type AcpSessionTimelineSnapshot,
@@ -197,10 +198,13 @@ export function useAcpSessionLoader({
       if (reqSeq !== loadSeqRef.current) {
         return;
       }
+      const visibleNonObserverRecords = records.filter(
+        (rec) => !isAcpObserverSessionId(rec.sessionId),
+      );
       if (cwd) setDefaultCwd(cwd);
       setRecentCwds(recents);
-      sessionsRef.current = records;
-      setSessions(records);
+      sessionsRef.current = visibleNonObserverRecords;
+      setSessions(visibleNonObserverRecords);
 
       const isFreshRawDrawer = (rawDrawerRec?.timeline?.length ?? 0) === 0;
       const resolvedDrawer = rawDrawerRec

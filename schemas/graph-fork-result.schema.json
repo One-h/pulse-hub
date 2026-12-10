@@ -262,6 +262,10 @@
           "default": true,
           "type": "boolean"
         },
+        "observerPaused": {
+          "default": false,
+          "type": "boolean"
+        },
         "oldestTimelineSeq": {
           "type": [
             "integer",

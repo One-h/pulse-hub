@@ -415,6 +415,9 @@ export function useAcpEventStream({
         if (payload.autoDeliverArtifacts !== undefined) {
           metaPatch.autoDeliverArtifacts = payload.autoDeliverArtifacts;
         }
+        if (payload.observerPaused !== undefined) {
+          metaPatch.observerPaused = payload.observerPaused;
+        }
         syncRecordState(sid, metaPatch);
         const existingRec = findSessionRecord(sid);
         if (
@@ -433,6 +436,9 @@ export function useAcpEventStream({
       }
       const prevState = runtimeRef.current[sid] ?? createInitialAcpRuntimeState();
       const nextState = reduceAcpEvent(prevState, payload);
+      if (payload.kind === 'observerStatusChanged' && payload.paused !== undefined) {
+        syncRecordState(sid, { observerPaused: payload.paused });
+      }
 
       let queuedToRun: { text: string; attachments?: AcpPromptAttachment[] } | null = null;
       let finalState = nextState;

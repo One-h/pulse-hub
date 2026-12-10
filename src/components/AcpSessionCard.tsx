@@ -97,6 +97,8 @@ export interface AcpSessionCardProps {
   onChangeThoughtLevel?: (sessionId: string, thoughtLevel: string) => void | Promise<void>;
   onChangePermissionMode?: (sessionId: string, mode: AcpPermissionMode) => void | Promise<void>;
   onToggleAutoDeliverArtifacts?: (sessionId: string, enabled: boolean) => void | Promise<void>;
+  canvasObserverEnabled?: boolean;
+  onToggleObserverPaused?: (sessionId: string, paused: boolean) => void | Promise<void>;
   onRunQueuedPrompt?: (
     sessionId: string,
     index: number,
@@ -169,6 +171,8 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = React.memo(function
   onChangeThoughtLevel,
   onChangePermissionMode,
   onToggleAutoDeliverArtifacts,
+  canvasObserverEnabled = false,
+  onToggleObserverPaused,
   onRunQueuedPrompt,
   onRemoveQueuedPrompt,
   resolveTimelineArtifact,
@@ -552,10 +556,17 @@ export const AcpSessionCard: React.FC<AcpSessionCardProps> = React.memo(function
           <AcpSessionControls
             session={session}
             variant="card"
+            canvasObserverEnabled={canvasObserverEnabled}
+            observerStatus={runtime.observerStatus}
+            observerEngine={runtime.observerEngine}
+            observerModel={runtime.observerModel}
+            observerUpdateCount={runtime.observerUpdateCount}
+            observerLastObservedSeq={runtime.observerLastObservedSeq}
             onChangeModel={onChangeModel ?? NOOP_CHANGE_MODEL}
             onChangeThoughtLevel={onChangeThoughtLevel}
             onChangePermissionMode={onChangePermissionMode ?? NOOP_CHANGE_PERMISSION_MODE}
             onToggleAutoDeliverArtifacts={onToggleAutoDeliverArtifacts}
+            onToggleObserverPaused={onToggleObserverPaused}
             onDoubleClickBlank={handleDoubleClickBlank}
           />
         )}

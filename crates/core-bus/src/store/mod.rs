@@ -224,6 +224,7 @@ impl StateStore {
                 system_prompt TEXT,
                 auto_resume_attempts INTEGER NOT NULL DEFAULT 0,
                 auto_deliver_artifacts INTEGER NOT NULL DEFAULT 0,
+                observer_paused INTEGER NOT NULL DEFAULT 0,
                 created_at INTEGER NOT NULL,
                 updated_at INTEGER NOT NULL
             );

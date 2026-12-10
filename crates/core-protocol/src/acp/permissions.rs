@@ -214,6 +214,65 @@ pub(super) fn is_readonly_safe_tool(
     )
 }
 
+const OBSERVER_ALLOWED_MCP_PERMISSION_TOOLS: &[&str] = &[
+    "canvas_context",
+    "canvas_deliver",
+    "canvas_rich_patch",
+    "canvas_graph_patch",
+    "canvas_graph_read",
+    "acp_read",
+    "acp_list",
+    "canvas_list",
+    "widget_list",
+    "widget_read",
+    "topic_list",
+    "topic_inspect",
+    "rule_list",
+];
+
+const OBSERVER_FORBIDDEN_MCP_PERMISSION_TOOLS: &[&str] = &[
+    "acp_send",
+    "acp_spawn",
+    "acp_cancel",
+    "acp_archive",
+    "acp_delete",
+    "widget_delete",
+    "widget_write",
+    "widget_verify",
+    "widget_export",
+    "canvas_create",
+    "canvas_layout",
+    "canvas_auto_layout",
+    "ui_ask",
+    "ui_present",
+    "rule_upsert",
+    "rule_delete",
+];
+
+/// Strict permission gate for sidecar observer sessions: allows only observer-whitelisted
+/// Pulse Hub MCP tools and strictly read-only inspection tools; rejects all shell execution,
+/// local file writes/edits/deletes, and scheduling/session-mutation tools.
+pub(super) fn is_observer_safe_tool(
+    title: &str,
+    tool_kind: Option<&str>,
+    raw_input: Option<&Value>,
+) -> bool {
+    let title_lower = title.trim().to_ascii_lowercase();
+    if OBSERVER_FORBIDDEN_MCP_PERMISSION_TOOLS
+        .iter()
+        .any(|name| title_lower.contains(name))
+    {
+        return false;
+    }
+    if OBSERVER_ALLOWED_MCP_PERMISSION_TOOLS
+        .iter()
+        .any(|name| title_lower.contains(name))
+    {
+        return true;
+    }
+    is_readonly_safe_tool(title, tool_kind, raw_input)
+}
+
 pub(super) async fn write_permission_outcome(
     stdin: &Arc<Mutex<ChildStdin>>,
     rpc_id: Value,
@@ -258,7 +317,7 @@ pub(super) async fn drain_and_resolve_pending_permissions(
 
 #[cfg(test)]
 mod tests {
-    use super::is_readonly_safe_tool;
+    use super::{is_observer_safe_tool, is_readonly_safe_tool};
 
     #[test]
     fn enforces_readonly_tool_classification() {
@@ -278,5 +337,37 @@ mod tests {
             None
         ));
         assert!(!is_readonly_safe_tool("Write output.txt", None, None));
+    }
+
+    #[test]
+    fn enforces_observer_zero_write_and_mcp_allowlist() {
+        assert!(is_observer_safe_tool(
+            "mcp__pulse-hub__canvas_deliver",
+            None,
+            None
+        ));
+        assert!(is_observer_safe_tool(
+            "mcp__pulse-hub__canvas_graph_patch",
+            Some("other"),
+            None
+        ));
+        assert!(is_observer_safe_tool("Read src/lib.rs", Some("read"), None));
+        assert!(!is_observer_safe_tool(
+            "mcp__pulse-hub__acp_send",
+            None,
+            None
+        ));
+        assert!(!is_observer_safe_tool(
+            "mcp__pulse-hub__acp_spawn",
+            None,
+            None
+        ));
+        assert!(!is_observer_safe_tool(
+            "Run shell command",
+            Some("execute"),
+            None
+        ));
+        assert!(!is_observer_safe_tool("Edit file", Some("edit"), None));
+        assert!(!is_observer_safe_tool("Write file", Some("write"), None));
     }
 }

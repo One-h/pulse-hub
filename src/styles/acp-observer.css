@@ -1,0 +1,148 @@
+/* Modular styles for Sidecar Visual Observer settings & ACP card status pill (strictly 0 FPS static) */
+
+.canvas-observer-config-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+  margin-top: 10px;
+}
+
+.canvas-observer-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.canvas-observer-field.full-span {
+  grid-column: 1 / -1;
+}
+
+.canvas-observer-field-label {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ph-text-secondary);
+}
+
+.canvas-observer-model-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.canvas-observer-model-row select,
+.canvas-observer-model-row input {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+.canvas-observer-thresholds-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+  margin-top: 8px;
+}
+
+.canvas-observer-error-banner {
+  margin-top: 8px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, var(--ph-warning, #e09f3e) 42%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-warning, #e09f3e) 10%, var(--ph-surface));
+  color: var(--ph-text-secondary);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.canvas-observer-dev-diagnostics {
+  margin-top: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px dashed var(--ph-border);
+  color: var(--ph-text-muted);
+  font-size: 11px;
+  font-family: var(--ph-font-mono);
+}
+
+/* Main ACP card & focus modal subtle companion status + one-click pause/resume */
+.acp-observer-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 6px;
+  border: 1px solid var(--ph-border);
+  background: color-mix(in srgb, var(--ph-canvas-bg) 72%, var(--ph-surface));
+  color: var(--ph-text-secondary);
+  font-family: var(--ph-font-sans);
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.acp-observer-toggle:hover {
+  border-color: var(--ph-border-strong);
+  background: var(--ph-surface-elevated);
+  color: var(--ph-text-primary);
+}
+
+.acp-observer-toggle:focus-visible {
+  outline: 2px solid var(--ph-accent);
+  outline-offset: 1px;
+}
+
+.acp-observer-toggle.variant-focus {
+  height: 24px;
+  padding: 0 9px;
+  font-size: 11px;
+}
+
+.acp-observer-toggle.is-drawing {
+  border-color: color-mix(in srgb, var(--ph-success, #3ba55d) 55%, var(--ph-border));
+  background: color-mix(in srgb, var(--ph-success, #3ba55d) 14%, var(--ph-surface));
+  color: var(--ph-success, #3ba55d);
+  font-weight: 600;
+}
+
+.acp-observer-toggle.is-paused {
+  border-color: var(--ph-border);
+  background: color-mix(in srgb, var(--ph-surface) 80%, transparent);
+  color: var(--ph-text-muted);
+}
+
+.acp-observer-toggle.is-error {
+  border-color: color-mix(in srgb, var(--ph-warning, #e09f3e) 50%, var(--ph-border));
+  color: var(--ph-warning, #e09f3e);
+}
+
+.acp-observer-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--ph-text-muted);
+  opacity: 0.65;
+  flex-shrink: 0;
+}
+
+.acp-observer-toggle.is-drawing .acp-observer-dot {
+  background: var(--ph-success, #3ba55d);
+  opacity: 1;
+}
+
+.acp-observer-toggle.is-paused .acp-observer-dot {
+  opacity: 0.35;
+}
+
+.acp-observer-toggle.is-error .acp-observer-dot {
+  background: var(--ph-warning, #e09f3e);
+  opacity: 1;
+}

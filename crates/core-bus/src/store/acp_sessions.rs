@@ -52,6 +52,7 @@ impl StateStore {
             ("system_prompt", "TEXT"),
             ("auto_resume_attempts", "INTEGER NOT NULL DEFAULT 0"),
             ("auto_deliver_artifacts", "INTEGER NOT NULL DEFAULT 0"),
+            ("observer_paused", "INTEGER NOT NULL DEFAULT 0"),
         ] {
             if !existing_cols.contains(col_name) {
                 conn.execute(
@@ -383,6 +384,7 @@ impl StateStore {
             thought_level_switch_supported,
             permission_mode,
             auto_deliver_artifacts: r.get::<_, i32>(32)? != 0,
+            observer_paused: r.get::<_, i32>(33)? != 0,
             prompt_capabilities,
             timeline: Vec::new(),
             total_timeline_count: None,
@@ -395,7 +397,7 @@ impl StateStore {
         })
     }
 
-    const ACP_SESSION_COLUMNS: &'static str = "session_id, canvas_id, title, engine, command, args_json, cwd, remote_session_id, model, archived, x, y, w, h, visible, z_index, status, last_error, model_id, available_models_json, model_switch_supported, permission_mode, archived_at, created_at, updated_at, pinned, parent_session_id, system_prompt, thought_level, available_thought_levels_json, thought_level_switch_supported, prompt_capabilities_json, auto_deliver_artifacts";
+    const ACP_SESSION_COLUMNS: &'static str = "session_id, canvas_id, title, engine, command, args_json, cwd, remote_session_id, model, archived, x, y, w, h, visible, z_index, status, last_error, model_id, available_models_json, model_switch_supported, permission_mode, archived_at, created_at, updated_at, pinned, parent_session_id, system_prompt, thought_level, available_thought_levels_json, thought_level_switch_supported, prompt_capabilities_json, auto_deliver_artifacts, observer_paused";
 
     pub fn upsert_acp_session(&self, record: &AcpSessionCardRecord) -> Result<(), BusError> {
         record.validate()?;
@@ -428,8 +430,8 @@ impl StateStore {
                 permission_mode, timeline_json, archived_at,
                 created_at, updated_at, pinned, parent_session_id, system_prompt,
                 thought_level, available_thought_levels_json, thought_level_switch_supported,
-                prompt_capabilities_json, auto_deliver_artifacts
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, '[]', ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33)
+                prompt_capabilities_json, auto_deliver_artifacts, observer_paused
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, '[]', ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34)
              ON CONFLICT(session_id) DO UPDATE SET
                canvas_id = excluded.canvas_id,
                title = excluded.title,
@@ -460,6 +462,7 @@ impl StateStore {
                permission_mode = excluded.permission_mode,
                prompt_capabilities_json = excluded.prompt_capabilities_json,
                auto_deliver_artifacts = excluded.auto_deliver_artifacts,
+               observer_paused = excluded.observer_paused,
                timeline_json = '[]',
                archived_at = excluded.archived_at,
                updated_at = excluded.updated_at",
@@ -496,7 +499,8 @@ impl StateStore {
                 available_thought_levels_json,
                 i32::from(record.thought_level_switch_supported),
                 prompt_capabilities_json,
-                i32::from(record.auto_deliver_artifacts)
+                i32::from(record.auto_deliver_artifacts),
+                i32::from(record.observer_paused)
             ],
         )?;
         if !record.timeline.is_empty() {
@@ -1152,6 +1156,22 @@ impl StateStore {
              SET auto_deliver_artifacts = ?1, updated_at = MAX(updated_at, ?2)
              WHERE session_id = ?3",
             params![i32::from(auto_deliver_artifacts), updated_at, session_id],
+        )?;
+        Ok(affected > 0)
+    }
+
+    pub fn update_acp_session_observer_paused(
+        &self,
+        session_id: &str,
+        observer_paused: bool,
+        updated_at: i64,
+    ) -> Result<bool, BusError> {
+        let conn = self.conn.lock().map_err(|_| BusError::LockPoisoned)?;
+        let affected = conn.execute(
+            "UPDATE acp_sessions
+             SET observer_paused = ?1, updated_at = MAX(updated_at, ?2)
+             WHERE session_id = ?3",
+            params![i32::from(observer_paused), updated_at, session_id],
         )?;
         Ok(affected > 0)
     }

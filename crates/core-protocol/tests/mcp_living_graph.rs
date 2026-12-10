@@ -80,6 +80,7 @@ fn seed_acp_session(bus: &EventBus, session_id: &str, title: &str, cwd: &str) {
         prompt_capabilities: Default::default(),
         permission_mode: AcpPermissionMode::Ask,
         auto_deliver_artifacts: false,
+        observer_paused: false,
         timeline: vec![],
         total_timeline_count: None,
         has_more_history: None,

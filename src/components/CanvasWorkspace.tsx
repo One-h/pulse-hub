@@ -73,6 +73,7 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
     setSessionThoughtLevel,
     setSessionPermissionMode,
     setSessionAutoDeliverArtifacts,
+    setSessionObserverPaused,
     runQueuedPrompt,
   } = acpSessions;
   const { requestArchiveSession, requestDeleteSession } = sessionCascade;
@@ -232,6 +233,12 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
       void setSessionAutoDeliverArtifacts(sid, enabled);
     },
     [setSessionAutoDeliverArtifacts],
+  );
+  const handleToggleAcpObserverPaused = useCallback(
+    (sid: string, paused: boolean) => {
+      void setSessionObserverPaused(sid, paused);
+    },
+    [setSessionObserverPaused],
   );
   const handleRunAcpQueuedPrompt = useCallback(
     (sid: string, idx: number, options?: RunQueuedPromptOptions) => {
@@ -424,6 +431,8 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
         onChangeAcpThoughtLevel={handleChangeAcpThoughtLevel}
         onChangeAcpPermissionMode={handleChangeAcpPermissionMode}
         onToggleAcpAutoDeliverArtifacts={handleToggleAcpAutoDeliverArtifacts}
+        canvasObserverEnabled={Boolean(desktop.desktopSettings.canvasObserver?.enabled)}
+        onToggleAcpObserverPaused={handleToggleAcpObserverPaused}
         onRunAcpQueuedPrompt={handleRunAcpQueuedPrompt}
         onRemoveAcpQueuedPrompt={acpSessions.removeQueuedPrompt}
         resolveTimelineArtifact={timelineArtifactLocate.resolveArtifact}

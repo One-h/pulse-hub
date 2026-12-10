@@ -1,5 +1,5 @@
 use super::tools_deliver::{sanitize_artifact_slug, ARTIFACT_WIDGET_ID_PREFIX, RICH_BLOCK_TYPES};
-use super::{McpError, McpServer};
+use super::{McpError, McpServer, ResolvedCallerSession};
 use core_bus::EventBus;
 use serde_json::{json, Map, Value};
 use widget_pkg::{contains_control_chars, ResolvedLocale, WidgetArtifactKind, WidgetPackage};
@@ -731,7 +731,11 @@ impl McpServer {
         })
     }
 
-    pub(super) fn tool_canvas_rich_patch(&self, args: Value) -> Result<Value, McpError> {
+    pub(super) fn tool_canvas_rich_patch(
+        &self,
+        args: Value,
+        caller: Option<&ResolvedCallerSession>,
+    ) -> Result<Value, McpError> {
         let raw_artifact_id = args
             .get("artifactId")
             .and_then(Value::as_str)
@@ -741,6 +745,20 @@ impl McpServer {
 
         let (canonical_artifact_id, mut pkg) =
             resolve_rich_artifact_widget(&self.bus, raw_artifact_id)?;
+        if let Some(obs_caller) = caller.filter(|c| c.is_observer) {
+            if let Some(existing_owner) = pkg
+                .manifest
+                .artifact
+                .as_ref()
+                .and_then(|meta| meta.source_session_id.as_deref())
+            {
+                if existing_owner != obs_caller.session_id {
+                    return Err(McpError::ObserverToolForbidden(format!(
+                        "canvas_rich_patch: artifact '{canonical_artifact_id}' belongs to another session"
+                    )));
+                }
+            }
+        }
         let widget_id = pkg.manifest.id.clone();
 
         let subtitle = read_optional_meta_string(&args, "subtitle", 400)?;

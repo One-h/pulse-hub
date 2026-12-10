@@ -311,6 +311,26 @@ export function reduceAcpEvent(
       };
     }
 
+    case 'observerStatusChanged': {
+      return {
+        ...prev,
+        observerStatus: ev.status,
+        ...(ev.updateCount !== undefined && ev.updateCount !== null
+          ? { observerUpdateCount: ev.updateCount }
+          : {}),
+        ...(ev.lastObservedSeq !== undefined && ev.lastObservedSeq !== null
+          ? { observerLastObservedSeq: ev.lastObservedSeq }
+          : {}),
+        ...(ev.engine !== undefined ? { observerEngine: ev.engine } : {}),
+        ...(ev.model !== undefined ? { observerModel: ev.model } : {}),
+        ...(ev.status === 'error'
+          ? { observerLastError: ev.message ?? prev.observerLastError ?? null }
+          : ev.status === 'idle' || ev.status === 'observing' || ev.status === 'paused'
+            ? { observerLastError: null }
+            : {}),
+      };
+    }
+
     case 'error': {
       const friendly = formatFriendlyAcpError(ev.message);
       return {

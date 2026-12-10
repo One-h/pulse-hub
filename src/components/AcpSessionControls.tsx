@@ -1,11 +1,17 @@
 import React from 'react';
 import type { AcpPermissionMode, AcpSessionCardRecord } from '../generated/protocol';
-import { isDblClickInteractiveTarget } from '../canvas-runtime/acpSessionTimeline';
+import {
+  ACP_DRAWER_SESSION_ID,
+  isDblClickInteractiveTarget,
+  type AcpObserverRuntimeStatus,
+} from '../canvas-runtime/acpSessionTimeline';
 import { blurStaleEditableFocus } from '../canvas-runtime/canvasInteraction';
 import { useI18n } from '../i18n';
+import { useDeveloperMode } from '../theme/developerMode';
 import { AcpPermissionModeSegmented } from './AcpPermissionModeSegmented';
 import '../styles/acp-thought-level.css';
 import '../styles/acp-auto-deliver.css';
+import '../styles/acp-observer.css';
 
 const AutoDeliverGlyph: React.FC = () => (
   <svg
@@ -33,10 +39,19 @@ export interface AcpSessionControlsProps {
   permissionTestIdPrefix?: string;
   permissionAriaLabel?: string;
   autoDeliverTestId?: string;
+  canvasObserverEnabled?: boolean;
+  observerStatus?: AcpObserverRuntimeStatus;
+  observerEngine?: string | null;
+  observerModel?: string | null;
+  observerUpdateCount?: number;
+  observerLastObservedSeq?: number;
+  observerTestId?: string;
+  developerMode?: boolean;
   onChangeModel: (sessionId: string, modelId: string) => void | Promise<void>;
   onChangeThoughtLevel?: (sessionId: string, thoughtLevel: string) => void | Promise<void>;
   onChangePermissionMode: (sessionId: string, mode: AcpPermissionMode) => void | Promise<void>;
   onToggleAutoDeliverArtifacts?: (sessionId: string, enabled: boolean) => void | Promise<void>;
+  onToggleObserverPaused?: (sessionId: string, paused: boolean) => void | Promise<void>;
   onDoubleClickBlank?: () => void;
 }
 
@@ -47,13 +62,23 @@ export const AcpSessionControls: React.FC<AcpSessionControlsProps> = ({
   permissionTestIdPrefix,
   permissionAriaLabel,
   autoDeliverTestId,
+  canvasObserverEnabled = false,
+  observerStatus,
+  observerEngine,
+  observerModel,
+  observerUpdateCount,
+  observerLastObservedSeq,
+  observerTestId,
+  developerMode,
   onChangeModel,
   onChangeThoughtLevel,
   onChangePermissionMode,
   onToggleAutoDeliverArtifacts,
+  onToggleObserverPaused,
   onDoubleClickBlank,
 }) => {
   const { t } = useI18n();
+  const isDevMode = useDeveloperMode(developerMode);
   const s = t.acpSession;
   const availableModels = session.availableModels ?? [];
   const activeModelId = session.modelId ?? availableModels[0]?.modelId ?? '';
@@ -71,6 +96,41 @@ export const AcpSessionControls: React.FC<AcpSessionControlsProps> = ({
     session.thoughtLevelSwitchSupported !== false && availableThoughtLevels.length > 1;
   const permissionMode: AcpPermissionMode = session.permissionMode ?? 'ask';
   const autoDeliverEnabled = Boolean(session.autoDeliverArtifacts);
+  const observerPaused = Boolean(session.observerPaused);
+  const effectiveObserverStatus: AcpObserverRuntimeStatus = observerPaused
+    ? 'paused'
+    : (observerStatus ?? 'idle');
+  const showObserverControl =
+    Boolean(onToggleObserverPaused) &&
+    canvasObserverEnabled &&
+    autoDeliverEnabled &&
+    session.sessionId !== ACP_DRAWER_SESSION_ID;
+  const isObserverDrawing =
+    !observerPaused &&
+    (effectiveObserverStatus === 'observing' || effectiveObserverStatus === 'updating');
+  const observerLabel = observerPaused
+    ? s.observer.pausedLabel
+    : isObserverDrawing
+      ? s.observer.drawingLabel
+      : effectiveObserverStatus === 'error'
+        ? s.observer.errorLabel
+        : s.observer.readyLabel;
+  const baseObserverTitle = observerPaused
+    ? s.observer.pausedTitle
+    : isObserverDrawing
+      ? s.observer.drawingTitle
+      : effectiveObserverStatus === 'error'
+        ? s.observer.errorTitle
+        : s.observer.readyTitle;
+  const observerTitle =
+    isDevMode && (observerEngine || observerUpdateCount !== undefined)
+      ? `${baseObserverTitle} · ${s.observer.devStatsTooltip(
+          observerEngine || 'auto',
+          observerModel || 'default',
+          observerUpdateCount ?? 0,
+          observerLastObservedSeq ?? 0,
+        )}`
+      : baseObserverTitle;
 
   return (
     <div
@@ -161,6 +221,30 @@ export const AcpSessionControls: React.FC<AcpSessionControlsProps> = ({
       </div>
 
       <div className="acp-control-right-group">
+        {showObserverControl && (
+          <button
+            type="button"
+            className={[
+              'acp-observer-toggle',
+              `variant-${variant}`,
+              isObserverDrawing ? 'is-drawing' : '',
+              observerPaused ? 'is-paused' : '',
+              effectiveObserverStatus === 'error' ? 'is-error' : '',
+            ]
+              .filter(Boolean)
+              .join(' ')}
+            data-testid={observerTestId ?? 'acp-observer-toggle'}
+            data-observer-status={effectiveObserverStatus}
+            data-observer-paused={observerPaused ? 'true' : 'false'}
+            aria-pressed={!observerPaused}
+            aria-label={observerPaused ? s.observer.resumeAria : s.observer.pauseAria}
+            title={observerTitle}
+            onClick={() => void onToggleObserverPaused?.(session.sessionId, !observerPaused)}
+          >
+            <span className="acp-observer-dot" aria-hidden="true" />
+            <span>{observerLabel}</span>
+          </button>
+        )}
         {onToggleAutoDeliverArtifacts && (
           <button
             type="button"

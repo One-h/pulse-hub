@@ -19,6 +19,23 @@ pub const DEFAULT_VERTICAL_EDGE_SIZE_PERCENT: u8 = 35;
 pub const DEFAULT_MAX_ACTIVE_HTML_SANDBOXES: u32 = 4;
 /// Default maximum concurrent running ACP session cards allowed when spawning via MCP.
 pub const DEFAULT_MAX_CONCURRENT_ACP_SESSIONS: u32 = 4;
+/// Default minimum tool calls in a single turn before the sidecar canvas observer activates.
+pub const DEFAULT_CANVAS_OBSERVER_MIN_TOOL_CALLS: u32 = 3;
+/// Default minimum active turn duration (seconds) with substantive output before observer activates.
+pub const DEFAULT_CANVAS_OBSERVER_MIN_DURATION_SEC: u32 = 15;
+/// Default minimum interval (seconds) between observer incremental updates during a turn.
+pub const DEFAULT_CANVAS_OBSERVER_THROTTLE_SEC: u32 = 15;
+/// Default maximum observer incremental updates per main ACP turn.
+pub const DEFAULT_CANVAS_OBSERVER_MAX_UPDATES_PER_TURN: u32 = 8;
+
+pub const CANVAS_OBSERVER_MIN_TOOL_CALLS_MIN: u32 = 1;
+pub const CANVAS_OBSERVER_MIN_TOOL_CALLS_MAX: u32 = 50;
+pub const CANVAS_OBSERVER_MIN_DURATION_SEC_MIN: u32 = 1;
+pub const CANVAS_OBSERVER_MIN_DURATION_SEC_MAX: u32 = 600;
+pub const CANVAS_OBSERVER_THROTTLE_SEC_MIN: u32 = 1;
+pub const CANVAS_OBSERVER_THROTTLE_SEC_MAX: u32 = 300;
+pub const CANVAS_OBSERVER_MAX_UPDATES_PER_TURN_MIN: u32 = 1;
+pub const CANVAS_OBSERVER_MAX_UPDATES_PER_TURN_MAX: u32 = 50;
 /// Official GitHub Releases static Tauri v2 updater endpoint.
 pub const DEFAULT_UPDATER_ENDPOINT: &str =
     "https://github.com/One-h/pulse-hub/releases/latest/download/latest.json";
@@ -478,6 +495,129 @@ where
     }
 }
 
+fn default_canvas_observer_min_tool_calls() -> u32 {
+    DEFAULT_CANVAS_OBSERVER_MIN_TOOL_CALLS
+}
+
+fn default_canvas_observer_min_duration_sec() -> u32 {
+    DEFAULT_CANVAS_OBSERVER_MIN_DURATION_SEC
+}
+
+fn default_canvas_observer_throttle_sec() -> u32 {
+    DEFAULT_CANVAS_OBSERVER_THROTTLE_SEC
+}
+
+fn default_canvas_observer_max_updates_per_turn() -> u32 {
+    DEFAULT_CANVAS_OBSERVER_MAX_UPDATES_PER_TURN
+}
+
+fn normalize_optional_observer_field(
+    raw: Option<String>,
+    field_name: &str,
+    max_len: usize,
+) -> Result<Option<String>, WidgetPkgError> {
+    let Some(val) = raw else {
+        return Ok(None);
+    };
+    let trimmed = val.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    if crate::config::contains_control_chars(trimmed) {
+        return Err(WidgetPkgError::InvalidManifest(format!(
+            "canvasObserver.{field_name} contains forbidden control characters"
+        )));
+    }
+    if trimmed.chars().count() > max_len {
+        return Err(WidgetPkgError::InvalidManifest(format!(
+            "canvasObserver.{field_name} exceeds {max_len} characters"
+        )));
+    }
+    Ok(Some(trimmed.to_string()))
+}
+
+fn normalize_optional_observer_engine(
+    raw: Option<String>,
+) -> Result<Option<String>, WidgetPkgError> {
+    let Some(cleaned) = normalize_optional_observer_field(raw, "engine", 64)? else {
+        return Ok(None);
+    };
+    let normalized = match cleaned.to_ascii_lowercase().as_str() {
+        "agy" | "antigravity" => "agy".to_string(),
+        "claude" | "claude-code" | "claude_code" | "claude-agent-acp" => "claude".to_string(),
+        "codex" | "codex-cli" | "codex-acp" => "codex".to_string(),
+        "opencode" | "open-code" | "opencode-cli" => "opencode".to_string(),
+        "dsh" | "deepseek-harness" | "dsh-cli" => "dsh".to_string(),
+        other => {
+            return Err(WidgetPkgError::InvalidManifest(format!(
+                "unsupported canvasObserver.engine '{other}'; expected agy, claude, codex, opencode, or dsh"
+            )));
+        }
+    };
+    Ok(Some(normalized))
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CanvasObserverSettings {
+    pub enabled: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub engine: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thought_level: Option<String>,
+    #[serde(default = "default_canvas_observer_min_tool_calls")]
+    pub min_tool_calls: u32,
+    #[serde(default = "default_canvas_observer_min_duration_sec")]
+    pub min_duration_sec: u32,
+    #[serde(default = "default_canvas_observer_throttle_sec")]
+    pub throttle_sec: u32,
+    #[serde(default = "default_canvas_observer_max_updates_per_turn")]
+    pub max_updates_per_turn: u32,
+}
+
+impl Default for CanvasObserverSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            engine: None,
+            model: None,
+            thought_level: None,
+            min_tool_calls: DEFAULT_CANVAS_OBSERVER_MIN_TOOL_CALLS,
+            min_duration_sec: DEFAULT_CANVAS_OBSERVER_MIN_DURATION_SEC,
+            throttle_sec: DEFAULT_CANVAS_OBSERVER_THROTTLE_SEC,
+            max_updates_per_turn: DEFAULT_CANVAS_OBSERVER_MAX_UPDATES_PER_TURN,
+        }
+    }
+}
+
+impl CanvasObserverSettings {
+    pub fn normalized(mut self) -> Result<Self, WidgetPkgError> {
+        self.engine = normalize_optional_observer_engine(self.engine)?;
+        self.model = normalize_optional_observer_field(self.model, "model", 200)?;
+        self.thought_level =
+            normalize_optional_observer_field(self.thought_level, "thoughtLevel", 64)?;
+        self.min_tool_calls = self.min_tool_calls.clamp(
+            CANVAS_OBSERVER_MIN_TOOL_CALLS_MIN,
+            CANVAS_OBSERVER_MIN_TOOL_CALLS_MAX,
+        );
+        self.min_duration_sec = self.min_duration_sec.clamp(
+            CANVAS_OBSERVER_MIN_DURATION_SEC_MIN,
+            CANVAS_OBSERVER_MIN_DURATION_SEC_MAX,
+        );
+        self.throttle_sec = self.throttle_sec.clamp(
+            CANVAS_OBSERVER_THROTTLE_SEC_MIN,
+            CANVAS_OBSERVER_THROTTLE_SEC_MAX,
+        );
+        self.max_updates_per_turn = self.max_updates_per_turn.clamp(
+            CANVAS_OBSERVER_MAX_UPDATES_PER_TURN_MIN,
+            CANVAS_OBSERVER_MAX_UPDATES_PER_TURN_MAX,
+        );
+        Ok(self)
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct DesktopSettings {
@@ -506,6 +646,8 @@ pub struct DesktopSettings {
     pub default_acp_permission_mode: DefaultAcpPermissionMode,
     #[serde(default)]
     pub auto_deliver_canvas_artifacts: bool,
+    #[serde(default)]
+    pub canvas_observer: CanvasObserverSettings,
     #[serde(default = "crate::default_true", alias = "checkUpdatesEnabled")]
     pub check_updates_on_startup: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -529,6 +671,7 @@ impl Default for DesktopSettings {
             default_cwd: None,
             default_acp_permission_mode: DefaultAcpPermissionMode::Ask,
             auto_deliver_canvas_artifacts: false,
+            canvas_observer: CanvasObserverSettings::default(),
             check_updates_on_startup: true,
             skipped_update_version: None,
         }
@@ -707,6 +850,7 @@ impl DesktopSettings {
 
         self.max_active_html_sandboxes = self.max_active_html_sandboxes.clamp(1, 12);
         self.max_concurrent_acp_sessions = self.max_concurrent_acp_sessions.clamp(1, 32);
+        self.canvas_observer = self.canvas_observer.normalized()?;
         if let Some(raw_cwd) = self.default_cwd.take() {
             let trimmed = raw_cwd.trim();
             if crate::config::contains_control_chars(trimmed) {
@@ -1075,5 +1219,93 @@ mod tests {
         // 4. Missing env vars + unavailable OS fallback safely degrade to en-US
         let resolved_default = detect_system_locale_with_sources(|_| None, || None);
         assert_eq!(resolved_default, ResolvedLocale::EnUs);
+    }
+
+    #[test]
+    fn defaults_and_normalizes_canvas_observer_settings() {
+        let legacy: DesktopSettings = serde_json::from_value(json!({
+            "activeCanvasId": "default"
+        }))
+        .expect("legacy desktop settings without canvasObserver");
+        assert!(!legacy.canvas_observer.enabled);
+        assert_eq!(legacy.canvas_observer.engine, None);
+        assert_eq!(legacy.canvas_observer.model, None);
+        assert_eq!(legacy.canvas_observer.thought_level, None);
+        assert_eq!(
+            legacy.canvas_observer.min_tool_calls,
+            DEFAULT_CANVAS_OBSERVER_MIN_TOOL_CALLS
+        );
+        assert_eq!(
+            legacy.canvas_observer.min_duration_sec,
+            DEFAULT_CANVAS_OBSERVER_MIN_DURATION_SEC
+        );
+        assert_eq!(
+            legacy.canvas_observer.throttle_sec,
+            DEFAULT_CANVAS_OBSERVER_THROTTLE_SEC
+        );
+        assert_eq!(
+            legacy.canvas_observer.max_updates_per_turn,
+            DEFAULT_CANVAS_OBSERVER_MAX_UPDATES_PER_TURN
+        );
+
+        let normalized = DesktopSettings {
+            canvas_observer: CanvasObserverSettings {
+                enabled: true,
+                engine: Some(" Claude-Code ".into()),
+                model: Some("  claude-haiku-4-5 ".into()),
+                thought_level: Some(" low ".into()),
+                min_tool_calls: 0,
+                min_duration_sec: 9999,
+                throttle_sec: 0,
+                max_updates_per_turn: 999,
+            },
+            ..DesktopSettings::default()
+        }
+        .normalized()
+        .expect("normalize valid canvasObserver");
+        assert!(normalized.canvas_observer.enabled);
+        assert_eq!(normalized.canvas_observer.engine.as_deref(), Some("claude"));
+        assert_eq!(
+            normalized.canvas_observer.model.as_deref(),
+            Some("claude-haiku-4-5")
+        );
+        assert_eq!(
+            normalized.canvas_observer.thought_level.as_deref(),
+            Some("low")
+        );
+        assert_eq!(
+            normalized.canvas_observer.min_tool_calls,
+            CANVAS_OBSERVER_MIN_TOOL_CALLS_MIN
+        );
+        assert_eq!(
+            normalized.canvas_observer.min_duration_sec,
+            CANVAS_OBSERVER_MIN_DURATION_SEC_MAX
+        );
+        assert_eq!(
+            normalized.canvas_observer.throttle_sec,
+            CANVAS_OBSERVER_THROTTLE_SEC_MIN
+        );
+        assert_eq!(
+            normalized.canvas_observer.max_updates_per_turn,
+            CANVAS_OBSERVER_MAX_UPDATES_PER_TURN_MAX
+        );
+
+        let bad_engine = DesktopSettings {
+            canvas_observer: CanvasObserverSettings {
+                engine: Some("unknown-engine".into()),
+                ..CanvasObserverSettings::default()
+            },
+            ..DesktopSettings::default()
+        };
+        assert!(bad_engine.normalized().is_err());
+
+        let bad_ctrl = DesktopSettings {
+            canvas_observer: CanvasObserverSettings {
+                model: Some("haiku\nrm".into()),
+                ..CanvasObserverSettings::default()
+            },
+            ..DesktopSettings::default()
+        };
+        assert!(bad_ctrl.normalized().is_err());
     }
 }

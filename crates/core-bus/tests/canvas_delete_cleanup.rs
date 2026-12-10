@@ -76,6 +76,7 @@ fn make_session(session_id: &str, canvas_id: &str, archived: bool) -> AcpSession
         thought_level_switch_supported: false,
         permission_mode: AcpPermissionMode::Ask,
         auto_deliver_artifacts: false,
+        observer_paused: false,
         prompt_capabilities: None,
         timeline: Vec::new(),
         total_timeline_count: None,
