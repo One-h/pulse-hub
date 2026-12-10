@@ -409,6 +409,91 @@ export function computeCenterOnBoxViewport(
   return { offsetX, offsetY, scale };
 }
 
+/**
+ * Compute a smooth viewport to reveal `box` completely inside the dock-free safe area:
+ * - If `box` is already fully contained in the safe area, returns `currentViewport`.
+ * - If `box` already intersects the safe area at a comfortable zoom scale and fits within
+ *   the safe area dimensions, applies only the minimal horizontal/vertical pan needed so
+ *   adjacent cards remain in view without jarring viewport jumps.
+ * - Otherwise (completely offscreen, extreme zoom, or larger than safe area), centers `box`
+ *   smoothly via `computeCenterOnBoxViewport`.
+ */
+export function computeRevealBoxViewport(
+  box: RenderedBox,
+  containerSize: { width: number; height: number },
+  currentViewport: ViewportState = DEFAULT_VIEWPORT,
+  options: CenterOnBoxOptions = {},
+): ViewportState {
+  const width =
+    Number.isFinite(containerSize.width) && containerSize.width > 0 ? containerSize.width : 1280;
+  const height =
+    Number.isFinite(containerSize.height) && containerSize.height > 0 ? containerSize.height : 800;
+
+  const topInset = options.topInset ?? DEFAULT_FIT_TOP_INSET_PX;
+  const rightInset = options.rightInset ?? 0;
+  const bottomInset = options.bottomInset ?? DEFAULT_FIT_BOTTOM_INSET_PX;
+  const leftInset = options.leftInset ?? 0;
+  const minComfort = options.minComfortScale ?? 0.85;
+  const maxComfort = options.maxComfortScale ?? 1.25;
+
+  const safeLeft = leftInset;
+  const safeTop = topInset;
+  const safeRight = Math.max(safeLeft + 1, width - rightInset);
+  const safeBottom = Math.max(safeTop + 1, height - bottomInset);
+  const safeW = safeRight - safeLeft;
+  const safeH = safeBottom - safeTop;
+
+  const scale =
+    Number.isFinite(currentViewport.scale) && currentViewport.scale > 0
+      ? currentViewport.scale
+      : 1;
+  const offsetX = Number.isFinite(currentViewport.offsetX) ? currentViewport.offsetX : 0;
+  const offsetY = Number.isFinite(currentViewport.offsetY) ? currentViewport.offsetY : 0;
+
+  const rectLeft = offsetX + box.x * scale;
+  const rectTop = offsetY + box.y * scale;
+  const rectW = box.width * scale;
+  const rectH = box.height * scale;
+  const rectRight = rectLeft + rectW;
+  const rectBottom = rectTop + rectH;
+
+  if (
+    rectLeft >= safeLeft - 1 &&
+    rectTop >= safeTop - 1 &&
+    rectRight <= safeRight + 1 &&
+    rectBottom <= safeBottom + 1
+  ) {
+    return currentViewport;
+  }
+
+  const overlapW = Math.min(rectRight, safeRight) - Math.max(rectLeft, safeLeft);
+  const overlapH = Math.min(rectBottom, safeBottom) - Math.max(rectTop, safeTop);
+  const scaleComfortable = scale >= minComfort && scale <= maxComfort;
+  if (scaleComfortable && overlapW > 0 && overlapH > 0 && rectW <= safeW && rectH <= safeH) {
+    let dx = 0;
+    if (rectLeft < safeLeft) {
+      dx = safeLeft - rectLeft;
+    } else if (rectRight > safeRight) {
+      dx = safeRight - rectRight;
+    }
+
+    let dy = 0;
+    if (rectTop < safeTop) {
+      dy = safeTop - rectTop;
+    } else if (rectBottom > safeBottom) {
+      dy = safeBottom - rectBottom;
+    }
+
+    return {
+      offsetX: Math.round((offsetX + dx) * 100) / 100,
+      offsetY: Math.round((offsetY + dy) * 100) / 100,
+      scale,
+    };
+  }
+
+  return computeCenterOnBoxViewport(box, containerSize, currentViewport, options);
+}
+
 export function snapToGrid(value: number, grid = GRID_SIZE): number {
   const snapped = Math.round(value / grid) * grid;
   return snapped === 0 ? 0 : snapped;
@@ -527,6 +612,61 @@ export function mapClientPointToCardLocal(
   const x = Math.round(Math.min(safeW, Math.max(0, rawX)) * 100) / 100;
   const y = Math.round(Math.min(safeH, Math.max(0, rawY)) * 100) / 100;
   return { x, y };
+}
+
+export interface ViewportWorldRectOptions {
+  topInset?: number;
+  rightInset?: number;
+  bottomInset?: number;
+  leftInset?: number;
+}
+
+/**
+ * Compute the world-space rectangle currently visible inside the dock-free safe area
+ * of the canvas container for the given viewport transform.
+ */
+export function computeViewportWorldRect(
+  viewport: ViewportState,
+  containerSize: { width: number; height: number },
+  options: ViewportWorldRectOptions = {},
+): RenderedBox {
+  const width =
+    Number.isFinite(containerSize.width) && containerSize.width > 0 ? containerSize.width : 1280;
+  const height =
+    Number.isFinite(containerSize.height) && containerSize.height > 0 ? containerSize.height : 800;
+
+  const leftInset =
+    typeof options.leftInset === 'number' && Number.isFinite(options.leftInset)
+      ? Math.max(0, options.leftInset)
+      : 0;
+  const rightInset =
+    typeof options.rightInset === 'number' && Number.isFinite(options.rightInset)
+      ? Math.max(0, options.rightInset)
+      : 0;
+  const topInset =
+    typeof options.topInset === 'number' && Number.isFinite(options.topInset)
+      ? Math.max(0, options.topInset)
+      : DEFAULT_FIT_TOP_INSET_PX;
+  const bottomInset =
+    typeof options.bottomInset === 'number' && Number.isFinite(options.bottomInset)
+      ? Math.max(0, options.bottomInset)
+      : DEFAULT_FIT_BOTTOM_INSET_PX;
+
+  const safeLeft = leftInset;
+  const safeTop = topInset;
+  const safeRight = Math.max(safeLeft + 1, width - rightInset);
+  const safeBottom = Math.max(safeTop + 1, height - bottomInset);
+
+  const scale = Number.isFinite(viewport.scale) && viewport.scale > 0 ? viewport.scale : 1;
+  const offsetX = Number.isFinite(viewport.offsetX) ? viewport.offsetX : 0;
+  const offsetY = Number.isFinite(viewport.offsetY) ? viewport.offsetY : 0;
+
+  return {
+    x: (safeLeft - offsetX) / scale,
+    y: (safeTop - offsetY) / scale,
+    width: (safeRight - safeLeft) / scale,
+    height: (safeBottom - safeTop) / scale,
+  };
 }
 
 export function toCssTransform(state: ViewportState): string {

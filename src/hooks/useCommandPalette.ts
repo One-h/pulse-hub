@@ -24,6 +24,7 @@ import { getDictionary } from '../i18n';
 import { THEMES, type ThemeId } from '../theme/tokens';
 import type { RestoredArtifactResult } from './canvas/useArtifactArchive';
 import type { ArtifactLocateTarget } from './canvas/useOffscreenArtifactLocate';
+import type { LocateAcpSessionOptions } from './acp/useAcpFocusNavigation';
 import type { CreateAcpSessionCardInput } from './useAcpSessions';
 import { isTauriRuntime } from './useDesktopSettings';
 import type { ShowToastFn } from './useToast';
@@ -52,13 +53,14 @@ export interface UseCommandPaletteParams {
   onFitToView: () => void;
   onResetViewport: () => void;
   onAutoLayout: (strategy: AutoLayoutStrategy) => Promise<void>;
-  onAddWidgetToCanvas: (widgetId: string) => Promise<void>;
+  onAddWidgetToCanvas: (widgetId: string) => Promise<CanvasLayoutItem | null | void>;
+  onRevealWidget?: (widgetId: string, fallbackLayout?: CanvasLayoutItem | null) => void;
   onLayoutChange?: (item: CanvasLayoutItem, options?: { persist?: boolean }) => void;
   onCenterOnBox: (box: RenderedBox, container?: undefined, canvasId?: string) => void;
   onLocateWidget: (target: ArtifactLocateTarget) => Promise<void>;
   onLocateAcpSession: (
     session: AcpSessionCardRecord,
-    options?: { openFocus?: boolean },
+    options?: LocateAcpSessionOptions,
   ) => Promise<void>;
   onCreateAcpSessionCard: (
     input: CreateAcpSessionCardInput,
@@ -116,6 +118,7 @@ export function useCommandPalette({
   onResetViewport,
   onAutoLayout,
   onAddWidgetToCanvas,
+  onRevealWidget,
   onLayoutChange,
   onCenterOnBox,
   onLocateWidget,
@@ -281,7 +284,11 @@ export function useCommandPalette({
               canvases.map((c) => c.id),
             );
             if (restored) {
-              await onLocateAcpSession(restored, { openFocus: secondary });
+              await onLocateAcpSession(restored, {
+                openFocus: secondary,
+                onlyPanIfOutsideViewport: true,
+                highlight: true,
+              });
             }
             return;
           }
@@ -352,16 +359,20 @@ export function useCommandPalette({
 
         case 'widget': {
           if (!payload.canvasId) {
-            await onAddWidgetToCanvas(payload.widgetId);
-            const addedBundle = bundlesRef.current.find(
-              (b) => b.package.manifest.id === payload.widgetId,
-            );
-            if (addedBundle?.layout) {
-              onCenterOnBox(
-                computeRenderedBox(addedBundle.layout, addedBundle.package),
-                undefined,
-                activeCanvasId,
+            const addedLayout = await onAddWidgetToCanvas(payload.widgetId);
+            if (onRevealWidget) {
+              onRevealWidget(payload.widgetId, addedLayout ?? null);
+            } else {
+              const addedBundle = bundlesRef.current.find(
+                (b) => b.package.manifest.id === payload.widgetId,
               );
+              if (addedBundle?.layout) {
+                onCenterOnBox(
+                  computeRenderedBox(addedBundle.layout, addedBundle.package),
+                  undefined,
+                  activeCanvasId,
+                );
+              }
             }
             return;
           }
@@ -410,7 +421,11 @@ export function useCommandPalette({
                 autoDeliverArtifacts: resolved.autoDeliverArtifacts,
               });
               if (created) {
-                await onLocateAcpSession(created);
+                await onLocateAcpSession(created, {
+                  onlyPanIfOutsideViewport: true,
+                  highlight: true,
+                  focusComposer: true,
+                });
               }
               return;
             }
@@ -490,6 +505,7 @@ export function useCommandPalette({
       onResetViewport,
       onRestoreAcpSession,
       onRestoreArtifact,
+      onRevealWidget,
       onSelectTheme,
       onSwitchCanvas,
       onToggleAcpDrawer,

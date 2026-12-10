@@ -7,6 +7,8 @@ import {
   areViewportsEqual,
   computeCenterOnBoxViewport,
   computeFitToViewViewport,
+  computeRevealBoxViewport,
+  computeViewportWorldRect,
   DEFAULT_FIT_BOTTOM_INSET_PX,
   DEFAULT_FIT_TOP_INSET_PX,
   DEFAULT_VIEWPORT,
@@ -373,6 +375,25 @@ export function useCanvasViewport({
     [applyAnimatedViewport, desktopSettingsRef],
   );
 
+  const handleRevealBox = useCallback(
+    (box: RenderedBox, container?: ViewportContainerMetricsInput, canvasId?: string) => {
+      const cid = canvasId ?? desktopSettingsRef.current.activeCanvasId;
+      const { width, height, topInset, bottomInset } = measureViewportSafeMetrics(container);
+      const baseViewport =
+        viewportsByCanvasRef.current[cid] ?? viewportRef.current ?? DEFAULT_VIEWPORT;
+      const next = computeRevealBoxViewport(
+        box,
+        { width, height },
+        baseViewport,
+        { topInset, bottomInset },
+      );
+      if (!areViewportsEqual(baseViewport, next)) {
+        applyAnimatedViewport(next, cid);
+      }
+    },
+    [applyAnimatedViewport, desktopSettingsRef],
+  );
+
   const handleFitBoxesToView = useCallback(
     (
       boxes: readonly RenderedBox[],
@@ -393,6 +414,18 @@ export function useCanvasViewport({
     [applyAnimatedViewport, desktopSettingsRef],
   );
 
+  const getViewportWorldRect = useCallback(
+    (container?: ViewportContainerMetricsInput): RenderedBox => {
+      const { width, height, topInset, bottomInset } = measureViewportSafeMetrics(container);
+      return computeViewportWorldRect(
+        viewportRef.current,
+        { width, height },
+        { topInset, bottomInset },
+      );
+    },
+    [],
+  );
+
   return {
     viewport,
     viewportRef,
@@ -408,7 +441,9 @@ export function useCanvasViewport({
     handleResetViewport,
     handleFitToView,
     handleCenterOnBox,
+    handleRevealBox,
     handleFitBoxesToView,
     handleEdgeAdaptViewportSync,
+    getViewportWorldRect,
   };
 }
