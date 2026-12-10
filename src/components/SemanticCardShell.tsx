@@ -1,9 +1,8 @@
 import React from 'react';
-import {
-  computeSemanticZoomCompensation,
-  type SemanticCardSummaryModel,
-  type SemanticIconKind,
-  type SemanticZoomLod,
+import type {
+  SemanticCardSummaryModel,
+  SemanticIconKind,
+  SemanticZoomLod,
 } from '../canvas-runtime/semanticZoom';
 import { isInteractiveElement } from '../hooks/canvas-gestures/cardDrag';
 import { useI18n } from '../i18n';
@@ -12,7 +11,7 @@ import '../styles/canvas-semantic-zoom.css';
 export interface SemanticCardShellProps {
   cardId: string;
   lod: Exclude<SemanticZoomLod, 'detail'>;
-  scale: number;
+  scale?: number;
   width: number;
   height: number;
   model: SemanticCardSummaryModel;
@@ -20,8 +19,8 @@ export interface SemanticCardShellProps {
   onDiveIn: () => void;
 }
 
-const SemanticGlyph: React.FC<{ kind: SemanticIconKind; sizePx: number }> = ({ kind, sizePx }) => {
-  const size = Math.max(14, Math.round(sizePx));
+const SemanticGlyph: React.FC<{ kind: SemanticIconKind }> = ({ kind }) => {
+  const size = 24;
   switch (kind) {
     case 'acp-running':
       return (
@@ -182,17 +181,14 @@ export const SemanticCardShell: React.FC<SemanticCardShellProps> = React.memo(
   }) {
     const { t } = useI18n();
     const sz = t.semanticZoom;
-    const comp = computeSemanticZoomCompensation(scale, lod, { width, height });
 
     const cssVars: SemanticCssStyle = {
       width,
       height,
-      '--ph-sz-title-px': `${comp.titleFontPx}px`,
-      '--ph-sz-summary-px': `${comp.summaryFontPx}px`,
-      '--ph-sz-badge-px': `${comp.badgeFontPx}px`,
-      '--ph-sz-metric-px': `${comp.metricFontPx}px`,
-      '--ph-sz-icon-px': `${comp.iconPx}px`,
-      '--ph-sz-pad': `${comp.paddingPx}px`,
+      '--ph-sz-card-h': `${height}px`,
+      ...(scale !== undefined && Number.isFinite(scale) && scale > 0
+        ? { '--ph-sz-scale': String(scale) }
+        : {}),
     };
 
     const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -225,7 +221,7 @@ export const SemanticCardShell: React.FC<SemanticCardShellProps> = React.memo(
         >
           <div className="semantic-overview-row">
             <span className="semantic-overview-icon" aria-hidden="true">
-              <SemanticGlyph kind={model.iconKind} sizePx={comp.iconPx} />
+              <SemanticGlyph kind={model.iconKind} />
             </span>
             <h3 className="semantic-overview-title" data-testid="semantic-card-title">
               {model.title}
@@ -248,7 +244,7 @@ export const SemanticCardShell: React.FC<SemanticCardShellProps> = React.memo(
         <div className="semantic-summary-header">
           <div className="semantic-summary-title-group">
             <span className="semantic-summary-icon" aria-hidden="true">
-              <SemanticGlyph kind={model.iconKind} sizePx={comp.iconPx} />
+              <SemanticGlyph kind={model.iconKind} />
             </span>
             <h3
               className="semantic-summary-title"
@@ -277,8 +273,8 @@ export const SemanticCardShell: React.FC<SemanticCardShellProps> = React.memo(
               }}
             >
               <svg
-                width={Math.max(12, Math.round(comp.iconPx * 0.68))}
-                height={Math.max(12, Math.round(comp.iconPx * 0.68))}
+                width={16}
+                height={16}
                 viewBox="0 0 16 16"
                 fill="none"
                 aria-hidden="true"
