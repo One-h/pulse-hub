@@ -17,6 +17,13 @@ import {
   WEBKIT_GESTURE_DEDUP_WINDOW_MS,
   zoomViewportAt,
 } from '../../canvas-runtime/Viewport';
+import {
+  CANVAS_ZOOM_PASS_THROUGH_SCALE,
+  createWheelGestureLockState,
+  isNewWheelGestureRound,
+  resolveWheelGestureLock,
+  type WheelGestureLockState,
+} from '../../canvas-runtime/wheelGestureLock';
 import type { CanvasLayoutItem, EdgeDirection, WidgetBundleDto } from '../../generated/protocol';
 import type {
   PanPointerGesture,
@@ -78,6 +85,72 @@ export function hasScrollableCardAncestor(
     cur = cur.parentElement;
   }
   return false;
+}
+
+export interface WheelCardTargetResolution {
+  cardId: string | null;
+  isActiveGraphStage: boolean;
+}
+
+export function isActiveGraphStageTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  if (target.closest('.artifact-graph-detail-panel, .artifact-graph-inspector')) {
+    return false;
+  }
+  const graphCard = target.closest('.artifact-graph-root, [data-testid="artifact-graph-card"]');
+  if (!graphCard) return false;
+  return (
+    graphCard.getAttribute('data-graph-wheel-active') === 'true' &&
+    Boolean(target.closest('[data-testid="graph-stage"]'))
+  );
+}
+
+/**
+ * Determine whether a `wheel` target resides inside a card that can own the
+ * gesture at start (`requireRoomInDirection = true`), respecting Living Graph
+ * small-card activation and detail-panel scroll isolation.
+ */
+export function resolveWheelCardTarget(
+  target: EventTarget | null,
+  deltaX: number,
+  deltaY: number,
+  isZoomGesture: boolean,
+): WheelCardTargetResolution {
+  if (!(target instanceof Element)) {
+    return { cardId: null, isActiveGraphStage: false };
+  }
+  const frame = target.closest('.widget-frame');
+  if (!frame) {
+    return { cardId: null, isActiveGraphStage: false };
+  }
+  const cardId =
+    frame.getAttribute('data-widget-id') ??
+    frame.getAttribute('data-session-id') ??
+    'card';
+
+  const graphCard = target.closest('.artifact-graph-root, [data-testid="artifact-graph-card"]');
+  if (graphCard) {
+    if (target.closest('.artifact-graph-detail-panel, .artifact-graph-inspector')) {
+      if (isZoomGesture) {
+        return { cardId: null, isActiveGraphStage: false };
+      }
+      return hasScrollableCardAncestor(target, deltaX, deltaY, true)
+        ? { cardId, isActiveGraphStage: false }
+        : { cardId: null, isActiveGraphStage: false };
+    }
+    const activeStage = isActiveGraphStageTarget(target);
+    return activeStage
+      ? { cardId, isActiveGraphStage: true }
+      : { cardId: null, isActiveGraphStage: false };
+  }
+
+  if (isZoomGesture) {
+    return { cardId: null, isActiveGraphStage: false };
+  }
+
+  return hasScrollableCardAncestor(target, deltaX, deltaY, true)
+    ? { cardId, isActiveGraphStage: false }
+    : { cardId: null, isActiveGraphStage: false };
 }
 
 export function createPanPointerGesture(
@@ -152,6 +225,8 @@ export interface UseWheelAndPinchZoomParams {
   rootRef: React.RefObject<HTMLDivElement | null>;
   cardFrameRefs: React.RefObject<Map<string, HTMLDivElement>>;
   webkitGestureStateRef: React.RefObject<WebKitGestureState>;
+  wheelGestureLockRef: React.RefObject<WheelGestureLockState>;
+  viewportRef: React.RefObject<ViewportState>;
   viewportSizeRef: React.RefObject<{ width: number; height: number }>;
   rightReservedWidthRef: React.RefObject<number>;
   activeEdgeRef: React.RefObject<EdgeDirection | null>;
@@ -162,13 +237,15 @@ export interface UseWheelAndPinchZoomParams {
   onViewportChangeRef: React.RefObject<React.Dispatch<React.SetStateAction<ViewportState>>>;
 }
 
-// Bind native non-passive wheel & WebKit gesture* listeners directly on the canvas root
-// so macOS trackpad two-finger pan, pinch-to-zoom, and Cmd/Ctrl+wheel reliably preventDefault()
-// without triggering WKWebView page zoom or horizontal back-swipe overscroll.
+// Bind native non-passive capture-phase wheel & WebKit gesture* listeners directly on the canvas root
+// so macOS trackpad two-finger pan, pinch-to-zoom, and Cmd/Ctrl+wheel enforce wheel gesture
+// ownership locks before child card listeners and reliably preventDefault() without WKWebView bounce.
 export function useWheelAndPinchZoom({
   rootRef,
   cardFrameRefs,
   webkitGestureStateRef,
+  wheelGestureLockRef,
+  viewportRef,
   viewportSizeRef,
   rightReservedWidthRef,
   activeEdgeRef,
@@ -186,6 +263,11 @@ export function useWheelAndPinchZoom({
       webkitGestureStateRef.current.active = false;
       webkitGestureStateRef.current.lastScale = 1;
       webkitGestureStateRef.current.lastTs = 0;
+    };
+
+    const resetWheelAndWebKit = () => {
+      resetWebKitGesture();
+      wheelGestureLockRef.current = createWheelGestureLockState();
     };
 
     const resolveCursorInRoot = (event: {
@@ -237,16 +319,62 @@ export function useWheelAndPinchZoom({
         currentViewportSize,
       );
 
-      if (!isZoomGesture && !spaceHeldRef.current) {
-        if (e.target instanceof Element && e.target.closest('.card-ai-panel')) {
+      if (!isZoomGesture && dx === 0 && dy === 0) {
+        return;
+      }
+
+      const nowMs = Date.now();
+      const clientX = typeof e.clientX === 'number' ? e.clientX : Number.NaN;
+      const clientY = typeof e.clientY === 'number' ? e.clientY : Number.NaN;
+      const canvasScale = viewportRef.current.scale;
+      const spaceHeld = spaceHeldRef.current;
+
+      const isNewRound = isNewWheelGestureRound(
+        wheelGestureLockRef.current,
+        nowMs,
+        clientX,
+        clientY,
+      );
+
+      let targetCardId: string | null = null;
+      let isActiveGraphZoomTarget = false;
+
+      if (
+        !spaceHeld &&
+        canvasScale >= CANVAS_ZOOM_PASS_THROUGH_SCALE &&
+        (isNewRound || isZoomGesture)
+      ) {
+        const resolved = resolveWheelCardTarget(e.target, dx, dy, isZoomGesture);
+        targetCardId = resolved.cardId;
+        isActiveGraphZoomTarget = resolved.isActiveGraphStage;
+      }
+
+      const decision = resolveWheelGestureLock(wheelGestureLockRef.current, {
+        nowMs,
+        clientX,
+        clientY,
+        isZoomGesture,
+        spaceHeld,
+        canvasScale,
+        targetCardId,
+        isActiveGraphZoomTarget,
+      });
+      wheelGestureLockRef.current = decision.nextState;
+
+      if (decision.owner === 'card') {
+        if (isActiveGraphStageTarget(e.target)) {
           return;
         }
-        if (hasScrollableCardAncestor(e.target, dx, dy, isEdgeAdaptedRef.current)) {
-          return;
+        // Same-round inertia tail after reaching card scroll boundary: keep locked to
+        // the card so the canvas does not suddenly jump, while preventing overscroll.
+        if (!decision.isNewRound && !hasScrollableCardAncestor(e.target, dx, dy, true)) {
+          e.preventDefault();
         }
+        return;
       }
 
       e.preventDefault();
+      e.stopPropagation();
 
       if (isZoomGesture) {
         const gestureState = webkitGestureStateRef.current;
@@ -369,19 +497,19 @@ export function useWheelAndPinchZoom({
       resetWebKitGesture();
     };
 
-    rootEl.addEventListener('wheel', handleNativeWheel, { passive: false });
+    rootEl.addEventListener('wheel', handleNativeWheel, { passive: false, capture: true });
     rootEl.addEventListener('gesturestart', handleGestureStart, { passive: false });
     rootEl.addEventListener('gesturechange', handleGestureChange, { passive: false });
     rootEl.addEventListener('gestureend', handleGestureEnd, { passive: false });
-    window.addEventListener('blur', resetWebKitGesture);
+    window.addEventListener('blur', resetWheelAndWebKit);
 
     return () => {
-      rootEl.removeEventListener('wheel', handleNativeWheel);
+      rootEl.removeEventListener('wheel', handleNativeWheel, { capture: true });
       rootEl.removeEventListener('gesturestart', handleGestureStart);
       rootEl.removeEventListener('gesturechange', handleGestureChange);
       rootEl.removeEventListener('gestureend', handleGestureEnd);
-      window.removeEventListener('blur', resetWebKitGesture);
-      resetWebKitGesture();
+      window.removeEventListener('blur', resetWheelAndWebKit);
+      resetWheelAndWebKit();
     };
   }, [
     activeEdgeRef,
@@ -392,8 +520,10 @@ export function useWheelAndPinchZoom({
     rightReservedWidthRef,
     rootRef,
     spaceHeldRef,
+    viewportRef,
     viewportSizeRef,
     visibleBundlesRef,
     webkitGestureStateRef,
+    wheelGestureLockRef,
   ]);
 }

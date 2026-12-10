@@ -43,6 +43,9 @@ export interface ArtifactGraphCardProps {
   permissions?: WidgetPermissions;
   mode: 'card' | 'focus';
   windowHidden?: boolean;
+  isCardSelected?: boolean;
+  isCanvasZoomPassThrough?: boolean;
+  onActivateCard?: () => void;
   onRequestFork?: (payload: GraphForkRequestPayload) => void;
   onOpenFocus?: () => void;
 }
@@ -98,6 +101,9 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
   permissions,
   mode,
   windowHidden = false,
+  isCardSelected = false,
+  isCanvasZoomPassThrough = false,
+  onActivateCard,
   onRequestFork,
   onOpenFocus,
 }) => {
@@ -343,10 +349,16 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
     setManualTransform(next);
   };
 
+  const wheelGesturesActive =
+    mode === 'focus' || (Boolean(isCardSelected) && !isCanvasZoomPassThrough);
+  const wheelGesturesActiveRef = useRef<boolean>(wheelGesturesActive);
+  wheelGesturesActiveRef.current = wheelGesturesActive;
+
   useGraphStageGestures({
     stageWrapRef,
     stageSizeRef,
     hasContentRef,
+    gesturesEnabledRef: wheelGesturesActiveRef,
     onGestureViewportUpdateRef,
   });
 
@@ -627,6 +639,8 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
         .join(' ')}
       data-testid="artifact-graph-card"
       data-graph-mode={mode}
+      data-graph-selected={mode === 'focus' || isCardSelected ? 'true' : 'false'}
+      data-graph-wheel-active={wheelGesturesActive ? 'true' : 'false'}
       data-graph-branch={effectiveBranchId}
       data-graph-step={currentStep}
       data-graph-total-steps={totalSteps}
@@ -653,6 +667,11 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
             : `${exportState.currentFrame}/${exportState.totalFrames}`
           : undefined
       }
+      onPointerDownCapture={(e) => {
+        if (mode === 'card' && e.button === 0 && !e.shiftKey) {
+          onActivateCard?.();
+        }
+      }}
       onPointerDown={(e) => e.stopPropagation()}
     >
       {/* Conditional Top Toolbar: hidden in minimal single-branch card mode */}
@@ -797,8 +816,15 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
       {/* Main Graph Viewport (Auto-Fit + Drag Pan + Smooth Zoom) */}
       <div
         ref={stageWrapRef}
-        className={`artifact-graph-stage-wrap ${isPanning ? 'is-panning' : ''}`}
+        className={[
+          'artifact-graph-stage-wrap',
+          isPanning ? 'is-panning' : '',
+          mode === 'card' && wheelGesturesActive ? 'is-wheel-active' : '',
+        ]
+          .filter(Boolean)
+          .join(' ')}
         data-testid="graph-stage"
+        data-graph-wheel-active={wheelGesturesActive ? 'true' : 'false'}
         onPointerDown={handleStagePointerDown}
         onPointerMove={handleStagePointerMove}
         onPointerUp={(e) => finishStagePan(e, true)}
@@ -1226,6 +1252,16 @@ export const ArtifactGraphCard: React.FC<ArtifactGraphCardProps> = ({
             >
               {g.fitViewShort}
             </button>
+          </div>
+        )}
+
+        {mode === 'card' && wheelGesturesActive && hasContent && !selectedNode && (
+          <div
+            className="artifact-graph-wheel-active-pill"
+            data-testid="graph-wheel-active-pill"
+            aria-hidden="true"
+          >
+            {g.wheelActivePill}
           </div>
         )}
 

@@ -23,6 +23,7 @@ export const enUSGraph: GraphLocaleMessages = {
     replayExpandBtn: 'Replay',
     replayCollapseBtn: 'Hide',
     minimalSummaryBadge: (nodeCount, stepCount) => `${nodeCount} nodes · ${stepCount} steps`,
+    wheelActivePill: 'Graph active',
     copyFileRefTitle: (ref) => `Copy path: ${ref}`,
     statusLabels: {
       exploring: 'Exploring',

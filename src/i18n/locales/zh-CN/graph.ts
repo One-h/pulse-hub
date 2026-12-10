@@ -23,6 +23,7 @@ export const zhCNGraph: GraphLocaleMessages = {
     replayExpandBtn: '回放',
     replayCollapseBtn: '收起',
     minimalSummaryBadge: (nodeCount, stepCount) => `${nodeCount} 节点 · ${stepCount} 步`,
+    wheelActivePill: '图谱已激活',
     copyFileRefTitle: (ref) => `点击复制路径：${ref}`,
     statusLabels: {
       exploring: '探索中',
