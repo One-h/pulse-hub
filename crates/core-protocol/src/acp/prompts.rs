@@ -106,7 +106,7 @@ pub fn build_auto_deliver_artifacts_guidance_for_locale(
              - PR -> kind: \"pr\"（分支、CI、变更、checklist）。\n\
              - 多分支/证伪 -> kind: \"graph\" + canvas_graph_patch：仅在多分支排障、假设验证与否决（rejected/refutes）、分叉推演或网状依赖时使用（verified/rejected/decided、fileRef、evidence、内嵌 blocks）。\n\
              - 原型/长文 -> kind: \"rich\"（media_compare slider/gallery）、kind: \"html\" 或 kind: \"markdown\"。\n\
-             - 监控 -> canvas_deliver 附 liveProposal + acpFeedback；简单问答 -> 直接文本回复。\n\
+             - 监控 -> canvas_deliver 附 liveProposal + acpFeedback；简单问答 -> 直接用文本回复。\n\
              规范：用人话标题，禁用内部 id（如 pivot-115）作标题；语言对齐（zh-CN）：标题与备注用简体中文，代码路径保留原文。"
         ),
         ResolvedLocale::EnUs => format!(
@@ -116,7 +116,7 @@ pub fn build_auto_deliver_artifacts_guidance_for_locale(
              - PR -> kind: \"pr\" (branch, CI, diff stats, checklist).\n\
              - Multi-branch -> kind: \"graph\" + canvas_graph_patch: only for multi-branch triage, rejected/refutes, or forked/mesh deps (verified/rejected/decided, fileRef, evidence, blocks).\n\
              - Visual/doc -> kind: \"rich\" (media_compare slider/gallery), kind: \"html\", kind: \"markdown\".\n\
-             - Monitor -> canvas_deliver (liveProposal+acpFeedback); Q&A -> reply in text.\n\
+             - Monitor -> canvas_deliver (liveProposal+acpFeedback); Q&A -> reply directly in text.\n\
              Language (en-US): human titles (no raw IDs like pivot-115); labels in en-US, code/paths verbatim."
         ),
     }
