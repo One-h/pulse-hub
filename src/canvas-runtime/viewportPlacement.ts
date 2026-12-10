@@ -1,5 +1,9 @@
 import type { RenderedBox } from '../generated/protocol';
-import { CANVAS_GRID_SNAP, CANVAS_RECOMMENDED_GAP } from './cardGeometry';
+import {
+  CANVAS_GRID_SNAP,
+  CANVAS_RECOMMENDED_GAP,
+  CANVAS_SAFE_ORIGIN_X,
+} from './cardGeometry';
 import { snapToGrid } from './Viewport';
 
 function normalizeZero(value: number): number {
@@ -115,10 +119,15 @@ function pickNearestBoxes(
 
 /**
  * Find a grid-snapped, collision-free slot for a card of outer size `(candidateW, candidateH)`:
- * 1. First searches strictly inside `viewportWorldRect` (preferring the comfortable
- *    center / upper-center reading area).
- * 2. If the viewport is full or smaller than the card, searches the closest collision-free
- *    ring immediately outside the viewport edges (Right -> Bottom -> Left -> Top).
+ * 1. First searches strictly inside `viewportWorldRect` in comfortable top-left reading order
+ *    (left-to-right, top-to-bottom, with a `CANVAS_SAFE_ORIGIN_X` breathing margin when room allows,
+ *    so the default `(0, 0)` viewport naturally begins at `(60, 80)` and consecutive creations
+ *    pack predictably without jumping).
+ * 2. If no slot fits completely inside `viewportWorldRect`:
+ *    - First prefers a natural next-row wrap aligned within the viewport's horizontal span that
+ *      still visibly intersects the viewport (e.g. wrapping the 4th card cleanly to `(60, 580)`).
+ *    - Otherwise searches the closest collision-free ring immediately outside the viewport edges
+ *      (Right -> Bottom -> Left -> Top).
  */
 export function findViewportFirstSlot(
   occupied: readonly RenderedBox[],
@@ -134,22 +143,21 @@ export function findViewportFirstSlot(
   const vpCenterX = vp.x + vp.width / 2;
   const vpCenterY = vp.y + vp.height / 2;
 
-  // Phase 1: Strictly inside current visible viewport safe area
   const strictMinX = snapCeilGrid(vp.x, grid);
   const strictMaxX = snapFloorGrid(vpRight - candidateW, grid);
   const strictMinY = snapCeilGrid(vp.y, grid);
   const strictMaxY = snapFloorGrid(vpBottom - candidateH, grid);
 
-  if (strictMinX <= strictMaxX && strictMinY <= strictMaxY) {
-    const prefX = Math.min(
-      strictMaxX,
-      Math.max(strictMinX, snapToGrid(vp.x + (vp.width - candidateW) * 0.5, grid)),
-    );
-    const prefY = Math.min(
-      strictMaxY,
-      Math.max(strictMinY, snapToGrid(vp.y + (vp.height - candidateH) * 0.44, grid)),
-    );
+  const comfortPadX =
+    vp.width >= candidateW + CANVAS_SAFE_ORIGIN_X * 2 ? CANVAS_SAFE_ORIGIN_X : 0;
+  const comfortMinX =
+    strictMinX <= strictMaxX
+      ? Math.min(strictMaxX, Math.max(strictMinX, snapCeilGrid(vp.x + comfortPadX, grid)))
+      : snapCeilGrid(vp.x + comfortPadX, grid);
+  const comfortMinY = strictMinY;
 
+  // Phase 1: Strictly inside current visible viewport safe area (top-left reading order)
+  if (strictMinX <= strictMaxX && strictMinY <= strictMaxY) {
     const localOccupied = occupied.filter(
       (b) =>
         b.x < vpRight + gap &&
@@ -159,13 +167,13 @@ export function findViewportFirstSlot(
     );
 
     const xs: number[] = [
-      prefX,
+      comfortMinX,
       strictMinX,
       strictMaxX,
       ...buildBoundedGridSamples(strictMinX, strictMaxX, grid, 24),
     ];
     const ys: number[] = [
-      prefY,
+      comfortMinY,
       strictMinY,
       strictMaxY,
       ...buildBoundedGridSamples(strictMinY, strictMaxY, grid, 20),
@@ -195,20 +203,24 @@ export function findViewportFirstSlot(
     const candXs = dedupSorted(xs);
     const candYs = dedupSorted(ys);
 
-    let bestInViewport: { distSq: number; y: number; x: number } | null = null;
-    for (const x of candXs) {
-      for (const y of candYs) {
+    let bestInViewport: {
+      inComfortMargin: boolean;
+      y: number;
+      x: number;
+    } | null = null;
+    for (const y of candYs) {
+      for (const x of candXs) {
         if (hasOverlap(x, y, candidateW, candidateH, localOccupied, gap)) continue;
-        const distSq = (x - prefX) ** 2 + (y - prefY) ** 2;
+        const inComfortMargin = x >= comfortMinX - 0.5 && y >= comfortMinY - 0.5;
         if (
           !bestInViewport ||
-          (Math.abs(distSq - bestInViewport.distSq) > 0.5
-            ? distSq < bestInViewport.distSq
+          (inComfortMargin !== bestInViewport.inComfortMargin
+            ? inComfortMargin
             : y !== bestInViewport.y
               ? y < bestInViewport.y
               : x < bestInViewport.x)
         ) {
-          bestInViewport = { distSq, y, x };
+          bestInViewport = { inComfortMargin, y, x };
         }
       }
     }
@@ -218,7 +230,7 @@ export function findViewportFirstSlot(
     }
   }
 
-  // Phase 2: Viewport is full (or smaller than card) -> nearest non-overlapping ring outside viewport
+  // Phase 2: Viewport is full (or smaller than card) -> natural row-wrap or nearest outside ring
   const stepX = snapAfterGrid(candidateW + gap, candidateW + gap, grid);
   const stepY = snapAfterGrid(candidateH + gap, candidateH + gap, grid);
 
@@ -235,6 +247,7 @@ export function findViewportFirstSlot(
   const top1 = snapBeforeGrid(vp.y - gap - candidateH, vp.y - gap - candidateH, grid);
 
   const ringXsRaw: number[] = [
+    comfortMinX,
     alignedX,
     vpLeftAlignedX,
     vpRightAlignedX,
@@ -246,6 +259,7 @@ export function findViewportFirstSlot(
     left1 - stepX * 2,
   ];
   const ringYsRaw: number[] = [
+    comfortMinY,
     alignedY,
     vpTopAlignedY,
     vpBottomAlignedY,
@@ -296,6 +310,12 @@ export function findViewportFirstSlot(
   const ringXs = dedupSorted(ringXsRaw);
   const ringYs = dedupSorted(ringYsRaw);
 
+  let bestRowWrap: {
+    inComfortMargin: boolean;
+    y: number;
+    x: number;
+  } | null = null;
+
   let bestOutside: {
     ringBand: number;
     dirRank: number;
@@ -308,6 +328,26 @@ export function findViewportFirstSlot(
   for (const x of ringXs) {
     for (const y of ringYs) {
       if (hasOverlap(x, y, candidateW, candidateH, occupied, gap)) continue;
+
+      // Tier 0: Natural next-row wrap within the viewport's horizontal span that still
+      // visibly intersects the viewport vertically (preserves predictable grid row wrapping).
+      if (strictMinX <= strictMaxX && x >= strictMinX - 0.5 && x <= strictMaxX + 0.5) {
+        const interH = Math.min(y + candidateH, vpBottom) - Math.max(y, vp.y);
+        if (y >= strictMinY - 0.5 && interH >= grid) {
+          const inComfortMargin = x >= comfortMinX - 0.5;
+          if (
+            !bestRowWrap ||
+            (inComfortMargin !== bestRowWrap.inComfortMargin
+              ? inComfortMargin
+              : y !== bestRowWrap.y
+                ? y < bestRowWrap.y
+                : x < bestRowWrap.x)
+          ) {
+            bestRowWrap = { inComfortMargin, y, x };
+          }
+          continue;
+        }
+      }
 
       const outsideGapX = Math.max(0, x - vpRight, vp.x - (x + candidateW));
       const outsideGapY = Math.max(0, y - vpBottom, vp.y - (y + candidateH));
@@ -355,6 +395,10 @@ export function findViewportFirstSlot(
         bestOutside = { ringBand, dirRank, tangentDist, centerDistSq, y, x };
       }
     }
+  }
+
+  if (bestRowWrap) {
+    return { x: bestRowWrap.x, y: bestRowWrap.y };
   }
 
   if (bestOutside) {

@@ -285,12 +285,9 @@ export const CanvasWorkspace: React.FC = React.memo(function CanvasWorkspace() {
 
   const handleInstallUserBuiltinWidget = useCallback(
     async (pkg: WidgetPackage) => {
-      const layout = await canvas.handleInstallBuiltinWidget(pkg);
-      if (layout) {
-        revealWidget(pkg.manifest.id, layout);
-      }
+      await canvas.handleInstallBuiltinWidget(pkg);
     },
-    [canvas, revealWidget],
+    [canvas],
   );
 
   const handleFocusOffscreenCard = useCallback(

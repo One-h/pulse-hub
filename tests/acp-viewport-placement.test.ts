@@ -342,4 +342,29 @@ describe('ACP & Widget Viewport-First Placement (Issue #308)', () => {
     expect(legacy.x).toBe(540);
     expect(legacy.y).toBe(CANVAS_SAFE_ORIGIN_Y);
   });
+
+  it('flows consecutive ACP cards left-to-right and wraps cleanly to the next row at default viewport', () => {
+    const defaultVp: RenderedBox = { x: 0, y: 64, width: 1280, height: 660 };
+    const cards: AcpSessionCardRecord[] = [];
+    const positions: Array<[number, number]> = [];
+    for (let i = 0; i < 4; i += 1) {
+      const slot = computeNextAcpCardLayout(
+        [],
+        cards,
+        'default',
+        DEFAULT_ACP_CARD_WIDTH,
+        DEFAULT_ACP_CARD_HEIGHT,
+        null,
+        defaultVp,
+      );
+      positions.push([slot.x, slot.y]);
+      cards.push(makeAcpCard(`seq-${i}`, slot.x, slot.y, { w: slot.w, h: slot.h }));
+    }
+    expect(positions).toEqual([
+      [60, 80],
+      [460, 80],
+      [860, 80],
+      [60, 580],
+    ]);
+  });
 });
