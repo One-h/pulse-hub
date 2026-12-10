@@ -35,6 +35,7 @@ export const BROWSER_TEST_WEIGHTS_MS = Object.freeze({
   'tests/browser/card-ai-actions.test.ts': 7167,
   'tests/browser/acp-thought-level.test.ts': 7094,
   'tests/browser/acp-shortcut-and-defaults.test.ts': 7000,
+  'tests/browser/acp-create-viewport-focus.test.ts': 8500,
   'tests/browser/acp-canvas-shortcuts-blur.test.ts': 7000,
   'tests/browser/builtin-practical-widgets.test.ts': 6941,
   'tests/browser/agent-ops-widget.test.ts': 7000,

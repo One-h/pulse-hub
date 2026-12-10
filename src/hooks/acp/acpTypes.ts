@@ -9,6 +9,7 @@ import type {
   CanvasLayoutItem,
   CascadeArtifactsPolicy,
   DefaultAcpPermissionMode,
+  RenderedBox,
   WidgetBundleDto,
 } from '../../generated/protocol';
 import type {
@@ -74,6 +75,7 @@ export interface UseAcpSessionsParams {
   acpRuntimeStore?: AcpRuntimeStore;
   coordinator?: AppCoordinator;
   deferInitialTauriLoad?: boolean;
+  getViewportWorldRect?: () => RenderedBox | null;
   showToast: (text: string, variant?: 'info' | 'success' | 'error') => void;
   onEmitPulseEvents?: (events: readonly BusEvent[]) => void;
 }

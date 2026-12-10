@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isLayoutVisibleOnCanvas } from '../../canvas-runtime/canvasSync';
+import { computeRenderedBox } from '../../canvas-runtime/cardGeometry';
 import {
   ARTIFACT_LOCATE_HIGHLIGHT_MS,
   computeArtifactCardRenderedBox,
@@ -15,6 +16,7 @@ import {
   type ParsedNewArtifactDeliveryEvent,
 } from '../../canvas-runtime/offscreenArtifactLocate';
 import type { ViewportState } from '../../canvas-runtime/Viewport';
+import { isBoxFullyInViewport } from '../../canvas-runtime/viewportVisibilityGuard';
 import type {
   CanvasInfo,
   CanvasLayoutItem,
@@ -50,6 +52,7 @@ export interface UseOffscreenArtifactLocateParams {
   activeToastReplaceKey: string | null;
   onSwitchCanvas: (canvasId: string, options?: { silent?: boolean }) => Promise<void>;
   onCenterOnBox: (box: RenderedBox, container?: undefined, canvasId?: string) => void;
+  onRevealBox?: (box: RenderedBox, container?: undefined, canvasId?: string) => void;
   showToast: ShowToastFn;
 }
 
@@ -72,6 +75,7 @@ export function useOffscreenArtifactLocate({
   activeToastReplaceKey,
   onSwitchCanvas,
   onCenterOnBox,
+  onRevealBox,
   showToast,
 }: UseOffscreenArtifactLocateParams) {
   const [locatedWidgetId, setLocatedWidgetId] = useState<string | null>(null);
@@ -133,6 +137,40 @@ export function useOffscreenArtifactLocate({
       triggerLocateHighlight(target.widgetId);
     },
     [bundlesRef, desktopSettingsRef, onCenterOnBox, onSwitchCanvas, triggerLocateHighlight],
+  );
+
+  const revealWidget = useCallback(
+    (widgetId: string, fallbackLayout?: CanvasLayoutItem | null) => {
+      const activeCanvasId = desktopSettingsRef.current.activeCanvasId;
+      const bundle =
+        bundlesRef.current.find((b) => b.package.manifest.id === widgetId) ?? null;
+      const layout =
+        bundle?.layout && isLayoutVisibleOnCanvas(bundle.layout, activeCanvasId)
+          ? bundle.layout
+          : fallbackLayout ?? null;
+      if (!layout || !layout.visible) return;
+      if (!layout.pinned) {
+        const box = isArtifactWidgetId(widgetId)
+          ? computeArtifactCardRenderedBox(layout, bundle?.package)
+          : computeRenderedBox(layout, bundle?.package);
+        const { width, height, topInset, bottomInset } = measureViewportSafeMetrics();
+        const fullyVisible = isBoxFullyInViewport(
+          box,
+          viewportRef.current,
+          { width, height },
+          { topInset, bottomInset },
+        );
+        if (!fullyVisible) {
+          if (onRevealBox) {
+            onRevealBox(box, undefined, activeCanvasId);
+          } else {
+            onCenterOnBox(box, undefined, activeCanvasId);
+          }
+        }
+      }
+      triggerLocateHighlight(widgetId);
+    },
+    [bundlesRef, desktopSettingsRef, onCenterOnBox, onRevealBox, triggerLocateHighlight, viewportRef],
   );
 
   const presentOffscreenPrompt = useCallback(
@@ -375,5 +413,7 @@ export function useOffscreenArtifactLocate({
   return {
     locatedWidgetId,
     locateArtifact,
+    revealWidget,
+    triggerLocateHighlight,
   };
 }

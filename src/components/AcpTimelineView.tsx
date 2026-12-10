@@ -286,9 +286,30 @@ export const AcpTimelineView: React.FC<AcpTimelineViewProps> = React.memo(
     }, [scroll.isVirtualized, scroll.renderedBlocks]);
 
     useEffect(() => {
-      if (autoFocusInput || focusInputNonce > 0) {
-        inputRef.current?.focus();
+      if (!autoFocusInput && focusInputNonce <= 0) return;
+      const focusEl = () => {
+        const el = inputRef.current;
+        if (!el || !el.isConnected) return;
+        try {
+          el.focus({ preventScroll: true });
+        } catch {
+          el.focus();
+        }
+      };
+      focusEl();
+      if (
+        focusInputNonce <= 0 ||
+        typeof window === 'undefined' ||
+        typeof window.requestAnimationFrame !== 'function'
+      ) {
+        return;
       }
+      const frameId = window.requestAnimationFrame(() => {
+        if (inputRef.current && document.activeElement !== inputRef.current) {
+          focusEl();
+        }
+      });
+      return () => window.cancelAnimationFrame(frameId);
     }, [autoFocusInput, focusInputNonce]);
 
     useEffect(() => {
