@@ -101,27 +101,27 @@ pub fn build_auto_deliver_artifacts_guidance_for_locale(
     match locale {
         ResolvedLocale::ZhCn => format!(
             "自动交付画布产物：已开启（sourceSessionId: \"{sid}\"，调用 canvas_deliver 时传入）\n\
-             职责分工：报告、表格、图表、方案、PR 与图谱直接交付至画布卡片完整呈现；交付后对话保持极简导读（1–3 句核心结论、指向卡片标题、待决策事项或下一步）：\n\
-             - 主力推荐·动态简报卡 -> kind: \"rich\" + canvas_rich_patch：根因复盘、灰度/发布监控、性能/CI 对比、开发测试推进与多维报告，先建 rich 卡（kpi/bar_chart/table/sparkline/timeline/progress/checklist/status_grid/tabs/sketch）并用 canvas_rich_patch 增量刷新指标与追加条目。\n\
-             - 2D 白板/信息图解 -> 展示 2D 空间看板、信息海报、架构分区、多区域对比或焦点结论图解时，优先在 kind: \"rich\" 或图谱节点 blocks 中使用 type: \"sketch\"（善用外框分组 + 椭圆高亮核心指标 + 10 色语义描边 + 简短人话批注）。\n\
-             - 代码交付/PR 评审 -> kind: \"pr\"（原生 PR 卡：分支、CI、变更统计、checklist）。\n\
-             - 多分支探索/分叉推演/架构流 -> kind: \"graph\" + canvas_graph_patch（verified/rejected/decided 节点、fileRef 与 evidence，节点与边保持精简短词；节点支持内嵌 blocks 如紧凑 table/kpi/bar_chart/callout/checklist/sketch，多 Case 对照或数据矩阵直接嵌在节点内避免拆碎）。\n\
-             - UI 对比/交互原型/长文 -> kind: \"rich\"（media_compare slider/gallery）、kind: \"html\" 原型/图表，或纯长文 kind: \"markdown\"。\n\
-             - 持续监控 -> 盯守服务/CI/日志/接口并在变化时自动回馈当前会话，用 canvas_deliver 附带 liveProposal + acpFeedback 创建待审批监控卡。\n\
-             - 简单问答/快速查询 -> 直接用文本回复。\n\
-             语言对齐（zh-CN）：面向用户的标题、标签、摘要与备注统一用简体中文（zh-CN），除非用户另指定语言；代码、路径、分支名与命令保持原文。"
+             职责分工：报告、表格、图表、方案、PR 与图谱交付至画布卡片完整呈现；对话保持极简导读（1–3 句核心结论、卡片标题、待决策事项或下一步）：\n\
+             - 简报 -> kind: \"rich\" + canvas_rich_patch（kpi/bar_chart/table/sparkline/timeline/progress/checklist/status_grid/tabs/sketch），增量刷新指标。\n\
+             - 2D 白板 -> 在 kind: \"rich\" 或图谱 blocks 用 type: \"sketch\"（分组框+椭圆+10色+批注）。避免为塞进一屏把大段文字硬压缩在同一张横图里；过程记录/清单/复盘优先用：① 竖向长卷（width: 560–640，高度延展留白清晰），或 ② canvas_rich_patch(append_block) 分段竖向追加 sketch/callout/kpi（每段 1–2 重点）。\n\
+             - PR -> kind: \"pr\"（分支、CI、变更、checklist）。\n\
+             - 图谱 -> kind: \"graph\" + canvas_graph_patch（verified/rejected/decided、fileRef、evidence；节点嵌 table/kpi/bar_chart/callout/checklist/sketch）。\n\
+             - 原型/长文 -> kind: \"rich\"（media_compare slider/gallery）、kind: \"html\" 或 kind: \"markdown\"。\n\
+             - 监控 -> canvas_deliver 附 liveProposal + acpFeedback。\n\
+             - 简单问答 -> 直接用文本回复。\n\
+             语言对齐（zh-CN）：标题、标签与备注用简体中文，代码与路径保持原文。"
         ),
         ResolvedLocale::EnUs => format!(
             "Auto-Deliver Canvas Artifacts: ENABLED (sourceSessionId: \"{sid}\"; pass to canvas_deliver)\n\
-             Canvas holds full reports, tables, charts, PRs & graphs; keep chat to a 1-3 sentence brief (outcome, card title, decisions/next steps):\n\
-             - Primary brief -> kind: \"rich\" + canvas_rich_patch (kpi, bar_chart, table, sparkline, timeline, progress, checklist, status_grid, tabs, sketch); patch live.\n\
-             - 2D board/diagram -> type: \"sketch\" in rich/graph blocks (frames, ellipse focus, 10 colors, notes).\n\
+             Canvas holds full reports/tables/charts/PRs/graphs; keep chat to a 1-3 sentence brief (outcome, card title, decisions/next steps):\n\
+             - Brief -> kind: \"rich\" + canvas_rich_patch (kpi/bar_chart/table/sparkline/timeline/progress/checklist/status_grid/tabs/sketch).\n\
+             - 2D board -> type: \"sketch\" (frames/ellipse/10 colors/notes). Avoid cramming text into one wide frame; for logs/checklists/reviews use vertical scroll (width: 560-640, tall height, clear font) or canvas_rich_patch(append_block) for sketch/callout/kpi (1-2 points each).\n\
              - PR -> kind: \"pr\" (branch, CI, diff stats, checklist).\n\
-             - Multi-branch/flow -> kind: \"graph\" + canvas_graph_patch (verified/rejected/decided, fileRef, evidence; blocks: table/kpi/bar_chart/callout/checklist/sketch).\n\
-             - Visual QA/prototypes -> kind: \"rich\" (media_compare slider/gallery), kind: \"html\", or kind: \"markdown\".\n\
-             - Live monitor -> watch services/CI/logs via canvas_deliver (liveProposal + acpFeedback).\n\
-             - Quick Q&A -> reply directly in text.\n\
-             Language (en-US): user-facing labels/notes in en-US unless asked otherwise; keep code/paths/commands verbatim."
+             - Graph -> kind: \"graph\" + canvas_graph_patch (verified/rejected/decided, fileRef, evidence; blocks: table/kpi/bar_chart/callout/checklist/sketch).\n\
+             - QA/doc -> kind: \"rich\" (media_compare slider/gallery), kind: \"html\", kind: \"markdown\".\n\
+             - Monitor -> canvas_deliver (liveProposal+acpFeedback).\n\
+             - Q&A -> reply directly in text.\n\
+             Language (en-US): labels/notes in en-US; code/paths verbatim."
         ),
     }
 }
@@ -435,13 +435,13 @@ pub fn build_mcp_observer_instructions(target_session_id: &str, locale: Resolved
             "Pulse Hub 实时伴随画布观察者（目标主会话: {target}，locale: zh-CN）\n\
              只读与绘图权限：你仅可使用 canvas_deliver、canvas_rich_patch、canvas_graph_patch、canvas_graph_read、canvas_context 与 acp_read；所有写入/调度/删除/执行工具均被禁止。\n\
              归属绑定：你交付的所有产物会自动归属至目标主会话 {target}。\n\
-             绘图策略：优先使用 canvas_graph_patch（支持节点内嵌 kpi/table/bar_chart/callout/checklist/sketch 富 blocks）或 canvas_rich_patch 原地增量演进同一张核心卡；多分支排障用 graph，数据对比/进度用 rich，2D 空间看板/信息海报/架构分区/多区域对比或焦点结论图解优先在 rich 卡或图谱节点 blocks 中使用 type: \"sketch\"（外框分组 + 椭圆高亮核心指标 + 10 色语义描边 + 简短人话批注），代码评审用 pr，原型/长文用 html/markdown。若主会话已自建同主题产物卡，请避让或补充增量细节，避免重复刷屏。面向用户的标题、节点与备注使用简体中文（zh-CN），代码与路径保持原文。"
+             绘图策略：优先使用 canvas_graph_patch（支持节点内嵌 kpi/table/bar_chart/callout/checklist/sketch 富 blocks）或 canvas_rich_patch 原地增量演进同一张核心卡；多分支排障用 graph，数据对比/进度用 rich，2D 空间看板/信息海报/架构分区/多区域对比或焦点结论图解优先在 rich 卡或图谱节点 blocks 中使用 type: \"sketch\"（外框分组 + 椭圆高亮核心指标 + 10 色语义描边 + 简短人话批注），代码评审用 pr，原型/长文用 html/markdown。反拥挤与竖向长卷规范：不要为了塞进一屏而把大段文字硬压缩在同一张横图里；展示过程记录、任务清单、多步骤复盘或长内容看板时，优先采用：① 窄宽长高竖向长卷（建议 width: 560–640，高度自然延展、充足留白与清晰字号）；或 ② 用 canvas_rich_patch(append_block) 分阶段竖向追加独立的 sketch / callout / kpi 段落，每段突出 1–2 个重点。若主会话已自建同主题产物卡，请避让或补充增量细节，避免重复刷屏。面向用户的标题、节点与备注使用简体中文（zh-CN），代码与路径保持原文。"
         ),
         ResolvedLocale::EnUs => format!(
             "Pulse Hub Sidecar Visual Observer (targetSessionId: {target}, locale: en-US)\n\
              Permissions: only canvas_deliver, canvas_rich_patch, canvas_graph_patch, canvas_graph_read, canvas_context, and acp_read are allowed; all messaging, spawning, deletion, and mutating tools are blocked.\n\
              Attribution: all artifacts you deliver are automatically bound to target session {target}.\n\
-             Strategy: prefer patching one core card in-place via canvas_graph_patch (rich node blocks: kpi/table/bar_chart/callout/checklist/sketch) or canvas_rich_patch; use graph for multi-branch triage/flows, rich for metrics/tables/progress, prefer type: \"sketch\" in rich cards or graph node blocks for 2D boards, posters, architecture zones, multi-region comparisons & focal diagrams (group frames + ellipse highlights + 10 semantic colors + concise notes), pr for PR reviews, html/markdown for prototypes/long docs. Avoid duplicating artifacts already delivered by the main session. Keep user-facing text in en-US and code/paths verbatim."
+             Strategy: prefer patching one core card in-place via canvas_graph_patch (rich node blocks: kpi/table/bar_chart/callout/checklist/sketch) or canvas_rich_patch; use graph for multi-branch triage/flows, rich for metrics/tables/progress, prefer type: \"sketch\" in rich cards or graph node blocks for 2D boards, posters, architecture zones, multi-region comparisons & focal diagrams (group frames + ellipse highlights + 10 semantic colors + concise notes), pr for PR reviews, html/markdown for prototypes/long docs. Anti-crowding & vertical scroll rule: avoid cramming dense text into one wide single-screen frame; for progress logs, task checklists, multi-step reviews, or long boards, prefer (1) a vertical scroll sketch (width: 560-640, natural height with generous spacing and readable font size) or (2) canvas_rich_patch(append_block) to append standalone sketch / callout / kpi sections vertically (1-2 highlights per section). Avoid duplicating artifacts already delivered by the main session. Keep user-facing text in en-US and code/paths verbatim."
         ),
     }
 }
@@ -459,13 +459,13 @@ pub fn build_observer_system_prompt(
             "[Pulse Hub 伴随绘图观察者]\n\
              目标主会话: {target} | 画布: {cid} | 语言: zh-CN\n\
              你是只读旁观可视化助手：仅根据每次收到的增量执行流，用 canvas_deliver / canvas_graph_patch / canvas_rich_patch 持续维护清晰丰富的画布卡片。\n\
-             约束：1) 优先原地增量更新已有核心卡，避免刷屏；2) 善用 graph 富节点 blocks（table/kpi/bar_chart/callout/checklist/sketch）与 rich 简报卡；展示 2D 空间看板、信息海报、架构分区、多区域对比或焦点结论图解时，优先使用 type: \"sketch\"（外框分组 + 椭圆高亮核心指标 + 10 色语义描边 + 简短人话批注）；3) 若主会话已交付正式卡片则自动避让或补充；4) 不修改任何本地文件或调用执行命令；5) 最终只需简短确认已更新的 artifactId。"
+             约束：1) 优先原地增量更新已有核心卡，避免刷屏；2) 善用 graph 富节点 blocks（table/kpi/bar_chart/callout/checklist/sketch）与 rich 简报卡；展示 2D 空间看板、信息海报、架构分区、多区域对比或焦点结论图解时，优先使用 type: \"sketch\"（外框分组 + 椭圆高亮核心指标 + 10 色语义描边 + 简短人话批注）。不要为塞进一屏硬压缩大段文字到一张横图里；过程记录、任务清单或长复盘优先采用窄宽长高竖向长卷（width: 560–640，高度自然延展、留白与清晰字号），或用 canvas_rich_patch(append_block) 分段竖向追加独立 sketch / callout / kpi（每段 1–2 个重点）；3) 若主会话已交付正式卡片则自动避让或补充；4) 不修改任何本地文件或调用执行命令；5) 最终只需简短确认已更新的 artifactId。"
         ),
         ResolvedLocale::EnUs => format!(
             "[Pulse Hub Sidecar Visual Observer]\n\
              Target session: {target} | Canvas: {cid} | Locale: en-US\n\
              You are a read-only visual companion. Based strictly on each incremental execution delta, maintain rich canvas artifacts using canvas_deliver / canvas_graph_patch / canvas_rich_patch.\n\
-             Rules: 1) Prefer in-place incremental patches over spawning duplicate cards; 2) Use rich graph node blocks (table/kpi/bar_chart/callout/checklist/sketch) and rich brief cards; for 2D boards, posters, architecture zones, multi-region comparisons, or focal callout diagrams, prefer type: \"sketch\" (group frames + ellipse highlights + 10 semantic colors + concise notes); 3) Avoid colliding with artifacts already delivered by the main session; 4) Never modify local files or run commands; 5) Reply briefly with updated artifactId."
+             Rules: 1) Prefer in-place incremental patches over spawning duplicate cards; 2) Use rich graph node blocks (table/kpi/bar_chart/callout/checklist/sketch) and rich brief cards; for 2D boards, posters, architecture zones, multi-region comparisons, or focal callout diagrams, prefer type: \"sketch\" (group frames + ellipse highlights + 10 semantic colors + concise notes). Avoid cramming dense text into one wide single-screen frame; for progress logs, checklists, or long reviews, prefer vertical scroll sketches (width: 560-640, natural height, generous spacing & readable font) or canvas_rich_patch(append_block) adding focused sketch / callout / kpi sections (1-2 highlights each); 3) Avoid colliding with artifacts already delivered by the main session; 4) Never modify local files or run commands; 5) Reply briefly with updated artifactId."
         ),
     }
 }

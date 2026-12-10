@@ -2,7 +2,7 @@ use crate::config::contains_control_chars;
 use crate::error::WidgetPkgError;
 use serde_json::{json, Map, Value};
 
-pub const MAX_SKETCH_SHAPES: usize = 120;
+pub const MAX_SKETCH_SHAPES: usize = 300;
 pub const MAX_SKETCH_POINTS_PER_SHAPE: usize = 128;
 pub const MAX_SKETCH_ID_LEN: usize = 128;
 pub const MAX_SKETCH_TITLE_LEN: usize = 200;
@@ -15,10 +15,10 @@ pub const DEFAULT_SKETCH_HEIGHT: f64 = 340.0;
 pub const MIN_SKETCH_WIDTH: f64 = 120.0;
 pub const MAX_SKETCH_WIDTH: f64 = 2000.0;
 pub const MIN_SKETCH_HEIGHT: f64 = 80.0;
-pub const MAX_SKETCH_HEIGHT: f64 = 1600.0;
+pub const MAX_SKETCH_HEIGHT: f64 = 6000.0;
 pub const MIN_SKETCH_COORD: f64 = -2000.0;
-pub const MAX_SKETCH_COORD: f64 = 4000.0;
-pub const MAX_SKETCH_DIM: f64 = 4000.0;
+pub const MAX_SKETCH_COORD: f64 = 8000.0;
+pub const MAX_SKETCH_DIM: f64 = 8000.0;
 pub const MIN_SKETCH_FONT_SIZE: f64 = 9.0;
 pub const MAX_SKETCH_FONT_SIZE: f64 = 36.0;
 
@@ -246,9 +246,9 @@ fn normalize_sketch_shape(
 /// Validate and normalize a `type: "sketch"` SchemaCard block across `canvas_deliver`,
 /// `canvas_rich_patch`, and Living Graph node `blocks`.
 ///
-/// - Enforces safe `width`/`height` bounds (`120..=2000` x `80..=1600`)
+/// - Enforces safe `width`/`height` bounds (`120..=2000` x `80..=6000`)
 /// - Normalizes `style` (`clean` | `hand`, defaulting to `clean`)
-/// - Truncates `shapes` to `MAX_SKETCH_SHAPES` (`120`)
+/// - Truncates `shapes` to `MAX_SKETCH_SHAPES` (`300`)
 /// - Validates shape `kind` against the 7 allowed primitives
 /// - Silently falls back unknown/hex `color` values to `"default"`
 /// - Clamps coordinates, dimensions, and font sizes to safe finite bounds

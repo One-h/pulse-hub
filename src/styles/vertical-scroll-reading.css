@@ -1,0 +1,46 @@
+/* Readable vertical-scroll mode scrollbar & HUD styling for Living Graph (#327) */
+
+.artifact-graph-zoom-btn--readable,
+.artifact-graph-zoom-btn--latest {
+  font-size: 10.5px;
+  padding: 0 7px;
+}
+
+.artifact-graph-zoom-btn--latest {
+  color: var(--ph-text-primary);
+}
+
+.artifact-graph-zoom-btn--latest:hover:not(:disabled) {
+  color: var(--ph-accent);
+  background: color-mix(in srgb, var(--ph-accent) 16%, transparent);
+}
+
+.artifact-graph-scrollbar {
+  position: absolute;
+  top: 40px;
+  right: 4px;
+  bottom: 38px;
+  width: 8px;
+  z-index: 7;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ph-border) 36%, transparent);
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.artifact-graph-scrollbar:hover {
+  background: color-mix(in srgb, var(--ph-border) 62%, transparent);
+}
+
+.artifact-graph-scrollbar-thumb {
+  position: absolute;
+  left: 1px;
+  right: 1px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ph-text-muted) 65%, transparent);
+  transition: background-color 140ms ease;
+}
+
+.artifact-graph-scrollbar:hover .artifact-graph-scrollbar-thumb {
+  background: color-mix(in srgb, var(--ph-accent) 78%, var(--ph-text-secondary));
+}

@@ -3,9 +3,12 @@ import { useI18n } from '../../i18n';
 import type { SketchBlock, SketchStyle } from '../schemaBlocks';
 import {
   buildSketchRenderScene,
+  computeSketchDisplayLayout,
+  computeSketchPngExportSize,
   normalizeSketchBlock,
   SKETCH_COLORS,
   type SketchRenderScene,
+  type SketchZoomPreference,
 } from './sketchLayout';
 import '../../styles/schema-sketch.css';
 
@@ -134,17 +137,95 @@ export const SketchBlockView: React.FC<SketchBlockViewProps> = ({
     [rawId],
   );
   const svgRef = useRef<SVGSVGElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
 
   const normalized = useMemo(() => normalizeSketchBlock(block), [block]);
   const [styleMode, setStyleMode] = useState<SketchStyle>(normalized.style);
+  const [zoomPref, setZoomPref] = useState<SketchZoomPreference>('auto');
+  const [stageMetrics, setStageMetrics] = useState<{
+    stageWidth: number;
+    containerHeight: number;
+  }>({ stageWidth: 0, containerHeight: 0 });
 
   useEffect(() => {
     setStyleMode(normalized.style);
   }, [normalized.style]);
 
+  useEffect(() => {
+    setZoomPref('auto');
+  }, [normalized.width]);
+
   const scene = useMemo(
     () => buildSketchRenderScene(normalized, styleMode),
     [normalized, styleMode],
+  );
+
+  useEffect(() => {
+    if (compact) return;
+    const stageEl = stageRef.current;
+    if (!stageEl) return;
+
+    const focusScrollParent = stageEl.closest(
+      '.artifact-focus-body, .artifact-graph-detail-body',
+    );
+    const cardScrollParent = stageEl.closest('.schema-card-body');
+    const boundedScrollParents = [focusScrollParent, cardScrollParent].filter(
+      (el): el is Element => Boolean(el),
+    );
+
+    const measure = () => {
+      const nextStageWidth = Math.round(
+        stageEl.clientWidth || stageEl.getBoundingClientRect().width,
+      );
+      const positiveHeights = boundedScrollParents
+        .map((el) => Math.round(el.clientHeight || el.getBoundingClientRect().height))
+        .filter((h) => h > 0);
+      const nextContainerHeight =
+        positiveHeights.length > 0
+          ? Math.min(...positiveHeights)
+          : typeof window !== 'undefined'
+            ? Math.round(window.innerHeight * 0.7)
+            : 0;
+      if (nextStageWidth > 0) {
+        setStageMetrics((prev) =>
+          prev.stageWidth === nextStageWidth && prev.containerHeight === nextContainerHeight
+            ? prev
+            : { stageWidth: nextStageWidth, containerHeight: nextContainerHeight },
+        );
+      }
+    };
+
+    measure();
+    if (typeof ResizeObserver === 'function') {
+      const observer = new ResizeObserver(measure);
+      observer.observe(stageEl);
+      for (const parent of boundedScrollParents) {
+        observer.observe(parent);
+      }
+      return () => observer.disconnect();
+    }
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [compact, scene.shapes.length]);
+
+  const displayLayout = useMemo(
+    () =>
+      computeSketchDisplayLayout({
+        sceneWidth: scene.width,
+        sceneHeight: scene.height,
+        stageWidth: stageMetrics.stageWidth,
+        containerHeight: stageMetrics.containerHeight,
+        compact,
+        zoomPref,
+      }),
+    [
+      scene.width,
+      scene.height,
+      stageMetrics.stageWidth,
+      stageMetrics.containerHeight,
+      compact,
+      zoomPref,
+    ],
   );
 
   const knownIdsRef = useRef<Set<string>>(new Set());
@@ -238,8 +319,8 @@ export const SketchBlockView: React.FC<SketchBlockViewProps> = ({
       if (isolateInteractions) e.stopPropagation();
       const svgEl = svgRef.current;
       if (!svgEl) return;
-      const scale = 2;
-      const markup = buildStandaloneSvgMarkup(svgEl, scene, scale);
+      const exportSize = computeSketchPngExportSize(scene.width, scene.height, 2);
+      const markup = buildStandaloneSvgMarkup(svgEl, scene, exportSize.scale);
       const svgBlob = new Blob([markup], { type: 'image/svg+xml;charset=utf-8' });
       const blobUrl = URL.createObjectURL(svgBlob);
       const img = new Image();
@@ -247,8 +328,8 @@ export const SketchBlockView: React.FC<SketchBlockViewProps> = ({
       img.onload = () => {
         try {
           const canvas = document.createElement('canvas');
-          canvas.width = Math.round(scene.width * scale);
-          canvas.height = Math.round(scene.height * scale);
+          canvas.width = exportSize.pixelWidth;
+          canvas.height = exportSize.pixelHeight;
           const ctx = canvas.getContext('2d');
           if (!ctx) return;
           ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
@@ -296,6 +377,8 @@ export const SketchBlockView: React.FC<SketchBlockViewProps> = ({
       className="schema-sketch-block"
       data-testid="schema-sketch"
       data-sketch-style={styleMode}
+      data-sketch-zoom-mode={displayLayout.mode}
+      data-sketch-scale={displayLayout.scale.toFixed(3)}
       data-shape-count={scene.shapes.length}
       data-sketch-settled={isSettled ? 'true' : 'false'}
     >
@@ -345,6 +428,39 @@ export const SketchBlockView: React.FC<SketchBlockViewProps> = ({
             </button>
           </div>
 
+          {!compact && displayLayout.canToggleZoom && (
+            <div
+              className="schema-sketch-style-toggle"
+              role="group"
+              aria-label={t.cards.sketchZoomToggleAria}
+            >
+              <button
+                type="button"
+                className={`schema-sketch-tool-btn ${displayLayout.mode === 'fit' ? 'is-active' : ''}`}
+                data-testid="sketch-zoom-fit-btn"
+                aria-pressed={displayLayout.mode === 'fit'}
+                onClick={(e) => {
+                  if (isolateInteractions) e.stopPropagation();
+                  setZoomPref('fit');
+                }}
+              >
+                {t.cards.sketchZoomFit}
+              </button>
+              <button
+                type="button"
+                className={`schema-sketch-tool-btn ${displayLayout.mode === 'full' ? 'is-active' : ''}`}
+                data-testid="sketch-zoom-full-btn"
+                aria-pressed={displayLayout.mode === 'full'}
+                onClick={(e) => {
+                  if (isolateInteractions) e.stopPropagation();
+                  setZoomPref('full');
+                }}
+              >
+                {t.cards.sketchZoomFull}
+              </button>
+            </div>
+          )}
+
           {!compact && (
             <>
               <button
@@ -370,12 +486,30 @@ export const SketchBlockView: React.FC<SketchBlockViewProps> = ({
         </div>
       </div>
 
-      <div className="schema-sketch-stage" data-testid="schema-sketch-stage">
+      <div
+        ref={stageRef}
+        className={[
+          'schema-sketch-stage',
+          displayLayout.needsHorizontalScroll ? 'is-scrollable-x' : '',
+          displayLayout.isVerticalScroll ? 'is-vertical-scroll' : '',
+        ]
+          .filter(Boolean)
+          .join(' ')}
+        data-testid="schema-sketch-stage"
+      >
         <svg
           ref={svgRef}
           className="schema-sketch-svg"
           data-testid="schema-sketch-svg"
           viewBox={`0 0 ${scene.width} ${scene.height}`}
+          style={
+            displayLayout.displayWidth !== null && displayLayout.displayHeight !== null
+              ? {
+                  width: displayLayout.displayWidth,
+                  height: displayLayout.displayHeight,
+                }
+              : undefined
+          }
           role="img"
           aria-label={scene.title ?? 'Sketch board'}
         >
