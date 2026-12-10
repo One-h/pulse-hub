@@ -67,10 +67,9 @@
   gap: 6px;
   padding: 8px 10px;
   border-radius: var(--ph-radius-sm);
-  background: color-mix(in srgb, var(--ph-surface) 96%, transparent);
+  background: color-mix(in srgb, var(--ph-surface) 97%, transparent);
   border: 1px solid color-mix(in srgb, var(--ph-accent) 44%, var(--ph-border-strong));
   box-shadow: var(--ph-shadow-floating);
-  backdrop-filter: blur(10px);
   color: var(--ph-text-primary);
   min-height: 0;
   overflow: hidden;

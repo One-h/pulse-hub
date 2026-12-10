@@ -28,6 +28,7 @@ import { useAcpRuntimeStore, useAcpStatusVersion } from '../state/acpRuntimeStor
 import { useCommittedViewport, useOptionalViewportStore } from '../state/ViewportContext';
 import type { WidgetAlertHighlight } from './WidgetCardFrame';
 import '../styles/canvas-minimap.css';
+import '../styles/canvas-offscreen-perf.css';
 
 const MINIMAP_DRAG_THRESHOLD_PX = 3;
 

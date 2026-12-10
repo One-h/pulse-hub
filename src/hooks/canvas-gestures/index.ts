@@ -152,6 +152,9 @@ export function useCanvasGestures({
           active || hasNonPanInteractionRef.current,
         );
       }
+      if (typeof document !== 'undefined') {
+        document.body.classList.toggle('ph-canvas-panning', active);
+      }
       onFastPathStageActivityRef.current?.(active);
     },
     [rootRef],

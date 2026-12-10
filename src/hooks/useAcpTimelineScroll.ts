@@ -47,6 +47,7 @@ export interface UseAcpTimelineScrollParams {
   mode: 'card' | 'focus' | 'drawer';
   blocks: readonly AcpDisplayBlock[];
   tailContentSignature: string;
+  offscreenCulled?: boolean;
 }
 
 export interface UseAcpTimelineScrollResult {
@@ -82,6 +83,7 @@ export function useAcpTimelineScroll({
   mode,
   blocks,
   tailContentSignature,
+  offscreenCulled = false,
 }: UseAcpTimelineScrollParams): UseAcpTimelineScrollResult {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
@@ -140,6 +142,10 @@ export function useAcpTimelineScroll({
   const prevTailSignatureRef = useRef('');
   const instantFlagRafRef = useRef<number | null>(null);
   const bottomSettleRafRef = useRef<number | null>(null);
+  const preservedScrollTopRef = useRef<number | null>(null);
+  const offscreenCulledRef = useRef(offscreenCulled);
+  offscreenCulledRef.current = offscreenCulled;
+  const prevOffscreenCulledRef = useRef(offscreenCulled);
 
   const currentSessionKey = `${sessionId}:${mode}`;
   const currentFirstBlockId = blocks[0]?.id ?? null;
@@ -274,6 +280,7 @@ export function useAcpTimelineScroll({
     lastMetricsRef.current = null;
     lastViewportWidthRef.current = 0;
     prevTailSignatureRef.current = '';
+    preservedScrollTopRef.current = null;
     cancelInstantFlagRaf();
     cancelBottomSettle();
   }, [cancelBottomSettle, cancelInstantFlagRaf, sessionId, mode]);
@@ -386,6 +393,28 @@ export function useAcpTimelineScroll({
   useIsomorphicLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
+
+    const wasOffscreenCulled = prevOffscreenCulledRef.current;
+    prevOffscreenCulledRef.current = offscreenCulled;
+
+    if (offscreenCulled && (el.clientHeight === 0 || el.scrollHeight === 0)) {
+      return;
+    }
+
+    if (wasOffscreenCulled && !offscreenCulled && el.clientHeight > 0 && el.scrollHeight > 0) {
+      if (!isStickyBottomRef.current && preservedScrollTopRef.current !== null) {
+        const clampedTop = Math.min(
+          preservedScrollTopRef.current,
+          Math.max(0, el.scrollHeight - el.clientHeight),
+        );
+        if (Math.abs(el.scrollTop - clampedTop) > 0.5) {
+          programmaticScrollRef.current = 'instant';
+          el.scrollTop = clampedTop;
+          clearInstantScrollFlagNextFrame();
+        }
+        lastMetricsRef.current = captureMetrics(el);
+      }
+    }
 
     if (isVirtualized && el.clientHeight > 0 && Math.abs(el.clientHeight - viewportHeight) >= 1) {
       setViewportHeight(el.clientHeight);
@@ -531,6 +560,7 @@ export function useAcpTimelineScroll({
     isVirtualized,
     measureVersion,
     measureVirtualChildren,
+    offscreenCulled,
     renderedBlocks,
     scheduleBottomSettle,
     tailContentSignature,
@@ -575,11 +605,34 @@ export function useAcpTimelineScroll({
     }
 
     const observer = new ResizeObserver((entries) => {
+      if (offscreenCulledRef.current && (el.clientHeight === 0 || el.scrollHeight === 0)) {
+        return;
+      }
+      if (el.clientHeight === 0 && lastMetricsRef.current && lastMetricsRef.current.clientHeight > 0) {
+        return;
+      }
       let viewportResized = false;
       let contentResized = false;
       for (const entry of entries) {
         if (entry.target === el) viewportResized = true;
         if (contentEl && entry.target === contentEl) contentResized = true;
+      }
+
+      if (
+        !isStickyBottomRef.current &&
+        preservedScrollTopRef.current !== null &&
+        el.clientHeight > 0 &&
+        el.scrollHeight > el.clientHeight
+      ) {
+        const clampedTop = Math.min(
+          preservedScrollTopRef.current,
+          Math.max(0, el.scrollHeight - el.clientHeight),
+        );
+        if (Math.abs(el.scrollTop - clampedTop) > 0.5) {
+          programmaticScrollRef.current = 'instant';
+          el.scrollTop = clampedTop;
+          clearInstantScrollFlagNextFrame();
+        }
       }
 
       if (viewportResized && isVirtualizedRef.current) {
@@ -658,6 +711,9 @@ export function useAcpTimelineScroll({
     if (!el) return;
 
     const curr = captureMetrics(el);
+    if (offscreenCulledRef.current && (curr.clientHeight === 0 || curr.scrollHeight === 0)) {
+      return;
+    }
     const result = classifyTimelineScrollEvent({
       prev: lastMetricsRef.current,
       curr,
@@ -666,6 +722,11 @@ export function useAcpTimelineScroll({
     });
     lastMetricsRef.current = curr;
     programmaticScrollRef.current = result.nextProgrammaticMode;
+    if (result.nextStickyBottom) {
+      preservedScrollTopRef.current = null;
+    } else if (curr.clientHeight > 0 && curr.scrollHeight > curr.clientHeight) {
+      preservedScrollTopRef.current = curr.scrollTop;
+    }
 
     if (result.userScrolledUp && !result.nextStickyBottom) {
       cancelBottomSettle();
@@ -727,6 +788,7 @@ export function useAcpTimelineScroll({
 
       cancelBottomSettle();
       isStickyBottomRef.current = true;
+      preservedScrollTopRef.current = null;
       setIsStickyBottom(true);
       setHasUnreadBelow(false);
 

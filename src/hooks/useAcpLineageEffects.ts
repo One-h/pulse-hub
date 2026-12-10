@@ -139,7 +139,12 @@ export function useAcpLineageEffects({
     return resolveHighlightedLineage(acpLineageGraph, focusIds).highlightedSessionIds;
   }, [acpLineageGraph, hoveredCardId, selectedIds]);
 
-  const knownIdsRef = useRef<{ canvasId: string; ids: Set<string>; artifactVersions: Map<string, number> } | null>(null);
+  const knownIdsRef = useRef<{
+    canvasId: string;
+    ids: Set<string>;
+    artifactVersions: Map<string, number>;
+    hasHydratedBundles: boolean;
+  } | null>(null);
   const cleanupTimersRef = useRef<Map<string, number>>(new Map());
   const [spawningChildSessionIds, setSpawningChildSessionIds] = useState<ReadonlySet<string>>(
     () => new Set(),
@@ -174,12 +179,18 @@ export function useAcpLineageEffects({
     }
     const prev = knownIdsRef.current;
 
-    // Initial mount or canvas switch: seed known set without triggering spawn animations
-    if (!prev || prev.canvasId !== activeCanvasId) {
+    // Initial mount, canvas switch, or first multi-bundle async hydration batch:
+    // seed known set without triggering spurious spawn animations
+    if (
+      !prev ||
+      prev.canvasId !== activeCanvasId ||
+      (!prev.hasHydratedBundles && visibleBundles.length > 1)
+    ) {
       knownIdsRef.current = {
         canvasId: activeCanvasId,
         ids: currentIds,
         artifactVersions: currentArtifactVersions,
+        hasHydratedBundles: visibleBundles.length > 0,
       };
       if (cleanupTimersRef.current.size > 0) {
         for (const timer of cleanupTimersRef.current.values()) {
@@ -208,6 +219,7 @@ export function useAcpLineageEffects({
       canvasId: activeCanvasId,
       ids: currentIds,
       artifactVersions: currentArtifactVersions,
+      hasHydratedBundles: prev.hasHydratedBundles || visibleBundles.length > 0,
     };
 
     if (triggeredEdges.length === 0 || windowHidden || isReducedMotionPreferred()) {

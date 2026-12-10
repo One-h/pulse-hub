@@ -18,6 +18,7 @@ import {
   resolveWheelGestureLock,
   type WheelGestureLockState,
 } from '../../canvas-runtime/wheelGestureLock';
+import { createWheelInteractionClassTracker } from './wheelInteractionTracker';
 import type { CanvasLayoutItem, EdgeDirection, WidgetBundleDto } from '../../generated/protocol';
 import type { PanPointerGesture, WebKitGestureEvent, WebKitGestureState } from './types';
 import { createWheelFrameCoalescer } from './wheelZoom';
@@ -278,6 +279,7 @@ export function useWheelAndPinchZoom({
     const rootEl = rootRef.current;
     if (!rootEl) return;
 
+    const wheelTracker = createWheelInteractionClassTracker(rootEl);
     const coalescer = createWheelFrameCoalescer({
       viewportRef,
       committedViewportRef,
@@ -316,6 +318,7 @@ export function useWheelAndPinchZoom({
     const resetWheelAndWebKit = () => {
       resetWebKitGesture();
       wheelGestureLockRef.current = createWheelGestureLockState();
+      wheelTracker.clear();
       invalidateRootRect();
     };
 
@@ -401,12 +404,14 @@ export function useWheelAndPinchZoom({
         if (dy === 0) return;
         const factor = computeWheelZoomFactor(dy);
         if (factor === 1) return;
+        wheelTracker.mark();
         const cursor = resolveCursorInRoot(e);
         coalescer.queueZoom(factor, cursor.x, cursor.y);
         return;
       }
 
       if (dx === 0 && dy === 0) return;
+      wheelTracker.mark();
       if (isEdgeAdaptedRef.current) {
         coalescer.queueEdgeAdaptedPan(dx, dy);
         return;
@@ -418,6 +423,7 @@ export function useWheelAndPinchZoom({
       const e = rawEvent as WebKitGestureEvent;
       e.preventDefault();
       invalidateRootRect();
+      wheelTracker.mark();
       const startScale =
         typeof e.scale === 'number' && Number.isFinite(e.scale) && e.scale > 0 ? e.scale : 1;
       webkitGestureStateRef.current.active = true;
@@ -429,6 +435,7 @@ export function useWheelAndPinchZoom({
       const e = rawEvent as WebKitGestureEvent;
       e.preventDefault();
       if (typeof e.scale !== 'number' || !Number.isFinite(e.scale) || e.scale <= 0) return;
+      wheelTracker.mark();
       const gestureState = webkitGestureStateRef.current;
       const prevScale =
         gestureState.active && gestureState.lastScale > 0 ? gestureState.lastScale : 1;
@@ -445,6 +452,7 @@ export function useWheelAndPinchZoom({
     const handleGestureEnd: EventListener = (rawEvent) => {
       rawEvent.preventDefault();
       resetWebKitGesture();
+      wheelTracker.clear();
     };
 
     rootEl.addEventListener('wheel', handleNativeWheel, { passive: false, capture: true });
