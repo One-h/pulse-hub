@@ -7,6 +7,10 @@ import {
   resolveCanvasShortcut,
   shouldBlurCanvasAcpControlOnEscape,
 } from '../../canvas-runtime/canvasInteraction';
+import {
+  createWheelGestureLockState,
+  type WheelGestureLockState,
+} from '../../canvas-runtime/wheelGestureLock';
 import type {
   FocusSelectRequest,
   PointerGesture,
@@ -23,6 +27,7 @@ export interface UseViewportFocusAndShortcutsParams {
   onSelectionCountChange?: (count: number) => void;
   gestureRef: React.RefObject<PointerGesture | null>;
   webkitGestureStateRef: React.RefObject<WebKitGestureState>;
+  wheelGestureLockRef: React.RefObject<WheelGestureLockState>;
   selectedIdsRef: React.RefObject<Set<string>>;
   marqueeModeRef: React.RefObject<boolean>;
   spaceHeldRef: React.RefObject<boolean>;
@@ -41,6 +46,7 @@ export function useViewportFocusAndShortcuts({
   onSelectionCountChange,
   gestureRef,
   webkitGestureStateRef,
+  wheelGestureLockRef,
   selectedIdsRef,
   marqueeModeRef,
   spaceHeldRef,
@@ -54,8 +60,9 @@ export function useViewportFocusAndShortcuts({
     webkitGestureStateRef.current.active = false;
     webkitGestureStateRef.current.lastScale = 1;
     webkitGestureStateRef.current.lastTs = 0;
+    wheelGestureLockRef.current = createWheelGestureLockState();
     setSelectedIds(new Set());
-  }, [activeCanvasId, cancelActiveGesture, setSelectedIds, webkitGestureStateRef]);
+  }, [activeCanvasId, cancelActiveGesture, setSelectedIds, webkitGestureStateRef, wheelGestureLockRef]);
 
   const lastAppliedFocusSeqRef = useRef<number>(0);
 
@@ -92,13 +99,16 @@ export function useViewportFocusAndShortcuts({
     onSelectionCountChange?.(selectedIds.size);
   }, [selectedIds, onSelectionCountChange]);
 
-  // Reset temporary Space-pan when window blurs or hides
+  // Reset temporary Space-pan and wheel lock when window hides
   useEffect(() => {
-    if (windowHidden && spaceHeldRef.current) {
-      spaceHeldRef.current = false;
-      onSpaceHeldChangeRef.current(false);
+    if (windowHidden) {
+      wheelGestureLockRef.current = createWheelGestureLockState();
+      if (spaceHeldRef.current) {
+        spaceHeldRef.current = false;
+        onSpaceHeldChangeRef.current(false);
+      }
     }
-  }, [onSpaceHeldChangeRef, spaceHeldRef, windowHidden]);
+  }, [onSpaceHeldChangeRef, spaceHeldRef, wheelGestureLockRef, windowHidden]);
 
   useEffect(() => {
     const releaseSpace = () => {
@@ -141,6 +151,7 @@ export function useViewportFocusAndShortcuts({
       }
 
       if (action.type === 'exit-marquee-and-clear') {
+        wheelGestureLockRef.current = createWheelGestureLockState();
         if (gestureRef.current) {
           cancelActiveGesture();
         }
@@ -180,5 +191,6 @@ export function useViewportFocusAndShortcuts({
     selectedIdsRef,
     setSelectedIds,
     spaceHeldRef,
+    wheelGestureLockRef,
   ]);
 }

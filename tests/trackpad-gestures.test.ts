@@ -204,7 +204,9 @@ describe('L1: macOS Trackpad Two-Finger Pan, Smooth Pinch Zoom & WebKit Gesture 
       'utf8',
     );
 
-    expect(gesturesSrc).toMatch(/addEventListener\(\s*'wheel'\s*,\s*\w+\s*,\s*\{\s*passive:\s*false\s*\}/);
+    expect(gesturesSrc).toMatch(
+      /addEventListener\(\s*'wheel'\s*,\s*\w+\s*,\s*\{\s*passive:\s*false,\s*capture:\s*true\s*\}/,
+    );
     expect(gesturesSrc).toMatch(/addEventListener\(\s*'gesturestart'\s*,\s*\w+\s*,\s*\{\s*passive:\s*false\s*\}/);
     expect(gesturesSrc).toMatch(/addEventListener\(\s*'gesturechange'\s*,\s*\w+\s*,\s*\{\s*passive:\s*false\s*\}/);
     expect(gesturesSrc).toMatch(/addEventListener\(\s*'gestureend'\s*,\s*\w+\s*,\s*\{\s*passive:\s*false\s*\}/);
