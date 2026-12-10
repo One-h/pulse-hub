@@ -32,6 +32,7 @@ export interface FeedItem {
 export interface KpiBlock {
   type: 'kpi';
   id?: string;
+  faded?: boolean;
   label: string;
   value: string | number;
   unit?: string;
@@ -44,6 +45,7 @@ export interface KpiBlock {
 export interface ProgressBlock {
   type: 'progress';
   id?: string;
+  faded?: boolean;
   label: string;
   value: number;
   max?: number;
@@ -56,6 +58,7 @@ export interface ProgressBlock {
 export interface SparklineBlock {
   type: 'sparkline';
   id?: string;
+  faded?: boolean;
   label?: string;
   values: number[];
   variant?: 'line' | 'area' | 'bar';
@@ -75,6 +78,7 @@ export interface StatusGridItem {
 export interface StatusGridBlock {
   type: 'status_grid';
   id?: string;
+  faded?: boolean;
   label?: string;
   columns?: number;
   items: StatusGridItem[];
@@ -83,6 +87,7 @@ export interface StatusGridBlock {
 export interface MarkdownBlock {
   type: 'markdown';
   id?: string;
+  faded?: boolean;
   content: string;
 }
 
@@ -104,6 +109,7 @@ export type TableCellValue = string | number | boolean | TableCellObject;
 export interface TableBlock {
   type: 'table';
   id?: string;
+  faded?: boolean;
   label?: string;
   columns: TableColumn[];
   rows: Array<Record<string, TableCellValue> | TableCellValue[]>;
@@ -119,6 +125,7 @@ export interface LogEntry {
 export interface LogBlock {
   type: 'log';
   id?: string;
+  faded?: boolean;
   label?: string;
   entries: Array<LogEntry | string>;
   maxHeight?: number;
@@ -128,6 +135,7 @@ export interface LogBlock {
 export interface ImageBlock {
   type: 'image';
   id?: string;
+  faded?: boolean;
   src: string;
   alt?: string;
   caption?: string;
@@ -138,6 +146,7 @@ export interface ImageBlock {
 export interface RowBlock {
   type: 'row';
   id?: string;
+  faded?: boolean;
   gap?: 'xs' | 'sm' | 'md';
   align?: 'start' | 'center' | 'stretch';
   children?: SchemaBlock[];
@@ -147,6 +156,7 @@ export interface RowBlock {
 export interface GridBlock {
   type: 'grid';
   id?: string;
+  faded?: boolean;
   columns?: number;
   gap?: 'xs' | 'sm' | 'md';
   children?: SchemaBlock[];
@@ -163,6 +173,7 @@ export interface TabItem {
 export interface TabsBlock {
   type: 'tabs';
   id?: string;
+  faded?: boolean;
   defaultTab?: string;
   activeTab?: string;
   tabs: TabItem[];
@@ -179,6 +190,7 @@ export interface ChecklistItem {
 export interface ChecklistBlock {
   type: 'checklist';
   id?: string;
+  faded?: boolean;
   label?: string;
   items: ChecklistItem[];
 }
@@ -198,6 +210,7 @@ export interface BarChartItem {
 export interface BarChartBlock {
   type: 'bar_chart';
   id?: string;
+  faded?: boolean;
   label?: string;
   unit?: string;
   orientation?: BarChartOrientation;
@@ -222,6 +235,7 @@ export interface MediaCompareGalleryItem {
 export interface MediaCompareBlock {
   type: 'media_compare';
   id?: string;
+  faded?: boolean;
   label?: string;
   mode?: MediaCompareMode;
   before?: MediaCompareEndpoint;
@@ -246,6 +260,7 @@ export interface TimelineItem {
 export interface TimelineBlock {
   type: 'timeline';
   id?: string;
+  faded?: boolean;
   label?: string;
   compact?: boolean;
   items: TimelineItem[];
@@ -254,6 +269,7 @@ export interface TimelineBlock {
 export interface CalloutBlock {
   type: 'callout';
   id?: string;
+  faded?: boolean;
   title: string;
   detail?: string;
   text?: string;
@@ -284,12 +300,14 @@ export interface FlowEdgeItem {
 export interface FlowBlock {
   type: 'flow';
   id?: string;
+  faded?: boolean;
   label?: string;
   direction?: FlowDirection;
   nodes: FlowNodeItem[];
   edges: FlowEdgeItem[];
 }
 
+export type RichSurfaceMode = 'card' | 'whiteboard';
 export type SketchStyle = 'clean' | 'hand';
 export type SketchLayoutMode = 'free' | 'stack';
 export type SketchAlign = 'left' | 'center' | 'right';
@@ -341,6 +359,7 @@ export interface SketchShape {
 export interface SketchBlock {
   type: 'sketch';
   id?: string;
+  faded?: boolean;
   title?: string;
   subtitle?: string;
   width?: number;
@@ -379,6 +398,83 @@ export interface RichReplayMotionSignal {
   stepSeq?: number;
   addedBlockIds: ReadonlySet<string>;
   addedShapeIds: ReadonlySet<string>;
+}
+
+export function hasSketchBlock(blocks: unknown, depth = 0): boolean {
+  if (depth > 8 || !Array.isArray(blocks)) return false;
+  for (const block of blocks) {
+    if (!block || typeof block !== 'object' || Array.isArray(block)) continue;
+    const rec = block as Record<string, unknown>;
+    if (rec.type === 'sketch') return true;
+    if (rec.type === 'row' || rec.type === 'grid') {
+      if (hasSketchBlock(rec.children, depth + 1) || hasSketchBlock(rec.blocks, depth + 1)) {
+        return true;
+      }
+    } else if (rec.type === 'tabs' && Array.isArray(rec.tabs)) {
+      for (const tab of rec.tabs) {
+        if (
+          tab &&
+          typeof tab === 'object' &&
+          !Array.isArray(tab) &&
+          hasSketchBlock((tab as Record<string, unknown>).blocks, depth + 1)
+        ) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+export function resolveRichSurfaceMode(
+  state: Record<string, unknown> | null | undefined,
+): RichSurfaceMode {
+  if (!state) return 'card';
+  if (typeof state.surface === 'string') {
+    const norm = state.surface.trim().toLowerCase();
+    if (norm === 'card') return 'card';
+    if (norm === 'whiteboard') return 'whiteboard';
+  }
+  return hasSketchBlock(state.blocks) ? 'whiteboard' : 'card';
+}
+
+function findFirstSketchStyle(blocks: unknown, depth = 0): SketchStyle | null {
+  if (depth > 8 || !Array.isArray(blocks)) return null;
+  for (const block of blocks) {
+    if (!block || typeof block !== 'object' || Array.isArray(block)) continue;
+    const rec = block as Record<string, unknown>;
+    if (rec.type === 'sketch') {
+      return typeof rec.style === 'string' && rec.style.trim().toLowerCase() === 'hand'
+        ? 'hand'
+        : 'clean';
+    }
+    if (rec.type === 'row' || rec.type === 'grid') {
+      const found =
+        findFirstSketchStyle(rec.children, depth + 1) ??
+        findFirstSketchStyle(rec.blocks, depth + 1);
+      if (found) return found;
+    } else if (rec.type === 'tabs' && Array.isArray(rec.tabs)) {
+      for (const tab of rec.tabs) {
+        if (tab && typeof tab === 'object' && !Array.isArray(tab)) {
+          const found = findFirstSketchStyle((tab as Record<string, unknown>).blocks, depth + 1);
+          if (found) return found;
+        }
+      }
+    }
+  }
+  return null;
+}
+
+export function resolveRichInkStyle(
+  state: Record<string, unknown> | null | undefined,
+): SketchStyle {
+  if (!state) return 'clean';
+  if (typeof state.inkStyle === 'string') {
+    const norm = state.inkStyle.trim().toLowerCase();
+    if (norm === 'hand') return 'hand';
+    if (norm === 'clean') return 'clean';
+  }
+  return findFirstSketchStyle(state.blocks) ?? 'clean';
 }
 
 export function normalizeTone(raw: unknown, fallback: SchemaTone = 'success'): SchemaTone {

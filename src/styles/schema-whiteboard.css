@@ -1,0 +1,416 @@
+/* SchemaCard Unified Whiteboard Surface Mode (0 FPS idle, zero backdrop-filter) */
+
+.schema-card.schema-surface-whiteboard {
+  --ph-wb-bg: var(--ph-sketch-board-bg, #13151a);
+  --ph-wb-dot: var(--ph-sketch-board-dot, rgba(255, 255, 255, 0.085));
+  --ph-wb-ink: var(--ph-sketch-ink-default, #e5e7eb);
+  --ph-wb-ink-muted: var(--ph-sketch-ink-gray, #9ca3af);
+  --ph-wb-fill: var(--ph-sketch-fill-default, rgba(229, 231, 235, 0.07));
+  --ph-wb-border: color-mix(in srgb, var(--ph-wb-ink-muted) 30%, transparent);
+  --ph-wb-border-strong: color-mix(in srgb, var(--ph-wb-ink-muted) 46%, transparent);
+  --ph-wb-radius: 8px;
+
+  background-color: var(--ph-wb-bg);
+  background-image: radial-gradient(circle, var(--ph-wb-dot) 0.9px, transparent 1px);
+  background-size: 16px 16px;
+  background-position: 0 0;
+  color: var(--ph-sketch-text-color, var(--ph-text-primary));
+  gap: 10px;
+}
+
+.rich-artifact-root--focus .rich-artifact-card-body > .schema-card.schema-surface-whiteboard {
+  padding: 18px 20px;
+  border-radius: 12px;
+  border: 1px solid var(--ph-wb-border);
+  background-color: var(--ph-wb-bg);
+  background-image: radial-gradient(circle, var(--ph-wb-dot) 0.9px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+/* Header & top-right global ink toggle */
+.schema-surface-whiteboard > .schema-card-header {
+  align-items: center;
+  padding-bottom: 7px;
+  border-bottom: 1px dashed var(--ph-wb-border);
+}
+
+.schema-surface-whiteboard .schema-card-title {
+  color: var(--ph-sketch-text-color, var(--ph-text-primary));
+  letter-spacing: -0.01em;
+}
+
+.schema-surface-whiteboard .schema-card-subtitle {
+  color: var(--ph-sketch-label-color, var(--ph-text-secondary));
+}
+
+.schema-card-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.schema-whiteboard-ink-toggle {
+  display: inline-flex;
+  align-items: center;
+  padding: 1.5px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--ph-wb-bg) 70%, var(--ph-wb-fill));
+  border: 1px solid var(--ph-wb-border);
+}
+
+.schema-whiteboard-ink-btn {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ph-sketch-label-color, var(--ph-text-secondary));
+  font-family: var(--ph-font-sans);
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1.25;
+  padding: 3px 8px;
+  border-radius: 5.5px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.schema-whiteboard-ink-btn:hover {
+  color: var(--ph-sketch-text-color, var(--ph-text-primary));
+  background: var(--ph-wb-fill);
+}
+
+.schema-whiteboard-ink-btn.is-active {
+  color: var(--ph-sketch-text-color, var(--ph-text-primary));
+  background: var(--ph-sketch-badge-bg, var(--ph-surface));
+  border-color: var(--ph-wb-border-strong);
+  font-weight: 600;
+}
+
+.schema-surface-whiteboard > .schema-card-body {
+  gap: 10px;
+}
+
+.schema-surface-whiteboard > .schema-card-footer {
+  color: var(--ph-sketch-label-color, var(--ph-text-muted));
+  border-top: 1px dashed var(--ph-wb-border);
+}
+
+/* De-nest SketchBlockView inside unified whiteboard surface */
+.schema-surface-whiteboard .schema-sketch-block.is-whiteboard-surface {
+  position: relative;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  contain: layout style;
+}
+
+.schema-surface-whiteboard .schema-sketch-block.is-whiteboard-surface .schema-sketch-header {
+  padding: 0 2px;
+}
+
+.schema-surface-whiteboard .schema-sketch-block.is-whiteboard-surface .schema-sketch-title {
+  font-size: 11.5px;
+  color: var(--ph-sketch-label-color, var(--ph-text-secondary));
+}
+
+.schema-surface-whiteboard .schema-sketch-block.is-whiteboard-surface .schema-sketch-subtitle {
+  font-size: 10px;
+  color: var(--ph-sketch-label-color, var(--ph-text-muted));
+}
+
+.schema-surface-whiteboard .schema-sketch-block.is-whiteboard-surface .schema-sketch-stage {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+
+/* Hover/focus floating export pill on whiteboard sketch blocks */
+.schema-surface-whiteboard .schema-sketch-block.is-whiteboard-surface .schema-sketch-toolbar.is-floating-hover {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  z-index: 4;
+  padding: 2px 3px;
+  border-radius: 7px;
+  background: var(--ph-sketch-badge-bg, rgba(19, 21, 26, 0.92));
+  border: 1px solid var(--ph-wb-border);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 140ms ease;
+}
+
+.schema-surface-whiteboard .schema-sketch-block.is-whiteboard-surface:hover .schema-sketch-toolbar.is-floating-hover,
+.schema-surface-whiteboard .schema-sketch-block.is-whiteboard-surface:focus-within .schema-sketch-toolbar.is-floating-hover {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* Faded historical / superseded block treatment */
+.schema-block-faded {
+  opacity: 0.54;
+  filter: grayscale(0.55);
+  transition: opacity 150ms ease, filter 150ms ease;
+}
+
+.schema-layout-cell > .schema-block-faded {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.schema-block-faded:hover {
+  opacity: 0.84;
+  filter: grayscale(0.18);
+}
+
+/* Unified 10-color semantic whiteboard language across sibling rich blocks */
+.schema-surface-whiteboard .schema-block-caption {
+  color: var(--ph-sketch-label-color, var(--ph-text-secondary));
+  font-size: 10.5px;
+  letter-spacing: 0.01em;
+}
+
+.schema-surface-whiteboard .schema-kpi-block,
+.schema-surface-whiteboard .schema-progress-block,
+.schema-surface-whiteboard .schema-sparkline-block,
+.schema-surface-whiteboard .schema-markdown-block,
+.schema-surface-whiteboard .schema-timeline-block,
+.schema-surface-whiteboard .schema-bar-chart-block,
+.schema-surface-whiteboard .schema-flow-block,
+.schema-surface-whiteboard .schema-status-cell,
+.schema-surface-whiteboard .schema-checklist-item {
+  border-radius: var(--ph-wb-radius);
+  background: color-mix(in srgb, var(--ph-wb-bg) 52%, var(--ph-wb-fill));
+  border: 1px solid var(--ph-wb-border);
+  contain: layout style;
+}
+
+.schema-surface-whiteboard .schema-kpi-label,
+.schema-surface-whiteboard .schema-progress-label,
+.schema-surface-whiteboard .schema-sparkline-label,
+.schema-surface-whiteboard .schema-kpi-hint,
+.schema-surface-whiteboard .schema-timeline-detail,
+.schema-surface-whiteboard .schema-timeline-time,
+.schema-surface-whiteboard .schema-checklist-count,
+.schema-surface-whiteboard .schema-checklist-meta {
+  color: var(--ph-sketch-label-color, var(--ph-text-secondary));
+}
+
+.schema-surface-whiteboard .schema-kpi-value,
+.schema-surface-whiteboard .schema-timeline-title,
+.schema-surface-whiteboard .schema-checklist-label,
+.schema-surface-whiteboard .schema-status-name,
+.schema-surface-whiteboard .schema-bar-label,
+.schema-surface-whiteboard .schema-bar-value,
+.schema-surface-whiteboard .schema-markdown-block,
+.schema-surface-whiteboard .schema-table td {
+  color: var(--ph-sketch-text-color, var(--ph-text-primary));
+}
+
+.schema-surface-whiteboard .schema-value-success,
+.schema-surface-whiteboard .schema-tone-success {
+  color: var(--ph-sketch-ink-green);
+}
+.schema-surface-whiteboard .schema-tone-success {
+  background: var(--ph-sketch-fill-green);
+}
+
+.schema-surface-whiteboard .schema-value-warning,
+.schema-surface-whiteboard .schema-tone-warning {
+  color: var(--ph-sketch-ink-orange);
+}
+.schema-surface-whiteboard .schema-tone-warning {
+  background: var(--ph-sketch-fill-orange);
+}
+
+.schema-surface-whiteboard .schema-value-danger,
+.schema-surface-whiteboard .schema-tone-danger {
+  color: var(--ph-sketch-ink-red);
+}
+.schema-surface-whiteboard .schema-tone-danger {
+  background: var(--ph-sketch-fill-red);
+}
+
+.schema-surface-whiteboard .schema-value-accent,
+.schema-surface-whiteboard .schema-tone-accent {
+  color: var(--ph-sketch-ink-blue);
+}
+.schema-surface-whiteboard .schema-tone-accent {
+  background: var(--ph-sketch-fill-blue);
+}
+
+.schema-surface-whiteboard .schema-value-muted,
+.schema-surface-whiteboard .schema-tone-muted {
+  color: var(--ph-sketch-ink-gray);
+}
+.schema-surface-whiteboard .schema-tone-muted {
+  background: var(--ph-sketch-fill-gray);
+}
+
+/* Callout aligned to sketch 10-color ink & soft fill tokens */
+.schema-surface-whiteboard .schema-callout-block {
+  border-radius: var(--ph-wb-radius);
+  padding: 8px 11px;
+  border-width: 1.2px;
+  border-left-width: 3px;
+  contain: layout style;
+}
+
+.schema-surface-whiteboard .schema-callout-tone-accent {
+  --ph-callout-tone: var(--ph-sketch-ink-blue);
+  background: color-mix(in srgb, var(--ph-wb-bg) 42%, var(--ph-sketch-fill-blue));
+  border-color: color-mix(in srgb, var(--ph-sketch-ink-blue) 42%, transparent);
+  border-left-color: var(--ph-sketch-ink-blue);
+}
+
+.schema-surface-whiteboard .schema-callout-tone-success {
+  --ph-callout-tone: var(--ph-sketch-ink-green);
+  background: color-mix(in srgb, var(--ph-wb-bg) 42%, var(--ph-sketch-fill-green));
+  border-color: color-mix(in srgb, var(--ph-sketch-ink-green) 42%, transparent);
+  border-left-color: var(--ph-sketch-ink-green);
+}
+
+.schema-surface-whiteboard .schema-callout-tone-warning {
+  --ph-callout-tone: var(--ph-sketch-ink-orange);
+  background: color-mix(in srgb, var(--ph-wb-bg) 42%, var(--ph-sketch-fill-orange));
+  border-color: color-mix(in srgb, var(--ph-sketch-ink-orange) 42%, transparent);
+  border-left-color: var(--ph-sketch-ink-orange);
+}
+
+.schema-surface-whiteboard .schema-callout-tone-danger {
+  --ph-callout-tone: var(--ph-sketch-ink-red);
+  background: color-mix(in srgb, var(--ph-wb-bg) 42%, var(--ph-sketch-fill-red));
+  border-color: color-mix(in srgb, var(--ph-sketch-ink-red) 42%, transparent);
+  border-left-color: var(--ph-sketch-ink-red);
+}
+
+.schema-surface-whiteboard .schema-callout-tone-muted {
+  --ph-callout-tone: var(--ph-sketch-ink-gray);
+  background: color-mix(in srgb, var(--ph-wb-bg) 42%, var(--ph-sketch-fill-gray));
+  border-color: color-mix(in srgb, var(--ph-sketch-ink-gray) 42%, transparent);
+  border-left-color: var(--ph-sketch-ink-gray);
+}
+
+.schema-surface-whiteboard .schema-callout-title {
+  font-size: var(--ph-text-xs);
+  color: var(--ph-sketch-text-color, var(--ph-text-primary));
+}
+
+.schema-surface-whiteboard .schema-callout-detail {
+  color: var(--ph-sketch-label-color, var(--ph-text-secondary));
+}
+
+/* Checklist unified whiteboard checkboxes */
+.schema-surface-whiteboard .schema-checklist-box {
+  background: var(--ph-wb-bg);
+  border-color: var(--ph-wb-border-strong);
+}
+
+.schema-surface-whiteboard .schema-checklist-item.is-checked .schema-checklist-box {
+  border-color: var(--ph-sketch-ink-green);
+  background: var(--ph-sketch-fill-green);
+}
+
+.schema-surface-whiteboard .schema-checklist-check-svg {
+  stroke: var(--ph-sketch-ink-green);
+}
+
+.schema-surface-whiteboard .schema-checklist-item.is-checked .schema-checklist-label {
+  color: var(--ph-sketch-ink-gray);
+}
+
+/* Table unified whiteboard grid */
+.schema-surface-whiteboard .schema-table-scroll {
+  border-radius: var(--ph-wb-radius);
+  border: 1px solid var(--ph-wb-border);
+  background: color-mix(in srgb, var(--ph-wb-bg) 56%, var(--ph-wb-fill));
+  contain: layout style;
+}
+
+.schema-surface-whiteboard .schema-table th {
+  color: var(--ph-sketch-label-color, var(--ph-text-secondary));
+  background: var(--ph-wb-fill);
+  border-bottom: 1px dashed var(--ph-wb-border);
+}
+
+.schema-surface-whiteboard .schema-table td {
+  border-bottom: 1px dashed color-mix(in srgb, var(--ph-wb-ink-muted) 20%, transparent);
+}
+
+/* Timeline, Bar Chart & Flow inner surfaces */
+.schema-surface-whiteboard .schema-timeline-dot.is-done {
+  background: var(--ph-sketch-ink-green);
+}
+.schema-surface-whiteboard .schema-timeline-dot.is-active {
+  background: var(--ph-sketch-fill-blue);
+  border-color: var(--ph-sketch-ink-blue);
+  box-shadow: 0 0 0 2px var(--ph-sketch-fill-blue);
+}
+.schema-surface-whiteboard .schema-timeline-active-core {
+  background: var(--ph-sketch-ink-blue);
+}
+.schema-surface-whiteboard .schema-timeline-dot.is-warning {
+  background: var(--ph-sketch-fill-orange);
+  border-color: var(--ph-sketch-ink-orange);
+  color: var(--ph-sketch-ink-orange);
+}
+.schema-surface-whiteboard .schema-timeline-dot.is-error {
+  background: var(--ph-sketch-fill-red);
+  border-color: var(--ph-sketch-ink-red);
+  color: var(--ph-sketch-ink-red);
+}
+.schema-surface-whiteboard .schema-timeline-connector {
+  background: var(--ph-wb-border);
+}
+.schema-surface-whiteboard .schema-timeline-connector.is-done {
+  background: color-mix(in srgb, var(--ph-sketch-ink-green) 55%, transparent);
+}
+
+.schema-surface-whiteboard .schema-bar-track,
+.schema-surface-whiteboard .schema-progress-track {
+  background: color-mix(in srgb, var(--ph-wb-bg) 75%, transparent);
+  border-color: var(--ph-wb-border);
+}
+
+.schema-surface-whiteboard .schema-flow-scroll {
+  background: transparent;
+  border-color: var(--ph-wb-border);
+}
+
+.schema-surface-whiteboard .schema-log-block {
+  border-radius: var(--ph-wb-radius);
+  border-color: var(--ph-wb-border);
+  background: color-mix(in srgb, var(--ph-wb-bg) 68%, var(--ph-wb-fill));
+}
+
+.schema-surface-whiteboard .schema-log-toolbar {
+  background: var(--ph-wb-fill);
+  border-bottom-color: var(--ph-wb-border);
+}
+
+/* Hand-drawn whiteboard accent when inkStyle="hand" */
+.schema-surface-whiteboard.schema-whiteboard-ink-hand .schema-kpi-block,
+.schema-surface-whiteboard.schema-whiteboard-ink-hand .schema-progress-block,
+.schema-surface-whiteboard.schema-whiteboard-ink-hand .schema-sparkline-block,
+.schema-surface-whiteboard.schema-whiteboard-ink-hand .schema-markdown-block,
+.schema-surface-whiteboard.schema-whiteboard-ink-hand .schema-timeline-block,
+.schema-surface-whiteboard.schema-whiteboard-ink-hand .schema-bar-chart-block,
+.schema-surface-whiteboard.schema-whiteboard-ink-hand .schema-flow-block,
+.schema-surface-whiteboard.schema-whiteboard-ink-hand .schema-status-cell,
+.schema-surface-whiteboard.schema-whiteboard-ink-hand .schema-checklist-item,
+.schema-surface-whiteboard.schema-whiteboard-ink-hand .schema-callout-block,
+.schema-surface-whiteboard.schema-whiteboard-ink-hand .schema-table-scroll {
+  border-radius: 10px 7px 9px 6px / 7px 9px 6px 10px;
+  border-width: 1.35px;
+  border-color: var(--ph-wb-border-strong);
+}
+
+.schema-surface-whiteboard.schema-whiteboard-ink-hand .schema-callout-block {
+  border-left-width: 3.5px;
+}
+
+.schema-surface-whiteboard.schema-whiteboard-ink-hand .schema-card-title,
+.schema-surface-whiteboard.schema-whiteboard-ink-hand .schema-callout-title {
+  letter-spacing: 0.005em;
+}

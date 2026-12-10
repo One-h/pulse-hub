@@ -4,6 +4,8 @@ import { useI18n } from '../i18n';
 import { MarkdownBlockView, SchemaBlockList } from './SchemaBlockList';
 import {
   normalizeTone,
+  resolveRichInkStyle,
+  resolveRichSurfaceMode,
   sanitizeOverrideColor,
   toggleChecklistItemInState,
   type BlockPath,
@@ -14,6 +16,7 @@ import {
   type SketchBlock,
   type SketchStyle,
 } from './schemaBlocks';
+import '../styles/schema-whiteboard.css';
 
 export type { SchemaTone, SchemaBlock } from './schemaBlocks';
 export { MarkdownBlockView, SchemaBlockList };
@@ -24,6 +27,8 @@ interface SchemaCardProps {
   permissions?: WidgetPermissions;
   hideDefaultBadge?: boolean;
   replayMotion?: RichReplayMotionSignal | null;
+  inkStyle?: SketchStyle;
+  onInkStyleChange?: (style: SketchStyle) => void;
   onExportSketchVideo?: (block: SketchBlock, style: SketchStyle) => void;
   isExportingVideo?: boolean;
   onStateChange?: (nextState: Record<string, unknown>) => void;
@@ -39,6 +44,8 @@ export const SchemaCard: React.FC<SchemaCardProps> = React.memo(function SchemaC
   permissions = EMPTY_PERMISSIONS,
   hideDefaultBadge = false,
   replayMotion = null,
+  inkStyle: controlledInkStyle,
+  onInkStyleChange,
   onExportSketchVideo,
   isExportingVideo = false,
   onStateChange,
@@ -51,6 +58,28 @@ export const SchemaCard: React.FC<SchemaCardProps> = React.memo(function SchemaC
   }, [state]);
 
   const effectiveState = onStateChange ? state : uncontrolledState;
+  const surfaceMode = useMemo(() => resolveRichSurfaceMode(effectiveState), [effectiveState]);
+  const derivedInkStyle = useMemo(() => resolveRichInkStyle(effectiveState), [effectiveState]);
+  const [localInkStyle, setLocalInkStyle] = useState<SketchStyle>(derivedInkStyle);
+
+  useEffect(() => {
+    setLocalInkStyle(derivedInkStyle);
+  }, [derivedInkStyle]);
+
+  const activeInkStyle = controlledInkStyle ?? localInkStyle;
+
+  const handleChangeInkStyle = useCallback(
+    (nextStyle: SketchStyle) => {
+      setLocalInkStyle(nextStyle);
+      onInkStyleChange?.(nextStyle);
+      if (onStateChange) {
+        onStateChange({ ...effectiveState, inkStyle: nextStyle });
+      } else {
+        setUncontrolledState((prev) => ({ ...prev, inkStyle: nextStyle }));
+      }
+    },
+    [effectiveState, onInkStyleChange, onStateChange],
+  );
 
   const handleToggleChecklist = useCallback(
     (blockPath: BlockPath, itemIndex: number) => {
@@ -118,7 +147,16 @@ export const SchemaCard: React.FC<SchemaCardProps> = React.memo(function SchemaC
 
   return (
     <div
-      className={`schema-card ${overrideBorder ? 'has-override-border' : ''}`}
+      className={[
+        'schema-card',
+        overrideBorder ? 'has-override-border' : '',
+        surfaceMode === 'whiteboard' ? 'schema-surface-whiteboard' : 'schema-surface-card',
+        surfaceMode === 'whiteboard' ? `schema-whiteboard-ink-${activeInkStyle}` : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
+      data-rich-surface={surfaceMode}
+      data-rich-ink-style={surfaceMode === 'whiteboard' ? activeInkStyle : undefined}
       style={styleVars}
     >
       <div className="schema-card-header">
@@ -126,9 +164,38 @@ export const SchemaCard: React.FC<SchemaCardProps> = React.memo(function SchemaC
           <span className="schema-card-title">{displayTitle}</span>
           {subtitle && <span className="schema-card-subtitle">{subtitle}</span>}
         </div>
-        {badge !== null && (
-          <span className={`schema-card-badge schema-tone-${badgeTone}`}>{badge}</span>
-        )}
+        <div className="schema-card-header-actions">
+          {surfaceMode === 'whiteboard' && (
+            <div
+              className="schema-whiteboard-ink-toggle"
+              data-testid="whiteboard-ink-toggle"
+              role="group"
+              aria-label={t.cards.sketchStyleToggleAria}
+            >
+              <button
+                type="button"
+                className={`schema-whiteboard-ink-btn ${activeInkStyle === 'clean' ? 'is-active' : ''}`}
+                data-testid="sketch-style-clean-btn"
+                aria-pressed={activeInkStyle === 'clean'}
+                onClick={() => handleChangeInkStyle('clean')}
+              >
+                {t.cards.sketchStyleClean}
+              </button>
+              <button
+                type="button"
+                className={`schema-whiteboard-ink-btn ${activeInkStyle === 'hand' ? 'is-active' : ''}`}
+                data-testid="sketch-style-hand-btn"
+                aria-pressed={activeInkStyle === 'hand'}
+                onClick={() => handleChangeInkStyle('hand')}
+              >
+                {t.cards.sketchStyleHand}
+              </button>
+            </div>
+          )}
+          {badge !== null && (
+            <span className={`schema-card-badge schema-tone-${badgeTone}`}>{badge}</span>
+          )}
+        </div>
       </div>
 
       <div className="schema-card-body">
@@ -141,6 +208,8 @@ export const SchemaCard: React.FC<SchemaCardProps> = React.memo(function SchemaC
                 blocks={rawBlocks}
                 permissions={permissions}
                 replayMotion={replayMotion}
+                surfaceMode={surfaceMode}
+                inkStyle={surfaceMode === 'whiteboard' ? activeInkStyle : undefined}
                 onExportSketchVideo={onExportSketchVideo}
                 isExportingVideo={isExportingVideo}
                 onToggleChecklist={handleToggleChecklist}

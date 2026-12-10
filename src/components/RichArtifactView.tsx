@@ -1,9 +1,14 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type { WidgetPermissions } from '../generated/protocol';
 import { useRichArtifactReplay } from '../hooks/useRichArtifactReplay';
 import { useRichVideoExport } from '../hooks/useRichVideoExport';
 import { RichReplayBar } from './RichReplayBar';
-import type { SketchBlock, SketchStyle } from './schemaBlocks';
+import {
+  resolveRichInkStyle,
+  resolveRichSurfaceMode,
+  type SketchBlock,
+  type SketchStyle,
+} from './schemaBlocks';
 import { SchemaCard } from './SchemaCard';
 import '../styles/rich-replay.css';
 
@@ -43,6 +48,20 @@ export const RichArtifactView: React.FC<RichArtifactViewProps> = ({
     windowHidden,
   });
 
+  const surfaceMode = useMemo(
+    () => resolveRichSurfaceMode(replay.displayedState),
+    [replay.displayedState],
+  );
+  const derivedInkStyle = useMemo(
+    () => resolveRichInkStyle(replay.displayedState),
+    [replay.displayedState],
+  );
+  const [inkStyle, setInkStyle] = useState<SketchStyle>(derivedInkStyle);
+
+  useEffect(() => {
+    setInkStyle(derivedInkStyle);
+  }, [derivedInkStyle]);
+
   const {
     exportState,
     startExport,
@@ -71,6 +90,7 @@ export const RichArtifactView: React.FC<RichArtifactViewProps> = ({
       className={[
         'rich-artifact-root',
         `rich-artifact-root--${mode}`,
+        surfaceMode === 'whiteboard' ? 'is-whiteboard-surface' : '',
         replay.motionDisabled ? 'is-motion-disabled' : '',
       ]
         .filter(Boolean)
@@ -78,6 +98,8 @@ export const RichArtifactView: React.FC<RichArtifactViewProps> = ({
       data-testid="rich-artifact-view"
       data-rich-artifact-id={artifactId}
       data-rich-mode={mode}
+      data-rich-surface={surfaceMode}
+      data-rich-ink-style={surfaceMode === 'whiteboard' ? inkStyle : undefined}
       data-rich-step={replay.currentStepNumber}
       data-rich-total-steps={replay.totalSteps}
       data-rich-playing={replay.isPlaying ? 'true' : 'false'}
@@ -92,6 +114,8 @@ export const RichArtifactView: React.FC<RichArtifactViewProps> = ({
           state={replay.displayedState}
           permissions={permissions}
           replayMotion={replay.replayMotion}
+          inkStyle={surfaceMode === 'whiteboard' ? inkStyle : undefined}
+          onInkStyleChange={setInkStyle}
           onExportSketchVideo={handleExportSketchVideo}
           isExportingVideo={exportState.phase === 'exporting'}
           onStateChange={replay.isHistorical ? undefined : onStateChange}

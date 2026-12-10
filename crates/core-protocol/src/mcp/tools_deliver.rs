@@ -11,6 +11,7 @@ use core_bus::{
     sha256_hex, write_managed_artifact_source, BusError, EventBus,
 };
 use serde_json::{json, Map, Value};
+use std::collections::HashSet;
 use widget_pkg::{
     build_artifact_live_logic_js, build_artifact_static_logic_js, build_graph_widget_state,
     contains_control_chars, validate_artifact_source_url, ArtifactLiveProposal, ArtifactLiveStatus,
@@ -42,6 +43,208 @@ pub(super) use widget_pkg::RICH_BLOCK_TYPES;
 const RICH_BADGE_TONES: &[&str] = &["success", "warning", "danger", "accent", "muted"];
 
 const MAX_RICH_BLOCK_NORMALIZE_DEPTH: usize = 16;
+
+pub(super) fn validate_rich_surface_value(raw: &Value) -> Result<Option<String>, McpError> {
+    if raw.is_null() {
+        return Ok(None);
+    }
+    let s = raw
+        .as_str()
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+        .ok_or_else(|| {
+            McpError::InvalidParams("'surface' must be 'card' or 'whiteboard'".into())
+        })?;
+    match s.to_ascii_lowercase().as_str() {
+        "card" => Ok(Some("card".into())),
+        "whiteboard" => Ok(Some("whiteboard".into())),
+        _ => Err(McpError::InvalidParams(format!(
+            "invalid 'surface' '{s}' (expected 'card' or 'whiteboard')"
+        ))),
+    }
+}
+
+pub(super) fn validate_rich_ink_style_value(raw: &Value) -> Result<Option<String>, McpError> {
+    if raw.is_null() {
+        return Ok(None);
+    }
+    let s = raw
+        .as_str()
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+        .ok_or_else(|| McpError::InvalidParams("'inkStyle' must be 'clean' or 'hand'".into()))?;
+    match s.to_ascii_lowercase().as_str() {
+        "clean" => Ok(Some("clean".into())),
+        "hand" => Ok(Some("hand".into())),
+        _ => Err(McpError::InvalidParams(format!(
+            "invalid 'inkStyle' '{s}' (expected 'clean' or 'hand')"
+        ))),
+    }
+}
+
+pub(super) fn validate_block_faded(
+    obj: &Map<String, Value>,
+    context: &str,
+) -> Result<(), McpError> {
+    if let Some(val) = obj.get("faded").filter(|v| !v.is_null()) {
+        if !val.is_boolean() {
+            return Err(McpError::InvalidParams(format!(
+                "{context} 'faded' must be a boolean"
+            )));
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn collect_used_block_ids_recursive(
+    blocks: &[Value],
+    depth: usize,
+    used: &mut HashSet<String>,
+) {
+    if depth >= MAX_RICH_BLOCK_NORMALIZE_DEPTH {
+        return;
+    }
+    for block in blocks {
+        let Some(obj) = block.as_object() else {
+            continue;
+        };
+        if let Some(id) = obj
+            .get("id")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            used.insert(id.to_string());
+        }
+        for key in ["children", "blocks"] {
+            if let Some(arr) = obj.get(key).and_then(Value::as_array) {
+                collect_used_block_ids_recursive(arr, depth + 1, used);
+            }
+        }
+        if let Some(tabs) = obj.get("tabs").and_then(Value::as_array) {
+            for tab in tabs {
+                if let Some(tab_blocks) = tab
+                    .as_object()
+                    .and_then(|t| t.get("blocks"))
+                    .and_then(Value::as_array)
+                {
+                    collect_used_block_ids_recursive(tab_blocks, depth + 1, used);
+                }
+            }
+        }
+    }
+}
+
+fn next_deterministic_sketch_id(used: &mut HashSet<String>, next_num: &mut usize) -> String {
+    if !used.contains("sketch-main") {
+        let id = "sketch-main".to_string();
+        used.insert(id.clone());
+        return id;
+    }
+    loop {
+        let candidate = format!("sketch-{}", *next_num);
+        *next_num += 1;
+        if used.insert(candidate.clone()) {
+            return candidate;
+        }
+    }
+}
+
+pub(super) fn assign_missing_sketch_ids_recursive(
+    blocks: &mut [Value],
+    depth: usize,
+    used: &mut HashSet<String>,
+    next_num: &mut usize,
+) {
+    if depth >= MAX_RICH_BLOCK_NORMALIZE_DEPTH {
+        return;
+    }
+    for block in blocks.iter_mut() {
+        let Some(obj) = block.as_object_mut() else {
+            continue;
+        };
+        let block_type = obj.get("type").and_then(Value::as_str).unwrap_or_default();
+        if block_type == "sketch" {
+            let has_id = obj
+                .get("id")
+                .and_then(Value::as_str)
+                .is_some_and(|s| !s.trim().is_empty());
+            if !has_id {
+                let assigned = next_deterministic_sketch_id(used, next_num);
+                obj.insert("id".into(), Value::String(assigned));
+            }
+            continue;
+        }
+        for key in ["children", "blocks"] {
+            if let Some(arr) = obj.get_mut(key).and_then(Value::as_array_mut) {
+                assign_missing_sketch_ids_recursive(arr, depth + 1, used, next_num);
+            }
+        }
+        if let Some(tabs) = obj.get_mut("tabs").and_then(Value::as_array_mut) {
+            for tab in tabs.iter_mut() {
+                if let Some(tab_blocks) = tab
+                    .as_object_mut()
+                    .and_then(|t| t.get_mut("blocks"))
+                    .and_then(Value::as_array_mut)
+                {
+                    assign_missing_sketch_ids_recursive(tab_blocks, depth + 1, used, next_num);
+                }
+            }
+        }
+    }
+}
+
+pub(super) fn assign_missing_sketch_block_ids(blocks: &mut [Value]) {
+    let mut used = HashSet::new();
+    collect_used_block_ids_recursive(blocks, 0, &mut used);
+    let mut next_num = 2usize;
+    assign_missing_sketch_ids_recursive(blocks, 0, &mut used, &mut next_num);
+}
+
+pub(super) fn collect_sketch_block_ids(blocks: &[Value]) -> Vec<String> {
+    fn walk(items: &[Value], depth: usize, out: &mut Vec<String>) {
+        if depth >= MAX_RICH_BLOCK_NORMALIZE_DEPTH {
+            return;
+        }
+        for block in items {
+            let Some(obj) = block.as_object() else {
+                continue;
+            };
+            if obj.get("type").and_then(Value::as_str) == Some("sketch") {
+                if let Some(id) = obj
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                {
+                    if !out.iter().any(|existing| existing == id) {
+                        out.push(id.to_string());
+                    }
+                }
+                continue;
+            }
+            for key in ["children", "blocks"] {
+                if let Some(arr) = obj.get(key).and_then(Value::as_array) {
+                    walk(arr, depth + 1, out);
+                }
+            }
+            if let Some(tabs) = obj.get("tabs").and_then(Value::as_array) {
+                for tab in tabs {
+                    if let Some(tab_blocks) = tab
+                        .as_object()
+                        .and_then(|t| t.get("blocks"))
+                        .and_then(Value::as_array)
+                    {
+                        walk(tab_blocks, depth + 1, out);
+                    }
+                }
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(blocks, 0, &mut out);
+    out
+}
 
 fn minimal_content_example(kind: WidgetArtifactKind) -> &'static str {
     match kind {
@@ -299,6 +502,7 @@ fn normalize_rich_block(block: &mut Value, depth: usize) -> Result<(), McpError>
     let Some(obj) = block.as_object_mut() else {
         return Ok(());
     };
+    validate_block_faded(obj, "content.blocks")?;
     let block_type = obj
         .get("type")
         .and_then(Value::as_str)
@@ -635,10 +839,31 @@ fn build_rich_state(
     }
 
     let mut state = obj.clone();
+    if let Some(raw_surface) = state.get("surface").cloned() {
+        match validate_rich_surface_value(&raw_surface)? {
+            Some(norm) => {
+                state.insert("surface".into(), json!(norm));
+            }
+            None => {
+                state.remove("surface");
+            }
+        }
+    }
+    if let Some(raw_ink) = state.get("inkStyle").cloned() {
+        match validate_rich_ink_style_value(&raw_ink)? {
+            Some(norm) => {
+                state.insert("inkStyle".into(), json!(norm));
+            }
+            None => {
+                state.remove("inkStyle");
+            }
+        }
+    }
     if let Some(normalized_blocks) = state.get_mut("blocks").and_then(Value::as_array_mut) {
-        for block in normalized_blocks {
+        for block in normalized_blocks.iter_mut() {
             normalize_rich_block(block, 0)?;
         }
+        assign_missing_sketch_block_ids(normalized_blocks);
     }
     state
         .entry("title".to_string())
@@ -660,16 +885,16 @@ impl McpServer {
     pub(super) fn canvas_deliver_tool_definition() -> Value {
         json!({
             "name": "canvas_deliver",
-            "description": "Deliver/update an artifact card (markdown, html, pr, rich, graph) by artifactId to hold full reports, then keep chat to a concise brief (1-3 sentence outcome). Minimal valid content by kind: rich={\"blocks\":[{\"type\":\"kpi\",\"label\":\"Status\",\"value\":\"OK\"}]}, pr={\"url\":\"https://...\",\"status\":\"open\"}, graph={}, markdown=\"# Title\", html=\"<html>...</html>\" (or pass sourcePath). Match [Pulse Hub Context] or canvas_context.appLocale unless explicitly requested by the user; keep code/paths verbatim.",
+            "description": "Deliver/update an artifact card by artifactId to hold full reports, then keep chat to a concise brief (1-3 sentence). Minimal valid content by kind: rich={\"blocks\":[{\"type\":\"kpi\",\"label\":\"Status\",\"value\":\"OK\"}]}, pr={\"url\":\"https://...\",\"status\":\"open\"}, graph={}, markdown=\"# Title\", html=\"<html>...</html>\" (or sourcePath). Match [Pulse Hub Context] or canvas_context.appLocale unless explicitly requested by the user; keep code/paths verbatim.",
             "inputSchema": {
                 "type": "object",
                 "required": ["artifactId", "kind", "title"],
                 "properties": {
-                    "artifactId": { "type": "string" },
+                    "artifactId": { "type": "string", "description": "Stable ID for updates" },
                     "kind": { "type": "string", "enum": ["markdown", "html", "pr", "rich", "graph"] },
                     "title": { "type": "string" },
                     "content": {
-                        "description": "rich={blocks,subtitle?,badge?,badgeTone?,footer?,metrics?,items?}; pr={url,number?,status?,branch?,base?,ci?,summary?,filesChanged?,additions?,deletions?,checklist?}; graph={groups?,nodes?,edges?,milestones?,ops?}; markdown/html=string",
+                        "description": "rich={blocks,surface?,inkStyle?,subtitle?,badge?,badgeTone?,footer?,metrics?,items?}; pr={url,number?,status?,branch?,base?,ci?,summary?,filesChanged?,additions?,deletions?,checklist?}; graph={groups?,nodes?,edges?,milestones?,ops?}; markdown/html=string",
                         "oneOf": [
                             { "type": "string" },
                             deliver_content_object_schema()
@@ -1536,6 +1761,16 @@ impl McpServer {
         }
         if let (Some(obj), Some(ref step)) = (response.as_object_mut(), &rich_step_meta) {
             obj.insert("stepSeq".into(), json!(step.seq));
+        }
+        if kind == WidgetArtifactKind::Rich {
+            if let Some(blocks) = final_state.get("blocks").and_then(Value::as_array) {
+                let sketch_ids = collect_sketch_block_ids(blocks);
+                if !sketch_ids.is_empty() {
+                    if let Some(obj) = response.as_object_mut() {
+                        obj.insert("sketchBlockIds".into(), json!(sketch_ids));
+                    }
+                }
+            }
         }
         if !layout_warnings.is_empty() {
             if let Some(obj) = response.as_object_mut() {

@@ -82,6 +82,7 @@ export const BROWSER_TEST_WEIGHTS_MS = Object.freeze({
   'tests/browser/graph-video-export.test.ts': 7500,
   'tests/browser/graph-video-export-v2.test.ts': 8500,
   'tests/browser/rich-sketch-replay-video.test.ts': 8500,
+  'tests/browser/rich-whiteboard-surface.test.ts': 9000,
   'tests/browser/graph-wheel-pinch-zoom.test.ts': 6500,
   'tests/browser/updater-fallback.test.ts': 3581,
   'tests/browser/acp-batch-memo-sync.test.ts': 3284,
