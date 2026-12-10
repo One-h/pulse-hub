@@ -193,6 +193,7 @@ export function useCanvasState({
     handleResetViewport: viewportState.handleResetViewport,
     handleFitToView: viewportState.handleFitToView,
     handleCenterOnBox: viewportState.handleCenterOnBox,
+    handleRevealBox: viewportState.handleRevealBox,
     handleFitBoxesToView: viewportState.handleFitBoxesToView,
     handleEdgeAdaptViewportSync: viewportState.handleEdgeAdaptViewportSync,
     getViewportWorldRect: viewportState.getViewportWorldRect,

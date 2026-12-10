@@ -266,6 +266,7 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
     activeToastReplaceKey: toast?.replaceKey ?? null,
     onSwitchCanvas: canvas.handleSwitchCanvas,
     onCenterOnBox: canvas.handleCenterOnBox,
+    onRevealBox: canvas.handleRevealBox,
     showToast,
   });
 
@@ -294,6 +295,7 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
     viewportRef: canvas.viewportRef,
     onSwitchCanvas: canvas.handleSwitchCanvas,
     onCenterOnBox: canvas.handleCenterOnBox,
+    onRevealBox: canvas.handleRevealBox,
     onFitBoxesToView: canvas.handleFitBoxesToView,
     onHighlightCard: artifactLocate.triggerLocateHighlight,
   });

@@ -52,6 +52,7 @@ export interface UseOffscreenArtifactLocateParams {
   activeToastReplaceKey: string | null;
   onSwitchCanvas: (canvasId: string, options?: { silent?: boolean }) => Promise<void>;
   onCenterOnBox: (box: RenderedBox, container?: undefined, canvasId?: string) => void;
+  onRevealBox?: (box: RenderedBox, container?: undefined, canvasId?: string) => void;
   showToast: ShowToastFn;
 }
 
@@ -74,6 +75,7 @@ export function useOffscreenArtifactLocate({
   activeToastReplaceKey,
   onSwitchCanvas,
   onCenterOnBox,
+  onRevealBox,
   showToast,
 }: UseOffscreenArtifactLocateParams) {
   const [locatedWidgetId, setLocatedWidgetId] = useState<string | null>(null);
@@ -159,12 +161,16 @@ export function useOffscreenArtifactLocate({
           { topInset, bottomInset },
         );
         if (!fullyVisible) {
-          onCenterOnBox(box, undefined, activeCanvasId);
+          if (onRevealBox) {
+            onRevealBox(box, undefined, activeCanvasId);
+          } else {
+            onCenterOnBox(box, undefined, activeCanvasId);
+          }
         }
       }
       triggerLocateHighlight(widgetId);
     },
-    [bundlesRef, desktopSettingsRef, onCenterOnBox, triggerLocateHighlight, viewportRef],
+    [bundlesRef, desktopSettingsRef, onCenterOnBox, onRevealBox, triggerLocateHighlight, viewportRef],
   );
 
   const presentOffscreenPrompt = useCallback(

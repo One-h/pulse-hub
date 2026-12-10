@@ -12,7 +12,7 @@ import {
   computeAcpCardRenderedBox,
   computeRenderedBox,
 } from '../src/canvas-runtime/cardGeometry';
-import { computeViewportWorldRect } from '../src/canvas-runtime/Viewport';
+import { computeRevealBoxViewport, computeViewportWorldRect } from '../src/canvas-runtime/Viewport';
 import { isBoxFullyInViewport } from '../src/canvas-runtime/viewportVisibilityGuard';
 import type {
   AcpSessionCardRecord,
@@ -366,5 +366,36 @@ describe('ACP & Widget Viewport-First Placement (Issue #308)', () => {
       [860, 80],
       [60, 580],
     ]);
+  });
+
+  it('reveals a partially overlapping card with minimal pan and centers a fully offscreen card', () => {
+    const container = { width: 1440, height: 900 };
+    const insets = { topInset: 64, bottomInset: 76 };
+
+    // Card sticking out 28px below safeBottom (824): minimal pan (-28px Y, 0px X) keeps siblings in view
+    const partialNext = computeRevealBoxViewport(
+      { x: 60, y: 380, width: 362, height: 472 },
+      container,
+      { offsetX: 0, offsetY: 0, scale: 1 },
+      insets,
+    );
+    expect(partialNext).toEqual({ offsetX: 0, offsetY: -28, scale: 1 });
+
+    // Card completely offscreen: centers smoothly in safe area
+    const offscreenNext = computeRevealBoxViewport(
+      { x: 80, y: 120, width: 362, height: 472 },
+      container,
+      { offsetX: -2400, offsetY: -2100, scale: 1 },
+      insets,
+    );
+    expect(
+      isBoxFullyInViewport(
+        { x: 80, y: 120, width: 362, height: 472 },
+        offscreenNext,
+        container,
+        insets,
+      ),
+    ).toBe(true);
+    expect(offscreenNext.offsetX).toBeCloseTo(720 - (80 + 181), 1);
   });
 });

@@ -37,6 +37,7 @@ export interface UseAcpFocusNavigationParams {
   viewportRef: React.MutableRefObject<ViewportState>;
   onSwitchCanvas: (canvasId: string) => Promise<void>;
   onCenterOnBox: (box: RenderedBox, container?: undefined, canvasId?: string) => void;
+  onRevealBox?: (box: RenderedBox, container?: undefined, canvasId?: string) => void;
   onFitBoxesToView: (boxes: readonly RenderedBox[], container?: undefined, canvasId?: string) => void;
   onHighlightCard?: (cardId: string) => void;
 }
@@ -52,6 +53,7 @@ export function useAcpFocusNavigation({
   viewportRef,
   onSwitchCanvas,
   onCenterOnBox,
+  onRevealBox,
   onFitBoxesToView,
   onHighlightCard,
 }: UseAcpFocusNavigationParams) {
@@ -123,18 +125,25 @@ export function useAcpFocusNavigation({
         await onSwitchCanvas(targetCanvasId);
       }
       const box = computeAcpCardRenderedBox(target);
-      let shouldCenter = !target.pinned;
-      if (shouldCenter && options?.onlyPanIfOutsideViewport) {
-        const { width, height, topInset, bottomInset } = measureViewportSafeMetrics();
-        shouldCenter = !isBoxFullyInViewport(
-          box,
-          viewportRef.current,
-          { width, height },
-          { topInset, bottomInset },
-        );
-      }
-      if (shouldCenter) {
-        onCenterOnBox(box, undefined, targetCanvasId);
+      if (!target.pinned) {
+        if (options?.onlyPanIfOutsideViewport) {
+          const { width, height, topInset, bottomInset } = measureViewportSafeMetrics();
+          const fullyVisible = isBoxFullyInViewport(
+            box,
+            viewportRef.current,
+            { width, height },
+            { topInset, bottomInset },
+          );
+          if (!fullyVisible) {
+            if (onRevealBox) {
+              onRevealBox(box, undefined, targetCanvasId);
+            } else {
+              onCenterOnBox(box, undefined, targetCanvasId);
+            }
+          }
+        } else {
+          onCenterOnBox(box, undefined, targetCanvasId);
+        }
       }
       if (options?.highlight !== false) {
         onHighlightCard?.(target.sessionId);
@@ -152,6 +161,7 @@ export function useAcpFocusNavigation({
       focusSessionId,
       onCenterOnBox,
       onHighlightCard,
+      onRevealBox,
       onSwitchCanvas,
       setFocusSessionId,
       triggerComposerFocus,
