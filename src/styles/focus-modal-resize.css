@@ -35,7 +35,7 @@
   pointer-events: none;
 }
 
-/* Header Maximize / Restore Toggle Button */
+/* Header Maximize / Restore Toggle Button (standalone class so existing `.ghost-btn` close selectors stay intact) */
 .focus-modal-maximize-btn {
   display: inline-flex;
   align-items: center;
@@ -43,9 +43,36 @@
   min-width: 28px;
   height: 28px;
   padding: 0 7px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ph-text-secondary);
+  cursor: pointer;
   font-size: 15px;
+  font-weight: 500;
   line-height: 1;
+  white-space: nowrap;
   flex-shrink: 0;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease,
+    border-color 140ms ease;
+}
+
+.focus-modal-maximize-btn:hover:not(:disabled) {
+  background: var(--ph-surface-elevated);
+  color: var(--ph-text-primary);
+  border-color: var(--ph-border);
+}
+
+.focus-modal-maximize-btn:focus-visible {
+  outline: 2px solid var(--ph-accent);
+  outline-offset: 1px;
+}
+
+.focus-modal-maximize-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
 }
 
 .focus-modal-maximize-btn.is-active {

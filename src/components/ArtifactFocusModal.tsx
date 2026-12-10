@@ -283,7 +283,7 @@ export const ArtifactFocusModal: React.FC<ArtifactFocusModalProps> = ({
 
             <button
               type="button"
-              className={`ghost-btn focus-modal-maximize-btn ${isMaximized ? 'is-active' : ''}`}
+              className={`focus-modal-maximize-btn ${isMaximized ? 'is-active' : ''}`}
               data-testid="artifact-focus-maximize-btn"
               aria-pressed={isMaximized}
               aria-label={isMaximized ? fm.restoreBtnAria : fm.maximizeBtnAria}

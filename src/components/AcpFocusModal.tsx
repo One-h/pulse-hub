@@ -346,7 +346,7 @@ export const AcpFocusModal: React.FC<AcpFocusModalProps> = ({
               </span>
               <button
                 type="button"
-                className={`ghost-btn focus-modal-maximize-btn ${isMaximized ? 'is-active' : ''}`}
+                className={`focus-modal-maximize-btn ${isMaximized ? 'is-active' : ''}`}
                 data-testid="acp-focus-maximize-btn"
                 aria-pressed={isMaximized}
                 aria-label={isMaximized ? fm.restoreBtnAria : fm.maximizeBtnAria}
