@@ -65,28 +65,24 @@ export function buildAutoDeliverArtifactsGuidance(
   if (locale === 'zh-CN') {
     return [
       `自动交付画布产物：已开启（sourceSessionId: "${sid}"，调用 canvas_deliver 时传入）`,
-      '职责分工：报告、表格、图表、方案、PR 与图谱交付至画布卡片完整呈现；对话保持极简导读（1–3 句核心结论、卡片标题、待决策事项或下一步）：',
-      '- 简报 -> kind: "rich" + canvas_rich_patch（kpi/bar_chart/table/sparkline/timeline/progress/checklist/status_grid/tabs/sketch），增量刷新指标。',
-      '- 2D 白板 -> 在 kind: "rich" 或图谱 blocks 用 type: "sketch"（分组框+椭圆+10色+批注）。避免为塞进一屏把大段文字硬压缩在同一张横图里；过程记录/清单/复盘优先用：① 竖向长卷（width: 560–640，高度延展留白清晰），或 ② canvas_rich_patch(append_block) 分段竖向追加 sketch/callout/kpi（每段 1–2 重点）。',
+      '职责分工：过程与结果交付至画布卡片完整呈现；对话保持极简导读（1–3 句核心结论、卡片标题、待决策事项或下一步）：',
+      '- 默认主力·动态简报与竖向白板 -> kind: "rich" + canvas_rich_patch：线性进展、方案演进、架构分层、多区对比与清单，建 rich（kpi/bar_chart/table/sparkline/timeline/progress/checklist/status_grid/tabs/sketch）配合 type: "sketch"（优先 layout: "stack" 省略 x/y/h 或 width: 560–640 竖向长卷）；避免为塞进一屏硬压缩在同一张横图里，优先长卷延展或 canvas_rich_patch(append_block) 分段竖向追加 sketch/callout/kpi（每段 1–2 重点）。',
       '- PR -> kind: "pr"（分支、CI、变更、checklist）。',
-      '- 图谱 -> kind: "graph" + canvas_graph_patch（verified/rejected/decided、fileRef、evidence；节点嵌 table/kpi/bar_chart/callout/checklist/sketch）。',
+      '- 多分支/证伪 -> kind: "graph" + canvas_graph_patch：仅在多分支排障、假设验证与否决（rejected/refutes）、分叉推演或网状依赖时使用（verified/rejected/decided、fileRef、evidence、内嵌 blocks）。',
       '- 原型/长文 -> kind: "rich"（media_compare slider/gallery）、kind: "html" 或 kind: "markdown"。',
-      '- 监控 -> canvas_deliver 附 liveProposal + acpFeedback。',
-      '- 简单问答 -> 直接用文本回复。',
-      '语言对齐（zh-CN）：标题、标签与备注用简体中文，代码与路径保持原文。',
+      '- 监控 -> canvas_deliver 附 liveProposal + acpFeedback；简单问答 -> 直接文本回复。',
+      '规范：用人话标题，禁用内部 id（如 pivot-115）作标题；语言对齐（zh-CN）：标题与备注用简体中文，代码路径保留原文。',
     ].join('\n');
   }
   return [
     `Auto-Deliver Canvas Artifacts: ENABLED (sourceSessionId: "${sid}"; pass to canvas_deliver)`,
-    'Canvas holds full reports/tables/charts/PRs/graphs; keep chat to a 1-3 sentence brief (outcome, card title, decisions/next steps):',
-    '- Brief -> kind: "rich" + canvas_rich_patch (kpi/bar_chart/table/sparkline/timeline/progress/checklist/status_grid/tabs/sketch).',
-    '- 2D board -> type: "sketch" (frames/ellipse/10 colors/notes). Avoid cramming text into one wide frame; for logs/checklists/reviews use vertical scroll (width: 560-640, tall height, clear font) or canvas_rich_patch(append_block) for sketch/callout/kpi (1-2 points each).',
+    'Canvas holds full reports; keep chat to a 1-3 sentence brief (outcome, card title, decisions/next steps):',
+    '- Primary -> kind: "rich" + canvas_rich_patch: linear progress/comparisons/checklists via rich (kpi/bar_chart/table/sparkline/timeline/progress/checklist/status_grid/tabs/sketch) + type: "sketch" (prefer layout: "stack", omit x/y/h, or scroll width: 560-640). Avoid cramming text into one frame; extend tall or use append_block.',
     '- PR -> kind: "pr" (branch, CI, diff stats, checklist).',
-    '- Graph -> kind: "graph" + canvas_graph_patch (verified/rejected/decided, fileRef, evidence; blocks: table/kpi/bar_chart/callout/checklist/sketch).',
-    '- QA/doc -> kind: "rich" (media_compare slider/gallery), kind: "html", kind: "markdown".',
-    '- Monitor -> canvas_deliver (liveProposal+acpFeedback).',
-    '- Q&A -> reply directly in text.',
-    'Language (en-US): labels/notes in en-US; code/paths verbatim.',
+    '- Multi-branch -> kind: "graph" + canvas_graph_patch: only for multi-branch triage, rejected/refutes, or forked/mesh deps (verified/rejected/decided, fileRef, evidence, blocks).',
+    '- Visual/doc -> kind: "rich" (media_compare slider/gallery), kind: "html", kind: "markdown".',
+    '- Monitor -> canvas_deliver (liveProposal+acpFeedback); Q&A -> reply in text.',
+    'Language (en-US): human titles (no raw IDs like pivot-115); labels in en-US, code/paths verbatim.',
   ].join('\n');
 }
 

@@ -1,4 +1,4 @@
-import type { SchemaBlock } from '../components/schemaBlocks';
+import { normalizeSketchBlock, type SchemaBlock } from '../components/schemaBlocks';
 import type {
   GraphArtifactSnapshot,
   GraphBranchMeta,
@@ -1373,19 +1373,13 @@ function estimateSingleBlockSize(
       return { w: clampW(compact ? 296 : 344), h: (hasLabel ? 18 : 0) + (compact ? 104 : 122) };
     }
     case 'sketch': {
-      const rawW =
-        typeof rawBlock.width === 'number' && Number.isFinite(rawBlock.width)
-          ? Math.min(2000, Math.max(120, rawBlock.width))
-          : 560;
-      const rawH =
-        typeof rawBlock.height === 'number' && Number.isFinite(rawBlock.height)
-          ? Math.min(6000, Math.max(80, rawBlock.height))
-          : 340;
+      const normalized = normalizeSketchBlock(rawBlock);
       const w = clampW(compact ? 320 : 372);
-      const aspectH = Math.round(((w - 16) * rawH) / rawW);
+      const aspectH = Math.round(((w - 16) * normalized.height) / Math.max(120, normalized.width));
+      const maxSketchH = normalized.layout === 'stack' ? (compact ? 250 : 320) : (compact ? 196 : 236);
       return {
         w,
-        h: 26 + Math.max(96, Math.min(compact ? 196 : 236, aspectH)),
+        h: 26 + Math.max(96, Math.min(maxSketchH, aspectH)),
       };
     }
     case 'row': {
