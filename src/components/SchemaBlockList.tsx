@@ -30,10 +30,12 @@ import {
   type MarkdownBlock,
   type MediaCompareBlock,
   type ProgressBlock,
+  type RichReplayMotionSignal,
   type RowBlock,
   type SchemaBlock,
   type SchemaTone,
   type SketchBlock,
+  type SketchStyle,
   type SparklineBlock,
   type StatusGridBlock,
   type StatusGridItem,
@@ -73,6 +75,12 @@ export interface SchemaBlockListProps {
   onToggleChecklist?: (path: BlockPath, itemIndex: number) => void;
   /** Prevent interactive block controls (tabs, sliders, links, checkboxes) from bubbling to parent cards/nodes. */
   isolateInteractions?: boolean;
+  /** Optional replay motion signal for forward step-by-step draw-in & block entrance transitions. */
+  replayMotion?: RichReplayMotionSignal | null;
+  /** Optional handler invoked when clicking the Video export button in a Sketch block toolbar. */
+  onExportSketchVideo?: (block: SketchBlock, style: SketchStyle) => void;
+  /** Whether a rich/sketch video export is currently in progress. */
+  isExportingVideo?: boolean;
   className?: string;
 }
 
@@ -762,6 +770,10 @@ interface InternalBlockListProps {
   requestedTab: RequestedTabSwitch | null;
   onSelectTab: (tabId: string) => void;
   isolateInteractions: boolean;
+  replayMotion?: RichReplayMotionSignal | null;
+  enteringBlockIds: ReadonlySet<string>;
+  onExportSketchVideo?: (block: SketchBlock, style: SketchStyle) => void;
+  isExportingVideo?: boolean;
 }
 
 const TabsBlockView: React.FC<{
@@ -778,6 +790,10 @@ const TabsBlockView: React.FC<{
   requestedTab: RequestedTabSwitch | null;
   onSelectTab: (tabId: string) => void;
   isolateInteractions: boolean;
+  replayMotion?: RichReplayMotionSignal | null;
+  enteringBlockIds: ReadonlySet<string>;
+  onExportSketchVideo?: (block: SketchBlock, style: SketchStyle) => void;
+  isExportingVideo?: boolean;
 }> = ({
   block,
   blockPath,
@@ -792,6 +808,10 @@ const TabsBlockView: React.FC<{
   requestedTab,
   onSelectTab,
   isolateInteractions,
+  replayMotion,
+  enteringBlockIds,
+  onExportSketchVideo,
+  isExportingVideo,
 }) => {
   const tabsRootRef = useRef<HTMLDivElement | null>(null);
   const validTabs = useMemo(
@@ -874,6 +894,10 @@ const TabsBlockView: React.FC<{
           requestedTab={requestedTab}
           onSelectTab={onSelectTab}
           isolateInteractions={isolateInteractions}
+          replayMotion={replayMotion}
+          enteringBlockIds={enteringBlockIds}
+          onExportSketchVideo={onExportSketchVideo}
+          isExportingVideo={isExportingVideo}
         />
       </div>
     </div>
@@ -894,6 +918,10 @@ const SchemaBlockItem: React.FC<{
   requestedTab: RequestedTabSwitch | null;
   onSelectTab: (tabId: string) => void;
   isolateInteractions: boolean;
+  replayMotion?: RichReplayMotionSignal | null;
+  enteringBlockIds: ReadonlySet<string>;
+  onExportSketchVideo?: (block: SketchBlock, style: SketchStyle) => void;
+  isExportingVideo?: boolean;
 }> = ({
   block,
   blockPath,
@@ -908,6 +936,10 @@ const SchemaBlockItem: React.FC<{
   requestedTab,
   onSelectTab,
   isolateInteractions,
+  replayMotion,
+  enteringBlockIds,
+  onExportSketchVideo,
+  isExportingVideo,
 }) => {
   if (!isObjectRecord(block) || typeof block.type !== 'string') {
     return null;
@@ -916,6 +948,12 @@ const SchemaBlockItem: React.FC<{
     return <div className="schema-empty">Max block nesting depth reached</div>;
   }
 
+  const blockId = typeof block.id === 'string' && block.id.trim() ? block.id.trim() : null;
+  const isBlockEntering = Boolean(
+    blockId && block.type !== 'sketch' && enteringBlockIds.has(blockId),
+  );
+
+  const renderInner = (): React.ReactNode => {
   switch (block.type) {
     case 'kpi':
       return typeof block.label === 'string' ? <KpiBlockView block={block} /> : null;
@@ -974,6 +1012,9 @@ const SchemaBlockItem: React.FC<{
           block={block as SketchBlock}
           compact={compact}
           isolateInteractions={isolateInteractions}
+          replayMotion={replayMotion}
+          onExportVideo={onExportSketchVideo}
+          isExportingVideo={isExportingVideo}
         />
       );
     case 'checklist':
@@ -1026,6 +1067,10 @@ const SchemaBlockItem: React.FC<{
                 requestedTab={requestedTab}
                 onSelectTab={onSelectTab}
                 isolateInteractions={isolateInteractions}
+                replayMotion={replayMotion}
+                enteringBlockIds={enteringBlockIds}
+                onExportSketchVideo={onExportSketchVideo}
+                isExportingVideo={isExportingVideo}
               />
             </div>
           ))}
@@ -1073,6 +1118,10 @@ const SchemaBlockItem: React.FC<{
                 requestedTab={requestedTab}
                 onSelectTab={onSelectTab}
                 isolateInteractions={isolateInteractions}
+                replayMotion={replayMotion}
+                enteringBlockIds={enteringBlockIds}
+                onExportSketchVideo={onExportSketchVideo}
+                isExportingVideo={isExportingVideo}
               />
             </div>
           ))}
@@ -1095,11 +1144,28 @@ const SchemaBlockItem: React.FC<{
           requestedTab={requestedTab}
           onSelectTab={onSelectTab}
           isolateInteractions={isolateInteractions}
+          replayMotion={replayMotion}
+          enteringBlockIds={enteringBlockIds}
+          onExportSketchVideo={onExportSketchVideo}
+          isExportingVideo={isExportingVideo}
         />
       );
     default:
       return null;
   }
+  };
+
+  const inner = renderInner();
+  if (!inner) return null;
+  if (!isBlockEntering) return <>{inner}</>;
+  return (
+    <div
+      className="schema-block-replay-wrap is-rich-block-entering"
+      data-rich-block-entering="true"
+    >
+      {inner}
+    </div>
+  );
 };
 
 const InternalSchemaBlockList: React.FC<InternalBlockListProps> = ({
@@ -1116,6 +1182,10 @@ const InternalSchemaBlockList: React.FC<InternalBlockListProps> = ({
   requestedTab,
   onSelectTab,
   isolateInteractions,
+  replayMotion,
+  enteringBlockIds,
+  onExportSketchVideo,
+  isExportingVideo,
 }) => (
   <div className={`schema-block-stack ${compact ? 'schema-block-stack--compact' : ''}`}>
     {blocks.map((block, idx) => (
@@ -1134,6 +1204,10 @@ const InternalSchemaBlockList: React.FC<InternalBlockListProps> = ({
         requestedTab={requestedTab}
         onSelectTab={onSelectTab}
         isolateInteractions={isolateInteractions}
+        replayMotion={replayMotion}
+        enteringBlockIds={enteringBlockIds}
+        onExportSketchVideo={onExportSketchVideo}
+        isExportingVideo={isExportingVideo}
       />
     ))}
   </div>
@@ -1152,6 +1226,9 @@ export const SchemaBlockList: React.FC<SchemaBlockListProps> = React.memo(functi
   compactOverflowLabels,
   onToggleChecklist,
   isolateInteractions = false,
+  replayMotion = null,
+  onExportSketchVideo,
+  isExportingVideo = false,
   className,
 }) {
   const [localBlocks, setLocalBlocks] = useState<SchemaBlock[]>(blocks);
@@ -1178,6 +1255,33 @@ export const SchemaBlockList: React.FC<SchemaBlockListProps> = React.memo(functi
 
   const availableTabs = useMemo(() => collectAvailableTabs(effectiveBlocks), [effectiveBlocks]);
   const [requestedTab, setRequestedTab] = useState<RequestedTabSwitch | null>(null);
+  const prevReplayEpochRef = useRef<number>(replayMotion?.epoch ?? 0);
+  const [enteringBlockIds, setEnteringBlockIds] = useState<ReadonlySet<string>>(() => new Set());
+
+  useEffect(() => {
+    if (!replayMotion) {
+      if (enteringBlockIds.size > 0) setEnteringBlockIds(new Set());
+      return;
+    }
+    if (replayMotion.epoch !== prevReplayEpochRef.current) {
+      prevReplayEpochRef.current = replayMotion.epoch;
+      if (replayMotion.animateForward && replayMotion.addedBlockIds.size > 0) {
+        setEnteringBlockIds(new Set(replayMotion.addedBlockIds));
+      } else {
+        setEnteringBlockIds(new Set());
+      }
+    } else if (!replayMotion.animateForward && enteringBlockIds.size > 0) {
+      setEnteringBlockIds(new Set());
+    }
+  }, [replayMotion, enteringBlockIds.size]);
+
+  useEffect(() => {
+    if (enteringBlockIds.size === 0) return undefined;
+    const timer = window.setTimeout(() => {
+      setEnteringBlockIds(new Set());
+    }, 340);
+    return () => window.clearTimeout(timer);
+  }, [enteringBlockIds]);
 
   const handleSelectTab = useCallback((tabId: string) => {
     setRequestedTab((prev) => ({ tabId, nonce: (prev?.nonce ?? 0) + 1 }));
@@ -1238,6 +1342,10 @@ export const SchemaBlockList: React.FC<SchemaBlockListProps> = React.memo(functi
         requestedTab={requestedTab}
         onSelectTab={handleSelectTab}
         isolateInteractions={isolateInteractions}
+        replayMotion={replayMotion}
+        enteringBlockIds={enteringBlockIds}
+        onExportSketchVideo={onExportSketchVideo}
+        isExportingVideo={isExportingVideo}
       />
     </div>
   );

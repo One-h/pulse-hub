@@ -1,6 +1,12 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { resolveGraphVideoPalette, triggerBrowserBlobDownload } from '../../canvas-runtime/graphVideoExport';
+import {
+  exportRichReplayVideo,
+  planRichVideoKeyframes,
+  synthesizeSketchVideoSnapshots,
+} from '../../canvas-runtime/richVideoExport';
 import { useI18n } from '../../i18n';
-import type { SketchBlock, SketchStyle } from '../schemaBlocks';
+import type { RichReplayMotionSignal, SketchBlock, SketchStyle } from '../schemaBlocks';
 import {
   buildSketchRenderScene,
   computeSketchDisplayLayout,
@@ -16,6 +22,9 @@ export interface SketchBlockViewProps {
   block: SketchBlock;
   compact?: boolean;
   isolateInteractions?: boolean;
+  replayMotion?: RichReplayMotionSignal | null;
+  onExportVideo?: (block: SketchBlock, style: SketchStyle) => void;
+  isExportingVideo?: boolean;
 }
 
 function triggerBlobDownload(blob: Blob, filename: string): void {
@@ -129,8 +138,11 @@ export const SketchBlockView: React.FC<SketchBlockViewProps> = ({
   block,
   compact = false,
   isolateInteractions = false,
+  replayMotion = null,
+  onExportVideo,
+  isExportingVideo = false,
 }) => {
-  const { t } = useI18n();
+  const { resolvedLocale, t } = useI18n();
   const rawId = useId();
   const dotPatternId = useMemo(
     () => `ph-sketch-dots-${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}`,
@@ -229,6 +241,10 @@ export const SketchBlockView: React.FC<SketchBlockViewProps> = ({
   );
 
   const knownIdsRef = useRef<Set<string>>(new Set());
+  const prevReplayEpochRef = useRef<number>(replayMotion?.epoch ?? 0);
+  const prevReplayAnimateRef = useRef<boolean>(replayMotion?.animateForward ?? false);
+  const prevReplayStepSeqRef = useRef<number | undefined>(replayMotion?.stepSeq);
+  const prevShapesSignatureRef = useRef<string>(scene.shapes.map((s) => s.shape.id).join('\0'));
   const [enteringIds, setEnteringIds] = useState<Set<string>>(() => {
     const prefersReduced =
       typeof window !== 'undefined' &&
@@ -239,6 +255,19 @@ export const SketchBlockView: React.FC<SketchBlockViewProps> = ({
         knownIdsRef.current.add(s.shape.id);
       }
       return new Set();
+    }
+    if (replayMotion && replayMotion.epoch > 0) {
+      for (const s of scene.shapes) {
+        knownIdsRef.current.add(s.shape.id);
+      }
+      if (!replayMotion.animateForward) {
+        return new Set();
+      }
+      return new Set(
+        scene.shapes
+          .filter((s) => replayMotion.addedShapeIds.has(s.shape.id))
+          .map((s) => s.shape.id),
+      );
     }
     const initial = new Set<string>();
     for (const s of scene.shapes) {
@@ -253,6 +282,45 @@ export const SketchBlockView: React.FC<SketchBlockViewProps> = ({
       typeof window !== 'undefined' &&
       typeof window.matchMedia === 'function' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const shapesSignature = scene.shapes.map((s) => s.shape.id).join('\0');
+    const shapesChanged = shapesSignature !== prevShapesSignatureRef.current;
+    prevShapesSignatureRef.current = shapesSignature;
+
+    if (replayMotion) {
+      const epochChanged = replayMotion.epoch !== prevReplayEpochRef.current;
+      const animateFlippedOff =
+        prevReplayAnimateRef.current && !replayMotion.animateForward;
+      const stepSeqChanged =
+        replayMotion.stepSeq !== undefined &&
+        prevReplayStepSeqRef.current !== undefined &&
+        replayMotion.stepSeq !== prevReplayStepSeqRef.current;
+      prevReplayEpochRef.current = replayMotion.epoch;
+      prevReplayAnimateRef.current = replayMotion.animateForward;
+      prevReplayStepSeqRef.current = replayMotion.stepSeq;
+
+      knownIdsRef.current = new Set(scene.shapes.map((s) => s.shape.id));
+
+      if (epochChanged) {
+        if (replayMotion.animateForward && !prefersReduced) {
+          setEnteringIds(
+            new Set(
+              scene.shapes
+                .filter((s) => replayMotion.addedShapeIds.has(s.shape.id))
+                .map((s) => s.shape.id),
+            ),
+          );
+        } else {
+          setEnteringIds(new Set());
+        }
+        return;
+      }
+
+      if (!replayMotion.animateForward && (animateFlippedOff || shapesChanged || stepSeqChanged)) {
+        setEnteringIds(new Set());
+      }
+      return;
+    }
+
     const newlyAdded: string[] = [];
     for (const s of scene.shapes) {
       if (!knownIdsRef.current.has(s.shape.id)) {
@@ -267,7 +335,7 @@ export const SketchBlockView: React.FC<SketchBlockViewProps> = ({
         return next;
       });
     }
-  }, [scene.shapes]);
+  }, [scene.shapes, replayMotion]);
 
   useEffect(() => {
     if (enteringIds.size === 0) return undefined;
@@ -278,7 +346,8 @@ export const SketchBlockView: React.FC<SketchBlockViewProps> = ({
     return () => window.clearTimeout(timer);
   }, [enteringIds.size, scene.shapes.length]);
 
-  const [exportSavedKind, setExportSavedKind] = useState<'svg' | 'png' | null>(null);
+  const [exportSavedKind, setExportSavedKind] = useState<'svg' | 'png' | 'video' | null>(null);
+  const [localExportingVideo, setLocalExportingVideo] = useState(false);
   const exportFeedbackTimerRef = useRef<number | null>(null);
 
   useEffect(
@@ -290,7 +359,7 @@ export const SketchBlockView: React.FC<SketchBlockViewProps> = ({
     [],
   );
 
-  const flashExportSaved = useCallback((kind: 'svg' | 'png') => {
+  const flashExportSaved = useCallback((kind: 'svg' | 'png' | 'video') => {
     setExportSavedKind(kind);
     if (exportFeedbackTimerRef.current !== null) {
       window.clearTimeout(exportFeedbackTimerRef.current);
@@ -349,6 +418,56 @@ export const SketchBlockView: React.FC<SketchBlockViewProps> = ({
       img.src = blobUrl;
     },
     [block.id, flashExportSaved, isolateInteractions, scene],
+  );
+
+  const handleExportVideo = useCallback(
+    (e: React.MouseEvent<HTMLButtonElement>) => {
+      if (isolateInteractions) e.stopPropagation();
+      if (onExportVideo) {
+        onExportVideo({ ...block, style: styleMode }, styleMode);
+        return;
+      }
+      if (localExportingVideo) return;
+      setLocalExportingVideo(true);
+      const snapshots = synthesizeSketchVideoSnapshots(block, {
+        artifactId: block.id ?? 'sketch-board',
+        title: scene.title ?? block.id ?? 'Sketch',
+        styleOverride: styleMode,
+      });
+      const plan = planRichVideoKeyframes(snapshots, {
+        artifactId: block.id ?? 'sketch-board',
+        title: scene.title ?? block.id ?? 'Sketch',
+        locale: resolvedLocale,
+        sketchStyleOverride: styleMode,
+      });
+      const palette = resolveGraphVideoPalette(document.documentElement);
+      void exportRichReplayVideo({
+        plan,
+        palette,
+        locale: resolvedLocale,
+        sketchStyleOverride: styleMode,
+      })
+        .then((res) => {
+          triggerBrowserBlobDownload(res.blob, res.filename);
+          flashExportSaved('video');
+        })
+        .catch(() => {
+          // Ignore standalone export failure silently
+        })
+        .finally(() => {
+          setLocalExportingVideo(false);
+        });
+    },
+    [
+      block,
+      flashExportSaved,
+      isolateInteractions,
+      localExportingVideo,
+      onExportVideo,
+      resolvedLocale,
+      scene.title,
+      styleMode,
+    ],
   );
 
   const stopProp = isolateInteractions
@@ -482,6 +601,16 @@ export const SketchBlockView: React.FC<SketchBlockViewProps> = ({
                 onClick={handleExportPng}
               >
                 {exportSavedKind === 'png' ? t.cards.sketchExportDone : t.cards.sketchExportPng}
+              </button>
+              <button
+                type="button"
+                className="schema-sketch-tool-btn schema-sketch-export-btn"
+                data-testid="sketch-export-video-btn"
+                title={t.cards.sketchExportVideoTitle}
+                disabled={isExportingVideo || localExportingVideo}
+                onClick={handleExportVideo}
+              >
+                {exportSavedKind === 'video' ? t.cards.sketchExportDone : t.cards.sketchExportVideo}
               </button>
             </>
           )}

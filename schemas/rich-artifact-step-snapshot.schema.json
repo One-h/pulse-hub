@@ -1,0 +1,50 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "RichArtifactStepSnapshot",
+  "type": "object",
+  "required": [
+    "artifactId",
+    "seq",
+    "state",
+    "ts",
+    "widgetId"
+  ],
+  "properties": {
+    "addedBlockIds": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "addedShapeIds": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "artifactId": {
+      "type": "string"
+    },
+    "note": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "seq": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "state": true,
+    "ts": {
+      "type": "integer",
+      "format": "int64"
+    },
+    "widgetId": {
+      "type": "string"
+    }
+  }
+}

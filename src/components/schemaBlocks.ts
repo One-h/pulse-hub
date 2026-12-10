@@ -367,6 +367,14 @@ export type SchemaBlock =
 
 export type BlockPath = Array<number | string>;
 
+export interface RichReplayMotionSignal {
+  epoch: number;
+  animateForward: boolean;
+  stepSeq?: number;
+  addedBlockIds: ReadonlySet<string>;
+  addedShapeIds: ReadonlySet<string>;
+}
+
 export function normalizeTone(raw: unknown, fallback: SchemaTone = 'success'): SchemaTone {
   const s = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
   if (

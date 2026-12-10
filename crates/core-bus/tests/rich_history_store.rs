@@ -1,0 +1,266 @@
+mod common;
+
+use common::{in_memory_bus, in_memory_store, sample_widget};
+use serde_json::json;
+use widget_pkg::{
+    ArtifactLiveStatus, CanvasLayoutItem, WidgetArtifactKind, WidgetArtifactMeta,
+    MAX_RICH_HISTORY_STEPS,
+};
+
+#[test]
+fn rich_history_appends_diffs_restores_up_to_seq_and_prunes_beyond_120_steps() {
+    let store = in_memory_store();
+    let artifact_id = "rich-store-329";
+    let widget_id = format!("com.pulsehub.artifact.{artifact_id}");
+
+    // Step 1: initial rich state with 1 KPI + 1 sketch (2 shapes)
+    let state_1 = json!({
+        "title": "Architecture",
+        "blocks": [
+            { "id": "kpi-1", "type": "kpi", "label": "Steps", "value": "1" },
+            {
+                "id": "sketch-1",
+                "type": "sketch",
+                "style": "clean",
+                "shapes": [
+                    { "id": "s-box1", "kind": "rect", "x": 20, "y": 20, "w": 120, "h": 60, "text": "Client" },
+                    { "id": "s-box2", "kind": "rect", "x": 200, "y": 20, "w": 120, "h": 60, "text": "API" }
+                ]
+            }
+        ]
+    });
+    let m1 = store
+        .append_rich_step(artifact_id, Some("Initial client & API"), &state_1, 1_000)
+        .expect("append step 1");
+    assert_eq!(m1.seq, 1);
+    assert_eq!(m1.note.as_deref(), Some("Initial client & API"));
+    assert_eq!(m1.added_block_ids, vec!["kpi-1", "sketch-1"]);
+    assert_eq!(m1.added_shape_ids, vec!["s-box1", "s-box2"]);
+
+    // Step 2: add 2 new shapes to sketch-1 while kpi-1 & existing shapes stay unchanged
+    let state_2 = json!({
+        "title": "Architecture",
+        "blocks": [
+            { "id": "kpi-1", "type": "kpi", "label": "Steps", "value": "1" },
+            {
+                "id": "sketch-1",
+                "type": "sketch",
+                "style": "clean",
+                "shapes": [
+                    { "id": "s-box1", "kind": "rect", "x": 20, "y": 20, "w": 120, "h": 60, "text": "Client" },
+                    { "id": "s-box2", "kind": "rect", "x": 200, "y": 20, "w": 120, "h": 60, "text": "API" },
+                    { "id": "s-arrow1", "kind": "arrow", "from": "s-box1", "to": "s-box2" },
+                    { "id": "s-db", "kind": "ellipse", "x": 200, "y": 140, "w": 120, "h": 60, "text": "SQLite" }
+                ]
+            }
+        ]
+    });
+    let m2 = store
+        .append_rich_step(
+            artifact_id,
+            Some("Add arrow and SQLite node"),
+            &state_2,
+            2_000,
+        )
+        .expect("append step 2");
+    assert_eq!(m2.seq, 2);
+    assert_eq!(m2.added_block_ids, vec!["sketch-1"]);
+    assert_eq!(m2.added_shape_ids, vec!["s-arrow1", "s-db"]);
+
+    // Step 3: append a callout block inside a nested row
+    let state_3 = json!({
+        "title": "Architecture",
+        "blocks": [
+            { "id": "kpi-1", "type": "kpi", "label": "Steps", "value": "1" },
+            {
+                "id": "sketch-1",
+                "type": "sketch",
+                "style": "clean",
+                "shapes": [
+                    { "id": "s-box1", "kind": "rect", "x": 20, "y": 20, "w": 120, "h": 60, "text": "Client" },
+                    { "id": "s-box2", "kind": "rect", "x": 200, "y": 20, "w": 120, "h": 60, "text": "API" },
+                    { "id": "s-arrow1", "kind": "arrow", "from": "s-box1", "to": "s-box2" },
+                    { "id": "s-db", "kind": "ellipse", "x": 200, "y": 140, "w": 120, "h": 60, "text": "SQLite" }
+                ]
+            },
+            {
+                "id": "row-extra",
+                "type": "row",
+                "children": [
+                    { "id": "callout-1", "type": "callout", "tone": "success", "title": "Verified" }
+                ]
+            }
+        ]
+    });
+    let m3 = store
+        .append_rich_step(artifact_id, None, &state_3, 3_000)
+        .expect("append step 3");
+    assert_eq!(m3.seq, 3);
+    assert_eq!(m3.note, None);
+    assert_eq!(m3.added_block_ids, vec!["row-extra", "callout-1"]);
+    assert!(m3.added_shape_ids.is_empty());
+
+    // Metadata query
+    let meta = store
+        .get_rich_history_meta(artifact_id, &widget_id)
+        .expect("history meta");
+    assert_eq!(meta.total_steps, 3);
+    assert_eq!(meta.min_seq, 1);
+    assert_eq!(meta.latest_seq, 3);
+    assert_eq!(meta.steps.len(), 3);
+
+    // Exact upToSeq snapshot restoration
+    let snap1 = store
+        .read_rich_step_snapshot(artifact_id, &widget_id, Some(1))
+        .expect("read step 1");
+    assert_eq!(snap1.seq, 1);
+    assert_eq!(snap1.state, state_1);
+
+    let snap2 = store
+        .read_rich_step_snapshot(artifact_id, &widget_id, Some(2))
+        .expect("read step 2");
+    assert_eq!(snap2.seq, 2);
+    assert_eq!(snap2.state, state_2);
+
+    let snap_latest = store
+        .read_rich_step_snapshot(artifact_id, &widget_id, None)
+        .expect("read latest");
+    assert_eq!(snap_latest.seq, 3);
+    assert_eq!(snap_latest.state, state_3);
+
+    // Append 130 more steps (total 133); verify safe pruning to MAX_RICH_HISTORY_STEPS (120)
+    for idx in 4..=133u64 {
+        let s = json!({
+            "title": "Architecture",
+            "blocks": [
+                { "id": "kpi-1", "type": "kpi", "label": "Steps", "value": format!("{idx}") }
+            ]
+        });
+        let step = store
+            .append_rich_step(
+                artifact_id,
+                Some(&format!("Step {idx}")),
+                &s,
+                idx as i64 * 1000,
+            )
+            .expect("append bulk step");
+        assert_eq!(step.seq, idx);
+    }
+
+    let pruned_meta = store
+        .get_rich_history_meta(artifact_id, &widget_id)
+        .expect("pruned meta");
+    assert_eq!(pruned_meta.total_steps, MAX_RICH_HISTORY_STEPS);
+    assert_eq!(pruned_meta.min_seq, 14);
+    assert_eq!(pruned_meta.latest_seq, 133);
+
+    // Pruned steps < 14 are no longer readable
+    assert!(store
+        .read_rich_step_snapshot(artifact_id, &widget_id, Some(13))
+        .is_err());
+    // Step 14 and 133 are still accurately readable
+    let snap14 = store
+        .read_rich_step_snapshot(artifact_id, &widget_id, Some(14))
+        .expect("read step 14");
+    assert_eq!(snap14.seq, 14);
+    assert_eq!(snap14.note.as_deref(), Some("Step 14"));
+}
+
+#[test]
+fn rich_history_is_preserved_on_archive_and_removed_on_widget_or_canvas_delete() {
+    let (store, bus) = in_memory_bus();
+    store.create_canvas("ops", "Ops").expect("create ops");
+
+    let artifact_id = "rich-lifecycle-329";
+    let widget_id = format!("com.pulsehub.artifact.{artifact_id}");
+    let mut pkg = sample_widget(&widget_id, "Rich Lifecycle");
+    pkg.manifest.artifact = Some(WidgetArtifactMeta {
+        artifact_id: artifact_id.into(),
+        kind: WidgetArtifactKind::Rich,
+        version: 1,
+        source_session_id: None,
+        source_url: None,
+        source_path: None,
+        live_status: ArtifactLiveStatus::Static,
+        live_proposal: None,
+        archived_at: None,
+        archived_from_canvas_id: None,
+    });
+    store.upsert_widget(&pkg, 1_000).expect("upsert widget");
+    store
+        .upsert_layout(&CanvasLayoutItem {
+            canvas_id: "ops".into(),
+            widget_id: widget_id.clone(),
+            x: 20.0,
+            y: 20.0,
+            w: 420,
+            h: 320,
+            visible: true,
+            z_index: 1,
+            pinned: false,
+        })
+        .expect("upsert layout");
+
+    let s1 = json!({ "blocks": [{ "id": "k1", "type": "kpi", "label": "A", "value": "1" }] });
+    store
+        .append_rich_step(artifact_id, Some("Step 1"), &s1, 1_000)
+        .expect("step 1");
+    let s2 = json!({ "blocks": [{ "id": "k1", "type": "kpi", "label": "A", "value": "2" }] });
+    store
+        .append_rich_step(artifact_id, Some("Step 2"), &s2, 2_000)
+        .expect("step 2");
+
+    // Archive preserves rich step history
+    bus.archive_artifact_widget(&widget_id)
+        .expect("archive widget");
+    let after_archive = store
+        .get_rich_history_meta(artifact_id, &widget_id)
+        .expect("meta after archive");
+    assert_eq!(after_archive.total_steps, 2);
+
+    // Deleting widget removes rich step history
+    assert!(store.delete_widget(&widget_id).expect("delete widget"));
+    let after_delete = store
+        .get_rich_history_meta(artifact_id, &widget_id)
+        .expect("meta after delete");
+    assert_eq!(after_delete.total_steps, 0);
+
+    // Also verify delete_canvas cascades exclusive artifact_rich_steps
+    let artifact_id_2 = "rich-canvas-cascade-329";
+    let widget_id_2 = format!("com.pulsehub.artifact.{artifact_id_2}");
+    let mut pkg2 = sample_widget(&widget_id_2, "Canvas Cascade");
+    pkg2.manifest.artifact = Some(WidgetArtifactMeta {
+        artifact_id: artifact_id_2.into(),
+        kind: WidgetArtifactKind::Rich,
+        version: 1,
+        source_session_id: None,
+        source_url: None,
+        source_path: None,
+        live_status: ArtifactLiveStatus::Static,
+        live_proposal: None,
+        archived_at: None,
+        archived_from_canvas_id: None,
+    });
+    store.upsert_widget(&pkg2, 1_000).expect("upsert widget 2");
+    store
+        .upsert_layout(&CanvasLayoutItem {
+            canvas_id: "ops".into(),
+            widget_id: widget_id_2.clone(),
+            x: 20.0,
+            y: 20.0,
+            w: 420,
+            h: 320,
+            visible: true,
+            z_index: 1,
+            pinned: false,
+        })
+        .expect("upsert layout 2");
+    store
+        .append_rich_step(artifact_id_2, Some("Step 1"), &s1, 1_000)
+        .expect("step 1");
+    store.delete_canvas("ops").expect("delete canvas");
+    let after_canvas_delete = store
+        .get_rich_history_meta(artifact_id_2, &widget_id_2)
+        .expect("meta after canvas delete");
+    assert_eq!(after_canvas_delete.total_steps, 0);
+}

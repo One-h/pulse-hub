@@ -181,6 +181,8 @@ fn main() {
             commands::acp_get_observer_status,
             commands::artifact_graph_read,
             commands::artifact_graph_fork,
+            commands::artifact_rich_history_meta,
+            commands::artifact_rich_step_read,
             commands::start_widget_ai_action,
             commands::cancel_widget_ai_action,
             commands::adopt_widget_ai_action,

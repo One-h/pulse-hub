@@ -731,6 +731,7 @@ impl McpServer {
                     "badge": { "type": "string" },
                     "badgeTone": { "type": "string" },
                     "footer": { "type": "string" },
+                    "note": { "type": "string" },
                     "ops": {
                         "type": "array",
                         "description": "Atomic block ops: update_block(blockId,patch), replace_block(blockId,block), append_block(block,tabId?), append_items(blockId,items), upsert_tab(blockId,tab)",
@@ -810,6 +811,7 @@ impl McpServer {
         let badge = read_optional_meta_string(&args, "badge", 64)?;
         let badge_tone = read_optional_meta_string(&args, "badgeTone", 32)?;
         let footer = read_optional_meta_string(&args, "footer", 1024)?;
+        let note = read_optional_meta_string(&args, "note", widget_pkg::MAX_RICH_NOTE_LEN)?;
 
         let raw_ops: Vec<Value> = match args.get("ops") {
             None | Some(Value::Null) => Vec::new(),
@@ -894,6 +896,12 @@ impl McpServer {
 
         store.upsert_widget(&pkg, now_ms)?;
         store.save_widget_state(&widget_id, &next_state_val, now_ms)?;
+        let step_meta = store.append_rich_step(
+            &canonical_artifact_id,
+            note.as_deref(),
+            &next_state_val,
+            now_ms,
+        )?;
 
         let applied_ops = raw_ops.len();
         self.bus.publish(
@@ -903,6 +911,7 @@ impl McpServer {
                 "artifactId": canonical_artifact_id,
                 "kind": WidgetArtifactKind::Rich.as_str(),
                 "version": next_version,
+                "stepSeq": step_meta.seq,
                 "updatedAt": now_ms,
                 "updated": true,
                 "patched": true,
@@ -917,6 +926,7 @@ impl McpServer {
             widget_id = %widget_id,
             artifact_id = %canonical_artifact_id,
             version = next_version,
+            step_seq = step_meta.seq,
             applied_ops,
             block_count,
             "patched rich brief artifact via MCP"
@@ -931,6 +941,7 @@ impl McpServer {
             "artifactId": canonical_artifact_id,
             "title": pkg.manifest.name,
             "version": next_version,
+            "stepSeq": step_meta.seq,
             "updatedAt": now_ms,
             "appliedOps": applied_ops,
             "blockCount": block_count,

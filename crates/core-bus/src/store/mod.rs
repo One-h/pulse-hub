@@ -1,6 +1,7 @@
 mod acp_sessions;
 mod analytics;
 mod artifact_graph;
+mod artifact_rich;
 mod canvases;
 mod notifications;
 mod secrets;
@@ -278,6 +279,18 @@ impl StateStore {
             );
             CREATE INDEX IF NOT EXISTS idx_artifact_graph_ops_lookup
                 ON artifact_graph_ops(artifact_id, branch_id, seq ASC);
+            CREATE TABLE IF NOT EXISTS artifact_rich_steps (
+                artifact_id TEXT NOT NULL,
+                seq INTEGER NOT NULL,
+                ts INTEGER NOT NULL,
+                note TEXT,
+                added_block_ids_json TEXT NOT NULL DEFAULT '[]',
+                added_shape_ids_json TEXT NOT NULL DEFAULT '[]',
+                state_json TEXT NOT NULL,
+                PRIMARY KEY (artifact_id, seq)
+            );
+            CREATE INDEX IF NOT EXISTS idx_artifact_rich_steps_lookup
+                ON artifact_rich_steps(artifact_id, seq ASC);
             ",
         )?;
 

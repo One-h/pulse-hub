@@ -18,9 +18,11 @@ import {
   type ExportGraphVideoProgress,
   type GraphVideoEncoderMode,
   type GraphVideoEncoderPreference,
+  type GraphVideoExtension,
   type GraphVideoPlan,
   type GraphVideoScheduledFrame,
   type SupportedVideoFormat,
+  type VideoScheduleFrameBase,
   type WebCodecsProbeResult,
 } from './types';
 
@@ -458,17 +460,58 @@ async function waitForEncoderQueueRoom(
   }
 }
 
-async function encodeWithWebCodecsMp4(params: {
-  plan: GraphVideoPlan;
-  schedule: readonly GraphVideoScheduledFrame[];
+export interface EncodeScheduleVideoOptions<TFrame extends VideoScheduleFrameBase> {
+  schedule: readonly TFrame[];
+  totalKeyframes: number;
+  totalSteps: number;
+  logicalWidth?: number;
+  logicalHeight?: number;
+  pixelRatio?: number;
+  fps?: number;
+  videoBitsPerSecond?: number;
+  signal?: AbortSignal;
+  encoderPreference?: GraphVideoEncoderPreference;
+  formatOverride?: SupportedVideoFormat;
+  webCodecsProbeOverride?: () => Promise<WebCodecsProbeResult>;
+  renderFrame: (
+    ctx: CanvasRenderingContext2D,
+    frame: TFrame,
+    effectivePixelRatio: number,
+  ) => void;
+  onProgress?: (progress: ExportGraphVideoProgress) => void;
+}
+
+export interface EncodeScheduleVideoResult {
+  blob: Blob;
+  mimeType: string;
+  extension: GraphVideoExtension;
+  encoder: GraphVideoEncoderMode;
+  width: number;
+  height: number;
+}
+
+async function encodeWithWebCodecsMp4<TFrame extends VideoScheduleFrameBase>(params: {
+  totalKeyframes: number;
+  totalSteps: number;
+  schedule: readonly TFrame[];
   canvas: HTMLCanvasElement;
   probe: WebCodecsProbeResult;
   fps: number;
   signal?: AbortSignal;
-  renderFrame: (frame: GraphVideoScheduledFrame) => void;
+  renderFrame: (frame: TFrame) => void;
   reportProgress: (progress: ExportGraphVideoProgress) => void;
 }): Promise<{ blob: Blob; mimeType: string; extension: 'mp4' }> {
-  const { plan, schedule, canvas, probe, fps, signal, renderFrame, reportProgress } = params;
+  const {
+    totalKeyframes,
+    totalSteps,
+    schedule,
+    canvas,
+    probe,
+    fps,
+    signal,
+    renderFrame,
+    reportProgress,
+  } = params;
   const env = getDefaultWebCodecsEnv();
   const VideoEncoderCtor = env.VideoEncoder;
   const VideoFrameCtor = env.VideoFrame;
@@ -531,7 +574,6 @@ async function encodeWithWebCodecsMp4(params: {
       avc: { format: probe.avcFormat ?? 'avc' },
     });
 
-    const totalKeyframes = plan.keyframes.length;
     const totalRenderFrames = schedule.length;
     const gopInterval = Math.max(fps, Math.round(fps * 2));
 
@@ -576,7 +618,7 @@ async function encodeWithWebCodecsMp4(params: {
           currentFrame: frameDesc.keyframeIndex + 1,
           totalFrames: totalKeyframes,
           stepSeq: frameDesc.stepSeq,
-          totalSteps: plan.totalSteps,
+          totalSteps,
           renderedFrames: i + 1,
           totalRenderFrames,
           percent,
@@ -601,8 +643,8 @@ async function encodeWithWebCodecsMp4(params: {
     reportProgress({
       currentFrame: totalKeyframes,
       totalFrames: totalKeyframes,
-      stepSeq: lastFrame?.stepSeq ?? plan.totalSteps,
-      totalSteps: plan.totalSteps,
+      stepSeq: lastFrame?.stepSeq ?? totalSteps,
+      totalSteps,
       renderedFrames: totalRenderFrames,
       totalRenderFrames,
       percent: 100,
@@ -633,19 +675,21 @@ async function encodeWithWebCodecsMp4(params: {
   }
 }
 
-async function encodeWithMediaRecorder(params: {
-  plan: GraphVideoPlan;
-  schedule: readonly GraphVideoScheduledFrame[];
+async function encodeWithMediaRecorder<TFrame extends VideoScheduleFrameBase>(params: {
+  totalKeyframes: number;
+  totalSteps: number;
+  schedule: readonly TFrame[];
   canvas: HTMLCanvasElement;
   format: SupportedVideoFormat;
   fps: number;
   videoBitsPerSecond: number;
   signal?: AbortSignal;
-  renderFrame: (frame: GraphVideoScheduledFrame) => void;
+  renderFrame: (frame: TFrame) => void;
   reportProgress: (progress: ExportGraphVideoProgress) => void;
 }): Promise<{ blob: Blob; mimeType: string; extension: 'mp4' | 'webm' }> {
   const {
-    plan,
+    totalKeyframes,
+    totalSteps,
     schedule,
     canvas,
     format,
@@ -717,7 +761,6 @@ async function encodeWithMediaRecorder(params: {
 
       recorder.start(250);
 
-      const totalKeyframes = plan.keyframes.length;
       const totalRenderFrames = schedule.length;
 
       for (let i = 0; i < totalRenderFrames; i += 1) {
@@ -734,7 +777,7 @@ async function encodeWithMediaRecorder(params: {
             currentFrame: frameDesc.keyframeIndex + 1,
             totalFrames: totalKeyframes,
             stepSeq: frameDesc.stepSeq,
-            totalSteps: plan.totalSteps,
+            totalSteps,
             renderedFrames: i + 1,
             totalRenderFrames,
             percent,
@@ -754,8 +797,8 @@ async function encodeWithMediaRecorder(params: {
       reportProgress({
         currentFrame: totalKeyframes,
         totalFrames: totalKeyframes,
-        stepSeq: lastFrame?.stepSeq ?? plan.totalSteps,
-        totalSteps: plan.totalSteps,
+        stepSeq: lastFrame?.stepSeq ?? totalSteps,
+        totalSteps,
         renderedFrames: totalRenderFrames,
         totalRenderFrames,
         percent: 100,
@@ -800,6 +843,159 @@ async function encodeWithMediaRecorder(params: {
  * 3. Immediately releases `VideoEncoder`, `VideoFrame`, `MediaStream` tracks, and offscreen canvas
  *    backing memory on completion or cancellation (strictly 0 FPS idle).
  */
+/**
+ * Shared offline video encoding runner (WebCodecs H.264 MP4 first, seamless MediaRecorder fallback).
+ * Reused by both Living Graph video export and Rich/Sketch evolution video export.
+ */
+export async function encodeScheduleToVideoBlob<TFrame extends VideoScheduleFrameBase>(
+  options: EncodeScheduleVideoOptions<TFrame>,
+): Promise<EncodeScheduleVideoResult> {
+  const { schedule, totalKeyframes, totalSteps, signal, onProgress } = options;
+  if (signal?.aborted) {
+    throw new GraphVideoExportCancelledError();
+  }
+  if (schedule.length === 0) {
+    throw new Error('Cannot export video for an empty frame schedule');
+  }
+
+  const logicalW = options.logicalWidth ?? DEFAULT_VIDEO_LOGICAL_WIDTH;
+  const logicalH = options.logicalHeight ?? DEFAULT_VIDEO_LOGICAL_HEIGHT;
+  const pixelRatio = options.pixelRatio ?? DEFAULT_VIDEO_PIXEL_RATIO;
+  const fps = Math.max(12, Math.min(60, Math.round(options.fps ?? DEFAULT_VIDEO_FPS)));
+  const videoBitsPerSecond = options.videoBitsPerSecond ?? DEFAULT_VIDEO_BITRATE;
+
+  const physicalW = toEvenDimension(logicalW * pixelRatio);
+  const physicalH = toEvenDimension(logicalH * pixelRatio);
+  const effectivePixelRatio = physicalW / logicalW;
+
+  const strategy = await resolveGraphVideoEncoderStrategy({
+    preference: options.encoderPreference ?? 'auto',
+    formatOverride: options.formatOverride,
+    width: physicalW,
+    height: physicalH,
+    fps,
+    bitrate: videoBitsPerSecond,
+    webCodecsProbe: options.webCodecsProbeOverride,
+  });
+
+  if (!strategy) {
+    throw new GraphVideoUnsupportedFormatError();
+  }
+  if (signal?.aborted) {
+    throw new GraphVideoExportCancelledError();
+  }
+
+  const canvas = document.createElement('canvas');
+  canvas.width = physicalW;
+  canvas.height = physicalH;
+
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    canvas.width = 0;
+    canvas.height = 0;
+    throw new Error('Failed to acquire 2D context for offscreen video export');
+  }
+
+  const renderFrame = (frame: TFrame) => {
+    options.renderFrame(ctx, frame, effectivePixelRatio);
+  };
+  const reportProgress = (progress: ExportGraphVideoProgress) => {
+    if (!signal?.aborted) {
+      onProgress?.(progress);
+    }
+  };
+
+  try {
+    let encoded: {
+      blob: Blob;
+      mimeType: string;
+      extension: 'mp4' | 'webm';
+      encoder: GraphVideoEncoderMode;
+    };
+
+    if (strategy.mode === 'webcodecs' && strategy.webCodecs) {
+      try {
+        const res = await encodeWithWebCodecsMp4({
+          totalKeyframes,
+          totalSteps,
+          schedule,
+          canvas,
+          probe: strategy.webCodecs,
+          fps,
+          signal,
+          renderFrame,
+          reportProgress,
+        });
+        encoded = { ...res, encoder: 'webcodecs' };
+      } catch (err) {
+        if (err instanceof GraphVideoExportCancelledError || signal?.aborted) {
+          throw new GraphVideoExportCancelledError();
+        }
+        if ((options.encoderPreference ?? 'auto') === 'webcodecs') {
+          throw err;
+        }
+        const fallbackFormat = options.formatOverride ?? pickSupportedVideoMimeType();
+        if (!fallbackFormat) {
+          throw err;
+        }
+        const res = await encodeWithMediaRecorder({
+          totalKeyframes,
+          totalSteps,
+          schedule,
+          canvas,
+          format: fallbackFormat,
+          fps,
+          videoBitsPerSecond,
+          signal,
+          renderFrame,
+          reportProgress,
+        });
+        encoded = { ...res, encoder: 'mediarecorder' };
+      }
+    } else {
+      const format = strategy.mediaRecorderFormat ?? options.formatOverride ?? pickSupportedVideoMimeType();
+      if (!format) {
+        throw new GraphVideoUnsupportedFormatError();
+      }
+      const res = await encodeWithMediaRecorder({
+        totalKeyframes,
+        totalSteps,
+        schedule,
+        canvas,
+        format,
+        fps,
+        videoBitsPerSecond,
+        signal,
+        renderFrame,
+        reportProgress,
+      });
+      encoded = { ...res, encoder: 'mediarecorder' };
+    }
+
+    if (signal?.aborted) {
+      throw new GraphVideoExportCancelledError();
+    }
+
+    return {
+      ...encoded,
+      width: physicalW,
+      height: physicalH,
+    };
+  } finally {
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+}
+
+/**
+ * Export an entire Living Graph replay into a crisp 30 FPS HD video Blob:
+ * 1. Prefers pure-offline full-speed WebCodecs (`VideoEncoder` + pure-JS ISO-BMFF MP4 muxer)
+ *    with zero real-time wait sleeps — encoding typical 15–30 step graphs in seconds.
+ * 2. Seamlessly falls back to `MediaRecorder` when WebCodecs is unavailable or unsupported,
+ *    preserving all continuous 30 FPS animations (layout morphing, edge draw, pop-in, ripples, camera).
+ * 3. Immediately releases `VideoEncoder`, `VideoFrame`, `MediaStream` tracks, and offscreen canvas
+ *    backing memory on completion or cancellation (strictly 0 FPS idle).
+ */
 export async function exportGraphReplayVideo(
   options: ExportGraphReplayVideoOptions,
 ): Promise<ExportGraphReplayVideoResult> {
@@ -823,82 +1019,50 @@ export async function exportGraphReplayVideo(
       : 1;
   const locale = options.locale ?? getCurrentLocale();
 
-  const physicalW = toEvenDimension(logicalW * pixelRatio);
-  const physicalH = toEvenDimension(logicalH * pixelRatio);
-  const effectivePixelRatio = physicalW / logicalW;
-
-  const strategy = options.encoderOverride
-    ? null
-    : await resolveGraphVideoEncoderStrategy({
-        preference: options.encoderPreference ?? 'auto',
-        formatOverride: options.formatOverride,
-        width: physicalW,
-        height: physicalH,
-        fps,
-        bitrate: videoBitsPerSecond,
-        webCodecsProbe: options.webCodecsProbeOverride,
-      });
-
-  if (!options.encoderOverride && !strategy) {
-    throw new GraphVideoUnsupportedFormatError();
-  }
-
-  if (signal?.aborted) {
-    throw new GraphVideoExportCancelledError();
-  }
-
   const schedule = buildGraphVideoFrameSchedule(plan, fps, timingScale);
   const stageH = Math.max(120, logicalH - DEFAULT_VIDEO_HEADER_HEIGHT - DEFAULT_VIDEO_FOOTER_HEIGHT);
   const camerasByKeyframe: GraphViewportTransform[] = plan.keyframes.map((kf) =>
     computeSmartCameraTarget(kf, plan.worldBounds, logicalW, stageH),
   );
 
-  const canvas = document.createElement('canvas');
-  canvas.width = physicalW;
-  canvas.height = physicalH;
-
-  const ctx = canvas.getContext('2d');
-  if (!ctx) {
-    canvas.width = 0;
-    canvas.height = 0;
-    throw new Error('Failed to acquire 2D context for offscreen video export');
-  }
-
-  const renderFrame = (frame: GraphVideoScheduledFrame) => {
-    const kf = plan.keyframes[frame.keyframeIndex];
-    const targetCamera = camerasByKeyframe[frame.keyframeIndex];
-    const prevCamera =
-      frame.keyframeIndex > 0 ? camerasByKeyframe[frame.keyframeIndex - 1] : targetCamera;
-    renderGraphVideoFrame(ctx, plan, kf, palette, {
-      logicalWidth: logicalW,
-      logicalHeight: logicalH,
-      pixelRatio: effectivePixelRatio,
-      transitionProgress: frame.transitionProgress,
-      holdProgress: frame.holdProgress,
-      prevProgressRatio: frame.prevProgressRatio,
-      prevCamera,
-      targetCamera,
-      isFinalKeyframe: frame.isFinalKeyframe,
-      locale,
-    });
-  };
-
-  const reportProgress = (progress: ExportGraphVideoProgress) => {
-    if (!signal?.aborted) {
-      onProgress?.(progress);
+  if (options.encoderOverride) {
+    const physicalW = toEvenDimension(logicalW * pixelRatio);
+    const physicalH = toEvenDimension(logicalH * pixelRatio);
+    const effectivePixelRatio = physicalW / logicalW;
+    const canvas = document.createElement('canvas');
+    canvas.width = physicalW;
+    canvas.height = physicalH;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      canvas.width = 0;
+      canvas.height = 0;
+      throw new Error('Failed to acquire 2D context for offscreen video export');
     }
-  };
-
-  try {
-    let encoded: {
-      blob: Blob;
-      mimeType: string;
-      extension: 'mp4' | 'webm';
-      encoder: GraphVideoEncoderMode;
+    const renderFrame = (frame: GraphVideoScheduledFrame) => {
+      const kf = plan.keyframes[frame.keyframeIndex];
+      const targetCamera = camerasByKeyframe[frame.keyframeIndex];
+      const prevCamera =
+        frame.keyframeIndex > 0 ? camerasByKeyframe[frame.keyframeIndex - 1] : targetCamera;
+      renderGraphVideoFrame(ctx, plan, kf, palette, {
+        logicalWidth: logicalW,
+        logicalHeight: logicalH,
+        pixelRatio: effectivePixelRatio,
+        transitionProgress: frame.transitionProgress,
+        holdProgress: frame.holdProgress,
+        prevProgressRatio: frame.prevProgressRatio,
+        prevCamera,
+        targetCamera,
+        isFinalKeyframe: frame.isFinalKeyframe,
+        locale,
+      });
     };
-
-    if (options.encoderOverride) {
-      encoded = await options.encoderOverride({
+    const reportProgress = (progress: ExportGraphVideoProgress) => {
+      if (!signal?.aborted) {
+        onProgress?.(progress);
+      }
+    };
+    try {
+      const encoded = await options.encoderOverride({
         plan,
         palette,
         schedule,
@@ -914,88 +1078,80 @@ export async function exportGraphReplayVideo(
         renderFrame,
         reportProgress,
       });
-    } else if (strategy?.mode === 'webcodecs' && strategy.webCodecs) {
-      try {
-        const res = await encodeWithWebCodecsMp4({
-          plan,
-          schedule,
-          canvas,
-          probe: strategy.webCodecs,
-          fps,
-          signal,
-          renderFrame,
-          reportProgress,
-        });
-        encoded = { ...res, encoder: 'webcodecs' };
-      } catch (err) {
-        if (err instanceof GraphVideoExportCancelledError || signal?.aborted) {
-          throw new GraphVideoExportCancelledError();
-        }
-        // Seamless runtime fallback to MediaRecorder if WebCodecs encoder fails unexpectedly
-        if ((options.encoderPreference ?? 'auto') === 'webcodecs') {
-          throw err;
-        }
-        const fallbackFormat = options.formatOverride ?? pickSupportedVideoMimeType();
-        if (!fallbackFormat) {
-          throw err;
-        }
-        const res = await encodeWithMediaRecorder({
-          plan,
-          schedule,
-          canvas,
-          format: fallbackFormat,
-          fps,
-          videoBitsPerSecond,
-          signal,
-          renderFrame,
-          reportProgress,
-        });
-        encoded = { ...res, encoder: 'mediarecorder' };
+      if (signal?.aborted) {
+        throw new GraphVideoExportCancelledError();
       }
-    } else {
-      const format = strategy?.mediaRecorderFormat ?? options.formatOverride ?? pickSupportedVideoMimeType();
-      if (!format) {
-        throw new GraphVideoUnsupportedFormatError();
-      }
-      const res = await encodeWithMediaRecorder({
-        plan,
-        schedule,
-        canvas,
-        format,
-        fps,
-        videoBitsPerSecond,
-        signal,
-        renderFrame,
-        reportProgress,
-      });
-      encoded = { ...res, encoder: 'mediarecorder' };
+      const filename = buildGraphVideoFilename(plan.artifactId, plan.branchId, encoded.extension);
+      const endMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      return {
+        blob: encoded.blob,
+        mimeType: encoded.mimeType,
+        extension: encoded.extension,
+        filename,
+        width: physicalW,
+        height: physicalH,
+        keyframeCount: plan.keyframes.length,
+        renderedFrameCount: schedule.length,
+        durationMs: plan.totalDurationMs,
+        elapsedMs: Math.max(0, Math.round(endMs - startMs)),
+        encoder: encoded.encoder,
+      };
+    } finally {
+      canvas.width = 0;
+      canvas.height = 0;
     }
-
-    if (signal?.aborted) {
-      throw new GraphVideoExportCancelledError();
-    }
-
-    const filename = buildGraphVideoFilename(plan.artifactId, plan.branchId, encoded.extension);
-    const endMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
-
-    return {
-      blob: encoded.blob,
-      mimeType: encoded.mimeType,
-      extension: encoded.extension,
-      filename,
-      width: physicalW,
-      height: physicalH,
-      keyframeCount: plan.keyframes.length,
-      renderedFrameCount: schedule.length,
-      durationMs: plan.totalDurationMs,
-      elapsedMs: Math.max(0, Math.round(endMs - startMs)),
-      encoder: encoded.encoder,
-    };
-  } finally {
-    // Immediately zero canvas dimensions to free backing store memory
-    canvas.width = 0;
-    canvas.height = 0;
   }
+
+  const encoded = await encodeScheduleToVideoBlob({
+    schedule,
+    totalKeyframes: plan.keyframes.length,
+    totalSteps: plan.totalSteps,
+    logicalWidth: logicalW,
+    logicalHeight: logicalH,
+    pixelRatio,
+    fps,
+    videoBitsPerSecond,
+    signal,
+    encoderPreference: options.encoderPreference,
+    formatOverride: options.formatOverride,
+    webCodecsProbeOverride: options.webCodecsProbeOverride,
+    onProgress,
+    renderFrame: (ctx, frame, effectivePixelRatio) => {
+      const kf = plan.keyframes[frame.keyframeIndex];
+      const targetCamera = camerasByKeyframe[frame.keyframeIndex];
+      const prevCamera =
+        frame.keyframeIndex > 0 ? camerasByKeyframe[frame.keyframeIndex - 1] : targetCamera;
+      renderGraphVideoFrame(ctx, plan, kf, palette, {
+        logicalWidth: logicalW,
+        logicalHeight: logicalH,
+        pixelRatio: effectivePixelRatio,
+        transitionProgress: frame.transitionProgress,
+        holdProgress: frame.holdProgress,
+        prevProgressRatio: frame.prevProgressRatio,
+        prevCamera,
+        targetCamera,
+        isFinalKeyframe: frame.isFinalKeyframe,
+        locale,
+      });
+    },
+  });
+
+  const filename = buildGraphVideoFilename(plan.artifactId, plan.branchId, encoded.extension);
+  const endMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+
+  return {
+    blob: encoded.blob,
+    mimeType: encoded.mimeType,
+    extension: encoded.extension,
+    filename,
+    width: encoded.width,
+    height: encoded.height,
+    keyframeCount: plan.keyframes.length,
+    renderedFrameCount: schedule.length,
+    durationMs: plan.totalDurationMs,
+    elapsedMs: Math.max(0, Math.round(endMs - startMs)),
+    encoder: encoded.encoder,
+  };
 }
 
 /**
