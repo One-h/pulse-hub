@@ -14,6 +14,7 @@ import type {
   AutoLayoutCanvasResult,
   CanvasLayoutItem,
   DesktopSettings,
+  RenderedBox,
   WidgetBundleDto,
   WidgetPackage,
 } from '../../generated/protocol';
@@ -44,6 +45,7 @@ export interface UseWidgetLayoutsParams {
   widgetRuntimeStore: WidgetRuntimeStore;
   cancelPendingWidgetState?: (widgetId: string) => boolean;
   loadWidgets: (canvasId?: string) => Promise<void>;
+  getViewportWorldRect?: () => RenderedBox | null;
   coordinator: AppCoordinator;
   requestConfirm: RequestConfirmFn;
   showToast: ShowToastFn;
@@ -78,6 +80,7 @@ export function useWidgetLayouts({
   widgetRuntimeStore,
   cancelPendingWidgetState,
   loadWidgets,
+  getViewportWorldRect,
   coordinator,
   requestConfirm,
   showToast,
@@ -85,10 +88,10 @@ export function useWidgetLayouts({
   const [galleryBusyId, setGalleryBusyId] = useState<string | null>(null);
 
   const handleAddWidgetToCanvas = useCallback(
-    async (widgetId: string) => {
+    async (widgetId: string): Promise<CanvasLayoutItem | null> => {
       const cid = desktopSettingsRef.current.activeCanvasId;
       const bundle = bundlesRef.current.find((b) => b.package.manifest.id === widgetId);
-      if (!bundle) return;
+      if (!bundle) return null;
       const placedOnCanvas = bundlesRef.current.filter((b) =>
         isLayoutVisibleOnCanvas(b.layout, cid),
       );
@@ -99,24 +102,37 @@ export function useWidgetLayouts({
         cid,
         getVisibleBarActions(bundle.package.manifest).length > 0,
         Boolean(bundle.layout?.pinned ?? bundle.package.manifest.defaultPinned),
+        undefined,
+        getViewportWorldRect?.() ?? null,
+        coordinator.getAcpSessions(),
       );
       if (!isTauriRuntime()) {
         applyLayoutsByCanvas((prev) => upsertCanvasLayoutMap(prev, item));
         applyBundles((prev) =>
           prev.map((b) => (b.package.manifest.id === widgetId ? { ...b, layout: item } : b)),
         );
-        return;
+        return item;
       }
       applyBundles((prev) =>
         prev.map((b) => (b.package.manifest.id === widgetId ? { ...b, layout: item } : b)),
       );
       try {
         await invoke('save_layout', { item });
+        return item;
       } catch (err) {
         showToast(getDictionary().toasts.addCardFailed, 'error', { details: err });
+        return null;
       }
     },
-    [applyBundles, applyLayoutsByCanvas, bundlesRef, desktopSettingsRef, showToast],
+    [
+      applyBundles,
+      applyLayoutsByCanvas,
+      bundlesRef,
+      coordinator,
+      desktopSettingsRef,
+      getViewportWorldRect,
+      showToast,
+    ],
   );
 
   const handleRemoveFromCanvas = useCallback(
@@ -252,7 +268,7 @@ export function useWidgetLayouts({
   );
 
   const handleInstallBuiltinWidget = useCallback(
-    async (pkg: WidgetPackage) => {
+    async (pkg: WidgetPackage): Promise<CanvasLayoutItem | null> => {
       const id = pkg.manifest.id;
       const cid = desktopSettingsRef.current.activeCanvasId;
       setGalleryBusyId(id);
@@ -267,6 +283,9 @@ export function useWidgetLayouts({
           cid,
           getVisibleBarActions(pkg.manifest).length > 0,
           Boolean(pkg.manifest.defaultPinned),
+          undefined,
+          getViewportWorldRect?.() ?? null,
+          coordinator.getAcpSessions(),
         );
         if (isTauriRuntime()) {
           await invoke('install_widget_package', { package: pkg });
@@ -287,8 +306,10 @@ export function useWidgetLayouts({
           }
         }
         showToast(getDictionary().toasts.installedExampleCard(resolveWidgetName(pkg.manifest)));
+        return layout;
       } catch (err) {
         showToast(getDictionary().toasts.installFailed, 'error', { details: err });
+        return null;
       } finally {
         setGalleryBusyId(null);
       }
@@ -300,6 +321,7 @@ export function useWidgetLayouts({
       configsRef,
       coordinator,
       desktopSettingsRef,
+      getViewportWorldRect,
       loadWidgets,
       secretKeySetRef,
       showToast,
@@ -314,6 +336,8 @@ export function useWidgetLayouts({
       try {
         let workingBundles = [...bundlesRef.current];
         const addedBundles: WidgetBundleDto[] = [];
+        const viewportWorldRect = getViewportWorldRect?.() ?? null;
+        const activeAcpSessions = coordinator.getAcpSessions();
 
         for (const pkg of pkgs) {
           const id = pkg.manifest.id;
@@ -327,6 +351,9 @@ export function useWidgetLayouts({
             cid,
             getVisibleBarActions(pkg.manifest).length > 0,
             Boolean(pkg.manifest.defaultPinned),
+            undefined,
+            viewportWorldRect,
+            activeAcpSessions,
           );
           if (isTauriRuntime()) {
             await invoke('install_widget_package', { package: pkg });
@@ -376,6 +403,7 @@ export function useWidgetLayouts({
       configsRef,
       coordinator,
       desktopSettingsRef,
+      getViewportWorldRect,
       loadWidgets,
       secretKeySetRef,
       showToast,

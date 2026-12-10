@@ -429,7 +429,9 @@ export const AppModals: React.FC = React.memo(function AppModals() {
         onDisconnectAgent={() => void agent.handleDisconnectAgent()}
         onPickDirectory={acpSessions.pickDirectory}
         onRecordRecentCwd={acpSessions.recordRecentCwd}
-        onInstallBuiltinWidget={canvas.handleInstallBuiltinWidget}
+        onInstallBuiltinWidget={async (pkg) => {
+          await canvas.handleInstallBuiltinWidget(pkg);
+        }}
         onInstallAllBuiltinWidgets={canvas.handleInstallAllBuiltinWidgets}
         onRemoveBuiltinWidget={canvas.handleRemoveBuiltinWidget}
         onWidgetInstalled={() => {

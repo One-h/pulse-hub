@@ -98,6 +98,7 @@ export function useAcpSessions({
   acpRuntimeStore: providedStore,
   coordinator,
   deferInitialTauriLoad = false,
+  getViewportWorldRect,
   showToast,
   onEmitPulseEvents,
 }: UseAcpSessionsParams): UseAcpSessionsResult {
@@ -183,6 +184,8 @@ export function useAcpSessions({
     emitPulseEventsViaCoordinator,
   );
   onEmitPulseEventsRef.current = emitPulseEventsViaCoordinator;
+  const getViewportWorldRectRef = useRef(getViewportWorldRect);
+  getViewportWorldRectRef.current = getViewportWorldRect;
   const defaultEngineRef = useRef(defaultEngine);
   defaultEngineRef.current = defaultEngine;
 
@@ -335,6 +338,7 @@ export function useAcpSessions({
     defaultPermissionModeRef,
     defaultAutoDeliverArtifactsRef,
     onEmitPulseEventsRef,
+    getViewportWorldRectRef,
     cancelledPreviewRef,
     suppressAutoQueueRef,
     manuallyRenamedIdsRef,

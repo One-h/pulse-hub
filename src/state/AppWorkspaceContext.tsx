@@ -70,6 +70,7 @@ export interface AppWorkspaceValue {
   commandPalette: ReturnType<typeof useCommandPalette>;
   minimap: ReturnType<typeof useCanvasMinimap>;
   locateWidget: ReturnType<typeof useOffscreenArtifactLocate>['locateArtifact'];
+  revealWidget: ReturnType<typeof useOffscreenArtifactLocate>['revealWidget'];
   timelineArtifactLocate: ReturnType<typeof useTimelineArtifactLocate>;
   overlays: AppShellOverlaysState;
   activeCanvasDisplayName: string;
@@ -240,6 +241,7 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
     acpRuntimeStore,
     coordinator,
     deferInitialTauriLoad: true,
+    getViewportWorldRect: canvas.getViewportWorldRect,
     showToast,
   });
 
@@ -264,6 +266,7 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
     activeToastReplaceKey: toast?.replaceKey ?? null,
     onSwitchCanvas: canvas.handleSwitchCanvas,
     onCenterOnBox: canvas.handleCenterOnBox,
+    onRevealBox: canvas.handleRevealBox,
     showToast,
   });
 
@@ -289,9 +292,12 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
     canvases: canvas.canvases,
     activeCanvasId: desktop.activeCanvasId,
     resolvedLocale: desktop.resolvedLocale,
+    viewportRef: canvas.viewportRef,
     onSwitchCanvas: canvas.handleSwitchCanvas,
     onCenterOnBox: canvas.handleCenterOnBox,
+    onRevealBox: canvas.handleRevealBox,
     onFitBoxesToView: canvas.handleFitBoxesToView,
+    onHighlightCard: artifactLocate.triggerLocateHighlight,
   });
 
   const bus = useBusEvents({
@@ -426,6 +432,7 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
     onResetViewport: canvas.handleResetViewport,
     onAutoLayout: canvas.handleAutoLayout,
     onAddWidgetToCanvas: canvas.handleAddWidgetToCanvas,
+    onRevealWidget: artifactLocate.revealWidget,
     onLayoutChange: canvas.handleLayoutChange,
     onCenterOnBox: canvas.handleCenterOnBox,
     onLocateWidget: artifactLocate.locateArtifact,
@@ -561,6 +568,7 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
       commandPalette: coordinatedCommandPalette,
       minimap,
       locateWidget: artifactLocate.locateArtifact,
+      revealWidget: artifactLocate.revealWidget,
       timelineArtifactLocate,
       overlays,
       activeCanvasDisplayName,
@@ -572,6 +580,7 @@ export const AppWorkspaceProvider: React.FC<AppWorkspaceProviderProps> = ({
       activeCanvasDisplayName,
       agent,
       artifactLocate.locateArtifact,
+      artifactLocate.revealWidget,
       bus,
       canvas,
       cardAi,

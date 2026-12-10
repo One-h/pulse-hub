@@ -105,6 +105,56 @@ export function isBoxVisibleInViewport(
   return overlapW >= minW && overlapH >= minH;
 }
 
+export interface ViewportFullContainmentOptions extends ViewportVisibilityInsets {
+  tolerancePx?: number;
+}
+
+/**
+ * Determine whether a logical stage-space card box is completely contained inside the
+ * dock-free viewport safe area (within optional subpixel tolerance).
+ */
+export function isBoxFullyInViewport(
+  box: RenderedBox,
+  viewport: ViewportState,
+  containerSize: { width: number; height: number },
+  options: ViewportFullContainmentOptions = {},
+): boolean {
+  if (
+    !Number.isFinite(box.x) ||
+    !Number.isFinite(box.y) ||
+    !Number.isFinite(box.width) ||
+    !Number.isFinite(box.height) ||
+    box.width <= 0 ||
+    box.height <= 0
+  ) {
+    return false;
+  }
+
+  const width =
+    Number.isFinite(containerSize.width) && containerSize.width > 0 ? containerSize.width : 1280;
+  const height =
+    Number.isFinite(containerSize.height) && containerSize.height > 0 ? containerSize.height : 800;
+
+  const leftInset = options.leftInset ?? 0;
+  const rightInset = options.rightInset ?? 0;
+  const topInset = options.topInset ?? DEFAULT_FIT_TOP_INSET_PX;
+  const bottomInset = options.bottomInset ?? DEFAULT_FIT_BOTTOM_INSET_PX;
+  const tolerance = options.tolerancePx ?? 1;
+
+  const safeLeft = leftInset;
+  const safeTop = topInset;
+  const safeRight = Math.max(safeLeft + 1, width - rightInset);
+  const safeBottom = Math.max(safeTop + 1, height - bottomInset);
+
+  const rect = projectBoxToViewportRect(box, viewport);
+  return (
+    rect.left >= safeLeft - tolerance &&
+    rect.top >= safeTop - tolerance &&
+    rect.right <= safeRight + tolerance &&
+    rect.bottom <= safeBottom + tolerance
+  );
+}
+
 export type ViewportVisibilityGuardReason =
   | 'no_cards'
   | 'already_visible'

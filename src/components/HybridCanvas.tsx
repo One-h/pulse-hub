@@ -46,6 +46,7 @@ import type {
   WidgetBundleDto,
 } from '../generated/protocol';
 import type { RunQueuedPromptOptions } from '../hooks/acp/acpTypes';
+import type { AcpComposerFocusRequest } from '../hooks/acp/useAcpFocusNavigation';
 import { useAcpLineageEffects } from '../hooks/useAcpLineageEffects';
 import { useCanvasGestures, type FocusSelectRequest } from '../hooks/useCanvasGestures';
 import type { ActionAdoptSignal, CardAiRunState } from '../hooks/useCardAiActions';
@@ -169,6 +170,7 @@ interface HybridCanvasProps {
   onFocusParentAcpSession?: (parentInfo: ParentCardResolution) => void;
   onFocusAcpFamily?: (sessionId: string) => void;
   focusSelectRequest?: FocusSelectRequest | null;
+  composerFocusRequest?: AcpComposerFocusRequest | null;
   onDeleteAcpSession?: (sessionId: string) => void | Promise<void>;
   onSendAcpPrompt?: (
     sessionId: string,
@@ -275,6 +277,7 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
   onFocusParentAcpSession,
   onFocusAcpFamily,
   focusSelectRequest = null,
+  composerFocusRequest = null,
   onDeleteAcpSession,
   onSendAcpPrompt,
   onCancelAcpTurn,
@@ -816,6 +819,10 @@ export const HybridCanvas: React.FC<HybridCanvasProps> = React.memo(function Hyb
         activeCanvasName={activeCanvasName}
         windowHidden={windowHidden}
         isSelected={gestures.selectedIds.has(sid)}
+        isLocateHighlighted={locatedWidgetId === sid}
+        focusInputNonce={
+          composerFocusRequest?.sessionId === sid ? composerFocusRequest.seq : 0
+        }
         isLineageHighlighted={highlightedLineageSessionIds.has(sid)}
         isLineageDimmed={
           isLineageSpotlightActive &&
