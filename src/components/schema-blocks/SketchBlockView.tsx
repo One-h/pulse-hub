@@ -399,6 +399,7 @@ export const SketchBlockView: React.FC<SketchBlockViewProps> = ({
         className="schema-sketch-block"
         data-testid="schema-sketch"
         data-sketch-style={styleMode}
+        data-sketch-layout={scene.layout}
         data-sketch-settled="true"
       >
         {scene.title && <div className="schema-sketch-title">{scene.title}</div>}
@@ -415,6 +416,7 @@ export const SketchBlockView: React.FC<SketchBlockViewProps> = ({
       className="schema-sketch-block"
       data-testid="schema-sketch"
       data-sketch-style={styleMode}
+      data-sketch-layout={scene.layout}
       data-shape-count={scene.shapes.length}
       data-sketch-settled={isSettled ? 'true' : 'false'}
     >
@@ -583,11 +585,23 @@ export const SketchBlockView: React.FC<SketchBlockViewProps> = ({
                     <text
                       className="schema-sketch-label"
                       x={labelLayout.x}
-                      y={labelLayout.y}
+                      y={labelLayout.lines && labelLayout.lines.length > 1 ? undefined : labelLayout.y}
                       fontSize={labelLayout.fontSize}
                       textAnchor={shape.kind === 'ellipse' ? 'middle' : 'start'}
                     >
-                      {labelLayout.text}
+                      {labelLayout.lines && labelLayout.lines.length > 1
+                        ? labelLayout.lines.map((line, lIdx) => (
+                            <tspan
+                              key={lIdx}
+                              x={labelLayout.x}
+                              y={Number(
+                                (labelLayout.y + lIdx * (labelLayout.lineHeight ?? Math.round(labelLayout.fontSize * 1.35))).toFixed(2),
+                              )}
+                            >
+                              {line}
+                            </tspan>
+                          ))
+                        : labelLayout.text}
                     </text>
                   )}
 

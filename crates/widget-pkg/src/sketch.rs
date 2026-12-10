@@ -32,6 +32,8 @@ pub const SKETCH_SHAPE_KINDS: &[&str] = &[
 
 pub const SKETCH_STYLES: &[&str] = &["clean", "hand"];
 
+pub const SKETCH_LAYOUTS: &[&str] = &["free", "stack"];
+
 pub const SKETCH_ALIGNS: &[&str] = &["left", "center", "right"];
 
 pub fn normalize_sketch_color(raw: Option<&str>) -> &'static str {
@@ -52,6 +54,21 @@ pub fn normalize_sketch_style(raw: Option<&str>) -> &'static str {
         Some("hand") => "hand",
         _ => "clean",
     }
+}
+
+pub fn normalize_sketch_layout(raw: Option<&str>) -> &'static str {
+    match raw.map(str::trim).map(str::to_ascii_lowercase).as_deref() {
+        Some("stack") => "stack",
+        _ => "free",
+    }
+}
+
+fn normalize_sketch_columns(raw: Option<&Value>) -> Option<u64> {
+    let num = raw.and_then(Value::as_f64)?;
+    if !num.is_finite() {
+        return None;
+    }
+    Some(num.round().clamp(1.0, 2.0) as u64)
 }
 
 pub fn normalize_sketch_align(raw: Option<&str>, default_align: &'static str) -> &'static str {
@@ -190,12 +207,16 @@ fn normalize_sketch_shape(
         }
     }
 
-    for ref_key in ["from", "to"] {
+    for ref_key in ["from", "to", "group"] {
         if let Some(raw_ref) = obj.get(ref_key).and_then(Value::as_str) {
             if let Some(clean_ref) = sanitize_single_line_str(raw_ref, MAX_SKETCH_ID_LEN) {
                 out.insert(ref_key.into(), Value::String(clean_ref));
             }
         }
+    }
+
+    if let Some(cols) = normalize_sketch_columns(obj.get("columns")) {
+        out.insert("columns".into(), json!(cols));
     }
 
     if let Some(raw_text) = obj.get("text").and_then(Value::as_str) {
@@ -286,6 +307,15 @@ pub fn validate_and_normalize_sketch_block(
         obj.remove("subtitle");
     }
 
+    let layout = normalize_sketch_layout(obj.get("layout").and_then(Value::as_str));
+    obj.insert("layout".into(), Value::String(layout.into()));
+
+    if let Some(cols) = normalize_sketch_columns(obj.get("columns")) {
+        obj.insert("columns".into(), json!(cols));
+    } else if obj.get("columns").is_some_and(|v| !v.is_null()) {
+        obj.remove("columns");
+    }
+
     if let Some(raw_w) = obj.get("width") {
         if let Some(clamped) = clamp_finite_f64(raw_w, MIN_SKETCH_WIDTH, MAX_SKETCH_WIDTH) {
             obj.insert("width".into(), json!(clamped));
@@ -293,11 +323,18 @@ pub fn validate_and_normalize_sketch_block(
             obj.insert("width".into(), json!(DEFAULT_SKETCH_WIDTH));
         }
     }
+    let max_h = if layout == "stack" {
+        MAX_SKETCH_DIM
+    } else {
+        MAX_SKETCH_HEIGHT
+    };
     if let Some(raw_h) = obj.get("height") {
-        if let Some(clamped) = clamp_finite_f64(raw_h, MIN_SKETCH_HEIGHT, MAX_SKETCH_HEIGHT) {
+        if let Some(clamped) = clamp_finite_f64(raw_h, MIN_SKETCH_HEIGHT, max_h) {
             obj.insert("height".into(), json!(clamped));
-        } else if !raw_h.is_null() {
+        } else if !raw_h.is_null() && layout == "free" {
             obj.insert("height".into(), json!(DEFAULT_SKETCH_HEIGHT));
+        } else if !raw_h.is_null() {
+            obj.remove("height");
         }
     }
 

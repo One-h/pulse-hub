@@ -1179,7 +1179,7 @@ async fn e2e_acp_session_receives_mcp_instructions_dedupes_turn1_and_refreshes_o
     assert!(prompts[0].starts_with("[Pulse Hub Context]"));
     assert!(prompts[0].contains("sessionId: acp-e2e-272"));
     assert!(prompts[0].contains("Auto-Deliver Canvas Artifacts: ENABLED"));
-    assert!(prompts[0].contains("Primary brief -> kind: \"rich\""));
+    assert!(prompts[0].contains("Primary -> kind: \"rich\""));
     assert!(prompts[0].contains("[System Prompt]\nRole: Architecture Reviewer."));
     assert_eq!(
         strip_injected_acp_prompt_context(&prompts[0]),
