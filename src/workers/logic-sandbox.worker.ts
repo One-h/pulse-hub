@@ -48,6 +48,23 @@ Object.freeze(Array.prototype);
 
 const compiledLogicCache = new CompiledLogicCache(DEFAULT_COMPILED_LOGIC_CACHE_MAX);
 
+// Pre-warm V8 ICU timezone/locale tables during worker boot so widgets using
+// Intl.DateTimeFormat (e.g. world-clock) do not pay a cold-start penalty inside
+// the strict 50ms per-event execution budget on slower hosts.
+try {
+  new Intl.DateTimeFormat('en-US', {
+    timeZone: 'UTC',
+    weekday: 'short',
+    month: 'short',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(0);
+} catch {
+  // Ignore environments without full ICU support
+}
+
 self.onmessage = (msg: MessageEvent<LogicRequest>) => {
   const { requestId, mode = 'onEvent', code, event, state, config, meta } = msg.data;
   self.postMessage({ requestId, type: 'started' });

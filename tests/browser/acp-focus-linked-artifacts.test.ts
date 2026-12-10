@@ -661,14 +661,28 @@ describe('L3: ACP Focus Linked Artifacts Pill Bar, Wide Split & Narrow Tab Switc
               graphNodeCount: number;
               detailOpened: boolean;
             }>(`(async () => {
+              const waitFor = async (fn, ms = 4000) => {
+                const end = Date.now() + ms;
+                while (Date.now() < end) {
+                  const v = fn();
+                  if (v) return v;
+                  await new Promise((r) => setTimeout(r, 30));
+                }
+                return null;
+              };
               const modal = document.querySelector('[data-testid="acp-focus-modal"]');
               const pill = modal.querySelector('[data-testid="acp-focus-artifact-pill"][data-widget-id="com.pulsehub.artifact.checkout-graph"]');
               pill.click();
-              await new Promise((r) => setTimeout(r, 320));
+              await waitFor(
+                () =>
+                  modal.getAttribute('data-layout-mode') === 'split' &&
+                  Math.round(modal.getBoundingClientRect().width) > 1100 &&
+                  modal.querySelector('.artifact-graph-node'),
+              );
               const graphNode = modal.querySelector('.artifact-graph-node');
               if (graphNode) {
                 graphNode.click();
-                await new Promise((r) => setTimeout(r, 140));
+                await waitFor(() => modal.querySelector('.artifact-graph-detail-panel'), 2000);
               }
               const modalRect = modal.getBoundingClientRect();
               const chatRect = modal.querySelector('[data-testid="acp-focus-chat-pane"]').getBoundingClientRect();
@@ -871,16 +885,32 @@ describe('L3: ACP Focus Linked Artifacts Pill Bar, Wide Split & Narrow Tab Switc
               afterCollapseLayout: string | null;
               afterCollapseWidth: number;
             }>(`(async () => {
+              const waitFor = async (fn, ms = 4000) => {
+                const end = Date.now() + ms;
+                while (Date.now() < end) {
+                  const v = fn();
+                  if (v) return v;
+                  await new Promise((r) => setTimeout(r, 30));
+                }
+                return null;
+              };
               const modal = document.querySelector('[data-testid="acp-focus-modal"]');
               const docPill = modal.querySelector('[data-testid="acp-focus-artifact-pill"][data-widget-id="com.pulsehub.artifact.rollout-doc"]');
               docPill.click();
-              await new Promise((r) => setTimeout(r, 120));
+              await waitFor(() => {
+                const pane = modal.querySelector('[data-testid="acp-focus-artifact-pane"]');
+                return (pane?.textContent || '').includes('快速回滚预案');
+              });
               const pane = modal.querySelector('[data-testid="acp-focus-artifact-pane"]');
               const docRendered = (pane?.textContent || '').includes('快速回滚预案');
 
               const collapseBtn = modal.querySelector('[data-testid="acp-focus-artifact-collapse-btn"]');
               collapseBtn.click();
-              await new Promise((r) => setTimeout(r, 240));
+              await waitFor(
+                () =>
+                  modal.getAttribute('data-layout-mode') === 'single' &&
+                  Math.round(modal.getBoundingClientRect().width) <= 845,
+              );
               return {
                 docRendered,
                 afterCollapseLayout: modal.getAttribute('data-layout-mode'),
