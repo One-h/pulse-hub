@@ -170,11 +170,16 @@ fn normalize_sketch_shape(
             }
         }
     }
-    for dim_key in ["w", "h"] {
-        if let Some(val) = obj.get(dim_key) {
-            if let Some(clamped) = clamp_finite_f64(val, 0.0, MAX_SKETCH_DIM) {
-                out.insert(dim_key.into(), json!(clamped));
-            }
+    for (dim_key, alias_key) in [("w", "width"), ("h", "height")] {
+        let clamped = obj
+            .get(dim_key)
+            .and_then(|val| clamp_finite_f64(val, 0.0, MAX_SKETCH_DIM))
+            .or_else(|| {
+                obj.get(alias_key)
+                    .and_then(|val| clamp_finite_f64(val, 0.0, MAX_SKETCH_DIM))
+            });
+        if let Some(val) = clamped {
+            out.insert(dim_key.into(), json!(val));
         }
     }
 
@@ -198,14 +203,21 @@ fn normalize_sketch_shape(
         }
     }
 
-    if let Some(raw_text) = obj.get("text").and_then(Value::as_str) {
-        if let Some(clean_text) = sanitize_multiline_text(raw_text, MAX_SKETCH_TEXT_LEN) {
-            out.insert("text".into(), Value::String(clean_text));
-        }
+    let clean_text = obj
+        .get("text")
+        .and_then(Value::as_str)
+        .and_then(|raw| sanitize_multiline_text(raw, MAX_SKETCH_TEXT_LEN))
+        .or_else(|| {
+            obj.get("content")
+                .and_then(Value::as_str)
+                .and_then(|raw| sanitize_multiline_text(raw, MAX_SKETCH_TEXT_LEN))
+        });
+    if let Some(clean) = clean_text {
+        out.insert("text".into(), Value::String(clean));
     }
 
     if let Some(raw_label) = obj.get("label").and_then(Value::as_str) {
-        if let Some(clean_label) = sanitize_single_line_str(raw_label, MAX_SKETCH_LABEL_LEN) {
+        if let Some(clean_label) = sanitize_multiline_text(raw_label, MAX_SKETCH_LABEL_LEN) {
             out.insert("label".into(), Value::String(clean_label));
         }
     }

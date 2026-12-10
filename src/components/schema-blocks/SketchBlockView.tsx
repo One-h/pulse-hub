@@ -450,15 +450,22 @@ export const SketchBlockView: React.FC<SketchBlockViewProps> = ({
                     />
                   ))}
 
-                  {labelLayout && (
+                  {labelLayout && labelLayout.lines.length > 0 && (
                     <text
                       className="schema-sketch-label"
                       x={labelLayout.x}
-                      y={labelLayout.y}
                       fontSize={labelLayout.fontSize}
-                      textAnchor={shape.kind === 'ellipse' ? 'middle' : 'start'}
+                      textAnchor={labelLayout.anchor}
                     >
-                      {labelLayout.text}
+                      {labelLayout.lines.map((line, lIdx) => (
+                        <tspan
+                          key={lIdx}
+                          x={labelLayout.x}
+                          y={Number((labelLayout.y + lIdx * labelLayout.lineHeight).toFixed(2))}
+                        >
+                          {line}
+                        </tspan>
+                      ))}
                     </text>
                   )}
 

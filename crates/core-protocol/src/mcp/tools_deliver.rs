@@ -311,6 +311,10 @@ fn normalize_rich_block(block: &mut Value, depth: usize) -> Result<(), McpError>
         widget_pkg::validate_and_normalize_sketch_block(block, "content.blocks")?;
         return Ok(());
     }
+    if block_type == "callout" {
+        widget_pkg::normalize_callout_block(block);
+        return Ok(());
+    }
     if let Some(children) = obj.get_mut("children").and_then(Value::as_array_mut) {
         for child in children {
             normalize_rich_block(child, depth + 1)?;
@@ -1196,7 +1200,7 @@ impl McpServer {
             }
         };
 
-        let final_state = if let Some(initial_ops) = pending_graph_ops {
+        let (final_state, layout_warnings) = if let Some(initial_ops) = pending_graph_ops {
             let actor = match source_session_id.as_deref() {
                 Some(sid) => store
                     .get_acp_session(sid)?
@@ -1229,17 +1233,33 @@ impl McpServer {
             }
             let snapshot =
                 store.get_graph_snapshot(raw_artifact_id, Some(DEFAULT_GRAPH_BRANCH_ID))?;
-            build_graph_widget_state(
-                title,
-                summary.as_deref(),
-                pkg.manifest
-                    .artifact
-                    .as_ref()
-                    .and_then(|a| a.source_path.as_deref()),
-                &snapshot,
+            let mut graph_warnings = Vec::new();
+            for node in &snapshot.projection.nodes {
+                for w in widget_pkg::collect_sketch_layout_warnings_in_blocks(&node.blocks) {
+                    if graph_warnings.len() < widget_pkg::MAX_SKETCH_LAYOUT_WARNINGS {
+                        graph_warnings.push(w);
+                    }
+                }
+            }
+            (
+                build_graph_widget_state(
+                    title,
+                    summary.as_deref(),
+                    pkg.manifest
+                        .artifact
+                        .as_ref()
+                        .and_then(|a| a.source_path.as_deref()),
+                    &snapshot,
+                ),
+                graph_warnings,
             )
         } else {
-            initial_state
+            let rich_warnings = initial_state
+                .get("blocks")
+                .and_then(Value::as_array)
+                .map(|b| widget_pkg::collect_sketch_layout_warnings_in_blocks(b))
+                .unwrap_or_default();
+            (initial_state, rich_warnings)
         };
 
         store.upsert_widget(&pkg, now_ms)?;
@@ -1306,7 +1326,7 @@ impl McpServer {
         let app_locale = store.load_desktop_settings()?.locale.resolve();
         let reply_hint = build_canvas_deliver_reply_hint(title, app_locale);
 
-        Ok(json!({
+        let mut resp = json!({
             "ok": true,
             "widgetId": widget_id,
             "artifactId": raw_artifact_id,
@@ -1332,6 +1352,12 @@ impl McpServer {
                 "pinned": layout_item.pinned,
                 "renderedBox": rendered_entry.rendered_box,
             }
-        }))
+        });
+        if !layout_warnings.is_empty() {
+            if let Some(obj) = resp.as_object_mut() {
+                obj.insert("layoutWarnings".into(), json!(layout_warnings));
+            }
+        }
+        Ok(resp)
     }
 }

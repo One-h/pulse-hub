@@ -162,6 +162,8 @@ fn validate_rich_block(block: &mut Value, context: &str) -> Result<(), McpError>
 
     if block_type == "sketch" {
         widget_pkg::validate_and_normalize_sketch_block(block, context)?;
+    } else if block_type == "callout" {
+        widget_pkg::normalize_callout_block(block);
     } else if matches!(block_type.as_str(), "row" | "grid") {
         if let Some(obj) = block.as_object_mut() {
             for key in ["children", "blocks"] {
@@ -406,11 +408,17 @@ fn apply_single_rich_op(
             for (k, v) in patch {
                 target_obj.insert(k.clone(), v.clone());
             }
-            if target_obj.get("type").and_then(Value::as_str) == Some("sketch") {
+            let target_type = target_obj
+                .get("type")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            if target_type == "sketch" {
                 widget_pkg::validate_and_normalize_sketch_block(
                     target,
                     &format!("rich patch op[{op_idx}] (update_block)"),
                 )?;
+            } else if target_type == "callout" {
+                widget_pkg::normalize_callout_block(target);
             }
             Ok(())
         }
@@ -880,6 +888,7 @@ impl McpServer {
         }
 
         let block_count = blocks.len();
+        let layout_warnings = widget_pkg::collect_sketch_layout_warnings_in_blocks(&blocks);
         next_state.insert("blocks".into(), Value::Array(blocks));
         let next_state_val = Value::Object(next_state);
 
@@ -925,7 +934,7 @@ impl McpServer {
         let app_locale = store.load_desktop_settings()?.locale.resolve();
         let reply_hint = build_canvas_rich_patch_reply_hint(&pkg.manifest.name, app_locale);
 
-        Ok(json!({
+        let mut resp = json!({
             "ok": true,
             "widgetId": widget_id,
             "artifactId": canonical_artifact_id,
@@ -935,6 +944,12 @@ impl McpServer {
             "appliedOps": applied_ops,
             "blockCount": block_count,
             "replyHint": reply_hint,
-        }))
+        });
+        if !layout_warnings.is_empty() {
+            if let Some(obj) = resp.as_object_mut() {
+                obj.insert("layoutWarnings".into(), json!(layout_warnings));
+            }
+        }
+        Ok(resp)
     }
 }

@@ -10,6 +10,7 @@ pub mod notifications;
 pub mod package;
 pub mod resolvers;
 pub mod sketch;
+pub mod sketch_check;
 pub mod sources;
 
 pub use acp::*;
@@ -69,6 +70,7 @@ pub use package::{
 };
 pub use resolvers::*;
 pub use sketch::*;
+pub use sketch_check::*;
 pub use sources::{
     extract_host_authority, is_cloud_metadata_host, is_forbidden_shell, validate_local_command,
     validate_url_against_allowed_hosts, validate_url_against_permissions, DataSourceSpec,

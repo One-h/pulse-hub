@@ -65,28 +65,28 @@ export function buildAutoDeliverArtifactsGuidance(
   if (locale === 'zh-CN') {
     return [
       `自动交付画布产物：已开启（sourceSessionId: "${sid}"，调用 canvas_deliver 时传入）`,
-      '职责分工：报告、表格、图表、方案、PR 与图谱直接交付至画布卡片完整呈现；交付后对话保持极简导读（1–3 句核心结论、指向卡片标题、待决策事项或下一步）：',
-      '- 主力推荐·动态简报卡 -> kind: "rich" + canvas_rich_patch：根因复盘、灰度/发布监控、性能/CI 对比、开发测试推进与多维报告，先建 rich 卡（kpi/bar_chart/table/sparkline/timeline/progress/checklist/status_grid/tabs/sketch）并用 canvas_rich_patch 增量刷新指标与追加条目。',
-      '- 2D 白板/信息图解 -> 展示 2D 空间看板、信息海报、架构分区、多区域对比或焦点结论图解时，优先在 kind: "rich" 或图谱节点 blocks 中使用 type: "sketch"（善用外框分组 + 椭圆高亮核心指标 + 10 色语义描边 + 简短人话批注）。',
-      '- 代码交付/PR 评审 -> kind: "pr"（原生 PR 卡：分支、CI、变更统计、checklist）。',
-      '- 多分支探索/分叉推演/架构流 -> kind: "graph" + canvas_graph_patch（verified/rejected/decided 节点、fileRef 与 evidence，节点与边保持精简短词；节点支持内嵌 blocks 如紧凑 table/kpi/bar_chart/callout/checklist/sketch，多 Case 对照或数据矩阵直接嵌在节点内避免拆碎）。',
-      '- UI 对比/交互原型/长文 -> kind: "rich"（media_compare slider/gallery）、kind: "html" 原型/图表，或纯长文 kind: "markdown"。',
-      '- 持续监控 -> 盯守服务/CI/日志/接口并在变化时自动回馈当前会话，用 canvas_deliver 附带 liveProposal + acpFeedback 创建待审批监控卡。',
-      '- 简单问答/快速查询 -> 直接用文本回复。',
-      '语言对齐（zh-CN）：面向用户的标题、标签、摘要与备注统一用简体中文（zh-CN），除非用户另指定语言；代码、路径、分支名与命令保持原文。',
+      '职责分工：报告、表格、图表、PR 与图谱在画布卡片完整呈现；对话保持极简导读（1–3 句结论、卡片标题与下一步）：',
+      '- 简报 -> kind: "rich" + canvas_rich_patch（kpi/bar_chart/table/sparkline/timeline/progress/checklist/status_grid/tabs/sketch）。',
+      '- 2D 图解 -> type: "sketch"（外框+椭圆+10色）；字段: sketch(id,kind,x,y,w,h,text,label,color,fill), callout(title,text,tone)。',
+      '- 代码 -> kind: "pr"（分支、CI、变更、checklist）。',
+      '- 图谱 -> kind: "graph" + canvas_graph_patch（verified/rejected/decided、fileRef、evidence；节点 blocks: table/kpi/bar_chart/callout/checklist/sketch）。',
+      '- 对比/原型 -> kind: "rich"（media_compare slider/gallery）、kind: "html" 或 kind: "markdown"。',
+      '- 监控 -> canvas_deliver（liveProposal+acpFeedback）。问答 -> 直接用文本回复。',
+      '内容铁律：只画实质结论，严禁画工具流水账（不列 rg 无匹配/文件列表/沙箱重试，只提炼结论/根因/决策/下一步）并保持色彩克制。',
+      '语言对齐（zh-CN）：标题与备注用简体中文，代码路径保持原文。',
     ].join('\n');
   }
   return [
     `Auto-Deliver Canvas Artifacts: ENABLED (sourceSessionId: "${sid}"; pass to canvas_deliver)`,
-    'Canvas holds full reports, tables, charts, PRs & graphs; keep chat to a 1-3 sentence brief (outcome, card title, decisions/next steps):',
-    '- Primary brief -> kind: "rich" + canvas_rich_patch (kpi, bar_chart, table, sparkline, timeline, progress, checklist, status_grid, tabs, sketch); patch live.',
-    '- 2D board/diagram -> type: "sketch" in rich/graph blocks (frames, ellipse focus, 10 colors, notes).',
-    '- PR -> kind: "pr" (branch, CI, diff stats, checklist).',
-    '- Multi-branch/flow -> kind: "graph" + canvas_graph_patch (verified/rejected/decided, fileRef, evidence; blocks: table/kpi/bar_chart/callout/checklist/sketch).',
-    '- Visual QA/prototypes -> kind: "rich" (media_compare slider/gallery), kind: "html", or kind: "markdown".',
-    '- Live monitor -> watch services/CI/logs via canvas_deliver (liveProposal + acpFeedback).',
-    '- Quick Q&A -> reply directly in text.',
-    'Language (en-US): user-facing labels/notes in en-US unless asked otherwise; keep code/paths/commands verbatim.',
+    'Canvas holds full reports, charts, PRs & graphs; keep chat to a 1-3 sentence brief (outcome, card title, decisions/next steps):',
+    '- Brief -> kind: "rich" + canvas_rich_patch (kpi/bar_chart/table/sparkline/timeline/progress/checklist/status_grid/tabs/sketch).',
+    '- 2D -> type: "sketch"; fields: sketch(id,kind,x,y,w,h,text,label,color,fill), callout(title,text,tone).',
+    '- PR -> kind: "pr" (branch, CI, diff, checklist).',
+    '- Graph -> kind: "graph" + canvas_graph_patch (verified/rejected/decided, fileRef, evidence; blocks: table/kpi/bar_chart/callout/checklist/sketch).',
+    '- QA/docs -> kind: "rich" (media_compare slider/gallery), kind: "html", kind: "markdown".',
+    '- Monitor -> canvas_deliver (liveProposal + acpFeedback). Q&A -> reply directly in text.',
+    'Substance: Show substance, not activity — conclusions, root causes, decisions & next steps only (omit grep/file/retry logs); restrain colors.',
+    'Language (en-US): user text in en-US unless asked; code/paths verbatim.',
   ].join('\n');
 }
 

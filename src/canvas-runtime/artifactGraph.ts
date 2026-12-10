@@ -1,4 +1,4 @@
-import type { SchemaBlock } from '../components/schemaBlocks';
+import { normalizeCalloutBlock, type SchemaBlock } from '../components/schemaBlocks';
 import type {
   GraphArtifactSnapshot,
   GraphBranchMeta,
@@ -1137,7 +1137,7 @@ function estimateSingleBlockSize(
       return { w: clampW(estW), h };
     }
     case 'callout': {
-      const detail = typeof rawBlock.detail === 'string' ? rawBlock.detail.trim() : '';
+      const detail = normalizeCalloutBlock(rawBlock)?.detail ?? '';
       const detailLines = detail ? Math.min(3, Math.max(1, Math.ceil(estimateCompactTextUnits(detail) / 36))) : 0;
       const w = clampW(detail ? (compact ? 264 : 304) : (compact ? 236 : 272));
       const h = (compact ? 32 : 38) + detailLines * (compact ? 14 : 16);

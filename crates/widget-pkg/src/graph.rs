@@ -781,6 +781,34 @@ pub fn validate_graph_media_url(raw: &str, context: &str) -> Result<String, Widg
     Ok(validated)
 }
 
+pub fn normalize_callout_block(block: &mut serde_json::Value) {
+    let Some(obj) = block.as_object_mut() else {
+        return;
+    };
+    if let Some(detail) = obj
+        .get("detail")
+        .and_then(serde_json::Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string)
+    {
+        obj.insert("detail".into(), serde_json::Value::String(detail));
+        return;
+    }
+    for alias in ["text", "content", "body"] {
+        if let Some(val) = obj
+            .get(alias)
+            .and_then(serde_json::Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string)
+        {
+            obj.insert("detail".into(), serde_json::Value::String(val));
+            return;
+        }
+    }
+}
+
 fn normalize_graph_table_columns(columns: &mut Vec<serde_json::Value>) {
     let mut normalized = Vec::with_capacity(columns.len());
     for col in columns.drain(..) {
@@ -1035,6 +1063,9 @@ fn validate_and_normalize_single_graph_block(
         }
         "sketch" => {
             crate::sketch::validate_and_normalize_sketch_block(block, context)?;
+        }
+        "callout" => {
+            normalize_callout_block(block);
         }
         _ => {}
     }

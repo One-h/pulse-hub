@@ -256,6 +256,9 @@ export interface CalloutBlock {
   id?: string;
   title: string;
   detail?: string;
+  text?: string;
+  content?: string;
+  body?: string;
   badge?: string;
   tone?: SchemaTone;
 }
@@ -317,10 +320,13 @@ export interface SketchShape {
   y?: number;
   w?: number;
   h?: number;
+  width?: number;
+  height?: number;
   points?: SketchPoint[];
   from?: string;
   to?: string;
   text?: string;
+  content?: string;
   label?: string;
   size?: number;
   align?: SketchAlign;
@@ -933,6 +939,7 @@ export interface NormalizedCallout {
 
 /**
  * Safely normalize a `callout` conclusion / alert banner block.
+ * Supports `detail` with fallback aliases `text`, `content`, and `body`.
  * Returns null when `title` is missing or blank.
  */
 export function normalizeCalloutBlock(
@@ -947,9 +954,15 @@ export function normalizeCalloutBlock(
       ? normalizeTone(rec.tone, 'accent')
       : 'accent';
 
+  const detail =
+    trimOptionalString(rec.detail) ??
+    trimOptionalString(rec.text) ??
+    trimOptionalString(rec.content) ??
+    trimOptionalString(rec.body);
+
   return {
     title,
-    detail: trimOptionalString(rec.detail),
+    detail,
     badge: trimOptionalString(rec.badge),
     tone,
   };
